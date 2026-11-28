@@ -665,7 +665,9 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 - Gesture work: verify with headless Chrome CDP touch emulation
   (`Input.dispatchTouchEvent`, mobile metrics, fresh profile). "The screen
   changed" is not proof by itself on a busy pane — assert on content moving
-  to *older* lines and on the composer staying clean.
+  to *older* lines and on the composer staying clean. What the page measures from the events' `timeStamp`s (terminal.ts's
+  fling velocity) is fixed by passing each its time (`timestamp`; e2e.ts's `drag(…, stamped)`): left to Chrome, they
+  carry when it delivered them, 12-50ms apart for moves sent 8ms apart, hundreds under a CPU's load (P10.app-fling missed so).
 - **e2e** (`tools/e2e.ts`: the web UI's end-to-end checks, headless Chrome over CDP, no dependencies): CI runs Tier 1
   on every PR and every push to main, over a private herdr (the release binary of `HERDR_VERSION`,
   pinned by SHA-256 in ci.yml), in two parts on two runners (`e2e (part 1|2)`: the items before

@@ -454,13 +454,19 @@ class Page {
     await Promise.race([loaded, sleep(10_000)]);
   }
   onceLoad: () => void = () => {};
-  touch = (type: string, pts: Array<[number, number]>) =>
-    this.S('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })) });
-  async drag(x: number, y: number, dy: number, steps: number, stepMs: number, holdMs = 0): Promise<number> {
-    await this.touch('touchStart', [[x, y]]);
-    for (let i = 1; i <= steps; i++) { await sleep(stepMs); await this.touch('touchMove', [[x, y + (dy * i) / steps]]); }
+  /** `at`: the event's own time (ms since the epoch), its timeStamp in the page; else Chrome's when it dispatches it */
+  touch = (type: string, pts: Array<[number, number]>, at?: number) =>
+    this.S('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })), ...(at === undefined ? {} : { timestamp: at / 1000 }) });
+  /** `stamped`: each event carries its planned time (stepMs apart, the lift holdMs after the last move), so what the page
+   *  measures from their timeStamps (terminal.ts's fling velocity) doesn't hang on how long Chrome takes to deliver each:
+   *  CDP waits for the renderer per non-passive touchmove, 12-50ms on an idle machine, hundreds under a CPU's load. */
+  async drag(x: number, y: number, dy: number, steps: number, stepMs: number, holdMs = 0, stamped = false): Promise<number> {
+    const t0 = Date.now();
+    const at = (ms: number): number | undefined => (stamped ? t0 + ms : undefined);
+    await this.touch('touchStart', [[x, y]], at(0));
+    for (let i = 1; i <= steps; i++) { await sleep(stepMs); await this.touch('touchMove', [[x, y + (dy * i) / steps]], at(i * stepMs)); }
     if (holdMs) await sleep(holdMs);
-    await this.touch('touchEnd', []);
+    await this.touch('touchEnd', [], at(steps * stepMs + holdMs));
     return Date.now();
   }
   async tap(x: number, y: number, moveY = 0) {
@@ -1063,7 +1069,10 @@ async function p10(c: Ctx) {
   result(c, up >= 15 && down === 0, 'P10.app-swipe', `posts=${bodies.length},upSteps=${up},other=${down}`, "a 240px downward drag POSTs /scroll direction 'up', steps summing >= 15");
 
   await sleep(1500);
-  const tEnd = await pg.drag(x, y - 80, 160, 8, 8);
+  // a fast flick, by the events' own times (stamped): 20px each 8ms, the lift as the last move ends. terminal.ts flings
+  // off the velocity it reads from them (>= 0.4px/ms, lift within 100ms); stamped by Chrome as it delivered them, the moves
+  // came 12-50ms apart and the velocity sat at 0.48-0.52, missing under a CPU's load (0.32 at 2x throttling)
+  const tEnd = await pg.drag(x, y - 80, 160, 8, 8, 0, true);
   await sleep(1500);
   const late = pg.posts(tEnd + 120, scroll).length;
   result(c, late >= 1, 'P10.app-fling', `postsAfterLift=${late}`, 'a fling keeps POSTing /scroll after the finger lifts (>= 1)');
