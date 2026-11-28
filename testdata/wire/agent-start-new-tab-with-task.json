@@ -61,7 +61,15 @@
    "method": "agent.prompt",
    "params": {
     "target": "p10",
-    "text": "do it"
+    "text": "do it",
+    "wait": {
+     "until": [
+      "done",
+      "idle",
+      "blocked"
+     ],
+     "timeout_ms": 8000
+    }
    }
   }
  ]

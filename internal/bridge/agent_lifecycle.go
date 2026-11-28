@@ -28,6 +28,7 @@ package bridge
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -51,6 +52,13 @@ const (
 	// how long to wait for a new agent to become interactive (herdr's own `agent
 	// start` default timeout)
 	agentReadyTimeout = 30 * time.Second
+	// a prompt herdr submitted that the agent never took up gets Enter again, up to
+	// takeUpTries times, each followed by a wait of takeUpWait for it to work
+	takeUpTries = 4
+	takeUpWait  = 5 * time.Second
+	// deliverTask's wait for a turn's end: past herdr's 5 s (after the submission) for the
+	// prompt to show working, so a stall is told apart from a turn going on
+	deliverWait = 8 * time.Second
 )
 
 const nameRule = "name must contain a letter a-z (agent names use a-z, 0-9, - and _)"
@@ -208,7 +216,8 @@ func closeQuietly(rpc Rpc, paneID string) {
 }
 
 // deliverTask sends a new agent its first prompt. agent.prompt refuses an agent that
-// is still launching (agent_not_ready), so wait until herdr reports it interactive.
+// is still launching (agent_not_ready), so wait until herdr reports it interactive;
+// delivered once it works on it (takeUp when it doesn't).
 func deliverTask(rpc Rpc, paneID, text string) bool {
 	deadline := time.Now().Add(agentReadyTimeout)
 	for {
@@ -226,9 +235,79 @@ func deliverTask(rpc Rpc, paneID, text string) bool {
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
-	_, err := rpc("agent.prompt", map[string]any{"target": paneID, "text": text})
-	return err == nil
+	_, err := rpc("agent.prompt", map[string]any{"target": paneID, "text": text,
+		"wait": map[string]any{"until": untilSettled, "timeout_ms": deliverWait.Milliseconds()}})
+	switch code := herdrCode(err); {
+	case err == nil, code == "timeout", code == "agent_not_running": // its turn ended, goes on past the wait, or it ended on it
+		return true
+	case code == "agent_prompt_stalled":
+		err := takeUp(rpc, paneID)
+		return err == nil || err == errEnded
+	}
+	return false // refused, or herdr unreachable
 }
+
+// takeUp presses Enter again on a prompt herdr submitted that the agent in pane never took
+// up (agent_prompt_stalled: no working or blocked within 5 s). A Claude Code still starting
+// up takes the pasted text into its input box and drops the Enter, and herdr can call it
+// interactive_ready by then: its screen looked idle 3 s after its launch, while its
+// SessionStart came 6–11 s after the submission (two workers started at once, 2026-11-29).
+// nil once it works, or stops for an answer, or has ended a turn since the first look
+// (completion_seq: one too quick for the wait to see); errEnded when the agent is gone after an
+// Enter (it took /exit up). Enter goes only to an idle agent, never into a dialog (blocked, or
+// unknown: a menu herdr knows no rule for). Given up, its input box is cleared (Ctrl+U, as
+// before a phone's message), so the text doesn't join the next prompt, and the error says so.
+func takeUp(rpc Rpc, pane string) error {
+	completions, presses := -1.0, 0
+	gone := func(err error) bool {
+		code := herdrCode(err)
+		return code == "agent_not_running" || code == "agent_not_found" || code == "not_found"
+	}
+	for try := 0; ; try++ {
+		raw, err := rpc("agent.get", map[string]any{"target": pane})
+		if try > 0 && gone(err) {
+			return errEnded
+		}
+		if err != nil {
+			return fmt.Errorf("it never started on the text (%s)", err)
+		}
+		a := agentFromResult(raw)
+		if completions < 0 {
+			completions = num(a["completion_seq"])
+		}
+		if a["agent_status"] == "working" || a["agent_status"] == "blocked" || num(a["completion_seq"]) != completions {
+			return nil
+		}
+		if try == takeUpTries {
+			break
+		}
+		if st := a["agent_status"]; st == "idle" || st == "done" {
+			if _, err := rpc("agent.send_keys", map[string]any{"target": pane, "keys": []string{"enter"}}); err != nil {
+				return fmt.Errorf("it never started on the text (%s)", err)
+			}
+			presses++
+		}
+		_, err = rpc("agent.wait", map[string]any{"target": pane, "until": []string{"working", "blocked"}, "timeout_ms": takeUpWait.Milliseconds()})
+		if err == nil {
+			return nil
+		}
+		if gone(err) {
+			return errEnded
+		}
+		if herdrCode(err) != "timeout" {
+			return fmt.Errorf("it never started on the text (%s)", err)
+		}
+	}
+	left := "its input box is cleared, so send it again"
+	if _, err := rpc("pane.send_text", map[string]any{"pane_id": pane, "text": composerClearSeq}); err != nil {
+		left = "its input box may still hold the text (" + err.Error() + ")"
+	}
+	return fmt.Errorf("it never started on the text (Enter pressed again %d times); %s", presses, left)
+}
+
+// errEnded: the agent is no longer running after the prompt's submission (it took /exit up, or
+// its pane closed). Delivered, with nothing to follow.
+var errEnded = errors.New("no longer running")
 
 // ── launch profiles ──────────────────────────────────────────────────────────
 

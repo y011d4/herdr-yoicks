@@ -42,7 +42,9 @@
   — start a new agent from a named [launch profile](./config) (fixed argv allowlist; a caller
   never supplies a raw command). Only `profile` is required; returns `{"paneId", "name", "agent"}`
   (plus `"taskDelivered"` when `task` was given — the response then waits, up to 30s, for the agent to
-  become ready for it). The agent opens in a new tab (labelled with its name) at `cwd`; pass
+  become ready for it, and up to 8s more for it to start on it: true only once it works on it. One that
+  doesn't, its Enter dropped, gets Enter again for up to 20s; still idle, it is false and its input box
+  is cleared). The agent opens in a new tab (labelled with its name) at `cwd`; pass
   `"workspace"` to put that tab in a specific workspace (else the active one). `name` is fitted to
   herdr's agent-name rule (lowercased, a-z/0-9/`-`/`_`, max 32). Pass a `"worktree": {"repo", "branch", "base"}` object
   instead of `cwd` to **create a worktree and launch the agent in its root pane atomically** — the worktree is

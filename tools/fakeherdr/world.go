@@ -36,6 +36,8 @@ type World struct {
 	// worker's script (Set its status over time). stallAfter is how long an agent.prompt
 	// wait sees no change before it answers agent_prompt_stalled (herdr: 5 s).
 	onPrompt      func(paneID, text string)
+	onKeys        func(paneID string, keys []string) // the same for each agent.send_keys
+	scripts       int                                // their runs not yet returned
 	stallAfter    time.Duration
 	prompts       []Prompt
 	notifications []map[string]any
@@ -104,6 +106,35 @@ func (w *World) Remove(paneID string) {
 func (w *World) OnPrompt(f func(paneID, text string)) {
 	w.mu.Lock()
 	w.onPrompt = f
+	w.mu.Unlock()
+}
+
+// Scripts is the number of OnPrompt and OnKeys runs not yet returned: counted from the call
+// they answer (a prompt in Prompts has its run counted), so a test can let the worker react
+// before it moves the clock.
+func (w *World) Scripts() int {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.scripts
+}
+
+// script runs f, a worker's script, on its own goroutine, counted in Scripts; w.mu held.
+func (w *World) script(f func()) {
+	w.scripts++
+	go func() {
+		defer func() {
+			w.mu.Lock()
+			w.scripts--
+			w.mu.Unlock()
+		}()
+		f()
+	}()
+}
+
+// OnKeys is OnPrompt for agent.send_keys (an Enter pressed again, say).
+func (w *World) OnKeys(f func(paneID string, keys []string)) {
+	w.mu.Lock()
+	w.onKeys = f
 	w.mu.Unlock()
 }
 
@@ -197,7 +228,8 @@ func (w *World) tell(c change) {
 
 // await holds a wait on pane, registered now (w.mu held: no change can come between the
 // caller's look at the pane and it): step judges each of its changes in order until it gives
-// the answer. The pane leaving answers not_found, the client leaving ends it. deadline (zero:
+// the answer. The pane leaving answers agent_not_running (herdr 0.9.5's held waits), the
+// client leaving ends it. deadline (zero:
 // none) takes its place among the changes by time, whenever the wait gets to look: changes
 // before it are judged first, then onDeadline (which may answer, or let it go on without
 // one), then the changes after it.
@@ -239,7 +271,7 @@ func (w *World) await(pane string, deadline time.Time, onDeadline func() (Reply,
 					}
 				}
 				if c.to == "" {
-					return Reply{Code: "not_found", Message: "no agent " + pane}
+					return Reply{Code: "agent_not_running", Message: "agent is no longer running in the target pane"}
 				}
 				if rep, done := step(c); done {
 					return rep
@@ -263,13 +295,14 @@ func (w *World) await(pane string, deadline time.Time, onDeadline func() (Reply,
 
 // agentCall answers the agent calls: agent.get, agent.read, agent.prompt (its wait is edge:
 // it needs a working or blocked after the delivery, within stallAfter, else
-// agent_prompt_stalled, then ends on an until status) and agent.wait (level: the state as it
-// is, matched exactly; timeout_ms). Waits see every change, held until they match.
+// agent_prompt_stalled, then ends on an until status), agent.wait (level: the state as it
+// is, matched exactly; timeout_ms) and agent.send_keys (onKeys). Waits see every change, held until they match.
 func (w *World) agentCall(method string, raw json.RawMessage) Reply {
 	var params struct {
 		Target    string   `json:"target"`
 		TimeoutMs int      `json:"timeout_ms"`
 		Text      string   `json:"text"`
+		Keys      []string `json:"keys"`
 		Until     []string `json:"until"`
 		Wait      *struct {
 			Until []string `json:"until"`
@@ -308,6 +341,12 @@ func (w *World) agentCall(method string, raw json.RawMessage) Reply {
 		}
 		return w.await(p.ID, deadline, func() (Reply, bool) { return Reply{Code: "timeout", Message: "agent.wait timed out"}, true },
 			func(c change) (Reply, bool) { return info("agent_info", c.agent), has(params.Until, c.to) })
+	case "agent.send_keys":
+		if hook := w.onKeys; hook != nil {
+			id := p.ID
+			w.script(func() { hook(id, params.Keys) })
+		}
+		return Reply{Result: map[string]any{"type": "ok"}}
 	}
 	// agent.prompt
 	if p.NotReady {
@@ -319,7 +358,11 @@ func (w *World) agentCall(method string, raw json.RawMessage) Reply {
 	w.prompts = append(w.prompts, Prompt{p.ID, params.Text})
 	if hook := w.onPrompt; hook != nil {
 		id := p.ID
-		defer func() { go hook(id, params.Text) }() // after the wait is registered
+		w.scripts++    // counted with the prompt
+		defer func() { // after the wait is registered
+			w.scripts--
+			w.script(func() { hook(id, params.Text) })
+		}()
 	}
 	if params.Wait == nil {
 		return info("agent_prompted", agentInfo(p))
@@ -367,7 +410,7 @@ func (w *World) Handler() Handler {
 			return Reply{Result: w.snapshot(), Delay: d}
 		case "agent.list":
 			return Reply{Result: w.agentList()}
-		case "agent.get", "agent.read", "agent.prompt", "agent.wait":
+		case "agent.get", "agent.read", "agent.prompt", "agent.wait", "agent.send_keys":
 			return w.agentCall(method, params)
 		case "pane.process_info":
 			var q struct {
