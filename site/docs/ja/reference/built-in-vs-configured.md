@@ -166,6 +166,8 @@ herdr-yoicks/
   3 秒以内のものは 1 つのメッセージにまとめます。
   ワーカーが自分から再開したターン (バックグラウンドの処理や、あなたがそのペインで頼んだこと) は、その終わりが 10 秒続いてから起こします。
 - `[yoicks] <worker>: ready, task not sent` — 起動時に質問で止まっていたワーカーが、仕事を受けられるようになったとき。
+- `[yoicks] <worker>: it never started on the text …` — 届いたと伝えた仕事に実は取りかかっておらず (herdr からの知らせが遅れたとき)、
+  Enter を押し直しても動かなかったとき。入力欄は空にしてあるので、オーケストレーターはもう一度送れます。
 - `[yoicks] to-do done by the user: <text> (<worker>, <url>)` — あなたがやることリストの項目を済ませたとき (動いている間だけ)。
 - `[yoicks] PR merged: <url> (<worker>); its to-do item is removed`、`PR closed without merging: …`、`PR <url> can't be read …` — PR watch から。
 - `[yoicks] restarted while you were working; check overview.` — ターンの途中で再起動したあと。

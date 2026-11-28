@@ -49,6 +49,20 @@ func TestFakeClock(t *testing.T) {
 	case <-time.After(5 * time.Second):
 		t.Fatal("After never fired")
 	}
+	// AdvancePending moves only while something waits d from now
+	before := c.Now()
+	w := c.AfterFunc(2*time.Second, func() {})
+	if c.AdvancePending(time.Second) || !c.Now().Equal(before) {
+		t.Error("AdvancePending moved for nothing waiting")
+	}
+	w.Stop()
+	if c.AdvancePending(2*time.Second) || !c.Now().Equal(before) {
+		t.Error("AdvancePending moved past a stopped timer")
+	}
+	c.AfterFunc(2*time.Second, func() {})
+	if !c.AdvancePending(2*time.Second) || c.Now().Sub(before) != 2*time.Second {
+		t.Error("AdvancePending didn't move")
+	}
 	done := make(chan struct{})
 	c.AfterFunc(0, func() { close(done) }) // at once, on its own goroutine
 	select {

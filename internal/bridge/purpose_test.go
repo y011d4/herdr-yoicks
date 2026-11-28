@@ -10,6 +10,8 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
 func TestCheckPurpose(t *testing.T) {
@@ -87,7 +89,7 @@ func TestPurposeStore(t *testing.T) {
 func TestHeadlessPromptPurpose(t *testing.T) {
 	needsAccounts(t)
 	b := startHeadless(t, t.TempDir(), nil, nil)
-	worker(t, b, "idle", nil)
+	worker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") }) // it takes each one up
 	b.start(t)
 	b.waitStatus(t, "idle")
 	h := b.srv.headless["h1"]
@@ -112,7 +114,7 @@ func TestHeadlessPromptPurpose(t *testing.T) {
 				}
 				return res
 			case <-time.After(10 * time.Millisecond):
-				if len(b.world.Prompts()) > n {
+				if len(b.world.Prompts()) > n && b.world.Scripts() == 0 { // it took it up
 					b.clock.Advance(deliveryWindow)
 				}
 			}

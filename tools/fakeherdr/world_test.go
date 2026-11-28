@@ -106,7 +106,7 @@ func TestWorldPromptWaitIsEdge(t *testing.T) {
 }
 
 // A held wait lasts until it matches or the client leaves (no limit of its own), and a pane
-// that goes answers not_found.
+// that goes answers agent_not_running.
 func TestWorldWaitHeldUntilTheClientLeaves(t *testing.T) {
 	w, _, dial := startWorld(t)
 	c := dial()
@@ -122,7 +122,7 @@ func TestWorldWaitHeldUntilTheClientLeaves(t *testing.T) {
 	}()
 	waitHeld(t, w, 1)
 	w.Remove("w1")
-	if code := <-got; code != "not_found" {
+	if code := <-got; code != "agent_not_running" {
 		t.Errorf("removed: %q", code)
 	}
 }

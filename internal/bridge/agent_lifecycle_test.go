@@ -354,8 +354,64 @@ func TestAgentLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		eq(t, polls, 2) // polled until interactive_ready
-		eq(t, f.find("agent.prompt"), obj{"target": "w5:t5:p5", "text": "do the thing"})
+		// waits past herdr's 5 s for it to start: a stall told apart from a turn going on
+		eq(t, f.find("agent.prompt"), obj{"target": "w5:t5:p5", "text": "do the thing", "wait": obj{"until": []any{"done", "idle", "blocked"}, "timeout_ms": 8000.0}})
 		eq(t, out.TaskDelivered != nil && *out.TaskDelivered, true)
+	})
+
+	t.Run("startAgent: a task it works on past the wait, or ends on, is delivered", func(t *testing.T) {
+		for _, code := range []string{"timeout", "agent_not_running"} {
+			ready := obj{"agent.get": obj{"agent": obj{"interactive_ready": true}}}
+			f := fake(startResponse("w1:t1:p1", "claude"), ready, obj{"agent.prompt": herdrError(code)})
+			out, _ := startAgent(f.rpc, profiles, StartAgentInput{Profile: "claude", Name: "a", Task: "hi"}, StartAgentOptions{})
+			eq(t, out.TaskDelivered != nil && *out.TaskDelivered, true)
+		}
+	})
+
+	t.Run("startAgent: a stalled task (its Enter dropped at startup) gets Enter again until it works", func(t *testing.T) {
+		waits := 0
+		f := fake(startResponse("w1:t1:p1", "claude"), obj{
+			"agent.get":    obj{"agent": obj{"interactive_ready": true, "agent_status": "idle"}},
+			"agent.prompt": herdrError("agent_prompt_stalled"),
+			"agent.wait": func(obj) (any, error) {
+				if waits++; waits < 2 {
+					return nil, herdrError("timeout")
+				}
+				return obj{"agent": obj{"agent_status": "working"}}, nil
+			},
+		})
+		out, _ := startAgent(f.rpc, profiles, StartAgentInput{Profile: "claude", Name: "a", Task: "hi"}, StartAgentOptions{})
+		eq(t, out.TaskDelivered != nil && *out.TaskDelivered, true)
+		eq(t, f.count("agent.send_keys"), 2)
+		eq(t, f.find("agent.send_keys"), obj{"target": "w1:t1:p1", "keys": []any{"enter"}})
+		eq(t, f.find("agent.wait"), obj{"target": "w1:t1:p1", "until": []any{"working", "blocked"}, "timeout_ms": 5000.0})
+		eq(t, f.count("pane.send_text"), 0)
+	})
+
+	t.Run("startAgent: a stalled task it never starts on is not delivered, and its input box is cleared", func(t *testing.T) {
+		f := fake(startResponse("w1:t1:p1", "claude"), obj{
+			"agent.get":    obj{"agent": obj{"interactive_ready": true, "agent_status": "idle"}},
+			"agent.prompt": herdrError("agent_prompt_stalled"),
+			"agent.wait":   herdrError("timeout"),
+		})
+		out, _ := startAgent(f.rpc, profiles, StartAgentInput{Profile: "claude", Name: "a", Task: "hi"}, StartAgentOptions{})
+		eq(t, out.TaskDelivered, new(bool))
+		eq(t, f.count("agent.send_keys"), takeUpTries)
+		eq(t, f.find("pane.send_text"), obj{"pane_id": "w1:t1:p1", "text": composerClearSeq})
+	})
+
+	t.Run("startAgent: no Enter into a dialog: a stalled task found blocked counts as taken up", func(t *testing.T) {
+		looks := 0
+		f := fake(startResponse("w1:t1:p1", "claude"), obj{"agent.prompt": herdrError("agent_prompt_stalled"), "agent.get": func(obj) (any, error) {
+			status := "blocked" // a permission question of the task's: it did take it up
+			if looks++; looks == 1 {
+				status = "idle" // deliverTask's own look, before the prompt
+			}
+			return obj{"agent": obj{"interactive_ready": true, "agent_status": status}}, nil
+		}})
+		out, _ := startAgent(f.rpc, profiles, StartAgentInput{Profile: "claude", Name: "a", Task: "hi"}, StartAgentOptions{})
+		eq(t, out.TaskDelivered != nil && *out.TaskDelivered, true)
+		eq(t, f.count("agent.send_keys"), 0)
 	})
 
 	t.Run("startAgent: an empty task is skipped but still reports taskDelivered:false (not omitted)", func(t *testing.T) {

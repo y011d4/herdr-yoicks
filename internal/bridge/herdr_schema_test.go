@@ -211,10 +211,10 @@ func TestHerdrSchemaEventFields(t *testing.T) {
 	}
 }
 
-// The requests a headless orchestrator's tools and wake-ups send (mcp.go, http.go), and the
-// bridge closing a finished worker's pane (worker_exit.go), which no wire recording has: each
-// method takes each parameter, agent.prompt's wait its until, and the statuses they wait for
-// are herdr's.
+// The requests a headless orchestrator's tools and wake-ups send (mcp.go, http.go; takeUp's
+// Enter again and clearing included), and the bridge closing a finished worker's pane
+// (worker_exit.go), which no wire recording has: each method takes each parameter,
+// agent.prompt's wait its until and timeout_ms, and the statuses they wait for are herdr's.
 func TestHerdrSchemaHeadlessRequests(t *testing.T) {
 	s := loadHerdrSchema(t)
 	request, _ := dig(s, "schemas", "request").(jsonSchema)
@@ -223,6 +223,8 @@ func TestHerdrSchemaHeadlessRequests(t *testing.T) {
 		"agent.read":        {"target", "source", "lines"},
 		"agent.prompt":      {"target", "text", "wait"},
 		"agent.wait":        {"target", "until", "timeout_ms"},
+		"agent.send_keys":   {"target", "keys"},
+		"pane.send_text":    {"pane_id", "text"},
 		"notification.show": {"title", "body", "sound"},
 		"workspace.get":     {"workspace_id"},
 	} {
@@ -233,7 +235,7 @@ func TestHerdrSchemaHeadlessRequests(t *testing.T) {
 		}
 		checkFields(t, method, params, resolveRef(t, s, dig(variant, "properties", "params").(jsonSchema)))
 	}
-	checkFields(t, "agent.prompt wait", []string{"until"}, schemaDef(t, s, "request", "AgentPromptWaitOptions"))
+	checkFields(t, "agent.prompt wait", []string{"until", "timeout_ms"}, schemaDef(t, s, "request", "AgentPromptWaitOptions"))
 	statuses, _ := schemaDef(t, s, "request", "AgentStatus")["enum"].([]any)
 	for _, st := range slices.Concat(untilSettled, untilMoved) {
 		if !slices.Contains(statuses, any(st)) {

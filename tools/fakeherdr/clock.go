@@ -90,6 +90,11 @@ func (t *fakeTimer) Stop() bool {
 func (c *FakeClock) Pending(d time.Duration) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	return c.pending(d)
+}
+
+// pending is Pending; c.mu held.
+func (c *FakeClock) pending(d time.Duration) bool {
 	for _, t := range c.timers {
 		if t.d == d && t.armed.Equal(c.now) {
 			return true
@@ -104,6 +109,24 @@ func (c *FakeClock) Pending(d time.Duration) bool {
 // clock kept at the real time's pace, and a jump): the clock never goes back.
 func (c *FakeClock) Advance(d time.Duration) {
 	c.mu.Lock()
+	c.advance(d)
+}
+
+// AdvancePending is Advance when something waits d from now (Pending), told in the same hold
+// of the clock as the move begins, so a timer stopped in between is never passed; false, the
+// clock left alone, when nothing does.
+func (c *FakeClock) AdvancePending(d time.Duration) bool {
+	c.mu.Lock()
+	if !c.pending(d) {
+		c.mu.Unlock()
+		return false
+	}
+	c.advance(d)
+	return true
+}
+
+// advance is Advance with c.mu held; it unlocks it.
+func (c *FakeClock) advance(d time.Duration) {
 	end := c.now.Add(d)
 	for {
 		next := -1
