@@ -34,8 +34,8 @@ import (
 var yoicksTools = []string{"overview", "agent_get", "agent_read", "agent_prompt", "agent_start", "worktree_remove", "todo"}
 
 const (
-	// how often a held approve tells the client it waits: under MCP's 60 s call timeout and
-	// the 300 s HTTP idle limit (S0 row 5)
+	// how often a held call (approve, keepAlive's) tells the client it waits: under MCP's 60 s
+	// call timeout and the 300 s HTTP idle limit (S0 row 5)
 	approveProgress = 20 * time.Second
 	askReachWait    = 10 * time.Second // how soon an AskUserQuestion in the stream must reach approve
 	// herdr refuses a prompt at once; one it submitted (the text, then Enter 300 ms on) answers
@@ -268,6 +268,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 		"Handing a worker different work, give its new purpose too."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in promptIn) (*mcp.CallToolResult, any, error) {
 			r.log("tool agent_prompt %s", in.Name)
+			defer r.keepAlive(ctx, req, "delivering")()
 			purpose, err := checkPurpose(in.Purpose)
 			if err != nil {
 				return errResult(err)
@@ -290,6 +291,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 		"Give it a purpose: the user's agents list shows it over the worker's name."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in startIn) (*mcp.CallToolResult, any, error) {
 			r.log("tool agent_start %s", in.Name)
+			defer r.keepAlive(ctx, req, "starting")()
 			purpose, err := checkPurpose(in.Purpose)
 			if err != nil {
 				return errResult(err)
@@ -385,6 +387,30 @@ func (r *headlessRunner) approve(ctx context.Context, req *mcp.CallToolRequest, 
 			}
 		}
 	}
+}
+
+// keepAlive tells the client every approveProgress that a call still works, as approve does,
+// until the returned stop: a start (up to 30 s for the agent, 30 s for it to be ready) and a
+// delivery (herdr's 5 s, then Enter again for up to 20 s) can outlast MCP's 60 s.
+func (r *headlessRunner) keepAlive(ctx context.Context, req *mcp.CallToolRequest, what string) (stop func()) {
+	token := req.Params.GetProgressToken()
+	if token == nil {
+		return func() {}
+	}
+	done := make(chan struct{})
+	go func() {
+		for n := 1.0; ; n++ {
+			select {
+			case <-done:
+				return
+			case <-ctx.Done():
+				return
+			case <-r.clock.After(approveProgress):
+				req.Session.NotifyProgress(ctx, &mcp.ProgressNotificationParams{ProgressToken: token, Progress: n, Message: what})
+			}
+		}
+	}()
+	return func() { close(done) }
 }
 
 // ask makes input (AskUserQuestion's, tool use toolUseID) the pending question: it is blocked
@@ -567,6 +593,9 @@ func (r *headlessRunner) prompt(pane, name, text string, epoch int) (res *mcp.Ca
 			return textResult("delivered to "+name+": you are woken when it finishes or stops for an answer", false), true
 		}
 		r.unwatch(func(o *hlWatch) bool { return o == w })
+		if err == errEnded { // as /exit asks: no wake-up follows
+			return textResult("delivered to "+name+": it is no longer running (it ended on it, or its pane closed)", false), true
+		}
 		if code := herdrCode(err); code != "agent_not_ready" && code != "agent_blocked" || !r.clock.Now().Before(deadline) {
 			return textResult("not delivered to "+name+": "+err.Error(), true), false
 		}
@@ -652,23 +681,29 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 		t := r.clock.AfterFunc(deliveryWindow, func() { once(nil) })
 		raw, err := r.waitRPC(ctx, "agent.prompt", map[string]any{"target": w.Pane, "text": text, "wait": map[string]any{"until": untilSettled}})
 		early := t.Stop()
-		switch herdrCode(err) {
-		case "agent_prompt_stalled": // submitted, never taken up (its Enter dropped): Enter again
-			raw = nil
-			err = takeUp(func(method string, params map[string]any) (json.RawMessage, error) {
-				return r.waitRPC(ctx, method, params)
+		stalled := herdrCode(err) == "agent_prompt_stalled"
+		if stalled { // submitted, never taken up (its Enter dropped): Enter again
+			raw, err = nil, takeUp(func(method string, params map[string]any) (json.RawMessage, error) {
+				if method == "agent.wait" {
+					return r.waitRPC(ctx, method, params)
+				}
+				if ctx.Err() != nil {
+					return nil, ctx.Err()
+				}
+				return r.rpc(method, params)
 			}, w.Pane)
-			if err != nil && !early && ctx.Err() == nil { // told delivered already: told now
-				r.tell(w, w.Name+": "+err.Error(), w.Status, w.Seq, true)
-				return
-			}
-		case "agent_not_running": // it ended on it (/exit): delivered, nothing to follow
-			once(nil)
-			r.unwatch(func(o *hlWatch) bool { return o == w })
-			return
 		}
-		if err != nil && early {
-			once(err) // herdr refused it, or it never started on it: not delivered
+		if herdrCode(err) == "agent_not_running" { // (only after the submission)
+			err = errEnded
+		}
+		switch {
+		case stalled && ctx.Err() != nil: // the watch ended meanwhile: nothing known to tell or save
+			return
+		case err != nil && early:
+			once(err) // herdr refused it, it never started on it, or it ended on it (prompt tells which)
+			return
+		case err == errEnded || stalled && err != nil: // told delivered already: told now
+			r.tell(w, w.Name+": "+err.Error(), w.Status, w.Seq, true)
 			return
 		}
 		once(nil)

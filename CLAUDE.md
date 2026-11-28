@@ -431,8 +431,10 @@ Verified live against herdr 0.7.3 / protocol 16:
   box, the Enter was dropped, and herdr answered `agent_prompt_stalled`. Only that stall tells,
   so "delivered" waits it out (`deliveryWindow`, 7 s; `deliverTask`: `wait.timeout_ms` 8 s, over
   the 5 s gate, so `timeout` means working) and a stall gets Enter again (`takeUp`:
-  `agent.send_keys ["enter"]`, never at a blocked dialog; given up, Ctrl+U clears the box).
-  `agent_not_running` only comes after the submission: the agent ended on it (`/exit`), delivered.
+  `agent.send_keys ["enter"]`, only at idle/done, never at a dialog; given up, Ctrl+U clears the
+  box). `agent_not_running` only comes after the submission: the agent ended on it (`/exit`, a
+  crash, its pane closed): delivered, nothing to follow (`errEnded`; past the window, a wake-up).
+  Each start's and delivery's MCP call is kept past the 60 s with progress, as approve's is.
 - herdr emits focus events ~10/s during desktop activity. Never let them
   trigger WS pushes; apply them to the model silently.
 - **`done` vs `idle` is the server's per-pane `seen` flag, and only focus sets it**

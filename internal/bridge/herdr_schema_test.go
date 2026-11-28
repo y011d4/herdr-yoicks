@@ -249,7 +249,7 @@ func TestHerdrSchemaHeadlessRequests(t *testing.T) {
 		}
 	}
 	// the answers they read
-	checkFields(t, "agent.get/agent.wait agent", []string{"agent_status", "state_change_seq", "cwd", "pane_id"},
+	checkFields(t, "agent.get/agent.wait agent", []string{"agent_status", "state_change_seq", "completion_seq", "cwd", "pane_id"},
 		schemaDef(t, s, "success_response", "AgentInfo"))
 	checkFields(t, "workspace.get workspace", []string{"pane_count", "worktree"}, schemaDef(t, s, "success_response", "WorkspaceInfo"))
 }

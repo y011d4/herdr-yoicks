@@ -659,6 +659,10 @@ func TestHeadlessWakeUps(t *testing.T) {
 		if keys != takeUpTries || cleared != 1 || b.watches() != 0 {
 			t.Errorf("%d Enters, cleared %d times, %d watches", keys, cleared, b.watches())
 		}
+		// the call lasted 25 s of its clock: kept alive past MCP's 60 s as approve is
+		if f, _ := os.ReadFile(b.log); !strings.Contains(string(f), `"progress"`) {
+			t.Error("no progress sent")
+		}
 	})
 	t.Run("a stall after the window: told delivered, then woken when it never starts on it", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
@@ -683,9 +687,21 @@ func TestHeadlessWakeUps(t *testing.T) {
 		b.waitStatus(t, "idle")
 		b.send(t, `call agent_prompt {"name":"w1","text":"/exit"}`)
 		b.waitStatus(t, "done")
-		if _, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil); !strings.Contains(tr, "delivered to w1") || strings.Contains(tr, "not delivered") {
+		if _, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil); !strings.Contains(tr, "delivered to w1: it is no longer running") {
 			t.Fatalf("the tool's result: %s", tr)
 		}
+		if b.watches() != 0 {
+			t.Errorf("%d watches", b.watches())
+		}
+	})
+	t.Run("a worker gone in its turn, after the window: woken, not left waiting", func(t *testing.T) {
+		b := startHeadless(t, t.TempDir(), nil, nil)
+		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
+		b.start(t)
+		b.waitStatus(t, "idle")
+		b.prompt(t)
+		w.Remove("w1p") // it crashed, or its pane was closed
+		b.waitWakes(t, "[yoicks] w1: no longer running")
 		if b.watches() != 0 {
 			t.Errorf("%d watches", b.watches())
 		}

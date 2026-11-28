@@ -388,6 +388,60 @@ func TestAgentLifecycle(t *testing.T) {
 		eq(t, f.count("pane.send_text"), 0)
 	})
 
+	t.Run("startAgent: herdr unreachable at the prompt: not delivered", func(t *testing.T) {
+		ready := obj{"agent.get": obj{"agent": obj{"interactive_ready": true}}}
+		f := fake(startResponse("w1:t1:p1", "claude"), ready, obj{"agent.prompt": errors.New("connection refused")})
+		out, _ := startAgent(f.rpc, profiles, StartAgentInput{Profile: "claude", Name: "a", Task: "hi"}, StartAgentOptions{})
+		eq(t, out.TaskDelivered, new(bool))
+	})
+
+	t.Run("takeUp: a turn too quick for the wait to see counts, by its completion_seq", func(t *testing.T) {
+		looks := 0
+		f := fake(obj{
+			"agent.get": func(obj) (any, error) {
+				looks++
+				return obj{"agent": obj{"agent_status": "idle", "completion_seq": float64(3 + looks/2)}}, nil // 3, then 4
+			},
+			"agent.wait": herdrError("timeout"),
+		})
+		eq(t, takeUp(f.rpc, "p1"), nil)
+		eq(t, f.count("agent.send_keys"), 1)
+	})
+
+	t.Run("takeUp: no Enter at a status herdr can't tell (a menu), and gone after an Enter is ended", func(t *testing.T) {
+		f := fake(obj{"agent.get": obj{"agent": obj{"agent_status": "unknown"}}, "agent.wait": herdrError("timeout")})
+		wantErr(t, takeUp(f.rpc, "p1"), `never started on the text \(Enter pressed again 0 times\)`)
+		eq(t, f.count("agent.send_keys"), 0)
+		eq(t, f.count("agent.wait"), takeUpTries)
+		looks := 0
+		goneAtTheNextLook := func(obj) (any, error) {
+			if looks++; looks > 1 {
+				return nil, herdrError("agent_not_found")
+			}
+			return obj{"agent": obj{"agent_status": "idle"}}, nil
+		}
+		for _, gone := range []obj{
+			{"agent.get": obj{"agent": obj{"agent_status": "idle"}}, "agent.wait": herdrError("agent_not_running")},
+			{"agent.get": goneAtTheNextLook, "agent.wait": herdrError("timeout")},
+		} {
+			eq(t, takeUp(fake(gone).rpc, "p1"), errEnded) // it took /exit up
+		}
+		// so a task it ended on counts as delivered
+		f = fake(startResponse("w1:t1:p1", "claude"), obj{"agent.prompt": herdrError("agent_prompt_stalled"), "agent.wait": herdrError("agent_not_running"),
+			"agent.get": obj{"agent": obj{"interactive_ready": true, "agent_status": "idle"}}})
+		out, _ := startAgent(f.rpc, profiles, StartAgentInput{Profile: "claude", Name: "a", Task: "/exit"}, StartAgentOptions{})
+		eq(t, out.TaskDelivered != nil && *out.TaskDelivered, true)
+	})
+
+	t.Run("takeUp: a clear that fails says the text may still be there", func(t *testing.T) {
+		f := fake(obj{
+			"agent.get":      obj{"agent": obj{"agent_status": "idle"}},
+			"agent.wait":     herdrError("timeout"),
+			"pane.send_text": errors.New("connection refused"),
+		})
+		wantErr(t, takeUp(f.rpc, "p1"), `Enter pressed again 4 times\); its input box may still hold the text`)
+	})
+
 	t.Run("startAgent: a stalled task it never starts on is not delivered, and its input box is cleared", func(t *testing.T) {
 		f := fake(startResponse("w1:t1:p1", "claude"), obj{
 			"agent.get":    obj{"agent": obj{"interactive_ready": true, "agent_status": "idle"}},

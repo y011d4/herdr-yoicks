@@ -167,6 +167,8 @@ A **headless** orchestrator is woken by the bridge, with messages whose text is 
 - `[yoicks] <worker>: it never started on the text …` when a task told delivered turns out not to
   have been taken up (herdr said so late) and Enter pressed again didn't start it either: its input
   box is cleared, so the orchestrator can send it again.
+- `[yoicks] <worker>: no longer running` when a worker it prompted is gone in the middle of its
+  turn (it crashed, or its pane was closed).
 - `[yoicks] to-do done by the user: <text> (<worker>, <url>)` when you tick an item off its to-do
   list (only while it runs).
 - `[yoicks] PR merged: <url> (<worker>); its to-do item is removed`, `PR closed without merging: …`

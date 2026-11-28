@@ -168,6 +168,7 @@ herdr-yoicks/
 - `[yoicks] <worker>: ready, task not sent` — 起動時に質問で止まっていたワーカーが、仕事を受けられるようになったとき。
 - `[yoicks] <worker>: it never started on the text …` — 届いたと伝えた仕事に実は取りかかっておらず (herdr からの知らせが遅れたとき)、
   Enter を押し直しても動かなかったとき。入力欄は空にしてあるので、オーケストレーターはもう一度送れます。
+- `[yoicks] <worker>: no longer running` — 仕事を送ったワーカーが、ターンの途中でいなくなったとき (落ちたとき、ペインが閉じられたとき)。
 - `[yoicks] to-do done by the user: <text> (<worker>, <url>)` — あなたがやることリストの項目を済ませたとき (動いている間だけ)。
 - `[yoicks] PR merged: <url> (<worker>); its to-do item is removed`、`PR closed without merging: …`、`PR <url> can't be read …` — PR watch から。
 - `[yoicks] restarted while you were working; check overview.` — ターンの途中で再起動したあと。
