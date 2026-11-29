@@ -499,6 +499,23 @@ func TestHeadlessInterruptGivesBack(t *testing.T) {
 	interrupt("a message written mid-turn", `{"ok":true,"restore":{"text":"second thoughts"}}`)
 	b.waitFor(t, "the queued message's turn", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 2 })
 	interrupt("after its turn", `{"ok":true}`)
+
+	// a deferred question's answer goes as the user's message: it is the last, not the send before it
+	p := b.ask(t, "ask")
+	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`); status != 200 {
+		t.Fatalf("defer: %d %s", status, out)
+	}
+	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
+	b.send(t, "slow 30")
+	b.waitStatus(t, "working")
+	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry"}}`); status != 200 {
+		t.Fatalf("answer: %d %s", status, out)
+	}
+	status, out := b.post(t, "interrupt", "")
+	var got struct{ Restore *SentMessage }
+	if json.Unmarshal([]byte(out), &got); status != 200 || got.Restore == nil || got.Restore.Text != "> Question: Which fruit?\n\ncherry" {
+		t.Errorf("a deferred question's answer: %d %s", status, out)
+	}
 }
 
 func TestHeadlessCompact(t *testing.T) {
