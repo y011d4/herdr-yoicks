@@ -1524,14 +1524,18 @@ func (s *server) paneModel(paneID string) (string, error) {
 		return "", nil
 	}
 	p := st.Pane(paneID)
-	if p == nil || p.Agent == nil || p.Agent.session == "" || p.Cwd == nil {
+	if p == nil || p.Agent == nil || p.Agent.session == "" {
 		return "", nil
 	}
 	var roots []string
 	if a := s.accounts.Accounts()[paneID]; a != nil {
 		roots = []string{*a}
 	}
-	if file := resolveTranscriptPath(p.Agent.session, *p.Cwd, roots); file != "" {
+	cwd := "" // none: the session is looked for in every project dir
+	if p.Cwd != nil {
+		cwd = *p.Cwd
+	}
+	if file := resolveTranscriptPath(p.Agent.session, cwd, roots); file != "" {
 		return lastModel(file), nil
 	}
 	return "", nil
