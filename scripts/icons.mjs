@@ -1,79 +1,73 @@
 // The app's icons, from the one mark below: node scripts/icons.mjs (needs rsvg-convert).
 // Writes into web/public: favicon.svg, favicon.ico (16/32/48 PNG entries), icons/icon-192.png and
-// icons/icon-512.png (the favicon's rounded tile), icons/maskable-512.png (full bleed, the mark inside
+// icons/icon-512.png (the favicon's rounded tile), icons/maskable-512.png (full bleed, the hounds inside
 // the 80% safe circle), icons/apple-touch-icon.png (180, full bleed: iOS rounds it) and
 // icons/lockup.svg (the mark and the "yoicks" wordmark, for the token screen, Settings and the README
 // on a dark theme). And, outside web/public (so the SW doesn't precache them), the Pages site's copies in
 // site/docs/public: favicon.svg, lockup.svg and lockup-light.svg (the README's on a light theme too).
-// The mark is the same on every ground; only the wordmark beside it has a color for each.
+// The mark is the same on every ground (it is a whole tile, its own blue); only the wordmark beside it has a
+// color for each.
 // The outputs are committed; run it again after changing the mark.
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-const BG = '#111318'; // style.css's --color-bg: the tile, and the edge of the mark's two shapes
-const BRASS = '#ddb04a'; // the horn
-const IVORY = '#f2ead6'; // the whistle, and the wordmark on a dark ground (on a light one it is BG)
+const BG = '#111318'; // style.css's --color-bg: the wordmark on a light ground
+const IVORY = '#f2ead6'; // the wordmark on a dark ground
+const GROUND = '#2f4bff'; // the tile
+const TAN = '#d98f4e'; // the lead hound's head
+const BROWN = '#4a2c1a'; // its ears
+const WHITE = '#fff8ee'; // its blaze and muzzle
+const INK = '#1b1310'; // its eyes and nose
+const BEHIND = ['#2238d4', '#131d7c']; // the two behind it, the near one and the far one
 const OUT = fileURLToPath(new URL('../web/public/', import.meta.url));
 
-// A hunting horn and, behind it, a whistle, drawn as a lowercase "y" and the "o" after it, in a 64×64
-// box. The horn is the y's long stroke: one outline along a curve from the bell's mouth (cut
-// flat) down and to the left. The whistle's barrel is the "o" and its mouthpiece the y's short stroke,
-// which passes behind the horn and bends into the barrel at its edge, as a whistle's tube does (not
-// at its middle).
-// Each shape has an edge in the tile's color: on the dark tile that is the gap between them, on a
-// light ground the line around them, so the one mark serves both. No smaller parts: at 16px a stroke
-// here is 2 pixels.
+// Three hounds in a line, seen from the front, in a 64×64 tile: a pack. The lead one is a hound's head with
+// its ears flung up into a Y, its eyes a shell prompt (">_"), its blaze and muzzle white. Two more stand
+// straight behind it, each a step higher and a little smaller, so only their ears and the tops of their heads
+// show over it: two silhouettes in darker blues, the far one darker. Around the lead runs a line of the
+// tile's blue that parts it from them; the two behind have none between them, as a thin line would be a
+// stripe at 16px.
 const f = (n) => +n.toFixed(2);
-// A closed outline, 1 + `more` fatter than its points, its corners round.
-const outline = (color, more, points) => `<path fill="${color}" stroke="${color}" stroke-width="${f(2 + 2 * more)}" stroke-linejoin="round" d="M${points.map((p) => p.map(f).join(' ')).join(' L')} Z"/>`;
-// The two sides of a band along a cubic, `half(t)` wide on each side of it (t from 0 to 1).
-const sides = ([x0, y0, x1, y1, x2, y2, x3, y3], half) => {
-  const out = [[], []];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24;
+const at = (s, scale, x, y) => `<g transform="translate(${x} ${y}) scale(${scale}) translate(-32 -32)">${s}</g>`;
+const mirror = (s) => `<g transform="translate(64 0) scale(-1 1)">${s}</g>`;
+// A band along a cubic, `half(t)` wide on each side of it (t from 0 to 1): its outline's points.
+const band = ([x0, y0, x1, y1, x2, y2, x3, y3], half) => {
+  const a = [];
+  const b = [];
+  for (let i = 0; i <= 32; i++) {
+    const t = i / 32;
     const u = 1 - t;
-    const [x, y] = [u ** 3 * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t ** 3 * x3, u ** 3 * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t ** 3 * y3];
-    const [dx, dy] = [u * u * (x1 - x0) + 2 * u * t * (x2 - x1) + t * t * (x3 - x2), u * u * (y1 - y0) + 2 * u * t * (y2 - y1) + t * t * (y3 - y2)];
+    const x = u ** 3 * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t ** 3 * x3;
+    const y = u ** 3 * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t ** 3 * y3;
+    const dx = u * u * (x1 - x0) + 2 * u * t * (x2 - x1) + t * t * (x3 - x2);
+    const dy = u * u * (y1 - y0) + 2 * u * t * (y2 - y1) + t * t * (y3 - y2);
     const r = half(t) / Math.hypot(dx, dy);
-    out[0].push([x - dy * r, y + dx * r]);
-    out[1].push([x + dy * r, y - dx * r]);
+    a.push([x - dy * r, y + dx * r]);
+    b.push([x + dy * r, y - dx * r]);
   }
-  return out;
+  return [...a, ...b.reverse()].map((p) => p.map(f).join(' ')).join(' L');
 };
-// The horn: a narrow tube, the bell flaring at its end.
-const HORN = (([left, right]) => [...left, ...right.reverse()])(sides([46.5, 10.5, 36, 30, 23, 57, 7.5, 52.5], (t) => 2.3 + 7.5 * (1 - t) ** 3.4));
-const horn = (color, more) => outline(color, more, HORN);
-// The whistle's barrel: its middle, the middle of its wall and the wall's width.
-const BARREL = [48.74, 46.74];
-const RING = 9.8;
-const WALL = 7.6;
-// Its mouthpiece, 10 wide: it runs down the y's short stroke from the lips at the top left, passes
-// behind the horn, flattens, and arrives heading 20° below level with its lower edge flush with the
-// barrel's outline (the barrel sits on it): its middle line ends as a tangent of the circle 5 inside
-// that outline. Its side toward the barrel stops in the wall and its end follows the wall's middle,
-// so nothing of it shows in the hole.
-const MOUTHPIECE = (() => {
-  const reach = RING + WALL / 2 - 5;
-  const [cos, sin] = [Math.cos(20 * Math.PI / 180), Math.sin(20 * Math.PI / 180)];
-  const end = [BARREL[0] - reach * sin, BARREL[1] + reach * cos];
-  const from = ([x, y]) => Math.hypot(x - BARREL[0], y - BARREL[1]);
-  const angle = ([x, y]) => Math.atan2(y - BARREL[1], x - BARREL[0]);
-  const [a, b] = sides([14.5, 10, 14.5 + 0.551 * 16, 10 + 0.835 * 16, end[0] - 14 * cos, end[1] - 14 * sin, ...end], () => 4);
-  const [far, near] = from(a[24]) > from(b[24]) ? [a, b] : [b, a];
-  const kept = near.filter((p) => from(p) >= RING);
-  let turn = angle(kept[kept.length - 1]) - angle(end);
-  turn -= 2 * Math.PI * Math.round(turn / (2 * Math.PI));
-  const wall = Array.from({ length: 9 }, (_, i) => [BARREL[0] + RING * Math.cos(angle(end) + turn * i / 8), BARREL[1] + RING * Math.sin(angle(end) + turn * i / 8)]);
-  return [...far, ...wall, ...kept.reverse()];
-})();
-const whistle = (color, more) => outline(color, more, MOUTHPIECE) +
-  `<circle cx="${BARREL[0]}" cy="${BARREL[1]}" r="${RING}" fill="none" stroke="${color}" stroke-width="${f(WALL + 2 * more)}"/>`;
-const edged = (shape, color) => shape(BG, 2.2) + shape(color, 0);
-// Moved so the barrel's middle is at (47, 47), a pixel corner of the 16px favicon (a pixel is 5 wide
-// there, the first corner at 2): its hole is whole pixels where a tab shows it smallest. Of the
-// places that do that, this one leaves the mark nearest the middle of the box.
-const MARK = `<g transform="translate(-1.74 0.26)">${edged(whistle, IVORY)}${edged(horn, BRASS)}</g>`;
+// g: grown by that much all round (the line in the tile's blue around the lead).
+const ear = (c, g) => `<path fill="${c}" stroke="${c}" stroke-width="${1.2 + 2 * g}" stroke-linejoin="round" d="M${band([27, 25, 22, 18.5, 16.5, 12.5, 12.6, 11.2], (t) => 3.2 + 4.4 * t ** 0.9)} Z"/>` +
+  `<circle cx="12.6" cy="11.2" r="${7.6 + g}" fill="${c}"/>`;
+const ears = (c, g = 0) => ear(c, g) + mirror(ear(c, g));
+const head = (c) => `<ellipse cx="32" cy="29.5" rx="13.2" ry="12.2" fill="${c}"/>`;
+const muzzle = (c) => `<path d="M29.6 17.5 C30 16.4 34 16.4 34.4 17.5 L35.4 31.5 C39.6 33.2 41 37 41 42.5 V49.5 C41 54.6 37.2 58 32 58 C26.8 58 23 54.6 23 49.5 V42.5 C23 37 24.4 33.2 28.6 31.5 Z" fill="${c}"/>`;
+const silhouette = (c, g = 0) => ears(c, g) + `<g stroke="${c}" stroke-width="${2 * g}" stroke-linejoin="round">${head(c)}${muzzle(c)}</g>`;
+const hound = ears(BROWN) + head(TAN) + muzzle(WHITE) +
+  `<path d="M23.6 24 L28.6 27.4 L23.6 30.8" fill="none" stroke="${INK}" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>` +
+  `<rect x="34.2" y="28.4" width="7" height="2.9" rx="1.2" fill="${INK}"/>` +
+  `<path d="M27.6 47.6 C27.6 45.2 36.4 45.2 36.4 47.6 C36.4 50.4 34 52.2 32 52.2 C30 52.2 27.6 50.4 27.6 47.6 Z" fill="${INK}"/>`;
+// The lead at 0.8 of the tile, its middle at (32, 41); each one behind 0.86 of the one in front, the top of
+// its ears 9 higher (the ears' top is 28.4 above a hound's middle at full size).
+const K = 0.8;
+const Y = 41;
+const behind = (i) => {
+  const k = K * 0.86 ** i;
+  return at(silhouette(BEHIND[i - 1]), k, 32, Y - 28.4 * K - 9 * i + 28.4 * k);
+};
+const MARK = behind(2) + behind(1) + at(silhouette(GROUND, 2.6), K, 32, Y) + at(hound, K, 32, Y);
 
 // "yoicks" in monoline strokes (no font): baseline 50, x-height 20..50.
 const wordmark = (color) => `<g fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
@@ -83,12 +77,13 @@ const wordmark = (color) => `<g fill="none" stroke="${color}" stroke-width="7" s
 <path d="M167 24.5 C165 21 162 20 158.5 20 C153 20 150.5 23 150.5 27 C150.5 31.5 154.5 33 158.5 34.5 C163 36 167 38 167 43 C167 47.5 163.5 50 158.5 50 C154.5 50 151.5 48.5 149.5 45.5"/></g>`;
 
 const svg = (viewBox, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${body}</svg>\n`;
-const icon = (scale, rx = 0) => svg('0 0 64 64',
-  `<rect width="64" height="64" rx="${rx}" fill="${BG}"/><g transform="translate(32 32) scale(${scale}) translate(-32 -32)">${MARK}</g>`);
-const lockup = (text) => svg('0 0 214 64', `${MARK}<g transform="translate(83 5.75) scale(.75)">${wordmark(text)}</g>`);
+// The tile, its corners rounded by rx (0: full bleed, for an OS that rounds it), the hounds at `scale`.
+const tile = (rx, scale = 1) => `<clipPath id="tile"><rect width="64" height="64" rx="${rx}"/></clipPath>` +
+  `<g clip-path="url(#tile)"><rect width="64" height="64" fill="${GROUND}"/>${scale === 1 ? MARK : at(MARK, scale, 32, 32)}</g>`;
+const lockup = (text) => svg('0 0 214 64', `${tile(14)}<g transform="translate(83 5.75) scale(.75)">${wordmark(text)}</g>`);
 const png = (source, width) => execFileSync('rsvg-convert', ['-w', String(width)], { input: source });
 
-const favicon = icon(0.8, 14);
+const favicon = svg('0 0 64 64', tile(14));
 writeFileSync(OUT + 'favicon.svg', favicon);
 writeFileSync(OUT + 'icons/lockup.svg', lockup(IVORY));
 const SITE = fileURLToPath(new URL('../site/docs/public/', import.meta.url));
@@ -97,23 +92,24 @@ writeFileSync(SITE + 'lockup.svg', lockup(IVORY));
 writeFileSync(SITE + 'lockup-light.svg', lockup(BG));
 writeFileSync(OUT + 'icons/icon-192.png', png(favicon, 192));
 writeFileSync(OUT + 'icons/icon-512.png', png(favicon, 512));
-writeFileSync(OUT + 'icons/maskable-512.png', png(icon(0.55), 512));
-writeFileSync(OUT + 'icons/apple-touch-icon.png', png(icon(0.64), 180));
+// A maskable icon's safe zone is the circle of 80% of its width: the hounds shrunk to stay inside it.
+writeFileSync(OUT + 'icons/maskable-512.png', png(svg('0 0 64 64', tile(0, 0.74)), 512));
+writeFileSync(OUT + 'icons/apple-touch-icon.png', png(svg('0 0 64 64', tile(0)), 180));
 
 // An ICO of PNG entries: a 6-byte header, a 16-byte entry per image, then the images.
 const sizes = [16, 32, 48];
 const images = sizes.map((w) => png(favicon, w));
-const head = Buffer.alloc(6 + 16 * sizes.length);
-head.writeUInt16LE(1, 2); // type: icon
-head.writeUInt16LE(sizes.length, 4);
-let offset = head.length;
+const header = Buffer.alloc(6 + 16 * sizes.length);
+header.writeUInt16LE(1, 2); // type: icon
+header.writeUInt16LE(sizes.length, 4);
+let offset = header.length;
 sizes.forEach((w, i) => {
   const e = 6 + 16 * i;
-  head[e] = head[e + 1] = w; // width, height
-  head.writeUInt16LE(1, e + 4); // color planes
-  head.writeUInt16LE(32, e + 6); // bits per pixel
-  head.writeUInt32LE(images[i].length, e + 8);
-  head.writeUInt32LE(offset, e + 12);
+  header[e] = header[e + 1] = w; // width, height
+  header.writeUInt16LE(1, e + 4); // color planes
+  header.writeUInt16LE(32, e + 6); // bits per pixel
+  header.writeUInt32LE(images[i].length, e + 8);
+  header.writeUInt32LE(offset, e + 12);
   offset += images[i].length;
 });
-writeFileSync(OUT + 'favicon.ico', Buffer.concat([head, ...images]));
+writeFileSync(OUT + 'favicon.ico', Buffer.concat([header, ...images]));
