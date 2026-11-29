@@ -26,7 +26,11 @@ schedule** a new one's:
 - **Instruction**: what the Home is to do.
 
 **Save** (**Add** for a new one) writes it into `config.json`; what the bridge refuses shows under the field it
-names. **Run now** runs it as saved, while its Home runs, and says what it did; **Delete…** takes it out.
+names. Each save, a switch's too, writes the Home's whole list: one the bridge can't run (its row says why) stops them
+all until it is fixed or deleted, and the error names it. Turning one off forgets what it did last, and what its check
+had told the Home: on again, it starts afresh. **Run now** runs it at once, as saved (so save first), while it is on
+and its Home runs, past its time and the hourly limit, and says what it did (while its last run is still going or its
+wake-up is on its way, it asks you to try again); **Delete…** takes it out.
 
 They are `schedules` in the Home's entry of `config.json` (see [Configuration](../reference/config)), and can be
 written there by hand as well. The bridge reads them each minute, so a change needs no restart (a Home new to the
