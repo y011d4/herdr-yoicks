@@ -1014,6 +1014,66 @@ func TestHeadlessClearForgetsWorkers(t *testing.T) {
 	}
 }
 
+// agent_start's first task to a worker that exits on it (a startup dialog herdr knows no rule
+// for took its Enter: Codex's "incompatible feature settings", 2026-11-29) is a failure with the
+// screen from before the send, and its pane is left open; a task it takes up is delivered as
+// before, with its pane closed again once it ends.
+func TestHeadlessStartEndsOnItsFirstTask(t *testing.T) {
+	needsAccounts(t)
+	start := func(t *testing.T, script func(w *fakeherdr.World, pane string)) (*hlBridge, *mcp.CallToolResult, string) {
+		b := startHeadless(t, t.TempDir(), nil, nil)
+		worker(t, b, "idle", script)
+		h := b.srv.headless["h1"]
+		h.slowRPC = func(method string, params map[string]any) (json.RawMessage, error) { // herdr for the start
+			switch method {
+			case "session.snapshot":
+				return json.RawMessage(`{"snapshot":{"workspaces":[],"panes":[]}}`), nil
+			case "workspace.create":
+				return json.RawMessage(`{"root_pane":{"pane_id":"w1p"}}`), nil
+			case "agent.start":
+				return json.RawMessage(`{"agent":{"pane_id":"w1p","agent":"claude"}}`), nil
+			}
+			return b.srv.rpc(method, params) // the world's w1p
+		}
+		b.start(t)
+		b.waitStatus(t, "idle")
+		cs, err := mcpClient(t, h.mcpURL, bearer(h))
+		if err != nil {
+			t.Fatal(err)
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+		defer cancel()
+		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w1", "cwd": t.TempDir(), "task": "do the thing"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		return b, res, res.Content[0].(*mcp.TextContent).Text
+	}
+	left := func(b *hlBridge) bool {
+		_, ok := b.srv.leftOpen.Load("w1p")
+		return ok
+	}
+	t.Run("it exits on it", func(t *testing.T) {
+		b, res, text := start(t, func(w *fakeherdr.World, pane string) { w.Remove(pane) })
+		if !res.IsError || !strings.HasPrefix(text, "started w1 (pane w1p) in ") || strings.Contains(text, "; delivered") ||
+			!strings.Contains(text, "; not delivered to w1: it exited as its first task was sent") || !strings.HasSuffix(text, ":\nthe screen of w1p") {
+			t.Errorf("the result: %v %q", res.IsError, text)
+		}
+		if !left(b) || b.watches() != 0 {
+			t.Errorf("left open %v, %d watches", left(b), b.watches())
+		}
+	})
+	t.Run("it takes it up", func(t *testing.T) {
+		b, res, text := start(t, func(w *fakeherdr.World, pane string) {
+			w.Set(pane, "working")
+			w.Set(pane, "done")
+		})
+		if res.IsError || !strings.Contains(text, "; delivered to w1: ") || strings.Contains(text, "screen") || left(b) {
+			t.Errorf("the result: %v %q, left open %v", res.IsError, text, left(b))
+		}
+	})
+}
+
 // agent_start with a blank task starts the worker and sends it nothing.
 func TestHeadlessStartWithABlankTask(t *testing.T) {
 	needsAccounts(t)

@@ -225,6 +225,7 @@ func TestHerdrSchemaHeadlessRequests(t *testing.T) {
 		"agent.wait":        {"target", "until", "timeout_ms"},
 		"agent.send_keys":   {"target", "keys"},
 		"pane.send_text":    {"pane_id", "text"},
+		"pane.read":         {"pane_id", "source", "format"}, // a failed start's screen (screenTail)
 		"notification.show": {"title", "body", "sound"},
 		"workspace.get":     {"workspace_id"},
 	} {

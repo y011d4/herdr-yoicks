@@ -53,9 +53,13 @@ func agentsGone(had map[string]bool, st *State) (now map[string]bool, gone []str
 // closeFinishedWorker closes paneID (in st, without its agent) when it is a worker's
 // pane (marked: its shell's environment has workerMark) whose shell is back in the
 // foreground within exitChecks looks (wait between them), unless it is its linked
-// worktree workspace's last pane; true when it closed it. Callers run one at a time,
-// so two closing in one workspace can't both see the other's pane.
-func closeFinishedWorker(rpc Rpc, st *State, paneID string, marked func(pid int) bool, wait func()) (bool, error) {
+// worktree workspace's last pane, or left open (left: its agent ended as agent_start sent
+// its first task, and what it said there is why); true when it closed it. Callers run one
+// at a time, so two closing in one workspace can't both see the other's pane.
+func closeFinishedWorker(rpc Rpc, st *State, paneID string, marked func(pid int) bool, left func(paneID string) bool, wait func()) (bool, error) {
+	if left(paneID) {
+		return false, nil
+	}
 	ws := ""
 	for _, w := range st.Workspaces {
 		for _, t := range w.Tabs {

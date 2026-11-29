@@ -211,6 +211,11 @@ foreground, the bridge closes the tab `yoicks agent start` (or the `agent_start`
 worktree no environment, so its shell has no mark), nor is the last pane of a linked worktree's
 workspace: `yoicks worktree remove` closes those with the worktree.
 
+A worker whose agent exits as the `agent_start` tool sends its first task (a startup prompt of the
+agent took the task's Enter, say) isn't closed either. That start fails: the tool's answer says so
+and carries the end of the screen the task went into, and the pane stays so you can see what the
+agent said.
+
 ## How a Home runs {#headless}
 
 | Behavior | Decided by | Where |

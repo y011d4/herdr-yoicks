@@ -394,8 +394,8 @@ func (w *World) SetSnapshotDelay(d time.Duration, late bool) {
 }
 
 // Handler answers session.snapshot, agent.list, the agent calls (agentCall), pane.process_info
-// (a pane's Pid) and notification.show (recorded) from the world, and everything else with an
-// empty result.
+// (a pane's Pid), pane.read (as agent.read) and notification.show (recorded) from the world,
+// and everything else with an empty result.
 func (w *World) Handler() Handler {
 	return func(method string, params json.RawMessage) Reply {
 		switch method {
@@ -412,14 +412,16 @@ func (w *World) Handler() Handler {
 			return Reply{Result: w.agentList()}
 		case "agent.get", "agent.read", "agent.prompt", "agent.wait", "agent.send_keys":
 			return w.agentCall(method, params)
-		case "pane.process_info":
+		case "pane.process_info", "pane.read":
 			var q struct {
 				PaneID string `json:"pane_id"`
 			}
 			json.Unmarshal(params, &q)
 			w.mu.Lock()
 			defer w.mu.Unlock()
-			if p := w.find(q.PaneID); p != nil && p.Pid > 0 {
+			if p := w.find(q.PaneID); p != nil && method == "pane.read" {
+				return Reply{Result: map[string]any{"type": "pane_read", "read": map[string]any{"text": "the screen of " + p.ID}}}
+			} else if p != nil && p.Pid > 0 {
 				return Reply{Result: map[string]any{"process_info": map[string]any{"shell_pid": 1, "foreground_process_group_id": p.Pid,
 					"foreground_processes": []any{map[string]any{"pid": p.Pid, "name": "claude", "argv": []string{"claude"}}}}}}
 			}

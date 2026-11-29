@@ -64,6 +64,7 @@ func TestCloseFinishedWorker(t *testing.T) {
 		{"one of two in a worktree", "p4", []string{idle}, 2, true, true},
 		{"the last in a worktree's workspace", "p4", []string{idle}, 1, true, false},
 		{"gone from the state", "p9", []string{idle}, 2, true, false},
+		{"left open: its agent ended as its first task was sent", "p5", []string{idle}, 2, true, false},
 	} {
 		var closes []any
 		infos, waits := c.infos, 0
@@ -84,7 +85,7 @@ func TestCloseFinishedWorker(t *testing.T) {
 			}
 			return nil, fmt.Errorf("unexpected %s", method)
 		}
-		closed, err := closeFinishedWorker(rpc, st, c.pane, func(pid int) bool { return c.marked && pid == 10 }, func() { waits++ })
+		closed, err := closeFinishedWorker(rpc, st, c.pane, func(pid int) bool { return c.marked && pid == 10 }, func(id string) bool { return id == "p5" }, func() { waits++ })
 		if err != nil || closed != c.closed || len(closes) != map[bool]int{true: 1}[c.closed] || waits >= exitChecks {
 			t.Errorf("%s: closed %v, %v, pane.close %v, %d waits", c.name, closed, err, closes, waits)
 		}
@@ -92,7 +93,7 @@ func TestCloseFinishedWorker(t *testing.T) {
 	// a pane closed meanwhile ends the looks
 	waits := 0
 	rpc := func(string, map[string]any) (json.RawMessage, error) { return nil, &HerdrError{Code: "pane_not_found"} }
-	if closed, _ := closeFinishedWorker(rpc, st, "p1", func(int) bool { return true }, func() { waits++ }); closed || waits != 0 {
+	if closed, _ := closeFinishedWorker(rpc, st, "p1", func(int) bool { return true }, func(string) bool { return false }, func() { waits++ }); closed || waits != 0 {
 		t.Errorf("pane_not_found: closed %v, %d waits", closed, waits)
 	}
 }
