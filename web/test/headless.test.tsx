@@ -356,7 +356,7 @@ describe("a headless orchestrator's Home", () => {
     }));
     // as Claude Code's TUI numbers them: the options, then Type something., then Chat about this
     assert.deepEqual(extras().map((b) => b.textContent), ['3Type something.', '4Chat about thisWrite about it below instead of answering']);
-    assert.equal(container.querySelector('#headless-prompt-next'), null, 'a single choice needs no Next until typing');
+    assert.ok(container.querySelector('#headless-prompt-next') === null, 'a single choice needs no Next until typing');
     await fire(() => $('#headless-prompt-own').click());
     assert.equal($<HTMLButtonElement>('#headless-prompt-next').disabled, true, 'nothing typed yet');
     await type($<HTMLTextAreaElement>('#headless-prompt-text'), '  a ripe one  ');
@@ -414,7 +414,9 @@ describe("a headless orchestrator's Home", () => {
     await fire(() => later().querySelector<HTMLElement>('[data-action="question-expand"]')!.click());
     assert.match(later().querySelector('.chat-prompt-head')!.textContent!, /Later · Fruit \(1\/2\)/);
     assert.deepEqual(laterOpts().map((b) => b.textContent), ['1applered', '2cherry', '3Type something.', '✕DismissNo answer needed any more: the orchestrator is told']);
-    assert.ok(later().id === '' && later().querySelector('[id]') === null, "no ids: they are the open question's");
+    // (its steps' radios have the ids Mantine gives each of them: none of the open question's)
+    assert.ok(later().id === '' && later().querySelector('[id^="headless-prompt"]') === null, "no ids: they are the open question's");
+    assert.equal(later().querySelectorAll('[data-action="question-steps"] input').length, 2, 'its steps, as an open one has');
     await fire(() => laterOpts()[1].click());
     await fire(() => later().querySelector<HTMLElement>('[data-action="question-own"]')!.click());
     await type(later().querySelector<HTMLTextAreaElement>('textarea')!, 'XL');
@@ -507,6 +509,145 @@ describe("a headless orchestrator's Home", () => {
     assert.ok(container.querySelector('[data-asks]') === null, 'nothing open');
     await fire(() => setAppState(withPilot(idle)));
     assert.equal(count(), one - 1, 'it counted');
+  });
+
+  describe('several questions: back to an earlier one', () => {
+    const three = (p: OrchestratorView): void => {
+      const q = p.headless!.pending!.questions[0];
+      p.headless!.pending!.questions = [q, { question: 'Size?', header: 'Size', multiSelect: true, options: [{ label: 'S', description: '' }, { label: 'L', description: '' }] },
+        { question: 'When?', header: 'When', multiSelect: false, options: [{ label: 'now', description: '' }, { label: 'later', description: '' }] }];
+    };
+    const steps = () => [...container.querySelectorAll<HTMLInputElement>('#headless-prompt-steps input')];
+    // each step: its header, whether it has an answer, whether it can be gone to; and the one on show
+    const shown = (): string => steps().map((s) => `${s.checked ? '>' : ''}${s.labels![0].textContent}${s.disabled ? ' (off)' : ''}`).join(' | ');
+    const question = () => $('#headless-prompt .chat-prompt-q').textContent;
+    const pressed = () => opts().map((b) => b.getAttribute('aria-pressed') === 'true');
+    const back = () => $<HTMLButtonElement>('#headless-prompt-back');
+    const next = () => $<HTMLButtonElement>('#headless-prompt-next');
+    // which of Back and Next show, and whether each can be pressed: none where it has nothing to do
+    const nav = (): string => ['back', 'next'].map((id) => container.querySelector<HTMLButtonElement>(`#headless-prompt-${id}`))
+      .map((b) => (b ? `${b.textContent}${b.disabled ? ' (off)' : ''}` : '-')).join(' | ');
+    const own = () => $<HTMLTextAreaElement>('#headless-prompt-text');
+
+    it('a single question has no steps and no Back', async () => {
+      await home(withPilot());
+      assert.ok(container.querySelector('#headless-prompt-steps') === null && container.querySelector('#headless-prompt-back') === null);
+    });
+
+    it('a single question whose tap was not sent shows as not answered again: it has no Send to try it with', async () => {
+      await home(withPilot());
+      await fire(() => opts()[1].click());
+      assert.deepEqual(pressed(), [false, true], 'on its way: the tapped one');
+      await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'internal', message: 'boom' } }, 500);
+      assert.deepEqual([getToasts().map((t) => t.title), pressed(), nav()], [['Answer failed'], [false, false], '- | -']);
+      await fire(() => opts()[1].click());
+      assert.equal(posts('answer').length, 2, 'another tap sends it');
+      await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'internal', message: 'boom' } }, 500);
+      // the same for a tap made with Type something. open; what was typed there is kept
+      await fire(() => $('#headless-prompt-own').click());
+      await type(own(), 'a ripe one');
+      await fire(() => opts()[0].click());
+      assert.equal(posts('answer').length, 3);
+      await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'internal', message: 'boom' } }, 500);
+      assert.deepEqual([pressed(), nav()], [[false, false], '- | -']);
+      await fire(() => $('#headless-prompt-own').click());
+      assert.deepEqual([own().value, nav()], ['a ripe one', '- | Send'], 'a typed answer has its Send');
+      await fire(() => next().click());
+      await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'internal', message: 'boom' } }, 500);
+      assert.deepEqual([own().value, nav()], ['a ripe one', '- | Send'], 'and stays for it');
+    });
+
+    it('Back and the steps show each question as it was left, a typed answer too; a changed one is what is sent, all at the end', async () => {
+      await home(withPilot(three));
+      assert.deepEqual([$('#headless-prompt-steps').getAttribute('role'), $('#headless-prompt-steps').getAttribute('aria-label')], ['radiogroup', 'Questions']);
+      assert.equal(shown(), '>Fruit | Size (off) | When (off)', 'no step past a question without an answer');
+      assert.deepEqual(steps().map((s) => s.labels![0].querySelector('[title]')!.getAttribute('title')), ['Fruit', 'Size', 'When'], 'a header cut short is whole in its title');
+      assert.equal(nav(), '- | -', 'the first question, a tap away from its answer: neither');
+      await fire(() => $('#headless-prompt-own').click());
+      assert.equal(nav(), '- | Next (off)');
+      await type(own(), 'a ripe one');
+      assert.equal(shown(), '>✓ answered: Fruit | Size | When (off)', 'what is typed is its answer');
+      await fire(() => next().click());
+      assert.deepEqual([question(), nav()], ['Size?', '← Back | Next (off)']);
+      await fire(() => opts()[1].click()); // L
+      await fire(() => $('#headless-prompt-own').click());
+      await type(own(), 'XL');
+      await fire(() => back().click());
+      assert.equal(nav(), '- | Next', 'an answered one is left by Next');
+      assert.deepEqual([question(), own().value, $('#headless-prompt-own').getAttribute('aria-pressed')], ['Which fruit?', 'a ripe one', 'true']);
+      assert.ok(document.activeElement !== own(), "found open, its field doesn't take the focus (a phone's keyboard)");
+      assert.equal(shown(), '>✓ answered: Fruit | ✓ answered: Size | When');
+      await fire(() => opts()[1].click()); // cherry instead: on to the next
+      assert.deepEqual([question(), pressed(), own().value], ['Size?', [false, true], 'XL'], 'as it was left');
+      await fire(() => steps()[0].click());
+      assert.deepEqual([question(), pressed()], ['Which fruit?', [false, true]], 'the tapped option shows');
+      assert.ok(container.querySelector('#headless-prompt-text') === null, 'its typed answer gave way to it');
+      await fire(() => next().click()); // left as it is
+      await fire(() => next().click());
+      assert.deepEqual([question(), nav()], ['When?', '← Back | -'], 'the last one: a tap on its option sends');
+      assert.deepEqual(posts('answer'), [], 'nothing sent before the last one has its answer');
+      await fire(() => opts()[0].click());
+      assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'L, XL', 'When?': 'now' } }]);
+      assert.ok(steps().every((s) => s.disabled), 'on its way: nothing to change');
+      assert.equal(nav(), '← Back (off) | Send (off)');
+    });
+
+    it('an answer taken back closes the steps after it; a Send that failed keeps the answers for another', async () => {
+      await home(withPilot(three));
+      await fire(() => opts()[0].click()); // apple
+      await fire(() => opts()[0].click()); // S
+      await fire(() => next().click());
+      await fire(() => opts()[1].click()); // later: sent
+      await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'internal', message: 'boom' } }, 500);
+      assert.deepEqual(getToasts().map((t) => t.title), ['Answer failed']);
+      assert.deepEqual([question(), pressed(), shown()], ['When?', [false, true], '✓ answered: Fruit | ✓ answered: Size | >✓ answered: When'], 'as they were');
+      await fire(() => steps()[1].click());
+      await fire(() => opts()[0].click()); // S unchecked: no answer
+      assert.equal(shown(), '✓ answered: Fruit | >Size | ✓ answered: When (off)');
+      assert.equal(next().disabled, true);
+      await fire(() => opts()[1].click()); // L
+      await fire(() => next().click());
+      await fire(() => next().click()); // Send, the last one's answer as it was
+      assert.deepEqual(posts('answer').at(-1), { id: '1a2b3c4d', answers: { 'Which fruit?': 'apple', 'Size?': 'L', 'When?': 'later' } });
+    });
+
+    it('Chat about this sends the answers the questions have now, a later one too; an option without a label is off, no answer', async () => {
+      await home(withPilot((p) => { three(p); for (const q of p.headless!.pending!.questions.slice(1)) q.options[0].label = ''; }));
+      await fire(() => opts()[0].click()); // apple
+      await fire(() => opts()[0].click()); // a check without a label: off, no part of the answer
+      assert.deepEqual([opts()[0].disabled, pressed(), next().disabled], [true, [false, false], true]);
+      await fire(() => opts()[1].click()); // L
+      await fire(() => back().click());
+      await fire(() => opts()[1].click()); // cherry instead: on to Size
+      await fire(() => steps()[0].click());
+      await fire(() => $('#headless-prompt-chat').click());
+      await type($<HTMLTextAreaElement>('#headless-prompt-chat-text'), 'why?');
+      await fire(() => $('#headless-prompt-chat-send').click());
+      assert.deepEqual(posts('send'), [{ text: 'why?', question: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'L' } }]);
+      await answer('POST /api/orchestrators/pilot/send', { error: { code: 'internal', message: 'boom' } }, 500); // the panel is free again
+      await fire(() => steps()[2].click());
+      await fire(() => opts()[0].click()); // the one without a label
+      assert.deepEqual([question(), nav(), posts('answer')], ['When?', '← Back | -', []], 'nothing to send for it');
+    });
+
+    it('the focus, when it was in the panel, is on the step shown as the question changes: a keyboard goes on from there', async () => {
+      await home(withPilot(three));
+      const current = () => steps().find((s) => s.checked)!;
+      await fire(() => { opts()[0].focus(); opts()[0].click(); }); // Enter on apple: its button goes with the question
+      assert.ok(document.activeElement === current() && current() === steps()[1], 'on the second step');
+      await fire(() => { back().focus(); back().click(); });
+      assert.ok(nav() === '- | Next' && document.activeElement === steps()[0], 'no Back on the first');
+      await fire(() => { next().focus(); next().click(); });
+      assert.ok(document.activeElement === steps()[1], 'Next is off until the second has an answer');
+      await fire(() => { opts()[0].focus(); opts()[0].click(); }); // S, a check: nothing moves
+      assert.ok(document.activeElement === opts()[0]);
+      await fire(() => { next().focus(); next().click(); }); // the third has no answer: no Send yet
+      assert.ok(document.activeElement === steps()[2]);
+      await fire(() => { back().focus(); back().click(); }); // Back stays on, but under the options: out of view at the panel's top
+      assert.ok(!back().disabled && document.activeElement === steps()[1]);
+      await fire(() => { steps()[1].blur(); back().click(); }); // the focus elsewhere (a tap): none taken
+      assert.ok(question() === 'Which fruit?' && !$('#headless-prompt').contains(document.activeElement));
+    });
   });
 
   it('minimizes its questions to one line above the composer and back as they were; kept while open, a new question comes in full', async () => {
