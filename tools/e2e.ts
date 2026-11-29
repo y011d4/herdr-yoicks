@@ -2269,9 +2269,11 @@ async function s2(c: Ctx) {
       body.scrollTop = body.scrollHeight; await frames();
       const down = body.scrollTop > 0;
       b.scrollIntoView({ block: 'nearest' }); await frames();
-      const r = b.getBoundingClientRect(), head = document.querySelector('.settings-sheet-head').getBoundingClientRect();
+      // by its place, and by what is drawn at its top not being the header (a toast of an item before may lie over
+      // it for a moment: that isn't this check's)
+      const header = document.querySelector('.settings-sheet-head'), r = b.getBoundingClientRect(), head = header.getBoundingClientRect();
       const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 6);
-      return down && r.top >= head.bottom - 1 && b.contains(hit) ? true
+      return down && r.top >= head.bottom - 1 && !header.contains(hit) ? true
         : 'down=' + down + ',top=' + r.top + ',head=' + head.bottom + ',hit=' + (hit?.id || hit?.className) + ',scroll=' + body.scrollHeight + '/' + body.clientHeight; })()`);
     await pg.tapEl(`document.getElementById('btn-restart-bridge')`);
     await pg.until(`!!document.getElementById('cf-ok')`, 3000);
