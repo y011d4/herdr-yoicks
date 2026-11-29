@@ -128,7 +128,9 @@ All in `internal/bridge/` (one package):
   opens and again when state `configStale` changes or the app's own link (`store.wsConnected`) comes back; its banner
   names the keys the bridge hasn't taken up and has Restart the bridge…, a confirm that names the Homes mid-turn, then
   `POST /api/bridge/restart`, the button off from a yes until the link has dropped and returned; no button for a changed
-  host or port), Token,
+  host or port. Its sheet, `ui/SettingsSheet.tsx`, scrolls its body, its header outside what scrolls: Mantine's own layout
+  scrolls the whole sheet under a sticky header, and what is scrolled into view, a focused field or a part a shot asks
+  for, then lands beneath it; e2e's S2 checks the banner), Token,
   `Pane.tsx` and `PromptPanel.tsx` (`Dashboard.tsx`, named for the agents list there was, has an agent's row, `AgentRow`, and its
   pieces), and on a PC the rail of Homes `Sidebar.tsx` beside them and a Home's panel
   `HomePanel.tsx`; `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Home's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast

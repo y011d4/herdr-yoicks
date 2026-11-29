@@ -5,6 +5,10 @@
  * closeOverlay; Back is the hash change itself). The focus starts at its top, not on ✕ (whose ring would
  * show when it opens by no tap, a notification's), and goes back to what opened it. No scroll lock: nothing
  * under it scrolls the page.
+ *
+ * Its body scrolls, not the sheet: Mantine's own layout scrolls the whole sheet under a sticky header, so whatever
+ * is scrolled into view (a focused field, a row brought up by its keyboard, the banner a part shot asks for) lands at
+ * the scroller's top, which is under that header. With the header outside the scroller nothing can.
  */
 import { Modal } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
@@ -18,7 +22,8 @@ export function SettingsSheet({ open, children }: { open: boolean; children: Rea
     <Modal opened={open} onClose={closeOverlay} title="Settings" fullScreen={!wide} centered size={760} lockScroll={false}
       transitionProps={{ transition: wide ? 'fade' : 'slide-up', duration: 200 }}
       closeButtonProps={{ 'aria-label': 'Close', id: 'btn-settings-close' }}
-      classNames={{ content: 'settings-sheet', header: 'settings-sheet-head', title: 'settings-sheet-title', body: 'settings-sheet-body' }}>
+      classNames={{ content: 'settings-sheet flex flex-col overflow-hidden', header: 'settings-sheet-head', title: 'settings-sheet-title',
+        body: 'settings-sheet-body min-h-0 flex-1 overflow-y-auto' }}>
       <div className="settings-sheet-start" tabIndex={-1} data-autofocus></div>
       {children}
     </Modal>

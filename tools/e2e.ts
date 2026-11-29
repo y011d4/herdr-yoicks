@@ -2261,6 +2261,18 @@ async function s2(c: Ctx) {
     await pg.goto('#/settings');
     const told = await pg.until(`document.getElementById('config-stale')?.textContent.includes('the Homes') && !!document.getElementById('btn-restart-bridge')`, 5000);
     const untouched = (await labelOf()) === was; // not before the restart
+    // scrolled to the sheet's end and then back into view, the banner is clear of the sheet's header (the header
+    // stands outside what scrolls: under a sticky one, what is scrolled into view lands beneath it)
+    const clear = await pg.ev(`(async () => { const b = document.getElementById('config-stale'), body = b.closest('.settings-sheet-body');
+      const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      if (!body) return false;
+      body.scrollTop = body.scrollHeight; await frames();
+      const down = body.scrollTop > 0;
+      b.scrollIntoView({ block: 'nearest' }); await frames();
+      const r = b.getBoundingClientRect(), head = document.querySelector('.settings-sheet-head').getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 6);
+      return down && r.top >= head.bottom - 1 && b.contains(hit) ? true
+        : 'down=' + down + ',top=' + r.top + ',head=' + head.bottom + ',hit=' + (hit?.id || hit?.className) + ',scroll=' + body.scrollHeight + '/' + body.clientHeight; })()`);
     await pg.tapEl(`document.getElementById('btn-restart-bridge')`);
     await pg.until(`!!document.getElementById('cf-ok')`, 3000);
     const t = Date.now();
@@ -2269,9 +2281,9 @@ async function s2(c: Ctx) {
     const same = pid() === pid0;
     const page = await pg.until(`!document.getElementById('config-stale') && document.getElementById('conn-dot').classList.contains('connected')`, 20_000, 300);
     const once = pg.posts(t - 1000, '/api/bridge/restart').length === 1;
-    result(c, !told.timeout && untouched && !back.timeout && same && !page.timeout && once, 'S2',
-      `told=${ms(told)},untouched=${untouched},back=${ms(back)},pid=${same ? 'same' : 'changed'},page=${ms(page)},posts=${pg.posts(t - 1000, '/api/bridge/restart').length}`,
-      "config.json's wc-o2 label changed on disk: Settings names the Homes as not taken up within 5s (the State's label as it was); Restart the bridge… > Restart sends one " +
+    result(c, !told.timeout && untouched && clear === true && !back.timeout && same && !page.timeout && once, 'S2',
+      `told=${ms(told)},untouched=${untouched},clear=${clear},back=${ms(back)},pid=${same ? 'same' : 'changed'},page=${ms(page)},posts=${pg.posts(t - 1000, '/api/bridge/restart').length}`,
+      "config.json's wc-o2 label changed on disk: Settings names the Homes as not taken up within 5s (the State's label as it was), its banner clear of the sheet's header when scrolled back into view; Restart the bridge… > Restart sends one " +
         'POST /api/bridge/restart, the bridge is back within 15s under the same pid with the new label and nothing left to take up, and the page reconnects with the banner gone within 20s');
   } finally {
     fs.writeFileSync(file, before);
