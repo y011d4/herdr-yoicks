@@ -380,6 +380,9 @@ type ClientState struct {
 	ClaudeCheck *ClaudeCheck `json:"claudeCheck"`
 	// what each worker is for (pane id → one line its orchestrator gave; purpose.go): never null
 	Purposes map[string]string `json:"purposes"`
+	// each Claude agent's model (pane id → Claude Code's id, e.g. claude-opus-5-5): its last reply's; a pane
+	// not known has none (never null)
+	Models map[string]string `json:"models"`
 	// this bridge's release (Version: "dev" for a source build), shown in the app's Settings
 	Version string `json:"version"`
 	// the config.json keys whose value in the file isn't the one this bridge runs on (it reads the

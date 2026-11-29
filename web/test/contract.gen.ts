@@ -225,6 +225,9 @@ export const state: AppState = {
  "purposes": {
   "p3": "レビューの指摘を直す"
  },
+ "models": {
+  "p1": "claude-opus-5-5"
+ },
  "version": "0.1.0",
  "configStale": []
 };
@@ -452,6 +455,9 @@ export const messages: WsMessage[] = [
    "claudeCheck": null,
    "purposes": {
     "p3": "レビューの指摘を直す"
+   },
+   "models": {
+    "p1": "claude-opus-5-5"
    },
    "version": "0.1.0",
    "configStale": []
@@ -793,6 +799,9 @@ export const messages: WsMessage[] = [
    },
    "purposes": {
     "p3": "レビューの指摘を直す"
+   },
+   "models": {
+    "p1": "claude-opus-5-5"
    },
    "version": "0.1.0",
    "configStale": [

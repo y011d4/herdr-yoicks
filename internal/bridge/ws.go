@@ -113,6 +113,13 @@ func (s *server) broadcastState() {
 		}
 	}
 	s.accounts.Refresh(agentPanes)
+	var claudePanes []string
+	for _, id := range agentPanes {
+		if a := st.paneByID[id].Agent; a.Name != nil && *a.Name == "claude" {
+			claudePanes = append(claudePanes, id)
+		}
+	}
+	s.models.Refresh(claudePanes)
 	var gone []string
 	s.agentPanes, gone = agentsGone(s.agentPanes, st)
 	for _, id := range gone { // a worker's agent exited: close its idle shell

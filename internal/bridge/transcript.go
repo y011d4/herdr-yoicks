@@ -12,6 +12,7 @@ package bridge
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"io"
 	"os"
@@ -411,20 +412,65 @@ func tailUnsafe(file string, maxItems int) (tailResult, error) {
 }
 
 // findLastItem is the newest item matching pred, scanning the file backwards from
-// EOF in 1 MiB chunks (at most maxBytes, normally findLastItemMaxBytes) — for an
-// item that has scrolled out of the tail window, e.g. the last real user request
-// in a long tool-heavy session. Only lines that can hold a user turn are parsed.
-// nil if none / unreadable.
+// EOF (at most maxBytes, normally findLastItemMaxBytes) — for an item that has
+// scrolled out of the tail window, e.g. the last real user request in a long
+// tool-heavy session. Only lines that can hold a user turn are parsed. nil if none
+// / unreadable.
 func findLastItem(file string, pred func(TimelineItem) bool, maxBytes int64) *TimelineItem {
+	var hit *TimelineItem
+	scanLinesBack(file, maxBytes, func(line string) bool {
+		// cheap prefilter before parsing: a user line, or a message the user sent
+		// mid-turn (a queued_command attachment, whose raw line has no "user")
+		if !strings.Contains(line, `"user"`) && !strings.Contains(line, `"queued_command"`) {
+			return false
+		}
+		hit = lastMatch(normalizeLine(line), pred)
+		return hit != nil
+	})
+	return hit
+}
+
+// lastModelMaxBytes is how far back lastModel looks for a reply.
+const lastModelMaxBytes = 8 * 1024 * 1024
+
+// lastModel is the model of the newest reply in a Claude Code transcript: an assistant line's
+// message.model, so a /model switch shows from its first reply on. Not a subagent's (a sidechain)
+// nor Claude Code's own (`<synthetic>`: an API error, say). "" when none is within lastModelMaxBytes
+// of the end (a fresh session) or the file can't be read.
+func lastModel(file string) string {
+	model := ""
+	scanLinesBack(file, lastModelMaxBytes, func(line string) bool {
+		if !strings.Contains(line, `"assistant"`) {
+			return false
+		}
+		var l struct {
+			Type        string `json:"type"`
+			IsSidechain bool   `json:"isSidechain"`
+			Message     struct {
+				Model string `json:"model"`
+			} `json:"message"`
+		}
+		if json.Unmarshal([]byte(line), &l) != nil || l.Type != "assistant" || l.IsSidechain || l.Message.Model == "" || l.Message.Model == "<synthetic>" {
+			return false
+		}
+		model = l.Message.Model
+		return true
+	})
+	return model
+}
+
+// scanLinesBack calls hit on the file's lines, newest first, scanning backwards from EOF in
+// 1 MiB chunks (at most maxBytes), until hit returns true. Stops quietly on a read error.
+func scanLinesBack(file string, maxBytes int64, hit func(line string) bool) {
 	const chunk = 1024 * 1024
 	f, err := os.Open(file)
 	if err != nil {
-		return nil
+		return
 	}
 	defer f.Close()
 	st, err := f.Stat()
 	if err != nil {
-		return nil
+		return
 	}
 	pos := st.Size()
 	floor := max(0, pos-maxBytes)
@@ -434,7 +480,7 @@ func findLastItem(file string, pred func(TimelineItem) bool, maxBytes int64) *Ti
 		buf := make([]byte, pos-start)
 		read, err := readAt(f, buf, start)
 		if err != nil {
-			return nil
+			return
 		}
 		data := append(buf[:read], carry...)
 		// below the floor/start the first line may be partial: keep it for the next chunk
@@ -455,18 +501,12 @@ func findLastItem(file string, pred func(TimelineItem) bool, maxBytes int64) *Ti
 		}
 		lines := strings.Split(body, "\n")
 		for i := len(lines) - 1; i >= 0; i-- {
-			// cheap prefilter before parsing: a user line, or a message the user sent
-			// mid-turn (a queued_command attachment, whose raw line has no "user")
-			if !strings.Contains(lines[i], `"user"`) && !strings.Contains(lines[i], `"queued_command"`) {
-				continue
-			}
-			if hit := lastMatch(normalizeLine(lines[i]), pred); hit != nil {
-				return hit
+			if hit(lines[i]) {
+				return
 			}
 		}
 		pos = start
 	}
-	return nil
 }
 
 // readTranscriptTail is the initial load: read at most the last tailMaxBytes of

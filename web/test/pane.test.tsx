@@ -329,11 +329,11 @@ describe('pane header', () => {
   it('names the agent and where it is, keeps that while the pane is gone, and ✕ closes it', async () => {
     location.hash = '#/pane/p1'; // opened afresh: its close replaces it with the screen under it
     await show('p1', false, '#/home/personal');
-    assert.equal($('.agent-drawer-head').textContent!.replace(/[⋮]/g, ''), 'claude· repo / oneChatTerm'); // ✕ is an icon
+    assert.equal($('.agent-drawer-head').textContent!.replace(/[⋮]/g, ''), 'claude· Opus 5.5 · repo / oneChatTerm'); // ✕ is an icon; its model from the State
     const s = fresh();
     s.workspaces[0].tabs[0].panes.splice(0, 1);
     await fire(() => setAppState(s));
-    assert.match($('.agent-drawer-head').textContent!, /claude· repo \/ one/);
+    assert.match($('.agent-drawer-head').textContent!, /claude· Opus 5.5 · repo \/ one/);
     await fire(() => $('#btn-drawer-close').click());
     assert.equal(location.hash, '#/home/personal');
   });

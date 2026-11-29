@@ -83,6 +83,8 @@ type server struct {
 	rules    string // the bundled orchestrator/rules.md
 	profiles *PaneProfileStore
 	accounts *PaneAccountCache
+	// each Claude pane's model, its transcript's last reply's (the same cache as the accounts', "" = not known)
+	models *PaneAccountCache
 	// the orchestrators' runners, by name: one per configured orchestrator
 	headless map[string]*headlessRunner
 	mcp      *mcpHost // their MCP listener (nil: it couldn't open)
@@ -165,6 +167,8 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	// nothing changes (an unchanged push is deduped), and a changed answer re-pushes.
 	s.accounts = newPaneAccountCache(func(id string) (string, error) { return paneAccount(s.rpc, id) },
 		s.broadcastState, accountRefreshInterval, time.Now)
+	// and its model, as often: a /model switch shows from its next reply on, within a minute
+	s.models = newPaneAccountCache(s.paneModel, s.broadcastState, accountRefreshInterval, time.Now)
 	s.checkClaude()
 	go func() {
 		t := time.NewTicker(accountRefreshInterval)
@@ -218,7 +222,13 @@ func (s *server) clientState(st *State) ClientState {
 	if p := s.configStale.Load(); p != nil {
 		stale = *p
 	}
-	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Version: Version, ConfigStale: stale}
+	models := map[string]string{}
+	for id, m := range s.models.Accounts() { // the cache's values: each pane's model
+		if m != nil {
+			models[id] = *m
+		}
+	}
+	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale}
 }
 
 func (s *server) workspaces() []*WorkspaceNode {
@@ -1502,4 +1512,15 @@ func quality(header, coding string) float64 {
 		return 1
 	}
 	return 0
+}
+
+// paneModel is a Claude pane's model: its transcript's last reply's ("" when it has no transcript
+// here or no reply yet). Codex is left out: herdr gives its panes no session, and its TUI's
+// rollout file is held by the shared app-server, so nothing ties a pane to its model.
+func (s *server) paneModel(paneID string) (string, error) {
+	_, file, err := s.resolvePaneTranscript(paneID)
+	if err != nil || file == "" {
+		return "", err
+	}
+	return lastModel(file), nil
 }

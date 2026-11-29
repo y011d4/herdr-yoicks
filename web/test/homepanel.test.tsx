@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
+import { modelLabel } from '../src/dashboard-group.ts';
 import { draftKey, getQuote, setQuote } from '../src/drafts.ts';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState, store } from '../src/store.ts';
@@ -181,12 +182,12 @@ describe('HomePanel', () => {
     }
   });
 
-  it("a row's dim line ends with its agent's kind and, in a linked worktree, the worktree chip, as a card's", async () => {
+  it("a row's dim line ends with its agent's kind (its model, when known) and, in a linked worktree, the worktree chip, as a card's", async () => {
     const s = fresh();
     s.orchestrators[1].agents = s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes.filter((x) => x.agent).map((x) => x.paneId)));
     await show('work', s); // every agent: its account's
     const want = s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes.filter((x) => x.agent)
-      .map((x) => [x.paneId, x.agent!.name, w.worktree?.isLinkedWorktree ? 'worktree' : ''].join(' ').trim()))).sort();
+      .map((x) => [x.paneId, s.models[x.paneId] ? modelLabel(s.models[x.paneId]!) : x.agent!.name, w.worktree?.isLinkedWorktree ? 'worktree' : ''].join(' ').trim()))).sort();
     const got = [...c.querySelectorAll<HTMLElement>('.agent-row')].map((r) =>
       [r.dataset.paneId, ...[...r.querySelectorAll('.mantine-Badge-root')].map((b) => b.textContent).filter((t) => !/^(working|done|idle|blocked|unknown)$/i.test(t!))].join(' ')).sort();
     assert.deepEqual(got, want);

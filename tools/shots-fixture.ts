@@ -70,6 +70,8 @@ export const state: AppState = {
   claudeCheck: { at: T0 - 3_600_000, version: '2.1.322', ok: true, failed: [] },
   // the workers' (p3, an agent the user runs, has none: its name shows)
   purposes: { p1: 'Review PR #119 before it merges', p2: 'Find why the sidebar test flakes on CI and fix it for good', p5: 'Paste images into the Home chat' },
+  // the Claude agents' (codex never has one: its kind shows)
+  models: { p1: 'claude-opus-5-5', p2: 'claude-sonnet-5-5', p5: 'claude-fable-5-2' },
   version: '0.1.0',
   configStale: ['pr_watch', 'orchestrators'],
 };

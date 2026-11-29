@@ -19,11 +19,13 @@ export interface DashboardCard {
   tabAgentCount: number;
   /** what it is for, as its orchestrator said (AppState's purposes); null: nothing said */
   purpose: string | null;
+  /** the model it runs on, as Claude Code names it (AppState's models); null: not known */
+  model: string | null;
 }
 
 /** Every agent; with a `scope` (an orchestrator's account's agents), only those. */
 export function dashboardCards(workspaces: WorkspaceNode[], scope: string[] | null = null,
-  purposes: Record<string, string> = {}): DashboardCard[] {
+  purposes: Record<string, string> = {}, models: Record<string, string> = {}): DashboardCard[] {
   const cards = workspaces.flatMap((ws) => {
     const branch = ws.worktree?.branch || null;
     const isWorktree = ws.worktree?.isLinkedWorktree ?? false;
@@ -38,6 +40,7 @@ export function dashboardCards(workspaces: WorkspaceNode[], scope: string[] | nu
         tabAgentIndex: i + 1,
         tabAgentCount: agentPanes.length,
         purpose: purposes[pane.paneId] || null,
+        model: models[pane.paneId] || null,
       }));
     });
   });
@@ -144,4 +147,14 @@ export function homeGroups(cards: DashboardCard[], orchestrators: OrchestratorVi
  *  pane (`pane`: findPane's) has no agent yet, else its agent's shown status. */
 export function orchestratorStatus(o: OrchestratorView, pane: PaneNode | undefined, seen: SeenDone): AgentStatus | 'stopped' {
   return !o.paneId ? 'stopped' : pane?.agent ? shownStatus(pane, seen) : 'unknown';
+}
+
+/** A model's short name, as a row shows it: Claude Code's id (claude-opus-5-5, claude-3-5-sonnet-20241022) as "Opus 5.5",
+ *  "Sonnet 3.5" (no date); any other id as it is. */
+export function modelLabel(id: string): string {
+  const parts = id.replace(/^claude-/, '').split('-').filter((p) => !/^\d{8}$/.test(p));
+  const family = parts.find((p) => /^[a-z]+$/.test(p));
+  if (!id.startsWith('claude-') || !family) return id;
+  const version = parts.filter((p) => /^\d+$/.test(p)).join('.');
+  return `${family[0]!.toUpperCase()}${family.slice(1)}${version ? ` ${version}` : ''}`;
 }
