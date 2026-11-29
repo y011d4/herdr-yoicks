@@ -28,7 +28,8 @@ herdr's plugin commands the state dir is `$HERDR_PLUGIN_STATE_DIR` and the confi
 ```
 
 `herdr plugin config-dir y011d4.yoicks` prints the config dir. Restart the bridge after editing
-[`config.json`](./config): Settings in the app says which keys wait for it, and can restart it. A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
+[`config.json`](./config): Settings in the app says which keys wait for it, and can restart it. The Homes, the PR
+watch and the periodic check can be changed there too, which writes this file. A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
 
 ### The orchestrators' directories {#orchestrator-dirs}
 
@@ -63,6 +64,7 @@ runs in its directory.
 ├── headless/<name>.json        yoicks: session, model, usage
 ├── headless/<name>.mcp.json    yoicks: its MCP config
 ├── backups/local-<name>.md/    yoicks: local.md before a save
+├── backups/config.json/        yoicks: config.json before a save
 └── canary.json                 claude-canary.sh: the last check
 ```
 
@@ -158,7 +160,7 @@ herdr-yoicks/
 
 | Behavior | Decided by | Where |
 |---|---|---|
-| Which Homes exist, their names, labels and order | `config.json` | `orchestrators[].name`, `.label` (none: one named `default`) |
+| Which Homes exist, their names, labels and order | `config.json` | `orchestrators[].name`, `.label` (none: one named `default`); in the file, or in the app's [Settings](./config) |
 | The Claude account each runs under | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`; without it, the default account (a direnv `.envrc` over its directory doesn't count) |
 | The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([How a Home runs](../guide/headless)), whatever `launch_profiles` says |
 | How it hands out work, follows workers, reports and cleans up | built in | its [`rules.md`](#orchestrator-dirs) |
@@ -221,7 +223,7 @@ What it does when woken comes from `rules.md`, and from your `local.md`.
 
 ## The PR watch {#pr-watch}
 
-- **On or off:** `config.json`'s `pr_watch` (for every Home). Off by default: then nothing goes
+- **On or off:** `config.json`'s `pr_watch` (for every Home), in the file or with its switch in the app's Settings. Off by default: then nothing goes
   to GitHub.
 - **Built in:** looking up the github.com PR links on the to-do lists once a minute, removing a merged
   or closed PR's item, and the wake messages above.

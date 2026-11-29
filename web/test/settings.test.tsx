@@ -17,7 +17,7 @@ const value = (c: HTMLElement, label: string) =>
     ?.querySelector('.settings-row-value')?.textContent;
 
 // the requests the screen makes, answered by the test (none answered: its config part stays out)
-interface Req { method: string; url: string; answered: boolean; answer: (status: number, body: unknown) => void }
+interface Req { method: string; url: string; body: any; answered: boolean; answer: (status: number, body: unknown) => void }
 let reqs: Req[];
 async function answer(match: string, body: unknown, status = 200): Promise<void> {
   const r = reqs.find((q) => !q.answered && `${q.method} ${q.url}` === match);
@@ -33,7 +33,8 @@ describe('Settings', () => {
     clearToasts();
     reqs = [];
     vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => new Promise((res) => {
-      reqs.push({ method: init.method ?? 'GET', url, answered: false, answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
+      reqs.push({ method: init.method ?? 'GET', url, body: init.body === undefined ? undefined : JSON.parse(String(init.body)), answered: false,
+        answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
     }));
   });
   afterEach(() => { vi.unstubAllGlobals(); });
@@ -52,11 +53,10 @@ describe('Settings', () => {
       const { container, unmount } = await render(<Settings onSignedOut={() => {}} />);
       assert.equal(section(container, 'Homes'), undefined, 'not before the bridge has answered');
       await answer('GET /api/config', recorded);
-      assert.equal(section(container, 'Homes')!.querySelector('[data-home=personal]')!.textContent, 'Personal personalthe default account');
+      assert.equal(section(container, 'Homes')!.querySelector('[data-home=personal]')!.textContent, 'Personal personalEditthe default account');
       const work = section(container, 'Homes')!.querySelector('[data-home=work]')!.textContent!;
-      assert.match(work, /^work~\/\.config\/claude\/workCodex home ~\/\.config\/codex\/workenv GH_HOSTits CLAUDE_CONFIG_DIR isn't a directory \(yet\)$/);
-      assert.equal(value(container, 'PR watch'), 'On');
-      assert.equal(value(container, 'Periodic Claude Code check'), 'On');
+      assert.match(work, /^workEdit~\/\.config\/claude\/workCodex home ~\/\.config\/codex\/workenv GH_HOSTits CLAUDE_CONFIG_DIR isn't a directory \(yet\)$/);
+      assert.ok(container.querySelector<HTMLInputElement>('#config-pr-watch')!.checked && container.querySelector<HTMLInputElement>('#config-canary')!.checked);
       assert.equal(value(container, 'ntfy'), 'https://ntfy.example.net/\u2022\u2022\u2022\u2022');
       assert.equal(value(container, 'Public URL'), 'https://pc.example.ts.net');
       assert.equal(value(container, 'Listens on'), '127.0.0.1:8390 (port from the environment)');
@@ -71,9 +71,12 @@ describe('Settings', () => {
       const off: ConfigResponse = { ...recorded, prWatch: false, canary: false, notifyUrl: null, publicUrl: '', problem: 'config.json isn\'t a regular file (a symlink?): edit it where it lives',
         listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' } };
       await answer('GET /api/config', off);
-      assert.deepEqual(['PR watch', 'Periodic Claude Code check', 'ntfy', 'Public URL', 'Listens on'].map((l) => value(container, l)),
-        ['Off', 'Off', 'Off', 'Not set (Tailscale is found by itself)', '127.0.0.1:8390']);
+      assert.deepEqual(['ntfy', 'Public URL', 'Listens on'].map((l) => value(container, l)), ['Off', 'Not set (Tailscale is found by itself)', '127.0.0.1:8390']);
       assert.match(container.querySelector('#config-note')!.textContent!, /isn't a regular file/);
+      // nothing to save into: the switches are off and locked, no Home can be edited or added
+      const pr = container.querySelector<HTMLInputElement>('#config-pr-watch')!, canary = container.querySelector<HTMLInputElement>('#config-canary')!;
+      assert.ok(!pr.checked && pr.disabled && !canary.checked && canary.disabled);
+      assert.ok(!container.querySelector('[data-action=home-edit]') && !container.querySelector('#btn-home-add'));
       await unmount();
     });
 
@@ -135,6 +138,129 @@ describe('Settings', () => {
       await answer('POST /api/bridge/restart', { error: { code: 'config_unreadable', message: 'config.json isn\'t a JSON object' } }, 409);
       assert.deepEqual(getToasts().map((t) => [t.title, t.body]), [['Could not restart the bridge', 'config.json isn\'t a JSON object']]);
       await unmount();
+    });
+
+    describe('its form', () => {
+      const patches = () => reqs.filter((q) => q.method === 'PATCH').map((q) => q.body);
+      const saved = { ok: true, rev: 'r2', restartNeeded: ['orchestrators'] };
+      const type = (el: HTMLInputElement, text: string): Promise<void> => fire(() => {
+        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+      });
+      // the recorded file's Homes, as the form sends them (a label that is the name's stand-in is none)
+      const personal = { name: 'personal', label: 'Personal', claudeConfigDir: '', codexHome: '' };
+      const work = { name: 'work', label: '', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work' };
+      let container: HTMLElement;
+      let unmount: () => Promise<void>;
+      const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => container.querySelector<T>(sel)!;
+      const field = (home: string, name: string) => $<HTMLInputElement>(`[data-home-editor="${home}"] [data-field=${name}]`);
+      const act1 = (home: string, action: string) => fire(() => $(`[data-home-editor="${home}"] [data-action=${action}]`).click());
+      async function open(edit: (s: AppState) => void = () => {}): Promise<void> {
+        setAppState(withStale([], (s) => { s.orchestrators[0].paneId = null; edit(s); })); // none running, unless the test says
+        ({ container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>));
+        await answer('GET /api/config', recorded);
+      }
+
+      it('a switch saves its key over the file as read, then shows the file again', async () => {
+        await open();
+        await fire(() => $('#config-pr-watch').click());
+        assert.deepEqual(patches(), [{ baseRev: recorded.rev, prWatch: false }]);
+        assert.ok($<HTMLInputElement>('#config-canary').disabled, 'one save at a time');
+        await answer('PATCH /api/config', saved);
+        await answer('GET /api/config', { ...recorded, rev: 'r2', prWatch: false });
+        assert.ok(!$<HTMLInputElement>('#config-pr-watch').checked);
+        await fire(() => $('#config-canary').click());
+        assert.deepEqual(patches()[1], { baseRev: 'r2', canary: false });
+        await answer('PATCH /api/config', saved);
+        await unmount();
+      });
+
+      it('a file changed on the PC meanwhile is shown again, the change not made; another failure is said', async () => {
+        await open();
+        await fire(() => $('#config-pr-watch').click());
+        await answer('PATCH /api/config', { error: { code: 'conflict', message: 'config.json changed on disk since it was read' } }, 409);
+        assert.deepEqual(getToasts().map((t) => t.title), ['config.json changed on the PC']);
+        await answer('GET /api/config', { ...recorded, rev: 'r9' });
+        assert.ok($<HTMLInputElement>('#config-pr-watch').checked, 'as the file has it');
+        await fire(() => $('#config-pr-watch').click());
+        assert.equal(patches()[1].baseRev, 'r9');
+        await answer('PATCH /api/config', { error: { code: 'not_editable', message: 'config.json isn\'t a regular file' } }, 409);
+        assert.deepEqual(getToasts().map((t) => [t.title, t.body]).at(-1), ['Could not save config.json', 'config.json isn\'t a regular file']);
+        await unmount();
+      });
+
+      it('a Home\'s Edit opens its fields under its row; Save sends every Home, that one changed', async () => {
+        await open();
+        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
+        assert.equal(field('work', 'name'), null, 'its name stays');
+        assert.deepEqual(['label', 'claude', 'codex'].map((f) => field('work', f).value), ['', '~/.config/claude/work', '~/.config/codex/work']);
+        await type(field('work', 'label'), ' Work ');
+        await type(field('work', 'claude'), 'relative/dir');
+        await act1('work', 'home-save');
+        assert.equal(patches().length, 0, 'a path that is none: not sent');
+        assert.match($('[data-home-editor=work]').textContent!, /A path starting with \/ or ~\//);
+        await type(field('work', 'claude'), '');
+        await type(field('work', 'codex'), '/srv/codex');
+        await act1('work', 'home-save');
+        assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { name: 'work', label: 'Work', claudeConfigDir: '', codexHome: '/srv/codex' }] }]);
+        // what the bridge refuses shows in the editor, which stays
+        await answer('PATCH /api/config', { error: { code: 'invalid_params', message: 'orchestrators[1].label: at most 40 characters, on one line' } }, 400);
+        assert.equal(field('work', 'error').textContent, 'orchestrators[1].label: at most 40 characters, on one line');
+        await act1('work', 'home-save');
+        await answer('PATCH /api/config', saved);
+        assert.equal(container.querySelector('[data-home-editor]'), null, 'saved: closed');
+        await answer('GET /api/config', recorded);
+        // Cancel sends nothing
+        await fire(() => $('[data-home=personal] [data-action=home-edit]').click());
+        await act1('personal', 'home-cancel');
+        assert.ok(!container.querySelector('[data-home-editor]') && patches().length === 2);
+        await unmount();
+      });
+
+      it('Add a Home asks for a name no Home has, and sends it after the others', async () => {
+        await open();
+        await fire(() => $('#btn-home-add').click());
+        for (const [name, why] of [['', /Letters, digits/], ['a b', /Letters, digits/], ['work', /There is a Home of that name/]] as const) {
+          await type(field('', 'name'), name);
+          await act1('', 'home-save');
+          assert.match($('[data-home-editor=""]').textContent!, why);
+        }
+        assert.equal(patches().length, 0);
+        await type(field('', 'name'), 'side');
+        await type(field('', 'claude'), '~/.config/claude/side');
+        await act1('', 'home-save');
+        assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, work, { name: 'side', label: '', claudeConfigDir: '~/.config/claude/side', codexHome: '' }] }]);
+        await answer('PATCH /api/config', saved);
+        await unmount();
+      });
+
+      it('moves a Home up or down, and takes one out after asking; not a running one, nor the last', async () => {
+        await open((s) => { s.orchestrators[0].paneId = 'hl:personal'; });
+        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
+        assert.ok($<HTMLButtonElement>('[data-home-editor=work] [data-action=home-down]').disabled, 'the last one');
+        await act1('work', 'home-up');
+        assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [work, personal] }]);
+        await answer('PATCH /api/config', saved);
+        await answer('GET /api/config', recorded);
+        // personal runs: it must stop first
+        await fire(() => $('[data-home=personal] [data-action=home-edit]').click());
+        const out = $<HTMLButtonElement>('[data-home-editor=personal] [data-action=home-remove]');
+        assert.ok(out.disabled && out.textContent === 'Stop it to take it out');
+        await act1('personal', 'home-cancel');
+        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
+        await act1('work', 'home-remove');
+        assert.match(document.body.textContent!, /Take work out of config\.json\?Its directory with its rules \(local\.md\), its to-do list and its session stay on disk/);
+        await fire(() => document.querySelector<HTMLElement>('#cf-cancel')!.click());
+        assert.equal(patches().length, 1, 'cancelled: nothing sent');
+        await act1('work', 'home-remove');
+        await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
+        assert.deepEqual(patches()[1], { baseRev: recorded.rev, orchestrators: [personal] });
+        await answer('PATCH /api/config', saved);
+        await answer('GET /api/config', { ...recorded, orchestrators: [recorded.orchestrators[0]] });
+        await fire(() => $('[data-home=personal] [data-action=home-edit]').click());
+        assert.ok($<HTMLButtonElement>('[data-home-editor=personal] [data-action=home-remove]').disabled, 'the only Home stays');
+        await unmount();
+      });
     });
 
     it('a changed host or port is the PC\'s to restart: no button', async () => {

@@ -84,6 +84,15 @@
   (`notifyUrl` は `null` か `{ origin }` で、スキームとホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値
   (`otherEnv` は名前だけ) です。`problem` はアプリからファイルを編集できない理由 (編集できれば `""`)、
   orchestrator の `problem` は Start が断ることや、おかしく見えることです。
+- `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "orchestrators"?: [{"name", "label",
+  "claudeConfigDir", "codexHome"}]}` — `config.json` に保存し、`{"ok": true, "rev": "<新しい rev>", "restartNeeded": [...]}` を返します。
+  省いたキーはそのまま残ります。ほかのキーは設定できません (400)。`host`、`port`、`public_url`、`notify_url`、`launch_profiles` も、
+  ほかの `env` も設定できません。`orchestrators` はすべての Home を順番に並べたものです。同じ名前の項目は、ファイルにあるほかの内容
+  (ほかの `env`、フォームの知らないキー) を残します。新しい名前は追加され、省いた名前はファイルから外されます (動いている間は 409 `running`)。
+  パスは `""` (未設定) か、`/` か `~/` で始まるものです。400 `invalid_params` は何が違うかを示します (`orchestrators[1].name: …`)。
+  ファイルがまだ `baseRev` のときだけです (違えば 409 `conflict`。設定を読み直してください)。シンボリックリンクのファイルと、
+  JSON のオブジェクトでないファイルは書きません (409 `not_editable`)。置き換える前の内容は状態のディレクトリの `backups/config.json/` に残し、
+  ログにはキーだけを書き (値は書きません)、変わったキーを herdr が PC に通知します。
 - `POST /api/bridge/restart` — ブリッジは stop のときと同じように終わり (orchestrator は止まり、あとで再開します)、
   同じプロセスで自分をもう一度起動して `config.json` を読みます。応答が先に返ります。ファイルが JSON のオブジェクトで
   なければ 409 `config_unreadable` (ブリッジは既定値で起動してしまいます)、ファイルが `host` か `port` を変えていれば

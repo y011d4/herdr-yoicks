@@ -21,8 +21,12 @@
   which the bridge runs, talks to Anthropic as any Claude Code does.
 - The app's Settings shows the configuration without what is a secret in it: an ntfy address is shown as its
   host only, and of an orchestrator's `env` only `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are shown (other variables by
-  name). The token is never sent back to the app. What the app can write is an orchestrator's `local.md`, through
-  a route that names the orchestrator, never a path.
+  name). The token is never sent back to the app. What the app can write: an orchestrator's `local.md`, through a
+  route that names the orchestrator, never a path; and in `config.json` the Homes (name, label, `CLAUDE_CONFIG_DIR`,
+  `CODEX_HOME`), `pr_watch` and `canary`. Nothing else of the file can be set from it: not the address it listens
+  on, not `public_url` (where the connect link sends the token), not `notify_url` (where notifications go), not
+  the launch profiles (what an agent is started with), not another `env` variable. A save to `config.json` shows
+  on the PC as a herdr notification naming the keys, and an orchestrator's env is checked at each Start as before.
 - Anyone with the token can read agent output and type into your panes — treat the
   URL like an SSH key. Rotate by deleting `token` in the state dir and restarting.
   Tokens are 32 hex chars (128-bit); tokens created by older versions were 64 and

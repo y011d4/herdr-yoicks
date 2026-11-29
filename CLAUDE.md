@@ -63,6 +63,16 @@ All in `internal/bridge/` (one package):
   where the app couldn't follow or the bridge couldn't come back: a file that isn't a JSON object (it would start on
   its defaults), a changed host or port, a binary that is gone. `parseOrchestrators` tells an entry's obsolete
   `"mode"` once per bridge (`modeTold`), as the file is now read each minute.
+- `configedit.go` — `PATCH /api/config {baseRev, prWatch?, canary?, orchestrators?}`: the only keys the app can set
+  (`DisallowUnknownFields`: never `host`, `port`, `public_url`, `notify_url`, `launch_profiles` or another env variable).
+  The file is edited as it is (`jsonObject`: an object's members in their written order, each value kept as written), so
+  what the form doesn't know stays where it was: other keys, an entry's other env (whose values never leave the bridge),
+  entries the bridge ignores (after the Homes), the order of everything; then re-indented and saved through `saveText`
+  (the file's rev, a backup in `<state>/backups/config.json/`, never a symlink). `orchestrators` is every Home in order
+  (`check` says what the bridge would otherwise drop silently; a path already naming the same directory stays as written;
+  one left out while it runs is a 409 `running`); `canary` on is the key's absence, off `"canary": false`, as the script
+  greps it. A save is logged by its keys, told on the PC (`notification.show`, never for a preview's `wc-` Homes), and
+  followed by `checkConfig`, so the State's `configStale` and Settings' banner say what needs the restart.
 - `savefile.go` / `rules.go` — the files the web UI edits. `savefile.go` is the save every one of them goes through
   (`saveText`): the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
   SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (0600, named
@@ -125,12 +135,17 @@ All in `internal/bridge/` (one package):
   results of the user's actions, and the OS notifications; a status push or an alert never
   toasts). The screens are in `web/src/ui/`: Settings (this device's notifications and sign-out, the connection, and the
   bridge's configuration from `GET /api/config`: the Homes, the bridge's own keys, the launch profiles, read when the sheet
-  opens and again when state `configStale` changes or the app's own link (`store.wsConnected`) comes back; its banner
-  names the keys the bridge hasn't taken up and has Restart the bridge…, a confirm that names the Homes mid-turn, then
-  `POST /api/bridge/restart`, the button off from a yes until the link has dropped and returned; no button for a changed
-  host or port. Its sheet, `ui/SettingsSheet.tsx`, scrolls its body, its header outside what scrolls: Mantine's own layout
-  scrolls the whole sheet under a sticky header, and what is scrolled into view, a focused field or a part a shot asks
-  for, then lands beneath it; e2e's S2 checks the banner), Token,
+  opens and again when state `configStale` changes, the app's own link (`store.wsConnected`) comes back or a save was
+  made; its banner names the keys the bridge hasn't taken up and has Restart the bridge…, a confirm that names the Homes
+  mid-turn, then `POST /api/bridge/restart`, the button off from a yes until the link has dropped and returned; no button
+  for a changed host or port. Its sheet, `ui/SettingsSheet.tsx`, scrolls its body, its header outside what scrolls:
+  Mantine's own layout scrolls the whole sheet under a sticky header, and what is scrolled into view, a focused field or a
+  part a shot asks for, then lands beneath it; e2e's S2 checks the banner. Its form saves each change at once with `PATCH
+  /api/config` and the rev it read (a 409
+  `conflict` shows the file again): a Home's Edit opens `HomeEditor` under its row (uncontrolled inputs: label, the two
+  directories; a new one's name, which then stays; Move up/down, Take out of config… after a confirm, off while it runs or
+  is the only one), Add a Home, and the PR watch's and the periodic check's switches; ntfy, the public URL, the address and
+  the launch profiles are read only), Token,
   `Pane.tsx` and `PromptPanel.tsx` (`Dashboard.tsx`, named for the agents list there was, has an agent's row, `AgentRow`, and its
   pieces), and on a PC the rail of Homes `Sidebar.tsx` beside them and a Home's panel
   `HomePanel.tsx`; `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Home's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
@@ -668,9 +683,13 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   the user's `gh`, once a minute, asks GitHub's GraphQL API for the state of the github.com PR
   links on the headless Homes' to-do lists, nothing else; the credentials stay gh's).
 - Static file serving keeps the resolve+prefix path-traversal guard.
-- The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`), never a path, and
-  only whole, through `saveText` (above), and only regular files: a symlink in such a file's place is neither followed
-  nor replaced. It never reads or writes: the token, an `.mcp.json`, any login or credential
+- The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`; config.json's Homes,
+  `pr_watch` and `canary`), never a path, and only whole, through `saveText` (above), and only regular files: a symlink in
+  such a file's place is neither followed nor replaced. In config.json it can set no other key: not where the bridge
+  listens, not `public_url` (where the connect link sends the token), not `notify_url` (where notifications go), not
+  `launch_profiles` (the allowlist below stays the PC's), not an env variable other than `CLAUDE_CONFIG_DIR` and
+  `CODEX_HOME` (a Home's env is still checked at each Start: billing variables and a home of its own are refused there).
+  A config save is told on the PC. It never reads or writes: the token, an `.mcp.json`, any login or credential
   file, Claude Code's settings (an account's, a repository's, an orchestrator's `settings.local.json`: `env` may hold
   secrets, `hooks` run commands), an `.envrc` (shell code, and `direnv allow` is the user's approval), or anything of the
   user's own setup outside the plugin. What a save wrote is never logged (`bridge.log` gets the file and its size).
@@ -789,6 +808,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
     a Claude it starts in another account stops the run (`ENV: … account mismatch`). The default
     account is `unset CLAUDE_CONFIG_DIR`, not `~/.claude`: set, Claude Code reads a stale
     `~/.claude/.claude.json` instead of `~/.claude.json`.
+  - `S3` saves from Settings' form into the preview's config.json (the periodic check's switch, a Home's label) and checks
+    the file: the key as the script greps it, the other keys and their order as they were. It puts the file back.
   - `S2` edits the preview's own config.json (a Home's label), has Settings restart the bridge and checks it came back
     as the same pid on the new config, then puts the file back with one more restart: after H7, as both restart the preview.
   - The headless Home: Tier 1's H1–H12 drive `wc-h1` on the fake claude (`--fake-claude`, needed for

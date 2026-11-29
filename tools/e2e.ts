@@ -524,8 +524,8 @@ class Page {
     const u = new URL(p.request.url);
     try {
       const id = u.pathname.match(/^\/api\/(?:panes|agents)\/([^/]+)/)?.[1];
-      // (the bridge's own restart is the preview's: the page talks to no other bridge)
-      if (p.request.method !== 'GET' && u.pathname !== '/api/bridge/restart'
+      // (the bridge's own restart and config.json are the preview's: the page talks to no other bridge)
+      if (p.request.method !== 'GET' && u.pathname !== '/api/bridge/restart' && u.pathname !== '/api/config'
         && !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|reload|rules|todos\/[0-9a-f]{6}))$/.test(u.pathname)) {
         if (!id) throw new Error(`REFUSED ${p.request.method} ${u.pathname}`);
         guard(this.c.rec, decodeURIComponent(id));
@@ -2303,6 +2303,56 @@ async function s2(c: Ctx) {
   }
 }
 
+/** S3: Settings' form saves into the preview's config.json: the periodic check's switch writes `"canary": false` and takes
+ *  it out again, with no restart asked for; a Home's label saved from its editor is in the file, every other key as it
+ *  was, and the banner names the Homes. The file is put back as it was (the bridge never took the label up). */
+async function s3(c: Ctx) {
+  const { pg } = c;
+  if (!c.preview) throw env('no preview record: S3 saves into the preview\'s config.json');
+  const file = path.join(previewDir(c.preview.port), 'config', 'config.json');
+  const before = fs.readFileSync(file, 'utf8');
+  const cfg = (): any => JSON.parse(fs.readFileSync(file, 'utf8'));
+  const label = `wc-s3-${Date.now() % 100000}`;
+  const sw = `document.getElementById('config-canary')`;
+  try {
+    await pg.goto(BASE);
+    await pg.goto('#/settings');
+    const shown = await pg.until(`${sw}?.checked === true && !${sw}.disabled && !document.getElementById('config-stale')`, 5000);
+    const t = Date.now();
+    await pg.tapEl(sw);
+    const off = await waitFn(() => cfg().canary === false, 3000, 100);
+    const grep = /"canary"\s*:\s*false/.test(fs.readFileSync(file, 'utf8')); // as scripts/claude-canary.sh looks for it
+    const quiet = await pg.until(`${sw}?.checked === false && !${sw}.disabled && !document.getElementById('config-stale')`, 3000); // read by the script, not the bridge
+    await pg.tapEl(sw);
+    const on = await waitFn(() => !('canary' in cfg()), 3000, 100);
+    await pg.until(`${sw}?.checked === true && !${sw}.disabled`, 3000);
+    // wc-o2's label, from its editor
+    const row = `document.querySelector('[data-home="wc-o2"] [data-action="home-edit"]')`;
+    const ed = `document.querySelector('[data-home-editor="wc-o2"]')`;
+    await pg.ev(`${row}.scrollIntoView({ block: 'center' })`);
+    await pg.tapEl(row);
+    const editor = await pg.until(`!!${ed}?.querySelector('[data-field=label]')`, 3000);
+    await pg.ev(`(() => { const i = ${ed}.querySelector('[data-field=label]');
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${js(label)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await pg.ev(`${ed}.querySelector('[data-action=home-save]').scrollIntoView({ block: 'center' })`);
+    await pg.tapEl(`${ed}.querySelector('[data-action=home-save]')`);
+    const saved = await waitFn(() => cfg().orchestrators.find((o: any) => o.name === 'wc-o2')?.label === label, 3000, 100);
+    const told = await pg.until(`!${ed} && document.getElementById('config-stale')?.textContent.includes('the Homes')`, 5000);
+    // nothing else of the file moved: with the label taken back out, it parses to what it was
+    const now = cfg();
+    const was = JSON.parse(before);
+    now.orchestrators.find((o: any) => o.name === 'wc-o2').label = was.orchestrators.find((o: any) => o.name === 'wc-o2').label;
+    const rest = js(now) === js(was) && js(Object.keys(now)) === js(Object.keys(was));
+    const patches = pg.reqs.filter((q) => q.t >= t - 1000 && q.method === 'PATCH' && new URL(q.url).pathname === '/api/config').length;
+    result(c, !shown.timeout && !off.timeout && grep && !quiet.timeout && !on.timeout && !editor.timeout && !saved.timeout && !told.timeout && rest && patches === 3, 'S3',
+      `shown=${ms(shown)},off=${ms(off)},grep=${grep},quiet=${ms(quiet)},on=${ms(on)},editor=${ms(editor)},saved=${ms(saved)},told=${ms(told)},rest=${rest},patches=${patches}`,
+      "Settings' periodic-check switch writes \"canary\": false into config.json within 3s (as the script greps it) with no restart asked, and takes the key out again; " +
+        "wc-o2's Edit > a label > Save writes it within 3s, the editor closes and the banner names the Homes within 5s; the file's other keys and their order as they were; 3 PATCH /api/config");
+  } finally {
+    fs.writeFileSync(file, before);
+  }
+}
+
 /** H-T2: the real wc-h2 (haiku, no yoicks tools): a reply, a question answered, ■, a message sent while it works, Clear. */
 async function ht2(c: Ctx) {
   const { pg } = c;
@@ -2579,6 +2629,7 @@ const ITEMS: Item[] = [
   { id: 'H11', tier: 1, needs: ['hl'], run: h11 },
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
   { id: 'S2', tier: 1, needs: ['hl'], run: s2 }, // after H7: it restarts the preview too, twice
+  { id: 'S3', tier: 1, run: s3 },
   ...['P2.old', 'P2.upgrade', 'P2.downgrade'].map((id): Item => ({ id, tier: 1, manual: true, run: (c) => p2Round(c, id) })),
   { id: 'P4-T2', tier: 2, needs: ['claude'], run: p4t2 },
   { id: 'P17-T2', tier: 2, needs: ['claude'], run: p17t2 },
