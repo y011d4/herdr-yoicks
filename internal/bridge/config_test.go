@@ -4,7 +4,6 @@ package bridge
 
 import (
 	"encoding/json"
-	"fmt"
 	"reflect"
 	"testing"
 )
@@ -44,10 +43,7 @@ func TestConfig(t *testing.T) {
 		})
 
 		t.Run(`"mode" is no longer read: every entry runs headless, one other than "headless" told once in the log`, func(t *testing.T) {
-			var logged []string
-			old := logf
-			logf = func(format string, v ...any) { logged = append(logged, fmt.Sprintf(format, v...)) }
-			defer func() { logf = old }()
+			logged := captureLog(t)
 			// what this bridge already told (another run of this test, in one process)
 			modeMu.Lock()
 			told := modeTold
@@ -60,10 +56,11 @@ func TestConfig(t *testing.T) {
 					{Name: "t", Label: "t", Dir: data + "/orchestrators/t", Env: map[string]string{}},
 					{Name: "n", Label: "n", Dir: data + "/orchestrators/n", Env: map[string]string{}},
 				})
-			eq(t, logged, []string{`[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Home does`})
+			told1 := `[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Home does` + "\n"
+			eq(t, logged.String(), told1)
 			// read again (the bridge reads the file each minute): told once per bridge
 			parseOrchestrators(fromJSON(t, `[{"name": "t", "mode": "tui"}]`), home, data)
-			eq(t, len(logged), 1)
+			eq(t, logged.String(), told1)
 		})
 
 		t.Run("drops malformed entries and repeated names", func(t *testing.T) {
