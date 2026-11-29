@@ -41,6 +41,9 @@ function withPilot(edit: (p: OrchestratorView) => void = () => {}): AppState {
   s.orchestrators.push(p);
   return s;
 }
+/** A storage that keeps nothing (full, or a private window), until the test ends. A stub, not a spy on Storage's setItem:
+ *  happy-dom's localStorage no longer goes through one once it has been used. */
+const noStorage = (): void => vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => {}, clear: () => {} });
 const idle = (p: OrchestratorView): void => { p.headless!.status = 'idle'; p.headless!.pending = null; p.headless!.warnings = []; p.headless!.compact = null; };
 
 interface Req { method: string; url: string; body: any; answered: boolean; answer: (status: number, body: unknown) => void }
@@ -411,102 +414,171 @@ describe("a headless orchestrator's Home", () => {
       assert.deepEqual([input().disabled, input().value, getDraft(key)], [true, 'hello', 'hello']);
     });
 
-    it("Chat about this opens it, empty, for a message about the question: its id and the panel's answers so far; then the draft is back", async () => {
-      setDraft(key, 'my draft');
-      await home(withPilot((p) => {
-        const q = p.headless!.pending!.questions[0];
-        p.headless!.pending!.questions = [q, { question: 'Size?', header: 'Size', multiSelect: false, options: [{ label: 'S', description: '' }] }];
-      }));
-      assert.deepEqual([input().disabled, input().value], [true, 'my draft']);
-      await fire(() => opts()[1].click()); // cherry: answered so far
-      await fire(() => $('#headless-prompt-chat').click());
-      assert.deepEqual([input().disabled, input().value, input().placeholder], [false, '', 'Write about the question…'], 'an empty field, the draft kept');
-      assert.ok(document.activeElement === input(), 'focused');
-      assert.equal($('#headless-prompt-chat').getAttribute('aria-pressed'), 'true');
-      assert.deepEqual(posts('answer'), [], 'nothing declined until it is sent');
-      await type(input(), 'why S?');
-      assert.equal(getDraft(key), 'my draft');
-      await fire(() => $('#btn-send-enter').click());
-      assert.deepEqual(posts('send'), [{ text: 'why S?', question: '1a2b3c4d', answers: { 'Which fruit?': 'cherry' } }]);
-      await answer('POST /api/orchestrators/pilot/send', { ok: true });
-      assert.equal(input().value, '');
-      await fire(() => setAppState(withPilot(idle))); // the bridge declined it
-      assert.deepEqual([input().disabled, input().value, getDraft(key)], [false, 'my draft', 'my draft'], 'the draft is back');
-    });
-
-    it("sets the draft's images aside while writing about the question; an image-only one on its way leaves the draft as it was", async () => {
-      const pick = (name: string): Promise<void> => {
-        const picker = $<HTMLInputElement>('#input-image-picker');
-        Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], name, { type: 'image/png' })] });
-        return fire(() => picker.dispatchEvent(new Event('change', { bubbles: true })));
-      };
+    describe('Chat about this', () => {
+      const field = () => $<HTMLTextAreaElement>('#headless-prompt-chat-text');
+      const chat = (): Promise<void> => fire(() => $('#headless-prompt-chat').click());
+      const send = (): Promise<void> => fire(() => $('#headless-prompt-chat-send').click());
+      const key_ = (k: string, init: KeyboardEventInit = {}): Promise<void> => fire(() => {
+        field().dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true, ...init }));
+      });
       const thumbs = (): number => container.querySelectorAll('#input-images [aria-label="View image"]').length;
-      setDraft(key, 'my draft');
-      await home(withPilot(idle));
-      await pick('a.png');
-      assert.equal(thumbs(), 1);
-      await fire(() => setAppState(withPilot()));
-      await fire(() => $('#headless-prompt-chat').click());
-      assert.equal(thumbs(), 0, 'aside');
-      await pick('b.png');
-      await fire(() => $('#btn-send-enter').click());
-      assert.deepEqual(posts('send'), [{ text: '', images: [{ mediaType: 'image/jpeg', data: 'b.png' }], question: '1a2b3c4d' }]);
-      await fire(() => setAppState(withPilot(idle))); // declined before the send answers
-      await answer('POST /api/orchestrators/pilot/send', { ok: true });
-      assert.equal(input().value, 'my draft');
-      assert.equal(thumbs(), 1, "the draft's image back, the sent one gone");
-    });
 
-    it('keeps unsent text about the question with the draft when the Home is left, or its send fails once it is', async () => {
-      setDraft(key, 'my draft');
-      await home(withPilot());
-      await fire(() => $('#headless-prompt-chat').click());
-      await type(input(), 'half written');
-      await unmount();
-      assert.equal(getDraft(key), 'my draft\n\nhalf written');
-      setDraft(key, 'my draft');
-      await home(withPilot());
-      await fire(() => $('#headless-prompt-chat').click());
-      await type(input(), 'on its way');
-      await fire(() => $('#btn-send-enter').click());
-      await unmount();
-      unmount = async () => {};
-      await answer('POST /api/orchestrators/pilot/send', { error: { code: 'x', message: 'down' } }, 500);
-      assert.equal(getDraft(key), 'my draft\n\non its way');
-    });
+      it("opens a field of its own under the question, the composer's draft and images as they were; its message names the question, with the panel's answers so far", async () => {
+        setDraft(key, 'my draft');
+        await home(withPilot(idle));
+        const picker = $<HTMLInputElement>('#input-image-picker');
+        Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], 'a.png', { type: 'image/png' })] });
+        await fire(() => picker.dispatchEvent(new Event('change', { bubbles: true })));
+        await fire(() => setAppState(withPilot((p) => {
+          const q = p.headless!.pending!.questions[0];
+          p.headless!.pending!.questions = [q, { question: 'Size?', header: 'Size', multiSelect: false, options: [{ label: 'S', description: '' }] }];
+        })));
+        const untouched = (why: string): void => assert.deepEqual([input().disabled, input().value, getDraft(key), thumbs()], [true, 'my draft', 'my draft', 1], why);
+        untouched('locked by the question');
+        await fire(() => opts()[1].click()); // cherry: answered so far
+        assert.ok(container.querySelector('#headless-prompt-chat-text') === null, 'no field until asked for');
+        await chat();
+        assert.ok(document.activeElement === field(), 'its own field, focused');
+        assert.ok($('#headless-prompt').contains(field()), 'in the question panel');
+        assert.deepEqual([field().value, field().placeholder, $('#headless-prompt-chat').getAttribute('aria-pressed')], ['', 'Write about the question…', 'true']);
+        assert.equal($<HTMLButtonElement>('#headless-prompt-chat-send').disabled, true, 'nothing written yet');
+        untouched('opening it');
+        await type(field(), '  why S?  ');
+        untouched('typing in it');
+        assert.deepEqual([posts('answer'), posts('send')], [[], []], 'nothing declined until it is sent');
+        await send();
+        assert.deepEqual(posts('send'), [{ text: 'why S?', question: '1a2b3c4d', answers: { 'Which fruit?': 'cherry' } }]);
+        assert.deepEqual([field().disabled, $<HTMLButtonElement>('#headless-prompt-chat-send').disabled], [true, true], 'on its way: once');
+        await send();
+        assert.equal(posts('send').length, 1);
+        await answer('POST /api/orchestrators/pilot/send', { ok: true });
+        untouched('sent');
+        await fire(() => setAppState(withPilot(idle))); // the bridge declined the question
+        assert.deepEqual([input().disabled, input().value, getDraft(key), thumbs()], [false, 'my draft', 'my draft', 1], 'the draft as it was, to go on with');
+      });
 
-    it('gives an image picked for the draft, still read as Chat about this opens, to the draft', async () => {
-      await home(withPilot(idle));
-      let release = () => {};
-      scaled = new Promise((r) => { release = r; });
-      const picker = $<HTMLInputElement>('#input-image-picker');
-      Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], 'a.png', { type: 'image/png' })] });
-      await fire(() => picker.dispatchEvent(new Event('change', { bubbles: true })));
-      await fire(() => setAppState(withPilot()));
-      await fire(() => $('#headless-prompt-chat').click());
-      await act(async () => { release(); await flush(); });
-      scaled = Promise.resolve();
-      assert.ok(container.querySelector('#input-images') === null, 'not in the message about the question');
-      await fire(() => setAppState(withPilot(idle)));
-      assert.equal(container.querySelectorAll('#input-images [aria-label="View image"]').length, 1, "the draft's");
-    });
+      it("Enter in it sends on a PC (not Shift+Enter, an IME's, a held one or a phone's); Escape, or the option again, closes it with what was written kept", async () => {
+        await home(withPilot());
+        await chat();
+        await type(field(), 'why?');
+        await key_('Enter');
+        assert.deepEqual(posts('send'), [], "a phone's return key: a newline");
+        vi.stubGlobal('matchMedia', () => ({ matches: true })); // a PC
+        await key_('Enter', { shiftKey: true });
+        await key_('Enter', { isComposing: true });
+        await key_('Enter', { repeat: true });
+        assert.deepEqual(posts('send'), []);
+        await key_('Escape', { isComposing: true }); // an IME's own Escape
+        assert.ok(container.querySelector('#headless-prompt-chat-text') !== null, 'still open');
+        await key_('Escape');
+        assert.ok(container.querySelector('#headless-prompt-chat-text') === null, 'closed');
+        assert.ok(document.activeElement === $('#headless-prompt-chat'), 'the focus back on its option');
+        assert.equal($('#headless-prompt-chat').getAttribute('aria-pressed'), 'false');
+        await chat();
+        assert.equal(field().value, 'why?', 'what was written is still there');
+        await chat(); // the option again: closed
+        assert.ok(container.querySelector('#headless-prompt-chat-text') === null);
+        await chat();
+        await key_('Enter');
+        assert.deepEqual(posts('send'), [{ text: 'why?', question: '1a2b3c4d' }]);
+        // Type something.'s field closes the same ways, a single choice's too
+        await unmount();
+        await home(withPilot());
+        const own = (): Promise<void> => fire(() => $('#headless-prompt-own').click());
+        await own();
+        await type($<HTMLTextAreaElement>('#headless-prompt-text'), 'a ripe one');
+        await fire(() => $('#headless-prompt-text').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+        assert.ok(container.querySelector('#headless-prompt-text') === null && document.activeElement === $('#headless-prompt-own'));
+        assert.equal($('#headless-prompt-own').getAttribute('aria-pressed'), 'false');
+        await own();
+        assert.deepEqual([$<HTMLTextAreaElement>('#headless-prompt-text').value, $('#headless-prompt-own').getAttribute('aria-pressed')], ['a ripe one', 'true']);
+        await own(); // the option again
+        assert.ok(container.querySelector('#headless-prompt-text') === null && container.querySelector('#headless-prompt-next') === null);
+      });
 
-    it('the question gone while its Chat about this is on its way: the draft once sent; unsent, the draft and what was written', async () => {
-      setDraft(key, 'my draft');
-      await home(withPilot());
-      await fire(() => $('#headless-prompt-chat').click());
-      await type(input(), 'about it');
-      await fire(() => $('#btn-send-enter').click());
-      await fire(() => setAppState(withPilot(idle))); // declined before the send answers
-      assert.equal(input().value, 'about it', 'still on its way');
-      await answer('POST /api/orchestrators/pilot/send', { ok: true });
-      assert.equal(input().value, 'my draft');
-      // answered elsewhere while writing about it: nothing typed is lost
-      await fire(() => setAppState(withPilot((p) => { p.headless!.pending!.id = 'q2'; })));
-      await fire(() => $('#headless-prompt-chat').click());
-      await type(input(), 'half written');
-      await fire(() => setAppState(withPilot(idle)));
-      assert.deepEqual([input().value, getDraft(key)], ['my draft\n\nhalf written', 'my draft\n\nhalf written']);
+      it("the question gone while an agent's drawer covers its Home: what was written is in the Home's composer, after its draft, and stays as it is typed on", async () => {
+        setDraft(key, 'my draft');
+        await home(withPilot());
+        await chat();
+        await type(field(), 'half written');
+        const drawer = await render(<Pane paneId="p1" home={false} name="" />); // its own composer, over the Home's
+        noStorage();
+        await fire(() => setAppState(withPilot(idle)));
+        assert.equal(input().value, 'my draft\n\nhalf written');
+        await drawer.unmount();
+        vi.unstubAllGlobals();
+        await type(input(), `${input().value}, and more`);
+        assert.equal(getDraft(key), 'my draft\n\nhalf written, and more');
+      });
+
+      it('a failed send leaves it in the field, to send again', async () => {
+        await home(withPilot());
+        await chat();
+        await type(field(), 'why?');
+        await send();
+        await answer('POST /api/orchestrators/pilot/send', { error: { code: 'x', message: 'down' } }, 500);
+        assert.deepEqual(getToasts().map((t) => t.title), ['Send failed']);
+        assert.deepEqual([field().value, field().disabled, getDraft(key)], ['why?', false, '']);
+        await send();
+        assert.equal(posts('send').length, 2);
+      });
+
+      it('written and not sent as the question goes, or the Home is left: after the draft, never in its place; cancelled or sent, not', async () => {
+        setDraft(key, 'my draft');
+        await home(withPilot());
+        await chat();
+        await type(field(), 'half written');
+        await fire(() => setAppState(withPilot(idle))); // answered elsewhere while writing about it
+        assert.deepEqual([input().value, getDraft(key)], ['my draft\n\nhalf written', 'my draft\n\nhalf written']);
+        // the Home left
+        setDraft(key, 'my draft');
+        await unmount();
+        await home(withPilot());
+        await chat();
+        await type(field(), 'half written');
+        await unmount();
+        assert.equal(getDraft(key), 'my draft\n\nhalf written');
+        // on its way as the Home is left: only once it fails
+        setDraft(key, 'my draft');
+        await home(withPilot());
+        await chat();
+        await type(field(), 'on its way');
+        await send();
+        await unmount();
+        unmount = async () => {};
+        assert.equal(getDraft(key), 'my draft');
+        await answer('POST /api/orchestrators/pilot/send', { error: { code: 'x', message: 'down' } }, 500);
+        assert.equal(getDraft(key), 'my draft\n\non its way');
+        // sent, the question going before the send answers: the draft alone
+        setDraft(key, 'my draft');
+        await home(withPilot());
+        await chat();
+        await type(field(), 'about it');
+        await send();
+        await fire(() => setAppState(withPilot(idle)));
+        await answer('POST /api/orchestrators/pilot/send', { ok: true });
+        assert.deepEqual([input().value, getDraft(key)], ['my draft', 'my draft']);
+        // closed (Escape) before the question went: dropped with it
+        await fire(() => setAppState(withPilot((p) => { p.headless!.pending!.id = 'q2'; })));
+        await chat();
+        await type(field(), 'never mind');
+        await key_('Escape');
+        await fire(() => setAppState(withPilot(idle)));
+        assert.deepEqual([input().value, getDraft(key)], ['my draft', 'my draft']);
+      });
+
+      it('keeps a draft where storage keeps nothing (full, or a private window): what was written goes after what the field has', async () => {
+        await home(withPilot(idle));
+        noStorage();
+        await type(input(), 'my draft');
+        assert.equal(getDraft(key), '', 'not kept');
+        await fire(() => setAppState(withPilot()));
+        await chat();
+        assert.equal(input().value, 'my draft');
+        await type(field(), 'half written');
+        await fire(() => setAppState(withPilot(idle)));
+        assert.equal(input().value, 'my draft\n\nhalf written');
+      });
     });
   });
 
@@ -790,14 +862,13 @@ describe('replying on a Home, and asking about a to-do item', () => {
   it('drops a sent quote also where storage keeps nothing (full, or a private window)', async () => {
     await home(withPilot(idle));
     await chat([said]);
-    vi.spyOn(Storage.prototype, 'setItem').mockImplementation(() => { throw new Error('QuotaExceededError'); });
+    noStorage();
     await fire(() => $('#chat-log .chat-assistant [aria-label="Reply"]').click());
     assert.equal($('#composer-quote').dataset.quoteOf, 'you');
     await type(input(), 'merge it');
     await fire(() => $('#btn-send-enter').click());
     await answer('POST /api/orchestrators/pilot/send', { ok: true });
     assert.ok(container.querySelector('#composer-quote') === null, 'not sent again with the next message');
-    vi.restoreAllMocks();
   });
 
   it('Copy copies its words; on a link (or with its text selected) the menu is the browser\'s', async () => {
@@ -838,24 +909,35 @@ describe('replying on a Home, and asking about a to-do item', () => {
     vi.restoreAllMocks();
   });
 
-  it('keeps the quote with the draft (stored: a reload too); while its question is open: shown with the locked draft, left out of Chat about this, no new one', async () => {
+  it('keeps the quote with the draft (stored: a reload too); while its question is open: shown with the locked draft, not sent with what is written about the question, no new one', async () => {
     setDraft(key, 'my draft');
     setQuote(key, quoteLine('you', 'earlier words'));
     await home(withPilot()); // blocked on its question
     await chat([said]);
-    assert.deepEqual([$('#composer-quote').dataset.quoteOf, input().disabled, input().value], ['you', true, 'my draft']);
+    const kept = (): unknown[] => [$('#composer-quote').dataset.quoteOf, input().value, getQuote(key)];
+    assert.deepEqual([...kept(), input().disabled], ['you', 'my draft', '> Replying to your message: earlier words', true]);
     await fire(() => $('#headless-prompt-chat').click());
-    assert.ok(container.querySelector('#composer-quote') === null, 'not about the question');
     await menu($('#chat-log .chat-assistant'));
     await pick('reply');
     assert.deepEqual(getToasts().map((t) => t.title), ['Answer the question first']);
-    assert.equal(getQuote(key), '> Replying to your message: earlier words', 'untouched');
-    await type(input(), 'why?');
-    await fire(() => $('#btn-send-enter').click());
+    await type($<HTMLTextAreaElement>('#headless-prompt-chat-text'), 'why?');
+    await fire(() => $('#headless-prompt-chat-send').click());
     assert.deepEqual(posts('send'), [{ text: 'why?', question: '1a2b3c4d' }]);
     await answer('POST /api/orchestrators/pilot/send', { ok: true });
     await fire(() => setAppState(withPilot(idle)));
-    assert.deepEqual([$('#composer-quote').dataset.quoteOf, input().value], ['you', 'my draft'], 'back with the draft');
+    assert.deepEqual(kept(), ['you', 'my draft', '> Replying to your message: earlier words'], 'as they were');
+  });
+
+  it('a Reply or an Ask is set beside what is typed, never in its place', async () => {
+    await home(withPilot((p) => { idle(p); p.todos = [todo]; }));
+    await chat([said]);
+    await type(input(), 'half a thought');
+    await fire(() => $('#chat-log .chat-assistant [aria-label="Reply"]').click());
+    assert.deepEqual([$('#composer-quote').dataset.quoteOf, input().value, getDraft(key)], ['you', 'half a thought', 'half a thought']);
+    await fire(() => $('[data-action="needs"]').click());
+    await fire(() => $('[data-todo="t1"]').click());
+    await fire(() => $('[data-action="todo-ask"]').click());
+    assert.deepEqual([$('#composer-quote').dataset.quoteOf, input().value, getDraft(key)], ['todo', 'half a thought', 'half a thought']);
   });
 
   it('Ask on a to-do item closes the popover and quotes the item (text, id, worker, link) in the composer, focused', async () => {

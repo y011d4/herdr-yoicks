@@ -1856,7 +1856,7 @@ async function p20(c: Ctx) {
       "28px clear of a faded edge, and data-fade = the edges with more past them, each within 3s; three or more Homes overflow it");
 }
 
-// ── the headless orchestrators: wc-h1 on the fake claude (H1-H9), the real wc-h2 (H-T2) ──
+// ── the headless orchestrators: wc-h1 on the fake claude (H1-H10), the real wc-h2 (H-T2) ──
 
 const hlView = async (c: Ctx, name: string): Promise<any> => (await api(c, 'GET', '/api/state')).orchestrators.find((o: any) => o.name === name);
 const hlStatus = async (c: Ctx, name: string): Promise<string | undefined> => (await hlView(c, name))?.headless?.status;
@@ -1958,6 +1958,43 @@ async function h3(c: Ctx) {
   await api(c, 'POST', '/api/orchestrators/wc-h1/answer', { id: id ?? 'none', answers: { 'Which fruit?': 'apple' } }).catch((e) => { stale = /: 409 /.test(e.message) ? 409 : -1; });
   result(c, !panel.timeout && !answered.timeout && !gone.timeout && stale === 409, 'H3', `panel=${ms(panel)},answer=${ms(answered)},gone=${ms(gone)},oldId=${stale}`,
     "'ask': the panel shows apple/cherry within 5s; tapping cherry puts {\"Which fruit?\":\"cherry\"} in the fake's tool_result within 5s and the panel goes; the old id answers 409");
+}
+
+/** H10: Chat about this has a field of its own in the question's panel. A draft typed in the composer before the
+ *  question came stays in it, locked, while the message about the question is written and sent from that field (its
+ *  Send in view with it), and is there to go on with once the question is gone. */
+async function h10(c: Ctx) {
+  const { pg } = c;
+  await hlHome(c, 'wc-h1');
+  const INPUT = `document.getElementById('pane-input')`, FIELD = `document.getElementById('headless-prompt-chat-text')`;
+  const SEND = `document.getElementById('headless-prompt-chat-send')`;
+  // as typing does (the panel's field is React's: the native setter, so it sees the change)
+  const type = (el: string, text: string) => pg.ev(`(() => { const t = ${el}; Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(t, ${js(text)});
+    t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const draft = `wc-h10 draft ${Date.now() % 100000}`, about = `why cherry ${Date.now() % 100000}`;
+  await type(INPUT, draft); // typed, not sent
+  await api(c, 'POST', '/api/orchestrators/wc-h1/send', { text: 'ask' }); // its question comes meanwhile (sent from elsewhere)
+  const panel = await pg.until(`!!document.getElementById('headless-prompt-chat') && ${INPUT}.disabled`, 5000);
+  await pg.tapEl(`document.getElementById('headless-prompt-chat')`);
+  const field = await pg.until(`document.activeElement === ${FIELD} && !!${FIELD}?.closest('#headless-prompt')`, 3000);
+  await type(FIELD, about);
+  // the field and its Send, wholly inside the panel's box (it scrolls)
+  const IN_VIEW = `(() => { const p = document.getElementById('headless-prompt').getBoundingClientRect(), f = ${FIELD}.getBoundingClientRect(), s = ${SEND}.getBoundingClientRect();
+    return f.top >= p.top - 1 && f.bottom <= p.bottom + 1 && s.top >= p.top - 1 && s.bottom <= p.bottom + 1; })()`;
+  const inView = await pg.ev(IN_VIEW);
+  // the keyboard up: less room, the panel shrinks with it
+  await pg.S('Emulation.setDeviceMetricsOverride', { width: 390, height: 400, deviceScaleFactor: 3, mobile: true });
+  const small = await pg.until(`document.getElementById('headless-prompt').clientHeight <= 161 && ${IN_VIEW}`, 3000);
+  await mobile(pg, true);
+  const during = await pg.ev(`${INPUT}.value`);
+  await pg.tapEl(SEND);
+  const read = await pg.until(`${CHAT}.includes(${js(`echo: ${about}`)})`, 8000);
+  const gone = await pg.until(`!document.getElementById('headless-prompt') && !${INPUT}.disabled`, 5000);
+  const after = await pg.ev(`${INPUT}.value`);
+  await type(INPUT, ''); // no draft left behind
+  result(c, !panel.timeout && !field.timeout && inView && !small.timeout && during === draft && !read.timeout && !gone.timeout && after === draft, 'H10',
+    `panel=${ms(panel)},field=${ms(field)},inView=${inView},at400=${ms(small)},during=${during === draft ? 'kept' : js(during)},read=${ms(read)},gone=${ms(gone)},after=${after === draft ? 'kept' : js(after)}`,
+    "a draft in wc-h1's composer, then 'ask' (sent by the API): Chat about this opens a focused field in the panel within 3s, it and its Send in view, also at 390x400 (the keyboard up) within 3s; the composer keeps the draft, locked; the message sent from the field is echoed within 8s, the panel goes, and the composer has the draft, unlocked");
 }
 
 /** H4: ■ while it works ends the turn within 2s. */
@@ -2356,6 +2393,7 @@ const ITEMS: Item[] = [
   { id: 'H6', tier: 1, needs: ['hl'], run: h6 },
   { id: 'H2', tier: 1, needs: ['hl'], run: h2 },
   { id: 'H3', tier: 1, needs: ['hl'], run: h3 },
+  { id: 'H10', tier: 1, needs: ['hl'], run: h10 },
   { id: 'H4', tier: 1, needs: ['hl'], run: h4 },
   { id: 'H5', tier: 1, needs: ['hl'], run: h5 },
   { id: 'H8', tier: 1, needs: ['hl'], run: h8 },

@@ -210,7 +210,13 @@ export const scenes: Scene[] = [
     { name: 'home-status-headless', el: q('#home-status') }, // a PC's: its warnings alone
     { name: 'topbar-home-headless', el: q('#topbar'), sizes: ['pc'] }, // its header: name, status, usage, ⋮
     { name: 'headless-prompt', el: q('#headless-prompt') },
-    { name: 'composer-locked', el: q('.input-bar') }, // its question open: no message but its Chat about this
+    { name: 'composer-locked', el: q('.input-bar') }, // its question open: no message from here (the panel's Chat about this has its own field)
+  ] },
+  // its Chat about this open: the field of its own under it, the composer below still locked. The ready check taps the
+  // option (once: then it's aria-pressed), then takes the focus off the field (no caret)
+  { name: 'home-headless-chat', hash: '#/home/work', ready: `${items('')} && (document.querySelector('#headless-prompt-chat-text')
+    ? (document.activeElement?.blur(), true) : void document.querySelector('#headless-prompt-chat[aria-pressed=false]')?.click())`, parts: [
+    { name: 'headless-prompt-chat', el: q('#headless-prompt') },
   ] },
   // its question minimized, the chat in view: the ready check taps Minimize (once: then the bar shows)
   { name: 'home-headless-minimized', hash: '#/home/work', ready: `${items('')} && (!!document.querySelector('#headless-prompt[data-minimized]')
