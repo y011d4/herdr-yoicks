@@ -941,6 +941,32 @@ describe("a headless orchestrator's Home", () => {
       assert.deepEqual(getToasts().map((t) => t.title), ['Send failed']);
     });
 
+    it('the two sent together while the first is still on its way: each send takes what it sent, and nothing is left', async () => {
+      await home(withPilot(working));
+      await type(input(), 'second');
+      await fire(() => $('#btn-send-enter').click());
+      await interrupt({ text: 'first' });
+      await fire(() => $('#btn-send-enter').click()); // the field as it is now, before the first is answered
+      assert.deepEqual(posts('send'), [{ text: 'second' }, { text: 'second\n\nfirst' }]);
+      await answer('POST /api/orchestrators/pilot/send', { ok: true });
+      assert.equal(input().value, 'second\n\nfirst', "the newer send's, until it is answered");
+      await answer('POST /api/orchestrators/pilot/send', { ok: true });
+      assert.deepEqual([input().value, getDraft(key)], ['', '']);
+    });
+
+    it('a Home left and opened again while the message is on its way: once sent, it goes from the new composer too', async () => {
+      await home(withPilot(working));
+      await type(input(), 'second');
+      await fire(() => $('#btn-send-enter').click());
+      await fire(() => $('#btn-home-interrupt').click());
+      await unmount();
+      await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, restore: { text: 'first' } });
+      await home(withPilot(working));
+      assert.equal(input().value, 'second\n\nfirst');
+      await answer('POST /api/orchestrators/pilot/send', { ok: true });
+      assert.deepEqual([input().value, getDraft(key)], ['first', 'first']);
+    });
+
     it("its quote is the composer's again; beside another quote it stays in the text, as it was sent", async () => {
       await home(withPilot(working));
       await interrupt({ text: '> Replying to your message: The PR is ready\n\nmerge it' });
