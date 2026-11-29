@@ -143,6 +143,14 @@ func TestWithCodexHome(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a relative one is refused, also one that reads as our default (a relative HOME)", func(t *testing.T) {
+		t.Setenv("HOME", "profile")
+		home := ""
+		env, err := withCodexHome(&home, func(string) (map[string]string, error) { home = "profile/.codex"; return nil, nil })("p")
+		if err == nil || !strings.Contains(err.Error(), "relative path") {
+			t.Errorf("got %v, %v", env, err)
+		}
+	})
 }
 
 // startOwnAgent, a Codex worker in a new workspace: herdr faked, the started agent a real
