@@ -22,6 +22,11 @@ export function linkHost(url: string): string | null {
 }
 
 const pad = (n: number): string => String(n).padStart(2, '0');
+const hm = (d: Date): string => `${pad(d.getHours())}:${pad(d.getMinutes())}`;
+
+// Until this hour the night goes on: to someone still up the day turns after it, not at midnight, so at 01:30
+// "tomorrow morning" is the coming one, and an item's "today" or "tomorrow" reads either way.
+const NIGHT_END = 5;
 
 /** When an item is for, in local time: "today 18:00", "tomorrow 09:00", "yesterday 09:00", else
  *  "11/30 09:00"; `past` once it has come. */
@@ -29,25 +34,41 @@ export function dueLabel(due: number, now: number): { text: string; past: boolea
   const d = new Date(due);
   const day = (t: Date): number => new Date(t.getFullYear(), t.getMonth(), t.getDate()).getTime();
   const days = Math.round((day(d) - day(new Date(now))) / 86_400_000); // round: a DST day is 23 or 25 h
-  const hm = `${pad(d.getHours())}:${pad(d.getMinutes())}`;
   const named: Record<number, string> = { [-1]: 'yesterday', 0: 'today', 1: 'tomorrow' };
-  return { text: `${named[days] ?? `${d.getMonth() + 1}/${d.getDate()}`} ${hm}`, past: due <= now };
+  return { text: `${named[days] ?? `${d.getMonth() + 1}/${d.getDate()}`} ${hm(d)}`, past: due <= now };
+}
+
+/** A day and time written out, with nothing to work out from now: "Sun 11/29 09:00" (local time). */
+export function whenLabel(t: number): string {
+  const d = new Date(t);
+  return `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][d.getDay()]} ${d.getMonth() + 1}/${d.getDate()} ${hm(d)}`;
+}
+
+/** A to-do item's due as its row shows it: dueLabel's, but at night (before 05:00) one still ahead is written out
+ *  (whenLabel), since "tomorrow 09:00" then reads as the coming morning. */
+export function todoDue(due: number, now: number): { text: string; past: boolean } {
+  const l = dueLabel(due, now);
+  return !l.past && new Date(now).getHours() < NIGHT_END ? { ...l, text: whenLabel(due) } : l;
 }
 
 const HOUR = 3_600_000;
 
-/** Snooze's presets at `now`, each to the whole minute (the bridge reminds at the minute's tick): in 1 and 3 hours, this
- *  evening (18:00, while that is an hour or more ahead) and tomorrow morning (09:00, as a due given as a date). */
+/** The 09:00 that "tomorrow morning" means at `now`: the next day's, and at night (before 05:00) that same day's. */
+export function nextMorning(now: number): number {
+  const d = new Date(now);
+  return new Date(d.getFullYear(), d.getMonth(), d.getDate() + (d.getHours() < NIGHT_END ? 0 : 1), 9).getTime();
+}
+
+/** Snooze's presets at `now`, each to the whole minute (the bridge reminds at the minute's tick): in 1 and 3 hours, then
+ *  the sooner first, this evening (18:00, while that is an hour or more ahead) and tomorrow morning (nextMorning: 09:00,
+ *  as a due given as a date). */
 export function snoozeChoices(now: number): { label: string; at: number }[] {
   const d = new Date(now);
-  const day = (days: number, h: number): number => new Date(d.getFullYear(), d.getMonth(), d.getDate() + days, h).getTime();
+  const evening = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 18).getTime();
   const inH = (h: number): number => Math.ceil((now + h * HOUR) / 60_000) * 60_000;
-  return [
-    { label: 'In 1 hour', at: inH(1) },
-    { label: 'In 3 hours', at: inH(3) },
-    ...(day(0, 18) - now >= HOUR ? [{ label: 'This evening', at: day(0, 18) }] : []),
-    { label: 'Tomorrow morning', at: day(1, 9) },
-  ];
+  const named = [{ label: 'Tomorrow morning', at: nextMorning(now) }];
+  if (evening - now >= HOUR) named.push({ label: 'This evening', at: evening });
+  return [{ label: 'In 1 hour', at: inH(1) }, { label: 'In 3 hours', at: inH(3) }, ...named.sort((a, b) => a.at - b.at)];
 }
 
 /** `t` as an <input type="datetime-local"> takes it: local time, to the minute. */

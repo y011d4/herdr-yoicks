@@ -21,7 +21,7 @@ import { homeSummary, orchestratorStatus, type DashboardCard, type HomeSummary }
 import { openAgent, openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { findPane, store } from '../store.ts';
-import { dueLabel, linkHost, localInput, snoozeChoices, splitTodos } from '../todos.ts';
+import { linkHost, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../todos.ts';
 import { todoQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { AgentRow, agentCards, cardTitle, orchestratorLabel, MoreMark, ROW_CLASS, ROW_ITEM, ROW_MENU, ROW_TARGET } from './Dashboard.tsx';
@@ -182,7 +182,7 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
   const [back, setBack] = useState(true);
   const [snoozing, setSnoozing] = useState(false);
   const host = item.url ? linkHost(item.url) : null;
-  const due = item.due != null ? dueLabel(item.due, now) : null;
+  const due = item.due != null ? todoDue(item.due, now) : null;
   // done, or dismissed: off the list undone, and its orchestrator told so (no next step follows)
   const remove = async (dismiss: boolean): Promise<void> => {
     setBusy(true); // until the State push drops it
@@ -238,22 +238,22 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
   </>);
 }
 
-// Snooze…'s panel, under its item: the presets (snoozeChoices, each with its time) and a day and time of one's own (tomorrow
-// morning's to start with). A pick puts the item off (PATCH …/todos/:id {due}): the State push moves it under Later.
+// Snooze…'s panel, under its item: the presets (snoozeChoices, each with the day and time it comes to, whenLabel: at 01:30
+// "tomorrow morning" alone says too little) and a day and time of one's own (tomorrow morning's to start with). A pick
+// puts the item off (PATCH …/todos/:id {due}): the State push moves it under Later.
 function Snooze({ home, item, close }: { home: string; item: TodoItem; close: () => void }) {
   const [now] = useState(Date.now);
   const choices = snoozeChoices(now);
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const hm = (t: number): string => dueLabel(t, t).text.split(' ')[1];
   const snooze = async (due: number): Promise<void> => {
     if (!(due > Date.now())) { setError('Pick a time ahead.'); return; } // NaN too: an input left empty
     setBusy(true);
     setError('');
     try {
       await apiPatch(`/api/orchestrators/${encodeURIComponent(home)}/todos/${encodeURIComponent(item.id)}`, { due });
-      showToast('Snoozed', `Until ${dueLabel(due, Date.now()).text}`);
+      showToast('Snoozed', `Until ${whenLabel(due)}`);
       close();
     } catch (err) {
       if ((err as { status?: number }).status === 404) { close(); return; } // gone already
@@ -270,12 +270,12 @@ function Snooze({ home, item, close }: { home: string; item: TodoItem; close: ()
       <Stack gap={6}>
         {choices.map((c) => (
           <Button key={c.label} variant="default" fullWidth justify="space-between" fw={500} disabled={busy} data-snooze-at={c.at}
-            rightSection={<Text span fz={13} c="dimmed">{hm(c.at)}</Text>} onClick={() => { void snooze(c.at); }}>{c.label}</Button>
+            rightSection={<Text span fz={13} c="dimmed">{whenLabel(c.at)}</Text>} onClick={() => { void snooze(c.at); }}>{c.label}</Button>
         ))}
         {/* the date and time need about 14rem: in a PC's narrow Home panel, Snooze goes under them */}
         <Group gap={6} justify="flex-end">
           <TextInput type="datetime-local" className="min-w-56 flex-1" ref={input} aria-label="Snooze until, a day and time" data-snooze-input=""
-            defaultValue={localInput(choices[choices.length - 1].at)} min={localInput(now)} disabled={busy} />
+            defaultValue={localInput(nextMorning(now))} min={localInput(now)} disabled={busy} />
           <Button disabled={busy} data-action="snooze-at" onClick={() => { void snooze(new Date(input.current!.value).getTime()); }}>Snooze</Button>
         </Group>
       </Stack>

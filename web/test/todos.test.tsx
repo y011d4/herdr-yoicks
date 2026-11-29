@@ -1,12 +1,13 @@
 // @vitest-environment happy-dom
+import type { ReactNode } from 'react';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
-import { dueLabel, linkHost, localInput, snoozeChoices, splitTodos } from '../src/todos.ts';
+import { dueLabel, linkHost, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../src/todos.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../src/types.ts';
-import { needsYou, Todos } from '../src/ui/Todos.tsx';
+import { needsYou, Todos, useMinute } from '../src/ui/Todos.tsx';
 import { state as recorded } from './contract.gen.ts';
 import { fakeMedia, fire, render } from './render.ts';
 
@@ -40,12 +41,40 @@ describe('todos.ts', () => {
     assert.deepEqual(show(at('2026-11-30T23:30:00')), ['In 1 hour 2026-12-01T00:30', 'In 3 hours 2026-12-01T02:30', 'Tomorrow morning 2026-12-01T09:00']);
   });
 
+  it("late at night (before 05:00) tomorrow morning is the coming one, that same day's, ahead of its evening", () => {
+    const show = (now: number): string[] => snoozeChoices(now).map((c) => `${c.label} ${localInput(c.at)}`);
+    // 01:30 on the 29th, still up: "tomorrow 09:00" is in 7.5 hours, not in 31.5
+    assert.deepEqual(show(at('2026-11-29T01:30:00')), ['In 1 hour 2026-11-29T02:30', 'In 3 hours 2026-11-29T04:30',
+      'Tomorrow morning 2026-11-29T09:00', 'This evening 2026-11-29T18:00']);
+    const morning = (now: string): string => localInput(nextMorning(at(now)));
+    assert.equal(morning('2026-11-28T23:59:00'), '2026-11-29T09:00');
+    assert.equal(morning('2026-11-29T00:00:00'), '2026-11-29T09:00');
+    assert.equal(morning('2026-11-29T04:59:59'), '2026-11-29T09:00');
+    assert.equal(morning('2026-11-29T05:00:00'), '2026-11-30T09:00', "up early: the next day's");
+    assert.equal(morning('2026-11-29T08:00:00'), '2026-11-30T09:00');
+  });
+
+  it('writes a day and time out in full', () => {
+    assert.equal(whenLabel(at('2026-11-29T09:00:00')), 'Sun 11/29 09:00');
+    assert.equal(whenLabel(at('2026-12-01T00:05:00')), 'Tue 12/1 00:05');
+  });
+
   it('names the day of a due', () => {
     assert.deepEqual(dueLabel(at('2026-11-27T18:30:00'), NOW), { text: 'today 18:30', past: false });
     assert.deepEqual(dueLabel(at('2026-11-28T09:00:00'), NOW), { text: 'tomorrow 09:00', past: false });
     assert.deepEqual(dueLabel(at('2026-11-26T09:05:00'), NOW), { text: 'yesterday 09:05', past: true });
     assert.deepEqual(dueLabel(at('2026-12-03T09:00:00'), NOW), { text: '12/3 09:00', past: false });
     assert.deepEqual(dueLabel(NOW, NOW), { text: 'today 12:00', past: true });
+  });
+
+  it("writes an item's due out at night while it is ahead: today and tomorrow read either way then", () => {
+    const night = at('2026-11-29T01:30:00');
+    assert.deepEqual(todoDue(at('2026-11-30T09:00:00'), night), { text: 'Mon 11/30 09:00', past: false });
+    assert.deepEqual(todoDue(at('2026-11-29T09:00:00'), night), { text: 'Sun 11/29 09:00', past: false });
+    assert.deepEqual(todoDue(at('2026-11-29T00:30:00'), night), { text: 'today 00:30', past: true });
+    assert.deepEqual(todoDue(at('2026-11-28T18:00:00'), night), { text: 'yesterday 18:00', past: true });
+    assert.deepEqual(todoDue(at('2026-11-30T09:00:00'), at('2026-11-29T05:00:00')), { text: 'tomorrow 09:00', past: false });
+    assert.deepEqual(todoDue(at('2026-11-27T18:30:00'), NOW), { text: 'today 18:30', past: false });
   });
 });
 
@@ -197,14 +226,14 @@ describe('Todos', () => {
     await open();
     assert.equal(menu(), null, 'the menu closes');
     const presets = [...panel()!.querySelectorAll<HTMLButtonElement>('[data-snooze-at]')];
-    assert.deepEqual(presets.map((b) => b.textContent), ['In 1 hour13:00', 'In 3 hours15:00', 'This evening18:00', 'Tomorrow morning09:00']);
+    assert.deepEqual(presets.map((b) => b.textContent), ['In 1 hourFri 11/27 13:00', 'In 3 hoursFri 11/27 15:00', 'This eveningFri 11/27 18:00', 'Tomorrow morningSat 11/28 09:00']);
     assert.equal(panel()!.querySelector<HTMLInputElement>('[data-snooze-input]')!.value, '2026-11-28T09:00');
     await fire(() => presets[1].click());
     assert.deepEqual(reqs.map((r) => `${r.method} ${r.url} ${r.body}`), [`PATCH /api/orchestrators/personal/todos/a1b2c3 {"due":${at('2026-11-27T15:00:00')}}`]);
     assert.ok(presets[1].disabled, 'busy');
     await fire(() => reqs[0].answer(200, { ok: true }));
     assert.equal(panel(), null, 'closed');
-    assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Snoozed: Until today 15:00']);
+    assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Snoozed: Until Fri 11/27 15:00']);
     // its own day and time; one not ahead is refused here
     await open();
     const input = panel()!.querySelector<HTMLInputElement>('[data-snooze-input]')!;
@@ -223,6 +252,39 @@ describe('Todos', () => {
     assert.equal(at_.hasAttribute('disabled'), false, 'tappable again');
     await fire(() => panel()!.querySelector<HTMLElement>('[data-action="snooze-cancel"]')!.click());
     assert.equal(panel(), null, 'cancelled');
+  });
+
+  it("at 01:30 Snooze… names each preset's day: tomorrow morning is that same day's 09:00, and it is what is sent", async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(at('2026-11-29T01:30:00'));
+    await show(home([item('a1b2c3', 'merge it')]), Date.now());
+    await fire(() => row('a1b2c3').click());
+    await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!.click());
+    const panel = container.querySelector<HTMLElement>('[data-snooze="a1b2c3"]')!;
+    const presets = [...panel.querySelectorAll<HTMLButtonElement>('[data-snooze-at]')];
+    assert.deepEqual(presets.map((b) => b.textContent), ['In 1 hourSun 11/29 02:30', 'In 3 hoursSun 11/29 04:30', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
+    assert.equal(panel.querySelector<HTMLInputElement>('[data-snooze-input]')!.value, '2026-11-29T09:00');
+    await fire(() => presets[2].click());
+    assert.equal(reqs[0].body, `{"due":${at('2026-11-29T09:00:00')}}`);
+    await fire(() => reqs[0].answer(200, { ok: true }));
+    assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Snoozed: Until Sun 11/29 09:00']);
+  });
+
+  it('an item put off waits under Later, by its date at night, and is back as due by itself at its minute, with no State push', async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at('2026-11-29T01:31:10'));
+    const o = home([item('a1b2c3', 'merge it', { due: at('2026-11-29T09:00:00') })]);
+    const Live = (): ReactNode => <Todos o={o} now={useMinute()} />;
+    ({ container, unmount } = await render(<Live />));
+    const until = (t: string): Promise<void> => fire(() => { vi.advanceTimersByTime(at(t) - Date.now()); });
+    assert.deepEqual(rows(), []);
+    await fire(() => container.querySelector<HTMLElement>('[data-action="todo-later"]')!.click());
+    assert.deepEqual(rows(), ['a1b2c3:merge itSun 11/29 09:00⋮']);
+    await until('2026-11-29T08:59:59');
+    assert.deepEqual(rows(), ['a1b2c3:merge ittoday 09:00⋮'], 'the night over: by its day again');
+    await until('2026-11-29T09:00:00');
+    assert.deepEqual(rows(), ['a1b2c3:merge itdue today 09:00⋮']);
+    assert.equal(container.querySelector('[data-action="todo-later"]'), null);
   });
 
   it('counts what waits at a Home: its blocked agents, its orchestrator waiting itself, its items due now', () => {
