@@ -2,13 +2,13 @@
  * ui/Pane.tsx — an opened pane (#/pane/<id>, in ui/AgentDrawer.tsx's drawer, with the header pieces
  * here: PaneTitle, ViewToggle, AgentMenu) or an orchestrator's Home (#/home/<name>): Home's topbar (with two or more
  * Homes their switcher, HomeSwitcher), Home's status bar (one row: "Needs you · n" and the counts on a phone, its name on
- * a PC under the switcher, then usage, model, >_ and ⋮: a headless one's Compact, Clear and Stop) and "doing now" line,
- * the composer and the quick keys, around the pane's body. The
+ * a PC under the switcher, then usage, model and ⋮: Compact, Clear and Stop) and "doing now" line, the composer, and a
+ * pane's quick keys, around the pane's body. The
  * body (terminal, chat) is pane-view.ts, imperative, in #pane-view: created on mount, destroyed on
  * unmount, one at a time. Below it, while the view reports a prompt, the answer panel (PromptPanel.tsx).
  * A pane's chat is read-only: its composer and keys show with its terminal,
  * and while it works ■ Interrupt sends Esc.
- * A headless orchestrator's Home (hl:<name>: no herdr pane) sends through /api/orchestrators/:name/*,
+ * An orchestrator's Home (hl:<name>: no herdr pane, no terminal) sends through /api/orchestrators/:name/*,
  * has ■ on its "doing now" line, its usage, model and warnings on the status bar and its question (the
  * State's headless.pending) in HeadlessPrompt; no terminal and no keys. While the question is open the
  * composer sends nothing but its Chat about this (Composer's `question`). A Home's composer also takes a quote
@@ -38,7 +38,7 @@ import { StatusDot } from './Status.tsx';
 import { NeedsBadge, NeedsButton, needsYou, useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
 import { HomePanel } from './HomePanel.tsx';
-import { openCompact, openTuiSteps, previewImage } from './Modals.tsx';
+import { openCompact, previewImage } from './Modals.tsx';
 import { answersSoFar, HeadlessPrompt, PromptPanel } from './PromptPanel.tsx';
 
 type Mode = 'terminal' | 'chat';
@@ -193,7 +193,7 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
   // a Home's panel (a PC's, from PANEL_QUERY) after it, in #screen: the screen stays the same element as it comes and goes
   return (<>
     <div id="screen-pane" className={home ? 'screen-home' : undefined} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-      {home && <HomeStatus name={name} state={state} actions={actions} paneId={paneId} />}
+      {home && <HomeStatus name={name} state={state} actions={actions} />}
       {/* the engine's (pane-view.ts): the terminal and the chat (its images and workers' names: ui/ChatLog.tsx) */}
       <div id="pane-view" ref={body} style={{ display: 'contents' }}></div>
       {/* over the chat's bottom-right corner, above whatever is under it; with nothing under it (a pane's chat
@@ -226,15 +226,15 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
       {/* hidden, not unmounted: what is typed stays, as across a terminal ⇄ chat switch */}
       <div className={`input-bar ${BAR} pb-(--safe-bottom)`} style={readOnly ? { display: 'none' } : undefined}>
         <Composer paneId={paneId} home={home} name={name} question={pending?.id ?? ''} chatting={chatOn} />
-        {/* Home hides the terminal keys while chatting; they come back with the terminal. A row that
-            scrolls sideways, its scrollbar hidden. */}
-        <div id="quickkey-row" className="flex gap-1.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] lg:px-(--wide-gutter)"
-          style={home && mode !== 'terminal' ? { display: 'none' } : undefined}>
-          {KEYS.map(([label, payload]) => (
-            <Button key={label} className={QKEY} variant="default" size="compact-md" h={36} radius={6} ff="monospace" fz={12} fw={400}
-              onClick={() => { void sendKey(paneId, payload); }}>{label}</Button>
-          ))}
-        </div>
+        {/* the terminal keys: a pane's (a Home has no terminal). A row that scrolls sideways, its scrollbar hidden. */}
+        {!home && (
+          <div id="quickkey-row" className="flex gap-1.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] lg:px-(--wide-gutter)">
+            {KEYS.map(([label, payload]) => (
+              <Button key={label} className={QKEY} variant="default" size="compact-md" h={36} radius={6} ff="monospace" fz={12} fw={400}
+                onClick={() => { void sendKey(paneId, payload); }}>{label}</Button>
+            ))}
+          </div>
+        )}
       </div>
     </div>
     {home && panel && <HomePanel name={name} />}
@@ -301,24 +301,23 @@ function HomeTopTitle({ name, own }: { name: string; own: ReactNode }) {
 }
 
 // A Home's topbar's right: on a PC the Home's own tools (HomeTools: its status bar has them on a phone), else ⚙
-function HomeTopRight({ name, paneId, actions }: { name: string; paneId?: string; actions?: HomeActions }) {
-  return useWide() ? <HomeTools name={name} paneId={paneId} actions={actions} /> : <SettingsButton />;
+function HomeTopRight({ name, actions }: { name: string; actions?: HomeActions }) {
+  return useWide() ? <HomeTools name={name} actions={actions} /> : <SettingsButton />;
 }
 
-// A Home's own tools, in a row: a headless one's usage and model, the view toggle (`paneId`: a running Home's) and the
-// orchestrator's ⋮ (HomeMenu: Compact, Clear, Stop, a headless one's Back to the TUI, which a stopped headless Home has
-// alone). Nothing when it has none (a stopped TUI Home).
-function HomeTools({ name, paneId, actions, className }: { name: string; paneId?: string; actions?: HomeActions; className?: string }) {
+// A Home's own tools, in a row: its usage and model, and while it runs (`actions`) the orchestrator's ⋮ (HomeMenu:
+// Compact, Clear, Stop). Nothing when it has none (a stopped Home that never ran here).
+function HomeTools({ name, actions, className }: { name: string; actions?: HomeActions; className?: string }) {
   const now = useMinute();
   const self = useAppState()?.orchestrators?.find((o) => o.name === name);
-  const usage = self?.headless?.usage ? <Usage usage={self.headless.usage} now={now} /> : null;
-  if (!usage && !self?.headless && !paneId && !actions) return null;
+  const usage = self?.headless.usage ? <Usage usage={self.headless.usage} now={now} /> : null;
+  const model = self && self.headless.models.length > 0;
+  if (!usage && !model && !actions) return null;
   return (
     <Group className={`home-tools ${className ?? ''}`} gap={10}>
       {usage}
-      {self?.headless && <ModelPicker o={self} />}
-      {paneId && <ViewToggle paneId={paneId} home />}
-      {(actions || self?.headless) && <HomeMenu name={name} o={self} actions={actions} />}
+      {self && <ModelPicker o={self} />}
+      {actions && <HomeMenu name={name} o={self} actions={actions} />}
     </Group>
   );
 }
@@ -326,17 +325,16 @@ function HomeTools({ name, paneId, actions, className }: { name: string; paneId?
 // Home status bar, one row (wrapping where it must): "Needs you · n" (its account's blocked agents, its own question, its
 // to-do items: Todos.tsx's NeedsButton, a popover), the counts of its agents (AgentsButton, a popover of them), then on a
 // phone at the right the Home's own tools (HomeTools: on a PC, WIDE_QUERY, the topbar is the Home's header, its name and
-// status, then its tools). Under it a headless one's warnings (`clear`: their Clear, on a stopped Home too). From
-// PANEL_QUERY the Home's panel beside it (ui/HomePanel.tsx) has what the two popovers have: only the warnings then, and no
-// bar without any.
-function HomeStatus({ name, state, actions, clear = actions?.clear, paneId }:
-  { name: string; state: AppState | null; actions?: HomeActions; clear?: () => void; paneId?: string }) {
+// status, then its tools). Under it its warnings (`clear`: their Clear, on a stopped Home too). From PANEL_QUERY the
+// Home's panel beside it (ui/HomePanel.tsx) has what the two popovers have: only the warnings then, and no bar without any.
+function HomeStatus({ name, state, actions, clear = actions?.clear }:
+  { name: string; state: AppState | null; actions?: HomeActions; clear?: () => void }) {
   const now = useMinute();
   const wide = useWide(); // as the sidebar's (App.tsx)
   const panel = usePanel();
   const self = state?.orchestrators?.find((o) => o.name === name);
-  const warnings = self?.headless && <HeadlessWarnings o={self} clear={clear} />;
-  if (panel) return self?.headless?.warnings?.length ? <Stack id="home-status" gap={8} py={8} className={`px-3.5 ${STATUS_BAR}`}>{warnings}</Stack> : null;
+  const warnings = self && <HeadlessWarnings o={self} clear={clear} />;
+  if (panel) return self?.headless.warnings.length ? <Stack id="home-status" gap={8} py={8} className={`px-3.5 ${STATUS_BAR}`}>{warnings}</Stack> : null;
   if (!state) return <Stack id="home-status" className={STATUS_BAR}></Stack>;
   const s = homeSummary(agentCards(state, self), store.seenDone);
   return (
@@ -344,7 +342,7 @@ function HomeStatus({ name, state, actions, clear = actions?.clear, paneId }:
       <Group className="home-row" gap="6px 14px">
         {self && <NeedsButton o={self} s={s} n={needsYou(self, state, now)} now={now} />}
         <AgentsButton name={name} s={s} />
-        {!wide && <HomeTools name={name} paneId={paneId} actions={actions} className="ml-auto" />}
+        {!wide && <HomeTools name={name} actions={actions} className="ml-auto" />}
       </Group>
       {warnings}
     </Stack>
@@ -483,15 +481,14 @@ export function compactLine(c: HeadlessCompact): string {
   return `compacted: ctx ${c.from == null ? '' : `${pct(c.from)} → `}${pct(c.to)}`;
 }
 
-// A Home's ⋮, at its status bar's end (as a pane's is in its drawer's header: AgentMenu): a headless one's Compact…
-// (Modals.tsx's dialog: its focus, then /compact; between turns only, as the bridge allows), Clear and Stop, each
-// through its confirmation, and Back to the TUI… (the steps, in a dialog; a stopped headless Home's ⋮ has it alone,
-// `actions` unset). ■ stays one tap away on the "doing now" line: it only ends the turn. Once the context is
+// A running Home's ⋮, at its status bar's end (as a pane's is in its drawer's header: AgentMenu): Compact… (Modals.tsx's
+// dialog: its focus, then /compact; between turns only, as the bridge allows), Clear and Stop, each through its
+// confirmation. ■ stays one tap away on the "doing now" line: it only ends the turn. Once the context is
 // COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context on Compact… suggest it.
-function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; actions?: HomeActions }) {
+function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; actions: HomeActions }) {
   const h = o?.headless;
   const ctx = h?.usage?.contextPct;
-  const hint = !!actions && ctx != null && ctx >= COMPACT_HINT_PCT;
+  const hint = ctx != null && ctx >= COMPACT_HINT_PCT;
   const busy = h?.status === 'working' || h?.status === 'blocked';
   const item = { className: 'min-h-11', fz: 'md' } as const;
   return (
@@ -504,27 +501,24 @@ function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
             aria-label={hint ? `Orchestrator actions (ctx ${pct(ctx)}: Compact suggested)` : 'Orchestrator actions'}>&#8942;</ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
-          {h && actions && (
-            <Menu.Item id="hm-compact" {...item} disabled={busy} onClick={() => openCompact(name)}
-              rightSection={busy ? <Text span fz={12} c="dimmed">after this turn</Text> : hint ? <Text span fz={12} c="blocked">ctx {pct(ctx)}</Text> : null}>
-              Compact…
-            </Menu.Item>
-          )}
-          {actions && <Menu.Item id="hm-clear" {...item} onClick={actions.clear}>Clear (fresh session)…</Menu.Item>}
-          {actions && <Menu.Item id="hm-stop" {...item} color="var(--color-blocked)" onClick={actions.stop}>Stop…</Menu.Item>}
-          {h && <Menu.Item id="hm-tui" {...item} onClick={() => openTuiSteps(name)}>Back to the TUI…</Menu.Item>}
+          <Menu.Item id="hm-compact" {...item} disabled={busy} onClick={() => openCompact(name)}
+            rightSection={busy ? <Text span fz={12} c="dimmed">after this turn</Text> : hint ? <Text span fz={12} c="blocked">ctx {pct(ctx)}</Text> : null}>
+            Compact…
+          </Menu.Item>
+          <Menu.Item id="hm-clear" {...item} onClick={actions.clear}>Clear (fresh session)…</Menu.Item>
+          <Menu.Item id="hm-stop" {...item} color="var(--color-blocked)" onClick={actions.stop}>Stop…</Menu.Item>
         </Menu.Dropdown>
       </Menu>
     </Indicator>
   );
 }
 
-// A headless orchestrator's model, from Claude Code's /model list (none until a child of this bridge gave
+// An orchestrator's model, from Claude Code's /model list (none until a child of this bridge gave
 // it): it shows the model in effect (a resumed session keeps the one it last ran on), and a pick
 // switches to it in place, or for its next start when stopped; not while a turn runs (the bridge
 // refuses that too).
 function ModelPicker({ o }: { o: OrchestratorView }) {
-  const h = o.headless!;
+  const h = o.headless;
   if (!h.models.length) return null;
   // the entry for the model in effect: the choice when it stands for it, else the first that does, else
   // the model itself, unlisted, so any pick is a change; not said yet (just started, or picked while
@@ -549,11 +543,9 @@ function ModelPicker({ o }: { o: OrchestratorView }) {
   );
 }
 
-// A headless orchestrator's warnings, one line each (what went wrong, since when) with what it
-// offers: ■ (interrupt), Clear, and the steps back to the TUI (the ⋮'s dialog: the config is edited by
-// hand, the app never writes it).
+// An orchestrator's warnings, one line each (what went wrong, since when) with what it offers: ■ (interrupt) and Clear.
 function HeadlessWarnings({ o, clear }: { o: OrchestratorView; clear?: () => void }) {
-  const warnings = o.headless?.warnings ?? [];
+  const warnings = o.headless.warnings;
   if (!warnings.length) return null;
   return (
     <Stack id="home-warnings" className="home-warnings" gap={6}>
@@ -563,7 +555,6 @@ function HeadlessWarnings({ o, clear }: { o: OrchestratorView; clear?: () => voi
           <Group gap={6}>
             {w.actions.includes('interrupt') && <Button {...SMALL} data-action="interrupt" onClick={() => { void interrupt(o.name); }}>&#9632; Interrupt</Button>}
             {w.actions.includes('clear') && clear && <Button {...SMALL} data-action="clear" onClick={clear}>Clear</Button>}
-            {w.actions.includes('tui') && <Button {...SMALL} data-action="tui" onClick={() => openTuiSteps(o.name)}>Back to TUI</Button>}
           </Group>
         </Group>
       ))}
@@ -835,20 +826,11 @@ export function PaneTitle({ paneId, home }: { paneId: string; home: boolean }) {
   return last.current;
 }
 
-// terminal ⇄ chat, hidden until the pane has a transcript. A pane's: Chat | Term, the one on show
-// marked (each segment's label carries data-mode). A Home's: one button to the terminal and back
-// (>_ / Chat; Esc, Ctrl+C and the arrows live in the terminal's keys), never remembered.
-export function ViewToggle({ paneId, home }: { paneId: string; home: boolean }) {
+// a pane's terminal ⇄ chat (Chat | Term, the one on show marked: each segment's label carries data-mode), hidden
+// until it has a transcript. A Home has no terminal.
+export function ViewToggle({ paneId }: { paneId: string }) {
   const { shown, mode } = useToggle(paneId);
   const hidden = shown ? undefined : { display: 'none' };
-  if (home) {
-    return (
-      <Button id="btn-view-toggle" variant="default" size="compact-sm" radius="xl" fw={400} style={hidden} aria-label="Toggle terminal"
-        onClick={() => paneView?.setMode(store.view.paneViewMode === 'chat' ? 'terminal' : 'chat', false)}>
-        {mode === 'terminal' ? 'Chat' : '>_'}
-      </Button>
-    );
-  }
   return (
     <SegmentedControl id="btn-view-toggle" size="xs" radius="xl" style={hidden} value={mode ?? 'chat'}
       data={[{ value: 'chat', label: <span data-mode="chat">Chat</span> }, { value: 'terminal', label: <span data-mode="terminal">Term</span> }]}
@@ -899,7 +881,7 @@ export function AgentMenu({ actions, wide = false }: { actions: AgentActions; wi
  *  is its drawer's (ui/AgentDrawer.tsx). */
 export const homeTopbar = (paneId: string, name: string, actions?: HomeActions): Topbar => ({
   title: <HomeTopTitle name={name} own={<PaneTitle paneId={paneId} home />} />,
-  right: <HomeTopRight name={name} paneId={paneId} actions={actions} />,
+  right: <HomeTopRight name={name} actions={actions} />,
 });
 
 // ── A stopped orchestrator's Home ─────────────────────────────────────────────

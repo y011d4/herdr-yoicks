@@ -14,7 +14,7 @@
 A [herdr](https://herdr.dev) plugin for running many coding agents at once through one of them. You hand the work
 to an **orchestrator**, a Claude Code agent you talk to on its **Home**. It starts a worker for each task (in a git
 worktree of its own when several change one repository), follows them, and comes back to you only when one is done
-or needs you. A headless orchestrator also keeps a to-do list of what only you can do and, with `pr_watch` on,
+or needs you. It also keeps a to-do list of what only you can do and, with `pr_watch` on,
 goes on after a PR is merged. A small local bridge serves all of it to your phone or a PC's browser: no account, no cloud.
 
 **Documentation: https://yoicks.y011d4.com/docs/en/** (日本語: https://yoicks.y011d4.com/docs/ja/)
@@ -55,10 +55,10 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect  # the QR cod
 | [Exposing the bridge to your phone](https://yoicks.y011d4.com/docs/en/guide/phone) | a reverse proxy, a tunnel or a VPN, and HTTPS |
 | [Using the app](https://yoicks.y011d4.com/docs/en/guide/app) | the pane view's gestures, a keybinding |
 | [Orchestrators](https://yoicks.y011d4.com/docs/en/guide/orchestrators) | their directories, rules and Claude accounts |
-| [Headless orchestrators](https://yoicks.y011d4.com/docs/en/guide/headless) | the bridge's own `claude -p`, the to-do list, the Claude Code check |
+| [How a Home runs](https://yoicks.y011d4.com/docs/en/guide/headless) | as the bridge's own `claude -p`; the to-do list, the Claude Code check |
 | [Configuration](https://yoicks.y011d4.com/docs/en/reference/config) | every `config.json` key |
 | [What yoicks does vs. what you configure](https://yoicks.y011d4.com/docs/en/reference/built-in-vs-configured) | what is built in, and what is yours to set |
-| [The yoicks commands](https://yoicks.y011d4.com/docs/en/reference/cli) | the CLI an orchestrator drives its workers with |
+| [The yoicks commands](https://yoicks.y011d4.com/docs/en/reference/cli) | the CLI any agent can drive other agents with |
 | [API](https://yoicks.y011d4.com/docs/en/reference/api) | REST and WebSocket, for scripting |
 | [Security model](https://yoicks.y011d4.com/docs/en/reference/security) | the token, the bind, what goes out |
 | [Compatibility and troubleshooting](https://yoicks.y011d4.com/docs/en/reference/troubleshooting) | platforms, known limitations, what to check |

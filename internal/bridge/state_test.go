@@ -366,89 +366,20 @@ func TestToClientState(t *testing.T) {
 	})
 }
 
-func TestFindOrchestrators(t *testing.T) {
-	t.Run("findOrchestrators", func(t *testing.T) {
-		// one is the pane id (JSON: a string or null) of a single orchestrator in dir
-		one := func(t *testing.T, state *State, dir string) string {
-			return jsonOf(t, findOrchestrators(state, []OrchestratorDef{{Name: "o", Label: "", Dir: dir}}, nil)[0].PaneID)
-		}
-
-		t.Run("is the agent pane running in the orchestrator dir (or below it)", func(t *testing.T) {
-			state := createState(makeSnapshot(), nowMs(), nil)
-			checkEq(t, one(t, state, "/home/user/proj"), `"w0:p1"`)
-			checkEq(t, one(t, state, "/home/user"), `"w0:p1"`)
-		})
-
-		t.Run("ignores non-agent panes, sibling dirs that share a prefix, and a missing dir", func(t *testing.T) {
-			state := createState(makeSnapshot(), nowMs(), nil)
-			checkEq(t, one(t, state, "/home/user/pro"), "null") // not /home/user/proj
-			checkEq(t, one(t, state, "/elsewhere"), "null")
-			snap := makeSnapshot()
-			snap.Panes = []RawPane{{PaneID: "w0:p2", WorkspaceID: "w0", TabID: "w0:t1", Focused: false, AgentStatus: "unknown", Cwd: "/home/user/proj"}}
-			noAgent := createState(snap, nowMs(), nil)
-			checkEq(t, one(t, noAgent, "/home/user/proj"), "null")
-		})
-
-		t.Run("finds each orchestrator in config order; a pane under nested dirs belongs to the deepest", func(t *testing.T) {
-			pane := func(id, cwd string) RawPane {
-				return RawPane{PaneID: id, WorkspaceID: "w0", TabID: "w0:t1", Focused: false, Agent: "claude", AgentStatus: "idle", Cwd: cwd}
-			}
-			snap := makeSnapshot()
-			snap.Panes = []RawPane{pane("w0:p1", "/o/work"), pane("w0:p2", "/o"), pane("w0:p3", "/o/work/sub")}
-			state := createState(snap, nowMs(), nil)
-			views := findOrchestrators(state, []OrchestratorDef{
-				{Name: "home", Label: "Home", Dir: "/o"},
-				{Name: "work", Label: "Work", Dir: "/o/work"},
-				{Name: "off", Label: "", Dir: "/off"},
-			}, nil)
-			checkEq(t, jsonOf(t, views), `[`+
-				`{"name":"home","label":"Home","paneId":"w0:p2","agents":null,"mode":"tui","headless":null,"todos":[]},`+
-				`{"name":"work","label":"Work","paneId":"w0:p1","agents":null,"mode":"tui","headless":null,"todos":[]},`+
-				`{"name":"off","label":"","paneId":null,"agents":null,"mode":"tui","headless":null,"todos":[]}]`)
-			// a headless one never owns a pane: one in its dir goes to the dir above
-			views = findOrchestrators(state, []OrchestratorDef{{Name: "home", Dir: "/o"}, {Name: "work", Dir: "/o/work", Mode: "headless"}}, nil)
-			if *views[0].PaneID != "w0:p1" || views[1].PaneID != nil || views[1].Mode != "headless" {
-				t.Errorf("headless: %s", jsonOf(t, views))
-			}
-		})
-
-		t.Run("lists the agents of each orchestrator's account; none when its account isn't known", func(t *testing.T) {
-			pane := func(id, cwd, agent string) RawPane {
-				return RawPane{PaneID: id, WorkspaceID: "w0", TabID: "w0:t1", Focused: false, Agent: agent, AgentStatus: "idle", Cwd: cwd}
-			}
-			snap := makeSnapshot()
-			snap.Panes = []RawPane{pane("w0:p1", "/o/a", "claude"), pane("w0:p2", "/o/b", "claude"), pane("w0:p3", "/r", "claude"),
-				pane("w0:p4", "/r", "codex"), pane("w0:p5", "/r", ""), pane("w0:p6", "/r", "claude")}
-			state := createState(snap, nowMs(), nil)
-			a, b := "A", "B"
-			accounts := map[string]*string{"w0:p1": &a, "w0:p2": &b, "w0:p3": &a, "w0:p4": &b, "w0:p5": &a, "w0:p6": nil}
-			views := findOrchestrators(state, []OrchestratorDef{
-				{Name: "a", Label: "", Dir: "/o/a"},
-				{Name: "b", Label: "", Dir: "/o/b"},
-			}, accounts)
-			var agents [][]string
-			for _, v := range views {
-				agents = append(agents, v.Agents)
-			}
-			checkEq(t, jsonOf(t, agents), `[["w0:p1","w0:p3"],["w0:p2","w0:p4"]]`) // p5 has no agent
-			// a stopped orchestrator's Home: the agents of the account it would run under
-			checkEq(t, jsonOf(t, agentsOfAccount(state, accounts, "B")), `["w0:p2","w0:p4"]`)
-			checkEq(t, jsonOf(t, agentsOfAccount(state, accounts, "C")), `[]`)
-			checkEq(t, jsonOf(t, findOrchestrators(state, []OrchestratorDef{{Name: "a", Label: "", Dir: "/o/a"}}, map[string]*string{})[0].Agents), "null")
-		})
-
-		t.Run("goes by the launch (shell) cwd, not the foreground cwd", func(t *testing.T) {
-			snap := makeSnapshot()
-			snap.Panes = []RawPane{
-				// the orchestrator's foreground process moved out of its dir
-				{PaneID: "w0:p1", WorkspaceID: "w0", TabID: "w0:t1", Focused: true, Agent: "claude", AgentStatus: "idle", Cwd: "/orch", ForegroundCwd: "/tmp"},
-				// another agent whose foreground process moved into it
-				{PaneID: "w0:p2", WorkspaceID: "w0", TabID: "w0:t1", Focused: false, Agent: "claude", AgentStatus: "idle", Cwd: "/repo", ForegroundCwd: "/orch"},
-			}
-			state := createState(snap, nowMs(), nil)
-			checkEq(t, one(t, state, "/orch"), `"w0:p1"`)
-		})
-	})
+// A Home lists the agent panes of the Claude account it runs under (clientState): never null.
+func TestAgentsOfAccount(t *testing.T) {
+	pane := func(id, cwd, agent string) RawPane {
+		return RawPane{PaneID: id, WorkspaceID: "w0", TabID: "w0:t1", Focused: false, Agent: agent, AgentStatus: "idle", Cwd: cwd}
+	}
+	snap := makeSnapshot()
+	snap.Panes = []RawPane{pane("w0:p1", "/o/a", "claude"), pane("w0:p2", "/o/b", "claude"), pane("w0:p3", "/r", "claude"),
+		pane("w0:p4", "/r", "codex"), pane("w0:p5", "/r", ""), pane("w0:p6", "/r", "claude")}
+	state := createState(snap, nowMs(), nil)
+	a, b := "A", "B"
+	accounts := map[string]*string{"w0:p1": &a, "w0:p2": &b, "w0:p3": &a, "w0:p4": &b, "w0:p5": &a, "w0:p6": nil}
+	checkEq(t, jsonOf(t, agentsOfAccount(state, accounts, "A")), `["w0:p1","w0:p3"]`) // p5 has no agent, p6's account unknown
+	checkEq(t, jsonOf(t, agentsOfAccount(state, accounts, "B")), `["w0:p2","w0:p4"]`)
+	checkEq(t, jsonOf(t, agentsOfAccount(state, accounts, "C")), `[]`)
 }
 
 func TestCreateStateWithPrevState(t *testing.T) {

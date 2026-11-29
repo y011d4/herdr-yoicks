@@ -213,7 +213,7 @@ func startHeadless(t *testing.T, stateDir string, env map[string]string, tweak f
 		}
 	}
 	name := firstNonEmpty(os.Getenv("HLNAME"), "h1")
-	def := OrchestratorDef{Name: name, Label: "H1", Dir: filepath.Join(home, "orchestrators", name), Env: env, Mode: "headless"}
+	def := OrchestratorDef{Name: name, Label: "H1", Dir: filepath.Join(home, "orchestrators", name), Env: env}
 	clock, gate := fakeherdr.NewFakeClock(), &interruptGate{}
 	b := startBridge(t, Config{StateDir: stateDir, Orchestrators: []OrchestratorDef{def}}, nil, func(s *server) {
 		h := s.headless[name]
@@ -362,8 +362,8 @@ func hasWarning(v OrchestratorView, kind string) bool {
 
 func TestHeadlessTurn(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
-	// its agents: its account's, as a stopped TUI one's
-	if v := b.waitFor(t, "its agents", func(v OrchestratorView) bool { return v.Agents != nil }); v.Mode != "headless" || v.PaneID != nil || v.Headless.Status != "stopped" {
+	// its agents: its account's, stopped or not
+	if v := b.waitFor(t, "its agents", func(v OrchestratorView) bool { return v.Agents != nil }); v.PaneID != nil || v.Headless.Status != "stopped" {
 		t.Fatalf("before the start: %+v", v)
 	}
 	b.start(t)
@@ -802,7 +802,7 @@ func TestHeadlessModelCarriedByTheSession(t *testing.T) {
 // set_model's answer keeps the choice whenever it comes (after SetModel gave up waiting too); a
 // refusal keeps nothing.
 func TestHeadlessModelAnswer(t *testing.T) {
-	r := newHeadlessRunner(OrchestratorDef{Name: "h1", Dir: t.TempDir(), Mode: "headless"}, t.TempDir(), "")
+	r := newHeadlessRunner(OrchestratorDef{Name: "h1", Dir: t.TempDir()}, t.TempDir(), "")
 	c := &hlChild{}
 	r.child, r.switches["yoicks-model-1"], r.switches["yoicks-model-2"] = c, "fake-big", "other"
 	r.model.models = []HeadlessModel{{Value: "fake-big"}}
@@ -965,6 +965,10 @@ func TestHeadlessRefusesBilling(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), map[string]string{"ANTHROPIC_API_KEY": "sk"}, nil)
 		if v := b.view(t); v.Headless.Status != "error" || !hasWarning(v, "billing") {
 			t.Fatalf("%+v", v.Headless)
+		}
+		// it offers nothing, as an array (JSON null would decode to nil): the web reads actions as one
+		if w := b.view(t).Headless.Warnings; len(w) != 1 || w[0].Kind != "billing" || w[0].Actions == nil || len(w[0].Actions) != 0 {
+			t.Errorf("warnings %+v", w)
 		}
 		if status, body := b.post(t, "start", ""); status != 409 || !strings.Contains(body, "billing_refused") {
 			t.Errorf("start: %d %s", status, body)
@@ -1267,25 +1271,23 @@ func TestHeadlessHasNoPane(t *testing.T) {
 	}
 }
 
-// No headless entry, no headless anything: no runner, no child, no log line.
-func TestNoHeadlessWithoutAHeadlessEntry(t *testing.T) {
+// Every entry is headless, with no "mode": it has a runner, which starts nothing until asked
+// (its Start), so its Home is stopped.
+func TestEveryOrchestratorIsHeadless(t *testing.T) {
 	log, home := fakeClaudeEnv(t)
 	def := OrchestratorDef{Name: "t1", Dir: filepath.Join(home, "orchestrators", "t1"), Env: map[string]string{}}
 	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{def}}, nil, nil)
 	b.srv.startHeadless()
-	b.srv.shutdownHeadless()
-	if len(b.srv.headless) != 0 {
-		t.Errorf("runners %v", b.srv.headless)
+	defer b.srv.shutdownHeadless()
+	if b.srv.headless["t1"] == nil {
+		t.Fatalf("runners %v", b.srv.headless)
 	}
 	if _, err := os.Stat(log); err == nil {
 		t.Error("fakeclaude ran")
 	}
 	_, body, _ := b.do(t, "GET", "/api/state", b.token, nil)
-	if !strings.Contains(body, `"mode":"tui","headless":null`) {
+	if !strings.Contains(body, `"name":"t1","label":"","paneId":null,"agents":[],"headless":{"status":"stopped"`) || strings.Contains(body, `"mode"`) {
 		t.Errorf("state %s", body)
-	}
-	if status, _, _ := b.do(t, "POST", "/api/orchestrators/t1/send", b.token, []byte(`{"text":"x"}`)); status != 404 {
-		t.Errorf("send to a tui orchestrator: %d", status)
 	}
 }
 
@@ -1428,7 +1430,7 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 	clock := fakeherdr.NewFakeClock()
 	var shown sync.Mutex
 	var alerts []string
-	def := OrchestratorDef{Name: "h1", Dir: filepath.Join(home, "orchestrators", "h1"), Mode: "headless",
+	def := OrchestratorDef{Name: "h1", Dir: filepath.Join(home, "orchestrators", "h1"),
 		Env: map[string]string{"FAKECLAUDE_LOG": log, "FAKECLAUDE_VERSION": "2.1.330"}}
 	tb := startBridge(t, Config{StateDir: state, Orchestrators: []OrchestratorDef{def}}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
 		if m == "notification.show" && strings.Contains(string(p), "claude check failed") {
@@ -1455,7 +1457,7 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 	if !strings.Contains(body, fmt.Sprintf(`"claudeCheck":{"at":%d,"version":"2.1.330","ok":false,"failed":["resume"]}`, first.UnixMilli())) {
 		t.Fatalf("state: %s", body)
 	}
-	if w := warning(b.view(t), "canary"); !strings.Contains(w, failedFirst) || !strings.HasSuffix(w, " tui") {
+	if w := warning(b.view(t), "canary"); !strings.Contains(w, failedFirst) || !strings.HasSuffix(w, "until a check passes ") { // no fix offered
 		t.Errorf("canary warning %q", w)
 	}
 	waitUntil(t, 5*time.Second, "the alert", func() bool { return nAlerts() == 1 })
@@ -1516,7 +1518,7 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 func TestHeadlessHasTranscript(t *testing.T) {
 	cfg, outside := filepath.Join(t.TempDir(), "cfg-[w]*"), t.TempDir()
 	def := func(dir, cfg string) OrchestratorDef {
-		return OrchestratorDef{Name: "h1", Dir: dir, Env: map[string]string{"CLAUDE_CONFIG_DIR": cfg}, Mode: "headless"}
+		return OrchestratorDef{Name: "h1", Dir: dir, Env: map[string]string{"CLAUDE_CONFIG_DIR": cfg}}
 	}
 	r := newHeadlessRunner(def(filepath.Join(t.TempDir(), "moved"), cfg), t.TempDir(), "")
 	r.sessionID = newUUID()
@@ -1644,4 +1646,15 @@ func TestClarifyIsClaudeCodes(t *testing.T) {
 	if got != want {
 		t.Errorf("got %q", got)
 	}
+}
+
+// markedHeadlessChild is the pid of a claude carrying the marker of orchestrator name (its
+// headless child, from this bridge or an earlier one), 0 for none. Linux only.
+func markedHeadlessChild(stateDir, name string) int {
+	for _, p := range claudeProcs() {
+		if hasMarker(p.argv, headlessPath(stateDir, name, ".mcp.json")) {
+			return p.pid
+		}
+	}
+	return 0
 }

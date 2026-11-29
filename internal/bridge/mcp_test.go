@@ -302,22 +302,20 @@ func TestHeadlessNoTools(t *testing.T) {
 }
 
 func TestHeadlessRulesSections(t *testing.T) {
-	// the headless rules are their section of the bundled ones (a changed rules.md needs no Clear:
-	// a resumed session reads the new one at its start, checked live with Claude Code 2.1.322)
+	// the rules are the bundled ones (a changed rules.md needs no Clear: a resumed session reads
+	// the new one at its start, checked live with Claude Code 2.1.322)
 	rules, _ := os.ReadFile(filepath.Join("..", "..", "orchestrator", "rules.md"))
-	hl, tui := rulesFor(string(rules), "headless"), rulesFor(string(rules), "tui")
-	if !strings.Contains(hl, "agent_prompt") || strings.Contains(hl, "{{yoicks}}") || strings.Contains(hl, "<!--") ||
-		!strings.Contains(tui, "{{yoicks}}") || strings.Contains(tui, "agent_prompt") || strings.Contains(tui, "<!--") {
+	hl := rulesFor(string(rules), false)
+	if !strings.Contains(hl, "agent_prompt") || strings.Contains(hl, "{{yoicks}}") || strings.Contains(hl, "<!--") {
 		t.Error("rulesFor's sections")
 	}
-	// a PR not ready to merge leaves the to-do list until it is (every headless Home, pr_watch or not)
-	if !strings.Contains(hl, "A PR's item is for merging it now.") || strings.Contains(tui, "A PR's item") {
+	// a PR not ready to merge leaves the to-do list until it is (every Home, pr_watch or not)
+	if !strings.Contains(hl, "A PR's item is for merging it now.") {
 		t.Error("the to-do list's PR rule")
 	}
-	// the PR watch's parts: only for a headless Home with pr_watch
-	pr := orchestratorFiles(OrchestratorDef{Name: "p", Mode: "headless", PRWatch: true}, string(rules), "yoicks")["rules.md"]
-	if strings.Contains(hl, "[yoicks] PR") || !strings.Contains(pr, "`[yoicks] PR merged: <url>") || strings.Contains(pr, "<!--") ||
-		strings.Contains(rulesFor(string(rules), "tui", "pr-watch"), "[yoicks] PR") || len(pr) <= len(hl) {
+	// the PR watch's parts: only for a Home with pr_watch
+	pr := orchestratorFiles(OrchestratorDef{Name: "p", PRWatch: true}, string(rules))["rules.md"]
+	if strings.Contains(hl, "[yoicks] PR") || !strings.Contains(pr, "`[yoicks] PR merged: <url>") || strings.Contains(pr, "<!--") || len(pr) <= len(hl) {
 		t.Error("rulesFor's pr-watch sections")
 	}
 }

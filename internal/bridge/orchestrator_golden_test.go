@@ -7,19 +7,20 @@ import (
 	"testing"
 )
 
-// A TUI orchestrator's files must not change by a byte unless meant to: a changed rules.md
-// or settings.json changes what the running orchestrators get on their next start (and
-// wants a Clear). The golden was written from the code before headless mode existed;
-// rewrite it (go test -run TestTUIOrchestratorGolden -update) only for an intended change.
-func TestTUIOrchestratorGolden(t *testing.T) {
+// An orchestrator's files must not change by a byte unless meant to: a changed rules.md changes
+// what the running orchestrators get on their next start. rules.md is what the headless
+// orchestrators got before the TUI mode went (the PR watch on), settings.json that one's
+// disableAgentView without the TUI's permissions; rewrite it (go test -run TestOrchestratorGolden
+// -update) only for an intended change.
+func TestOrchestratorGolden(t *testing.T) {
 	root := filepath.Join("..", "..")
 	rules, err := os.ReadFile(filepath.Join(root, "orchestrator", "rules.md"))
 	if err != nil {
 		t.Fatal(err)
 	}
 	def := OrchestratorDef{Name: "personal", Label: "Personal", Dir: "/home/u/.local/share/herdr-yoicks/orchestrators/personal",
-		Env: map[string]string{}}
-	files := orchestratorFiles(def, string(rules), "/home/u/herdr-yoicks/bin/yoicks")
+		Env: map[string]string{}, PRWatch: true}
+	files := orchestratorFiles(def, string(rules))
 	if len(files) != 3 {
 		t.Fatalf("files %d, want 3", len(files))
 	}

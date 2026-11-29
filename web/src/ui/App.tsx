@@ -189,11 +189,15 @@ function onPaneGone(paneId: string): void {
   if (!view.homeMode) leaveClosedPane();
 }
 
-/** A state on a Home whose orchestrator's pane changed: a new pane (started, or cleared) re-routes
- *  onto it; none shows the stopped Home, unless a Clear is replacing it (true: either happened). */
+/** A state on a Home whose orchestrator's pane changed: started, it re-routes onto it; none shows the stopped Home,
+ *  unless a Clear is replacing its child (true: either happened). Its child back under the same hl:<name> after a
+ *  Clear's gap is the replacement: the hold ends, the view goes on (its transcript resets to the new session). */
 function homeReplaced(hash: string): boolean {
   const id = homeOf(hash, store.appState)?.paneId ?? null;
-  if (id === view.activePaneId) return false; // unchanged: a Clear in flight keeps holding (homeClearing)
+  if (id === view.activePaneId) { // unchanged: a Clear in flight keeps holding (homeClearing), until its gap is over
+    if (id && homeLostTimer) stopHoldingHome();
+    return false;
+  }
   if (id || !homeClearing) { stopHoldingHome(); handleRoute(); }
   else holdHomeForReplacement(); // gone mid-Clear: the replacement is on its way
   return true;
@@ -232,6 +236,7 @@ function onStateUpdate(): void {
       wsSendWatch();
       return;
     }
+    if (o?.paneId && homeLostTimer) stopHoldingHome(); // its child back after a Clear's gap, under it
     markActivePaneSeen();
     paneViewOnState();
   }
@@ -440,7 +445,7 @@ function signIn(token: string): void {
 // ── Agent lifecycle UI (rename / clear / stop) ────────────────────────────────
 
 // A pane's ⋮ (ui/Pane.tsx's AgentMenu): on a PC Open in herdr, then Rename… (the header follows the store), Clear, Stop. A Home's
-// ⋮ is on its status bar (ui/Pane.tsx's HomeMenu: a headless one's Compact, Clear, Stop), through the same
+// ⋮ is on its status bar (ui/Pane.tsx's HomeMenu: Compact, Clear, Stop), through the same
 // confirm flows. A headless orchestrator's (hl:<name>) go to /api/orchestrators/:name/*: it has no herdr pane.
 function agentActions(paneId: string): AgentActions {
   return {
@@ -496,7 +501,7 @@ function showHome(name: string, paneId: string | null, hash: string): void {
     const actions = { clear: () => { void clearAgentFlow(paneId); }, stop: () => { void stopAgentFlow(paneId); } };
     show('pane', <Pane paneId={paneId} home actions={actions} name={name} />, homeTopbar(paneId, name, actions), hash);
   } else {
-    // a headless one's warnings offer Clear while stopped too (a fresh session)
+    // its warnings offer Clear while stopped too (a fresh session)
     show('pane', <StoppedHome name={name} clear={() => { void clearAgentFlow(`hl:${name}`); }} />, stoppedHomeTopbar(name), hash);
   }
 }

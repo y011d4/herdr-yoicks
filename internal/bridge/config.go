@@ -66,12 +66,13 @@ var (
 	envNameRE          = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
-// parseOrchestrators reads config `orchestrators: [{ name, label?, env?, mode? }]`, in
-// order. Each is managed by the plugin in <data>/orchestrators/<name> and started
-// with its env (string values; a leading ~ is expanded, so
-// "CLAUDE_CONFIG_DIR": "~/.config/claude/work" works); `"mode": "headless"` runs it as
-// the bridge's own child process (headless.go) instead of a herdr pane. Malformed entries
-// and repeated names are dropped. With none left, there is one orchestrator named default.
+// parseOrchestrators reads config `orchestrators: [{ name, label?, env? }]`, in order. Each
+// is managed by the plugin in <data>/orchestrators/<name> and runs as the bridge's own child
+// process (headless.go) with its env (string values; a leading ~ is expanded, so
+// "CLAUDE_CONFIG_DIR": "~/.config/claude/work" works). Malformed entries and repeated names
+// are dropped. With none left, there is one orchestrator named default. An entry's "mode" is
+// no longer read (every one runs headless; "tui" is gone): one other than "headless" is told
+// once, in the bridge's log, and runs headless all the same.
 func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 	var out []OrchestratorDef
 	entries, _ := raw.([]any)
@@ -93,8 +94,11 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 		if l, ok := nonEmpty(entry["label"]); ok {
 			label = jsTrim(l)
 		}
-		mode := map[bool]string{true: "headless"}[entry["mode"] == "headless"]
-		out = append(out, OrchestratorDef{Name: name, Label: label, Dir: filepath.Join(data, "orchestrators", name), Env: vars, Mode: mode})
+		if mode, set := entry["mode"]; set && mode != "headless" {
+			shown, _ := json.Marshal(mode)
+			logf("[config] orchestrator %s: \"mode\": %s is no longer read: it runs headless, as every Home does", name, shown)
+		}
+		out = append(out, OrchestratorDef{Name: name, Label: label, Dir: filepath.Join(data, "orchestrators", name), Env: vars})
 	}
 	if len(out) > 0 {
 		return out
@@ -147,8 +151,8 @@ func loadConfig() Config {
 		publicURL = &u
 	}
 	orchestrators := parseOrchestrators(file["orchestrators"], home, dataDir(home))
-	for i := range orchestrators { // config pr_watch: the headless Homes' to-do PRs are watched (prwatch.go)
-		orchestrators[i].PRWatch = file["pr_watch"] == true && orchestrators[i].Mode == "headless"
+	for i := range orchestrators { // config pr_watch: the Homes' to-do PRs are watched (prwatch.go)
+		orchestrators[i].PRWatch = file["pr_watch"] == true
 	}
 
 	return Config{

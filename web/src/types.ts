@@ -72,11 +72,8 @@ export interface AppState {
     paneId: string | null;
   };
   workspaces: WorkspaceNode[];
-  /** the configured orchestrators (config orchestrators), in order: the
-   *  agent running in each one's dir (paneId) is shown as a Home (#/home/<name>) */
+  /** the configured orchestrators (config orchestrators), in order: each is shown as a Home (#/home/<name>) */
   orchestrators: OrchestratorView[];
-  /** the first running orchestrator's pane, kept for clients older than `orchestrators` */
-  orchestratorPaneId: string | null;
   /** the last check of Claude Code's headless mode (scripts/claude-canary.sh); null when none has run */
   claudeCheck: ClaudeCheck | null;
   /** what each worker is for, by pane id: the one line its orchestrator gave (agent_start) */
@@ -96,16 +93,14 @@ export interface ClaudeCheck {
 
 export interface OrchestratorView {
   name: string;
-  /** '' = use the workspace label */
+  /** '' = use its name (the default orchestrator's, with nothing configured) */
   label: string;
+  /** 'hl:<name>' while its child (the bridge's own claude -p) runs, else null: it has no herdr pane, only a transcript */
   paneId: string | null;
-  /** the agent panes of its Claude account (itself included); null when that isn't known */
-  agents: string[] | null;
-  /** 'tui': an agent in a herdr pane; 'headless': the bridge's own claude -p child, whose
-   *  paneId is 'hl:<name>' while it runs (it has no herdr pane, only a transcript) */
-  mode: 'tui' | 'headless';
-  /** a headless orchestrator's state; null for 'tui' */
-  headless: HeadlessView | null;
+  /** the agent panes of the Claude account it runs under */
+  agents: string[];
+  /** its state */
+  headless: HeadlessView;
   /** the user's to-do list on its Home, oldest first: what its orchestrator wrote down for the
    *  user to do (ticked off with DELETE /api/orchestrators/:name/todos/:id) */
   todos: TodoItem[];
@@ -189,7 +184,7 @@ export interface HeadlessWarning {
   /** ms */
   since: number;
   /** what the Home offers for it */
-  actions: Array<'interrupt' | 'clear' | 'tui'>;
+  actions: Array<'interrupt' | 'clear'>;
 }
 
 // ── REST responses (the wire recordings in contract.gen.ts check them) ──

@@ -131,20 +131,18 @@ describe("a headless orchestrator's Home", () => {
     assert.deepEqual(reqs.map((q) => `${q.method} ${q.url}`), ['GET /api/panes/hl%3Apilot/transcript']);
     await answer('/transcript', { available: false });
     assert.equal($('#chat-log').textContent, 'No messages yet.');
-    assert.equal($('#btn-view-toggle').style.display, 'none');
-    assert.equal($('#quickkey-row').style.display, 'none');
+    assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#quickkey-row') === null, 'no terminal to toggle to, nor its keys');
     assert.equal($<HTMLElement>('#tb .home-switch-btn[aria-current="page"]').dataset.orch, 'pilot', 'the topbar: the switcher');
-    assert.ok(!$('#tb #btn-view-toggle') && $('#home-status #btn-view-toggle'), 'the toggle on its status bar, hidden');
   });
 
-  it("on a PC its header is the topbar: its name and state, then its usage, model, toggle and ⋮; under it only its warnings", async () => {
+  it("on a PC its header is the topbar: its name and state, then its usage, model and ⋮; under it only its warnings", async () => {
     const setWide = fakeMedia(WIDE_QUERY, true);
     const setPanel = fakeMedia(PANEL_QUERY, true); // the Home's panel beside it: its bar keeps only the warnings
     const actions = { clear: () => {}, stop: () => {} };
     await home(withPilot(), actions);
     assert.ok(container.querySelector('#tb .home-switch') === null, 'no switcher: the sidebar lists the Homes');
     assert.equal($('#tb .home-state').textContent, '· needs you');
-    for (const id of ['#home-usage', '#home-model', '#btn-view-toggle', '#btn-home-menu']) assert.ok(container.querySelector(`#tb ${id}`), `${id} in the topbar`);
+    for (const id of ['#home-usage', '#home-model', '#btn-home-menu']) assert.ok(container.querySelector(`#tb ${id}`), `${id} in the topbar`);
     assert.ok(container.querySelector('#tb #btn-settings') === null, "⚙ is the sidebar's");
     assert.ok($('#home-status #home-warnings') && container.querySelector('#home-status .home-row') === null, 'its bar: the warnings alone');
     await unmount();
@@ -524,7 +522,7 @@ describe("a headless orchestrator's Home", () => {
     const menu = () => fire(() => $('#btn-home-menu').click());
     const item = (id: string) => document.querySelector<HTMLButtonElement>(`#hm-${id}`)!;
     await menu();
-    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Compact…', 'Clear (fresh session)…', 'Stop…', 'Back to the TUI…']);
+    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Compact…', 'Clear (fresh session)…', 'Stop…']);
     await fire(() => item('clear').click());
     assert.equal(cleared, 1);
     await menu();
@@ -547,15 +545,9 @@ describe("a headless orchestrator's Home", () => {
       assert.ok(document.querySelector('#cp-focus') === null, `no dialog while ${status}`);
       await unmount();
     }
-    // no actions (a stopped Home's bar): its ⋮ has Back to the TUI alone, and no Compact hint
+    // no actions (a stopped Home's bar): no ⋮, so no Compact hint either
     await home(withPilot((p) => { idle(p); p.headless!.usage!.contextPct = 90; }));
-    assert.ok(container.querySelector('#home-status [data-hint]') === null);
-    await menu();
-    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Back to the TUI…']);
-    await fire(() => item('tui').click());
-    assert.match($('.tui-steps').textContent!, /remove "mode": "headless" from the orchestrator "pilot".*y011d4\.yoicks\.stop.*Start/);
-    await fire(() => document.querySelector<HTMLElement>('#tui-close')!.click());
-    assert.ok(document.querySelector('.tui-steps') === null, 'closed');
+    assert.ok(container.querySelector('#btn-home-menu') === null && container.querySelector('#home-status [data-hint]') === null);
   });
 
   it('suggests a Compact once the context is 70% full (a dot on ⋮, the context on its item), and never runs one', async () => {
@@ -639,17 +631,14 @@ describe("a headless orchestrator's Home", () => {
   it('shows its usage (old limits dimmed, the missing left out) and its warnings with what they offer', async () => {
     let cleared = 0;
     await home(withPilot((p) => {
-      p.headless!.warnings.push({ kind: 'version', message: 'Claude Code 9.9.9 is not verified', since: Date.now(), actions: ['tui'] });
+      p.headless!.warnings.push({ kind: 'version', message: 'Claude Code 9.9.9 is not verified', since: Date.now(), actions: [] });
     }), { clear: () => { cleared++; }, stop: () => {} });
     assert.deepEqual([...container.querySelectorAll('#home-usage span')].map((e) => `${e.textContent}|${e.classList.contains('stale') ? 'stale' : ''}`), ['5h 35%|stale', ' · fable 4%|stale', ' · ctx 13%|']);
     const rows = [...container.querySelectorAll<HTMLElement>('.home-warning')];
     assert.deepEqual(rows.map((r) => `${r.dataset.kind}:${[...r.querySelectorAll<HTMLElement>('button')].map((b) => b.dataset.action).join(',')}`),
-      ['silent:interrupt,clear', 'unknown_event:', 'version:tui']);
+      ['silent:interrupt,clear', 'unknown_event:', 'version:']);
     await fire(() => rows[0].querySelector<HTMLElement>('[data-action=clear]')!.click());
     assert.equal(cleared, 1);
-    assert.ok(document.querySelector('.tui-steps') === null);
-    await fire(() => rows[2].querySelector<HTMLElement>('[data-action=tui]')!.click());
-    assert.match(document.querySelector('.tui-steps')!.textContent!, /remove "mode": "headless" from the orchestrator "pilot".*y011d4\.yoicks\.stop.*Start/);
   });
 
   it("opens when each limit resets from its usage, a button, and counts down at each minute's start with no State push", async () => {

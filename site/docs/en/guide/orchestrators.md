@@ -14,34 +14,27 @@ it when the bridge starts and again each time it starts that orchestrator:
 - `CLAUDE.md` — names the orchestrator and imports the two files below.
 - `rules.md` — the rules bundled with the plugin ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)):
   how to start workers, follow them, report, and clean up after them.
-- `.claude/settings.json` — its permissions (below).
 - `local.md` — **yours**: this orchestrator's own rules (which repositories it takes on, the
   language to answer in, a cheaper launch profile for lookups…). Created empty once and never
-  overwritten. For your own permissions, use `.claude/settings.local.json`.
+  overwritten.
+- `.claude/settings.json` — turns Claude Code's agent view off (`claude agents`, `--bg`, `/background`), so the
+  orchestrator can't start background sessions. It holds no permissions (below). `.claude/settings.local.json`
+  stays yours.
 
-It starts in a new herdr workspace at that directory, with its `env`. The plugin then checks that
-it came up under the Claude account that `env` sets, and stops it otherwise. No per-directory
-tool such as direnv is needed. **Clear** (in the agent menu) restarts it with the same account.
+The bridge runs the orchestrator in that directory as its own `claude -p` ([How a Home runs](./headless)), with
+its `env`. Its Claude account is the `CLAUDE_CONFIG_DIR` that `env` sets, else the default account; a direnv
+`.envrc` over the directory doesn't change it. **Clear** (in its Home's **⋮**) starts it again in a fresh
+session, with the same account.
 
 ## What it can reach {#what-it-can-reach}
 
-An orchestrator drives its workers only through `yoicks`, which touches nothing outside
+An orchestrator drives its workers only through its yoicks tools, which touch nothing outside
 its own Claude account. The account is an agent process's `CLAUDE_CONFIG_DIR` (default
-`~/.claude`). Anything whose account differs, or can't be told, is hidden or refused. The commands
-are listed in [The `yoicks` commands](../reference/cli).
+`~/.claude`). Anything whose account differs, or can't be told, is hidden or refused. The tools are
+[the `yoicks` commands](../reference/cli) but `agent wait` (a `[yoicks]` message wakes it when a worker it prompted
+finishes or stops for an answer), plus `todo` for its to-do list.
 
-The `.claude/settings.json` the plugin writes keeps the orchestrator to those commands:
-`"defaultMode": "dontAsk"` (anything not allowed is refused without asking), allow only those
-commands, and deny the herdr CLI and other accounts' transcripts. `dontAsk` still runs read-only
-commands, but already refuses the usual readers (`cat`, `ls`, `grep`, `git -C`…) on paths outside
-the orchestrator's directory; as of Claude Code 2.1.322 it lets `tree`, `du`, `fd`/`fdfind` and
-`lsof` through, so those are denied too. Existence checks (`test -e`, `realpath`) still answer.
-(Claude Code's `blockReadsOutsideWorkingDirectories` is not used: it would also refuse
-`yoicks` itself, whose path and `--cwd`/worktree paths lie outside the directory, and no
-allow rule lifts it.) Workers themselves are ordinary agents under your own permission prompts;
-this boundary is about what each orchestrator, and so each account, sees.
-
-## Headless {#headless}
-
-An orchestrator can also run without a pane, as the bridge's own `claude -p`: see
-[Headless orchestrators](./headless).
+The bridge gives it those tools and AskUserQuestion on its command line, and nothing else: no shell, no herdr CLI,
+no file tools. Any other permission is denied without asking, and its directory's settings can't add one. Workers
+themselves are ordinary agents under your own permission prompts; this boundary is about what each orchestrator,
+and so each account, sees.

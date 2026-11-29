@@ -20,9 +20,9 @@ const orchestrators = (state: AppState | null): OrchestratorView[] => state?.orc
 
 export const homeHash = (name: string): string => `#/home/${encodeURIComponent(name)}`;
 
-/** The orchestrator a pane is: its pane, or a headless one's hl:<name> (stopped too: a late link opens its Home). */
+/** The orchestrator a pane is: its hl:<name> (stopped too: a late link opens its Home). */
 export function orchestratorOfPane(state: AppState | null, paneId: string | null): OrchestratorView | undefined {
-  return paneId === null ? undefined : orchestrators(state).find((o) => o.paneId === paneId || (o.mode === 'headless' && paneId === `hl:${o.name}`));
+  return paneId === null ? undefined : orchestrators(state).find((o) => paneId === `hl:${o.name}`);
 }
 
 /** The orchestrator a #/home/<name> route names (or the agents list's old #/agents/<name>). */

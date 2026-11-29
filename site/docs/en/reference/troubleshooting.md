@@ -9,7 +9,7 @@
 | Linux arm64 | Supported: CI runs the tests (including a bridge against a fake herdr) on arm64; not yet run against a real herdr |
 | macOS arm64 / amd64 | Experimental: both are built; CI runs the unit tests on arm64 only. Not yet run against a real herdr; see [Known limitations](#known-limitations) |
 | herdr | 0.9.5 (socket protocol 22) verified. With another protocol the bridge logs a warning in `bridge.log`, and `status` shows it |
-| Claude Code | 2.1.322 verified: the orchestrator permission rules and the chat view's transcript format |
+| Claude Code | 2.1.322 verified: the Homes' `claude -p` stream ([Checking Claude Code](../guide/headless#checking-claude-code)) and the chat view's transcript format |
 
 Windows isn't supported (herdr doesn't run there). The binaries are statically linked
 (`CGO_ENABLED=0`), so any Linux distribution works, glibc or musl.
@@ -19,12 +19,12 @@ Windows isn't supported (herdr doesn't run there). The binaries are statically l
 
 - **macOS: no Claude-account checks.** An agent's Claude account is read from Linux's `/proc`.
   On macOS, the commands that need a pane's account (`overview`, `agent …`, `worktree remove`)
-  refuse, an orchestrator's Home lists every agent rather than its account's, **Clear**
+  refuse, an orchestrator's Home lists none of the agents (a PC's rail has them all under **Other**), **Clear**
   relaunches without checking the account, and the CLI takes its own `CLAUDE_CONFIG_DIR` as the
   caller's account.
 - **Claude Code installed with npm** runs as `node`, so `yoicks` doesn't recognize it as the
-  calling orchestrator's Claude process and falls back to its own `CLAUDE_CONFIG_DIR`. Use
-  Claude Code's native installer for orchestrators.
+  calling agent's Claude process and falls back to its own `CLAUDE_CONFIG_DIR`. Use
+  Claude Code's native installer for the agents that run `yoicks`.
 - **Chat view transcripts** are found under `~/.claude/projects` and
   `~/.config/claude/<name>/projects`. On Linux, an agent with any other `CLAUDE_CONFIG_DIR` is
   found through its process environment; on macOS it isn't, and its pane keeps the terminal view.

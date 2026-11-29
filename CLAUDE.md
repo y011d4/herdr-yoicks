@@ -39,10 +39,9 @@ All in `internal/bridge/` (one package):
 - `auth.go` / `notify.go` / `config.go` — token, agent-status fanout + optional ntfy, config
   (config also parses `launch_profiles`, merged over built-in defaults)
 - `cli.go` (`cmd/yoicks` is its main) — plugin entrypoints: serve (the bridge) | run |
-  start | stop | status | qr, plus the
-  orchestrator's commands: `overview` (read-only text summary of the other agents; pure part in
-  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove` (plus
-  `orchestrator start <name>` for people; an orchestrator's allowlist doesn't include it). `agent
+  start | stop | status | qr, plus the agent commands, for any agent in a pane (a Home has the same
+  as its MCP tools): `overview` (read-only text summary of the other agents; pure part in
+  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`. `agent
   start` gives the new tab the caller's account as env (`accountEnv`), so workers need no direnv;
   it refuses only where direnv positively reports another account. It also marks that tab's shell
   `YOICKS_WORKER=1`: once a marked pane's agent exits and its shell is back in the foreground, the
@@ -101,13 +100,13 @@ All in `internal/bridge/` (one package):
   engines, and an engine owns only its own DOM subtree: `#pane-view`'s children, an empty
   container React draws and never renders into. `ui/Pane.tsx` draws Home's topbar and
   bits, the composer (an uncontrolled textarea) and the quick keys around `#pane-view`, and
-  `ui/PromptPanel.tsx` the answer panel pane-view reports (`opts.prompt`: taps, in-flight guard, cooldown, 409). A headless
+  `ui/PromptPanel.tsx` the answer panel pane-view reports (`opts.prompt`: taps, in-flight guard, cooldown, 409). An
   orchestrator's Home (`hl:<name>`) is the same screen: `findPane`/`markPaneSeen` (`store.ts`) make it
   a pane from its `OrchestratorView` (never in `appState.workspaces`: "No workspaces
   found" goes by those), `api.ts`'s `orchestratorPost` sends its composer, Clear, Stop, ■ and answers to
   `/api/orchestrators/:name/*`, `watch.ts` watches only its transcript, pane-view has no terminal for
   it (the chat, empty until its session's first line) and `PromptPanel.tsx`'s `HeadlessPrompt` answers
-  `headless.pending`; its usage and warnings (■, Clear, the steps back to the TUI: `Modals.tsx`'s `openTuiSteps`, as its ⋮'s) sit on the status
+  `headless.pending`; its usage and warnings (■, Clear) sit on the status
   bar. `orchestrator_alert` raises an OS notification while hidden (`notifyOrchestratorAlert`);
   Settings' Connection shows the last Claude Code check; the `[yoicks] …` lines at either end of a user turn render as dim lines (`splitNotices`), the rest as its bubble; an `agent_start`, `agent_prompt` (`sent to <name>: <the task's first line, cut short>`, or `not sent to <name>: <why>`) or `worktree_remove` result shows as such a line (`conversationItems`), and a worker's name in one is a button that opens its drawer (`ui/ChatLog.tsx`'s `Notice`; the State's `agent.herdrName`, from `agent.list`, `nav.ts`'s `openAgentNamed`). Its composer
   takes images (+ or paste; `image.ts` scales them to JPEG, the bridge's `imageBlocks` checks them); a tap on one, attached or sent, opens it full screen (`previewImage`: its own history entry, so Back closes it). `ansi.ts` — pure ANSI→HTML,
@@ -163,61 +162,52 @@ All in `internal/bridge/` (one package):
   `orchestrator.go` writes `<data>/orchestrators/<name>/` (data = `$XDG_DATA_HOME` or
   `~/.local/share`, + `herdr-yoicks`: `dataDir`) at bridge start and before each start: CLAUDE.md
   (imports rules.md, then the user's local.md, which is created once and never overwritten),
-  rules.md (the bundled `orchestrator/rules.md` with the real yoicks command filled in) and
-  `.claude/settings.json` (dontAsk allowlist). It starts (phone Start button →
-  `POST /api/orchestrators/:name/start`, or `yoicks orchestrator start <name>`) in a new
-  workspace whose shell gets the entry's `env` (herdr `workspace.create`/`tab.create`/`pane.split`
-  take `env`; `worktree.create` does not), and the started agent's account is checked against it.
-  Clear relaunches with the old agent's account (`accountEnv` → `clearAgent`'s `envFor`). Without
-  `orchestrators`, there is one named `default`.
-  The agent running in each dir is that orchestrator, identified by the pane shell's cwd
-  (`launchCwd`, not the mutable foreground cwd; nested dirs: the deepest wins), since herdr's
-  snapshot has no agent names (`findOrchestrators`, sent as state `orchestrators[]`, plus
-  `orchestratorPaneId` = the first running one for older clients). Typically one per Claude account. Status events carry no cwd, so an
-  agent appearing in an existing pane triggers a re-snapshot (a `cd` before launch must count).
+  and rules.md (the bundled `orchestrator/rules.md`); a `.claude/settings.json` the TUI orchestrators had there (their
+  yoicks allowlist) is removed. Each runs as the bridge's own child (**Headless orchestrators**, below), with the entry's
+  `env`, from its Home's Start (`POST /api/orchestrators/:name/start`); the TUI mode (an agent in a herdr pane) is gone,
+  and an entry's `"mode"` is no longer read (one other than `"headless"` is logged once at start). Without
+  `orchestrators`, there is one named `default`. Typically one per Claude account. The state's `orchestrators[]` is built
+  from the runners (`clientState`): `paneId` `hl:<name>` while its child runs, `agents` its account's agent panes.
   A fresh app open (empty hash) lands on a **Home** (`#/home/<name>`; bare `#/home` = the one used
   last on this phone, running or not, else the first running, else the first configured). A stopped
   orchestrator's Home (`StoppedHome`, no pane) shows its account's agents and **Start** (the only
-  Start); its account is `expectedAccount(def)` (the same rule `startOrchestrator`
-  checks against), found once in the background at bridge start. A running one's is the pane view in
-  `homeMode` (Stop leaves the Home stopped; a Clear holds it ≤8s for the replacement) — on a phone with 2+ configured, its
+  Start); its account is its env's `CLAUDE_CONFIG_DIR`, else the default (`headlessRunner.account`). A running one's is the
+  pane view of `hl:<name>` in `homeMode` (Stop leaves the Home stopped; a Clear holds it ≤8s through the gap until its new
+  child is back under the same `hl:<name>`) — on a phone with 2+ configured, its
   topbar (a stopped one's too) is the switcher between them (`HomeSwitcher`, in the title slot; stopped ones dimmed; each with
   its "needs you" count, `ui/Todos.tsx`'s `needsYou`: its account's blocked agents, its question, its to-do items due now; the
   PC rail's Home rows have it too; it scrolls sideways, keeps the Home on show in view, clear of its fades, and fades
   an edge with more past it, `data-fade`), else the Home's name and status; then a
   status bar of one row (wrapping only where it must): "Needs you · n" (that count, orange; `To-do · n`, dim, while only items
   due later wait; none at all otherwise: `NeedsButton`), the counts of its account's agents (`homeSummary`; no orchestrators),
-  and at the right a headless one's usage and model, `>_` and its ⋮ (`HomeMenu`: a headless one's Compact, Clear, Stop, Back to the TUI, a stopped headless one's that alone; ■ stays on the
-  "doing now" line; those four are `HomeTools`). On a PC (`WIDE_QUERY`, as the rail: `theme.ts`'s `useWide`) there is
+  and at the right its usage and model and, while it runs, its ⋮ (`HomeMenu`: Compact, Clear, Stop; ■ stays on the
+  "doing now" line; those three are `HomeTools`). On a PC (`WIDE_QUERY`, as the rail: `theme.ts`'s `useWide`) there is
   no switcher (the rail lists the Homes) and the topbar is the Home's header, its name and status, then `HomeTools`; the bar
   keeps Needs you and the counts until, from `PANEL_QUERY` (1280px, `usePanel`), the Home's panel at its right
   (`ui/HomePanel.tsx`, drawn after the screen in `#screen`, a row then: its needs, the blocked agents as `AgentRow`s, the
-  to-do list, its other agents by urgency) has them; then only a headless one's warnings (no bar without
+  to-do list, its other agents by urgency) has them; then only its warnings (no bar without
   any). Needs you opens a Mantine Popover (Escape, a tap outside
   and leaving the screen close it; as wide as a phone allows, no taller than the room below it): the blocked agents' chips, its
   question's line, and its to-do list (`ui/Todos.tsx` over the pure `todos.ts`: a tap on an item opens its menu, Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its panel under the item (presets, `snoozeChoices`, or a
   `datetime-local`; `PATCH …/todos/:id {due}`; not a modal, which would fight the popover's focus trap), an item due ahead under
   Later until its time, a link shown by its host, a worker's name opening its drawer; a stopped Home has them too), dialogue-only chat
   (`conversationItems` hides tools/injected turns, but for questions and worker starts), a "doing now" line (`latestActivity`) and a
-  composer (the terminal + quick keys stay one `>_` tap away — the only way to send Esc/Ctrl+C, and
-  the fallback when there's no transcript). Orchestrators get no row among the agents (`agentCards`
-  in `ui/Dashboard.tsx` feeds the rows and `homeSummary`). There is no list of every agent: each Home lists its own, and the
+  composer (a Home has no terminal: ■ on the "doing now" line interrupts). `agentCards` (`ui/Dashboard.tsx`) feeds the
+  rows and `homeSummary`. There is no list of every agent: each Home lists its own, and the
   agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Home and to that Home.
   Home's counts (its status bar's: an outlined pill with a ▾, `Pane.tsx`'s `AgentsButton`) open a popover as Needs you's: those
   agents, blocked first, then working, done, idle (`byUrgency`), as the Home panel's rows (`AgentRow`, with the time; a tap
   anywhere on one opens its menu, as a to-do item's (the shared `ROW_MENU`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM` and the dim ⋮,
-  `MoreMark`, in `Dashboard.tsx`; Enter/Space too): on a PC Open in herdr first, then Show here, on a phone Open, on a running Home's rows (its account known) Ask the orchestrator
+  `MoreMark`, in `Dashboard.tsx`; Enter/Space too): on a PC Open in herdr first, then Show here, on a phone Open, on a running Home's rows Ask the orchestrator
   (`askAbout`: `agentQuote`'s name, purpose, pane id and status into the Home's composer, as a to-do item's Ask), and Stop agent…
   (`Modals.tsx`'s `stopAgentFlow`, the drawer's: a confirm, then `DELETE /api/panes/:id`, herdr's `pane.close`)): only the panes in its state `agents` (its Claude
-  account's, via `paneAccount`, cached per agent pane and re-checked every 60s by `paneAccountCache`;
-  `null` = unknown → every agent). Any route to
-  its pane (`#/pane/<id>`: notification clicks, stale links) is replaced by its Home. herdr's
+  account's, each agent pane's via `paneAccount`, cached and re-checked every 60s by `paneAccountCache`). Any route to
+  its `hl:<name>` (`#/pane/<id>`: notification clicks, stale links) is replaced by its Home. herdr's
   `pane.agent_detected` (fires on detect *and* release) is rebuild-triggering, so agent presence and
-  `launchCwd` stay current across exit/`cd`/relaunch in one shell. Its behavior (delegating via `yoicks agent …`, waking on background
-  `agent prompt --wait`) lives in that dir's `CLAUDE.md`, not in this repo.
-- **Headless orchestrators** (built through S5; the pilot and the switch, S6, in `.omc/plans/headless-orchestrator/`): an entry
-  with `"mode": "headless"` runs as the bridge's own child,
-  `claude -p` over stream-json, instead of an agent in a pane. `headless.go`: one `headlessRunner` per
+  `launchCwd` stay current across exit/`cd`/relaunch in one shell. Its behavior lives in the bundled `orchestrator/rules.md`
+  (and the user's local.md), not in code.
+- **Headless orchestrators** (built through S5; the pilot and the switch, S6, in `.omc/plans/headless-orchestrator/`): every entry
+  runs as the bridge's own child, `claude -p` over stream-json (the TUI mode, an agent in a herdr pane, is gone). `headless.go`: one `headlessRunner` per
   such entry (start with the billing checks and the orphan scan; send, also mid-turn; interrupt as a
   `control_request`, no answer in 2 s → kill + `--resume`; stop = interrupt, close stdin, 1.5 s, SIGTERM
   the group, 0.5 s, SIGKILL; clear = a fresh session; a crash restarts with `--resume` after 2/10/30 s
@@ -272,12 +262,11 @@ All in `internal/bridge/` (one package):
   end (until its pane goes, its worktree is removed, a newer prompt, Stop or Clear), so a turn it
   takes up on its own (a background task's event, the user in its pane; not a `done → idle`, a look)
   wakes it too, once that end has held 10 s (`resumeQuiet`: a flap wakes once); the watches are saved and
-  re-armed after a restart. rules.md has `<!-- tui -->`/`<!-- headless -->` sections (`rulesFor`
-  keeps the mode's, and the `<!-- pr-watch -->` parts inside headless only with `pr_watch`,
-  `OrchestratorDef.PRWatch`; the TUI output is pinned by `orchestrator_golden_test.go`). `tools/fakeclaude`
+  re-armed after a restart. rules.md's `<!-- pr-watch -->` parts are kept only with `pr_watch` (`rulesFor`,
+  `OrchestratorDef.PRWatch`); what a Home gets is pinned by `orchestrator_golden_test.go`. `tools/fakeclaude`
   (built as `claude`; `YOICKS_CLAUDE_BIN` points the bridge at it) stands in for Claude Code in
-  tests and checks, MCP calls included. Without a headless entry none of it runs: no child, no MCP
-  listener, no `[headless` log line.
+  tests and checks, MCP calls included. A Home starts no child until its Start (or a restart of the bridge while it ran:
+  its saved `wanted`).
 - `herdr-plugin.toml` — actions/panes call `./bin/yoicks`. `[[build]]` (`scripts/plugin-build.sh release`) runs on
   `herdr plugin install`/`update` only — never for a linked plugin (not on link, relink, update,
   enable or a herdr restart; checked on 0.9.5): it downloads the GitHub release binary of the
@@ -354,8 +343,7 @@ and `CACHE` that Settings → App version should show on the phone. A commit fro
 (before the Vite build) has no copy: `t=$(mktemp) && git show main:scripts/redeploy.sh > "$t" && sh
 "$t" main`. `.claude/settings.json` allows exactly `sh scripts/redeploy.sh main` (auto mode too, once
 the folder is trusted); a rollback still asks, since a wildcard would let any commit, an unmerged
-one included, reach production. The binary path doesn't change, so the orchestrators' allowlists still match; Clear the TUI ones
-when `orchestrator/rules.md` differs between the versions. A headless one needs nothing: the restart resumes
+one included, reach production. A Home needs nothing: the restart resumes
 it, and a resumed session reads the CLAUDE.md and rules.md of its start (checked live on Claude Code 2.1.322).
 
 **Service worker cache**: the build generates `CACHE_VERSION` (`herdr-yoicks-` + 8 hex of a hash
@@ -615,8 +603,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   tools, with the yoicks MCP server connected, else it is stopped. The orphan scan kills only a
   claude carrying the bridge's marker (its group only when it leads one); any other claude on that
   session is left alone (409).
-- The headless MCP listener is loopback-only (`127.0.0.1:0`, never the configured bind), opened only
-  with a headless entry. Each request needs its orchestrator's bearer (compared with
+- The headless MCP listener is loopback-only (`127.0.0.1:0`, never the configured bind), opened at
+  the bridge's start. Each request needs its orchestrator's bearer (compared with
   `subtle.ConstantTimeCompare`; anything else is a 401), written only into its 0600 mcp.json; go-sdk
   also refuses a non-localhost Host. Its tools reach only that orchestrator's Claude account, as the
   CLI's do; no shell, and every other permission is denied without asking.
@@ -662,8 +650,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   test: `scripts/claude_canary_test.go`, fake `claude` and `go`) runs it from the linked checkout
   for a new version or after 24 h and writes `<state>/canary.json` (`{at, version, ok, failed}`);
   `install` writes the hourly user timer, which the user enables; config `"canary": false` stops it.
-  With a headless entry the bridge reads the file at its start and each minute (`checkClaude`):
-  state `claudeCheck`, a `canary` warning on the headless ones while it failed, the version warning
+  The bridge reads the file at its start and each minute (`checkClaude`):
+  state `claudeCheck`, a `canary` warning on the Homes while it failed, the version warning
   tells it, and a failed check alerts once (`orchestrator_alert` with no name, ntfy,
   `notification.show`).
 - The `mcp_call` warning doesn't read Claude Code's error text: the MCP middleware notes the
@@ -710,10 +698,10 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
     `BASE`, `wc-o2`'s stopped Home, and reach an agent as a phone does: its row in that Home's agents
     popover, or `#/pane/<id>` (a notification). On the private herdr `wc-o1`/`wc-o2` get its panes'
     account (their HOME is its dir; `herdr start` drops `CLAUDE_CONFIG_DIR`), so those Homes list the run's agents; a reported agent needs a
-    process in its foreground (`wc-probe` runs `cat`), or its account is unknown and no Home lists it. Tier 2 (`--tier 2`) drives a
-    real Claude (`wc-claude`, orchestrators `wc-o1`/`wc-o2`) and refuses to run until
+    process in its foreground (`wc-probe` runs `cat`), or its account is unknown and no Home lists it. `wc-o1`/`wc-o2` never
+    start. Tier 2 (`--tier 2`) drives a real Claude (`wc-claude`, and `wc-h2` below) and refuses to run until
     `$E2E_ROOT/.envrc` sets the account's `CLAUDE_CONFIG_DIR` (`direnv allow`ed). `preview start`
-    then gives the orchestrators that account as `env` (start the preview after the `.envrc`), and
+    then gives the Homes that account as `env` (start the preview after the `.envrc`), and
     a Claude it starts in another account stops the run (`ENV: … account mismatch`). The default
     account is `unset CLAUDE_CONFIG_DIR`, not `~/.claude`: set, Claude Code reads a stale
     `~/.claude/.claude.json` instead of `~/.claude.json`.
@@ -822,5 +810,4 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   herdr: linux/arm64 and macOS. Supporting macOS's account features needs `sysctl`
   (`kern.procargs2`, via `golang.org/x/sys/unix`) in place of `/proc`.
 - **Headless on macOS**: no `/proc`, so no orphan scan (a child an earlier bridge left isn't found),
-  no refusal of a TUI start (phone or `yoicks orchestrator start`) beside a running headless child,
-  and no Pdeathsig (only the shutdown ends a child). The same `sysctl` would fix the first two.
+  and no Pdeathsig (only the shutdown ends a child). The same `sysctl` would fix the first.

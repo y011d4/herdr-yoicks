@@ -47,7 +47,7 @@ const GROUPS: Array<{ en: string; ja: string; items: Array<[string, string, stri
     ['guide/phone', 'Exposing the bridge to your phone', 'スマホへの公開'],
     ['guide/app', 'Using the app', 'アプリの使い方'],
     ['guide/orchestrators', 'Orchestrators', 'orchestrator'],
-    ['guide/headless', 'Headless orchestrators', 'ヘッドレスの orchestrator'],
+    ['guide/headless', 'How a Home runs', 'Home の動き方'],
   ] },
   { en: 'Reference', ja: 'リファレンス', items: [
     ['reference/config', 'Configuration', '設定 (config)'],

@@ -83,12 +83,9 @@ type server struct {
 	rules    string // the bundled orchestrator/rules.md
 	profiles *PaneProfileStore
 	accounts *PaneAccountCache
-	// each configured orchestrator's expectedAccount ("": not found yet), found in the
-	// background (direnv can take seconds); nil until the first is found
-	expected atomic.Pointer[[]string]
-	// the headless orchestrators' runners, by name (none without a headless entry)
+	// the orchestrators' runners, by name: one per configured orchestrator
 	headless map[string]*headlessRunner
-	mcp      *mcpHost // their MCP listener (nil: none)
+	mcp      *mcpHost // their MCP listener (nil: it couldn't open)
 	// every Home's to-do list for the user (todo.go)
 	todos *todoStore
 	// what each worker is for, as its orchestrator said (purpose.go)
@@ -141,9 +138,6 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	s.purposes = newPurposeStore(path.Join(cfg.StateDir, "agent-purposes.json"))
 	s.purposes.onChange = s.broadcastState
 	for _, d := range cfg.Orchestrators {
-		if d.Mode != "headless" {
-			continue
-		}
 		h := newHeadlessRunner(d, cfg.StateDir, rules)
 		h.rpc, h.waitRPC, h.profiles, h.todos, h.purposes = s.rpc, client.Wait, cfg.LaunchProfiles, s.todos, s.purposes
 		h.slowRPC = func(method string, params map[string]any) (json.RawMessage, error) {
@@ -154,7 +148,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		h.onStatus = func(from, to string) { s.headlessStatus(d, from, to) }
 		s.headless[d.Name] = h
 	}
-	if len(s.headless) > 0 { // its MCP listener, only with a headless entry
+	if len(s.headless) > 0 { // its MCP listener (there is always a Home: the default one at least)
 		if m, err := startMCPHost(s.headless); err != nil {
 			logf("[headless] could not open the MCP listener: %s", err)
 		} else {
@@ -166,28 +160,6 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	// nothing changes (an unchanged push is deduped), and a changed answer re-pushes.
 	s.accounts = newPaneAccountCache(func(id string) (string, error) { return paneAccount(s.rpc, id) },
 		s.broadcastState, accountRefreshInterval, time.Now)
-	// Each orchestrator's expectedAccount, found on its own (an env-set one is instant, a direnv
-	// one can take seconds), published as found, and found again each refresh interval so an
-	// edited .envrc catches up. A direnv that can't tell keeps the account read before (else the
-	// default stands in).
-	var emu sync.Mutex
-	for i, d := range cfg.Orchestrators {
-		go func() {
-			for {
-				a, read := expectedAccountRead(d)
-				emu.Lock()
-				next := withExpected(s.expected.Load(), len(cfg.Orchestrators), i, a, read)
-				s.expected.Store(&next)
-				emu.Unlock()
-				s.broadcastState() // deduped when nothing changed
-				select {
-				case <-time.After(accountRefreshInterval):
-				case <-s.stop:
-					return
-				}
-			}
-		}()
-	}
 	s.checkClaude()
 	go func() {
 		t := time.NewTicker(accountRefreshInterval)
@@ -209,20 +181,6 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	return s
 }
 
-// withExpected is cur (nil: none yet) with orchestrator i's account a: a fresh copy, so a
-// published slice never changes. An account not read (direnv couldn't tell) replaces only
-// an unknown one, so a refresh that fails keeps the account read before.
-func withExpected(cur *[]string, n, i int, a string, read bool) []string {
-	next := make([]string, n)
-	if cur != nil {
-		copy(next, *cur)
-	}
-	if read || next[i] == "" {
-		next[i] = a
-	}
-	return next
-}
-
 func (s *server) close() {
 	s.stopOnce.Do(func() {
 		close(s.stop)
@@ -232,40 +190,22 @@ func (s *server) close() {
 	})
 }
 
-// clientState is the JSON state sent to clients (REST + WS): the normalized tree plus
-// which pane runs each orchestrator (the phone opens on their chats).
-// orchestratorPaneId (the first running one) stays for clients of the
-// single-orchestrator contract.
+// clientState is the JSON state sent to clients (REST + WS): the normalized tree plus each
+// orchestrator: its child's state (hl:<name> while it runs), to-do list, and the agents of
+// the Claude account it runs under, running or not (its Home lists them).
 func (s *server) clientState(st *State) ClientState {
 	accounts := s.accounts.Accounts()
-	views := findOrchestrators(st, s.cfg.Orchestrators, accounts)
-	for i := range views {
-		views[i].Todos = s.todos.Items(views[i].Name)
-		if r := s.headless[views[i].Name]; r != nil {
-			v, running := r.view()
-			views[i].Headless = &v
-			if running {
-				views[i].PaneID = new("hl:" + views[i].Name)
-			}
+	views := make([]OrchestratorView, len(s.cfg.Orchestrators))
+	for i, d := range s.cfg.Orchestrators {
+		r := s.headless[d.Name]
+		v, running := r.view()
+		views[i] = OrchestratorView{Name: d.Name, Label: d.Label, Headless: &v, Todos: s.todos.Items(d.Name),
+			Agents: agentsOfAccount(st, accounts, r.account())}
+		if running {
+			views[i].PaneID = new("hl:" + d.Name)
 		}
 	}
-	// a stopped orchestrator's Home lists the agents of the account it would run under, a
-	// headless one's those of the account it runs under
-	if expected := s.expected.Load(); expected != nil {
-		for i := range views {
-			if (views[i].PaneID == nil || views[i].Headless != nil) && (*expected)[i] != "" {
-				views[i].Agents = agentsOfAccount(st, accounts, (*expected)[i])
-			}
-		}
-	}
-	var first *string // a pane, for clients that only know panes
-	for _, v := range views {
-		if v.PaneID != nil && v.Headless == nil {
-			first = v.PaneID
-			break
-		}
-	}
-	return ClientState{State: st, Orchestrators: views, OrchestratorPaneID: first, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Version: Version}
+	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Version: Version}
 }
 
 func (s *server) workspaces() []*WorkspaceNode {
@@ -500,9 +440,8 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 		return
 	}
 
-	// Start a configured orchestrator by name (its dir and env come from config, never
-	// from the request), in a new workspace; the client follows it via state. A headless
-	// one is the bridge's child instead, which also takes send, interrupt, clear and stop.
+	// A configured orchestrator by name (its dir and env come from config, never from the
+	// request), the bridge's own child: start, send, interrupt, clear, stop and the rest.
 	if m := orchRoute.FindStringSubmatch(pathname); m != nil && method == "POST" {
 		name, ok := decodePathSegment(m[1])
 		i := -1
@@ -515,28 +454,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 			jsonError(w, http.StatusNotFound, "not_found", "no orchestrator named "+name)
 			return
 		}
-		if h := s.headless[name]; h != nil {
-			s.headlessRoute(w, r, h, m[2])
-			return
-		}
-		if m[2] != "start" {
-			jsonError(w, http.StatusNotFound, "not_found", "orchestrator "+name+" isn't headless")
-			return
-		}
-		if pid := markedHeadlessChild(s.cfg.StateDir, name); pid != 0 {
-			jsonError(w, http.StatusConflict, "already_running", fmt.Sprintf("orchestrator %s runs headless (pid %d): stop it first", name, pid))
-			return
-		}
-		paneID, agent, err := startOrchestrator(s.rpc, s.cfg.Orchestrators[i], s.rules)
-		if err != nil {
-			sendError(w, err)
-			return
-		}
-		jsonOK(w, struct {
-			OK     bool   `json:"ok"`
-			PaneID string `json:"paneId"`
-			Name   string `json:"name"`
-		}{true, paneID, agent})
+		s.headlessRoute(w, r, s.headless[name], m[2])
 		return
 	}
 
@@ -698,7 +616,7 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, h *headle
 		sendError(w, err)
 		return
 	}
-	if action == "start" || action == "clear" { // like a TUI start: the pane to follow
+	if action == "start" || action == "clear" { // the pane to follow (its name too, as for an agent start)
 		jsonOK(w, struct {
 			OK     bool   `json:"ok"`
 			PaneID string `json:"paneId"`
@@ -1371,16 +1289,6 @@ func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 				account, _ = paneAccount(s.rpc, oldPaneID)
 				if account == "" {
 					return nil, &LifecycleError{Status: 409, Code: "account_unknown", Message: "can't tell this agent's Claude account, so it was left as is"}
-				}
-			}
-			if st := s.client.State(); st != nil {
-				for i, o := range findOrchestrators(st, s.cfg.Orchestrators, nil) {
-					if o.PaneID != nil && *o.PaneID == oldPaneID {
-						if env := s.cfg.Orchestrators[i].Env; len(env) > 0 {
-							return env, nil
-						}
-						break
-					}
 				}
 			}
 			return accountEnv(account, ""), nil

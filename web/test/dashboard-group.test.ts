@@ -25,12 +25,12 @@ describe('dashboardCards', () => {
     assert.deepEqual(cards.map((c) => c.workspaceLabel), ['A-label', 'B-label', 'A-label']);
   });
 
-  it('leaves the orchestrators out, and with a scope keeps only its panes', () => {
+  it('with a scope keeps only its panes', () => {
     const ws = [wsNode('A', [agentPane('a1', 100), agentPane('a2', 300)]), wsNode('B', [agentPane('b1', 200)])];
-    assert.deepEqual(dashboardCards(ws, ['a1']).map((c) => c.pane.paneId), ['a2', 'b1']);
-    assert.deepEqual(dashboardCards(ws, ['gone', null]).map((c) => c.pane.paneId), ['a2', 'b1', 'a1']);
-    assert.deepEqual(dashboardCards(ws, ['a1'], ['a1', 'b1']).map((c) => c.pane.paneId), ['b1']);
-    assert.deepEqual(dashboardCards(ws, [], []).map((c) => c.pane.paneId), []);
+    assert.deepEqual(dashboardCards(ws, ['a1', 'b1']).map((c) => c.pane.paneId), ['b1', 'a1']);
+    assert.deepEqual(dashboardCards(ws, ['gone']).map((c) => c.pane.paneId), []);
+    assert.deepEqual(dashboardCards(ws, []).map((c) => c.pane.paneId), []);
+    assert.deepEqual(dashboardCards(ws, null).map((c) => c.pane.paneId), ['a2', 'b1', 'a1']);
   });
 
   it("orders by herdr's state_change_seq, not the bridge's clock; a change not fetched yet first", () => {
@@ -64,11 +64,11 @@ describe('dashboardCards', () => {
 describe('homeSummary', () => {
   it("lists blocked agents (newest first) and counts the rest, of the Home's agents only", () => {
     const ws = [wsNode('A', [
-      agentPane('orch', 900, 'working'), agentPane('other', 1, 'working'),
+      agentPane('other', 1, 'working'),
       agentPane('b1', 100, 'blocked'), agentPane('b2', 300, 'blocked'),
       agentPane('w1', 1, 'working'), agentPane('d1', 1, 'done'), agentPane('i1', 1, 'idle'), agentPane('u1', 1, 'unknown'),
     ])];
-    const s = homeSummary(dashboardCards(ws, ['orch'], ['orch', 'b1', 'b2', 'w1', 'd1', 'i1', 'u1']));
+    const s = homeSummary(dashboardCards(ws, ['b1', 'b2', 'w1', 'd1', 'i1', 'u1']));
     assert.deepEqual(s.blocked.map((c) => c.pane.paneId), ['b2', 'b1']);
     assert.deepEqual([s.working, s.done, s.idle], [1, 1, 2]);
   });
@@ -120,8 +120,8 @@ describe('phone-seen done', () => {
 
 describe('homeGroups', () => {
   const ws = [wsNode('A', [agentPane('a1', 100), agentPane('a2', 300)]), wsNode('B', [agentPane('b1', 200), agentPane('b2', 50)])];
-  const orch = (name: string, agents: string[] | null, paneId: string | null = null): OrchestratorView =>
-    ({ name, label: '', paneId, agents, mode: 'tui', headless: null });
+  const orch = (name: string, agents: string[], paneId: string | null = null): OrchestratorView => ({ name, label: '', paneId, agents, todos: [],
+    headless: { status: 'stopped', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } });
   const ids = (groups: ReturnType<typeof homeGroups>): Array<[string | null, string[]]> =>
     groups.map((g) => [g.home?.name ?? null, g.cards.map((c) => c.pane.paneId)]);
 
@@ -136,11 +136,6 @@ describe('homeGroups', () => {
     assert.deepEqual(ids(homeGroups([], [orch('personal', [])])), [['personal', []]]);
   });
 
-  it("gives an orchestrator whose account isn't known none (its Home counts every agent, a list of them all would repeat them)", () => {
-    assert.deepEqual(ids(homeGroups(dashboardCards(ws), [orch('personal', ['a1']), orch('work', null)])),
-      [['personal', ['a1']], ['work', []], [null, ['a2', 'b1', 'b2']]]);
-  });
-
   it('lists an agent under every orchestrator of its account, as each Home counts it', () => {
     assert.deepEqual(ids(homeGroups(dashboardCards(ws), [orch('o1', ['a1', 'b1', 'a2', 'b2']), orch('o2', ['a1', 'b1', 'a2', 'b2'])])),
       [['o1', ['a2', 'b1', 'a1', 'b2']], ['o2', ['a2', 'b1', 'a1', 'b2']]]);
@@ -148,7 +143,8 @@ describe('homeGroups', () => {
 });
 
 describe('orchestratorStatus', () => {
-  const o = (paneId: string | null): OrchestratorView => ({ name: 'p', label: '', paneId, agents: null, mode: 'tui', headless: null });
+  const o = (paneId: string | null): OrchestratorView => ({ name: 'p', label: '', paneId, agents: [], todos: [],
+    headless: { status: paneId ? 'idle' : 'stopped', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } });
   it('is stopped without a pane, unknown while its pane has no agent, else its shown status', () => {
     assert.equal(orchestratorStatus(o(null), undefined, {}), 'stopped');
     assert.equal(orchestratorStatus(o('x'), shell('x'), {}), 'unknown');

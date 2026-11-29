@@ -21,9 +21,8 @@ export interface DashboardCard {
   purpose: string | null;
 }
 
-/** Every agent but the `orchestrators` (they have Homes, not cards); with a `scope` (an
- *  orchestrator's account's agents), only those. */
-export function dashboardCards(workspaces: WorkspaceNode[], orchestrators: Array<string | null> = [], scope: string[] | null = null,
+/** Every agent; with a `scope` (an orchestrator's account's agents), only those. */
+export function dashboardCards(workspaces: WorkspaceNode[], scope: string[] | null = null,
   purposes: Record<string, string> = {}): DashboardCard[] {
   const cards = workspaces.flatMap((ws) => {
     const branch = ws.worktree?.branch || null;
@@ -48,7 +47,7 @@ export function dashboardCards(workspaces: WorkspaceNode[], orchestrators: Array
   // full ties (no seqs, e.g. an older herdr, and equal times) keep workspace order.
   const changed = (c: DashboardCard): number => c.pane.agent!.stateChangeSeq ?? Infinity;
   return cards
-    .filter((c) => !orchestrators.includes(c.pane.paneId) && (!scope || scope.includes(c.pane.paneId)))
+    .filter((c) => !scope || scope.includes(c.pane.paneId))
     .sort((a, b) => changed(b) - changed(a) || b.pane.agent!.sinceUnixMs - a.pane.agent!.sinceUnixMs);
 }
 

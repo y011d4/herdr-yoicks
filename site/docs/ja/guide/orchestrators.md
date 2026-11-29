@@ -13,35 +13,28 @@ orchestrator は、あなたが話しかける Claude Code のエージェント
 - `CLAUDE.md` — orchestrator の名前を書き、下の 2 つのファイルを読み込みます。
 - `rules.md` — プラグインに同梱の規則 ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) です。
   ワーカーの起動、その後の追い方、報告、終わった後の片付けの方法を書いています。
-- `.claude/settings.json` — orchestrator の権限です (下を参照)。
 - `local.md` — **あなたのもの**: この orchestrator だけの規則です (どのリポジトリを受け持つか、答える言語、調べもの用の安い起動プロファイル…)。
   一度だけ空で作られ、上書きされることはありません。
-  あなた自身の権限には `.claude/settings.local.json` を使ってください。
+- `.claude/settings.json` — Claude Code のエージェントビュー (`claude agents`、`--bg`、`/background`) を切ります。
+  これで orchestrator はバックグラウンドのセッションを始められません。
+  権限は書いていません (下を参照)。
+  `.claude/settings.local.json` はあなたのものです。
 
-orchestrator は、そのディレクトリで開く新しい herdr のワークスペースで、その `env` を付けて起動します。
-続いてプラグインは、`env` が指定する Claude アカウントで起動したことを確かめ、違えば止めます。
-direnv のようなディレクトリごとの道具は要りません。
-**Clear** (エージェントのメニュー) は、同じアカウントで起動し直します。
+ブリッジは、orchestrator をそのディレクトリで、ブリッジ自身の `claude -p` として、その `env` を付けて動かします ([Home の動き方](./headless))。
+Claude アカウントは `env` が指定する `CLAUDE_CONFIG_DIR` で、無ければ既定のアカウントです。
+ディレクトリの上に direnv の `.envrc` があっても変わりません。
+**Clear** (Home の **⋮**) は、同じアカウントで、新しいセッションで起動し直します。
 
 ## 何に触れられるか {#what-it-can-reach}
 
-orchestrator は、ワーカーを `yoicks` だけで動かします。
-`yoicks` は、その orchestrator 自身の Claude アカウントの外には触れません。
+orchestrator は、ワーカーを yoicks のツールだけで動かします。
+このツールは、その orchestrator 自身の Claude アカウントの外には触れません。
 アカウントとは、エージェントのプロセスの `CLAUDE_CONFIG_DIR` (既定は `~/.claude`) のことです。
 アカウントが違うもの、またはアカウントがわからないものは、隠されるか断られます。
-コマンドの一覧は [`yoicks` のコマンド](../reference/cli) にあります。
+ツールは [`yoicks` のコマンド](../reference/cli) から `agent wait` を除いたものです (仕事を送ったワーカーが終わるか答えを待つと、`[yoicks]` のメッセージで起こされます)。ほかにやることリストのための `todo` があります。
 
-プラグインが書く `.claude/settings.json` は、orchestrator をこれらのコマンドに絞ります。
-`"defaultMode": "dontAsk"` (許可されていないものは尋ねずに断る) にし、これらのコマンドだけを許可し、herdr の CLI とほかのアカウントの transcript を拒否します。
-`dontAsk` でも読み取り専用のコマンドは動きますが、よく使う読み取りのコマンド (`cat`、`ls`、`grep`、`git -C`…) は、orchestrator のディレクトリの外のパスに対してはもともと断ります。
-Claude Code 2.1.322 の時点では `tree`、`du`、`fd`/`fdfind`、`lsof` は通るので、これらも拒否しています。
-存在の確認 (`test -e`、`realpath`) には今も答えが返ります。
-(Claude Code の `blockReadsOutsideWorkingDirectories` は使いません。
-これを使うと `yoicks` 自体も断られます。`yoicks` のパスや `--cwd`/worktree のパスはディレクトリの外にあり、どの許可の規則でもこれは外せません。)
+ブリッジはコマンドラインで、これらのツールと AskUserQuestion だけを渡します。
+シェルも、herdr の CLI も、ファイルを扱うツールもありません。
+ほかの権限は尋ねずに断り、ディレクトリの設定で足すこともできません。
 ワーカー自体は普通のエージェントで、権限はいつもどおりあなたに確認します。
 この境界は、それぞれの orchestrator、つまりそれぞれのアカウントが何を見られるかについてのものです。
-
-## ヘッドレス {#headless}
-
-orchestrator は、ペインを持たずに、ブリッジ自身の `claude -p` として動かすこともできます。
-[ヘッドレスの orchestrator](./headless) を参照してください。

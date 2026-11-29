@@ -32,7 +32,7 @@ async function answer(match: string, body: unknown, status = 200, nth = 0): Prom
 }
 const posts = (paneId: string) => reqs.filter((q) => q.method === 'POST' && q.url === `/api/panes/${paneId}/input`).map((q) => q.body);
 
-const fresh = (): AppState => structuredClone(recorded); // p1 claude working, p2 a shell, p7 codex; p4 runs the orchestrator "personal"
+const fresh = (): AppState => structuredClone(recorded); // p1 claude working, p2 a shell, p7 codex; the orchestrator "personal" runs (hl:personal)
 let desktop: boolean;
 let unmount: () => Promise<void>;
 let container: HTMLElement;
@@ -150,7 +150,7 @@ describe('composer', () => {
     assert.equal(ta().value, '', "another pane's composer");
     await type('p1 draft');
     location.hash = '#/home/personal';
-    await reopen('p4', true);
+    await reopen('hl:personal', true);
     assert.equal(ta().value, '', "the Home's composer");
     await type('home draft');
     await reopen('p2');
@@ -201,13 +201,11 @@ describe('composer', () => {
     assert.equal(ta().value, 'four');
     await reopen('p1');
     assert.equal(ta().value, 'p1 draft');
-    await reopen('p4', true);
+    await reopen('hl:personal', true);
     assert.equal(ta().value, 'home draft');
     assert.deepEqual(JSON.parse(localStorage.getItem('herdr_drafts')!), { 'pane:p1': 'p1 draft', 'pane:p2': 'four', 'home:personal': 'home draft' });
     await key({});
-    await reopen('p9', true, 'personal'); // a Clear gave the Home a new pane while it was sent
-    assert.equal(ta().value, '');
-    await answer('POST /api/panes/p4/input', { error: { code: 'x', message: 'boom' } }, 500);
+    await answer('POST /api/orchestrators/personal/send', { error: { code: 'x', message: 'boom' } }, 500);
     assert.equal(ta().value, 'home draft', 'a failed send shows it in the Home again');
   });
 
@@ -231,13 +229,13 @@ describe('composer', () => {
 
   it('keeps the same textarea and what is typed in it across state pushes', async () => {
     location.hash = '#/home/personal';
-    await show('p4', true);
+    await show('hl:personal', true);
     await type('half-typed');
     const node = ta();
     const shown: string[] = [];
     for (const status of ['working', 'idle', 'working'] as const) {
       const s = fresh();
-      s.workspaces[0].tabs[0].panes[1].agent!.status = status; // p4, the orchestrator
+      s.orchestrators[0].headless.status = status;
       await fire(() => setAppState(s));
       shown.push($('#home-activity').style.display);
     }
@@ -446,7 +444,7 @@ describe('the chat’s ↓', () => {
 
   it("a Home's too", async () => {
     location.hash = '#/home/personal';
-    await show('p4', true);
+    await show('hl:personal', true);
     layout();
     await answer('/transcript', transcript[0]);
     await scroll(log().scrollTop); // its jump to the end, as a browser tells it
@@ -461,7 +459,7 @@ describe('Home', () => {
   const home = async (s: AppState): Promise<void> => {
     setAppState(s);
     location.hash = '#/home/personal';
-    await show('p4', true);
+    await show('hl:personal', true);
     await hashSettled(); // its hashchange, which would close a popover opened before it
   };
   // happy-dom fires hashchange on a timer
@@ -469,18 +467,19 @@ describe('Home', () => {
 
   it('shows the counts of its account and opens its agents from them', async () => {
     await home(fresh());
-    assert.equal($('#tb').textContent, 'Personalwork1⚙', "a Home's topbar: the switcher (two Homes), then Settings; no toggle, no ⋮");
-    assert.ok($('#home-status .home-row #btn-view-toggle') && $('#home-status .home-row #btn-home-menu') === null, 'the toggle on its status bar (no actions: no ⋮)');
-    assert.equal($('.home-counts').textContent, '1 working1 done0 idle▾');
-    assert.equal($('.home-counts').getAttribute('aria-label'), 'Agents: 1 working, 1 done, 0 idle'); // p1, p3 (p4 is the orchestrator)
+    assert.equal($('#tb').textContent, 'Personalwork⚙', "a Home's topbar: the switcher (two Homes), then Settings; no ⋮");
+    assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#home-status .home-row #btn-home-menu') === null,
+      'no terminal to toggle to; no actions: no ⋮');
+    assert.equal($('.home-counts').textContent, '1 working1 done1 idle▾');
+    assert.equal($('.home-counts').getAttribute('aria-label'), 'Agents: 1 working, 1 done, 1 idle'); // p1, p3, p4
     // two configured, one running: the switcher lists both, the stopped one dimmed
     const sw = [...container.querySelectorAll<HTMLElement>('.home-switch-btn')];
-    assert.deepEqual(sw.map((b) => switcher(b, b.dataset.orch!)), ['on|personal|idle|Personal', 'stopped|work|stopped|work1']); // 1: p6 waits, and work's account is unknown (every agent)
+    assert.deepEqual(sw.map((b) => switcher(b, b.dataset.orch!)), ['on|personal|idle|Personal', 'stopped|work|stopped|work']); // work's account runs none
     assert.equal(container.querySelector('[data-action="needs"]'), null, 'nothing waits on the user: no Needs you');
     assert.equal(container.querySelector('[data-agents-list]'), null, 'closed until tapped');
     await fire(() => $('.home-counts').click());
     assert.equal($('.home-counts').getAttribute('aria-expanded'), 'true');
-    assert.deepEqual(rows(), ['p1:working', 'p3:done'], 'its account\'s agents, never its orchestrator (p4)');
+    assert.deepEqual(rows(), ['p1:working', 'p3:done', 'p4:idle'], 'its account\'s agents');
     assert.ok(!container.querySelector('[data-agents-list] a'), 'no link to a list: these are its agents');
   });
 
@@ -495,7 +494,7 @@ describe('Home', () => {
     const counts = $('.home-counts');
     const shown = (): boolean => container.querySelector('[data-agents-list]') !== null;
     await fire(() => counts.click());
-    assert.deepEqual(rows(), ['p6:blocked', 'p1:working', 'p3:done']);
+    assert.deepEqual(rows(), ['p6:blocked', 'p1:working', 'p3:done', 'p4:idle']);
     await fire(() => counts.click());
     assert.ok(!shown(), 'a tap on it again');
     await fire(() => counts.click());
@@ -537,14 +536,16 @@ describe('Home', () => {
   it('counts the agents waiting on the user on Needs you and lists them in its popover; a switcher once two orchestrators run', async () => {
     const s = fresh();
     s.orchestrators[0].agents!.push('p6'); // blocked
-    s.orchestrators[1].paneId = 'p7';
+    s.orchestrators[1].paneId = 'hl:work'; // work runs too, its account running p6 and p7
+    s.orchestrators[1].headless.status = 'idle';
+    s.orchestrators[1].agents = ['p6', 'p7'];
     await home(s);
     const needs = $('[data-action="needs"]');
     assert.equal(needs.textContent, 'Needs you · 1▾');
     assert.equal(needs.dataset.blocked, '1');
     assert.equal(container.querySelector('.home-chip'), null, 'closed until tapped');
     const sw = [...container.querySelectorAll<HTMLElement>('.home-switch-btn')];
-    assert.deepEqual(sw.map((b) => switcher(b, b.dataset.paneId!)), ['on|p4|idle|Personal1', '|p7|unknown|repo1']); // the badges: p6 waits at both
+    assert.deepEqual(sw.map((b) => switcher(b, b.dataset.paneId!)), ['on|hl:personal|idle|Personal1', '|hl:work|idle|work1']); // the badges: p6 waits at both
     await fire(() => needs.click());
     assert.equal(needs.getAttribute('aria-expanded'), 'true');
     const chips = [...container.querySelectorAll<HTMLElement>('[data-needs-list] .home-chip')];
@@ -610,33 +611,24 @@ describe('Home', () => {
     assert.equal(sw[0].querySelector('.home-needs'), null);
   });
 
-  it("hides the terminal keys until the view is on the terminal; its toggle doesn't change the preferred view", async () => {
+  it('has no terminal: no toggle and no terminal keys, its transcript or not; its composer names it', async () => {
     await home(fresh());
-    const toggle = $('#btn-view-toggle');
-    assert.equal($('#quickkey-row').style.display, 'none');
-    assert.equal(toggle.style.display, 'none');
-    assert.equal(toggle.getAttribute('aria-label'), 'Toggle terminal');
     assert.equal($('#pane-input').getAttribute('placeholder'), 'Message Personal…');
     await answer('/transcript', transcript[0]); // an orchestrator always opens as chat, at once
-    assert.equal(toggle.style.display, '');
-    assert.equal(toggle.textContent, '>_');
-    assert.equal($('#quickkey-row').style.display, 'none');
-    await fire(() => toggle.click());
-    assert.equal(toggle.textContent, 'Chat');
-    assert.equal($('#quickkey-row').style.display, '');
-    assert.equal(container.querySelectorAll('.qkey').length, 12);
+    assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#quickkey-row') === null && container.querySelectorAll('.qkey').length === 0);
   });
 
   it('shows "doing now" only while the orchestrator works, and its state in the title: in the topbar on a PC, its header', async () => {
     const s = fresh();
-    s.workspaces[0].tabs[0].panes[1].agent!.status = 'working';
+    s.orchestrators[0].headless.status = 'working';
     const setWide = fakeMedia(WIDE_QUERY, true);
     const setPanel = fakeMedia(PANEL_QUERY, true); // from 1280px: its panel has what a bar would
     await home(s);
     assert.equal($('#home-activity').style.display, '');
-    assert.equal($('#home-activity').textContent, 'thinking…');
+    assert.equal($('#home-activity').firstElementChild!.textContent, 'thinking…');
+    assert.ok($('#home-activity #btn-home-interrupt'), '■ beside it');
     assert.ok($('#tb .home-state') && !$('#tb .home-switch') && container.querySelector('#home-status') === null, 'a PC: in the topbar, no switcher (the sidebar lists the Homes), no bar');
-    assert.ok($('#tb #btn-view-toggle') && container.querySelector('#tb #btn-settings') === null, "its tools in the topbar; ⚙ is the sidebar's"); 
+    assert.ok(container.querySelector('#tb #btn-settings') === null, "⚙ is the sidebar's");
     assert.match($('.home-state').style.color, /working/);
     assert.equal($('.home-state').textContent, '· working…');
     await fire(() => setAppState(fresh()));

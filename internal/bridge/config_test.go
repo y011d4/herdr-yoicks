@@ -4,6 +4,7 @@ package bridge
 
 import (
 	"encoding/json"
+	"fmt"
 	"reflect"
 	"testing"
 )
@@ -42,12 +43,18 @@ func TestConfig(t *testing.T) {
 				[]OrchestratorDef{{Name: "w", Label: "w", Dir: data + "/orchestrators/w", Env: map[string]string{"OK": "y"}}})
 		})
 
-		t.Run(`"mode": "headless" makes an entry headless; anything else is tui`, func(t *testing.T) {
-			eq(t, parseOrchestrators(fromJSON(t, `[{"name": "h", "mode": "headless"}, {"name": "t", "mode": "Headless"}]`), home, data),
+		t.Run(`"mode" is no longer read: every entry runs headless, one other than "headless" told once in the log`, func(t *testing.T) {
+			var logged []string
+			old := logf
+			logf = func(format string, v ...any) { logged = append(logged, fmt.Sprintf(format, v...)) }
+			defer func() { logf = old }()
+			eq(t, parseOrchestrators(fromJSON(t, `[{"name": "h", "mode": "headless"}, {"name": "t", "mode": "tui"}, {"name": "n"}]`), home, data),
 				[]OrchestratorDef{
-					{Name: "h", Label: "h", Dir: data + "/orchestrators/h", Env: map[string]string{}, Mode: "headless"},
+					{Name: "h", Label: "h", Dir: data + "/orchestrators/h", Env: map[string]string{}},
 					{Name: "t", Label: "t", Dir: data + "/orchestrators/t", Env: map[string]string{}},
+					{Name: "n", Label: "n", Dir: data + "/orchestrators/n", Env: map[string]string{}},
 				})
+			eq(t, logged, []string{`[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Home does`})
 		})
 
 		t.Run("drops malformed entries and repeated names", func(t *testing.T) {

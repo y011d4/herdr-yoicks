@@ -135,22 +135,19 @@ type OrchestratorDef struct {
 	Dir string
 	// environment it is started with (e.g. CLAUDE_CONFIG_DIR, which picks its account)
 	Env map[string]string
-	// "tui" (an agent in a herdr pane; "" too) or "headless" (the bridge's own claude -p child)
-	Mode string
-	// its to-do list's PRs are watched (config pr_watch, headless only): its rules say so
+	// its to-do list's PRs are watched (config pr_watch): its rules say so
 	PRWatch bool
 }
 
 // OrchestratorView is an orchestrator as sent to clients.
 type OrchestratorView struct {
-	Name   string  `json:"name"`
-	Label  string  `json:"label"`
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	// "hl:<name>" while its child runs, else null
 	PaneID *string `json:"paneId"`
-	// the agent panes of its Claude account (itself included); null when unknown
+	// the agent panes of the Claude account it runs under; null when unknown
 	Agents []string `json:"agents"`
-	// "tui" or "headless" (then paneId is "hl:<name>" while its child runs)
-	Mode string `json:"mode"`
-	// a headless orchestrator's state; null for tui
+	// its state (never null)
 	Headless *HeadlessView `json:"headless"`
 	// the user's to-do list on its Home, oldest first (todo.go; never null)
 	Todos []TodoItem `json:"todos"`
@@ -216,7 +213,7 @@ type HeadlessWarning struct {
 	Kind    string   `json:"kind"`
 	Message string   `json:"message"`
 	Since   int64    `json:"since"`   // ms
-	Actions []string `json:"actions"` // what the Home offers: interrupt | clear | tui
+	Actions []string `json:"actions"` // what the Home offers: interrupt | clear
 }
 
 // LaunchProfile is a named, fixed way to start an agent.
@@ -354,8 +351,6 @@ type RawAgentSeqs struct {
 type ClientState struct {
 	*State
 	Orchestrators []OrchestratorView `json:"orchestrators"`
-	// the first running orchestrator's pane, for older clients
-	OrchestratorPaneID *string `json:"orchestratorPaneId"`
 	// the last check of Claude Code's headless mode; null when none has run
 	ClaudeCheck *ClaudeCheck `json:"claudeCheck"`
 	// what each worker is for (pane id → one line its orchestrator gave; purpose.go): never null
