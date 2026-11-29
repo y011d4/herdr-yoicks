@@ -45,3 +45,41 @@ Claude Code 2.1.322 の時点では `tree`、`du`、`fd`/`fdfind`、`lsof` は�
 
 orchestrator は、ペインを持たずに、ブリッジ自身の `claude -p` として動かすこともできます。
 [ヘッドレスの orchestrator](./headless) を参照してください。
+
+## Codex のワーカー {#codex}
+
+`codex` の起動プロファイル (`argv[0]` が `codex` のプロファイル) で起動したワーカーは、**Codex ホーム** のログインを使います。
+Codex ホームは `CODEX_HOME` で、既定は `~/.codex` です。
+これが 1 つだけだと、どの Home の Codex ワーカーも同じ ChatGPT のログインを使い、仕事のリポジトリのコードが個人のアカウントに送られます。
+そこで、Claude アカウントごとに Codex ホームを持たせます。`CLAUDE_CONFIG_DIR` と並べて設定した `CODEX_HOME` がそれです。
+
+- Home の `env` (`config.json`。絶対パスで、先頭の `~` は展開します)。ワーカーの新しいタブやワークスペースに渡します。
+- 起動先のディレクトリに効く direnv の `.envrc`。herdr は worktree に環境変数を渡せないので、新しい worktree にはここからしか渡りません。
+
+Home の設定があればそれを、無ければディレクトリの設定を使います。
+次の場合、Codex のワーカーは何も起動せずに断ります。
+
+- Home が既定の Claude アカウントではなく、どちらにも Codex ホームが無い。
+  このまま起動すると、だれも指定していないのに、既定のアカウントのログインである `~/.codex` で動きます。
+  それでも `~/.codex` を使うなら、`"CODEX_HOME": "~/.codex"` と書いて指定します。
+  既定のアカウントの Home は、設定が無ければこれまでどおり `~/.codex` を使います。
+- ディレクトリの `.envrc` が、Home のものとは別の Codex ホームを指定している。
+- 新しい worktree で起動するのに、そこの `.envrc` が Home の Codex ホームを指定していない、または読めない。
+
+起動したあとは、Claude アカウントと同じように、プロセスが実際に使っている Codex ホームを確認します。
+別のものなら、また止めます (新しい worktree は残します)。
+**Clear** は、元のエージェントの Codex ホームを引き継ぎます。
+Codex のワーカーをどの Home に並べるかは、ほかのエージェントと同じく `CLAUDE_CONFIG_DIR` で決まります。
+ほかの種類のワーカーの新しいタブにも、Home の `CODEX_HOME` を渡します (確認はしません)。ワーカーが自分で動かす `codex` (レビュー用のツールなど) も、そのログインで動きます。
+
+アカウントに Codex ホームを用意する手順です (`work` は例です)。
+
+```sh
+mkdir -p ~/.config/codex/work   # 無いディレクトリの CODEX_HOME を Codex は断る
+CODEX_HOME=~/.config/codex/work codex login                      # そのアカウントでログイン
+CODEX_HOME=~/.config/codex/work herdr integration install codex  # herdr の状態フック
+```
+
+そのうえで、Home の `env` に `CLAUDE_CONFIG_DIR` と並べて `"CODEX_HOME": "~/.config/codex/work"` を書き (ブリッジを再起動します)、
+そのアカウントのリポジトリに効く `.envrc` に `export CODEX_HOME=$HOME/.config/codex/work` を足して `direnv allow` します。
+新しい Codex ホームには `~/.codex/config.toml` の設定がありません。同じ設定にするならコピーします。

@@ -45,3 +45,43 @@ this boundary is about what each orchestrator, and so each account, sees.
 
 An orchestrator can also run without a pane, as the bridge's own `claude -p`: see
 [Headless orchestrators](./headless).
+
+## Codex workers {#codex}
+
+A worker started from a `codex` launch profile (any profile whose `argv[0]` is `codex`) logs in from
+its **Codex home**: `CODEX_HOME`, by default `~/.codex`. With one for all, every Home's Codex workers
+would share one ChatGPT login, and a work repository's code would go to a personal account. So each
+Claude account has its own Codex home, the `CODEX_HOME` set beside its `CLAUDE_CONFIG_DIR`:
+
+- in the Home's `env` (`config.json`; an absolute path, a leading `~` is expanded), which the
+  worker's new tab or workspace gets; or
+- in the direnv `.envrc` over the directory it starts in. A new worktree gets it only from there,
+  as herdr can't hand a worktree an environment.
+
+The Home's own wins, else the directory's. A Codex worker is refused, before anything starts, where:
+
+- the Home isn't on the default Claude account and neither sets a Codex home. Codex would then run
+  on `~/.codex`, the default account's login, without anyone having said so. To use that one
+  anyway, say so: `"CODEX_HOME": "~/.codex"`. A Home on the default account with none set uses
+  `~/.codex`, as before.
+- the directory's `.envrc` sets another Codex home than the Home's.
+- it would start in a new worktree and the `.envrc` there doesn't set the Home's, or can't be read.
+
+Once it is up, the Codex home its process runs on is checked, as its Claude account is: on another
+one it is stopped again (a new worktree is kept). **Clear** keeps the old agent's Codex home. Which
+Home lists a Codex worker still goes by its `CLAUDE_CONFIG_DIR`, as for any agent. A worker of
+another kind gets the Home's `CODEX_HOME` in its new tab as well, unchecked, so a `codex` it runs
+itself (a review tool's, say) is on that login too.
+
+To set one up for an account (`work` is an example):
+
+```sh
+mkdir -p ~/.config/codex/work   # Codex refuses a CODEX_HOME that doesn't exist
+CODEX_HOME=~/.config/codex/work codex login                      # that account's login
+CODEX_HOME=~/.config/codex/work herdr integration install codex  # herdr's status hooks
+```
+
+Then name it in the Home's `env` (`"CODEX_HOME": "~/.config/codex/work"`, beside its
+`CLAUDE_CONFIG_DIR`; restart the bridge) and in the `.envrc` that sets the account for its
+repositories (`export CODEX_HOME=$HOME/.config/codex/work`, then `direnv allow`). A new Codex home
+starts without your `~/.codex/config.toml`: copy it over for the same settings.

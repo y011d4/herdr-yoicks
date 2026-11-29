@@ -765,7 +765,7 @@ func (c cli) agentStart(args []string) int {
 	}
 	// agent.start waits for the agent to come up, and worktree.create runs git: allow time
 	profiles := func() map[string]LaunchProfile { return parseLaunchProfiles(readConfig()["launch_profiles"]) }
-	_, started, err := startOwnAgent(rpcWithin(60*time.Second), profiles, ownAccount(), name, opt)
+	_, started, err := startOwnAgent(rpcWithin(60*time.Second), profiles, ownAccount(), ownCodexHome(), name, opt)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -777,8 +777,9 @@ func (c cli) agentStart(args []string) int {
 // startOwnAgent starts agent name from launch profile opt["profile"] (default claude) in
 // dir opt["cwd"], or in a new worktree opt["worktree"] (from opt["base"] when set) of the
 // repo there, when that place is under account own (see agentStart): its pane, and where it started.
-// profiles is read only once the checks pass (the CLI reads config.json for it).
-func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, name string, opt map[string]string) (paneID, started string, err error) {
+// profiles is read only once the checks pass (the CLI reads config.json for it). A Codex one
+// runs on the account's Codex home (ownCodex: the caller's CODEX_HOME; codex_home.go).
+func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCodex, name string, opt map[string]string) (paneID, started string, err error) {
 	dir, _ := filepath.Abs(opt["cwd"])
 	profile, ok := opt["profile"]
 	if !ok {
@@ -820,6 +821,20 @@ func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, name 
 			return "", "", fmt.Errorf("refused: %s is not under this Claude account (its direnv CLAUDE_CONFIG_DIR differs%s)", p, why)
 		}
 	}
+	launch := profiles()
+	codexHome := "" // the Codex home a Codex worker must come up on
+	if argv := launch[profile].Argv; len(argv) > 0 && argv[0] == "codex" {
+		set, err := codexHomeFor(ownCodex, own == accountForConfigDir("", ""), places,
+			func(dir string) (string, bool) { return direnvVar(dir, "CODEX_HOME") }, in.Worktree != nil)
+		if err != nil {
+			return "", "", err
+		}
+		ownCodex, codexHome = set, codexHomeDir(set, "")
+	}
+	// any worker's new tab gets it: a codex it runs itself (a review tool's, say) is on that login too
+	if ownCodex != "" && in.Worktree == nil {
+		in.Env["CODEX_HOME"] = ownCodex
+	}
 
 	if in.Worktree == nil {
 		// the workspace already at this dir (a worktree checkout, or any pane launched there)
@@ -849,17 +864,20 @@ func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, name 
 			in.NewWorkspace = true
 		}
 	}
-	out, err := startAgent(rpc, profiles(), in, StartAgentOptions{
+	out, err := startAgent(rpc, launch, in, StartAgentOptions{
 		Verify: func(paneID string) error {
 			if err := waitForDetectedAgent(rpc, paneID); err != nil {
 				return err
 			}
-			theirs, err := paneAccount(rpc, paneID)
+			theirs, onCodex, err := paneHomes(rpc, paneID)
 			if err != nil {
 				return err
 			}
 			if theirs != own {
 				return errors.New("the agent came up under another Claude account")
+			}
+			if codexHome != "" && onCodex != codexHome {
+				return fmt.Errorf("the agent came up on another Codex home (%s) than this account's (%s)", firstNonEmpty(onCodex, "unknown"), codexHome)
 			}
 			return nil
 		},

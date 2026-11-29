@@ -47,6 +47,8 @@ herdr plugin config-dir y011d4.yoicks
   渡せないことです)。自分のエントリは上の組み込みのデフォルトに重ねられます (同じ名前ならその `argv` を
   上書きし、新しい名前は追加し、形の崩れたエントリは無視します)。たとえば
   `"claude-yolo": { "argv": ["claude", "--dangerously-skip-permissions"] }` のように別の起動方法を足せます。
+  `codex` のプロファイルのワーカーは、Home の Codex ホーム (その `env` の `CODEX_HOME`) で動きます。
+  [Codex のワーカー](../guide/orchestrators#codex) を参照してください。
 - `orchestrators` — あなたの **orchestrator** です。話しかける相手の Claude Code エージェントで、仕事を
   ほかのエージェントに渡し、結果を伝えます。各エントリは `{ "name", "label", "env" }` で、`label` はスマホでの
   表示名、`env` は起動するときの環境変数です。ふつうは `CLAUDE_CONFIG_DIR` で Claude アカウントを選びます

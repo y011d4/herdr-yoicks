@@ -15,7 +15,9 @@ touches anything outside the caller's Claude account (see
   repo (`<repo>-wt-<branch>`). herdr can't hand a worktree an environment, so the worktree's account
   must come from the directory: an `.envrc` above the repo (one per org dir, say) covers it. The
   started agent's account is checked; a mismatch stops it again. A new worktree is then kept,
-  since the agent may already have written to it. Once the agent exits (`/exit`, or on its own),
+  since the agent may already have written to it. A `codex` profile's worker also needs the
+  account's Codex home (the caller's `CODEX_HOME`, else the directory's `.envrc`): see
+  [Codex workers](../guide/orchestrators#codex). Once the agent exits (`/exit`, or on its own),
   the bridge closes the tab it opened for it (marked `YOICKS_WORKER=1` in that tab's shell), so
   finished workers leave no idle shells behind; a worktree's tab goes with `worktree remove`.
 - `worktree remove <checkout path>` — removes a finished worker's linked worktree and its branch,
