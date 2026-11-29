@@ -285,8 +285,9 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     showToast(stale ? 'Question changed' : `${what} failed`, stale ? 'It was answered or withdrawn before yours arrived.' : (err as Error).message);
   };
 
-  // the answers, or (one put off) its dismissal; sent, the panel waits (disabled) for the State to take the question away
-  async function submit(body: Record<string, unknown>, what = 'Answer'): Promise<void> {
+  // the answers, or (one put off) its dismissal; sent, the panel waits (disabled) for the State to take the question away.
+  // `tap`: the answer is a tap that was all of it (one question, a single choice), which has no Send to try again with
+  async function submit(body: Record<string, unknown>, what = 'Answer', tap = false): Promise<void> {
     busy.current = true;
     setSending(true);
     try {
@@ -297,10 +298,9 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
       if ((err as { code?: string }).code === 'stale_question') { // gone; any other refusal (one put off behind an open question, say) keeps the answers, to send again
         setStep(0);
         setDrafts(blank(pending.questions));
-      } else if (count === 1 && !q.multiSelect && !d.typing) {
-        // a tap that was the whole answer (one question, a single choice) and wasn't sent: it has no Send to try again
-        // with, so its option shows as not chosen again, for another tap
-        setDrafts(blank(pending.questions));
+      } else if (tap) {
+        // not sent: its option shows as not chosen again, for another tap (what its Type something. holds stays)
+        setDrafts((now) => now.map((x) => ({ ...x, picked: [] })));
       }
       failed(err, what);
     }
@@ -331,7 +331,7 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
   function advance(all: Draft[]): void {
     if (busy.current) return;
     setDrafts(all);
-    if (last) void submit({ answers: given(all) });
+    if (last) void submit({ answers: given(all) }, 'Answer', count === 1 && !q.multiSelect && !all[step].typing);
     else go(step + 1);
   }
 

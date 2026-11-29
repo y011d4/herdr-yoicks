@@ -542,6 +542,19 @@ describe("a headless orchestrator's Home", () => {
       assert.deepEqual([getToasts().map((t) => t.title), pressed(), nav()], [['Answer failed'], [false, false], '- | -']);
       await fire(() => opts()[1].click());
       assert.equal(posts('answer').length, 2, 'another tap sends it');
+      await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'internal', message: 'boom' } }, 500);
+      // the same for a tap made with Type something. open; what was typed there is kept
+      await fire(() => $('#headless-prompt-own').click());
+      await type(own(), 'a ripe one');
+      await fire(() => opts()[0].click());
+      assert.equal(posts('answer').length, 3);
+      await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'internal', message: 'boom' } }, 500);
+      assert.deepEqual([pressed(), nav()], [[false, false], '- | -']);
+      await fire(() => $('#headless-prompt-own').click());
+      assert.deepEqual([own().value, nav()], ['a ripe one', '- | Send'], 'a typed answer has its Send');
+      await fire(() => next().click());
+      await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'internal', message: 'boom' } }, 500);
+      assert.deepEqual([own().value, nav()], ['a ripe one', '- | Send'], 'and stays for it');
     });
 
     it('Back and the steps show each question as it was left, a typed answer too; a changed one is what is sent, all at the end', async () => {
