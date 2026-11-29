@@ -154,8 +154,11 @@ func jsParseInt(s string) int {
 	return n
 }
 
-func loadConfig() Config {
-	file := loadFileConfig()
+func loadConfig() Config { return configFrom(loadFileConfig()) }
+
+// configFrom is the configuration a config.json gives (file: its object, nil for none), with the
+// environment's overrides.
+func configFrom(file map[string]any) Config {
 	home := osHomedir()
 
 	fileHost, _ := file["host"].(string)

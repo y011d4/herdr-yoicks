@@ -48,6 +48,12 @@ func TestConfig(t *testing.T) {
 			old := logf
 			logf = func(format string, v ...any) { logged = append(logged, fmt.Sprintf(format, v...)) }
 			defer func() { logf = old }()
+			// what this bridge already told (another run of this test, in one process)
+			modeMu.Lock()
+			told := modeTold
+			modeTold = map[string]bool{}
+			modeMu.Unlock()
+			defer func() { modeMu.Lock(); modeTold = told; modeMu.Unlock() }()
 			eq(t, parseOrchestrators(fromJSON(t, `[{"name": "h", "mode": "headless"}, {"name": "t", "mode": "tui"}, {"name": "n"}]`), home, data),
 				[]OrchestratorDef{
 					{Name: "h", Label: "h", Dir: data + "/orchestrators/h", Env: map[string]string{}},
@@ -55,6 +61,9 @@ func TestConfig(t *testing.T) {
 					{Name: "n", Label: "n", Dir: data + "/orchestrators/n", Env: map[string]string{}},
 				})
 			eq(t, logged, []string{`[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Home does`})
+			// read again (the bridge reads the file each minute): told once per bridge
+			parseOrchestrators(fromJSON(t, `[{"name": "t", "mode": "tui"}]`), home, data)
+			eq(t, len(logged), 1)
 		})
 
 		t.Run("drops malformed entries and repeated names", func(t *testing.T) {

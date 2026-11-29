@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { act } from 'react';
 import { getToken, setToken } from '../src/api.ts';
 import { clearToasts, getToasts } from '../src/notify.ts';
-import { setAppState, store } from '../src/store.ts';
+import { emit, setAppState, store } from '../src/store.ts';
 import type { AppState, ConfigResponse } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
 import { Settings } from '../src/ui/Settings.tsx';
@@ -77,11 +77,19 @@ describe('Settings', () => {
       await unmount();
     });
 
-    it('a failed read says so in place of the sections', async () => {
+    it('a failed read says so in place of the sections, and is made again once the app\'s link is back', async () => {
       setAppState(withStale([]));
+      store.wsConnected = false;
       const { container, unmount } = await render(<Settings onSignedOut={() => {}} />);
       await answer('GET /api/config', { error: { code: 'error', message: 'boom' } }, 500);
       assert.equal(value(container, 'config.json'), 'boom');
+      // the bridge's own link to herdr coming back isn't it
+      await fire(() => setAppState(withStale([], (s) => { s.connected = !s.connected; })));
+      assert.equal(reqs.filter((q) => !q.answered).length, 0);
+      await fire(() => { store.wsConnected = true; emit(); });
+      await answer('GET /api/config', recorded);
+      assert.ok(section(container, 'Homes'));
+      store.wsConnected = false;
       await unmount();
     });
 
@@ -96,6 +104,14 @@ describe('Settings', () => {
       await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
       await answer('POST /api/bridge/restart', { ok: true });
       assert.deepEqual(getToasts().map((t) => t.title), ['Restarting the bridge']);
+      // one restart at a time: the button is off until the link has dropped and come back
+      const button = () => container.querySelector<HTMLButtonElement>('#btn-restart-bridge')!;
+      assert.ok(button().disabled && button().textContent === 'Restarting\u2026');
+      await fire(() => { store.wsConnected = false; emit(); });
+      assert.ok(button().disabled, 'still on its way');
+      await fire(() => { store.wsConnected = true; emit(); });
+      await answer('GET /api/config', recorded); // read again over the new link
+      assert.ok(!button().disabled && button().textContent === 'Restart the bridge\u2026', 'back, with something still to take up: it can be asked again');
       // back, with nothing left to take up: the banner goes and the config is read again
       await fire(() => setAppState(withStale([])));
       assert.equal(container.querySelector('#config-stale'), null);

@@ -142,6 +142,12 @@ func Serve(web fs.FS, rules string) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), max(500*time.Millisecond, 3*time.Second-time.Since(began)))
 	defer cancel()
 	_ = hs.Shutdown(shutdownCtx) // whatever is still open then is cut off
+	// a stop asked for while it was ending for the restart (yoicks stop, right after) wins: the
+	// signal went to this image, and the next one would know nothing of it
+	if again && ctx.Err() != nil {
+		fmt.Println("[yoicks] stopped instead of restarting: a stop was asked for meanwhile")
+		return nil
+	}
 	if again {
 		// in the same process: its pid (the pid file's), its log and its environment (herdr's
 		// plugin dirs among it) stay. The orchestrators that ran are resumed, as after any restart.

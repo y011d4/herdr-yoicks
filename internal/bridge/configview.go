@@ -6,6 +6,7 @@ package bridge
 // on a SIGTERM and runs itself again in the same process.
 
 import (
+	"encoding/json"
 	"errors"
 	"io/fs"
 	"maps"
@@ -94,37 +95,46 @@ func restartKeys(running, disk Config) []string {
 	return keys
 }
 
-// configFileState is what stands in the way of editing config.json ("" = nothing), and whether
-// the bridge could read it as JSON (a file that isn't there reads as an empty one).
-func configFileState(path string) (problem string, readable bool) {
+// diskConfig is config.json in one read, so that all of an answer speaks of the same file: its
+// object (nil: none, or one the bridge can't read), its rev ("" unless the app can save over it),
+// what stands in the way of editing it from the app ("" = nothing), and whether the bridge could
+// read it (a file that isn't there reads as an empty one). Read through a link, as the bridge reads
+// it at its start.
+func diskConfig(path string) (file map[string]any, rev, problem string, readable bool) {
 	if path == "" {
-		return "the bridge runs without a config dir (HERDR_PLUGIN_CONFIG_DIR)", true
+		return nil, "", "the bridge runs without a config dir (HERDR_PLUGIN_CONFIG_DIR)", true
 	}
-	info, err := os.Lstat(path)
+	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
-		return "", true
+		return nil, "", "", true
 	}
 	if err != nil {
-		return "config.json can't be read: " + err.Error(), false
+		return nil, "", "config.json can't be read: " + err.Error(), false
 	}
-	if _, ok := readFileConfig(path); !ok {
-		return "config.json isn't a JSON object: the bridge would start on its defaults. Fix it at the PC", false
+	if json.Unmarshal(b, &file) != nil || file == nil {
+		return nil, "", "config.json isn't a JSON object: the bridge would start on its defaults. Fix it at the PC", false
 	}
-	if !info.Mode().IsRegular() {
-		return "config.json isn't a regular file (a symlink?): edit it where it lives", true
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+		return file, "", "config.json isn't a regular file (a symlink?): edit it where it lives", true
 	}
-	return "", true
+	return file, textRev(b), "", true
 }
 
-// checkConfig looks at config.json again: the keys the running bridge hasn't taken up (none while
-// the file can't be read: there is nothing to take up).
-func (s *server) checkConfig() []string {
+// stale notes the keys the running bridge hasn't taken up of a config.json as read (none while the
+// file can't be read: there is nothing to take up).
+func (s *server) stale(file map[string]any, readable bool) []string {
 	keys := []string{}
-	if _, readable := configFileState(s.cfg.File); readable {
-		keys = restartKeys(s.cfg, loadConfig())
+	if readable {
+		keys = restartKeys(s.cfg, configFrom(file))
 	}
 	s.configStale.Store(&keys)
 	return keys
+}
+
+// checkConfig looks at config.json again (each minute).
+func (s *server) checkConfig() []string {
+	file, _, _, readable := diskConfig(s.cfg.File)
+	return s.stale(file, readable)
 }
 
 // abbrevHome is path with the home dir as ~.
@@ -138,11 +148,9 @@ func abbrevHome(path, home string) string {
 // configView reads config.json for the app.
 func (s *server) configView() ConfigView {
 	home := osHomedir()
-	file, _ := readFileConfig(s.cfg.File)
-	disk := loadConfig()
-	problem, _ := configFileState(s.cfg.File)
-	_, rev, _ := readText(s.cfg.File)
-	v := ConfigView{Rev: rev, Problem: problem, RestartNeeded: s.checkConfig(),
+	file, rev, problem, readable := diskConfig(s.cfg.File)
+	disk := configFrom(file)
+	v := ConfigView{Rev: rev, Problem: problem, RestartNeeded: s.stale(file, readable),
 		Listen:  ConfigListen{Host: s.cfg.Host, Port: s.cfg.Port, HostFrom: "default", PortFrom: "default"},
 		PRWatch: file["pr_watch"] == true, Canary: file["canary"] != false,
 		Orchestrators: []ConfigHome{}, LaunchProfiles: []ConfigProfile{}}
@@ -212,8 +220,8 @@ func (s *server) configView() ConfigView {
 // on its defaults), a host or port that changed (the phone's way in goes through the old one), a
 // binary that is gone.
 func (s *server) restartRoute(w http.ResponseWriter) {
-	problem, readable := configFileState(s.cfg.File)
-	disk := loadConfig()
+	file, _, problem, readable := diskConfig(s.cfg.File)
+	disk := configFrom(file)
 	switch {
 	case s.restart == nil:
 		jsonError(w, http.StatusNotImplemented, "error", "this bridge can't restart itself")

@@ -35,23 +35,34 @@ export function claudeCheckText(c: ClaudeCheck | null, now: number): string {
 // config.json's keys as the app names what they set
 const KEY_NAMES: Record<string, string> = { host: 'the host', port: 'the port', notify_url: 'ntfy', pr_watch: 'the PR watch', orchestrators: 'the Homes', launch_profiles: 'the launch profiles' };
 
-/** The bridge runs itself again (POST /api/bridge/restart), after a word on what that cuts: it takes config.json up. */
-async function restartBridge(state: AppState | null): Promise<void> {
+/** The bridge runs itself again (POST /api/bridge/restart), after a word on what that cuts: it takes config.json up.
+ *  true once the bridge said yes. */
+async function restartBridge(state: AppState | null): Promise<boolean> {
   const busy = (state?.orchestrators ?? []).filter((o) => o.headless.status === 'working' || o.headless.status === 'blocked').map(orchestratorLabel);
   const cut = busy.length ? `${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} in the middle of a turn: it is cut short, and told so. ` : '';
-  if (!(await confirmModal('Restart the bridge?', `${cut}The Homes that run are resumed on their sessions. The app reconnects in a few seconds.`, 'Restart', busy.length > 0))) return;
+  if (!(await confirmModal('Restart the bridge?', `${cut}The Homes that run are resumed on their sessions. The app reconnects in a few seconds.`, 'Restart', busy.length > 0))) return false;
   try {
     await apiPost('/api/bridge/restart');
     showToast('Restarting the bridge', 'The app reconnects in a few seconds');
+    return true;
   } catch (err) {
     showToast('Could not restart the bridge', (err as Error).message);
+    return false;
   }
 }
+
+/** The app's own link to the bridge (the State's `connected` is the bridge's to herdr). */
+const useLink = (): boolean => useSyncExternalStore(subscribe, () => store.wsConnected);
 
 /** What config.json has that the running bridge hasn't taken up (the State's configStale), and its restart; a
  *  changed host or port is the PC's to restart: the phone's way in goes through the old one. */
 function ConfigStale({ state }: { state: AppState | null }) {
   const keys = state?.configStale ?? [];
+  // a restart is on its way: no second one (it would cut the Homes just resumed) until the link has dropped and come
+  // back, when the State says what is still to take up
+  const [asked, setAsked] = useState(false);
+  const link = useLink();
+  useEffect(() => { if (!link) return () => setAsked(false); }, [link]);
   if (!keys.length) return null;
   const listen = keys.includes('host') || keys.includes('port');
   return (
@@ -59,23 +70,25 @@ function ConfigStale({ state }: { state: AppState | null }) {
       <Text fz={14}>{`config.json changed: ${keys.map((k) => KEY_NAMES[k] ?? k).join(', ')}. The bridge takes it up when it restarts.`}</Text>
       {listen
         ? <Text fz={13} c="dimmed" mt={6}>The host or port changed: restart it at the PC.</Text>
-        : <Button id="btn-restart-bridge" variant="default" mt={10} h={36} fz={13} onClick={() => { void restartBridge(state); }}>Restart the bridge&hellip;</Button>}
+        : <Button id="btn-restart-bridge" variant="default" mt={10} h={36} fz={13} disabled={asked}
+          onClick={() => { void restartBridge(state).then((yes) => { if (yes) setAsked(true); }); }}>{asked ? 'Restarting\u2026' : 'Restart the bridge\u2026'}</Button>}
     </Paper>
   );
 }
 
 /** config.json as the bridge reads it (GET /api/config; read again when what waits for a restart changes, and once
- *  the link is back): the Homes, what the bridge does for all of them, how it is reached, the launch profiles. */
+ *  the app's link to the bridge is back): the Homes, what the bridge does for all of them, how it is reached, the
+ *  launch profiles. */
 function Config({ state }: { state: AppState | null }) {
   const [config, setConfig] = useState<ConfigResponse | null>(null);
   const [error, setError] = useState('');
   const stale = (state?.configStale ?? []).join();
-  const connected = !!state?.connected;
+  const link = useLink();
   useEffect(() => {
     let gone = false;
     apiGet<ConfigResponse>('/api/config').then((c) => { if (!gone) { setConfig(c); setError(''); } }, (err: Error) => { if (!gone) setError(err.message); });
     return () => { gone = true; };
-  }, [stale, connected]);
+  }, [stale, link]);
   if (!config) return error ? <Section title="Bridge"><Row label="config.json" value={error} /></Section> : null;
   const { listen } = config;
   const from = [listen.hostFrom === 'env' ? 'host' : '', listen.portFrom === 'env' ? 'port' : ''].filter(Boolean).join(' and ');
