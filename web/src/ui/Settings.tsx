@@ -87,8 +87,9 @@ const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/; // a new one's: a word
  *  at its restart. */
 function LaunchProfiles({ profiles, rev, locked, onSave }:
   { profiles: Profile[]; rev: string; locked: boolean; onSave: (changes: Record<string, string[] | null>, rev: string) => Promise<SaveResult> }) {
-  // the editor on show: the profile's name (null: one more) and the file's rev as it opened
-  const [open, setOpen] = useState<{ name: string | null; rev: string } | null>(null);
+  // the editor on show: the profile's name (null: one more), the file's rev as it opened, and whether its command as it
+  // opened is one a line per argument shows (not an empty argument, nor one over several lines): its field holds that
+  const [open, setOpen] = useState<{ name: string | null; rev: string; shown: boolean } | null>(null);
   const [errors, setErrors] = useState<{ name?: string; argv?: string; save?: string }>({});
   const [busy, setBusy] = useState(false);
   const name = useRef<HTMLInputElement>(null);
@@ -123,12 +124,14 @@ function LaunchProfiles({ profiles, rev, locked, onSave }:
       builtin ? `Its command is ${p.name} again once the bridge restarts.` : 'A worker started with it runs on. It goes once the bridge restarts.',
       builtin ? 'Put back' : 'Take out', !builtin)) void send({ [p.name]: null });
   };
-  const edit = (p: string | null): void => { setErrors({}); setOpen({ name: p, rev }); };
+  const edit = (p: Profile | null): void => {
+    setErrors({});
+    setOpen({ name: p?.name ?? null, rev, shown: !p || p.argv.every((a) => a !== '' && !/[\r\n]/.test(a)) });
+  };
   const off = busy || locked;
   const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 10 } as const;
   const editor = (p: Profile | null) => {
-    // an argument a line can't show (empty, or over several lines): saved from here, it would change unseen
-    const shown = !p || p.argv.every((a) => a !== '' && !a.includes('\n'));
+    const shown = open!.shown; // else, saved from here, its command would change unseen
     return (
       <div className="settings-row border-b border-(--color-border) bg-(--color-bg) px-4 py-3 last:border-b-0" data-profile-editor={p?.name} data-profile-new={p ? undefined : ''}>
         {!p && <TextInput ref={name} label="Name" description="What agent_start and --profile name it by: it can't be changed later" placeholder="claude-sonnet"
@@ -160,7 +163,7 @@ function LaunchProfiles({ profiles, rev, locked, onSave }:
               <Text className="settings-row-label" fz={15}>{p.name}</Text>
               <Text className="settings-row-value wrap-anywhere" fz={13} c="dimmed" ff="monospace">{p.argv.join(' ')}</Text>
             </div>
-            {open?.name !== p.name && <Button variant="default" h={32} px={12} fz={13} disabled={off} onClick={() => edit(p.name)} data-action="profile-edit">Edit</Button>}
+            {open?.name !== p.name && <Button variant="default" h={32} px={12} fz={13} disabled={off} onClick={() => edit(p)} data-action="profile-edit">Edit</Button>}
           </Group>
           {open?.name === p.name && editor(p)}
         </Fragment>

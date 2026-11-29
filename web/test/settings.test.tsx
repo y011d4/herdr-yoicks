@@ -363,10 +363,19 @@ describe('Settings', () => {
         assert.ok(!container.querySelector(add) && value(container, 'my-tool') === 'gemini --yolo');
         // a command the field can't show (an argument over two lines, set in the file): not saved from here, taken out still
         await fire(() => setAppState(withStale(['launch_profiles'])));
-        await reread([...recorded.launchProfiles, { name: 'odd', argv: ['claude', '--append-system-prompt', 'one\ntwo'], builtin: false }], 'r6');
+        await reread([...recorded.launchProfiles, { name: 'odd', argv: ['claude', '--append-system-prompt', 'one\ntwo'], builtin: false }, { name: 'cr', argv: ['claude', 'a\rb'], builtin: false }], 'r6');
         await tap('[data-profile="odd"] [data-action=profile-edit]');
         assert.ok($(`${ed('odd')} [data-field=profile-unshown]`) && $<HTMLButtonElement>(`${ed('odd')} [data-action=profile-save]`).disabled
           && !$<HTMLButtonElement>(`${ed('odd')} [data-action=profile-remove]`).disabled);
+        // …however the file changes meanwhile: the field still holds the command as it opened
+        await fire(() => setAppState(withStale(['launch_profiles', 'pr_watch'])));
+        await reread([...recorded.launchProfiles, { name: 'odd', argv: ['claude'], builtin: false }], 'r7');
+        assert.ok($<HTMLButtonElement>(`${ed('odd')} [data-action=profile-save]`).disabled);
+        await tap(`${ed('odd')} [data-action=profile-cancel]`);
+        await fire(() => setAppState(withStale(['launch_profiles'])));
+        await reread([...recorded.launchProfiles, { name: 'cr', argv: ['claude', 'a\rb'], builtin: false }], 'r8');
+        await tap('[data-profile="cr"] [data-action=profile-edit]'); // a carriage return is a line's end to the field
+        assert.ok($(`${ed('cr')} [data-field=profile-unshown]`) && $<HTMLButtonElement>(`${ed('cr')} [data-action=profile-save]`).disabled);
         await unmount();
       });
 

@@ -195,10 +195,10 @@ const maxArgs = 64
 // an empty one, and the form makes none: what the app can't show, it refuses rather than drops).
 func profileEditError(name string, argv *[]string) string {
 	switch {
-	case !printable(name): // it goes into the log and the PC's notification
-		return "a profile's name: one line"
 	case argv == nil: // taken out, whatever the file named it
 		return ""
+	case !printable(name):
+		return "a profile's name: one line"
 	case name == "__proto__" || name == "constructor" || name == "prototype": // parseLaunchProfiles skips these
 		return "a profile's name: " + strconv.Quote(name) + " is never read"
 	case len(*argv) == 0 || len(*argv) > maxArgs:
@@ -420,10 +420,14 @@ func (e ConfigEdit) notes() []string {
 	if len(e.LaunchProfiles) > 0 {
 		var parts []string
 		for _, name := range slices.Sorted(maps.Keys(e.LaunchProfiles)) {
+			shown := name
+			if !printable(name) { // one the file has, taken out: the log and the notification get it quoted
+				shown = strconv.Quote(name)
+			}
 			if e.LaunchProfiles[name] == nil {
-				parts = append(parts, name+" taken out")
+				parts = append(parts, shown+" taken out")
 			} else {
-				parts = append(parts, name+" set")
+				parts = append(parts, shown+" set")
 			}
 		}
 		notes = append(notes, "launch profiles: "+strings.Join(parts, ", "))

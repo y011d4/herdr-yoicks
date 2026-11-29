@@ -433,8 +433,7 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 	set := func(changes string) string { return `{"baseRev": "x", "launchProfiles": ` + changes + `}` }
 
 	for body, want := range map[string]string{
-		set(`{"two\nlines": null}`):                                 "launchProfiles: a profile's name: one line",
-		set(`{"two\nlines": ["claude"]}`):                           "a profile's name: one line",
+		set(`{"two\nlines": ["claude"]}`):                           "launchProfiles: a profile's name: one line",
 		set(`{"constructor": ["claude"]}`):                          `constructor\" is never read`,
 		set(`{"x": []}`):                                            "x: a command",
 		set(`{"x": ["claude"` + strings.Repeat(`, "a"`, 64) + `]}`): "at most 64 arguments",
@@ -455,7 +454,7 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 	}
 
 	status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "launchProfiles": {"claude-sonnet": ["claude", "--model", "sonnet[1m]"], "codex": null,
-		"my-tool": ["gemini", "--yolo"], "not.there": null, "claude": ["claude"], "a long name with spaces, as a file may have": ["claude"]}}`)
+		"my-tool": ["gemini", "--yolo"], "not.there": null, "tab\tname": null, "claude": ["claude"], "a long name with spaces, as a file may have": ["claude"]}}`)
 	if status != 200 {
 		t.Fatalf("the profiles: %d %s", status, out)
 	}
@@ -487,7 +486,7 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 	}
 	// said at the PC and in the log by the profiles' names
 	b.srv.bg.Wait()
-	const note = "launch_profiles (launch profiles: a long name with spaces, as a file may have set, claude set, claude-sonnet set, codex taken out, my-tool set, not.there taken out)"
+	const note = "launch_profiles (launch profiles: a long name with spaces, as a file may have set, claude set, claude-sonnet set, codex taken out, my-tool set, not.there taken out, \"tab\\tname\" taken out)"
 	if shown := b.world.Notifications(); len(shown) != 1 || shown[0]["body"] != note+" (takes effect when the bridge restarts)" {
 		t.Errorf("told at the PC: %v", shown)
 	}
