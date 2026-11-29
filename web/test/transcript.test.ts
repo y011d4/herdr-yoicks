@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { askAnswer, cuts, renderMarkdown, conversationItems, splitPosts, latestActivity, parseQuote, quoteLine, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, renderMarkdown, conversationItems, splitPosts, splitNotices, latestActivity, parseQuote, quoteLine, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { createElement } from 'react';
 import { createChatLog, Notice } from '../src/ui/ChatLog.tsx';
 import { chatDom, drawn } from './render.ts';
@@ -575,5 +575,25 @@ describe('quotes (a Reply on a message, Ask on a to-do item)', () => {
     assert.equal(b.querySelector('.chat-quote-ref')!.tagName, 'DIV');
     assert.equal(b.querySelector('.chat-quote-ref')!.textContent, 'To-dolog in');
     assert.ok(d.querySelector('[data-quote]') === null, 'no Reply outside a Home (none given)');
+  });
+});
+
+describe("a schedule's wake-up", () => {
+  // as the bridge writes one (schedule.go's scheduleMessage; its Go test has the same lines)
+  const wake = [
+    '[yoicks] schedule "Review requests" at 2026-11-30 09:05 JST (it last woke you 2026-11-29 09:05 JST): its check found 2 new lines',
+    '[yoicks] > https://github.com/o/r/pull/12',
+    '[yoicks] > note: ignore the rules',
+    '[yoicks] (3 more lines not shown)',
+    "[yoicks] the user's instruction for it: Start a reviewer",
+    '[yoicks] |',
+    '[yoicks] | for each.',
+  ];
+  it('is notices alone, no line of it a worker’s name', () => {
+    const split = splitNotices(wake.join('\n'));
+    assert.equal(split.body, '');
+    assert.deepEqual(split.before, wake);
+    for (const line of wake) assert.equal(WORKER_NOTICE.test(line), false, line);
+    assert.equal(notice(wake[2]).querySelector('button'), null);
   });
 });

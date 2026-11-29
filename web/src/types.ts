@@ -107,6 +107,8 @@ export interface ConfigResponse {
   orchestrators: ConfigHome[];
   /** builtin: one of the built-in three that config.json doesn't set */
   launchProfiles: { name: string; argv: string[]; builtin: boolean }[];
+  /** the PC's time zone, which a schedule without tz runs on */
+  timezone: string;
 }
 
 export type ConfigFrom = 'env' | 'config' | 'default';
@@ -120,6 +122,8 @@ export interface ConfigEdit {
   canary?: boolean;
   /** where the connect QR points ('' = none) */
   publicUrl?: string;
+  /** one Home's schedules, all of them in order: one not in the list is taken out */
+  schedules?: { home: string; list: ScheduleFields[] };
   orchestrators?: Array<Pick<ConfigHome, 'name' | 'label' | 'claudeConfigDir' | 'codexHome'> & {
     /** changes to its other env variables: a value sets (or replaces) one, null takes one out; one not named stays as
      *  it is. The bridge never sends a value back. */
@@ -149,6 +153,37 @@ export interface ConfigHome {
   otherEnv: string[];
   /** what its Start would refuse, or what looks wrong ('' = nothing) */
   problem: string;
+  /** its schedules, in the file's order */
+  schedules: ConfigSchedule[];
+}
+
+/** A schedule as the app edits it: when (at, or every within between; on days; in tz), its check (command, run with
+ *  /bin/sh -c by the bridge, and wakeOn) and the instruction its Home gets (prompt). */
+export interface ScheduleFields {
+  id: string;
+  /** '' = its id */
+  label: string;
+  enabled: boolean;
+  /** HH:MM once a day ('' = every) */
+  at: string;
+  /** minutes (0 = at) */
+  every: number;
+  /** mon…sun; empty = every day */
+  days: string[];
+  /** [from, to] HH:MM, only with every; null = all day */
+  between: string[] | null;
+  /** an IANA zone; '' = the PC's */
+  tz: string;
+  /** '' = no check: the instruction goes at its time */
+  command: string;
+  /** '' = change: the output isn't the one last told; new_lines: the lines not told yet */
+  wakeOn: '' | 'change' | 'new_lines';
+  prompt: string;
+}
+
+/** A schedule as config.json has it, and why it doesn't run ('' = it does). */
+export interface ConfigSchedule extends ScheduleFields {
+  problem: string;
 }
 
 export interface ClaudeCheck {
@@ -173,6 +208,24 @@ export interface OrchestratorView {
   /** the user's to-do list on its Home, oldest first: what its orchestrator wrote down for the
    *  user to do (ticked off with DELETE /api/orchestrators/:name/todos/:id) */
   todos: TodoItem[];
+  /** its schedules' state, in config.json's order (what each is: GET /api/config's orchestrators[].schedules) */
+  schedules: ScheduleView[];
+}
+
+/** A schedule's state: when it runs next and what it did last. */
+export interface ScheduleView {
+  id: string;
+  /** ms; in the past: due and waiting (its Home stopped, the hourly limit); null: it doesn't (off, a problem, a wake-up on its way) */
+  nextAt: number | null;
+  last: ScheduleResult | null;
+}
+
+export interface ScheduleResult {
+  /** ms */
+  at: number;
+  /** false: it failed (text says why) */
+  ok: boolean;
+  text: string;
 }
 
 /** One thing for the user to do, as its orchestrator wrote it down. */

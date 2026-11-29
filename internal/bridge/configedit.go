@@ -119,6 +119,13 @@ type ConfigEdit struct {
 	// changes to launch_profiles, by name: an argv sets (or replaces) one, null takes it out of the file (a built-in
 	// one is then its own again); one not named stays
 	LaunchProfiles map[string]*[]string `json:"launchProfiles"`
+	// one Home's schedules, all of them in order: one not in the list is taken out
+	Schedules *SchedulesEdit `json:"schedules"`
+}
+
+type SchedulesEdit struct {
+	Home string           `json:"home"`
+	List []ScheduleFields `json:"list"`
 }
 
 type HomeEdit struct {
@@ -231,6 +238,24 @@ func (e ConfigEdit) check() string {
 	for _, name := range slices.Sorted(maps.Keys(e.LaunchProfiles)) {
 		if why := profileEditError(name, e.LaunchProfiles[name]); why != "" {
 			return "launchProfiles: " + why
+		}
+	}
+	if e.Schedules != nil {
+		if !orchestratorNameRE.MatchString(e.Schedules.Home) {
+			return "schedules.home: a Home's name"
+		}
+		if len(e.Schedules.List) > maxSchedules {
+			return fmt.Sprintf("schedules.list: at most %d schedules per Home", maxSchedules)
+		}
+		ids := map[string]bool{}
+		for i, f := range e.Schedules.List {
+			if _, why := f.check(); why != "" {
+				return fmt.Sprintf("schedules.list[%d].%s", i, why)
+			}
+			if ids[f.ID] {
+				return fmt.Sprintf("schedules.list[%d].id: %s is there twice", i, f.ID)
+			}
+			ids[f.ID] = true
 		}
 	}
 	if e.Orchestrators == nil {
@@ -392,6 +417,95 @@ func (e ConfigEdit) apply(top *jsonObject, home string) {
 
 func must[T any](v T, _ error) T { return v }
 
+// applySchedules writes a Home's schedules into the file's object, each where the file has it by id, with
+// what the app doesn't set left as written; what it did, by id, for the log and the PC (never a command
+// or a prompt: workers read the log), or why it can't (the Home isn't in the file).
+func (se SchedulesEdit) apply(top *jsonObject) (note, problem string) {
+	var raws []json.RawMessage
+	if raw, ok := top.get("orchestrators"); ok {
+		json.Unmarshal(raw, &raws)
+	}
+	at, usable := -1, false
+	var entry jsonObject
+	for i, raw := range raws { // as parseOrchestrators picks an entry: the first of a usable name
+		obj, err := parseObject(raw)
+		var name string
+		if nameRaw, ok := obj.get("name"); err == nil && ok {
+			json.Unmarshal(nameRaw, &name)
+		}
+		if err != nil || !orchestratorNameRE.MatchString(name) {
+			continue
+		}
+		usable = true
+		if name == se.Home && at < 0 {
+			at, entry = i, obj
+		}
+	}
+	if at < 0 {
+		if usable || se.Home != "default" { // with no Home in the file, the bridge's is default: its entry is made
+			return "", se.Home + " isn't in config.json's orchestrators"
+		}
+		entry = jsonObject{}
+		entry.set("name", "default")
+		raws = append(raws, nil)
+		at = len(raws) - 1
+	}
+	old := map[string]jsonObject{}
+	if raw, ok := entry.get("schedules"); ok {
+		var list []json.RawMessage
+		json.Unmarshal(raw, &list)
+		for _, raw := range list {
+			obj, err := parseObject(raw)
+			var id string
+			if idRaw, ok := obj.get("id"); err == nil && ok && json.Unmarshal(idRaw, &id) == nil && old[id] == nil {
+				old[id] = obj
+			}
+		}
+	}
+	list, ids := []any{}, []string{}
+	for _, f := range se.List {
+		obj, known := old[f.ID]
+		var wasCommand string
+		if raw, ok := obj.get("command"); ok {
+			json.Unmarshal(raw, &wasCommand)
+		}
+		if !known {
+			obj = jsonObject{}
+			obj.set("id", f.ID)
+		}
+		put := func(key string, keep bool, v any) {
+			if keep {
+				obj.set(key, v)
+			} else {
+				obj.del(key)
+			}
+		}
+		put("label", f.Label != "", f.Label)
+		put("enabled", !f.Enabled, false) // on is the key's absence
+		put("at", f.At != "", f.At)
+		put("every", f.Every != 0, f.Every)
+		put("days", len(f.Days) > 0, f.Days)
+		put("between", f.Between != nil, f.Between)
+		put("tz", f.TZ != "", f.TZ)
+		put("command", f.Command != "", f.Command)
+		put("wake_on", f.WakeOn != "", f.WakeOn)
+		obj.set("prompt", f.Prompt)
+		id := f.ID
+		if f.Command != strings.TrimSpace(wasCommand) && f.Command != "" {
+			id += " (its command set)" // said at the PC: the bridge runs it from the next minute
+		}
+		list, ids = append(list, obj), append(ids, id)
+	}
+	if len(list) == 0 {
+		entry.del("schedules")
+	} else {
+		entry.set("schedules", list)
+	}
+	raws[at] = must(entry.MarshalJSON())
+	top.set("orchestrators", raws)
+	return se.Home + "'s schedules: " + firstNonEmpty(strings.Join(ids, ", "), "none"), ""
+}
+
 // keys is what the edit changes, as config.json names it.
 func (e ConfigEdit) keys() []string {
 	var keys []string
@@ -409,6 +523,9 @@ func (e ConfigEdit) keys() []string {
 	}
 	if len(e.LaunchProfiles) > 0 {
 		keys = append(keys, "launch_profiles")
+	}
+	if e.Schedules != nil {
+		keys = append(keys, "schedules")
 	}
 	return keys
 }
@@ -470,12 +587,17 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields() // a key the form doesn't have (host, port, notify_url…) is no edit
 	if err := dec.Decode(&body); err != nil || body.BaseRev == nil {
-		jsonError(w, http.StatusBadRequest, "invalid_params", "baseRev, and prWatch, canary, publicUrl, orchestrators or launchProfiles (no other key can be set from the app)")
+		jsonError(w, http.StatusBadRequest, "invalid_params", "baseRev, and prWatch, canary, publicUrl, orchestrators, launchProfiles or schedules (no other key can be set from the app)")
 		return
 	}
 	edit := body.ConfigEdit
+	if edit.Schedules != nil { // as the bridge reads a command (schedule.go)
+		for i := range edit.Schedules.List {
+			edit.Schedules.List[i].Command = strings.TrimSpace(edit.Schedules.List[i].Command)
+		}
+	}
 	if len(edit.keys()) == 0 {
-		jsonError(w, http.StatusBadRequest, "invalid_params", "nothing to change: prWatch, canary, publicUrl, orchestrators or launchProfiles")
+		jsonError(w, http.StatusBadRequest, "invalid_params", "nothing to change: prWatch, canary, publicUrl, orchestrators, launchProfiles or schedules")
 		return
 	}
 	if why := edit.check(); why != "" {
@@ -513,6 +635,14 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	edit.apply(&top, osHomedir())
+	var scheduleNote string
+	if edit.Schedules != nil {
+		var problem string
+		if scheduleNote, problem = edit.Schedules.apply(&top); problem != "" {
+			jsonError(w, http.StatusConflict, "not_found", problem)
+			return
+		}
+	}
 	var out bytes.Buffer
 	raw, _ := top.MarshalJSON()
 	if err := json.Indent(&out, raw, "", "  "); err != nil {
@@ -543,7 +673,11 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keys := strings.Join(edit.keys(), ", ")
-	if notes := edit.notes(); len(notes) > 0 {
+	notes := edit.notes()
+	if scheduleNote != "" {
+		notes = append(notes, scheduleNote)
+	}
+	if len(notes) > 0 {
 		keys += " (" + strings.Join(notes, "; ") + ")"
 	}
 	logf("[config] saved from the web UI: %s", keys) // the keys, the env variables' and the profiles' names, never a value
@@ -565,6 +699,9 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		s.bg.Go(func() {
 			s.rpc("notification.show", map[string]any{"title": "yoicks: config.json changed from the app", "body": body, "sound": "none"})
 		})
+	}
+	if edit.Schedules != nil { // a new check's baseline at once, and the State's next times
+		s.lookSoon()
 	}
 	s.broadcastState()
 	jsonOK(w, okWith(configSaved{Rev: textRev(out.Bytes()), RestartNeeded: stale}))

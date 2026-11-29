@@ -71,8 +71,10 @@ func contractState() ClientState {
 		return &HeadlessView{Status: status, CompletionSeq: seq, Deferred: []HeadlessPending{}, Warnings: []HeadlessWarning{}, Models: []HeadlessModel{}}
 	}
 	views := []OrchestratorView{
-		{Name: "personal", Label: "Personal", PaneID: new("hl:personal"), Agents: agentsOfAccount(s, accounts, account), Headless: view("idle", 2), Todos: []TodoItem{}},
-		{Name: "work", Label: "", Agents: agentsOfAccount(s, accounts, "/home/u/.config/claude/work/projects"), Headless: view("stopped", 0), Todos: []TodoItem{}},
+		{Name: "personal", Label: "Personal", PaneID: new("hl:personal"), Agents: agentsOfAccount(s, accounts, account), Headless: view("idle", 2), Todos: []TodoItem{},
+			Schedules: []ScheduleView{{ID: "digest", NextAt: new(int64(now + 3_600_000)), Last: &ScheduleResult{At: now - 82_800_000, OK: true, Text: "woke its Home: its instruction"}},
+				{ID: "reviews", Last: &ScheduleResult{At: now, OK: false, Text: "its check failed: it exited with 1: gh: not logged in"}}}},
+		{Name: "work", Label: "", Agents: agentsOfAccount(s, accounts, "/home/u/.config/claude/work/projects"), Headless: view("stopped", 0), Todos: []TodoItem{}, Schedules: []ScheduleView{}},
 	}
 	return ClientState{State: s, Orchestrators: views, Purposes: map[string]string{"p3": "レビューの指摘を直す"}, Models: map[string]string{"p1": "claude-opus-5-5"}, Version: "0.1.0", ConfigStale: []string{}}
 }
@@ -81,7 +83,7 @@ func contractState() ClientState {
 // from its runner (a state message of its own, so the web tests' state stays as it is).
 func withHeadless(state ClientState) ClientState {
 	const now = 1795478400000
-	v := OrchestratorView{Name: "pilot", Label: "Pilot", PaneID: new("hl:pilot"), Agents: []string{"p1", "p3", "p4"}}
+	v := OrchestratorView{Name: "pilot", Label: "Pilot", PaneID: new("hl:pilot"), Agents: []string{"p1", "p3", "p4"}, Schedules: []ScheduleView{}}
 	v.Headless = &HeadlessView{Status: "blocked", CompletionSeq: 3, Pending: &HeadlessPending{ID: "1a2b3c4d", Questions: []AskQuestion{{
 		Question: "Which fruit?", Header: "Fruit", Options: []AskOption{{Label: "apple", Description: "red"}, {Label: "cherry"}}}}},
 		Deferred: []HeadlessPending{},
@@ -106,9 +108,15 @@ func contractConfig() ConfigView {
 	return ConfigView{Rev: "3f2a9c0d1b7e4a56", RestartNeeded: []string{"pr_watch", "orchestrators"},
 		Listen:    ConfigListen{Host: "127.0.0.1", Port: 8390, HostFrom: "default", PortFrom: "env"},
 		PublicURL: "https://pc.example.ts.net", NotifyURL: &ConfigURL{Origin: "https://ntfy.example.net"}, PRWatch: true, Canary: true,
-		Orchestrators: []ConfigHome{{Name: "personal", Label: "Personal", OtherEnv: []string{}},
+		Orchestrators: []ConfigHome{{Name: "personal", Label: "Personal", OtherEnv: []string{}, Schedules: []ConfigSchedule{
+			{ScheduleFields: ScheduleFields{ID: "digest", Label: "Evening summary", Enabled: true, At: "18:00", Days: []string{"mon", "tue", "wed", "thu", "fri"},
+				Prompt: "Summarize what was done today, briefly."}},
+			{ScheduleFields: ScheduleFields{ID: "reviews", Label: "Review requests", Enabled: true, Every: 5, Days: []string{}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo",
+				Command: "gh search prs user-review-requested:@me --state=open --json url --jq '.[].url'", WakeOn: "new_lines", Prompt: "Start a reviewer for each new PR."}},
+			{ScheduleFields: ScheduleFields{ID: "old", Enabled: false, Days: []string{}, Prompt: "x"}, Problem: "at (HH:MM) or every (minutes): one of the two"}}},
 			{Name: "work", Label: "work", ClaudeConfigDir: "~/.config/claude/work", CodexHome: "~/.config/codex/work", OtherEnv: []string{"GH_HOST"},
-				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)"}},
+				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)", Schedules: []ConfigSchedule{}}},
+		Timezone:       "Asia/Tokyo",
 		LaunchProfiles: []ConfigProfile{{"claude", []string{"claude"}, true}, {"claude-sonnet", []string{"claude", "--model", "sonnet"}, false}}}
 }
 

@@ -195,7 +195,27 @@
       "compact": null,
       "rulesStale": false
      },
-     "todos": []
+     "todos": [],
+     "schedules": [
+      {
+       "id": "digest",
+       "nextAt": 1795482000000,
+       "last": {
+        "at": 1795395600000,
+        "ok": true,
+        "text": "woke its Home: its instruction"
+       }
+      },
+      {
+       "id": "reviews",
+       "nextAt": null,
+       "last": {
+        "at": 1795478400000,
+        "ok": false,
+        "text": "its check failed: it exited with 1: gh: not logged in"
+       }
+      }
+     ]
     },
     {
      "name": "work",
@@ -215,7 +235,8 @@
       "compact": null,
       "rulesStale": false
      },
-     "todos": []
+     "todos": [],
+     "schedules": []
     }
    ],
    "claudeCheck": null,
@@ -425,7 +446,27 @@
       "compact": null,
       "rulesStale": false
      },
-     "todos": []
+     "todos": [],
+     "schedules": [
+      {
+       "id": "digest",
+       "nextAt": 1795482000000,
+       "last": {
+        "at": 1795395600000,
+        "ok": true,
+        "text": "woke its Home: its instruction"
+       }
+      },
+      {
+       "id": "reviews",
+       "nextAt": null,
+       "last": {
+        "at": 1795478400000,
+        "ok": false,
+        "text": "its check failed: it exited with 1: gh: not logged in"
+       }
+      }
+     ]
     },
     {
      "name": "work",
@@ -445,7 +486,8 @@
       "compact": null,
       "rulesStale": false
      },
-     "todos": []
+     "todos": [],
+     "schedules": []
     },
     {
      "name": "pilot",
@@ -551,7 +593,8 @@
        "due": 1795564800000,
        "createdAt": 1795478400000
       }
-     ]
+     ],
+     "schedules": []
     }
    ],
    "claudeCheck": {
