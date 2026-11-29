@@ -20,7 +20,7 @@ orchestrator は、あなたが話しかける Claude Code のエージェント
   権限は書いていません (下を参照)。
   `.claude/settings.local.json` はあなたのものです。
 
-ブリッジは、orchestrator をそのディレクトリで、ブリッジ自身の `claude -p` として、その環境変数 ([`env.json`](../reference/config#env-json)) を付けて動かします ([Home の動き方](./home))。
+ブリッジは、orchestrator をそのディレクトリで、ブリッジ自身の `claude -p` として、その環境変数 ([`env.json`](../reference/config#env-json)) を付けて動かします ([Home](./home))。
 Claude アカウントはその環境変数の `CLAUDE_CONFIG_DIR` で、無ければ既定のアカウントです。
 ディレクトリの上に direnv の `.envrc` があっても変わりません。
 **Clear** (Home の **⋮**) は、同じアカウントで、新しいセッションで起動し直します。

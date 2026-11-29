@@ -131,7 +131,7 @@ as a PR to merge, a login or a decision you still owe it, each reminded once whe
 
 ## On a phone and on a PC {#layout}
 
-Opening the app lands on an   orchestrator's **Home**: its chat with only the dialogue (tool calls hidden), a status bar of its
+Opening the app lands on an orchestrator's **Home**: its chat with only the dialogue (tool calls hidden), a status bar of its
 Claude account's agents (those that need you, and counts of the rest), and a "doing now" line while
 it works. Orchestrators aren't listed among the agents. A tap on the counts lists those agents, blocked first,
 then working, done and idle (a tap on one opens its menu). A phone's top bar is a switcher between the

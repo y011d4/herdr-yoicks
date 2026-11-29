@@ -10,7 +10,7 @@ yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 | 出どころ | 中身 | 誰が編集するか |
 |---|---|---|
 | **組み込み** | [`yoicks` のバイナリ](./files#herdr-dir)と、それに同梱の orchestrator の規則 ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) | 誰も編集しません。yoicks の更新で変わります |
-| **`config.json`** | プラグインの[設定](./config) ([場所](./files#herdr-dir)) | あなた |
+| **`config.json`** | プラグインの設定 ([場所](./files#herdr-dir)) | あなた |
 | **`env.json`** | Home の[環境変数](#env-json)。`config.json` の隣にあります | あなた、またはアプリ |
 | **orchestrator のファイル** | [そのディレクトリ](./files#orchestrator-dirs) | `CLAUDE.md`、`rules.md`、`.claude/settings.json` は yoicks が書き直します。`local.md` と `.claude/settings.local.json` はあなたのものです |
 | **Claude Code の設定** | [アカウントのもの](./files#claude-accounts)、[リポジトリのもの](./files#repositories)、orchestrator のもの | yoicks が書くのは orchestrator の `.claude/settings.json` だけです |
@@ -20,9 +20,9 @@ yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
-| どの Home があるか、その名前、表示名、並び順 | `config.json` | `orchestrators[].name`、`.label` (無ければ `default` が 1 つ)。ファイルで、または[アプリで](./config) (Settings (⚙) → **Homes** で、その Home。追加は **+** か **Add a Home**) |
+| どの Home があるか、その名前、表示名、並び順 | `config.json` | `orchestrators[].name`、`.label` (無ければ `default` が 1 つ)。ファイルで、またはアプリで (Settings (⚙) → **Homes** で、その Home。追加は **+** か **Add a Home**) |
 | それぞれが動く Claude アカウント | `env.json` | `<名前>.CLAUDE_CONFIG_DIR` ([`env.json`](#env-json)。それ以前の書き方では `config.json` の `orchestrators[].env`)。無ければ既定のアカウント (そのディレクトリの上に direnv の `.envrc` があっても変わりません) |
-| orchestrator が動かすプログラム | 組み込み | `launch_profiles` に関係なく、いつもブリッジ自身の子プロセスとしての `claude -p` ([Home の動き方](../guide/home)) |
+| orchestrator が動かすプログラム | 組み込み | `launch_profiles` に関係なく、いつもブリッジ自身の子プロセスとしての `claude -p` ([Home](../guide/home)) |
 | 仕事の渡し方、ワーカーの追い方、報告、片付け | 組み込み | その [`rules.md`](./files#orchestrator-dirs) |
 | どのリポジトリを受け持つか、答える言語、いつデプロイしてよいか… | あなた | その [`local.md`](./files#orchestrator-dirs)。エディターで、またはアプリから (Settings → **Homes** → **Rules**) |
 | orchestrator が実行できるもの | 組み込み | ブリッジが渡すコマンドライン。AskUserQuestion と yoicks のツールだけで、シェルはありません。ディレクトリの設定で足すことはできません |
@@ -33,7 +33,7 @@ yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | orchestrator がワーカーを動かすツール | 組み込み | [`yoicks` のコマンド](./cli)と同じものがツールになり、`todo` が加わります |
-| ワーカーを起動できるプログラム | `config.json` | `launch_profiles`。組み込みの `claude`、`codex`、`opencode` に重ねます。ファイルか[アプリ](./config)の Settings → **Launch profiles** で変えます。yoicks は許可するプログラムの一覧を持ちません (herdr は自分の対応するエージェントの種類を起動します) |
+| ワーカーを起動できるプログラム | `config.json` | `launch_profiles`。組み込みの `claude`、`codex`、`opencode` に重ねます。ファイルかアプリの Settings → **Launch profiles** で変えます。yoicks は許可するプログラムの一覧を持ちません (herdr は自分の対応するエージェントの種類を起動します) |
 | いつどのプロファイルを使うか (調べもの用の安いもの、など) | あなた | `local.md` |
 | 新しい worktree の置き場所 | 組み込み | [リポジトリの隣](./files#repositories) |
 | ワーカーの Claude アカウント | 組み込み | orchestrator と同じ。そのディレクトリの direnv が別のアカウントになる場所では断ります (`CLAUDE_CONFIG_DIR` の無いディレクトリは既定のアカウント)。新しい worktree では、direnv で確かめられない場所も断ります |
@@ -47,7 +47,7 @@ yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | 起動すること | あなた (Home で) | **Start**。セッションを再開します。ブリッジの再起動では、動いていたものを再開します |
-| サブスクリプションだけで動くこと (API キーの課金を断る)、落ちたあとの再起動、ブリッジと一緒に止まること | 組み込み | [Home の動き方](../guide/home) |
+| サブスクリプションだけで動くこと (API キーの課金を断る)、落ちたあとの再起動、ブリッジと一緒に止まること | 組み込み | [Home](../guide/home) |
 | モデル | あなた (Home で) | 選んだものは[状態のディレクトリ](./files#state-dir)に残り、起動のたびに渡します |
 | Compact、Clear、Stop | あなた (Home で) | その **⋮** |
 | 動いている間に変わった `local.md` を読ませる | あなた (Home で) | その **⋮** → **Reload rules**、または Settings → **Homes** → **Rules** → **Reload now** (同じセッション)。押さなければ次の起動で |
@@ -59,7 +59,7 @@ yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | バインドアドレスとポート | `config.json` | `host`、`port` (`HERDR_YOICKS_HOST` と `HERDR_YOICKS_PORT` が優先) |
-| 接続用 QR の URL | `config.json` | `public_url`。ファイルで、またはアプリの [Settings](./config) で変えます。未設定なら Tailscale を検出します |
+| 接続用 QR の URL | `config.json` | `public_url`。ファイルで、またはアプリの Settings で変えます。未設定なら Tailscale を検出します |
 | 経路 (`tailscale serve`、リバースプロキシ、トンネル) | yoicks の外 | [スマホへの公開](../guide/phone) |
 | bearer トークン、既定でループバックだけ、頼まれない限り外へのリクエストはしないこと | 組み込み | [セキュリティモデル](./security) |
 
@@ -119,7 +119,7 @@ herdr plugin config-dir y011d4.yoicks
   ほかのエージェントに渡し、結果を伝えます。各エントリは `{ "name", "label" }` で、`label` はスマホでの
   表示名です。起動するときの環境変数は、このファイルの隣の [`env.json`](#env-json) にあります。ふつうは `CLAUDE_CONFIG_DIR` で Claude アカウントを選びます
   (`"~/.config/claude/work"`。先頭の `~` は展開します)。これで、たとえば仕事用と個人用の orchestrator を
-  分けておけます。どれもブリッジ自身の `claude -p` として動きます ([Home の動き方](../guide/home))。
+  分けておけます。どれもブリッジ自身の `claude -p` として動きます ([Home](../guide/home))。
   `schedules` は、決めた時刻に、あるいはコマンドが新しいものを見つけたときに、その Home を起こします ([スケジュール](../guide/schedules))。
   毎分読み直すので、再起動は要りません。
   それぞれのディレクトリはプラグインが自分で用意し ([orchestrator](../guide/orchestrators) を参照)、起動は
@@ -142,7 +142,7 @@ herdr plugin config-dir y011d4.yoicks
   1 回知らせます。既定では無効で、そのときは GitHub に何も送りません。
 
 どのふるまいが組み込みで、どれがこのファイル、orchestrator のファイル、yoicks の外の道具で決まるかは、
-[yoicks が決めること、あなたが決めること](#where) にまとめています。
+[どこで何が決まるか](#where) にまとめています。
 
 ## Home の環境変数: `env.json` {#env-json}
 

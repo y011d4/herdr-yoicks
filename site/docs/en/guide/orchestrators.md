@@ -21,7 +21,7 @@ it when the bridge starts and again each time it starts that orchestrator:
   orchestrator can't start background sessions. It holds no permissions (below). `.claude/settings.local.json`
   stays yours.
 
-The bridge runs the orchestrator in that directory as its own `claude -p` ([How a Home runs](./home)), with
+The bridge runs the orchestrator in that directory as its own `claude -p` ([The Home](./home)), with
 its env ([`env.json`](../reference/config#env-json)). Its Claude account is the `CLAUDE_CONFIG_DIR` that env sets, else the default account; a direnv
 `.envrc` over the directory doesn't change it. **Clear** (in its Home's **⋮**) starts it again in a fresh
 session, with the same account.

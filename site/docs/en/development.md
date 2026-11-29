@@ -96,7 +96,7 @@ part of your weekly quota. When that quota runs low, stop it with `"canary": fal
   `claude-canary.sh install` writes and you enable (the script itself checks only for a new Claude
   Code version or after 24 hours; it needs `go` and the checkout).
 - **Turning it off:** `"canary": false` in `config.json` (the script reads it, not the bridge), or
-  disable the timer. See [Checking Claude Code](#checking-claude-code).
+  disable the timer.
 
 ## Developing yoicks {#developing}
 
@@ -109,7 +109,7 @@ Only for work on yoicks's own repository; none of it affects a plugin you instal
 | PR screenshots | the repository | `screenshots.yml` shoots main's and the PR's screens, `screenshots-publish.yml` compares them and sets the `screenshots` status |
 | Approving changed screenshots | the maintainer | ticking the box in the bot's comment on the PR; nothing else approves |
 | Which checks a merge into main needs | outside yoicks | GitHub's branch protection, a repository setting (here: `web`, `bridge`, `e2e` and `screenshots`) |
-| Deploying to the running bridge | the repository | `sh scripts/redeploy.sh main`, which waits for CI's run of that commit (through `gh`) ([Development](./development)) |
+| Deploying to the running bridge | the repository | `sh scripts/redeploy.sh main`, which waits for CI's run of that commit (through `gh`) |
 | Running that deploy without a prompt in Claude Code | Claude Code settings | [the checkout's `.claude/settings.json`](./reference/files#checkout) allows exactly that command; a rollback still asks |
 | An orchestrator deploying after a merge | you | its `local.md` ([PR watch](./guide/home#pr-watch)) |
 | Git hooks | outside yoicks | [your clone's `.git/hooks`](./reference/files#checkout); the repository ships none |

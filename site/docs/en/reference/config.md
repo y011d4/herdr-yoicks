@@ -11,7 +11,7 @@ expect, this page says where it was decided, and so where to change it, or that 
 | Source | What it is | Who edits it |
 |---|---|---|
 | **Built in** | the [`yoicks` binary](./files#herdr-dir), with the orchestrator rules bundled into it ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) | nobody: it changes with a yoicks update |
-| **`config.json`** | the plugin's [configuration](./config) ([where](./files#herdr-dir)) | you |
+| **`config.json`** | the plugin's configuration ([where](./files#herdr-dir)) | you |
 | **`env.json`** | the Homes' [env](#env-json), beside `config.json` | you, or the app |
 | **An orchestrator's files** | [its directory](./files#orchestrator-dirs) | yoicks rewrites `CLAUDE.md`, `rules.md` and `.claude/settings.json`; `local.md` and `.claude/settings.local.json` are yours |
 | **Claude Code settings** | [an account's](./files#claude-accounts), [a repository's](./files#repositories), an orchestrator's | yoicks writes only the orchestrator's `.claude/settings.json` |
@@ -21,9 +21,9 @@ expect, this page says where it was decided, and so where to change it, or that 
 
 | Behavior | Decided by | Where |
 |---|---|---|
-| Which Homes exist, their names, labels and order | `config.json` | `orchestrators[].name`, `.label` (none: one named `default`); in the file, or [in the app](./config): Settings (⚙) → **Homes**, on that Home, and **+** or **Add a Home** for one more |
+| Which Homes exist, their names, labels and order | `config.json` | `orchestrators[].name`, `.label` (none: one named `default`); in the file, or in the app: Settings (⚙) → **Homes**, on that Home, and **+** or **Add a Home** for one more |
 | The Claude account each runs under | `env.json` | `<name>.CLAUDE_CONFIG_DIR` ([`env.json`](#env-json); as written before it, `config.json`'s `orchestrators[].env`); without it, the default account (a direnv `.envrc` over its directory doesn't count) |
-| The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([How a Home runs](../guide/home)), whatever `launch_profiles` says |
+| The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([The Home](../guide/home)), whatever `launch_profiles` says |
 | How it hands out work, follows workers, reports and cleans up | built in | its [`rules.md`](./files#orchestrator-dirs) |
 | Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](./files#orchestrator-dirs), in an editor or from the app (Settings → **Homes** → **Rules**) |
 | What an orchestrator may run | built in | the bridge's command line: AskUserQuestion and its yoicks tools, no shell. Its directory's settings can't add any |
@@ -34,7 +34,7 @@ expect, this page says where it was decided, and so where to change it, or that 
 | Behavior | Decided by | Where |
 |---|---|---|
 | The tools an orchestrator drives workers with | built in | [the `yoicks` commands](./cli), as tools, plus `todo` |
-| Which programs a worker can be started with | `config.json` | `launch_profiles`, merged over the built-in `claude`, `codex` and `opencode`; in the file, or [in the app](./config): Settings → **Launch profiles**. yoicks keeps no list of allowed programs (herdr starts the agent kinds it supports) |
+| Which programs a worker can be started with | `config.json` | `launch_profiles`, merged over the built-in `claude`, `codex` and `opencode`; in the file, or in the app: Settings → **Launch profiles**. yoicks keeps no list of allowed programs (herdr starts the agent kinds it supports) |
 | Which profile to use when (a cheaper one for lookups, say) | you | `local.md` |
 | Where a new worktree goes | built in | [next to its repository](./files#repositories) |
 | A worker's Claude account | built in | the orchestrator's; refused where the directory's direnv comes to another account (a directory without `CLAUDE_CONFIG_DIR` counts as the default account), and for a new worktree also where direnv can't tell |
@@ -48,7 +48,7 @@ expect, this page says where it was decided, and so where to change it, or that 
 | Behavior | Decided by | Where |
 |---|---|---|
 | Starting it | you, on its Home | **Start**, which resumes its session; a bridge restart resumes the ones that ran |
-| Subscription only (refusing API-key billing), restarting after a crash, stopping with the bridge | built in | [How a Home runs](../guide/home) |
+| Subscription only (refusing API-key billing), restarting after a crash, stopping with the bridge | built in | [The Home](../guide/home) |
 | Its model | you, on its Home | kept in [the state dir](./files#state-dir) and passed at each start |
 | Compact, Clear, Stop | you, on its Home | its **⋮** |
 | Reading a `local.md` that changed while it runs | you, on its Home | its **⋮** → **Reload rules**, or Settings → **Homes** → **Rules** → **Reload now** (the same session); else its next start |
@@ -60,7 +60,7 @@ expect, this page says where it was decided, and so where to change it, or that 
 | Behavior | Decided by | Where |
 |---|---|---|
 | Bind address and port | `config.json` | `host`, `port` (`HERDR_YOICKS_HOST` and `HERDR_YOICKS_PORT` win) |
-| The URL in the connect QR | `config.json` | `public_url`, in the file or in the app's [Settings](./config); unset, Tailscale is detected |
+| The URL in the connect QR | `config.json` | `public_url`, in the file or in the app's Settings; unset, Tailscale is detected |
 | The transport (`tailscale serve`, a reverse proxy, a tunnel) | outside yoicks | [Exposing the bridge to your phone](../guide/phone) |
 | The bearer token, loopback by default, no requests out unless asked | built in | [Security model](./security) |
 
@@ -121,7 +121,7 @@ with defaults, is:
   other agents and report back. Each entry is `{ "name", "label" }`: `label` is its title on
   the phone. The environment it starts with is in [`env.json`](#env-json), beside this file — typically
   `CLAUDE_CONFIG_DIR` to pick its Claude account (`"~/.config/claude/work"`; a leading `~` is expanded), so you can keep, say, a work and a
-  personal orchestrator apart. Each runs as the bridge's own `claude -p` ([How a Home runs](../guide/home)). Its
+  personal orchestrator apart. Each runs as the bridge's own `claude -p` ([The Home](../guide/home)). Its
   `schedules` wake it at set times, or when a command finds something new ([Schedules](../guide/schedules)): read each
   minute, they need no restart. The
   plugin sets up each one's directory itself (see [Orchestrators](../guide/orchestrators)), and you start it from
@@ -143,7 +143,7 @@ with defaults, is:
   Home with a PR on its list is alerted once per error. Off by default: then nothing goes to GitHub.
 
 For which behaviors are built in and which come from this file, an orchestrator's files or tools
-outside yoicks, see [What yoicks does vs. what you configure](#where).
+outside yoicks, see [Where each thing is decided](#where).
 
 ## The Homes' env: `env.json` {#env-json}
 
