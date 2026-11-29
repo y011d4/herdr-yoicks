@@ -534,6 +534,16 @@ describe("a headless orchestrator's Home", () => {
       assert.ok(container.querySelector('#headless-prompt-steps') === null && container.querySelector('#headless-prompt-back') === null);
     });
 
+    it('a single question whose tap was not sent shows as not answered again: it has no Send to try it with', async () => {
+      await home(withPilot());
+      await fire(() => opts()[1].click());
+      assert.deepEqual(pressed(), [false, true], 'on its way: the tapped one');
+      await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'internal', message: 'boom' } }, 500);
+      assert.deepEqual([getToasts().map((t) => t.title), pressed(), nav()], [['Answer failed'], [false, false], '- | -']);
+      await fire(() => opts()[1].click());
+      assert.equal(posts('answer').length, 2, 'another tap sends it');
+    });
+
     it('Back and the steps show each question as it was left, a typed answer too; a changed one is what is sent, all at the end', async () => {
       await home(withPilot(three));
       assert.deepEqual([$('#headless-prompt-steps').getAttribute('role'), $('#headless-prompt-steps').getAttribute('aria-label')], ['radiogroup', 'Questions']);

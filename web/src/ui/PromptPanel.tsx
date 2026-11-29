@@ -297,6 +297,10 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
       if ((err as { code?: string }).code === 'stale_question') { // gone; any other refusal (one put off behind an open question, say) keeps the answers, to send again
         setStep(0);
         setDrafts(blank(pending.questions));
+      } else if (count === 1 && !q.multiSelect && !d.typing) {
+        // a tap that was the whole answer (one question, a single choice) and wasn't sent: it has no Send to try again
+        // with, so its option shows as not chosen again, for another tap
+        setDrafts(blank(pending.questions));
       }
       failed(err, what);
     }
