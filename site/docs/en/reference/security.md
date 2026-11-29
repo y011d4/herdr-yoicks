@@ -23,10 +23,14 @@
   host only, and of an orchestrator's `env` only `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are shown (other variables by
   name). The token is never sent back to the app. What the app can write: an orchestrator's `local.md`, through a
   route that names the orchestrator, never a path; and in `config.json` the Homes (name, label, `CLAUDE_CONFIG_DIR`,
-  `CODEX_HOME`), `pr_watch` and `canary`. Nothing else of the file can be set from it: not the address it listens
-  on, not `public_url` (where the connect link sends the token), not `notify_url` (where notifications go), not
-  the launch profiles (what an agent is started with), not another `env` variable. A save to `config.json` shows
-  on the PC as a herdr notification naming the keys, and an orchestrator's env is checked at each Start as before.
+  `CODEX_HOME`, and their other `env` variables: a value is set anew or taken out, and never read back), `pr_watch`,
+  `canary` and `public_url`. Nothing else of the file can be set from it: not the address it listens on, not
+  `notify_url` (where notifications go), not the launch profiles (what an agent is started with). `public_url` is
+  where the connect link sends the token, so a save of it shows on the PC with the new address; any save to
+  `config.json` shows there as a herdr notification naming the keys (and the `env` variables, never a value). An
+  orchestrator's env is checked at each Start as before, and what a Start refuses can't be set from the app either,
+  nor a variable that would make its process load code or send its traffic elsewhere (`PATH`, `LD_*`, `NODE_OPTIONS`,
+  `GIT_*`, a proxy and the like): the file may set those, at the PC, where the change is yours to see.
 - Anyone with the token can read agent output and type into your panes — treat the
   URL like an SSH key. Rotate by deleting `token` in the state dir and restarting.
   Tokens are 32 hex chars (128-bit); tokens created by older versions were 64 and

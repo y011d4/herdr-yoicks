@@ -84,12 +84,18 @@
   (`notifyUrl` は `null` か `{ origin }` で、スキームとホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値
   (`otherEnv` は名前だけ) です。`problem` はアプリからファイルを編集できない理由 (編集できれば `""`)、
   orchestrator の `problem` は Start が断ることや、おかしく見えることです。
-- `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "orchestrators"?: [{"name", "label",
-  "claudeConfigDir", "codexHome"}]}` — `config.json` に保存し、`{"ok": true, "rev": "<新しい rev>", "restartNeeded": [...]}` を返します。
-  省いたキーはそのまま残ります。ほかのキーは設定できません (400)。`host`、`port`、`public_url`、`notify_url`、`launch_profiles` も、
-  ほかの `env` も設定できません。`orchestrators` はすべての Home を順番に並べたものです。同じ名前の項目は、ファイルにあるほかの内容
-  (ほかの `env`、フォームの知らないキー) を残します。新しい名前は追加され、省いた名前はファイルから外されます (動いている間は 409 `running`)。
-  パスは `""` (未設定) か、`/` か `~/` で始まるものです。400 `invalid_params` は何が違うかを示します (`orchestrators[1].name: …`)。
+- `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
+  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}}]}` — `config.json` に保存し、
+  `{"ok": true, "rev": "<新しい rev>", "restartNeeded": [...]}` を返します。
+  省いたキーはそのまま残ります。ほかのキーは設定できません (400)。`host`、`port`、`notify_url`、`launch_profiles` です。
+  `publicUrl` は http(s) のアドレスで、ユーザー名、`?`、`#` を含められません (`""` は「なし」)。
+  `orchestrators` はすべての Home を順番に並べたものです。同じ名前の項目は、ファイルにあるほかの内容
+  (フォームの知らないキー、名前を挙げなかった `env`) を残します。新しい名前は追加され、省いた名前はファイルから外されます (動いている間は 409 `running`)。
+  パスは `""` (未設定) か、`/` か `~/` で始まるものです。
+  項目の `env` は、ほかの変数への変更です。値を書けば設定 (置き換え)、`null` なら取り除き、名前を挙げなかった変数はそのままです。
+  値は書き込まれるだけで、どの応答にも戻りません。Start が断る変数 (`ANTHROPIC_*`、`CLAUDE_CODE_USE_*`、`AWS_BEARER_TOKEN_BEDROCK`、`HOME`、`XDG_CONFIG_HOME`) と、
+  orchestrator に渡らない変数 (`TERM`、`HERDR_*`)、orchestrator のプロセスが読み込むもの・実行するもの・通信先を変える変数
+  (`PATH`、`LD_*`、`DYLD_*`、`NODE_*`、`GIT_*`、`*_PROXY` など。これらは PC でファイルに書きます) の設定は 400 です。取り除くことはできます。400 `invalid_params` は何が違うかを示します (`orchestrators[1].name: …`)。
   ファイルがまだ `baseRev` のときだけです (違えば 409 `conflict`。設定を読み直してください)。シンボリックリンクのファイルと、
   JSON のオブジェクトでないファイルは書きません (409 `not_editable`)。置き換える前の内容は状態のディレクトリの `backups/config.json/` に残し、
   ログにはキーだけを書き (値は書きません)、変わったキーを herdr が PC に通知します。

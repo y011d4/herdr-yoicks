@@ -1,7 +1,8 @@
 /**
  * ui/HomeSettings.tsx — a Home's own settings, with that Home: its ⋮'s Home settings… (a stopped Home's too), beside
  * its Rules…. Its entry of config.json's orchestrators: its label, the two directories of its env (its Claude account,
- * its Codex home), its place among the Homes, and taking it out. One more Home is the same sheet with a name to give
+ * its Codex home), its env's other variables (by name alone: a value is set anew or taken out, never shown), its place
+ * among the Homes, and taking it out. One more Home is the same sheet with a name to give
  * (addHome: the "+" after the Homes, in the PC's rail and a phone's switcher; a phone with one Home has no switcher, so
  * its ⋮ has Add a Home…). What is no Home's (the PR watch, the periodic check, how the bridge is reached, the launch
  * profiles) stays in Settings.
@@ -38,6 +39,7 @@ export const closeHomeSettings = (): void => sheet.close();
 type HomeFields = NonNullable<ConfigEdit['orchestrators']>[number];
 
 const HOME_NAME = /^[A-Za-z0-9_-]{1,32}$/; // config.go's orchestratorNameRE: a directory's name, and the Home's route
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/; // config.go's envNameRE, configedit.go's maxEnvName
 /** Why a directory's path can't be saved ('' = it can; empty is "none"). */
 const pathError = (path: string): string => (path === '' || path.startsWith('/') || path.startsWith('~/') ? '' : 'A path starting with / or ~/');
 // an entry as the form has it: a label that is only the name's stand-in is none
@@ -46,19 +48,24 @@ const fields = (o: ConfigHome): HomeFields => ({ name: o.name, label: o.label ==
 /** A Home's fields: its label and its env's two directories; a new one's name too, which then stays (its directory, its
  *  to-do list, its session and the app's own records go by it). Uncontrolled inputs, read on Save; what the bridge
  *  refuses shows under them. Move earlier and Move later (`place`: where it is among how many) save the fields as they
- *  are too, with its new place: what was typed isn't dropped by a move. */
-function HomeEditor({ home, taken, locked, place, saved, onSave, extra }:
-  { home: HomeFields | null; taken: string[]; locked: boolean; place?: { at: number; of: number }; saved: boolean;
+ *  are too, with its new place: what was typed isn't dropped by a move. So does a change to its env's other variables
+ *  (`env`: their names; the bridge sends no value): one's value set anew, one taken out after a confirm, one more. */
+function HomeEditor({ home, taken, locked, place, env, saved, onSave, extra }:
+  { home: HomeFields | null; taken: string[]; locked: boolean; place?: { at: number; of: number }; env?: string[]; saved: boolean;
     onSave: (h: HomeFields, move: -1 | 0 | 1) => Promise<string>; extra?: ReactNode }) {
   const name = useRef<HTMLInputElement>(null);
   const label = useRef<HTMLInputElement>(null);
   const claude = useRef<HTMLInputElement>(null);
   const codex = useRef<HTMLInputElement>(null);
-  const [errors, setErrors] = useState<{ name?: string; claude?: string; codex?: string; save?: string }>({});
+  const envName = useRef<HTMLInputElement>(null);
+  const envValue = useRef<HTMLInputElement>(null);
+  const [errors, setErrors] = useState<{ name?: string; claude?: string; codex?: string; save?: string; envName?: string; envValue?: string; env?: string }>({});
   const [busy, setBusy] = useState(false);
-  const save = async (move: -1 | 0 | 1 = 0): Promise<void> => {
+  // the variable whose new value is being typed ('': one more, its name too), or null
+  const [setting, setSetting] = useState<string | null>(null);
+  const save = async (move: -1 | 0 | 1 = 0, change?: Record<string, string | null>): Promise<void> => {
     const h: HomeFields = { name: home?.name ?? name.current!.value.trim(), label: label.current!.value.trim(),
-      claudeConfigDir: claude.current!.value.trim(), codexHome: codex.current!.value.trim() };
+      claudeConfigDir: claude.current!.value.trim(), codexHome: codex.current!.value.trim(), ...(change ? { env: change } : {}) };
     const found = { name: home ? '' : !HOME_NAME.test(h.name) ? 'Letters, digits, - and _ (at most 32)' : taken.includes(h.name) ? 'There is a Home of that name' : '',
       claude: pathError(h.claudeConfigDir), codex: pathError(h.codexHome) };
     setErrors(found);
@@ -66,7 +73,18 @@ function HomeEditor({ home, taken, locked, place, saved, onSave, extra }:
     setBusy(true);
     const failed = await onSave(h, move);
     setBusy(false); // saved: the sheet fills the fields again from the file (this editor is gone by then)
-    if (failed) setErrors({ save: failed });
+    if (failed) setErrors(change ? { env: failed } : { save: failed });
+  };
+  /** The variable on edit gets the value typed (a new one: its name too). */
+  const setEnv = (): void => {
+    const n = setting || envName.current!.value.trim(), v = envValue.current!.value.trim();
+    const bad = { envName: setting ? '' : !ENV_NAME.test(n) ? 'Letters, digits and _, not starting with a digit' : (env ?? []).includes(n) ? 'It is there: replace its value' : '',
+      envValue: v ? '' : 'A value' };
+    setErrors(bad);
+    if (!bad.envName && !bad.envValue) void save(0, { [n]: v });
+  };
+  const dropEnv = async (n: string): Promise<void> => {
+    if (await confirmModal(`Take ${n} out of ${home!.name}’s env?`, 'Its value can’t be shown here, so the app can’t bring it back: the backups of config.json on the PC have it.', 'Take out', true)) void save(0, { [n]: null });
   };
   const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 10 } as const;
   const off = busy || locked;
@@ -92,6 +110,34 @@ function HomeEditor({ home, taken, locked, place, saved, onSave, extra }:
           <Button variant="default" h={36} px={12} fz={13} disabled={off || place.at === 0} onClick={() => { void save(-1); }} data-action="home-up">Move earlier</Button>
           <Button variant="default" h={36} px={12} fz={13} disabled={off || place.at === place.of - 1} onClick={() => { void save(1); }} data-action="home-down">Move later</Button>
         </Group>
+      )}
+      {env && (
+        <div className="mt-3.5 border-t border-(--color-border) pt-3" data-env>
+          <Text fz={14} fw={600}>Other environment variables</Text>
+          <Text fz={12} c="dimmed" mb={6}>For its orchestrator. A value is never shown once saved: replace it, or take the variable out.</Text>
+          {env.map((n) => (
+            <Group key={n} gap={8} wrap="nowrap" className="min-h-11" data-env-var={n}>
+              <Text ff="monospace" fz={13} flex={1} truncate>{n}</Text>
+              <Text fz={13} c="dimmed" aria-label="its value is hidden">••••</Text>
+              <Button variant="default" h={32} px={10} fz={13} disabled={off} onClick={() => { setErrors({}); setSetting(n); }} data-action="env-replace">Replace</Button>
+              <Button variant="default" h={32} px={10} fz={13} c="blocked" disabled={off} onClick={() => { void dropEnv(n); }} data-action="env-remove">Take out</Button>
+            </Group>
+          ))}
+          {errors.env && <Text c="blocked" fz={13} my={8} data-field="env-error">{errors.env}</Text>}
+          {setting === null
+            ? <Button variant="default" h={36} px={12} fz={13} mt={6} disabled={off} onClick={() => { setErrors({}); setSetting(''); }} data-action="env-add">Add a variable</Button>
+            : (
+              <div className="mt-2" data-env-editor={setting}>
+                {setting === '' && <TextInput ref={envName} label="Name" placeholder="GH_HOST" error={errors.envName} data-field="env-name" {...field} />}
+                <TextInput ref={envValue} label={setting ? `New value of ${setting}` : 'Value'} description="Shown while you type; once saved, never again" error={errors.envValue}
+                  autoComplete="off" data-field="env-value" {...field} />
+                <Group gap={10}>
+                  <Button h={36} px={18} fz={13} disabled={off} onClick={setEnv} data-action="env-set">{setting ? 'Set' : 'Add'}</Button>
+                  <Button h={36} px={18} fz={13} variant="default" onClick={() => { setErrors({}); setSetting(null); }} data-action="env-cancel">Cancel</Button>
+                </Group>
+              </div>
+            )}
+        </div>
       )}
       {extra}
     </div>
@@ -179,18 +225,13 @@ function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: string)
         <Section title={adding ? 'New Home' : 'This Home'}>
           {entry?.problem && <Text fz={13} c="blocked" px={16} pt={12} data-field="problem">{entry.problem}</Text>}
           <HomeEditor key={`${name} ${base.rev}`} home={adding ? null : homes[at]} taken={homes.map((h) => h.name)} locked={busy || !editable} saved={saved} onSave={saveHome}
-            place={adding ? undefined : { at, of: homes.length }}
-            extra={entry && (<>
-              {entry.otherEnv.length > 0 && (
-                <Text fz={13} c="dimmed" mt={14} className="wrap-anywhere border-t border-(--color-border) pt-3" data-field="env">
-                  {`Its other environment variables (${entry.otherEnv.join(', ')}) are changed at the PC; their values are never shown.`}
-                </Text>
-              )}
+            place={adding ? undefined : { at, of: homes.length }} env={entry?.otherEnv}
+            extra={entry && (
               <Group gap={10} mt={14} className="border-t border-(--color-border) pt-3">
                 <Button variant="default" h={36} px={12} fz={13} c="blocked" disabled={busy || !editable || homes.length === 1 || running} onClick={() => { void remove(); }}
                   data-action="home-remove">{running ? 'Stop it to take it out' : 'Take out of config…'}</Button>
               </Group>
-            </>)} />
+            )} />
         </Section>
       ) : refill ? (
         <Text {...note} mb={16} id="home-settings-reading">Saved. Reading config.json again…</Text>

@@ -107,17 +107,24 @@ Home ごとの項目は、その Home にあります。Home の **⋮** の **H
 - **Home** (その **⋮** → **Home settings…**): 表示名、Claude アカウントのディレクトリ (`CLAUDE_CONFIG_DIR`)、Codex ホーム (`CODEX_HOME`)、
   Home の並びの中での位置 (**Move earlier**、**Move later**)、取り外し
   (**Take out of config…**。止まっているときだけです。ディレクトリとその `local.md`、やることリスト、セッションはディスクに残り、同じ名前で追加すれば戻ります)。
+- **Home のほかの `env`:** 同じ画面に、名前だけが並びます。**Replace** で新しい値にし、**Take out** で取り除き、**Add a variable** で追加します。
+  値が見えるのは入力している間だけです。ブリッジは値を送り返さないので、保存したあとはアプリで表示できず、取り除いたものをアプリから戻すこともできません
+  (PC にある `config.json` のバックアップには残っています)。Home の Start が断る変数 (`ANTHROPIC_*` など、`HOME`) は、ここでも設定できません。
+  orchestrator のプロセスが読み込むもの・実行するもの・通信先を変える変数 (`PATH`、`LD_*`、`NODE_OPTIONS`、`GIT_*`、プロキシなど) も設定できず、PC でファイルに書きます。
+  どれも、取り除くことはできます。
 - **Home の追加:** Home の並びの最後の **+** です。PC では Home の一覧の最後の **Add a Home**、スマホでは画面上部の Home の並びの最後の **+** です
   (この並びは Home が 1 つだけのときも出ます)。
   名前はあとから変えられません。ディレクトリ、やることリスト、セッションが名前で決まるためです。
 - **PR watch** と**定期の Claude Code の確認** (`pr_watch`、`canary`): Settings のスイッチです。変更はその場で保存されます。
+- **public URL** (`public_url`): Settings の行の **Edit** で変えます。**Connect phone** の QR が指す先で、トークンはそこへ送られます。
+  http(s) のアドレスだけを受け付け、PC への通知には新しいアドレスが出ます。
 
 Home の変更は、ファイルを編集したときと同じく、ブリッジの再起動で反映されます。Home の画面がそれを知らせ、Settings と同じ **Restart the bridge…** があります。
 
-それ以外は PC でファイルを編集して変えます。`host`、`port`、`public_url`、`notify_url`、`launch_profiles`、orchestrator のほかの `env` です。
+それ以外は PC でファイルを編集して変えます。`host`、`port`、`notify_url`、`launch_profiles` です。
 アプリからの保存は、これらも、ファイルのほかの内容も、順番ごとそのまま残します (最初の保存で、字下げが 2 文字のスペースにそろいます)。
 ファイルを置き換えるのは、アプリが読んだときのままのときだけです。その間に変わっていたら、アプリはファイルを読み直して表示し、変更はやり直しになります。
-置き換える前の内容は状態のディレクトリに残り (`backups/config.json/`、新しい 20 個)、変わったキーを herdr が PC に通知します。
+置き換える前の内容は状態のディレクトリに残り (`backups/config.json/`、新しい 20 個)、変わったキー (`env` は変数の名前も) を herdr が PC に通知します。
 シンボリックリンクの `config.json` と、JSON のオブジェクトでない `config.json` は、アプリからは変えられません。
 
 **環境変数による上書き:** `HERDR_YOICKS_HOST` と `HERDR_YOICKS_PORT` は `host` / `port` に

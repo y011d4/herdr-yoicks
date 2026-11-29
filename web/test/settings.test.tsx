@@ -57,7 +57,7 @@ describe('Settings', () => {
       assert.match(container.querySelector('#config-note')!.textContent!, /A Home’s own settings are in its ⋮ \(Home settings…\)/);
       assert.ok(container.querySelector<HTMLInputElement>('#config-pr-watch')!.checked && container.querySelector<HTMLInputElement>('#config-canary')!.checked);
       assert.equal(value(container, 'ntfy'), 'https://ntfy.example.net/\u2022\u2022\u2022\u2022');
-      assert.equal(value(container, 'Public URL'), 'https://pc.example.ts.net');
+      assert.equal(container.querySelector('#config-public-url')!.textContent, 'https://pc.example.ts.net');
       assert.equal(value(container, 'Listens on'), '127.0.0.1:8390 (port from the environment)');
       assert.equal(value(container, 'claude-sonnet'), 'claude --model sonnet');
       assert.equal(container.querySelector('#config-stale'), null, 'nothing waits for a restart');
@@ -70,7 +70,9 @@ describe('Settings', () => {
       const off: ConfigResponse = { ...recorded, prWatch: false, canary: false, notifyUrl: null, publicUrl: '', problem: 'config.json isn\'t a regular file (a symlink?): edit it where it lives',
         listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' } };
       await answer('GET /api/config', off);
-      assert.deepEqual(['ntfy', 'Public URL', 'Listens on'].map((l) => value(container, l)), ['Off', 'Not set (Tailscale is found by itself)', '127.0.0.1:8390']);
+      assert.deepEqual(['ntfy', 'Listens on'].map((l) => value(container, l)), ['Off', '127.0.0.1:8390']);
+      assert.equal(container.querySelector('#config-public-url')!.textContent, 'Not set (Tailscale is found by itself)');
+      assert.ok(container.querySelector<HTMLButtonElement>('#btn-public-url')!.disabled, 'nor the public URL');
       assert.match(container.querySelector('#config-note')!.textContent!, /isn't a regular file/);
       // nothing to save into: the switches are off and locked
       const pr = container.querySelector<HTMLInputElement>('#config-pr-watch')!, canary = container.querySelector<HTMLInputElement>('#config-canary')!;
@@ -246,6 +248,43 @@ describe('Settings', () => {
         await fire(() => setAppState(withStale(['pr_watch'])));
         await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 502);
         assert.ok(!$<HTMLInputElement>('#config-canary').disabled, 'the file as last read is still what a change goes over');
+        await unmount();
+      });
+
+      it('the public URL is changed in a field under its row: what the bridge refuses shows there; empty is none', async () => {
+        await open();
+        assert.equal($('#config-public-url').textContent, 'https://pc.example.ts.net');
+        await fire(() => $('#btn-public-url').click());
+        const url = () => $<HTMLInputElement>('#public-url-editor [data-field=public-url]');
+        const tap = (action: string) => fire(() => $(`#public-url-editor [data-action=${action}]`).click());
+        assert.equal(url().value, 'https://pc.example.ts.net');
+        assert.match($('#public-url-editor').textContent!, /Where the Connect phone QR points: the token goes to this address/);
+        const type = (text: string): Promise<void> => fire(() => {
+          Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(url(), text);
+          url().dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        await type(' ftp://pc.example ');
+        await tap('public-url-save');
+        assert.deepEqual(patches(), [{ baseRev: recorded.rev, publicUrl: 'ftp://pc.example' }]);
+        await answer('PATCH /api/config', { error: { code: 'invalid_params', message: 'publicUrl: an http(s) address' } }, 400);
+        assert.match($('#public-url-editor').textContent!, /publicUrl: an http\(s\) address/);
+        assert.equal(url().value, 'ftp://pc.example', 'still there to change');
+        await type('https://other.example.ts.net');
+        await tap('public-url-save');
+        await answer('PATCH /api/config', { ok: true, rev: 'r2', restartNeeded: [] });
+        await answer('GET /api/config', { ...recorded, rev: 'r2', publicUrl: 'https://other.example.ts.net' });
+        assert.ok(!container.querySelector('#public-url-editor') && $('#config-public-url').textContent === 'https://other.example.ts.net');
+        // Cancel sends nothing; empty takes it out
+        await fire(() => $('#btn-public-url').click());
+        await tap('public-url-cancel');
+        assert.ok(!container.querySelector('#public-url-editor') && patches().length === 2);
+        await fire(() => $('#btn-public-url').click());
+        await type('');
+        await tap('public-url-save');
+        assert.deepEqual(patches()[2], { baseRev: 'r2', publicUrl: '' });
+        await answer('PATCH /api/config', { ok: true, rev: 'r3', restartNeeded: [] });
+        await answer('GET /api/config', { ...recorded, rev: 'r3', publicUrl: '' });
+        assert.equal($('#config-public-url').textContent, 'Not set (Tailscale is found by itself)');
         await unmount();
       });
 

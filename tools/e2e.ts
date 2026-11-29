@@ -2466,9 +2466,10 @@ async function s2(c: Ctx) {
 }
 
 /** S3: the app saves into the preview's config.json. Settings' switch for the periodic check writes `"canary": false` and
- *  takes it out again, with no restart asked for; a Home's label saved from its own settings (its ⋮'s Home settings…) is
- *  in the file, every other key as it was, and the sheet's banner names the Homes. The file is put back as it was (the
- *  bridge never took the label up). */
+ *  takes it out again, and its Public URL field writes `public_url`, with no restart asked for; a Home's label saved from
+ *  its own settings (its ⋮'s Home settings…) is in the file and the sheet's banner names the Homes; one more env variable
+ *  added there is in the file and named in the sheet, its value nowhere on the page. Every other key is as it was. The
+ *  file is put back as it was (the bridge never took the label up). */
 async function s3(c: Ctx) {
   const { pg } = c;
   if (!c.preview) throw env('no preview record: S3 saves into the preview\'s config.json');
@@ -2489,6 +2490,17 @@ async function s3(c: Ctx) {
     await pg.tapEl(sw);
     const on = await waitFn(() => !('canary' in cfg()), 3000, 100);
     await pg.until(`${sw}?.checked === true && !${sw}.disabled`, 3000);
+    // the public URL, from the field under its row: in the file as typed, and nothing to restart for
+    const typeInto = (el: string, text: string) => pg.ev(`(() => { const i = ${el};
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${js(text)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    const url = `https://${label}.example.ts.net`;
+    await pg.tapEl(`document.getElementById('btn-public-url')`);
+    await pg.until(`!!document.querySelector('#public-url-editor [data-field=public-url]')`, 3000);
+    await typeInto(`document.querySelector('#public-url-editor [data-field=public-url]')`, url);
+    await pg.tapEl(`document.querySelector('#public-url-editor [data-action=public-url-save]')`);
+    const pub = await waitFn(() => cfg().public_url === url, 3000, 100);
+    const pubShown = await pg.until(`document.getElementById('config-public-url')?.textContent === ${js(url)} && !document.getElementById('public-url-editor')
+      && !document.getElementById('config-stale')`, 3000);
     // wc-o2's label, from its own settings: its Home's ⋮ (until its menu is open, as H11), then Home settings…
     await pg.goto(BASE);
     for (let i = 0; i < 3; i++) {
@@ -2498,24 +2510,41 @@ async function s3(c: Ctx) {
     await pg.tapEl(`document.getElementById('hm-settings')`);
     const ed = `document.querySelector('.home-sheet [data-home-editor="wc-o2"]')`;
     const editor = await pg.until(`!!${ed}?.querySelector('[data-field=label]') && ${ed}.querySelector('[data-action=home-save]').disabled === false`, 3000);
-    await pg.ev(`(() => { const i = ${ed}.querySelector('[data-field=label]');
-      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${js(label)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await typeInto(`${ed}.querySelector('[data-field=label]')`, label);
     await pg.ev(`${ed}.querySelector('[data-action=home-save]').scrollIntoView({ block: 'center' })`);
     await pg.tapEl(`${ed}.querySelector('[data-action=home-save]')`);
     const saved = await waitFn(() => cfg().orchestrators.find((o: any) => o.name === 'wc-o2')?.label === label, 3000, 100);
     // read again: its fields are the file's, it says so, and its banner (Settings' own) names what waits for a restart
     const told = await pg.until(`${ed}?.querySelector('[data-field=label]').value === ${js(label)} && !!${ed}.querySelector('[data-field=saved]')
       && document.querySelector('.home-sheet #config-stale')?.textContent.includes('the Homes')`, 5000);
-    // nothing else of the file moved: with the label taken back out, it parses to what it was
+    // one more env variable for it: in the file, named in the sheet with its value hidden, and that value nowhere on the page
+    const secret = `${label}-value`;
+    await pg.tapEl(`${ed}.querySelector('[data-action=env-add]')`);
+    await pg.until(`!!${ed}?.querySelector('[data-field=env-name]')`, 3000);
+    await typeInto(`${ed}.querySelector('[data-field=env-name]')`, 'WC_S3');
+    await typeInto(`${ed}.querySelector('[data-field=env-value]')`, secret);
+    await pg.tapEl(`${ed}.querySelector('[data-action=env-set]')`);
+    const env = await waitFn(() => cfg().orchestrators.find((o: any) => o.name === 'wc-o2')?.env?.WC_S3 === secret, 3000, 100);
+    const masked = await pg.until(`!!${ed}?.querySelector('[data-env-var="WC_S3"]') && !${ed}.querySelector('[data-env-editor]')
+      && !document.documentElement.innerHTML.includes(${js(secret)})`, 5000);
+    // nothing else of the file moved: with those three taken back out, it parses to what it was
     const now = cfg();
     const was = JSON.parse(before);
-    now.orchestrators.find((o: any) => o.name === 'wc-o2').label = was.orchestrators.find((o: any) => o.name === 'wc-o2').label;
+    const o2 = now.orchestrators.find((o: any) => o.name === 'wc-o2'), o2was = was.orchestrators.find((o: any) => o.name === 'wc-o2');
+    o2.label = o2was.label;
+    if (o2.env) delete o2.env.WC_S3;
+    if (o2.env && !Object.keys(o2.env).length && !o2was.env) delete o2.env;
+    if ('public_url' in was) now.public_url = was.public_url; else delete now.public_url;
     const rest = js(now) === js(was) && js(Object.keys(now)) === js(Object.keys(was));
     const patches = pg.reqs.filter((q) => q.t >= t - 1000 && q.method === 'PATCH' && new URL(q.url).pathname === '/api/config').length;
-    result(c, !shown.timeout && !off.timeout && grep && !quiet.timeout && !on.timeout && !editor.timeout && !saved.timeout && !told.timeout && rest && patches === 3, 'S3',
-      `shown=${ms(shown)},off=${ms(off)},grep=${grep},quiet=${ms(quiet)},on=${ms(on)},editor=${ms(editor)},saved=${ms(saved)},told=${ms(told)},rest=${rest},patches=${patches}`,
-      "Settings' periodic-check switch writes \"canary\": false into config.json within 3s (as the script greps it) with no restart asked, and takes the key out again; " +
-        "wc-o2's ⋮ > Home settings… > a label > Save writes it within 3s, the sheet shows it as saved and its banner names the Homes within 5s; the file's other keys and their order as they were; 3 PATCH /api/config");
+    result(c, !shown.timeout && !off.timeout && grep && !quiet.timeout && !on.timeout && !pub.timeout && !pubShown.timeout && !editor.timeout && !saved.timeout && !told.timeout
+      && !env.timeout && !masked.timeout && rest && patches === 5, 'S3',
+      `shown=${ms(shown)},off=${ms(off)},grep=${grep},quiet=${ms(quiet)},on=${ms(on)},pub=${ms(pub)},pubShown=${ms(pubShown)},editor=${ms(editor)},saved=${ms(saved)},told=${ms(told)},` +
+        `env=${ms(env)},masked=${ms(masked)},rest=${rest},patches=${patches}`,
+      "Settings' periodic-check switch writes \"canary\": false into config.json within 3s (as the script greps it) with no restart asked, and takes the key out again; its Public URL > Edit > " +
+        "an address > Save writes public_url within 3s and shows it, no restart asked; wc-o2's ⋮ > Home settings… > a label > Save writes it within 3s, the sheet shows it as saved and its " +
+        "banner names the Homes within 5s; Add a variable > a name and a value > Add writes it into its env within 3s, the sheet names it and the value is nowhere on the page within 5s; " +
+        "the file's other keys and their order as they were; 5 PATCH /api/config");
   } finally {
     await pg.ev(`document.getElementById('btn-home-settings-close')?.click()`);
     fs.writeFileSync(file, before);

@@ -2,10 +2,12 @@ package bridge
 
 import (
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
 	"strings"
+	"sync"
 	"testing"
 )
 
@@ -79,7 +81,7 @@ func TestConfigPatch(t *testing.T) {
 		`{"baseRev": "x", "orchestrators": [{"name": "a", "label": "` + strings.Repeat("あ", 41) + `"}]}`: "label",
 		`{"baseRev": "x", "orchestrators": [{"name": "a", "claudeConfigDir": "relative/dir"}]}`:          "claudeConfigDir",
 		`{"baseRev": "x", "orchestrators": [{"name": "a", "codexHome": "~"}]}`:                           "codexHome",
-		`{"baseRev": "x", "orchestrators": [{"name": "a", "env": {"ANTHROPIC_API_KEY": "sk"}}]}`:         "no other key",
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "path": "/etc"}]}`:                             "no other key",
 	} {
 		if status, out := b.patchConfig(t, body); status != 400 || !strings.Contains(out, want) {
 			t.Errorf("%s: %d %s", body, status, out)
@@ -262,5 +264,170 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 	b.waitStatus(t, "stopped")
 	if status, out := b.patchConfig(t, without); status != 200 {
 		t.Fatalf("once stopped: %d %s", status, out)
+	}
+}
+
+// The connect QR's address and a Home's other env variables, from the app: what is set is checked as the
+// bridge would read or refuse it, and a variable's value goes in but never comes out (not in an answer, the
+// log or the PC's notification).
+func TestConfigPatchPublicURLAndEnv(t *testing.T) {
+	const before = `{
+  "public_url": "https://old.example.ts.net",
+  "orchestrators": [
+    {"name": "personal"},
+    {"name": "work", "env": {"GH_TOKEN": "ghp_old", "CLAUDE_CONFIG_DIR": "~/.config/claude/work", "ANTHROPIC_API_KEY": "sk-refused", "EDITOR": "vi"}}
+  ]
+}
+`
+	var mu sync.Mutex
+	var logged []string
+	old := logf
+	logf = func(format string, v ...any) {
+		mu.Lock()
+		defer mu.Unlock()
+		logged = append(logged, fmt.Sprintf(format, v...))
+	}
+	t.Cleanup(func() { logf = old }) // after the bridge's own cleanup: nothing logs by then
+	b, file := configBridge(t, before)
+	read := func() string {
+		got, _ := os.ReadFile(file)
+		return string(got)
+	}
+	rev := func() string { v, _ := b.configOf(t); return v.Rev }
+	home := func(env string) string {
+		return `{"baseRev": "x", "orchestrators": [{"name": "personal"}, {"name": "work", "claudeConfigDir": "~/.config/claude/work", "env": ` + env + `}]}`
+	}
+
+	for body, want := range map[string]string{
+		`{"baseRev": "x", "publicUrl": "pc.example.ts.net"}`:          "publicUrl: an http(s) address",
+		`{"baseRev": "x", "publicUrl": "ftp://pc.example.ts.net"}`:    "publicUrl: an http(s) address",
+		`{"baseRev": "x", "publicUrl": "https://"}`:                   "publicUrl: an http(s) address",
+		`{"baseRev": "x", "publicUrl": "https://pc.example/a b"}`:     "publicUrl: an http(s) address",
+		`{"baseRev": "x", "publicUrl": "https://pc.example\nx"}`:      "publicUrl: an http(s) address",
+		`{"baseRev": "x", "publicUrl": "https://u:pw@pc.example"}`:    "no user or password",
+		`{"baseRev": "x", "publicUrl": "https://pc.example/?next=1"}`: "no ? or #",
+		`{"baseRev": "x", "publicUrl": "https://pc.example/#frag"}`:   "no ? or #",
+		`{"baseRev": "x", "publicUrl": "https://pc.example/?"}`:       "no ? or #",
+		`{"baseRev": "x", "publicUrl": 5}`:                            "baseRev",
+		home(`{"ANTHROPIC_API_KEY": "sk"}`):                           "orchestrators[1].env: ANTHROPIC_API_KEY: a headless orchestrator never runs with billing",
+		home(`{"CLAUDE_CODE_USE_BEDROCK": "1"}`):                      "billing",
+		home(`{"HOME": "/elsewhere"}`):                                "HOME: a headless orchestrator runs in the bridge's home",
+		home(`{"XDG_CONFIG_HOME": "/elsewhere"}`):                     "XDG_CONFIG_HOME",
+		home(`{"HERDR_SOCKET_PATH": "/x"}`):                           "never reaches the orchestrator",
+		home(`{"TERM": "xterm"}`):                                     "never reaches the orchestrator",
+		home(`{"LD_PRELOAD": "/tmp/x.so"}`):                           "LD_PRELOAD changes what the orchestrator's process runs or where its traffic goes: set it at the PC",
+		home(`{"DYLD_INSERT_LIBRARIES": "/tmp/x.dylib"}`):             "set it at the PC",
+		home(`{"NODE_OPTIONS": "--require /tmp/x.js"}`):               "set it at the PC",
+		home(`{"BUN_OPTIONS": "--preload /tmp/x.js"}`):                "set it at the PC",
+		home(`{"PATH": "/tmp/bin"}`):                                  "set it at the PC",
+		home(`{"BASH_ENV": "/tmp/rc"}`):                               "set it at the PC",
+		home(`{"GIT_SSH_COMMAND": "/tmp/x"}`):                         "set it at the PC",
+		home(`{"https_proxy": "http://proxy.example:3128"}`):          "set it at the PC",
+		home(`{"HTTPS_PROXY": "http://proxy.example:3128"}`):          "set it at the PC",
+		home(`{"SSL_CERT_FILE": "/tmp/ca.pem"}`):                      "set it at the PC",
+		home(`{"NODE_EXTRA_CA_CERTS": "/tmp/ca.pem"}`):                "set it at the PC",
+		home(`{"PYTHONPATH": "/tmp"}`):                                "set it at the PC",
+		home(`{"EDITOR": "/tmp/x"}`):                                  "set it at the PC",
+		home(`{"CLAUDE_CONFIG_DIR": "/x"}`):                           "CLAUDE_CONFIG_DIR has its own field",
+		home(`{"CODEX_HOME": null}`):                                  "CODEX_HOME has its own field",
+		home(`{"1ST": "x"}`):                                          "a variable's name",
+		home(`{"A B": "x"}`):                                          "a variable's name",
+		home(`{"` + strings.Repeat("N", 65) + `": "x"}`):              "a variable's name",
+		home(`{"FOO": ""}`):                                           "FOO: a value",
+		home(`{"FOO": "two\nlines"}`):                                 "on one line",
+		home(`{"FOO": "` + strings.Repeat("v", 4097) + `"}`):          "at most 4096",
+		home(`{"FOO": 5}`):                                            "baseRev",
+		home(`["FOO"]`):                                               "baseRev",
+	} {
+		if status, out := b.patchConfig(t, body); status != 400 || !strings.Contains(out, want) {
+			t.Errorf("%.90s: %d %s", body, status, out)
+		}
+	}
+	if read() != before {
+		t.Fatal("a refused edit wrote the file")
+	}
+
+	// the address: as the bridge reads it (trimmed, no slash at its end), no restart to wait for, and said at the PC
+	// with the address itself, so a change nobody there made is seen
+	status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "publicUrl": " https://pc.example.ts.net:8443/yoicks/ "}`)
+	var saved configSaved
+	json.Unmarshal([]byte(out), &saved)
+	if status != 200 || len(saved.RestartNeeded) != 0 || !strings.Contains(read(), `"public_url": "https://pc.example.ts.net:8443/yoicks"`) {
+		t.Fatalf("the public URL: %d %s\n%s", status, out, read())
+	}
+	if v, _ := b.configOf(t); v.PublicURL != "https://pc.example.ts.net:8443/yoicks" || len(v.RestartNeeded) != 0 {
+		t.Errorf("as read back: %q %v", v.PublicURL, v.RestartNeeded)
+	}
+	b.srv.bg.Wait()
+	if shown := b.world.Notifications(); len(shown) != 1 || shown[0]["body"] != "public_url. The connect QR now points at https://pc.example.ts.net:8443/yoicks" {
+		t.Errorf("told at the PC: %v", shown)
+	}
+	// …and none: the key is gone
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "publicUrl": ""}`); status != 200 || strings.Contains(read(), "public_url") {
+		t.Fatalf("no public URL: %d %s\n%s", status, out, read())
+	}
+	b.srv.bg.Wait()
+	if shown := b.world.Notifications(); len(shown) != 2 || shown[1]["body"] != "public_url. The connect QR no longer has a public URL" {
+		t.Errorf("told at the PC: %v", shown)
+	}
+
+	// work's env: one replaced where it stands, one taken out, one new (after what is there), and the one a start
+	// refuses taken out; a variable not named, and the account's directory, stay as they were
+	if v, _ := b.configOf(t); !strings.Contains(v.Orchestrators[1].Problem, "ANTHROPIC_API_KEY") {
+		t.Fatalf("before: %+v", v.Orchestrators[1])
+	}
+	status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal"},
+		{"name": "work", "claudeConfigDir": "~/.config/claude/work", "env": {"GH_TOKEN": "ghp_new", "EDITOR": null, "NEW_ONE": "n3w", "ANTHROPIC_API_KEY": null, "NOT_THERE": null}}]}`)
+	if status != 200 {
+		t.Fatalf("the env: %d %s", status, out)
+	}
+	if got := read(); !strings.Contains(got, "\"env\": {\n        \"GH_TOKEN\": \"ghp_new\",\n        \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/work\",\n        \"NEW_ONE\": \"n3w\"\n      }") {
+		t.Errorf("work's env:\n%s", got)
+	}
+	v, body := b.configOf(t)
+	// (what is left to say about it is its account's directory, which this test's home doesn't have)
+	if work := v.Orchestrators[1]; !slices.Equal(work.OtherEnv, []string{"GH_TOKEN", "NEW_ONE"}) || strings.Contains(work.Problem, "its env sets") || !slices.Contains(v.RestartNeeded, "orchestrators") {
+		t.Errorf("as read back: %+v %v", work, v.RestartNeeded)
+	}
+	// a value went in and never comes out: not in the save's answer, the config's, the log or the notification
+	b.srv.bg.Wait()
+	shown := b.world.Notifications()
+	last := fmt.Sprint(shown[len(shown)-1]["body"])
+	if last != "orchestrators (work's env: ANTHROPIC_API_KEY taken out, EDITOR taken out, GH_TOKEN set, NEW_ONE set, NOT_THERE taken out) (takes effect when the bridge restarts)" {
+		t.Errorf("told at the PC: %s", last)
+	}
+	mu.Lock()
+	log := strings.Join(logged, "\n")
+	mu.Unlock()
+	if !strings.Contains(log, "[config] saved from the web UI: orchestrators (work's env: ANTHROPIC_API_KEY taken out, EDITOR taken out, GH_TOKEN set, NEW_ONE set, NOT_THERE taken out)") ||
+		!strings.Contains(log, "[config] saved from the web UI: public_url\n") {
+		t.Errorf("the log:\n%s", log)
+	}
+	for _, secret := range []string{"ghp_new", "ghp_old", "n3w", "sk-refused", "pc.example.ts.net"} {
+		for where, text := range map[string]string{"the save's answer": out, "the log": log} {
+			if strings.Contains(text, secret) {
+				t.Errorf("%s has %s", where, secret)
+			}
+		}
+		if secret != "pc.example.ts.net" && (strings.Contains(body, secret) || strings.Contains(fmt.Sprint(shown), secret)) {
+			t.Errorf("the config or a notification has %s", secret)
+		}
+	}
+
+	// what only the file may set can still be taken out of it from the app, as what a start refuses can
+	os.WriteFile(file, []byte(`{"orchestrators": [{"name": "personal", "env": {"LD_PRELOAD": "/x.so", "PATH": "/bin", "KEPT": "1"}}, {"name": "work"}]}`), 0o644)
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"LD_PRELOAD": null, "PATH": null}}, {"name": "work", "env": {"GH_TOKEN": "t", "NEW_ONE": "n"}}]}`); status != 200 ||
+		strings.Contains(read(), "LD_PRELOAD") || strings.Contains(read(), `"PATH"`) || !strings.Contains(read(), `"KEPT": "1"`) {
+		t.Fatalf("taken out: %d %s\n%s", status, out, read())
+	}
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"KEPT": null}}, {"name": "work"}]}`); status != 200 {
+		t.Fatalf("%d %s", status, out)
+	}
+	// a Home's last variable taken out: no empty env left behind
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"ONLY": "1"}}, {"name": "work", "env": {"GH_TOKEN": null, "NEW_ONE": null}}]}`); status != 200 {
+		t.Fatalf("%d %s", status, out)
+	}
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"ONLY": null}}, {"name": "work"}]}`); status != 200 || strings.Contains(read(), `"env"`) {
+		t.Fatalf("the last ones out: %d %s\n%s", status, out, read())
 	}
 }

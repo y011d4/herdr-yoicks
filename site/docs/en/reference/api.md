@@ -87,13 +87,19 @@
   or `{ origin }`, its scheme and host) and the value of an `env` variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME`
   (`otherEnv` has the names). `problem` says why the file can't be edited from the app (`""`: it can), an
   orchestrator's `problem` what its Start would refuse or what looks wrong.
-- `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "orchestrators"?: [{"name", "label",
-  "claudeConfigDir", "codexHome"}]}` — save into `config.json` and return `{"ok": true, "rev": "<the new rev>",
-  "restartNeeded": [...]}`. A key left out stays as it is, and no other key can be set (400): not `host`, `port`,
-  `public_url`, `notify_url` or `launch_profiles`, nor another `env` variable. `orchestrators` is every Home, in order: an
-  entry of that name keeps what else it has in the file (other `env` variables, keys the form doesn't know), a new name
-  is added, one left out is taken out of the file (409 `running` while it runs); a path is `""` (unset) or starts with
-  `/` or `~/`. 400 `invalid_params` names what is wrong (`orchestrators[1].name: …`). Only while the file still has
+- `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
+  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}}]}` — save into `config.json`
+  and return `{"ok": true, "rev": "<the new rev>", "restartNeeded": [...]}`. A key left out stays as it is, and no other
+  key can be set (400): not `host`, `port`, `notify_url` or `launch_profiles`. `publicUrl` is an http(s) address with no
+  user, `?` or `#` in it (`""`: none). `orchestrators` is every Home, in order: an entry of that name keeps what else it
+  has in the file (keys the form doesn't know, the `env` variables not named), a new name is added, one left out is taken
+  out of the file (409 `running` while it runs); a path is `""` (unset) or starts with `/` or `~/`. An entry's `env` is
+  the changes to its other variables: a value sets or replaces one, `null` takes one out, and one not named stays. A
+  value goes in and never comes back (no answer has it); setting a variable a Start would refuse (`ANTHROPIC_*`,
+  `CLAUDE_CODE_USE_*`, `AWS_BEARER_TOKEN_BEDROCK`, `HOME`, `XDG_CONFIG_HOME`), one that never reaches the orchestrator
+  (`TERM`, `HERDR_*`) or one that changes what its process loads or runs or where its traffic goes (`PATH`, `LD_*`,
+  `DYLD_*`, `NODE_*`, `GIT_*`, `*_PROXY` and the like: those are the file's to set, at the PC) is a 400, taking one out
+  is not. 400 `invalid_params` names what is wrong (`orchestrators[1].name: …`). Only while the file still has
   `baseRev` (409 `conflict` otherwise: read the config again), and never for a file that is a symbolic link or isn't a
   JSON object (409 `not_editable`). What it replaces is kept under `backups/config.json/` in the state dir, the log gets
   the keys (never a value), and herdr shows a notification naming them on the PC.
