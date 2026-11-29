@@ -115,7 +115,8 @@ All in `internal/bridge/` (one package):
 - `savefile.go` / `rules.go` — the files the web UI edits. `savefile.go` is the save every one of them goes through
   (`saveText`): the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
   SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (0600, named
-  by the time and its own rev, the newest 20), its mode kept. The new text is written and synced to a temporary file
+  by the time and its own rev, the newest 20), the file itself 0600 after it, whatever it was (a Home's env is in
+  config.json; `tightenConfig` also makes a looser config.json 0600 at the bridge's start and each minute, logged). The new text is written and synced to a temporary file
   first, then the file is looked at, backed up and renamed over, so only that one small write stands between the look and
   the replacement (an edit by another program in that instant is lost: closing it needs that program's part); a file that
   wasn't there is made with a link, never over one made meanwhile. What isn't a regular file is neither read nor
@@ -768,7 +769,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   other key: not where the bridge listens (a mistake there leaves the phone outside), not `notify_url`. `public_url` is
   where the connect link sends the token: only an http(s) address, and its save is told on the PC with the address. A
   Home's other env variables are write-only from the app: `GET /api/config` has their names, a save sets one anew or
-  takes one out, and no answer, log line or notification ever carries a value; what a Start refuses (billing variables,
+  takes one out (typed in a password field), and no answer, log line or notification ever carries a value; what a Start refuses (billing variables,
   a home of its own) can't be set there, and a Home's env is still checked at each Start. **The token is the boundary**
   (the user's decision): whoever has it can already make a Home or a worker run anything and type into any pane, so
   the app holds back nothing that would only matter once the token is out (a profile's program, `PATH`, a proxy);

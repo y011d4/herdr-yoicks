@@ -44,12 +44,13 @@ func TestSaveText(t *testing.T) {
 		t.Errorf("a new file's mode: %v", info.Mode())
 	}
 
-	// a save of what the editor read replaces it, keeps what it replaced, and the file's mode
+	// a save of what the editor read replaces it and keeps what it replaced; a looser file comes out
+	// 0600 (a config.json made by hand, holding a Home's secrets)
 	os.Chmod(path, 0o644)
 	if _, err := saveText(path, backups, textRev([]byte("one\n")), []byte("two\n"), at.Add(time.Second)); err != nil || read() != "two\n" {
 		t.Fatalf("save: %v %q", err, read())
 	}
-	if info, _ := os.Stat(path); info.Mode().Perm() != 0o644 {
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
 		t.Errorf("the mode after a save: %v", info.Mode())
 	}
 	// named by the time, then by what it holds

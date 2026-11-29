@@ -121,6 +121,14 @@ describe('a Home\'s settings', () => {
       await fire(() => envRow('GH_HOST', 'env-replace').click());
       assert.equal($('[data-env-editor]').dataset.envEditor, 'GH_HOST');
       assert.ok(!field('env-name') && field('env-value').value === '', 'its old value is not there to edit: the bridge never sent it');
+      // hidden as it is typed, as a password; the eye shows it, and hides it again
+      const eye = $<HTMLButtonElement>('[data-env-editor] [aria-label="Toggle password visibility"]');
+      assert.ok(field('env-value').type === 'password' && field('env-value').autocomplete === 'off');
+      const press = () => fire(() => eye.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))); // Mantine toggles on the press
+      await press();
+      assert.ok(field('env-value').type === 'text', 'shown');
+      await press();
+      assert.ok(field('env-value').type === 'password', 'hidden again');
       await act1('env-set');
       assert.match($('[data-env-editor]').textContent!, /A value/);
       assert.equal(patches().length, 0, 'nothing to set: not sent');

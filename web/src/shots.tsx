@@ -285,8 +285,12 @@ const shots: Shot[] = [
   { name: 'home-settings', sizes: ['phone', 'pc'], before: onHome('side'), draw: settingsSheet,
     act: () => shown('.settings-sheet [data-home-editor]'), clip: () => $('.settings-sheet') },
   { name: 'settings-home', draw: settings, act: () => shown('[data-action=rules]'), clip: () => $('[data-action=rules]')?.closest('.settings-section') },
+  // a value typed: hidden, as a password (made up: the shots are public)
   { name: 'home-env', before: onHome('side'), draw: settings, clip: () => $('[data-env]'),
-    act: () => tap('[data-env-var] [data-action=env-replace]', '[data-env-editor]') },
+    act: async () => {
+      await tap('[data-env-var] [data-action=env-replace]', '[data-env-editor]');
+      $<HTMLInputElement>('[data-field=env-value]')!.value = 'made-up-value';
+    } },
   { name: 'home-add', draw: settings, act: () => tap('[data-settings-home="+"]', '[data-home-editor=""]') },
   // a Home's Schedules sheet (personal: one that ran, one whose check fails, one turned off), a schedule's editor (the
   // failing one: every, between, days, its check) and a new one's (at a time)

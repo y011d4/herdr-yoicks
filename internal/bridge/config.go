@@ -36,6 +36,23 @@ func configFilePath() string {
 	return ""
 }
 
+// tightenConfig takes group's and others' access to config.json away, with a log line: it may hold
+// a Home's secrets (its env), and one made by hand, or replaced by a script, is 0644 under the usual
+// umask. A save from the app writes 0600 already (saveText); this is the bridge's start and each
+// minute. Only a regular file: a symlink's target is the user's own, as for a save.
+func tightenConfig(path string) {
+	info, err := os.Lstat(path)
+	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 == 0 {
+		return
+	}
+	mode := info.Mode().Perm() &^ 0o077
+	if err := os.Chmod(path, mode); err != nil {
+		logf("[config] %s is readable by others (%04o), and could not be made %04o: %s", path, info.Mode().Perm(), mode, err)
+		return
+	}
+	logf("[config] %s was %04o: now %04o (it may hold a Home's secrets)", path, info.Mode().Perm(), mode)
+}
+
 // readFileConfig is the file at path as a JSON object: nil without one, and (ok false) for one
 // that can't be read or isn't a JSON object.
 func readFileConfig(path string) (file map[string]any, ok bool) {

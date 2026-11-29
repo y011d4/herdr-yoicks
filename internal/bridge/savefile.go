@@ -74,7 +74,8 @@ func readText(path string) (content []byte, rev string, err error) {
 
 // saveText makes content path's content, while the file still has baseRev ("" = it doesn't exist):
 // otherwise errChanged, with what is there now. What it replaces is kept in backupDir under now's
-// time (the newest keptBackups stay); the file keeps its mode (a new one: 0600).
+// time (the newest keptBackups stay). The file is 0600 after it, whatever it was: a config.json holds
+// what the UI masks (a Home's env), and a 0644 one made by hand is tightened by its first save.
 func saveText(path, backupDir, baseRev string, content []byte, now time.Time) (current []byte, err error) {
 	saveMu.Lock()
 	defer saveMu.Unlock()
@@ -124,16 +125,10 @@ func saveText(path, backupDir, baseRev string, content []byte, now time.Time) (c
 			return nil, err
 		}
 	}
-	if info, err := os.Stat(path); err == nil {
-		if err := os.Chmod(tmp, info.Mode().Perm()); err != nil {
-			return nil, err
-		}
-	}
 	if err := os.MkdirAll(backupDir, 0o700); err != nil {
 		return nil, err
 	}
-	// 0600: a config holds what the UI masks. Named by the time, then what it holds: two saves in one
-	// millisecond keep both
+	// 0600, as the file. Named by the time, then what it holds: two saves in one millisecond keep both
 	backup := filepath.Join(backupDir, now.UTC().Format("20060102T150405.000Z")+"-"+textRev(current)[:8])
 	made, err := writeNew(backup, current)
 	if err != nil {

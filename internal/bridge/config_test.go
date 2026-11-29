@@ -4,7 +4,10 @@ package bridge
 
 import (
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"reflect"
+	"strings"
 	"testing"
 )
 
@@ -100,5 +103,37 @@ func TestDataDir(t *testing.T) {
 	t.Setenv("XDG_DATA_HOME", "")
 	if got, want := dataDir("/home/u"), "/home/u/.local/share/herdr-yoicks"; got != want {
 		t.Errorf("no XDG_DATA_HOME: %s, want %s", got, want)
+	}
+}
+
+// A config.json others can read (made by hand: 0644) is made 0600 at the bridge's start and each
+// minute, told once in the log; a symlink is left alone, its target too.
+func TestTightenConfig(t *testing.T) {
+	logged := captureLog(t)
+	dir := t.TempDir()
+	path := filepath.Join(dir, "config.json")
+	tightenConfig(path) // none: nothing to do
+	os.WriteFile(path, []byte("{}\n"), 0o644)
+	os.Chmod(path, 0o644) // whatever the umask
+	tightenConfig(path)
+	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
+		t.Errorf("mode: %v, want 0600", info.Mode())
+	}
+	tightenConfig(path) // already tight: no second line
+	if got, want := logged.String(), "[config] "+path+" was 0644: now 0600 (it may hold a Home's secrets)\n"; got != want {
+		t.Errorf("log: %q, want %q", got, want)
+	}
+
+	target := filepath.Join(dir, "elsewhere.json")
+	os.WriteFile(target, []byte("{}\n"), 0o644)
+	os.Chmod(target, 0o644)
+	link := filepath.Join(dir, "linked.json")
+	os.Symlink(target, link)
+	tightenConfig(link)
+	if info, _ := os.Stat(target); info.Mode().Perm() != 0o644 {
+		t.Errorf("a symlink's target: %v, want it as it was", info.Mode())
+	}
+	if strings.Count(logged.String(), "\n") != 1 {
+		t.Errorf("log after the symlink: %q", logged.String())
 	}
 }

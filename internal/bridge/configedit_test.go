@@ -129,6 +129,12 @@ func TestConfigPatch(t *testing.T) {
 	if kept, _ := os.ReadFile(filepath.Join(b.srv.cfg.StateDir, "backups", "config.json", backups[0].Name())); string(kept) != before {
 		t.Errorf("the backup: %s", kept)
 	}
+	// a Home's env may hold secrets: the file (made 0644 by configBridge) and its backup come out 0600
+	for _, p := range []string{file, filepath.Join(b.srv.cfg.StateDir, "backups", "config.json", backups[0].Name())} {
+		if info, err := os.Stat(p); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v %v, want mode 0600", filepath.Base(p), info, err)
+		}
+	}
 	b.srv.bg.Wait()
 	shown := b.world.Notifications()
 	if len(shown) != 1 || shown[0]["title"] != "yoicks: config.json changed from the app" || shown[0]["body"] != "pr_watch, canary (takes effect when the bridge restarts)" {
