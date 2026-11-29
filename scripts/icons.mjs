@@ -5,8 +5,8 @@
 // icons/lockup.svg (the mark and the "yoicks" wordmark, for the token screen, Settings and the README
 // on a dark theme). And, outside web/public (so the SW doesn't precache them), the Pages site's copies in
 // site/docs/public: favicon.svg, lockup.svg and lockup-light.svg (the README's on a light theme too).
-// The mark is the same on every ground (it is a whole tile, its own blue); only the wordmark beside it has a
-// color for each.
+// The mark is the same on every ground (it is a whole tile, in the app's accent blue); only the wordmark beside it
+// has a color for each.
 // The outputs are committed; run it again after changing the mark.
 import { execFileSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
@@ -14,12 +14,12 @@ import { fileURLToPath } from 'node:url';
 
 const BG = '#111318'; // style.css's --color-bg: the wordmark on a light ground
 const IVORY = '#f2ead6'; // the wordmark on a dark ground
-const GROUND = '#2f4bff'; // the tile
+const GROUND = '#4f8ef7'; // the tile: style.css's --color-accent
 const TAN = '#d98f4e'; // the lead hound's head
 const BROWN = '#4a2c1a'; // its ears
 const WHITE = '#fff8ee'; // its blaze and muzzle
 const INK = '#1b1310'; // its eyes and nose
-const BEHIND = ['#2238d4', '#131d7c']; // the two behind it, the near one and the far one
+const BEHIND = ['#2c5fd0', '#183a8c']; // the two behind it, the near one and the far one, both darker than the tile
 const OUT = fileURLToPath(new URL('../web/public/', import.meta.url));
 
 // Three hounds in a line, seen from the front, in a 64×64 tile: a pack. The lead one is a hound's head with
@@ -48,8 +48,10 @@ const band = ([x0, y0, x1, y1, x2, y2, x3, y3], half) => {
   }
   return [...a, ...b.reverse()].map((p) => p.map(f).join(' ')).join(' L');
 };
-// g: grown by that much all round (the line in the tile's blue around the lead).
-const ear = (c, g) => `<path fill="${c}" stroke="${c}" stroke-width="${1.2 + 2 * g}" stroke-linejoin="round" d="M${band([27, 25, 22, 18.5, 16.5, 12.5, 12.6, 11.2], (t) => 3.2 + 4.4 * t ** 0.9)} Z"/>` +
+// g: grown by that much all round (the line in the tile's blue around the lead). The band is stroked 1.2 wide, so its
+// outline is 0.6 past its half width: it ends 0.6 inside the round end (7.0 against 7.6), else its corners stick out of
+// the round end, a step where the two meet.
+const ear = (c, g) => `<path fill="${c}" stroke="${c}" stroke-width="${1.2 + 2 * g}" stroke-linejoin="round" d="M${band([27, 25, 22, 18.5, 16.5, 12.5, 12.6, 11.2], (t) => 3.2 + 3.8 * t ** 0.9)} Z"/>` +
   `<circle cx="12.6" cy="11.2" r="${7.6 + g}" fill="${c}"/>`;
 const ears = (c, g = 0) => ear(c, g) + mirror(ear(c, g));
 const head = (c) => `<ellipse cx="32" cy="29.5" rx="13.2" ry="12.2" fill="${c}"/>`;
