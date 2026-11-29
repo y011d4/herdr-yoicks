@@ -1,0 +1,10 @@
+# One pnpm workspace, one lockfile: the app (the root: the web UI, its build and tests) and the Pages site (site/:
+# VitePress). An install names the one it needs (--filter), so the app's build never installs the site's dependencies.
+packages:
+  - site
+
+# Supply-chain hardening: only install package versions that have been public for more than 7 days (in minutes). A
+# freshly-published compromised or broken release is usually yanked within a few days, so this cooldown avoids pulling
+# one during an install (locally and in CI). It complements the Dependabot `cooldown` in .github/dependabot.yml, which
+# applies the same delay to update PRs. Exempt a package with minimumReleaseAgeExclude.
+minimumReleaseAge: 10080

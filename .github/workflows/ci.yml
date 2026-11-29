@@ -47,11 +47,15 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up pnpm
+        # the version package.json's packageManager pins
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json # its engines.node
-          cache: npm
+          cache: pnpm
 
       # No `${{ github.event.* }}` (PR title, branch name, commit message, …)
       # is interpolated into any run step, so there is no shell-injection
@@ -59,20 +63,21 @@ jobs:
       # --ignore-scripts: a fork PR's dependency lifecycle scripts (pre/post
       # install) never execute in the runner. This repo needs none
       # (vite's native parts come as prebuilt platform packages). Drop this flag if you ever
-      # add a dependency that legitimately requires a postinstall.
+      # add a dependency that legitimately requires a postinstall. --filter: the app alone (the workspace's site/ is
+      # the docs job's).
       - name: Install dependencies
-        run: npm ci --ignore-scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks
 
       - name: Build the web UI (tsc type checks, vite build)
-        run: npm run build:web
+        run: pnpm run build:web
 
       # The Go bridge's JSON (testdata/contract, as typed literals in
       # web/test/contract.gen.ts) against the web's hand-written types.
       - name: Check the JSON contract with the Go bridge
-        run: npm run check:contract
+        run: pnpm run check:contract
 
       - name: Test the web UI
-        run: npm test
+        run: pnpm test
 
       # the embedded build's files, its .br/.gz copies and the size budgets; elsewhere
       # (the bridge jobs) it skips, as there is no web build
@@ -132,8 +137,9 @@ jobs:
         run: go run golang.org/x/vuln/cmd/govulncheck@v1.9.0 ./...
 
   # The Pages site (site/: the landing and the VitePress docs), built as pages.yml builds it, so a PR finds a broken
-  # page, link or anchor, or a docs page without its other language, before main deploys it. Its own npm project
-  # (site/package.json): the app's dependencies and the web job stay as they are. Nothing is deployed here.
+  # page, link or anchor, or a docs page without its other language, before main deploys it. Its own package in the
+  # pnpm workspace (site/package.json), installed alone: the app's dependencies and the web job stay as they are.
+  # Nothing is deployed here.
   docs:
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -143,16 +149,22 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up pnpm
+        # the version package.json's packageManager pins
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json # its engines.node, as site/package.json's
-          cache: npm
-          cache-dependency-path: site/package-lock.json
+          cache: pnpm
+          # a key of its own: the site's packages alone are in its store (the app jobs' key is the lockfile's)
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            site/package.json
 
       - name: Build the site
-        working-directory: site
-        run: npm ci --ignore-scripts && npm run build
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks-docs && pnpm --dir site run build
 
   # e2e's Tier 1 (tools/e2e.ts): the web UI in headless Chrome through a preview bridge, over a private
   # headless herdr (`e2e.ts herdr start`) and the fake claude: no desktop herdr, no real Claude (Tier 2 stays a
@@ -190,11 +202,15 @@ jobs:
       - name: Warm Chrome up
         run: google-chrome-stable --headless=new --user-data-dir="$RUNNER_TEMP/chrome-warm" --dump-dom about:blank > /dev/null 2>&1 &
 
+      - name: Set up pnpm
+        # the version package.json's packageManager pins
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json # its engines.node
-          cache: npm
+          cache: pnpm
 
       - name: Set up Go
         uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
@@ -216,8 +232,8 @@ jobs:
       # the web build first: the bridge embeds it
       - name: Build the web UI, the bridge and the fake claude
         run: |
-          npm ci --ignore-scripts
-          npx vite build
+          pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks
+          pnpm exec vite build
           go build -o bin/yoicks ./cmd/yoicks
           go build -o "$RUNNER_TEMP/fake/claude" ./tools/fakeclaude
 

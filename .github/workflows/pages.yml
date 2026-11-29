@@ -1,7 +1,7 @@
 name: Pages
 
 # The public site, https://yoicks.y011d4.com/: the landing (/), the docs (/docs/en/, /docs/ja/), later the VRT viewer
-# (/vrt/) and a demo (/demo/). One build makes all of it (site/: `npm run build` → site/dist), and this is the only
+# (/vrt/) and a demo (/demo/). One build makes all of it (site/: `pnpm run build` → site/dist), and this is the only
 # workflow that deploys it: a Pages deploy replaces the whole site.
 #
 # Only from main (a push, or by hand): no pull_request trigger, so a PR's code never deploys and never holds the
@@ -34,17 +34,23 @@ jobs:
         with:
           persist-credentials: false
 
+      - name: Set up pnpm
+        # the version package.json's packageManager pins
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
       - name: Set up Node.js
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json # its engines.node, as site/package.json's
-          cache: npm
-          cache-dependency-path: site/package-lock.json
+          cache: pnpm
+          # as ci.yml's docs job: a key of its own, the site's packages alone
+          cache-dependency-path: |
+            pnpm-lock.yaml
+            site/package.json
 
       # --ignore-scripts as in ci.yml; the build checks every link and anchor inside the site
       - name: Build the site
-        working-directory: site
-        run: npm ci --ignore-scripts && npm run build
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks-docs && pnpm --dir site run build
 
       - name: Upload it
         uses: actions/upload-pages-artifact@fc324d3547104276b827a68afc52ff2a11cc49c9 # v5.0.0

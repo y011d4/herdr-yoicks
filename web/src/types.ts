@@ -1,7 +1,7 @@
 /**
  * Shared type definitions for the web PWA client.
  * They mirror the Go bridge's JSON (internal/bridge/types.go);
- * internal/bridge/contract_test.go and `npm run check:contract` keep the two in step.
+ * internal/bridge/contract_test.go and `pnpm run check:contract` keep the two in step.
  */
 
 import type { ImageAttachment } from './image.ts';

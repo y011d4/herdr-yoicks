@@ -51,7 +51,7 @@ jobs:
       - name: Did the web UI change?
         id: diff
         run: |
-          if git diff --quiet HEAD^1 HEAD -- web vite.config.ts package.json package-lock.json 'tsconfig*.json' \
+          if git diff --quiet HEAD^1 HEAD -- web vite.config.ts package.json pnpm-lock.yaml pnpm-workspace.yaml 'tsconfig*.json' \
             tools/e2e.ts tools/shots-fixture.ts .github/workflows/screenshots.yml; then
             mkdir -p "$RUNNER_TEMP/shots" && echo '{"shots": []}' > "$RUNNER_TEMP/shots/manifest.json"
           else
@@ -64,26 +64,35 @@ jobs:
         if: steps.diff.outputs.web
         run: google-chrome-stable --headless=new --user-data-dir="$RUNNER_TEMP/chrome-warm" --dump-dom about:blank > /dev/null 2>&1 &
 
+      - name: Set up pnpm
+        if: steps.diff.outputs.web
+        # the version package.json's packageManager pins
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
       - name: Set up Node.js
         if: steps.diff.outputs.web
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version-file: package.json # its engines.node
-          cache: npm
+          cache: pnpm
 
-      # --ignore-scripts as in ci.yml. No tsc: ci.yml type-checks, the shots need the build only. --mode shots: the app
-      # and its components drawn alone (web/src/shots.tsx; any other build leaves them out)
+      # --ignore-scripts and --filter (the app alone) as in ci.yml. No tsc: ci.yml type-checks, the shots need the build
+      # only. --mode shots: the app and its components drawn alone (web/src/shots.tsx; any other build leaves them out)
       - name: Build the web UI after the PR
         if: steps.diff.outputs.web
-        run: npm ci --ignore-scripts && npx vite build --mode shots
+        run: pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks && pnpm exec vite build --mode shots
 
       - name: Build the web UI before it
         if: steps.diff.outputs.web
         run: |
           git worktree add "$RUNNER_TEMP/before" HEAD^1
           cd "$RUNNER_TEMP/before"
-          npm ci --ignore-scripts
-          npx vite build --mode shots
+          # a main from before pnpm (the PR that switched to it) has only npm's lockfile
+          if [ -f pnpm-lock.yaml ]; then
+            pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks && pnpm exec vite build --mode shots
+          else
+            npm ci --ignore-scripts && npx vite build --mode shots
+          fi
 
       # the PR's harness and fixture shoot both builds: only the web build differs
       - name: Shoot

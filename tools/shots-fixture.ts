@@ -1,7 +1,7 @@
 /**
  * tools/shots-fixture.ts: the made-up data `node tools/e2e.ts shots` serves in place of a bridge, and the few full
  * screens it shoots. Nothing here is real: the screenshots it makes go into public PR comments. The types are the
- * web's own, so `npm run check:contract` (tsconfig.contract.json) fails when the State changes under it.
+ * web's own, so `pnpm run check:contract` (tsconfig.contract.json) fails when the State changes under it.
  *
  * A new kind of screen: one line in `scenes` (and the data it needs here). `ready` is a JS expression, true once the
  * screen has drawn what it shows; shots waits for it, then for the fonts, the images and two frames. A new component

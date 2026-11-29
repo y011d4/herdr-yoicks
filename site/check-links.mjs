@@ -1,4 +1,4 @@
-// Run by `npm run build` after VitePress: every link and image inside the built site (site/dist, served at the
+// Run by `pnpm run build` after VitePress: every link and image inside the built site (site/dist, served at the
 // domain's root) reaches a file, and a link with a #hash reaches an id on that page. VitePress fails on a link to a
 // missing page but not on a missing anchor, nor on the landing's links and screenshots (site/static).
 import { readFileSync, readdirSync, statSync } from 'node:fs'
