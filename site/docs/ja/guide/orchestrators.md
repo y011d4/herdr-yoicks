@@ -23,29 +23,6 @@ orchestrator は、そのディレクトリで開く新しい herdr のワーク
 direnv のようなディレクトリごとの道具は要りません。
 **Clear** (エージェントのメニュー) は、同じアカウントで起動し直します。
 
-## 何に触れられるか {#what-it-can-reach}
-
-orchestrator は、ワーカーを `yoicks` だけで動かします。
-`yoicks` は、その orchestrator 自身の Claude アカウントの外には触れません。
-アカウントとは、エージェントのプロセスの `CLAUDE_CONFIG_DIR` (既定は `~/.claude`) のことです。
-アカウントが違うもの、またはアカウントがわからないものは、隠されるか断られます。
-コマンドの一覧は [`yoicks` のコマンド](../reference/cli) にあります。
-
-プラグインが書く `.claude/settings.json` は、orchestrator をこれらのコマンドに絞ります。
-`"defaultMode": "dontAsk"` (許可されていないものは尋ねずに断る) にし、これらのコマンドだけを許可し、herdr の CLI とほかのアカウントの transcript を拒否します。
-`dontAsk` でも読み取り専用のコマンドは動きますが、よく使う読み取りのコマンド (`cat`、`ls`、`grep`、`git -C`…) は、orchestrator のディレクトリの外のパスに対してはもともと断ります。
-Claude Code 2.1.322 の時点では `tree`、`du`、`fd`/`fdfind`、`lsof` は通るので、これらも拒否しています。
-存在の確認 (`test -e`、`realpath`) には今も答えが返ります。
-(Claude Code の `blockReadsOutsideWorkingDirectories` は使いません。
-これを使うと `yoicks` 自体も断られます。`yoicks` のパスや `--cwd`/worktree のパスはディレクトリの外にあり、どの許可の規則でもこれは外せません。)
-ワーカー自体は普通のエージェントで、権限はいつもどおりあなたに確認します。
-この境界は、それぞれの orchestrator、つまりそれぞれのアカウントが何を見られるかについてのものです。
-
-## ヘッドレス {#headless}
-
-orchestrator は、ペインを持たずに、ブリッジ自身の `claude -p` として動かすこともできます。
-[ヘッドレスの orchestrator](./headless) を参照してください。
-
 ## Codex のワーカー {#codex}
 
 `codex` の起動プロファイル (`argv[0]` が `codex` のプロファイル) で起動したワーカーは、**Codex ホーム** のログインを使います。
@@ -83,3 +60,26 @@ CODEX_HOME=~/.config/codex/work herdr integration install codex  # herdr の状�
 そのうえで、Home の `env` に `CLAUDE_CONFIG_DIR` と並べて `"CODEX_HOME": "~/.config/codex/work"` を書き (ブリッジを再起動します)、
 そのアカウントのリポジトリに効く `.envrc` に `export CODEX_HOME=$HOME/.config/codex/work` を足して `direnv allow` します。
 新しい Codex ホームには `~/.codex/config.toml` の設定がありません。同じ設定にするならコピーします。
+
+## 何に触れられるか {#what-it-can-reach}
+
+orchestrator は、ワーカーを `yoicks` だけで動かします。
+`yoicks` は、その orchestrator 自身の Claude アカウントの外には触れません。
+アカウントとは、エージェントのプロセスの `CLAUDE_CONFIG_DIR` (既定は `~/.claude`) のことです。
+アカウントが違うもの、またはアカウントがわからないものは、隠されるか断られます。
+コマンドの一覧は [`yoicks` のコマンド](../reference/cli) にあります。
+
+プラグインが書く `.claude/settings.json` は、orchestrator をこれらのコマンドに絞ります。
+`"defaultMode": "dontAsk"` (許可されていないものは尋ねずに断る) にし、これらのコマンドだけを許可し、herdr の CLI とほかのアカウントの transcript を拒否します。
+`dontAsk` でも読み取り専用のコマンドは動きますが、よく使う読み取りのコマンド (`cat`、`ls`、`grep`、`git -C`…) は、orchestrator のディレクトリの外のパスに対してはもともと断ります。
+Claude Code 2.1.322 の時点では `tree`、`du`、`fd`/`fdfind`、`lsof` は通るので、これらも拒否しています。
+存在の確認 (`test -e`、`realpath`) には今も答えが返ります。
+(Claude Code の `blockReadsOutsideWorkingDirectories` は使いません。
+これを使うと `yoicks` 自体も断られます。`yoicks` のパスや `--cwd`/worktree のパスはディレクトリの外にあり、どの許可の規則でもこれは外せません。)
+ワーカー自体は普通のエージェントで、権限はいつもどおりあなたに確認します。
+この境界は、それぞれの orchestrator、つまりそれぞれのアカウントが何を見られるかについてのものです。
+
+## ヘッドレス {#headless}
+
+orchestrator は、ペインを持たずに、ブリッジ自身の `claude -p` として動かすこともできます。
+[ヘッドレスの orchestrator](./headless) を参照してください。
