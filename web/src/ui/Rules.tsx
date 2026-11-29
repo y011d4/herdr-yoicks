@@ -257,6 +257,8 @@ function Rules({ name }: { name: string }) {
         <FileTab value="builtin" name="Built-in rules" file="rules.md · read only" />
       </Tabs.List>
       <Text {...note} py={6} id="rules-both" className="border-b border-(--color-border)">CLAUDE.md loads both: built-in rules first, then yours.</Text>
+      {/* over either file: one read brings both, and its failure would else show on Your rules alone */}
+      {error && <Text id="rules-error" c="blocked" fz={13} px={16} py={8}>{error}</Text>}
       {/* always mounted: the text typed lives in its editor */}
       <Tabs.Panel value="local" className={`${panel} ${file === 'local' ? 'flex' : ''}`}>
         <Group className="border-b border-(--color-border) px-4 py-2.5" gap={10} wrap="nowrap">
@@ -265,7 +267,6 @@ function Rules({ name }: { name: string }) {
           <Button id="rules-save" className="ml-auto" size="xs" h={32} px={16} disabled={busy || !data?.editable || !dirty || !!conflict}
             onClick={() => { void save(); }}>Save</Button>
         </Group>
-        {error && <Text id="rules-error" c="blocked" fz={13} px={16} py={8}>{error}</Text>}
         {conflict && (
           <div id="rules-conflict" className="border-b border-(--color-border) bg-(--color-surface) px-4 py-3">
             <Text fz={14} fw={600}>local.md changed on the PC</Text>
@@ -296,7 +297,7 @@ function Rules({ name }: { name: string }) {
             styles={{ input: { fontSize: 16, lineHeight: 1.5, padding: '12px 16px', background: 'var(--color-bg)' } }}
             placeholder={data ? 'Which repositories this orchestrator takes on, the language it answers in, when it may deploy…' : 'Loading…'}
             onInput={(e) => keep(e.currentTarget.value)} />
-          <Text {...note} id="rules-note" className="border-t border-(--color-border) pb-[calc(var(--safe-bottom)+8px)]">
+          <Text fz={note.fz} c={note.c} px={note.px} id="rules-note" className="border-t border-(--color-border) pt-2 pb-[calc(var(--safe-bottom)+8px)]">
             {!data ? '' : !data.editable ? 'local.md is a link to another file, or not a file: it isn\u2019t read or saved here. Edit it where it lives.'
               : outside ? 'A line imports a file outside this Home’s directory (@…): Claude Code doesn’t load those for an orchestrator.'
                 : `${saved ? 'Saved. ' : dirty ? 'Unsaved draft, kept on this device. ' : ''}Yours: yoicks never changes this file. No secrets here: it goes into every turn.`}

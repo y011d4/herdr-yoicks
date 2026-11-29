@@ -3,10 +3,13 @@
 // the rev it edits, the 409 when the file changed meanwhile, the preview and the bundled rules, and Reload.
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
+import { MantineProvider } from '@mantine/core';
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { getDraft, pruneDrafts, rulesDraftKey } from '../src/drafts.ts';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState } from '../src/store.ts';
+import { theme } from '../src/theme.ts';
 import type { AppState, RulesResponse } from '../src/types.ts';
 import { closeRules, importsOutside, onRulesReload, openRules, RulesSheet, rulesText } from '../src/ui/Rules.tsx';
 import { rules as recorded, rulesConflict, rulesSaved, state } from './contract.gen.ts';
@@ -332,6 +335,43 @@ describe('the Rules sheet', () => {
     assert.equal($('#rules-builtin h1').textContent, 'Orchestrator rules');
     await file('local');
     assert.equal(input().value, '# Loaded\n');
+  });
+
+  // The tests' provider (render.ts: env "test") never uses React's Activity, so the case above passes whatever the
+  // Tabs' keepMountedMode is. Under the provider as the app has it, Mantine's default would hide the panel in an
+  // Activity, which takes the editor's ref away while the other tab shows.
+  it('…under Mantine as the app runs it too: the hidden tab keeps the editor’s ref (no Activity)', async () => {
+    await unmount();
+    const portal = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'modal-root' }));
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    await act(async () => root.render(<MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}><RulesSheet /></MantineProvider>));
+    unmount = () => act(async () => { root.unmount(); host.remove(); portal.remove(); });
+    const q = <T extends HTMLElement = HTMLElement>(sel: string): T => portal.querySelector<T>(sel)!;
+    await fire(() => openRules('personal'));
+    await fire(() => q('#rules-files-tab-builtin').click());
+    assert.equal(q('#rules-files-panel-local').style.display, 'none');
+    await answer('GET /api/orchestrators/personal/rules', { ...recorded, local: '# Loaded\n' });
+    await fire(() => q('#rules-files-tab-local').click());
+    assert.equal(q<HTMLTextAreaElement>('#rules-input').value, '# Loaded\n');
+  });
+
+  it('a read that failed says so over either file, not on Your rules alone', async () => {
+    await fire(() => openRules('personal'));
+    await file('builtin');
+    await answer('GET /api/orchestrators/personal/rules', { error: { code: 'error', message: 'bridge restarting' } }, 502);
+    const error = $('#rules-error');
+    assert.equal(error.textContent, 'bridge restarting');
+    assert.ok(!$('#rules-files-panel-local').contains(error) && !$('#rules-files-panel-builtin').contains(error), 'outside the panels: on show whichever tab is');
+    await file('local');
+    assert.equal($('#rules-error').textContent, 'bridge restarting');
+  });
+
+  it('the note under the editor takes the phone’s safe area: its padding is in classes, none inline to beat them', async () => {
+    await open();
+    const note = $('#rules-note');
+    assert.ok(note.classList.contains('pb-[calc(var(--safe-bottom)+8px)]') && note.classList.contains('pt-2'));
+    assert.ok(!/padding-(block|top|bottom)/.test(note.getAttribute('style') ?? ''), `inline: ${note.getAttribute('style')}`);
   });
 
   it('the preview follows a text put in the editor while it is on show', async () => {
