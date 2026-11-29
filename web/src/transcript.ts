@@ -328,9 +328,34 @@ function toolNotice(call: ToolUse, text: string): string {
   return `[yoicks] sent to ${name}: ${task.length > TASK_SHOWN ? `${task.slice(0, TASK_SHOWN).join('').trimEnd()}…` : first}`;
 }
 
+// a line of `---` alone (three or more) with a blank line (or the message's end) on both sides: where an orchestrator's
+// message ends one post and begins the next (orchestrator/rules.md tells it so, and it is what a model writes between
+// topics anyway). Markdown's rule there, so where nothing cuts (a pane's chat, an older build) it reads as one. With
+// text right over it, it is a heading's underline (or front matter's end), and stays; `***` and `___` stay rules too.
+const POST_BREAK = /^ {0,3}-{3,}[ \t]*$/;
+const blank = (line: string | undefined): boolean => !line?.trim();
+
+/**
+ * An orchestrator's message as its posts: one per topic, each its own message in the Home's chat (its own Reply,
+ * Copy and time), cut at the POST_BREAK lines outside a code block. One without such a line is itself, as it is;
+ * a post with no words is none.
+ */
+export function splitPosts(text: string): string[] {
+  const posts: string[][] = [[]];
+  let fenced = false; // as renderMarkdown reads them: every ``` opens or closes a block
+  const lines = text.split('\n');
+  for (const [i, line] of lines.entries()) {
+    if (!fenced && POST_BREAK.test(line) && blank(lines[i - 1]) && blank(lines[i + 1])) posts.push([]);
+    else posts.at(-1)!.push(line);
+    if (line.split('```').length % 2 === 0) fenced = !fenced;
+  }
+  return posts.length === 1 ? [text] : posts.map((p) => p.join('\n').trim()).filter(Boolean);
+}
+
 /**
  * The home (orchestrator) chat shows only the dialogue: the user's and the
- * assistant's own words, and its questions (AskUserQuestion) with what the user
+ * assistant's own words (a message of several posts as that many: splitPosts),
+ * and its questions (AskUserQuestion) with what the user
  * answered as their own bubble (Chat about this: a [yoicks] notice), and what a
  * headless one did to its workers (NOTICE_TOOLS: a start, a task, a worktree removed)
  * as [yoicks] notices. Other tool
@@ -343,7 +368,8 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
   for (const it of items) {
     if (it.sidechain) continue;
     const call = it.kind === 'tool_result' && it.forId !== null ? calls.get(it.forId) : undefined;
-    if (it.kind === 'assistant' || (it.kind === 'user' && !INJECTED_USER_TURN.test(it.text))) out.push(it);
+    if (it.kind === 'assistant') for (const text of splitPosts(it.text)) out.push(text === it.text ? it : { ...it, text });
+    else if (it.kind === 'user' && !INJECTED_USER_TURN.test(it.text)) out.push(it);
     else if (it.kind === 'tool_use' && it.name === 'AskUserQuestion' && it.ask?.length) {
       calls.set(it.id, it);
       out.push(it);
