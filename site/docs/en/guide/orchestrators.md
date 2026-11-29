@@ -15,8 +15,8 @@ it when the bridge starts and again each time it starts that orchestrator:
 - `rules.md` — the rules bundled with the plugin ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)):
   how to start workers, follow them, report, and clean up after them.
 - `local.md` — **yours**: this orchestrator's own rules (which repositories it takes on, the
-  language to answer in, a cheaper launch profile for lookups…). Created empty once and never
-  overwritten.
+  language to answer in, a cheaper launch profile for lookups…). Created once, with only a comment
+  in it, when there is none; after that only you change it, in an editor or [from its Home](#rules).
 - `.claude/settings.json` — turns Claude Code's agent view off (`claude agents`, `--bg`, `/background`), so the
   orchestrator can't start background sessions. It holds no permissions (below). `.claude/settings.local.json`
   stays yours.
@@ -25,6 +25,39 @@ The bridge runs the orchestrator in that directory as its own `claude -p` ([How 
 its `env`. Its Claude account is the `CLAUDE_CONFIG_DIR` that `env` sets, else the default account; a direnv
 `.envrc` over the directory doesn't change it. **Clear** (in its Home's **⋮**) starts it again in a fresh
 session, with the same account.
+
+### Editing `local.md` from the Home {#rules}
+
+**Rules…** in a Home's **⋮** (a stopped Home has it too) opens that orchestrator's `local.md` in an
+editor, with a preview and, read only, the bundled rules it gets (**Built-in**). **Save** writes the
+file. Nothing else of the directory can be read or changed there.
+
+- **When it takes effect.** Claude Code reads the rules when the orchestrator starts, a resumed
+  session too. A running orchestrator goes on with the ones it read: once what you typed is saved,
+  the sheet says so and offers **Reload now**, which starts it again on the same session (its
+  conversation and the workers it follows go on, as after a restart of the bridge). Only between
+  turns: while it works or waits on a question the button is off (a reload asked for right as a turn
+  ends waits half a second first, for a message that was queued behind that turn). Without a reload, its next Start or
+  Clear, or the bridge's next restart, reads them. A `local.md` edited on the PC is told the same
+  way, within a minute (in a sheet with nothing unsaved and no question open on which version to keep).
+- **Edited in two places.** A save replaces the file only when it still is what the sheet read:
+  the bridge looks at it again right before replacing it (an edit by another program in the instant
+  between that look and the replacement is the one thing it can't see). When the file changed
+  meanwhile (your editor on the PC, another phone), the sheet asks which to keep: yours, or the
+  PC's. The PC's is loaded once what you typed is on the clipboard; where the browser can't copy (a
+  page over plain HTTP has no clipboard), the sheet says so and keeps your text until you discard
+  it yourself.
+- **Drafts and backups.** What you type is kept in the browser's storage on the device, where it
+  has any, until it is saved: closing the sheet or losing the connection doesn't lose it, and what
+  you type while a save is on its way stays too. Each save keeps the version it replaces in the
+  [state directory](../reference/built-in-vs-configured#state-dir) (`backups/local-<name>.md/`, the
+  newest 20).
+- **Limits.** UTF-8 text of at most 64 KB. A `local.md` that is a symbolic link (into your
+  dotfiles, say) is neither shown nor saved: the sheet reads that one file and never what a link
+  points at. Edit it where it lives; a change to it isn't told either (its next start reads it). A line that imports a file from outside the
+  directory (`@~/notes.md`, `@/…`, `@../…`) is not loaded for an orchestrator: Claude Code asks for
+  an approval that its `claude -p` can't give, and the sheet says so. Keep secrets out of it: the
+  text goes into every turn.
 
 ## Codex workers {#codex}
 

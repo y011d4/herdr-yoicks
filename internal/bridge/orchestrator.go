@@ -18,6 +18,8 @@ package bridge
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
@@ -74,11 +76,18 @@ func ensureOrchestratorDir(def OrchestratorDef, rules string) error {
 			return err
 		}
 	}
-	local := filepath.Join(def.Dir, "local.md")
-	if _, err := os.Stat(local); err != nil {
-		return os.WriteFile(local, []byte(localTemplate), 0o666)
+	// only when nothing is there, in one step: a save from the Rules sheet at the same moment is never written over
+	f, err := os.OpenFile(filepath.Join(def.Dir, "local.md"), os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o666)
+	if errors.Is(err, fs.ErrExist) {
+		return nil
+	} else if err != nil {
+		return err
 	}
-	return nil
+	_, err = f.WriteString(localTemplate)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	return err
 }
 
 // agentInDir is the pane of a herdr agent running in dir or below ("" = none).

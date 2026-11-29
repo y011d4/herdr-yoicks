@@ -32,7 +32,7 @@ phone or a PC's browser:
   each card shows its git branch, and a linked worktree's agents appear inside their
   main checkout, chipped as a worktree
 - Rename, clear, and stop agents from the phone: each pane's **⋮** menu renames, clears
-  (fresh session), or stops it (an orchestrator's Home has **Compact**, **Clear** and **Stop**,
+  (fresh session), or stops it (an orchestrator's Home has **Rules…** (its own rules, `local.md`, in an editor), **Compact**, **Clear** and **Stop**,
   in the **⋮** on its status bar, on a PC in its top bar). A tap or a click anywhere on an agent's row
   opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's browser **Open in herdr** first (herdr on the
   PC switches to that agent's workspace, tab and pane) and **Show here** (the browser instead), and **Stop agent…**; on a

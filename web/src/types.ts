@@ -139,6 +139,9 @@ export interface HeadlessView {
   /** its last compaction (/compact: the Home's Compact, POST /api/orchestrators/:name/compact, or Claude Code's own as
    *  the context fills up), until the next turn ends; null: none */
   compact: HeadlessCompact | null;
+  /** its own rules (local.md) changed since its child read them, at its start: POST /api/orchestrators/:name/reload
+   *  starts it again on the same session, which reads them */
+  rulesStale: boolean;
 }
 
 export interface HeadlessCompact {
@@ -206,6 +209,29 @@ export interface ClearResponse {
 }
 
 /** POST /api/panes/:id/scroll (and the other bare acknowledgements) */
+/** GET /api/orchestrators/:name/rules: an orchestrator's own rules (local.md) and the bundled ones. */
+export interface RulesResponse {
+  local: string;
+  /** what a save names as the text it edits ('': no file yet) */
+  rev: string;
+  /** false: local.md isn't a regular file (a symlink, say), so the bridge won't replace it */
+  editable: boolean;
+  /** the bundled rules as this orchestrator gets them */
+  builtin: string;
+}
+
+/** PUT /api/orchestrators/:name/rules {text, baseRev}: saved. */
+export interface RulesSaved {
+  ok: true;
+  rev: string;
+}
+
+/** …or 409 `conflict`: local.md changed on disk since `baseRev`; what is there now. */
+export interface RulesConflict extends ApiErrorResponse {
+  local: string;
+  rev: string;
+}
+
 export interface OkResponse {
   ok: true;
 }

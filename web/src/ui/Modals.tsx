@@ -22,7 +22,7 @@ const changed = (): void => { for (const fn of listeners) fn(); };
 const subscribe = (fn: () => void): (() => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 
 /** What has the focus, but for a Mantine menu's item (gone once picked): that menu's button. */
-function focused(): HTMLElement | null {
+export function focused(): HTMLElement | null {
   const active = document.activeElement as HTMLElement | null;
   const menu = active?.closest('[data-menu-dropdown]');
   return menu ? document.getElementById(menu.getAttribute('aria-labelledby') ?? '') : active;

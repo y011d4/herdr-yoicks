@@ -7,7 +7,7 @@
  * screen has drawn what it shows; shots waits for it, then for the fonts, the images and two frames. A new component:
  * a part of the scene that shows it (`el`: the element, by the hooks the tests use; a new hook is a data-* attribute).
  */
-import type { AppState } from '../web/src/types.ts';
+import type { AppState, RulesResponse } from '../web/src/types.ts';
 import { quoteLine, type TimelineItem } from '../web/src/transcript.ts';
 
 /** The fixture's "now" (ms); the browser's clock is frozen 30s after it. */
@@ -47,25 +47,36 @@ export const state: AppState = {
   ],
   orchestrators: [
     { name: 'personal', label: 'personal', paneId: 'hl:personal', agents: ['p1', 'p2', 'p3', 'p5'], headless: {
-      status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, pending: null, usage: null, warnings: [] }, todos: [
+      status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, rulesStale: true, pending: null, usage: null, warnings: [] }, todos: [
       todo('a1b2c3', 'Merge PR #119 (the to-do list, bridge side) once its CI is green and the screens look right on the phone', { agent: 'review', url: 'https://example.com/pull/119' }),
       todo('d4e5f6', 'Rotate the ntfy token on the PC', { due: at(0, 8) }),
       todo('0a0b0c', 'Delete ~/backup.tgz', { due: at(1, 9) }),
     ] },
     { name: 'work', label: 'work', paneId: 'hl:work', agents: [], todos: [todo('1a2b3c', 'Approve the deploy of #123 at the PC')], headless: {
-      status: 'blocked', completionSeq: 4, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null,
+      status: 'blocked', completionSeq: 4, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, rulesStale: false,
       pending: { id: 'q1', questions: [{ question: 'Which PR should go first?', header: 'Order', multiSelect: false,
         options: [{ label: '#112', description: 'the toast scrollbar fix' }, { label: 'PR3', description: 'the agents list' }] }] },
       usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, fable: null, contextPct: 23, at: T0 - 60_000 },
       warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }] } },
     { name: 'side', label: 'side', paneId: null, agents: [], headless: {
-      status: 'stopped', completionSeq: 0, model: '', activeModel: '', models: [], compact: null, pending: null, usage: null, warnings: [] },
+      status: 'stopped', completionSeq: 0, model: '', activeModel: '', models: [], compact: null, rulesStale: false, pending: null, usage: null, warnings: [] },
       todos: [todo('4d5e6f', "Run /login in side's pane")] },
   ],
   claudeCheck: { at: T0 - 3_600_000, version: '2.1.322', ok: true, failed: [] },
   // the workers' (p3, an agent the user runs, has none: its name shows)
   purposes: { p1: 'Review PR #119 before it merges', p2: 'Find why the sidebar test flakes on CI and fix it for good', p5: 'Paste images into the Home chat' },
   version: '0.1.0',
+};
+
+/** A Home's rules (GET /api/orchestrators/:name/rules): its own local.md and the bundled ones, the same for every Home. */
+export const rules: RulesResponse = {
+  local: '# This Home\n\n- Answer in English, briefly.\n- Take on `herdr-yoicks` and `notes`; anything else, ask first.\n- For quick lookups use the profile `claude-sonnet`.\n\n' +
+    '## Deploys\n\nAfter a merge in `herdr-yoicks`, have the worker run `sh scripts/redeploy.sh main` once CI is green.\n',
+  rev: '9f86d081884c7d65',
+  editable: true,
+  builtin: '# Orchestrator rules\n\nYou are an orchestrator. The user talks to you, often from a phone; you hand the work to other coding agents ' +
+    '(workers) running in herdr tabs and report back.\n\n## Starting a worker\n\n1. Decide where the work happens (the repository path).\n' +
+    '2. Start it with `agent_start` (`name`, `cwd`).\n3. Send the task with `agent_prompt`, and **don\'t wait for it**.\n',
 };
 
 type Item = TimelineItem;
@@ -154,6 +165,10 @@ const q = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
 const item = (sel: string) => `${q(`.agent-drawer ${sel}`)}?.closest('.chat-item')`;
 /** a Settings section by its title */
 const section = (title: string) => `[...document.querySelectorAll('.settings-section')].find((e) => e.firstElementChild?.textContent === ${JSON.stringify(title)})`;
+/** true once a Home's Rules sheet has its local.md in the editor; until then it opens the Home's ⋮, then taps Rules…
+ *  (once each: nothing more once the sheet is there) */
+const RULES_OPEN = `!!document.querySelector('#rules-input')?.value || void (document.querySelector('.rules-sheet')
+  || (document.querySelector('#hm-rules') ?? document.querySelector('#btn-home-menu[aria-expanded=false]'))?.click())`;
 /** Each one is shot on a phone and on a PC: its screen (unless `screen: false`), then each part, so a diff names the
  *  component that changed, and the screen shows how they sit together. */
 export const scenes: Scene[] = [
@@ -227,6 +242,26 @@ export const scenes: Scene[] = [
   { name: 'home-usage', hash: '#/home/work', ready: `${items('')} && (!!document.querySelector('[data-usage-resets] [data-limit]')
     || void document.querySelector('[data-action=usage][aria-expanded=false]')?.click())`, screen: false, parts: [
     { name: 'usage-popover', el: q('[data-usage-resets]') },
+  ] },
+  // its ⋮, open (the ready check taps it once: then it's aria-expanded): Rules…, marked while its child hasn't read them
+  { name: 'home-menu', hash: '#/home/personal', ready: `${items('')} && (!!document.querySelector('#hm-rules')
+    || void document.querySelector('#btn-home-menu[aria-expanded=false]')?.click())`, screen: false, parts: [
+    { name: 'home-menu', el: `${q('#hm-rules')}?.closest('[data-menu-dropdown]')` },
+  ] },
+  // its Rules sheet, from that menu (the ready check opens the menu, then taps Rules…, until local.md is in the editor)
+  { name: 'home-rules', hash: '#/home/personal', ready: `${items('')} && (${RULES_OPEN})`, parts: [
+    { name: 'rules-bar', el: `${q('#rules-tabs')}?.parentElement` },
+    { name: 'rules-stale', el: q('#rules-stale') },
+    { name: 'rules-note', el: q('#rules-note') },
+  ] },
+  // …its preview, and the bundled rules (the ready check picks the tab once the editor has the text)
+  { name: 'home-rules-preview', hash: '#/home/personal', ready: `${items('')} && (${RULES_OPEN}) && (!!document.querySelector('#rules-preview')
+    || void document.querySelector('#rules-tabs input[value=preview]')?.click())`, screen: false, parts: [
+    { name: 'rules-preview', el: q('#rules-preview') },
+  ] },
+  { name: 'home-rules-builtin', hash: '#/home/personal', ready: `${items('')} && (${RULES_OPEN}) && (!!document.querySelector('#rules-builtin')
+    || void document.querySelector('#rules-tabs input[value=builtin]')?.click())`, screen: false, parts: [
+    { name: 'rules-builtin', el: q('#rules-builtin') },
   ] },
   { name: 'home-stopped', hash: '#/home/side', ready: "!!document.querySelector('#screen-home-stopped')", screen: false, parts: [
     { name: 'home-status-stopped', el: q('#home-status'), sizes: ['phone'] },

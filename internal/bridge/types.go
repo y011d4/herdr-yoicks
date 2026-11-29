@@ -172,6 +172,8 @@ type HeadlessView struct {
 	// its last compaction (/compact: the Home's Compact, or Claude Code's own as the context fills up),
 	// until the next turn ends; null: none
 	Compact *HeadlessCompact `json:"compact"`
+	// its own rules (local.md) changed since its child read them, at its start: Reload reads them
+	RulesStale bool `json:"rulesStale"`
 }
 
 type HeadlessCompact struct {

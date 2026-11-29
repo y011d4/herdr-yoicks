@@ -28,6 +28,9 @@ function save(d: Drafts, name = STORAGE_DRAFTS): void {
 /** Where a composer's draft is kept: a Home's orchestrator (`home`: its name), else the pane. */
 export const draftKey = (paneId: string, home?: string): string => (home ? `home:${home}` : `pane:${paneId}`);
 
+/** Where a Home's unsaved rules (its Rules sheet's text) are kept. */
+export const rulesDraftKey = (home: string): string => `rules:${home}`;
+
 export const getDraft = (key: string): string => load()[key] ?? '';
 
 /** The composer now holds `text` ('' forgets the draft). */
@@ -63,6 +66,7 @@ export function pruneDrafts(state: AppState): void {
   const live = new Set([
     ...(state.workspaces ?? []).flatMap((ws) => (ws.tabs ?? []).flatMap((t) => (t.panes ?? []).map((p) => draftKey(p.paneId)))),
     ...(state.orchestrators ?? []).map((o) => draftKey('', o.name)),
+    ...(state.orchestrators ?? []).map((o) => rulesDraftKey(o.name)),
   ]);
   for (const name of [STORAGE_DRAFTS, STORAGE_QUOTES]) {
     const d = load(name);

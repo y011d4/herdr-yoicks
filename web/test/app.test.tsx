@@ -425,7 +425,9 @@ describe('App', () => {
     assert.ok($('#screen #screen-home-stopped'));
     assert.equal(store.view.activePaneId, null);
     assert.equal($('#topbar-right')!.textContent, '⚙', 'a stopped Home\'s topbar: Settings alone');
-    assert.ok(!$('#btn-home-menu') && $('#btn-settings'), 'no Clear/Stop to a stopped Home; Settings');
+    await click($('#btn-home-menu')); // its ⋮: its rules alone
+    assert.ok($('#hm-rules') && !$('#hm-clear') && !$('#hm-stop') && !$('#hm-compact') && $('#btn-settings'), 'no Clear/Stop to a stopped Home; its Rules, Settings');
+    await click($('#btn-home-menu'));
     await click($('#btn-home-start'));
     await answer('POST /api/orchestrators/work/start', { ok: true, paneId: 'p6' });
     assert.equal(($('#btn-home-start') as HTMLButtonElement).disabled, true, 'starting until the State shows it');
@@ -506,6 +508,73 @@ describe('App', () => {
     assert.equal(location.hash, '#/home/personal');
     assert.ok($('#screen #screen-home-stopped'));
     await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
+  });
+
+  it("a Home's ⋮ opens its Rules sheet; its Reload holds the Home through the gap, as a Clear, and a refusal says so", async () => {
+    const s = fresh();
+    s.orchestrators[0].headless.rulesStale = true; // its child runs on rules from before a save
+    await act(async () => push!({ type: 'state', state: s }));
+    await go('#/home/personal');
+    const rules = { local: 'Answer briefly.\n', rev: 'r1', editable: true, builtin: '# Orchestrator rules\n' };
+    const openRules = async (): Promise<void> => {
+      await click($('#btn-home-menu'));
+      await click($('#hm-rules'));
+      await answer('GET /api/orchestrators/personal/rules', rules);
+    };
+    await openRules();
+    assert.equal(($('#modal-root #rules-input') as HTMLTextAreaElement).value, 'Answer briefly.\n');
+    assert.equal(location.hash, '#/home/personal', 'no route of its own');
+    await click($('#modal-root #rules-reload'));
+    assert.ok(!$('#rules-input'), 'the sheet closes');
+    s.orchestrators[0].paneId = null; // its child ends…
+    await act(async () => push!({ type: 'state', state: s }));
+    assert.equal(store.view.activePaneId, 'hl:personal', 'held through the gap');
+    assert.ok(!$('#screen #screen-home-stopped'), 'no stopped Home meanwhile');
+    await answer('POST /api/orchestrators/personal/reload', { ok: true });
+    s.orchestrators[0].paneId = 'hl:personal'; // …and is back, on the same session
+    s.orchestrators[0].headless.rulesStale = false;
+    await act(async () => push!({ type: 'state', state: s }));
+    await settle();
+    assert.equal(store.view.activePaneId, 'hl:personal');
+    assert.ok($('#screen #screen-pane.screen-home') && toastTitles().includes('Rules reloaded'));
+
+    // the bridge refuses (its turn only just ended): said, and the Home runs on
+    s.orchestrators[0].headless.rulesStale = true;
+    await act(async () => push!({ type: 'state', state: s }));
+    await openRules();
+    await click($('#modal-root #rules-reload'));
+    await answer('POST /api/orchestrators/personal/reload', { error: { code: 'busy', message: 'its turn has only just ended: reload its rules in a moment' } }, 409);
+    await settle();
+    assert.ok(toastTitles().includes('Reload failed'));
+    assert.equal(store.view.activePaneId, 'hl:personal');
+    assert.ok($('#screen #screen-pane.screen-home'));
+
+    // a failure that comes once another Home is on show leaves that Home's screen alone
+    await openRules();
+    await click($('#modal-root #rules-reload'));
+    await go('#/home/work');
+    assert.ok($('#screen #screen-home-stopped'));
+    await answer('POST /api/orchestrators/personal/reload', { error: { code: 'busy', message: 'it is working' } }, 409);
+    await settle();
+    assert.equal(location.hash, '#/home/work');
+    assert.ok($('#screen #screen-home-stopped'), 'the other Home, as it was');
+
+    // …and one that comes after a Clear of the same Home began leaves that Clear's hold
+    await go('#/home/personal');
+    await openRules();
+    await click($('#modal-root #rules-reload'));
+    await homeAction('clear');
+    await click($('#modal-root #cf-ok'));
+    s.orchestrators[0].paneId = null; // the Clear's gap
+    await act(async () => push!({ type: 'state', state: s }));
+    await answer('POST /api/orchestrators/personal/reload', { error: { code: 'not_running', message: "orchestrator personal isn't running" } }, 409);
+    await settle();
+    assert.equal(store.view.activePaneId, 'hl:personal', 'still held for the Clear');
+    assert.ok(!$('#screen #screen-home-stopped'));
+    await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
+    s.orchestrators[0].paneId = 'hl:personal';
+    await act(async () => push!({ type: 'state', state: s }));
+    await settle();
   });
 
   it('Stop goes back to the Home the pane came from; Clear goes to the new pane, or stays on a Home', async () => {
@@ -610,14 +679,15 @@ describe('App', () => {
     await setPanel(false);
     await setWide(false);
     assert.equal(bar(), '0111101100', 'a phone again');
-    // a stopped TUI Home, the only one: on a PC nothing for its bar to show, so none
+    // a stopped Home, the only one: on a PC its bar has nothing to show from 1280px, so none
     const one = fresh();
     one.orchestrators = [one.orchestrators[1]];
     await act(async () => push!({ type: 'state', state: one }));
     await go('#/home/work');
     assert.ok($('#screen-home-stopped #home-status .home-counts'), 'a phone: its counts');
     await setWide(true);
-    assert.deepEqual([$('#topbar-title')!.textContent, $('#topbar-right')!.innerHTML], ['work· stopped', ''], 'its name and status; no tools to a stopped TUI Home');
+    assert.deepEqual([$('#topbar-title')!.textContent, $('#topbar-right')!.textContent, !!$('#topbar-right #btn-home-menu')], ['work· stopped', '⋮', true],
+      'its name and status; a stopped Home\'s tools: its ⋮ alone (Rules…)');
     await setPanel(true);
     assert.ok($('#screen-home-stopped') && !$('#home-status') && $('#screen > #home-panel'), 'from 1280px: no bar, its panel');
     await setPanel(false);

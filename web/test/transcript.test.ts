@@ -153,6 +153,12 @@ describe('renderMarkdown — blocks', () => {
 });
 
 describe('renderMarkdown — safety', () => {
+  it('ends on a line that only looks like a block\'s start (a heading with a line separator in it)', () => {
+    // the heading's pattern doesn't take a U+2028, the block-start test does: the paragraph takes the line
+    const h = renderMarkdown('# a\u2028b\n\nnext');
+    assert.match(h, /^<p class="chat-p"># a\u2028b<\/p><p class="chat-p">next<\/p>$/);
+  });
+
   it('escapes raw HTML so transcripts cannot inject markup', () => {
     const h = renderMarkdown('<script>alert(1)</script> & "quote"');
     assert.doesNotMatch(h, /<script>/);

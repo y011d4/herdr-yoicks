@@ -516,7 +516,7 @@ class Page {
     const u = new URL(p.request.url);
     try {
       const id = u.pathname.match(/^\/api\/(?:panes|agents)\/([^/]+)/)?.[1];
-      if (p.request.method !== 'GET' && !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|todos\/[0-9a-f]{6}))$/.test(u.pathname)) {
+      if (p.request.method !== 'GET' && !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|reload|rules|todos\/[0-9a-f]{6}))$/.test(u.pathname)) {
         if (!id) throw new Error(`REFUSED ${p.request.method} ${u.pathname}`);
         guard(this.c.rec, decodeURIComponent(id));
       }
@@ -2108,6 +2108,67 @@ async function h9(c: Ctx) {
   }
 }
 
+/** H10: its Rules sheet, from its ⋮: local.md saved; a save over a change made meanwhile asks first; Reload starts it again on
+ *  the same session, the Home staying, with nothing left unread. Its local.md is put back as it was. */
+async function h10(c: Ctx) {
+  const { pg } = c;
+  await hlHome(c, 'wc-h1');
+  const rules = '/api/orchestrators/wc-h1/rules';
+  const local = async (): Promise<string> => (await api(c, 'GET', rules)).local;
+  const first = await api(c, 'GET', rules);
+  const tag = `wc-h10-${Date.now() % 100000}`;
+  await compose(c, tag); // a message, so its session has a transcript to name it by
+  if ((await pg.until(`${CHAT}.includes(${js(`echo: ${tag}`)})`, 5000)).timeout) throw env(`no reply to ${tag}`);
+  const before = (await hlTranscript(c, 'wc-h1')).sessionId;
+  const input = `document.getElementById('rules-input')`;
+  const type = (text: string) => pg.ev(`(() => { const t = ${input}; t.value = ${js(text)}; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const tap = async (id: string): Promise<number> => {
+    if ((await pg.until(`document.getElementById(${js(id)})?.disabled === false`, 3000)).timeout) {
+      throw new Error(`no #${id} to tap; the sheet: ${await pg.ev(`document.querySelector('.rules-sheet')?.innerText.slice(0, 300) ?? '(none)'`)}`);
+    }
+    return pg.tapEl(`document.getElementById(${js(id)})`);
+  };
+  try {
+    // its ⋮, until its menu is open (through a transition): a popover the item before left open takes the first tap, to close
+    for (let i = 0; i < 3; i++) {
+      await pg.tapEl(`document.getElementById('btn-home-menu')`);
+      if (!(await pg.until(`!!document.getElementById('hm-rules')`, 1500)).timeout) break;
+    }
+    await pg.tapEl(`document.getElementById('hm-rules')`);
+    const opened = await pg.until(`${input}?.value === ${js(first.local)} && !${input}.disabled`, 3000);
+    await type(`${tag} one`);
+    await tap('rules-save');
+    const saved = await waitFn(async () => (await local()) === `${tag} one\n`, 3000, 100);
+    const unread = await pg.until(`!!document.getElementById('rules-reload')`, 3000); // the State's rulesStale
+    // changed elsewhere since the sheet read it (the PC's editor, another phone)
+    await api(c, 'PUT', rules, { text: `${tag} elsewhere\n`, baseRev: (await api(c, 'GET', rules)).rev });
+    await type(`${tag} two`);
+    await tap('rules-save');
+    const asked = await pg.until(`!!document.getElementById('rules-conflict')`, 3000);
+    const kept = (await local()) === `${tag} elsewhere\n`;
+    await tap('rules-mine');
+    const over = await waitFn(async () => (await local()) === `${tag} two\n`, 3000, 100);
+    const t = Date.now(); // before the tap: its POST may be seen before the tap returns
+    await tap('rules-reload');
+    const closed = await pg.until(`!${input}`, 3000);
+    const back = await waitFn(async () => {
+      const o = await hlView(c, 'wc-h1');
+      return !!o?.paneId && ['idle', 'done'].includes(o.headless.status) && o.headless.rulesStale === false && pg.posts(t, '/api/orchestrators/wc-h1/reload').length === 1;
+    }, 10_000, 200);
+    const after = (await hlTranscript(c, 'wc-h1')).sessionId;
+    const home = await pg.until(`!document.getElementById('screen-home-stopped') && ${CHAT}.includes(${js(`echo: ${tag}`)})`, 3000);
+    result(c, !opened.timeout && !saved.timeout && !unread.timeout && !asked.timeout && kept && !over.timeout && !closed.timeout && !back.timeout && !!before && before === after && !home.timeout,
+      'H10', `opened=${ms(opened)},saved=${ms(saved)},unread=${ms(unread)},asked=${ms(asked)},kept=${kept},over=${ms(over)},closed=${ms(closed)},back=${ms(back)},` +
+        `session=${before === after ? 'same' : `${before}->${after}`},home=${ms(home)}`,
+      "wc-h1's ⋮ > Rules…: its local.md in the editor within 3s; Save writes it (GET …/rules) and offers Reload within 3s; saved over a change made elsewhere it asks first " +
+        '(the file untouched), Overwrite writes it; Reload closes the sheet and one POST …/reload brings it back within 10s on the same session, rulesStale false, its Home and chat as they were');
+  } finally {
+    await pg.ev(`document.getElementById('btn-rules-close')?.click()`);
+    const now = await api(c, 'GET', rules).catch(() => null);
+    if (now && now.local !== first.local) await api(c, 'PUT', rules, { text: first.local, baseRev: now.rev }).catch(() => {});
+  }
+}
+
 /** H7: the preview restarts: wc-h1 comes back on the same session, its chat still there. */
 async function h7(c: Ctx) {
   const { pg } = c;
@@ -2398,6 +2459,7 @@ const ITEMS: Item[] = [
   { id: 'H5', tier: 1, needs: ['hl'], run: h5 },
   { id: 'H8', tier: 1, needs: ['hl'], run: h8 },
   { id: 'H9', tier: 1, needs: ['hl'], run: h9 },
+  { id: 'H10', tier: 1, needs: ['hl'], run: h10 },
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
   ...['P2.old', 'P2.upgrade', 'P2.downgrade'].map((id): Item => ({ id, tier: 1, manual: true, run: (c) => p2Round(c, id) })),
   { id: 'P4-T2', tier: 2, needs: ['claude'], run: p4t2 },
@@ -2593,6 +2655,7 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
       return json(res, !items ? { available: false } : u.searchParams.has('after') ? { available: true, sessionId: 's1', items: [], cursor: 1 }
         : { available: true, sessionId: 's1', items, cursor: 1, reset: true });
     }
+    if (/^\/api\/orchestrators\/[^/]+\/rules$/.test(p) && req.method === 'GET') return json(res, f.rules);
     if (p.startsWith('/api/')) return req.method === 'GET' ? send(res, 404, 'application/json', js({ error: { code: 'not_found', message: p } })) : json(res, { ok: true });
     // the entry script under a fixed name: the app shows its file's hash (BUILD), which any code change changes
     if (p === '/' || p === '/index.html') {
