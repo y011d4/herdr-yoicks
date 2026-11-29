@@ -261,7 +261,7 @@ export function HeadlessPrompt({ name, pending, keep }:
           );
         })}
         <Option ref={ownOpt} id="headless-prompt-own" extra num={q.multiSelect ? (typing ? '✓' : '') : String(n + 1)} label={q.multiSelect ? 'Type something' : 'Type something.'}
-          description="" marked={q.multiSelect && typing} pressed={q.multiSelect ? typing : undefined} disabled={sending}
+          description="" marked={q.multiSelect && typing} pressed={typing} disabled={sending}
           onClick={() => setTyping(!typing)} />
         {typing && (
           <OwnField id="headless-prompt-text" aria-label={`Your answer to: ${q.question}`} placeholder="Your answer"

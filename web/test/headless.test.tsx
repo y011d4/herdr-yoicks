@@ -489,8 +489,9 @@ describe("a headless orchestrator's Home", () => {
         await type($<HTMLTextAreaElement>('#headless-prompt-text'), 'a ripe one');
         await fire(() => $('#headless-prompt-text').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
         assert.ok(container.querySelector('#headless-prompt-text') === null && document.activeElement === $('#headless-prompt-own'));
+        assert.equal($('#headless-prompt-own').getAttribute('aria-pressed'), 'false');
         await own();
-        assert.equal($<HTMLTextAreaElement>('#headless-prompt-text').value, 'a ripe one');
+        assert.deepEqual([$<HTMLTextAreaElement>('#headless-prompt-text').value, $('#headless-prompt-own').getAttribute('aria-pressed')], ['a ripe one', 'true']);
         await own(); // the option again
         assert.ok(container.querySelector('#headless-prompt-text') === null && container.querySelector('#headless-prompt-next') === null);
       });
