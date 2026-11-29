@@ -43,9 +43,9 @@ func ownCodexHome() string {
 }
 
 // paneHomes is a pane's account (paneAccount) and the Codex home its agent runs on, from
-// one read of its foreground process's environment: a read that fails gives neither, so
-// what refuses an unknown account covers both. The Codex home is "" with neither a
-// CODEX_HOME nor a HOME to have the default in, and a relative CODEX_HOME as written: Codex
+// one read of its foreground process's environment: a read that fails gives neither ("",
+// ""), so what refuses an unknown account covers both. With no HOME of its own its default is
+// in ours (the user's, where Codex looks then). A relative CODEX_HOME comes as written: Codex
 // takes that from the cwd it started in, so it is never the one a start wanted, and a Clear
 // refuses it (withCodexHome).
 func paneHomes(rpc Rpc, paneID string) (account, codexHome string, err error) {
@@ -54,10 +54,10 @@ func paneHomes(rpc Rpc, paneID string) (account, codexHome string, err error) {
 		return "", "", err
 	}
 	env := pidEnv(fg, "CLAUDE_CONFIG_DIR", "CODEX_HOME", "HOME")
-	if env["CODEX_HOME"] != "" || env["HOME"] != "" {
-		codexHome = codexHomeDir(env["CODEX_HOME"], env["HOME"])
+	if env == nil {
+		return "", "", nil
 	}
-	return projectsRootOf(env), codexHome, nil
+	return projectsRootOf(env), codexHomeDir(env["CODEX_HOME"], env["HOME"]), nil
 }
 
 // codexHomeFor is the CODEX_HOME to start a Codex worker with ("": none, so Codex's
@@ -95,18 +95,21 @@ func codexHomeFor(own string, defaultAccount bool, place, set string, read, work
 }
 
 // withCodexHome makes a Clear's replacement start on the Codex home the old agent ran on,
-// as envFor keeps its Claude account: *home (which envFor reads from the old pane; "": it
-// has none, or nothing was read) joins its env as CODEX_HOME unless it is Codex's default,
+// as envFor keeps its Claude account: *home (which envFor reads from the old pane; "":
+// nothing was read) joins its env as CODEX_HOME unless it is Codex's default,
 // which stays unset. A CODEX_HOME envFor sets itself stays. A relative one refuses the
 // Clear: which dir it names went with the cwd the old agent started in.
 func withCodexHome(home *string, envFor func(oldPaneID string) (map[string]string, error)) func(string) (map[string]string, error) {
 	return func(oldPaneID string) (map[string]string, error) {
 		env, err := envFor(oldPaneID)
-		if err != nil || *home == "" || *home == codexHomeDir("", "") {
+		if err != nil || *home == "" {
 			return env, err
 		}
 		if !filepath.IsAbs(*home) {
 			return nil, &LifecycleError{Status: 409, Code: "account_unknown", Message: "this agent's CODEX_HOME is a relative path, so it was left as is"}
+		}
+		if *home == codexHomeDir("", "") {
+			return env, nil
 		}
 		kept := map[string]string{"CODEX_HOME": *home}
 		maps.Copy(kept, env)

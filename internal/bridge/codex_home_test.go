@@ -89,6 +89,7 @@ func processInfo(pid int) json.RawMessage {
 
 func TestPaneHomes(t *testing.T) {
 	needsAccounts(t)
+	t.Setenv("HOME", "/home/u")
 	for _, c := range []struct {
 		name           string
 		env            []string
@@ -99,7 +100,8 @@ func TestPaneHomes(t *testing.T) {
 		{"as written: a symlink before a `..` would make the cleaned path another dir", []string{"HOME=/h", "CODEX_HOME=/c/shared/../codex"}, "/h/.claude/projects", "/c/shared/../codex"},
 		{"a relative CODEX_HOME as written", []string{"HOME=/h", "CODEX_HOME=codex/work"}, "/h/.claude/projects", "codex/work"},
 		{"its HOME as written too", []string{"HOME=/h/shared/../"}, "/h/.claude/projects", "/h/shared/../.codex"},
-		{"no HOME and no CODEX_HOME can't be told", []string{"CLAUDE_CONFIG_DIR=/c/claude/work"}, "/c/claude/work/projects", ""},
+		{"no HOME of its own: the default is in ours", []string{"CLAUDE_CONFIG_DIR=/c/claude/work"}, "/c/claude/work/projects", "/home/u/.codex"},
+		{"none of the three: nothing read", []string{"OTHER=1"}, "", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			pid := standIn(t, c.env...)
@@ -129,7 +131,7 @@ func TestWithCodexHome(t *testing.T) {
 		{"its own home joins the env", "/c/codex/work", account, map[string]string{"CLAUDE_CONFIG_DIR": "/c/claude/work", "CODEX_HOME": "/c/codex/work"}},
 		{"with no env yet", "/c/codex/work", nil, map[string]string{"CODEX_HOME": "/c/codex/work"}},
 		{"Codex's default stays unset", "/home/u/.codex", account, account},
-		{"none, or nothing read: nothing added", "", nil, nil},
+		{"nothing read: nothing added", "", nil, nil},
 		{"one the env sets itself stays", "/c/codex/work", map[string]string{"CODEX_HOME": "/c/codex/side"}, map[string]string{"CODEX_HOME": "/c/codex/side"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
