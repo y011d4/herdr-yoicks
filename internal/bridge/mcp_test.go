@@ -1020,7 +1020,9 @@ func TestHeadlessClearForgetsWorkers(t *testing.T) {
 // before, with its pane closed again once it ends.
 func TestHeadlessStartEndsOnItsFirstTask(t *testing.T) {
 	needsAccounts(t)
-	start := func(t *testing.T, script func(w *fakeherdr.World, pane string)) (*hlBridge, *mcp.CallToolResult, string) {
+	// start has agent_start start w1 with a task: set (may be nil) prepares the bridge before its
+	// child starts, drive (may be nil) runs while the call is held
+	start := func(t *testing.T, script func(w *fakeherdr.World, pane string), set, drive func(b *hlBridge)) (*hlBridge, *mcp.CallToolResult, string) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
 		worker(t, b, "idle", script)
 		h := b.srv.headless["h1"]
@@ -1035,6 +1037,9 @@ func TestHeadlessStartEndsOnItsFirstTask(t *testing.T) {
 			}
 			return b.srv.rpc(method, params) // the world's w1p
 		}
+		if set != nil {
+			set(b)
+		}
 		b.start(t)
 		b.waitStatus(t, "idle")
 		cs, err := mcpClient(t, h.mcpURL, bearer(h))
@@ -1043,31 +1048,78 @@ func TestHeadlessStartEndsOnItsFirstTask(t *testing.T) {
 		}
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
-		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w1", "cwd": t.TempDir(), "task": "do the thing"}})
-		if err != nil {
-			t.Fatal(err)
+		type answer struct {
+			res *mcp.CallToolResult
+			err error
 		}
-		return b, res, res.Content[0].(*mcp.TextContent).Text
+		got := make(chan answer, 1)
+		go func() {
+			res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w1", "cwd": t.TempDir(), "task": "do the thing"}})
+			got <- answer{res, err}
+		}()
+		if drive != nil {
+			drive(b)
+		}
+		a := <-got
+		if a.err != nil {
+			t.Fatal(a.err)
+		}
+		return b, a.res, a.res.Content[0].(*mcp.TextContent).Text
 	}
 	left := func(b *hlBridge) bool {
 		_, ok := b.srv.leftOpen.Load("w1p")
 		return ok
 	}
-	t.Run("it exits on it", func(t *testing.T) {
-		b, res, text := start(t, func(w *fakeherdr.World, pane string) { w.Remove(pane) })
+	// failed checks a start whose agent went: an error with its screen (not its shell's, read
+	// after it went), its pane left open
+	failed := func(t *testing.T, b *hlBridge, res *mcp.CallToolResult, text string) {
+		t.Helper()
 		if !res.IsError || !strings.HasPrefix(text, "started w1 (pane w1p) in ") || strings.Contains(text, "; delivered") ||
-			!strings.Contains(text, "; not delivered to w1: it exited as its first task was sent") || !strings.HasSuffix(text, ":\nthe screen of w1p") {
+			!strings.Contains(text, "; not delivered to w1: it exited as its first task was sent, so the task isn't done; its pane is left open") ||
+			!strings.HasSuffix(text, ":\nthe screen of w1p") {
 			t.Errorf("the result: %v %q", res.IsError, text)
 		}
 		if !left(b) || b.watches() != 0 {
 			t.Errorf("left open %v, %d watches", left(b), b.watches())
+		}
+	}
+	t.Run("it exits on it", func(t *testing.T) {
+		b, res, text := start(t, func(w *fakeherdr.World, pane string) { w.Exit(pane) }, nil, nil)
+		failed(t, b, res, text)
+	})
+	t.Run("it exits before herdr takes the text", func(t *testing.T) {
+		b, res, text := start(t, nil, func(b *hlBridge) { b.world.SetReady("w1p", false) }, func(b *hlBridge) {
+			b.waiting(t, "the next try", 250*time.Millisecond)
+			b.world.Exit("w1p")
+			b.clock.Advance(250 * time.Millisecond)
+		})
+		failed(t, b, res, text)
+	})
+	t.Run("it goes as Enter is pressed again: the error doesn't say so, herdr does", func(t *testing.T) {
+		b, res, text := start(t, nil, func(b *hlBridge) {
+			h := b.srv.headless["h1"]
+			rpc := h.rpc
+			h.rpc = func(method string, params map[string]any) (json.RawMessage, error) {
+				if method == "agent.send_keys" {
+					b.world.Exit("w1p")
+					return nil, fmt.Errorf("connection closed")
+				}
+				return rpc(method, params)
+			}
+		}, func(b *hlBridge) { b.pass(t, "herdr's stall", 5*time.Second) })
+		failed(t, b, res, text)
+	})
+	t.Run("its pane is closed on it: nothing to leave open", func(t *testing.T) {
+		b, res, text := start(t, func(w *fakeherdr.World, pane string) { w.Remove(pane) }, nil, nil)
+		if !res.IsError || !strings.HasSuffix(text, "; not delivered to w1: its pane was closed as its first task was sent") || left(b) {
+			t.Errorf("the result: %v %q, left open %v", res.IsError, text, left(b))
 		}
 	})
 	t.Run("it takes it up", func(t *testing.T) {
 		b, res, text := start(t, func(w *fakeherdr.World, pane string) {
 			w.Set(pane, "working")
 			w.Set(pane, "done")
-		})
+		}, nil, nil)
 		if res.IsError || !strings.Contains(text, "; delivered to w1: ") || strings.Contains(text, "screen") || left(b) {
 			t.Errorf("the result: %v %q, left open %v", res.IsError, text, left(b))
 		}

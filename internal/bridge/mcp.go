@@ -311,22 +311,36 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			if err != nil {
 				return errResult(err)
 			}
+			first := strings.TrimSpace(in.Task) != ""
+			if first {
+				// An agent that ends on its first task (a startup dialog herdr knows no rule for took
+				// its Enter, say) is a failed start: told with the screen the task went into, and its
+				// pane, where it said why, isn't closed as a finished worker's. Left open from here,
+				// before anything else, as the bridge may see its end before herdr answers the prompt.
+				// ponytail: a pane left open stays in the set until the bridge restarts (one id a
+				// failed start), so an agent started again in it by hand isn't closed at its end either
+				r.leftOpen.Store(pane, true)
+			}
 			r.purposes.Set(pane, purpose, nowMs()) // none: a reused pane's old one goes too
-			if strings.TrimSpace(in.Task) == "" {
+			if !first {
 				return textResult(started, false), nil, nil
 			}
-			// An agent that ends on its first task (a startup dialog herdr knows no rule for took
-			// its Enter, say) is a failed start: told with the screen the task went into, and its
-			// pane, where it said why, isn't closed as a finished worker's. Left open from before
-			// the send, as the bridge may see its end before herdr answers the prompt.
-			// ponytail: a pane left open stays in the set until the bridge restarts (one id a failed start)
-			r.leftOpen.Store(pane, true)
 			screen := ""
-			res, _, gone := r.prompt(pane, in.Name, in.Task, epochOf(ctx), func() {
+			res, delivered, gone := r.prompt(pane, in.Name, in.Task, epochOf(ctx), func() {
 				if s := screenTail(r.rpc, pane); s != "" {
 					screen = s
 				}
 			})
+			if !delivered && !gone { // an error that doesn't say (takeUp's, a refusal): is it still there?
+				_, err := r.rpc("agent.get", map[string]any{"target": pane})
+				gone = agentGone(err)
+			}
+			if gone {
+				if _, err := r.rpc("pane.get", map[string]any{"pane_id": pane}); herdrCode(err) == "pane_not_found" {
+					res = textResult("not delivered to "+in.Name+": its pane was closed as its first task was sent", true)
+					gone = false // closed (by the user): nothing to leave open
+				}
+			}
 			if gone {
 				why := "not delivered to " + in.Name + ": it exited as its first task was sent, so the task isn't done; its pane is left open for the user to see why"
 				if screen != "" {
@@ -602,12 +616,12 @@ func (r *headlessRunner) prompt(pane, name, text string, epoch int, before func(
 	}
 	deadline := r.clock.Now().Add(agentReadyTimeout)
 	for {
-		if before != nil {
-			before()
-		}
 		raw, err := r.rpc("agent.get", map[string]any{"target": pane})
 		if err != nil {
 			return textResult("not delivered to "+name+": "+err.Error(), true), false, agentGone(err)
+		}
+		if before != nil { // the agent is there: what it shows is what the text goes into
+			before()
 		}
 		status, seq, cwd := agentState(raw)
 		w := &hlWatch{Pane: pane, Name: name, Cwd: cwd, Status: status, Seq: seq}

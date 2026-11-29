@@ -53,13 +53,11 @@ func agentsGone(had map[string]bool, st *State) (now map[string]bool, gone []str
 // closeFinishedWorker closes paneID (in st, without its agent) when it is a worker's
 // pane (marked: its shell's environment has workerMark) whose shell is back in the
 // foreground within exitChecks looks (wait between them), unless it is its linked
-// worktree workspace's last pane, or left open (left: its agent ended as agent_start sent
-// its first task, and what it said there is why); true when it closed it. Callers run one
-// at a time, so two closing in one workspace can't both see the other's pane.
+// worktree workspace's last pane, or left open (left: agent_start sends its first task, or
+// its agent ended on that one, and what it said there is why; asked last, right before the
+// close, so a mark made or dropped during the looks counts); true when it closed it. Callers
+// run one at a time, so two closing in one workspace can't both see the other's pane.
 func closeFinishedWorker(rpc Rpc, st *State, paneID string, marked func(pid int) bool, left func(paneID string) bool, wait func()) (bool, error) {
-	if left(paneID) {
-		return false, nil
-	}
 	ws := ""
 	for _, w := range st.Workspaces {
 		for _, t := range w.Tabs {
@@ -102,7 +100,7 @@ func closeFinishedWorker(rpc Rpc, st *State, paneID string, marked func(pid int)
 		} `json:"workspace"`
 	}
 	json.Unmarshal(raw, &got)
-	if w := got.Workspace; w.Worktree != nil && w.Worktree.IsLinkedWorktree && w.PaneCount <= 1 {
+	if w := got.Workspace; w.Worktree != nil && w.Worktree.IsLinkedWorktree && w.PaneCount <= 1 || left(paneID) {
 		return false, nil
 	}
 	if _, err := rpc("pane.close", map[string]any{"pane_id": paneID}); err != nil {
