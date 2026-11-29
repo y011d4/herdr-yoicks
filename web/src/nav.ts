@@ -1,7 +1,7 @@
 /**
  * nav.ts — the moves more than one screen makes: opening an overlay and closing it. An agent (#/pane/<id>)
  * opens in a drawer (ui/AgentDrawer.tsx; a click on its name on a PC, a notice's or a chip's, opens it in herdr instead: openAgent;
- * an agent row opens its menu, Dashboard.tsx's AgentRow), Settings (#/settings) in a sheet (ui/SettingsSheet.tsx), in
+ * an agent row opens its menu, Dashboard.tsx's AgentRow), Settings (#/settings; openSettings) in a sheet (ui/SettingsSheet.tsx), in
  * front of the screen they were opened from (store.view.paneBackRoute), one at a time. Going from one
  * overlay to another replaces the history entry, so the phone's Back still closes it; a close goes back
  * to the entry under it when the overlay was opened on top of it here, else replaces itself with that
@@ -18,6 +18,20 @@ export function go(hash: string): void {
   if (isOverlay(hash) && isOverlay(location.hash)) location.replace(hash);
   else location.hash = hash;
 }
+
+// the Home Settings opens on ('+': the form for one more); null: the one on screen
+let settingsOn: string | null = null;
+
+/** Opens Settings (⚙) on `home`'s part (ui/Settings.tsx; '+': the form for one more Home), else on the Home on screen. */
+export function openSettings(home: string | null = null): void {
+  settingsOn = home;
+  go('#/settings');
+}
+
+/** The Home Settings is to open on (openSettings); null: the one on screen. */
+export const settingsHome = (): string | null => settingsOn;
+/** Settings has opened on it: the next open by a link or Back is on the Home on screen again. */
+export const settingsOpened = (): void => { settingsOn = null; };
 
 /** Opens an agent the way a click on it does: on a PC (WIDE_QUERY) in herdr (focusInHerdr: the PC's herdr switches to its
  *  pane), on a phone in its drawer (showAgent); an orchestrator's pane is its Home at every width. */

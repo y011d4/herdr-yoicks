@@ -217,5 +217,5 @@ export const scenes: Scene[] = [
   // it, the Home and its panel dimmed around it
   { name: 'screen-pane', hash: '#/home/personal', ready: `${items('#screen')} && (${items('.agent-drawer')} || void (location.hash = '#/pane/p5'))` },
   // Settings over the Home: a phone's whole screen, a PC's dialog
-  { name: 'screen-settings', hash: '#/home/personal', ready: `${items('#screen')} && (!!document.querySelector('#screen-settings #config-note') || void (location.hash = '#/settings'))` },
+  { name: 'screen-settings', hash: '#/home/personal', ready: `${items('#screen')} && (!!document.querySelector('#screen-settings [data-home-editor]') || void (location.hash = '#/settings'))` },
 ];

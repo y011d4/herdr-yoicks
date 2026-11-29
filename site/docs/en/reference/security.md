@@ -40,7 +40,7 @@
   is the boundary here and a command adds no power. What a schedule changes is that it runs while nobody watches, and
   stays after the token is rotated: so each save shows on the PC (the schedules by id, and which got a new command),
   the bridge's log names them (never a command, an instruction or an output), and the app lists every Home's
-  schedules (its **⋮** → **Schedules…**) with what each did last (one turned off: nothing, it forgets). A command is run as written, alone: nothing else of a schedule goes into it. It
+  schedules (Settings (⚙) → **Homes**, **Schedules**) with what each did last (one turned off: nothing, it forgets). A command is run as written, alone: nothing else of a schedule goes into it. It
   runs in a process group of its own, killed at 30 seconds and once the command is done; of its output, the Home gets
   at most 20 lines and 4 KB at a time, each line marked as data, which the Home's rules have it never take as an
   instruction, and the schedules wake it at most 6 times an hour on their own (Run now, the user's, isn't held). A

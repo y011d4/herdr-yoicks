@@ -1,26 +1,33 @@
 /**
  * ui/sheet.ts — a sheet over a screen that is no route: on a history entry of its own at the same URL (no
  * hashchange), so the phone's Back closes it; a close by any other means takes that entry back off, and leaving
- * for another screen closes it. A Home's Rules (ui/Rules.tsx) and its settings (ui/HomeSettings.tsx) are such
- * sheets, one registry each.
+ * for another screen closes it. A Home's Rules (ui/Rules.tsx) and its schedules (ui/Schedules.tsx) are such
+ * sheets, one registry each, opened from Settings' Homes (over it) or the Home's warning line.
  */
 import { useEffect } from 'react';
 import { back } from '../nav.ts';
 import { focused } from './Modals.tsx';
 
+// the sheets on show that take Escape, the top one last: Settings, then a Rules or Schedules sheet over it
+const escapes: (() => void)[] = [];
+
 /** A sheet's own Escape, in place of its Modal's (closeOnEscape off). Mantine's modals each close on any Escape outside
  *  a shared stack, so a sheet would close with the confirm over it (Take out, Restart the bridge…), and what was typed
- *  in it would go with it. `close` (null: the sheet isn't on show) runs only with no dialog of Modals.tsx's open, as
- *  the agent drawer's does. */
+ *  in it would go with it, and Settings with the sheet over it. `close` (null: the sheet isn't on show) runs only for
+ *  the top sheet, and with no dialog of Modals.tsx's open, as the agent drawer's does. */
 export function useSheetEscape(close: (() => void) | null): void {
   useEffect(() => {
     if (!close) return;
+    escapes.push(close);
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.isComposing && !document.querySelector('[data-modal-backdrop]')) close();
+      if (e.key === 'Escape' && !e.isComposing && escapes.at(-1) === close && !document.querySelector('[data-modal-backdrop]')) close();
     };
     // capture, as Mantine's: before a layer over it closes on the same key
     addEventListener('keydown', onKey, true);
-    return () => removeEventListener('keydown', onKey, true);
+    return () => {
+      removeEventListener('keydown', onKey, true);
+      escapes.splice(escapes.lastIndexOf(close), 1);
+    };
   }, [close]);
 }
 
@@ -69,8 +76,8 @@ export function historySheet(key: string) {
       if (!open) return;
       set(null);
       if (onTop() === open.mark) back();
-      // a sheet shown again from its history entry has no opener: its Home's ⋮, where such sheets are opened from
-      (open.opener?.isConnected ? open.opener : document.getElementById('btn-home-menu'))?.focus({ preventScroll: true });
+      // a sheet shown again from its history entry has no opener: ⚙, where such sheets are reached from
+      (open.opener?.isConnected ? open.opener : document.getElementById('btn-settings'))?.focus({ preventScroll: true });
     },
   };
 }

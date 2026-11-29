@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { act } from 'react';
+import { act, type ReactNode } from 'react';
 import { getToken, setToken } from '../src/api.ts';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { emit, setAppState, store } from '../src/store.ts';
@@ -9,7 +9,7 @@ import type { AppState, ConfigResponse } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
 import { Settings } from '../src/ui/Settings.tsx';
 import { config as recorded, state as recordedState } from './contract.gen.ts';
-import { fire, render } from './render.ts';
+import { fire, render as draw } from './render.ts';
 
 const state = (version: string) => ({ connected: true, herdr: { version, protocol: 22 }, workspaces: [], version: '0.1.0' }) as unknown as AppState;
 const value = (c: HTMLElement, label: string) =>
@@ -24,6 +24,14 @@ async function answer(match: string, body: unknown, status = 200): Promise<void>
   assert.ok(r, `no open request ${match} (open: ${reqs.filter((q) => !q.answered).map((q) => `${q.method} ${q.url}`).join(', ')})`);
   r.answered = true;
   await act(async () => { r.answer(status, body); for (let i = 0; i < 20; i++) await Promise.resolve(); });
+}
+
+/** `node` (Settings in it) on Settings' General part: it opens on a Home's, whose read of config.json is let go. */
+async function render(node: ReactNode): Promise<{ container: HTMLElement; unmount: () => Promise<void> }> {
+  const r = await draw(node);
+  for (const q of reqs) q.answered = true;
+  await fire(() => r.container.querySelector<HTMLElement>('[data-part=general]')!.click());
+  return r;
 }
 
 describe('Settings', () => {
@@ -48,13 +56,13 @@ describe('Settings', () => {
     };
     const section = (c: HTMLElement, title: string) => [...c.querySelectorAll('.settings-section')].find((e) => e.firstElementChild?.textContent === title);
 
-    it('shows config.json as the bridge gives it: the bridge\'s own keys and the launch profiles, ntfy\'s address masked; no Home (each has its own settings)', async () => {
+    it('shows config.json as the bridge gives it: the bridge\'s own keys and the launch profiles, ntfy\'s address masked; no Home (they are the other part)', async () => {
       setAppState(withStale([]));
       const { container, unmount } = await render(<Settings onSignedOut={() => {}} />);
       assert.equal(section(container, 'Bridge'), undefined, 'not before the bridge has answered');
       await answer('GET /api/config', recorded);
       assert.ok(section(container, 'Bridge') && !section(container, 'Homes') && !container.querySelector('[data-home], [data-home-editor], #btn-home-add'));
-      assert.match(container.querySelector('#config-note')!.textContent!, /A Home’s own settings are in its ⋮ \(Home settings…\)/);
+      assert.equal(container.querySelector('#config-note')!.textContent, 'config.json, the same for every device. ntfy and the address are changed at the PC; ntfy’s address is never shown.');
       assert.ok(container.querySelector<HTMLInputElement>('#config-pr-watch')!.checked && container.querySelector<HTMLInputElement>('#config-canary')!.checked);
       assert.equal(value(container, 'ntfy'), 'https://ntfy.example.net/\u2022\u2022\u2022\u2022');
       assert.equal(container.querySelector('#config-public-url')!.textContent, 'https://pc.example.ts.net');

@@ -29,7 +29,6 @@ import { onWsMessage, wsConnect, wsSendWatch } from '../ws.ts';
 import { AgentDrawer, type Sheet } from './AgentDrawer.tsx';
 import { Modals, confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
 import { closePaneView, homeTopbar, NoHomes, noHomesTopbar, Pane, paneViewOnState, resumePaneView, StoppedHome, stoppedHomeTopbar, suspendPaneView, type AgentActions } from './Pane.tsx';
-import { HomeSettingsSheet } from './HomeSettings.tsx';
 import { onRulesReload, RulesSheet } from './Rules.tsx';
 import { SchedulesSheet } from './Schedules.tsx';
 import { Settings } from './Settings.tsx';
@@ -124,7 +123,7 @@ export function App() {
       <main id="screen" inert={under}>{slot(node)}</main>
       <div id="toast-container" aria-live="assertive" aria-atomic="false"><Toasts /></div>
       {createPortal(<><AgentDrawer sheet={kind === 'token' ? null : drawer} actions={agentActions} />
-        <SettingsSheet open={settings}><Settings onSignedOut={() => renderTokenScreen()} /></SettingsSheet>{kind !== 'token' && <><RulesSheet /><SchedulesSheet /><HomeSettingsSheet /></>}<Modals /></>, document.getElementById('modal-root')!)}
+        <SettingsSheet open={settings}><Settings onSignedOut={() => renderTokenScreen()} /></SettingsSheet>{kind !== 'token' && <><RulesSheet /><SchedulesSheet /></>}<Modals /></>, document.getElementById('modal-root')!)}
     </>
   );
 }
@@ -456,7 +455,7 @@ function signIn(token: string): void {
 // ── Agent lifecycle UI (rename / clear / stop) ────────────────────────────────
 
 // A pane's ⋮ (ui/Pane.tsx's AgentMenu): on a PC Open in herdr, then Rename… (the header follows the store), Clear, Stop. A Home's
-// ⋮ is on its status bar (ui/Pane.tsx's HomeMenu: Compact, Clear, Stop), through the same
+// ⋮ is on its status bar (ui/Pane.tsx's HomeMenu: Compact, Reload rules, Clear, Stop), through the same
 // confirm flows. A headless orchestrator's (hl:<name>) go to /api/orchestrators/:name/*: it has no herdr pane.
 function agentActions(paneId: string): AgentActions {
   return {
@@ -498,7 +497,7 @@ async function clearAgentFlow(paneId: string): Promise<void> {
   }
 }
 
-// A Home's Reload (its Rules sheet's Reload now): its child starts again on the same session and reads its rules as
+// A Home's Reload (its ⋮'s Reload rules, its Rules sheet's Reload now): its child starts again on the same session and reads its rules as
 // they are now. The gap in between is held as a Clear's (the same hl:<name> comes back; its chat goes on). A failure
 // touches the screen only while that Home is still the one on show (another Home opened meanwhile has its own state)
 // and no Clear or Reload was begun since (that one holds the Home now).
@@ -530,7 +529,7 @@ function showHome(name: string, paneId: string | null, hash: string): void {
     if (!view.settingsOpen) dismissNotificationsForPane(paneId); // under Settings: as it closes
     markActivePaneSeen();
     view.paneViewMode = openingMode(paneId); // as openPaneRoute's
-    const actions = { clear: () => { void clearAgentFlow(paneId); }, stop: () => { void stopAgentFlow(paneId); } };
+    const actions = { clear: () => { void clearAgentFlow(paneId); }, stop: () => { void stopAgentFlow(paneId); }, reload: () => { void reloadHomeFlow(name); } };
     show('pane', <Pane paneId={paneId} home actions={actions} name={name} />, homeTopbar(paneId, name, actions), hash);
   } else {
     // its warnings offer Clear while stopped too (a fresh session)

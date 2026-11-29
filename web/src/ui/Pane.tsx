@@ -35,12 +35,11 @@ import { homeHash, orchestratorOfPane } from '../routes.ts';
 import { emit, findPane, store, subscribe } from '../store.ts';
 import { usePanel, useWide } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import type { AppState, HeadlessCompact, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView } from '../types.ts';
+import type { AppState, HeadlessCompact, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView, ScheduleView } from '../types.ts';
 import { QuoteText } from './ChatLog.tsx';
 import { AgentRow, SettingsButton, TopbarIcon, agentCards, askAbout, orchestratorLabel, relativeTime, useHeldState } from './Dashboard.tsx';
 import { StatusDot } from './Status.tsx';
-import { addHome, openHomeSettings } from './HomeSettings.tsx';
-import { openRules } from './Rules.tsx';
+import { addHome } from './HomeSettings.tsx';
 import { openSchedules } from './Schedules.tsx';
 import { NeedsBadge, NeedsButton, needsYou, useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
@@ -186,8 +185,8 @@ async function interrupt(name: string): Promise<void> {
   }
 }
 
-/** A running Home's Clear and Stop (App.tsx's confirm flows), in its status bar's ⋮ (HomeMenu). */
-export type HomeActions = { clear: () => void; stop: () => void };
+/** A running Home's Clear and Stop (App.tsx's confirm flows) and its Reload, in its status bar's ⋮ (HomeMenu). */
+export type HomeActions = { clear: () => void; stop: () => void; reload: () => void };
 
 /** A pane, or (with `home`: the orchestrator `name`) a running orchestrator's Home. */
 export function Pane({ paneId, home, actions, name = '' }: { paneId: string; home: boolean; actions?: HomeActions; name?: string }) {
@@ -364,7 +363,7 @@ function HomeTopRight({ name, actions }: { name: string; actions?: HomeActions }
   return useWide() ? <HomeTools name={name} actions={actions} /> : <SettingsButton />;
 }
 
-// A Home's own tools, in a row: its usage and model, and the orchestrator's ⋮ (HomeMenu: Rules…, and while it runs,
+// A Home's own tools, in a row: its usage and model, and, while it runs, the orchestrator's ⋮ (HomeMenu: its conversation,
 // `actions`, Compact, Clear, Stop).
 function HomeTools({ name, actions, className }: { name: string; actions?: HomeActions; className?: string }) {
   const now = useMinute();
@@ -391,7 +390,7 @@ export function HomeStatus({ name, state, actions, clear = actions?.clear }:
   const panel = usePanel();
   const self = state?.orchestrators?.find((o) => o.name === name);
   const warnings = self && <HeadlessWarnings o={self} clear={clear} />;
-  if (panel) return self?.headless.warnings.length ? <Stack id="home-status" gap={8} py={8} className={`px-3.5 ${STATUS_BAR}`}>{warnings}</Stack> : null;
+  if (panel) return self && (self.headless.warnings.length || failingSchedules(self).length) ? <Stack id="home-status" gap={8} py={8} className={`px-3.5 ${STATUS_BAR}`}>{warnings}</Stack> : null;
   if (!state) return <Stack id="home-status" className={STATUS_BAR}></Stack>;
   const s = homeSummary(agentCards(state, self), store.seenDone);
   return (
@@ -538,18 +537,20 @@ export function compactLine(c: HeadlessCompact): string {
   return `compacted: ctx ${c.from == null ? '' : `${pct(c.from)} → `}${pct(c.to)}`;
 }
 
-// A Home's ⋮, at its status bar's end (as a pane's is in its drawer's header: AgentMenu): Rules… (ui/Rules.tsx's sheet: its
-// local.md, a stopped Home's too; marked while its child runs on rules from before the file changed), Schedules…
-// (ui/Schedules.tsx's sheet; their count, or "failing" while one's last run failed), Home settings… (ui/HomeSettings.tsx's sheet:
-// its entry of config.json), and while it runs (`actions`) Compact… (Modals.tsx's dialog: its focus, then /compact; between turns only, as the bridge allows), Clear
-// and Stop, each through its confirmation. ■ stays one tap away on the "doing now" line: it only ends the turn. Once the context is
-// COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context on Compact… suggest it.
+// A running Home's ⋮ (`actions`; a stopped one has none: its Start is all it does), at its status bar's end (as a pane's is in
+// its drawer's header: AgentMenu): what is done to its conversation. Compact… (Modals.tsx's dialog: its focus, then /compact;
+// between turns only, as the bridge allows), Reload rules while its child runs on rules from before the file changed (the
+// same session started again: App.tsx's flow, as the Rules sheet's Reload now), Clear and Stop, each through its
+// confirmation. Its settings (Rules, Schedules, its entry of config.json) are in Settings' Homes. ■ stays one tap away on the
+// "doing now" line: it only ends the turn. Once the context is COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context
+// on Compact… suggest it.
 function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; actions?: HomeActions }) {
   const h = o?.headless;
   const ctx = h?.usage?.contextPct;
-  const hint = !!actions && ctx != null && ctx >= COMPACT_HINT_PCT; // Compact is a running Home's
+  const hint = ctx != null && ctx >= COMPACT_HINT_PCT;
   const busy = h?.status === 'working' || h?.status === 'blocked';
   const item = { className: 'min-h-11', fz: 'md' } as const;
+  if (!actions) return null;
   return (
     <Indicator color="blocked" size={7} offset={3} disabled={!hint} data-hint={hint ? '' : undefined}>
       <Menu id="btn-home-menu" position="bottom-end" width={240} radius="md">
@@ -560,25 +561,20 @@ function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
             aria-label={hint ? `Orchestrator actions (ctx ${pct(ctx)}: Compact suggested)` : 'Orchestrator actions'}>&#8942;</ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
-          <Menu.Item id="hm-rules" {...item} onClick={() => openRules(name)}
-            rightSection={h?.rulesStale && o?.paneId ? <Text span fz={12} c="dimmed">not read yet</Text> : null}>
-            Rules…
+          <Menu.Label>Conversation</Menu.Label>
+          <Menu.Item id="hm-compact" {...item} disabled={busy} onClick={() => openCompact(name)}
+            rightSection={busy ? <Text span fz={12} c="dimmed">after this turn</Text> : hint ? <Text span fz={12} c="blocked">ctx {pct(ctx)}</Text> : null}>
+            Compact…
           </Menu.Item>
-          <Menu.Item id="hm-schedules" {...item} onClick={() => openSchedules(name)}
-            rightSection={o?.schedules?.some((v) => v.last?.ok === false) ? <Text span fz={12} c="blocked">failing</Text>
-              : o?.schedules?.length ? <Text span fz={12} c="dimmed">{o.schedules.length}</Text> : null}>
-            Schedules…
-          </Menu.Item>
-          <Menu.Item id="hm-settings" {...item} onClick={() => openHomeSettings(name)}>Home settings…</Menu.Item>
-          {actions && <>
-            <Menu.Divider />
-            <Menu.Item id="hm-compact" {...item} disabled={busy} onClick={() => openCompact(name)}
-              rightSection={busy ? <Text span fz={12} c="dimmed">after this turn</Text> : hint ? <Text span fz={12} c="blocked">ctx {pct(ctx)}</Text> : null}>
-              Compact…
+          {h?.rulesStale && (
+            <Menu.Item id="hm-reload" {...item} disabled={busy} onClick={actions.reload}
+              rightSection={<Text span fz={12} c="dimmed">{busy ? 'after this turn' : 'rules changed'}</Text>}>
+              Reload rules
             </Menu.Item>
-            <Menu.Item id="hm-clear" {...item} onClick={actions.clear}>Clear (fresh session)…</Menu.Item>
-            <Menu.Item id="hm-stop" {...item} color="var(--color-blocked)" onClick={actions.stop}>Stop…</Menu.Item>
-          </>}
+          )}
+          <Menu.Item id="hm-clear" {...item} onClick={actions.clear}>Clear (fresh session)…</Menu.Item>
+          <Menu.Divider />
+          <Menu.Item id="hm-stop" {...item} color="var(--color-blocked)" onClick={actions.stop}>Stop…</Menu.Item>
         </Menu.Dropdown>
       </Menu>
     </Indicator>
@@ -615,12 +611,27 @@ function ModelPicker({ o }: { o: OrchestratorView }) {
   );
 }
 
-// An orchestrator's warnings, one line each (what went wrong, since when) with what it offers: ■ (interrupt) and Clear.
+/** The schedules whose last run failed (the State's), the latest failure last. */
+const failingSchedules = (o: OrchestratorView): ScheduleView[] =>
+  (o.schedules ?? []).filter((v) => v.last?.ok === false).sort((a, b) => a.last!.at - b.last!.at);
+
+// An orchestrator's warnings, one line each (what went wrong, since when) with what it offers: ■ (interrupt) and Clear. And
+// its schedules that failed last (the web's own line: their sheet says why), with Open, their sheet (ui/Schedules.tsx).
 function HeadlessWarnings({ o, clear }: { o: OrchestratorView; clear?: () => void }) {
   const warnings = o.headless.warnings;
-  if (!warnings.length) return null;
+  const failing = failingSchedules(o);
+  if (!warnings.length && !failing.length) return null;
   return (
     <Stack id="home-warnings" className="home-warnings" gap={6}>
+      {failing.length > 0 && (
+        <Group className="home-warning" data-kind="schedules" gap="4px 8px" fz={12} c="blocked">
+          <Text inherit flex="1 1 200px" miw={0} className="wrap-anywhere">
+            {`⚠ ${failing.length > 1 ? 'Schedules' : 'Schedule'} ${failing.map((v) => v.id).join(', ')} failing`}
+            <Text span inherit c="dimmed">{` · ${relativeTime(failing.at(-1)!.last!.at) || 'now'}`}</Text>
+          </Text>
+          <Button {...SMALL} data-action="schedules" onClick={() => openSchedules(o.name)}>Open</Button>
+        </Group>
+      )}
       {warnings.map((w) => (
         <Group key={w.kind} className="home-warning" data-kind={w.kind} gap="4px 8px" fz={12} c="blocked">
           <Text inherit flex="1 1 200px" miw={0} className="wrap-anywhere">{`⚠ ${w.message}`}<Text span inherit c="dimmed">{` · ${relativeTime(w.since) || 'now'}`}</Text></Text>

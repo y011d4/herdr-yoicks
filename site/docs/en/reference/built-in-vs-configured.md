@@ -29,7 +29,7 @@ herdr's plugin commands the state dir is `$HERDR_PLUGIN_STATE_DIR` and the confi
 
 `herdr plugin config-dir y011d4.yoicks` prints the config dir. Restart the bridge after editing
 [`config.json`](./config): Settings in the app says which keys wait for it, and can restart it. The PR
-watch, the periodic check, the public URL and the launch profiles can be changed there too, and a Home's entry in that Home's **⋮** (**Home settings…**), which writes this file. A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
+watch, the periodic check, the public URL and the launch profiles can be changed there too (**General**), and a Home's entry (**Homes**, on that Home: **Label, account and environment**), which writes this file. A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
 
 ### The orchestrators' directories {#orchestrator-dirs}
 
@@ -47,7 +47,7 @@ watch, the periodic check, the public URL and the launch profiles can be changed
 `CLAUDE.md` imports `rules.md` (the bundled rules), then `local.md`. `.claude/settings.json` only turns
 Claude Code's agent view off (no background sessions); it holds no permissions, since the bridge gives the
 orchestrator its tools on its command line (an older yoicks's allowlist there is replaced). yoicks creates
-`local.md` once, with only a comment in it, and never writes it again on its own: **Rules…** in a Home's **⋮** edits it
+`local.md` once, with only a comment in it, and never writes it again on its own: **Rules** in Settings (⚙) → **Homes**, on that Home, edits it
 from the app, when you save there ([Editing `local.md` from the Home](../guide/orchestrators#rules)). Each orchestrator
 runs in its directory.
 
@@ -160,11 +160,11 @@ herdr-yoicks/
 
 | Behavior | Decided by | Where |
 |---|---|---|
-| Which Homes exist, their names, labels and order | `config.json` | `orchestrators[].name`, `.label` (none: one named `default`); in the file, or [in the app](./config): a Home's **⋮** → **Home settings…**, and **+** after the Homes for one more |
+| Which Homes exist, their names, labels and order | `config.json` | `orchestrators[].name`, `.label` (none: one named `default`); in the file, or [in the app](./config): Settings (⚙) → **Homes**, on that Home, and **+** or **Add a Home** for one more |
 | The Claude account each runs under | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`; without it, the default account (a direnv `.envrc` over its directory doesn't count) |
 | The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([How a Home runs](../guide/headless)), whatever `launch_profiles` says |
 | How it hands out work, follows workers, reports and cleans up | built in | its [`rules.md`](#orchestrator-dirs) |
-| Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](#orchestrator-dirs), in an editor or from its Home (**⋮** → **Rules…**) |
+| Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](#orchestrator-dirs), in an editor or from the app (Settings → **Homes** → **Rules**) |
 | What an orchestrator may run | built in | the bridge's command line: AskUserQuestion and its yoicks tools, no shell. Its directory's settings can't add any |
 | Seeing and driving only its own account's agents | built in | can't be turned off ([What it can reach](../guide/orchestrators#what-it-can-reach)) |
 
@@ -254,7 +254,7 @@ agent said.
 | Subscription only (refusing API-key billing), restarting after a crash, stopping with the bridge | built in | [How a Home runs](../guide/headless) |
 | Its model | you, on its Home | kept in [the state dir](#state-dir) and passed at each start |
 | Compact, Clear, Stop | you, on its Home | its **⋮** |
-| Reading a `local.md` that changed while it runs | you, on its Home | **⋮** → **Rules…** → **Reload now** (the same session); else its next start |
+| Reading a `local.md` that changed while it runs | you, on its Home | its **⋮** → **Reload rules**, or Settings → **Homes** → **Rules** → **Reload now** (the same session); else its next start |
 | Putting a question off, answering it later, dismissing it | you, on its Home; the bridge too, when a wake-up finds it open for a minute or more | [Questions](../guide/headless#questions); what the orchestrator does with a deferred question is in the bundled rules |
 | The usage line (`5h · 7d · ctx`) and the orange hint from 70% of the context | built in | from Claude Code's own stream; nothing to configure |
 

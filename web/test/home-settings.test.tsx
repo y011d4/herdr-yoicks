@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// ui/HomeSettings.tsx, a Home's own settings (its ⋮'s Home settings…) and the sheet for one more Home: its entry of
-// config.json's orchestrators, saved over the file its fields were filled from. The recorded config: personal (label
+// Settings' Homes (ui/Settings.tsx): a Home's rules and schedules, then its own settings (ui/HomeSettings.tsx), and the form
+// for one more Home: its entry of config.json's orchestrators, saved over the file its fields were filled from. The recorded config: personal (label
 // Personal, the default account) and work (its two directories, another env variable, an account directory that
 // isn't there); the recorded State: personal running, work stopped.
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
@@ -9,8 +9,14 @@ import { act } from 'react';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState } from '../src/store.ts';
 import type { AppState } from '../src/types.ts';
-import { addHome, HomeSettingsSheet, homeSettingsOpen, openHomeSettings } from '../src/ui/HomeSettings.tsx';
+import { openSettings } from '../src/nav.ts';
+import { STORAGE_HOME } from '../src/store.ts';
+import { addHome } from '../src/ui/HomeSettings.tsx';
 import { Modals } from '../src/ui/Modals.tsx';
+import { RulesSheet } from '../src/ui/Rules.tsx';
+import { SchedulesSheet } from '../src/ui/Schedules.tsx';
+import { Settings } from '../src/ui/Settings.tsx';
+import { SettingsSheet } from '../src/ui/SettingsSheet.tsx';
 import { config as recorded, state as recordedState } from './contract.gen.ts';
 import { fire, render } from './render.ts';
 
@@ -36,7 +42,7 @@ const personal = { name: 'personal', label: 'Personal', claudeConfigDir: '', cod
 const work = { name: 'work', label: '', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work' };
 
 let container: HTMLElement;
-let unmount: () => Promise<void>;
+let unmount: (() => Promise<void>) | null = null;
 const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => container.querySelector<T>(sel)!;
 const field = (name: string) => $<HTMLInputElement>(`[data-home-editor] [data-field=${name}]`);
 const act1 = (action: string) => fire(() => $(`[data-home-editor] [data-action=${action}]`).click());
@@ -45,12 +51,22 @@ const type = (el: HTMLInputElement, text: string): Promise<void> => fire(() => {
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text);
   el.dispatchEvent(new Event('input', { bubbles: true }));
 });
-const title = () => container.querySelector('.settings-sheet-title')!.textContent;
-/** Opens `name`'s sheet (null: the one for one more Home) and answers its read. */
-async function open(name: string | null, state = withStale([]), config = recorded): Promise<void> {
+/** The Home Settings shows ('+': the form for one more), as its chips mark it. */
+const title = () => container.querySelector('[data-settings-home][aria-current]')!.textContent;
+/** The title of the section with the Home's form. */
+const formTitle = () => $('[data-home-editor]').closest('.settings-section')!.querySelector('.settings-section-title')!.textContent;
+/** Settings (in its sheet with `sheet`), as ⚙ opens it on `name` (null: the form for one more Home), its read answered. */
+async function open(name: string | null, state = withStale([]), config: typeof recorded | null = recorded, sheet = false): Promise<void> {
+  await close();
   setAppState(state);
-  await fire(() => (name === null ? addHome() : openHomeSettings(name)));
-  await answer('GET /api/config', config);
+  if (name === null) addHome(); else openSettings(name);
+  const settings = <Settings onSignedOut={() => {}} />;
+  ({ container, unmount } = await render(<>{sheet ? <SettingsSheet open>{settings}</SettingsSheet> : settings}<RulesSheet /><SchedulesSheet /><Modals /></>));
+  if (config) await answer('GET /api/config', config);
+}
+async function close(): Promise<void> {
+  await unmount?.();
+  unmount = null;
 }
 
 beforeEach(async () => {
@@ -63,11 +79,10 @@ beforeEach(async () => {
   localStorage.clear();
   clearToasts();
   setAppState(withStale([]));
-  ({ container, unmount } = await render(<><HomeSettingsSheet /><Modals /></>));
 });
 afterEach(async () => {
-  await fire(() => container.querySelector<HTMLElement>('#btn-home-settings-close')?.click());
-  await unmount();
+  await close();
+  openSettings(null); // ⚙'s: on the Home on screen
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -75,8 +90,8 @@ afterEach(async () => {
 describe('a Home\'s settings', () => {
   it('is that Home\'s entry of config.json: its fields, its place, what else its env has, what is wrong with it', async () => {
     await open('work');
-    assert.equal(title(), 'Home settings · work');
-    assert.equal(container.querySelector('.settings-section-title')!.textContent, 'This Home');
+    assert.equal(title(), 'work');
+    assert.equal(formTitle(), 'Label, account and environment');
     assert.equal(field('name'), null, 'its name stays');
     assert.equal(field('fixed-name').textContent, 'Name work: its directory and its address in the app');
     assert.deepEqual(['label', 'claude', 'codex'].map((f) => field(f).value), ['', '~/.config/claude/work', '~/.config/codex/work']);
@@ -90,7 +105,7 @@ describe('a Home\'s settings', () => {
 
   it('is titled by its label; no other Home\'s fields are there', async () => {
     await open('personal');
-    assert.equal(title(), 'Home settings · Personal');
+    assert.equal(title(), 'Personal');
     assert.equal(container.querySelectorAll('[data-home-editor]').length, 1);
     assert.deepEqual(['label', 'claude', 'codex'].map((f) => field(f).value), ['Personal', '', '']);
     assert.equal(field('place').textContent, '1 of 2 in the list of Homes');
@@ -264,7 +279,6 @@ describe('a Home\'s settings', () => {
   it('takes it out after asking, then says it is gone; not a running one, nor the last', async () => {
     await open('personal', withStale([], (s) => { s.orchestrators[0].paneId = 'hl:personal'; }));
     assert.ok(button('home-remove').disabled && button('home-remove').textContent === 'Stop it to take it out');
-    await fire(() => $('#btn-home-settings-close').click());
     await open('work');
     await act1('home-remove');
     assert.match(document.body.textContent!, /Take work out of config\.json\?Its directory with its rules \(local\.md\), its to-do list and its session stay on disk/);
@@ -278,28 +292,30 @@ describe('a Home\'s settings', () => {
     await answer('GET /api/config', one);
     assert.equal(container.querySelector('[data-home-editor]'), null);
     assert.match($('#home-settings-gone').textContent!, /^work is no longer in config\.json: it leaves the app when the bridge restarts\./);
-    await fire(() => $('#btn-home-settings-close').click());
     await open('personal', withStale([]), one);
     assert.ok(button('home-remove').disabled, 'the only Home stays');
   });
 
-  it('Escape closes it, but not with a confirm over it: that one closes alone, and what was typed stays', async () => {
+  it('Escape closes Settings, but not with a confirm over it: that one closes alone, and what was typed stays', async () => {
     const escape = () => fire(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
-    await open('work', withStale(['orchestrators']));
+    const settle = () => act(() => new Promise<void>((r) => { setTimeout(r, 0); })); // happy-dom's hashchange, on a timer
+    const homeSettingsOpen = async (): Promise<string | null> => { await settle(); return location.hash === '#/settings' ? 'work' : null; };
+    await open('work', withStale(['orchestrators']), recorded, true);
+    await settle();
     await type(field('label'), 'Typed');
     for (const ask of [() => act1('home-remove'), () => fire(() => $('#btn-restart-bridge').click())]) {
       await ask();
       assert.ok(document.querySelector('#cf-ok'), 'the confirm is up');
       await escape();
       assert.equal(document.querySelector('#cf-ok'), null, 'the confirm is gone');
-      assert.equal(homeSettingsOpen(), 'work', 'the sheet stays');
+      assert.equal(await homeSettingsOpen(), 'work', 'Settings stays');
       assert.equal(field('label').value, 'Typed');
     }
     assert.equal(patches().length + reqs.filter((q) => q.method === 'POST').length, 0, 'nothing was confirmed');
     await fire(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true })); });
-    assert.equal(homeSettingsOpen(), 'work', 'an IME’s own Escape is not it');
+    assert.equal(await homeSettingsOpen(), 'work', 'an IME’s own Escape is not it');
     await escape();
-    assert.equal(homeSettingsOpen(), null, 'with nothing over it, Escape is the sheet’s');
+    assert.equal(await homeSettingsOpen(), null, 'with nothing over it, Escape is Settings’');
   });
 
   it('has the banner for what the bridge hasn\'t taken up, with its restart', async () => {
@@ -312,9 +328,7 @@ describe('a Home\'s settings', () => {
     await open('work', withStale([]), { ...recorded, problem: 'config.json isn\'t a regular file (a symlink?): edit it where it lives' });
     assert.ok(button('home-save').disabled && button('home-up').disabled && button('home-remove').disabled);
     assert.match($('#home-settings-note').textContent!, /isn't a regular file/);
-    await fire(() => $('#btn-home-settings-close').click());
-    setAppState(withStale([]));
-    await fire(() => openHomeSettings('work'));
+    await open('work', withStale([]), null);
     await answer('GET /api/config', { error: { code: 'error', message: 'boom' } }, 500);
     assert.equal($('#home-settings-note').textContent, 'boom');
     assert.equal(container.querySelector('[data-home-editor]'), null);
@@ -324,8 +338,9 @@ describe('a Home\'s settings', () => {
 describe('one more Home', () => {
   it('asks for a name no Home has, sends it after the others, and is that Home\'s settings from then on', async () => {
     await open(null);
-    assert.equal(title(), 'Add a Home');
-    assert.equal(container.querySelector('.settings-section-title')!.textContent, 'New Home');
+    assert.equal(title(), '+');
+    assert.equal(formTitle(), 'New Home');
+    assert.ok(!container.querySelector('[data-action=rules]'), 'no rules or schedules before it is there');
     assert.ok(!container.querySelector('[data-action=home-up]') && !container.querySelector('[data-action=home-remove]'), 'no place, nothing to take out yet');
     for (const [name, why] of [['', /Letters, digits/], ['a b', /Letters, digits/], ['work', /There is a Home of that name/]] as const) {
       await type(field('name'), name);
@@ -341,7 +356,7 @@ describe('one more Home', () => {
     assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, work, side] }]);
     await answer('PATCH /api/config', saved);
     await answer('GET /api/config', { ...recorded, rev: 'r2', orchestrators: [...recorded.orchestrators, { ...side, label: 'side', otherEnv: [], problem: '' }] });
-    assert.equal(title(), 'Home settings · side');
+    assert.equal(title(), 'side', 'picked, before the bridge has taken it up');
     assert.equal($('[data-home-editor]').dataset.homeEditor, 'side');
     assert.equal(field('name'), null);
     assert.deepEqual([field('claude').value, field('place').textContent, button('home-save').textContent], ['~/.config/claude/side', '3 of 3 in the list of Homes', 'Save']);
@@ -355,7 +370,7 @@ describe('one more Home', () => {
     await answer('PATCH /api/config', saved);
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 502);
-    assert.equal(title(), 'Home settings · side');
+    assert.equal(title(), 'side', 'picked, before the bridge has taken it up');
     assert.equal($('#home-settings-reading').textContent, 'Saved. Reading config.json again…');
     assert.ok(!container.querySelector('#home-settings-gone') && !container.querySelector('[data-home-editor]'));
     await act(async () => { vi.advanceTimersByTime(1500); });
@@ -391,7 +406,71 @@ describe('one more Home', () => {
     await act1('home-save');
     await answer('PATCH /api/config', { error: { code: 'conflict', message: 'config.json changed on disk since it was read' } }, 409);
     await answer('GET /api/config', { ...recorded, rev: 'r9' });
-    assert.equal(title(), 'Add a Home');
+    assert.equal(title(), '+');
     assert.equal(field('name').value, '', 'filled again from the file: make the change again');
+  });
+});
+
+describe('Settings\' Homes', () => {
+  const picks = () => [...container.querySelectorAll<HTMLElement>('[data-settings-home]')].map((e) => e.dataset.settingsHome);
+  const row = (action: string) => $(`[data-action=${action}]`);
+
+  it('opens on the Home on screen, the last one opened here; ⚙ named none', async () => {
+    localStorage.setItem(STORAGE_HOME, 'work');
+    await open(null);
+    await open('work'); // as a Home's own link to it would
+    assert.equal(title(), 'work');
+    await close();
+    openSettings(null);
+    ({ container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>));
+    await answer('GET /api/config', recorded);
+    assert.equal(title(), 'work', 'the Home on screen');
+    assert.deepEqual(picks(), ['personal', 'work', '+'], 'every Home, then one more');
+  });
+
+  it('has its rules and schedules, a sheet each over Settings: its rules not read yet while it runs on old ones, its schedules failing', async () => {
+    await open('personal', withStale([], (s) => { s.orchestrators[0].paneId = 'hl:personal'; s.orchestrators[0].headless.rulesStale = true; }));
+    assert.equal(row('rules').closest('.settings-section')!.querySelector('.settings-section-title')!.textContent, 'Personal · running');
+    assert.equal(row('rules').querySelector('.settings-row-value')!.textContent, 'not read yet');
+    const schedules = row('schedules').querySelector<HTMLElement>('.settings-row-value')!;
+    assert.equal(schedules.textContent, '2 · failing', 'the recorded reviews\' check failed');
+    await fire(() => row('rules').click());
+    assert.ok(document.querySelector('.rules-sheet'), 'its Rules sheet');
+    await fire(() => document.querySelector<HTMLElement>('#btn-rules-close')!.click());
+    await fire(() => row('schedules').click());
+    assert.ok(document.querySelector('.schedules-sheet'), 'its Schedules sheet');
+    await fire(() => document.querySelector<HTMLElement>('#btn-schedules-close')!.click());
+    // stopped, nothing is read: no mark; no schedule: none
+    await open('work');
+    assert.equal(row('rules').querySelector('.settings-row-value'), null);
+    assert.equal(row('schedules').querySelector('.settings-row-value')!.textContent, 'none');
+  });
+
+  it('a chip picks another Home, + the form for one more; General is the rest, and back', async () => {
+    await open('personal');
+    await fire(() => $('[data-settings-home=work]').click());
+    await answer('GET /api/config', recorded);
+    assert.equal(title(), 'work');
+    assert.equal($('[data-home-editor]').dataset.homeEditor, 'work');
+    await fire(() => $('[data-settings-home="+"]').click());
+    await answer('GET /api/config', recorded);
+    assert.equal($('[data-home-editor]').dataset.homeEditor, '');
+    await fire(() => $('[data-part=general]').click());
+    await answer('GET /api/config', recorded);
+    assert.ok($('#settings-general #config-note') && !container.querySelector('[data-home-editor], [data-settings-home]'), 'General: no Home there');
+    await fire(() => $('[data-part=homes]').click());
+    await answer('GET /api/config', recorded);
+    assert.equal($('[data-home-editor]').dataset.homeEditor, '', 'where it was');
+  });
+
+  it('on a PC, the Homes are a list at its left, with their state, Add a Home, then General', async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: true, addEventListener() {}, removeEventListener() {} }));
+    await open('work');
+    const list = $('nav[aria-label=Settings]');
+    assert.deepEqual([...list.querySelectorAll('button')].map((b) => b.textContent), ['Personalstopped', 'workstopped', '+Add a Home', '⚙GeneralThis device, the bridge, launch profiles']);
+    assert.ok(list.querySelector('[data-settings-home=work]')!.matches('[data-active]'), 'the one on show');
+    await fire(() => list.querySelector<HTMLElement>('[data-part=general]')!.click());
+    await answer('GET /api/config', recorded);
+    assert.ok($('#settings-general') && list.querySelector('[data-part=general]')!.closest('[data-active]'));
   });
 });

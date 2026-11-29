@@ -8,7 +8,8 @@
  *
  * Its body scrolls, not the sheet: Mantine's own layout scrolls the whole sheet under a sticky header, so whatever
  * is scrolled into view (a focused field, a row brought up by its keyboard, the banner a part shot asks for) lands at
- * the scroller's top, which is under that header. With the header outside the scroller nothing can.
+ * the scroller's top, which is under that header. With the header outside the scroller nothing can. On a PC the sheet
+ * has a height of its own and Settings' two panes scroll each (its list of Homes, the part on show).
  */
 import { Modal } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
@@ -21,11 +22,11 @@ export function SettingsSheet({ open, children }: { open: boolean; children: Rea
   const wide = useMediaQuery(WIDE_QUERY, undefined, { getInitialValueInEffect: false });
   useSheetEscape(open ? closeOverlay : null);
   return (
-    <Modal opened={open} onClose={closeOverlay} closeOnEscape={false} title="Settings" fullScreen={!wide} centered size={760} lockScroll={false}
+    <Modal opened={open} onClose={closeOverlay} closeOnEscape={false} title="Settings" fullScreen={!wide} centered size={980} lockScroll={false}
       transitionProps={{ transition: wide ? 'fade' : 'slide-up', duration: 200 }}
       closeButtonProps={{ 'aria-label': 'Close', id: 'btn-settings-close' }}
-      classNames={{ content: 'settings-sheet flex flex-col overflow-hidden', header: 'settings-sheet-head', title: 'settings-sheet-title',
-        body: 'settings-sheet-body min-h-0 flex-1 overflow-y-auto' }}>
+      classNames={{ content: 'settings-sheet flex flex-col overflow-hidden lg:h-[min(720px,calc(100dvh-80px))]', header: 'settings-sheet-head', title: 'settings-sheet-title',
+        body: 'settings-sheet-body min-h-0 flex-1 overflow-y-auto lg:overflow-hidden' }}>
       <div className="settings-sheet-start" tabIndex={-1} data-autofocus></div>
       {children}
     </Modal>

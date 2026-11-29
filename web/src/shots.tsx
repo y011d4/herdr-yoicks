@@ -21,7 +21,7 @@ import { ansiToHtml } from './ansi.ts';
 import { apiGet, loadToken, setToken } from './api.ts';
 import { draftKey, setDraft, setQuote } from './drafts.ts';
 import { parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
-import { setAppState, store } from './store.ts';
+import { setAppState, STORAGE_HOME, store } from './store.ts';
 import { createTerminal } from './terminal.ts';
 import { theme, WIDE_QUERY } from './theme.ts';
 import { conversationItems, isInterrupt, parseQuote, quoteLine, type TimelineItem } from './transcript.ts';
@@ -29,13 +29,13 @@ import type { AppState, OrchestratorView, ReadResponse, TranscriptResponse } fro
 import { AgentDrawer } from './ui/AgentDrawer.tsx';
 import { createChatLog } from './ui/ChatLog.tsx';
 import { AgentRow, agentCards } from './ui/Dashboard.tsx';
-import { addHome, HomeSettingsSheet, openHomeSettings } from './ui/HomeSettings.tsx';
 import { HomePanel } from './ui/HomePanel.tsx';
 import { HomeStatus, homeTopbar, InputBar, NoHomes, StoppedHome, stoppedHomeTopbar } from './ui/Pane.tsx';
 import { HeadlessQuestions, PromptPanel } from './ui/PromptPanel.tsx';
 import { openRules, RulesSheet } from './ui/Rules.tsx';
 import { openSchedules, SchedulesSheet } from './ui/Schedules.tsx';
 import { Settings } from './ui/Settings.tsx';
+import { SettingsSheet } from './ui/SettingsSheet.tsx';
 import { Sidebar } from './ui/Sidebar.tsx';
 import { Todos } from './ui/Todos.tsx';
 import { Token } from './ui/Token.tsx';
@@ -110,7 +110,7 @@ async function tap(sel: string, then: string): Promise<void> {
 }
 const blur = (): void => (document.activeElement as HTMLElement | null)?.blur();
 const noop = (): void => {};
-const homeActions = { clear: noop, stop: noop };
+const homeActions = { clear: noop, stop: noop, reload: noop };
 /** a Home's question panel shows the question with this header */
 const asks = (header: string): boolean => !!$('#headless-prompt .chat-prompt-head')?.textContent?.includes(header);
 
@@ -152,6 +152,13 @@ function Terminal({ paneId }: { paneId: string }) {
   }, []);
   return <div ref={el} className="terminal-output" />;
 }
+
+/** Settings, as the app draws it (in its sheet, `sheet`), on the Home on screen: the one last opened (`onHome`), else the first running */
+const settings = (): ReactNode => <Settings onSignedOut={noop} />;
+const settingsSheet = (): ReactNode => <SettingsSheet open><Settings onSignedOut={noop} /></SettingsSheet>;
+const onHome = (name: string) => (): void => localStorage.setItem(STORAGE_HOME, name);
+/** Settings' General part */
+const general = (): Promise<void> => tap('[data-part=general]', '#config-note');
 
 /** a Settings section, by its title */
 const section = (title: string) => (): Element | undefined =>
@@ -244,7 +251,7 @@ const shots: Shot[] = [
   { name: 'usage-popover', draw: () => <HomeStatus name="work" state={store.appState} actions={homeActions} />,
     act: () => tap('[data-action=usage]', '[data-usage-resets] [data-limit]') },
   { name: 'home-menu', draw: () => <HomeStatus name="personal" state={store.appState} actions={homeActions} />,
-    act: () => tap('#btn-home-menu', '#hm-rules') }, // Rules… marked while its child hasn't read them
+    act: () => tap('#btn-home-menu', '#hm-compact') }, // its conversation: Compact, Reload rules (its child hasn't read them), Clear, Stop
   // an agent row's menu: on a phone Open, Ask, Stop; on a PC Open in herdr and Show here first
   { name: 'agent-menu', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
@@ -272,13 +279,15 @@ const shots: Shot[] = [
     act: async () => { await until(() => $<HTMLTextAreaElement>('#rules-input')?.value, 'local.md'); await tap('#rules-view input[value=preview]', '#rules-preview'); } },
   { name: 'rules-builtin', before: () => openRules('personal'), draw: () => <RulesSheet />, clip: () => $('.rules-sheet'),
     act: async () => { await until(() => $<HTMLTextAreaElement>('#rules-input')?.value, 'local.md'); await tap('#rules-files-tab-builtin', '#rules-builtin'); } },
-  // a Home's settings sheet (side: another env variable, an account directory that isn't there), one variable's Replace,
-  // and the sheet for one more Home
-  { name: 'home-settings', sizes: ['phone', 'pc'], before: () => openHomeSettings('side'), draw: () => <HomeSettingsSheet />,
-    act: () => shown('.home-sheet [data-home-editor]'), clip: () => $('.home-sheet') },
-  { name: 'home-env', before: () => openHomeSettings('side'), draw: () => <HomeSettingsSheet />, clip: () => $('.home-sheet [data-env]'),
+  // Settings' Homes, in its sheet: on the Home on screen (side: another env variable, an account directory that isn't
+  // there), a phone's chips or a PC's list beside it; personal's rules (not read yet) and schedules (one failing); one
+  // variable's Replace; the form for one more Home
+  { name: 'home-settings', sizes: ['phone', 'pc'], before: onHome('side'), draw: settingsSheet,
+    act: () => shown('.settings-sheet [data-home-editor]'), clip: () => $('.settings-sheet') },
+  { name: 'settings-home', draw: settings, act: () => shown('[data-action=rules]'), clip: () => $('[data-action=rules]')?.closest('.settings-section') },
+  { name: 'home-env', before: onHome('side'), draw: settings, clip: () => $('[data-env]'),
     act: () => tap('[data-env-var] [data-action=env-replace]', '[data-env-editor]') },
-  { name: 'home-add', before: addHome, draw: () => <HomeSettingsSheet />, act: () => shown('.home-sheet [data-home-editor=""]'), clip: () => $('.home-sheet') },
+  { name: 'home-add', draw: settings, act: () => tap('[data-settings-home="+"]', '[data-home-editor=""]') },
   // a Home's Schedules sheet (personal: one that ran, one whose check fails, one turned off), a schedule's editor (the
   // failing one: every, between, days, its check) and a new one's (at a time)
   { name: 'schedules', sizes: ['phone', 'pc'], before: () => openSchedules('personal'), draw: () => <SchedulesSheet />,
@@ -288,16 +297,16 @@ const shots: Shot[] = [
   { name: 'schedule-new', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet'),
     act: () => tap('.schedules-sheet [data-action=schedule-add]', '.schedules-sheet [data-schedule-editor] [data-field=at]') },
 
-  // Settings, a section each: this device's, the connection, the bridge's config.json, sign-out; what config.json has
-  // that the bridge hasn't taken up (and its restart); the public URL's field and a launch profile's
+  // Settings' General, a section each: this device's, the connection, the bridge's config.json, sign-out; what config.json
+  // has that the bridge hasn't taken up (and its restart, over both parts); the public URL's field and a launch profile's
   ...([['notifications', 'Notifications'], ['connection', 'Connection'], ['bridge', 'Bridge'], ['profiles', 'Launch profiles'], ['account', 'Account']] as const).map(([name, title]): Shot => ({
-    name: `settings-${name}`, draw: () => <Settings onSignedOut={noop} />, act: () => shown('#config-note'), clip: section(title),
+    name: `settings-${name}`, draw: settings, act: general, clip: section(title),
   })),
-  { name: 'settings-config-stale', draw: () => <Settings onSignedOut={noop} />, act: () => shown('#config-stale'), clip: () => $('#config-stale') },
-  { name: 'settings-public-url', draw: () => <Settings onSignedOut={noop} />, act: () => tap('#btn-public-url', '#public-url-editor'), clip: () => $('#public-url-editor') },
+  { name: 'settings-config-stale', draw: settings, act: () => shown('#config-stale'), clip: () => $('#config-stale') },
+  { name: 'settings-public-url', draw: settings, act: async () => { await general(); await tap('#btn-public-url', '#public-url-editor'); }, clip: () => $('#public-url-editor') },
   // a launch profile's command, one argument per line, under its row (claude-sonnet: one of the file's, so Take out…)
-  { name: 'settings-profile-edit', draw: () => <Settings onSignedOut={noop} />, clip: section('Launch profiles'),
-    act: () => tap('[data-profile="claude-sonnet"] [data-action=profile-edit]', '[data-profile-editor="claude-sonnet"]') },
+  { name: 'settings-profile-edit', draw: settings, clip: section('Launch profiles'),
+    act: async () => { await general(); await tap('[data-profile="claude-sonnet"] [data-action=profile-edit]', '[data-profile-editor="claude-sonnet"]'); } },
 
   // a pane's drawer's header (its name, where it is, Chat | Term, ⋮), and a pane on its terminal (the screen, the
   // composer, the keys)

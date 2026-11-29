@@ -443,10 +443,10 @@ describe('the Rules sheet', () => {
     await fire(() => dispatchEvent(new PopStateEvent('popstate')));
     await answer('GET /api/orchestrators/personal/rules', recorded);
     assert.equal(input().value, recorded.local);
-    // closed, it has no opener to give the focus back to: its Home's ⋮
-    const menu = document.body.appendChild(Object.assign(document.createElement('button'), { id: 'btn-home-menu' }));
+    // closed, it has no opener to give the focus back to: ⚙, where it is reached from
+    const menu = document.body.appendChild(Object.assign(document.createElement('button'), { id: 'btn-settings' }));
     await fire(() => $('#btn-rules-close').click());
-    assert.ok(document.activeElement === menu, 'the focus is on the Home\'s menu');
+    assert.ok(document.activeElement === menu, 'the focus is on ⚙');
     menu.remove();
     back.mockRestore();
   });

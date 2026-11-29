@@ -20,7 +20,6 @@ import { useMediaQuery } from '@mantine/hooks';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { closeAgent } from '../nav.ts';
 import { WIDE_QUERY } from '../theme.ts';
-import { homeSettingsOpen } from './HomeSettings.tsx';
 import { AgentMenu, agentMenuOpen, Pane, PaneTitle, ViewToggle, type AgentActions } from './Pane.tsx';
 
 /** The pane on show (ui/App.tsx): `key` is new for each pane route (a fresh view); a closing drawer
@@ -28,10 +27,10 @@ import { AgentMenu, agentMenuOpen, Pane, PaneTitle, ViewToggle, type AgentAction
  *  the pane it opened then (`openedPane`: pane to pane keeps both). */
 export interface Sheet { paneId: string; key: number; open: boolean; opener: HTMLElement | null; openedPane: string }
 
-// Another layer over the drawer: a dialog of Modals.tsx (Mantine's Modal), ⋮'s menu while open (its
+// Another layer over the drawer: a dialog of Modals.tsx (Mantine's Modal), or ⋮'s menu while open (its
 // state, not its dropdown in the DOM: that stays through its closing transition, and takes the focus only a
-// moment after it opens), or the sheet for one more Home (the rail's "+" stays in reach beside a PC's drawer).
-const otherLayer = (): boolean => agentMenuOpen || homeSettingsOpen() !== null || !!document.querySelector('[data-modal-backdrop]');
+// moment after it opens).
+const otherLayer = (): boolean => agentMenuOpen || !!document.querySelector('[data-modal-backdrop]');
 
 // The content's one child, in place of Mantine's scroll area (100vh tall): a column the pane fills.
 const Fill = ({ children }: { children?: ReactNode }) => <div className="agent-drawer-fill">{children}</div>;

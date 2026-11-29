@@ -1,18 +1,27 @@
-/** ui/Settings.tsx — #/settings (in ui/SettingsSheet.tsx): this device's notifications, the connection (the bridge,
- *  herdr and the last Claude Code check), the bridge's own configuration (config.json's keys that are no Home's, for
- *  every device: read from the bridge when the sheet opens, with what it masks; the keys it hasn't taken up yet, and
- *  its restart), sign-out and the app's version and build. A Home's own settings are with that Home, in its ⋮
- *  (ui/HomeSettings.tsx). */
-import { Button, Group, Image, Paper, Switch, Text, Textarea, TextInput } from '@mantine/core';
+/** ui/Settings.tsx — #/settings (in ui/SettingsSheet.tsx), in two parts. Homes: a Home's rules and schedules (their
+ *  sheets) and its entry of config.json (ui/HomeSettings.tsx), on the Home on screen, another picked beside it. General:
+ *  this device's notifications, the connection (the bridge, herdr and the last Claude Code check), the bridge's own
+ *  configuration (config.json's keys that are no Home's, for every device: read from the bridge when it shows, with what
+ *  it masks), sign-out and the app's version and build. Over both, the keys config.json has that the bridge hasn't
+ *  taken up yet, and its restart. A Home's ⋮ keeps what is done to its conversation (Compact, Clear, Stop). */
+import { ActionIcon, Button, Group, Image, NavLink, Paper, SegmentedControl, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { clearToken } from '../api.ts';
+import { orchestratorStatus } from '../dashboard-group.ts';
+import { settingsHome, settingsOpened } from '../nav.ts';
 import { showToast, STORAGE_NOTIF } from '../notify.ts';
-import { setAppState, store, subscribe } from '../store.ts';
-import type { AppState, ClaudeCheck, ConfigEdit, ConfigResponse } from '../types.ts';
+import { defaultHome } from '../routes.ts';
+import { findPane, lastHome, setAppState, store, subscribe } from '../store.ts';
+import { useWide } from '../theme.ts';
+import type { AppState, ClaudeCheck, ConfigEdit, ConfigResponse, OrchestratorView } from '../types.ts';
 import { wsSignOut } from '../ws.ts';
 import { ConfigStale, useConfig, type SaveResult } from './Config.tsx';
-import { relativeTime } from './Dashboard.tsx';
+import { orchestratorLabel, relativeTime } from './Dashboard.tsx';
+import { HomeSettings, NEW_HOME } from './HomeSettings.tsx';
 import { confirmModal } from './Modals.tsx';
+import { openRules } from './Rules.tsx';
+import { openSchedules } from './Schedules.tsx';
+import { StatusDot } from './Status.tsx';
 
 // The built JS file's content hash (assets/index-<hash>.js), shown here and in the prompt
 // panel, so a stale cached bundle is immediately visible. 'dev' unbuilt.
@@ -177,8 +186,8 @@ function LaunchProfiles({ profiles, rev, locked, onSave }:
 
 /** The bridge's own keys of config.json (useConfig), and their form: the PR watch and the periodic check, each saved at
  *  once over the file as read, the public URL and the launch profiles. ntfy and what the bridge listens on are read only:
- *  ntfy's address is a secret, and a changed host or port would leave the phone outside. The Homes aren't here: each has
- *  its settings in its own ⋮. */
+ *  ntfy's address is a secret, and a changed host or port would leave the phone outside. The Homes are Settings' other
+ *  part. */
 function Config({ state }: { state: AppState | null }) {
   const { config, error, busy, save } = useConfig(state);
   if (!config) return error ? <Section title="Bridge"><Row label="config.json" value={error} /></Section> : null;
@@ -207,13 +216,14 @@ function Config({ state }: { state: AppState | null }) {
 
       <LaunchProfiles profiles={config.launchProfiles} rev={config.rev} locked={!editable || busy} onSave={(launchProfiles, rev) => save({ launchProfiles }, rev)} />
       <Text id="config-note" fz={12} c="dimmed" px={4} mt={-10} mb={20}>
-        {config.problem || 'config.json, the same for every device. A Home’s own settings are in its ⋮ (Home settings…). ntfy and the address are changed at the PC; ntfy’s address is never shown.'}
+        {config.problem || 'config.json, the same for every device. ntfy and the address are changed at the PC; ntfy’s address is never shown.'}
       </Text>
     </>
   );
 }
 
-export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
+/** Settings' General: what is no Home's. */
+function General({ onSignedOut }: { onSignedOut: () => void }) {
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const [notif, setNotif] = useState(() => localStorage.getItem(STORAGE_NOTIF) === 'true');
   const [permission, setPermission] = useState(() => typeof Notification !== 'undefined' ? Notification.permission : 'unavailable');
@@ -255,8 +265,7 @@ export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
   };
 
   return (
-    <div id="screen-settings" className="flex-1 overflow-y-auto px-4 pt-4 pb-[calc(var(--safe-bottom)+16px)]">
-      <ConfigStale state={state} />
+    <div id="settings-general">
       <Section title="Notifications">
         <Row label="Enable notifications">
           <Switch id="toggle-notif" className="toggle" size="lg" withThumbIndicator={false} aria-label="Enable notifications" checked={notif} onChange={(e) => setNotifications(e.currentTarget.checked)} />
@@ -305,5 +314,111 @@ export function Row({ label, hint, value, valueId, children }: { label?: string;
       {value !== undefined ? <Text className="settings-row-value" id={valueId} fz={13} c="dimmed">{value}</Text> : null}
       {children}
     </Group>
+  );
+}
+
+type Part = 'homes' | 'general';
+const PARTS = [{ value: 'homes', label: <span data-part="homes">Homes</span> }, { value: 'general', label: <span data-part="general">General</span> }];
+
+/** Settings, in two parts: Homes (a Home's rules, schedules and entry of config.json: HomePart) and General (this device,
+ *  the connection, the bridge's own keys, sign-out, the version). It opens on the Home on screen, or the one
+ *  openSettings named ('+': the form for one more Home); another is picked with chips on a phone, a list at the left on a
+ *  PC. What config.json has that the bridge hasn't taken up (and its restart) is over both. */
+export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
+  const state = useSyncExternalStore(subscribe, () => store.appState);
+  const wide = useWide();
+  const [part, setPart] = useState<Part>('homes');
+  // the Home on show, and how many picks led to it: a pick shows that Home afresh, one just added from its form goes on there
+  const [{ home, picked }, setShown] = useState(() => ({ home: settingsHome() ?? defaultHome(state, lastHome())?.name ?? NEW_HOME, picked: 0 }));
+  useEffect(settingsOpened, []); // read once, as it opened: not in the initializer, which StrictMode calls twice
+  const homes: Pick<OrchestratorView, 'name'>[] = state?.orchestrators ?? [];
+  // a Home just added here is in config.json, not in the State until the bridge restarts: it is picked all the same
+  const picks = home === NEW_HOME || homes.some((o) => o.name === home) ? homes : [...homes, { name: home }];
+  const pick = (name: string): void => { setPart('homes'); setShown({ home: name, picked: picked + 1 }); };
+  const body = part === 'general' ? <General onSignedOut={onSignedOut} />
+    : <HomePart key={picked} name={home} onAdded={(name) => setShown({ home: name, picked })} />;
+  if (wide) {
+    return (
+      <div id="screen-settings" className="flex h-full min-h-0">
+        <nav className="w-[232px] shrink-0 overflow-y-auto border-r border-(--color-border) bg-(--color-surface) p-2" aria-label="Settings">
+          <Text px={12} pt={8} pb={4} fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.06em">Homes</Text>
+          {picks.map((p) => <HomePick key={p.name} name={p.name} on={part === 'homes' && home === p.name} pick={pick} />)}
+          <NavLink component="button" className="rounded-lg" c="dimmed" fz={13} label="Add a Home" leftSection={<span className="inline-block w-2 text-center">+</span>}
+            active={part === 'homes' && home === NEW_HOME} onClick={() => pick(NEW_HOME)} data-settings-home={NEW_HOME} />
+          <div className="mx-3 my-2 border-t border-(--color-border)" />
+          <NavLink component="button" className="rounded-lg" fw={600} label={<span data-part="general">General</span>} description="This device, the bridge, launch profiles"
+            leftSection={<span className="inline-block w-2 text-center text-(--color-text-dim)">&#9881;</span>} active={part === 'general'} onClick={() => setPart('general')} />
+        </nav>
+        <div className="min-w-0 flex-1 overflow-y-auto px-6 pt-5 pb-6">
+          <ConfigStale state={state} />
+          {body}
+        </div>
+      </div>
+    );
+  }
+  return (
+    <div id="screen-settings" className="flex-1 overflow-y-auto px-4 pt-4 pb-[calc(var(--safe-bottom)+16px)]">
+      <ConfigStale state={state} />
+      <SegmentedControl id="settings-parts" fullWidth radius="md" mb={14} value={part} onChange={(v) => setPart(v as Part)} data={PARTS} />
+      {part === 'homes' && (
+        <Group gap={6} wrap="nowrap" mb={14} className="overflow-x-auto [scrollbar-width:none]">
+          {picks.map((p) => <HomePick key={p.name} name={p.name} on={home === p.name} pick={pick} />)}
+          <ActionIcon className={`shrink-0 ${home === NEW_HOME ? 'border-(--color-accent) text-(--color-text)' : 'bg-transparent text-(--color-text-dim)'}`} variant="default"
+            radius="xl" size={26} fz={16} aria-label="Add a Home" aria-current={home === NEW_HOME || undefined} onClick={() => pick(NEW_HOME)} data-settings-home={NEW_HOME}>+</ActionIcon>
+        </Group>
+      )}
+      {body}
+    </div>
+  );
+}
+
+/** A Home to pick in Settings: a chip as the switcher's on a phone, a row of the list on a PC; its status as the rail has it
+ *  (none for a Home the bridge hasn't taken up yet). */
+function HomePick({ name, on, pick }: { name: string; on: boolean; pick: (name: string) => void }) {
+  const o = useSyncExternalStore(subscribe, () => store.appState)?.orchestrators?.find((x) => x.name === name);
+  const dot = o && <StatusDot status={orchestratorStatus(o, o.paneId ? findPane(o.paneId)?.pane : undefined, store.seenDone)} />;
+  const label = o ? orchestratorLabel(o) : name;
+  if (useWide()) {
+    return <NavLink component="button" className="rounded-lg" fw={600} c={o?.paneId ? undefined : 'dimmed'} label={label} leftSection={dot}
+      description={!o ? 'after the bridge restarts' : o.paneId ? 'running' : 'stopped'} active={on} onClick={() => pick(name)} data-settings-home={name} />;
+  }
+  return (
+    <Button className={`shrink-0 ${on ? 'border-(--color-accent) text-(--color-text)' : 'bg-transparent text-(--color-text-dim)'}`} variant="default" size="compact-sm"
+      radius="xl" fz={13} fw={600} opacity={o?.paneId ? undefined : 0.55} leftSection={dot} aria-current={on || undefined} onClick={() => pick(name)} data-settings-home={name}>
+      {label}
+    </Button>
+  );
+}
+
+/** A Home's part: its rules and schedules (their sheets, over Settings: Back closes them), then its entry of config.json
+ *  (ui/HomeSettings.tsx). A Home the bridge hasn't taken up yet has the entry alone. */
+function HomePart({ name, onAdded }: { name: string; onAdded: (name: string) => void }) {
+  const o = useSyncExternalStore(subscribe, () => store.appState)?.orchestrators?.find((x) => x.name === name);
+  const failing = !!o?.schedules?.some((v) => v.last?.ok === false);
+  const n = o?.schedules?.length ?? 0;
+  return (
+    <>
+      {o && (
+        <Section title={`${orchestratorLabel(o)} · ${o.paneId ? 'running' : 'stopped'}`}>
+          <LinkRow action="rules" label="Rules" hint="Your rules (local.md), over the built-in ones" value={o.headless.rulesStale && o.paneId ? 'not read yet' : ''}
+            onClick={() => openRules(name)} />
+          <LinkRow action="schedules" label="Schedules" hint="When it is woken up, and with what" value={failing ? `${n} · failing` : n ? String(n) : 'none'} danger={failing}
+            onClick={() => openSchedules(name)} />
+        </Section>
+      )}
+      <HomeSettings name={name} onAdded={onAdded} />
+    </>
+  );
+}
+
+/** A row that opens a sheet: its label (and a hint under it), what it has at the right, and ›. */
+function LinkRow({ action, label, hint, value, danger, onClick }: { action: string; label: string; hint: string; value: string; danger?: boolean; onClick: () => void }) {
+  return (
+    <UnstyledButton className="settings-row flex min-h-11 w-full items-center gap-3 border-b border-(--color-border) px-4 py-3.5 last:border-b-0 hover:bg-(--color-surface-2)"
+      onClick={onClick} data-action={action}>
+      <Text className="settings-row-label" flex={1} fz={15}>{label}<Text span display="block" fz={12} c="dimmed" data-hint>{hint}</Text></Text>
+      {value && <Text className="settings-row-value" fz={13} c={danger ? 'blocked' : 'dimmed'}>{value}</Text>}
+      <Text c="dimmed" fz={20} lh={1} aria-hidden>&#8250;</Text>
+    </UnstyledButton>
   );
 }
