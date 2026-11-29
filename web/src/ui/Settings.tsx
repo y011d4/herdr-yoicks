@@ -98,7 +98,7 @@ function LaunchProfiles({ profiles, rev, locked, onSave }:
     const r = await onSave(changes, open!.rev);
     setBusy(false);
     if (r.conflict) { // the row above is the file now; a Save again goes over it
-      setErrors({ save: 'config.json changed meanwhile: the row above is what it has now. Save again to put this over it.' });
+      setErrors({ save: 'config.json changed meanwhile: the row above is what it has now, and what you do next goes over that.' });
       if (r.config) setOpen({ ...open!, rev: r.config.rev });
       return;
     }
@@ -126,25 +126,30 @@ function LaunchProfiles({ profiles, rev, locked, onSave }:
   const edit = (p: string | null): void => { setErrors({}); setOpen({ name: p, rev }); };
   const off = busy || locked;
   const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 10 } as const;
-  const editor = (p: Profile | null) => (
-    <div className="settings-row border-b border-(--color-border) bg-(--color-bg) px-4 py-3 last:border-b-0" data-profile-editor={p?.name} data-profile-new={p ? undefined : ''}>
-      {!p && <TextInput ref={name} label="Name" description="What agent_start and --profile name it by: it can't be changed later" placeholder="claude-sonnet"
-        error={errors.name} data-field="profile-name" {...field} />}
-      <Textarea ref={argv} label="Command" description="One argument per line: the program first (claude, codex…), then each flag and value" placeholder={'claude\n--model\nsonnet'}
-        defaultValue={p?.argv.join('\n')} error={errors.argv} rows={Math.max(3, (p?.argv.length ?? 0) + 1)} data-field="profile-argv" {...field}
-        classNames={{ input: 'font-mono' }} />
-      {errors.save && <Text c="blocked" fz={13} mb={10} data-field="profile-error">{errors.save}</Text>}
-      <Group gap={10}>
-        <Button h={36} px={18} fz={13} disabled={off} onClick={save} data-action="profile-save">{p ? 'Save' : 'Add'}</Button>
-        <Button h={36} px={18} fz={13} variant="default" onClick={() => setOpen(null)} data-action="profile-cancel">Cancel</Button>
-        {p && !p.builtin && (
-          <Button h={36} px={12} fz={13} variant="default" c="blocked" ml="auto" disabled={off} onClick={() => { void takeOut(p); }} data-action="profile-remove">
-            {BUILTIN_PROFILES.includes(p.name) ? 'Put back as built in…' : 'Take out…'}
-          </Button>
-        )}
-      </Group>
-    </div>
-  );
+  const editor = (p: Profile | null) => {
+    // an argument a line can't show (empty, or over several lines): saved from here, it would change unseen
+    const shown = !p || p.argv.every((a) => a !== '' && !a.includes('\n'));
+    return (
+      <div className="settings-row border-b border-(--color-border) bg-(--color-bg) px-4 py-3 last:border-b-0" data-profile-editor={p?.name} data-profile-new={p ? undefined : ''}>
+        {!p && <TextInput ref={name} label="Name" description="What agent_start and --profile name it by: it can't be changed later" placeholder="claude-sonnet"
+          error={errors.name} data-field="profile-name" {...field} />}
+        <Textarea ref={argv} label="Command" description="One argument per line: the program first (claude, codex…), then each flag and value" placeholder={'claude\n--model\nsonnet'}
+          defaultValue={p?.argv.join('\n')} error={errors.argv} rows={Math.max(3, (p?.argv.length ?? 0) + 1)} data-field="profile-argv" {...field}
+          classNames={{ input: 'font-mono' }} />
+        {errors.save && <Text c="blocked" fz={13} mb={10} data-field="profile-error">{errors.save}</Text>}
+        {!shown && <Text c="dimmed" fz={13} mb={10} data-field="profile-unshown">An argument of its command is empty or over several lines, which this field can’t show: change it in config.json at the PC.</Text>}
+        <Group gap={10}>
+          <Button h={36} px={18} fz={13} disabled={off || !shown} onClick={save} data-action="profile-save">{p ? 'Save' : 'Add'}</Button>
+          <Button h={36} px={18} fz={13} variant="default" disabled={busy} onClick={() => setOpen(null)} data-action="profile-cancel">Cancel</Button>
+          {p && !p.builtin && (
+            <Button h={36} px={12} fz={13} variant="default" c="blocked" ml="auto" disabled={off} onClick={() => { void takeOut(p); }} data-action="profile-remove">
+              {BUILTIN_PROFILES.includes(p.name) ? 'Put back as built in…' : 'Take out…'}
+            </Button>
+          )}
+        </Group>
+      </div>
+    );
+  };
   return (
     <Section title="Launch profiles">
       {profiles.map((p) => (

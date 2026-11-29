@@ -320,7 +320,7 @@ describe('Settings', () => {
         await answer('PATCH /api/config', { error: { code: 'conflict', message: 'config.json changed on disk since it was read' } }, 409);
         await reread(recorded.launchProfiles, 'r2');
         assert.equal($<HTMLTextAreaElement>(`${ed('claude')} [data-field=profile-argv]`).value, 'claude\n--model\n sonnet ');
-        assert.match($(`${ed('claude')} [data-field=profile-error]`).textContent!, /changed meanwhile: the row above is what it has now/);
+        assert.match($(`${ed('claude')} [data-field=profile-error]`).textContent!, /changed meanwhile: the row above is what it has now, and what you do next goes over that/);
         await type(`${ed('claude')} [data-field=profile-argv]`, 'claude\n--model\nsonnet');
         await tap(`${ed('claude')} [data-action=profile-save]`);
         assert.deepEqual(patches()[1], { baseRev: 'r2', launchProfiles: { claude: ['claude', '--model', 'sonnet'] } });
@@ -361,6 +361,12 @@ describe('Settings', () => {
         await answer('PATCH /api/config', { ok: true, rev: 'r5', restartNeeded: ['launch_profiles'] });
         await reread([...recorded.launchProfiles, { name: 'my-tool', argv: ['gemini', '--yolo'], builtin: false }], 'r5');
         assert.ok(!container.querySelector(add) && value(container, 'my-tool') === 'gemini --yolo');
+        // a command the field can't show (an argument over two lines, set in the file): not saved from here, taken out still
+        await fire(() => setAppState(withStale(['launch_profiles'])));
+        await reread([...recorded.launchProfiles, { name: 'odd', argv: ['claude', '--append-system-prompt', 'one\ntwo'], builtin: false }], 'r6');
+        await tap('[data-profile="odd"] [data-action=profile-edit]');
+        assert.ok($(`${ed('odd')} [data-field=profile-unshown]`) && $<HTMLButtonElement>(`${ed('odd')} [data-action=profile-save]`).disabled
+          && !$<HTMLButtonElement>(`${ed('odd')} [data-action=profile-remove]`).disabled);
         await unmount();
       });
 
