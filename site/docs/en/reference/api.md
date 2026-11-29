@@ -5,7 +5,7 @@
   (`[{ name, label, paneId, agents, headless, todos, schedules }]` in config order; `paneId` is `"hl:<name>"` while the
   bridge's `claude -p` for it runs, else `null`; `agents` the agent panes of the Claude account it runs under, never
   `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
-  usage: { fiveHour, sevenDay, fable: { utilization (0–1), resetsAt (ms) } | null, contextPct | null, at } | null,
+  usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
   compact: { state: running|done|failed, from, to, error } | null, rulesStale }`;
   `compact` is its last compaction (the Home's, a typed `/compact`, or Claude Code's own near the

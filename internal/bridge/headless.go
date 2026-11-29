@@ -416,11 +416,13 @@ func (r *headlessRunner) view() (HeadlessView, bool) {
 		c := *u
 		// a limit whose window has reset since: its figure is the old window's (a saved one, say)
 		now := r.clock.Now().UnixMilli()
-		for _, w := range []**UsageWindow{&c.FiveHour, &c.SevenDay, &c.Fable} {
-			if *w != nil && (*w).ResetsAt != 0 && (*w).ResetsAt <= now {
+		past := func(w *UsageWindow) bool { return w != nil && w.ResetsAt != 0 && w.ResetsAt <= now }
+		for _, w := range []**UsageWindow{&c.FiveHour, &c.SevenDay} {
+			if past(*w) {
 				*w = nil
 			}
 		}
+		c.Scoped = slices.DeleteFunc(slices.Clone(c.Scoped), func(w ScopedWindow) bool { return past(&w.UsageWindow) })
 		v.Usage = &c
 	}
 	if p := r.pending; p != nil {
@@ -713,9 +715,10 @@ func (r *headlessRunner) start(resume bool) error {
 	r.mu.Lock()
 	c := r.child
 	r.mu.Unlock()
-	if c != nil { // the models the Home offers, and the one in effect
+	if c != nil { // the models the Home offers, the one in effect, and the per-model limits
 		c.write(map[string]any{"type": "control_request", "request_id": initRequest, "request": map[string]any{"subtype": "initialize"}})
 		c.write(map[string]any{"type": "control_request", "request_id": settingsRequest, "request": map[string]any{"subtype": "get_settings"}})
+		c.write(usageAsk)
 	}
 	r.rearm()
 	r.mu.Lock()
@@ -1513,7 +1516,7 @@ func (r *headlessRunner) Clear() error {
 	// the account's limits stay (its next rate_limit_event may be a while); the old session's context goes
 	var limits *HeadlessUsage
 	if u := r.model.Usage; u != nil && u.At != 0 {
-		limits = &HeadlessUsage{FiveHour: u.FiveHour, SevenDay: u.SevenDay, Fable: u.Fable, At: u.At}
+		limits = &HeadlessUsage{FiveHour: u.FiveHour, SevenDay: u.SevenDay, Scoped: u.Scoped, At: u.At}
 	}
 	r.model = hlModel{Status: r.model.Status, CompletionSeq: r.model.CompletionSeq, check: r.model.check, models: r.model.models, Usage: limits}
 	r.persist()

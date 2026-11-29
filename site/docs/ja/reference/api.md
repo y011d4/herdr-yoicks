@@ -6,7 +6,7 @@
   ためにブリッジが動かす `claude -p` が動いている間は `"hl:<name>"` で、それ以外は `null` です。`agents` はその orchestrator が
   動く Claude アカウントのエージェントのペインで、`null` にはなりません。`headless` はその状態で、`null` にはなりません (止まっているときも):
   `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
-  usage: { fiveHour, sevenDay, fable: { utilization (0–1), resetsAt (ms) } | null, contextPct | null, at } | null,
+  usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
   compact: { state: running|done|failed, from, to, error } | null, rulesStale }` です。
   `compact` は最後の compact (Home からのもの、入力した `/compact`、上限の近くで Claude Code が自分で行うもの) で、

@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"encoding/json"
+	"reflect"
 	"slices"
 	"strings"
 	"testing"
@@ -180,13 +181,39 @@ func TestHeadlessStream(t *testing.T) {
 		applyAll(&m, lineInit, lineAssistant, lineRateLimit, lineResult)
 		u := m.Usage
 		if u == nil || u.FiveHour == nil || u.FiveHour.Utilization != 0.35 || u.FiveHour.ResetsAt != 1795665000000 ||
-			u.SevenDay == nil || u.SevenDay.Utilization != 0.79 || u.Fable == nil || u.Fable.Utilization != 0.04 ||
-			u.Fable.ResetsAt != 1795928400000 || u.At != 1795478400000 {
+			u.SevenDay == nil || u.SevenDay.Utilization != 0.79 || u.Scoped != nil || u.At != 1795478400000 {
 			t.Fatalf("usage %+v", u)
 		}
 		// (2 + 22468 + 5165) / 1,000,000
 		if u.ContextPct == nil || *u.ContextPct != 2.8 {
 			t.Errorf("contextPct %v", u.ContextPct)
+		}
+	})
+
+	t.Run("usage: the per-model limits from get_usage, asked at each turn's end", func(t *testing.T) {
+		m := hlModel{}
+		if st := applyAll(&m, lineInit, lineAssistant, lineResult)[2]; !reflect.DeepEqual(st.Reply, usageAsk) {
+			t.Fatalf("a turn's end asks get_usage: %v", st.Reply)
+		}
+		answer := func(rateLimits string, now int64) {
+			m.apply([]byte(`{"type":"control_response","response":{"subtype":"success","request_id":"yoicks-usage","response":{"rate_limits_available":true,"rate_limits":`+rateLimits+`}}}`), now)
+		}
+		// as 2.1.322 answers (trimmed): utilization 0–100, resets_at ISO; a row without a name or a figure is skipped
+		answer(`{"five_hour":null,"seven_day":{"utilization":33,"resets_at":"2026-12-06T05:00:00.923075+00:00"},"model_scoped":[`+
+			`{"display_name":"Fable","utilization":47,"resets_at":"2026-12-06T04:59:59.923288+00:00"},{"display_name":"Other","utilization":5,"resets_at":null},`+
+			`{"display_name":"","utilization":1},{"display_name":"NoFigure","utilization":null}]}`, 1795478500000)
+		want := []ScopedWindow{{"Fable", UsageWindow{0.47, 1796533199923}}, {"Other", UsageWindow{0.05, 0}}}
+		if u := m.Usage; u == nil || !reflect.DeepEqual(u.Scoped, want) || u.FiveHour != nil || u.SevenDay == nil ||
+			*u.SevenDay != (UsageWindow{0.33, 1796533200923}) || u.At != 1795478500000 {
+			t.Fatalf("usage %+v", u)
+		}
+		answer(`{"five_hour":{"utilization":90,"resets_at":null}}`, 1795478600000) // no model_scoped (a cached answer): nothing changes
+		if u := m.Usage; !reflect.DeepEqual(u.Scoped, want) || u.FiveHour != nil || u.At != 1795478500000 {
+			t.Errorf("kept %+v", u)
+		}
+		answer(`{"model_scoped":[]}`, 1795478700000) // the endpoint lists none
+		if m.Usage.Scoped == nil || len(m.Usage.Scoped) != 0 {
+			t.Errorf("none %+v", m.Usage.Scoped)
 		}
 	})
 

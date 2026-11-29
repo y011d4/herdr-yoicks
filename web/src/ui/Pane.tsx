@@ -459,14 +459,16 @@ const Dot = ({ status }: { status: string }) => <span className="mr-[5px] inline
 const STALE_LIMITS_MS = 10 * 60_000;
 const pct = (n: number): string => `${Math.round(n)}%`;
 
-/** The usage parts a headless Home shows: 5h, 7d and fable (stale: read over 10 min ago) and the context,
+/** A Home's limits by the name it shows: 5h, 7d, then each per-model one by its model's name in lower case (fable). */
+const limits = (u: HeadlessUsage) =>
+  [['5h', u.fiveHour], ['7d', u.sevenDay], ...(u.scoped ?? []).map((w) => [w.name.toLowerCase(), w] as const)] as const;
+
+/** The usage parts a headless Home shows: its limits (stale: read over 10 min ago) and the context,
  *  each only when known. */
 export function usageParts(u: HeadlessUsage, now: number): Array<{ text: string; stale: boolean; high?: boolean }> {
   const stale = !u.at || now - u.at > STALE_LIMITS_MS;
   const parts: Array<{ text: string; stale: boolean; high?: boolean }> = [];
-  if (u.fiveHour) parts.push({ text: `5h ${pct(u.fiveHour.utilization * 100)}`, stale });
-  if (u.sevenDay) parts.push({ text: `7d ${pct(u.sevenDay.utilization * 100)}`, stale });
-  if (u.fable) parts.push({ text: `fable ${pct(u.fable.utilization * 100)}`, stale });
+  for (const [name, w] of limits(u)) if (w) parts.push({ text: `${name} ${pct(w.utilization * 100)}`, stale });
   if (u.contextPct != null) parts.push({ text: `ctx ${pct(u.contextPct)}`, stale: false, ...(u.contextPct >= COMPACT_HINT_PCT && { high: true }) });
   return parts;
 }
@@ -484,7 +486,7 @@ export function untilText(at: number, now: number): string {
  *  left and the clock time, or that it has reset since it was read. */
 export function resetRows(u: HeadlessUsage, now: number): Array<{ name: string; used: string; when: string }> {
   const rows: Array<{ name: string; used: string; when: string }> = [];
-  for (const [name, w] of [['5h', u.fiveHour], ['7d', u.sevenDay], ['fable', u.fable]] as const) {
+  for (const [name, w] of limits(u)) {
     if (!w) continue;
     const left = untilText(w.resetsAt, now), clock = dueLabel(w.resetsAt, now).text;
     rows.push({ name, used: pct(w.utilization * 100), when: !w.resetsAt ? 'reset time unknown' : left ? `resets in ${left} · ${clock}` : `has reset (${clock})` });

@@ -65,7 +65,7 @@ export const state: AppState = {
       { question: 'Deploy right after the merge?', header: 'Deploy', multiSelect: false,
         options: [{ label: 'Yes', description: "once main's run is green" }, { label: 'Later', description: 'with the next one' }] }] },
       deferred: [],
-      usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, fable: null, contextPct: 23, at: T0 - 60_000 },
+      usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, scoped: null, contextPct: 23, at: T0 - 60_000 },
       warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }] }, schedules: [] },
     { name: 'side', label: 'side', paneId: null, agents: [], headless: {
       status: 'stopped', completionSeq: 2, model: '', activeModel: '', models: [], compact: null, rulesStale: false, pending: null, deferred: [], usage: null, warnings: [] },

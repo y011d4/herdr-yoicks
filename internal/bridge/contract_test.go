@@ -88,7 +88,7 @@ func withHeadless(state ClientState) ClientState {
 		Question: "Which fruit?", Header: "Fruit", Options: []AskOption{{Label: "apple", Description: "red"}, {Label: "cherry"}}}}},
 		Deferred: []HeadlessPending{},
 		Usage: &HeadlessUsage{
-			FiveHour: &UsageWindow{Utilization: 0.35, ResetsAt: 1795665000000}, SevenDay: nil, Fable: &UsageWindow{Utilization: 0.04, ResetsAt: 1795928400000}, ContextPct: new(12.5), At: now},
+			FiveHour: &UsageWindow{Utilization: 0.35, ResetsAt: 1795665000000}, SevenDay: nil, Scoped: []ScopedWindow{{"Fable", UsageWindow{Utilization: 0.47, ResetsAt: 1795928400000}}}, ContextPct: new(12.5), At: now},
 		Warnings: []HeadlessWarning{{Kind: "silent", Message: "no event for 3m0s while working", Since: now, Actions: []string{"interrupt", "clear"}},
 			{Kind: "unknown_event", Message: "Claude Code sent an event yoicks doesn't know (mystery)", Since: now, Actions: []string{}}},
 		Model: "sonnet", ActiveModel: "claude-sonnet-5-5", Models: []HeadlessModel{{"opus", "Opus 5.5", "For complex work and everyday tasks", "claude-opus-5-5"},
