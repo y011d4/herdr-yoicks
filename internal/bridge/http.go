@@ -628,16 +628,21 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, h *headle
 	jsonOK(w, okWith(struct{}{}))
 }
 
-// broadcastAlert sends a headless orchestrator's new warning to every client, to ntfy and to
-// the PC.
+// broadcastAlert sends a headless orchestrator's new warning (or its to-do reminder) to every client, to
+// ntfy and to the PC, and logs that it went out and how many clients' queues took it (not its text): a
+// phone gets one only over its connection or ntfy, so this is what tells a missed one.
 func (s *server) broadcastAlert(def OrchestratorDef, kind, message string) {
+	queued := 0
 	if msg, err := marshalRaw(WsOrchestratorAlertMessage{Type: "orchestrator_alert", Name: def.Name, Kind: kind, Message: message}); err == nil {
 		s.bmu.Lock()
 		for c := range s.clients {
-			c.queueMsg(msg)
+			if c.queueMsg(msg) {
+				queued++
+			}
 		}
 		s.bmu.Unlock()
 	}
+	logf("[alert] %s %s: queued for %d client(s)", def.Name, kind, queued)
 	if s.cfg.NotifyURL != nil && *s.cfg.NotifyURL != "" {
 		go postNtfy(*s.cfg.NotifyURL, "yoicks "+def.Name+": "+kind, message)
 	}
@@ -658,11 +663,6 @@ func (s *server) remindTodos(now int64) {
 			}
 			message = fmt.Sprintf("%d items: %s", len(items), strings.Join(texts, " · "))
 		}
-		// what was sent and to how many (a phone gets it over its connection, or ntfy): not that it was seen
-		s.bmu.Lock()
-		clients := len(s.clients)
-		s.bmu.Unlock()
-		logf("[todo] %s: %d item(s) come due, reminder sent to %d connected client(s)", name, len(items), clients)
 		s.broadcastAlert(s.cfg.Orchestrators[i], "todo", message)
 	}
 }
