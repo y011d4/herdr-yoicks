@@ -24,7 +24,7 @@ import { findPane, store } from '../store.ts';
 import { hoursFrom, linkHost, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../todos.ts';
 import { todoQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
-import { AgentRow, agentCards, cardTitle, orchestratorLabel, MoreMark, ROW_CLASS, ROW_ITEM, ROW_TARGET, useRowMenu } from './Dashboard.tsx';
+import { AgentRow, agentCards, cardDir, cardTitle, orchestratorLabel, MoreMark, ROW_CLASS, ROW_ITEM, ROW_TARGET, useRowMenu } from './Dashboard.tsx';
 
 /** The time, again at each minute's start: an item due later comes up when its time comes and a usage limit's
  *  countdown ticks (both whole minutes), with no State push. Each wait is measured again, so a phone asleep
@@ -136,7 +136,7 @@ export function Blocked({ cards, rows, ask, askOff }: { cards: DashboardCard[]; 
         {cards.map((c) => (
           <Button key={c.pane.paneId} className="home-chip max-w-full text-(--color-text)" variant="outline" color="blocked" size="compact-sm" radius="xl"
             fz={13} fw={600} data-pane-id={c.pane.paneId} onClick={() => openAgent(c.pane.paneId)}>
-            {cardTitle(c)}<Text span fz={11} fw={500} c="dimmed" ml={6} truncate>{c.workspaceLabel}</Text>
+            {cardTitle(c)}<Text span fz={11} fw={500} c="dimmed" ml={6} truncate title={cardDir(c) ?? c.workspaceLabel}>{c.workspaceLabel}</Text>
           </Button>
         ))}
       </Group>

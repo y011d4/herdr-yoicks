@@ -31,19 +31,23 @@ export function cardTitle(card: DashboardCard): string {
   return card.pane.agent?.herdrName || tabTitle(card);
 }
 
-/** Where a card's agent runs, as far as its name doesn't say: the workspace › the tab. */
-export function cardLocation(card: DashboardCard): string {
+/** Where a card's agent runs, as far as its name doesn't say: the workspace (or `where`) › the tab. */
+export function cardLocation(card: DashboardCard, where = card.workspaceLabel): string {
   const tab = tabTitle(card);
-  return tab === cardTitle(card) ? card.workspaceLabel : `${card.workspaceLabel} › ${tab}`;
+  return tab === cardTitle(card) ? where : `${where} › ${tab}`;
 }
 
+/** The directory a card's agent was launched in, in full; null where herdr gave none. */
+export const cardDir = ({ pane }: DashboardCard): string | null => pane.launchCwd || pane.cwd;
+
 /** The start of a card's (or an agent row's) dim last line: the location, then the branch; short of room,
- *  the location is cut short faster (the branch says more). */
+ *  the location is cut short faster (the branch says more). On hover each in full, the location with its directory's
+ *  whole path in the workspace's place. */
 export function CardWhere({ card }: { card: DashboardCard }) {
   return (
     <span className="flex min-w-0">
-      <span className="card-location min-w-0 shrink-[4] truncate">{cardLocation(card)}</span>
-      {card.branch ? <span className="card-branch min-w-0 truncate before:px-1 before:content-['·']">{card.branch}</span> : null}
+      <span className="card-location min-w-0 shrink-[4] truncate" title={cardLocation(card, cardDir(card) ?? undefined)}>{cardLocation(card)}</span>
+      {card.branch ? <span className="card-branch min-w-0 truncate before:px-1 before:content-['·']" title={card.branch}>{card.branch}</span> : null}
     </span>
   );
 }

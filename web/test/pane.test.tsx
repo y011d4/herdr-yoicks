@@ -578,6 +578,7 @@ describe('Home', () => {
     assert.equal(needs.getAttribute('aria-expanded'), 'true');
     const chips = [...container.querySelectorAll<HTMLElement>('[data-needs-list] .home-chip')];
     assert.deepEqual(chips.map((c) => `${c.dataset.paneId}:${c.textContent}`), ['p6:feat #2repo-wt-feat']);
+    assert.equal(chips[0].querySelector<HTMLElement>('[title]')!.title, '/home/u/repo-wt-feat', 'its directory in full on hover');
     await fire(() => chips[0].click());
     assert.equal(location.hash, '#/pane/p6');
     await hashSettled();
