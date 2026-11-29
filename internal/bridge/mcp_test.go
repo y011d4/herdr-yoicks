@@ -1111,7 +1111,7 @@ func TestHeadlessStartEndsOnItsFirstTask(t *testing.T) {
 	})
 	t.Run("its pane is closed on it: nothing to leave open", func(t *testing.T) {
 		b, res, text := start(t, func(w *fakeherdr.World, pane string) { w.Remove(pane) }, nil, nil)
-		if !res.IsError || !strings.HasSuffix(text, "; not delivered to w1: its pane was closed as its first task was sent") || left(b) {
+		if !res.IsError || !strings.HasSuffix(text, "; not delivered to w1: its pane was closed as its first task was sent. Its screen just before the task was sent:\nthe screen of w1p") || left(b) {
 			t.Errorf("the result: %v %q, left open %v", res.IsError, text, left(b))
 		}
 	})

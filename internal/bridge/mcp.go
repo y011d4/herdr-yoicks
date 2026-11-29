@@ -336,18 +336,16 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 				gone = agentGone(err)
 			}
 			if gone {
+				why := "it exited as its first task was sent, so the task isn't done; its pane is left open for the user to see why"
 				if _, err := r.rpc("pane.get", map[string]any{"pane_id": pane}); herdrCode(err) == "pane_not_found" {
-					res = textResult("not delivered to "+in.Name+": its pane was closed as its first task was sent", true)
-					gone = false // closed (by the user): nothing to leave open
+					why, gone = "its pane was closed as its first task was sent", false // (by the user): nothing to leave open
 				}
-			}
-			if gone {
-				why := "not delivered to " + in.Name + ": it exited as its first task was sent, so the task isn't done; its pane is left open for the user to see why"
 				if screen != "" {
 					why += ". Its screen just before the task was sent:\n" + screen
 				}
-				res = textResult(why, true)
-			} else {
+				res = textResult("not delivered to "+in.Name+": "+why, true)
+			}
+			if !gone {
 				r.leftOpen.Delete(pane)
 			}
 			res.Content[0].(*mcp.TextContent).Text = started + "; " + res.Content[0].(*mcp.TextContent).Text
