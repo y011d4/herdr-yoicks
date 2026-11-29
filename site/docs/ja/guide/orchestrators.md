@@ -27,9 +27,11 @@ Claude アカウントは `env` が指定する `CLAUDE_CONFIG_DIR` で、無け
 
 ### Home から `local.md` を編集する {#rules}
 
-Home の **⋮** にある **Rules…** (止まっている Home にもあります) で、その orchestrator の `local.md` をエディターで開きます。
-プレビューと、同梱の規則 (**Built-in**、読むだけ) も見られます。
-**Save** でファイルに書きます。
+Home の **⋮** にある **Rules…** (止まっている Home にもあります) で、その orchestrator の規則を開きます。
+`CLAUDE.md` が読み込む 2 つのファイルが、それぞれタブになっています。
+**Your rules** は自分の `local.md` で、エディターとプレビュー (**Edit** / **Preview**) があり、**Save** でファイルに書きます。
+**Built-in rules** は yoicks に同梱の `rules.md` で、読むだけです。
+orchestrator は同梱の規則を先に、そのあと自分の規則を読みます。
 このディレクトリのほかのファイルは、ここからは読めず、変えられません。
 
 - **いつ効くか。** Claude Code は orchestrator の起動時に規則を読みます。再開したセッションでも同じです。

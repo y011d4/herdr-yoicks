@@ -3,10 +3,13 @@
 // the rev it edits, the 409 when the file changed meanwhile, the preview and the bundled rules, and Reload.
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
+import { MantineProvider } from '@mantine/core';
 import { act } from 'react';
+import { createRoot } from 'react-dom/client';
 import { getDraft, pruneDrafts, rulesDraftKey } from '../src/drafts.ts';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState } from '../src/store.ts';
+import { theme } from '../src/theme.ts';
 import type { AppState, RulesResponse } from '../src/types.ts';
 import { closeRules, importsOutside, onRulesReload, openRules, RulesSheet, rulesText } from '../src/ui/Rules.tsx';
 import { rules as recorded, rulesConflict, rulesSaved, state } from './contract.gen.ts';
@@ -32,7 +35,9 @@ const type = (value: string): Promise<void> => fire(() => {
   Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input()), 'value')!.set!.call(input(), value);
   input().dispatchEvent(new Event('input', { bubbles: true }));
 });
-const tab = (value: string): Promise<void> => fire(() => $(`#rules-tabs input[value=${value}]`).click());
+// Edit / Preview, inside Your rules; and the two files' tabs
+const tab = (value: string): Promise<void> => fire(() => $(`#rules-view input[value=${value}]`).click());
+const file = (value: string): Promise<void> => fire(() => $(`#rules-files-tab-${value}`).click());
 // the recorded State's "personal" (running, idle) and "work" (stopped)
 const withStale = (stale: boolean): AppState => {
   const s = structuredClone(state);
@@ -299,11 +304,74 @@ describe('the Rules sheet', () => {
     await type('# a\u2028b\n\nnext');
     await tab('preview');
     assert.match($('#rules-preview').textContent!, /next/);
-    await tab('builtin');
+    await file('builtin');
     assert.equal($('#rules-builtin h1').textContent, 'Orchestrator rules');
-    assert.match($('#rules-builtin').textContent!, /Bundled with yoicks, read only/);
+    assert.match($('#rules-builtin').textContent!, /From yoicks, not yours to edit/);
+    await file('local');
     await tab('edit');
     assert.equal(input().value, '# a\u2028b\n\nnext');
+  });
+
+  it('the two files are two tabs: Edit, Preview and Save are your rules’ alone, and a line says how the two combine', async () => {
+    await open();
+    assert.deepEqual([...container.querySelectorAll('[role=tab]')].map((t) => t.textContent), ['Your ruleslocal.md', 'Built-in rulesrules.md · read only']);
+    assert.match($('#rules-both').textContent!, /CLAUDE\.md loads both: built-in rules first, then yours/);
+    const mine = $('#rules-files-panel-local'), theirs = $('#rules-files-panel-builtin');
+    assert.ok(mine.contains($('#rules-view')) && mine.contains(save()) && mine.contains(input()), 'the editor’s controls sit in its own tab');
+    assert.deepEqual([...container.querySelectorAll<HTMLInputElement>('#rules-view input')].map((i) => i.value), ['edit', 'preview']);
+    await type('typed');
+    await file('builtin');
+    assert.equal(mine.style.display, 'none');
+    assert.ok(theirs.style.display !== 'none' && !theirs.querySelector('textarea, button'), 'nothing to edit or save there');
+    assert.ok($('#rules-both'), 'the line stays over either file');
+    await file('local');
+    assert.ok(mine.style.display !== 'none' && input().value === 'typed', 'what was typed is still there');
+  });
+
+  it('a text read while the built-in rules are on show still reaches the editor', async () => {
+    await fire(() => openRules('personal'));
+    await file('builtin');
+    await answer('GET /api/orchestrators/personal/rules', { ...recorded, local: '# Loaded\n' });
+    assert.equal($('#rules-builtin h1').textContent, 'Orchestrator rules');
+    await file('local');
+    assert.equal(input().value, '# Loaded\n');
+  });
+
+  // The tests' provider (render.ts: env "test") never uses React's Activity, so the case above passes whatever the
+  // Tabs' keepMountedMode is. Under the provider as the app has it, Mantine's default would hide the panel in an
+  // Activity, which takes the editor's ref away while the other tab shows.
+  it('…under Mantine as the app runs it too: the hidden tab keeps the editor’s ref (no Activity)', async () => {
+    await unmount();
+    const portal = document.body.appendChild(Object.assign(document.createElement('div'), { id: 'modal-root' }));
+    const host = document.body.appendChild(document.createElement('div'));
+    const root = createRoot(host);
+    await act(async () => root.render(<MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}><RulesSheet /></MantineProvider>));
+    unmount = () => act(async () => { root.unmount(); host.remove(); portal.remove(); });
+    const q = <T extends HTMLElement = HTMLElement>(sel: string): T => portal.querySelector<T>(sel)!;
+    await fire(() => openRules('personal'));
+    await fire(() => q('#rules-files-tab-builtin').click());
+    assert.equal(q('#rules-files-panel-local').style.display, 'none');
+    await answer('GET /api/orchestrators/personal/rules', { ...recorded, local: '# Loaded\n' });
+    await fire(() => q('#rules-files-tab-local').click());
+    assert.equal(q<HTMLTextAreaElement>('#rules-input').value, '# Loaded\n');
+  });
+
+  it('a read that failed says so over either file, not on Your rules alone', async () => {
+    await fire(() => openRules('personal'));
+    await file('builtin');
+    await answer('GET /api/orchestrators/personal/rules', { error: { code: 'error', message: 'bridge restarting' } }, 502);
+    const error = $('#rules-error');
+    assert.equal(error.textContent, 'bridge restarting');
+    assert.ok(!$('#rules-files-panel-local').contains(error) && !$('#rules-files-panel-builtin').contains(error), 'outside the panels: on show whichever tab is');
+    await file('local');
+    assert.equal($('#rules-error').textContent, 'bridge restarting');
+  });
+
+  it('the note under the editor takes the phone’s safe area: its padding is in classes, none inline to beat them', async () => {
+    await open();
+    const note = $('#rules-note');
+    assert.ok(note.classList.contains('pb-[calc(var(--safe-bottom)+8px)]') && note.classList.contains('pt-2'));
+    assert.ok(!/padding-(block|top|bottom)/.test(note.getAttribute('style') ?? ''), `inline: ${note.getAttribute('style')}`);
   });
 
   it('the preview follows a text put in the editor while it is on show', async () => {

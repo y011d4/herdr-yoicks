@@ -28,9 +28,11 @@ session, with the same account.
 
 ### Editing `local.md` from the Home {#rules}
 
-**Rules…** in a Home's **⋮** (a stopped Home has it too) opens that orchestrator's `local.md` in an
-editor, with a preview and, read only, the bundled rules it gets (**Built-in**). **Save** writes the
-file. Nothing else of the directory can be read or changed there.
+**Rules…** in a Home's **⋮** (a stopped Home has it too) opens that orchestrator's rules: two tabs,
+one per file its `CLAUDE.md` loads. **Your rules** is its `local.md`, in an editor with a preview
+(**Edit** / **Preview**); **Save** writes the file. **Built-in rules** is the `rules.md` yoicks
+ships, as this orchestrator gets it, read only. It reads the built-in rules first, then yours.
+Nothing else of the directory can be read or changed there.
 
 - **When it takes effect.** Claude Code reads the rules when the orchestrator starts, a resumed
   session too. A running orchestrator goes on with the ones it read: once what you typed is saved,

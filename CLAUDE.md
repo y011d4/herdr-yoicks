@@ -252,8 +252,11 @@ All in `internal/bridge/` (one package):
   and at the right its usage and model and its ⋮ (`HomeMenu`: Rules…, a stopped Home's too, and while it runs Compact,
   Clear, Stop; ■ stays on the "doing now" line; those three are `HomeTools`). Rules… opens `ui/Rules.tsx`'s sheet
   (`openRules`; Mantine's Modal as Settings', drawn beside `Modals`, on a history entry of its own at the same URL, so Back
-  closes it and no route changes): the orchestrator's `local.md` in an uncontrolled textarea, its Preview
-  (`renderMarkdown`) and the bundled rules (Built-in, read only). What is typed is a draft on the device
+  closes it and no route changes): two tabs, one per file its CLAUDE.md loads, with a line under them on how the two
+  combine (Mantine's Tabs with `keepMountedMode="display-none"`: its default, React's Activity, takes the editor's ref
+  away while the other tab shows). Your rules: the orchestrator's `local.md` in an uncontrolled textarea and its Preview
+  (`renderMarkdown`); Edit / Preview and Save are that tab's alone. Built-in rules: the bundled ones as it gets them,
+  read only. What is typed is a draft on the device
   (`rulesDraftKey`: its base rev, a newline, the text) until saved; a save names that rev, and a 409 asks which to keep
   (Overwrite with mine, or Load the PC's: only once what was typed is on the clipboard, else, where the browser has none,
   as over plain HTTP, after Discard mine; nothing is replaced when more was typed while it copied). What is typed while a
