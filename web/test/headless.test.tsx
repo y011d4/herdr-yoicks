@@ -916,6 +916,31 @@ describe("a headless orchestrator's Home", () => {
       assert.deepEqual(getToasts().map((t) => t.title), ['Your message is back']);
     });
 
+    it('a message still on its way is no draft: once sent it goes from the composer, and the one given back is what is left', async () => {
+      await home(withPilot(working));
+      await type(input(), 'second');
+      await fire(() => $('#btn-send-enter').click()); // on its way (an image's upload takes a while)
+      await interrupt({ text: 'first' }); // answered before it
+      assert.equal(input().value, 'second\n\nfirst');
+      assert.deepEqual(getToasts(), [], 'no draft was there');
+      input().setSelectionRange(10, 10); // the user is at it already: in "first", after "fi"
+      await answer('POST /api/orchestrators/pilot/send', { ok: true });
+      assert.deepEqual([input().value, getDraft(key)], ['first', 'first'], 'sent: never sent again');
+      assert.deepEqual([input().selectionStart, input().selectionEnd], [2, 2], 'the caret where it was in what is left');
+      await fire(() => $('#btn-send-enter').click());
+      assert.deepEqual(posts('send'), [{ text: 'second' }, { text: 'first' }]);
+    });
+
+    it('a message on its way that then fails stays, before the one given back: nothing is lost', async () => {
+      await home(withPilot(working));
+      await type(input(), 'second');
+      await fire(() => $('#btn-send-enter').click());
+      await interrupt({ text: 'first' });
+      await answer('POST /api/orchestrators/pilot/send', { error: { code: 'error', message: 'offline' } }, 502);
+      assert.deepEqual([input().value, getDraft(key)], ['second\n\nfirst', 'second\n\nfirst']);
+      assert.deepEqual(getToasts().map((t) => t.title), ['Send failed']);
+    });
+
     it("its quote is the composer's again; beside another quote it stays in the text, as it was sent", async () => {
       await home(withPilot(working));
       await interrupt({ text: '> Replying to your message: The PR is ready\n\nmerge it' });
