@@ -307,6 +307,10 @@ type headlessRunner struct {
 	// its child's epoch: each start (a restart's too), Stop and Clear begin a new one; a call
 	// or a question from another child registers nothing (watch, ask)
 	epoch int
+	// its own rules (local.md), by rev: as its child read them at its start, and as they are at the
+	// last look (a start, a save from the Rules sheet, the minute's check); they differ once the file
+	// changed under a running child, until its next start (Reload)
+	rulesRead, rulesNow string
 }
 
 type hlChild struct {
@@ -418,6 +422,7 @@ func (r *headlessRunner) view() (HeadlessView, bool) {
 		cc := *c
 		v.Compact = &cc
 	}
+	v.RulesStale = r.child != nil && r.rulesNow != r.rulesRead
 	return v, r.child != nil
 }
 
@@ -633,6 +638,7 @@ func (r *headlessRunner) start(resume bool) error {
 	if err := ensureOrchestratorDir(r.def, r.rules); err != nil {
 		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "could not write " + r.def.Dir + ": " + err.Error()})
 	}
+	rules := localRulesRev(r.def) // before its child reads them: a change in between shows as one not read
 	env := headlessEnv(os.Environ(), r.def.Env)
 	out, err := r.check(env, "--version")
 	if err != nil {
@@ -680,6 +686,7 @@ func (r *headlessRunner) start(resume bool) error {
 		r.sessionID = newUUID()
 	}
 	r.wanted, r.mcpBearer = true, bearer
+	r.rulesRead, r.rulesNow = rules, rules
 	r.epoch++ // a new child: what the one before asked registers nothing
 	notice := r.interrupted
 	r.interrupted = false
@@ -1456,6 +1463,40 @@ func (r *headlessRunner) Clear() error {
 	r.persist()
 	r.mu.Unlock()
 	return r.start(false)
+}
+
+// Reload starts its child again on the same session, so it reads its rules as they are now
+// (Claude Code reads CLAUDE.md and what it imports, local.md among them, at a start; a resumed
+// session too: checked live on 2.1.322). As a crash's restart, and unlike Stop and Start, its
+// conversation and what it follows of its workers go on. Only between turns.
+func (r *headlessRunner) Reload() error {
+	r.op.Lock()
+	defer r.op.Unlock()
+	r.gate.Lock() // no message goes out between the check and its end: it would go to the child that ends
+	r.mu.Lock()
+	c, err := r.running()
+	if err == nil && (r.model.Status == "working" || r.model.Status == "blocked" || r.pending != nil) {
+		err = &LifecycleError{Status: 409, Code: "busy", Message: "it is working: reload its rules once its turn has ended"}
+	}
+	r.mu.Unlock()
+	if err == nil {
+		r.stopChild(c)
+	}
+	r.gate.Unlock()
+	if err != nil {
+		return err
+	}
+	r.log("reloading its rules")
+	return r.start(true)
+}
+
+// noteRules looks at its own rules (local.md) again: view tells when they aren't the ones its
+// child read.
+func (r *headlessRunner) noteRules() {
+	rev := localRulesRev(r.def)
+	r.mu.Lock()
+	r.rulesNow = rev
+	r.mu.Unlock()
 }
 
 // forgetWorkers ends what it follows of its workers: the watches (and the saved ones) and the

@@ -188,7 +188,8 @@
     "model": "",
     "activeModel": "",
     "models": [],
-    "compact": null
+    "compact": null,
+    "rulesStale": false
    },
    "todos": []
   },
@@ -206,7 +207,8 @@
     "model": "",
     "activeModel": "",
     "models": [],
-    "compact": null
+    "compact": null,
+    "rulesStale": false
    },
    "todos": []
   }

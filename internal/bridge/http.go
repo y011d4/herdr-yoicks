@@ -70,7 +70,7 @@ var (
 	paneRoute   = regexp.MustCompile(`^/api/panes/([^/]+)/(\w+)$`)
 	paneIDRoute = regexp.MustCompile(`^/api/panes/([^/]+)$`) // DELETE = stop the agent
 	agentRoute  = regexp.MustCompile(`^/api/agents/([^/]+)/(\w+)$`)
-	orchRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/(start|send|answer|interrupt|clear|stop|model|compact)$`)
+	orchRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/(start|send|answer|interrupt|clear|stop|model|compact|reload)$`)
 	todoRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/todos/([^/]+)$`) // DELETE = the user did it (?dismiss=1: dropped it); PATCH = put it off
 )
 
@@ -170,6 +170,9 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 			case <-t.C:
 				s.checkClaude()
 				s.remindTodos(nowMs())
+				for _, h := range s.headless { // a local.md edited by hand: its Home says so
+					h.noteRules()
+				}
 				if s.prBusy.CompareAndSwap(false, true) {
 					go func() { defer s.prBusy.Store(false); s.watchPRs() }()
 				}
@@ -441,6 +444,18 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 		return
 	}
 
+	// A Home's rules: its own local.md (GET, and PUT from its Rules sheet) and the bundled ones.
+	if m := rulesRoute.FindStringSubmatch(pathname); m != nil && (method == "GET" || method == "PUT") {
+		name, ok := decodePathSegment(m[1])
+		i := slices.IndexFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return ok && d.Name == name })
+		if i == -1 {
+			jsonError(w, http.StatusNotFound, "not_found", "no such orchestrator")
+			return
+		}
+		s.rulesRouteHandler(w, r, s.cfg.Orchestrators[i])
+		return
+	}
+
 	// A configured orchestrator by name (its dir and env come from config, never from the
 	// request), the bridge's own child: start, send, interrupt, clear, stop and the rest.
 	if m := orchRoute.FindStringSubmatch(pathname); m != nil && method == "POST" {
@@ -612,6 +627,8 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, h *headle
 		err = h.Compact(focus)
 	case "stop":
 		err = h.Stop()
+	case "reload":
+		err = h.Reload()
 	}
 	if err != nil {
 		sendError(w, err)

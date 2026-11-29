@@ -191,7 +191,8 @@
       "model": "",
       "activeModel": "",
       "models": [],
-      "compact": null
+      "compact": null,
+      "rulesStale": false
      },
      "todos": []
     },
@@ -209,7 +210,8 @@
       "model": "",
       "activeModel": "",
       "models": [],
-      "compact": null
+      "compact": null,
+      "rulesStale": false
      },
      "todos": []
     }
@@ -413,7 +415,8 @@
       "model": "",
       "activeModel": "",
       "models": [],
-      "compact": null
+      "compact": null,
+      "rulesStale": false
      },
      "todos": []
     },
@@ -431,7 +434,8 @@
       "model": "",
       "activeModel": "",
       "models": [],
-      "compact": null
+      "compact": null,
+      "rulesStale": false
      },
      "todos": []
     },
@@ -518,7 +522,8 @@
        "from": 64,
        "to": 12.5,
        "error": ""
-      }
+      },
+      "rulesStale": true
      },
      "todos": [
       {
