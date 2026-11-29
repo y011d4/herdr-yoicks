@@ -393,11 +393,22 @@ func TestHeadlessTodoSnooze(t *testing.T) {
 	b.waitFor(t, "the new due", func(v OrchestratorView) bool {
 		return len(v.Todos) == 1 && v.Todos[0].Due != nil && *v.Todos[0].Due == due
 	})
+	// the minute tick, before, at and after its new time: the reminder goes out at it, once
+	reminded := func() (bodies []string) {
+		b.srv.bg.Wait()
+		for _, n := range b.world.Notifications() {
+			if strings.HasSuffix(n["title"].(string), ": todo") {
+				bodies = append(bodies, n["body"].(string))
+			}
+		}
+		return bodies
+	}
 	for _, c := range []struct {
 		at   int64
 		want int
-	}{{due - 1, 0}, {due, 1}, {due + 60_000, 0}} {
-		if got := b.srv.todos.TakeDue(c.at)[b.name]; len(got) != c.want {
+	}{{due - 1, 0}, {due, 1}, {due + 60_000, 1}} {
+		b.srv.remindTodos(c.at)
+		if got := reminded(); len(got) != c.want || c.want == 1 && got[0] != "rotate the key" {
 			t.Errorf("at due%+d ms: %v", c.at-due, got)
 		}
 	}
