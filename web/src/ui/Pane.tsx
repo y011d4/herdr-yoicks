@@ -58,8 +58,8 @@ const setToggle = (paneId: string, t: Partial<Toggle>): void => {
 /** What `paneId`'s view last reported (nothing once it is gone). */
 const useToggle = (paneId: string): Toggle => useSyncExternalStore(subscribe, () => toggles.get(paneId) ?? NO_TOGGLE);
 const useAppState = (): AppState | null => useSyncExternalStore(subscribe, () => store.appState);
-let shownInput: HTMLTextAreaElement | null = null; // the composer on screen
-let shownKey = ''; // and its draft's key (drafts.ts)
+// Each mounted composer's field, by its draft's key (drafts.ts): a Home's stays mounted under an agent's drawer
+const inputs = new Map<string, HTMLTextAreaElement>();
 // The text of each draft key's send in flight (the latest): a composer reopened meanwhile doesn't show
 // it, so it isn't sent twice. Storage keeps it until the send succeeds: a reload mid-send can't lose it.
 const sendingDrafts = new Map<string, string>();
@@ -67,7 +67,7 @@ const sendingDrafts = new Map<string, string>();
 /** `text`, written elsewhere and not sent (about a question that then went: PromptPanel.tsx's Chat about this), goes after
  *  the draft under `key`, never in its place; the composer on screen shows it. */
 function addToDraft(key: string, text: string): void {
-  const live = shownKey === key ? shownInput : null;
+  const live = inputs.get(key);
   const draft = [live ? live.value : getDraft(key), text].filter(Boolean).join('\n\n'); // the field's: storage may keep none
   setDraft(key, draft);
   if (live) {
@@ -644,15 +644,14 @@ function Composer({ paneId, home, name, locked = false }:
   };
   useLayoutEffect(() => {
     const t = input.current!;
-    shownInput = t;
-    shownKey = key;
+    inputs.set(key, t);
     const stored = getDraft(key);
     const draft = sendingDrafts.get(key) === stored ? '' : stored;
     if (draft) {
       t.value = draft;
       autoGrow(t);
     }
-    return () => { if (shownInput === t) shownInput = null; };
+    return () => { if (inputs.get(key) === t) inputs.delete(key); };
   }, [paneId, key]);
 
   const send = async (): Promise<void> => {
@@ -692,7 +691,7 @@ function Composer({ paneId, home, name, locked = false }:
         setDraft(key, text);
         if (store.appState) pruneDrafts(store.appState); // not for a pane closed meanwhile: herdr reuses its id
       }
-      const live = shownKey === key ? shownInput : null;
+      const live = inputs.get(key);
       if (text && live && !live.value && getDraft(key) === text) {
         live.value = text;
         autoGrow(live);

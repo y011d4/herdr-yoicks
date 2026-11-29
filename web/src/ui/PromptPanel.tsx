@@ -137,7 +137,8 @@ const minimized = new Map<string, string>();
  * while the question is open, its draft as it is), whose message goes with the question's id and the
  * answers so far (the bridge's /send), and the bridge refuses the question with Claude Code's words for
  * it, those answers in them, so the orchestrator reads the message with them. Enter there is its Send.
- * Escape closes either field, and so does its option again; what was typed is there when it opens again.
+ * Escape closes either field, and so does a tap on its option again (a phone has no Escape); what was
+ * typed is there when it opens again.
  * Written about the question and not sent as the panel goes (answered or withdrawn meanwhile, the Home
  * left, a send that fails after that): `keep` gets it, for the Home's draft (ui/Pane.tsx's addToDraft).
  * The panel flashes as it comes (style.css).
@@ -261,7 +262,7 @@ export function HeadlessPrompt({ name, pending, keep }:
         })}
         <Option ref={ownOpt} id="headless-prompt-own" extra num={q.multiSelect ? (typing ? '✓' : '') : String(n + 1)} label={q.multiSelect ? 'Type something' : 'Type something.'}
           description="" marked={q.multiSelect && typing} pressed={q.multiSelect ? typing : undefined} disabled={sending}
-          onClick={() => setTyping(q.multiSelect ? !typing : true)} />
+          onClick={() => setTyping(!typing)} />
         {typing && (
           <OwnField id="headless-prompt-text" aria-label={`Your answer to: ${q.question}`} placeholder="Your answer"
             value={own} onChange={(e) => setOwn(e.currentTarget.value)} enter={next} cancel={() => { setTyping(false); ownOpt.current?.focus(); }} />

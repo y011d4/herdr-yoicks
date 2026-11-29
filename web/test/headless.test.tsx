@@ -481,12 +481,33 @@ describe("a headless orchestrator's Home", () => {
         await chat();
         await key_('Enter');
         assert.deepEqual(posts('send'), [{ text: 'why?', question: '1a2b3c4d' }]);
-        // Type something.'s field closes on Escape too
+        // Type something.'s field closes the same ways, a single choice's too
         await unmount();
         await home(withPilot());
-        await fire(() => $('#headless-prompt-own').click());
+        const own = (): Promise<void> => fire(() => $('#headless-prompt-own').click());
+        await own();
+        await type($<HTMLTextAreaElement>('#headless-prompt-text'), 'a ripe one');
         await fire(() => $('#headless-prompt-text').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
         assert.ok(container.querySelector('#headless-prompt-text') === null && document.activeElement === $('#headless-prompt-own'));
+        await own();
+        assert.equal($<HTMLTextAreaElement>('#headless-prompt-text').value, 'a ripe one');
+        await own(); // the option again
+        assert.ok(container.querySelector('#headless-prompt-text') === null && container.querySelector('#headless-prompt-next') === null);
+      });
+
+      it("the question gone while an agent's drawer covers its Home: what was written is in the Home's composer, after its draft, and stays as it is typed on", async () => {
+        setDraft(key, 'my draft');
+        await home(withPilot());
+        await chat();
+        await type(field(), 'half written');
+        const drawer = await render(<Pane paneId="p1" home={false} name="" />); // its own composer, over the Home's
+        noStorage();
+        await fire(() => setAppState(withPilot(idle)));
+        assert.equal(input().value, 'my draft\n\nhalf written');
+        await drawer.unmount();
+        vi.unstubAllGlobals();
+        await type(input(), `${input().value}, and more`);
+        assert.equal(getDraft(key), 'my draft\n\nhalf written, and more');
       });
 
       it('a failed send leaves it in the field, to send again', async () => {
