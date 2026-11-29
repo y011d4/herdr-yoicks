@@ -28,7 +28,7 @@ describe('todos.ts', () => {
   it('shows a link only for http(s): a GitHub PR by its repository and number, any other by its host', () => {
     assert.equal(linkLabel('https://github.com/o/herdr-yoicks/pull/119'), 'herdr-yoicks#119');
     assert.equal(linkLabel('https://github.com/o/r.js/pull/7/files?w=1#diff'), 'r.js#7', 'a page of the PR');
-    for (const other of ['https://github.com/o/r', 'https://github.com/o/r/issues/7', 'https://github.com/o/r/pull/x', 'https://example.com/o/r/pull/7'])
+    for (const other of ['https://github.com/o/r', 'https://github.com/o/r/issues/7', 'https://github.com/o/r/pull/x', 'https://github.com/o/r/pull/0', 'https://example.com/o/r/pull/7'])
       assert.equal(linkLabel(other), new URL(other).host, other);
     assert.equal(linkLabel('http://127.0.0.1:8390/x'), '127.0.0.1:8390');
     for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'ftp://h/x', '/relative', 'not a url']) assert.equal(linkLabel(bad), null, bad);

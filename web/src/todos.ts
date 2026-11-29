@@ -17,7 +17,7 @@ export function linkLabel(url: string): string | null {
   try {
     const u = new URL(url);
     if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
-    const pr = u.host === 'github.com' ? /^\/[\w.-]+\/([\w.-]+)\/pull\/(\d+)(?:\/|$)/.exec(u.pathname) : null;
+    const pr = u.host === 'github.com' ? /^\/[\w.-]+\/([\w.-]+)\/pull\/([1-9]\d*)(?:\/|$)/.exec(u.pathname) : null;
     return pr ? `${pr[1]}#${pr[2]}` : u.host;
   } catch {
     return null;

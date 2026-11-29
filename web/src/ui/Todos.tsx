@@ -216,7 +216,7 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
             {(item.agent || link || due) && (
               <Group gap={10} className="text-[12px]">
                 {item.agent && <Anchor component="button" fz={12} data-agent={item.agent} onClick={(e) => { own(e); openAgentNamed(item.agent!); }}>{item.agent}</Anchor>}
-                {link && <Anchor href={item.url!} target="_blank" rel="noopener noreferrer" fz={12} data-link={link} onClick={own}>{`${link} ↗`}</Anchor>}
+                {link && <Anchor href={item.url!} target="_blank" rel="noopener noreferrer" fz={12} className="wrap-anywhere" data-link={link} onClick={own}>{`${link} ↗`}</Anchor>}
                 {due && <Text span fz={12} fw={due.past ? 600 : undefined} c={due.past ? 'blocked' : 'dimmed'} data-due={due.past ? 'past' : 'later'}>{due.past ? `due ${due.text}` : due.text}</Text>}
               </Group>
             )}
