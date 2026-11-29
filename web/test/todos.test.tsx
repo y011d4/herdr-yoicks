@@ -291,12 +291,16 @@ describe('Todos', () => {
     await fire(() => presets()[1].click()); // 02:01:00.005, drawn at the minute's start
     assert.equal(reqs[1].body, `{"due":${at('2026-11-29T05:01:00')}}`, 'the time it shows');
     await refuse(1);
+    vi.setSystemTime(at('2026-11-29T02:02:00') + 5); // a minute on, the tick a moment late: not behind either
+    await fire(() => presets()[1].click());
+    assert.equal(reqs[2].body, `{"due":${at('2026-11-29T05:01:00')}}`, 'the time it shows');
+    await refuse(2);
     vi.setSystemTime(at('2026-11-29T07:00:10')); // the clock moved on with no tick (a phone just woken)
     await fire(() => presets()[2].click());
-    assert.equal(reqs[2].body, `{"due":${at('2026-11-29T09:00:00')}}`, "a named one: the time it shows, not the next day's");
-    await refuse(2);
+    assert.equal(reqs[3].body, `{"due":${at('2026-11-29T09:00:00')}}`, "a named one: the time it shows, not the next day's");
+    await refuse(3);
     await fire(() => presets()[0].click());
-    assert.equal(reqs[3].body, `{"due":${at('2026-11-29T08:01:00')}}`, 'an hour from the tap, not from when it was drawn');
+    assert.equal(reqs[4].body, `{"due":${at('2026-11-29T08:01:00')}}`, 'an hour from the tap, not from when it was drawn');
   });
 
   it('an item put off waits under Later, by its date at night, and is back as due by itself at its minute, with no State push', async () => {
