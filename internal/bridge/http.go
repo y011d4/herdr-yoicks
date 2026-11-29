@@ -658,7 +658,11 @@ func (s *server) remindTodos(now int64) {
 			}
 			message = fmt.Sprintf("%d items: %s", len(items), strings.Join(texts, " · "))
 		}
-		logf("[todo] %s: reminded of %d item(s) come due", name, len(items)) // whether one went out can't be told otherwise
+		// what was sent and to how many (a phone gets it over its connection, or ntfy): not that it was seen
+		s.bmu.Lock()
+		clients := len(s.clients)
+		s.bmu.Unlock()
+		logf("[todo] %s: %d item(s) come due, reminder sent to %d connected client(s)", name, len(items), clients)
 		s.broadcastAlert(s.cfg.Orchestrators[i], "todo", message)
 	}
 }
