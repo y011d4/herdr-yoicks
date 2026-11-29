@@ -483,18 +483,26 @@ class Page {
   }
   /** Center of the element `el` (a JS expression) after scrolling it into view, once it has stopped moving (5
    *  frames alike): an opening sheet or drawer slides it in (Mantine's transitions, far longer under CPU load),
-   *  and a point taken on the way lands on whatever is there by the time of the tap (P16.toggle, under load). */
+   *  and a point taken on the way lands on whatever is there by the time of the tap (P16.toggle, under load). What
+   *  stopped out of view is scrolled into view once more: content that came in above it meanwhile (Settings' config,
+   *  read after the sheet opens) pushed it down, and a tap there would land on nothing (P13.signout). */
   async at(el: string): Promise<{ x: number; y: number }> {
-    const r = await this.ev(`(async () => { const e = ${el}; if (!e) return null; e.scrollIntoView({ block: 'center' });
+    const r = await this.ev(`(async () => { const e = ${el}; if (!e) return null;
       const tick = () => new Promise((f) => (document.hidden ? setTimeout(f, 50) : requestAnimationFrame(() => f())));
-      let last = '', still = 0;
-      for (let i = 0; i < 300 && still < 5; i++) {
-        await tick();
-        const b = e.getBoundingClientRect(), k = [b.x, b.y, b.width, b.height].map(Math.round).join();
-        still = k === last ? still + 1 : 0;
-        last = k;
-      }
-      const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      const center = () => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+      const settled = async () => {
+        e.scrollIntoView({ block: 'center' });
+        let last = '', still = 0;
+        for (let i = 0; i < 300 && still < 5; i++) {
+          await tick();
+          const b = e.getBoundingClientRect(), k = [b.x, b.y, b.width, b.height].map(Math.round).join();
+          still = k === last ? still + 1 : 0;
+          last = k;
+        }
+        return center();
+      };
+      const p = await settled();
+      return p.x < 0 || p.y < 0 || p.x > innerWidth || p.y > innerHeight ? settled() : p; })()`);
     if (!r) throw new Error(`no element: ${el}`);
     return r;
   }
