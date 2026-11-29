@@ -366,6 +366,9 @@ export const scenes: Scene[] = [
     { name: 'terminal', el: q('.agent-drawer #term-live') },
     { name: 'quick-keys', el: q('.agent-drawer #quickkey-row') },
   ] },
+  // a pane over the Home it was opened from (the ready check opens it once the Home's chat is there): a phone's sheet
+  // under the Home's top; a PC's in the middle, the rail beside it, the Home and its panel dimmed around it
+  { name: 'pane-over-home', hash: '#/home/personal', ready: `${items('#screen')} && (${items('.agent-drawer')} || void (location.hash = '#/pane/p5'))` },
   { name: 'settings', hash: '#/settings', ready: "!!document.querySelector('#screen-settings #config-note')", parts: [
     { name: 'settings-notifications', el: section('Notifications') },
     { name: 'settings-connection', el: section('Connection') },

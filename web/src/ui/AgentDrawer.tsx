@@ -1,7 +1,8 @@
 /**
  * ui/AgentDrawer.tsx — an agent's pane (#/pane/<id>) in Mantine's Drawer over the screen it was opened
- * from (ui/App.tsx keeps that screen as it is under it): a sheet from the bottom on a phone, from the
- * right on a wide screen (lg, 1024px: the PC layout's breakpoint). Its header: ✕, the agent, the
+ * from (ui/App.tsx keeps that screen as it is under it): a sheet from the bottom on a phone, in the
+ * middle of the main column, as Settings' dialog, on a wide screen (lg, 1024px: the PC layout's
+ * breakpoint; the same Drawer, placed there by style.css). Its header: ✕, the agent, the
  * terminal ⇄ chat toggle and ⋮; under it the pane (ui/Pane.tsx). ✕, a tap on the dimmed screen, Escape
  * and the phone's Back close it (nav.ts's closeAgent; Back is the hash change itself).
  *
@@ -63,9 +64,10 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
   }, [open]);
   if (!sheet) return null;
   return (
-    // its size is style.css's (--drawer-size): a CSS min() is no size prop Mantine reads as such
-    <Drawer.Root opened={open} onClose={closeAgent} position={wide ? 'right' : 'bottom'} closeOnEscape={false} lockScroll={false} scrollAreaComponent={Fill}
-      trapFocus={!wide}
+    // its size and, on a wide screen, its place in the middle are style.css's (--drawer-size is its height: a CSS
+    // calc() is no size prop Mantine reads as such); there it fades in, as Settings' dialog
+    <Drawer.Root opened={open} onClose={closeAgent} position="bottom" closeOnEscape={false} lockScroll={false} scrollAreaComponent={Fill}
+      trapFocus={!wide} transitionProps={wide ? { transition: 'fade' } : undefined}
       classNames={{ root: 'agent-drawer', inner: 'agent-drawer-inner', content: 'agent-drawer-content' }}>
       <Drawer.Overlay color="#000" backgroundOpacity={0.55} className="agent-drawer-overlay" />
       {/* non-modal on a wide screen (the sidebar beside it is usable): Mantine sets aria-modal="true" whatever */}

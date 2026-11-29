@@ -444,9 +444,13 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
     background: var(--color-surface);
     border-right: 1px solid var(--color-border);
   }
-  /* an agent's drawer from the right, over the main column (right of the sidebar, if any) */
-  .agent-drawer { --drawer-size: min(900px, calc((100vw - var(--sidebar-w, 0px)) * 0.65)); }
-  .agent-drawer-content { border-radius: 0; }
+  /* an agent's drawer in the middle of the main column (right of the sidebar, if any), as Settings' dialog is in the
+     screen's: the phone's bottom sheet placed there, up to 1200px wide, --sheet-gap of the dimmed screen around it
+     (--drawer-size is its height) */
+  :root { --sheet-gap: 32px; }
+  .agent-drawer { --drawer-size: calc(var(--app-height, 100dvh) - 2 * var(--sheet-gap)); }
+  .agent-drawer-inner { left: var(--sidebar-w, 0px); width: auto; right: 0; justify-content: center; align-items: center; }
+  .agent-drawer-content { flex: 0 0 min(1200px, 100% - 2 * var(--sheet-gap)); border-radius: var(--mantine-radius-default); }
   .settings-sheet-head { padding-top: 12px; } /* a centered dialog: no notch */
-  body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 56px); } /* below its header, at the top */
+  body:has(.agent-drawer-content) #toast-container { top: calc(var(--sheet-gap) + 56px); } /* below its header */
 }

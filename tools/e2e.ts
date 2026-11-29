@@ -1550,9 +1550,9 @@ async function m3(c: Ctx) {
     `from wc-less's row in ${BASE}'s agents popover, 4 switches (wc-shell, wc-less, …) by a notification's navigate leave one drawer with one header and history.length as it was; one Back closes it to ${BASE}`);
 }
 
-/** M2: on a PC (1280x844) the drawer comes from the right, min(900px, 65% of the width right of the sidebar) wide, its
- *  dimmed part right of the sidebar; Escape closes the ⋮ menu over it first, then the drawer; a click on the dimmed screen
- *  closes it too. */
+/** M2: on a PC (1280x844) the drawer is in the middle of the main column (right of the sidebar), as Settings' dialog:
+ *  min(1200px, that column less 32px a side) wide, 32px from the top and the bottom, its dimmed part right of the sidebar;
+ *  Escape closes the ⋮ menu over it first, then the drawer; a click on the dimmed screen closes it too. */
 async function m2(c: Ctx) {
   const { pg, rec } = c;
   const less = rec.names.less;
@@ -1572,12 +1572,13 @@ async function m2(c: Ctx) {
     await pg.goto(pane);
     const open = await pg.until(`!!${SHEET} && !!${MENU}`, 3000);
     await sleep(400);
-    const [left, right, dim, side] = await pg.ev(`(() => { const r = ${SHEET}.getBoundingClientRect();
-      return [Math.round(r.left), Math.round(r.right), Math.round(document.querySelector('.agent-drawer-overlay').getBoundingClientRect().left),
+    const [left, right, top, bottom, dim, side] = await pg.ev(`(() => { const r = ${SHEET}.getBoundingClientRect();
+      return [Math.round(r.left), Math.round(r.right), Math.round(r.top), Math.round(r.bottom), Math.round(document.querySelector('.agent-drawer-overlay').getBoundingClientRect().left),
         parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--sidebar-w')) || 0]; })()`);
-    const want = Math.min(900, (1280 - side) * 0.65);
-    result(c, !open.timeout && right === 1280 && Math.abs(1280 - left - want) <= 1 && dim === side, 'M2.wide', `open=${ms(open)},x=${left}..${right},dimFrom=${dim},--sidebar-w=${side}`,
-      `from ${BASE}, #/pane/<wc-less> opens a drawer on the right edge, min(900, 65% of 1280 - --sidebar-w) wide, dimmed from --sidebar-w`);
+    const want = Math.min(1200, 1280 - side - 64);
+    result(c, !open.timeout && right - left === want && left - side === 1280 - right && top === 32 && bottom === 844 - 32 && dim === side, 'M2.wide',
+      `open=${ms(open)},x=${left}..${right},y=${top}..${bottom},dimFrom=${dim},--sidebar-w=${side}`,
+      `from ${BASE}, #/pane/<wc-less> opens a drawer in the middle of what is right of --sidebar-w, min(1200, that less 64) wide, 32px from the top and the bottom, dimmed from --sidebar-w`);
     const m = await pg.at(MENU);
     await click(m.x, m.y);
     const menu = await pg.until(`!!document.querySelector('[data-menu-dropdown]')`, 2000);
@@ -1594,7 +1595,7 @@ async function m2(c: Ctx) {
     await pg.goto(pane);
     await pg.until(`!!${SHEET}`, 3000);
     await sleep(400);
-    await click(side + 100, 400);
+    await click(side + 16, 400);
     const outside = await pg.until(`location.hash === ${js(BASE)} && !${SHEET}`, 3000);
     result(c, !outside.timeout, 'M2.outside', `closed=${ms(outside)}`, `a click on the dimmed screen left of it (right of the sidebar) closes it back to ${BASE} within 3s`);
   } finally {

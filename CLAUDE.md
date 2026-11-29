@@ -116,7 +116,8 @@ All in `internal/bridge/` (one package):
   (`routes.ts`, pure `resolveRoute`; each route render gives the screen and its topbar a new key,
   so they mount afresh; `#/pane/<id>` opens the pane in `ui/AgentDrawer.tsx`, Mantine's Drawer, over the
   screen it was opened from, `view.paneBackRoute`, which stays as it is: a Home with its view suspended, resumed as it was on close (`suspendPaneView`/`resumePaneView`: no new view, no
-  flicker); a sheet from the bottom on a phone, from the right at 1024px and up; a Claude pane opens on its chat,
+  flicker); a sheet from the bottom on a phone, at 1024px and up in the middle of the main column, as Settings' dialog
+  (the same Drawer, placed by style.css: up to 1200px wide, `--sheet-gap` of the dimmed screen around it); a Claude pane opens on its chat,
   its terminal only when chosen for it, remembered per pane for the app's life (pane-view's `chosenView`);
   `#/settings` likewise opens Settings in `ui/SettingsSheet.tsx`, Mantine's Modal, centered at 1024px and
   up, the whole screen on a phone, a Home under it running on; one overlay at a time, `isOverlay`),
