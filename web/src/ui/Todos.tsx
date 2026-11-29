@@ -21,7 +21,7 @@ import { homeSummary, orchestratorStatus, type DashboardCard, type HomeSummary }
 import { openAgent, openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { findPane, store } from '../store.ts';
-import { linkHost, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../todos.ts';
+import { hoursFrom, linkHost, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../todos.ts';
 import { todoQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { AgentRow, agentCards, cardTitle, orchestratorLabel, MoreMark, ROW_CLASS, ROW_ITEM, ROW_TARGET, useRowMenu } from './Dashboard.tsx';
@@ -250,12 +250,13 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
 // Snooze…'s panel, under its item: the presets (snoozeChoices, each with the day and time it comes to, whenLabel: at 01:30
 // "tomorrow morning" alone says too little) and a day and time of one's own (tomorrow morning's to start with). A pick
 // puts the item off (PATCH …/todos/:id {due}): the State push moves it under Later. The presets follow the minute's clock
-// (`now`: useMinute's), so a panel left open goes on saying what each comes to; and one is worked out again as it is picked
-// (`pick`), from the clock then: "In 1 hour" is an hour from the tap, also where that clock is behind (a phone just woken).
+// (`now`: useMinute's), so a panel left open goes on saying what each comes to.
 function Snooze({ home, item, now, close }: { home: string; item: TodoItem; now: number; close: () => void }) {
   const choices = snoozeChoices(now);
-  // one no longer offered at this hour (This evening, within the hour): the time it shows
-  const pick = (c: { label: string; at: number }): number => snoozeChoices(Date.now()).find((x) => x.label === c.label)?.at ?? c.at;
+  // A preset as it is picked: the time it shows. Where the panel's clock is a minute or more behind (a phone just woken,
+  // its tick not yet run), "In 1 hour" is worked out again, an hour from the tap; a named one stays the time it shows.
+  const pick = (c: { at: number; hours?: number }): number =>
+    c.hours && Math.floor(Date.now() / 60_000) > Math.floor(now / 60_000) ? hoursFrom(Date.now(), c.hours) : c.at;
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');

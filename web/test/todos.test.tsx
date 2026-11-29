@@ -270,9 +270,9 @@ describe('Todos', () => {
     assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Snoozed: Until Sun 11/29 09:00']);
   });
 
-  it("Snooze…'s presets follow the clock while its panel stays open, and one is worked out as it is picked: In 1 hour is an hour from the tap", async () => {
+  it("Snooze…'s presets follow the clock while its panel stays open; a pick is the time shown, and In 1 hour an hour from the tap where that clock is behind", async () => {
     vi.useFakeTimers();
-    vi.setSystemTime(at('2026-11-27T12:00:10'));
+    vi.setSystemTime(at('2026-11-29T01:30:10'));
     const o = home([item('a1b2c3', 'merge it')]);
     const Live = (): ReactNode => <Todos o={o} now={useMinute()} />;
     ({ container, unmount } = await render(<Live />));
@@ -280,15 +280,19 @@ describe('Todos', () => {
     await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!.click());
     const presets = (): HTMLButtonElement[] => [...container.querySelectorAll<HTMLButtonElement>('[data-snooze-at]')];
     const shown = (): string[] => presets().map((b) => b.textContent!);
-    assert.deepEqual(shown(), ['In 1 hourFri 11/27 13:01', 'In 3 hoursFri 11/27 15:01', 'This eveningFri 11/27 18:00', 'Tomorrow morningSat 11/28 09:00']);
+    const refuse = (i: number): Promise<void> => fire(() => reqs[i].answer(500, { error: { code: 'error', message: 'disk full' } })); // the panel stays
+    assert.deepEqual(shown(), ['In 1 hourSun 11/29 02:31', 'In 3 hoursSun 11/29 04:31', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
     await fire(() => { vi.advanceTimersByTime(30 * 60_000); }); // left open half an hour: each says what it comes to now
-    assert.deepEqual(shown(), ['In 1 hourFri 11/27 13:30', 'In 3 hoursFri 11/27 15:30', 'This eveningFri 11/27 18:00', 'Tomorrow morningSat 11/28 09:00']);
-    vi.setSystemTime(at('2026-11-27T17:30:10')); // the clock moved on with no tick yet (a phone just woken)
-    await fire(() => presets()[2].click()); // no longer offered at this hour: the time it shows
-    assert.equal(reqs[0].body, `{"due":${at('2026-11-27T18:00:00')}}`);
-    await fire(() => reqs[0].answer(500, { error: { code: 'error', message: 'disk full' } }));
+    assert.deepEqual(shown(), ['In 1 hourSun 11/29 03:00', 'In 3 hoursSun 11/29 05:00', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
+    await fire(() => presets()[1].click()); // 02:00:10, drawn at 02:00:00: within its minute
+    assert.equal(reqs[0].body, `{"due":${at('2026-11-29T05:00:00')}}`, 'the time it shows');
+    await refuse(0);
+    vi.setSystemTime(at('2026-11-29T07:00:10')); // the clock moved on with no tick yet (a phone just woken)
+    await fire(() => presets()[2].click());
+    assert.equal(reqs[1].body, `{"due":${at('2026-11-29T09:00:00')}}`, "a named one: the time it shows, not the next day's");
+    await refuse(1);
     await fire(() => presets()[0].click());
-    assert.equal(reqs[1].body, `{"due":${at('2026-11-27T18:31:00')}}`, 'an hour from the tap, not from when the panel was drawn');
+    assert.equal(reqs[2].body, `{"due":${at('2026-11-29T08:01:00')}}`, 'an hour from the tap, not from when it was drawn');
   });
 
   it('an item put off waits under Later, by its date at night, and is back as due by itself at its minute, with no State push', async () => {
