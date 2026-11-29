@@ -3,6 +3,7 @@ package bridge
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -375,13 +376,19 @@ func TestHeadlessReload(t *testing.T) {
 	h.mu.Lock()
 	gen, session := h.gen, h.sessionID
 	h.mu.Unlock()
-	// right at a turn's end a message queued behind it may be starting its own: not yet
-	if status, body := b.post(t, "reload", ""); status != 409 || !strings.Contains(body, "only just ended") {
-		t.Fatalf("at a turn's end: %d %s", status, body)
+	// right at a turn's end a message queued behind it may be starting its own: the reload waits that long first
+	answered := make(chan string, 1)
+	go func() {
+		status, body := b.post(t, "reload", "")
+		answered <- fmt.Sprint(status, " ", body)
+	}()
+	b.waiting(t, "the reload's wait for quiet", reloadQuiet)
+	if runs, _ := b.runs(t); len(runs) != 1 || !alive(runs[0].pid) {
+		t.Fatalf("the child was ended before the wait was over: %v", runs)
 	}
 	b.clock.Advance(reloadQuiet)
-	if status, body := b.post(t, "reload", ""); status != 200 {
-		t.Fatalf("reload: %d %s", status, body)
+	if got := <-answered; got != `200 {"ok":true}` {
+		t.Fatalf("reload: %s", got)
 	}
 	v := b.waitFor(t, "its child back", func(v OrchestratorView) bool { return v.PaneID != nil && v.Headless.Status == "idle" })
 	if stale(v) {

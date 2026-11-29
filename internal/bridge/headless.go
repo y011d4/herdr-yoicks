@@ -1469,7 +1469,7 @@ func (r *headlessRunner) Clear() error {
 
 // reloadQuiet is how long its child must have said nothing before a Reload ends it: a message
 // queued behind a turn starts its own turn right as that one ends, and for that instant the
-// status reads done.
+// status reads done. A Reload asked for sooner waits the rest of it out, then looks again.
 // ponytail: a Claude Code that took longer than this between a turn's result and the next one's
 // init would lose that queued message to a Reload asked for in between; telling for sure needs a
 // mark from Claude Code of what it still holds, which the stream doesn't give.
@@ -1483,12 +1483,28 @@ const reloadQuiet = 500 * time.Millisecond
 func (r *headlessRunner) Reload() error {
 	r.op.Lock()
 	defer r.op.Unlock()
+	// its child between turns (r.mu held)
+	idle := func() (*hlChild, error) {
+		c, err := r.running()
+		if err == nil && (r.model.Status == "working" || r.model.Status == "blocked" || r.pending != nil) {
+			err = &LifecycleError{Status: 409, Code: "busy", Message: "it is working: reload its rules once its turn has ended"}
+		}
+		return c, err
+	}
+	r.mu.Lock()
+	_, err := idle()
+	wait := reloadQuiet - r.clock.Now().Sub(r.lastEvent)
+	r.mu.Unlock()
+	if err != nil {
+		return err
+	}
+	if wait > 0 { // asked for right as a turn ended (a tap is rarely that fast; a script is)
+		<-r.clock.After(wait)
+	}
 	r.gate.Lock() // no message goes out between the check and its end: it would go to the child that ends
 	r.mu.Lock()
-	c, err := r.running()
-	if err == nil && (r.model.Status == "working" || r.model.Status == "blocked" || r.pending != nil) {
-		err = &LifecycleError{Status: 409, Code: "busy", Message: "it is working: reload its rules once its turn has ended"}
-	} else if err == nil && r.clock.Now().Sub(r.lastEvent) < reloadQuiet {
+	c, err := idle()
+	if err == nil && r.clock.Now().Sub(r.lastEvent) < reloadQuiet { // it spoke during the wait
 		err = &LifecycleError{Status: 409, Code: "busy", Message: "its turn has only just ended: reload its rules in a moment"}
 	}
 	r.mu.Unlock()

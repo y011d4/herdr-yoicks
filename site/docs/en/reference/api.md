@@ -77,8 +77,8 @@
   409 `not_running` when stopped. It counts no completion.
 - `POST /api/orchestrators/:name/reload` — start a running orchestrator again on the same session, so that it reads its
   rules (`local.md`) as they are now; its conversation and the workers it follows go on. Between turns only: 409 `busy`
-  while a turn runs or a question waits, and for half a second after its last output (a message queued behind a turn
-  starts right as that turn ends); 409 `not_running` when stopped.
+  while a turn runs or a question waits (asked for within half a second of its last output, it waits that out first: a
+  message queued behind a turn starts right as that turn ends); 409 `not_running` when stopped.
 - `GET /api/orchestrators/:name/rules` — an orchestrator's rules, `{ local, rev, editable, builtin }`: `local` its
   `local.md` (`""` with `rev: ""` when there is none), `rev` the name of that content, for a save, `builtin` the bundled
   rules as it gets them (read only). `editable` is `false` when `local.md` isn't a regular file (a symbolic link, a

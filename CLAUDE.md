@@ -262,8 +262,8 @@ All in `internal/bridge/` (one package):
   switches a running child in place with `set_model` (refused mid-turn; Claude Code applies it from the next turn),
   `POST …/reload` (`Reload`: its child stopped and started again on its session (`--resume`; one with no message yet begins
   again under its id), so it reads its rules as they are; between turns only, and not within `reloadQuiet` (0.5 s) of its
-  last output: a message queued behind a turn starts its own right as that one ends, the status reading done for that
-  instant; unlike Stop and Start it keeps the watches and the workers' generation, as a crash's restart does; Claude
+  last output, which it waits out first: a message queued behind a turn starts its own right as that one ends, the status
+  reading done for that instant; unlike Stop and Start it keeps the watches and the workers' generation, as a crash's restart does; Claude
   Code reads CLAUDE.md and its imports at each start, a resumed session's too, and loads no `@` import from outside the
   directory in `-p`: both checked live on 2.1.322),
   `POST …/compact {focus?}` writes `/compact` between turns (refused mid-turn or with a question open; the stream's

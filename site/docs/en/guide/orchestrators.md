@@ -36,8 +36,8 @@ file. Nothing else of the directory can be read or changed there.
   session too. A running orchestrator goes on with the ones it read: once what you typed is saved,
   the sheet says so and offers **Reload now**, which starts it again on the same session (its
   conversation and the workers it follows go on, as after a restart of the bridge). Only between
-  turns: while it works or waits on a question the button is off, and a reload asked for right as a
-  turn ends is refused with a message, to try again in a moment. Without a reload, its next Start or
+  turns: while it works or waits on a question the button is off (a reload asked for right as a turn
+  ends waits half a second first, for a message that was queued behind that turn). Without a reload, its next Start or
   Clear, or the bridge's next restart, reads them. A `local.md` edited on the PC is told the same
   way, within a minute (in a sheet with nothing unsaved and no question open on which version to keep).
 - **Edited in two places.** A save replaces the file only when it still is what the sheet read:
