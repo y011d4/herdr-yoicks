@@ -192,11 +192,13 @@ func (c *wsClient) sendLoop() {
 }
 
 // queueMsg queues msg, or drops the connection when its queue is full.
-func (c *wsClient) queueMsg(msg []byte) {
+func (c *wsClient) queueMsg(msg []byte) (queued bool) {
 	select {
 	case c.queue <- msg:
+		return true
 	default:
 		c.cancel() // the read loop then ends and cleans up
+		return false
 	}
 }
 

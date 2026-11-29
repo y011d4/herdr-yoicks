@@ -628,16 +628,21 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, h *headle
 	jsonOK(w, okWith(struct{}{}))
 }
 
-// broadcastAlert sends a headless orchestrator's new warning to every client, to ntfy and to
-// the PC.
+// broadcastAlert sends a headless orchestrator's new warning (or its to-do reminder) to every client, to
+// ntfy and to the PC, and logs that it went out and how many clients' queues took it (not its text): a
+// phone gets one only over its connection or ntfy, so this is what tells a missed one.
 func (s *server) broadcastAlert(def OrchestratorDef, kind, message string) {
+	queued := 0
 	if msg, err := marshalRaw(WsOrchestratorAlertMessage{Type: "orchestrator_alert", Name: def.Name, Kind: kind, Message: message}); err == nil {
 		s.bmu.Lock()
 		for c := range s.clients {
-			c.queueMsg(msg)
+			if c.queueMsg(msg) {
+				queued++
+			}
 		}
 		s.bmu.Unlock()
 	}
+	logf("[alert] %s %s: queued for %d client(s)", def.Name, kind, queued)
 	if s.cfg.NotifyURL != nil && *s.cfg.NotifyURL != "" {
 		go postNtfy(*s.cfg.NotifyURL, "yoicks "+def.Name+": "+kind, message)
 	}
