@@ -257,6 +257,7 @@ type headlessRunner struct {
 	onChange     func()                     // its view changed
 	onAlert      func(kind, message string) // a new warning: once per kind and session
 	onStatus     func(from, to string)      // it went done or blocked
+	onWoke       func(written []string)     // queued wake-ups just written to its child (r.mu held)
 	log          func(format string, a ...any)
 
 	// its MCP server (mcp.go): its URL, its current child's bearer ("": none, r.mu); tools

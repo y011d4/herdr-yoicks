@@ -198,7 +198,27 @@ export const state: AppState = {
     "compact": null,
     "rulesStale": false
    },
-   "todos": []
+   "todos": [],
+   "schedules": [
+    {
+     "id": "digest",
+     "nextAt": 1795482000000,
+     "last": {
+      "at": 1795395600000,
+      "ok": true,
+      "text": "woke its Home: its instruction"
+     }
+    },
+    {
+     "id": "reviews",
+     "nextAt": null,
+     "last": {
+      "at": 1795478400000,
+      "ok": false,
+      "text": "its check failed: it exited with 1: gh: not logged in"
+     }
+    }
+   ]
   },
   {
    "name": "work",
@@ -218,7 +238,8 @@ export const state: AppState = {
     "compact": null,
     "rulesStale": false
    },
-   "todos": []
+   "todos": [],
+   "schedules": []
   }
  ],
  "claudeCheck": null,
@@ -429,7 +450,27 @@ export const messages: WsMessage[] = [
       "compact": null,
       "rulesStale": false
      },
-     "todos": []
+     "todos": [],
+     "schedules": [
+      {
+       "id": "digest",
+       "nextAt": 1795482000000,
+       "last": {
+        "at": 1795395600000,
+        "ok": true,
+        "text": "woke its Home: its instruction"
+       }
+      },
+      {
+       "id": "reviews",
+       "nextAt": null,
+       "last": {
+        "at": 1795478400000,
+        "ok": false,
+        "text": "its check failed: it exited with 1: gh: not logged in"
+       }
+      }
+     ]
     },
     {
      "name": "work",
@@ -449,7 +490,8 @@ export const messages: WsMessage[] = [
       "compact": null,
       "rulesStale": false
      },
-     "todos": []
+     "todos": [],
+     "schedules": []
     }
    ],
    "claudeCheck": null,
@@ -659,7 +701,27 @@ export const messages: WsMessage[] = [
       "compact": null,
       "rulesStale": false
      },
-     "todos": []
+     "todos": [],
+     "schedules": [
+      {
+       "id": "digest",
+       "nextAt": 1795482000000,
+       "last": {
+        "at": 1795395600000,
+        "ok": true,
+        "text": "woke its Home: its instruction"
+       }
+      },
+      {
+       "id": "reviews",
+       "nextAt": null,
+       "last": {
+        "at": 1795478400000,
+        "ok": false,
+        "text": "its check failed: it exited with 1: gh: not logged in"
+       }
+      }
+     ]
     },
     {
      "name": "work",
@@ -679,7 +741,8 @@ export const messages: WsMessage[] = [
       "compact": null,
       "rulesStale": false
      },
-     "todos": []
+     "todos": [],
+     "schedules": []
     },
     {
      "name": "pilot",
@@ -785,7 +848,8 @@ export const messages: WsMessage[] = [
        "due": 1795564800000,
        "createdAt": 1795478400000
       }
-     ]
+     ],
+     "schedules": []
     }
    ],
    "claudeCheck": {
@@ -1125,7 +1189,60 @@ export const config: ConfigResponse = {
    "claudeConfigDir": "",
    "codexHome": "",
    "otherEnv": [],
-   "problem": ""
+   "problem": "",
+   "schedules": [
+    {
+     "id": "digest",
+     "label": "Evening summary",
+     "enabled": true,
+     "at": "18:00",
+     "every": 0,
+     "days": [
+      "mon",
+      "tue",
+      "wed",
+      "thu",
+      "fri"
+     ],
+     "between": null,
+     "tz": "",
+     "command": "",
+     "wakeOn": "",
+     "prompt": "Summarize what was done today, briefly.",
+     "problem": ""
+    },
+    {
+     "id": "reviews",
+     "label": "Review requests",
+     "enabled": true,
+     "at": "",
+     "every": 5,
+     "days": [],
+     "between": [
+      "09:00",
+      "19:00"
+     ],
+     "tz": "Asia/Tokyo",
+     "command": "gh search prs user-review-requested:@me --state=open --json url --jq '.[].url'",
+     "wakeOn": "new_lines",
+     "prompt": "Start a reviewer for each new PR.",
+     "problem": ""
+    },
+    {
+     "id": "old",
+     "label": "",
+     "enabled": false,
+     "at": "",
+     "every": 0,
+     "days": [],
+     "between": null,
+     "tz": "",
+     "command": "",
+     "wakeOn": "",
+     "prompt": "x",
+     "problem": "at (HH:MM) or every (minutes): one of the two"
+    }
+   ]
   },
   {
    "name": "work",
@@ -1135,7 +1252,8 @@ export const config: ConfigResponse = {
    "otherEnv": [
     "GH_HOST"
    ],
-   "problem": "its CLAUDE_CONFIG_DIR isn't a directory (yet)"
+   "problem": "its CLAUDE_CONFIG_DIR isn't a directory (yet)",
+   "schedules": []
   }
  ],
  "launchProfiles": [
@@ -1155,7 +1273,8 @@ export const config: ConfigResponse = {
    ],
    "builtin": false
   }
- ]
+ ],
+ "timezone": "Asia/Tokyo"
 };
 
 export const configSaved: ConfigSaved = {

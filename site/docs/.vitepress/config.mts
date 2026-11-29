@@ -48,6 +48,7 @@ const GROUPS: Array<{ en: string; ja: string; items: Array<[string, string, stri
     ['guide/app', 'Using the app', 'アプリの使い方'],
     ['guide/orchestrators', 'Orchestrators', 'orchestrator'],
     ['guide/headless', 'How a Home runs', 'Home の動き方'],
+    ['guide/schedules', 'Schedules', 'スケジュール'],
   ] },
   { en: 'Reference', ja: 'リファレンス', items: [
     ['reference/config', 'Configuration', '設定 (config)'],

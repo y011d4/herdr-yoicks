@@ -154,6 +154,8 @@ type OrchestratorView struct {
 	Headless *HeadlessView `json:"headless"`
 	// the user's to-do list on its Home, oldest first (todo.go; never null)
 	Todos []TodoItem `json:"todos"`
+	// its schedules' state, in config.json's order (scheduler.go; never null)
+	Schedules []ScheduleView `json:"schedules"`
 }
 
 // HeadlessView is a headless orchestrator's state (headless.go, headless_state.go).

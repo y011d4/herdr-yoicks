@@ -56,6 +56,7 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect  # the QR cod
 | [Using the app](https://yoicks.y011d4.com/docs/en/guide/app) | the pane view's gestures, a keybinding |
 | [Orchestrators](https://yoicks.y011d4.com/docs/en/guide/orchestrators) | their directories, rules and Claude accounts |
 | [How a Home runs](https://yoicks.y011d4.com/docs/en/guide/headless) | as the bridge's own `claude -p`; the to-do list, the Claude Code check |
+| [Schedules](https://yoicks.y011d4.com/docs/en/guide/schedules) | waking a Home at set times, or when a command finds something new; recipes |
 | [Configuration](https://yoicks.y011d4.com/docs/en/reference/config) | every `config.json` key |
 | [What yoicks does vs. what you configure](https://yoicks.y011d4.com/docs/en/reference/built-in-vs-configured) | what is built in, and what is yours to set |
 | [The yoicks commands](https://yoicks.y011d4.com/docs/en/reference/cli) | the CLI any agent can drive other agents with |

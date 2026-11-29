@@ -2,7 +2,7 @@
 
 
 - `GET /api/state` — normalized workspaces/tabs/panes/agents tree, plus `orchestrators`
-  (`[{ name, label, paneId, agents, headless, todos }]` in config order; `paneId` is `"hl:<name>"` while the
+  (`[{ name, label, paneId, agents, headless, todos, schedules }]` in config order; `paneId` is `"hl:<name>"` while the
   bridge's `claude -p` for it runs, else `null`; `agents` the agent panes of the Claude account it runs under, never
   `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay, fable: { utilization (0–1), resetsAt (ms) } | null, contextPct | null, at } | null,
@@ -16,7 +16,10 @@
   `local.md` from before the file changed, until `reload` or its next start), `todos` the user's
   to-do list on its Home (`[{ id, text, agent, url, due, createdAt }]`, oldest first, never `null`: what its
   orchestrator wrote down for the user to do; `agent` a worker's herdr name, `url` an http(s) link, `due` ms, each
-  `null` when not given)
+  `null` when not given), `schedules` its [schedules](../guide/schedules)' state, in `config.json`'s order (`[{ id, nextAt, last }]`, never
+  `null`: `nextAt` is when it runs next, in ms, in the past while it is due and waits (its Home stopped, the hourly
+  limit), `null` when it doesn't (off, a problem, a wake-up on its way); `last` what it did last, `{ at, ok, text }`, `ok`
+  `false` for a failure, `null` before its first look; what each schedule is comes from `GET /api/config`)
   and `claudeCheck`, the last Claude Code check
   (`{ at (ms), version, ok, failed: [items] }`, `null` when none has run), and `purposes` (`{ <paneId>: <one line> }`,
   never `null`: what each worker is for, as an orchestrator's `agent_start` or `agent_prompt` gave it; the
@@ -83,12 +86,16 @@
   409 `not_running` when stopped. It counts no completion.
 - `GET /api/config` — what `config.json` says, for Settings and a Home's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, prWatch, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
-  problem }], launchProfiles: [{ name, argv, builtin }] }`. The values are the file's, not the running bridge's:
+  problem, schedules }], launchProfiles: [{ name, argv, builtin }], timezone }`. The values are the file's, not the running bridge's:
   `restartNeeded` (the State's `configStale`) names the keys where the two differ. `listen` is what the bridge listens
   on now, each from `env`, `config` or `default`. Two things never leave the bridge: `notify_url` (`notifyUrl` is `null`
   or `{ origin }`, its scheme and host) and the value of an `env` variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME`
   (`otherEnv` has the names). `problem` says why the file can't be edited from the app (`""`: it can), an
-  orchestrator's `problem` what its Start would refuse or what looks wrong.
+  orchestrator's `problem` what its Start would refuse or what looks wrong. An orchestrator's `schedules` are its
+  [schedules](../guide/schedules) as the app edits them, `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn,
+  prompt, problem }]` (`at` `""` for an `every` one, `every` `0` for an `at` one, `between` `null` for all day, `days` `[]`
+  for every day, `problem` why it doesn't run, `""` when it does); `timezone` is the PC's, which a schedule without `tz`
+  runs on.
 - `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
   [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}}], "launchProfiles"?: {"<name>": ["<argv>", …] | null}}`
   — save into `config.json`
@@ -109,6 +116,17 @@
   JSON object (409 `not_editable`). What it replaces is kept under `backups/config.json/` in the state dir, the log gets
   the keys (and the `env` variables and launch profiles by name, never a value), and herdr shows a notification naming
   them on the PC.
+  `"schedules": {"home": "<name>", "list": [ … ]}` is one Home's schedules, all of them in order, each as `GET` has it
+  without `problem` (one not in the list is taken out; a key of one the app doesn't know stays): a schedule the bridge
+  couldn't run is a 400 (`schedules.list[0].at: …`), a Home not in the file a 409 `not_found` (with no Home in the file,
+  `default` gets its entry). A save is effective from the next minute, no restart; the log and the PC's notification
+  name the schedules by id, and say which got a new command (never the command or the instruction).
+- `POST /api/orchestrators/:name/schedules/:id/run` — run a schedule now (the app's **Run now**): as `config.json` has it,
+  not waiting for its time or the hourly limit, and answer once it has run: `{"ok": true, "result": { at, ok, text }}`
+  (what it did: its check's first look, nothing new, a failure, or a wake-up on its way). 409 `not_running` while its
+  Home isn't running, `off` for one turned off, `problem` for one the bridge can't run, `pending` while its last run's
+  wake-up is on its way, `busy` while its last run is still going (its check runs), `config_unreadable` for a file that
+  isn't a JSON object; 404 for no such Home or schedule.
 - `POST /api/bridge/restart` — the bridge ends as on a stop (its orchestrators stopped, to be resumed) and runs itself
   again in the same process, taking `config.json` up; the answer comes first. 409 `config_unreadable` for a file that
   isn't a JSON object (the bridge would start on its defaults), 409 `listen_changed` when the file changes `host` or

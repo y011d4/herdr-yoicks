@@ -71,7 +71,8 @@ var (
 	paneIDRoute = regexp.MustCompile(`^/api/panes/([^/]+)$`) // DELETE = stop the agent
 	agentRoute  = regexp.MustCompile(`^/api/agents/([^/]+)/(\w+)$`)
 	orchRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/(start|send|answer|interrupt|clear|stop|model|compact|reload)$`)
-	todoRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/todos/([^/]+)$`) // DELETE = the user did it (?dismiss=1: dropped it); PATCH = put it off
+	schedRoute  = regexp.MustCompile(`^/api/orchestrators/([^/]+)/schedules/([^/]+)/run$`) // POST = Run now
+	todoRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/todos/([^/]+)$`)         // DELETE = the user did it (?dismiss=1: dropped it); PATCH = put it off
 )
 
 // server is the HTTP + WS server over one herdr client.
@@ -92,6 +93,8 @@ type server struct {
 	todos *todoStore
 	// what each worker is for, as its orchestrator said (purpose.go)
 	purposes *purposeStore
+	// the Homes' schedules: what each did, and the look in progress (scheduler.go)
+	sched *scheduler
 	// the last claude check (<state>/canary.json; nil: none), read at the start and each minute
 	claudeCheck atomic.Pointer[ClaudeCheck]
 	// the config.json keys this bridge hasn't taken up (configview.go), looked at each minute and
@@ -144,6 +147,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	s.todos.onChange = s.broadcastState
 	s.purposes = newPurposeStore(path.Join(cfg.StateDir, "agent-purposes.json"))
 	s.purposes.onChange = s.broadcastState
+	s.sched = newScheduler(cfg.StateDir, names)
 	for _, d := range cfg.Orchestrators {
 		h := newHeadlessRunner(d, cfg.StateDir, rules)
 		h.rpc, h.waitRPC, h.profiles, h.todos, h.purposes, h.leftOpen = s.rpc, client.Wait, cfg.LaunchProfiles, s.todos, s.purposes, &s.leftOpen
@@ -153,6 +157,11 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		h.onChange = s.broadcastState
 		h.onAlert = func(kind, message string) { s.broadcastAlert(d, kind, message) }
 		h.onStatus = func(from, to string) { s.headlessStatus(d, from, to) }
+		h.onWoke = func(written []string) {
+			if s.sched.written(d.Name, written, s.sched.now()) {
+				go s.broadcastState() // not here: under the runner's lock, which the State takes
+			}
+		}
 		s.headless[d.Name] = h
 	}
 	if len(s.headless) > 0 { // its MCP listener (there is always a Home: the default one at least)
@@ -185,6 +194,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 				if s.prBusy.CompareAndSwap(false, true) {
 					go func() { defer s.prBusy.Store(false); s.watchPRs() }()
 				}
+				s.lookSoon()
 				s.broadcastState()
 			case <-s.stop:
 				return
@@ -213,7 +223,7 @@ func (s *server) clientState(st *State) ClientState {
 		r := s.headless[d.Name]
 		v, running := r.view()
 		views[i] = OrchestratorView{Name: d.Name, Label: d.Label, Headless: &v, Todos: s.todos.Items(d.Name),
-			Agents: agentsOfAccount(st, accounts, r.account())}
+			Agents: agentsOfAccount(st, accounts, r.account()), Schedules: s.sched.views(d.Name)}
 		if running {
 			views[i].PaneID = new("hl:" + d.Name)
 		}
@@ -426,6 +436,17 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 		return
 	}
 
+	// A Home's schedule run now (the app's Run now: scheduler.go)
+	if m := schedRoute.FindStringSubmatch(pathname); m != nil && method == "POST" {
+		name, ok := decodePathSegment(m[1])
+		id, idOK := decodePathSegment(m[2])
+		if !ok || !idOK {
+			jsonError(w, http.StatusNotFound, "not_found", "no such schedule")
+			return
+		}
+		s.runScheduleRoute(w, name, id)
+		return
+	}
 	// The user ticked an item of a Home's to-do list off, or dismissed it (?dismiss=1): removed
 	// without being done, so its orchestrator takes no step from it. PATCH {due}: snoozed, put off
 	// to due (ms): under Later until then, and reminded once again then; its orchestrator isn't told

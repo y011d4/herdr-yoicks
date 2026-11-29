@@ -13,8 +13,10 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
+	"time"
 )
 
 // ConfigView is GET /api/config. Its values are config.json's (what a save would edit), not the
@@ -34,6 +36,8 @@ type ConfigView struct {
 	Canary         bool            `json:"canary"`
 	Orchestrators  []ConfigHome    `json:"orchestrators"`
 	LaunchProfiles []ConfigProfile `json:"launchProfiles"`
+	// the PC's time zone, as a schedule without tz runs on (an IANA name when the PC says it)
+	Timezone string `json:"timezone"`
 }
 
 type ConfigListen struct {
@@ -60,6 +64,8 @@ type ConfigHome struct {
 	OtherEnv []string `json:"otherEnv"`
 	// what its Start would refuse, or what looks wrong ("" = nothing)
 	Problem string `json:"problem"`
+	// its schedules, in the file's order (schedule.go; never null)
+	Schedules []ConfigSchedule `json:"schedules"`
 }
 
 type ConfigProfile struct {
@@ -89,7 +95,8 @@ func restartKeys(running, disk Config) []string {
 	prWatch := func(c Config) bool { return len(c.Orchestrators) > 0 && c.Orchestrators[0].PRWatch }
 	add(prWatch(running) != prWatch(disk), "pr_watch")
 	add(!slices.EqualFunc(running.Orchestrators, disk.Orchestrators, func(a, b OrchestratorDef) bool {
-		return a.Name == b.Name && a.Label == b.Label && maps.Equal(a.Env, b.Env)
+		// a label that is only the name: the default Home with no entry has none, its entry (one a schedule's save makes) the name
+		return a.Name == b.Name && firstNonEmpty(a.Label, a.Name) == firstNonEmpty(b.Label, b.Name) && maps.Equal(a.Env, b.Env)
 	}), "orchestrators")
 	add(!maps.EqualFunc(running.LaunchProfiles, disk.LaunchProfiles, func(a, b LaunchProfile) bool { return slices.Equal(a.Argv, b.Argv) }), "launch_profiles")
 	return keys
@@ -157,7 +164,8 @@ func (s *server) configView() ConfigView {
 	v := ConfigView{Rev: rev, Problem: problem, RestartNeeded: s.stale(file, readable),
 		Listen:  ConfigListen{Host: s.cfg.Host, Port: s.cfg.Port, HostFrom: "default", PortFrom: "default"},
 		PRWatch: file["pr_watch"] == true, Canary: file["canary"] != false,
-		Orchestrators: []ConfigHome{}, LaunchProfiles: []ConfigProfile{}}
+		Orchestrators: []ConfigHome{}, LaunchProfiles: []ConfigProfile{}, Timezone: localZoneName()}
+	schedules := fileSchedules(file)
 	if _, ok := file["host"].(string); ok {
 		v.Listen.HostFrom = "config"
 	}
@@ -181,7 +189,10 @@ func (s *server) configView() ConfigView {
 	}
 	for _, d := range disk.Orchestrators {
 		h := ConfigHome{Name: d.Name, Label: d.Label, ClaudeConfigDir: abbrevHome(d.Env["CLAUDE_CONFIG_DIR"], home),
-			CodexHome: abbrevHome(d.Env["CODEX_HOME"], home), OtherEnv: []string{}}
+			CodexHome: abbrevHome(d.Env["CODEX_HOME"], home), OtherEnv: []string{}, Schedules: schedules[d.Name]}
+		if h.Schedules == nil {
+			h.Schedules = []ConfigSchedule{}
+		}
 		for _, k := range slices.Sorted(maps.Keys(d.Env)) {
 			if k != "CLAUDE_CONFIG_DIR" && k != "CODEX_HOME" {
 				h.OtherEnv = append(h.OtherEnv, k)
@@ -246,4 +257,18 @@ func (s *server) restartRoute(w http.ResponseWriter) {
 func isExecutable(path string) bool {
 	info, err := os.Stat(path)
 	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
+}
+
+// localZoneName is the PC's time zone: TZ's, else the zone /etc/localtime links to (Asia/Tokyo),
+// else its abbreviation now (Go names time.Local "Local").
+func localZoneName() string {
+	if tz, set := os.LookupEnv("TZ"); set {
+		return firstNonEmpty(strings.TrimPrefix(tz, ":"), "UTC") // Go's time.Local for an empty TZ
+	}
+	if p, err := filepath.EvalSymlinks("/etc/localtime"); err == nil {
+		if _, name, ok := strings.Cut(p, "zoneinfo/"); ok {
+			return name
+		}
+	}
+	return time.Now().Format("MST")
 }

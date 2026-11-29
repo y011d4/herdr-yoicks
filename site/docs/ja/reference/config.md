@@ -19,7 +19,7 @@ herdr plugin config-dir y011d4.yoicks
   "notify_url": null,
   "pr_watch": false,
   "orchestrators": [
-    { "name": "default", "label": "", "env": {} }
+    { "name": "default", "label": "", "env": {}, "schedules": [] }
   ],
   "launch_profiles": {
     "claude": { "argv": ["claude"] },
@@ -55,6 +55,8 @@ herdr plugin config-dir y011d4.yoicks
   表示名、`env` は起動するときの環境変数です。ふつうは `CLAUDE_CONFIG_DIR` で Claude アカウントを選びます
   (`"~/.config/claude/work"`。先頭の `~` は展開します)。これで、たとえば仕事用と個人用の orchestrator を
   分けておけます。どれもブリッジ自身の `claude -p` として動きます ([Home の動き方](../guide/headless))。
+  `schedules` は、決めた時刻に、あるいはコマンドが新しいものを見つけたときに、その Home を起こします ([スケジュール](../guide/schedules))。
+  毎分読み直すので、再起動は要りません。
   それぞれのディレクトリはプラグインが自分で用意し ([orchestrator](../guide/orchestrators) を参照)、起動は
   その Home の **Start** で行います (止まっている間も Home は開けます)。`"mode"` のキーはもう読みません。
   `"headless"` なら何も変わらず、ほかの値 (`"tui"` など) ならブリッジの起動時に `bridge.log` に一度だけ書き、
@@ -91,7 +93,7 @@ herdr plugin config-dir y011d4.yoicks
 [yoicks が決めること、あなたが決めること](./built-in-vs-configured) にまとめています。
 
 **変更の反映:** ブリッジは設定を起動時に一度だけ読むので、編集のあとは再起動が要ります
-(`public_url` と `canary` は使うたびに読まれるので、再起動は要りません)。
+(`public_url`、`canary`、Home の `schedules` は使うたびに読まれるので、再起動は要りません)。
 編集から 1 分以内に、アプリの **Settings** が、まだ反映されていないキーを知らせます。そこの **Restart the bridge…** で再起動できます。
 動いている Home は止まり、同じセッションで再開します (途中のターンは打ち切られ、その Home に伝えられます)。アプリは数秒でつながり直します。
 PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` です。

@@ -54,8 +54,9 @@ All in `internal/bridge/` (one package):
   running bridge's), read as the bridge reads it, with `notify_url` as its scheme and host alone and an env variable
   other than `CLAUDE_CONFIG_DIR`/`CODEX_HOME` as its name alone; `listen` is what the bridge listens on now and where
   each came from. The bridge reads the file at its start only: `restartKeys` compares the running `Config` with the
-  file's (`host`, `port`, `notify_url`, `pr_watch`, `orchestrators`, `launch_profiles`; `public_url` and `canary` are
-  read by what uses them), looked at each minute and on each read of the config, and sent as state `configStale` (an
+  file's (`host`, `port`, `notify_url`, `pr_watch`, `orchestrators`, `launch_profiles`; `public_url`, `canary` and the
+  Homes' `schedules` are read by what uses them; a label that is only the name counts as none, so the entry a schedule's
+  save makes for the default Home isn't a change), looked at each minute and on each read of the config, and sent as state `configStale` (an
   edit by hand shows too; none while the file doesn't parse). `POST /api/bridge/restart` takes them up: `Serve` ends as
   on a SIGTERM (the orchestrators stopped, their `wanted` kept), then `syscall.Exec`s `selfExe serve`, so the pid (the
   pid file's), the log and the environment (herdr's plugin dirs) stay, and the Homes that ran are resumed (a stop asked
@@ -64,7 +65,7 @@ All in `internal/bridge/` (one package):
   where the app couldn't follow or the bridge couldn't come back: a file that isn't a JSON object (it would start on
   its defaults), a changed host or port, a binary that is gone. `parseOrchestrators` tells an entry's obsolete
   `"mode"` once per bridge (`modeTold`), as the file is now read each minute.
-- `configedit.go` — `PATCH /api/config {baseRev, prWatch?, canary?, publicUrl?, orchestrators?, launchProfiles?}`: the only
+- `configedit.go` — `PATCH /api/config {baseRev, prWatch?, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}`: the only
   keys the app can set (`DisallowUnknownFields`: never `host`, `port` or `notify_url`). `publicUrl` is where the connect
   QR sends the token (`publicURLError`: http(s), no user, no `?` or `#`; stored as the bridge reads it), and its save is
   told on the PC with the address. A Home entry's `env` is the changes to its other variables, by name (`envEditError`:
@@ -85,6 +86,28 @@ All in `internal/bridge/` (one package):
   one left out while it runs is a 409 `running`); `canary` on is the key's absence, off `"canary": false`, as the script
   greps it. A save is logged by its keys, told on the PC (`notification.show`, never for a preview's `wc-` Homes), and
   followed by `checkConfig`, so the State's `configStale` and Settings' banner say what needs the restart.
+- `schedule.go` / `scheduler.go` — a Home's schedules (its config entry's `schedules`, read each minute: no restart; the
+  guide page is `site/docs/*/guide/schedules.md`). `schedule.go` is pure: the fields and their rules
+  (`ScheduleFields.check`, for the file and the app alike), the times (`when.next`: `at` HH:MM, or `every` n minutes from
+  midnight or `between`'s start, on `days`, in `tz`, else the PC's), a check's lines (`checkLines`), what is new
+  (`newLines`: a line is forgotten once missing from 2 looks and for 10 min), what the Home gets (`dataLines`: 20 lines,
+  4 KB, each `[yoicks] > `, data) and the wake-up (`scheduleMessage`: never `[yoicks] <word>: …`, the chat's worker
+  notice). `scheduler.go` runs them from the minute's tick (`lookSchedules`: every due run decided first under `sched.mu`,
+  the soonest due first, then each on its own goroutine, `checkSlots` commands at a time, one run per schedule,
+  `inflight`; `lookSoon` after a save; a file that doesn't parse runs none and keeps the records) on its own time (`sched.now`; tests set it): the check is the schedule's `command`, alone,
+  through `/bin/sh -c` (`runCheck`: home dir, the bridge's env, its own process group, killed at 30 s and once it is
+  done, 64 KB read; exit 0
+  is the answer, anything else a failure, retried 1…30 min and alerted once per error a day); the app sets it too
+  (the token already types into panes: it is the boundary). A check's first look (a new `command` or `wake_on`:
+  `target`) takes what is there as told. The wake-up goes into the runner's queue only while the Home is meant to run
+  (`queueSchedule`), is marked told once written (`onWoke`, under the runner's lock, so a look, which never holds
+  `sched.mu` across a runner call, finds it either queued, `hasWake`, or marked; neither: a Stop or Clear dropped it,
+  run again; a schedule turned off takes its own back, `dropWake`). A stopped Home is never started: an `at` waits
+  for its Start (12 h, the latest day only), an `every` skips (one whose window closed meanwhile waits for it to open);
+  6 wake-ups an hour per Home on their own (Run now isn't held); past 20 new lines, the rest come at the next run. Records in `<state>/schedules/<home>.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
+  `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {home, list}}`
+  (`SchedulesEdit.apply`: by id, keys it doesn't know kept; the PC is told which got a new command), and
+  `POST /api/orchestrators/:name/schedules/:id/run`, Run now (while the Home runs; it answers with the result).
 - `savefile.go` / `rules.go` — the files the web UI edits. `savefile.go` is the save every one of them goes through
   (`saveText`): the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
   SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (0600, named
@@ -717,10 +740,16 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 - Bind stays loopback-only by default; remote access is Tailscale's job
   (`tailscale serve`). No outbound requests unless `notify_url` or `pr_watch` is set (`pr_watch`:
   the user's `gh`, once a minute, asks GitHub's GraphQL API for the state of the github.com PR
-  links on the headless Homes' to-do lists, nothing else; the credentials stay gh's).
+  links on the headless Homes' to-do lists, nothing else; the credentials stay gh's), or a schedule's check command
+  reaches out itself (the user's command, run as written).
+- A schedule's check command can be set from the app, as everything of a schedule: the token already types into any
+  pane, so it adds no power. What is kept: nothing else of a schedule goes into the command line, 30 s then its group
+  killed, its output bounded and marked as data for the Home (rules.md says so), never logged (nor the command, nor the
+  instruction: the log has ids; a failure's last stderr line reaches the State and its alert), 6 wake-ups an hour on
+  their own, and each save told on the PC with the schedules that got a new command.
 - Static file serving keeps the resolve+prefix path-traversal guard.
 - The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`; config.json's Homes,
-  `pr_watch`, `canary`, `public_url` and `launch_profiles`), never a path, and only whole, through `saveText` (above), and
+  their `schedules`, `pr_watch`, `canary`, `public_url` and `launch_profiles`), never a path, and only whole, through `saveText` (above), and
   only regular files: a symlink in such a file's place is neither followed nor replaced. In config.json it can set no
   other key: not where the bridge listens (a mistake there leaves the phone outside), not `notify_url`. `public_url` is
   where the connect link sends the token: only an http(s) address, and its save is told on the PC with the address. A

@@ -1,0 +1,424 @@
+package bridge
+
+// Schedules, the pure part: what config.json says (each Home's `schedules`), when one runs next,
+// what of a check's output is new, and the wake-up its Home gets. No I/O: scheduler.go runs them.
+//
+// A schedule = when (`at` HH:MM, or `every` n minutes within `between`; on `days`; in `tz`) + an
+// optional check (`command`, a shell command line the bridge runs itself, and `wake_on`) + the
+// instruction (`prompt`) its Home gets. Without a check it sends the instruction at its time; with
+// one, only when the check's output has something the Home wasn't told yet. The app edits all of it:
+// whoever has the token can run a command through any pane already, so the command adds no power.
+// Nothing else of a schedule ever goes into the command line.
+
+import (
+	"crypto/sha256"
+	"encoding/hex"
+	"fmt"
+	"regexp"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+const (
+	maxSchedules       = 10 // per Home
+	maxScheduleLabel   = 40 // characters
+	maxSchedulePrompt  = 1000
+	maxScheduleCommand = 2000 // bytes
+	// what of a check's output reaches the Home: lines, bytes, and the characters of one line
+	maxDataLines    = 20
+	maxDataBytes    = 4096
+	maxDataLineRune = 300
+)
+
+var (
+	scheduleIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+	hhmmRe       = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+	weekdays     = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"} // by time.Weekday
+)
+
+// ScheduleFields is a schedule as the app edits it (PATCH /api/config) and reads it (GET).
+type ScheduleFields struct {
+	ID      string `json:"id"`
+	Label   string `json:"label"` // "" = its id
+	Enabled bool   `json:"enabled"`
+	// one of the two: at HH:MM once a day, or every n minutes (within between, when given)
+	At      string   `json:"at"`
+	Every   int      `json:"every"`
+	Days    []string `json:"days"`    // mon…sun; empty = every day
+	Between []string `json:"between"` // [from, to] HH:MM, only with every; null = all day; to before from passes midnight
+	TZ      string   `json:"tz"`      // an IANA zone; "" = the PC's
+	// its check: a command line for /bin/sh -c ("" = none: the instruction goes at its time), and when its
+	// output wakes the Home: change (it isn't the output last told) or new_lines (with the lines not told yet)
+	Command string `json:"command"`
+	WakeOn  string `json:"wakeOn"` // "" = change
+	Prompt  string `json:"prompt"` // the instruction its Home gets
+}
+
+// target is what a check's baseline is of: its command and how it wakes ("" = no check).
+func (f ScheduleFields) target() string {
+	if f.Command == "" {
+		return ""
+	}
+	return shortHash(firstNonEmpty(f.WakeOn, "change") + "\x00" + f.Command)
+}
+
+// ConfigSchedule is a schedule as config.json has it, and why it doesn't run ("" = it does).
+type ConfigSchedule struct {
+	ScheduleFields
+	Problem string `json:"problem"`
+	when    when
+}
+
+// scheduleFromFile reads an entry of a Home's schedules as written: a key of the wrong type is the
+// entry's problem.
+func scheduleFromFile(raw any) (ScheduleFields, string) {
+	m, ok := raw.(map[string]any)
+	f := ScheduleFields{Enabled: true, Days: []string{}}
+	if !ok {
+		return f, "not an object"
+	}
+	str := func(key string, to *string) string {
+		if v, set := m[key]; set && v != nil {
+			s, ok := v.(string)
+			if !ok {
+				return key + ": a string"
+			}
+			*to = s
+		}
+		return ""
+	}
+	strs := func(key string, to *[]string) string {
+		v, set := m[key]
+		if !set || v == nil {
+			return ""
+		}
+		list, ok := v.([]any)
+		*to = []string{} // given, even empty: `between: []` is checked as the app's is
+		for _, x := range list {
+			s, isText := x.(string)
+			ok = ok && isText
+			*to = append(*to, s)
+		}
+		if !ok {
+			return key + ": a list of strings"
+		}
+		return ""
+	}
+	problems := []string{str("id", &f.ID), str("label", &f.Label), str("at", &f.At), str("tz", &f.TZ), str("command", &f.Command),
+		str("wake_on", &f.WakeOn), str("prompt", &f.Prompt), strs("days", &f.Days), strs("between", &f.Between)}
+	f.Command = strings.TrimSpace(f.Command)
+	if v, set := m["enabled"]; set {
+		var ok bool
+		if f.Enabled, ok = v.(bool); !ok {
+			problems = append(problems, "enabled: true or false")
+		}
+	}
+	if v, set := m["every"]; set && v != nil {
+		n, ok := v.(float64)
+		if f.Every = int(n); !ok || n != float64(f.Every) {
+			problems = append(problems, "every: a whole number of minutes")
+		}
+	}
+	for _, p := range problems {
+		if p != "" {
+			return f, p
+		}
+	}
+	return f, ""
+}
+
+// check is why f can't run ("" = it can), and when it runs: the same rules for the file and the app.
+func (f ScheduleFields) check() (when, string) {
+	var w when
+	switch {
+	case !scheduleIDRe.MatchString(f.ID):
+		return w, "id: lowercase letters, digits and - (at most 32)"
+	case utf8.RuneCountInString(f.Label) > maxScheduleLabel || !printable(f.Label):
+		return w, fmt.Sprintf("label: at most %d characters, on one line", maxScheduleLabel)
+	case (f.At == "") == (f.Every == 0):
+		return w, "at (HH:MM) or every (minutes): one of the two"
+	case f.At != "" && !hhmmRe.MatchString(f.At):
+		return w, "at: a time as HH:MM"
+	case f.At == "" && (f.Every < 1 || f.Every > 1440):
+		return w, "every: 1 to 1440 minutes"
+	case f.Between != nil && f.At != "":
+		return w, "between: only with every (at is a time already)"
+	case f.Between != nil && (len(f.Between) != 2 || !hhmmRe.MatchString(f.Between[0]) || !hhmmRe.MatchString(f.Between[1]) || f.Between[0] == f.Between[1]):
+		return w, "between: two different times, as [\"09:00\", \"19:00\"]"
+	case len(f.Command) > maxScheduleCommand || !utf8.ValidString(f.Command) || strings.ContainsFunc(f.Command, textControl) || f.Command != strings.TrimSpace(f.Command):
+		return w, fmt.Sprintf("command: a command line for sh, at most %d bytes", maxScheduleCommand)
+	case f.WakeOn != "" && f.WakeOn != "change" && f.WakeOn != "new_lines":
+		return w, "wake_on: change or new_lines"
+	case f.WakeOn != "" && f.Command == "":
+		return w, "wake_on: only with a command"
+	case strings.TrimSpace(f.Prompt) == "" || utf8.RuneCountInString(f.Prompt) > maxSchedulePrompt || strings.ContainsFunc(f.Prompt, textControl):
+		return w, fmt.Sprintf("prompt: what its Home is to do, at most %d characters", maxSchedulePrompt)
+	}
+	w.loc = time.Local
+	if f.TZ != "" {
+		loc, err := time.LoadLocation(f.TZ)
+		if err != nil || len(f.TZ) > 64 || f.TZ == "Local" {
+			return w, "tz: a time zone's name, as Asia/Tokyo (empty: the PC's)"
+		}
+		w.loc = loc
+	}
+	if len(f.Days) == 0 {
+		w.days = [7]bool{true, true, true, true, true, true, true}
+	}
+	for _, d := range f.Days {
+		i := slices.Index(weekdays, d)
+		if i < 0 || w.days[i] {
+			return w, "days: mon, tue, wed, thu, fri, sat or sun, each once"
+		}
+		w.days[i] = true
+	}
+	if f.At != "" {
+		w.from = minuteOf(f.At)
+		w.to, w.every = w.from+1, 1440
+	} else {
+		w.from, w.to, w.every = 0, 1440, f.Every
+		if f.Between != nil {
+			w.from, w.to = minuteOf(f.Between[0]), minuteOf(f.Between[1])
+			if w.to < w.from {
+				w.to += 1440
+			}
+		}
+	}
+	return w, ""
+}
+
+// fileSchedules is each Home's schedules in a config.json, by name (an entry as parseOrchestrators
+// picks it: the first of each usable name). Past maxSchedules, or with an id used before, one has
+// a problem.
+func fileSchedules(file map[string]any) map[string][]ConfigSchedule {
+	out := map[string][]ConfigSchedule{}
+	entries, _ := file["orchestrators"].([]any)
+	for _, e := range entries {
+		entry, _ := e.(map[string]any)
+		name, ok := nonEmpty(entry["name"])
+		if _, seen := out[name]; !ok || !orchestratorNameRE.MatchString(name) || seen {
+			continue
+		}
+		list, _ := entry["schedules"].([]any)
+		out[name] = []ConfigSchedule{}
+		for i, raw := range list {
+			f, problem := scheduleFromFile(raw)
+			sc := ConfigSchedule{ScheduleFields: f, Problem: problem}
+			if sc.Problem == "" {
+				sc.when, sc.Problem = f.check()
+			}
+			if sc.Problem == "" && slices.ContainsFunc(out[name], func(o ConfigSchedule) bool { return o.ID == f.ID }) {
+				sc.Problem = "id: " + f.ID + " is there twice"
+			}
+			if i >= maxSchedules {
+				sc.Problem = fmt.Sprintf("at most %d schedules per Home", maxSchedules)
+			}
+			out[name] = append(out[name], sc)
+		}
+	}
+	return out
+}
+
+// textControl is a control character a multi-line text doesn't have (it has newlines and tabs).
+func textControl(r rune) bool { return unicode.IsControl(r) && r != '\n' && r != '\t' }
+
+func minuteOf(hhmm string) int {
+	return int(hhmm[0]-'0')*600 + int(hhmm[1]-'0')*60 + int(hhmm[3]-'0')*10 + int(hhmm[4]-'0')
+}
+
+// when is a schedule's times: each allowed day, from + k*every while before to (minutes from that
+// day's midnight; to may pass 1440, a window over midnight). at HH:MM is a one-minute window.
+type when struct {
+	from, to, every int
+	days            [7]bool // by time.Weekday
+	loc             *time.Location
+}
+
+// key is the when as text: a change counts its schedule's times afresh.
+func (w when) key() string {
+	return fmt.Sprintf("%d-%d/%d %v %s", w.from, w.to, w.every, w.days, w.loc)
+}
+
+// slot is day's time m minutes after its midnight, and whether the clock shows it that day (not in
+// a daylight-saving gap, where 02:30 doesn't exist).
+func (w when) slot(day time.Time, m int) (time.Time, bool) {
+	t := time.Date(day.Year(), day.Month(), day.Day(), 0, m, 0, 0, w.loc)
+	wall := time.Date(day.Year(), day.Month(), day.Day()+m/1440, 0, 0, 0, 0, time.UTC)
+	y, mo, d := t.Date()
+	return t, y == wall.Year() && mo == wall.Month() && d == wall.Day() && t.Hour()*60+t.Minute() == m%1440
+}
+
+// next is its first time after t (never t itself).
+func (w when) next(t time.Time) time.Time {
+	t = t.In(w.loc)
+	mins := t.Hour()*60 + t.Minute() // the slot at t's own minute is no later than t
+	for d := -1; d <= 8; d++ {
+		day := time.Date(t.Year(), t.Month(), t.Day()+d, 0, 0, 0, 0, w.loc)
+		if !w.days[day.Weekday()] {
+			continue
+		}
+		at := mins - d*1440 // t, in minutes from this day's midnight
+		k := 0
+		if at >= w.from {
+			k = (at-w.from)/w.every + 1
+		}
+		for m := w.from + k*w.every; m < w.to; m += w.every {
+			if slot, ok := w.slot(day, m); ok && slot.After(t) {
+				return slot
+			}
+		}
+	}
+	return time.Time{} // no allowed day (never: check refuses that)
+}
+
+// prev is its last time at or before t.
+func (w when) prev(t time.Time) time.Time {
+	t = t.In(w.loc)
+	mins := t.Hour()*60 + t.Minute()
+	for d := 0; d >= -8; d-- { // a day's slots all come after the day before's (a window is shorter than a day)
+		day := time.Date(t.Year(), t.Month(), t.Day()+d, 0, 0, 0, 0, w.loc)
+		at := mins - d*1440
+		if !w.days[day.Weekday()] || at < w.from {
+			continue
+		}
+		for m := w.from + (min(at, w.to-1)-w.from)/w.every*w.every; m >= w.from; m -= w.every {
+			if slot, ok := w.slot(day, m); ok && !slot.After(t) {
+				return slot
+			}
+		}
+	}
+	return time.Time{}
+}
+
+// checkLines is a check's output as its lines: valid UTF-8, no control characters (a tab is a
+// space), no trailing space, no empty line.
+func checkLines(out []byte) []string {
+	var lines []string
+	for _, l := range strings.Split(strings.ToValidUTF8(string(out), "�"), "\n") {
+		l = strings.Map(func(r rune) rune {
+			switch {
+			case r == '\t':
+				return ' '
+			case unicode.IsControl(r):
+				return -1
+			}
+			return r
+		}, l)
+		if l = strings.TrimRightFunc(l, unicode.IsSpace); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	return lines
+}
+
+func shortHash(s string) string {
+	sum := sha256.Sum256([]byte(s))
+	return hex.EncodeToString(sum[:8])
+}
+
+// seenLine is a line a new_lines check gave: when it was last in the output, the looks since that
+// it wasn't, and whether its Home was told of it.
+type seenLine struct {
+	At     int64 `json:"at"`
+	Misses int   `json:"misses,omitempty"`
+	Told   bool  `json:"told,omitempty"`
+}
+
+const (
+	seenForget = 10 * time.Minute // a line gone this long, and from two looks in a row, is new again when it comes back
+	seenMax    = 1000
+)
+
+// newLines takes a look's lines into seen and gives those its Home wasn't told of, in their order.
+// A line is forgotten only once it was missing from two looks in a row and seenForget: a search
+// drops a result for a moment now and then, which isn't a new one when it comes back. Past seenMax
+// different lines, the rest of an output isn't looked at.
+func newLines(seen map[string]*seenLine, lines []string, now time.Time) []string {
+	ms := now.UnixMilli()
+	var fresh []string
+	in := map[string]bool{}
+	for _, l := range lines {
+		if in[l] || len(in) == seenMax {
+			continue
+		}
+		in[l] = true
+		e := seen[l]
+		if e == nil {
+			e = &seenLine{}
+			seen[l] = e
+		}
+		e.At, e.Misses = ms, 0
+		if !e.Told {
+			fresh = append(fresh, l)
+		}
+	}
+	for l, e := range seen {
+		if in[l] {
+			continue
+		}
+		if e.Misses++; e.Misses >= 2 && ms-e.At >= seenForget.Milliseconds() {
+			delete(seen, l)
+		}
+	}
+	for len(seen) > seenMax { // the oldest of those not in this look; ponytail: a scan per line over the cap, seenMax keeps it small
+		var oldest string
+		for l, e := range seen {
+			if !in[l] && (oldest == "" || e.At < seen[oldest].At) {
+				oldest = l
+			}
+		}
+		delete(seen, oldest)
+	}
+	return fresh
+}
+
+// dataLines is what of a check's lines its Home gets, each marked as data, and how many more there
+// were: at most maxDataLines lines and maxDataBytes, each cut at maxDataLineRune characters.
+func dataLines(lines []string) (out []string, more int) {
+	size := 0
+	for i, l := range lines {
+		if r := []rune(l); len(r) > maxDataLineRune {
+			l = string(r[:maxDataLineRune]) + "…"
+		}
+		line := "[yoicks] > " + l
+		if i == maxDataLines || size+len(line)+1 > maxDataBytes {
+			return out, len(lines) - i
+		}
+		size += len(line) + 1
+		out = append(out, line)
+	}
+	return out, 0
+}
+
+// scheduleMessage is the wake-up of a schedule's run at now: its first line names it (never as
+// `[yoicks] <word>: …`, which the chat draws as a worker's name), then what its check found (data),
+// then the user's instruction. found: what the check found ("" = no check); more: what of it isn't
+// in data ("" = nothing); woke: when it last woke its Home (zero: never); manual: the user's Run now.
+func scheduleMessage(sc ConfigSchedule, now, woke time.Time, found string, data []string, more string, manual bool) string {
+	stamp := func(t time.Time) string { return t.In(sc.when.loc).Format("2006-01-02 15:04 MST") }
+	head := fmt.Sprintf(`[yoicks] schedule "%s" at %s`, firstNonEmpty(sc.Label, sc.ID), stamp(now))
+	if manual {
+		head += ", run now by the user"
+	}
+	if !woke.IsZero() {
+		head += " (it last woke you " + stamp(woke) + ")"
+	}
+	if found != "" {
+		head += ": its check " + found
+	}
+	lines := append([]string{head}, data...)
+	if more != "" {
+		lines = append(lines, "[yoicks] ("+more+")")
+	}
+	for i, l := range strings.Split(strings.ReplaceAll(strings.TrimSpace(sc.Prompt), "\r", ""), "\n") {
+		if i == 0 {
+			lines = append(lines, "[yoicks] the user's instruction for it: "+l)
+		} else {
+			lines = append(lines, strings.TrimRight("[yoicks] | "+l, " "))
+		}
+	}
+	return strings.Join(lines, "\n")
+}

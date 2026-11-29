@@ -126,6 +126,9 @@ func TestConfigView(t *testing.T) {
 		{Name: "billed", Label: "billed", OtherEnv: []string{"ANTHROPIC_API_KEY"},
 			Problem: "its env sets ANTHROPIC_API_KEY: a headless orchestrator never runs with billing or auth variables"},
 	}
+	for i := range want {
+		want[i].Schedules = []ConfigSchedule{}
+	}
 	if got, _ := json.Marshal(v.Orchestrators); string(got) != string(mustJSON(t, want)) {
 		t.Errorf("orchestrators:\n%s\nwant\n%s", got, mustJSON(t, want))
 	}

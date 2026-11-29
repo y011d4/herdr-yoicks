@@ -1095,6 +1095,39 @@ func (r *headlessRunner) notice(line string) {
 	r.persist()
 }
 
+// queueSchedule queues a schedule's wake-up (scheduler.go: a whole message, each line [yoicks] …)
+// while it is meant to run: a Home stopped, or in error, gets none, not even at its next start (the
+// schedule runs again then). false when it isn't. Once written, onWoke gets it.
+func (r *headlessRunner) queueSchedule(block string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if !r.wanted || r.model.Status == "error" {
+		return false
+	}
+	r.wakes = append(r.wakes, block)
+	r.scheduleWakes()
+	r.persist()
+	return true
+}
+
+// hasWake is whether block is still queued: not written yet, nor dropped by a Stop or Clear.
+func (r *headlessRunner) hasWake(block string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Contains(r.wakes, block)
+}
+
+// dropWake takes block out of the queue (its schedule was turned off or taken out): blanked, as a
+// write on its way trims the queue by how many it took.
+func (r *headlessRunner) dropWake(block string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if i := slices.Index(r.wakes, block); i >= 0 {
+		r.wakes[i] = ""
+		r.persist()
+	}
+}
+
 // tickedOff wakes it with an item the user ticked off its to-do list, so it can take up what
 // follows, or dismissed (not done and not needed: rules.md has it take no step from that, nor
 // add it again); several within wakeCoalesce come in one message. A Home the user stopped,
@@ -1179,8 +1212,12 @@ func (r *headlessRunner) scheduleWakes() {
 		lines, c := slices.Clone(r.wakes), r.child
 		r.mu.Unlock()
 		err := errors.New("no child")
-		if c != nil && len(lines) > 0 {
-			err = r.writeTo(c, strings.Join(lines, "\n"), nil)
+		text := strings.Join(slices.DeleteFunc(slices.Clone(lines), func(l string) bool { return l == "" }), "\n") // a blank: dropWake's
+		switch {
+		case c != nil && text != "":
+			err = r.writeTo(c, text, nil)
+		case len(lines) > 0 && text == "":
+			err = nil // all of them taken back: nothing to write
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()
@@ -1197,6 +1234,9 @@ func (r *headlessRunner) scheduleWakes() {
 		}
 		r.log("wake: %d line(s)", len(lines))
 		r.wakes = r.wakes[len(lines):] // the same generation: only appended to since
+		if r.onWoke != nil {           // under r.mu, so a schedule's look never finds its wake-up gone and unmarked
+			r.onWoke(lines)
+		}
 		r.persist()
 		r.scheduleWakes() // ones queued meanwhile
 	})
