@@ -10,11 +10,13 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"errors"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"slices"
 	"sync"
+	"syscall"
 	"time"
 )
 
@@ -44,20 +46,27 @@ func textRev(content []byte) string {
 }
 
 // readText is path's content and its rev; a file that doesn't exist is empty, with rev "".
-// errNotRegular, with no content, for anything but a regular file: it is never opened. A symlink
-// would lead the read to whatever it points at (the routes read their one file, nothing else), and
-// a pipe would wait for its writer.
+// errNotRegular, with no content, for anything but a regular file. A symlink would lead the read
+// to whatever it points at (the routes read their one file, nothing else), and a pipe would wait
+// for its writer: the open follows no link and waits for nothing, and what it opened is looked at
+// before it is read, so a file swapped for one of those in between is refused all the same.
 func readText(path string) (content []byte, rev string, err error) {
-	info, err := os.Lstat(path)
-	if errors.Is(err, fs.ErrNotExist) {
+	f, err := os.OpenFile(path, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_NONBLOCK, 0)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
 		return nil, "", nil
-	} else if err != nil {
+	case errors.Is(err, syscall.ELOOP), errors.Is(err, syscall.EMLINK): // a symlink (Linux, the BSDs)
+		return nil, "", errNotRegular
+	case err != nil:
 		return nil, "", err
 	}
-	if !info.Mode().IsRegular() {
+	defer f.Close()
+	if info, err := f.Stat(); err != nil {
+		return nil, "", err
+	} else if !info.Mode().IsRegular() {
 		return nil, "", errNotRegular
 	}
-	if content, err = os.ReadFile(path); err != nil {
+	if content, err = io.ReadAll(f); err != nil {
 		return nil, "", err
 	}
 	return content, textRev(content), nil
@@ -107,7 +116,9 @@ func saveText(path, backupDir, baseRev string, content []byte, now time.Time) (c
 	if rev == "" {
 		// no file: a link never replaces one made meanwhile
 		if err := os.Link(tmp, path); errors.Is(err, fs.ErrExist) {
-			current, _, _ = readText(path)
+			if current, _, err = readText(path); err != nil { // what took the name is no file
+				return current, err
+			}
 			return current, errChanged
 		} else {
 			return nil, err
@@ -124,8 +135,8 @@ func saveText(path, backupDir, baseRev string, content []byte, now time.Time) (c
 	// 0600: a config holds what the UI masks. Named by the time, then what it holds: two saves in one
 	// millisecond keep both
 	backup := filepath.Join(backupDir, now.UTC().Format("20060102T150405.000Z")+"-"+textRev(current)[:8])
-	if err := os.WriteFile(backup, current, 0o600); err != nil {
-		os.Remove(backup) // half of one (a full disk) would count as a version kept
+	made, err := writeNew(backup, current)
+	if err != nil {
 		return nil, err
 	}
 	// ponytail: an edit by another program between the look above and this rename (one small write
@@ -133,11 +144,33 @@ func saveText(path, backupDir, baseRev string, content []byte, now time.Time) (c
 	// hold; an exchange of the two names (renameat2 RENAME_EXCHANGE, then a look at what came out)
 	// would close it on Linux, if a person ever saves on two devices within that instant.
 	if err := os.Rename(tmp, path); err != nil {
-		os.Remove(backup) // nothing was replaced
+		if made {
+			os.Remove(backup) // nothing was replaced
+		}
 		return nil, err
 	}
 	pruneBackups(backupDir)
 	return nil, nil
+}
+
+// writeNew writes content to a file that isn't there yet (0600), and says whether it made it: one
+// already under that name holds the same content (the name has its rev) and is left as it is. Half
+// of one (a full disk) is taken away again: it would count as a version kept.
+func writeNew(path string, content []byte) (made bool, err error) {
+	f, err := os.OpenFile(path, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o600)
+	if errors.Is(err, fs.ErrExist) {
+		return false, nil
+	} else if err != nil {
+		return false, err
+	}
+	_, err = f.Write(content)
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(path)
+	}
+	return err == nil, err
 }
 
 // pruneBackups drops all but the newest keptBackups of dir (their names sort by time).

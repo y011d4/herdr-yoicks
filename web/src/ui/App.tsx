@@ -499,7 +499,7 @@ async function reloadHomeFlow(name: string): Promise<void> {
   try {
     await orchestratorPost(name, 'reload');
     showToast('Rules reloaded', 'The orchestrator started again on its session');
-    if (homeClearing) holdHomeForReplacement(); // bounds the flag, as a Clear's
+    if (mine === homeReplacing && homeClearing) holdHomeForReplacement(); // bounds the flag, as a Clear's; one begun since has its own
   } catch (err) {
     showToast('Reload failed', (err as Error).message);
     if (mine !== homeReplacing) return; // a Clear or a Reload begun since holds the Home now

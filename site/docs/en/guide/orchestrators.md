@@ -39,7 +39,7 @@ file. Nothing else of the directory can be read or changed there.
   turns: while it works or waits on a question the button is off, and a reload asked for right as a
   turn ends is refused with a message, to try again in a moment. Without a reload, its next Start or
   Clear, or the bridge's next restart, reads them. A `local.md` edited on the PC is told the same
-  way, within a minute (in a sheet with nothing unsaved in it).
+  way, within a minute (in a sheet with nothing unsaved and no question open on which version to keep).
 - **Edited in two places.** A save replaces the file only when it still is what the sheet read:
   the bridge looks at it again right before replacing it (an edit by another program in the instant
   between that look and the replacement is the one thing it can't see). When the file changed
@@ -54,7 +54,7 @@ file. Nothing else of the directory can be read or changed there.
   newest 20).
 - **Limits.** UTF-8 text of at most 64 KB. A `local.md` that is a symbolic link (into your
   dotfiles, say) is neither shown nor saved: the sheet reads that one file and never what a link
-  points at. Edit it where it lives. A line that imports a file from outside the
+  points at. Edit it where it lives; a change to it isn't told either (its next start reads it). A line that imports a file from outside the
   directory (`@~/notes.md`, `@/…`, `@../…`) is not loaded for an orchestrator: Claude Code asks for
   an approval that its `claude -p` can't give, and the sheet says so. Keep secrets out of it: the
   text goes into every turn.

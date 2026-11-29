@@ -162,7 +162,7 @@ function Rules({ name }: { name: string }) {
       const draft = loadDraft(name);
       if (!r.editable) show(r.local); // read only: a draft from before stays stored, for when it can be saved again
       // on from the rev it began at: a save tells when the file moved on. As it would be stored, it is the file: no draft
-      else if (draft && rulesText(draft.text) !== r.local) { base.current.rev = draft.rev; show(draft.text); }
+      else if (draft && draft.text !== r.local && rulesText(draft.text) !== r.local) { base.current.rev = draft.rev; show(draft.text); }
       else { show(r.local); setDraft(key, ''); }
     }, (err: Error) => { if (!gone) setError(err.message); });
     return () => { gone = true; };
@@ -171,7 +171,7 @@ function Rules({ name }: { name: string }) {
   const save = async (rev = base.current.rev): Promise<void> => {
     const raw = input.current!.value;
     const text = rulesText(raw);
-    const sent = getDraft(key); // the draft this save sends, as stored
+    const sent = `${base.current.rev}\n${raw}`; // the draft this save sends, as this editor stored it
     setBusy(true);
     setError('');
     saving.current = true;
@@ -209,11 +209,14 @@ function Rules({ name }: { name: string }) {
     if (!conflict) return;
     if (!discard) {
       const mine = input.current!.value;
+      setBusy(true); // neither choice again until the copy has gone one way or the other
       try {
         await navigator.clipboard.writeText(mine);
       } catch {
         if (alive.current) setConflict({ ...conflict, uncopied: true });
         return;
+      } finally {
+        if (alive.current) setBusy(false);
       }
       // typed on while it was copied: that isn't on the clipboard, so nothing is replaced (the choice is still there)
       if (!alive.current || input.current!.value !== mine) return;
@@ -249,7 +252,7 @@ function Rules({ name }: { name: string }) {
           <Group gap={10}>
             {conflict.uncopied
               ? <Button id="rules-discard" variant="default" size="xs" h={36} onClick={() => { void takeTheirs(true); }}>Discard mine, load the PC&rsquo;s</Button>
-              : <Button id="rules-theirs" variant="default" size="xs" h={36} onClick={() => { void takeTheirs(false); }}>Load the PC&rsquo;s</Button>}
+              : <Button id="rules-theirs" variant="default" size="xs" h={36} disabled={busy} onClick={() => { void takeTheirs(false); }}>Load the PC&rsquo;s</Button>}
             <Button id="rules-mine" size="xs" h={36} color="blocked" disabled={busy} onClick={() => { void save(conflict.rev); }}>Overwrite with mine</Button>
           </Group>
           {!conflict.uncopied && <Text fz={12} c="dimmed" mt={8}>Loading the PC&rsquo;s copies what you typed to the clipboard first.</Text>}
