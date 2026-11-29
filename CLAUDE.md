@@ -170,8 +170,8 @@ All in `internal/bridge/` (one package):
   bits, the composer (an uncontrolled textarea) and the quick keys around `#pane-view`, and
   `ui/PromptPanel.tsx` the answer panel pane-view reports (`opts.prompt`: taps, in-flight guard, cooldown, 409). An
   orchestrator's Home (`hl:<name>`) is the same screen: `findPane`/`markPaneSeen` (`store.ts`) make it
-  a pane from its `OrchestratorView` (never in `appState.workspaces`: "No workspaces
-  found" goes by those), `api.ts`'s `orchestratorPost` sends its composer, Clear, Stop, ■ and answers to
+  a pane from its `OrchestratorView` (never in `appState.workspaces`: the lists of
+  agents go by those), `api.ts`'s `orchestratorPost` sends its composer, Clear, Stop, ■ and answers to
   `/api/orchestrators/:name/*`, `watch.ts` watches only its transcript, pane-view has no terminal for
   it (the chat, empty until its session's first line) and `PromptPanel.tsx`'s `HeadlessQuestions` answers
   `headless.pending`; its usage and warnings (■, Clear) sit on the status

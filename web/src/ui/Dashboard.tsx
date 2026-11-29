@@ -73,7 +73,7 @@ export function relativeTime(ms: number): string {
 }
 
 /**
- * The State a list of agents draws (this list, the PC rail, a Home panel, the agents popover) and the touch handlers for its scroll
+ * The State a list of agents draws (the PC rail, a Home panel, the agents popover) and the touch handlers for its scroll
  * container. While a finger is down the list doesn't change at all (a rewrite mid-drag can cancel the
  * scroll); the latest State shows on the macrotask after the last finger lifts, so a still tap's
  * click lands first, on the card it pressed.
