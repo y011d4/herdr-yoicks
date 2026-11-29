@@ -1,5 +1,37 @@
 # The `yoicks` commands
 
+## Managing the bridge {#managing-the-bridge}
+
+
+The plugin exposes three workspace actions and two panes:
+
+| Entrypoint | Kind | What it does |
+| --- | --- | --- |
+| `y011d4.yoicks.start` | action | Start the bridge as a detached daemon |
+| `y011d4.yoicks.stop` | action | Stop the running bridge |
+| `y011d4.yoicks.status` | action | Report whether it's running, the URL (no token), the versions of the plugin and herdr, and which optional commands it finds |
+| `server` | pane | Run the bridge in a visible pane (foreground; the URL is shown here, without the token) |
+| `connect` | pane | Show the connect QR / URL as an overlay |
+
+Invoke an action with `herdr plugin action invoke <id>`; open a pane with
+`herdr plugin pane open --plugin y011d4.yoicks --entrypoint <id>`. The detached
+daemon and the foreground `server` pane are mutually exclusive — start one or the
+other, not both.
+
+## Keybinding (optional) {#keybinding}
+
+
+```toml
+# ~/.config/herdr/config.toml
+[[keys.command]]
+key = "prefix+m"
+type = "plugin_action"
+command = "y011d4.yoicks.status"
+description = "yoicks bridge status"
+```
+
+## Commands for agents {#agents}
+
 These commands (the plugin's `bin/yoicks`) are for any agent: a Claude Code session in a herdr pane can
 run them to drive other agents. None of them touches anything outside the caller's Claude account
 (see [Orchestrators](../guide/orchestrators#what-it-can-reach)). An orchestrator has the same as its tools.

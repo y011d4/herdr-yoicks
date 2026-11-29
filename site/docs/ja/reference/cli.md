@@ -1,5 +1,34 @@
 # `yoicks` のコマンド
 
+## ブリッジの管理 {#managing-the-bridge}
+
+プラグインは 3 つのワークスペースアクションと 2 つのペインを公開しています:
+
+| エントリポイント | 種別 | 内容 |
+| --- | --- | --- |
+| `y011d4.yoicks.start` | action | ブリッジをデタッチしたデーモンとして起動 |
+| `y011d4.yoicks.stop` | action | 動作中のブリッジを停止 |
+| `y011d4.yoicks.status` | action | 動作状況、URL (トークンなし)、プラグインと herdr の版、見つかった任意のコマンドを表示 |
+| `server` | pane | ブリッジを可視ペインで起動 (フォアグラウンド。URL はここに表示。トークンは含まない) |
+| `connect` | pane | 接続用の QR / URL をオーバーレイ表示 |
+
+アクションは `herdr plugin action invoke <id>` で実行し、ペインは
+`herdr plugin pane open --plugin y011d4.yoicks --entrypoint <id>` で開きます。デタッチした
+デーモンとフォアグラウンドの `server` ペインは排他です — どちらか一方だけを起動してください。
+
+## キーバインド (任意) {#keybinding}
+
+```toml
+# ~/.config/herdr/config.toml
+[[keys.command]]
+key = "prefix+m"
+type = "plugin_action"
+command = "y011d4.yoicks.status"
+description = "yoicks bridge status"
+```
+
+## エージェント向けのコマンド {#agents}
+
 次のコマンド (プラグインの `bin/yoicks`) は、どのエージェントでも使えます。
 herdr のペインの Claude Code のセッションは、これでほかのエージェントを動かせます。
 どのコマンドも、呼び出し元の Claude アカウントの外には触れません ([orchestrator](../guide/orchestrators#what-it-can-reach) を参照)。

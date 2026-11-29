@@ -1,17 +1,4 @@
-# 対応状況と困ったとき
-
-## 対応状況 {#compatibility}
-
-| | 状況 |
-| --- | --- |
-| Linux amd64 | 対応。日常的に使っています |
-| Linux arm64 | 対応。CI が arm64 でテスト (偽の herdr を相手にしたブリッジの動作を含む) を回しています。本物の herdr ではまだ動かしていません |
-| macOS arm64 / amd64 | 試験的。両方ともビルドしますが、CI で単体テストを回しているのは arm64 だけです。本物の herdr ではまだ動かしていません。[既知の制限](#known-limitations) を参照 |
-| herdr | 0.9.5 (ソケットの protocol 22) で確認。ほかの protocol では、ブリッジが `bridge.log` に警告を出し、`status` にも表示します |
-| Claude Code | 2.1.322 で確認: Home の `claude -p` のストリーム ([Claude Code の確認](../guide/headless#checking-claude-code)) と、チャット表示が読む transcript の形 |
-
-Windows は対象外です (herdr が動きません)。バイナリは静的にリンクしている (`CGO_ENABLED=0`) ので、
-glibc でも musl でも、どの Linux ディストリビューションでも動きます。
+# 困ったとき
 
 ## 既知の制限 {#known-limitations}
 
@@ -27,7 +14,7 @@ glibc でも musl でも、どの Linux ディストリビューションでも�
   Linux では、ほかの `CLAUDE_CONFIG_DIR` を使うエージェントもプロセスの環境変数から見つけますが、
   macOS では見つけられず、そのペインは端末の表示のままになります。
 
-## 困ったとき {#troubleshooting}
+## 確かめること {#what-to-check}
 
 - `curl -s http://127.0.0.1:8390/healthz` が `{"ok":true,"herdrConnected":true}` を返すはずです。応答が
   なければブリッジが動いていません (起動して `bridge.log` を読んでください)。`"herdrConnected":false` なら、

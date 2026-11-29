@@ -1,8 +1,26 @@
-# Using the app
+# Agents and panes
+
+## An agent's menu {#menu}
+
+- Dashboard of all agents across all workspaces with live status
+  (idle / working / **blocked** / done), blocked agents sorted to the top;
+  a done agent you open on the phone reads as idle there (herdr's own state is left as is);
+  each card shows its git branch
+- Rename, clear, and stop agents from the phone: each pane's **⋮** menu renames, clears
+  (fresh session), or stops it (a running orchestrator's Home has **Compact…**, **Clear (fresh session)…** and **Stop…** in the **⋮** on its status bar, on a PC in its top bar). A tap or a click anywhere on an agent's row
+  opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's browser **Open in herdr** first (herdr on the
+  PC switches to that agent's workspace, tab and pane) and **Show here** (the browser instead), and **Stop agent…**; on a
+  running Home's rows, **Ask the orchestrator** quotes the agent (its name, purpose, pane and status) in the Home's composer,
+  to ask about it, "is it still needed?" say. On a PC a click on an agent's name elsewhere (a notice, a chip) opens it in
+  herdr, and an open pane's **⋮** has **Open in herdr**. Stopping an agent closes its pane, which ends what runs in it. Agents are started by the orchestrators, not by hand.
 
 ## Pane view gestures {#pane-view-gestures}
 
 
+- Pane view: colored terminal output fitted to the phone width, pinch zoom,
+  scrollback by swiping down, multiline input, and quick keys
+  (Enter, ⌫, Esc, Ctrl+C, arrows, y/n, …). On a PC's browser, Enter sends and
+  Shift+Enter inserts a newline; on a phone, Enter inserts a newline and Send sends
 - **Pinch** zooms the terminal font (4–24px); **double-tap** returns to
   fit-to-width at the bottom. One finger pans.
 - **Swipe down** scrolls into the pane's history — older output sits above the
@@ -15,43 +33,19 @@
   short delay per step — the app repaints remotely.
 - While you read history, live updates pause; returning to the bottom (or
   double-tapping) resumes them.
-- In a chat (a Claude pane's or a Home's), scrolling up from the newest message shows a
-  **↓** at its bottom right, with a dot once new messages arrive; tapping it scrolls back to the
-  newest message, and the chat follows new ones again.
-- On a Home, a tap on a message (on a PC a right click, or the ↩ in its top-right corner) offers **Reply**: the
-  composer shows a line of that message (✕ cancels it), and what you send starts with it as a quote, so
-  the orchestrator knows what you answer. A reply shows that line on top of its bubble; tapping it
-  scrolls to the message. The same menu has **Copy** (the whole message), the only item on a dim `[yoicks]` line.
-  On a phone a long press selects words as anywhere else, to copy a part of a message.
-- An orchestrator posts one message per topic: two workers' reports, or two questions that have nothing to do
-  with each other, arrive as two messages even when it writes them in one turn, so a **Reply** quotes just the
-  one you answer. (Its bundled rules have it write a line of `---` between the topics, a blank line before
-  and after it, and the Home's chat shows each part as a message of its own, with its own Reply, Copy and
-  time. A `---` written that way is therefore never a horizontal rule in a Home's chat; `***` still draws
-  one inside a message.)
-- **■** on a Home (shown while it works) interrupts the turn and brings the message you just sent back into the
-  composer, with its reply line and images, so a slip of Enter or a typo is fixed and sent again. It is your last
-  message, when no turn has ended since you sent it (so nothing comes back for a turn a `[yoicks]` line began, unless you wrote into it). A draft already in the
-  composer stays: the message goes after it. In the chat the message it cut short says
-  `interrupted` after its time, in the time's own small dim letters (`08:53 · interrupted`), and the last thing the
-  orchestrator had said in reply to it `cut off`; their bubbles are a shade lighter, no more. Where no such message sits right over the cut (tools ran in between, or a `[yoicks]` line began the
-  turn), a dim `interrupted` line marks the place. The orchestrator still has the first message in its session, and
-  reads the second as its correction.
-- A Home's chat shows when each message was sent (your local time; the day too when it isn't today). The
-  time is the one Claude Code recorded in its transcript, so a reload or a restart keeps it.
-
 Tip: Claude Code's `"tui": "fullscreen"` setting is what prevents scrollback
 from accumulating. Remove it (default renderer) and restarted sessions build
 terminal scrollback, giving you the smooth local scrolling path everywhere.
 
-## Keybinding (optional) {#keybinding}
+## Closing finished panes {#auto-close}
 
+Built in, with no key to turn it off. Once a worker's agent exits and its shell is back in the
+foreground, the bridge closes the tab `yoicks agent start` (or the `agent_start` tool) opened for it
+(that tab's shell carries `YOICKS_WORKER=1`). It never closes a pane you opened. A worker started in a new worktree isn't closed this way either (herdr gives a new
+worktree no environment, so its shell has no mark), nor is the last pane of a linked worktree's
+workspace: `yoicks worktree remove` closes those with the worktree.
 
-```toml
-# ~/.config/herdr/config.toml
-[[keys.command]]
-key = "prefix+m"
-type = "plugin_action"
-command = "y011d4.yoicks.status"
-description = "yoicks bridge status"
-```
+A worker whose agent exits as the `agent_start` tool sends its first task (a startup prompt of the
+agent took the task's Enter, say) isn't closed either. That start fails: the tool's answer says so
+and carries the end of the screen the task went into, and the pane stays so you can see what the
+agent said.

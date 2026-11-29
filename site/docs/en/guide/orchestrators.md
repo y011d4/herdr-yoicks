@@ -21,7 +21,7 @@ it when the bridge starts and again each time it starts that orchestrator:
   orchestrator can't start background sessions. It holds no permissions (below). `.claude/settings.local.json`
   stays yours.
 
-The bridge runs the orchestrator in that directory as its own `claude -p` ([How a Home runs](./headless)), with
+The bridge runs the orchestrator in that directory as its own `claude -p` ([How a Home runs](./home)), with
 its env ([`env.json`](../reference/config#env-json)). Its Claude account is the `CLAUDE_CONFIG_DIR` that env sets, else the default account; a direnv
 `.envrc` over the directory doesn't change it. **Clear** (in its Home's **⋮**) starts it again in a fresh
 session, with the same account.
@@ -52,7 +52,7 @@ Nothing else of the directory can be read or changed there.
 - **Drafts and backups.** What you type is kept in the browser's storage on the device, where it
   has any, until it is saved: closing the sheet or losing the connection doesn't lose it, and what
   you type while a save is on its way stays too. Each save keeps the version it replaces in the
-  [state directory](../reference/built-in-vs-configured#state-dir) (`backups/local-<name>.md/`, the
+  [state directory](../reference/files#state-dir) (`backups/local-<name>.md/`, the
   newest 20).
 - **Limits.** UTF-8 text of at most 64 KB. A `local.md` that is a symbolic link (into your
   dotfiles, say) is neither shown nor saved: the sheet reads that one file and never what a link

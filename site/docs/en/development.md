@@ -27,6 +27,12 @@ YOICKS_DEV_BRIDGE=http://127.0.0.1:8390 npm run dev   # the web UI from source o
                                     # /api and /ws proxied to a running bridge; open ?token=<its token>
 ```
 
+> When you run the bridge directly for development (`./bin/yoicks run`),
+> `config.json` is only read if `HERDR_PLUGIN_CONFIG_DIR` points at the config dir
+> (`HERDR_PLUGIN_CONFIG_DIR="$(herdr plugin config-dir y011d4.yoicks)" ./bin/yoicks run`).
+> herdr sets that automatically for plugin actions and panes, so it "just works"
+> when launched through herdr.
+
 herdr never runs build commands for a linked plugin (not on `herdr plugin link`, nor on
 `herdr plugin update`, which skips linked plugins) — rebuild with `sh scripts/plugin-build.sh`
 after edits (and re-run `herdr plugin link` only when `herdr-plugin.toml` changed). It always
@@ -51,6 +57,63 @@ failure it starts the old binary again.
 Logs for the detached daemon go to `<state dir>/bridge.log`
 (`~/.local/state/herdr/plugins/y011d4.yoicks`, or `$HERDR_PLUGIN_STATE_DIR` inside plugin
 commands).
+
+## Checking Claude Code {#checking-claude-code}
+
+
+A Home relies on parts of Claude Code's `claude -p` stream that aren't
+documented: the init's keys, the interrupt, the permission tool, the transcript, the usage
+events. The live test checks them against the real `claude`, with haiku, a throwaway directory,
+your default account (no `CLAUDE_CONFIG_DIR`) and a fake herdr: one session and one resume, about
+six short turns. It prints a `PASS`/`FAIL` line per item and afterwards removes its own
+`~/.claude/projects/` entry. It is never built into the binary (the `claudelive` tag); CI only vets
+it.
+
+```bash
+go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/bridge
+```
+
+`scripts/claude-canary.sh` runs it periodically from the linked checkout and writes the result to
+`<state dir>/canary.json`. The bridge reads that file every minute. The
+state carries it as `claudeCheck` (Settings → Connection shows it), a failed check is a warning on each Home, the
+"not verified" version warning tells the last check's result, and each failed check notifies once
+(ntfy, the PC, the app). The script runs the test only when Claude Code's version differs from the last check's
+or that check is 24 hours old (`--force` runs it now). An hourly systemd user timer runs it:
+
+```bash
+sh scripts/claude-canary.sh install   # writes ~/.config/systemd/user/yoicks-claude-canary.{service,timer}
+systemctl --user daemon-reload && systemctl --user enable --now yoicks-claude-canary.timer
+```
+
+The script never enables the timer itself. Each check costs one short haiku session (tens of
+thousands of tokens, mostly cache), about once a day and once per Claude Code update: small, but
+part of your weekly quota. When that quota runs low, stop it with `"canary": false` in
+`config.json` or `systemctl --user disable --now yoicks-claude-canary.timer`.
+
+- **Built in:** the live test and [`scripts/claude-canary.sh`](./reference/files#checkout). The bridge shows the
+  last result (Settings → Connection), warns while it failed, and alerts once per failed check.
+- **Outside yoicks:** running it: an hourly [systemd user timer](./reference/files#systemd) that
+  `claude-canary.sh install` writes and you enable (the script itself checks only for a new Claude
+  Code version or after 24 hours; it needs `go` and the checkout).
+- **Turning it off:** `"canary": false` in `config.json` (the script reads it, not the bridge), or
+  disable the timer. See [Checking Claude Code](#checking-claude-code).
+
+## Developing yoicks {#developing}
+
+Only for work on yoicks's own repository; none of it affects a plugin you installed.
+
+| Behavior | Decided by | Where |
+|---|---|---|
+| CI | the repository | `.github/workflows/ci.yml` |
+| The e2e checks | the repository | `tools/e2e.ts`; CI runs Tier 1 on every PR and every push to main |
+| PR screenshots | the repository | `screenshots.yml` shoots main's and the PR's screens, `screenshots-publish.yml` compares them and sets the `screenshots` status |
+| Approving changed screenshots | the maintainer | ticking the box in the bot's comment on the PR; nothing else approves |
+| Which checks a merge into main needs | outside yoicks | GitHub's branch protection, a repository setting (here: `web`, `bridge`, `e2e` and `screenshots`) |
+| Deploying to the running bridge | the repository | `sh scripts/redeploy.sh main`, which waits for CI's run of that commit (through `gh`) ([Development](./development)) |
+| Running that deploy without a prompt in Claude Code | Claude Code settings | [the checkout's `.claude/settings.json`](./reference/files#checkout) allows exactly that command; a rollback still asks |
+| An orchestrator deploying after a merge | you | its `local.md` ([PR watch](./guide/home#pr-watch)) |
+| Git hooks | outside yoicks | [your clone's `.git/hooks`](./reference/files#checkout); the repository ships none |
+| Releases | the repository | `scripts/release.sh` ([Releasing](#releasing)) |
 
 ## Releasing {#releasing}
 

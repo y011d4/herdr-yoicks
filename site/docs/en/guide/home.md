@@ -1,0 +1,150 @@
+# The Home
+
+Every Home's orchestrator runs as the bridge's own `claude -p`, never as an agent in a herdr pane, and only on
+your Claude subscription: the bridge refuses API-key billing. **Start** on its Home starts it, resuming its
+session; then it runs until **Stop**, a bridge restart resumes it, and a crash restarts it (after a fourth within
+ten minutes it stays stopped, with a warning, until **Start** again).
+
+It has no herdr pane and no terminal: on the PC, open the same Home in a browser.
+
+## The chat {#chat}
+
+Its Home is its chat: messages go out also while it works, ■ on the
+"doing now" line interrupts it (and brings the message you just sent back into the composer, to fix and send again), its questions get an answer panel (which can wait: [Questions](#questions)), and its status bar (on a PC its top bar) shows its
+usage (`5h · 7d · fable · ctx`; then each per-model weekly limit the account has, by its model's name, as Fable's; a tap on it lists when each limit resets: the time left and the clock time; the limits stay across a bridge restart and a Clear until each resets), the model it runs on (a pick from
+Claude Code's `/model` list switches it between turns, or for its next start) and what went wrong (with
+**■ Interrupt** or **Clear** where one of them helps).
+
+- In a chat (a Claude pane's or a Home's), scrolling up from the newest message shows a
+  **↓** at its bottom right, with a dot once new messages arrive; tapping it scrolls back to the
+  newest message, and the chat follows new ones again.
+- On a Home, a tap on a message (on a PC a right click, or the ↩ in its top-right corner) offers **Reply**: the
+  composer shows a line of that message (✕ cancels it), and what you send starts with it as a quote, so
+  the orchestrator knows what you answer. A reply shows that line on top of its bubble; tapping it
+  scrolls to the message. The same menu has **Copy** (the whole message), the only item on a dim `[yoicks]` line.
+  On a phone a long press selects words as anywhere else, to copy a part of a message.
+- An orchestrator posts one message per topic: two workers' reports, or two questions that have nothing to do
+  with each other, arrive as two messages even when it writes them in one turn, so a **Reply** quotes just the
+  one you answer. (Its bundled rules have it write a line of `---` between the topics, a blank line before
+  and after it, and the Home's chat shows each part as a message of its own, with its own Reply, Copy and
+  time. A `---` written that way is therefore never a horizontal rule in a Home's chat; `***` still draws
+  one inside a message.)
+- **■** on a Home (shown while it works) interrupts the turn and brings the message you just sent back into the
+  composer, with its reply line and images, so a slip of Enter or a typo is fixed and sent again. It is your last
+  message, when no turn has ended since you sent it (so nothing comes back for a turn a `[yoicks]` line began, unless you wrote into it). A draft already in the
+  composer stays: the message goes after it. In the chat the message it cut short says
+  `interrupted` after its time, in the time's own small dim letters (`08:53 · interrupted`), and the last thing the
+  orchestrator had said in reply to it `cut off`; their bubbles are a shade lighter, no more. Where no such message sits right over the cut (tools ran in between, or a `[yoicks]` line began the
+  turn), a dim `interrupted` line marks the place. The orchestrator still has the first message in its session, and
+  reads the second as its correction.
+- A Home's chat shows when each message was sent (your local time; the day too when it isn't today). The
+  time is the one Claude Code recorded in its transcript, so a reload or a restart keeps it.
+
+## Compacting {#compact}
+
+**Compact…** in its **⋮** (a menu of its conversation, there only while it runs, with **Reload rules** (only while it runs on [`local.md`](./orchestrators#rules) from before the file changed), **Clear (fresh session)…** and **Stop…**; between turns; an optional focus says what the summary should keep) runs Claude Code's `/compact` in
+place: the session goes on from the summary, and the "doing now" line says `compacting…`, then `compacted: ctx 64% → 12%`.
+From 70% of the context in use, the ctx turns orange and a small orange dot marks the ⋮: a suggestion only (Claude Code compacts by itself near the
+limit). The chat marks where a compaction cut the conversation (`[yoicks] compacted`).
+
+## Questions {#questions}
+
+When the orchestrator asks you to choose, its Home shows an answer panel above the composer, and its
+turn waits there: the composer is locked, and whatever would wake it (a worker that finished, a merged
+PR, a to-do item you ticked off) waits behind the question. Answer it, press **Chat about this** to
+write about it instead, or leave it for later:
+
+- **Answer later** puts the question off. The orchestrator is told it is deferred (neither answered
+  nor refused): it goes on with whatever doesn't depend on the answer, and the composer is free again.
+  The question stays above the composer as a line (`⏳ Later: …`) and still counts in Needs you.
+- You needn't be there for that. When something wakes the orchestrator and its question has been
+  open for a minute or more, the bridge puts the question off for you, the same way: its news never
+  stands behind a question you aren't at. Within that first minute the news waits instead, so an
+  answer given right away spares the orchestrator a turn that went on without it. If you are at
+  the panel just then, it stays open as it is, and your answer still goes through.
+- Tap the line to answer whenever you like. The answer goes to the orchestrator as a message of
+  yours quoting the question (`> Question: …`, your answer under it), and it acts on it then.
+  **Dismiss** drops the question unanswered and tells the orchestrator no answer will come.
+- While another question is open, one put off waits as its line: answer the open one (or put it
+  off) first.
+
+Several questions asked at once come one at a time, a step for each above them (its short header, ticked once it has
+an answer): **Back**, or a tap on a step, returns to an earlier one to change its answer, and no answer is sent
+before the last question has its own.
+
+Questions put off stay across Stop and a bridge restart, as the session does; **Clear**, a fresh
+session, drops them.
+
+## Waking the orchestrator {#wakes}
+
+An orchestrator is woken by the bridge, with messages whose text is built in:
+
+- `[yoicks] <worker>: <from> → <to>` when a worker it prompted finishes or stops for an answer.
+  Several within 3 seconds come as one message. A turn the worker takes up on its own (a
+  background task, you in its pane) wakes it once that end has held for 10 seconds.
+- `[yoicks] <worker>: ready, task not sent` once a worker that was stopped at a question when it
+  started is ready for its task.
+- `[yoicks] <worker>: it never started on the text …` when a task told delivered turns out not to
+  have been taken up (herdr said so late) and Enter pressed again didn't start it either: its input
+  box is cleared, so the orchestrator can send it again.
+- `[yoicks] <worker>: no longer running` when a worker it prompted is gone in the middle of its
+  turn (it crashed, or its pane was closed).
+- `[yoicks] to-do done by the user: <text> (<worker>, <url>)` when you tick an item off its to-do
+  list (only while it runs).
+- `[yoicks] PR merged: <url> (<worker>); its to-do item is removed`, `PR closed without merging: …`
+  and `PR <url> can't be read …`, with the PR watch.
+- `[yoicks] deferred question dismissed by the user, no answer will come: <question>` when you
+  dismiss a question you had put off.
+- `[yoicks] restarted while you were working; check overview.` after a restart in the middle of a
+  turn.
+
+While the orchestrator's own question is open, these wait in the bridge. Once the question has been
+open for a minute, the bridge puts it off, as **Answer later** on the Home does, and delivers them
+([Questions](#questions)). Neither time can be configured.
+
+What it does when woken comes from `rules.md`, and from your `local.md`.
+
+## The to-do list {#todos}
+
+It also keeps a to-do list for you (its `todo` tool), under "Needs you" on its Home: what only you can do, such
+as a PR to merge, a login or a decision you still owe it, each reminded once when it comes due; a tap on one opens its menu. First the two that close it: **Mark done** ticks it off and tells the Home, which takes up what follows (a stopped Home isn't told), and **Dismiss** drops it undone: the Home is told it isn't needed, so it takes no next step from it and doesn't add it again unless you ask (a PR's item dismissed is no merge, and that PR isn't watched any more). Then **Snooze…** puts it off to later (in 1 hour, in 3 hours, this evening at 18:00, tomorrow at 09:00, or a day and time of your own; each preset shows the day and time it comes to, and before 05:00 "tomorrow morning" is that same morning's 09:00, as it is to someone still up): it waits under Later, out of the Needs you count, until then, and comes back with a reminder (the Home isn't told). Last, on a running Home, **Ask the orchestrator** quotes it (with its id) in the composer, to ask the orchestrator about it. A PR's link shows its repository and number (`herdr-yoicks#250 ↗`), any other link its host.
+
+- **Built in:** the `todo` tool, the list under **Needs you** on the Home, keeping it across Stop,
+  Clear and restarts ([in the state dir](../reference/files#state-dir)), one reminder when an item comes due, and
+  waking the orchestrator when you tick an item off (a stopped one isn't told).
+- **The bundled rules** say what goes on it: what only you can do, such as a PR to merge, a login or
+  a decision you owe; never a blocked worker or its own question (open or put off), which the Home shows anyway.
+- **Your `local.md`** can add to that.
+- **You** tick items off on the Home.
+
+### The PR watch {#pr-watch}
+
+- **On or off:** `config.json`'s `pr_watch` (for every Home), in the file or with its switch in the app's Settings. Off by default: then nothing goes
+  to GitHub.
+- **Built in:** looking up the github.com PR links on the to-do lists once a minute, removing a merged
+  or closed PR's item, and the wake messages above.
+- **Outside yoicks:** `gh`, on the bridge's PATH and logged in; the PR states are read with its login.
+- **After a merge:** the bundled rules have the worker deploy only if your `local.md` allows a
+  deploy in that repository (with the checks it names); otherwise the orchestrator just tells you
+  it is merged. Either way it then cleans up the worker. A deploy after a merge is always your rule,
+  never yoicks's.
+
+## On a phone and on a PC {#layout}
+
+Opening the app lands on an   orchestrator's **Home**: its chat with only the dialogue (tool calls hidden), a status bar of its
+Claude account's agents (those that need you, and counts of the rest), and a "doing now" line while
+it works. Orchestrators aren't listed among the agents. A tap on the counts lists those agents, blocked first,
+then working, done and idle (a tap on one opens its menu). A phone's top bar is a switcher between the
+Homes (`label`s, with their status and what waits on you there, then **+** for one more; it scrolls sideways when
+they don't fit), over the Home's status bar. With none configured there is still one Home, named `default`, on
+the default Claude account: a first open of the app shows it, stopped, with a line on what a Home is and
+**Start**. On a PC a rail at the left lists the Homes instead, each with what waits on you there (a count)
+and its agents' counts (working, done, idle, each shown, a zero dimmed); a click opens the Home. Under them **Other** lists the agents no Home's
+account has, blocked first (a click on one opens its menu, **Open in herdr** first); a phone has their notifications. A Home's top bar is its own: its name and status, then what a phone has at its status bar's right (its
+usage and model, and, while it runs, **⋮**: **Compact…**, **Reload rules**, **Clear (fresh session)…**, **Stop…**). From 1280px wide a panel at the Home's right lists what needs you there (its
+question, its blocked agents, its to-do list) and its other agents; narrower, its status bar
+keeps Needs you and the counts. The app reopens the Home used last (`#/home/<name>`), else the first running, else the
+first configured; an agent opened from a notification while the app was closed closes to that Home.
+
+A phone's switcher button for each Home (and its row in the PC's left rail) counts what waits on you there. On a PC from 1280px wide the Home's panel, beside its chat, lists it in place of the
+Home's Needs you (its blocked agents, its question, its to-do list), then its other agents.

@@ -26,6 +26,11 @@ YOICKS_DEV_BRIDGE=http://127.0.0.1:8390 npm run dev   # ソースの web UI を 
                                     # /api と /ws は動いているブリッジへ中継。?token=<そのトークン> で開く
 ```
 
+> 開発用に bridge を直接実行する場合 (`./bin/yoicks run`)、`config.json` が読み込まれるのは
+> `HERDR_PLUGIN_CONFIG_DIR` が config ディレクトリを指しているときだけです
+> (`HERDR_PLUGIN_CONFIG_DIR="$(herdr plugin config-dir y011d4.yoicks)" ./bin/yoicks run`)。herdr はプラグインの
+> アクションやペインに対してこれを自動設定するため、herdr 経由で起動する分にはそのまま動作します。
+
 herdr は link したプラグインの build コマンドを実行**しません** (`herdr plugin link` でも、link したものを
 飛ばす `herdr plugin update` でも) — 編集後は `sh scripts/plugin-build.sh` で再ビルドしてください
 (`herdr plugin link` の再実行は `herdr-plugin.toml` を変更したときだけ)。これは常にチェックアウトをそのまま
@@ -48,6 +53,61 @@ stop の後に失敗したときは、元のバイナリを起動し直します
 
 デタッチしたデーモンのログは `<state dir>/bridge.log` に出力されます
 (`~/.local/state/herdr/plugins/y011d4.yoicks`、プラグインコマンド内では `$HERDR_PLUGIN_STATE_DIR`)。
+
+## Claude Code の確認 {#checking-claude-code}
+
+
+Home は、Claude Code の `claude -p` のストリームのうち、ドキュメントにない部分に頼っています。
+init のキー、中断、権限のツール、transcript、使用量のイベントです。
+ライブテストは、本物の `claude` を相手にこれらを確かめます。
+haiku、使い捨てのディレクトリ、既定のアカウント (`CLAUDE_CONFIG_DIR` なし)、偽の herdr を使い、セッション 1 つと再開 1 回で、短いターンを 6 回ほど行います。
+項目ごとに `PASS`/`FAIL` の行を表示し、終わると自分の `~/.claude/projects/` のエントリを消します。
+このテストがバイナリに入ることはありません (`claudelive` タグ)。CI では vet だけを行います。
+
+```bash
+go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/bridge
+```
+
+`scripts/claude-canary.sh` は、link したチェックアウトからこのテストを定期的に実行し、結果を `<state dir>/canary.json` に書きます。
+ブリッジは、このファイルを毎分読みます。
+結果は state の `claudeCheck` に入ります (Settings の Connection にも出ます)。
+確認が失敗すると、Home それぞれに警告が出ます。
+"not verified" という版の警告は、最後の確認の結果も伝えます。
+失敗した確認は、それぞれ一度だけ通知されます (ntfy、PC、アプリ)。
+スクリプトがテストを実行するのは、Claude Code の版が最後の確認のときと違うときか、その確認から 24 時間たったときだけです (`--force` を付けるとすぐに実行します)。
+1 時間ごとの systemd のユーザータイマーがスクリプトを実行します:
+
+```bash
+sh scripts/claude-canary.sh install   # writes ~/.config/systemd/user/yoicks-claude-canary.{service,timer}
+systemctl --user daemon-reload && systemctl --user enable --now yoicks-claude-canary.timer
+```
+
+スクリプトがタイマーを自分で有効にすることはありません。
+確認 1 回には haiku の短いセッション 1 つを使います (数万トークンで、ほとんどはキャッシュ)。
+1 日に 1 回ほどと、Claude Code の更新ごとに 1 回です。
+少ない量ですが、週ごとの利用枠の一部を使います。
+利用枠が残り少ないときは、`config.json` の `"canary": false` か `systemctl --user disable --now yoicks-claude-canary.timer` で止めてください。
+
+- **組み込み:** 実際の Claude Code での確認と [`scripts/claude-canary.sh`](./reference/files#checkout)。ブリッジは最後の結果を表示し (Settings の Connection)、失敗している間は警告し、失敗した確認ごとに 1 回知らせます。
+- **yoicks の外:** 実行するのは、`claude-canary.sh install` が書き、あなたが有効にする 1 時間ごとの [systemd のユーザータイマー](./reference/files#systemd)です (スクリプト自体は、Claude Code の版が変わったときか 24 時間たったときだけ確かめます。`go` とチェックアウトが要ります)。
+- **止めるには:** `config.json` に `"canary": false` (読むのはスクリプトで、ブリッジではありません)、またはタイマーを無効にします。[Claude Code の確認](#checking-claude-code)を参照してください。
+
+## yoicks の開発 {#developing}
+
+yoicks 自身のリポジトリで作業するときだけのものです。インストールしたプラグインには関係しません。
+
+| ふるまい | 決めるもの | 場所 |
+|---|---|---|
+| CI | リポジトリ | `.github/workflows/ci.yml` |
+| e2e のチェック | リポジトリ | `tools/e2e.ts`。CI は Tier 1 を PR ごとと main への push ごとに実行します |
+| PR のスクリーンショット | リポジトリ | `screenshots.yml` が main と PR の画面を撮り、`screenshots-publish.yml` が比べて `screenshots` のステータスを付けます |
+| 変わったスクリーンショットの承認 | メンテナー | PR のボットのコメントのチェックボックスに印を付けること。ほかに承認する方法はありません |
+| main へのマージに必要なチェック | yoicks の外 | GitHub のブランチ保護 (リポジトリの設定。ここでは `web`、`bridge`、`e2e`、`screenshots`) |
+| 動いているブリッジへのデプロイ | リポジトリ | `sh scripts/redeploy.sh main`。そのコミットの CI の実行が通るまで (`gh` で) 待ちます ([開発](./development)) |
+| Claude Code で確認なしにそのデプロイを実行できること | Claude Code の設定 | [チェックアウトの `.claude/settings.json`](./reference/files#checkout) がそのコマンドだけを許可しています。ロールバックは確認します |
+| orchestrator がマージのあとにデプロイすること | あなた | その `local.md` ([PR watch](./guide/home#pr-watch)) |
+| git のフック | yoicks の外 | [クローンの `.git/hooks`](./reference/files#checkout) にあるものはあなた自身のものです。リポジトリには含まれません |
+| リリース | リポジトリ | `scripts/release.sh` ([リリース](#releasing)) |
 
 ## リリース {#releasing}
 

@@ -61,3 +61,18 @@ off; front it with a reverse proxy if you want them.
 
 Whichever you pick, open `<public_url>/?token=<token>` on the phone (the connect QR
 pane builds exactly this link) and use Chrome's "Add to Home screen".
+
+## Notifications {#notifications}
+
+Live updates over WebSocket (sub-second); OS notifications (Settings) when an
+agent becomes blocked or done while the app is in the background — tap to jump
+to the pane
+
+| Where | What | Decided by |
+|---|---|---|
+| The phone's OS notifications | an agent's or a Home's blocked or done, a Home's warnings and due to-dos, a failed Claude Code check, while the app is in the background | Settings → **Enable notifications**, on each device, and the browser's permission |
+| [ntfy](https://ntfy.sh) | the same | `config.json`'s `notify_url` (unset: nothing is sent) |
+| The PC (herdr's notification) | a Home's blocked or done, its warnings and due to-dos, a failed Claude Code check | built in; none for agents in panes |
+| The app's toasts | the results of what you did | built in |
+
+To be told while the app is closed, set `notify_url` (ntfy).

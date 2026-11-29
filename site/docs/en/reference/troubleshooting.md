@@ -1,18 +1,4 @@
-# Compatibility and troubleshooting
-
-## Compatibility {#compatibility}
-
-
-| | Status |
-| --- | --- |
-| Linux amd64 | Supported, used daily |
-| Linux arm64 | Supported: CI runs the tests (including a bridge against a fake herdr) on arm64; not yet run against a real herdr |
-| macOS arm64 / amd64 | Experimental: both are built; CI runs the unit tests on arm64 only. Not yet run against a real herdr; see [Known limitations](#known-limitations) |
-| herdr | 0.9.5 (socket protocol 22) verified. With another protocol the bridge logs a warning in `bridge.log`, and `status` shows it |
-| Claude Code | 2.1.322 verified: the Homes' `claude -p` stream ([Checking Claude Code](../guide/headless#checking-claude-code)) and the chat view's transcript format |
-
-Windows isn't supported (herdr doesn't run there). The binaries are statically linked
-(`CGO_ENABLED=0`), so any Linux distribution works, glibc or musl.
+# Troubleshooting
 
 ## Known limitations {#known-limitations}
 
@@ -29,7 +15,7 @@ Windows isn't supported (herdr doesn't run there). The binaries are statically l
   `~/.config/claude/<name>/projects`. On Linux, an agent with any other `CLAUDE_CONFIG_DIR` is
   found through its process environment; on macOS it isn't, and its pane keeps the terminal view.
 
-## Troubleshooting {#troubleshooting}
+## What to check {#what-to-check}
 
 
 - `curl -s http://127.0.0.1:8390/healthz` should answer `{"ok":true,"herdrConnected":true}`. No
