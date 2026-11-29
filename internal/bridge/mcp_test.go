@@ -540,7 +540,7 @@ func TestHeadlessRulesSections(t *testing.T) {
 	// the new one at its start, checked live with Claude Code 2.1.322)
 	rules, _ := os.ReadFile(filepath.Join("..", "..", "orchestrator", "rules.md"))
 	hl := rulesFor(string(rules), false)
-	if !strings.Contains(hl, "agent_prompt") || strings.Contains(hl, "{{yoicks}}") || strings.Contains(hl, "<!--") {
+	if !strings.Contains(hl, "agent_prompt") || strings.Contains(hl, "{{yoicks}}") || strings.Contains(hl, "pr-watch -->") {
 		t.Error("rulesFor's sections")
 	}
 	// a PR not ready to merge leaves the to-do list until it is (every Home, pr_watch or not)
@@ -549,7 +549,7 @@ func TestHeadlessRulesSections(t *testing.T) {
 	}
 	// the PR watch's parts: only for a Home with pr_watch
 	pr := orchestratorFiles(OrchestratorDef{Name: "p", PRWatch: true}, string(rules))["rules.md"]
-	if strings.Contains(hl, "[yoicks] PR") || !strings.Contains(pr, "`[yoicks] PR merged: <url>") || strings.Contains(pr, "<!--") || len(pr) <= len(hl) {
+	if strings.Contains(hl, "[yoicks] PR") || !strings.Contains(pr, "`[yoicks] PR merged: <url>") || strings.Contains(pr, "pr-watch -->") || len(pr) <= len(hl) {
 		t.Error("rulesFor's pr-watch sections")
 	}
 }

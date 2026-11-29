@@ -2467,6 +2467,31 @@ async function h14(c: Ctx) {
   }
 }
 
+/** H15: what a reply suggests sending next. 'suggest' (the fake's reply ends with a hidden block of two) shows them over
+ *  the composer, never the block in the chat; a pencil puts one into the composer; a tap on the other sends it as written
+ *  (the transcript's user line is just it), and the row goes while the composer keeps what the pencil put there. */
+async function h15(c: Ctx) {
+  const { pg } = c;
+  await hlHome(c, 'wc-h1');
+  const chips = `[...document.querySelectorAll('#composer-suggestions [data-suggestion]')].map((e) => e.dataset.suggestion).join('|')`;
+  const chip = (s: string, action: string) => `document.querySelector('#composer-suggestions [data-suggestion=${js(s)}] [data-action=suggestion-${action}]')`;
+  try {
+    await compose(c, 'suggest');
+    const shown = await pg.until(`${chips} === 'merge it|not yet' && ${CHAT}.includes('echo: suggest') && !${CHAT}.includes('<!--')`, 5000);
+    await pg.tapEl(chip('not yet', 'edit'));
+    const edit = await pg.until(`document.getElementById('pane-input').value === 'not yet' && ${chips} === 'merge it|not yet'`, 3000);
+    const mark = await hlMark(c, 'wc-h1');
+    await pg.tapEl(chip('merge it', 'send'));
+    const sent = await waitFn(async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'user' && i.text === 'merge it'), 5000, 200);
+    const gone = await pg.until(`!document.getElementById('composer-suggestions') && document.getElementById('pane-input').value === 'not yet'`, 3000);
+    result(c, !shown.timeout && !edit.timeout && !sent.timeout && !gone.timeout, 'H15', `shown=${ms(shown)},edit=${ms(edit)},sent=${sent.timeout ? 'timeout' : 'ok'},gone=${ms(gone)}`,
+      "'suggest' on wc-h1: 'merge it' and 'not yet' over the composer within 5s, the reply in the chat without its block; not yet's pencil puts it into the composer " +
+        "within 3s; a tap on merge it sends just that (the transcript) within 5s, and the row goes within 3s with the composer's text kept");
+  } finally { // no draft left for the next check
+    await pg.ev(`(() => { const t = document.getElementById('pane-input'); if (t) { t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); } })()`);
+  }
+}
+
 /** H7: the preview restarts: wc-h1 comes back on the same session, its chat still there. */
 async function h7(c: Ctx) {
   const { pg } = c;
@@ -3024,6 +3049,7 @@ const ITEMS: Item[] = [
   { id: 'H9', tier: 1, needs: ['hl'], run: h9 },
   { id: 'H11', tier: 1, needs: ['hl'], run: h11 },
   { id: 'H14', tier: 1, needs: ['hl'], run: h14 },
+  { id: 'H15', tier: 1, needs: ['hl'], run: h15 },
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
   { id: 'S2', tier: 1, needs: ['hl'], run: s2 }, // after H7: it restarts the preview too, twice
   { id: 'S3', tier: 1, run: s3 },

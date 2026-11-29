@@ -1501,6 +1501,61 @@ describe('the repository a Home\'s message is about', () => {
   });
 });
 
+describe("what a Home's latest reply suggests sending next", () => {
+  const input = () => $<HTMLTextAreaElement>('#pane-input');
+  const key = draftKey('hl:pilot', 'pilot');
+  const reply = { kind: 'assistant' as const, text: 'PR #7 is ready.\n\n<!-- suggest\nマージした\nnot yet\n-->', sidechain: false, ts: null };
+  const chat = (items: unknown[]): Promise<void> => answer('/transcript', { ...transcript[0], items });
+  const chips = () => [...container.querySelectorAll<HTMLElement>('#composer-suggestions [data-suggestion]')].map((e) => e.dataset.suggestion);
+  const chip = (s: string, action: 'send' | 'edit') => $<HTMLButtonElement>(`#composer-suggestions [data-suggestion="${s}"] [data-action=suggestion-${action}]`);
+
+  it('shows them over the composer, never in the chat; a tap sends one as written, after the quote and repository, and they go; the draft stays', async () => {
+    await home(withPilot(idle));
+    await chat([reply]);
+    assert.deepEqual(chips(), ['マージした', 'not yet']);
+    assert.equal($('#chat-log .chat-assistant .chat-md').textContent, 'PR #7 is ready.');
+    await type(input(), 'a draft');
+    await fire(() => { setQuote(key, '> To-do: review it (id t1)'); setRepo(key, '/home/u/site'); });
+    await fire(() => chip('マージした', 'send').click());
+    assert.deepEqual(posts('send'), [{ text: '> To-do: review it (id t1)\n\n> Repository: /home/u/site\n\nマージした' }]);
+    assert.ok(chip('not yet', 'send').disabled, 'one at a time');
+    await answer('POST /api/orchestrators/pilot/send', { ok: true });
+    assert.ok(container.querySelector('#composer-suggestions') === null, 'gone once sent');
+    assert.deepEqual([input().value, getQuote(key), getRepo(key)], ['a draft', '', '']);
+  });
+
+  it('the pencil puts one into the composer after the draft, to change first; a message sent from there takes them away', async () => {
+    await home(withPilot(idle));
+    await chat([reply]);
+    await type(input(), 'first');
+    await fire(() => chip('not yet', 'edit').click());
+    assert.equal(input().value, 'first\n\nnot yet');
+    assert.ok(document.activeElement === input(), 'focused, to change it');
+    assert.deepEqual(chips(), ['マージした', 'not yet'], 'still offered');
+    await fire(() => $('#btn-send-enter').click());
+    await answer('POST /api/orchestrators/pilot/send', { ok: true });
+    assert.deepEqual(chips(), []);
+  });
+
+  it('none once anything followed the reply, none while its question is open; a send that failed keeps them', async () => {
+    await home(withPilot(idle));
+    await chat([reply, { kind: 'user', text: '[yoicks] w-a: working → done', sidechain: false, ts: null }]);
+    assert.deepEqual(chips(), []);
+    await unmount();
+    await home(withPilot()); // its question open
+    await chat([reply]);
+    assert.deepEqual(chips(), []);
+    await unmount();
+    await home(withPilot(idle));
+    await chat([reply]);
+    await fire(() => chip('not yet', 'send').click());
+    await answer('POST /api/orchestrators/pilot/send', { error: { code: 'error', message: 'down' } }, 500);
+    assert.deepEqual(chips(), ['マージした', 'not yet']);
+    assert.ok(!chip('not yet', 'send').disabled);
+    assert.ok(getToasts().some((t) => t.title === 'Send failed'));
+  });
+});
+
 describe('around a headless orchestrator', () => {
   it('compactLine says what it knows', () => {
     assert.equal(compactLine({ state: 'done', from: 64.2, to: 12.5, error: '' }), 'compacted: ctx 64% → 13%');
