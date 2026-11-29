@@ -546,8 +546,10 @@ describe('Home', () => {
     assert.ok(document.activeElement === ta(), 'in the composer, to type the question');
     row.focus();
     await fire(() => row.click());
-    await fire(() => $('[data-agent-more="p3"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    assert.ok(!container.querySelector('[data-agent-more="p3"]'), 'Escape closes it');
+    await fire(() => $('[data-agent-more="p3"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
+    assert.ok(document.activeElement === $('[data-agent-more="p3"] [data-action="herdr"]'), 'the focus in the menu');
+    await fire(() => row.click()); // not Escape: Mantine's puts the focus back whatever the menu was told
+    assert.ok(!container.querySelector('[data-agent-more="p3"]'), 'a click on the row closes it');
     await later();
     assert.ok(document.activeElement === row, 'back on the row');
   });
