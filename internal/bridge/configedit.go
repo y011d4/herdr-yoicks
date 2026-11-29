@@ -16,8 +16,8 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
-	"regexp"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -186,29 +186,29 @@ func envEditError(name string, value *string) string {
 	return ""
 }
 
-// a launch profile's name as the app sets it: a word for `--profile` and agent_start (parseLaunchProfiles skips
-// constructor and prototype)
-var profileNameRE = regexp.MustCompile(`^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$`)
-
 const maxArgs = 64
 
 // profileEditError is why a launch profile's change can't be saved ("" = it can). No program is refused: the token
 // already reaches a shell (a pane's input), so what a profile runs is the user's to choose. What is checked keeps the
-// entry one the bridge reads: argv[0] is herdr's agent kind, one word.
+// entry one the bridge reads, under whatever name the file gives it (the app's form asks a word of a new one): argv[0]
+// is herdr's agent kind, one word, and each argument a line of its own, not empty (a JSON null in the list decodes to
+// an empty one, and the form makes none).
 func profileEditError(name string, argv *[]string) string {
 	switch {
-	case argv == nil && name != "" && len(name) <= maxEnvName && printable(name): // whatever the file named it
+	case len(name) > maxEnvName || !printable(name):
+		return fmt.Sprintf("a profile's name: one line, at most %d bytes", maxEnvName)
+	case argv == nil: // taken out, whatever the file named it
 		return ""
-	case !profileNameRE.MatchString(name) || name == "constructor" || name == "prototype":
-		return "a profile's name: letters, digits, ., - and _ (at most 32)"
+	case name == "" || name == "__proto__" || name == "constructor" || name == "prototype": // parseLaunchProfiles skips these
+		return "a profile's name: " + strconv.Quote(name) + " is never read"
 	case len(*argv) == 0 || len(*argv) > maxArgs:
 		return fmt.Sprintf("%s: a command, at most %d arguments", name, maxArgs)
-	case (*argv)[0] == "" || strings.ContainsFunc((*argv)[0], unicode.IsSpace):
+	case strings.ContainsFunc((*argv)[0], unicode.IsSpace):
 		return name + ": its first argument is the program, one word (claude, codex…)"
 	}
 	for _, a := range *argv {
-		if len(a) > maxEnvValue || !printable(a) {
-			return fmt.Sprintf("%s: each argument on one line, at most %d bytes", name, maxEnvValue)
+		if a == "" || len(a) > maxEnvValue || !printable(a) {
+			return fmt.Sprintf("%s: each argument on one line, not empty, at most %d bytes", name, maxEnvValue)
 		}
 	}
 	return ""

@@ -119,8 +119,8 @@ Home ごとの項目は、その Home にあります。Home の **⋮** の **H
 - **public URL** (`public_url`): Settings の行の **Edit** で変えます。**Connect phone** の QR が指す先で、トークンはそこへ送られます。
   http(s) のアドレスだけを受け付け、PC への通知には新しいアドレスが出ます。
 - **起動プロファイル** (`launch_profiles`): Settings で、プロファイルの行の **Edit** からコマンドを変えます。
-  引数は 1 行に 1 つで、最初の行がプログラムです (`claude`、`codex`…)。**Add a profile** で追加します。
-  自分で足したものは名前を変えたり取り除いたり (**Take out…**) でき、変えた組み込みのものは元に戻せます (**Put back as built in…**)。
+  引数は 1 行に 1 つで、最初の行がプログラムです (`claude`、`codex`…)。**Add a profile** で追加します (名前は Home と同じく、あとから変えられません)。
+  自分で足したものは取り除けて (**Take out…**)、ファイルで変えた組み込みのものは元に戻せます (**Put back as built in…**)。
   yoicks はどのプログラムも断りません (アプリに届く人は、もともとペインで何でも実行できます)。herdr は自分の対応するエージェントの種類を起動します
   (`herdr agent start --help`)。ブリッジの再起動で反映されます。
 

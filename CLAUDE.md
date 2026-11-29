@@ -73,7 +73,8 @@ All in `internal/bridge/` (one package):
   the token is the boundary, and it already reaches a shell): a value goes in and no answer, log line or notification
   has it (`notes` names the variables). `launchProfiles` is the changes to `launch_profiles` by name, as `env`'s (an argv
   sets one, its entry's other keys kept; null takes it out, a built-in one its own again): no program is refused
-  (`profileEditError` keeps only an entry the bridge reads: a slug of a name, argv[0] one word, one line per argument).
+  (`profileEditError` keeps only an entry the bridge reads, under any name the file may have: argv[0] one word, one
+  line per argument, none empty; `builtin` in the view is a built-in one the file doesn't set).
   The file is edited as it is (`jsonObject`: an object's members in their written order, each value kept as written), so
   what the form doesn't know stays where it was: other keys, an entry's other env (whose values never leave the bridge),
   entries the bridge ignores (after the Homes), the order of everything; then re-indented and saved through `saveText`
@@ -153,7 +154,8 @@ All in `internal/bridge/` (one package):
   scrolls the whole sheet under a sticky header, and what is scrolled into view, a focused field or a part a shot asks
   for, then lands beneath it; e2e's S2 checks the banner. The PR watch's and the periodic check's switches save at once,
   the public URL from a field under its row (`PublicUrl`), a launch profile's command from one under its (`LaunchProfiles`:
-  one argument per line, no quoting; Add a profile; one of the file's renamed or taken out, a built-in one put back);
+  one argument per line as typed, no quoting; Add a profile, its name then fixed; one of the file's taken out, a built-in
+  one put back; a save over the rev its editor opened on);
   ntfy and the address are read only. `ui/Config.tsx` is config.json for both places
   that show it, Settings and a Home's settings: `useConfig` reads it as it mounts, again when state `configStale` changes
   or the app's own link (`store.wsConnected`) comes back, and after each save; `save` is `PATCH /api/config` over a rev (a

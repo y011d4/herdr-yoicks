@@ -103,6 +103,7 @@ export interface ConfigResponse {
   prWatch: boolean;
   canary: boolean;
   orchestrators: ConfigHome[];
+  /** builtin: one of the built-in three that config.json doesn't set */
   launchProfiles: { name: string; argv: string[]; builtin: boolean }[];
 }
 

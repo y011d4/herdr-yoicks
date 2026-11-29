@@ -288,9 +288,10 @@ describe('Settings', () => {
         await unmount();
       });
 
-      it('a launch profile\'s command is changed under its row, one argument per line; one more is added, one of the file\'s renamed, a built-in one put back', async () => {
+      it('a launch profile\'s command is changed under its row, one argument per line as typed; one more is added, one of the file\'s taken out, a built-in one put back', async () => {
         await open();
         const ed = (n: string) => `[data-profile-editor="${n}"]`;
+        const add = '[data-profile-new]';
         const tap = (sel: string) => fire(() => $(sel).click());
         const type = (sel: string, text: string): Promise<void> => fire(() => {
           const el = $<HTMLInputElement | HTMLTextAreaElement>(sel);
@@ -298,20 +299,31 @@ describe('Settings', () => {
           el.dispatchEvent(new Event('input', { bubbles: true }));
         });
         const reread = (launchProfiles: ConfigResponse['launchProfiles'], rev: string) => answer('GET /api/config', { ...recorded, rev, launchProfiles });
-        // a built-in one: its command alone, its name stays
+        // a built-in one: its command alone (no name field: a name stays)
         await tap('[data-profile="claude"] [data-action=profile-edit]');
         assert.ok(!$(`${ed('claude')} [data-field=profile-name]`) && $<HTMLTextAreaElement>(`${ed('claude')} [data-field=profile-argv]`).value === 'claude');
         assert.equal($(`${ed('claude')} [data-action=profile-remove]`), null, 'nothing to put back yet');
-        await type(`${ed('claude')} [data-field=profile-argv]`, 'claude --model sonnet');
-        await tap(`${ed('claude')} [data-action=profile-save]`);
-        assert.match($(ed('claude')).textContent!, /The program alone on the first line/);
+        // the file moves on meanwhile: the save still goes over the file the editor opened on
+        await fire(() => setAppState(withStale(['pr_watch'])));
+        await answer('GET /api/config', { ...recorded, rev: 'r1' });
+        for (const [text, why] of [['claude --model sonnet', /The program alone on the first line/], ['claude\n\n--model\nsonnet', /no empty line between them/]] as const) {
+          await type(`${ed('claude')} [data-field=profile-argv]`, text);
+          await tap(`${ed('claude')} [data-action=profile-save]`);
+          assert.match($(ed('claude')).textContent!, why);
+        }
         assert.equal(patches().length, 0, 'refused here: nothing sent');
-        await type(`${ed('claude')} [data-field=profile-argv]`, ' claude\n\n--model \nsonnet\n');
+        await type(`${ed('claude')} [data-field=profile-argv]`, 'claude\n--model\n sonnet \n\n');
         await tap(`${ed('claude')} [data-action=profile-save]`);
-        assert.deepEqual(patches(), [{ baseRev: recorded.rev, launchProfiles: { claude: ['claude', '--model', 'sonnet'] } }]);
-        await answer('PATCH /api/config', { ok: true, rev: 'r2', restartNeeded: ['launch_profiles'] });
-        const changed = [{ name: 'claude', argv: ['claude', '--model', 'sonnet'], builtin: false }, recorded.launchProfiles[1]];
-        await reread(changed, 'r2');
+        assert.deepEqual(patches(), [{ baseRev: recorded.rev, launchProfiles: { claude: ['claude', '--model', ' sonnet '] } }], 'as typed, the empty lines at the end aside');
+        await answer('PATCH /api/config', { error: { code: 'conflict', message: 'config.json changed on disk since it was read' } }, 409);
+        await reread(recorded.launchProfiles, 'r2');
+        assert.ok(!container.querySelector('[data-profile-editor]'), 'shown again: the change is to make again');
+        await tap('[data-profile="claude"] [data-action=profile-edit]');
+        await type(`${ed('claude')} [data-field=profile-argv]`, 'claude\n--model\nsonnet');
+        await tap(`${ed('claude')} [data-action=profile-save]`);
+        assert.deepEqual(patches()[1], { baseRev: 'r2', launchProfiles: { claude: ['claude', '--model', 'sonnet'] } });
+        await answer('PATCH /api/config', { ok: true, rev: 'r3', restartNeeded: ['launch_profiles'] });
+        await reread([{ name: 'claude', argv: ['claude', '--model', 'sonnet'], builtin: false }, recorded.launchProfiles[1]], 'r3');
         assert.ok(!container.querySelector('[data-profile-editor]') && value(container, 'claude') === 'claude --model sonnet');
         // …put back, after a word
         await tap('[data-profile="claude"] [data-action=profile-edit]');
@@ -319,33 +331,34 @@ describe('Settings', () => {
         await tap(`${ed('claude')} [data-action=profile-remove]`);
         assert.match(document.body.textContent!, /Put claude back as built in\?/);
         await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
-        assert.deepEqual(patches()[1], { baseRev: 'r2', launchProfiles: { claude: null } });
-        await answer('PATCH /api/config', { ok: true, rev: 'r3', restartNeeded: ['launch_profiles'] });
-        await reread(recorded.launchProfiles, 'r3');
-        // one of the file's, renamed: the old name out, the new one in; what the bridge refuses shows in the editor
-        await tap('[data-profile="claude-sonnet"] [data-action=profile-edit]');
-        assert.equal($<HTMLInputElement>(`${ed('claude-sonnet')} [data-field=profile-name]`).value, 'claude-sonnet');
-        await type(`${ed('claude-sonnet')} [data-field=profile-name]`, 'sonnet');
-        await tap(`${ed('claude-sonnet')} [data-action=profile-save]`);
-        assert.deepEqual(patches()[2], { baseRev: 'r3', launchProfiles: { 'claude-sonnet': null, sonnet: ['claude', '--model', 'sonnet'] } });
-        await answer('PATCH /api/config', { error: { code: 'invalid_params', message: 'launchProfiles: sonnet: …' } }, 400);
-        assert.match($(`${ed('claude-sonnet')} [data-field=profile-error]`).textContent!, /launchProfiles: sonnet/);
-        await tap(`${ed('claude-sonnet')} [data-action=profile-cancel]`);
-        // one more: a name that is taken or no word is refused here; any program will do
-        await tap('[data-action=profile-add]');
-        await type(`${ed('')} [data-field=profile-name]`, 'claude');
-        await type(`${ed('')} [data-field=profile-argv]`, 'gemini\n--yolo');
-        await tap(`${ed('')} [data-action=profile-save]`);
-        assert.match($(ed('')).textContent!, /There is a profile of that name/);
-        await type(`${ed('')} [data-field=profile-name]`, 'my tool');
-        await tap(`${ed('')} [data-action=profile-save]`);
-        assert.match($(ed('')).textContent!, /Letters, digits/);
-        await type(`${ed('')} [data-field=profile-name]`, 'my-tool');
-        await tap(`${ed('')} [data-action=profile-save]`);
-        assert.deepEqual(patches()[3], { baseRev: 'r3', launchProfiles: { 'my-tool': ['gemini', '--yolo'] } });
+        assert.deepEqual(patches()[2], { baseRev: 'r3', launchProfiles: { claude: null } });
         await answer('PATCH /api/config', { ok: true, rev: 'r4', restartNeeded: ['launch_profiles'] });
-        await reread([...recorded.launchProfiles, { name: 'my-tool', argv: ['gemini', '--yolo'], builtin: false }], 'r4');
-        assert.ok(!container.querySelector('[data-profile-editor]') && value(container, 'my-tool') === 'gemini --yolo');
+        await reread(recorded.launchProfiles, 'r4');
+        // one of the file's: Take out…; what the bridge refuses shows in the editor
+        await tap('[data-profile="claude-sonnet"] [data-action=profile-edit]');
+        assert.equal($(`${ed('claude-sonnet')} [data-field=profile-name]`), null);
+        await tap(`${ed('claude-sonnet')} [data-action=profile-remove]`);
+        assert.match(document.body.textContent!, /Take claude-sonnet out of config\.json\?/);
+        await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
+        assert.deepEqual(patches()[3], { baseRev: 'r4', launchProfiles: { 'claude-sonnet': null } });
+        await answer('PATCH /api/config', { error: { code: 'not_editable', message: 'config.json isn\'t a regular file' } }, 409);
+        assert.match($(`${ed('claude-sonnet')} [data-field=profile-error]`).textContent!, /isn't a regular file/);
+        await tap(`${ed('claude-sonnet')} [data-action=profile-cancel]`);
+        // one more: a name that is taken or no word is refused here; the bridge refuses no program
+        await tap('[data-action=profile-add]');
+        await type(`${add} [data-field=profile-name]`, 'claude');
+        await type(`${add} [data-field=profile-argv]`, 'gemini\n--yolo');
+        await tap(`${add} [data-action=profile-save]`);
+        assert.match($(add).textContent!, /There is a profile of that name/);
+        await type(`${add} [data-field=profile-name]`, 'my tool');
+        await tap(`${add} [data-action=profile-save]`);
+        assert.match($(add).textContent!, /Letters, digits/);
+        await type(`${add} [data-field=profile-name]`, 'my-tool');
+        await tap(`${add} [data-action=profile-save]`);
+        assert.deepEqual(patches()[4], { baseRev: 'r4', launchProfiles: { 'my-tool': ['gemini', '--yolo'] } });
+        await answer('PATCH /api/config', { ok: true, rev: 'r5', restartNeeded: ['launch_profiles'] });
+        await reread([...recorded.launchProfiles, { name: 'my-tool', argv: ['gemini', '--yolo'], builtin: false }], 'r5');
+        assert.ok(!container.querySelector(add) && value(container, 'my-tool') === 'gemini --yolo');
         await unmount();
       });
 

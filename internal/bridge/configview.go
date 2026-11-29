@@ -65,7 +65,7 @@ type ConfigHome struct {
 type ConfigProfile struct {
 	Name    string   `json:"name"`
 	Argv    []string `json:"argv"`
-	Builtin bool     `json:"builtin"` // one of the built-in three, not overridden
+	Builtin bool     `json:"builtin"` // one of the built-in three that config.json doesn't set
 }
 
 // configKeys are the keys the bridge holds from its start, in the docs' order: a change to one
@@ -210,10 +210,11 @@ func (s *server) configView() ConfigView {
 		}
 		return 0
 	})
+	set, _ := file["launch_profiles"].(map[string]any)
 	for _, name := range names {
-		p := disk.LaunchProfiles[name]
-		v.LaunchProfiles = append(v.LaunchProfiles, ConfigProfile{Name: name, Argv: p.Argv,
-			Builtin: slices.Equal(defaultLaunchProfiles[name].Argv, p.Argv)})
+		_, builtin := defaultLaunchProfiles[name]
+		_, inFile := set[name]
+		v.LaunchProfiles = append(v.LaunchProfiles, ConfigProfile{Name: name, Argv: disk.LaunchProfiles[name].Argv, Builtin: builtin && !inFile})
 	}
 	return v
 }

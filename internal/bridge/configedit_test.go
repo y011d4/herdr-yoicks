@@ -433,14 +433,15 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 	set := func(changes string) string { return `{"baseRev": "x", "launchProfiles": ` + changes + `}` }
 
 	for body, want := range map[string]string{
-		set(`{"a b": ["claude"]}`):                                  "launchProfiles: a profile's name",
-		set(`{"-x": ["claude"]}`):                                   "a profile's name",
-		set(`{"constructor": ["claude"]}`):                          "a profile's name",
-		set(`{"` + strings.Repeat("p", 33) + `": ["claude"]}`):      "a profile's name",
-		set(`{"": null}`):                                           "a profile's name",
+		set(`{"two\nlines": null}`):                                 "launchProfiles: a profile's name: one line",
+		set(`{"` + strings.Repeat("p", 65) + `": ["claude"]}`):      "a profile's name: one line, at most 64",
+		set(`{"constructor": ["claude"]}`):                          `constructor\" is never read`,
+		set(`{"": ["claude"]}`):                                     "is never read",
 		set(`{"x": []}`):                                            "x: a command",
 		set(`{"x": ["claude"` + strings.Repeat(`, "a"`, 64) + `]}`): "at most 64 arguments",
-		set(`{"x": [""]}`):                                          "the program, one word",
+		set(`{"x": [""]}`):                                          "not empty",
+		set(`{"x": ["claude", ""]}`):                                "not empty",
+		set(`{"x": ["claude", null]}`):                              "not empty",
 		set(`{"x": ["my claude"]}`):                                 "the program, one word",
 		set(`{"x": ["claude", "two\nlines"]}`):                      "on one line",
 		set(`{"x": "claude"}`):                                      "baseRev",
@@ -455,7 +456,7 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 	}
 
 	status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "launchProfiles": {"claude-sonnet": ["claude", "--model", "sonnet[1m]"], "codex": null,
-		"my-tool": ["gemini", "--yolo"], "not.there": null}}`)
+		"my-tool": ["gemini", "--yolo"], "not.there": null, "claude": ["claude"], "a long name with spaces, as a file may have": ["claude"]}}`)
 	if status != 200 {
 		t.Fatalf("the profiles: %d %s", status, out)
 	}
@@ -471,22 +472,23 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 	for _, m := range entry {
 		members = append(members, m.Key+"="+string(must(json.Marshal(json.RawMessage(m.Value)))))
 	}
-	if !slices.Equal(names, []string{"claude-sonnet", "my-tool"}) || !slices.Equal(members, []string{`argv=["claude","--model","sonnet[1m]"]`, `label="kept"`}) {
+	if !slices.Equal(names, []string{"claude-sonnet", "a long name with spaces, as a file may have", "claude", "my-tool"}) || !slices.Equal(members, []string{`argv=["claude","--model","sonnet[1m]"]`, `label="kept"`}) {
 		t.Errorf("the file: %v %v\n%s", names, members, read())
 	}
-	// the bridge reads it as the form meant it: codex is the built-in one again, and the change waits for a restart
+	// the bridge reads it as the form meant it: codex is the built-in one again, claude set by the file (as the default:
+	// still the file's, to put back), and the change waits for a restart
 	v, _ := b.configOf(t)
 	got := map[string]string{}
 	for _, p := range v.LaunchProfiles {
 		got[p.Name] = fmt.Sprint(p.Argv, p.Builtin)
 	}
-	if want := map[string]string{"claude": "[claude] true", "codex": "[codex] true", "opencode": "[opencode] true",
+	if want := map[string]string{"claude": "[claude] false", "a long name with spaces, as a file may have": "[claude] false", "codex": "[codex] true", "opencode": "[opencode] true",
 		"claude-sonnet": "[claude --model sonnet[1m]] false", "my-tool": "[gemini --yolo] false"}; !maps.Equal(got, want) || !slices.Contains(v.RestartNeeded, "launch_profiles") {
 		t.Errorf("as read back: %v %v", got, v.RestartNeeded)
 	}
 	// said at the PC and in the log by the profiles' names
 	b.srv.bg.Wait()
-	const note = "launch_profiles (launch profiles: claude-sonnet set, codex taken out, my-tool set, not.there taken out)"
+	const note = "launch_profiles (launch profiles: a long name with spaces, as a file may have set, claude set, claude-sonnet set, codex taken out, my-tool set, not.there taken out)"
 	if shown := b.world.Notifications(); len(shown) != 1 || shown[0]["body"] != note+" (takes effect when the bridge restarts)" {
 		t.Errorf("told at the PC: %v", shown)
 	}
@@ -494,7 +496,7 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 		t.Errorf("the log:\n%s", logs.String())
 	}
 	// the last ones out: no empty launch_profiles left behind
-	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "launchProfiles": {"claude-sonnet": null, "my-tool": null}}`); status != 200 || strings.Contains(read(), "launch_profiles") {
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "launchProfiles": {"claude-sonnet": null, "my-tool": null, "claude": null, "a long name with spaces, as a file may have": null}}`); status != 200 || strings.Contains(read(), "launch_profiles") {
 		t.Fatalf("the last ones out: %d %s\n%s", status, out, read())
 	}
 }

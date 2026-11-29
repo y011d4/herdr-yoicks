@@ -2506,7 +2506,7 @@ async function s3(c: Ctx) {
     const pubShown = await pg.until(`document.getElementById('config-public-url')?.textContent === ${js(url)} && !document.getElementById('public-url-editor')
       && !document.getElementById('config-stale')`, 3000);
     // one more launch profile, one argument per line: in the file as typed, and its banner names what waits for a restart
-    const profile = `document.querySelector('[data-profile-editor=""]')`;
+    const profile = `document.querySelector('[data-profile-new]')`;
     await pg.tapEl(`document.querySelector('[data-action=profile-add]')`);
     await pg.until(`!!${profile}?.querySelector('[data-field=profile-argv]')`, 3000);
     await typeInto(`${profile}.querySelector('[data-field=profile-name]')`, label);

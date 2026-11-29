@@ -75,51 +75,62 @@ function PublicUrl({ value, locked, onSave }: { value: string; locked: boolean; 
 
 type Profile = ConfigResponse['launchProfiles'][number];
 const BUILTIN_PROFILES = ['claude', 'codex', 'opencode']; // agent_lifecycle.go's defaultLaunchProfiles: always there
-const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/; // configedit.go's profileNameRE
+const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/; // a new one's: a word for --profile (the file may have others)
+
+/** A command as its field has it, one argument per line: as typed, but for the empty lines at its end (no trimming, so
+ *  that what is saved is what shows). */
+const argvOf = (text: string): string[] => {
+  const args = text.split('\n');
+  while (args.length && args.at(-1) === '') args.pop();
+  return args;
+};
 
 /** config.json's launch_profiles, over the built-in three: what a Home's agent_start, `yoicks agent start --profile` and
  *  Clear start a worker with. No program is refused: the token already reaches a shell. A profile's command is changed
  *  in a field under its row, one argument per line (no quoting to get wrong), the program first; one the file adds can
- *  be renamed or taken out, a built-in one changed put back; Add a profile names one more. The bridge takes them up at
- *  its restart. `onSave`: why it couldn't be saved, or ''. */
-function LaunchProfiles({ profiles, locked, onSave }: { profiles: Profile[]; locked: boolean; onSave: (changes: Record<string, string[] | null>) => Promise<string> }) {
-  const [open, setOpen] = useState<string | null>(null); // the profile on edit ('': one more), or null
+ *  be taken out, a built-in one it sets put back; Add a profile names one more (its name then stays, as a Home's). Each
+ *  save goes over the file as it was when its editor opened, so a change made meanwhile elsewhere is a conflict, not a
+ *  loss. The bridge takes them up at its restart. `onSave`: why it couldn't be saved, or ''. */
+function LaunchProfiles({ profiles, rev, locked, onSave }:
+  { profiles: Profile[]; rev: string; locked: boolean; onSave: (changes: Record<string, string[] | null>, rev: string) => Promise<string> }) {
+  // the editor on show: the profile's name (null: one more) and the file's rev as it opened
+  const [open, setOpen] = useState<{ name: string | null; rev: string } | null>(null);
   const [errors, setErrors] = useState<{ name?: string; argv?: string; save?: string }>({});
   const [busy, setBusy] = useState(false);
   const name = useRef<HTMLInputElement>(null);
   const argv = useRef<HTMLTextAreaElement>(null);
   const send = async (changes: Record<string, string[] | null>): Promise<void> => {
     setBusy(true);
-    const failed = await onSave(changes);
+    const failed = await onSave(changes, open!.rev);
     setBusy(false);
     setErrors({ save: failed });
     if (!failed) setOpen(null);
   };
   const save = (): void => {
-    const n = name.current?.value.trim() ?? open!;
-    const args = argv.current!.value.split('\n').map((a) => a.trim()).filter(Boolean);
+    const n = open!.name ?? name.current!.value.trim();
+    const args = argvOf(argv.current!.value);
     const found = {
-      name: n === open ? '' : !PROFILE_NAME.test(n) ? 'Letters, digits, ., - and _ (at most 32)' : profiles.some((p) => p.name === n) ? 'There is a profile of that name' : '',
-      argv: !args.length ? 'A command: the program on the first line' : /\s/.test(args[0]) ? 'The program alone on the first line, each argument on a line of its own' : '',
+      name: open!.name !== null ? '' : !PROFILE_NAME.test(n) ? 'Letters, digits, ., - and _ (at most 32)' : profiles.some((p) => p.name === n) ? 'There is a profile of that name' : '',
+      argv: !args.length ? 'A command: the program on the first line'
+        : /\s/.test(args[0]) ? 'The program alone on the first line, each argument on a line of its own'
+          : args.includes('') ? 'An argument on each line: no empty line between them' : '',
     };
     setErrors(found);
-    if (!found.name && !found.argv) void send({ ...(open && n !== open ? { [open]: null } : {}), [n]: args });
+    if (!found.name && !found.argv) void send({ [n]: args });
   };
   const takeOut = async (p: Profile): Promise<void> => {
     const builtin = BUILTIN_PROFILES.includes(p.name);
     if (await confirmModal(builtin ? `Put ${p.name} back as built in?` : `Take ${p.name} out of config.json?`,
-      builtin ? `Its command is ${p.name} again once the bridge restarts.` : 'A worker started with it runs on; its Clear starts it as its kind’s built-in profile once the bridge restarts.',
+      builtin ? `Its command is ${p.name} again once the bridge restarts.` : 'A worker started with it runs on. It goes once the bridge restarts.',
       builtin ? 'Put back' : 'Take out', !builtin)) void send({ [p.name]: null });
   };
-  const edit = (p: string): void => { setErrors({}); setOpen(p); };
+  const edit = (p: string | null): void => { setErrors({}); setOpen({ name: p, rev }); };
   const off = busy || locked;
   const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 10 } as const;
   const editor = (p: Profile | null) => (
-    <div className="settings-row border-b border-(--color-border) bg-(--color-bg) px-4 py-3 last:border-b-0" data-profile-editor={p?.name ?? ''}>
-      {(!p || !BUILTIN_PROFILES.includes(p.name)) && (
-        <TextInput ref={name} label="Name" description="What agent_start and --profile name it by" placeholder="claude-sonnet"
-          defaultValue={p?.name} error={errors.name} data-field="profile-name" {...field} />
-      )}
+    <div className="settings-row border-b border-(--color-border) bg-(--color-bg) px-4 py-3 last:border-b-0" data-profile-editor={p?.name} data-profile-new={p ? undefined : ''}>
+      {!p && <TextInput ref={name} label="Name" description="What agent_start and --profile name it by: it can't be changed later" placeholder="claude-sonnet"
+        error={errors.name} data-field="profile-name" {...field} />}
       <Textarea ref={argv} label="Command" description="One argument per line: the program first (claude, codex…), then each flag and value" placeholder={'claude\n--model\nsonnet'}
         defaultValue={p?.argv.join('\n')} error={errors.argv} rows={Math.max(3, (p?.argv.length ?? 0) + 1)} data-field="profile-argv" {...field}
         classNames={{ input: 'font-mono' }} />
@@ -145,14 +156,14 @@ function LaunchProfiles({ profiles, locked, onSave }: { profiles: Profile[]; loc
               <Text className="settings-row-label" fz={15}>{p.name}</Text>
               <Text className="settings-row-value wrap-anywhere" fz={13} c="dimmed" ff="monospace">{p.argv.join(' ')}</Text>
             </div>
-            {open !== p.name && <Button variant="default" h={32} px={12} fz={13} disabled={off} onClick={() => edit(p.name)} data-action="profile-edit">Edit</Button>}
+            {open?.name !== p.name && <Button variant="default" h={32} px={12} fz={13} disabled={off} onClick={() => edit(p.name)} data-action="profile-edit">Edit</Button>}
           </Group>
-          {open === p.name && editor(p)}
+          {open?.name === p.name && editor(p)}
         </Fragment>
       ))}
-      {open === ''
+      {open && open.name === null
         ? editor(null)
-        : <Row><Button variant="default" h={36} px={12} fz={13} disabled={off} onClick={() => edit('')} data-action="profile-add">Add a profile</Button></Row>}
+        : <Row><Button variant="default" h={36} px={12} fz={13} disabled={off} onClick={() => edit(null)} data-action="profile-add">Add a profile</Button></Row>}
     </Section>
   );
 }
@@ -187,7 +198,7 @@ function Config({ state }: { state: AppState | null }) {
         <Row label="Listens on" value={`${listen.host}:${listen.port}${from ? ` (${from} from the environment)` : ''}`} />
       </Section>
 
-      <LaunchProfiles profiles={config.launchProfiles} locked={!editable || busy} onSave={async (launchProfiles) => (await save({ launchProfiles })).failed} />
+      <LaunchProfiles profiles={config.launchProfiles} rev={config.rev} locked={!editable || busy} onSave={async (launchProfiles, rev) => (await save({ launchProfiles }, rev)).failed} />
       <Text id="config-note" fz={12} c="dimmed" px={4} mt={-10} mb={20}>
         {config.problem || 'config.json, the same for every device. A Home’s own settings are in its ⋮ (Home settings…). ntfy and the address are changed at the PC; ntfy’s address is never shown.'}
       </Text>

@@ -126,8 +126,8 @@ Some of it can be changed there:
 - **The public URL** (`public_url`), in Settings: **Edit** under its row. It is where the **Connect phone** QR
   points, so the token goes to it: an http(s) address, and the notification on the PC says the new one.
 - **The launch profiles** (`launch_profiles`), in Settings: **Edit** under a profile's row changes its command, one
-  argument per line, the program first (`claude`, `codex`…); **Add a profile** adds one. One of your own can be renamed
-  or taken out (**Take out…**), a built-in one you changed put back (**Put back as built in…**). yoicks refuses no
+  argument per line, the program first (`claude`, `codex`…); **Add a profile** adds one (its name then stays, as a
+  Home's). One of your own can be taken out (**Take out…**), a built-in one you set put back (**Put back as built in…**). yoicks refuses no
   program (whoever can reach the app can already run anything in a pane); herdr starts the agent kinds it supports
   (`herdr agent start --help`). The bridge takes them up when it restarts.
 

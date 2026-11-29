@@ -100,9 +100,9 @@
   `CLAUDE_CODE_USE_*`, `AWS_BEARER_TOKEN_BEDROCK`, `HOME`, `XDG_CONFIG_HOME`), one that never reaches the orchestrator
   (`TERM`, `HERDR_*`) is a 400, taking one out is not. `launchProfiles` is the changes to `launch_profiles`, by name: an
   argv sets or replaces one (what else its entry has stays), `null` takes it out of the file (a built-in one is then its
-  own again), and one not named stays. No program is refused: an argv is 1 to 64 arguments on one line each, the first one
-  word (the agent kind herdr starts: `claude`, `codex`…); a name is letters, digits, `.`, `-` and `_` (at most 32). 400 `invalid_params`
-  names what is wrong (`orchestrators[1].name: …`). Only while the file still has
+  own again), and one not named stays. No program is refused: an argv is 1 to 64 arguments on one line each, none empty,
+  the first one word (the agent kind herdr starts: `claude`, `codex`…); a name is one line of at most 64 bytes (the app
+  asks letters, digits, `.`, `-` and `_` of a new one). 400 `invalid_params` names what is wrong (`orchestrators[1].name: …`). Only while the file still has
   `baseRev` (409 `conflict` otherwise: read the config again), and never for a file that is a symbolic link or isn't a
   JSON object (409 `not_editable`). What it replaces is kept under `backups/config.json/` in the state dir, the log gets
   the keys (and the `env` variables and launch profiles by name, never a value), and herdr shows a notification naming
