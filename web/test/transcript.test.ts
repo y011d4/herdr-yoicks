@@ -294,6 +294,21 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
       assert.equal(marks([user('old'), said('done'), user('[yoicks] w-a: working → done'), user(STOP)]), '- - - -');
     });
 
+    it("a turn Claude Code wrote itself has no message either; a compaction's line mid-turn is no turn's start", () => {
+      assert.equal(marks([user('go'), said('done'), user('<task-notification>the build ended</task-notification>'), said('so now'), user(STOP)]), '- - - reply mark');
+      assert.equal(marks([user('go'), said('first'), user('[yoicks] compacted automatically'), said('and then'), user(STOP)]), 'sent - - reply mark');
+    });
+
+    it("those very words as a question's answer are the user's: nothing is marked, and it is their bubble", () => {
+      const ask: TimelineItem = { kind: 'tool_use', id: 'q1', name: 'AskUserQuestion', summary: '', todos: null, sidechain: false, ts: null,
+        ask: [{ question: 'What did it say?', header: '', multiSelect: false, options: [{ label: 'a', description: '' }] }] };
+      const shown = conversationItems([user('go'), ask, result('q1', `User has answered your questions: "What did it say?"="${STOP}".`)]);
+      assert.equal((shown.at(-1) as { text: string }).text, STOP);
+      assert.equal(marks(shown), '- - -');
+      const d = chatDom(shown, true);
+      assert.ok(d.querySelector('[data-interrupted], [data-cut]') === null && d.querySelectorAll('.chat-user').length === 2);
+    });
+
     it('a message written into the turn is the one interrupted, not the one that began it', () => {
       assert.equal(marks([user('go'), said('on it'), user('no, wait'), said('ok'), user(STOP)]), '- - sent reply mark');
     });

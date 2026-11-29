@@ -268,14 +268,17 @@ const YOICKS_NOTICE = /^\[yoicks\] /;
 // opens it (ui/ChatLog.tsx's Notice): [1] what comes before it, [2] the name, [3] the rest
 export const WORKER_NOTICE = /^(\[yoicks\] (?:started |(?:not )?sent to )?)([a-z][a-z0-9_-]{0,31})((?:: | \(pane ).*)$/s;
 
-// The user turn Claude Code writes where a turn was interrupted (■, Esc): never the user's words
-const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/;
-/** Whether `it` is that turn (an image sent with those very words as its caption is the user's). */
-export const isInterrupt = (it: TimelineItem): boolean => it.kind === 'user' && !it.images?.length && INTERRUPTED.test(it.text.trim());
-
 // the user items conversationItems makes from a tool's result (a notice, an answer): no turn of their own
 const fromTool = new WeakSet<TimelineItem>();
 const made = (it: TimelineItem): TimelineItem => (fromTool.add(it), it);
+
+// The user turn Claude Code writes where a turn was interrupted (■, Esc): never the user's words
+const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/;
+/** Whether `it` is that turn (those very words as an image's caption, or as a question's answer, are the user's). */
+export const isInterrupt = (it: TimelineItem): boolean =>
+  it.kind === 'user' && !it.images?.length && !fromTool.has(it) && INTERRUPTED.test(it.text.trim());
+// where a compaction cut the conversation (the bridge's line for it): Claude Code's own, mid-turn, is no turn's start
+const COMPACTED = /^\[yoicks\] compacted(?: automatically)?$/;
 
 /** What an interrupt did to a chat's item: 'sent', the user's message it cut short; 'reply', the last thing said in
  *  answer to it; 'mark', the interrupt's own line when the item right over it says so already. */
@@ -285,8 +288,8 @@ export type Cut = 'sent' | 'reply' | 'mark';
  * What each interrupt in `items` (a chat's, as it shows them) cut short, by index. Going back from the interrupt:
  * the last thing the assistant said is the reply cut off, and the first message of the user's own is the one
  * interrupted (the one a Home's ■ gives back to the composer), past whatever the turn did in between (tools, a
- * line made from a tool's result). That message ends the search: a [yoicks] line that began the turn (a wake-up)
- * or an earlier interrupt ends it with no message. The interrupt's own line is kept only where the item right
+ * line made from a tool's result, a compaction's). That message ends the search: a [yoicks] line that began the turn
+ * (a wake-up), a turn Claude Code wrote itself (a background task's event) or an earlier interrupt ends it with no message. The interrupt's own line is kept only where the item right
  * over it carries neither mark (a turn's tools between them, or nothing marked).
  */
 export function cuts(items: TimelineItem[]): Map<number, Cut> {
@@ -299,8 +302,8 @@ export function cuts(items: TimelineItem[]): Map<number, Cut> {
       if (p.sidechain) continue;
       if (p.kind === 'assistant' && !said) out.set(j, 'reply');
       said ||= p.kind === 'assistant';
-      if (p.kind !== 'user' || fromTool.has(p)) continue;
-      if (!isInterrupt(p) && (p.images?.length || splitNotices(p.text).body)) out.set(j, 'sent');
+      if (p.kind !== 'user' || fromTool.has(p) || COMPACTED.test(p.text)) continue;
+      if (!isInterrupt(p) && !INJECTED_USER_TURN.test(p.text) && (p.images?.length || splitNotices(p.text).body)) out.set(j, 'sent');
       break;
     }
     const over = out.get(i - 1);
