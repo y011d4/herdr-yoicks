@@ -49,6 +49,18 @@ All in `internal/bridge/` (one package):
   `~/.codex`), Codex's app-server daemon and herdr's hooks (`herdr integration install codex`) are per Codex home.
 - `auth.go` / `notify.go` / `config.go` — token, agent-status fanout + optional ntfy, config
   (config also parses `launch_profiles`, merged over built-in defaults)
+- `configview.go` — config.json for the app's Settings. `GET /api/config` (`configView`): the file's values (not the
+  running bridge's), read as the bridge reads it, with `notify_url` as its scheme and host alone and an env variable
+  other than `CLAUDE_CONFIG_DIR`/`CODEX_HOME` as its name alone; `listen` is what the bridge listens on now and where
+  each came from. The bridge reads the file at its start only: `restartKeys` compares the running `Config` with the
+  file's (`host`, `port`, `notify_url`, `pr_watch`, `orchestrators`, `launch_profiles`; `public_url` and `canary` are
+  read by what uses them), looked at each minute and on each read of the config, and sent as state `configStale` (an
+  edit by hand shows too; none while the file doesn't parse). `POST /api/bridge/restart` takes them up: `Serve` ends as
+  on a SIGTERM (the orchestrators stopped, their `wanted` kept), then `syscall.Exec`s `selfExe serve`, so the pid (the
+  pid file's), the log and the environment (herdr's plugin dirs) stay, and the Homes that ran are resumed. Refused
+  where the app couldn't follow or the bridge couldn't come back: a file that isn't a JSON object (it would start on
+  its defaults), a changed host or port, a binary that is gone. `parseOrchestrators` tells an entry's obsolete
+  `"mode"` once per bridge (`modeTold`), as the file is now read each minute.
 - `savefile.go` / `rules.go` — the files the web UI edits. `savefile.go` is the save every one of them goes through
   (`saveText`): the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
   SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (0600, named
@@ -109,7 +121,11 @@ All in `internal/bridge/` (one package):
   drops those of panes and orchestrators it no longer has), `ws.ts`
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
-  toasts). The screens are in `web/src/ui/`: Settings, Token,
+  toasts). The screens are in `web/src/ui/`: Settings (this device's notifications and sign-out, the connection, and the
+  bridge's configuration from `GET /api/config`: the Homes, the bridge's own keys, the launch profiles, read when the sheet
+  opens and again when state `configStale` changes or the link comes back; its banner names the keys the bridge hasn't
+  taken up and has Restart the bridge…, a confirm that names the Homes mid-turn, then `POST /api/bridge/restart`; no
+  button for a changed host or port), Token,
   `Pane.tsx` and `PromptPanel.tsx` (`Dashboard.tsx`, named for the agents list there was, has an agent's row, `AgentRow`, and its
   pieces), and on a PC the rail of Homes `Sidebar.tsx` beside them and a Home's panel
   `HomePanel.tsx`; `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Home's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
@@ -768,6 +784,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
     a Claude it starts in another account stops the run (`ENV: … account mismatch`). The default
     account is `unset CLAUDE_CONFIG_DIR`, not `~/.claude`: set, Claude Code reads a stale
     `~/.claude/.claude.json` instead of `~/.claude.json`.
+  - `S2` edits the preview's own config.json (a Home's label), has Settings restart the bridge and checks it came back
+    as the same pid on the new config, then puts the file back with one more restart: after H7, as both restart the preview.
   - The headless Home: Tier 1's H1–H12 drive `wc-h1` on the fake claude (`--fake-claude`, needed for
     them); Tier 2's H-T2 the real `wc-h2`, which a preview *without* `--fake-claude` (and with the
     `.envrc`) has, answering on haiku (its dir's `settings.local.json`; H-T2 stops if the transcript

@@ -516,7 +516,9 @@ class Page {
     const u = new URL(p.request.url);
     try {
       const id = u.pathname.match(/^\/api\/(?:panes|agents)\/([^/]+)/)?.[1];
-      if (p.request.method !== 'GET' && !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|reload|rules|todos\/[0-9a-f]{6}))$/.test(u.pathname)) {
+      // (the bridge's own restart is the preview's: the page talks to no other bridge)
+      if (p.request.method !== 'GET' && u.pathname !== '/api/bridge/restart'
+        && !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|reload|rules|todos\/[0-9a-f]{6}))$/.test(u.pathname)) {
         if (!id) throw new Error(`REFUSED ${p.request.method} ${u.pathname}`);
         guard(this.c.rec, decodeURIComponent(id));
       }
@@ -2230,6 +2232,55 @@ async function h7(c: Ctx) {
     'preview stop + start: wc-h1 running again within 10s on the same session id; the page reconnects and its chat still has the earlier reply within 20s');
 }
 
+/** S2: config.json edited at the PC (wc-o2's label): Settings names what the bridge hasn't taken up and restarts it; the
+ *  bridge comes back as the same process on the new config, and the page reconnects. The file is put back, with one more
+ *  restart. */
+async function s2(c: Ctx) {
+  const { pg } = c;
+  if (!c.preview) throw env('no preview record: S2 edits the preview\'s config.json and restarts it');
+  const dir = previewDir(c.preview.port);
+  const file = path.join(dir, 'config', 'config.json');
+  const before = fs.readFileSync(file, 'utf8');
+  const pid = (): string => fs.readFileSync(path.join(dir, 'state', 'bridge.pid'), 'utf8').trim();
+  const labelOf = async (): Promise<string | undefined> => (await hlView(c, 'wc-o2'))?.label;
+  /** the bridge back, with `label` on wc-o2 and nothing left to take up */
+  const applied = (label: string, wait: number) => waitFn(async () => {
+    try {
+      const st = await api(c, 'GET', '/api/state');
+      return st.orchestrators.find((o: any) => o.name === 'wc-o2')?.label === label && st.configStale.length === 0;
+    } catch { return false; } // down for a moment
+  }, wait, 200);
+  const was = await labelOf();
+  const label = `wc-s2-${Date.now() % 100000}`;
+  const pid0 = pid();
+  try {
+    const cfg = JSON.parse(before);
+    cfg.orchestrators.find((o: any) => o.name === 'wc-o2').label = label;
+    fs.writeFileSync(file, js(cfg, null, 1));
+    await pg.goto(BASE);
+    await pg.goto('#/settings');
+    const told = await pg.until(`document.getElementById('config-stale')?.textContent.includes('the Homes') && !!document.getElementById('btn-restart-bridge')`, 5000);
+    const untouched = (await labelOf()) === was; // not before the restart
+    await pg.tapEl(`document.getElementById('btn-restart-bridge')`);
+    await pg.until(`!!document.getElementById('cf-ok')`, 3000);
+    const t = Date.now();
+    await pg.tapEl(`document.getElementById('cf-ok')`);
+    const back = await applied(label, 15_000);
+    const same = pid() === pid0;
+    const page = await pg.until(`!document.getElementById('config-stale') && document.getElementById('conn-dot').classList.contains('connected')`, 20_000, 300);
+    const once = pg.posts(t - 1000, '/api/bridge/restart').length === 1;
+    result(c, !told.timeout && untouched && !back.timeout && same && !page.timeout && once, 'S2',
+      `told=${ms(told)},untouched=${untouched},back=${ms(back)},pid=${same ? 'same' : 'changed'},page=${ms(page)},posts=${pg.posts(t - 1000, '/api/bridge/restart').length}`,
+      "config.json's wc-o2 label changed on disk: Settings names the Homes as not taken up within 5s (the State's label as it was); Restart the bridge… > Restart sends one " +
+        'POST /api/bridge/restart, the bridge is back within 15s under the same pid with the new label and nothing left to take up, and the page reconnects with the banner gone within 20s');
+  } finally {
+    fs.writeFileSync(file, before);
+    await api(c, 'POST', '/api/bridge/restart').catch(() => {});
+    if ((await applied(was ?? '', 20_000)).timeout) throw env('the preview did not come back on its own config.json after S2');
+    await pg.until(`document.getElementById('conn-dot').classList.contains('connected')`, 20_000, 300);
+  }
+}
+
 /** H-T2: the real wc-h2 (haiku, no yoicks tools): a reply, a question answered, ■, a message sent while it works, Clear. */
 async function ht2(c: Ctx) {
   const { pg } = c;
@@ -2505,6 +2556,7 @@ const ITEMS: Item[] = [
   { id: 'H9', tier: 1, needs: ['hl'], run: h9 },
   { id: 'H11', tier: 1, needs: ['hl'], run: h11 },
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
+  { id: 'S2', tier: 1, needs: ['hl'], run: s2 }, // after H7: it restarts the preview too, twice
   ...['P2.old', 'P2.upgrade', 'P2.downgrade'].map((id): Item => ({ id, tier: 1, manual: true, run: (c) => p2Round(c, id) })),
   { id: 'P4-T2', tier: 2, needs: ['claude'], run: p4t2 },
   { id: 'P17-T2', tier: 2, needs: ['claude'], run: p17t2 },
@@ -2703,6 +2755,7 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
     }
     if (/^\/api\/orchestrators\/[^/]+\/rules$/.test(p) && req.method === 'GET') return json(res, f.rules);
     if (/^\/api\/orchestrators\/[^/]+\/interrupt$/.test(p)) return json(res, { ok: true, restore: f.restore }); // ■: the message just sent, back
+    if (p === '/api/config' && req.method === 'GET') return json(res, f.config);
     if (p.startsWith('/api/')) return req.method === 'GET' ? send(res, 404, 'application/json', js({ error: { code: 'not_found', message: p } })) : json(res, { ok: true });
     // the entry script under a fixed name: the app shows its file's hash (BUILD), which any code change changes
     if (p === '/' || p === '/index.html') {

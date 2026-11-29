@@ -19,6 +19,10 @@
 - No telemetry, no external requests of yoicks's own (unless you opt into `notify_url`, or `pr_watch`: then your
   `gh` asks GitHub for the state of the PRs on the orchestrators' to-do lists, nothing more). The Homes' `claude -p`,
   which the bridge runs, talks to Anthropic as any Claude Code does.
+- The app's Settings shows the configuration without what is a secret in it: an ntfy address is shown as its
+  host only, and of an orchestrator's `env` only `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are shown (other variables by
+  name). The token is never sent back to the app. What the app can write is an orchestrator's `local.md`, through
+  a route that names the orchestrator, never a path.
 - Anyone with the token can read agent output and type into your panes — treat the
   URL like an SSH key. Rotate by deleting `token` in the state dir and restarting.
   Tokens are 32 hex chars (128-bit); tokens created by older versions were 64 and

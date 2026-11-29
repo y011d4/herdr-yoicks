@@ -21,7 +21,8 @@
   (`{ at (ms), version, ok, failed: [items] }`, `null` when none has run), and `purposes` (`{ <paneId>: <one line> }`,
   never `null`: what each worker is for, as an orchestrator's `agent_start` or `agent_prompt` gave it; the
   app shows it under the agent's name, and it goes once the agent is gone), and `version`, this bridge's release (`dev` for
-  a source build; Settings → App version shows it). Each agent's `completionSeq` is herdr's
+  a source build; Settings → App version shows it), and `configStale`, the `config.json` keys whose value in the file isn't the one
+  the bridge runs on (it reads the file at its start; looked at each minute and on each `GET /api/config`; `[]` for none). Each agent's `completionSeq` is herdr's
   `completion_seq` (which completion its idle/done status is; `null` until fetched), and its
   `stateChangeSeq` is herdr's `state_change_seq` (herdr's order of status changes, which the app
   lists by; `null` until fetched), and its `herdrName` herdr's name for it (`agent.start`'s, as
@@ -78,6 +79,18 @@
   orchestrator's conversation in place (Claude Code's `/compact`, the focus on one line, at most 2000 bytes): the session goes
   on from the summary; `headless.compact` follows it. Between turns only: 409 `busy` while a turn runs or a question waits,
   409 `not_running` when stopped. It counts no completion.
+- `GET /api/config` — what `config.json` says, for Settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
+  portFrom }, publicUrl, notifyUrl, prWatch, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
+  problem }], launchProfiles: [{ name, argv, builtin }] }`. The values are the file's, not the running bridge's:
+  `restartNeeded` (the State's `configStale`) names the keys where the two differ. `listen` is what the bridge listens
+  on now, each from `env`, `config` or `default`. Two things never leave the bridge: `notify_url` (`notifyUrl` is `null`
+  or `{ origin }`, its scheme and host) and the value of an `env` variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME`
+  (`otherEnv` has the names). `problem` says why the file can't be edited from the app (`""`: it can), an
+  orchestrator's `problem` what its Start would refuse or what looks wrong.
+- `POST /api/bridge/restart` — the bridge ends as on a stop (its orchestrators stopped, to be resumed) and runs itself
+  again in the same process, taking `config.json` up; the answer comes first. 409 `config_unreadable` for a file that
+  isn't a JSON object (the bridge would start on its defaults), 409 `listen_changed` when the file changes `host` or
+  `port`, 409 `no_binary` when its binary is gone.
 - `POST /api/orchestrators/:name/reload` — start a running orchestrator again on the same session, so that it reads its
   rules (`local.md`) as they are now; its conversation and the workers it follows go on. Between turns only: 409 `busy`
   while a turn runs or a question waits. Asked for within half a second of its last output, it waits that out first (a
