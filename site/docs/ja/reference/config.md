@@ -69,7 +69,7 @@ herdr plugin config-dir y011d4.yoicks
   Home のステータスバーが続きます。1 つも設定していなくても、既定の Claude アカウントで動く `default` という Home が 1 つあります。
   アプリを初めて開くとその Home が止まった状態で出て、Home とは何かの 1 行と **Start** があります。PC では代わりに左のレールに Home が並び、それぞれにそこであなたを待っているものの数と、
   エージェントの数 (working、done、idle。0 も薄く出ます) が出ます。クリックするとその Home が開きます。その下の **Other** には、どの Home のアカウントにも属さないエージェントが blocked を先頭に並びます (クリックするとメニューが開き、先頭が **Open in herdr** です。スマホではその通知から開きます)。
-  Home のいちばん上のバーはその Home の見出しです (名前と状態、続いてスマホではステータスバーの右にあるもの。使用量とモデル、**⋮**)。
+  Home のいちばん上のバーはその Home の見出しです (名前と状態、続いてスマホではステータスバーの右にあるもの。使用量とモデル、動いている間は **⋮**。**Compact…**、**Reload rules**、**Clear (fresh session)…**、**Stop…** があります)。
   幅が 1280px 以上なら Home の右にパネルが出て、そこであなたを待っているもの (質問、待っているエージェント、やることリスト) と
   ほかのエージェントが並びます。それより狭いと、ステータスバーに Needs you と数が残ります。
   アプリは最後に使った Home を開き直します (`#/home/<name>`)。なければ動いている最初の Home、それもなければ設定の最初の Home を開きます。
@@ -100,36 +100,37 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 アプリからの再起動は、アプリが追えない場合と、ブリッジが戻れない場合には断られます。`config.json` が JSON のオブジェクトでないときと、
 `host` か `port` が変わったとき (スマホからの経路は古いほうを通っています) です。これらは PC で再起動してください。
 
-**アプリでの表示:** `config.json` の内容は 2 か所に出ます。
-**Settings** (⚙) には、ブリッジ全体のものがあります。PR watch、定期の確認、public URL、ブリッジが待ち受けているアドレス、起動プロファイルです。
-Home ごとの項目は、その Home にあります。Home の **⋮** の **Home settings…** と **Schedules…** で、**Rules…** の隣です (止まっている Home にもあります)。
-どちらも、`notify_url` (ntfy のトピックのアドレスは秘密なので、行き先のホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値 (名前だけ) は表示しません。
+**アプリでの表示:** `config.json` の内容は **Settings** (⚙) に出ます。2 つの部分があります。
+**General** には、ブリッジ全体のものがあります。PR watch、定期の確認、public URL、ブリッジが待ち受けているアドレス、起動プロファイルです。
+**Homes** には、Settings を開いたときに画面に出ている Home の項目が出ます (ほかの Home は、スマホでは上部のチップで、PC では左の一覧で選びます)。その Home の **Rules**、**Schedules**、
+そして **Label, account and environment** の下にその項目そのものがあります (止まっている Home にもあります)。
+どちらの部分も、`notify_url` (ntfy のトピックのアドレスは秘密なので、行き先のホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値 (名前だけ) は表示しません。
 
 一部はそこで変えられます。
 
-- **Home** (その **⋮** → **Home settings…**): 表示名、Claude アカウントのディレクトリ (`CLAUDE_CONFIG_DIR`)、Codex ホーム (`CODEX_HOME`)、
+- **Home** (Settings → **Homes** で、その Home の **Label, account and environment** の下): 表示名、Claude アカウントのディレクトリ (`CLAUDE_CONFIG_DIR`)、Codex ホーム (`CODEX_HOME`)、
   Home の並びの中での位置 (**Move earlier**、**Move later**)、取り外し
   (**Take out of config…**。止まっているときだけです。ディレクトリとその `local.md`、やることリスト、セッションはディスクに残り、同じ名前で追加すれば戻ります)。
-- **Home のほかの `env`:** 同じ画面に、名前だけが並びます。**Replace** で新しい値にし、**Take out** で取り除き、**Add a variable** で追加します。
+- **Home のほかの `env`:** 同じフォームに、名前だけが並びます。**Replace** で新しい値にし、**Take out** で取り除き、**Add a variable** で追加します。
   値が見えるのは入力している間だけです。ブリッジは値を送り返さないので、保存したあとはアプリで表示できず、取り除いたものをアプリから戻すこともできません
   (PC にある `config.json` のバックアップには残っています)。Home の Start が断る変数 (`ANTHROPIC_*` など、`HOME`) は、ここでも設定できません。
   取り除くことはできます。
-- **Home の追加:** Home の並びの最後の **+** です。PC では Home の一覧の最後の **Add a Home**、スマホでは画面上部の Home の並びの最後の **+** です
-  (この並びは Home が 1 つだけのときも出ます)。
+- **Home の追加:** Settings → **Homes** にある、新しい Home 用の同じフォームです。スマホでは Home の並びの最後の **+** (画面上部の並びと、Settings のチップの最後。上部の並びは Home が 1 つだけのときも出ます)、
+  PC では Home の並びの最後の **Add a Home** (左のレールと Settings の一覧。Home が 1 つも無いときの画面にもあります) です。どれも Settings をそのフォームで開きます。
   名前はあとから変えられません。ディレクトリ、やることリスト、セッションが名前で決まるためです。
-- **PR watch** と**定期の Claude Code の確認** (`pr_watch`、`canary`): Settings のスイッチです。変更はその場で保存されます。
-- **public URL** (`public_url`): Settings の行の **Edit** で変えます。**Connect phone** の QR が指す先で、トークンはそこへ送られます。
+- **PR watch** と**定期の Claude Code の確認** (`pr_watch`、`canary`): Settings → **General** のスイッチです。変更はその場で保存されます。
+- **public URL** (`public_url`): Settings → **General** の行の **Edit** で変えます。**Connect phone** の QR が指す先で、トークンはそこへ送られます。
   http(s) のアドレスだけを受け付け、PC への通知には新しいアドレスが出ます。
-- **起動プロファイル** (`launch_profiles`): Settings で、プロファイルの行の **Edit** からコマンドを変えます。
+- **起動プロファイル** (`launch_profiles`): Settings → **General** で、プロファイルの行の **Edit** からコマンドを変えます。
   引数は 1 行に 1 つで、最初の行がプログラムです (`claude`、`codex`…)。**Add a profile** で追加します (名前は Home と同じく、あとから変えられません)。
   自分で足したものは取り除けて (**Take out…**)、ファイルで変えた組み込みのものは元に戻せます (**Put back as built in…**)。
   yoicks はどのプログラムも断りません (アプリに届く人は、もともとペインで何でも実行できます)。herdr は自分の対応するエージェントの種類を起動します
   (`herdr agent start --help`)。ブリッジの再起動で反映されます。
-- **Home のスケジュール** (その **⋮** → **Schedules…**。止まっている Home にもあります): それぞれがいつ動くか、最後に何をしたかと、
+- **Home のスケジュール** (Settings → **Homes** → **Schedules**。止まっている Home にもあります): それぞれがいつ動くか、最後に何をしたかと、
   その場でオン・オフを切り替えるスイッチが並び、タップか **+ Add a schedule** で編集画面が開きます。**Run now** と **Delete…** もそこにあります
   ([スケジュール](../guide/schedules))。
 
-Home と起動プロファイルの変更は、ファイルを編集したときと同じく、ブリッジの再起動で反映されます。Settings と Home の画面がそれを知らせ、**Restart the bridge…** があります。
+Home と起動プロファイルの変更は、ファイルを編集したときと同じく、ブリッジの再起動で反映されます。Settings がそれを、上部のバナー (どちらの部分の上にも出ます) で知らせ、**Restart the bridge…** があります。
 スケジュールは再起動を待たず、1 分以内に反映されます。
 
 それ以外は PC でファイルを編集して変えます。`host` と `port` (スマホから変えると届かなくなることがあります)、`notify_url` です。

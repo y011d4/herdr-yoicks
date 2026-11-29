@@ -1,40 +1,28 @@
 /**
- * ui/HomeSettings.tsx — a Home's own settings, with that Home: its ⋮'s Home settings… (a stopped Home's too), beside
- * its Rules…. Its entry of config.json's orchestrators: its label, the two directories of its env (its Claude account,
- * its Codex home), its env's other variables (by name alone: a value is set anew or taken out, never shown), its place
- * among the Homes, and taking it out. One more Home is the same sheet with a name to give
- * (addHome: the "+" after the Homes, in the PC's rail and a phone's switcher; a phone with one Home has no switcher, so
- * its ⋮ has Add a Home…). What is no Home's (the PR watch, the periodic check, how the bridge is reached, the launch
- * profiles) stays in Settings.
+ * ui/HomeSettings.tsx — a Home's entry of config.json's orchestrators, in Settings' Homes (ui/Settings.tsx, under the
+ * Home's Rules and Schedules): its label, the two directories of its env (its Claude account, its Codex home), its
+ * env's other variables (by name alone: a value is set anew or taken out, never shown), its place among the Homes, and
+ * taking it out. One more Home is the same form with a name to give (NEW_HOME: the "+" after the Homes, in Settings,
+ * the PC's rail and a phone's switcher: addHome).
  *
- * A sheet as its Rules' (ui/sheet.ts: a history entry of its own, so Back closes it), the whole screen on a phone,
- * centered on a PC. The form saves over the file its fields were filled from (useConfig's save with that rev): a file
- * changed meanwhile, on the PC or by another device, is shown again instead, the change not made. The bridge reads its
- * Homes at its start, so each save here waits for a restart: the sheet has Settings' banner for it (ConfigStale).
+ * The form saves over the file its fields were filled from (useConfig's save with that rev): a file changed meanwhile,
+ * on the PC or by another device, is shown again instead, the change not made. The bridge reads its Homes at its start,
+ * so each save here waits for a restart: Settings' banner (ConfigStale) says so, over both its parts.
  */
-import { Button, Group, Modal, Text, TextInput } from '@mantine/core';
+import { Button, Group, Text, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { openSettings } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { store, subscribe } from '../store.ts';
-import { useWide } from '../theme.ts';
 import type { ConfigEdit, ConfigHome, ConfigResponse } from '../types.ts';
-import { ConfigStale, useConfig, type SaveResult } from './Config.tsx';
-import { orchestratorLabel } from './Dashboard.tsx';
+import { useConfig, type SaveResult } from './Config.tsx';
 import { confirmModal } from './Modals.tsx';
 import { Section } from './Settings.tsx';
-import { historySheet, useSheetEscape } from './sheet.ts';
 
-const sheet = historySheet('homeSheet');
-const NEW = '+'; // the sheet for one more Home: no Home's name (they are letters, digits, - and _)
-
-/** Opens `name`'s settings. */
-export const openHomeSettings = (name: string): void => sheet.open(name);
-/** Opens the sheet for one more Home. */
-export const addHome = (): void => sheet.open(NEW);
-/** The name of the Home whose sheet is on show ('+': the one for one more), or null. */
-export const homeSettingsOpen = (): string | null => sheet.get()?.name ?? null;
-/** Closes the sheet (its history entry taken back off, the focus given back). */
-export const closeHomeSettings = (): void => sheet.close();
+/** The form for one more Home: no Home's name (they are letters, digits, - and _). */
+export const NEW_HOME = '+';
+/** Opens Settings on the form for one more Home. */
+export const addHome = (): void => openSettings(NEW_HOME);
 
 type HomeFields = NonNullable<ConfigEdit['orchestrators']>[number];
 
@@ -144,32 +132,8 @@ function HomeEditor({ home, taken, locked, place, env, saved, onSave, extra }:
   );
 }
 
-export function HomeSettingsSheet() {
-  const open = useSyncExternalStore(sheet.subscribe, sheet.get);
-  return open ? <Sheet key={open.mark} first={open.name} /> : null;
-}
-
-function Sheet({ first }: { first: string }) {
-  const wide = useWide();
-  const state = useSyncExternalStore(subscribe, () => store.appState);
-  const [name, setName] = useState(first); // a Home added here is the one the sheet shows from then on
-  const o = state?.orchestrators?.find((x) => x.name === name); // none yet for a Home just added: the bridge hasn't taken it up
-  const title = name === NEW ? 'Add a Home' : `Home settings · ${o ? orchestratorLabel(o) : name}`;
-  useSheetEscape(closeHomeSettings); // its own: not with a confirm over it, which would take what was typed along
-  return (
-    <Modal opened onClose={closeHomeSettings} closeOnEscape={false} title={title} fullScreen={!wide} centered size={560} lockScroll={false}
-      transitionProps={{ transition: wide ? 'fade' : 'slide-up', duration: 200 }}
-      closeButtonProps={{ 'aria-label': 'Close', id: 'btn-home-settings-close' }}
-      classNames={{ content: 'settings-sheet home-sheet flex flex-col overflow-hidden', header: 'settings-sheet-head', title: 'settings-sheet-title',
-        body: 'settings-sheet-body min-h-0 flex-1 overflow-y-auto' }}>
-      {/* where the focus starts: not ✕ (its ring would show), not a field (a phone's keyboard would come up) */}
-      <div className="settings-sheet-start" tabIndex={-1} data-autofocus></div>
-      <HomeSettings name={name} onAdded={setName} />
-    </Modal>
-  );
-}
-
-function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: string) => void }) {
+/** Settings' part for `name` (NEW_HOME: one more; `onAdded` then names the Home it added, which the part shows from then on). */
+export function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: string) => void }) {
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const { config, error, busy, save } = useConfig(state);
   // the file as the form's fields were filled from: its saves go over that one, so a read that brings another in
@@ -186,8 +150,8 @@ function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: string)
   }, [config]);
 
   const note = { fz: 13, c: 'dimmed', px: 4 } as const;
-  if (!base || !config) return <div className="px-4 pt-4"><Text {...note} id="home-settings-note">{error || 'Loading…'}</Text></div>;
-  const adding = name === NEW;
+  if (!base || !config) return <Text {...note} mb={16} id="home-settings-note">{error || 'Loading…'}</Text>;
+  const adding = name === NEW_HOME;
   const homes = base.orchestrators.map(fields);
   const at = homes.findIndex((h) => h.name === name);
   const entry = base.orchestrators[at];
@@ -219,10 +183,9 @@ function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: string)
   };
 
   return (
-    <div id="screen-home-settings" className="px-4 pt-4 pb-[calc(var(--safe-bottom)+16px)]" onInput={() => setSaved(false)}>
-      <ConfigStale state={state} />
+    <div id="screen-home-settings" onInput={() => setSaved(false)}>
       {adding || entry ? (
-        <Section title={adding ? 'New Home' : 'This Home'}>
+        <Section title={adding ? 'New Home' : 'Label, account and environment'}>
           {entry?.problem && <Text fz={13} c="blocked" px={16} pt={12} data-field="problem">{entry.problem}</Text>}
           <HomeEditor key={`${name} ${base.rev}`} home={adding ? null : homes[at]} taken={homes.map((h) => h.name)} locked={busy || !editable} saved={saved} onSave={saveHome}
             place={adding ? undefined : { at, of: homes.length }} env={entry?.otherEnv}

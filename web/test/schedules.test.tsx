@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// schedules.ts (pure) and ui/Schedules.tsx, a Home's Schedules sheet (its ⋮'s Schedules…): its entry's schedules in
+// schedules.ts (pure) and ui/Schedules.tsx, a Home's Schedules sheet (Settings' Homes → Schedules): its entry's schedules in
 // config.json, saved whole over the file the form was filled from. The recorded config: personal's digest (18:00 on
 // weekdays), reviews (every 5 min between 09:00 and 19:00, Asia/Tokyo, a check on new lines) and old (one the bridge
 // can't run); the recorded State: personal running, digest's last run fine, reviews' check failed.

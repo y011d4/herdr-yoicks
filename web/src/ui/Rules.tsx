@@ -1,5 +1,5 @@
 /**
- * ui/Rules.tsx — a Home's Rules sheet (its ⋮'s Rules…): the two files its orchestrator's CLAUDE.md loads, a tab
+ * ui/Rules.tsx — a Home's Rules sheet (Settings' Homes → Rules): the two files its orchestrator's CLAUDE.md loads, a tab
  * each, as they are two files and not three views of one. Your rules: its own local.md, in a text editor with a
  * preview (Edit / Preview and Save belong to that tab alone). Built-in rules: the rules.md yoicks ships, as this
  * orchestrator gets it, read only. A line under the tabs says how the two combine. Mantine's Modal as Settings'
@@ -26,7 +26,7 @@ import { useWide } from '../theme.ts';
 import { renderMarkdown } from '../transcript.ts';
 import type { RulesConflict, RulesResponse, RulesSaved } from '../types.ts';
 import { orchestratorLabel } from './Dashboard.tsx';
-import { historySheet } from './sheet.ts';
+import { historySheet, useSheetEscape } from './sheet.ts';
 
 // the sheet on show (its Home), on its own history entry: ui/sheet.ts
 const sheet = historySheet('rulesSheet');
@@ -60,9 +60,10 @@ function loadDraft(name: string): { rev: string; text: string } | null {
 export function RulesSheet() {
   const open = useSyncExternalStore(sheet.subscribe, sheet.get);
   const wide = useWide();
+  useSheetEscape(open ? closeRules : null); // its own, as Schedules': the top sheet's alone (Settings may be under it)
   if (!open) return null;
   return (
-    <Modal opened onClose={closeRules} title={`Rules · ${orchestratorLabel(store.appState?.orchestrators?.find((o) => o.name === open.name)) || open.name}`}
+    <Modal opened onClose={closeRules} closeOnEscape={false} title={`Rules · ${orchestratorLabel(store.appState?.orchestrators?.find((o) => o.name === open.name)) || open.name}`}
       fullScreen={!wide} centered size={760} lockScroll={false} transitionProps={{ transition: wide ? 'fade' : 'slide-up', duration: 200 }}
       closeButtonProps={{ 'aria-label': 'Close', id: 'btn-rules-close' }}
       classNames={{ content: 'settings-sheet rules-sheet flex flex-col lg:h-[min(86vh,760px)]', header: 'settings-sheet-head', title: 'settings-sheet-title', body: 'settings-sheet-body flex min-h-0 flex-1 flex-col' }}>

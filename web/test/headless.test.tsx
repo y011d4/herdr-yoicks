@@ -19,7 +19,6 @@ import { compactLine, homeTopbar, Pane, resetRows, StoppedHome, untilText, usage
 import { claudeCheckText } from '../src/ui/Settings.tsx';
 import { watchMessages } from '../src/watch.ts';
 import { messages, state as recorded, transcript } from './contract.gen.ts';
-import { closeHomeSettings, homeSettingsOpen } from '../src/ui/HomeSettings.tsx';
 import { chatDom, fakeMedia, fire, render, settle } from './render.ts';
 
 vi.mock('../src/ws.ts', () => ({
@@ -142,7 +141,7 @@ describe("a headless orchestrator's Home", () => {
   it("on a PC its header is the topbar: its name and state, then its usage, model and ⋮; under it only its warnings", async () => {
     const setWide = fakeMedia(WIDE_QUERY, true);
     const setPanel = fakeMedia(PANEL_QUERY, true); // the Home's panel beside it: its bar keeps only the warnings
-    const actions = { clear: () => {}, stop: () => {} };
+    const actions = { clear: () => {}, stop: () => {}, reload: () => {} };
     await home(withPilot(), actions);
     assert.ok(container.querySelector('#tb .home-switch') === null, 'no switcher: the sidebar lists the Homes');
     assert.equal($('#tb .home-state').textContent, '· needs you');
@@ -1015,16 +1014,16 @@ describe("a headless orchestrator's Home", () => {
   });
 
   it("compacts from its ⋮ between turns, with a focus if given; a refusal stays in the dialog", async () => {
-    let cleared = 0;
-    await home(withPilot(idle), { clear: () => { cleared++; }, stop: () => {} });
+    let cleared = 0, reloaded = 0;
+    await home(withPilot(idle), { clear: () => { cleared++; }, stop: () => {}, reload: () => { reloaded++; } });
     const menu = () => fire(() => $('#btn-home-menu').click());
     const item = (id: string) => document.querySelector<HTMLButtonElement>(`#hm-${id}`)!;
     await menu();
-    // the recorded one runs on rules from before a save; three Homes, so a switcher with its +: no Add a Home… here
-    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Rules…not read yet', 'Schedules…', 'Home settings…', 'Compact…', 'Clear (fresh session)…', 'Stop…']);
-    await fire(() => item('settings').click());
-    assert.equal(homeSettingsOpen(), 'pilot', 'its own settings, with this Home');
-    await fire(closeHomeSettings);
+    // its conversation alone (its settings are in Settings); the recorded one runs on rules from before a save: Reload rules
+    assert.equal(document.querySelector('.mantine-Menu-label')!.textContent, 'Conversation');
+    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Compact…', 'Reload rulesrules changed', 'Clear (fresh session)…', 'Stop…']);
+    await fire(() => item('reload').click());
+    assert.equal(reloaded, 1);
     await menu();
     await fire(() => item('clear').click());
     assert.equal(cleared, 1);
@@ -1041,28 +1040,27 @@ describe("a headless orchestrator's Home", () => {
     assert.ok(document.querySelector('#cp-focus') === null, 'closed once sent');
     await unmount();
     for (const status of ['working', 'blocked'] as const) {
-      await home(withPilot((p) => { idle(p); p.headless!.status = status; }), { clear: () => {}, stop: () => {} });
+      await home(withPilot((p) => { idle(p); p.headless!.status = status; }), { clear: () => {}, stop: () => {}, reload: () => {} });
       await menu();
       assert.ok(item('compact').disabled && item('compact').textContent === 'Compact…after this turn', status);
+      assert.ok(item('reload').disabled && item('reload').textContent === 'Reload rulesafter this turn', status);
       await fire(() => item('compact').click());
       assert.ok(document.querySelector('#cp-focus') === null, `no dialog while ${status}`);
       await unmount();
     }
-    // no actions (a stopped Home's bar): its ⋮ has its Rules alone, so no Compact hint either
+    // no actions (a stopped Home's bar): no ⋮ at all, so no Compact hint either
     await home(withPilot((p) => { idle(p); p.headless!.usage!.contextPct = 90; }));
-    assert.ok(container.querySelector('#btn-home-menu') !== null && container.querySelector('#home-status [data-hint]') === null);
-    await fire(() => $('#btn-home-menu').click());
-    assert.ok(document.querySelector('#hm-rules') !== null && document.querySelector('#hm-compact') === null && document.querySelector('#hm-stop') === null);
+    assert.ok(container.querySelector('#btn-home-menu') === null && container.querySelector('#home-status [data-hint]') === null);
   });
 
   it('suggests a Compact once the context is 70% full (a dot on ⋮, the context on its item), and never runs one', async () => {
     const hint = () => container.querySelector<HTMLElement>('#home-status [data-hint]');
-    await home(withPilot(idle), { clear: () => {}, stop: () => {} });
+    await home(withPilot(idle), { clear: () => {}, stop: () => {}, reload: () => {} });
     assert.ok(hint() === null);
     assert.equal($('#home-usage .high'), null);
     assert.equal($('#btn-home-menu').getAttribute('aria-label'), 'Orchestrator actions');
     await unmount();
-    await home(withPilot((p) => { idle(p); p.headless!.usage!.contextPct = 71.4; }), { clear: () => {}, stop: () => {} });
+    await home(withPilot((p) => { idle(p); p.headless!.usage!.contextPct = 71.4; }), { clear: () => {}, stop: () => {}, reload: () => {} });
     assert.ok(hint() !== null && hint()!.contains($('#btn-home-menu')));
     assert.equal($('#btn-home-menu').getAttribute('aria-label'), 'Orchestrator actions (ctx 71%: Compact suggested)');
     assert.equal($('#home-usage .high').textContent, ' · ctx 71%');

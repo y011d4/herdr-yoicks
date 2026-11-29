@@ -9,7 +9,7 @@ Home はその orchestrator とのチャットです。
 中断すると、直前に送ったメッセージが入力欄に戻るので、直して送り直せます。
 質問には回答パネルが出ます (後回しにもできます: [質問](#questions))。
 ステータスバー (PC ではいちばん上のバー) には、使用量 (`5h · 7d · fable · ctx`。fable は Fable で動いている間だけ。タップすると、各上限がリセットされるまでの残り時間と時刻が出ます。各上限はブリッジの再起動や Clear のあとも、リセットされるまで表示されます)、動いているモデル (Claude Code の `/model` の一覧から選ぶと、ターンの合間に、または次の起動から切り替わります)、起きた問題が表示されます (役に立つときは **■ Interrupt** か **Clear** のボタンが付きます)。
-**⋮** にある **Compact…** (**Clear (fresh session)…** と **Stop…** も同じメニューにあり、動いている間だけ出ます。その上の **Rules…** は [`local.md` の編集](./orchestrators#rules)で、止まっていても出ます。ターンの合間だけ。要約に残してほしいことを任意で書けます) は、Claude Code の `/compact` をその場で実行します。
+**⋮** にある **Compact…** (このメニューは会話のためのもので、動いている間だけ出ます。同じメニューに **Reload rules** (動いている間に [`local.md`](./orchestrators#rules) が変わったときだけ)、**Clear (fresh session)…**、**Stop…** があります。Compact はターンの合間だけ。要約に残してほしいことを任意で書けます) は、Claude Code の `/compact` をその場で実行します。
 セッションは要約から続き、"doing now" の行に `compacting…`、終わると `compacted: ctx 64% → 12%` と出ます。
 コンテキストの 70% 以上を使うと、ctx がオレンジになり、⋮ に小さなオレンジの点が付きます。提案だけで、自動では実行しません (上限の近くでは Claude Code が自分で compact します)。
 チャットには、compact で会話が区切られた位置に `[yoicks] compacted` と出ます。

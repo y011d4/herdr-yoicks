@@ -28,7 +28,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 ```
 
 設定のディレクトリは `herdr plugin config-dir y011d4.yoicks` で表示できます。
-[`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。PR watch、定期の確認、public URL、起動プロファイルはそこでも変えられ、Home の項目はその Home の **⋮** (**Home settings…**) で変えられます。どちらもこのファイルに書かれます。
+[`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。PR watch、定期の確認、public URL、起動プロファイルは (**General** で) そこでも変えられ、Home の項目は **Homes** (その Home の **Label, account and environment**) で変えられます。どちらもこのファイルに書かれます。
 リンクしたプラグインは、代わりに[そのチェックアウト](#checkout)の `bin/yoicks` を動かします。
 
 ### orchestrator のディレクトリ {#orchestrator-dirs}
@@ -47,7 +47,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 `CLAUDE.md` は `rules.md` (同梱の規則) を、続けて `local.md` を読み込みます。
 `.claude/settings.json` は Claude Code のエージェントビューを切るだけです (バックグラウンドのセッションを始めさせません)。
 ブリッジが orchestrator のツールをコマンドラインで渡すので、権限は書いていません (古い yoicks がここに書いた許可リストは置き換わります)。
-`local.md` は yoicks が一度だけ (コメントだけを書いて) 作り、そのあと自分からは書きません。Home の **⋮** の **Rules…** でアプリから編集でき、そこで保存したときだけ書きます ([Home から `local.md` を編集する](../guide/orchestrators#rules))。
+`local.md` は yoicks が一度だけ (コメントだけを書いて) 作り、そのあと自分からは書きません。Settings (⚙) → **Homes** で、その Home の **Rules** からアプリで編集でき、そこで保存したときだけ書きます ([Home から `local.md` を編集する](../guide/orchestrators#rules))。
 それぞれの orchestrator はこのディレクトリで動きます。
 
 ### プラグインの状態 {#state-dir}
@@ -160,11 +160,11 @@ herdr-yoicks/
 
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
-| どの Home があるか、その名前、表示名、並び順 | `config.json` | `orchestrators[].name`、`.label` (無ければ `default` が 1 つ)。ファイルで、または[アプリで](./config) (Home の **⋮** → **Home settings…**、追加は Home の並びの最後の **+**) |
+| どの Home があるか、その名前、表示名、並び順 | `config.json` | `orchestrators[].name`、`.label` (無ければ `default` が 1 つ)。ファイルで、または[アプリで](./config) (Settings (⚙) → **Homes** で、その Home。追加は **+** か **Add a Home**) |
 | それぞれが動く Claude アカウント | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`。無ければ既定のアカウント (そのディレクトリの上に direnv の `.envrc` があっても変わりません) |
 | orchestrator が動かすプログラム | 組み込み | `launch_profiles` に関係なく、いつもブリッジ自身の子プロセスとしての `claude -p` ([Home の動き方](../guide/headless)) |
 | 仕事の渡し方、ワーカーの追い方、報告、片付け | 組み込み | その [`rules.md`](#orchestrator-dirs) |
-| どのリポジトリを受け持つか、答える言語、いつデプロイしてよいか… | あなた | その [`local.md`](#orchestrator-dirs)。エディターで、または Home から (**⋮** → **Rules…**) |
+| どのリポジトリを受け持つか、答える言語、いつデプロイしてよいか… | あなた | その [`local.md`](#orchestrator-dirs)。エディターで、またはアプリから (Settings → **Homes** → **Rules**) |
 | orchestrator が実行できるもの | 組み込み | ブリッジが渡すコマンドライン。AskUserQuestion と yoicks のツールだけで、シェルはありません。ディレクトリの設定で足すことはできません |
 | 自分のアカウントのエージェントだけを見て動かすこと | 組み込み | 無効にはできません ([何に触れられるか](../guide/orchestrators#what-it-can-reach)) |
 
@@ -236,7 +236,7 @@ orchestrator 自身の質問が開いている間、これらはブリッジの�
 | サブスクリプションだけで動くこと (API キーの課金を断る)、落ちたあとの再起動、ブリッジと一緒に止まること | 組み込み | [Home の動き方](../guide/headless) |
 | モデル | あなた (Home で) | 選んだものは[状態のディレクトリ](#state-dir)に残り、起動のたびに渡します |
 | Compact、Clear、Stop | あなた (Home で) | その **⋮** |
-| 動いている間に変わった `local.md` を読ませる | あなた (Home で) | **⋮** → **Rules…** → **Reload now** (同じセッション)。押さなければ次の起動で |
+| 動いている間に変わった `local.md` を読ませる | あなた (Home で) | その **⋮** → **Reload rules**、または Settings → **Homes** → **Rules** → **Reload now** (同じセッション)。押さなければ次の起動で |
 | 質問を後回しにすること、あとで答えること、取り下げること | あなた (Home で)。知らせが来たとき、質問が出てから 1 分以上たっていれば、ブリッジも後回しにします | [質問](../guide/headless#questions)。後回しになった質問を orchestrator がどう扱うかは、同梱の規則にあります |
 | 使用量の行 (`5h · 7d · ctx`) と、コンテキストが 70% を超えたときのオレンジの印 | 組み込み | Claude Code 自身のストリームから。設定するものはありません |
 

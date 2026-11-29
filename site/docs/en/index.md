@@ -31,14 +31,13 @@ phone or a PC's browser:
   a done agent you open on the phone reads as idle there (herdr's own state is left as is);
   each card shows its git branch
 - Rename, clear, and stop agents from the phone: each pane's **⋮** menu renames, clears
-  (fresh session), or stops it (an orchestrator's Home has **Rules…** (its own rules, `local.md`, in an editor), **Home settings…** (its label, its account, its place among the Homes), **Compact**, **Clear** and **Stop**,
-  in the **⋮** on its status bar, on a PC in its top bar). A tap or a click anywhere on an agent's row
+  (fresh session), or stops it (a running orchestrator's Home has **Compact…**, **Clear (fresh session)…** and **Stop…** in the **⋮** on its status bar, on a PC in its top bar). A tap or a click anywhere on an agent's row
   opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's browser **Open in herdr** first (herdr on the
   PC switches to that agent's workspace, tab and pane) and **Show here** (the browser instead), and **Stop agent…**; on a
   running Home's rows, **Ask the orchestrator** quotes the agent (its name, purpose, pane and status) in the Home's composer,
   to ask about it, "is it still needed?" say. On a PC a click on an agent's name elsewhere (a notice, a chip) opens it in
   herdr, and an open pane's **⋮** has **Open in herdr**. Stopping an agent closes its pane, which ends what runs in it. Agents are started by the orchestrators, not by hand.
-  **⚙** at the top right (on a PC at the top of the left rail) opens the settings
+  **⚙** at the top right (on a PC at the top of the left rail) opens Settings: **Homes** (for each Home its **Rules**, its own rules `local.md`, in an editor, its **Schedules**, and its label, its account and its place among the Homes) and **General**
 - Pane view: colored terminal output fitted to the phone width, pinch zoom,
   scrollback by swiping down, multiline input, and quick keys
   (Enter, ⌫, Esc, Ctrl+C, arrows, y/n, …). On a PC's browser, Enter sends and

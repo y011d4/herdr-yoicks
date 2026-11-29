@@ -1,5 +1,5 @@
 /**
- * ui/Schedules.tsx — a Home's schedules (its ⋮'s Schedules…, a stopped Home's too): its entry's `schedules` in
+ * ui/Schedules.tsx — a Home's schedules (Settings' Homes → Schedules, a stopped Home's too; the Home's warning line's Open while one fails): its entry's `schedules` in
  * config.json, each a time (at a time once a day, or every so many minutes, only between two times when given; on days;
  * in a zone), an optional check (a command line the bridge runs) and the instruction its Home gets (the guide's
  * Schedules page). The list says when each runs and what it did last (the State's), with a switch that turns one on or

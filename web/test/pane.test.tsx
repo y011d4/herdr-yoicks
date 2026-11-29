@@ -9,7 +9,7 @@ import type { AppState, WsMessage } from '../src/types.ts';
 import { orchestratorOfPane } from '../src/routes.ts';
 import { PANEL_QUERY, WIDE_QUERY } from '../src/theme.ts';
 import { AgentDrawer, type Sheet } from '../src/ui/AgentDrawer.tsx';
-import { closeHomeSettings, homeSettingsOpen } from '../src/ui/HomeSettings.tsx';
+import { settingsHome } from '../src/nav.ts';
 import { homeTopbar, Pane, paneViewOnState } from '../src/ui/Pane.tsx';
 import { read, state as recorded, transcript } from './contract.gen.ts';
 import { fakeMedia, fire, render } from './render.ts';
@@ -469,20 +469,22 @@ describe('Home', () => {
   it('shows the counts of its account and opens its agents from them', async () => {
     await home(fresh());
     assert.equal($('#tb').textContent, 'Personalwork+⚙', "a Home's topbar: the switcher (two Homes, then + for one more), then Settings; no ⋮");
-    assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#home-status .home-row #btn-home-menu') !== null,
-      'no terminal to toggle to; its ⋮ (no actions: its Rules alone)');
+    assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#btn-home-menu') === null,
+      'no terminal to toggle to; no ⋮ (no actions: its settings are in Settings)');
     assert.equal($('.home-counts').textContent, '1 working1 done1 idle▾');
     assert.equal($('.home-counts').getAttribute('aria-label'), 'Agents: 1 working, 1 done, 1 idle'); // p1, p3, p4
     // two configured, one running: the switcher lists both, the stopped one dimmed
     const sw = [...container.querySelectorAll<HTMLElement>('.home-switch-btn')];
     assert.deepEqual(sw.map((b) => switcher(b, b.dataset.orch!)), ['on|personal|idle|Personal', 'stopped|work|stopped|work']); // work's account runs none
     assert.equal(container.querySelector('[data-action="needs"]'), null, 'nothing waits on the user: no Needs you');
-    // after the last Home, +: the sheet for one more
+    // after the last Home, +: Settings on the form for one more
     const add = $('.home-switch').lastElementChild as HTMLElement;
     assert.ok(add.id === 'btn-home-add' && add.getAttribute('aria-label') === 'Add a Home');
     await fire(() => add.click());
-    assert.equal(homeSettingsOpen(), '+');
-    await fire(closeHomeSettings);
+    await hashSettled();
+    assert.ok(location.hash === '#/settings' && settingsHome() === '+');
+    location.hash = '#/home/personal';
+    await hashSettled();
     assert.equal(container.querySelector('[data-agents-list]'), null, 'closed until tapped');
     await fire(() => $('.home-counts').click());
     assert.equal($('.home-counts').getAttribute('aria-expanded'), 'true');
@@ -656,7 +658,8 @@ describe('Home', () => {
     assert.equal($('#home-activity').style.display, '');
     assert.equal($('#home-activity').firstElementChild!.textContent, 'thinking…');
     assert.ok($('#home-activity #btn-home-interrupt'), '■ beside it');
-    assert.ok($('#tb .home-state') && !$('#tb .home-switch') && container.querySelector('#home-status') === null, 'a PC: in the topbar, no switcher (the sidebar lists the Homes), no bar');
+    assert.ok($('#tb .home-state') && !$('#tb .home-switch') && container.querySelector('#home-status .home-row') === null
+      && $('#home-status').textContent!.startsWith('⚠ Schedule reviews failing'), 'a PC: in the topbar, no switcher (the sidebar lists the Homes); its bar has its warnings alone (the recorded reviews failed)');
     assert.ok(container.querySelector('#tb #btn-settings') === null, "⚙ is the sidebar's");
     assert.match($('.home-state').style.color, /working/);
     assert.equal($('.home-state').textContent, '· working…');
@@ -673,9 +676,9 @@ describe('Home', () => {
     assert.equal($('#tb').textContent, 'Personal+⚙');
     assert.deepEqual([...container.querySelectorAll<HTMLElement>('#tb .home-switch > *')].map((e) => e.dataset.orch ?? e.id), ['personal', 'btn-home-add']);
     await fire(() => $('#btn-home-add').click());
-    assert.equal(homeSettingsOpen(), '+');
-    await fire(closeHomeSettings);
-    await fire(() => $('#btn-home-menu').click());
-    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Rules…', 'Schedules…failing', 'Home settings…']); // the recorded reviews' check failed
+    assert.equal(settingsHome(), '+');
+    assert.equal(container.querySelector('#btn-home-menu'), null, 'no actions: no ⋮');
+    // the recorded reviews' check failed: its warning line says so, with its schedules a tap away
+    assert.match($('#home-warnings [data-kind=schedules]').textContent!, /^⚠ Schedule reviews failing · .+Open$/);
   });
 });

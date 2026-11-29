@@ -73,7 +73,7 @@ with defaults, is:
   **Start**. On a PC a rail at the left lists the Homes instead, each with what waits on you there (a count)
   and its agents' counts (working, done, idle, each shown, a zero dimmed); a click opens the Home. Under them **Other** lists the agents no Home's
   account has, blocked first (a click on one opens its menu, **Open in herdr** first); a phone has their notifications. A Home's top bar is its own: its name and status, then what a phone has at its status bar's right (its
-  usage and model, and **⋮**). From 1280px wide a panel at the Home's right lists what needs you there (its
+  usage and model, and, while it runs, **⋮**: **Compact…**, **Reload rules**, **Clear (fresh session)…**, **Stop…**). From 1280px wide a panel at the Home's right lists what needs you there (its
   question, its blocked agents, its to-do list) and its other agents; narrower, its status bar
   keeps Needs you and the counts. The app reopens the Home used last (`#/home/<name>`), else the first running, else the
   first configured; an agent opened from a notification while the app was closed closes to that Home.
@@ -103,42 +103,43 @@ then `…start`. The app's restart is refused where it couldn't follow it or the
 `config.json` that isn't a JSON object, and a changed `host` or `port` (the phone's way in goes through the
 old one): restart those at the PC.
 
-**In the app:** what `config.json` says shows in two places. **Settings** (⚙) has what belongs to the bridge as a
-whole: the PR watch, the periodic check, the public URL, what the bridge listens on and the launch profiles. A
-Home's own entry is with that Home: **Home settings…** and **Schedules…** in its **⋮**, beside **Rules…** (a stopped
-Home has them too).
-Neither shows `notify_url` (an ntfy topic's address is a secret: only where it goes) nor the value of an `env`
+**In the app:** what `config.json` says shows in **Settings** (⚙), in two parts. **General** has what belongs to the bridge as a
+whole: the PR watch, the periodic check, the public URL, what the bridge listens on and the launch profiles. **Homes**
+has each Home's own entry, on the Home that is on screen when Settings opens (another is picked with the chips at a phone's top, or the list at the left on a PC): its **Rules**, its **Schedules**
+and, under **Label, account and environment**, its entry itself (a stopped Home has all of them too).
+Neither part shows `notify_url` (an ntfy topic's address is a secret: only where it goes) nor the value of an `env`
 variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME` (only its name).
 
 Some of it can be changed there:
 
-- **A Home** (its **⋮** → **Home settings…**): its label, its Claude account directory (`CLAUDE_CONFIG_DIR`) and its
+- **A Home** (Settings → **Homes**, on that Home, under **Label, account and environment**): its label, its Claude account directory (`CLAUDE_CONFIG_DIR`) and its
   Codex home (`CODEX_HOME`), its place among the Homes (**Move earlier**, **Move later**), and taking it out
   (**Take out of config…**, only while it is stopped: its directory with its `local.md`, its to-do list and its
   session stay on disk, and the same name added again brings it back).
-- **A Home's other `env` variables**, in the same sheet, by name alone: **Replace** gives one a new value, **Take
+- **A Home's other `env` variables**, in the same form, by name alone: **Replace** gives one a new value, **Take
   out** removes it, **Add a variable** adds one. A value shows while you type it and never again: the bridge doesn't
   send it back, so the app can't show it or bring it back once it is taken out (the backups of `config.json` on the
   PC have it). What a Home's Start would refuse can't be set there either (`ANTHROPIC_*` and the like, `HOME`), but can
   be taken out.
-- **One more Home:** **+** after the Homes: **Add a Home** at the end of the PC's list of Homes, **+** at the end of
-  the row of Homes at a phone's top (the row is there with a single Home too). Its name can't be changed
+- **One more Home:** the same form for a new one, in Settings → **Homes**: **+** after the Homes on a phone (at its top, in the
+  row of Homes, which is there with a single Home too, and after the chips in Settings), **Add a Home** after the Homes on a PC (in the
+  rail and in Settings' list, and on the screen shown when there is no Home at all). Each opens Settings on that form. Its name can't be changed
   afterwards: its directory, its to-do list and its session go by it.
-- **The PR watch** and **the periodic Claude Code check** (`pr_watch`, `canary`), as switches in Settings, each
+- **The PR watch** and **the periodic Claude Code check** (`pr_watch`, `canary`), as switches in Settings → **General**, each
   saved at once.
-- **The public URL** (`public_url`), in Settings: **Edit** under its row. It is where the **Connect phone** QR
+- **The public URL** (`public_url`), in Settings → **General**: **Edit** under its row. It is where the **Connect phone** QR
   points, so the token goes to it: an http(s) address, and the notification on the PC says the new one.
-- **The launch profiles** (`launch_profiles`), in Settings: **Edit** under a profile's row changes its command, one
+- **The launch profiles** (`launch_profiles`), in Settings → **General**: **Edit** under a profile's row changes its command, one
   argument per line, the program first (`claude`, `codex`…); **Add a profile** adds one (its name then stays, as a
   Home's). One of your own can be taken out (**Take out…**), a built-in one you set put back (**Put back as built in…**). yoicks refuses no
   program (whoever can reach the app can already run anything in a pane); herdr starts the agent kinds it supports
   (`herdr agent start --help`). The bridge takes them up when it restarts.
-- **A Home's schedules** (its **⋮** → **Schedules…**, a stopped Home's too): each with when it runs and what it did
+- **A Home's schedules** (Settings → **Homes** → **Schedules**, a stopped Home's too): each with when it runs and what it did
   last, a switch that turns it on or off at once, and its editor (a tap on it, or **+ Add a schedule**), with **Run
   now** and **Delete…** ([Schedules](../guide/schedules)).
 
-A change to a Home or a launch profile waits for the bridge's restart, as one made in the file: Settings and the Home's
-sheet say so and have **Restart the bridge…**. A Home's schedules don't: they are taken up within a minute.
+A change to a Home or a launch profile waits for the bridge's restart, as one made in the file: Settings
+says so, in a banner at its top over both parts, and has **Restart the bridge…**. A Home's schedules don't: they are taken up within a minute.
 
 The rest is changed at the PC, in the file: `host` and `port` (a change from the phone could leave it outside), and
 `notify_url`. A save from the app

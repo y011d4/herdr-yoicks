@@ -28,7 +28,7 @@ session, with the same account.
 
 ### Editing `local.md` from the Home {#rules}
 
-**Rules…** in a Home's **⋮** (a stopped Home has it too) opens that orchestrator's rules: two tabs,
+**Rules** in Settings (⚙) → **Homes**, on that Home (a stopped Home has it too), opens that orchestrator's rules over Settings (Back, ✕ or Escape closes just that sheet): two tabs,
 one per file its `CLAUDE.md` loads. **Your rules** is its `local.md`, in an editor with a preview
 (**Edit** / **Preview**); **Save** writes the file. **Built-in rules** is the `rules.md` yoicks
 ships, as this orchestrator gets it, read only. It reads the built-in rules first, then yours.
@@ -36,7 +36,7 @@ Nothing else of the directory can be read or changed there.
 
 - **When it takes effect.** Claude Code reads the rules when the orchestrator starts, a resumed
   session too. A running orchestrator goes on with the ones it read: once what you typed is saved,
-  the sheet says so and offers **Reload now**, which starts it again on the same session (its
+  the sheet says so and offers **Reload now** (its **Rules** row says `not read yet`, and its **⋮** has **Reload rules**, the same), which starts it again on the same session (its
   conversation and the workers it follows go on, as after a restart of the bridge). Only between
   turns: while it works or waits on a question the button is off (a reload asked for right as a turn
   ends waits half a second first, for a message that was queued behind that turn). Without a reload, its next Start or

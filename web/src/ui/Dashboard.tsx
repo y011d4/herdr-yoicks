@@ -9,7 +9,7 @@ import { ActionIcon, Badge, Loader, Menu, NavLink, Text } from '@mantine/core';
 import { useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type TouchEvent } from 'react';
 import { dashboardCards, modelLabel, shownStatus, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
-import { focusInHerdr, go, showAgent } from '../nav.ts';
+import { focusInHerdr, openSettings, showAgent } from '../nav.ts';
 import { store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { agentQuote } from '../transcript.ts';
@@ -188,7 +188,7 @@ const Tag = ({ title, children }: { title?: string; children: string }) => (
 /** ⚙, Settings: at a topbar's right on a phone; on a PC at the sidebar's top (`sidebar`), none in the topbar. The sidebar's
  *  is in reach under an agent's drawer: Settings then takes the drawer's place (nav.ts's go), as any overlay over one. */
 export function SettingsButton({ sidebar = false }: { sidebar?: boolean }) {
-  return useWide() === sidebar ? <TopbarIcon id="btn-settings" label="Settings" onClick={() => go('#/settings')}>&#9881;</TopbarIcon> : null;
+  return useWide() === sidebar ? <TopbarIcon id="btn-settings" label="Settings" onClick={() => openSettings()}>&#9881;</TopbarIcon> : null;
 }
 
 /** A topbar's (or a drawer's) icon button: 44px, dim, the text's color under the

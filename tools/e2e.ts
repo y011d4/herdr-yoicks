@@ -1261,6 +1261,7 @@ async function p13(c: Ctx) {
   result(c, !bad.timeout, 'P13.bad-token', `message=${bad.v || 'none'}`, 'an invalid token shows the token screen with a message');
 
   await loadApp(c, '#/settings');
+  await settingsGeneral(pg);
   await pg.until(`!!document.getElementById('btn-clear-token')`, 5000);
   const t0 = await pg.tapEl(`document.getElementById('btn-clear-token')`);
   const gone = await pg.until(`localStorage.getItem('herdr_token') === null`, 1000);
@@ -1270,12 +1271,26 @@ async function p13(c: Ctx) {
   await loadApp(c);
 }
 
+/** Settings' General part (Settings opens on its Homes, on the Home on screen): its sections in sight. */
+async function settingsGeneral(pg: Page): Promise<void> {
+  const part = `document.querySelector('#screen-settings [data-part=general]')`;
+  // its tap, until General shows: the sheet may still be sliding up, or a toast lying over it (they go after 4s)
+  for (let i = 0; i < 3; i++) {
+    if ((await pg.until(`!!${part}`, 5000)).timeout) break;
+    await pg.uncovered(part, await pg.at(part));
+    await pg.tapEl(part);
+    if (!(await pg.until(`!!document.getElementById('settings-general')`, 2000)).timeout) return;
+  }
+  throw env(`no General in Settings: ${await pg.ev(`location.hash + ' ' + (document.getElementById('screen-settings')?.innerText.slice(0, 200) ?? '(no Settings)')`)}`);
+}
+
 async function p16(c: Ctx) {
   const { pg } = c;
   const prev = await pg.ev(`localStorage.getItem('herdr_notifications')`);
   await pg.ev(`localStorage.setItem('herdr_notifications', 'false')`);
   await pg.goto(BASE);
   await pg.goto('#/settings');
+  await settingsGeneral(pg);
   await pg.until(`!!document.getElementById('toggle-notif')`, 3000);
   await pg.tapEl(`document.querySelector('.toggle')`);
   const tog = await pg.until(`localStorage.getItem('herdr_notifications') === 'true'`, 1000);
@@ -1609,7 +1624,7 @@ async function m2(c: Ctx) {
 /** S1: Settings in front of the screen it came from, from ⚙: the topbar's at the screen's top right on a phone, the
  *  sidebar's at its top on a PC. Phone (390x844): on BASE it opens over the whole screen; ✕ and Back close it back to
  *  the same Home node, the history as it was. PC (1280, the sidebar beside it): a centered
- *  760px dialog; Escape closes it, and so does a click outside it. */
+ *  980px dialog; Escape closes it, and so does a click outside it. */
 async function s1(c: Ctx) {
   const { pg } = c;
   const SC = `document.getElementById('screen-home-stopped')`;
@@ -1658,9 +1673,9 @@ async function s1(c: Ctx) {
     await click(100, 800); // outside it (over the sidebar: a modal's backdrop covers it)
     const outside = await pg.until(`location.hash === ${js(BASE)} && !${SHEET}`, 3000);
     const side = await pg.ev(`Math.round(document.getElementById('sidebar').getBoundingClientRect().right)`);
-    result(c, g.x < side && g.y <= 52 && !open.timeout && width === 760 && Math.abs(left - (1280 - 760) / 2) <= 1 && !escaped.timeout && !outside.timeout, 'S1.wide',
+    result(c, g.x < side && g.y <= 52 && !open.timeout && width === 980 && Math.abs(left - (1280 - 980) / 2) <= 1 && !escaped.timeout && !outside.timeout, 'S1.wide',
       `gear=${Math.round(g.x)},${Math.round(g.y)},open=${ms(open)},x=${left}+${width},escape=${ms(escaped)},outside=${ms(outside)}`,
-      "1280px: the sidebar's ⚙ (its top: x within it, y<=52) opens a centered 760px dialog; Escape closes it, and so does a click outside it, within 3s each");
+      "1280px: the sidebar's ⚙ (its top: x within it, y<=52) opens a centered 980px dialog; Escape closes it, and so does a click outside it, within 3s each");
   } finally {
     await mobile(pg, true);
   }
@@ -2347,12 +2362,13 @@ async function h11(c: Ctx) {
     return pg.tapEl(`document.getElementById(${js(id)})`);
   };
   try {
-    // its ⋮, until its menu is open (through a transition): a popover the item before left open takes the first tap, to close
+    // ⚙: Settings on the Home on screen, then its Rules (a popover the item before left open takes the first tap, to close)
+    const row = `document.querySelector('#screen-settings [data-action=rules]')`;
     for (let i = 0; i < 3; i++) {
-      await pg.tapEl(`document.getElementById('btn-home-menu')`);
-      if (!(await pg.until(`!!document.getElementById('hm-rules')`, 1500)).timeout) break;
+      await pg.tapEl(`document.getElementById('btn-settings')`);
+      if (!(await pg.until(`!!${row}`, 1500)).timeout) break;
     }
-    await pg.tapEl(`document.getElementById('hm-rules')`);
+    await pg.tapEl(row);
     const opened = await pg.until(`${input}?.value === ${js(first.local)} && !${input}.disabled`, 3000);
     await type(`${tag} one`);
     await tap('rules-save');
@@ -2378,10 +2394,11 @@ async function h11(c: Ctx) {
     result(c, !opened.timeout && !saved.timeout && !unread.timeout && !asked.timeout && kept && !over.timeout && !closed.timeout && !back.timeout && !!before && before === after && !home.timeout,
       'H11', `opened=${ms(opened)},saved=${ms(saved)},unread=${ms(unread)},asked=${ms(asked)},kept=${kept},over=${ms(over)},closed=${ms(closed)},back=${ms(back)},` +
         `session=${before === after ? 'same' : `${before}->${after}`},home=${ms(home)}`,
-      "wc-h1's ⋮ > Rules…: its local.md in the editor within 3s; Save writes it (GET …/rules) and offers Reload within 3s; saved over a change made elsewhere it asks first " +
+      "⚙ > (wc-h1) Rules: its local.md in the editor within 3s; Save writes it (GET …/rules) and offers Reload within 3s; saved over a change made elsewhere it asks first " +
         '(the file untouched), Overwrite writes it; Reload closes the sheet and one POST …/reload brings it back within 10s on the same session, rulesStale false, its Home and chat as they were');
   } finally {
     await pg.ev(`document.getElementById('btn-rules-close')?.click()`);
+    await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
     const now = await api(c, 'GET', rules).catch(() => null);
     if (now && now.local !== first.local) await api(c, 'PUT', rules, { text: first.local, baseRev: now.rev }).catch(() => {});
   }
@@ -2470,8 +2487,8 @@ async function s2(c: Ctx) {
 
 /** S3: the app saves into the preview's config.json. Settings' switch for the periodic check writes `"canary": false` and
  *  takes it out again, and its Public URL field writes `public_url`, with no restart asked for; one more launch profile
- *  added there writes its argv, and the banner names the launch profiles; a Home's label saved from
- *  its own settings (its ⋮'s Home settings…) is in the file and the sheet's banner names the Homes; one more env variable
+ *  added there writes its argv, and the banner names the launch profiles (all three in its General); a Home's label saved
+ *  from Settings' Homes (on the Home on screen, wc-o2) is in the file and the banner names the Homes; one more env variable
  *  added there is in the file and named in the sheet, its value nowhere on the page. Every other key is as it was. The
  *  file is put back as it was (the bridge never took the label up). */
 async function s3(c: Ctx) {
@@ -2485,6 +2502,7 @@ async function s3(c: Ctx) {
   try {
     await pg.goto(BASE);
     await pg.goto('#/settings');
+    await settingsGeneral(pg);
     const shown = await pg.until(`${sw}?.checked === true && !${sw}.disabled && !document.getElementById('config-stale')`, 5000);
     const t = Date.now();
     await pg.tapEl(sw);
@@ -2516,14 +2534,9 @@ async function s3(c: Ctx) {
     const prof = await waitFn(() => js(cfg().launch_profiles?.[label]?.argv) === js(['claude', '--model', 'haiku']), 3000, 100);
     const profShown = await pg.until(`document.querySelector('[data-profile=${js(label)}] .settings-row-value')?.textContent === 'claude --model haiku' && !${profile}
       && document.getElementById('config-stale')?.textContent.includes('the launch profiles')`, 5000);
-    // wc-o2's label, from its own settings: its Home's ⋮ (until its menu is open, as H11), then Home settings…
-    await pg.goto(BASE);
-    for (let i = 0; i < 3; i++) {
-      await pg.tapEl(`document.getElementById('btn-home-menu')`);
-      if (!(await pg.until(`!!document.getElementById('hm-settings')`, 1500)).timeout) break;
-    }
-    await pg.tapEl(`document.getElementById('hm-settings')`);
-    const ed = `document.querySelector('.home-sheet [data-home-editor="wc-o2"]')`;
+    // wc-o2's label, from Settings' Homes: on the Home on screen (BASE's)
+    await pg.tapEl(`document.querySelector('#screen-settings [data-part=homes]')`);
+    const ed = `document.querySelector('#screen-settings [data-home-editor="wc-o2"]')`;
     const editor = await pg.until(`!!${ed}?.querySelector('[data-field=label]') && ${ed}.querySelector('[data-action=home-save]').disabled === false`, 3000);
     await typeInto(`${ed}.querySelector('[data-field=label]')`, label);
     await pg.ev(`${ed}.querySelector('[data-action=home-save]').scrollIntoView({ block: 'center' })`);
@@ -2531,7 +2544,7 @@ async function s3(c: Ctx) {
     const saved = await waitFn(() => cfg().orchestrators.find((o: any) => o.name === 'wc-o2')?.label === label, 3000, 100);
     // read again: its fields are the file's, it says so, and its banner (Settings' own) names what waits for a restart
     const told = await pg.until(`${ed}?.querySelector('[data-field=label]').value === ${js(label)} && !!${ed}.querySelector('[data-field=saved]')
-      && document.querySelector('.home-sheet #config-stale')?.textContent.includes('the Homes')`, 5000);
+      && document.querySelector('#screen-settings #config-stale')?.textContent.includes('the Homes')`, 5000);
     // one more env variable for it: in the file, named in the sheet with its value hidden, and that value nowhere on the page
     const secret = `${label}-value`;
     await pg.tapEl(`${ed}.querySelector('[data-action=env-add]')`);
@@ -2559,18 +2572,18 @@ async function s3(c: Ctx) {
       `shown=${ms(shown)},off=${ms(off)},grep=${grep},quiet=${ms(quiet)},on=${ms(on)},pub=${ms(pub)},pubShown=${ms(pubShown)},prof=${ms(prof)},profShown=${ms(profShown)},` +
         `editor=${ms(editor)},saved=${ms(saved)},told=${ms(told)},env=${ms(env)},masked=${ms(masked)},rest=${rest},patches=${patches}`,
       "Settings' periodic-check switch writes \"canary\": false into config.json within 3s (as the script greps it) with no restart asked, and takes the key out again; its Public URL > Edit > " +
-        "an address > Save writes public_url within 3s and shows it, no restart asked; Launch profiles > Add a profile > a name and a command a line per argument > Add writes its argv " +
-        "within 3s, shows it and the banner names the launch profiles within 5s; wc-o2's ⋮ > Home settings… > a label > Save writes it within 3s, the sheet shows it as saved and its " +
-        "banner names the Homes within 5s; Add a variable > a name and a value > Add writes it into its env within 3s, the sheet names it and the value is nowhere on the page within 5s; " +
+        "an address > Save writes public_url within 3s and shows it, no restart asked (all three in its General); Launch profiles > Add a profile > a name and a command a line per argument > Add writes its argv " +
+        "within 3s, shows it and the banner names the launch profiles within 5s; Homes (on wc-o2, the Home on screen) > a label > Save writes it within 3s, it shows as saved and " +
+        "the banner names the Homes within 5s; Add a variable > a name and a value > Add writes it into its env within 3s, the sheet names it and the value is nowhere on the page within 5s; " +
         "the file's other keys and their order as they were; 6 PATCH /api/config");
   } finally {
-    await pg.ev(`document.getElementById('btn-home-settings-close')?.click()`);
+    await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
     fs.writeFileSync(file, before);
   }
 }
 
-/** S4: one more Home, from a phone: "+" stands after the Homes in the top bar's switcher and opens the sheet for it (a name
- *  to give; nothing is saved here), and a Home that has never run says what a Home is over its Start. */
+/** S4: one more Home, from a phone: "+" stands after the Homes in the top bar's switcher and opens Settings on the form for
+ *  it (a name to give; nothing is saved here), and a Home that has never run says what a Home is over its Start. */
 async function s4(c: Ctx) {
   const { pg } = c;
   await pg.goto(BASE);
@@ -2582,21 +2595,21 @@ async function s4(c: Ctx) {
   try {
     await pg.ev(`${plus}.scrollIntoView({ inline: 'center' })`);
     await pg.tapEl(plus);
-    const sheet = await pg.until(`document.querySelector('.home-sheet .settings-sheet-title')?.textContent === 'Add a Home'
-      && !!document.querySelector('.home-sheet [data-home-editor=""] [data-field=name]')`, 3000);
-    await pg.tapEl(`document.getElementById('btn-home-settings-close')`);
-    const closed = await pg.until(`!document.querySelector('.home-sheet') && !!document.getElementById('screen-home-stopped')`, 3000);
+    const sheet = await pg.until(`location.hash === '#/settings' && !!document.querySelector('#screen-settings [data-settings-home="+"][aria-current]')
+      && !!document.querySelector('#screen-settings [data-home-editor=""] [data-field=name]')`, 3000);
+    await pg.tapEl(`document.getElementById('btn-settings-close')`);
+    const closed = await pg.until(`!document.getElementById('screen-settings') && !!document.getElementById('screen-home-stopped')`, 3000);
     const patches = pg.reqs.filter((q) => q.t >= t && q.method === 'PATCH').length; // from the tap on (S3's saves end right before)
     result(c, !what.timeout && last === true && !sheet.timeout && !closed.timeout && patches === 0, 'S4',
       `what=${ms(what)},last=${last},sheet=${ms(sheet)},closed=${ms(closed)},patches=${patches}`,
-      "wc-o2's Home, never run, says what a Home is over its Start within 3s; the switcher's last item is + (Add a Home); a tap opens the Add a Home sheet with its name field within 3s, " +
+      "wc-o2's Home, never run, says what a Home is over its Start within 3s; the switcher's last item is + (Add a Home); a tap opens Settings on the form for one more, its name field, within 3s, " +
         '✕ closes it back to the Home within 3s; nothing is saved');
   } finally {
-    await pg.ev(`document.getElementById('btn-home-settings-close')?.click()`);
+    await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
   }
 }
 
-/** S5: a Home's schedules, from its ⋮'s Schedules… (wc-o2's, which never runs): + Add a schedule, a time and an
+/** S5: a Home's schedules, from Settings' Homes (wc-o2's, the Home on screen, which never runs): + Add a schedule, a time and an
  *  instruction, Add writes it into its entry's `schedules`; Run now is off (its Home isn't running); the list's switch
  *  turns it off in the file; Delete… takes it out. The file is put back as it was. */
 async function s5(c: Ctx) {
@@ -2613,11 +2626,10 @@ async function s5(c: Ctx) {
   const t = Date.now();
   try {
     await pg.goto(BASE);
-    for (let i = 0; i < 3; i++) { // its ⋮, until its menu is open (as S3)
-      await pg.tapEl(`document.getElementById('btn-home-menu')`);
-      if (!(await pg.until(`!!document.getElementById('hm-schedules')`, 1500)).timeout) break;
-    }
-    await pg.tapEl(`document.getElementById('hm-schedules')`);
+    await pg.goto('#/settings'); // on the Home on screen
+    const open = `document.querySelector('#screen-settings [data-action=schedules]')`;
+    await pg.until(`!!${open}`, 5000);
+    await pg.tapEl(open);
     const listed = await pg.until(`!!${sheet}?.querySelector('[data-action=schedule-add]') && !${sheet}.querySelector('[data-action=schedule-add]').disabled`, 3000);
     await pg.tapEl(`${sheet}.querySelector('[data-action=schedule-add]')`);
     await pg.until(`!!${ed}?.querySelector('[data-field=at]')`, 3000);
@@ -2647,11 +2659,12 @@ async function s5(c: Ctx) {
     const patches = pg.reqs.filter((q) => q.t >= t && q.method === 'PATCH' && new URL(q.url).pathname === '/api/config').length;
     result(c, !listed.timeout && !added.timeout && !told.timeout && !shown.timeout && !off.timeout && !offShown.timeout && !gone.timeout && !empty.timeout && patches === 3, 'S5',
       `listed=${ms(listed)},added=${ms(added)},told=${ms(told)},shown=${ms(shown)},off=${ms(off)},offShown=${ms(offShown)},gone=${ms(gone)},empty=${ms(empty)},patches=${patches}`,
-      "wc-o2's ⋮ > Schedules… lists its schedules within 3s; + Add a schedule > 07:30 and an instruction > Add writes it into its entry within 3s, and the sheet says it was saved, " +
+      "Settings (on wc-o2) > Schedules lists its schedules within 3s; + Add a schedule > 07:30 and an instruction > Add writes it into its entry within 3s, and the sheet says it was saved, " +
         "Run now off (its Home isn't running) within 5s; the list shows it (07:30 · every day, on) within 3s; its switch writes enabled: false within 3s and the row says Off; " +
         'Delete… > Delete takes it out of the file within 3s and the list is empty; 3 PATCH /api/config');
   } finally {
     await pg.ev(`document.getElementById('cf-cancel')?.click(); document.getElementById('btn-schedules-close')?.click()`);
+    await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
     fs.writeFileSync(file, before);
   }
 }

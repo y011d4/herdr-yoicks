@@ -14,7 +14,7 @@ A schedule is three things:
 
 ## Setting one up
 
-Schedules belong to a Home. In the app, its **⋮** → **Schedules…** (a stopped Home has it too) lists them: when each
+Schedules belong to a Home. In the app, **Schedules** in Settings (⚙) → **Homes**, on that Home (a stopped Home has it too; its row counts them, or says `n · failing`), lists them: when each
 runs, what it did last, and a switch that turns it on or off at once. A tap opens one's editor, and **+ Add a
 schedule** a new one's:
 
@@ -105,7 +105,7 @@ are read.
   nothing means nothing is there.
 - **Any other exit** is a failure, never "nothing": the Home isn't woken, and the check is tried again after 1, 2,
   4, 8, 15, then every 30 minutes until it answers (an `at` gives up 12 hours after its time). You are alerted
-  (the app's notification, ntfy, the PC) once per failure, and again for the same one a day later at the soonest.
+  (the app's notification, ntfy, the PC) once per failure, and again for the same one a day later at the soonest. While it fails, its Home's warning line (under its status bar) says `⚠ Schedule <id> failing · <when>`, with **Open**, which opens its **Schedules** sheet.
   The schedule's state and the alert have the exit code and the last line the command wrote to stderr, so keep
   secrets out of that; the bridge's log has neither the command's output nor what it said.
 

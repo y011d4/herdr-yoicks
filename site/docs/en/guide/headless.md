@@ -9,7 +9,7 @@ chat: messages go out also while it works, ■ on the
 usage (`5h · 7d · fable · ctx`; fable only while it runs on Fable; a tap on it lists when each limit resets: the time left and the clock time; the limits stay across a bridge restart and a Clear until each resets), the model it runs on (a pick from
 Claude Code's `/model` list switches it between turns, or for its next start) and what went wrong (with
 **■ Interrupt** or **Clear** where one of them helps).
-**Compact…** in its **⋮** (with **Clear (fresh session)…** and **Stop…**, while it runs, under **Rules…**, [its `local.md`](./orchestrators#rules); between turns; an optional focus says what the summary should keep) runs Claude Code's `/compact` in
+**Compact…** in its **⋮** (a menu of its conversation, there only while it runs, with **Reload rules** (only while it runs on [`local.md`](./orchestrators#rules) from before the file changed), **Clear (fresh session)…** and **Stop…**; between turns; an optional focus says what the summary should keep) runs Claude Code's `/compact` in
 place: the session goes on from the summary, and the "doing now" line says `compacting…`, then `compacted: ctx 64% → 12%`.
 From 70% of the context in use, the ctx turns orange and a small orange dot marks the ⋮: a suggestion only (Claude Code compacts by itself near the
 limit). The chat marks where a compaction cut the conversation (`[yoicks] compacted`). It
