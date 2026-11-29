@@ -40,6 +40,10 @@ write about it instead, or leave it for later:
 - While another question is open, one put off waits as its line: answer the open one (or put it
   off) first.
 
+Several questions asked at once come one at a time, a step for each above them (its short header, ticked once it has
+an answer): **Back**, or a tap on a step, returns to an earlier one to change its answer, and no answer is sent
+before the last question has its own.
+
 Questions put off stay across Stop and a bridge restart, as the session does; **Clear**, a fresh
 session, drops them.
 

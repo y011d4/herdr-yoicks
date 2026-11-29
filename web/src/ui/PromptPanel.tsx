@@ -11,7 +11,7 @@
  * typing ("Type something.", "Chat about this") switches the view to the terminal once it lands: the
  * composer is there.
  */
-import { Button, Loader, Text, Textarea, UnstyledButton, type TextareaProps } from '@mantine/core';
+import { Button, Loader, SegmentedControl, Text, Textarea, UnstyledButton, type TextareaProps } from '@mantine/core';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { apiPost, orchestratorPost } from '../api.ts';
 import { DESKTOP_QUERY, enterSends } from '../composer-keys.ts';
@@ -149,12 +149,33 @@ export function HeadlessQuestions({ name, pending, deferred, keep }: { name: str
 }
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
+/** What the panel has of one question: a single choice's tapped option or a multiSelect's checked ones, whether its
+ *  "Type something." is open, and what is typed in it. One per question, so going back to it finds it as it was left. */
+interface Draft { picked: string[]; typing: boolean; own: string }
+
+/** A question's answer as it stands ('' = none yet): a multiSelect's checked ones in the options' order, then the typed
+ *  one (as the TUI joins them); a single choice's typed one, else the tapped option. */
+function answerOf(q: AskQuestion, d: Draft): string {
+  const typed = d.typing ? d.own.trim() : '';
+  if (!q.multiSelect) return typed || d.picked[0] || '';
+  return [...q.options.map((o) => o.label).filter((l) => d.picked.includes(l)), ...(typed ? [typed] : [])].join(', ');
+}
+
+const blank = (questions: AskQuestion[]): Draft[] => questions.map(() => ({ picked: [], typing: false, own: '' }));
+
+
 /**
  * One of a headless orchestrator's questions (HeadlessQuestions). The open one (the State's headless.pending: its
  * AskUserQuestion, which the bridge holds open): the questions one at a time, a tap per option, a multiSelect one as checks and
  * Next/Send, then every answer in one POST …/answer with the question's id. A stale id answers 409
  * (stale_question: answered, declined or interrupted meanwhile). The parent keys it on that id, so a
  * new question gets a fresh panel; the sent one stays disabled until the State takes it away.
+ * Several questions: nothing is sent before the last one's answer, and until then each can be gone back to and
+ * changed. Their steps are above the question (a radio group: each one's header, cut short where four don't fit, ✓
+ * once it has an answer; the arrow keys move between them); under its options, Back from the second question on, and
+ * Next (Send on the last) once it has an answer. A question keeps what it was given (its option or checks,
+ * its typed answer) while another shows; one with an answer is left by Next as it is, or by a tap on another option.
+ * No step past the first question without an answer, so the last one's Send has them all.
  * Under each question's options, as in Claude Code's TUI: "Type something." opens a field whose text
  * is that question's answer (a multiSelect's: with the checked ones); Enter in it is the button under
  * it, as the composer's Enter (composer-keys.ts): on a PC Next, Send only on the last question, so the
@@ -182,14 +203,16 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
  */
 function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: string; pending: Asked; deferred: boolean; behind: boolean; keep: Keep }) {
   const [step, setStep] = useState(0);
-  const [answers, setAnswers] = useState<Record<string, string>>({});
-  const [picked, setPicked] = useState<string[]>([]); // a multiSelect question's checked labels
-  const [typing, setTyping] = useState(false); // this question's "Type something." is open
-  const [own, setOwn] = useState(''); // and what is typed in it: this question's alone
+  const [drafts, setDrafts] = useState<Draft[]>(() => blank(pending.questions));
   const [chatting, setChatting] = useState(false); // "Chat about this" is open
   const [about, setAbout] = useState(''); // and what is written about the question in it
   const ownOpt = useRef<HTMLButtonElement>(null); // the two options: the focus goes back as Escape closes their field
   const chatOpt = useRef<HTMLButtonElement>(null);
+  const box = useRef<HTMLDivElement>(null); // the panel
+  // "Type something." was opened on this visit of the question: its field takes the focus. One found open on coming
+  // back doesn't (a phone's keyboard would come up over the question).
+  const ownFocus = useRef(false);
+  const focused = useRef(false); // the focus was in the panel as the step changed
   const [sending, setSending] = useState(false);
   const busy = useRef(false); // set at once, so a second tap before the re-render sends nothing
   const unsent = useRef(''); // what the open Chat about this field has
@@ -226,15 +249,36 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     setAbout('');
     setChatting(false);
   }, [deferred]);
+  // Another question shows from its top, and the focus, when it was in the panel, goes to its step: what had it went
+  // with the last question (its option, its field, Back on the first), is switched off (Next without an answer) or is
+  // under the options, out of view now. A keyboard goes on from there: the arrow keys to another step, Tab to the options.
+  useLayoutEffect(() => {
+    const p = box.current;
+    if (!p) return;
+    p.scrollTop = 0;
+    if (focused.current) p.querySelector<HTMLElement>('[role=radiogroup] input:checked')?.focus({ preventScroll: true });
+    focused.current = false;
+  }, [step]);
   const q = pending.questions[step];
-  // the checked ones in their order, then the typed answer (as the TUI joins them)
-  const chosen = (): string[] => (q ? [...q.options.filter((o) => q.multiSelect && picked.includes(o.label)).map((o) => o.label),
-    ...(typing && own.trim() ? [own.trim()] : [])] : []);
-  // answered so far, for Chat about this: the questions done, and a multiSelect's as it stands (the TUI records it at each check)
-  const soFar = q?.multiSelect && chosen().length ? { ...answers, [q.question]: chosen().join(', ') } : answers;
   if (!q) return null;
-  const last = step + 1 === pending.questions.length;
+  const d = drafts[step];
+  const count = pending.questions.length;
+  const last = step + 1 === count;
   const n = q.options.length;
+  const answers = pending.questions.map((x, i) => answerOf(x, drafts[i]));
+  const unanswered = answers.findIndex((a) => !a); // the first question without an answer: no step past it
+  const reach = unanswered < 0 ? count - 1 : unanswered;
+  /** The answers `all` has, by question: every one at the last question's Send, those so far for Chat about this. */
+  const given = (all: Draft[]): Record<string, string> => Object.fromEntries(
+    pending.questions.map((x, i) => [x.question, answerOf(x, all[i])]).filter(([, a]) => a));
+  /** The drafts with this question's changed. */
+  const edit = (patch: Partial<Draft>): Draft[] => drafts.map((x, i) => (i === step ? { ...x, ...patch } : x));
+
+  function go(to: number): void {
+    ownFocus.current = false;
+    focused.current = !!box.current?.contains(document.activeElement);
+    setStep(to);
+  }
 
   const failed = (err: unknown, what: string): void => {
     const stale = (err as { code?: string }).code === 'stale_question';
@@ -252,10 +296,7 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
       setSending(false);
       if ((err as { code?: string }).code === 'stale_question') { // gone; any other refusal (one put off behind an open question, say) keeps the answers, to send again
         setStep(0);
-        setAnswers({});
-        setPicked([]);
-        setTyping(false);
-        setOwn('');
+        setDrafts(blank(pending.questions));
       }
       failed(err, what);
     }
@@ -282,15 +323,12 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     setSending(false);
   }
 
-  function answer(label: string): void {
+  /** On from this question, `all` having its answer: the next one, or from the last every answer in one POST. */
+  function advance(all: Draft[]): void {
     if (busy.current) return;
-    const all = { ...answers, [q.question]: label };
-    if (last) { void submit({ answers: all }); return; }
-    setAnswers(all);
-    setStep(step + 1);
-    setPicked([]);
-    setTyping(false);
-    setOwn('');
+    setDrafts(all);
+    if (last) void submit({ answers: given(all) });
+    else go(step + 1);
   }
 
   // Chat about this: the message, naming the question; sent, the panel waits (disabled) for the State to take the question away
@@ -299,6 +337,7 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     if (!text || busy.current) return;
     busy.current = chatSent.current = true;
     setSending(true);
+    const soFar = given(drafts);
     try {
       await orchestratorPost(name, 'send', { text, question: pending.id, ...(Object.keys(soFar).length ? { answers: soFar } : {}) });
       chatDone.current = true;
@@ -311,16 +350,18 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     }
   }
 
-  const next = (): void => { if (chosen().length && !sending) answer(chosen().join(', ')); }; // Next, or Send on the last
-  const toggle = (label: string): void => setPicked((p) => (p.includes(label) ? p.filter((l) => l !== label) : [...p, label]));
-  const count = pending.questions.length;
+  const next = (): void => { if (answers[step] && !sending) advance(drafts); }; // Next, or Send on the last
+  const typed = d.typing && !!d.own.trim();
+  // Next shows where it has something to do: a multiSelect's checks and a typed answer wait for it; among several
+  // questions it also leaves an answered one as it is (a single question's tapped option is sent by the tap)
+  const nextOn = q.multiSelect || d.typing || (count > 1 && !!answers[step]);
   // the open question's ids are its own: one put off is found by data-deferred (several may show)
   const id = (s: string): string | undefined => (deferred ? undefined : s);
   const root = { id: id('headless-prompt'), 'data-deferred': deferred ? pending.id : undefined };
   const panel = `${PANEL} ${deferred ? 'border-t border-(--color-border)' : RULE}`;
   // the same element either way: expanding doesn't flash it again
   if (small || behind) return (
-    <div className={`${panel} py-0`} {...root} data-minimized="">
+    <div ref={box} className={`${panel} py-0`} {...root} data-minimized="">
       <UnstyledButton id={id('headless-prompt-expand')} data-action="question-expand" disabled={behind}
         className="flex min-h-11 w-full items-center gap-2 text-left" onClick={() => minimize(false)}>
         <Text span fz={13} fw={650} c={deferred ? 'dimmed' : 'blocked'} className="min-w-0 flex-1 truncate">
@@ -331,7 +372,7 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     </div>
   );
   return (
-    <div className={panel} {...root}>
+    <div ref={box} className={panel} {...root}>
       <div className="flex items-start gap-2">
         <div className="min-w-0 flex-1"><Head>&#9203; {deferred ? 'Later · ' : ''}{q.header || 'Question'}{count > 1 ? ` (${step + 1}/${count})` : ''}</Head></div>
         {/* in its head, not under its options: there a phone's panel (it scrolls) would hide it */}
@@ -341,28 +382,48 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
         )}
         <Button id={id('headless-prompt-minimize')} data-action="question-minimize" {...HEAD_BUTTON} onClick={() => minimize(true)}>Minimize &#9660;</Button>
       </div>
+      {count > 1 && (
+        <SegmentedControl id={id('headless-prompt-steps')} data-action="question-steps" aria-label="Questions" fullWidth size="xs" mb={8} disabled={sending} classNames={STEPS}
+          value={String(step)} onChange={(to) => go(Number(to))}
+          data={pending.questions.map((x, i) => ({ value: String(i), disabled: i > reach, label: (
+            <span className="line-clamp-2 wrap-anywhere" title={x.header} data-answered={answers[i] ? '' : undefined}>
+              {answers[i] ? <><span aria-hidden>&#10003; </span><span className="sr-only">answered: </span></> : null}{x.header || i + 1}
+            </span>
+          ) }))} />
+      )}
       <Question>{q.question}</Question>
       <Options>
         {q.options.map((o, i) => {
-          const on = picked.includes(o.label);
+          // the answer it has: a multiSelect's checked one, a single choice's tapped one (unless a typed one stands in for it).
+          // One without a label would be no answer: it is off.
+          const on = d.picked.includes(o.label) && (q.multiSelect || !typed);
           return (
-            <Option key={o.label} num={q.multiSelect ? (on ? '✓' : '') : String(i + 1)} label={o.label} description={o.description}
-              marked={q.multiSelect && on} pressed={q.multiSelect ? on : undefined} disabled={sending}
-              onClick={() => { if (q.multiSelect) toggle(o.label); else answer(o.label); }} />
+            <Option key={o.label} num={on ? '✓' : q.multiSelect ? '' : String(i + 1)} label={o.label} description={o.description}
+              marked={on} pressed={on} disabled={sending || !o.label}
+              onClick={() => {
+                if (q.multiSelect) setDrafts(edit({ picked: on ? d.picked.filter((l) => l !== o.label) : [...d.picked, o.label] }));
+                else advance(edit({ picked: [o.label], typing: false }));
+              }} />
           );
         })}
-        <Option ref={ownOpt} id={id('headless-prompt-own')} data-action="question-own" extra num={q.multiSelect ? (typing ? '✓' : '') : String(n + 1)} label={q.multiSelect ? 'Type something' : 'Type something.'}
-          description="" marked={q.multiSelect && typing} pressed={typing} disabled={sending}
-          onClick={() => setTyping(!typing)} />
-        {typing && (
-          <OwnField id={id('headless-prompt-text')} aria-label={`Your answer to: ${q.question}`} placeholder="Your answer"
-            value={own} onChange={(e) => setOwn(e.currentTarget.value)} enter={next} cancel={() => { setTyping(false); ownOpt.current?.focus(); }} />
+        <Option ref={ownOpt} id={id('headless-prompt-own')} data-action="question-own" extra num={q.multiSelect ? (d.typing ? '✓' : '') : String(n + 1)} label={q.multiSelect ? 'Type something' : 'Type something.'}
+          description="" marked={q.multiSelect && d.typing} pressed={d.typing} disabled={sending}
+          onClick={() => { ownFocus.current = !d.typing; setDrafts(edit({ typing: !d.typing })); }} />
+        {d.typing && (
+          <OwnField key={step} autoFocus={ownFocus.current} id={id('headless-prompt-text')} aria-label={`Your answer to: ${q.question}`} placeholder="Your answer"
+            value={d.own} onChange={(e) => setDrafts(edit({ own: e.currentTarget.value }))} enter={next}
+            cancel={() => { setDrafts(edit({ typing: false })); ownOpt.current?.focus(); }} />
         )}
       </Options>
-      {(q.multiSelect || typing) && (
-        <Button id={id('headless-prompt-next')} data-action="question-next" fullWidth mt={2} disabled={!chosen().length || sending} onClick={next}>
-          {last ? 'Send' : 'Next'}
-        </Button>
+      {(step > 0 || nextOn) && (
+        <div className="mt-0.5 flex gap-1.5">
+          {step > 0 && <Button id={id('headless-prompt-back')} data-action="question-back" variant="default" disabled={sending} onClick={() => go(step - 1)}>&larr; Back</Button>}
+          {nextOn && (
+            <Button id={id('headless-prompt-next')} data-action="question-next" className="min-w-0 flex-1" disabled={!answers[step] || sending} onClick={next}>
+              {last ? 'Send' : 'Next'}
+            </Button>
+          )}
+        </div>
       )}
       {/* not an answer: set apart from them, as the TUI rules it off; its field and Send in one row, as the composer's */}
       <div className="mt-3 flex flex-col gap-1.5">
@@ -414,6 +475,13 @@ function OwnField({ enter, cancel, ...rest }: { enter: () => void; cancel: () =>
 }
 
 // ── The panels' parts ─────────────────────────────────────────────────────────
+
+// A question's steps, when their headers don't fit the row side by side (four of twelve full-width characters on a phone):
+// each step keeps its share of the row (none pushed out of it: Mantine's keep their label's width), its header on two
+// lines at most, then cut short (line-clamp-2 on the label's text); the labels fill their step, so the one on show is
+// marked as tall as a two-line neighbour. The header on show is in full in the line above, a cut one's in its title.
+const STEPS = { control: 'min-w-0', label: 'flex h-full items-center justify-center whitespace-normal py-1.5', innerLabel: 'min-w-0' };
+
 
 // below the chat, an orange rule on top; past 40% of what the screen shows (the keyboard's room left out:
 // --app-height) it scrolls on its own, so some of the chat stays in view

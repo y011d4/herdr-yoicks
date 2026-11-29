@@ -55,7 +55,11 @@ export const state: AppState = {
     { name: 'work', label: 'work', paneId: 'hl:work', agents: [], todos: [todo('1a2b3c', 'Approve the deploy of #123 at the PC')], headless: {
       status: 'blocked', completionSeq: 4, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, rulesStale: false,
       pending: { id: 'q1', questions: [{ question: 'Which PR should go first?', header: 'Order', multiSelect: false,
-        options: [{ label: '#112', description: 'the toast scrollbar fix' }, { label: 'PR3', description: 'the agents list' }] }] },
+        options: [{ label: '#112', description: 'the toast scrollbar fix' }, { label: 'PR3', description: 'the agents list' }] },
+      { question: 'Which checks should it pass before the merge?', header: 'Checks', multiSelect: true,
+        options: [{ label: 'CI', description: 'every job green' }, { label: 'Screenshots', description: 'the changed screens approved' }] },
+      { question: 'Deploy right after the merge?', header: 'Deploy', multiSelect: false,
+        options: [{ label: 'Yes', description: "once main's run is green" }, { label: 'Later', description: 'with the next one' }] }] },
       deferred: [],
       usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, fable: null, contextPct: 23, at: T0 - 60_000 },
       warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }] } },
@@ -178,18 +182,30 @@ export const screen = (paneId: string): string => ({
     '  3. Type something.', '', 'Enter to select · ↑/↓ to navigate · Esc to cancel'].join('\n'),
 } as Record<string, string>)[paneId] ?? SHELL;
 
+/** The most a question's steps get: AskUserQuestion's four questions, each header at its twelve characters, full-width. */
+const LONG = ['マージする順番を決めたい', 'マージの前に通すチェック', 'デプロイを行うタイミング', 'リリースノートに書く内容'];
+const choice = (question: string, header: string, a: string, b: string, multiSelect = false) =>
+  ({ question, header, multiSelect, options: [{ label: a, description: '' }, { label: b, description: '' }] });
+/** `state` with that for the work Home's question. */
+const long: AppState = { ...state, orchestrators: state.orchestrators.map((o) => (o.name !== 'work' ? o : { ...o, headless: { ...o.headless!, pending: { id: 'q2', questions: [
+    choice('どの PR を先にマージしますか?', LONG[0], '#112', 'PR3'), choice('マージの前に何を通しますか?', LONG[1], 'CI', 'スクリーンショット', true),
+    choice('いつデプロイしますか?', LONG[2], 'すぐに', 'あとで'), choice('リリースノートに何を書きますか?', LONG[3], '変更点のみ', '背景も')] } } })) };
+
 /** A component cut out of its scene's screen: `el` is a JS expression, the element (null: not ready). */
 export interface Part { name: string; el: string; sizes?: Array<'phone' | 'pc'> }
 /** `screen: false` shoots only its parts (one full screen per kind of screen is enough): give such a scene a part for
  *  whatever it shows that no other shot has. `state`: the State it is shot on, when not `state` (what a tap can't
  *  bring about here: the stand-in's writes change nothing). */
-export interface Scene { name: string; hash: string; ready: string; token?: false; screen?: false; parts?: Part[]; state?: AppState }
+/** `narrow`: also shot at 320px, the narrowest phone. */
+export interface Scene { name: string; hash: string; ready: string; token?: false; screen?: false; parts?: Part[]; state?: AppState; narrow?: true }
 
 /** `state` with the work Home's question put off (its Answer later): nothing open, so its composer is free. */
 const putOff: AppState = { ...state, orchestrators: state.orchestrators.map((o) => (o.name !== 'work' ? o
   : { ...o, headless: { ...o.headless!, status: 'idle' as const, pending: null, deferred: [o.headless!.pending!] } })) };
 const items = (scope: string) => `document.querySelectorAll(${JSON.stringify(`${scope} #chat-log .chat-item`)}).length > 0`;
 const q = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
+/** a Home's question panel shows the question with this header */
+const asks = (header: string) => `!!document.querySelector('#headless-prompt .chat-prompt-head')?.textContent.includes(${JSON.stringify(header)})`;
 /** the chat item (in the drawer) holding the first `sel` */
 const item = (sel: string) => `${q(`.agent-drawer ${sel}`)}?.closest('.chat-item')`;
 /** a Settings section by its title */
@@ -265,11 +281,27 @@ export const scenes: Scene[] = [
     { name: 'headless-prompt', el: q('#headless-prompt') },
     { name: 'composer-locked', el: q('.input-bar') }, // its question open: no message from here (the panel's Chat about this has its own field)
   ] },
+  // its second question, the first answered: the ready check taps the first one's first option (once: then the second shows)
+  { name: 'home-headless-step', hash: '#/home/work', ready: `${items('')} && (${asks('Checks')}
+    || void (${asks('Order')} && document.querySelector('#headless-prompt .ask-opt')?.click()))`, parts: [
+    { name: 'headless-prompt-step', el: q('#headless-prompt') },
+  ] },
+  // and back on the first, its answer as it was given: the ready check then taps Back (once: then the first shows, an option pressed)
+  { name: 'home-headless-back', hash: '#/home/work', ready: `${items('')} && (${asks('Order')} && !!document.querySelector('#headless-prompt .ask-opt[aria-pressed=true]')
+    || void (${asks('Checks')} ? document.querySelector('#headless-prompt-back') : document.querySelector('#headless-prompt .ask-opt'))?.click())`, screen: false, parts: [
+    { name: 'headless-prompt-back', el: q('#headless-prompt') },
+  ] },
   // its Chat about this open: the field of its own under it, the composer below still locked. The ready check taps the
   // option (once: then it's aria-pressed), then takes the focus off the field (no caret)
   { name: 'home-headless-chat', hash: '#/home/work', ready: `${items('')} && (document.querySelector('#headless-prompt-chat-text')
     ? (document.activeElement?.blur(), true) : void document.querySelector('#headless-prompt-chat[aria-pressed=false]')?.click())`, parts: [
     { name: 'headless-prompt-chat', el: q('#headless-prompt') },
+  ] },
+  // the most its steps get, on the second question (the first answered: the ready check taps its first option, once), also
+  // at 320px: every step in the row, and the header on show in full
+  { name: 'home-headless-long', hash: '#/home/work', state: long, narrow: true, ready: `${items('')} && (${asks(LONG[1])}
+    || void (${asks(LONG[0])} && document.querySelector('#headless-prompt .ask-opt')?.click()))`, screen: false, parts: [
+    { name: 'headless-prompt-long', el: q('#headless-prompt') },
   ] },
   // its question minimized, the chat in view: the ready check taps Minimize (once: then the bar shows)
   { name: 'home-headless-minimized', hash: '#/home/work', ready: `${items('')} && (!!document.querySelector('#headless-prompt[data-minimized]')

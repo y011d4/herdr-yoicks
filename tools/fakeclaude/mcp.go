@@ -89,14 +89,21 @@ func (f *fake) call(ctx context.Context, tool, id string, args map[string]any) (
 	return strings.Join(text, "\n"), res.IsError, nil
 }
 
-// askQuestions: `ask N`'s first n (1 to 4) questions; the third is a multiSelect one.
-func askQuestions(n int) map[string]any {
+// askQuestions: `ask N`'s first n (1 to 4) questions; the third is a multiSelect one. long (`asklong`): all four,
+// each header at AskUserQuestion's twelve characters, full-width.
+func askQuestions(n int, long bool) map[string]any {
 	opt := func(label, desc string) any { return map[string]any{"label": label, "description": desc} }
 	all := []any{
 		map[string]any{"question": "Which fruit?", "header": "Fruit", "multiSelect": false, "options": []any{opt("apple", "red"), opt("cherry", "")}},
 		map[string]any{"question": "Size?", "header": "Size", "multiSelect": false, "options": []any{opt("S", ""), opt("L", "")}},
 		map[string]any{"question": "Toppings?", "header": "Toppings", "multiSelect": true, "options": []any{opt("cream", ""), opt("nuts", "")}},
 		map[string]any{"question": "When?", "header": "When", "multiSelect": false, "options": []any{opt("now", ""), opt("later", "")}},
+	}
+	if long {
+		n = len(all)
+		for i, h := range []string{"どの果物にするかを決める", "サイズをどれにするか選ぶ", "上にのせるトッピング選び", "いつ届けるかを決める質問"} {
+			all[i].(map[string]any)["header"] = h
+		}
 	}
 	return map[string]any{"questions": all[:min(max(n, 1), len(all))]}
 }
@@ -109,8 +116,8 @@ const narrationSig = "CAQSEwoRCBQYAjgBQgluYXJyYXRpb24="
 // askMCP: an AskUserQuestion of n questions through the permission tool, its decision the
 // tool_result. As Claude Code writes them, the transcript has the words before it (narration) and
 // the tool_use before the permission call.
-func (f *fake) askMCP(ctx context.Context, n int, hold bool) {
-	input := askQuestions(n)
+func (f *fake) askMCP(ctx context.Context, n int, hold, long bool) {
+	input := askQuestions(n, long)
 	said := []any{map[string]any{"type": "thinking", "thinking": "Before you pick: apple is sweet, cherry is sour.", "signature": narrationSig}}
 	f.emit(assistant(said))
 	f.record(map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "model": "fake", "content": said}})

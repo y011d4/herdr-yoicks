@@ -1866,7 +1866,7 @@ async function p20(c: Ctx) {
       "28px clear of a faded edge, and data-fade = the edges with more past them, each within 3s; three or more Homes overflow it");
 }
 
-// ── the headless orchestrators: wc-h1 on the fake claude (H1-H12), the real wc-h2 (H-T2) ──
+// ── the headless orchestrators: wc-h1 on the fake claude (H1-H13), the real wc-h2 (H-T2) ──
 
 const hlView = async (c: Ctx, name: string): Promise<any> => (await api(c, 'GET', '/api/state')).orchestrators.find((o: any) => o.name === name);
 const hlStatus = async (c: Ctx, name: string): Promise<string | undefined> => (await hlView(c, name))?.headless?.status;
@@ -2005,6 +2005,89 @@ async function h10(c: Ctx) {
   result(c, !panel.timeout && !field.timeout && inView && !small.timeout && during === draft && !read.timeout && !gone.timeout && after === draft, 'H10',
     `panel=${ms(panel)},field=${ms(field)},inView=${inView},at400=${ms(small)},during=${during === draft ? 'kept' : js(during)},read=${ms(read)},gone=${ms(gone)},after=${after === draft ? 'kept' : js(after)}`,
     "a draft in wc-h1's composer, then 'ask' (sent by the API): Chat about this opens a focused field in the panel within 3s, it and its Send in view, also at 390x400 (the keyboard up) within 3s; the composer keeps the draft, locked; the message sent from the field is echoed within 8s, the panel goes, and the composer has the draft, unlocked");
+}
+
+/** H13: several questions ('ask 3': Fruit, Size, and Toppings, a multiSelect): an earlier one is gone back to and
+ *  changed before anything is sent. Back shows the first as it was answered, and another option replaces it; the
+ *  steps mark the answered ones and take a keyboard's ←; the last one's Send has the changed answer.
+ *  H13.long: the steps' row with the most it gets, four questions with headers of twelve full-width characters. */
+async function h13(c: Ctx) {
+  const { pg } = c;
+  await hlHome(c, 'wc-h1');
+  const mark = await hlMark(c, 'wc-h1');
+  await compose(c, 'ask 3');
+  const OPT = (i: number) => `document.querySelectorAll('#headless-prompt .ask-opt:not(.ask-extra)')[${i}]`;
+  const ON = (i: number) => `${OPT(i)}?.getAttribute('aria-pressed') === 'true'`;
+  const Q = `document.querySelector('#headless-prompt .chat-prompt-q')?.textContent`;
+  const STEP = `document.querySelector('#headless-prompt-steps input:checked')`;
+  // per step: > the one shown, + answered, x not to be gone to
+  const STEPS = `[...document.querySelectorAll('#headless-prompt-steps input')].map((s) => (s.checked ? '>' : '') + (s.labels[0].querySelector('[data-answered]') ? '+' : '') + (s.disabled ? 'x' : '')).join(' ')`;
+  const BTN = (id: string) => `document.getElementById('headless-prompt-${id}')`;
+  const first = await pg.until(`${Q} === 'Which fruit?' && ${STEPS} === '> x x' && !${BTN('back')} && !${BTN('next')}`, 5000);
+  await pg.tapEl(OPT(1)); // cherry
+  const second = await pg.until(`${Q} === 'Size?' && ${STEPS} === '+ > x' && !${BTN('next')}`, 3000);
+  await pg.tapEl(BTN('back'));
+  const back = await pg.until(`${Q} === 'Which fruit?' && ${ON(1)} && !${BTN('back')} && ${BTN('next')}?.disabled === false`, 3000);
+  await pg.tapEl(OPT(0)); // apple instead
+  await pg.until(`${Q} === 'Size?'`, 3000);
+  await pg.tapEl(OPT(1)); // L
+  const third = await pg.until(`${Q} === 'Toppings?' && ${STEPS} === '+ + >'`, 3000);
+  await pg.ev(`${STEP}.focus()`);
+  for (const type of ['keyDown', 'keyUp']) await pg.S('Input.dispatchKeyEvent', { type, key: 'ArrowLeft', code: 'ArrowLeft', windowsVirtualKeyCode: 37 });
+  const keyed = await pg.until(`${Q} === 'Size?' && ${ON(1)} && document.activeElement === ${STEP}`, 3000);
+  await pg.tapEl(BTN('next'));
+  await pg.until(`${Q} === 'Toppings?'`, 3000);
+  await pg.tapEl(OPT(1)); // nuts
+  const unsent = !(await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'tool_result');
+  await pg.tapEl(BTN('next')); // Send
+  const want = ['"Which fruit?":"apple"', '"Size?":"L"', '"Toppings?":"nuts"'];
+  const answered = await waitFn(async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'tool_result' && want.every((w) => i.text.includes(w))), 5000, 200);
+  const gone = await pg.until(`!document.getElementById('headless-prompt')`, 3000);
+  result(c, !first.timeout && !second.timeout && !back.timeout && !third.timeout && !keyed.timeout && unsent && !answered.timeout && !gone.timeout, 'H13',
+    `first=${ms(first)},second=${ms(second)},back=${ms(back)},third=${ms(third)},key=${ms(keyed)},unsent=${unsent},answer=${ms(answered)},gone=${ms(gone)}`,
+    "'ask 3': the first question within 5s, the later steps off, no Back or Next yet; cherry goes on to Size (step 1 answered, Back there, no Next); Back shows cherry pressed, with Next and no Back; apple, then L, reach Toppings (both steps answered); ← on the focused step shows Size with L pressed, the focus on its step; Next, nuts, and nothing is sent until Send, whose tool_result has apple, L and nuts within 5s, and the panel goes (3s each otherwise)");
+  // H13.long: the most its steps get ('asklong': four questions, each header twelve full-width characters), on a PC, at
+  // 390px and at 320px: every step in the row and wide enough for a finger, its header on two lines at most (then cut
+  // short), the one on show in full in the line above, nothing wider than the panel. Then, at 320px, the fourth step
+  // takes a tap once the three before it have their answers.
+  await compose(c, 'asklong');
+  const INPUTS = `[...document.querySelectorAll('#headless-prompt-steps input')]`;
+  const four = await pg.until(`${INPUTS}.length === 4 && ${Q} === 'Which fruit?'`, 5000);
+  const ROW = (min: number) => `(() => { const p = document.getElementById('headless-prompt'), head = p.querySelector('.chat-prompt-head'), bad = [];
+    const row = document.getElementById('headless-prompt-steps').getBoundingClientRect();
+    ${INPUTS}.forEach((s, i) => { const b = s.labels[0].getBoundingClientRect(), t = s.labels[0].querySelector('[title]');
+      const lines = t.getBoundingClientRect().height / parseFloat(getComputedStyle(t).lineHeight);
+      if ([...t.title].length !== 12) bad.push('header ' + (i + 1) + ' is not 12 characters');
+      if (b.left < row.left - 1 || b.right > row.right + 1) bad.push('step ' + (i + 1) + ' is out of the row');
+      if (b.width < 60) bad.push('step ' + (i + 1) + ' is ' + Math.round(b.width) + 'px wide');
+      if (!(lines <= 2.1 && lines >= ${min})) bad.push('step ' + (i + 1) + ' has ' + lines.toFixed(1) + ' lines');
+      if (s.checked && !(head.textContent.includes(t.title) && head.scrollWidth <= head.clientWidth + 1)) bad.push('the header on show is cut in the line above'); });
+    if (p.scrollWidth > p.clientWidth) bad.push('the panel is ' + (p.scrollWidth - p.clientWidth) + 'px too wide');
+    return bad.join('; ') || 'ok'; })()`;
+  // `min`: the lines each header takes at least (at 320px two: cut after one, three or four characters of each would be left)
+  const rowAt = async (min = 0): Promise<string> => ((await pg.until(`${ROW(min)} === 'ok'`, 2000)).timeout ? `not within 2s (now: ${await pg.ev(ROW(min))})` : 'ok');
+  await mobile(pg, false);
+  const pc = await rowAt();
+  await mobile(pg, true);
+  const phone = await rowAt();
+  await pg.S('Emulation.setDeviceMetricsOverride', { width: 320, height: 640, deviceScaleFactor: 3, mobile: true });
+  const narrow = await rowAt(1.5);
+  const STEP4 = `${INPUTS}[3]`;
+  await pg.tapEl(OPT(0)); // apple
+  await pg.until(`${Q} === 'Size?'`, 3000);
+  await pg.tapEl(OPT(0)); // S
+  const off = await pg.until(`${Q} === 'Toppings?' && ${STEP4}.disabled`, 3000);
+  await pg.tapEl(OPT(0)); // cream: the third has its answer
+  await pg.until(`!${STEP4}.disabled`, 3000);
+  await pg.tapEl(`${STEP4}.labels[0]`);
+  const fourth = await pg.until(`${Q} === 'When?' && ${STEPS} === '+ + + >'`, 3000);
+  const ticked = await rowAt(1.5); // three of them ticked now
+  await pg.tapEl(OPT(0)); // now: sent
+  const sent = await pg.until(`!document.getElementById('headless-prompt')`, 5000);
+  await mobile(pg, true);
+  result(c, !four.timeout && [pc, phone, narrow, ticked].every((r) => r === 'ok') && !off.timeout && !fourth.timeout && !sent.timeout, 'H13.long',
+    `four=${ms(four)},pc=${pc},390=${phone},320=${narrow},off=${ms(off)},fourth=${ms(fourth)},ticked=${ticked},sent=${ms(sent)}`,
+    "'asklong' (four questions, each header 12 full-width characters): at 1280px, 390px and 320px every step is in the row and at least 60px wide, its header on two lines at most, the one on show in full in the line above, the panel no wider than its box (2s each); at 320px each header is on two lines, and the fourth step is off until the third has its answer, then a tap on it shows the fourth question, the three before it ticked (3s), the row as required and on two lines still; its answer sends them all and the panel goes within 5s");
 }
 
 /** H12: Answer later puts its question off: its turn ends (the fake's tool_result says it is deferred), the question waits as a
@@ -2622,6 +2705,7 @@ const ITEMS: Item[] = [
   { id: 'H3', tier: 1, needs: ['hl'], run: h3 },
   { id: 'H10', tier: 1, needs: ['hl'], run: h10 },
   { id: 'H12', tier: 1, needs: ['hl'], run: h12 },
+  { id: 'H13', tier: 1, needs: ['hl'], run: h13 },
   { id: 'H4', tier: 1, needs: ['hl'], run: h4 },
   { id: 'H5', tier: 1, needs: ['hl'], run: h5 },
   { id: 'H8', tier: 1, needs: ['hl'], run: h8 },
@@ -2639,6 +2723,10 @@ const ITEMS: Item[] = [
   { id: 'P15-T2', tier: 2, needs: ['claude'], run: p15t2 },
   { id: 'H-T2', tier: 2, needs: ['hl2'], run: ht2 },
 ];
+// two PRs each adding a check can take the same id (their functions' same name already stops node: "has already been
+// declared"): --only would run both under it, and a result would name either
+const TWICE = ITEMS.map((i) => i.id).filter((id, n, all) => all.indexOf(id) !== n);
+if (TWICE.length) throw new Error(`tools/e2e.ts: more than one check is ${TWICE.join(', ')}: give each its own id`);
 
 async function readBuild(base: string): Promise<Ctx['build']> {
   const index = await (await fetch(`${base}/`)).text();
@@ -2794,6 +2882,8 @@ const DIFF_JS = `async (b, a) => {
 const SIZES = [
   { id: 'phone', metrics: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } },
   { id: 'pc', metrics: { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false } },
+  // the narrowest phone, for the scenes that ask for it (`narrow`); its name ends as a phone's: the viewer shows those at 2x
+  { id: 'narrow-phone', metrics: { width: 320, height: 640, deviceScaleFactor: 2, mobile: true } },
 ];
 
 /** A bridge's stand-in over the fixture, loopback only: its reads, a /ws that sends the State once, and the web build
@@ -2868,7 +2958,8 @@ async function shots(o: Record<string, any>): Promise<number> {
   const only = o.only ? new Set(String(o.only).split(',')) : null;
   const picked = scenes.filter((s) => !only || only.has(s.name));
   const partsOf = (scene: typeof scenes[number], size: typeof SIZES[number]) => (scene.parts ?? []).filter((p) => !p.sizes || p.sizes.includes(size.id as 'phone' | 'pc'));
-  const names = picked.flatMap((s) => SIZES.flatMap((z) => [...(s.screen === false ? [] : [s.name]), ...partsOf(s, z).map((p) => p.name)].map((n) => `${n}-${z.id}`)));
+  const sizesOf = (scene: typeof scenes[number]) => SIZES.filter((z) => z.id !== 'narrow-phone' || scene.narrow);
+  const names = picked.flatMap((s) => sizesOf(s).flatMap((z) => [...(s.screen === false ? [] : [s.name]), ...partsOf(s, z).map((p) => p.name)].map((n) => `${n}-${z.id}`)));
   const bad = names.find((n, i) => !/^[a-z0-9-]{1,64}$/.test(n) || names.indexOf(n) !== i);
   if (bad) throw new Error(`shots: ${bad} is twice or not [a-z0-9-] (tools/shots-fixture.ts)`);
   // a frozen clock that still moves with the page's own time (timers run), and nothing animated
@@ -2960,7 +3051,7 @@ async function shots(o: Record<string, any>): Promise<number> {
     })()`);
     if (probe.pixels !== 1 || probe.near !== '255,0,255' || probe.far === '255,0,255') throw new Error(`the diff is broken: ${js(probe)}`);
     const manifest: Array<{ name: string; kind: 'screen' | 'part'; changed: boolean | null; notReady: string[]; pixels: number | null }> = [];
-    for (const scene of picked) for (const size of SIZES) {
+    for (const scene of picked) for (const size of sizesOf(scene)) {
       // one page load per side gives the scene's screen and its parts; both sides shoot the same names (one fixture)
       const shots = new Map<string, { kind: 'screen' | 'part'; got: Record<string, Buffer>; notReady: string[] }>();
       server.show(scene.state);
