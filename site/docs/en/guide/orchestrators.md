@@ -22,7 +22,7 @@ it when the bridge starts and again each time it starts that orchestrator:
   stays yours.
 
 The bridge runs the orchestrator in that directory as its own `claude -p` ([How a Home runs](./headless)), with
-its `env`. Its Claude account is the `CLAUDE_CONFIG_DIR` that `env` sets, else the default account; a direnv
+its env ([`env.json`](../reference/config#env-json)). Its Claude account is the `CLAUDE_CONFIG_DIR` that env sets, else the default account; a direnv
 `.envrc` over the directory doesn't change it. **Clear** (in its Home's **⋮**) starts it again in a fresh
 session, with the same account.
 
@@ -68,7 +68,7 @@ its **Codex home**: `CODEX_HOME`, by default `~/.codex`. With one for all, every
 would share one ChatGPT login, and a work repository's code would go to a personal account. So each
 Claude account has its own Codex home, the `CODEX_HOME` set beside its `CLAUDE_CONFIG_DIR`:
 
-- in the Home's `env` (`config.json`; an absolute path, a leading `~` is expanded), which the
+- in the Home's env ([`env.json`](../reference/config#env-json); an absolute path, a leading `~` is expanded), which the
   worker's new tab or workspace gets; or
 - in the direnv `.envrc` over the directory it starts in. A new worktree gets it only from there,
   as herdr can't hand a worktree an environment.

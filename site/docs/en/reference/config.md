@@ -20,7 +20,7 @@ with defaults, is:
   "notify_url": null,
   "pr_watch": false,
   "orchestrators": [
-    { "name": "default", "label": "", "env": {}, "schedules": [] }
+    { "name": "default", "label": "", "schedules": [] }
   ],
   "launch_profiles": {
     "claude": { "argv": ["claude"] },
@@ -53,9 +53,9 @@ with defaults, is:
   A `codex` profile's workers run on their Home's Codex home, the `CODEX_HOME` in its `env`: see
   [Codex workers](../guide/orchestrators#codex).
 - `orchestrators` — your **orchestrators**: Claude Code agents you talk to, which hand the work to
-  other agents and report back. Each entry is `{ "name", "label", "env" }`: `label` is its title on
-  the phone, `env` the environment it starts with — typically `CLAUDE_CONFIG_DIR` to pick its Claude
-  account (`"~/.config/claude/work"`; a leading `~` is expanded), so you can keep, say, a work and a
+  other agents and report back. Each entry is `{ "name", "label" }`: `label` is its title on
+  the phone. The environment it starts with is in [`env.json`](#env-json), beside this file — typically
+  `CLAUDE_CONFIG_DIR` to pick its Claude account (`"~/.config/claude/work"`; a leading `~` is expanded), so you can keep, say, a work and a
   personal orchestrator apart. Each runs as the bridge's own `claude -p` ([How a Home runs](../guide/headless)). Its
   `schedules` wake it at set times, or when a command finds something new ([Schedules](../guide/schedules)): read each
   minute, they need no restart. The
@@ -94,13 +94,37 @@ with defaults, is:
 For which behaviors are built in and which come from this file, an orchestrator's files or tools
 outside yoicks, see [What yoicks does vs. what you configure](./built-in-vs-configured).
 
-**Applying changes:** the bridge reads the config once, at its start, so it has to restart after an edit
+## The Homes' env: `env.json` {#env-json}
+
+Each Home's environment is in `env.json`, beside `config.json`, by Home name:
+
+```json
+{
+  "work": { "CLAUDE_CONFIG_DIR": "~/.config/claude/work", "CODEX_HOME": "~/.config/codex/work", "GH_TOKEN": "…" }
+}
+```
+
+It may hold secrets (a token for the orchestrator's tools, say), so `config.json` keeps none and can be shared or
+shown as it is. Both files are kept to their owner: a save from the app writes them, and their backups, with mode
+0600, and one that others can read (made by hand: 0644 under the usual umask) is made 0600 at the bridge's start
+and by its look at the files each minute, with a line in `bridge.log`. A symbolic link and its target are left as
+they are.
+
+An `env` in a Home's entry of `config.json`, as written before `env.json`, is still read. Where both set a variable,
+`env.json`'s value is used. The app's next save of the Homes (a Home's **Save**, even with nothing changed, **Move
+earlier**/**later**, or a variable's change, in Settings → **Homes**; a schedule's save isn't one) moves every Home's `env` from `config.json` into `env.json` as it is, and the
+notification on the PC says so; nothing moves before that, and the move changes nothing the Homes run. A Home taken
+out of `config.json` from the app takes its env out of `env.json` too. An `env.json` that can't be read or isn't a
+JSON object stops the bridge from starting (rather than start the Homes without their accounts); the app can't save
+over it or restart onto it.
+
+**Applying changes:** the bridge reads the config (and `env.json`) once, at its start, so it has to restart after an edit
 (`public_url`, `canary` and the Homes' `schedules` are read each time they are used, and need none). Within a minute of the edit,
 **Settings** in the app says which keys it hasn't taken up yet, and **Restart the bridge…** there restarts it:
 the Homes that run are stopped and resumed on their sessions (a turn in progress is cut short, and its Home is
 told), and the app reconnects in a few seconds. At the PC it is `herdr plugin action invoke y011d4.yoicks.stop`,
 then `…start`. The app's restart is refused where it couldn't follow it or the bridge couldn't come back: a
-`config.json` that isn't a JSON object, and a changed `host` or `port` (the phone's way in goes through the
+`config.json` or `env.json` that isn't a JSON object, and a changed `host` or `port` (the phone's way in goes through the
 old one): restart those at the PC.
 
 **In the app:** what `config.json` says shows in **Settings** (⚙), in two parts. **General** has what belongs to the bridge as a
@@ -119,7 +143,7 @@ Some of it can be changed there:
 - **A Home's other `env` variables**, in the same form, by name alone: **Replace** gives one a new value, **Take
   out** removes it, **Add a variable** adds one. A value is hidden as you type it, as a password (the eye beside it
   shows it), and never shown once saved: the bridge doesn't send it back, so the app can't show it or bring it back
-  once it is taken out (the backups of `config.json` on the
+  once it is taken out (the backups of `env.json` on the
   PC have it). What a Home's Start would refuse can't be set there either (`ANTHROPIC_*` and the like, `HOME`), but can
   be taken out.
 - **One more Home:** the same form for a new one, in Settings → **Homes**: **+** after the Homes on a phone (at its top, in the
@@ -147,13 +171,11 @@ The rest is changed at the PC, in the file: `host` and `port` (a change from the
 leaves all of those, and anything else in the file, as it was, in the order it was (the file is re-indented with two
 spaces the first time). It replaces the file only
 when it still is what the app read: when it changed meanwhile, the app shows it again and the change is yours
-to make again. What a save replaces is kept in the state directory (`backups/config.json/`, the newest 20, each 0600), and
+to make again. What a save replaces is kept in the state directory (`backups/config.json/` and `backups/env.json/`, the newest 20 of each, 0600), and
 herdr shows a notification on the PC naming the keys that changed (and the `env` variables and launch profiles, by name). A `config.json` that is a symbolic link, or
 that isn't a JSON object, can't be changed from the app.
 
-As a Home's `env` may hold secrets, `config.json` is kept to its owner: a save from the app writes it with mode 0600,
-and one that others can read (made by hand, where it is 0644 under the usual umask) is made 0600 at the bridge's start
-and by its look at the file each minute, with a line in `bridge.log`. A symbolic link and its target are left as they are.
+A Home's env goes into `env.json`, never into `config.json`: see [The Homes' env](#env-json), with the files' mode.
 
 **Environment overrides:** `HERDR_YOICKS_HOST` and `HERDR_YOICKS_PORT` take
 precedence over `config.json` for `host`/`port` (`public_url` and `notify_url` are

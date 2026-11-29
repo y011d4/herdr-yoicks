@@ -297,8 +297,11 @@ func (e ConfigEdit) check() string {
 	return ""
 }
 
-// apply writes the edit into the file's object (home: the user's, for comparing paths).
-func (e ConfigEdit) apply(top *jsonObject, home string) {
+// apply writes the edit into config.json's object (top) and env.json's (envs), and says which Homes' env it
+// moved out of config.json (home: the user's, for comparing paths). Every Home's env goes into env.json: an edit
+// of the Homes takes the env config.json still has for each (from before env.json) over, env.json's value
+// winning a variable both have, as the bridge reads them (mergeEnvFile), so the move changes nothing it runs.
+func (e ConfigEdit) apply(top, envs *jsonObject, home string) (moved []string) {
 	if e.PRWatch != nil {
 		top.set("pr_watch", *e.PRWatch)
 	}
@@ -345,7 +348,7 @@ func (e ConfigEdit) apply(top *jsonObject, home string) {
 		}
 	}
 	if e.Orchestrators == nil {
-		return
+		return nil
 	}
 	// the file's entries: the ones the bridge reads, by name, and the rest (what it ignores: not an
 	// object, no usable name, a name used before), which stay after them as they are
@@ -379,10 +382,21 @@ func (e ConfigEdit) apply(top *jsonObject, home string) {
 			obj.set("label", label)
 		}
 		env := jsonObject{}
-		if raw, ok := obj.get("env"); ok {
-			if parsed, err := parseObject(raw); err == nil {
+		if raw, ok := envs.get(h.Name); ok {
+			if parsed, err := parseObject(raw); err == nil { // not an object: the bridge reads none of it either
 				env = parsed
 			}
+		}
+		if raw, ok := obj.get("env"); ok {
+			if parsed, err := parseObject(raw); err == nil && len(parsed) > 0 {
+				for _, m := range parsed {
+					if _, there := env.get(m.Key); !there {
+						env.setRaw(m.Key, m.Value)
+					}
+				}
+				moved = append(moved, h.Name)
+			}
+			obj.del("env")
 		}
 		// in this order: two new ones are written the same way each time
 		for _, p := range [][2]string{{"CLAUDE_CONFIG_DIR", h.ClaudeConfigDir}, {"CODEX_HOME", h.CodexHome}} {
@@ -406,9 +420,9 @@ func (e ConfigEdit) apply(top *jsonObject, home string) {
 			}
 		}
 		if len(env) == 0 {
-			obj.del("env")
+			envs.del(h.Name)
 		} else {
-			obj.set("env", env)
+			envs.set(h.Name, env)
 		}
 		entries = append(entries, obj)
 	}
@@ -416,6 +430,12 @@ func (e ConfigEdit) apply(top *jsonObject, home string) {
 		entries = append(entries, raw)
 	}
 	top.set("orchestrators", entries)
+	for name := range byName { // a Home taken out takes its env along, as its entry's did
+		if !slices.ContainsFunc(*e.Orchestrators, func(h HomeEdit) bool { return h.Name == name }) {
+			envs.del(name)
+		}
+	}
+	return moved
 }
 
 func must[T any](v T, _ error) T { return v }
@@ -626,23 +646,35 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 	}
+	envFile := envFilePath(s.cfg.File)
 	content, rev, err := readText(s.cfg.File)
 	if err != nil {
 		jsonError(w, http.StatusInternalServerError, "error", "could not read config.json: "+err.Error())
 		return
 	}
-	if rev != *body.BaseRev {
+	envContent, envRev, err := readText(envFile)
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, "error", "could not read env.json: "+err.Error())
+		return
+	}
+	if revOf(rev, envRev) != *body.BaseRev {
 		jsonError(w, http.StatusConflict, "conflict", "config.json changed on disk since it was read")
 		return
 	}
-	top := jsonObject{}
+	top, envs := jsonObject{}, jsonObject{}
 	if rev != "" {
 		if top, err = parseObject(content); err != nil {
 			jsonError(w, http.StatusConflict, "not_editable", "config.json isn't a JSON object: fix it at the PC")
 			return
 		}
 	}
-	edit.apply(&top, osHomedir())
+	if envRev != "" {
+		if envs, err = parseObject(envContent); err != nil {
+			jsonError(w, http.StatusConflict, "not_editable", "env.json isn't a JSON object: fix it at the PC")
+			return
+		}
+	}
+	moved := edit.apply(&top, &envs, osHomedir())
 	var scheduleNote string
 	if edit.Schedules != nil {
 		var problem string
@@ -651,37 +683,43 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	var out bytes.Buffer
-	raw, _ := top.MarshalJSON()
-	if err := json.Indent(&out, raw, "", "  "); err != nil {
-		jsonError(w, http.StatusInternalServerError, "error", err.Error())
+	out, envOut := indented(top), indented(envs)
+	configSame := rev != "" && bytes.Equal(out, content)
+	// no env at all: no env.json to make
+	envSame := bytes.Equal(envOut, envContent) || envRev == "" && len(envs) == 0
+	if configSame && envSame { // a Save with nothing changed: nothing to write, log or tell
+		jsonOK(w, okWith(configSaved{Rev: revOf(rev, envRev), RestartNeeded: s.checkConfig()}))
 		return
 	}
-	out.WriteByte('\n')
-	if rev != "" && bytes.Equal(out.Bytes(), content) { // a Save with nothing changed: nothing to write, log or tell
-		jsonOK(w, okWith(configSaved{Rev: rev, RestartNeeded: s.checkConfig()}))
-		return
-	}
-	if rev == "" { // the first config.json: its directory may not be there yet (a bridge run by hand)
+	if rev == "" || envRev == "" { // the first file: its directory may not be there yet (a bridge run by hand)
 		if err := os.MkdirAll(filepath.Dir(s.cfg.File), 0o700); err != nil {
 			jsonError(w, http.StatusInternalServerError, "error", "could not make the config dir: "+err.Error())
 			return
 		}
 	}
-	_, err = saveText(s.cfg.File, filepath.Join(s.cfg.StateDir, "backups", "config.json"), rev, out.Bytes(), time.Now())
-	switch {
-	case errors.Is(err, errChanged):
-		jsonError(w, http.StatusConflict, "conflict", "config.json changed on disk since it was read")
-		return
-	case errors.Is(err, errNotRegular):
-		jsonError(w, http.StatusConflict, "not_editable", "config.json isn't a regular file (a symlink?): edit it where it lives")
-		return
-	case err != nil:
-		jsonError(w, http.StatusInternalServerError, "error", "could not save config.json: "+err.Error())
-		return
+	// env.json first: a save cut short between the two leaves the new env in effect, env.json's value winning
+	// what config.json still has. ponytail: config.json changed on disk in between is a 409 after env.json was
+	// written (the app shows both files again, the env change made); a rename of both at once would need a dir of
+	// their own
+	now := time.Now()
+	if !envSame {
+		_, err := saveText(envFile, filepath.Join(s.cfg.StateDir, "backups", "env.json"), envRev, envOut, now)
+		if saveFailed(w, "env.json", err) {
+			return
+		}
+		envRev = textRev(envOut)
+	}
+	if !configSame {
+		_, err := saveText(s.cfg.File, filepath.Join(s.cfg.StateDir, "backups", "config.json"), rev, out, now)
+		if saveFailed(w, "config.json", err) {
+			return
+		}
 	}
 	keys := strings.Join(edit.keys(), ", ")
 	notes := edit.notes()
+	if len(moved) > 0 {
+		notes = append(notes, "the env of "+strings.Join(moved, ", ")+" moved from config.json to env.json")
+	}
 	if scheduleNote != "" {
 		notes = append(notes, scheduleNote)
 	}
@@ -712,5 +750,29 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		s.lookSoon()
 	}
 	s.broadcastState()
-	jsonOK(w, okWith(configSaved{Rev: textRev(out.Bytes()), RestartNeeded: stale}))
+	jsonOK(w, okWith(configSaved{Rev: revOf(textRev(out), envRev), RestartNeeded: stale}))
+}
+
+// indented is obj as config.json and env.json are written: two spaces, a final newline.
+func indented(obj jsonObject) []byte {
+	var out bytes.Buffer
+	raw, _ := obj.MarshalJSON()
+	json.Indent(&out, raw, "", "  ") // its own output: valid JSON
+	out.WriteByte('\n')
+	return out.Bytes()
+}
+
+// saveFailed answers a save of name (config.json, env.json) that failed, and says whether it did.
+func saveFailed(w http.ResponseWriter, name string, err error) bool {
+	switch {
+	case err == nil:
+		return false
+	case errors.Is(err, errChanged):
+		jsonError(w, http.StatusConflict, "conflict", name+" changed on disk since it was read")
+	case errors.Is(err, errNotRegular):
+		jsonError(w, http.StatusConflict, "not_editable", name+" isn't a regular file (a symlink?): edit it where it lives")
+	default:
+		jsonError(w, http.StatusInternalServerError, "error", "could not save "+name+": "+err.Error())
+	}
+	return true
 }

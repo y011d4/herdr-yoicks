@@ -68,7 +68,12 @@ All in `internal/bridge/` (one package):
 - `configedit.go` — `PATCH /api/config {baseRev, prWatch?, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}`: the only
   keys the app can set (`DisallowUnknownFields`: never `host`, `port` or `notify_url`). `publicUrl` is where the connect
   QR sends the token (`publicURLError`: http(s), no user, no `?` or `#`; stored as the bridge reads it), and its save is
-  told on the PC with the address. A Home entry's `env` is the changes to its other variables, by name (`envEditError`:
+  told on the PC with the address. Every Home's env goes into `env.json` beside config.json (`envFilePath`, by Home name),
+  never config.json, so that one can be shared: the env config.json still has (read too, `mergeEnvFile`, env.json's value
+  winning one both have) moves over at a save of `orchestrators` (`apply`'s `moved`, a note in the log and on the PC), a
+  Home taken out takes its env.json entry along; env.json is saved first, then config.json; the rev covers both
+  (`revOf`); one that isn't a JSON object stops `Serve` (a Home would start without its account) and is `readable`
+  false. A Home entry's `env` is the changes to its other variables, by name (`envEditError`:
   a value sets one, null takes one out, one not named stays; setting what a Start refuses, `refusedEnv`, or what never
   reaches the child, `TERM` and `HERDR_*`, is refused, taking one out never; nothing else, `PATH` and a proxy neither:
   the token is the boundary, and it already reaches a shell): a value goes in and no answer, log line or notification
@@ -116,7 +121,7 @@ All in `internal/bridge/` (one package):
   (`saveText`): the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
   SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (0600, named
   by the time and its own rev, the newest 20), the file itself 0600 after it, whatever it was (a Home's env is in
-  config.json; `tightenConfig` also makes a looser config.json 0600 at the bridge's start and each minute, logged). The new text is written and synced to a temporary file
+  env.json; `tightenConfig` also makes a looser config.json or env.json 0600 at the bridge's start and each minute, logged). The new text is written and synced to a temporary file
   first, then the file is looked at, backed up and renamed over, so only that one small write stands between the look and
   the replacement (an edit by another program in that instant is lost: closing it needs that program's part); a file that
   wasn't there is made with a link, never over one made meanwhile. What isn't a regular file is neither read nor
@@ -285,7 +290,7 @@ All in `internal/bridge/` (one package):
   `setTimeout`: `autoFocus` where the focus must be there as it mounts. Tailwind never finds a class written
   right before `${…}` in a template string (`self-end${x}`): leave a space. With no preflight, `border-dashed`
   dashes every side at the browser's default width: dash one edge with `[--tw-border-style:dashed]`
-- **Orchestrator homes**: config `orchestrators: [{name,label,env}]`, each in its own dir:
+- **Orchestrator homes**: config `orchestrators: [{name,label}]` and each one's env in `env.json`, each in its own dir:
   `orchestrator.go` writes `<data>/orchestrators/<name>/` (data = `$XDG_DATA_HOME` or
   `~/.local/share`, + `herdr-yoicks`: `dataDir`) at bridge start and before each start: CLAUDE.md
   (imports rules.md, then the user's local.md, which is created once and never overwritten),
@@ -768,7 +773,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   only regular files: a symlink in such a file's place is neither followed nor replaced. In config.json it can set no
   other key: not where the bridge listens (a mistake there leaves the phone outside), not `notify_url`. `public_url` is
   where the connect link sends the token: only an http(s) address, and its save is told on the PC with the address. A
-  Home's other env variables are write-only from the app: `GET /api/config` has their names, a save sets one anew or
+  Home's env is in `env.json` (0600, never config.json), its other variables write-only from the app: `GET /api/config` has their names, a save sets one anew or
   takes one out (typed in a password field), and no answer, log line or notification ever carries a value; what a Start refuses (billing variables,
   a home of its own) can't be set there, and a Home's env is still checked at each Start. **The token is the boundary**
   (the user's decision): whoever has it can already make a Home or a worker run anything and type into any pane, so

@@ -84,7 +84,7 @@
   orchestrator's conversation in place (Claude Code's `/compact`, the focus on one line, at most 2000 bytes): the session goes
   on from the summary; `headless.compact` follows it. Between turns only: 409 `busy` while a turn runs or a question waits,
   409 `not_running` when stopped. It counts no completion.
-- `GET /api/config` — what `config.json` says, for Settings and a Home's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
+- `GET /api/config` — what `config.json` says (each Home's env as `env.json` and `config.json` give it, [`env.json`](./config#env-json) winning), for Settings and a Home's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, prWatch, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
   problem, schedules }], launchProfiles: [{ name, argv, builtin }], timezone }`. The values are the file's, not the running bridge's:
   `restartNeeded` (the State's `configStale`) names the keys where the two differ. `listen` is what the bridge listens
@@ -98,7 +98,7 @@
   runs on.
 - `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
   [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}}], "launchProfiles"?: {"<name>": ["<argv>", …] | null}}`
-  — save into `config.json`
+  — save into `config.json`, and each Home's env into `env.json` (the env `config.json` still has moves there at a save of `orchestrators`)
   and return `{"ok": true, "rev": "<the new rev>", "restartNeeded": [...]}`. A key left out stays as it is, and no other
   key can be set (400): not `host`, `port` or `notify_url`. `publicUrl` is an http(s) address with no
   user, `?` or `#` in it (`""`: none). `orchestrators` is every Home, in order: an entry of that name keeps what else it
@@ -112,8 +112,8 @@
   own again), and one not named stays. No program is refused: an argv is 1 to 64 arguments on one line each, none empty,
   the first one word (the agent kind herdr starts: `claude`, `codex`…); a name is one line (the app asks
   letters, digits, `.`, `-` and `_` of a new one). 400 `invalid_params` names what is wrong (`orchestrators[1].name: …`). Only while the file still has
-  `baseRev` (409 `conflict` otherwise: read the config again), and never for a file that is a symbolic link or isn't a
-  JSON object (409 `not_editable`). What it replaces is kept under `backups/config.json/` in the state dir, the log gets
+  `baseRev`, which covers `env.json` too (409 `conflict` otherwise: read the config again), and never for a file that is a symbolic link or isn't a
+  JSON object (409 `not_editable`). What it replaces is kept under `backups/config.json/` and `backups/env.json/` in the state dir (0600), the log gets
   the keys (and the `env` variables and launch profiles by name, never a value), and herdr shows a notification naming
   them on the PC.
   `"schedules": {"home": "<name>", "list": [ … ]}` is one Home's schedules, all of them in order, each as `GET` has it
@@ -128,8 +128,8 @@
   wake-up is on its way, `busy` while its last run is still going (its check runs), `config_unreadable` for a file that
   isn't a JSON object; 404 for no such Home or schedule.
 - `POST /api/bridge/restart` — the bridge ends as on a stop (its orchestrators stopped, to be resumed) and runs itself
-  again in the same process, taking `config.json` up; the answer comes first. 409 `config_unreadable` for a file that
-  isn't a JSON object (the bridge would start on its defaults), 409 `listen_changed` when the file changes `host` or
+  again in the same process, taking `config.json` up; the answer comes first. 409 `config_unreadable` for a `config.json` that
+  isn't a JSON object (the bridge would start on its defaults) or an `env.json` that isn't one (the bridge wouldn't start), 409 `listen_changed` when the file changes `host` or
   `port`, 409 `no_binary` when its binary is gone.
 - `POST /api/orchestrators/:name/reload` — start a running orchestrator again on the same session, so that it reads its
   rules (`local.md`) as they are now; its conversation and the workers it follows go on. Between turns only: 409 `busy`

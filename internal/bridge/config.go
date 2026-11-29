@@ -7,6 +7,7 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
+	"maps"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -36,21 +37,55 @@ func configFilePath() string {
 	return ""
 }
 
-// tightenConfig takes group's and others' access to config.json away, with a log line: it may hold
-// a Home's secrets (its env), and one made by hand, or replaced by a script, is 0644 under the usual
-// umask. A save from the app writes 0600 already (saveText); this is the bridge's start and each
+// envFilePath is env.json's path, beside config.json ("" without one): the Homes' env, by Home name,
+// `{"work": {"CLAUDE_CONFIG_DIR": "~/.config/claude/work", "GH_TOKEN": "…"}}`. The app writes every Home's env
+// there, never into config.json, so config.json can be shared or shown without a secret in it. A Home's
+// env as config.json wrote it before (`orchestrators[].env`) is read still; env.json's value wins where both
+// have one (mergeEnvFile), and the app's next save of the Homes moves it over (ConfigEdit.apply).
+func envFilePath(configFile string) string {
+	if configFile == "" {
+		return ""
+	}
+	return filepath.Join(filepath.Dir(configFile), "env.json")
+}
+
+// mergeEnvFile lays env.json's object (envs: Home name → its variables) over the env of config.json's
+// entries (file), env.json's value winning a variable both have. A name config.json has no entry for is
+// no Home: nothing to merge it into.
+func mergeEnvFile(file, envs map[string]any) {
+	entries, _ := file["orchestrators"].([]any)
+	for _, e := range entries {
+		entry, _ := e.(map[string]any)
+		name, _ := entry["name"].(string)
+		vars, ok := envs[name].(map[string]any)
+		if entry == nil || !ok {
+			continue
+		}
+		env, _ := entry["env"].(map[string]any)
+		merged := map[string]any{}
+		maps.Copy(merged, env)
+		maps.Copy(merged, vars)
+		entry["env"] = merged
+	}
+}
+
+// tightenConfig takes group's and others' access to config.json and env.json away, with a log line: they
+// may hold a Home's secrets (its env), and one made by hand, or replaced by a script, is 0644 under the
+// usual umask. A save from the app writes 0600 already (saveText); this is the bridge's start and each
 // minute. Only a regular file: a symlink's target is the user's own, as for a save.
-func tightenConfig(path string) {
-	info, err := os.Lstat(path)
-	if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 == 0 {
-		return
+func tightenConfig(configFile string) {
+	for _, path := range []string{configFile, envFilePath(configFile)} {
+		info, err := os.Lstat(path)
+		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 == 0 {
+			continue
+		}
+		mode := info.Mode().Perm() &^ 0o077
+		if err := os.Chmod(path, mode); err != nil {
+			logf("[config] %s is readable by others (%04o), and could not be made %04o: %s", path, info.Mode().Perm(), mode, err)
+			continue
+		}
+		logf("[config] %s was %04o: now %04o (it may hold a Home's secrets)", path, info.Mode().Perm(), mode)
 	}
-	mode := info.Mode().Perm() &^ 0o077
-	if err := os.Chmod(path, mode); err != nil {
-		logf("[config] %s is readable by others (%04o), and could not be made %04o: %s", path, info.Mode().Perm(), mode, err)
-		return
-	}
-	logf("[config] %s was %04o: now %04o (it may hold a Home's secrets)", path, info.Mode().Perm(), mode)
 }
 
 // readFileConfig is the file at path as a JSON object: nil without one, and (ok false) for one
@@ -69,8 +104,11 @@ func readFileConfig(path string) (file map[string]any, ok bool) {
 	return file, true
 }
 
+// loadFileConfig is config.json with env.json's env merged in, as the bridge starts on it.
 func loadFileConfig() map[string]any {
 	file, _ := readFileConfig(configFilePath())
+	envs, _ := readFileConfig(envFilePath(configFilePath())) // one that can't be read: Serve doesn't start
+	mergeEnvFile(file, envs)
 	return file
 }
 

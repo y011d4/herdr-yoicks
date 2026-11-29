@@ -45,6 +45,12 @@ func Serve(web fs.FS, rules string) error {
 		return errors.New("this binary has no web UI: build it first (npm run build:web), then go build ./cmd/yoicks; or set YOICKS_WEB_DIR")
 	}
 	log.SetFlags(0) // the lines go to bridge.log as they are, like console.error's
+	// the Homes' env, their accounts among it: never started without it (a Home on the default account)
+	if envFile := envFilePath(configFilePath()); envFile != "" {
+		if _, ok := readFileConfig(envFile); !ok {
+			return fmt.Errorf("%s can't be read or isn't a JSON object: fix it (or move it away) at the PC; the Homes' env is in it", envFile)
+		}
+	}
 	cfg := loadConfig()
 	tightenConfig(cfg.File)
 

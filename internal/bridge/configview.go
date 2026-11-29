@@ -102,16 +102,34 @@ func restartKeys(running, disk Config) []string {
 	return keys
 }
 
-// diskConfig is config.json in one read, so that all of an answer speaks of the same file: its
-// object (nil: none, or one the bridge can't read), its rev ("" unless the app can save over it),
-// what stands in the way of editing it from the app ("" = nothing), and whether the bridge could
-// read it (a file that isn't there reads as an empty one). Read through a link, as the bridge reads
-// it at its start.
+// diskConfig is config.json and env.json in one read each, so that all of an answer speaks of the same
+// files: config.json's object with env.json's env merged in (nil: none, or one the bridge can't read), their
+// rev (revOf: "" unless the app can save over them), what stands in the way of editing them from the app
+// ("" = nothing), and whether the bridge could start on them (a file that isn't there reads as an empty one).
+// Read through a link, as the bridge reads them at its start.
 func diskConfig(path string) (file map[string]any, rev, problem string, readable bool) {
 	if path == "" {
 		return nil, "", "the bridge runs without a config dir (HERDR_PLUGIN_CONFIG_DIR)", true
 	}
-	const notRegular = "config.json isn't a regular file (a symlink?): edit it where it lives"
+	file, rev, problem, readable = diskJSON(path, "config.json", "the bridge would start on its defaults")
+	envs, envRev, envProblem, envReadable := diskJSON(envFilePath(path), "env.json", "the bridge won't start on it")
+	mergeEnvFile(file, envs)
+	return file, revOf(rev, envRev), firstNonEmpty(problem, envProblem), readable && envReadable
+}
+
+// revOf is what a save from the app names (its baseRev): config.json's rev, and env.json's with it once there
+// is one, so that a change to either on disk is a conflict.
+func revOf(configRev, envRev string) string {
+	if envRev == "" {
+		return configRev
+	}
+	return textRev([]byte(configRev + " " + envRev))
+}
+
+// diskJSON is one of diskConfig's files (name: as the app names it; broken: what the bridge does with one that
+// isn't a JSON object).
+func diskJSON(path, name, broken string) (obj map[string]any, rev, problem string, readable bool) {
+	notRegular := name + " isn't a regular file (a symlink?): edit it where it lives"
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
 		if _, lerr := os.Lstat(path); lerr == nil { // a link to nothing: no file to the bridge, none for the app to make
@@ -120,15 +138,15 @@ func diskConfig(path string) (file map[string]any, rev, problem string, readable
 		return nil, "", "", true
 	}
 	if err != nil {
-		return nil, "", "config.json can't be read: " + err.Error(), false
+		return nil, "", name + " can't be read: " + err.Error(), false
 	}
-	if json.Unmarshal(b, &file) != nil || file == nil {
-		return nil, "", "config.json isn't a JSON object: the bridge would start on its defaults. Fix it at the PC", false
+	if json.Unmarshal(b, &obj) != nil || obj == nil {
+		return nil, "", name + " isn't a JSON object: " + broken + ". Fix it at the PC", false
 	}
 	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
-		return file, "", notRegular, true
+		return obj, "", notRegular, true
 	}
-	return file, textRev(b), "", true
+	return obj, textRev(b), "", true
 }
 
 // stale notes the keys the running bridge hasn't taken up of a config.json as read (none while the

@@ -22,11 +22,12 @@
   give them, in the bridge, as you: what those reach is up to them.
 - The app's Settings shows the configuration without what is a secret in it: an ntfy address is shown as its
   host only, and of an orchestrator's `env` only `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are shown (other variables by
-  name; their values are hidden as they are typed). The token is never sent back to the app. `config.json` and its
-  backups are 0600 (a looser `config.json` is tightened at the bridge's start and each minute): a Home's `env` may
-  hold secrets. What the app can write: an orchestrator's `local.md`, through a
-  route that names the orchestrator, never a path; and in `config.json` the Homes (name, label, `CLAUDE_CONFIG_DIR`,
-  `CODEX_HOME`, and their other `env` variables: a value is set anew or taken out, and never read back), `pr_watch`,
+  name; their values are hidden as they are typed). The token is never sent back to the app. A Home's env may
+  hold secrets, so it is kept in [`env.json`](./config#env-json) beside `config.json`, never in `config.json`, which can
+  then be shared as it is; both files and their backups are 0600 (a looser one is tightened at the bridge's start and
+  each minute). What the app can write: an orchestrator's `local.md`, through a
+  route that names the orchestrator, never a path; in `config.json` the Homes (name, label) and in `env.json` their env
+  (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, and their other variables: a value is set anew or taken out, and never read back), `pr_watch`,
   `canary`, `public_url` and the launch profiles. Not the address it listens on (a change could leave the phone
   outside, with no way back in from it), nor `notify_url`. `public_url` is where the connect link sends the token, so
   a save of it shows on the PC with the new address; any save to `config.json` shows there as a herdr notification

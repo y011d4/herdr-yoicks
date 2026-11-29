@@ -22,7 +22,8 @@ herdr's plugin commands the state dir is `$HERDR_PLUGIN_STATE_DIR` and the confi
 ├── herdr.sock           herdr: its socket, the bridge's way in
 └── plugins/
     ├── config/y011d4.yoicks/
-    │   └── config.json  you: the plugin's configuration
+    │   ├── config.json  you: the plugin's configuration
+    │   └── env.json     you (and the app): the Homes' env, secrets among it (0600)
     └── github-installations/y011d4.yoicks-…/
         └── bin/yoicks   herdr, at install and update: the binary
 ```
@@ -65,6 +66,7 @@ runs in its directory.
 ├── headless/<name>.mcp.json    yoicks: its MCP config
 ├── backups/local-<name>.md/    yoicks: local.md before a save
 ├── backups/config.json/        yoicks: config.json before a save
+├── backups/env.json/           yoicks: env.json before a save
 └── canary.json                 claude-canary.sh: the last check
 ```
 
@@ -152,6 +154,7 @@ herdr-yoicks/
 |---|---|---|
 | **Built in** | the [`yoicks` binary](#herdr-dir), with the orchestrator rules bundled into it ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) | nobody: it changes with a yoicks update |
 | **`config.json`** | the plugin's [configuration](./config) ([where](#herdr-dir)) | you |
+| **`env.json`** | the Homes' [env](./config#env-json), beside `config.json` | you, or the app |
 | **An orchestrator's files** | [its directory](#orchestrator-dirs) | yoicks rewrites `CLAUDE.md`, `rules.md` and `.claude/settings.json`; `local.md` and `.claude/settings.local.json` are yours |
 | **Claude Code settings** | [an account's](#claude-accounts), [a repository's](#repositories), an orchestrator's | yoicks writes only the orchestrator's `.claude/settings.json` |
 | **Outside yoicks** | herdr, git, direnv, `gh`, systemd, GitHub, your network transport | you, with those tools |
@@ -161,7 +164,7 @@ herdr-yoicks/
 | Behavior | Decided by | Where |
 |---|---|---|
 | Which Homes exist, their names, labels and order | `config.json` | `orchestrators[].name`, `.label` (none: one named `default`); in the file, or [in the app](./config): Settings (⚙) → **Homes**, on that Home, and **+** or **Add a Home** for one more |
-| The Claude account each runs under | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`; without it, the default account (a direnv `.envrc` over its directory doesn't count) |
+| The Claude account each runs under | `env.json` | `<name>.CLAUDE_CONFIG_DIR` ([`env.json`](./config#env-json); as written before it, `config.json`'s `orchestrators[].env`); without it, the default account (a direnv `.envrc` over its directory doesn't count) |
 | The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([How a Home runs](../guide/headless)), whatever `launch_profiles` says |
 | How it hands out work, follows workers, reports and cleans up | built in | its [`rules.md`](#orchestrator-dirs) |
 | Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](#orchestrator-dirs), in an editor or from the app (Settings → **Homes** → **Rules**) |
@@ -178,7 +181,7 @@ herdr-yoicks/
 | Where a new worktree goes | built in | [next to its repository](#repositories) |
 | A worker's Claude account | built in | the orchestrator's; refused where the directory's direnv comes to another account (a directory without `CLAUDE_CONFIG_DIR` counts as the default account), and for a new worktree also where direnv can't tell |
 | A new worktree's account | outside yoicks | an [`.envrc`](#repositories) above the repository |
-| A Codex worker's login | `config.json`, or outside yoicks | its account's [Codex home](#codex-homes): `orchestrators[].env.CODEX_HOME`, else the `CODEX_HOME` of an [`.envrc`](#repositories) over the directory (for a new worktree, the `.envrc` must set it). With neither, refused unless the Home is on the default Claude account ([Codex workers](../guide/orchestrators#codex)) |
+| A Codex worker's login | `env.json`, or outside yoicks | its account's [Codex home](#codex-homes): its `env.json` `CODEX_HOME`, else the `CODEX_HOME` of an [`.envrc`](#repositories) over the directory (for a new worktree, the `.envrc` must set it). With neither, refused unless the Home is on the default Claude account ([Codex workers](../guide/orchestrators#codex)) |
 | A worker's own permissions and prompts | Claude Code settings | [its account's](#claude-accounts) and [its repository's](#repositories), as for any Claude Code session; yoicks writes none. You answer its prompts in its pane |
 | The purpose line under a worker's name | the orchestrator | `agent_start`'s `purpose`, which the bundled rules ask for |
 
