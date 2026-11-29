@@ -28,7 +28,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 ```
 
 設定のディレクトリは `herdr plugin config-dir y011d4.yoicks` で表示できます。
-[`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。Home、PR watch、定期の確認はそこでも変えられ、このファイルに書かれます。
+[`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。PR watch と定期の確認はそこでも変えられ、Home の項目はその Home の **⋮** (**Home settings…**) で変えられます。どちらもこのファイルに書かれます。
 リンクしたプラグインは、代わりに[そのチェックアウト](#checkout)の `bin/yoicks` を動かします。
 
 ### orchestrator のディレクトリ {#orchestrator-dirs}
@@ -160,7 +160,7 @@ herdr-yoicks/
 
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
-| どの Home があるか、その名前、表示名、並び順 | `config.json` | `orchestrators[].name`、`.label` (無ければ `default` が 1 つ)。ファイルで、またはアプリの [Settings](./config) で |
+| どの Home があるか、その名前、表示名、並び順 | `config.json` | `orchestrators[].name`、`.label` (無ければ `default` が 1 つ)。ファイルで、または[アプリで](./config) (Home の **⋮** → **Home settings…**、追加は Home の並びの最後の **+**) |
 | それぞれが動く Claude アカウント | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`。無ければ既定のアカウント (そのディレクトリの上に direnv の `.envrc` があっても変わりません) |
 | orchestrator が動かすプログラム | 組み込み | `launch_profiles` に関係なく、いつもブリッジ自身の子プロセスとしての `claude -p` ([Home の動き方](../guide/headless)) |
 | 仕事の渡し方、ワーカーの追い方、報告、片付け | 組み込み | その [`rules.md`](#orchestrator-dirs) |

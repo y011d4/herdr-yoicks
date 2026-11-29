@@ -39,6 +39,7 @@ import type { AppState, HeadlessCompact, HeadlessModel, HeadlessUsage, Interrupt
 import { QuoteText } from './ChatLog.tsx';
 import { AgentRow, SettingsButton, TopbarIcon, agentCards, askAbout, orchestratorLabel, relativeTime, useHeldState } from './Dashboard.tsx';
 import { StatusDot } from './Status.tsx';
+import { addHome, openHomeSettings } from './HomeSettings.tsx';
 import { openRules } from './Rules.tsx';
 import { NeedsBadge, NeedsButton, needsYou, useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
@@ -289,7 +290,8 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
   </>);
 }
 
-// With two or more orchestrators configured, a Home's topbar is their switcher (homeTopbar, stoppedHomeTopbar): every
+// On a phone a Home's topbar is the Homes' switcher (homeTopbar, stoppedHomeTopbar; with a single Home too, so "+", one
+// more Home, is always in sight after the last): every
 // Home, the one on show marked, a stopped one dimmed (its Home has Start), each with its status and what waits on the user
 // there (Todos.tsx's needsYou). It scrolls sideways, its scrollbar hidden: it keeps the Home on show in view, clear of the
 // fades (as it mounts: each route render mounts the topbar afresh), and an edge with more past it fades out (`data-fade`,
@@ -336,16 +338,17 @@ function HomeSwitcher({ name }: { name: string }) {
           </Button>
         );
       })}
+      {/* one more Home: after the last, as the PC's rail has it */}
+      <ActionIcon id="btn-home-add" className="shrink-0 bg-transparent text-(--color-text-dim)" variant="default" radius="xl" size={26} fz={16}
+        aria-label="Add a Home" onClick={addHome}>+</ActionIcon>
     </Group>
   );
 }
 
-// A Home's topbar title: on a phone with two or more Homes the switcher, else the Home's own (its name and status); on
-// a PC always its own (the sidebar beside it lists the Homes)
+// A Home's topbar title: on a phone the Homes' switcher, however many there are; on a PC the Home's own (its name and
+// status: the sidebar beside it lists the Homes)
 function HomeTopTitle({ name, own }: { name: string; own: ReactNode }) {
-  const wide = useWide();
-  const many = (useAppState()?.orchestrators?.length ?? 0) >= 2;
-  return many && !wide ? <HomeSwitcher name={name} /> : own;
+  return useWide() ? own : <HomeSwitcher name={name} />;
 }
 
 // A Home's topbar's right: on a PC the Home's own tools (HomeTools: its status bar has them on a phone), else ⚙
@@ -528,7 +531,8 @@ export function compactLine(c: HeadlessCompact): string {
 }
 
 // A Home's ⋮, at its status bar's end (as a pane's is in its drawer's header: AgentMenu): Rules… (ui/Rules.tsx's sheet: its
-// local.md, a stopped Home's too; marked while its child runs on rules from before the file changed), and while it runs
+// local.md, a stopped Home's too; marked while its child runs on rules from before the file changed), Home settings…
+// (ui/HomeSettings.tsx's sheet: its entry of config.json), and while it runs
 // (`actions`) Compact… (Modals.tsx's dialog: its focus, then /compact; between turns only, as the bridge allows), Clear
 // and Stop, each through its confirmation. ■ stays one tap away on the "doing now" line: it only ends the turn. Once the context is
 // COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context on Compact… suggest it.
@@ -552,6 +556,7 @@ function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
             rightSection={h?.rulesStale && o?.paneId ? <Text span fz={12} c="dimmed">not read yet</Text> : null}>
             Rules…
           </Menu.Item>
+          <Menu.Item id="hm-settings" {...item} onClick={() => openHomeSettings(name)}>Home settings…</Menu.Item>
           {actions && <>
             <Menu.Divider />
             <Menu.Item id="hm-compact" {...item} disabled={busy} onClick={() => openCompact(name)}
@@ -922,9 +927,29 @@ export const stoppedHomeTopbar = (name: string): Topbar => ({
   right: <HomeTopRight name={name} />,
 });
 
+/** What a Home is, in a line: for someone who has none yet, or one that has never run. */
+const HOME_IS = 'A Home is an orchestrator: a Claude Code session you talk to here, which hands the work to coding agents in herdr and reports back.';
+
+/** The screen for a State with no Home at all: what one is, and Add a Home (ui/HomeSettings.tsx's sheet for one more;
+ *  the bridge takes it up when it restarts, which that sheet offers). Today's bridge always has one (`default`, with
+ *  none configured), so this is for a bridge that doesn't: no spinner that never ends. */
+export function NoHomes() {
+  return (
+    <Stack id="screen-no-homes" flex={1} align="center" justify="center" gap={12} px={24} py={24}>
+      <Text fz={18} fw={600}>No Homes yet</Text>
+      <Text c="dimmed" ta="center" maw={440}>{HOME_IS}</Text>
+      <Button id="btn-home-add-first" px={28} mt={4} onClick={addHome}>Add a Home</Button>
+    </Stack>
+  );
+}
+
+/** Its topbar: the app's name, and Settings in reach on a phone (a PC's is in the rail). */
+export const noHomesTopbar = (): Topbar => ({ title: 'Yoicks', right: <SettingsButton /> });
+
 /** #/home/<name> while that orchestrator isn't running: its account's agents and Start (a headless
  *  one's warnings too, with `clear`; on a PC from PANEL_QUERY its panel beside it). Once the State shows it running, the shell (ui/App.tsx) opens
- *  its running Home in place of this. */
+ *  its running Home in place of this. One that has never finished a turn (a first open of the app: the bridge's `default`;
+ *  or a Home just added) says what a Home is, under that. */
 export function StoppedHome({ name, clear }: { name: string; clear?: () => void }) {
   const state = useAppState();
   const [busy, setBusy] = useState(false);
@@ -943,6 +968,8 @@ export function StoppedHome({ name, clear }: { name: string; clear?: () => void 
       <HomeStatus name={name} state={state} clear={clear} />
       <Stack flex={1} align="center" justify="center" gap={12} px={16} py={24}>
         <Text c="dimmed">{`${orchestratorLabel(state?.orchestrators?.find((o) => o.name === name))} is not running.`}</Text>
+        {state?.orchestrators?.find((o) => o.name === name)?.headless.completionSeq === 0
+          && <Text id="home-what" c="dimmed" fz={13} ta="center" maw={440}>{HOME_IS}</Text>}
         <Button id="btn-home-start" px={28} disabled={busy} onClick={() => { void start(); }}>{busy ? 'Starting…' : 'Start'}</Button>
       </Stack>
     </div>

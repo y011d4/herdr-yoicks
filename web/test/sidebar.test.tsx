@@ -10,6 +10,7 @@ import { act } from 'react';
 import { setAppState, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import type { AppState, TodoItem } from '../src/types.ts';
+import { closeHomeSettings, homeSettingsOpen } from '../src/ui/HomeSettings.tsx';
 import { Sidebar } from '../src/ui/Sidebar.tsx';
 import { state as recorded } from './contract.gen.ts';
 import { fakeMedia, fire, render } from './render.ts';
@@ -71,6 +72,20 @@ describe('Sidebar', () => {
     assert.match(work.style.color, /dimmed/, 'not running');
     assert.ok(!c.querySelector('.home-todo') && [...c.querySelectorAll('.agent-row')].every((e) => e.closest('section.sidebar-other')),
       "neither what waits there nor its agents: those are its Home's");
+  });
+
+  it('after the last Home, + Add a Home opens the sheet for one more; no Home is marked by it', async () => {
+    const c = await show('#/home/personal', fresh());
+    const add = c.querySelector<HTMLElement>('#btn-home-add')!;
+    assert.ok(add.textContent === '+Add a Home' && add.previousElementSibling === [...c.querySelectorAll('a.sidebar-home')].at(-1));
+    assert.equal(add.closest('a'), null, 'a button, no link: it opens no Home');
+    await fire(() => add.click());
+    assert.equal(homeSettingsOpen(), '+');
+    await fire(closeHomeSettings);
+    assert.deepEqual(marked(c), ['personal']);
+    await unmount!();
+    unmount = null;
+    assert.equal((await show('#/home/personal', null)).querySelector('#btn-home-add'), null, 'not before the State');
   });
 
   it('has zeros under a Home without agents, as tall as the others, and no count on it while nothing waits there', async () => {

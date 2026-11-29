@@ -403,6 +403,22 @@ describe('App', () => {
     assert.ok(!$('.agent-drawer #screen-pane'));
   });
 
+  it('on a PC, Escape with the sheet for one more Home over the drawer (the rail’s +) closes the sheet alone', async () => {
+    await setWide(true);
+    await go(BASE);
+    await go('#/pane/p1');
+    await click($('#sidebar #btn-home-add'));
+    assert.ok($('#modal-root .home-sheet') && $('.agent-drawer #screen-pane'), 'the sheet, over the drawer');
+    const esc = (): Promise<void> => act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await esc();
+    await settle();
+    assert.ok(!$('#modal-root .home-sheet') && $('.agent-drawer #screen-pane') && location.hash === '#/pane/p1', 'only the sheet closed');
+    await esc();
+    await settle();
+    assert.equal(location.hash, BASE, 'the next Escape closes the drawer');
+    await setWide(false);
+  });
+
   it('an Escape from ⋮ right after its menu opens closes the menu, not the drawer; the next one closes the drawer', async () => {
     await go(BASE);
     await go('#/pane/p1');
@@ -425,8 +441,8 @@ describe('App', () => {
     assert.ok($('#screen #screen-home-stopped'));
     assert.equal(store.view.activePaneId, null);
     assert.equal($('#topbar-right')!.textContent, '⚙', 'a stopped Home\'s topbar: Settings alone');
-    await click($('#btn-home-menu')); // its ⋮: its rules alone
-    assert.ok($('#hm-rules') && !$('#hm-clear') && !$('#hm-stop') && !$('#hm-compact') && $('#btn-settings'), 'no Clear/Stop to a stopped Home; its Rules, Settings');
+    await click($('#btn-home-menu')); // its ⋮: its rules and its settings alone
+    assert.ok($('#hm-rules') && $('#hm-settings') && !$('#hm-clear') && !$('#hm-stop') && !$('#hm-compact') && $('#btn-settings'), 'no Clear/Stop to a stopped Home; its Rules, its settings, Settings');
     await click($('#btn-home-menu'));
     await click($('#btn-home-start'));
     await answer('POST /api/orchestrators/work/start', { ok: true, paneId: 'p6' });
@@ -508,6 +524,53 @@ describe('App', () => {
     assert.equal(location.hash, '#/home/personal');
     assert.ok($('#screen #screen-home-stopped'));
     await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
+  });
+
+  it('a stopped Home that has never finished a turn says what a Home is; one that has, only that it isn’t running', async () => {
+    const s = fresh(); // "work": stopped, no turn yet
+    await act(async () => push!({ type: 'state', state: s }));
+    await go('#/home/work');
+    assert.match($('#screen-home-stopped #home-what')!.textContent!, /^A Home is an orchestrator: a Claude Code session you talk to here/);
+    assert.ok($('#btn-home-start'));
+    const ran = structuredClone(s);
+    ran.orchestrators[1].headless.completionSeq = 3;
+    await act(async () => push!({ type: 'state', state: ran }));
+    assert.equal($('#home-what'), null);
+    assert.match($('#screen-home-stopped')!.textContent!, /work is not running\.Start$/);
+  });
+
+  it('a State with no Home shows what one is and Add a Home, Settings in reach; the first Home there is then opens', async () => {
+    const none = fresh();
+    none.orchestrators = [];
+    await act(async () => push!({ type: 'state', state: none }));
+    await go('#/home/personal'); // a link to one that isn't there
+    const screen = $('#screen #screen-no-homes');
+    assert.ok(screen, 'no spinner');
+    assert.equal(location.hash, '#/home');
+    assert.match(screen!.textContent!, /^No Homes yetA Home is an orchestrator: a Claude Code session you talk to here.*Add a Home$/);
+    assert.equal($('#topbar-title')!.textContent, 'Yoicks');
+    // another State without one: the same screen, not drawn afresh
+    await act(async () => push!({ type: 'state', state: structuredClone(none) }));
+    assert.equal($('#screen #screen-no-homes'), screen);
+    await click($('#btn-home-add-first'));
+    assert.equal($('#modal-root .settings-sheet-title')!.textContent, 'Add a Home');
+    await click($('#modal-root #btn-home-settings-close'));
+    // Settings, and back
+    await click($('#topbar-right #btn-settings'));
+    assert.equal(location.hash, '#/settings');
+    assert.ok($('#modal-root #screen-settings'));
+    await click($('#modal-root #btn-settings-close'));
+    await settle();
+    assert.ok($('#screen #screen-no-homes') && location.hash === '#/home');
+    // on a PC: the rail's + too, and ⚙ there
+    await setWide(true);
+    assert.ok($('#sidebar #btn-home-add') && $('#sidebar #btn-settings') && $('#screen #screen-no-homes'));
+    await setWide(false);
+    // one is added and the bridge takes it up: a Home opens (the one used last here, else the first running)
+    await act(async () => push!({ type: 'state', state: fresh() }));
+    await settle();
+    assert.match(location.hash, /^#\/home\/(personal|work)$/);
+    assert.ok(!$('#screen-no-homes') && ($('#screen #screen-pane') || $('#screen #screen-home-stopped')));
   });
 
   it("a Home's ⋮ opens its Rules sheet; its Reload holds the Home through the gap, as a Clear, and a refusal says so", async () => {

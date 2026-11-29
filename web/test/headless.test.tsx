@@ -19,6 +19,7 @@ import { compactLine, homeTopbar, Pane, resetRows, StoppedHome, untilText, usage
 import { claudeCheckText } from '../src/ui/Settings.tsx';
 import { watchMessages } from '../src/watch.ts';
 import { messages, state as recorded, transcript } from './contract.gen.ts';
+import { closeHomeSettings, homeSettingsOpen } from '../src/ui/HomeSettings.tsx';
 import { chatDom, fakeMedia, fire, render, settle } from './render.ts';
 
 vi.mock('../src/ws.ts', () => ({
@@ -1019,7 +1020,12 @@ describe("a headless orchestrator's Home", () => {
     const menu = () => fire(() => $('#btn-home-menu').click());
     const item = (id: string) => document.querySelector<HTMLButtonElement>(`#hm-${id}`)!;
     await menu();
-    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Rules…not read yet', 'Compact…', 'Clear (fresh session)…', 'Stop…']); // the recorded one runs on rules from before a save
+    // the recorded one runs on rules from before a save; three Homes, so a switcher with its +: no Add a Home… here
+    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Rules…not read yet', 'Home settings…', 'Compact…', 'Clear (fresh session)…', 'Stop…']);
+    await fire(() => item('settings').click());
+    assert.equal(homeSettingsOpen(), 'pilot', 'its own settings, with this Home');
+    await fire(closeHomeSettings);
+    await menu();
     await fire(() => item('clear').click());
     assert.equal(cleared, 1);
     await menu();

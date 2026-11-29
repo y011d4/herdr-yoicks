@@ -2465,9 +2465,10 @@ async function s2(c: Ctx) {
   }
 }
 
-/** S3: Settings' form saves into the preview's config.json: the periodic check's switch writes `"canary": false` and takes
- *  it out again, with no restart asked for; a Home's label saved from its editor is in the file, every other key as it
- *  was, and the banner names the Homes. The file is put back as it was (the bridge never took the label up). */
+/** S3: the app saves into the preview's config.json. Settings' switch for the periodic check writes `"canary": false` and
+ *  takes it out again, with no restart asked for; a Home's label saved from its own settings (its ⋮'s Home settings…) is
+ *  in the file, every other key as it was, and the sheet's banner names the Homes. The file is put back as it was (the
+ *  bridge never took the label up). */
 async function s3(c: Ctx) {
   const { pg } = c;
   if (!c.preview) throw env('no preview record: S3 saves into the preview\'s config.json');
@@ -2488,18 +2489,23 @@ async function s3(c: Ctx) {
     await pg.tapEl(sw);
     const on = await waitFn(() => !('canary' in cfg()), 3000, 100);
     await pg.until(`${sw}?.checked === true && !${sw}.disabled`, 3000);
-    // wc-o2's label, from its editor
-    const row = `document.querySelector('[data-home="wc-o2"] [data-action="home-edit"]')`;
-    const ed = `document.querySelector('[data-home-editor="wc-o2"]')`;
-    await pg.ev(`${row}.scrollIntoView({ block: 'center' })`);
-    await pg.tapEl(row);
-    const editor = await pg.until(`!!${ed}?.querySelector('[data-field=label]')`, 3000);
+    // wc-o2's label, from its own settings: its Home's ⋮ (until its menu is open, as H11), then Home settings…
+    await pg.goto(BASE);
+    for (let i = 0; i < 3; i++) {
+      await pg.tapEl(`document.getElementById('btn-home-menu')`);
+      if (!(await pg.until(`!!document.getElementById('hm-settings')`, 1500)).timeout) break;
+    }
+    await pg.tapEl(`document.getElementById('hm-settings')`);
+    const ed = `document.querySelector('.home-sheet [data-home-editor="wc-o2"]')`;
+    const editor = await pg.until(`!!${ed}?.querySelector('[data-field=label]') && ${ed}.querySelector('[data-action=home-save]').disabled === false`, 3000);
     await pg.ev(`(() => { const i = ${ed}.querySelector('[data-field=label]');
       Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(i, ${js(label)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await pg.ev(`${ed}.querySelector('[data-action=home-save]').scrollIntoView({ block: 'center' })`);
     await pg.tapEl(`${ed}.querySelector('[data-action=home-save]')`);
     const saved = await waitFn(() => cfg().orchestrators.find((o: any) => o.name === 'wc-o2')?.label === label, 3000, 100);
-    const told = await pg.until(`!${ed} && document.getElementById('config-stale')?.textContent.includes('the Homes')`, 5000);
+    // read again: its fields are the file's, it says so, and its banner (Settings' own) names what waits for a restart
+    const told = await pg.until(`${ed}?.querySelector('[data-field=label]').value === ${js(label)} && !!${ed}.querySelector('[data-field=saved]')
+      && document.querySelector('.home-sheet #config-stale')?.textContent.includes('the Homes')`, 5000);
     // nothing else of the file moved: with the label taken back out, it parses to what it was
     const now = cfg();
     const was = JSON.parse(before);
@@ -2509,9 +2515,37 @@ async function s3(c: Ctx) {
     result(c, !shown.timeout && !off.timeout && grep && !quiet.timeout && !on.timeout && !editor.timeout && !saved.timeout && !told.timeout && rest && patches === 3, 'S3',
       `shown=${ms(shown)},off=${ms(off)},grep=${grep},quiet=${ms(quiet)},on=${ms(on)},editor=${ms(editor)},saved=${ms(saved)},told=${ms(told)},rest=${rest},patches=${patches}`,
       "Settings' periodic-check switch writes \"canary\": false into config.json within 3s (as the script greps it) with no restart asked, and takes the key out again; " +
-        "wc-o2's Edit > a label > Save writes it within 3s, the editor closes and the banner names the Homes within 5s; the file's other keys and their order as they were; 3 PATCH /api/config");
+        "wc-o2's ⋮ > Home settings… > a label > Save writes it within 3s, the sheet shows it as saved and its banner names the Homes within 5s; the file's other keys and their order as they were; 3 PATCH /api/config");
   } finally {
+    await pg.ev(`document.getElementById('btn-home-settings-close')?.click()`);
     fs.writeFileSync(file, before);
+  }
+}
+
+/** S4: one more Home, from a phone: "+" stands after the Homes in the top bar's switcher and opens the sheet for it (a name
+ *  to give; nothing is saved here), and a Home that has never run says what a Home is over its Start. */
+async function s4(c: Ctx) {
+  const { pg } = c;
+  await pg.goto(BASE);
+  const what = await pg.until(`document.querySelector('#screen-home-stopped #home-what')?.textContent.startsWith('A Home is an orchestrator')
+    && !!document.getElementById('btn-home-start')`, 3000);
+  const plus = `document.querySelector('#topbar .home-switch > :last-child')`;
+  const last = await pg.ev(`${plus}?.id === 'btn-home-add' && ${plus}.getAttribute('aria-label') === 'Add a Home'`);
+  const t = Date.now();
+  try {
+    await pg.ev(`${plus}.scrollIntoView({ inline: 'center' })`);
+    await pg.tapEl(plus);
+    const sheet = await pg.until(`document.querySelector('.home-sheet .settings-sheet-title')?.textContent === 'Add a Home'
+      && !!document.querySelector('.home-sheet [data-home-editor=""] [data-field=name]')`, 3000);
+    await pg.tapEl(`document.getElementById('btn-home-settings-close')`);
+    const closed = await pg.until(`!document.querySelector('.home-sheet') && !!document.getElementById('screen-home-stopped')`, 3000);
+    const patches = pg.reqs.filter((q) => q.t >= t && q.method === 'PATCH').length; // from the tap on (S3's saves end right before)
+    result(c, !what.timeout && last === true && !sheet.timeout && !closed.timeout && patches === 0, 'S4',
+      `what=${ms(what)},last=${last},sheet=${ms(sheet)},closed=${ms(closed)},patches=${patches}`,
+      "wc-o2's Home, never run, says what a Home is over its Start within 3s; the switcher's last item is + (Add a Home); a tap opens the Add a Home sheet with its name field within 3s, " +
+        '✕ closes it back to the Home within 3s; nothing is saved');
+  } finally {
+    await pg.ev(`document.getElementById('btn-home-settings-close')?.click()`);
   }
 }
 
@@ -2793,6 +2827,7 @@ const ITEMS: Item[] = [
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
   { id: 'S2', tier: 1, needs: ['hl'], run: s2 }, // after H7: it restarts the preview too, twice
   { id: 'S3', tier: 1, run: s3 },
+  { id: 'S4', tier: 1, run: s4 },
   ...['P2.old', 'P2.upgrade', 'P2.downgrade'].map((id): Item => ({ id, tier: 1, manual: true, run: (c) => p2Round(c, id) })),
   { id: 'P4-T2', tier: 2, needs: ['claude'], run: p4t2 },
   { id: 'P17-T2', tier: 2, needs: ['claude'], run: p17t2 },

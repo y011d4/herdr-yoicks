@@ -63,9 +63,11 @@ with defaults, is:
   orchestrator's **Home**: its chat with only the dialogue (tool calls hidden), a status bar of its
   Claude account's agents (those that need you, and counts of the rest), and a "doing now" line while
   it works. Orchestrators aren't listed among the agents. A tap on the counts lists those agents, blocked first,
-  then working, done and idle (a tap on one opens its menu). With two or more configured, a phone's top bar is a switcher between the
-  Homes (`label`s, with their status and what waits on you there; it scrolls sideways when they don't fit), over the
-  Home's status bar. On a PC a rail at the left lists the Homes instead, each with what waits on you there (a count)
+  then working, done and idle (a tap on one opens its menu). A phone's top bar is a switcher between the
+  Homes (`label`s, with their status and what waits on you there, then **+** for one more; it scrolls sideways when
+  they don't fit), over the Home's status bar. With none configured there is still one Home, named `default`, on
+  the default Claude account: a first open of the app shows it, stopped, with a line on what a Home is and
+  **Start**. On a PC a rail at the left lists the Homes instead, each with what waits on you there (a count)
   and its agents' counts (working, done, idle, each shown, a zero dimmed); a click opens the Home. Under them **Other** lists the agents no Home's
   account has, blocked first (a click on one opens its menu, **Open in herdr** first); a phone has their notifications. A Home's top bar is its own: its name and status, then what a phone has at its status bar's right (its
   usage and model, and **⋮**). From 1280px wide a panel at the Home's right lists what needs you there (its
@@ -98,23 +100,31 @@ then `…start`. The app's restart is refused where it couldn't follow it or the
 `config.json` that isn't a JSON object, and a changed `host` or `port` (the phone's way in goes through the
 old one): restart those at the PC.
 
-**In the app:** Settings shows what `config.json` says: the Homes with their account directories, the PR watch,
-the periodic check, the public URL, what the bridge listens on and the launch profiles. It never shows
-`notify_url` (an ntfy topic's address is a secret: only where it goes) nor the value of an `env` variable other
-than `CLAUDE_CONFIG_DIR` and `CODEX_HOME` (only its name).
+**In the app:** what `config.json` says shows in two places. **Settings** (⚙) has what belongs to the bridge as a
+whole: the PR watch, the periodic check, the public URL, what the bridge listens on and the launch profiles. A
+Home's own entry is with that Home: **Home settings…** in its **⋮**, beside **Rules…** (a stopped Home has it too).
+Neither shows `notify_url` (an ntfy topic's address is a secret: only where it goes) nor the value of an `env`
+variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME` (only its name).
 
-Some of it can be changed there, each change saved at once:
+Some of it can be changed there:
 
-- **The Homes:** a Home's label, its Claude account directory (`CLAUDE_CONFIG_DIR`) and its Codex home
-  (`CODEX_HOME`), their order, one more (its name can't be changed afterwards: its directory, its to-do list and
-  its session go by it), and one fewer (**Take out of config…**, only while it is stopped: its directory with its
-  `local.md`, its to-do list and its session stay on disk, and the same name added again brings it back).
-- **The PR watch** and **the periodic Claude Code check** (`pr_watch`, `canary`), as switches.
+- **A Home** (its **⋮** → **Home settings…**): its label, its Claude account directory (`CLAUDE_CONFIG_DIR`) and its
+  Codex home (`CODEX_HOME`), its place among the Homes (**Move earlier**, **Move later**), and taking it out
+  (**Take out of config…**, only while it is stopped: its directory with its `local.md`, its to-do list and its
+  session stay on disk, and the same name added again brings it back).
+- **One more Home:** **+** after the Homes: **Add a Home** at the end of the PC's list of Homes, **+** at the end of
+  the row of Homes at a phone's top (the row is there with a single Home too). Its name can't be changed
+  afterwards: its directory, its to-do list and its session go by it.
+- **The PR watch** and **the periodic Claude Code check** (`pr_watch`, `canary`), as switches in Settings, each
+  saved at once.
+
+A change to a Home waits for the bridge's restart, as one made in the file: the Home's sheet says so and has
+**Restart the bridge…**, as Settings does.
 
 The rest is changed at the PC, in the file: `host`, `port`, `public_url`, `notify_url`, `launch_profiles`, and an
 orchestrator's other `env` variables. A save from the app leaves all of those, and anything else in the file, as
 it was, in the order it was (the file is re-indented with two spaces the first time). It replaces the file only
-when it still is what Settings read: when it changed meanwhile, Settings shows it again and the change is yours
+when it still is what the app read: when it changed meanwhile, the app shows it again and the change is yours
 to make again. What a save replaces is kept in the state directory (`backups/config.json/`, the newest 20), and
 herdr shows a notification on the PC naming the keys that changed. A `config.json` that is a symbolic link, or
 that isn't a JSON object, can't be changed from the app.

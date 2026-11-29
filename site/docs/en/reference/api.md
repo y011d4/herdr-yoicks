@@ -79,7 +79,7 @@
   orchestrator's conversation in place (Claude Code's `/compact`, the focus on one line, at most 2000 bytes): the session goes
   on from the summary; `headless.compact` follows it. Between turns only: 409 `busy` while a turn runs or a question waits,
   409 `not_running` when stopped. It counts no completion.
-- `GET /api/config` — what `config.json` says, for Settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
+- `GET /api/config` — what `config.json` says, for Settings and a Home's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, prWatch, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
   problem }], launchProfiles: [{ name, argv, builtin }] }`. The values are the file's, not the running bridge's:
   `restartNeeded` (the State's `configStale`) names the keys where the two differ. `listen` is what the bridge listens

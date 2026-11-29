@@ -64,7 +64,7 @@ export const state: AppState = {
       usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, fable: null, contextPct: 23, at: T0 - 60_000 },
       warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }] } },
     { name: 'side', label: 'side', paneId: null, agents: [], headless: {
-      status: 'stopped', completionSeq: 0, model: '', activeModel: '', models: [], compact: null, rulesStale: false, pending: null, deferred: [], usage: null, warnings: [] },
+      status: 'stopped', completionSeq: 2, model: '', activeModel: '', models: [], compact: null, rulesStale: false, pending: null, deferred: [], usage: null, warnings: [] },
       todos: [todo('4d5e6f', "Run /login in side's pane")] },
   ],
   claudeCheck: { at: T0 - 3_600_000, version: '2.1.322', ok: true, failed: [] },
@@ -202,6 +202,11 @@ export interface Scene { name: string; hash: string; ready: string; token?: fals
 /** `state` with the work Home's question put off (its Answer later): nothing open, so its composer is free. */
 const putOff: AppState = { ...state, orchestrators: state.orchestrators.map((o) => (o.name !== 'work' ? o
   : { ...o, headless: { ...o.headless!, status: 'idle' as const, pending: null, deferred: [o.headless!.pending!] } })) };
+/** A first open of the app: nothing configured, so the bridge's one Home, `default`, which has never run; no agents yet. */
+const firstRun: AppState = { ...state, workspaces: [], purposes: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [],
+  headless: { ...state.orchestrators.find((o) => o.name === 'side')!.headless, completionSeq: 0 } }] };
+/** …and a State with no Home at all (no bridge sends one today: the screen that stands in for a spinner). */
+const noHomes: AppState = { ...firstRun, orchestrators: [] };
 const items = (scope: string) => `document.querySelectorAll(${JSON.stringify(`${scope} #chat-log .chat-item`)}).length > 0`;
 const q = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
 /** a Home's question panel shows the question with this header */
@@ -214,6 +219,9 @@ const section = (title: string) => `[...document.querySelectorAll('.settings-sec
  *  (once each: nothing more once the sheet is there) */
 const RULES_OPEN = `!!document.querySelector('#rules-input')?.value || void (document.querySelector('.rules-sheet')
   || (document.querySelector('#hm-rules') ?? document.querySelector('#btn-home-menu[aria-expanded=false]'))?.click())`;
+/** the same for a Home's settings: true once its sheet has its fields; until then its ⋮, then Home settings… */
+const HOME_SETTINGS_OPEN = `!!document.querySelector('.home-sheet [data-home-editor]') || void (document.querySelector('.home-sheet')
+  || (document.querySelector('#hm-settings') ?? document.querySelector('#btn-home-menu[aria-expanded=false]'))?.click())`;
 /** Each one is shot on a phone and on a PC: its screen (unless `screen: false`), then each part, so a diff names the
  *  component that changed, and the screen shows how they sit together. */
 export const scenes: Scene[] = [
@@ -351,6 +359,11 @@ export const scenes: Scene[] = [
     { name: 'home-stopped-text', el: `${q('#btn-home-start')}?.previousElementSibling` },
     { name: 'home-start', el: q('#btn-home-start') },
   ] },
+  // a first open: the one Home there is, never run, says what a Home is; "+" for one more after it (a phone's switcher,
+  // a PC's rail)
+  { name: 'home-first', hash: '#/home/default', state: firstRun, ready: "!!document.querySelector('#screen-home-stopped #home-what')" },
+  // no Home at all: what one is, and Add a Home; Settings in reach
+  { name: 'no-homes', hash: '#/home', state: noHomes, ready: "!!document.querySelector('#screen-no-homes')" },
   { name: 'pane-chat', hash: '#/pane/p5', ready: items('.agent-drawer'), parts: [
     { name: 'drawer-head', el: q('.agent-drawer .agent-drawer-head') },
     { name: 'chat-user', el: item('.chat-user') },
@@ -376,19 +389,20 @@ export const scenes: Scene[] = [
     { name: 'settings-connection', el: section('Connection') },
     { name: 'settings-account', el: section('Account') },
     { name: 'settings-config-stale', el: q('#config-stale') }, // what config.json has that the bridge hasn't taken up, and its restart
-    { name: 'settings-homes', el: section('Homes') },
+
     { name: 'settings-bridge', el: section('Bridge') },
     { name: 'settings-profiles', el: section('Launch profiles') },
   ] },
-  // a Home's fields, under its row (the ready check taps work's Edit once: then its editor is there), and a new one's
-  { name: 'settings-home-edit', hash: '#/settings', ready: `!!document.querySelector('[data-home-editor="work"]')
-    || void document.querySelector('[data-home="work"] [data-action="home-edit"]')?.click()`, screen: false, parts: [
-    { name: 'settings-home-editor', el: q('[data-home-editor="work"]') },
+  // a Home's own settings, from its ⋮ (side: stopped, with another env variable and an account directory that isn't there):
+  // its sheet over its Home, the banner for what waits on a restart at its top
+  { name: 'home-settings', hash: '#/home/side', ready: `!!document.querySelector('#screen-home-stopped') && (${HOME_SETTINGS_OPEN})`, parts: [
+    { name: 'home-settings-form', el: q('.home-sheet .settings-section') },
   ] },
-  { name: 'settings-home-add', hash: '#/settings', ready: `!!document.querySelector('[data-home-editor=""]') || void document.querySelector('#btn-home-add')?.click()`,
-    screen: false, parts: [
-      { name: 'settings-home-new', el: q('[data-home-editor=""]') },
-    ] },
+  // …and one more Home: the "+" after the Homes (a PC's rail, a phone's switcher), tapped once
+  { name: 'home-add', hash: '#/home/personal', ready: `${items('')} && (!!document.querySelector('.home-sheet [data-home-editor=""]')
+    || void (document.querySelector('.home-sheet') || document.querySelector('#btn-home-add'))?.click())`, screen: false, parts: [
+    { name: 'home-add', el: q('.home-sheet') },
+  ] },
   { name: 'token', hash: '', ready: "!!document.querySelector('#token-input')", token: false, parts: [
     { name: 'token-form', el: q('#token-form') },
   ] },

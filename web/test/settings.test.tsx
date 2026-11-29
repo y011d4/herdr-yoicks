@@ -37,7 +37,7 @@ describe('Settings', () => {
         answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
     }));
   });
-  afterEach(() => { vi.unstubAllGlobals(); });
+  afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); });
 
   describe('the bridge\'s configuration', () => {
     const withStale = (keys: string[], edit: (s: AppState) => void = () => {}): AppState => {
@@ -48,14 +48,13 @@ describe('Settings', () => {
     };
     const section = (c: HTMLElement, title: string) => [...c.querySelectorAll('.settings-section')].find((e) => e.firstElementChild?.textContent === title);
 
-    it('shows config.json as the bridge gives it: the Homes, the bridge\'s own, the launch profiles; ntfy\'s address masked', async () => {
+    it('shows config.json as the bridge gives it: the bridge\'s own keys and the launch profiles, ntfy\'s address masked; no Home (each has its own settings)', async () => {
       setAppState(withStale([]));
       const { container, unmount } = await render(<Settings onSignedOut={() => {}} />);
-      assert.equal(section(container, 'Homes'), undefined, 'not before the bridge has answered');
+      assert.equal(section(container, 'Bridge'), undefined, 'not before the bridge has answered');
       await answer('GET /api/config', recorded);
-      assert.equal(section(container, 'Homes')!.querySelector('[data-home=personal]')!.textContent, 'Personal personalEditthe default account');
-      const work = section(container, 'Homes')!.querySelector('[data-home=work]')!.textContent!;
-      assert.match(work, /^workEdit~\/\.config\/claude\/workCodex home ~\/\.config\/codex\/workenv GH_HOSTits CLAUDE_CONFIG_DIR isn't a directory \(yet\)$/);
+      assert.ok(section(container, 'Bridge') && !section(container, 'Homes') && !container.querySelector('[data-home], [data-home-editor], #btn-home-add'));
+      assert.match(container.querySelector('#config-note')!.textContent!, /A Home’s own settings are in its ⋮ \(Home settings…\)/);
       assert.ok(container.querySelector<HTMLInputElement>('#config-pr-watch')!.checked && container.querySelector<HTMLInputElement>('#config-canary')!.checked);
       assert.equal(value(container, 'ntfy'), 'https://ntfy.example.net/\u2022\u2022\u2022\u2022');
       assert.equal(value(container, 'Public URL'), 'https://pc.example.ts.net');
@@ -73,10 +72,9 @@ describe('Settings', () => {
       await answer('GET /api/config', off);
       assert.deepEqual(['ntfy', 'Public URL', 'Listens on'].map((l) => value(container, l)), ['Off', 'Not set (Tailscale is found by itself)', '127.0.0.1:8390']);
       assert.match(container.querySelector('#config-note')!.textContent!, /isn't a regular file/);
-      // nothing to save into: the switches are off and locked, no Home can be edited or added
+      // nothing to save into: the switches are off and locked
       const pr = container.querySelector<HTMLInputElement>('#config-pr-watch')!, canary = container.querySelector<HTMLInputElement>('#config-canary')!;
       assert.ok(!pr.checked && pr.disabled && !canary.checked && canary.disabled);
-      assert.ok(!container.querySelector('[data-action=home-edit]') && !container.querySelector('#btn-home-add'));
       await unmount();
     });
 
@@ -91,7 +89,7 @@ describe('Settings', () => {
       assert.equal(reqs.filter((q) => !q.answered).length, 0);
       await fire(() => { store.wsConnected = true; emit(); });
       await answer('GET /api/config', recorded);
-      assert.ok(section(container, 'Homes'));
+      assert.ok(section(container, 'Bridge')!.querySelector('#config-pr-watch'));
       store.wsConnected = false;
       await unmount();
     });
@@ -125,6 +123,29 @@ describe('Settings', () => {
       await unmount();
     });
 
+    it('Escape with the restart\'s confirm up closes that alone: the sheet\'s own Escape waits for no dialog over it', async () => {
+      const { SettingsSheet } = await import('../src/ui/SettingsSheet.tsx');
+      setAppState(withStale(['pr_watch']));
+      location.hash = '#/settings';
+      const settle = () => act(() => new Promise<void>((r) => { setTimeout(r, 0); })); // happy-dom's hashchange, on a timer
+      await settle();
+      const { container, unmount } = await render(<><SettingsSheet open><Settings onSignedOut={() => {}} /></SettingsSheet><Modals /></>);
+      try {
+        const escape = () => fire(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+        await fire(() => container.querySelector<HTMLElement>('#btn-restart-bridge')!.click());
+        assert.ok(document.querySelector('#cf-ok'));
+        await escape();
+        await settle();
+        assert.equal(document.querySelector('#cf-ok'), null, 'the confirm closes');
+        assert.equal(location.hash, '#/settings', 'Settings stays');
+        await escape();
+        await settle();
+        assert.notEqual(location.hash, '#/settings', 'then Escape is the sheet\'s: it leaves Settings');
+      } finally {
+        await unmount();
+      }
+    });
+
     it('a restart says which Home it cuts short, and a refusal says why', async () => {
       setAppState(withStale(['notify_url'], (s) => { s.orchestrators[0].headless.status = 'working'; }));
       const { container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>);
@@ -140,23 +161,14 @@ describe('Settings', () => {
       await unmount();
     });
 
-    describe('its form', () => {
+    describe('its switches', () => {
       const patches = () => reqs.filter((q) => q.method === 'PATCH').map((q) => q.body);
       const saved = { ok: true, rev: 'r2', restartNeeded: ['orchestrators'] };
-      const type = (el: HTMLInputElement, text: string): Promise<void> => fire(() => {
-        Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(el, text);
-        el.dispatchEvent(new Event('input', { bubbles: true }));
-      });
-      // the recorded file's Homes, as the form sends them (a label that is the name's stand-in is none)
-      const personal = { name: 'personal', label: 'Personal', claudeConfigDir: '', codexHome: '' };
-      const work = { name: 'work', label: '', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work' };
       let container: HTMLElement;
       let unmount: () => Promise<void>;
       const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => container.querySelector<T>(sel)!;
-      const field = (home: string, name: string) => $<HTMLInputElement>(`[data-home-editor="${home}"] [data-field=${name}]`);
-      const act1 = (home: string, action: string) => fire(() => $(`[data-home-editor="${home}"] [data-action=${action}]`).click());
-      async function open(edit: (s: AppState) => void = () => {}): Promise<void> {
-        setAppState(withStale([], (s) => { s.orchestrators[0].paneId = null; edit(s); })); // none running, unless the test says
+      async function open(): Promise<void> {
+        setAppState(withStale([]));
         ({ container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>));
         await answer('GET /api/config', recorded);
       }
@@ -188,151 +200,71 @@ describe('Settings', () => {
         assert.equal(patches()[1].baseRev, 'r9');
         await answer('PATCH /api/config', { error: { code: 'not_editable', message: 'config.json isn\'t a regular file' } }, 409);
         assert.deepEqual(getToasts().map((t) => [t.title, t.body]).at(-1), ['Could not save config.json', 'config.json isn\'t a regular file']);
+        assert.ok(!$<HTMLInputElement>('#config-canary').disabled, 'nothing was written: free again at once');
         await unmount();
       });
 
-      it('a Home\'s Edit opens its fields under its row; Save sends every Home, that one changed', async () => {
+      it('a read begun before a save lets nothing go: the switches stay held until the save\'s own read', async () => {
         await open();
-        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
-        assert.equal(field('work', 'name'), null, 'its name stays');
-        assert.deepEqual(['label', 'claude', 'codex'].map((f) => field('work', f).value), ['', '~/.config/claude/work', '~/.config/codex/work']);
-        await type(field('work', 'label'), ' Work ');
-        await type(field('work', 'claude'), 'relative/dir');
-        await act1('work', 'home-save');
-        assert.equal(patches().length, 0, 'a path that is none: not sent');
-        assert.match($('[data-home-editor=work]').textContent!, /A path starting with \/ or ~\//);
-        await type(field('work', 'claude'), '');
-        await type(field('work', 'codex'), '/srv/codex');
-        await act1('work', 'home-save');
-        assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { name: 'work', label: 'Work', claudeConfigDir: '', codexHome: '/srv/codex' }] }]);
-        // what the bridge refuses shows in the editor, which stays
-        await answer('PATCH /api/config', { error: { code: 'invalid_params', message: 'orchestrators[1].label: at most 40 characters, on one line' } }, 400);
-        assert.equal(field('work', 'error').textContent, 'orchestrators[1].label: at most 40 characters, on one line');
-        await act1('work', 'home-save');
-        await answer('PATCH /api/config', saved);
-        assert.equal(container.querySelector('[data-home-editor]'), null, 'saved: closed');
-        await answer('GET /api/config', recorded);
-        // Cancel sends nothing
-        await fire(() => $('[data-home=personal] [data-action=home-edit]').click());
-        await act1('personal', 'home-cancel');
-        assert.ok(!container.querySelector('[data-home-editor]') && patches().length === 2);
-        await unmount();
-      });
-
-      it('an editor saves over the file it was opened on: one read in under it meanwhile is a conflict, not a loss', async () => {
-        await open();
-        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
-        await type(field('work', 'label'), 'Mine');
-        // edited at the PC meanwhile: the bridge's look finds it, the State says so, Settings reads the file again
-        await fire(() => setAppState(withStale(['orchestrators'], (s) => { s.orchestrators[0].paneId = null; })));
-        await answer('GET /api/config', { ...recorded, rev: 'r9', orchestrators: recorded.orchestrators.map((o) => (o.name === 'work' ? { ...o, codexHome: '~/elsewhere' } : o)) });
-        assert.equal(field('work', 'label').value, 'Mine', 'what is typed stays');
-        await act1('work', 'home-save');
-        assert.equal(patches()[0].baseRev, recorded.rev, 'the rev its fields came from');
-        await answer('PATCH /api/config', { error: { code: 'conflict', message: 'config.json changed on disk since it was read' } }, 409);
-        assert.deepEqual(getToasts().map((t) => t.title), ['config.json changed on the PC']);
-        assert.equal(container.querySelector('[data-home-editor]'), null);
-        await answer('GET /api/config', { ...recorded, rev: 'r9' });
-        await unmount();
-      });
-
-      it('an editor already behind the file stays behind when a switch is saved: its own save is still a conflict', async () => {
-        await open();
-        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
-        await fire(() => setAppState(withStale(['orchestrators'], (s) => { s.orchestrators[0].paneId = null; }))); // an edit at the PC, read in
-        await answer('GET /api/config', { ...recorded, rev: 'r9' });
-        await fire(() => $('#config-canary').click()); // over r9
-        assert.equal(patches()[0].baseRev, 'r9');
-        await answer('PATCH /api/config', { ok: true, rev: 'r10', restartNeeded: [] });
-        await answer('GET /api/config', { ...recorded, rev: 'r10', canary: false });
-        await act1('work', 'home-save');
-        assert.equal(patches()[1].baseRev, recorded.rev, 'still the rev its fields came from');
-        await answer('PATCH /api/config', { error: { code: 'conflict', message: 'config.json changed on disk since it was read' } }, 409);
-        await unmount();
-      });
-
-      it('a read begun before a save lets nothing go: the form stays held until the save\'s own read', async () => {
-        await open();
-        await fire(() => setAppState(withStale(['pr_watch'], (s) => { s.orchestrators[0].paneId = null; }))); // the minute's look: a read begins
+        await fire(() => setAppState(withStale(['pr_watch']))); // the minute's look: a read begins
         await fire(() => $('#config-canary').click()); // …and a save, before it lands
         await answer('GET /api/config', recorded);
-        assert.ok($<HTMLInputElement>('#config-pr-watch').disabled && $<HTMLButtonElement>('#btn-home-add').disabled
-          && $<HTMLButtonElement>('[data-home=work] [data-action=home-edit]').disabled, 'the PATCH is still out');
+        assert.ok($<HTMLInputElement>('#config-pr-watch').disabled, 'the PATCH is still out');
         await answer('PATCH /api/config', { ok: true, rev: 'r2', restartNeeded: ['pr_watch'] });
         assert.ok($<HTMLInputElement>('#config-pr-watch').disabled, 'until the file is read again');
         await answer('GET /api/config', { ...recorded, rev: 'r2', canary: false });
-        assert.ok(!$<HTMLInputElement>('#config-pr-watch').disabled && !$<HTMLButtonElement>('#btn-home-add').disabled);
+        assert.ok(!$<HTMLInputElement>('#config-pr-watch').disabled && !$<HTMLInputElement>('#config-canary').checked);
         await unmount();
       });
 
-      it('a switch flipped while an editor is open leaves it as it is, on the new rev', async () => {
+      it('a save whose own read fails keeps the switches held and reads again: no change over the old rev, which would read as one made on the PC', async () => {
         await open();
-        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
-        await type(field('work', 'label'), 'Typed');
         await fire(() => $('#config-canary').click());
-        assert.ok($<HTMLButtonElement>('[data-home-editor=work] [data-action=home-save]').disabled, 'no save over the old rev meanwhile');
         await answer('PATCH /api/config', { ok: true, rev: 'r2', restartNeeded: [] });
+        vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+        await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 502);
+        assert.ok($<HTMLInputElement>('#config-canary').disabled && $<HTMLInputElement>('#config-pr-watch').disabled, 'what shows is from before the save');
+        assert.equal(reqs.filter((q) => !q.answered).length, 0);
+        await act(async () => { vi.advanceTimersByTime(1500); });
+        // …and again while it keeps failing
+        await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 502);
+        assert.ok($<HTMLInputElement>('#config-canary').disabled);
+        await act(async () => { vi.advanceTimersByTime(1500); });
         await answer('GET /api/config', { ...recorded, rev: 'r2', canary: false });
-        assert.equal(field('work', 'label').value, 'Typed');
-        await act1('work', 'home-save');
-        assert.deepEqual(patches()[1], { baseRev: 'r2', orchestrators: [personal, { ...work, label: 'Typed' }] });
+        assert.ok(!$<HTMLInputElement>('#config-canary').checked && !$<HTMLInputElement>('#config-canary').disabled && !$<HTMLInputElement>('#config-pr-watch').disabled);
+        await act(async () => { vi.advanceTimersByTime(5000); });
+        assert.equal(reqs.filter((q) => !q.answered).length, 0, 'read: no more');
+        await fire(() => $('#config-pr-watch').click());
+        assert.equal(patches()[1].baseRev, 'r2');
+        assert.deepEqual(getToasts(), []);
         await answer('PATCH /api/config', saved);
         await unmount();
       });
 
-      it('a move saves what is typed with it', async () => {
+      it('a read that fails with no save behind it holds nothing', async () => {
         await open();
-        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
-        await type(field('work', 'label'), 'First');
-        await act1('work', 'home-up');
-        assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [{ ...work, label: 'First' }, personal] }]);
-        await answer('PATCH /api/config', saved);
-        assert.equal(container.querySelector('[data-home-editor]'), null, 'its own save: closed');
+        await fire(() => setAppState(withStale(['pr_watch'])));
+        await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 502);
+        assert.ok(!$<HTMLInputElement>('#config-canary').disabled, 'the file as last read is still what a change goes over');
         await unmount();
       });
 
-      it('Add a Home asks for a name no Home has, and sends it after the others', async () => {
+      it('a read begun while the save\'s own is out is the one that counts: the older answer is dropped', async () => {
         await open();
-        await fire(() => $('#btn-home-add').click());
-        for (const [name, why] of [['', /Letters, digits/], ['a b', /Letters, digits/], ['work', /There is a Home of that name/]] as const) {
-          await type(field('', 'name'), name);
-          await act1('', 'home-save');
-          assert.match($('[data-home-editor=""]').textContent!, why);
-        }
-        assert.equal(patches().length, 0);
-        await type(field('', 'name'), 'side');
-        await type(field('', 'claude'), '~/.config/claude/side');
-        await act1('', 'home-save');
-        assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, work, { name: 'side', label: '', claudeConfigDir: '~/.config/claude/side', codexHome: '' }] }]);
+        await fire(() => $('#config-canary').click());
+        await answer('PATCH /api/config', { ok: true, rev: 'r2', restartNeeded: [] });
+        await fire(() => setAppState(withStale(['pr_watch']))); // the State moves on: one more read
+        const [first, second] = reqs.filter((q) => !q.answered);
+        assert.ok(first && second, 'two reads out');
+        second.answered = true;
+        await act(async () => { second.answer(200, { ...recorded, rev: 'r3', canary: false, prWatch: false }); for (let i = 0; i < 20; i++) await Promise.resolve(); });
+        assert.ok(!$<HTMLInputElement>('#config-pr-watch').checked && !$<HTMLInputElement>('#config-pr-watch').disabled, 'the newer read shows, and frees the switches');
+        first.answered = true;
+        await act(async () => { first.answer(200, { ...recorded, rev: 'r2', canary: false }); for (let i = 0; i < 20; i++) await Promise.resolve(); });
+        assert.ok(!$<HTMLInputElement>('#config-pr-watch').checked, 'the older one changes nothing');
+        await fire(() => $('#config-pr-watch').click());
+        assert.equal(patches()[1].baseRev, 'r3');
         await answer('PATCH /api/config', saved);
-        await unmount();
-      });
-
-      it('moves a Home up or down, and takes one out after asking; not a running one, nor the last', async () => {
-        await open((s) => { s.orchestrators[0].paneId = 'hl:personal'; });
-        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
-        assert.ok($<HTMLButtonElement>('[data-home-editor=work] [data-action=home-down]').disabled, 'the last one');
-        await act1('work', 'home-up');
-        assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [work, personal] }]);
-        await answer('PATCH /api/config', saved);
-        await answer('GET /api/config', recorded);
-        // personal runs: it must stop first
-        await fire(() => $('[data-home=personal] [data-action=home-edit]').click());
-        const out = $<HTMLButtonElement>('[data-home-editor=personal] [data-action=home-remove]');
-        assert.ok(out.disabled && out.textContent === 'Stop it to take it out');
-        await act1('personal', 'home-cancel');
-        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
-        await act1('work', 'home-remove');
-        assert.match(document.body.textContent!, /Take work out of config\.json\?Its directory with its rules \(local\.md\), its to-do list and its session stay on disk/);
-        await fire(() => document.querySelector<HTMLElement>('#cf-cancel')!.click());
-        assert.equal(patches().length, 1, 'cancelled: nothing sent');
-        await act1('work', 'home-remove');
-        await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
-        assert.deepEqual(patches()[1], { baseRev: recorded.rev, orchestrators: [personal] });
-        await answer('PATCH /api/config', saved);
-        await answer('GET /api/config', { ...recorded, orchestrators: [recorded.orchestrators[0]] });
-        await fire(() => $('[data-home=personal] [data-action=home-edit]').click());
-        assert.ok($<HTMLButtonElement>('[data-home-editor=personal] [data-action=home-remove]').disabled, 'the only Home stays');
         await unmount();
       });
     });

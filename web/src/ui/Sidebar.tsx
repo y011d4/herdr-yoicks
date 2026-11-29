@@ -2,7 +2,8 @@
  * ui/Sidebar.tsx — the PC's left column, the rail of Homes, beside every screen but the token one on a wide screen
  * (WIDE_QUERY: ui/App.tsx draws it only then). At its top, over the topbar's height, the app's name, the connection's
  * dot and ⚙ (Settings): the topbar beside it is the screen's own (a Home's header). Then each orchestrator's Home, a row
- * in config order that opens it (the Home on show marked): its dot (its orchestrator's state), its name, what waits on
+ * in config order that opens it (the Home on show marked; after the last, "+ Add a Home": ui/HomeSettings.tsx's sheet for
+ * one more): its dot (its orchestrator's state), its name, what waits on
  * the user there as a count (Todos.tsx's needsYou: its account's blocked agents, its question, its items due now), and
  * under them its account's other agents as counts (working, done, idle; each, a zero dimmed, so they line up). What waits there and the agents themselves
  * are the Home's: its panel at its right (ui/HomePanel.tsx), or below that width its status bar's popovers. Then Other,
@@ -19,6 +20,7 @@ import { homeHash } from '../routes.ts';
 import { findPane, store } from '../store.ts';
 import type { AppState, OrchestratorView } from '../types.ts';
 import { AgentRow, SettingsButton, agentCards, orchestratorLabel, useHeldState } from './Dashboard.tsx';
+import { addHome } from './HomeSettings.tsx';
 import { StatusCounts, StatusDot } from './Status.tsx';
 import { NeedsBadge, needsYou, useMinute } from './Todos.tsx';
 
@@ -49,6 +51,8 @@ export function Sidebar({ dot }: { dot: ReactNode }) {
       {heading('Homes')}
       <div className="flex flex-col gap-0.5">
         {state?.orchestrators.map((o) => <Home key={o.name} o={o} state={state} now={now} on={hash === homeHash(o.name)} />)}
+        {state && <NavLink component="button" id="btn-home-add" className="rounded-lg" c="dimmed" fz={13} label="Add a Home"
+          leftSection={<span className="inline-block w-2 text-center">+</span>} onClick={addHome} />}
       </div>
       {other.length > 0 && (
         <section className="sidebar-other" data-home="">
