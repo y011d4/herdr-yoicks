@@ -31,6 +31,14 @@ var knownEvents = map[string][]string{
 	"auth_status": nil, "tool_use_summary": nil, "prompt_suggestion": nil,
 }
 
+// actionsFor is what the Home offers for a kind of warning: never nil (the web reads it as an array).
+func actionsFor(kind string) []string {
+	if a := warningActions[kind]; a != nil {
+		return a
+	}
+	return []string{}
+}
+
 // warningActions is what the Home offers for each kind of warning (none for the rest).
 var warningActions = map[string][]string{
 	"silent": {"interrupt", "clear"}, "permission_route": {"interrupt"}, "stream_broken": {"clear"},

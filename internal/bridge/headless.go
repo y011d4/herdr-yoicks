@@ -359,7 +359,7 @@ func newHeadlessRunner(def OrchestratorDef, stateDir, rules string) *headlessRun
 	}
 	if kind, msg := r.refusedEnv(); msg != "" {
 		r.model.Status = "error"
-		r.warnings = []HeadlessWarning{{Kind: kind, Message: msg, Since: nowMs(), Actions: warningActions[kind]}}
+		r.warnings = []HeadlessWarning{{Kind: kind, Message: msg, Since: nowMs(), Actions: actionsFor(kind)}}
 	}
 	return r
 }
@@ -493,10 +493,7 @@ func (r *headlessRunner) persist() {
 // sends the alert when this kind is new this session.
 func (r *headlessRunner) warn(kind, message string) func() {
 	r.log("warning %s: %s", kind, message)
-	w := HeadlessWarning{Kind: kind, Message: message, Since: nowMs(), Actions: warningActions[kind]}
-	if w.Actions == nil {
-		w.Actions = []string{}
-	}
+	w := HeadlessWarning{Kind: kind, Message: message, Since: nowMs(), Actions: actionsFor(kind)}
 	if i := slices.IndexFunc(r.warnings, func(o HeadlessWarning) bool { return o.Kind == kind }); i >= 0 {
 		w.Since = r.warnings[i].Since
 		r.warnings[i] = w
