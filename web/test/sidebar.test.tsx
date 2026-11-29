@@ -79,11 +79,12 @@ describe('Sidebar', () => {
     const add = c.querySelector<HTMLElement>('#btn-home-add')!;
     assert.ok(add.textContent === '+Add a Home' && add.previousElementSibling === [...c.querySelectorAll('a.sidebar-home')].at(-1));
     assert.equal(add.closest('a'), null, 'a button, no link: it opens no Home');
-    // happy-dom tells a hash's change from a timer, which may come before or after act's own task: wait for it
+    // happy-dom tells a hash's change from a timer, which may come before or after act's own task: wait for it, once
+    // the hash has changed (so it is on its way)
     const routed = new Promise((r) => addEventListener('hashchange', r, { once: true }));
     await fire(() => add.click());
-    await act(async () => { await routed; });
     assert.equal(location.hash, '#/settings');
+    await act(async () => { await routed; });
     assert.equal(settingsHome(), '+');
     assert.deepEqual(marked(c), [], 'Settings is no Home: none marked, nor the + itself');
     await unmount!();
