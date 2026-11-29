@@ -115,7 +115,13 @@ export interface ConfigEdit {
   baseRev: string;
   prWatch?: boolean;
   canary?: boolean;
-  orchestrators?: Array<Pick<ConfigHome, 'name' | 'label' | 'claudeConfigDir' | 'codexHome'>>;
+  /** where the connect QR points ('' = none) */
+  publicUrl?: string;
+  orchestrators?: Array<Pick<ConfigHome, 'name' | 'label' | 'claudeConfigDir' | 'codexHome'> & {
+    /** changes to its other env variables: a value sets (or replaces) one, null takes one out; one not named stays as
+     *  it is. The bridge never sends a value back. */
+    env?: Record<string, string | null>;
+  }>;
 }
 
 /** …its answer: the file's new rev, and the keys the bridge now has to restart for. 409 `conflict`: the file changed

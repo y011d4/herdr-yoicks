@@ -260,7 +260,7 @@ orchestrator 自身の質問が開いている間、これらはブリッジの�
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | バインドアドレスとポート | `config.json` | `host`、`port` (`HERDR_YOICKS_HOST` と `HERDR_YOICKS_PORT` が優先) |
-| 接続用 QR の URL | `config.json` | `public_url`。未設定なら Tailscale を検出します |
+| 接続用 QR の URL | `config.json` | `public_url`。ファイルで、またはアプリの [Settings](./config) で変えます。未設定なら Tailscale を検出します |
 | 経路 (`tailscale serve`、リバースプロキシ、トンネル) | yoicks の外 | [スマホへの公開](../guide/phone) |
 | bearer トークン、既定でループバックだけ、頼まれない限り外へのリクエストはしないこと | 組み込み | [セキュリティモデル](./security) |
 

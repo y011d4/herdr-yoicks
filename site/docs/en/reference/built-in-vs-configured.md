@@ -282,7 +282,7 @@ agent said.
 | Behavior | Decided by | Where |
 |---|---|---|
 | Bind address and port | `config.json` | `host`, `port` (`HERDR_YOICKS_HOST` and `HERDR_YOICKS_PORT` win) |
-| The URL in the connect QR | `config.json` | `public_url`; unset, Tailscale is detected |
+| The URL in the connect QR | `config.json` | `public_url`, in the file or in the app's [Settings](./config); unset, Tailscale is detected |
 | The transport (`tailscale serve`, a reverse proxy, a tunnel) | outside yoicks | [Exposing the bridge to your phone](../guide/phone) |
 | The bearer token, loopback by default, no requests out unless asked | built in | [Security model](./security) |
 

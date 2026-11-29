@@ -393,10 +393,20 @@ export const scenes: Scene[] = [
     { name: 'settings-bridge', el: section('Bridge') },
     { name: 'settings-profiles', el: section('Launch profiles') },
   ] },
+  // the public URL's field, under its row (the ready check taps its Edit once)
+  { name: 'settings-public-url', hash: '#/settings', ready: `!!document.querySelector('#public-url-editor') || void document.querySelector('#btn-public-url')?.click()`,
+    screen: false, parts: [
+      { name: 'settings-public-url', el: q('#public-url-editor') },
+    ] },
   // a Home's own settings, from its ⋮ (side: stopped, with another env variable and an account directory that isn't there):
   // its sheet over its Home, the banner for what waits on a restart at its top
   { name: 'home-settings', hash: '#/home/side', ready: `!!document.querySelector('#screen-home-stopped') && (${HOME_SETTINGS_OPEN})`, parts: [
     { name: 'home-settings-form', el: q('.home-sheet .settings-section') },
+  ] },
+  // …its env's other variables, by name alone, one's Replace tapped once: the field for its new value
+  { name: 'home-env', hash: '#/home/side', ready: `!!document.querySelector('#screen-home-stopped') && (${HOME_SETTINGS_OPEN})
+    && (!!document.querySelector('[data-env-editor]') || void document.querySelector('[data-env-var] [data-action=env-replace]')?.click())`, screen: false, parts: [
+    { name: 'home-env', el: q('.home-sheet [data-env]') },
   ] },
   // …and one more Home: the "+" after the Homes (a PC's rail, a phone's switcher), tapped once
   { name: 'home-add', hash: '#/home/personal', ready: `${items('')} && (!!document.querySelector('.home-sheet [data-home-editor=""]')

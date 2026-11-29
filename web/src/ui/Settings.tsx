@@ -3,8 +3,8 @@
  *  every device: read from the bridge when the sheet opens, with what it masks; the keys it hasn't taken up yet, and
  *  its restart), sign-out and the app's version and build. A Home's own settings are with that Home, in its ⋮
  *  (ui/HomeSettings.tsx). */
-import { Button, Group, Image, Paper, Switch, Text } from '@mantine/core';
-import { useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Button, Group, Image, Paper, Switch, Text, TextInput } from '@mantine/core';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { clearToken } from '../api.ts';
 import { showToast, STORAGE_NOTIF } from '../notify.ts';
 import { setAppState, store, subscribe } from '../store.ts';
@@ -33,9 +33,48 @@ export function claudeCheckText(c: ClaudeCheck | null, now: number): string {
   return `${c.version} ${result}, ${relativeTime(c.at)}${stale}`;
 }
 
+/** config.json's public_url, where the Connect phone QR points: shown as it is (whoever is connected knows it), changed
+ *  in a field under its row. The bridge checks it (http(s), no user, no ? or #) and tells the PC with the address: the
+ *  token goes wherever this says. `onSave`: why it couldn't be saved, or ''. */
+function PublicUrl({ value, locked, onSave }: { value: string; locked: boolean; onSave: (url: string) => Promise<string> }) {
+  const [open, setOpen] = useState(false);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState(false);
+  const input = useRef<HTMLInputElement>(null);
+  const save = async (): Promise<void> => {
+    setBusy(true);
+    const failed = await onSave(input.current!.value.trim());
+    setBusy(false);
+    setError(failed);
+    if (!failed) setOpen(false);
+  };
+  return (
+    <>
+      {/* its value under its name, not beside it: an address is long, and Edit stands at the right */}
+      <Group className="settings-row min-h-11 border-b border-(--color-border) px-4 py-3.5 last:border-b-0" gap={12} wrap="nowrap">
+        <div className="min-w-0 flex-1">
+          <Text className="settings-row-label" fz={15}>Public URL</Text>
+          <Text id="config-public-url" fz={13} c="dimmed" className="wrap-anywhere">{value || 'Not set (Tailscale is found by itself)'}</Text>
+        </div>
+        {!open && <Button id="btn-public-url" variant="default" h={32} px={12} fz={13} disabled={locked} onClick={() => { setError(''); setOpen(true); }}>Edit</Button>}
+      </Group>
+      {open && (
+        <div id="public-url-editor" className="settings-row border-b border-(--color-border) bg-(--color-bg) px-4 py-3">
+          <TextInput ref={input} aria-label="Public URL" description="Where the Connect phone QR points: the token goes to this address. Empty: none" placeholder="https://pc.example.ts.net"
+            defaultValue={value} error={error} type="url" inputMode="url" autoCapitalize="off" autoCorrect="off" spellCheck={false} mb={10} data-field="public-url" />
+          <Group gap={10}>
+            <Button h={36} px={18} fz={13} disabled={busy || locked} onClick={() => { void save(); }} data-action="public-url-save">Save</Button>
+            <Button h={36} px={18} fz={13} variant="default" onClick={() => setOpen(false)} data-action="public-url-cancel">Cancel</Button>
+          </Group>
+        </div>
+      )}
+    </>
+  );
+}
+
 /** The bridge's own keys of config.json (useConfig), and their form: the PR watch and the periodic check, each saved at
- *  once over the file as read. The rest is read only: how the bridge is reached and the launch profiles are the PC's to
- *  change. The Homes aren't here: each has its settings in its own ⋮. */
+ *  once over the file as read, and the public URL. The rest is read only: ntfy, what the bridge listens on and the
+ *  launch profiles are the PC's to change. The Homes aren't here: each has its settings in its own ⋮. */
 function Config({ state }: { state: AppState | null }) {
   const { config, error, busy, save } = useConfig(state);
   if (!config) return error ? <Section title="Bridge"><Row label="config.json" value={error} /></Section> : null;
@@ -58,7 +97,7 @@ function Config({ state }: { state: AppState | null }) {
             onChange={(e) => { void toggle({ canary: e.currentTarget.checked }); }} />
         </Row>
         <Row label="ntfy" value={config.notifyUrl ? `${config.notifyUrl.origin || 'set'}/••••` : 'Off'} valueId="config-ntfy" />
-        <Row label="Public URL" value={config.publicUrl || 'Not set (Tailscale is found by itself)'} />
+        <PublicUrl value={config.publicUrl} locked={!editable || busy} onSave={async (publicUrl) => (await save({ publicUrl })).failed} />
         <Row label="Listens on" value={`${listen.host}:${listen.port}${from ? ` (${from} from the environment)` : ''}`} />
       </Section>
 
@@ -66,7 +105,7 @@ function Config({ state }: { state: AppState | null }) {
         {config.launchProfiles.map((p) => <Row key={p.name} label={p.name} value={p.argv.join(' ')} />)}
       </Section>
       <Text id="config-note" fz={12} c="dimmed" px={4} mt={-10} mb={20}>
-        {config.problem || 'config.json, the same for every device. A Home’s own settings are in its ⋮ (Home settings…). ntfy, the public URL, the address and the launch profiles are changed at the PC; ntfy’s address is never shown.'}
+        {config.problem || 'config.json, the same for every device. A Home’s own settings are in its ⋮ (Home settings…). ntfy, the address and the launch profiles are changed at the PC; ntfy’s address is never shown.'}
       </Text>
     </>
   );

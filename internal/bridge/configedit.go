@@ -1,16 +1,19 @@
 package bridge
 
-// Saving config.json from the app's Settings (PATCH /api/config): the keys the form has, written
-// into the file as it is, so that what the form doesn't know stays where it was: other keys, an
-// entry's other env variables (their values never leave the bridge), an entry the bridge ignores,
-// and the order of everything. The file is replaced through saveText (savefile.go).
+// Saving config.json from the app (PATCH /api/config): the keys its forms have, written into the
+// file as it is, so that what they don't name stays where it was: other keys, an entry's other env
+// variables, an entry the bridge ignores, and the order of everything. An env variable's value
+// never leaves the bridge: the app names the ones it sets anew or takes out, and the rest stay.
+// The file is replaced through saveText (savefile.go).
 
 import (
 	"bytes"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
+	"net/url"
 	"os"
 	"path/filepath"
 	"slices"
@@ -108,6 +111,8 @@ func (o jsonObject) MarshalJSON() ([]byte, error) {
 type ConfigEdit struct {
 	PRWatch *bool `json:"prWatch"`
 	Canary  *bool `json:"canary"`
+	// where the connect QR points ("" = none: Tailscale is found by itself)
+	PublicURL *string `json:"publicUrl"`
 	// every Home, in order: one not named is taken out of the file, a new name is added
 	Orchestrators *[]HomeEdit `json:"orchestrators"`
 }
@@ -117,13 +122,83 @@ type HomeEdit struct {
 	Label           string `json:"label"`
 	ClaudeConfigDir string `json:"claudeConfigDir"` // "" = the default account
 	CodexHome       string `json:"codexHome"`
+	// changes to its other env variables: a value sets (or replaces) one, null takes one out; one not named stays
+	// as it is, its value never having left the bridge
+	Env map[string]*string `json:"env"`
 }
 
 const (
 	maxHomes     = 20
 	maxHomeLabel = 40
 	maxHomePath  = 400
+	maxEnvName   = 64
+	maxEnvValue  = 4096
+	maxEnvEdits  = 50
 )
+
+// publicURLError is why s can't be config's public_url ("" = it can; empty is "none"): the connect QR appends
+// "/?token=…" to it and sends the token there, and Settings shows it as it is.
+func publicURLError(s string) string {
+	if s == "" {
+		return ""
+	}
+	u, err := url.Parse(s)
+	switch {
+	case err != nil || len(s) > maxHomePath || !printable(s) || strings.ContainsAny(s, " \\"):
+		return "an http(s) address"
+	case u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || u.Hostname() == "":
+		return "an http(s) address, as https://pc.example.ts.net"
+	case u.User != nil:
+		return "no user or password in it: Settings shows it as it is"
+	case u.RawQuery != "" || u.ForceQuery || u.Fragment != "" || strings.Contains(s, "#"):
+		return "no ? or # in it: the connect link adds /?token=… to it"
+	}
+	return ""
+}
+
+// hijackEnv is whether a variable changes what the orchestrator's process loads or runs, or where its traffic goes: a
+// loader's or a runtime's start-up options, the search path, a shell's start-up file, git's commands, the program a
+// tool hands over to, a proxy, the certificates it trusts. The file may set these (the user's own setup, made at the
+// PC); the app doesn't: its save is one request nobody at the PC sees happen, and such a variable would run code in
+// the orchestrator, or send its account's traffic elsewhere, from then on. A list of what is known, not a proof: the
+// PC is told of every save, with the variable's name.
+func hijackEnv(name string) bool {
+	u := strings.ToUpper(name) // http_proxy is spelled small
+	for _, prefix := range []string{"LD_", "DYLD_", "NODE_", "BUN_", "DENO_", "NPM_CONFIG_", "PYTHON", "PERL5", "RUBY", "GIT_"} {
+		if strings.HasPrefix(u, prefix) {
+			return true
+		}
+	}
+	return strings.HasSuffix(u, "_PROXY") || slices.Contains([]string{"PATH", "SHELL", "ENV", "BASH_ENV", "IFS", "PROMPT_COMMAND", "GCONV_PATH",
+		"EDITOR", "VISUAL", "PAGER", "BROWSER", "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE"}, u)
+}
+
+// envEditError is why a Home's env change can't be saved ("" = it can). Taking a variable out is always allowed
+// (that is how one the bridge refuses leaves the file); setting one follows what a start refuses (refusedEnv),
+// what never reaches the child (headlessEnv) and what only the file may set (hijackEnv).
+func envEditError(name string, value *string) string {
+	switch {
+	case !envNameRE.MatchString(name) || len(name) > maxEnvName:
+		return fmt.Sprintf("a variable's name: letters, digits and _ (at most %d)", maxEnvName)
+	case name == "CLAUDE_CONFIG_DIR" || name == "CODEX_HOME":
+		return name + " has its own field"
+	case value == nil:
+		return ""
+	case isBillingVar(name):
+		return name + ": a headless orchestrator never runs with billing or auth variables"
+	case name == "HOME" || name == "XDG_CONFIG_HOME":
+		return name + ": a headless orchestrator runs in the bridge's home (pick its account with CLAUDE_CONFIG_DIR)"
+	case name == "TERM" || strings.HasPrefix(name, "HERDR_"):
+		return name + " never reaches the orchestrator: the bridge sets its own"
+	case hijackEnv(name):
+		return name + " changes what the orchestrator's process runs or where its traffic goes: set it at the PC, in config.json"
+	case *value == "":
+		return name + ": a value (to remove the variable, take it out)"
+	case len(*value) > maxEnvValue || !printable(*value):
+		return fmt.Sprintf("%s: a value on one line, at most %d bytes", name, maxEnvValue)
+	}
+	return ""
+}
 
 // printable is whether s has no control character (a path or a label never does).
 func printable(s string) bool { return !strings.ContainsFunc(s, unicode.IsControl) }
@@ -131,6 +206,11 @@ func printable(s string) bool { return !strings.ContainsFunc(s, unicode.IsContro
 // check is why the edit can't be saved ("" = it can): the same rules the bridge reads the file by,
 // said instead of dropping the entry.
 func (e ConfigEdit) check() string {
+	if e.PublicURL != nil {
+		if why := publicURLError(strings.TrimRight(jsTrim(*e.PublicURL), "/")); why != "" {
+			return "publicUrl: " + why
+		}
+	}
 	if e.Orchestrators == nil {
 		return ""
 	}
@@ -155,6 +235,14 @@ func (e ConfigEdit) check() string {
 				return at + "." + p[0] + ": a directory's path, starting with / or ~/"
 			}
 		}
+		if len(h.Env) > maxEnvEdits {
+			return at + fmt.Sprintf(".env: at most %d changes at a time", maxEnvEdits)
+		}
+		for _, name := range slices.Sorted(maps.Keys(h.Env)) {
+			if why := envEditError(name, h.Env[name]); why != "" {
+				return at + ".env: " + why
+			}
+		}
 	}
 	return ""
 }
@@ -169,6 +257,13 @@ func (e ConfigEdit) apply(top *jsonObject, home string) {
 			top.del("canary")
 		} else {
 			top.set("canary", false)
+		}
+	}
+	if e.PublicURL != nil {
+		if u := strings.TrimRight(jsTrim(*e.PublicURL), "/"); u == "" { // as the bridge reads it
+			top.del("public_url")
+		} else {
+			top.set("public_url", u)
 		}
 	}
 	if e.Orchestrators == nil {
@@ -225,6 +320,13 @@ func (e ConfigEdit) apply(top *jsonObject, home string) {
 				env.set(key, path)
 			}
 		}
+		for _, name := range slices.Sorted(maps.Keys(h.Env)) { // a new one after what is there, in the same order each time
+			if value := h.Env[name]; value == nil {
+				env.del(name)
+			} else {
+				env.set(name, *value)
+			}
+		}
 		if len(env) == 0 {
 			obj.del("env")
 		} else {
@@ -249,10 +351,36 @@ func (e ConfigEdit) keys() []string {
 	if e.Canary != nil {
 		keys = append(keys, "canary")
 	}
+	if e.PublicURL != nil {
+		keys = append(keys, "public_url")
+	}
 	if e.Orchestrators != nil {
 		keys = append(keys, "orchestrators")
 	}
 	return keys
+}
+
+// envNotes is what the edit does to the Homes' other env variables, by name: never a value (it goes into the log
+// and the PC's notification).
+func (e ConfigEdit) envNotes() []string {
+	var notes []string
+	if e.Orchestrators == nil {
+		return nil
+	}
+	for _, h := range *e.Orchestrators {
+		var parts []string
+		for _, name := range slices.Sorted(maps.Keys(h.Env)) {
+			if h.Env[name] == nil {
+				parts = append(parts, name+" taken out")
+			} else {
+				parts = append(parts, name+" set")
+			}
+		}
+		if len(parts) > 0 {
+			notes = append(notes, h.Name+"'s env: "+strings.Join(parts, ", "))
+		}
+	}
+	return notes
 }
 
 // configSaved is PATCH /api/config's answer.
@@ -274,12 +402,12 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields() // a key the form doesn't have (host, notify_url, launch_profiles…) is no edit
 	if err := dec.Decode(&body); err != nil || body.BaseRev == nil {
-		jsonError(w, http.StatusBadRequest, "invalid_params", "baseRev, and prWatch, canary or orchestrators (no other key can be set from the app)")
+		jsonError(w, http.StatusBadRequest, "invalid_params", "baseRev, and prWatch, canary, publicUrl or orchestrators (no other key can be set from the app)")
 		return
 	}
 	edit := body.ConfigEdit
 	if len(edit.keys()) == 0 {
-		jsonError(w, http.StatusBadRequest, "invalid_params", "nothing to change: prWatch, canary or orchestrators")
+		jsonError(w, http.StatusBadRequest, "invalid_params", "nothing to change: prWatch, canary, publicUrl or orchestrators")
 		return
 	}
 	if why := edit.check(); why != "" {
@@ -347,13 +475,24 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keys := strings.Join(edit.keys(), ", ")
-	logf("[config] saved from the web UI: %s", keys) // the keys, never a value
+	if notes := edit.envNotes(); len(notes) > 0 {
+		keys += " (" + strings.Join(notes, "; ") + ")"
+	}
+	logf("[config] saved from the web UI: %s", keys) // the keys and the env variables' names, never a value
 	stale := s.checkConfig()
 	// said at the PC too: a change to what the bridge does, made from a phone (never for an e2e preview's Homes)
 	if slices.ContainsFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return !strings.HasPrefix(d.Name, "wc-") }) {
 		body := keys
 		if len(stale) > 0 {
 			body += " (takes effect when the bridge restarts)"
+		}
+		// where the next connect QR sends the token: the address itself, so a change nobody at the PC made is seen
+		if edit.PublicURL != nil {
+			if u := strings.TrimRight(jsTrim(*edit.PublicURL), "/"); u == "" {
+				body += ". The connect QR no longer has a public URL"
+			} else {
+				body += ". The connect QR now points at " + u
+			}
 		}
 		s.bg.Go(func() {
 			s.rpc("notification.show", map[string]any{"title": "yoicks: config.json changed from the app", "body": body, "sound": "none"})

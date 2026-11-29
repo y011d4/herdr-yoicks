@@ -82,7 +82,7 @@ describe('a Home\'s settings', () => {
     assert.deepEqual(['label', 'claude', 'codex'].map((f) => field(f).value), ['', '~/.config/claude/work', '~/.config/codex/work']);
     assert.equal(field('place').textContent, '2 of 2 in the list of Homes');
     assert.ok(!button('home-up').disabled && button('home-down').disabled, 'the last one');
-    assert.equal($('[data-field=env]').textContent, 'Its other environment variables (GH_HOST) are changed at the PC; their values are never shown.');
+    assert.deepEqual([...container.querySelectorAll<HTMLElement>('[data-env-var]')].map((e) => e.textContent), ['GH_HOST••••ReplaceTake out'], 'by name alone: its value is hidden');
     assert.equal($('[data-field=problem]').textContent, 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)');
     assert.match($('#home-settings-note').textContent!, /The bridge reads its Homes when it starts/);
     assert.equal(container.querySelector('#config-stale'), null, 'nothing waits for a restart');
@@ -94,7 +94,82 @@ describe('a Home\'s settings', () => {
     assert.equal(container.querySelectorAll('[data-home-editor]').length, 1);
     assert.deepEqual(['label', 'claude', 'codex'].map((f) => field(f).value), ['Personal', '', '']);
     assert.equal(field('place').textContent, '1 of 2 in the list of Homes');
-    assert.equal(container.querySelector('[data-field=env]'), null);
+    assert.ok(!container.querySelector('[data-env-var]') && button('env-add'), 'no other variable yet: one can be added');
+  });
+
+  describe('its env’s other variables', () => {
+    const envRow = (name: string, action: string) => $<HTMLButtonElement>(`[data-env-var="${name}"] [data-action=${action}]`);
+
+    it('Replace sets one’s value anew, with the fields as typed; the value typed is nowhere once it is saved', async () => {
+      await open('work');
+      await type(field('label'), 'Typed');
+      await fire(() => envRow('GH_HOST', 'env-replace').click());
+      assert.equal($('[data-env-editor]').dataset.envEditor, 'GH_HOST');
+      assert.ok(!field('env-name') && field('env-value').value === '', 'its old value is not there to edit: the bridge never sent it');
+      await act1('env-set');
+      assert.match($('[data-env-editor]').textContent!, /A value/);
+      assert.equal(patches().length, 0, 'nothing to set: not sent');
+      await type(field('env-value'), ' github.example.com ');
+      await act1('env-set');
+      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, label: 'Typed', env: { GH_HOST: 'github.example.com' } }] }]);
+      await answer('PATCH /api/config', saved);
+      await answer('GET /api/config', { ...recorded, rev: 'r2', orchestrators: recorded.orchestrators.map((o) => (o.name === 'work' ? { ...o, label: 'Typed' } : o)) });
+      assert.ok(!container.querySelector('[data-env-editor]') && !document.body.innerHTML.includes('github.example.com'), 'saved: its field is gone, and its value with it');
+      assert.equal(field('label').value, 'Typed');
+      // Cancel sends nothing
+      await fire(() => envRow('GH_HOST', 'env-replace').click());
+      await type(field('env-value'), 'x');
+      await act1('env-cancel');
+      assert.ok(!container.querySelector('[data-env-editor]') && patches().length === 1);
+    });
+
+    it('Take out asks first (the app can’t bring it back), then names it with no value', async () => {
+      await open('work');
+      await fire(() => envRow('GH_HOST', 'env-remove').click());
+      assert.match(document.body.textContent!, /Take GH_HOST out of work’s env\?Its value can’t be shown here, so the app can’t bring it back/);
+      await fire(() => document.querySelector<HTMLElement>('#cf-cancel')!.click());
+      assert.equal(patches().length, 0);
+      await fire(() => envRow('GH_HOST', 'env-remove').click());
+      await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
+      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, env: { GH_HOST: null } }] }]);
+      await answer('PATCH /api/config', saved);
+      await answer('GET /api/config', { ...recorded, rev: 'r2', orchestrators: recorded.orchestrators.map((o) => (o.name === 'work' ? { ...o, otherEnv: [] } : o)) });
+      assert.equal(container.querySelector('[data-env-var]'), null);
+    });
+
+    it('Add a variable asks for a name that is one and isn’t there, and a value; what the bridge refuses shows there', async () => {
+      await open('work');
+      await act1('env-add');
+      for (const [name, value, why] of [['', 'v', /Letters, digits and _/], ['1ST', 'v', /Letters, digits and _/], ['A-B', 'v', /Letters, digits and _/],
+        ['GH_HOST', 'v', /It is there: replace its value/], ['GH_PAGER', '', /A value/]] as const) {
+        await type(field('env-name'), name);
+        await type(field('env-value'), value);
+        await act1('env-set');
+        assert.match($('[data-env-editor=""]').textContent!, why, `${name}=${value}`);
+      }
+      assert.equal(patches().length, 0);
+      await type(field('env-name'), 'ANTHROPIC_API_KEY');
+      await type(field('env-value'), 'sk');
+      await act1('env-set');
+      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, env: { ANTHROPIC_API_KEY: 'sk' } }] }]);
+      const refusal = 'orchestrators[1].env: ANTHROPIC_API_KEY: a headless orchestrator never runs with billing or auth variables';
+      await answer('PATCH /api/config', { error: { code: 'invalid_params', message: refusal } }, 400);
+      assert.equal(field('env-error').textContent, refusal);
+      assert.equal(field('env-name').value, 'ANTHROPIC_API_KEY', 'still there to change');
+      await type(field('env-name'), 'GH_ENTERPRISE_TOKEN');
+      await type(field('env-value'), 'ghe_s3cret');
+      await act1('env-set');
+      assert.deepEqual(patches()[1].orchestrators[1].env, { GH_ENTERPRISE_TOKEN: 'ghe_s3cret' });
+      await answer('PATCH /api/config', saved);
+      await answer('GET /api/config', { ...recorded, rev: 'r2', orchestrators: recorded.orchestrators.map((o) => (o.name === 'work' ? { ...o, otherEnv: ['GH_ENTERPRISE_TOKEN', 'GH_HOST'] } : o)) });
+      assert.deepEqual([...container.querySelectorAll<HTMLElement>('[data-env-var]')].map((e) => e.dataset.envVar), ['GH_ENTERPRISE_TOKEN', 'GH_HOST']);
+      assert.ok(!document.body.innerHTML.includes('ghe_s3cret') && !container.querySelector('[data-env-editor]'));
+    });
+
+    it('a new Home has none to change until it is added', async () => {
+      await open(null);
+      assert.equal(container.querySelector('[data-env]'), null);
+    });
   });
 
   it('Save sends every Home, that one changed; what the bridge refuses shows; saved, the fields are the file\'s again', async () => {

@@ -112,21 +112,29 @@ Some of it can be changed there:
   Codex home (`CODEX_HOME`), its place among the Homes (**Move earlier**, **Move later**), and taking it out
   (**Take out of config…**, only while it is stopped: its directory with its `local.md`, its to-do list and its
   session stay on disk, and the same name added again brings it back).
+- **A Home's other `env` variables**, in the same sheet, by name alone: **Replace** gives one a new value, **Take
+  out** removes it, **Add a variable** adds one. A value shows while you type it and never again: the bridge doesn't
+  send it back, so the app can't show it or bring it back once it is taken out (the backups of `config.json` on the
+  PC have it). What a Home's Start would refuse can't be set there either (`ANTHROPIC_*` and the like, `HOME`), nor a
+  variable that changes what the orchestrator's process loads or runs or where its traffic goes (`PATH`, `LD_*`,
+  `NODE_OPTIONS`, `GIT_*`, a proxy and the like): those stay the file's, set at the PC. Any of them can be taken out.
 - **One more Home:** **+** after the Homes: **Add a Home** at the end of the PC's list of Homes, **+** at the end of
   the row of Homes at a phone's top (the row is there with a single Home too). Its name can't be changed
   afterwards: its directory, its to-do list and its session go by it.
 - **The PR watch** and **the periodic Claude Code check** (`pr_watch`, `canary`), as switches in Settings, each
   saved at once.
+- **The public URL** (`public_url`), in Settings: **Edit** under its row. It is where the **Connect phone** QR
+  points, so the token goes to it: an http(s) address, and the notification on the PC says the new one.
 
 A change to a Home waits for the bridge's restart, as one made in the file: the Home's sheet says so and has
 **Restart the bridge…**, as Settings does.
 
-The rest is changed at the PC, in the file: `host`, `port`, `public_url`, `notify_url`, `launch_profiles`, and an
-orchestrator's other `env` variables. A save from the app leaves all of those, and anything else in the file, as
-it was, in the order it was (the file is re-indented with two spaces the first time). It replaces the file only
+The rest is changed at the PC, in the file: `host`, `port`, `notify_url` and `launch_profiles`. A save from the app
+leaves all of those, and anything else in the file, as it was, in the order it was (the file is re-indented with two
+spaces the first time). It replaces the file only
 when it still is what the app read: when it changed meanwhile, the app shows it again and the change is yours
 to make again. What a save replaces is kept in the state directory (`backups/config.json/`, the newest 20), and
-herdr shows a notification on the PC naming the keys that changed. A `config.json` that is a symbolic link, or
+herdr shows a notification on the PC naming the keys that changed (and the `env` variables, by name). A `config.json` that is a symbolic link, or
 that isn't a JSON object, can't be changed from the app.
 
 **Environment overrides:** `HERDR_YOICKS_HOST` and `HERDR_YOICKS_PORT` take
