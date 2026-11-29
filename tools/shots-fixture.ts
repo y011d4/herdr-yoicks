@@ -248,7 +248,7 @@ export const scenes: Scene[] = [
   // its ⋮, open (the ready check taps it once: then it's aria-expanded): Rules…, marked while its child hasn't read them
   { name: 'home-menu', hash: '#/home/personal', ready: `${items('')} && (!!document.querySelector('#hm-rules')
     || void document.querySelector('#btn-home-menu[aria-expanded=false]')?.click())`, screen: false, parts: [
-    { name: 'home-menu', el: `${q('#hm-rules')}?.closest('[data-menu-dropdown]')` },
+    { name: 'home-menu', el: `${q('#hm-rules')}?.closest('[data-menu-dropdown]')`, sizes: ['phone'] }, // the same menu on a PC
   ] },
   // its Rules sheet, from that menu (the ready check opens the menu, then taps Rules…, until local.md is in the editor)
   { name: 'home-rules', hash: '#/home/personal', ready: `${items('')} && (${RULES_OPEN})`, parts: [
@@ -259,11 +259,11 @@ export const scenes: Scene[] = [
   // …its preview, and the bundled rules (the ready check picks the tab once the editor has the text)
   { name: 'home-rules-preview', hash: '#/home/personal', ready: `${items('')} && (${RULES_OPEN}) && (!!document.querySelector('#rules-preview')
     || void document.querySelector('#rules-tabs input[value=preview]')?.click())`, screen: false, parts: [
-    { name: 'rules-preview', el: q('#rules-preview') },
+    { name: 'rules-preview', el: q('#rules-preview'), sizes: ['phone'] },
   ] },
   { name: 'home-rules-builtin', hash: '#/home/personal', ready: `${items('')} && (${RULES_OPEN}) && (!!document.querySelector('#rules-builtin')
     || void document.querySelector('#rules-tabs input[value=builtin]')?.click())`, screen: false, parts: [
-    { name: 'rules-builtin', el: q('#rules-builtin') },
+    { name: 'rules-builtin', el: q('#rules-builtin'), sizes: ['pc'] },
   ] },
   { name: 'home-stopped', hash: '#/home/side', ready: "!!document.querySelector('#screen-home-stopped')", screen: false, parts: [
     { name: 'home-status-stopped', el: q('#home-status'), sizes: ['phone'] },

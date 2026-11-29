@@ -757,7 +757,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
     a Claude it starts in another account stops the run (`ENV: … account mismatch`). The default
     account is `unset CLAUDE_CONFIG_DIR`, not `~/.claude`: set, Claude Code reads a stale
     `~/.claude/.claude.json` instead of `~/.claude.json`.
-  - The headless Home: Tier 1's H1–H10 drive `wc-h1` on the fake claude (`--fake-claude`, needed for
+  - The headless Home: Tier 1's H1–H11 drive `wc-h1` on the fake claude (`--fake-claude`, needed for
     them); Tier 2's H-T2 the real `wc-h2`, which a preview *without* `--fake-claude` (and with the
     `.envrc`) has, answering on haiku (its dir's `settings.local.json`; H-T2 stops if the transcript
     says another model). Both with `YOICKS_HEADLESS_NO_TOOLS=1`; a run stops the ones it started.
