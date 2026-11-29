@@ -444,6 +444,8 @@ describe("a headless orchestrator's Home", () => {
     await fire(() => $('#headless-prompt-chat-send').click());
     await fire(() => setAppState(withPilot(putOff))); // put off before the send's answer
     assert.equal(input().value, '', 'on its way: not a draft');
+    await fire(() => laterOpts()[0].click()); // still on its way: the panel takes no tap (its failure would free a newer answer's guard)
+    assert.deepEqual([laterOpts()[0].disabled, posts('answer').length], [true, 0]);
     await answer('POST /api/orchestrators/pilot/send', { ok: true });
     assert.deepEqual([posts('send').length, input().value], [1, '']);
     assert.equal(laterOpts()[0].disabled, false, 'it takes taps again: the question stays');

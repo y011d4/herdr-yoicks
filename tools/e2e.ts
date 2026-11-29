@@ -2007,14 +2007,13 @@ async function h12(c: Ctx) {
   await hlHome(c, 'wc-h1');
   const INPUT = `document.getElementById('pane-input')`, LATER = `document.querySelector('[data-deferred]')`;
   const mark = await hlMark(c, 'wc-h1');
-  const NOTICES = `${CHAT}.split('[yoicks] Answer later').length`; // a resumed session's chat may hold an earlier one: one more
-  const notices = await pg.ev(NOTICES);
   await compose(c, 'ask');
   const panel = await pg.until(`!!document.getElementById('headless-prompt-later') && ${INPUT}.disabled`, 5000);
   await pg.tapEl(`document.getElementById('headless-prompt-later')`);
   const line = await pg.until(`!document.getElementById('headless-prompt') && !!${LATER}?.hasAttribute('data-minimized') && ${LATER}.textContent.includes('Later: Which fruit?') && !${INPUT}.disabled`, 5000);
   const told = await waitFn(async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'tool_result' && i.isError && i.text.startsWith('This question is deferred: ')), 5000, 200);
-  const notice = await pg.until(`${NOTICES} > ${notices}`, 5000);
+  // after this question's card (a resumed session's chat may hold an earlier notice); the chat's own pace, as the echo below
+  const notice = await pg.until(`${CHAT}.lastIndexOf('[yoicks] Answer later') > ${CHAT}.lastIndexOf('Which fruit?')`, 8000);
   const word = `meanwhile ${Date.now() % 100000}`;
   await compose(c, word);
   const went = await pg.until(`${CHAT}.includes(${js(`echo: ${word}`)})`, 8000);
@@ -2026,7 +2025,7 @@ async function h12(c: Ctx) {
   const left = (await hlView(c, 'wc-h1'))?.headless?.deferred?.length;
   result(c, !panel.timeout && !line.timeout && !told.timeout && !notice.timeout && !went.timeout && !open.timeout && !answered.timeout && !gone.timeout && left === 0, 'H12',
     `panel=${ms(panel)},line=${ms(line)},told=${ms(told)},notice=${ms(notice)},message=${ms(went)},open=${ms(open)},answer=${ms(answered)},gone=${ms(gone)},deferred=${left}`,
-    "'ask', then Answer later: within 5s the panel is a 'Later: Which fruit?' line, the composer unlocked, the fake's tool_result says deferred and the chat '[yoicks] Answer later'; a message from the composer is echoed within 8s; the line's tap opens apple/cherry within 3s, and cherry reaches the transcript as '> Question: Which fruit?' with cherry under it within 5s; the line goes");
+    "'ask', then Answer later: within 5s the panel is a 'Later: Which fruit?' line, the composer unlocked and the fake's tool_result says deferred; the chat says '[yoicks] Answer later' after the question within 8s; a message from the composer is echoed within 8s; the line's tap opens apple/cherry within 3s, and cherry reaches the transcript as '> Question: Which fruit?' with cherry under it within 5s; the line goes");
 }
 
 /** H4: ■ while it works ends the turn within 2s. */
