@@ -47,7 +47,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 `CLAUDE.md` は `rules.md` (同梱の規則) を、続けて `local.md` を読み込みます。
 `.claude/settings.json` は Claude Code のエージェントビューを切るだけです (バックグラウンドのセッションを始めさせません)。
 ブリッジが orchestrator のツールをコマンドラインで渡すので、権限は書いていません (古い yoicks がここに書いた許可リストは置き換わります)。
-`local.md` は yoicks が一度だけ (コメントだけを書いて) 作り、そのあとは書きません。
+`local.md` は yoicks が一度だけ (コメントだけを書いて) 作り、そのあと自分からは書きません。Home の **⋮** の **Rules…** でアプリから編集でき、そこで保存したときだけ書きます ([Home から `local.md` を編集する](../guide/orchestrators#rules))。
 それぞれの orchestrator はこのディレクトリで動きます。
 
 ### プラグインの状態 {#state-dir}
@@ -62,6 +62,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 ├── todos/<name>.json           yoicks: Home のやることリスト
 ├── headless/<name>.json        yoicks: セッション、モデル、使用量
 ├── headless/<name>.mcp.json    yoicks: その MCP の設定
+├── backups/local-<name>.md/    yoicks: 保存の前の local.md
 └── canary.json                 claude-canary.sh: 最後の確認
 ```
 
@@ -162,7 +163,7 @@ herdr-yoicks/
 | それぞれが動く Claude アカウント | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`。無ければ既定のアカウント (そのディレクトリの上に direnv の `.envrc` があっても変わりません) |
 | orchestrator が動かすプログラム | 組み込み | `launch_profiles` に関係なく、いつもブリッジ自身の子プロセスとしての `claude -p` ([Home の動き方](../guide/headless)) |
 | 仕事の渡し方、ワーカーの追い方、報告、片付け | 組み込み | その [`rules.md`](#orchestrator-dirs) |
-| どのリポジトリを受け持つか、答える言語、いつデプロイしてよいか… | あなた | その [`local.md`](#orchestrator-dirs) |
+| どのリポジトリを受け持つか、答える言語、いつデプロイしてよいか… | あなた | その [`local.md`](#orchestrator-dirs)。エディターで、または Home から (**⋮** → **Rules…**) |
 | orchestrator が実行できるもの | 組み込み | ブリッジが渡すコマンドライン。AskUserQuestion と yoicks のツールだけで、シェルはありません。ディレクトリの設定で足すことはできません |
 | 自分のアカウントのエージェントだけを見て動かすこと | 組み込み | 無効にはできません ([何に触れられるか](../guide/orchestrators#what-it-can-reach)) |
 
@@ -231,6 +232,7 @@ orchestrator はブリッジが起こします。メッセージの文面は組�
 | サブスクリプションだけで動くこと (API キーの課金を断る)、落ちたあとの再起動、ブリッジと一緒に止まること | 組み込み | [Home の動き方](../guide/headless) |
 | モデル | あなた (Home で) | 選んだものは[状態のディレクトリ](#state-dir)に残り、起動のたびに渡します |
 | Compact、Clear、Stop | あなた (Home で) | その **⋮** |
+| 動いている間に変わった `local.md` を読ませる | あなた (Home で) | **⋮** → **Rules…** → **Reload now** (同じセッション)。押さなければ次の起動で |
 | 使用量の行 (`5h · 7d · ctx`) と、コンテキストが 70% を超えたときのオレンジの印 | 組み込み | Claude Code 自身のストリームから。設定するものはありません |
 
 ## 通知 {#notifications}

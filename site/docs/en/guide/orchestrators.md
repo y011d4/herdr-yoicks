@@ -26,6 +26,31 @@ its `env`. Its Claude account is the `CLAUDE_CONFIG_DIR` that `env` sets, else t
 `.envrc` over the directory doesn't change it. **Clear** (in its Home's **⋮**) starts it again in a fresh
 session, with the same account.
 
+### Editing `local.md` from the Home {#rules}
+
+**Rules…** in a Home's **⋮** (a stopped Home has it too) opens that orchestrator's `local.md` in an
+editor, with a preview and, read only, the bundled rules it gets (**Built-in**). **Save** writes the
+file. Nothing else of the directory can be read or changed there.
+
+- **When it takes effect.** Claude Code reads the rules when the orchestrator starts, a resumed
+  session too. A running orchestrator goes on with the ones it read: the sheet says so and offers
+  **Reload now**, which starts it again on the same session, between turns (its conversation and the
+  workers it follows go on, as after a restart of the bridge). Otherwise its next Start or Clear, or
+  the bridge's next restart, reads them. A `local.md` edited on the PC is told the same way, within
+  a minute.
+- **Edited in two places.** A save replaces only the file the sheet read. When the file changed
+  meanwhile (your editor on the PC, another phone), the sheet asks which to keep: the PC's (what you
+  typed goes to the clipboard) or yours.
+- **Drafts and backups.** What you type is kept on the device until it is saved, so closing the
+  sheet or losing the connection loses nothing. Each save keeps the version it replaces in the
+  [state directory](../reference/built-in-vs-configured#state-dir) (`backups/local-<name>.md/`, the
+  newest 20).
+- **Limits.** UTF-8 text of at most 64 KB. A `local.md` that is a symbolic link (into your dotfiles,
+  say) is shown but not saved: edit it where it lives. A line that imports a file from outside the
+  directory (`@~/notes.md`, `@/…`, `@../…`) is not loaded for an orchestrator: Claude Code asks for
+  an approval that its `claude -p` can't give, and the sheet says so. Keep secrets out of it: the
+  text goes into every turn.
+
 ## Codex workers {#codex}
 
 A worker started from a `codex` launch profile (any profile whose `argv[0]` is `codex`) logs in from

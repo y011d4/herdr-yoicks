@@ -8,12 +8,12 @@
   `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null,
   usage: { fiveHour, sevenDay, fable: { utilization (0–1), resetsAt (ms) } | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
-  compact: { state: running|done|failed, from, to, error } | null }` です。
+  compact: { state: running|done|failed, from, to, error } | null, rulesStale }` です。
   `compact` は最後の compact (Home からのもの、入力した `/compact`、上限の近くで Claude Code が自分で行うもの) で、
   次のターンが終わるまで残ります。`from` と `to` は前後のコンテキストのウィンドウに対する割合 (%) で、わからない間は `null` です。
   `error` は失敗した理由で、失敗していなければ `""` です。`models` は Claude Code の `/model` の一覧から `default` を除いたものです (`default` のモデルは、ほかのどの項目にも
   無ければ、その id のまま残ります)。このブリッジの子プロセスが返すまでは `[]` です。`model` はここで選んだモデルで、選んでいなければ `""` です。`activeModel` は実際に使われているモデル (Claude Code の id) で、
-  わかるまでは `""` です。何も選んでいなければ、再開したセッションは最後に動いたときのモデルのままです。`todos` はその Home にあるユーザーの
+  わかるまでは `""` です。何も選んでいなければ、再開したセッションは最後に動いたときのモデルのままです。`rulesStale` は、子プロセスが読んだ後に `local.md` が変わっている間 `true` です (`reload` か次の起動まで)。`todos` はその Home にあるユーザーの
   やることリストです (`[{ id, text, agent, url, due, createdAt }]`、古い順、`null` にはなりません。その
   orchestrator が、ユーザーがやることとして書き留めたものです。`agent` はワーカーの herdr での名前、`url` は http(s) のリンク、`due` は ms で、どれも
   指定が無ければ `null` です)。
@@ -72,6 +72,17 @@
   その場で compact します (Claude Code の `/compact`。focus は 1 行にまとめ、2000 バイトまで)。セッションは要約から続き、
   `headless.compact` がその経過を示します。ターンの合間だけです。ターンの実行中や質問を待っている間は 409 `busy`、止まっているときは
   409 `not_running` を返します。完了としては数えません。
+- `POST /api/orchestrators/:name/reload` — 動いている orchestrator を同じセッションで起動し直し、規則 (`local.md`) を
+  今の内容で読ませます。会話と、追っているワーカーはそのまま続きます。ターンの合間だけです。ターンの実行中や質問を待っている間は
+  409 `busy`、止まっているときは 409 `not_running` を返します。
+- `GET /api/orchestrators/:name/rules` — orchestrator の規則 `{ local, rev, editable, builtin }` を返します。`local` はその
+  `local.md` (無ければ `""` で、`rev` も `""`)、`rev` は保存のときにその内容を指す名前、`editable` はファイルが普通のファイルで
+  ないとき (シンボリックリンク) に `false`、`builtin` はその orchestrator が受け取る同梱の規則 (読むだけ) です。
+- `PUT /api/orchestrators/:name/rules` `{"text": "…", "baseRev": "<rev>"}` — その `local.md` を保存し (UTF-8、64 KB まで。
+  行末は LF にし、最後の改行が無ければ足します)、`{"rev"}` を返します。ファイルがまだ `baseRev` のときだけです。違えば
+  409 `conflict` と今の `local`、`rev` を返し、何も書きません。普通のファイルでなければ 409 `not_editable` です。
+  置き換える前の内容は、状態のディレクトリの `backups/` に残します。リクエストが指すのは orchestrator で、パスではありません。
+  ほかのファイルをこの方法で読んだり書いたりはできません。
 - `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` または
   `{"id": "…", "deny": "<message>"}` または `{"id": "…", "chat": true, "answers"?: {…}}` —
   orchestrator の保留中の質問 (`headless.pending`、その AskUserQuestion) に答えます (または断ります)。multiSelect のラベルは

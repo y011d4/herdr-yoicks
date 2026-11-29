@@ -46,7 +46,9 @@ herdr's plugin commands the state dir is `$HERDR_PLUGIN_STATE_DIR` and the confi
 `CLAUDE.md` imports `rules.md` (the bundled rules), then `local.md`. `.claude/settings.json` only turns
 Claude Code's agent view off (no background sessions); it holds no permissions, since the bridge gives the
 orchestrator its tools on its command line (an older yoicks's allowlist there is replaced). yoicks creates
-`local.md` once, with only a comment in it, and never writes it again. Each orchestrator runs in its directory.
+`local.md` once, with only a comment in it, and never writes it again on its own: **Rules…** in a Home's **⋮** edits it
+from the app, when you save there ([Editing `local.md` from the Home](../guide/orchestrators#rules)). Each orchestrator
+runs in its directory.
 
 ### The plugin's state {#state-dir}
 
@@ -60,6 +62,7 @@ orchestrator its tools on its command line (an older yoicks's allowlist there is
 ├── todos/<name>.json           yoicks: a Home's to-dos
 ├── headless/<name>.json        yoicks: session, model, usage
 ├── headless/<name>.mcp.json    yoicks: its MCP config
+├── backups/local-<name>.md/    yoicks: local.md before a save
 └── canary.json                 claude-canary.sh: the last check
 ```
 
@@ -159,7 +162,7 @@ herdr-yoicks/
 | The Claude account each runs under | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`; without it, the default account (a direnv `.envrc` over its directory doesn't count) |
 | The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([How a Home runs](../guide/headless)), whatever `launch_profiles` says |
 | How it hands out work, follows workers, reports and cleans up | built in | its [`rules.md`](#orchestrator-dirs) |
-| Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](#orchestrator-dirs) |
+| Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](#orchestrator-dirs), in an editor or from its Home (**⋮** → **Rules…**) |
 | What an orchestrator may run | built in | the bridge's command line: AskUserQuestion and its yoicks tools, no shell. Its directory's settings can't add any |
 | Seeing and driving only its own account's agents | built in | can't be turned off ([What it can reach](../guide/orchestrators#what-it-can-reach)) |
 
@@ -243,6 +246,7 @@ agent said.
 | Subscription only (refusing API-key billing), restarting after a crash, stopping with the bridge | built in | [How a Home runs](../guide/headless) |
 | Its model | you, on its Home | kept in [the state dir](#state-dir) and passed at each start |
 | Compact, Clear, Stop | you, on its Home | its **⋮** |
+| Reading a `local.md` that changed while it runs | you, on its Home | **⋮** → **Rules…** → **Reload now** (the same session); else its next start |
 | The usage line (`5h · 7d · ctx`) and the orange hint from 70% of the context | built in | from Claude Code's own stream; nothing to configure |
 
 ## Notifications {#notifications}

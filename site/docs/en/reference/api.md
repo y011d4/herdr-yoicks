@@ -7,12 +7,13 @@
   `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null,
   usage: { fiveHour, sevenDay, fable: { utilization (0–1), resetsAt (ms) } | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
-  compact: { state: running|done|failed, from, to, error } | null }`;
+  compact: { state: running|done|failed, from, to, error } | null, rulesStale }`;
   `compact` is its last compaction (the Home's, a typed `/compact`, or Claude Code's own near the
   limit) until the next turn ends: `from` and `to` the context before and after, percent of the window (`null` while
   unknown), `error` why it failed (`""` when it didn't); `models` is Claude Code's `/model` list without its `default` (whose model, if nothing else
   offers it, stays as its id), `[]` until a child of this bridge has given it; `model` the one chosen here, `""` for none; `activeModel` the model in effect, Claude Code's id, `""`
-  until known: with none chosen, a resumed session keeps the model it last ran on), `todos` the user's
+  until known: with none chosen, a resumed session keeps the model it last ran on; `rulesStale` is `true` while its child runs on a
+  `local.md` from before the file changed, until `reload` or its next start), `todos` the user's
   to-do list on its Home (`[{ id, text, agent, url, due, createdAt }]`, oldest first, never `null`: what its
   orchestrator wrote down for the user to do; `agent` a worker's herdr name, `url` an http(s) link, `due` ms, each
   `null` when not given)
@@ -74,6 +75,17 @@
   orchestrator's conversation in place (Claude Code's `/compact`, the focus on one line, at most 2000 bytes): the session goes
   on from the summary; `headless.compact` follows it. Between turns only: 409 `busy` while a turn runs or a question waits,
   409 `not_running` when stopped. It counts no completion.
+- `POST /api/orchestrators/:name/reload` — start a running orchestrator again on the same session, so that it reads its
+  rules (`local.md`) as they are now; its conversation and the workers it follows go on. Between turns only: 409 `busy`
+  while a turn runs or a question waits, 409 `not_running` when stopped.
+- `GET /api/orchestrators/:name/rules` — an orchestrator's rules, `{ local, rev, editable, builtin }`: `local` its
+  `local.md` (`""` with `rev: ""` when there is none), `rev` the name of that content, for a save, `editable` `false`
+  when the file isn't a regular one (a symbolic link), `builtin` the bundled rules as it gets them (read only).
+- `PUT /api/orchestrators/:name/rules` `{"text": "…", "baseRev": "<rev>"}` — save its `local.md` (UTF-8, at most 64 KB;
+  line ends become LF and a missing final newline is added) and return `{"rev"}`. Only while the file still has
+  `baseRev`: otherwise 409 `conflict` with `local` and `rev` as they are now, and nothing is written. 409 `not_editable`
+  for a file that isn't a regular one. What a save replaces is kept under `backups/` in the state dir. The request
+  names an orchestrator, never a path: no other file can be read or written this way.
 - `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` or
   `{"id": "…", "deny": "<message>"}` or `{"id": "…", "chat": true, "answers"?: {…}}` — answer (or refuse) the
   orchestrator's pending question (`headless.pending`, its AskUserQuestion): a multiSelect's labels
