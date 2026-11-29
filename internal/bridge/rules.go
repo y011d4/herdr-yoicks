@@ -57,15 +57,15 @@ func localRulesRev(def OrchestratorDef) string {
 // localRulesText is text as a local.md holds it: LF line ends, a newline at the end. An error says
 // what the sheet can't save.
 func localRulesText(text string) (string, error) {
-	switch {
-	case !utf8.ValidString(text) || strings.ContainsRune(text, 0):
+	if !utf8.ValidString(text) || strings.ContainsRune(text, 0) {
 		return "", errors.New("text must be UTF-8 text")
-	case len(text) > maxLocalRules:
-		return "", errors.New("text is over 64 KB")
 	}
 	text = strings.ReplaceAll(text, "\r\n", "\n")
 	if text != "" && !strings.HasSuffix(text, "\n") {
 		text += "\n"
+	}
+	if len(text) > maxLocalRules { // as stored: what GET gives back, PUT takes
+		return "", errors.New("text is over 64 KB")
 	}
 	return text, nil
 }

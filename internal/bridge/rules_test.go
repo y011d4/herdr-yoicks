@@ -7,6 +7,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 	"time"
 )
@@ -50,10 +51,12 @@ func TestSaveText(t *testing.T) {
 	if info, _ := os.Stat(path); info.Mode().Perm() != 0o644 {
 		t.Errorf("the mode after a save: %v", info.Mode())
 	}
-	if b, _ := os.ReadFile(filepath.Join(backups, "20261129T120001.000Z")); string(b) != "one\n" {
+	// named by the time, then by what it holds
+	first := "20261129T120001.000Z-" + textRev([]byte("one\n"))[:8]
+	if b, _ := os.ReadFile(filepath.Join(backups, first)); string(b) != "one\n" {
 		t.Errorf("the backup: %q (%v)", b, kept())
 	}
-	if info, _ := os.Stat(filepath.Join(backups, "20261129T120001.000Z")); info == nil || info.Mode().Perm() != 0o600 {
+	if info, _ := os.Stat(filepath.Join(backups, first)); info == nil || info.Mode().Perm() != 0o600 {
 		t.Errorf("the backup's mode: %v", info)
 	}
 	if entries, _ := os.ReadDir(dir); len(entries) != 2 { // local.md and state: no temporary file left
@@ -71,8 +74,30 @@ func TestSaveText(t *testing.T) {
 		t.Fatalf("unchanged: %v %v", err, kept())
 	}
 
+	// two saves within one millisecond keep both of what they replaced
+	for _, next := range []string{"quick one\n", "quick two\n"} {
+		before := read()
+		if _, err := saveText(path, backups, textRev([]byte(before)), []byte(next), at.Add(4*time.Second)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if names := kept(); len(names) != 3 || !strings.HasPrefix(names[1], "20261129T120004.000Z-") || !strings.HasPrefix(names[2], "20261129T120004.000Z-") {
+		t.Fatalf("two in one millisecond: %v", names)
+	}
+	// a save that can't replace the file (its directory takes no new file) leaves no backup of it behind
+	if os.Getuid() != 0 {
+		os.Chmod(dir, 0o500)
+		if _, err := saveText(path, backups, textRev([]byte(read())), []byte("never\n"), at.Add(5*time.Second)); err == nil {
+			t.Error("a save into a read-only directory")
+		}
+		os.Chmod(dir, 0o700)
+		if len(kept()) != 3 || read() != "quick two\n" {
+			t.Errorf("after a failed save: %v %q", kept(), read())
+		}
+	}
+
 	// only the newest keptBackups stay
-	text := "theirs\n"
+	text := "quick two\n"
 	for i := range keptBackups + 5 {
 		next := "v" + strings.Repeat("i", i) + "\n"
 		if _, err := saveText(path, backups, textRev([]byte(text)), []byte(next), at.Add(time.Duration(10+i)*time.Second)); err != nil {
@@ -81,7 +106,7 @@ func TestSaveText(t *testing.T) {
 		text = next
 	}
 	names := kept()
-	if len(names) != keptBackups || names[0] != "20261129T120015.000Z" || names[len(names)-1] != "20261129T120034.000Z" {
+	if len(names) != keptBackups || !strings.HasPrefix(names[0], "20261129T120015.000Z-") || !strings.HasPrefix(names[len(names)-1], "20261129T120034.000Z-") {
 		t.Errorf("kept: %d %v", len(names), names)
 	}
 
@@ -103,6 +128,58 @@ func TestSaveText(t *testing.T) {
 	if b, _ := os.ReadFile(target); string(b) != "linked\n" {
 		t.Errorf("its target: %q", b)
 	}
+	// what isn't a file, or a link to one, is never opened (a pipe would wait for its writer) nor replaced
+	fifo, dangling, sub := filepath.Join(dir, "pipe.md"), filepath.Join(dir, "dangling.md"), filepath.Join(dir, "sub.md")
+	if err := syscall.Mkfifo(fifo, 0o600); err != nil {
+		t.Fatal(err)
+	}
+	os.Symlink(filepath.Join(dir, "nowhere"), dangling)
+	os.Symlink(fifo, filepath.Join(dir, "to-pipe.md"))
+	os.Mkdir(sub, 0o700)
+	for _, p := range []string{fifo, dangling, sub, filepath.Join(dir, "to-pipe.md")} {
+		if content, rev, err := readText(p); content != nil || rev != "" || !errors.Is(err, errNotRegular) {
+			t.Errorf("%s: %q %q %v", filepath.Base(p), content, rev, err)
+		}
+		if _, err := saveText(p, backups, "", []byte("new\n"), at); !errors.Is(err, errNotRegular) {
+			t.Errorf("a save over %s: %v", filepath.Base(p), err)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(dir, "nowhere")); err == nil {
+		t.Error("a save went through a dangling link")
+	}
+	// made meanwhile, where the editor read none: never replaced
+	fresh := filepath.Join(dir, "fresh.md")
+	os.WriteFile(fresh, []byte("theirs\n"), 0o644)
+	if current, err := saveText(fresh, backups, "", []byte("mine\n"), at); !errors.Is(err, errChanged) || string(current) != "theirs\n" {
+		t.Errorf("a first save over a file made meanwhile: %q %v", current, err)
+	}
+}
+
+func TestEnsureOrchestratorDirLeavesLocalRules(t *testing.T) {
+	def := OrchestratorDef{Name: "h1", Label: "H1", Dir: filepath.Join(t.TempDir(), "h1")}
+	local := filepath.Join(def.Dir, "local.md")
+	if err := ensureOrchestratorDir(def, "rules"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(local); string(b) != localTemplate {
+		t.Fatalf("the first time: %q", b)
+	}
+	os.WriteFile(local, []byte("mine\n"), 0o644)
+	if err := ensureOrchestratorDir(def, "rules"); err != nil {
+		t.Fatal(err)
+	}
+	if b, _ := os.ReadFile(local); string(b) != "mine\n" {
+		t.Errorf("the user's local.md was written over: %q", b)
+	}
+	// a link to nothing is the user's too: nothing is written through it
+	os.Remove(local)
+	os.Symlink(filepath.Join(def.Dir, "elsewhere.md"), local)
+	if err := ensureOrchestratorDir(def, "rules"); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(def.Dir, "elsewhere.md")); err == nil {
+		t.Error("the template was written through a dangling link")
+	}
 }
 
 func TestLocalRulesText(t *testing.T) {
@@ -111,13 +188,16 @@ func TestLocalRulesText(t *testing.T) {
 			t.Errorf("%q: %q %v", in, got, err)
 		}
 	}
-	for _, in := range []string{"a\x00b", "\xff\xfe", strings.Repeat("x", maxLocalRules+1)} {
+	// the limit is on the text as stored: one byte short of it without its final newline still fits
+	for _, in := range []string{"a\x00b", "\xff\xfe", strings.Repeat("x", maxLocalRules+1), strings.Repeat("x", maxLocalRules)} {
 		if _, err := localRulesText(in); err == nil {
 			t.Errorf("%.20q: no error", in)
 		}
 	}
-	if _, err := localRulesText(strings.Repeat("x", maxLocalRules)); err != nil {
-		t.Errorf("at the limit: %v", err)
+	for _, in := range []string{strings.Repeat("x", maxLocalRules-1), strings.Repeat("x", maxLocalRules-1) + "\n"} {
+		if got, err := localRulesText(in); err != nil || len(got) != maxLocalRules {
+			t.Errorf("at the limit: %d bytes, %v", len(got), err)
+		}
 	}
 }
 
@@ -214,6 +294,16 @@ func TestRulesRoute(t *testing.T) {
 		t.Fatalf("gone: %d %s", status, out)
 	}
 
+	// a link to nothing, a directory: shown as not editable, never a 500
+	os.Symlink(filepath.Join(b.home, "nowhere"), local)
+	if v = b.rulesOf(t); v.Local != "" || v.Rev != "" || v.Editable {
+		t.Fatalf("a dangling link: %+v", v)
+	}
+	if status, out = b.saveRules(t, "new\n", ""); status != 409 || !strings.Contains(out, "not_editable") {
+		t.Fatalf("a save over a dangling link: %d %s", status, out)
+	}
+	os.Remove(local)
+
 	// a symlink is shown, read only
 	target := filepath.Join(b.home, "dotfiles.md")
 	os.WriteFile(target, []byte("linked\n"), 0o644)
@@ -266,6 +356,11 @@ func TestHeadlessReload(t *testing.T) {
 	h.mu.Lock()
 	gen, session := h.gen, h.sessionID
 	h.mu.Unlock()
+	// right at a turn's end a message queued behind it may be starting its own: not yet
+	if status, body := b.post(t, "reload", ""); status != 409 || !strings.Contains(body, "only just ended") {
+		t.Fatalf("at a turn's end: %d %s", status, body)
+	}
+	b.clock.Advance(reloadQuiet)
 	if status, body := b.post(t, "reload", ""); status != 200 {
 		t.Fatalf("reload: %d %s", status, body)
 	}

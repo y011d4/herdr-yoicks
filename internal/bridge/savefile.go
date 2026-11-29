@@ -40,7 +40,9 @@ func textRev(content []byte) string {
 }
 
 // readText is path's content and its rev; a file that doesn't exist is empty, with rev "".
-// errNotRegular for one a save would refuse (its content is still returned).
+// errNotRegular for what a save would refuse: a symlink to a regular file comes with its target's
+// content (shown, read only); anything else (a directory, a pipe, a link to nothing) with none, and
+// is never opened: a read of a pipe would wait for its writer.
 func readText(path string) (content []byte, rev string, err error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -48,10 +50,16 @@ func readText(path string) (content []byte, rev string, err error) {
 	} else if err != nil {
 		return nil, "", err
 	}
+	regular := info.Mode().IsRegular()
+	if !regular {
+		if target, err := os.Stat(path); info.Mode()&fs.ModeSymlink == 0 || err != nil || !target.Mode().IsRegular() {
+			return nil, "", errNotRegular
+		}
+	}
 	if content, err = os.ReadFile(path); err != nil {
 		return nil, "", err
 	}
-	if !info.Mode().IsRegular() {
+	if !regular {
 		err = errNotRegular
 	}
 	return content, textRev(content), err
@@ -63,6 +71,24 @@ func readText(path string) (content []byte, rev string, err error) {
 func saveText(path, backupDir, baseRev string, content []byte, now time.Time) (current []byte, err error) {
 	saveMu.Lock()
 	defer saveMu.Unlock()
+	// written and on disk first, beside the file, so that nothing slow stands between the look at
+	// the file and its replacement
+	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*") // 0600
+	if err != nil {
+		return nil, err
+	}
+	tmp := f.Name()
+	defer os.Remove(tmp) // gone already once it took the name
+	_, err = f.Write(content)
+	if err == nil {
+		err = f.Sync() // a crash leaves the old file or the new one
+	}
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		return nil, err
+	}
 	current, rev, err := readText(path)
 	if err != nil {
 		return current, err
@@ -70,34 +96,48 @@ func saveText(path, backupDir, baseRev string, content []byte, now time.Time) (c
 	if rev != baseRev {
 		return current, errChanged
 	}
-	mode := fs.FileMode(0o600)
-	if rev != "" {
-		if bytes.Equal(current, content) {
-			return nil, nil
-		}
-		if info, err := os.Stat(path); err == nil {
-			mode = info.Mode().Perm()
-		}
-		if err := keepBackup(backupDir, current, now); err != nil {
+	if rev == "" {
+		// no file: a link never replaces one made meanwhile
+		if err := os.Link(tmp, path); errors.Is(err, fs.ErrExist) {
+			current, _, _ = readText(path)
+			return current, errChanged
+		} else {
 			return nil, err
 		}
 	}
-	return nil, writeFileAtomic(path, content, mode)
+	if bytes.Equal(current, content) {
+		return nil, nil
+	}
+	if info, err := os.Stat(path); err == nil {
+		if err := os.Chmod(tmp, info.Mode().Perm()); err != nil {
+			return nil, err
+		}
+	}
+	if err := os.MkdirAll(backupDir, 0o700); err != nil {
+		return nil, err
+	}
+	// 0600: a config holds what the UI masks. Named by the time, then what it holds: two saves in one
+	// millisecond keep both
+	backup := filepath.Join(backupDir, now.UTC().Format("20060102T150405.000Z")+"-"+textRev(current)[:8])
+	if err := os.WriteFile(backup, current, 0o600); err != nil {
+		return nil, err
+	}
+	// ponytail: an edit by another program between the look above and this rename (one small write
+	// apart) is replaced unseen, its text in no backup. Closing that takes the other program's part
+	// (a lock it honors) or an exchange of the two names (renameat2), Linux only.
+	if err := os.Rename(tmp, path); err != nil {
+		os.Remove(backup) // nothing was replaced
+		return nil, err
+	}
+	pruneBackups(backupDir)
+	return nil, nil
 }
 
-// keepBackup writes content into dir under now's time (0600: a config holds what the UI masks) and
-// drops all but the newest keptBackups.
-func keepBackup(dir string, content []byte, now time.Time) error {
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return err
-	}
-	// the names sort by time; a second save within the same millisecond replaces the first's
-	if err := os.WriteFile(filepath.Join(dir, now.UTC().Format("20060102T150405.000Z")), content, 0o600); err != nil {
-		return err
-	}
+// pruneBackups drops all but the newest keptBackups of dir (their names sort by time).
+func pruneBackups(dir string) {
 	entries, err := os.ReadDir(dir)
 	if err != nil {
-		return err
+		return
 	}
 	var names []string
 	for _, e := range entries {
@@ -107,30 +147,4 @@ func keepBackup(dir string, content []byte, now time.Time) error {
 	for _, old := range names[:max(0, len(names)-keptBackups)] {
 		os.Remove(filepath.Join(dir, old))
 	}
-	return nil
-}
-
-// writeFileAtomic writes path through a temporary file beside it and a rename.
-func writeFileAtomic(path string, content []byte, mode fs.FileMode) error {
-	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*")
-	if err != nil {
-		return err
-	}
-	_, err = f.Write(content)
-	if err == nil {
-		err = f.Chmod(mode)
-	}
-	if err == nil {
-		err = f.Sync() // on disk before it takes the name: a crash leaves the old file or the new one
-	}
-	if cerr := f.Close(); err == nil {
-		err = cerr
-	}
-	if err == nil {
-		err = os.Rename(f.Name(), path)
-	}
-	if err != nil {
-		os.Remove(f.Name())
-	}
-	return err
 }

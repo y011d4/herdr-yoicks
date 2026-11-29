@@ -638,7 +638,6 @@ func (r *headlessRunner) start(resume bool) error {
 	if err := ensureOrchestratorDir(r.def, r.rules); err != nil {
 		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "could not write " + r.def.Dir + ": " + err.Error()})
 	}
-	rules := localRulesRev(r.def) // before its child reads them: a change in between shows as one not read
 	env := headlessEnv(os.Environ(), r.def.Env)
 	out, err := r.check(env, "--version")
 	if err != nil {
@@ -681,6 +680,9 @@ func (r *headlessRunner) start(resume bool) error {
 	if err != nil {
 		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "could not write " + mcpConfig + ": " + err.Error()})
 	}
+	// its rules as its child is about to read them (after the checks, which take seconds): a save in
+	// between shows as one not read, never the other way
+	rules := localRulesRev(r.def)
 	r.mu.Lock()
 	if !resume {
 		r.sessionID = newUUID()
@@ -1465,10 +1467,16 @@ func (r *headlessRunner) Clear() error {
 	return r.start(false)
 }
 
-// Reload starts its child again on the same session, so it reads its rules as they are now
-// (Claude Code reads CLAUDE.md and what it imports, local.md among them, at a start; a resumed
-// session too: checked live on 2.1.322). As a crash's restart, and unlike Stop and Start, its
-// conversation and what it follows of its workers go on. Only between turns.
+// reloadQuiet is how long its child must have said nothing before a Reload ends it: a message
+// queued behind a turn starts its own turn right as that one ends, and for that instant the
+// status reads done.
+const reloadQuiet = 500 * time.Millisecond
+
+// Reload starts its child again on the same session (--resume; one with no message yet begins
+// again under its id), so it reads its rules as they are now (Claude Code reads CLAUDE.md and what
+// it imports, local.md among them, at a start; a resumed session too: checked live on 2.1.322). As
+// a crash's restart, and unlike Stop and Start, its conversation and what it follows of its workers
+// go on. Only between turns.
 func (r *headlessRunner) Reload() error {
 	r.op.Lock()
 	defer r.op.Unlock()
@@ -1477,6 +1485,8 @@ func (r *headlessRunner) Reload() error {
 	c, err := r.running()
 	if err == nil && (r.model.Status == "working" || r.model.Status == "blocked" || r.pending != nil) {
 		err = &LifecycleError{Status: 409, Code: "busy", Message: "it is working: reload its rules once its turn has ended"}
+	} else if err == nil && r.clock.Now().Sub(r.lastEvent) < reloadQuiet {
+		err = &LifecycleError{Status: 409, Code: "busy", Message: "its turn has only just ended: reload its rules in a moment"}
 	}
 	r.mu.Unlock()
 	if err == nil {
