@@ -5,13 +5,15 @@
  *   #/settings       Settings, in front of the screen it came from
  * An empty hash (a fresh open) goes to the default Home once a State exists, and so does a hash that names nothing
  * (#/home: the default Home; an overlay opened with no screen under it closes to it). The agents list's old routes
- * (#/agents, #/agents/<name>) go to the default Home and to that Home.
+ * (#/agents, #/agents/<name>) go to the default Home and to that Home. A State with no Home at all shows what one is
+ * and Add a Home (`none`); today's bridge never sends one (with none configured it runs one named `default`).
  */
 import type { AppState, OrchestratorView } from './types.ts';
 
 export type Route =
   | { kind: 'redirect'; hash: string; replace: boolean }
   | { kind: 'loading' } // a Home before the first State: the first State re-routes
+  | { kind: 'none' } // the State has no Home: each State re-routes, so the first one opens once it is there
   | { kind: 'home'; name: string; paneId: string | null } // null: stopped
   | { kind: 'pane'; paneId: string }
   | { kind: 'settings' };
@@ -69,10 +71,10 @@ export function nextOverlayOverBase(fromHash: string | null, base: string, prev:
 export function resolveRoute(hash: string, state: AppState | null, lastHome: string | null): Route {
   // Opening the app without a route (the PWA's start_url) lands on the default Home (a stopped
   // one shows Start), replaced so the empty-hash entry stays out of history; before a State, the first one routes it.
-  // #/home (older links) too. None configured can't be (the bridge has its `default` then): a spinner.
+  // #/home (older links) too. No Home in the State: the screen that says what one is, not a spinner that never ends.
   if ((!hash || hash === '#/home') && state) {
     const home = defaultHome(state, lastHome);
-    return home ? { kind: 'redirect', hash: homeHash(home.name), replace: true } : { kind: 'loading' };
+    return home ? { kind: 'redirect', hash: homeHash(home.name), replace: true } : { kind: 'none' };
   }
   if (!hash) return { kind: 'loading' };
   if (hash === '#/home' || hash.startsWith('#/home/')) {

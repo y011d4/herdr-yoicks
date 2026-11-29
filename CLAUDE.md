@@ -157,8 +157,8 @@ All in `internal/bridge/` (one package):
   isn't "gone"). Escape is the sheet's own, and Settings' (`sheet.ts`'s `useSheetEscape`, their Modals' `closeOnEscape`
   off): only with no confirm over it, which would else take the sheet and what was typed along, as the agent drawer's
   (whose `otherLayer` counts this sheet, the one a PC's rail can open over a drawer). One more Home is the same sheet with a name
-  to give (`addHome`): `+ Add a Home` after the rail's Homes, `+` after a phone's switcher's, and on a phone with one
-  Home, so no switcher, Add a Home… in its ⋮),
+  to give (`addHome`): `+ Add a Home` after the rail's Homes, `+` after a phone's switcher's (there with one Home too,
+  so it is always in sight)),
   Token,
   `Pane.tsx` and `PromptPanel.tsx` (`Dashboard.tsx`, named for the agents list there was, has an agent's row, `AgentRow`, and its
   pieces), and on a PC the rail of Homes `Sidebar.tsx` beside them and a Home's panel
@@ -246,15 +246,19 @@ All in `internal/bridge/` (one package):
   `orchestrators`, there is one named `default`. Typically one per Claude account. The state's `orchestrators[]` is built
   from the runners (`clientState`): `paneId` `hl:<name>` while its child runs, `agents` its account's agent panes.
   A fresh app open (empty hash) lands on a **Home** (`#/home/<name>`; bare `#/home` = the one used
-  last on this phone, running or not, else the first running, else the first configured). A stopped
+  last on this phone, running or not, else the first running, else the first configured). There is always one: with
+  none configured the bridge's `default` (`TestNoHomeConfiguredIsTheDefaultOne`), so a first open is that Home, stopped,
+  and one that has never finished a turn (`completionSeq` 0) says what a Home is over its Start (`#home-what`). A State
+  with no Home at all, which no bridge sends today, is `routes.ts`'s `none`: `NoHomes` (what a Home is, Add a Home, ⚙ in
+  reach), not the spinner it was; each State re-routes from it, so the first Home there is opens. A stopped
   orchestrator's Home (`StoppedHome`, no pane) shows its account's agents and **Start** (the only
   Start); its account is its env's `CLAUDE_CONFIG_DIR`, else the default (`headlessRunner.account`). A running one's is the
   pane view of `hl:<name>` in `homeMode` (Stop leaves the Home stopped; a Clear holds it ≤8s through the gap until its new
-  child is back under the same `hl:<name>`) — on a phone with 2+ configured, its
-  topbar (a stopped one's too) is the switcher between them (`HomeSwitcher`, in the title slot; stopped ones dimmed; each with
+  child is back under the same `hl:<name>`) — on a phone its
+  topbar (a stopped one's too) is the switcher between the Homes, however many (`HomeSwitcher`, in the title slot; stopped ones dimmed; `+` after the last; each with
   its "needs you" count, `ui/Todos.tsx`'s `needsYou`: its account's blocked agents, its question, its questions put off, its to-do items due now; the
   PC rail's Home rows have it too; it scrolls sideways, keeps the Home on show in view, clear of its fades, and fades
-  an edge with more past it, `data-fade`), else the Home's name and status; then a
+  an edge with more past it, `data-fade`); then a
   status bar of one row (wrapping only where it must): "Needs you · n" (that count, orange; `To-do · n`, dim, while only items
   due later wait; none at all otherwise: `NeedsButton`), the counts of its account's agents (`homeSummary`; no orchestrators),
   and at the right its usage and model and its ⋮ (`HomeMenu`: Rules… and Home settings…, a stopped Home's too, and while it
@@ -825,6 +829,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   - `S3` saves from the app into the preview's config.json (Settings' switch for the periodic check; a Home's label from
     its ⋮'s Home settings…) and checks the file: the key as the script greps it, the other keys and their order as they
     were. It puts the file back.
+  - `S4` is one more Home from a phone: `+` after the switcher's Homes opens the Add a Home sheet (nothing is saved), and
+    `wc-o2`'s Home, which never runs, says what a Home is.
   - `S2` edits the preview's own config.json (a Home's label), has Settings restart the bridge and checks it came back
     as the same pid on the new config, then puts the file back with one more restart: after H7, as both restart the preview.
   - The headless Home: Tier 1's H1–H12 drive `wc-h1` on the fake claude (`--fake-claude`, needed for

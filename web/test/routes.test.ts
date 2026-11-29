@@ -24,11 +24,18 @@ describe('resolveRoute — the default Home (a fresh open, and #/home)', () => {
       assert.deepEqual(resolveRoute(hash, state(orch('wc o1', 'p1')), null), replace('#/home/wc%20o1'));
     });
 
-    it(`${hash || '(empty)'}: none running, the first configured (stopped); a spinner without any (the bridge always has one)`, () => {
+    it(`${hash || '(empty)'}: none running, the first configured (stopped); without any Home, the screen that says so (no spinner that never ends)`, () => {
       assert.deepEqual(resolveRoute(hash, state(orch('x', null), orch('y', null)), null), replace('#/home/x'));
-      assert.deepEqual(resolveRoute(hash, state(), null), { kind: 'loading' });
+      assert.deepEqual(resolveRoute(hash, state(), null), { kind: 'none' });
+      assert.deepEqual(resolveRoute(hash, state(), 'gone'), { kind: 'none' });
     });
   }
+
+  it('a Home that isn’t there goes to #/home, also with no Home at all (one hop, then the screen for none)', () => {
+    assert.deepEqual(resolveRoute('#/home/gone', state(), null), replace('#/home'));
+    assert.deepEqual(resolveRoute('#/agents', state(), null), replace('#/home'));
+    assert.deepEqual(resolveRoute('#/settings', state(), null), { kind: 'settings' }); // Settings is in reach without one
+  });
 
   it('waits for the first state: an empty hash and #/home show a spinner', () => {
     assert.deepEqual(resolveRoute('', null, 'a'), { kind: 'loading' });

@@ -2360,6 +2360,33 @@ async function s3(c: Ctx) {
   }
 }
 
+/** S4: one more Home, from a phone: "+" stands after the Homes in the top bar's switcher and opens the sheet for it (a name
+ *  to give; nothing is saved here), and a Home that has never run says what a Home is over its Start. */
+async function s4(c: Ctx) {
+  const { pg } = c;
+  await pg.goto(BASE);
+  const what = await pg.until(`document.querySelector('#screen-home-stopped #home-what')?.textContent.startsWith('A Home is an orchestrator')
+    && !!document.getElementById('btn-home-start')`, 3000);
+  const plus = `document.querySelector('#topbar .home-switch > :last-child')`;
+  const last = await pg.ev(`${plus}?.id === 'btn-home-add' && ${plus}.getAttribute('aria-label') === 'Add a Home'`);
+  const t = Date.now();
+  try {
+    await pg.ev(`${plus}.scrollIntoView({ inline: 'center' })`);
+    await pg.tapEl(plus);
+    const sheet = await pg.until(`document.querySelector('.home-sheet .settings-sheet-title')?.textContent === 'Add a Home'
+      && !!document.querySelector('.home-sheet [data-home-editor=""] [data-field=name]')`, 3000);
+    await pg.tapEl(`document.getElementById('btn-home-settings-close')`);
+    const closed = await pg.until(`!document.querySelector('.home-sheet') && !!document.getElementById('screen-home-stopped')`, 3000);
+    const patches = pg.reqs.filter((q) => q.t >= t && q.method === 'PATCH').length; // from the tap on (S3's saves end right before)
+    result(c, !what.timeout && last === true && !sheet.timeout && !closed.timeout && patches === 0, 'S4',
+      `what=${ms(what)},last=${last},sheet=${ms(sheet)},closed=${ms(closed)},patches=${patches}`,
+      "wc-o2's Home, never run, says what a Home is over its Start within 3s; the switcher's last item is + (Add a Home); a tap opens the Add a Home sheet with its name field within 3s, " +
+        '✕ closes it back to the Home within 3s; nothing is saved');
+  } finally {
+    await pg.ev(`document.getElementById('btn-home-settings-close')?.click()`);
+  }
+}
+
 /** H-T2: the real wc-h2 (haiku, no yoicks tools): a reply, a question answered, ■, a message sent while it works, Clear. */
 async function ht2(c: Ctx) {
   const { pg } = c;
@@ -2637,6 +2664,7 @@ const ITEMS: Item[] = [
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
   { id: 'S2', tier: 1, needs: ['hl'], run: s2 }, // after H7: it restarts the preview too, twice
   { id: 'S3', tier: 1, run: s3 },
+  { id: 'S4', tier: 1, run: s4 },
   ...['P2.old', 'P2.upgrade', 'P2.downgrade'].map((id): Item => ({ id, tier: 1, manual: true, run: (c) => p2Round(c, id) })),
   { id: 'P4-T2', tier: 2, needs: ['claude'], run: p4t2 },
   { id: 'P17-T2', tier: 2, needs: ['claude'], run: p17t2 },

@@ -63,9 +63,11 @@ with defaults, is:
   orchestrator's **Home**: its chat with only the dialogue (tool calls hidden), a status bar of its
   Claude account's agents (those that need you, and counts of the rest), and a "doing now" line while
   it works. Orchestrators aren't listed among the agents. A tap on the counts lists those agents, blocked first,
-  then working, done and idle (a tap on one opens its menu). With two or more configured, a phone's top bar is a switcher between the
-  Homes (`label`s, with their status and what waits on you there; it scrolls sideways when they don't fit), over the
-  Home's status bar. On a PC a rail at the left lists the Homes instead, each with what waits on you there (a count)
+  then working, done and idle (a tap on one opens its menu). A phone's top bar is a switcher between the
+  Homes (`label`s, with their status and what waits on you there, then **+** for one more; it scrolls sideways when
+  they don't fit), over the Home's status bar. With none configured there is still one Home, named `default`, on
+  the default Claude account: a first open of the app shows it, stopped, with a line on what a Home is and
+  **Start**. On a PC a rail at the left lists the Homes instead, each with what waits on you there (a count)
   and its agents' counts (working, done, idle, each shown, a zero dimmed); a click opens the Home. Under them **Other** lists the agents no Home's
   account has, blocked first (a click on one opens its menu, **Open in herdr** first); a phone has their notifications. A Home's top bar is its own: its name and status, then what a phone has at its status bar's right (its
   usage and model, and **⋮**). From 1280px wide a panel at the Home's right lists what needs you there (its
@@ -111,8 +113,8 @@ Some of it can be changed there:
   (**Take out of config…**, only while it is stopped: its directory with its `local.md`, its to-do list and its
   session stay on disk, and the same name added again brings it back).
 - **One more Home:** **+** after the Homes: **Add a Home** at the end of the PC's list of Homes, **+** at the end of
-  the row of Homes at a phone's top (a phone with a single Home has no such row: **Add a Home…** in its **⋮**). Its
-  name can't be changed afterwards: its directory, its to-do list and its session go by it.
+  the row of Homes at a phone's top (the row is there with a single Home too). Its name can't be changed
+  afterwards: its directory, its to-do list and its session go by it.
 - **The PR watch** and **the periodic Claude Code check** (`pr_watch`, `canary`), as switches in Settings, each
   saved at once.
 

@@ -246,3 +246,24 @@ func TestRestartRoute(t *testing.T) {
 		t.Errorf("the file gone, its port with it: %d", status)
 	}
 }
+
+// The app's screens count on there always being a Home: with none configured (no file, no "orchestrators", an
+// empty list, or only entries the bridge can't use) the bridge runs one, named default, on the default account. A
+// first open of the app is that Home, stopped, with its Start; the web's screen for no Home at all (routes.ts's
+// `none`) is for a bridge that sends none, which this one never does.
+func TestNoHomeConfiguredIsTheDefaultOne(t *testing.T) {
+	for _, text := range []string{"", `{}`, `{"orchestrators": []}`, `{"orchestrators": [{"name": "not a name"}, "nor this"]}`} {
+		b, _ := configBridge(t, text)
+		status, body, _ := b.do(t, "GET", "/api/state", b.token, nil)
+		var state ClientState
+		if err := json.Unmarshal([]byte(body), &state); status != 200 || err != nil {
+			t.Fatalf("%q: state: %d %s %v", text, status, body, err)
+		}
+		if len(state.Orchestrators) != 1 || state.Orchestrators[0].Name != "default" || state.Orchestrators[0].PaneID != nil || state.Orchestrators[0].Headless.Status != "stopped" {
+			t.Errorf("%q: the State's Homes: %+v", text, state.Orchestrators)
+		}
+		if v, _ := b.configOf(t); len(v.Orchestrators) != 1 || v.Orchestrators[0].Name != "default" || v.Orchestrators[0].ClaudeConfigDir != "" {
+			t.Errorf("%q: the config's Homes: %+v", text, v.Orchestrators)
+		}
+	}
+}

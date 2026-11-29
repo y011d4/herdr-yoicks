@@ -647,12 +647,13 @@ describe('Home', () => {
     const one = fresh();
     one.orchestrators = [one.orchestrators[0]];
     await fire(() => setAppState(one));
-    assert.equal($('#tb').textContent, 'Personal· ready⚙', 'one Home: no switcher, its title in the topbar');
-    // …so no + after the Homes either: one more is in its ⋮, under its own settings
-    await fire(() => $('#btn-home-menu').click());
-    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Rules…', 'Home settings…', 'Add a Home…']);
-    await fire(() => document.querySelector<HTMLElement>('#hm-add')!.click());
+    // one Home: still the switcher, so + for one more is in sight after it (not in its ⋮)
+    assert.equal($('#tb').textContent, 'Personal+⚙');
+    assert.deepEqual([...container.querySelectorAll<HTMLElement>('#tb .home-switch > *')].map((e) => e.dataset.orch ?? e.id), ['personal', 'btn-home-add']);
+    await fire(() => $('#btn-home-add').click());
     assert.equal(homeSettingsOpen(), '+');
     await fire(closeHomeSettings);
+    await fire(() => $('#btn-home-menu').click());
+    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Rules…', 'Home settings…']);
   });
 });

@@ -60,7 +60,7 @@ export const state: AppState = {
       usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, fable: null, contextPct: 23, at: T0 - 60_000 },
       warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }] } },
     { name: 'side', label: 'side', paneId: null, agents: [], headless: {
-      status: 'stopped', completionSeq: 0, model: '', activeModel: '', models: [], compact: null, rulesStale: false, pending: null, deferred: [], usage: null, warnings: [] },
+      status: 'stopped', completionSeq: 2, model: '', activeModel: '', models: [], compact: null, rulesStale: false, pending: null, deferred: [], usage: null, warnings: [] },
       todos: [todo('4d5e6f', "Run /login in side's pane")] },
   ],
   claudeCheck: { at: T0 - 3_600_000, version: '2.1.322', ok: true, failed: [] },
@@ -188,6 +188,11 @@ export interface Scene { name: string; hash: string; ready: string; token?: fals
 /** `state` with the work Home's question put off (its Answer later): nothing open, so its composer is free. */
 const putOff: AppState = { ...state, orchestrators: state.orchestrators.map((o) => (o.name !== 'work' ? o
   : { ...o, headless: { ...o.headless!, status: 'idle' as const, pending: null, deferred: [o.headless!.pending!] } })) };
+/** A first open of the app: nothing configured, so the bridge's one Home, `default`, which has never run; no agents yet. */
+const firstRun: AppState = { ...state, workspaces: [], purposes: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [],
+  headless: { ...state.orchestrators.find((o) => o.name === 'side')!.headless, completionSeq: 0 } }] };
+/** …and a State with no Home at all (no bridge sends one today: the screen that stands in for a spinner). */
+const noHomes: AppState = { ...firstRun, orchestrators: [] };
 const items = (scope: string) => `document.querySelectorAll(${JSON.stringify(`${scope} #chat-log .chat-item`)}).length > 0`;
 const q = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
 /** the chat item (in the drawer) holding the first `sel` */
@@ -320,6 +325,11 @@ export const scenes: Scene[] = [
     { name: 'home-stopped-text', el: `${q('#btn-home-start')}?.previousElementSibling` },
     { name: 'home-start', el: q('#btn-home-start') },
   ] },
+  // a first open: the one Home there is, never run, says what a Home is; "+" for one more after it (a phone's switcher,
+  // a PC's rail)
+  { name: 'home-first', hash: '#/home/default', state: firstRun, ready: "!!document.querySelector('#screen-home-stopped #home-what')" },
+  // no Home at all: what one is, and Add a Home; Settings in reach
+  { name: 'no-homes', hash: '#/home', state: noHomes, ready: "!!document.querySelector('#screen-no-homes')" },
   { name: 'pane-chat', hash: '#/pane/p5', ready: items('.agent-drawer'), parts: [
     { name: 'drawer-head', el: q('.agent-drawer .agent-drawer-head') },
     { name: 'chat-user', el: item('.chat-user') },

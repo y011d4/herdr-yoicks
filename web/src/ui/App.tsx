@@ -28,7 +28,7 @@ import { WIDE_QUERY } from '../theme.ts';
 import { onWsMessage, wsConnect, wsSendWatch } from '../ws.ts';
 import { AgentDrawer, type Sheet } from './AgentDrawer.tsx';
 import { Modals, confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
-import { closePaneView, homeTopbar, Pane, paneViewOnState, resumePaneView, StoppedHome, stoppedHomeTopbar, suspendPaneView, type AgentActions } from './Pane.tsx';
+import { closePaneView, homeTopbar, NoHomes, noHomesTopbar, Pane, paneViewOnState, resumePaneView, StoppedHome, stoppedHomeTopbar, suspendPaneView, type AgentActions } from './Pane.tsx';
 import { HomeSettingsSheet } from './HomeSettings.tsx';
 import { onRulesReload, RulesSheet } from './Rules.tsx';
 import { Settings } from './Settings.tsx';
@@ -44,6 +44,8 @@ export interface Topbar { title?: ReactNode; left?: ReactNode; right?: ReactNode
 // The topbar before anything is routed (as index.html paints it) and while a Home waits for
 // the first State.
 const BARE: Topbar = { title: 'Yoicks' };
+// the screen for a State with no Home (one element: shown once, however many States re-route onto it)
+const NO_HOMES = <NoHomes />;
 
 // hash: the route it shows (null: none, the token screen or a Home waiting for a State)
 interface Shown { kind: View['screen']; node: ReactNode; topbar?: Topbar; key: number; hash: string | null }
@@ -359,6 +361,11 @@ function handleRoute(e?: Event): void {
     // can't resolve the orchestrator yet — the first state re-routes (onStateUpdate)
     routeRendered = false;
     show('loading', <Center flex={1}><Loader size={20} /></Center>, BARE);
+  } else if (route.kind === 'none') {
+    // no Home to open: what one is, and Add a Home (Settings in reach). Each State re-routes, as while loading: the
+    // first Home there is (added, then taken up by the bridge's restart) opens
+    routeRendered = false;
+    if (shown.node !== NO_HOMES) show('loading', NO_HOMES, noHomesTopbar());
   } else if (route.kind === 'home') {
     showHome(route.name, route.paneId, location.hash);
   }
