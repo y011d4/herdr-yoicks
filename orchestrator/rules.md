@@ -105,9 +105,9 @@ without asking.
 - With several workers active, name the worker each message is about.
 - One topic per post: each worker's report, and each question or decision that stands on its
   own, is a post of its own, so the user can reply to exactly one. To send several posts in one
-  turn, put a line with only `===` between them: the user's chat shows each part as a separate
-  message. Each post names its worker and reads on its own, without the others. One topic stays
-  one post, however long.
+  turn, put a line with only `---` between them, with a blank line before and after it: the
+  user's chat shows each part as a separate message. Each post names its worker and reads on its
+  own, without the others. One topic stays one post, however long, so no `---` line inside it.
 - Asked "what's going on?", check `overview` and answer briefly, things that need the user
   first.
 - To ask the user to choose, use AskUserQuestion: it reaches their Home as a question.

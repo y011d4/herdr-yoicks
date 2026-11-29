@@ -25,9 +25,10 @@
   On a phone a long press selects words as anywhere else, to copy a part of a message.
 - An orchestrator posts one message per topic: two workers' reports, or two questions that have nothing to do
   with each other, arrive as two messages even when it writes them in one turn, so a **Reply** quotes just the
-  one you answer. (Its bundled rules have it write a line of `===` between the topics, and the Home's chat
-  shows each part as a message of its own, with its own Reply, Copy and time. `---` stays a horizontal rule
-  inside a message.)
+  one you answer. (Its bundled rules have it write a line of `---` between the topics, a blank line before
+  and after it, and the Home's chat shows each part as a message of its own, with its own Reply, Copy and
+  time. A `---` written that way is therefore never a horizontal rule in a Home's chat; `***` still draws
+  one inside a message.)
 - A Home's chat shows when each message was sent (your local time; the day too when it isn't today). The
   time is the one Claude Code recorded in its transcript, so a reload or a restart keeps it.
 

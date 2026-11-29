@@ -269,21 +269,23 @@ describe('conversationItems / latestActivity (home chat)', () => {
     assert.deepEqual(conversationItems(items).map((i) => (i as { text: string }).text), ['fix it', 'done!']);
   });
 
-  it("shows an orchestrator's message of several posts (a `===` line between them) as that many, each with its own quote", () => {
+  it("shows an orchestrator's message of several posts (a `---` line between them) as that many, each with its own quote", () => {
     const at = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: 5 });
-    const posts = conversationItems([at('**w-a**: PR #1 is open.\n\n===\n\n**w-b**: which base?\n====  \n\n\n===\n')]);
+    const posts = conversationItems([at('**w-a**: PR #1 is open.\n\n---\n\n**w-b**: which base?\n\n-----  \n\n\n---\n')]);
     assert.deepEqual(posts, [at('**w-a**: PR #1 is open.'), at('**w-b**: which base?')]); // each keeps the time; an empty post is none
     assert.deepEqual(posts.map((p) => quoteLine('you', (p as { text: string }).text)),
       ['> Replying to your message: w-a: PR #1 is open.', '> Replying to your message: w-b: which base?']);
-    // not Markdown's rule, nor a line with more on it, nor one in a code block, and the message stays as it was sent
-    for (const whole of ['a\n\n---\n\nb', 'a\n***\nb', 'a === b\n=== b\n> ===', 'a\n```\n===\n```\nb', ' padded \n']) {
+    // never cut, the message as it was sent: Markdown's other rules, a heading's underline, a `---` with text right
+    // after it, front matter, one in a quote, a table, a list or a code block (fenced, indented), a line with more on it
+    for (const whole of ['a\n\n***\n\nb', 'a\n\n___\n\nb', 'a\n\n- - -\n\nb', 'a\n\n===\n\nb', 'Title\n---\n\nb', 'a\n\n---\nb', '---\ntitle: x\n---\n\nbody',
+      'a\n\n> ---\n\nb', '| a |\n|---|\n| b |', '- a\n\n    ---\n\n- b', 'a\n```\n\n---\n\n```\nb', 'a -- b\n\n--- b\n\nc', ' padded \n']) {
       const one = at(whole);
       assert.ok(conversationItems([one])[0] === one, whole);
     }
-    assert.deepEqual(splitPosts('a\n```\n===\n```\n===\nb'), ['a\n```\n===\n```', 'b']);
-    assert.deepEqual(splitPosts('===\n ===\n'), []);
+    assert.deepEqual(splitPosts('a\n```\n\n---\n\n```\n\n---\n\nb'), ['a\n```\n\n---\n\n```', 'b']);
+    assert.deepEqual(splitPosts('---\n\n ---\n'), []);
     // the user's own message is never cut
-    assert.deepEqual(conversationItems([u('a\n===\nb')]).map((i) => (i as { text: string }).text), ['a\n===\nb']);
+    assert.deepEqual(conversationItems([u('a\n\n---\n\nb')]).map((i) => (i as { text: string }).text), ['a\n\n---\n\nb']);
   });
 
   it("keeps a question (AskUserQuestion) and shows its answer as the user's, across appends", () => {

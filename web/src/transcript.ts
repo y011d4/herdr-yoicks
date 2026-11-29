@@ -326,9 +326,12 @@ function toolNotice(call: ToolUse, text: string): string {
   return `[yoicks] sent to ${name}: ${task.length > TASK_SHOWN ? `${task.slice(0, TASK_SHOWN).join('').trimEnd()}…` : first}`;
 }
 
-// a line of `===` alone (three or more): where an orchestrator's message ends one post and begins the next
-// (orchestrator/rules.md tells it so). Not Markdown's rule (`---`, `***`, `___`), which stays a rule in its post.
-const POST_BREAK = /^ {0,3}={3,}[ \t]*$/;
+// a line of `---` alone (three or more) with a blank line (or the message's end) on both sides: where an orchestrator's
+// message ends one post and begins the next (orchestrator/rules.md tells it so, and it is what a model writes between
+// topics anyway). Markdown's rule there, so where nothing cuts (a pane's chat, an older build) it reads as one. With
+// text right over it, it is a heading's underline (or front matter's end), and stays; `***` and `___` stay rules too.
+const POST_BREAK = /^ {0,3}-{3,}[ \t]*$/;
+const blank = (line: string | undefined): boolean => !line?.trim();
 
 /**
  * An orchestrator's message as its posts: one per topic, each its own message in the Home's chat (its own Reply,
@@ -338,8 +341,9 @@ const POST_BREAK = /^ {0,3}={3,}[ \t]*$/;
 export function splitPosts(text: string): string[] {
   const posts: string[][] = [[]];
   let fenced = false; // as renderMarkdown reads them: every ``` opens or closes a block
-  for (const line of text.split('\n')) {
-    if (!fenced && POST_BREAK.test(line)) posts.push([]);
+  const lines = text.split('\n');
+  for (const [i, line] of lines.entries()) {
+    if (!fenced && POST_BREAK.test(line) && blank(lines[i - 1]) && blank(lines[i + 1])) posts.push([]);
     else posts.at(-1)!.push(line);
     if (line.split('```').length % 2 === 0) fenced = !fenced;
   }
