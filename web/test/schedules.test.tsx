@@ -80,7 +80,7 @@ const running = (on: boolean): AppState => {
 let container: HTMLElement;
 let unmount: () => Promise<void>;
 const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => container.querySelector<T>(sel)!;
-const ed = (sel: string) => $(`[data-schedule-editor] ${sel}`);
+const ed = <T extends HTMLElement = HTMLElement>(sel: string) => $<T>(`[data-schedule-editor] ${sel}`);
 const field = <T extends HTMLElement = HTMLInputElement>(name: string) => ed(`[data-field=${name}]`) as T;
 const tap = (sel: string) => fire(() => $(sel).click());
 const type = (el: HTMLInputElement | HTMLTextAreaElement, text: string): Promise<void> => fire(() => {
@@ -164,7 +164,7 @@ describe('a Home’s schedules', () => {
   });
 
   it('a schedule’s editor has its fields; Save sends it in its place, the others as they were, and says it was saved', async () => {
-    await open();
+    await open(withList((l) => l.slice(0, 2)));
     await tap('[data-schedule=reviews] [data-action=schedule-open]');
     assert.equal(field('label').value, 'Review requests');
     assert.equal(field('every').value, '5');
@@ -180,17 +180,51 @@ describe('a Home’s schedules', () => {
     await tap('[data-day=sat]');
     await tap('[data-day=sun]');
     await tap('[data-action=schedule-save]');
-    const want = list();
+    const want = list().slice(0, 2);
     want[1] = { ...want[1], label: 'PRs to review', days: ['mon', 'tue', 'wed', 'thu', 'fri'] };
     assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { home: 'personal', list: want } }]);
+    assert.ok(ed<HTMLFieldSetElement>('fieldset').disabled, 'nothing is typed while it saves: the file read after it fills the fields');
     await answer('PATCH /api/config', saved);
-    await answer('GET /api/config', withList((l) => [l[0], { ...l[1], label: 'PRs to review', days: ['mon', 'tue', 'wed', 'thu', 'fri'] }, l[2]]));
-    assert.equal(field('label').value, 'PRs to review', 'filled again from the file');
+    // the file as the bridge wrote it: a new rev, and its own words (here, another label)
+    const after = withList((l) => [l[0], { ...l[1], label: 'PRs to review.', days: ['mon', 'tue', 'wed', 'thu', 'fri'] }]);
+    after.rev = 'r2';
+    await answer('GET /api/config', after);
+    assert.equal(field('label').value, 'PRs to review.', 'filled again from the file');
+    assert.equal(ed<HTMLFieldSetElement>('fieldset').disabled, false);
     assert.equal(text('[data-field=saved]'), 'Saved.');
     await type(field('label'), 'More');
     assert.equal(text('[data-field=saved]'), null, 'until something is typed');
     await tap('[data-action=schedule-back]');
-    assert.equal(text('[data-schedule=reviews] [data-action=schedule-open] p'), 'PRs to review');
+    assert.equal(text('[data-schedule=reviews] [data-action=schedule-open] p'), 'PRs to review.');
+    await tap('[data-schedule=reviews] [data-action=schedule-open]');
+    await tap('[data-action=schedule-save]');
+    assert.equal(patches()[1].baseRev, 'r2', 'the next save over the file as read');
+  });
+
+  it('two schedules of one id (the bridge flags the second) are two rows: each opens itself, and Delete… takes out that one', async () => {
+    await open(withList((l) => [l[0], { ...l[0], label: 'Copy', problem: 'id: digest is there twice' }]));
+    await tap('[data-schedule=digest]:nth-child(2) [data-action=schedule-open]');
+    assert.equal(field('label').value, 'Copy');
+    assert.match(text('[data-field=problem]')!, /is there twice/);
+    await tap('[data-action=schedule-delete]');
+    await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
+    assert.deepEqual(patches()[0].schedules.list, [list()[0]], 'the first stays');
+  });
+
+  it('the name and the instruction are counted in characters, as the bridge counts them', async () => {
+    await open(withList(() => []));
+    await tap('[data-action=schedule-add]');
+    await type(field('at'), '09:00');
+    await type(field('label'), '😀'.repeat(41));
+    await type(field<HTMLTextAreaElement>('prompt'), '😀'.repeat(1001));
+    await tap('[data-action=schedule-save]');
+    assert.equal(patches().length, 0);
+    assert.match(text('[data-schedule-editor]')!, /At most 40 characters/);
+    assert.match(text('[data-schedule-editor]')!, /At most 1000 characters/);
+    await type(field('label'), '😀'.repeat(40));
+    await type(field<HTMLTextAreaElement>('prompt'), '😀'.repeat(1000));
+    await tap('[data-action=schedule-save]');
+    assert.equal(patches().length, 1, 'at the limits: 40 and 1000 characters, twice as many UTF-16 units');
   });
 
   it('a new one: what is missing is said under its field before anything is sent; Add appends it', async () => {
@@ -263,6 +297,9 @@ describe('a Home’s schedules', () => {
     await fire(() => run.click());
     await answer('POST /api/orchestrators/personal/schedules/digest/run', fail('pending', "its last run's wake-up is on its way to the Home: try again once it got it"), 409);
     assert.equal(text('[data-field=run-result]'), "⚠ its last run's wake-up is on its way to the Home: try again once it got it");
+    await fire(() => run.click()); // turned off or deleted on another device while its check ran: no result
+    await answer('POST /api/orchestrators/personal/schedules/digest/run', { ok: true, result: null });
+    assert.equal(text('[data-field=run-result]'), '⚠ it was turned off or deleted meanwhile');
     assert.equal(patches().length, 0);
     await tap('[data-action=schedule-back]');
     await tap('[data-schedule=old] [data-action=schedule-open]');

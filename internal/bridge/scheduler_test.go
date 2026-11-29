@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -560,6 +561,25 @@ func TestSchedulesPatch(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(file); strings.Contains(string(got), "schedules") {
 		t.Errorf("%s", got)
+	}
+}
+
+// The app sends a Home's whole list with each save (a switch too): ten schedules at every limit fit in one PATCH.
+func TestSchedulesPatchLargestList(t *testing.T) {
+	b, _ := configBridge(t, `{"orchestrators": [{"name": "personal"}]}`)
+	v, _ := b.configOf(t)
+	list := make([]ScheduleFields, maxSchedules)
+	for i := range list {
+		list[i] = ScheduleFields{ID: fmt.Sprintf("s%d", i), Label: strings.Repeat("😀", maxScheduleLabel), Enabled: true, Every: 5,
+			Days: []string{"mon", "tue"}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo", WakeOn: "new_lines",
+			Command: strings.Repeat(`"`, maxScheduleCommand), Prompt: strings.Repeat("😀", maxSchedulePrompt)}
+	}
+	body, _ := json.Marshal(map[string]any{"baseRev": v.Rev, "schedules": SchedulesEdit{Home: "personal", List: list}})
+	if len(body) <= bodyLimit {
+		t.Fatalf("only %d bytes", len(body))
+	}
+	if status, out := b.patchConfig(t, string(body)); status != 200 {
+		t.Fatalf("%d bytes: %d %s", len(body), status, out)
 	}
 }
 

@@ -82,7 +82,9 @@ function Schedules({ name }: { name: string }) {
     setRefill(false);
     setBase(config);
   }, [config]);
-  const [editing, setEditing] = useState<string | null>(null); // the id on edit (a new one isn't in the file yet), or null: the list
+  // the one on edit, by its id and the place of its row (two of one id, which the bridge flags, are two rows; a new one, -1,
+  // isn't in the file yet), or null: the list
+  const [editing, setEditing] = useState<{ id: string; at: number } | null>(null);
   const [saved, setSaved] = useState(false);
   const [listError, setListError] = useState('');
   const top = useRef<HTMLDivElement>(null);
@@ -110,12 +112,12 @@ function Schedules({ name }: { name: string }) {
     if (failed) setListError(failed.text);
   };
 
-  const at = editing === null ? -1 : list.findIndex((c) => c.id === editing);
+  const at = editing === null ? -1 : list[editing.at]?.id === editing.id ? editing.at : list.findIndex((c) => c.id === editing.id);
   return (
     <div id="screen-schedules" ref={top} className="px-4 pt-4 pb-[calc(var(--safe-bottom)+16px)]" onInput={() => setSaved(false)}>
       {editing !== null ? (
-        <ScheduleEditor key={`${editing} ${base.rev}`} s={at < 0 ? blank(editing) : fieldsOf(list[at])} problem={list[at]?.problem ?? ''} isNew={at < 0}
-          home={name} timezone={base.timezone} view={view(editing)} now={now} running={!!o?.paneId} locked={locked} saved={saved}
+        <ScheduleEditor key={`${editing.id} ${base.rev}`} s={at < 0 ? blank(editing.id) : fieldsOf(list[at])} problem={list[at]?.problem ?? ''} isNew={at < 0}
+          home={name} timezone={base.timezone} view={view(editing.id)} now={now} running={!!o?.paneId} locked={locked} saved={saved}
           back={() => { setSaved(false); setEditing(null); }}
           onSave={(f) => (at < 0 ? saveList([...list.map(fieldsOf), f], list.length) : saveList(list.map((c, i) => (i === at ? f : fieldsOf(c))), at))}
           onDelete={async () => {
@@ -127,11 +129,11 @@ function Schedules({ name }: { name: string }) {
         <>
           <Paper className="settings-section overflow-hidden" withBorder radius={10} bg="dark.7" mb={12} data-schedules>
             {!list.length && <Text fz={13} c="dimmed" px={16} py={14} data-field="none">None yet. A schedule wakes this Home at set times, or when a check it runs finds something new.</Text>}
-            {list.map((c) => {
+            {list.map((c, i) => {
               const st = statusText(c, view(c.id), now);
               return (
-                <Group key={c.id} gap={12} wrap="nowrap" className="min-h-11 border-b border-(--color-border) px-4 py-3 last:border-b-0" data-schedule={c.id}>
-                  <UnstyledButton flex={1} miw={0} onClick={() => { setSaved(false); setListError(''); setEditing(c.id); }} data-action="schedule-open">
+                <Group key={`${i} ${c.id}`} gap={12} wrap="nowrap" className="min-h-11 border-b border-(--color-border) px-4 py-3 last:border-b-0" data-schedule={c.id}>
+                  <UnstyledButton flex={1} miw={0} onClick={() => { setSaved(false); setListError(''); setEditing({ id: c.id, at: i }); }} data-action="schedule-open">
                     <Text fz={15} truncate>{title(c)}</Text>
                     <Text fz={12} c="dimmed" truncate data-field="when">{whenText(c)}</Text>
                     <Text fz={12} c={st.failed ? 'blocked' : 'dimmed'} lineClamp={2} data-field="status" data-failed={st.failed ? '' : undefined}>{st.failed ? `⚠ ${st.text}` : st.text}</Text>
@@ -144,11 +146,11 @@ function Schedules({ name }: { name: string }) {
           </Paper>
           {listError && <Text c="blocked" fz={13} mb={10} px={4} data-field="error">{listError}</Text>}
           <Button variant="default" h={36} px={12} fz={13} mb={16} disabled={locked || list.length >= MAX_SCHEDULES}
-            onClick={() => { setSaved(false); setListError(''); setEditing(newScheduleId()); }} data-action="schedule-add">
+            onClick={() => { setSaved(false); setListError(''); setEditing({ id: newScheduleId(), at: -1 }); }} data-action="schedule-add">
             {list.length >= MAX_SCHEDULES ? `At most ${MAX_SCHEDULES} per Home` : '+ Add a schedule'}
           </Button>
           <Text {...note} fz={12} id="schedules-note">
-            {config.problem || `Times are the PC's (${base.timezone}) unless a schedule has its own. A Home that isn't running is never started: what is due waits for its Start. Saved in config.json on the PC, for every device, and taken up within a minute.`}
+            {config.problem || `Times are the PC's (${base.timezone}) unless a schedule has its own. A Home that isn't running is never started: one at a time waits for its Start (12 hours at most), one every so many minutes goes on to its next time. Saved in config.json on the PC, for every device, and taken up within a minute.`}
           </Text>
         </>
       )}
@@ -195,7 +197,8 @@ function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running,
       every: mode === 'every' && !(Number.isInteger(f.every) && f.every >= 1 && f.every <= 1440) ? '1 to 1440 minutes' : '',
       between: f.between && (!f.between[0] || !f.between[1] || f.between[0] === f.between[1]) ? 'Two different times' : '',
       days: days.length ? '' : 'At least one day',
-      prompt: f.prompt ? '' : 'What the Home is to do',
+      prompt: !f.prompt ? 'What the Home is to do' : [...f.prompt].length > MAX_PROMPT ? `At most ${MAX_PROMPT} characters` : '',
+      label: [...f.label].length > MAX_LABEL ? `At most ${MAX_LABEL} characters` : '',
     };
     setErrors(found);
     if (Object.values(found).some(Boolean)) return;
@@ -217,7 +220,7 @@ function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running,
     setRun({ busy: true });
     try {
       const r = await apiPost<{ ok: true; result: ScheduleResult }>(`/api/orchestrators/${encodeURIComponent(home)}/schedules/${encodeURIComponent(s.id)}/run`);
-      setRun({ result: r.result });
+      setRun(r.result ? { result: r.result } : { error: 'it was turned off or deleted meanwhile' });
     } catch (err) {
       setRun({ error: (err as Error).message });
     }
@@ -233,11 +236,12 @@ function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running,
     <div data-schedule-editor={s.id} onInput={() => setDirty(true)}>
       <Button variant="subtle" color="gray" h={32} px={6} mb={8} fz={13} onClick={back} data-action="schedule-back">← All schedules</Button>
       <Section title={isNew ? 'New schedule' : 'Schedule'}>
-        <div className="px-4 py-3">
+        {/* nothing typed or picked while a save or a delete is on its way: the file read after it fills the fields again */}
+        <fieldset disabled={off} className="m-0 min-w-0 border-0 px-4 py-3">
           {problem && <Text fz={13} c="blocked" mb={10} data-field="problem">{`It doesn’t run: ${problem}`}</Text>}
           {st && !problem && <Text fz={13} c={st.failed ? 'blocked' : 'dimmed'} mb={12} data-field="last">{st.failed ? `⚠ ${st.text}` : st.text}</Text>}
           <TextInput ref={label} label="Name" description={`Its title in the app and in the Home’s message (${isNew ? 'optional' : `empty: its id, ${s.id}`})`} defaultValue={s.label}
-            maxLength={MAX_LABEL} error={err('label')} data-field="label" {...field} />
+            error={err('label')} data-field="label" {...field} />
 
           <Text fz={14} fw={500} mb={4}>When</Text>
           <SegmentedControl fullWidth mb={10} value={mode} onChange={pick((v: string) => setMode(v as 'at' | 'every'))} data-field="mode"
@@ -281,7 +285,7 @@ function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running,
             {errors.wake_on && <Text fz={12} c="blocked" mb={12}>{errors.wake_on}</Text>}
           </>}
           <Textarea ref={prompt} label="Instruction" description="What the Home is to do, in your words (with a check, what it found comes with it)" rows={4} defaultValue={s.prompt}
-            maxLength={MAX_PROMPT} error={err('prompt')} data-field="prompt" {...field} autoCapitalize="sentences" autoCorrect="on" spellCheck />
+            error={err('prompt')} data-field="prompt" {...field} autoCapitalize="sentences" autoCorrect="on" spellCheck />
 
           {errors.save && <Text c="blocked" fz={13} mb={10} data-field="error">{errors.save}</Text>}
           <Group gap={12}>
@@ -304,7 +308,7 @@ function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running,
               <Button variant="default" h={36} px={12} fz={13} mt={14} c="blocked" disabled={off} onClick={() => { void remove(); }} data-action="schedule-delete">Delete…</Button>
             </div>
           )}
-        </div>
+        </fieldset>
       </Section>
     </div>
   );

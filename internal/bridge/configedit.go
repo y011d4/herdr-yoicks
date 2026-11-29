@@ -577,9 +577,14 @@ type configSaved struct {
 	RestartNeeded []string `json:"restartNeeded"`
 }
 
-// configPatch is PATCH /api/config {baseRev, prWatch?, canary?, publicUrl?, orchestrators?, launchProfiles?}.
+// configBodyLimit is PATCH /api/config's: past bodyLimit, as a Home's schedules alone, all of them each time, can be
+// (10 of a 1000-character instruction, 4 bytes a character, and a 2000-byte command whose quotes JSON escapes: ~85 KB;
+// three times that with every character written as \u escapes).
+const configBodyLimit = 256 * 1024
+
+// configPatch is PATCH /api/config {baseRev, prWatch?, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}.
 func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
-	data := readBodyRaw(w, r)
+	data := readBodyBytes(w, r, configBodyLimit)
 	if data == nil {
 		return
 	}
