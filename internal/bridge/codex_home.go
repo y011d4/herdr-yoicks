@@ -16,7 +16,6 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
-	"strconv"
 )
 
 // codexHomeDir is the dir a CODEX_HOME value names: unset, Codex's default, <home>/.codex
@@ -41,22 +40,16 @@ func ownCodexHome() string {
 }
 
 // paneHomes is a pane's account (paneAccount) and the Codex home its agent runs on, from
-// one look at its foreground process. The Codex home is "" when it can't be told.
+// one look at its foreground process. The Codex home is "" when it can't be told: no HOME to
+// have the default in, or a relative CODEX_HOME (Codex takes that from the cwd it started in,
+// through whatever symlinks: not ours to guess).
 func paneHomes(rpc Rpc, paneID string) (account, codexHome string, err error) {
 	fg, shell, err := paneProcessInfo(rpc, paneID)
 	if err != nil || fg == 0 || fg == shell {
 		return "", "", err
 	}
 	env := pidEnv(fg, "CODEX_HOME", "HOME")
-	set := env["CODEX_HOME"]
-	if set != "" && !filepath.IsAbs(set) { // Codex takes a relative one from its cwd
-		cwd, err := os.Readlink("/proc/" + strconv.Itoa(fg) + "/cwd")
-		if err != nil {
-			return projectsRootForPid(fg), "", nil
-		}
-		set = filepath.Join(cwd, set)
-	}
-	if set != "" || env["HOME"] != "" {
+	if set := env["CODEX_HOME"]; set != "" && filepath.IsAbs(set) || set == "" && env["HOME"] != "" {
 		codexHome = codexHomeDir(set, env["HOME"])
 	}
 	return projectsRootForPid(fg), codexHome, nil
@@ -97,8 +90,8 @@ func codexHomeFor(own string, defaultAccount bool, place, set string, read, work
 }
 
 // withCodexHome makes a Clear's replacement start on the Codex home the old agent ran on,
-// as envFor keeps its Claude account: *home (which envFor reads from the old pane; "":
-// unknown) joins its env as CODEX_HOME unless it is Codex's default, which stays unset. A
+// as envFor keeps its Claude account: *home (which envFor reads from the old pane; "": not
+// read) joins its env as CODEX_HOME unless it is Codex's default, which stays unset. A
 // CODEX_HOME envFor sets itself stays.
 func withCodexHome(home *string, envFor func(oldPaneID string) (map[string]string, error)) func(string) (map[string]string, error) {
 	return func(oldPaneID string) (map[string]string, error) {

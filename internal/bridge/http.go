@@ -1352,8 +1352,8 @@ func (s *server) agentRoute(w http.ResponseWriter, r *http.Request, target, acti
 // clearAgentRoute launches a fresh replacement (same profile + cwd) and closes the old
 // pane. The pane id changes: the client re-follows the new pane.
 //
-// The replacement keeps the old agent's Claude account, which a plain new pane
-// wouldn't have. Accounts are read from /proc (Linux): unknown, the clear is refused;
+// The replacement keeps the old agent's Claude account and Codex home, which a plain new
+// pane wouldn't have. Both are read from /proc (Linux): unknown, the clear is refused;
 // not what came up, the old agent is kept. An orchestrator with a configured env
 // restarts with it, so it keeps its account without /proc (macOS) too; other agents
 // there go on as before this check existed.
@@ -1370,8 +1370,8 @@ func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 		EnvFor: withCodexHome(&codexHome, func(oldPaneID string) (map[string]string, error) {
 			if readable {
 				account, codexHome, _ = paneHomes(s.rpc, oldPaneID)
-				if account == "" {
-					return nil, &LifecycleError{Status: 409, Code: "account_unknown", Message: "can't tell this agent's Claude account, so it was left as is"}
+				if account == "" || codexHome == "" {
+					return nil, &LifecycleError{Status: 409, Code: "account_unknown", Message: "can't tell this agent's Claude account or Codex home, so it was left as is"}
 				}
 			}
 			if st := s.client.State(); st != nil {
