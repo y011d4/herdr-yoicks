@@ -21,7 +21,8 @@
   `{ at (ms), version, ok, failed: [items] }`、一度も実行されていなければ `null`)、`purposes` (`{ <paneId>: <one line> }`、
   `null` にはなりません。各ワーカーの目的で、orchestrator の `agent_start` か `agent_prompt` が渡したものです。
   アプリはエージェントの名前の下に表示し、エージェントがいなくなると消えます)、`version` (このブリッジのリリース。ソースからのビルドでは `dev`。
-  Settings の App version に出ます) も返します。各エージェントの `completionSeq` は herdr の
+  Settings の App version に出ます)、`configStale` (`config.json` のキーのうち、ファイルの値がブリッジの動いている値と違うもの。
+  ブリッジはファイルを起動時に読みます。毎分と、`GET /api/config` のたびに確かめます。無ければ `[]`) も返します。各エージェントの `completionSeq` は herdr の
   `completion_seq` (その idle/done のステータスがどの完了のものか。取得するまでは `null`)、
   `stateChangeSeq` は herdr の `state_change_seq` (herdr でのステータス変化の順序で、アプリはこの順に並べます。
   取得するまでは `null`)、`herdrName` は herdr でのそのエージェントの名前 (`agent.start` で付けた名前で、
@@ -75,6 +76,18 @@
   その場で compact します (Claude Code の `/compact`。focus は 1 行にまとめ、2000 バイトまで)。セッションは要約から続き、
   `headless.compact` がその経過を示します。ターンの合間だけです。ターンの実行中や質問を待っている間は 409 `busy`、止まっているときは
   409 `not_running` を返します。完了としては数えません。
+- `GET /api/config` — Settings のために、`config.json` の内容を返します: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
+  portFrom }, publicUrl, notifyUrl, prWatch, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
+  problem }], launchProfiles: [{ name, argv, builtin }] }`。値はファイルのもので、動いているブリッジのものではありません。
+  `restartNeeded` (State の `configStale`) が、両者の違うキーです。`listen` はブリッジがいま待ち受けているアドレスで、
+  それぞれ `env`、`config`、`default` のどれから来たかが付きます。ブリッジの外に出ないものが 2 つあります。`notify_url`
+  (`notifyUrl` は `null` か `{ origin }` で、スキームとホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値
+  (`otherEnv` は名前だけ) です。`problem` はアプリからファイルを編集できない理由 (編集できれば `""`)、
+  orchestrator の `problem` は Start が断ることや、おかしく見えることです。
+- `POST /api/bridge/restart` — ブリッジは stop のときと同じように終わり (orchestrator は止まり、あとで再開します)、
+  同じプロセスで自分をもう一度起動して `config.json` を読みます。応答が先に返ります。ファイルが JSON のオブジェクトで
+  なければ 409 `config_unreadable` (ブリッジは既定値で起動してしまいます)、ファイルが `host` か `port` を変えていれば
+  409 `listen_changed`、バイナリが無くなっていれば 409 `no_binary` です。
 - `POST /api/orchestrators/:name/reload` — 動いている orchestrator を同じセッションで起動し直し、規則 (`local.md`) を
   今の内容で読ませます。会話と、追っているワーカーはそのまま続きます。ターンの合間だけです。ターンの実行中や質問を待っている間は 409 `busy`
   です。最後の出力から 0.5 秒以内に頼まれたときは、先にその残りを待ちます (ターンの後ろで待っていたメッセージは、そのターンが終わった瞬間に始まるためです)。

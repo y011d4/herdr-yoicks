@@ -89,8 +89,19 @@ with defaults, is:
 For which behaviors are built in and which come from this file, an orchestrator's files or tools
 outside yoicks, see [What yoicks does vs. what you configure](./built-in-vs-configured).
 
-**Applying changes:** the config is read once at startup, so restart the bridge
-after editing — `herdr plugin action invoke y011d4.yoicks.stop`, then `…start`.
+**Applying changes:** the bridge reads the config once, at its start, so it has to restart after an edit
+(`public_url` and `canary` are read each time they are used, and need none). Within a minute of the edit,
+**Settings** in the app says which keys it hasn't taken up yet, and **Restart the bridge…** there restarts it:
+the Homes that run are stopped and resumed on their sessions (a turn in progress is cut short, and its Home is
+told), and the app reconnects in a few seconds. At the PC it is `herdr plugin action invoke y011d4.yoicks.stop`,
+then `…start`. The app's restart is refused where it couldn't follow it or the bridge couldn't come back: a
+`config.json` that isn't a JSON object, and a changed `host` or `port` (the phone's way in goes through the
+old one): restart those at the PC.
+
+**In the app:** Settings shows what `config.json` says: the Homes with their account directories, the PR watch,
+the periodic check, the public URL, what the bridge listens on and the launch profiles. It never shows
+`notify_url` (an ntfy topic's address is a secret: only where it goes) nor the value of an `env` variable other
+than `CLAUDE_CONFIG_DIR` and `CODEX_HOME` (only its name).
 
 **Environment overrides:** `HERDR_YOICKS_HOST` and `HERDR_YOICKS_PORT` take
 precedence over `config.json` for `host`/`port` (`public_url` and `notify_url` are

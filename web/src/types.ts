@@ -81,6 +81,44 @@ export interface AppState {
   purposes: Record<string, string>;
   /** this bridge's release ('dev' for a source build) */
   version: string;
+  /** the config.json keys whose value in the file isn't the one the bridge runs on (it reads the file at its start):
+   *  POST /api/bridge/restart takes them up. [] = none */
+  configStale: string[];
+}
+
+/** GET /api/config: what config.json says (not what the bridge runs on: `restartNeeded` names the keys where the two
+ *  differ), with what must not leave the bridge masked. */
+export interface ConfigResponse {
+  /** config.json's rev ('' = no file) */
+  rev: string;
+  /** why the app can't edit the file ('' = it can) */
+  problem: string;
+  restartNeeded: string[];
+  /** what the bridge listens on now, and where each came from */
+  listen: { host: string; port: number; hostFrom: ConfigFrom; portFrom: ConfigFrom };
+  /** '' = none (the connect QR then finds Tailscale by itself) */
+  publicUrl: string;
+  /** null = none; never the URL (an ntfy topic is a secret): where it goes ('' when it doesn't parse) */
+  notifyUrl: { origin: string } | null;
+  prWatch: boolean;
+  canary: boolean;
+  orchestrators: ConfigHome[];
+  launchProfiles: { name: string; argv: string[]; builtin: boolean }[];
+}
+
+export type ConfigFrom = 'env' | 'config' | 'default';
+
+/** An entry of config.json's orchestrators, as the bridge reads it. */
+export interface ConfigHome {
+  name: string;
+  label: string;
+  /** its env's two paths ('' = unset: the default account, no Codex home) */
+  claudeConfigDir: string;
+  codexHome: string;
+  /** its env's other names (their values stay in the file) */
+  otherEnv: string[];
+  /** what its Start would refuse, or what looks wrong ('' = nothing) */
+  problem: string;
 }
 
 export interface ClaudeCheck {

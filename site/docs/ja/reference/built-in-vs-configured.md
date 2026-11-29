@@ -28,7 +28,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 ```
 
 設定のディレクトリは `herdr plugin config-dir y011d4.yoicks` で表示できます。
-[`config.json`](./config) を編集したらブリッジを再起動します。
+[`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。
 リンクしたプラグインは、代わりに[そのチェックアウト](#checkout)の `bin/yoicks` を動かします。
 
 ### orchestrator のディレクトリ {#orchestrator-dirs}

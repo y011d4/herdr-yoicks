@@ -28,7 +28,7 @@ herdr's plugin commands the state dir is `$HERDR_PLUGIN_STATE_DIR` and the confi
 ```
 
 `herdr plugin config-dir y011d4.yoicks` prints the config dir. Restart the bridge after editing
-[`config.json`](./config). A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
+[`config.json`](./config): Settings in the app says which keys wait for it, and can restart it. A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
 
 ### The orchestrators' directories {#orchestrator-dirs}
 

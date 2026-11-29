@@ -483,18 +483,26 @@ class Page {
   }
   /** Center of the element `el` (a JS expression) after scrolling it into view, once it has stopped moving (5
    *  frames alike): an opening sheet or drawer slides it in (Mantine's transitions, far longer under CPU load),
-   *  and a point taken on the way lands on whatever is there by the time of the tap (P16.toggle, under load). */
+   *  and a point taken on the way lands on whatever is there by the time of the tap (P16.toggle, under load). What
+   *  stopped out of view is scrolled into view once more: content that came in above it meanwhile (Settings' config,
+   *  read after the sheet opens) pushed it down, and a tap there would land on nothing (P13.signout). */
   async at(el: string): Promise<{ x: number; y: number }> {
-    const r = await this.ev(`(async () => { const e = ${el}; if (!e) return null; e.scrollIntoView({ block: 'center' });
+    const r = await this.ev(`(async () => { const e = ${el}; if (!e) return null;
       const tick = () => new Promise((f) => (document.hidden ? setTimeout(f, 50) : requestAnimationFrame(() => f())));
-      let last = '', still = 0;
-      for (let i = 0; i < 300 && still < 5; i++) {
-        await tick();
-        const b = e.getBoundingClientRect(), k = [b.x, b.y, b.width, b.height].map(Math.round).join();
-        still = k === last ? still + 1 : 0;
-        last = k;
-      }
-      const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; })()`);
+      const center = () => { const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; };
+      const settled = async () => {
+        e.scrollIntoView({ block: 'center' });
+        let last = '', still = 0;
+        for (let i = 0; i < 300 && still < 5; i++) {
+          await tick();
+          const b = e.getBoundingClientRect(), k = [b.x, b.y, b.width, b.height].map(Math.round).join();
+          still = k === last ? still + 1 : 0;
+          last = k;
+        }
+        return center();
+      };
+      const p = await settled();
+      return p.x < 0 || p.y < 0 || p.x > innerWidth || p.y > innerHeight ? settled() : p; })()`);
     if (!r) throw new Error(`no element: ${el}`);
     return r;
   }
@@ -516,7 +524,9 @@ class Page {
     const u = new URL(p.request.url);
     try {
       const id = u.pathname.match(/^\/api\/(?:panes|agents)\/([^/]+)/)?.[1];
-      if (p.request.method !== 'GET' && !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|reload|rules|todos\/[0-9a-f]{6}))$/.test(u.pathname)) {
+      // (the bridge's own restart is the preview's: the page talks to no other bridge)
+      if (p.request.method !== 'GET' && u.pathname !== '/api/bridge/restart'
+        && !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|reload|rules|todos\/[0-9a-f]{6}))$/.test(u.pathname)) {
         if (!id) throw new Error(`REFUSED ${p.request.method} ${u.pathname}`);
         guard(this.c.rec, decodeURIComponent(id));
       }
@@ -2230,6 +2240,69 @@ async function h7(c: Ctx) {
     'preview stop + start: wc-h1 running again within 10s on the same session id; the page reconnects and its chat still has the earlier reply within 20s');
 }
 
+/** S2: config.json edited at the PC (wc-o2's label): Settings names what the bridge hasn't taken up and restarts it; the
+ *  bridge comes back as the same process on the new config, and the page reconnects. The file is put back, with one more
+ *  restart. */
+async function s2(c: Ctx) {
+  const { pg } = c;
+  if (!c.preview) throw env('no preview record: S2 edits the preview\'s config.json and restarts it');
+  const dir = previewDir(c.preview.port);
+  const file = path.join(dir, 'config', 'config.json');
+  const before = fs.readFileSync(file, 'utf8');
+  const pid = (): string => fs.readFileSync(path.join(dir, 'state', 'bridge.pid'), 'utf8').trim();
+  const labelOf = async (): Promise<string | undefined> => (await hlView(c, 'wc-o2'))?.label;
+  /** the bridge back, with `label` on wc-o2 and nothing left to take up */
+  const applied = (label: string, wait: number) => waitFn(async () => {
+    try {
+      const st = await api(c, 'GET', '/api/state');
+      return st.orchestrators.find((o: any) => o.name === 'wc-o2')?.label === label && st.configStale.length === 0;
+    } catch { return false; } // down for a moment
+  }, wait, 200);
+  const was = await labelOf();
+  const label = `wc-s2-${Date.now() % 100000}`;
+  const pid0 = pid();
+  try {
+    const cfg = JSON.parse(before);
+    cfg.orchestrators.find((o: any) => o.name === 'wc-o2').label = label;
+    fs.writeFileSync(file, js(cfg, null, 1));
+    await pg.goto(BASE);
+    await pg.goto('#/settings');
+    const told = await pg.until(`document.getElementById('config-stale')?.textContent.includes('the Homes') && !!document.getElementById('btn-restart-bridge')`, 5000);
+    const untouched = (await labelOf()) === was; // not before the restart
+    // scrolled to the sheet's end and then back into view, the banner is clear of the sheet's header (the header
+    // stands outside what scrolls: under a sticky one, what is scrolled into view lands beneath it)
+    const clear = await pg.ev(`(async () => { const b = document.getElementById('config-stale'), body = b.closest('.settings-sheet-body');
+      const frames = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      if (!body) return false;
+      body.scrollTop = body.scrollHeight; await frames();
+      const down = body.scrollTop > 0;
+      b.scrollIntoView({ block: 'nearest' }); await frames();
+      // by its place, and by what is drawn at its top not being the header (a toast of an item before may lie over
+      // it for a moment: that isn't this check's)
+      const header = document.querySelector('.settings-sheet-head'), r = b.getBoundingClientRect(), head = header.getBoundingClientRect();
+      const hit = document.elementFromPoint(r.left + r.width / 2, r.top + 6);
+      return down && r.top >= head.bottom - 1 && !header.contains(hit) ? true
+        : 'down=' + down + ',top=' + r.top + ',head=' + head.bottom + ',hit=' + (hit?.id || hit?.className) + ',scroll=' + body.scrollHeight + '/' + body.clientHeight; })()`);
+    await pg.tapEl(`document.getElementById('btn-restart-bridge')`);
+    await pg.until(`!!document.getElementById('cf-ok')`, 3000);
+    const t = Date.now();
+    await pg.tapEl(`document.getElementById('cf-ok')`);
+    const back = await applied(label, 15_000);
+    const same = pid() === pid0;
+    const page = await pg.until(`!document.getElementById('config-stale') && document.getElementById('conn-dot').classList.contains('connected')`, 20_000, 300);
+    const once = pg.posts(t - 1000, '/api/bridge/restart').length === 1;
+    result(c, !told.timeout && untouched && clear === true && !back.timeout && same && !page.timeout && once, 'S2',
+      `told=${ms(told)},untouched=${untouched},clear=${clear},back=${ms(back)},pid=${same ? 'same' : 'changed'},page=${ms(page)},posts=${pg.posts(t - 1000, '/api/bridge/restart').length}`,
+      "config.json's wc-o2 label changed on disk: Settings names the Homes as not taken up within 5s (the State's label as it was), its banner clear of the sheet's header when scrolled back into view; Restart the bridge… > Restart sends one " +
+        'POST /api/bridge/restart, the bridge is back within 15s under the same pid with the new label and nothing left to take up, and the page reconnects with the banner gone within 20s');
+  } finally {
+    fs.writeFileSync(file, before);
+    await api(c, 'POST', '/api/bridge/restart').catch(() => {});
+    if ((await applied(was ?? '', 20_000)).timeout) throw env('the preview did not come back on its own config.json after S2');
+    await pg.until(`document.getElementById('conn-dot').classList.contains('connected')`, 20_000, 300);
+  }
+}
+
 /** H-T2: the real wc-h2 (haiku, no yoicks tools): a reply, a question answered, ■, a message sent while it works, Clear. */
 async function ht2(c: Ctx) {
   const { pg } = c;
@@ -2505,6 +2578,7 @@ const ITEMS: Item[] = [
   { id: 'H9', tier: 1, needs: ['hl'], run: h9 },
   { id: 'H11', tier: 1, needs: ['hl'], run: h11 },
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
+  { id: 'S2', tier: 1, needs: ['hl'], run: s2 }, // after H7: it restarts the preview too, twice
   ...['P2.old', 'P2.upgrade', 'P2.downgrade'].map((id): Item => ({ id, tier: 1, manual: true, run: (c) => p2Round(c, id) })),
   { id: 'P4-T2', tier: 2, needs: ['claude'], run: p4t2 },
   { id: 'P17-T2', tier: 2, needs: ['claude'], run: p17t2 },
@@ -2703,6 +2777,7 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
     }
     if (/^\/api\/orchestrators\/[^/]+\/rules$/.test(p) && req.method === 'GET') return json(res, f.rules);
     if (/^\/api\/orchestrators\/[^/]+\/interrupt$/.test(p)) return json(res, { ok: true, restore: f.restore }); // ■: the message just sent, back
+    if (p === '/api/config' && req.method === 'GET') return json(res, f.config);
     if (p.startsWith('/api/')) return req.method === 'GET' ? send(res, 404, 'application/json', js({ error: { code: 'not_found', message: p } })) : json(res, { ok: true });
     // the entry script under a fixed name: the app shows its file's hash (BUILD), which any code change changes
     if (p === '/' || p === '/index.html') {

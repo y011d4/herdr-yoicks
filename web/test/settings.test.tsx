@@ -1,10 +1,14 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
+import { act } from 'react';
 import { getToken, setToken } from '../src/api.ts';
-import { setAppState, store } from '../src/store.ts';
-import type { AppState } from '../src/types.ts';
+import { clearToasts, getToasts } from '../src/notify.ts';
+import { emit, setAppState, store } from '../src/store.ts';
+import type { AppState, ConfigResponse } from '../src/types.ts';
+import { Modals } from '../src/ui/Modals.tsx';
 import { Settings } from '../src/ui/Settings.tsx';
+import { config as recorded, state as recordedState } from './contract.gen.ts';
 import { fire, render } from './render.ts';
 
 const state = (version: string) => ({ connected: true, herdr: { version, protocol: 22 }, workspaces: [], version: '0.1.0' }) as unknown as AppState;
@@ -12,9 +16,135 @@ const value = (c: HTMLElement, label: string) =>
   [...c.querySelectorAll('.settings-row')].find((r) => r.querySelector('.settings-row-label')?.textContent === label)
     ?.querySelector('.settings-row-value')?.textContent;
 
+// the requests the screen makes, answered by the test (none answered: its config part stays out)
+interface Req { method: string; url: string; answered: boolean; answer: (status: number, body: unknown) => void }
+let reqs: Req[];
+async function answer(match: string, body: unknown, status = 200): Promise<void> {
+  const r = reqs.find((q) => !q.answered && `${q.method} ${q.url}` === match);
+  assert.ok(r, `no open request ${match} (open: ${reqs.filter((q) => !q.answered).map((q) => `${q.method} ${q.url}`).join(', ')})`);
+  r.answered = true;
+  await act(async () => { r.answer(status, body); for (let i = 0; i < 20; i++) await Promise.resolve(); });
+}
+
 describe('Settings', () => {
-  beforeEach(() => { localStorage.clear(); setAppState(null); });
+  beforeEach(() => {
+    localStorage.clear();
+    setAppState(null);
+    clearToasts();
+    reqs = [];
+    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => new Promise((res) => {
+      reqs.push({ method: init.method ?? 'GET', url, answered: false, answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
+    }));
+  });
   afterEach(() => { vi.unstubAllGlobals(); });
+
+  describe('the bridge\'s configuration', () => {
+    const withStale = (keys: string[], edit: (s: AppState) => void = () => {}): AppState => {
+      const s = structuredClone(recordedState);
+      s.configStale = keys;
+      edit(s);
+      return s;
+    };
+    const section = (c: HTMLElement, title: string) => [...c.querySelectorAll('.settings-section')].find((e) => e.firstElementChild?.textContent === title);
+
+    it('shows config.json as the bridge gives it: the Homes, the bridge\'s own, the launch profiles; ntfy\'s address masked', async () => {
+      setAppState(withStale([]));
+      const { container, unmount } = await render(<Settings onSignedOut={() => {}} />);
+      assert.equal(section(container, 'Homes'), undefined, 'not before the bridge has answered');
+      await answer('GET /api/config', recorded);
+      assert.equal(section(container, 'Homes')!.querySelector('[data-home=personal]')!.textContent, 'Personal personalthe default account');
+      const work = section(container, 'Homes')!.querySelector('[data-home=work]')!.textContent!;
+      assert.match(work, /^work~\/\.config\/claude\/workCodex home ~\/\.config\/codex\/workenv GH_HOSTits CLAUDE_CONFIG_DIR isn't a directory \(yet\)$/);
+      assert.equal(value(container, 'PR watch'), 'On');
+      assert.equal(value(container, 'Periodic Claude Code check'), 'On');
+      assert.equal(value(container, 'ntfy'), 'https://ntfy.example.net/\u2022\u2022\u2022\u2022');
+      assert.equal(value(container, 'Public URL'), 'https://pc.example.ts.net');
+      assert.equal(value(container, 'Listens on'), '127.0.0.1:8390 (port from the environment)');
+      assert.equal(value(container, 'claude-sonnet'), 'claude --model sonnet');
+      assert.equal(container.querySelector('#config-stale'), null, 'nothing waits for a restart');
+      await unmount();
+    });
+
+    it('says what is off, and why the file can\'t be edited', async () => {
+      setAppState(withStale([]));
+      const { container, unmount } = await render(<Settings onSignedOut={() => {}} />);
+      const off: ConfigResponse = { ...recorded, prWatch: false, canary: false, notifyUrl: null, publicUrl: '', problem: 'config.json isn\'t a regular file (a symlink?): edit it where it lives',
+        listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' } };
+      await answer('GET /api/config', off);
+      assert.deepEqual(['PR watch', 'Periodic Claude Code check', 'ntfy', 'Public URL', 'Listens on'].map((l) => value(container, l)),
+        ['Off', 'Off', 'Off', 'Not set (Tailscale is found by itself)', '127.0.0.1:8390']);
+      assert.match(container.querySelector('#config-note')!.textContent!, /isn't a regular file/);
+      await unmount();
+    });
+
+    it('a failed read says so in place of the sections, and is made again once the app\'s link is back', async () => {
+      setAppState(withStale([]));
+      store.wsConnected = false;
+      const { container, unmount } = await render(<Settings onSignedOut={() => {}} />);
+      await answer('GET /api/config', { error: { code: 'error', message: 'boom' } }, 500);
+      assert.equal(value(container, 'config.json'), 'boom');
+      // the bridge's own link to herdr coming back isn't it
+      await fire(() => setAppState(withStale([], (s) => { s.connected = !s.connected; })));
+      assert.equal(reqs.filter((q) => !q.answered).length, 0);
+      await fire(() => { store.wsConnected = true; emit(); });
+      await answer('GET /api/config', recorded);
+      assert.ok(section(container, 'Homes'));
+      store.wsConnected = false;
+      await unmount();
+    });
+
+    it('what the bridge hasn\'t taken up: named, with its restart; read again when that changes', async () => {
+      setAppState(withStale(['pr_watch', 'orchestrators']));
+      store.wsConnected = true; // the link is up when the restart is asked for, as it is in the app
+      const { container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>);
+      await answer('GET /api/config', recorded);
+      assert.match(container.querySelector('#config-stale')!.textContent!, /^config\.json changed: the PR watch, the Homes\. The bridge takes it up when it restarts\./);
+      // nothing mid-turn: a plain question, then the request
+      await fire(() => container.querySelector<HTMLElement>('#btn-restart-bridge')!.click());
+      assert.match(document.body.textContent!, /Restart the bridge\?The Homes that run are resumed on their sessions\. The app reconnects in a few seconds\./);
+      await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
+      await answer('POST /api/bridge/restart', { ok: true });
+      assert.deepEqual(getToasts().map((t) => t.title), ['Restarting the bridge']);
+      // one restart at a time: the button is off until the link has dropped and come back
+      const button = () => container.querySelector<HTMLButtonElement>('#btn-restart-bridge')!;
+      assert.ok(button().disabled && button().textContent === 'Restarting\u2026');
+      await fire(() => { store.wsConnected = false; emit(); }); // the bridge goes down
+      await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 502); // the read the drop set off
+      assert.ok(button().disabled, 'still on its way');
+      await fire(() => { store.wsConnected = true; emit(); });
+      await answer('GET /api/config', recorded); // read again over the new link
+      assert.ok(!button().disabled && button().textContent === 'Restart the bridge\u2026', 'back, with something still to take up: it can be asked again');
+      store.wsConnected = false;
+      // back, with nothing left to take up: the banner goes and the config is read again
+      await fire(() => setAppState(withStale([])));
+      assert.equal(container.querySelector('#config-stale'), null);
+      await answer('GET /api/config', { ...recorded, restartNeeded: [] });
+      await unmount();
+    });
+
+    it('a restart says which Home it cuts short, and a refusal says why', async () => {
+      setAppState(withStale(['notify_url'], (s) => { s.orchestrators[0].headless.status = 'working'; }));
+      const { container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>);
+      assert.match(container.querySelector('#config-stale')!.textContent!, /^config\.json changed: ntfy\./);
+      await fire(() => container.querySelector<HTMLElement>('#btn-restart-bridge')!.click());
+      assert.match(document.body.textContent!, /Personal is in the middle of a turn: it is cut short, and told so\. /);
+      await fire(() => document.querySelector<HTMLElement>('#cf-cancel')!.click());
+      assert.equal(reqs.filter((q) => q.method === 'POST').length, 0, 'cancelled: nothing sent');
+      await fire(() => container.querySelector<HTMLElement>('#btn-restart-bridge')!.click());
+      await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
+      await answer('POST /api/bridge/restart', { error: { code: 'config_unreadable', message: 'config.json isn\'t a JSON object' } }, 409);
+      assert.deepEqual(getToasts().map((t) => [t.title, t.body]), [['Could not restart the bridge', 'config.json isn\'t a JSON object']]);
+      await unmount();
+    });
+
+    it('a changed host or port is the PC\'s to restart: no button', async () => {
+      setAppState(withStale(['port', 'orchestrators']));
+      const { container, unmount } = await render(<Settings onSignedOut={() => {}} />);
+      assert.match(container.querySelector('#config-stale')!.textContent!, /the port, the Homes.*The host or port changed: restart it at the PC\.$/);
+      assert.equal(container.querySelector('#btn-restart-bridge'), null);
+      await unmount();
+    });
+  });
 
   it('saves the notification toggle', async () => {
     const { container, unmount } = await render(<Settings onSignedOut={() => {}} />);

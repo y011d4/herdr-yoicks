@@ -1,0 +1,248 @@
+package bridge
+
+// The bridge's configuration for the app's Settings: what config.json says, key by key, with what
+// must not leave the bridge masked, and the keys the running bridge hasn't taken up yet (it reads
+// the file at its start only). A restart asked for from the app takes them up: the bridge ends as
+// on a SIGTERM and runs itself again in the same process.
+
+import (
+	"encoding/json"
+	"errors"
+	"io/fs"
+	"maps"
+	"net/http"
+	"net/url"
+	"os"
+	"slices"
+	"strings"
+)
+
+// ConfigView is GET /api/config. Its values are config.json's (what a save would edit), not the
+// running bridge's: RestartNeeded names the keys where the two differ.
+type ConfigView struct {
+	// config.json's rev ("" = no file)
+	Rev string `json:"rev"`
+	// why the app can't edit the file ("" = it can): no config dir, not a regular file, not JSON
+	Problem string `json:"problem"`
+	// the keys whose value in the file isn't the one the bridge runs on (the State's configStale)
+	RestartNeeded []string `json:"restartNeeded"`
+	// what the bridge listens on now, and where each came from: env | config | default
+	Listen         ConfigListen    `json:"listen"`
+	PublicURL      string          `json:"publicUrl"` // "" = none
+	NotifyURL      *ConfigURL      `json:"notifyUrl"` // null = none
+	PRWatch        bool            `json:"prWatch"`
+	Canary         bool            `json:"canary"`
+	Orchestrators  []ConfigHome    `json:"orchestrators"`
+	LaunchProfiles []ConfigProfile `json:"launchProfiles"`
+}
+
+type ConfigListen struct {
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	HostFrom string `json:"hostFrom"`
+	PortFrom string `json:"portFrom"`
+}
+
+// ConfigURL stands for a URL that is a secret (an ntfy topic's: whoever knows it reads the
+// notifications): where it goes, never the URL.
+type ConfigURL struct {
+	Origin string `json:"origin"` // scheme://host[:port]; "" when it doesn't parse
+}
+
+// ConfigHome is an entry of orchestrators as the bridge reads it.
+type ConfigHome struct {
+	Name  string `json:"name"`
+	Label string `json:"label"`
+	// its env's two paths ("" = unset: the default account, no Codex home), ~ for the home
+	ClaudeConfigDir string `json:"claudeConfigDir"`
+	CodexHome       string `json:"codexHome"`
+	// its env's other names: their values stay in the file
+	OtherEnv []string `json:"otherEnv"`
+	// what its Start would refuse, or what looks wrong ("" = nothing)
+	Problem string `json:"problem"`
+}
+
+type ConfigProfile struct {
+	Name    string   `json:"name"`
+	Argv    []string `json:"argv"`
+	Builtin bool     `json:"builtin"` // one of the built-in three, not overridden
+}
+
+// configKeys are the keys the bridge holds from its start, in the docs' order: a change to one
+// needs a restart. (public_url and canary are read by what uses them, each time.)
+func restartKeys(running, disk Config) []string {
+	keys := []string{}
+	add := func(changed bool, key string) {
+		if changed {
+			keys = append(keys, key)
+		}
+	}
+	str := func(p *string) string {
+		if p == nil {
+			return ""
+		}
+		return *p
+	}
+	add(running.Host != disk.Host, "host")
+	add(running.Port != disk.Port, "port")
+	add(str(running.NotifyURL) != str(disk.NotifyURL), "notify_url")
+	prWatch := func(c Config) bool { return len(c.Orchestrators) > 0 && c.Orchestrators[0].PRWatch }
+	add(prWatch(running) != prWatch(disk), "pr_watch")
+	add(!slices.EqualFunc(running.Orchestrators, disk.Orchestrators, func(a, b OrchestratorDef) bool {
+		return a.Name == b.Name && a.Label == b.Label && maps.Equal(a.Env, b.Env)
+	}), "orchestrators")
+	add(!maps.EqualFunc(running.LaunchProfiles, disk.LaunchProfiles, func(a, b LaunchProfile) bool { return slices.Equal(a.Argv, b.Argv) }), "launch_profiles")
+	return keys
+}
+
+// diskConfig is config.json in one read, so that all of an answer speaks of the same file: its
+// object (nil: none, or one the bridge can't read), its rev ("" unless the app can save over it),
+// what stands in the way of editing it from the app ("" = nothing), and whether the bridge could
+// read it (a file that isn't there reads as an empty one). Read through a link, as the bridge reads
+// it at its start.
+func diskConfig(path string) (file map[string]any, rev, problem string, readable bool) {
+	if path == "" {
+		return nil, "", "the bridge runs without a config dir (HERDR_PLUGIN_CONFIG_DIR)", true
+	}
+	const notRegular = "config.json isn't a regular file (a symlink?): edit it where it lives"
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		if _, lerr := os.Lstat(path); lerr == nil { // a link to nothing: no file to the bridge, none for the app to make
+			return nil, "", notRegular, true
+		}
+		return nil, "", "", true
+	}
+	if err != nil {
+		return nil, "", "config.json can't be read: " + err.Error(), false
+	}
+	if json.Unmarshal(b, &file) != nil || file == nil {
+		return nil, "", "config.json isn't a JSON object: the bridge would start on its defaults. Fix it at the PC", false
+	}
+	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
+		return file, "", notRegular, true
+	}
+	return file, textRev(b), "", true
+}
+
+// stale notes the keys the running bridge hasn't taken up of a config.json as read (none while the
+// file can't be read: there is nothing to take up).
+func (s *server) stale(file map[string]any, readable bool) []string {
+	keys := []string{}
+	if readable {
+		keys = restartKeys(s.cfg, configFrom(file))
+	}
+	s.configStale.Store(&keys)
+	return keys
+}
+
+// checkConfig looks at config.json again (each minute).
+func (s *server) checkConfig() []string {
+	file, _, _, readable := diskConfig(s.cfg.File)
+	return s.stale(file, readable)
+}
+
+// abbrevHome is path with the home dir as ~.
+func abbrevHome(path, home string) string {
+	if home != "" && (path == home || strings.HasPrefix(path, home+"/")) {
+		return "~" + path[len(home):]
+	}
+	return path
+}
+
+// configView reads config.json for the app.
+func (s *server) configView() ConfigView {
+	home := osHomedir()
+	file, rev, problem, readable := diskConfig(s.cfg.File)
+	disk := configFrom(file)
+	v := ConfigView{Rev: rev, Problem: problem, RestartNeeded: s.stale(file, readable),
+		Listen:  ConfigListen{Host: s.cfg.Host, Port: s.cfg.Port, HostFrom: "default", PortFrom: "default"},
+		PRWatch: file["pr_watch"] == true, Canary: file["canary"] != false,
+		Orchestrators: []ConfigHome{}, LaunchProfiles: []ConfigProfile{}}
+	if _, ok := file["host"].(string); ok {
+		v.Listen.HostFrom = "config"
+	}
+	if _, ok := file["port"].(float64); ok {
+		v.Listen.PortFrom = "config"
+	}
+	if os.Getenv("HERDR_YOICKS_HOST") != "" {
+		v.Listen.HostFrom = "env"
+	}
+	if os.Getenv("HERDR_YOICKS_PORT") != "" {
+		v.Listen.PortFrom = "env"
+	}
+	if disk.PublicURL != nil {
+		v.PublicURL = *disk.PublicURL
+	}
+	if disk.NotifyURL != nil && *disk.NotifyURL != "" {
+		v.NotifyURL = &ConfigURL{}
+		if u, err := url.Parse(*disk.NotifyURL); err == nil && u.Host != "" {
+			v.NotifyURL.Origin = u.Scheme + "://" + u.Host
+		}
+	}
+	for _, d := range disk.Orchestrators {
+		h := ConfigHome{Name: d.Name, Label: d.Label, ClaudeConfigDir: abbrevHome(d.Env["CLAUDE_CONFIG_DIR"], home),
+			CodexHome: abbrevHome(d.Env["CODEX_HOME"], home), OtherEnv: []string{}}
+		for _, k := range slices.Sorted(maps.Keys(d.Env)) {
+			if k != "CLAUDE_CONFIG_DIR" && k != "CODEX_HOME" {
+				h.OtherEnv = append(h.OtherEnv, k)
+			}
+		}
+		if _, msg := (&headlessRunner{def: d}).refusedEnv(); msg != "" {
+			h.Problem = msg
+		} else if dir := d.Env["CLAUDE_CONFIG_DIR"]; dir != "" {
+			if info, err := os.Stat(dir); err != nil || !info.IsDir() {
+				h.Problem = "its CLAUDE_CONFIG_DIR isn't a directory (yet)"
+			}
+		}
+		v.Orchestrators = append(v.Orchestrators, h)
+	}
+	names := slices.Sorted(maps.Keys(disk.LaunchProfiles))
+	// the built-in ones first, in their order
+	slices.SortStableFunc(names, func(a, b string) int {
+		ia, ib := slices.Index(defaultProfileOrder, a), slices.Index(defaultProfileOrder, b)
+		switch {
+		case ia >= 0 && ib >= 0:
+			return ia - ib
+		case ia >= 0:
+			return -1
+		case ib >= 0:
+			return 1
+		}
+		return 0
+	})
+	for _, name := range names {
+		p := disk.LaunchProfiles[name]
+		v.LaunchProfiles = append(v.LaunchProfiles, ConfigProfile{Name: name, Argv: p.Argv,
+			Builtin: slices.Equal(defaultLaunchProfiles[name].Argv, p.Argv)})
+	}
+	return v
+}
+
+// restartRoute is POST /api/bridge/restart: the bridge ends as on a SIGTERM (its orchestrators
+// stopped, to be resumed) and runs itself again, taking up config.json. Refused where the app
+// couldn't follow it or it couldn't come back: a file that doesn't parse (the bridge would start
+// on its defaults), a host or port that changed (the phone's way in goes through the old one), a
+// binary that is gone.
+func (s *server) restartRoute(w http.ResponseWriter) {
+	file, _, problem, readable := diskConfig(s.cfg.File)
+	disk := configFrom(file)
+	switch {
+	case s.restart == nil:
+		jsonError(w, http.StatusNotImplemented, "error", "this bridge can't restart itself")
+	case !readable:
+		jsonError(w, http.StatusConflict, "config_unreadable", problem)
+	case disk.Host != s.cfg.Host || disk.Port != s.cfg.Port:
+		jsonError(w, http.StatusConflict, "listen_changed", "config.json changes the host or port: restart the bridge at the PC")
+	case !isExecutable(selfExe):
+		jsonError(w, http.StatusConflict, "no_binary", "the bridge's binary isn't at "+selfExe+" any more: restart it at the PC")
+	default:
+		logf("[config] restart asked from the web UI")
+		jsonOK(w, okWith(struct{}{}))
+		s.restart()
+	}
+}
+
+func isExecutable(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
+}

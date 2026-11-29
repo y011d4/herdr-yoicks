@@ -5,6 +5,8 @@ package bridge
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -12,6 +14,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 )
 
 // osHomedir is Node's os.homedir(): $HOME when set (even empty), else the passwd entry.
@@ -25,19 +28,32 @@ func osHomedir() string {
 	return ""
 }
 
+// configFilePath is config.json's path: in herdr's config dir for the plugin ("" without one).
+func configFilePath() string {
+	if dir := os.Getenv("HERDR_PLUGIN_CONFIG_DIR"); dir != "" {
+		return filepath.Join(dir, "config.json")
+	}
+	return ""
+}
+
+// readFileConfig is the file at path as a JSON object: nil without one, and (ok false) for one
+// that can't be read or isn't a JSON object.
+func readFileConfig(path string) (file map[string]any, ok bool) {
+	if path == "" {
+		return nil, true
+	}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, true
+	}
+	if err != nil || json.Unmarshal(b, &file) != nil || file == nil {
+		return nil, false
+	}
+	return file, true
+}
+
 func loadFileConfig() map[string]any {
-	configDir := os.Getenv("HERDR_PLUGIN_CONFIG_DIR")
-	if configDir == "" {
-		return nil
-	}
-	b, err := os.ReadFile(filepath.Join(configDir, "config.json"))
-	if err != nil {
-		return nil
-	}
-	var file map[string]any
-	if json.Unmarshal(b, &file) != nil {
-		return nil
-	}
+	file, _ := readFileConfig(configFilePath())
 	return file
 }
 
@@ -61,6 +77,12 @@ func expandHome(v, home string) string {
 	return v
 }
 
+// modeTold: the orchestrators whose "mode" the log already has (parseOrchestrators).
+var (
+	modeMu   sync.Mutex
+	modeTold = map[string]bool{}
+)
+
 var (
 	orchestratorNameRE = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	envNameRE          = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -74,6 +96,8 @@ var (
 // no longer read (every one runs headless; "tui" is gone): one other than "headless" is told
 // once, in the bridge's log, and runs headless all the same.
 func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
+	modeMu.Lock()
+	defer modeMu.Unlock()
 	var out []OrchestratorDef
 	entries, _ := raw.([]any)
 	for _, e := range entries {
@@ -94,7 +118,9 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 		if l, ok := nonEmpty(entry["label"]); ok {
 			label = jsTrim(l)
 		}
-		if mode, set := entry["mode"]; set && mode != "headless" {
+		// once per bridge: the file is read again each minute (configview.go)
+		if mode, set := entry["mode"]; set && mode != "headless" && !modeTold[name] {
+			modeTold[name] = true
 			shown, _ := json.Marshal(mode)
 			logf("[config] orchestrator %s: \"mode\": %s is no longer read: it runs headless, as every Home does", name, shown)
 		}
@@ -128,8 +154,11 @@ func jsParseInt(s string) int {
 	return n
 }
 
-func loadConfig() Config {
-	file := loadFileConfig()
+func loadConfig() Config { return configFrom(loadFileConfig()) }
+
+// configFrom is the configuration a config.json gives (file: its object, nil for none), with the
+// environment's overrides.
+func configFrom(file map[string]any) Config {
 	home := osHomedir()
 
 	fileHost, _ := file["host"].(string)
@@ -156,6 +185,7 @@ func loadConfig() Config {
 	}
 
 	return Config{
+		File:           configFilePath(),
 		Host:           firstNonEmpty(os.Getenv("HERDR_YOICKS_HOST"), fileHost, "127.0.0.1"),
 		Port:           port,
 		NotifyURL:      notifyURL,

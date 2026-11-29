@@ -7,7 +7,7 @@
  * screen has drawn what it shows; shots waits for it, then for the fonts, the images and two frames. A new component:
  * a part of the scene that shows it (`el`: the element, by the hooks the tests use; a new hook is a data-* attribute).
  */
-import type { AppState, InterruptResponse, RulesResponse } from '../web/src/types.ts';
+import type { AppState, ConfigResponse, InterruptResponse, RulesResponse } from '../web/src/types.ts';
 import { quoteLine, type TimelineItem } from '../web/src/transcript.ts';
 
 /** The fixture's "now" (ms); the browser's clock is frozen 30s after it. */
@@ -67,6 +67,21 @@ export const state: AppState = {
   // the workers' (p3, an agent the user runs, has none: its name shows)
   purposes: { p1: 'Review PR #119 before it merges', p2: 'Find why the sidebar test flakes on CI and fix it for good', p5: 'Paste images into the Home chat' },
   version: '0.1.0',
+  configStale: ['pr_watch', 'orchestrators'],
+};
+
+/** GET /api/config: config.json as Settings shows it. */
+export const config: ConfigResponse = {
+  rev: '3f2a9c0d1b7e4a56', problem: '', restartNeeded: ['pr_watch', 'orchestrators'],
+  listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' },
+  publicUrl: 'https://pc.example.ts.net', notifyUrl: { origin: 'https://ntfy.example.net' }, prWatch: true, canary: true,
+  orchestrators: [
+    { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '' },
+    { name: 'work', label: 'Work', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '' },
+    { name: 'side', label: 'side', claudeConfigDir: '~/.config/claude/side', codexHome: '', otherEnv: ['GH_HOST'], problem: 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)' },
+  ],
+  launchProfiles: [{ name: 'claude', argv: ['claude'], builtin: true }, { name: 'codex', argv: ['codex'], builtin: true }, { name: 'opencode', argv: ['opencode'], builtin: true },
+    { name: 'claude-sonnet', argv: ['claude', '--model', 'sonnet'], builtin: false }],
 };
 
 /** A Home's rules (GET /api/orchestrators/:name/rules): its own local.md and the bundled ones, the same for every Home. */
@@ -319,10 +334,14 @@ export const scenes: Scene[] = [
     { name: 'terminal', el: q('.agent-drawer #term-live') },
     { name: 'quick-keys', el: q('.agent-drawer #quickkey-row') },
   ] },
-  { name: 'settings', hash: '#/settings', ready: "!!document.querySelector('#screen-settings')", parts: [
+  { name: 'settings', hash: '#/settings', ready: "!!document.querySelector('#screen-settings #config-note')", parts: [
     { name: 'settings-notifications', el: section('Notifications') },
     { name: 'settings-connection', el: section('Connection') },
     { name: 'settings-account', el: section('Account') },
+    { name: 'settings-config-stale', el: q('#config-stale') }, // what config.json has that the bridge hasn't taken up, and its restart
+    { name: 'settings-homes', el: section('Homes') },
+    { name: 'settings-bridge', el: section('Bridge') },
+    { name: 'settings-profiles', el: section('Launch profiles') },
   ] },
   { name: 'token', hash: '', ready: "!!document.querySelector('#token-input')", token: false, parts: [
     { name: 'token-form', el: q('#token-form') },

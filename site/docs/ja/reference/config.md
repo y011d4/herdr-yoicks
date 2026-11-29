@@ -88,8 +88,17 @@ herdr plugin config-dir y011d4.yoicks
 どのふるまいが組み込みで、どれがこのファイル、orchestrator のファイル、yoicks の外の道具で決まるかは、
 [yoicks が決めること、あなたが決めること](./built-in-vs-configured) にまとめています。
 
-**変更の反映:** 設定は起動時に一度だけ読み込まれるため、編集後はブリッジを再起動してください
-— `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start`。
+**変更の反映:** ブリッジは設定を起動時に一度だけ読むので、編集のあとは再起動が要ります
+(`public_url` と `canary` は使うたびに読まれるので、再起動は要りません)。
+編集から 1 分以内に、アプリの **Settings** が、まだ反映されていないキーを知らせます。そこの **Restart the bridge…** で再起動できます。
+動いている Home は止まり、同じセッションで再開します (途中のターンは打ち切られ、その Home に伝えられます)。アプリは数秒でつながり直します。
+PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` です。
+アプリからの再起動は、アプリが追えない場合と、ブリッジが戻れない場合には断られます。`config.json` が JSON のオブジェクトでないときと、
+`host` か `port` が変わったとき (スマホからの経路は古いほうを通っています) です。これらは PC で再起動してください。
+
+**アプリでの表示:** Settings は `config.json` の内容を表示します。Home とそのアカウントのディレクトリ、PR watch、定期の確認、
+public URL、ブリッジが待ち受けているアドレス、起動プロファイルです。
+`notify_url` (ntfy のトピックのアドレスは秘密なので、行き先のホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値 (名前だけ) は表示しません。
 
 **環境変数による上書き:** `HERDR_YOICKS_HOST` と `HERDR_YOICKS_PORT` は `host` / `port` に
 ついて `config.json` より優先されます (`public_url` と `notify_url` は config ファイルのみ)。

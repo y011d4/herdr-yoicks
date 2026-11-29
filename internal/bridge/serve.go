@@ -85,6 +85,14 @@ func Serve(web fs.FS, rules string) error {
 	})
 	srv = newServer(cfg, client, web, rules)
 	defer srv.close()
+	// asked from the app (POST /api/bridge/restart): it ends as on a SIGTERM, then runs itself again
+	restart := make(chan struct{}, 1)
+	srv.restart = func() {
+		select {
+		case restart <- struct{}{}:
+		default:
+		}
+	}
 
 	ln, err := net.Listen("tcp", net.JoinHostPort(cfg.Host, strconv.Itoa(cfg.Port)))
 	if err != nil {
@@ -116,12 +124,15 @@ func Serve(web fs.FS, rules string) error {
 	defer stop()
 	served := make(chan error, 1)
 	go func() { served <- hs.Serve(ln) }()
+	again := false
 	select {
 	case err := <-served:
 		srv.shutdownHeadless()
 		client.Destroy()
 		return err
 	case <-ctx.Done():
+	case <-restart:
+		again = true
 	}
 	fmt.Println("[yoicks] shutting down")
 	// all within yoicks stop's 5 s: the headless children (≤2 s, in parallel), then the rest
@@ -131,5 +142,21 @@ func Serve(web fs.FS, rules string) error {
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), max(500*time.Millisecond, 3*time.Second-time.Since(began)))
 	defer cancel()
 	_ = hs.Shutdown(shutdownCtx) // whatever is still open then is cut off
+	// a stop asked for while it was ending for the restart (yoicks stop, right after) wins: the
+	// signal went to this image, and the next one would know nothing of it
+	if again && ctx.Err() != nil {
+		fmt.Println("[yoicks] stopped instead of restarting: a stop was asked for meanwhile")
+		return nil
+	}
+	if again {
+		// in the same process: its pid (the pid file's), its log and its environment (herdr's
+		// plugin dirs among it) stay. The orchestrators that ran are resumed, as after any restart.
+		fmt.Println("[yoicks] restarting: " + selfExe + " serve")
+		return syscall.Exec(selfExe, []string{selfExe, "serve"}, os.Environ())
+	}
 	return nil
 }
+
+// selfExe is this binary's path as the process began: what a restart runs again (by then the
+// file there may be a newer build, as for a stop and a start).
+var selfExe, _ = os.Executable()
