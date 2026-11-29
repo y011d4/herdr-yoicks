@@ -110,7 +110,7 @@ export const ChatItem = memo(function ChatItem({ item, home = false, today }: { 
       if (images && !item.text.trim()) return images;
       const { text } = item;
       // where a turn was interrupted: a dim line, as the bridge's notices are
-      if (INTERRUPTED.test(text.trim())) {
+      if (!images && INTERRUPTED.test(text.trim())) {
         return (
           <Text component="div" className={`chat-item self-center ${sub} ${time ? `${TIME} after:ml-1.5` : ''}`} fz={12} c="dimmed" ta="center"
             data-interrupted="" data-time={time}>interrupted</Text>

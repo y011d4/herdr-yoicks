@@ -663,6 +663,7 @@ function Composer({ paneId, home, name, locked = false }:
   const addImages = (added: ImageAttachment[]): void => {
     const next = fitImages(shown.current, added);
     if (next.length < shown.current.length + added.length) showToast('Not every image was added', `At most ${MAX_IMAGES}, 1 MB in all, per message`);
+    shown.current = next; // a second batch before the next render (a pick and a message coming back) goes after this one
     setImages(next);
   };
   const attach = async (files: File[]): Promise<void> => {

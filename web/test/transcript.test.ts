@@ -257,8 +257,10 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
       assert.ok(d.querySelector('.chat-user, .chat-notice') === null, 'no bubble, no notice');
     }
     assert.equal(user('[Request interrupted by user]').querySelector('[data-interrupted]')!.textContent, 'interrupted', "a pane's chat too");
-    // the user's own words about it stay theirs
+    // the user's own words about it stay theirs, and so does an image sent with that very caption
     assert.equal(user('why "[Request interrupted by user]"?').querySelector('.chat-user')!.textContent, 'why "[Request interrupted by user]"?');
+    const captioned = chatDom([{ kind: 'user', text: '[Request interrupted by user]', images: ['data:image/png;base64,AA=='], sidechain: false, ts: null }]);
+    assert.ok(captioned.querySelector('[data-interrupted]') === null && captioned.querySelector('.chat-images img') !== null, 'the image shows');
   });
 
   it("makes a worker's name in a notice a button that opens it (data-agent); the rest stays text, escaped", () => {

@@ -250,7 +250,7 @@ All in `internal/bridge/` (one package):
   runs as the bridge's own child, `claude -p` over stream-json (the TUI mode, an agent in a herdr pane, is gone). `headless.go`: one `headlessRunner` per
   such entry (start with the billing checks and the orphan scan; send, also mid-turn; interrupt as a
   `control_request`, no answer in 2 s → kill + `--resume`; it answers with the user's last message, `restore`, once, when no turn has
-  ended since it was sent (`hlChild.sent`: set by `Send`, dropped at each completed turn; never a wake-up's turn; one written mid-turn that
+  ended since it was sent (`hlChild.sent`: set by `Send`, dropped when a turn or a local command ends; so nothing for a wake-up's turn the user wrote nothing into; one written mid-turn that
   Claude Code runs as the next turn isn't given back once the turn it was written in has ended); stop = interrupt, close stdin, 1.5 s, SIGTERM
   the group, 0.5 s, SIGKILL; clear = a fresh session; a crash restarts with `--resume` after 2/10/30 s
   (a session without a transcript, i.e. no message yet, can't be resumed: it begins again under its id; one in

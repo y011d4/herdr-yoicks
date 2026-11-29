@@ -474,17 +474,26 @@ func TestHeadlessInterruptGivesBack(t *testing.T) {
 	b.waitStatus(t, "done")
 	interrupt("after the turn", `{"ok":true}`)
 
+	// nor does a local command typed as a message, which ends without a completion
+	b.send(t, "/compact")
+	b.waitFor(t, "the compaction", func(v OrchestratorView) bool {
+		return v.Headless.Status == "idle" && v.Headless.Compact != nil && v.Headless.Compact.State == "done"
+	})
+
 	// a turn yoicks began (a wake-up): nothing of the user's
-	if err := b.srv.headless[b.name].write("slow 30", nil); err != nil {
-		t.Fatal(err)
+	wake := func() {
+		t.Helper()
+		if err := b.srv.headless[b.name].write("slow 30", nil); err != nil {
+			t.Fatal(err)
+		}
+		b.waitStatus(t, "working")
 	}
-	b.waitStatus(t, "working")
+	wake()
 	interrupt("yoicks's own turn", `{"ok":true}`)
 	b.waitStatus(t, "idle")
 
-	// one written into a turn is the last: it comes back, and Claude Code still runs it next
-	b.send(t, "slow 30")
-	b.waitStatus(t, "working")
+	// one written into a turn (yoicks's, here) is the last: it comes back, and Claude Code still runs it next
+	wake()
 	b.send(t, "second thoughts")
 	b.waitStdin(t, "second thoughts")
 	interrupt("a message written mid-turn", `{"ok":true,"restore":{"text":"second thoughts"}}`)

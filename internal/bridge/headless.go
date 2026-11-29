@@ -325,7 +325,7 @@ type hlChild struct {
 	expected bool          // its exit was asked for (r.mu)
 	failed   bool          // it is being killed for an error: what it still says is ignored (r.mu)
 	epoch    int           // the runner's epoch it began in: what it asks carries this, not a later Stop/Clear's
-	// the user's last message, until a turn ends after it (r.mu): what an interrupt gives back (Interrupt)
+	// the user's last message, until a turn (or a local command) ends after it (r.mu): what an interrupt gives back (Interrupt)
 	sent *SentMessage
 }
 
@@ -920,7 +920,9 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	to := r.model.Status
 	if r.model.CompletionSeq != seq {
 		r.persist()
-		c.sent = nil // answered: no longer an interrupt's to give back
+	}
+	if to != from && (to == "done" || to == "idle") {
+		c.sent = nil // a turn ended, or a local command typed as a message (/compact): no longer an interrupt's to give back
 	}
 	for _, w := range step.Warnings {
 		alerts = append(alerts, r.warn(w.Kind, w.Message))

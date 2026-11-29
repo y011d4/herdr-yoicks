@@ -773,6 +773,19 @@ describe("a headless orchestrator's Home", () => {
       assert.deepEqual(getToasts().map((t) => t.title), ['Not every image was added']);
     });
 
+    it('two messages coming back before the composer is drawn again both keep their images', async () => {
+      await home(withPilot(working));
+      await fire(() => { $('#btn-home-interrupt').click(); $('#btn-home-interrupt').click(); });
+      const open = reqs.filter((q) => !q.answered && q.url.endsWith('/interrupt'));
+      for (const r of open) r.answered = true;
+      await act(async () => { // both answers in one step: one render after the two
+        open[0].answer(200, { ok: true, restore: { text: '', images: [{ mediaType: 'image/jpeg', data: 'a' }] } });
+        open[1].answer(200, { ok: true, restore: { text: '', images: [{ mediaType: 'image/jpeg', data: 'b' }] } });
+        await flush();
+      });
+      assert.deepEqual([...container.querySelectorAll<HTMLImageElement>('#input-images img')].map((i) => i.src.slice(-1)), ['a', 'b']);
+    });
+
     it('a Home left before the answer keeps it as its draft, after the one it had', async () => {
       await home(withPilot(working));
       await type(input(), 'my draft');

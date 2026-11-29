@@ -2040,12 +2040,13 @@ async function h4(c: Ctx) {
   const sent = await pg.until(`document.getElementById('pane-input').value === ''`, 3000); // the send answered: its field emptied
   const t0 = await pg.tapEl(`document.getElementById('btn-home-interrupt')`);
   const out = await waitFn(async () => (await hlStatus(c, 'wc-h1')) !== 'working', 2000, 50);
+  const left = Date.now() - t0;
   const back = await pg.until(`document.getElementById('pane-input').value === 'slow 30'`, 2000);
   const mark = await pg.until(`${marks} === ${n0 + 1} && document.querySelector('#chat-log').lastElementChild.matches('[data-interrupted]')`, 3000);
   await pg.ev(`(() => { const t = document.getElementById('pane-input'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   result(c, !btn.timeout && !sent.timeout && !out.timeout && !back.timeout && !mark.timeout, 'H4',
-    `button=${ms(btn)},sent=${ms(sent)},left=${out.timeout ? 'timeout' : `${Date.now() - t0}ms`},back=${ms(back)},mark=${ms(mark)}`,
-    "'slow 30': ■ on the doing-now line; its tap leaves working within 2s (/api/state), 'slow 30' is back in the composer within 2s, and the chat ends with a new 'interrupted' line within 3s");
+    `button=${ms(btn)},sent=${ms(sent)},left=${out.timeout ? 'timeout' : `${left}ms`},back=${ms(back)},mark=${ms(mark)}`,
+    "'slow 30': ■ on the doing-now line; its tap leaves working within 2s (/api/state); then 'slow 30' is back in the composer within 2s more, and then the chat ends with a new 'interrupted' line within 3s more");
 }
 
 /** H5: messages sent while it works all arrive, in order, each its own user bubble and reply. */

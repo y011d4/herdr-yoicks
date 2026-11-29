@@ -31,7 +31,7 @@
   one inside a message.)
 - **■** on a Home (shown while it works) interrupts the turn and brings the message you just sent back into the
   composer, with its reply line and images, so a slip of Enter or a typo is fixed and sent again. It is your last
-  message, when no turn has ended since you sent it (never a turn a `[yoicks]` line began). A draft already in the
+  message, when no turn has ended since you sent it (so nothing comes back for a turn a `[yoicks]` line began, unless you wrote into it). A draft already in the
   composer stays: the message goes after it. The chat marks where the turn was cut with a dim `interrupted`; the
   orchestrator still has the first message in its session, and reads the second as its correction.
 - A Home's chat shows when each message was sent (your local time; the day too when it isn't today). The
