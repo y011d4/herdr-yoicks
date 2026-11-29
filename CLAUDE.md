@@ -51,12 +51,18 @@ All in `internal/bridge/` (one package):
   (config also parses `launch_profiles`, merged over built-in defaults)
 - `savefile.go` / `rules.go` — the files the web UI edits. `savefile.go` is the save every one of them goes through
   (`saveText`): the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
-  SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (0600, the
-  newest 20), written through a temporary file and a rename, its mode kept; never over a symlink (`errNotRegular`).
+  SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (0600, named
+  by the time and its own rev, the newest 20), its mode kept. The new text is written and synced to a temporary file
+  first, then the file is looked at, backed up and renamed over, so only that one small write stands between the look and
+  the replacement (an edit by another program in that instant is lost: closing it needs that program's part); a file that
+  wasn't there is made with a link, never over one made meanwhile. Never over a symlink, and what isn't a file or a link
+  to one is never opened (`errNotRegular`: a pipe would wait for its writer). `ensureOrchestratorDir` makes a missing
+  `local.md` with an exclusive create, so it never writes over a save.
   `rules.go`: a Home's rules, `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and
   the bundled rules as it gets them, `rulesFor`) and `PUT` `{text, baseRev}` (UTF-8, 64 KB, LF, a final newline; 409
   `conflict` with the file as it is; the log gets the byte count, never the text). No request carries a path: the
-  file is its orchestrator's `local.md`, the name checked against the configured ones.
+  file is its orchestrator's `local.md`, the name checked against the configured ones (a `local.md` the user made a
+  symlink is read through it, and shown read only).
 - `cli.go` (`cmd/yoicks` is its main) — plugin entrypoints: serve (the bridge) | run |
   start | stop | status | qr, plus the agent commands, for any agent in a pane (a Home has the same
   as its MCP tools): `overview` (read-only text summary of the other agents; pure part in
@@ -207,10 +213,12 @@ All in `internal/bridge/` (one package):
   closes it and no route changes): the orchestrator's `local.md` in an uncontrolled textarea, its Preview
   (`renderMarkdown`) and the bundled rules (Built-in, read only). What is typed is a draft on the device
   (`rulesDraftKey`: its base rev, a newline, the text) until saved; a save names that rev, and a 409 asks which to keep
-  (Load the PC's / Overwrite with mine). A save is said in the sheet, never by a toast: one would lie over Save.
+  (Overwrite with mine, or Load the PC's: only once what was typed is on the clipboard, else, where the browser has none,
+  as over plain HTTP, after Discard mine). What is typed while a save is on its way stays, a draft on the new rev. A save
+  is said in the sheet, never by a toast: one would lie over Save.
   While its child runs on rules from before the file changed (state `headless.rulesStale`: the runner's `rulesRead`
   against `rulesNow`, looked at on a start, a save and each minute, so a hand edit shows too) the sheet offers Reload now
-  (`HomeActions.reload`, App.tsx's `reloadHomeFlow`, holding the Home through the gap as a Clear). On a PC (`WIDE_QUERY`, as the rail: `theme.ts`'s `useWide`) there is
+  (off mid-turn; `onRulesReload`: App.tsx's `reloadHomeFlow`, holding the Home through the gap as a Clear). On a PC (`WIDE_QUERY`, as the rail: `theme.ts`'s `useWide`) there is
   no switcher (the rail lists the Homes) and the topbar is the Home's header, its name and status, then `HomeTools`; the bar
   keeps Needs you and the counts until, from `PANEL_QUERY` (1280px, `usePanel`), the Home's panel at its right
   (`ui/HomePanel.tsx`, drawn after the screen in `#screen`, a row then: its needs, the blocked agents as `AgentRow`s, the
@@ -251,8 +259,10 @@ All in `internal/bridge/` (one package):
   model: each child gets an `initialize` control request at its start, whose answer lists Claude Code's `/model`
   choices (state `headless.models`; the answer also has the account's email: only `models` is read); `POST …/model`
   switches a running child in place with `set_model` (refused mid-turn; Claude Code applies it from the next turn),
-  `POST …/reload` (`Reload`: its child stopped and started again with `--resume`, between turns only, so it reads its rules
-  as they are; unlike Stop and Start it keeps the watches and the workers' generation, as a crash's restart does; Claude
+  `POST …/reload` (`Reload`: its child stopped and started again on its session (`--resume`; one with no message yet begins
+  again under its id), so it reads its rules as they are; between turns only, and not within `reloadQuiet` (0.5 s) of its
+  last output: a message queued behind a turn starts its own right as that one ends, the status reading done for that
+  instant; unlike Stop and Start it keeps the watches and the workers' generation, as a crash's restart does; Claude
   Code reads CLAUDE.md and its imports at each start, a resumed session's too, and loads no `@` import from outside the
   directory in `-p`: both checked live on 2.1.322),
   `POST …/compact {focus?}` writes `/compact` between turns (refused mid-turn or with a question open; the stream's
@@ -624,7 +634,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   links on the headless Homes' to-do lists, nothing else; the credentials stay gh's).
 - Static file serving keeps the resolve+prefix path-traversal guard.
 - The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`), never a path, and
-  only whole, through `saveText` (above). It never reads or writes: the token, an `.mcp.json`, any login or credential
+  only whole, through `saveText` (above); what such a file links to, when the user made it a symlink, is shown and never
+  written. It never reads or writes: the token, an `.mcp.json`, any login or credential
   file, Claude Code's settings (an account's, a repository's, an orchestrator's `settings.local.json`: `env` may hold
   secrets, `hooks` run commands), an `.envrc` (shell code, and `direnv allow` is the user's approval), or anything of the
   user's own setup outside the plugin. What a save wrote is never logged (`bridge.log` gets the file and its size).

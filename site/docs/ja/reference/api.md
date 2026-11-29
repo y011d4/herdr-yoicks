@@ -73,14 +73,17 @@
   `headless.compact` がその経過を示します。ターンの合間だけです。ターンの実行中や質問を待っている間は 409 `busy`、止まっているときは
   409 `not_running` を返します。完了としては数えません。
 - `POST /api/orchestrators/:name/reload` — 動いている orchestrator を同じセッションで起動し直し、規則 (`local.md`) を
-  今の内容で読ませます。会話と、追っているワーカーはそのまま続きます。ターンの合間だけです。ターンの実行中や質問を待っている間は
-  409 `busy`、止まっているときは 409 `not_running` を返します。
+  今の内容で読ませます。会話と、追っているワーカーはそのまま続きます。ターンの合間だけです。ターンの実行中や質問を待っている間、
+  それに最後の出力から 0.5 秒の間 (ターンの後ろで待っていたメッセージは、そのターンが終わった瞬間に始まります) は 409 `busy`、
+  止まっているときは 409 `not_running` を返します。
 - `GET /api/orchestrators/:name/rules` — orchestrator の規則 `{ local, rev, editable, builtin }` を返します。`local` はその
-  `local.md` (無ければ `""` で、`rev` も `""`)、`rev` は保存のときにその内容を指す名前、`editable` はファイルが普通のファイルで
-  ないとき (シンボリックリンク) に `false`、`builtin` はその orchestrator が受け取る同梱の規則 (読むだけ) です。
-- `PUT /api/orchestrators/:name/rules` `{"text": "…", "baseRev": "<rev>"}` — その `local.md` を保存し (UTF-8、64 KB まで。
-  行末は LF にし、最後の改行が無ければ足します)、`{"rev"}` を返します。ファイルがまだ `baseRev` のときだけです。違えば
-  409 `conflict` と今の `local`、`rev` を返し、何も書きません。普通のファイルでなければ 409 `not_editable` です。
+  `local.md` (無ければ `""` で、`rev` も `""`)、`rev` は保存のときにその内容を指す名前、`builtin` はその orchestrator が受け取る
+  同梱の規則 (読むだけ) です。`editable` は、`local.md` が普通のファイルでないときに `false` です。ファイルへのシンボリックリンクは
+  リンク先を読んで返します。それ以外 (行き先の無いリンク、ディレクトリ) は `""` を返します。
+- `PUT /api/orchestrators/:name/rules` `{"text": "…", "baseRev": "<rev>"}` — その `local.md` を保存し、
+  `{"ok": true, "rev"}` を返します。テキストは UTF-8 です。`\r\n` は `\n` にし、改行で終わっていなければ改行を足し、
+  その結果が 64 KB までです。ファイルがまだ `baseRev` のときだけです (置き換える直前に見ます)。違えば
+  409 `conflict` と今の `local`、`rev` を返し、何も書きません。`local.md` が普通のファイルでなければ 409 `not_editable` です。
   置き換える前の内容は、状態のディレクトリの `backups/` に残します。リクエストが指すのは orchestrator で、パスではありません。
   ほかのファイルをこの方法で読んだり書いたりはできません。
 - `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` または
