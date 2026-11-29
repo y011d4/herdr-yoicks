@@ -9,7 +9,7 @@
 
 **English** | [日本語](./README.ja.md)
 
-*Yoicks* is the huntsman's cry urging the hounds on in English foxhunting; here the hounds are the agents herdr herds. The logo is a hunting horn and a whistle, forming the *y* and *o* of the name.
+*Yoicks* is the foxhunting cry that urges the hounds on.
 
 A [herdr](https://herdr.dev) plugin for running many coding agents at once through one of them. You hand the work
 to an **orchestrator**, a Claude Code agent you talk to on its **Home**. It starts a worker for each task (in a git
