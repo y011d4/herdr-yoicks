@@ -5,13 +5,14 @@
  * account's blocked agents (a tap opens it: nav.ts's openAgent), its orchestrator's own question (answered below the
  * chat) and the to-do list, what its orchestrator wrote down (todos.ts); on a PC from 1280px the Home's panel shows the
  * same (NeedsList, ui/HomePanel.tsx) and the rail its blocked agents outside any Home, under Other (Blocked). An item due later waits
- * under Later until its time. A tap on an item opens its menu: Mark done ticks it off (DELETE …/todos/:id, the State
- * push then drops it; a running headless Home takes up what follows), on a running Home Ask the orchestrator puts its
- * quote into the composer (transcript.ts's todoQuote: its text, id, worker and link), to ask its orchestrator about it,
- * Snooze… opens its panel under it (a preset or a day and time: PATCH …/todos/:id {due}; it waits under Later, out of
- * the needs-you count, and comes back with a reminder then; its orchestrator isn't told), and Dismiss drops it undone
- * (…?dismiss=1: its orchestrator is told it isn't needed, so no next step follows, and a PR's item isn't taken for a
- * merge). A link shows its host; an agent's name opens it (openAgentNamed).
+ * under Later until its time. A tap on an item opens its menu, in three parts: closing it, Mark done ticks it off
+ * (DELETE …/todos/:id, the State push then drops it; a running headless Home takes up what follows) and Dismiss drops it
+ * undone (…?dismiss=1: its orchestrator is told it isn't needed, so no next step follows, and a PR's item isn't taken for
+ * a merge); putting it off, Snooze… opens its panel under it (a preset or a day and time: PATCH …/todos/:id {due}; it
+ * waits under Later, out of the needs-you count, and comes back with a reminder then; its orchestrator isn't told); and
+ * on a running Home talking about it, Ask the orchestrator puts its quote into the composer (transcript.ts's todoQuote:
+ * its text, id, worker and link). A link shows a GitHub PR's repository and number, any other its host (todos.ts's
+ * linkLabel); an agent's name opens it (openAgentNamed).
  */
 import { Anchor, Badge, Button, CloseButton, Group, Menu, Popover, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
@@ -21,7 +22,7 @@ import { homeSummary, orchestratorStatus, type DashboardCard, type HomeSummary }
 import { openAgent, openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { findPane, store } from '../store.ts';
-import { hoursFrom, linkHost, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../todos.ts';
+import { hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../todos.ts';
 import { todoQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { AgentRow, agentCards, cardDir, cardTitle, orchestratorLabel, MoreMark, ROW_CLASS, ROW_ITEM, ROW_TARGET, useRowMenu } from './Dashboard.tsx';
@@ -180,8 +181,8 @@ const SNOOZE_ICON = (
 );
 
 // An item is one target, as an agent row is (Dashboard.tsx's useRowMenu, ROW_TARGET, ROW_CLASS, MoreMark): a tap or a click on
-// it (not on its worker or its link, which are theirs), or Enter/Space on it, opens its menu under it: Mark done, Snooze…, on a
-// running Home Ask the orchestrator (off while its question is open), Dismiss; the arrow keys move in it, Escape closes it (just
+// it (not on its worker or its link, which are theirs), or Enter/Space on it, opens its menu under it: Mark done and Dismiss, then
+// Snooze…, then on a running Home Ask the orchestrator (off while its question is open), a divider between each; the arrow keys move in it, Escape closes it (just
 // it: NeedsButton leaves an Escape from inside a menu to the menu). The menu stays in the item's DOM, so the Needs you popover
 // stays open over a Mark done. ⋮ at its right says it has one. Ask's quote focuses the composer: the menu then doesn't put the
 // focus back on the item (`leave`). Snooze…'s panel comes right after the item, so Tab goes on into it; it is in the list,
@@ -190,7 +191,7 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
   const [busy, setBusy] = useState(false);
   const [menu, leave] = useRowMenu();
   const [snoozing, setSnoozing] = useState(false);
-  const host = item.url ? linkHost(item.url) : null;
+  const link = item.url ? linkLabel(item.url) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;
   // done, or dismissed: off the list undone, and its orchestrator told so (no next step follows)
   const remove = async (dismiss: boolean): Promise<void> => {
@@ -212,10 +213,10 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
           className={`home-todo -mx-2 flex items-center gap-2 border-b border-(--color-border) px-2 last:border-b-0 aria-busy:opacity-50 min-h-11 py-1.5 ${ROW_CLASS}`}>
           <div className="min-w-0 flex-1">
             <Text fz={14} className="break-words">{item.text}</Text>
-            {(item.agent || host || due) && (
+            {(item.agent || link || due) && (
               <Group gap={10} className="text-[12px]">
                 {item.agent && <Anchor component="button" fz={12} data-agent={item.agent} onClick={(e) => { own(e); openAgentNamed(item.agent!); }}>{item.agent}</Anchor>}
-                {host && <Anchor href={item.url!} target="_blank" rel="noopener noreferrer" fz={12} data-host={host} onClick={own}>{`${host} ↗`}</Anchor>}
+                {link && <Anchor href={item.url!} target="_blank" rel="noopener noreferrer" fz={12} className="wrap-anywhere" data-link={link} onClick={own}>{`${link} ↗`}</Anchor>}
                 {due && <Text span fz={12} fw={due.past ? 600 : undefined} c={due.past ? 'blocked' : 'dimmed'} data-due={due.past ? 'past' : 'later'}>{due.past ? `due ${due.text}` : due.text}</Text>}
               </Group>
             )}
@@ -226,21 +227,23 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
       <Menu.Dropdown data-todo-menu={item.id}>
         <Menu.Item {...ROW_ITEM} leftSection={<span className="w-4 text-center" aria-hidden="true">&#10003;</span>} data-action="todo-done"
           onClick={() => { void remove(false); }}>Mark done</Menu.Item>
-        <Menu.Item {...ROW_ITEM} leftSection={SNOOZE_ICON} data-action="todo-snooze" onClick={() => setSnoozing(true)}>
-          Snooze…
-          <Text fz={12} c="dimmed">Remind me later</Text>
-        </Menu.Item>
-        {ask && (
-          <Menu.Item {...ROW_ITEM} leftSection={ASK_ICON} data-action="todo-ask" disabled={off} onClick={() => { leave(); ask(); }}>
-            Ask the orchestrator
-            {off && <Text fz={12} c="dimmed">Answer its question first</Text>}
-          </Menu.Item>
-        )}
         <Menu.Item {...ROW_ITEM} leftSection={<span className="w-4 text-center" aria-hidden="true">&#10005;</span>} data-action="todo-dismiss"
           onClick={() => { void remove(true); }}>
           Dismiss
           <Text fz={12} c="dimmed">Not needed: no follow-up</Text>
         </Menu.Item>
+        <Menu.Divider />
+        <Menu.Item {...ROW_ITEM} leftSection={SNOOZE_ICON} data-action="todo-snooze" onClick={() => setSnoozing(true)}>
+          Snooze…
+          <Text fz={12} c="dimmed">Remind me later</Text>
+        </Menu.Item>
+        {ask && (<>
+          <Menu.Divider />
+          <Menu.Item {...ROW_ITEM} leftSection={ASK_ICON} data-action="todo-ask" disabled={off} onClick={() => { leave(); ask(); }}>
+            Ask the orchestrator
+            {off && <Text fz={12} c="dimmed">Answer its question first</Text>}
+          </Menu.Item>
+        </>)}
       </Menu.Dropdown>
     </Menu>
     {snoozing && <Snooze home={home} item={item} now={now} close={() => setSnoozing(false)} />}

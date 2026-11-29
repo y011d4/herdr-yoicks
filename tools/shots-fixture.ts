@@ -48,7 +48,7 @@ export const state: AppState = {
   orchestrators: [
     { name: 'personal', label: 'personal', paneId: 'hl:personal', agents: ['p1', 'p2', 'p3', 'p5'], headless: {
       status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, rulesStale: true, pending: null, deferred: [], usage: null, warnings: [] }, todos: [
-      todo('a1b2c3', 'Merge PR #119 (the to-do list, bridge side) once its CI is green and the screens look right on the phone', { agent: 'review', url: 'https://example.com/pull/119' }),
+      todo('a1b2c3', 'Merge PR #119 (the to-do list, bridge side) once its CI is green and the screens look right on the phone', { agent: 'review', url: 'https://github.com/o/herdr-yoicks/pull/119' }),
       todo('d4e5f6', 'Rotate the ntfy token on the PC', { due: at(0, 8) }),
       todo('0a0b0c', 'Delete ~/backup.tgz', { due: at(1, 9) }),
     ], schedules: [

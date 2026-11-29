@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
-import { dueLabel, linkHost, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../src/todos.ts';
+import { dueLabel, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../src/todos.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../src/types.ts';
 import { needsYou, Todos, useMinute } from '../src/ui/Todos.tsx';
 import { state as recorded } from './contract.gen.ts';
@@ -25,10 +25,13 @@ describe('todos.ts', () => {
     assert.deepEqual(later.map((i) => i.id), ['d', 'b']);
   });
 
-  it('shows a link only for http(s), by its host', () => {
-    assert.equal(linkHost('https://github.com/y011d4/herdr-yoicks/pull/119'), 'github.com');
-    assert.equal(linkHost('http://127.0.0.1:8390/x'), '127.0.0.1:8390');
-    for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'ftp://h/x', '/relative', 'not a url']) assert.equal(linkHost(bad), null, bad);
+  it('shows a link only for http(s): a GitHub PR by its repository and number, any other by its host', () => {
+    assert.equal(linkLabel('https://github.com/o/herdr-yoicks/pull/119'), 'herdr-yoicks#119');
+    assert.equal(linkLabel('https://github.com/o/r.js/pull/7/files?w=1#diff'), 'r.js#7', 'a page of the PR');
+    for (const other of ['https://github.com/o/r', 'https://github.com/o/r/issues/7', 'https://github.com/o/r/pull/x', 'https://github.com/o/r/pull/0', 'https://example.com/o/r/pull/7'])
+      assert.equal(linkLabel(other), new URL(other).host, other);
+    assert.equal(linkLabel('http://127.0.0.1:8390/x'), '127.0.0.1:8390');
+    for (const bad of ['javascript:alert(1)', 'data:text/html,x', 'ftp://h/x', '/relative', 'not a url']) assert.equal(linkLabel(bad), null, bad);
   });
 
   it("snooze's presets: in 1 and 3 hours (to the minute), this evening while an hour or more ahead, tomorrow morning", () => {
@@ -86,7 +89,9 @@ describe('Todos', () => {
   const show = async (o: OrchestratorView, now = NOW): Promise<void> => { ({ container, unmount } = await render(<Todos o={o} now={now} />)); };
   const row = (id: string): HTMLElement => container.querySelector<HTMLElement>(`[data-todo="${id}"]`)!;
   const menu = (): HTMLElement | null => container.querySelector<HTMLElement>('[role="menu"]');
-  const items = (): string[] => [...menu()!.querySelectorAll<HTMLElement>('[role="menuitem"]')].map((b) => b.querySelector('.mantine-Menu-itemLabel')!.textContent!);
+  // its items, each divider between them a "—"
+  const items = (): string[] => [...menu()!.querySelectorAll<HTMLElement>('[role="menuitem"], .mantine-Menu-divider')]
+    .map((b) => b.getAttribute('role') === 'menuitem' ? b.querySelector('.mantine-Menu-itemLabel')!.textContent! : '—');
   const rows = (): string[] => [...container.querySelectorAll<HTMLElement>('.home-todo')].map((r) => `${r.dataset.todo}:${r.textContent}`);
 
   beforeEach(() => {
@@ -105,15 +110,15 @@ describe('Todos', () => {
     assert.equal(container.querySelector('.home-todos'), null);
   });
 
-  it('lists what to do now with its worker, its link by host and its due; the rest under Later', async () => {
+  it('lists what to do now with its worker, its link (a PR by its repository and number) and its due; the rest under Later', async () => {
     await show(home([
-      item('a1b2c3', 'merge PR #119', { agent: 'w-todo', url: 'https://github.com/y011d4/herdr-yoicks/pull/119' }),
+      item('a1b2c3', 'merge PR #119', { agent: 'w-todo', url: 'https://github.com/o/herdr-yoicks/pull/119' }),
       item('d4e5f6', 'delete ~/backup.tgz', { due: at('2026-11-28T09:00:00') }),
       item('0a0b0c', 'run /login in side', { due: at('2026-11-27T09:00:00') }),
     ]));
-    assert.deepEqual(rows(), ['a1b2c3:merge PR #119w-todogithub.com ↗⋮', '0a0b0c:run /login in sidedue today 09:00⋮']);
-    const link = container.querySelector<HTMLAnchorElement>('[data-host="github.com"]')!;
-    assert.equal(link.getAttribute('href'), 'https://github.com/y011d4/herdr-yoicks/pull/119');
+    assert.deepEqual(rows(), ['a1b2c3:merge PR #119w-todoherdr-yoicks#119 ↗⋮', '0a0b0c:run /login in sidedue today 09:00⋮']);
+    const link = container.querySelector<HTMLAnchorElement>('[data-link="herdr-yoicks#119"]')!;
+    assert.equal(link.getAttribute('href'), 'https://github.com/o/herdr-yoicks/pull/119');
     assert.equal(link.getAttribute('target'), '_blank');
     assert.equal(link.getAttribute('rel'), 'noopener noreferrer');
     assert.equal(container.querySelector<HTMLElement>('[data-todo="0a0b0c"] [data-due]')!.dataset.due, 'past');
@@ -139,17 +144,17 @@ describe('Todos', () => {
     assert.equal(menu(), null);
   });
 
-  it('a tap on an item opens its menu: Mark done, Ask the orchestrator where the Home has a composer (off while its question is open), Dismiss', async () => {
+  it('a tap on an item opens its menu: Mark done and Dismiss, Snooze…, Ask the orchestrator where the Home has a composer (off while its question is open), a divider between each', async () => {
     const o = home([item('a1b2c3', 'merge it')]);
     await show(o);
     assert.equal(menu(), null);
     await fire(() => row('a1b2c3').click());
-    assert.deepEqual(items(), ['Mark done', 'Snooze…Remind me later', 'DismissNot needed: no follow-up']);
+    assert.deepEqual(items(), ['Mark done', 'DismissNot needed: no follow-up', '—', 'Snooze…Remind me later']);
     await unmount();
     let asked = 0;
     ({ container, unmount } = await render(<Todos o={o} now={NOW} ask={() => { asked++; }} />));
     await fire(() => row('a1b2c3').click());
-    assert.deepEqual(items(), ['Mark done', 'Snooze…Remind me later', 'Ask the orchestrator', 'DismissNot needed: no follow-up']);
+    assert.deepEqual(items(), ['Mark done', 'DismissNot needed: no follow-up', '—', 'Snooze…Remind me later', '—', 'Ask the orchestrator']);
     await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-ask"]')!.click());
     assert.equal(asked, 1);
     assert.equal(menu(), null, 'closed by it');
@@ -158,7 +163,7 @@ describe('Todos', () => {
     ({ container, unmount } = await render(<Todos o={o} now={NOW} ask={() => { asked++; }} />));
     await fire(() => row('a1b2c3').click());
     const ask = menu()!.querySelector<HTMLButtonElement>('[data-action="todo-ask"]')!;
-    assert.deepEqual([ask.disabled, items()[2]], [true, 'Ask the orchestratorAnswer its question first']);
+    assert.deepEqual([ask.disabled, items()[5]], [true, 'Ask the orchestratorAnswer its question first']);
   });
 
   it('the keyboard: Enter or Space on an item opens its menu, the arrows move in it, Escape closes it and puts the focus back', async () => {

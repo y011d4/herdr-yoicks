@@ -10,12 +10,15 @@ export function splitTodos(items: TodoItem[], now: number): { now: TodoItem[]; l
   return { now: items.filter((i) => !later.includes(i)), later };
 }
 
-/** A link's host, shown with it (the orchestrator wrote the link: the host says where it goes); null
- *  for anything but an http(s) URL, which is then not a link. */
-export function linkHost(url: string): string | null {
+/** A link as its item shows it: a GitHub PR as its repository and number ("herdr-yoicks#250"), any other by its
+ *  host (the orchestrator wrote the link: the host says where it goes); null for anything but an http(s) URL,
+ *  which is then not a link. */
+export function linkLabel(url: string): string | null {
   try {
     const u = new URL(url);
-    return u.protocol === 'https:' || u.protocol === 'http:' ? u.host : null;
+    if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+    const pr = u.host === 'github.com' ? /^\/[\w.-]+\/([\w.-]+)\/pull\/([1-9]\d*)(?:\/|$)/.exec(u.pathname) : null;
+    return pr ? `${pr[1]}#${pr[2]}` : u.host;
   } catch {
     return null;
   }
