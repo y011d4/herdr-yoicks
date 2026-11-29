@@ -221,6 +221,19 @@ type HeadlessWarning struct {
 	Actions []string `json:"actions"` // what the Home offers: interrupt | clear
 }
 
+// SentMessage is a message the user sent a headless orchestrator, as its interrupt gives it back
+// (POST …/interrupt's `restore`): the text as sent, its quote line included, and its images.
+type SentMessage struct {
+	Text   string      `json:"text"`
+	Images []SentImage `json:"images,omitempty"`
+}
+
+// SentImage is one image as POST …/send takes it.
+type SentImage struct {
+	MediaType string `json:"mediaType"`
+	Data      string `json:"data"` // base64
+}
+
 // LaunchProfile is a named, fixed way to start an agent.
 type LaunchProfile struct {
 	// the agent kind + fixed flags, e.g. ["claude", "--dangerously-skip-permissions"]

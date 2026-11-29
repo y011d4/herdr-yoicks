@@ -20,7 +20,7 @@ import { openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { theme } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { inlineMarkdown, parseQuote, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
+import { inlineMarkdown, INTERRUPTED, parseQuote, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
 import { previewImage } from './Modals.tsx';
 
 export interface ChatLog {
@@ -87,7 +87,8 @@ const Card = ({ className, edge, children }: { className: string; edge: string; 
 );
 const ToolName = ({ children }: { children: string }) => <Text span className="chat-tool-name" ff="monospace" fz={12} fw={650} c="working">{children}</Text>;
 
-/** One item: a user turn (its notices, its bubble, its images), the assistant's words (on a Home, a
+/** One item: a user turn (its notices, its bubble, its images; Claude Code's own where a turn was interrupted: a dim
+ *  "interrupted"), the assistant's words (on a Home, a
  *  bubble too), a thinking block, a tool call (a question, a to-do list) or its result. */
 export const ChatItem = memo(function ChatItem({ item, home = false, today }: { item: TimelineItem; home?: boolean; today: number }) {
   const sub = item.sidechain ? SIDECHAIN : ''; // after a space: Tailwind never finds a class written right before ${…}
@@ -108,6 +109,13 @@ export const ChatItem = memo(function ChatItem({ item, home = false, today }: { 
       ) : null;
       if (images && !item.text.trim()) return images;
       const { text } = item;
+      // where a turn was interrupted: a dim line, as the bridge's notices are
+      if (INTERRUPTED.test(text.trim())) {
+        return (
+          <Text component="div" className={`chat-item self-center ${sub} ${time ? `${TIME} after:ml-1.5` : ''}`} fz={12} c="dimmed" ta="center"
+            data-interrupted="" data-time={time}>interrupted</Text>
+        );
+      }
       const own = images ? undefined : time; // the user's turn: its time under its images, else under its words
       const bubble = (t: string): ReactNode => {
         const q = parseQuote(t); // a reply: what it quotes on top, then its words

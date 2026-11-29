@@ -7,7 +7,7 @@
  * screen has drawn what it shows; shots waits for it, then for the fonts, the images and two frames. A new component:
  * a part of the scene that shows it (`el`: the element, by the hooks the tests use; a new hook is a data-* attribute).
  */
-import type { AppState, RulesResponse } from '../web/src/types.ts';
+import type { AppState, InterruptResponse, RulesResponse } from '../web/src/types.ts';
 import { quoteLine, type TimelineItem } from '../web/src/transcript.ts';
 
 /** The fixture's "now" (ms); the browser's clock is frozen 30s after it. */
@@ -91,6 +91,9 @@ const result = (forId: string, text: string, isError = false, truncated = false)
 const ago = (min: number, it: Item): Item => ({ ...it, ts: T0 - min * 60_000 });
 
 const PRS_OPEN = 'Started **flaky-test**. Two PRs are open:\n- #108 the token screen\n- #109 the toasts\n\nBoth have green CI.';
+const TYPO = 'Merge #19 first.';
+/** What a Home's ■ gives back (POST …/interrupt's `restore`): the message just sent, for its composer again. */
+export const restore: InterruptResponse['restore'] = { text: TYPO };
 /** By pane id; a pane without one has no transcript (its terminal shows). */
 export const transcripts: Record<string, Item[]> = {
   'hl:personal': [
@@ -98,6 +101,8 @@ export const transcripts: Record<string, Item[]> = {
     ago(1499, said("I'll look at the open PRs first, then start **flaky-test** in `herdr-yoicks`.")),
     ago(1498, user('[yoicks] started flaky-test (pane p2): the first task was sent')),
     ago(12, said(PRS_OPEN)),
+    ago(7, user(TYPO)), // sent with a typo and interrupted (■), then sent again, right
+    ago(7, user('[Request interrupted by user]')),
     ago(5, user(`${quoteLine('you', PRS_OPEN)}\n\nMerge #109 first.`)),
     ago(2, user('[yoicks] review: working → blocked')),
     user('This is the screenshot.', ['/icons/icon-512.png']),
@@ -184,6 +189,7 @@ export const scenes: Scene[] = [
     { name: 'topbar-home', el: q('#topbar') },
     { name: 'home-status', el: q('#home-status'), sizes: ['phone'] }, // a PC's has none: the topbar is the Home's header
     { name: 'chat-notice', el: q('#chat-log .chat-notice') },
+    { name: 'chat-interrupted', el: q('#chat-log [data-interrupted]') }, // where a turn was interrupted
     { name: 'composer', el: q('.input-bar') },
     { name: 'home-panel', el: q('#home-panel'), sizes: ['pc'] }, // a PC's, beside it: what waits there, its agents
     { name: 'sidebar-home', el: q('.sidebar-home[data-home="personal"]'), sizes: ['pc'] },
@@ -228,6 +234,13 @@ export const scenes: Scene[] = [
     : void (document.querySelector('#chat-log .chat-assistant .chat-reply')?.click(), document.activeElement?.blur()))`, screen: false, parts: [
     { name: 'chat-reply', el: `${q('#chat-log .chat-quote-ref')}?.closest('.chat-item')` },
     { name: 'composer-quote', el: q('.input-bar') },
+  ] },
+  // ■ on its "doing now" line: the message just sent is back in its composer. The ready check taps ■ (once), then
+  // takes the focus off the field (no caret)
+  { name: 'home-interrupt', hash: '#/home/personal', ready: `${items('')} && (document.querySelector('#pane-input')?.value
+    ? (document.activeElement?.blur(), true)
+    : void (window.shotInterrupted ||= !!(document.querySelector('#btn-home-interrupt')?.click(), document.querySelector('#btn-home-interrupt'))))`, screen: false, parts: [
+    { name: 'composer-restored', el: q('.input-bar') },
   ] },
   { name: 'home-headless', hash: '#/home/work', ready: `${items('')} && !!document.querySelector('.ask-opt')`, screen: false, parts: [
     { name: 'home-status-headless', el: q('#home-status') }, // a PC's: its warnings alone

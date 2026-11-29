@@ -135,7 +135,7 @@ All in `internal/bridge/` (one package):
   it (the chat, empty until its session's first line) and `PromptPanel.tsx`'s `HeadlessQuestions` answers
   `headless.pending`; its usage and warnings (■, Clear) sit on the status
   bar. `orchestrator_alert` raises an OS notification while hidden (`notifyOrchestratorAlert`);
-  Settings' Connection shows the last Claude Code check; the `[yoicks] …` lines at either end of a user turn render as dim lines (`splitNotices`), the rest as its bubble; an `agent_start`, `agent_prompt` (`sent to <name>: <the task's first line, cut short>`, or `not sent to <name>: <why>`) or `worktree_remove` result shows as such a line (`conversationItems`), and a worker's name in one is a button that opens its drawer (`ui/ChatLog.tsx`'s `Notice`; the State's `agent.herdrName`, from `agent.list`, `nav.ts`'s `openAgentNamed`). Its composer
+  Settings' Connection shows the last Claude Code check; the `[yoicks] …` lines at either end of a user turn render as dim lines (`splitNotices`), the rest as its bubble; Claude Code's own user turn where a turn was interrupted (`[Request interrupted by user]`, `INTERRUPTED`) is a dim `interrupted` line, in a pane's chat too; an `agent_start`, `agent_prompt` (`sent to <name>: <the task's first line, cut short>`, or `not sent to <name>: <why>`) or `worktree_remove` result shows as such a line (`conversationItems`), and a worker's name in one is a button that opens its drawer (`ui/ChatLog.tsx`'s `Notice`; the State's `agent.herdrName`, from `agent.list`, `nav.ts`'s `openAgentNamed`). Its composer
   takes images (+ or paste; `image.ts` scales them to JPEG, the bridge's `imageBlocks` checks them); a tap on one, attached or sent, opens it full screen (`previewImage`: its own history entry, so Back closes it). `ansi.ts` — pure ANSI→HTML,
   `transcript.ts` — pure: the chat's markdown as escaped HTML and what a Home's chat keeps, drawn by
   `ui/ChatLog.tsx` (the items as React components on Mantine's: bubbles and cards are Paper, the prose
@@ -232,7 +232,7 @@ All in `internal/bridge/` (one package):
   (`conversationItems` hides tools/injected turns, but for questions and worker starts, and shows a message as its posts, `splitPosts`: rules.md has it
   write one per topic, a line of `---` between them with a blank line on both sides, each then a message with its own Reply, Copy and time; a `---`
   right under text (a heading's underline), `***` and `___` are never a cut), a "doing now" line (`latestActivity`) and a
-  composer (a Home has no terminal: ■ on the "doing now" line interrupts). `agentCards` (`ui/Dashboard.tsx`) feeds the
+  composer (a Home has no terminal: ■ on the "doing now" line interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Pane.tsx`'s `takeBack`, after a draft there, never in its place; its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`ui/Dashboard.tsx`) feeds the
   rows and `homeSummary`. There is no list of every agent: each Home lists its own, and the
   agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Home and to that Home.
   Home's counts (its status bar's: an outlined pill with a ▾, `Pane.tsx`'s `AgentsButton`) open a popover as Needs you's: those
@@ -249,7 +249,9 @@ All in `internal/bridge/` (one package):
 - **Headless orchestrators** (built through S5; the pilot and the switch, S6, in `.omc/plans/headless-orchestrator/`): every entry
   runs as the bridge's own child, `claude -p` over stream-json (the TUI mode, an agent in a herdr pane, is gone). `headless.go`: one `headlessRunner` per
   such entry (start with the billing checks and the orphan scan; send, also mid-turn; interrupt as a
-  `control_request`, no answer in 2 s → kill + `--resume`; stop = interrupt, close stdin, 1.5 s, SIGTERM
+  `control_request`, no answer in 2 s → kill + `--resume`; it answers with the user's last message, `restore`, once, when no turn has
+  ended since it was sent (`hlChild.sent`: set by `Send`, dropped at each completed turn; never a wake-up's turn; one written mid-turn that
+  Claude Code runs as the next turn isn't given back once the turn it was written in has ended); stop = interrupt, close stdin, 1.5 s, SIGTERM
   the group, 0.5 s, SIGKILL; clear = a fresh session; a crash restarts with `--resume` after 2/10/30 s
   (a session without a transcript, i.e. no message yet, can't be resumed: it begins again under its id; one in
   another project dir of its account counts, as Claude Code resumes it from there),

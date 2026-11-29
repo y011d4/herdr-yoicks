@@ -247,6 +247,20 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
     assert.equal(user('- this:\n  [yoicks] w-a: done').querySelector('.chat-notice'), null); // indented: a list item's line
   });
 
+  it("shows Claude Code's own turn where one was interrupted as a dim \"interrupted\", not as the user's words", () => {
+    const user = (text: string, home = false): HTMLElement => chatDom([{ kind: 'user', text, sidechain: false, ts: new Date('2026-11-28T10:00:00').getTime() }],
+      home, new Date('2026-11-28T00:00:00').getTime());
+    for (const text of ['[Request interrupted by user]', '[Request interrupted by user for tool use]']) {
+      const d = user(text, true);
+      const mark = d.querySelector<HTMLElement>('.chat-item[data-interrupted]')!;
+      assert.deepEqual([mark.textContent, mark.dataset.time], ['interrupted', '10:00'], text);
+      assert.ok(d.querySelector('.chat-user, .chat-notice') === null, 'no bubble, no notice');
+    }
+    assert.equal(user('[Request interrupted by user]').querySelector('[data-interrupted]')!.textContent, 'interrupted', "a pane's chat too");
+    // the user's own words about it stay theirs
+    assert.equal(user('why "[Request interrupted by user]"?').querySelector('.chat-user')!.textContent, 'why "[Request interrupted by user]"?');
+  });
+
   it("makes a worker's name in a notice a button that opens it (data-agent); the rest stays text, escaped", () => {
     // the line's text as it is, the name a button (data-agent), every child but that button text
     const parts = (line: string): Array<[string, string]> => [...notice(line).childNodes]

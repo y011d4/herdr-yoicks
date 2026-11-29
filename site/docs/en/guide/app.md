@@ -29,6 +29,11 @@
   and after it, and the Home's chat shows each part as a message of its own, with its own Reply, Copy and
   time. A `---` written that way is therefore never a horizontal rule in a Home's chat; `***` still draws
   one inside a message.)
+- **■** on a Home (shown while it works) interrupts the turn and brings the message you just sent back into the
+  composer, with its reply line and images, so a slip of Enter or a typo is fixed and sent again. It is your last
+  message, when no turn has ended since you sent it (never a turn a `[yoicks]` line began). A draft already in the
+  composer stays: the message goes after it. The chat marks where the turn was cut with a dim `interrupted`; the
+  orchestrator still has the first message in its session, and reads the second as its correction.
 - A Home's chat shows when each message was sent (your local time; the day too when it isn't today). The
   time is the one Claude Code recorded in its transcript, so a reload or a restart keeps it.
 

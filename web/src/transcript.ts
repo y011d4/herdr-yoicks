@@ -268,6 +268,10 @@ const YOICKS_NOTICE = /^\[yoicks\] /;
 // opens it (ui/ChatLog.tsx's Notice): [1] what comes before it, [2] the name, [3] the rest
 export const WORKER_NOTICE = /^(\[yoicks\] (?:started |(?:not )?sent to )?)([a-z][a-z0-9_-]{0,31})((?:: | \(pane ).*)$/s;
 
+/** The user turn Claude Code writes where a turn was interrupted (■, Esc): the chat shows it as a dim line under
+ *  what it cut short, not as the user's words. */
+export const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/;
+
 /**
  * A user turn's leading and trailing `[yoicks] …` lines (the bridge's own word to a headless
  * orchestrator: a worker's status change or start, a restart), apart from the user's own words

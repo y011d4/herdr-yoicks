@@ -4,6 +4,7 @@
  * internal/bridge/contract_test.go and `npm run check:contract` keep the two in step.
  */
 
+import type { ImageAttachment } from './image.ts';
 import type { AskQuestion, TimelineItem } from './transcript.ts';
 
 export type AgentStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown';
@@ -191,6 +192,13 @@ export interface HeadlessWarning {
   since: number;
   /** what the Home offers for it */
   actions: Array<'interrupt' | 'clear'>;
+}
+
+/** POST /api/orchestrators/:name/interrupt: `restore` is the user's last message, as sent (its quote line first),
+ *  when no turn had ended since it was sent: back for the composer. */
+export interface InterruptResponse {
+  ok: true;
+  restore?: { text: string; images?: ImageAttachment[] };
 }
 
 // ── REST responses (the wire recordings in contract.gen.ts check them) ──

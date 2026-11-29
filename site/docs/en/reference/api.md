@@ -65,7 +65,10 @@
   carry `"images": [{"mediaType": "image/jpeg", "data": "<base64>"}]` (JPEG, PNG or GIF that decode
   whole, at most 4, 2000 px a side and 1 MiB in all; `text` may then be empty), written as image
   blocks before the text; 400 otherwise. The web UI's + and paste
-  attach them, scaled and recompressed to JPEG. An orchestrator has no herdr pane: `/api/panes/hl:<name>/…` and
+  attach them, scaled and recompressed to JPEG. An interrupt answers `{"ok": true, "restore": {"text", "images"?}}`
+  when the user's last message went into the turn it stops (no turn has ended since it was sent: the message that began
+  the turn, or one written into it): that message as it was sent, given once, which the web UI puts back into the
+  composer; without `restore` otherwise (a turn a `[yoicks]` wake-up began, a turn that had ended). An orchestrator has no herdr pane: `/api/panes/hl:<name>/…` and
   `/api/agents/hl:<name>/…` answer 404, except `GET /api/panes/hl:<name>/transcript`.
 - `POST /api/orchestrators/:name/model` `{"model": "<value>"}` — set an orchestrator's model to one of
   `headless.models` (400 for another): a running one switches in place (Claude Code's `set_model`, from its next

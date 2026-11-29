@@ -1180,7 +1180,7 @@ func (r *headlessRunner) scheduleWakes() {
 		r.mu.Unlock()
 		err := errors.New("no child")
 		if c != nil && len(lines) > 0 {
-			err = r.writeTo(c, strings.Join(lines, "\n"))
+			err = r.writeTo(c, strings.Join(lines, "\n"), nil)
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()

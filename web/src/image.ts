@@ -7,9 +7,10 @@
 export const MAX_IMAGES = 4;
 export const MAX_IMAGE_BYTES = 1 << 20;
 
-/** One image as POST /api/orchestrators/:name/send takes it (data: base64). */
+/** One image as POST /api/orchestrators/:name/send takes it (data: base64). The composer's own are JPEG; one an
+ *  interrupt gives back is whatever was sent. */
 export interface ImageAttachment {
-  mediaType: 'image/jpeg';
+  mediaType: 'image/jpeg' | 'image/png' | 'image/gif';
   data: string;
 }
 
