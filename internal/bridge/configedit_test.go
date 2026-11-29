@@ -434,9 +434,8 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 
 	for body, want := range map[string]string{
 		set(`{"two\nlines": null}`):                                 "launchProfiles: a profile's name: one line",
-		set(`{"` + strings.Repeat("p", 65) + `": ["claude"]}`):      "a profile's name: one line, at most 64",
+		set(`{"two\nlines": ["claude"]}`):                           "a profile's name: one line",
 		set(`{"constructor": ["claude"]}`):                          `constructor\" is never read`,
-		set(`{"": ["claude"]}`):                                     "is never read",
 		set(`{"x": []}`):                                            "x: a command",
 		set(`{"x": ["claude"` + strings.Repeat(`, "a"`, 64) + `]}`): "at most 64 arguments",
 		set(`{"x": [""]}`):                                          "not empty",

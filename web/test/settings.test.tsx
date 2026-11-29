@@ -288,7 +288,7 @@ describe('Settings', () => {
         await unmount();
       });
 
-      it('a launch profile\'s command is changed under its row, one argument per line as typed; one more is added, one of the file\'s taken out, a built-in one put back', async () => {
+      it('a launch profile\'s command is changed under its row, one argument per line as typed; a conflict keeps the draft; one more is added, one of the file\'s taken out, a built-in one put back', async () => {
         await open();
         const ed = (n: string) => `[data-profile-editor="${n}"]`;
         const add = '[data-profile-new]';
@@ -306,19 +306,21 @@ describe('Settings', () => {
         // the file moves on meanwhile: the save still goes over the file the editor opened on
         await fire(() => setAppState(withStale(['pr_watch'])));
         await answer('GET /api/config', { ...recorded, rev: 'r1' });
-        for (const [text, why] of [['claude --model sonnet', /The program alone on the first line/], ['claude\n\n--model\nsonnet', /no empty line between them/]] as const) {
+        for (const [text, why] of [['', /A command: the program on the first line/], ['claude --model sonnet', /The program alone on the first line/],
+          ['claude\n\n--model\nsonnet', /no empty line/], ['claude\n--model\nsonnet\n', /no empty line, at the end either/]] as const) {
           await type(`${ed('claude')} [data-field=profile-argv]`, text);
           await tap(`${ed('claude')} [data-action=profile-save]`);
           assert.match($(ed('claude')).textContent!, why);
         }
         assert.equal(patches().length, 0, 'refused here: nothing sent');
-        await type(`${ed('claude')} [data-field=profile-argv]`, 'claude\n--model\n sonnet \n\n');
+        await type(`${ed('claude')} [data-field=profile-argv]`, 'claude\n--model\n sonnet ');
         await tap(`${ed('claude')} [data-action=profile-save]`);
-        assert.deepEqual(patches(), [{ baseRev: recorded.rev, launchProfiles: { claude: ['claude', '--model', ' sonnet '] } }], 'as typed, the empty lines at the end aside');
+        assert.deepEqual(patches(), [{ baseRev: recorded.rev, launchProfiles: { claude: ['claude', '--model', ' sonnet '] } }], 'as typed');
+        // changed meanwhile (here, by the read above): the editor stays with what was typed, over the file as read again
         await answer('PATCH /api/config', { error: { code: 'conflict', message: 'config.json changed on disk since it was read' } }, 409);
         await reread(recorded.launchProfiles, 'r2');
-        assert.ok(!container.querySelector('[data-profile-editor]'), 'shown again: the change is to make again');
-        await tap('[data-profile="claude"] [data-action=profile-edit]');
+        assert.equal($<HTMLTextAreaElement>(`${ed('claude')} [data-field=profile-argv]`).value, 'claude\n--model\n sonnet ');
+        assert.match($(`${ed('claude')} [data-field=profile-error]`).textContent!, /changed meanwhile: the row above is what it has now/);
         await type(`${ed('claude')} [data-field=profile-argv]`, 'claude\n--model\nsonnet');
         await tap(`${ed('claude')} [data-action=profile-save]`);
         assert.deepEqual(patches()[1], { baseRev: 'r2', launchProfiles: { claude: ['claude', '--model', 'sonnet'] } });

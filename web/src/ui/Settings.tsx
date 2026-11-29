@@ -10,7 +10,7 @@ import { showToast, STORAGE_NOTIF } from '../notify.ts';
 import { setAppState, store, subscribe } from '../store.ts';
 import type { AppState, ClaudeCheck, ConfigEdit, ConfigResponse } from '../types.ts';
 import { wsSignOut } from '../ws.ts';
-import { ConfigStale, useConfig } from './Config.tsx';
+import { ConfigStale, useConfig, type SaveResult } from './Config.tsx';
 import { relativeTime } from './Dashboard.tsx';
 import { confirmModal } from './Modals.tsx';
 
@@ -77,22 +77,16 @@ type Profile = ConfigResponse['launchProfiles'][number];
 const BUILTIN_PROFILES = ['claude', 'codex', 'opencode']; // agent_lifecycle.go's defaultLaunchProfiles: always there
 const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/; // a new one's: a word for --profile (the file may have others)
 
-/** A command as its field has it, one argument per line: as typed, but for the empty lines at its end (no trimming, so
- *  that what is saved is what shows). */
-const argvOf = (text: string): string[] => {
-  const args = text.split('\n');
-  while (args.length && args.at(-1) === '') args.pop();
-  return args;
-};
-
 /** config.json's launch_profiles, over the built-in three: what a Home's agent_start, `yoicks agent start --profile` and
  *  Clear start a worker with. No program is refused: the token already reaches a shell. A profile's command is changed
  *  in a field under its row, one argument per line (no quoting to get wrong), the program first; one the file adds can
  *  be taken out, a built-in one it sets put back; Add a profile names one more (its name then stays, as a Home's). Each
  *  save goes over the file as it was when its editor opened, so a change made meanwhile elsewhere is a conflict, not a
- *  loss. The bridge takes them up at its restart. `onSave`: why it couldn't be saved, or ''. */
+ *  loss: the editor stays, with what was typed, over the file as read again. A command is saved exactly as typed (no
+ *  trimming): an empty line, which would be an empty argument, is refused rather than dropped. The bridge takes them up
+ *  at its restart. */
 function LaunchProfiles({ profiles, rev, locked, onSave }:
-  { profiles: Profile[]; rev: string; locked: boolean; onSave: (changes: Record<string, string[] | null>, rev: string) => Promise<string> }) {
+  { profiles: Profile[]; rev: string; locked: boolean; onSave: (changes: Record<string, string[] | null>, rev: string) => Promise<SaveResult> }) {
   // the editor on show: the profile's name (null: one more) and the file's rev as it opened
   const [open, setOpen] = useState<{ name: string | null; rev: string } | null>(null);
   const [errors, setErrors] = useState<{ name?: string; argv?: string; save?: string }>({});
@@ -101,19 +95,24 @@ function LaunchProfiles({ profiles, rev, locked, onSave }:
   const argv = useRef<HTMLTextAreaElement>(null);
   const send = async (changes: Record<string, string[] | null>): Promise<void> => {
     setBusy(true);
-    const failed = await onSave(changes, open!.rev);
+    const r = await onSave(changes, open!.rev);
     setBusy(false);
-    setErrors({ save: failed });
-    if (!failed) setOpen(null);
+    if (r.conflict) { // the row above is the file now; a Save again goes over it
+      setErrors({ save: 'config.json changed meanwhile: the row above is what it has now. Save again to put this over it.' });
+      if (r.config) setOpen({ ...open!, rev: r.config.rev });
+      return;
+    }
+    setErrors({ save: r.failed });
+    if (!r.failed) setOpen(null);
   };
   const save = (): void => {
     const n = open!.name ?? name.current!.value.trim();
-    const args = argvOf(argv.current!.value);
+    const args = argv.current!.value.split('\n');
     const found = {
       name: open!.name !== null ? '' : !PROFILE_NAME.test(n) ? 'Letters, digits, ., - and _ (at most 32)' : profiles.some((p) => p.name === n) ? 'There is a profile of that name' : '',
-      argv: !args.length ? 'A command: the program on the first line'
+      argv: !args[0] ? 'A command: the program on the first line'
         : /\s/.test(args[0]) ? 'The program alone on the first line, each argument on a line of its own'
-          : args.includes('') ? 'An argument on each line: no empty line between them' : '',
+          : args.includes('') ? 'An argument on each line: no empty line, at the end either' : '',
     };
     setErrors(found);
     if (!found.name && !found.argv) void send({ [n]: args });
@@ -198,7 +197,7 @@ function Config({ state }: { state: AppState | null }) {
         <Row label="Listens on" value={`${listen.host}:${listen.port}${from ? ` (${from} from the environment)` : ''}`} />
       </Section>
 
-      <LaunchProfiles profiles={config.launchProfiles} rev={config.rev} locked={!editable || busy} onSave={async (launchProfiles, rev) => (await save({ launchProfiles }, rev)).failed} />
+      <LaunchProfiles profiles={config.launchProfiles} rev={config.rev} locked={!editable || busy} onSave={(launchProfiles, rev) => save({ launchProfiles }, rev)} />
       <Text id="config-note" fz={12} c="dimmed" px={4} mt={-10} mb={20}>
         {config.problem || 'config.json, the same for every device. A Home’s own settings are in its ⋮ (Home settings…). ntfy and the address are changed at the PC; ntfy’s address is never shown.'}
       </Text>

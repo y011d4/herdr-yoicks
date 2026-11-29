@@ -192,14 +192,14 @@ const maxArgs = 64
 // already reaches a shell (a pane's input), so what a profile runs is the user's to choose. What is checked keeps the
 // entry one the bridge reads, under whatever name the file gives it (the app's form asks a word of a new one): argv[0]
 // is herdr's agent kind, one word, and each argument a line of its own, not empty (a JSON null in the list decodes to
-// an empty one, and the form makes none).
+// an empty one, and the form makes none: what the app can't show, it refuses rather than drops).
 func profileEditError(name string, argv *[]string) string {
 	switch {
-	case len(name) > maxEnvName || !printable(name):
-		return fmt.Sprintf("a profile's name: one line, at most %d bytes", maxEnvName)
+	case !printable(name): // it goes into the log and the PC's notification
+		return "a profile's name: one line"
 	case argv == nil: // taken out, whatever the file named it
 		return ""
-	case name == "" || name == "__proto__" || name == "constructor" || name == "prototype": // parseLaunchProfiles skips these
+	case name == "__proto__" || name == "constructor" || name == "prototype": // parseLaunchProfiles skips these
 		return "a profile's name: " + strconv.Quote(name) + " is never read"
 	case len(*argv) == 0 || len(*argv) > maxArgs:
 		return fmt.Sprintf("%s: a command, at most %d arguments", name, maxArgs)

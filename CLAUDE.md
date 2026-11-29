@@ -155,7 +155,7 @@ All in `internal/bridge/` (one package):
   for, then lands beneath it; e2e's S2 checks the banner. The PR watch's and the periodic check's switches save at once,
   the public URL from a field under its row (`PublicUrl`), a launch profile's command from one under its (`LaunchProfiles`:
   one argument per line as typed, no quoting; Add a profile, its name then fixed; one of the file's taken out, a built-in
-  one put back; a save over the rev its editor opened on);
+  one put back; a save over the rev its editor opened on, a conflict keeping the draft);
   ntfy and the address are read only. `ui/Config.tsx` is config.json for both places
   that show it, Settings and a Home's settings: `useConfig` reads it as it mounts, again when state `configStale` changes
   or the app's own link (`store.wsConnected`) comes back, and after each save; `save` is `PATCH /api/config` over a rev (a
