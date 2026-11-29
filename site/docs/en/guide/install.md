@@ -48,9 +48,6 @@ herdr plugin action invoke y011d4.yoicks.start
 ```
 
 The Homes need nothing: the bridge's restart resumes each that ran, and the resumed session reads the new rules.
-A Home that still ran in a herdr pane (a version from before every Home ran as the bridge's own `claude -p`) goes on
-there until you end it (`/exit` in its pane): its **Start** refuses while an agent runs in its directory, and then
-starts it afresh.
 
 ## Rolling back {#rolling-back}
 
@@ -63,9 +60,6 @@ herdr plugin uninstall y011d4.yoicks            # keeps the token, config and or
 herdr plugin install y011d4/herdr-yoicks --ref v<earlier version>
 herdr plugin action invoke y011d4.yoicks.start
 ```
-
-An earlier release reads an entry's `"mode"`: there a Home runs in a herdr pane, which **Start** on its Home opens,
-unless its entry has `"mode": "headless"` (a release from before headless Homes runs every Home in a pane).
 
 A linked checkout (see [Development](../development)) rolls back with
 `sh scripts/redeploy.sh <commit>` instead.
