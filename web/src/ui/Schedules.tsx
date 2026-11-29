@@ -1,0 +1,319 @@
+/**
+ * ui/Schedules.tsx — a Home's schedules (its ⋮'s Schedules…, a stopped Home's too): its entry's `schedules` in
+ * config.json, each a time (at a time once a day, or every so many minutes, only between two times when given; on days;
+ * in a zone), an optional check (a command line the bridge runs) and the instruction its Home gets (the guide's
+ * Schedules page). The list says when each runs and what it did last (the State's), with a switch that turns one on or
+ * off at once; a tap opens its editor, as does + Add a schedule. Nothing is built in: a schedule is what is typed here.
+ *
+ * A sheet as Home settings' (ui/sheet.ts: a history entry of its own, so Back closes it), the whole screen on a phone,
+ * centered on a PC. Its saves go over the file the form was filled from (useConfig's save with that rev, as Home
+ * settings'), and the bridge reads them each minute: no restart. A save, a Run now and their failures are said in the
+ * sheet, never by a toast (one would lie over the button).
+ */
+import { Button, Checkbox, Group, Modal, Paper, SegmentedControl, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
+import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { apiPost } from '../api.ts';
+import { dayName, DAYS, fieldError, fieldsOf, MAX_LABEL, MAX_PROMPT, MAX_SCHEDULES, newScheduleId, statusText, whenText } from '../schedules.ts';
+import { store, subscribe } from '../store.ts';
+import { useWide } from '../theme.ts';
+import type { ConfigResponse, ConfigSchedule, ScheduleFields, ScheduleResult, ScheduleView } from '../types.ts';
+import { useConfig } from './Config.tsx';
+import { orchestratorLabel } from './Dashboard.tsx';
+import { confirmModal } from './Modals.tsx';
+import { Section } from './Settings.tsx';
+import { historySheet, useSheetEscape } from './sheet.ts';
+import { useMinute } from './Todos.tsx';
+
+const sheet = historySheet('schedulesSheet');
+
+/** Opens `name`'s schedules. */
+export const openSchedules = (name: string): void => sheet.open(name);
+/** Closes the sheet (its history entry taken back off, the focus given back). */
+export const closeSchedules = (): void => sheet.close();
+
+export function SchedulesSheet() {
+  const open = useSyncExternalStore(sheet.subscribe, sheet.get);
+  return open ? <Sheet key={open.mark} name={open.name} /> : null;
+}
+
+function Sheet({ name }: { name: string }) {
+  const wide = useWide();
+  const o = useSyncExternalStore(subscribe, () => store.appState)?.orchestrators?.find((x) => x.name === name);
+  useSheetEscape(closeSchedules); // its own: not with a confirm over it (Delete…), which would take what was typed along
+  return (
+    <Modal opened onClose={closeSchedules} closeOnEscape={false} title={`Schedules · ${o ? orchestratorLabel(o) : name}`} fullScreen={!wide} centered size={560}
+      lockScroll={false} transitionProps={{ transition: wide ? 'fade' : 'slide-up', duration: 200 }}
+      closeButtonProps={{ 'aria-label': 'Close', id: 'btn-schedules-close' }}
+      classNames={{ content: 'settings-sheet schedules-sheet flex flex-col overflow-hidden', header: 'settings-sheet-head', title: 'settings-sheet-title',
+        body: 'settings-sheet-body min-h-0 flex-1 overflow-y-auto' }}>
+      {/* where the focus starts: not ✕ (its ring would show), not a field (a phone's keyboard would come up) */}
+      <div className="settings-sheet-start" tabIndex={-1} data-autofocus></div>
+      <Schedules name={name} />
+    </Modal>
+  );
+}
+
+const title = (f: ScheduleFields): string => f.label || f.id;
+const blank = (id: string): ScheduleFields => ({ id, label: '', enabled: true, at: '', every: 0, days: [], between: null, tz: '', command: '', wakeOn: '', prompt: '' });
+
+// the fields the editor shows a 400 under (config.json's keys)
+const FIELDS = ['label', 'at', 'every', 'between', 'days', 'tz', 'command', 'wake_on', 'prompt'] as const;
+type Field = typeof FIELDS[number] | 'save';
+interface Failure { field: Field; text: string }
+
+/** Where a failed save of `sent` says why: under the field of the schedule saved (`own`, its place in `sent`) that a 400
+ *  names, else beside the button (`save`), a 400 of another schedule naming it by its title. */
+function failure(failed: string, sent: ScheduleFields[], own: number): Failure {
+  const e = fieldError(failed);
+  if (e && e.at === own && (FIELDS as readonly string[]).includes(e.field)) return { field: e.field as Field, text: e.text };
+  return { field: 'save', text: e && e.at !== own && sent[e.at] ? `“${title(sent[e.at])}” (fix or delete it first): ${e.text}` : failed };
+}
+
+function Schedules({ name }: { name: string }) {
+  const state = useSyncExternalStore(subscribe, () => store.appState);
+  const { config, error, busy, save } = useConfig(state);
+  const now = useMinute();
+  // the file as the form was filled from (its saves go over that one), and whether a save's file is still to be read in
+  // (as Home settings')
+  const [base, setBase] = useState<ConfigResponse | null>(null);
+  const [refill, setRefill] = useState(false);
+  useEffect(() => {
+    if (!config || (base && !refill)) return;
+    setRefill(false);
+    setBase(config);
+  }, [config]);
+  // the one on edit, by its id and the place of its row (two of one id, which the bridge flags, are two rows; a new one, -1,
+  // isn't in the file yet), or null: the list
+  const [editing, setEditing] = useState<{ id: string; at: number } | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [listError, setListError] = useState('');
+  const top = useRef<HTMLDivElement>(null);
+  useEffect(() => { top.current?.closest('.settings-sheet-body')?.scrollTo?.(0, 0); }, [editing]);
+
+  const note = { fz: 13, c: 'dimmed', px: 4 } as const;
+  if (!base || !config) return <div className="px-4 pt-4"><Text {...note} id="schedules-note">{error || 'Loading…'}</Text></div>;
+  const list = base.orchestrators.find((h) => h.name === name)?.schedules ?? [];
+  const o = state?.orchestrators?.find((x) => x.name === name);
+  const view = (id: string): ScheduleView | undefined => o?.schedules?.find((v) => v.id === id);
+  const locked = busy || !!config.problem;
+
+  /** Saves this Home's whole list (`own`: the place in it of the one saved), then fills the form again from the file as it
+   *  is now; why it failed, or null. Not while another one (`edited`: the place in `list` of the one saved or taken out)
+   *  is one the bridge can't run: sent back as the form reads it, a value of the wrong type would come back as another
+   *  (`"days": "mon"`, every day), and one the bridge refuses would stop the save anyway. */
+  const saveList = async (next: ScheduleFields[], own: number, edited: number): Promise<Failure | null> => {
+    const bad = list.find((c, i) => c.problem && i !== edited);
+    if (bad) return { field: 'save', text: `“${title(bad)}” first (fix it in config.json, or delete it): ${bad.problem}` };
+    const r = await save({ schedules: { home: name, list: next } }, base.rev);
+    if (r.failed) return failure(r.failed, next, own);
+    if (r.config) setBase(r.config); else setRefill(true);
+    setSaved(!r.conflict); // a conflict is told by useConfig, the file shown as it is now
+    return null;
+  };
+  const toggle = async (id: string, on: boolean): Promise<void> => {
+    setListError('');
+    const failed = await saveList(list.map((c) => fieldsOf(c.id === id ? { ...c, enabled: on } : c)), -1, -1);
+    if (failed) setListError(failed.text);
+  };
+
+  const at = editing === null ? -1 : list[editing.at]?.id === editing.id ? editing.at : list.findIndex((c) => c.id === editing.id);
+  return (
+    <div id="screen-schedules" ref={top} className="px-4 pt-4 pb-[calc(var(--safe-bottom)+16px)]" onInput={() => setSaved(false)}>
+      {editing !== null ? (
+        <ScheduleEditor key={`${editing.id} ${base.rev}`} s={at < 0 ? blank(editing.id) : fieldsOf(list[at])} problem={list[at]?.problem ?? ''} isNew={at < 0}
+          home={name} timezone={base.timezone} view={view(editing.id)} now={now} running={!!o?.paneId} locked={locked} saved={saved}
+          back={() => { setSaved(false); setEditing(null); }}
+          onSave={(f) => (at < 0 ? saveList([...list.map(fieldsOf), f], list.length, -1) : saveList(list.map((c, i) => (i === at ? f : fieldsOf(c))), at, at))}
+          onDelete={async () => {
+            const failed = await saveList(list.filter((_, i) => i !== at).map(fieldsOf), -1, at);
+            if (!failed) setEditing(null);
+            return failed;
+          }} />
+      ) : (
+        <>
+          <Paper className="settings-section overflow-hidden" withBorder radius={10} bg="dark.7" mb={12} data-schedules>
+            {!list.length && <Text fz={13} c="dimmed" px={16} py={14} data-field="none">None yet. A schedule wakes this Home at set times, or when a check it runs finds something new.</Text>}
+            {list.map((c, i) => {
+              const st = statusText(c, view(c.id), now);
+              return (
+                <Group key={`${i} ${c.id}`} gap={12} wrap="nowrap" className="min-h-11 border-b border-(--color-border) px-4 py-3 last:border-b-0" data-schedule={c.id}>
+                  <UnstyledButton flex={1} miw={0} onClick={() => { setSaved(false); setListError(''); setEditing({ id: c.id, at: i }); }} data-action="schedule-open">
+                    <Text fz={15} truncate>{title(c)}</Text>
+                    <Text fz={12} c="dimmed" truncate data-field="when">{whenText(c)}</Text>
+                    <Text fz={12} c={st.failed ? 'blocked' : 'dimmed'} lineClamp={2} data-field="status" data-failed={st.failed ? '' : undefined}>{st.failed ? `⚠ ${st.text}` : st.text}</Text>
+                  </UnstyledButton>
+                  <Switch className="toggle" size="lg" withThumbIndicator={false} aria-label={`${title(c)}: on`} checked={c.enabled} disabled={locked || !!c.problem}
+                    onChange={(e) => { void toggle(c.id, e.currentTarget.checked); }} data-action="schedule-enabled" />
+                </Group>
+              );
+            })}
+          </Paper>
+          {listError && <Text c="blocked" fz={13} mb={10} px={4} data-field="error">{listError}</Text>}
+          <Button variant="default" h={36} px={12} fz={13} mb={16} disabled={locked || list.length >= MAX_SCHEDULES}
+            onClick={() => { setSaved(false); setListError(''); setEditing({ id: newScheduleId(), at: -1 }); }} data-action="schedule-add">
+            {list.length >= MAX_SCHEDULES ? `At most ${MAX_SCHEDULES} per Home` : '+ Add a schedule'}
+          </Button>
+          <Text {...note} fz={12} id="schedules-note">
+            {config.problem || `Times are the PC's (${base.timezone}) unless a schedule has its own. A Home that isn't running is never started: one at a time waits for its Start (12 hours at most), one every so many minutes goes on to its next time. Saved in config.json on the PC, for every device, and taken up within a minute.`}
+          </Text>
+        </>
+      )}
+    </div>
+  );
+}
+
+type Errors = Partial<Record<Field, string>>;
+
+/** One schedule's fields: uncontrolled text inputs (read on Save; a State push never resets what is typed), what is
+ *  picked (at or every, between or all day, the days, what wakes) as state. What the bridge refuses shows under the
+ *  field it names. Run now runs it as config.json has it (so not while what is typed isn't saved), while its Home
+ *  runs, and says what it did. */
+function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running, locked, saved, back, onSave, onDelete }:
+  { s: ScheduleFields; problem: string; isNew: boolean; home: string; timezone: string; view?: ScheduleView; now: number; running: boolean; locked: boolean;
+    saved: boolean; back: () => void; onSave: (f: ScheduleFields) => Promise<Failure | null>; onDelete: () => Promise<Failure | null> }) {
+  const label = useRef<HTMLInputElement>(null);
+  const atTime = useRef<HTMLInputElement>(null);
+  const every = useRef<HTMLInputElement>(null);
+  const from = useRef<HTMLInputElement>(null);
+  const to = useRef<HTMLInputElement>(null);
+  const tz = useRef<HTMLInputElement>(null);
+  const command = useRef<HTMLTextAreaElement>(null);
+  const prompt = useRef<HTMLTextAreaElement>(null);
+  const [mode, setMode] = useState<'at' | 'every'>(s.every ? 'every' : 'at');
+  const [windowed, setWindowed] = useState(!!s.between);
+  const [days, setDays] = useState<string[]>(s.days.length ? s.days : [...DAYS]);
+  const [check, setCheck] = useState(!!s.command); // whether a command is typed: what wakes the Home is its
+  const [wakeOn, setWakeOn] = useState(s.wakeOn);
+  const [errors, setErrors] = useState<Errors>({});
+  const [busy, setBusy] = useState(false);
+  const [dirty, setDirty] = useState(false); // typed or picked since it was filled: Run now would run the file's, not this
+  const [run, setRun] = useState<{ busy?: boolean; result?: ScheduleResult; error?: string }>({});
+  const pick = <T,>(set: (v: T) => void) => (v: T): void => { setDirty(true); set(v); };
+
+  const save = async (): Promise<void> => {
+    const f: ScheduleFields = { ...s, label: label.current!.value.trim(), at: mode === 'at' ? atTime.current!.value : '',
+      every: mode === 'every' ? Number(every.current!.value) : 0, days: days.length === DAYS.length ? [] : DAYS.filter((d) => days.includes(d)),
+      between: mode === "every" && windowed ? [from.current!.value, to.current!.value] : null, tz: tz.current!.value.trim(),
+      command: command.current!.value.trim(), prompt: prompt.current!.value.trim() };
+    f.wakeOn = f.command ? wakeOn : '';
+    const found: Errors = {
+      at: mode === 'at' && !f.at ? 'A time' : '',
+      every: mode === 'every' && !(Number.isInteger(f.every) && f.every >= 1 && f.every <= 1440) ? '1 to 1440 minutes' : '',
+      between: f.between && (!f.between[0] || !f.between[1] || f.between[0] === f.between[1]) ? 'Two different times' : '',
+      days: days.length ? '' : 'At least one day',
+      prompt: !f.prompt ? 'What the Home is to do' : [...f.prompt].length > MAX_PROMPT ? `At most ${MAX_PROMPT} characters` : '',
+      label: [...f.label].length > MAX_LABEL ? `At most ${MAX_LABEL} characters` : '',
+    };
+    setErrors(found);
+    if (Object.values(found).some(Boolean)) return;
+    setBusy(true);
+    const failed = await onSave(f);
+    // saved: the sheet fills the fields again from the file (a new rev: this editor is gone by then; the same, as a save
+    // that changed nothing leaves it: what it shows is the file's)
+    setBusy(false);
+    if (failed) setErrors({ [failed.field]: failed.text }); else setDirty(false);
+  };
+  const remove = async (): Promise<void> => {
+    if (!(await confirmModal(`Delete “${title(s)}”?`, 'It is taken out of config.json (the backups on the PC keep it), and runs no more.', 'Delete', true))) return;
+    setBusy(true);
+    const failed = await onDelete();
+    setBusy(false);
+    if (failed) setErrors({ save: failed.text });
+  };
+  const runNow = async (): Promise<void> => {
+    setRun({ busy: true });
+    try {
+      const r = await apiPost<{ ok: true; result: ScheduleResult }>(`/api/orchestrators/${encodeURIComponent(home)}/schedules/${encodeURIComponent(s.id)}/run`);
+      setRun(r.result ? { result: r.result } : { error: 'it was turned off, deleted or changed meanwhile' });
+    } catch (err) {
+      setRun({ error: (err as Error).message });
+    }
+  };
+
+  const off = busy || locked;
+  const st = isNew ? null : statusText({ ...s, problem }, view, now);
+  const why = !running ? 'Its Home isn’t running' : !s.enabled ? 'It is off' : problem ? '' : dirty ? 'Save first: it runs as saved' : '';
+  const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 12 } as const;
+  const err = (k: keyof Errors) => errors[k] || undefined;
+  const pills = { h: 36, px: 0, fz: 13 } as const;
+  return (
+    <div data-schedule-editor={s.id} onInput={() => setDirty(true)}>
+      <Button variant="subtle" color="gray" h={32} px={6} mb={8} fz={13} disabled={busy} onClick={back} data-action="schedule-back">← All schedules</Button>
+      <Section title={isNew ? 'New schedule' : 'Schedule'}>
+        {/* nothing typed or picked while a save or a delete is on its way: the file read after it fills the fields again */}
+        <fieldset disabled={off} className="m-0 min-w-0 border-0 px-4 py-3">
+          {problem && <Text fz={13} c="blocked" mb={10} data-field="problem">{`It doesn’t run: ${problem}`}</Text>}
+          {st && !problem && <Text fz={13} c={st.failed ? 'blocked' : 'dimmed'} mb={12} data-field="last">{st.failed ? `⚠ ${st.text}` : st.text}</Text>}
+          <TextInput ref={label} label="Name" description={`Its title in the app and in the Home’s message (${isNew ? 'optional' : `empty: its id, ${s.id}`})`} defaultValue={s.label}
+            error={err('label')} data-field="label" {...field} />
+
+          <Text fz={14} fw={500} mb={4}>When</Text>
+          <SegmentedControl fullWidth mb={10} value={mode} onChange={pick((v: string) => setMode(v as 'at' | 'every'))} data-field="mode"
+            data={[{ label: 'At a time', value: 'at' }, { label: 'Every…', value: 'every' }]} />
+          {mode === 'at'
+            ? <TextInput ref={atTime} type="time" aria-label="At" description="Once a day, at this time" defaultValue={s.at} error={err('at')} data-field="at" {...field} />
+            : <>
+              <TextInput ref={every} type="number" inputMode="numeric" min={1} max={1440} aria-label="Every" description="Counted from midnight, or from the start of its window"
+                rightSection={<Text span fz={13} c="dimmed">min</Text>} rightSectionWidth={44} defaultValue={s.every || ''} error={err('every')} data-field="every" {...field} />
+              <Checkbox label="Only between two times" checked={windowed} onChange={(e) => pick(setWindowed)(e.currentTarget.checked)} mb={10} data-field="window" />
+              {windowed && (
+                <>
+                  <Group gap={8} wrap="nowrap" align="center">
+                    <TextInput ref={from} type="time" aria-label="From" defaultValue={s.between?.[0]} flex={1} data-field="from" {...field} mb={0} />
+                    <Text fz={13} c="dimmed">to</Text>
+                    <TextInput ref={to} type="time" aria-label="To" defaultValue={s.between?.[1]} flex={1} data-field="to" {...field} mb={0} />
+                  </Group>
+                  <Text fz={12} c={errors.between ? 'blocked' : 'dimmed'} mt={4} mb={12} data-field="between-note">
+                    {errors.between || 'From the first until before the second; a window can pass midnight'}
+                  </Text>
+                </>
+              )}
+            </>}
+          <Group gap={4} grow wrap="nowrap" mb={errors.days ? 4 : 12} role="group" aria-label="Days" data-field="days">
+            {DAYS.map((d) => {
+              const on = days.includes(d);
+              return <Button key={d} {...pills} miw={0} variant={on ? 'filled' : 'default'} aria-pressed={on} data-day={d}
+                onClick={() => pick(setDays)(on ? days.filter((x) => x !== d) : [...days, d])}>{dayName(d)}</Button>;
+            })}
+          </Group>
+          {errors.days && <Text fz={12} c="blocked" mb={12} data-field="days-error">{errors.days}</Text>}
+          <TextInput ref={tz} label="Time zone" description={`As Europe/Paris; empty: the PC’s (${timezone})`} defaultValue={s.tz} error={err('tz')} data-field="tz" {...field} />
+
+          <Textarea ref={command} label="Check (optional)" rows={3} defaultValue={s.command} error={err('command')} data-field="command" {...field}
+            onChange={(e) => setCheck(!!e.currentTarget.value.trim())} classNames={{ input: "font-mono" }}
+            description="A command the bridge runs first (/bin/sh -c, in your home directory, 30 s at most). Exit 0: what it prints is the answer, and only something new in it wakes the Home; any other exit is a failure. Empty: the instruction goes at its time." />
+          {check && <>
+            <Text fz={14} fw={500} mb={4}>Wakes the Home on</Text>
+            <SegmentedControl fullWidth mb={errors.wake_on ? 4 : 12} value={wakeOn || 'change'} onChange={pick((v: string) => setWakeOn(v as ScheduleFields['wakeOn']))} data-field="wake-on"
+              data={[{ label: 'A changed output', value: 'change' }, { label: 'New lines', value: 'new_lines' }]} />
+            {errors.wake_on && <Text fz={12} c="blocked" mb={12}>{errors.wake_on}</Text>}
+          </>}
+          <Textarea ref={prompt} label="Instruction" description="What the Home is to do, in your words (with a check, what it found comes with it)" rows={4} defaultValue={s.prompt}
+            error={err('prompt')} data-field="prompt" {...field} autoCapitalize="sentences" autoCorrect="on" spellCheck />
+
+          {errors.save && <Text c="blocked" fz={13} mb={10} data-field="error">{errors.save}</Text>}
+          <Group gap={12}>
+            <Button h={36} px={18} fz={13} disabled={off} onClick={() => { void save(); }} data-action="schedule-save">{isNew ? 'Add' : 'Save'}</Button>
+            {saved && !dirty && <Text fz={13} c="dimmed" data-field="saved">Saved.</Text>}
+          </Group>
+          {!isNew && (
+            <div className="mt-3.5 border-t border-(--color-border) pt-3" data-run>
+              <Group gap={10}>
+                <Button variant="default" h={36} px={12} fz={13} disabled={!!why || !!problem || run.busy} onClick={() => { void runNow(); }} data-action="schedule-run">
+                  {run.busy ? 'Running…' : 'Run now'}
+                </Button>
+                {why && <Text fz={12} c="dimmed" data-field="run-why">{why}</Text>}
+              </Group>
+              {(run.result || run.error) && (
+                <Text fz={13} mt={8} c={run.result?.ok ? 'dimmed' : 'blocked'} data-field="run-result" data-failed={run.result?.ok ? undefined : ''}>
+                  {run.result ? `${run.result.ok ? '' : '⚠ '}${run.result.text}` : `⚠ ${run.error}`}
+                </Text>
+              )}
+              <Button variant="default" h={36} px={12} fz={13} mt={14} c="blocked" disabled={off} onClick={() => { void remove(); }} data-action="schedule-delete">Delete…</Button>
+            </div>
+          )}
+        </fieldset>
+      </Section>
+    </div>
+  );
+}

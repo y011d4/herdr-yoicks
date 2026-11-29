@@ -1021,7 +1021,7 @@ describe("a headless orchestrator's Home", () => {
     const item = (id: string) => document.querySelector<HTMLButtonElement>(`#hm-${id}`)!;
     await menu();
     // the recorded one runs on rules from before a save; three Homes, so a switcher with its +: no Add a Home… here
-    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Rules…not read yet', 'Home settings…', 'Compact…', 'Clear (fresh session)…', 'Stop…']);
+    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Rules…not read yet', 'Schedules…', 'Home settings…', 'Compact…', 'Clear (fresh session)…', 'Stop…']);
     await fire(() => item('settings').click());
     assert.equal(homeSettingsOpen(), 'pilot', 'its own settings, with this Home');
     await fire(closeHomeSettings);

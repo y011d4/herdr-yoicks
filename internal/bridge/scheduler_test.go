@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -89,6 +90,16 @@ func utcAt(s string) time.Time {
 	return v
 }
 
+// turnTold waits until the turn a wake-up started has ended and been told on the PC (H1 → done): told through the
+// server's bg from the child's goroutine, an Add that mustn't come while a test Waits on bg (the race detector caught
+// one on a slow runner).
+func (b *schedBridge) turnTold(t *testing.T) {
+	t.Helper()
+	waitUntil(t, 5*time.Second, "its turn's end told", func() bool {
+		return slices.ContainsFunc(b.world.Notifications(), func(n map[string]any) bool { return n["title"] == "H1 → done" })
+	})
+}
+
 // A check's first look takes what is there as told; then only what is new wakes the Home, once
 // written; nothing new wakes nothing; a schedule without a check sends its instruction at its time.
 func TestSchedulesWakeTheHome(t *testing.T) {
@@ -147,6 +158,7 @@ func TestSchedulesWakeTheHome(t *testing.T) {
 	if text, _ := b.result("reviews"); text != "its check failed: it exited with 1: gh: not logged in" || len(b.ran) != 5 {
 		t.Errorf("%q, %d runs", text, len(b.ran))
 	}
+	b.turnTold(t)
 	b.srv.bg.Wait()
 	var alerts []string
 	for _, n := range b.world.Notifications() {
@@ -458,6 +470,7 @@ func TestScheduleOffUnreadableAndAlerts(t *testing.T) {
 		b.lookAt(tick)
 		tick = tick.Add(scheduleRetry[min(i+1, len(scheduleRetry))-1] + time.Second)
 	}
+	b.turnTold(t)
 	b.srv.bg.Wait()
 	var alerts []string
 	for _, n := range b.world.Notifications() {
@@ -560,6 +573,25 @@ func TestSchedulesPatch(t *testing.T) {
 	}
 	if got, _ := os.ReadFile(file); strings.Contains(string(got), "schedules") {
 		t.Errorf("%s", got)
+	}
+}
+
+// The app sends a Home's whole list with each save (a switch too): ten schedules at every limit fit in one PATCH.
+func TestSchedulesPatchLargestList(t *testing.T) {
+	b, _ := configBridge(t, `{"orchestrators": [{"name": "personal"}]}`)
+	v, _ := b.configOf(t)
+	list := make([]ScheduleFields, maxSchedules)
+	for i := range list {
+		list[i] = ScheduleFields{ID: fmt.Sprintf("s%d", i), Label: strings.Repeat("😀", maxScheduleLabel), Enabled: true, Every: 5,
+			Days: []string{"mon", "tue"}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo", WakeOn: "new_lines",
+			Command: strings.Repeat(`"`, maxScheduleCommand), Prompt: strings.Repeat("😀", maxSchedulePrompt)}
+	}
+	body, _ := json.Marshal(map[string]any{"baseRev": v.Rev, "schedules": SchedulesEdit{Home: "personal", List: list}})
+	if len(body) <= bodyLimit {
+		t.Fatalf("only %d bytes", len(body))
+	}
+	if status, out := b.patchConfig(t, string(body)); status != 200 {
+		t.Fatalf("%d bytes: %d %s", len(body), status, out)
 	}
 }
 

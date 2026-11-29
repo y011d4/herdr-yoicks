@@ -675,6 +675,6 @@ describe('Home', () => {
     assert.equal(homeSettingsOpen(), '+');
     await fire(closeHomeSettings);
     await fire(() => $('#btn-home-menu').click());
-    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Rules…', 'Home settings…']);
+    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Rules…', 'Schedules…failing', 'Home settings…']); // the recorded reviews' check failed
   });
 });

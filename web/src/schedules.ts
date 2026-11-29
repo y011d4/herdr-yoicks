@@ -1,0 +1,64 @@
+/**
+ * A Home's schedules as ui/Schedules.tsx shows them: config.json's (GET /api/config's orchestrators[].schedules) and
+ * what each did (the State's orchestrators[].schedules). Pure: no DOM, no store.
+ */
+import { dueLabel } from './todos.ts';
+import type { ConfigSchedule, ScheduleFields, ScheduleView } from './types.ts';
+
+/** The days, in the week's order from Monday, as config.json names them. */
+export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
+const WEEKDAYS = DAYS.slice(0, 5).join();
+
+/** The bridge's limits (schedule.go), which the form keeps to. */
+export const MAX_SCHEDULES = 10;
+export const MAX_LABEL = 40;
+export const MAX_PROMPT = 1000;
+
+/** A day's short name, as the form's chips and daysText write it: "Mon". */
+export const dayName = (d: string): string => d[0].toUpperCase() + d.slice(1);
+
+/** A schedule's days in a few words: every day, weekdays, weekends, else the days ("Mon, Wed"). */
+export function daysText(days: string[]): string {
+  const on = DAYS.filter((d) => days.includes(d));
+  if (!on.length || on.length === 7) return 'every day';
+  if (on.join() === WEEKDAYS) return 'weekdays';
+  if (on.join() === 'sat,sun') return 'weekends';
+  return on.map(dayName).join(', ');
+}
+
+/** "every 5 min", "every hour", "every 2 h". */
+const everyText = (n: number): string => (n % 60 ? `every ${n} min` : n === 60 ? 'every hour' : `every ${n / 60} h`);
+
+/** When a schedule runs: "18:00 · weekdays", "every 5 min · 09:00–19:00 · every day · Asia/Tokyo". */
+export function whenText(f: ScheduleFields): string {
+  return [f.at || (f.every ? everyText(f.every) : ''), !f.at && f.between ? `${f.between[0]}–${f.between[1]}` : '', daysText(f.days), f.tz].filter(Boolean).join(' · ');
+}
+
+/** A schedule as the app saves it: config.json's, without what only the bridge says of it. */
+export function fieldsOf(c: ConfigSchedule): ScheduleFields {
+  const { problem: _, ...f } = c;
+  return f;
+}
+
+/** An id for a new schedule: config.json's records go by it, and it never changes (eight hex digits). */
+export function newScheduleId(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(4)), (b) => b.toString(16).padStart(2, '0')).join('');
+}
+
+/** What a schedule's row says of it under its name, and whether that is a failure: its problem, off, or what it did
+ *  last and when it runs next ("due now": its time has come, and it waits, for its Home's Start or the hour's room). */
+export function statusText(c: ConfigSchedule, v: ScheduleView | undefined, now: number): { text: string; failed: boolean } {
+  if (c.problem) return { text: c.problem, failed: true };
+  if (!c.enabled) return { text: 'Off', failed: false };
+  const last = v?.last ? `${dueLabel(v.last.at, now).text} · ${v.last.text}` : 'Not run yet';
+  const next = v?.nextAt == null ? '' : v.nextAt <= now ? ' · due now' : ` · next ${dueLabel(v.nextAt, now).text}`;
+  return { text: last + next, failed: v?.last?.ok === false };
+}
+
+/** A save's 400 as the form shows it: PATCH /api/config names the schedule and its field (`schedules.list[2].at: a time
+ *  as HH:MM`). `field` is config.json's key (at, every, between, days, tz, command, wake_on, prompt, label, id); null
+ *  for any other message. */
+export function fieldError(message: string): { at: number; field: string; text: string } | null {
+  const m = /^schedules\.list\[(\d+)\]\.([a-z_]+): (.+)$/s.exec(message);
+  return m ? { at: Number(m[1]), field: m[2], text: m[3] } : null;
+}

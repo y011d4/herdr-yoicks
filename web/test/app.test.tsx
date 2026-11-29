@@ -18,7 +18,7 @@ import type { AppState, WsMessage } from '../src/types.ts';
 import { PANEL_QUERY, WIDE_QUERY } from '../src/theme.ts';
 import { App, start } from '../src/ui/App.tsx';
 import { previewImage } from '../src/ui/Modals.tsx';
-import { read, state as recorded, transcript } from './contract.gen.ts';
+import { config, read, state as recorded, transcript } from './contract.gen.ts';
 import { fakeMedia, mantine, settle } from './render.ts'; // and the act environment (settle: on the fake timers)
 
 // The socket: the shell's message handler (the first to subscribe; pane views come later), and each
@@ -444,8 +444,8 @@ describe('App', () => {
     assert.ok($('#screen #screen-home-stopped'));
     assert.equal(store.view.activePaneId, null);
     assert.equal($('#topbar-right')!.textContent, '⚙', 'a stopped Home\'s topbar: Settings alone');
-    await click($('#btn-home-menu')); // its ⋮: its rules and its settings alone
-    assert.ok($('#hm-rules') && $('#hm-settings') && !$('#hm-clear') && !$('#hm-stop') && !$('#hm-compact') && $('#btn-settings'), 'no Clear/Stop to a stopped Home; its Rules, its settings, Settings');
+    await click($('#btn-home-menu')); // its ⋮: its rules, its schedules and its settings alone
+    assert.ok($('#hm-rules') && $('#hm-schedules') && $('#hm-settings') && !$('#hm-clear') && !$('#hm-stop') && !$('#hm-compact') && $('#btn-settings'), 'no Clear/Stop to a stopped Home; its Rules, its schedules, its settings, Settings');
     await click($('#btn-home-menu'));
     await click($('#btn-home-start'));
     await answer('POST /api/orchestrators/work/start', { ok: true, paneId: 'p6' });
@@ -574,6 +574,22 @@ describe('App', () => {
     await settle();
     assert.match(location.hash, /^#\/home\/(personal|work)$/);
     assert.ok(!$('#screen-no-homes') && ($('#screen #screen-pane') || $('#screen #screen-home-stopped')));
+  });
+
+  it("a Home's ⋮ opens its Schedules sheet, with their count; ✕ closes it back to the Home", async () => {
+    const s = fresh();
+    await act(async () => push!({ type: 'state', state: s }));
+    await go('#/home/personal');
+    await click($('#btn-home-menu'));
+    assert.equal($('#hm-schedules')!.textContent, 'Schedules…failing', "one's check failed (the recorded reviews)");
+    await click($('#hm-schedules'));
+    await answer('GET /api/config', config);
+    assert.equal($('#modal-root .schedules-sheet .settings-sheet-title')!.textContent, 'Schedules · Personal');
+    assert.equal(document.querySelectorAll('#modal-root [data-schedule]').length, 3);
+    assert.equal(location.hash, '#/home/personal', 'no route of its own');
+    await click($('#btn-schedules-close'));
+    assert.ok(!$('.schedules-sheet'));
+    assert.equal(store.view.activePaneId, 'hl:personal');
   });
 
   it("a Home's ⋮ opens its Rules sheet; its Reload holds the Home through the gap, as a Clear, and a refusal says so", async () => {

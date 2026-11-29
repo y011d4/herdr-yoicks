@@ -105,7 +105,8 @@ old one): restart those at the PC.
 
 **In the app:** what `config.json` says shows in two places. **Settings** (⚙) has what belongs to the bridge as a
 whole: the PR watch, the periodic check, the public URL, what the bridge listens on and the launch profiles. A
-Home's own entry is with that Home: **Home settings…** in its **⋮**, beside **Rules…** (a stopped Home has it too).
+Home's own entry is with that Home: **Home settings…** and **Schedules…** in its **⋮**, beside **Rules…** (a stopped
+Home has them too).
 Neither shows `notify_url` (an ntfy topic's address is a secret: only where it goes) nor the value of an `env`
 variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME` (only its name).
 
@@ -132,9 +133,12 @@ Some of it can be changed there:
   Home's). One of your own can be taken out (**Take out…**), a built-in one you set put back (**Put back as built in…**). yoicks refuses no
   program (whoever can reach the app can already run anything in a pane); herdr starts the agent kinds it supports
   (`herdr agent start --help`). The bridge takes them up when it restarts.
+- **A Home's schedules** (its **⋮** → **Schedules…**, a stopped Home's too): each with when it runs and what it did
+  last, a switch that turns it on or off at once, and its editor (a tap on it, or **+ Add a schedule**), with **Run
+  now** and **Delete…** ([Schedules](../guide/schedules)).
 
 A change to a Home or a launch profile waits for the bridge's restart, as one made in the file: Settings and the Home's
-sheet say so and have **Restart the bridge…**.
+sheet say so and have **Restart the bridge…**. A Home's schedules don't: they are taken up within a minute.
 
 The rest is changed at the PC, in the file: `host` and `port` (a change from the phone could leave it outside), and
 `notify_url`. A save from the app
