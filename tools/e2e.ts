@@ -2029,7 +2029,8 @@ async function h12(c: Ctx) {
     "'ask …', then Answer later: within 5s the panel is a 'Later: Which fruit?' line, the composer unlocked and the fake's tool_result says deferred; the chat says '[yoicks] Answer later' after the question within 8s; a message from the composer is echoed within 8s; the line's tap opens apple/cherry within 3s, and cherry reaches the transcript as '> Question: Which fruit?' with cherry under it within 5s; the line goes");
 }
 
-/** H4: ■ while it works ends the turn within 2s; the message that began it is back in the composer, and says interrupted after its time in the chat. */
+/** H4: ■ while it works ends the turn within 2s; the message that began it is back in the composer, and says interrupted after its time in the chat
+ *  (what is drawn under it: its time and the mark are CSS content). */
 async function h4(c: Ctx) {
   const { pg } = c;
   await hlHome(c, 'wc-h1');
@@ -2043,7 +2044,7 @@ async function h4(c: Ctx) {
   const left = Date.now() - t0;
   const back = await pg.until(`document.getElementById('pane-input').value === 'slow 30'`, 2000);
   const last = `document.querySelector('#chat-log').lastElementChild`; // its bubble: the interrupt's own line isn't drawn under a message that says so
-  const mark = await pg.until(`${marks} === ${n0 + 1} && ${last}.matches('.chat-user[data-cut="sent"]') && ${last}.textContent === 'slow 30' && /^\\d\\d:\\d\\d · interrupted$/.test(${last}.dataset.time + ${last}.dataset.mark)`, 8000, 200);
+  const mark = await pg.until(`${marks} === ${n0 + 1} && ${last}.matches('.chat-user[data-cut="sent"]') && ${last}.textContent === 'slow 30' && /\\d\\d:\\d\\d\\s+· interrupted$/.test(getComputedStyle(${last}, '::after').content.replaceAll('"', ''))`, 8000, 200); // as drawn: the mark is CSS content
   await pg.ev(`(() => { const t = document.getElementById('pane-input'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   result(c, !btn.timeout && !sent.timeout && !out.timeout && !back.timeout && !mark.timeout, 'H4',
     `button=${ms(btn)},sent=${ms(sent)},left=${out.timeout ? 'timeout' : `${left}ms`},back=${ms(back)},mark=${ms(mark)}`,

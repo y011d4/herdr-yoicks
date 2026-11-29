@@ -417,7 +417,7 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
     if (it.sidechain) continue;
     const call = it.kind === 'tool_result' && it.forId !== null ? calls.get(it.forId) : undefined;
     if (it.kind === 'assistant') for (const text of splitPosts(it.text)) out.push(text === it.text ? it : { ...it, text });
-    else if (it.kind === 'user' && !INJECTED_USER_TURN.test(it.text)) out.push(it);
+    else if (it.kind === 'user' && (it.images?.length || !INJECTED_USER_TURN.test(it.text))) out.push(it); // an image's caption is the user's
     else if (it.kind === 'tool_use' && it.name === 'AskUserQuestion' && it.ask?.length) {
       calls.set(it.id, it);
       out.push(it);

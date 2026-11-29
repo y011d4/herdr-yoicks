@@ -301,6 +301,7 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
       const png = ['data:image/png;base64,AA=='];
       assert.equal(marks([user('go'), said('done'), user('[yoicks] compacted automatically', png), user(STOP)]), '- - sent mark');
       assert.equal(marks([user('go'), said('done'), user('<task-notification>x</task-notification>', png), user(STOP)]), '- - sent mark');
+      assert.equal(marks(conversationItems([user('go'), said('done'), user('<task-notification>x</task-notification>', png), user(STOP)])), '- - sent mark', 'a Home shows it too');
     });
 
     it("those very words as a question's answer are the user's: nothing is marked, and it is their bubble", () => {
