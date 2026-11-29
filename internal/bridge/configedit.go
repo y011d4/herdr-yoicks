@@ -1,0 +1,364 @@
+package bridge
+
+// Saving config.json from the app's Settings (PATCH /api/config): the keys the form has, written
+// into the file as it is, so that what the form doesn't know stays where it was: other keys, an
+// entry's other env variables (their values never leave the bridge), an entry the bridge ignores,
+// and the order of everything. The file is replaced through saveText (savefile.go).
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"net/http"
+	"os"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+	"unicode"
+	"unicode/utf8"
+)
+
+// jsonObject is a JSON object with its members in the order they were written.
+type jsonObject []jsonMember
+
+type jsonMember struct {
+	Key   string
+	Value json.RawMessage
+}
+
+// parseObject reads a JSON object (not null, not another value), keeping each member's value as
+// written. A key written twice keeps its last value at its first place, as a JSON parser reads it.
+func parseObject(raw []byte) (jsonObject, error) {
+	dec := json.NewDecoder(bytes.NewReader(raw))
+	if t, err := dec.Token(); err != nil {
+		return nil, err
+	} else if t != json.Delim('{') {
+		return nil, errors.New("not a JSON object")
+	}
+	obj := jsonObject{}
+	for dec.More() {
+		t, err := dec.Token()
+		if err != nil {
+			return nil, err
+		}
+		var value json.RawMessage
+		if err := dec.Decode(&value); err != nil {
+			return nil, err
+		}
+		obj.setRaw(t.(string), value)
+	}
+	if _, err := dec.Token(); err != nil { // the closing brace
+		return nil, err
+	}
+	if dec.More() {
+		return nil, errors.New("more than one JSON value")
+	}
+	return obj, nil
+}
+
+func (o jsonObject) get(key string) (json.RawMessage, bool) {
+	for _, m := range o {
+		if m.Key == key {
+			return m.Value, true
+		}
+	}
+	return nil, false
+}
+
+func (o *jsonObject) setRaw(key string, value json.RawMessage) {
+	for i := range *o {
+		if (*o)[i].Key == key {
+			(*o)[i].Value = value
+			return
+		}
+	}
+	*o = append(*o, jsonMember{key, value})
+}
+
+// set gives key the value v, where it stands or, new, at the end.
+func (o *jsonObject) set(key string, v any) {
+	raw, _ := marshalRaw(v)
+	o.setRaw(key, raw)
+}
+
+func (o *jsonObject) del(key string) {
+	*o = slices.DeleteFunc(*o, func(m jsonMember) bool { return m.Key == key })
+}
+
+func (o jsonObject) MarshalJSON() ([]byte, error) {
+	var b bytes.Buffer
+	b.WriteByte('{')
+	for i, m := range o {
+		if i > 0 {
+			b.WriteByte(',')
+		}
+		key, _ := marshalRaw(m.Key)
+		b.Write(key)
+		b.WriteByte(':')
+		b.Write(m.Value)
+	}
+	b.WriteByte('}')
+	return b.Bytes(), nil
+}
+
+// ConfigEdit is PATCH /api/config's body: baseRev (the file the form read), then the keys it
+// changes; one left out stays as it is.
+type ConfigEdit struct {
+	PRWatch *bool `json:"prWatch"`
+	Canary  *bool `json:"canary"`
+	// every Home, in order: one not named is taken out of the file, a new name is added
+	Orchestrators *[]HomeEdit `json:"orchestrators"`
+}
+
+type HomeEdit struct {
+	Name            string `json:"name"`
+	Label           string `json:"label"`
+	ClaudeConfigDir string `json:"claudeConfigDir"` // "" = the default account
+	CodexHome       string `json:"codexHome"`
+}
+
+const (
+	maxHomes     = 20
+	maxHomeLabel = 40
+	maxHomePath  = 400
+)
+
+// printable is whether s has no control character (a path or a label never does).
+func printable(s string) bool { return !strings.ContainsFunc(s, unicode.IsControl) }
+
+// check is why the edit can't be saved ("" = it can): the same rules the bridge reads the file by,
+// said instead of dropping the entry.
+func (e ConfigEdit) check() string {
+	if e.Orchestrators == nil {
+		return ""
+	}
+	homes := *e.Orchestrators
+	if len(homes) == 0 || len(homes) > maxHomes {
+		return fmt.Sprintf("orchestrators: between 1 and %d Homes", maxHomes)
+	}
+	seen := map[string]bool{}
+	for i, h := range homes {
+		at := fmt.Sprintf("orchestrators[%d]", i)
+		switch {
+		case !orchestratorNameRE.MatchString(h.Name) || len(h.Name) > 32:
+			return at + ".name: letters, digits, - and _ (at most 32)"
+		case seen[h.Name]:
+			return at + ".name: " + h.Name + " is there twice"
+		case utf8.RuneCountInString(h.Label) > maxHomeLabel || !printable(h.Label): // characters, as the form's field counts them
+			return at + fmt.Sprintf(".label: at most %d characters, on one line", maxHomeLabel)
+		}
+		seen[h.Name] = true
+		for _, p := range [][2]string{{"claudeConfigDir", h.ClaudeConfigDir}, {"codexHome", h.CodexHome}} {
+			if path := p[1]; path != "" && (len(path) > maxHomePath || !printable(path) || !strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "~/")) {
+				return at + "." + p[0] + ": a directory's path, starting with / or ~/"
+			}
+		}
+	}
+	return ""
+}
+
+// apply writes the edit into the file's object (home: the user's, for comparing paths).
+func (e ConfigEdit) apply(top *jsonObject, home string) {
+	if e.PRWatch != nil {
+		top.set("pr_watch", *e.PRWatch)
+	}
+	if e.Canary != nil {
+		if *e.Canary { // on is the key's absence: the script looks for `"canary": false`
+			top.del("canary")
+		} else {
+			top.set("canary", false)
+		}
+	}
+	if e.Orchestrators == nil {
+		return
+	}
+	// the file's entries: the ones the bridge reads, by name, and the rest (what it ignores: not an
+	// object, no usable name, a name used before), which stay after them as they are
+	var raws []json.RawMessage
+	if raw, ok := top.get("orchestrators"); ok {
+		json.Unmarshal(raw, &raws) // not an array: the bridge reads none either
+	}
+	byName, ignored := map[string]jsonObject{}, []json.RawMessage{}
+	for _, raw := range raws {
+		obj, err := parseObject(raw)
+		var name string
+		if nameRaw, ok := obj.get("name"); err == nil && ok {
+			json.Unmarshal(nameRaw, &name)
+		}
+		if _, dup := byName[name]; err != nil || !orchestratorNameRE.MatchString(name) || dup {
+			ignored = append(ignored, raw)
+			continue
+		}
+		byName[name] = obj
+	}
+	entries := []any{}
+	for _, h := range *e.Orchestrators {
+		obj, known := byName[h.Name]
+		if !known {
+			obj = jsonObject{}
+			obj.set("name", h.Name)
+		}
+		if label := jsTrim(h.Label); label == "" {
+			obj.del("label")
+		} else if old, _ := obj.get("label"); string(old) != string(must(marshalRaw(label))) {
+			obj.set("label", label)
+		}
+		env := jsonObject{}
+		if raw, ok := obj.get("env"); ok {
+			if parsed, err := parseObject(raw); err == nil {
+				env = parsed
+			}
+		}
+		// in this order: two new ones are written the same way each time
+		for _, p := range [][2]string{{"CLAUDE_CONFIG_DIR", h.ClaudeConfigDir}, {"CODEX_HOME", h.CodexHome}} {
+			key, path := p[0], p[1]
+			var old string
+			if raw, ok := env.get(key); ok {
+				json.Unmarshal(raw, &old)
+			}
+			switch {
+			case path == "":
+				env.del(key)
+			case expandHome(path, home) != expandHome(old, home): // the same directory stays as it was written
+				env.set(key, path)
+			}
+		}
+		if len(env) == 0 {
+			obj.del("env")
+		} else {
+			obj.set("env", env)
+		}
+		entries = append(entries, obj)
+	}
+	for _, raw := range ignored {
+		entries = append(entries, raw)
+	}
+	top.set("orchestrators", entries)
+}
+
+func must[T any](v T, _ error) T { return v }
+
+// keys is what the edit changes, as config.json names it.
+func (e ConfigEdit) keys() []string {
+	var keys []string
+	if e.PRWatch != nil {
+		keys = append(keys, "pr_watch")
+	}
+	if e.Canary != nil {
+		keys = append(keys, "canary")
+	}
+	if e.Orchestrators != nil {
+		keys = append(keys, "orchestrators")
+	}
+	return keys
+}
+
+// configSaved is PATCH /api/config's answer.
+type configSaved struct {
+	Rev           string   `json:"rev"`
+	RestartNeeded []string `json:"restartNeeded"`
+}
+
+// configPatch is PATCH /api/config {baseRev, prWatch?, canary?, orchestrators?}.
+func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
+	data := readBodyRaw(w, r)
+	if data == nil {
+		return
+	}
+	var body struct {
+		BaseRev *string `json:"baseRev"`
+		ConfigEdit
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields() // a key the form doesn't have (host, notify_url, launch_profiles…) is no edit
+	if err := dec.Decode(&body); err != nil || body.BaseRev == nil {
+		jsonError(w, http.StatusBadRequest, "invalid_params", "baseRev, and prWatch, canary or orchestrators (no other key can be set from the app)")
+		return
+	}
+	edit := body.ConfigEdit
+	if len(edit.keys()) == 0 {
+		jsonError(w, http.StatusBadRequest, "invalid_params", "nothing to change: prWatch, canary or orchestrators")
+		return
+	}
+	if why := edit.check(); why != "" {
+		jsonError(w, http.StatusBadRequest, "invalid_params", why)
+		return
+	}
+	if _, _, problem, _ := diskConfig(s.cfg.File); problem != "" {
+		jsonError(w, http.StatusConflict, "not_editable", problem)
+		return
+	}
+	// a Home taken out of the file while it runs would run on until the restart, then be gone unstopped
+	if edit.Orchestrators != nil {
+		for _, d := range s.cfg.Orchestrators {
+			h := s.headless[d.Name]
+			if _, running := h.view(); running && !slices.ContainsFunc(*edit.Orchestrators, func(e HomeEdit) bool { return e.Name == d.Name }) {
+				jsonError(w, http.StatusConflict, "running", d.Name+" is running: stop it before taking it out of config.json")
+				return
+			}
+		}
+	}
+	content, rev, err := readText(s.cfg.File)
+	if err != nil {
+		jsonError(w, http.StatusInternalServerError, "error", "could not read config.json: "+err.Error())
+		return
+	}
+	if rev != *body.BaseRev {
+		jsonError(w, http.StatusConflict, "conflict", "config.json changed on disk since it was read")
+		return
+	}
+	top := jsonObject{}
+	if rev != "" {
+		if top, err = parseObject(content); err != nil {
+			jsonError(w, http.StatusConflict, "not_editable", "config.json isn't a JSON object: fix it at the PC")
+			return
+		}
+	}
+	edit.apply(&top, osHomedir())
+	var out bytes.Buffer
+	raw, _ := top.MarshalJSON()
+	if err := json.Indent(&out, raw, "", "  "); err != nil {
+		jsonError(w, http.StatusInternalServerError, "error", err.Error())
+		return
+	}
+	out.WriteByte('\n')
+	if rev != "" && bytes.Equal(out.Bytes(), content) { // a Save with nothing changed: nothing to write, log or tell
+		jsonOK(w, okWith(configSaved{Rev: rev, RestartNeeded: s.checkConfig()}))
+		return
+	}
+	if rev == "" { // the first config.json: its directory may not be there yet (a bridge run by hand)
+		if err := os.MkdirAll(filepath.Dir(s.cfg.File), 0o700); err != nil {
+			jsonError(w, http.StatusInternalServerError, "error", "could not make the config dir: "+err.Error())
+			return
+		}
+	}
+	_, err = saveText(s.cfg.File, filepath.Join(s.cfg.StateDir, "backups", "config.json"), rev, out.Bytes(), time.Now())
+	switch {
+	case errors.Is(err, errChanged):
+		jsonError(w, http.StatusConflict, "conflict", "config.json changed on disk since it was read")
+		return
+	case errors.Is(err, errNotRegular):
+		jsonError(w, http.StatusConflict, "not_editable", "config.json isn't a regular file (a symlink?): edit it where it lives")
+		return
+	case err != nil:
+		jsonError(w, http.StatusInternalServerError, "error", "could not save config.json: "+err.Error())
+		return
+	}
+	keys := strings.Join(edit.keys(), ", ")
+	logf("[config] saved from the web UI: %s", keys) // the keys, never a value
+	stale := s.checkConfig()
+	// said at the PC too: a change to what the bridge does, made from a phone (never for an e2e preview's Homes)
+	if slices.ContainsFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return !strings.HasPrefix(d.Name, "wc-") }) {
+		body := keys
+		if len(stale) > 0 {
+			body += " (takes effect when the bridge restarts)"
+		}
+		s.bg.Go(func() {
+			s.rpc("notification.show", map[string]any{"title": "yoicks: config.json changed from the app", "body": body, "sound": "none"})
+		})
+	}
+	s.broadcastState()
+	jsonOK(w, okWith(configSaved{Rev: textRev(out.Bytes()), RestartNeeded: stale}))
+}

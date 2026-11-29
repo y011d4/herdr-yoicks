@@ -100,6 +100,19 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 public URL、ブリッジが待ち受けているアドレス、起動プロファイルです。
 `notify_url` (ntfy のトピックのアドレスは秘密なので、行き先のホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値 (名前だけ) は表示しません。
 
+一部はそこで変えられます。変更はその場で保存されます。
+
+- **Home:** 表示名、Claude アカウントのディレクトリ (`CLAUDE_CONFIG_DIR`)、Codex ホーム (`CODEX_HOME`)、並び順、追加
+  (名前はあとから変えられません。ディレクトリ、やることリスト、セッションが名前で決まるためです)、取り外し
+  (**Take out of config…**。止まっているときだけです。ディレクトリとその `local.md`、やることリスト、セッションはディスクに残り、同じ名前で追加すれば戻ります)。
+- **PR watch** と**定期の Claude Code の確認** (`pr_watch`、`canary`) のスイッチ。
+
+それ以外は PC でファイルを編集して変えます。`host`、`port`、`public_url`、`notify_url`、`launch_profiles`、orchestrator のほかの `env` です。
+アプリからの保存は、これらも、ファイルのほかの内容も、順番ごとそのまま残します (最初の保存で、字下げが 2 文字のスペースにそろいます)。
+ファイルを置き換えるのは、Settings が読んだときのままのときだけです。その間に変わっていたら、Settings はファイルを読み直して表示し、変更はやり直しになります。
+置き換える前の内容は状態のディレクトリに残り (`backups/config.json/`、新しい 20 個)、変わったキーを herdr が PC に通知します。
+シンボリックリンクの `config.json` と、JSON のオブジェクトでない `config.json` は、アプリからは変えられません。
+
 **環境変数による上書き:** `HERDR_YOICKS_HOST` と `HERDR_YOICKS_PORT` は `host` / `port` に
 ついて `config.json` より優先されます (`public_url` と `notify_url` は config ファイルのみ)。
 優先順位は 環境変数 → `config.json` → 組み込みデフォルト です。

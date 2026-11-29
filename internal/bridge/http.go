@@ -316,8 +316,15 @@ func readBody(w http.ResponseWriter, r *http.Request) map[string]any {
 	return readBodyMax(w, r, bodyLimit)
 }
 
-// readBodyMax is readBody with its own size limit.
-func readBodyMax(w http.ResponseWriter, r *http.Request, limit int64) map[string]any {
+// readBodyRaw is a body of at most 64 KB as sent, for a handler that decodes it itself (an
+// empty one is `{}`). On failure it has answered and returns nil.
+func readBodyRaw(w http.ResponseWriter, r *http.Request) []byte {
+	return readBodyBytes(w, r, bodyLimit)
+}
+
+// readBodyBytes reads a body of at most limit bytes; an empty one is `{}`. On failure it has
+// answered (413 too large, else 400) and returns nil.
+func readBodyBytes(w http.ResponseWriter, r *http.Request, limit int64) []byte {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		var tooBig *http.MaxBytesError
@@ -329,7 +336,16 @@ func readBodyMax(w http.ResponseWriter, r *http.Request, limit int64) map[string
 		return nil
 	}
 	if len(data) == 0 {
-		return map[string]any{}
+		return []byte("{}")
+	}
+	return data
+}
+
+// readBodyMax is readBody with its own size limit.
+func readBodyMax(w http.ResponseWriter, r *http.Request, limit int64) map[string]any {
+	data := readBodyBytes(w, r, limit)
+	if data == nil {
+		return nil
 	}
 	// a non-object (null, an array, a primitive) is refused too, so handlers can read
 	// fields without checking
@@ -458,6 +474,10 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 		v := s.configView()
 		jsonOK(w, v)
 		s.broadcastState() // the look it took may have found keys to take up
+		return
+	}
+	if pathname == "/api/config" && method == "PATCH" {
+		s.configPatch(w, r)
 		return
 	}
 	if pathname == "/api/bridge/restart" && method == "POST" {

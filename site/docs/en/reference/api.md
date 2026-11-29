@@ -87,6 +87,16 @@
   or `{ origin }`, its scheme and host) and the value of an `env` variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME`
   (`otherEnv` has the names). `problem` says why the file can't be edited from the app (`""`: it can), an
   orchestrator's `problem` what its Start would refuse or what looks wrong.
+- `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "orchestrators"?: [{"name", "label",
+  "claudeConfigDir", "codexHome"}]}` — save into `config.json` and return `{"ok": true, "rev": "<the new rev>",
+  "restartNeeded": [...]}`. A key left out stays as it is, and no other key can be set (400): not `host`, `port`,
+  `public_url`, `notify_url` or `launch_profiles`, nor another `env` variable. `orchestrators` is every Home, in order: an
+  entry of that name keeps what else it has in the file (other `env` variables, keys the form doesn't know), a new name
+  is added, one left out is taken out of the file (409 `running` while it runs); a path is `""` (unset) or starts with
+  `/` or `~/`. 400 `invalid_params` names what is wrong (`orchestrators[1].name: …`). Only while the file still has
+  `baseRev` (409 `conflict` otherwise: read the config again), and never for a file that is a symbolic link or isn't a
+  JSON object (409 `not_editable`). What it replaces is kept under `backups/config.json/` in the state dir, the log gets
+  the keys (never a value), and herdr shows a notification naming them on the PC.
 - `POST /api/bridge/restart` — the bridge ends as on a stop (its orchestrators stopped, to be resumed) and runs itself
   again in the same process, taking `config.json` up; the answer comes first. 409 `config_unreadable` for a file that
   isn't a JSON object (the bridge would start on its defaults), 409 `listen_changed` when the file changes `host` or

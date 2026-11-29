@@ -28,7 +28,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 ```
 
 設定のディレクトリは `herdr plugin config-dir y011d4.yoicks` で表示できます。
-[`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。
+[`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。Home、PR watch、定期の確認はそこでも変えられ、このファイルに書かれます。
 リンクしたプラグインは、代わりに[そのチェックアウト](#checkout)の `bin/yoicks` を動かします。
 
 ### orchestrator のディレクトリ {#orchestrator-dirs}
@@ -63,6 +63,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 ├── headless/<name>.json        yoicks: セッション、モデル、使用量
 ├── headless/<name>.mcp.json    yoicks: その MCP の設定
 ├── backups/local-<name>.md/    yoicks: 保存の前の local.md
+├── backups/config.json/        yoicks: 保存の前の config.json
 └── canary.json                 claude-canary.sh: 最後の確認
 ```
 
@@ -159,7 +160,7 @@ herdr-yoicks/
 
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
-| どの Home があるか、その名前、表示名、並び順 | `config.json` | `orchestrators[].name`、`.label` (無ければ `default` が 1 つ) |
+| どの Home があるか、その名前、表示名、並び順 | `config.json` | `orchestrators[].name`、`.label` (無ければ `default` が 1 つ)。ファイルで、またはアプリの [Settings](./config) で |
 | それぞれが動く Claude アカウント | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`。無ければ既定のアカウント (そのディレクトリの上に direnv の `.envrc` があっても変わりません) |
 | orchestrator が動かすプログラム | 組み込み | `launch_profiles` に関係なく、いつもブリッジ自身の子プロセスとしての `claude -p` ([Home の動き方](../guide/headless)) |
 | 仕事の渡し方、ワーカーの追い方、報告、片付け | 組み込み | その [`rules.md`](#orchestrator-dirs) |
@@ -210,7 +211,7 @@ orchestrator 自身の質問が開いている間、これらはブリッジの�
 
 ## PR watch {#pr-watch}
 
-- **有効か無効か:** `config.json` の `pr_watch` (どの Home にも効きます)。既定は無効で、そのときは GitHub に何も送りません。
+- **有効か無効か:** `config.json` の `pr_watch` (どの Home にも効きます)。ファイルで、またはアプリの Settings のスイッチで変えます。既定は無効で、そのときは GitHub に何も送りません。
 - **組み込み:** やることリストの github.com の PR リンクを 1 分ごとに調べること、マージかクローズされた PR の項目を消すこと、上の起こすメッセージ。
 - **yoicks の外:** ブリッジの PATH にあってログインしている `gh`。PR の状態はそのログインで読みます。
 - **マージのあと:** 同梱の規則は、あなたの `local.md` がそのリポジトリでのデプロイを許しているときだけ、ワーカーに (書かれたチェックをして) デプロイさせます。許していなければ、orchestrator はマージを伝えるだけです。どちらの場合も、そのあとワーカーを片付けます。マージ後のデプロイは、いつもあなたの規則で、yoicks の規則ではありません。

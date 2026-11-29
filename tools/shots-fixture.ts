@@ -343,6 +343,15 @@ export const scenes: Scene[] = [
     { name: 'settings-bridge', el: section('Bridge') },
     { name: 'settings-profiles', el: section('Launch profiles') },
   ] },
+  // a Home's fields, under its row (the ready check taps work's Edit once: then its editor is there), and a new one's
+  { name: 'settings-home-edit', hash: '#/settings', ready: `!!document.querySelector('[data-home-editor="work"]')
+    || void document.querySelector('[data-home="work"] [data-action="home-edit"]')?.click()`, screen: false, parts: [
+    { name: 'settings-home-editor', el: q('[data-home-editor="work"]') },
+  ] },
+  { name: 'settings-home-add', hash: '#/settings', ready: `!!document.querySelector('[data-home-editor=""]') || void document.querySelector('#btn-home-add')?.click()`,
+    screen: false, parts: [
+      { name: 'settings-home-new', el: q('[data-home-editor=""]') },
+    ] },
   { name: 'token', hash: '', ready: "!!document.querySelector('#token-input')", token: false, parts: [
     { name: 'token-form', el: q('#token-form') },
   ] },

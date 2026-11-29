@@ -103,6 +103,22 @@ the periodic check, the public URL, what the bridge listens on and the launch pr
 `notify_url` (an ntfy topic's address is a secret: only where it goes) nor the value of an `env` variable other
 than `CLAUDE_CONFIG_DIR` and `CODEX_HOME` (only its name).
 
+Some of it can be changed there, each change saved at once:
+
+- **The Homes:** a Home's label, its Claude account directory (`CLAUDE_CONFIG_DIR`) and its Codex home
+  (`CODEX_HOME`), their order, one more (its name can't be changed afterwards: its directory, its to-do list and
+  its session go by it), and one fewer (**Take out of config…**, only while it is stopped: its directory with its
+  `local.md`, its to-do list and its session stay on disk, and the same name added again brings it back).
+- **The PR watch** and **the periodic Claude Code check** (`pr_watch`, `canary`), as switches.
+
+The rest is changed at the PC, in the file: `host`, `port`, `public_url`, `notify_url`, `launch_profiles`, and an
+orchestrator's other `env` variables. A save from the app leaves all of those, and anything else in the file, as
+it was, in the order it was (the file is re-indented with two spaces the first time). It replaces the file only
+when it still is what Settings read: when it changed meanwhile, Settings shows it again and the change is yours
+to make again. What a save replaces is kept in the state directory (`backups/config.json/`, the newest 20), and
+herdr shows a notification on the PC naming the keys that changed. A `config.json` that is a symbolic link, or
+that isn't a JSON object, can't be changed from the app.
+
 **Environment overrides:** `HERDR_YOICKS_HOST` and `HERDR_YOICKS_PORT` take
 precedence over `config.json` for `host`/`port` (`public_url` and `notify_url` are
 config-file only). Effective precedence is env var → `config.json` → built-in

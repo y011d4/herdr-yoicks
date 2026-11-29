@@ -20,7 +20,11 @@
   それ以外には何も送りません)。ブリッジが動かす Home の `claude -p` は、ほかの Claude Code と同じく Anthropic と通信します。
 - アプリの Settings は、設定のうち秘密にあたるものを出しません。ntfy のアドレスはホストだけ、orchestrator の `env` は
   `CLAUDE_CONFIG_DIR` と `CODEX_HOME` だけを表示します (ほかの変数は名前だけ)。トークンをアプリに送り返すことはありません。
-  アプリが書けるのは orchestrator の `local.md` だけで、その経路が指すのは orchestrator で、パスではありません。
+  アプリが書けるのは次のものです。orchestrator の `local.md` (経路が指すのは orchestrator で、パスではありません) と、
+  `config.json` の Home (名前、表示名、`CLAUDE_CONFIG_DIR`、`CODEX_HOME`)、`pr_watch`、`canary` です。
+  ファイルのそれ以外は、アプリからは設定できません。待ち受けるアドレス、`public_url` (接続リンクがトークンを送る先)、
+  `notify_url` (通知の送り先)、起動プロファイル (エージェントを何で起動するか)、ほかの `env` です。
+  `config.json` への保存は、変わったキーを herdr が PC に通知します。orchestrator の env は、これまでどおり Start のたびに確かめます。
 - トークンを持つ者は誰でもエージェントの出力を読み、ペインに入力できます — URL は SSH 鍵と
   同じように扱ってください。ローテーションするには state ディレクトリの `token` を削除して
   再起動します。トークンは 32 桁の 16 進数 (128 ビット) です。旧バージョンが生成した 64 桁の
