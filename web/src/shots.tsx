@@ -1,0 +1,345 @@
+/**
+ * shots.tsx — the PR screenshots' components (`node tools/e2e.ts shots`), each drawn alone: only in a build for them
+ * (`vite build --mode shots`: main.tsx), never in the app's. #/shot/<name> draws that shot's component on the fixture's
+ * State (the stand-in's /api/state, tools/shots-fixture.ts) at the page's top left, in a box of a fixed width (a phone's:
+ * the viewport's; a PC's: `pc`), does its `act` (a tap that opens its menu…) and says how that went on <body data-shot>:
+ * `ready`, `unknown` (no such shot) or `failed` (logged). e2e.ts then shoots [data-shot-clip] (the box, or the shot's
+ * `clip`) and any dropdown open over it (a menu's, a popover's). Nothing of the app's layout is drawn around it (no
+ * topbar, rail or screen), so a change to that layout changes none of these: it shows in the fixture's few full
+ * screens (`scenes`) alone. And the data is the fixture's, the same for both builds compared: only the code differs.
+ *
+ * #/shot lists them, a catalog to look through (`node tools/e2e.ts shots --serve DIR`); its <body data-shot="index">
+ * gives e2e.ts the list (`window.shotList`).
+ *
+ * A new component shot: one entry in `shots`. No Tailwind class here (app.css leaves this file out of its sources, so
+ * the app's CSS is the same in both kinds of build): inline styles.
+ */
+import { MantineProvider } from '@mantine/core';
+import { useEffect, useRef, type ReactNode } from 'react';
+import { createRoot } from 'react-dom/client';
+import { ansiToHtml } from './ansi.ts';
+import { apiGet, loadToken } from './api.ts';
+import { draftKey, setDraft, setQuote } from './drafts.ts';
+import { parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
+import { setAppState, store } from './store.ts';
+import { createTerminal } from './terminal.ts';
+import { theme, WIDE_QUERY } from './theme.ts';
+import { conversationItems, isInterrupt, parseQuote, quoteLine, type TimelineItem } from './transcript.ts';
+import type { AppState, OrchestratorView, ReadResponse, TranscriptResponse } from './types.ts';
+import { AgentDrawer } from './ui/AgentDrawer.tsx';
+import { createChatLog } from './ui/ChatLog.tsx';
+import { AgentRow, agentCards } from './ui/Dashboard.tsx';
+import { addHome, HomeSettingsSheet, openHomeSettings } from './ui/HomeSettings.tsx';
+import { HomePanel } from './ui/HomePanel.tsx';
+import { HomeStatus, homeTopbar, InputBar, NoHomes, StoppedHome, stoppedHomeTopbar } from './ui/Pane.tsx';
+import { HeadlessQuestions, PromptPanel } from './ui/PromptPanel.tsx';
+import { openRules, RulesSheet } from './ui/Rules.tsx';
+import { Settings } from './ui/Settings.tsx';
+import { Sidebar } from './ui/Sidebar.tsx';
+import { Todos } from './ui/Todos.tsx';
+import { Token } from './ui/Token.tsx';
+import type { Topbar } from './ui/App.tsx';
+
+/** e2e.ts's sizes: a phone (390px), a PC (1280px), the narrowest phone (320px). */
+type Size = 'phone' | 'pc' | 'narrow-phone';
+
+interface Shot {
+  /** <name>-<size> is the shot's name ([a-z0-9-]) */
+  name: string;
+  /** the sizes it is shot at, a phone alone by default: a PC too where it differs there (a branch on useWide or
+   *  usePanel, a lg: class past the gutter) */
+  sizes?: Size[];
+  /** its box's width on a PC, where it sits there (CSS px): by default a Home's column beside the rail and its panel */
+  pc?: number;
+  /** a height for the box (a column then), for what fills one (flex: 1): by default as tall as what it draws */
+  height?: number;
+  /** the box's padding (CSS px), as what it sits in has: a list's rows, a popover's */
+  pad?: number;
+  /** the State it is drawn on: the fixture's, or made from it */
+  state?: (s: AppState) => AppState;
+  /** before it is drawn, what the user did (a draft typed, a quote picked, a sheet opened) */
+  before?: () => void;
+  draw: () => ReactNode | Promise<ReactNode>;
+  /** once drawn: taps (a menu opened), and waits for what it shows */
+  act?: () => Promise<unknown>;
+  /** what is shot, when not the whole box: a part of it, or what it opened outside it (a sheet, in #modal-root) */
+  clip?: () => Element | null | undefined;
+}
+
+const PC_COLUMN = 712; // a Home's chat column on a 1280px PC: the rail's 248px and the panel's 320px beside it
+
+// ── the fixture's data, as the app reads it ──
+
+const transcript = async (paneId: string): Promise<TimelineItem[]> =>
+  (await apiGet<TranscriptResponse>(`/api/panes/${encodeURIComponent(paneId)}/transcript`)).items ?? [];
+const home = (name: string): OrchestratorView => store.appState!.orchestrators.find((o) => o.name === name)!;
+const card = (paneId: string) => agentCards(store.appState).find((c) => c.pane.paneId === paneId)!;
+/** `s` with orchestrator `name` changed by `f` */
+const withHome = (s: AppState, name: string, f: (o: OrchestratorView) => OrchestratorView): AppState =>
+  ({ ...s, orchestrators: s.orchestrators.map((o) => (o.name === name ? f(o) : o)) });
+/** the work Home's question put off (its Answer later): nothing open */
+const putOff = (s: AppState): AppState => withHome(s, 'work', (o) => ({ ...o, headless: { ...o.headless, status: 'idle', pending: null, deferred: [o.headless.pending!] } }));
+/** the most a question's steps get: AskUserQuestion's four questions, each header at its twelve characters, full-width */
+const LONG = ['マージする順番を決めたい', 'マージの前に通すチェック', 'デプロイを行うタイミング', 'リリースノートに書く内容'];
+const choice = (question: string, header: string, a: string, b: string, multiSelect = false) =>
+  ({ question, header, multiSelect, options: [{ label: a, description: '' }, { label: b, description: '' }] });
+const long = (s: AppState): AppState => withHome(s, 'work', (o) => ({ ...o, headless: { ...o.headless, pending: { id: 'q2', questions: [
+  choice('どの PR を先にマージしますか?', LONG[0], '#112', 'PR3'), choice('マージの前に何を通しますか?', LONG[1], 'CI', 'スクリーンショット', true),
+  choice('いつデプロイしますか?', LONG[2], 'すぐに', 'あとで'), choice('リリースノートに何を書きますか?', LONG[3], '変更点のみ', '背景も')] } } }));
+/** a first open of the app: nothing configured, so the bridge's one Home, `default`, which has never run; no agents yet */
+const firstRun = (s: AppState): AppState => ({ ...s, workspaces: [], purposes: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [],
+  headless: { ...s.orchestrators.find((o) => o.name === 'side')!.headless, completionSeq: 0 } }] });
+
+// ── what a shot does once drawn ──
+
+const $ = <T extends Element = HTMLElement>(sel: string): T | null => document.querySelector<T>(sel);
+/** what `get` gives, once it gives something (a few seconds at most) */
+async function until<T>(get: () => T | null | undefined | false, what: string): Promise<T> {
+  for (const t0 = performance.now(); ; await new Promise((r) => setTimeout(r, 20))) {
+    const v = get();
+    if (v) return v;
+    if (performance.now() - t0 > 8000) throw new Error(`shots: no ${what}`);
+  }
+}
+const shown = (sel: string): Promise<HTMLElement> => until(() => $(sel), sel);
+/** a tap on `sel`, then `then` shows */
+async function tap(sel: string, then: string): Promise<void> {
+  (await shown(sel)).click();
+  await shown(then);
+}
+const blur = (): void => (document.activeElement as HTMLElement | null)?.blur();
+const noop = (): void => {};
+const homeActions = { clear: noop, stop: noop };
+/** a Home's question panel shows the question with this header */
+const asks = (header: string): boolean => !!$('#headless-prompt .chat-prompt-head')?.textContent?.includes(header);
+
+// ── what a shot draws its component in ──
+
+/** a chat log's items, as pane-view.ts has its engine draw them (`home`: a Home's, with its Reply and times) */
+function Chat({ items, home: isHome = false }: { items: TimelineItem[]; home?: boolean }) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const log = createChatLog(el.current!, { home: isHome, reply: isHome ? noop : undefined });
+    log.reset(items);
+    return () => log.destroy();
+  }, []);
+  return <div ref={el} className="chat-log" data-chat="" />;
+}
+const chat = async (paneId: string, pick: (items: TimelineItem[]) => TimelineItem[]): Promise<ReactNode> => <Chat items={pick(await transcript(paneId))} />;
+/** a Home's chat: its dialogue (conversationItems), as the Home shows it */
+const homeChat = async (paneId: string, pick: (items: TimelineItem[]) => TimelineItem[] = (x) => x): Promise<ReactNode> =>
+  <Chat home items={pick(conversationItems(await transcript(paneId)))} />;
+const kind = (k: TimelineItem['kind'], f: (it: TimelineItem) => boolean = () => true) => (items: TimelineItem[]) => items.filter((it) => it.kind === k && f(it)).slice(0, 1);
+
+/** a topbar's content (a screen's Topbar) in the shell's bar, as App.tsx draws it; a phone's has the connection's dot */
+const bar = (t: Topbar): ReactNode => (
+  <header className="topbar">
+    <div>{t.left}</div>
+    <div className="topbar-title">{t.title}</div>
+    {!matchMedia(WIDE_QUERY).matches && <div className="conn-dot connected" />}
+    <div id="topbar-right">{t.right}</div>
+  </header>
+);
+
+/** a pane's terminal, as its view draws it (terminal.ts) */
+function Terminal({ paneId }: { paneId: string }) {
+  const el = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const term = createTerminal(el.current!, { paneId });
+    void apiGet<ReadResponse>(`/api/panes/${encodeURIComponent(paneId)}/read?format=ansi`).then((r) => term.render(r.ansi ?? ''));
+    return () => term.destroy();
+  }, []);
+  return <div ref={el} className="terminal-output" />;
+}
+
+/** a Settings section, by its title */
+const section = (title: string) => (): Element | undefined =>
+  [...document.querySelectorAll('.settings-section')].find((e) => e.firstElementChild?.textContent === title);
+
+// ── the shots ──
+
+const shots: Shot[] = [
+  // a pane's chat: each kind of item (p5 has every one)
+  { name: 'chat-user', draw: () => chat('p5', kind('user')) },
+  { name: 'chat-thinking', draw: () => chat('p5', kind('thinking')) },
+  { name: 'chat-markdown', draw: () => chat('p5', kind('assistant', (it) => !it.sidechain)) },
+  { name: 'chat-tool', draw: () => chat('p5', (items) => items.filter((it) => (it.kind === 'tool_use' && it.id === 't1') || (it.kind === 'tool_result' && it.forId === 't1'))) },
+  { name: 'chat-result-error', draw: () => chat('p5', kind('tool_result', (it) => it.kind === 'tool_result' && it.isError)) },
+  { name: 'chat-todos', draw: () => chat('p5', kind('tool_use', (it) => it.kind === 'tool_use' && it.name === 'TodoWrite')) },
+  { name: 'chat-ask', draw: () => chat('p5', kind('tool_use', (it) => it.kind === 'tool_use' && it.name === 'AskUserQuestion')) },
+  { name: 'chat-sidechain', draw: () => chat('p5', kind('assistant', (it) => it.sidechain)) },
+  // a Home's chat: a conversation (its bubbles and times, [yoicks] notices with a worker's name, a message of two posts)
+  { name: 'chat-home', draw: () => homeChat('hl:work') },
+  // a message ■ cut short ("interrupted" after its time), what it had said in reply by then ("cut off")
+  { name: 'chat-interrupt', draw: () => homeChat('hl:personal', (items) => { const i = items.findIndex(isInterrupt); return items.slice(i - 2, i + 1); }) },
+  // a reply, what it quotes on top, and its own ↩ (focused, as a keyboard does: on a PC it shows in its bubble's corner)
+  { name: 'chat-reply', sizes: ['phone', 'pc'], draw: () => homeChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!parseQuote(it.text))),
+    act: async () => { (await shown('[data-chat] .chat-quote-ref')).closest('.chat-item')?.querySelector<HTMLElement>('.chat-reply')?.focus(); } },
+  { name: 'chat-images', draw: () => homeChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!it.images?.length)),
+    act: () => until(() => [...document.images].every((i) => i.complete), 'the images') },
+
+  // a Home's question (work's: three of them), above its composer
+  { name: 'question', sizes: ['phone', 'pc'], draw: () => <HeadlessQuestions name="work" pending={home('work').headless.pending} deferred={[]} keep={noop} />,
+    act: () => shown('.ask-opt') },
+  // its second, the first answered (its first option tapped)
+  { name: 'question-step', draw: () => <HeadlessQuestions name="work" pending={home('work').headless.pending} deferred={[]} keep={noop} />,
+    act: async () => { (await shown('#headless-prompt .ask-opt')).click(); await until(() => asks('Checks'), 'its second question'); } },
+  // and back on the first, its answer as it was given
+  { name: 'question-back', draw: () => <HeadlessQuestions name="work" pending={home('work').headless.pending} deferred={[]} keep={noop} />,
+    act: async () => {
+      (await shown('#headless-prompt .ask-opt')).click();
+      await until(() => asks('Checks'), 'its second question');
+      (await shown('#headless-prompt-back')).click();
+      await until(() => asks('Order') && $('#headless-prompt .ask-opt[aria-pressed=true]'), 'its first question, answered');
+    } },
+  // its Chat about this open: the field of its own under it
+  { name: 'question-chat', draw: () => <HeadlessQuestions name="work" pending={home('work').headless.pending} deferred={[]} keep={noop} />,
+    act: async () => { await tap('#headless-prompt-chat', '#headless-prompt-chat-text'); blur(); } },
+  // the most its steps get, on the second question, also at 320px: every step in the row, the header on show in full
+  { name: 'question-long', sizes: ['phone', 'narrow-phone'], state: long,
+    draw: () => <HeadlessQuestions name="work" pending={home('work').headless.pending} deferred={[]} keep={noop} />,
+    act: async () => { (await shown('#headless-prompt .ask-opt')).click(); await until(() => asks(LONG[1]), 'its second question'); } },
+  { name: 'question-minimized', draw: () => <HeadlessQuestions name="work" pending={home('work').headless.pending} deferred={[]} keep={noop} />,
+    act: () => tap('#headless-prompt-minimize', '#headless-prompt[data-minimized]') },
+  // put off (Answer later): a line above the composer
+  { name: 'question-later', draw: () => <HeadlessQuestions name="work" pending={null} deferred={[home('work').headless.pending!]} keep={noop} />,
+    act: () => shown('[data-deferred][data-minimized]') },
+  // …and tapped: the same panel, its answers going as a message, Dismiss in place of Chat about this and Answer later
+  { name: 'question-later-open', draw: () => <HeadlessQuestions name="work" pending={null} deferred={[home('work').headless.pending!]} keep={noop} />,
+    act: () => tap('[data-deferred] [data-action=question-expand]', '[data-deferred] .ask-opt') },
+  // a pane's answer panel: the menu read off its screen (p1's), the screen under it
+  { name: 'pane-prompt', draw: async () => {
+    const ansi = (await apiGet<ReadResponse>('/api/panes/p1/read?format=ansi')).ansi ?? '';
+    const text = stripAnsi(ansi);
+    return <PromptPanel paneId="p1" prompt={{ parsed: parsePrompt(text), id: promptIdentity(text), screen: ansiToHtml(ansi) }}
+      view={{ answered: noop, reread: async () => {}, setMode: noop }} />;
+  }, act: () => shown('#chat-prompt .ask-opt') },
+
+  // the composer: a Home's, empty; with a draft; a quote (a Reply) over it; locked by an open question; a pane's, with its keys
+  { name: 'composer', draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
+  { name: 'composer-draft', before: () => setDraft(draftKey('', 'personal'), 'Merge #109 first,\nthen #108 once its CI is green.'),
+    draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
+  { name: 'composer-quote', before: () => setQuote(draftKey('', 'personal'), quoteLine('you', 'Started **flaky-test**. Two PRs are open: #108 and #109.')),
+    draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
+  { name: 'composer-locked', draw: () => <InputBar paneId="hl:work" home name="work" locked /> },
+  { name: 'composer-pane', draw: () => <InputBar paneId="p3" home={false} name="" locked={false} /> },
+
+  // a Home's status bar: a running one's (Needs you, its agents' counts, its usage, model and ⋮), one with warnings (a
+  // PC's has those alone: its panel has the rest), a stopped one's
+  { name: 'home-status', draw: () => <HomeStatus name="personal" state={store.appState} actions={homeActions} /> },
+  { name: 'home-status-headless', sizes: ['phone', 'pc'], draw: () => <HomeStatus name="work" state={store.appState} actions={homeActions} /> },
+  { name: 'home-status-stopped', draw: () => <HomeStatus name="side" state={store.appState} /> },
+  // a Home's topbar: on a phone the switcher between the Homes (and +), on a PC its header (name, status, usage, model, ⋮)
+  { name: 'home-switcher', draw: () => bar(homeTopbar('hl:personal', 'personal', homeActions)) },
+  { name: 'home-switcher-stopped', draw: () => bar(stoppedHomeTopbar('side')) }, // scrolled to it, the start faded
+  { name: 'home-header', sizes: ['pc'], draw: () => bar(homeTopbar('hl:work', 'work', homeActions)) },
+
+  // what a Home's bar opens: Needs you, its agents, its usage, its ⋮
+  { name: 'needs-popover', draw: () => <HomeStatus name="personal" state={store.appState} actions={homeActions} />,
+    act: () => tap('[data-action=needs]', '[data-needs-list] .home-todo') },
+  { name: 'agents-popover', draw: () => <HomeStatus name="personal" state={store.appState} actions={homeActions} />,
+    act: () => tap('[data-action=agents]', '[data-agents-list] .agent-row') },
+  { name: 'usage-popover', draw: () => <HomeStatus name="work" state={store.appState} actions={homeActions} />,
+    act: () => tap('[data-action=usage]', '[data-usage-resets] [data-limit]') },
+  { name: 'home-menu', draw: () => <HomeStatus name="personal" state={store.appState} actions={homeActions} />,
+    act: () => tap('#btn-home-menu', '#hm-rules') }, // Rules… marked while its child hasn't read them
+  // an agent row's menu: on a phone Open, Ask, Stop; on a PC Open in herdr and Show here first
+  { name: 'agent-menu', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
+    act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
+  // a to-do item's menu, and its Snooze… panel under it (at 320px too: a label and its day on two lines)
+  { name: 'todo-menu', pad: 16, draw: () => <Todos o={home('personal')} now={Date.now()} ask={noop} />,
+    act: () => tap('.home-todo', '[data-todo-menu]') },
+  { name: 'todo-snooze', sizes: ['phone', 'narrow-phone'], pad: 16, draw: () => <Todos o={home('personal')} now={Date.now()} ask={noop} />,
+    act: async () => { await tap('.home-todo', '[data-todo-menu]'); await tap('[data-todo-menu] [data-action=todo-snooze]', '[data-snooze]'); } },
+
+  // a PC's: a Home's panel (what waits there, its agents), one with a question put off, and the rail of Homes
+  { name: 'home-panel', sizes: ['pc'], pc: 320, draw: () => <HomePanel name="personal" /> },
+  { name: 'home-panel-later', sizes: ['pc'], pc: 320, state: putOff, draw: () => <HomePanel name="work" /> },
+  { name: 'rail', sizes: ['pc'], pc: 248, before: () => history.replaceState(null, '', '#/home/personal'), // the Home on show marked
+    draw: () => <Sidebar dot={<div className="conn-dot connected" />} /> },
+
+  // a stopped Home (its Start), one that has never run (what a Home is), and the screen with no Home at all
+  { name: 'home-stopped', height: 420, draw: () => <StoppedHome name="side" /> },
+  { name: 'home-first', height: 420, state: firstRun, draw: () => <StoppedHome name="default" /> },
+  { name: 'no-homes', height: 420, state: (s) => ({ ...firstRun(s), orchestrators: [] }), draw: () => <NoHomes /> },
+
+  // a Home's Rules sheet (its local.md in the editor), its preview, the bundled rules
+  { name: 'rules', sizes: ['phone', 'pc'], before: () => openRules('personal'), draw: () => <RulesSheet />,
+    act: () => until(() => $<HTMLTextAreaElement>('#rules-input')?.value, 'local.md'), clip: () => $('.rules-sheet') },
+  { name: 'rules-preview', before: () => openRules('personal'), draw: () => <RulesSheet />, clip: () => $('.rules-sheet'),
+    act: async () => { await until(() => $<HTMLTextAreaElement>('#rules-input')?.value, 'local.md'); await tap('#rules-view input[value=preview]', '#rules-preview'); } },
+  { name: 'rules-builtin', before: () => openRules('personal'), draw: () => <RulesSheet />, clip: () => $('.rules-sheet'),
+    act: async () => { await until(() => $<HTMLTextAreaElement>('#rules-input')?.value, 'local.md'); await tap('#rules-files-tab-builtin', '#rules-builtin'); } },
+  // a Home's settings sheet (side: another env variable, an account directory that isn't there), one variable's Replace,
+  // and the sheet for one more Home
+  { name: 'home-settings', sizes: ['phone', 'pc'], before: () => openHomeSettings('side'), draw: () => <HomeSettingsSheet />,
+    act: () => shown('.home-sheet [data-home-editor]'), clip: () => $('.home-sheet') },
+  { name: 'home-env', before: () => openHomeSettings('side'), draw: () => <HomeSettingsSheet />, clip: () => $('.home-sheet [data-env]'),
+    act: () => tap('[data-env-var] [data-action=env-replace]', '[data-env-editor]') },
+  { name: 'home-add', before: addHome, draw: () => <HomeSettingsSheet />, act: () => shown('.home-sheet [data-home-editor=""]'), clip: () => $('.home-sheet') },
+
+  // Settings, a section each: this device's, the connection, the bridge's config.json, sign-out; what config.json has
+  // that the bridge hasn't taken up (and its restart); the public URL's field
+  ...([['notifications', 'Notifications'], ['connection', 'Connection'], ['bridge', 'Bridge'], ['profiles', 'Launch profiles'], ['account', 'Account']] as const).map(([name, title]): Shot => ({
+    name: `settings-${name}`, draw: () => <Settings onSignedOut={noop} />, act: () => shown('#config-note'), clip: section(title),
+  })),
+  { name: 'settings-config-stale', draw: () => <Settings onSignedOut={noop} />, act: () => shown('#config-stale'), clip: () => $('#config-stale') },
+  { name: 'settings-public-url', draw: () => <Settings onSignedOut={noop} />, act: () => tap('#btn-public-url', '#public-url-editor'), clip: () => $('#public-url-editor') },
+
+  // a pane's drawer's header (its name, where it is, Chat | Term, ⋮), and a pane on its terminal (the screen, the
+  // composer, the keys)
+  { name: 'drawer-head', sizes: ['phone', 'pc'], draw: () => <AgentDrawer sheet={{ paneId: 'p5', key: 1, open: true, opener: null, openedPane: 'p5' }}
+    actions={() => ({ rename: noop, clear: noop, stop: noop, openInHerdr: noop })} />, clip: () => $('.agent-drawer-head'),
+    act: () => until(() => $('.agent-drawer .chat-item') && getComputedStyle($('#btn-view-toggle')!).display !== 'none', 'its chat, and Chat | Term') },
+  { name: 'terminal', draw: () => <Terminal paneId="p3" />, act: () => until(() => $('#term-live')?.textContent?.trim(), 'the screen') },
+  { name: 'token', height: 560, draw: () => <Token onToken={noop} /> },
+];
+
+// ── the page ──
+
+/** #/shot lists the shots: e2e.ts reads them, a person picks one */
+function Catalog() {
+  return (
+    <div style={{ padding: 16 }}>
+      <h1 style={{ fontSize: 18, marginBottom: 12 }}>{`Components (${shots.length})`}</h1>
+      <ul>{shots.map((s) => <li key={s.name}><a href={`#/shot/${s.name}`} style={{ color: 'var(--color-accent)' }}>{s.name}</a>{` · ${(s.sizes ?? ['phone']).join(', ')}`}</li>)}</ul>
+    </div>
+  );
+}
+
+/** Draws #/shot/<name> (main.tsx; the stand-in's ?token= gives the api its token). */
+export async function mount(): Promise<void> {
+  const say = (v: string): void => { document.body.dataset.shot = v; };
+  addEventListener('hashchange', () => location.reload()); // the catalog's links: each shot on a page of its own
+  // in place of #app, the shell's column (index.html's first paint in it): the page has the component alone
+  const host = document.createElement('div');
+  document.getElementById('app')!.replaceWith(host);
+  const root = createRoot(host);
+  const name = location.hash.replace(/^#\/shot\/?/, '');
+  try {
+    loadToken();
+    if (!name) {
+      (window as { shotList?: unknown }).shotList = shots.map((s) => ({ name: s.name, sizes: s.sizes ?? ['phone'] }));
+      root.render(<MantineProvider theme={theme} forceColorScheme="dark"><Catalog /></MantineProvider>);
+      say('index');
+      return;
+    }
+    const shot = shots.find((s) => s.name === name);
+    if (!shot) { say('unknown'); return; }
+    const base = await apiGet<AppState>('/api/state');
+    setAppState(shot.state ? shot.state(base) : base);
+    shot.before?.();
+    const node = await shot.draw();
+    const width = matchMedia(WIDE_QUERY).matches ? shot.pc ?? PC_COLUMN : innerWidth;
+    const box = { padding: shot.pad, ...(shot.height && { display: 'flex', flexDirection: 'column', height: shot.height } as const) };
+    root.render(<MantineProvider theme={theme} forceColorScheme="dark"><div id="shot" style={{ width, ...box }}>{node}</div></MantineProvider>);
+    await shown('#shot');
+    await shot.act?.();
+    const clip = shot.clip ? await until(shot.clip, `${name}'s clip`) : $('#shot')!;
+    clip.setAttribute('data-shot-clip', '');
+    say('ready');
+  } catch (err) {
+    console.error(err);
+    say('failed');
+  }
+}
