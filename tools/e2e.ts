@@ -1856,7 +1856,7 @@ async function p20(c: Ctx) {
       "28px clear of a faded edge, and data-fade = the edges with more past them, each within 3s; three or more Homes overflow it");
 }
 
-// ── the headless orchestrators: wc-h1 on the fake claude (H1-H10), the real wc-h2 (H-T2) ──
+// ── the headless orchestrators: wc-h1 on the fake claude (H1-H11), the real wc-h2 (H-T2) ──
 
 const hlView = async (c: Ctx, name: string): Promise<any> => (await api(c, 'GET', '/api/state')).orchestrators.find((o: any) => o.name === name);
 const hlStatus = async (c: Ctx, name: string): Promise<string | undefined> => (await hlView(c, name))?.headless?.status;
@@ -2108,9 +2108,9 @@ async function h9(c: Ctx) {
   }
 }
 
-/** H10: its Rules sheet, from its ⋮: local.md saved; a save over a change made meanwhile asks first; Reload starts it again on
+/** H11: its Rules sheet, from its ⋮: local.md saved; a save over a change made meanwhile asks first; Reload starts it again on
  *  the same session, the Home staying, with nothing left unread. Its local.md is put back as it was. */
-async function h10(c: Ctx) {
+async function h11(c: Ctx) {
   const { pg } = c;
   await hlHome(c, 'wc-h1');
   const rules = '/api/orchestrators/wc-h1/rules';
@@ -2158,7 +2158,7 @@ async function h10(c: Ctx) {
     const after = (await hlTranscript(c, 'wc-h1')).sessionId;
     const home = await pg.until(`!document.getElementById('screen-home-stopped') && ${CHAT}.includes(${js(`echo: ${tag}`)})`, 3000);
     result(c, !opened.timeout && !saved.timeout && !unread.timeout && !asked.timeout && kept && !over.timeout && !closed.timeout && !back.timeout && !!before && before === after && !home.timeout,
-      'H10', `opened=${ms(opened)},saved=${ms(saved)},unread=${ms(unread)},asked=${ms(asked)},kept=${kept},over=${ms(over)},closed=${ms(closed)},back=${ms(back)},` +
+      'H11', `opened=${ms(opened)},saved=${ms(saved)},unread=${ms(unread)},asked=${ms(asked)},kept=${kept},over=${ms(over)},closed=${ms(closed)},back=${ms(back)},` +
         `session=${before === after ? 'same' : `${before}->${after}`},home=${ms(home)}`,
       "wc-h1's ⋮ > Rules…: its local.md in the editor within 3s; Save writes it (GET …/rules) and offers Reload within 3s; saved over a change made elsewhere it asks first " +
         '(the file untouched), Overwrite writes it; Reload closes the sheet and one POST …/reload brings it back within 10s on the same session, rulesStale false, its Home and chat as they were');
@@ -2459,7 +2459,7 @@ const ITEMS: Item[] = [
   { id: 'H5', tier: 1, needs: ['hl'], run: h5 },
   { id: 'H8', tier: 1, needs: ['hl'], run: h8 },
   { id: 'H9', tier: 1, needs: ['hl'], run: h9 },
-  { id: 'H10', tier: 1, needs: ['hl'], run: h10 },
+  { id: 'H11', tier: 1, needs: ['hl'], run: h11 },
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
   ...['P2.old', 'P2.upgrade', 'P2.downgrade'].map((id): Item => ({ id, tier: 1, manual: true, run: (c) => p2Round(c, id) })),
   { id: 'P4-T2', tier: 2, needs: ['claude'], run: p4t2 },
