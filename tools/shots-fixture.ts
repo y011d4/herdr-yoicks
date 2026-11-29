@@ -130,7 +130,9 @@ export const transcripts: Record<string, Item[]> = {
     user('[yoicks] flaky-test: working → done'),
     tool('a5', 'mcp__yoicks__worktree_remove', '/home/u/src/herdr-yoicks-wt-flaky-ws'),
     result('a5', 'removed /home/u/src/herdr-yoicks-wt-flaky-ws and branch flaky-ws'),
-    said('PR #131 is open with the fix and its test; the worker and its worktree are gone. Which PR should go first?'),
+    // one message of two posts (a `===` line between them): two messages in the chat
+    said('**flaky-test**: PR #131 is open with the fix and its test; the worker and its worktree are gone.\n\n===\n\n' +
+      '**review**: no agent has that name any more, so nothing looked at the PR again. Which PR should go first?'),
   ],
 };
 
