@@ -1,6 +1,6 @@
 # What is yoicks
 
-*Yoicks* is the huntsman's cry that sends the pack on.
+*Yoicks* is the huntsman's cry urging the hounds on in English foxhunting; here the hounds are the agents herdr herds. The logo is a hunting horn and a whistle, forming the *y* and *o* of the name.
 
 yoicks is a [herdr](https://herdr.dev) plugin for running many coding agents at once through one of them. You
 hand the work to an **orchestrator**, a Claude Code agent you talk to on its **Home**, and it does the rest in

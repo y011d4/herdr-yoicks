@@ -34,12 +34,12 @@
   :root {
     color-scheme: light dark;
     --bg: #ffffff; --fg: #1b1d23; --dim: #555a66; --card: #f4f5f8; --line: #e1e3e9;
-    --accent: #2f6fd6; --on-accent: #ffffff; --fox: #c9560f;
+    --accent: #2f6fd6; --on-accent: #ffffff; --brass: #ba8a14;
     font: 16px/1.6 system-ui, -apple-system, "Segoe UI", "Hiragino Sans", "Noto Sans JP", sans-serif;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #111318; --fg: #e2e4ea; --dim: #9aa0b2; --card: #1c1f26; --line: #2e3140;
-      --accent: #4f8ef7; --on-accent: #0b0d12; --fox: #f47c2a; }
+      --accent: #4f8ef7; --on-accent: #0b0d12; --brass: #ddb04a; }
   }
   /* one language at a time once the script has picked it (the switch keeps both); both without JS */
   html[data-lang="en"] [lang="ja"]:not(.switch a), html[data-lang="ja"] [lang="en"]:not(html, .switch a) { display: none !important; }
@@ -72,7 +72,7 @@
   .card { background: var(--card); border: 1px solid var(--line); border-radius: .75rem; padding: 1.25rem; }
   .card h3 { margin: 0 0 .5rem; font-size: 1.0625rem; }
   .card h3::before { content: ""; display: inline-block; width: .5rem; height: .5rem; border-radius: 50%;
-    background: var(--fox); margin-right: .5rem; vertical-align: middle; }
+    background: var(--brass); margin-right: .5rem; vertical-align: middle; }
   .card p { margin: 0; color: var(--dim); }
   .card a { display: inline-block; margin-top: .75rem; }
   /* the screenshots (screens/, made by site/screens.sh from the made-up fixture): the PC's wide, the phones' in a grid */
@@ -86,7 +86,7 @@
   .phones { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1.25rem 1rem;
     align-items: start; max-width: 52rem; margin: 2rem auto 0; padding-bottom: 3rem; }
   footer { border-top: 1px solid var(--line); padding-block: 1.5rem 2.5rem; color: var(--dim); font-size: .875rem; }
-  footer p { margin: 0; }
+  footer p { margin: 0 0 .5rem; }
 </style>
 </head>
 <body>
@@ -220,6 +220,8 @@
 </main>
 
 <footer class="wrap">
+  <p lang="en"><i>Yoicks</i> is the huntsman's cry urging the hounds on in English foxhunting; here the hounds are the agents herdr herds. The logo is a hunting horn and a whistle, forming the <i>y</i> and <i>o</i> of the name.</p>
+  <p lang="ja"><i>Yoicks</i> は、イギリスのキツネ狩りで狩人が猟犬の群れを先へ駆り立てる掛け声で、ここでの猟犬は herdr が束ねるエージェントたちです。ロゴは狩りの角笛と呼び子で、名前の <i>y</i> と <i>o</i> の形になっています。</p>
   <p lang="en">yoicks is a <a href="https://herdr.dev">herdr</a> plugin, released under the
     <a href="https://github.com/y011d4/herdr-yoicks/blob/main/LICENSE">MIT License</a>.</p>
   <p lang="ja">yoicks は <a href="https://herdr.dev">herdr</a> のプラグインです。
