@@ -83,6 +83,24 @@ by their `projects/` directory. It writes none of these files. Before a Home sta
 the account's `settings.json`, the orchestrator directory's two and the managed settings
 (`/etc/claude-code/managed-settings.json`), to refuse API billing.
 
+### Codex's homes {#codex-homes}
+
+```text
+~/.codex/                       the default (no CODEX_HOME)
+├── auth.json                   Codex: the default's login
+├── config.toml                 you: its settings
+└── hooks.json                  herdr: its status hooks
+~/.config/codex/work/           another account's: CODEX_HOME
+├── auth.json                   Codex: that account's login
+├── config.toml                 you
+└── hooks.json                  herdr: installed there too
+```
+
+`work` is only an example: a Codex home is whatever `CODEX_HOME` names, and an account's is the
+one set beside its `CLAUDE_CONFIG_DIR`, in a Home's `env` or an `.envrc`
+([Codex workers](../guide/orchestrators#codex)). yoicks reads and writes none of these files: it
+sets `CODEX_HOME` for a Codex worker and checks it in the worker's process.
+
 ### Your repositories {#repositories}
 
 ```text
@@ -155,6 +173,7 @@ herdr-yoicks/
 | Where a new worktree goes | built in | [next to its repository](#repositories) |
 | A worker's Claude account | built in | the orchestrator's; refused where the directory's direnv comes to another account (a directory without `CLAUDE_CONFIG_DIR` counts as the default account), and for a new worktree also where direnv can't tell |
 | A new worktree's account | outside yoicks | an [`.envrc`](#repositories) above the repository |
+| A Codex worker's login | `config.json`, or outside yoicks | its account's [Codex home](#codex-homes): `orchestrators[].env.CODEX_HOME`, else the `CODEX_HOME` of an [`.envrc`](#repositories) over the directory (for a new worktree, the `.envrc` must set it). With neither, refused unless the Home is on the default Claude account ([Codex workers](../guide/orchestrators#codex)) |
 | A worker's own permissions and prompts | Claude Code settings | [its account's](#claude-accounts) and [its repository's](#repositories), as for any Claude Code session; yoicks writes none. You answer its prompts in its pane |
 | The purpose line under a worker's name | the orchestrator | `agent_start`'s `purpose`, which the bundled rules ask for |
 

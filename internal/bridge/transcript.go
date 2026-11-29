@@ -92,32 +92,41 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 // logged, or returned here. `pid` comes from herdr (not the client) and is passed
 // as an exec arg (no shell), so it can't inject.
 func projectsRootForPid(pid int) string {
-	if pid <= 0 {
-		return ""
-	}
-	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "grep", "-z", "-a", "-E", "^(CLAUDE_CONFIG_DIR|HOME)=", "/proc/"+strconv.Itoa(pid)+"/environ")
-	out := &cappedBuffer{max: 64 * 1024}
-	cmd.Stdout = out
-	if err := cmd.Run(); err != nil || out.Len() == 0 {
-		return "" // no match / unreadable / grep absent / too big / timed out
-	}
-	var configDir, home string
-	for _, rec := range strings.Split(out.String(), "\x00") {
-		if v, ok := strings.CutPrefix(rec, "CLAUDE_CONFIG_DIR="); ok {
-			configDir = v
-		} else if v, ok := strings.CutPrefix(rec, "HOME="); ok {
-			home = v
-		}
-	}
-	if configDir != "" {
+	return projectsRootOf(pidEnv(pid, "CLAUDE_CONFIG_DIR", "HOME"))
+}
+
+// projectsRootOf is projectsRootForPid's answer from that process's environment (pidEnv).
+func projectsRootOf(env map[string]string) string {
+	if configDir := env["CLAUDE_CONFIG_DIR"]; configDir != "" {
 		return absPath(filepath.Join(configDir, "projects"))
 	}
-	if home != "" {
+	if home := env["HOME"]; home != "" {
 		return absPath(filepath.Join(home, ".claude", "projects"))
 	}
 	return ""
+}
+
+// pidEnv is the named variables (plain names, ours) of a process's environment, read as
+// projectsRootForPid says: grep hands over only those. nil when none is set or it can't be read.
+func pidEnv(pid int, names ...string) map[string]string {
+	if pid <= 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "grep", "-z", "-a", "-E", "^("+strings.Join(names, "|")+")=", "/proc/"+strconv.Itoa(pid)+"/environ")
+	out := &cappedBuffer{max: 64 * 1024}
+	cmd.Stdout = out
+	if err := cmd.Run(); err != nil || out.Len() == 0 {
+		return nil // no match / unreadable / grep absent / too big / timed out
+	}
+	env := map[string]string{}
+	for _, rec := range strings.Split(out.String(), "\x00") {
+		if k, v, ok := strings.Cut(rec, "="); ok {
+			env[k] = v
+		}
+	}
+	return env
 }
 
 // A session id must be a bare file-stem (UUID in practice). Reject anything with

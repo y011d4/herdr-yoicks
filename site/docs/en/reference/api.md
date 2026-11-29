@@ -91,7 +91,7 @@
   once again then. Its orchestrator isn't told (the list it reads shows the due). 404 when there is no such item.
 - `DELETE /api/panes/:paneId` — stop an agent by closing its pane
 - `POST /api/panes/:paneId/rename` `{"name": "worker-2"}` — rename the agent running in the pane
-- `POST /api/agents/:target/clear` — start a fresh replacement agent (same profile + cwd) and close
+- `POST /api/agents/:target/clear` — start a fresh replacement agent (same profile + cwd, Claude account and Codex home) and close
   the old pane; the pane id changes, so the client re-follows the new pane
 - `GET /api/panes/:paneId/transcript` — Claude Code chat view: the pane's JSONL
   session transcript as normalized `items` (`user`/`assistant`/`thinking`/

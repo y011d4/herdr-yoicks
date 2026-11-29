@@ -89,7 +89,7 @@
   その時刻にもう一度だけ知らせます。orchestrator には伝えません (読むリストに期日が出ます)。その項目が無ければ 404 になります。
 - `DELETE /api/panes/:paneId` — ペインを閉じてエージェントを止めます
 - `POST /api/panes/:paneId/rename` `{"name": "worker-2"}` — ペインで動いているエージェントの名前を変えます
-- `POST /api/agents/:target/clear` — 代わりの新しいエージェントを (同じプロファイルと cwd で) 起動し、
+- `POST /api/agents/:target/clear` — 代わりの新しいエージェントを (同じプロファイル、cwd、Claude アカウント、Codex ホームで) 起動し、
   古いペインを閉じます。ペイン id が変わるので、クライアントは新しいペインを追い直します
 - `GET /api/panes/:paneId/transcript` — Claude Code のチャット表示用です。ペインの JSONL の
   セッション transcript を、正規化した `items` (`user`/`assistant`/`thinking`/

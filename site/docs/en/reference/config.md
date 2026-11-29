@@ -49,6 +49,8 @@ with defaults, is:
   entries merge over the built-in defaults shown above (same name overrides its `argv`; a new name is
   added; a malformed entry is ignored). Use it to add variants, e.g.
   `"claude-yolo": { "argv": ["claude", "--dangerously-skip-permissions"] }`.
+  A `codex` profile's workers run on their Home's Codex home, the `CODEX_HOME` in its `env`: see
+  [Codex workers](../guide/orchestrators#codex).
 - `orchestrators` — your **orchestrators**: Claude Code agents you talk to, which hand the work to
   other agents and report back. Each entry is `{ "name", "label", "env" }`: `label` is its title on
   the phone, `env` the environment it starts with — typically `CLAUDE_CONFIG_DIR` to pick its Claude

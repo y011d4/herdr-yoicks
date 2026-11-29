@@ -92,6 +92,14 @@ func isClaude(pid int, comm string) bool {
 // pose as another account. With no claude ancestor (a person in a terminal), our own
 // environment.
 func ownAccount() string {
+	if pid := claudeAncestor(); pid != 0 {
+		return projectsRootForPid(pid)
+	}
+	return accountForConfigDir(os.Getenv("CLAUDE_CONFIG_DIR"), "")
+}
+
+// claudeAncestor is the pid of our nearest `claude` ancestor, 0 without one.
+func claudeAncestor() int {
 	pid := os.Getppid()
 	for hops := 0; hops < 64 && pid > 1; hops++ {
 		stat, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/stat")
@@ -103,11 +111,11 @@ func ownAccount() string {
 			break
 		}
 		if isClaude(pid, comm) {
-			return projectsRootForPid(pid)
+			return pid
 		}
 		pid = ppid
 	}
-	return accountForConfigDir(os.Getenv("CLAUDE_CONFIG_DIR"), "")
+	return 0
 }
 
 // paneAccount is a pane's account: that of its foreground process group leader — the
@@ -256,9 +264,19 @@ var dirAccountMarker = regexp.MustCompile(`(?:^|\n)ok:([^\n]*)$`)
 // there, starting from our environment minus any account and direnv state of our own.
 // "" when direnv is missing, the dir doesn't exist, or its .envrc is blocked.
 func dirAccount(dir string) string {
+	configDir, ok := direnvVar(dir, "CLAUDE_CONFIG_DIR")
+	if !ok {
+		return ""
+	}
+	return accountForConfigDir(configDir, "")
+}
+
+// direnvVar is what direnv exports as name (one of ours: a plain name) in dir, "" when it sets
+// none; false when it can't tell (dirAccount's cases).
+func direnvVar(dir, name string) (string, bool) {
 	var env []string
 	for _, kv := range os.Environ() {
-		if k, _, _ := strings.Cut(kv, "="); k != "CLAUDE_CONFIG_DIR" && !strings.HasPrefix(k, "DIRENV_") {
+		if k, _, _ := strings.Cut(kv, "="); k != "CLAUDE_CONFIG_DIR" && k != "CODEX_HOME" && !strings.HasPrefix(k, "DIRENV_") {
 			env = append(env, kv)
 		}
 	}
@@ -266,18 +284,18 @@ func dirAccount(dir string) string {
 	defer cancel()
 	// print only the one variable, behind a marker that proves the .envrc loaded
 	// (direnv itself fails before running the command when it can't)
-	cmd := exec.CommandContext(ctx, "direnv", "exec", dir, "sh", "-c", `printf "ok:%s" "${CLAUDE_CONFIG_DIR-}"`)
+	cmd := exec.CommandContext(ctx, "direnv", "exec", dir, "sh", "-c", `printf "ok:%s" "${`+name+`-}"`)
 	cmd.Env = env
 	stdout := &cappedBuffer{max: 64 * 1024}
 	cmd.Stdout = stdout
 	cmd.Stderr = &cappedBuffer{max: 64 * 1024} // execFile's maxBuffer caps stderr too
 	cmd.WaitDelay = time.Second                // something the .envrc left running can't hold the pipes past the timeout
 	if cmd.Run() != nil {
-		return ""
+		return "", false
 	}
 	m := dirAccountMarker.FindStringSubmatch(stdout.String())
 	if m == nil {
-		return ""
+		return "", false
 	}
-	return accountForConfigDir(m[1], "")
+	return m[1], true
 }

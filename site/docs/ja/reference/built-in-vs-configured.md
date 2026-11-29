@@ -86,6 +86,24 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 yoicks はここのファイルを何も書きません。
 Home を起動する前には、API 課金を断るために、アカウントの `settings.json`、orchestrator のディレクトリの 2 つ、管理された設定 (`/etc/claude-code/managed-settings.json`) を読みます。
 
+### Codex のホーム {#codex-homes}
+
+```text
+~/.codex/                       既定 (CODEX_HOME 未設定)
+├── auth.json                   Codex: 既定のログイン
+├── config.toml                 あなた: その設定
+└── hooks.json                  herdr: 状態フック
+~/.config/codex/work/           別のアカウント用: CODEX_HOME
+├── auth.json                   Codex: そのアカウントのログイン
+├── config.toml                 あなた
+└── hooks.json                  herdr: ここにも入れる
+```
+
+`work` は例です。
+`CODEX_HOME` が指すディレクトリが Codex ホームで、アカウントの Codex ホームは、Home の `env` か `.envrc` に `CLAUDE_CONFIG_DIR` と並べて設定したものです ([Codex のワーカー](../guide/orchestrators#codex))。
+yoicks はここのファイルを読みも書きもしません。
+Codex のワーカーに `CODEX_HOME` を渡し、ワーカーのプロセスでそれを確認するだけです。
+
 ### あなたのリポジトリ {#repositories}
 
 ```text
@@ -158,6 +176,7 @@ herdr-yoicks/
 | 新しい worktree の置き場所 | 組み込み | [リポジトリの隣](#repositories) |
 | ワーカーの Claude アカウント | 組み込み | orchestrator と同じ。そのディレクトリの direnv が別のアカウントになる場所では断ります (`CLAUDE_CONFIG_DIR` の無いディレクトリは既定のアカウント)。新しい worktree では、direnv で確かめられない場所も断ります |
 | 新しい worktree のアカウント | yoicks の外 | リポジトリの上にある [`.envrc`](#repositories) |
+| Codex のワーカーのログイン | `config.json`、または yoicks の外 | そのアカウントの [Codex ホーム](#codex-homes)。`orchestrators[].env.CODEX_HOME`、無ければディレクトリに効く [`.envrc`](#repositories) の `CODEX_HOME` です (新しい worktree では `.envrc` に必要です)。どちらも無ければ、Home が既定の Claude アカウントでないかぎり断ります ([Codex のワーカー](../guide/orchestrators#codex)) |
 | ワーカー自身の権限と確認 | Claude Code の設定 | ふつうの Claude Code と同じく、[そのアカウント](#claude-accounts)と[リポジトリ](#repositories)の設定です。yoicks は何も書きません。確認にはそのペインであなたが答えます |
 | ワーカーの名前の下の目的の行 | orchestrator | `agent_start` の `purpose`。同梱の規則が付けるよう求めています |
 

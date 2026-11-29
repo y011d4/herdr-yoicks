@@ -1279,21 +1279,22 @@ func (s *server) agentRoute(w http.ResponseWriter, r *http.Request, target, acti
 func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 	readable := runtime.GOOS == "linux"
 	account := ""
+	codexHome := "" // the old agent's, kept as its account is (codex_home.go)
 	// the store is keyed by pane id but target may be an agent name, so clearAgent
 	// resolves the pane id and reports it (out.OldPaneID)
 	out, err := clearAgent(s.rpc, s.cfg.LaunchProfiles, target, func(id string) string {
 		p, _ := s.profiles.Get(id)
 		return p
 	}, ClearAgentOptions{
-		EnvFor: func(oldPaneID string) (map[string]string, error) {
+		EnvFor: withCodexHome(&codexHome, func(oldPaneID string) (map[string]string, error) {
 			if readable {
-				account, _ = paneAccount(s.rpc, oldPaneID)
+				account, codexHome, _ = paneHomes(s.rpc, oldPaneID)
 				if account == "" {
 					return nil, &LifecycleError{Status: 409, Code: "account_unknown", Message: "can't tell this agent's Claude account, so it was left as is"}
 				}
 			}
 			return accountEnv(account, ""), nil
-		},
+		}),
 		Verify: func(paneID string) error {
 			if account == "" {
 				return nil
@@ -1301,12 +1302,15 @@ func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 			if err := waitForDetectedAgent(s.rpc, paneID); err != nil {
 				return err
 			}
-			got, err := paneAccount(s.rpc, paneID)
+			got, onCodex, err := paneHomes(s.rpc, paneID)
 			if err != nil {
 				return err
 			}
 			if got != account {
 				return &LifecycleError{Status: 409, Code: "account_mismatch", Message: "the fresh session came up under another Claude account"}
+			}
+			if codexHome != "" && onCodex != codexHome {
+				return &LifecycleError{Status: 409, Code: "account_mismatch", Message: "the fresh session came up on another Codex home"}
 			}
 			return nil
 		},

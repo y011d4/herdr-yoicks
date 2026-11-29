@@ -36,6 +36,17 @@ All in `internal/bridge/` (one package):
   Tier 2 setup. Every new worktree (API, `yoicks agent start --worktree`) goes
   next to its repo as `<repo>-wt-<branch>` (`placeWorktreeNextToRepo` in worktree_resolve.go), so a
   parent-dir `.envrc` (e.g. the Claude account per org dir) covers it; herdr's own default dir wouldn't.
+- `codex_home.go` — the Codex home (`CODEX_HOME`, default `~/.codex`: Codex's login) a worker of the `codex` kind
+  (a launch profile's `argv[0]`) runs on, one per Claude account: the caller's `CODEX_HOME` (a Home's config `env`;
+  the CLI: its nearest `claude` ancestor's environ, as `ownAccount`), else what direnv exports in the dir
+  (`codexHomeFor`, pure). With neither, only the default Claude account starts Codex (on `~/.codex`); any other is
+  refused rather than left on that login. Refused too where direnv sets another one, and for a new worktree whose
+  direnv doesn't set it (herdr gives a worktree no env). `startOwnAgent` passes it as the new tab's env and, once the
+  agent is up, compares the process's (`paneHomes`: account and Codex home from one `pane.process_info`); a worker
+  of another kind gets the caller's in its new tab too, unchecked (for a `codex` it runs itself); Clear
+  carries the old agent's over (`withCodexHome`). A pane's account stays its `CLAUDE_CONFIG_DIR`'s, whatever agent
+  runs in it. Checked live on Codex 0.160/0.172: a missing `CODEX_HOME` dir is an error (never a fall back to
+  `~/.codex`), Codex's app-server daemon and herdr's hooks (`herdr integration install codex`) are per Codex home.
 - `auth.go` / `notify.go` / `config.go` — token, agent-status fanout + optional ntfy, config
   (config also parses `launch_profiles`, merged over built-in defaults)
 - `cli.go` (`cmd/yoicks` is its main) — plugin entrypoints: serve (the bridge) | run |
