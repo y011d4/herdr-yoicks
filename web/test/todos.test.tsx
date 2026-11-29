@@ -282,17 +282,21 @@ describe('Todos', () => {
     const shown = (): string[] => presets().map((b) => b.textContent!);
     const refuse = (i: number): Promise<void> => fire(() => reqs[i].answer(500, { error: { code: 'error', message: 'disk full' } })); // the panel stays
     assert.deepEqual(shown(), ['In 1 hourSun 11/29 02:31', 'In 3 hoursSun 11/29 04:31', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
-    await fire(() => { vi.advanceTimersByTime(30 * 60_000); }); // left open half an hour: each says what it comes to now
-    assert.deepEqual(shown(), ['In 1 hourSun 11/29 03:00', 'In 3 hoursSun 11/29 05:00', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
-    await fire(() => presets()[1].click()); // 02:00:10, drawn at 02:00:00: within its minute
-    assert.equal(reqs[0].body, `{"due":${at('2026-11-29T05:00:00')}}`, 'the time it shows');
+    vi.setSystemTime(at('2026-11-29T01:31:00') + 5); // the minute just turned, its tick not run yet: the clock is not behind
+    await fire(() => presets()[1].click());
+    assert.equal(reqs[0].body, `{"due":${at('2026-11-29T04:31:00')}}`, 'the time it shows');
     await refuse(0);
-    vi.setSystemTime(at('2026-11-29T07:00:10')); // the clock moved on with no tick yet (a phone just woken)
-    await fire(() => presets()[2].click());
-    assert.equal(reqs[1].body, `{"due":${at('2026-11-29T09:00:00')}}`, "a named one: the time it shows, not the next day's");
+    await fire(() => { vi.advanceTimersByTime(30 * 60_000); }); // left open half an hour: each says what it comes to now
+    assert.deepEqual(shown(), ['In 1 hourSun 11/29 03:01', 'In 3 hoursSun 11/29 05:01', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
+    await fire(() => presets()[1].click()); // 02:01:00.005, drawn at the minute's start
+    assert.equal(reqs[1].body, `{"due":${at('2026-11-29T05:01:00')}}`, 'the time it shows');
     await refuse(1);
+    vi.setSystemTime(at('2026-11-29T07:00:10')); // the clock moved on with no tick (a phone just woken)
+    await fire(() => presets()[2].click());
+    assert.equal(reqs[2].body, `{"due":${at('2026-11-29T09:00:00')}}`, "a named one: the time it shows, not the next day's");
+    await refuse(2);
     await fire(() => presets()[0].click());
-    assert.equal(reqs[2].body, `{"due":${at('2026-11-29T08:01:00')}}`, 'an hour from the tap, not from when it was drawn');
+    assert.equal(reqs[3].body, `{"due":${at('2026-11-29T08:01:00')}}`, 'an hour from the tap, not from when it was drawn');
   });
 
   it('an item put off waits under Later, by its date at night, and is back as due by itself at its minute, with no State push', async () => {

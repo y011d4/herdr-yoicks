@@ -256,7 +256,7 @@ function Snooze({ home, item, now, close }: { home: string; item: TodoItem; now:
   // A preset as it is picked: the time it shows. Where the panel's clock is a minute or more behind (a phone just woken,
   // its tick not yet run), "In 1 hour" is worked out again, an hour from the tap; a named one stays the time it shows.
   const pick = (c: { at: number; hours?: number }): number =>
-    c.hours && Math.floor(Date.now() / 60_000) > Math.floor(now / 60_000) ? hoursFrom(Date.now(), c.hours) : c.at;
+    c.hours && Date.now() - now >= 60_000 ? hoursFrom(Date.now(), c.hours) : c.at;
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
