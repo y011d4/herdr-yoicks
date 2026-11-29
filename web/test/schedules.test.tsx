@@ -201,6 +201,17 @@ describe('a Home’s schedules', () => {
     assert.equal(patches()[1].baseRev, 'r2', 'the next save over the file as read');
   });
 
+  it('a config.json the app can’t edit: the schedules are shown, nothing saves, and All schedules goes back', async () => {
+    await open({ ...withList((l) => l.slice(0, 2)), problem: 'config.json is a symbolic link' });
+    assert.equal(text('#schedules-note'), 'config.json is a symbolic link');
+    assert.ok($<HTMLInputElement>('[data-schedule=digest] input[type=checkbox]').disabled);
+    await tap('[data-schedule=digest] [data-action=schedule-open]');
+    assert.ok(ed<HTMLFieldSetElement>('fieldset').disabled);
+    assert.equal(ed<HTMLButtonElement>('[data-action=schedule-back]').disabled, false);
+    await tap('[data-action=schedule-back]');
+    assert.ok($('[data-schedule=reviews]'), 'the list again');
+  });
+
   it('two schedules of one id (the bridge flags the second) are two rows: each opens itself, and Delete… takes out that one', async () => {
     await open(withList((l) => [l[0], { ...l[0], label: 'Copy', problem: 'id: digest is there twice' }]));
     await tap('[data-schedule=digest]:nth-child(2) [data-action=schedule-open]');
