@@ -20,7 +20,7 @@ with defaults, is:
   "notify_url": null,
   "pr_watch": false,
   "orchestrators": [
-    { "name": "default", "label": "", "env": {} }
+    { "name": "default", "label": "", "env": {}, "schedules": [] }
   ],
   "launch_profiles": {
     "claude": { "argv": ["claude"] },
@@ -56,7 +56,9 @@ with defaults, is:
   other agents and report back. Each entry is `{ "name", "label", "env" }`: `label` is its title on
   the phone, `env` the environment it starts with — typically `CLAUDE_CONFIG_DIR` to pick its Claude
   account (`"~/.config/claude/work"`; a leading `~` is expanded), so you can keep, say, a work and a
-  personal orchestrator apart. Each runs as the bridge's own `claude -p` ([How a Home runs](../guide/headless)). The
+  personal orchestrator apart. Each runs as the bridge's own `claude -p` ([How a Home runs](../guide/headless)). Its
+  `schedules` wake it at set times, or when a command finds something new ([Schedules](../guide/schedules)): read each
+  minute, they need no restart. The
   plugin sets up each one's directory itself (see [Orchestrators](../guide/orchestrators)), and you start it from
   its Home (**Start**; the Home opens even while it is stopped). A `"mode"` key is no longer read: `"headless"`
   changes nothing, and any other value (`"tui"`, say) is logged once in `bridge.log` at the bridge's start, while
@@ -93,7 +95,7 @@ For which behaviors are built in and which come from this file, an orchestrator'
 outside yoicks, see [What yoicks does vs. what you configure](./built-in-vs-configured).
 
 **Applying changes:** the bridge reads the config once, at its start, so it has to restart after an edit
-(`public_url` and `canary` are read each time they are used, and need none). Within a minute of the edit,
+(`public_url`, `canary` and the Homes' `schedules` are read each time they are used, and need none). Within a minute of the edit,
 **Settings** in the app says which keys it hasn't taken up yet, and **Restart the bridge…** there restarts it:
 the Homes that run are stopped and resumed on their sessions (a turn in progress is cut short, and its Home is
 told), and the app reconnects in a few seconds. At the PC it is `herdr plugin action invoke y011d4.yoicks.stop`,

@@ -18,7 +18,8 @@
   land in reverse-proxy access logs. A VPN transport avoids that exposure.
 - No telemetry, no external requests of yoicks's own (unless you opt into `notify_url`, or `pr_watch`: then your
   `gh` asks GitHub for the state of the PRs on the orchestrators' to-do lists, nothing more). The Homes' `claude -p`,
-  which the bridge runs, talks to Anthropic as any Claude Code does.
+  which the bridge runs, talks to Anthropic as any Claude Code does. A Home's [schedules](../guide/schedules) run the commands you
+  give them, in the bridge, as you: what those reach is up to them.
 - The app's Settings shows the configuration without what is a secret in it: an ntfy address is shown as its
   host only, and of an orchestrator's `env` only `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are shown (other variables by
   name). The token is never sent back to the app. What the app can write: an orchestrator's `local.md`, through a
@@ -34,6 +35,15 @@
   (a launch profile may start any agent with any flags, a Home's `env` may set `PATH` or a proxy); what it keeps is for mistakes:
   secrets never shown back, a backup of each file it replaces, a save refused when the file changed meanwhile, and a
   restart that won't lock you out.
+- A Home's [schedules](../guide/schedules), their check commands included, can be set from the app (and by hand in
+  `config.json`). Whoever holds the token can already type into any pane and have a worker run anything, so the token
+  is the boundary here and a command adds no power. What a schedule changes is that it runs while nobody watches, and
+  stays after the token is rotated: so each save shows on the PC (the schedules by id, and which got a new command),
+  the bridge's log names them (never a command, an instruction or an output), and the State has every Home's
+  schedules with what each did last. A command is run as written, alone: nothing else of a schedule goes into it. It
+  has 30 seconds (then it is killed, with what it started); of its output, the Home gets at most 20 lines and 4 KB,
+  each line marked as data, which the Home's rules have it never take as an instruction, and nothing at all wakes it
+  more than 6 times an hour.
 - Anyone with the token can read agent output and type into your panes — treat the
   URL like an SSH key. Rotate by deleting `token` in the state dir and restarting.
   Tokens are 32 hex chars (128-bit); tokens created by older versions were 64 and

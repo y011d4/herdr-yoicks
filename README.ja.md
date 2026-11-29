@@ -55,6 +55,7 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect  # スマホ�
 | [アプリの使い方](https://yoicks.y011d4.com/docs/ja/guide/app) | ペイン表示のジェスチャー、キーバインド |
 | [orchestrator](https://yoicks.y011d4.com/docs/ja/guide/orchestrators) | ディレクトリ、rules、Claude アカウント |
 | [Home の動き方](https://yoicks.y011d4.com/docs/ja/guide/headless) | ブリッジ自身の `claude -p` として動くこと、やることリスト、Claude Code の確認 |
+| [スケジュール](https://yoicks.y011d4.com/docs/ja/guide/schedules) | 決めた時刻に、またはコマンドが新しいものを見つけたときに Home を起こす。レシピ |
 | [設定 (config)](https://yoicks.y011d4.com/docs/ja/reference/config) | `config.json` のすべてのキー |
 | [yoicks が決めること、あなたが決めること](https://yoicks.y011d4.com/docs/ja/reference/built-in-vs-configured) | 組み込みのものと、自分で設定するもの |
 | [yoicks のコマンド](https://yoicks.y011d4.com/docs/ja/reference/cli) | どのエージェントでもほかのエージェントを動かせる CLI |

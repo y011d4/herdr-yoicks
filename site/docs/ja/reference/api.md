@@ -2,7 +2,7 @@
 
 
 - `GET /api/state` — 正規化したワークスペース / タブ / ペイン / エージェントのツリーと、`orchestrators`
-  (`[{ name, label, paneId, agents, headless, todos }]`、config の順) を返します。`paneId` は、その orchestrator の
+  (`[{ name, label, paneId, agents, headless, todos, schedules }]`、config の順) を返します。`paneId` は、その orchestrator の
   ためにブリッジが動かす `claude -p` が動いている間は `"hl:<name>"` で、それ以外は `null` です。`agents` はその orchestrator が
   動く Claude アカウントのエージェントのペインで、`null` にはなりません。`headless` はその状態で、`null` にはなりません (止まっているときも):
   `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
@@ -16,7 +16,10 @@
   わかるまでは `""` です。何も選んでいなければ、再開したセッションは最後に動いたときのモデルのままです。`rulesStale` は、子プロセスが読んだ後に `local.md` が変わっている間 `true` です (`reload` か次の起動まで)。`todos` はその Home にあるユーザーの
   やることリストです (`[{ id, text, agent, url, due, createdAt }]`、古い順、`null` にはなりません。その
   orchestrator が、ユーザーがやることとして書き留めたものです。`agent` はワーカーの herdr での名前、`url` は http(s) のリンク、`due` は ms で、どれも
-  指定が無ければ `null` です)。
+  指定が無ければ `null` です)。`schedules` はその Home の[スケジュール](../guide/schedules)の状態です (`[{ id, nextAt, last }]`、`config.json` の順、`null` にはなりません。
+  `nextAt` は次に動く時刻 (ms) で、時刻が来て待っている間 (Home が止まっている、1 時間の上限) は過去の時刻、動かないとき (止めてある、問題がある、
+  送ったメッセージが届く途中) は `null` です。`last` は最後にしたことで `{ at, ok, text }`、失敗なら `ok` が `false`、まだ一度も見ていなければ `null` です。
+  スケジュールそのものの中身は `GET /api/config` にあります)。
   ほかに `claudeCheck` (最後の Claude Code の確認。
   `{ at (ms), version, ok, failed: [items] }`、一度も実行されていなければ `null`)、`purposes` (`{ <paneId>: <one line> }`、
   `null` にはなりません。各ワーカーの目的で、orchestrator の `agent_start` か `agent_prompt` が渡したものです。
@@ -80,12 +83,15 @@
   409 `not_running` を返します。完了としては数えません。
 - `GET /api/config` — Settings と Home の設定のために、`config.json` の内容を返します: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, prWatch, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
-  problem }], launchProfiles: [{ name, argv, builtin }] }`。値はファイルのもので、動いているブリッジのものではありません。
+  problem, schedules }], launchProfiles: [{ name, argv, builtin }], timezone }`。値はファイルのもので、動いているブリッジのものではありません。
   `restartNeeded` (State の `configStale`) が、両者の違うキーです。`listen` はブリッジがいま待ち受けているアドレスで、
   それぞれ `env`、`config`、`default` のどれから来たかが付きます。ブリッジの外に出ないものが 2 つあります。`notify_url`
   (`notifyUrl` は `null` か `{ origin }` で、スキームとホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値
   (`otherEnv` は名前だけ) です。`problem` はアプリからファイルを編集できない理由 (編集できれば `""`)、
-  orchestrator の `problem` は Start が断ることや、おかしく見えることです。
+  orchestrator の `problem` は Start が断ることや、おかしく見えることです。orchestrator の `schedules` は、アプリが編集する形の
+  [スケジュール](../guide/schedules)です: `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn, prompt, problem }]`
+  (`every` のものは `at` が `""`、`at` のものは `every` が `0`、一日中なら `between` が `null`、毎日なら `days` が `[]`、`problem` は動かない理由で、動くなら `""`)。
+  `timezone` は PC のタイムゾーンで、`tz` の無いスケジュールはこれで動きます。
 - `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
   [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}}], "launchProfiles"?: {"<名前>": ["<argv>", …] | null}}`
   — `config.json` に保存し、
@@ -105,6 +111,14 @@
   ファイルがまだ `baseRev` のときだけです (違えば 409 `conflict`。設定を読み直してください)。シンボリックリンクのファイルと、
   JSON のオブジェクトでないファイルは書きません (409 `not_editable`)。置き換える前の内容は状態のディレクトリの `backups/config.json/` に残し、
   ログにはキー (`env` の変数と起動プロファイルは名前も) だけを書き (値は書きません)、変わったキーを herdr が PC に通知します。
+  `"schedules": {"home": "<名前>", "list": [ … ]}` は 1 つの Home のスケジュールの全部を順番に並べたもので、それぞれ `GET` の形から `problem` を除いたものです
+  (一覧に無いものはファイルから外します。アプリの知らないキーは残します)。ブリッジが動かせないスケジュールは 400 (`schedules.list[0].at: …`)、
+  ファイルに無い Home は 409 `not_found` です (ファイルに Home が 1 つも無ければ、`default` の項目を作ります)。
+  保存は次の 1 分から効き、再起動は要りません。ログと PC への通知には、スケジュールの id と、コマンドが変わったものがどれかだけが出ます (コマンドと指示の文は出ません)。
+- `POST /api/orchestrators/:name/schedules/:id/run` — スケジュールをいま動かします (アプリの **Run now**)。`config.json` にある形のまま、時刻も 1 時間の上限も待たずに動かし、
+  終わってから `{"ok": true, "result": { at, ok, text }}` を返します (したこと: 確認の最初の 1 回、新しいものなし、失敗、メッセージを送る途中)。
+  Home が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、前の回のメッセージが届く途中なら `pending`、
+  ほかの確認が 35 秒より長く動いていれば `busy` です。Home かスケジュールが無ければ 404 です。
 - `POST /api/bridge/restart` — ブリッジは stop のときと同じように終わり (orchestrator は止まり、あとで再開します)、
   同じプロセスで自分をもう一度起動して `config.json` を読みます。応答が先に返ります。ファイルが JSON のオブジェクトで
   なければ 409 `config_unreadable` (ブリッジは既定値で起動してしまいます)、ファイルが `host` か `port` を変えていれば
