@@ -90,8 +90,6 @@ func utcAt(s string) time.Time {
 	return v
 }
 
-// A check's first look takes what is there as told; then only what is new wakes the Home, once
-// written; nothing new wakes nothing; a schedule without a check sends its instruction at its time.
 // turnTold waits until the turn a wake-up started has ended and been told on the PC (H1 → done): told through the
 // server's bg from the child's goroutine, an Add that mustn't come while a test Waits on bg (the race detector caught
 // one on a slow runner).
@@ -102,6 +100,8 @@ func (b *schedBridge) turnTold(t *testing.T) {
 	})
 }
 
+// A check's first look takes what is there as told; then only what is new wakes the Home, once
+// written; nothing new wakes nothing; a schedule without a check sends its instruction at its time.
 func TestSchedulesWakeTheHome(t *testing.T) {
 	b := startSchedules(t, `[
 	  {"id": "digest", "label": "Evening summary", "at": "09:00", "tz": "UTC", "prompt": "Sum up the day."},
