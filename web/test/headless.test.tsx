@@ -192,6 +192,30 @@ describe("a headless orchestrator's Home", () => {
     assert.deepEqual(getToasts().map((t) => t.body), ['the images are over 1 MiB in all']);
   });
 
+  it('an image picked mid-send, ready in the same step as the send is answered, is the one left', async () => {
+    await home(withPilot(idle));
+    const pick = async (name: string) => {
+      const picker = $<HTMLInputElement>('#input-image-picker');
+      Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], name, { type: 'image/png' })] });
+      await fire(() => picker.dispatchEvent(new Event('change', { bubbles: true })));
+    };
+    await pick('a.png');
+    await fire(() => $('#btn-send-enter').click());
+    let ready!: () => void;
+    scaled = new Promise((r) => { ready = r; });
+    await pick('b.png'); // being scaled while a.png's send is on its way
+    const send = reqs.find((q) => !q.answered && q.url.endsWith('/send'))!;
+    send.answered = true;
+    await act(async () => { // one render after the two: the send's answer first, then the image
+      send.answer(200, { ok: true });
+      await flush();
+      ready();
+      await flush();
+    });
+    scaled = Promise.resolve();
+    assert.deepEqual([...container.querySelectorAll<HTMLImageElement>('#input-images img')].map((i) => i.src), ['data:image/jpeg;base64,b.png']);
+  });
+
   it('opens an attached image and a sent one full screen; × still removes an attached one', async () => {
     await home(withPilot(idle));
     const png = 'data:image/png;base64,iVBORw0KGgo=';

@@ -658,13 +658,15 @@ function Composer({ paneId, home, name, locked = false }:
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const shown = useRef(images);
   shown.current = images;
+  // every change goes by the latest list, so two before the next render (a send answered as a picked image is ready, a
+  // message coming back) both count
+  const setShown = (next: ImageAttachment[]): void => { shown.current = next; setImages(next); };
   const sendingImages = useRef(false);
   const [preparing, setPreparing] = useState(0); // images being scaled: no send until they are there
   const addImages = (added: ImageAttachment[]): void => {
     const next = fitImages(shown.current, added);
     if (next.length < shown.current.length + added.length) showToast('Not every image was added', `At most ${MAX_IMAGES}, 1 MB in all, per message`);
-    shown.current = next; // a second batch before the next render (a pick and a message coming back) goes after this one
-    setImages(next);
+    setShown(next);
   };
   const attach = async (files: File[]): Promise<void> => {
     const picked = files.filter((f) => f.type.startsWith('image/'));
@@ -722,7 +724,7 @@ function Composer({ paneId, home, name, locked = false }:
       if (text && getDraft(key) === text) setDraft(key, '');
       // sent: dropped, unless another was picked meanwhile (on show, the one shown: storage may have kept none)
       if (line && (t.isConnected ? shownQuote.current : getQuote(key)) === line) setQuote(key, '');
-      if (sent.length) setImages((cur) => cur.filter((i) => !sent.includes(i))); // and images added mid-send
+      if (sent.length) setShown(shown.current.filter((i) => !sent.includes(i))); // and images added mid-send
       paneView?.echo();
     } catch (err) {
       if ((err as { code?: string }).code === 'question_pending') { // came first: the State shows it in a moment
@@ -774,7 +776,7 @@ function Composer({ paneId, home, name, locked = false }:
                   <Image src={src} alt="" h={56} w="auto" maw={96} fit="cover" radius={6} className="border border-(--color-border)" />
                 </UnstyledButton>
                 <CloseButton className="absolute -top-1.5 -right-1.5" size={22} radius="xl" variant="filled" bg="dark.6" c="dark.0"
-                  aria-label="Remove image" onClick={() => setImages((cur) => cur.filter((x) => x !== a))} />
+                  aria-label="Remove image" onClick={() => setShown(shown.current.filter((x) => x !== a))} />
               </span>
             );
           })}
