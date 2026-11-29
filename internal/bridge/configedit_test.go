@@ -7,7 +7,6 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
-	"sync"
 	"testing"
 )
 
@@ -279,15 +278,7 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
   ]
 }
 `
-	var mu sync.Mutex
-	var logged []string
-	old := logf
-	logf = func(format string, v ...any) {
-		mu.Lock()
-		defer mu.Unlock()
-		logged = append(logged, fmt.Sprintf(format, v...))
-	}
-	t.Cleanup(func() { logf = old }) // after the bridge's own cleanup: nothing logs by then
+	logs := captureLog(t)
 	b, file := configBridge(t, before)
 	read := func() string {
 		got, _ := os.ReadFile(file)
@@ -396,9 +387,7 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 	if last != "orchestrators (work's env: ANTHROPIC_API_KEY taken out, EDITOR taken out, GH_TOKEN set, NEW_ONE set, NOT_THERE taken out) (takes effect when the bridge restarts)" {
 		t.Errorf("told at the PC: %s", last)
 	}
-	mu.Lock()
-	log := strings.Join(logged, "\n")
-	mu.Unlock()
+	log := logs.String()
 	if !strings.Contains(log, "[config] saved from the web UI: orchestrators (work's env: ANTHROPIC_API_KEY taken out, EDITOR taken out, GH_TOKEN set, NEW_ONE set, NOT_THERE taken out)") ||
 		!strings.Contains(log, "[config] saved from the web UI: public_url\n") {
 		t.Errorf("the log:\n%s", log)
