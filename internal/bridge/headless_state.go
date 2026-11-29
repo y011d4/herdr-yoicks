@@ -332,9 +332,15 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 				}
 				return out
 			}
-			get := func(k string) *UsageWindow { w, _ := rl[k].(map[string]any); return window(w) }
 			u := m.usage()
-			u.FiveHour, u.SevenDay, u.Scoped, u.At = get("five_hour"), get("seven_day"), []ScopedWindow{}, now
+			for k, w := range map[string]**UsageWindow{"five_hour": &u.FiveHour, "seven_day": &u.SevenDay} {
+				// null keeps the stream's figure (the endpoint may lag it); a window past its reset drops out (view)
+				got, _ := rl[k].(map[string]any)
+				if fresh := window(got); fresh != nil {
+					*w = fresh
+				}
+			}
+			u.Scoped, u.At = []ScopedWindow{}, now
 			for _, it := range list {
 				it, _ := it.(map[string]any)
 				if name, _ := it["display_name"].(string); name != "" {

@@ -195,6 +195,7 @@ func TestHeadlessStream(t *testing.T) {
 		if st := applyAll(&m, lineInit, lineAssistant, lineResult)[2]; !reflect.DeepEqual(st.Reply, usageAsk) {
 			t.Fatalf("a turn's end asks get_usage: %v", st.Reply)
 		}
+		m.Usage = &HeadlessUsage{FiveHour: &UsageWindow{0.2, 1796000000000}} // the stream's, before the answer
 		answer := func(rateLimits string, now int64) {
 			m.apply([]byte(`{"type":"control_response","response":{"subtype":"success","request_id":"yoicks-usage","response":{"rate_limits_available":true,"rate_limits":`+rateLimits+`}}}`), now)
 		}
@@ -203,12 +204,12 @@ func TestHeadlessStream(t *testing.T) {
 			`{"display_name":"Fable","utilization":47,"resets_at":"2026-12-06T04:59:59.923288+00:00"},{"display_name":"Other","utilization":5,"resets_at":null},`+
 			`{"display_name":"","utilization":1},{"display_name":"NoFigure","utilization":null}]}`, 1795478500000)
 		want := []ScopedWindow{{"Fable", UsageWindow{0.47, 1796533199923}}, {"Other", UsageWindow{0.05, 0}}}
-		if u := m.Usage; u == nil || !reflect.DeepEqual(u.Scoped, want) || u.FiveHour != nil || u.SevenDay == nil ||
+		if u := m.Usage; u == nil || !reflect.DeepEqual(u.Scoped, want) || *u.FiveHour != (UsageWindow{0.2, 1796000000000}) || u.SevenDay == nil ||
 			*u.SevenDay != (UsageWindow{0.33, 1796533200923}) || u.At != 1795478500000 {
 			t.Fatalf("usage %+v", u)
 		}
 		answer(`{"five_hour":{"utilization":90,"resets_at":null}}`, 1795478600000) // no model_scoped (a cached answer): nothing changes
-		if u := m.Usage; !reflect.DeepEqual(u.Scoped, want) || u.FiveHour != nil || u.At != 1795478500000 {
+		if u := m.Usage; !reflect.DeepEqual(u.Scoped, want) || *u.FiveHour != (UsageWindow{0.2, 1796000000000}) || u.At != 1795478500000 {
 			t.Errorf("kept %+v", u)
 		}
 		answer(`{"model_scoped":[]}`, 1795478700000) // the endpoint lists none
