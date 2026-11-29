@@ -1,7 +1,7 @@
 /**
  * ui/Dashboard.tsx — an agent as the app lists it, wherever it does (a Home's agents popover, its panel, the PC rail's
  * Other): AgentRow and its menu, the pieces of its lines (cardTitle, cardLocation, CardWhere, the chips), what a row that is
- * one target for its menu shares with a to-do item's (ROW_MENU, ROW_TARGET, ROW_CLASS, ROW_ITEM, MoreMark),
+ * one target for its menu shares with a to-do item's (useRowMenu, ROW_TARGET, ROW_CLASS, ROW_ITEM, MoreMark),
  * the agents a Home lists (agentCards) and the State such a list draws while a finger is down (useHeldState); and the
  * topbar's ⚙ and icon button. (The agents list it was named for is gone: each Home lists its own.)
  */
@@ -101,15 +101,16 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
  *  target, as a to-do item is: a click, a tap or Enter/Space anywhere on it opens its menu: on a PC Open in herdr (herdr's
  *  pane.focus: the PC's herdr switches to it) first, then Show here, its drawer in this app (the PC's terminal may be out of
  *  sight, or another machine's), on a phone Open, the drawer; on a running Home's rows Ask the orchestrator (`ask`: its
- *  quote into the Home's composer; off while its question is open, `askOff`); and Stop agent…, the drawer's (a confirm,
- *  then the pane closes: Modals.tsx's stopAgentFlow). */
+ *  quote into the Home's composer, where the focus then stays: `leave`; off while its question is open, `askOff`); and Stop
+ *  agent…, the drawer's (a confirm, then the pane closes: Modals.tsx's stopAgentFlow). */
 export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; ask?: (card: DashboardCard) => void; askOff?: boolean }) {
   const { pane, purpose } = card;
   const { paneId } = pane;
   const rel = relativeTime(pane.agent!.sinceUnixMs);
   const wide = useWide();
+  const [menu, leave] = useRowMenu();
   return (
-    <Menu {...ROW_MENU}>
+    <Menu {...menu}>
       <Menu.Target>
         <NavLink component="div" {...ROW_TARGET} className={`agent-row rounded-lg ${ROW_CLASS}`} data-pane-id={paneId} data-agent-menu={paneId} noWrap
           label={<span className="flex items-center gap-2"><span className="min-w-0 truncate">{cardTitle(card)}</span><span className="ml-auto" />
@@ -124,7 +125,7 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
         {wide && <Menu.Item {...ROW_ITEM} data-action="herdr" onClick={() => focusInHerdr(paneId)}>Open in herdr</Menu.Item>}
         <Menu.Item {...ROW_ITEM} data-action="show" onClick={() => showAgent(paneId)}>{wide ? 'Show here' : 'Open'}</Menu.Item>
         {ask && (
-          <Menu.Item {...ROW_ITEM} data-action="ask" disabled={askOff} onClick={() => ask(card)}>
+          <Menu.Item {...ROW_ITEM} data-action="ask" disabled={askOff} onClick={() => { leave(); ask(card); }}>
             Ask the orchestrator
             {askOff && <Text fz={12} c="dimmed">Answer its question first</Text>}
           </Menu.Item>
@@ -136,10 +137,16 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
   );
 }
 
-/** A row that is one target for its menu: an agent row, a to-do item (Todos.tsx). Its Menu (`ROW_MENU`) opens under it, at
- *  its end, and stays in the row's DOM (not a portal; fixed, so no scroll box clips it), so a popover the row sits in doesn't
- *  take a tap in the menu for one outside, and stays open over what the menu does. */
-export const ROW_MENU = { position: 'bottom-end', withinPortal: false, floatingStrategy: 'fixed', radius: 'md' } as const;
+/** A row that is one target for its menu: an agent row, a to-do item (Todos.tsx). Its Menu (`useRowMenu`'s props) opens under
+ *  it, at its end, and stays in the row's DOM (not a portal; fixed, so no scroll box clips it), so a popover the row sits in
+ *  doesn't take a tap in the menu for one outside, and stays open over what the menu does. Closing, it puts the focus back on
+ *  the row (Mantine's), but not after `leave()`: an item that takes the focus elsewhere (Ask the orchestrator: into the
+ *  composer) calls it first, or Mantine would move it back to the row 10 ms on, and a phone's keyboard would close. */
+const ROW_MENU = { position: 'bottom-end', withinPortal: false, floatingStrategy: 'fixed', radius: 'md' } as const;
+export function useRowMenu() {
+  const [back, setBack] = useState(true);
+  return [{ ...ROW_MENU, returnFocus: back, onOpen: () => setBack(true) }, () => setBack(false)] as const;
+}
 /** The row itself (`ROW_TARGET`, `ROW_CLASS`): a button to assistive tech, focusable, Enter or Space opening the menu as a
  *  click does (a key in a link or a button inside it is that one's), the pointer over it, the row highlighted while hovered,
  *  pressed or its menu open. */

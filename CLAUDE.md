@@ -278,7 +278,7 @@ All in `internal/bridge/` (one package):
   agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Home and to that Home.
   Home's counts (its status bar's: an outlined pill with a ▾, `Pane.tsx`'s `AgentsButton`) open a popover as Needs you's: those
   agents, blocked first, then working, done, idle (`byUrgency`), as the Home panel's rows (`AgentRow`, with the time; a tap
-  anywhere on one opens its menu, as a to-do item's (the shared `ROW_MENU`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM` and the dim ⋮,
+  anywhere on one opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM` and the dim ⋮,
   `MoreMark`, in `Dashboard.tsx`; Enter/Space too): on a PC Open in herdr first, then Show here, on a phone Open, on a running Home's rows Ask the orchestrator
   (`askAbout`: `agentQuote`'s name, purpose, pane id and status into the Home's composer, as a to-do item's Ask), and Stop agent…
   (`Modals.tsx`'s `stopAgentFlow`, the drawer's: a confirm, then `DELETE /api/panes/:id`, herdr's `pane.close`)): only the panes in its state `agents` (its Claude

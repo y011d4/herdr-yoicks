@@ -98,7 +98,9 @@ describe('Sidebar', () => {
     const other = c.querySelector<HTMLElement>('section.sidebar-other')!;
     assert.equal(other.querySelector('.sidebar-heading')!.textContent, 'Other');
     assert.deepEqual(ids(c), ['p6', 'p7'], 'p6 blocked, then p7 (unknown)');
-    assert.ok(other.querySelector('[data-agent-menu="p6"]'), "a PC's row: its ⋮ beside it");
+    await fire(() => other.querySelector<HTMLElement>('.agent-row[data-pane-id="p6"]')!.click());
+    assert.deepEqual([...other.querySelectorAll<HTMLElement>('[data-agent-more="p6"] [role="menuitem"]')].map((e) => e.dataset.action), ['herdr', 'show', 'stop'],
+      "a click on a row opens its menu, a PC's: Open in herdr first; no Ask (no Home's orchestrator has it)");
     await unmount!();
     const s = fresh();
     s.workspaces[1].tabs[0].panes[1].agent!.status = 'idle'; // p6: not blocked, still Other, after p7 (the newer change)

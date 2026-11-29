@@ -533,6 +533,25 @@ describe('Home', () => {
     assert.equal(container.querySelector('#composer-quote'), null);
   });
 
+  it("a row's Ask leaves the focus in the composer: its menu, closing, doesn't take it back to the row (the Home panel's stays there); closed otherwise, it does", async () => {
+    fakeMedia(WIDE_QUERY, true);
+    fakeMedia(PANEL_QUERY, true);
+    await home(fresh());
+    const row = $('#home-panel .agent-row[data-pane-id="p3"]');
+    const later = (): Promise<void> => fire(() => new Promise<void>((res) => { setTimeout(res, 30); })); // Mantine puts the focus back after 10 ms
+    row.focus(); // as the press of a click does
+    await fire(() => row.click());
+    await fire(() => $('[data-agent-more="p3"] [data-action="ask"]').click());
+    await later();
+    assert.ok(document.activeElement === ta(), 'in the composer, to type the question');
+    row.focus();
+    await fire(() => row.click());
+    await fire(() => $('[data-agent-more="p3"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    assert.ok(!container.querySelector('[data-agent-more="p3"]'), 'Escape closes it');
+    await later();
+    assert.ok(document.activeElement === row, 'back on the row');
+  });
+
   it('counts the agents waiting on the user on Needs you and lists them in its popover; a switcher once two orchestrators run', async () => {
     const s = fresh();
     s.orchestrators[0].agents!.push('p6'); // blocked
