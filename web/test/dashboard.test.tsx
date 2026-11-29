@@ -78,6 +78,13 @@ describe('AgentRow', () => {
     assert.deepEqual(row('p1'), ['one #1', undefined, 'repo', 'main']);
   });
 
+  it("shows its model in place of its kind once known (Claude Code's id on hover)", async () => {
+    const c = await show(fresh()); // the State's models: p1's alone
+    const tag = (id: string): HTMLElement => c.querySelector<HTMLElement>(`.agent-row[data-pane-id="${id}"] .mantine-NavLink-description .mantine-Badge-root`)!;
+    assert.deepEqual([tag('p1').textContent, tag('p1').title], ['Opus 5.5', 'claude-opus-5-5']);
+    assert.deepEqual([tag('p4').textContent, tag('p4').title], ['claude', '']);
+  });
+
   it('lists every agent; for an orchestrator, only its account\'s', async () => {
     assert.deepEqual(ids(await show(fresh())).sort(), ['p1', 'p3', 'p4', 'p6', 'p7']);
     const s = fresh();

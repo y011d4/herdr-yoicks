@@ -210,6 +210,9 @@ describe('App', () => {
     s.purposes = {};
     await act(async () => push!({ type: 'state', state: structuredClone(s) }));
     assert.equal($('.agent-drawer-head .topbar-title')!.textContent, 'w-review· repo-wt-feat', 'no purpose: the name');
+    s.models = { p3: 'claude-opus-5-5' };
+    await act(async () => push!({ type: 'state', state: structuredClone(s) }));
+    assert.equal($('.agent-drawer-head .topbar-title')!.textContent, 'w-review· Opus 5.5 · repo-wt-feat', 'its model before the location');
     await act(async () => push!({ type: 'state', state: was }));
     await go(BASE);
     await go('#/pane/p7');

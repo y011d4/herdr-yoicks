@@ -74,7 +74,7 @@ func contractState() ClientState {
 		{Name: "personal", Label: "Personal", PaneID: new("hl:personal"), Agents: agentsOfAccount(s, accounts, account), Headless: view("idle", 2), Todos: []TodoItem{}},
 		{Name: "work", Label: "", Agents: agentsOfAccount(s, accounts, "/home/u/.config/claude/work/projects"), Headless: view("stopped", 0), Todos: []TodoItem{}},
 	}
-	return ClientState{State: s, Orchestrators: views, Purposes: map[string]string{"p3": "レビューの指摘を直す"}, Version: "0.1.0", ConfigStale: []string{}}
+	return ClientState{State: s, Orchestrators: views, Purposes: map[string]string{"p3": "レビューの指摘を直す"}, Models: map[string]string{"p1": "claude-opus-5-5"}, Version: "0.1.0", ConfigStale: []string{}}
 }
 
 // withHeadless is state plus a running headless orchestrator, as clientState fills one in

@@ -7,7 +7,7 @@
  */
 import { ActionIcon, Badge, Loader, Menu, NavLink, Text } from '@mantine/core';
 import { useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type TouchEvent } from 'react';
-import { dashboardCards, shownStatus, type DashboardCard } from '../dashboard-group.ts';
+import { dashboardCards, modelLabel, shownStatus, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
 import { focusInHerdr, go, showAgent } from '../nav.ts';
 import { store, subscribe } from '../store.ts';
@@ -55,7 +55,7 @@ const agentKind = ({ pane }: DashboardCard): string => pane.agent?.name || pane.
 /** The agents a list or a Home shows, most recent status change first: for an orchestrator (`scope`)
  *  only its account's agents. */
 export function agentCards(state: AppState | null, scope?: OrchestratorView): DashboardCard[] {
-  return dashboardCards(state?.workspaces ?? [], scope?.agents ?? null, state?.purposes);
+  return dashboardCards(state?.workspaces ?? [], scope?.agents ?? null, state?.purposes, state?.models);
 }
 
 /** An orchestrator's name: its configured label, else its name. */
@@ -97,7 +97,7 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
 /** An agent in a Home's agents popover (ui/Pane.tsx's AgentsButton), a PC's Home panel (ui/HomePanel.tsx) and the PC
  *  rail's Other (ui/Sidebar.tsx): the name, then at the line's right end how long ago its status changed and the status;
  *  under it its purpose (two lines at most, all of it on hover), then one dim line: the location and branch (cut short
- *  first), the kind and, in a linked worktree, the `worktree` chip, as a card's; at its end ⋮ (MoreMark). The row is one
+ *  first), the kind (its model, when known) and, in a linked worktree, the `worktree` chip, as a card's; at its end ⋮ (MoreMark). The row is one
  *  target, as a to-do item is: a click, a tap or Enter/Space anywhere on it opens its menu: on a PC Open in herdr (herdr's
  *  pane.focus: the PC's herdr switches to it) first, then Show here, its drawer in this app (the PC's terminal may be out of
  *  sight, or another machine's), on a phone Open, the drawer; on a running Home's rows Ask the orchestrator (`ask`: its
@@ -117,7 +117,8 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
             {rel ? <span className="shrink-0 text-[12px] text-(--color-text-dim)">{rel}</span> : null}<StatusBadge status={shownStatus(pane, store.seenDone) || 'unknown'} small /></span>}
           // spans (a row holds no <p>), each a line of its own; the purpose wraps, under the row's noWrap
           description={<>{purpose ? <Text span className="card-purpose my-0.5 whitespace-normal text-(--color-text)" fz={13} lh={1.3} lineClamp={2} title={purpose}>{purpose}</Text> : null}
-            <span className="flex min-w-0 items-center gap-2"><CardWhere card={card} /><Tag>{agentKind(card)}</Tag>
+            <span className="flex min-w-0 items-center gap-2"><CardWhere card={card} />
+              <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag>
               {card.isWorktree ? <Tag c="working">worktree</Tag> : null}</span></>}
           rightSection={<MoreMark />} />
       </Menu.Target>
@@ -176,9 +177,9 @@ export function askAbout(home: string, card: DashboardCard): void {
   setQuote(draftKey('', home), agentQuote({ name: cardTitle(card), purpose, paneId: pane.paneId, status: shownStatus(pane, store.seenDone) || 'unknown' }));
 }
 
-// a card's small label: the agent kind, or (blue) worktree
-const Tag = ({ c = 'dimmed', children }: { c?: string; children: string }) => (
-  <Badge size="sm" radius="xl" bg="dark.6" c={c} fw={600} tt="none" className="shrink-0">{children}</Badge>
+// a card's small label: the agent kind (its model, when known: Claude Code's id on hover), or (blue) worktree
+const Tag = ({ c = 'dimmed', title, children }: { c?: string; title?: string; children: string }) => (
+  <Badge size="sm" radius="xl" bg="dark.6" c={c} fw={600} tt="none" className="shrink-0" title={title}>{children}</Badge>
 );
 
 /** ⚙, Settings: at a topbar's right on a phone; on a PC at the sidebar's top (`sidebar`), none in the topbar. The sidebar's

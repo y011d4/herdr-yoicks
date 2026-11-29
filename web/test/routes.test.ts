@@ -8,7 +8,7 @@ const orch = (name: string, pane: string | null): OrchestratorView => ({ name, l
   headless: { status: pane ? 'idle' : 'stopped', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } });
 const state = (...orchestrators: OrchestratorView[]): AppState => ({
   connected: true, herdr: { version: null, protocol: null }, focused: { workspaceId: null, tabId: null, paneId: null },
-  workspaces: [], orchestrators, claudeCheck: null, purposes: {}, version: 'dev',
+  workspaces: [], orchestrators, claudeCheck: null, purposes: {}, models: {}, version: 'dev',
 });
 const replace = (hash: string) => ({ kind: 'redirect', hash, replace: true });
 

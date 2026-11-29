@@ -79,6 +79,8 @@ export interface AppState {
   claudeCheck: ClaudeCheck | null;
   /** what each worker is for, by pane id: the one line its orchestrator gave (agent_start) */
   purposes: Record<string, string>;
+  /** each Claude agent's model, by pane id: Claude Code's id (claude-opus-5-5), its last reply's; a pane not known has none */
+  models: Record<string, string>;
   /** this bridge's release ('dev' for a source build) */
   version: string;
   /** the config.json keys whose value in the file isn't the one the bridge runs on (it reads the file at its start):

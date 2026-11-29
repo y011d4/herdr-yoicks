@@ -595,7 +595,7 @@ Verified live against herdr 0.7.3 / protocol 16:
   shared `--git-common-dir`, matching herdr's own repoKey. In the UI each card (and agent
   row) shows the agent's herdr name (`herdrName`, else its tab name), under it its purpose
   (state `purposes`, when given: two lines at most, all of it on hover), then one dim line,
-  its location and git branch, its kind and (a linked worktree's) the `worktree` chip; the drawer title is the name and location, the purpose a small
+  its location and git branch, its kind (a Claude pane's model in its place once it has replied: state `models`, its transcript's last reply's, `lastModel`, found by the session herdr's snapshot and `agent.list` give, `AgentInfo.session`, so no herdr call, through a `PaneAccountCache` of its own; none for Codex, whose panes herdr ties to no session) and (a linked worktree's) the `worktree` chip; the drawer title is the name, the model and the location, the purpose a small
   line under them. Rows of one status are most recent status change first, each naming its own location (`cardLocation`).
   The order is herdr's `stateChangeSeq` (a change
   not fetched yet counts as newest), then `sinceUnixMs`: that one lives only in bridge memory,

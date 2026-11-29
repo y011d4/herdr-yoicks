@@ -87,7 +87,7 @@ const long = (s: AppState): AppState => withHome(s, 'work', (o) => ({ ...o, head
   choice('どの PR を先にマージしますか?', LONG[0], '#112', 'PR3'), choice('マージの前に何を通しますか?', LONG[1], 'CI', 'スクリーンショット', true),
   choice('いつデプロイしますか?', LONG[2], 'すぐに', 'あとで'), choice('リリースノートに何を書きますか?', LONG[3], '変更点のみ', '背景も')] } } }));
 /** a first open of the app: nothing configured, so the bridge's one Home, `default`, which has never run; no agents yet */
-const firstRun = (s: AppState): AppState => ({ ...s, workspaces: [], purposes: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [],
+const firstRun = (s: AppState): AppState => ({ ...s, workspaces: [], purposes: {}, models: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [],
   headless: { ...s.orchestrators.find((o) => o.name === 'side')!.headless, completionSeq: 0 } }] });
 
 // ── what a shot does once drawn ──

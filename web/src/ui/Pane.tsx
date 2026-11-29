@@ -26,7 +26,7 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { apiPost, headlessName, orchestratorPost } from '../api.ts';
 import { DESKTOP_QUERY, enterSends } from '../composer-keys.ts';
 import { draftKey, getDraft, getQuote, onQuote, pruneDrafts, setDraft, setQuote } from '../drafts.ts';
-import { byUrgency, homeSummary, orchestratorStatus, type DashboardCard, type HomeSummary } from '../dashboard-group.ts';
+import { byUrgency, homeSummary, modelLabel, orchestratorStatus, type DashboardCard, type HomeSummary } from '../dashboard-group.ts';
 import { fitImages, MAX_IMAGES, toAttachment, type ImageAttachment } from '../image.ts';
 import { showToast } from '../notify.ts';
 import { createPaneView, type PanelPrompt, type PaneView } from '../pane-view.ts';
@@ -850,10 +850,13 @@ export function PaneTitle({ paneId, home }: { paneId: string; home: boolean }) {
       last.current = <>{orchestratorLabel(orchestratorOfPane(state, paneId))}<Subtitle className="home-state" c={st === 'working' || st === 'blocked' ? st : undefined}>{`· ${sub}`}</Subtitle></>;
     } else {
       const name = found?.pane?.agent?.herdrName || found?.pane?.agent?.displayName || found?.pane?.agent?.name || found?.pane?.title || paneId;
-      // the name and (dim) where it is: the tab, unless the name already says it (agent start labels the tab by
-      // the name); under them, small, what it is for, as its orchestrator said (one line, all of it on hover)
+      // the name and (dim) its model when known (short: it fits a phone's), then where it is: the tab, unless the name
+      // already says it (agent start labels the tab by the name); under them, small, what it is for, as its orchestrator
+      // said (one line, all of it on hover)
       const purpose = state?.purposes?.[paneId];
-      const where = !found ? '' : found.tab.label && found.tab.label !== name ? `${found.ws.label} / ${found.tab.label}` : found.ws.label;
+      const model = state?.models?.[paneId];
+      const where = [model ? modelLabel(model) : '',
+        !found ? '' : found.tab.label && found.tab.label !== name ? `${found.ws.label} / ${found.tab.label}` : found.ws.label].filter(Boolean).join(' · ');
       const head = <>{name}{where ? <Subtitle>{`· ${where}`}</Subtitle> : null}</>;
       last.current = !purpose ? head : <>
         <div className="truncate">{head}</div>

@@ -51,7 +51,16 @@ func normalizeAgent(p RawPane, now int64) *AgentInfo {
 		Status:      firstNonEmpty(p.AgentStatus, "unknown"),
 		SinceUnixMs: now,
 		// completionSeq and stateChangeSeq are not in snapshots: applyCompletionSeqs
+		session: claudeSession(p.AgentSession),
 	}
+}
+
+// claudeSession is a Claude Code agent_session's id ("" for none or another agent's).
+func claudeSession(s *RawAgentSession) string {
+	if s == nil || !strings.HasPrefix(s.Source, "herdr:claude") {
+		return ""
+	}
+	return s.Value
 }
 
 func normalizeWorktree(ws RawWorkspace) *WorktreeInfo {
@@ -314,7 +323,7 @@ func rebuildWorkspaces(workspaces []*WorkspaceNode, tabByID map[string]*TabNode)
 // name, from herdr's agent.list (the only place herdr reports them). The seqs only where the
 // pane's status matches the reply and hasn't changed since the request went out
 // (requestedAt): after done -> working -> done mid-request the reply would carry
-// the previous completion's seq. The name whatever the status. Returns s itself when
+// the previous completion's seq. The name and the Claude session (a /clear starts a new one) whatever the status. Returns s itself when
 // nothing changed.
 func applyCompletionSeqs(s *State, agents []RawAgentSeqs, requestedAt int64) *State {
 	paneByID := make(map[string]*PaneNode, len(s.paneByID))
@@ -331,7 +340,8 @@ func applyCompletionSeqs(s *State, agents []RawAgentSeqs, requestedAt int64) *St
 		seqs := ag.Status == a.AgentStatus && ag.SinceUnixMs < requestedAt &&
 			!(eqSeq(ag.CompletionSeq, a.CompletionSeq) && eqSeq(ag.StateChangeSeq, a.StateChangeSeq))
 		name := a.Name != "" && (ag.HerdrName == nil || *ag.HerdrName != a.Name)
-		if !seqs && !name {
+		session := a.AgentSession != nil && claudeSession(a.AgentSession) != ag.session
+		if !seqs && !name && !session {
 			continue
 		}
 		u := *pane
@@ -341,6 +351,9 @@ func applyCompletionSeqs(s *State, agents []RawAgentSeqs, requestedAt int64) *St
 		}
 		if name {
 			na.HerdrName = strp(a.Name)
+		}
+		if session {
+			na.session = claudeSession(a.AgentSession)
 		}
 		u.Agent = &na
 		paneByID[a.PaneID] = &u

@@ -20,7 +20,9 @@
   and `claudeCheck`, the last Claude Code check
   (`{ at (ms), version, ok, failed: [items] }`, `null` when none has run), and `purposes` (`{ <paneId>: <one line> }`,
   never `null`: what each worker is for, as an orchestrator's `agent_start` or `agent_prompt` gave it; the
-  app shows it under the agent's name, and it goes once the agent is gone), and `version`, this bridge's release (`dev` for
+  app shows it under the agent's name, and it goes once the agent is gone), and `models` (`{ <paneId>: <model id> }`, never `null`: each Claude agent's model, as Claude Code names it, from its
+  transcript's last reply, looked at again each minute, so a `/model` switch shows from its next reply on; none for an agent with
+  no reply yet, nor for Codex, whose panes herdr ties to no session; the app shows it in place of the agent's kind), and `version`, this bridge's release (`dev` for
   a source build; Settings → App version shows it), and `configStale`, the `config.json` keys whose value in the file isn't the one
   the bridge runs on (it reads the file at its start; looked at each minute and on each `GET /api/config`; `[]` for none). Each agent's `completionSeq` is herdr's
   `completion_seq` (which completion its idle/done status is; `null` until fetched), and its

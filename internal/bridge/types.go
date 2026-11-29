@@ -31,6 +31,9 @@ type AgentInfo struct {
 	// the agent's herdr name (agent.start's, as `yoicks agent` and a headless orchestrator's
 	// [yoicks] notices name it; agent.list only, null until fetched)
 	HerdrName *string `json:"herdrName"`
+	// the Claude Code session it runs (herdr's agent_session from herdr:claude: the snapshot's, then
+	// agent.list's), which names its transcript; "" for none. Not sent.
+	session string
 }
 
 // PaneNode is a pane. Nodes reachable from a published State are never modified:
@@ -362,11 +365,12 @@ type RawSnapshot struct {
 
 // RawAgentSeqs is the part of an agent.list entry applyCompletionSeqs reads.
 type RawAgentSeqs struct {
-	PaneID         string `json:"pane_id"`
-	Name           string `json:"name"` // the agent's herdr name (agent.start's)
-	AgentStatus    string `json:"agent_status"`
-	CompletionSeq  *int64 `json:"completion_seq"`
-	StateChangeSeq *int64 `json:"state_change_seq"`
+	PaneID         string           `json:"pane_id"`
+	Name           string           `json:"name"` // the agent's herdr name (agent.start's)
+	AgentStatus    string           `json:"agent_status"`
+	CompletionSeq  *int64           `json:"completion_seq"`
+	StateChangeSeq *int64           `json:"state_change_seq"`
+	AgentSession   *RawAgentSession `json:"agent_session"` // a /clear's new session (no event says it)
 }
 
 // ── websocket messages (outbound) ────────────────────────────────────────────
@@ -380,6 +384,9 @@ type ClientState struct {
 	ClaudeCheck *ClaudeCheck `json:"claudeCheck"`
 	// what each worker is for (pane id → one line its orchestrator gave; purpose.go): never null
 	Purposes map[string]string `json:"purposes"`
+	// each Claude agent's model (pane id → Claude Code's id, e.g. claude-opus-5-5): its last reply's; a pane
+	// not known has none (never null)
+	Models map[string]string `json:"models"`
 	// this bridge's release (Version: "dev" for a source build), shown in the app's Settings
 	Version string `json:"version"`
 	// the config.json keys whose value in the file isn't the one this bridge runs on (it reads the

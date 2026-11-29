@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import { byUrgency, dashboardCards, homeGroups, homeSummary, markSeen, orchestratorStatus, shownStatus } from '../src/dashboard-group.ts';
+import { byUrgency, dashboardCards, homeGroups, homeSummary, markSeen, modelLabel, orchestratorStatus, shownStatus } from '../src/dashboard-group.ts';
 import type { AgentStatus, OrchestratorView, PaneNode, WorkspaceNode, WorktreeInfo } from '../src/types.ts';
 
 function agentPane(id: string, sinceUnixMs: number, status: AgentStatus = 'idle', completionSeq: number | null = null, stateChangeSeq: number | null = null): PaneNode {
@@ -151,5 +151,17 @@ describe('orchestratorStatus', () => {
     assert.equal(orchestratorStatus(o('x'), undefined, {}), 'unknown');
     assert.equal(orchestratorStatus(o('x'), agentPane('x', 1, 'working'), {}), 'working');
     assert.equal(orchestratorStatus(o('x'), agentPane('x', 1, 'done', 4), { x: 4 }), 'idle'); // a seen done
+  });
+});
+
+describe('modelLabel', () => {
+  it("names Claude Code's model ids shortly, any other id as it is", () => {
+    assert.deepEqual(['claude-opus-5-5', 'claude-fable-5', 'claude-sonnet-4-20250514', 'claude-3-5-sonnet-20241022', 'gpt-6.2-sol', 'claude-'].map(modelLabel),
+      ['Opus 5.5', 'Fable 5', 'Sonnet 4', 'Sonnet 3.5', 'gpt-6.2-sol', 'claude-']);
+  });
+
+  it('is carried on its card, by pane id', () => {
+    const cards = dashboardCards([wsNode('A', [agentPane('a1', 1), agentPane('a2', 2)])], null, {}, { a1: 'claude-opus-5-5' });
+    assert.deepEqual(cards.map((c) => [c.pane.paneId, c.model]), [['a2', null], ['a1', 'claude-opus-5-5']]);
   });
 });

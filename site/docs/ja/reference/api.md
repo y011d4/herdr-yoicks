@@ -20,7 +20,9 @@
   ほかに `claudeCheck` (最後の Claude Code の確認。
   `{ at (ms), version, ok, failed: [items] }`、一度も実行されていなければ `null`)、`purposes` (`{ <paneId>: <one line> }`、
   `null` にはなりません。各ワーカーの目的で、orchestrator の `agent_start` か `agent_prompt` が渡したものです。
-  アプリはエージェントの名前の下に表示し、エージェントがいなくなると消えます)、`version` (このブリッジのリリース。ソースからのビルドでは `dev`。
+  アプリはエージェントの名前の下に表示し、エージェントがいなくなると消えます)、`models` (`{ <paneId>: <model id> }`、`null` にはなりません。
+  各 Claude エージェントのモデルで、Claude Code での id です。transcript の最後の返答から取り、毎分見直すので、`/model` で切り替えると次の返答から反映されます。
+  まだ返答の無いエージェントと、herdr がペインにセッションを結びつけない Codex にはありません。アプリはエージェントの種類の代わりに表示します)、`version` (このブリッジのリリース。ソースからのビルドでは `dev`。
   Settings の App version に出ます)、`configStale` (`config.json` のキーのうち、ファイルの値がブリッジの動いている値と違うもの。
   ブリッジはファイルを起動時に読みます。毎分と、`GET /api/config` のたびに確かめます。無ければ `[]`) も返します。各エージェントの `completionSeq` は herdr の
   `completion_seq` (その idle/done のステータスがどの完了のものか。取得するまでは `null`)、

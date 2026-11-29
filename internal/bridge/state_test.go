@@ -549,6 +549,21 @@ func TestApplyCompletionSeqs(t *testing.T) {
 			checkEq(t, valOf(renamed.Pane("w0:p1").Agent.HerdrName), "w-fix2")
 		})
 
+		t.Run("keeps the Claude session the snapshot has, a /clear's new one from agent.list, never another agent's", func(t *testing.T) {
+			snap := doneSnap()
+			snap.Panes[0].AgentSession = &RawAgentSession{Source: "herdr:claude", Value: "s1"}
+			s0 := createState(snap, 1000, nil)
+			checkEq(t, s0.Pane("w0:p1").Agent.session, "s1")
+			state, _ := applyEvent(s0, "pane_agent_status_changed", map[string]any{"pane_id": "w0:p1", "agent_status": "working"}, nowMs())
+			checkEq(t, state.Pane("w0:p1").Agent.session, "s1")
+			cleared := applyCompletionSeqs(s0, []RawAgentSeqs{{PaneID: "w0:p1", AgentStatus: "working", AgentSession: &RawAgentSession{Source: "herdr:claude", Value: "s2"}}}, 500)
+			checkEq(t, cleared.Pane("w0:p1").Agent.session, "s2")
+			checkEq(t, s0.Pane("w0:p1").Agent.session, "s1")
+			checkEq(t, applyCompletionSeqs(cleared, []RawAgentSeqs{{PaneID: "w0:p1", AgentStatus: "working"}}, 500), cleared) // none said: kept
+			snap.Panes[0].AgentSession = &RawAgentSession{Source: "herdr:codex", Value: "c1"}
+			checkEq(t, createState(snap, 1000, nil).Pane("w0:p1").Agent.session, "")
+		})
+
 		t.Run("survives a re-snapshot with the same status and clears on a status change", func(t *testing.T) {
 			s1 := applyCompletionSeqs(createState(doneSnap(), 1000, nil), reply(42, "done"), later)
 			checkEq(t, valOf(createState(doneSnap(), 3000, s1).Pane("w0:p1").Agent.CompletionSeq), 42)

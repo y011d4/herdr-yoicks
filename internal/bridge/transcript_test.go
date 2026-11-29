@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"bufio"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -360,6 +361,28 @@ func TestTranscript(t *testing.T) {
 				t.Fatalf("hit %+v", hit)
 			}
 		})
+	})
+
+	t.Run("lastModel: the newest reply's, past a subagent's, Claude Code's own and 1 MiB of tool output", func(t *testing.T) {
+		reply := func(model string, extra map[string]any) string {
+			l := map[string]any{"type": "assistant", "message": map[string]any{"model": model, "role": "assistant", "content": []any{}}}
+			maps.Copy(l, extra)
+			return jsonLine(l) + "\n"
+		}
+		file := filepath.Join(dir, "model.jsonl")
+		writeFile(t, file, "")
+		if got := lastModel(file); got != "" { // a fresh session: no reply yet
+			t.Fatalf("empty: %q", got)
+		}
+		// opus, then /model sonnet and its reply, then a subagent on haiku, an API error, a big tool result
+		writeFile(t, file, reply("claude-opus-5-5", nil)+userLine("/model sonnet")+"\n"+reply("claude-sonnet-5-5", nil)+
+			reply("claude-haiku-5-5", map[string]any{"isSidechain": true})+reply("<synthetic>", nil)+userLine(strings.Repeat("o", 1200*1024))+"\n")
+		if got := lastModel(file); got != "claude-sonnet-5-5" {
+			t.Fatalf("got %q", got)
+		}
+		if got := lastModel(filepath.Join(dir, "nope.jsonl")); got != "" {
+			t.Fatalf("missing: %q", got)
+		}
 	})
 }
 
