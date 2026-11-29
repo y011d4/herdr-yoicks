@@ -88,6 +88,17 @@ func (w *World) Add(p Pane) {
 	w.mu.Unlock()
 }
 
+// Exit ends a pane's agent and leaves the pane, a plain shell from then on (an agent that
+// quit): the agent calls no longer find it.
+func (w *World) Exit(paneID string) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	if p := w.find(paneID); p != nil {
+		p.Agent, p.Status, p.Name = "", "", ""
+		w.tell(change{pane: paneID})
+	}
+}
+
 // Remove takes a pane out of the world (its agent ended, the pane closed).
 func (w *World) Remove(paneID string) {
 	w.mu.Lock()
@@ -320,7 +331,7 @@ func (w *World) agentCall(method string, raw json.RawMessage) Reply {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	p := w.find(params.Target)
-	if p == nil {
+	if p == nil || p.Agent == "" {
 		return Reply{Code: "not_found", Message: "no agent " + params.Target}
 	}
 	info := func(kind string, agent map[string]any) Reply {
@@ -394,8 +405,8 @@ func (w *World) SetSnapshotDelay(d time.Duration, late bool) {
 }
 
 // Handler answers session.snapshot, agent.list, the agent calls (agentCall), pane.process_info
-// (a pane's Pid) and notification.show (recorded) from the world, and everything else with an
-// empty result.
+// (a pane's Pid), pane.read (as agent.read), pane.get (only pane_not_found for a pane it hasn't)
+// and notification.show (recorded) from the world, and everything else with an empty result.
 func (w *World) Handler() Handler {
 	return func(method string, params json.RawMessage) Reply {
 		switch method {
@@ -412,14 +423,22 @@ func (w *World) Handler() Handler {
 			return Reply{Result: w.agentList()}
 		case "agent.get", "agent.read", "agent.prompt", "agent.wait", "agent.send_keys":
 			return w.agentCall(method, params)
-		case "pane.process_info":
+		case "pane.process_info", "pane.read", "pane.get":
 			var q struct {
 				PaneID string `json:"pane_id"`
 			}
 			json.Unmarshal(params, &q)
 			w.mu.Lock()
 			defer w.mu.Unlock()
-			if p := w.find(q.PaneID); p != nil && p.Pid > 0 {
+			if p := w.find(q.PaneID); p == nil && method == "pane.get" {
+				return Reply{Code: "pane_not_found", Message: "pane " + q.PaneID + " not found"}
+			} else if p != nil && method == "pane.read" {
+				what := "the screen of "
+				if p.Agent == "" {
+					what = "the shell of "
+				}
+				return Reply{Result: map[string]any{"type": "pane_read", "read": map[string]any{"text": what + p.ID}}}
+			} else if p != nil && p.Pid > 0 {
 				return Reply{Result: map[string]any{"process_info": map[string]any{"shell_pid": 1, "foreground_process_group_id": p.Pid,
 					"foreground_processes": []any{map[string]any{"pid": p.Pid, "name": "claude", "argv": []string{"claude"}}}}}}
 			}

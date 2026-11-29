@@ -259,13 +259,9 @@ func deliverTask(rpc Rpc, paneID, text string) bool {
 // before a phone's message), so the text doesn't join the next prompt, and the error says so.
 func takeUp(rpc Rpc, pane string) error {
 	completions, presses := -1.0, 0
-	gone := func(err error) bool {
-		code := herdrCode(err)
-		return code == "agent_not_running" || code == "agent_not_found" || code == "not_found"
-	}
 	for try := 0; ; try++ {
 		raw, err := rpc("agent.get", map[string]any{"target": pane})
-		if try > 0 && gone(err) {
+		if try > 0 && agentGone(err) {
 			return errEnded
 		}
 		if err != nil {
@@ -291,7 +287,7 @@ func takeUp(rpc Rpc, pane string) error {
 		if err == nil {
 			return nil
 		}
-		if gone(err) {
+		if agentGone(err) {
 			return errEnded
 		}
 		if herdrCode(err) != "timeout" {
@@ -308,6 +304,13 @@ func takeUp(rpc Rpc, pane string) error {
 // errEnded: the agent is no longer running after the prompt's submission (it took /exit up, or
 // its pane closed). Delivered, with nothing to follow.
 var errEnded = errors.New("no longer running")
+
+// agentGone is whether err is herdr saying the agent isn't there (any more): it ended, or
+// its pane closed.
+func agentGone(err error) bool {
+	code := herdrCode(err)
+	return code == "agent_not_running" || code == "agent_not_found" || code == "not_found"
+}
 
 // ── launch profiles ──────────────────────────────────────────────────────────
 

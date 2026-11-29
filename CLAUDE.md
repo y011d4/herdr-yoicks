@@ -46,7 +46,9 @@ All in `internal/bridge/` (one package):
   it refuses only where direnv positively reports another account. It also marks that tab's shell
   `YOICKS_WORKER=1`: once a marked pane's agent exits and its shell is back in the foreground, the
   bridge closes it (`worker_exit.go`, from `broadcastState`; never an unmarked pane, nor the only pane
-  of a linked worktree's workspace, which `worktree remove` closes with the worktree). All of them are
+  of a linked worktree's workspace, which `worktree remove` closes with the worktree, nor one whose agent
+  ended as the `agent_start` tool sent its first task: `leftOpen`, a failed start, told with the end of
+  the screen from before the send, `screenTail`). All of them are
   confined to the caller's Claude account (`account.go`: an account = the agent process's
   `CLAUDE_CONFIG_DIR`/projects, read from /proc of the pane's foreground process group leader; the
   caller's = its nearest `claude` ancestor's; a dir's = `direnv exec` with our own account/direnv

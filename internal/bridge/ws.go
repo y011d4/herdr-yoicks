@@ -119,7 +119,11 @@ func (s *server) broadcastState() {
 		s.bg.Go(func() {
 			s.closeMu.Lock() // one at a time (closeFinishedWorker)
 			defer s.closeMu.Unlock()
-			if closed, err := closeFinishedWorker(s.rpc, st, id, isWorker, func() { <-s.clock.After(waitAfterExit) }); closed {
+			left := func(id string) bool {
+				_, ok := s.leftOpen.Load(id)
+				return ok
+			}
+			if closed, err := closeFinishedWorker(s.rpc, st, id, isWorker, left, func() { <-s.clock.After(waitAfterExit) }); closed {
 				logf("[yoicks] closed pane %s: its worker's agent exited", id)
 			} else if err != nil {
 				logf("[yoicks] pane %s: its worker's agent exited, but it could not be closed: %s", id, err)

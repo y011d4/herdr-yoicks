@@ -111,6 +111,7 @@ type server struct {
 	// the panes with an agent at the last push (agentsGone)
 	agentPanes map[string]bool
 	closeMu    sync.Mutex // closing finished workers' panes
+	leftOpen   sync.Map   // pane id → true: not closed as a finished worker's (agent_start's first task)
 }
 
 func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server {
@@ -139,7 +140,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	s.purposes.onChange = s.broadcastState
 	for _, d := range cfg.Orchestrators {
 		h := newHeadlessRunner(d, cfg.StateDir, rules)
-		h.rpc, h.waitRPC, h.profiles, h.todos, h.purposes = s.rpc, client.Wait, cfg.LaunchProfiles, s.todos, s.purposes
+		h.rpc, h.waitRPC, h.profiles, h.todos, h.purposes, h.leftOpen = s.rpc, client.Wait, cfg.LaunchProfiles, s.todos, s.purposes, &s.leftOpen
 		h.slowRPC = func(method string, params map[string]any) (json.RawMessage, error) {
 			return herdrCall(context.Background(), cfg.SocketPath, method, params, 60*time.Second)
 		}

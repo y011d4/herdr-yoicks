@@ -42,7 +42,9 @@ const (
 	// agent_prompt_stalled when the agent shows no working or blocked within 5 s: only past
 	// that is it known taken up
 	deliveryWindow = 7 * time.Second
-	wakeCoalesce   = 3 * time.Second
+	// how much of a screen a failed start tells (screenTail): a startup dialog and its options
+	screenTailLines, screenTailCols = 15, 200
+	wakeCoalesce                    = 3 * time.Second
 	// how long the end of a turn a worker took up on its own must hold before it is told
 	resumeQuiet = 10 * time.Second
 	// how often a worker after its end is looked at again (a turn may end between a look and
@@ -274,14 +276,14 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 				return errResult(err)
 			}
 			if strings.TrimSpace(in.Text) == "" {
-				res, _ := r.prompt("", in.Name, in.Text, epochOf(ctx)) // its error, before any herdr call
+				res, _, _ := r.prompt("", in.Name, in.Text, epochOf(ctx), nil) // its error, before any herdr call
 				return res, nil, nil
 			}
 			pane, err := ownAgentPane(r.rpc, in.Name, r.account())
 			if err != nil {
 				return errResult(err)
 			}
-			res, delivered := r.prompt(pane, in.Name, in.Text, epochOf(ctx))
+			res, delivered, _ := r.prompt(pane, in.Name, in.Text, epochOf(ctx), nil)
 			if delivered && purpose != "" { // a task not taken leaves the work it has
 				r.purposes.Set(pane, purpose, nowMs())
 			}
@@ -309,11 +311,43 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			if err != nil {
 				return errResult(err)
 			}
+			first := strings.TrimSpace(in.Task) != ""
+			if first {
+				// An agent that ends on its first task (a startup dialog herdr knows no rule for took
+				// its Enter, say) is a failed start: told with the screen the task went into, and its
+				// pane, where it said why, isn't closed as a finished worker's. Left open from here,
+				// before anything else, as the bridge may see its end before herdr answers the prompt.
+				// ponytail: a pane left open stays in the set until the bridge restarts (one id a
+				// failed start), so an agent started again in it by hand isn't closed at its end either
+				r.leftOpen.Store(pane, true)
+			}
 			r.purposes.Set(pane, purpose, nowMs()) // none: a reused pane's old one goes too
-			if strings.TrimSpace(in.Task) == "" {
+			if !first {
 				return textResult(started, false), nil, nil
 			}
-			res, _ := r.prompt(pane, in.Name, in.Task, epochOf(ctx))
+			screen := ""
+			res, delivered, gone := r.prompt(pane, in.Name, in.Task, epochOf(ctx), func() {
+				if s := screenTail(r.rpc, pane); s != "" {
+					screen = s
+				}
+			})
+			if !delivered && !gone { // an error that doesn't say (takeUp's, a refusal): is it still there?
+				_, err := r.rpc("agent.get", map[string]any{"target": pane})
+				gone = agentGone(err)
+			}
+			if gone {
+				why := "it exited as its first task was sent, so the task isn't done; its pane is left open for the user to see why"
+				if _, err := r.rpc("pane.get", map[string]any{"pane_id": pane}); herdrCode(err) == "pane_not_found" {
+					why, gone = "its pane was closed as its first task was sent", false // (by the user): nothing to leave open
+				}
+				if screen != "" {
+					why += ". Its screen just before the task was sent:\n" + screen
+				}
+				res = textResult("not delivered to "+in.Name+": "+why, true)
+			}
+			if !gone {
+				r.leftOpen.Delete(pane)
+			}
 			res.Content[0].(*mcp.TextContent).Text = started + "; " + res.Content[0].(*mcp.TextContent).Text
 			return res, nil, nil
 		})
@@ -571,42 +605,69 @@ func agentState(raw json.RawMessage) (status string, seq int64, cwd string) {
 // sent because it waits on a question in its pane (herdr refuses a prompt then: agent_not_ready
 // while a startup question holds it, agent_blocked at a dialog, the folder-trust one included),
 // with a wake-up once it is ready. epoch is the
-// calling child's: that child replaced since, no watch is made.
-func (r *headlessRunner) prompt(pane, name, text string, epoch int) (res *mcp.CallToolResult, delivered bool) {
+// calling child's: that child replaced since, no watch is made. before (nil: nothing) runs
+// ahead of each try at the send; gone is whether the agent wasn't there any more when it ended
+// (it ended on the text, or before herdr took it).
+func (r *headlessRunner) prompt(pane, name, text string, epoch int, before func()) (res *mcp.CallToolResult, delivered, gone bool) {
 	if strings.TrimSpace(text) == "" { // nothing to send: no watch to wait on
-		return textResult("text must be non-empty", true), false
+		return textResult("text must be non-empty", true), false, false
 	}
 	deadline := r.clock.Now().Add(agentReadyTimeout)
 	for {
 		raw, err := r.rpc("agent.get", map[string]any{"target": pane})
 		if err != nil {
-			return textResult("not delivered to "+name+": "+err.Error(), true), false
+			return textResult("not delivered to "+name+": "+err.Error(), true), false, agentGone(err)
+		}
+		if before != nil { // the agent is there: what it shows is what the text goes into
+			before()
 		}
 		status, seq, cwd := agentState(raw)
 		w := &hlWatch{Pane: pane, Name: name, Cwd: cwd, Status: status, Seq: seq}
 		first := make(chan error, 1)
 		if !r.watch(w, text, first, epoch) {
-			return textResult("not delivered to "+name+": the orchestrator was restarted, stopped or cleared", true), false
+			return textResult("not delivered to "+name+": the orchestrator was restarted, stopped or cleared", true), false, false
 		}
 		err = <-first
 		if err == nil {
-			return textResult("delivered to "+name+": you are woken when it finishes or stops for an answer", false), true
+			return textResult("delivered to "+name+": you are woken when it finishes or stops for an answer", false), true, false
 		}
 		r.unwatch(func(o *hlWatch) bool { return o == w })
 		if err == errEnded { // as /exit asks: no wake-up follows
-			return textResult("delivered to "+name+": it is no longer running (it ended on it, or its pane closed)", false), true
+			return textResult("delivered to "+name+": it is no longer running (it ended on it, or its pane closed)", false), true, true
 		}
 		if code := herdrCode(err); code != "agent_not_ready" && code != "agent_blocked" || !r.clock.Now().Before(deadline) {
-			return textResult("not delivered to "+name+": "+err.Error(), true), false
+			return textResult("not delivered to "+name+": "+err.Error(), true), false, agentGone(err)
 		}
 		if raw, err := r.rpc("agent.get", map[string]any{"target": pane}); err == nil {
 			if status, seq, cwd := agentState(raw); status == "blocked" {
 				r.watch(&hlWatch{Pane: pane, Name: name, Cwd: cwd, Status: status, Seq: seq, Startup: true}, "", nil, epoch)
-				return textResult("task not sent: "+name+" waits on a question in its pane (folder trust, a permission) that the user answers there; you are woken when it is ready", false), false
+				return textResult("task not sent: "+name+" waits on a question in its pane (folder trust, a permission) that the user answers there; you are woken when it is ready", false), false, false
 			}
 		}
 		<-r.clock.After(250 * time.Millisecond)
 	}
+}
+
+// screenTail is the end of pane's screen as text (herdr's detection read: its bottom, whatever
+// the scroll), without its blank lines; "" when it can't be read.
+func screenTail(rpc Rpc, pane string) string {
+	raw, err := rpc("pane.read", map[string]any{"pane_id": pane, "source": "detection", "format": "text"})
+	if err != nil {
+		return ""
+	}
+	var res struct {
+		Read struct {
+			Text string `json:"text"`
+		} `json:"read"`
+	}
+	json.Unmarshal(raw, &res)
+	var lines []string
+	for _, l := range strings.Split(res.Read.Text, "\n") {
+		if l = clip(l, screenTailCols); l != "" {
+			lines = append(lines, l)
+		}
+	}
+	return strings.Join(lines[max(0, len(lines)-screenTailLines):], "\n")
 }
 
 // watch starts w's goroutine (text: first send it, reporting delivery on first) and keeps
