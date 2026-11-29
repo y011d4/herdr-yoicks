@@ -29,6 +29,7 @@ import { onWsMessage, wsConnect, wsSendWatch } from '../ws.ts';
 import { AgentDrawer, type Sheet } from './AgentDrawer.tsx';
 import { Modals, confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
 import { closePaneView, homeTopbar, Pane, paneViewOnState, resumePaneView, StoppedHome, stoppedHomeTopbar, suspendPaneView, type AgentActions } from './Pane.tsx';
+import { RulesSheet } from './Rules.tsx';
 import { Settings } from './Settings.tsx';
 import { SettingsSheet } from './SettingsSheet.tsx';
 import { Sidebar } from './Sidebar.tsx';
@@ -119,7 +120,7 @@ export function App() {
       <main id="screen" inert={under}>{slot(node)}</main>
       <div id="toast-container" aria-live="assertive" aria-atomic="false"><Toasts /></div>
       {createPortal(<><AgentDrawer sheet={kind === 'token' ? null : drawer} actions={agentActions} />
-        <SettingsSheet open={settings}><Settings onSignedOut={() => renderTokenScreen()} /></SettingsSheet><Modals /></>, document.getElementById('modal-root')!)}
+        <SettingsSheet open={settings}><Settings onSignedOut={() => renderTokenScreen()} /></SettingsSheet>{kind !== 'token' && <RulesSheet />}<Modals /></>, document.getElementById('modal-root')!)}
     </>
   );
 }
@@ -278,7 +279,7 @@ function holdHomeForReplacement(): void {
     const covered = location.hash === '#/settings' && view.homeMode; // a Home running on under Settings
     const hash = covered ? view.paneBackRoute : location.hash;
     if (!hash.startsWith('#/home/') || homeOf(hash, store.appState)?.paneId) return; // left, or onStateUpdate re-resolved
-    showToast('Orchestrator stopped', 'It did not come back after Clear.');
+    showToast('Orchestrator stopped', 'It did not come back.');
     if (covered) onStateUpdate(); // the stopped Home, drawn afresh under Settings
     else handleRoute(); // the stopped Home
   }, HOME_REPLACE_GRACE_MS);
@@ -487,6 +488,21 @@ async function clearAgentFlow(paneId: string): Promise<void> {
   }
 }
 
+// A Home's Reload (its Rules sheet's): its child starts again on the same session and reads its rules as they are now.
+// The gap in between is held as a Clear's (the same hl:<name> comes back; its chat goes on).
+async function reloadHomeFlow(name: string): Promise<void> {
+  homeClearing = true;
+  try {
+    await orchestratorPost(name, 'reload');
+    showToast('Rules reloaded', 'The orchestrator started again on its session');
+    if (homeClearing) holdHomeForReplacement(); // bounds the flag, as a Clear's
+  } catch (err) {
+    stopHoldingHome();
+    showToast('Reload failed', (err as Error).message);
+    if (view.homeMode) handleRoute(); // it may have stopped meanwhile: show what the State says
+  }
+}
+
 // ── A running Home ────────────────────────────────────────────────────────────
 
 /** The Home `hash` (#/home/<name>): its orchestrator's pane running (`paneId`), else stopped. */
@@ -498,7 +514,7 @@ function showHome(name: string, paneId: string | null, hash: string): void {
     if (!view.settingsOpen) dismissNotificationsForPane(paneId); // under Settings: as it closes
     markActivePaneSeen();
     view.paneViewMode = openingMode(paneId); // as openPaneRoute's
-    const actions = { clear: () => { void clearAgentFlow(paneId); }, stop: () => { void stopAgentFlow(paneId); } };
+    const actions = { clear: () => { void clearAgentFlow(paneId); }, stop: () => { void stopAgentFlow(paneId); }, reload: () => { void reloadHomeFlow(name); } };
     show('pane', <Pane paneId={paneId} home actions={actions} name={name} />, homeTopbar(paneId, name, actions), hash);
   } else {
     // its warnings offer Clear while stopped too (a fresh session)

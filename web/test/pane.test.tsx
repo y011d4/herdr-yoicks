@@ -468,8 +468,8 @@ describe('Home', () => {
   it('shows the counts of its account and opens its agents from them', async () => {
     await home(fresh());
     assert.equal($('#tb').textContent, 'Personalwork⚙', "a Home's topbar: the switcher (two Homes), then Settings; no ⋮");
-    assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#home-status .home-row #btn-home-menu') === null,
-      'no terminal to toggle to; no actions: no ⋮');
+    assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#home-status .home-row #btn-home-menu') !== null,
+      'no terminal to toggle to; its ⋮ (no actions: its Rules alone)');
     assert.equal($('.home-counts').textContent, '1 working1 done1 idle▾');
     assert.equal($('.home-counts').getAttribute('aria-label'), 'Agents: 1 working, 1 done, 1 idle'); // p1, p3, p4
     // two configured, one running: the switcher lists both, the stopped one dimmed

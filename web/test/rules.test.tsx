@@ -1,0 +1,237 @@
+// @vitest-environment happy-dom
+// A Home's Rules sheet (ui/Rules.tsx): its local.md in the editor, the draft kept on the device, a save naming
+// the rev it edits, the 409 when the file changed meanwhile, the preview and the bundled rules, and Reload.
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import assert from 'node:assert/strict';
+import { act } from 'react';
+import { getDraft, pruneDrafts, rulesDraftKey } from '../src/drafts.ts';
+import { clearToasts, getToasts } from '../src/notify.ts';
+import { setAppState } from '../src/store.ts';
+import type { AppState, RulesResponse } from '../src/types.ts';
+import { closeRules, importsOutside, openRules, RulesSheet, rulesText } from '../src/ui/Rules.tsx';
+import { rules as recorded, rulesConflict, rulesSaved, state } from './contract.gen.ts';
+import { fire, render } from './render.ts';
+
+interface Req { method: string; url: string; body: any; answered: boolean; answer: (status: number, body: unknown) => void }
+let reqs: Req[];
+const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
+async function answer(match: string, body: unknown, status = 200): Promise<void> {
+  const r = reqs.find((q) => !q.answered && `${q.method} ${q.url}`.includes(match));
+  assert.ok(r, `no open request ${match} (open: ${reqs.filter((q) => !q.answered).map((q) => `${q.method} ${q.url}`).join(', ')})`);
+  r.answered = true;
+  await act(async () => { r.answer(status, body); await flush(); });
+}
+const puts = () => reqs.filter((q) => q.method === 'PUT').map((q) => q.body);
+
+let unmount: () => Promise<void>;
+let container: HTMLElement;
+const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => container.querySelector<T>(sel)!;
+const input = () => $<HTMLTextAreaElement>('#rules-input');
+const save = () => $<HTMLButtonElement>('#rules-save');
+const type = (value: string): Promise<void> => fire(() => {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(input()), 'value')!.set!.call(input(), value);
+  input().dispatchEvent(new Event('input', { bubbles: true }));
+});
+const tab = (value: string): Promise<void> => fire(() => $(`#rules-tabs input[value=${value}]`).click());
+// the recorded State's "personal" (running, idle) and "work" (stopped)
+const withStale = (stale: boolean): AppState => {
+  const s = structuredClone(state);
+  s.orchestrators[0].headless.rulesStale = stale;
+  return s;
+};
+/** Opens `name`'s sheet and answers its read. */
+async function open(name = 'personal', r: RulesResponse = recorded, reload?: () => void): Promise<void> {
+  await fire(() => openRules(name, reload));
+  await answer(`GET /api/orchestrators/${name}/rules`, r);
+}
+
+beforeEach(async () => {
+  reqs = [];
+  vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => new Promise((res) => {
+    reqs.push({ method: init.method ?? 'GET', url, body: init.body === undefined ? undefined : JSON.parse(String(init.body)), answered: false,
+      answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
+  }));
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  localStorage.clear();
+  clearToasts();
+  setAppState(withStale(false));
+  ({ container, unmount } = await render(<RulesSheet />));
+});
+afterEach(async () => {
+  await fire(() => closeRules());
+  await unmount();
+  vi.unstubAllGlobals();
+});
+
+describe('the text', () => {
+  it('is stored with LF line ends and a newline at the end', () => {
+    assert.deepEqual(['', 'a', 'a\n', 'a\r\nb'].map(rulesText), ['', 'a\n', 'a\n', 'a\nb\n']);
+  });
+  it('tells an import from outside the directory', () => {
+    for (const t of ['@/etc/passwd', 'see @~/notes.md', 'x\n  @../other/rules.md\n']) assert.ok(importsOutside(t), t);
+    for (const t of ['@inside.md', 'mail me@example.com', 'a @ b', '@rules.md and @./local.md']) assert.ok(!importsOutside(t), t);
+  });
+});
+
+describe('the Rules sheet', () => {
+  it('shows nothing until opened; opened, its Home\'s local.md in the editor, Save off until it is edited', async () => {
+    assert.equal(container.querySelector('#rules-input'), null);
+    await fire(() => openRules('personal'));
+    assert.ok(input().disabled && save().disabled, 'until it has loaded');
+    await answer('GET /api/orchestrators/personal/rules', recorded);
+    assert.equal(input().value, recorded.local);
+    assert.ok(!input().disabled && !input().readOnly && save().disabled);
+    assert.match(container.textContent!, /Rules · Personal/);
+    assert.equal(container.querySelector('#rules-stale'), null, 'its child read these');
+    assert.match($('#rules-note').textContent!, /^Yours: yoicks never changes this file/);
+  });
+
+  it('saves what is typed, naming the rev it read; the draft is kept until then', async () => {
+    await open();
+    await type('Answer in French.');
+    assert.ok(!save().disabled);
+    assert.equal(getDraft(rulesDraftKey('personal')), `${recorded.rev}\nAnswer in French.`);
+    assert.match($('#rules-note').textContent!, /^Unsaved draft, kept on this device/);
+    await fire(() => save().click());
+    assert.deepEqual(puts(), [{ text: 'Answer in French.\n', baseRev: recorded.rev }]);
+    assert.ok(save().disabled, 'while it saves');
+    await answer('PUT /api/orchestrators/personal/rules', rulesSaved);
+    assert.equal(input().value, 'Answer in French.\n');
+    assert.equal(getDraft(rulesDraftKey('personal')), '', 'saved: no draft');
+    assert.ok(save().disabled);
+    assert.match($('#rules-note').textContent!, /^Saved\. /);
+    assert.deepEqual(getToasts(), [], 'no toast: it would lie over Save');
+    // the next save names the rev the first one made
+    await type('Answer in German.\n');
+    await fire(() => save().click());
+    assert.deepEqual(puts()[1], { text: 'Answer in German.\n', baseRev: rulesSaved.rev });
+    await answer('PUT /api/orchestrators/personal/rules', rulesSaved);
+  });
+
+  it('typing the file\'s own text again leaves no draft', async () => {
+    await open();
+    await type('x');
+    await type(recorded.local);
+    assert.equal(getDraft(rulesDraftKey('personal')), '');
+    assert.ok(save().disabled);
+  });
+
+  it('a draft comes back on the next open, on the rev it began at, and a State with its Home keeps it', async () => {
+    await open();
+    await type('a draft');
+    await fire(() => closeRules());
+    assert.equal(container.querySelector('#rules-input'), null);
+    pruneDrafts(withStale(false));
+    // the file moved on meanwhile (edited on the PC): the save still names the draft's rev, so the bridge can tell
+    await open('personal', { ...recorded, local: 'edited on the PC\n', rev: 'ffff000011112222' });
+    assert.equal(input().value, 'a draft');
+    assert.ok(!save().disabled);
+    await fire(() => save().click());
+    assert.deepEqual(puts(), [{ text: 'a draft\n', baseRev: recorded.rev }]);
+    await answer('PUT /api/orchestrators/personal/rules', rulesConflict, 409);
+  });
+
+  it('a 409 asks which to keep: the PC\'s loads it; mine saves over that rev', async () => {
+    await open();
+    await type('mine');
+    await fire(() => save().click());
+    await answer('PUT /api/orchestrators/personal/rules', rulesConflict, 409);
+    assert.match($('#rules-conflict').textContent!, /changed on the PC/);
+    assert.ok(save().disabled, 'no plain Save while it asks');
+    assert.equal(input().value, 'mine', 'what was typed stays');
+    await fire(() => $('#rules-mine').click());
+    assert.deepEqual(puts()[1], { text: 'mine\n', baseRev: rulesConflict.rev });
+    await answer('PUT /api/orchestrators/personal/rules', rulesSaved);
+    assert.equal(container.querySelector('#rules-conflict'), null);
+    assert.equal(getDraft(rulesDraftKey('personal')), '');
+
+    await type('mine again');
+    await fire(() => save().click());
+    await answer('PUT /api/orchestrators/personal/rules', rulesConflict, 409);
+    await fire(() => $('#rules-theirs').click());
+    assert.equal(input().value, rulesConflict.local);
+    assert.equal(container.querySelector('#rules-conflict'), null);
+    assert.ok(save().disabled, 'the file\'s own text: nothing to save');
+    assert.equal(getDraft(rulesDraftKey('personal')), '');
+    await type('on top of theirs');
+    await fire(() => save().click());
+    assert.deepEqual(puts()[3], { text: 'on top of theirs\n', baseRev: rulesConflict.rev });
+    await answer('PUT /api/orchestrators/personal/rules', rulesSaved);
+  });
+
+  it('another failure shows its message and keeps the text', async () => {
+    await open();
+    await type('x');
+    await fire(() => save().click());
+    await answer('PUT /api/orchestrators/personal/rules', { error: { code: 'invalid_params', message: 'text is over 64 KB' } }, 400);
+    assert.equal($('#rules-error').textContent, 'text is over 64 KB');
+    assert.equal(input().value, 'x');
+    assert.ok(!save().disabled);
+  });
+
+  it('a local.md that is a link is read only', async () => {
+    await open('personal', { ...recorded, editable: false });
+    assert.ok(input().readOnly && save().disabled);
+    assert.match($('#rules-note').textContent!, /link to another file/);
+  });
+
+  it('warns of an import from outside the directory', async () => {
+    await open();
+    await type('see @~/notes.md');
+    assert.match($('#rules-note').textContent!, /doesn’t load those/);
+  });
+
+  it('previews what is typed, and shows the bundled rules; the text stays in the editor', async () => {
+    await open();
+    await type('# Mine\n\n- **bold** <b>not html</b>');
+    await tab('preview');
+    const preview = $('#rules-preview');
+    assert.equal(preview.querySelector('h1')!.textContent, 'Mine');
+    assert.equal(preview.querySelector('strong')!.textContent, 'bold');
+    assert.equal(preview.querySelector('b'), null, 'the text is escaped');
+    await tab('builtin');
+    assert.equal($('#rules-builtin h1').textContent, 'Orchestrator rules');
+    assert.match($('#rules-builtin').textContent!, /Bundled with yoicks, read only/);
+    await tab('edit');
+    assert.equal(input().value, '# Mine\n\n- **bold** <b>not html</b>');
+  });
+
+  it('while its child runs on older rules, offers Reload: the sheet closes and the Home reloads', async () => {
+    setAppState(withStale(true));
+    let reloaded = 0;
+    await open('personal', recorded, () => { reloaded++; });
+    assert.match($('#rules-stale').textContent!, /hasn’t read this version yet/);
+    await type('x');
+    assert.equal(container.querySelector('#rules-stale'), null, 'not over an unsaved edit');
+    await type(recorded.local);
+    await fire(() => $('#rules-reload').click());
+    assert.equal(reloaded, 1);
+    assert.equal(container.querySelector('#rules-input'), null);
+  });
+
+  it('a stopped Home has no Reload (it reads them at its Start)', async () => {
+    const s = withStale(true);
+    s.orchestrators[1].headless.rulesStale = true; // never, while stopped; nothing shows even so
+    setAppState(s);
+    await open('work');
+    assert.equal(container.querySelector('#rules-stale'), null);
+    assert.match(container.textContent!, /Rules · work/);
+  });
+
+  it('opens on a history entry of its own: Back closes it, and a close takes the entry back off', async () => {
+    await open();
+    assert.ok(typeof history.state?.rulesSheet === 'number');
+    const back = vi.spyOn(history, 'back');
+    await fire(() => $('#btn-rules-close').click());
+    assert.equal(container.querySelector('#rules-input'), null);
+    assert.equal(back.mock.calls.length, 1, 'its entry is taken off');
+    // the phone's Back, off its entry: closed, and no second Back
+    history.replaceState(null, '');
+    await open();
+    history.replaceState(null, ''); // as after Back: its entry is no longer the one on show
+    await fire(() => dispatchEvent(new PopStateEvent('popstate')));
+    assert.equal(container.querySelector('#rules-input'), null);
+    assert.equal(back.mock.calls.length, 1);
+    back.mockRestore();
+  });
+});

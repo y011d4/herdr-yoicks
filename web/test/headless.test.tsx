@@ -56,7 +56,8 @@ const posts = (action: string) => reqs.filter((q) => q.method === 'POST' && q.ur
 
 let unmount: () => Promise<void>;
 let container: HTMLElement;
-async function home(s: AppState, actions?: { clear: () => void; stop: () => void }): Promise<void> {
+async function home(s: AppState, some?: { clear: () => void; stop: () => void }): Promise<void> {
+  const actions = some && { reload: () => {}, ...some };
   setAppState(s);
   location.hash = '#/home/pilot';
   store.view.activePaneId = 'hl:pilot';
@@ -522,7 +523,7 @@ describe("a headless orchestrator's Home", () => {
     const menu = () => fire(() => $('#btn-home-menu').click());
     const item = (id: string) => document.querySelector<HTMLButtonElement>(`#hm-${id}`)!;
     await menu();
-    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Compact…', 'Clear (fresh session)…', 'Stop…']);
+    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Rules…not read yet', 'Compact…', 'Clear (fresh session)…', 'Stop…']); // the recorded one runs on rules from before a save
     await fire(() => item('clear').click());
     assert.equal(cleared, 1);
     await menu();
@@ -545,9 +546,11 @@ describe("a headless orchestrator's Home", () => {
       assert.ok(document.querySelector('#cp-focus') === null, `no dialog while ${status}`);
       await unmount();
     }
-    // no actions (a stopped Home's bar): no ⋮, so no Compact hint either
+    // no actions (a stopped Home's bar): its ⋮ has its Rules alone, so no Compact hint either
     await home(withPilot((p) => { idle(p); p.headless!.usage!.contextPct = 90; }));
-    assert.ok(container.querySelector('#btn-home-menu') === null && container.querySelector('#home-status [data-hint]') === null);
+    assert.ok(container.querySelector('#btn-home-menu') !== null && container.querySelector('#home-status [data-hint]') === null);
+    await fire(() => $('#btn-home-menu').click());
+    assert.ok(document.querySelector('#hm-rules') !== null && document.querySelector('#hm-compact') === null && document.querySelector('#hm-stop') === null);
   });
 
   it('suggests a Compact once the context is 70% full (a dot on ⋮, the context on its item), and never runs one', async () => {
