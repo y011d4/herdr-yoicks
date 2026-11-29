@@ -167,7 +167,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	// nothing changes (an unchanged push is deduped), and a changed answer re-pushes.
 	s.accounts = newPaneAccountCache(func(id string) (string, error) { return paneAccount(s.rpc, id) },
 		s.broadcastState, accountRefreshInterval, time.Now)
-	// and its model, as often: a /model switch shows from its next reply on, within a minute
+	// and its model, as often: a /model switch shows from its next reply on, a minute or two later
 	s.models = newPaneAccountCache(s.paneModel, s.broadcastState, accountRefreshInterval, time.Now)
 	s.checkClaude()
 	go func() {
@@ -1515,12 +1515,24 @@ func quality(header, coding string) float64 {
 }
 
 // paneModel is a Claude pane's model: its transcript's last reply's ("" when it has no transcript
-// here or no reply yet). Codex is left out: herdr gives its panes no session, and its TUI's
-// rollout file is held by the shared app-server, so nothing ties a pane to its model.
+// here or no reply yet). Its session and cwd are the State's and its account's projects root the
+// accounts cache's, so it asks herdr nothing. Codex is left out: herdr gives its panes no session,
+// and its TUI's rollout file is held by the shared app-server, so nothing ties a pane to its model.
 func (s *server) paneModel(paneID string) (string, error) {
-	_, file, err := s.resolvePaneTranscript(paneID)
-	if err != nil || file == "" {
-		return "", err
+	st := s.client.State()
+	if st == nil {
+		return "", nil
 	}
-	return lastModel(file), nil
+	p := st.Pane(paneID)
+	if p == nil || p.Agent == nil || p.Agent.session == "" || p.Cwd == nil {
+		return "", nil
+	}
+	var roots []string
+	if a := s.accounts.Accounts()[paneID]; a != nil {
+		roots = []string{*a}
+	}
+	if file := resolveTranscriptPath(p.Agent.session, *p.Cwd, roots); file != "" {
+		return lastModel(file), nil
+	}
+	return "", nil
 }

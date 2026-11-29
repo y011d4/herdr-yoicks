@@ -115,7 +115,7 @@ func (s *server) broadcastState() {
 	s.accounts.Refresh(agentPanes)
 	var claudePanes []string
 	for _, id := range agentPanes {
-		if a := st.paneByID[id].Agent; a.Name != nil && *a.Name == "claude" {
+		if st.paneByID[id].Agent.session != "" { // a Claude session: its transcript has the model
 			claudePanes = append(claudePanes, id)
 		}
 	}
