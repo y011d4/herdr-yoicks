@@ -4,7 +4,11 @@
 #   sh scripts/plugin-build.sh          build this checkout from source: a linked
 #                                       checkout, run by hand (herdr never runs
 #                                       [[build]] for a linked plugin). Needs Go
-#                                       (go.mod's version) and npm (the web UI).
+#                                       (go.mod's version) and Node.js (the web UI),
+#                                       with pnpm: the version package.json's
+#                                       packageManager pins, which pnpm (and
+#                                       corepack) switches to; without pnpm, npx
+#                                       (npm comes with Node.js) runs that version.
 #   sh scripts/plugin-build.sh release  download the release binary of this version
 #                                       (herdr-plugin.toml) for this OS and CPU and check
 #                                       it against release/checksums.txt: the manifest's
@@ -19,14 +23,19 @@ set -eu
 cd "$(dirname "$0")/.."
 
 if [ "${1:-}" != release ]; then
-	for tool in go npm; do
-		if ! command -v $tool >/dev/null 2>&1; then
-			echo "plugin-build: building from source needs $tool; or download this version's release binary: sh scripts/plugin-build.sh release" >&2
-			exit 1
-		fi
-	done
-	npm ci --ignore-scripts
-	npm run build:web
+	pnpm=
+	if command -v pnpm >/dev/null 2>&1; then
+		pnpm=pnpm
+	elif command -v npx >/dev/null 2>&1; then
+		pnpm="npx --yes $(sed -n 's/.*"packageManager": *"\(pnpm@[^"]*\)".*/\1/p' package.json)"
+	fi
+	if ! command -v go >/dev/null 2>&1 || [ -z "$pnpm" ]; then
+		echo "plugin-build: building from source needs go and pnpm (or Node.js, whose npx runs it); or download this version's release binary: sh scripts/plugin-build.sh release" >&2
+		exit 1
+	fi
+	# the app alone (--filter): the workspace's site/ isn't needed for the binary
+	$pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks
+	$pnpm run build:web
 	mkdir -p bin
 	go build -o bin/yoicks ./cmd/yoicks
 	exit 0

@@ -4,8 +4,12 @@
 For local development, clone and **link** a working tree instead of installing from
 GitHub — `herdr plugin link` points herdr at your checkout so your edits take effect:
 
-Building from source needs Go (the version in `go.mod`) and Node.js 26.x with `npm`
-(`engines` in `package.json`, which CI uses too; the web UI's Vite build and Vitest tests).
+Building from source needs Go (the version in `go.mod`) and Node.js 26.x (`engines` in `package.json`, which CI
+uses too; the web UI's Vite build and Vitest tests), with [pnpm](https://pnpm.io/) at the version
+`packageManager` in `package.json` pins. Any pnpm you have switches to that version by itself, and so does
+Corepack's (`corepack enable pnpm`; Node.js 25 and later no longer bundle Corepack: `npm install -g corepack`).
+With neither, `scripts/plugin-build.sh` runs that version through `npx`, which comes with Node.js, so Node.js
+alone is enough to build; the `pnpm` commands below then need pnpm installed (`npm install -g pnpm`).
 
 ```bash
 git clone https://github.com/y011d4/herdr-yoicks
@@ -21,9 +25,9 @@ embedded in the binary.
 ```bash
 sh scripts/plugin-build.sh          # rebuild after changes, web ones too (the binary embeds the web UI)
 go test ./...                       # Go tests
-npm test                            # web UI tests (Vitest)
+pnpm test                           # web UI tests (Vitest)
 ./bin/yoicks run                    # run against your live herdr in the foreground (config: see Configuration)
-YOICKS_DEV_BRIDGE=http://127.0.0.1:8390 npm run dev   # the web UI from source on :5174 (hot reload),
+YOICKS_DEV_BRIDGE=http://127.0.0.1:8390 pnpm run dev  # the web UI from source on :5174 (hot reload),
                                     # /api and /ws proxied to a running bridge; open ?token=<its token>
 ```
 

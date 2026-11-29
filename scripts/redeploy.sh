@@ -187,7 +187,7 @@ sh -c "$switch"
 # to date", and git switch carries an edit made since the clean-tree check along
 [ "$(git rev-parse HEAD)" = "$target" ] && [ -z "$(dirty)" ] ||
 	die "the checkout isn't a clean $(git rev-parse --short "$target") (at $(git rev-parse --short HEAD)): something moved it"
-npm_config_prefer_offline=true sh scripts/plugin-build.sh source
+sh scripts/plugin-build.sh source
 say "starting $id"
 action start
 healthy || die "$healthz not ok within ${healthz_wait}s"

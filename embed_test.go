@@ -23,7 +23,7 @@ const (
 	jsRawBudget = 700_000
 )
 
-// TestWebBuild checks the embedded web/dist (npm run build:web): the files the app
+// TestWebBuild checks the embedded web/dist (pnpm run build:web): the files the app
 // and its SW name, one JS and one CSS file (no chunks, vite.config.ts), a filled-in
 // sw.js, each text file's .br and .gz copy (vite.config.ts's precompress), and the size
 // budgets. Without a web build (only embed.go's placeholder) it skips: CI's web job
@@ -33,7 +33,7 @@ func TestWebBuild(t *testing.T) {
 		if os.Getenv("YOICKS_REQUIRE_WEB") != "" {
 			t.Fatalf("YOICKS_REQUIRE_WEB is set, but web/dist isn't built: %v", err)
 		}
-		t.Skip("web/dist isn't built (npm run build:web); CI's web job runs this test")
+		t.Skip("web/dist isn't built (pnpm run build:web); CI's web job runs this test")
 	}
 	web, err := fs.Sub(Web, "web/dist")
 	if err != nil {

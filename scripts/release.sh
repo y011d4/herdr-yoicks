@@ -4,7 +4,7 @@
 # pinned, for linux and darwin on amd64 and arm64. Writes dist/release/ (the binaries
 # and checksums.txt, to upload) and release/checksums.txt, and sets version in
 # herdr-plugin.toml: commit those two, tag the commit, push, then upload. Needs git,
-# npm, Go (it downloads the pinned toolchain) and sha256sum or shasum.
+# pnpm (package.json's packageManager), Go (it downloads the pinned toolchain) and sha256sum or shasum.
 set -eu
 version=${1:?usage: scripts/release.sh <version, e.g. 0.1.0>}
 toolchain=go1.27.4 # go.mod's toolchain line; a local Go may differ (a distro build)
@@ -18,7 +18,7 @@ fi
 work=$(mktemp -d)
 trap 'git worktree remove --force "$work/src" >/dev/null 2>&1; rm -rf "$work"' EXIT
 git worktree add --detach "$work/src" HEAD
-(cd "$work/src" && npm ci --ignore-scripts && npm run build:web)
+(cd "$work/src" && pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks && pnpm run build:web)
 # without web/dist the Go build still succeeds, on embed.go's placeholder: never release that
 if [ ! -f "$work/src/web/dist/index.html" ]; then
 	echo "release: the web build left no web/dist/index.html; the binaries would have no web UI" >&2

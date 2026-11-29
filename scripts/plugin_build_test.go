@@ -34,7 +34,7 @@ func TestPluginBuildModes(t *testing.T) {
 	release := []byte("release-binary")
 
 	// setup is a plugin checkout at version 9.9.9 whose checksums.txt says sum, a
-	// local release, and stubs for go (writes "source-binary" to -o) and npm
+	// local release, and stubs for go (writes "source-binary" to -o) and pnpm
 	setup := func(sum string) (root string, run func(args ...string) error) {
 		root = t.TempDir()
 		files := map[string]string{
@@ -42,7 +42,7 @@ func TestPluginBuildModes(t *testing.T) {
 			"herdr-plugin.toml":       "version = \"9.9.9\"\n",
 			"release/checksums.txt":   sum + "  " + name + "\n",
 			"rel/v9.9.9/" + name:      string(release),
-			"stubs/npm":               "#!/bin/sh\necho npm \"$@\" >>\"$LOG\"\n",
+			"stubs/pnpm":              "#!/bin/sh\necho pnpm \"$@\" >>\"$LOG\"\n",
 			"stubs/go":                "#!/bin/sh\necho go \"$@\" >>\"$LOG\"\nprintf source-binary >\"$3\"\n",
 		}
 		for p, body := range files {
@@ -90,5 +90,48 @@ func TestPluginBuildModes(t *testing.T) {
 	}
 	if _, err := os.Stat(filepath.Join(root, "bin", "yoicks")); err == nil {
 		t.Error("a mismatching binary was left in bin/")
+	}
+}
+
+// Without pnpm, the source build runs the version package.json pins through npx, which
+// comes with Node.js.
+func TestPluginBuildWithoutPnpm(t *testing.T) {
+	script, err := os.ReadFile("plugin-build.sh")
+	if err != nil {
+		t.Fatal(err)
+	}
+	root := t.TempDir()
+	files := map[string]string{
+		"scripts/plugin-build.sh": string(script),
+		"package.json":            "{\n  \"packageManager\": \"pnpm@1.2.3\",\n  \"engines\": {}\n}\n",
+		"stubs/npx":               "#!/bin/sh\necho npx \"$@\" >>\"$LOG\"\n",
+		"stubs/go":                "#!/bin/sh\nprintf source-binary >\"$3\"\n",
+	}
+	for p, body := range files {
+		full := filepath.Join(root, p)
+		os.MkdirAll(filepath.Dir(full), 0o755)
+		if err := os.WriteFile(full, []byte(body), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// a PATH with no pnpm: the stubs and the few tools the script uses
+	for _, tool := range []string{"dirname", "sed", "mkdir"} {
+		p, err := exec.LookPath(tool)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(p, filepath.Join(root, "stubs", tool)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	cmd := exec.Command("sh", "scripts/plugin-build.sh")
+	cmd.Dir = root
+	cmd.Env = append(os.Environ(), "PATH="+filepath.Join(root, "stubs"), "LOG="+filepath.Join(root, "log"))
+	if out, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("%v: %s", err, out)
+	}
+	log, _ := os.ReadFile(filepath.Join(root, "log"))
+	if want := "npx --yes pnpm@1.2.3 install --frozen-lockfile"; !strings.HasPrefix(string(log), want) {
+		t.Errorf("log = %q, want it to start with %q", log, want)
 	}
 }

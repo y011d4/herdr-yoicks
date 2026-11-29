@@ -15,7 +15,7 @@
  *   node tools/e2e.ts shots --serve DIR           # the same stand-in, to look by hand: DIR's components at #/shot
  *
  * shots needs no herdr and no bridge: it serves tools/shots-fixture.ts's made-up data and a web build for the shots
- * (DIR = a `npx vite build --mode shots` web/dist), and shoots, before and after: each full screen (the fixture's
+ * (DIR = a `pnpm exec vite build --mode shots` web/dist), and shoots, before and after: each full screen (the fixture's
  * `scenes`) on a phone and a PC, <scene>-<phone|pc>.<side>.png, and each component drawn alone at its sizes
  * (web/src/shots.tsx: #/shot/<name>, whose list the after side's #/shot gives; a build without it, from before them,
  * gets a 1x1 PNG for each), <name>-<size>.<side>.png: its box with any dropdown it opened. It writes for each changed
@@ -3219,7 +3219,7 @@ const BOX_JS = `(async () => {
 
 /** `shots --serve DIR`: the stand-in over a build of DIR, for a look by hand (the components' catalog at #/shot), until Ctrl+C. */
 async function serveShots(dist: string): Promise<number> {
-  if (!fs.existsSync(path.join(dist, 'index.html'))) throw env(`no index.html in ${dist} (npx vite build --mode shots)`);
+  if (!fs.existsSync(path.join(dist, 'index.html'))) throw env(`no index.html in ${dist} (pnpm exec vite build --mode shots)`);
   const server = await fixtureServer();
   server.use(dist);
   console.log(`the fixture over ${dist}: ${server.url}/?token=shots#/shot (the components; #/home/personal… the app). Ctrl+C stops it`);
@@ -3243,7 +3243,7 @@ async function shots(o: Record<string, any>): Promise<number> {
   const out = path.resolve(o.out);
   fs.mkdirSync(out, { recursive: true });
   const sides = [['before', o.before], ['after', o.after]].filter(([, d]) => d) as Array<[string, string]>;
-  for (const [, d] of sides) if (!fs.existsSync(path.join(d, 'index.html'))) throw env(`no index.html in ${d} (npx vite build --mode shots)`);
+  for (const [, d] of sides) if (!fs.existsSync(path.join(d, 'index.html'))) throw env(`no index.html in ${d} (pnpm exec vite build --mode shots)`);
   const fonts = await fontsConf();
   const server = await fixtureServer();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoicks-shots-'));
@@ -3309,7 +3309,7 @@ async function shots(o: Record<string, any>): Promise<number> {
       listed[side] = await page(SIZES[0], '#/shot', async (_S, ev) =>
         (await waitFn(() => ev("document.body.dataset.shot === 'index'"), 10_000)).timeout ? null : ev('window.shotList'));
     }
-    if (!listed.after) throw env(`${o.after} draws no components alone: build it with \`npx vite build --mode shots\``);
+    if (!listed.after) throw env(`${o.after} draws no components alone: build it with \`pnpm exec vite build --mode shots\``);
     // what is shot: each full screen on a phone and a PC, each component at its sizes (the after side's list)
     const jobs = [
       ...scenes.filter((s) => !only || only.has(s.name)).flatMap((scene) => SIZES.filter((z) => z.id !== 'narrow-phone')

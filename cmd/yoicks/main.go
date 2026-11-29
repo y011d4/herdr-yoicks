@@ -16,7 +16,7 @@ func main() {
 }
 
 // webFS is the embedded web UI, or YOICKS_WEB_DIR's files when set (development:
-// YOICKS_WEB_DIR=web/dist with `npx vite build --watch` rebuilds the web UI without
+// YOICKS_WEB_DIR=web/dist with `pnpm exec vite build --watch` rebuilds the web UI without
 // rebuilding the binary).
 func webFS() fs.FS {
 	if dir := os.Getenv("YOICKS_WEB_DIR"); dir != "" {

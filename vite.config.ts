@@ -31,11 +31,11 @@ export default defineConfig(({ command, mode }) => ({
   test: { include: ['test/**/*.test.{ts,tsx}'] },
 }));
 
-// npm run dev talks to a running bridge: /api and /ws go to YOICKS_DEV_BRIDGE.
+// pnpm run dev talks to a running bridge: /api and /ws go to YOICKS_DEV_BRIDGE.
 function bridgeProxy() {
   const target = process.env.YOICKS_DEV_BRIDGE;
   if (!target) {
-    throw new Error('npm run dev needs YOICKS_DEV_BRIDGE, the bridge to proxy /api and /ws to (e.g. YOICKS_DEV_BRIDGE=http://127.0.0.1:8394)');
+    throw new Error('pnpm run dev needs YOICKS_DEV_BRIDGE, the bridge to proxy /api and /ws to (e.g. YOICKS_DEV_BRIDGE=http://127.0.0.1:8394)');
   }
   return { '/api': target, '/ws': { target, ws: true } };
 }

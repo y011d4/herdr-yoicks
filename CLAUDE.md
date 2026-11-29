@@ -445,33 +445,34 @@ All in `internal/bridge/` (one package):
   manifest's `version` and checks it against the committed `release/checksums.txt` (no line or a
   mismatch fails; never a fallback to a source build). Without `release`, as run by hand in a
   linked checkout, `plugin-build.sh` builds that checkout from source (so the linked main is
-  always main's latest, whatever release exists). `scripts/release.sh <version>` builds the 4 release binaries
+  always main's latest, whatever release exists), with pnpm at `packageManager`'s version (`pnpm-workspace.yaml`: the
+  workspace, and `minimumReleaseAge`, the 7-day cooldown), or without pnpm through `npx`, so Node.js alone builds it. `scripts/release.sh <version>` builds the 4 release binaries
   (linux/darwin × amd64/arm64, pinned toolchain, stripped, `-X …/internal/bridge.Version`) and writes the
   checksums + manifest version; the docs' Development page (`site/docs/en/development.md`, Releasing) has the rest
 - `site/` — the public site, https://yoicks.y011d4.com/, which `.github/workflows/pages.yml` deploys from main
-  (PRs only build it, in ci.yml's `docs` job). `npm run build` there makes all of it in `site/dist`: the landing at
+  (PRs only build it, in ci.yml's `docs` job). `pnpm run build` there makes all of it in `site/dist`: the landing at
   `/` (`static/index.html`, hand-written, both languages in one page: `?lang=en|ja`, else the last choice, else the
   browser's), the docs (`docs/`, VitePress, base `/docs/`: `en/` and `ja/` with the same pages, which the config
   checks; the language menu, hreflang and `sitemap.xml` pair them), `static/` copied as is (`screens/`: the landing's screenshots, which `sh site/screens.sh` makes from
   `tools/shots-fixture.ts`'s made-up data with the PR screenshots' own tool and ImageMagick, committed; `/vrt/`: the PR
-  screenshots' viewer, below; later `/demo/`), then `check-links.mjs` (every link, image and anchor inside the site). Its own npm project
-  (`site/package.json`, VitePress 2 alpha pinned exactly): the app's dependencies, its build and the binary never
-  see it (`go:embed` takes `web/dist*` only)
+  screenshots' viewer, below; later `/demo/`), then `check-links.mjs` (every link, image and anchor inside the site). Its own package of the
+  pnpm workspace (`site/package.json`, VitePress 2 alpha pinned exactly; installed alone, `--filter herdr-yoicks-docs`):
+  the app's dependencies, its build (`--filter herdr-yoicks`) and the binary never see it (`go:embed` takes `web/dist*` only)
 
 The REST/WS/State JSON contract is documented in the docs' API page (`site/docs/en/reference/api.md`, and `ja/`). The Go bridge
 and the TypeScript web share only this contract — change both sides together
 (`internal/bridge/contract_test.go` writes `testdata/contract/` and
-`web/test/contract.gen.ts`; `npm run check:contract` type-checks it against the web's types).
+`web/test/contract.gen.ts`; `pnpm run check:contract` type-checks it against the web's types).
 
 ## Build / test / deploy loop
 
 ```bash
-npm ci && npm run build:web   # tsc type checks (web, sw), then vite build → web/dist (embedded)
-npm test                      # web tests (Vitest; Node per package.json engines)
+pnpm install --frozen-lockfile --filter herdr-yoicks && pnpm run build:web   # tsc type checks (web, sw), then vite build → web/dist (embedded)
+pnpm test                     # web tests (Vitest; Node per package.json engines, pnpm per its packageManager)
 go test ./...                 # bridge + CLI (CI: go test -race ./...); no web build needed
 go build -o bin/yoicks ./cmd/yoicks   # after build:web: without it, the bridge refuses to start
 HERDR_PLUGIN_STATE_DIR=$(mktemp -d) HERDR_YOICKS_PORT=8392 ./bin/yoicks run   # dev run
-(cd site && npm ci && npm run build)   # the Pages site → site/dist (links checked); npm run dev: the docs, hot reload
+pnpm install --filter herdr-yoicks-docs && pnpm --dir site run build   # the Pages site → site/dist (links checked); pnpm --dir site run dev: the docs, hot reload
 ```
 
 The web UI from source (Vite on :5174, hot reload, no service worker: it registers only in a
@@ -482,10 +483,10 @@ dev bridge:
 STATE=$(mktemp -d)   # the bridge's state (token, bridge.log) and data (orchestrator dirs)
 HERDR_PLUGIN_STATE_DIR=$STATE XDG_DATA_HOME=$STATE HERDR_YOICKS_PORT=8392 ./bin/yoicks start   # stop: the same, with stop
 echo "http://localhost:5174/?token=$(cat "$STATE/token")"   # the URL to open (this throwaway bridge's token only)
-YOICKS_DEV_BRIDGE=http://127.0.0.1:8392 npm run dev          # /api and /ws proxied to that bridge
+YOICKS_DEV_BRIDGE=http://127.0.0.1:8392 pnpm run dev         # /api and /ws proxied to that bridge
 ```
 
-To check the built app, SW included, without rebuilding the binary: `npx vite build --watch`
+To check the built app, SW included, without rebuilding the binary: `pnpm exec vite build --watch`
 and run the bridge with `YOICKS_WEB_DIR=web/dist`.
 
 Deploying to the running bridge (the binary of the checkout herdr links, normally main's), in
@@ -930,7 +931,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   diff, side by side; everything from its URL, `?sha=<that ref's commit>&s=<the changed shots>&pr=<n>#<a shot>`, the
   PNGs from raw.githubusercontent.com by commit, a CSP that allows nothing else).
   No herdr, no bridge: a stand-in serves `tools/shots-fixture.ts` (made-up data, typed as the web's
-  `State`, so `npm run check:contract` fails when it goes stale; the shots are public, so never real
+  `State`, so `pnpm run check:contract` fails when it goes stale; the shots are public, so never real
   data in it). Two kinds of shot. A few full screens, `screen-*` (the fixture's `scenes`: a running Home, one with its
   question open, a stopped one, a pane over a Home, Settings), on a phone and a PC: how the components sit together.
   And each component drawn alone (`web/src/shots.tsx`, the comment lists them first): only a `vite build --mode shots`
@@ -962,8 +963,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   scripts locally with a stub `gh` on made-up manifests. By hand, for a
   quick look before pushing:
   ```bash
-  git worktree add "$T/before" main && (cd "$T/before" && npm ci --ignore-scripts && npx vite build --mode shots)
-  npx vite build --mode shots --outDir "$T/after" && node tools/e2e.ts shots --before "$T/before/web/dist" --after "$T/after" --out "$T/shots"
+  git worktree add "$T/before" main && (cd "$T/before" && pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks && pnpm exec vite build --mode shots)
+  pnpm exec vite build --mode shots --outDir "$T/after" && node tools/e2e.ts shots --before "$T/before/web/dist" --after "$T/after" --out "$T/shots"
   ```
 
 ## Conventions
@@ -990,7 +991,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   `github.com/modelcontextprotocol/go-sdk` (v1.8.0: the stripped binary +2 MB, 8 indirect modules; S0 measured
   them) for the headless orchestrator's MCP server: Claude Code's MCP client changes (`server/discover`,
   protocol versions), and the official SDK follows it where a hand-written server would have to. Don't
-  add more without a strong reason (QR uses the system `qrencode`, falling back to a plain URL). Node and the npm
+  add more without a strong reason (QR uses the system `qrencode`, falling back to a plain URL). Node, pnpm and the npm
   dependencies are development-only: React and Mantine are bundled into the web UI; the rest
   (TypeScript, Vite, Tailwind, Vitest, happy-dom) is for its build and tests.
 - herdr's API schema (`herdr api schema --json`, protocol 22 = herdr 0.9.5) is saved in
