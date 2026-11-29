@@ -242,6 +242,8 @@ type LaunchProfile struct {
 
 // Config is the bridge's configuration.
 type Config struct {
+	// config.json's path ("" = the bridge runs without a config dir)
+	File           string
 	Host           string
 	Port           int
 	NotifyURL      *string
@@ -375,6 +377,9 @@ type ClientState struct {
 	Purposes map[string]string `json:"purposes"`
 	// this bridge's release (Version: "dev" for a source build), shown in the app's Settings
 	Version string `json:"version"`
+	// the config.json keys whose value in the file isn't the one this bridge runs on (it reads the
+	// file at its start): a restart takes them up. [] = none
+	ConfigStale []string `json:"configStale"`
 }
 
 // ClaudeCheck is the last periodic check of Claude Code's headless mode: what

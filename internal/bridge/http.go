@@ -92,6 +92,10 @@ type server struct {
 	purposes *purposeStore
 	// the last claude check (<state>/canary.json; nil: none), read at the start and each minute
 	claudeCheck atomic.Pointer[ClaudeCheck]
+	// the config.json keys this bridge hasn't taken up (configview.go), looked at each minute and
+	// when the app reads the config; and how it starts itself again (Serve's; nil: it can't)
+	configStale atomic.Pointer[[]string]
+	restart     func()
 	// the PR watch (pr_watch, prwatch.go): gh's lookup (tests: a stand-in), the look in progress,
 	// and (touched only by that look) the last error alerted to each Home and the PRs told unreadable
 	prStates func(ctx context.Context, urls []string) (map[string]string, error)
@@ -169,6 +173,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 			select {
 			case <-t.C:
 				s.checkClaude()
+				s.checkConfig()
 				s.remindTodos(nowMs())
 				for _, h := range s.headless { // a local.md edited by hand: its Home says so
 					h.noteRules()
@@ -209,7 +214,11 @@ func (s *server) clientState(st *State) ClientState {
 			views[i].PaneID = new("hl:" + d.Name)
 		}
 	}
-	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Version: Version}
+	stale := []string{}
+	if p := s.configStale.Load(); p != nil {
+		stale = *p
+	}
+	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Version: Version, ConfigStale: stale}
 }
 
 func (s *server) workspaces() []*WorkspaceNode {
@@ -441,6 +450,18 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 			h.tickedOff(*item, dismiss)
 		}
 		jsonOK(w, okWith(struct{}{}))
+		return
+	}
+
+	// The bridge's configuration for Settings, and a restart that takes config.json up.
+	if pathname == "/api/config" && method == "GET" {
+		v := s.configView()
+		jsonOK(w, v)
+		s.broadcastState() // the look it took may have found keys to take up
+		return
+	}
+	if pathname == "/api/bridge/restart" && method == "POST" {
+		s.restartRoute(w)
 		return
 	}
 
