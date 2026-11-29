@@ -1,6 +1,6 @@
 # What is yoicks
 
-*Yoicks* is the huntsman's cry that sends the pack on.
+*Yoicks! And away.*
 
 yoicks is a [herdr](https://herdr.dev) plugin for running many coding agents at once through one of them. You
 hand the work to an **orchestrator**, a Claude Code agent you talk to on its **Home**, and it does the rest in

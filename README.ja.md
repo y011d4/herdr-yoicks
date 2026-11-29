@@ -9,7 +9,7 @@
 
 [English](./README.md) | **日本語**
 
-*Yoicks* は、狩人が猟犬の群れを先へ駆り立てる掛け声です。
+*Yoicks! And away.*
 
 たくさんのコーディングエージェントを、そのうちの 1 つを通して同時に動かすための [herdr](https://herdr.dev) プラグインです。
 仕事は **orchestrator** に渡します。**Home** で話しかける Claude Code のエージェントです。orchestrator はタスクごとにワーカーを
