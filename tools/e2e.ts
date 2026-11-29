@@ -545,7 +545,6 @@ class Page {
 // timeout only bounds a Chrome that hangs: one that exits fails at once, with its stderr.
 const CHROME_START_MS = 60_000;
 
-/** Headless Chrome on `dir` as its user-data-dir; `url` resolves to the browser's CDP WebSocket once it listens. */
 // ── CJK text: one font, the same on every machine ────────────────────────────
 // A fresh runner has no CJK font (a fixture's Japanese was shot as boxes), and a desk has whichever it has. So this
 // tool's Chrome gets a fontconfig file of its own: the machine's fonts as they are, plus Noto Sans JP (its variable
@@ -619,7 +618,8 @@ const cjkDrawn = (chars: string) => `(() => { const c = document.createElement('
   return bad.length ? 'no font draws ' + bad.slice(0, 12).join(' ') : 'ok'; })()`;
 const CJK = /[\u3001-\u30ff\u4e00-\u9fff\uff01-\uff9f]/g; // kana, Han, their punctuation, full-width forms
 
-/** `fonts`: its fontconfig file (fontsConf). */
+/** Headless Chrome on `dir` as its user-data-dir; `url` resolves to the browser's CDP WebSocket once it listens.
+ *  `fonts`: its fontconfig file (fontsConf). */
 function startChrome(dir: string, args: string[], fonts?: string): { proc: ReturnType<typeof spawn>; url: Promise<string> } {
   fs.rmSync(path.join(dir, 'DevToolsActivePort'), { force: true });
   const t0 = Date.now();
@@ -3079,6 +3079,10 @@ async function shots(o: Record<string, any>): Promise<number> {
         await ev(`document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))))
           .then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
         await sleep(300);
+        // the CJK text the page shows (from its State, a transcript, a screen…) is drawn as characters: shot as boxes, it is no shot of it
+        const cjk = String(await ev('document.body.innerText')).match(CJK)?.join('') ?? '';
+        const drawn = cjk ? await ev(cjkDrawn(cjk)) : 'ok';
+        if (drawn !== 'ok') throw env(`shots: ${scene.name}-${size.id}: ${drawn}: it would be shot as boxes${fonts ? ` (fontconfig: ${fonts})` : ' (no CJK font: see CJK_FONT)'}`);
         const shot: Array<{ name: string; kind: 'screen' | 'part'; png: Buffer; ready: boolean }> = [];
         if (scene.screen !== false) {
           const { data } = await S('Page.captureScreenshot', { format: 'png' });
@@ -3129,10 +3133,6 @@ async function shots(o: Record<string, any>): Promise<number> {
       return { pixels: r.pixels, near: at(3, 3), far: at(4, 4) };
     })()`);
     if (probe.pixels !== 1 || probe.near !== '255,0,255' || probe.far === '255,0,255') throw new Error(`the diff is broken: ${js(probe)}`);
-    // and the fonts': the CJK characters of these scenes' States, which shot as boxes are no shot of them
-    const cjk = picked.map((s) => js(s.state ?? '')).join('').match(CJK)?.join('') ?? '';
-    const drawn = cjk ? await inPage(cjkDrawn(cjk)) : 'ok';
-    if (drawn !== 'ok') throw env(`shots: ${drawn}: it would be shot as boxes${fonts ? ` (fontconfig: ${fonts})` : ' (no CJK font: see CJK_FONT)'}`);
     const manifest: Array<{ name: string; kind: 'screen' | 'part'; changed: boolean | null; notReady: string[]; pixels: number | null }> = [];
     for (const scene of picked) for (const size of sizesOf(scene)) {
       // one page load per side gives the scene's screen and its parts; both sides shoot the same names (one fixture)
