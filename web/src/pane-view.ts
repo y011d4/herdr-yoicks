@@ -69,7 +69,8 @@ export interface PaneView {
   resume(): void;
   /** a new State: the answer panel follows the pane's status */
   onState(): void;
-  /** after input: re-read the terminal at once (terminal.ts echo) */
+  /** after input: re-read the terminal at once (terminal.ts echo); a Home's: what its last reply suggested is spent (so
+   *  the next reply's, the same words or not, is told) */
   echo(): void;
   /** a tapped answer to the prompt `id` is sent (`post`): once it lands and the agent resumes
    *  work, close the drawer (not on a Home, nor for "Chat about this": `chat`) */
@@ -623,7 +624,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       updatePromptPanel(); // agent may have just become (un)blocked
       settlePendingAnswer(); // ...because a tapped answer landed
     },
-    echo: headless ? () => {} : term.echo,
+    echo: headless ? () => { suggestions = []; } : term.echo,
     answered(id, chat, post) {
       if (destroyed) return;
       // Tracked before the POST answers: the `working` push can beat its response.

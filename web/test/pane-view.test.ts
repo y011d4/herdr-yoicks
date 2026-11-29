@@ -514,3 +514,25 @@ describe('pane view: answer panel', () => {
     assert.equal(shown()!.parsed!.question, 'Pick another');
   });
 });
+
+describe("pane view: a Home's suggestions", () => {
+  afterEach(() => { store.view.homeMode = false; });
+
+  it("tells its latest reply's once they change; after a send (echo) the next reply's are told even when they are the same words", async () => {
+    store.view.homeMode = true;
+    const told: string[][] = [];
+    view = createPaneView(container, 'hl:pilot', { showToggle() {}, modeChanged() {}, activity() {}, prompt() {}, jump() {}, suggest: (l) => told.push(l) });
+    const said = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });
+    const more = (items: TimelineItem[], cursor: number): void =>
+      push({ type: 'transcript_items', paneId: 'hl:pilot', available: true, sessionId: transcript[0].sessionId!, items, cursor, reset: false });
+    await answer('/transcript', { ...transcript[0], items: [said('Ready.\n\n<!-- suggest\nお願い\n-->')] });
+    assert.deepEqual(told, [['お願い']]);
+    more([{ kind: 'thinking', text: 'hm', truncated: false, sidechain: false, ts: null }], 301);
+    assert.deepEqual(told, [['お願い']], 'unchanged: not told again');
+    view.echo(); // the user sent one (the composer took the bar away)
+    more([{ kind: 'user', text: 'お願い', sidechain: false, ts: null }, said('Done.\n\n<!-- suggest\nお願い\n-->')], 302);
+    assert.deepEqual(told, [['お願い'], ['お願い']], 'the next reply\'s, the same words');
+    more([{ kind: 'user', text: '[yoicks] w: working → done', sidechain: false, ts: null }], 303);
+    assert.deepEqual(told.at(-1), []);
+  });
+});
