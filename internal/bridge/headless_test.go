@@ -967,7 +967,7 @@ func TestHeadlessRefusesBilling(t *testing.T) {
 			t.Fatalf("%+v", v.Headless)
 		}
 		// it offers nothing, as an array: the web reads actions as one
-		if _, body, _ := b.do(t, "GET", "/api/state", b.token, nil); !strings.Contains(body, `"kind":"billing"`) || strings.Contains(body, `"actions":null`) {
+		if _, body, _ := b.do(t, "GET", "/api/state", b.token, nil); !strings.Contains(body, `"kind":"billing"`) || !strings.Contains(body, `"actions":[]`) {
 			t.Errorf("state %s", body)
 		}
 		if status, body := b.post(t, "start", ""); status != 409 || !strings.Contains(body, "billing_refused") {
