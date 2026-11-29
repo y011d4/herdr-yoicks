@@ -377,15 +377,35 @@ func TestHeadlessReload(t *testing.T) {
 	gen, session := h.gen, h.sessionID
 	h.mu.Unlock()
 	// right at a turn's end a message queued behind it may be starting its own: the reload waits that long first
-	answered := make(chan string, 1)
-	go func() {
-		status, body := b.post(t, "reload", "")
-		answered <- fmt.Sprint(status, " ", body)
-	}()
-	b.waiting(t, "the reload's wait for quiet", reloadQuiet)
-	if runs, _ := b.runs(t); len(runs) != 1 || !alive(runs[0].pid) {
-		t.Fatalf("the child was ended before the wait was over: %v", runs)
+	reload := func() chan string {
+		answered := make(chan string, 1)
+		go func() {
+			status, body := b.post(t, "reload", "")
+			answered <- fmt.Sprint(status, " ", body)
+		}()
+		b.waiting(t, "the reload's wait for quiet", reloadQuiet)
+		return answered
 	}
+	oneRun := func(when string) {
+		t.Helper()
+		if runs, _ := b.runs(t); len(runs) != 1 || !alive(runs[0].pid) {
+			t.Fatalf("the child was ended %s: %v", when, runs)
+		}
+	}
+	// a turn that begins during the wait is looked at again once it is over: refused, the child left alone
+	answered := reload()
+	b.send(t, "hang")
+	b.waitStatus(t, "working")
+	b.clock.Advance(reloadQuiet)
+	if got := <-answered; !strings.HasPrefix(got, "409 ") || !strings.Contains(got, "busy") {
+		t.Fatalf("a turn begun during the wait: %s", got)
+	}
+	oneRun("under a turn begun during the wait")
+	b.release(t)
+	b.waitStatus(t, "done")
+
+	answered = reload()
+	oneRun("before the wait was over")
 	b.clock.Advance(reloadQuiet)
 	if got := <-answered; got != `200 {"ok":true}` {
 		t.Fatalf("reload: %s", got)
