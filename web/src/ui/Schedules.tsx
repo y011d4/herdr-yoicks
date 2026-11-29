@@ -98,8 +98,12 @@ function Schedules({ name }: { name: string }) {
   const locked = busy || !!config.problem;
 
   /** Saves this Home's whole list (`own`: the place in it of the one saved), then fills the form again from the file as it
-   *  is now; why it failed, or null. */
-  const saveList = async (next: ScheduleFields[], own = -1): Promise<Failure | null> => {
+   *  is now; why it failed, or null. Not while another one (`edited`: the place in `list` of the one saved or taken out)
+   *  is one the bridge can't run: sent back as the form reads it, a value of the wrong type would come back as another
+   *  (`"days": "mon"`, every day), and one the bridge refuses would stop the save anyway. */
+  const saveList = async (next: ScheduleFields[], own: number, edited: number): Promise<Failure | null> => {
+    const bad = list.find((c, i) => c.problem && i !== edited);
+    if (bad) return { field: 'save', text: `“${title(bad)}” (fix or delete it first): ${bad.problem}` };
     const r = await save({ schedules: { home: name, list: next } }, base.rev);
     if (r.failed) return failure(r.failed, next, own);
     if (r.config) setBase(r.config); else setRefill(true);
@@ -108,7 +112,7 @@ function Schedules({ name }: { name: string }) {
   };
   const toggle = async (id: string, on: boolean): Promise<void> => {
     setListError('');
-    const failed = await saveList(list.map((c) => fieldsOf(c.id === id ? { ...c, enabled: on } : c)));
+    const failed = await saveList(list.map((c) => fieldsOf(c.id === id ? { ...c, enabled: on } : c)), -1, -1);
     if (failed) setListError(failed.text);
   };
 
@@ -119,9 +123,9 @@ function Schedules({ name }: { name: string }) {
         <ScheduleEditor key={`${editing.id} ${base.rev}`} s={at < 0 ? blank(editing.id) : fieldsOf(list[at])} problem={list[at]?.problem ?? ''} isNew={at < 0}
           home={name} timezone={base.timezone} view={view(editing.id)} now={now} running={!!o?.paneId} locked={locked} saved={saved}
           back={() => { setSaved(false); setEditing(null); }}
-          onSave={(f) => (at < 0 ? saveList([...list.map(fieldsOf), f], list.length) : saveList(list.map((c, i) => (i === at ? f : fieldsOf(c))), at))}
+          onSave={(f) => (at < 0 ? saveList([...list.map(fieldsOf), f], list.length, -1) : saveList(list.map((c, i) => (i === at ? f : fieldsOf(c))), at, at))}
           onDelete={async () => {
-            const failed = await saveList(list.filter((_, i) => i !== at).map(fieldsOf));
+            const failed = await saveList(list.filter((_, i) => i !== at).map(fieldsOf), -1, at);
             if (!failed) setEditing(null);
             return failed;
           }} />
@@ -220,7 +224,7 @@ function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running,
     setRun({ busy: true });
     try {
       const r = await apiPost<{ ok: true; result: ScheduleResult }>(`/api/orchestrators/${encodeURIComponent(home)}/schedules/${encodeURIComponent(s.id)}/run`);
-      setRun(r.result ? { result: r.result } : { error: 'it was turned off or deleted meanwhile' });
+      setRun(r.result ? { result: r.result } : { error: 'it was turned off, deleted or changed meanwhile' });
     } catch (err) {
       setRun({ error: (err as Error).message });
     }
@@ -234,7 +238,7 @@ function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running,
   const pills = { h: 36, px: 0, fz: 13 } as const;
   return (
     <div data-schedule-editor={s.id} onInput={() => setDirty(true)}>
-      <Button variant="subtle" color="gray" h={32} px={6} mb={8} fz={13} onClick={back} data-action="schedule-back">← All schedules</Button>
+      <Button variant="subtle" color="gray" h={32} px={6} mb={8} fz={13} disabled={off} onClick={back} data-action="schedule-back">← All schedules</Button>
       <Section title={isNew ? 'New schedule' : 'Schedule'}>
         {/* nothing typed or picked while a save or a delete is on its way: the file read after it fills the fields again */}
         <fieldset disabled={off} className="m-0 min-w-0 border-0 px-4 py-3">

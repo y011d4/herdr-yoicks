@@ -140,22 +140,22 @@ describe('a Home’s schedules', () => {
     assert.equal(text('[data-action=schedule-add]'), 'At most 10 per Home');
   });
 
-  it('a switch saves the whole list at once, over the rev it was read at; another schedule’s 400 names it', async () => {
+  it('a switch saves the whole list at once, over the rev it was read at; not while another one is flagged', async () => {
     await open();
+    // the recorded old one can't be run: sent back as read, it would be rewritten (or refused), so nothing is sent
     await fire(() => $('[data-schedule=digest] input[type=checkbox]').click());
-    const want = list();
-    want[0].enabled = false;
-    assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { home: 'personal', list: want } }]);
-    assert.ok($<HTMLInputElement>('[data-schedule=reviews] input[type=checkbox]').disabled, 'nothing else while it saves');
-    // the recorded old one can't be saved back: the bridge names it
-    await answer('PATCH /api/config', fail('invalid_params', 'schedules.list[2].at: (HH:MM) or every (minutes): one of the two'), 400);
-    assert.equal(text('[data-field=error]'), '“old” (fix or delete it first): (HH:MM) or every (minutes): one of the two');
+    assert.equal(patches().length, 0);
+    assert.equal(text('[data-field=error]'), '“old” (fix or delete it first): at (HH:MM) or every (minutes): one of the two');
     assert.ok($<HTMLInputElement>('[data-schedule=digest] input[type=checkbox]').checked, 'as the file has it');
     // without it, the save goes through and the file is read in again
     await tap('#btn-schedules-close');
     const two = withList((l) => l.slice(0, 2));
     await open(two);
     await fire(() => $('[data-schedule=reviews] input[type=checkbox]').click());
+    const want = list().slice(0, 2);
+    want[1].enabled = false;
+    assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { home: 'personal', list: want } }]);
+    assert.ok($<HTMLInputElement>('[data-schedule=digest] input[type=checkbox]').disabled, 'nothing else while it saves');
     await answer('PATCH /api/config', saved);
     await answer('GET /api/config', withList((l) => [l[0], { ...l[1], enabled: false }]));
     assert.equal($<HTMLInputElement>('[data-schedule=reviews] input[type=checkbox]').checked, false);
@@ -228,7 +228,7 @@ describe('a Home’s schedules', () => {
   });
 
   it('a new one: what is missing is said under its field before anything is sent; Add appends it', async () => {
-    await open();
+    await open(withList((l) => l.slice(0, 2)));
     await tap('[data-action=schedule-add]');
     assert.equal(text('.settings-section-title'), 'New schedule');
     assert.equal(ed('[data-action=schedule-run]'), null, 'Run now once it is saved');
@@ -255,14 +255,18 @@ describe('a Home’s schedules', () => {
     await tap('[data-action=schedule-save]');
     const [p] = patches();
     const added = p.schedules.list.at(-1);
-    assert.deepEqual(p.schedules.list.slice(0, 3), list());
+    assert.deepEqual(p.schedules.list.slice(0, 2), list().slice(0, 2));
     assert.match(added.id, /^[0-9a-f]{8}$/);
     assert.deepEqual({ ...added, id: '' }, { id: '', label: '', enabled: true, at: '', every: 15, days: ['tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
       between: ['22:00', '02:00'], tz: '', command: 'ls ~/inbox', wakeOn: '', prompt: 'Tell me what came in.' });
     // the bridge's 400 for it: under the field it names
-    await answer('PATCH /api/config', fail('invalid_params', 'schedules.list[3].command: a command line for sh, at most 2000 bytes'), 400);
+    await answer('PATCH /api/config', fail('invalid_params', 'schedules.list[2].command: a command line for sh, at most 2000 bytes'), 400);
     assert.equal(text('[data-field=command] + .mantine-InputWrapper-error') ?? text('.mantine-Textarea-error'), 'a command line for sh, at most 2000 bytes');
     assert.equal(field<HTMLTextAreaElement>('prompt').value, ' Tell me what came in. ', 'what was typed stays');
+    // one for another schedule (the file changed under the form): beside Save, by that one's name
+    await tap('[data-action=schedule-save]');
+    await answer('PATCH /api/config', fail('invalid_params', "schedules.list[0].tz: a time zone's name, as Asia/Tokyo (empty: the PC's)"), 400);
+    assert.equal(text('[data-schedule-editor] [data-field=error]'), "“Evening summary” (fix or delete it first): a time zone's name, as Asia/Tokyo (empty: the PC's)");
   });
 
   it('an at one drops what only an every one has; the check’s wake-on goes only with a command', async () => {
@@ -299,7 +303,7 @@ describe('a Home’s schedules', () => {
     assert.equal(text('[data-field=run-result]'), "⚠ its last run's wake-up is on its way to the Home: try again once it got it");
     await fire(() => run.click()); // turned off or deleted on another device while its check ran: no result
     await answer('POST /api/orchestrators/personal/schedules/digest/run', { ok: true, result: null });
-    assert.equal(text('[data-field=run-result]'), '⚠ it was turned off or deleted meanwhile');
+    assert.equal(text('[data-field=run-result]'), '⚠ it was turned off, deleted or changed meanwhile');
     assert.equal(patches().length, 0);
     await tap('[data-action=schedule-back]');
     await tap('[data-schedule=old] [data-action=schedule-open]');
