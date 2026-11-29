@@ -164,6 +164,11 @@ func TestConfigView(t *testing.T) {
 	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a regular file") || !v.PRWatch || v.Rev != "" {
 		t.Errorf("a symlink: %+v", v)
 	}
+	// …and one to nothing reads as no file, which still isn't the app's to make
+	os.Remove(target)
+	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a regular file") || v.PRWatch || v.Rev != "" {
+		t.Errorf("a link to nothing: %+v", v)
+	}
 }
 
 func mustJSON(t *testing.T, v any) []byte {

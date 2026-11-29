@@ -95,6 +95,7 @@ describe('Settings', () => {
 
     it('what the bridge hasn\'t taken up: named, with its restart; read again when that changes', async () => {
       setAppState(withStale(['pr_watch', 'orchestrators']));
+      store.wsConnected = true; // the link is up when the restart is asked for, as it is in the app
       const { container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>);
       await answer('GET /api/config', recorded);
       assert.match(container.querySelector('#config-stale')!.textContent!, /^config\.json changed: the PR watch, the Homes\. The bridge takes it up when it restarts\./);
@@ -107,11 +108,13 @@ describe('Settings', () => {
       // one restart at a time: the button is off until the link has dropped and come back
       const button = () => container.querySelector<HTMLButtonElement>('#btn-restart-bridge')!;
       assert.ok(button().disabled && button().textContent === 'Restarting\u2026');
-      await fire(() => { store.wsConnected = false; emit(); });
+      await fire(() => { store.wsConnected = false; emit(); }); // the bridge goes down
+      await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 502); // the read the drop set off
       assert.ok(button().disabled, 'still on its way');
       await fire(() => { store.wsConnected = true; emit(); });
       await answer('GET /api/config', recorded); // read again over the new link
       assert.ok(!button().disabled && button().textContent === 'Restart the bridge\u2026', 'back, with something still to take up: it can be asked again');
+      store.wsConnected = false;
       // back, with nothing left to take up: the banner goes and the config is read again
       await fire(() => setAppState(withStale([])));
       assert.equal(container.querySelector('#config-stale'), null);

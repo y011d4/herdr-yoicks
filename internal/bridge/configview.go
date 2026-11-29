@@ -104,8 +104,12 @@ func diskConfig(path string) (file map[string]any, rev, problem string, readable
 	if path == "" {
 		return nil, "", "the bridge runs without a config dir (HERDR_PLUGIN_CONFIG_DIR)", true
 	}
+	const notRegular = "config.json isn't a regular file (a symlink?): edit it where it lives"
 	b, err := os.ReadFile(path)
 	if errors.Is(err, fs.ErrNotExist) {
+		if _, lerr := os.Lstat(path); lerr == nil { // a link to nothing: no file to the bridge, none for the app to make
+			return nil, "", notRegular, true
+		}
 		return nil, "", "", true
 	}
 	if err != nil {
@@ -115,7 +119,7 @@ func diskConfig(path string) (file map[string]any, rev, problem string, readable
 		return nil, "", "config.json isn't a JSON object: the bridge would start on its defaults. Fix it at the PC", false
 	}
 	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
-		return file, "", "config.json isn't a regular file (a symlink?): edit it where it lives", true
+		return file, "", notRegular, true
 	}
 	return file, textRev(b), "", true
 }
