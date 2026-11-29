@@ -20,9 +20,9 @@ import (
 )
 
 // codexHomeDir is the dir a CODEX_HOME value names, for telling two apart: the value as
-// written but for slashes at its end (cleaned, a `..` after a symlink would name another
-// dir; two spellings of one dir count as two, as accounts do); unset, Codex's default,
-// <home>/.codex (home "": ours).
+// written but for slashes at its end; unset, Codex's default, <home>/.codex (home "": ours).
+// Nothing is cleaned or resolved: a `..` after a symlink would then name another dir than
+// the one Codex runs on. So two spellings of one dir count as two, and a refusal names both.
 func codexHomeDir(value, home string) string {
 	if value != "" {
 		return firstNonEmpty(strings.TrimRight(value, "/"), "/")
@@ -30,7 +30,7 @@ func codexHomeDir(value, home string) string {
 	if home == "" {
 		home = osHomedir()
 	}
-	return absPath(filepath.Join(home, ".codex"))
+	return strings.TrimRight(home, "/") + "/.codex"
 }
 
 // ownCodexHome is the caller's CODEX_HOME ("": it has none), read where ownAccount reads its
@@ -43,20 +43,21 @@ func ownCodexHome() string {
 }
 
 // paneHomes is a pane's account (paneAccount) and the Codex home its agent runs on, from
-// one look at its foreground process. The Codex home is "" when it can't be told (neither a
-// CODEX_HOME nor a HOME to have the default in), and a relative CODEX_HOME as written: Codex
-// takes that from the cwd it started in, so it is never the one a start wanted, and a Clear,
-// which starts the replacement in that cwd, gives it on as it is.
+// one read of its foreground process's environment: a read that fails gives neither, so
+// what refuses an unknown account covers both. The Codex home is "" with neither a
+// CODEX_HOME nor a HOME to have the default in, and a relative CODEX_HOME as written: Codex
+// takes that from the cwd it started in, so it is never the one a start wanted, and a Clear
+// refuses it (withCodexHome).
 func paneHomes(rpc Rpc, paneID string) (account, codexHome string, err error) {
 	fg, shell, err := paneProcessInfo(rpc, paneID)
 	if err != nil || fg == 0 || fg == shell {
 		return "", "", err
 	}
-	env := pidEnv(fg, "CODEX_HOME", "HOME")
+	env := pidEnv(fg, "CLAUDE_CONFIG_DIR", "CODEX_HOME", "HOME")
 	if env["CODEX_HOME"] != "" || env["HOME"] != "" {
 		codexHome = codexHomeDir(env["CODEX_HOME"], env["HOME"])
 	}
-	return projectsRootForPid(fg), codexHome, nil
+	return projectsRootOf(env), codexHome, nil
 }
 
 // codexHomeFor is the CODEX_HOME to start a Codex worker with ("": none, so Codex's
@@ -94,14 +95,18 @@ func codexHomeFor(own string, defaultAccount bool, place, set string, read, work
 }
 
 // withCodexHome makes a Clear's replacement start on the Codex home the old agent ran on,
-// as envFor keeps its Claude account: *home (which envFor reads from the old pane; "":
-// unknown) joins its env as CODEX_HOME unless it is Codex's default, which stays unset. A
-// CODEX_HOME envFor sets itself stays.
+// as envFor keeps its Claude account: *home (which envFor reads from the old pane; "": it
+// has none, or nothing was read) joins its env as CODEX_HOME unless it is Codex's default,
+// which stays unset. A CODEX_HOME envFor sets itself stays. A relative one refuses the
+// Clear: which dir it names went with the cwd the old agent started in.
 func withCodexHome(home *string, envFor func(oldPaneID string) (map[string]string, error)) func(string) (map[string]string, error) {
 	return func(oldPaneID string) (map[string]string, error) {
 		env, err := envFor(oldPaneID)
 		if err != nil || *home == "" || *home == codexHomeDir("", "") {
 			return env, err
+		}
+		if !filepath.IsAbs(*home) {
+			return nil, &LifecycleError{Status: 409, Code: "account_unknown", Message: "this agent's CODEX_HOME is a relative path, so it was left as is"}
 		}
 		kept := map[string]string{"CODEX_HOME": *home}
 		maps.Copy(kept, env)

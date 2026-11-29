@@ -98,6 +98,7 @@ func TestPaneHomes(t *testing.T) {
 		{"neither: the defaults of its HOME", []string{"HOME=/h"}, "/h/.claude/projects", "/h/.codex"},
 		{"as written: a symlink before a `..` would make the cleaned path another dir", []string{"HOME=/h", "CODEX_HOME=/c/shared/../codex"}, "/h/.claude/projects", "/c/shared/../codex"},
 		{"a relative CODEX_HOME as written", []string{"HOME=/h", "CODEX_HOME=codex/work"}, "/h/.claude/projects", "codex/work"},
+		{"its HOME as written too", []string{"HOME=/h/shared/../"}, "/h/.claude/projects", "/h/shared/../.codex"},
 		{"no HOME and no CODEX_HOME can't be told", []string{"CLAUDE_CONFIG_DIR=/c/claude/work"}, "/c/claude/work/projects", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -128,7 +129,7 @@ func TestWithCodexHome(t *testing.T) {
 		{"its own home joins the env", "/c/codex/work", account, map[string]string{"CLAUDE_CONFIG_DIR": "/c/claude/work", "CODEX_HOME": "/c/codex/work"}},
 		{"with no env yet", "/c/codex/work", nil, map[string]string{"CODEX_HOME": "/c/codex/work"}},
 		{"Codex's default stays unset", "/home/u/.codex", account, account},
-		{"unknown: nothing added", "", nil, nil},
+		{"none, or nothing read: nothing added", "", nil, nil},
 		{"one the env sets itself stays", "/c/codex/work", map[string]string{"CODEX_HOME": "/c/codex/side"}, map[string]string{"CODEX_HOME": "/c/codex/side"}},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -325,13 +326,13 @@ func TestClearKeepsTheCodexHome(t *testing.T) {
 	}{
 		{"it came up on that home: the old pane goes", codexHome, []string{"CODEX_HOME=" + codexHome}, 200, "p1"},
 		{"it came up on Codex's default: stopped, the old one kept", codexHome, nil, 409, "p2"},
-		{"a relative one goes on as written (the same cwd)", "codex/work", []string{"CODEX_HOME=codex/work"}, 200, "p1"},
+		{"a relative one: left as it is, nothing opened", "codex/work", nil, 409, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			old, fresh := standIn(t, "HOME="+home, "CODEX_HOME="+c.oldHome), standIn(t, append([]string{"HOME=" + home}, c.replacement...)...)
 			var mu sync.Mutex
 			var splitEnv map[string]any
-			closed := ""
+			closed, split := "", false
 			b := startBridge(t, Config{}, func(m string, raw json.RawMessage) (fakeherdr.Reply, bool) {
 				var p struct {
 					Target string         `json:"target"`
@@ -347,7 +348,7 @@ func TestClearKeepsTheCodexHome(t *testing.T) {
 				case "pane.process_info":
 					return fakeherdr.Reply{Result: processInfo(map[string]int{"p1": old, "p2": fresh}[p.PaneID])}, true
 				case "pane.split":
-					splitEnv = p.Env
+					split, splitEnv = true, p.Env
 					return fakeherdr.Reply{Result: map[string]any{"pane": map[string]any{"pane_id": "p2"}}}, true
 				case "agent.start":
 					return fakeherdr.Reply{Result: map[string]any{"agent": map[string]any{"pane_id": "p2", "agent": "codex"}}}, true
@@ -360,6 +361,12 @@ func TestClearKeepsTheCodexHome(t *testing.T) {
 			status, body, _ := b.do(t, "POST", "/api/agents/p1/clear", b.token, nil)
 			mu.Lock()
 			defer mu.Unlock()
+			if c.closed == "" {
+				if status != 409 || !strings.Contains(body, "relative path") || closed != "" || split {
+					t.Errorf("%d %s; closed %q, split %v", status, body, closed, split)
+				}
+				return
+			}
 			if status != c.status || closed != c.closed || splitEnv["CODEX_HOME"] != c.oldHome {
 				t.Errorf("%d %s; closed %q, the split's env %v", status, body, closed, splitEnv)
 			}

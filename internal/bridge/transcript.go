@@ -92,7 +92,11 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 // logged, or returned here. `pid` comes from herdr (not the client) and is passed
 // as an exec arg (no shell), so it can't inject.
 func projectsRootForPid(pid int) string {
-	env := pidEnv(pid, "CLAUDE_CONFIG_DIR", "HOME")
+	return projectsRootOf(pidEnv(pid, "CLAUDE_CONFIG_DIR", "HOME"))
+}
+
+// projectsRootOf is projectsRootForPid's answer from that process's environment (pidEnv).
+func projectsRootOf(env map[string]string) string {
 	if configDir := env["CLAUDE_CONFIG_DIR"]; configDir != "" {
 		return absPath(filepath.Join(configDir, "projects"))
 	}
