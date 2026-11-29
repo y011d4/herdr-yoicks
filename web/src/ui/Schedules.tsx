@@ -103,7 +103,7 @@ function Schedules({ name }: { name: string }) {
    *  (`"days": "mon"`, every day), and one the bridge refuses would stop the save anyway. */
   const saveList = async (next: ScheduleFields[], own: number, edited: number): Promise<Failure | null> => {
     const bad = list.find((c, i) => c.problem && i !== edited);
-    if (bad) return { field: 'save', text: `“${title(bad)}” (fix or delete it first): ${bad.problem}` };
+    if (bad) return { field: 'save', text: `“${title(bad)}” first (fix it in config.json, or delete it): ${bad.problem}` };
     const r = await save({ schedules: { home: name, list: next } }, base.rev);
     if (r.failed) return failure(r.failed, next, own);
     if (r.config) setBase(r.config); else setRefill(true);
@@ -238,7 +238,7 @@ function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running,
   const pills = { h: 36, px: 0, fz: 13 } as const;
   return (
     <div data-schedule-editor={s.id} onInput={() => setDirty(true)}>
-      <Button variant="subtle" color="gray" h={32} px={6} mb={8} fz={13} disabled={off} onClick={back} data-action="schedule-back">← All schedules</Button>
+      <Button variant="subtle" color="gray" h={32} px={6} mb={8} fz={13} disabled={busy} onClick={back} data-action="schedule-back">← All schedules</Button>
       <Section title={isNew ? 'New schedule' : 'Schedule'}>
         {/* nothing typed or picked while a save or a delete is on its way: the file read after it fills the fields again */}
         <fieldset disabled={off} className="m-0 min-w-0 border-0 px-4 py-3">

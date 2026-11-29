@@ -25,9 +25,10 @@ schedule** a new one's:
   lines** (below).
 - **Instruction**: what the Home is to do.
 
-**Save** (**Add** for a new one) writes it into `config.json`; what the bridge refuses shows under the field it
-names. Each save, a switch's too, writes the Home's whole list: one the bridge can't run (its row says why) stops them
-all until it is fixed or deleted, and the error names it. Turning one off forgets what it did last, and what its check
+**Save** (**Add** for a new one) writes it into `config.json`; what the bridge refuses of it shows under that field,
+anything else beside **Save** (under the list, for a switch). Each save, a switch's too, writes the Home's whole list:
+while one the bridge can't run is there (its row says why), no other is saved until it is fixed or deleted, and the
+error names it (two such: fix them in `config.json` at the PC). Turning one off forgets what it did last, and what its check
 had told the Home, once the bridge has read it off (within a minute): on again, it starts afresh. **Run now** runs it at once, as saved (so save first), while it is on
 and its Home runs, past its time and the hourly limit, and says what it did (while its last run is still going or its
 wake-up is on its way, it asks you to try again); **Delete…** takes it out.
