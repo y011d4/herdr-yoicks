@@ -27,15 +27,14 @@ describe('the Go bridge contract fixtures', () => {
     assert.deepEqual(conversationItems(items).map((i) => i.kind), ['user', 'user', 'tool_use']);
   });
 
-  it('give the dashboard a card per agent, orchestrators and shells left out', () => {
+  it('give the dashboard a card per agent, shells left out', () => {
     const state = load<AppState>('client-state.json');
-    const cards = dashboardCards(state.workspaces, state.orchestrators.map((o) => o.paneId));
-    assert.deepEqual(cards.map((c) => c.pane.paneId).sort(), ['p1', 'p3', 'p6', 'p7']);
+    const cards = dashboardCards(state.workspaces);
+    assert.deepEqual(cards.map((c) => c.pane.paneId).sort(), ['p1', 'p3', 'p4', 'p6', 'p7']);
     const p3 = cards.find((c) => c.pane.paneId === 'p3')!;
     assert.equal(p3.branch, null); // a detached linked worktree
     assert.equal(p3.isWorktree, true);
     assert.equal(p3.pane.agent?.completionSeq, 4);
-    assert.equal(state.orchestratorPaneId, 'p4');
-    assert.deepEqual(state.orchestrators.map((o) => o.agents), [['p1', 'p3', 'p4'], null]);
+    assert.deepEqual(state.orchestrators.map((o) => [o.paneId, o.agents]), [['hl:personal', ['p1', 'p3', 'p4']], [null, []]]);
   });
 });

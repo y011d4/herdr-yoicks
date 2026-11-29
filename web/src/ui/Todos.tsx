@@ -40,8 +40,7 @@ export function useMinute(): number {
   return now;
 }
 
-/** Whether Home `o`'s orchestrator itself waits on the user: a headless one's question, a TUI one's
- *  prompt in its pane (the status its dot shows). */
+/** Whether Home `o`'s orchestrator itself waits on the user: its question (the status its dot shows). */
 const asksUser = (o: OrchestratorView): boolean =>
   orchestratorStatus(o, o.paneId ? findPane(o.paneId)?.pane : undefined, store.seenDone) === 'blocked';
 

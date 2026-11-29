@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 import { isOverlay, nextOverlayBase, nextOverlayOverBase, paneRoute, resolveRoute } from '../src/routes.ts';
 import type { AppState, OrchestratorView } from '../src/types.ts';
 
-const orch = (name: string, paneId: string | null): OrchestratorView => ({ name, label: '', paneId, agents: null, mode: 'tui', headless: null });
+/** An orchestrator, running (its pane hl:<name>) when `pane` is given (the tests' old pane ids say which ran), else stopped. */
+const orch = (name: string, pane: string | null): OrchestratorView => ({ name, label: '', paneId: pane && `hl:${name}`, agents: [], todos: [],
+  headless: { status: pane ? 'idle' : 'stopped', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } });
 const state = (...orchestrators: OrchestratorView[]): AppState => ({
   connected: true, herdr: { version: null, protocol: null }, focused: { workspaceId: null, tabId: null, paneId: null },
-  workspaces: [], orchestrators, orchestratorPaneId: null,
+  workspaces: [], orchestrators, claudeCheck: null, purposes: {}, version: 'dev',
 });
 const replace = (hash: string) => ({ kind: 'redirect', hash, replace: true });
 
@@ -38,8 +40,8 @@ describe('resolveRoute — #/home/<name>', () => {
   const s = state(orch('a', 'p1'), orch('stopped', null), orch('wc o1', 'p3'));
 
   it('a running orchestrator opens its Home on its pane', () => {
-    assert.deepEqual(resolveRoute('#/home/a', s, null), { kind: 'home', name: 'a', paneId: 'p1' });
-    assert.deepEqual(resolveRoute('#/home/wc%20o1', s, null), { kind: 'home', name: 'wc o1', paneId: 'p3' });
+    assert.deepEqual(resolveRoute('#/home/a', s, null), { kind: 'home', name: 'a', paneId: 'hl:a' });
+    assert.deepEqual(resolveRoute('#/home/wc%20o1', s, null), { kind: 'home', name: 'wc o1', paneId: 'hl:wc o1' });
   });
 
   it('a stopped orchestrator opens its Home too, without a pane', () => {
@@ -58,8 +60,8 @@ describe('resolveRoute — #/home/<name>', () => {
 describe('resolveRoute — #/pane/<id>', () => {
   const s = state(orch('a', 'p1'));
 
-  it("an orchestrator's pane is replaced by its Home", () => {
-    assert.deepEqual(resolveRoute('#/pane/p1', s, null), replace('#/home/a'));
+  it("an orchestrator's pane (hl:<name>) is replaced by its Home", () => {
+    assert.deepEqual(resolveRoute('#/pane/hl%3Aa', s, null), replace('#/home/a'));
   });
 
   it('any other pane opens, its id decoded', () => {
@@ -93,7 +95,7 @@ describe('route helpers', () => {
   const s = state(a, orch('wc o2', 'p2'));
 
   it("paneRoute: an orchestrator's pane is its Home", () => {
-    assert.equal(paneRoute(s, 'p2'), '#/home/wc%20o2');
+    assert.equal(paneRoute(s, 'hl:wc o2'), '#/home/wc%20o2');
     assert.equal(paneRoute(s, 'w:1/2'), '#/pane/w%3A1%2F2');
     assert.equal(paneRoute(null, 'p1'), '#/pane/p1');
   });

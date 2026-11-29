@@ -46,8 +46,7 @@ func contractState() ClientState {
 			{PaneID: "p2", TabID: "t2", WorkspaceID: "w1", Cwd: "/home/u/repo"},
 			{PaneID: "p3", TabID: "t3", WorkspaceID: "w2", Agent: "claude", DisplayAgent: "Claude Code", AgentStatus: "done",
 				Cwd: "/home/u/repo-wt-feat"},
-			{PaneID: "p4", TabID: "t1", WorkspaceID: "w1", Agent: "claude", AgentStatus: "idle",
-				Cwd: "/home/u/.local/share/herdr-yoicks/orchestrators/personal"},
+			{PaneID: "p4", TabID: "t1", WorkspaceID: "w1", Agent: "claude", AgentStatus: "idle", Cwd: "/home/u/repo"},
 			{PaneID: "p5", TabID: "t4", WorkspaceID: "w3"},
 			{PaneID: "p6", TabID: "t3", WorkspaceID: "w2", Agent: "claude", AgentStatus: "blocked", Cwd: "/home/u/repo-wt-feat"},
 			{PaneID: "p7", TabID: "t2", WorkspaceID: "w1", Agent: "codex", Cwd: "/home/u/repo"}, // no status: unknown
@@ -65,22 +64,24 @@ func contractState() ClientState {
 		ws.Worktree = &wt
 		s.Workspaces[i] = &ws
 	}
+	// two Homes (clientState's): personal running (idle), its account's agents p1, p3 and p4; work stopped, none
 	account := "/home/u/.claude/projects"
-	defs := []OrchestratorDef{
-		{Name: "personal", Label: "Personal", Dir: "/home/u/.local/share/herdr-yoicks/orchestrators/personal"},
-		{Name: "work", Label: "", Dir: "/home/u/.local/share/herdr-yoicks/orchestrators/work"},
+	accounts := map[string]*string{"p1": &account, "p3": &account, "p4": &account}
+	view := func(status string, seq int64) *HeadlessView {
+		return &HeadlessView{Status: status, CompletionSeq: seq, Warnings: []HeadlessWarning{}, Models: []HeadlessModel{}}
 	}
-	views := findOrchestrators(s, defs, map[string]*string{"p1": &account, "p3": &account, "p4": &account})
-	return ClientState{State: s, Orchestrators: views, OrchestratorPaneID: views[0].PaneID, Purposes: map[string]string{"p3": "レビューの指摘を直す"}, Version: "0.1.0"}
+	views := []OrchestratorView{
+		{Name: "personal", Label: "Personal", PaneID: new("hl:personal"), Agents: agentsOfAccount(s, accounts, account), Headless: view("idle", 2), Todos: []TodoItem{}},
+		{Name: "work", Label: "", Agents: agentsOfAccount(s, accounts, "/home/u/.config/claude/work/projects"), Headless: view("stopped", 0), Todos: []TodoItem{}},
+	}
+	return ClientState{State: s, Orchestrators: views, Purposes: map[string]string{"p3": "レビューの指摘を直す"}, Version: "0.1.0"}
 }
 
 // withHeadless is state plus a running headless orchestrator, as clientState fills one in
 // from its runner (a state message of its own, so the web tests' state stays as it is).
 func withHeadless(state ClientState) ClientState {
 	const now = 1795478400000
-	def := OrchestratorDef{Name: "pilot", Label: "Pilot", Dir: "/home/u/.local/share/herdr-yoicks/orchestrators/pilot", Mode: "headless"}
-	v := findOrchestrators(state.State, []OrchestratorDef{def}, nil)[0]
-	v.PaneID, v.Agents = new("hl:pilot"), []string{"p1", "p3", "p4"}
+	v := OrchestratorView{Name: "pilot", Label: "Pilot", PaneID: new("hl:pilot"), Agents: []string{"p1", "p3", "p4"}}
 	v.Headless = &HeadlessView{Status: "blocked", CompletionSeq: 3, Pending: &HeadlessPending{ID: "1a2b3c4d", Questions: []AskQuestion{{
 		Question: "Which fruit?", Header: "Fruit", Options: []AskOption{{Label: "apple", Description: "red"}, {Label: "cherry"}}}}},
 		Usage: &HeadlessUsage{

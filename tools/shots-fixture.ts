@@ -14,7 +14,6 @@ import { quoteLine, type TimelineItem } from '../web/src/transcript.ts';
 export const T0 = Date.UTC(2026, 0, 15, 9, 0, 0);
 
 const repo = '/home/u/src/herdr-yoicks';
-const orch = '/home/u/.local/share/herdr-yoicks/orchestrators';
 
 type Agent = NonNullable<AppState['workspaces'][number]['tabs'][number]['panes'][number]['agent']>;
 const agent = (name: string, status: Agent['status'], extra: Partial<Agent> = {}): Agent => ({ name, displayName: name, status,
@@ -41,29 +40,28 @@ export const state: AppState = {
     { workspaceId: 'w2', label: 'herdr-yoicks-wt-image', cwd: `${repo}-wt-image`, worktree: wt(`${repo}-wt-image`, 'feat/image-paste', true), tabs: [
       { tabId: 't4', label: 'image', panes: [pane('p5', `${repo}-wt-image`, agent('claude', 'idle', { stateChangeSeq: 11, sinceUnixMs: T0 - 2 * 3_600_000 }))] },
     ] },
-    { workspaceId: 'w3', label: 'personal', cwd: `${orch}/personal`, worktree: null, tabs: [
-      { tabId: 't5', label: 'personal', panes: [pane('p4', `${orch}/personal`, agent('claude', 'working', { stateChangeSeq: 15, sinceUnixMs: T0 - 20_000 }))] },
-    ] },
     // an agent no Home's account lists (a PC's rail: Other)
     { workspaceId: 'w4', label: 'scratch', cwd: '/home/u/scratch', worktree: null, tabs: [
       { tabId: 't6', label: 'notes', panes: [pane('p6', '/home/u/scratch', agent('codex', 'idle', { stateChangeSeq: 9, sinceUnixMs: T0 - 3 * 3_600_000 }))] },
     ] },
   ],
   orchestrators: [
-    { name: 'personal', label: 'personal', paneId: 'p4', agents: ['p1', 'p2', 'p3', 'p4', 'p5'], mode: 'tui', headless: null, todos: [
+    { name: 'personal', label: 'personal', paneId: 'hl:personal', agents: ['p1', 'p2', 'p3', 'p5'], headless: {
+      status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, pending: null, usage: null, warnings: [] }, todos: [
       todo('a1b2c3', 'Merge PR #119 (the to-do list, bridge side) once its CI is green and the screens look right on the phone', { agent: 'review', url: 'https://example.com/pull/119' }),
       todo('d4e5f6', 'Rotate the ntfy token on the PC', { due: at(0, 8) }),
       todo('0a0b0c', 'Delete ~/backup.tgz', { due: at(1, 9) }),
     ] },
-    { name: 'work', label: 'work', paneId: 'hl:work', agents: [], mode: 'headless', todos: [todo('1a2b3c', 'Approve the deploy of #123 at the PC')], headless: {
+    { name: 'work', label: 'work', paneId: 'hl:work', agents: [], todos: [todo('1a2b3c', 'Approve the deploy of #123 at the PC')], headless: {
       status: 'blocked', completionSeq: 4, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null,
       pending: { id: 'q1', questions: [{ question: 'Which PR should go first?', header: 'Order', multiSelect: false,
         options: [{ label: '#112', description: 'the toast scrollbar fix' }, { label: 'PR3', description: 'the agents list' }] }] },
       usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, fable: null, contextPct: 23, at: T0 - 60_000 },
-      warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: ['clear', 'tui'] }] } },
-    { name: 'side', label: 'side', paneId: null, agents: null, mode: 'tui', headless: null, todos: [todo('4d5e6f', "Run /login in side's pane")] },
+      warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }] } },
+    { name: 'side', label: 'side', paneId: null, agents: [], headless: {
+      status: 'stopped', completionSeq: 0, model: '', activeModel: '', models: [], compact: null, pending: null, usage: null, warnings: [] },
+      todos: [todo('4d5e6f', "Run /login in side's pane")] },
   ],
-  orchestratorPaneId: 'p4',
   claudeCheck: { at: T0 - 3_600_000, version: '2.1.322', ok: true, failed: [] },
   // the workers' (p3, an agent the user runs, has none: its name shows)
   purposes: { p1: 'Review PR #119 before it merges', p2: 'Find why the sidebar test flakes on CI and fix it for good', p5: 'Paste images into the Home chat' },
@@ -83,7 +81,7 @@ const ago = (min: number, it: Item): Item => ({ ...it, ts: T0 - min * 60_000 });
 const PRS_OPEN = 'Started **flaky-test**. Two PRs are open:\n- #108 the token screen\n- #109 the toasts\n\nBoth have green CI.';
 /** By pane id; a pane without one has no transcript (its terminal shows). */
 export const transcripts: Record<string, Item[]> = {
-  p4: [
+  'hl:personal': [
     ago(1500, user('Review the open PRs, and start a worker on the flaky test in herdr-yoicks.')),
     ago(1499, said("I'll look at the open PRs first, then start **flaky-test** in `herdr-yoicks`.")),
     ago(1498, user('[yoicks] started flaky-test (pane p2): the first task was sent')),

@@ -10,7 +10,7 @@ import { useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttri
 import { dashboardCards, shownStatus, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
 import { focusInHerdr, go, showAgent } from '../nav.ts';
-import { findPane, store, subscribe } from '../store.ts';
+import { store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { agentQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView } from '../types.ts';
@@ -52,15 +52,15 @@ export function CardWhere({ card }: { card: DashboardCard }) {
  *  displayName, which can be a richer label. */
 const agentKind = ({ pane }: DashboardCard): string => pane.agent?.name || pane.agent?.displayName || 'agent';
 
-/** The agents a list or a Home shows, most recent status change first: never the orchestrators,
- *  and for an orchestrator (`scope`) only its account's agents — all of them when that isn't known. */
+/** The agents a list or a Home shows, most recent status change first: for an orchestrator (`scope`)
+ *  only its account's agents. */
 export function agentCards(state: AppState | null, scope?: OrchestratorView): DashboardCard[] {
-  return dashboardCards(state?.workspaces ?? [], (state?.orchestrators ?? []).map((o) => o.paneId), scope?.agents ?? null, state?.purposes);
+  return dashboardCards(state?.workspaces ?? [], scope?.agents ?? null, state?.purposes);
 }
 
-/** An orchestrator's name: its configured label, else its workspace label. */
+/** An orchestrator's name: its configured label, else its name. */
 export function orchestratorLabel(o: OrchestratorView | undefined): string {
-  return o?.label || (o?.paneId ? findPane(o.paneId)?.ws.label : '') || o?.name || 'Home';
+  return o?.label || o?.name || 'Home';
 }
 
 export function relativeTime(ms: number): string {

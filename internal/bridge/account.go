@@ -181,7 +181,7 @@ func newPaneAccountCache(lookup func(paneID string) (string, error), onChange fu
 	}
 }
 
-// Accounts is a copy of the pane → account map (nil: couldn't tell), for findOrchestrators.
+// Accounts is a copy of the pane → account map (nil: couldn't tell), for the Homes' agents (clientState).
 func (c *PaneAccountCache) Accounts() map[string]*string {
 	c.mu.Lock()
 	defer c.mu.Unlock()

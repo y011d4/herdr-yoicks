@@ -7,7 +7,7 @@ package bridge
 // wait is edge, agent.wait level), and a change to done, idle or blocked comes back to it as a
 // `[yoicks] <worker>: <from> → <to>` message.
 //
-// The listener is its own, on 127.0.0.1:0, opened only with a headless entry. Each
+// The listener is its own, on 127.0.0.1:0, opened at the bridge's start. Each
 // orchestrator has its own bearer (in its mcp.json, 0600), which picks its server; any other
 // request is a 401.
 

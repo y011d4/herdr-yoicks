@@ -1,11 +1,9 @@
 package bridge
 
-// Headless orchestrators (config orchestrators[].mode "headless"):
-// the bridge runs the orchestrator itself, as `claude -p` over stream-json, instead of an
-// agent in a herdr pane. One headlessRunner per such entry: start (the billing checks and
-// the orphan scan first), send, interrupt, stop, clear, restarts after a crash, and the
-// bridge's shutdown. What the stream says is headless_state.go's. Nothing here runs
-// without a headless entry.
+// Orchestrators (config orchestrators): the bridge runs each itself, as `claude -p` over
+// stream-json. One headlessRunner per entry: start (the billing checks and the orphan scan
+// first), send, interrupt, stop, clear, restarts after a crash, and the bridge's shutdown.
+// What the stream says is headless_state.go's.
 //
 // The child's argv carries --mcp-config <state>/headless/<name>.mcp.json, which only the
 // bridge writes: the marker that tells its own (orphaned) child from a `claude --resume`
@@ -189,17 +187,6 @@ func claudeProcs() []procArgs {
 		}
 	}
 	return out
-}
-
-// markedHeadlessChild is the pid of a claude carrying the marker of orchestrator name (its
-// headless child, from this bridge or an earlier one), 0 for none. Linux only.
-func markedHeadlessChild(stateDir, name string) int {
-	for _, p := range claudeProcs() {
-		if hasMarker(p.argv, headlessPath(stateDir, name, ".mcp.json")) {
-			return p.pid
-		}
-	}
-	return 0
 }
 
 func headlessPath(stateDir, name, ext string) string {
@@ -541,7 +528,7 @@ func (r *headlessRunner) syncCheckLocked() bool {
 	c, changed := r.model.check, false
 	i := slices.IndexFunc(r.warnings, func(w HeadlessWarning) bool { return w.Kind == "canary" })
 	if c != nil && !c.OK {
-		msg := "the last Claude Code check " + c.describe() + ": headless may not work; back to the TUI until a check passes"
+		msg := "the last Claude Code check " + c.describe() + ": the Homes may not work until a check passes"
 		if changed = i < 0 || r.warnings[i].Message != msg; changed {
 			r.warn("canary", msg)
 		}
@@ -632,9 +619,9 @@ func (r *headlessRunner) start(resume bool) error {
 	if r.rpc != nil {
 		// best-effort: herdr down must not keep the orchestrator from coming back
 		if pane, err := agentInDir(r.rpc, r.def.Dir); err != nil {
-			r.log("could not check for a TUI agent in %s: %s", r.def.Dir, err)
-		} else if pane != "" {
-			return &LifecycleError{Status: 409, Code: "already_running", Message: fmt.Sprintf("a TUI agent runs in its dir (pane %s)", pane)}
+			r.log("could not check for an agent in %s: %s", r.def.Dir, err)
+		} else if pane != "" { // a claude the user runs there by hand, on its session or not
+			return &LifecycleError{Status: 409, Code: "already_running", Message: fmt.Sprintf("an agent runs in its dir (pane %s): end it first", pane)}
 		}
 	}
 	mcpConfig := headlessPath(r.stateDir, r.def.Name, ".mcp.json")

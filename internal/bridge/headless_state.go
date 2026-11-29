@@ -33,10 +33,8 @@ var knownEvents = map[string][]string{
 
 // warningActions is what the Home offers for each kind of warning (none for the rest).
 var warningActions = map[string][]string{
-	"silent": {"interrupt", "clear"}, "permission_route": {"interrupt"}, "stream_broken": {"clear", "tui"},
-	"restart_limit": {"clear", "tui"}, "panic": {"clear", "tui"}, "init": {"tui"}, "billing": {"tui"}, "env": {"tui"},
-	"auth": {"tui"}, "version": {"tui"}, "start": {"tui"}, "question_route": {"interrupt"},
-	"mcp_call": {"clear"}, "canary": {"tui"},
+	"silent": {"interrupt", "clear"}, "permission_route": {"interrupt"}, "stream_broken": {"clear"},
+	"restart_limit": {"clear"}, "panic": {"clear"}, "question_route": {"interrupt"}, "mcp_call": {"clear"},
 }
 
 // hlModel is what a headless child's stream has said so far.

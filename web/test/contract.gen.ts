@@ -52,8 +52,8 @@ export const state: AppState = {
       {
        "paneId": "p4",
        "focused": false,
-       "cwd": "/home/u/.local/share/herdr-yoicks/orchestrators/personal",
-       "launchCwd": "/home/u/.local/share/herdr-yoicks/orchestrators/personal",
+       "cwd": "/home/u/repo",
+       "launchCwd": "/home/u/repo",
        "title": null,
        "agent": {
         "name": "claude",
@@ -179,27 +179,44 @@ export const state: AppState = {
   {
    "name": "personal",
    "label": "Personal",
-   "paneId": "p4",
+   "paneId": "hl:personal",
    "agents": [
     "p1",
     "p3",
     "p4"
    ],
-   "mode": "tui",
-   "headless": null,
+   "headless": {
+    "status": "idle",
+    "completionSeq": 2,
+    "pending": null,
+    "usage": null,
+    "warnings": [],
+    "model": "",
+    "activeModel": "",
+    "models": [],
+    "compact": null
+   },
    "todos": []
   },
   {
    "name": "work",
    "label": "",
    "paneId": null,
-   "agents": null,
-   "mode": "tui",
-   "headless": null,
+   "agents": [],
+   "headless": {
+    "status": "stopped",
+    "completionSeq": 0,
+    "pending": null,
+    "usage": null,
+    "warnings": [],
+    "model": "",
+    "activeModel": "",
+    "models": [],
+    "compact": null
+   },
    "todos": []
   }
  ],
- "orchestratorPaneId": "p4",
  "claudeCheck": null,
  "purposes": {
   "p3": "レビューの指摘を直す"
@@ -258,8 +275,8 @@ export const messages: WsMessage[] = [
         {
          "paneId": "p4",
          "focused": false,
-         "cwd": "/home/u/.local/share/herdr-yoicks/orchestrators/personal",
-         "launchCwd": "/home/u/.local/share/herdr-yoicks/orchestrators/personal",
+         "cwd": "/home/u/repo",
+         "launchCwd": "/home/u/repo",
          "title": null,
          "agent": {
           "name": "claude",
@@ -385,27 +402,44 @@ export const messages: WsMessage[] = [
     {
      "name": "personal",
      "label": "Personal",
-     "paneId": "p4",
+     "paneId": "hl:personal",
      "agents": [
       "p1",
       "p3",
       "p4"
      ],
-     "mode": "tui",
-     "headless": null,
+     "headless": {
+      "status": "idle",
+      "completionSeq": 2,
+      "pending": null,
+      "usage": null,
+      "warnings": [],
+      "model": "",
+      "activeModel": "",
+      "models": [],
+      "compact": null
+     },
      "todos": []
     },
     {
      "name": "work",
      "label": "",
      "paneId": null,
-     "agents": null,
-     "mode": "tui",
-     "headless": null,
+     "agents": [],
+     "headless": {
+      "status": "stopped",
+      "completionSeq": 0,
+      "pending": null,
+      "usage": null,
+      "warnings": [],
+      "model": "",
+      "activeModel": "",
+      "models": [],
+      "compact": null
+     },
      "todos": []
     }
    ],
-   "orchestratorPaneId": "p4",
    "claudeCheck": null,
    "purposes": {
     "p3": "レビューの指摘を直す"
@@ -463,8 +497,8 @@ export const messages: WsMessage[] = [
         {
          "paneId": "p4",
          "focused": false,
-         "cwd": "/home/u/.local/share/herdr-yoicks/orchestrators/personal",
-         "launchCwd": "/home/u/.local/share/herdr-yoicks/orchestrators/personal",
+         "cwd": "/home/u/repo",
+         "launchCwd": "/home/u/repo",
          "title": null,
          "agent": {
           "name": "claude",
@@ -590,23 +624,41 @@ export const messages: WsMessage[] = [
     {
      "name": "personal",
      "label": "Personal",
-     "paneId": "p4",
+     "paneId": "hl:personal",
      "agents": [
       "p1",
       "p3",
       "p4"
      ],
-     "mode": "tui",
-     "headless": null,
+     "headless": {
+      "status": "idle",
+      "completionSeq": 2,
+      "pending": null,
+      "usage": null,
+      "warnings": [],
+      "model": "",
+      "activeModel": "",
+      "models": [],
+      "compact": null
+     },
      "todos": []
     },
     {
      "name": "work",
      "label": "",
      "paneId": null,
-     "agents": null,
-     "mode": "tui",
-     "headless": null,
+     "agents": [],
+     "headless": {
+      "status": "stopped",
+      "completionSeq": 0,
+      "pending": null,
+      "usage": null,
+      "warnings": [],
+      "model": "",
+      "activeModel": "",
+      "models": [],
+      "compact": null
+     },
      "todos": []
     },
     {
@@ -618,7 +670,6 @@ export const messages: WsMessage[] = [
       "p3",
       "p4"
      ],
-     "mode": "headless",
      "headless": {
       "status": "blocked",
       "completionSeq": 3,
@@ -715,7 +766,6 @@ export const messages: WsMessage[] = [
      ]
     }
    ],
-   "orchestratorPaneId": "p4",
    "claudeCheck": {
     "at": 1795478400000,
     "version": "2.1.330",

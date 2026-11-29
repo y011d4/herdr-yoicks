@@ -230,7 +230,7 @@ function previewEnv(p: Preview): NodeJS.ProcessEnv {
   delete e.HERDR_BIN_PATH;
   delete e.YOICKS_WEB_DIR;
   delete e.YOICKS_CLAUDE_BIN;
-  // a headless orchestrator gets no yoicks tools, only its questions (as wc-o1/wc-o2 get no tasks)
+  // an orchestrator gets no yoicks tools here, only its questions
   e.YOICKS_HEADLESS_NO_TOOLS = '1';
   if (p.fakeClaude) e.YOICKS_CLAUDE_BIN = p.fakeClaude;
   Object.assign(e, { HERDR_PLUGIN_STATE_DIR: path.join(previewDir(p.port), 'state'), HERDR_PLUGIN_CONFIG_DIR: path.join(previewDir(p.port), 'config'),
@@ -283,14 +283,14 @@ function checkAccount(pane: string, name: string, account: string): void {
 /** The real claude on PATH, which the fake execs for wc-h2. */
 const realClaude = (): string => spawnSync('sh', ['-c', 'command -v claude'], { encoding: 'utf8' }).stdout.trim();
 
-// wc-h1 runs the fake claude, unverified version and all (H6); wc-h2 the real one, in the pinned account. On the private
-// herdr (`priv`) wc-o1 and wc-o2 get the account its panes run under (its HOME's: `herdr start` drops CLAUDE_CONFIG_DIR),
-// so their Homes list the run's agents as a Home lists its own; they never start there (Tier 2 runs on the desktop's herdr)
+// wc-h1 runs the fake claude, unverified version and all (H6); wc-h2 the real one, in the pinned account. wc-o1 and wc-o2
+// never start: their stopped Homes are the screens the checks sit on, each listing its account's agents. On the private
+// herdr (`priv`) that is the account its panes run under (its HOME's: `herdr start` drops CLAUDE_CONFIG_DIR), else Tier 2's
 const orchConfig = (account: string | null, fake: string | null, priv = false) => js({ orchestrators: [
   ...['wc-o1', 'wc-o2'].map((name) => ({ name, label: name.toUpperCase(),
     ...(priv ? { env: { CLAUDE_CONFIG_DIR: path.join(PRIV, '.claude') } } : account ? { env: { CLAUDE_CONFIG_DIR: account } } : {}) })),
-  ...(fake ? [{ name: 'wc-h1', label: 'WC-H1', mode: 'headless', env: { CLAUDE_CONFIG_DIR: path.join(E2E_ROOT, 'fake-claude'), FAKECLAUDE_VERSION: '0.0.0-e2e' } }] : []),
-  ...(fake && account !== null ? [{ name: 'wc-h2', label: 'WC-H2', mode: 'headless', env: { ...(account ? { CLAUDE_CONFIG_DIR: account } : {}), FAKECLAUDE_REAL: realClaude() } }] : []),
+  ...(fake ? [{ name: 'wc-h1', label: 'WC-H1', env: { CLAUDE_CONFIG_DIR: path.join(E2E_ROOT, 'fake-claude'), FAKECLAUDE_VERSION: '0.0.0-e2e' } }] : []),
+  ...(fake && account !== null ? [{ name: 'wc-h2', label: 'WC-H2', env: { ...(account ? { CLAUDE_CONFIG_DIR: account } : {}), FAKECLAUDE_REAL: realClaude() } }] : []),
 ] });
 
 async function previewCmd(sub: string, o: Record<string, any>): Promise<number> {
@@ -516,7 +516,7 @@ class Page {
     const u = new URL(p.request.url);
     try {
       const id = u.pathname.match(/^\/api\/(?:panes|agents)\/([^/]+)/)?.[1];
-      if (p.request.method !== 'GET' && !/^\/api\/orchestrators\/(?:wc-o[12]\/start|wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|todos\/[0-9a-f]{6}))$/.test(u.pathname)) {
+      if (p.request.method !== 'GET' && !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|todos\/[0-9a-f]{6}))$/.test(u.pathname)) {
         if (!id) throw new Error(`REFUSED ${p.request.method} ${u.pathname}`);
         guard(this.c.rec, decodeURIComponent(id));
       }
@@ -673,7 +673,7 @@ function paneConfigDir(pane: string): string | null {
 async function setup(c: Ctx, needs: Set<string>): Promise<void> {
   let account = '';
   const fake = c.preview?.fakeClaude ?? null;
-  if (needs.has('claude') || needs.has('orch') || needs.has('hl2')) {
+  if (needs.has('claude') || needs.has('hl2')) {
     account = pinnedAccount();
     // preview start gives the orchestrators that account as env; a preview from before the .envrc has none
     let cfg = '';
@@ -740,26 +740,6 @@ async function setup(c: Ctx, needs: Set<string>): Promise<void> {
     // it gets its account from .envrc via direnv in its dir (POST /api/agents takes no env)
     checkAccount(out.paneId, 'wc-claude', account);
   }
-  // wc-o1 starts later (startOrchs), so the items before it (P8) see no orchestrator running
-}
-
-/** Starts wc-o1 once, when the first item that needs it begins (P8-T2 starts wc-o2 from the list's Start button). */
-async function startOrchs(c: Ctx): Promise<void> {
-  if (!c.rec.names.o1) await startOrch(c, 'wc-o1');
-}
-
-async function startOrch(c: Ctx, name: string): Promise<string> {
-  const out = await api(c, 'POST', `/api/orchestrators/${name}/start`);
-  recordPane(c, out.paneId, name.slice(3));
-  await agentReady(c, out.paneId, 60_000);
-  checkAccount(out.paneId, name, pinnedAccount());
-  return out.paneId;
-}
-
-function recordPane(c: Ctx, pane: string, name: string): void {
-  const p = herdr(['pane', 'get', pane]).pane;
-  record(c.rec, { pane, tab: p.tab_id, workspace: p.workspace_id }, name);
-  guard(c.rec, pane);
 }
 
 // ── page probes ──────────────────────────────────────────────────────────────
@@ -779,8 +759,8 @@ const swState = (ms: number) => `Promise.race([navigator.serviceWorker.ready.the
 const cachesJs = `(async () => { const ks = await caches.keys(); const urls = ks.length ? (await (await caches.open(ks[0])).keys()).map((r) => r.url) : []; return { ks, urls }; })()`;
 const notifsJs = `navigator.serviceWorker.ready.then((r) => r.getNotifications()).then((ns) => ns.map((n) => n.tag))`;
 
-/** The screen the checks start from and come back to: wc-o2's Home, stopped through Tier 1 (Tier 2's P8-T2 starts it,
- *  next to last). Its status bar's agents popover lists its account's agents: the run's (one account, as theirs). */
+/** The screen the checks start from and come back to: wc-o2's Home, never started. Its status bar's agents popover lists
+ *  its account's agents: the run's (one account, as theirs). */
 const BASE = '#/home/wc-o2';
 const AGENTS_BTN = `document.querySelector('#home-status [data-action="agents"]')`;
 const POPOVER = `document.querySelector('[data-agents-list]')`;
@@ -811,9 +791,8 @@ async function loadApp(c: Ctx, hash = BASE): Promise<void> {
 }
 
 const expectedCards = (st: any, scopeName?: string): number => {
-  const orch = st.orchestrators.map((o: any) => o.paneId);
   const scope = scopeName ? st.orchestrators.find((o: any) => o.name === scopeName)?.agents ?? null : null;
-  return allPanes(st).filter((p) => p.agent && !orch.includes(p.paneId) && (!scope || scope.includes(p.paneId))).length;
+  return allPanes(st).filter((p) => p.agent && (!scope || scope.includes(p.paneId))).length;
 };
 
 // ── Tier 1 items ─────────────────────────────────────────────────────────────
@@ -1936,13 +1915,13 @@ async function h1(c: Ctx) {
     "wc-h1's stopped Home: Start -> idle within 5s (/api/state), then its running Home with an empty chat (a fresh session)");
 }
 
-/** H6: the version it runs isn't the verified one: a warning line that offers the way back to the TUI. */
+/** H6: the version it runs isn't the verified one: a warning line, which offers nothing to do. */
 async function h6(c: Ctx) {
   const { pg } = c;
   await hlHome(c, 'wc-h1');
   const row = `document.querySelector('.home-warning[data-kind="version"]')`;
-  const r = await pg.until(`${row}?.textContent.includes('0.0.0-e2e') && !!${row}.querySelector('[data-action="tui"]')`, 3000);
-  result(c, !r.timeout, 'H6', `warning=${ms(r)}`, "Claude Code 0.0.0-e2e: a version warning line on wc-h1's Home within 3s, with 'Back to TUI'");
+  const r = await pg.until(`${row}?.textContent.includes('0.0.0-e2e') && !${row}.querySelector('button')`, 3000);
+  result(c, !r.timeout, 'H6', `warning=${ms(r)}`, "Claude Code 0.0.0-e2e: a version warning line on wc-h1's Home within 3s, with no button");
 }
 
 /** H2: a message from the Home: working, then done (finishing on another screen), its reply in the chat; seen there, idle. */
@@ -2013,24 +1992,16 @@ async function h5(c: Ctx) {
     "two messages sent during 'slow 2': both user items and both replies, in order, within 10s; two user bubbles in that order on the Home");
 }
 
-/** H8: lines it can't read: a stream_broken warning with the way back to the TUI, which opens in a dialog. */
+/** H8: lines it can't read: a stream_broken warning, which offers Clear (a fresh session) and nothing else. */
 async function h8(c: Ctx) {
   const { pg } = c;
   await hlHome(c, 'wc-h1');
   await compose(c, 'garbage 3');
   const row = `document.querySelector('.home-warning[data-kind="stream_broken"]')`;
-  const warn = await pg.until(`!!${row}?.querySelector('[data-action="tui"]')`, 5000);
-  let steps = { v: false, timeout: true, ms: 0 };
-  let closed = { v: false, timeout: true, ms: 0 };
-  if (!warn.timeout) {
-    await pg.tapEl(`${row}.querySelector('[data-action="tui"]')`);
-    steps = await pg.until(`(document.querySelector('#modal-root .tui-steps')?.textContent ?? '').includes('"wc-h1"')`, 2000);
-    // closed again, or its backdrop takes the next item's taps on this Home
-    if (!steps.timeout) await pg.tapEl(`document.getElementById('tui-close')`);
-    closed = await pg.until(`!document.querySelector('.tui-steps')`, 2000);
-  }
-  result(c, !warn.timeout && !steps.timeout && !closed.timeout, 'H8', `warning=${ms(warn)},steps=${ms(steps)},closed=${ms(closed)}`,
-    "'garbage 3': a stream_broken warning line within 5s; its 'Back to TUI' shows the steps naming wc-h1 in a dialog, which Close closes");
+  const warn = await pg.until(`!!${row}?.querySelector('[data-action="clear"]')`, 5000);
+  const actions: string[] = warn.timeout ? [] : await pg.ev(`[...${row}.querySelectorAll('button')].map((b) => b.dataset.action)`);
+  result(c, !warn.timeout && js(actions) === js(['clear']), 'H8', `warning=${ms(warn)},actions=${actions.join('+')}`,
+    "'garbage 3': a stream_broken warning line within 5s, offering Clear alone");
 }
 
 /** H9: the to-do menu on a phone. Snooze… on one item and its first preset (in 1 hour): a PATCH with a due an hour ahead,
@@ -2186,7 +2157,7 @@ async function ht2(c: Ctx) {
     "wc-h2 (haiku): 'OK' answered; the question answered from the panel; a message sent while it works (still working 1s later), then ■: its user bubble and the reply MID; Clear empties the chat on a new session");
 }
 
-// ── Tier 2 items (real Claude in wc-claude; wc-o1/wc-o2 are only started, cleared, stopped) ──
+// ── Tier 2 items (real Claude in wc-claude, and the real headless wc-h2) ──
 
 async function sendPrompt(c: Ctx, pane: string, text: string) {
   guard(c.rec, pane);
@@ -2326,49 +2297,6 @@ async function p10t2(c: Ctx) {
   await pg.goto(BASE);
 }
 
-/** Clears an orchestrator from its Home. stayed: #/home/<name> held from the clear request through 8s and
- *  through the wait for the replacement (ready, in the pinned account), however long that took. */
-/** Clears an orchestrator through the API, or (viaHome) with its Home's ⋮, Clear and the confirm. */
-async function clearOrch(c: Ctx, name: string, viaHome = false): Promise<{ fresh: string; stayed: boolean }> {
-  const old = c.rec.names[name.slice(3)];
-  guard(c.rec, old);
-  const hash = `#/home/${name}`;
-  const t0 = Date.now();
-  let waiting = true;
-  const watch = (async () => {
-    while (waiting || Date.now() - t0 < 8000) { if ((await c.pg.hash()) !== hash) return false; await sleep(200); }
-    return true;
-  })().catch(() => false);
-  try {
-    let fresh: string;
-    if (viaHome) {
-      const btn = `document.getElementById('btn-home-menu')`;
-      const at = await c.pg.at(btn);
-      await c.pg.uncovered(btn, at); // toasts (P15-T2's "Renamed") sit right below the topbar, over the status bar
-      await c.pg.tap(at.x, at.y);
-      if ((await c.pg.until(`!!document.getElementById('hm-clear')`, 3000)).timeout) throw new Error(`${name}: no menu after the Home's ⋮`);
-      await c.pg.tapEl(`document.getElementById('hm-clear')`);
-      if ((await c.pg.until(`!!document.getElementById('cf-ok')`, 3000)).timeout) throw new Error(`${name}: no confirm after the Home's Clear`);
-      await c.pg.tapEl(`document.getElementById('cf-ok')`);
-      // the page's POST (through guardRequest) answers with the replacement, which the State then names
-      const up = await waitFn(async () => {
-        const p = (await api(c, 'GET', '/api/state')).orchestrators.find((o: any) => o.name === name)?.paneId;
-        return p && p !== old ? p as string : undefined;
-      }, 60_000, 300);
-      if (up.timeout || !up.v) throw new Error(`${name}: no replacement after the Home's Clear`);
-      fresh = up.v;
-    } else {
-      fresh = (await api(c, 'POST', `/api/agents/${enc(old)}/clear`)).paneId;
-    }
-    recordPane(c, fresh, name.slice(3));
-    // the replacement is a new Claude: it must come up in the pinned account too
-    await agentReady(c, fresh, 60_000);
-    checkAccount(fresh, name, pinnedAccount());
-    waiting = false;
-    return { fresh, stayed: await watch };
-  } finally { waiting = false; }
-}
-
 async function p15t2(c: Ctx) {
   const { pg } = c;
   const cl = c.rec.names.claude;
@@ -2391,103 +2319,9 @@ async function p15t2(c: Ctx) {
   ]);
   const ok = pg.resps.find((x) => x.t >= tr && x.url.endsWith(`/api/panes/${enc(cl)}/rename`))?.status;
   const r = { timeout: toast.timeout || named.timeout || ok !== 200, ms: Date.now() - tr };
-  await pg.goto('#/home/wc-o1');
-  // a Home has no pane ⋮ in its topbar: Settings there, Clear and Stop in its status bar's ⋮
-  const bar = await pg.until(`!!document.getElementById('btn-home-menu')
-    && !!document.getElementById('btn-settings') && !document.getElementById('btn-agent-menu')`, 5000);
-  const t0 = Date.now();
-  const { fresh, stayed } = await clearOrch(c, 'wc-o1', true);
-  const now = (await api(c, 'GET', '/api/state')).orchestrators.find((o: any) => o.name === 'wc-o1')?.paneId;
-  const watched = pg.wsSent.some((f) => f.t >= t0 && f.payload.includes(js(fresh)));
-  result(c, !r.timeout && !bar.timeout && stayed && now === fresh && watched, 'P15-T2',
-    `renamePost=${ok},toast=${ms(toast)},herdrName=${ms(named)},homeButtons=${!bar.timeout},stayedHome8s=${stayed},replaced=${now === fresh},followed=${watched}`,
-    "UI rename: POST ok, a 'Renamed' toast and herdr's agent name wc-renamed within 3s; wc-o1's Home has Settings and its status bar's ⋮ (Clear, Stop), no pane ⋮; its Clear keeps #/home/wc-o1 and follows the new pane");
-}
-
-async function p8t2(c: Ctx) {
-  const { pg } = c;
-  const running = async (name: string): Promise<string | undefined> =>
-    (await api(c, 'GET', '/api/state')).orchestrators.find((o: any) => o.name === name)?.paneId;
-  if (!(await running('wc-o1'))) await startOrch(c, 'wc-o1');
-  // wc-o2 starts from its stopped Home's Start button (a retry may find it running: stopped first)
-  const old2 = await running('wc-o2');
-  if (old2) {
-    recordPane(c, old2, 'o2');
-    await api(c, 'DELETE', `/api/panes/${enc(old2)}`);
-    if ((await waitFn(async () => !(await running('wc-o2')), 10_000, 300)).timeout) throw env('wc-o2 still running');
-  }
-  // wc-o1's Home: the switcher lists both, wc-o2 dimmed; tapping it opens wc-o2's stopped Home
-  await pg.goto('#/home/wc-o1');
-  const dim = `document.querySelector('.home-switch-btn[data-stopped][data-orch="wc-o2"]')`;
-  const all = (await api(c, 'GET', '/api/state')).orchestrators.length; // wc-o1, wc-o2 and a wc-h
-  const sw = await pg.until(`document.querySelectorAll('.home-switch-btn').length === ${all} && !!${dim}`, 5000);
-  if (!sw.timeout) {
-    const at = await pg.at(dim);
-    await pg.uncovered(dim, at);
-    await pg.tap(at.x, at.y);
-  } else await pg.goto('#/home/wc-o2');
-  const stopped = await stoppedHome(c, 'wc-o2', 3000);
-  const btn = `document.getElementById('btn-home-start')`;
-  const at = await pg.at(btn);
-  await pg.uncovered(btn, at);
-  // the busy button is recorded in the page as it happens: the push of wc-o2 running replaces the stopped Home
-  // before a poll from here would see it
-  await pg.ev(`(() => { window.__wcBusy = 0; window.__wcBusyMo?.disconnect(); const t0 = performance.now();
-    window.__wcBusyMo = new MutationObserver(() => { const b = ${btn};
-      if (!window.__wcBusy && b && b.disabled && b.textContent === 'Starting\\u2026') window.__wcBusy = Math.max(1, Math.round(performance.now() - t0)); });
-    window.__wcBusyMo.observe(document.body, { subtree: true, childList: true, characterData: true, attributes: true }); })()`);
-  const tb = Date.now();
-  await pg.tap(at.x, at.y);
-  const seen = await pg.until('window.__wcBusy', 1000);
-  await pg.ev('window.__wcBusyMo.disconnect()');
-  const busy = { timeout: seen.timeout || seen.v > 1000, ms: seen.v };
-  const up = await waitFn(() => running('wc-o2'), 60_000, 200);
-  if (up.timeout) {
-    const post = pg.resps.find((x) => x.t >= tb && x.url.endsWith('/api/orchestrators/wc-o2/start'))?.status ?? 'none';
-    const toasts = await pg.ev(`[...document.querySelectorAll('.toast')].map((t) => t.textContent).join(' | ')`);
-    throw env(`wc-o2 not running 60s after its Start button (busy=${!busy.timeout}, POST ${post}, toasts: ${toasts || 'none'})`);
-  }
-  recordPane(c, up.v!, 'o2');
-  const live = await pg.until(`location.hash === '#/home/wc-o2' && !!document.querySelector('#screen-pane.screen-home') && !document.getElementById('screen-home-stopped')`, 3000);
-  await agentReady(c, up.v!, 60_000);
-  checkAccount(up.v!, 'wc-o2', pinnedAccount());
-  const st = await api(c, 'GET', '/api/state');
-  const first = st.orchestrators.filter((o: any) => o.paneId)[0]?.name;
-  await pg.ev(`localStorage.removeItem('herdr_home')`);
-  await pg.load(`${c.base}/`);
-  const home = await pg.until(`location.hash === ${js(`#/home/${enc(first)}`)}`, 3000);
-  // clearing wc-o1 with its Home's Clear holds the running Home through the gap (no stopped Home flashes) and follows
-  await pg.goto('#/home/wc-o1');
-  await pg.ev(`(() => { window.__wcStopped = false; window.__wcStoppedMo?.disconnect();
-    window.__wcStoppedMo = new MutationObserver(() => { if (document.getElementById('screen-home-stopped')) window.__wcStopped = true; });
-    window.__wcStoppedMo.observe(document.body, { subtree: true, childList: true }); })()`);
-  const t0 = Date.now();
-  const { fresh, stayed } = await clearOrch(c, 'wc-o1', true);
-  const flashed = await pg.ev('(() => { window.__wcStoppedMo.disconnect(); return window.__wcStopped; })()');
-  const followed = pg.wsSent.some((f) => f.t >= t0 && f.payload.includes(js(fresh)));
-  // stopping wc-o2 with its Home's Stop leaves its Home, stopped (Start), without a toast or a trip to the list
-  await pg.goto('#/home/wc-o2');
-  await sleep(1000);
-  const o2 = c.rec.names.o2;
-  guard(c.rec, o2);
-  const menuBtn = `document.getElementById('btn-home-menu')`; // its ⋮, then Stop
-  const sat = await pg.at(menuBtn);
-  await pg.uncovered(menuBtn, sat);
-  await pg.tap(sat.x, sat.y);
-  if ((await pg.until(`!!document.getElementById('hm-stop')`, 3000)).timeout) throw new Error('no menu after the Home\'s ⋮');
-  await pg.tapEl(`document.getElementById('hm-stop')`);
-  if ((await pg.until(`!!document.getElementById('cf-ok')`, 3000)).timeout) throw new Error('no confirm after the Home\'s Stop');
-  const ts = Date.now();
-  await pg.tapEl(`document.getElementById('cf-ok')`);
-  const after = await stoppedHome(c, 'wc-o2', 10_000);
-  const tStopped = Date.now() - ts;
-  const noToast = !(await pg.ev(`[...document.querySelectorAll('.toast')].some((t) => /Orchestrator stopped/.test(t.textContent))`));
-  result(c, !sw.timeout && stopped.ok && !busy.timeout && !live.timeout && !home.timeout && stayed && !flashed && followed && after.ok && noToast,
-    'P8-T2', `switcher=${!sw.timeout},stoppedHome=${stopped.s},startButton=${busy.timeout ? 'not-busy' : `Starting…:${busy.ms}ms`},running=${up.ms}ms,` +
-      `liveHome=${ms(live)},home=${ms(home)}(${first}),clearStayed=${stayed},stoppedFlash=${flashed},followed=${followed},stop=${after.s}(${tStopped}ms),noToast=${noToast}`,
-    "wc-o1's Home lists wc-o2 dimmed; its tap opens wc-o2's stopped Home (status bar = its account's agents); Start shows 'Starting…' within 1s, " +
-      "then the running Home within 3s of it running; / -> the first running Home within 3s; wc-o1's Clear keeps its running Home (no stopped flash) and follows; " +
-      "wc-o2's Stop leaves its stopped Home (Start) within 10s, no toast");
+  result(c, !r.timeout, 'P15-T2', `renamePost=${ok},toast=${ms(toast)},herdrName=${ms(named)}`,
+    "UI rename: POST ok, a 'Renamed' toast and herdr's agent name wc-renamed within 3s");
+  await pg.goto(BASE);
 }
 
 // ── runner ───────────────────────────────────────────────────────────────────
@@ -2533,8 +2367,7 @@ const ITEMS: Item[] = [
   { id: 'P11', tier: 2, needs: ['claude'], run: p11 },
   { id: 'P10-T2', tier: 2, needs: ['claude', 'shell'], run: p10t2 },
   { id: 'P9', tier: 2, needs: ['claude'], run: p9 },
-  { id: 'P15-T2', tier: 2, needs: ['claude', 'orch'], run: p15t2 },
-  { id: 'P8-T2', tier: 2, needs: ['orch'], run: p8t2 },
+  { id: 'P15-T2', tier: 2, needs: ['claude'], run: p15t2 },
   { id: 'H-T2', tier: 2, needs: ['hl2'], run: ht2 },
 ];
 
@@ -2600,7 +2433,6 @@ async function check(o: Record<string, any>): Promise<number> {
     c.pg = await openPage(c, o.profile);
     await loadApp(c);
     for (const item of items) {
-      if (item.needs?.includes('orch')) await startOrchs(c); // a failed start ends the run, as in setup
       for (let attempt = 1; ; attempt++) {
         const mark = c.out.length;
         const fails = c.failures;

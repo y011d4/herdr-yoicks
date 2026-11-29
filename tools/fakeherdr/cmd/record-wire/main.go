@@ -719,12 +719,6 @@ func recordAll(r *recorder, pick func(op string) bool) error {
 			return r.http(rec, "POST", "/api/panes/p1/rename", map[string]any{"name": "Renamed One"})
 		}},
 		{"clear", func(rec *record) error { return r.http(rec, "POST", "/api/agents/p1/clear", nil) }},
-		{"orchestrator-start", func(rec *record) error {
-			r.s.mu.Lock()
-			r.s.newPanesAccount = r.s.pidOther // comes up under the account its env sets
-			r.s.mu.Unlock()
-			return r.http(rec, "POST", "/api/orchestrators/test/start", nil)
-		}},
 		{"unauthorized", func(rec *record) error {
 			res, err := http.Get("http://127.0.0.1:" + r.port + "/api/state")
 			if err != nil {
@@ -759,12 +753,6 @@ func recordAll(r *recorder, pick func(op string) bool) error {
 		{"cli-worktree-remove-not-linked", func(rec *record) error {
 			return r.cli(rec, nil, "worktree", "remove", r.s.repo())
 		}},
-		{"cli-orchestrator-start", func(rec *record) error {
-			r.s.mu.Lock()
-			r.s.newPanesAccount = r.s.pidOther
-			r.s.mu.Unlock()
-			return r.cli(rec, nil, "orchestrator", "start", "test")
-		}},
 		// the rest of the CLI (P3): herdr's own CLI gets the checked pane and the flags as
 		// given; usage errors; the other refusals; the lifecycle commands without a bridge
 		// of their own; the connect link
@@ -792,7 +780,6 @@ func recordAll(r *recorder, pick func(op string) bool) error {
 			return r.cli(rec, nil, "worktree", "remove", r.s.repo()+"-wt-done")
 		}},
 		{"cli-worktree-usage", func(rec *record) error { return r.cli(rec, nil, "worktree") }},
-		{"cli-orchestrator-unknown", func(rec *record) error { return r.cli(rec, nil, "orchestrator", "start", "nope") }},
 		{"cli-usage", func(rec *record) error { return r.cli(rec, nil) }},
 		{"cli-status-not-running", func(rec *record) error { return r.cli(rec, nil, "status") }},
 		{"cli-stop-not-running", func(rec *record) error { return r.cli(rec, nil, "stop") }},

@@ -1,9 +1,9 @@
 package bridge
 
-// yoicks's commands: run | start | stop | status |
-// qr | overview | agent | worktree | orchestrator, plus serve (the bridge itself, what
-// start launches in the background). herdr's actions and panes call them with cwd =
-// the plugin root; an orchestrator calls overview, agent and worktree from its Bash.
+// yoicks's commands: run | start | stop | status | qr | overview | agent | worktree, plus
+// serve (the bridge itself, what start launches in the background). herdr's actions and
+// panes call them with cwd = the plugin root. overview, agent and worktree are for any agent,
+// confined to its own Claude account (an orchestrator has the same as its MCP tools, mcp.go).
 
 import (
 	"bufio"
@@ -69,10 +69,8 @@ func CLI(args []string, web fs.FS, rules string) int {
 		return c.agent()
 	case "worktree":
 		return c.worktree()
-	case "orchestrator":
-		return c.orchestrator()
 	}
-	fmt.Fprintln(os.Stderr, "usage: yoicks <run|start|stop|status|qr|overview|agent|worktree|orchestrator>")
+	fmt.Fprintln(os.Stderr, "usage: yoicks <run|start|stop|status|qr|overview|agent|worktree>")
 	return 2
 }
 
@@ -1012,39 +1010,4 @@ func removeOwnWorktree(rpc, slow Rpc, own, path string) (string, error) {
 		return fmt.Sprintf("removed %s (branch %s kept: %s)", dir, branch, jsTrim(stderr.String())), nil
 	}
 	return fmt.Sprintf("removed %s and branch %s", dir, branch), nil
-}
-
-// orchestrator starts a configured orchestrator (config.json `orchestrators`) the way
-// the phone's Start button does: write its dir, then start it in a new workspace with
-// its env.
-func (c cli) orchestrator() int {
-	name := c.arg(1)
-	if c.arg(0) != "start" || name == "" {
-		fmt.Fprintln(os.Stderr, "usage: yoicks orchestrator start <name>")
-		return 2
-	}
-	cfg := readConfig()
-	home := osHomedir()
-	defs := parseOrchestrators(cfg["orchestrators"], home, dataDir(home))
-	i := slices.IndexFunc(defs, func(d OrchestratorDef) bool { return d.Name == name })
-	if i == -1 {
-		fmt.Fprintf(os.Stderr, "no orchestrator named %s in config.json\n", name)
-		return 1
-	}
-	// the bridge runs a headless one itself; macOS has no /proc to see one running
-	if defs[i].Mode == "headless" {
-		fmt.Fprintf(os.Stderr, "orchestrator %s is headless: the bridge runs it, so start it from its Home\n", name)
-		return 1
-	}
-	if pid := markedHeadlessChild(stateDir(), name); pid != 0 {
-		fmt.Fprintf(os.Stderr, "orchestrator %s runs headless (pid %d): stop it from its Home first\n", name, pid)
-		return 1
-	}
-	paneID, _, err := startOrchestrator(rpcWithin(60*time.Second), defs[i], c.rules)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "start failed: "+err.Error())
-		return 1
-	}
-	fmt.Printf("started orchestrator %s (pane %s) in %s\n", name, paneID, defs[i].Dir)
-	return 0
 }

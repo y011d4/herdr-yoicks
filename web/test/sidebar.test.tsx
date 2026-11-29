@@ -59,9 +59,10 @@ describe('Sidebar', () => {
   it('has a row per Home in config order: its dot, its name, what waits there, and under them its agents as counts', async () => {
     const s = fresh();
     s.orchestrators[0].todos = [item('t1', 'Merge the PR')];
+    s.orchestrators[1].agents = ['p6', 'p7'];
     const c = await show('#/settings', s);
-    // personal: p1 working, p3 done, t1 due; work's account is unknown: every agent, p6 blocked (its count), p7 unknown (idle)
-    assert.deepEqual(rows(c), [['personal', 'idle', '1', '1 1 0-'], ['work', 'stopped', '1', '1 1 1']]);
+    // personal: p1 working, p3 done, p4 idle, t1 due; work's account: p6 blocked (its count), p7 unknown (idle)
+    assert.deepEqual(rows(c), [['personal', 'idle', '1', '1 1 1'], ['work', 'stopped', '1', '0- 0- 1']]);
     const personal = c.querySelector<HTMLAnchorElement>('a[data-home="personal"]')!;
     assert.equal(personal.getAttribute('href'), '#/home/personal');
     assert.equal(personal.querySelector('.mantine-NavLink-label')!.textContent, 'Personal');
@@ -76,7 +77,7 @@ describe('Sidebar', () => {
     const s = fresh();
     s.orchestrators[1].agents = []; // work: none
     const c = await show('#/settings', s);
-    assert.deepEqual(rows(c), [['personal', 'idle', '', '1 1 0-'], ['work', 'stopped', '', '0- 0- 0-']]);
+    assert.deepEqual(rows(c), [['personal', 'idle', '', '1 1 1'], ['work', 'stopped', '', '0- 0- 0-']]);
   });
 
   it('marks the Home on show, and nothing on another screen', async () => {

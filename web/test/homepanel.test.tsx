@@ -67,24 +67,25 @@ describe('HomePanel', () => {
     assert.deepEqual(ids('[data-panel="needs"] .agent-row'), ['p1'], 'blocked: a row, not a chip');
     assert.deepEqual(ids('[data-panel="needs"] .home-todo'), ['t1'], 'the one due later under Later');
     assert.ok(c.querySelector('[data-panel="needs"] [data-action="todo-later"]'));
-    assert.deepEqual(ids('[data-panel="agents"] .agent-row'), ['p3'], 'the rest: p1 is above, p4 is the orchestrator');
+    assert.deepEqual(ids('[data-panel="agents"] .agent-row'), ['p3', 'p4'], 'the rest (p1 is above): done, then idle');
     assert.deepEqual([...c.querySelectorAll<HTMLElement>('[data-panel="agents"] > :first-child .status-counts [data-count]')]
       .map((e) => `${e.textContent}${e.classList.contains('opacity-40') ? ' (dimmed)' : ''}`),
-    ['0 working (dimmed)', '1 done', '0 idle (dimmed)'], 'its counts after the heading, each, a zero dimmed');
+    ['0 working (dimmed)', '1 done', '1 idle'], 'its counts after the heading, each, a zero dimmed');
     assert.ok(!c.querySelector('aside#home-panel a'), 'no link to a list: these are its agents');
   });
 
   it('says so when nothing waits and there are no agents', async () => {
     const s = fresh();
-    s.orchestrators[0].agents = ['p4'];
+    s.orchestrators[0].agents = [];
     await show('personal', s);
     assert.equal(head('needs'), 'Needs you');
     assert.equal(c.querySelector('[data-panel="needs"]')!.textContent, 'Needs youNothing waits on you.');
     assert.match(c.querySelector('[data-panel="agents"]')!.textContent!, /^Agents0 working0 done0 idleNo agents\.$/);
   });
 
-  it("lists a stopped Home's: its account unknown, every agent; its items without Ask", async () => {
+  it("lists a stopped Home's agents (its account's); its items without Ask", async () => {
     const s = fresh();
+    s.orchestrators[1].agents = ['p1', 'p3', 'p6', 'p7'];
     s.orchestrators[1].todos = [item('t3', 'Log in')];
     await show('work', s);
     assert.deepEqual(ids('[data-panel="needs"] .agent-row'), ['p6']);
@@ -130,7 +131,7 @@ describe('HomePanel', () => {
     assert.equal(posts.length, 1, 'Show here: nothing sent');
   });
 
-  it("its ⋮'s Ask quotes the agent (name, purpose, pane, status) in the running Home's composer; off while its question is open; none on a stopped Home or one whose account is unknown", async () => {
+  it("its ⋮'s Ask quotes the agent (name, purpose, pane, status) in the running Home's composer; off while its question is open; none on a stopped Home", async () => {
     const s = fresh();
     await show('personal', s);
     await fire(() => c.querySelector<HTMLElement>('[data-agent-menu="p3"]')!.click());
@@ -149,13 +150,10 @@ describe('HomePanel', () => {
       await fire(() => c.querySelector<HTMLElement>('[data-agent-menu="p3"]')!.click());
       return [...c.querySelectorAll('[data-agent-more="p3"] [role="menuitem"]')].map((e) => e.textContent!);
     };
-    await show('work', fresh());
+    const stopped = fresh();
+    stopped.orchestrators[1].agents = ['p3'];
+    await show('work', stopped);
     assert.deepEqual(await items(), ['Open in herdr', 'Show here', 'Stop agent…'], 'stopped: no composer');
-    await unmount!();
-    const unknown = fresh();
-    unknown.orchestrators[0].agents = null; // its account not known: every agent listed, which its tools may refuse
-    await show('personal', unknown);
-    assert.deepEqual(await items(), ['Open in herdr', 'Show here', 'Stop agent…'], 'running, its account unknown');
   });
 
   it("its ⋮'s Stop agent… asks first; Cancel sends nothing, Stop closes the pane", async () => {
@@ -185,8 +183,9 @@ describe('HomePanel', () => {
 
   it("a row's dim line ends with its agent's kind and, in a linked worktree, the worktree chip, as a card's", async () => {
     const s = fresh();
-    await show('work', s); // its account unknown: every agent
-    const want = s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes.filter((x) => x.agent && x.paneId !== 'p4')
+    s.orchestrators[1].agents = s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes.filter((x) => x.agent).map((x) => x.paneId)));
+    await show('work', s); // every agent: its account's
+    const want = s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes.filter((x) => x.agent)
       .map((x) => [x.paneId, x.agent!.name, w.worktree?.isLinkedWorktree ? 'worktree' : ''].join(' ').trim()))).sort();
     const got = [...c.querySelectorAll<HTMLElement>('.agent-row')].map((r) =>
       [r.dataset.paneId, ...[...r.querySelectorAll('.mantine-Badge-root')].map((b) => b.textContent).filter((t) => !/^(working|done|idle|blocked|unknown)$/i.test(t!))].join(' ')).sort();

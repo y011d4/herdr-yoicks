@@ -78,11 +78,11 @@ describe('AgentRow', () => {
     assert.deepEqual(row('p1'), ['one #1', undefined, 'repo', 'main']);
   });
 
-  it('lists every agent but the orchestrators; for an orchestrator, only its account (all when unknown)', async () => {
-    assert.deepEqual(ids(await show(fresh())).sort(), ['p1', 'p3', 'p6', 'p7']);
+  it('lists every agent; for an orchestrator, only its account\'s', async () => {
+    assert.deepEqual(ids(await show(fresh())).sort(), ['p1', 'p3', 'p4', 'p6', 'p7']);
     const s = fresh();
-    assert.deepEqual(agentCards(s, s.orchestrators[0]).map((c) => c.pane.paneId).sort(), ['p1', 'p3']);
-    assert.deepEqual(agentCards(s, s.orchestrators[1]).map((c) => c.pane.paneId).sort(), ['p1', 'p3', 'p6', 'p7']); // work's: unknown
+    assert.deepEqual(agentCards(s, s.orchestrators[0]).map((c) => c.pane.paneId).sort(), ['p1', 'p3', 'p4']);
+    assert.deepEqual(agentCards(s, s.orchestrators[1]).map((c) => c.pane.paneId), []); // work's account runs none
   });
 });
 

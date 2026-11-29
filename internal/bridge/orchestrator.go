@@ -1,89 +1,35 @@
 package bridge
 
-// Orchestrators the plugin manages (config `orchestrators`), a port of
-// server/orchestrator.ts. Each gets a dir, <data>/orchestrators/<name>/, which the
-// plugin writes when the bridge starts and again before each start of it:
+// Orchestrators the plugin manages (config `orchestrators`). Each gets a dir,
+// <data>/orchestrators/<name>/, which the plugin writes when the bridge starts and again
+// before each start of it:
 //
 //	CLAUDE.md              imports rules.md, then local.md
-//	rules.md               the rules bundled with the plugin (orchestrator/rules.md),
-//	                       with the real yoicks command filled in
-//	.claude/settings.json  the allowlist: yoicks only, nothing else asked or allowed
+//	rules.md               the rules bundled with the plugin (orchestrator/rules.md)
+//	.claude/settings.json  agent view off (disableAgentView: no `claude agents`, --bg,
+//	                       /background or its daemon, whose sessions have tools of their own)
 //	local.md               this orchestrator's own rules — created once, never overwritten
 //
-// (.claude/settings.local.json, which Claude Code also reads, is the user's too.)
-// It is started with its configured env (e.g. CLAUDE_CONFIG_DIR, picking its Claude
-// account), so no per-dir tool like direnv is needed, and the started agent's account
-// is checked against that env.
+// It runs as the bridge's own child (headless.go), its tools given on its command line, so the
+// settings carry no permissions (the TUI orchestrators' yoicks allowlist went with them; the
+// file is rewritten, so theirs goes too). (.claude/settings.local.json, which Claude Code also
+// reads, is the user's.) It is started with its configured env (e.g. CLAUDE_CONFIG_DIR,
+// picking its Claude account).
 
 import (
-	"bytes"
 	"encoding/json"
-	"fmt"
 	"os"
 	"path/filepath"
-	"regexp"
-	"slices"
 	"strings"
 )
-
-var shellSafe = regexp.MustCompile(`^[\w./@%+=:,-]+$`)
-
-// shellWord is a path as one shell word (quoted only when it needs to be).
-func shellWord(p string) string {
-	if shellSafe.MatchString(p) {
-		return p
-	}
-	return "'" + strings.ReplaceAll(p, "'", `'\''`) + "'"
-}
-
-// yoicksCommand is how an orchestrator runs yoicks: the exact command its
-// allowlist permits, this executable's real path. If that can't be found it is an
-// empty quoted word (an allowlist that matches nothing: fail closed).
-func yoicksCommand() string {
-	exe, err := os.Executable()
-	if err == nil {
-		if real, err := filepath.EvalSymlinks(exe); err == nil {
-			exe = real
-		}
-	}
-	return shellWord(exe)
-}
 
 const localTemplate = `<!-- This orchestrator's own rules: which repos it takes on, what language to answer in,
      anything else. yoicks never changes this file (CLAUDE.md and rules.md are
      rewritten each time it starts the orchestrator). -->
 `
 
-// orchestratorFiles is the plugin-written files of an orchestrator's dir
-// (paths relative to it).
-func orchestratorFiles(def OrchestratorDef, rules, ctl string) map[string]string {
-	type permissions struct {
-		DefaultMode string   `json:"defaultMode"`
-		Allow       []string `json:"allow"`
-		Deny        []string `json:"deny"`
-	}
-	settings := struct {
-		DisableAgentView bool        `json:"disableAgentView"`
-		Permissions      permissions `json:"permissions"`
-	}{true, permissions{
-		// anything not allowed below is refused without asking
-		DefaultMode: "dontAsk",
-		Allow:       []string{"Bash(" + ctl + " overview)", "Bash(" + ctl + " agent *)", "Bash(" + ctl + " worktree remove *)"},
-		// dontAsk itself refuses most read-only commands (cat, ls, grep, git -C…) on paths outside
-		// this dir, but runs these listers there; existence checks (test -e, realpath) still answer.
-		// Not blockReadsOutsideWorkingDirectories: it also refuses yoicks, whose path and
-		// --cwd/worktree paths lie outside this dir, and no allow rule or hook lifts that.
-		// (Measured on Claude Code 2.1.322; recheck on upgrades.)
-		Deny: []string{"Edit", "Write", "NotebookEdit", "Bash(herdr *)",
-			"Bash(tree *)", "Bash(du *)", "Bash(fd *)", "Bash(fdfind *)", "Bash(lsof *)",
-			"Read(~/.config/claude/**)", "Read(~/.claude/projects/**)"},
-	}}
-	// JSON.stringify(settings, null, 2) + "\n": no HTML escaping, as JS writes & < >
-	var js bytes.Buffer
-	enc := json.NewEncoder(&js)
-	enc.SetEscapeHTML(false)
-	enc.SetIndent("", "  ")
-	enc.Encode(settings) // plain strings: can't fail
+// orchestratorFiles is the plugin-written files of an orchestrator's dir (paths relative to it).
+func orchestratorFiles(def OrchestratorDef, rules string) map[string]string {
 	return map[string]string{
 		"CLAUDE.md": `<!-- Written by yoicks each time it starts this orchestrator: edits here are lost.
      This orchestrator's own rules go in local.md. -->
@@ -94,40 +40,36 @@ func orchestratorFiles(def OrchestratorDef, rules, ctl string) map[string]string
 
 @local.md
 `,
-		"rules.md":              strings.ReplaceAll(rulesFor(rules, firstNonEmpty(def.Mode, "tui"), map[bool]string{true: "pr-watch"}[def.PRWatch]), "{{yoicks}}", ctl),
-		".claude/settings.json": js.String(),
+		"rules.md":              rulesFor(rules, def.PRWatch),
+		".claude/settings.json": "{\n  \"disableAgentView\": true\n}\n",
 	}
 }
 
-// rulesFor is the bundled rules with the sections named in keep (a mode, and pr-watch with the
-// PR watch on): the shared text and those sections, each written "<!-- name -->\n…<!-- /name
-// -->\n", their markers left out (the others go whole; pr-watch sits inside headless).
-func rulesFor(rules string, keep ...string) string {
-	for _, m := range []string{"tui", "headless", "pr-watch"} {
-		open, end := "<!-- "+m+" -->\n", "<!-- /"+m+" -->\n"
-		for {
-			i := strings.Index(rules, open)
-			j := strings.Index(rules, end)
-			if i < 0 || j < i {
-				break
-			}
-			if slices.Contains(keep, m) {
-				rules = rules[:i] + rules[i+len(open):j] + rules[j+len(end):]
-			} else {
-				rules = rules[:i] + rules[j+len(end):]
-			}
+// rulesFor is the bundled rules, with the parts written "<!-- pr-watch -->\n…<!-- /pr-watch -->\n"
+// kept (their markers left out) when the PR watch is on, else left out whole.
+func rulesFor(rules string, prWatch bool) string {
+	const open, end = "<!-- pr-watch -->\n", "<!-- /pr-watch -->\n"
+	for {
+		i := strings.Index(rules, open)
+		j := strings.Index(rules, end)
+		if i < 0 || j < i {
+			return rules
+		}
+		if prWatch {
+			rules = rules[:i] + rules[i+len(open):j] + rules[j+len(end):]
+		} else {
+			rules = rules[:i] + rules[j+len(end):]
 		}
 	}
-	return rules
 }
 
-// ensureOrchestratorDir writes an orchestrator's dir (see the top of this
-// file); local.md only when missing. rules is the bundled orchestrator/rules.md.
+// ensureOrchestratorDir writes an orchestrator's dir (see the top of this file); local.md only
+// when missing. rules is the bundled orchestrator/rules.md.
 func ensureOrchestratorDir(def OrchestratorDef, rules string) error {
 	if err := os.MkdirAll(filepath.Join(def.Dir, ".claude"), 0o777); err != nil {
 		return err
 	}
-	for rel, text := range orchestratorFiles(def, rules, yoicksCommand()) {
+	for rel, text := range orchestratorFiles(def, rules) {
 		if err := os.WriteFile(filepath.Join(def.Dir, rel), []byte(text), 0o666); err != nil {
 			return err
 		}
@@ -137,71 +79,6 @@ func ensureOrchestratorDir(def OrchestratorDef, rules string) error {
 		return os.WriteFile(local, []byte(localTemplate), 0o666)
 	}
 	return nil
-}
-
-// Always plain claude, whatever config does to the `claude` launch profile.
-var orchestratorProfile = map[string]LaunchProfile{"claude": {Argv: []string{"claude"}}}
-
-// expectedAccount is the Claude account an orchestrator runs under: the one its env sets,
-// else what its dir sets (direnv; up to 15 s), else the default. startOrchestrator checks
-// the started agent against it; a stopped orchestrator's Home lists that account's agents.
-func expectedAccount(def OrchestratorDef) string {
-	a, _ := expectedAccountRead(def)
-	return a
-}
-
-// expectedAccountRead is expectedAccount, and whether it was read (false: direnv couldn't
-// tell, so the default stands in). A headless one runs with its env only, never direnv's.
-func expectedAccountRead(def OrchestratorDef) (string, bool) {
-	if cfg := def.Env["CLAUDE_CONFIG_DIR"]; cfg != "" || def.Mode == "headless" {
-		return accountForConfigDir(cfg, ""), true
-	}
-	if a := dirAccount(def.Dir); a != "" {
-		return a, true
-	}
-	return accountForConfigDir("", ""), false
-}
-
-// startOrchestrator starts an orchestrator in a new workspace at its dir, with its
-// env, and returns its pane and agent name. Refused when one already runs there. Its
-// dir is (re)written first. The started agent must come up under the account its env
-// sets, else it is stopped again.
-func startOrchestrator(rpc Rpc, def OrchestratorDef, rules string) (paneID, name string, err error) {
-	if pane, err := agentInDir(rpc, def.Dir); err != nil {
-		return "", "", err
-	} else if pane != "" {
-		return "", "", &LifecycleError{Status: 409, Code: "already_running",
-			Message: fmt.Sprintf("orchestrator %s already runs (pane %s)", def.Name, pane)}
-	}
-	if err := ensureOrchestratorDir(def, rules); err != nil {
-		return "", "", err
-	}
-	expected := expectedAccount(def)
-	agent := agentName("orch-" + def.Name)
-	if agent == "" {
-		agent = "orch"
-	}
-	out, err := startAgent(rpc, orchestratorProfile, StartAgentInput{
-		Profile: "claude", Name: agent, Cwd: def.Dir, NewWorkspace: true, Env: def.Env,
-	}, StartAgentOptions{
-		Verify: func(paneID string) error {
-			if err := waitForDetectedAgent(rpc, paneID); err != nil {
-				return err
-			}
-			account, err := paneAccount(rpc, paneID)
-			if err != nil {
-				return err
-			}
-			if account != expected {
-				return &LifecycleError{Status: 409, Code: "account_mismatch", Message: "it came up under another Claude account than its env sets"}
-			}
-			return nil
-		},
-	})
-	if err != nil {
-		return "", "", err
-	}
-	return out.PaneID, out.Name, nil
 }
 
 // agentInDir is the pane of a herdr agent running in dir or below ("" = none).
