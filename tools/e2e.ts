@@ -3079,8 +3079,9 @@ async function shots(o: Record<string, any>): Promise<number> {
         await ev(`document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))))
           .then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
         await sleep(300);
-        // the CJK text the page shows (from its State, a transcript, a screen…) is drawn as characters: shot as boxes, it is no shot of it
-        const cjk = String(await ev('document.body.innerText')).match(CJK)?.join('') ?? '';
+        // the CJK text the page shows (from its State, a transcript, a screen…; a field's value and placeholder too, which
+        // innerText leaves out) is drawn as characters: shot as boxes, it is no shot of it
+        const cjk = String(await ev("document.body.innerText + [...document.querySelectorAll('textarea, input')].map((e) => ' ' + e.value + ' ' + e.placeholder).join('')")).match(CJK)?.join('') ?? '';
         const drawn = cjk ? await ev(cjkDrawn(cjk)) : 'ok';
         if (drawn !== 'ok') throw env(`shots: ${scene.name}-${size.id}: ${drawn}: it would be shot as boxes${fonts ? ` (fontconfig: ${fonts})` : ' (no CJK font: see CJK_FONT)'}`);
         const shot: Array<{ name: string; kind: 'screen' | 'part'; png: Buffer; ready: boolean }> = [];
