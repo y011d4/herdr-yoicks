@@ -144,12 +144,15 @@ function Config({ state }: { state: AppState | null }) {
   // a read that brings another one in under it (an edit at the PC, another device's) makes it a conflict, not a loss
   const [editing, setEditing] = useState<{ name: string; rev: string } | null>(null);
   const [busy, setBusy] = useState(false); // a save, until the read that follows it has landed: no change over the old rev
+  // the read a save asked for (`read` then), and whether its PATCH is still out: a read begun before lets nothing go
+  const hold = useRef({ read: 0, patching: false });
   const stale = (state?.configStale ?? []).join();
   const link = useLink();
   useEffect(() => {
     let gone = false;
-    apiGet<ConfigResponse>('/api/config').then((c) => { if (!gone) { setConfig(c); setError(''); setBusy(false); } },
-      (err: Error) => { if (!gone) { setError(err.message); setBusy(false); } });
+    const free = (): void => { if (!hold.current.patching && read >= hold.current.read) setBusy(false); };
+    apiGet<ConfigResponse>('/api/config').then((c) => { if (!gone) { setConfig(c); setError(''); free(); } },
+      (err: Error) => { if (!gone) { setError(err.message); free(); } });
     return () => { gone = true; };
   }, [stale, link, read]);
   if (!config) return error ? <Section title="Bridge"><Row label="config.json" value={error} /></Section> : null;
@@ -165,17 +168,24 @@ function Config({ state }: { state: AppState | null }) {
    *  leaves an open editor as it is, on the new rev. */
   const save = async (change: Omit<ConfigEdit, 'baseRev'>, rev = config.rev, close = false): Promise<string> => {
     setBusy(true);
+    hold.current.patching = true;
+    const reread = (): void => { // busy until that read lands
+      hold.current = { read: read + 1, patching: false };
+      setRead(read + 1);
+    };
     try {
       const saved = await apiPatch('/api/config', { baseRev: rev, ...change }) as ConfigSaved;
-      setEditing((e) => (close || !e ? null : { ...e, rev: saved.rev }));
-      setRead((n) => n + 1); // busy until that read lands
+      // an open editor goes on from the new rev only when its fields were of the file this save went over: one already
+      // behind (a file read in under it) stays behind, and its own save is told so
+      setEditing((e) => (close || !e ? null : e.rev === rev ? { ...e, rev: saved.rev } : e));
+      reread();
       return '';
     } catch (err) {
       const e = err as Error & { code?: string };
-      if (e.code !== 'conflict') { setBusy(false); return e.message; }
+      if (e.code !== 'conflict') { hold.current.patching = false; setBusy(false); return e.message; }
       showToast('config.json changed on the PC', 'It is shown as it is now: make the change again');
       setEditing(null);
-      setRead((n) => n + 1);
+      reread();
       return '';
     }
   };
@@ -206,7 +216,7 @@ function Config({ state }: { state: AppState | null }) {
             <Stack className="settings-row border-b border-(--color-border) px-4 py-3 last:border-b-0" gap={2} data-home={o.name}>
               <Group gap={8} wrap="nowrap">
                 <Text fz={15} flex={1} truncate>{o.label || o.name}{o.label && o.label !== o.name ? <Text span c="dimmed" fz={13}>{` ${o.name}`}</Text> : null}</Text>
-                {editable && editing?.name !== o.name && <Button variant="default" h={32} px={12} fz={13} onClick={() => setEditing({ name: o.name, rev: config.rev })} data-action="home-edit">Edit</Button>}
+                {editable && editing?.name !== o.name && <Button variant="default" h={32} px={12} fz={13} disabled={busy} onClick={() => setEditing({ name: o.name, rev: config.rev })} data-action="home-edit">Edit</Button>}
               </Group>
               <Text fz={13} c="dimmed" className="wrap-anywhere">{o.claudeConfigDir || 'the default account'}</Text>
               {o.codexHome && <Text fz={12} c="dimmed">{`Codex home ${o.codexHome}`}</Text>}
@@ -224,7 +234,7 @@ function Config({ state }: { state: AppState | null }) {
         ))}
         {editable && (editing?.name === '+'
           ? <HomeEditor home={null} taken={homes.map((h) => h.name)} locked={busy} onCancel={() => setEditing(null)} onSave={saveHome} />
-          : <Row><Button id="btn-home-add" variant="default" fullWidth fw={400} fz={14} onClick={() => setEditing({ name: '+', rev: config.rev })}>Add a Home</Button></Row>)}
+          : <Row><Button id="btn-home-add" variant="default" fullWidth fw={400} fz={14} disabled={busy} onClick={() => setEditing({ name: '+', rev: config.rev })}>Add a Home</Button></Row>)}
       </Section>
 
       <Section title="Bridge">

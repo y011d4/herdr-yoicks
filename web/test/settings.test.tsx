@@ -236,6 +236,35 @@ describe('Settings', () => {
         await unmount();
       });
 
+      it('an editor already behind the file stays behind when a switch is saved: its own save is still a conflict', async () => {
+        await open();
+        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
+        await fire(() => setAppState(withStale(['orchestrators'], (s) => { s.orchestrators[0].paneId = null; }))); // an edit at the PC, read in
+        await answer('GET /api/config', { ...recorded, rev: 'r9' });
+        await fire(() => $('#config-canary').click()); // over r9
+        assert.equal(patches()[0].baseRev, 'r9');
+        await answer('PATCH /api/config', { ok: true, rev: 'r10', restartNeeded: [] });
+        await answer('GET /api/config', { ...recorded, rev: 'r10', canary: false });
+        await act1('work', 'home-save');
+        assert.equal(patches()[1].baseRev, recorded.rev, 'still the rev its fields came from');
+        await answer('PATCH /api/config', { error: { code: 'conflict', message: 'config.json changed on disk since it was read' } }, 409);
+        await unmount();
+      });
+
+      it('a read begun before a save lets nothing go: the form stays held until the save\'s own read', async () => {
+        await open();
+        await fire(() => setAppState(withStale(['pr_watch'], (s) => { s.orchestrators[0].paneId = null; }))); // the minute's look: a read begins
+        await fire(() => $('#config-canary').click()); // …and a save, before it lands
+        await answer('GET /api/config', recorded);
+        assert.ok($<HTMLInputElement>('#config-pr-watch').disabled && $<HTMLButtonElement>('#btn-home-add').disabled
+          && $<HTMLButtonElement>('[data-home=work] [data-action=home-edit]').disabled, 'the PATCH is still out');
+        await answer('PATCH /api/config', { ok: true, rev: 'r2', restartNeeded: ['pr_watch'] });
+        assert.ok($<HTMLInputElement>('#config-pr-watch').disabled, 'until the file is read again');
+        await answer('GET /api/config', { ...recorded, rev: 'r2', canary: false });
+        assert.ok(!$<HTMLInputElement>('#config-pr-watch').disabled && !$<HTMLButtonElement>('#btn-home-add').disabled);
+        await unmount();
+      });
+
       it('a switch flipped while an editor is open leaves it as it is, on the new rev', async () => {
         await open();
         await fire(() => $('[data-home=work] [data-action=home-edit]').click());
