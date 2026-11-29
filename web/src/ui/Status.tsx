@@ -1,4 +1,4 @@
-/** ui/Status.tsx — an agent's status as the list, the PC rail and Home show it: a badge (its word on
+/** ui/Status.tsx — an agent's status as the PC rail and a Home show it: a badge (its word on
  *  its color) and a dot. The colors are the theme's (theme.ts) and style.css's, named as the statuses
  *  are; an orchestrator's dot can also be `stopped` (a ring). */
 import { Badge } from '@mantine/core';

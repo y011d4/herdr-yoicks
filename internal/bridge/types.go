@@ -234,6 +234,11 @@ type SentImage struct {
 	Data      string `json:"data"` // base64
 }
 
+// interrupted is POST …/interrupt's answer: the user's last message, back for the composer (Interrupt), when there is one.
+type interrupted struct {
+	Restore *SentMessage `json:"restore,omitempty"`
+}
+
 // LaunchProfile is a named, fixed way to start an agent.
 type LaunchProfile struct {
 	// the agent kind + fixed flags, e.g. ["claude", "--dangerously-skip-permissions"]

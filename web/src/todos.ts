@@ -59,16 +59,18 @@ export function nextMorning(now: number): number {
   return new Date(d.getFullYear(), d.getMonth(), d.getDate() + (d.getHours() < NIGHT_END ? 0 : 1), 9).getTime();
 }
 
-/** Snooze's presets at `now`, each to the whole minute (the bridge reminds at the minute's tick): in 1 and 3 hours, then
- *  the sooner first, this evening (18:00, while that is an hour or more ahead) and tomorrow morning (nextMorning: 09:00,
- *  as a due given as a date). */
-export function snoozeChoices(now: number): { label: string; at: number }[] {
+/** `h` hours from `now`, to the whole minute, rounded up (the bridge reminds at the minute's tick). */
+export const hoursFrom = (now: number, h: number): number => Math.ceil((now + h * HOUR) / 60_000) * 60_000;
+
+/** Snooze's presets at `now`, each to the whole minute: in 1 and 3 hours (hoursFrom; `hours` marks these, whose time moves
+ *  with the clock), then the sooner first, this evening (18:00, while that is an hour or more ahead) and tomorrow morning
+ *  (nextMorning: 09:00, as a due given as a date). */
+export function snoozeChoices(now: number): { label: string; at: number; hours?: number }[] {
   const d = new Date(now);
   const evening = new Date(d.getFullYear(), d.getMonth(), d.getDate(), 18).getTime();
-  const inH = (h: number): number => Math.ceil((now + h * HOUR) / 60_000) * 60_000;
   const named = [{ label: 'Tomorrow morning', at: nextMorning(now) }];
   if (evening - now >= HOUR) named.push({ label: 'This evening', at: evening });
-  return [{ label: 'In 1 hour', at: inH(1) }, { label: 'In 3 hours', at: inH(3) }, ...named.sort((a, b) => a.at - b.at)];
+  return [{ label: 'In 1 hour', at: hoursFrom(now, 1), hours: 1 }, { label: 'In 3 hours', at: hoursFrom(now, 3), hours: 3 }, ...named.sort((a, b) => a.at - b.at)];
 }
 
 /** `t` as an <input type="datetime-local"> takes it: local time, to the minute. */

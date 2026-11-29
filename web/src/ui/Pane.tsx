@@ -162,8 +162,16 @@ function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): vo
     live.setSelectionRange(live.value.length, live.value.length);
     live.scrollTop = live.scrollHeight;
   }
-  if (draft) showToast('Your message is back', 'After your draft: nothing was replaced.');
+  // a send still on its way is no draft: once sent, it goes from the composer (afterSend)
+  if (draft && draft !== sendingDrafts.get(key)) showToast('Your message is back', 'After your draft: nothing was replaced.');
 }
+
+/** What a send of `text` leaves of `value` (a field's, the stored draft's) once it went through: nothing of `text`, so it
+ *  is never sent twice, and what was put after it meanwhile (addToDraft: a message ■ gave back). Null: `value` is something
+ *  else by now (typed on mid-send), and stays as it is. `latest`: no newer send is on its way; one that is took the field
+ *  as it was, this text included, and what it took is its own to cut: nothing after this text is left then. */
+const afterSend = (value: string, text: string, latest: boolean): string | null =>
+  value === text ? '' : latest && text && value.startsWith(`${text}\n\n`) ? value.slice(text.length + 2) : null;
 
 /** A Home's ■. The bridge gives back the user's last message when no turn had ended since it was sent (most often
  *  sent a moment ago by mistake, or with a typo): it goes back into the composer (takeBack). */
@@ -717,11 +725,17 @@ function Composer({ paneId, home, name, locked = false }:
       // text+enter. enter:true then submits in the same request.
       const isClaude = findPane(paneId)?.pane?.agent?.name === 'claude';
       await (hl ? orchestratorPost(hl, 'send', { text: full, ...(sent.length ? { images: sent } : {}) }) : apiPost(inputUrl(paneId), { text: full, enter: true, ...(isClaude ? { clear: true } : {}) }));
-      if (t.value === text) { // clear on success, but keep text typed mid-send
-        t.value = '';
-        autoGrow(t);
+      // sent: out of the field and the draft, but text typed mid-send is kept (afterSend); cut from the front, so the
+      // caret stays where it is in what is left. A composer opened again meanwhile has a field of its own: that one too.
+      const latest = sendingDrafts.get(key) === text;
+      for (const f of new Set([t, inputs.get(key) ?? t])) {
+        const left = afterSend(f.value, text, latest);
+        if (left === null) continue;
+        f.setRangeText('', 0, f.value.length - left.length, 'preserve');
+        autoGrow(f);
       }
-      if (text && getDraft(key) === text) setDraft(key, '');
+      const kept = text ? afterSend(getDraft(key), text, latest) : null;
+      if (kept !== null) setDraft(key, kept);
       // sent: dropped, unless another was picked meanwhile (on show, the one shown: storage may have kept none)
       if (line && (t.isConnected ? shownQuote.current : getQuote(key)) === line) setQuote(key, '');
       if (sent.length) setShown(shown.current.filter((i) => !sent.includes(i))); // and images added mid-send

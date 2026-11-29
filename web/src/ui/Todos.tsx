@@ -21,10 +21,10 @@ import { homeSummary, orchestratorStatus, type DashboardCard, type HomeSummary }
 import { openAgent, openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { findPane, store } from '../store.ts';
-import { linkHost, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../todos.ts';
+import { hoursFrom, linkHost, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../todos.ts';
 import { todoQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
-import { AgentRow, agentCards, cardTitle, orchestratorLabel, MoreMark, ROW_CLASS, ROW_ITEM, ROW_MENU, ROW_TARGET } from './Dashboard.tsx';
+import { AgentRow, agentCards, cardTitle, orchestratorLabel, MoreMark, ROW_CLASS, ROW_ITEM, ROW_TARGET, useRowMenu } from './Dashboard.tsx';
 
 /** The time, again at each minute's start: an item due later comes up when its time comes and a usage limit's
  *  countdown ticks (both whole minutes), with no State push. Each wait is measured again, so a phone asleep
@@ -179,16 +179,16 @@ const SNOOZE_ICON = (
   </svg>
 );
 
-// An item is one target, as an agent row is (Dashboard.tsx's ROW_MENU, ROW_TARGET, ROW_CLASS, MoreMark): a tap or a click on
+// An item is one target, as an agent row is (Dashboard.tsx's useRowMenu, ROW_TARGET, ROW_CLASS, MoreMark): a tap or a click on
 // it (not on its worker or its link, which are theirs), or Enter/Space on it, opens its menu under it: Mark done, Snooze…, on a
 // running Home Ask the orchestrator (off while its question is open), Dismiss; the arrow keys move in it, Escape closes it (just
 // it: NeedsButton leaves an Escape from inside a menu to the menu). The menu stays in the item's DOM, so the Needs you popover
 // stays open over a Mark done. ⋮ at its right says it has one. Ask's quote focuses the composer: the menu then doesn't put the
-// focus back on the item (`back`). Snooze…'s panel comes right after the item, so Tab goes on into it; it is in the list,
+// focus back on the item (`leave`). Snooze…'s panel comes right after the item, so Tab goes on into it; it is in the list,
 // not a modal, which would fight the popover's focus trap.
 function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now: number; ask?: () => void; off: boolean }) {
   const [busy, setBusy] = useState(false);
-  const [back, setBack] = useState(true);
+  const [menu, leave] = useRowMenu();
   const [snoozing, setSnoozing] = useState(false);
   const host = item.url ? linkHost(item.url) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;
@@ -205,7 +205,7 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
   };
   const own = (e: SyntheticEvent): void => e.stopPropagation(); // a link's tap is the link's, not the menu's
   return (<>
-    <Menu {...ROW_MENU} disabled={busy} returnFocus={back} onOpen={() => setBack(true)}>
+    <Menu {...menu} disabled={busy}>
       <Menu.Target>
         {/* a line under each but the list's last, so items of two or three lines don't run together */}
         <div {...ROW_TARGET} data-todo={item.id} aria-busy={busy || undefined}
@@ -231,7 +231,7 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
           <Text fz={12} c="dimmed">Remind me later</Text>
         </Menu.Item>
         {ask && (
-          <Menu.Item {...ROW_ITEM} leftSection={ASK_ICON} data-action="todo-ask" disabled={off} onClick={() => { setBack(false); ask(); }}>
+          <Menu.Item {...ROW_ITEM} leftSection={ASK_ICON} data-action="todo-ask" disabled={off} onClick={() => { leave(); ask(); }}>
             Ask the orchestrator
             {off && <Text fz={12} c="dimmed">Answer its question first</Text>}
           </Menu.Item>
@@ -243,16 +243,21 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
         </Menu.Item>
       </Menu.Dropdown>
     </Menu>
-    {snoozing && <Snooze home={home} item={item} close={() => setSnoozing(false)} />}
+    {snoozing && <Snooze home={home} item={item} now={now} close={() => setSnoozing(false)} />}
   </>);
 }
 
 // Snooze…'s panel, under its item: the presets (snoozeChoices, each with the day and time it comes to, whenLabel: at 01:30
 // "tomorrow morning" alone says too little) and a day and time of one's own (tomorrow morning's to start with). A pick
-// puts the item off (PATCH …/todos/:id {due}): the State push moves it under Later.
-function Snooze({ home, item, close }: { home: string; item: TodoItem; close: () => void }) {
-  const [now] = useState(Date.now);
+// puts the item off (PATCH …/todos/:id {due}): the State push moves it under Later. The presets follow the minute's clock
+// (`now`: useMinute's), so a panel left open goes on saying what each comes to.
+function Snooze({ home, item, now, close }: { home: string; item: TodoItem; now: number; close: () => void }) {
   const choices = snoozeChoices(now);
+  // A preset as it is picked: the time it shows. Where the panel's clock missed a tick (two minutes or more behind: a phone
+  // just woken; a tick a moment late is not that), "In 1 hour" is worked out again, an hour from the tap; a named one stays
+  // the time it shows.
+  const pick = (c: { at: number; hours?: number }): number =>
+    c.hours && Date.now() - now >= 2 * 60_000 ? hoursFrom(Date.now(), c.hours) : c.at;
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -281,7 +286,7 @@ function Snooze({ home, item, close }: { home: string; item: TodoItem; close: ()
         {choices.map((c) => (
           <Button key={c.label} variant="default" fullWidth justify="space-between" fw={500} disabled={busy} data-snooze-at={c.at}
             classNames={{ root: 'h-auto min-h-11 py-1.5', inner: 'flex-wrap gap-x-2.5', label: 'overflow-visible', section: 'ms-0' }}
-            rightSection={<Text span fz={13} c="dimmed">{whenLabel(c.at)}</Text>} onClick={() => { void snooze(c.at); }}>{c.label}</Button>
+            rightSection={<Text span fz={13} c="dimmed">{whenLabel(c.at)}</Text>} onClick={() => { void snooze(pick(c)); }}>{c.label}</Button>
         ))}
         {/* the date and time need about 14rem: in a PC's narrow Home panel, Snooze goes under them */}
         <Group gap={6} justify="flex-end">

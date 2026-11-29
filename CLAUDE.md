@@ -171,8 +171,8 @@ All in `internal/bridge/` (one package):
   bits, the composer (an uncontrolled textarea) and the quick keys around `#pane-view`, and
   `ui/PromptPanel.tsx` the answer panel pane-view reports (`opts.prompt`: taps, in-flight guard, cooldown, 409). An
   orchestrator's Home (`hl:<name>`) is the same screen: `findPane`/`markPaneSeen` (`store.ts`) make it
-  a pane from its `OrchestratorView` (never in `appState.workspaces`: "No workspaces
-  found" goes by those), `api.ts`'s `orchestratorPost` sends its composer, Clear, Stop, ■ and answers to
+  a pane from its `OrchestratorView` (never in `appState.workspaces`: the lists of
+  agents go by those), `api.ts`'s `orchestratorPost` sends its composer, Clear, Stop, ■ and answers to
   `/api/orchestrators/:name/*`, `watch.ts` watches only its transcript, pane-view has no terminal for
   it (the chat, empty until its session's first line) and `PromptPanel.tsx`'s `HeadlessQuestions` answers
   `headless.pending`; its usage and warnings (■, Clear) sit on the status
@@ -271,18 +271,18 @@ All in `internal/bridge/` (one package):
   to-do list, its other agents by urgency) has them; then only its warnings (no bar without
   any). Needs you opens a Mantine Popover (Escape, a tap outside
   and leaving the screen close it; as wide as a phone allows, no taller than the room below it): the blocked agents' chips, its
-  question's line, and its to-do list (`ui/Todos.tsx` over the pure `todos.ts`: a tap on an item opens its menu, Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its panel under the item (presets, `snoozeChoices`, each with the day and time it comes to, `whenLabel`; before 05:00 its tomorrow morning is that day's 09:00, `nextMorning`; or a
+  question's line, and its to-do list (`ui/Todos.tsx` over the pure `todos.ts`: a tap on an item opens its menu, Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its panel under the item (presets, `snoozeChoices`, each with the day and time it comes to, `whenLabel`, by the minute's clock while it stays open: a pick is the time shown, a relative one worked out again at the tap where that clock is behind, `pick`; before 05:00 its tomorrow morning is that day's 09:00, `nextMorning`; or a
   `datetime-local`; `PATCH …/todos/:id {due}`; not a modal, which would fight the popover's focus trap), an item due ahead under
   Later until its time, a link shown by its host, a worker's name opening its drawer; a stopped Home has them too), dialogue-only chat
   (`conversationItems` hides tools/injected turns, but for questions and worker starts, and shows a message as its posts, `splitPosts`: rules.md has it
   write one per topic, a line of `---` between them with a blank line on both sides, each then a message with its own Reply, Copy and time; a `---`
   right under text (a heading's underline), `***` and `___` are never a cut), a "doing now" line (`latestActivity`) and a
-  composer (a Home has no terminal: ■ on the "doing now" line interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Pane.tsx`'s `takeBack`, after a draft there, never in its place; its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`ui/Dashboard.tsx`) feeds the
+  composer (a Home has no terminal: ■ on the "doing now" line interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Pane.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`ui/Dashboard.tsx`) feeds the
   rows and `homeSummary`. There is no list of every agent: each Home lists its own, and the
   agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Home and to that Home.
   Home's counts (its status bar's: an outlined pill with a ▾, `Pane.tsx`'s `AgentsButton`) open a popover as Needs you's: those
   agents, blocked first, then working, done, idle (`byUrgency`), as the Home panel's rows (`AgentRow`, with the time; a tap
-  anywhere on one opens its menu, as a to-do item's (the shared `ROW_MENU`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM` and the dim ⋮,
+  anywhere on one opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM` and the dim ⋮,
   `MoreMark`, in `Dashboard.tsx`; Enter/Space too): on a PC Open in herdr first, then Show here, on a phone Open, on a running Home's rows Ask the orchestrator
   (`askAbout`: `agentQuote`'s name, purpose, pane id and status into the Home's composer, as a to-do item's Ask), and Stop agent…
   (`Modals.tsx`'s `stopAgentFlow`, the drawer's: a confirm, then `DELETE /api/panes/:id`, herdr's `pane.close`)): only the panes in its state `agents` (its Claude
