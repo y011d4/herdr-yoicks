@@ -22,7 +22,9 @@
   give them, in the bridge, as you: what those reach is up to them.
 - The app's Settings shows the configuration without what is a secret in it: an ntfy address is shown as its
   host only, and of an orchestrator's `env` only `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are shown (other variables by
-  name). The token is never sent back to the app. What the app can write: an orchestrator's `local.md`, through a
+  name; their values are hidden as they are typed). The token is never sent back to the app. `config.json` and its
+  backups are 0600 (a looser `config.json` is tightened at the bridge's start and each minute): a Home's `env` may
+  hold secrets. What the app can write: an orchestrator's `local.md`, through a
   route that names the orchestrator, never a path; and in `config.json` the Homes (name, label, `CLAUDE_CONFIG_DIR`,
   `CODEX_HOME`, and their other `env` variables: a value is set anew or taken out, and never read back), `pr_watch`,
   `canary`, `public_url` and the launch profiles. Not the address it listens on (a change could leave the phone

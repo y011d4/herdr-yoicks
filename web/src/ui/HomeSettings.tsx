@@ -9,7 +9,7 @@
  * on the PC or by another device, is shown again instead, the change not made. The bridge reads its Homes at its start,
  * so each save here waits for a restart: Settings' banner (ConfigStale) says so, over both its parts.
  */
-import { Button, Group, Text, TextInput } from '@mantine/core';
+import { Button, Group, PasswordInput, Text, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { openSettings } from '../nav.ts';
 import { showToast } from '../notify.ts';
@@ -117,8 +117,8 @@ function HomeEditor({ home, taken, locked, place, env, saved, onSave, extra }:
             : (
               <div className="mt-2" data-env-editor={setting}>
                 {setting === '' && <TextInput ref={envName} label="Name" placeholder="GH_HOST" error={errors.envName} data-field="env-name" {...field} />}
-                <TextInput ref={envValue} label={setting ? `New value of ${setting}` : 'Value'} description="Shown while you type; once saved, never again" error={errors.envValue}
-                  autoComplete="off" data-field="env-value" {...field} />
+                <PasswordInput ref={envValue} label={setting ? `New value of ${setting}` : 'Value'} description="Hidden as you type (the eye shows it); once saved, never shown again"
+                  error={errors.envValue} autoComplete="off" data-field="env-value" {...field} />
                 <Group gap={10}>
                   <Button h={36} px={18} fz={13} disabled={off} onClick={setEnv} data-action="env-set">{setting ? 'Set' : 'Add'}</Button>
                   <Button h={36} px={18} fz={13} variant="default" onClick={() => { setErrors({}); setSetting(null); }} data-action="env-cancel">Cancel</Button>

@@ -117,8 +117,9 @@ Some of it can be changed there:
   (**Take out of config…**, only while it is stopped: its directory with its `local.md`, its to-do list and its
   session stay on disk, and the same name added again brings it back).
 - **A Home's other `env` variables**, in the same form, by name alone: **Replace** gives one a new value, **Take
-  out** removes it, **Add a variable** adds one. A value shows while you type it and never again: the bridge doesn't
-  send it back, so the app can't show it or bring it back once it is taken out (the backups of `config.json` on the
+  out** removes it, **Add a variable** adds one. A value is hidden as you type it, as a password (the eye beside it
+  shows it), and never shown once saved: the bridge doesn't send it back, so the app can't show it or bring it back
+  once it is taken out (the backups of `config.json` on the
   PC have it). What a Home's Start would refuse can't be set there either (`ANTHROPIC_*` and the like, `HOME`), but can
   be taken out.
 - **One more Home:** the same form for a new one, in Settings → **Homes**: **+** after the Homes on a phone (at its top, in the
@@ -146,9 +147,13 @@ The rest is changed at the PC, in the file: `host` and `port` (a change from the
 leaves all of those, and anything else in the file, as it was, in the order it was (the file is re-indented with two
 spaces the first time). It replaces the file only
 when it still is what the app read: when it changed meanwhile, the app shows it again and the change is yours
-to make again. What a save replaces is kept in the state directory (`backups/config.json/`, the newest 20), and
+to make again. What a save replaces is kept in the state directory (`backups/config.json/`, the newest 20, each 0600), and
 herdr shows a notification on the PC naming the keys that changed (and the `env` variables and launch profiles, by name). A `config.json` that is a symbolic link, or
 that isn't a JSON object, can't be changed from the app.
+
+As a Home's `env` may hold secrets, `config.json` is kept to its owner: a save from the app writes it with mode 0600,
+and one that others can read (made by hand, where it is 0644 under the usual umask) is made 0600 at the bridge's start
+and by its look at the file each minute, with a line in `bridge.log`. A symbolic link and its target are left as they are.
 
 **Environment overrides:** `HERDR_YOICKS_HOST` and `HERDR_YOICKS_PORT` take
 precedence over `config.json` for `host`/`port` (`public_url` and `notify_url` are

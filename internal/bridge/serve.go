@@ -46,6 +46,7 @@ func Serve(web fs.FS, rules string) error {
 	}
 	log.SetFlags(0) // the lines go to bridge.log as they are, like console.error's
 	cfg := loadConfig()
+	tightenConfig(cfg.File)
 
 	// the orchestrators' dirs exist from the start, so their local.md can be
 	// edited before the first start (each start writes them again)
