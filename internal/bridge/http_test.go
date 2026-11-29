@@ -100,6 +100,11 @@ func startBridge(t *testing.T, cfg Config, over override, tweak func(*server)) *
 		b.http.Close()
 		client.Destroy()
 		srv.close()
+		// what it still has going (a save's look at the schedules, which writes their records into
+		// the state dir; a PC notification): done before the fake herdr and the temp dirs go, or
+		// their RemoveAll races a write ("schedules: directory not empty"). Nothing above can start
+		// more: the requests, herdr's events and the minute's tick are over.
+		srv.bg.Wait()
 		fake.Close()
 	})
 	waitUntil(t, 5*time.Second, "the bridge connects", func() bool { return client.IsConnected() && client.State() != nil })
