@@ -14,10 +14,24 @@ A schedule is three things:
 
 ## Setting one up
 
-Schedules belong to a Home: `schedules` in its entry of `config.json` (see [Configuration](../reference/config)).
-The bridge reads them each minute, so a change needs no restart (a Home new to the file needs one, as ever, and
-its schedules wait for it). With no Home configured, the bridge's one Home is `default`: its entry is
-`{"name": "default", "schedules": [ … ]}`.
+Schedules belong to a Home. In the app, its **⋮** → **Schedules…** (a stopped Home has it too) lists them: when each
+runs, what it did last, and a switch that turns it on or off at once. A tap opens one's editor, and **+ Add a
+schedule** a new one's:
+
+- **Name**: its title in the app and in the message.
+- **When**: **At a time**, or **Every…** so many minutes (**Only between two times** narrows it); the days (all
+  seven: every day); a **Time zone** (empty: the PC's).
+- **Check** (optional): the command, and what of its output **wakes the Home**: **A changed output** or **New
+  lines** (below).
+- **Instruction**: what the Home is to do.
+
+**Save** (**Add** for a new one) writes it into `config.json`; what the bridge refuses shows under the field it
+names. **Run now** runs it as saved, while its Home runs, and says what it did; **Delete…** takes it out.
+
+They are `schedules` in the Home's entry of `config.json` (see [Configuration](../reference/config)), and can be
+written there by hand as well. The bridge reads them each minute, so a change needs no restart (a Home new to the
+file needs one, as ever, and its schedules wait for it). With no Home configured, the bridge's one Home is
+`default`: its entry is `{"name": "default", "schedules": [ … ]}`.
 
 ```json
 {
@@ -60,7 +74,8 @@ wrong type, an unknown day) doesn't run, and `GET /api/config` says why ([API](.
 - The bridge looks once a minute, so a schedule runs up to a minute after its time (its check's own time comes on top;
   checks run side by side, 4 at a time, so a slow one holds up no other schedule).
 - A new schedule, or one whose times changed (or that was turned back on), counts from then: a time already past
-  today waits until tomorrow. `POST /api/orchestrators/<home>/schedules/<id>/run` runs it at once.
+  today waits until tomorrow. **Run now** in its editor (`POST /api/orchestrators/<home>/schedules/<id>/run`)
+  runs it at once.
 - **A Home that isn't running is never started.** An `at` waits for its Start and runs then (once, and 12 hours
   after its time at most: later, that day's run is missed; only the latest day counts); an `every` goes on to its
   next time. The same holds for a PC that slept or a bridge that was down: an `every` whose window closed meanwhile
