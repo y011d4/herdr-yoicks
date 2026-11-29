@@ -538,16 +538,26 @@ describe('App', () => {
     assert.equal(store.view.activePaneId, 'hl:personal');
     assert.ok($('#screen #screen-pane.screen-home') && toastTitles().includes('Rules reloaded'));
 
-    // mid-turn the bridge refuses: said, and the Home runs on
+    // the bridge refuses (its turn only just ended): said, and the Home runs on
     s.orchestrators[0].headless.rulesStale = true;
     await act(async () => push!({ type: 'state', state: s }));
     await openRules();
     await click($('#modal-root #rules-reload'));
-    await answer('POST /api/orchestrators/personal/reload', { error: { code: 'busy', message: 'it is working: reload its rules once its turn has ended' } }, 409);
+    await answer('POST /api/orchestrators/personal/reload', { error: { code: 'busy', message: 'its turn has only just ended: reload its rules in a moment' } }, 409);
     await settle();
     assert.ok(toastTitles().includes('Reload failed'));
     assert.equal(store.view.activePaneId, 'hl:personal');
     assert.ok($('#screen #screen-pane.screen-home'));
+
+    // a failure that comes once another Home is on show leaves that Home's screen alone
+    await openRules();
+    await click($('#modal-root #rules-reload'));
+    await go('#/home/work');
+    assert.ok($('#screen #screen-home-stopped'));
+    await answer('POST /api/orchestrators/personal/reload', { error: { code: 'busy', message: 'it is working' } }, 409);
+    await settle();
+    assert.equal(location.hash, '#/home/work');
+    assert.ok($('#screen #screen-home-stopped'), 'the other Home, as it was');
   });
 
   it('Stop goes back to the Home the pane came from; Clear goes to the new pane, or stays on a Home', async () => {

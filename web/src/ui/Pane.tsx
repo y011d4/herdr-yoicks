@@ -135,9 +135,8 @@ async function interrupt(name: string): Promise<void> {
   }
 }
 
-/** A running Home's Clear and Stop (App.tsx's confirm flows) and Reload (its rules read again: the Rules sheet's), in
- *  its status bar's ⋮ (HomeMenu). */
-export type HomeActions = { clear: () => void; stop: () => void; reload: () => void };
+/** A running Home's Clear and Stop (App.tsx's confirm flows), in its status bar's ⋮ (HomeMenu). */
+export type HomeActions = { clear: () => void; stop: () => void };
 
 /** A pane, or (with `home`: the orchestrator `name`) a running orchestrator's Home. */
 export function Pane({ paneId, home, actions, name = '' }: { paneId: string; home: boolean; actions?: HomeActions; name?: string }) {
@@ -502,7 +501,7 @@ function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
             aria-label={hint ? `Orchestrator actions (ctx ${pct(ctx)}: Compact suggested)` : 'Orchestrator actions'}>&#8942;</ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
-          <Menu.Item id="hm-rules" {...item} onClick={() => openRules(name, actions?.reload)}
+          <Menu.Item id="hm-rules" {...item} onClick={() => openRules(name)}
             rightSection={h?.rulesStale && o?.paneId ? <Text span fz={12} c="dimmed">not read yet</Text> : null}>
             Rules…
           </Menu.Item>

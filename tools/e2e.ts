@@ -2111,7 +2111,8 @@ async function h10(c: Ctx) {
     const kept = (await local()) === `${tag} elsewhere\n`;
     await tap('rules-mine');
     const over = await waitFn(async () => (await local()) === `${tag} two\n`, 3000, 100);
-    const t = await tap('rules-reload');
+    const t = Date.now(); // before the tap: its POST may be seen before the tap returns
+    await tap('rules-reload');
     const closed = await pg.until(`!${input}`, 3000);
     const back = await waitFn(async () => {
       const o = await hlView(c, 'wc-h1');

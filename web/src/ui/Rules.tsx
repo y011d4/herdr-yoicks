@@ -9,9 +9,10 @@
  * composition included. What is typed is kept on this device as a draft (drafts.ts) with the rev it began
  * from, until it is saved or equals the file again: closing the sheet, a reload or a dropped link loses nothing.
  * A save names that rev: when local.md changed meanwhile (edited on the PC) the bridge answers 409 with what is
- * there now, and the sheet asks which to keep. A saved local.md is read by the orchestrator at its next start:
- * while it runs with the old one (the State's rulesStale), the sheet offers Reload (the same session, started
- * again between turns).
+ * there now, and the sheet asks which to keep (the PC's only once what was typed is on the clipboard, or given up by
+ * name: over plain HTTP a browser has no clipboard). A saved local.md is read by the orchestrator at its next start:
+ * while it runs with the old one (the State's rulesStale), the sheet offers Reload (the same session, started again
+ * between turns; the shell's flow, onRulesReload, which holds the Home through the gap).
  */
 import { Button, Group, Modal, SegmentedControl, Text, Textarea, Typography } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -23,35 +24,56 @@ import { useWide } from '../theme.ts';
 import { renderMarkdown } from '../transcript.ts';
 import type { RulesConflict, RulesResponse, RulesSaved } from '../types.ts';
 import { orchestratorLabel } from './Dashboard.tsx';
+import { focused } from './Modals.tsx';
 
-// the sheet on show: its Home, that Home's Reload while it runs (App.tsx's, which holds the Home through the gap),
-// and its history entry's mark
-interface Open { name: string; reload?: () => void; mark: number }
+// the sheet on show: its Home, its history entry's mark, and what had the focus (it gets it back)
+interface Open { name: string; mark: number; opener: HTMLElement | null }
 
 let current: Open | null = null;
 const listeners = new Set<() => void>();
 const subscribe = (fn: () => void): (() => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
 const set = (next: Open | null): void => { current = next; for (const fn of listeners) fn(); };
 
-/** Opens `name`'s rules (`reload`: its Reload, while it runs). */
-export function openRules(name: string, reload?: () => void): void {
+// The last few sheets' Homes by their history entries, so Back or Forward onto one shows it again (after a
+// reload the map is empty and such an entry shows its Home alone).
+const MARKS_KEPT = 5;
+const marks = new Map<number, string>();
+
+let reloadHome: (name: string) => void = () => {};
+/** The shell's Reload of a Home (it holds the Home through the gap): the sheet's Reload now. */
+export function onRulesReload(fn: (name: string) => void): void { reloadHome = fn; }
+
+/** Opens `name`'s rules. */
+export function openRules(name: string): void {
   if (current) return;
-  const mark = Math.random(); // this sheet's entry, not one a reload or a hash change left behind
+  const mark = Math.random(); // this sheet's entry, not one a reload left behind
+  marks.set(mark, name);
+  if (marks.size > MARKS_KEPT) marks.delete(marks.keys().next().value!);
   history.pushState({ rulesSheet: mark }, '');
-  set({ name, reload, mark });
+  set({ name, mark, opener: focused() });
 }
 
-/** Closes the sheet, and takes its history entry back off when it is still the one on top. */
+/** Closes the sheet, takes its history entry back off when it is still the one on top, and gives the focus back
+ *  (Mantine's own focus return needs `opened` to turn false; this Modal unmounts). */
 export function closeRules(): void {
   const open = current;
   if (!open) return;
   set(null);
   if (history.state?.rulesSheet === open.mark) back();
+  if (open.opener?.isConnected) open.opener.focus({ preventScroll: true });
 }
 
-// the phone's Back (off its entry), or another screen (a notification's, a link): the sheet goes
-addEventListener('popstate', () => { if (current && history.state?.rulesSheet !== current.mark) set(null); });
-addEventListener('hashchange', () => set(null));
+// Off its entry (the phone's Back, another screen's link), the sheet goes; onto one (Forward after a close, Back to
+// one another screen was opened over), it shows again. A hash change comes after its popstate: it leaves the sheet
+// that popstate just showed.
+const onEntry = (): void => {
+  const mark: unknown = history.state?.rulesSheet;
+  if (current && mark !== current.mark) set(null);
+  const name = typeof mark === 'number' ? marks.get(mark) : undefined;
+  if (!current && name !== undefined) set({ name, mark: mark as number, opener: null });
+};
+addEventListener('popstate', onEntry);
+addEventListener('hashchange', () => { if (current && history.state?.rulesSheet !== current.mark) set(null); });
 
 /** The text as the bridge stores it: LF line ends, a newline at the end. */
 export const rulesText = (text: string): string => {
@@ -81,42 +103,50 @@ export function RulesSheet() {
       classNames={{ content: 'settings-sheet rules-sheet flex flex-col lg:h-[min(86vh,760px)]', header: 'settings-sheet-head', title: 'settings-sheet-title', body: 'settings-sheet-body flex min-h-0 flex-1 flex-col' }}>
       {/* where the focus starts: not ✕ (its ring would show), not the editor (a phone's keyboard would come up) */}
       <div className="settings-sheet-start" tabIndex={-1} data-autofocus></div>
-      <Rules key={open.mark} name={open.name} reload={open.reload} />
+      <Rules key={open.mark} name={open.name} />
     </Modal>
   );
 }
 
 type Tab = 'edit' | 'preview' | 'builtin';
 
-function Rules({ name, reload }: { name: string; reload?: () => void }) {
+function Rules({ name }: { name: string }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const [data, setData] = useState<RulesResponse | null>(null);
   const [error, setError] = useState('');
   const [tab, setTab] = useState<Tab>('edit');
-  const [shown, setShown] = useState(''); // the text the preview shows: the editor's as the tab was picked
+  const [shown, setShown] = useState(''); // the text the preview shows: the editor's as the tab was picked, or as it was replaced
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saved, setSaved] = useState(false); // said in the sheet, not by a toast: one would lie over Save
   const [outside, setOutside] = useState(false);
-  const [conflict, setConflict] = useState<{ local: string; rev: string } | null>(null);
+  // the file as it is now, when a save found it changed; uncopied: what was typed couldn't go to the clipboard
+  const [conflict, setConflict] = useState<{ local: string; rev: string; uncopied?: boolean } | null>(null);
   // what a save says it edits, and the file as last read or saved
   const base = useRef({ rev: '', text: '' });
-  // its child runs on rules it read before the file changed
-  const stale = useSyncExternalStore(subscribeStore, () => {
-    const o = store.appState?.orchestrators?.find((x) => x.name === name);
-    return !!o?.paneId && o.headless.rulesStale;
-  });
+  // false once the sheet is closed: a save still in flight then only settles the stored draft
+  const alive = useRef(true);
+  useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
+  const key = rulesDraftKey(name);
+  // its orchestrator: its child on rules from before the file changed (stale), and mid-turn (no Reload then)
+  const o = useSyncExternalStore(subscribeStore, () => store.appState?.orchestrators?.find((x) => x.name === name));
+  const stale = !!o?.paneId && o.headless.rulesStale;
+  const working = o?.headless.status === 'working' || o?.headless.status === 'blocked' || !!o?.headless.pending;
 
   const noted = (text: string): void => {
     setDirty(text !== base.current.text);
     setSaved(false);
     setOutside(importsOutside(text));
   };
-  // the editor's text is `text`, the file's `rev` and `file`
-  const put = (text: string, rev: string, file: string): void => {
-    base.current = { rev, text: file };
+  /** What is typed is `text`: the draft, unless it is the file's own text. */
+  const keep = (text: string): void => {
+    setDraft(key, text === base.current.text ? '' : `${base.current.rev}\n${text}`);
+    noted(text);
+  };
+  /** The editor (and the preview) now have `text`. */
+  const show = (text: string): void => {
     if (input.current) input.current.value = text;
-    setDraft(rulesDraftKey(name), text === file ? '' : `${rev}\n${text}`);
+    setShown(text);
     noted(text);
   };
 
@@ -125,41 +155,62 @@ function Rules({ name, reload }: { name: string; reload?: () => void }) {
     apiGet<RulesResponse>(`/api/orchestrators/${encodeURIComponent(name)}/rules`).then((r) => {
       if (gone) return;
       setData(r);
-      const draft = r.editable ? loadDraft(name) : null;
-      // a draft goes on from the rev it began at: a save tells when the file moved on since
-      if (draft && draft.text !== r.local) put(draft.text, draft.rev, r.local);
-      else put(r.local, r.rev, r.local);
+      base.current = { rev: r.rev, text: r.local };
+      const draft = loadDraft(name);
+      if (!r.editable) show(r.local); // read only: a draft from before stays stored, for when it can be saved again
+      else if (draft && draft.text !== r.local) { base.current.rev = draft.rev; show(draft.text); } // on from the rev it began at: a save tells when the file moved on
+      else { show(r.local); setDraft(key, ''); }
     }, (err: Error) => { if (!gone) setError(err.message); });
     return () => { gone = true; };
   }, [name]);
 
   const save = async (rev = base.current.rev): Promise<void> => {
-    const text = rulesText(input.current!.value);
+    const raw = input.current!.value;
+    const text = rulesText(raw);
     setBusy(true);
     setError('');
     try {
       const res = await apiPut<RulesSaved | RulesConflict>(`/api/orchestrators/${encodeURIComponent(name)}/rules`, { text, baseRev: rev });
-      if (res.status === 200) {
-        put(text, (res.body as RulesSaved).rev, text);
+      const done = res.body as RulesSaved, c = res.body as RulesConflict;
+      if (res.status === 200 && typeof done.rev === 'string') {
+        if (!alive.current) { // closed meanwhile: the draft it saved is settled; one typed since stays as it is
+          if (loadDraft(name)?.text === raw) setDraft(key, '');
+          return;
+        }
+        base.current = { rev: done.rev, text };
         setConflict(null);
-        setSaved(true);
-      } else if (res.status === 409 && (res.body as RulesConflict).error?.code === 'conflict') {
-        const c = res.body as RulesConflict;
+        const now = input.current!.value;
+        if (now === raw) { show(text); setDraft(key, ''); setSaved(true); } else keep(now); // typed on while it saved: that stays, a draft on the new rev
+      } else if (!alive.current) {
+        // nothing to show it in: the draft is still stored
+      } else if (res.status === 409 && c.error?.code === 'conflict') {
         setConflict({ local: c.local, rev: c.rev });
       } else {
-        setError((res.body as RulesConflict).error?.message ?? `HTTP ${res.status}`);
+        // a 200 whose body didn't arrive: the file may be saved, under a rev this sheet doesn't know
+        setError(res.status === 200 ? 'The save’s answer was cut off: close the sheet and open it again before saving more.' : c.error?.message ?? `HTTP ${res.status}`);
       }
     } catch (err) {
-      setError((err as Error).message);
+      if (alive.current) setError((err as Error).message);
     } finally {
-      setBusy(false);
+      if (alive.current) setBusy(false);
     }
   };
-  // theirs: the file as it is now, in the editor (what was typed goes to the clipboard, where the browser allows)
-  const takeTheirs = (): void => {
+  // theirs: the file as it is now, in the editor, once what was typed is on the clipboard; where the browser has
+  // none (plain HTTP) or refuses, only when told to give it up (`discard`)
+  const takeTheirs = async (discard: boolean): Promise<void> => {
     if (!conflict) return;
-    void navigator.clipboard?.writeText(input.current!.value).catch(() => {});
-    put(conflict.local, conflict.rev, conflict.local);
+    if (!discard) {
+      try {
+        await navigator.clipboard.writeText(input.current!.value);
+      } catch {
+        if (alive.current) setConflict({ ...conflict, uncopied: true });
+        return;
+      }
+      if (!alive.current) return;
+    }
+    base.current = { rev: conflict.rev, text: conflict.local };
+    show(conflict.local);
+    setDraft(key, '');
     setConflict(null);
   };
 
@@ -181,18 +232,25 @@ function Rules({ name, reload }: { name: string; reload?: () => void }) {
       {conflict && (
         <div id="rules-conflict" className="border-b border-(--color-border) bg-(--color-surface) px-4 py-3">
           <Text fz={14} fw={600}>local.md changed on the PC</Text>
-          <Text fz={13} c="dimmed" mt={2} mb={10}>It was edited after this sheet read it. Keep which?</Text>
+          <Text fz={13} c="dimmed" mt={2} mb={10}>
+            {conflict.uncopied ? 'What you typed could not be copied to the clipboard here. Copy it from the editor yourself if you need it, then choose.'
+              : 'It was edited after this sheet read it. Keep which?'}
+          </Text>
           <Group gap={10}>
-            <Button id="rules-theirs" variant="default" size="xs" h={36} onClick={takeTheirs}>Load the PC&rsquo;s</Button>
+            {conflict.uncopied
+              ? <Button id="rules-discard" variant="default" size="xs" h={36} onClick={() => { void takeTheirs(true); }}>Discard mine, load the PC&rsquo;s</Button>
+              : <Button id="rules-theirs" variant="default" size="xs" h={36} onClick={() => { void takeTheirs(false); }}>Load the PC&rsquo;s</Button>}
             <Button id="rules-mine" size="xs" h={36} color="blocked" disabled={busy} onClick={() => { void save(conflict.rev); }}>Overwrite with mine</Button>
           </Group>
-          <Text fz={12} c="dimmed" mt={8}>Loading the PC&rsquo;s copies what you typed to the clipboard.</Text>
+          {!conflict.uncopied && <Text fz={12} c="dimmed" mt={8}>Loading the PC&rsquo;s copies what you typed to the clipboard first.</Text>}
         </div>
       )}
       {stale && !dirty && !conflict && (
         <Group id="rules-stale" className="border-b border-(--color-border) bg-(--color-surface) px-4 py-2.5" gap={10} wrap="nowrap">
-          <Text fz={13} flex={1}>The orchestrator hasn&rsquo;t read this version yet: it reads local.md at its next start.</Text>
-          {reload && <Button id="rules-reload" variant="default" size="xs" h={36} onClick={() => { closeRules(); reload(); }}>Reload now</Button>}
+          <Text fz={13} flex={1}>
+            The orchestrator hasn&rsquo;t read this version yet: it reads local.md at its next start.{working ? ' Reload once its turn has ended.' : ''}
+          </Text>
+          <Button id="rules-reload" variant="default" size="xs" h={36} disabled={working} onClick={() => { closeRules(); reloadHome(name); }}>Reload now</Button>
         </Group>
       )}
       {/* always mounted: the text typed lives in it */}
@@ -201,9 +259,9 @@ function Rules({ name, reload }: { name: string; reload?: () => void }) {
           className="flex min-h-0 flex-1 flex-col" classNames={{ wrapper: 'flex min-h-0 flex-1 flex-col', input: 'min-h-0 flex-1 resize-none rounded-none border-0 font-mono' }}
           styles={{ input: { fontSize: 16, lineHeight: 1.5, padding: '12px 16px', background: 'var(--color-bg)' } }}
           placeholder={data ? 'Which repositories this orchestrator takes on, the language it answers in, when it may deploy…' : 'Loading…'}
-          onInput={(e) => { const text = e.currentTarget.value; setDraft(rulesDraftKey(name), text === base.current.text ? '' : `${base.current.rev}\n${text}`); noted(text); }} />
+          onInput={(e) => keep(e.currentTarget.value)} />
         <Text {...note} id="rules-note" className="border-t border-(--color-border) pb-[calc(var(--safe-bottom)+8px)]">
-          {!data ? '' : !data.editable ? 'local.md is a link to another file: edit it where it lives.'
+          {!data ? '' : !data.editable ? 'local.md is a link to another file, or not a file: edit it where it lives.'
             : outside ? 'A line imports a file outside this Home’s directory (@…): Claude Code doesn’t load those for an orchestrator.'
               : `${saved ? 'Saved. ' : dirty ? 'Unsaved draft, kept on this device. ' : ''}Yours: yoicks never changes this file. No secrets here: it goes into every turn.`}
         </Text>

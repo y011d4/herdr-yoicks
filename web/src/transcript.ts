@@ -228,7 +228,9 @@ function renderBlocks(text: string): string {
       continue;
     }
 
-    const para: string[] = [];
+    // this line at least: one that only looks like a block's start (a heading with a U+2028 in it, which the
+    // heading's own pattern doesn't take) would otherwise never be passed
+    const para: string[] = [lines[i++]];
     while (i < lines.length && !/^\s*$/.test(lines[i]) && !isBlockStart(lines[i])) {
       para.push(lines[i]);
       i++;

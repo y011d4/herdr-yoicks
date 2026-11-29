@@ -21,7 +21,7 @@ import { apiGet, apiPost, getToken, headlessName, loadToken, onUnauthorized, orc
 import { dismissNotificationsForPane, notifyAgentStatus, notifyOrchestratorAlert, showToast } from '../notify.ts';
 import { closeAgent, drawerShows, focusInHerdr, go, showAgent } from '../nav.ts';
 import { openingMode } from '../pane-view.ts';
-import { homeOf, nextOverlayBase, nextOverlayOverBase, resolveRoute } from '../routes.ts';
+import { homeHash, homeOf, nextOverlayBase, nextOverlayOverBase, resolveRoute } from '../routes.ts';
 import { STORAGE_HOME, findPane, lastHome, markPaneSeen, setAppState, store, subscribe, type View } from '../store.ts';
 import type { AppState, ClearResponse, WsMessage } from '../types.ts';
 import { WIDE_QUERY } from '../theme.ts';
@@ -29,7 +29,7 @@ import { onWsMessage, wsConnect, wsSendWatch } from '../ws.ts';
 import { AgentDrawer, type Sheet } from './AgentDrawer.tsx';
 import { Modals, confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
 import { closePaneView, homeTopbar, Pane, paneViewOnState, resumePaneView, StoppedHome, stoppedHomeTopbar, suspendPaneView, type AgentActions } from './Pane.tsx';
-import { RulesSheet } from './Rules.tsx';
+import { onRulesReload, RulesSheet } from './Rules.tsx';
 import { Settings } from './Settings.tsx';
 import { SettingsSheet } from './SettingsSheet.tsx';
 import { Sidebar } from './Sidebar.tsx';
@@ -488,8 +488,9 @@ async function clearAgentFlow(paneId: string): Promise<void> {
   }
 }
 
-// A Home's Reload (its Rules sheet's): its child starts again on the same session and reads its rules as they are now.
-// The gap in between is held as a Clear's (the same hl:<name> comes back; its chat goes on).
+// A Home's Reload (its Rules sheet's Reload now): its child starts again on the same session and reads its rules as
+// they are now. The gap in between is held as a Clear's (the same hl:<name> comes back; its chat goes on). A failure
+// touches the screen only while that Home is still the one on show: another Home opened meanwhile has its own state.
 async function reloadHomeFlow(name: string): Promise<void> {
   homeClearing = true;
   try {
@@ -497,11 +498,13 @@ async function reloadHomeFlow(name: string): Promise<void> {
     showToast('Rules reloaded', 'The orchestrator started again on its session');
     if (homeClearing) holdHomeForReplacement(); // bounds the flag, as a Clear's
   } catch (err) {
-    stopHoldingHome();
     showToast('Reload failed', (err as Error).message);
+    if (location.hash !== homeHash(name)) { if (homeClearing) holdHomeForReplacement(); return; }
+    stopHoldingHome();
     if (view.homeMode) handleRoute(); // it may have stopped meanwhile: show what the State says
   }
 }
+onRulesReload((name) => { void reloadHomeFlow(name); });
 
 // ── A running Home ────────────────────────────────────────────────────────────
 
@@ -514,7 +517,7 @@ function showHome(name: string, paneId: string | null, hash: string): void {
     if (!view.settingsOpen) dismissNotificationsForPane(paneId); // under Settings: as it closes
     markActivePaneSeen();
     view.paneViewMode = openingMode(paneId); // as openPaneRoute's
-    const actions = { clear: () => { void clearAgentFlow(paneId); }, stop: () => { void stopAgentFlow(paneId); }, reload: () => { void reloadHomeFlow(name); } };
+    const actions = { clear: () => { void clearAgentFlow(paneId); }, stop: () => { void stopAgentFlow(paneId); } };
     show('pane', <Pane paneId={paneId} home actions={actions} name={name} />, homeTopbar(paneId, name, actions), hash);
   } else {
     // its warnings offer Clear while stopped too (a fresh session)

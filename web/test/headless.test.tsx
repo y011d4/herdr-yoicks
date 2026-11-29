@@ -56,8 +56,7 @@ const posts = (action: string) => reqs.filter((q) => q.method === 'POST' && q.ur
 
 let unmount: () => Promise<void>;
 let container: HTMLElement;
-async function home(s: AppState, some?: { clear: () => void; stop: () => void }): Promise<void> {
-  const actions = some && { reload: () => {}, ...some };
+async function home(s: AppState, actions?: { clear: () => void; stop: () => void }): Promise<void> {
   setAppState(s);
   location.hash = '#/home/pilot';
   store.view.activePaneId = 'hl:pilot';
