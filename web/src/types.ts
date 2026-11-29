@@ -108,6 +108,24 @@ export interface ConfigResponse {
 
 export type ConfigFrom = 'env' | 'config' | 'default';
 
+/** PATCH /api/config's body: the file the form read, then the keys it changes (one left out stays as it is). No other
+ *  key can be set from the app. `orchestrators` is every Home, in order: one not named is taken out of the file (409
+ *  `running` while it runs), a new name is added; what else an entry has in the file stays. */
+export interface ConfigEdit {
+  baseRev: string;
+  prWatch?: boolean;
+  canary?: boolean;
+  orchestrators?: Array<Pick<ConfigHome, 'name' | 'label' | 'claudeConfigDir' | 'codexHome'>>;
+}
+
+/** …its answer: the file's new rev, and the keys the bridge now has to restart for. 409 `conflict`: the file changed
+ *  since `baseRev` (read the config again); 409 `not_editable`: `problem`'s reason. */
+export interface ConfigSaved {
+  ok: true;
+  rev: string;
+  restartNeeded: string[];
+}
+
 /** An entry of config.json's orchestrators, as the bridge reads it. */
 export interface ConfigHome {
   name: string;

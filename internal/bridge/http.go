@@ -316,6 +316,25 @@ func readBody(w http.ResponseWriter, r *http.Request) map[string]any {
 	return readBodyMax(w, r, bodyLimit)
 }
 
+// readBodyRaw is a body of at most 64 KB as sent, for a handler that decodes it itself. On
+// failure it has answered and returns nil (an empty body is `{}`).
+func readBodyRaw(w http.ResponseWriter, r *http.Request) []byte {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, bodyLimit))
+	if err != nil {
+		var tooBig *http.MaxBytesError
+		if errors.As(err, &tooBig) {
+			jsonError(w, http.StatusRequestEntityTooLarge, "bad_request", "request body too large")
+		} else {
+			jsonError(w, http.StatusBadRequest, "bad_request", err.Error())
+		}
+		return nil
+	}
+	if len(data) == 0 {
+		return []byte("{}")
+	}
+	return data
+}
+
 // readBodyMax is readBody with its own size limit.
 func readBodyMax(w http.ResponseWriter, r *http.Request, limit int64) map[string]any {
 	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
@@ -458,6 +477,10 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 		v := s.configView()
 		jsonOK(w, v)
 		s.broadcastState() // the look it took may have found keys to take up
+		return
+	}
+	if pathname == "/api/config" && method == "PATCH" {
+		s.configPatch(w, r)
 		return
 	}
 	if pathname == "/api/bridge/restart" && method == "POST" {
