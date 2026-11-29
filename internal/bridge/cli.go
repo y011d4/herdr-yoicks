@@ -824,12 +824,12 @@ func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCo
 	launch := profiles()
 	codexHome := "" // the Codex home a Codex worker must come up on
 	if argv := launch[profile].Argv; len(argv) > 0 && argv[0] == "codex" {
-		set, err := codexHomeFor(ownCodex, own == accountForConfigDir("", ""), places,
-			func(dir string) (string, bool) { return direnvVar(dir, "CODEX_HOME") }, in.Worktree != nil)
-		if err != nil {
+		place := places[len(places)-1] // where its shell opens: the dir, or the one a new checkout goes into
+		set, read := direnvVar(place, "CODEX_HOME")
+		if ownCodex, err = codexHomeFor(ownCodex, own == accountForConfigDir("", ""), place, set, read, in.Worktree != nil); err != nil {
 			return "", "", err
 		}
-		ownCodex, codexHome = set, codexHomeDir(set, "")
+		codexHome = codexHomeDir(ownCodex, "")
 	}
 	// any worker's new tab gets it: a codex it runs itself (a review tool's, say) is on that login too
 	if ownCodex != "" && in.Worktree == nil {

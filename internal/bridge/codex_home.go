@@ -16,6 +16,7 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"strconv"
 )
 
 // codexHomeDir is the dir a CODEX_HOME value names: unset, Codex's default, <home>/.codex
@@ -40,65 +41,59 @@ func ownCodexHome() string {
 }
 
 // paneHomes is a pane's account (paneAccount) and the Codex home its agent runs on, from
-// one look at its foreground process. The Codex home is "" when it can't be told, or isn't
-// an absolute path (Codex then takes it from its own cwd).
+// one look at its foreground process. The Codex home is "" when it can't be told.
 func paneHomes(rpc Rpc, paneID string) (account, codexHome string, err error) {
 	fg, shell, err := paneProcessInfo(rpc, paneID)
 	if err != nil || fg == 0 || fg == shell {
 		return "", "", err
 	}
 	env := pidEnv(fg, "CODEX_HOME", "HOME")
-	if set := env["CODEX_HOME"]; set != "" && filepath.IsAbs(set) || set == "" && env["HOME"] != "" {
+	set := env["CODEX_HOME"]
+	if set != "" && !filepath.IsAbs(set) { // Codex takes a relative one from its cwd
+		cwd, err := os.Readlink("/proc/" + strconv.Itoa(fg) + "/cwd")
+		if err != nil {
+			return projectsRootForPid(fg), "", nil
+		}
+		set = filepath.Join(cwd, set)
+	}
+	if set != "" || env["HOME"] != "" {
 		codexHome = codexHomeDir(set, env["HOME"])
 	}
 	return projectsRootForPid(fg), codexHome, nil
 }
 
 // codexHomeFor is the CODEX_HOME to start a Codex worker with ("": none, so Codex's
-// default), or why it can't be started. own is the caller's ("": it has none); places are
-// the dirs it starts in, already found to be of the caller's Claude account (defaultAccount:
-// the one with no CLAUDE_CONFIG_DIR); direnv is what direnv exports as CODEX_HOME in one
-// (direnvVar); worktree says its shell gets no env from herdr, so its CODEX_HOME is direnv's
+// default), or why it can't be started. own is the caller's ("": it has none); place is the
+// dir its shell opens in or, for a new worktree, the one its checkout goes into, already
+// found to be of the caller's Claude account (defaultAccount: the one with no
+// CLAUDE_CONFIG_DIR); set is what direnv exports as CODEX_HOME there (read: it could tell;
+// direnvVar); worktree says its shell gets no env from herdr, so its CODEX_HOME is direnv's
 // alone.
 //
 // The caller's own wins, else the dir's direnv one. With neither, only the default account
 // starts Codex, on Codex's default: any other would run on that login without anyone having
 // said so. Refused too where direnv sets another one than was chosen, and where a worktree
 // would not get the chosen one.
-func codexHomeFor(own string, defaultAccount bool, places []string, direnv func(dir string) (string, bool), worktree bool) (string, error) {
-	type read struct {
-		value string
-		ok    bool
-	}
-	reads := make([]read, len(places))
-	want := own
-	for i, p := range places {
-		v, ok := direnv(p)
-		if reads[i] = (read{v, ok}); want == "" {
-			want = v
-		}
-	}
-	if want == "" && !defaultAccount {
+func codexHomeFor(own string, defaultAccount bool, place, set string, read, worktree bool) (string, error) {
+	want := firstNonEmpty(own, set)
+	switch {
+	case want == "" && !defaultAccount:
 		return "", fmt.Errorf("refused: this Claude account has no Codex home, so Codex would run on the default one's login (%s). "+
 			"Set CODEX_HOME beside its CLAUDE_CONFIG_DIR (its Home's env in config.json, or the direnv .envrc over %s), "+
-			"and log in there once: CODEX_HOME=<dir> codex login", codexHomeDir("", ""), places[0])
-	}
-	if want != "" && !filepath.IsAbs(want) {
+			"and log in there once: CODEX_HOME=<dir> codex login", codexHomeDir("", ""), place)
+	case want != "" && !filepath.IsAbs(want):
 		return "", fmt.Errorf("refused: CODEX_HOME must be an absolute path (it is %s)", want)
+	case !read && worktree:
+		return "", fmt.Errorf("refused: what direnv sets in %s can't be read, and a new worktree gets its CODEX_HOME from direnv alone", place)
+	case !read || codexHomeDir(set, "") == codexHomeDir(want, ""):
+		return want, nil
+	case set != "":
+		return "", fmt.Errorf("refused: %s is not under this account's Codex home (its direnv CODEX_HOME is %s, the account's %s)", place, set, codexHomeDir(want, ""))
+	case worktree:
+		return "", fmt.Errorf("refused: a new worktree gets its CODEX_HOME from direnv alone, and none is set in %s: "+
+			"export CODEX_HOME=%s in the .envrc over it", place, want)
 	}
-	for i, p := range places {
-		switch r := reads[i]; {
-		case !r.ok && worktree:
-			return "", fmt.Errorf("refused: what direnv sets in %s can't be read, and a new worktree gets its CODEX_HOME from direnv alone", p)
-		case !r.ok || codexHomeDir(r.value, "") == codexHomeDir(want, ""):
-		case r.value != "":
-			return "", fmt.Errorf("refused: %s is not under this account's Codex home (its direnv CODEX_HOME is %s, the account's %s)", p, r.value, codexHomeDir(want, ""))
-		case worktree:
-			return "", fmt.Errorf("refused: a new worktree gets its CODEX_HOME from direnv alone, and none is set in %s: "+
-				"export CODEX_HOME=%s in the .envrc over it", p, want)
-		}
-	}
-	return want, nil
+	return want, nil // a new tab where direnv sets none: it gets it as env
 }
 
 // withCodexHome makes a Clear's replacement start on the Codex home the old agent ran on,

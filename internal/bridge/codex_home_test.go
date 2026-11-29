@@ -29,41 +29,36 @@ func TestCodexHomeFor(t *testing.T) {
 		name           string
 		own            string
 		defaultAccount bool
-		direnv         []read // one per place
+		direnv         read // in the place
 		worktree       bool
 		want, refused  string
 	}{
-		{name: "the Home's own, no direnv: given as env", own: "/c/work", direnv: []read{unread}, want: "/c/work"},
-		{name: "the Home's own, direnv sets none: given as env", own: "/c/work", direnv: []read{none}, want: "/c/work"},
-		{name: "the Home's own, direnv agrees", own: "/c/work", direnv: []read{set("/c/work/")}, want: "/c/work"},
-		{name: "the Home's own, direnv sets another", own: "/c/work", direnv: []read{set("/c/side")}, refused: "its direnv CODEX_HOME is /c/side"},
-		{name: "none of its own: the dir's direnv one", direnv: []read{set("/c/work")}, want: "/c/work"},
-		{name: "another account with none anywhere", direnv: []read{none}, refused: "has no Codex home"},
-		{name: "another account, direnv unreadable", direnv: []read{unread}, refused: "has no Codex home"},
-		{name: "the default account with none anywhere: Codex's default", defaultAccount: true, direnv: []read{none}, want: ""},
-		{name: "the default account, direnv unreadable: Codex's default", defaultAccount: true, direnv: []read{unread}, want: ""},
-		{name: "the default account, the dir's direnv one", defaultAccount: true, direnv: []read{set("/c/personal")}, want: "/c/personal"},
-		{name: "another account on Codex's default, said so", own: "/home/u/.codex", direnv: []read{none}, want: "/home/u/.codex"},
-		{name: "a relative one", own: "codex/work", direnv: []read{none}, refused: "absolute path"},
-		{name: "a relative direnv one", direnv: []read{set("codex/work")}, refused: "absolute path"},
+		{name: "the Home's own, no direnv: given as env", own: "/c/work", direnv: unread, want: "/c/work"},
+		{name: "the Home's own, direnv sets none: given as env", own: "/c/work", direnv: none, want: "/c/work"},
+		{name: "the Home's own, direnv agrees", own: "/c/work", direnv: set("/c/work/"), want: "/c/work"},
+		{name: "the Home's own, direnv sets another", own: "/c/work", direnv: set("/c/side"), refused: "its direnv CODEX_HOME is /c/side"},
+		{name: "none of its own: the dir's direnv one", direnv: set("/c/work"), want: "/c/work"},
+		{name: "another account with none anywhere", direnv: none, refused: "has no Codex home"},
+		{name: "another account, direnv unreadable", direnv: unread, refused: "has no Codex home"},
+		{name: "the default account with none anywhere: Codex's default", defaultAccount: true, direnv: none, want: ""},
+		{name: "the default account, direnv unreadable: Codex's default", defaultAccount: true, direnv: unread, want: ""},
+		{name: "the default account, the dir's direnv one", defaultAccount: true, direnv: set("/c/personal"), want: "/c/personal"},
+		{name: "another account on Codex's default, said so", own: "/home/u/.codex", direnv: none, want: "/home/u/.codex"},
+		{name: "a relative one", own: "codex/work", direnv: none, refused: "absolute path"},
+		{name: "a relative direnv one", direnv: set("codex/work"), refused: "absolute path"},
 
-		{name: "worktree: direnv sets it in both places", direnv: []read{set("/c/work"), set("/c/work")}, worktree: true, want: "/c/work"},
-		{name: "worktree: the Home's own, direnv agrees", own: "/c/work", direnv: []read{set("/c/work"), set("/c/work")}, worktree: true, want: "/c/work"},
-		{name: "worktree: the Home's own, direnv sets none (no env reaches it)", own: "/c/work", direnv: []read{none, none}, worktree: true, refused: "export CODEX_HOME=/c/work"},
-		{name: "worktree: set in the repo only, not where the checkout goes", direnv: []read{set("/c/work"), none}, worktree: true, refused: "from direnv alone"},
-		{name: "worktree: direnv unreadable", own: "/c/work", direnv: []read{unread, unread}, worktree: true, refused: "can't be read"},
-		{name: "worktree: the default account with none anywhere", defaultAccount: true, direnv: []read{none, none}, worktree: true, want: ""},
-		{name: "worktree: Codex's default said so, direnv sets none", own: "/home/u/.codex", direnv: []read{none, none}, worktree: true, want: "/home/u/.codex"},
-		{name: "worktree: another account with none anywhere", direnv: []read{none, none}, worktree: true, refused: "has no Codex home"},
+		{name: "worktree: direnv sets it", direnv: set("/c/work"), worktree: true, want: "/c/work"},
+		{name: "worktree: the Home's own, direnv agrees", own: "/c/work", direnv: set("/c/work"), worktree: true, want: "/c/work"},
+		{name: "worktree: the Home's own, direnv sets none (no env reaches it)", own: "/c/work", direnv: none, worktree: true, refused: "export CODEX_HOME=/c/work"},
+		{name: "worktree: the Home's own, direnv sets another", own: "/c/work", direnv: set("/c/side"), worktree: true, refused: "its direnv CODEX_HOME is /c/side"},
+		{name: "worktree: direnv unreadable", own: "/c/work", direnv: unread, worktree: true, refused: "can't be read"},
+		{name: "worktree: the default account with none anywhere", defaultAccount: true, direnv: none, worktree: true, want: ""},
+		{name: "worktree: the default account, direnv unreadable", defaultAccount: true, direnv: unread, worktree: true, refused: "can't be read"},
+		{name: "worktree: Codex's default said so, direnv sets none", own: "/home/u/.codex", direnv: none, worktree: true, want: "/home/u/.codex"},
+		{name: "worktree: another account with none anywhere", direnv: none, worktree: true, refused: "has no Codex home"},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			places := make([]string, len(c.direnv))
-			reads := map[string]read{}
-			for i, r := range c.direnv {
-				places[i] = fmt.Sprintf("/place/%d", i)
-				reads[places[i]] = r
-			}
-			got, err := codexHomeFor(c.own, c.defaultAccount, places, func(dir string) (string, bool) { return reads[dir].value, reads[dir].ok }, c.worktree)
+			got, err := codexHomeFor(c.own, c.defaultAccount, "/place", c.direnv.value, c.direnv.ok, c.worktree)
 			switch {
 			case c.refused != "":
 				if err == nil || !strings.HasPrefix(err.Error(), "refused: ") || !strings.Contains(err.Error(), c.refused) {
@@ -94,6 +89,7 @@ func processInfo(pid int) json.RawMessage {
 
 func TestPaneHomes(t *testing.T) {
 	needsAccounts(t)
+	cwd, _ := os.Getwd() // a stand-in's too
 	for _, c := range []struct {
 		name           string
 		env            []string
@@ -101,7 +97,7 @@ func TestPaneHomes(t *testing.T) {
 	}{
 		{"both set", []string{"HOME=/h", "CLAUDE_CONFIG_DIR=/c/claude/work", "CODEX_HOME=/c/codex/work/"}, "/c/claude/work/projects", "/c/codex/work"},
 		{"neither: the defaults of its HOME", []string{"HOME=/h"}, "/h/.claude/projects", "/h/.codex"},
-		{"a relative CODEX_HOME can't be told", []string{"HOME=/h", "CODEX_HOME=codex"}, "/h/.claude/projects", ""},
+		{"a relative CODEX_HOME is taken from its cwd, as Codex does", []string{"HOME=/h", "CODEX_HOME=codex/work"}, "/h/.claude/projects", filepath.Join(cwd, "codex/work")},
 		{"no HOME and no CODEX_HOME can't be told", []string{"CLAUDE_CONFIG_DIR=/c/claude/work"}, "/c/claude/work/projects", ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
@@ -297,13 +293,20 @@ func TestHeadlessStartsCodexOnItsHome(t *testing.T) {
 		}
 		return res.Content[0].(*mcp.TextContent).Text, res.IsError
 	}
-	if text, isErr := start(); isErr || !strings.Contains(text, "started w-x") || env["CODEX_HOME"] != codexHome || closed {
+	seen := func() (map[string]string, bool) { // what herdr was asked, read as the callback writes it
+		mu.Lock()
+		defer mu.Unlock()
+		return maps.Clone(env), closed
+	}
+	text, isErr := start()
+	if env, closed := seen(); isErr || !strings.Contains(text, "started w-x") || env["CODEX_HOME"] != codexHome || closed {
 		t.Fatalf("%q %v, env %v, closed %v", text, isErr, env, closed)
 	}
 	mu.Lock()
 	agentEnv = []string{"HOME=" + b.home} // Codex's default: not this Home's
 	mu.Unlock()
-	if text, isErr := start(); !isErr || !strings.Contains(text, "another Codex home") || !closed {
+	text, isErr = start()
+	if _, closed := seen(); !isErr || !strings.Contains(text, "another Codex home") || !closed {
 		t.Fatalf("%q %v, closed %v", text, isErr, closed)
 	}
 }
@@ -360,6 +363,56 @@ func TestClearKeepsTheCodexHome(t *testing.T) {
 			}
 			if c.status == 409 && !strings.Contains(body, "another Codex home") {
 				t.Errorf("%s", body)
+			}
+		})
+	}
+}
+
+// A new worktree's Codex home is what direnv sets where its checkout goes (next to the
+// repo), whatever the repo's own dir sets: nothing here, as with an .envrc of its own.
+func TestStartOwnAgentCodexHomeInAWorktree(t *testing.T) {
+	needsAccounts(t)
+	tmp := t.TempDir()
+	home, bin, org, codexWork := filepath.Join(tmp, "home"), filepath.Join(tmp, "bin"), filepath.Join(tmp, "org"), filepath.Join(tmp, "codex-work")
+	os.MkdirAll(bin, 0o755)
+	os.WriteFile(filepath.Join(bin, "direnv"), []byte("#!/bin/sh\ncd \"$2\" || exit 1\n[ -f .envrc ] && . ./.envrc\nshift 2\nexec \"$@\"\n"), 0o755)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("HOME", home)
+	repo := filepath.Join(org, "repo")
+	gitT(t, "init", "-q", "-b", "main", repo)
+	gitT(t, "-C", repo, "commit", "-q", "--allow-empty", "-m", "init")
+	os.WriteFile(filepath.Join(org, ".envrc"), []byte("export CODEX_HOME="+codexWork+"\n"), 0o644)
+
+	for _, c := range []struct {
+		name    string
+		agent   []string // the started agent's env: what its shell's direnv gave it
+		refused string
+	}{
+		{"it came up on that home", []string{"CODEX_HOME=" + codexWork}, ""},
+		{"its shell loaded no .envrc: stopped, the worktree kept", nil, "the agent came up on another Codex home (" + home + "/.codex)"},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			pid := standIn(t, append([]string{"HOME=" + home}, c.agent...)...)
+			var created map[string]any
+			rpc := func(method string, params map[string]any) (json.RawMessage, error) {
+				switch method {
+				case "worktree.create":
+					created = params
+					return json.RawMessage(`{"worktree":{"path":"` + repo + `-wt-feat"},"workspace":{"workspace_id":"w9"},"root_pane":{"pane_id":"n1"}}`), nil
+				case "agent.start", "agent.get":
+					return json.RawMessage(`{"agent":{"pane_id":"n1","agent":"codex"}}`), nil
+				case "pane.process_info":
+					return processInfo(pid), nil
+				}
+				return json.RawMessage(`{}`), nil
+			}
+			pane, _, err := startOwnAgent(rpc, func() map[string]LaunchProfile { return parseLaunchProfiles(nil) }, accountForConfigDir("", ""), "",
+				"w-x", map[string]string{"cwd": repo, "profile": "codex", "worktree": "feat"})
+			if created["path"] != repo+"-wt-feat" || created["env"] != nil {
+				t.Errorf("worktree.create %v", created)
+			}
+			if c.refused == "" && (err != nil || pane != "n1") || c.refused != "" && (err == nil || !strings.Contains(err.Error(), c.refused) || !strings.Contains(err.Error(), "was kept")) {
+				t.Errorf("got %q, %v; want %q", pane, err, c.refused)
 			}
 		})
 	}
