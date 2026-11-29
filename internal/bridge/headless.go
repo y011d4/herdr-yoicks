@@ -1130,14 +1130,10 @@ func (r *headlessRunner) running() (*hlChild, error) {
 // Code would hold it, unseen, until the question is answered.
 func (r *headlessRunner) Send(text string, images []any, answers map[string]any, question string) error {
 	r.mu.Lock()
-	named := r.pending != nil && r.pending.id == question
-	waits := r.pending != nil && !named
-	for _, reached := range r.asks {
-		waits = waits || !reached && !named // one on its way: no one has seen it to name it
-	}
+	waits := r.asking(question)
 	r.mu.Unlock()
 	if waits {
-		return &LifecycleError{Status: 409, Code: "question_pending", Message: "a question waits for its answer: answer it, or send naming it (Chat about this)"}
+		return errQuestionPending
 	}
 	// ponytail: a question the model asks after this check (its API call still running) holds the
 	// message unseen, until it is answered. Telling needs a mark from Claude Code it doesn't give.
@@ -1154,6 +1150,19 @@ func (r *headlessRunner) Send(text string, images []any, answers map[string]any,
 		r.Chat(question, answers) // answered meanwhile (a 409): the message stands on its own
 	}
 	return err
+}
+
+var errQuestionPending = &LifecycleError{Status: 409, Code: "question_pending", Message: "a question waits for its answer: answer it, or send naming it (Chat about this)"}
+
+// asking is whether a question holds what is written to its child now: the pending one, unless it is
+// the one named, or one on its way (no one has seen it to name it); r.mu held.
+func (r *headlessRunner) asking(question string) bool {
+	named := r.pending != nil && r.pending.id == question
+	waits := r.pending != nil && !named
+	for _, reached := range r.asks {
+		waits = waits || !reached && !named
+	}
+	return waits
 }
 
 // The images a message may carry: JPEG, PNG or GIF that decode whole (a broken one in the

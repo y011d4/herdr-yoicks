@@ -384,9 +384,12 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	if got := deferredIDs(b.view(t)); !slices.Equal(got, []string{p.ID}) || again.ID == p.ID {
 		t.Errorf("asked again: deferred %v, pending %s (the one kept: %s)", got, again.ID, p.ID)
 	}
-	putOff("put off again", again.ID, p.ID)
+	putOff("put off again", again.ID, again.ID) // kept once, as the one whose panel is open
+	if status, _ := b.post(t, "answer", `{"id":"`+again.ID+`","defer":true}`); status != 200 {
+		t.Errorf("put off by a wake-up as the user reached for it: %d", status)
+	}
 	other := b.ask(t, "ask 2") // not the same questions: its own
-	putOff("another put off", other.ID, p.ID, other.ID)
+	putOff("another put off", other.ID, again.ID, other.ID)
 	again = b.ask(t, "ask")
 	if status, out := b.post(t, "answer", `{"id":"`+again.ID+`","answers":{"Which fruit?":"apple"}}`); status != 200 {
 		t.Fatalf("answer: %d %s", status, out)
@@ -403,6 +406,15 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	}
 }
 
+// queuedWakes is the wake-up lines the bridge still holds (not written yet): read at once, where the
+// fake's stdin log lags a write.
+func (b *hlBridge) queuedWakes() int {
+	h := b.srv.headless[b.name]
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	return len(h.wakes)
+}
+
 // A wake-up never stands behind a question the user isn't at: it waits in the bridge while the
 // question is young (answered meanwhile, it goes after the answer), and once the question has been
 // open deferAfter it is put off, as Answer later does, and the wake-up written.
@@ -416,8 +428,8 @@ func TestHeadlessWakeDefersAQuestion(t *testing.T) {
 	p := b.ask(t, "ask")
 	h.notice("news 1")
 	b.clock.Advance(deferAfter - time.Second) // looked at each wakeCoalesce: still held
-	if v := b.view(t); v.Headless.Pending == nil || len(v.Headless.Deferred) != 0 || written() != 0 {
-		t.Fatalf("within the grace: pending %v, deferred %v, %d written", v.Headless.Pending, v.Headless.Deferred, written())
+	if v := b.view(t); v.Headless.Pending == nil || len(v.Headless.Deferred) != 0 || b.queuedWakes() != 1 || written() != 0 {
+		t.Fatalf("within the grace: pending %v, deferred %v, %d held, %d written", v.Headless.Pending, v.Headless.Deferred, b.queuedWakes(), written())
 	}
 	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`); status != 200 {
 		t.Fatalf("answer: %d %s", status, out)
@@ -464,8 +476,8 @@ func TestHeadlessWakeDefersAQuestion(t *testing.T) {
 	})
 	h.notice("news 3")
 	b.clock.Advance(2 * wakeCoalesce)
-	if n := len(b.wakesWith(t, "[yoicks] news 3")); n != 0 {
-		t.Fatalf("written behind a question on its way: %d", n)
+	if held, n := b.queuedWakes(), len(b.wakesWith(t, "[yoicks] news 3")); held != 1 || n != 0 {
+		t.Fatalf("behind a question on its way: %d held, %d written", held, n)
 	}
 	b.release(t)
 	p = b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
@@ -474,6 +486,9 @@ func TestHeadlessWakeDefersAQuestion(t *testing.T) {
 	b.clock.Advance(wakeCoalesce)
 	b.waitStdin(t, `"content":"[yoicks] news 3"`)
 	b.waitStatus(t, "done")
+	if held, n := b.queuedWakes(), len(b.wakesWith(t, "[yoicks] news 3")); held != 0 || n != 1 {
+		t.Errorf("after its answer: %d held, written %d times", held, n)
+	}
 }
 
 // The approve call stays open past Claude Code's 60 s with progress.

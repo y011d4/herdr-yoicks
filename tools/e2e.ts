@@ -2007,12 +2007,14 @@ async function h12(c: Ctx) {
   await hlHome(c, 'wc-h1');
   const INPUT = `document.getElementById('pane-input')`, LATER = `document.querySelector('[data-deferred]')`;
   const mark = await hlMark(c, 'wc-h1');
+  const NOTICES = `${CHAT}.split('[yoicks] Answer later').length`; // a resumed session's chat may hold an earlier one: one more
+  const notices = await pg.ev(NOTICES);
   await compose(c, 'ask');
   const panel = await pg.until(`!!document.getElementById('headless-prompt-later') && ${INPUT}.disabled`, 5000);
   await pg.tapEl(`document.getElementById('headless-prompt-later')`);
   const line = await pg.until(`!document.getElementById('headless-prompt') && !!${LATER}?.hasAttribute('data-minimized') && ${LATER}.textContent.includes('Later: Which fruit?') && !${INPUT}.disabled`, 5000);
   const told = await waitFn(async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'tool_result' && i.isError && i.text.startsWith('This question is deferred: ')), 5000, 200);
-  const notice = await pg.until(`${CHAT}.includes('[yoicks] Answer later')`, 5000);
+  const notice = await pg.until(`${NOTICES} > ${notices}`, 5000);
   const word = `meanwhile ${Date.now() % 100000}`;
   await compose(c, word);
   const went = await pg.until(`${CHAT}.includes(${js(`echo: ${word}`)})`, 8000);

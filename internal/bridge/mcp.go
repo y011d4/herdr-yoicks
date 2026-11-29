@@ -574,7 +574,7 @@ const deferredMessage = "This question is deferred: the user hasn't answered it 
 
 // undefer drops the ones put off that ask exactly questions (wording and options): asked again
 // against its rules and answered this time, that decision is made. Only then: asked again and
-// interrupted, or put off once more, the one kept stays (deferLocked keeps one).
+// interrupted, the one kept stays; put off once more, one is kept (deferLocked).
 func (r *headlessRunner) undefer(questions []AskQuestion) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -610,19 +610,20 @@ func (r *headlessRunner) Defer(id string) error {
 func (r *headlessRunner) deferLocked(p *hlPending) {
 	r.pending = nil
 	r.model.Status = "working"
-	if !slices.ContainsFunc(r.deferred, func(d HeadlessPending) bool { return reflect.DeepEqual(d.Questions, p.questions) }) { // (asked again: kept once)
-		r.deferred = append(r.deferred, HeadlessPending{ID: p.id, Questions: p.questions})
-	}
+	// (asked again against its rules, and put off again: kept once, as this one, whose panel is the one open)
+	r.deferred = append(slices.DeleteFunc(r.deferred, func(d HeadlessPending) bool { return reflect.DeepEqual(d.Questions, p.questions) }),
+		HeadlessPending{ID: p.id, Questions: p.questions})
 	r.persist()
 	p.reply <- map[string]any{"behavior": "deny", "message": deferredMessage}
 }
 
 // answerDeferred answers question id, put off earlier: its turn is long over, so the answers go
-// as the user's message, each under its question quoted (deferredAnswer). Send's refusals are
-// its own (no child; another question open, which Claude Code would hold it behind, unseen). The
-// question stays, shown and saved, until that message is written (a bridge ending mid-write shows
-// it again, never loses it); a second answer meanwhile is a 409, and a Clear meanwhile leaves the
-// fresh session's list alone.
+// as the user's message, each under its question quoted (deferredAnswer), refused as a send is
+// (no child; another question open or on its way, which Claude Code would hold it behind,
+// unseen). The question stays, shown and saved, until that message is written (a bridge ending
+// mid-write shows it again, never loses it), and is written to the child it was asked from: a
+// second answer or a dismissal meanwhile is a 409, and a Clear meanwhile gets neither the message
+// nor the question back.
 func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error {
 	is := func(d HeadlessPending) bool { return d.ID == id }
 	r.mu.Lock()
@@ -631,13 +632,22 @@ func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error
 		r.mu.Unlock()
 		return errStaleQuestion
 	}
-	d, sid := r.deferred[i], r.sessionID
+	text := deferredAnswer(r.deferred[i].Questions, answers)
+	c, err := r.running()
+	switch {
+	case text == "":
+		err = &LifecycleError{Status: 400, Code: "invalid_params", Message: "answers names none of its questions"}
+	case err == nil && r.asking(""):
+		err = errQuestionPending
+	}
+	if err != nil {
+		r.mu.Unlock()
+		return err
+	}
+	sid := r.sessionID
 	r.answering[id] = true
 	r.mu.Unlock()
-	var err error = &LifecycleError{Status: 400, Code: "invalid_params", Message: "answers names none of its questions"}
-	if text := deferredAnswer(d.Questions, answers); text != "" {
-		err = r.Send(text, nil, nil, "")
-	}
+	err = r.writeTo(c, text)
 	r.mu.Lock()
 	delete(r.answering, id)
 	if err == nil && r.sessionID == sid {
@@ -671,7 +681,7 @@ func deferredAnswer(questions []AskQuestion, answers map[string]any) string {
 func (r *headlessRunner) Dismiss(id string) error {
 	r.mu.Lock()
 	i := slices.IndexFunc(r.deferred, func(d HeadlessPending) bool { return d.ID == id })
-	if i < 0 {
+	if i < 0 || r.answering[id] { // (being answered: no "no answer will come" after it)
 		r.mu.Unlock()
 		return errStaleQuestion
 	}
@@ -1154,11 +1164,8 @@ func (r *headlessRunner) scheduleWakes() {
 			r.mu.Unlock()
 			return
 		}
-		onWay := false // a question in the stream, not at the permission route yet: written now, they would be behind it with none left here to put it off
-		for _, reached := range r.asks {
-			onWay = onWay || !reached
-		}
-		if p := r.pending; r.child != nil && (p != nil || onWay) {
+		// (one on its way too: written now, they would be behind it with none left here to put it off)
+		if p := r.pending; r.child != nil && r.asking("") {
 			if p == nil || r.clock.Now().Sub(p.at) < deferAfter {
 				r.wakeTimer = nil
 				r.scheduleWakes()

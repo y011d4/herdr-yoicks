@@ -139,9 +139,10 @@ export function HeadlessQuestions({ name, pending, deferred, keep }: { name: str
   }, [name, ids]);
   if (!all.length) return null;
   // One box for them all, no taller than 60% of what the screen shows: however many wait, the composer and some of the chat stay
-  // in view. It scrolls from its end (column-reverse: the open one is first in the DOM, last on screen), the oldest out of view first.
+  // in view; where even that is too much (a phone's keyboard up, a long draft), it gives way, not the composer. It scrolls from its
+  // end (column-reverse: the open one is first in the DOM, last on screen), the oldest out of view first.
   return (
-    <div className="flex shrink-0 flex-col-reverse overflow-y-auto max-h-[calc(var(--app-height,100dvh)*0.6)]" data-questions="">
+    <div className="flex min-h-0 flex-col-reverse overflow-y-auto max-h-[calc(var(--app-height,100dvh)*0.6)]" data-questions="">
       {[...all].reverse().map((q) => <HeadlessPrompt key={q.id} name={name} pending={q} deferred={q !== pending} behind={q !== pending && !!pending} keep={keep} />)}
     </div>
   );
@@ -209,16 +210,19 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
   };
   const off = useRef(deferred); // put off by now: a send's tail reads it
   off.current = deferred;
+  const chatDone = useRef(false); // …and answered: sent
+  // the panel waited for the question to go, which a question put off doesn't: once its message is sent, it takes taps again
+  const release = (): void => {
+    busy.current = false;
+    setSending(false);
+  };
   // Put off: its Chat about this goes (the composer is free again). What was written there and not sent goes to the composer,
-  // the focus with it. A message on its way goes as any other (the bridge leaves the question as it is): the panel, which
-  // waited for the question to go, takes taps again.
+  // the focus with it. A message on its way goes as any other (the bridge leaves the question as it is), and the panel stays
+  // as it is until that send has settled.
   useEffect(() => {
     if (!deferred) return;
     if (chatting && !chatSent.current && about.trim()) keep(about.trim(), true);
-    if (chatSent.current) {
-      busy.current = false;
-      setSending(false);
-    }
+    if (chatDone.current) release();
     setAbout('');
     setChatting(false);
   }, [deferred]);
@@ -297,6 +301,8 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     setSending(true);
     try {
       await orchestratorPost(name, 'send', { text, question: pending.id, ...(Object.keys(soFar).length ? { answers: soFar } : {}) });
+      chatDone.current = true;
+      if (off.current) release();
     } catch (err) {
       busy.current = chatSent.current = false;
       setSending(false);
