@@ -198,8 +198,14 @@ An orchestrator is woken by the bridge, with messages whose text is built in:
   list (only while it runs).
 - `[yoicks] PR merged: <url> (<worker>); its to-do item is removed`, `PR closed without merging: …`
   and `PR <url> can't be read …`, with the PR watch.
+- `[yoicks] deferred question dismissed by the user, no answer will come: <question>` when you
+  dismiss a question you had put off.
 - `[yoicks] restarted while you were working; check overview.` after a restart in the middle of a
   turn.
+
+While the orchestrator's own question is open, these wait in the bridge. Once the question has been
+open for a minute, the bridge puts it off, as **Answer later** on the Home does, and delivers them
+([Questions](../guide/headless#questions)). Neither time can be configured.
 
 What it does when woken comes from `rules.md`, and from your `local.md`.
 
@@ -209,7 +215,7 @@ What it does when woken comes from `rules.md`, and from your `local.md`.
   Clear and restarts ([in the state dir](#state-dir)), one reminder when an item comes due, and
   waking the orchestrator when you tick an item off (a stopped one isn't told).
 - **The bundled rules** say what goes on it: what only you can do, such as a PR to merge, a login or
-  a decision you owe; never a blocked worker or its own question, which the Home shows anyway.
+  a decision you owe; never a blocked worker or its own question (open or put off), which the Home shows anyway.
 - **Your `local.md`** can add to that.
 - **You** tick items off on the Home.
 
@@ -247,6 +253,7 @@ agent said.
 | Its model | you, on its Home | kept in [the state dir](#state-dir) and passed at each start |
 | Compact, Clear, Stop | you, on its Home | its **⋮** |
 | Reading a `local.md` that changed while it runs | you, on its Home | **⋮** → **Rules…** → **Reload now** (the same session); else its next start |
+| Putting a question off, answering it later, dismissing it | you, on its Home; the bridge too, when a wake-up finds it open for a minute or more | [Questions](../guide/headless#questions); what the orchestrator does with a deferred question is in the bundled rules |
 | The usage line (`5h · 7d · ctx`) and the orange hint from 70% of the context | built in | from Claude Code's own stream; nothing to configure |
 
 ## Notifications {#notifications}

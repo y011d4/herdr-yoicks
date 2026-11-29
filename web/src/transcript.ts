@@ -306,6 +306,8 @@ export function askAnswer(text: string): string | null {
 // question, `- "<question>"`, then `  Answer: <answer>` or `  (No answer provided)`.
 const CHAT_ABOUT_IT = /^The user wants to clarify these questions\.\n/;
 const CHAT_ANSWER = /^([\s\S]*)"\n {2}Answer: ([\s\S]*)$/; // an entry after its `\n- "`: a question may span lines
+// a question's result when it was put off (the bridge's deferredMessage: the panel's Answer later, or a wake-up that waited behind it)
+const DEFERRED = /^This question is deferred: /;
 
 // a headless orchestrator's tools whose result shows as a [yoicks] notice: a worker started (its result says
 // whether the first task reached it), a task sent to one, a worktree removed
@@ -356,7 +358,7 @@ export function splitPosts(text: string): string[] {
  * The home (orchestrator) chat shows only the dialogue: the user's and the
  * assistant's own words (a message of several posts as that many: splitPosts),
  * and its questions (AskUserQuestion) with what the user
- * answered as their own bubble (Chat about this: a [yoicks] notice), and what a
+ * answered as their own bubble (Chat about this, and one put off: a [yoicks] notice), and what a
  * headless one did to its workers (NOTICE_TOOLS: a start, a task, a worktree removed)
  * as [yoicks] notices. Other tool
  * calls/results, thinking, subagent traffic and injected user turns are hidden.
@@ -381,6 +383,8 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
       const given = it.text.split('\n- "').slice(1, it.truncated ? -1 : undefined).flatMap((e) => CHAT_ANSWER.exec(e)?.slice(1, 3).join(': ') ?? []).join('\n');
       if (given) out.push({ kind: 'user', text: given, sidechain: false, ts: it.ts });
       out.push({ kind: 'user', text: '[yoicks] Chat about this', sidechain: false, ts: it.ts });
+    } else if (it.kind === 'tool_result' && call && it.isError && DEFERRED.test(it.text)) {
+      out.push({ kind: 'user', text: '[yoicks] Answer later', sidechain: false, ts: it.ts });
     } else if (it.kind === 'tool_result' && call) {
       const answer = it.truncated ? null : askAnswer(it.text); // cut short, it may name only some: shown as it is
       out.push(answer === null ? it : { kind: 'user', text: answer, sidechain: false, ts: it.ts });

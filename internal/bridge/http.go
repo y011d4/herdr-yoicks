@@ -587,7 +587,9 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, h *headle
 		err = h.Send(text, images, answers, question)
 	case "answer":
 		// {id, answers: {question: label(s)}} answers the pending question; {id, deny: message} refuses
-		// it; {id, chat: true, answers?: those given so far} is Claude Code's "Chat about this"
+		// it; {id, chat: true, answers?: those given so far} is Claude Code's "Chat about this"; {id,
+		// defer: true} puts it off (headless.deferred), where {id, answers} still answers it (as a
+		// message) and {id, dismiss: true} drops it
 		body := readBody(w, r)
 		if body == nil {
 			return
@@ -595,13 +597,23 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, h *headle
 		id, _ := body["id"].(string)
 		answers, ok := stringMap(body["answers"])
 		deny, isText := body["deny"].(string)
-		chat := body["chat"] == true
+		chat, later, dismiss := body["chat"] == true, body["defer"] == true, body["dismiss"] == true
+		said := 0 // one of them
+		for _, is := range []bool{answers != nil && !chat, isText, chat, later, dismiss} {
+			if is {
+				said++
+			}
+		}
 		switch {
-		case id == "" || !ok || chat && isText || !chat && (answers != nil) == isText:
-			jsonError(w, http.StatusBadRequest, "invalid_params", "an id, and answers (question → label), deny (a message) or chat: true")
+		case id == "" || !ok || said != 1:
+			jsonError(w, http.StatusBadRequest, "invalid_params", "an id, and one of answers (question → label), deny (a message), chat: true, defer: true or dismiss: true")
 			return
 		case chat:
 			err = h.Chat(id, answers)
+		case later:
+			err = h.Defer(id)
+		case dismiss:
+			err = h.Dismiss(id)
 		default:
 			err = h.Answer(id, answers, deny)
 		}

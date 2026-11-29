@@ -297,6 +297,8 @@ type headlessRunner struct {
 	modelChoice  string            // chosen here, --model at each start; "" = none: --resume keeps the session's own
 	lastEvent    time.Time
 	pending      *hlPending          // the question waiting for the user
+	deferred     []HeadlessPending   // the ones put off: its turn went on, their answer comes as a message (Defer)
+	answering    map[string]bool     // those of them whose answer is being written (answerDeferred)
 	asks         map[string]bool     // AskUserQuestion tool_use ids: did each reach approve?
 	served       map[string]bool     // the tool_use ids of the tool calls that reached the bridge, until their result
 	watches      map[string]*hlWatch // by pane
@@ -332,6 +334,8 @@ type headlessState struct {
 	Interrupted bool      `json:"interrupted,omitempty"`
 	Watches     []hlWatch `json:"watches,omitempty"`
 	Wakes       []string  `json:"wakes,omitempty"` // wake-ups not written to it yet
+	// the questions put off, which the user may still answer: its session knows them, so they go with it (Clear)
+	Deferred []HeadlessPending `json:"deferred,omitempty"`
 	// its completed turns so far, kept across bridge restarts: a phone's seen-done record is
 	// keyed on it, so a count starting over would pass a new completion off as one seen
 	CompletionSeq int64  `json:"completionSeq,omitempty"`
@@ -351,12 +355,13 @@ func newHeadlessRunner(def OrchestratorDef, stateDir, rules string) *headlessRun
 		clock:         realClock{},
 		restartDelays: []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second},
 		crashWindow:   10 * time.Minute, interruptWait: 2 * time.Second, silence: 3 * time.Minute,
-		alerted: map[string]bool{}, acks: map[string]chan string{}, switches: map[string]string{}, asks: map[string]bool{}, served: map[string]bool{},
+		alerted: map[string]bool{}, acks: map[string]chan string{}, switches: map[string]string{}, asks: map[string]bool{}, served: map[string]bool{}, answering: map[string]bool{},
 		watches: map[string]*hlWatch{}}
 	r.model.Status = "stopped"
 	var saved headlessState
 	if b, err := os.ReadFile(headlessPath(stateDir, def.Name, ".json")); err == nil && json.Unmarshal(b, &saved) == nil && (saved.SessionID == "" || sessionIDRe.MatchString(saved.SessionID)) {
 		r.sessionID, r.wanted, r.interrupted, r.saved, r.wakes = saved.SessionID, saved.Wanted, saved.Interrupted, saved.Watches, saved.Wakes
+		r.deferred = saved.Deferred
 		r.model.CompletionSeq, r.model.Usage = saved.CompletionSeq, saved.Usage
 		if modelRe.MatchString(saved.Model) {
 			r.modelChoice = saved.Model
@@ -418,6 +423,7 @@ func (r *headlessRunner) view() (HeadlessView, bool) {
 	if p := r.pending; p != nil {
 		v.Pending = &HeadlessPending{ID: p.id, Questions: p.questions}
 	}
+	v.Deferred = append([]HeadlessPending{}, r.deferred...)
 	if c := r.model.compact; c != nil {
 		cc := *c
 		v.Compact = &cc
@@ -489,7 +495,7 @@ func (r *headlessRunner) persist() {
 		}
 	}
 	slices.SortFunc(watches, func(a, b hlWatch) int { return strings.Compare(a.Pane, b.Pane) })
-	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.model.CompletionSeq, r.modelChoice, r.model.Usage})
+	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage})
 	if os.MkdirAll(filepath.Join(r.stateDir, "headless"), 0o700) == nil {
 		writeFile0600(headlessPath(r.stateDir, r.def.Name, ".json"), b)
 	}
@@ -1124,14 +1130,10 @@ func (r *headlessRunner) running() (*hlChild, error) {
 // Code would hold it, unseen, until the question is answered.
 func (r *headlessRunner) Send(text string, images []any, answers map[string]any, question string) error {
 	r.mu.Lock()
-	named := r.pending != nil && r.pending.id == question
-	waits := r.pending != nil && !named
-	for _, reached := range r.asks {
-		waits = waits || !reached && !named // one on its way: no one has seen it to name it
-	}
+	waits := r.asking(question)
 	r.mu.Unlock()
 	if waits {
-		return &LifecycleError{Status: 409, Code: "question_pending", Message: "a question waits for its answer: answer it, or send naming it (Chat about this)"}
+		return errQuestionPending
 	}
 	// ponytail: a question the model asks after this check (its API call still running) holds the
 	// message unseen, until it is answered. Telling needs a mark from Claude Code it doesn't give.
@@ -1148,6 +1150,19 @@ func (r *headlessRunner) Send(text string, images []any, answers map[string]any,
 		r.Chat(question, answers) // answered meanwhile (a 409): the message stands on its own
 	}
 	return err
+}
+
+var errQuestionPending = &LifecycleError{Status: 409, Code: "question_pending", Message: "a question waits for its answer: answer it, or send naming it (Chat about this)"}
+
+// asking is whether a question holds what is written to its child now: the pending one, unless it is
+// the one named, or one on its way (no one has seen it to name it); r.mu held.
+func (r *headlessRunner) asking(question string) bool {
+	named := r.pending != nil && r.pending.id == question
+	waits := r.pending != nil && !named
+	for _, reached := range r.asks {
+		waits = waits || !reached && !named
+	}
+	return waits
 }
 
 // The images a message may carry: JPEG, PNG or GIF that decode whole (a broken one in the
@@ -1455,6 +1470,7 @@ func (r *headlessRunner) Clear() error {
 	r.mu.Lock()
 	r.resetLocked()
 	r.sessionID, r.interrupted = "", false // saved now: a refused start leaves a fresh session to come
+	r.deferred = nil                       // the questions the old session put off: the fresh one never asked them
 	r.alerted = map[string]bool{}
 	// the account's limits stay (its next rate_limit_event may be a while); the old session's context goes
 	var limits *HeadlessUsage

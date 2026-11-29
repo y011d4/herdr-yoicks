@@ -44,10 +44,13 @@ export function useMinute(): number {
 const asksUser = (o: OrchestratorView): boolean =>
   orchestratorStatus(o, o.paneId ? findPane(o.paneId)?.pane : undefined, store.seenDone) === 'blocked';
 
+/** The questions Home `o`'s orchestrator asked and the user put off (or the bridge did): still theirs to answer. */
+const putOff = (o: OrchestratorView): number => o.headless?.deferred?.length ?? 0;
+
 /** What waits on the user at Home `o`: its account's blocked agents, its orchestrator itself when it
- *  waits, its items due now. */
+ *  waits, the questions put off, its items due now. */
 export function needsYou(o: OrchestratorView, state: AppState, now: number): number {
-  return homeSummary(agentCards(state, o), store.seenDone).blocked.length + (asksUser(o) ? 1 : 0) + splitTodos(o.todos ?? [], now).now.length;
+  return homeSummary(agentCards(state, o), store.seenDone).blocked.length + (asksUser(o) ? 1 : 0) + putOff(o) + splitTodos(o.todos ?? [], now).now.length;
 }
 
 /** The count on a Home's switcher button and PC rail row; nothing at 0. */
@@ -109,6 +112,12 @@ export function NeedsList({ o, s, now, ask, askAgent, rows }: { o: OrchestratorV
   return (
     <Stack gap={12}>
       {asksUser(o) && <Text data-asks="" fz={13} c="blocked" fw={600}>{`${orchestratorLabel(o)} is waiting for your answer, below the chat.`}</Text>}
+      {/* a stopped Home has no chat: its questions wait for its Start */}
+      {putOff(o) > 0 && (
+        <Text data-put-off={putOff(o)} fz={13} c="blocked" fw={600}>
+          {`${putOff(o) > 1 ? `${putOff(o)} questions wait` : 'A question waits'} for your answer later, ${o.paneId ? 'below the chat' : 'once it is started'}.`}
+        </Text>
+      )}
       <Blocked cards={s.blocked} rows={rows} ask={askAgent} askOff={!!o.headless?.pending} />
       {(o.todos?.length ?? 0) > 0 && <Stack gap={4}>{head('To-do')}<Todos o={o} now={now} ask={ask} /></Stack>}
     </Stack>

@@ -313,6 +313,11 @@ describe('conversationItems / latestActivity (home chat)', () => {
     const chat = conversationItems([answered('q1', 'The user wants to clarify these questions.\n    This means they may…\n- "好きな果物は？"\n  (No answer provided)', true)], asks);
     assert.deepEqual(chat, [{ kind: 'user', text: '[yoicks] Chat about this', sidechain: false, ts: 5 }]);
     assert.ok(item(chat[0]).querySelector('.chat-item.chat-notice'));
+    // put off (the bridge's deferredMessage: Answer later, or a wake-up that waited behind it): a dim notice too
+    const putOff = conversationItems([answered('q1', 'This question is deferred: the user hasn\'t answered it yet (they put it off, or news for you waited behind it). …', true)], asks);
+    assert.deepEqual(putOff.map((i) => (i as { text: string }).text), ['[yoicks] Answer later']);
+    assert.ok(item(putOff[0]).querySelector('.chat-item.chat-notice'));
+    assert.equal(conversationItems([answered('q1', 'answered: "A?"="This question is deferred: no"')], asks)[0].kind, 'user', 'an answer quoting those words is an answer');
     // the answers given before it stay, a line each (as the bridge's clarify lists them)
     const listed = 'The user wants to clarify these questions.\n    Questions asked:\n- "好きな果物は？"\n  Answer: ばなな, りんご\n- "いつ？"\n  (No answer provided)\n- "量は？"\n  Answer: 2 個\nくらい';
     assert.deepEqual(conversationItems([answered('q1', listed, true)], asks).map((i) => (i as { text: string }).text),

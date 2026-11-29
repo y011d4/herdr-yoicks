@@ -189,6 +189,7 @@ export const state: AppState = {
     "status": "idle",
     "completionSeq": 2,
     "pending": null,
+    "deferred": [],
     "usage": null,
     "warnings": [],
     "model": "",
@@ -208,6 +209,7 @@ export const state: AppState = {
     "status": "stopped",
     "completionSeq": 0,
     "pending": null,
+    "deferred": [],
     "usage": null,
     "warnings": [],
     "model": "",
@@ -414,6 +416,7 @@ export const messages: WsMessage[] = [
       "status": "idle",
       "completionSeq": 2,
       "pending": null,
+      "deferred": [],
       "usage": null,
       "warnings": [],
       "model": "",
@@ -433,6 +436,7 @@ export const messages: WsMessage[] = [
       "status": "stopped",
       "completionSeq": 0,
       "pending": null,
+      "deferred": [],
       "usage": null,
       "warnings": [],
       "model": "",
@@ -638,6 +642,7 @@ export const messages: WsMessage[] = [
       "status": "idle",
       "completionSeq": 2,
       "pending": null,
+      "deferred": [],
       "usage": null,
       "warnings": [],
       "model": "",
@@ -657,6 +662,7 @@ export const messages: WsMessage[] = [
       "status": "stopped",
       "completionSeq": 0,
       "pending": null,
+      "deferred": [],
       "usage": null,
       "warnings": [],
       "model": "",
@@ -699,6 +705,7 @@ export const messages: WsMessage[] = [
         }
        ]
       },
+      "deferred": [],
       "usage": {
        "fiveHour": {
         "utilization": 0.35,

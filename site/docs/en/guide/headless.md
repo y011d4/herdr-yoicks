@@ -5,7 +5,7 @@ your Claude subscription: the bridge refuses API-key billing. **Start** on its H
 session; then it runs until **Stop**, a bridge restart resumes it, and a crash restarts it (after a fourth within
 ten minutes it stays stopped, with a warning, until **Start** again). Its Home is its
 chat: messages go out also while it works, ■ on the
-"doing now" line interrupts it, its questions get an answer panel, and its status bar (on a PC its top bar) shows its
+"doing now" line interrupts it, its questions get an answer panel (which can wait: [Questions](#questions)), and its status bar (on a PC its top bar) shows its
 usage (`5h · 7d · fable · ctx`; fable only while it runs on Fable; a tap on it lists when each limit resets: the time left and the clock time; the limits stay across a bridge restart and a Clear until each resets), the model it runs on (a pick from
 Claude Code's `/model` list switches it between turns, or for its next start) and what went wrong (with
 **■ Interrupt** or **Clear** where one of them helps).
@@ -18,6 +18,30 @@ as a PR to merge, a login or a decision you still owe it, each reminded once whe
 for each Home (and its row in the PC's left rail) counts what waits on you there. On a PC from 1280px wide the Home's panel, beside its chat, lists it in place of the
 Home's Needs you (its blocked agents, its question, its to-do list), then its other agents. It has no herdr pane and
 no terminal: on the PC, open the same Home in a browser. To be told while the app is closed, set `notify_url` (ntfy).
+
+## Questions {#questions}
+
+When the orchestrator asks you to choose, its Home shows an answer panel above the composer, and its
+turn waits there: the composer is locked, and whatever would wake it (a worker that finished, a merged
+PR, a to-do item you ticked off) waits behind the question. Answer it, press **Chat about this** to
+write about it instead, or leave it for later:
+
+- **Answer later** puts the question off. The orchestrator is told it is deferred (neither answered
+  nor refused): it goes on with whatever doesn't depend on the answer, and the composer is free again.
+  The question stays above the composer as a line (`⏳ Later: …`) and still counts in Needs you.
+- You needn't be there for that. When something wakes the orchestrator and its question has been
+  open for a minute or more, the bridge puts the question off for you, the same way: its news never
+  stands behind a question you aren't at. Within that first minute the news waits instead, so an
+  answer given right away spares the orchestrator a turn that went on without it. If you are at
+  the panel just then, it stays open as it is, and your answer still goes through.
+- Tap the line to answer whenever you like. The answer goes to the orchestrator as a message of
+  yours quoting the question (`> Question: …`, your answer under it), and it acts on it then.
+  **Dismiss** drops the question unanswered and tells the orchestrator no answer will come.
+- While another question is open, one put off waits as its line: answer the open one (or put it
+  off) first.
+
+Questions put off stay across Stop and a bridge restart, as the session does; **Clear**, a fresh
+session, drops them.
 
 ## Checking Claude Code {#checking-claude-code}
 

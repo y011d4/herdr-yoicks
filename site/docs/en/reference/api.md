@@ -4,7 +4,7 @@
 - `GET /api/state` — normalized workspaces/tabs/panes/agents tree, plus `orchestrators`
   (`[{ name, label, paneId, agents, headless, todos }]` in config order; `paneId` is `"hl:<name>"` while the
   bridge's `claude -p` for it runs, else `null`; `agents` the agent panes of the Claude account it runs under, never
-  `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null,
+  `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay, fable: { utilization (0–1), resetsAt (ms) } | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
   compact: { state: running|done|failed, from, to, error } | null, rulesStale }`;
@@ -97,6 +97,14 @@
   joined by `", "`, free text allowed (Claude Code's "Type something."); `chat` is Claude Code's "Chat about
   this": refused with its words, which list the questions and the answers given so far; 409 when that id
   isn't the one pending.
+  `{"id": "…", "defer": true}` puts the pending question off (the web UI's Answer later): its AskUserQuestion is
+  refused with a message saying it is deferred, so the turn goes on without the answer, and the question moves to
+  `headless.deferred` (oldest first; kept across Stop and restarts, dropped by clear). The bridge does the same by
+  itself when a wake-up finds a question that has been open for a minute or more. For an id in `headless.deferred`, `answers`
+  sends them as a user message (per question `> Question: <question>`, a blank line, the answer; refused as a send
+  is: 409 `question_pending` while another question is open, `not_running` when stopped, and the question then
+  stays), and `{"id": "…", "dismiss": true}` drops it and wakes the orchestrator with `[yoicks] deferred question
+  dismissed by the user, no answer will come: <question>`.
 - `DELETE /api/orchestrators/:name/todos/:id` — tick an item of that Home's to-do list off; a running
   Home is woken with `[yoicks] to-do done by the user: <text> (<agent>, <url>)` (several within
   3 s in one message; a stopped one is never told). With `?dismiss=1` it is dismissed instead, off the

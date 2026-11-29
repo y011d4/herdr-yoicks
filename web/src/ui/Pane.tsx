@@ -10,8 +10,10 @@
  * and while it works ■ Interrupt sends Esc.
  * An orchestrator's Home (hl:<name>: no herdr pane, no terminal) sends through /api/orchestrators/:name/*,
  * has ■ on its "doing now" line, its usage, model and warnings on the status bar and its question (the
- * State's headless.pending) in HeadlessPrompt; no terminal and no keys. While the question is open the
+ * State's headless.pending) in HeadlessQuestions; no terminal and no keys. While the question is open the
  * composer is locked, its draft as it is (Composer's `locked`): the panel's Chat about this has a field of its own.
+ * A question put off (the panel's Answer later, or the bridge's own: the State's headless.deferred) locks nothing: it
+ * waits as a line above the composer, the same panel once tapped.
  * A Home's composer also takes a quote
  * (a Reply on a message in its chat, an Ask on a to-do item), shown above it and sent before its text.
  *
@@ -41,7 +43,7 @@ import { NeedsBadge, NeedsButton, needsYou, useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
 import { HomePanel } from './HomePanel.tsx';
 import { openCompact, previewImage } from './Modals.tsx';
-import { HeadlessPrompt, PromptPanel } from './PromptPanel.tsx';
+import { HeadlessQuestions, PromptPanel } from './PromptPanel.tsx';
 
 type Mode = 'terminal' | 'chat';
 
@@ -66,14 +68,15 @@ const inputs = new Map<string, HTMLTextAreaElement>();
 const sendingDrafts = new Map<string, string>();
 
 /** `text`, written elsewhere and not sent (about a question that then went: PromptPanel.tsx's Chat about this), goes after
- *  the draft under `key`, never in its place; the composer on screen shows it. */
-function addToDraft(key: string, text: string): void {
+ *  the draft under `key`, never in its place; the composer on screen shows it, and with `focus` takes the typing on. */
+function addToDraft(key: string, text: string, focus = false): void {
   const live = inputs.get(key);
   const draft = [live ? live.value : getDraft(key), text].filter(Boolean).join('\n\n'); // the field's: storage may keep none
   setDraft(key, draft);
   if (live) {
     live.value = draft;
     autoGrow(live);
+    if (focus) live.focus();
   }
 }
 
@@ -221,7 +224,7 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
         </div>
       )}
       {prompt && paneView && <PromptPanel paneId={paneId} prompt={prompt} view={paneView} />}
-      {hl && pending && <HeadlessPrompt key={pending.id} name={hl} pending={pending} keep={(text) => addToDraft(draftKey(paneId, name), text)} />}
+      {hl && headless && <HeadlessQuestions name={hl} pending={headless.pending} deferred={headless.deferred ?? []} keep={(text, focus) => addToDraft(draftKey(paneId, name), text, focus)} />}
       {home && (
         <Group id="home-activity" gap={8} wrap="nowrap" py={6} className="shrink-0 px-4 border-t border-(--color-border) bg-(--color-bg) lg:px-(--wide-gutter)"
           style={working || compacted ? undefined : { display: 'none' }}>
@@ -751,7 +754,7 @@ function Composer({ paneId, home, name, locked = false }:
       )}
       {locked && (
         <Text id="composer-locked" fz={12} c="blocked" pt={8} className="px-3 lg:px-(--wide-gutter)">
-          Answer the question above, or press Chat about this to write about it.
+          Answer the question above, press Chat about this to write about it, or Answer later to go on without it.
         </Text>
       )}
       <Group gap={6} wrap="nowrap" pt={8} pb={6} className="px-3 lg:px-(--wide-gutter)">

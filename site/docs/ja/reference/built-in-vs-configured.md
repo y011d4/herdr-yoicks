@@ -194,14 +194,17 @@ orchestrator はブリッジが起こします。メッセージの文面は組�
 - `[yoicks] <worker>: no longer running` — 仕事を送ったワーカーが、ターンの途中でいなくなったとき (落ちたとき、ペインが閉じられたとき)。
 - `[yoicks] to-do done by the user: <text> (<worker>, <url>)` — あなたがやることリストの項目を済ませたとき (動いている間だけ)。
 - `[yoicks] PR merged: <url> (<worker>); its to-do item is removed`、`PR closed without merging: …`、`PR <url> can't be read …` — PR watch から。
+- `[yoicks] deferred question dismissed by the user, no answer will come: <question>` — 後回しにした質問を、あなたが取り下げたとき。
 - `[yoicks] restarted while you were working; check overview.` — ターンの途中で再起動したあと。
+
+orchestrator 自身の質問が開いている間、これらはブリッジの中で待ちます。質問が出てから 1 分たつと、ブリッジは Home の **Answer later** と同じように質問を後回しにして、知らせを届けます ([質問](../guide/headless#questions))。どちらの時間も設定できません。
 
 起きたあとに何をするかは、`rules.md` と、あなたの `local.md` が決めます。
 
 ## やることリスト {#todos}
 
 - **組み込み:** `todo` ツール、Home の **Needs you** の下のリスト、Stop・Clear・再起動をまたいで残すこと ([状態のディレクトリ](#state-dir)に)、期限が来た項目を 1 回だけ知らせること、あなたが項目を済ませたら orchestrator を起こすこと (止まっている orchestrator には伝えません)。
-- **同梱の規則**が、何を載せるかを決めます。あなたにしかできないこと (マージする PR、ログイン、あなたが返すべき判断) で、待っているワーカーや orchestrator 自身の質問は載せません (Home がもともと表示します)。
+- **同梱の規則**が、何を載せるかを決めます。あなたにしかできないこと (マージする PR、ログイン、あなたが返すべき判断) で、待っているワーカーや orchestrator 自身の質問 (開いているものも、後回しにしたものも) は載せません (Home がもともと表示します)。
 - **あなたの `local.md`** で付け足せます。
 - 項目を済ませるのは Home で**あなた**が行います。
 
@@ -233,6 +236,7 @@ orchestrator はブリッジが起こします。メッセージの文面は組�
 | モデル | あなた (Home で) | 選んだものは[状態のディレクトリ](#state-dir)に残り、起動のたびに渡します |
 | Compact、Clear、Stop | あなた (Home で) | その **⋮** |
 | 動いている間に変わった `local.md` を読ませる | あなた (Home で) | **⋮** → **Rules…** → **Reload now** (同じセッション)。押さなければ次の起動で |
+| 質問を後回しにすること、あとで答えること、取り下げること | あなた (Home で)。知らせが来たとき、質問が出てから 1 分以上たっていれば、ブリッジも後回しにします | [質問](../guide/headless#questions)。後回しになった質問を orchestrator がどう扱うかは、同梱の規則にあります |
 | 使用量の行 (`5h · 7d · ctx`) と、コンテキストが 70% を超えたときのオレンジの印 | 組み込み | Claude Code 自身のストリームから。設定するものはありません |
 
 ## 通知 {#notifications}
