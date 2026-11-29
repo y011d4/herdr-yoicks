@@ -174,8 +174,9 @@ func TestStartOwnAgentCodexHome(t *testing.T) {
 		name          string
 		own, ownCodex string
 		profile       string
-		direnvCodex   string   // the CODEX_HOME the dir's .envrc sets, beside its account
-		agent         []string // the started agent's env
+		direnvCodex   string            // the CODEX_HOME the dir's .envrc sets, beside its account
+		vars          map[string]string // the starting Home's env (workerVars)
+		agent         []string          // the started agent's env
 		wantEnv       map[string]string
 		refused       string // the error has it
 		started       bool   // herdr was asked to start it
@@ -208,6 +209,10 @@ func TestStartOwnAgentCodexHome(t *testing.T) {
 		{name: "a Claude worker needs none", own: workAccount, profile: "claude",
 			agent:   []string{"CLAUDE_CONFIG_DIR=" + work},
 			wantEnv: map[string]string{workerMark: "1", "CLAUDE_CONFIG_DIR": work}, started: true},
+		{name: "a Home's env goes in under what the checks set", own: workAccount, profile: "claude",
+			vars:    map[string]string{"SLACK_API_KEY": "made-up-key", homeMark: "h1", "CLAUDE_CONFIG_DIR": "/elsewhere", workerMark: "0"},
+			agent:   []string{"CLAUDE_CONFIG_DIR=" + work},
+			wantEnv: map[string]string{workerMark: "1", "CLAUDE_CONFIG_DIR": work, "SLACK_API_KEY": "made-up-key", homeMark: "h1"}, started: true},
 		{name: "a Claude worker gets the Home's too (for a codex it runs), unchecked", own: workAccount, ownCodex: codexWork, profile: "claude",
 			agent:   []string{"CLAUDE_CONFIG_DIR=" + work, "CODEX_HOME=" + codexSide},
 			wantEnv: map[string]string{workerMark: "1", "CLAUDE_CONFIG_DIR": work, "CODEX_HOME": codexWork}, started: true},
@@ -240,7 +245,7 @@ func TestStartOwnAgentCodexHome(t *testing.T) {
 				}
 				return json.RawMessage(`{}`), nil
 			}
-			pane, _, err := startOwnAgent(rpc, profiles, c.own, c.ownCodex, "w-x", map[string]string{"cwd": dir, "profile": c.profile})
+			pane, _, err := startOwnAgent(rpc, profiles, c.own, c.ownCodex, c.vars, "w-x", map[string]string{"cwd": dir, "profile": c.profile})
 			if started := len(calls) > 0; started != c.started {
 				t.Errorf("herdr calls %v", calls)
 			}
@@ -265,7 +270,7 @@ func TestStartOwnAgentCodexHome(t *testing.T) {
 func TestHeadlessStartsCodexOnItsHome(t *testing.T) {
 	needsAccounts(t)
 	codexHome := t.TempDir()
-	b := startHeadless(t, t.TempDir(), map[string]string{"CODEX_HOME": codexHome}, nil)
+	b := startHeadless(t, t.TempDir(), map[string]string{"CODEX_HOME": codexHome, "SLACK_API_KEY": "made-up-key", "HERDR_X": "1"}, nil)
 	agentEnv := []string{"HOME=" + b.home, "CODEX_HOME=" + codexHome}
 	var mu sync.Mutex
 	var env map[string]string
@@ -312,6 +317,10 @@ func TestHeadlessStartsCodexOnItsHome(t *testing.T) {
 	text, isErr := start()
 	if env, closed := seen(); isErr || !strings.Contains(text, "started w-x") || env["CODEX_HOME"] != codexHome || closed {
 		t.Fatalf("%q %v, env %v, closed %v", text, isErr, env, closed)
+	}
+	// the rest of its Home's env too, and which Home it is (a Clear gives it again); never herdr's, nor in the answer
+	if env, _ := seen(); env["SLACK_API_KEY"] != "made-up-key" || env[homeMark] != "h1" || env["HERDR_X"] != "" || strings.Contains(text, "made-up-key") {
+		t.Fatalf("the Home's env: %v; %q", env, text)
 	}
 	mu.Lock()
 	agentEnv = []string{"HOME=" + b.home} // Codex's default: not this Home's
@@ -425,13 +434,69 @@ func TestStartOwnAgentCodexHomeInAWorktree(t *testing.T) {
 				}
 				return json.RawMessage(`{}`), nil
 			}
-			pane, _, err := startOwnAgent(rpc, func() map[string]LaunchProfile { return parseLaunchProfiles(nil) }, accountForConfigDir("", ""), "",
+			pane, _, err := startOwnAgent(rpc, func() map[string]LaunchProfile { return parseLaunchProfiles(nil) }, accountForConfigDir("", ""), "", nil,
 				"w-x", map[string]string{"cwd": repo, "profile": "codex", "worktree": "feat"})
 			if created["path"] != repo+"-wt-feat" || created["env"] != nil {
 				t.Errorf("worktree.create %v", created)
 			}
 			if c.refused == "" && (err != nil || pane != "n1") || c.refused != "" && (err == nil || !strings.Contains(err.Error(), c.refused) || !strings.Contains(err.Error(), "was kept")) {
 				t.Errorf("got %q, %v; want %q", pane, err, c.refused)
+			}
+		})
+	}
+}
+
+// Clear: a worker a Home started (its homeMark) gets that Home's env again, as the Home has it now, while the
+// Home is on the old agent's account; another account's, or an agent no Home started, gets none.
+func TestClearGivesAWorkerItsHomesEnv(t *testing.T) {
+	needsAccounts(t)
+	home, claudeDir, other := t.TempDir(), t.TempDir(), t.TempDir()
+	for _, c := range []struct {
+		name string
+		old  []string // the old agent's env, past HOME
+		want bool     // the Home's env in the split
+	}{
+		{"a worker of h1's", []string{"CLAUDE_CONFIG_DIR=" + claudeDir, homeMark + "=h1"}, true},
+		{"h1's mark on another account", []string{"CLAUDE_CONFIG_DIR=" + other, homeMark + "=h1"}, false},
+		{"no Home started it", []string{"CLAUDE_CONFIG_DIR=" + claudeDir}, false},
+		{"a Home that isn't there", []string{"CLAUDE_CONFIG_DIR=" + claudeDir, homeMark + "=gone"}, false},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			acct := c.old[0]
+			old, fresh := standIn(t, append([]string{"HOME=" + home}, c.old...)...), standIn(t, "HOME="+home, acct)
+			var mu sync.Mutex
+			var splitEnv map[string]any
+			def := OrchestratorDef{Name: "h1", Dir: t.TempDir(), Env: map[string]string{"CLAUDE_CONFIG_DIR": claudeDir, "SLACK_API_KEY": "made-up-key"}}
+			b := startBridge(t, Config{StateDir: t.TempDir(), Orchestrators: []OrchestratorDef{def}}, func(m string, raw json.RawMessage) (fakeherdr.Reply, bool) {
+				var p struct {
+					Target string         `json:"target"`
+					PaneID string         `json:"pane_id"`
+					Env    map[string]any `json:"env"`
+				}
+				json.Unmarshal(raw, &p)
+				mu.Lock()
+				defer mu.Unlock()
+				switch m {
+				case "agent.get":
+					return fakeherdr.Reply{Result: map[string]any{"agent": map[string]any{"pane_id": p.Target, "agent": "claude", "cwd": "/tmp"}}}, true
+				case "pane.process_info":
+					return fakeherdr.Reply{Result: processInfo(map[string]int{"p1": old, "p2": fresh}[p.PaneID])}, true
+				case "pane.split":
+					splitEnv = p.Env
+					return fakeherdr.Reply{Result: map[string]any{"pane": map[string]any{"pane_id": "p2"}}}, true
+				case "agent.start":
+					return fakeherdr.Reply{Result: map[string]any{"agent": map[string]any{"pane_id": "p2", "agent": "claude"}}}, true
+				case "pane.close":
+					return fakeherdr.Reply{Result: map[string]any{}}, true
+				}
+				return fakeherdr.Reply{}, false
+			}, nil)
+			status, body, _ := b.do(t, "POST", "/api/agents/p1/clear", b.token, nil)
+			mu.Lock()
+			defer mu.Unlock()
+			got := splitEnv["SLACK_API_KEY"] == "made-up-key" && splitEnv[homeMark] == "h1"
+			if status != 200 || got != c.want || strings.Contains(body, "made-up-key") || splitEnv["CLAUDE_CONFIG_DIR"] != strings.TrimPrefix(acct, "CLAUDE_CONFIG_DIR=") {
+				t.Errorf("%d %s; the split's env %v", status, body, splitEnv)
 			}
 		})
 	}

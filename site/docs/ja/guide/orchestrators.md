@@ -88,6 +88,19 @@ CODEX_HOME=~/.config/codex/work herdr integration install codex  # herdr の状�
 そのアカウントのリポジトリに効く `.envrc` に `export CODEX_HOME=$HOME/.config/codex/work` を足して `direnv allow` します。
 新しい Codex ホームには `~/.codex/config.toml` の設定がありません。同じ設定にするならコピーします。
 
+## 環境変数とワーカー {#home-env}
+
+Home が `agent_start` で起動するワーカーは、その Home の環境変数 ([`env.json`](../reference/config#env-json)) を新しいタブかワークスペースで受け取ります。
+yoicks が自分で設定するもの (アカウントの `CLAUDE_CONFIG_DIR` と Codex ホーム。確かめ方はこれまでどおりです) が優先で、
+Home の名前の `YOICKS_HOME` も付きます。受け取らないのは次のワーカーです。
+
+- 新しい worktree のワーカー。herdr は worktree に環境変数を渡せません (アカウントもそこでは direnv から決まります)。
+- シェルやほかのエージェントから `yoicks agent start` で起動したワーカー。このコマンドが知っているのは呼び出し元のアカウントで、Home ではありません。
+
+**Clear** では、前のエージェントに `YOICKS_HOME` があり、その Home が同じアカウントなら、その時点の Home の環境変数を新しいエージェントにもう一度渡します (`/proc` から読むので Linux だけです)。
+値はアプリにも、API にも、ログにも、ツールの答えにも出ません。ワーカーはほかと同じエージェントなので、自分の環境変数を読んで表示できます。
+Home には、そのワーカーに見えてかまわないものだけを入れてください。
+
 ## 何に触れられるか {#what-it-can-reach}
 
 orchestrator は、ワーカーを yoicks のツールだけで動かします。

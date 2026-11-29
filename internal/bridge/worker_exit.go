@@ -24,6 +24,21 @@ import (
 
 const workerMark = "YOICKS_WORKER"
 
+// homeMark names, in the tab env of a worker a Home started, that Home, so that a Clear gives the
+// replacement the Home's env again (clearAgentRoute).
+const homeMark = "YOICKS_HOME"
+
+// workerVars is what of Home d's env the workers it starts get in their tab env: homeVars without
+// the account's two directories (a start sets those from the account it checked; a Clear from the old
+// agent's), and homeMark.
+func workerVars(d OrchestratorDef) map[string]string {
+	vars := homeVars(d.Env)
+	delete(vars, "CLAUDE_CONFIG_DIR")
+	delete(vars, "CODEX_HOME")
+	vars[homeMark] = d.Name
+	return vars
+}
+
 // how many times a finished worker's shell is looked at, waitAfterExit apart, before
 // it is left as it is: an agent's hooks can report its end before its process is gone
 const (

@@ -22,19 +22,26 @@ type schedBridge struct {
 	out  string
 	fail error
 	ran  []string
+	env  []string     // the last check's environment
 	at   atomic.Int64 // the scheduler's time (ms)
 }
 
 func startSchedules(t *testing.T, schedules string) *schedBridge {
 	t.Helper()
-	b := &schedBridge{hlBridge: startHeadless(t, t.TempDir(), nil, nil)}
+	return startSchedulesEnv(t, schedules, nil)
+}
+
+// startSchedulesEnv is startSchedules with its Home's env.
+func startSchedulesEnv(t *testing.T, schedules string, env map[string]string) *schedBridge {
+	t.Helper()
+	b := &schedBridge{hlBridge: startHeadless(t, t.TempDir(), env, nil)}
 	b.srv.cfg.File = filepath.Join(t.TempDir(), "config.json")
 	b.setSchedules(t, schedules)
 	b.srv.sched.mu.Lock() // the State's pushes read it meanwhile
 	b.srv.sched.now = func() time.Time { return time.UnixMilli(b.at.Load()).UTC() }
 	b.srv.sched.mu.Unlock()
-	b.srv.sched.run = func(_ context.Context, command string) ([]byte, error) {
-		b.ran = append(b.ran, command)
+	b.srv.sched.run = func(_ context.Context, command string, env []string) ([]byte, error) {
+		b.ran, b.env = append(b.ran, command), env
 		return []byte(b.out), b.fail
 	}
 	return b
@@ -252,6 +259,20 @@ func TestSchedulesAndAStoppedHome(t *testing.T) {
 
 // At most scheduleWakesPerHour wake-ups an hour: past them a due run waits, and runs once the hour
 // has room again; the user's Run now isn't held.
+// A check runs with the bridge's env and its Home's over it, but for what never reaches the Home either (herdr's).
+func TestScheduleCheckGetsItsHomesEnv(t *testing.T) {
+	b := startSchedulesEnv(t, `[{"id": "c", "every": 5, "tz": "UTC", "command": "list", "wake_on": "new_lines", "prompt": "x"}]`,
+		map[string]string{"SLACK_API_KEY": "made-up-key", "HERDR_X": "1"})
+	b.start(t)
+	b.waitStatus(t, "idle")
+	b.look("2026-11-30 09:00:00")
+	path := slices.ContainsFunc(b.env, func(kv string) bool { return strings.HasPrefix(kv, "PATH=") })
+	if len(b.ran) != 1 || !slices.Contains(b.env, "SLACK_API_KEY=made-up-key") || slices.Contains(b.env, "HERDR_X=1") || !path {
+		t.Errorf("ran %v; its Home's variable %v, herdr's %v, the bridge's PATH %v", b.ran,
+			slices.Contains(b.env, "SLACK_API_KEY=made-up-key"), slices.Contains(b.env, "HERDR_X=1"), path) // never the env itself: the machine's
+	}
+}
+
 func TestScheduleHourlyLimit(t *testing.T) {
 	b := startSchedules(t, `[{"id": "tick", "every": 1, "tz": "UTC", "prompt": "Tick."}]`)
 	b.start(t)
@@ -331,31 +352,35 @@ func TestScheduleRunNow(t *testing.T) {
 // The command runs with sh in the home dir; a failure says its exit code and its last stderr line;
 // a slow one is killed with what it started; a long output is cut, not failed.
 func TestRunCheck(t *testing.T) {
+	// the env it is given (its Home's over the bridge's)
+	if out, err := runCheck(context.Background(), `printf %s "$YOICKS_T"`, withVars(os.Environ(), map[string]string{"YOICKS_T": "v"})); err != nil || string(out) != "v" {
+		t.Errorf("env: %q %v", out, err)
+	}
 	home := t.TempDir()
 	t.Setenv("HOME", home)
-	out, err := runCheck(context.Background(), `pwd; printf 'a\tb\n'`)
+	out, err := runCheck(context.Background(), `pwd; printf 'a\tb\n'`, nil)
 	if err != nil || string(out) != home+"\na\tb\n" {
 		t.Errorf("%q %v", out, err)
 	}
-	_, err = runCheck(context.Background(), "echo one >&2; echo 'gh: not logged in' >&2; exit 4")
+	_, err = runCheck(context.Background(), "echo one >&2; echo 'gh: not logged in' >&2; exit 4", nil)
 	var ce checkError
 	if !errors.As(err, &ce) || err.Error() != "it exited with 4: gh: not logged in" || ce.what != "it exited with 4" {
 		t.Errorf("%v", err)
 	}
-	if _, err = runCheck(context.Background(), "no-such-command-here"); err == nil || !strings.HasPrefix(err.Error(), "it exited with 127: ") {
+	if _, err = runCheck(context.Background(), "no-such-command-here", nil); err == nil || !strings.HasPrefix(err.Error(), "it exited with 127: ") {
 		t.Errorf("%v", err)
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	begun := time.Now()
-	if _, err = runCheck(ctx, "sleep 30 & sleep 30; wait"); err == nil || !strings.HasPrefix(err.Error(), "no answer within") || time.Since(begun) > 5*time.Second {
+	if _, err = runCheck(ctx, "sleep 30 & sleep 30; wait", nil); err == nil || !strings.HasPrefix(err.Error(), "no answer within") || time.Since(begun) > 5*time.Second {
 		t.Errorf("%v after %s", err, time.Since(begun))
 	}
-	if out, err = runCheck(context.Background(), "head -c 100000 /dev/zero | tr '\\0' x"); err != nil || len(out) != checkOutputMax {
+	if out, err = runCheck(context.Background(), "head -c 100000 /dev/zero | tr '\\0' x", nil); err != nil || len(out) != checkOutputMax {
 		t.Errorf("%d %v", len(out), err)
 	}
 	// what it leaves running in the background is ended with it
-	out, err = runCheck(context.Background(), "sleep 30 >/dev/null 2>&1 & echo $!")
+	out, err = runCheck(context.Background(), "sleep 30 >/dev/null 2>&1 & echo $!", nil)
 	pid, _ := strconv.Atoi(strings.TrimSpace(string(out)))
 	if err != nil || pid <= 0 {
 		t.Fatalf("%q %v", out, err)

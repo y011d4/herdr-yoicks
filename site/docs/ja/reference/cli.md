@@ -10,7 +10,7 @@ orchestrator は同じものをツールとして持っています。
   ほかのアカウントのエージェントには断ります。
   出力とフラグは herdr のものです。
 - `agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>]]` —
-  `launch_profiles` のエージェントを呼び出し元のアカウントで起動します。
+  `launch_profiles` のエージェントを呼び出し元のアカウントで起動します (Home の環境変数は渡しません。[環境変数とワーカー](../guide/orchestrators#home-env))。
   起動先は、すでに `dir` にあるワークスペースの新しいタブです (無ければ新しいワークスペース)。
   direnv の `.envrc` がほかのアカウントを指定している場所では断ります。
   `--worktree` を付けると、そこにあるリポジトリの新しい worktree で起動します。worktree はリポジトリの隣に作られます (`<repo>-wt-<branch>`)。

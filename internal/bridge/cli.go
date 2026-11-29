@@ -763,7 +763,7 @@ func (c cli) agentStart(args []string) int {
 	}
 	// agent.start waits for the agent to come up, and worktree.create runs git: allow time
 	profiles := func() map[string]LaunchProfile { return parseLaunchProfiles(readConfig()["launch_profiles"]) }
-	_, started, err := startOwnAgent(rpcWithin(60*time.Second), profiles, ownAccount(), ownCodexHome(), name, opt)
+	_, started, err := startOwnAgent(rpcWithin(60*time.Second), profiles, ownAccount(), ownCodexHome(), nil, name, opt)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -776,8 +776,10 @@ func (c cli) agentStart(args []string) int {
 // dir opt["cwd"], or in a new worktree opt["worktree"] (from opt["base"] when set) of the
 // repo there, when that place is under account own (see agentStart): its pane, and where it started.
 // profiles is read only once the checks pass (the CLI reads config.json for it). A Codex one
-// runs on the account's Codex home (ownCodex: the caller's CODEX_HOME; codex_home.go).
-func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCodex, name string, opt map[string]string) (paneID, started string, err error) {
+// runs on the account's Codex home (ownCodex: the caller's CODEX_HOME; codex_home.go). vars is the
+// starting Home's env for its new tab (workerVars; nil from the CLI, which knows an account, not a Home),
+// under what the checks set.
+func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCodex string, vars map[string]string, name string, opt map[string]string) (paneID, started string, err error) {
 	dir, _ := filepath.Abs(opt["cwd"])
 	profile, ok := opt["profile"]
 	if !ok {
@@ -804,9 +806,12 @@ func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCo
 	// A new tab/workspace starts with the caller's account (CLAUDE_CONFIG_DIR), so it
 	// needs no direnv; it is refused only where direnv says another account applies. A
 	// worktree gets no env from herdr, so its account must come from the dir itself.
-	// workerMark lets the bridge close the pane once the agent exits (worker_exit.go).
+	// workerMark lets the bridge close the pane once the agent exits (worker_exit.go). A Home's env
+	// (vars) goes under them; a worktree's gets none of it either.
 	if in.Worktree == nil {
-		in.Env = map[string]string{workerMark: "1"}
+		in.Env = map[string]string{}
+		maps.Copy(in.Env, vars)
+		in.Env[workerMark] = "1"
 		maps.Copy(in.Env, accountEnv(own, ""))
 	}
 	for _, p := range places {

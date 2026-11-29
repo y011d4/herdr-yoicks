@@ -118,6 +118,13 @@ out of `config.json` from the app takes its env out of `env.json` too. An `env.j
 JSON object stops the bridge from starting (rather than start the Homes without their accounts); the app can't save
 over it or restart onto it.
 
+**Who gets a Home's env:** its own `claude -p`; its schedules' check commands, over the bridge's environment
+([Schedules](../guide/schedules#checks)); and the workers it starts with `agent_start`, in their new tab or workspace
+([Its env and its workers](../guide/orchestrators#home-env)). None of them gets a billing variable (`ANTHROPIC_*`,
+`CLAUDE_CODE_USE_*`, `AWS_BEARER_TOKEN_BEDROCK`), `HERDR_*`, `TERM`, `HOME` or `XDG_CONFIG_HOME` from it. They get it as the
+bridge runs it: a change in the file reaches them once the bridge has restarted. A worker is an agent like any other and
+can read and print its environment: give a Home only what its workers may see.
+
 **Applying changes:** the bridge reads the config (and `env.json`) once, at its start, so it has to restart after an edit
 (`public_url`, `canary` and the Homes' `schedules` are read each time they are used, and need none). Within a minute of the edit,
 **Settings** in the app says which keys it hasn't taken up yet, and **Restart the bridge…** there restarts it:

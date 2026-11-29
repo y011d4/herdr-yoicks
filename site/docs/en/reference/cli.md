@@ -9,7 +9,8 @@ run them to drive other agents. None of them touches anything outside the caller
 - `agent get|read|prompt|wait <target> [flags]` — `herdr agent …` on that agent, refused for
   another account's. Output and flags are herdr's.
 - `agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>]]` —
-  starts a `launch_profiles` agent with the caller's account, in a new tab of the workspace
+  starts a `launch_profiles` agent with the caller's account (no Home's env: [Its env and its
+  workers](../guide/orchestrators#home-env)), in a new tab of the workspace
   already at `dir` (else a new workspace). It is refused where a direnv `.envrc` sets another
   account. With `--worktree`, it starts in a new worktree of the repo there, created next to the
   repo (`<repo>-wt-<branch>`). herdr can't hand a worktree an environment, so the worktree's account

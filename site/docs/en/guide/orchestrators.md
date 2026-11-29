@@ -101,6 +101,21 @@ Then name it in the Home's `env` (`"CODEX_HOME": "~/.config/codex/work"`, beside
 repositories (`export CODEX_HOME=$HOME/.config/codex/work`, then `direnv allow`). A new Codex home
 starts without your `~/.codex/config.toml`: copy it over for the same settings.
 
+## Its env and its workers {#home-env}
+
+A worker a Home starts with `agent_start` gets the Home's env ([`env.json`](../reference/config#env-json)) in its new tab
+or workspace, under what yoicks sets itself (its account's `CLAUDE_CONFIG_DIR` and Codex home, checked as before), and
+`YOICKS_HOME`, the Home's name. Not:
+
+- a worker in a new worktree: herdr can't hand a worktree an environment (its account comes from direnv there too);
+- a worker started with `yoicks agent start`, from a shell or another agent: the command knows the caller's account,
+  not a Home.
+
+**Clear** gives the replacement its Home's env again, as the Home has it then, when the old agent carries `YOICKS_HOME`
+and that Home is on the same account (read from `/proc`: Linux). The values never show in the app, the API, a log or a
+tool's answer. A worker is an agent like any other and can read and print its environment: give a Home only what its
+workers may see.
+
 ## What it can reach {#what-it-can-reach}
 
 An orchestrator drives its workers only through its yoicks tools, which touch nothing outside

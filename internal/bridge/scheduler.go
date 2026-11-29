@@ -124,7 +124,7 @@ type scheduler struct {
 	defs     map[string][]ConfigSchedule // config.json's at the last look, by Home
 	inflight map[string]string           // "<home>/<id>" → the step of its run going on
 	slots    chan struct{}               // checkSlots: the checks running
-	run      func(ctx context.Context, command string) ([]byte, error)
+	run      func(ctx context.Context, command string, env []string) ([]byte, error)
 	now      func() time.Time // its time (tests: one they set)
 }
 
@@ -446,7 +446,7 @@ func (s *server) execute(j schedJob, now time.Time, manual bool) *ScheduleResult
 	if c.Command != "" {
 		sc.slots <- struct{}{}
 		ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
-		out, err = sc.run(ctx, c.Command)
+		out, err = sc.run(ctx, c.Command, withVars(os.Environ(), homeVars(j.d.Env))) // its Home's env too
 		cancel()
 		<-sc.slots
 	}
@@ -632,13 +632,15 @@ func (c *headBuffer) Write(p []byte) (int, error) {
 }
 
 // runCheck runs a check's command line with /bin/sh -c, the line alone (nothing of the schedule is
-// put into it): as the bridge's user, with its environment, in the home dir, no input; in a process
+// put into it): as the bridge's user, with env (the bridge's, its Home's over it; nil: the bridge's),
+// in the home dir, no input; in a process
 // group of its own, killed whole at checkTimeout and once the command is done (what it left running
 // in the background goes with it), and, on Linux, when the bridge ends. The answer is its output (the
 // first checkOutputMax bytes) when it exits 0.
-func runCheck(ctx context.Context, command string) ([]byte, error) {
+func runCheck(ctx context.Context, command string, env []string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
 	cmd.Dir = osHomedir()
+	cmd.Env = env
 	cmd.SysProcAttr = childSysProcAttr()
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = time.Second

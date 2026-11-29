@@ -97,7 +97,8 @@ wrong type, an unknown day) doesn't run, and `GET /api/config` says why ([API](.
 ## Checks
 
 The `command` is run as you, the way the bridge runs: `/bin/sh -c '<command>'`, in your home directory, with the
-bridge's environment, no input, in a process group of its own. It has 30 seconds, then that group is killed, as it
+bridge's environment and its Home's env over it ([`env.json`](../reference/config#env-json), as the bridge runs it; never a
+billing variable, `HERDR_*`, `TERM`, `HOME` or `XDG_CONFIG_HOME`), so a token the check needs can be the Home's, no input, in a process group of its own. It has 30 seconds, then that group is killed, as it
 is once the command is done (what it left running in the background goes with it); the first 64 KB of what it prints
 are read.
 

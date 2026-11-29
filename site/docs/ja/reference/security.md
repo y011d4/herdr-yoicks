@@ -19,6 +19,10 @@
   あなたの `gh` が、orchestrator のやることリストにある PR の状態を GitHub に問い合わせます。
   それ以外には何も送りません)。ブリッジが動かす Home の `claude -p` は、ほかの Claude Code と同じく Anthropic と通信します。
   Home の[スケジュール](../guide/schedules)は、あなたが渡したコマンドを、ブリッジの中で、あなたとして走らせます。その通信先はコマンド次第です。
+- Home の環境変数が届くのは、その Home 自身の `claude -p`、そのスケジュールの確認コマンド、`agent_start` で起動するワーカーだけです
+  (課金にかかわる変数、`HERDR_*`、`TERM`、`HOME`、`XDG_CONFIG_HOME` は渡しません)。ほかの Home のものにも、CLI から起動したワーカーにも届きません。
+  値はアプリ、API、ログ、通知、ツールの答えのどれにも出ませんが、届いた先のプロセスは、ワーカーのエージェントも含めて、自分の環境変数を読めます
+  ([環境変数とワーカー](../guide/orchestrators#home-env))。
 - アプリの Settings は、設定のうち秘密にあたるものを出しません。ntfy のアドレスはホストだけ、orchestrator の `env` は
   `CLAUDE_CONFIG_DIR` と `CODEX_HOME` だけを表示します (ほかの変数は名前だけ。値は入力中も伏せます)。トークンをアプリに送り返すことはありません。
   Home の環境変数には秘密が入ることがあるので、`config.json` ではなく、その隣の [`env.json`](./config#env-json) に置きます。`config.json` はそのまま共有できます。

@@ -16,6 +16,7 @@ import (
 	"fmt"
 	"io"
 	"io/fs"
+	"maps"
 	"math"
 	"net/http"
 	"net/url"
@@ -1386,7 +1387,8 @@ func (s *server) agentRoute(w http.ResponseWriter, r *http.Request, target, acti
 // wouldn't have. Accounts are read from /proc (Linux): unknown, the clear is refused;
 // not what came up, the old agent is kept. An orchestrator with a configured env
 // restarts with it, so it keeps its account without /proc (macOS) too; other agents
-// there go on as before this check existed.
+// there go on as before this check existed. A worker a Home started (its homeMark) gets
+// that Home's env again, as it is now, while the Home is on the same account (Linux only).
 func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 	readable := runtime.GOOS == "linux"
 	account := ""
@@ -1399,9 +1401,15 @@ func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 	}, ClearAgentOptions{
 		EnvFor: withCodexHome(&codexHome, func(oldPaneID string) (map[string]string, error) {
 			if readable {
-				account, codexHome, _ = paneHomes(s.rpc, oldPaneID)
+				var home string
+				account, codexHome, home, _ = paneHomesAndHome(s.rpc, oldPaneID)
 				if account == "" {
 					return nil, &LifecycleError{Status: 409, Code: "account_unknown", Message: "can't tell this agent's Claude account, so it was left as is"}
+				}
+				if h := s.headless[home]; h != nil && h.account() == account {
+					vars := workerVars(h.def)
+					maps.Copy(vars, accountEnv(account, ""))
+					return vars, nil
 				}
 			}
 			return accountEnv(account, ""), nil

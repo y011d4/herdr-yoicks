@@ -100,7 +100,7 @@ All in `internal/bridge/` (one package):
   notice). `scheduler.go` runs them from the minute's tick (`lookSchedules`: every due run decided first under `sched.mu`,
   the soonest due first, then each on its own goroutine, `checkSlots` commands at a time, one run per schedule,
   `inflight`; `lookSoon` after a save; a file that doesn't parse runs none and keeps the records) on its own time (`sched.now`; tests set it): the check is the schedule's `command`, alone,
-  through `/bin/sh -c` (`runCheck`: home dir, the bridge's env, its own process group, killed at 30 s and once it is
+  through `/bin/sh -c` (`runCheck`: home dir, the bridge's env with its Home's over it (`homeVars`: as its `claude -p` gets it), its own process group, killed at 30 s and once it is
   done, 64 KB read; exit 0
   is the answer, anything else a failure, retried 1…30 min and alerted once per error a day); the app sets it too
   (the token already types into panes: it is the boundary). A check's first look (a new `command` or `wake_on`:
@@ -136,7 +136,7 @@ All in `internal/bridge/` (one package):
   start | stop | status | qr, plus the agent commands, for any agent in a pane (a Home has the same
   as its MCP tools): `overview` (read-only text summary of the other agents; pure part in
   `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`. `agent
-  start` gives the new tab the caller's account as env (`accountEnv`), so workers need no direnv;
+  start` gives the new tab the caller's account as env (`accountEnv`), so workers need no direnv (the MCP `agent_start` also its Home's env under it, `workerVars`, with `YOICKS_HOME`, which a Clear reads to give the replacement that Home's env again; the CLI knows no Home, a worktree takes no env);
   it refuses only where direnv positively reports another account. It also marks that tab's shell
   `YOICKS_WORKER=1`: once a marked pane's agent exits and its shell is back in the foreground, the
   bridge closes it (`worker_exit.go`, from `broadcastState`; never an unmarked pane, nor the only pane

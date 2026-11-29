@@ -49,15 +49,22 @@ func ownCodexHome() string {
 // takes that from the cwd it started in, so it is never the one a start wanted, and a Clear
 // refuses it (withCodexHome).
 func paneHomes(rpc Rpc, paneID string) (account, codexHome string, err error) {
+	account, codexHome, _, err = paneHomesAndHome(rpc, paneID)
+	return account, codexHome, err
+}
+
+// paneHomesAndHome is paneHomes and, from the same read, the Home that started the agent (its
+// homeMark; "": none).
+func paneHomesAndHome(rpc Rpc, paneID string) (account, codexHome, home string, err error) {
 	fg, shell, err := paneProcessInfo(rpc, paneID)
 	if err != nil || fg == 0 || fg == shell {
-		return "", "", err
+		return "", "", "", err
 	}
-	env := pidEnv(fg, "CLAUDE_CONFIG_DIR", "CODEX_HOME", "HOME")
+	env := pidEnv(fg, "CLAUDE_CONFIG_DIR", "CODEX_HOME", "HOME", homeMark)
 	if env == nil {
-		return "", "", nil
+		return "", "", "", nil
 	}
-	return projectsRootOf(env), codexHomeDir(env["CODEX_HOME"], env["HOME"]), nil
+	return projectsRootOf(env), codexHomeDir(env["CODEX_HOME"], env["HOME"]), env[homeMark], nil
 }
 
 // codexHomeFor is the CODEX_HOME to start a Codex worker with ("": none, so Codex's

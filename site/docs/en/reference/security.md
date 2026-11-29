@@ -20,6 +20,11 @@
   `gh` asks GitHub for the state of the PRs on the orchestrators' to-do lists, nothing more). The Homes' `claude -p`,
   which the bridge runs, talks to Anthropic as any Claude Code does. A Home's [schedules](../guide/schedules) run the commands you
   give them, in the bridge, as you: what those reach is up to them.
+- A Home's env reaches its own `claude -p`, its schedules' check commands and the workers it starts with `agent_start`
+  (never a billing variable, `HERDR_*`, `TERM`, `HOME` or `XDG_CONFIG_HOME`), and nothing else: not another Home's, nor a
+  worker started from the CLI. A value never shows in the app, the API, a log, a notification or a tool's answer, but
+  each of those processes can read its own environment, a worker's agent included ([Its env and its
+  workers](../guide/orchestrators#home-env)).
 - The app's Settings shows the configuration without what is a secret in it: an ntfy address is shown as its
   host only, and of an orchestrator's `env` only `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are shown (other variables by
   name; their values are hidden as they are typed). The token is never sent back to the app. A Home's env may

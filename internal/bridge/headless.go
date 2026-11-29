@@ -22,6 +22,7 @@ import (
 	_ "image/gif" // imageBlocks decodes them
 	_ "image/jpeg"
 	_ "image/png"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -79,30 +80,45 @@ func isBillingVar(k string) bool {
 	return strings.HasPrefix(k, "ANTHROPIC_") || strings.HasPrefix(k, "CLAUDE_CODE_USE_") || k == "AWS_BEARER_TOKEN_BEDROCK"
 }
 
+// homeVars is what of a Home's env (entry: its config's) reaches what the Home runs: its own claude
+// -p (headlessEnv), its schedules' checks (withVars) and the workers it starts (workerVars). Never a
+// billing variable, herdr's own, TERM, nor a home of its own (a Start refuses those two anyway).
+func homeVars(entry map[string]string) map[string]string {
+	vars := map[string]string{}
+	for k, v := range entry {
+		if !isBillingVar(k) && !strings.HasPrefix(k, "HERDR_") && k != "TERM" && k != "HOME" && k != "XDG_CONFIG_HOME" {
+			vars[k] = v
+		}
+	}
+	return vars
+}
+
+// withVars is env (KEY=VALUE lines) with vars set over it, in a stable order.
+func withVars(env []string, vars map[string]string) []string {
+	var out []string
+	for _, kv := range env {
+		if k, _, _ := strings.Cut(kv, "="); vars[k] == "" {
+			out = append(out, kv)
+		}
+	}
+	for _, k := range slices.Sorted(maps.Keys(vars)) {
+		out = append(out, k+"="+vars[k])
+	}
+	return out
+}
+
 // headlessEnv is the child's environment: the allowlisted parts of the bridge's, TERM=dumb,
-// then the entry's own (billing and herdr variables never, whichever side has them).
+// then the entry's own (homeVars: billing and herdr variables never, whichever side has them).
 func headlessEnv(parent []string, entry map[string]string) []string {
 	keep := []string{"HOME", "PATH", "USER", "LOGNAME", "SHELL", "LANG", "TZ", "TMPDIR"}
 	var env []string
 	for _, kv := range parent {
 		k, _, _ := strings.Cut(kv, "=")
-		if (slices.Contains(keep, k) || strings.HasPrefix(k, "LC_")) && entry[k] == "" {
+		if slices.Contains(keep, k) || strings.HasPrefix(k, "LC_") {
 			env = append(env, kv)
 		}
 	}
-	env = append(env, "TERM=dumb")
-	for _, k := range slices.Sorted(func(yield func(string) bool) {
-		for k := range entry {
-			if !yield(k) {
-				return
-			}
-		}
-	}) {
-		if !isBillingVar(k) && !strings.HasPrefix(k, "HERDR_") && k != "TERM" {
-			env = append(env, k+"="+entry[k])
-		}
-	}
-	return env
+	return withVars(append(env, "TERM=dumb"), homeVars(entry))
 }
 
 // settingsBilling is what in a Claude Code settings file could bill an API key ("" = nothing):

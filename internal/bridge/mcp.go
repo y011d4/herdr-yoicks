@@ -311,7 +311,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			if in.Name == "" || in.Cwd == "" || in.Base != "" && in.Worktree == "" {
 				return textResult("name and cwd are needed (base only with worktree)", true), nil, nil
 			}
-			pane, started, err := startOwnAgent(r.slowRPC, func() map[string]LaunchProfile { return r.profiles }, r.account(), r.def.Env["CODEX_HOME"], in.Name, opt)
+			pane, started, err := startOwnAgent(r.slowRPC, func() map[string]LaunchProfile { return r.profiles }, r.account(), r.def.Env["CODEX_HOME"], workerVars(r.def), in.Name, opt)
 			if err != nil {
 				return errResult(err)
 			}

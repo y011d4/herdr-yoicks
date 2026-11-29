@@ -16,6 +16,7 @@ import (
 	"image/jpeg"
 	"image/png"
 	"io"
+	"maps"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -65,6 +66,22 @@ func TestHeadlessEnv(t *testing.T) {
 	want := []string{"HOME=/home/u", "PATH=/bin", "USER=u", "LC_ALL=C", "LANG=ja_JP.UTF-8", "TERM=dumb", "CLAUDE_CONFIG_DIR=/home/u/.config/claude/work"}
 	if !slices.Equal(got, want) {
 		t.Errorf("got %v", got)
+	}
+}
+
+// What of a Home's env reaches what it runs: never a billing variable, herdr's, TERM or a home of its own; a
+// worker gets neither account directory from it (its start sets them) but the Home's name.
+func TestHomeVars(t *testing.T) {
+	entry := map[string]string{"SLACK_API_KEY": "k", "ANTHROPIC_API_KEY": "sk", "CLAUDE_CODE_USE_BEDROCK": "1", "HERDR_X": "1", "TERM": "xterm",
+		"HOME": "/elsewhere", "XDG_CONFIG_HOME": "/elsewhere", "CLAUDE_CONFIG_DIR": "/c", "CODEX_HOME": "/x"}
+	if got := homeVars(entry); !maps.Equal(got, map[string]string{"SLACK_API_KEY": "k", "CLAUDE_CONFIG_DIR": "/c", "CODEX_HOME": "/x"}) {
+		t.Errorf("homeVars: %v", got)
+	}
+	if got := workerVars(OrchestratorDef{Name: "work", Env: entry}); !maps.Equal(got, map[string]string{"SLACK_API_KEY": "k", homeMark: "work"}) {
+		t.Errorf("workerVars: %v", got)
+	}
+	if got := withVars([]string{"A=1", "B=2", "PATH=/bin"}, map[string]string{"B": "3", "C": "4"}); !slices.Equal(got, []string{"A=1", "PATH=/bin", "B=3", "C=4"}) {
+		t.Errorf("withVars: %v", got)
 	}
 }
 

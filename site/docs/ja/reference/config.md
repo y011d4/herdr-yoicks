@@ -112,6 +112,12 @@ Home ごとの環境変数は、`config.json` の隣の `env.json` に、Home �
 それまでは何も移しません。移しても Home が動かすものは変わりません。アプリから `config.json` を外した Home は、`env.json` からも消えます。
 `env.json` が読めないときや JSON のオブジェクトでないときは、ブリッジは起動しません (Home をアカウントなしで動かさないためです)。アプリからはその上に保存できず、再起動もできません。
 
+**Home の環境変数が届く先:** その Home 自身の `claude -p`、その Home のスケジュールの確認コマンド (ブリッジの環境変数に重ねます。[スケジュール](../guide/schedules))、
+その Home が `agent_start` で起動するワーカー (新しいタブかワークスペースに渡します。[環境変数とワーカー](../guide/orchestrators#home-env)) です。
+どれにも、課金にかかわる変数 (`ANTHROPIC_*`、`CLAUDE_CODE_USE_*`、`AWS_BEARER_TOKEN_BEDROCK`)、`HERDR_*`、`TERM`、`HOME`、`XDG_CONFIG_HOME` は渡しません。
+渡すのはブリッジが動かしている時点の値で、ファイルの変更はブリッジの再起動のあとに届きます。
+ワーカーはほかと同じエージェントなので、自分の環境変数を読んで表示できます。Home には、そのワーカーに見えてかまわないものだけを入れてください。
+
 **変更の反映:** ブリッジは設定 (と `env.json`) を起動時に一度だけ読むので、編集のあとは再起動が要ります
 (`public_url`、`canary`、Home の `schedules` は使うたびに読まれるので、再起動は要りません)。
 編集から 1 分以内に、アプリの **Settings** が、まだ反映されていないキーを知らせます。そこの **Restart the bridge…** で再起動できます。
