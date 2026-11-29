@@ -297,6 +297,7 @@ type headlessRunner struct {
 	modelChoice  string            // chosen here, --model at each start; "" = none: --resume keeps the session's own
 	lastEvent    time.Time
 	pending      *hlPending          // the question waiting for the user
+	deferred     []HeadlessPending   // the ones put off: its turn went on, their answer comes as a message (Defer)
 	asks         map[string]bool     // AskUserQuestion tool_use ids: did each reach approve?
 	served       map[string]bool     // the tool_use ids of the tool calls that reached the bridge, until their result
 	watches      map[string]*hlWatch // by pane
@@ -332,6 +333,8 @@ type headlessState struct {
 	Interrupted bool      `json:"interrupted,omitempty"`
 	Watches     []hlWatch `json:"watches,omitempty"`
 	Wakes       []string  `json:"wakes,omitempty"` // wake-ups not written to it yet
+	// the questions put off, which the user may still answer: its session knows them, so they go with it (Clear)
+	Deferred []HeadlessPending `json:"deferred,omitempty"`
 	// its completed turns so far, kept across bridge restarts: a phone's seen-done record is
 	// keyed on it, so a count starting over would pass a new completion off as one seen
 	CompletionSeq int64  `json:"completionSeq,omitempty"`
@@ -357,6 +360,7 @@ func newHeadlessRunner(def OrchestratorDef, stateDir, rules string) *headlessRun
 	var saved headlessState
 	if b, err := os.ReadFile(headlessPath(stateDir, def.Name, ".json")); err == nil && json.Unmarshal(b, &saved) == nil && (saved.SessionID == "" || sessionIDRe.MatchString(saved.SessionID)) {
 		r.sessionID, r.wanted, r.interrupted, r.saved, r.wakes = saved.SessionID, saved.Wanted, saved.Interrupted, saved.Watches, saved.Wakes
+		r.deferred = saved.Deferred
 		r.model.CompletionSeq, r.model.Usage = saved.CompletionSeq, saved.Usage
 		if modelRe.MatchString(saved.Model) {
 			r.modelChoice = saved.Model
@@ -418,6 +422,7 @@ func (r *headlessRunner) view() (HeadlessView, bool) {
 	if p := r.pending; p != nil {
 		v.Pending = &HeadlessPending{ID: p.id, Questions: p.questions}
 	}
+	v.Deferred = append([]HeadlessPending{}, r.deferred...)
 	if c := r.model.compact; c != nil {
 		cc := *c
 		v.Compact = &cc
@@ -489,7 +494,7 @@ func (r *headlessRunner) persist() {
 		}
 	}
 	slices.SortFunc(watches, func(a, b hlWatch) int { return strings.Compare(a.Pane, b.Pane) })
-	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.model.CompletionSeq, r.modelChoice, r.model.Usage})
+	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage})
 	if os.MkdirAll(filepath.Join(r.stateDir, "headless"), 0o700) == nil {
 		writeFile0600(headlessPath(r.stateDir, r.def.Name, ".json"), b)
 	}
@@ -1455,6 +1460,7 @@ func (r *headlessRunner) Clear() error {
 	r.mu.Lock()
 	r.resetLocked()
 	r.sessionID, r.interrupted = "", false // saved now: a refused start leaves a fresh session to come
+	r.deferred = nil                       // the questions the old session put off: the fresh one never asked them
 	r.alerted = map[string]bool{}
 	// the account's limits stay (its next rate_limit_event may be a while); the old session's context goes
 	var limits *HeadlessUsage

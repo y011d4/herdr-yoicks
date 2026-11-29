@@ -5,7 +5,7 @@
   (`[{ name, label, paneId, agents, headless, todos }]`、config の順) を返します。`paneId` は、その orchestrator の
   ためにブリッジが動かす `claude -p` が動いている間は `"hl:<name>"` で、それ以外は `null` です。`agents` はその orchestrator が
   動く Claude アカウントのエージェントのペインで、`null` にはなりません。`headless` はその状態で、`null` にはなりません (止まっているときも):
-  `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null,
+  `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay, fable: { utilization (0–1), resetsAt (ms) } | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
   compact: { state: running|done|failed, from, to, error } | null, rulesStale }` です。
@@ -94,6 +94,13 @@
   `", "` でつなぎます。自由なテキストも使えます (Claude Code の "Type something.")。`chat` は Claude Code の "Chat about
   this" で、Claude Code の文言で質問を断ります。その文言には、質問とそれまでに出した回答が並びます。その id が
   保留中のものでなければ 409 を返します。
+  `{"id": "…", "defer": true}` は保留中の質問を後回しにします (web UI の Answer later)。その AskUserQuestion を「後回しになった (deferred)」という
+  メッセージで断るので、ターンは回答なしで先に進み、質問は `headless.deferred` に移ります (古い順。Stop や再起動をまたいで残り、clear で消えます)。
+  orchestrator を起こす知らせが、出てから 1 分以上たった質問の後ろで待っているときは、ブリッジが自分で同じことをします。
+  `headless.deferred` にある id に `answers` を送ると、回答をユーザーのメッセージとして送ります (質問ごとに `> Question: <question>`、空行、回答。
+  send と同じ条件で断ります: 別の質問が開いている間は 409 `question_pending`、止まっていれば `not_running`。そのとき質問は残ります)。
+  `{"id": "…", "dismiss": true}` はその質問を取り下げ、`[yoicks] deferred question dismissed by the user, no answer will come: <question>`
+  で orchestrator を起こします。
 - `DELETE /api/orchestrators/:name/todos/:id` — その Home のやることリストの項目を済みにします。動いている
   Home は `[yoicks] to-do done by the user: <text> (<agent>, <url>)` で起こされます (3 秒以内の分は
   1 通にまとめます。止まっている Home には伝えません)。`?dismiss=1` を付けると、済みにせずに外します (Dismiss)。

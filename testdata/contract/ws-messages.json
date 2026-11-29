@@ -186,6 +186,7 @@
       "status": "idle",
       "completionSeq": 2,
       "pending": null,
+      "deferred": [],
       "usage": null,
       "warnings": [],
       "model": "",
@@ -205,6 +206,7 @@
       "status": "stopped",
       "completionSeq": 0,
       "pending": null,
+      "deferred": [],
       "usage": null,
       "warnings": [],
       "model": "",
@@ -410,6 +412,7 @@
       "status": "idle",
       "completionSeq": 2,
       "pending": null,
+      "deferred": [],
       "usage": null,
       "warnings": [],
       "model": "",
@@ -429,6 +432,7 @@
       "status": "stopped",
       "completionSeq": 0,
       "pending": null,
+      "deferred": [],
       "usage": null,
       "warnings": [],
       "model": "",
@@ -471,6 +475,7 @@
         }
        ]
       },
+      "deferred": [],
       "usage": {
        "fiveHour": {
         "utilization": 0.35,

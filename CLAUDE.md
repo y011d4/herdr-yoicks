@@ -132,7 +132,7 @@ All in `internal/bridge/` (one package):
   a pane from its `OrchestratorView` (never in `appState.workspaces`: "No workspaces
   found" goes by those), `api.ts`'s `orchestratorPost` sends its composer, Clear, Stop, ■ and answers to
   `/api/orchestrators/:name/*`, `watch.ts` watches only its transcript, pane-view has no terminal for
-  it (the chat, empty until its session's first line) and `PromptPanel.tsx`'s `HeadlessPrompt` answers
+  it (the chat, empty until its session's first line) and `PromptPanel.tsx`'s `HeadlessQuestions` answers
   `headless.pending`; its usage and warnings (■, Clear) sit on the status
   bar. `orchestrator_alert` raises an OS notification while hidden (`notifyOrchestratorAlert`);
   Settings' Connection shows the last Claude Code check; the `[yoicks] …` lines at either end of a user turn render as dim lines (`splitNotices`), the rest as its bubble; an `agent_start`, `agent_prompt` (`sent to <name>: <the task's first line, cut short>`, or `not sent to <name>: <why>`) or `worktree_remove` result shows as such a line (`conversationItems`), and a worker's name in one is a button that opens its drawer (`ui/ChatLog.tsx`'s `Notice`; the State's `agent.herdrName`, from `agent.list`, `nav.ts`'s `openAgentNamed`). Its composer
@@ -202,7 +202,7 @@ All in `internal/bridge/` (one package):
   pane view of `hl:<name>` in `homeMode` (Stop leaves the Home stopped; a Clear holds it ≤8s through the gap until its new
   child is back under the same `hl:<name>`) — on a phone with 2+ configured, its
   topbar (a stopped one's too) is the switcher between them (`HomeSwitcher`, in the title slot; stopped ones dimmed; each with
-  its "needs you" count, `ui/Todos.tsx`'s `needsYou`: its account's blocked agents, its question, its to-do items due now; the
+  its "needs you" count, `ui/Todos.tsx`'s `needsYou`: its account's blocked agents, its question, its questions put off, its to-do items due now; the
   PC rail's Home rows have it too; it scrolls sideways, keeps the Home on show in view, clear of its fades, and fades
   an edge with more past it, `data-fade`), else the Home's name and status; then a
   status bar of one row (wrapping only where it must): "Needs you · n" (that count, orange; `To-do · n`, dim, while only items
@@ -302,7 +302,16 @@ All in `internal/bridge/` (one package):
   PR's once a run, a gh failure alerted once per error, kind `github`, to each Home with a PR); `approve` is the child's
   `--permission-prompt-tool`: AskUserQuestion becomes state `headless.pending` (answered by
   `POST …/answer`: the panel's "Type something." is a question's own answer (Enter on a PC: its Next/Send, as the composer's), its "Chat about this" opens a field of its own under it (Enter on a PC: its Send; Escape, or the option again, closes either field), whose `/send` names it (`question`): written, then the question refused with Claude Code's words; the composer is locked while a question is open, its draft, quote and images as they are (nothing but a sent message empties it: a Reply or an Ask is a quote beside the draft, and what was written about a question that went unsent goes after it, `addToDraft`); `/send` without it while a question is open or on its way is a 409 `question_pending`, unwritten; `…/answer {chat}` refuses it alone), held open with progress, anything
-  else is denied unasked. `agent_prompt` watches the worker (one goroutine, herdr's waits on a
+  else is denied unasked. A question can be put off (`…/answer {defer}`, the panel's Answer later: `Defer`): its AskUserQuestion is refused with
+  `deferredMessage` (which says by itself what to do, as rules.md does), so the turn goes on, and it moves to state
+  `headless.deferred` (saved with the session: kept across Stop and restarts, dropped by Clear; asked again, it is the open one, not kept
+  twice). There `…/answer {answers}` still answers it, as the user's message (`deferredAnswer`: `> Question: <question>`, the answer under it; Send's
+  refusals, so 409 while another question is open) and `{dismiss}` drops it (`[yoicks] deferred question dismissed by the user, no answer will come: …`).
+  The wake-ups wait in the bridge behind an open question (written, Claude Code would hold them unseen), looked at each `wakeCoalesce`: once it has been
+  open `deferAfter` (1 min) the bridge puts it off itself (`scheduleWakes`), so news never stands behind a question the user isn't at; sooner, an answer
+  given right away would find a turn that went on without it. A message of the user's never puts one off: the composer stays locked while one is open.
+  The web keeps one panel per question, keyed by its id (`HeadlessQuestions`: the ones put off, then the open one), so one put off under the finger stays as
+  it is; put off, it comes as a line above the composer (`⏳ Later: …`, `data-deferred`; no ids, which are the open one's), locked as that line while another is open, and counts in Needs you. `agent_prompt` watches the worker (one goroutine, herdr's waits on a
   closable no-deadline connection, `HerdrClient.Wait`) and wakes the orchestrator with `[yoicks]
   <worker>: <from> → <to>` (names and status only, 3 s coalesced); a watch outlives the worker's
   end (until its pane goes, its worktree is removed, a newer prompt, Stop or Clear), so a turn it
@@ -757,7 +766,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
     a Claude it starts in another account stops the run (`ENV: … account mismatch`). The default
     account is `unset CLAUDE_CONFIG_DIR`, not `~/.claude`: set, Claude Code reads a stale
     `~/.claude/.claude.json` instead of `~/.claude.json`.
-  - The headless Home: Tier 1's H1–H11 drive `wc-h1` on the fake claude (`--fake-claude`, needed for
+  - The headless Home: Tier 1's H1–H12 drive `wc-h1` on the fake claude (`--fake-claude`, needed for
     them); Tier 2's H-T2 the real `wc-h2`, which a preview *without* `--fake-claude` (and with the
     `.envrc`) has, answering on haiku (its dir's `settings.local.json`; H-T2 stops if the transcript
     says another model). Both with `YOICKS_HEADLESS_NO_TOOLS=1`; a run stops the ones it started.

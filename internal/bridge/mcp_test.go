@@ -257,6 +257,184 @@ func TestHeadlessSendBehindAQuestion(t *testing.T) {
 	}
 }
 
+// deferredIDs is the ids of the questions put off, as the State has them.
+func deferredIDs(v OrchestratorView) []string {
+	ids := []string{}
+	for _, d := range v.Headless.Deferred {
+		ids = append(ids, d.ID)
+	}
+	return ids
+}
+
+// stdinContent is a message of that text as the bridge writes it to its child (JSON: > is escaped).
+func stdinContent(text string) string {
+	b, _ := json.Marshal(text)
+	return `"content":` + string(b)
+}
+
+// ask sends the fake a question and returns it, pending.
+func (b *hlBridge) ask(t *testing.T, script string) *HeadlessPending {
+	t.Helper()
+	b.send(t, script)
+	return b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
+}
+
+// A question put off (the Home's Answer later): its turn goes on without the answer, the question
+// stays on the Home, the composer is free, and its answer goes later as a message quoting it.
+func TestHeadlessDeferQuestion(t *testing.T) {
+	stateDir := t.TempDir()
+	b := startHeadless(t, stateDir, nil, nil)
+	b.start(t)
+	if v := b.waitStatus(t, "idle"); v.Headless.Deferred == nil || len(v.Headless.Deferred) != 0 {
+		t.Fatalf("deferred, none yet: %#v", v.Headless.Deferred)
+	}
+	p := b.ask(t, "ask 2")
+	for _, body := range []string{`{"id":"x","defer":true,"dismiss":true}`, `{"id":"x","defer":true,"answers":{"a":"b"}}`, `{"id":"x","dismiss":true,"deny":"no"}`, `{"id":"x","defer":true,"chat":true}`, `{"defer":true}`} {
+		if status, out := b.post(t, "answer", body); status != 400 {
+			t.Errorf("%s: %d %s", body, status, out)
+		}
+	}
+	for _, body := range []string{`{"id":"stale","defer":true}`, `{"id":"` + p.ID + `","dismiss":true}`} { // dismiss: only one put off
+		if status, out := b.post(t, "answer", body); status != 409 || !strings.Contains(out, `"stale_question"`) {
+			t.Errorf("%s: %d %s", body, status, out)
+		}
+	}
+	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`); status != 200 {
+		t.Fatalf("defer: %d %s", status, out)
+	}
+	v := b.waitFor(t, "the turn's end", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
+	if d := v.Headless.Deferred; len(d) != 1 || d[0].ID != p.ID || len(d[0].Questions) != 2 || d[0].Questions[1].Question != "Size?" {
+		t.Fatalf("deferred %+v", d)
+	}
+	var chat struct{ Items []TimelineItem }
+	_, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
+	json.Unmarshal([]byte(tr), &chat)
+	if told := chat.Items[len(chat.Items)-2]; told.Kind != "tool_result" || !told.IsError || told.Text != deferredMessage { // then the fake's reply
+		t.Errorf("the tool_result: %s", tr)
+	}
+	if status, _ := b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`); status != 200 || len(b.view(t).Headless.Deferred) != 1 {
+		t.Errorf("deferred twice (a wake-up put it off as the user reached for it): %d, %d kept", status, len(b.view(t).Headless.Deferred))
+	}
+	// the Home goes on: a message is taken as any
+	b.send(t, "meanwhile")
+	b.waitStdin(t, `"content":"meanwhile"`)
+	b.waitStatus(t, "done")
+
+	// it survives a bridge's restart (its session does)
+	if saved := newHeadlessRunner(OrchestratorDef{Name: b.name}, stateDir, ""); len(saved.deferred) != 1 || saved.deferred[0].ID != p.ID {
+		t.Errorf("saved %+v", saved.deferred)
+	}
+
+	// while another question is open its answer waits (Claude Code would hold the message behind that one)
+	open := b.ask(t, "ask")
+	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple","Size?":"L"}}`); status != 409 || !strings.Contains(out, `"question_pending"`) {
+		t.Errorf("answered behind an open question: %d %s", status, out)
+	}
+	if got := deferredIDs(b.view(t)); !slices.Equal(got, []string{p.ID}) {
+		t.Errorf("deferred %v, want it kept", got)
+	}
+	b.post(t, "answer", `{"id":"`+open.ID+`","answers":{"Which fruit?":"apple"}}`)
+	b.waitStatus(t, "done")
+
+	// answered later: a message, each question quoted with its answer under it; then it is gone
+	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"nothing it asked":"x"}}`); status != 400 {
+		t.Errorf("answers to none of its questions: %d %s", status, out)
+	}
+	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry, apple","Size?":"a big\none"}}`); status != 200 {
+		t.Fatalf("answer: %d %s", status, out)
+	}
+	b.waitStdin(t, stdinContent("> Question: Which fruit?\n\ncherry, apple\n\n> Question: Size?\n\na big\none"))
+	if v := b.waitStatus(t, "done"); len(v.Headless.Deferred) != 0 {
+		t.Errorf("deferred %+v, want none", v.Headless.Deferred)
+	}
+	if status, _ := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`); status != 409 {
+		t.Errorf("answered twice: %d", status)
+	}
+
+	// dismissed: gone, and its orchestrator told, so it stops waiting for the answer
+	p = b.ask(t, "ask")
+	b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
+	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
+	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","dismiss":true}`); status != 200 {
+		t.Fatalf("dismiss: %d %s", status, out)
+	}
+	if got := deferredIDs(b.view(t)); len(got) != 0 {
+		t.Errorf("deferred %v, want none", got)
+	}
+	b.pass(t, "the wake-up", wakeCoalesce)
+	b.waitStdin(t, `"content":"[yoicks] deferred question dismissed by the user, no answer will come: Which fruit?"`)
+	b.waitStatus(t, "done")
+
+	// asked again, it is the open question, not kept twice; a Clear's fresh session never asked any
+	p = b.ask(t, "ask")
+	b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
+	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
+	again := b.ask(t, "ask")
+	if got := deferredIDs(b.view(t)); len(got) != 0 || again.ID == p.ID {
+		t.Errorf("asked again: deferred %v, pending %s (was %s)", got, again.ID, p.ID)
+	}
+	b.post(t, "answer", `{"id":"`+again.ID+`","defer":true}`)
+	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
+	if status, out := b.post(t, "clear", ""); status != 200 {
+		t.Fatalf("clear: %d %s", status, out)
+	}
+	if v := b.waitStatus(t, "idle"); len(v.Headless.Deferred) != 0 {
+		t.Errorf("after Clear: deferred %+v", v.Headless.Deferred)
+	}
+}
+
+// A wake-up never stands behind a question the user isn't at: it waits in the bridge while the
+// question is young (answered meanwhile, it goes after the answer), and once the question has been
+// open deferAfter it is put off, as Answer later does, and the wake-up written.
+func TestHeadlessWakeDefersAQuestion(t *testing.T) {
+	b := startHeadless(t, t.TempDir(), nil, nil)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	h := b.srv.headless[b.name]
+	written := func() int { return len(b.wakesWith(t, "[yoicks] news")) }
+
+	p := b.ask(t, "ask")
+	h.notice("news 1")
+	b.clock.Advance(deferAfter - time.Second) // looked at each wakeCoalesce: still held
+	if v := b.view(t); v.Headless.Pending == nil || len(v.Headless.Deferred) != 0 || written() != 0 {
+		t.Fatalf("within the grace: pending %v, deferred %v, %d written", v.Headless.Pending, v.Headless.Deferred, written())
+	}
+	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`); status != 200 {
+		t.Fatalf("answer: %d %s", status, out)
+	}
+	b.waitStatus(t, "done")
+	b.clock.Advance(wakeCoalesce) // the next look: answered, so it goes
+	b.waitStdin(t, `"content":"[yoicks] news 1"`)
+	b.waitStatus(t, "done")
+	if got := deferredIDs(b.view(t)); len(got) != 0 {
+		t.Errorf("answered in time: deferred %v", got)
+	}
+
+	p = b.ask(t, "ask")
+	b.clock.Advance(deferAfter) // nothing waits behind it: it stays open
+	if v := b.view(t); v.Headless.Pending == nil || v.Headless.Status != "blocked" {
+		t.Fatalf("no wake-up, no deferral: %+v", v.Headless)
+	}
+	h.notice("news 2")
+	b.pass(t, "the wake-up", wakeCoalesce) // open that long already: put off at the first look
+	v := b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Pending == nil && len(v.Headless.Deferred) == 1 })
+	if v.Headless.Deferred[0].ID != p.ID {
+		t.Errorf("deferred %+v, want %s", v.Headless.Deferred, p.ID)
+	}
+	b.waitStdin(t, `"content":"[yoicks] news 2"`)
+	b.waitStatus(t, "done")
+	_, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
+	if !strings.Contains(tr, `"text":"This question is deferred: `) || !strings.Contains(tr, `"text":"echo: [yoicks] news 2"`) {
+		t.Errorf("the transcript: %s", tr)
+	}
+	// its answer still reaches it
+	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry"}}`); status != 200 {
+		t.Fatalf("answer: %d %s", status, out)
+	}
+	b.waitStdin(t, stdinContent("> Question: Which fruit?\n\ncherry"))
+	b.waitStatus(t, "done")
+}
+
 // The approve call stays open past Claude Code's 60 s with progress.
 func TestHeadlessApproveSendsProgress(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)

@@ -350,6 +350,109 @@ describe("a headless orchestrator's Home", () => {
     assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'a ripe one', 'Size?': 'L, XL', 'When?': 'now' } }]);
   });
 
+  // a question put off: the State's headless.deferred (the open one moved there)
+  const putOff = (p: OrchestratorView): void => { const q = p.headless!.pending!; idle(p); p.headless!.deferred = [q]; };
+  const later = (id = '1a2b3c4d') => $(`[data-deferred="${id}"]`);
+  const laterOpts = () => [...later().querySelectorAll<HTMLButtonElement>('.ask-opt')];
+  const input = () => $<HTMLTextAreaElement>('#pane-input');
+
+  it('puts its question off with Answer later: one POST, then it waits as a line above the composer, free again', async () => {
+    await home(withPilot());
+    assert.equal(input().disabled, true, 'its question open: the composer is locked');
+    await fire(() => $('#headless-prompt-later').click());
+    await fire(() => $('#headless-prompt-later').click());
+    assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', defer: true }], 'once');
+    await answer('POST /api/orchestrators/pilot/answer', { ok: true });
+    assert.ok(container.querySelector('#headless-prompt[data-minimized]') !== null, 'out of the way before the State says so');
+    await fire(() => setAppState(withPilot(putOff)));
+    assert.ok(container.querySelector('#headless-prompt') === null, 'no open question');
+    assert.ok(later().hasAttribute('data-minimized'));
+    assert.match(later().textContent!, /^⏳ Later: Which fruit\?/);
+    assert.equal(input().disabled, false, 'the composer is free');
+    assert.ok(container.querySelector('#composer-locked') === null);
+    // a refusal (answered or withdrawn meanwhile) says so, and the panel is usable again
+    await unmount();
+    await home(withPilot((p) => { p.headless!.pending!.id = 'q2'; }));
+    await fire(() => $('#headless-prompt-later').click());
+    await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'stale_question', message: 'gone' } }, 409);
+    assert.deepEqual(getToasts().map((t) => t.title), ['Question changed']);
+    assert.ok(container.querySelector('#headless-prompt[data-minimized]') === null, 'still in full');
+    assert.equal($<HTMLButtonElement>('#headless-prompt-later').disabled, false);
+  });
+
+  it('answers a question put off as an open one (the same POST), or dismisses it; it comes as its line, with no Chat about this', async () => {
+    await home(withPilot((p) => {
+      p.headless!.pending!.questions.push({ question: 'Size?', header: 'Size', multiSelect: false, options: [{ label: 'S', description: '' }, { label: 'L', description: '' }] });
+      putOff(p);
+    }));
+    assert.match(later().textContent!, /^⏳ Later: Which fruit\? \(\+1\)/);
+    assert.equal(laterOpts().length, 0, 'as its line until tapped');
+    await fire(() => later().querySelector<HTMLElement>('[data-action="question-expand"]')!.click());
+    assert.match(later().querySelector('.chat-prompt-head')!.textContent!, /Later · Fruit \(1\/2\)/);
+    assert.deepEqual(laterOpts().map((b) => b.textContent), ['1applered', '2cherry', '3Type something.', '✕DismissNo answer needed any more: the orchestrator is told']);
+    assert.ok(later().id === '' && later().querySelector('[id]') === null, "no ids: they are the open question's");
+    await fire(() => laterOpts()[1].click());
+    await fire(() => later().querySelector<HTMLElement>('[data-action="question-own"]')!.click());
+    await type(later().querySelector<HTMLTextAreaElement>('textarea')!, 'XL');
+    await fire(() => later().querySelector<HTMLElement>('[data-action="question-next"]')!.click());
+    assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'XL' } }]);
+    // refused (another question came first: the bridge would leave it behind that one): it stays, to answer again
+    await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'question_pending', message: 'a question waits for its answer' } }, 409);
+    assert.deepEqual(getToasts().map((t) => [t.title, t.body]), [['Answer failed', 'a question waits for its answer']]);
+    // Dismiss asks first: it can't be taken back (and stands where Chat about this did, were the question put off under the finger)
+    await fire(() => later().querySelector<HTMLElement>('[data-action="question-dismiss"]')!.click());
+    assert.match(document.body.textContent!, /Dismiss this question\?/);
+    await fire(() => document.querySelector<HTMLElement>('#cf-cancel')!.click());
+    assert.equal(posts('answer').length, 1, 'cancelled: nothing sent');
+    await fire(() => later().querySelector<HTMLElement>('[data-action="question-dismiss"]')!.click());
+    await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
+    assert.deepEqual(posts('answer').slice(1), [{ id: '1a2b3c4d', dismiss: true }]);
+    await answer('POST /api/orchestrators/pilot/answer', { ok: true });
+    await fire(() => setAppState(withPilot(idle)));
+    assert.ok(container.querySelector('[data-deferred]') === null, 'the State takes it away');
+  });
+
+  it('keeps the panel as it is when the bridge puts its question off under the finger; what Chat about this had goes to the composer', async () => {
+    const two = (p: OrchestratorView): void => {
+      p.headless!.pending!.questions.push({ question: 'Size?', header: 'Size', multiSelect: false, options: [{ label: 'S', description: '' }, { label: 'L', description: '' }] });
+    };
+    await home(withPilot(two));
+    const panel = $('#headless-prompt');
+    await fire(() => opts()[1].click()); // cherry: on to 2/2
+    await fire(() => $('#headless-prompt-chat').click());
+    await type($<HTMLTextAreaElement>('#headless-prompt-chat-text'), 'how big is L?');
+    await fire(() => setAppState(withPilot((p) => { two(p); putOff(p); }))); // a wake-up waited behind it for a minute
+    assert.ok(later() === panel, 'the same element, in full');
+    assert.match(later().querySelector('.chat-prompt-head')!.textContent!, /Later · Size \(2\/2\)/, 'where it was');
+    assert.deepEqual(laterOpts().map((b) => b.textContent), ['1S', '2L', '3Type something.', '✕DismissNo answer needed any more: the orchestrator is told']);
+    assert.deepEqual([input().disabled, input().value], [false, 'how big is L?'], 'written about it and unsent: in the composer, free again');
+    assert.ok(document.activeElement === input(), 'the typing goes on there');
+    await fire(() => laterOpts()[1].click());
+    assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'L' } }], 'the answer so far, with the rest');
+  });
+
+  it('holds a question put off as its line while another is open, and counts it on Needs you', async () => {
+    const both = (p: OrchestratorView): void => {
+      p.headless!.deferred = [{ id: 'old1', questions: [{ question: 'Deploy\nnow?', header: 'Deploy', multiSelect: false, options: [{ label: 'yes', description: '' }] }] }];
+    };
+    await home(withPilot(both));
+    assert.ok(later('old1').compareDocumentPosition($('#headless-prompt')) & Node.DOCUMENT_POSITION_FOLLOWING, 'above the open one');
+    assert.match(later('old1').textContent!, /^⏳ Later: Deploy now\?$/);
+    assert.equal(later('old1').querySelector<HTMLButtonElement>('[data-action="question-expand"]')!.disabled, true, 'the open one first');
+    assert.deepEqual(opts().map((b) => b.textContent), ['1applered', '2cherry'], "the open question's options alone");
+    assert.equal(input().disabled, true);
+    // the open one answered: the other can be opened
+    await fire(() => setAppState(withPilot((p) => { both(p); idle(p); p.headless!.deferred = [{ id: 'old1', questions: pilot().headless!.pending!.questions }]; })));
+    assert.equal(later('old1').querySelector<HTMLButtonElement>('[data-action="question-expand"]')!.disabled, false);
+    const count = (): number => Number(/· (\d+)/.exec(container.querySelector('[data-action="needs"]')?.textContent ?? '')?.[1] ?? 0);
+    const one = count();
+    await fire(() => $('[data-action="needs"]').click());
+    assert.equal($('[data-put-off]').textContent, 'A question waits for your answer later, below the chat.');
+    assert.ok(container.querySelector('[data-asks]') === null, 'nothing open');
+    await fire(() => setAppState(withPilot(idle)));
+    assert.equal(count(), one - 1, 'it counted');
+  });
+
   it('minimizes its questions to one line above the composer and back as they were; kept while open, a new question comes in full', async () => {
     const three = (p: OrchestratorView): void => {
       const q = p.headless!.pending!.questions[0];
@@ -396,7 +499,7 @@ describe("a headless orchestrator's Home", () => {
       await fire(() => $('#btn-send-enter').click());
       assert.deepEqual(posts('send'), []);
       assert.deepEqual([input().disabled, input().value, $<HTMLButtonElement>('#btn-send-enter').disabled], [true, 'and run the tests', true]);
-      assert.equal($('#composer-locked').textContent!.trim(), 'Answer the question above, or press Chat about this to write about it.');
+      assert.equal($('#composer-locked').textContent!.trim(), 'Answer the question above, press Chat about this to write about it, or Answer later to go on without it.');
       await fire(() => setAppState(withPilot(idle))); // answered
       assert.ok(container.querySelector('#composer-locked') === null, 'unlocked');
       await enter();
@@ -967,6 +1070,14 @@ describe('replying on a Home, and asking about a to-do item', () => {
     await fire(() => $('[data-action="needs"]').click());
     await fire(() => $('[data-todo="t1"]').click());
     assert.ok(container.querySelector('[data-action="todo-done"]') && container.querySelector('[data-action="todo-ask"]') === null);
+  });
+
+  it("counts a stopped Home's questions put off too, and says they wait for its start", async () => {
+    setAppState(withPilot((p) => { const q = p.headless!.pending!; idle(p); p.paneId = null; p.headless!.status = 'stopped'; p.todos = []; p.headless!.deferred = [q, { ...q, id: 'q2' }]; }));
+    ({ container, unmount } = await render(<StoppedHome name="pilot" />));
+    assert.match($('[data-action="needs"]').textContent!, /^Needs you · 2/);
+    await fire(() => $('[data-action="needs"]').click());
+    assert.equal($('[data-put-off]').textContent, '2 questions wait for your answer later, once it is started.');
   });
 });
 

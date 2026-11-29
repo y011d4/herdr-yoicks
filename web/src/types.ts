@@ -126,6 +126,9 @@ export interface HeadlessView {
   completionSeq: number;
   /** the question waiting for the user (AskUserQuestion): answered with POST /api/orchestrators/:name/answer and its id */
   pending: { id: string; questions: AskQuestion[] } | null;
+  /** the questions put off (the panel's Answer later, or a wake-up that waited behind one), oldest first: its turn went on
+   *  without their answer, which the same POST and the id still gives (it goes as a message); `dismiss` drops one */
+  deferred: { id: string; questions: AskQuestion[] }[];
   usage: HeadlessUsage | null;
   /** what went wrong, kept until the next start or clear */
   warnings: HeadlessWarning[];

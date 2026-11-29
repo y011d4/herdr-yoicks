@@ -158,7 +158,10 @@ type HeadlessView struct {
 	Status        string `json:"status"` // stopped | idle | working | blocked | done | error
 	CompletionSeq int64  `json:"completionSeq"`
 	// the question waiting for the user (AskUserQuestion): answered with /answer and its id
-	Pending  *HeadlessPending  `json:"pending"`
+	Pending *HeadlessPending `json:"pending"`
+	// the questions put off (/answer's defer, or a wake-up that waited behind one), oldest first, never
+	// null: its turn went on without their answer, which /answer and the id still gives (as a message)
+	Deferred []HeadlessPending `json:"deferred"`
 	Usage    *HeadlessUsage    `json:"usage"`
 	Warnings []HeadlessWarning `json:"warnings"`
 	// the model chosen here (set with /model): one of models' values, "" = none

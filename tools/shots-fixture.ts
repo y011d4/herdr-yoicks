@@ -47,7 +47,7 @@ export const state: AppState = {
   ],
   orchestrators: [
     { name: 'personal', label: 'personal', paneId: 'hl:personal', agents: ['p1', 'p2', 'p3', 'p5'], headless: {
-      status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, rulesStale: true, pending: null, usage: null, warnings: [] }, todos: [
+      status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, rulesStale: true, pending: null, deferred: [], usage: null, warnings: [] }, todos: [
       todo('a1b2c3', 'Merge PR #119 (the to-do list, bridge side) once its CI is green and the screens look right on the phone', { agent: 'review', url: 'https://example.com/pull/119' }),
       todo('d4e5f6', 'Rotate the ntfy token on the PC', { due: at(0, 8) }),
       todo('0a0b0c', 'Delete ~/backup.tgz', { due: at(1, 9) }),
@@ -56,10 +56,11 @@ export const state: AppState = {
       status: 'blocked', completionSeq: 4, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, rulesStale: false,
       pending: { id: 'q1', questions: [{ question: 'Which PR should go first?', header: 'Order', multiSelect: false,
         options: [{ label: '#112', description: 'the toast scrollbar fix' }, { label: 'PR3', description: 'the agents list' }] }] },
+      deferred: [],
       usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, fable: null, contextPct: 23, at: T0 - 60_000 },
       warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }] } },
     { name: 'side', label: 'side', paneId: null, agents: [], headless: {
-      status: 'stopped', completionSeq: 0, model: '', activeModel: '', models: [], compact: null, rulesStale: false, pending: null, usage: null, warnings: [] },
+      status: 'stopped', completionSeq: 0, model: '', activeModel: '', models: [], compact: null, rulesStale: false, pending: null, deferred: [], usage: null, warnings: [] },
       todos: [todo('4d5e6f', "Run /login in side's pane")] },
   ],
   claudeCheck: { at: T0 - 3_600_000, version: '2.1.322', ok: true, failed: [] },
@@ -159,8 +160,13 @@ export const screen = (paneId: string): string => ({
 /** A component cut out of its scene's screen: `el` is a JS expression, the element (null: not ready). */
 export interface Part { name: string; el: string; sizes?: Array<'phone' | 'pc'> }
 /** `screen: false` shoots only its parts (one full screen per kind of screen is enough): give such a scene a part for
- *  whatever it shows that no other shot has. */
-export interface Scene { name: string; hash: string; ready: string; token?: false; screen?: false; parts?: Part[] }
+ *  whatever it shows that no other shot has. `state`: the State it is shot on, when not `state` (what a tap can't
+ *  bring about here: the stand-in's writes change nothing). */
+export interface Scene { name: string; hash: string; ready: string; token?: false; screen?: false; parts?: Part[]; state?: AppState }
+
+/** `state` with the work Home's question put off (its Answer later): nothing open, so its composer is free. */
+const putOff: AppState = { ...state, orchestrators: state.orchestrators.map((o) => (o.name !== 'work' ? o
+  : { ...o, headless: { ...o.headless!, status: 'idle' as const, pending: null, deferred: [o.headless!.pending!] } })) };
 const items = (scope: string) => `document.querySelectorAll(${JSON.stringify(`${scope} #chat-log .chat-item`)}).length > 0`;
 const q = (sel: string) => `document.querySelector(${JSON.stringify(sel)})`;
 /** the chat item (in the drawer) holding the first `sel` */
@@ -239,6 +245,16 @@ export const scenes: Scene[] = [
   { name: 'home-headless-minimized', hash: '#/home/work', ready: `${items('')} && (!!document.querySelector('#headless-prompt[data-minimized]')
     || void document.querySelector('#headless-prompt-minimize')?.click())`, parts: [
     { name: 'headless-prompt-minimized', el: q('#headless-prompt') },
+  ] },
+  // its question put off (Answer later): a line above the composer, which is free again (the screen shows it); it still counts in Needs you
+  { name: 'home-headless-later', hash: '#/home/work', state: putOff, ready: `${items('')} && !!document.querySelector('[data-deferred][data-minimized]')`, parts: [
+    { name: 'headless-later-line', el: q('[data-deferred]') },
+    { name: 'home-panel-later', el: q('#home-panel'), sizes: ['pc'] },
+  ] },
+  // …and tapped: the same panel, its answers going as a message, Dismiss in place of Chat about this and Answer later
+  { name: 'home-headless-later-open', hash: '#/home/work', state: putOff, ready: `${items('')} && (!!document.querySelector('[data-deferred] .ask-opt')
+    || void document.querySelector('[data-deferred] [data-action=question-expand]')?.click())`, screen: false, parts: [
+    { name: 'headless-later-open', el: q('[data-deferred]') },
   ] },
   // its usage's popover, when each limit resets: the ready check taps the figures (once: then they're aria-expanded)
   { name: 'home-usage', hash: '#/home/work', ready: `${items('')} && (!!document.querySelector('[data-usage-resets] [data-limit]')

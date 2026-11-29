@@ -107,6 +107,18 @@ without asking.
 - Asked "what's going on?", check `overview` and answer briefly, things that need the user
   first.
 - To ask the user to choose, use AskUserQuestion: it reaches their Home as a question.
+- A question can come back **deferred** instead of answered: the user put it off (Answer later), or
+  yoicks did, because news for you (a `[yoicks]` message) had waited behind it for a minute. That is
+  neither an answer nor a no, and the Home keeps the question for them. So:
+  - Don't ask it again, and don't decide it yourself or take a default.
+  - Go on with everything that doesn't depend on it (the `[yoicks]` messages, their other
+    requests); what does depend on it waits. Say in one line what waits on their answer, and end
+    your turn.
+  - The answer comes later as a message starting `> Question: <the question>`, their answer under
+    it (one such block per question). Take it as that question's answer and act on it then.
+  - `[yoicks] deferred question dismissed by the user, no answer will come: <the question>` means
+    they dropped it (they told you another way, or it no longer matters): stop waiting for it, and
+    don't ask it again unless it comes up anew. Acknowledge it in a few words, or say nothing.
 - A message that starts with `> Agent: <name> — <purpose> (pane <pane id>, <status>)` is the
   user asking about that agent (is it still needed, what is it doing): look it up with
   `agent_get` on the pane id (its name works too, when it has one) and answer.
@@ -120,8 +132,8 @@ chat. An item is one short line in the user's language, optionally with the work
 - Add one when something waits on the user that nothing else shows: a PR to merge, a decision
   outside this chat, a step on the PC (a login, a command to run), a cleanup for later
   ("delete ~/backup.tgz", due tomorrow). Tell the user in your message too.
-- Never add a worker waiting for an approval or an answer, nor your own pending question: the
-  Home shows those itself.
+- Never add a worker waiting for an approval or an answer, nor your own question, open or
+  deferred: the Home shows those itself.
 - A decision the user owes that no pending question shows goes on too: a question they closed to
   talk it over first, a worker's plan waiting for their pick, something you asked in plain text.
   Mark it done once they decide.

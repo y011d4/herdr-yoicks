@@ -1856,7 +1856,7 @@ async function p20(c: Ctx) {
       "28px clear of a faded edge, and data-fade = the edges with more past them, each within 3s; three or more Homes overflow it");
 }
 
-// ── the headless orchestrators: wc-h1 on the fake claude (H1-H11), the real wc-h2 (H-T2) ──
+// ── the headless orchestrators: wc-h1 on the fake claude (H1-H12), the real wc-h2 (H-T2) ──
 
 const hlView = async (c: Ctx, name: string): Promise<any> => (await api(c, 'GET', '/api/state')).orchestrators.find((o: any) => o.name === name);
 const hlStatus = async (c: Ctx, name: string): Promise<string | undefined> => (await hlView(c, name))?.headless?.status;
@@ -1995,6 +1995,36 @@ async function h10(c: Ctx) {
   result(c, !panel.timeout && !field.timeout && inView && !small.timeout && during === draft && !read.timeout && !gone.timeout && after === draft, 'H10',
     `panel=${ms(panel)},field=${ms(field)},inView=${inView},at400=${ms(small)},during=${during === draft ? 'kept' : js(during)},read=${ms(read)},gone=${ms(gone)},after=${after === draft ? 'kept' : js(after)}`,
     "a draft in wc-h1's composer, then 'ask' (sent by the API): Chat about this opens a focused field in the panel within 3s, it and its Send in view, also at 390x400 (the keyboard up) within 3s; the composer keeps the draft, locked; the message sent from the field is echoed within 8s, the panel goes, and the composer has the draft, unlocked");
+}
+
+/** H12: Answer later puts its question off: its turn ends (the fake's tool_result says it is deferred), the question waits as a
+ *  line above the composer, which is free again, so a message sent from it is taken. A tap on the line opens the same panel,
+ *  and a tap on an option there sends the answer as a message quoting the question; then the line goes. */
+async function h12(c: Ctx) {
+  const { pg } = c;
+  await hlUp(c, 'wc-h1');
+  if ((await hlView(c, 'wc-h1'))?.headless?.deferred?.length) await api(c, 'POST', '/api/orchestrators/wc-h1/clear'); // an earlier run's: a fresh session has none
+  await hlHome(c, 'wc-h1');
+  const INPUT = `document.getElementById('pane-input')`, LATER = `document.querySelector('[data-deferred]')`;
+  const mark = await hlMark(c, 'wc-h1');
+  await compose(c, 'ask');
+  const panel = await pg.until(`!!document.getElementById('headless-prompt-later') && ${INPUT}.disabled`, 5000);
+  await pg.tapEl(`document.getElementById('headless-prompt-later')`);
+  const line = await pg.until(`!document.getElementById('headless-prompt') && !!${LATER}?.hasAttribute('data-minimized') && ${LATER}.textContent.includes('Later: Which fruit?') && !${INPUT}.disabled`, 5000);
+  const told = await waitFn(async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'tool_result' && i.isError && i.text.startsWith('This question is deferred: ')), 5000, 200);
+  const notice = await pg.until(`${CHAT}.includes('[yoicks] Answer later')`, 5000);
+  const word = `meanwhile ${Date.now() % 100000}`;
+  await compose(c, word);
+  const went = await pg.until(`${CHAT}.includes(${js(`echo: ${word}`)})`, 8000);
+  await pg.tapEl(`${LATER}.querySelector('[data-action=question-expand]')`);
+  const open = await pg.until(`[...(${LATER}?.querySelectorAll('.ask-opt') ?? [])].map((b) => b.textContent).join('|').startsWith('1applered|2cherry|')`, 3000);
+  await pg.tapEl(`${LATER}.querySelectorAll('.ask-opt')[1]`);
+  const answered = await waitFn(async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'user' && i.text === '> Question: Which fruit?\n\ncherry'), 5000, 200);
+  const gone = await pg.until(`!${LATER}`, 3000);
+  const left = (await hlView(c, 'wc-h1'))?.headless?.deferred?.length;
+  result(c, !panel.timeout && !line.timeout && !told.timeout && !notice.timeout && !went.timeout && !open.timeout && !answered.timeout && !gone.timeout && left === 0, 'H12',
+    `panel=${ms(panel)},line=${ms(line)},told=${ms(told)},notice=${ms(notice)},message=${ms(went)},open=${ms(open)},answer=${ms(answered)},gone=${ms(gone)},deferred=${left}`,
+    "'ask', then Answer later: within 5s the panel is a 'Later: Which fruit?' line, the composer unlocked, the fake's tool_result says deferred and the chat '[yoicks] Answer later'; a message from the composer is echoed within 8s; the line's tap opens apple/cherry within 3s, and cherry reaches the transcript as '> Question: Which fruit?' with cherry under it within 5s; the line goes");
 }
 
 /** H4: ■ while it works ends the turn within 2s. */
@@ -2455,6 +2485,7 @@ const ITEMS: Item[] = [
   { id: 'H2', tier: 1, needs: ['hl'], run: h2 },
   { id: 'H3', tier: 1, needs: ['hl'], run: h3 },
   { id: 'H10', tier: 1, needs: ['hl'], run: h10 },
+  { id: 'H12', tier: 1, needs: ['hl'], run: h12 },
   { id: 'H4', tier: 1, needs: ['hl'], run: h4 },
   { id: 'H5', tier: 1, needs: ['hl'], run: h5 },
   { id: 'H8', tier: 1, needs: ['hl'], run: h8 },
@@ -2628,10 +2659,12 @@ const SIZES = [
 ];
 
 /** A bridge's stand-in over the fixture, loopback only: its reads, a /ws that sends the State once, and the web build
- *  use() last chose (but sw.js: a service worker would only add a step). Writes answer ok and change nothing. One
+ *  use() last chose (but sw.js: a service worker would only add a step). Writes answer ok and change nothing: a scene
+ *  that needs another State names it (show). One
  *  server for both builds, on SHOTS_PORT in every run: the origin shows on screen (Settings' Bridge URL). */
-async function fixtureServer(): Promise<{ url: string; use: (dist: string) => void; close: () => void }> {
+async function fixtureServer(): Promise<{ url: string; use: (dist: string) => void; show: (state?: object) => void; close: () => void }> {
   const f = await import('./shots-fixture.ts');
+  let state: object = f.state; // the scene's being shot (show): one at a time
   let root = '';
   let entry = '';
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png',
@@ -2645,7 +2678,7 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
     const u = new URL(req.url ?? '/', 'http://x');
     const p = u.pathname;
     let m: RegExpMatchArray | null;
-    if (p === '/api/state') return json(res, f.state);
+    if (p === '/api/state') return json(res, state);
     if ((m = p.match(/^\/api\/panes\/([^/]+)\/read$/))) {
       const ansi = f.screen(decodeURIComponent(m[1]));
       return json(res, { ansi, text: ansi.replace(/\u001b\[[0-9;]*m/g, ''), appScroll: false });
@@ -2670,7 +2703,7 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
   server.on('upgrade', (req, sock) => { // the handshake, then the State once; what the page sends is read and dropped
     const accept = createHash('sha1').update(`${req.headers['sec-websocket-key']}258EAFA5-E914-47DA-95CA-C5AB0DC85B11`).digest('base64');
     sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-    const body = Buffer.from(js({ type: 'state', state: f.state }));
+    const body = Buffer.from(js({ type: 'state', state }));
     const n = body.length;
     const head = n < 126 ? [0x81, n] : n < 65536 ? [0x81, 126, n >> 8, n & 255] : [0x81, 127, 0, 0, 0, 0, n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255];
     sock.write(Buffer.concat([Buffer.from(head), body]));
@@ -2684,6 +2717,7 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
   return {
     url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
     use: (dist) => { root = path.resolve(dist); },
+    show: (s) => { state = s ?? f.state; },
     close: () => { server.closeAllConnections(); server.close(); },
   };
 }
@@ -2789,6 +2823,7 @@ async function shots(o: Record<string, any>): Promise<number> {
     for (const scene of picked) for (const size of SIZES) {
       // one page load per side gives the scene's screen and its parts; both sides shoot the same names (one fixture)
       const shots = new Map<string, { kind: 'screen' | 'part'; got: Record<string, Buffer>; notReady: string[] }>();
+      server.show(scene.state);
       for (const [side, d] of sides) {
         server.use(d);
         for (const r of await shoot(scene, size)) {

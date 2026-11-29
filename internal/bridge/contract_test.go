@@ -68,7 +68,7 @@ func contractState() ClientState {
 	account := "/home/u/.claude/projects"
 	accounts := map[string]*string{"p1": &account, "p3": &account, "p4": &account}
 	view := func(status string, seq int64) *HeadlessView {
-		return &HeadlessView{Status: status, CompletionSeq: seq, Warnings: []HeadlessWarning{}, Models: []HeadlessModel{}}
+		return &HeadlessView{Status: status, CompletionSeq: seq, Deferred: []HeadlessPending{}, Warnings: []HeadlessWarning{}, Models: []HeadlessModel{}}
 	}
 	views := []OrchestratorView{
 		{Name: "personal", Label: "Personal", PaneID: new("hl:personal"), Agents: agentsOfAccount(s, accounts, account), Headless: view("idle", 2), Todos: []TodoItem{}},
@@ -84,6 +84,7 @@ func withHeadless(state ClientState) ClientState {
 	v := OrchestratorView{Name: "pilot", Label: "Pilot", PaneID: new("hl:pilot"), Agents: []string{"p1", "p3", "p4"}}
 	v.Headless = &HeadlessView{Status: "blocked", CompletionSeq: 3, Pending: &HeadlessPending{ID: "1a2b3c4d", Questions: []AskQuestion{{
 		Question: "Which fruit?", Header: "Fruit", Options: []AskOption{{Label: "apple", Description: "red"}, {Label: "cherry"}}}}},
+		Deferred: []HeadlessPending{},
 		Usage: &HeadlessUsage{
 			FiveHour: &UsageWindow{Utilization: 0.35, ResetsAt: 1795665000000}, SevenDay: nil, Fable: &UsageWindow{Utilization: 0.04, ResetsAt: 1795928400000}, ContextPct: new(12.5), At: now},
 		Warnings: []HeadlessWarning{{Kind: "silent", Message: "no event for 3m0s while working", Since: now, Actions: []string{"interrupt", "clear"}},
