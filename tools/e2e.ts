@@ -11,14 +11,17 @@
  *   node tools/e2e.ts block                       # go/no-go B5: report that wc-less as blocked
  *   node tools/e2e.ts teardown                    # clean every unfinished run
  *   node tools/e2e.ts herdr start|stop            # a private headless herdr for this E2E_ROOT
- *   node tools/e2e.ts shots --after DIR [--before DIR] --out DIR [--only home,settings]   # the PR screenshots
+ *   node tools/e2e.ts shots --after DIR [--before DIR] --out DIR [--only screen-home,chat-user]   # the PR screenshots
+ *   node tools/e2e.ts shots --serve DIR           # the same stand-in, to look by hand: DIR's components at #/shot
  *
- * shots needs no herdr and no bridge: it serves tools/shots-fixture.ts's made-up data and a web build (DIR = a
- * web/dist), shoots each scene on a phone and a PC, before and after: its screen (<scene>-<phone|pc>.<side>.png,
- * unless `screen: false`) and each of its parts, cut out of the same page (<part>-<phone|pc>.<side>.png), and writes
- * for each changed one <name>.diff.png (where its pixels differ), and manifest.json (screen or part; which changed:
- * the PNGs' bytes differ; how many pixels) into --out. Each shot gets a browser context of its own
- * (the app keeps seen-done, the last Home, drafts in localStorage), a frozen clock (the fixture's T0 + 30s), UTC,
+ * shots needs no herdr and no bridge: it serves tools/shots-fixture.ts's made-up data and a web build for the shots
+ * (DIR = a `npx vite build --mode shots` web/dist), and shoots, before and after: each full screen (the fixture's
+ * `scenes`) on a phone and a PC, <scene>-<phone|pc>.<side>.png, and each component drawn alone at its sizes
+ * (web/src/shots.tsx: #/shot/<name>, whose list the after side's #/shot gives; a build without it, from before them,
+ * gets a 1x1 PNG for each), <name>-<size>.<side>.png: its box with any dropdown it opened. It writes for each changed
+ * one <name>.diff.png (where its pixels differ), and manifest.json (screen, or part: a component; which changed: the
+ * PNGs' bytes differ; how many pixels) into --out. A component's shot has nothing of the app's layout in it, so a
+ * change to that layout changes the full screens alone. Each shot gets a browser context of its own (the app keeps seen-done, the last Home, drafts in localStorage), a frozen clock (the fixture's T0 + 30s), UTC,
  * en-US, no animations (CSS transitions off: Mantine's JS-timed ones then show their end state two frames in), its
  * images decoded, and Chrome's software raster drawing every frame whole (no GPU, no partial raster: on CI's
  * emulated GPU the anti-aliased rim of an overlay, the chat's ↓ over a card, once came out a step off in 18 pixels,
@@ -2995,7 +2998,7 @@ function block(): number {
   return 0;
 }
 
-// ── shots: the PR screenshots (tools/shots-fixture.ts's scenes; see the header) ──────────────────────
+// ── shots: the PR screenshots (tools/shots-fixture.ts's screens, web/src/shots.tsx's components; see the header) ──
 
 const SHOTS_PORT = 8397;
 
@@ -3025,17 +3028,18 @@ const DIFF_JS = `async (b, a) => {
 const SIZES = [
   { id: 'phone', metrics: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } },
   { id: 'pc', metrics: { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false } },
-  // the narrowest phone, for the scenes that ask for it (`narrow`); its name ends as a phone's: the viewer shows those at 2x
+  // the narrowest phone, for the components that ask for it (shots.tsx's sizes); its name ends as a phone's: the viewer
+  // shows those at 2x
   { id: 'narrow-phone', metrics: { width: 320, height: 640, deviceScaleFactor: 2, mobile: true } },
 ];
 
 /** A bridge's stand-in over the fixture, loopback only: its reads, a /ws that sends the State once, and the web build
  *  use() last chose (but sw.js: a service worker would only add a step). Writes answer ok and change nothing (a Home's
- *  ■ also gives the fixture's `restore` back): a scene that needs another State names it (show). One
+ *  ■ also gives the fixture's `restore` back): a component that needs another State makes it (web/src/shots.tsx). One
  *  server for both builds, on SHOTS_PORT in every run: the origin shows on screen (Settings' Bridge URL). */
-async function fixtureServer(): Promise<{ url: string; use: (dist: string) => void; show: (state?: object) => void; close: () => void }> {
+async function fixtureServer(): Promise<{ url: string; use: (dist: string) => void; close: () => void }> {
   const f = await import('./shots-fixture.ts');
-  let state: object = f.state; // the scene's being shot (show): one at a time
+  const { state } = f;
   let root = '';
   let entry = '';
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png',
@@ -3090,21 +3094,43 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
   return {
     url: `http://127.0.0.1:${(server.address() as { port: number }).port}`,
     use: (dist) => { root = path.resolve(dist); },
-    show: (s) => { state = s ?? f.state; },
     close: () => { server.closeAllConnections(); server.close(); },
   };
 }
 
+/** Each component's own PNG where a build doesn't draw it (one from before shots.tsx, or from before the component
+ *  came): a 1x1 one, which the diff shows against the other side's. */
+const NO_SHOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
+
+/** In a component's page (web/src/shots.tsx): its box ([data-shot-clip], scrolled into view) with whatever it opened
+ *  over the page (a menu's or a popover's dropdown, Mantine's), in whole pixels within the viewport; null: none. */
+const BOX_JS = `(async () => {
+  const e = document.querySelector('[data-shot-clip]');
+  if (!e) return null;
+  e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+  const bs = [e, ...document.querySelectorAll('.mantine-Popover-dropdown, .mantine-Menu-dropdown')].map((x) => x.getBoundingClientRect()).filter((b) => b.width && b.height);
+  const x = Math.max(0, Math.floor(Math.min(...bs.map((b) => b.left)))), y = Math.max(0, Math.floor(Math.min(...bs.map((b) => b.top))));
+  const w = Math.min(innerWidth, Math.ceil(Math.max(...bs.map((b) => b.right)))) - x, h = Math.min(innerHeight, Math.ceil(Math.max(...bs.map((b) => b.bottom)))) - y;
+  return w > 0 && h > 0 ? { x: x + scrollX, y: y + scrollY, width: w, height: h, scale: 1 } : null;
+})()`;
+
+/** `shots --serve DIR`: the stand-in over a build of DIR, for a look by hand (the components' catalog at #/shot), until Ctrl+C. */
+async function serveShots(dist: string): Promise<number> {
+  if (!fs.existsSync(path.join(dist, 'index.html'))) throw env(`no index.html in ${dist} (npx vite build --mode shots)`);
+  const server = await fixtureServer();
+  server.use(dist);
+  console.log(`the fixture over ${dist}: ${server.url}/?token=shots#/shot (the components; #/home/personal… the app). Ctrl+C stops it`);
+  await new Promise<void>((r) => process.once('SIGINT', () => r()));
+  server.close();
+  return 0;
+}
+
 async function shots(o: Record<string, any>): Promise<number> {
-  if (!o.after || !o.out) throw new Error('shots needs --after DIR and --out DIR (and --before DIR to compare)');
+  if (o.serve) return serveShots(o.serve);
+  if (!o.after || !o.out) throw new Error('shots needs --after DIR and --out DIR (and --before DIR to compare), or --serve DIR');
   const { T0, scenes } = await import('./shots-fixture.ts');
   const only = o.only ? new Set(String(o.only).split(',')) : null;
-  const picked = scenes.filter((s) => !only || only.has(s.name));
-  const partsOf = (scene: typeof scenes[number], size: typeof SIZES[number]) => (scene.parts ?? []).filter((p) => !p.sizes || p.sizes.includes(size.id as 'phone' | 'pc'));
-  const sizesOf = (scene: typeof scenes[number]) => SIZES.filter((z) => z.id !== 'narrow-phone' || scene.narrow);
-  const names = picked.flatMap((s) => sizesOf(s).flatMap((z) => [...(s.screen === false ? [] : [s.name]), ...partsOf(s, z).map((p) => p.name)].map((n) => `${n}-${z.id}`)));
-  const bad = names.find((n, i) => !/^[a-z0-9-]{1,64}$/.test(n) || names.indexOf(n) !== i);
-  if (bad) throw new Error(`shots: ${bad} is twice or not [a-z0-9-] (tools/shots-fixture.ts)`);
   // a frozen clock that still moves with the page's own time (timers run), and nothing animated
   const init = `(() => { const T = ${T0 + 30_000}, p0 = performance.now(), R = Date;
     class D extends R { constructor(...a) { super(...(a.length ? a : [T + performance.now() - p0])); } static now() { return T + performance.now() - p0; } }
@@ -3115,7 +3141,7 @@ async function shots(o: Record<string, any>): Promise<number> {
   const out = path.resolve(o.out);
   fs.mkdirSync(out, { recursive: true });
   const sides = [['before', o.before], ['after', o.after]].filter(([, d]) => d) as Array<[string, string]>;
-  for (const [, d] of sides) if (!fs.existsSync(path.join(d, 'index.html'))) throw env(`no index.html in ${d} (npx vite build)`);
+  for (const [, d] of sides) if (!fs.existsSync(path.join(d, 'index.html'))) throw env(`no index.html in ${d} (npx vite build --mode shots)`);
   const fonts = await fontsConf();
   const server = await fixtureServer();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoicks-shots-'));
@@ -3126,51 +3152,73 @@ async function shots(o: Record<string, any>): Promise<number> {
   try {
     cdp = await connectCdp(await chrome.url);
     const c = cdp;
-    const shoot = async (scene: typeof scenes[number], size: typeof SIZES[number]) => {
+    type Ev = (expression: string) => Promise<any>;
+    type Send = (method: string, params?: object) => Promise<any>;
+    /** `hash` of the build in use (server.use) at `size`, in a browser context of its own (the app keeps seen-done, the
+     *  last Home, drafts in localStorage); `then` reads the page before the context goes. */
+    const page = async <T>(size: typeof SIZES[number], hash: string, then: (S: Send, ev: Ev) => Promise<T>): Promise<T> => {
       const { browserContextId } = await c.send('Target.createBrowserContext');
       try {
         const { targetId } = await c.send('Target.createTarget', { url: 'about:blank', browserContextId });
         const { sessionId } = await c.send('Target.attachToTarget', { targetId, flatten: true });
-        const S = (method: string, params: object = {}) => c.send(method, params, sessionId);
-        const ev = async (expression: string) => (await S('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
+        const S: Send = (method, params = {}) => c.send(method, params, sessionId);
+        const ev: Ev = async (expression) => (await S('Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true })).result?.value;
         await S('Page.enable');
         await S('Page.addScriptToEvaluateOnNewDocument', { source: init });
         await S('Emulation.setTimezoneOverride', { timezoneId: 'UTC' });
         await S('Emulation.setLocaleOverride', { locale: 'en-US' });
         await S('Emulation.setDeviceMetricsOverride', size.metrics);
         await S('Emulation.setTouchEmulationEnabled', size.metrics.mobile ? { enabled: true, maxTouchPoints: 5 } : { enabled: false });
-        await S('Page.navigate', { url: `${server.url}/${scene.token === false ? '' : '?token=shots'}${scene.hash}` });
-        const ready = !(await waitFn(() => ev(`(() => { try { return !!(${scene.ready}); } catch { return false; } })()`), 10_000)).timeout;
-        await ev(`document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))))
-          .then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
-        await sleep(300);
-        // the CJK text the page shows (from its State, a transcript, a screen…; a field's value and placeholder too, which
-        // innerText leaves out) is drawn as characters: shot as boxes, it is no shot of it
-        const cjk = String(await ev("document.body.innerText + [...document.querySelectorAll('textarea, input')].map((e) => ' ' + e.value + ' ' + e.placeholder).join('')")).match(CJK)?.join('') ?? '';
-        const drawn = cjk ? await ev(cjkDrawn(cjk)) : 'ok';
-        if (drawn !== 'ok') throw env(`shots: ${scene.name}-${size.id}: ${drawn}: it would be shot as boxes${fonts ? ` (fontconfig: ${fonts})` : ' (no CJK font: see CJK_FONT)'}`);
-        const shot: Array<{ name: string; kind: 'screen' | 'part'; png: Buffer; ready: boolean }> = [];
-        if (scene.screen !== false) {
-          const { data } = await S('Page.captureScreenshot', { format: 'png' });
-          shot.push({ name: `${scene.name}-${size.id}`, kind: 'screen', png: Buffer.from(data, 'base64'), ready });
-        }
-        // each part after the screen: its own box (whole pixels, within the viewport), scrolled into its container's
-        // view first; one not found is a 1x1 shot, not ready
-        for (const part of partsOf(scene, size)) {
-          const box = ready ? await ev(`(async () => { const e = ${part.el}; if (!e) return null;
-            e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-            await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
-            const b = e.getBoundingClientRect(), x = Math.max(0, Math.floor(b.left)), y = Math.max(0, Math.floor(b.top));
-            const w = Math.min(innerWidth, Math.ceil(b.right)) - x, h = Math.min(innerHeight, Math.ceil(b.bottom)) - y;
-            return w > 0 && h > 0 ? { x: x + scrollX, y: y + scrollY, width: w, height: h, scale: 1 } : null; })()`) : null;
-          const { data } = await S('Page.captureScreenshot', { format: 'png', clip: box ?? { x: 0, y: 0, width: 1, height: 1, scale: 1 } });
-          shot.push({ name: `${part.name}-${size.id}`, kind: 'part', png: Buffer.from(data, 'base64'), ready: !!box });
-        }
-        return shot;
+        await S('Page.navigate', { url: `${server.url}/?token=shots${hash}` });
+        return await then(S, ev);
       } finally {
         await c.send('Target.disposeBrowserContext', { browserContextId }).catch(() => {});
       }
     };
+    /** The fonts, the images and two frames, then the CJK text the page shows (from its State, a transcript, a screen…; a
+     *  field's value and placeholder too, which innerText leaves out) drawn as characters: shot as boxes, it is no shot of it. */
+    const settle = async (ev: Ev, name: string): Promise<void> => {
+      await ev(`document.fonts.ready.then(() => Promise.all([...document.images].map((i) => i.decode().catch(() => {}))))
+        .then(() => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r))))`);
+      await sleep(300);
+      const cjk = String(await ev("document.body.innerText + [...document.querySelectorAll('textarea, input')].map((e) => ' ' + e.value + ' ' + e.placeholder).join('')")).match(CJK)?.join('') ?? '';
+      const drawn = cjk ? await ev(cjkDrawn(cjk)) : 'ok';
+      if (drawn !== 'ok') throw env(`shots: ${name}: ${drawn}: it would be shot as boxes${fonts ? ` (fontconfig: ${fonts})` : ' (no CJK font: see CJK_FONT)'}`);
+    };
+    const capture = async (S: Send, clip?: object): Promise<Buffer> => Buffer.from((await S('Page.captureScreenshot', { format: 'png', ...(clip && { clip }) })).data, 'base64');
+    /** A full screen: the app on `scene`'s route, once its `ready` holds (10 s at most). */
+    const screen = (scene: typeof scenes[number], size: typeof SIZES[number]) => page(size, scene.hash, async (S, ev) => {
+      const ready = !(await waitFn(() => ev(`(() => { try { return !!(${scene.ready}); } catch { return false; } })()`), 10_000)).timeout;
+      await settle(ev, `${scene.name}-${size.id}`);
+      return { png: await capture(S), ready };
+    });
+    /** A component alone (web/src/shots.tsx's #/shot/<name>), once its page says it is drawn (10 s at most). */
+    const component = (name: string, size: typeof SIZES[number]) => page(size, `#/shot/${name}`, async (S, ev) => {
+      const ready = (await waitFn(() => ev('document.body.dataset.shot'), 10_000)).v === 'ready';
+      if (ready) await settle(ev, `${name}-${size.id}`);
+      const box = ready ? await ev(BOX_JS) : null;
+      return box ? { png: await capture(S, box), ready: true } : { png: NO_SHOT, ready: false };
+    });
+    // the components each build draws alone (shots.tsx's list, at #/shot); none in a build from before them
+    type Listed = Array<{ name: string; sizes: string[] }>;
+    const listed: Record<string, Listed | null> = {};
+    for (const [side, d] of sides) {
+      server.use(d);
+      listed[side] = await page(SIZES[0], '#/shot', async (_S, ev) =>
+        (await waitFn(() => ev("document.body.dataset.shot === 'index'"), 10_000)).timeout ? null : ev('window.shotList'));
+    }
+    if (!listed.after) throw env(`${o.after} draws no components alone: build it with \`npx vite build --mode shots\``);
+    // what is shot: each full screen on a phone and a PC, each component at its sizes (the after side's list)
+    const jobs = [
+      ...scenes.filter((s) => !only || only.has(s.name)).flatMap((scene) => SIZES.filter((z) => z.id !== 'narrow-phone')
+        .map((size) => ({ name: `${scene.name}-${size.id}`, kind: 'screen' as const, size, shoot: () => screen(scene, size) }))),
+      ...listed.after.filter((s) => !only || only.has(s.name)).flatMap((s) => SIZES.filter((z) => s.sizes.includes(z.id))
+        .map((size) => ({ name: `${s.name}-${size.id}`, kind: 'part' as const, size, has: (side: string) => !!listed[side]?.some((x) => x.name === s.name),
+          shoot: () => component(s.name, size) }))),
+    ];
+    const names = jobs.map((j) => j.name);
+    const bad = names.find((n, i) => !/^[a-z0-9-]{1,64}$/.test(n) || names.indexOf(n) !== i);
+    if (bad) throw new Error(`shots: ${bad} is twice or not [a-z0-9-] (tools/shots-fixture.ts, web/src/shots.tsx)`);
     /** An expression's value in a blank page of its own. */
     const inPage = async (expression: string) => {
       const { browserContextId } = await c.send('Target.createBrowserContext');
@@ -3200,31 +3248,26 @@ async function shots(o: Record<string, any>): Promise<number> {
     })()`);
     if (probe.pixels !== 1 || probe.near !== '255,0,255' || probe.far === '255,0,255') throw new Error(`the diff is broken: ${js(probe)}`);
     const manifest: Array<{ name: string; kind: 'screen' | 'part'; changed: boolean | null; notReady: string[]; pixels: number | null }> = [];
-    for (const scene of picked) for (const size of sizesOf(scene)) {
-      // one page load per side gives the scene's screen and its parts; both sides shoot the same names (one fixture)
-      const shots = new Map<string, { kind: 'screen' | 'part'; got: Record<string, Buffer>; notReady: string[] }>();
-      server.show(scene.state);
+    for (const job of jobs) {
+      // both sides shoot the same name, from the same fixture
+      const got: Record<string, Buffer> = {};
+      const notReady: string[] = [];
       for (const [side, d] of sides) {
         server.use(d);
-        for (const r of await shoot(scene, size)) {
-          const s = shots.get(r.name) ?? { kind: r.kind, got: {}, notReady: [] };
-          shots.set(r.name, s);
-          fs.writeFileSync(path.join(out, `${r.name}.${side}.png`), r.png);
-          s.got[side] = r.png;
-          if (!r.ready) s.notReady.push(side);
-        }
+        const r = 'has' in job && !job.has(side) ? { png: NO_SHOT, ready: false } : await job.shoot();
+        fs.writeFileSync(path.join(out, `${job.name}.${side}.png`), r.png);
+        got[side] = r.png;
+        if (!r.ready) notReady.push(side);
       }
-      for (const [name, { kind, got, notReady }] of shots) {
-        const changed = got.before ? !got.before.equals(got.after) : null;
-        let pixels: number | null = null;
-        if (changed) {
-          const d = await diff(got.before, got.after);
-          fs.writeFileSync(path.join(out, `${name}.diff.png`), d.png);
-          pixels = d.pixels;
-        }
-        manifest.push({ name, kind, changed, notReady, pixels });
-        console.log(`${changed === null ? 'shot   ' : changed ? 'CHANGED' : 'same   '} ${name}${changed ? ` (${pixels} px)` : ''}${notReady.length ? ` (not ready: ${notReady.join(', ')})` : ''}`);
+      const changed = got.before ? !got.before.equals(got.after) : null;
+      let pixels: number | null = null;
+      if (changed) {
+        const d = await diff(got.before, got.after);
+        fs.writeFileSync(path.join(out, `${job.name}.diff.png`), d.png);
+        pixels = d.pixels;
       }
+      manifest.push({ name: job.name, kind: job.kind, changed, notReady, pixels });
+      console.log(`${changed === null ? 'shot   ' : changed ? 'CHANGED' : 'same   '} ${job.name}${changed ? ` (${pixels} px)` : ''}${notReady.length ? ` (not ready: ${notReady.join(', ')})` : ''}`);
     }
     fs.writeFileSync(path.join(out, 'manifest.json'), js({ shots: manifest }, null, 1));
     console.log(`${manifest.filter((s) => s.changed).length} of ${manifest.length} changed; ${out}`);
@@ -3242,7 +3285,7 @@ async function main(): Promise<number> {
   const { values: o, positionals: [cmd, sub] } = parseArgs({ allowPositionals: true, options: {
     base: { type: 'string' }, tier: { type: 'string', multiple: true }, only: { type: 'string' }, from: { type: 'string' }, until: { type: 'string' }, profile: { type: 'string' },
     gonogo: { type: 'boolean' }, bin: { type: 'string' }, port: { type: 'string' }, 'web-dir': { type: 'string' }, 'fake-claude': { type: 'string' },
-    before: { type: 'string' }, after: { type: 'string' }, out: { type: 'string' } } });
+    before: { type: 'string' }, after: { type: 'string' }, out: { type: 'string' }, serve: { type: 'string' } } });
   if (cmd === 'shots') return shots(o);
   if (cmd === 'herdr') return herdrCmd(sub);
   if (cmd === 'preview') return previewCmd(sub, o);

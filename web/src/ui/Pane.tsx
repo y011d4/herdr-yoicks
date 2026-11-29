@@ -273,21 +273,28 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
         </div>
       )}
       {/* hidden, not unmounted: what is typed stays, as across a terminal ⇄ chat switch */}
-      <div className={`input-bar ${BAR} pb-(--safe-bottom)`} style={readOnly ? { display: 'none' } : undefined}>
-        <Composer paneId={paneId} home={home} name={name} locked={!!pending} />
-        {/* the terminal keys: a pane's (a Home has no terminal). A row that scrolls sideways, its scrollbar hidden. */}
-        {!home && (
-          <div id="quickkey-row" className="flex gap-1.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] lg:px-(--wide-gutter)">
-            {KEYS.map(([label, payload]) => (
-              <Button key={label} className={QKEY} variant="default" size="compact-md" h={36} radius={6} ff="monospace" fz={12} fw={400}
-                onClick={() => { void sendKey(paneId, payload); }}>{label}</Button>
-            ))}
-          </div>
-        )}
-      </div>
+      <InputBar paneId={paneId} home={home} name={name} locked={!!pending} hidden={readOnly} />
     </div>
     {home && panel && <HomePanel name={name} />}
   </>);
+}
+
+/** The bar under a pane or a Home: its composer and, a pane's (a Home has no terminal), the terminal keys, a row that
+ *  scrolls sideways, its scrollbar hidden. */
+export function InputBar({ paneId, home, name, locked, hidden = false }: { paneId: string; home: boolean; name: string; locked: boolean; hidden?: boolean }) {
+  return (
+    <div className={`input-bar ${BAR} pb-(--safe-bottom)`} style={hidden ? { display: 'none' } : undefined}>
+      <Composer paneId={paneId} home={home} name={name} locked={locked} />
+      {!home && (
+        <div id="quickkey-row" className="flex gap-1.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] lg:px-(--wide-gutter)">
+          {KEYS.map(([label, payload]) => (
+            <Button key={label} className={QKEY} variant="default" size="compact-md" h={36} radius={6} ff="monospace" fz={12} fw={400}
+              onClick={() => { void sendKey(paneId, payload); }}>{label}</Button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 // On a phone a Home's topbar is the Homes' switcher (homeTopbar, stoppedHomeTopbar; with a single Home too, so "+", one
@@ -376,7 +383,7 @@ function HomeTools({ name, actions, className }: { name: string; actions?: HomeA
 // phone at the right the Home's own tools (HomeTools: on a PC, WIDE_QUERY, the topbar is the Home's header, its name and
 // status, then its tools). Under it its warnings (`clear`: their Clear, on a stopped Home too). From PANEL_QUERY the
 // Home's panel beside it (ui/HomePanel.tsx) has what the two popovers have: only the warnings then, and no bar without any.
-function HomeStatus({ name, state, actions, clear = actions?.clear }:
+export function HomeStatus({ name, state, actions, clear = actions?.clear }:
   { name: string; state: AppState | null; actions?: HomeActions; clear?: () => void }) {
   const now = useMinute();
   const wide = useWide(); // as the sidebar's (App.tsx)

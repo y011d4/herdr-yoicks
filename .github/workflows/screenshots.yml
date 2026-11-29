@@ -2,9 +2,10 @@ name: Screenshots
 
 # What a web change looks like, on its PR: the PR's web build and main's (as the PR merges into it) are shot
 # over tools/shots-fixture.ts's made-up data (`node tools/e2e.ts shots`, headless Chrome, no herdr, no
-# bridge), on a phone and a PC: a full screen per kind of screen and the components cut out of them (agent card,
-# Home status bar, chat items, answer panel, settings sections…: tools/shots-fixture.ts's `parts`), so a diff names
-# the component that changed. The fixture is all the shots ever see: they are public.
+# bridge): the few full screens, on a phone and a PC (tools/shots-fixture.ts's `scenes`), and each component drawn
+# alone at its sizes (chat items, the question panel, the composer, a menu…: web/src/shots.tsx, which only a
+# `vite build --mode shots` has), so a change to the layout changes the full screens only and a diff names the component
+# that changed. The fixture is all the shots ever see: they are public.
 #
 # This is the untrusted half: it runs the PR's code and its npm dependencies, so it holds no token that can write,
 # and uploads the shots as an artifact. Each run's end starts screenshots-publish.yml (`workflow_run`: main's copy,
@@ -70,10 +71,11 @@ jobs:
           node-version-file: package.json # its engines.node
           cache: npm
 
-      # --ignore-scripts as in ci.yml. No tsc: ci.yml type-checks, the shots need the build only.
+      # --ignore-scripts as in ci.yml. No tsc: ci.yml type-checks, the shots need the build only. --mode shots: the app
+      # and its components drawn alone (web/src/shots.tsx; any other build leaves them out)
       - name: Build the web UI after the PR
         if: steps.diff.outputs.web
-        run: npm ci --ignore-scripts && npx vite build
+        run: npm ci --ignore-scripts && npx vite build --mode shots
 
       - name: Build the web UI before it
         if: steps.diff.outputs.web
@@ -81,7 +83,7 @@ jobs:
           git worktree add "$RUNNER_TEMP/before" HEAD^1
           cd "$RUNNER_TEMP/before"
           npm ci --ignore-scripts
-          npx vite build
+          npx vite build --mode shots
 
       # the PR's harness and fixture shoot both builds: only the web build differs
       - name: Shoot

@@ -872,9 +872,17 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   PNGs from raw.githubusercontent.com by commit, a CSP that allows nothing else).
   No herdr, no bridge: a stand-in serves `tools/shots-fixture.ts` (made-up data, typed as the web's
   `State`, so `npm run check:contract` fails when it goes stale; the shots are public, so never real
-  data in it). One full screen per kind of screen, plus the components cut out of them (a scene's `parts`: an
-  element's box from the same page, so a diff names the component that changed; the comment lists them first).
-  A new screen is a line in its `scenes`, a new component a part; a scene's `state` is the State it is shot on when not the fixture's own, and its `narrow` also shoots it at 320px (`narrow-phone`). CJK text is drawn from one font on every machine: a runner has none (a fixture's Japanese was shot as boxes) and a desk whichever it has, so the tool's Chrome, the checks' too, gets a fontconfig file of its own (`fontsConf` in tools/e2e.ts: the machine's fonts as they are, plus Noto Sans JP's variable font fetched once into `~/.cache/herdr-yoicks-e2e` by a pinned commit and SHA-256, `CJK_FONT`, and no other font that has kana, Han characters or CJK punctuation; Linux only), and the shots stop with `no font draws …` rather than shoot the CJK text a page shows as boxes (`cjkDrawn`, on each page before its shots; H13.long asks it of its headers); where the font can't be fetched, the machine's fonts are used as they are, with a line saying so. The same build shoots the same bytes: a browser
+  data in it). Two kinds of shot. A few full screens, `screen-*` (the fixture's `scenes`: a running Home, one with its
+  question open, a stopped one, a pane over a Home, Settings), on a phone and a PC: how the components sit together.
+  And each component drawn alone (`web/src/shots.tsx`, the comment lists them first): only a `vite build --mode shots`
+  has it (main.tsx's branch, dead code in any other build; app.css leaves the file out of Tailwind's sources, so the CSS
+  is the same), at `#/shot/<name>`: that component on the fixture's State (or one made from it), in a box of a fixed
+  width at the page's top left (a phone's viewport, or its place on a PC: `pc`), after its `act` (a tap that opens its
+  menu…), shot as its box (or its `clip`) with any dropdown it opened. No topbar, rail or screen around it: a change to
+  the layout changes the `screen-*` shots alone, a change to a component that component's. A new component is an entry in
+  its `shots` (its sizes: a phone's alone unless it differs on a PC, `narrow-phone` for 320px), a new kind of screen a
+  line in `scenes`. `node tools/e2e.ts shots --serve DIR` serves a build over the fixture to look by hand (`#/shot`
+  lists them). A build from before shots.tsx (main's, the once) gets a 1x1 PNG for each component. CJK text is drawn from one font on every machine: a runner has none (a fixture's Japanese was shot as boxes) and a desk whichever it has, so the tool's Chrome, the checks' too, gets a fontconfig file of its own (`fontsConf` in tools/e2e.ts: the machine's fonts as they are, plus Noto Sans JP's variable font fetched once into `~/.cache/herdr-yoicks-e2e` by a pinned commit and SHA-256, `CJK_FONT`, and no other font that has kana, Han characters or CJK punctuation; Linux only), and the shots stop with `no font draws …` rather than shoot the CJK text a page shows as boxes (`cjkDrawn`, on each page before its shots; H13.long asks it of its headers); where the font can't be fetched, the machine's fonts are used as they are, with a line saying so. The same build shoots the same bytes: a browser
   context per shot, a frozen clock, UTC, no animations (CSS transitions off; not reduced motion, which made a
   popover's raster flip between runs), images decoded, one origin (a fixed port, 8397) for both builds and every run, the entry script
   under a fixed name (the app shows its hash). screenshots.yml only shoots (the PR's code, no token that can write)
@@ -895,8 +903,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   scripts locally with a stub `gh` on made-up manifests. By hand, for a
   quick look before pushing:
   ```bash
-  git worktree add "$T/before" main && (cd "$T/before" && npm ci --ignore-scripts && npx vite build)
-  npx vite build && node tools/e2e.ts shots --before "$T/before/web/dist" --after web/dist --out "$T/shots"
+  git worktree add "$T/before" main && (cd "$T/before" && npm ci --ignore-scripts && npx vite build --mode shots)
+  npx vite build --mode shots --outDir "$T/after" && node tools/e2e.ts shots --before "$T/before/web/dist" --after "$T/after" --out "$T/shots"
   ```
 
 ## Conventions
