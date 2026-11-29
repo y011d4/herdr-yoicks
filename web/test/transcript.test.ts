@@ -326,26 +326,32 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
       assert.equal(marks([user('start one'), user('[yoicks] started w-a (pane p1)'), user(STOP)]), '- - -');
     });
 
-    it('a Home draws the message dimmed with Interrupted and its time under it, the reply Cut off, and no line', () => {
+    it('a Home says it after the message\'s time, as quietly as the time: "interrupted", the reply\'s "cut off"; and no line', () => {
       const at = (d: string): number => new Date(d).getTime();
       const d = chatDom([{ ...user('merge #19'), ts: at('2026-11-28T10:00:00') }, { ...said('There is no'), ts: at('2026-11-28T10:01:00') }, user(STOP)], true, at('2026-11-28T00:00:00'));
-      const foot = (sel: string): HTMLElement => d.querySelector<HTMLElement>(`${sel} [data-cut]`)!;
-      assert.deepEqual([foot('.chat-user').dataset.cut, foot('.chat-user').textContent, foot('.chat-user').dataset.time], ['sent', 'Interrupted', '10:00']);
-      assert.deepEqual([foot('.chat-assistant').dataset.cut, foot('.chat-assistant').textContent, foot('.chat-assistant').dataset.time], ['reply', 'Cut off', '10:01']);
-      assert.ok(d.querySelector('.chat-user .chat-bubble')!.classList.contains('opacity-55') && d.querySelector('.chat-assistant .mantine-Paper-root')!.classList.contains('opacity-55'), 'dimmed');
-      assert.deepEqual([...d.querySelectorAll<HTMLElement>('[data-time]')].map((e) => e.dataset.time), ['10:00', '10:01'], 'each time once, in its mark');
+      // the time's own element and CSS content (its data-time, then its data-mark): nothing new is drawn
+      const shown = (sel: string): Array<string | undefined> => { const e = d.querySelector<HTMLElement>(sel)!; return [e.dataset.cut, e.dataset.time, e.dataset.mark]; };
+      assert.deepEqual(shown('.chat-user'), ['sent', '10:00', ' · interrupted']);
+      assert.deepEqual(shown('.chat-assistant'), ['reply', '10:01', ' · cut off']);
+      assert.ok(d.querySelector('.chat-user')!.className.includes('after:content-[attr(data-time)_attr(data-mark)]'), 'in the time\'s letters');
+      assert.deepEqual([...d.querySelectorAll<HTMLElement>('[data-time]')].map((e) => e.dataset.time), ['10:00', '10:01'], 'each time once');
       assert.ok(d.querySelector('[data-interrupted]') === null, 'no line: the messages say it');
-      assert.equal(d.querySelector('.chat-user .chat-md')!.textContent, 'merge #19', 'its words as they were');
+      assert.deepEqual([d.querySelector('.chat-user')!.textContent, d.querySelector('.chat-assistant')!.textContent], ['merge #19', 'There is no'], 'their words alone: no badge, no label');
+      assert.ok(d.querySelector('.chat-user .chat-bubble')!.classList.contains('opacity-80') && d.querySelector('.chat-assistant .mantine-Paper-root')!.classList.contains('opacity-80'), 'a shade lighter');
+      // a message no interrupt touched has no mark: its time alone
+      const plain = chatDom([{ ...user('merge #109'), ts: at('2026-11-28T10:02:00') }], true, at('2026-11-28T00:00:00')).querySelector<HTMLElement>('.chat-user')!;
+      assert.deepEqual([plain.dataset.time, plain.dataset.mark, plain.dataset.cut], ['10:02', undefined, undefined]);
     });
 
     it("a message with images has the mark under them; a pane's chat marks the same, without times", () => {
       const withImage = chatDom([user('look', ['data:image/png;base64,AA==']), user(STOP)], true);
-      assert.ok(withImage.querySelector('.chat-images [data-cut="sent"]') !== null && withImage.querySelectorAll('[data-cut]').length === 1);
-      assert.ok(withImage.querySelector('.chat-image-open')!.classList.contains('opacity-55'));
+      assert.ok(withImage.querySelector('.chat-images[data-cut="sent"]') !== null && withImage.querySelectorAll('[data-cut]').length === 1);
+      assert.ok(withImage.querySelector('.chat-image-open')!.classList.contains('opacity-80'));
+      // no time there: the word alone
       const pane = chatDom([user('go'), said('on it'), user(STOP)]);
-      assert.deepEqual([...pane.querySelectorAll<HTMLElement>('[data-cut]')].map((e) => `${e.dataset.cut} ${e.textContent} ${e.dataset.time ?? 'no time'}`),
-        ['sent Interrupted no time', 'reply Cut off no time']);
-      assert.ok(pane.querySelector('.chat-assistant > .chat-md')!.classList.contains('opacity-55'));
+      assert.deepEqual([...pane.querySelectorAll<HTMLElement>('[data-cut]')].map((e) => `${e.dataset.cut}: ${e.dataset.mark}, ${e.dataset.time ?? 'no time'}, ${e.textContent}`),
+        ['sent: interrupted, no time, go', 'reply: cut off, no time, on it']);
+      assert.ok(pane.querySelector('.chat-assistant > .chat-md')!.classList.contains('opacity-80'));
     });
 
     it('an interrupt arriving later marks the messages already drawn', () => {

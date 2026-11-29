@@ -190,8 +190,8 @@ export const scenes: Scene[] = [
     { name: 'topbar-home', el: q('#topbar') },
     { name: 'home-status', el: q('#home-status'), sizes: ['phone'] }, // a PC's has none: the topbar is the Home's header
     { name: 'chat-notice', el: q('#chat-log .chat-notice') },
-    { name: 'chat-interrupted', el: `${q('#chat-log .chat-user [data-cut]')}?.closest('.chat-item')` }, // the message ■ cut short (and gave back)
-    { name: 'chat-cut-off', el: `${q('#chat-log .chat-assistant [data-cut]')}?.closest('.chat-item')` }, // what it had said in reply by then
+    { name: 'chat-interrupted', el: q('#chat-log .chat-user[data-cut]') }, // the message ■ cut short (and gave back): "interrupted" after its time
+    { name: 'chat-cut-off', el: q('#chat-log .chat-assistant[data-cut]') }, // what it had said in reply by then
     { name: 'composer', el: q('.input-bar') },
     { name: 'home-panel', el: q('#home-panel'), sizes: ['pc'] }, // a PC's, beside it: what waits there, its agents
     { name: 'sidebar-home', el: q('.sidebar-home[data-home="personal"]'), sizes: ['pc'] },
