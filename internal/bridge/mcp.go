@@ -647,7 +647,7 @@ func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error
 	sid := r.sessionID
 	r.answering[id] = true
 	r.mu.Unlock()
-	err = r.writeTo(c, text)
+	err = r.writeTo(c, text, &SentMessage{Text: text}) // the user's message, as a send's: an interrupt gives it back
 	r.mu.Lock()
 	delete(r.answering, id)
 	if err == nil && r.sessionID == sid {
@@ -1180,7 +1180,7 @@ func (r *headlessRunner) scheduleWakes() {
 		r.mu.Unlock()
 		err := errors.New("no child")
 		if c != nil && len(lines) > 0 {
-			err = r.writeTo(c, strings.Join(lines, "\n"))
+			err = r.writeTo(c, strings.Join(lines, "\n"), nil)
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()

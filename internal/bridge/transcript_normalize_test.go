@@ -146,6 +146,14 @@ func TestTranscriptNormalize(t *testing.T) {
 			}
 		})
 
+		// as Claude Code 2.1.322 writes it (a headless Home's ■, a pane's Esc); the web shows it as a dim "interrupted" (INTERRUPTED)
+		t.Run("keeps the user turn Claude Code writes where a turn was interrupted, its text as it is", func(t *testing.T) {
+			l := `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}`
+			if items := normalizeLine(l); len(items) != 1 || items[0].Kind != "user" || items[0].Text != "[Request interrupted by user]" {
+				t.Fatalf("got %s", itemsJSON(t, items))
+			}
+		})
+
 		t.Run("hides the synthetic filler of a resume after a kill, not other synthetic lines", func(t *testing.T) {
 			synthetic := func(text string) string {
 				return jsonLine(obj{"type": "assistant", "message": obj{"model": "<synthetic>", "role": "assistant", "content": []any{obj{"type": "text", "text": text}}}})

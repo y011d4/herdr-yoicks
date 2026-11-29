@@ -325,6 +325,8 @@ type hlChild struct {
 	expected bool          // its exit was asked for (r.mu)
 	failed   bool          // it is being killed for an error: what it still says is ignored (r.mu)
 	epoch    int           // the runner's epoch it began in: what it asks carries this, not a later Stop/Clear's
+	// the user's last message, until a turn (or a local command) ends after it (r.mu): what an interrupt gives back (Interrupt)
+	sent *SentMessage
 }
 
 // headlessState is the persisted part (<state>/headless/<name>.json).
@@ -719,7 +721,7 @@ func (r *headlessRunner) start(resume bool) error {
 	r.scheduleWakes() // the ones it missed while down
 	r.mu.Unlock()
 	if notice {
-		r.write(restartedNotice)
+		r.write(restartedNotice, nil)
 	}
 	return nil
 }
@@ -918,6 +920,9 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	to := r.model.Status
 	if r.model.CompletionSeq != seq {
 		r.persist()
+	}
+	if to != from && (to == "done" || to == "idle") {
+		c.sent = nil // a turn ended, or a local command typed as a message (/compact): no longer an interrupt's to give back
 	}
 	for _, w := range step.Warnings {
 		alerts = append(alerts, r.warn(w.Kind, w.Message))
@@ -1138,13 +1143,14 @@ func (r *headlessRunner) Send(text string, images []any, answers map[string]any,
 	// ponytail: a question the model asks after this check (its API call still running) holds the
 	// message unseen, until it is answered. Telling needs a mark from Claude Code it doesn't give.
 	var err error
+	sent := &SentMessage{Text: text, Images: sentImages(images)}
 	if len(images) == 0 {
-		err = r.write(text)
+		err = r.write(text, sent)
 	} else {
 		if jsTrim(text) != "" { // the API refuses an empty text block
 			images = append(images, map[string]any{"type": "text", "text": text})
 		}
-		err = r.write(images)
+		err = r.write(images, sent)
 	}
 	if err == nil && question != "" {
 		r.Chat(question, answers) // answered meanwhile (a 409): the message stands on its own
@@ -1221,27 +1227,50 @@ func imageBlocks(v any) ([]any, error) {
 	return out, nil
 }
 
-// write writes a user message (the user's, or yoicks's own): its content, a string or blocks.
-func (r *headlessRunner) write(content any) error {
+// sentImages is imageBlocks' blocks as a send takes them again ({mediaType, data}).
+func sentImages(blocks []any) []SentImage {
+	var out []SentImage
+	for _, b := range blocks {
+		src, _ := b.(map[string]any)["source"].(map[string]any)
+		mt, _ := src["media_type"].(string)
+		data, _ := src["data"].(string)
+		out = append(out, SentImage{mt, data})
+	}
+	return out
+}
+
+// write writes a user message (the user's: sent, what an interrupt gives back; or yoicks's own: nil): its
+// content, a string or blocks.
+func (r *headlessRunner) write(content any, sent *SentMessage) error {
 	r.mu.Lock()
 	c, err := r.running()
 	r.mu.Unlock()
 	if err != nil {
 		return err
 	}
-	return r.writeTo(c, content)
+	return r.writeTo(c, content, sent)
 }
 
-// writeTo writes a user message to child c (never to a later one); it works on it from then.
-func (r *headlessRunner) writeTo(c *hlChild, content any) error {
+// writeTo writes a user message to child c (never to a later one); it works on it from then. The user's
+// own (sent; nil: yoicks's) is kept as c's last, in the same step as the status: the turn's end, however
+// soon, finds it.
+func (r *headlessRunner) writeTo(c *hlChild, content any, sent *SentMessage) error {
 	r.gate.RLock()
 	defer r.gate.RUnlock()
 	r.mu.Lock()
 	if r.child == c && r.model.Status != "working" && r.model.Status != "blocked" {
 		r.model.Status, r.lastEvent = "working", r.clock.Now()
 	}
+	if sent != nil {
+		c.sent = sent
+	}
 	r.mu.Unlock()
 	if err := c.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}}); err != nil {
+		r.mu.Lock()
+		if sent != nil && c.sent == sent {
+			c.sent = nil // never written: the composer still has it
+		}
+		r.mu.Unlock()
 		return &LifecycleError{Status: 502, Code: "write_failed", Message: "could not write to claude: " + err.Error()}
 	}
 	r.onChange()
@@ -1249,26 +1278,34 @@ func (r *headlessRunner) writeTo(c *hlChild, content any) error {
 }
 
 // Interrupt stops the turn (the Agent SDK's interrupt). Unanswered within r.interruptWait,
-// the child is restarted with --resume.
-func (r *headlessRunner) Interrupt() error {
+// the child is restarted with --resume. It gives back the user's last message when no turn has ended
+// since it was sent (nil otherwise): the one that began the turn it stops, or one written into it (a
+// question's Chat about this), for the composer of whoever interrupted, who most often has just sent it
+// by mistake or with a typo. Once: Claude Code keeps the message in the session either way.
+// ponytail: a message written mid-turn that Claude Code runs as the next turn isn't given back once the
+// turn it was written in has ended (the stream doesn't say which turn took it in); interrupted before
+// that, it is given back and still runs next (S0: an interrupt leaves the queue).
+func (r *headlessRunner) Interrupt() (*SentMessage, error) {
 	r.mu.Lock()
 	c, err := r.running()
 	r.nRequest++
 	id := fmt.Sprintf("yoicks-interrupt-%d", r.nRequest)
 	acked := make(chan string, 1)
+	var back *SentMessage
 	if err == nil {
 		r.acks[id] = acked
 		r.denyPending("interrupted") // an approve call ends with its cancellation; a stdio request with this
+		back, c.sent = c.sent, nil
 	}
 	r.mu.Unlock()
 	if err != nil {
-		return err
+		return nil, err
 	}
 	c.write(map[string]any{"type": "control_request", "request_id": id, "request": map[string]any{"subtype": "interrupt"}})
 	select {
 	case <-acked:
 		r.log("interrupt answered")
-		return nil
+		return back, nil
 	case <-r.clock.After(r.interruptWait):
 	}
 	r.op.Lock()
@@ -1280,10 +1317,10 @@ func (r *headlessRunner) Interrupt() error {
 	r.mu.Unlock()
 	alert()
 	if !same {
-		return nil
+		return back, nil
 	}
 	r.stopChild(c)
-	return r.start(true)
+	return back, r.start(true)
 }
 
 // SetModel sets the model it runs on: one of the models its child listed. A running child switches in place (Claude Code's set_model, which applies from the

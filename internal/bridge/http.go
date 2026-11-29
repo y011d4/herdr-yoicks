@@ -617,8 +617,14 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, h *headle
 		default:
 			err = h.Answer(id, answers, deny)
 		}
-	case "interrupt":
-		err = h.Interrupt()
+	case "interrupt": // its answer: {restore?: the user's last message, back for the composer (Interrupt)}
+		var back *SentMessage
+		if back, err = h.Interrupt(); err == nil {
+			jsonOK(w, okWith(struct {
+				Restore *SentMessage `json:"restore,omitempty"`
+			}{back}))
+			return
+		}
 	case "model": // {model: one of headless.models' values}
 		body := readBody(w, r)
 		if body == nil {

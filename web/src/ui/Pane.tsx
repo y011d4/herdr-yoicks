@@ -16,6 +16,7 @@
  * waits as a line above the composer, the same panel once tapped.
  * A Home's composer also takes a quote
  * (a Reply on a message in its chat, an Ask on a to-do item), shown above it and sent before its text.
+ * ■ on a Home also brings the message just sent back into the composer (takeBack), to edit and send again.
  *
  * State pushes re-render it constantly. The composer's textarea is uncontrolled (React never sets its
  * value), so a push never resets what is being typed, an IME composition included.
@@ -34,7 +35,7 @@ import { homeHash, orchestratorOfPane } from '../routes.ts';
 import { emit, findPane, store, subscribe } from '../store.ts';
 import { usePanel, useWide } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import type { AppState, HeadlessCompact, HeadlessModel, HeadlessUsage, OrchestratorView } from '../types.ts';
+import type { AppState, HeadlessCompact, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView } from '../types.ts';
 import { QuoteText } from './ChatLog.tsx';
 import { AgentRow, SettingsButton, TopbarIcon, agentCards, askAbout, orchestratorLabel, relativeTime, useHeldState } from './Dashboard.tsx';
 import { StatusDot } from './Status.tsx';
@@ -63,6 +64,8 @@ const useToggle = (paneId: string): Toggle => useSyncExternalStore(subscribe, ()
 const useAppState = (): AppState | null => useSyncExternalStore(subscribe, () => store.appState);
 // Each mounted composer's field, by its draft's key (drafts.ts): a Home's stays mounted under an agent's drawer
 const inputs = new Map<string, HTMLTextAreaElement>();
+// and what else a mounted one holds, for a message coming back (takeBack): the quote it shows, its images
+const composers = new Map<string, { quote: () => string; addImages: (more: ImageAttachment[]) => void }>();
 // The text of each draft key's send in flight (the latest): a composer reopened meanwhile doesn't show
 // it, so it isn't sent twice. Storage keeps it until the send succeeds: a reload mid-send can't lose it.
 const sendingDrafts = new Map<string, string>();
@@ -143,9 +146,31 @@ async function sendKey(paneId: string, payload: Record<string, unknown>): Promis
   }
 }
 
+/** A message an interrupt gave back (`m`: as sent) goes into the composer under `key` again, beside what is there, never
+ *  in its place: its quote as the composer's when that has none (else it stays in the text, the Markdown it was sent as),
+ *  its words after the draft (addToDraft), its images after those attached, as many as fit (they aren't kept as a draft:
+ *  a composer gone meanwhile takes none). The field is focused, its caret at the end: to edit and send again. */
+function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): void {
+  const live = inputs.get(key), held = composers.get(key);
+  const draft = live ? live.value : getDraft(key);
+  const q = (held ? held.quote() : getQuote(key)) ? null : parseQuote(m.text); // on show, the one shown: storage may have kept none
+  if (q) setQuote(key, q.line);
+  addToDraft(key, q ? q.body : m.text);
+  if (m.images?.length) held?.addImages(m.images);
+  if (live) {
+    live.focus();
+    live.setSelectionRange(live.value.length, live.value.length);
+    live.scrollTop = live.scrollHeight;
+  }
+  if (draft) showToast('Your message is back', 'After your draft: nothing was replaced.');
+}
+
+/** A Home's ■. The bridge gives back the user's last message when no turn had ended since it was sent (most often
+ *  sent a moment ago by mistake, or with a typo): it goes back into the composer (takeBack). */
 async function interrupt(name: string): Promise<void> {
   try {
-    await orchestratorPost(name, 'interrupt');
+    const { restore } = await orchestratorPost<InterruptResponse>(name, 'interrupt');
+    if (restore) takeBack(draftKey('', name), restore);
   } catch (err) {
     showToast('Interrupt failed', (err as Error).message);
   }
@@ -633,8 +658,16 @@ function Composer({ paneId, home, name, locked = false }:
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const shown = useRef(images);
   shown.current = images;
+  // every change goes by the latest list, so two before the next render (a send answered as a picked image is ready, a
+  // message coming back) both count
+  const setShown = (next: ImageAttachment[]): void => { shown.current = next; setImages(next); };
   const sendingImages = useRef(false);
   const [preparing, setPreparing] = useState(0); // images being scaled: no send until they are there
+  const addImages = (added: ImageAttachment[]): void => {
+    const next = fitImages(shown.current, added);
+    if (next.length < shown.current.length + added.length) showToast('Not every image was added', `At most ${MAX_IMAGES}, 1 MB in all, per message`);
+    setShown(next);
+  };
   const attach = async (files: File[]): Promise<void> => {
     const picked = files.filter((f) => f.type.startsWith('image/'));
     if (!picked.length) return;
@@ -648,20 +681,23 @@ function Composer({ paneId, home, name, locked = false }:
     } finally {
       setPreparing((n) => n - 1);
     }
-    const next = fitImages(shown.current, added);
-    if (next.length < shown.current.length + added.length) showToast('Not every image was added', `At most ${MAX_IMAGES}, 1 MB in all, per message`);
-    setImages(next);
+    addImages(added);
   };
   useLayoutEffect(() => {
     const t = input.current!;
     inputs.set(key, t);
+    composers.set(key, { quote: () => shownQuote.current, addImages });
     const stored = getDraft(key);
     const draft = sendingDrafts.get(key) === stored ? '' : stored;
     if (draft) {
       t.value = draft;
       autoGrow(t);
     }
-    return () => { if (inputs.get(key) === t) inputs.delete(key); };
+    return () => {
+      if (inputs.get(key) !== t) return;
+      inputs.delete(key);
+      composers.delete(key);
+    };
   }, [paneId, key]);
 
   const send = async (): Promise<void> => {
@@ -688,7 +724,7 @@ function Composer({ paneId, home, name, locked = false }:
       if (text && getDraft(key) === text) setDraft(key, '');
       // sent: dropped, unless another was picked meanwhile (on show, the one shown: storage may have kept none)
       if (line && (t.isConnected ? shownQuote.current : getQuote(key)) === line) setQuote(key, '');
-      if (sent.length) setImages((cur) => cur.filter((i) => !sent.includes(i))); // and images added mid-send
+      if (sent.length) setShown(shown.current.filter((i) => !sent.includes(i))); // and images added mid-send
       paneView?.echo();
     } catch (err) {
       if ((err as { code?: string }).code === 'question_pending') { // came first: the State shows it in a moment
@@ -740,7 +776,7 @@ function Composer({ paneId, home, name, locked = false }:
                   <Image src={src} alt="" h={56} w="auto" maw={96} fit="cover" radius={6} className="border border-(--color-border)" />
                 </UnstyledButton>
                 <CloseButton className="absolute -top-1.5 -right-1.5" size={22} radius="xl" variant="filled" bg="dark.6" c="dark.0"
-                  aria-label="Remove image" onClick={() => setImages((cur) => cur.filter((x) => x !== a))} />
+                  aria-label="Remove image" onClick={() => setShown(shown.current.filter((x) => x !== a))} />
               </span>
             );
           })}

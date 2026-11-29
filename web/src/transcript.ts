@@ -268,6 +268,52 @@ const YOICKS_NOTICE = /^\[yoicks\] /;
 // opens it (ui/ChatLog.tsx's Notice): [1] what comes before it, [2] the name, [3] the rest
 export const WORKER_NOTICE = /^(\[yoicks\] (?:started |(?:not )?sent to )?)([a-z][a-z0-9_-]{0,31})((?:: | \(pane ).*)$/s;
 
+// the user items conversationItems makes from a tool's result (a notice, an answer): no turn of their own
+const fromTool = new WeakSet<TimelineItem>();
+const made = (it: TimelineItem): TimelineItem => (fromTool.add(it), it);
+
+// The user turn Claude Code writes where a turn was interrupted (■, Esc): never the user's words
+const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/;
+/** Whether `it` is that turn (those very words as an image's caption, or as a question's answer, are the user's). */
+export const isInterrupt = (it: TimelineItem): boolean =>
+  it.kind === 'user' && !it.images?.length && !fromTool.has(it) && INTERRUPTED.test(it.text.trim());
+// where a compaction cut the conversation (the bridge's line for it): Claude Code's own, mid-turn, is no turn's start
+const COMPACTED = /^\[yoicks\] compacted(?: automatically)?$/;
+
+/** What an interrupt did to a chat's item: 'sent', the user's message it cut short; 'reply', the last thing said in
+ *  answer to it; 'mark', the interrupt's own line when the item right over it says so already. */
+export type Cut = 'sent' | 'reply' | 'mark';
+
+/**
+ * What each interrupt in `items` (a chat's, as it shows them) cut short, by index. Going back from the interrupt:
+ * the last thing the assistant said is the reply cut off, and the first message of the user's own is the one
+ * interrupted (the one a Home's ■ gives back to the composer), past whatever the turn did in between (tools, a
+ * line made from a tool's result, a compaction's). That message ends the search: a [yoicks] line that began the turn
+ * (a wake-up), a turn Claude Code wrote itself (a background task's event) or an earlier interrupt ends it with no message. The interrupt's own line is kept only where the item right
+ * over it carries neither mark (a turn's tools between them, or nothing marked).
+ */
+export function cuts(items: TimelineItem[]): Map<number, Cut> {
+  const out = new Map<number, Cut>();
+  items.forEach((it, i) => {
+    if (!isInterrupt(it)) return;
+    let said = false;
+    for (let j = i - 1; j >= 0; j--) {
+      const p = items[j];
+      if (p.sidechain) continue;
+      if (p.kind === 'assistant' && !said) out.set(j, 'reply');
+      said ||= p.kind === 'assistant';
+      if (p.kind !== 'user' || fromTool.has(p)) continue;
+      const pictured = !!p.images?.length; // its words are a caption then: the user's, whatever they say
+      if (!pictured && COMPACTED.test(p.text)) continue;
+      if (pictured || (!isInterrupt(p) && !INJECTED_USER_TURN.test(p.text) && splitNotices(p.text).body)) out.set(j, 'sent');
+      break;
+    }
+    const over = out.get(i - 1);
+    if (over === 'sent' || over === 'reply') out.set(i, 'mark');
+  });
+  return out;
+}
+
 /**
  * A user turn's leading and trailing `[yoicks] …` lines (the bridge's own word to a headless
  * orchestrator: a worker's status change or start, a restart), apart from the user's own words
@@ -371,23 +417,23 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
     if (it.sidechain) continue;
     const call = it.kind === 'tool_result' && it.forId !== null ? calls.get(it.forId) : undefined;
     if (it.kind === 'assistant') for (const text of splitPosts(it.text)) out.push(text === it.text ? it : { ...it, text });
-    else if (it.kind === 'user' && !INJECTED_USER_TURN.test(it.text)) out.push(it);
+    else if (it.kind === 'user' && (it.images?.length || !INJECTED_USER_TURN.test(it.text))) out.push(it); // an image's caption is the user's
     else if (it.kind === 'tool_use' && it.name === 'AskUserQuestion' && it.ask?.length) {
       calls.set(it.id, it);
       out.push(it);
     } else if (it.kind === 'tool_use' && NOTICE_TOOLS.has(it.name)) calls.set(it.id, it);
     else if (it.kind === 'tool_result' && call && NOTICE_TOOLS.has(call.name)) {
-      out.push({ kind: 'user', text: toolNotice(call, it.text), sidechain: false, ts: it.ts });
+      out.push(made({ kind: 'user', text: toolNotice(call, it.text), sidechain: false, ts: it.ts }));
     } else if (it.kind === 'tool_result' && call && it.isError && CHAT_ABOUT_IT.test(it.text)) {
       // the answers given before it stay in the chat, `question: answer` a line (cut short: the entries before the cut)
       const given = it.text.split('\n- "').slice(1, it.truncated ? -1 : undefined).flatMap((e) => CHAT_ANSWER.exec(e)?.slice(1, 3).join(': ') ?? []).join('\n');
-      if (given) out.push({ kind: 'user', text: given, sidechain: false, ts: it.ts });
-      out.push({ kind: 'user', text: '[yoicks] Chat about this', sidechain: false, ts: it.ts });
+      if (given) out.push(made({ kind: 'user', text: given, sidechain: false, ts: it.ts }));
+      out.push(made({ kind: 'user', text: '[yoicks] Chat about this', sidechain: false, ts: it.ts }));
     } else if (it.kind === 'tool_result' && call && it.isError && DEFERRED.test(it.text)) {
-      out.push({ kind: 'user', text: '[yoicks] Answer later', sidechain: false, ts: it.ts });
+      out.push(made({ kind: 'user', text: '[yoicks] Answer later', sidechain: false, ts: it.ts }));
     } else if (it.kind === 'tool_result' && call) {
       const answer = it.truncated ? null : askAnswer(it.text); // cut short, it may name only some: shown as it is
-      out.push(answer === null ? it : { kind: 'user', text: answer, sidechain: false, ts: it.ts });
+      out.push(answer === null ? it : made({ kind: 'user', text: answer, sidechain: false, ts: it.ts }));
     }
   }
   return out;

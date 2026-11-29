@@ -192,6 +192,30 @@ describe("a headless orchestrator's Home", () => {
     assert.deepEqual(getToasts().map((t) => t.body), ['the images are over 1 MiB in all']);
   });
 
+  it('an image picked mid-send, ready in the same step as the send is answered, is the one left', async () => {
+    await home(withPilot(idle));
+    const pick = async (name: string) => {
+      const picker = $<HTMLInputElement>('#input-image-picker');
+      Object.defineProperty(picker, 'files', { configurable: true, value: [new File(['x'], name, { type: 'image/png' })] });
+      await fire(() => picker.dispatchEvent(new Event('change', { bubbles: true })));
+    };
+    await pick('a.png');
+    await fire(() => $('#btn-send-enter').click());
+    let ready!: () => void;
+    scaled = new Promise((r) => { ready = r; });
+    await pick('b.png'); // being scaled while a.png's send is on its way
+    const send = reqs.find((q) => !q.answered && q.url.endsWith('/send'))!;
+    send.answered = true;
+    await act(async () => { // one render after the two: the send's answer first, then the image
+      send.answer(200, { ok: true });
+      await flush();
+      ready();
+      await flush();
+    });
+    scaled = Promise.resolve();
+    assert.deepEqual([...container.querySelectorAll<HTMLImageElement>('#input-images img')].map((i) => i.src), ['data:image/jpeg;base64,b.png']);
+  });
+
   it('opens an attached image and a sent one full screen; × still removes an attached one', async () => {
     await home(withPilot(idle));
     const png = 'data:image/png;base64,iVBORw0KGgo=';
@@ -721,6 +745,80 @@ describe("a headless orchestrator's Home", () => {
     await home(withPilot((p) => { idle(p); p.headless!.status = 'working'; }));
     await fire(() => $('#btn-home-interrupt').click());
     assert.deepEqual(posts('interrupt'), [{}]);
+  });
+
+  describe('■ brings the message it gives back (the one just sent) into the composer again', () => {
+    const input = () => $<HTMLTextAreaElement>('#pane-input');
+    const key = draftKey('hl:pilot', 'pilot');
+    const working = (p: OrchestratorView): void => { idle(p); p.headless!.status = 'working'; };
+    const interrupt = async (restore?: unknown): Promise<void> => {
+      await fire(() => $('#btn-home-interrupt').click());
+      await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, ...(restore ? { restore } : {}) });
+    };
+
+    it('into an empty composer, focused to edit; with nothing given back it stays as it is', async () => {
+      await home(withPilot(working));
+      await interrupt({ text: 'deploy it' });
+      assert.deepEqual([input().value, getDraft(key)], ['deploy it', 'deploy it']);
+      assert.ok(document.activeElement === input(), 'focused');
+      assert.deepEqual([input().selectionStart, input().selectionEnd], [9, 9], 'the caret at its end');
+      assert.deepEqual(getToasts(), [], 'the field shows it: no toast');
+      await interrupt(); // a turn yoicks began, or one that had ended
+      assert.deepEqual([input().value, getDraft(key)], ['deploy it', 'deploy it']);
+    });
+
+    it('after a draft, never in its place, and says so', async () => {
+      await home(withPilot(working));
+      await type(input(), 'my draft');
+      await interrupt({ text: 'deploy it' });
+      assert.deepEqual([input().value, getDraft(key)], ['my draft\n\ndeploy it', 'my draft\n\ndeploy it']);
+      assert.deepEqual(getToasts().map((t) => t.title), ['Your message is back']);
+    });
+
+    it("its quote is the composer's again; beside another quote it stays in the text, as it was sent", async () => {
+      await home(withPilot(working));
+      await interrupt({ text: '> Replying to your message: The PR is ready\n\nmerge it' });
+      assert.equal($('#composer-quote').dataset.quoteOf, 'you');
+      assert.deepEqual([input().value, getQuote(key)], ['merge it', '> Replying to your message: The PR is ready']);
+      await interrupt({ text: '> To-do: review it (id t1)\n\nwhich one?' });
+      assert.equal(getQuote(key), '> Replying to your message: The PR is ready', 'the quote on show stays');
+      assert.equal(input().value, 'merge it\n\n> To-do: review it (id t1)\n\nwhich one?');
+    });
+
+    it('its images are attached again, after those there, as many as fit', async () => {
+      await home(withPilot(working));
+      const img = (data: string) => ({ mediaType: 'image/jpeg', data });
+      const thumbs = () => [...container.querySelectorAll<HTMLImageElement>('#input-images img')].map((i) => i.src);
+      await interrupt({ text: '', images: [img('a'), img('b')] });
+      assert.deepEqual(thumbs(), ['data:image/jpeg;base64,a', 'data:image/jpeg;base64,b']);
+      assert.deepEqual([input().value, getDraft(key)], ['', '']);
+      await interrupt({ text: 'look', images: [img('c'), img('d'), img('e')] });
+      assert.deepEqual(thumbs().map((s) => s.slice(-1)), ['a', 'b', 'c', 'd']);
+      assert.deepEqual(getToasts().map((t) => t.title), ['Not every image was added']);
+    });
+
+    it('two messages coming back before the composer is drawn again both keep their images', async () => {
+      await home(withPilot(working));
+      await fire(() => { $('#btn-home-interrupt').click(); $('#btn-home-interrupt').click(); });
+      const open = reqs.filter((q) => !q.answered && q.url.endsWith('/interrupt'));
+      for (const r of open) r.answered = true;
+      await act(async () => { // both answers in one step: one render after the two
+        open[0].answer(200, { ok: true, restore: { text: '', images: [{ mediaType: 'image/jpeg', data: 'a' }] } });
+        open[1].answer(200, { ok: true, restore: { text: '', images: [{ mediaType: 'image/jpeg', data: 'b' }] } });
+        await flush();
+      });
+      assert.deepEqual([...container.querySelectorAll<HTMLImageElement>('#input-images img')].map((i) => i.src.slice(-1)), ['a', 'b']);
+    });
+
+    it('a Home left before the answer keeps it as its draft, after the one it had', async () => {
+      await home(withPilot(working));
+      await type(input(), 'my draft');
+      await fire(() => $('#btn-home-interrupt').click());
+      await unmount();
+      unmount = async () => {};
+      await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, restore: { text: 'deploy it' } });
+      assert.equal(getDraft(key), 'my draft\n\ndeploy it');
+    });
   });
 
   it("compacts from its ⋮ between turns, with a focus if given; a refusal stays in the dialog", async () => {

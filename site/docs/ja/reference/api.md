@@ -62,7 +62,10 @@
   `"images": [{"mediaType": "image/jpeg", "data": "<base64>"}]` を付けられます (最後までデコードできる JPEG、PNG、GIF で、
   最大 4 枚、1 辺 2000 px まで、合計 1 MiB まで。このとき `text` は空でもかまいません)。画像はテキストの前に画像
   ブロックとして書き込みます。条件に合わなければ 400 を返します。web UI の + と貼り付けは、画像を JPEG に縮小・再圧縮して
-  添付します。orchestrator には herdr のペインがありません。`/api/panes/hl:<name>/…` と
+  添付します。interrupt は、ユーザーが最後に送ったメッセージが中断したターンに入っていたとき (送ってからターンが 1 つも終わっていないとき。そのターンを
+  始めたメッセージか、ターンの途中に書き込んだメッセージ)、`{"ok": true, "restore": {"text", "images"?}}` を返します。`restore` は送ったままの
+  メッセージで、返すのは 1 回だけです。web UI はこれを入力欄に戻します。それ以外 (ターンがすでに終わっていたとき、`[yoicks]` の起こしで始まったターンなど、ユーザーのメッセージが入っていないターンのとき) では
+  `restore` は付きません。orchestrator には herdr のペインがありません。`/api/panes/hl:<name>/…` と
   `/api/agents/hl:<name>/…` は、`GET /api/panes/hl:<name>/transcript` を除いて 404 になります。
 - `POST /api/orchestrators/:name/model` `{"model": "<value>"}` — orchestrator のモデルを
   `headless.models` のどれかに設定します (それ以外は 400)。動いているものはその場で切り替わります (Claude Code の `set_model` で、次の

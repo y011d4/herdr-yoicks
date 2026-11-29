@@ -447,6 +447,77 @@ func TestHeadlessInterruptAndStop(t *testing.T) {
 	}
 }
 
+// ■ gives back the user's last message while no turn has ended since it was sent: the one that began
+// the turn (its images too) or one written into it, once; never a turn yoicks began, nor an ended one's.
+func TestHeadlessInterruptGivesBack(t *testing.T) {
+	b := startHeadless(t, t.TempDir(), nil, nil)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	interrupt := func(what, want string) {
+		t.Helper()
+		if status, body := b.post(t, "interrupt", ""); status != 200 || body != want {
+			t.Errorf("%s: %d %s, want %s", what, status, body, want)
+		}
+	}
+	small := b64Image(t, png.Encode, 8, 8)
+	body, _ := json.Marshal(map[string]any{"text": "slow 30", "images": []any{map[string]any{"mediaType": "image/png", "data": small}}})
+	if status, out := b.post(t, "send", string(body)); status != 200 {
+		t.Fatalf("send: %d %s", status, out)
+	}
+	b.waitStatus(t, "working")
+	interrupt("the turn's own message", `{"ok":true,"restore":{"text":"slow 30","images":[{"mediaType":"image/png","data":"`+small+`"}]}}`)
+	b.waitStatus(t, "idle")
+	interrupt("a second one", `{"ok":true}`)
+
+	// a turn that ended keeps its message
+	b.send(t, "hello")
+	b.waitStatus(t, "done")
+	interrupt("after the turn", `{"ok":true}`)
+
+	// nor does a local command typed as a message, which ends without a completion
+	b.send(t, "/compact")
+	b.waitFor(t, "the compaction", func(v OrchestratorView) bool {
+		return v.Headless.Status == "idle" && v.Headless.Compact != nil && v.Headless.Compact.State == "done"
+	})
+
+	// a turn yoicks began (a wake-up): nothing of the user's
+	wake := func() {
+		t.Helper()
+		if err := b.srv.headless[b.name].write("slow 30", nil); err != nil {
+			t.Fatal(err)
+		}
+		b.waitStatus(t, "working")
+	}
+	wake()
+	interrupt("yoicks's own turn", `{"ok":true}`)
+	b.waitStatus(t, "idle")
+
+	// one written into a turn (yoicks's, here) is the last: it comes back, and Claude Code still runs it next
+	wake()
+	b.send(t, "second thoughts")
+	b.waitStdin(t, "second thoughts")
+	interrupt("a message written mid-turn", `{"ok":true,"restore":{"text":"second thoughts"}}`)
+	b.waitFor(t, "the queued message's turn", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 2 })
+	interrupt("after its turn", `{"ok":true}`)
+
+	// a deferred question's answer goes as the user's message: it is the last, not the send before it
+	p := b.ask(t, "ask")
+	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`); status != 200 {
+		t.Fatalf("defer: %d %s", status, out)
+	}
+	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
+	b.send(t, "slow 30")
+	b.waitStatus(t, "working")
+	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry"}}`); status != 200 {
+		t.Fatalf("answer: %d %s", status, out)
+	}
+	status, out := b.post(t, "interrupt", "")
+	var got struct{ Restore *SentMessage }
+	if json.Unmarshal([]byte(out), &got); status != 200 || got.Restore == nil || got.Restore.Text != "> Question: Which fruit?\n\ncherry" {
+		t.Errorf("a deferred question's answer: %d %s", status, out)
+	}
+}
+
 func TestHeadlessCompact(t *testing.T) {
 	var mu sync.Mutex
 	var changes []string // its done and blocked changes, as the notifications get them

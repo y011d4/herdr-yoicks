@@ -38,7 +38,8 @@
 //
 // A control_request interrupt ends the turn running, or with none running the one message it
 // overtook, whose turn hasn't begun (result error_during_execution, terminal_reason aborted_*),
-// then is answered; messages queued behind it stay and run next (as S0 measured). An initialize
+// then is answered, the transcript getting Claude Code's `[Request interrupted by user]` user line; messages queued
+// behind it stay and run next (as S0 measured). An initialize
 // control_request is answered with fakeModels (as Claude Code lists its /model choices), a
 // set_model one switches to one of them (no model: the default; another: an error; fake-held: its
 // answer waits for a SIGUSR1), a get_settings one says it (applied.model); the init and the
@@ -421,6 +422,9 @@ func (f *fake) finish(ctx context.Context, result map[string]any) {
 		result = aborted("aborted_streaming")
 	}
 	result["session_id"] = f.id
+	if reason, _ := result["terminal_reason"].(string); strings.HasPrefix(reason, "aborted") { // Claude Code's mark in the transcript
+		f.record(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": "[Request interrupted by user]"}}}})
+	}
 	f.emit(result)
 }
 

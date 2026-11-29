@@ -5,7 +5,7 @@ your Claude subscription: the bridge refuses API-key billing. **Start** on its H
 session; then it runs until **Stop**, a bridge restart resumes it, and a crash restarts it (after a fourth within
 ten minutes it stays stopped, with a warning, until **Start** again). Its Home is its
 chat: messages go out also while it works, ■ on the
-"doing now" line interrupts it, its questions get an answer panel (which can wait: [Questions](#questions)), and its status bar (on a PC its top bar) shows its
+"doing now" line interrupts it (and brings the message you just sent back into the composer, to fix and send again), its questions get an answer panel (which can wait: [Questions](#questions)), and its status bar (on a PC its top bar) shows its
 usage (`5h · 7d · fable · ctx`; fable only while it runs on Fable; a tap on it lists when each limit resets: the time left and the clock time; the limits stay across a bridge restart and a Clear until each resets), the model it runs on (a pick from
 Claude Code's `/model` list switches it between turns, or for its next start) and what went wrong (with
 **■ Interrupt** or **Clear** where one of them helps).

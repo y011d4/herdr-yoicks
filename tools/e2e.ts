@@ -2029,15 +2029,26 @@ async function h12(c: Ctx) {
     "'ask …', then Answer later: within 5s the panel is a 'Later: Which fruit?' line, the composer unlocked and the fake's tool_result says deferred; the chat says '[yoicks] Answer later' after the question within 8s; a message from the composer is echoed within 8s; the line's tap opens apple/cherry within 3s, and cherry reaches the transcript as '> Question: Which fruit?' with cherry under it within 5s; the line goes");
 }
 
-/** H4: ■ while it works ends the turn within 2s. */
+/** H4: ■ while it works ends the turn within 2s; the message that began it is back in the composer, and says interrupted after its time in the chat
+ *  (what is drawn under it: its time and the mark are CSS content). */
 async function h4(c: Ctx) {
   const { pg } = c;
   await hlHome(c, 'wc-h1');
+  const marks = `document.querySelectorAll('#chat-log .chat-user[data-cut="sent"]').length`;
+  const n0 = await pg.ev(marks);
   await compose(c, 'slow 30');
   const btn = await pg.until(`!!document.getElementById('btn-home-interrupt')`, 5000);
+  const sent = await pg.until(`document.getElementById('pane-input').value === ''`, 3000); // the send answered: its field emptied
   const t0 = await pg.tapEl(`document.getElementById('btn-home-interrupt')`);
   const out = await waitFn(async () => (await hlStatus(c, 'wc-h1')) !== 'working', 2000, 50);
-  result(c, !btn.timeout && !out.timeout, 'H4', `button=${ms(btn)},left=${out.timeout ? 'timeout' : `${Date.now() - t0}ms`}`, "'slow 30': ■ on the doing-now line; its tap leaves working within 2s (/api/state)");
+  const left = Date.now() - t0;
+  const back = await pg.until(`document.getElementById('pane-input').value === 'slow 30'`, 2000);
+  const last = `document.querySelector('#chat-log').lastElementChild`; // its bubble: the interrupt's own line isn't drawn under a message that says so
+  const mark = await pg.until(`${marks} === ${n0 + 1} && ${last}.matches('.chat-user[data-cut="sent"]') && ${last}.textContent === 'slow 30' && /\\d\\d:\\d\\d\\s+· interrupted$/.test(getComputedStyle(${last}, '::after').content.replaceAll('"', ''))`, 8000, 200); // as drawn: the mark is CSS content
+  await pg.ev(`(() => { const t = document.getElementById('pane-input'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  result(c, !btn.timeout && !sent.timeout && !out.timeout && !back.timeout && !mark.timeout, 'H4',
+    `button=${ms(btn)},sent=${ms(sent)},left=${out.timeout ? 'timeout' : `${left}ms`},back=${ms(back)},mark=${ms(mark)}`,
+    "'slow 30': ■ on the doing-now line; its tap leaves working within 2s (/api/state); then 'slow 30' is back in the composer within 2s more, and then the chat ends with that message, its words alone, 'hh:mm · interrupted' under it, within 8s more (a fresh session's first lines wait for a transcript probe)");
 }
 
 /** H5: messages sent while it works all arrive, in order, each its own user bubble and reply. */
@@ -2661,8 +2672,8 @@ const SIZES = [
 ];
 
 /** A bridge's stand-in over the fixture, loopback only: its reads, a /ws that sends the State once, and the web build
- *  use() last chose (but sw.js: a service worker would only add a step). Writes answer ok and change nothing: a scene
- *  that needs another State names it (show). One
+ *  use() last chose (but sw.js: a service worker would only add a step). Writes answer ok and change nothing (a Home's
+ *  ■ also gives the fixture's `restore` back): a scene that needs another State names it (show). One
  *  server for both builds, on SHOTS_PORT in every run: the origin shows on screen (Settings' Bridge URL). */
 async function fixtureServer(): Promise<{ url: string; use: (dist: string) => void; show: (state?: object) => void; close: () => void }> {
   const f = await import('./shots-fixture.ts');
@@ -2691,6 +2702,7 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
         : { available: true, sessionId: 's1', items, cursor: 1, reset: true });
     }
     if (/^\/api\/orchestrators\/[^/]+\/rules$/.test(p) && req.method === 'GET') return json(res, f.rules);
+    if (/^\/api\/orchestrators\/[^/]+\/interrupt$/.test(p)) return json(res, { ok: true, restore: f.restore }); // ■: the message just sent, back
     if (p.startsWith('/api/')) return req.method === 'GET' ? send(res, 404, 'application/json', js({ error: { code: 'not_found', message: p } })) : json(res, { ok: true });
     // the entry script under a fixed name: the app shows its file's hash (BUILD), which any code change changes
     if (p === '/' || p === '/index.html') {

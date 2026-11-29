@@ -9,7 +9,8 @@
  * text. The class names the tests and e2e read (chat-item, chat-user, chat-assistant,
  * chat-result…) stay on their elements. On a Home (createChatLog's `reply`) a message can be replied to
  * (Repliable): its quote goes into the composer, and a reply shows what it quotes on top (QuoteRef), and
- * each message shows when it was sent (its transcript line's time: chatTime).
+ * each message shows when it was sent (its transcript line's time: chatTime). A message an interrupt cut short says so
+ * beside its time, as small and dim as it (transcript.ts's cuts): the user's "interrupted", the last words of the reply to it "cut off".
  */
 import { ActionIcon, Anchor, Box, Code, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
 import { cloneElement, createContext, memo, useContext, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from 'react';
@@ -20,7 +21,7 @@ import { openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { theme } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { inlineMarkdown, parseQuote, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
+import { cuts, inlineMarkdown, isInterrupt, parseQuote, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
 import { previewImage } from './Modals.tsx';
 
 export interface ChatLog {
@@ -61,21 +62,29 @@ export function createChatLog(el: HTMLElement, { home = false, reply }: { home?:
 function Items({ items, home }: { items: TimelineItem[]; home: boolean }) {
   if (!items.length) return <Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>;
   const today = new Date().setHours(0, 0, 0, 0); // a new day draws the times again (a memo'd item keeps its own)
-  return <>{items.map((it, i) => <ChatItem key={i} item={it} home={home} today={today} />)}</>; // appended only: a position is an item
+  const cut = cuts(items); // an interrupt appended later marks items before it: those are drawn again
+  return <>{items.map((it, i) => <ChatItem key={i} item={it} home={home} today={today} cut={cut.get(i)} />)}</>; // appended only: a position is an item
 }
 
 /** When a message was sent, in local time (the day too when not `today`'s): "18:00", "yesterday 09:05", "11/30 09:00". */
 const chatTime = (ts: number, today: number): string => dueLabel(ts, today).text.replace(/^today /, '');
 
 // a Home message's time (its data-time): dim and small, as CSS content, so the message's text (a test's, Copy's, a
-// mouse selection's) stays its words alone. TIME_UNDER: on a line of its own under the bubble.
-const TIME = 'after:text-[10px] after:leading-none after:text-(--color-text-dim) after:content-[attr(data-time)]';
+// mouse selection's) stays its words alone. After it, in the same letters, what an interrupt did to the message
+// (its data-mark: cutMark). TIME_UNDER: on a line of its own under the bubble.
+const TIME = 'after:text-[10px] after:leading-none after:text-(--color-text-dim) after:content-[attr(data-time)_attr(data-mark)]';
 const TIME_UNDER = `${TIME} after:mt-1 after:block`;
 
 // the prose: renderMarkdown's escaped HTML in Mantine's Typography (style.css's .chat-md tunes it for chat)
 const Markdown = ({ className = '', text }: { className?: string; text: string }) => (
   <Typography className={`chat-md wrap-anywhere ${className}`} dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />
 );
+
+// A message an interrupt cut short says so where its time is, as quietly as its time (TIME): "08:53 · interrupted",
+// the reply's "· cut off"; the word alone where no time shows (a pane's chat). Its bubble is a shade lighter, no more:
+// the chat reads on past it.
+const CUT = 'opacity-80';
+const cutMark = (word: string, time?: string): string => (time ? ` · ${word}` : word);
 
 // a subagent's turn: dimmed, a dashed rule on its left, its tag on top
 const SIDECHAIN = 'chat-sidechain border-l-2 border-(--color-border) pl-2 opacity-85 [--tw-border-style:dashed]'; // the left edge only: no preflight, so border-dashed would dash every side
@@ -87,20 +96,24 @@ const Card = ({ className, edge, children }: { className: string; edge: string; 
 );
 const ToolName = ({ children }: { children: string }) => <Text span className="chat-tool-name" ff="monospace" fz={12} fw={650} c="working">{children}</Text>;
 
-/** One item: a user turn (its notices, its bubble, its images), the assistant's words (on a Home, a
+/** One item: a user turn (its notices, its bubble, its images; Claude Code's own where a turn was interrupted: a dim
+ *  "interrupted", unless the message over it says so; `cut`: what an interrupt did to this item), the assistant's words (on a Home, a
  *  bubble too), a thinking block, a tool call (a question, a to-do list) or its result. */
-export const ChatItem = memo(function ChatItem({ item, home = false, today }: { item: TimelineItem; home?: boolean; today: number }) {
+export const ChatItem = memo(function ChatItem({ item, home = false, today, cut }: { item: TimelineItem; home?: boolean; today: number; cut?: Cut }) {
   const sub = item.sidechain ? SIDECHAIN : ''; // after a space: Tailwind never finds a class written right before ${…}
   const tag = item.sidechain ? <SubTag /> : null;
   const time = home && item.ts !== null ? chatTime(item.ts, today) : undefined;
   switch (item.kind) {
     case 'user': {
+      // interrupted: its mark after its time, under its last part (its images, else its words)
+      const sent = cut === 'sent';
+      const mark = sent ? cutMark('interrupted', time) : undefined;
       // the images sent with it: under its words, or alone (the bridge sends only data: URLs)
       const images = item.images?.length ? (
-        <Group className={`chat-item chat-user chat-images max-w-[88%] self-end ${sub} ${time ? `${TIME} after:basis-full after:text-right` : ''}`}
-          gap={6} justify="flex-end" data-time={time}>
+        <Group className={`chat-item chat-user chat-images max-w-[88%] self-end ${sub} ${time || sent ? `${TIME} after:basis-full after:text-right` : ''}`}
+          gap={6} justify="flex-end" data-time={time} data-cut={sent ? cut : undefined} data-mark={mark}>
           {item.images.map((src, i) => (
-            <UnstyledButton key={i} className="chat-image-open max-w-full" aria-label="View image" onClick={() => previewImage(src, 'image')}>
+            <UnstyledButton key={i} className={`chat-image-open max-w-full ${sent ? CUT : ''}`} aria-label="View image" onClick={() => previewImage(src, 'image')}>
               <Image className="chat-image" src={src} alt="image" mah={160} maw="100%" w="auto" fit="contain" radius={10} />
             </UnstyledButton>
           ))}
@@ -108,14 +121,23 @@ export const ChatItem = memo(function ChatItem({ item, home = false, today }: { 
       ) : null;
       if (images && !item.text.trim()) return images;
       const { text } = item;
-      const own = images ? undefined : time; // the user's turn: its time under its images, else under its words
+      // where a turn was interrupted: a dim line, as the bridge's notices are; none under a message that says so itself
+      if (isInterrupt(item)) {
+        return cut === 'mark' ? null : (
+          <Text component="div" className={`chat-item self-center ${sub} ${time ? `${TIME} after:ml-1.5` : ''}`} fz={12} c="dimmed" ta="center"
+            data-interrupted="" data-time={time}>interrupted</Text>
+        );
+      }
+      // the user's turn: its time (and its mark) under its images, else under its words
+      const [own, ownMark] = images ? [] : [time, mark];
       const bubble = (t: string): ReactNode => {
         const q = parseQuote(t); // a reply: what it quotes on top, then its words
         const words = q ? q.body : t;
         return (
-          <Repliable className={`chat-item chat-user max-w-[88%] self-end ${sub} ${own ? `${TIME_UNDER} after:text-right` : ''}`} of="me" text={words} time={own}>
+          <Repliable className={`chat-item chat-user max-w-[88%] self-end ${sub} ${own || ownMark ? `${TIME_UNDER} after:text-right` : ''}`} of="me" text={words}
+            time={own} cut={ownMark ? cut : undefined} mark={ownMark}>
             {tag}
-            <Paper className="chat-bubble rounded-[14px_14px_4px_14px]" bg="accent" c="white" px={12} py={8}>
+            <Paper className={`chat-bubble rounded-[14px_14px_4px_14px] ${sent ? CUT : ''}`} bg="accent" c="white" px={12} py={8}>
               {q && <QuoteRef q={q} />}
               {words ? <Markdown text={words} /> : null}
             </Paper>
@@ -133,14 +155,23 @@ export const ChatItem = memo(function ChatItem({ item, home = false, today }: { 
       ));
       return <>{notices(before)}{body ? bubble(body) : null}{notices(after)}{images}</>;
     }
-    case 'assistant':
+    case 'assistant': {
+      // the last it said before an interrupt: "cut off" after its time
+      const cutOff = cut === 'reply';
+      const mark = cutOff ? cutMark('cut off', time) : undefined;
       // a Home's replies are left bubbles, opposite the user's
       return home ? (
-        <Repliable className={`chat-item chat-assistant max-w-[92%] self-start ${sub} ${time ? TIME_UNDER : ''}`} of="you" text={item.text} time={time}>
+        <Repliable className={`chat-item chat-assistant max-w-[92%] self-start ${sub} ${time || cutOff ? TIME_UNDER : ''}`} of="you" text={item.text}
+          time={time} cut={cutOff ? cut : undefined} mark={mark}>
           {tag}
-          <Paper className="rounded-[14px_14px_14px_4px]" withBorder bg="dark.7" px={12} py={8}><Markdown text={item.text} /></Paper>
+          <Paper className={`rounded-[14px_14px_14px_4px] ${cutOff ? CUT : ''}`} withBorder bg="dark.7" px={12} py={8}><Markdown text={item.text} /></Paper>
         </Repliable>
-      ) : <div className={`chat-item chat-assistant self-stretch ${sub}`}>{tag}<Markdown text={item.text} /></div>;
+      ) : (
+        <div className={`chat-item chat-assistant self-stretch ${sub} ${cutOff ? TIME_UNDER : ''}`} data-cut={cutOff ? cut : undefined} data-mark={mark}>
+          {tag}<Markdown className={cutOff ? CUT : ''} text={item.text} />
+        </div>
+      );
+    }
     case 'thinking':
       return (
         <div className={`chat-item chat-thinking-wrap ${sub}`}>
@@ -199,11 +230,13 @@ const REPLY_ICON = (
  *  text while shown), on a phone there for a screen reader only. On a link or a button, or with its text
  *  selected, the browser's own menu instead. A phone's long press is the OS's: it selects words, with the OS's
  *  handles and Copy (Menu.ContextMenu would take it: no selection, no callout); a mouse selects as anywhere.
- *  Its data-quote is that quote line: a reply's QuoteRef finds it by it. */
-function Repliable({ className, of, text, time, children }: { className: string; of: Exclude<QuoteOf, 'todo' | 'agent'>; text: string; time?: string; children: ReactNode }) {
+ *  Its data-quote is that quote line: a reply's QuoteRef finds it by it. `cut` and `mark`: what an interrupt did to it, and
+ *  the words for it after its time (its data-cut and data-mark). */
+function Repliable({ className, of, text, time, cut, mark, children }:
+  { className: string; of: Exclude<QuoteOf, 'todo' | 'agent'>; text: string; time?: string; cut?: Cut; mark?: string; children: ReactNode }) {
   const reply = useContext(ReplyTo);
   const [native, setNative] = useState(false);
-  if (!reply || !text.trim()) return <div className={className} data-time={time}>{children}</div>;
+  if (!reply || !text.trim()) return <div className={className} data-time={time} data-cut={cut} data-mark={mark}>{children}</div>;
   const quote = quoteLine(of, text); // a notice's too: an earlier reply to one still finds it
   const canReply = of !== 'notice'; // the bridge's line: Copy only
   const touch = !matchMedia(DESKTOP_QUERY).matches; // a phone or a tablet (composer-keys.ts): its long press stays the OS's
@@ -218,7 +251,7 @@ function Repliable({ className, of, text, time, children }: { className: string;
   };
   const msg = (
     <div className={`group/msg relative rounded-[14px] pointer-fine:select-text! data-flash:outline-2 data-flash:outline-offset-2 data-flash:outline-(--color-accent) ${className}`}
-      data-quote={quote} data-time={time} onTouchStart={press} onMouseDown={press}>
+      data-quote={quote} data-time={time} data-cut={cut} data-mark={mark} onTouchStart={press} onMouseDown={press}>
       {children}
       {canReply && <ActionIcon className="chat-reply absolute top-1 right-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 focus-visible:outline-current pointer-coarse:sr-only"
         variant="default" size={28} aria-label="Reply" onClick={() => reply(quote)}>{REPLY_ICON}</ActionIcon>}
