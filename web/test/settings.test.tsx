@@ -123,6 +123,29 @@ describe('Settings', () => {
       await unmount();
     });
 
+    it('Escape with the restart\'s confirm up closes that alone: the sheet\'s own Escape waits for no dialog over it', async () => {
+      const { SettingsSheet } = await import('../src/ui/SettingsSheet.tsx');
+      setAppState(withStale(['pr_watch']));
+      location.hash = '#/settings';
+      const settle = () => act(() => new Promise<void>((r) => { setTimeout(r, 0); })); // happy-dom's hashchange, on a timer
+      await settle();
+      const { container, unmount } = await render(<><SettingsSheet open><Settings onSignedOut={() => {}} /></SettingsSheet><Modals /></>);
+      try {
+        const escape = () => fire(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+        await fire(() => container.querySelector<HTMLElement>('#btn-restart-bridge')!.click());
+        assert.ok(document.querySelector('#cf-ok'));
+        await escape();
+        await settle();
+        assert.equal(document.querySelector('#cf-ok'), null, 'the confirm closes');
+        assert.equal(location.hash, '#/settings', 'Settings stays');
+        await escape();
+        await settle();
+        assert.notEqual(location.hash, '#/settings', 'then Escape is the sheet\'s: it leaves Settings');
+      } finally {
+        await unmount();
+      }
+    });
+
     it('a restart says which Home it cuts short, and a refusal says why', async () => {
       setAppState(withStale(['notify_url'], (s) => { s.orchestrators[0].headless.status = 'working'; }));
       const { container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>);

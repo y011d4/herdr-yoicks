@@ -73,8 +73,9 @@ export function useConfig(state: AppState | null) {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
   // the reads begun (only the last one's answer is shown), whether a PATCH is out (a read begun before it lets nothing
-  // go), whether a save's file is still to be read (`owed`), and whether there is still a place to show anything in
-  const at = useRef({ reads: 0, patching: false, owed: false, alive: true });
+  // go), whether a save's file is still to be read (`owed`), the read whose answer is shown and that answer, and
+  // whether there is still a place to show anything in
+  const at = useRef({ reads: 0, patching: false, owed: false, alive: true, shown: 0, config: null as ConfigResponse | null });
   useEffect(() => { at.current.alive = true; return () => { at.current.alive = false; }; }, []);
   const read = async (): Promise<ConfigResponse | null> => {
     const n = ++at.current.reads;
@@ -83,6 +84,8 @@ export function useConfig(state: AppState | null) {
       const c = await apiGet<ConfigResponse>('/api/config');
       if (last()) {
         at.current.owed = false;
+        at.current.shown = n;
+        at.current.config = c;
         setConfig(c);
         setError('');
         if (!at.current.patching) setBusy(false);
@@ -119,7 +122,9 @@ export function useConfig(state: AppState | null) {
     }
     at.current.patching = false;
     at.current.owed = true;
-    return { failed: '', conflict, config: await read() }; // busy until that read (or a later one) lands
+    const before = at.current.reads; // a read begun after this one is of the file as saved, too
+    const own = await read(); // busy until that read (or a later one) lands
+    return { failed: '', conflict, config: own ?? (at.current.shown > before ? at.current.config : null) };
   };
   return { config, error, busy, save };
 }

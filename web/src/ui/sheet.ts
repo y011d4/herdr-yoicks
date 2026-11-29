@@ -4,8 +4,25 @@
  * for another screen closes it. A Home's Rules (ui/Rules.tsx) and its settings (ui/HomeSettings.tsx) are such
  * sheets, one registry each.
  */
+import { useEffect } from 'react';
 import { back } from '../nav.ts';
 import { focused } from './Modals.tsx';
+
+/** A sheet's own Escape, in place of its Modal's (closeOnEscape off). Mantine's modals each close on any Escape outside
+ *  a shared stack, so a sheet would close with the confirm over it (Take out, Restart the bridge…), and what was typed
+ *  in it would go with it. `close` (null: the sheet isn't on show) runs only with no dialog of Modals.tsx's open, as
+ *  the agent drawer's does. */
+export function useSheetEscape(close: (() => void) | null): void {
+  useEffect(() => {
+    if (!close) return;
+    const onKey = (e: KeyboardEvent): void => {
+      if (e.key === 'Escape' && !e.isComposing && !document.querySelector('[data-modal-backdrop]')) close();
+    };
+    // capture, as Mantine's: before a layer over it closes on the same key
+    addEventListener('keydown', onKey, true);
+    return () => removeEventListener('keydown', onKey, true);
+  }, [close]);
+}
 
 /** The sheet on show: what it is of (a Home's name), its history entry's mark, and what had the focus (it gets it back). */
 export interface OpenSheet { name: string; mark: number; opener: HTMLElement | null }

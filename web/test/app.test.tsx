@@ -403,6 +403,22 @@ describe('App', () => {
     assert.ok(!$('.agent-drawer #screen-pane'));
   });
 
+  it('on a PC, Escape with the sheet for one more Home over the drawer (the rail’s +) closes the sheet alone', async () => {
+    await setWide(true);
+    await go(BASE);
+    await go('#/pane/p1');
+    await click($('#sidebar #btn-home-add'));
+    assert.ok($('#modal-root .home-sheet') && $('.agent-drawer #screen-pane'), 'the sheet, over the drawer');
+    const esc = (): Promise<void> => act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await esc();
+    await settle();
+    assert.ok(!$('#modal-root .home-sheet') && $('.agent-drawer #screen-pane') && location.hash === '#/pane/p1', 'only the sheet closed');
+    await esc();
+    await settle();
+    assert.equal(location.hash, BASE, 'the next Escape closes the drawer');
+    await setWide(false);
+  });
+
   it('an Escape from ⋮ right after its menu opens closes the menu, not the drawer; the next one closes the drawer', async () => {
     await go(BASE);
     await go('#/pane/p1');

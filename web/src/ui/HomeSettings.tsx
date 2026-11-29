@@ -21,7 +21,7 @@ import { ConfigStale, useConfig, type SaveResult } from './Config.tsx';
 import { orchestratorLabel } from './Dashboard.tsx';
 import { confirmModal } from './Modals.tsx';
 import { Section } from './Settings.tsx';
-import { historySheet } from './sheet.ts';
+import { historySheet, useSheetEscape } from './sheet.ts';
 
 const sheet = historySheet('homeSheet');
 const NEW = '+'; // the sheet for one more Home: no Home's name (they are letters, digits, - and _)
@@ -109,8 +109,9 @@ function Sheet({ first }: { first: string }) {
   const [name, setName] = useState(first); // a Home added here is the one the sheet shows from then on
   const o = state?.orchestrators?.find((x) => x.name === name); // none yet for a Home just added: the bridge hasn't taken it up
   const title = name === NEW ? 'Add a Home' : `Home settings · ${o ? orchestratorLabel(o) : name}`;
+  useSheetEscape(closeHomeSettings); // its own: not with a confirm over it, which would take what was typed along
   return (
-    <Modal opened onClose={closeHomeSettings} title={title} fullScreen={!wide} centered size={560} lockScroll={false}
+    <Modal opened onClose={closeHomeSettings} closeOnEscape={false} title={title} fullScreen={!wide} centered size={560} lockScroll={false}
       transitionProps={{ transition: wide ? 'fade' : 'slide-up', duration: 200 }}
       closeButtonProps={{ 'aria-label': 'Close', id: 'btn-home-settings-close' }}
       classNames={{ content: 'settings-sheet home-sheet flex flex-col overflow-hidden', header: 'settings-sheet-head', title: 'settings-sheet-title',
@@ -129,10 +130,12 @@ function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: string)
   // under it (an edit at the PC, another device's) makes them a conflict, not a loss
   const [base, setBase] = useState<ConfigResponse | null>(null);
   const [saved, setSaved] = useState(false); // said in the sheet, as its Rules' save is
-  const refill = useRef(false); // a save went through but its read didn't: the next file read is the form's
+  // a save went through but the file as saved isn't read yet: the next read is the form's, and until then nothing is
+  // said about what the file has (a Home just added isn't "gone")
+  const [refill, setRefill] = useState(false);
   useEffect(() => {
-    if (!config || (base && !refill.current)) return;
-    refill.current = false;
+    if (!config || (base && !refill)) return;
+    setRefill(false);
     setBase(config);
   }, [config]);
 
@@ -148,7 +151,7 @@ function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: string)
   /** After a save of this sheet's: the fields are filled again from the file as it is now. Why it failed, or ''. */
   const done = (r: SaveResult): string => {
     if (r.failed) return r.failed;
-    if (r.config) setBase(r.config); else refill.current = true;
+    if (r.config) setBase(r.config); else setRefill(true);
     setSaved(!r.conflict);
     return '';
   };
@@ -189,6 +192,8 @@ function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: string)
               </Group>
             </>)} />
         </Section>
+      ) : refill ? (
+        <Text {...note} mb={16} id="home-settings-reading">Saved. Reading config.json again…</Text>
       ) : (
         <Text {...note} mb={16} id="home-settings-gone">{`${name} is no longer in config.json: it leaves the app when the bridge restarts. Its directory, its rules and its to-do list stay on disk.`}</Text>
       )}

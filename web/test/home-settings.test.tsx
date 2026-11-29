@@ -9,7 +9,7 @@ import { act } from 'react';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState } from '../src/store.ts';
 import type { AppState } from '../src/types.ts';
-import { addHome, HomeSettingsSheet, openHomeSettings } from '../src/ui/HomeSettings.tsx';
+import { addHome, HomeSettingsSheet, homeSettingsOpen, openHomeSettings } from '../src/ui/HomeSettings.tsx';
 import { Modals } from '../src/ui/Modals.tsx';
 import { config as recorded, state as recordedState } from './contract.gen.ts';
 import { fire, render } from './render.ts';
@@ -208,6 +208,25 @@ describe('a Home\'s settings', () => {
     assert.ok(button('home-remove').disabled, 'the only Home stays');
   });
 
+  it('Escape closes it, but not with a confirm over it: that one closes alone, and what was typed stays', async () => {
+    const escape = () => fire(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    await open('work', withStale(['orchestrators']));
+    await type(field('label'), 'Typed');
+    for (const ask of [() => act1('home-remove'), () => fire(() => $('#btn-restart-bridge').click())]) {
+      await ask();
+      assert.ok(document.querySelector('#cf-ok'), 'the confirm is up');
+      await escape();
+      assert.equal(document.querySelector('#cf-ok'), null, 'the confirm is gone');
+      assert.equal(homeSettingsOpen(), 'work', 'the sheet stays');
+      assert.equal(field('label').value, 'Typed');
+    }
+    assert.equal(patches().length + reqs.filter((q) => q.method === 'POST').length, 0, 'nothing was confirmed');
+    await fire(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, isComposing: true })); });
+    assert.equal(homeSettingsOpen(), 'work', 'an IME’s own Escape is not it');
+    await escape();
+    assert.equal(homeSettingsOpen(), null, 'with nothing over it, Escape is the sheet’s');
+  });
+
   it('has the banner for what the bridge hasn\'t taken up, with its restart', async () => {
     await open('work', withStale(['orchestrators']));
     assert.match($('#config-stale').textContent!, /^config\.json changed: the Homes\. The bridge takes it up when it restarts\./);
@@ -252,6 +271,43 @@ describe('one more Home', () => {
     assert.equal(field('name'), null);
     assert.deepEqual([field('claude').value, field('place').textContent, button('home-save').textContent], ['~/.config/claude/side', '3 of 3 in the list of Homes', 'Save']);
     assert.equal(field('saved').textContent, 'Saved.');
+  });
+
+  it('added, but the file as saved couldn’t be read yet: it says so, not that the Home is gone, until the read lands', async () => {
+    await open(null);
+    await type(field('name'), 'side');
+    await act1('home-save');
+    await answer('PATCH /api/config', saved);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 502);
+    assert.equal(title(), 'Home settings · side');
+    assert.equal($('#home-settings-reading').textContent, 'Saved. Reading config.json again…');
+    assert.ok(!container.querySelector('#home-settings-gone') && !container.querySelector('[data-home-editor]'));
+    await act(async () => { vi.advanceTimersByTime(1500); });
+    await answer('GET /api/config', { ...recorded, rev: 'r2', orchestrators: [...recorded.orchestrators, { name: 'side', label: 'side', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '' }] });
+    vi.useRealTimers();
+    assert.ok(!container.querySelector('#home-settings-reading') && $('[data-home-editor]').dataset.homeEditor === 'side');
+    assert.equal(field('place').textContent, '3 of 3 in the list of Homes');
+  });
+
+  it('a save whose own read failed after a newer one had landed goes on from that one: no save over the old rev', async () => {
+    await open('work');
+    await type(field('label'), 'W');
+    await act1('home-save');
+    await answer('PATCH /api/config', saved);
+    await fire(() => setAppState(withStale(['orchestrators']))); // the State moves on while the save's read is out: one more read
+    const [own, newer] = reqs.filter((q) => !q.answered);
+    assert.ok(own && newer, 'two reads out');
+    const after = { ...recorded, rev: 'r2', orchestrators: recorded.orchestrators.map((o) => (o.name === 'work' ? { ...o, label: 'W' } : o)) };
+    newer.answered = true;
+    await act(async () => { newer.answer(200, after); for (let i = 0; i < 20; i++) await Promise.resolve(); });
+    own.answered = true;
+    await act(async () => { own.answer(502, { error: { code: 'error', message: 'down' } }); for (let i = 0; i < 20; i++) await Promise.resolve(); });
+    assert.ok(!button('home-save').disabled && field('saved'), 'saved, and free');
+    await act1('home-save');
+    assert.equal(patches()[1].baseRev, 'r2', 'on from the file as saved');
+    await answer('PATCH /api/config', { ...saved, rev: 'r3' });
+    await answer('GET /api/config', { ...after, rev: 'r3' });
   });
 
   it('a name taken on the PC meanwhile is a conflict: still the sheet for one more', async () => {

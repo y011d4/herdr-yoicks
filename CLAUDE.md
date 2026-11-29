@@ -153,7 +153,10 @@ All in `internal/bridge/` (one package):
   new one's name, which then stays; Move earlier/later, which save the fields too; Take out of config… after a confirm,
   off while it runs or is the only one), with the same banner, since the bridge reads its Homes at its start. Its saves
   go over the file its fields were filled from (`base`), not the latest read, so a file read in under it meanwhile is a
-  conflict; after each the fields are filled again from the file as read. One more Home is the same sheet with a name
+  conflict; after each the fields are filled again from the file as read (not read yet, it says so: a Home just added
+  isn't "gone"). Escape is the sheet's own, and Settings' (`sheet.ts`'s `useSheetEscape`, their Modals' `closeOnEscape`
+  off): only with no confirm over it, which would else take the sheet and what was typed along, as the agent drawer's
+  (whose `otherLayer` counts this sheet, the one a PC's rail can open over a drawer). One more Home is the same sheet with a name
   to give (`addHome`): `+ Add a Home` after the rail's Homes, `+` after a phone's switcher's, and on a phone with one
   Home, so no switcher, Add a Home… in its ⋮),
   Token,
