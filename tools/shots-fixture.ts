@@ -297,19 +297,21 @@ export const scenes: Scene[] = [
     { name: 'home-menu', el: `${q('#hm-rules')}?.closest('[data-menu-dropdown]')`, sizes: ['phone'] }, // the same menu on a PC
   ] },
   // its Rules sheet, from that menu (the ready check opens the menu, then taps Rules…, until local.md is in the editor)
+  // (its two files are two tabs: the user's local.md, on show, with Edit / Preview and Save inside it)
   { name: 'home-rules', hash: '#/home/personal', ready: `${items('')} && (${RULES_OPEN})`, parts: [
-    { name: 'rules-bar', el: `${q('#rules-tabs')}?.parentElement` },
+    { name: 'rules-files', el: q('#rules-files [role=tablist]') },
+    { name: 'rules-bar', el: `${q('#rules-view')}?.parentElement` },
     { name: 'rules-stale', el: q('#rules-stale') },
     { name: 'rules-note', el: q('#rules-note') },
   ] },
-  // …its preview, and the bundled rules (the ready check picks the tab once the editor has the text)
+  // …its preview, and the other file, the bundled rules (the ready check picks the tab once the editor has the text)
   { name: 'home-rules-preview', hash: '#/home/personal', ready: `${items('')} && (${RULES_OPEN}) && (!!document.querySelector('#rules-preview')
-    || void document.querySelector('#rules-tabs input[value=preview]')?.click())`, screen: false, parts: [
+    || void document.querySelector('#rules-view input[value=preview]')?.click())`, screen: false, parts: [
     { name: 'rules-preview', el: q('#rules-preview'), sizes: ['phone'] },
   ] },
   { name: 'home-rules-builtin', hash: '#/home/personal', ready: `${items('')} && (${RULES_OPEN}) && (!!document.querySelector('#rules-builtin')
-    || void document.querySelector('#rules-tabs input[value=builtin]')?.click())`, screen: false, parts: [
-    { name: 'rules-builtin', el: q('#rules-builtin'), sizes: ['pc'] },
+    || void document.querySelector('#rules-files-tab-builtin')?.click())`, screen: false, parts: [
+    { name: 'rules-builtin', el: q('.rules-sheet') }, // the whole sheet: the other tab picked, nothing to edit or save in it
   ] },
   { name: 'home-stopped', hash: '#/home/side', ready: "!!document.querySelector('#screen-home-stopped')", screen: false, parts: [
     { name: 'home-status-stopped', el: q('#home-status'), sizes: ['phone'] },
