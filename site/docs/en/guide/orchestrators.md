@@ -31,7 +31,8 @@ session, with the same account.
 An orchestrator drives its workers only through its yoicks tools, which touch nothing outside
 its own Claude account. The account is an agent process's `CLAUDE_CONFIG_DIR` (default
 `~/.claude`). Anything whose account differs, or can't be told, is hidden or refused. The tools are
-the same as [the `yoicks` commands](../reference/cli), plus `todo` for its to-do list.
+[the `yoicks` commands](../reference/cli) but `agent wait` (a `[yoicks]` message wakes it when a worker it prompted
+finishes or stops for an answer), plus `todo` for its to-do list.
 
 The bridge gives it those tools and AskUserQuestion on its command line, and nothing else: no shell, no herdr CLI,
 no file tools. Any other permission is denied without asking, and its directory's settings can't add one. Workers

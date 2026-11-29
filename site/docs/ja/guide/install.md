@@ -44,6 +44,9 @@ herdr plugin action invoke y011d4.yoicks.start
 
 Home は何もしなくてかまいません。ブリッジの再起動で、動いていたものはセッションを再開し、再開した
 セッションは新しい rules を読みます。
+まだ herdr のペインで動いていた Home (どの Home もブリッジの `claude -p` として動くようになる前の版のもの) は、
+終わらせる (そのペインで `/exit`) までそこで動き続けます。ディレクトリでエージェントが動いている間は **Start** が断り、
+終わらせたあとは新しいセッションで起動します。
 
 ## 前の版に戻す {#rolling-back}
 
@@ -56,7 +59,8 @@ herdr plugin install y011d4/herdr-yoicks --ref v<前の版>
 herdr plugin action invoke y011d4.yoicks.start
 ```
 
-どの Home もブリッジの `claude -p` として動くようになる前の版では、Home は herdr のペインで動き、Home の **Start** で開きます。
+前の版はエントリの `"mode"` を読みます。そこでは Home は herdr のペインで動き、Home の **Start** で開きますが、
+エントリに `"mode": "headless"` があればそうなりません (ヘッドレスの Home より前の版では、どの Home もペインで動きます)。
 
 link したチェックアウト ([開発](../development) を参照) は、代わりに `sh scripts/redeploy.sh <commit>` で戻します。
 

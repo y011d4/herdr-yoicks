@@ -2,7 +2,8 @@
 
 Every Home's orchestrator runs as the bridge's own `claude -p`, never as an agent in a herdr pane, and only on
 your Claude subscription: the bridge refuses API-key billing. **Start** on its Home starts it, resuming its
-session; then it runs until **Stop**, a bridge restart resumes it, and a crash restarts it. Its Home is its
+session; then it runs until **Stop**, a bridge restart resumes it, and a crash restarts it (after a fourth within
+ten minutes it stays stopped, with a warning, until **Start** again). Its Home is its
 chat: messages go out also while it works, ■ on the
 "doing now" line interrupts it, its questions get an answer panel, and its status bar (on a PC its top bar) shows its
 usage (`5h · 7d · fable · ctx`; fable only while it runs on Fable; a tap on it lists when each limit resets: the time left and the clock time; the limits stay across a bridge restart and a Clear until each resets), the model it runs on (a pick from
