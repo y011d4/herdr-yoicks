@@ -298,6 +298,7 @@ type headlessRunner struct {
 	lastEvent    time.Time
 	pending      *hlPending          // the question waiting for the user
 	deferred     []HeadlessPending   // the ones put off: its turn went on, their answer comes as a message (Defer)
+	answering    map[string]bool     // those of them whose answer is being written (answerDeferred)
 	asks         map[string]bool     // AskUserQuestion tool_use ids: did each reach approve?
 	served       map[string]bool     // the tool_use ids of the tool calls that reached the bridge, until their result
 	watches      map[string]*hlWatch // by pane
@@ -354,7 +355,7 @@ func newHeadlessRunner(def OrchestratorDef, stateDir, rules string) *headlessRun
 		clock:         realClock{},
 		restartDelays: []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second},
 		crashWindow:   10 * time.Minute, interruptWait: 2 * time.Second, silence: 3 * time.Minute,
-		alerted: map[string]bool{}, acks: map[string]chan string{}, switches: map[string]string{}, asks: map[string]bool{}, served: map[string]bool{},
+		alerted: map[string]bool{}, acks: map[string]chan string{}, switches: map[string]string{}, asks: map[string]bool{}, served: map[string]bool{}, answering: map[string]bool{},
 		watches: map[string]*hlWatch{}}
 	r.model.Status = "stopped"
 	var saved headlessState

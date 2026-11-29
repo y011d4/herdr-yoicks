@@ -129,7 +129,7 @@ type Asked = { id: string; questions: AskQuestion[] };
 type Keep = (text: string, focus?: boolean) => void;
 
 /** Orchestrator `name`'s questions, above its composer: the ones put off (the State's headless.deferred), oldest first, then
- *  the open one (headless.pending). Put off, the open one becomes the last of the others: its panel (its key) stays as it is. */
+ *  the open one (headless.pending). Put off, the open one becomes the last of the others: its panel (its key, its place) stays as it is. */
 export function HeadlessQuestions({ name, pending, deferred, keep }: { name: string; pending: Asked | null; deferred: Asked[]; keep: Keep }) {
   const all = [...deferred, ...(pending ? [pending] : [])];
   const ids = all.map((q) => q.id).join(' ');
@@ -137,7 +137,14 @@ export function HeadlessQuestions({ name, pending, deferred, keep }: { name: str
     const mine = folded.get(name);
     for (const id of mine?.keys() ?? []) if (!all.some((q) => q.id === id)) mine!.delete(id);
   }, [name, ids]);
-  return all.map((q) => <HeadlessPrompt key={q.id} name={name} pending={q} deferred={q !== pending} behind={q !== pending && !!pending} keep={keep} />);
+  if (!all.length) return null;
+  // One box for them all, no taller than 60% of what the screen shows: however many wait, the composer and some of the chat stay
+  // in view. It scrolls from its end (column-reverse: the open one is first in the DOM, last on screen), the oldest out of view first.
+  return (
+    <div className="flex shrink-0 flex-col-reverse overflow-y-auto max-h-[calc(var(--app-height,100dvh)*0.6)]" data-questions="">
+      {[...all].reverse().map((q) => <HeadlessPrompt key={q.id} name={name} pending={q} deferred={q !== pending} behind={q !== pending && !!pending} keep={keep} />)}
+    </div>
+  );
 }
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
@@ -200,10 +207,18 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     folded.set(name, (folded.get(name) ?? new Map()).set(pending.id, on));
     setSmall(on);
   };
-  // put off with its Chat about this open: what was written there goes to the composer, free again, and the focus with it
+  const off = useRef(deferred); // put off by now: a send's tail reads it
+  off.current = deferred;
+  // Put off: its Chat about this goes (the composer is free again). What was written there and not sent goes to the composer,
+  // the focus with it. A message on its way goes as any other (the bridge leaves the question as it is): the panel, which
+  // waited for the question to go, takes taps again.
   useEffect(() => {
-    if (!deferred || !chatting) return;
-    if (about.trim()) keep(about.trim(), true);
+    if (!deferred) return;
+    if (chatting && !chatSent.current && about.trim()) keep(about.trim(), true);
+    if (chatSent.current) {
+      busy.current = false;
+      setSending(false);
+    }
     setAbout('');
     setChatting(false);
   }, [deferred]);
@@ -231,11 +246,13 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     } catch (err) {
       busy.current = false;
       setSending(false);
-      setStep(0);
-      setAnswers({});
-      setPicked([]);
-      setTyping(false);
-      setOwn('');
+      if ((err as { code?: string }).code === 'stale_question') { // gone; any other refusal (one put off behind an open question, say) keeps the answers, to send again
+        setStep(0);
+        setAnswers({});
+        setPicked([]);
+        setTyping(false);
+        setOwn('');
+      }
       failed(err, what);
     }
   }
@@ -283,7 +300,7 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     } catch (err) {
       busy.current = chatSent.current = false;
       setSending(false);
-      if (gone.current) keep(text); // the question (or the Home) went meanwhile: no field left to keep it
+      if (gone.current || off.current) keep(text); // the question (or the Home) went meanwhile, or was put off: no field left to keep it
       showToast('Send failed', (err as Error).message);
     }
   }

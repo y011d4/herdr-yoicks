@@ -396,17 +396,23 @@ describe("a headless orchestrator's Home", () => {
     await type(later().querySelector<HTMLTextAreaElement>('textarea')!, 'XL');
     await fire(() => later().querySelector<HTMLElement>('[data-action="question-next"]')!.click());
     assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'XL' } }]);
-    // refused (another question came first: the bridge would leave it behind that one): it stays, to answer again
+    // refused (another question came first: the bridge would leave it behind that one): it stays as it is, to send again
     await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'question_pending', message: 'a question waits for its answer' } }, 409);
     assert.deepEqual(getToasts().map((t) => [t.title, t.body]), [['Answer failed', 'a question waits for its answer']]);
+    assert.match(later().querySelector('.chat-prompt-head')!.textContent!, /Later · Size \(2\/2\)/, 'where it was');
+    assert.equal(later().querySelector<HTMLTextAreaElement>('textarea')!.value, 'XL', 'what was typed kept');
+    await fire(() => later().querySelector<HTMLElement>('[data-action="question-next"]')!.click());
+    assert.deepEqual(posts('answer')[1], { id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'XL' } }, 'sent again as it was');
+    await answer('POST /api/orchestrators/pilot/answer', { error: { code: 'question_pending', message: 'a question waits for its answer' } }, 409);
+    clearToasts();
     // Dismiss asks first: it can't be taken back (and stands where Chat about this did, were the question put off under the finger)
     await fire(() => later().querySelector<HTMLElement>('[data-action="question-dismiss"]')!.click());
     assert.match(document.body.textContent!, /Dismiss this question\?/);
     await fire(() => document.querySelector<HTMLElement>('#cf-cancel')!.click());
-    assert.equal(posts('answer').length, 1, 'cancelled: nothing sent');
+    assert.equal(posts('answer').length, 2, 'cancelled: nothing sent');
     await fire(() => later().querySelector<HTMLElement>('[data-action="question-dismiss"]')!.click());
     await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
-    assert.deepEqual(posts('answer').slice(1), [{ id: '1a2b3c4d', dismiss: true }]);
+    assert.deepEqual(posts('answer').slice(2), [{ id: '1a2b3c4d', dismiss: true }]);
     await answer('POST /api/orchestrators/pilot/answer', { ok: true });
     await fire(() => setAppState(withPilot(idle)));
     assert.ok(container.querySelector('[data-deferred]') === null, 'the State takes it away');
@@ -431,12 +437,36 @@ describe("a headless orchestrator's Home", () => {
     assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'cherry', 'Size?': 'L' } }], 'the answer so far, with the rest');
   });
 
+  it("leaves a message about the question that is on its way as it is put off: not copied to the composer, the panel free again; failing then, it is kept", async () => {
+    await home(withPilot());
+    await fire(() => $('#headless-prompt-chat').click());
+    await type($<HTMLTextAreaElement>('#headless-prompt-chat-text'), 'why cherry?');
+    await fire(() => $('#headless-prompt-chat-send').click());
+    await fire(() => setAppState(withPilot(putOff))); // put off before the send's answer
+    assert.equal(input().value, '', 'on its way: not a draft');
+    await answer('POST /api/orchestrators/pilot/send', { ok: true });
+    assert.deepEqual([posts('send').length, input().value], [1, '']);
+    assert.equal(laterOpts()[0].disabled, false, 'it takes taps again: the question stays');
+    await fire(() => laterOpts()[0].click());
+    assert.deepEqual(posts('answer'), [{ id: '1a2b3c4d', answers: { 'Which fruit?': 'apple' } }]);
+    await unmount();
+    await home(withPilot((p) => { p.headless!.pending!.id = 'q3'; }));
+    await fire(() => $('#headless-prompt-chat').click());
+    await type($<HTMLTextAreaElement>('#headless-prompt-chat-text'), 'and apple?');
+    await fire(() => $('#headless-prompt-chat-send').click());
+    await fire(() => setAppState(withPilot((p) => { p.headless!.pending!.id = 'q3'; putOff(p); })));
+    await answer('POST /api/orchestrators/pilot/send', { error: { code: 'write_failed', message: 'no' } }, 502);
+    assert.equal(input().value, 'and apple?', 'not sent after all: kept');
+  });
+
   it('holds a question put off as its line while another is open, and counts it on Needs you', async () => {
     const both = (p: OrchestratorView): void => {
       p.headless!.deferred = [{ id: 'old1', questions: [{ question: 'Deploy\nnow?', header: 'Deploy', multiSelect: false, options: [{ label: 'yes', description: '' }] }] }];
     };
     await home(withPilot(both));
-    assert.ok(later('old1').compareDocumentPosition($('#headless-prompt')) & Node.DOCUMENT_POSITION_FOLLOWING, 'above the open one');
+    // one box, column-reverse (it scrolls from its end): the open one first in the DOM, last on screen
+    assert.ok($('#headless-prompt').parentElement === $('[data-questions]') && later('old1').parentElement === $('[data-questions]'));
+    assert.ok($('#headless-prompt').compareDocumentPosition(later('old1')) & Node.DOCUMENT_POSITION_FOLLOWING, 'above the open one on screen');
     assert.match(later('old1').textContent!, /^⏳ Later: Deploy now\?$/);
     assert.equal(later('old1').querySelector<HTMLButtonElement>('[data-action="question-expand"]')!.disabled, true, 'the open one first');
     assert.deepEqual(opts().map((b) => b.textContent), ['1applered', '2cherry'], "the open question's options alone");

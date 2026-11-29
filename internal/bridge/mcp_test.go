@@ -333,6 +333,9 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	if got := deferredIDs(b.view(t)); !slices.Equal(got, []string{p.ID}) {
 		t.Errorf("deferred %v, want it kept", got)
 	}
+	if saved := newHeadlessRunner(OrchestratorDef{Name: b.name}, stateDir, ""); len(saved.deferred) != 1 {
+		t.Errorf("saved %+v, want it kept until its answer is written", saved.deferred)
+	}
 	b.post(t, "answer", `{"id":"`+open.ID+`","answers":{"Which fruit?":"apple"}}`)
 	b.waitStatus(t, "done")
 
@@ -365,16 +368,33 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	b.waitStdin(t, `"content":"[yoicks] deferred question dismissed by the user, no answer will come: Which fruit?"`)
 	b.waitStatus(t, "done")
 
-	// asked again, it is the open question, not kept twice; a Clear's fresh session never asked any
-	p = b.ask(t, "ask")
-	b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
-	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
-	again := b.ask(t, "ask")
-	if got := deferredIDs(b.view(t)); len(got) != 0 || again.ID == p.ID {
-		t.Errorf("asked again: deferred %v, pending %s (was %s)", got, again.ID, p.ID)
+	// asked again against its rules: the one kept stays while that is open, and is kept once when that
+	// is put off too (or interrupted); answered this time, the decision is made
+	putOff := func(what string, id string, want ...string) {
+		t.Helper()
+		b.post(t, "answer", `{"id":"`+id+`","defer":true}`)
+		v := b.waitFor(t, what, func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
+		if got := deferredIDs(v); !slices.Equal(got, want) {
+			t.Fatalf("%s: deferred %v, want %v", what, got, want)
+		}
 	}
-	b.post(t, "answer", `{"id":"`+again.ID+`","defer":true}`)
-	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
+	p = b.ask(t, "ask")
+	putOff("it put off", p.ID, p.ID)
+	again := b.ask(t, "ask")
+	if got := deferredIDs(b.view(t)); !slices.Equal(got, []string{p.ID}) || again.ID == p.ID {
+		t.Errorf("asked again: deferred %v, pending %s (the one kept: %s)", got, again.ID, p.ID)
+	}
+	putOff("put off again", again.ID, p.ID)
+	other := b.ask(t, "ask 2") // not the same questions: its own
+	putOff("another put off", other.ID, p.ID, other.ID)
+	again = b.ask(t, "ask")
+	if status, out := b.post(t, "answer", `{"id":"`+again.ID+`","answers":{"Which fruit?":"apple"}}`); status != 200 {
+		t.Fatalf("answer: %d %s", status, out)
+	}
+	if v := b.waitStatus(t, "done"); !slices.Equal(deferredIDs(v), []string{other.ID}) {
+		t.Errorf("asked again and answered: deferred %v, want only %s", deferredIDs(v), other.ID)
+	}
+	// a Clear's fresh session never asked any
 	if status, out := b.post(t, "clear", ""); status != 200 {
 		t.Fatalf("clear: %d %s", status, out)
 	}
@@ -432,6 +452,27 @@ func TestHeadlessWakeDefersAQuestion(t *testing.T) {
 		t.Fatalf("answer: %d %s", status, out)
 	}
 	b.waitStdin(t, stdinContent("> Question: Which fruit?\n\ncherry"))
+	b.waitStatus(t, "done")
+
+	// a question still on its way (in the stream, not at the permission route yet) holds them too:
+	// written now, they would sit behind it with none left here to put it off
+	b.send(t, "askhold")
+	waitUntil(t, 5*time.Second, "the question in the stream", func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return len(h.asks) == 1
+	})
+	h.notice("news 3")
+	b.clock.Advance(2 * wakeCoalesce)
+	if n := len(b.wakesWith(t, "[yoicks] news 3")); n != 0 {
+		t.Fatalf("written behind a question on its way: %d", n)
+	}
+	b.release(t)
+	p = b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
+	b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`)
+	b.waitStatus(t, "done")
+	b.clock.Advance(wakeCoalesce)
+	b.waitStdin(t, `"content":"[yoicks] news 3"`)
 	b.waitStatus(t, "done")
 }
 

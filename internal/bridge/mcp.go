@@ -22,6 +22,7 @@ import (
 	"net"
 	"net/http"
 	"path/filepath"
+	"reflect"
 	"slices"
 	"strings"
 	"sync"
@@ -468,8 +469,6 @@ func (r *headlessRunner) ask(input map[string]any, toolUseID string, epoch int) 
 		old.reply <- map[string]any{"behavior": "deny", "message": "another question came"}
 	}
 	r.pending = p
-	// one it put off and asks again: the question is open again, not kept twice
-	r.deferred = slices.DeleteFunc(r.deferred, func(d HeadlessPending) bool { return sameQuestions(d.Questions, p.questions) })
 	r.asks[toolUseID] = true
 	from := r.model.Status
 	r.model.Status = "blocked"
@@ -523,6 +522,7 @@ func (r *headlessRunner) Answer(id string, answers map[string]any, deny string) 
 		}
 		in["answers"] = answers
 		p.reply <- map[string]any{"behavior": "allow", "updatedInput": in}
+		r.undefer(p.questions)
 	}
 	r.log("question %s answered", id)
 	r.onChange()
@@ -572,8 +572,17 @@ const deferredMessage = "This question is deferred: the user hasn't answered it 
 	"Until then don't ask it again, don't assume an answer and don't wait for it: go on with whatever doesn't depend on it, " +
 	"tell the user in one line what waits on their answer, and end your turn."
 
-func sameQuestions(a, b []AskQuestion) bool {
-	return slices.EqualFunc(a, b, func(x, y AskQuestion) bool { return x.Question == y.Question })
+// undefer drops the ones put off that ask exactly questions (wording and options): asked again
+// against its rules and answered this time, that decision is made. Only then: asked again and
+// interrupted, or put off once more, the one kept stays (deferLocked keeps one).
+func (r *headlessRunner) undefer(questions []AskQuestion) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	n := len(r.deferred)
+	r.deferred = slices.DeleteFunc(r.deferred, func(d HeadlessPending) bool { return reflect.DeepEqual(d.Questions, questions) })
+	if len(r.deferred) != n {
+		r.persist()
+	}
 }
 
 // Defer puts the pending question id off (the Home's Answer later): its turn goes on without the
@@ -601,46 +610,45 @@ func (r *headlessRunner) Defer(id string) error {
 func (r *headlessRunner) deferLocked(p *hlPending) {
 	r.pending = nil
 	r.model.Status = "working"
-	r.deferred = append(r.deferred, HeadlessPending{ID: p.id, Questions: p.questions})
+	if !slices.ContainsFunc(r.deferred, func(d HeadlessPending) bool { return reflect.DeepEqual(d.Questions, p.questions) }) { // (asked again: kept once)
+		r.deferred = append(r.deferred, HeadlessPending{ID: p.id, Questions: p.questions})
+	}
 	r.persist()
 	p.reply <- map[string]any{"behavior": "deny", "message": deferredMessage}
 }
 
-// takeDeferred takes question id off the ones put off, and says where it was (-1: not one of them).
-func (r *headlessRunner) takeDeferred(id string) (d HeadlessPending, at int) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	at = slices.IndexFunc(r.deferred, func(d HeadlessPending) bool { return d.ID == id })
-	if at >= 0 {
-		d = r.deferred[at]
-		r.deferred = slices.Delete(r.deferred, at, at+1)
-		r.persist()
-	}
-	return d, at
-}
-
 // answerDeferred answers question id, put off earlier: its turn is long over, so the answers go
 // as the user's message, each under its question quoted (deferredAnswer). Send's refusals are
-// its own (no child; another question open, which Claude Code would hold it behind, unseen): the
-// question then stays. It leaves the list before the send, so a second tap finds none.
+// its own (no child; another question open, which Claude Code would hold it behind, unseen). The
+// question stays, shown and saved, until that message is written (a bridge ending mid-write shows
+// it again, never loses it); a second answer meanwhile is a 409, and a Clear meanwhile leaves the
+// fresh session's list alone.
 func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error {
-	d, at := r.takeDeferred(id)
-	if at < 0 {
+	is := func(d HeadlessPending) bool { return d.ID == id }
+	r.mu.Lock()
+	i := slices.IndexFunc(r.deferred, is)
+	if i < 0 || r.answering[id] {
+		r.mu.Unlock()
 		return errStaleQuestion
 	}
+	d, sid := r.deferred[i], r.sessionID
+	r.answering[id] = true
+	r.mu.Unlock()
 	var err error = &LifecycleError{Status: 400, Code: "invalid_params", Message: "answers names none of its questions"}
 	if text := deferredAnswer(d.Questions, answers); text != "" {
 		err = r.Send(text, nil, nil, "")
 	}
-	if err != nil {
-		r.mu.Lock()
-		r.deferred = slices.Insert(r.deferred, min(at, len(r.deferred)), d)
+	r.mu.Lock()
+	delete(r.answering, id)
+	if err == nil && r.sessionID == sid {
+		r.deferred = slices.DeleteFunc(r.deferred, is)
 		r.persist()
-		r.mu.Unlock()
-	} else {
-		r.log("deferred question %s answered", id)
 	}
-	r.onChange()
+	r.mu.Unlock()
+	if err == nil {
+		r.log("deferred question %s answered", id)
+		r.onChange()
+	}
 	return err
 }
 
@@ -658,18 +666,25 @@ func deferredAnswer(questions []AskQuestion, answers map[string]any) string {
 
 // Dismiss drops question id, put off earlier, unanswered (the user told it another way, or it no
 // longer matters), and tells its orchestrator, which would keep waiting for the answer: at once,
-// or once it is back (as a worker's wake-ups). A stale id is a 409.
+// or once it is back (as a worker's wake-ups; a Stop before that drops them all, this one too). A
+// stale id is a 409.
 func (r *headlessRunner) Dismiss(id string) error {
-	d, at := r.takeDeferred(id)
-	if at < 0 {
+	r.mu.Lock()
+	i := slices.IndexFunc(r.deferred, func(d HeadlessPending) bool { return d.ID == id })
+	if i < 0 {
+		r.mu.Unlock()
 		return errStaleQuestion
 	}
 	var asked []string
-	for _, q := range d.Questions {
+	for _, q := range r.deferred[i].Questions {
 		asked = append(asked, strings.Join(strings.Fields(q.Question), " "))
 	}
+	r.deferred = slices.Delete(r.deferred, i, i+1)
+	r.wakes = append(r.wakes, "[yoicks] deferred question dismissed by the user, no answer will come: "+strings.Join(asked, " / "))
+	r.scheduleWakes()
+	r.persist() // gone and its notice queued, in one save
+	r.mu.Unlock()
 	r.log("deferred question %s dismissed", id)
-	r.notice("deferred question dismissed by the user, no answer will come: " + strings.Join(asked, " / "))
 	r.onChange()
 	return nil
 }
@@ -1123,8 +1138,8 @@ func (r *headlessRunner) retryWatch(ctx context.Context, w *hlWatch, err error) 
 // gets them once it (re)starts. The timer carries the generation: after a Stop or Clear
 // (which drop the queue) it does nothing.
 //
-// Behind an open question they wait here (written, Claude Code would hold them unseen until its
-// answer), looked at again each wakeCoalesce: answered, they go; open for deferAfter, it is put
+// Behind an open question (or one on its way) they wait here (written, Claude Code would hold them
+// unseen until its answer), looked at again each wakeCoalesce: answered, they go; open for deferAfter, it is put
 // off as the Home's Answer later does (deferLocked), so news never stands behind a question the
 // user isn't at. Not sooner: someone answering is spared a turn that went on without them.
 func (r *headlessRunner) scheduleWakes() {
@@ -1139,8 +1154,12 @@ func (r *headlessRunner) scheduleWakes() {
 			r.mu.Unlock()
 			return
 		}
-		if p := r.pending; p != nil && r.child != nil {
-			if r.clock.Now().Sub(p.at) < deferAfter {
+		onWay := false // a question in the stream, not at the permission route yet: written now, they would be behind it with none left here to put it off
+		for _, reached := range r.asks {
+			onWay = onWay || !reached
+		}
+		if p := r.pending; r.child != nil && (p != nil || onWay) {
+			if p == nil || r.clock.Now().Sub(p.at) < deferAfter {
 				r.wakeTimer = nil
 				r.scheduleWakes()
 				r.mu.Unlock()

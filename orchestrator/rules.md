@@ -112,8 +112,8 @@ without asking.
   first.
 - To ask the user to choose, use AskUserQuestion: it reaches their Home as a question.
 - A question can come back **deferred** instead of answered: the user put it off (Answer later), or
-  yoicks did, because news for you (a `[yoicks]` message) had waited behind it for a minute. That is
-  neither an answer nor a no, and the Home keeps the question for them. So:
+  yoicks did, because news for you (a `[yoicks]` message) came and the question had been open for a
+  minute or more. That is neither an answer nor a no, and the Home keeps the question for them. So:
   - Don't ask it again, and don't decide it yourself or take a default.
   - Go on with everything that doesn't depend on it (the `[yoicks]` messages, their other
     requests); what does depend on it waits. Say in one line what waits on their answer, and end

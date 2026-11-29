@@ -253,7 +253,7 @@ agent said.
 | Its model | you, on its Home | kept in [the state dir](#state-dir) and passed at each start |
 | Compact, Clear, Stop | you, on its Home | its **⋮** |
 | Reading a `local.md` that changed while it runs | you, on its Home | **⋮** → **Rules…** → **Reload now** (the same session); else its next start |
-| Putting a question off, answering it later, dismissing it | you, on its Home; the bridge too, once a wake-up has waited a minute behind it | [Questions](../guide/headless#questions); what the orchestrator does with a deferred question is in the bundled rules |
+| Putting a question off, answering it later, dismissing it | you, on its Home; the bridge too, when a wake-up finds it open for a minute or more | [Questions](../guide/headless#questions); what the orchestrator does with a deferred question is in the bundled rules |
 | The usage line (`5h · 7d · ctx`) and the orange hint from 70% of the context | built in | from Claude Code's own stream; nothing to configure |
 
 ## Notifications {#notifications}
