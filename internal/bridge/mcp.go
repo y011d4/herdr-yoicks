@@ -647,7 +647,7 @@ func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error
 	sid := r.sessionID
 	r.answering[id] = true
 	r.mu.Unlock()
-	err = r.writeTo(c, text)
+	err = r.writeTo(c, text, &SentMessage{Text: text}) // the user's message, as a send's: an interrupt gives it back
 	r.mu.Lock()
 	delete(r.answering, id)
 	if err == nil && r.sessionID == sid {
