@@ -11,8 +11,8 @@
  * typing ("Type something.", "Chat about this") switches the view to the terminal once it lands: the
  * composer is there.
  */
-import { Button, Loader, Text, Textarea, UnstyledButton } from '@mantine/core';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import { Button, Loader, Text, Textarea, UnstyledButton, type TextareaProps } from '@mantine/core';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
 import { apiPost, orchestratorPost } from '../api.ts';
 import { DESKTOP_QUERY, enterSends } from '../composer-keys.ts';
 import { showToast } from '../notify.ts';
@@ -120,9 +120,6 @@ export function PromptPanel({ paneId, prompt, view }: { paneId: string; prompt: 
   );
 }
 
-/** The answers a headless orchestrator's open question has so far in its panel, by orchestrator:
- *  its Chat about this, sent from the composer (ui/Pane.tsx), carries them. */
-export const answersSoFar = new Map<string, Record<string, string>>();
 /** The question minimized, by orchestrator (its id): kept while it is open, a new one comes in full. */
 const minimized = new Map<string, string>();
 
@@ -136,22 +133,41 @@ const minimized = new Map<string, string>();
  * is that question's answer (a multiSelect's: with the checked ones); Enter in it is the button under
  * it, as the composer's Enter (composer-keys.ts): on a PC Next, Send only on the last question, so the
  * others still get their answers; Shift+Enter, and a phone's return key, a newline. "Chat about this" answers
- * none: it opens the composer, locked while the question is open (`onChat`; `chatting` once pressed),
- * whose message then goes with the question's id and answersSoFar (the bridge's /send), and the
- * bridge refuses the question with Claude Code's words for it, the answers so far in them, so the
- * orchestrator reads the message with them. The panel flashes as it comes (style.css).
+ * none: it opens a field of its own under it, as Type something. does (the composer below stays locked
+ * while the question is open, its draft as it is), whose message goes with the question's id and the
+ * answers so far (the bridge's /send), and the bridge refuses the question with Claude Code's words for
+ * it, those answers in them, so the orchestrator reads the message with them. Enter there is its Send.
+ * Escape closes either field, and so does its option again; what was typed is there when it opens again.
+ * Written about the question and not sent as the panel goes (answered or withdrawn meanwhile, the Home
+ * left, a send that fails after that): `keep` gets it, for the Home's draft (ui/Pane.tsx's addToDraft).
+ * The panel flashes as it comes (style.css).
  * Minimize shrinks it to one line above the composer, so the chat shows (several questions, a phone);
  * a tap on that line brings it back as it was, the answers so far in it.
  */
-export function HeadlessPrompt({ name, pending, chatting, onChat }:
-  { name: string; pending: { id: string; questions: AskQuestion[] }; chatting: boolean; onChat: () => void }) {
+export function HeadlessPrompt({ name, pending, keep }:
+  { name: string; pending: { id: string; questions: AskQuestion[] }; keep: (text: string) => void }) {
   const [step, setStep] = useState(0);
   const [answers, setAnswers] = useState<Record<string, string>>({});
   const [picked, setPicked] = useState<string[]>([]); // a multiSelect question's checked labels
   const [typing, setTyping] = useState(false); // this question's "Type something." is open
   const [own, setOwn] = useState(''); // and what is typed in it: this question's alone
+  const [chatting, setChatting] = useState(false); // "Chat about this" is open
+  const [about, setAbout] = useState(''); // and what is written about the question in it
+  const ownOpt = useRef<HTMLButtonElement>(null); // the two options: the focus goes back as Escape closes their field
+  const chatOpt = useRef<HTMLButtonElement>(null);
   const [sending, setSending] = useState(false);
   const busy = useRef(false); // set at once, so a second tap before the re-render sends nothing
+  const unsent = useRef(''); // what the open Chat about this field has
+  unsent.current = chatting ? about.trim() : '';
+  const chatSent = useRef(false); // …on its way, or sent
+  const gone = useRef(false);
+  useEffect(() => {
+    gone.current = false;
+    return () => {
+      gone.current = true;
+      if (!chatSent.current && unsent.current) keep(unsent.current);
+    };
+  }, []);
   const [small, setSmall] = useState(() => minimized.get(name) === pending.id);
   useEffect(() => { if (minimized.get(name) !== pending.id) minimized.delete(name); }, [name, pending.id]); // an earlier question's
   const minimize = (on: boolean): void => {
@@ -165,10 +181,6 @@ export function HeadlessPrompt({ name, pending, chatting, onChat }:
     ...(typing && own.trim() ? [own.trim()] : [])] : []);
   // answered so far, for Chat about this: the questions done, and a multiSelect's as it stands (the TUI records it at each check)
   const soFar = q?.multiSelect && chosen().length ? { ...answers, [q.question]: chosen().join(', ') } : answers;
-  useEffect(() => {
-    if (Object.keys(soFar).length) answersSoFar.set(name, soFar);
-    return () => { answersSoFar.delete(name); };
-  }, [name, soFar]);
   if (!q) return null;
   const last = step + 1 === pending.questions.length;
   const n = q.options.length;
@@ -202,6 +214,22 @@ export function HeadlessPrompt({ name, pending, chatting, onChat }:
     setOwn('');
   }
 
+  // Chat about this: the message, naming the question; sent, the panel waits (disabled) for the State to take the question away
+  async function sendChat(): Promise<void> {
+    const text = about.trim();
+    if (!text || busy.current) return;
+    busy.current = chatSent.current = true;
+    setSending(true);
+    try {
+      await orchestratorPost(name, 'send', { text, question: pending.id, ...(Object.keys(soFar).length ? { answers: soFar } : {}) });
+    } catch (err) {
+      busy.current = chatSent.current = false;
+      setSending(false);
+      if (gone.current) keep(text); // the question (or the Home) went meanwhile: no field left to keep it
+      showToast('Send failed', (err as Error).message);
+    }
+  }
+
   const next = (): void => { if (chosen().length && !sending) answer(chosen().join(', ')); }; // Next, or Send on the last
   const toggle = (label: string): void => setPicked((p) => (p.includes(label) ? p.filter((l) => l !== label) : [...p, label]));
   const count = pending.questions.length;
@@ -231,17 +259,12 @@ export function HeadlessPrompt({ name, pending, chatting, onChat }:
               onClick={() => { if (q.multiSelect) toggle(o.label); else answer(o.label); }} />
           );
         })}
-        <Option id="headless-prompt-own" extra num={q.multiSelect ? (typing ? '✓' : '') : String(n + 1)} label={q.multiSelect ? 'Type something' : 'Type something.'}
+        <Option ref={ownOpt} id="headless-prompt-own" extra num={q.multiSelect ? (typing ? '✓' : '') : String(n + 1)} label={q.multiSelect ? 'Type something' : 'Type something.'}
           description="" marked={q.multiSelect && typing} pressed={q.multiSelect ? typing : undefined} disabled={sending}
           onClick={() => setTyping(q.multiSelect ? !typing : true)} />
         {typing && (
-          <Textarea id="headless-prompt-text" aria-label={`Your answer to: ${q.question}`} placeholder="Your answer" autoFocus
-            rows={3} value={own} onChange={(e) => setOwn(e.currentTarget.value)}
-            onKeyDown={(e) => {
-              if (!enterSends(e.nativeEvent, matchMedia(DESKTOP_QUERY).matches)) return;
-              e.preventDefault();
-              if (!e.nativeEvent.repeat) next(); // a held Enter: one question, not the next ones too
-            }} />
+          <OwnField id="headless-prompt-text" aria-label={`Your answer to: ${q.question}`} placeholder="Your answer"
+            value={own} onChange={(e) => setOwn(e.currentTarget.value)} enter={next} cancel={() => { setTyping(false); ownOpt.current?.focus(); }} />
         )}
       </Options>
       {(q.multiSelect || typing) && (
@@ -249,12 +272,47 @@ export function HeadlessPrompt({ name, pending, chatting, onChat }:
           {last ? 'Send' : 'Next'}
         </Button>
       )}
-      {/* not an answer: set apart from them, as the TUI rules it off */}
-      <div className="mt-3 flex flex-col">
-        <Option id="headless-prompt-chat" extra num={String(n + 2)} label="Chat about this" description="Write about it below instead of answering"
-          marked={false} pressed={chatting} disabled={sending} onClick={onChat} />
+      {/* not an answer: set apart from them, as the TUI rules it off; its field and Send in one row, as the composer's */}
+      <div className="mt-3 flex flex-col gap-1.5">
+        <Option ref={chatOpt} id="headless-prompt-chat" extra num={String(n + 2)} label="Chat about this" description="Write about it below instead of answering"
+          marked={false} pressed={chatting} disabled={sending} onClick={() => setChatting(!chatting)} />
+        {chatting && (
+          <div className="flex items-end gap-1.5">
+            <OwnField id="headless-prompt-chat-text" className="min-w-0 flex-1" aria-label={`About: ${q.question}`} placeholder="Write about the question…"
+              disabled={sending} value={about} onChange={(e) => setAbout(e.currentTarget.value)}
+              enter={() => { void sendChat(); }} cancel={() => { setChatting(false); chatOpt.current?.focus(); }} />
+            <Button id="headless-prompt-chat-send" miw={64} px={12} fz={13} disabled={!about.trim() || sending} onClick={() => { void sendChat(); }}>Send</Button>
+          </div>
+        )}
       </div>
     </div>
+  );
+}
+
+/** The field an option opens under it (Type something., Chat about this), focused as it comes. Enter in it is the button
+ *  beside or under it (`enter`), as the composer's Enter (composer-keys.ts): on a PC only, never an IME's, once per held
+ *  key; Escape closes it (`cancel`), never the one that cancels an IME's conversion. While it is typed in, all of it is
+ *  in view in its panel (PANEL scrolls), the panel's padding around it: as it opens (the browser's focus shows only the
+ *  caret's line) and as the panel's room changes (a phone's keyboard coming up shrinks it). */
+function OwnField({ enter, cancel, ...rest }: { enter: () => void; cancel: () => void } & TextareaProps) {
+  const field = useRef<HTMLTextAreaElement>(null);
+  useLayoutEffect(() => {
+    const t = field.current!;
+    const show = (): void => { if (document.activeElement === t) t.scrollIntoView({ block: 'nearest' }); };
+    show();
+    const resized = new ResizeObserver(show);
+    resized.observe(t.closest('.chat-prompt')!);
+    return () => resized.disconnect();
+  }, []);
+  return (
+    <Textarea ref={field} autoFocus rows={3} classNames={{ input: 'scroll-my-2.5' }} {...rest}
+      onKeyDown={(e) => {
+        const key = e.nativeEvent;
+        if (key.key === 'Escape' && !key.isComposing) { e.preventDefault(); cancel(); return; }
+        if (!enterSends(key, matchMedia(DESKTOP_QUERY).matches)) return;
+        e.preventDefault();
+        if (!key.repeat) enter(); // a held Enter: one question, not the next ones too
+      }} />
   );
 }
 
@@ -274,10 +332,10 @@ const Options = ({ children }: { children: ReactNode }) => <div className="flex 
 /** An answer: its number (or a multiSelect's ✓) on orange, its label, its description under it smaller and dimmer.
  *  `marked`: the one tapped, or a multiSelect's checked one. `extra`: not one of the question's own
  *  (a headless question's Type something. and Chat about this: `ask-extra`). */
-function Option({ id, extra, num, label, description, marked, pressed, disabled, onClick }:
-  { id?: string; extra?: boolean; num: string; label: string; description: string; marked: boolean; pressed?: boolean; disabled: boolean; onClick: () => void }) {
+function Option({ ref, id, extra, num, label, description, marked, pressed, disabled, onClick }:
+  { ref?: Ref<HTMLButtonElement>; id?: string; extra?: boolean; num: string; label: string; description: string; marked: boolean; pressed?: boolean; disabled: boolean; onClick: () => void }) {
   return (
-    <UnstyledButton id={id} disabled={disabled} aria-pressed={pressed} onClick={onClick}
+    <UnstyledButton ref={ref} id={id} disabled={disabled} aria-pressed={pressed} onClick={onClick}
       className={`ask-opt${extra ? ' ask-extra' : ''}${marked ? ' ask-opt-sent' : ''} flex min-h-11 items-baseline gap-2 rounded-lg border bg-(--color-surface-2) px-3 py-2.5 text-left text-[14px] text-(--color-text) enabled:hover:bg-(--color-border) active:bg-(--color-border) disabled:opacity-55 ${marked ? 'border-(--color-done) opacity-60' : 'border-(--color-border)'}`}>
       <span className="ask-opt-num bg-(--color-blocked) text-white">{num}</span>
       <span className="ask-opt-text flex min-w-0 flex-col gap-0.5 wrap-anywhere">

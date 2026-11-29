@@ -11,7 +11,8 @@
  * An orchestrator's Home (hl:<name>: no herdr pane, no terminal) sends through /api/orchestrators/:name/*,
  * has ■ on its "doing now" line, its usage, model and warnings on the status bar and its question (the
  * State's headless.pending) in HeadlessPrompt; no terminal and no keys. While the question is open the
- * composer sends nothing but its Chat about this (Composer's `question`). A Home's composer also takes a quote
+ * composer is locked, its draft as it is (Composer's `locked`): the panel's Chat about this has a field of its own.
+ * A Home's composer also takes a quote
  * (a Reply on a message in its chat, an Ask on a to-do item), shown above it and sent before its text.
  *
  * State pushes re-render it constantly. The composer's textarea is uncontrolled (React never sets its
@@ -39,7 +40,7 @@ import { NeedsBadge, NeedsButton, needsYou, useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
 import { HomePanel } from './HomePanel.tsx';
 import { openCompact, previewImage } from './Modals.tsx';
-import { answersSoFar, HeadlessPrompt, PromptPanel } from './PromptPanel.tsx';
+import { HeadlessPrompt, PromptPanel } from './PromptPanel.tsx';
 
 type Mode = 'terminal' | 'chat';
 
@@ -62,6 +63,18 @@ let shownKey = ''; // and its draft's key (drafts.ts)
 // The text of each draft key's send in flight (the latest): a composer reopened meanwhile doesn't show
 // it, so it isn't sent twice. Storage keeps it until the send succeeds: a reload mid-send can't lose it.
 const sendingDrafts = new Map<string, string>();
+
+/** `text`, written elsewhere and not sent (about a question that then went: PromptPanel.tsx's Chat about this), goes after
+ *  the draft under `key`, never in its place; the composer on screen shows it. */
+function addToDraft(key: string, text: string): void {
+  const live = shownKey === key ? shownInput : null;
+  const draft = [live ? live.value : getDraft(key), text].filter(Boolean).join('\n\n'); // the field's: storage may keep none
+  setDraft(key, draft);
+  if (live) {
+    live.value = draft;
+    autoGrow(live);
+  }
+}
 
 /** A new State: the answer panel follows the open pane's status. */
 export function paneViewOnState(): void {
@@ -154,7 +167,7 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
       activity: setActivity,
       prompt: setPrompt,
       jump: (away, unread) => setJump(away ? { unread } : null),
-      // a Home's: into its draft, but not while its question is open (the composer is the question's then)
+      // a Home's: beside its draft, but not while its question is open (the composer is locked then)
       reply: (quote) => {
         const hl = headlessName(paneId);
         if (hl && store.appState?.orchestrators?.find((o) => o.name === hl)?.headless?.pending) {
@@ -187,8 +200,6 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
   // a compaction: "compacting…" while it runs, then how it went, until the next turn begins
   const compacting = headless?.compact?.state === 'running';
   const compacted = headless?.compact && !compacting ? compactLine(headless.compact) : null;
-  const [chatting, setChatting] = useState(''); // the question whose Chat about this was pressed: the composer writes about it
-  const chatOn = !!pending && chatting === pending.id;
   const panel = usePanel();
   // a Home's panel (a PC's, from PANEL_QUERY) after it, in #screen: the screen stays the same element as it comes and goes
   return (<>
@@ -209,7 +220,7 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
         </div>
       )}
       {prompt && paneView && <PromptPanel paneId={paneId} prompt={prompt} view={paneView} />}
-      {hl && pending && <HeadlessPrompt key={pending.id} name={hl} pending={pending} chatting={chatOn} onChat={() => setChatting(pending.id)} />}
+      {hl && pending && <HeadlessPrompt key={pending.id} name={hl} pending={pending} keep={(text) => addToDraft(draftKey(paneId, name), text)} />}
       {home && (
         <Group id="home-activity" gap={8} wrap="nowrap" py={6} className="shrink-0 px-4 border-t border-(--color-border) bg-(--color-bg) lg:px-(--wide-gutter)"
           style={working || compacted ? undefined : { display: 'none' }}>
@@ -225,7 +236,7 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
       )}
       {/* hidden, not unmounted: what is typed stays, as across a terminal ⇄ chat switch */}
       <div className={`input-bar ${BAR} pb-(--safe-bottom)`} style={readOnly ? { display: 'none' } : undefined}>
-        <Composer paneId={paneId} home={home} name={name} question={pending?.id ?? ''} chatting={chatOn} />
+        <Composer paneId={paneId} home={home} name={name} locked={!!pending} />
         {/* the terminal keys: a pane's (a Home has no terminal). A row that scrolls sideways, its scrollbar hidden. */}
         {!home && (
           <div id="quickkey-row" className="flex gap-1.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] lg:px-(--wide-gutter)">
@@ -583,13 +594,14 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
 // commands; on a PC Enter sends and Shift+Enter inserts a newline (composer-keys.ts). What is typed is
 // kept as the Home's (`name`) or the pane's draft (drafts.ts) until it is sent. A headless
 // orchestrator's also takes images (+, or pasted), shown above it until sent (not kept as a draft).
-// While its question is open (`question`: its id) it is locked, its draft kept, Enter and Send doing
-// nothing, until the panel's Chat about this (`chatting`) gives it an empty field: what is sent then
-// names the question, which the bridge declines with it. Once the question is gone, the draft is back.
+// While its question is open (`locked`) it takes nothing, its draft, quote and images as they are, Enter
+// and Send doing nothing: what is written about the question goes from the panel's own field
+// (PromptPanel.tsx's Chat about this), never from here.
 // A draft's quote (drafts.ts: a Home's Reply, Ask on a to-do item) shows above it, ✕ drops it, and the
-// message sends it first; while the composer writes about the question it is left out, and back after.
-function Composer({ paneId, home, name, question = '', chatting = false }:
-  { paneId: string; home: boolean; name: string; question?: string; chatting?: boolean }) {
+// message sends it first. Nothing but a sent message empties the field: a quote is set beside the draft,
+// and text handed over from elsewhere goes after it (addToDraft).
+function Composer({ paneId, home, name, locked = false }:
+  { paneId: string; home: boolean; name: string; locked?: boolean }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const resetPicker = useRef<() => void>(null);
   const key = draftKey(paneId, home ? name : undefined);
@@ -604,7 +616,7 @@ function Composer({ paneId, home, name, question = '', chatting = false }:
       if (line) input.current?.focus();
     });
   }, [key]);
-  const q = quote && !chatting ? parseQuote(quote) : null;
+  const q = quote ? parseQuote(quote) : null;
   const shownQuote = useRef(quote);
   shownQuote.current = quote;
   const hl = headlessName(paneId); // no pane to type into: its message goes to the bridge's child
@@ -612,38 +624,10 @@ function Composer({ paneId, home, name, question = '', chatting = false }:
   const shown = useRef(images);
   shown.current = images;
   const sendingImages = useRef(false);
-  const locked = !!question && !chatting;
-  const chatNow = useRef(chatting);
-  chatNow.current = chatting;
-  const chatSending = useRef(false); // a Chat about this in flight: once it ends, the draft is back (if the question went meanwhile)
-  const draftImages = useRef<ImageAttachment[]>([]); // the draft's images, set aside while writing about the question
-  // the draft again (it stayed in drafts.ts) and its images, with what was written about the question and not sent
-  const backToDraft = (t: HTMLTextAreaElement, rest: string): void => {
-    t.value = [getDraft(key), rest].filter(Boolean).join('\n\n');
-    if (rest) setDraft(key, t.value);
-    autoGrow(t);
-    const aside = draftImages.current;
-    draftImages.current = [];
-    if (aside.length) setImages((cur) => fitImages(aside, cur));
-  };
-  const wasChatting = useRef(false);
-  useLayoutEffect(() => {
-    const t = input.current!;
-    if (chatting === wasChatting.current) return;
-    wasChatting.current = chatting;
-    if (chatting) {
-      t.value = '';
-      autoGrow(t);
-      draftImages.current = shown.current;
-      setImages([]);
-      t.focus();
-    } else if (!chatSending.current) backToDraft(t, t.value);
-  }, [chatting]);
   const [preparing, setPreparing] = useState(0); // images being scaled: no send until they are there
   const attach = async (files: File[]): Promise<void> => {
     const picked = files.filter((f) => f.type.startsWith('image/'));
     if (!picked.length) return;
-    const forDraft = !chatNow.current;
     let added: ImageAttachment[];
     setPreparing((n) => n + 1);
     try {
@@ -654,12 +638,9 @@ function Composer({ paneId, home, name, question = '', chatting = false }:
     } finally {
       setPreparing((n) => n - 1);
     }
-    const toDraft = forDraft && chatNow.current; // picked for the draft, read once Chat about this opened: the draft's
-    const into = toDraft ? draftImages.current : shown.current;
-    const next = fitImages(into, added);
-    if (next.length < into.length + added.length) showToast('Not every image was added', `At most ${MAX_IMAGES}, 1 MB in all, per message`);
-    if (toDraft) draftImages.current = next;
-    else setImages(next);
+    const next = fitImages(shown.current, added);
+    if (next.length < shown.current.length + added.length) showToast('Not every image was added', `At most ${MAX_IMAGES}, 1 MB in all, per message`);
+    setImages(next);
   };
   useLayoutEffect(() => {
     const t = input.current!;
@@ -671,11 +652,7 @@ function Composer({ paneId, home, name, question = '', chatting = false }:
       t.value = draft;
       autoGrow(t);
     }
-    return () => {
-      if (shownInput === t) shownInput = null;
-      // leaving with text about the question unsent: kept with the draft (images aren't kept, as ever)
-      if (chatNow.current && t.value && !chatSending.current) setDraft(key, [getDraft(key), t.value].filter(Boolean).join('\n\n'));
-    };
+    return () => { if (shownInput === t) shownInput = null; };
   }, [paneId, key]);
 
   const send = async (): Promise<void> => {
@@ -684,11 +661,9 @@ function Composer({ paneId, home, name, question = '', chatting = false }:
     const sent = shown.current;
     if ((!text && !sent.length) || sendingImages.current || preparing || locked) return;
     sendingImages.current = sent.length > 0; // an upload takes a while: a second tap mustn't send them twice
-    const about = chatting ? question : ''; // Chat about this: not the draft
     const line = q?.line ?? ''; // its quote, first
     const full = [line, text].filter(Boolean).join('\n\n');
-    if (about) chatSending.current = true;
-    else if (text) sendingDrafts.set(key, text);
+    if (text) sendingDrafts.set(key, text);
     try {
       // clear:true wipes the pane's composer first so this message submits on its own — never
       // merged with a half-typed draft the user left in the pane that yoicks can't see. Scope it
@@ -696,24 +671,17 @@ function Composer({ paneId, home, name, question = '', chatting = false }:
       // raw control byte a full-screen / non-readline TUI could act on. Other panes just get
       // text+enter. enter:true then submits in the same request.
       const isClaude = findPane(paneId)?.pane?.agent?.name === 'claude';
-      const aboutIt = hl && about ? { question: about, ...(answersSoFar.has(hl) ? { answers: answersSoFar.get(hl) } : {}) } : {};
-      await (hl ? orchestratorPost(hl, 'send', { text: full, ...(sent.length ? { images: sent } : {}), ...aboutIt }) : apiPost(inputUrl(paneId), { text: full, enter: true, ...(isClaude ? { clear: true } : {}) }));
+      await (hl ? orchestratorPost(hl, 'send', { text: full, ...(sent.length ? { images: sent } : {}) }) : apiPost(inputUrl(paneId), { text: full, enter: true, ...(isClaude ? { clear: true } : {}) }));
       if (t.value === text) { // clear on success, but keep text typed mid-send
         t.value = '';
         autoGrow(t);
       }
-      if (about && !chatNow.current) backToDraft(t, t.value); // the question went while it was on its way
-      if (text && !about && getDraft(key) === text) setDraft(key, '');
+      if (text && getDraft(key) === text) setDraft(key, '');
       // sent: dropped, unless another was picked meanwhile (on show, the one shown: storage may have kept none)
       if (line && (t.isConnected ? shownQuote.current : getQuote(key)) === line) setQuote(key, '');
       if (sent.length) setImages((cur) => cur.filter((i) => !sent.includes(i))); // and images added mid-send
       paneView?.echo();
     } catch (err) {
-      if (about) { // still in the field; the draft with it, if the question (or the Home) went meanwhile
-        if (!chatNow.current || !t.isConnected) backToDraft(t, t.value);
-        showToast('Send failed', (err as Error).message);
-        return;
-      }
       if ((err as { code?: string }).code === 'question_pending') { // came first: the State shows it in a moment
         showToast('Not sent: a question came first', 'Answer it, or press Chat about this to write about it. Your message is kept.');
         return;
@@ -732,7 +700,6 @@ function Composer({ paneId, home, name, question = '', chatting = false }:
       showToast('Send failed', (err as Error).message);
     } finally {
       sendingImages.current = false;
-      chatSending.current = false;
       if (sendingDrafts.get(key) === text) sendingDrafts.delete(key);
     }
   };
@@ -790,9 +757,9 @@ function Composer({ paneId, home, name, question = '', chatting = false }:
           </FileButton>
         )}
         {/* Mantine's look, the composer's own text: 14px (iOS zooms in on focus, as before), at most 120px tall (autoGrow) */}
-        <Textarea id="pane-input" ref={input} rows={1} placeholder={chatting ? 'Write about the question…' : placeholder} disabled={locked} autoCorrect="off" autoCapitalize="off" spellCheck={false}
+        <Textarea id="pane-input" ref={input} rows={1} placeholder={placeholder} disabled={locked} autoCorrect="off" autoCapitalize="off" spellCheck={false}
           className="flex-1" styles={{ input: { fontSize: 14, lineHeight: 1.4, maxHeight: 120, background: 'var(--color-bg)', paddingTop: 10, paddingBottom: 10 } }}
-          onKeyDown={onKeyDown} onPaste={onPaste} onInput={(e) => { autoGrow(e.currentTarget); if (!chatting) setDraft(key, e.currentTarget.value); }} />
+          onKeyDown={onKeyDown} onPaste={onPaste} onInput={(e) => { autoGrow(e.currentTarget); setDraft(key, e.currentTarget.value); }} />
         <Button id="btn-send-enter" miw={64} px={12} fz={13} disabled={preparing > 0 || locked} onClick={() => { void send(); }}>Send</Button>
       </Group>
     </>
