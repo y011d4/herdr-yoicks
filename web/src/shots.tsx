@@ -18,7 +18,7 @@ import { MantineProvider } from '@mantine/core';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ansiToHtml } from './ansi.ts';
-import { apiGet, loadToken } from './api.ts';
+import { apiGet, loadToken, setToken } from './api.ts';
 import { draftKey, setDraft, setQuote } from './drafts.ts';
 import { parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
 import { setAppState, store } from './store.ts';
@@ -230,9 +230,10 @@ const shots: Shot[] = [
   { name: 'home-status-headless', sizes: ['phone', 'pc'], draw: () => <HomeStatus name="work" state={store.appState} actions={homeActions} /> },
   { name: 'home-status-stopped', draw: () => <HomeStatus name="side" state={store.appState} /> },
   // a Home's topbar: on a phone the switcher between the Homes (and +), on a PC its header (name, status, usage, model, ⋮)
+  // as wide as the screen beside the rail
   { name: 'home-switcher', draw: () => bar(homeTopbar('hl:personal', 'personal', homeActions)) },
   { name: 'home-switcher-stopped', draw: () => bar(stoppedHomeTopbar('side')) }, // scrolled to it, the start faded
-  { name: 'home-header', sizes: ['pc'], draw: () => bar(homeTopbar('hl:work', 'work', homeActions)) },
+  { name: 'home-header', sizes: ['pc'], pc: 1032, draw: () => bar(homeTopbar('hl:work', 'work', homeActions)) },
 
   // what a Home's bar opens: Needs you, its agents, its usage, its ⋮
   { name: 'needs-popover', draw: () => <HomeStatus name="personal" state={store.appState} actions={homeActions} />,
@@ -300,8 +301,10 @@ const shots: Shot[] = [
 /** #/shot lists the shots: e2e.ts reads them, a person picks one */
 function Catalog() {
   return (
-    <div style={{ padding: 16 }}>
-      <h1 style={{ fontSize: 18, marginBottom: 12 }}>{`Components (${shots.length})`}</h1>
+    // its own scroller: the app's body doesn't scroll
+    <div style={{ height: '100dvh', overflowY: 'auto', padding: 16 }}>
+      <h1 style={{ fontSize: 18, marginBottom: 4 }}>{`Components (${shots.length})`}</h1>
+      <p style={{ fontSize: 13, color: 'var(--color-text-dim)', marginBottom: 12 }}>Each is drawn at this window's width: a phone's (390px, 320px) or a PC's (1280px, as shot), as its sizes say.</p>
       <ul>{shots.map((s) => <li key={s.name}><a href={`#/shot/${s.name}`} style={{ color: 'var(--color-accent)' }}>{s.name}</a>{` · ${(s.sizes ?? ['phone']).join(', ')}`}</li>)}</ul>
     </div>
   );
@@ -317,7 +320,10 @@ export async function mount(): Promise<void> {
   const root = createRoot(host);
   const name = location.hash.replace(/^#\/shot\/?/, '');
   try {
-    loadToken();
+    // each shot from scratch, as e2e.ts's own browser context has it: no draft or quote another one left (looked through by hand)
+    const token = loadToken();
+    localStorage.clear();
+    if (token) setToken(token);
     if (!name) {
       (window as { shotList?: unknown }).shotList = shots.map((s) => ({ name: s.name, sizes: s.sizes ?? ['phone'] }));
       root.render(<MantineProvider theme={theme} forceColorScheme="dark"><Catalog /></MantineProvider>);
