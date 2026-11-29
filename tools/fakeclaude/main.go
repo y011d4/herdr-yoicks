@@ -43,7 +43,7 @@
 // behind it stay and run next (as S0 measured). An initialize
 // control_request is answered with fakeModels (as Claude Code lists its /model choices), a
 // set_model one switches to one of them (no model: the default; another: an error; fake-held: its
-// answer waits for a SIGUSR1), a get_settings one says it (applied.model); the init and the
+// answer waits for a SIGUSR1), a get_settings one says it (applied.model), a get_usage one FAKECLAUDE_USAGE as its rate_limits; the init and the
 // assistant messages report it: --model's at first, else FAKECLAUDE_MODEL (a resumed session's), else fake.
 // Stdin's end while idle exits 0; while working, after the turn. FAKECLAUDE_START=init sends
 // an init at once, before any message; =exit exits 1 at once. FAKECLAUDE_LOG, when set, gets
@@ -572,6 +572,10 @@ func control(req map[string]any) map[string]any {
 			total = 1000
 		}
 		return map[string]any{"subtype": "success", "response": map[string]any{"totalTokens": total, "maxTokens": 200000, "percentage": total * 100 / 200000}}
+	case "get_usage": // rate_limits: FAKECLAUDE_USAGE's JSON; unset, null (no model_scoped, as an answer from its cache)
+		var limits any
+		json.Unmarshal([]byte(os.Getenv("FAKECLAUDE_USAGE")), &limits)
+		return map[string]any{"subtype": "success", "response": map[string]any{"rate_limits": limits}}
 	case "get_settings": // only what yoicks reads
 		return map[string]any{"subtype": "success", "response": map[string]any{"effective": map[string]any{}, "applied": map[string]any{"model": model()}}}
 	case "set_model":

@@ -689,6 +689,32 @@ func TestHeadlessResumesAcrossBridgeRestarts(t *testing.T) {
 	}
 }
 
+// The per-model limits (Fable's) come from Claude Code's get_usage, asked at the start, before any turn (as an
+// Opus Home's stream never has them), and again at a turn's end.
+func TestHeadlessUsageScoped(t *testing.T) {
+	reset := time.Now().Add(72 * time.Hour).UTC().Truncate(time.Second)
+	t.Setenv("FAKECLAUDE_USAGE", fmt.Sprintf(`{"five_hour":null,"seven_day":{"utilization":33,"resets_at":%q},"model_scoped":[{"display_name":"Fable","utilization":47,"resets_at":%[1]q}]}`,
+		reset.Format(time.RFC3339)))
+	b := startHeadless(t, t.TempDir(), nil, nil)
+	b.start(t)
+	b.waitFor(t, "the limits at the start", func(v OrchestratorView) bool {
+		u := v.Headless.Usage
+		return u != nil && u.At > 0 && u.SevenDay != nil && u.SevenDay.Utilization == 0.33 &&
+			slices.Equal(u.Scoped, []ScopedWindow{{"Fable", UsageWindow{0.47, reset.UnixMilli()}}})
+	})
+	b.waitStatus(t, "idle")
+	asks := func() int {
+		_, stdin := b.runs(t)
+		return len(slices.DeleteFunc(stdin, func(l string) bool { return !strings.Contains(l, `"get_usage"`) }))
+	}
+	if n := asks(); n != 1 {
+		t.Fatalf("asked %d times at the start", n)
+	}
+	b.send(t, "hi")
+	b.waitStatus(t, "done")
+	b.waitFor(t, "the ask at the turn's end", func(OrchestratorView) bool { return asks() == 2 })
+}
+
 // The usage Claude Code reported is saved with the rest (a rate_limit_event comes only once a figure changes,
 // or at a child's first answer), so a bridge's start shows it at once, a restart mid-turn too; Clear keeps the
 // account's limits and drops the old session's context; a limit drops out once its window has reset.

@@ -82,6 +82,14 @@ const initRequest = "yoicks-init"
 // applied.model is the model in effect, known before any turn.
 const settingsRequest = "yoicks-settings"
 
+// usageRequest is the get_usage control request each child gets at its start and at each turn's end: its
+// answer is every limit as the claude.ai usage endpoint has it, with rate_limits.model_scoped, the account's
+// per-model weekly limits (Fable's), which the stream's rate_limit_event has only in answers from that model
+// (checked on 2.1.322). skip_behaviors: no scan of the local transcripts, which only /usage's dialog needs.
+const usageRequest = "yoicks-usage"
+
+var usageAsk = map[string]any{"type": "control_request", "request_id": usageRequest, "request": map[string]any{"subtype": "get_usage", "skip_behaviors": true}}
+
 // contextRequest begins the request_id of the get_context_usage control request each compaction's
 // boundary brings: its answer is the context left (totalTokens of maxTokens). compact_boundary's
 // post_tokens is only the summary, without the system prompt and the tools (measured on 2.1.322:
@@ -241,6 +249,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		}
 		if cmd == "" {
 			m.compact = nil // a turn ended: the compaction before it, or in it, has been shown
+			st.Reply = usageAsk
 		}
 		usage, _ := ev["modelUsage"].(map[string]any)
 		mu, _ := usage[m.model].(map[string]any)
@@ -263,7 +272,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			return &UsageWindow{Utilization: num(w["utilization"]), ResetsAt: int64(num(w["resetsAt"])) * 1000}
 		}
 		u := m.usage()
-		u.FiveHour, u.SevenDay, u.Fable, u.At = read("five_hour"), read("seven_day"), read("seven_day_overage_included"), now
+		u.FiveHour, u.SevenDay, u.At = read("five_hour"), read("seven_day"), now
 	case "control_request":
 		id := ev["request_id"]
 		req := ev["request"].(map[string]any)
@@ -306,6 +315,38 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 				c.To = pctOf(total, window)
 				if m.preTokens > 0 {
 					c.From = pctOf(m.preTokens, window)
+				}
+			}
+		}
+		rl, _ := inner["rate_limits"].(map[string]any)
+		// a fresh reading of every limit; without model_scoped (an answer from Claude Code's cache) it changes nothing
+		if list, ok := rl["model_scoped"].([]any); ok && st.Acked == usageRequest {
+			window := func(w map[string]any) *UsageWindow {
+				used, ok := w["utilization"].(float64) // 0–100
+				if !ok {
+					return nil
+				}
+				out := &UsageWindow{Utilization: used / 100}
+				if at, err := time.Parse(time.RFC3339, fmt.Sprint(w["resets_at"])); err == nil {
+					out.ResetsAt = at.UnixMilli()
+				}
+				return out
+			}
+			u := m.usage()
+			for k, w := range map[string]**UsageWindow{"five_hour": &u.FiveHour, "seven_day": &u.SevenDay} {
+				// null keeps the stream's figure (the endpoint may lag it); a window past its reset drops out (view)
+				got, _ := rl[k].(map[string]any)
+				if fresh := window(got); fresh != nil {
+					*w = fresh
+				}
+			}
+			u.Scoped, u.At = []ScopedWindow{}, now
+			for _, it := range list {
+				it, _ := it.(map[string]any)
+				if name, _ := it["display_name"].(string); name != "" {
+					if w := window(it); w != nil {
+						u.Scoped = append(u.Scoped, ScopedWindow{name, *w})
+					}
 				}
 			}
 		}

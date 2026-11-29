@@ -385,7 +385,7 @@ All in `internal/bridge/` (one package):
   `post_tokens` lacks the system prompt; a local command's result is no completion; the chat shows `[yoicks] compacted`),
   and each start passes the saved choice as `--model` (the list's `default` entry is left out: the Home offers the
   models themselves, the default's as its id when no other entry offers it). Without one, `--resume` keeps the model the session last ran on (2.1.322), not the settings' default, so the model in effect (`headless.activeModel`) comes from Claude Code: a
-  `get_settings` request at each start (`applied.model`), `set_model`'s answer and each turn's init. `<state>/headless/<name>.mcp.json` (only the
+  `get_settings` request at each start (`applied.model`), `set_model`'s answer and each turn's init. Its limits are also read from a `get_usage` request (`skip_behaviors`) at each start and each turn's end: 5h, 7d and `rate_limits.model_scoped`, the per-model weekly ones (Fable's), as state `usage.scoped` (the stream's `seven_day_overage_included` window is only in answers from that model, 2.1.322; an answer without `model_scoped`, from its cache, changes nothing). `<state>/headless/<name>.mcp.json` (only the
   bridge writes it, `--mcp-config` in the argv) is the marker that tells its own orphan from a user's
   `claude --resume`. Warnings also go out once per session and kind as WS `orchestrator_alert`, ntfy
   and herdr's `notification.show`; its working→done and →blocked go out as an agent's do, as

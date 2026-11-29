@@ -256,7 +256,7 @@ agent said.
 | Compact, Clear, Stop | you, on its Home | its **⋮** |
 | Reading a `local.md` that changed while it runs | you, on its Home | its **⋮** → **Reload rules**, or Settings → **Homes** → **Rules** → **Reload now** (the same session); else its next start |
 | Putting a question off, answering it later, dismissing it | you, on its Home; the bridge too, when a wake-up finds it open for a minute or more | [Questions](../guide/headless#questions); what the orchestrator does with a deferred question is in the bundled rules |
-| The usage line (`5h · 7d · ctx`) and the orange hint from 70% of the context | built in | from Claude Code's own stream; nothing to configure |
+| The usage line (`5h · 7d · ctx`) and the orange hint from 70% of the context | built in | from Claude Code's own stream and its `get_usage` (the per-model limits); nothing to configure |
 
 ## Notifications {#notifications}
 

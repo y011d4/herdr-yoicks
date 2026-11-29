@@ -206,16 +206,23 @@ type HeadlessPending struct {
 // HeadlessUsage is what Claude Code last said of the account's rate limits and the
 // session's context.
 type HeadlessUsage struct {
-	FiveHour   *UsageWindow `json:"fiveHour"`
-	SevenDay   *UsageWindow `json:"sevenDay"`
-	Fable      *UsageWindow `json:"fable"`      // Claude Code's "Fable limit" (seven_day_overage_included): only in answers to a Fable request
-	ContextPct *float64     `json:"contextPct"` // percent of the context window; null until a turn ends
-	At         int64        `json:"at"`         // when the rate limits were read (ms); 0 = not yet
+	FiveHour *UsageWindow `json:"fiveHour"`
+	SevenDay *UsageWindow `json:"sevenDay"`
+	// the account's per-model weekly limits (Fable's, say), as Claude Code's get_usage last named them; null until it has
+	Scoped     []ScopedWindow `json:"scoped"`
+	ContextPct *float64       `json:"contextPct"` // percent of the context window; null until a turn ends
+	At         int64          `json:"at"`         // when the rate limits were read (ms); 0 = not yet
 }
 
 type UsageWindow struct {
 	Utilization float64 `json:"utilization"` // 0–1
 	ResetsAt    int64   `json:"resetsAt"`    // ms
+}
+
+// ScopedWindow is a per-model limit, named as the server names its model ("Fable").
+type ScopedWindow struct {
+	Name string `json:"name"`
+	UsageWindow
 }
 
 // HeadlessWarning is something that went wrong, shown on the Home until the next start.

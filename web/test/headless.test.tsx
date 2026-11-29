@@ -1136,7 +1136,7 @@ describe("a headless orchestrator's Home", () => {
     await home(withPilot((p) => {
       p.headless!.warnings.push({ kind: 'version', message: 'Claude Code 9.9.9 is not verified', since: Date.now(), actions: [] });
     }), { clear: () => { cleared++; }, stop: () => {} });
-    assert.deepEqual([...container.querySelectorAll('#home-usage span')].map((e) => `${e.textContent}|${e.classList.contains('stale') ? 'stale' : ''}`), ['5h 35%|stale', ' · fable 4%|stale', ' · ctx 13%|']);
+    assert.deepEqual([...container.querySelectorAll('#home-usage span')].map((e) => `${e.textContent}|${e.classList.contains('stale') ? 'stale' : ''}`), ['5h 35%|stale', ' · fable 47%|stale', ' · ctx 13%|']);
     const rows = [...container.querySelectorAll<HTMLElement>('.home-warning')];
     assert.deepEqual(rows.map((r) => `${r.dataset.kind}:${[...r.querySelectorAll<HTMLElement>('button')].map((b) => b.dataset.action).join(',')}`),
       ['silent:interrupt,clear', 'unknown_event:', 'version:']);
@@ -1151,7 +1151,7 @@ describe("a headless orchestrator's Home", () => {
       setAppState(withPilot((p) => {
         idle(p);
         p.headless!.usage = { fiveHour: { utilization: 0.42, resetsAt: T + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.34, resetsAt: T + (3 * 24 + 4) * 3_600_000 },
-          fable: null, contextPct: 23, at: T };
+          scoped: null, contextPct: 23, at: T };
       }));
       location.hash = '#/home/pilot';
       store.view.activePaneId = 'hl:pilot';
@@ -1193,7 +1193,7 @@ describe("a headless orchestrator's Home", () => {
   });
 
   it('has no popover while no limit is known: the context alone', async () => {
-    await home(withPilot((p) => { idle(p); p.headless!.usage = { fiveHour: null, sevenDay: null, fable: null, contextPct: 23, at: 0 }; }));
+    await home(withPilot((p) => { idle(p); p.headless!.usage = { fiveHour: null, sevenDay: null, scoped: null, contextPct: 23, at: 0 }; }));
     assert.equal($('#home-usage').textContent, 'ctx 23%');
     assert.equal(container.querySelector('[data-action=usage]'), null);
   });
@@ -1417,23 +1417,23 @@ describe('around a headless orchestrator', () => {
 
   it('usageParts leaves out what is unknown', () => {
     const now = 1_000_000_000;
-    assert.deepEqual(usageParts({ fiveHour: { utilization: 0.344, resetsAt: 0 }, sevenDay: { utilization: 0.69, resetsAt: 0 }, fable: null, contextPct: null, at: now - 1000 }, now),
+    assert.deepEqual(usageParts({ fiveHour: { utilization: 0.344, resetsAt: 0 }, sevenDay: { utilization: 0.69, resetsAt: 0 }, scoped: null, contextPct: null, at: now - 1000 }, now),
       [{ text: '5h 34%', stale: false }, { text: '7d 69%', stale: false }]);
-    assert.deepEqual(usageParts({ fiveHour: null, sevenDay: null, fable: { utilization: 0.04, resetsAt: 0 }, contextPct: 7, at: now - 11 * 60_000 }, now),
-      [{ text: 'fable 4%', stale: true }, { text: 'ctx 7%', stale: false }]);
-    assert.deepEqual(usageParts({ fiveHour: null, sevenDay: null, fable: null, contextPct: null, at: 0 }, now), []);
+    assert.deepEqual(usageParts({ fiveHour: null, sevenDay: null, scoped: [{ name: 'Fable', utilization: 0.04, resetsAt: 0 }, { name: 'Other', utilization: 0.5, resetsAt: 0 }], contextPct: 7, at: now - 11 * 60_000 }, now),
+      [{ text: 'fable 4%', stale: true }, { text: 'other 50%', stale: true }, { text: 'ctx 7%', stale: false }]);
+    assert.deepEqual(usageParts({ fiveHour: null, sevenDay: null, scoped: [], contextPct: null, at: 0 }, now), []);
   });
 
   it('resetRows says when each known limit resets: the time left and the clock time, or that it has reset', () => {
     const now = new Date(2026, 0, 15, 9, 0, 30).getTime(); // local: the clock times are
     const w = (utilization: number, resetsAt: number) => ({ utilization, resetsAt });
-    assert.deepEqual(resetRows({ fiveHour: w(0.42, now + 45 * 60_000 - 30_000), sevenDay: w(0.34, now - 30_000), fable: w(0.04, now + 6 * 86_400_000 - 30_000),
+    assert.deepEqual(resetRows({ fiveHour: w(0.42, now + 45 * 60_000 - 30_000), sevenDay: w(0.34, now - 30_000), scoped: [{ name: 'Fable', ...w(0.04, now + 6 * 86_400_000 - 30_000) }],
       contextPct: 12, at: now - 1000 }, now), [
       { name: '5h', used: '42%', when: 'resets in 45m · today 09:45' },
       { name: '7d', used: '34%', when: 'has reset (today 09:00)' },
       { name: 'fable', used: '4%', when: 'resets in 6d · 1/21 09:00' }]);
-    assert.deepEqual(resetRows({ fiveHour: w(0.1, 0), sevenDay: null, fable: null, contextPct: 12, at: now }, now), [{ name: '5h', used: '10%', when: 'reset time unknown' }]);
-    assert.deepEqual(resetRows({ fiveHour: null, sevenDay: null, fable: null, contextPct: 12, at: now }, now), []);
+    assert.deepEqual(resetRows({ fiveHour: w(0.1, 0), sevenDay: null, scoped: null, contextPct: 12, at: now }, now), [{ name: '5h', used: '10%', when: 'reset time unknown' }]);
+    assert.deepEqual(resetRows({ fiveHour: null, sevenDay: null, scoped: null, contextPct: 12, at: now }, now), []);
   });
 
   it('untilText rounds up to whole minutes and names the two largest units', () => {
