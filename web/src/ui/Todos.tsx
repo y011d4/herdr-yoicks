@@ -243,16 +243,19 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
         </Menu.Item>
       </Menu.Dropdown>
     </Menu>
-    {snoozing && <Snooze home={home} item={item} close={() => setSnoozing(false)} />}
+    {snoozing && <Snooze home={home} item={item} now={now} close={() => setSnoozing(false)} />}
   </>);
 }
 
 // Snooze…'s panel, under its item: the presets (snoozeChoices, each with the day and time it comes to, whenLabel: at 01:30
 // "tomorrow morning" alone says too little) and a day and time of one's own (tomorrow morning's to start with). A pick
-// puts the item off (PATCH …/todos/:id {due}): the State push moves it under Later.
-function Snooze({ home, item, close }: { home: string; item: TodoItem; close: () => void }) {
-  const [now] = useState(Date.now);
+// puts the item off (PATCH …/todos/:id {due}): the State push moves it under Later. The presets follow the minute's clock
+// (`now`: useMinute's), so a panel left open goes on saying what each comes to; and one is worked out again as it is picked
+// (`pick`), from the clock then: "In 1 hour" is an hour from the tap, also where that clock is behind (a phone just woken).
+function Snooze({ home, item, now, close }: { home: string; item: TodoItem; now: number; close: () => void }) {
   const choices = snoozeChoices(now);
+  // one no longer offered at this hour (This evening, within the hour): the time it shows
+  const pick = (c: { label: string; at: number }): number => snoozeChoices(Date.now()).find((x) => x.label === c.label)?.at ?? c.at;
   const input = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -281,7 +284,7 @@ function Snooze({ home, item, close }: { home: string; item: TodoItem; close: ()
         {choices.map((c) => (
           <Button key={c.label} variant="default" fullWidth justify="space-between" fw={500} disabled={busy} data-snooze-at={c.at}
             classNames={{ root: 'h-auto min-h-11 py-1.5', inner: 'flex-wrap gap-x-2.5', label: 'overflow-visible', section: 'ms-0' }}
-            rightSection={<Text span fz={13} c="dimmed">{whenLabel(c.at)}</Text>} onClick={() => { void snooze(c.at); }}>{c.label}</Button>
+            rightSection={<Text span fz={13} c="dimmed">{whenLabel(c.at)}</Text>} onClick={() => { void snooze(pick(c)); }}>{c.label}</Button>
         ))}
         {/* the date and time need about 14rem: in a PC's narrow Home panel, Snooze goes under them */}
         <Group gap={6} justify="flex-end">

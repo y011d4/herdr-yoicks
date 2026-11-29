@@ -270,6 +270,27 @@ describe('Todos', () => {
     assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Snoozed: Until Sun 11/29 09:00']);
   });
 
+  it("Snooze…'s presets follow the clock while its panel stays open, and one is worked out as it is picked: In 1 hour is an hour from the tap", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at('2026-11-27T12:00:10'));
+    const o = home([item('a1b2c3', 'merge it')]);
+    const Live = (): ReactNode => <Todos o={o} now={useMinute()} />;
+    ({ container, unmount } = await render(<Live />));
+    await fire(() => row('a1b2c3').click());
+    await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!.click());
+    const presets = (): HTMLButtonElement[] => [...container.querySelectorAll<HTMLButtonElement>('[data-snooze-at]')];
+    const shown = (): string[] => presets().map((b) => b.textContent!);
+    assert.deepEqual(shown(), ['In 1 hourFri 11/27 13:01', 'In 3 hoursFri 11/27 15:01', 'This eveningFri 11/27 18:00', 'Tomorrow morningSat 11/28 09:00']);
+    await fire(() => { vi.advanceTimersByTime(30 * 60_000); }); // left open half an hour: each says what it comes to now
+    assert.deepEqual(shown(), ['In 1 hourFri 11/27 13:30', 'In 3 hoursFri 11/27 15:30', 'This eveningFri 11/27 18:00', 'Tomorrow morningSat 11/28 09:00']);
+    vi.setSystemTime(at('2026-11-27T17:30:10')); // the clock moved on with no tick yet (a phone just woken)
+    await fire(() => presets()[2].click()); // no longer offered at this hour: the time it shows
+    assert.equal(reqs[0].body, `{"due":${at('2026-11-27T18:00:00')}}`);
+    await fire(() => reqs[0].answer(500, { error: { code: 'error', message: 'disk full' } }));
+    await fire(() => presets()[0].click());
+    assert.equal(reqs[1].body, `{"due":${at('2026-11-27T18:31:00')}}`, 'an hour from the tap, not from when the panel was drawn');
+  });
+
   it('an item put off waits under Later, by its date at night, and is back as due by itself at its minute, with no State push', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(at('2026-11-29T01:31:10'));

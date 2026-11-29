@@ -267,7 +267,7 @@ All in `internal/bridge/` (one package):
   to-do list, its other agents by urgency) has them; then only its warnings (no bar without
   any). Needs you opens a Mantine Popover (Escape, a tap outside
   and leaving the screen close it; as wide as a phone allows, no taller than the room below it): the blocked agents' chips, its
-  question's line, and its to-do list (`ui/Todos.tsx` over the pure `todos.ts`: a tap on an item opens its menu, Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its panel under the item (presets, `snoozeChoices`, each with the day and time it comes to, `whenLabel`; before 05:00 its tomorrow morning is that day's 09:00, `nextMorning`; or a
+  question's line, and its to-do list (`ui/Todos.tsx` over the pure `todos.ts`: a tap on an item opens its menu, Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its panel under the item (presets, `snoozeChoices`, each with the day and time it comes to, `whenLabel`, by the minute's clock while it stays open, and worked out again as one is picked; before 05:00 its tomorrow morning is that day's 09:00, `nextMorning`; or a
   `datetime-local`; `PATCH …/todos/:id {due}`; not a modal, which would fight the popover's focus trap), an item due ahead under
   Later until its time, a link shown by its host, a worker's name opening its drawer; a stopped Home has them too), dialogue-only chat
   (`conversationItems` hides tools/injected turns, but for questions and worker starts, and shows a message as its posts, `splitPosts`: rules.md has it
