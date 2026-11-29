@@ -29,6 +29,7 @@ import { onWsMessage, wsConnect, wsSendWatch } from '../ws.ts';
 import { AgentDrawer, type Sheet } from './AgentDrawer.tsx';
 import { Modals, confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
 import { closePaneView, homeTopbar, Pane, paneViewOnState, resumePaneView, StoppedHome, stoppedHomeTopbar, suspendPaneView, type AgentActions } from './Pane.tsx';
+import { HomeSettingsSheet } from './HomeSettings.tsx';
 import { onRulesReload, RulesSheet } from './Rules.tsx';
 import { Settings } from './Settings.tsx';
 import { SettingsSheet } from './SettingsSheet.tsx';
@@ -120,7 +121,7 @@ export function App() {
       <main id="screen" inert={under}>{slot(node)}</main>
       <div id="toast-container" aria-live="assertive" aria-atomic="false"><Toasts /></div>
       {createPortal(<><AgentDrawer sheet={kind === 'token' ? null : drawer} actions={agentActions} />
-        <SettingsSheet open={settings}><Settings onSignedOut={() => renderTokenScreen()} /></SettingsSheet>{kind !== 'token' && <RulesSheet />}<Modals /></>, document.getElementById('modal-root')!)}
+        <SettingsSheet open={settings}><Settings onSignedOut={() => renderTokenScreen()} /></SettingsSheet>{kind !== 'token' && <><RulesSheet /><HomeSettingsSheet /></>}<Modals /></>, document.getElementById('modal-root')!)}
     </>
   );
 }

@@ -18,63 +18,25 @@ import { Button, Group, Modal, SegmentedControl, Text, Textarea, Typography } fr
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { apiGet, apiPut } from '../api.ts';
 import { getDraft, rulesDraftKey, setDraft } from '../drafts.ts';
-import { back } from '../nav.ts';
+
 import { store, subscribe as subscribeStore } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { renderMarkdown } from '../transcript.ts';
 import type { RulesConflict, RulesResponse, RulesSaved } from '../types.ts';
 import { orchestratorLabel } from './Dashboard.tsx';
-import { focused } from './Modals.tsx';
+import { historySheet } from './sheet.ts';
 
-// the sheet on show: its Home, its history entry's mark, and what had the focus (it gets it back)
-interface Open { name: string; mark: number; opener: HTMLElement | null }
-
-let current: Open | null = null;
-const listeners = new Set<() => void>();
-const subscribe = (fn: () => void): (() => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-const set = (next: Open | null): void => { current = next; for (const fn of listeners) fn(); };
-
-// The last few sheets' Homes by their history entries, so Back or Forward onto one shows it again (after a
-// reload the map is empty and such an entry shows its Home alone).
-const MARKS_KEPT = 5;
-const marks = new Map<number, string>();
+// the sheet on show (its Home), on its own history entry: ui/sheet.ts
+const sheet = historySheet('rulesSheet');
 
 let reloadHome: (name: string) => void = () => {};
 /** The shell's Reload of a Home (it holds the Home through the gap): the sheet's Reload now. */
 export function onRulesReload(fn: (name: string) => void): void { reloadHome = fn; }
 
 /** Opens `name`'s rules. */
-export function openRules(name: string): void {
-  if (current) return;
-  const mark = Math.random(); // this sheet's entry, not one a reload left behind
-  marks.set(mark, name);
-  if (marks.size > MARKS_KEPT) marks.delete(marks.keys().next().value!);
-  history.pushState({ rulesSheet: mark }, '');
-  set({ name, mark, opener: focused() });
-}
-
-/** Closes the sheet, takes its history entry back off when it is still the one on top, and gives the focus back
- *  (Mantine's own focus return needs `opened` to turn false; this Modal unmounts). */
-export function closeRules(): void {
-  const open = current;
-  if (!open) return;
-  set(null);
-  if (history.state?.rulesSheet === open.mark) back();
-  // a sheet shown again from its history entry has no opener: its Home's ⋮, where it was opened from
-  (open.opener?.isConnected ? open.opener : document.getElementById('btn-home-menu'))?.focus({ preventScroll: true });
-}
-
-// Off its entry (the phone's Back, another screen's link), the sheet goes; onto one (Forward after a close, Back to
-// one another screen was opened over), it shows again. A hash change comes after its popstate: it leaves the sheet
-// that popstate just showed.
-const onEntry = (): void => {
-  const mark: unknown = history.state?.rulesSheet;
-  if (current && mark !== current.mark) set(null);
-  const name = typeof mark === 'number' ? marks.get(mark) : undefined;
-  if (!current && name !== undefined) set({ name, mark: mark as number, opener: null });
-};
-addEventListener('popstate', onEntry);
-addEventListener('hashchange', () => { if (current && history.state?.rulesSheet !== current.mark) set(null); });
+export const openRules = (name: string): void => sheet.open(name);
+/** Closes the sheet (its history entry taken back off, the focus given back). */
+export const closeRules = (): void => sheet.close();
 
 /** The text as the bridge stores it: LF line ends, a newline at the end. */
 export const rulesText = (text: string): string => {
@@ -94,7 +56,7 @@ function loadDraft(name: string): { rev: string; text: string } | null {
 }
 
 export function RulesSheet() {
-  const open = useSyncExternalStore(subscribe, () => current);
+  const open = useSyncExternalStore(sheet.subscribe, sheet.get);
   const wide = useWide();
   if (!open) return null;
   return (

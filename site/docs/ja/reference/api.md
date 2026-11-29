@@ -76,7 +76,7 @@
   その場で compact します (Claude Code の `/compact`。focus は 1 行にまとめ、2000 バイトまで)。セッションは要約から続き、
   `headless.compact` がその経過を示します。ターンの合間だけです。ターンの実行中や質問を待っている間は 409 `busy`、止まっているときは
   409 `not_running` を返します。完了としては数えません。
-- `GET /api/config` — Settings のために、`config.json` の内容を返します: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
+- `GET /api/config` — Settings と Home の設定のために、`config.json` の内容を返します: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, prWatch, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
   problem }], launchProfiles: [{ name, argv, builtin }] }`。値はファイルのもので、動いているブリッジのものではありません。
   `restartNeeded` (State の `configStale`) が、両者の違うキーです。`listen` はブリッジがいま待ち受けているアドレスで、

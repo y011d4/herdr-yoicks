@@ -9,6 +9,7 @@ import type { AppState, WsMessage } from '../src/types.ts';
 import { orchestratorOfPane } from '../src/routes.ts';
 import { PANEL_QUERY, WIDE_QUERY } from '../src/theme.ts';
 import { AgentDrawer, type Sheet } from '../src/ui/AgentDrawer.tsx';
+import { closeHomeSettings, homeSettingsOpen } from '../src/ui/HomeSettings.tsx';
 import { homeTopbar, Pane, paneViewOnState } from '../src/ui/Pane.tsx';
 import { read, state as recorded, transcript } from './contract.gen.ts';
 import { fakeMedia, fire, render } from './render.ts';
@@ -467,7 +468,7 @@ describe('Home', () => {
 
   it('shows the counts of its account and opens its agents from them', async () => {
     await home(fresh());
-    assert.equal($('#tb').textContent, 'Personalwork⚙', "a Home's topbar: the switcher (two Homes), then Settings; no ⋮");
+    assert.equal($('#tb').textContent, 'Personalwork+⚙', "a Home's topbar: the switcher (two Homes, then + for one more), then Settings; no ⋮");
     assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#home-status .home-row #btn-home-menu') !== null,
       'no terminal to toggle to; its ⋮ (no actions: its Rules alone)');
     assert.equal($('.home-counts').textContent, '1 working1 done1 idle▾');
@@ -476,6 +477,12 @@ describe('Home', () => {
     const sw = [...container.querySelectorAll<HTMLElement>('.home-switch-btn')];
     assert.deepEqual(sw.map((b) => switcher(b, b.dataset.orch!)), ['on|personal|idle|Personal', 'stopped|work|stopped|work']); // work's account runs none
     assert.equal(container.querySelector('[data-action="needs"]'), null, 'nothing waits on the user: no Needs you');
+    // after the last Home, +: the sheet for one more
+    const add = $('.home-switch').lastElementChild as HTMLElement;
+    assert.ok(add.id === 'btn-home-add' && add.getAttribute('aria-label') === 'Add a Home');
+    await fire(() => add.click());
+    assert.equal(homeSettingsOpen(), '+');
+    await fire(closeHomeSettings);
     assert.equal(container.querySelector('[data-agents-list]'), null, 'closed until tapped');
     await fire(() => $('.home-counts').click());
     assert.equal($('.home-counts').getAttribute('aria-expanded'), 'true');
@@ -641,5 +648,11 @@ describe('Home', () => {
     one.orchestrators = [one.orchestrators[0]];
     await fire(() => setAppState(one));
     assert.equal($('#tb').textContent, 'Personal· ready⚙', 'one Home: no switcher, its title in the topbar');
+    // …so no + after the Homes either: one more is in its ⋮, under its own settings
+    await fire(() => $('#btn-home-menu').click());
+    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Rules…', 'Home settings…', 'Add a Home…']);
+    await fire(() => document.querySelector<HTMLElement>('#hm-add')!.click());
+    assert.equal(homeSettingsOpen(), '+');
+    await fire(closeHomeSettings);
   });
 });

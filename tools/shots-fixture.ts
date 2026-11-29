@@ -198,6 +198,9 @@ const section = (title: string) => `[...document.querySelectorAll('.settings-sec
  *  (once each: nothing more once the sheet is there) */
 const RULES_OPEN = `!!document.querySelector('#rules-input')?.value || void (document.querySelector('.rules-sheet')
   || (document.querySelector('#hm-rules') ?? document.querySelector('#btn-home-menu[aria-expanded=false]'))?.click())`;
+/** the same for a Home's settings: true once its sheet has its fields; until then its ⋮, then Home settings… */
+const HOME_SETTINGS_OPEN = `!!document.querySelector('.home-sheet [data-home-editor]') || void (document.querySelector('.home-sheet')
+  || (document.querySelector('#hm-settings') ?? document.querySelector('#btn-home-menu[aria-expanded=false]'))?.click())`;
 /** Each one is shot on a phone and on a PC: its screen (unless `screen: false`), then each part, so a diff names the
  *  component that changed, and the screen shows how they sit together. */
 export const scenes: Scene[] = [
@@ -339,19 +342,20 @@ export const scenes: Scene[] = [
     { name: 'settings-connection', el: section('Connection') },
     { name: 'settings-account', el: section('Account') },
     { name: 'settings-config-stale', el: q('#config-stale') }, // what config.json has that the bridge hasn't taken up, and its restart
-    { name: 'settings-homes', el: section('Homes') },
+
     { name: 'settings-bridge', el: section('Bridge') },
     { name: 'settings-profiles', el: section('Launch profiles') },
   ] },
-  // a Home's fields, under its row (the ready check taps work's Edit once: then its editor is there), and a new one's
-  { name: 'settings-home-edit', hash: '#/settings', ready: `!!document.querySelector('[data-home-editor="work"]')
-    || void document.querySelector('[data-home="work"] [data-action="home-edit"]')?.click()`, screen: false, parts: [
-    { name: 'settings-home-editor', el: q('[data-home-editor="work"]') },
+  // a Home's own settings, from its ⋮ (side: stopped, with another env variable and an account directory that isn't there):
+  // its sheet over its Home, the banner for what waits on a restart at its top
+  { name: 'home-settings', hash: '#/home/side', ready: `!!document.querySelector('#screen-home-stopped') && (${HOME_SETTINGS_OPEN})`, parts: [
+    { name: 'home-settings-form', el: q('.home-sheet .settings-section') },
   ] },
-  { name: 'settings-home-add', hash: '#/settings', ready: `!!document.querySelector('[data-home-editor=""]') || void document.querySelector('#btn-home-add')?.click()`,
-    screen: false, parts: [
-      { name: 'settings-home-new', el: q('[data-home-editor=""]') },
-    ] },
+  // …and one more Home: the "+" after the Homes (a PC's rail, a phone's switcher), tapped once
+  { name: 'home-add', hash: '#/home/personal', ready: `${items('')} && (!!document.querySelector('.home-sheet [data-home-editor=""]')
+    || void (document.querySelector('.home-sheet') || document.querySelector('#btn-home-add'))?.click())`, screen: false, parts: [
+    { name: 'home-add', el: q('.home-sheet') },
+  ] },
   { name: 'token', hash: '', ready: "!!document.querySelector('#token-input')", token: false, parts: [
     { name: 'token-form', el: q('#token-form') },
   ] },

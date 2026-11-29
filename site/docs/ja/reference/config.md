@@ -96,20 +96,26 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 アプリからの再起動は、アプリが追えない場合と、ブリッジが戻れない場合には断られます。`config.json` が JSON のオブジェクトでないときと、
 `host` か `port` が変わったとき (スマホからの経路は古いほうを通っています) です。これらは PC で再起動してください。
 
-**アプリでの表示:** Settings は `config.json` の内容を表示します。Home とそのアカウントのディレクトリ、PR watch、定期の確認、
-public URL、ブリッジが待ち受けているアドレス、起動プロファイルです。
-`notify_url` (ntfy のトピックのアドレスは秘密なので、行き先のホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値 (名前だけ) は表示しません。
+**アプリでの表示:** `config.json` の内容は 2 か所に出ます。
+**Settings** (⚙) には、ブリッジ全体のものがあります。PR watch、定期の確認、public URL、ブリッジが待ち受けているアドレス、起動プロファイルです。
+Home ごとの項目は、その Home にあります。Home の **⋮** の **Home settings…** で、**Rules…** の隣です (止まっている Home にもあります)。
+どちらも、`notify_url` (ntfy のトピックのアドレスは秘密なので、行き先のホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値 (名前だけ) は表示しません。
 
-一部はそこで変えられます。変更はその場で保存されます。
+一部はそこで変えられます。
 
-- **Home:** 表示名、Claude アカウントのディレクトリ (`CLAUDE_CONFIG_DIR`)、Codex ホーム (`CODEX_HOME`)、並び順、追加
-  (名前はあとから変えられません。ディレクトリ、やることリスト、セッションが名前で決まるためです)、取り外し
+- **Home** (その **⋮** → **Home settings…**): 表示名、Claude アカウントのディレクトリ (`CLAUDE_CONFIG_DIR`)、Codex ホーム (`CODEX_HOME`)、
+  Home の並びの中での位置 (**Move earlier**、**Move later**)、取り外し
   (**Take out of config…**。止まっているときだけです。ディレクトリとその `local.md`、やることリスト、セッションはディスクに残り、同じ名前で追加すれば戻ります)。
-- **PR watch** と**定期の Claude Code の確認** (`pr_watch`、`canary`) のスイッチ。
+- **Home の追加:** Home の並びの最後の **+** です。PC では Home の一覧の最後の **Add a Home**、スマホでは画面上部の Home の並びの最後の **+** です
+  (Home が 1 つだけのスマホにはその並びが無いので、Home の **⋮** の **Add a Home…** です)。
+  名前はあとから変えられません。ディレクトリ、やることリスト、セッションが名前で決まるためです。
+- **PR watch** と**定期の Claude Code の確認** (`pr_watch`、`canary`): Settings のスイッチです。変更はその場で保存されます。
+
+Home の変更は、ファイルを編集したときと同じく、ブリッジの再起動で反映されます。Home の画面がそれを知らせ、Settings と同じ **Restart the bridge…** があります。
 
 それ以外は PC でファイルを編集して変えます。`host`、`port`、`public_url`、`notify_url`、`launch_profiles`、orchestrator のほかの `env` です。
 アプリからの保存は、これらも、ファイルのほかの内容も、順番ごとそのまま残します (最初の保存で、字下げが 2 文字のスペースにそろいます)。
-ファイルを置き換えるのは、Settings が読んだときのままのときだけです。その間に変わっていたら、Settings はファイルを読み直して表示し、変更はやり直しになります。
+ファイルを置き換えるのは、アプリが読んだときのままのときだけです。その間に変わっていたら、アプリはファイルを読み直して表示し、変更はやり直しになります。
 置き換える前の内容は状態のディレクトリに残り (`backups/config.json/`、新しい 20 個)、変わったキーを herdr が PC に通知します。
 シンボリックリンクの `config.json` と、JSON のオブジェクトでない `config.json` は、アプリからは変えられません。
 

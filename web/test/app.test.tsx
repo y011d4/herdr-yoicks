@@ -425,8 +425,8 @@ describe('App', () => {
     assert.ok($('#screen #screen-home-stopped'));
     assert.equal(store.view.activePaneId, null);
     assert.equal($('#topbar-right')!.textContent, '⚙', 'a stopped Home\'s topbar: Settings alone');
-    await click($('#btn-home-menu')); // its ⋮: its rules alone
-    assert.ok($('#hm-rules') && !$('#hm-clear') && !$('#hm-stop') && !$('#hm-compact') && $('#btn-settings'), 'no Clear/Stop to a stopped Home; its Rules, Settings');
+    await click($('#btn-home-menu')); // its ⋮: its rules and its settings alone
+    assert.ok($('#hm-rules') && $('#hm-settings') && !$('#hm-clear') && !$('#hm-stop') && !$('#hm-compact') && $('#btn-settings'), 'no Clear/Stop to a stopped Home; its Rules, its settings, Settings');
     await click($('#btn-home-menu'));
     await click($('#btn-home-start'));
     await answer('POST /api/orchestrators/work/start', { ok: true, paneId: 'p6' });

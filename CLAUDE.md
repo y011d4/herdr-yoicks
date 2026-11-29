@@ -136,20 +136,26 @@ All in `internal/bridge/` (one package):
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
   toasts). The screens are in `web/src/ui/`: Settings (this device's notifications and sign-out, the connection, and the
-  bridge's configuration from `GET /api/config`: the Homes, the bridge's own keys, the launch profiles, read when the sheet
-  opens and again when state `configStale` changes, the app's own link (`store.wsConnected`) comes back or a save was
-  made; its banner names the keys the bridge hasn't taken up and has Restart the bridge…, a confirm that names the Homes
-  mid-turn, then `POST /api/bridge/restart`, the button off from a yes until the link has dropped and returned; no button
-  for a changed host or port. Its sheet, `ui/SettingsSheet.tsx`, scrolls its body, its header outside what scrolls:
-  Mantine's own layout scrolls the whole sheet under a sticky header, and what is scrolled into view, a focused field or a
-  part a shot asks for, then lands beneath it; e2e's S2 checks the banner. Its form saves each change at once with `PATCH
-  /api/config` and the rev it read (a 409
-  `conflict` shows the file again): a Home's Edit opens `HomeEditor` under its row (uncontrolled inputs: label, the two
-  directories; a new one's name, which then stays; Move up/down, which save the fields too; Take out of config… after a
-  confirm, off while it runs or is the only one), Add a Home, and the PR watch's and the periodic check's switches; ntfy,
-  the public URL, the address and the launch profiles are read only. An editor saves over the rev its fields were filled
-  in from (`editing.rev`), not the latest read, so a file read in under it meanwhile is a conflict; a save holds the form
-  (`busy`) until the read that follows it has landed, and another save leaves an open editor as it is, on the new rev),
+  bridge's own configuration from `GET /api/config`: the keys that are no Home's and the launch profiles; its banner names
+  the keys the bridge hasn't taken up and has Restart the bridge…, a confirm that names the Homes mid-turn, then `POST
+  /api/bridge/restart`, the button off from a yes until the link has dropped and returned; no button for a changed host
+  or port. Its sheet, `ui/SettingsSheet.tsx`, scrolls its body, its header outside what scrolls: Mantine's own layout
+  scrolls the whole sheet under a sticky header, and what is scrolled into view, a focused field or a part a shot asks
+  for, then lands beneath it; e2e's S2 checks the banner. The PR watch's and the periodic check's switches save at once;
+  ntfy, the public URL, the address and the launch profiles are read only. `ui/Config.tsx` is config.json for both places
+  that show it, Settings and a Home's settings: `useConfig` reads it as it mounts, again when state `configStale` changes
+  or the app's own link (`store.wsConnected`) comes back, and after each save; `save` is `PATCH /api/config` over a rev (a
+  409 `conflict` toasts and shows the file again), holding the form (`busy`) until the file it wrote has been read, a
+  read begun before it letting nothing go and one that fails made again (`owed`, 1.5 s apart: freed on the old file, the
+  next change would name its rev and read as one made on the PC); the banner is its `ConfigStale`. A Home's own entry is
+  with that Home, `ui/HomeSettings.tsx`: its ⋮'s Home settings… (`openHomeSettings`; a sheet on a history entry of its
+  own, as its Rules', `ui/sheet.ts`'s `historySheet`), `HomeEditor` (uncontrolled inputs: label, the two directories; a
+  new one's name, which then stays; Move earlier/later, which save the fields too; Take out of config… after a confirm,
+  off while it runs or is the only one), with the same banner, since the bridge reads its Homes at its start. Its saves
+  go over the file its fields were filled from (`base`), not the latest read, so a file read in under it meanwhile is a
+  conflict; after each the fields are filled again from the file as read. One more Home is the same sheet with a name
+  to give (`addHome`): `+ Add a Home` after the rail's Homes, `+` after a phone's switcher's, and on a phone with one
+  Home, so no switcher, Add a Home… in its ⋮),
   Token,
   `Pane.tsx` and `PromptPanel.tsx` (`Dashboard.tsx`, named for the agents list there was, has an agent's row, `AgentRow`, and its
   pieces), and on a PC the rail of Homes `Sidebar.tsx` beside them and a Home's panel
@@ -248,8 +254,8 @@ All in `internal/bridge/` (one package):
   an edge with more past it, `data-fade`), else the Home's name and status; then a
   status bar of one row (wrapping only where it must): "Needs you · n" (that count, orange; `To-do · n`, dim, while only items
   due later wait; none at all otherwise: `NeedsButton`), the counts of its account's agents (`homeSummary`; no orchestrators),
-  and at the right its usage and model and its ⋮ (`HomeMenu`: Rules…, a stopped Home's too, and while it runs Compact,
-  Clear, Stop; ■ stays on the "doing now" line; those three are `HomeTools`). Rules… opens `ui/Rules.tsx`'s sheet
+  and at the right its usage and model and its ⋮ (`HomeMenu`: Rules… and Home settings…, a stopped Home's too, and while it
+  runs Compact, Clear, Stop; ■ stays on the "doing now" line; those three are `HomeTools`). Rules… opens `ui/Rules.tsx`'s sheet
   (`openRules`; Mantine's Modal as Settings', drawn beside `Modals`, on a history entry of its own at the same URL, so Back
   closes it and no route changes): the orchestrator's `local.md` in an uncontrolled textarea, its Preview
   (`renderMarkdown`) and the bundled rules (Built-in, read only). What is typed is a draft on the device
@@ -661,7 +667,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   (`--wide-gutter`; the bars and the composer around the chat take it as a `lg:px-(--wide-gutter)` class).
   At that width (`WIDE_QUERY`, `theme.ts`; theme.test checks it against style.css and `lg`) the shell
   also draws the rail of Homes (`#sidebar`, `ui/Sidebar.tsx`, 248px) on every screen but the token one: a row per
-  orchestrator's Home (its dot, its name, its needs count, under them its agents' counts, `StatusCounts`; a click opens
+  orchestrator's Home (after the last, `+ Add a Home`: the sheet for one more; its dot, its name, its needs count, under them its agents' counts, `StatusCounts`; a click opens
   the Home), then Other: the agents no Home's account lists, of every status, blocked first, as `AgentRow`s (`homeGroups`;
   no Home has them, and a phone has only their notifications). Its top, the topbar's height, has
   the app's name, the connection dot (`#conn-dot`: App.tsx draws it there, else in the topbar) and ⚙ (`SettingsButton`:
@@ -813,8 +819,9 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
     a Claude it starts in another account stops the run (`ENV: … account mismatch`). The default
     account is `unset CLAUDE_CONFIG_DIR`, not `~/.claude`: set, Claude Code reads a stale
     `~/.claude/.claude.json` instead of `~/.claude.json`.
-  - `S3` saves from Settings' form into the preview's config.json (the periodic check's switch, a Home's label) and checks
-    the file: the key as the script greps it, the other keys and their order as they were. It puts the file back.
+  - `S3` saves from the app into the preview's config.json (Settings' switch for the periodic check; a Home's label from
+    its ⋮'s Home settings…) and checks the file: the key as the script greps it, the other keys and their order as they
+    were. It puts the file back.
   - `S2` edits the preview's own config.json (a Home's label), has Settings restart the bridge and checks it came back
     as the same pid on the new config, then puts the file back with one more restart: after H7, as both restart the preview.
   - The headless Home: Tier 1's H1–H12 drive `wc-h1` on the fake claude (`--fake-claude`, needed for

@@ -39,6 +39,7 @@ import type { AppState, HeadlessCompact, HeadlessModel, HeadlessUsage, Interrupt
 import { QuoteText } from './ChatLog.tsx';
 import { AgentRow, SettingsButton, TopbarIcon, agentCards, askAbout, orchestratorLabel, relativeTime, useHeldState } from './Dashboard.tsx';
 import { StatusDot } from './Status.tsx';
+import { addHome, openHomeSettings } from './HomeSettings.tsx';
 import { openRules } from './Rules.tsx';
 import { NeedsBadge, NeedsButton, needsYou, useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
@@ -328,6 +329,9 @@ function HomeSwitcher({ name }: { name: string }) {
           </Button>
         );
       })}
+      {/* one more Home: after the last, as the PC's rail has it */}
+      <ActionIcon id="btn-home-add" className="shrink-0 bg-transparent text-(--color-text-dim)" variant="default" radius="xl" size={26} fz={16}
+        aria-label="Add a Home" onClick={addHome}>+</ActionIcon>
     </Group>
   );
 }
@@ -520,7 +524,9 @@ export function compactLine(c: HeadlessCompact): string {
 }
 
 // A Home's ⋮, at its status bar's end (as a pane's is in its drawer's header: AgentMenu): Rules… (ui/Rules.tsx's sheet: its
-// local.md, a stopped Home's too; marked while its child runs on rules from before the file changed), and while it runs
+// local.md, a stopped Home's too; marked while its child runs on rules from before the file changed), Home settings…
+// (ui/HomeSettings.tsx's sheet: its entry of config.json; on a phone with one Home, so no switcher with its "+", Add a
+// Home… too), and while it runs
 // (`actions`) Compact… (Modals.tsx's dialog: its focus, then /compact; between turns only, as the bridge allows), Clear
 // and Stop, each through its confirmation. ■ stays one tap away on the "doing now" line: it only ends the turn. Once the context is
 // COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context on Compact… suggest it.
@@ -530,6 +536,8 @@ function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
   const hint = !!actions && ctx != null && ctx >= COMPACT_HINT_PCT; // Compact is a running Home's
   const busy = h?.status === 'working' || h?.status === 'blocked';
   const item = { className: 'min-h-11', fz: 'md' } as const;
+  const wide = useWide();
+  const many = (useAppState()?.orchestrators?.length ?? 0) >= 2;
   return (
     <Indicator color="blocked" size={7} offset={3} disabled={!hint} data-hint={hint ? '' : undefined}>
       <Menu id="btn-home-menu" position="bottom-end" width={240} radius="md">
@@ -544,6 +552,8 @@ function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
             rightSection={h?.rulesStale && o?.paneId ? <Text span fz={12} c="dimmed">not read yet</Text> : null}>
             Rules…
           </Menu.Item>
+          <Menu.Item id="hm-settings" {...item} onClick={() => openHomeSettings(name)}>Home settings…</Menu.Item>
+          {!wide && !many && <Menu.Item id="hm-add" {...item} onClick={addHome}>Add a Home…</Menu.Item>}
           {actions && <>
             <Menu.Divider />
             <Menu.Item id="hm-compact" {...item} disabled={busy} onClick={() => openCompact(name)}
