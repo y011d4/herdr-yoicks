@@ -2469,7 +2469,8 @@ async function s2(c: Ctx) {
 }
 
 /** S3: the app saves into the preview's config.json. Settings' switch for the periodic check writes `"canary": false` and
- *  takes it out again, and its Public URL field writes `public_url`, with no restart asked for; a Home's label saved from
+ *  takes it out again, and its Public URL field writes `public_url`, with no restart asked for; one more launch profile
+ *  added there writes its argv, and the banner names the launch profiles; a Home's label saved from
  *  its own settings (its ⋮'s Home settings…) is in the file and the sheet's banner names the Homes; one more env variable
  *  added there is in the file and named in the sheet, its value nowhere on the page. Every other key is as it was. The
  *  file is put back as it was (the bridge never took the label up). */
@@ -2504,6 +2505,17 @@ async function s3(c: Ctx) {
     const pub = await waitFn(() => cfg().public_url === url, 3000, 100);
     const pubShown = await pg.until(`document.getElementById('config-public-url')?.textContent === ${js(url)} && !document.getElementById('public-url-editor')
       && !document.getElementById('config-stale')`, 3000);
+    // one more launch profile, one argument per line: in the file as typed, and its banner names what waits for a restart
+    const profile = `document.querySelector('[data-profile-new]')`;
+    await pg.tapEl(`document.querySelector('[data-action=profile-add]')`);
+    await pg.until(`!!${profile}?.querySelector('[data-field=profile-argv]')`, 3000);
+    await typeInto(`${profile}.querySelector('[data-field=profile-name]')`, label);
+    await pg.ev(`(() => { const i = ${profile}.querySelector('[data-field=profile-argv]');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(i, 'claude\\n--model\\nhaiku'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+    await pg.tapEl(`${profile}.querySelector('[data-action=profile-save]')`);
+    const prof = await waitFn(() => js(cfg().launch_profiles?.[label]?.argv) === js(['claude', '--model', 'haiku']), 3000, 100);
+    const profShown = await pg.until(`document.querySelector('[data-profile=${js(label)}] .settings-row-value')?.textContent === 'claude --model haiku' && !${profile}
+      && document.getElementById('config-stale')?.textContent.includes('the launch profiles')`, 5000);
     // wc-o2's label, from its own settings: its Home's ⋮ (until its menu is open, as H11), then Home settings…
     await pg.goto(BASE);
     for (let i = 0; i < 3; i++) {
@@ -2538,16 +2550,19 @@ async function s3(c: Ctx) {
     if (o2.env) delete o2.env.WC_S3;
     if (o2.env && !Object.keys(o2.env).length && !o2was.env) delete o2.env;
     if ('public_url' in was) now.public_url = was.public_url; else delete now.public_url;
+    if (now.launch_profiles) delete now.launch_profiles[label];
+    if (now.launch_profiles && !Object.keys(now.launch_profiles).length && !was.launch_profiles) delete now.launch_profiles;
     const rest = js(now) === js(was) && js(Object.keys(now)) === js(Object.keys(was));
     const patches = pg.reqs.filter((q) => q.t >= t - 1000 && q.method === 'PATCH' && new URL(q.url).pathname === '/api/config').length;
-    result(c, !shown.timeout && !off.timeout && grep && !quiet.timeout && !on.timeout && !pub.timeout && !pubShown.timeout && !editor.timeout && !saved.timeout && !told.timeout
-      && !env.timeout && !masked.timeout && rest && patches === 5, 'S3',
-      `shown=${ms(shown)},off=${ms(off)},grep=${grep},quiet=${ms(quiet)},on=${ms(on)},pub=${ms(pub)},pubShown=${ms(pubShown)},editor=${ms(editor)},saved=${ms(saved)},told=${ms(told)},` +
-        `env=${ms(env)},masked=${ms(masked)},rest=${rest},patches=${patches}`,
+    result(c, !shown.timeout && !off.timeout && grep && !quiet.timeout && !on.timeout && !pub.timeout && !pubShown.timeout && !prof.timeout && !profShown.timeout && !editor.timeout
+      && !saved.timeout && !told.timeout && !env.timeout && !masked.timeout && rest && patches === 6, 'S3',
+      `shown=${ms(shown)},off=${ms(off)},grep=${grep},quiet=${ms(quiet)},on=${ms(on)},pub=${ms(pub)},pubShown=${ms(pubShown)},prof=${ms(prof)},profShown=${ms(profShown)},` +
+        `editor=${ms(editor)},saved=${ms(saved)},told=${ms(told)},env=${ms(env)},masked=${ms(masked)},rest=${rest},patches=${patches}`,
       "Settings' periodic-check switch writes \"canary\": false into config.json within 3s (as the script greps it) with no restart asked, and takes the key out again; its Public URL > Edit > " +
-        "an address > Save writes public_url within 3s and shows it, no restart asked; wc-o2's ⋮ > Home settings… > a label > Save writes it within 3s, the sheet shows it as saved and its " +
+        "an address > Save writes public_url within 3s and shows it, no restart asked; Launch profiles > Add a profile > a name and a command a line per argument > Add writes its argv " +
+        "within 3s, shows it and the banner names the launch profiles within 5s; wc-o2's ⋮ > Home settings… > a label > Save writes it within 3s, the sheet shows it as saved and its " +
         "banner names the Homes within 5s; Add a variable > a name and a value > Add writes it into its env within 3s, the sheet names it and the value is nowhere on the page within 5s; " +
-        "the file's other keys and their order as they were; 5 PATCH /api/config");
+        "the file's other keys and their order as they were; 6 PATCH /api/config");
   } finally {
     await pg.ev(`document.getElementById('btn-home-settings-close')?.click()`);
     fs.writeFileSync(file, before);

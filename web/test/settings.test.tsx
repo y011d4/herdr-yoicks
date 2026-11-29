@@ -288,6 +288,97 @@ describe('Settings', () => {
         await unmount();
       });
 
+      it('a launch profile\'s command is changed under its row, one argument per line as typed; a conflict keeps the draft; one more is added, one of the file\'s taken out, a built-in one put back', async () => {
+        await open();
+        const ed = (n: string) => `[data-profile-editor="${n}"]`;
+        const add = '[data-profile-new]';
+        const tap = (sel: string) => fire(() => $(sel).click());
+        const type = (sel: string, text: string): Promise<void> => fire(() => {
+          const el = $<HTMLInputElement | HTMLTextAreaElement>(sel);
+          Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, text);
+          el.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+        const reread = (launchProfiles: ConfigResponse['launchProfiles'], rev: string) => answer('GET /api/config', { ...recorded, rev, launchProfiles });
+        // a built-in one: its command alone (no name field: a name stays)
+        await tap('[data-profile="claude"] [data-action=profile-edit]');
+        assert.ok(!$(`${ed('claude')} [data-field=profile-name]`) && $<HTMLTextAreaElement>(`${ed('claude')} [data-field=profile-argv]`).value === 'claude');
+        assert.equal($(`${ed('claude')} [data-action=profile-remove]`), null, 'nothing to put back yet');
+        // the file moves on meanwhile: the save still goes over the file the editor opened on
+        await fire(() => setAppState(withStale(['pr_watch'])));
+        await answer('GET /api/config', { ...recorded, rev: 'r1' });
+        for (const [text, why] of [['', /A command: the program on the first line/], ['claude --model sonnet', /The program alone on the first line/],
+          ['claude\n\n--model\nsonnet', /no empty line/], ['claude\n--model\nsonnet\n', /no empty line, at the end either/]] as const) {
+          await type(`${ed('claude')} [data-field=profile-argv]`, text);
+          await tap(`${ed('claude')} [data-action=profile-save]`);
+          assert.match($(ed('claude')).textContent!, why);
+        }
+        assert.equal(patches().length, 0, 'refused here: nothing sent');
+        await type(`${ed('claude')} [data-field=profile-argv]`, 'claude\n--model\n sonnet ');
+        await tap(`${ed('claude')} [data-action=profile-save]`);
+        assert.deepEqual(patches(), [{ baseRev: recorded.rev, launchProfiles: { claude: ['claude', '--model', ' sonnet '] } }], 'as typed');
+        // changed meanwhile (here, by the read above): the editor stays with what was typed, over the file as read again
+        await answer('PATCH /api/config', { error: { code: 'conflict', message: 'config.json changed on disk since it was read' } }, 409);
+        await reread(recorded.launchProfiles, 'r2');
+        assert.equal($<HTMLTextAreaElement>(`${ed('claude')} [data-field=profile-argv]`).value, 'claude\n--model\n sonnet ');
+        assert.match($(`${ed('claude')} [data-field=profile-error]`).textContent!, /changed meanwhile: the row above is what it has now, and what you do next goes over that/);
+        await type(`${ed('claude')} [data-field=profile-argv]`, 'claude\n--model\nsonnet');
+        await tap(`${ed('claude')} [data-action=profile-save]`);
+        assert.deepEqual(patches()[1], { baseRev: 'r2', launchProfiles: { claude: ['claude', '--model', 'sonnet'] } });
+        await answer('PATCH /api/config', { ok: true, rev: 'r3', restartNeeded: ['launch_profiles'] });
+        await reread([{ name: 'claude', argv: ['claude', '--model', 'sonnet'], builtin: false }, recorded.launchProfiles[1]], 'r3');
+        assert.ok(!container.querySelector('[data-profile-editor]') && value(container, 'claude') === 'claude --model sonnet');
+        // …put back, after a word
+        await tap('[data-profile="claude"] [data-action=profile-edit]');
+        assert.equal($(`${ed('claude')} [data-action=profile-remove]`).textContent, 'Put back as built in…');
+        await tap(`${ed('claude')} [data-action=profile-remove]`);
+        assert.match(document.body.textContent!, /Put claude back as built in\?/);
+        await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
+        assert.deepEqual(patches()[2], { baseRev: 'r3', launchProfiles: { claude: null } });
+        await answer('PATCH /api/config', { ok: true, rev: 'r4', restartNeeded: ['launch_profiles'] });
+        await reread(recorded.launchProfiles, 'r4');
+        // one of the file's: Take out…; what the bridge refuses shows in the editor
+        await tap('[data-profile="claude-sonnet"] [data-action=profile-edit]');
+        assert.equal($(`${ed('claude-sonnet')} [data-field=profile-name]`), null);
+        await tap(`${ed('claude-sonnet')} [data-action=profile-remove]`);
+        assert.match(document.body.textContent!, /Take claude-sonnet out of config\.json\?/);
+        await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
+        assert.deepEqual(patches()[3], { baseRev: 'r4', launchProfiles: { 'claude-sonnet': null } });
+        await answer('PATCH /api/config', { error: { code: 'not_editable', message: 'config.json isn\'t a regular file' } }, 409);
+        assert.match($(`${ed('claude-sonnet')} [data-field=profile-error]`).textContent!, /isn't a regular file/);
+        await tap(`${ed('claude-sonnet')} [data-action=profile-cancel]`);
+        // one more: a name that is taken or no word is refused here; the bridge refuses no program
+        await tap('[data-action=profile-add]');
+        await type(`${add} [data-field=profile-name]`, 'claude');
+        await type(`${add} [data-field=profile-argv]`, 'gemini\n--yolo');
+        await tap(`${add} [data-action=profile-save]`);
+        assert.match($(add).textContent!, /There is a profile of that name/);
+        await type(`${add} [data-field=profile-name]`, 'my tool');
+        await tap(`${add} [data-action=profile-save]`);
+        assert.match($(add).textContent!, /Letters, digits/);
+        await type(`${add} [data-field=profile-name]`, 'my-tool');
+        await tap(`${add} [data-action=profile-save]`);
+        assert.deepEqual(patches()[4], { baseRev: 'r4', launchProfiles: { 'my-tool': ['gemini', '--yolo'] } });
+        await answer('PATCH /api/config', { ok: true, rev: 'r5', restartNeeded: ['launch_profiles'] });
+        await reread([...recorded.launchProfiles, { name: 'my-tool', argv: ['gemini', '--yolo'], builtin: false }], 'r5');
+        assert.ok(!container.querySelector(add) && value(container, 'my-tool') === 'gemini --yolo');
+        // a command the field can't show (an argument over two lines, set in the file): not saved from here, taken out still
+        await fire(() => setAppState(withStale(['launch_profiles'])));
+        await reread([...recorded.launchProfiles, { name: 'odd', argv: ['claude', '--append-system-prompt', 'one\ntwo'], builtin: false }, { name: 'cr', argv: ['claude', 'a\rb'], builtin: false }], 'r6');
+        await tap('[data-profile="odd"] [data-action=profile-edit]');
+        assert.ok($(`${ed('odd')} [data-field=profile-unshown]`) && $<HTMLButtonElement>(`${ed('odd')} [data-action=profile-save]`).disabled
+          && !$<HTMLButtonElement>(`${ed('odd')} [data-action=profile-remove]`).disabled);
+        // …however the file changes meanwhile: the field still holds the command as it opened
+        await fire(() => setAppState(withStale(['launch_profiles', 'pr_watch'])));
+        await reread([...recorded.launchProfiles, { name: 'odd', argv: ['claude'], builtin: false }], 'r7');
+        assert.ok($<HTMLButtonElement>(`${ed('odd')} [data-action=profile-save]`).disabled);
+        await tap(`${ed('odd')} [data-action=profile-cancel]`);
+        await fire(() => setAppState(withStale(['launch_profiles'])));
+        await reread([...recorded.launchProfiles, { name: 'cr', argv: ['claude', 'a\rb'], builtin: false }], 'r8');
+        await tap('[data-profile="cr"] [data-action=profile-edit]'); // a carriage return is a line's end to the field
+        assert.ok($(`${ed('cr')} [data-field=profile-unshown]`) && $<HTMLButtonElement>(`${ed('cr')} [data-action=profile-save]`).disabled);
+        await unmount();
+      });
+
       it('a read begun while the save\'s own is out is the one that counts: the older answer is dropped', async () => {
         await open();
         await fire(() => $('#config-canary').click());

@@ -17,6 +17,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strconv"
 	"strings"
 	"time"
 	"unicode"
@@ -115,6 +116,9 @@ type ConfigEdit struct {
 	PublicURL *string `json:"publicUrl"`
 	// every Home, in order: one not named is taken out of the file, a new name is added
 	Orchestrators *[]HomeEdit `json:"orchestrators"`
+	// changes to launch_profiles, by name: an argv sets (or replaces) one, null takes it out of the file (a built-in
+	// one is then its own again); one not named stays
+	LaunchProfiles map[string]*[]string `json:"launchProfiles"`
 }
 
 type HomeEdit struct {
@@ -156,26 +160,10 @@ func publicURLError(s string) string {
 	return ""
 }
 
-// hijackEnv is whether a variable changes what the orchestrator's process loads or runs, or where its traffic goes: a
-// loader's or a runtime's start-up options, the search path, a shell's start-up file, git's commands, the program a
-// tool hands over to, a proxy, the certificates it trusts. The file may set these (the user's own setup, made at the
-// PC); the app doesn't: its save is one request nobody at the PC sees happen, and such a variable would run code in
-// the orchestrator, or send its account's traffic elsewhere, from then on. A list of what is known, not a proof: the
-// PC is told of every save, with the variable's name.
-func hijackEnv(name string) bool {
-	u := strings.ToUpper(name) // http_proxy is spelled small
-	for _, prefix := range []string{"LD_", "DYLD_", "NODE_", "BUN_", "DENO_", "NPM_CONFIG_", "PYTHON", "PERL5", "RUBY", "GIT_"} {
-		if strings.HasPrefix(u, prefix) {
-			return true
-		}
-	}
-	return strings.HasSuffix(u, "_PROXY") || slices.Contains([]string{"PATH", "SHELL", "ENV", "BASH_ENV", "IFS", "PROMPT_COMMAND", "GCONV_PATH",
-		"EDITOR", "VISUAL", "PAGER", "BROWSER", "SSL_CERT_FILE", "SSL_CERT_DIR", "CURL_CA_BUNDLE", "REQUESTS_CA_BUNDLE"}, u)
-}
-
 // envEditError is why a Home's env change can't be saved ("" = it can). Taking a variable out is always allowed
-// (that is how one the bridge refuses leaves the file); setting one follows what a start refuses (refusedEnv),
-// what never reaches the child (headlessEnv) and what only the file may set (hijackEnv).
+// (that is how one the bridge refuses leaves the file); setting one follows what a start refuses (refusedEnv) and
+// what never reaches the child (headlessEnv). Nothing else is refused (PATH, a proxy…): whoever has the token can
+// already make the orchestrator or a worker run anything, so such a variable is no new power.
 func envEditError(name string, value *string) string {
 	switch {
 	case !envNameRE.MatchString(name) || len(name) > maxEnvName:
@@ -190,12 +178,38 @@ func envEditError(name string, value *string) string {
 		return name + ": a headless orchestrator runs in the bridge's home (pick its account with CLAUDE_CONFIG_DIR)"
 	case name == "TERM" || strings.HasPrefix(name, "HERDR_"):
 		return name + " never reaches the orchestrator: the bridge sets its own"
-	case hijackEnv(name):
-		return name + " changes what the orchestrator's process runs or where its traffic goes: set it at the PC, in config.json"
 	case *value == "":
 		return name + ": a value (to remove the variable, take it out)"
 	case len(*value) > maxEnvValue || !printable(*value):
 		return fmt.Sprintf("%s: a value on one line, at most %d bytes", name, maxEnvValue)
+	}
+	return ""
+}
+
+const maxArgs = 64
+
+// profileEditError is why a launch profile's change can't be saved ("" = it can). No program is refused: the token
+// already reaches a shell (a pane's input), so what a profile runs is the user's to choose. What is checked keeps the
+// entry one the bridge reads, under whatever name the file gives it (the app's form asks a word of a new one): argv[0]
+// is herdr's agent kind, one word, and each argument a line of its own, not empty (a JSON null in the list decodes to
+// an empty one, and the form makes none: what the app can't show, it refuses rather than drops).
+func profileEditError(name string, argv *[]string) string {
+	switch {
+	case argv == nil: // taken out, whatever the file named it
+		return ""
+	case !printable(name):
+		return "a profile's name: one line"
+	case name == "__proto__" || name == "constructor" || name == "prototype": // parseLaunchProfiles skips these
+		return "a profile's name: " + strconv.Quote(name) + " is never read"
+	case len(*argv) == 0 || len(*argv) > maxArgs:
+		return fmt.Sprintf("%s: a command, at most %d arguments", name, maxArgs)
+	case strings.ContainsFunc((*argv)[0], unicode.IsSpace):
+		return name + ": its first argument is the program, one word (claude, codex…)"
+	}
+	for _, a := range *argv {
+		if a == "" || len(a) > maxEnvValue || !printable(a) {
+			return fmt.Sprintf("%s: each argument on one line, not empty, at most %d bytes", name, maxEnvValue)
+		}
 	}
 	return ""
 }
@@ -209,6 +223,14 @@ func (e ConfigEdit) check() string {
 	if e.PublicURL != nil {
 		if why := publicURLError(strings.TrimRight(jsTrim(*e.PublicURL), "/")); why != "" {
 			return "publicUrl: " + why
+		}
+	}
+	if len(e.LaunchProfiles) > maxEnvEdits {
+		return fmt.Sprintf("launchProfiles: at most %d changes at a time", maxEnvEdits)
+	}
+	for _, name := range slices.Sorted(maps.Keys(e.LaunchProfiles)) {
+		if why := profileEditError(name, e.LaunchProfiles[name]); why != "" {
+			return "launchProfiles: " + why
 		}
 	}
 	if e.Orchestrators == nil {
@@ -264,6 +286,34 @@ func (e ConfigEdit) apply(top *jsonObject, home string) {
 			top.del("public_url")
 		} else {
 			top.set("public_url", u)
+		}
+	}
+	if len(e.LaunchProfiles) > 0 {
+		profiles := jsonObject{}
+		if raw, ok := top.get("launch_profiles"); ok {
+			if parsed, err := parseObject(raw); err == nil { // not an object: the bridge reads none of it either
+				profiles = parsed
+			}
+		}
+		for _, name := range slices.Sorted(maps.Keys(e.LaunchProfiles)) { // a new one last, in the same order each time
+			argv := e.LaunchProfiles[name]
+			if argv == nil {
+				profiles.del(name)
+				continue
+			}
+			entry := jsonObject{}
+			if raw, ok := profiles.get(name); ok {
+				if parsed, err := parseObject(raw); err == nil { // its other keys (a "label") stay
+					entry = parsed
+				}
+			}
+			entry.set("argv", *argv)
+			profiles.set(name, entry)
+		}
+		if len(profiles) == 0 {
+			top.del("launch_profiles")
+		} else {
+			top.set("launch_profiles", profiles)
 		}
 	}
 	if e.Orchestrators == nil {
@@ -357,15 +407,33 @@ func (e ConfigEdit) keys() []string {
 	if e.Orchestrators != nil {
 		keys = append(keys, "orchestrators")
 	}
+	if len(e.LaunchProfiles) > 0 {
+		keys = append(keys, "launch_profiles")
+	}
 	return keys
 }
 
-// envNotes is what the edit does to the Homes' other env variables, by name: never a value (it goes into the log
-// and the PC's notification).
-func (e ConfigEdit) envNotes() []string {
+// notes is what the edit does to the Homes' other env variables and to the launch profiles, by name: never a value
+// (it goes into the log and the PC's notification).
+func (e ConfigEdit) notes() []string {
 	var notes []string
+	if len(e.LaunchProfiles) > 0 {
+		var parts []string
+		for _, name := range slices.Sorted(maps.Keys(e.LaunchProfiles)) {
+			shown := name
+			if !printable(name) { // one the file has, taken out: the log and the notification get it quoted
+				shown = strconv.Quote(name)
+			}
+			if e.LaunchProfiles[name] == nil {
+				parts = append(parts, shown+" taken out")
+			} else {
+				parts = append(parts, shown+" set")
+			}
+		}
+		notes = append(notes, "launch profiles: "+strings.Join(parts, ", "))
+	}
 	if e.Orchestrators == nil {
-		return nil
+		return notes
 	}
 	for _, h := range *e.Orchestrators {
 		var parts []string
@@ -389,7 +457,7 @@ type configSaved struct {
 	RestartNeeded []string `json:"restartNeeded"`
 }
 
-// configPatch is PATCH /api/config {baseRev, prWatch?, canary?, orchestrators?}.
+// configPatch is PATCH /api/config {baseRev, prWatch?, canary?, publicUrl?, orchestrators?, launchProfiles?}.
 func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	data := readBodyRaw(w, r)
 	if data == nil {
@@ -400,14 +468,14 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		ConfigEdit
 	}
 	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields() // a key the form doesn't have (host, notify_url, launch_profiles…) is no edit
+	dec.DisallowUnknownFields() // a key the form doesn't have (host, port, notify_url…) is no edit
 	if err := dec.Decode(&body); err != nil || body.BaseRev == nil {
-		jsonError(w, http.StatusBadRequest, "invalid_params", "baseRev, and prWatch, canary, publicUrl or orchestrators (no other key can be set from the app)")
+		jsonError(w, http.StatusBadRequest, "invalid_params", "baseRev, and prWatch, canary, publicUrl, orchestrators or launchProfiles (no other key can be set from the app)")
 		return
 	}
 	edit := body.ConfigEdit
 	if len(edit.keys()) == 0 {
-		jsonError(w, http.StatusBadRequest, "invalid_params", "nothing to change: prWatch, canary, publicUrl or orchestrators")
+		jsonError(w, http.StatusBadRequest, "invalid_params", "nothing to change: prWatch, canary, publicUrl, orchestrators or launchProfiles")
 		return
 	}
 	if why := edit.check(); why != "" {
@@ -475,10 +543,10 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	keys := strings.Join(edit.keys(), ", ")
-	if notes := edit.envNotes(); len(notes) > 0 {
+	if notes := edit.notes(); len(notes) > 0 {
 		keys += " (" + strings.Join(notes, "; ") + ")"
 	}
-	logf("[config] saved from the web UI: %s", keys) // the keys and the env variables' names, never a value
+	logf("[config] saved from the web UI: %s", keys) // the keys, the env variables' and the profiles' names, never a value
 	stale := s.checkConfig()
 	// said at the PC too: a change to what the bridge does, made from a phone (never for an e2e preview's Homes)
 	if slices.ContainsFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return !strings.HasPrefix(d.Name, "wc-") }) {

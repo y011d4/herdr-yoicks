@@ -30,7 +30,8 @@ All in `internal/bridge/` (one package):
   injected herdr `rpc` (unit-tested, I/O-free like worktree-resolve's injectable git). Uses herdr's own
   `tab.create`/`pane.split`/`agent.start`/`agent.prompt`/`pane.close`/`agent.rename`/`agent.get`/`worktree.create`;
   agents launch only from a
-  fixed `launch_profiles` allowlist (never a caller-supplied command). http.go wires the routes
+  named `launch_profiles` entry (never a caller-supplied command; the profiles are config.json's, which Settings edits
+  too). http.go wires the routes
   (`POST /api/agents`, `DELETE /api/panes/:id`, `POST /api/panes/:id/rename`, `POST /api/agents/:target/clear`).
   The web UI starts no agents (orchestrators do); `POST /api/agents` stays for scripts and e2e's
   Tier 2 setup. Every new worktree (API, `yoicks agent start --worktree`) goes
@@ -63,15 +64,17 @@ All in `internal/bridge/` (one package):
   where the app couldn't follow or the bridge couldn't come back: a file that isn't a JSON object (it would start on
   its defaults), a changed host or port, a binary that is gone. `parseOrchestrators` tells an entry's obsolete
   `"mode"` once per bridge (`modeTold`), as the file is now read each minute.
-- `configedit.go` — `PATCH /api/config {baseRev, prWatch?, canary?, publicUrl?, orchestrators?}`: the only keys the app can
-  set (`DisallowUnknownFields`: never `host`, `port`, `notify_url` or `launch_profiles`). `publicUrl` is where the connect
+- `configedit.go` — `PATCH /api/config {baseRev, prWatch?, canary?, publicUrl?, orchestrators?, launchProfiles?}`: the only
+  keys the app can set (`DisallowUnknownFields`: never `host`, `port` or `notify_url`). `publicUrl` is where the connect
   QR sends the token (`publicURLError`: http(s), no user, no `?` or `#`; stored as the bridge reads it), and its save is
   told on the PC with the address. A Home entry's `env` is the changes to its other variables, by name (`envEditError`:
-  a value sets one, null takes one out, one not named stays; setting what a Start refuses, `refusedEnv`, what never
-  reaches the child, `TERM` and `HERDR_*`, or what changes what the child's process loads or runs or where its traffic
-  goes, `hijackEnv`: `PATH`, `LD_*`, `NODE_*`, `GIT_*`, a proxy… (the file's to set, at the PC: the app's save is one
-  request nobody there sees happen), is refused, taking one out never): a value goes in and no answer, log line or
-  notification has it (`envNotes` names the variables).
+  a value sets one, null takes one out, one not named stays; setting what a Start refuses, `refusedEnv`, or what never
+  reaches the child, `TERM` and `HERDR_*`, is refused, taking one out never; nothing else, `PATH` and a proxy neither:
+  the token is the boundary, and it already reaches a shell): a value goes in and no answer, log line or notification
+  has it (`notes` names the variables). `launchProfiles` is the changes to `launch_profiles` by name, as `env`'s (an argv
+  sets one, its entry's other keys kept; null takes it out, a built-in one its own again): no program is refused
+  (`profileEditError` keeps only an entry the bridge reads, under any name the file may have: argv[0] one word, one
+  line per argument, none empty; `builtin` in the view is a built-in one the file doesn't set).
   The file is edited as it is (`jsonObject`: an object's members in their written order, each value kept as written), so
   what the form doesn't know stays where it was: other keys, an entry's other env (whose values never leave the bridge),
   entries the bridge ignores (after the Homes), the order of everything; then re-indented and saved through `saveText`
@@ -144,13 +147,16 @@ All in `internal/bridge/` (one package):
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
   toasts). The screens are in `web/src/ui/`: Settings (this device's notifications and sign-out, the connection, and the
-  bridge's own configuration from `GET /api/config`: the keys that are no Home's and the launch profiles; its banner names
+  bridge's own configuration from `GET /api/config`: the keys that are no Home's, the launch profiles among them; its banner names
   the keys the bridge hasn't taken up and has Restart the bridge…, a confirm that names the Homes mid-turn, then `POST
   /api/bridge/restart`, the button off from a yes until the link has dropped and returned; no button for a changed host
   or port. Its sheet, `ui/SettingsSheet.tsx`, scrolls its body, its header outside what scrolls: Mantine's own layout
   scrolls the whole sheet under a sticky header, and what is scrolled into view, a focused field or a part a shot asks
   for, then lands beneath it; e2e's S2 checks the banner. The PR watch's and the periodic check's switches save at once,
-  the public URL from a field under its row (`PublicUrl`); ntfy, the address and the launch profiles are read only. `ui/Config.tsx` is config.json for both places
+  the public URL from a field under its row (`PublicUrl`), a launch profile's command from one under its (`LaunchProfiles`:
+  one argument per line as typed, no quoting; Add a profile, its name then fixed; one of the file's taken out, a built-in
+  one put back; a save over the rev its editor opened on, a conflict keeping the draft);
+  ntfy and the address are read only. `ui/Config.tsx` is config.json for both places
   that show it, Settings and a Home's settings: `useConfig` reads it as it mounts, again when state `configStale` changes
   or the app's own link (`store.wsConnected`) comes back, and after each save; `save` is `PATCH /api/config` over a rev (a
   409 `conflict` toasts and shows the file again), holding the form (`busy`) until the file it wrote has been read, a
@@ -714,14 +720,16 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   links on the headless Homes' to-do lists, nothing else; the credentials stay gh's).
 - Static file serving keeps the resolve+prefix path-traversal guard.
 - The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`; config.json's Homes,
-  `pr_watch`, `canary` and `public_url`), never a path, and only whole, through `saveText` (above), and only regular
-  files: a symlink in such a file's place is neither followed nor replaced. In config.json it can set no other key: not
-  where the bridge listens, not `notify_url` (where notifications go), not `launch_profiles` (the allowlist below stays
-  the PC's). `public_url` is where the connect link sends the token: only an http(s) address, and its save is told on the
-  PC with the address. A Home's other env variables are write-only from the app: `GET /api/config` has their names, a
-  save sets one anew or takes one out, and no answer, log line or notification ever carries a value; what a Start
-  refuses (billing variables, a home of its own) can't be set there, nor what would make the child load code or send
-  its traffic elsewhere (`hijackEnv`: only the file sets those), and a Home's env is still checked at each Start.
+  `pr_watch`, `canary`, `public_url` and `launch_profiles`), never a path, and only whole, through `saveText` (above), and
+  only regular files: a symlink in such a file's place is neither followed nor replaced. In config.json it can set no
+  other key: not where the bridge listens (a mistake there leaves the phone outside), not `notify_url`. `public_url` is
+  where the connect link sends the token: only an http(s) address, and its save is told on the PC with the address. A
+  Home's other env variables are write-only from the app: `GET /api/config` has their names, a save sets one anew or
+  takes one out, and no answer, log line or notification ever carries a value; what a Start refuses (billing variables,
+  a home of its own) can't be set there, and a Home's env is still checked at each Start. **The token is the boundary**
+  (the user's decision): whoever has it can already make a Home or a worker run anything and type into any pane, so
+  the app holds back nothing that would only matter once the token is out (a profile's program, `PATH`, a proxy);
+  what it keeps is for mistakes (the masked values, the backups, the rev check, the restart that can't lock out).
   Every config save is told on the PC. It never reads or writes: the token, an `.mcp.json`, any login or credential
   file, Claude Code's settings (an account's, a repository's, an orchestrator's `settings.local.json`: `env` may hold
   secrets, `hooks` run commands), an `.envrc` (shell code, and `direnv allow` is the user's approval), or anything of the
@@ -744,10 +752,9 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   `subtle.ConstantTimeCompare`; anything else is a 401), written only into its 0600 mcp.json; go-sdk
   also refuses a non-localhost Host. Its tools reach only that orchestrator's Claude account, as the
   CLI's do; no shell, and every other permission is denied without asking.
-- Starting agents is gated to the `launch_profiles` allowlist: `POST /api/agents` takes a profile
-  *name* → fixed argv, never a caller-supplied command/argv. (`cwd` is passed through and is not a
-  new privilege — the bearer token already grants full pane input ≈ a shell — but choosing the
-  *program* is gated behind named profiles.)
+- Starting agents goes through `launch_profiles`: `POST /api/agents` takes a profile *name* → its argv, never a
+  caller-supplied command/argv. The profiles themselves can be edited from the app (`PATCH /api/config`): not a new
+  privilege, as the bearer token already grants full pane input ≈ a shell (so does `cwd`, passed through).
 
 ## Testing
 
@@ -841,7 +848,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
     a Claude it starts in another account stops the run (`ENV: … account mismatch`). The default
     account is `unset CLAUDE_CONFIG_DIR`, not `~/.claude`: set, Claude Code reads a stale
     `~/.claude/.claude.json` instead of `~/.claude.json`.
-  - `S3` saves from the app into the preview's config.json (Settings' switch for the periodic check and its public URL; a
+  - `S3` saves from the app into the preview's config.json (Settings' switch for the periodic check, its public URL and one more launch profile; a
     Home's label and one more env variable from its ⋮'s Home settings…) and checks the file: the key as the script greps
     it, the other keys and their order as they were, and that the variable's value is nowhere on the page once saved. It
     puts the file back.

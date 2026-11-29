@@ -28,7 +28,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 ```
 
 設定のディレクトリは `herdr plugin config-dir y011d4.yoicks` で表示できます。
-[`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。PR watch と定期の確認はそこでも変えられ、Home の項目はその Home の **⋮** (**Home settings…**) で変えられます。どちらもこのファイルに書かれます。
+[`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。PR watch、定期の確認、public URL、起動プロファイルはそこでも変えられ、Home の項目はその Home の **⋮** (**Home settings…**) で変えられます。どちらもこのファイルに書かれます。
 リンクしたプラグインは、代わりに[そのチェックアウト](#checkout)の `bin/yoicks` を動かします。
 
 ### orchestrator のディレクトリ {#orchestrator-dirs}
@@ -173,7 +173,7 @@ herdr-yoicks/
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | orchestrator がワーカーを動かすツール | 組み込み | [`yoicks` のコマンド](./cli)と同じものがツールになり、`todo` が加わります |
-| ワーカーを起動できるプログラム | `config.json` | `launch_profiles`。組み込みの `claude`、`codex`、`opencode` に重ねます |
+| ワーカーを起動できるプログラム | `config.json` | `launch_profiles`。組み込みの `claude`、`codex`、`opencode` に重ねます。ファイルか[アプリ](./config)の Settings → **Launch profiles** で変えます。yoicks は許可するプログラムの一覧を持ちません (herdr は自分の対応するエージェントの種類を起動します) |
 | いつどのプロファイルを使うか (調べもの用の安いもの、など) | あなた | `local.md` |
 | 新しい worktree の置き場所 | 組み込み | [リポジトリの隣](#repositories) |
 | ワーカーの Claude アカウント | 組み込み | orchestrator と同じ。そのディレクトリの direnv が別のアカウントになる場所では断ります (`CLAUDE_CONFIG_DIR` の無いディレクトリは既定のアカウント)。新しい worktree では、direnv で確かめられない場所も断ります |

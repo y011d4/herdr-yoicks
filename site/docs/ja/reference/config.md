@@ -43,10 +43,11 @@ herdr plugin config-dir y011d4.yoicks
 - `launch_profiles` — 名前を付けたエージェントの起動プロファイルです。orchestrator の `agent_start` (その `profile`)、
   `yoicks agent start --profile`、Clear、`POST /api/agents` が使います。各エントリは `{ "argv": [...] }` で、`argv[0]` は herdr が知っている
   エージェントの種類 (`claude`、`codex`、`opencode`、…。実行ファイルは herdr が選びます)、残りは固定の
-  フラグです (この許可リストの要点は、呼び出し側が選べるのは*プロファイル名*だけで、生のコマンドは
-  渡せないことです)。自分のエントリは上の組み込みのデフォルトに重ねられます (同じ名前ならその `argv` を
+  フラグです (呼び出し側は、API の `POST /api/agents` も含めて*プロファイル名*を選ぶだけで、生のコマンドは
+  渡しません)。自分のエントリは上の組み込みのデフォルトに重ねられます (同じ名前ならその `argv` を
   上書きし、新しい名前は追加し、形の崩れたエントリは無視します)。たとえば
   `"claude-yolo": { "argv": ["claude", "--dangerously-skip-permissions"] }` のように別の起動方法を足せます。
+  アプリでも変えられます (Settings → **Launch profiles**)。
   `codex` のプロファイルのワーカーは、Home の Codex ホーム (その `env` の `CODEX_HOME`) で動きます。
   [Codex のワーカー](../guide/orchestrators#codex) を参照してください。
 - `orchestrators` — あなたの **orchestrator** です。話しかける相手の Claude Code エージェントで、仕事を
@@ -110,21 +111,25 @@ Home ごとの項目は、その Home にあります。Home の **⋮** の **H
 - **Home のほかの `env`:** 同じ画面に、名前だけが並びます。**Replace** で新しい値にし、**Take out** で取り除き、**Add a variable** で追加します。
   値が見えるのは入力している間だけです。ブリッジは値を送り返さないので、保存したあとはアプリで表示できず、取り除いたものをアプリから戻すこともできません
   (PC にある `config.json` のバックアップには残っています)。Home の Start が断る変数 (`ANTHROPIC_*` など、`HOME`) は、ここでも設定できません。
-  orchestrator のプロセスが読み込むもの・実行するもの・通信先を変える変数 (`PATH`、`LD_*`、`NODE_OPTIONS`、`GIT_*`、プロキシなど) も設定できず、PC でファイルに書きます。
-  どれも、取り除くことはできます。
+  取り除くことはできます。
 - **Home の追加:** Home の並びの最後の **+** です。PC では Home の一覧の最後の **Add a Home**、スマホでは画面上部の Home の並びの最後の **+** です
   (この並びは Home が 1 つだけのときも出ます)。
   名前はあとから変えられません。ディレクトリ、やることリスト、セッションが名前で決まるためです。
 - **PR watch** と**定期の Claude Code の確認** (`pr_watch`、`canary`): Settings のスイッチです。変更はその場で保存されます。
 - **public URL** (`public_url`): Settings の行の **Edit** で変えます。**Connect phone** の QR が指す先で、トークンはそこへ送られます。
   http(s) のアドレスだけを受け付け、PC への通知には新しいアドレスが出ます。
+- **起動プロファイル** (`launch_profiles`): Settings で、プロファイルの行の **Edit** からコマンドを変えます。
+  引数は 1 行に 1 つで、最初の行がプログラムです (`claude`、`codex`…)。**Add a profile** で追加します (名前は Home と同じく、あとから変えられません)。
+  自分で足したものは取り除けて (**Take out…**)、ファイルで変えた組み込みのものは元に戻せます (**Put back as built in…**)。
+  yoicks はどのプログラムも断りません (アプリに届く人は、もともとペインで何でも実行できます)。herdr は自分の対応するエージェントの種類を起動します
+  (`herdr agent start --help`)。ブリッジの再起動で反映されます。
 
-Home の変更は、ファイルを編集したときと同じく、ブリッジの再起動で反映されます。Home の画面がそれを知らせ、Settings と同じ **Restart the bridge…** があります。
+Home と起動プロファイルの変更は、ファイルを編集したときと同じく、ブリッジの再起動で反映されます。Settings と Home の画面がそれを知らせ、**Restart the bridge…** があります。
 
-それ以外は PC でファイルを編集して変えます。`host`、`port`、`notify_url`、`launch_profiles` です。
+それ以外は PC でファイルを編集して変えます。`host` と `port` (スマホから変えると届かなくなることがあります)、`notify_url` です。
 アプリからの保存は、これらも、ファイルのほかの内容も、順番ごとそのまま残します (最初の保存で、字下げが 2 文字のスペースにそろいます)。
 ファイルを置き換えるのは、アプリが読んだときのままのときだけです。その間に変わっていたら、アプリはファイルを読み直して表示し、変更はやり直しになります。
-置き換える前の内容は状態のディレクトリに残り (`backups/config.json/`、新しい 20 個)、変わったキー (`env` は変数の名前も) を herdr が PC に通知します。
+置き換える前の内容は状態のディレクトリに残り (`backups/config.json/`、新しい 20 個)、変わったキー (`env` の変数と起動プロファイルは名前も) を herdr が PC に通知します。
 シンボリックリンクの `config.json` と、JSON のオブジェクトでない `config.json` は、アプリからは変えられません。
 
 **環境変数による上書き:** `HERDR_YOICKS_HOST` と `HERDR_YOICKS_PORT` は `host` / `port` に

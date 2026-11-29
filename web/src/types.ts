@@ -103,6 +103,7 @@ export interface ConfigResponse {
   prWatch: boolean;
   canary: boolean;
   orchestrators: ConfigHome[];
+  /** builtin: one of the built-in three that config.json doesn't set */
   launchProfiles: { name: string; argv: string[]; builtin: boolean }[];
 }
 
@@ -122,6 +123,9 @@ export interface ConfigEdit {
      *  it is. The bridge never sends a value back. */
     env?: Record<string, string | null>;
   }>;
+  /** changes to launch_profiles, by name: an argv sets (or replaces) one, null takes it out of the file (a built-in one
+   *  is its own again); one not named stays */
+  launchProfiles?: Record<string, string[] | null>;
 }
 
 /** …its answer: the file's new rev, and the keys the bridge now has to restart for. 409 `conflict`: the file changed

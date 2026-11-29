@@ -3,6 +3,7 @@ package bridge
 import (
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"path/filepath"
 	"slices"
@@ -70,7 +71,7 @@ func TestConfigPatch(t *testing.T) {
 		`{"baseRev": "` + rev() + `"}`:        "nothing to change",
 		`{"baseRev": "x", "host": "0.0.0.0"}`: "no other key",
 		`{"baseRev": "x", "notifyUrl": "https://evil.example"}`:                                          "no other key",
-		`{"baseRev": "x", "launchProfiles": {}}`:                                                         "no other key",
+		`{"baseRev": "x", "launchProfiles": {}}`:                                                         "nothing to change",
 		`{"baseRev": "x", "prWatch": "yes"}`:                                                             "baseRev",
 		`{"baseRev": "x", "orchestrators": []}`:                                                          "between 1 and",
 		`{"baseRev": "x", "orchestrators": [{"name": "a b"}]}`:                                           "orchestrators[0].name",
@@ -306,19 +307,6 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 		home(`{"XDG_CONFIG_HOME": "/elsewhere"}`):                     "XDG_CONFIG_HOME",
 		home(`{"HERDR_SOCKET_PATH": "/x"}`):                           "never reaches the orchestrator",
 		home(`{"TERM": "xterm"}`):                                     "never reaches the orchestrator",
-		home(`{"LD_PRELOAD": "/tmp/x.so"}`):                           "LD_PRELOAD changes what the orchestrator's process runs or where its traffic goes: set it at the PC",
-		home(`{"DYLD_INSERT_LIBRARIES": "/tmp/x.dylib"}`):             "set it at the PC",
-		home(`{"NODE_OPTIONS": "--require /tmp/x.js"}`):               "set it at the PC",
-		home(`{"BUN_OPTIONS": "--preload /tmp/x.js"}`):                "set it at the PC",
-		home(`{"PATH": "/tmp/bin"}`):                                  "set it at the PC",
-		home(`{"BASH_ENV": "/tmp/rc"}`):                               "set it at the PC",
-		home(`{"GIT_SSH_COMMAND": "/tmp/x"}`):                         "set it at the PC",
-		home(`{"https_proxy": "http://proxy.example:3128"}`):          "set it at the PC",
-		home(`{"HTTPS_PROXY": "http://proxy.example:3128"}`):          "set it at the PC",
-		home(`{"SSL_CERT_FILE": "/tmp/ca.pem"}`):                      "set it at the PC",
-		home(`{"NODE_EXTRA_CA_CERTS": "/tmp/ca.pem"}`):                "set it at the PC",
-		home(`{"PYTHONPATH": "/tmp"}`):                                "set it at the PC",
-		home(`{"EDITOR": "/tmp/x"}`):                                  "set it at the PC",
 		home(`{"CLAUDE_CONFIG_DIR": "/x"}`):                           "CLAUDE_CONFIG_DIR has its own field",
 		home(`{"CODEX_HOME": null}`):                                  "CODEX_HOME has its own field",
 		home(`{"1ST": "x"}`):                                          "a variable's name",
@@ -403,9 +391,14 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 		}
 	}
 
-	// what only the file may set can still be taken out of it from the app, as what a start refuses can
-	os.WriteFile(file, []byte(`{"orchestrators": [{"name": "personal", "env": {"LD_PRELOAD": "/x.so", "PATH": "/bin", "KEPT": "1"}}, {"name": "work"}]}`), 0o644)
-	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"LD_PRELOAD": null, "PATH": null}}, {"name": "work", "env": {"GH_TOKEN": "t", "NEW_ONE": "n"}}]}`); status != 200 ||
+	// what changes what the orchestrator runs or where its traffic goes is no more than the token already reaches (a
+	// pane's input): set from the app as any other variable, and taken out again
+	os.WriteFile(file, []byte(`{"orchestrators": [{"name": "personal", "env": {"KEPT": "1"}}, {"name": "work"}]}`), 0o644)
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"LD_PRELOAD": "/x.so", "PATH": "/opt/bin:/usr/bin", "https_proxy": "http://proxy.example:3128"}}, {"name": "work"}]}`); status != 200 ||
+		!strings.Contains(read(), `"LD_PRELOAD": "/x.so"`) || !strings.Contains(read(), `"PATH": "/opt/bin:/usr/bin"`) || !strings.Contains(read(), `"https_proxy"`) {
+		t.Fatalf("set: %d %s\n%s", status, out, read())
+	}
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"LD_PRELOAD": null, "PATH": null, "https_proxy": null}}, {"name": "work", "env": {"GH_TOKEN": "t", "NEW_ONE": "n"}}]}`); status != 200 ||
 		strings.Contains(read(), "LD_PRELOAD") || strings.Contains(read(), `"PATH"`) || !strings.Contains(read(), `"KEPT": "1"`) {
 		t.Fatalf("taken out: %d %s\n%s", status, out, read())
 	}
@@ -417,6 +410,91 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 		t.Fatalf("%d %s", status, out)
 	}
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"ONLY": null}}, {"name": "work"}]}`); status != 200 || strings.Contains(read(), `"env"`) {
+		t.Fatalf("the last ones out: %d %s\n%s", status, out, read())
+	}
+}
+
+// The launch profiles, from the app: an argv set or replaced where it stands (the entry's other keys kept), a new one
+// after them, one taken out (a built-in one is its own again), whatever program it names: the token already reaches a
+// shell. What is checked keeps each entry one the bridge reads.
+func TestConfigPatchLaunchProfiles(t *testing.T) {
+	const before = `{
+  "launch_profiles": {"claude-sonnet": {"argv": ["claude", "--model", "sonnet"], "label": "kept"}, "codex": {"argv": ["codex", "--full-auto"]}},
+  "orchestrators": [{"name": "personal"}]
+}
+`
+	logs := captureLog(t)
+	b, file := configBridge(t, before)
+	read := func() string {
+		got, _ := os.ReadFile(file)
+		return string(got)
+	}
+	rev := func() string { v, _ := b.configOf(t); return v.Rev }
+	set := func(changes string) string { return `{"baseRev": "x", "launchProfiles": ` + changes + `}` }
+
+	for body, want := range map[string]string{
+		set(`{"two\nlines": ["claude"]}`):                           "launchProfiles: a profile's name: one line",
+		set(`{"constructor": ["claude"]}`):                          `constructor\" is never read`,
+		set(`{"x": []}`):                                            "x: a command",
+		set(`{"x": ["claude"` + strings.Repeat(`, "a"`, 64) + `]}`): "at most 64 arguments",
+		set(`{"x": [""]}`):                                          "not empty",
+		set(`{"x": ["claude", ""]}`):                                "not empty",
+		set(`{"x": ["claude", null]}`):                              "not empty",
+		set(`{"x": ["my claude"]}`):                                 "the program, one word",
+		set(`{"x": ["claude", "two\nlines"]}`):                      "on one line",
+		set(`{"x": "claude"}`):                                      "baseRev",
+		set(`{"x": [1]}`):                                           "baseRev",
+	} {
+		if status, out := b.patchConfig(t, body); status != 400 || !strings.Contains(out, want) {
+			t.Errorf("%.90s: %d %s", body, status, out)
+		}
+	}
+	if read() != before {
+		t.Fatal("a refused edit wrote the file")
+	}
+
+	status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "launchProfiles": {"claude-sonnet": ["claude", "--model", "sonnet[1m]"], "codex": null,
+		"my-tool": ["gemini", "--yolo"], "not.there": null, "tab\tname": null, "claude": ["claude"], "a long name with spaces, as a file may have": ["claude"]}}`)
+	if status != 200 {
+		t.Fatalf("the profiles: %d %s", status, out)
+	}
+	top, _ := parseObject([]byte(read()))
+	raw, _ := top.get("launch_profiles")
+	profiles, _ := parseObject(raw)
+	var names, members []string
+	for _, m := range profiles {
+		names = append(names, m.Key)
+	}
+	sonnet, _ := profiles.get("claude-sonnet")
+	entry, _ := parseObject(sonnet)
+	for _, m := range entry {
+		members = append(members, m.Key+"="+string(must(json.Marshal(json.RawMessage(m.Value)))))
+	}
+	if !slices.Equal(names, []string{"claude-sonnet", "a long name with spaces, as a file may have", "claude", "my-tool"}) || !slices.Equal(members, []string{`argv=["claude","--model","sonnet[1m]"]`, `label="kept"`}) {
+		t.Errorf("the file: %v %v\n%s", names, members, read())
+	}
+	// the bridge reads it as the form meant it: codex is the built-in one again, claude set by the file (as the default:
+	// still the file's, to put back), and the change waits for a restart
+	v, _ := b.configOf(t)
+	got := map[string]string{}
+	for _, p := range v.LaunchProfiles {
+		got[p.Name] = fmt.Sprint(p.Argv, p.Builtin)
+	}
+	if want := map[string]string{"claude": "[claude] false", "a long name with spaces, as a file may have": "[claude] false", "codex": "[codex] true", "opencode": "[opencode] true",
+		"claude-sonnet": "[claude --model sonnet[1m]] false", "my-tool": "[gemini --yolo] false"}; !maps.Equal(got, want) || !slices.Contains(v.RestartNeeded, "launch_profiles") {
+		t.Errorf("as read back: %v %v", got, v.RestartNeeded)
+	}
+	// said at the PC and in the log by the profiles' names
+	b.srv.bg.Wait()
+	const note = "launch_profiles (launch profiles: a long name with spaces, as a file may have set, claude set, claude-sonnet set, codex taken out, my-tool set, not.there taken out, \"tab\\tname\" taken out)"
+	if shown := b.world.Notifications(); len(shown) != 1 || shown[0]["body"] != note+" (takes effect when the bridge restarts)" {
+		t.Errorf("told at the PC: %v", shown)
+	}
+	if !strings.Contains(logs.String(), "[config] saved from the web UI: "+note+"\n") {
+		t.Errorf("the log:\n%s", logs.String())
+	}
+	// the last ones out: no empty launch_profiles left behind
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "launchProfiles": {"claude-sonnet": null, "my-tool": null, "claude": null, "a long name with spaces, as a file may have": null}}`); status != 200 || strings.Contains(read(), "launch_profiles") {
 		t.Fatalf("the last ones out: %d %s\n%s", status, out, read())
 	}
 }

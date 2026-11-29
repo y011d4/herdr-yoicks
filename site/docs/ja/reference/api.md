@@ -39,8 +39,8 @@
   切り替わります (Web の **Open in herdr**。PC のブラウザでのみペインの ⋮ にあります)
 - `POST /api/panes/:paneId/scroll` `{"direction": "up", "steps": 3}` — フルスクリーンアプリ向けの SGR ホイールイベント
 - `POST /api/agents` `{"profile": "claude", "cwd": "/path", "name": "review", "task": "…", "workspace": "w7"}`
-  — 名前付きの[起動プロファイル](./config)から新しいエージェントを起動します (argv を固定した許可リストです。
-  呼び出し側が生のコマンドを渡すことはありません)。必須は `profile` だけで、`{"paneId", "name", "agent"}` を返します
+  — 名前付きの[起動プロファイル](./config)から新しいエージェントを起動します (呼び出し側はプロファイルの名前を渡すだけで、
+  生のコマンドは渡しません。プロファイルは `config.json` のもので、`PATCH /api/config` で変えられます)。必須は `profile` だけで、`{"paneId", "name", "agent"}` を返します
   (`task` を渡したときは `"taskDelivered"` も付きます。このとき応答は、エージェントがタスクを受け取れる状態になるまで最大 30s
   待ち、さらに取りかかるまで最大 8s 待ちます。true になるのは取りかかったときだけです。Enter が届かず取りかからないときは
   最大 20s のあいだ Enter を押し直し、それでも動かなければ false にして入力欄を空にします)。エージェントは `cwd` で新しいタブ (その名前のラベル付き) に開きます。
@@ -85,20 +85,24 @@
   (`otherEnv` は名前だけ) です。`problem` はアプリからファイルを編集できない理由 (編集できれば `""`)、
   orchestrator の `problem` は Start が断ることや、おかしく見えることです。
 - `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
-  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}}]}` — `config.json` に保存し、
+  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}}], "launchProfiles"?: {"<名前>": ["<argv>", …] | null}}`
+  — `config.json` に保存し、
   `{"ok": true, "rev": "<新しい rev>", "restartNeeded": [...]}` を返します。
-  省いたキーはそのまま残ります。ほかのキーは設定できません (400)。`host`、`port`、`notify_url`、`launch_profiles` です。
+  省いたキーはそのまま残ります。ほかのキーは設定できません (400)。`host`、`port`、`notify_url` です。
   `publicUrl` は http(s) のアドレスで、ユーザー名、`?`、`#` を含められません (`""` は「なし」)。
   `orchestrators` はすべての Home を順番に並べたものです。同じ名前の項目は、ファイルにあるほかの内容
   (フォームの知らないキー、名前を挙げなかった `env`) を残します。新しい名前は追加され、省いた名前はファイルから外されます (動いている間は 409 `running`)。
   パスは `""` (未設定) か、`/` か `~/` で始まるものです。
   項目の `env` は、ほかの変数への変更です。値を書けば設定 (置き換え)、`null` なら取り除き、名前を挙げなかった変数はそのままです。
   値は書き込まれるだけで、どの応答にも戻りません。Start が断る変数 (`ANTHROPIC_*`、`CLAUDE_CODE_USE_*`、`AWS_BEARER_TOKEN_BEDROCK`、`HOME`、`XDG_CONFIG_HOME`) と、
-  orchestrator に渡らない変数 (`TERM`、`HERDR_*`)、orchestrator のプロセスが読み込むもの・実行するもの・通信先を変える変数
-  (`PATH`、`LD_*`、`DYLD_*`、`NODE_*`、`GIT_*`、`*_PROXY` など。これらは PC でファイルに書きます) の設定は 400 です。取り除くことはできます。400 `invalid_params` は何が違うかを示します (`orchestrators[1].name: …`)。
+  orchestrator に渡らない変数 (`TERM`、`HERDR_*`) の設定は 400 です。取り除くことはできます。
+  `launchProfiles` は `launch_profiles` への変更で、名前ごとに書きます。argv を書けば設定 (置き換え。その項目のほかの内容は残ります)、
+  `null` ならファイルから取り除き (組み込みのものは元に戻ります)、名前を挙げなかったプロファイルはそのままです。
+  断るプログラムはありません。argv は 1〜64 個の、それぞれ 1 行の空でない引数で、最初の 1 つは 1 語 (herdr が起動するエージェントの種類。`claude`、`codex`…) です。
+  名前は 1 行です (アプリは新しいものに英数字、`.`、`-`、`_` を求めます)。400 `invalid_params` は何が違うかを示します (`orchestrators[1].name: …`)。
   ファイルがまだ `baseRev` のときだけです (違えば 409 `conflict`。設定を読み直してください)。シンボリックリンクのファイルと、
   JSON のオブジェクトでないファイルは書きません (409 `not_editable`)。置き換える前の内容は状態のディレクトリの `backups/config.json/` に残し、
-  ログにはキーだけを書き (値は書きません)、変わったキーを herdr が PC に通知します。
+  ログにはキー (`env` の変数と起動プロファイルは名前も) だけを書き (値は書きません)、変わったキーを herdr が PC に通知します。
 - `POST /api/bridge/restart` — ブリッジは stop のときと同じように終わり (orchestrator は止まり、あとで再開します)、
   同じプロセスで自分をもう一度起動して `config.json` を読みます。応答が先に返ります。ファイルが JSON のオブジェクトで
   なければ 409 `config_unreadable` (ブリッジは既定値で起動してしまいます)、ファイルが `host` か `port` を変えていれば
