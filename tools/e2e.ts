@@ -2007,13 +2007,14 @@ async function h12(c: Ctx) {
   await hlHome(c, 'wc-h1');
   const INPUT = `document.getElementById('pane-input')`, LATER = `document.querySelector('[data-deferred]')`;
   const mark = await hlMark(c, 'wc-h1');
-  await compose(c, 'ask');
+  const ask = `ask wc-h12-${Date.now() % 100000}`; // (the fake asks one question for any "ask …") its own words in the chat: what follows them is this turn's
+  await compose(c, ask);
   const panel = await pg.until(`!!document.getElementById('headless-prompt-later') && ${INPUT}.disabled`, 5000);
   await pg.tapEl(`document.getElementById('headless-prompt-later')`);
   const line = await pg.until(`!document.getElementById('headless-prompt') && !!${LATER}?.hasAttribute('data-minimized') && ${LATER}.textContent.includes('Later: Which fruit?') && !${INPUT}.disabled`, 5000);
   const told = await waitFn(async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'tool_result' && i.isError && i.text.startsWith('This question is deferred: ')), 5000, 200);
-  // after this question's card (a resumed session's chat may hold an earlier notice); the chat's own pace, as the echo below
-  const notice = await pg.until(`${CHAT}.lastIndexOf('[yoicks] Answer later') > ${CHAT}.lastIndexOf('Which fruit?')`, 8000);
+  // after this turn's message and question (a resumed session's chat may hold an earlier notice); the chat's own pace, as the echo below
+  const notice = await pg.until(`(() => { const t = ${CHAT}, q = t.indexOf('Which fruit?', t.indexOf(${js(ask)}) + 1); return q > 0 && t.indexOf('[yoicks] Answer later', q) > q; })()`, 8000);
   const word = `meanwhile ${Date.now() % 100000}`;
   await compose(c, word);
   const went = await pg.until(`${CHAT}.includes(${js(`echo: ${word}`)})`, 8000);
@@ -2025,7 +2026,7 @@ async function h12(c: Ctx) {
   const left = (await hlView(c, 'wc-h1'))?.headless?.deferred?.length;
   result(c, !panel.timeout && !line.timeout && !told.timeout && !notice.timeout && !went.timeout && !open.timeout && !answered.timeout && !gone.timeout && left === 0, 'H12',
     `panel=${ms(panel)},line=${ms(line)},told=${ms(told)},notice=${ms(notice)},message=${ms(went)},open=${ms(open)},answer=${ms(answered)},gone=${ms(gone)},deferred=${left}`,
-    "'ask', then Answer later: within 5s the panel is a 'Later: Which fruit?' line, the composer unlocked and the fake's tool_result says deferred; the chat says '[yoicks] Answer later' after the question within 8s; a message from the composer is echoed within 8s; the line's tap opens apple/cherry within 3s, and cherry reaches the transcript as '> Question: Which fruit?' with cherry under it within 5s; the line goes");
+    "'ask …', then Answer later: within 5s the panel is a 'Later: Which fruit?' line, the composer unlocked and the fake's tool_result says deferred; the chat says '[yoicks] Answer later' after the question within 8s; a message from the composer is echoed within 8s; the line's tap opens apple/cherry within 3s, and cherry reaches the transcript as '> Question: Which fruit?' with cherry under it within 5s; the line goes");
 }
 
 /** H4: ■ while it works ends the turn within 2s. */
