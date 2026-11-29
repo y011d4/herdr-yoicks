@@ -8,7 +8,7 @@
 | Linux arm64 | 対応。CI が arm64 でテスト (偽の herdr を相手にしたブリッジの動作を含む) を回しています。本物の herdr ではまだ動かしていません |
 | macOS arm64 / amd64 | 試験的。両方ともビルドしますが、CI で単体テストを回しているのは arm64 だけです。本物の herdr ではまだ動かしていません。[既知の制限](#known-limitations) を参照 |
 | herdr | 0.9.5 (ソケットの protocol 22) で確認。ほかの protocol では、ブリッジが `bridge.log` に警告を出し、`status` にも表示します |
-| Claude Code | 2.1.322 で確認: orchestrator の権限の規則と、チャット表示が読む transcript の形 |
+| Claude Code | 2.1.322 で確認: Home の `claude -p` のストリーム ([Claude Code の確認](../guide/headless#checking-claude-code)) と、チャット表示が読む transcript の形 |
 
 Windows は対象外です (herdr が動きません)。バイナリは静的にリンクしている (`CGO_ENABLED=0`) ので、
 glibc でも musl でも、どの Linux ディストリビューションでも動きます。
@@ -17,11 +17,11 @@ glibc でも musl でも、どの Linux ディストリビューションでも�
 
 - **macOS では Claude アカウントの確認ができません。** エージェントの Claude アカウントは Linux の
   `/proc` から読みます。macOS では、ペインのアカウントが要るコマンド (`overview`、`agent …`、
-  `worktree remove`) は断られ、orchestrator の Home にはそのアカウントのものではなく全エージェントが並び、
+  `worktree remove`) は断られ、orchestrator の Home にはエージェントが 1 つも並ばず (PC の左のレールでは、すべて **Other** に並びます)、
   **Clear** はアカウントを確かめずに起動し直し、CLI は自分の `CLAUDE_CONFIG_DIR` を呼び出し元のアカウントと
   みなします。
-- **npm で入れた Claude Code** は `node` として動くので、`yoicks` はそれを呼び出し元の orchestrator の
-  Claude のプロセスと見分けられず、自分の `CLAUDE_CONFIG_DIR` で代わりにします。orchestrator には
+- **npm で入れた Claude Code** は `node` として動くので、`yoicks` はそれを呼び出し元のエージェントの
+  Claude のプロセスと見分けられず、自分の `CLAUDE_CONFIG_DIR` で代わりにします。`yoicks` を実行するエージェントには
   Claude Code のネイティブインストーラーで入れたものを使ってください。
 - **チャット表示の transcript** は `~/.claude/projects` と `~/.config/claude/<name>/projects` から探します。
   Linux では、ほかの `CLAUDE_CONFIG_DIR` を使うエージェントもプロセスの環境変数から見つけますが、

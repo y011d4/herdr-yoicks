@@ -1,14 +1,16 @@
 # `yoicks` のコマンド
 
-orchestrator は、次のコマンド (プラグインの `bin/yoicks`) でワーカーを動かします。
-どのコマンドも、呼び出し元の Claude アカウントの外には触れません ([orchestrator](../guide/orchestrators#what-it-can-reach) を参照):
+次のコマンド (プラグインの `bin/yoicks`) は、どのエージェントでも使えます。
+herdr のペインの Claude Code のセッションは、これでほかのエージェントを動かせます。
+どのコマンドも、呼び出し元の Claude アカウントの外には触れません ([orchestrator](../guide/orchestrators#what-it-can-reach) を参照)。
+orchestrator は同じものをツールとして持っています。
 
 - `overview` — このアカウントのほかのエージェントを、読み取り専用のテキストでまとめます (場所、起動ディレクトリ、ステータス、最後の依頼、最後の返答、実行中のツール呼び出し)。
 - `agent get|read|prompt|wait <target> [flags]` — そのエージェントに対して `herdr agent …` を実行します。
   ほかのアカウントのエージェントには断ります。
   出力とフラグは herdr のものです。
 - `agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>]]` —
-  `launch_profiles` のエージェントを orchestrator のアカウントで起動します。
+  `launch_profiles` のエージェントを呼び出し元のアカウントで起動します。
   起動先は、すでに `dir` にあるワークスペースの新しいタブです (無ければ新しいワークスペース)。
   direnv の `.envrc` がほかのアカウントを指定している場所では断ります。
   `--worktree` を付けると、そこにあるリポジトリの新しい worktree で起動します。worktree はリポジトリの隣に作られます (`<repo>-wt-<branch>`)。
@@ -24,5 +26,3 @@ orchestrator は、次のコマンド (プラグインの `bin/yoicks`) でワ�
   ディレクトリの名前が示すブランチ (`<repo>-wt-<branch>`。reflog でも、そのブランチから始まったことがわかるもの) は、そのブランチもマージ済みのときだけ消します。
   そうでなければブランチは残し、答えにそう書きます。
   worktree にシェルが残っていても、削除は妨げられません。herdr がそのワークスペースを閉じます。
-- `orchestrator start <name>` — 設定した orchestrator を起動します。Home の **Start** と同じです。
-  これはあなたのためのコマンドで、orchestrator のためのものではありません。orchestrator の許可リストには入っていません。

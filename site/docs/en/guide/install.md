@@ -15,7 +15,7 @@
   - `git` >= 2.31 — branch names on the cards, worktrees
   - `qrencode` — the connect QR code (without it, the connect pane prints the URL)
   - `tailscale` — the connect URL is detected when the bridge is behind `tailscale serve`
-  - `direnv` — per-directory Claude accounts for [orchestrators](./orchestrators)
+  - `direnv` — per-directory Claude accounts for workers, a new worktree's included ([The `yoicks` commands](../reference/cli))
   - `gh` — `worktree remove` recognizes squash-merged branches
 
 ## Setup {#setup}
@@ -47,9 +47,7 @@ herdr plugin update                               # or: herdr plugin install …
 herdr plugin action invoke y011d4.yoicks.start
 ```
 
-Then restart each running orchestrator (**Clear** on its Home). The bridge rewrites their rules and
-allowlists with the new `yoicks` path when it starts, and a running orchestrator still calls the old one.
-A headless one needs nothing: the bridge's restart resumes it, and the resumed session reads the new rules.
+The Homes need nothing: the bridge's restart resumes each that ran, and the resumed session reads the new rules.
 
 ## Rolling back {#rolling-back}
 
@@ -63,7 +61,8 @@ herdr plugin install y011d4/herdr-yoicks --ref v<earlier version>
 herdr plugin action invoke y011d4.yoicks.start
 ```
 
-Then Clear the running orchestrators, as after an update.
+A release from before every Home ran as the bridge's own `claude -p` runs each Home in a herdr pane, which
+**Start** on its Home opens.
 
 A linked checkout (see [Development](../development)) rolls back with
 `sh scripts/redeploy.sh <commit>` instead.

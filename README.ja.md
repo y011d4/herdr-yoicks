@@ -14,7 +14,7 @@
 たくさんのコーディングエージェントを、そのうちの 1 つを通して同時に動かすための [herdr](https://herdr.dev) プラグインです。
 仕事は **orchestrator** に渡します。**Home** で話しかける Claude Code のエージェントです。orchestrator はタスクごとにワーカーを
 起動し (同じリポジトリを並行して変更するものは、それぞれ専用の git worktree で)、進み具合を追い、終わったときやあなたが要る
-ときだけ戻ってきます。ヘッドレスの orchestrator は、あなたにしかできないことをやることリストに残し、`pr_watch` を有効にすれば
+ときだけ戻ってきます。あなたにしかできないことはやることリストに残し、`pr_watch` を有効にすれば
 PR がマージされたあとも先へ進みます。小さなローカルのブリッジが、そのすべてをスマホや PC のブラウザに届けます。アカウントもクラウドも要りません。
 
 **ドキュメント: https://yoicks.y011d4.com/docs/ja/** (English: https://yoicks.y011d4.com/docs/en/)
@@ -54,10 +54,10 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect  # スマホ�
 | [スマホへの公開](https://yoicks.y011d4.com/docs/ja/guide/phone) | リバースプロキシ、トンネル、VPN と HTTPS |
 | [アプリの使い方](https://yoicks.y011d4.com/docs/ja/guide/app) | ペイン表示のジェスチャー、キーバインド |
 | [orchestrator](https://yoicks.y011d4.com/docs/ja/guide/orchestrators) | ディレクトリ、rules、Claude アカウント |
-| [ヘッドレスの orchestrator](https://yoicks.y011d4.com/docs/ja/guide/headless) | ブリッジ自身の `claude -p`、やることリスト、Claude Code の確認 |
+| [Home の動き方](https://yoicks.y011d4.com/docs/ja/guide/headless) | ブリッジ自身の `claude -p` として動くこと、やることリスト、Claude Code の確認 |
 | [設定 (config)](https://yoicks.y011d4.com/docs/ja/reference/config) | `config.json` のすべてのキー |
 | [yoicks が決めること、あなたが決めること](https://yoicks.y011d4.com/docs/ja/reference/built-in-vs-configured) | 組み込みのものと、自分で設定するもの |
-| [yoicks のコマンド](https://yoicks.y011d4.com/docs/ja/reference/cli) | orchestrator がワーカーを動かす CLI |
+| [yoicks のコマンド](https://yoicks.y011d4.com/docs/ja/reference/cli) | どのエージェントでもほかのエージェントを動かせる CLI |
 | [API](https://yoicks.y011d4.com/docs/ja/reference/api) | スクリプト用の REST と WebSocket |
 | [セキュリティモデル](https://yoicks.y011d4.com/docs/ja/reference/security) | トークン、待ち受けるアドレス、外へ出るもの |
 | [対応状況と困ったとき](https://yoicks.y011d4.com/docs/ja/reference/troubleshooting) | 対応環境、既知の制限、確かめること |

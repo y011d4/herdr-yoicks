@@ -17,7 +17,7 @@
   treat the connect URL as a secret: it also rides in the query string, so it can
   land in reverse-proxy access logs. A VPN transport avoids that exposure.
 - No telemetry, no external requests (unless you opt into `notify_url`, or `pr_watch`: then your
-  `gh` asks GitHub for the state of the PRs on the headless orchestrators' to-do lists, nothing more).
+  `gh` asks GitHub for the state of the PRs on the orchestrators' to-do lists, nothing more).
 - Anyone with the token can read agent output and type into your panes — treat the
   URL like an SSH key. Rotate by deleting `token` in the state dir and restarting.
   Tokens are 32 hex chars (128-bit); tokens created by older versions were 64 and

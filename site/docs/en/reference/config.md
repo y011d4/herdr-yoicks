@@ -42,8 +42,8 @@ with defaults, is:
   auto-detecting Tailscale (serve HTTPS address, else tailnet IP), then to
   `http://127.0.0.1:<port>` — so set it for any transport other than Tailscale. See
   [Exposing the bridge to your phone](../guide/phone).
-- `launch_profiles` — named agent launch profiles, for an orchestrator's `agent start --profile`,
-  Clear and `POST /api/agents`. Each entry is `{ "argv": [...] }`; `argv[0]` is an agent kind herdr knows (`claude`, `codex`,
+- `launch_profiles` — named agent launch profiles, for an orchestrator's `agent_start` (its `profile`),
+  `yoicks agent start --profile`, Clear and `POST /api/agents`. Each entry is `{ "argv": [...] }`; `argv[0]` is an agent kind herdr knows (`claude`, `codex`,
   `opencode`, …; herdr picks the executable for it) and the rest are fixed flags (the whole
   point of the allowlist is that a caller picks a *profile name*, never a raw command). Your
   entries merge over the built-in defaults shown above (same name overrides its `argv`; a new name is
@@ -53,9 +53,11 @@ with defaults, is:
   other agents and report back. Each entry is `{ "name", "label", "env" }`: `label` is its title on
   the phone, `env` the environment it starts with — typically `CLAUDE_CONFIG_DIR` to pick its Claude
   account (`"~/.config/claude/work"`; a leading `~` is expanded), so you can keep, say, a work and a
-  personal orchestrator apart. The plugin sets up each one's directory itself (see
-  [Orchestrators](../guide/orchestrators)) and starts it from the phone (**Start** on its Home, which opens even while it
-  is stopped) or with `<plugin dir>/bin/yoicks orchestrator start <name>`. Opening the app lands on an
+  personal orchestrator apart. Each runs as the bridge's own `claude -p` ([How a Home runs](../guide/headless)). The
+  plugin sets up each one's directory itself (see [Orchestrators](../guide/orchestrators)), and you start it from
+  its Home (**Start**; the Home opens even while it is stopped). A `"mode"` key is no longer read: `"headless"`
+  changes nothing, and any other value (`"tui"`, say) is logged once in `bridge.log` at the bridge's start, while
+  that entry runs as every other does. Opening the app lands on an
   orchestrator's **Home**: its chat with only the dialogue (tool calls hidden), a status bar of its
   Claude account's agents (those that need you, and counts of the rest), and a "doing now" line while
   it works. Orchestrators aren't listed among the agents. A tap on the counts lists those agents, blocked first,
@@ -63,8 +65,8 @@ with defaults, is:
   Homes (`label`s, with their status and what waits on you there; it scrolls sideways when they don't fit), over the
   Home's status bar. On a PC a rail at the left lists the Homes instead, each with what waits on you there (a count)
   and its agents' counts (working, done, idle, each shown, a zero dimmed); a click opens the Home. Under them **Other** lists the agents no Home's
-  account has, blocked first (a click on one opens its menu, **Open in herdr** first); a phone has their notifications. A Home's top bar is its own: its name and status, then what a phone has at its status bar's right (a headless
-  one's usage and model, `>_` and **⋮**). From 1280px wide a panel at the Home's right lists what needs you there (its
+  account has, blocked first (a click on one opens its menu, **Open in herdr** first); a phone has their notifications. A Home's top bar is its own: its name and status, then what a phone has at its status bar's right (its
+  usage and model, and **⋮** while it runs). From 1280px wide a panel at the Home's right lists what needs you there (its
   question, its blocked agents, its to-do list) and its other agents; narrower, its status bar
   keeps Needs you and the counts. The app reopens the Home used last (`#/home/<name>`), else the first running, else the
   first configured; an agent opened from a notification while the app was closed closes to that Home.
@@ -74,8 +76,8 @@ with defaults, is:
   all. If you want pushes while the app is closed: self-host ntfy, bind it to
   your tailnet, point the ntfy Android app at the same topic.
 - `canary` — `false` turns off `scripts/claude-canary.sh`, the periodic check of Claude Code for
-  headless orchestrators (see [Checking Claude Code](../guide/headless#checking-claude-code)).
-- `pr_watch` — `true` lets headless orchestrators notice merged PRs by themselves. Once a minute the
+  the Homes (see [Checking Claude Code](../guide/headless#checking-claude-code)).
+- `pr_watch` — `true` lets every orchestrator notice merged PRs by itself. Once a minute the
   bridge asks your `gh` (its login, as on the PC) for the state of the github.com PR links on their
   to-do lists, all in one GraphQL call. A merged or closed PR's item is removed and its orchestrator
   is told (`[yoicks] PR merged: <url>`), so it can go on (a deploy its local rules allow, cleaning up

@@ -13,7 +13,7 @@
   - `git` 2.31 以上 — カードのブランチ名、worktree
   - `qrencode` — 接続用の QR コード (無ければ接続ペインは URL を表示します)
   - `tailscale` — ブリッジを `tailscale serve` の後ろに置いたとき、接続 URL を自動で検出します
-  - `direnv` — [orchestrator](./orchestrators) のための、ディレクトリごとの Claude アカウント
+  - `direnv` — ワーカーのための、ディレクトリごとの Claude アカウント (新しい worktree も含みます。[`yoicks` のコマンド](../reference/cli) を参照)
   - `gh` — `worktree remove` が squash merge されたブランチを見分けます
 
 ## セットアップ {#setup}
@@ -42,9 +42,7 @@ herdr plugin update                               # または: herdr plugin inst
 herdr plugin action invoke y011d4.yoicks.start
 ```
 
-続いて、動いている orchestrator をそれぞれ起動し直します (Home の **Clear**)。bridge は起動のときに
-rules と許可リストを新しい `yoicks` のパスに書き直しますが、動いている orchestrator は古いパスを呼び続けます。
-ヘッドレスの orchestrator は何もしなくてかまいません。ブリッジの再起動でセッションが再開し、再開した
+Home は何もしなくてかまいません。ブリッジの再起動で、動いていたものはセッションを再開し、再開した
 セッションは新しい rules を読みます。
 
 ## 前の版に戻す {#rolling-back}
@@ -58,7 +56,7 @@ herdr plugin install y011d4/herdr-yoicks --ref v<前の版>
 herdr plugin action invoke y011d4.yoicks.start
 ```
 
-そのあと、更新のときと同じく、動いている orchestrator を Clear してください。
+どの Home もブリッジの `claude -p` として動くようになる前の版では、Home は herdr のペインで動き、Home の **Start** で開きます。
 
 link したチェックアウト ([開発](../development) を参照) は、代わりに `sh scripts/redeploy.sh <commit>` で戻します。
 

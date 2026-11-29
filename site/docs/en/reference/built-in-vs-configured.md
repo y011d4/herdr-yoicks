@@ -39,14 +39,14 @@ herdr's plugin commands the state dir is `$HERDR_PLUGIN_STATE_DIR` and the confi
     ├── rules.md                 yoicks, rewritten: bundled rules
     ├── local.md                 you: your rules for this Home
     └── .claude/
-        ├── settings.json        yoicks, rewritten: permissions
-        └── settings.local.json  you: your additions to that
+        ├── settings.json        yoicks, rewritten: agent view off
+        └── settings.local.json  you: your Claude Code settings
 ```
 
-`CLAUDE.md` imports `rules.md` (the bundled rules, the parts for its mode), then `local.md`.
-`.claude/settings.json` is what a TUI orchestrator may run. yoicks creates `local.md` once, with
-only a comment in it, and never writes it again. Each orchestrator runs in its directory; that is
-how a TUI one is told from the other agents.
+`CLAUDE.md` imports `rules.md` (the bundled rules), then `local.md`. `.claude/settings.json` only turns
+Claude Code's agent view off (no background sessions); it holds no permissions, since the bridge gives the
+orchestrator its tools on its command line (an older yoicks's allowlist there is replaced). yoicks creates
+`local.md` once, with only a comment in it, and never writes it again. Each orchestrator runs in its directory.
 
 ### The plugin's state {#state-dir}
 
@@ -57,7 +57,7 @@ how a TUI one is told from the other agents.
 ├── bridge.pid, bridge-run.pid  yoicks: the bridge's process ids
 ├── pane-profiles.json          yoicks: agents' launch profiles
 ├── agent-purposes.json         yoicks: the workers' purpose lines
-├── todos/<name>.json           yoicks: a headless Home's to-dos
+├── todos/<name>.json           yoicks: a Home's to-dos
 ├── headless/<name>.json        yoicks: session, model, usage
 ├── headless/<name>.mcp.json    yoicks: its MCP config
 └── canary.json                 claude-canary.sh: the last check
@@ -79,7 +79,7 @@ None of these is for editing. Deleting `token` rotates it ([Security model](./se
 ```
 
 `work` is only an example: any `CLAUDE_CONFIG_DIR` is an account, and yoicks tells accounts apart
-by their `projects/` directory. It writes none of these files. Before a headless start it reads
+by their `projects/` directory. It writes none of these files. Before a Home starts it reads
 the account's `settings.json`, the orchestrator directory's two and the managed settings
 (`/etc/claude-code/managed-settings.json`), to refuse API billing.
 
@@ -138,31 +138,29 @@ herdr-yoicks/
 | Behavior | Decided by | Where |
 |---|---|---|
 | Which Homes exist, their names, labels and order | `config.json` | `orchestrators[].name`, `.label` (none: one named `default`) |
-| The Claude account each runs under | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`; without it, the default account (a TUI one: what a direnv `.envrc` over its directory sets, if any) |
-| In a herdr pane or headless | `config.json` | `orchestrators[].mode`: `"headless"`, or absent for a pane |
-| The program an orchestrator runs | built in | always plain `claude`, whatever `launch_profiles` says |
+| The Claude account each runs under | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`; without it, the default account (a direnv `.envrc` over its directory doesn't count) |
+| The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([How a Home runs](../guide/headless)), whatever `launch_profiles` says |
 | How it hands out work, follows workers, reports and cleans up | built in | its [`rules.md`](#orchestrator-dirs) |
 | Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](#orchestrator-dirs) |
-| What a TUI orchestrator may run | yoicks writes it | its [`.claude/settings.json`](#orchestrator-dirs): `yoicks overview`, `yoicks agent …` and `yoicks worktree remove …` are the only commands it may run (`dontAsk`: anything else is refused unasked), editing is denied, and Claude Code's read-only tools still work inside its directory. Your additions go in its `settings.local.json` |
-| What a headless orchestrator may run | built in | the bridge's command line: AskUserQuestion and its yoicks tools, no shell. Its directory's settings can't add any |
+| What an orchestrator may run | built in | the bridge's command line: AskUserQuestion and its yoicks tools, no shell. Its directory's settings can't add any |
 | Seeing and driving only its own account's agents | built in | can't be turned off ([What it can reach](../guide/orchestrators#what-it-can-reach)) |
 
 ## Workers {#workers}
 
 | Behavior | Decided by | Where |
 |---|---|---|
-| The commands an orchestrator drives workers with | built in | [the `yoicks` commands](./cli) (TUI); the same as tools, plus `todo` (headless) |
+| The tools an orchestrator drives workers with | built in | [the `yoicks` commands](./cli), as tools, plus `todo` |
 | Which programs a worker can be started with | `config.json` | `launch_profiles`, merged over the built-in `claude`, `codex` and `opencode` |
 | Which profile to use when (a cheaper one for lookups, say) | you | `local.md` |
 | Where a new worktree goes | built in | [next to its repository](#repositories) |
 | A worker's Claude account | built in | the orchestrator's; refused where the directory's direnv comes to another account (a directory without `CLAUDE_CONFIG_DIR` counts as the default account), and for a new worktree also where direnv can't tell |
 | A new worktree's account | outside yoicks | an [`.envrc`](#repositories) above the repository |
 | A worker's own permissions and prompts | Claude Code settings | [its account's](#claude-accounts) and [its repository's](#repositories), as for any Claude Code session; yoicks writes none. You answer its prompts in its pane |
-| The purpose line under a worker's name | the orchestrator | headless `agent_start`'s `purpose`, which the bundled rules ask for |
+| The purpose line under a worker's name | the orchestrator | `agent_start`'s `purpose`, which the bundled rules ask for |
 
 ## Waking the orchestrator {#wakes}
 
-A **headless** orchestrator is woken by the bridge, with messages whose text is built in:
+An orchestrator is woken by the bridge, with messages whose text is built in:
 
 - `[yoicks] <worker>: <from> → <to>` when a worker it prompted finishes or stops for an answer.
   Several within 3 seconds come as one message. A turn the worker takes up on its own (a
@@ -183,12 +181,7 @@ A **headless** orchestrator is woken by the bridge, with messages whose text is 
 
 What it does when woken comes from `rules.md`, and from your `local.md`.
 
-A **TUI** orchestrator gets no such messages: the bundled rules tell it to run
-`yoicks agent prompt <name> "<task>" --wait` in the background, and that command ending wakes it.
-
 ## The to-do list {#todos}
-
-Headless orchestrators only.
 
 - **Built in:** the `todo` tool, the list under **Needs you** on the Home, keeping it across Stop,
   Clear and restarts ([in the state dir](#state-dir)), one reminder when an item comes due, and
@@ -200,7 +193,7 @@ Headless orchestrators only.
 
 ## The PR watch {#pr-watch}
 
-- **On or off:** `config.json`'s `pr_watch` (headless entries only). Off by default: then nothing goes
+- **On or off:** `config.json`'s `pr_watch` (for every Home). Off by default: then nothing goes
   to GitHub.
 - **Built in:** looking up the github.com PR links on the to-do lists once a minute, removing a merged
   or closed PR's item, and the wake messages above.
@@ -214,17 +207,16 @@ Headless orchestrators only.
 
 Built in, with no key to turn it off. Once a worker's agent exits and its shell is back in the
 foreground, the bridge closes the tab `yoicks agent start` (or the `agent_start` tool) opened for it
-(that tab's shell carries `YOICKS_WORKER=1`). It never closes a pane you opened or an
-orchestrator's. A worker started in a new worktree isn't closed this way either (herdr gives a new
+(that tab's shell carries `YOICKS_WORKER=1`). It never closes a pane you opened. A worker started in a new worktree isn't closed this way either (herdr gives a new
 worktree no environment, so its shell has no mark), nor is the last pane of a linked worktree's
 workspace: `yoicks worktree remove` closes those with the worktree.
 
-## Headless Homes {#headless}
+## How a Home runs {#headless}
 
 | Behavior | Decided by | Where |
 |---|---|---|
-| Running headless | `config.json` | `orchestrators[].mode: "headless"` |
-| Subscription only (refusing API-key billing), restarting after a crash, stopping with the bridge | built in | [Headless orchestrators](../guide/headless) |
+| Starting it | you, on its Home | **Start**, which resumes its session; a bridge restart resumes the ones that ran |
+| Subscription only (refusing API-key billing), restarting after a crash, stopping with the bridge | built in | [How a Home runs](../guide/headless) |
 | Its model | you, on its Home | kept in [the state dir](#state-dir) and passed at each start |
 | Compact, Clear, Stop | you, on its Home | its **⋮** |
 | The usage line (`5h · 7d · ctx`) and the orange hint from 70% of the context | built in | from Claude Code's own stream; nothing to configure |
@@ -233,15 +225,15 @@ workspace: `yoicks worktree remove` closes those with the worktree.
 
 | Where | What | Decided by |
 |---|---|---|
-| The phone's OS notifications | an agent's or a headless Home's blocked or done, a headless Home's warnings and due to-dos, a failed Claude Code check, while the app is in the background | Settings → **Enable notifications**, on each device, and the browser's permission |
+| The phone's OS notifications | an agent's or a Home's blocked or done, a Home's warnings and due to-dos, a failed Claude Code check, while the app is in the background | Settings → **Enable notifications**, on each device, and the browser's permission |
 | [ntfy](https://ntfy.sh) | the same | `config.json`'s `notify_url` (unset: nothing is sent) |
-| The PC (herdr's notification) | a headless Home's blocked or done, its warnings and due to-dos, a failed Claude Code check | built in; none for agents in panes |
+| The PC (herdr's notification) | a Home's blocked or done, its warnings and due to-dos, a failed Claude Code check | built in; none for agents in panes |
 | The app's toasts | the results of what you did | built in |
 
 ## Checking Claude Code {#canary}
 
-- **Built in:** the live test and [`scripts/claude-canary.sh`](#checkout). With a headless entry,
-  the bridge shows the last result, warns while it failed, and alerts once per failed check.
+- **Built in:** the live test and [`scripts/claude-canary.sh`](#checkout). The bridge shows the
+  last result (Settings → Connection), warns while it failed, and alerts once per failed check.
 - **Outside yoicks:** running it: an hourly [systemd user timer](#systemd) that
   `claude-canary.sh install` writes and you enable (the script itself checks only for a new Claude
   Code version or after 24 hours; it needs `go` and the checkout).

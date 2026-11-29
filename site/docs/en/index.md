@@ -6,16 +6,16 @@ yoicks is a [herdr](https://herdr.dev) plugin for running many coding agents at 
 hand the work to an **orchestrator**, a Claude Code agent you talk to on its **Home**, and it does the rest in
 parallel:
 
-- **It starts the workers.** One per task (`yoicks agent start`), each in a new herdr tab; one that changes code
+- **It starts the workers.** One per task (its `agent_start` tool), each in a new herdr tab; one that changes code
   alongside others in the same repository gets its own git worktree next to it (`<repo>-wt-<branch>`). When a worker exits, the bridge closes the tab
-  it opened; a worker in a worktree keeps its tab until its branch is merged and `yoicks worktree remove` takes
+  it opened; a worker in a worktree keeps its tab until its branch is merged and `worktree_remove` takes
   the worktree, the tab and the branch away.
 - **It follows them.** A worker that finishes or stops for an answer wakes the orchestrator, which reads the
   result and gives the next task, or tells you what the worker is waiting for (you answer in that worker's pane).
 - **It brings you only what needs you.** The Home's **Needs you** lists its account's blocked agents and its own
-  question. A [headless](./guide/headless) orchestrator also keeps a to-do list of what only you can do (a PR to
+  question. The orchestrator also keeps a [to-do list](./guide/headless) of what only you can do (a PR to
   merge, a login, a decision), each reminded once when it comes due.
-- **It goes on after a merge.** With `pr_watch` ([configuration](./reference/config)), a headless orchestrator
+- **It goes on after a merge.** With `pr_watch` ([configuration](./reference/config)), the orchestrator
   learns that a PR on its to-do list was merged, deploys if its own rules allow a deploy there, and cleans up the
   worker.
 - **It stays in its account.** An orchestrator sees and drives only the agents of its own Claude account, so a
@@ -32,8 +32,8 @@ phone or a PC's browser:
   each card shows its git branch, and a linked worktree's agents appear inside their
   main checkout, chipped as a worktree
 - Rename, clear, and stop agents from the phone: each pane's **⋮** menu renames, clears
-  (fresh session), or stops it (an orchestrator's Home has **Clear** and **Stop**, and a headless
-  one's **Compact**, in the **⋮** on its status bar, on a PC in its top bar). A tap or a click anywhere on an agent's row
+  (fresh session), or stops it (an orchestrator's Home has **Compact**, **Clear** and **Stop**,
+  in the **⋮** on its status bar, on a PC in its top bar). A tap or a click anywhere on an agent's row
   opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's browser **Open in herdr** first (herdr on the
   PC switches to that agent's workspace, tab and pane) and **Show here** (the browser instead), and **Stop agent…**; on a
   running Home's rows, **Ask the orchestrator** quotes the agent (its name, purpose, pane and status) in the Home's composer,

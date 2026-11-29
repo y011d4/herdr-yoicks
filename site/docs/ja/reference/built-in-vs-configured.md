@@ -40,15 +40,15 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
     ├── rules.md                 yoicks、書き直し: 同梱の規則
     ├── local.md                 あなた: この Home のためのあなたの規則
     └── .claude/
-        ├── settings.json        yoicks、書き直し: 権限
-        └── settings.local.json  あなた: それに足すもの
+        ├── settings.json        yoicks、書き直し: エージェントビューを切る
+        └── settings.local.json  あなた: あなたの Claude Code の設定
 ```
 
-`CLAUDE.md` は `rules.md` (同梱の規則のうち、その mode の部分) を、続けて `local.md` を読み込みます。
-`.claude/settings.json` は、TUI の orchestrator が実行できるものです。
+`CLAUDE.md` は `rules.md` (同梱の規則) を、続けて `local.md` を読み込みます。
+`.claude/settings.json` は Claude Code のエージェントビューを切るだけです (バックグラウンドのセッションを始めさせません)。
+ブリッジが orchestrator のツールをコマンドラインで渡すので、権限は書いていません (古い yoicks がここに書いた許可リストは置き換わります)。
 `local.md` は yoicks が一度だけ (コメントだけを書いて) 作り、そのあとは書きません。
 それぞれの orchestrator はこのディレクトリで動きます。
-TUI の orchestrator は、これでほかのエージェントと見分けます。
 
 ### プラグインの状態 {#state-dir}
 
@@ -59,7 +59,7 @@ TUI の orchestrator は、これでほかのエージェントと見分けま�
 ├── bridge.pid, bridge-run.pid  yoicks: ブリッジのプロセス ID
 ├── pane-profiles.json          yoicks: エージェントの起動プロファイル
 ├── agent-purposes.json         yoicks: ワーカーの目的の行
-├── todos/<name>.json           yoicks: ヘッドレスのやることリスト
+├── todos/<name>.json           yoicks: Home のやることリスト
 ├── headless/<name>.json        yoicks: セッション、モデル、使用量
 ├── headless/<name>.mcp.json    yoicks: その MCP の設定
 └── canary.json                 claude-canary.sh: 最後の確認
@@ -84,7 +84,7 @@ TUI の orchestrator は、これでほかのエージェントと見分けま�
 `work` は例です。
 どの `CLAUDE_CONFIG_DIR` もアカウントで、yoicks はアカウントを `projects/` ディレクトリで見分けます。
 yoicks はここのファイルを何も書きません。
-ヘッドレスを起動する前には、API 課金を断るために、アカウントの `settings.json`、orchestrator のディレクトリの 2 つ、管理された設定 (`/etc/claude-code/managed-settings.json`) を読みます。
+Home を起動する前には、API 課金を断るために、アカウントの `settings.json`、orchestrator のディレクトリの 2 つ、管理された設定 (`/etc/claude-code/managed-settings.json`) を読みます。
 
 ### あなたのリポジトリ {#repositories}
 
@@ -141,31 +141,29 @@ herdr-yoicks/
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | どの Home があるか、その名前、表示名、並び順 | `config.json` | `orchestrators[].name`、`.label` (無ければ `default` が 1 つ) |
-| それぞれが動く Claude アカウント | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`。無ければ既定のアカウント (TUI なら、そのディレクトリの上の direnv の `.envrc` が指定するもの) |
-| herdr のペインで動くか、ヘッドレスか | `config.json` | `orchestrators[].mode`。`"headless"`、無ければペイン |
-| orchestrator が動かすプログラム | 組み込み | `launch_profiles` に関係なく、いつもただの `claude` |
+| それぞれが動く Claude アカウント | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`。無ければ既定のアカウント (そのディレクトリの上に direnv の `.envrc` があっても変わりません) |
+| orchestrator が動かすプログラム | 組み込み | `launch_profiles` に関係なく、いつもブリッジ自身の子プロセスとしての `claude -p` ([Home の動き方](../guide/headless)) |
 | 仕事の渡し方、ワーカーの追い方、報告、片付け | 組み込み | その [`rules.md`](#orchestrator-dirs) |
 | どのリポジトリを受け持つか、答える言語、いつデプロイしてよいか… | あなた | その [`local.md`](#orchestrator-dirs) |
-| TUI の orchestrator が実行できるもの | yoicks が書く | その [`.claude/settings.json`](#orchestrator-dirs)。実行できるコマンドは `yoicks overview`、`yoicks agent …`、`yoicks worktree remove …` だけで (`dontAsk`: ほかは聞かずに断ります)、編集は拒否し、Claude Code の読み取り専用のツールは、そのディレクトリの中では今も使えます。あなたが足すものはその `settings.local.json` へ |
-| ヘッドレスの orchestrator が実行できるもの | 組み込み | ブリッジが渡すコマンドライン。AskUserQuestion と yoicks のツールだけで、シェルはありません。ディレクトリの設定で足すことはできません |
+| orchestrator が実行できるもの | 組み込み | ブリッジが渡すコマンドライン。AskUserQuestion と yoicks のツールだけで、シェルはありません。ディレクトリの設定で足すことはできません |
 | 自分のアカウントのエージェントだけを見て動かすこと | 組み込み | 無効にはできません ([何に触れられるか](../guide/orchestrators#what-it-can-reach)) |
 
 ## ワーカー {#workers}
 
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
-| orchestrator がワーカーを動かすコマンド | 組み込み | [`yoicks` のコマンド](./cli) (TUI)。ヘッドレスでは同じものがツールになり、`todo` が加わります |
+| orchestrator がワーカーを動かすツール | 組み込み | [`yoicks` のコマンド](./cli)と同じものがツールになり、`todo` が加わります |
 | ワーカーを起動できるプログラム | `config.json` | `launch_profiles`。組み込みの `claude`、`codex`、`opencode` に重ねます |
 | いつどのプロファイルを使うか (調べもの用の安いもの、など) | あなた | `local.md` |
 | 新しい worktree の置き場所 | 組み込み | [リポジトリの隣](#repositories) |
 | ワーカーの Claude アカウント | 組み込み | orchestrator と同じ。そのディレクトリの direnv が別のアカウントになる場所では断ります (`CLAUDE_CONFIG_DIR` の無いディレクトリは既定のアカウント)。新しい worktree では、direnv で確かめられない場所も断ります |
 | 新しい worktree のアカウント | yoicks の外 | リポジトリの上にある [`.envrc`](#repositories) |
 | ワーカー自身の権限と確認 | Claude Code の設定 | ふつうの Claude Code と同じく、[そのアカウント](#claude-accounts)と[リポジトリ](#repositories)の設定です。yoicks は何も書きません。確認にはそのペインであなたが答えます |
-| ワーカーの名前の下の目的の行 | orchestrator | ヘッドレスの `agent_start` の `purpose`。同梱の規則が付けるよう求めています |
+| ワーカーの名前の下の目的の行 | orchestrator | `agent_start` の `purpose`。同梱の規則が付けるよう求めています |
 
 ## orchestrator を起こすもの {#wakes}
 
-**ヘッドレス**の orchestrator はブリッジが起こします。メッセージの文面は組み込みです:
+orchestrator はブリッジが起こします。メッセージの文面は組み込みです:
 
 - `[yoicks] <worker>: <from> → <to>` — 頼んだワーカーが終わったか、答えを待って止まったとき。
   3 秒以内のものは 1 つのメッセージにまとめます。
@@ -180,12 +178,7 @@ herdr-yoicks/
 
 起きたあとに何をするかは、`rules.md` と、あなたの `local.md` が決めます。
 
-**TUI** の orchestrator にはこうしたメッセージは届きません。
-同梱の規則が `yoicks agent prompt <name> "<task>" --wait` をバックグラウンドで実行させ、そのコマンドが終わることで起きます。
-
 ## やることリスト {#todos}
-
-ヘッドレスの orchestrator だけのものです。
 
 - **組み込み:** `todo` ツール、Home の **Needs you** の下のリスト、Stop・Clear・再起動をまたいで残すこと ([状態のディレクトリ](#state-dir)に)、期限が来た項目を 1 回だけ知らせること、あなたが項目を済ませたら orchestrator を起こすこと (止まっている orchestrator には伝えません)。
 - **同梱の規則**が、何を載せるかを決めます。あなたにしかできないこと (マージする PR、ログイン、あなたが返すべき判断) で、待っているワーカーや orchestrator 自身の質問は載せません (Home がもともと表示します)。
@@ -194,7 +187,7 @@ herdr-yoicks/
 
 ## PR watch {#pr-watch}
 
-- **有効か無効か:** `config.json` の `pr_watch` (ヘッドレスの項目だけ)。既定は無効で、そのときは GitHub に何も送りません。
+- **有効か無効か:** `config.json` の `pr_watch` (どの Home にも効きます)。既定は無効で、そのときは GitHub に何も送りません。
 - **組み込み:** やることリストの github.com の PR リンクを 1 分ごとに調べること、マージかクローズされた PR の項目を消すこと、上の起こすメッセージ。
 - **yoicks の外:** ブリッジの PATH にあってログインしている `gh`。PR の状態はそのログインで読みます。
 - **マージのあと:** 同梱の規則は、あなたの `local.md` がそのリポジトリでのデプロイを許しているときだけ、ワーカーに (書かれたチェックをして) デプロイさせます。許していなければ、orchestrator はマージを伝えるだけです。どちらの場合も、そのあとワーカーを片付けます。マージ後のデプロイは、いつもあなたの規則で、yoicks の規則ではありません。
@@ -203,17 +196,17 @@ herdr-yoicks/
 
 組み込みで、無効にする設定はありません。
 ワーカーのエージェントが終了してシェルが前面に戻ると、ブリッジは `yoicks agent start` (または `agent_start` ツール) がそのワーカーのために開いたタブを閉じます (そのタブのシェルには `YOICKS_WORKER=1` が付いています)。
-あなたが開いたペインと orchestrator のペインは閉じません。
+あなたが開いたペインは閉じません。
 新しい worktree で起動したワーカーも、この方法では閉じません (herdr は新しい worktree に環境変数を渡せないので、そのシェルには印がありません)。
 リンクされた worktree のワークスペースの最後のペインも同じです。
 これらは `yoicks worktree remove` が worktree と一緒に閉じます。
 
-## ヘッドレスの Home {#headless}
+## Home の動き方 {#headless}
 
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
-| ヘッドレスで動かすこと | `config.json` | `orchestrators[].mode: "headless"` |
-| サブスクリプションだけで動くこと (API キーの課金を断る)、落ちたあとの再起動、ブリッジと一緒に止まること | 組み込み | [ヘッドレスの orchestrator](../guide/headless) |
+| 起動すること | あなた (Home で) | **Start**。セッションを再開します。ブリッジの再起動では、動いていたものを再開します |
+| サブスクリプションだけで動くこと (API キーの課金を断る)、落ちたあとの再起動、ブリッジと一緒に止まること | 組み込み | [Home の動き方](../guide/headless) |
 | モデル | あなた (Home で) | 選んだものは[状態のディレクトリ](#state-dir)に残り、起動のたびに渡します |
 | Compact、Clear、Stop | あなた (Home で) | その **⋮** |
 | 使用量の行 (`5h · 7d · ctx`) と、コンテキストが 70% を超えたときのオレンジの印 | 組み込み | Claude Code 自身のストリームから。設定するものはありません |
@@ -222,14 +215,14 @@ herdr-yoicks/
 
 | どこに | 何を | 決めるもの |
 |---|---|---|
-| スマホの OS の通知 | エージェントやヘッドレスの Home の blocked と done、ヘッドレスの Home の警告と期限の来たやること、Claude Code の確認の失敗 (アプリがバックグラウンドの間) | 設定 → **Enable notifications** (端末ごと) と、ブラウザの許可 |
+| スマホの OS の通知 | エージェントや Home の blocked と done、Home の警告と期限の来たやること、Claude Code の確認の失敗 (アプリがバックグラウンドの間) | 設定 → **Enable notifications** (端末ごと) と、ブラウザの許可 |
 | [ntfy](https://ntfy.sh) | 同じもの | `config.json` の `notify_url` (未設定なら何も送りません) |
-| PC (herdr の通知) | ヘッドレスの Home の blocked と done、その警告と期限の来たやること、Claude Code の確認の失敗 | 組み込み。ペインのエージェントについては出しません |
+| PC (herdr の通知) | Home の blocked と done、その警告と期限の来たやること、Claude Code の確認の失敗 | 組み込み。ペインのエージェントについては出しません |
 | アプリのトースト | あなたの操作の結果 | 組み込み |
 
 ## Claude Code の確認 {#canary}
 
-- **組み込み:** 実際の Claude Code での確認と [`scripts/claude-canary.sh`](#checkout)。ヘッドレスの項目があれば、ブリッジは最後の結果を表示し、失敗している間は警告し、失敗した確認ごとに 1 回知らせます。
+- **組み込み:** 実際の Claude Code での確認と [`scripts/claude-canary.sh`](#checkout)。ブリッジは最後の結果を表示し (Settings の Connection)、失敗している間は警告し、失敗した確認ごとに 1 回知らせます。
 - **yoicks の外:** 実行するのは、`claude-canary.sh install` が書き、あなたが有効にする 1 時間ごとの [systemd のユーザータイマー](#systemd)です (スクリプト自体は、Claude Code の版が変わったときか 24 時間たったときだけ確かめます。`go` とチェックアウトが要ります)。
 - **止めるには:** `config.json` に `"canary": false` (読むのはスクリプトで、ブリッジではありません)、またはタイマーを無効にします。[Claude Code の確認](../guide/headless#checking-claude-code)を参照してください。
 
