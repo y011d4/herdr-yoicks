@@ -213,6 +213,43 @@ describe('the Rules sheet', () => {
     assert.equal(getDraft(rulesDraftKey('personal')), `${recorded.rev}\ntyped since`);
   });
 
+  it('undone to the file\'s text while a save is on its way, and closed: the undo is still a draft', async () => {
+    await open();
+    await type('changed');
+    await fire(() => save().click());
+    await type(recorded.local); // back to what the file had
+    assert.equal(getDraft(rulesDraftKey('personal')), `${recorded.rev}\n${recorded.local}`);
+    await fire(() => closeRules());
+    await answer('PUT /api/orchestrators/personal/rules', rulesSaved);
+    assert.equal(getDraft(rulesDraftKey('personal')), `${recorded.rev}\n${recorded.local}`, 'not the draft that save sent: kept');
+    // opened again, the file is what was saved and the draft what was undone to
+    await open('personal', { ...recorded, local: 'changed\n', rev: rulesSaved.rev });
+    assert.equal(input().value, recorded.local);
+    assert.ok(!save().disabled);
+  });
+
+  it('a draft that is the file but for its final newline is no draft on the next open', async () => {
+    localStorage.setItem('herdr_drafts', JSON.stringify({ [rulesDraftKey('personal')]: 'old-rev\nAnswer in Japanese.' }));
+    await open(); // the recorded file: 'Answer in Japanese.\n'
+    assert.equal(input().value, recorded.local);
+    assert.equal(getDraft(rulesDraftKey('personal')), '');
+    assert.ok(save().disabled);
+  });
+
+  it('typed on while Load the PC\'s copies: nothing is replaced', async () => {
+    await open();
+    await type('mine');
+    await fire(() => save().click());
+    await answer('PUT /api/orchestrators/personal/rules', rulesConflict, 409);
+    let copied!: () => void;
+    vi.stubGlobal('navigator', { clipboard: { writeText: () => new Promise<void>((r) => { copied = r; }) } });
+    await fire(() => $('#rules-theirs').click());
+    await type('mine, and more');
+    await act(async () => { copied(); await flush(); });
+    assert.equal(input().value, 'mine, and more');
+    assert.ok($('#rules-conflict'), 'the choice is still there');
+  });
+
   it('a 200 whose answer was cut off is no save to go on from', async () => {
     await open();
     await type('x');

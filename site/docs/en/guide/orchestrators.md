@@ -39,19 +39,22 @@ file. Nothing else of the directory can be read or changed there.
   turns: while it works or waits on a question the button is off, and a reload asked for right as a
   turn ends is refused with a message, to try again in a moment. Without a reload, its next Start or
   Clear, or the bridge's next restart, reads them. A `local.md` edited on the PC is told the same
-  way, within a minute.
-- **Edited in two places.** A save replaces only the file the sheet read: the bridge looks at the
-  file again right before it replaces it. When it changed meanwhile (your editor on the PC, another
-  phone), the sheet asks which to keep: yours, or the PC's. The PC's is loaded once what you typed
-  is on the clipboard; where the browser can't copy (a page over plain HTTP has no clipboard), the
-  sheet says so and keeps your text until you discard it yourself.
-- **Drafts and backups.** What you type is kept in the browser's storage on the device until it is
-  saved, so closing the sheet or losing the connection doesn't lose it, and what you type while a
-  save is on its way stays too. Each save keeps the version it replaces in the
+  way, within a minute (in a sheet with nothing unsaved in it).
+- **Edited in two places.** A save replaces the file only when it still is what the sheet read:
+  the bridge looks at it again right before replacing it (an edit by another program in the instant
+  between that look and the replacement is the one thing it can't see). When the file changed
+  meanwhile (your editor on the PC, another phone), the sheet asks which to keep: yours, or the
+  PC's. The PC's is loaded once what you typed is on the clipboard; where the browser can't copy (a
+  page over plain HTTP has no clipboard), the sheet says so and keeps your text until you discard
+  it yourself.
+- **Drafts and backups.** What you type is kept in the browser's storage on the device, where it
+  has any, until it is saved: closing the sheet or losing the connection doesn't lose it, and what
+  you type while a save is on its way stays too. Each save keeps the version it replaces in the
   [state directory](../reference/built-in-vs-configured#state-dir) (`backups/local-<name>.md/`, the
   newest 20).
-- **Limits.** UTF-8 text of at most 64 KB. A `local.md` that is a symbolic link to a file (into
-  your dotfiles, say) is shown, through the link, but not saved: edit it where it lives. A line that imports a file from outside the
+- **Limits.** UTF-8 text of at most 64 KB. A `local.md` that is a symbolic link (into your
+  dotfiles, say) is neither shown nor saved: the sheet reads that one file and never what a link
+  points at. Edit it where it lives. A line that imports a file from outside the
   directory (`@~/notes.md`, `@/…`, `@../…`) is not loaded for an orchestrator: Claude Code asks for
   an approval that its `claude -p` can't give, and the sheet says so. Keep secrets out of it: the
   text goes into every turn.

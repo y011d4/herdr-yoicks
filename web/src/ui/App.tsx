@@ -270,6 +270,7 @@ let routeRendered = false;
 const HOME_REPLACE_GRACE_MS = 8_000;
 let homeLostTimer: ReturnType<typeof setTimeout> | null = null;
 let homeClearing = false; // a Home's Clear is in flight or replacing its orchestrator
+let homeReplacing = 0; // counts the Clears and Reloads of a Home: a late answer acts only while its own is the last
 
 function holdHomeForReplacement(): void {
   if (homeLostTimer) return;
@@ -466,7 +467,7 @@ async function clearAgentFlow(paneId: string): Promise<void> {
   const ok = await confirmModal('Clear agent?', hl ? 'Starts a fresh session and ends the current one. In-session context is lost.'
     : 'Starts a fresh session (same profile & directory) and closes the current one. In-session context is lost.', 'Clear', false);
   if (!ok) return;
-  if (view.homeMode) homeClearing = true; // the gap before the replacement isn't a stop
+  if (view.homeMode) { homeClearing = true; homeReplacing++; } // the gap before the replacement isn't a stop
   else clearingPane = paneId;
   try {
     const res = hl ? await orchestratorPost<{ paneId: string }>(hl, 'clear') : await apiPost<ClearResponse>(`/api/agents/${encodeURIComponent(paneId)}/clear`);
@@ -490,8 +491,10 @@ async function clearAgentFlow(paneId: string): Promise<void> {
 
 // A Home's Reload (its Rules sheet's Reload now): its child starts again on the same session and reads its rules as
 // they are now. The gap in between is held as a Clear's (the same hl:<name> comes back; its chat goes on). A failure
-// touches the screen only while that Home is still the one on show: another Home opened meanwhile has its own state.
+// touches the screen only while that Home is still the one on show (another Home opened meanwhile has its own state)
+// and no Clear or Reload was begun since (that one holds the Home now).
 async function reloadHomeFlow(name: string): Promise<void> {
+  const mine = ++homeReplacing;
   homeClearing = true;
   try {
     await orchestratorPost(name, 'reload');
@@ -499,6 +502,7 @@ async function reloadHomeFlow(name: string): Promise<void> {
     if (homeClearing) holdHomeForReplacement(); // bounds the flag, as a Clear's
   } catch (err) {
     showToast('Reload failed', (err as Error).message);
+    if (mine !== homeReplacing) return; // a Clear or a Reload begun since holds the Home now
     if (location.hash !== homeHash(name)) { if (homeClearing) holdHomeForReplacement(); return; }
     stopHoldingHome();
     if (view.homeMode) handleRoute(); // it may have stopped meanwhile: show what the State says

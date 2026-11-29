@@ -60,7 +60,8 @@ export function closeRules(): void {
   if (!open) return;
   set(null);
   if (history.state?.rulesSheet === open.mark) back();
-  if (open.opener?.isConnected) open.opener.focus({ preventScroll: true });
+  // a sheet shown again from its history entry has no opener: its Home's ⋮, where it was opened from
+  (open.opener?.isConnected ? open.opener : document.getElementById('btn-home-menu'))?.focus({ preventScroll: true });
 }
 
 // Off its entry (the phone's Back, another screen's link), the sheet goes; onto one (Forward after a close, Back to
@@ -126,6 +127,8 @@ function Rules({ name }: { name: string }) {
   const base = useRef({ rev: '', text: '' });
   // false once the sheet is closed: a save still in flight then only settles the stored draft
   const alive = useRef(true);
+  // a save is on its way: the file is about to be what it sent, so what is typed meanwhile is a draft whatever it equals
+  const saving = useRef(false);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const key = rulesDraftKey(name);
   // its orchestrator: its child on rules from before the file changed (stale), and mid-turn (no Reload then)
@@ -140,7 +143,7 @@ function Rules({ name }: { name: string }) {
   };
   /** What is typed is `text`: the draft, unless it is the file's own text. */
   const keep = (text: string): void => {
-    setDraft(key, text === base.current.text ? '' : `${base.current.rev}\n${text}`);
+    setDraft(key, text === base.current.text && !saving.current ? '' : `${base.current.rev}\n${text}`);
     noted(text);
   };
   /** The editor (and the preview) now have `text`. */
@@ -158,7 +161,8 @@ function Rules({ name }: { name: string }) {
       base.current = { rev: r.rev, text: r.local };
       const draft = loadDraft(name);
       if (!r.editable) show(r.local); // read only: a draft from before stays stored, for when it can be saved again
-      else if (draft && draft.text !== r.local) { base.current.rev = draft.rev; show(draft.text); } // on from the rev it began at: a save tells when the file moved on
+      // on from the rev it began at: a save tells when the file moved on. As it would be stored, it is the file: no draft
+      else if (draft && rulesText(draft.text) !== r.local) { base.current.rev = draft.rev; show(draft.text); }
       else { show(r.local); setDraft(key, ''); }
     }, (err: Error) => { if (!gone) setError(err.message); });
     return () => { gone = true; };
@@ -167,16 +171,19 @@ function Rules({ name }: { name: string }) {
   const save = async (rev = base.current.rev): Promise<void> => {
     const raw = input.current!.value;
     const text = rulesText(raw);
+    const sent = getDraft(key); // the draft this save sends, as stored
     setBusy(true);
     setError('');
+    saving.current = true;
     try {
       const res = await apiPut<RulesSaved | RulesConflict>(`/api/orchestrators/${encodeURIComponent(name)}/rules`, { text, baseRev: rev });
       const done = res.body as RulesSaved, c = res.body as RulesConflict;
       if (res.status === 200 && typeof done.rev === 'string') {
-        if (!alive.current) { // closed meanwhile: the draft it saved is settled; one typed since stays as it is
-          if (loadDraft(name)?.text === raw) setDraft(key, '');
+        if (!alive.current) { // closed meanwhile: the draft it sent is settled; any other (typed since, or in a sheet opened again) stays
+          if (getDraft(key) === sent) setDraft(key, '');
           return;
         }
+        saving.current = false;
         base.current = { rev: done.rev, text };
         setConflict(null);
         const now = input.current!.value;
@@ -192,6 +199,7 @@ function Rules({ name }: { name: string }) {
     } catch (err) {
       if (alive.current) setError((err as Error).message);
     } finally {
+      saving.current = false;
       if (alive.current) setBusy(false);
     }
   };
@@ -200,13 +208,15 @@ function Rules({ name }: { name: string }) {
   const takeTheirs = async (discard: boolean): Promise<void> => {
     if (!conflict) return;
     if (!discard) {
+      const mine = input.current!.value;
       try {
-        await navigator.clipboard.writeText(input.current!.value);
+        await navigator.clipboard.writeText(mine);
       } catch {
         if (alive.current) setConflict({ ...conflict, uncopied: true });
         return;
       }
-      if (!alive.current) return;
+      // typed on while it was copied: that isn't on the clipboard, so nothing is replaced (the choice is still there)
+      if (!alive.current || input.current!.value !== mine) return;
     }
     base.current = { rev: conflict.rev, text: conflict.local };
     show(conflict.local);
@@ -261,7 +271,7 @@ function Rules({ name }: { name: string }) {
           placeholder={data ? 'Which repositories this orchestrator takes on, the language it answers in, when it may deploy…' : 'Loading…'}
           onInput={(e) => keep(e.currentTarget.value)} />
         <Text {...note} id="rules-note" className="border-t border-(--color-border) pb-[calc(var(--safe-bottom)+8px)]">
-          {!data ? '' : !data.editable ? 'local.md is a link to another file, or not a file: edit it where it lives.'
+          {!data ? '' : !data.editable ? 'local.md is a link to another file, or not a file: it isn\u2019t read or saved here. Edit it where it lives.'
             : outside ? 'A line imports a file outside this Home’s directory (@…): Claude Code doesn’t load those for an orchestrator.'
               : `${saved ? 'Saved. ' : dirty ? 'Unsaved draft, kept on this device. ' : ''}Yours: yoicks never changes this file. No secrets here: it goes into every turn.`}
         </Text>

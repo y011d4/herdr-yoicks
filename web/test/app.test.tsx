@@ -558,6 +558,23 @@ describe('App', () => {
     await settle();
     assert.equal(location.hash, '#/home/work');
     assert.ok($('#screen #screen-home-stopped'), 'the other Home, as it was');
+
+    // …and one that comes after a Clear of the same Home began leaves that Clear's hold
+    await go('#/home/personal');
+    await openRules();
+    await click($('#modal-root #rules-reload'));
+    await homeAction('clear');
+    await click($('#modal-root #cf-ok'));
+    s.orchestrators[0].paneId = null; // the Clear's gap
+    await act(async () => push!({ type: 'state', state: s }));
+    await answer('POST /api/orchestrators/personal/reload', { error: { code: 'not_running', message: "orchestrator personal isn't running" } }, 409);
+    await settle();
+    assert.equal(store.view.activePaneId, 'hl:personal', 'still held for the Clear');
+    assert.ok(!$('#screen #screen-home-stopped'));
+    await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
+    s.orchestrators[0].paneId = 'hl:personal';
+    await act(async () => push!({ type: 'state', state: s }));
+    await settle();
   });
 
   it('Stop goes back to the Home the pane came from; Clear goes to the new pane, or stays on a Home', async () => {

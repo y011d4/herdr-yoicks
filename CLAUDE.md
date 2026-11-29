@@ -55,14 +55,14 @@ All in `internal/bridge/` (one package):
   by the time and its own rev, the newest 20), its mode kept. The new text is written and synced to a temporary file
   first, then the file is looked at, backed up and renamed over, so only that one small write stands between the look and
   the replacement (an edit by another program in that instant is lost: closing it needs that program's part); a file that
-  wasn't there is made with a link, never over one made meanwhile. Never over a symlink, and what isn't a file or a link
-  to one is never opened (`errNotRegular`: a pipe would wait for its writer). `ensureOrchestratorDir` makes a missing
+  wasn't there is made with a link, never over one made meanwhile. What isn't a regular file is neither read nor
+  replaced (`errNotRegular`): a symlink would lead the read to whatever it points at, a pipe would wait for its writer. `ensureOrchestratorDir` makes a missing
   `local.md` with an exclusive create, so it never writes over a save.
   `rules.go`: a Home's rules, `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and
   the bundled rules as it gets them, `rulesFor`) and `PUT` `{text, baseRev}` (UTF-8, 64 KB, LF, a final newline; 409
   `conflict` with the file as it is; the log gets the byte count, never the text). No request carries a path: the
   file is its orchestrator's `local.md`, the name checked against the configured ones (a `local.md` the user made a
-  symlink is read through it, and shown read only).
+  symlink reads as not editable, empty: its target is never read).
 - `cli.go` (`cmd/yoicks` is its main) — plugin entrypoints: serve (the bridge) | run |
   start | stop | status | qr, plus the agent commands, for any agent in a pane (a Home has the same
   as its MCP tools): `overview` (read-only text summary of the other agents; pure part in
@@ -214,7 +214,8 @@ All in `internal/bridge/` (one package):
   (`renderMarkdown`) and the bundled rules (Built-in, read only). What is typed is a draft on the device
   (`rulesDraftKey`: its base rev, a newline, the text) until saved; a save names that rev, and a 409 asks which to keep
   (Overwrite with mine, or Load the PC's: only once what was typed is on the clipboard, else, where the browser has none,
-  as over plain HTTP, after Discard mine). What is typed while a save is on its way stays, a draft on the new rev. A save
+  as over plain HTTP, after Discard mine; nothing is replaced when more was typed while it copied). What is typed while a
+  save is on its way stays, a draft on the new rev. A save
   is said in the sheet, never by a toast: one would lie over Save.
   While its child runs on rules from before the file changed (state `headless.rulesStale`: the runner's `rulesRead`
   against `rulesNow`, looked at on a start, a save and each minute, so a hand edit shows too) the sheet offers Reload now
@@ -634,8 +635,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   links on the headless Homes' to-do lists, nothing else; the credentials stay gh's).
 - Static file serving keeps the resolve+prefix path-traversal guard.
 - The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`), never a path, and
-  only whole, through `saveText` (above); what such a file links to, when the user made it a symlink, is shown and never
-  written. It never reads or writes: the token, an `.mcp.json`, any login or credential
+  only whole, through `saveText` (above), and only regular files: a symlink in such a file's place is neither followed
+  nor replaced. It never reads or writes: the token, an `.mcp.json`, any login or credential
   file, Claude Code's settings (an account's, a repository's, an orchestrator's `settings.local.json`: `env` may hold
   secrets, `hooks` run commands), an `.envrc` (shell code, and `direnv allow` is the user's approval), or anything of the
   user's own setup outside the plugin. What a save wrote is never logged (`bridge.log` gets the file and its size).
