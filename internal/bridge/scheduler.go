@@ -3,18 +3,24 @@ package bridge
 // Schedules, the part that runs them (schedule.go is the pure part). Each minute the bridge reads
 // the Homes' schedules from config.json (no restart: a save, from the app or by hand, counts from
 // the next minute) and runs what is due: its check, a command line the bridge runs itself (no turn
-// of the Home's), and, when that finds what its Home wasn't told yet
-// or there is no check, a wake-up through the Home's own queue, as a worker's: behind an open
-// question, written mid-turn, kept across a crash. A Home that isn't meant to run (stopped, or in
-// error) is never started and gets nothing: an `at` waits for its start (scheduleCatchUp at most),
-// an `every` goes on to its next time. What each schedule did is kept in
-// <state>/schedules/<home>.json: its last run, the lines it told, the wake-up on its way.
+// of the Home's), and, when that finds what its Home wasn't told yet or there is no check, a
+// wake-up through the Home's own queue, as a worker's: behind an open question, written mid-turn,
+// kept across a crash. A Home that isn't meant to run (stopped, or in error) is never started and
+// gets nothing: an `at` waits for its start (scheduleCatchUp at most), an `every` goes on to its
+// next time. What each schedule did is kept in <state>/schedules/<home>.json: its last run, the
+// lines it told, the wake-up on its way.
+//
+// A look decides every due run first, under sc.mu (the soonest due first, so the hour's room goes to
+// the one that waited longest), then runs them each on its own goroutine, checkSlots commands at a
+// time: a slow check holds up no other schedule, and a schedule runs once at a time (inflight). The
+// runner is never called with sc.mu held: it calls written under its own lock.
 
 import (
 	"context"
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
@@ -30,11 +36,12 @@ import (
 const (
 	checkTimeout   = 30 * time.Second
 	checkOutputMax = 64 << 10 // what of a check's output is read
+	checkSlots     = 4        // checks running at once
 	// an `at` that couldn't run at its time (the bridge down, the PC asleep, its Home stopped) runs
 	// once when it can, this late at most
 	scheduleCatchUp = 12 * time.Hour
 	// how many wake-ups a Home's schedules may write in an hour: past it, a due run waits (a
-	// mistaken schedule, or one a leaked token set, can't spend the account's turns)
+	// mistaken schedule can't spend the account's turns); the user's Run now isn't held
 	scheduleWakesPerHour = 6
 	scheduleRetell       = 24 * time.Hour // the same failure is alerted again this much later at the soonest
 )
@@ -63,21 +70,20 @@ type schedRun struct {
 	When string `json:"when"` // its times as when.key() gave them: changed, they count from then
 	Last int64  `json:"last"` // ms: its last run done (or when its times were set): it runs next at the first time after
 	Woke int64  `json:"woke,omitempty"`
-	// its check's baseline (ScheduleFields.target): another (a new schedule, another check) takes
-	// one again, so what is there already never wakes the Home
+	// its check's baseline (ScheduleFields.target): another (a new schedule, another check, one back
+	// after none) takes one again, so what is there already never wakes the Home
 	Check string               `json:"check,omitempty"`
 	Seen  map[string]*seenLine `json:"seen,omitempty"` // new_lines
 	Told  string               `json:"told,omitempty"` // change: the output its Home was last told (shortHash)
 	// the wake-up queued and not written yet, and what it tells: marked told once written (written)
-	Pending   string          `json:"pending,omitempty"`
-	PendLines []string        `json:"pendLines,omitempty"`
-	PendOut   string          `json:"pendOut,omitempty"`
-	PendText  string          `json:"pendText,omitempty"`
-	Fails     int             `json:"fails,omitempty"`
-	Retry     int64           `json:"retry,omitempty"` // ms: no try before
-	ErrTold   string          `json:"errTold,omitempty"`
-	ErrAt     int64           `json:"errAt,omitempty"`
-	Result    *ScheduleResult `json:"result,omitempty"`
+	Pending   string           `json:"pending,omitempty"`
+	PendLines []string         `json:"pendLines,omitempty"`
+	PendOut   string           `json:"pendOut,omitempty"`
+	PendText  string           `json:"pendText,omitempty"`
+	Fails     int              `json:"fails,omitempty"`
+	Retry     int64            `json:"retry,omitempty"`  // ms: no try before
+	Alerts    map[string]int64 `json:"alerts,omitempty"` // the failures alerted (their text) and when
+	Result    *ScheduleResult  `json:"result,omitempty"`
 }
 
 // note sets its result; a hold said again keeps its time (it is said each minute until it ends).
@@ -88,24 +94,43 @@ func (r *schedRun) note(now time.Time, ok bool, text string, hold bool) {
 	r.Result = &ScheduleResult{At: now.UnixMilli(), OK: ok, Text: text}
 }
 
+// unqueue forgets its wake-up on its way.
+func (r *schedRun) unqueue() { r.Pending, r.PendLines, r.PendOut, r.PendText = "", nil, "", "" }
+
+// alert is whether a failure is to be alerted now (not within scheduleRetell of the last time it
+// was), remembering it.
+func (r *schedRun) alert(failure string, now time.Time) bool {
+	ms := now.UnixMilli()
+	maps.DeleteFunc(r.Alerts, func(_ string, at int64) bool { return ms-at >= scheduleRetell.Milliseconds() })
+	if _, told := r.Alerts[failure]; told {
+		return false
+	}
+	if r.Alerts == nil {
+		r.Alerts = map[string]int64{}
+	}
+	r.Alerts[failure] = ms
+	return true
+}
+
 type schedHome struct {
 	Runs map[string]*schedRun `json:"runs"`
 	Woke []int64              `json:"woke,omitempty"` // ms: the wake-ups its schedules wrote within the last hour
 }
 
 type scheduler struct {
-	dir   string // <state>/schedules
-	mu    sync.Mutex
-	homes map[string]*schedHome
-	defs  map[string][]ConfigSchedule // config.json's at the last look, by Home
-	sem   chan struct{}               // one look, or Run now, at a time
-	run   func(ctx context.Context, command string) ([]byte, error)
-	now   func() time.Time // its time (tests: one they set)
+	dir      string // <state>/schedules
+	mu       sync.Mutex
+	homes    map[string]*schedHome
+	defs     map[string][]ConfigSchedule // config.json's at the last look, by Home
+	inflight map[string]string           // "<home>/<id>" → the step of its run going on
+	slots    chan struct{}               // checkSlots: the checks running
+	run      func(ctx context.Context, command string) ([]byte, error)
+	now      func() time.Time // its time (tests: one they set)
 }
 
 func newScheduler(stateDir string, names []string) *scheduler {
 	sc := &scheduler{dir: filepath.Join(stateDir, "schedules"), homes: map[string]*schedHome{}, defs: map[string][]ConfigSchedule{},
-		sem: make(chan struct{}, 1), run: runCheck, now: time.Now}
+		inflight: map[string]string{}, slots: make(chan struct{}, checkSlots), run: runCheck, now: time.Now}
 	for _, name := range names {
 		h := &schedHome{}
 		if b, err := os.ReadFile(filepath.Join(sc.dir, name+".json")); err == nil && json.Unmarshal(b, h) != nil {
@@ -128,21 +153,32 @@ func (sc *scheduler) save(home string) {
 	}
 }
 
-// setDefs takes the file's schedules: the records of one gone, off or with a problem are dropped,
-// so it begins afresh once it runs again (its times from then, a new baseline).
-func (sc *scheduler) setDefs(defs map[string][]ConfigSchedule) {
+// takeDefs takes the file's schedules: the records of one gone, off or with a problem are dropped,
+// so it begins afresh once it runs again (its times from then, a new baseline), and its wake-up on
+// its way is taken back from its Home's queue.
+func (s *server) takeDefs(defs map[string][]ConfigSchedule) {
+	sc := s.sched
+	dropped := map[string][]string{}
 	sc.mu.Lock()
-	defer sc.mu.Unlock()
 	sc.defs = defs
 	for name, h := range sc.homes {
 		n := len(h.Runs)
-		for id := range h.Runs {
+		for id, rec := range h.Runs {
 			if !slices.ContainsFunc(defs[name], func(c ConfigSchedule) bool { return c.ID == id && c.Enabled && c.Problem == "" }) {
+				if rec.Pending != "" {
+					dropped[name] = append(dropped[name], rec.Pending)
+				}
 				delete(h.Runs, id)
 			}
 		}
 		if len(h.Runs) != n {
 			sc.save(name)
+		}
+	}
+	sc.mu.Unlock()
+	for name, blocks := range dropped {
+		for _, b := range blocks {
+			s.headless[name].dropWake(b)
 		}
 	}
 }
@@ -159,6 +195,15 @@ func (sc *scheduler) record(home string, c ConfigSchedule, now time.Time) *sched
 		rec.When, rec.Last = key, now.UnixMilli()
 	}
 	return rec
+}
+
+func (sc *scheduler) pendingOf(home, id string) string {
+	sc.mu.Lock()
+	defer sc.mu.Unlock()
+	if rec := sc.homes[home].Runs[id]; rec != nil {
+		return rec.Pending
+	}
+	return ""
 }
 
 // views is a Home's schedules for clients, in config.json's order.
@@ -189,7 +234,7 @@ func (sc *scheduler) views(home string) []ScheduleView {
 }
 
 // written marks the schedules whose wake-up is among those just written to the Home (the runner's
-// queue, under its lock: a look never holds sc.mu while it calls the runner), and whether any was.
+// queue, under its lock), and whether any was.
 func (sc *scheduler) written(home string, blocks []string, at time.Time) bool {
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
@@ -213,7 +258,7 @@ func (sc *scheduler) written(home string, blocks []string, at time.Time) bool {
 		}
 		rec.Last, rec.Woke = ms, ms
 		rec.note(at, true, "woke its Home: "+rec.PendText, false)
-		rec.Pending, rec.PendLines, rec.PendOut, rec.PendText = "", nil, "", ""
+		rec.unqueue()
 		h.Woke = append(recentWakes(h.Woke, at), ms)
 		any = true
 	}
@@ -230,97 +275,210 @@ func recentWakes(woke []int64, now time.Time) []int64 {
 
 var (
 	errScheduleQueued = &LifecycleError{Status: 409, Code: "pending", Message: "its last run's wake-up is on its way to the Home: try again once it got it"}
-	errScheduleBusy   = &LifecycleError{Status: 409, Code: "busy", Message: "another schedule's check is running: try again in a moment"}
+	errScheduleBusy   = &LifecycleError{Status: 409, Code: "busy", Message: "its last run is still going (its check runs): try again in a moment"}
 )
 
-// lookSchedules is the minute's look: each Home's schedules, from config.json as it is now.
-// A file that doesn't parse runs none (Settings says why).
+// schedJob is a run a look decided on.
+type schedJob struct {
+	d    OrchestratorDef
+	c    ConfigSchedule
+	step string
+}
+
+// lookSchedules is the minute's look at the Homes' schedules, config.json as it is now (one that
+// doesn't parse runs none, and keeps their records: Settings says why), then a push of the State.
 func (s *server) lookSchedules(now time.Time) {
 	file, _, _, readable := diskConfig(s.cfg.File)
 	if !readable {
-		s.sched.setDefs(map[string][]ConfigSchedule{})
+		s.sched.mu.Lock()
+		s.sched.defs = map[string][]ConfigSchedule{}
+		s.sched.mu.Unlock()
 		return
 	}
 	defs := fileSchedules(file)
-	s.sched.setDefs(defs)
+	s.takeDefs(defs)
+	// what the runners say, asked with sc.mu free: whether each Home is meant to run, and whether each
+	// wake-up on its way is still queued
+	ups, queued := map[string]bool{}, map[string]bool{}
+	type entry struct {
+		d   OrchestratorDef
+		c   ConfigSchedule
+		due time.Time
+	}
+	var due []entry
 	for _, d := range s.cfg.Orchestrators {
+		h := s.headless[d.Name]
+		ups[d.Name] = h.wantsToRun()
 		for _, c := range defs[d.Name] {
 			if c.Enabled && c.Problem == "" {
-				s.runSchedule(d, c, now, false)
+				due = append(due, entry{d: d, c: c})
+				if p := s.sched.pendingOf(d.Name, c.ID); p != "" {
+					queued[p] = h.hasWake(p)
+				}
 			}
 		}
 	}
-}
-
-// lookSoon is a look now when none runs (after a save from the app: a new schedule's baseline is
-// taken at once, and the State shows its next time).
-func (s *server) lookSoon() {
-	select {
-	case s.sched.sem <- struct{}{}:
-		s.bg.Go(func() { defer func() { <-s.sched.sem }(); s.lookSchedules(s.sched.now()) })
-	default:
+	sc := s.sched
+	sc.mu.Lock()
+	for i, e := range due {
+		due[i].due = e.c.when.next(time.UnixMilli(sc.record(e.d.Name, e.c, now).Last))
 	}
+	slices.SortStableFunc(due, func(a, b entry) int { return a.due.Compare(b.due) })
+	var jobs []schedJob
+	for _, e := range due {
+		rec := sc.homes[e.d.Name].Runs[e.c.ID]
+		sc.settle(rec, queued, now)
+		if step, _ := sc.decide(e.d.Name, e.c, rec, now, ups[e.d.Name], false); step != "" {
+			jobs = append(jobs, schedJob{e.d, e.c, step})
+		}
+	}
+	for _, d := range s.cfg.Orchestrators {
+		sc.save(d.Name)
+	}
+	sc.mu.Unlock()
+	var wg sync.WaitGroup
+	for _, j := range jobs {
+		wg.Go(func() { s.execute(j, now, false) })
+	}
+	wg.Wait()
+	s.broadcastState()
 }
 
-// runSchedule runs c of d's Home when it is due (manual: now, the user's Run now; its errors are
-// for that one): its check, then its wake-up. The answer is what it did (nil: nothing was due).
-// Never with sc.mu held across a call to the runner, which calls written under its own lock.
-func (s *server) runSchedule(d OrchestratorDef, c ConfigSchedule, now time.Time, manual bool) (*ScheduleResult, error) {
-	sc, h := s.sched, s.headless[d.Name]
-	target := c.target()
-	// a wake-up queued earlier is still queued, written (written has marked it) or gone with the queue
-	// (a Stop or Clear): then this run is due again
-	sc.mu.Lock()
-	pending := sc.record(d.Name, c, now).Pending
-	sc.mu.Unlock()
-	queued := pending != "" && h.hasWake(pending)
-	up := h.wantsToRun()
+// lookSoon is a look now, on its own goroutine (after a save from the app: a new schedule's baseline
+// is taken at once, and the State shows its next time; and each minute).
+func (s *server) lookSoon() {
+	s.bg.Go(func() { s.lookSchedules(s.sched.now()) })
+}
 
-	sc.mu.Lock()
-	rec := sc.record(d.Name, c, now)
-	if rec.Pending == pending && pending != "" && !queued {
-		rec.Pending, rec.PendLines, rec.PendOut = "", nil, ""
+// settle forgets a wake-up that is no longer queued yet wasn't marked written: a Stop or Clear dropped
+// it, so its run is due again (queued: what the runner said, before sc.mu was taken); sc.mu held.
+func (sc *scheduler) settle(rec *schedRun, queued map[string]bool, now time.Time) {
+	if q, asked := queued[rec.Pending]; rec.Pending != "" && asked && !q {
+		rec.unqueue()
 		rec.note(now, true, "not delivered: its Home was stopped or cleared first", false)
 	}
-	step, err := s.scheduleStep(d.Name, c, rec, target, now, up, manual)
-	if step == "" {
-		sc.save(d.Name)
-		sc.mu.Unlock()
-		return rec.Result, err
-	}
-	sc.mu.Unlock()
+}
 
+// decide is what a run of c does now, marked in flight when it does something: "" (nothing: not due,
+// held, going on already; or err, for a Run now), "baseline" (its check's output taken as told) or
+// "run"; sc.mu held.
+func (sc *scheduler) decide(home string, c ConfigSchedule, rec *schedRun, now time.Time, up, manual bool) (string, error) {
+	target := c.target()
+	if target == "" { // no check now: one that comes (back) takes its baseline
+		rec.Check, rec.Seen, rec.Told = "", nil, ""
+	}
+	key := home + "/" + c.ID
+	step, err := sc.step(home, c, rec, target, now, up, manual)
+	if step != "" {
+		sc.inflight[key] = step
+	}
+	return step, err
+}
+
+func (sc *scheduler) step(home string, c ConfigSchedule, rec *schedRun, target string, now time.Time, up, manual bool) (string, error) {
+	held := func(err error) (string, error) {
+		if manual {
+			return "", err
+		}
+		return "", nil
+	}
+	switch {
+	case sc.inflight[home+"/"+c.ID] != "":
+		return held(errScheduleBusy)
+	case rec.Pending != "":
+		return held(errScheduleQueued)
+	case manual && !up:
+		return "", &LifecycleError{Status: 409, Code: "not_running", Message: "its Home isn't running: start it first"}
+	case target != "" && rec.Check != target:
+		if !manual && rec.Retry > now.UnixMilli() {
+			return "", nil
+		}
+		return "baseline", nil
+	case manual:
+		return "run", nil
+	}
+	if c.when.next(time.UnixMilli(rec.Last)).After(now) {
+		return "", nil
+	}
+	// the time it is due for is the latest one: of a day missed, only today's runs (12 h at most), and
+	// an `every` long past (its window over, the PC asleep through it) is gone: its next time
+	latest := c.when.prev(now)
+	stamp := func(t time.Time) string { return t.In(c.when.loc).Format("Jan 2 15:04") }
+	switch {
+	case c.At != "" && now.Sub(latest) > scheduleCatchUp:
+		rec.Last = now.UnixMilli()
+		rec.note(now, true, "missed its "+stamp(latest)+": the bridge or its Home wasn't running", false)
+		return "", nil
+	case c.At == "" && now.Sub(latest) >= time.Duration(c.Every)*time.Minute:
+		rec.Last = now.UnixMilli()
+		return "", nil
+	case !up && c.At != "":
+		rec.note(now, true, "waits for its Home to start (until "+stamp(latest.Add(scheduleCatchUp))+")", true)
+		return "", nil
+	case !up:
+		rec.Last = now.UnixMilli()
+		rec.note(now, true, "skipped: its Home isn't running", true)
+		return "", nil
+	case rec.Retry > now.UnixMilli():
+		return "", nil
+	}
+	h := sc.homes[home]
+	n := len(recentWakes(h.Woke, now))
+	for id, r := range h.Runs {
+		if r.Pending != "" || sc.inflight[home+"/"+id] == "run" {
+			n++
+		}
+	}
+	if n >= scheduleWakesPerHour {
+		rec.note(now, true, fmt.Sprintf("held: its Home's schedules woke it %d times in the last hour", scheduleWakesPerHour), true)
+		return "", nil
+	}
+	return "run", nil
+}
+
+// execute is a run decided on: its check, then its wake-up; what it did (nil: its schedule went
+// meanwhile).
+func (s *server) execute(j schedJob, now time.Time, manual bool) *ScheduleResult {
+	sc, h, c, home := s.sched, s.headless[j.d.Name], j.c, j.d.Name
+	key := home + "/" + c.ID
 	var out []byte
+	var err error
 	if c.Command != "" {
+		sc.slots <- struct{}{}
 		ctx, cancel := context.WithTimeout(context.Background(), checkTimeout)
 		out, err = sc.run(ctx, c.Command)
 		cancel()
+		<-sc.slots
 	}
 
 	sc.mu.Lock()
 	defer sc.mu.Unlock()
-	defer sc.save(d.Name)
+	defer delete(sc.inflight, key)
+	rec := sc.homes[home].Runs[c.ID]
+	if rec == nil {
+		return nil
+	}
+	defer sc.save(home)
 	if err != nil {
 		rec.Fails++
 		rec.Retry = now.Add(scheduleRetry[min(rec.Fails, len(scheduleRetry))-1]).UnixMilli()
 		rec.note(now, false, "its check failed: "+err.Error(), false)
-		var ce checkError
 		what := "its check failed"
+		var ce checkError
 		if errors.As(err, &ce) {
-			what += ": " + ce.what // the log never gets the command's own words: workers read it
+			what += ": " + ce.what // never the command's own words: workers read the log
 		}
-		logf("[schedule] %s/%s: %s", d.Name, c.ID, what)
-		if err.Error() != rec.ErrTold || now.UnixMilli()-rec.ErrAt >= scheduleRetell.Milliseconds() {
-			rec.ErrTold, rec.ErrAt = err.Error(), now.UnixMilli()
+		logf("[schedule] %s/%s: %s", home, c.ID, what)
+		if rec.alert(err.Error(), now) {
 			msg := fmt.Sprintf("schedule %q: %s", firstNonEmpty(c.Label, c.ID), rec.Result.Text)
-			s.bg.Go(func() { s.broadcastAlert(d, "schedule", msg) })
+			s.bg.Go(func() { s.broadcastAlert(j.d, "schedule", msg) })
 		}
-		return rec.Result, nil
+		return rec.Result
 	}
 	rec.Fails, rec.Retry = 0, 0
 	lines := checkLines(out)
-	if step == "baseline" {
-		rec.Check, rec.Seen, rec.Told = target, map[string]*seenLine{}, ""
+	if j.step == "baseline" {
+		rec.Check, rec.Seen, rec.Told = c.target(), map[string]*seenLine{}, ""
 		for _, l := range newLines(rec.Seen, lines, now) {
 			rec.Seen[l].Told = true
 		}
@@ -328,35 +486,42 @@ func (s *server) runSchedule(d OrchestratorDef, c ConfigSchedule, now time.Time,
 			rec.Told = shortHash(strings.Join(lines, "\n"))
 		}
 		rec.note(now, true, fmt.Sprintf("took its check's output as told (%s): only what comes after wakes its Home", plural(len(lines), "line")), false)
-		logf("[schedule] %s/%s: baseline taken", d.Name, c.ID)
-		return rec.Result, nil
+		logf("[schedule] %s/%s: baseline taken", home, c.ID)
+		return rec.Result
 	}
 
-	var found, told string
+	var found, told, more, outHash string
 	var data, fresh []string
-	var more int
-	var outHash string
 	switch {
 	case c.Command == "":
 		told = "its instruction"
 	case c.WakeOn == "new_lines":
 		if fresh = newLines(rec.Seen, lines, now); len(fresh) > 0 {
-			data, more = dataLines(fresh)
-			found = "found " + plural(len(fresh), "new line")
+			var left int
+			data, left = dataLines(fresh)
+			fresh = fresh[:len(data)] // the rest are told at its next run
+			found = "found " + plural(len(fresh)+left, "new line")
+			if left > 0 {
+				more = plural(left, "more new line") + ": at its next run"
+			}
 		}
 	case len(lines) == 0:
 		rec.Told = "" // nothing now: the same output again later is news again
 	case shortHash(strings.Join(lines, "\n")) != rec.Told:
 		outHash = shortHash(strings.Join(lines, "\n"))
-		data, more = dataLines(lines)
+		var left int
+		data, left = dataLines(lines)
 		found = "gave a new output (" + plural(len(lines), "line") + ")"
+		if left > 0 {
+			more = plural(left, "more line") + " not shown"
+		}
 	}
 	if c.Command != "" && found == "" {
 		if !manual {
 			rec.Last = now.UnixMilli()
 		}
 		rec.note(now, true, "nothing new ("+plural(len(lines), "line")+", none untold)", false)
-		return rec.Result, nil
+		return rec.Result
 	}
 	if found != "" {
 		told = strings.TrimPrefix(found, "found ")
@@ -368,63 +533,12 @@ func (s *server) runSchedule(d OrchestratorDef, c ConfigSchedule, now time.Time,
 	queuedOK := h.queueSchedule(block)
 	sc.mu.Lock()
 	if !queuedOK && rec.Pending == block {
-		rec.Pending, rec.PendLines, rec.PendOut = "", nil, ""
+		rec.unqueue()
 		rec.note(now, true, "not sent: its Home stopped meanwhile", false)
 	}
-	logf("[schedule] %s/%s: wake-up queued", d.Name, c.ID)
-	return rec.Result, nil
-}
-
-// scheduleStep is what a run of c does now: "" (nothing: not due, held, or err for a Run now),
-// "baseline" (its check's output taken as told) or "run"; sc.mu held.
-func (s *server) scheduleStep(home string, c ConfigSchedule, rec *schedRun, target string, now time.Time, up, manual bool) (string, error) {
-	switch {
-	case rec.Pending != "":
-		if manual {
-			return "", errScheduleQueued
-		}
-		return "", nil
-	case manual && !up:
-		return "", &LifecycleError{Status: 409, Code: "not_running", Message: "its Home isn't running: start it first"}
-	case target != "" && rec.Check != target:
-		if !manual && rec.Retry > now.UnixMilli() {
-			return "", nil
-		}
-		return "baseline", nil
-	case manual:
-		return "run", nil
-	}
-	due := c.when.next(time.UnixMilli(rec.Last))
-	stamp := func(t time.Time) string { return t.In(c.when.loc).Format("Jan 2 15:04") }
-	switch {
-	case due.After(now):
-		return "", nil
-	case c.At != "" && now.Sub(due) > scheduleCatchUp:
-		rec.Last = now.UnixMilli()
-		rec.note(now, true, "missed its "+stamp(due)+": the bridge or its Home wasn't running", false)
-		return "", nil
-	case !up && c.At != "":
-		rec.note(now, true, "waits for its Home to start (until "+stamp(due.Add(scheduleCatchUp))+")", true)
-		return "", nil
-	case !up:
-		rec.Last = now.UnixMilli()
-		rec.note(now, true, "skipped: its Home isn't running", true)
-		return "", nil
-	case rec.Retry > now.UnixMilli():
-		return "", nil
-	}
-	h := s.sched.homes[home]
-	n := len(recentWakes(h.Woke, now))
-	for _, r := range h.Runs {
-		if r.Pending != "" {
-			n++
-		}
-	}
-	if n >= scheduleWakesPerHour {
-		rec.note(now, true, fmt.Sprintf("held: its Home's schedules woke it %d times in the last hour", scheduleWakesPerHour), true)
-		return "", nil
-	}
-	return "run", nil
+	logf("[schedule] %s/%s: wake-up queued", home, c.ID)
+	result := *rec.Result
+	return &result
 }
 
 func plural(n int, what string) string {
@@ -450,13 +564,6 @@ func (s *server) runScheduleRoute(w http.ResponseWriter, name, id string) {
 		jsonError(w, http.StatusNotFound, "not_found", "no such orchestrator")
 		return
 	}
-	select {
-	case s.sched.sem <- struct{}{}:
-		defer func() { <-s.sched.sem }()
-	case <-time.After(checkTimeout + 5*time.Second):
-		sendError(w, errScheduleBusy)
-		return
-	}
 	file, _, problem, readable := diskConfig(s.cfg.File)
 	if !readable {
 		jsonError(w, http.StatusConflict, "config_unreadable", problem)
@@ -477,12 +584,21 @@ func (s *server) runScheduleRoute(w http.ResponseWriter, name, id string) {
 		jsonError(w, http.StatusConflict, "off", "it is off: turn it on first")
 		return
 	}
-	s.sched.setDefs(defs)
-	result, err := s.runSchedule(h.def, c, s.sched.now(), true)
+	s.takeDefs(defs)
+	sc, now := s.sched, s.sched.now()
+	up, pending := h.wantsToRun(), sc.pendingOf(name, id)
+	queued := map[string]bool{pending: pending != "" && h.hasWake(pending)}
+	sc.mu.Lock()
+	rec := sc.record(name, c, now)
+	sc.settle(rec, queued, now)
+	step, err := sc.decide(name, c, rec, now, up, true)
+	sc.save(name)
+	sc.mu.Unlock()
 	if err != nil {
 		sendError(w, err)
 		return
 	}
+	result := s.execute(schedJob{h.def, c, step}, now, true)
 	s.broadcastState()
 	jsonOK(w, struct {
 		OK     bool            `json:"ok"`
@@ -516,9 +632,10 @@ func (c *headBuffer) Write(p []byte) (int, error) {
 }
 
 // runCheck runs a check's command line with /bin/sh -c, the line alone (nothing of the schedule is
-// put into it): as the bridge's user, with its environment, in the home dir, no input; its own
-// process group, killed whole at checkTimeout (and, on Linux, when the bridge ends). The answer is
-// its output (the first checkOutputMax bytes) when it exits 0.
+// put into it): as the bridge's user, with its environment, in the home dir, no input; in a process
+// group of its own, killed whole at checkTimeout and once the command is done (what it left running
+// in the background goes with it), and, on Linux, when the bridge ends. The answer is its output (the
+// first checkOutputMax bytes) when it exits 0.
 func runCheck(ctx context.Context, command string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
 	cmd.Dir = osHomedir()
@@ -531,6 +648,9 @@ func runCheck(ctx context.Context, command string) ([]byte, error) {
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
 	err := cmd.Run()
+	if cmd.Process != nil {
+		syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL)
+	}
 	var ee *exec.ExitError
 	switch {
 	case ctx.Err() != nil:

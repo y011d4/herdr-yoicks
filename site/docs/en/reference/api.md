@@ -125,7 +125,8 @@
   not waiting for its time or the hourly limit, and answer once it has run: `{"ok": true, "result": { at, ok, text }}`
   (what it did: its check's first look, nothing new, a failure, or a wake-up on its way). 409 `not_running` while its
   Home isn't running, `off` for one turned off, `problem` for one the bridge can't run, `pending` while its last run's
-  wake-up is on its way, `busy` while another check runs for more than 35 s; 404 for no such Home or schedule.
+  wake-up is on its way, `busy` while its last run is still going (its check runs), `config_unreadable` for a file that
+  isn't a JSON object; 404 for no such Home or schedule.
 - `POST /api/bridge/restart` — the bridge ends as on a stop (its orchestrators stopped, to be resumed) and runs itself
   again in the same process, taking `config.json` up; the answer comes first. 409 `config_unreadable` for a file that
   isn't a JSON object (the bridge would start on its defaults), 409 `listen_changed` when the file changes `host` or

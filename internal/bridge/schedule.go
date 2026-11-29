@@ -96,6 +96,7 @@ func scheduleFromFile(raw any) (ScheduleFields, string) {
 			return ""
 		}
 		list, ok := v.([]any)
+		*to = []string{} // given, even empty: `between: []` is checked as the app's is
 		for _, x := range list {
 			s, isText := x.(string)
 			ok = ok && isText
@@ -241,6 +242,15 @@ func (w when) key() string {
 	return fmt.Sprintf("%d-%d/%d %v %s", w.from, w.to, w.every, w.days, w.loc)
 }
 
+// slot is day's time m minutes after its midnight, and whether the clock shows it that day (not in
+// a daylight-saving gap, where 02:30 doesn't exist).
+func (w when) slot(day time.Time, m int) (time.Time, bool) {
+	t := time.Date(day.Year(), day.Month(), day.Day(), 0, m, 0, 0, w.loc)
+	wall := time.Date(day.Year(), day.Month(), day.Day()+m/1440, 0, 0, 0, 0, time.UTC)
+	y, mo, d := t.Date()
+	return t, y == wall.Year() && mo == wall.Month() && d == wall.Day() && t.Hour()*60+t.Minute() == m%1440
+}
+
 // next is its first time after t (never t itself).
 func (w when) next(t time.Time) time.Time {
 	t = t.In(w.loc)
@@ -255,13 +265,32 @@ func (w when) next(t time.Time) time.Time {
 		if at >= w.from {
 			k = (at-w.from)/w.every + 1
 		}
-		if m := w.from + k*w.every; m < w.to {
-			if slot := time.Date(day.Year(), day.Month(), day.Day(), 0, m, 0, 0, w.loc); slot.After(t) {
+		for m := w.from + k*w.every; m < w.to; m += w.every {
+			if slot, ok := w.slot(day, m); ok && slot.After(t) {
 				return slot
 			}
 		}
 	}
 	return time.Time{} // no allowed day (never: check refuses that)
+}
+
+// prev is its last time at or before t.
+func (w when) prev(t time.Time) time.Time {
+	t = t.In(w.loc)
+	mins := t.Hour()*60 + t.Minute()
+	for d := 0; d >= -8; d-- { // a day's slots all come after the day before's (a window is shorter than a day)
+		day := time.Date(t.Year(), t.Month(), t.Day()+d, 0, 0, 0, 0, w.loc)
+		at := mins - d*1440
+		if !w.days[day.Weekday()] || at < w.from {
+			continue
+		}
+		for m := w.from + (min(at, w.to-1)-w.from)/w.every*w.every; m >= w.from; m -= w.every {
+			if slot, ok := w.slot(day, m); ok && !slot.After(t) {
+				return slot
+			}
+		}
+	}
+	return time.Time{}
 }
 
 // checkLines is a check's output as its lines: valid UTF-8, no control characters (a tab is a
@@ -305,13 +334,14 @@ const (
 
 // newLines takes a look's lines into seen and gives those its Home wasn't told of, in their order.
 // A line is forgotten only once it was missing from two looks in a row and seenForget: a search
-// drops a result for a moment now and then, which isn't a new one when it comes back.
+// drops a result for a moment now and then, which isn't a new one when it comes back. Past seenMax
+// different lines, the rest of an output isn't looked at.
 func newLines(seen map[string]*seenLine, lines []string, now time.Time) []string {
 	ms := now.UnixMilli()
 	var fresh []string
 	in := map[string]bool{}
 	for _, l := range lines {
-		if in[l] {
+		if in[l] || len(in) == seenMax {
 			continue
 		}
 		in[l] = true
@@ -333,10 +363,10 @@ func newLines(seen map[string]*seenLine, lines []string, now time.Time) []string
 			delete(seen, l)
 		}
 	}
-	for len(seen) > seenMax { // ponytail: a linear scan per line over the cap; seenMax keeps it small
+	for len(seen) > seenMax { // the oldest of those not in this look; ponytail: a scan per line over the cap, seenMax keeps it small
 		var oldest string
 		for l, e := range seen {
-			if oldest == "" || e.At < seen[oldest].At {
+			if !in[l] && (oldest == "" || e.At < seen[oldest].At) {
 				oldest = l
 			}
 		}
@@ -365,9 +395,9 @@ func dataLines(lines []string) (out []string, more int) {
 
 // scheduleMessage is the wake-up of a schedule's run at now: its first line names it (never as
 // `[yoicks] <word>: …`, which the chat draws as a worker's name), then what its check found (data),
-// then the user's instruction. found: what the check found ("" = no check); woke: when it last woke
-// its Home (zero: never); manual: the user's Run now.
-func scheduleMessage(sc ConfigSchedule, now, woke time.Time, found string, data []string, more int, manual bool) string {
+// then the user's instruction. found: what the check found ("" = no check); more: what of it isn't
+// in data ("" = nothing); woke: when it last woke its Home (zero: never); manual: the user's Run now.
+func scheduleMessage(sc ConfigSchedule, now, woke time.Time, found string, data []string, more string, manual bool) string {
 	stamp := func(t time.Time) string { return t.In(sc.when.loc).Format("2006-01-02 15:04 MST") }
 	head := fmt.Sprintf(`[yoicks] schedule "%s" at %s`, firstNonEmpty(sc.Label, sc.ID), stamp(now))
 	if manual {
@@ -380,8 +410,8 @@ func scheduleMessage(sc ConfigSchedule, now, woke time.Time, found string, data 
 		head += ": its check " + found
 	}
 	lines := append([]string{head}, data...)
-	if more > 0 {
-		lines = append(lines, fmt.Sprintf("[yoicks] (%d more lines not shown)", more))
+	if more != "" {
+		lines = append(lines, "[yoicks] ("+more+")")
 	}
 	for i, l := range strings.Split(strings.ReplaceAll(strings.TrimSpace(sc.Prompt), "\r", ""), "\n") {
 		if i == 0 {

@@ -1117,6 +1117,17 @@ func (r *headlessRunner) hasWake(block string) bool {
 	return slices.Contains(r.wakes, block)
 }
 
+// dropWake takes block out of the queue (its schedule was turned off or taken out): blanked, as a
+// write on its way trims the queue by how many it took.
+func (r *headlessRunner) dropWake(block string) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	if i := slices.Index(r.wakes, block); i >= 0 {
+		r.wakes[i] = ""
+		r.persist()
+	}
+}
+
 // tickedOff wakes it with an item the user ticked off its to-do list, so it can take up what
 // follows, or dismissed (not done and not needed: rules.md has it take no step from that, nor
 // add it again); several within wakeCoalesce come in one message. A Home the user stopped,
@@ -1201,8 +1212,12 @@ func (r *headlessRunner) scheduleWakes() {
 		lines, c := slices.Clone(r.wakes), r.child
 		r.mu.Unlock()
 		err := errors.New("no child")
-		if c != nil && len(lines) > 0 {
-			err = r.writeTo(c, strings.Join(lines, "\n"), nil)
+		text := strings.Join(slices.DeleteFunc(slices.Clone(lines), func(l string) bool { return l == "" }), "\n") // a blank: dropWake's
+		switch {
+		case c != nil && text != "":
+			err = r.writeTo(c, text, nil)
+		case len(lines) > 0 && text == "":
+			err = nil // all of them taken back: nothing to write
 		}
 		r.mu.Lock()
 		defer r.mu.Unlock()

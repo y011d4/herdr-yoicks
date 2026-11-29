@@ -92,16 +92,19 @@ All in `internal/bridge/` (one package):
   midnight or `between`'s start, on `days`, in `tz`, else the PC's), a check's lines (`checkLines`), what is new
   (`newLines`: a line is forgotten once missing from 2 looks and for 10 min), what the Home gets (`dataLines`: 20 lines,
   4 KB, each `[yoicks] > `, data) and the wake-up (`scheduleMessage`: never `[yoicks] <word>: …`, the chat's worker
-  notice). `scheduler.go` runs them from the minute's tick (`lookSchedules`, one look at a time, `sched.sem`;
-  `lookSoon` after a save) on its own time (`sched.now`; tests set it): the check is the schedule's `command`, alone,
-  through `/bin/sh -c` (`runCheck`: home dir, the bridge's env, 30 s then its process group killed, 64 KB read; exit 0
+  notice). `scheduler.go` runs them from the minute's tick (`lookSchedules`: every due run decided first under `sched.mu`,
+  the soonest due first, then each on its own goroutine, `checkSlots` commands at a time, one run per schedule,
+  `inflight`; `lookSoon` after a save; a file that doesn't parse runs none and keeps the records) on its own time (`sched.now`; tests set it): the check is the schedule's `command`, alone,
+  through `/bin/sh -c` (`runCheck`: home dir, the bridge's env, its own process group, killed at 30 s and once it is
+  done, 64 KB read; exit 0
   is the answer, anything else a failure, retried 1…30 min and alerted once per error a day); the app sets it too
   (the token already types into panes: it is the boundary). A check's first look (a new `command` or `wake_on`:
   `target`) takes what is there as told. The wake-up goes into the runner's queue only while the Home is meant to run
   (`queueSchedule`), is marked told once written (`onWoke`, under the runner's lock, so a look, which never holds
   `sched.mu` across a runner call, finds it either queued, `hasWake`, or marked; neither: a Stop or Clear dropped it,
-  sent again). A stopped Home is never started: an `at` waits for its Start (12 h), an `every` skips; 6 wake-ups an
-  hour per Home. Records in `<state>/schedules/<home>.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
+  run again; a schedule turned off takes its own back, `dropWake`). A stopped Home is never started: an `at` waits
+  for its Start (12 h, the latest day only), an `every` skips (one whose window closed meanwhile waits for it to open);
+  6 wake-ups an hour per Home on their own (Run now isn't held); past 20 new lines, the rest come at the next run. Records in `<state>/schedules/<home>.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
   `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {home, list}}`
   (`SchedulesEdit.apply`: by id, keys it doesn't know kept; the PC is told which got a new command), and
   `POST /api/orchestrators/:name/schedules/:id/run`, Run now (while the Home runs; it answers with the result).
@@ -742,8 +745,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 - A schedule's check command can be set from the app, as everything of a schedule: the token already types into any
   pane, so it adds no power. What is kept: nothing else of a schedule goes into the command line, 30 s then its group
   killed, its output bounded and marked as data for the Home (rules.md says so), never logged (nor the command, nor the
-  instruction: the log has ids), 6 wake-ups an hour, and each save told on the PC with the schedules that got a new
-  command.
+  instruction: the log has ids; a failure's last stderr line reaches the State and its alert), 6 wake-ups an hour on
+  their own, and each save told on the PC with the schedules that got a new command.
 - Static file serving keeps the resolve+prefix path-traversal guard.
 - The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`; config.json's Homes,
   their `schedules`, `pr_watch`, `canary`, `public_url` and `launch_profiles`), never a path, and only whole, through `saveText` (above), and

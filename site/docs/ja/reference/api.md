@@ -118,7 +118,7 @@
 - `POST /api/orchestrators/:name/schedules/:id/run` — スケジュールをいま動かします (アプリの **Run now**)。`config.json` にある形のまま、時刻も 1 時間の上限も待たずに動かし、
   終わってから `{"ok": true, "result": { at, ok, text }}` を返します (したこと: 確認の最初の 1 回、新しいものなし、失敗、メッセージを送る途中)。
   Home が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、前の回のメッセージが届く途中なら `pending`、
-  ほかの確認が 35 秒より長く動いていれば `busy` です。Home かスケジュールが無ければ 404 です。
+  前の回がまだ動いていれば (確認の途中なら) `busy`、ファイルが JSON のオブジェクトでなければ `config_unreadable` です。Home かスケジュールが無ければ 404 です。
 - `POST /api/bridge/restart` — ブリッジは stop のときと同じように終わり (orchestrator は止まり、あとで再開します)、
   同じプロセスで自分をもう一度起動して `config.json` を読みます。応答が先に返ります。ファイルが JSON のオブジェクトで
   なければ 409 `config_unreadable` (ブリッジは既定値で起動してしまいます)、ファイルが `host` か `port` を変えていれば

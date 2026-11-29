@@ -15,7 +15,9 @@ A schedule is three things:
 ## Setting one up
 
 Schedules belong to a Home: `schedules` in its entry of `config.json` (see [Configuration](../reference/config)).
-The bridge reads them each minute, so a change needs no restart.
+The bridge reads them each minute, so a change needs no restart (a Home new to the file needs one, as ever, and
+its schedules wait for it). With no Home configured, the bridge's one Home is `default`: its entry is
+`{"name": "default", "schedules": [ … ]}`.
 
 ```json
 {
@@ -51,51 +53,55 @@ The bridge reads them each minute, so a change needs no restart.
 | `enabled` | `false` turns it off |
 
 `at` or `every`, one of the two. A Home has at most 10 schedules. One that the bridge can't read (a key of the
-wrong type, an unknown day) doesn't run, and the app says why.
+wrong type, an unknown day) doesn't run, and `GET /api/config` says why ([API](../reference/api)).
 
 ## When it runs
 
-- The bridge looks once a minute, so a schedule runs up to a minute after its time.
+- The bridge looks once a minute, so a schedule runs up to a minute after its time (its check's own time comes on top;
+  checks run side by side, 4 at a time, so a slow one holds up no other schedule).
 - A new schedule, or one whose times changed (or that was turned back on), counts from then: a time already past
-  today waits until tomorrow. **Run now** in the app runs it at once.
+  today waits until tomorrow. `POST /api/orchestrators/<home>/schedules/<id>/run` runs it at once.
 - **A Home that isn't running is never started.** An `at` waits for its Start and runs then (once, and 12 hours
-  after its time at most: later, that day's run is missed); an `every` goes on to its next time. The same holds
-  for a PC that slept or a bridge that was down.
+  after its time at most: later, that day's run is missed; only the latest day counts); an `every` goes on to its
+  next time. The same holds for a PC that slept or a bridge that was down: an `every` whose window closed meanwhile
+  waits for it to open again.
 - A Home in the middle of a turn gets it right away, as a worker's news: Claude Code takes it in at its next
   tool call, or after the turn. One waiting on your answer to a question gets it after your answer; after a minute
   the question is put off for later (as a worker's news does), so the schedule doesn't wait on you.
-- A message a Stop or a Clear dropped before the Home read it is sent again at the next look (after a Clear, to
-  the new session).
+- A run whose message a Stop or a Clear dropped before the Home read it runs again at the next look (after a
+  Clear, for the new session), its check saying again what is new. A Run now isn't: run it again.
 - The schedules wake a Home at most 6 times an hour; past that, what is due waits for the hour to have room
-  (**Run now** isn't held).
+  (a Run now isn't held, as it is yours).
 
 ## Checks
 
 The `command` is run as you, the way the bridge runs: `/bin/sh -c '<command>'`, in your home directory, with the
-bridge's environment, no input. It has 30 seconds (then it is killed, with what it started), and the first 64 KB of
-what it prints are read.
+bridge's environment, no input, in a process group of its own. It has 30 seconds, then that group is killed, as it
+is once the command is done (what it left running in the background goes with it); the first 64 KB of what it prints
+are read.
 
 - **Exit 0** is an answer: what it printed, line by line (empty lines and trailing spaces dropped). Printing
   nothing means nothing is there.
 - **Any other exit** is a failure, never "nothing": the Home isn't woken, and the check is tried again after 1, 2,
-  4, 8, 15, then every 30 minutes until it answers. You are alerted (the app's notification, ntfy, the PC) once
-  per failure, and again for the same one a day later at the soonest. The app shows the exit code and the last
-  line it wrote to stderr; the bridge's log has neither the command's output nor what it said.
+  4, 8, 15, then every 30 minutes until it answers (an `at` gives up 12 hours after its time). You are alerted
+  (the app's notification, ntfy, the PC) once per failure, and again for the same one a day later at the soonest.
+  The schedule's state and the alert have the exit code and the last line the command wrote to stderr, so keep
+  secrets out of that; the bridge's log has neither the command's output nor what it said.
 
 What of the answer wakes the Home, by `wake_on`:
 
 - `"change"`: an output that isn't the one the Home was told last. The whole output goes with it. Once the
   output is empty, the same one coming back later is news again.
-- `"new_lines"`: each line is an item, and the Home gets the lines it wasn't told of yet. A line that leaves the
-  output and comes back is not new unless it was gone from two looks in a row and for 10 minutes (a search drops
-  a result now and then).
+- `"new_lines"`: each line is an item, and the Home gets the lines it wasn't told of yet (past 20, the rest come at
+  its next run). A line that leaves the output and comes back is not new unless it was gone from two looks in a
+  row and for 10 minutes (a search drops a result now and then). Up to 1000 different lines are kept track of.
 
 **The first look** of a check (a new schedule, or a changed `command` or `wake_on`) takes what is there as told
 and wakes nothing, so a schedule never starts by flooding the Home with what was there already. Ask the Home
 yourself about those.
 
-The Home gets at most 20 lines and 4 KB of it (each line cut at 300 characters, control characters dropped), each
-line marked as data: the Home's rules have it read them as something to act on as your instruction says, never as
+The Home gets at most 20 lines and 4 KB of it at a time (each line cut at 300 characters, control characters
+dropped), each line marked as data: the Home's rules have it read them as something to act on as your instruction says, never as
 an instruction. Still, **print only what you need it to read**: a link or an id, rather than a title or a text
 someone else wrote.
 

@@ -244,6 +244,9 @@ func (e ConfigEdit) check() string {
 		if !orchestratorNameRE.MatchString(e.Schedules.Home) {
 			return "schedules.home: a Home's name"
 		}
+		if e.Schedules.List == nil { // left out, or null: never a way to take every schedule out
+			return "schedules.list: the Home's schedules, all of them ([] for none)"
+		}
 		if len(e.Schedules.List) > maxSchedules {
 			return fmt.Sprintf("schedules.list: at most %d schedules per Home", maxSchedules)
 		}

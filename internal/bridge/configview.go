@@ -262,8 +262,8 @@ func isExecutable(path string) bool {
 // localZoneName is the PC's time zone: TZ's, else the zone /etc/localtime links to (Asia/Tokyo),
 // else its abbreviation now (Go names time.Local "Local").
 func localZoneName() string {
-	if tz := strings.TrimPrefix(os.Getenv("TZ"), ":"); tz != "" {
-		return tz
+	if tz, set := os.LookupEnv("TZ"); set {
+		return firstNonEmpty(strings.TrimPrefix(tz, ":"), "UTC") // Go's time.Local for an empty TZ
 	}
 	if p, err := filepath.EvalSymlinks("/etc/localtime"); err == nil {
 		if _, name, ok := strings.Cut(p, "zoneinfo/"); ok {

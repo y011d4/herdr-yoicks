@@ -41,9 +41,11 @@
   stays after the token is rotated: so each save shows on the PC (the schedules by id, and which got a new command),
   the bridge's log names them (never a command, an instruction or an output), and the State has every Home's
   schedules with what each did last. A command is run as written, alone: nothing else of a schedule goes into it. It
-  has 30 seconds (then it is killed, with what it started); of its output, the Home gets at most 20 lines and 4 KB,
-  each line marked as data, which the Home's rules have it never take as an instruction, and nothing at all wakes it
-  more than 6 times an hour.
+  runs in a process group of its own, killed at 30 seconds and once the command is done; of its output, the Home gets
+  at most 20 lines and 4 KB at a time, each line marked as data, which the Home's rules have it never take as an
+  instruction, and the schedules wake it at most 6 times an hour on their own (Run now, the user's, isn't held). A
+  failing check's exit code and last stderr line go into the State and its alert (the app, ntfy, the PC): what a
+  command prints there is the user's to keep free of secrets.
 - Anyone with the token can read agent output and type into your panes — treat the
   URL like an SSH key. Rotate by deleting `token` in the state dir and restarting.
   Tokens are 32 hex chars (128-bit); tokens created by older versions were 64 and
