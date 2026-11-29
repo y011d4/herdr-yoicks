@@ -20,8 +20,8 @@ orchestrator は、あなたが話しかける Claude Code のエージェント
   権限は書いていません (下を参照)。
   `.claude/settings.local.json` はあなたのものです。
 
-ブリッジは、orchestrator をそのディレクトリで、ブリッジ自身の `claude -p` として、その `env` を付けて動かします ([Home の動き方](./headless))。
-Claude アカウントは `env` が指定する `CLAUDE_CONFIG_DIR` で、無ければ既定のアカウントです。
+ブリッジは、orchestrator をそのディレクトリで、ブリッジ自身の `claude -p` として、その環境変数 ([`env.json`](../reference/config#env-json)) を付けて動かします ([Home の動き方](./headless))。
+Claude アカウントはその環境変数の `CLAUDE_CONFIG_DIR` で、無ければ既定のアカウントです。
 ディレクトリの上に direnv の `.envrc` があっても変わりません。
 **Clear** (Home の **⋮**) は、同じアカウントで、新しいセッションで起動し直します。
 
@@ -57,7 +57,7 @@ Codex ホームは `CODEX_HOME` で、既定は `~/.codex` です。
 これが 1 つだけだと、どの Home の Codex ワーカーも同じ ChatGPT のログインを使い、仕事のリポジトリのコードが個人のアカウントに送られます。
 そこで、Claude アカウントごとに Codex ホームを持たせます。`CLAUDE_CONFIG_DIR` と並べて設定した `CODEX_HOME` がそれです。
 
-- Home の `env` (`config.json`。絶対パスで、先頭の `~` は展開します)。ワーカーの新しいタブやワークスペースに渡します。
+- Home の環境変数 ([`env.json`](../reference/config#env-json)。絶対パスで、先頭の `~` は展開します)。ワーカーの新しいタブやワークスペースに渡します。
 - 起動先のディレクトリに効く direnv の `.envrc`。herdr は worktree に環境変数を渡せないので、新しい worktree にはここからしか渡りません。
 
 Home の設定があればそれを、無ければディレクトリの設定を使います。

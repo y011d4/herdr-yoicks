@@ -81,7 +81,7 @@
   その場で compact します (Claude Code の `/compact`。focus は 1 行にまとめ、2000 バイトまで)。セッションは要約から続き、
   `headless.compact` がその経過を示します。ターンの合間だけです。ターンの実行中や質問を待っている間は 409 `busy`、止まっているときは
   409 `not_running` を返します。完了としては数えません。
-- `GET /api/config` — Settings と Home の設定のために、`config.json` の内容を返します: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
+- `GET /api/config` — Settings と Home の設定のために、`config.json` の内容を返します (Home の環境変数は `env.json` と `config.json` を合わせたもので、[`env.json`](./config#env-json) が優先です): `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, prWatch, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
   problem, schedules }], launchProfiles: [{ name, argv, builtin }], timezone }`。値はファイルのもので、動いているブリッジのものではありません。
   `restartNeeded` (State の `configStale`) が、両者の違うキーです。`listen` はブリッジがいま待ち受けているアドレスで、
@@ -94,7 +94,7 @@
   `timezone` は PC のタイムゾーンで、`tz` の無いスケジュールはこれで動きます。
 - `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
   [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}}], "launchProfiles"?: {"<名前>": ["<argv>", …] | null}}`
-  — `config.json` に保存し、
+  — `config.json` に保存し (Home の環境変数は `env.json` に保存します。`config.json` に残っている環境変数は、`orchestrators` の保存のときに `env.json` へ移ります)、
   `{"ok": true, "rev": "<新しい rev>", "restartNeeded": [...]}` を返します。
   省いたキーはそのまま残ります。ほかのキーは設定できません (400)。`host`、`port`、`notify_url` です。
   `publicUrl` は http(s) のアドレスで、ユーザー名、`?`、`#` を含められません (`""` は「なし」)。
@@ -108,8 +108,8 @@
   `null` ならファイルから取り除き (組み込みのものは元に戻ります)、名前を挙げなかったプロファイルはそのままです。
   断るプログラムはありません。argv は 1〜64 個の、それぞれ 1 行の空でない引数で、最初の 1 つは 1 語 (herdr が起動するエージェントの種類。`claude`、`codex`…) です。
   名前は 1 行です (アプリは新しいものに英数字、`.`、`-`、`_` を求めます)。400 `invalid_params` は何が違うかを示します (`orchestrators[1].name: …`)。
-  ファイルがまだ `baseRev` のときだけです (違えば 409 `conflict`。設定を読み直してください)。シンボリックリンクのファイルと、
-  JSON のオブジェクトでないファイルは書きません (409 `not_editable`)。置き換える前の内容は状態のディレクトリの `backups/config.json/` に残し、
+  ファイルがまだ `baseRev` のときだけです (`env.json` も含みます。違えば 409 `conflict`。設定を読み直してください)。シンボリックリンクのファイルと、
+  JSON のオブジェクトでないファイルは書きません (409 `not_editable`)。置き換える前の内容は状態のディレクトリの `backups/config.json/` と `backups/env.json/` に残し (モード 0600)、
   ログにはキー (`env` の変数と起動プロファイルは名前も) だけを書き (値は書きません)、変わったキーを herdr が PC に通知します。
   `"schedules": {"home": "<名前>", "list": [ … ]}` は 1 つの Home のスケジュールの全部を順番に並べたもので、それぞれ `GET` の形から `problem` を除いたものです
   (一覧に無いものはファイルから外します。アプリの知らないキーは残します)。ブリッジが動かせないスケジュールは 400 (`schedules.list[0].at: …`)、
@@ -120,8 +120,8 @@
   Home が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、前の回のメッセージが届く途中なら `pending`、
   前の回がまだ動いていれば (確認の途中なら) `busy`、ファイルが JSON のオブジェクトでなければ `config_unreadable` です。Home かスケジュールが無ければ 404 です。
 - `POST /api/bridge/restart` — ブリッジは stop のときと同じように終わり (orchestrator は止まり、あとで再開します)、
-  同じプロセスで自分をもう一度起動して `config.json` を読みます。応答が先に返ります。ファイルが JSON のオブジェクトで
-  なければ 409 `config_unreadable` (ブリッジは既定値で起動してしまいます)、ファイルが `host` か `port` を変えていれば
+  同じプロセスで自分をもう一度起動して `config.json` を読みます。応答が先に返ります。`config.json` が JSON のオブジェクトで
+  なければ 409 `config_unreadable` (ブリッジは既定値で起動してしまいます)。`env.json` がそうでないときも同じです (ブリッジは起動しません)。ファイルが `host` か `port` を変えていれば
   409 `listen_changed`、バイナリが無くなっていれば 409 `no_binary` です。
 - `POST /api/orchestrators/:name/reload` — 動いている orchestrator を同じセッションで起動し直し、規則 (`local.md`) を
   今の内容で読ませます。会話と、追っているワーカーはそのまま続きます。ターンの合間だけです。ターンの実行中や質問を待っている間は 409 `busy`

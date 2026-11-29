@@ -72,7 +72,7 @@ function HomeEditor({ home, taken, locked, place, env, saved, onSave, extra }:
     if (!bad.envName && !bad.envValue) void save(0, { [n]: v });
   };
   const dropEnv = async (n: string): Promise<void> => {
-    if (await confirmModal(`Take ${n} out of ${home!.name}’s env?`, 'Its value can’t be shown here, so the app can’t bring it back: the backups of config.json on the PC have it.', 'Take out', true)) void save(0, { [n]: null });
+    if (await confirmModal(`Take ${n} out of ${home!.name}’s env?`, 'Its value can’t be shown here, so the app can’t bring it back: the backups of env.json on the PC have it.', 'Take out', true)) void save(0, { [n]: null });
   };
   const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 10 } as const;
   const off = busy || locked;

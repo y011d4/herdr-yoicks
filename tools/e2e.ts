@@ -330,6 +330,7 @@ async function previewCmd(sub: string, o: Record<string, any>): Promise<number> 
     fs.rmSync(previewDir(port), { recursive: true, force: true });
     for (const d of ['state', 'config']) fs.mkdirSync(path.join(previewDir(port), d), { recursive: true });
     fs.writeFileSync(path.join(previewDir(port), 'config', 'config.json'), orchConfig(account, p.fakeClaude ?? null, !!p.herdr));
+    fs.rmSync(path.join(previewDir(port), 'config', 'env.json'), { force: true }); // the Homes' env is config.json's above
     fs.writeFileSync(path.join(previewDir(port), 'preview.json'), js(p));
     await previewCtl(p, 'start');
     console.log(`preview ${port} up: http://127.0.0.1:${port} (token ${path.join(previewDir(port), 'state', 'token')}, account ${account === null ? 'none: Tier 1 only' : accountName(account)}, ` +
@@ -2488,15 +2489,19 @@ async function s2(c: Ctx) {
 /** S3: the app saves into the preview's config.json. Settings' switch for the periodic check writes `"canary": false` and
  *  takes it out again, and its Public URL field writes `public_url`, with no restart asked for; one more launch profile
  *  added there writes its argv, and the banner names the launch profiles (all three in its General); a Home's label saved
- *  from Settings' Homes (on the Home on screen, wc-o2) is in the file and the banner names the Homes; one more env variable
- *  added there is in the file and named in the sheet, its value nowhere on the page. Every other key is as it was. The
- *  file is put back as it was (the bridge never took the label up). */
+ *  from Settings' Homes (on the Home on screen, wc-o2) is in the file and the banner names the Homes, and that save moves
+ *  every Home's env out of config.json into env.json (0600); one more env variable added there is in env.json and named
+ *  in the sheet, its value nowhere on the page. Every other key is as it was. Both files are put back as they were (the
+ *  bridge never took the label up). */
 async function s3(c: Ctx) {
   const { pg } = c;
   if (!c.preview) throw env('no preview record: S3 saves into the preview\'s config.json');
   const file = path.join(previewDir(c.preview.port), 'config', 'config.json');
   const before = fs.readFileSync(file, 'utf8');
   const cfg = (): any => JSON.parse(fs.readFileSync(file, 'utf8'));
+  const envFile = path.join(path.dirname(file), 'env.json');
+  const envBefore = fs.existsSync(envFile) ? fs.readFileSync(envFile, 'utf8') : null;
+  const envs = (): any => { try { return JSON.parse(fs.readFileSync(envFile, 'utf8')); } catch { return {}; } };
   const label = `wc-s3-${Date.now() % 100000}`;
   const sw = `document.getElementById('config-canary')`;
   try {
@@ -2552,33 +2557,41 @@ async function s3(c: Ctx) {
     await typeInto(`${ed}.querySelector('[data-field=env-name]')`, 'WC_S3');
     await typeInto(`${ed}.querySelector('[data-field=env-value]')`, secret);
     await pg.tapEl(`${ed}.querySelector('[data-action=env-set]')`);
-    const env = await waitFn(() => cfg().orchestrators.find((o: any) => o.name === 'wc-o2')?.env?.WC_S3 === secret, 3000, 100);
+    const env = await waitFn(() => envs()['wc-o2']?.WC_S3 === secret, 3000, 100);
     const masked = await pg.until(`!!${ed}?.querySelector('[data-env-var="WC_S3"]') && !${ed}.querySelector('[data-env-editor]')
       && !document.documentElement.innerHTML.includes(${js(secret)})`, 5000);
-    // nothing else of the file moved: with those three taken back out, it parses to what it was
+    // the Homes' env is all in env.json (0600), none left in config.json; nothing else of the file moved: with those three
+    // taken back out and each Home's env put back from env.json, it parses to what it was
     const now = cfg();
     const was = JSON.parse(before);
+    const moved = now.orchestrators.every((o: any) => !('env' in o));
+    const envMode = (fs.statSync(envFile).mode & 0o777).toString(8);
+    const e = envs();
+    for (const o of now.orchestrators) {
+      const v = { ...e[o.name] };
+      delete v.WC_S3;
+      if (Object.keys(v).length) o.env = v;
+    }
     const o2 = now.orchestrators.find((o: any) => o.name === 'wc-o2'), o2was = was.orchestrators.find((o: any) => o.name === 'wc-o2');
     o2.label = o2was.label;
-    if (o2.env) delete o2.env.WC_S3;
-    if (o2.env && !Object.keys(o2.env).length && !o2was.env) delete o2.env;
     if ('public_url' in was) now.public_url = was.public_url; else delete now.public_url;
     if (now.launch_profiles) delete now.launch_profiles[label];
     if (now.launch_profiles && !Object.keys(now.launch_profiles).length && !was.launch_profiles) delete now.launch_profiles;
     const rest = js(now) === js(was) && js(Object.keys(now)) === js(Object.keys(was));
     const patches = pg.reqs.filter((q) => q.t >= t - 1000 && q.method === 'PATCH' && new URL(q.url).pathname === '/api/config').length;
     result(c, !shown.timeout && !off.timeout && grep && !quiet.timeout && !on.timeout && !pub.timeout && !pubShown.timeout && !prof.timeout && !profShown.timeout && !editor.timeout
-      && !saved.timeout && !told.timeout && !env.timeout && !masked.timeout && rest && patches === 6, 'S3',
+      && !saved.timeout && !told.timeout && !env.timeout && !masked.timeout && moved && envMode === '600' && rest && patches === 6, 'S3',
       `shown=${ms(shown)},off=${ms(off)},grep=${grep},quiet=${ms(quiet)},on=${ms(on)},pub=${ms(pub)},pubShown=${ms(pubShown)},prof=${ms(prof)},profShown=${ms(profShown)},` +
-        `editor=${ms(editor)},saved=${ms(saved)},told=${ms(told)},env=${ms(env)},masked=${ms(masked)},rest=${rest},patches=${patches}`,
+        `editor=${ms(editor)},saved=${ms(saved)},told=${ms(told)},env=${ms(env)},masked=${ms(masked)},moved=${moved},envMode=${envMode},rest=${rest},patches=${patches}`,
       "Settings' periodic-check switch writes \"canary\": false into config.json within 3s (as the script greps it) with no restart asked, and takes the key out again; its Public URL > Edit > " +
         "an address > Save writes public_url within 3s and shows it, no restart asked (all three in its General); Launch profiles > Add a profile > a name and a command a line per argument > Add writes its argv " +
         "within 3s, shows it and the banner names the launch profiles within 5s; Homes (on wc-o2, the Home on screen) > a label > Save writes it within 3s, it shows as saved and " +
-        "the banner names the Homes within 5s; Add a variable > a name and a value > Add writes it into its env within 3s, the sheet names it and the value is nowhere on the page within 5s; " +
-        "the file's other keys and their order as they were; 6 PATCH /api/config");
+        "the banner names the Homes within 5s, and no Home has env left in config.json, env.json (0600) has it; Add a variable > a name and a value > Add writes it into its env in env.json within 3s, " +
+        "the sheet names it and the value is nowhere on the page within 5s; the file's other keys and their order as they were; 6 PATCH /api/config");
   } finally {
     await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
     fs.writeFileSync(file, before);
+    if (envBefore === null) fs.rmSync(envFile, { force: true }); else fs.writeFileSync(envFile, envBefore);
   }
 }
 

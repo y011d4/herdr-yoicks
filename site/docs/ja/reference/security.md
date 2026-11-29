@@ -21,9 +21,10 @@
   Home の[スケジュール](../guide/schedules)は、あなたが渡したコマンドを、ブリッジの中で、あなたとして走らせます。その通信先はコマンド次第です。
 - アプリの Settings は、設定のうち秘密にあたるものを出しません。ntfy のアドレスはホストだけ、orchestrator の `env` は
   `CLAUDE_CONFIG_DIR` と `CODEX_HOME` だけを表示します (ほかの変数は名前だけ。値は入力中も伏せます)。トークンをアプリに送り返すことはありません。
-  Home の `env` には秘密が入ることがあるので、`config.json` とそのバックアップはモード 0600 です (ほかのユーザーも読める `config.json` は、ブリッジの起動時と 1 分ごとに 0600 にします)。
-  アプリが書けるのは次のものです。orchestrator の `local.md` (経路が指すのは orchestrator で、パスではありません) と、
-  `config.json` の Home (名前、表示名、`CLAUDE_CONFIG_DIR`、`CODEX_HOME`、ほかの `env`。値は新しく設定するか取り除くだけで、読み戻しません)、
+  Home の環境変数には秘密が入ることがあるので、`config.json` ではなく、その隣の [`env.json`](./config#env-json) に置きます。`config.json` はそのまま共有できます。
+  どちらのファイルもバックアップもモード 0600 です (ほかのユーザーも読めるものは、ブリッジの起動時と 1 分ごとに 0600 にします)。
+  アプリが書けるのは次のものです。orchestrator の `local.md` (経路が指すのは orchestrator で、パスではありません)、
+  `config.json` の Home (名前、表示名) と `env.json` のその環境変数 (`CLAUDE_CONFIG_DIR`、`CODEX_HOME`、ほかの変数。値は新しく設定するか取り除くだけで、読み戻しません)、
   `pr_watch`、`canary`、`public_url`、起動プロファイルです。
   待ち受けるアドレス (変えるとスマホから届かなくなり、アプリからは戻せません) と `notify_url` は設定できません。
   `public_url` は接続リンクがトークンを送る先なので、保存すると PC への通知に新しいアドレスが出ます。

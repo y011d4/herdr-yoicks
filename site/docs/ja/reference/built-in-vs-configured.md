@@ -22,7 +22,8 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 ├── herdr.sock           herdr: ソケット。ブリッジはここから入る
 └── plugins/
     ├── config/y011d4.yoicks/
-    │   └── config.json  あなた: プラグインの設定
+    │   ├── config.json  あなた: プラグインの設定
+    │   └── env.json     あなた (とアプリ): Home の環境変数。秘密も入ります (0600)
     └── github-installations/y011d4.yoicks-…/
         └── bin/yoicks   herdr (インストールと更新で): バイナリ
 ```
@@ -64,6 +65,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 ├── headless/<name>.mcp.json    yoicks: その MCP の設定
 ├── backups/local-<name>.md/    yoicks: 保存の前の local.md
 ├── backups/config.json/        yoicks: 保存の前の config.json
+├── backups/env.json/           yoicks: 保存の前の env.json
 └── canary.json                 claude-canary.sh: 最後の確認
 ```
 
@@ -152,6 +154,7 @@ herdr-yoicks/
 |---|---|---|
 | **組み込み** | [`yoicks` のバイナリ](#herdr-dir)と、それに同梱の orchestrator の規則 ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) | 誰も編集しません。yoicks の更新で変わります |
 | **`config.json`** | プラグインの[設定](./config) ([場所](#herdr-dir)) | あなた |
+| **`env.json`** | Home の[環境変数](./config#env-json)。`config.json` の隣にあります | あなた、またはアプリ |
 | **orchestrator のファイル** | [そのディレクトリ](#orchestrator-dirs) | `CLAUDE.md`、`rules.md`、`.claude/settings.json` は yoicks が書き直します。`local.md` と `.claude/settings.local.json` はあなたのものです |
 | **Claude Code の設定** | [アカウントのもの](#claude-accounts)、[リポジトリのもの](#repositories)、orchestrator のもの | yoicks が書くのは orchestrator の `.claude/settings.json` だけです |
 | **yoicks の外** | herdr、git、direnv、`gh`、systemd、GitHub、ネットワークの経路 | あなたが、それぞれの道具で |
@@ -161,7 +164,7 @@ herdr-yoicks/
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | どの Home があるか、その名前、表示名、並び順 | `config.json` | `orchestrators[].name`、`.label` (無ければ `default` が 1 つ)。ファイルで、または[アプリで](./config) (Settings (⚙) → **Homes** で、その Home。追加は **+** か **Add a Home**) |
-| それぞれが動く Claude アカウント | `config.json` | `orchestrators[].env.CLAUDE_CONFIG_DIR`。無ければ既定のアカウント (そのディレクトリの上に direnv の `.envrc` があっても変わりません) |
+| それぞれが動く Claude アカウント | `env.json` | `<名前>.CLAUDE_CONFIG_DIR` ([`env.json`](./config#env-json)。それ以前の書き方では `config.json` の `orchestrators[].env`)。無ければ既定のアカウント (そのディレクトリの上に direnv の `.envrc` があっても変わりません) |
 | orchestrator が動かすプログラム | 組み込み | `launch_profiles` に関係なく、いつもブリッジ自身の子プロセスとしての `claude -p` ([Home の動き方](../guide/headless)) |
 | 仕事の渡し方、ワーカーの追い方、報告、片付け | 組み込み | その [`rules.md`](#orchestrator-dirs) |
 | どのリポジトリを受け持つか、答える言語、いつデプロイしてよいか… | あなた | その [`local.md`](#orchestrator-dirs)。エディターで、またはアプリから (Settings → **Homes** → **Rules**) |
@@ -178,7 +181,7 @@ herdr-yoicks/
 | 新しい worktree の置き場所 | 組み込み | [リポジトリの隣](#repositories) |
 | ワーカーの Claude アカウント | 組み込み | orchestrator と同じ。そのディレクトリの direnv が別のアカウントになる場所では断ります (`CLAUDE_CONFIG_DIR` の無いディレクトリは既定のアカウント)。新しい worktree では、direnv で確かめられない場所も断ります |
 | 新しい worktree のアカウント | yoicks の外 | リポジトリの上にある [`.envrc`](#repositories) |
-| Codex のワーカーのログイン | `config.json`、または yoicks の外 | そのアカウントの [Codex ホーム](#codex-homes)。`orchestrators[].env.CODEX_HOME`、無ければディレクトリに効く [`.envrc`](#repositories) の `CODEX_HOME` です (新しい worktree では `.envrc` に必要です)。どちらも無ければ、Home が既定の Claude アカウントでないかぎり断ります ([Codex のワーカー](../guide/orchestrators#codex)) |
+| Codex のワーカーのログイン | `env.json`、または yoicks の外 | そのアカウントの [Codex ホーム](#codex-homes)。`env.json` の `CODEX_HOME`、無ければディレクトリに効く [`.envrc`](#repositories) の `CODEX_HOME` です (新しい worktree では `.envrc` に必要です)。どちらも無ければ、Home が既定の Claude アカウントでないかぎり断ります ([Codex のワーカー](../guide/orchestrators#codex)) |
 | ワーカー自身の権限と確認 | Claude Code の設定 | ふつうの Claude Code と同じく、[そのアカウント](#claude-accounts)と[リポジトリ](#repositories)の設定です。yoicks は何も書きません。確認にはそのペインであなたが答えます |
 | ワーカーの名前の下の目的の行 | orchestrator | `agent_start` の `purpose`。同梱の規則が付けるよう求めています |
 

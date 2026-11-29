@@ -164,9 +164,9 @@ func TestConfigPatch(t *testing.T) {
 		return string(out)
 	}
 	wantEntries := []string{
-		// the same directory, written another way: left as it was written; the label gone; the other env kept, in place
-		`{"env":{"CLAUDE_CONFIG_DIR":"/home/u/.config/claude/work","CODEX_HOME":"~/.config/codex/work","GH_TOKEN":"ghp_kept"},"name":"work"}`,
-		`{"env":{"CLAUDE_CONFIG_DIR":"~/.config/claude/side"},"label":"Side","name":"side"}`,
+		// the label gone; the env moved to env.json (below)
+		`{"name":"work"}`,
+		`{"label":"Side","name":"side"}`,
 		`{"label":"Me","mode":"headless","name":"personal"}`,
 		// what the bridge ignores stays, after the Homes
 		`"not an entry"`,
@@ -180,9 +180,14 @@ func TestConfigPatch(t *testing.T) {
 			t.Errorf("entry %d: %s\nwant %s", i, got, w)
 		}
 	}
-	// the member order inside an entry it kept: env's GH_TOKEN before the path that was there, the new one last
-	if !strings.Contains(read(), "\"GH_TOKEN\": \"ghp_kept\",\n        \"CLAUDE_CONFIG_DIR\": \"/home/u/.config/claude/work\",\n        \"CODEX_HOME\": \"~/.config/codex/work\"") {
-		t.Errorf("work's env:\n%s", read())
+	// env.json has each Home's env, in the order config.json had it: GH_TOKEN before the path that was there (the same
+	// directory, written another way: left as it was written), the new one last; 0600, as a Home's env may hold secrets
+	envFile := filepath.Join(filepath.Dir(file), "env.json")
+	if got, _ := os.ReadFile(envFile); string(got) != "{\n  \"work\": {\n    \"GH_TOKEN\": \"ghp_kept\",\n    \"CLAUDE_CONFIG_DIR\": \"/home/u/.config/claude/work\",\n    \"CODEX_HOME\": \"~/.config/codex/work\"\n  },\n  \"side\": {\n    \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/side\"\n  }\n}\n" {
+		t.Errorf("env.json:\n%s", got)
+	}
+	if info, err := os.Stat(envFile); err != nil || info.Mode().Perm() != 0o600 || strings.Contains(read(), "ghp_kept") {
+		t.Errorf("env.json's mode %v %v; config.json:\n%s", info, err, read())
 	}
 	// the bridge reads it as the form meant it
 	v, _ := b.configOf(t)
@@ -225,9 +230,13 @@ func TestConfigPatchMakesTheFile(t *testing.T) {
 		t.Fatalf("%d %s", status, out)
 	}
 	got, _ := os.ReadFile(file)
-	want := "{\n  \"orchestrators\": [\n    {\n      \"name\": \"default\",\n      \"label\": \"" + label + "\"\n    },\n    {\n      \"name\": \"work\",\n      \"env\": {\n        \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/work\",\n        \"CODEX_HOME\": \"~/.config/codex/work\"\n      }\n    }\n  ]\n}\n"
+	want := "{\n  \"orchestrators\": [\n    {\n      \"name\": \"default\",\n      \"label\": \"" + label + "\"\n    },\n    {\n      \"name\": \"work\"\n    }\n  ]\n}\n"
 	if string(got) != want {
 		t.Errorf("the new file:\n%s", got)
+	}
+	envFile := filepath.Join(filepath.Dir(file), "env.json")
+	if got, _ := os.ReadFile(envFile); string(got) != "{\n  \"work\": {\n    \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/work\",\n    \"CODEX_HOME\": \"~/.config/codex/work\"\n  }\n}\n" {
+		t.Errorf("the new env.json:\n%s", got)
 	}
 	// the same again changes nothing: no second backup, no second word at the PC
 	b.srv.bg.Wait()
@@ -243,8 +252,10 @@ func TestConfigPatchMakesTheFile(t *testing.T) {
 	if backups, _ := os.ReadDir(filepath.Join(b.srv.cfg.StateDir, "backups", "config.json")); len(backups) != 0 {
 		t.Errorf("backups after a save of nothing: %v", backups)
 	}
-	if info, _ := os.Stat(file); info.Mode().Perm() != 0o600 {
-		t.Errorf("its mode: %v", info.Mode())
+	for _, f := range []string{file, envFile} {
+		if info, _ := os.Stat(f); info.Mode().Perm() != 0o600 {
+			t.Errorf("%s's mode: %v", filepath.Base(f), info.Mode())
+		}
 	}
 	// made meanwhile by another program: the form read none
 	if status, out = b.patchConfig(t, `{"baseRev": "", "prWatch": true}`); status != 409 || !strings.Contains(out, `"conflict"`) {
@@ -289,6 +300,10 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 	b, file := configBridge(t, before)
 	read := func() string {
 		got, _ := os.ReadFile(file)
+		return string(got)
+	}
+	readEnv := func() string {
+		got, _ := os.ReadFile(filepath.Join(filepath.Dir(file), "env.json"))
 		return string(got)
 	}
 	rev := func() string { v, _ := b.configOf(t); return v.Rev }
@@ -366,8 +381,9 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("the env: %d %s", status, out)
 	}
-	if got := read(); !strings.Contains(got, "\"env\": {\n        \"GH_TOKEN\": \"ghp_new\",\n        \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/work\",\n        \"NEW_ONE\": \"n3w\"\n      }") {
-		t.Errorf("work's env:\n%s", got)
+	// in env.json, the variables config.json had moved along; none left in config.json
+	if got := readEnv(); got != "{\n  \"work\": {\n    \"GH_TOKEN\": \"ghp_new\",\n    \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/work\",\n    \"NEW_ONE\": \"n3w\"\n  }\n}\n" || strings.Contains(read(), `"env"`) {
+		t.Errorf("work's env:\n%s\nconfig.json:\n%s", got, read())
 	}
 	v, body := b.configOf(t)
 	// (what is left to say about it is its account's directory, which this test's home doesn't have)
@@ -378,11 +394,11 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 	b.srv.bg.Wait()
 	shown := b.world.Notifications()
 	last := fmt.Sprint(shown[len(shown)-1]["body"])
-	if last != "orchestrators (work's env: ANTHROPIC_API_KEY taken out, EDITOR taken out, GH_TOKEN set, NEW_ONE set, NOT_THERE taken out) (takes effect when the bridge restarts)" {
+	if last != "orchestrators (work's env: ANTHROPIC_API_KEY taken out, EDITOR taken out, GH_TOKEN set, NEW_ONE set, NOT_THERE taken out; the env of work moved from config.json to env.json) (takes effect when the bridge restarts)" {
 		t.Errorf("told at the PC: %s", last)
 	}
 	log := logs.String()
-	if !strings.Contains(log, "[config] saved from the web UI: orchestrators (work's env: ANTHROPIC_API_KEY taken out, EDITOR taken out, GH_TOKEN set, NEW_ONE set, NOT_THERE taken out)") ||
+	if !strings.Contains(log, "[config] saved from the web UI: orchestrators (work's env: ANTHROPIC_API_KEY taken out, EDITOR taken out, GH_TOKEN set, NEW_ONE set, NOT_THERE taken out; the env of work moved from config.json to env.json)") ||
 		!strings.Contains(log, "[config] saved from the web UI: public_url\n") {
 		t.Errorf("the log:\n%s", log)
 	}
@@ -401,12 +417,12 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 	// pane's input): set from the app as any other variable, and taken out again
 	os.WriteFile(file, []byte(`{"orchestrators": [{"name": "personal", "env": {"KEPT": "1"}}, {"name": "work"}]}`), 0o644)
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"LD_PRELOAD": "/x.so", "PATH": "/opt/bin:/usr/bin", "https_proxy": "http://proxy.example:3128"}}, {"name": "work"}]}`); status != 200 ||
-		!strings.Contains(read(), `"LD_PRELOAD": "/x.so"`) || !strings.Contains(read(), `"PATH": "/opt/bin:/usr/bin"`) || !strings.Contains(read(), `"https_proxy"`) {
-		t.Fatalf("set: %d %s\n%s", status, out, read())
+		!strings.Contains(readEnv(), `"LD_PRELOAD": "/x.so"`) || !strings.Contains(readEnv(), `"PATH": "/opt/bin:/usr/bin"`) || !strings.Contains(readEnv(), `"https_proxy"`) {
+		t.Fatalf("set: %d %s\n%s", status, out, readEnv())
 	}
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"LD_PRELOAD": null, "PATH": null, "https_proxy": null}}, {"name": "work", "env": {"GH_TOKEN": "t", "NEW_ONE": "n"}}]}`); status != 200 ||
-		strings.Contains(read(), "LD_PRELOAD") || strings.Contains(read(), `"PATH"`) || !strings.Contains(read(), `"KEPT": "1"`) {
-		t.Fatalf("taken out: %d %s\n%s", status, out, read())
+		strings.Contains(readEnv(), "LD_PRELOAD") || strings.Contains(readEnv(), `"PATH"`) || !strings.Contains(readEnv(), `"KEPT": "1"`) {
+		t.Fatalf("taken out: %d %s\n%s", status, out, readEnv())
 	}
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"KEPT": null}}, {"name": "work"}]}`); status != 200 {
 		t.Fatalf("%d %s", status, out)
@@ -415,8 +431,8 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"ONLY": "1"}}, {"name": "work", "env": {"GH_TOKEN": null, "NEW_ONE": null}}]}`); status != 200 {
 		t.Fatalf("%d %s", status, out)
 	}
-	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"ONLY": null}}, {"name": "work"}]}`); status != 200 || strings.Contains(read(), `"env"`) {
-		t.Fatalf("the last ones out: %d %s\n%s", status, out, read())
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"ONLY": null}}, {"name": "work"}]}`); status != 200 || strings.Contains(read(), `"env"`) || readEnv() != "{}\n" {
+		t.Fatalf("the last ones out: %d %s\n%s\n%s", status, out, read(), readEnv())
 	}
 }
 
@@ -502,5 +518,98 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 	// the last ones out: no empty launch_profiles left behind
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "launchProfiles": {"claude-sonnet": null, "my-tool": null, "claude": null, "a long name with spaces, as a file may have": null}}`); status != 200 || strings.Contains(read(), "launch_profiles") {
 		t.Fatalf("the last ones out: %d %s\n%s", status, out, read())
+	}
+}
+
+// env.json, the Homes' env beside config.json: what config.json still has is read too, env.json's value winning
+// one both have; an edit by hand waits for a restart as config.json's does, and counts in the rev; the app's next
+// save of the Homes moves config.json's over (never a value in an answer, the log or a notification); a Home taken
+// out takes its env along; one that isn't a JSON object is saved over by nothing.
+func TestConfigEnvFile(t *testing.T) {
+	logs := captureLog(t)
+	b, file := configBridge(t, `{"orchestrators": [{"name": "personal", "env": {"CLAUDE_CONFIG_DIR": "/c/personal", "GH_TOKEN": "from-config", "EDITOR": "vi"}}, {"name": "work"}]}`)
+	envFile := filepath.Join(filepath.Dir(file), "env.json")
+	readEnv := func() string {
+		got, _ := os.ReadFile(envFile)
+		return string(got)
+	}
+	configRev := func() string { _, rev, _ := readText(file); return rev }
+	v, _ := b.configOf(t)
+	if v.Rev != configRev() || len(v.RestartNeeded) != 0 {
+		t.Fatalf("no env.json: %+v", v)
+	}
+
+	// by hand: a value that wins config.json's, another Home's directory, and a name that is no Home
+	os.WriteFile(envFile, []byte(`{"personal": {"GH_TOKEN": "from-env"}, "work": {"CLAUDE_CONFIG_DIR": "/c/work"}, "nobody": {"X": "1"}}`), 0o644)
+	v, body := b.configOf(t)
+	if v.Rev == configRev() || !slices.Equal(v.RestartNeeded, []string{"orchestrators"}) || v.Orchestrators[1].ClaudeConfigDir != "/c/work" ||
+		!slices.Equal(v.Orchestrators[0].OtherEnv, []string{"EDITOR", "GH_TOKEN"}) || strings.Contains(body, "from-") {
+		t.Fatalf("with env.json: %+v", v)
+	}
+	disk, _, _, _ := diskConfig(file)
+	if got := configFrom(disk).Orchestrators[0].Env; !maps.Equal(got, map[string]string{"CLAUDE_CONFIG_DIR": "/c/personal", "GH_TOKEN": "from-env", "EDITOR": "vi"}) {
+		t.Errorf("as the bridge reads them: %v", got)
+	}
+	// a save over config.json's rev alone: env.json changed since
+	if status, out := b.patchConfig(t, `{"baseRev": "`+configRev()+`", "prWatch": true}`); status != 409 || !strings.Contains(out, `"conflict"`) {
+		t.Errorf("config.json's rev: %d %s", status, out)
+	}
+	// a save of anything but the Homes leaves the env where it is
+	status, out := b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "prWatch": true}`)
+	if status != 200 || !strings.Contains(string(must(os.ReadFile(file))), "from-config") || !strings.Contains(readEnv(), `"nobody"`) {
+		t.Fatalf("pr_watch: %d %s", status, out)
+	}
+
+	// a save of the Homes (work's label): every Home's env is in env.json now, its own value kept where both had one
+	v, _ = b.configOf(t)
+	status, out = b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "orchestrators": [{"name": "personal", "claudeConfigDir": "/c/personal"}, {"name": "work", "label": "Work", "claudeConfigDir": "/c/work"}]}`)
+	if status != 200 {
+		t.Fatalf("the move: %d %s", status, out)
+	}
+	if got := string(must(os.ReadFile(file))); strings.Contains(got, `"env"`) || strings.Contains(got, "from-config") {
+		t.Errorf("config.json after the move:\n%s", got)
+	}
+	if got := readEnv(); got != "{\n  \"personal\": {\n    \"GH_TOKEN\": \"from-env\",\n    \"CLAUDE_CONFIG_DIR\": \"/c/personal\",\n    \"EDITOR\": \"vi\"\n  },\n  \"work\": {\n    \"CLAUDE_CONFIG_DIR\": \"/c/work\"\n  },\n  \"nobody\": {\n    \"X\": \"1\"\n  }\n}\n" {
+		t.Errorf("env.json after the move:\n%s", got)
+	}
+	var saved configSaved
+	json.Unmarshal([]byte(out), &saved)
+	if v, _ = b.configOf(t); saved.Rev != v.Rev || !slices.Equal(v.RestartNeeded, []string{"pr_watch", "orchestrators"}) {
+		t.Errorf("read back: %s, %+v", out, v)
+	}
+	// the hand-written one is kept, private; both files are 0600
+	backups, _ := os.ReadDir(filepath.Join(b.srv.cfg.StateDir, "backups", "env.json"))
+	for _, f := range []string{file, envFile, filepath.Join(b.srv.cfg.StateDir, "backups", "env.json", backups[0].Name())} {
+		if info, err := os.Stat(f); err != nil || info.Mode().Perm() != 0o600 {
+			t.Errorf("%s: %v %v, want mode 0600", f, info, err)
+		}
+	}
+	b.srv.bg.Wait()
+	if !strings.Contains(logs.String(), "[config] saved from the web UI: orchestrators (the env of personal moved from config.json to env.json)") {
+		t.Errorf("the log:\n%s", logs.String())
+	}
+	for where, text := range map[string]string{"the answer": out, "the log": logs.String(), "the PC": fmt.Sprint(b.world.Notifications())} {
+		if strings.Contains(text, "from-") || strings.Contains(text, "/c/") {
+			t.Errorf("%s has a value: %s", where, text)
+		}
+	}
+
+	// work taken out: its env with it, as its entry's was; what is no Home stays
+	status, out = b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "orchestrators": [{"name": "personal", "claudeConfigDir": "/c/personal"}]}`)
+	if got := readEnv(); status != 200 || strings.Contains(got, `"work"`) || !strings.Contains(got, `"nobody"`) {
+		t.Errorf("work taken out: %d %s\n%s", status, out, got)
+	}
+
+	// not a JSON object: the app can't save over it, and the bridge wouldn't start on it
+	os.WriteFile(envFile, []byte(`{"personal": `), 0o600)
+	v, _ = b.configOf(t)
+	if !strings.Contains(v.Problem, "env.json isn't a JSON object") || len(v.RestartNeeded) != 0 {
+		t.Errorf("a broken env.json: %+v", v)
+	}
+	if status, out = b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "prWatch": false}`); status != 409 || !strings.Contains(out, "not_editable") {
+		t.Errorf("a save over a broken env.json: %d %s", status, out)
+	}
+	if _, ok := readFileConfig(envFile); ok {
+		t.Error("Serve would start on it")
 	}
 }
