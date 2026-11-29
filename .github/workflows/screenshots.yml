@@ -11,7 +11,8 @@ name: Screenshots
 # never the PR's), which compares them, updates the PR's comment and sets the PR head's `screenshots` status, the
 # gate (a required check): pending while changed shots wait for the user to tick the approval box in the comment,
 # failure only when something is broken. Same machine, same Chrome, same fonts on both sides, so the comparison is
-# the bytes: no threshold, no masks.
+# the bytes: no threshold, no masks. The runner has no CJK font: the tool fetches the one such text is drawn from
+# (tools/e2e.ts's CJK_FONT, by its SHA-256), here as on a desk, and stops rather than shoot Japanese as boxes.
 #
 # `pull_request`, never `pull_request_target` (see ci.yml). Every PR push runs it, not only those a `paths` filter
 # would match: that filter compares the whole PR with main, so a push taking the PR's last web change back wouldn't

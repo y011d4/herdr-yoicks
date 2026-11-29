@@ -22,7 +22,8 @@
  * en-US, no animations (CSS transitions off: Mantine's JS-timed ones then show their end state two frames in), its
  * images decoded, and Chrome's software raster drawing every frame whole (no GPU, no partial raster: on CI's
  * emulated GPU the anti-aliased rim of an overlay, the chat's ↓ over a card, once came out a step off in 18 pixels,
- * main's side only, which failed an approval), so the same build shoots the same bytes. CI
+ * main's side only, which failed an approval), so the same build shoots the same bytes. CJK text is drawn from one
+ * font the tool fetches (CJK_FONT, below: the runners have none), and the shots stop where Japanese would be boxes. CI
  * (.github/workflows/screenshots.yml, then screenshots-publish.yml) posts the changed ones on the PR and keeps its
  * `screenshots` status pending until the user approves them with the box in its comment.
  *
@@ -545,11 +546,86 @@ class Page {
 const CHROME_START_MS = 60_000;
 
 /** Headless Chrome on `dir` as its user-data-dir; `url` resolves to the browser's CDP WebSocket once it listens. */
-function startChrome(dir: string, args: string[]): { proc: ReturnType<typeof spawn>; url: Promise<string> } {
+// ── CJK text: one font, the same on every machine ────────────────────────────
+// A fresh runner has no CJK font (a fixture's Japanese was shot as boxes), and a desk has whichever it has. So this
+// tool's Chrome gets a fontconfig file of its own: the machine's fonts as they are, plus Noto Sans JP (its variable
+// font: every weight), fetched once and checked by its SHA-256, and no other font that has kana, Han characters or CJK
+// punctuation. Such text is then drawn from that one file wherever the tool runs; all other text as before (but where
+// the machine's own default font is one of those: its Latin text then comes from the next). Linux only: elsewhere
+// Chrome takes no fontconfig file, and the system has CJK fonts. Without the font (no network, and none cached) the
+// machine's fonts are used as they are: only what draws CJK text then fails, where they have none.
+const CJK_FONT = { file: 'NotoSansJP-VF.otf', sha256: '85e5ef353081175fb9f764f037c550dd4b5ad913cb030c0de98a5d4d4018014b',
+  // notofonts/noto-cjk at its Sans2.004 release (SIL OFL 1.1)
+  url: 'https://raw.githubusercontent.com/notofonts/noto-cjk/523d033d6cb47f4a80c58a35753646f5c3608a78/Sans/Variable/OTF/Subset/NotoSansJP-VF.otf' };
+
+/** The fontconfig file for this tool's Chrome (none off Linux, or when the font can't be fetched), the font fetched when
+ *  the cache doesn't have it. */
+async function fontsConf(): Promise<string | undefined> {
+  if (process.platform !== 'linux') return undefined;
+  const dir = path.join(process.env.XDG_CACHE_HOME || path.join(os.homedir(), '.cache'), 'herdr-yoicks-e2e', `fonts-${CJK_FONT.sha256.slice(0, 12)}`);
+  const file = path.join(dir, CJK_FONT.file);
+  const sum = (b: Buffer) => createHash('sha256').update(b).digest('hex');
+  if (!fs.existsSync(file) || sum(fs.readFileSync(file)) !== CJK_FONT.sha256) {
+    let got: Buffer | null = null;
+    let why = '';
+    for (let i = 0; i < 3 && !got; i++) {
+      if (i) await sleep(2000 * i);
+      try {
+        const r = await fetch(CJK_FONT.url, { signal: AbortSignal.timeout(30_000) }); // the body too
+        if (!r.ok) throw new Error(`HTTP ${r.status}`);
+        got = Buffer.from(await r.arrayBuffer());
+      } catch (e) { why = (e as Error).message; }
+    }
+    if (!got) {
+      console.error(`the CJK font: ${why} (${CJK_FONT.url}): CJK text is left to this machine's fonts`);
+      return undefined;
+    }
+    if (sum(got) !== CJK_FONT.sha256) throw env(`the CJK font: its SHA-256 is ${sum(got)}, not ${CJK_FONT.sha256} (${CJK_FONT.url})`);
+    fs.mkdirSync(dir, { recursive: true });
+    fs.writeFileSync(`${file}.${process.pid}`, got);
+    fs.renameSync(`${file}.${process.pid}`, file);
+  }
+  // a font other than that file having あ, 一 or 、 is out (by what it has: some CJK fonts name no CJK language)
+  const x = (s: string) => s.replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  const conf = path.join(dir, 'fonts.conf');
+  const text = `<?xml version="1.0"?>
+<!DOCTYPE fontconfig SYSTEM "urn:fontconfig:fonts.dtd">
+<fontconfig>
+  <include ignore_missing="yes">/etc/fonts/fonts.conf</include>
+  <dir>${x(dir)}</dir>
+  <selectfont>
+    <acceptfont><pattern><patelt name="file"><string>${x(file)}</string></patelt></pattern></acceptfont>
+    <rejectfont>
+${[0x3042, 0x4e00, 0x3001].map((c) => `      <pattern><patelt name="charset"><charset><int>0x${c.toString(16)}</int></charset></patelt></pattern>`).join('\n')}
+    </rejectfont>
+  </selectfont>
+</fontconfig>
+`;
+  // whole, and only when it isn't there as it should be: another run's Chrome may be reading it
+  if (!fs.existsSync(conf) || fs.readFileSync(conf, 'utf8') !== text) {
+    fs.writeFileSync(`${conf}.${process.pid}`, text);
+    fs.renameSync(`${conf}.${process.pid}`, conf);
+  }
+  return conf;
+}
+
+/** A page's expression: 'ok' when its Chrome draws each of `chars` as a character: none of them as the box drawn for
+ *  a character no font has, or as nothing (nor the first two alike: that box, were the one compared with not it). */
+const cjkDrawn = (chars: string) => `(() => { const c = document.createElement('canvas'); c.width = c.height = 48; const g = c.getContext('2d');
+  g.font = '32px system-ui, sans-serif'; g.textBaseline = 'top';
+  const draw = (s) => { g.clearRect(0, 0, 48, 48); g.fillText(s, 4, 4); return c.toDataURL(); };
+  const none = [draw('\\u0378'), draw(' ')], all = [...new Set(${js(chars)})].map((ch) => [ch, draw(ch)]);
+  const bad = all.filter(([, d], i) => none.includes(d) || (i === 1 && d === all[0][1])).map(([ch]) => ch);
+  return bad.length ? 'no font draws ' + bad.slice(0, 12).join(' ') : 'ok'; })()`;
+const CJK = /[\u3001-\u30ff\u4e00-\u9fff\uff01-\uff9f]/g; // kana, Han, their punctuation, full-width forms
+
+/** `fonts`: its fontconfig file (fontsConf). */
+function startChrome(dir: string, args: string[], fonts?: string): { proc: ReturnType<typeof spawn>; url: Promise<string> } {
   fs.rmSync(path.join(dir, 'DevToolsActivePort'), { force: true });
   const t0 = Date.now();
   const proc = spawn('google-chrome-stable', ['--headless=new', '--remote-debugging-port=0', `--user-data-dir=${dir}`,
-    ...args, '--no-first-run', '--no-default-browser-check', 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+    ...args, '--no-first-run', '--no-default-browser-check', 'about:blank'],
+    { stdio: ['ignore', 'ignore', 'pipe'], env: fonts ? { ...process.env, FONTCONFIG_FILE: fonts } : process.env });
   let tail = '';
   proc.stderr!.on('data', (b) => { tail = (tail + b).slice(-2000); });
   // a spawn failure or an early exit rejects into the caller's teardown instead of waiting out the timeout
@@ -582,7 +658,7 @@ async function openPage(c: Ctx, profile?: string): Promise<Page> {
   // headless Linux swallows touchmoves within ~30px of the touchstart; 3 makes it ~8px, a phone's 8dp. Without touch
   // emulation headless has no pointer: the blink settings make it a PC's mouse (hover, fine), from the next document on
   const chrome = startChrome(dir, ['--touch-slop-distance=3',
-    '--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2']);
+    '--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2'], await fontsConf());
   pg.proc = chrome.proc;
   if (pg.proc.pid) { c.rec.chrome = { pid: pg.proc.pid, dir }; save(c.rec); }
   pg.cdp = await connectCdp(await chrome.url);
@@ -2053,6 +2129,8 @@ async function h13(c: Ctx) {
   await compose(c, 'asklong');
   const INPUTS = `[...document.querySelectorAll('#headless-prompt-steps input')]`;
   const four = await pg.until(`${INPUTS}.length === 4 && ${Q} === 'Which fruit?'`, 5000);
+  // the headers as characters, not as boxes of about their width
+  const drawn = await pg.ev(cjkDrawn(await pg.ev(`${INPUTS}.map((s) => s.labels[0].querySelector('[title]').title).join('')`)));
   const ROW = (min: number) => `(() => { const p = document.getElementById('headless-prompt'), head = p.querySelector('.chat-prompt-head'), bad = [];
     const row = document.getElementById('headless-prompt-steps').getBoundingClientRect();
     ${INPUTS}.forEach((s, i) => { const b = s.labels[0].getBoundingClientRect(), t = s.labels[0].querySelector('[title]');
@@ -2085,9 +2163,9 @@ async function h13(c: Ctx) {
   await pg.tapEl(OPT(0)); // now: sent
   const sent = await pg.until(`!document.getElementById('headless-prompt')`, 5000);
   await mobile(pg, true);
-  result(c, !four.timeout && [pc, phone, narrow, ticked].every((r) => r === 'ok') && !off.timeout && !fourth.timeout && !sent.timeout, 'H13.long',
-    `four=${ms(four)},pc=${pc},390=${phone},320=${narrow},off=${ms(off)},fourth=${ms(fourth)},ticked=${ticked},sent=${ms(sent)}`,
-    "'asklong' (four questions, each header 12 full-width characters): at 1280px, 390px and 320px every step is in the row and at least 60px wide, its header on two lines at most, the one on show in full in the line above, the panel no wider than its box (2s each); at 320px each header is on two lines, and the fourth step is off until the third has its answer, then a tap on it shows the fourth question, the three before it ticked (3s), the row as required and on two lines still; its answer sends them all and the panel goes within 5s");
+  result(c, !four.timeout && drawn === 'ok' && [pc, phone, narrow, ticked].every((r) => r === 'ok') && !off.timeout && !fourth.timeout && !sent.timeout, 'H13.long',
+    `four=${ms(four)},glyphs=${drawn},pc=${pc},390=${phone},320=${narrow},off=${ms(off)},fourth=${ms(fourth)},ticked=${ticked},sent=${ms(sent)}`,
+    "'asklong' (four questions, each header 12 full-width characters, which this Chrome draws as characters): at 1280px, 390px and 320px every step is in the row and at least 60px wide, its header on two lines at most, the one on show in full in the line above, the panel no wider than its box (2s each); at 320px each header is on two lines, and the fourth step is off until the third has its answer, then a tap on it shows the fourth question, the three before it ticked (3s), the row as required and on two lines still; its answer sends them all and the panel goes within 5s");
 }
 
 /** H12: Answer later puts its question off: its turn ends (the fake's tool_result says it is deferred), the question waits as a
@@ -2973,10 +3051,11 @@ async function shots(o: Record<string, any>): Promise<number> {
   fs.mkdirSync(out, { recursive: true });
   const sides = [['before', o.before], ['after', o.after]].filter(([, d]) => d) as Array<[string, string]>;
   for (const [, d] of sides) if (!fs.existsSync(path.join(d, 'index.html'))) throw env(`no index.html in ${d} (npx vite build)`);
+  const fonts = await fontsConf();
   const server = await fixtureServer();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoicks-shots-'));
   const chrome = startChrome(dir, ['--hide-scrollbars', '--disable-gpu', '--disable-partial-raster',
-    '--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2']);
+    '--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2'], fonts);
   const proc = chrome.proc;
   let cdp: Cdp | null = null;
   try {
@@ -3050,6 +3129,10 @@ async function shots(o: Record<string, any>): Promise<number> {
       return { pixels: r.pixels, near: at(3, 3), far: at(4, 4) };
     })()`);
     if (probe.pixels !== 1 || probe.near !== '255,0,255' || probe.far === '255,0,255') throw new Error(`the diff is broken: ${js(probe)}`);
+    // and the fonts': the CJK characters of these scenes' States, which shot as boxes are no shot of them
+    const cjk = picked.map((s) => js(s.state ?? '')).join('').match(CJK)?.join('') ?? '';
+    const drawn = cjk ? await inPage(cjkDrawn(cjk)) : 'ok';
+    if (drawn !== 'ok') throw env(`shots: ${drawn}: it would be shot as boxes${fonts ? ` (fontconfig: ${fonts})` : ' (no CJK font: see CJK_FONT)'}`);
     const manifest: Array<{ name: string; kind: 'screen' | 'part'; changed: boolean | null; notReady: string[]; pixels: number | null }> = [];
     for (const scene of picked) for (const size of sizesOf(scene)) {
       // one page load per side gives the scene's screen and its parts; both sides shoot the same names (one fixture)
