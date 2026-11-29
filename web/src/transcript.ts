@@ -302,8 +302,10 @@ export function cuts(items: TimelineItem[]): Map<number, Cut> {
       if (p.sidechain) continue;
       if (p.kind === 'assistant' && !said) out.set(j, 'reply');
       said ||= p.kind === 'assistant';
-      if (p.kind !== 'user' || fromTool.has(p) || COMPACTED.test(p.text)) continue;
-      if (!isInterrupt(p) && !INJECTED_USER_TURN.test(p.text) && (p.images?.length || splitNotices(p.text).body)) out.set(j, 'sent');
+      if (p.kind !== 'user' || fromTool.has(p)) continue;
+      const pictured = !!p.images?.length; // its words are a caption then: the user's, whatever they say
+      if (!pictured && COMPACTED.test(p.text)) continue;
+      if (pictured || (!isInterrupt(p) && !INJECTED_USER_TURN.test(p.text) && splitNotices(p.text).body)) out.set(j, 'sent');
       break;
     }
     const over = out.get(i - 1);

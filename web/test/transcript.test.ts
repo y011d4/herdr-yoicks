@@ -297,6 +297,10 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
     it("a turn Claude Code wrote itself has no message either; a compaction's line mid-turn is no turn's start", () => {
       assert.equal(marks([user('go'), said('done'), user('<task-notification>the build ended</task-notification>'), said('so now'), user(STOP)]), '- - - reply mark');
       assert.equal(marks([user('go'), said('first'), user('[yoicks] compacted automatically'), said('and then'), user(STOP)]), 'sent - - reply mark');
+      // an image's caption is the user's, whatever it says
+      const png = ['data:image/png;base64,AA=='];
+      assert.equal(marks([user('go'), said('done'), user('[yoicks] compacted automatically', png), user(STOP)]), '- - sent mark');
+      assert.equal(marks([user('go'), said('done'), user('<task-notification>x</task-notification>', png), user(STOP)]), '- - sent mark');
     });
 
     it("those very words as a question's answer are the user's: nothing is marked, and it is their bubble", () => {
