@@ -1,0 +1,288 @@
+// @vitest-environment happy-dom
+// schedules.ts (pure) and ui/Schedules.tsx, a Home's Schedules sheet (its ⋮'s Schedules…): its entry's schedules in
+// config.json, saved whole over the file the form was filled from. The recorded config: personal's digest (18:00 on
+// weekdays), reviews (every 5 min between 09:00 and 19:00, Asia/Tokyo, a check on new lines) and old (one the bridge
+// can't run); the recorded State: personal running, digest's last run fine, reviews' check failed.
+import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import assert from 'node:assert/strict';
+import { act } from 'react';
+import { daysText, fieldError, newScheduleId, statusText, whenText } from '../src/schedules.ts';
+import { setAppState } from '../src/store.ts';
+import type { AppState, ConfigSchedule, ScheduleFields } from '../src/types.ts';
+import { Modals } from '../src/ui/Modals.tsx';
+import { openSchedules, SchedulesSheet } from '../src/ui/Schedules.tsx';
+import { config as recorded, state as recordedState } from './contract.gen.ts';
+import { fire, render } from './render.ts';
+
+const sched = (f: Partial<ConfigSchedule> = {}): ConfigSchedule =>
+  ({ id: 'x', label: '', enabled: true, at: '18:00', every: 0, days: [], between: null, tz: '', command: '', wakeOn: '', prompt: 'p', problem: '', ...f });
+
+describe('schedules.ts', () => {
+  it('says when a schedule runs in a few words', () => {
+    assert.equal(daysText([]), 'every day');
+    assert.equal(daysText(['sun', 'sat', 'fri', 'thu', 'wed', 'tue', 'mon']), 'every day');
+    assert.equal(daysText(['fri', 'mon', 'tue', 'wed', 'thu']), 'weekdays');
+    assert.equal(daysText(['sun', 'sat']), 'weekends');
+    assert.equal(daysText(['wed', 'mon']), 'Mon, Wed');
+    assert.equal(whenText(sched({ days: ['mon', 'tue', 'wed', 'thu', 'fri'] })), '18:00 · weekdays');
+    assert.equal(whenText(sched({ at: '', every: 5, between: ['09:00', '19:00'], tz: 'Asia/Tokyo' })), 'every 5 min · 09:00–19:00 · every day · Asia/Tokyo');
+    assert.equal(whenText(sched({ at: '', every: 60 })), 'every hour · every day');
+    assert.equal(whenText(sched({ at: '', every: 180 })), 'every 3 h · every day');
+    assert.equal(whenText(sched({ at: '', every: 90 })), 'every 90 min · every day');
+    assert.equal(whenText(sched({ at: '', every: 0 })), 'every day', 'one the bridge can’t run: no time to say');
+  });
+
+  it('says what a schedule did last and when it runs next, its problem first', () => {
+    const now = new Date(2026, 10, 30, 10, 0).getTime();
+    const t = (h: number, m = 0, d = 30) => new Date(2026, 10, d, h, m).getTime();
+    assert.deepEqual(statusText(sched({ problem: 'at: a time as HH:MM' }), undefined, now), { text: 'at: a time as HH:MM', failed: true });
+    assert.deepEqual(statusText(sched({ enabled: false }), { id: 'x', nextAt: null, last: { at: t(9), ok: false, text: 'f' } }, now), { text: 'Off', failed: false });
+    assert.deepEqual(statusText(sched(), undefined, now), { text: 'Not run yet', failed: false });
+    assert.deepEqual(statusText(sched(), { id: 'x', nextAt: t(18), last: { at: t(18, 0, 29), ok: true, text: 'woke its Home: its instruction' } }, now),
+      { text: 'yesterday 18:00 · woke its Home: its instruction · next today 18:00', failed: false });
+    assert.deepEqual(statusText(sched(), { id: 'x', nextAt: t(9, 30), last: { at: t(9, 29), ok: false, text: 'its check failed: it exited with 1' } }, now),
+      { text: 'today 09:29 · its check failed: it exited with 1 · due now', failed: true });
+  });
+
+  it('reads the field a save’s 400 names, and makes ids the bridge takes', () => {
+    assert.deepEqual(fieldError('schedules.list[2].wake_on: change or new_lines'), { at: 2, field: 'wake_on', text: 'change or new_lines' });
+    assert.equal(fieldError('schedules.list: at most 10 schedules per Home'), null);
+    assert.equal(fieldError('the file changed'), null);
+    for (let i = 0; i < 20; i++) assert.match(newScheduleId(), /^[a-z0-9][a-z0-9-]{0,31}$/);
+  });
+});
+
+interface Req { method: string; url: string; body: any; answered: boolean; answer: (status: number, body: unknown) => void }
+let reqs: Req[];
+async function answer(match: string, body: unknown, status = 200): Promise<void> {
+  const r = reqs.find((q) => !q.answered && `${q.method} ${q.url}` === match);
+  assert.ok(r, `no open request ${match} (open: ${reqs.filter((q) => !q.answered).map((q) => `${q.method} ${q.url}`).join(', ')})`);
+  r.answered = true;
+  await act(async () => { r.answer(status, body); for (let i = 0; i < 50; i++) await Promise.resolve(); });
+}
+const fail = (code: string, message: string) => ({ error: { code, message } });
+const patches = () => reqs.filter((q) => q.method === 'PATCH').map((q) => q.body);
+const saved = { ok: true, rev: 'r2', restartNeeded: [] };
+// the recorded file's schedules as the form sends them (without the bridge's problem)
+const list = (): ScheduleFields[] => recorded.orchestrators[0].schedules.map(({ problem: _, ...f }) => f);
+/** the recorded config with personal's schedules as `edit` makes them */
+const withList = (edit: (l: ConfigSchedule[]) => ConfigSchedule[]) => {
+  const c = structuredClone(recorded);
+  c.orchestrators[0].schedules = edit(c.orchestrators[0].schedules);
+  return c;
+};
+const running = (on: boolean): AppState => {
+  const s = structuredClone(recordedState);
+  if (!on) s.orchestrators[0].paneId = null;
+  return s;
+};
+
+let container: HTMLElement;
+let unmount: () => Promise<void>;
+const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => container.querySelector<T>(sel)!;
+const ed = (sel: string) => $(`[data-schedule-editor] ${sel}`);
+const field = <T extends HTMLElement = HTMLInputElement>(name: string) => ed(`[data-field=${name}]`) as T;
+const tap = (sel: string) => fire(() => $(sel).click());
+const type = (el: HTMLInputElement | HTMLTextAreaElement, text: string): Promise<void> => fire(() => {
+  Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value')!.set!.call(el, text);
+  el.dispatchEvent(new Event('input', { bubbles: true }));
+  el.dispatchEvent(new Event('change', { bubbles: true }));
+});
+const text = (sel: string) => $(sel)?.textContent ?? null;
+/** Opens personal's sheet and answers its read. */
+async function open(config = recorded, state = running(true)): Promise<void> {
+  setAppState(state);
+  await fire(() => openSchedules('personal'));
+  await answer('GET /api/config', config);
+}
+
+beforeEach(async () => {
+  reqs = [];
+  vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => new Promise((res) => {
+    reqs.push({ method: init.method ?? 'GET', url, body: init.body === undefined ? undefined : JSON.parse(String(init.body)), answered: false,
+      answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
+  }));
+  vi.stubGlobal('matchMedia', () => ({ matches: false, addEventListener() {}, removeEventListener() {} }));
+  localStorage.clear();
+  setAppState(running(true));
+  ({ container, unmount } = await render(<><SchedulesSheet /><Modals /></>));
+});
+afterEach(async () => {
+  await fire(() => container.querySelector<HTMLElement>('#btn-schedules-close')?.click());
+  await unmount();
+  vi.unstubAllGlobals();
+});
+
+describe('a Home’s schedules', () => {
+  it('lists them in the file’s order: each one’s name, when it runs, what it did last, and its switch', async () => {
+    await open();
+    assert.equal(text('.settings-sheet-title'), 'Schedules · Personal');
+    assert.deepEqual([...container.querySelectorAll('[data-schedule]')].map((r) => r.getAttribute('data-schedule')), ['digest', 'reviews', 'old']);
+    assert.equal(text('[data-schedule=digest] [data-action=schedule-open] p'), 'Evening summary');
+    assert.equal(text('[data-schedule=reviews] [data-field=when]'), 'every 5 min · 09:00–19:00 · every day · Asia/Tokyo');
+    assert.match(text('[data-schedule=reviews] [data-field=status]')!, /^⚠ .* · its check failed: it exited with 1: gh: not logged in$/);
+    assert.ok($('[data-schedule=reviews] [data-field=status]').hasAttribute('data-failed'));
+    assert.match(text('[data-schedule=digest] [data-field=status]')!, / · woke its Home: its instruction · /);
+    assert.equal(text('[data-schedule=old] [data-field=status]'), '⚠ at (HH:MM) or every (minutes): one of the two', 'one it can’t run says why');
+    assert.ok($<HTMLInputElement>('[data-schedule=digest] input[type=checkbox]').checked);
+    assert.ok($<HTMLInputElement>('[data-schedule=old] input[type=checkbox]').disabled, 'it is fixed in its editor first');
+    assert.match(text('#schedules-note')!, /the PC's \(Asia\/Tokyo\)/);
+    await fire(() => openSchedules('personal')); // a second open while one is on show changes nothing
+    assert.equal(container.querySelectorAll('.schedules-sheet').length, 1);
+  });
+
+  it('says so when there are none, and stops adding at ten', async () => {
+    await open(withList(() => []));
+    assert.match(text('[data-field=none]')!, /^None yet/);
+    await tap('#btn-schedules-close');
+    await open(withList(() => Array.from({ length: 10 }, (_, i) => sched({ id: `s${i}` }))));
+    assert.ok($<HTMLButtonElement>('[data-action=schedule-add]').disabled);
+    assert.equal(text('[data-action=schedule-add]'), 'At most 10 per Home');
+  });
+
+  it('a switch saves the whole list at once, over the rev it was read at; another schedule’s 400 names it', async () => {
+    await open();
+    await fire(() => $('[data-schedule=digest] input[type=checkbox]').click());
+    const want = list();
+    want[0].enabled = false;
+    assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { home: 'personal', list: want } }]);
+    assert.ok($<HTMLInputElement>('[data-schedule=reviews] input[type=checkbox]').disabled, 'nothing else while it saves');
+    // the recorded old one can't be saved back: the bridge names it
+    await answer('PATCH /api/config', fail('invalid_params', 'schedules.list[2].at: (HH:MM) or every (minutes): one of the two'), 400);
+    assert.equal(text('[data-field=error]'), '“old” (fix or delete it first): (HH:MM) or every (minutes): one of the two');
+    assert.ok($<HTMLInputElement>('[data-schedule=digest] input[type=checkbox]').checked, 'as the file has it');
+    // without it, the save goes through and the file is read in again
+    await tap('#btn-schedules-close');
+    const two = withList((l) => l.slice(0, 2));
+    await open(two);
+    await fire(() => $('[data-schedule=reviews] input[type=checkbox]').click());
+    await answer('PATCH /api/config', saved);
+    await answer('GET /api/config', withList((l) => [l[0], { ...l[1], enabled: false }]));
+    assert.equal($<HTMLInputElement>('[data-schedule=reviews] input[type=checkbox]').checked, false);
+    assert.equal(text('[data-schedule=reviews] [data-field=status]'), 'Off');
+    assert.equal(text('[data-field=error]'), null);
+  });
+
+  it('a schedule’s editor has its fields; Save sends it in its place, the others as they were, and says it was saved', async () => {
+    await open();
+    await tap('[data-schedule=reviews] [data-action=schedule-open]');
+    assert.equal(field('label').value, 'Review requests');
+    assert.equal(field('every').value, '5');
+    assert.ok(field('window').checked);
+    assert.equal(field('from').value, '09:00');
+    assert.equal(field('to').value, '19:00');
+    assert.deepEqual([...container.querySelectorAll('[data-day][aria-pressed=true]')].length, 7, 'every day: all seven');
+    assert.equal(field('tz').value, 'Asia/Tokyo');
+    assert.equal(field<HTMLTextAreaElement>('command').value, list()[1].command);
+    assert.ok((ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).checked);
+    assert.match(text('[data-field=last]')!, /its check failed/);
+    await type(field('label'), 'PRs to review');
+    await tap('[data-day=sat]');
+    await tap('[data-day=sun]');
+    await tap('[data-action=schedule-save]');
+    const want = list();
+    want[1] = { ...want[1], label: 'PRs to review', days: ['mon', 'tue', 'wed', 'thu', 'fri'] };
+    assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { home: 'personal', list: want } }]);
+    await answer('PATCH /api/config', saved);
+    await answer('GET /api/config', withList((l) => [l[0], { ...l[1], label: 'PRs to review', days: ['mon', 'tue', 'wed', 'thu', 'fri'] }, l[2]]));
+    assert.equal(field('label').value, 'PRs to review', 'filled again from the file');
+    assert.equal(text('[data-field=saved]'), 'Saved.');
+    await type(field('label'), 'More');
+    assert.equal(text('[data-field=saved]'), null, 'until something is typed');
+    await tap('[data-action=schedule-back]');
+    assert.equal(text('[data-schedule=reviews] [data-action=schedule-open] p'), 'PRs to review');
+  });
+
+  it('a new one: what is missing is said under its field before anything is sent; Add appends it', async () => {
+    await open();
+    await tap('[data-action=schedule-add]');
+    assert.equal(text('.settings-section-title'), 'New schedule');
+    assert.equal(ed('[data-action=schedule-run]'), null, 'Run now once it is saved');
+    await tap('[data-day=mon]'); // all but Monday
+    await tap('[data-action=schedule-save]');
+    assert.equal(patches().length, 0);
+    assert.match(text('[data-schedule-editor]')!, /A time/);
+    assert.match(text('[data-schedule-editor]')!, /What the Home is to do/);
+    // every…, only between, a check
+    await fire(() => (ed('[data-field=mode] input[value=every]') as HTMLInputElement).click());
+    await type(field('every'), '1441');
+    await fire(() => field('window').click());
+    await type(field('from'), '22:00');
+    await type(field('to'), '22:00');
+    await tap('[data-action=schedule-save]');
+    assert.equal(patches().length, 0);
+    assert.match(text('[data-schedule-editor]')!, /1 to 1440 minutes/);
+    assert.equal(text('[data-field=between-note]'), 'Two different times');
+    await type(field('every'), '15');
+    await type(field('to'), '02:00');
+    await type(field<HTMLTextAreaElement>('command'), '  ls ~/inbox  ');
+    assert.ok(ed('[data-field=wake-on]'), 'what wakes it, once there is a check');
+    await type(field<HTMLTextAreaElement>('prompt'), ' Tell me what came in. ');
+    await tap('[data-action=schedule-save]');
+    const [p] = patches();
+    const added = p.schedules.list.at(-1);
+    assert.deepEqual(p.schedules.list.slice(0, 3), list());
+    assert.match(added.id, /^[0-9a-f]{8}$/);
+    assert.deepEqual({ ...added, id: '' }, { id: '', label: '', enabled: true, at: '', every: 15, days: ['tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
+      between: ['22:00', '02:00'], tz: '', command: 'ls ~/inbox', wakeOn: '', prompt: 'Tell me what came in.' });
+    // the bridge's 400 for it: under the field it names
+    await answer('PATCH /api/config', fail('invalid_params', 'schedules.list[3].command: a command line for sh, at most 2000 bytes'), 400);
+    assert.equal(text('[data-field=command] + .mantine-InputWrapper-error') ?? text('.mantine-Textarea-error'), 'a command line for sh, at most 2000 bytes');
+    assert.equal(field<HTMLTextAreaElement>('prompt').value, ' Tell me what came in. ', 'what was typed stays');
+  });
+
+  it('an at one drops what only an every one has; the check’s wake-on goes only with a command', async () => {
+    await open(withList((l) => [l[1]]));
+    await tap('[data-schedule=reviews] [data-action=schedule-open]');
+    await fire(() => (ed('[data-field=mode] input[value=at]') as HTMLInputElement).click());
+    await type(field('at'), '07:30');
+    await type(field<HTMLTextAreaElement>('command'), '');
+    assert.equal(ed('[data-field=wake-on]'), null);
+    await tap('[data-action=schedule-save]');
+    assert.deepEqual(patches()[0].schedules.list, [{ ...list()[1], at: '07:30', every: 0, between: null, command: '', wakeOn: '' }]);
+  });
+
+  it('Run now runs it as saved, while its Home runs, and says what it did in the sheet', async () => {
+    await open(recorded, running(false));
+    await tap('[data-schedule=digest] [data-action=schedule-open]');
+    assert.ok((ed('[data-action=schedule-run]') as HTMLButtonElement).disabled);
+    assert.equal(text('[data-field=run-why]'), 'Its Home isn’t running');
+    await tap('#btn-schedules-close');
+    await open();
+    await tap('[data-schedule=digest] [data-action=schedule-open]');
+    await type(field('label'), 'Typed');
+    assert.equal(text('[data-field=run-why]'), 'Save first: it runs as saved');
+    await tap('[data-action=schedule-back]');
+    await tap('[data-schedule=digest] [data-action=schedule-open]');
+    const run = ed('[data-action=schedule-run]') as HTMLButtonElement;
+    assert.equal(run.disabled, false);
+    await fire(() => run.click());
+    assert.equal(run.textContent, 'Running…');
+    await answer('POST /api/orchestrators/personal/schedules/digest/run', { ok: true, result: { at: 1, ok: true, text: 'on its way to its Home: its instruction' } });
+    assert.equal(text('[data-field=run-result]'), 'on its way to its Home: its instruction');
+    await fire(() => run.click());
+    await answer('POST /api/orchestrators/personal/schedules/digest/run', fail('pending', "its last run's wake-up is on its way to the Home: try again once it got it"), 409);
+    assert.equal(text('[data-field=run-result]'), "⚠ its last run's wake-up is on its way to the Home: try again once it got it");
+    assert.equal(patches().length, 0);
+    await tap('[data-action=schedule-back]');
+    await tap('[data-schedule=old] [data-action=schedule-open]');
+    assert.ok((ed('[data-action=schedule-run]') as HTMLButtonElement).disabled, 'one it can’t run');
+    assert.match(text('[data-field=problem]')!, /^It doesn’t run: at \(HH:MM\)/);
+  });
+
+  it('Delete… asks first, then saves the list without it and shows the list', async () => {
+    await open(withList((l) => l.slice(0, 2)));
+    await tap('[data-schedule=digest] [data-action=schedule-open]');
+    await tap('[data-action=schedule-delete]');
+    assert.match(document.querySelector('#cf-ok')!.closest('.mantine-Modal-content')!.textContent!, /^Delete “Evening summary”\?/);
+    await fire(() => document.querySelector<HTMLElement>('#cf-cancel')!.click());
+    assert.equal(patches().length, 0);
+    await tap('[data-action=schedule-delete]');
+    await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
+    assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { home: 'personal', list: [list()[1]] } }]);
+    await answer('PATCH /api/config', saved);
+    await answer('GET /api/config', withList((l) => [l[1]]));
+    assert.equal(container.querySelector('[data-schedule-editor]'), null);
+    assert.deepEqual([...container.querySelectorAll('[data-schedule]')].map((r) => r.getAttribute('data-schedule')), ['reviews']);
+  });
+});

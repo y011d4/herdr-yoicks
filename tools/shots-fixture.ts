@@ -7,7 +7,7 @@
  * screen has drawn what it shows; shots waits for it, then for the fonts, the images and two frames. A new component
  * is no screen: one entry in web/src/shots.tsx's `shots`, drawn alone on this same data.
  */
-import type { AppState, ConfigResponse, InterruptResponse, RulesResponse } from '../web/src/types.ts';
+import type { AppState, ConfigResponse, ConfigSchedule, InterruptResponse, RulesResponse } from '../web/src/types.ts';
 import { quoteLine, type TimelineItem } from '../web/src/transcript.ts';
 
 /** The fixture's "now" (ms); the browser's clock is frozen 30s after it. */
@@ -51,7 +51,11 @@ export const state: AppState = {
       todo('a1b2c3', 'Merge PR #119 (the to-do list, bridge side) once its CI is green and the screens look right on the phone', { agent: 'review', url: 'https://example.com/pull/119' }),
       todo('d4e5f6', 'Rotate the ntfy token on the PC', { due: at(0, 8) }),
       todo('0a0b0c', 'Delete ~/backup.tgz', { due: at(1, 9) }),
-    ], schedules: [] },
+    ], schedules: [
+      { id: 'summary', nextAt: at(0, 18), last: { at: at(-1, 18), ok: true, text: 'woke its Home: its instruction' } },
+      { id: 'reviews', nextAt: T0 + 60_000, last: { at: T0 - 60_000, ok: false, text: 'its check failed: it exited with 1: gh: not logged in' } },
+      { id: 'backup', nextAt: null, last: null },
+    ] },
     { name: 'work', label: 'work', paneId: 'hl:work', agents: [], todos: [todo('1a2b3c', 'Approve the deploy of #123 at the PC')], headless: {
       status: 'blocked', completionSeq: 4, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, rulesStale: false,
       pending: { id: 'q1', questions: [{ question: 'Which PR should go first?', header: 'Order', multiSelect: false,
@@ -76,13 +80,24 @@ export const state: AppState = {
   configStale: ['pr_watch', 'orchestrators'],
 };
 
+/** personal's schedules (GET /api/config's): one that ran, one whose check fails, one turned off */
+const sched = (f: Partial<ConfigSchedule> & Pick<ConfigSchedule, 'id' | 'prompt'>): ConfigSchedule =>
+  ({ label: '', enabled: true, at: '', every: 0, days: [], between: null, tz: '', command: '', wakeOn: '', problem: '', ...f });
+const schedules = [
+  sched({ id: 'summary', label: 'Evening summary', at: '18:00', days: ['mon', 'tue', 'wed', 'thu', 'fri'],
+    prompt: 'Summarize what was done today: finished, in progress, waiting on me. Keep it short.' }),
+  sched({ id: 'reviews', label: 'Review requests', every: 5, between: ['09:00', '19:00'], days: ['mon', 'tue', 'wed', 'thu', 'fri'], wakeOn: 'new_lines',
+    command: "gh search prs user-review-requested:@me --state=open --owner=o --json url --jq '.[].url'", prompt: 'Start a reviewer for each of these PRs. Tell me the findings, three lines per PR.' }),
+  sched({ id: 'backup', label: 'Backup check', enabled: false, every: 60, command: 'ls ~/backups | tail -n 1', prompt: 'Tell me when no backup came today.' }),
+];
+
 /** GET /api/config: config.json as Settings shows it. */
 export const config: ConfigResponse = {
   rev: '3f2a9c0d1b7e4a56', problem: '', restartNeeded: ['pr_watch', 'orchestrators'],
   listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' },
   publicUrl: 'https://pc.example.ts.net', notifyUrl: { origin: 'https://ntfy.example.net' }, prWatch: true, canary: true,
   orchestrators: [
-    { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: [] },
+    { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: schedules },
     { name: 'work', label: 'Work', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '', schedules: [] },
     { name: 'side', label: 'side', claudeConfigDir: '~/.config/claude/side', codexHome: '', otherEnv: ['GH_HOST'], problem: 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)', schedules: [] },
   ],

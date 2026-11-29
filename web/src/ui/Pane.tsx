@@ -41,6 +41,7 @@ import { AgentRow, SettingsButton, TopbarIcon, agentCards, askAbout, orchestrato
 import { StatusDot } from './Status.tsx';
 import { addHome, openHomeSettings } from './HomeSettings.tsx';
 import { openRules } from './Rules.tsx';
+import { openSchedules } from './Schedules.tsx';
 import { NeedsBadge, NeedsButton, needsYou, useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
 import { HomePanel } from './HomePanel.tsx';
@@ -538,9 +539,9 @@ export function compactLine(c: HeadlessCompact): string {
 }
 
 // A Home's ⋮, at its status bar's end (as a pane's is in its drawer's header: AgentMenu): Rules… (ui/Rules.tsx's sheet: its
-// local.md, a stopped Home's too; marked while its child runs on rules from before the file changed), Home settings…
-// (ui/HomeSettings.tsx's sheet: its entry of config.json), and while it runs
-// (`actions`) Compact… (Modals.tsx's dialog: its focus, then /compact; between turns only, as the bridge allows), Clear
+// local.md, a stopped Home's too; marked while its child runs on rules from before the file changed), Schedules…
+// (ui/Schedules.tsx's sheet; their count, or "failing" while one's last run failed), Home settings… (ui/HomeSettings.tsx's sheet:
+// its entry of config.json), and while it runs (`actions`) Compact… (Modals.tsx's dialog: its focus, then /compact; between turns only, as the bridge allows), Clear
 // and Stop, each through its confirmation. ■ stays one tap away on the "doing now" line: it only ends the turn. Once the context is
 // COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context on Compact… suggest it.
 function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; actions?: HomeActions }) {
@@ -562,6 +563,11 @@ function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
           <Menu.Item id="hm-rules" {...item} onClick={() => openRules(name)}
             rightSection={h?.rulesStale && o?.paneId ? <Text span fz={12} c="dimmed">not read yet</Text> : null}>
             Rules…
+          </Menu.Item>
+          <Menu.Item id="hm-schedules" {...item} onClick={() => openSchedules(name)}
+            rightSection={o?.schedules?.some((v) => v.last?.ok === false) ? <Text span fz={12} c="blocked">failing</Text>
+              : o?.schedules?.length ? <Text span fz={12} c="dimmed">{o.schedules.length}</Text> : null}>
+            Schedules…
           </Menu.Item>
           <Menu.Item id="hm-settings" {...item} onClick={() => openHomeSettings(name)}>Home settings…</Menu.Item>
           {actions && <>

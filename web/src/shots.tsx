@@ -34,6 +34,7 @@ import { HomePanel } from './ui/HomePanel.tsx';
 import { HomeStatus, homeTopbar, InputBar, NoHomes, StoppedHome, stoppedHomeTopbar } from './ui/Pane.tsx';
 import { HeadlessQuestions, PromptPanel } from './ui/PromptPanel.tsx';
 import { openRules, RulesSheet } from './ui/Rules.tsx';
+import { openSchedules, SchedulesSheet } from './ui/Schedules.tsx';
 import { Settings } from './ui/Settings.tsx';
 import { Sidebar } from './ui/Sidebar.tsx';
 import { Todos } from './ui/Todos.tsx';
@@ -278,6 +279,14 @@ const shots: Shot[] = [
   { name: 'home-env', before: () => openHomeSettings('side'), draw: () => <HomeSettingsSheet />, clip: () => $('.home-sheet [data-env]'),
     act: () => tap('[data-env-var] [data-action=env-replace]', '[data-env-editor]') },
   { name: 'home-add', before: addHome, draw: () => <HomeSettingsSheet />, act: () => shown('.home-sheet [data-home-editor=""]'), clip: () => $('.home-sheet') },
+  // a Home's Schedules sheet (personal: one that ran, one whose check fails, one turned off), a schedule's editor (the
+  // failing one: every, between, days, its check) and a new one's (at a time)
+  { name: 'schedules', sizes: ['phone', 'pc'], before: () => openSchedules('personal'), draw: () => <SchedulesSheet />,
+    act: () => shown('.schedules-sheet [data-schedule]'), clip: () => $('.schedules-sheet') },
+  { name: 'schedule-edit', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet'),
+    act: () => tap('[data-schedule=reviews] [data-action=schedule-open]', '[data-schedule-editor=reviews]') },
+  { name: 'schedule-new', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet'),
+    act: () => tap('.schedules-sheet [data-action=schedule-add]', '.schedules-sheet [data-schedule-editor] [data-field=at]') },
 
   // Settings, a section each: this device's, the connection, the bridge's config.json, sign-out; what config.json has
   // that the bridge hasn't taken up (and its restart); the public URL's field and a launch profile's

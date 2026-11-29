@@ -2596,6 +2596,66 @@ async function s4(c: Ctx) {
   }
 }
 
+/** S5: a Home's schedules, from its ⋮'s Schedules… (wc-o2's, which never runs): + Add a schedule, a time and an
+ *  instruction, Add writes it into its entry's `schedules`; Run now is off (its Home isn't running); the list's switch
+ *  turns it off in the file; Delete… takes it out. The file is put back as it was. */
+async function s5(c: Ctx) {
+  const { pg } = c;
+  if (!c.preview) throw env('no preview record: S5 saves into the preview\'s config.json');
+  const file = path.join(previewDir(c.preview.port), 'config', 'config.json');
+  const before = fs.readFileSync(file, 'utf8');
+  const mine = (): any[] | undefined => JSON.parse(fs.readFileSync(file, 'utf8')).orchestrators.find((o: any) => o.name === 'wc-o2')?.schedules;
+  const prompt = `wc-s5 ${Date.now() % 100000}: say hello`;
+  const sheet = `document.querySelector('.schedules-sheet')`;
+  const ed = `${sheet}?.querySelector('[data-schedule-editor]')`;
+  const set = (el: string, text: string, proto = 'HTMLInputElement') => pg.ev(`(() => { const i = ${el};
+    Object.getOwnPropertyDescriptor(${proto}.prototype, 'value').set.call(i, ${js(text)}); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
+  const t = Date.now();
+  try {
+    await pg.goto(BASE);
+    for (let i = 0; i < 3; i++) { // its ⋮, until its menu is open (as S3)
+      await pg.tapEl(`document.getElementById('btn-home-menu')`);
+      if (!(await pg.until(`!!document.getElementById('hm-schedules')`, 1500)).timeout) break;
+    }
+    await pg.tapEl(`document.getElementById('hm-schedules')`);
+    const listed = await pg.until(`!!${sheet}?.querySelector('[data-action=schedule-add]') && !${sheet}.querySelector('[data-action=schedule-add]').disabled`, 3000);
+    await pg.tapEl(`${sheet}.querySelector('[data-action=schedule-add]')`);
+    await pg.until(`!!${ed}?.querySelector('[data-field=at]')`, 3000);
+    await set(`${ed}.querySelector('[data-field=at]')`, '07:30');
+    await set(`${ed}.querySelector('[data-field=prompt]')`, prompt, 'HTMLTextAreaElement');
+    await pg.ev(`${ed}.querySelector('[data-action=schedule-save]').scrollIntoView({ block: 'center' })`);
+    await pg.tapEl(`${ed}.querySelector('[data-action=schedule-save]')`);
+    const added = await waitFn(() => { const s = mine()?.[0]; return s?.at === '07:30' && s.prompt === prompt && !('enabled' in s); }, 3000, 100);
+    const id = mine()?.[0]?.id ?? '';
+    // read again: an existing one now, saved; Run now off while its Home doesn't run
+    const told = await pg.until(`!!${ed}?.querySelector('[data-field=saved]') && ${ed}.querySelector('[data-action=schedule-run]')?.disabled === true
+      && ${ed}.querySelector('[data-field=run-why]')?.textContent === 'Its Home isn’t running'`, 5000);
+    await pg.tapEl(`${ed}.querySelector('[data-action=schedule-back]')`);
+    const row = `${sheet}?.querySelector('[data-schedule="${id}"]')`;
+    const shown = await pg.until(`${row}?.querySelector('[data-field=when]')?.textContent === '07:30 · every day' && ${row}.querySelector('input[type=checkbox]').checked`, 3000);
+    await pg.tapEl(`${row}.querySelector('input[type=checkbox]')`);
+    const off = await waitFn(() => mine()?.[0]?.enabled === false, 3000, 100);
+    const offShown = await pg.until(`${row}?.querySelector('[data-field=status]')?.textContent === 'Off' && !${row}.querySelector('input[type=checkbox]').disabled`, 3000);
+    await pg.tapEl(`${row}.querySelector('[data-action=schedule-open]')`);
+    await pg.until(`!!${ed}?.querySelector('[data-action=schedule-delete]')`, 3000);
+    await pg.ev(`${ed}.querySelector('[data-action=schedule-delete]').scrollIntoView({ block: 'center' })`);
+    await pg.tapEl(`${ed}.querySelector('[data-action=schedule-delete]')`);
+    await pg.until(`!!document.getElementById('cf-ok')`, 3000);
+    await pg.tapEl(`document.getElementById('cf-ok')`);
+    const gone = await waitFn(() => !mine()?.length, 3000, 100);
+    const empty = await pg.until(`!!${sheet}?.querySelector('[data-field=none]')`, 3000);
+    const patches = pg.reqs.filter((q) => q.t >= t && q.method === 'PATCH' && new URL(q.url).pathname === '/api/config').length;
+    result(c, !listed.timeout && !added.timeout && !told.timeout && !shown.timeout && !off.timeout && !offShown.timeout && !gone.timeout && !empty.timeout && patches === 3, 'S5',
+      `listed=${ms(listed)},added=${ms(added)},told=${ms(told)},shown=${ms(shown)},off=${ms(off)},offShown=${ms(offShown)},gone=${ms(gone)},empty=${ms(empty)},patches=${patches}`,
+      "wc-o2's ⋮ > Schedules… lists its schedules within 3s; + Add a schedule > 07:30 and an instruction > Add writes it into its entry within 3s, and the sheet says it was saved, " +
+        "Run now off (its Home isn't running) within 5s; the list shows it (07:30 · every day, on) within 3s; its switch writes enabled: false within 3s and the row says Off; " +
+        'Delete… > Delete takes it out of the file within 3s and the list is empty; 3 PATCH /api/config');
+  } finally {
+    await pg.ev(`document.getElementById('cf-cancel')?.click(); document.getElementById('btn-schedules-close')?.click()`);
+    fs.writeFileSync(file, before);
+  }
+}
+
 /** H-T2: the real wc-h2 (haiku, no yoicks tools): a reply, a question answered, ■, a message sent while it works, Clear. */
 async function ht2(c: Ctx) {
   const { pg } = c;
@@ -2875,6 +2935,7 @@ const ITEMS: Item[] = [
   { id: 'S2', tier: 1, needs: ['hl'], run: s2 }, // after H7: it restarts the preview too, twice
   { id: 'S3', tier: 1, run: s3 },
   { id: 'S4', tier: 1, run: s4 },
+  { id: 'S5', tier: 1, run: s5 },
   ...['P2.old', 'P2.upgrade', 'P2.downgrade'].map((id): Item => ({ id, tier: 1, manual: true, run: (c) => p2Round(c, id) })),
   { id: 'P4-T2', tier: 2, needs: ['claude'], run: p4t2 },
   { id: 'P17-T2', tier: 2, needs: ['claude'], run: p17t2 },

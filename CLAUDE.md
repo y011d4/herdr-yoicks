@@ -107,7 +107,10 @@ All in `internal/bridge/` (one package):
   6 wake-ups an hour per Home on their own (Run now isn't held); past 20 new lines, the rest come at the next run. Records in `<state>/schedules/<home>.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
   `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {home, list}}`
   (`SchedulesEdit.apply`: by id, keys it doesn't know kept; the PC is told which got a new command), and
-  `POST /api/orchestrators/:name/schedules/:id/run`, Run now (while the Home runs; it answers with the result).
+  `POST /api/orchestrators/:name/schedules/:id/run`, Run now (while the Home runs; it answers with the result). The app's
+  sheet is `ui/Schedules.tsx` (a Home's ⋮ → Schedules…, over the pure `schedules.ts`; a sheet as Home settings', `historySheet`):
+  the list (when, what it did last, a switch saved at once) and one schedule's editor (uncontrolled text inputs; a 400
+  under the field it names, `fieldError`; Run now only as saved), each save the Home's whole list over the rev it was read at.
 - `savefile.go` / `rules.go` — the files the web UI edits. `savefile.go` is the save every one of them goes through
   (`saveText`): the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
   SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (0600, named
@@ -299,7 +302,7 @@ All in `internal/bridge/` (one package):
   an edge with more past it, `data-fade`); then a
   status bar of one row (wrapping only where it must): "Needs you · n" (that count, orange; `To-do · n`, dim, while only items
   due later wait; none at all otherwise: `NeedsButton`), the counts of its account's agents (`homeSummary`; no orchestrators),
-  and at the right its usage and model and its ⋮ (`HomeMenu`: Rules… and Home settings…, a stopped Home's too, and while it
+  and at the right its usage and model and its ⋮ (`HomeMenu`: Rules…, Schedules… and Home settings…, a stopped Home's too, and while it
   runs Compact, Clear, Stop; ■ stays on the "doing now" line; those three are `HomeTools`). Rules… opens `ui/Rules.tsx`'s sheet
   (`openRules`; Mantine's Modal as Settings', drawn beside `Modals`, on a history entry of its own at the same URL, so Back
   closes it and no route changes): two tabs, one per file its CLAUDE.md loads, with a line under them on how the two
@@ -883,6 +886,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
     puts the file back.
   - `S4` is one more Home from a phone: `+` after the switcher's Homes opens the Add a Home sheet (nothing is saved), and
     `wc-o2`'s Home, which never runs, says what a Home is.
+  - `S5` adds a schedule to `wc-o2` from its ⋮'s Schedules… (Run now off: it never runs), turns it off with its switch and
+    deletes it, checking the file at each step; it puts the file back.
   - `S2` edits the preview's own config.json (a Home's label), has Settings restart the bridge and checks it came back
     as the same pid on the new config, then puts the file back with one more restart: after H7, as both restart the preview.
   - The headless Home: Tier 1's H1–H13 drive `wc-h1` on the fake claude (`--fake-claude`, needed for
