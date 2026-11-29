@@ -33,7 +33,6 @@ describe('the Go bridge contract fixtures', () => {
     assert.deepEqual(cards.map((c) => c.pane.paneId).sort(), ['p1', 'p3', 'p4', 'p6', 'p7']);
     const p3 = cards.find((c) => c.pane.paneId === 'p3')!;
     assert.equal(p3.branch, null); // a detached linked worktree
-    assert.equal(p3.isWorktree, true);
     assert.equal(p3.pane.agent?.completionSeq, 4);
     assert.deepEqual(state.orchestrators.map((o) => [o.paneId, o.agents]), [['hl:personal', ['p1', 'p3', 'p4']], [null, []]]);
   });

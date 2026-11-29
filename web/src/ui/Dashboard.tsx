@@ -97,7 +97,7 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
 /** An agent in a Home's agents popover (ui/Pane.tsx's AgentsButton), a PC's Home panel (ui/HomePanel.tsx) and the PC
  *  rail's Other (ui/Sidebar.tsx): the name, then at the line's right end how long ago its status changed and the status;
  *  under it its purpose (two lines at most, all of it on hover), then one dim line: the location and branch (cut short
- *  first), the kind (its model, when known) and, in a linked worktree, the `worktree` chip, as a card's; at its end ⋮ (MoreMark). The row is one
+ *  first), the kind (its model, when known), as a card's; at its end ⋮ (MoreMark). The row is one
  *  target, as a to-do item is: a click, a tap or Enter/Space anywhere on it opens its menu: on a PC Open in herdr (herdr's
  *  pane.focus: the PC's herdr switches to it) first, then Show here, its drawer in this app (the PC's terminal may be out of
  *  sight, or another machine's), on a phone Open, the drawer; on a running Home's rows Ask the orchestrator (`ask`: its
@@ -118,8 +118,7 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
           // spans (a row holds no <p>), each a line of its own; the purpose wraps, under the row's noWrap
           description={<>{purpose ? <Text span className="card-purpose my-0.5 whitespace-normal text-(--color-text)" fz={13} lh={1.3} lineClamp={2} title={purpose}>{purpose}</Text> : null}
             <span className="flex min-w-0 items-center gap-2"><CardWhere card={card} />
-              <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag>
-              {card.isWorktree ? <Tag c="working">worktree</Tag> : null}</span></>}
+              <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag></span></>}
           rightSection={<MoreMark />} />
       </Menu.Target>
       <Menu.Dropdown data-agent-more={paneId}>
@@ -177,9 +176,9 @@ export function askAbout(home: string, card: DashboardCard): void {
   setQuote(draftKey('', home), agentQuote({ name: cardTitle(card), purpose, paneId: pane.paneId, status: shownStatus(pane, store.seenDone) || 'unknown' }));
 }
 
-// a card's small label: the agent kind (its model, when known: Claude Code's id on hover), or (blue) worktree
-const Tag = ({ c = 'dimmed', title, children }: { c?: string; title?: string; children: string }) => (
-  <Badge size="sm" radius="xl" bg="dark.6" c={c} fw={600} tt="none" className="shrink-0" title={title}>{children}</Badge>
+// a card's small label: the agent kind (its model, when known: Claude Code's id on hover)
+const Tag = ({ title, children }: { title?: string; children: string }) => (
+  <Badge size="sm" radius="xl" bg="dark.6" c="dimmed" fw={600} tt="none" className="shrink-0" title={title}>{children}</Badge>
 );
 
 /** ⚙, Settings: at a topbar's right on a phone; on a PC at the sidebar's top (`sidebar`), none in the topbar. The sidebar's

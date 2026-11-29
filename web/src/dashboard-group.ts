@@ -12,7 +12,6 @@ export interface DashboardCard {
   pane: PaneNode;
   workspaceLabel: string;
   branch: string | null;
-  isWorktree: boolean;
   tabLabel: string;
   /** 1-based position among the tab's agent panes, to tell split-pane cards apart */
   tabAgentIndex: number;
@@ -28,14 +27,12 @@ export function dashboardCards(workspaces: WorkspaceNode[], scope: string[] | nu
   purposes: Record<string, string> = {}, models: Record<string, string> = {}): DashboardCard[] {
   const cards = workspaces.flatMap((ws) => {
     const branch = ws.worktree?.branch || null;
-    const isWorktree = ws.worktree?.isLinkedWorktree ?? false;
     return (ws.tabs ?? []).flatMap((t) => {
       const agentPanes = (t.panes ?? []).filter((p) => p.agent);
       return agentPanes.map((pane, i) => ({
         pane,
         workspaceLabel: ws.label || ws.workspaceId,
         branch,
-        isWorktree,
         tabLabel: t.label,
         tabAgentIndex: i + 1,
         tabAgentCount: agentPanes.length,

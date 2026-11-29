@@ -29,8 +29,7 @@ phone or a PC's browser:
 - Dashboard of all agents across all workspaces with live status
   (idle / working / **blocked** / done), blocked agents sorted to the top;
   a done agent you open on the phone reads as idle there (herdr's own state is left as is);
-  each card shows its git branch, and a linked worktree's agents appear inside their
-  main checkout, chipped as a worktree
+  each card shows its git branch
 - Rename, clear, and stop agents from the phone: each pane's **⋮** menu renames, clears
   (fresh session), or stops it (an orchestrator's Home has **Rules…** (its own rules, `local.md`, in an editor), **Home settings…** (its label, its account, its place among the Homes), **Compact**, **Clear** and **Stop**,
   in the **⋮** on its status bar, on a PC in its top bar). A tap or a click anywhere on an agent's row

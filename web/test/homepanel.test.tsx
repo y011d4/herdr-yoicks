@@ -182,15 +182,15 @@ describe('HomePanel', () => {
     }
   });
 
-  it("a row's dim line ends with its agent's kind (its model, when known) and, in a linked worktree, the worktree chip, as a card's", async () => {
+  it("a row's dim line ends with its agent's kind (its model, when known), as a card's, and nothing else, a linked worktree's too", async () => {
     const s = fresh();
     s.orchestrators[1].agents = s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes.filter((x) => x.agent).map((x) => x.paneId)));
     await show('work', s); // every agent: its account's
     const want = s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes.filter((x) => x.agent)
-      .map((x) => [x.paneId, s.models[x.paneId] ? modelLabel(s.models[x.paneId]!) : x.agent!.name, w.worktree?.isLinkedWorktree ? 'worktree' : ''].join(' ').trim()))).sort();
+      .map((x) => [x.paneId, s.models[x.paneId] ? modelLabel(s.models[x.paneId]!) : x.agent!.name].join(' ')))).sort();
     const got = [...c.querySelectorAll<HTMLElement>('.agent-row')].map((r) =>
       [r.dataset.paneId, ...[...r.querySelectorAll('.mantine-Badge-root')].map((b) => b.textContent).filter((t) => !/^(working|done|idle|blocked|unknown)$/i.test(t!))].join(' ')).sort();
     assert.deepEqual(got, want);
-    assert.ok(want.some((w) => w.endsWith(' worktree')) && want.some((w) => !w.endsWith(' worktree')), 'the recorded State has both');
+    assert.ok(s.workspaces.some((w) => w.worktree?.isLinkedWorktree), 'the recorded State has a linked worktree');
   });
 });

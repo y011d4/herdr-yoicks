@@ -57,7 +57,6 @@ describe('dashboardCards', () => {
     const wt: WorktreeInfo = { repoKey: 'k', repoName: 'repo', repoRoot: '/r', checkoutPath: '/r/w', isLinkedWorktree: true, branch: 'feat/x' };
     const [card] = dashboardCards([wsNode('W', [agentPane('w1', 1)], wt)]);
     assert.equal(card.branch, 'feat/x');
-    assert.equal(card.isWorktree, true);
   });
 });
 
