@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { askAnswer, renderMarkdown, conversationItems, splitPosts, latestActivity, parseQuote, quoteLine, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, renderMarkdown, conversationItems, splitPosts, latestActivity, parseQuote, quoteLine, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { createElement } from 'react';
 import { createChatLog, Notice } from '../src/ui/ChatLog.tsx';
 import { chatDom, drawn } from './render.ts';
@@ -261,6 +261,83 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
     assert.equal(user('why "[Request interrupted by user]"?').querySelector('.chat-user')!.textContent, 'why "[Request interrupted by user]"?');
     const captioned = chatDom([{ kind: 'user', text: '[Request interrupted by user]', images: ['data:image/png;base64,AA=='], sidechain: false, ts: null }]);
     assert.ok(captioned.querySelector('[data-interrupted]') === null && captioned.querySelector('.chat-images img') !== null, 'the image shows');
+  });
+
+  describe('what an interrupt cut short (cuts)', () => {
+    const STOP = '[Request interrupted by user]';
+    const user = (text: string, images?: string[]): TimelineItem => ({ kind: 'user', text, ...(images ? { images } : {}), sidechain: false, ts: null });
+    const said = (text: string, sidechain = false): TimelineItem => ({ kind: 'assistant', text, sidechain, ts: null });
+    const call = (id: string, name: string, summary = ''): TimelineItem => ({ kind: 'tool_use', id, name, summary, todos: null, ask: null, sidechain: false, ts: null });
+    const result = (forId: string, text: string): TimelineItem => ({ kind: 'tool_result', forId, text, truncated: false, isError: false, sidechain: false, ts: null });
+    /** each item's mark, '-' for none */
+    const marks = (items: TimelineItem[]): string => { const c = cuts(items); return items.map((_, i) => c.get(i) ?? '-').join(' '); };
+
+    it("marks the user's message before it, and its own line as said by that message", () => {
+      assert.equal(marks([user('old'), said('done'), user('merge #19'), user(STOP), user('merge #109')]), '- - sent mark -');
+      assert.equal(marks([user('', ['data:image/png;base64,AA==']), user(STOP)]), 'sent mark', 'an image alone');
+      assert.equal(marks([user('[yoicks] w-a: working → done\n\nand look'), user(STOP)]), 'sent mark', 'its own words after a notice');
+    });
+
+    it('marks the last thing said in reply, not what was said before it in that turn', () => {
+      assert.equal(marks([user('go'), said('first'), said('then this'), user(STOP)]), 'sent - reply mark');
+      assert.equal(marks([user('go'), said('a subagent', true), user(STOP)]), 'sent - -', "a subagent's words aren't the reply (a pane's chat: the line stays under them)");
+    });
+
+    it('keeps its own line where the item over it carries no mark: tools between, or nothing of the user', () => {
+      assert.equal(marks([user('go'), said('on it'), call('t1', 'Bash'), result('t1', 'ok'), user(STOP)]), 'sent reply - - -');
+      assert.equal(marks([user(STOP)]), '-');
+      assert.equal(marks([user('go'), user(STOP), user(STOP)]), 'sent mark -', 'a second interrupt has nothing left to mark');
+    });
+
+    it('a turn a [yoicks] line began has no message of the user: only its reply, and nothing of the turn before', () => {
+      assert.equal(marks([user('old'), said('done'), user('[yoicks] w-a: working → done'), said('it is done, so'), user(STOP)]), '- - - reply mark');
+      assert.equal(marks([user('old'), said('done'), user('[yoicks] w-a: working → done'), user(STOP)]), '- - - -');
+    });
+
+    it('a message written into the turn is the one interrupted, not the one that began it', () => {
+      assert.equal(marks([user('go'), said('on it'), user('no, wait'), said('ok'), user(STOP)]), '- - sent reply mark');
+    });
+
+    it("goes past a line made from a tool's result (a worker's start, an answer) to the message that began the turn", () => {
+      const calls = new Map();
+      const shown = conversationItems([user('start one'), call('a1', 'mcp__yoicks__agent_start', 'w-a'), result('a1', 'started w-a (pane p1)'), user(STOP)], calls);
+      assert.deepEqual(shown.map((i) => (i as { text: string }).text), ['start one', '[yoicks] started w-a (pane p1)', STOP]);
+      assert.equal(marks(shown), 'sent - -', 'the notice is no turn of its own; the line stays under it');
+      // the same words as a real turn (a wake-up) end the search
+      assert.equal(marks([user('start one'), user('[yoicks] started w-a (pane p1)'), user(STOP)]), '- - -');
+    });
+
+    it('a Home draws the message dimmed with Interrupted and its time under it, the reply Cut off, and no line', () => {
+      const at = (d: string): number => new Date(d).getTime();
+      const d = chatDom([{ ...user('merge #19'), ts: at('2026-11-28T10:00:00') }, { ...said('There is no'), ts: at('2026-11-28T10:01:00') }, user(STOP)], true, at('2026-11-28T00:00:00'));
+      const foot = (sel: string): HTMLElement => d.querySelector<HTMLElement>(`${sel} [data-cut]`)!;
+      assert.deepEqual([foot('.chat-user').dataset.cut, foot('.chat-user').textContent, foot('.chat-user').dataset.time], ['sent', 'Interrupted', '10:00']);
+      assert.deepEqual([foot('.chat-assistant').dataset.cut, foot('.chat-assistant').textContent, foot('.chat-assistant').dataset.time], ['reply', 'Cut off', '10:01']);
+      assert.ok(d.querySelector('.chat-user .chat-bubble')!.classList.contains('opacity-55') && d.querySelector('.chat-assistant .mantine-Paper-root')!.classList.contains('opacity-55'), 'dimmed');
+      assert.deepEqual([...d.querySelectorAll<HTMLElement>('[data-time]')].map((e) => e.dataset.time), ['10:00', '10:01'], 'each time once, in its mark');
+      assert.ok(d.querySelector('[data-interrupted]') === null, 'no line: the messages say it');
+      assert.equal(d.querySelector('.chat-user .chat-md')!.textContent, 'merge #19', 'its words as they were');
+    });
+
+    it("a message with images has the mark under them; a pane's chat marks the same, without times", () => {
+      const withImage = chatDom([user('look', ['data:image/png;base64,AA==']), user(STOP)], true);
+      assert.ok(withImage.querySelector('.chat-images [data-cut="sent"]') !== null && withImage.querySelectorAll('[data-cut]').length === 1);
+      assert.ok(withImage.querySelector('.chat-image-open')!.classList.contains('opacity-55'));
+      const pane = chatDom([user('go'), said('on it'), user(STOP)]);
+      assert.deepEqual([...pane.querySelectorAll<HTMLElement>('[data-cut]')].map((e) => `${e.dataset.cut} ${e.textContent} ${e.dataset.time ?? 'no time'}`),
+        ['sent Interrupted no time', 'reply Cut off no time']);
+      assert.ok(pane.querySelector('.chat-assistant > .chat-md')!.classList.contains('opacity-55'));
+    });
+
+    it('an interrupt arriving later marks the messages already drawn', () => {
+      const el = document.createElement('div');
+      const log = createChatLog(el, { home: true });
+      log.reset([user('merge #19'), said('There is no')]);
+      assert.ok(el.querySelector('[data-cut]') === null);
+      log.append([user(STOP)]);
+      assert.deepEqual([...el.querySelectorAll<HTMLElement>('[data-cut]')].map((e) => e.dataset.cut), ['sent', 'reply']);
+      log.destroy();
+    });
   });
 
   it("makes a worker's name in a notice a button that opens it (data-agent); the rest stays text, escaped", () => {

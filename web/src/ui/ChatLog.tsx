@@ -9,9 +9,10 @@
  * text. The class names the tests and e2e read (chat-item, chat-user, chat-assistant,
  * chat-result…) stay on their elements. On a Home (createChatLog's `reply`) a message can be replied to
  * (Repliable): its quote goes into the composer, and a reply shows what it quotes on top (QuoteRef), and
- * each message shows when it was sent (its transcript line's time: chatTime).
+ * each message shows when it was sent (its transcript line's time: chatTime). A message an interrupt cut short says so on
+ * itself (transcript.ts's cuts): the user's is dimmed and marked Interrupted, the last words of the reply to it Cut off.
  */
-import { ActionIcon, Anchor, Box, Code, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
+import { ActionIcon, Anchor, Badge, Box, Code, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
 import { cloneElement, createContext, memo, useContext, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from 'react';
 import { flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -20,7 +21,7 @@ import { openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { theme } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { inlineMarkdown, INTERRUPTED, parseQuote, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
+import { cuts, inlineMarkdown, isInterrupt, parseQuote, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
 import { previewImage } from './Modals.tsx';
 
 export interface ChatLog {
@@ -61,7 +62,8 @@ export function createChatLog(el: HTMLElement, { home = false, reply }: { home?:
 function Items({ items, home }: { items: TimelineItem[]; home: boolean }) {
   if (!items.length) return <Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>;
   const today = new Date().setHours(0, 0, 0, 0); // a new day draws the times again (a memo'd item keeps its own)
-  return <>{items.map((it, i) => <ChatItem key={i} item={it} home={home} today={today} />)}</>; // appended only: a position is an item
+  const cut = cuts(items); // an interrupt appended later marks items before it: those are drawn again
+  return <>{items.map((it, i) => <ChatItem key={i} item={it} home={home} today={today} cut={cut.get(i)} />)}</>; // appended only: a position is an item
 }
 
 /** When a message was sent, in local time (the day too when not `today`'s): "18:00", "yesterday 09:05", "11/30 09:00". */
@@ -77,6 +79,19 @@ const Markdown = ({ className = '', text }: { className?: string; text: string }
   <Typography className={`chat-md wrap-anywhere ${className}`} dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />
 );
 
+// a message an interrupt cut short: dimmed, and under it what happened to it (CutFoot)
+const CUT = 'opacity-55';
+
+/** Under a message an interrupt cut short: its mark (`cut`: the user's Interrupted, at the right as their bubbles
+ *  are, or the reply's Cut off), then on a Home its time, which the message itself then leaves to it. */
+function CutFoot({ cut, time }: { cut: 'sent' | 'reply'; time?: string }) {
+  return (
+    <Group className={`mt-1 basis-full select-none ${time ? TIME : ''}`} gap={6} justify={cut === 'sent' ? 'flex-end' : 'flex-start'} data-cut={cut} data-time={time}>
+      <Badge size="xs" variant="outline" color="gray" radius="sm">{cut === 'sent' ? 'Interrupted' : 'Cut off'}</Badge>
+    </Group>
+  );
+}
+
 // a subagent's turn: dimmed, a dashed rule on its left, its tag on top
 const SIDECHAIN = 'chat-sidechain border-l-2 border-(--color-border) pl-2 opacity-85 [--tw-border-style:dashed]'; // the left edge only: no preflight, so border-dashed would dash every side
 const SubTag = () => <Text span className="chat-sub-tag" display="inline-block" fz={10} c="dimmed" tt="uppercase" lts="0.04em" mb={3}>subagent</Text>;
@@ -88,45 +103,50 @@ const Card = ({ className, edge, children }: { className: string; edge: string; 
 const ToolName = ({ children }: { children: string }) => <Text span className="chat-tool-name" ff="monospace" fz={12} fw={650} c="working">{children}</Text>;
 
 /** One item: a user turn (its notices, its bubble, its images; Claude Code's own where a turn was interrupted: a dim
- *  "interrupted"), the assistant's words (on a Home, a
+ *  "interrupted", unless the message over it says so; `cut`: what an interrupt did to this item), the assistant's words (on a Home, a
  *  bubble too), a thinking block, a tool call (a question, a to-do list) or its result. */
-export const ChatItem = memo(function ChatItem({ item, home = false, today }: { item: TimelineItem; home?: boolean; today: number }) {
+export const ChatItem = memo(function ChatItem({ item, home = false, today, cut }: { item: TimelineItem; home?: boolean; today: number; cut?: Cut }) {
   const sub = item.sidechain ? SIDECHAIN : ''; // after a space: Tailwind never finds a class written right before ${…}
   const tag = item.sidechain ? <SubTag /> : null;
   const time = home && item.ts !== null ? chatTime(item.ts, today) : undefined;
   switch (item.kind) {
     case 'user': {
+      // interrupted: dimmed, its mark and its time under its last part (its images, else its words)
+      const sent = cut === 'sent';
+      const foot = sent ? <CutFoot cut="sent" time={time} /> : null;
       // the images sent with it: under its words, or alone (the bridge sends only data: URLs)
       const images = item.images?.length ? (
-        <Group className={`chat-item chat-user chat-images max-w-[88%] self-end ${sub} ${time ? `${TIME} after:basis-full after:text-right` : ''}`}
-          gap={6} justify="flex-end" data-time={time}>
+        <Group className={`chat-item chat-user chat-images max-w-[88%] self-end ${sub} ${time && !sent ? `${TIME} after:basis-full after:text-right` : ''}`}
+          gap={6} justify="flex-end" data-time={sent ? undefined : time}>
           {item.images.map((src, i) => (
-            <UnstyledButton key={i} className="chat-image-open max-w-full" aria-label="View image" onClick={() => previewImage(src, 'image')}>
+            <UnstyledButton key={i} className={`chat-image-open max-w-full ${sent ? CUT : ''}`} aria-label="View image" onClick={() => previewImage(src, 'image')}>
               <Image className="chat-image" src={src} alt="image" mah={160} maw="100%" w="auto" fit="contain" radius={10} />
             </UnstyledButton>
           ))}
+          {foot}
         </Group>
       ) : null;
       if (images && !item.text.trim()) return images;
       const { text } = item;
-      // where a turn was interrupted: a dim line, as the bridge's notices are
-      if (!images && INTERRUPTED.test(text.trim())) {
-        return (
+      // where a turn was interrupted: a dim line, as the bridge's notices are; none under a message that says so itself
+      if (isInterrupt(item)) {
+        return cut === 'mark' ? null : (
           <Text component="div" className={`chat-item self-center ${sub} ${time ? `${TIME} after:ml-1.5` : ''}`} fz={12} c="dimmed" ta="center"
             data-interrupted="" data-time={time}>interrupted</Text>
         );
       }
-      const own = images ? undefined : time; // the user's turn: its time under its images, else under its words
+      const own = images || sent ? undefined : time; // the user's turn: its time under its images, else under its words
       const bubble = (t: string): ReactNode => {
         const q = parseQuote(t); // a reply: what it quotes on top, then its words
         const words = q ? q.body : t;
         return (
           <Repliable className={`chat-item chat-user max-w-[88%] self-end ${sub} ${own ? `${TIME_UNDER} after:text-right` : ''}`} of="me" text={words} time={own}>
             {tag}
-            <Paper className="chat-bubble rounded-[14px_14px_4px_14px]" bg="accent" c="white" px={12} py={8}>
+            <Paper className={`chat-bubble rounded-[14px_14px_4px_14px] ${sent ? CUT : ''}`} bg="accent" c="white" px={12} py={8}>
               {q && <QuoteRef q={q} />}
               {words ? <Markdown text={words} /> : null}
             </Paper>
+            {images ? null : foot}
           </Repliable>
         );
       };
@@ -141,14 +161,19 @@ export const ChatItem = memo(function ChatItem({ item, home = false, today }: { 
       ));
       return <>{notices(before)}{body ? bubble(body) : null}{notices(after)}{images}</>;
     }
-    case 'assistant':
+    case 'assistant': {
+      // the last it said before an interrupt: dimmed, Cut off (and its time) under it
+      const cutOff = cut === 'reply';
+      const foot = cutOff ? <CutFoot cut="reply" time={time} /> : null;
       // a Home's replies are left bubbles, opposite the user's
       return home ? (
-        <Repliable className={`chat-item chat-assistant max-w-[92%] self-start ${sub} ${time ? TIME_UNDER : ''}`} of="you" text={item.text} time={time}>
+        <Repliable className={`chat-item chat-assistant max-w-[92%] self-start ${sub} ${time && !cutOff ? TIME_UNDER : ''}`} of="you" text={item.text} time={cutOff ? undefined : time}>
           {tag}
-          <Paper className="rounded-[14px_14px_14px_4px]" withBorder bg="dark.7" px={12} py={8}><Markdown text={item.text} /></Paper>
+          <Paper className={`rounded-[14px_14px_14px_4px] ${cutOff ? CUT : ''}`} withBorder bg="dark.7" px={12} py={8}><Markdown text={item.text} /></Paper>
+          {foot}
         </Repliable>
-      ) : <div className={`chat-item chat-assistant self-stretch ${sub}`}>{tag}<Markdown text={item.text} /></div>;
+      ) : <div className={`chat-item chat-assistant self-stretch ${sub}`}>{tag}<Markdown className={cutOff ? CUT : ''} text={item.text} />{foot}</div>;
+    }
     case 'thinking':
       return (
         <div className={`chat-item chat-thinking-wrap ${sub}`}>

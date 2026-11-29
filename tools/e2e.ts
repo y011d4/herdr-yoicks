@@ -2029,11 +2029,11 @@ async function h12(c: Ctx) {
     "'ask …', then Answer later: within 5s the panel is a 'Later: Which fruit?' line, the composer unlocked and the fake's tool_result says deferred; the chat says '[yoicks] Answer later' after the question within 8s; a message from the composer is echoed within 8s; the line's tap opens apple/cherry within 3s, and cherry reaches the transcript as '> Question: Which fruit?' with cherry under it within 5s; the line goes");
 }
 
-/** H4: ■ while it works ends the turn within 2s, and the message that began it is back in the composer. */
+/** H4: ■ while it works ends the turn within 2s; the message that began it is back in the composer, and marked Interrupted in the chat. */
 async function h4(c: Ctx) {
   const { pg } = c;
   await hlHome(c, 'wc-h1');
-  const marks = `document.querySelectorAll('#chat-log [data-interrupted]').length`;
+  const marks = `document.querySelectorAll('#chat-log .chat-user [data-cut="sent"]').length`;
   const n0 = await pg.ev(marks);
   await compose(c, 'slow 30');
   const btn = await pg.until(`!!document.getElementById('btn-home-interrupt')`, 5000);
@@ -2042,11 +2042,12 @@ async function h4(c: Ctx) {
   const out = await waitFn(async () => (await hlStatus(c, 'wc-h1')) !== 'working', 2000, 50);
   const left = Date.now() - t0;
   const back = await pg.until(`document.getElementById('pane-input').value === 'slow 30'`, 2000);
-  const mark = await pg.until(`${marks} === ${n0 + 1} && document.querySelector('#chat-log').lastElementChild.matches('[data-interrupted]')`, 3000);
+  const last = `document.querySelector('#chat-log').lastElementChild`; // its bubble: the interrupt's own line isn't drawn under a message that says so
+  const mark = await pg.until(`${marks} === ${n0 + 1} && ${last}.matches('.chat-user') && ${last}.querySelector('.chat-md').textContent === 'slow 30' && ${last}.querySelector('[data-cut]')?.textContent === 'Interrupted'`, 3000);
   await pg.ev(`(() => { const t = document.getElementById('pane-input'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   result(c, !btn.timeout && !sent.timeout && !out.timeout && !back.timeout && !mark.timeout, 'H4',
     `button=${ms(btn)},sent=${ms(sent)},left=${out.timeout ? 'timeout' : `${left}ms`},back=${ms(back)},mark=${ms(mark)}`,
-    "'slow 30': ■ on the doing-now line; its tap leaves working within 2s (/api/state); then 'slow 30' is back in the composer within 2s more, and then the chat ends with a new 'interrupted' line within 3s more");
+    "'slow 30': ■ on the doing-now line; its tap leaves working within 2s (/api/state); then 'slow 30' is back in the composer within 2s more, and then the chat ends with that message marked Interrupted within 3s more");
 }
 
 /** H5: messages sent while it works all arrive, in order, each its own user bubble and reply. */

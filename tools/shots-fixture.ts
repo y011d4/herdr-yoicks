@@ -101,7 +101,8 @@ export const transcripts: Record<string, Item[]> = {
     ago(1499, said("I'll look at the open PRs first, then start **flaky-test** in `herdr-yoicks`.")),
     ago(1498, user('[yoicks] started flaky-test (pane p2): the first task was sent')),
     ago(12, said(PRS_OPEN)),
-    ago(7, user(TYPO)), // sent with a typo and interrupted (■), then sent again, right
+    ago(7, user(TYPO)), // sent with a typo and interrupted (■) as it began to answer, then sent again, right
+    ago(7, said('There is no PR #19 in `herdr-yoicks`. The open ones are')),
     ago(7, user('[Request interrupted by user]')),
     ago(5, user(`${quoteLine('you', PRS_OPEN)}\n\nMerge #109 first.`)),
     ago(2, user('[yoicks] review: working → blocked')),
@@ -189,7 +190,8 @@ export const scenes: Scene[] = [
     { name: 'topbar-home', el: q('#topbar') },
     { name: 'home-status', el: q('#home-status'), sizes: ['phone'] }, // a PC's has none: the topbar is the Home's header
     { name: 'chat-notice', el: q('#chat-log .chat-notice') },
-    { name: 'chat-interrupted', el: q('#chat-log [data-interrupted]') }, // where a turn was interrupted
+    { name: 'chat-interrupted', el: `${q('#chat-log .chat-user [data-cut]')}?.closest('.chat-item')` }, // the message ■ cut short (and gave back)
+    { name: 'chat-cut-off', el: `${q('#chat-log .chat-assistant [data-cut]')}?.closest('.chat-item')` }, // what it had said in reply by then
     { name: 'composer', el: q('.input-bar') },
     { name: 'home-panel', el: q('#home-panel'), sizes: ['pc'] }, // a PC's, beside it: what waits there, its agents
     { name: 'sidebar-home', el: q('.sidebar-home[data-home="personal"]'), sizes: ['pc'] },
