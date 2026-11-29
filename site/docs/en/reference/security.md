@@ -24,13 +24,16 @@
   name). The token is never sent back to the app. What the app can write: an orchestrator's `local.md`, through a
   route that names the orchestrator, never a path; and in `config.json` the Homes (name, label, `CLAUDE_CONFIG_DIR`,
   `CODEX_HOME`, and their other `env` variables: a value is set anew or taken out, and never read back), `pr_watch`,
-  `canary` and `public_url`. Nothing else of the file can be set from it: not the address it listens on, not
-  `notify_url` (where notifications go), not the launch profiles (what an agent is started with). `public_url` is
-  where the connect link sends the token, so a save of it shows on the PC with the new address; any save to
-  `config.json` shows there as a herdr notification naming the keys (and the `env` variables, never a value). An
-  orchestrator's env is checked at each Start as before, and what a Start refuses can't be set from the app either,
-  nor a variable that would make its process load code or send its traffic elsewhere (`PATH`, `LD_*`, `NODE_OPTIONS`,
-  `GIT_*`, a proxy and the like): the file may set those, at the PC, where the change is yours to see.
+  `canary`, `public_url` and the launch profiles. Not the address it listens on (a change could leave the phone
+  outside, with no way back in from it), nor `notify_url`. `public_url` is where the connect link sends the token, so
+  a save of it shows on the PC with the new address; any save to `config.json` shows there as a herdr notification
+  naming the keys (and the `env` variables and launch profiles, by name). An orchestrator's env is checked at each
+  Start as before, and what a Start refuses (the billing variables, `HOME`) can't be set from the app either.
+- The token is the boundary, not what the app's forms allow: whoever has it can already make a Home or a worker
+  run any command, and type into any pane. So the app doesn't refuse what would only matter once the token is out
+  (a launch profile may start any agent with any flags, a Home's `env` may set `PATH` or a proxy); what it keeps is for mistakes:
+  secrets never shown back, a backup of each file it replaces, a save refused when the file changed meanwhile, and a
+  restart that won't lock you out.
 - Anyone with the token can read agent output and type into your panes — treat the
   URL like an SSH key. Rotate by deleting `token` in the state dir and restarting.
   Tokens are 32 hex chars (128-bit); tokens created by older versions were 64 and

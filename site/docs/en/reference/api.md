@@ -39,8 +39,8 @@
   pane (the web's **Open in herdr**, in a pane's ⋮ on a PC's browser only)
 - `POST /api/panes/:paneId/scroll` `{"direction": "up", "steps": 3}` — SGR wheel events for full-screen apps
 - `POST /api/agents` `{"profile": "claude", "cwd": "/path", "name": "review", "task": "…", "workspace": "w7"}`
-  — start a new agent from a named [launch profile](./config) (fixed argv allowlist; a caller
-  never supplies a raw command). Only `profile` is required; returns `{"paneId", "name", "agent"}`
+  — start a new agent from a named [launch profile](./config) (a caller names a profile, never a raw command; the
+  profiles are `config.json`'s, which `PATCH /api/config` can change). Only `profile` is required; returns `{"paneId", "name", "agent"}`
   (plus `"taskDelivered"` when `task` was given — the response then waits, up to 30s, for the agent to
   become ready for it, and up to 8s more for it to start on it: true only once it works on it. One that
   doesn't, its Enter dropped, gets Enter again for up to 20s; still idle, it is false and its input box
@@ -88,21 +88,25 @@
   (`otherEnv` has the names). `problem` says why the file can't be edited from the app (`""`: it can), an
   orchestrator's `problem` what its Start would refuse or what looks wrong.
 - `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
-  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}}]}` — save into `config.json`
+  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}}], "launchProfiles"?: {"<name>": ["<argv>", …] | null}}`
+  — save into `config.json`
   and return `{"ok": true, "rev": "<the new rev>", "restartNeeded": [...]}`. A key left out stays as it is, and no other
-  key can be set (400): not `host`, `port`, `notify_url` or `launch_profiles`. `publicUrl` is an http(s) address with no
+  key can be set (400): not `host`, `port` or `notify_url`. `publicUrl` is an http(s) address with no
   user, `?` or `#` in it (`""`: none). `orchestrators` is every Home, in order: an entry of that name keeps what else it
   has in the file (keys the form doesn't know, the `env` variables not named), a new name is added, one left out is taken
   out of the file (409 `running` while it runs); a path is `""` (unset) or starts with `/` or `~/`. An entry's `env` is
   the changes to its other variables: a value sets or replaces one, `null` takes one out, and one not named stays. A
   value goes in and never comes back (no answer has it); setting a variable a Start would refuse (`ANTHROPIC_*`,
   `CLAUDE_CODE_USE_*`, `AWS_BEARER_TOKEN_BEDROCK`, `HOME`, `XDG_CONFIG_HOME`), one that never reaches the orchestrator
-  (`TERM`, `HERDR_*`) or one that changes what its process loads or runs or where its traffic goes (`PATH`, `LD_*`,
-  `DYLD_*`, `NODE_*`, `GIT_*`, `*_PROXY` and the like: those are the file's to set, at the PC) is a 400, taking one out
-  is not. 400 `invalid_params` names what is wrong (`orchestrators[1].name: …`). Only while the file still has
+  (`TERM`, `HERDR_*`) is a 400, taking one out is not. `launchProfiles` is the changes to `launch_profiles`, by name: an
+  argv sets or replaces one (what else its entry has stays), `null` takes it out of the file (a built-in one is then its
+  own again), and one not named stays. No program is refused: an argv is 1 to 64 arguments on one line each, the first one
+  word (the agent kind herdr starts: `claude`, `codex`…); a name is letters, digits, `.`, `-` and `_` (at most 32). 400 `invalid_params`
+  names what is wrong (`orchestrators[1].name: …`). Only while the file still has
   `baseRev` (409 `conflict` otherwise: read the config again), and never for a file that is a symbolic link or isn't a
   JSON object (409 `not_editable`). What it replaces is kept under `backups/config.json/` in the state dir, the log gets
-  the keys (never a value), and herdr shows a notification naming them on the PC.
+  the keys (and the `env` variables and launch profiles by name, never a value), and herdr shows a notification naming
+  them on the PC.
 - `POST /api/bridge/restart` — the bridge ends as on a stop (its orchestrators stopped, to be resumed) and runs itself
   again in the same process, taking `config.json` up; the answer comes first. 409 `config_unreadable` for a file that
   isn't a JSON object (the bridge would start on its defaults), 409 `listen_changed` when the file changes `host` or

@@ -29,7 +29,7 @@ herdr's plugin commands the state dir is `$HERDR_PLUGIN_STATE_DIR` and the confi
 
 `herdr plugin config-dir y011d4.yoicks` prints the config dir. Restart the bridge after editing
 [`config.json`](./config): Settings in the app says which keys wait for it, and can restart it. The PR
-watch and the periodic check can be changed there too, and a Home's entry in that Home's **⋮** (**Home settings…**), which writes this file. A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
+watch, the periodic check, the public URL and the launch profiles can be changed there too, and a Home's entry in that Home's **⋮** (**Home settings…**), which writes this file. A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
 
 ### The orchestrators' directories {#orchestrator-dirs}
 
@@ -173,7 +173,7 @@ herdr-yoicks/
 | Behavior | Decided by | Where |
 |---|---|---|
 | The tools an orchestrator drives workers with | built in | [the `yoicks` commands](./cli), as tools, plus `todo` |
-| Which programs a worker can be started with | `config.json` | `launch_profiles`, merged over the built-in `claude`, `codex` and `opencode` |
+| Which programs a worker can be started with | `config.json` | `launch_profiles`, merged over the built-in `claude`, `codex` and `opencode`; in the file, or [in the app](./config): Settings → **Launch profiles**. yoicks keeps no list of allowed programs (herdr starts the agent kinds it supports) |
 | Which profile to use when (a cheaper one for lookups, say) | you | `local.md` |
 | Where a new worktree goes | built in | [next to its repository](#repositories) |
 | A worker's Claude account | built in | the orchestrator's; refused where the directory's direnv comes to another account (a directory without `CLAUDE_CONFIG_DIR` counts as the default account), and for a new worktree also where direnv can't tell |

@@ -3,15 +3,16 @@
  *  every device: read from the bridge when the sheet opens, with what it masks; the keys it hasn't taken up yet, and
  *  its restart), sign-out and the app's version and build. A Home's own settings are with that Home, in its ⋮
  *  (ui/HomeSettings.tsx). */
-import { Button, Group, Image, Paper, Switch, Text, TextInput } from '@mantine/core';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { Button, Group, Image, Paper, Switch, Text, Textarea, TextInput } from '@mantine/core';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { clearToken } from '../api.ts';
 import { showToast, STORAGE_NOTIF } from '../notify.ts';
 import { setAppState, store, subscribe } from '../store.ts';
-import type { AppState, ClaudeCheck, ConfigEdit } from '../types.ts';
+import type { AppState, ClaudeCheck, ConfigEdit, ConfigResponse } from '../types.ts';
 import { wsSignOut } from '../ws.ts';
 import { ConfigStale, useConfig } from './Config.tsx';
 import { relativeTime } from './Dashboard.tsx';
+import { confirmModal } from './Modals.tsx';
 
 // The built JS file's content hash (assets/index-<hash>.js), shown here and in the prompt
 // panel, so a stale cached bundle is immediately visible. 'dev' unbuilt.
@@ -72,9 +73,94 @@ function PublicUrl({ value, locked, onSave }: { value: string; locked: boolean; 
   );
 }
 
+type Profile = ConfigResponse['launchProfiles'][number];
+const BUILTIN_PROFILES = ['claude', 'codex', 'opencode']; // agent_lifecycle.go's defaultLaunchProfiles: always there
+const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/; // configedit.go's profileNameRE
+
+/** config.json's launch_profiles, over the built-in three: what a Home's agent_start, `yoicks agent start --profile` and
+ *  Clear start a worker with. No program is refused: the token already reaches a shell. A profile's command is changed
+ *  in a field under its row, one argument per line (no quoting to get wrong), the program first; one the file adds can
+ *  be renamed or taken out, a built-in one changed put back; Add a profile names one more. The bridge takes them up at
+ *  its restart. `onSave`: why it couldn't be saved, or ''. */
+function LaunchProfiles({ profiles, locked, onSave }: { profiles: Profile[]; locked: boolean; onSave: (changes: Record<string, string[] | null>) => Promise<string> }) {
+  const [open, setOpen] = useState<string | null>(null); // the profile on edit ('': one more), or null
+  const [errors, setErrors] = useState<{ name?: string; argv?: string; save?: string }>({});
+  const [busy, setBusy] = useState(false);
+  const name = useRef<HTMLInputElement>(null);
+  const argv = useRef<HTMLTextAreaElement>(null);
+  const send = async (changes: Record<string, string[] | null>): Promise<void> => {
+    setBusy(true);
+    const failed = await onSave(changes);
+    setBusy(false);
+    setErrors({ save: failed });
+    if (!failed) setOpen(null);
+  };
+  const save = (): void => {
+    const n = name.current?.value.trim() ?? open!;
+    const args = argv.current!.value.split('\n').map((a) => a.trim()).filter(Boolean);
+    const found = {
+      name: n === open ? '' : !PROFILE_NAME.test(n) ? 'Letters, digits, ., - and _ (at most 32)' : profiles.some((p) => p.name === n) ? 'There is a profile of that name' : '',
+      argv: !args.length ? 'A command: the program on the first line' : /\s/.test(args[0]) ? 'The program alone on the first line, each argument on a line of its own' : '',
+    };
+    setErrors(found);
+    if (!found.name && !found.argv) void send({ ...(open && n !== open ? { [open]: null } : {}), [n]: args });
+  };
+  const takeOut = async (p: Profile): Promise<void> => {
+    const builtin = BUILTIN_PROFILES.includes(p.name);
+    if (await confirmModal(builtin ? `Put ${p.name} back as built in?` : `Take ${p.name} out of config.json?`,
+      builtin ? `Its command is ${p.name} again once the bridge restarts.` : 'A worker started with it runs on; its Clear starts it as its kind’s built-in profile once the bridge restarts.',
+      builtin ? 'Put back' : 'Take out', !builtin)) void send({ [p.name]: null });
+  };
+  const edit = (p: string): void => { setErrors({}); setOpen(p); };
+  const off = busy || locked;
+  const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 10 } as const;
+  const editor = (p: Profile | null) => (
+    <div className="settings-row border-b border-(--color-border) bg-(--color-bg) px-4 py-3 last:border-b-0" data-profile-editor={p?.name ?? ''}>
+      {(!p || !BUILTIN_PROFILES.includes(p.name)) && (
+        <TextInput ref={name} label="Name" description="What agent_start and --profile name it by" placeholder="claude-sonnet"
+          defaultValue={p?.name} error={errors.name} data-field="profile-name" {...field} />
+      )}
+      <Textarea ref={argv} label="Command" description="One argument per line: the program first (claude, codex…), then each flag and value" placeholder={'claude\n--model\nsonnet'}
+        defaultValue={p?.argv.join('\n')} error={errors.argv} rows={Math.max(3, (p?.argv.length ?? 0) + 1)} data-field="profile-argv" {...field}
+        classNames={{ input: 'font-mono' }} />
+      {errors.save && <Text c="blocked" fz={13} mb={10} data-field="profile-error">{errors.save}</Text>}
+      <Group gap={10}>
+        <Button h={36} px={18} fz={13} disabled={off} onClick={save} data-action="profile-save">{p ? 'Save' : 'Add'}</Button>
+        <Button h={36} px={18} fz={13} variant="default" onClick={() => setOpen(null)} data-action="profile-cancel">Cancel</Button>
+        {p && !p.builtin && (
+          <Button h={36} px={12} fz={13} variant="default" c="blocked" ml="auto" disabled={off} onClick={() => { void takeOut(p); }} data-action="profile-remove">
+            {BUILTIN_PROFILES.includes(p.name) ? 'Put back as built in…' : 'Take out…'}
+          </Button>
+        )}
+      </Group>
+    </div>
+  );
+  return (
+    <Section title="Launch profiles">
+      {profiles.map((p) => (
+        <Fragment key={p.name}>
+          {/* its command under its name, as the public URL's: a command can be long, and Edit stands at the right */}
+          <Group className="settings-row min-h-11 border-b border-(--color-border) px-4 py-3.5 last:border-b-0" gap={12} wrap="nowrap" data-profile={p.name}>
+            <div className="min-w-0 flex-1">
+              <Text className="settings-row-label" fz={15}>{p.name}</Text>
+              <Text className="settings-row-value wrap-anywhere" fz={13} c="dimmed" ff="monospace">{p.argv.join(' ')}</Text>
+            </div>
+            {open !== p.name && <Button variant="default" h={32} px={12} fz={13} disabled={off} onClick={() => edit(p.name)} data-action="profile-edit">Edit</Button>}
+          </Group>
+          {open === p.name && editor(p)}
+        </Fragment>
+      ))}
+      {open === ''
+        ? editor(null)
+        : <Row><Button variant="default" h={36} px={12} fz={13} disabled={off} onClick={() => edit('')} data-action="profile-add">Add a profile</Button></Row>}
+    </Section>
+  );
+}
+
 /** The bridge's own keys of config.json (useConfig), and their form: the PR watch and the periodic check, each saved at
- *  once over the file as read, and the public URL. The rest is read only: ntfy, what the bridge listens on and the
- *  launch profiles are the PC's to change. The Homes aren't here: each has its settings in its own ⋮. */
+ *  once over the file as read, the public URL and the launch profiles. ntfy and what the bridge listens on are read only:
+ *  ntfy's address is a secret, and a changed host or port would leave the phone outside. The Homes aren't here: each has
+ *  its settings in its own ⋮. */
 function Config({ state }: { state: AppState | null }) {
   const { config, error, busy, save } = useConfig(state);
   if (!config) return error ? <Section title="Bridge"><Row label="config.json" value={error} /></Section> : null;
@@ -101,11 +187,9 @@ function Config({ state }: { state: AppState | null }) {
         <Row label="Listens on" value={`${listen.host}:${listen.port}${from ? ` (${from} from the environment)` : ''}`} />
       </Section>
 
-      <Section title="Launch profiles">
-        {config.launchProfiles.map((p) => <Row key={p.name} label={p.name} value={p.argv.join(' ')} />)}
-      </Section>
+      <LaunchProfiles profiles={config.launchProfiles} locked={!editable || busy} onSave={async (launchProfiles) => (await save({ launchProfiles })).failed} />
       <Text id="config-note" fz={12} c="dimmed" px={4} mt={-10} mb={20}>
-        {config.problem || 'config.json, the same for every device. A Home’s own settings are in its ⋮ (Home settings…). ntfy, the address and the launch profiles are changed at the PC; ntfy’s address is never shown.'}
+        {config.problem || 'config.json, the same for every device. A Home’s own settings are in its ⋮ (Home settings…). ntfy and the address are changed at the PC; ntfy’s address is never shown.'}
       </Text>
     </>
   );

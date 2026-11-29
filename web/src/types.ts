@@ -122,6 +122,9 @@ export interface ConfigEdit {
      *  it is. The bridge never sends a value back. */
     env?: Record<string, string | null>;
   }>;
+  /** changes to launch_profiles, by name: an argv sets (or replaces) one, null takes it out of the file (a built-in one
+   *  is its own again); one not named stays */
+  launchProfiles?: Record<string, string[] | null>;
 }
 
 /** …its answer: the file's new rev, and the keys the bridge now has to restart for. 409 `conflict`: the file changed

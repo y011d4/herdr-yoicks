@@ -44,11 +44,12 @@ with defaults, is:
   [Exposing the bridge to your phone](../guide/phone).
 - `launch_profiles` — named agent launch profiles, for an orchestrator's `agent_start` (its `profile`),
   `yoicks agent start --profile`, Clear and `POST /api/agents`. Each entry is `{ "argv": [...] }`; `argv[0]` is an agent kind herdr knows (`claude`, `codex`,
-  `opencode`, …; herdr picks the executable for it) and the rest are fixed flags (the whole
-  point of the allowlist is that a caller picks a *profile name*, never a raw command). Your
+  `opencode`, …; herdr picks the executable for it) and the rest are fixed flags (a caller,
+  the API's `POST /api/agents` too, picks a *profile name*, never a raw command). Your
   entries merge over the built-in defaults shown above (same name overrides its `argv`; a new name is
   added; a malformed entry is ignored). Use it to add variants, e.g.
   `"claude-yolo": { "argv": ["claude", "--dangerously-skip-permissions"] }`.
+  They can be changed in the app too (Settings → **Launch profiles**).
   A `codex` profile's workers run on their Home's Codex home, the `CODEX_HOME` in its `env`: see
   [Codex workers](../guide/orchestrators#codex).
 - `orchestrators` — your **orchestrators**: Claude Code agents you talk to, which hand the work to
@@ -115,9 +116,8 @@ Some of it can be changed there:
 - **A Home's other `env` variables**, in the same sheet, by name alone: **Replace** gives one a new value, **Take
   out** removes it, **Add a variable** adds one. A value shows while you type it and never again: the bridge doesn't
   send it back, so the app can't show it or bring it back once it is taken out (the backups of `config.json` on the
-  PC have it). What a Home's Start would refuse can't be set there either (`ANTHROPIC_*` and the like, `HOME`), nor a
-  variable that changes what the orchestrator's process loads or runs or where its traffic goes (`PATH`, `LD_*`,
-  `NODE_OPTIONS`, `GIT_*`, a proxy and the like): those stay the file's, set at the PC. Any of them can be taken out.
+  PC have it). What a Home's Start would refuse can't be set there either (`ANTHROPIC_*` and the like, `HOME`), but can
+  be taken out.
 - **One more Home:** **+** after the Homes: **Add a Home** at the end of the PC's list of Homes, **+** at the end of
   the row of Homes at a phone's top (the row is there with a single Home too). Its name can't be changed
   afterwards: its directory, its to-do list and its session go by it.
@@ -125,16 +125,22 @@ Some of it can be changed there:
   saved at once.
 - **The public URL** (`public_url`), in Settings: **Edit** under its row. It is where the **Connect phone** QR
   points, so the token goes to it: an http(s) address, and the notification on the PC says the new one.
+- **The launch profiles** (`launch_profiles`), in Settings: **Edit** under a profile's row changes its command, one
+  argument per line, the program first (`claude`, `codex`…); **Add a profile** adds one. One of your own can be renamed
+  or taken out (**Take out…**), a built-in one you changed put back (**Put back as built in…**). yoicks refuses no
+  program (whoever can reach the app can already run anything in a pane); herdr starts the agent kinds it supports
+  (`herdr agent start --help`). The bridge takes them up when it restarts.
 
-A change to a Home waits for the bridge's restart, as one made in the file: the Home's sheet says so and has
-**Restart the bridge…**, as Settings does.
+A change to a Home or a launch profile waits for the bridge's restart, as one made in the file: Settings and the Home's
+sheet say so and have **Restart the bridge…**.
 
-The rest is changed at the PC, in the file: `host`, `port`, `notify_url` and `launch_profiles`. A save from the app
+The rest is changed at the PC, in the file: `host` and `port` (a change from the phone could leave it outside), and
+`notify_url`. A save from the app
 leaves all of those, and anything else in the file, as it was, in the order it was (the file is re-indented with two
 spaces the first time). It replaces the file only
 when it still is what the app read: when it changed meanwhile, the app shows it again and the change is yours
 to make again. What a save replaces is kept in the state directory (`backups/config.json/`, the newest 20), and
-herdr shows a notification on the PC naming the keys that changed (and the `env` variables, by name). A `config.json` that is a symbolic link, or
+herdr shows a notification on the PC naming the keys that changed (and the `env` variables and launch profiles, by name). A `config.json` that is a symbolic link, or
 that isn't a JSON object, can't be changed from the app.
 
 **Environment overrides:** `HERDR_YOICKS_HOST` and `HERDR_YOICKS_PORT` take

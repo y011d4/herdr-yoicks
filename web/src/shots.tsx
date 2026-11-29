@@ -280,12 +280,15 @@ const shots: Shot[] = [
   { name: 'home-add', before: addHome, draw: () => <HomeSettingsSheet />, act: () => shown('.home-sheet [data-home-editor=""]'), clip: () => $('.home-sheet') },
 
   // Settings, a section each: this device's, the connection, the bridge's config.json, sign-out; what config.json has
-  // that the bridge hasn't taken up (and its restart); the public URL's field
+  // that the bridge hasn't taken up (and its restart); the public URL's field and a launch profile's
   ...([['notifications', 'Notifications'], ['connection', 'Connection'], ['bridge', 'Bridge'], ['profiles', 'Launch profiles'], ['account', 'Account']] as const).map(([name, title]): Shot => ({
     name: `settings-${name}`, draw: () => <Settings onSignedOut={noop} />, act: () => shown('#config-note'), clip: section(title),
   })),
   { name: 'settings-config-stale', draw: () => <Settings onSignedOut={noop} />, act: () => shown('#config-stale'), clip: () => $('#config-stale') },
   { name: 'settings-public-url', draw: () => <Settings onSignedOut={noop} />, act: () => tap('#btn-public-url', '#public-url-editor'), clip: () => $('#public-url-editor') },
+  // a launch profile's command, one argument per line, under its row (claude-sonnet: one of the file's, so Take out…)
+  { name: 'settings-profile-edit', draw: () => <Settings onSignedOut={noop} />, clip: section('Launch profiles'),
+    act: () => tap('[data-profile="claude-sonnet"] [data-action=profile-edit]', '[data-profile-editor="claude-sonnet"]') },
 
   // a pane's drawer's header (its name, where it is, Chat | Term, ⋮), and a pane on its terminal (the screen, the
   // composer, the keys)
