@@ -320,10 +320,12 @@ export async function mount(): Promise<void> {
   const root = createRoot(host);
   const name = location.hash.replace(/^#\/shot\/?/, '');
   try {
-    // each shot from scratch, as e2e.ts's own browser context has it: no draft or quote another one left (looked through by hand)
+    // each shot from scratch, as e2e.ts's own browser context has it: no draft, quote or seen-done another one left (the
+    // stand-in's origin, looked through by hand: its data is the fixture's, nothing to keep)
     const token = loadToken();
     localStorage.clear();
     if (token) setToken(token);
+    store.seenDone = {}; // read from storage as store.ts loaded
     if (!name) {
       (window as { shotList?: unknown }).shotList = shots.map((s) => ({ name: s.name, sizes: s.sizes ?? ['phone'] }));
       root.render(<MantineProvider theme={theme} forceColorScheme="dark"><Catalog /></MantineProvider>);
