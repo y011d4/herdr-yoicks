@@ -83,7 +83,7 @@
   409 `not_running` を返します。完了としては数えません。
 - `GET /api/config` — Settings と Home の設定のために、`config.json` の内容を返します (Home の環境変数は `env.json` と `config.json` を合わせたもので、[`env.json`](./config#env-json) が優先です): `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, prWatch, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
-  problem, schedules }], launchProfiles: [{ name, argv, builtin }], timezone }`。値はファイルのもので、動いているブリッジのものではありません。
+  problem, schedules, repos }], launchProfiles: [{ name, argv, builtin }], timezone }`。値はファイルのもので、動いているブリッジのものではありません。
   `restartNeeded` (State の `configStale`) が、両者の違うキーです。`listen` はブリッジがいま待ち受けているアドレスで、
   それぞれ `env`、`config`、`default` のどれから来たかが付きます。ブリッジの外に出ないものが 2 つあります。`notify_url`
   (`notifyUrl` は `null` か `{ origin }` で、スキームとホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値
@@ -91,9 +91,10 @@
   orchestrator の `problem` は Start が断ることや、おかしく見えることです。orchestrator の `schedules` は、アプリが編集する形の
   [スケジュール](../guide/schedules)です: `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn, prompt, problem }]`
   (`every` のものは `at` が `""`、`at` のものは `every` が `0`、一日中なら `between` が `null`、毎日なら `days` が `[]`、`problem` は動かない理由で、動くなら `""`)。
-  `timezone` は PC のタイムゾーンで、`tz` の無いスケジュールはこれで動きます。
+  `timezone` は PC のタイムゾーンで、`tz` の無いスケジュールはこれで動きます。orchestrator の `repos` は、ブリッジが読んだ形のリポジトリです
+  (絶対パス。先頭の `~` は展開し、同じものは 1 つだけ)。
 - `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
-  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}}], "launchProfiles"?: {"<名前>": ["<argv>", …] | null}}`
+  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}, "repos"?: ["<パス>", …]}], "launchProfiles"?: {"<名前>": ["<argv>", …] | null}}`
   — `config.json` に保存し (Home の環境変数は `env.json` に保存します。`config.json` に残っている環境変数は、`orchestrators` の保存のときに `env.json` へ移ります)、
   `{"ok": true, "rev": "<新しい rev>", "restartNeeded": [...]}` を返します。
   省いたキーはそのまま残ります。ほかのキーは設定できません (400)。`host`、`port`、`notify_url` です。
@@ -104,6 +105,8 @@
   項目の `env` は、ほかの変数への変更です。値を書けば設定 (置き換え)、`null` なら取り除き、名前を挙げなかった変数はそのままです。
   値は書き込まれるだけで、どの応答にも戻りません。Start が断る変数 (`ANTHROPIC_*`、`CLAUDE_CODE_USE_*`、`AWS_BEARER_TOKEN_BEDROCK`、`HOME`、`XDG_CONFIG_HOME`) と、
   orchestrator に渡らない変数 (`TERM`、`HERDR_*`) の設定は 400 です。取り除くことはできます。
+  項目の `repos` は、そのリポジトリすべてを順番に並べたものです (`[]` はなし、省けばそのまま)。30 個まで、どれも `/` か `~/` で始まります
+  (ファイルにある同じディレクトリは、ファイルの書き方のまま残ります)。これは再起動が要りません。
   `launchProfiles` は `launch_profiles` への変更で、名前ごとに書きます。argv を書けば設定 (置き換え。その項目のほかの内容は残ります)、
   `null` ならファイルから取り除き (組み込みのものは元に戻ります)、名前を挙げなかったプロファイルはそのままです。
   断るプログラムはありません。argv は 1〜64 個の、それぞれ 1 行の空でない引数で、最初の 1 つは 1 語 (herdr が起動するエージェントの種類。`claude`、`codex`…) です。

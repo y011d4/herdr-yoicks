@@ -128,6 +128,8 @@ export interface ConfigEdit {
     /** changes to its other env variables: a value sets (or replaces) one, null takes one out; one not named stays as
      *  it is. The bridge never sends a value back. */
     env?: Record<string, string | null>;
+    /** its usual repositories, all of them in order ([] for none); left out, they stay as they are */
+    repos?: string[];
   }>;
   /** changes to launch_profiles, by name: an argv sets (or replaces) one, null takes it out of the file (a built-in one
    *  is its own again); one not named stays */
@@ -155,6 +157,8 @@ export interface ConfigHome {
   problem: string;
   /** its schedules, in the file's order */
   schedules: ConfigSchedule[];
+  /** its usual repositories, in order: absolute (a leading ~ expanded). Its composer offers them */
+  repos: string[];
 }
 
 /** A schedule as the app edits it: when (at, or every within between; on days; in tz), its check (command, run with

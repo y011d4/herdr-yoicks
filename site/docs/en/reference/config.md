@@ -85,7 +85,7 @@ with defaults, is:
   "notify_url": null,
   "pr_watch": false,
   "orchestrators": [
-    { "name": "default", "label": "", "schedules": [] }
+    { "name": "default", "label": "", "repos": [], "schedules": [] }
   ],
   "launch_profiles": {
     "claude": { "argv": ["claude"] },
@@ -123,7 +123,9 @@ with defaults, is:
   `CLAUDE_CONFIG_DIR` to pick its Claude account (`"~/.config/claude/work"`; a leading `~` is expanded), so you can keep, say, a work and a
   personal orchestrator apart. Each runs as the bridge's own `claude -p` ([The Home](../guide/home)). Its
   `schedules` wake it at set times, or when a command finds something new ([Schedules](../guide/schedules)): read each
-  minute, they need no restart. The
+  minute, they need no restart. Its
+  `repos` are the repositories you usually work in (directories, `~` expanded): its composer offers them, to say which one a
+  message is about ([The Home](../guide/home)); the app reads them as they are, so they need no restart either. The
   plugin sets up each one's directory itself (see [Orchestrators](../guide/orchestrators)), and you start it from
   its Home (**Start**; the Home opens even while it is stopped). A `"mode"` key is no longer read: `"headless"`
   changes nothing, and any other value (`"tui"`, say) is logged once in `bridge.log` at the bridge's start, while
@@ -190,7 +192,7 @@ variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME` (only its name).
 Some of it can be changed there:
 
 - **A Home** (Settings → **Homes**, on that Home, under **Label, account and environment**): its label, its Claude account directory (`CLAUDE_CONFIG_DIR`) and its
-  Codex home (`CODEX_HOME`), its place among the Homes (**Move earlier**, **Move later**), and taking it out
+  Codex home (`CODEX_HOME`), its **Repositories** (`repos`, one directory per line), its place among the Homes (**Move earlier**, **Move later**), and taking it out
   (**Take out of config…**, only while it is stopped: its directory with its `local.md`, its to-do list and its
   session stay on disk, and the same name added again brings it back).
 - **A Home's other `env` variables**, in the same form, by name alone: **Replace** gives one a new value, **Take

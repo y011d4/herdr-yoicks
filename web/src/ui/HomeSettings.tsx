@@ -1,7 +1,7 @@
 /**
  * ui/HomeSettings.tsx — a Home's entry of config.json's orchestrators, in Settings' Homes (ui/Settings.tsx, under the
  * Home's Rules and Schedules): its label, the two directories of its env (its Claude account, its Codex home), its
- * env's other variables (by name alone: a value is set anew or taken out, never shown), its place among the Homes, and
+ * repositories (its composer's picker offers them), its env's other variables (by name alone: a value is set anew or taken out, never shown), its place among the Homes, and
  * taking it out. One more Home is the same form with a name to give (NEW_HOME: the "+" after the Homes, in Settings,
  * the PC's rail and a phone's switcher: addHome).
  *
@@ -9,7 +9,7 @@
  * on the PC or by another device, is shown again instead, the change not made. The bridge reads its Homes at its start,
  * so each save here waits for a restart: Settings' banner (ConfigStale) says so, over both its parts.
  */
-import { Button, Group, PasswordInput, Text, TextInput } from '@mantine/core';
+import { Button, Group, PasswordInput, Text, Textarea, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { openSettings } from '../nav.ts';
 import { showToast } from '../notify.ts';
@@ -33,31 +33,34 @@ const pathError = (path: string): string => (path === '' || path.startsWith('/')
 // an entry as the form has it: a label that is only the name's stand-in is none
 const fields = (o: ConfigHome): HomeFields => ({ name: o.name, label: o.label === o.name ? '' : o.label, claudeConfigDir: o.claudeConfigDir, codexHome: o.codexHome });
 
-/** A Home's fields: its label and its env's two directories; a new one's name too, which then stays (its directory, its
+/** A Home's fields: its label, its env's two directories and its repositories (`repos`, one per line, saved with them); a
+ *  new one's name too, which then stays (its directory, its
  *  to-do list, its session and the app's own records go by it). Uncontrolled inputs, read on Save; what the bridge
  *  refuses shows under them. Move earlier and Move later (`place`: where it is among how many) save the fields as they
  *  are too, with its new place: what was typed isn't dropped by a move. So does a change to its env's other variables
  *  (`env`: their names; the bridge sends no value): one's value set anew, one taken out after a confirm, one more. */
-function HomeEditor({ home, taken, locked, place, env, saved, onSave, extra }:
-  { home: HomeFields | null; taken: string[]; locked: boolean; place?: { at: number; of: number }; env?: string[]; saved: boolean;
+function HomeEditor({ home, taken, locked, place, env, repos = [], saved, onSave, extra }:
+  { home: HomeFields | null; taken: string[]; locked: boolean; place?: { at: number; of: number }; env?: string[]; repos?: string[]; saved: boolean;
     onSave: (h: HomeFields, move: -1 | 0 | 1) => Promise<string>; extra?: ReactNode }) {
   const name = useRef<HTMLInputElement>(null);
   const label = useRef<HTMLInputElement>(null);
   const claude = useRef<HTMLInputElement>(null);
   const codex = useRef<HTMLInputElement>(null);
+  const repoList = useRef<HTMLTextAreaElement>(null);
   const envName = useRef<HTMLInputElement>(null);
   const envValue = useRef<HTMLInputElement>(null);
-  const [errors, setErrors] = useState<{ name?: string; claude?: string; codex?: string; save?: string; envName?: string; envValue?: string; env?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; claude?: string; codex?: string; repos?: string; save?: string; envName?: string; envValue?: string; env?: string }>({});
   const [busy, setBusy] = useState(false);
   // the variable whose new value is being typed ('': one more, its name too), or null
   const [setting, setSetting] = useState<string | null>(null);
   const save = async (move: -1 | 0 | 1 = 0, change?: Record<string, string | null>): Promise<void> => {
     const h: HomeFields = { name: home?.name ?? name.current!.value.trim(), label: label.current!.value.trim(),
-      claudeConfigDir: claude.current!.value.trim(), codexHome: codex.current!.value.trim(), ...(change ? { env: change } : {}) };
+      claudeConfigDir: claude.current!.value.trim(), codexHome: codex.current!.value.trim(),
+      repos: repoList.current!.value.split('\n').map((l) => l.trim()).filter(Boolean), ...(change ? { env: change } : {}) };
     const found = { name: home ? '' : !HOME_NAME.test(h.name) ? 'Letters, digits, - and _ (at most 32)' : taken.includes(h.name) ? 'There is a Home of that name' : '',
-      claude: pathError(h.claudeConfigDir), codex: pathError(h.codexHome) };
+      claude: pathError(h.claudeConfigDir), codex: pathError(h.codexHome), repos: h.repos!.some(pathError) ? 'Each line a path starting with / or ~/' : '' };
     setErrors(found);
-    if (found.name || found.claude || found.codex) return;
+    if (found.name || found.claude || found.codex || found.repos) return;
     setBusy(true);
     const failed = await onSave(h, move);
     setBusy(false); // saved: the sheet fills the fields again from the file (this editor is gone by then)
@@ -87,6 +90,8 @@ function HomeEditor({ home, taken, locked, place, env, saved, onSave, extra }:
         defaultValue={home?.claudeConfigDir} error={errors.claude} data-field="claude" {...field} />
       <TextInput ref={codex} label="Codex home" description="CODEX_HOME, for its Codex workers (empty: none)" placeholder="~/.config/codex/work"
         defaultValue={home?.codexHome} error={errors.codex} data-field="codex" {...field} />
+      <Textarea ref={repoList} label="Repositories" description="One directory per line: its composer offers them, to say which one a message is about (read as they are, no restart)"
+        placeholder={'~/src/app\n~/src/site'} defaultValue={repos.join('\n')} rows={Math.min(Math.max(repos.length + 1, 2), 8)} error={errors.repos} data-field="repos" {...field} />
       {errors.save && <Text c="blocked" fz={13} mb={10} data-field="error">{errors.save}</Text>}
       <Group gap={12}>
         <Button h={36} px={18} fz={13} disabled={off} onClick={() => { void save(); }} data-action="home-save">{home ? 'Save' : 'Add'}</Button>
@@ -188,7 +193,7 @@ export function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: 
         <Section title={adding ? 'New Home' : 'Label, account and environment'}>
           {entry?.problem && <Text fz={13} c="blocked" px={16} pt={12} data-field="problem">{entry.problem}</Text>}
           <HomeEditor key={`${name} ${base.rev}`} home={adding ? null : homes[at]} taken={homes.map((h) => h.name)} locked={busy || !editable} saved={saved} onSave={saveHome}
-            place={adding ? undefined : { at, of: homes.length }} env={entry?.otherEnv}
+            place={adding ? undefined : { at, of: homes.length }} env={entry?.otherEnv} repos={entry?.repos}
             extra={entry && (
               <Group gap={10} mt={14} className="border-t border-(--color-border) pt-3">
                 <Button variant="default" h={36} px={12} fz={13} c="blocked" disabled={busy || !editable || homes.length === 1 || running} onClick={() => { void remove(); }}

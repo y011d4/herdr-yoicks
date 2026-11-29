@@ -97,9 +97,9 @@ export const config: ConfigResponse = {
   listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' },
   publicUrl: 'https://pc.example.ts.net', notifyUrl: { origin: 'https://ntfy.example.net' }, prWatch: true, canary: true,
   orchestrators: [
-    { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: schedules },
-    { name: 'work', label: 'Work', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '', schedules: [] },
-    { name: 'side', label: 'side', claudeConfigDir: '~/.config/claude/side', codexHome: '', otherEnv: ['GH_HOST'], problem: 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)', schedules: [] },
+    { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: schedules, repos: ['/home/u/src/app', '/home/u/src/site'] },
+    { name: 'work', label: 'Work', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '', schedules: [], repos: [] },
+    { name: 'side', label: 'side', claudeConfigDir: '~/.config/claude/side', codexHome: '', otherEnv: ['GH_HOST'], problem: 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)', schedules: [], repos: [] },
   ],
   launchProfiles: [{ name: 'claude', argv: ['claude'], builtin: true }, { name: 'codex', argv: ['codex'], builtin: true }, { name: 'opencode', argv: ['opencode'], builtin: true },
     { name: 'claude-sonnet', argv: ['claude', '--model', 'sonnet'], builtin: false }],

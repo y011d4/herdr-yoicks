@@ -1245,6 +1245,10 @@ export const config: ConfigResponse = {
      "prompt": "x",
      "problem": "at (HH:MM) or every (minutes): one of the two"
     }
+   ],
+   "repos": [
+    "/home/me/src/app",
+    "/home/me/src/site"
    ]
   },
   {
@@ -1256,7 +1260,8 @@ export const config: ConfigResponse = {
     "GH_HOST"
    ],
    "problem": "its CLAUDE_CONFIG_DIR isn't a directory (yet)",
-   "schedules": []
+   "schedules": [],
+   "repos": []
   }
  ],
  "launchProfiles": [

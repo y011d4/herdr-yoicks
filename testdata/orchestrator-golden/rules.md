@@ -140,6 +140,9 @@ without asking.
 - A message that starts with `> Agent: <name> — <purpose> (pane <pane id>, <status>)` is the
   user asking about that agent (is it still needed, what is it doing): look it up with
   `agent_get` on the pane id (its name works too, when it has one) and answer.
+- A line `> Repository: <path>` before the user's words (after a quote line, if any) is the
+  repository the user picked for that message: the work it asks for happens there (a worker's
+  `cwd`, or a new worktree of it). Without one, choose as usual.
 
 ## The user's to-do list
 

@@ -21,7 +21,7 @@ import { openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { theme } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { cuts, inlineMarkdown, isInterrupt, parseQuote, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
+import { cuts, inlineMarkdown, isInterrupt, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
 import { previewImage } from './Modals.tsx';
 
 export interface ChatLog {
@@ -132,13 +132,15 @@ export const ChatItem = memo(function ChatItem({ item, home = false, today, cut 
       const [own, ownMark] = images ? [] : [time, mark];
       const bubble = (t: string): ReactNode => {
         const q = parseQuote(t); // a reply: what it quotes on top, then its words
-        const words = q ? q.body : t;
+        const r = parseRepo(q ? q.body : t); // the repository it is about: a dim line over its words
+        const words = r ? r.body : q ? q.body : t;
         return (
           <Repliable className={`chat-item chat-user max-w-[88%] self-end ${sub} ${own || ownMark ? `${TIME_UNDER} after:text-right` : ''}`} of="me" text={words}
             time={own} cut={ownMark ? cut : undefined} mark={ownMark}>
             {tag}
             <Paper className={`chat-bubble rounded-[14px_14px_4px_14px] ${sent ? CUT : ''}`} bg="accent" c="white" px={12} py={8}>
               {q && <QuoteRef q={q} />}
+              {r && <Text fz={11} opacity={0.8} mb={2} className="chat-repo wrap-anywhere" data-repo={r.path}>{`In ${r.path}`}</Text>}
               {words ? <Markdown text={words} /> : null}
             </Paper>
           </Repliable>

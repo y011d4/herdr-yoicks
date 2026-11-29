@@ -23,6 +23,12 @@ Claude Code's `/model` list switches it between turns, or for its next start) an
   the orchestrator knows what you answer. A reply shows that line on top of its bubble; tapping it
   scrolls to the message. The same menu has **Copy** (the whole message), the only item on a dim `[yoicks]` line.
   On a phone a long press selects words as anywhere else, to copy a part of a message.
+- On a Home, the folder button beside **+** says which repository your next message is about: **Any** (the
+  orchestrator chooses, as without it), one of the Home's own list (its **Repositories** in Settings → **Homes**), or
+  one its agents are working in now. The one picked shows above the composer (✕ drops it), and what you send carries
+  it as a line, `> Repository: <path>`, after any reply line: the orchestrator does that message's work there. It is
+  for that one message: once sent, it is Any again. The chat shows it as a small line over your words. A repository
+  of another Claude account is refused by the orchestrator's tools, as any directory of another account is.
 - An orchestrator posts one message per topic: two workers' reports, or two questions that have nothing to do
   with each other, arrive as two messages even when it writes them in one turn, so a **Reply** quotes just the
   one you answer. (Its bundled rules have it write a line of `---` between the topics, a blank line before
@@ -30,7 +36,7 @@ Claude Code's `/model` list switches it between turns, or for its next start) an
   time. A `---` written that way is therefore never a horizontal rule in a Home's chat; `***` still draws
   one inside a message.)
 - **■** on a Home (shown while it works) interrupts the turn and brings the message you just sent back into the
-  composer, with its reply line and images, so a slip of Enter or a typo is fixed and sent again. It is your last
+  composer, with its reply line, its repository and images, so a slip of Enter or a typo is fixed and sent again. It is your last
   message, when no turn has ended since you sent it (so nothing comes back for a turn a `[yoicks]` line began, unless you wrote into it). A draft already in the
   composer stays: the message goes after it. In the chat the message it cut short says
   `interrupted` after its time, in the time's own small dim letters (`08:53 · interrupted`), and the last thing the

@@ -86,7 +86,7 @@
   409 `not_running` when stopped. It counts no completion.
 - `GET /api/config` — what `config.json` says (each Home's env as `env.json` and `config.json` give it, [`env.json`](./config#env-json) winning), for Settings and a Home's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, prWatch, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
-  problem, schedules }], launchProfiles: [{ name, argv, builtin }], timezone }`. The values are the file's, not the running bridge's:
+  problem, schedules, repos }], launchProfiles: [{ name, argv, builtin }], timezone }`. The values are the file's, not the running bridge's:
   `restartNeeded` (the State's `configStale`) names the keys where the two differ. `listen` is what the bridge listens
   on now, each from `env`, `config` or `default`. Two things never leave the bridge: `notify_url` (`notifyUrl` is `null`
   or `{ origin }`, its scheme and host) and the value of an `env` variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME`
@@ -95,16 +95,18 @@
   [schedules](../guide/schedules) as the app edits them, `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn,
   prompt, problem }]` (`at` `""` for an `every` one, `every` `0` for an `at` one, `between` `null` for all day, `days` `[]`
   for every day, `problem` why it doesn't run, `""` when it does); `timezone` is the PC's, which a schedule without `tz`
-  runs on.
+  runs on. Its `repos` are its repositories as the bridge reads them: absolute paths (a leading `~` expanded), each once.
 - `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
-  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}}], "launchProfiles"?: {"<name>": ["<argv>", …] | null}}`
+  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}, "repos"?: ["<path>", …]}], "launchProfiles"?: {"<name>": ["<argv>", …] | null}}`
   — save into `config.json`, and each Home's env into `env.json` (the env `config.json` still has moves there at a save of `orchestrators`)
   and return `{"ok": true, "rev": "<the new rev>", "restartNeeded": [...]}`. A key left out stays as it is, and no other
   key can be set (400): not `host`, `port` or `notify_url`. `publicUrl` is an http(s) address with no
   user, `?` or `#` in it (`""`: none). `orchestrators` is every Home, in order: an entry of that name keeps what else it
   has in the file (keys the form doesn't know, the `env` variables not named), a new name is added, one left out is taken
   out of the file (409 `running` while it runs); a path is `""` (unset) or starts with `/` or `~/`. An entry's `env` is
-  the changes to its other variables: a value sets or replaces one, `null` takes one out, and one not named stays. A
+  the changes to its other variables: a value sets or replaces one, `null` takes one out, and one not named stays. Its
+  `repos` are all of its repositories, in order (`[]`: none; left out, they stay as they are), at most 30, each starting
+  with `/` or `~/` (one already naming the same directory stays as the file writes it); no restart is needed for them. A
   value goes in and never comes back (no answer has it); setting a variable a Start would refuse (`ANTHROPIC_*`,
   `CLAUDE_CODE_USE_*`, `AWS_BEARER_TOKEN_BEDROCK`, `HOME`, `XDG_CONFIG_HOME`), one that never reaches the orchestrator
   (`TERM`, `HERDR_*`) is a 400, taking one out is not. `launchProfiles` is the changes to `launch_profiles`, by name: an
