@@ -57,9 +57,11 @@ const ears = (c, g = 0) => ear(c, g) + mirror(ear(c, g));
 const head = (c) => `<ellipse cx="32" cy="29.5" rx="13.2" ry="12.2" fill="${c}"/>`;
 const muzzle = (c) => `<path d="M29.6 17.5 C30 16.4 34 16.4 34.4 17.5 L35.4 31.5 C39.6 33.2 41 37 41 42.5 V49.5 C41 54.6 37.2 58 32 58 C26.8 58 23 54.6 23 49.5 V42.5 C23 37 24.4 33.2 28.6 31.5 Z" fill="${c}"/>`;
 const silhouette = (c, g = 0) => ears(c, g) + `<g stroke="${c}" stroke-width="${2 * g}" stroke-linejoin="round">${head(c)}${muzzle(c)}</g>`;
+// The eyes: ">" and "_" 2.25 apart (the ">" stroke's edge to the "_"), as close as a prompt's while a light column
+// still parts them at 32px.
 const hound = ears(BROWN) + head(TAN) + muzzle(WHITE) +
-  `<path d="M23.6 24 L28.6 27.4 L23.6 30.8" fill="none" stroke="${INK}" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>` +
-  `<rect x="34.2" y="28.4" width="7" height="2.9" rx="1.2" fill="${INK}"/>` +
+  `<path d="M24.6 24 L29.6 27.4 L24.6 30.8" fill="none" stroke="${INK}" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>` +
+  `<rect x="33.2" y="28.4" width="7" height="2.9" rx="1.2" fill="${INK}"/>` +
   `<path d="M27.6 47.6 C27.6 45.2 36.4 45.2 36.4 47.6 C36.4 50.4 34 52.2 32 52.2 C30 52.2 27.6 50.4 27.6 47.6 Z" fill="${INK}"/>`;
 // The lead at 0.8 of the tile, its middle at (32, 41); each one behind 0.86 of the one in front, the top of
 // its ears 9 higher (the ears' top is 28.4 above a hound's middle at full size).
