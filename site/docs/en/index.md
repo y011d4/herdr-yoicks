@@ -1,6 +1,6 @@
 # What is yoicks
 
-*Yoicks* is the foxhunting cry that urges the hounds on.
+*Yoicks* is named for the foxhunting cry that sends the hounds off; here, it's the call that sets your agents to work.
 
 yoicks is a [herdr](https://herdr.dev) plugin for running many coding agents at once through one of them. You
 hand the work to an **orchestrator**, a Claude Code agent you talk to on its **Home**, and it does the rest in

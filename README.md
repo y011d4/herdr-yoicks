@@ -9,7 +9,7 @@
 
 **English** | [日本語](./README.ja.md)
 
-*Yoicks* is the foxhunting cry that urges the hounds on.
+*Yoicks* is named for the foxhunting cry that sends the hounds off; here, it's the call that sets your agents to work.
 
 A [herdr](https://herdr.dev) plugin for running many coding agents at once through one of them. You hand the work
 to an **orchestrator**, a Claude Code agent you talk to on its **Home**. It starts a worker for each task (in a git
