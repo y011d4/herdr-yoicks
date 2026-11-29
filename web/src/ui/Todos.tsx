@@ -268,8 +268,10 @@ function Snooze({ home, item, close }: { home: string; item: TodoItem; close: ()
         <CloseButton aria-label="Cancel snooze" data-action="snooze-cancel" onClick={close} />
       </Group>
       <Stack gap={6}>
+        {/* where a label and its day do not fit on one line (a 320px phone), the day goes under it, whole */}
         {choices.map((c) => (
           <Button key={c.label} variant="default" fullWidth justify="space-between" fw={500} disabled={busy} data-snooze-at={c.at}
+            classNames={{ root: 'h-auto min-h-11 py-1.5', inner: 'flex-wrap gap-x-2.5', label: 'overflow-visible', section: 'ms-0' }}
             rightSection={<Text span fz={13} c="dimmed">{whenLabel(c.at)}</Text>} onClick={() => { void snooze(c.at); }}>{c.label}</Button>
         ))}
         {/* the date and time need about 14rem: in a PC's narrow Home panel, Snooze goes under them */}
