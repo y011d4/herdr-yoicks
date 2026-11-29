@@ -316,10 +316,16 @@ func readBody(w http.ResponseWriter, r *http.Request) map[string]any {
 	return readBodyMax(w, r, bodyLimit)
 }
 
-// readBodyRaw is a body of at most 64 KB as sent, for a handler that decodes it itself. On
-// failure it has answered and returns nil (an empty body is `{}`).
+// readBodyRaw is a body of at most 64 KB as sent, for a handler that decodes it itself (an
+// empty one is `{}`). On failure it has answered and returns nil.
 func readBodyRaw(w http.ResponseWriter, r *http.Request) []byte {
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, bodyLimit))
+	return readBodyBytes(w, r, bodyLimit)
+}
+
+// readBodyBytes reads a body of at most limit bytes; an empty one is `{}`. On failure it has
+// answered (413 too large, else 400) and returns nil.
+func readBodyBytes(w http.ResponseWriter, r *http.Request, limit int64) []byte {
+	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
 	if err != nil {
 		var tooBig *http.MaxBytesError
 		if errors.As(err, &tooBig) {
@@ -337,18 +343,9 @@ func readBodyRaw(w http.ResponseWriter, r *http.Request) []byte {
 
 // readBodyMax is readBody with its own size limit.
 func readBodyMax(w http.ResponseWriter, r *http.Request, limit int64) map[string]any {
-	data, err := io.ReadAll(http.MaxBytesReader(w, r.Body, limit))
-	if err != nil {
-		var tooBig *http.MaxBytesError
-		if errors.As(err, &tooBig) {
-			jsonError(w, http.StatusRequestEntityTooLarge, "bad_request", "request body too large")
-		} else {
-			jsonError(w, http.StatusBadRequest, "bad_request", err.Error())
-		}
+	data := readBodyBytes(w, r, limit)
+	if data == nil {
 		return nil
-	}
-	if len(data) == 0 {
-		return map[string]any{}
 	}
 	// a non-object (null, an array, a primitive) is refused too, so handlers can read
 	// fields without checking

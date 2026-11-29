@@ -11,11 +11,13 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
+	"os"
 	"path/filepath"
 	"slices"
 	"strings"
 	"time"
 	"unicode"
+	"unicode/utf8"
 )
 
 // jsonObject is a JSON object with its members in the order they were written.
@@ -144,13 +146,13 @@ func (e ConfigEdit) check() string {
 			return at + ".name: letters, digits, - and _ (at most 32)"
 		case seen[h.Name]:
 			return at + ".name: " + h.Name + " is there twice"
-		case len(h.Label) > maxHomeLabel || !printable(h.Label):
+		case utf8.RuneCountInString(h.Label) > maxHomeLabel || !printable(h.Label): // characters, as the form's field counts them
 			return at + fmt.Sprintf(".label: at most %d characters, on one line", maxHomeLabel)
 		}
 		seen[h.Name] = true
-		for key, path := range map[string]string{"claudeConfigDir": h.ClaudeConfigDir, "codexHome": h.CodexHome} {
-			if path != "" && (len(path) > maxHomePath || !printable(path) || !strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "~/")) {
-				return at + "." + key + ": a directory's path, starting with / or ~/"
+		for _, p := range [][2]string{{"claudeConfigDir", h.ClaudeConfigDir}, {"codexHome", h.CodexHome}} {
+			if path := p[1]; path != "" && (len(path) > maxHomePath || !printable(path) || !strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "~/")) {
+				return at + "." + p[0] + ": a directory's path, starting with / or ~/"
 			}
 		}
 	}
@@ -209,7 +211,9 @@ func (e ConfigEdit) apply(top *jsonObject, home string) {
 				env = parsed
 			}
 		}
-		for key, path := range map[string]string{"CLAUDE_CONFIG_DIR": h.ClaudeConfigDir, "CODEX_HOME": h.CodexHome} {
+		// in this order: two new ones are written the same way each time
+		for _, p := range [][2]string{{"CLAUDE_CONFIG_DIR", h.ClaudeConfigDir}, {"CODEX_HOME", h.CodexHome}} {
+			key, path := p[0], p[1]
 			var old string
 			if raw, ok := env.get(key); ok {
 				json.Unmarshal(raw, &old)
@@ -320,6 +324,16 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	out.WriteByte('\n')
+	if rev != "" && bytes.Equal(out.Bytes(), content) { // a Save with nothing changed: nothing to write, log or tell
+		jsonOK(w, okWith(configSaved{Rev: rev, RestartNeeded: s.checkConfig()}))
+		return
+	}
+	if rev == "" { // the first config.json: its directory may not be there yet (a bridge run by hand)
+		if err := os.MkdirAll(filepath.Dir(s.cfg.File), 0o700); err != nil {
+			jsonError(w, http.StatusInternalServerError, "error", "could not make the config dir: "+err.Error())
+			return
+		}
+	}
 	_, err = saveText(s.cfg.File, filepath.Join(s.cfg.StateDir, "backups", "config.json"), rev, out.Bytes(), time.Now())
 	switch {
 	case errors.Is(err, errChanged):

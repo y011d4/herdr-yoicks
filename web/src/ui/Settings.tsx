@@ -7,7 +7,7 @@ import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type React
 import { apiGet, apiPatch, apiPost, clearToken } from '../api.ts';
 import { showToast, STORAGE_NOTIF } from '../notify.ts';
 import { setAppState, store, subscribe } from '../store.ts';
-import type { AppState, ClaudeCheck, ConfigEdit, ConfigResponse } from '../types.ts';
+import type { AppState, ClaudeCheck, ConfigEdit, ConfigResponse, ConfigSaved } from '../types.ts';
 import { wsSignOut } from '../ws.ts';
 import { orchestratorLabel, relativeTime } from './Dashboard.tsx';
 import { confirmModal } from './Modals.tsx';
@@ -84,16 +84,18 @@ const pathError = (path: string): string => (path === '' || path.startsWith('/')
 
 /** A Home's fields, under its row (or the last row, for a new one): its label and its env's two directories; a new
  *  one's name too, which then stays (its directory, its to-do list, its session and the app's own records go by it).
- *  Uncontrolled inputs, read on Save; what the bridge refuses shows under them. */
-function HomeEditor({ home, taken, onSave, onCancel, extra }:
-  { home: HomeFields | null; taken: string[]; onSave: (h: HomeFields) => Promise<string>; onCancel: () => void; extra?: ReactNode }) {
+ *  Uncontrolled inputs, read on Save; what the bridge refuses shows under them. Move up and Move down (`moves`: which of
+ *  them it has) save the fields as they are too, with its new place: what was typed isn't dropped by a move. */
+function HomeEditor({ home, taken, locked, moves, onSave, onCancel, extra }:
+  { home: HomeFields | null; taken: string[]; locked: boolean; moves?: { up: boolean; down: boolean };
+    onSave: (h: HomeFields, move: -1 | 0 | 1) => Promise<string>; onCancel: () => void; extra?: ReactNode }) {
   const name = useRef<HTMLInputElement>(null);
   const label = useRef<HTMLInputElement>(null);
   const claude = useRef<HTMLInputElement>(null);
   const codex = useRef<HTMLInputElement>(null);
   const [errors, setErrors] = useState<{ name?: string; claude?: string; codex?: string; save?: string }>({});
   const [busy, setBusy] = useState(false);
-  const save = async (): Promise<void> => {
+  const save = async (move: -1 | 0 | 1 = 0): Promise<void> => {
     const h: HomeFields = { name: home?.name ?? name.current!.value.trim(), label: label.current!.value.trim(),
       claudeConfigDir: claude.current!.value.trim(), codexHome: codex.current!.value.trim() };
     const found = { name: home ? '' : !HOME_NAME.test(h.name) ? 'Letters, digits, - and _ (at most 32)' : taken.includes(h.name) ? 'There is a Home of that name' : '',
@@ -101,7 +103,7 @@ function HomeEditor({ home, taken, onSave, onCancel, extra }:
     setErrors(found);
     if (found.name || found.claude || found.codex) return;
     setBusy(true);
-    const failed = await onSave(h);
+    const failed = await onSave(h, move);
     if (failed) { setBusy(false); setErrors({ save: failed }); } // saved: the editor closes
   };
   const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 10 } as const;
@@ -115,10 +117,16 @@ function HomeEditor({ home, taken, onSave, onCancel, extra }:
         defaultValue={home?.codexHome} error={errors.codex} data-field="codex" {...field} />
       {errors.save && <Text c="blocked" fz={13} mb={10} data-field="error">{errors.save}</Text>}
       <Group gap={10}>
-        <Button h={36} px={18} fz={13} disabled={busy} onClick={() => { void save(); }} data-action="home-save">{home ? 'Save' : 'Add'}</Button>
+        <Button h={36} px={18} fz={13} disabled={busy || locked} onClick={() => { void save(); }} data-action="home-save">{home ? 'Save' : 'Add'}</Button>
         <Button h={36} px={18} fz={13} variant="default" onClick={onCancel} data-action="home-cancel">Cancel</Button>
       </Group>
-      {extra}
+      {(moves || extra) && (
+        <Group gap={10} mt={12} className="border-t border-(--color-border) pt-3">
+          {moves && <Button variant="default" h={36} px={12} fz={13} disabled={busy || locked || !moves.up} onClick={() => { void save(-1); }} data-action="home-up">Move up</Button>}
+          {moves && <Button variant="default" h={36} px={12} fz={13} disabled={busy || locked || !moves.down} onClick={() => { void save(1); }} data-action="home-down">Move down</Button>}
+          {extra}
+        </Group>
+      )}
     </div>
   );
 }
@@ -132,13 +140,16 @@ function Config({ state }: { state: AppState | null }) {
   const [config, setConfig] = useState<ConfigResponse | null>(null);
   const [error, setError] = useState('');
   const [read, setRead] = useState(0); // counts the reads asked for after a save
-  const [editing, setEditing] = useState<string | null>(null); // the Home on edit; '+': a new one
-  const [busy, setBusy] = useState(false);
+  // the Home on edit ('+': a new one), and the file's rev as its fields were filled in: its save is over that file, so
+  // a read that brings another one in under it (an edit at the PC, another device's) makes it a conflict, not a loss
+  const [editing, setEditing] = useState<{ name: string; rev: string } | null>(null);
+  const [busy, setBusy] = useState(false); // a save, until the read that follows it has landed: no change over the old rev
   const stale = (state?.configStale ?? []).join();
   const link = useLink();
   useEffect(() => {
     let gone = false;
-    apiGet<ConfigResponse>('/api/config').then((c) => { if (!gone) { setConfig(c); setError(''); } }, (err: Error) => { if (!gone) setError(err.message); });
+    apiGet<ConfigResponse>('/api/config').then((c) => { if (!gone) { setConfig(c); setError(''); setBusy(false); } },
+      (err: Error) => { if (!gone) { setError(err.message); setBusy(false); } });
     return () => { gone = true; };
   }, [stale, link, read]);
   if (!config) return error ? <Section title="Bridge"><Row label="config.json" value={error} /></Section> : null;
@@ -149,39 +160,42 @@ function Config({ state }: { state: AppState | null }) {
   const homes: HomeFields[] = config.orchestrators.map((o) => ({ name: o.name, label: o.label === o.name ? '' : o.label, claudeConfigDir: o.claudeConfigDir, codexHome: o.codexHome }));
   const running = (name: string): boolean => !!state?.orchestrators?.find((o) => o.name === name)?.paneId;
 
-  /** Saves `change` over the file as read; '' when saved, else why not. A file changed meanwhile is shown again. */
-  const save = async (change: Omit<ConfigEdit, 'baseRev'>): Promise<string> => {
+  /** Saves `change` over the file of `rev` (as read now, or as an editor's fields were filled in); '' when saved, else
+   *  why not. A file changed meanwhile is shown again. `close`: the editor's own save, which closes it; any other save
+   *  leaves an open editor as it is, on the new rev. */
+  const save = async (change: Omit<ConfigEdit, 'baseRev'>, rev = config.rev, close = false): Promise<string> => {
     setBusy(true);
     try {
-      await apiPatch('/api/config', { baseRev: config.rev, ...change });
-      setEditing(null);
-      setRead((n) => n + 1);
+      const saved = await apiPatch('/api/config', { baseRev: rev, ...change }) as ConfigSaved;
+      setEditing((e) => (close || !e ? null : { ...e, rev: saved.rev }));
+      setRead((n) => n + 1); // busy until that read lands
       return '';
     } catch (err) {
       const e = err as Error & { code?: string };
-      if (e.code !== 'conflict') return e.message;
+      if (e.code !== 'conflict') { setBusy(false); return e.message; }
       showToast('config.json changed on the PC', 'It is shown as it is now: make the change again');
       setEditing(null);
       setRead((n) => n + 1);
       return '';
-    } finally {
-      setBusy(false);
     }
   };
   const toggle = async (change: Omit<ConfigEdit, 'baseRev'>): Promise<void> => {
     const failed = await save(change);
     if (failed) showToast('Could not save config.json', failed);
   };
-  const move = (i: number, by: number): void => {
-    const next = [...homes];
-    [next[i], next[i + by]] = [next[i + by], next[i]];
-    void toggle({ orchestrators: next });
+  /** An editor's save: its Home's fields in the others' place, moved by `move`, over the file it was opened on. */
+  const saveHome = (h: HomeFields, move: -1 | 0 | 1): Promise<string> => {
+    const next = homes.some((x) => x.name === h.name) ? homes.map((x) => (x.name === h.name ? h : x)) : [...homes, h];
+    const i = next.findIndex((x) => x.name === h.name);
+    if (move && next[i + move]) [next[i], next[i + move]] = [next[i + move], next[i]];
+    return save({ orchestrators: next }, editing?.rev, true);
   };
   const remove = async (name: string): Promise<void> => {
     if (!(await confirmModal(`Take ${name} out of config.json?`,
       'Its directory with its rules (local.md), its to-do list and its session stay on disk: the same name added again brings it back. It leaves the app when the bridge restarts.',
       'Take out', true))) return;
-    void toggle({ orchestrators: homes.filter((h) => h.name !== name) });
+    const failed = await save({ orchestrators: homes.filter((h) => h.name !== name) }, config.rev, true);
+    if (failed) showToast('Could not save config.json', failed);
   };
 
   return (
@@ -192,30 +206,25 @@ function Config({ state }: { state: AppState | null }) {
             <Stack className="settings-row border-b border-(--color-border) px-4 py-3 last:border-b-0" gap={2} data-home={o.name}>
               <Group gap={8} wrap="nowrap">
                 <Text fz={15} flex={1} truncate>{o.label || o.name}{o.label && o.label !== o.name ? <Text span c="dimmed" fz={13}>{` ${o.name}`}</Text> : null}</Text>
-                {editable && editing !== o.name && <Button variant="default" h={32} px={12} fz={13} onClick={() => setEditing(o.name)} data-action="home-edit">Edit</Button>}
+                {editable && editing?.name !== o.name && <Button variant="default" h={32} px={12} fz={13} onClick={() => setEditing({ name: o.name, rev: config.rev })} data-action="home-edit">Edit</Button>}
               </Group>
               <Text fz={13} c="dimmed" className="wrap-anywhere">{o.claudeConfigDir || 'the default account'}</Text>
               {o.codexHome && <Text fz={12} c="dimmed">{`Codex home ${o.codexHome}`}</Text>}
               {o.otherEnv.length > 0 && <Text fz={12} c="dimmed">{`env ${o.otherEnv.join(', ')}`}</Text>}
               {o.problem && <Text fz={12} c="blocked">{o.problem}</Text>}
             </Stack>
-            {editing === o.name && (
-              <HomeEditor home={homes[i]} taken={[]} onCancel={() => setEditing(null)}
-                onSave={(h) => save({ orchestrators: homes.map((x) => (x.name === h.name ? h : x)) })}
+            {editing?.name === o.name && (
+              <HomeEditor home={homes[i]} taken={[]} locked={busy} moves={{ up: i > 0, down: i < homes.length - 1 }} onCancel={() => setEditing(null)} onSave={saveHome}
                 extra={(
-                  <Group gap={10} mt={12} className="border-t border-(--color-border) pt-3">
-                    <Button variant="default" h={36} px={12} fz={13} disabled={busy || i === 0} onClick={() => move(i, -1)} data-action="home-up">Move up</Button>
-                    <Button variant="default" h={36} px={12} fz={13} disabled={busy || i === homes.length - 1} onClick={() => move(i, 1)} data-action="home-down">Move down</Button>
-                    <Button variant="default" h={36} px={12} fz={13} c="blocked" disabled={busy || homes.length === 1 || running(o.name)} onClick={() => { void remove(o.name); }}
-                      data-action="home-remove">{running(o.name) ? 'Stop it to take it out' : 'Take out of config…'}</Button>
-                  </Group>
+                  <Button variant="default" h={36} px={12} fz={13} c="blocked" disabled={busy || homes.length === 1 || running(o.name)} onClick={() => { void remove(o.name); }}
+                    data-action="home-remove">{running(o.name) ? 'Stop it to take it out' : 'Take out of config…'}</Button>
                 )} />
             )}
           </Fragment>
         ))}
-        {editable && (editing === '+'
-          ? <HomeEditor home={null} taken={homes.map((h) => h.name)} onCancel={() => setEditing(null)} onSave={(h) => save({ orchestrators: [...homes, h] })} />
-          : <Row><Button id="btn-home-add" variant="default" fullWidth fw={400} fz={14} onClick={() => setEditing('+')}>Add a Home</Button></Row>)}
+        {editable && (editing?.name === '+'
+          ? <HomeEditor home={null} taken={homes.map((h) => h.name)} locked={busy} onCancel={() => setEditing(null)} onSave={saveHome} />
+          : <Row><Button id="btn-home-add" variant="default" fullWidth fw={400} fz={14} onClick={() => setEditing({ name: '+', rev: config.rev })}>Add a Home</Button></Row>)}
       </Section>
 
       <Section title="Bridge">

@@ -68,17 +68,18 @@ func TestConfigPatch(t *testing.T) {
 		`{"prWatch": true}`:                   "baseRev",
 		`{"baseRev": "` + rev() + `"}`:        "nothing to change",
 		`{"baseRev": "x", "host": "0.0.0.0"}`: "no other key",
-		`{"baseRev": "x", "notifyUrl": "https://evil.example"}`:                                  "no other key",
-		`{"baseRev": "x", "launchProfiles": {}}`:                                                 "no other key",
-		`{"baseRev": "x", "prWatch": "yes"}`:                                                     "baseRev",
-		`{"baseRev": "x", "orchestrators": []}`:                                                  "between 1 and",
-		`{"baseRev": "x", "orchestrators": [{"name": "a b"}]}`:                                   "orchestrators[0].name",
-		`{"baseRev": "x", "orchestrators": [{"name": "../up"}]}`:                                 "orchestrators[0].name",
-		`{"baseRev": "x", "orchestrators": [{"name": "a"}, {"name": "a"}]}`:                      "there twice",
-		`{"baseRev": "x", "orchestrators": [{"name": "a", "label": "two\nlines"}]}`:              "label",
-		`{"baseRev": "x", "orchestrators": [{"name": "a", "claudeConfigDir": "relative/dir"}]}`:  "claudeConfigDir",
-		`{"baseRev": "x", "orchestrators": [{"name": "a", "codexHome": "~"}]}`:                   "codexHome",
-		`{"baseRev": "x", "orchestrators": [{"name": "a", "env": {"ANTHROPIC_API_KEY": "sk"}}]}`: "no other key",
+		`{"baseRev": "x", "notifyUrl": "https://evil.example"}`:                                          "no other key",
+		`{"baseRev": "x", "launchProfiles": {}}`:                                                         "no other key",
+		`{"baseRev": "x", "prWatch": "yes"}`:                                                             "baseRev",
+		`{"baseRev": "x", "orchestrators": []}`:                                                          "between 1 and",
+		`{"baseRev": "x", "orchestrators": [{"name": "a b"}]}`:                                           "orchestrators[0].name",
+		`{"baseRev": "x", "orchestrators": [{"name": "../up"}]}`:                                         "orchestrators[0].name",
+		`{"baseRev": "x", "orchestrators": [{"name": "a"}, {"name": "a"}]}`:                              "there twice",
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "label": "two\nlines"}]}`:                      "label",
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "label": "` + strings.Repeat("あ", 41) + `"}]}`: "label",
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "claudeConfigDir": "relative/dir"}]}`:          "claudeConfigDir",
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "codexHome": "~"}]}`:                           "codexHome",
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "env": {"ANTHROPIC_API_KEY": "sk"}}]}`:         "no other key",
 	} {
 		if status, out := b.patchConfig(t, body); status != 400 || !strings.Contains(out, want) {
 			t.Errorf("%s: %d %s", body, status, out)
@@ -203,14 +204,36 @@ func TestConfigPatch(t *testing.T) {
 
 func TestConfigPatchMakesTheFile(t *testing.T) {
 	b, file := configBridge(t, "")
-	status, out := b.patchConfig(t, `{"baseRev": "", "orchestrators": [{"name": "default", "label": "Home"}, {"name": "work", "claudeConfigDir": "~/.config/claude/work"}]}`)
+	// its directory isn't there yet either (a bridge run by hand)
+	os.Remove(filepath.Dir(file))
+	b.srv.cfg.File = filepath.Join(filepath.Dir(file), "made", "config.json")
+	t.Setenv("HERDR_PLUGIN_CONFIG_DIR", filepath.Dir(b.srv.cfg.File))
+	file = b.srv.cfg.File
+	// a label counts by its characters (40 of them here, 120 bytes), and a new Home's two paths go in the same order each time
+	label := strings.Repeat("あ", 40)
+	status, out := b.patchConfig(t, `{"baseRev": "", "orchestrators": [{"name": "default", "label": "`+label+`"},
+		{"name": "work", "claudeConfigDir": "~/.config/claude/work", "codexHome": "~/.config/codex/work"}]}`)
 	if status != 200 {
 		t.Fatalf("%d %s", status, out)
 	}
 	got, _ := os.ReadFile(file)
-	want := "{\n  \"orchestrators\": [\n    {\n      \"name\": \"default\",\n      \"label\": \"Home\"\n    },\n    {\n      \"name\": \"work\",\n      \"env\": {\n        \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/work\"\n      }\n    }\n  ]\n}\n"
+	want := "{\n  \"orchestrators\": [\n    {\n      \"name\": \"default\",\n      \"label\": \"" + label + "\"\n    },\n    {\n      \"name\": \"work\",\n      \"env\": {\n        \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/work\",\n        \"CODEX_HOME\": \"~/.config/codex/work\"\n      }\n    }\n  ]\n}\n"
 	if string(got) != want {
 		t.Errorf("the new file:\n%s", got)
+	}
+	// the same again changes nothing: no second backup, no second word at the PC
+	b.srv.bg.Wait()
+	told := len(b.world.Notifications())
+	var saved configSaved
+	json.Unmarshal([]byte(out), &saved)
+	status, out = b.patchConfig(t, `{"baseRev": "`+saved.Rev+`", "orchestrators": [{"name": "default", "label": "`+label+`"},
+		{"name": "work", "claudeConfigDir": "~/.config/claude/work", "codexHome": "~/.config/codex/work"}]}`)
+	b.srv.bg.Wait()
+	if again, _ := os.ReadFile(file); status != 200 || !strings.Contains(out, `"rev":"`+saved.Rev+`"`) || string(again) != want || len(b.world.Notifications()) != told {
+		t.Errorf("a save of nothing: %d %s, told %d → %d", status, out, told, len(b.world.Notifications()))
+	}
+	if backups, _ := os.ReadDir(filepath.Join(b.srv.cfg.StateDir, "backups", "config.json")); len(backups) != 0 {
+		t.Errorf("backups after a save of nothing: %v", backups)
 	}
 	if info, _ := os.Stat(file); info.Mode().Perm() != 0o600 {
 		t.Errorf("its mode: %v", info.Mode())

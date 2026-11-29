@@ -69,7 +69,9 @@ All in `internal/bridge/` (one package):
   what the form doesn't know stays where it was: other keys, an entry's other env (whose values never leave the bridge),
   entries the bridge ignores (after the Homes), the order of everything; then re-indented and saved through `saveText`
   (the file's rev, a backup in `<state>/backups/config.json/`, never a symlink). `orchestrators` is every Home in order
-  (`check` says what the bridge would otherwise drop silently; a path already naming the same directory stays as written;
+  (`check` says what the bridge would otherwise drop silently, a label counted in characters; the two paths are set in a
+  fixed order; a path already naming the same directory stays as written; a save that changes nothing writes, logs and
+  tells nothing;
   one left out while it runs is a 409 `running`); `canary` on is the key's absence, off `"canary": false`, as the script
   greps it. A save is logged by its keys, told on the PC (`notification.show`, never for a preview's `wc-` Homes), and
   followed by `checkConfig`, so the State's `configStale` and Settings' banner say what needs the restart.
@@ -143,9 +145,12 @@ All in `internal/bridge/` (one package):
   part a shot asks for, then lands beneath it; e2e's S2 checks the banner. Its form saves each change at once with `PATCH
   /api/config` and the rev it read (a 409
   `conflict` shows the file again): a Home's Edit opens `HomeEditor` under its row (uncontrolled inputs: label, the two
-  directories; a new one's name, which then stays; Move up/down, Take out of config… after a confirm, off while it runs or
-  is the only one), Add a Home, and the PR watch's and the periodic check's switches; ntfy, the public URL, the address and
-  the launch profiles are read only), Token,
+  directories; a new one's name, which then stays; Move up/down, which save the fields too; Take out of config… after a
+  confirm, off while it runs or is the only one), Add a Home, and the PR watch's and the periodic check's switches; ntfy,
+  the public URL, the address and the launch profiles are read only. An editor saves over the rev its fields were filled
+  in from (`editing.rev`), not the latest read, so a file read in under it meanwhile is a conflict; a save holds the form
+  (`busy`) until the read that follows it has landed, and another save leaves an open editor as it is, on the new rev),
+  Token,
   `Pane.tsx` and `PromptPanel.tsx` (`Dashboard.tsx`, named for the agents list there was, has an agent's row, `AgentRow`, and its
   pieces), and on a PC the rail of Homes `Sidebar.tsx` beside them and a Home's panel
   `HomePanel.tsx`; `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Home's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast

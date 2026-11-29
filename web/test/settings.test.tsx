@@ -167,8 +167,10 @@ describe('Settings', () => {
         assert.deepEqual(patches(), [{ baseRev: recorded.rev, prWatch: false }]);
         assert.ok($<HTMLInputElement>('#config-canary').disabled, 'one save at a time');
         await answer('PATCH /api/config', saved);
+        // still locked until the file is read again: a change now would name the old rev
+        assert.ok($<HTMLInputElement>('#config-canary').disabled && $<HTMLInputElement>('#config-pr-watch').disabled);
         await answer('GET /api/config', { ...recorded, rev: 'r2', prWatch: false });
-        assert.ok(!$<HTMLInputElement>('#config-pr-watch').checked);
+        assert.ok(!$<HTMLInputElement>('#config-pr-watch').checked && !$<HTMLInputElement>('#config-canary').disabled);
         await fire(() => $('#config-canary').click());
         assert.deepEqual(patches()[1], { baseRev: 'r2', canary: false });
         await answer('PATCH /api/config', saved);
@@ -214,6 +216,49 @@ describe('Settings', () => {
         await fire(() => $('[data-home=personal] [data-action=home-edit]').click());
         await act1('personal', 'home-cancel');
         assert.ok(!container.querySelector('[data-home-editor]') && patches().length === 2);
+        await unmount();
+      });
+
+      it('an editor saves over the file it was opened on: one read in under it meanwhile is a conflict, not a loss', async () => {
+        await open();
+        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
+        await type(field('work', 'label'), 'Mine');
+        // edited at the PC meanwhile: the bridge's look finds it, the State says so, Settings reads the file again
+        await fire(() => setAppState(withStale(['orchestrators'], (s) => { s.orchestrators[0].paneId = null; })));
+        await answer('GET /api/config', { ...recorded, rev: 'r9', orchestrators: recorded.orchestrators.map((o) => (o.name === 'work' ? { ...o, codexHome: '~/elsewhere' } : o)) });
+        assert.equal(field('work', 'label').value, 'Mine', 'what is typed stays');
+        await act1('work', 'home-save');
+        assert.equal(patches()[0].baseRev, recorded.rev, 'the rev its fields came from');
+        await answer('PATCH /api/config', { error: { code: 'conflict', message: 'config.json changed on disk since it was read' } }, 409);
+        assert.deepEqual(getToasts().map((t) => t.title), ['config.json changed on the PC']);
+        assert.equal(container.querySelector('[data-home-editor]'), null);
+        await answer('GET /api/config', { ...recorded, rev: 'r9' });
+        await unmount();
+      });
+
+      it('a switch flipped while an editor is open leaves it as it is, on the new rev', async () => {
+        await open();
+        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
+        await type(field('work', 'label'), 'Typed');
+        await fire(() => $('#config-canary').click());
+        assert.ok($<HTMLButtonElement>('[data-home-editor=work] [data-action=home-save]').disabled, 'no save over the old rev meanwhile');
+        await answer('PATCH /api/config', { ok: true, rev: 'r2', restartNeeded: [] });
+        await answer('GET /api/config', { ...recorded, rev: 'r2', canary: false });
+        assert.equal(field('work', 'label').value, 'Typed');
+        await act1('work', 'home-save');
+        assert.deepEqual(patches()[1], { baseRev: 'r2', orchestrators: [personal, { ...work, label: 'Typed' }] });
+        await answer('PATCH /api/config', saved);
+        await unmount();
+      });
+
+      it('a move saves what is typed with it', async () => {
+        await open();
+        await fire(() => $('[data-home=work] [data-action=home-edit]').click());
+        await type(field('work', 'label'), 'First');
+        await act1('work', 'home-up');
+        assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [{ ...work, label: 'First' }, personal] }]);
+        await answer('PATCH /api/config', saved);
+        assert.equal(container.querySelector('[data-home-editor]'), null, 'its own save: closed');
         await unmount();
       });
 
