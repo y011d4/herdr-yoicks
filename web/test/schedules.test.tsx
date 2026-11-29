@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { daysText, fieldError, newScheduleId, statusText, whenText } from '../src/schedules.ts';
+import { clockTime, daysText, fieldError, newScheduleId, statusText, whenText } from '../src/schedules.ts';
 import { setAppState } from '../src/store.ts';
 import type { AppState, ConfigSchedule, ScheduleFields } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
@@ -42,6 +42,12 @@ describe('schedules.ts', () => {
       { text: 'yesterday 18:00 · woke its Home: its instruction · next today 18:00', failed: false });
     assert.deepEqual(statusText(sched(), { id: 'x', nextAt: t(9, 30), last: { at: t(9, 29), ok: false, text: 'its check failed: it exited with 1' } }, now),
       { text: 'today 09:29 · its check failed: it exited with 1 · due now', failed: true });
+  });
+
+  it('reads a typed time as 24-hour HH:MM, with or without its colon (a phone’s number pad has none)', () => {
+    for (const [typed, want] of [['18:00', '18:00'], ['1800', '18:00'], [' 9:05 ', '09:05'], ['905', '09:05'], ['18', '18:00'], ['0', '00:00'],
+      ['23.59', '23:59'], ['00:00', '00:00']] as const) assert.equal(clockTime(typed), want, typed);
+    for (const typed of ['', '24:00', '12:60', '7:5', '12345', '6:00 PM', '-1', '12:3']) assert.equal(clockTime(typed), null, typed);
   });
 
   it('reads the field a save’s 400 names, and makes ids the bridge takes', () => {
@@ -278,6 +284,32 @@ describe('a Home’s schedules', () => {
     await tap('[data-action=schedule-save]');
     await answer('PATCH /api/config', fail('invalid_params', "schedules.list[0].tz: a time zone's name, as Asia/Tokyo (empty: the PC's)"), 400);
     assert.equal(text('[data-schedule-editor] [data-field=error]'), "“Evening summary” (fix or delete it first): a time zone's name, as Asia/Tokyo (empty: the PC's)");
+  });
+
+  it('times are typed 24-hour, never picked: saved as HH:MM, one that isn’t a time said under its field', async () => {
+    await open(withList((l) => [l[1]]));
+    await tap('[data-schedule=reviews] [data-action=schedule-open]');
+    assert.equal(container.querySelector('input[type=time]'), null, 'no native picker: it follows the locale, AM/PM in some');
+    assert.equal(field('from').inputMode, 'numeric', 'a phone’s number pad');
+    await type(field('from'), '24:00');
+    await tap('[data-action=schedule-save]');
+    assert.equal(patches().length, 0);
+    assert.equal(text('[data-field=between-note]'), 'Two times as HH:MM, 24-hour (18:00)');
+    await type(field('from'), '730');
+    await type(field('to'), '18');
+    await fire(() => field('to').dispatchEvent(new FocusEvent('focusout', { bubbles: true })));
+    assert.equal(field('to').value, '18:00', 'tidied once left');
+    await tap('[data-action=schedule-save]');
+    assert.deepEqual(patches()[0].schedules.list[0].between, ['07:30', '18:00']);
+    await answer('PATCH /api/config', fail('invalid_params', 'x'), 400);
+    await fire(() => (ed('[data-field=mode] input[value=at]') as HTMLInputElement).click());
+    await type(field('at'), '6:00 PM');
+    await tap('[data-action=schedule-save]');
+    assert.equal(patches().length, 1);
+    assert.match(text('[data-schedule-editor]')!, /A time as HH:MM, 24-hour \(18:00\)/);
+    await type(field('at'), '1805');
+    await tap('[data-action=schedule-save]');
+    assert.equal(patches()[1].schedules.list[0].at, '18:05');
   });
 
   it('an at one drops what only an every one has; the check’s wake-on goes only with a command', async () => {

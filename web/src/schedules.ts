@@ -26,6 +26,14 @@ export function daysText(days: string[]): string {
   return on.map(dayName).join(', ');
 }
 
+/** A time as typed, always 24-hour ("18:00", "1800", "9:05", "905", "18"; a phone's number pad has no colon), as
+ *  config.json has it ("18:00"); null for anything else. */
+export function clockTime(typed: string): string | null {
+  const m = /^(\d{1,2})(?:[:.]?(\d{2}))?$/.exec(typed.trim());
+  if (!m || Number(m[1]) > 23 || Number(m[2] ?? 0) > 59) return null;
+  return `${m[1].padStart(2, '0')}:${m[2] ?? '00'}`;
+}
+
 /** "every 5 min", "every hour", "every 2 h". */
 const everyText = (n: number): string => (n % 60 ? `every ${n} min` : n === 60 ? 'every hour' : `every ${n / 60} h`);
 

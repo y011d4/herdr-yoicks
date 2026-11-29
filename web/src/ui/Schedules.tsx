@@ -11,9 +11,9 @@
  * sheet, never by a toast (one would lie over the button).
  */
 import { Button, Checkbox, Group, Modal, Paper, SegmentedControl, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
-import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { type FocusEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { apiPost } from '../api.ts';
-import { dayName, DAYS, fieldError, fieldsOf, MAX_LABEL, MAX_PROMPT, MAX_SCHEDULES, newScheduleId, statusText, whenText } from '../schedules.ts';
+import { clockTime, dayName, DAYS, fieldError, fieldsOf, MAX_LABEL, MAX_PROMPT, MAX_SCHEDULES, newScheduleId, statusText, whenText } from '../schedules.ts';
 import { store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import type { ConfigResponse, ConfigSchedule, ScheduleFields, ScheduleResult, ScheduleView } from '../types.ts';
@@ -164,6 +164,12 @@ function Schedules({ name }: { name: string }) {
 
 type Errors = Partial<Record<Field, string>>;
 
+// A time is typed, 24-hour, never picked: a native time input follows the browser's locale (AM/PM in some), and nothing
+// makes it 24-hour. A phone gets its number pad (1800 is 18:00, clockTime); a blur tidies what was typed into HH:MM.
+const HHMM = 'as HH:MM, 24-hour (18:00)';
+const timeField = { placeholder: 'HH:MM', inputMode: 'numeric', maxLength: 5, autoComplete: 'off',
+  onBlur: (e: FocusEvent<HTMLInputElement>) => { const t = clockTime(e.currentTarget.value); if (t) e.currentTarget.value = t; } } as const;
+
 /** One schedule's fields: uncontrolled text inputs (read on Save; a State push never resets what is typed), what is
  *  picked (at or every, between or all day, the days, what wakes) as state. What the bridge refuses shows under the
  *  field it names. Run now runs it as config.json has it (so not while what is typed isn't saved), while its Home
@@ -191,15 +197,16 @@ function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running,
   const pick = <T,>(set: (v: T) => void) => (v: T): void => { setDirty(true); set(v); };
 
   const save = async (): Promise<void> => {
-    const f: ScheduleFields = { ...s, label: label.current!.value.trim(), at: mode === 'at' ? atTime.current!.value : '',
+    const time = (i: HTMLInputElement | null): string => clockTime(i!.value) ?? '';
+    const f: ScheduleFields = { ...s, label: label.current!.value.trim(), at: mode === 'at' ? time(atTime.current) : '',
       every: mode === 'every' ? Number(every.current!.value) : 0, days: days.length === DAYS.length ? [] : DAYS.filter((d) => days.includes(d)),
-      between: mode === "every" && windowed ? [from.current!.value, to.current!.value] : null, tz: tz.current!.value.trim(),
+      between: mode === "every" && windowed ? [time(from.current), time(to.current)] : null, tz: tz.current!.value.trim(),
       command: command.current!.value.trim(), prompt: prompt.current!.value.trim() };
     f.wakeOn = f.command ? wakeOn : '';
     const found: Errors = {
-      at: mode === 'at' && !f.at ? 'A time' : '',
+      at: mode === 'at' && !f.at ? (atTime.current!.value.trim() ? `A time ${HHMM}` : 'A time') : '',
       every: mode === 'every' && !(Number.isInteger(f.every) && f.every >= 1 && f.every <= 1440) ? '1 to 1440 minutes' : '',
-      between: f.between && (!f.between[0] || !f.between[1] || f.between[0] === f.between[1]) ? 'Two different times' : '',
+      between: !f.between ? '' : !f.between[0] || !f.between[1] ? `Two times ${HHMM}` : f.between[0] === f.between[1] ? 'Two different times' : '',
       days: days.length ? '' : 'At least one day',
       prompt: !f.prompt ? 'What the Home is to do' : [...f.prompt].length > MAX_PROMPT ? `At most ${MAX_PROMPT} characters` : '',
       label: [...f.label].length > MAX_LABEL ? `At most ${MAX_LABEL} characters` : '',
@@ -251,7 +258,7 @@ function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running,
           <SegmentedControl fullWidth mb={10} value={mode} onChange={pick((v: string) => setMode(v as 'at' | 'every'))} data-field="mode"
             data={[{ label: 'At a time', value: 'at' }, { label: 'Every…', value: 'every' }]} />
           {mode === 'at'
-            ? <TextInput ref={atTime} type="time" aria-label="At" description="Once a day, at this time" defaultValue={s.at} error={err('at')} data-field="at" {...field} />
+            ? <TextInput ref={atTime} aria-label="At" description="Once a day, at this time (24-hour)" defaultValue={s.at} error={err('at')} data-field="at" {...field} {...timeField} />
             : <>
               <TextInput ref={every} type="number" inputMode="numeric" min={1} max={1440} aria-label="Every" description="Counted from midnight, or from the start of its window"
                 rightSection={<Text span fz={13} c="dimmed">min</Text>} rightSectionWidth={44} defaultValue={s.every || ''} error={err('every')} data-field="every" {...field} />
@@ -259,12 +266,12 @@ function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running,
               {windowed && (
                 <>
                   <Group gap={8} wrap="nowrap" align="center">
-                    <TextInput ref={from} type="time" aria-label="From" defaultValue={s.between?.[0]} flex={1} data-field="from" {...field} mb={0} />
+                    <TextInput ref={from} aria-label="From" defaultValue={s.between?.[0]} flex={1} data-field="from" {...field} {...timeField} mb={0} />
                     <Text fz={13} c="dimmed">to</Text>
-                    <TextInput ref={to} type="time" aria-label="To" defaultValue={s.between?.[1]} flex={1} data-field="to" {...field} mb={0} />
+                    <TextInput ref={to} aria-label="To" defaultValue={s.between?.[1]} flex={1} data-field="to" {...field} {...timeField} mb={0} />
                   </Group>
                   <Text fz={12} c={errors.between ? 'blocked' : 'dimmed'} mt={4} mb={12} data-field="between-note">
-                    {errors.between || 'From the first until before the second; a window can pass midnight'}
+                    {errors.between || 'From the first until before the second (24-hour); a window can pass midnight'}
                   </Text>
                 </>
               )}

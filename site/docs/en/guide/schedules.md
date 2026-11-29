@@ -20,7 +20,8 @@ schedule** a new one's:
 
 - **Name**: its title in the app and in the message.
 - **When**: **At a time**, or **Every…** so many minutes (**Only between two times** narrows it); the days (all
-  seven: every day); a **Time zone** (empty: the PC's).
+  seven: every day); a **Time zone** (empty: the PC's). Times are typed in 24-hour form, whatever the browser's
+  language: `18:00`, or `1800` on a phone's number pad.
 - **Check** (optional): the command, and what of its output **wakes the Home**: **A changed output** or **New
   lines** (below).
 - **Instruction**: what the Home is to do.
