@@ -1470,6 +1470,9 @@ func (r *headlessRunner) Clear() error {
 // reloadQuiet is how long its child must have said nothing before a Reload ends it: a message
 // queued behind a turn starts its own turn right as that one ends, and for that instant the
 // status reads done.
+// ponytail: a Claude Code that took longer than this between a turn's result and the next one's
+// init would lose that queued message to a Reload asked for in between; telling for sure needs a
+// mark from Claude Code of what it still holds, which the stream doesn't give.
 const reloadQuiet = 500 * time.Millisecond
 
 // Reload starts its child again on the same session (--resume; one with no message yet begins

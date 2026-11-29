@@ -21,8 +21,8 @@ import (
 var (
 	// errChanged: the file isn't what the editor read any more.
 	errChanged = errors.New("the file changed on disk")
-	// errNotRegular: a symlink (into the user's dotfiles, say) or anything else a rename would
-	// replace with a plain file.
+	// errNotRegular: a symlink (into the user's dotfiles, say) or anything else that isn't a plain
+	// file: neither read nor replaced.
 	errNotRegular = errors.New("not a regular file")
 )
 
@@ -33,6 +33,10 @@ const keptBackups = 20
 // they ever queue.
 var saveMu sync.Mutex
 
+// saveLooked runs right after saveText's last look at the file, before it replaces it (tests: what
+// another program does in that instant).
+var saveLooked = func() {}
+
 // textRev names a content: what a save says it edits.
 func textRev(content []byte) string {
 	sum := sha256.Sum256(content)
@@ -40,9 +44,9 @@ func textRev(content []byte) string {
 }
 
 // readText is path's content and its rev; a file that doesn't exist is empty, with rev "".
-// errNotRegular for what a save would refuse: a symlink to a regular file comes with its target's
-// content (shown, read only); anything else (a directory, a pipe, a link to nothing) with none, and
-// is never opened: a read of a pipe would wait for its writer.
+// errNotRegular, with no content, for anything but a regular file: it is never opened. A symlink
+// would lead the read to whatever it points at (the routes read their one file, nothing else), and
+// a pipe would wait for its writer.
 func readText(path string) (content []byte, rev string, err error) {
 	info, err := os.Lstat(path)
 	if errors.Is(err, fs.ErrNotExist) {
@@ -50,19 +54,13 @@ func readText(path string) (content []byte, rev string, err error) {
 	} else if err != nil {
 		return nil, "", err
 	}
-	regular := info.Mode().IsRegular()
-	if !regular {
-		if target, err := os.Stat(path); info.Mode()&fs.ModeSymlink == 0 || err != nil || !target.Mode().IsRegular() {
-			return nil, "", errNotRegular
-		}
+	if !info.Mode().IsRegular() {
+		return nil, "", errNotRegular
 	}
 	if content, err = os.ReadFile(path); err != nil {
 		return nil, "", err
 	}
-	if !regular {
-		err = errNotRegular
-	}
-	return content, textRev(content), err
+	return content, textRev(content), nil
 }
 
 // saveText makes content path's content, while the file still has baseRev ("" = it doesn't exist):
@@ -71,8 +69,17 @@ func readText(path string) (content []byte, rev string, err error) {
 func saveText(path, backupDir, baseRev string, content []byte, now time.Time) (current []byte, err error) {
 	saveMu.Lock()
 	defer saveMu.Unlock()
-	// written and on disk first, beside the file, so that nothing slow stands between the look at
-	// the file and its replacement
+	// a first look, before anything is written: a save of an old text, or of the same one, ends here
+	// (also where the directory takes no new file)
+	if current, rev, err := readText(path); err != nil {
+		return current, err
+	} else if rev != baseRev {
+		return current, errChanged
+	} else if rev != "" && bytes.Equal(current, content) {
+		return nil, nil
+	}
+	// written and on disk next, beside the file, so that nothing slow stands between the last look
+	// at the file and its replacement
 	f, err := os.CreateTemp(filepath.Dir(path), "."+filepath.Base(path)+"-*") // 0600
 	if err != nil {
 		return nil, err
@@ -96,6 +103,7 @@ func saveText(path, backupDir, baseRev string, content []byte, now time.Time) (c
 	if rev != baseRev {
 		return current, errChanged
 	}
+	saveLooked()
 	if rev == "" {
 		// no file: a link never replaces one made meanwhile
 		if err := os.Link(tmp, path); errors.Is(err, fs.ErrExist) {
@@ -104,9 +112,6 @@ func saveText(path, backupDir, baseRev string, content []byte, now time.Time) (c
 		} else {
 			return nil, err
 		}
-	}
-	if bytes.Equal(current, content) {
-		return nil, nil
 	}
 	if info, err := os.Stat(path); err == nil {
 		if err := os.Chmod(tmp, info.Mode().Perm()); err != nil {
@@ -120,11 +125,13 @@ func saveText(path, backupDir, baseRev string, content []byte, now time.Time) (c
 	// millisecond keep both
 	backup := filepath.Join(backupDir, now.UTC().Format("20060102T150405.000Z")+"-"+textRev(current)[:8])
 	if err := os.WriteFile(backup, current, 0o600); err != nil {
+		os.Remove(backup) // half of one (a full disk) would count as a version kept
 		return nil, err
 	}
 	// ponytail: an edit by another program between the look above and this rename (one small write
-	// apart) is replaced unseen, its text in no backup. Closing that takes the other program's part
-	// (a lock it honors) or an exchange of the two names (renameat2), Linux only.
+	// apart) is replaced unseen, its text in no backup. No editor takes a lock the bridge could
+	// hold; an exchange of the two names (renameat2 RENAME_EXCHANGE, then a look at what came out)
+	// would close it on Linux, if a person ever saves on two devices within that instant.
 	if err := os.Rename(tmp, path); err != nil {
 		os.Remove(backup) // nothing was replaced
 		return nil, err

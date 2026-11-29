@@ -116,11 +116,13 @@ func TestSaveText(t *testing.T) {
 	if err := os.Symlink(target, link); err != nil {
 		t.Fatal(err)
 	}
-	if content, rev, err := readText(link); string(content) != "linked\n" || rev != textRev([]byte("linked\n")) || !errors.Is(err, errNotRegular) {
-		t.Errorf("a symlink: %q %q %v", content, rev, err)
+	if content, rev, err := readText(link); content != nil || rev != "" || !errors.Is(err, errNotRegular) {
+		t.Errorf("a symlink is read: %q %q %v", content, rev, err)
 	}
-	if _, err := saveText(link, backups, textRev([]byte("linked\n")), []byte("new\n"), at); !errors.Is(err, errNotRegular) {
-		t.Errorf("a save over a symlink: %v", err)
+	for _, rev := range []string{"", textRev([]byte("linked\n"))} {
+		if _, err := saveText(link, backups, rev, []byte("new\n"), at); !errors.Is(err, errNotRegular) {
+			t.Errorf("a save over a symlink: %v", err)
+		}
 	}
 	if info, _ := os.Lstat(link); info.Mode()&os.ModeSymlink == 0 {
 		t.Error("the symlink was replaced")
@@ -147,11 +149,28 @@ func TestSaveText(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "nowhere")); err == nil {
 		t.Error("a save went through a dangling link")
 	}
-	// made meanwhile, where the editor read none: never replaced
+	// made where the editor read none: never replaced, not even one made after the save's last look (the
+	// first save is a link, which takes no name in use)
 	fresh := filepath.Join(dir, "fresh.md")
-	os.WriteFile(fresh, []byte("theirs\n"), 0o644)
+	saveLooked = func() { os.WriteFile(fresh, []byte("theirs\n"), 0o644) }
+	current, err = saveText(fresh, backups, "", []byte("mine\n"), at)
+	saveLooked = func() {}
+	if b, _ := os.ReadFile(fresh); !errors.Is(err, errChanged) || string(current) != "theirs\n" || string(b) != "theirs\n" {
+		t.Errorf("a first save over a file made in that instant: %q %v, the file %q", current, err, b)
+	}
 	if current, err := saveText(fresh, backups, "", []byte("mine\n"), at); !errors.Is(err, errChanged) || string(current) != "theirs\n" {
-		t.Errorf("a first save over a file made meanwhile: %q %v", current, err)
+		t.Errorf("a first save over a file made before it: %q %v", current, err)
+	}
+	// a stale save is told so even where nothing can be written (the look comes before the temporary file)
+	if os.Getuid() != 0 {
+		os.Chmod(dir, 0o500)
+		if current, err := saveText(fresh, backups, "", []byte("mine\n"), at); !errors.Is(err, errChanged) || string(current) != "theirs\n" {
+			t.Errorf("a stale save into a read-only directory: %q %v", current, err)
+		}
+		os.Chmod(dir, 0o700)
+	}
+	if entries, _ := os.ReadDir(dir); slices.ContainsFunc(entries, func(e os.DirEntry) bool { return strings.HasPrefix(e.Name(), ".") }) {
+		t.Errorf("a temporary file is left: %v", entries)
 	}
 }
 
@@ -304,13 +323,13 @@ func TestRulesRoute(t *testing.T) {
 	}
 	os.Remove(local)
 
-	// a symlink is shown, read only
+	// a symlink is neither read nor replaced: the route reads its one file, never what a link points at
 	target := filepath.Join(b.home, "dotfiles.md")
 	os.WriteFile(target, []byte("linked\n"), 0o644)
 	if err := os.Symlink(target, local); err != nil {
 		t.Fatal(err)
 	}
-	if v = b.rulesOf(t); v.Local != "linked\n" || v.Editable {
+	if v = b.rulesOf(t); v.Local != "" || v.Rev != "" || v.Editable {
 		t.Fatalf("a symlink: %+v", v)
 	}
 	if status, out = b.saveRules(t, "new\n", v.Rev); status != 409 || !strings.Contains(out, "not_editable") {

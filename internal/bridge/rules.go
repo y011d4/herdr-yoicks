@@ -26,7 +26,7 @@ type RulesView struct {
 	// local.md's text, and what a save names as the text it edits ("" = no file yet)
 	Local string `json:"local"`
 	Rev   string `json:"rev"`
-	// false: local.md isn't a regular file (a symlink, say), which a save would replace with one
+	// false: local.md isn't a regular file (a symlink, say): neither read (local is "") nor saved
 	Editable bool `json:"editable"`
 	// the bundled rules as this orchestrator gets them (rules.md: rewritten at each start)
 	Builtin string `json:"builtin"`
