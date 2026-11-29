@@ -69,6 +69,10 @@ describe('AgentRow', () => {
     assert.deepEqual(row('p3'), ['w-review', 'レビューの指摘を直す', 'repo-wt-feat › feat #1', undefined]); // detached: no branch
     assert.deepEqual(row('p7'), ['fix-auth', 'ログインを直す', 'repo', 'main']);
     assert.equal(c.querySelector<HTMLElement>('.agent-row[data-pane-id="p7"] .card-purpose')!.title, 'ログインを直す', 'all of it on hover');
+    const hover = (id: string): Array<string | undefined> => ['.card-location', '.card-branch']
+      .map((sel) => c.querySelector<HTMLElement>(`.agent-row[data-pane-id="${id}"] ${sel}`)?.title);
+    assert.deepEqual(hover('p3'), ['/home/u/repo-wt-feat › feat #1', undefined], 'the directory in full on hover');
+    assert.deepEqual(hover('p1'), ['/home/u/repo', 'main'], 'where it was launched, not where it cd-ed');
     delete s.purposes.p3;
     delete s.purposes.p7;
     await act(async () => setAppState(structuredClone(s)));
@@ -76,6 +80,10 @@ describe('AgentRow', () => {
     assert.deepEqual(row('p7'), ['fix-auth', undefined, 'repo', 'main']);
     assert.deepEqual(row('p6'), ['feat #2', undefined, 'repo-wt-feat', undefined]); // no name: the tab
     assert.deepEqual(row('p1'), ['one #1', undefined, 'repo', 'main']);
+    const p6 = s.workspaces[1].tabs[0].panes.find((p) => p.paneId === 'p6')!;
+    p6.launchCwd = p6.cwd = null;
+    await act(async () => setAppState(structuredClone(s)));
+    assert.equal(c.querySelector<HTMLElement>('.agent-row[data-pane-id="p6"] .card-location')!.title, 'repo-wt-feat', 'no directory: the label');
   });
 
   it("shows its model in place of its kind once known (Claude Code's id on hover)", async () => {
