@@ -22,6 +22,9 @@
    "params": {
     "label": "w-ws",
     "focus": false,
+    "env": {
+     "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"
+    },
     "workspace_id": "w1"
    }
   },

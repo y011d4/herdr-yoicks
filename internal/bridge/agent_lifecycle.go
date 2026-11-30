@@ -30,6 +30,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"maps"
 	"regexp"
 	"sort"
 	"strconv"
@@ -161,6 +162,16 @@ func agentFromResult(raw json.RawMessage) map[string]any {
 	}
 	a, _ := r.Agent.(map[string]any)
 	return a
+}
+
+// agentEnv is the env of a shell we open for an agent: env over Claude Code's prompt suggestions
+// turned off (their env variable wins over the setting). A suggestion is greyed into its empty
+// input line, and a screen read can't tell it from text typed there. herdr's worktree.create
+// takes no env, so a new worktree's agent has them until a Clear (dropPromptGhost covers reads).
+func agentEnv(env map[string]string) map[string]string {
+	out := map[string]string{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"}
+	maps.Copy(out, env)
+	return out
 }
 
 // launchInPane launches profile into the idle shell pane paneID (agent.start). A
@@ -367,7 +378,7 @@ type StartAgentInput struct {
 	// open a new workspace at cwd instead of a tab in Workspace (or the focused one)
 	NewWorkspace bool
 	// environment for the new tab/workspace's shell, and so the agent (not for a
-	// worktree); nil = none, an empty map is still sent
+	// worktree), over agentEnv's
 	Env map[string]string
 }
 
@@ -441,12 +452,9 @@ func startAgent(rpc Rpc, profiles map[string]LaunchProfile, in StartAgentInput, 
 			return stopStarted(rpc, paneID) + "; its worktree " + wt.CheckoutPath + " was kept"
 		}
 	} else {
-		params := map[string]any{"label": name, "focus": false}
+		params := map[string]any{"label": name, "focus": false, "env": agentEnv(in.Env)}
 		if cwd, ok := in.Cwd.(string); ok {
 			params["cwd"] = cwd
-		}
-		if in.Env != nil {
-			params["env"] = in.Env
 		}
 		var raw json.RawMessage
 		var err error
@@ -663,15 +671,13 @@ func clearAgent(rpc Rpc, profiles map[string]LaunchProfile, target string, looku
 	if cwd != "" {
 		splitParams["cwd"] = cwd
 	}
+	var env map[string]string
 	if opts.EnvFor != nil {
-		env, err := opts.EnvFor(oldPaneID)
-		if err != nil {
+		if env, err = opts.EnvFor(oldPaneID); err != nil {
 			return ClearAgentResult{}, err
 		}
-		if env != nil {
-			splitParams["env"] = env
-		}
 	}
+	splitParams["env"] = agentEnv(env)
 	raw, err = rpc("pane.split", splitParams)
 	if err != nil {
 		return ClearAgentResult{}, err

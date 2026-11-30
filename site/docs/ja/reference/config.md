@@ -39,6 +39,7 @@ Yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 | ワーカーの Claude アカウント | 組み込み | orchestrator と同じ。そのディレクトリの direnv が別のアカウントになる場所では断ります (`CLAUDE_CONFIG_DIR` の無いディレクトリは既定のアカウント)。新しい worktree では、direnv で確かめられない場所も断ります |
 | 新しい worktree のアカウント | Yoicks の外 | リポジトリの上にある [`.envrc`](./files#repositories) |
 | Codex のワーカーのログイン | `env.json`、または Yoicks の外 | そのアカウントの [Codex ホーム](./files#codex-homes)。`env.json` の `CODEX_HOME`、無ければディレクトリに効く [`.envrc`](./files#repositories) の `CODEX_HOME` です (新しい worktree では `.envrc` に必要です)。どちらも無ければ、Desk が既定の Claude アカウントでないかぎり断ります ([Codex のワーカー](../guide/orchestrators#codex)) |
+| ワーカーの Claude Code の次の入力の候補 | 組み込み | Yoicks が開くタブでは止めます (`CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`)。新しい worktree のエージェントだけは最初の Clear まで出ます (herdr は worktree に環境変数を渡せません)。どちらでも、orchestrator が画面を読むときは除きます ([次の入力の候補](../guide/orchestrators#prompt-suggestions)) |
 | ワーカー自身の権限と確認 | Claude Code の設定 | ふつうの Claude Code と同じく、[そのアカウント](./files#claude-accounts)と[リポジトリ](./files#repositories)の設定です。Yoicks は何も書きません。確認にはそのペインであなたが答えます |
 | ワーカーの名前の下の目的の行 | orchestrator | `agent_start` の `purpose`。同梱の規則が付けるよう求めています |
 

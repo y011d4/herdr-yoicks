@@ -154,3 +154,13 @@ orchestrator は、ワーカーを yoicks のツールだけで動かします�
 ほかの権限は尋ねずに断り、ディレクトリの設定で足すこともできません。
 ワーカー自体は普通のエージェントで、権限はいつもどおりあなたに確認します。
 この境界は、それぞれの orchestrator、つまりそれぞれのアカウントが何を見られるかについてのものです。
+
+### Claude Code の次の入力の候補 {#prompt-suggestions}
+
+Claude Code は、ターンの後で、次に送りそうな入力をワーカーの空の入力欄に薄い色で出すことがあります。
+画面をテキストとして読むと入力済みの文字と見分けがつかないので、orchestrator があなたの指示と取り違えるおそれがあります。
+Yoicks は、自分が起動するワーカーではこの候補を止めます。
+新しいタブ (と Clear の新しいペイン) に `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` を渡します。これは Claude Code の `promptSuggestionEnabled` の設定より優先されます。
+herdr は新しい worktree に環境変数を渡せないので、そこで起動したエージェントでは最初の Clear まで候補が出ます。
+どちらの場合も、orchestrator がワーカーの画面を読むとき (`agent_read`、`overview`) は、入力欄の薄い色の文字を除きます。入力済みの文字と、画面のほかの部分はそのままです。
+設定は要りません。

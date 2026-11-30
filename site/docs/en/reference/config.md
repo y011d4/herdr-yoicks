@@ -40,6 +40,7 @@ expect, this page says where it was decided, and so where to change it, or that 
 | A worker's Claude account | built in | the orchestrator's; refused where the directory's direnv comes to another account (a directory without `CLAUDE_CONFIG_DIR` counts as the default account), and for a new worktree also where direnv can't tell |
 | A new worktree's account | outside Yoicks | an [`.envrc`](./files#repositories) above the repository |
 | A Codex worker's login | `env.json`, or outside Yoicks | its account's [Codex home](./files#codex-homes): its `env.json` `CODEX_HOME`, else the `CODEX_HOME` of an [`.envrc`](./files#repositories) over the directory (for a new worktree, the `.envrc` must set it). With neither, refused unless the Desk is on the default Claude account ([Codex workers](../guide/orchestrators#codex)) |
+| A worker's Claude Code prompt suggestions | built in | off in the tab Yoicks opens for it (`CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`), but for a new worktree's agent until its first Clear (herdr gives a worktree no environment); an orchestrator's reads of a screen leave them out either way ([Prompt suggestions](../guide/orchestrators#prompt-suggestions)) |
 | A worker's own permissions and prompts | Claude Code settings | [its account's](./files#claude-accounts) and [its repository's](./files#repositories), as for any Claude Code session; Yoicks writes none. You answer its prompts in its pane |
 | The purpose line under a worker's name | the orchestrator | `agent_start`'s `purpose`, which the bundled rules ask for |
 

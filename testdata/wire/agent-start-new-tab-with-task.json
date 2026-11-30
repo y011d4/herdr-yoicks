@@ -24,7 +24,10 @@
    "params": {
     "label": "w-tab",
     "focus": false,
-    "cwd": "$TMP/repo"
+    "cwd": "$TMP/repo",
+    "env": {
+     "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"
+    }
    }
   },
   {

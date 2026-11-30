@@ -48,7 +48,10 @@ const (
 	deliveryWindow = 7 * time.Second
 	// how much of a screen a failed start tells (screenTail): a startup dialog and its options
 	screenTailLines, screenTailCols = 15, 200
-	wakeCoalesce                    = 3 * time.Second
+	// the screen's bottom ghostFree reads in ANSI: Claude Code's input line and, under it, its
+	// status lines (4-6 of them seen)
+	ghostReadLines = 20
+	wakeCoalesce   = 3 * time.Second
 	// how long the end of a turn a worker took up on its own must hold before it is told
 	resumeQuiet = 10 * time.Second
 	// how often a worker after its end is looked at again (a turn may end between a look and
@@ -268,7 +271,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 				return errResult(err)
 			}
 			text, _ := paneReadText(raw).(string)
-			return textResult(text, false), nil, nil
+			return textResult(ghostFree(r.rpc, pane, text), false), nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "agent_prompt", Description: "Send one of your account's agents a message (a task, a follow-up, /exit). Don't wait for it: a [yoicks] message wakes you when it finishes or stops for an answer. " +
 		"Handing a worker different work, give its new purpose too."},
@@ -798,6 +801,21 @@ func (r *headlessRunner) prompt(pane, name, text string, epoch int, before func(
 	}
 }
 
+// ghostFree is text, a read of pane's screen, without Claude Code's greyed prompt suggestion
+// (dropPromptGhost), which only an ANSI read of the screen's bottom shows: one more small read,
+// only where text has an input line's ❯. text as is when that read fails.
+func ghostFree(rpc Rpc, pane, text string) string {
+	if !strings.Contains(text, "❯") {
+		return text
+	}
+	raw, err := rpc("pane.read", map[string]any{"pane_id": pane, "source": "recent", "lines": ghostReadLines, "format": "ansi"})
+	if err != nil {
+		return text
+	}
+	ansi, _ := paneReadText(raw).(string)
+	return dropPromptGhost(text, ansi)
+}
+
 // screenTail is the end of pane's screen as text (herdr's detection read: its bottom, whatever
 // the scroll), without its blank lines; "" when it can't be read.
 func screenTail(rpc Rpc, pane string) string {
@@ -812,7 +830,7 @@ func screenTail(rpc Rpc, pane string) string {
 	}
 	json.Unmarshal(raw, &res)
 	var lines []string
-	for _, l := range strings.Split(res.Read.Text, "\n") {
+	for _, l := range strings.Split(ghostFree(rpc, pane, res.Read.Text), "\n") {
 		if l = clip(l, screenTailCols); l != "" {
 			lines = append(lines, l)
 		}

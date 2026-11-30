@@ -242,7 +242,7 @@ func TestAgentLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		eq(t, f.methods(), []string{"tab.create", "agent.start"})
-		eq(t, f.calls[0].params, obj{"label": "my-agent", "focus": false, "cwd": "/home/u/proj", "workspace_id": "ws-7"})
+		eq(t, f.calls[0].params, obj{"label": "my-agent", "focus": false, "cwd": "/home/u/proj", "workspace_id": "ws-7", "env": obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"}})
 		eq(t, f.calls[1].params, obj{"name": "my-agent", "kind": "claude", "pane_id": "w9:t9:p9", "args": []any{"--dangerously-skip-permissions"}})
 		jsonEq(t, out, `{"paneId":"w9:t9:p9","name":"my-agent","agent":"claude"}`)
 	})
@@ -307,7 +307,7 @@ func TestAgentLifecycle(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		eq(t, f.find("workspace.create"), obj{"label": "a", "focus": false, "cwd": "/p"})
+		eq(t, f.find("workspace.create"), obj{"label": "a", "focus": false, "cwd": "/p", "env": obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"}})
 		eq(t, out.PaneID, "wN:p1")
 		// an explicit workspace that is gone is an error, not a silent new workspace
 		strict := fake(startResponse("w1:t1:p1", "claude"), obj{"tab.create": herdrError("workspace_not_found")})
@@ -518,18 +518,23 @@ func TestAgentLifecycle(t *testing.T) {
 		eq(t, f.count("pane.close"), 0)
 	})
 
-	t.Run("startAgent: env goes to the new tab or workspace (the agent's shell)", func(t *testing.T) {
+	t.Run("startAgent: env goes to the new tab or workspace (the agent's shell), over prompt suggestions off", func(t *testing.T) {
 		env := map[string]string{"CLAUDE_CONFIG_DIR": "/c/work"}
 		tab := fake(startResponse("w1:t1:p1", "claude"))
 		if _, err := startAgent(tab.rpc, profiles, StartAgentInput{Profile: "claude", Name: "a", Cwd: "/p", Workspace: "w1", Env: env}, StartAgentOptions{}); err != nil {
 			t.Fatal(err)
 		}
-		eq(t, tab.calls[0].params["env"], obj{"CLAUDE_CONFIG_DIR": "/c/work"})
+		eq(t, tab.calls[0].params["env"], obj{"CLAUDE_CONFIG_DIR": "/c/work", "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"})
 		ws := fake(startResponse("w1:t1:p1", "claude"), obj{"workspace.create": obj{"root_pane": obj{"pane_id": "wN:p1"}}})
 		if _, err := startAgent(ws.rpc, profiles, StartAgentInput{Profile: "claude", Name: "a", Cwd: "/p", NewWorkspace: true, Env: env}, StartAgentOptions{}); err != nil {
 			t.Fatal(err)
 		}
-		eq(t, ws.calls[0].params, obj{"cwd": "/p", "env": obj{"CLAUDE_CONFIG_DIR": "/c/work"}, "focus": false})
+		eq(t, ws.calls[0].params, obj{"cwd": "/p", "env": obj{"CLAUDE_CONFIG_DIR": "/c/work", "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"}, "focus": false})
+		off := fake(startResponse("w1:t1:p1", "claude"))
+		if _, err := startAgent(off.rpc, profiles, StartAgentInput{Profile: "claude", Name: "a", Cwd: "/p", Workspace: "w1", Env: map[string]string{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "true"}}, StartAgentOptions{}); err != nil {
+			t.Fatal(err)
+		}
+		eq(t, off.calls[0].params["env"], obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "true"}) // the caller's wins
 	})
 
 	t.Run("startAgent: newWorkspace opens a workspace at cwd (herdr names it), not a tab", func(t *testing.T) {
@@ -539,8 +544,7 @@ func TestAgentLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		eq(t, f.methods(), []string{"workspace.create", "agent.start"})
-		// TS asserts `env: undefined`, which JSON drops: herdr gets no env key
-		eq(t, f.calls[0].params, obj{"cwd": "/p", "focus": false})
+		eq(t, f.calls[0].params, obj{"cwd": "/p", "focus": false, "env": obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"}})
 		eq(t, out.PaneID, "wN:p1")
 	})
 
@@ -630,7 +634,7 @@ func TestAgentLifecycle(t *testing.T) {
 			t.Fatal(err)
 		}
 		eq(t, f.methods(), []string{"agent.get", "pane.split", "agent.start", "pane.close"})
-		eq(t, f.calls[1].params, obj{"target_pane_id": "old:pane", "direction": "right", "focus": false, "cwd": "/home/u/proj"})
+		eq(t, f.calls[1].params, obj{"target_pane_id": "old:pane", "direction": "right", "focus": false, "cwd": "/home/u/proj", "env": obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"}})
 		eq(t, f.calls[2].params["kind"], "claude")
 		eq(t, f.calls[2].params["pane_id"], "new:pane")
 		eq(t, f.calls[3].params, obj{"pane_id": "old:pane"})
@@ -638,7 +642,7 @@ func TestAgentLifecycle(t *testing.T) {
 		eq(t, out.ClosedOld, true)
 	})
 
-	t.Run("clearAgent: the replacement pane gets the env envFor gives for the old pane (none when it gives none)", func(t *testing.T) {
+	t.Run("clearAgent: the replacement pane gets the env envFor gives for the old pane, over prompt suggestions off", func(t *testing.T) {
 		clear := func(t *testing.T, env map[string]string) obj {
 			f := fake(obj{
 				"agent.get":   obj{"agent": obj{"pane_id": "P:old", "agent": "claude", "cwd": "/orch"}},
@@ -652,10 +656,8 @@ func TestAgentLifecycle(t *testing.T) {
 			eq(t, asked, "P:old")
 			return f.find("pane.split")
 		}
-		eq(t, clear(t, map[string]string{"CLAUDE_CONFIG_DIR": "/c/work"})["env"], obj{"CLAUDE_CONFIG_DIR": "/c/work"})
-		if _, ok := clear(t, nil)["env"]; ok {
-			t.Error("no env when envFor gives none")
-		}
+		eq(t, clear(t, map[string]string{"CLAUDE_CONFIG_DIR": "/c/work"})["env"], obj{"CLAUDE_CONFIG_DIR": "/c/work", "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"})
+		eq(t, clear(t, nil)["env"], obj{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"})
 	})
 
 	t.Run("clearAgent: an envFor that throws refuses the clear before anything opens; a failing verify keeps the old agent", func(t *testing.T) {

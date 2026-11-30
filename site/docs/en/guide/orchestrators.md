@@ -166,3 +166,13 @@ The bridge gives it those tools and AskUserQuestion on its command line, and not
 no file tools. Any other permission is denied without asking, and its directory's settings can't add one. Workers
 themselves are ordinary agents under your own permission prompts; this boundary is about what each orchestrator,
 and so each account, sees.
+
+### Claude Code's prompt suggestions {#prompt-suggestions}
+
+After a turn, Claude Code can grey a suggested next prompt into a worker's empty input box. Read as
+text, it looks typed, so an orchestrator could take it for something you asked. Yoicks turns them off for
+the workers it starts: the new tab (and a Clear's new pane) gets `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`,
+which wins over Claude Code's `promptSuggestionEnabled` setting. herdr can't hand a new worktree an
+environment, so an agent started in one keeps them until its first Clear. Either way, what an orchestrator
+reads of a worker's screen (`agent_read`, `overview`) leaves the greyed text out of the input line; typed text
+and anything else on the screen stay. There is nothing to configure.
