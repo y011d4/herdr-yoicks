@@ -154,6 +154,7 @@ describe('a Home’s schedules', () => {
     await open(withList(() => Array.from({ length: 10 }, (_, i) => sched({ id: `s${i}` }))));
     assert.ok($<HTMLButtonElement>('[data-action=schedule-add]').disabled);
     assert.equal(text('[data-action=schedule-add]'), 'At most 10 per Home');
+    assert.ok($<HTMLButtonElement>('[data-template=pr-merges]').disabled, 'nor from a template');
   });
 
   it('a switch saves the whole list at once, over the rev it was read at; not while another one is flagged', async () => {
@@ -296,17 +297,16 @@ describe('a Home’s schedules', () => {
     assert.equal(text('[data-schedule-editor] [data-field=error]'), "“Evening summary” (fix or delete it first): a time zone's name, as Asia/Tokyo (empty: the PC's)");
   });
 
-  it('a new one can start from a template: it fills the form for this Home, what is typed over it is added, and then it is a schedule as any', async () => {
+  it('a template, listed under + Add a schedule, opens the editor filled for this Home: what is typed over it is added, and then it is a schedule as any', async () => {
     await open(withList((l) => l.slice(0, 2)));
-    await tap('[data-schedule=reviews] [data-action=schedule-open]');
-    assert.equal(ed('[data-field=templates]'), null, 'a saved one has none');
-    await tap('[data-action=schedule-back]');
+    assert.match(text('[data-template=pr-merges]')!, /^PR merges.*merged or closed/);
     await tap('[data-action=schedule-add]');
-    assert.equal(field('label').value, '', 'blank until one is picked');
-    assert.equal(ed('[data-template=pr-merges]').getAttribute('aria-pressed'), 'false');
+    assert.equal(field('label').value, '', 'a blank one: no template in the editor');
+    assert.equal(ed('[data-template]'), null);
+    await tap('[data-action=schedule-back]');
     await tap('[data-template=pr-merges]');
-    assert.equal(ed('[data-template=pr-merges]').getAttribute('aria-pressed'), 'true');
-    assert.match(text('[data-field=template-about]')!, /merged or closed/);
+    assert.equal(text('.settings-section-title'), 'New schedule');
+    assert.equal(ed('[data-template]'), null);
     assert.equal(field('label').value, 'PR merges');
     assert.ok((ed('[data-field=mode] input[value=every]') as HTMLInputElement).checked);
     assert.equal(field('every').value, '1');
@@ -323,7 +323,6 @@ describe('a Home’s schedules', () => {
     after.rev = 'r2';
     await answer('GET /api/config', after);
     assert.equal(text('.settings-section-title'), 'Schedule', 'the one added, as saved');
-    assert.equal(ed('[data-field=templates]'), null);
     assert.equal(field('every').value, '2');
   });
 

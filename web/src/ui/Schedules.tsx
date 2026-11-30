@@ -3,8 +3,8 @@
  * config.json, each a time (at a time once a day, or every so many minutes, only between two times when given; on days;
  * in a zone), an optional check (a command line the bridge runs) and the instruction its Home gets (the guide's
  * Schedules page). The list says when each runs and what it did last (the State's), with a switch that turns one on or
- * off at once; a tap opens its editor, as does + Add a schedule, whose form can start from a built-in template (schedules.ts's
- * scheduleTemplates, filled for this Home). Nothing else is built in: a schedule is what is typed here.
+ * off at once; a tap opens its editor, as does + Add a schedule, and a template under it (Templates: schedules.ts's
+ * scheduleTemplates, the editor filled for this Home). Nothing else is built in: a schedule is what is typed here.
  *
  * A sheet as Home settings' (ui/sheet.ts: a history entry of its own, so Back closes it), the whole screen on a phone,
  * centered on a PC. Its saves go over the file the form was filled from (useConfig's save with that rev, as Home
@@ -123,8 +123,7 @@ function Schedules({ name }: { name: string }) {
     <div id="screen-schedules" ref={top} className="px-4 pt-4 pb-[calc(var(--safe-bottom)+16px)]" onInput={() => setSaved(false)}>
       {editing !== null ? (
         <ScheduleEditor key={`${editing.id} ${base.rev} ${editing.from?.key ?? ''}`} s={at < 0 ? editing.from?.fields ?? blank(editing.id) : fieldsOf(list[at])}
-          problem={list[at]?.problem ?? ''} isNew={at < 0} templates={at < 0 ? scheduleTemplates(name, editing.id, list.map((c) => c.id)) : []}
-          picked={editing.from?.key} onTemplate={(t) => { setSaved(false); setEditing({ id: t.fields.id, at: -1, from: t }); }}
+          problem={list[at]?.problem ?? ''} isNew={at < 0}
           home={name} timezone={base.timezone} view={view(editing.id)} now={now} running={!!o?.paneId} locked={locked} saved={saved}
           back={() => { setSaved(false); setEditing(null); }}
           onSave={(f) => (at < 0 ? saveList([...list.map(fieldsOf), f], list.length, -1) : saveList(list.map((c, i) => (i === at ? f : fieldsOf(c))), at, at))}
@@ -157,6 +156,16 @@ function Schedules({ name }: { name: string }) {
             onClick={() => { setSaved(false); setListError(''); setEditing({ id: newScheduleId(), at: -1 }); }} data-action="schedule-add">
             {list.length >= MAX_SCHEDULES ? `At most ${MAX_SCHEDULES} per Home` : '+ Add a schedule'}
           </Button>
+          <Section title="Templates">
+            {scheduleTemplates(name, newScheduleId(), list.map((c) => c.id)).map((t) => (
+              <UnstyledButton key={t.key} display="block" w="100%" className="min-h-11 border-b border-(--color-border) px-4 py-3 last:border-b-0"
+                disabled={locked || list.length >= MAX_SCHEDULES} data-template={t.key}
+                onClick={() => { setSaved(false); setListError(''); setEditing({ id: t.fields.id, at: -1, from: t }); }}>
+                <Text fz={15}>{t.label}</Text>
+                <Text fz={12} c="dimmed">{t.about}</Text>
+              </UnstyledButton>
+            ))}
+          </Section>
           <Text {...note} fz={12} id="schedules-note">
             {config.problem || `Times are the PC's (${base.timezone}) unless a schedule has its own. A Home that isn't running is never started: one at a time waits for its Start (12 hours at most), one every so many minutes goes on to its next time. Saved in config.json on the PC, for every device, and taken up within a minute.`}
           </Text>
@@ -178,10 +187,9 @@ const timeField = { placeholder: 'HH:MM', inputMode: 'numeric', maxLength: 5, au
  *  picked (at or every, between or all day, the days, what wakes) as state. What the bridge refuses shows under the
  *  field it names. Run now runs it as config.json has it (so not while what is typed isn't saved), while its Home
  *  runs, and says what it did. */
-function ScheduleEditor({ s, problem, isNew, templates, picked, onTemplate, home, timezone, view, now, running, locked, saved, back, onSave, onDelete }:
-  { s: ScheduleFields; problem: string; isNew: boolean; templates: ScheduleTemplate[]; picked?: string; onTemplate: (t: ScheduleTemplate) => void; home: string;
-    timezone: string; view?: ScheduleView; now: number; running: boolean; locked: boolean; saved: boolean; back: () => void;
-    onSave: (f: ScheduleFields) => Promise<Failure | null>; onDelete: () => Promise<Failure | null> }) {
+function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running, locked, saved, back, onSave, onDelete }:
+  { s: ScheduleFields; problem: string; isNew: boolean; home: string; timezone: string; view?: ScheduleView; now: number; running: boolean; locked: boolean;
+    saved: boolean; back: () => void; onSave: (f: ScheduleFields) => Promise<Failure | null>; onDelete: () => Promise<Failure | null> }) {
   const label = useRef<HTMLInputElement>(null);
   const atTime = useRef<HTMLInputElement>(null);
   const every = useRef<HTMLInputElement>(null);
@@ -256,16 +264,6 @@ function ScheduleEditor({ s, problem, isNew, templates, picked, onTemplate, home
         <fieldset disabled={off} className="m-0 min-w-0 border-0 px-4 py-3">
           {problem && <Text fz={13} c="blocked" mb={10} data-field="problem">{`It doesn’t run: ${problem}`}</Text>}
           {st && !problem && <Text fz={13} c={st.failed ? 'blocked' : 'dimmed'} mb={12} data-field="last">{st.failed ? `⚠ ${st.text}` : st.text}</Text>}
-          {templates.length > 0 && <div className="mb-3" data-field="templates">
-            <Text fz={14} fw={500} mb={4}>Start from</Text>
-            <Group gap={8} mb={4}>
-              {templates.map((t) => <Button key={t.key} h={32} px={12} fz={13} variant={picked === t.key ? 'filled' : 'default'} aria-pressed={picked === t.key}
-                onClick={() => onTemplate(t)} data-template={t.key}>{t.label}</Button>)}
-            </Group>
-            <Text fz={12} c="dimmed" data-field="template-about">
-              {templates.find((t) => t.key === picked)?.about ?? 'Fills the form for this Home; edit anything before Add.'}
-            </Text>
-          </div>}
           <TextInput ref={label} label="Name" description={`Its title in the app and in the Home’s message (${isNew ? 'optional' : `empty: its id, ${s.id}`})`} defaultValue={s.label}
             error={err('label')} data-field="label" {...field} />
 

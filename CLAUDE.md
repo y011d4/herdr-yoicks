@@ -129,9 +129,9 @@ All in `internal/bridge/` (one package):
   sheet is `ui/Schedules.tsx` (Settings' Homes → Schedules, and the Home's warning line's Open while one's last run failed;
   over the pure `schedules.ts`; a sheet as Rules', `historySheet`):
   the list (when, what it did last, a switch saved at once) and one schedule's editor (uncontrolled text inputs; a 400
-  under the field it names, `fieldError`; Run now only as saved; a new one can Start from a built-in template,
-  `scheduleTemplates`, filled for that Home: PR merges, `"$YOICKS_BIN" todo-prs <home>` waking on new lines), each save
-  the Home's whole list over the rev it was read at.
+  under the field it names, `fieldError`; Run now only as saved), each save the Home's whole list over the rev it was
+  read at; under + Add a schedule, its Templates (`scheduleTemplates`, built in: PR merges, `"$YOICKS_BIN" todo-prs <home>`
+  waking on new lines) each open a new one's editor filled for that Home.
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
   `{home, url}` (a to-do's github.com PR: `crit --pr <n>` in a checkout of its repo among herdr's workspaces,
