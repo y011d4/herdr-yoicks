@@ -125,6 +125,41 @@ func TestPaneHomes(t *testing.T) {
 // isn't a transcript's): the -m its process got, else its Codex home's config.toml; none with a
 // profile, whose model may be another.
 func TestCodexPaneModel(t *testing.T) {
+	for _, c := range []struct {
+		argv  []string
+		model string
+		other bool
+	}{
+		{[]string{"codex"}, "", false},
+		{[]string{"codex", "-m", "a"}, "a", true},
+		{[]string{"codex", "-ma"}, "a", true},
+		{[]string{"codex", "-m=a"}, "a", true},
+		{[]string{"codex", "--model=a"}, "a", true},
+		{[]string{"codex", "-p", "x", "-m", "a"}, "a", true},
+		{[]string{"codex", "-px"}, "", true},
+		{[]string{"codex", "--profile=x"}, "", true},
+		{[]string{"codex", "-c", "model=a"}, "", true},
+		{[]string{"codex", "-cprofile=x"}, "", true},
+		{[]string{"codex", "--config=model = a"}, "", true},
+		{[]string{"codex", "-c", "model_provider=oss", "--no-alt-screen"}, "", false},
+	} {
+		if model, other := codexArgModel(c.argv); model != c.model || other != c.other {
+			t.Errorf("codexArgModel(%q) = %q, %v; want %q, %v", c.argv, model, other, c.model, c.other)
+		}
+	}
+	for text, want := range map[string]string{
+		"model = 'a'\n":                         "a",
+		"profile = \"x\"\nmodel = \"a\"\n":      "",
+		"model = \"a\"\nprofile = \"x\"\n":      "",
+		"[profiles.x]\nmodel = \"a\"\n":         "",
+		"model_provider = \"oss\"\n":            "",
+		"model = \"a\"\n[tui]\nprofile = \"x\"": "a",
+	} {
+		if got := codexConfigModel(text); got != want {
+			t.Errorf("codexConfigModel(%q) = %q, want %q", text, got, want)
+		}
+	}
+
 	needsAccounts(t)
 	home := t.TempDir()
 	os.WriteFile(filepath.Join(home, "config.toml"), []byte("# c\nmodel = \"gpt-from-config\"\n\n[profiles.x]\nmodel = \"gpt-other\"\n"), 0o600)

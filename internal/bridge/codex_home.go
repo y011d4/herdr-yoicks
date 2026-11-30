@@ -97,24 +97,37 @@ func paneCodexModel(rpc Rpc, paneID string) (string, error) {
 // codexArgModel is the model a Codex command line names with -m/--model ("" for none), and
 // whether it picks a profile or sets the model or profile with -c, so the config's may not hold.
 func codexArgModel(argv []string) (model string, other bool) {
+	// value is argv[i]'s value as that option, in each form clap takes: -x v, -xv, -x=v,
+	// --long v, --long=v
+	value := func(i int, short, long string) (string, bool) {
+		a, next := argv[i], ""
+		if i+1 < len(argv) {
+			next = argv[i+1]
+		}
+		if a == short || a == long {
+			return next, true
+		}
+		if v, ok := strings.CutPrefix(a, long+"="); ok {
+			return v, true
+		}
+		if v, ok := strings.CutPrefix(a, short); ok && !strings.HasPrefix(a, "--") {
+			return strings.TrimPrefix(v, "="), true
+		}
+		return "", false
+	}
 	setsModel := func(kv string) bool { // a -c value: key=value
 		k, _, ok := strings.Cut(kv, "=")
 		k = strings.TrimSpace(k)
 		return ok && (k == "model" || k == "profile")
 	}
-	for i, a := range argv {
-		next := ""
-		if i+1 < len(argv) {
-			next = argv[i+1]
+	for i := range argv {
+		if v, ok := value(i, "-m", "--model"); ok {
+			return v, true
 		}
-		switch {
-		case a == "-m" || a == "--model":
-			return next, true
-		case strings.HasPrefix(a, "--model="):
-			return a[len("--model="):], true
-		case a == "-p" || a == "--profile" || strings.HasPrefix(a, "--profile="),
-			(a == "-c" || a == "--config") && setsModel(next),
-			strings.HasPrefix(a, "--config=") && setsModel(a[len("--config="):]):
+		if _, ok := value(i, "-p", "--profile"); ok {
+			other = true
+		}
+		if v, ok := value(i, "-c", "--config"); ok && setsModel(v) {
 			other = true
 		}
 	}
