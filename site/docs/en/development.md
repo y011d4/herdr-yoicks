@@ -51,12 +51,12 @@ sh scripts/redeploy.sh main         # fast-forward main to origin/main, rebuild,
 sh scripts/redeploy.sh <commit>     # the same for an earlier commit (detached)
 ```
 
-It builds first, while the bridge runs on (the checkout goes to the commit; the new binary waits
-beside the running one), so a commit that doesn't build stops nothing. Then, right before the
-stop, it waits until no Home is working, waiting on a question, compacting or about to be woken
-up, since the restart would cut that turn short; after 5 minutes it gives up, stopping nothing and
-putting the checkout back (`sh scripts/redeploy.sh --force main` doesn't wait: the Homes it
-interrupts resume and are told so). It waits for the stop and start actions and for `/healthz`,
+It builds first, while the bridge runs on, in a git worktree of its own (the checkout and the
+running binary stay as they are until the stop), so a commit that doesn't build stops nothing.
+Then, right before the stop, it waits until no Home is working, waiting on a question, compacting
+or about to be woken up, since the restart would cut that turn short; after 5 minutes it gives up,
+stopping nothing (`sh scripts/redeploy.sh --force main` doesn't wait: the Homes it interrupts
+resume and are told so). It waits for the stop and start actions and for `/healthz`,
 and prints the `BUILD` and `CACHE` that Settings → App version should then show. It refuses
 before stopping anything on a dirty tree, while another one runs, when `herdr-plugin.toml` would
 change (herdr caches a linked manifest: it prints the steps by hand, `herdr plugin link`

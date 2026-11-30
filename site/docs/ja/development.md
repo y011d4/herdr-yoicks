@@ -49,10 +49,10 @@ sh scripts/redeploy.sh main         # main を origin/main に fast-forward し�
 sh scripts/redeploy.sh <commit>     # 前のコミットに同じことをする (detached)
 ```
 
-ブリッジを動かしたまま先にビルドします (チェックアウトをそのコミットに切り替え、新しいバイナリは動いているものの
-隣に置きます)。そのため、ビルドできないコミットでは何も止まりません。続いて stop の直前に、作業中、質問の答え待ち、
+ブリッジを動かしたまま、専用の git worktree で先にビルドします (チェックアウトと動いているバイナリは stop まで
+そのままです)。そのため、ビルドできないコミットでは何も止まりません。続いて stop の直前に、作業中、質問の答え待ち、
 compact 中、起こされる直前の Home がなくなるまで待ちます。再起動はそのターンを途中で切ってしまうためです。5 分待っても
-空かなければ、何も止めずにチェックアウトを元に戻してやめます (`sh scripts/redeploy.sh --force main` は待ちません。
+空かなければ、何も止めずにやめます (`sh scripts/redeploy.sh --force main` は待ちません。
 中断された Home は再開し、中断されたことを伝えられます)。stop と start のアクションと `/healthz` を待ち、そのあと
 Settings → App version に出るはずの `BUILD` と `CACHE` を表示します。変更の残ったツリー、ほかの redeploy の実行中、
 `herdr-plugin.toml` が変わる切り替えは、何も止めずに断ります (herdr は link した manifest をキャッシュするため。

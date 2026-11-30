@@ -9,10 +9,6 @@
 #                                       packageManager pins, which pnpm (and
 #                                       corepack) switches to; without pnpm, npx
 #                                       (npm comes with Node.js) runs that version.
-#   sh scripts/plugin-build.sh source <file>
-#                                       the same, the binary to <file> (relative to the
-#                                       checkout) instead: redeploy.sh, which builds before
-#                                       the bridge's stop, and swaps it in after
 #   sh scripts/plugin-build.sh release  download the release binary of this version
 #                                       (herdr-plugin.toml) for this OS and CPU and check
 #                                       it against release/checksums.txt: the manifest's
@@ -40,9 +36,8 @@ if [ "${1:-}" != release ]; then
 	# the app alone (--filter): the workspace's site/ isn't needed for the binary
 	$pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks
 	$pnpm run build:web
-	out=${2:-bin/yoicks}
-	mkdir -p "$(dirname "$out")"
-	go build -o "$out" ./cmd/yoicks
+	mkdir -p bin
+	go build -o bin/yoicks ./cmd/yoicks
 	exit 0
 fi
 

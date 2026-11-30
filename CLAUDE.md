@@ -538,11 +538,11 @@ sh scripts/redeploy.sh <commit>  # rolling back: the same, to <commit> (detached
 Before stopping anything, `main` waits for CI's run of the very commit it deploys (`gh run watch`)
 instead of deploying past it: the run takes about 3 minutes, and a bad deploy is a restart the phone
 feels and a rollback by hand. No run yet, a failed one, or a cancelled one (main moved on, so CI
-dropped it) refuses: run it again later. Then it builds, the bridge running on: the checkout detached
-at the commit (the bridge reads nothing of it: its web UI and rules are in its binary; main moves
-after the stop), the binary to `bin/.yoicks.new.<pid>` (`plugin-build.sh source <file>`), as
-`bin/yoicks` is what the stop action runs; a failed build stops nothing and puts the checkout back.
-Last, with nothing between that and the stop, it waits until no Home is working, at a question,
+dropped it) refuses: run it again later. Then it builds, the bridge running on: the commit's own
+`plugin-build.sh source` (any commit's, a rollback's too) in a worktree of its own inside the lock
+(`.git/yoicks-redeploy.lock/build`), so neither the checkout nor `bin/yoicks`, which the stop action
+runs, changes before the stop (after it: the switch, then the worktree's binary and `web/dist` moved
+in); a failed build stops nothing. Last, with nothing between that and the stop, it waits until no Home is working, at a question,
 compacting or has a wake-up queued (state `headless.queued`: wake-ups go `wakeCoalesce`, 3 s, after
 they come, so none queued means none starts before the stop; one that comes after the look is
 saved and goes after the restart, and one coming due once the shutdown began waits for it too), free

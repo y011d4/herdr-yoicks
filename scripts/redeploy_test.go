@@ -2,8 +2,8 @@ package scripts
 
 // redeploy.sh against a throwaway origin and its linked clone: a fake herdr (actions, their
 // logs, the linked path, and /healthz and /api/state as files, or a test server for the
-// Homes' wait) and a stub plugin-build.sh that writes bin/yoicks (or the file it is given) as
-// "built <commit>", or fails in a commit with a BROKEN file.
+// Homes' wait) and a stub plugin-build.sh that writes bin/yoicks as "built <commit>", or fails in
+// a commit with a BROKEN file.
 
 import (
 	"net/http"
@@ -51,8 +51,8 @@ cd "$(dirname "$0")/.."
 [ -z "${FAKE:-}" ] || echo "build $(git rev-parse --short HEAD)" >>"$FAKE/calls"
 if [ -e BROKEN ]; then echo "build failed" >&2; exit 1; fi
 mkdir -p bin web/dist/assets
-printf 'built %s' "$(git rev-parse --short HEAD)" >"${2:-bin/yoicks}"
-chmod 755 "${2:-bin/yoicks}"
+printf 'built %s' "$(git rev-parse --short HEAD)" >bin/yoicks
+chmod 755 bin/yoicks
 echo 'const CACHE_VERSION = "herdr-yoicks-0123abcd";' >web/dist/sw.js
 : >web/dist/assets/index-AbCd1234.js
 `
@@ -136,12 +136,15 @@ func TestRedeploy(t *testing.T) {
 			"REDEPLOY_HEALTHZ_WAIT=2", "REDEPLOY_POLL=0.1", "XDG_STATE_HOME=" + filepath.Join(w.fake, "state")}, extra...),
 			"sh", append([]string{"scripts/redeploy.sh"}, strings.Fields(ref)...)...)
 	}
-	// left checks what a run leaves in bin/ and .git: no new binary, backup or lock
+	// left checks what a run leaves: no backup in bin/, no lock, no build worktree
 	left := func(t *testing.T, w world) {
 		t.Helper()
 		got, _ := filepath.Glob(filepath.Join(w.prod, "bin", ".yoicks.*"))
 		if lock := filepath.Join(w.prod, ".git", "yoicks-redeploy.lock"); read(filepath.Join(lock, "pid")) != "" {
 			got = append(got, lock)
+		}
+		if wt := must(t, w.prod, "git", "worktree", "list"); strings.Count(wt, "\n") > 0 {
+			got = append(got, wt)
 		}
 		if len(got) > 0 {
 			t.Errorf("left %v", got)
@@ -269,6 +272,11 @@ func TestRedeploy(t *testing.T) {
 				f, _ := os.OpenFile(filepath.Join(w.fake, "calls"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 				f.WriteString("state " + strconv.Itoa(n) + "\n")
 				f.Close()
+				// and what the checkout runs meanwhile: bin/yoicks and the commit
+				f, _ = os.OpenFile(filepath.Join(w.fake, "during"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+				at, _ := sh(t, w.prod, nil, "git", "rev-parse", "--short", "HEAD") // (not must: off the test's goroutine)
+				f.WriteString(read(filepath.Join(w.prod, "bin/yoicks")) + " " + at)
+				f.Close()
 				rw.Write([]byte(`{"orchestrators":[{"name":"personal","headless":null},{"name":"quiet","headless":{"status":"idle","queued":0}},` +
 					`{"name":"pilot","headless":` + states[min(n, len(states))-1] + `}]}`))
 				return
@@ -287,6 +295,7 @@ func TestRedeploy(t *testing.T) {
 	)
 	t.Run("waits for the Homes, after the build, right before the stop", func(t *testing.T) {
 		w := setup(t)
+		was := must(t, w.prod, "git", "rev-parse", "--short", "HEAD")
 		head := push(t, w, "README", "x")
 		// free only on two looks in a row: a turn's end with a message behind it reads done meanwhile
 		out, err := redeploy(t, w, "main", bridge(t, w, working, queued, free, question, free, noQueued))
@@ -305,9 +314,14 @@ func TestRedeploy(t *testing.T) {
 		if !strings.Contains(calls, "build "+head+"\nstate 1\n") || !strings.Contains(calls, "state 6\nplugin action invoke t.yoicks.stop") || strings.Contains(calls, "state 7") {
 			t.Errorf("want the build, six looks, then the stop:\n%s", calls)
 		}
+		// until the stop, the checkout and bin/yoicks are the running bridge's
+		if during := read(filepath.Join(w.fake, "during")); during != strings.Repeat("built "+was+" "+was+"\n", 6) {
+			t.Errorf("bin/yoicks and HEAD at each look:\n%s", during)
+		}
 		if got := read(filepath.Join(w.prod, "bin/yoicks")); got != "built "+head {
 			t.Errorf("bin/yoicks = %q, want built %s", got, head)
 		}
+		left(t, w)
 	})
 	t.Run("gives up, stopping nothing, while a Home stays busy or can't be read", func(t *testing.T) {
 		for want, extra := range map[string]func(t *testing.T, w world) []string{
@@ -322,8 +336,8 @@ func TestRedeploy(t *testing.T) {
 			push(t, w, "README", "x")
 			out, err := redeploy(t, w, "main", append(extra(t, w), "REDEPLOY_IDLE_WAIT=1")...)
 			refused(t, w, out, err, want)
-			if !strings.Contains(out, "with --force") || !strings.Contains(out, "the checkout is back at main") {
-				t.Errorf("want --force named and the checkout back:\n%s", out)
+			if !strings.Contains(out, "with --force") {
+				t.Errorf("want --force named:\n%s", out)
 			}
 			if got := read(filepath.Join(w.prod, "bin/yoicks")); got != old {
 				t.Errorf("bin/yoicks = %q, want the old %q", got, old)
@@ -421,15 +435,15 @@ func TestRedeploy(t *testing.T) {
 		old := read(filepath.Join(w.prod, "bin/yoicks"))
 		push(t, w, "BROKEN", "")
 		out, err := redeploy(t, w, "main")
-		refused(t, w, out, err, "build failed")
+		refused(t, w, out, err, "the build failed: nothing was stopped")
 		if got := read(filepath.Join(w.prod, "bin/yoicks")); got != old {
 			t.Errorf("bin/yoicks = %q, want the old %q", got, old)
 		}
 		if _, err := os.Stat(filepath.Join(w.prod, "BROKEN")); err == nil {
-			t.Error("the checkout wasn't put back")
+			t.Error("the checkout moved")
 		}
 	})
-	t.Run("restarts the old binary when a commit lands on the checkout during the stop", func(t *testing.T) {
+	t.Run("restarts the old binary when main moves during the stop", func(t *testing.T) {
 		w := setup(t)
 		old := read(filepath.Join(w.prod, "bin/yoicks"))
 		push(t, w, "README", "x")
@@ -438,10 +452,10 @@ func TestRedeploy(t *testing.T) {
 	})
 	t.Run("restarts the old binary when the checkout changes during the stop", func(t *testing.T) {
 		for name, onStop := range map[string]func(w world) string{
-			// a newer commit lands, and local main is moved to it (the checkout is detached at the build's)
+			// a newer commit lands, and local main is fast-forwarded to it
 			"main moved": func(w world) string {
 				return "git -C '" + w.seed + "' commit -q --allow-empty -m next && git -C '" + w.seed +
-					"' push -q origin HEAD:main && git -C '" + w.prod + "' fetch -q origin && git -C '" + w.prod + "' branch -q -f main origin/main"
+					"' push -q origin HEAD:main && git -C '" + w.prod + "' pull -q --ff-only"
 			},
 			"file edited": func(w world) string { return "echo edited >'" + filepath.Join(w.prod, "herdr-plugin.toml") + "'" },
 		} {

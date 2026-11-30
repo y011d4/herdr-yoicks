@@ -9,14 +9,13 @@
 # refuses before touching the bridge when the tree isn't clean, when herdr-plugin.toml would
 # change (herdr caches the linked manifest: that switch is manual, the steps are printed), when
 # local main has commits origin/main lacks, or (main only) when CI's run of the commit hasn't
-# passed (it waits for one still going). Then it builds, the bridge running on: the checkout goes
-# to the commit, detached (the bridge reads nothing of it: its web UI and rules are in its
-# binary), and the binary to bin/.yoicks.new.<pid>, as bin/yoicks is what the stop action runs. A
-# failed build stops nothing and puts the checkout back. Last, right before the stop, it waits
-# (≤REDEPLOY_IDLE_WAIT, 300 s) until no Home is mid-turn, at a question, compacting or about to
-# take a wake-up, as the restart would cut that turn short (it resumes and is told so); past that
-# it gives up, stopping nothing. Any failure after the stop restores and starts the old binary,
-# then exits non-zero: the bridge is never left down.
+# passed (it waits for one still going). Then it builds, the bridge running on: the commit's own
+# build in a worktree of its own (in the lock dir), so neither the checkout nor bin/yoicks, which
+# the stop action runs, changes before the stop; a failed build stops nothing. Last, right before
+# the stop, it waits (≤REDEPLOY_IDLE_WAIT, 300 s) until no Home is mid-turn, at a question,
+# compacting or about to take a wake-up, as the restart would cut that turn short (it resumes and
+# is told so); past that it gives up, stopping nothing. Any failure after the stop restores and
+# starts the old binary, then exits non-zero: the bridge is never left down.
 #
 # A commit from before this script existed: run main's copy,
 #   t=$(mktemp) && git show main:scripts/redeploy.sh > "$t" && sh "$t" main
@@ -47,16 +46,13 @@ die() {
 	exit 1
 }
 
-lock=     # this run's lock dir, once taken
-switched= # set once the checkout leaves where it was, until the stop: a failure puts it back
-new=      # the binary built for this deploy, until it replaces bin/yoicks
-stopped=  # set once the stop is invoked: from then on, a failure restarts the old binary
-backup=   # the old bin/yoicks, kept until the new one is healthy
+lock=    # this run's lock dir, once taken; the build's worktree is in it
+stopped= # set once the stop is invoked: from then on, a failure restarts the old binary
+backup=  # the old bin/yoicks, kept until the new one is healthy
 on_exit() {
 	code=$?
 	rm -f "$REDEPLOY_COPY"
 	trap - EXIT
-	[ -z "$new" ] || rm -f "$new"
 	if [ -n "$stopped" ]; then
 		say "failed after stopping the bridge: starting the old binary again"
 		# the new binary may be up but unhealthy: stop it before putting the old one back
@@ -68,15 +64,12 @@ on_exit() {
 			say "the old binary did not come back: check $healthz and herdr plugin log list --plugin $id"
 		fi
 		code=1
-	else
-		[ -z "$backup" ] || rm -f "$backup"
-		if [ -n "$switched" ]; then
-			if [ -n "$branch" ]; then git switch -q "$branch"; else git switch -q --detach "$orig"; fi &&
-				say "the bridge wasn't stopped; the checkout is back at ${branch:-$(git rev-parse --short "$orig")}" ||
-				say "the bridge wasn't stopped, but the checkout couldn't go back to ${branch:-$orig}: it is at $(git rev-parse --short HEAD)"
-		fi
 	fi
-	[ -z "$lock" ] || rm -rf "$lock"
+	[ -z "$backup" ] || rm -f "$backup"
+	if [ -n "$lock" ]; then
+		rm -rf "$lock"
+		git worktree prune
+	fi
 	exit "$code"
 }
 trap on_exit EXIT
@@ -110,7 +103,7 @@ l=$(git rev-parse --absolute-git-dir)/yoicks-redeploy.lock
 if ! mkdir "$l" 2>/dev/null; then
 	pid=$(cat "$l/pid" 2>/dev/null) || pid=
 	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then die "another redeploy (pid $pid) is running: wait for it"; fi
-	rm -rf "$l" # its run is gone
+	rm -rf "$l" # its run is gone (its build's worktree with it: pruned below)
 	mkdir "$l" || die "can't take $l"
 fi
 lock=$l
@@ -202,22 +195,15 @@ healthy() {
 	return 1
 }
 
-# The build, with the bridge running on: the checkout at the commit, detached (main moves only
-# after the stop), the binary beside the running one's.
-moved() {
-	die "the checkout isn't a clean $(git rev-parse --short "$target") (at $(git rev-parse --short HEAD)): something moved it
-$(dirty)"
-}
-clean() { [ "$(git rev-parse HEAD)" = "$target" ] && [ -z "$(dirty)" ]; }
-orig=$(git rev-parse HEAD)
-branch=$(git symbolic-ref -q --short HEAD) || branch=
-switched=1
-git switch -q --detach "$target"
-new=bin/.yoicks.new.$$ # not made beforehand: go build would keep that file's mode (0600, mktemp's)
-rm -f "$new"
+# The build, with the bridge running on: the commit's own (its plugin-build.sh, whichever it is),
+# in a worktree of its own inside the lock, so neither the checkout nor bin/yoicks changes before
+# the stop (bin/yoicks is what the stop action runs).
+work=$lock/build
+git worktree prune # one a run that is gone left
+git worktree add -q --detach "$work" "$target"
 say "building $ref ($(git rev-parse --short "$target"))"
-sh scripts/plugin-build.sh source "$new"
-clean || moved # the build writes only what .gitignore ignores
+(cd "$work" && sh scripts/plugin-build.sh source) || die "the build failed: nothing was stopped"
+[ -x "$work/bin/yoicks" ] || die "the build made no bin/yoicks: nothing was stopped"
 backup=$(mktemp bin/.yoicks.old.XXXXXX)
 cp -p bin/yoicks "$backup"
 
@@ -268,15 +254,17 @@ else
 	done
 fi
 
-stopped=1 switched=
+stopped=1
 say "stopping $id"
 action stop
-# exactly the commit built, clean: a commit on it since, a main moved past it (it would merge as
-# "Already up to date"), an edit that git switch carries along
-[ "$(git rev-parse HEAD)" = "$target" ] || moved
+say "switching to $ref ($(git rev-parse --short "$target"))"
 sh -c "$switch" >/dev/null
-clean || moved
-mv -f "$new" bin/yoicks
+# exactly the commit built, clean: a main moved past it would merge as "Already up to date", and
+# git switch carries an edit made since the clean-tree check along
+[ "$(git rev-parse HEAD)" = "$target" ] && [ -z "$(dirty)" ] ||
+	die "the checkout isn't a clean $(git rev-parse --short "$target") (at $(git rev-parse --short HEAD)): something moved it"
+mv -f "$work/bin/yoicks" bin/yoicks
+[ -e web/dist ] || [ ! -d "$work/web/dist" ] || mv "$work/web/dist" web/dist # the build's, as before
 say "starting $id"
 action start
 healthy || die "$healthz not ok within ${healthz_wait}s"
