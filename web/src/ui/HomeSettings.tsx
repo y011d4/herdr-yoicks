@@ -11,7 +11,7 @@
  */
 import { Button, Group, PasswordInput, Text, Textarea, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { openSettings } from '../nav.ts';
+import { openSettings, takeSettingsField } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { store, subscribe } from '../store.ts';
 import type { ConfigEdit, ConfigHome, ConfigResponse } from '../types.ts';
@@ -53,6 +53,12 @@ function HomeEditor({ home, taken, locked, place, env, repos = [], saved, onSave
   const [busy, setBusy] = useState(false);
   // the variable whose new value is being typed ('': one more, its name too), or null
   const [setting, setSetting] = useState<string | null>(null);
+  // opened from the repository picker's Edit…: its Repositories in view and focused, once (an effect: StrictMode runs one twice)
+  useEffect(() => {
+    if (!home || takeSettingsField(home.name) !== 'repos') return;
+    repoList.current!.focus();
+    repoList.current!.scrollIntoView({ block: 'center' });
+  }, []);
   const save = async (move: -1 | 0 | 1 = 0, change?: Record<string, string | null>): Promise<void> => {
     const h: HomeFields = { name: home?.name ?? name.current!.value.trim(), label: label.current!.value.trim(),
       claudeConfigDir: claude.current!.value.trim(), codexHome: codex.current!.value.trim(),

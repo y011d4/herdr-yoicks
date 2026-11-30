@@ -25,7 +25,8 @@ Claude Code's `/model` list switches it between turns, or for its next start) an
   On a phone a long press selects words as anywhere else, to copy a part of a message.
 - On a Home, the folder button beside **+** says which repository your next message is about: **Any** (the
   orchestrator chooses, as without it), one of the Home's own list (its **Repositories** in Settings → **Homes**), or
-  one its agents are working in now. The one picked shows above the composer (✕ drops it), and what you send carries
+  one its agents are working in now (each shown by its name and its path from `~`, a long path cut in the middle; all
+  of it on hover; **Edit this Home's repositories…** at the bottom opens Settings on that Home's **Repositories**). The one picked shows above the composer (✕ drops it), and what you send carries
   it as a line, `> Repository: <path>`, after any reply line: the orchestrator does that message's work there. It is
   for that one message: once sent, it is Any again. The chat shows it as a small line over your words. A repository
   of another Claude account is refused by the orchestrator's tools, as any directory of another account is.

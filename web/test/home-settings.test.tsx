@@ -195,6 +195,19 @@ describe('a Home\'s settings', () => {
     });
   });
 
+  it('opened from the repository picker\'s Edit…: on that Home, its Repositories focused (once: a pick of it again is not)', async () => {
+    await close();
+    setAppState(withStale([]));
+    openSettings('work', 'repos');
+    ({ container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>));
+    await answer('GET /api/config', recorded);
+    assert.equal($('[data-home-editor]').dataset.homeEditor, 'work');
+    assert.ok(document.activeElement === field('repos'), 'focused');
+    await close();
+    await open('work');
+    assert.ok(document.activeElement !== field('repos'), 'an open of its own focuses nothing there');
+  });
+
   it('Save sends every Home, that one changed; what the bridge refuses shows; saved, the fields are the file\'s again', async () => {
     await open('work');
     await type(field('label'), ' Work ');

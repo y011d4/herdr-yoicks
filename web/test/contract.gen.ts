@@ -1285,7 +1285,8 @@ export const config: ConfigResponse = {
    "builtin": false
   }
  ],
- "timezone": "Asia/Tokyo"
+ "timezone": "Asia/Tokyo",
+ "home": "/home/me"
 };
 
 export const configSaved: ConfigSaved = {

@@ -21,11 +21,25 @@ export function go(hash: string): void {
 
 // the Home Settings opens on ('+': the form for one more); null: the one on screen
 let settingsOn: string | null = null;
+// a field of that Home's form to show, focused, once its form is there (openSettings's `field`)
+let settingsField: { home: string; field: SettingsField } | null = null;
+/** A field of a Home's form in Settings (ui/HomeSettings.tsx) that openSettings can bring into view. */
+export type SettingsField = 'repos';
 
-/** Opens Settings (⚙) on `home`'s part (ui/Settings.tsx; '+': the form for one more Home), else on the Home on screen. */
-export function openSettings(home: string | null = null): void {
+/** Opens Settings (⚙) on `home`'s part (ui/Settings.tsx; '+': the form for one more Home), else on the Home on screen; with
+ *  `field`, that field of its form scrolled into view and focused (the repository picker's Edit…). */
+export function openSettings(home: string | null = null, field?: SettingsField): void {
   settingsOn = home;
+  settingsField = home && field ? { home, field } : null;
   go('#/settings');
+}
+
+/** The field of Home `home`'s form Settings was opened to show (openSettings's), once; null: none. */
+export function takeSettingsField(home: string): SettingsField | null {
+  if (settingsField?.home !== home) return null;
+  const { field } = settingsField;
+  settingsField = null;
+  return field;
 }
 
 /** The Home Settings is to open on (openSettings); null: the one on screen. */

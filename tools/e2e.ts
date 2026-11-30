@@ -2408,7 +2408,8 @@ async function h11(c: Ctx) {
 /** H14: the repository a message is about. The composer's picker offers wc-h1's own list (config.json's repos, written
  *  here by hand: the picker reads it as it opens, no restart); the one picked shows above the composer, goes with the
  *  message as its `> Repository:` line (the fake's transcript has it), shows in the chat over the words, and is gone from
- *  the composer once sent. The file is put back. */
+ *  the composer once sent. A long path in the list fits the menu (nothing to scroll sideways), and its Edit… opens Settings
+ *  on wc-h1 with its Repositories focused and in view. The file is put back. */
 async function h14(c: Ctx) {
   const { pg } = c;
   if (!c.preview) throw env('no preview record: H14 writes wc-h1\'s repositories into the preview\'s config.json');
@@ -2417,7 +2418,7 @@ async function h14(c: Ctx) {
   const repo = '/srv/wc-h14';
   try {
     const cfg = JSON.parse(before);
-    cfg.orchestrators.find((o: any) => o.name === 'wc-h1').repos = [repo];
+    cfg.orchestrators.find((o: any) => o.name === 'wc-h1').repos = [repo, '/srv/wc-h14/' + 'a-directory-deep-enough/'.repeat(6) + 'a-repository-with-a-rather-long-name'];
     fs.writeFileSync(file, `${JSON.stringify(cfg, null, 2)}\n`);
     await hlHome(c, 'wc-h1');
     const mark = await hlMark(c, 'wc-h1');
@@ -2429,9 +2430,38 @@ async function h14(c: Ctx) {
     await compose(c, 'h14');
     const sent = await waitFn(async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'user' && i.text === `> Repository: ${repo}\n\nh14`), 5000, 200);
     const shown = await pg.until(`[...document.querySelectorAll('#chat-log .chat-repo')].some((e) => e.dataset.repo === ${js(repo)}) && !document.getElementById('composer-repo')`, 5000);
-    result(c, !listed.timeout && !chip.timeout && !sent.timeout && !shown.timeout, 'H14', `listed=${ms(listed)},chip=${ms(chip)},sent=${sent.timeout ? 'timeout' : 'ok'},shown=${ms(shown)}`,
+    // the long one fits the menu; Edit… lands on the Repositories field
+    await pg.tapEl(`document.getElementById('btn-repo')`);
+    const dd = `document.querySelector('[data-repo-picker]')`;
+    const fits = await pg.until(`${dd}?.querySelectorAll('[data-path]').length === 2 && ${dd}.scrollWidth <= ${dd}.clientWidth`, 3000);
+    await pg.tapEl(`${dd}.querySelector('[data-action=repos-edit]')`);
+    const repos = `document.querySelector('#screen-settings [data-home-editor="wc-h1"] [data-field=repos]')`;
+    const landed = await pg.until(`!!${repos} && document.activeElement === ${repos} && (() => { const r = ${repos}.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`, 5000);
+    await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
+    // the same on a PC (a new document: its pointer), where Settings is a dialog whose Home pane scrolls on its own
+    const click = async (el: string) => {
+      const p = await pg.at(el);
+      for (const type of ['mousePressed', 'mouseReleased']) await pg.S('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
+    };
+    let landedPc: Awaited<ReturnType<typeof pg.until>>;
+    try {
+      await mobile(pg, false);
+      await loadApp(c, '#/home/wc-h1');
+      await pg.until(`!!document.getElementById('btn-repo')`, 5000);
+      await click(`document.getElementById('btn-repo')`);
+      await pg.until(`!!${dd}?.querySelector('[data-action=repos-edit]')`, 3000);
+      await click(`${dd}.querySelector('[data-action=repos-edit]')`);
+      landedPc = await pg.until(`!!${repos} && document.activeElement === ${repos} && (() => { const r = ${repos}.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`, 5000);
+      await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
+    } finally {
+      await mobile(pg, true);
+      await loadApp(c);
+    }
+    result(c, !listed.timeout && !chip.timeout && !sent.timeout && !shown.timeout && !fits.timeout && !landed.timeout && !landedPc.timeout, 'H14',
+      `listed=${ms(listed)},chip=${ms(chip)},sent=${sent.timeout ? 'timeout' : 'ok'},shown=${ms(shown)},fits=${ms(fits)},landed=${ms(landed)},landedPc=${ms(landedPc)}`,
       "wc-h1's repos in config.json: the composer's picker lists it within 3s, a tap shows it above the composer within 3s; 'h14' sent reaches the transcript as " +
-        "'> Repository: <path>' then the words within 5s, and the chat shows it over them with the composer's line gone within 5s");
+        "'> Repository: <path>' then the words within 5s, and the chat shows it over them with the composer's line gone within 5s; with a long path listed too the menu " +
+        "has nothing to scroll sideways within 3s, and Edit this Home's repositories… opens Settings on wc-h1 with Repositories focused and in view within 5s, on a phone and on a PC");
   } finally {
     fs.writeFileSync(file, before);
   }
