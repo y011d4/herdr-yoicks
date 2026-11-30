@@ -155,7 +155,7 @@ starts without your `~/.codex/config.toml`: copy it over for the same settings.
 
 ## What it can reach {#what-it-can-reach}
 
-An orchestrator drives its workers only through its Yoicks tools, which touch nothing outside
+An orchestrator drives its workers only through its yoicks tools, which touch nothing outside
 its own Claude account. The account is an agent process's `CLAUDE_CONFIG_DIR` (default
 `~/.claude`). Anything whose account differs, or can't be told, is hidden or refused. The tools are
 [the `yoicks` commands](../reference/cli) but `agent wait` (a `[yoicks]` message wakes it when a worker it prompted

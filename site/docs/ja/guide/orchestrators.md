@@ -143,7 +143,7 @@ CODEX_HOME=~/.config/codex/work herdr integration install codex  # herdr の状�
 
 ## 何に触れられるか {#what-it-can-reach}
 
-orchestrator は、ワーカーを Yoicks のツールだけで動かします。
+orchestrator は、ワーカーを yoicks のツールだけで動かします。
 このツールは、その orchestrator 自身の Claude アカウントの外には触れません。
 アカウントとは、エージェントのプロセスの `CLAUDE_CONFIG_DIR` (既定は `~/.claude`) のことです。
 アカウントが違うもの、またはアカウントがわからないものは、隠されるか断られます。
