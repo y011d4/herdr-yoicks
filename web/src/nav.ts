@@ -21,8 +21,8 @@ export function go(hash: string): void {
 
 // the Home Settings opens on ('+': the form for one more); null: the one on screen
 let settingsOn: string | null = null;
-// a field of that Home's form to show, focused, once its form is there (openSettings's `field`)
-let settingsField: { home: string; field: SettingsField } | null = null;
+// a field of that Home's form to show, focused, as Settings opens there (openSettings's `field`)
+let settingsField: SettingsField | null = null;
 /** A field of a Home's form in Settings (ui/HomeSettings.tsx) that openSettings can bring into view. */
 export type SettingsField = 'repos';
 
@@ -30,22 +30,17 @@ export type SettingsField = 'repos';
  *  `field`, that field of its form scrolled into view and focused (the repository picker's Edit…). */
 export function openSettings(home: string | null = null, field?: SettingsField): void {
   settingsOn = home;
-  settingsField = home && field ? { home, field } : null;
+  settingsField = home && field ? field : null;
   go('#/settings');
 }
 
-/** The field of Home `home`'s form Settings was opened to show (openSettings's); null: none. The first form shown takes it
- *  whichever Home it is (another picked before the read landed): it is never shown later, unasked. */
-export function takeSettingsField(home: string): SettingsField | null {
-  const field = settingsField?.home === home ? settingsField.field : null;
-  settingsField = null;
-  return field;
-}
+/** The field of its Home's form Settings is to show as it opens (openSettings's); null: none. */
+export const settingsFieldAsked = (): SettingsField | null => settingsField;
 
 /** The Home Settings is to open on (openSettings); null: the one on screen. */
 export const settingsHome = (): string | null => settingsOn;
-/** Settings has opened on it: the next open by a link or Back is on the Home on screen again. */
-export const settingsOpened = (): void => { settingsOn = null; };
+/** Settings has opened on it: the next open by a link or Back is on the Home on screen again, and shows no field. */
+export const settingsOpened = (): void => { settingsOn = null; settingsField = null; };
 
 /** Opens an agent the way a click on it does: on a PC (WIDE_QUERY) in herdr (focusInHerdr: the PC's herdr switches to its
  *  pane), on a phone in its drawer (showAgent); an orchestrator's pane is its Home at every width. */

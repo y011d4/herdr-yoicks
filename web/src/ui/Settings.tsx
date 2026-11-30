@@ -8,7 +8,7 @@ import { ActionIcon, Button, Group, Image, NavLink, Paper, SegmentedControl, Swi
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { clearToken } from '../api.ts';
 import { orchestratorStatus } from '../dashboard-group.ts';
-import { settingsHome, settingsOpened } from '../nav.ts';
+import { settingsFieldAsked, settingsHome, settingsOpened, type SettingsField } from '../nav.ts';
 import { showToast, STORAGE_NOTIF } from '../notify.ts';
 import { defaultHome } from '../routes.ts';
 import { findPane, lastHome, setAppState, store, subscribe } from '../store.ts';
@@ -330,13 +330,18 @@ export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
   const [part, setPart] = useState<Part>('homes');
   // the Home on show, and how many picks led to it: a pick shows that Home afresh, one just added from its form goes on there
   const [{ home, picked }, setShown] = useState(() => ({ home: settingsHome() ?? defaultHome(state, lastHome())?.name ?? NEW_HOME, picked: 0 }));
+  // the field openSettings asked for: the first form of the Home it opened on takes it (HomeSettings), once; a pick of a
+  // Home or of General drops it, so it never shows later unasked
+  const asked = useRef(settingsFieldAsked());
+  const takeField = (): SettingsField | null => { const f = asked.current; asked.current = null; return f; };
+  const showPart = (p: Part): void => { if (p !== 'homes') asked.current = null; setPart(p); };
   useEffect(settingsOpened, []); // read once, as it opened: not in the initializer, which StrictMode calls twice
   const homes: Pick<OrchestratorView, 'name'>[] = state?.orchestrators ?? [];
   // a Home just added here is in config.json, not in the State until the bridge restarts: it is picked all the same
   const picks = home === NEW_HOME || homes.some((o) => o.name === home) ? homes : [...homes, { name: home }];
-  const pick = (name: string): void => { setPart('homes'); setShown({ home: name, picked: picked + 1 }); };
+  const pick = (name: string): void => { asked.current = null; setPart('homes'); setShown({ home: name, picked: picked + 1 }); };
   const body = part === 'general' ? <General onSignedOut={onSignedOut} />
-    : <HomePart key={picked} name={home} onAdded={(name) => setShown({ home: name, picked })} />;
+    : <HomePart key={picked} name={home} takeField={takeField} onAdded={(name) => setShown({ home: name, picked })} />;
   if (wide) {
     return (
       <div id="screen-settings" className="flex h-full min-h-0">
@@ -347,7 +352,7 @@ export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
             active={part === 'homes' && home === NEW_HOME} onClick={() => pick(NEW_HOME)} data-settings-home={NEW_HOME} />
           <div className="mx-3 my-2 border-t border-(--color-border)" />
           <NavLink component="button" className="rounded-lg" fw={600} label={<span data-part="general">General</span>} description="This device, the bridge, launch profiles"
-            leftSection={<span className="inline-block w-2 text-center text-(--color-text-dim)">&#9881;</span>} active={part === 'general'} onClick={() => setPart('general')} />
+            leftSection={<span className="inline-block w-2 text-center text-(--color-text-dim)">&#9881;</span>} active={part === 'general'} onClick={() => showPart('general')} />
         </nav>
         <div className="min-w-0 flex-1 overflow-y-auto px-6 pt-5 pb-6">
           <ConfigStale state={state} />
@@ -359,7 +364,7 @@ export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
   return (
     <div id="screen-settings" className="flex-1 overflow-y-auto px-4 pt-4 pb-[calc(var(--safe-bottom)+16px)]">
       <ConfigStale state={state} />
-      <SegmentedControl id="settings-parts" fullWidth radius="md" mb={14} value={part} onChange={(v) => setPart(v as Part)} data={PARTS} />
+      <SegmentedControl id="settings-parts" fullWidth radius="md" mb={14} value={part} onChange={(v) => showPart(v as Part)} data={PARTS} />
       {part === 'homes' && (
         <Group gap={6} wrap="nowrap" mb={14} className="overflow-x-auto [scrollbar-width:none]">
           {picks.map((p) => <HomePick key={p.name} name={p.name} on={home === p.name} pick={pick} />)}
@@ -392,7 +397,7 @@ function HomePick({ name, on, pick }: { name: string; on: boolean; pick: (name: 
 
 /** A Home's part: its rules and schedules (their sheets, over Settings: Back closes them), then its entry of config.json
  *  (ui/HomeSettings.tsx). A Home the bridge hasn't taken up yet has the entry alone. */
-function HomePart({ name, onAdded }: { name: string; onAdded: (name: string) => void }) {
+function HomePart({ name, takeField, onAdded }: { name: string; takeField: () => SettingsField | null; onAdded: (name: string) => void }) {
   const o = useSyncExternalStore(subscribe, () => store.appState)?.orchestrators?.find((x) => x.name === name);
   const failing = !!o?.schedules?.some((v) => v.last?.ok === false);
   const n = o?.schedules?.length ?? 0;
@@ -406,7 +411,7 @@ function HomePart({ name, onAdded }: { name: string; onAdded: (name: string) => 
             onClick={() => openSchedules(name)} />
         </Section>
       )}
-      <HomeSettings name={name} onAdded={onAdded} />
+      <HomeSettings name={name} takeField={takeField} onAdded={onAdded} />
     </>
   );
 }

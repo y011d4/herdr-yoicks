@@ -219,6 +219,15 @@ describe('a Home\'s settings', () => {
     await answer('GET /api/config', recorded);
     assert.equal($('[data-home-editor]').dataset.homeEditor, 'work');
     assert.ok(document.activeElement !== field('repos'), 'not asked any more');
+    // asked, but General shown before the read landed, then Homes again: dropped too
+    await close();
+    openSettings('work', 'repos');
+    ({ container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>));
+    await fire(() => $('[data-part=general]').click());
+    await fire(() => $('[data-part=homes]').click());
+    for (const q of reqs.filter((r) => !r.answered && r.url === '/api/config')) await answer('GET /api/config', recorded);
+    assert.equal($('[data-home-editor]').dataset.homeEditor, 'work');
+    assert.ok(document.activeElement !== field('repos'), 'not after General');
   });
 
   it('Save sends every Home, that one changed; what the bridge refuses shows; saved, the fields are the file\'s again', async () => {
