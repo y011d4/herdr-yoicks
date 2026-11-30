@@ -205,7 +205,7 @@ func TestPrepareDesksMovesTheConfigIn(t *testing.T) {
 	config, envFile := filepath.Join(dir, "config.json"), filepath.Join(dir, "env.json")
 	const configText = `{"port": 8399, "orchestrators": [{"name": "work", "label": "Work", "mode": "headless", "env": {"TOKEN": "tok-was-9f2", "CLAUDE_CONFIG_DIR": "~/w"}, "schedules": [{"id": "a"}], "x": 1},
   "not an entry", {"name": "side"}, {"name": "work", "label": "twice"}], "launch_profiles": {}}`
-	const envText = `{"work": {"TOKEN": "tok-now-9f2"}, "side": {"S": "1"}, "nobody": {"N": "1"}}`
+	const envText = `{"work": {"TOKEN": "tok-now-9f2"}, "side": {"S": "s-val-9f2"}, "nobody": {"N": "n-val-9f2"}}`
 	write(config, configText)
 	write(envFile, envText)
 	write(filepath.Join(data, "homes", "work", "state", "session.json"), `{"sessionId":"s"}`)
@@ -224,7 +224,7 @@ func TestPrepareDesksMovesTheConfigIn(t *testing.T) {
 		filepath.Join(desks, "work", "env.json"):                 "{\n  \"TOKEN\": \"tok-now-9f2\",\n  \"CLAUDE_CONFIG_DIR\": \"~/w\"\n}\n",
 		filepath.Join(desks, "work", "state", "session.json"):    `{"sessionId":"s"}`,
 		filepath.Join(desks, "side", "desk.json"):                "{}\n",
-		filepath.Join(desks, "side", "env.json"):                 "{\n  \"S\": \"1\"\n}\n",
+		filepath.Join(desks, "side", "env.json"):                 "{\n  \"S\": \"s-val-9f2\"\n}\n",
 		filepath.Join(desks, "side", "orchestrator", "local.md"): "side's rules\n",
 		config: "{\n  \"port\": 8399,\n  \"launch_profiles\": {},\n  \"desk_order\": [\n    \"work\",\n    \"side\"\n  ]\n}\n",
 	} {
@@ -270,7 +270,7 @@ func TestPrepareDesksMovesTheConfigIn(t *testing.T) {
 			t.Errorf("the log lacks %q:\n%s", want, log)
 		}
 	}
-	for _, secret := range []string{"tok-now-9f2", "tok-was-9f2", `"S": "1"`} {
+	for _, secret := range []string{"tok-now-9f2", "tok-was-9f2", "s-val-9f2", "n-val-9f2"} {
 		if strings.Contains(log, secret) {
 			t.Errorf("the log has %s", secret)
 		}
