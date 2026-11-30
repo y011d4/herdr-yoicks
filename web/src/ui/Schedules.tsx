@@ -158,7 +158,7 @@ function Schedules({ name }: { name: string }) {
           </Button>
           <Section title="Templates">
             {scheduleTemplates(name, newScheduleId(), list.map((c) => c.id)).map((t) => (
-              <UnstyledButton key={t.key} display="block" w="100%" className="min-h-11 border-b border-(--color-border) px-4 py-3 last:border-b-0"
+              <UnstyledButton key={t.key} display="block" w="100%" className="min-h-11 border-b border-(--color-border) px-4 py-3 last:border-b-0 disabled:opacity-50"
                 disabled={locked || list.length >= MAX_SCHEDULES} data-template={t.key}
                 onClick={() => { setSaved(false); setListError(''); setEditing({ id: t.fields.id, at: -1, from: t }); }}>
                 <Text fz={15}>{t.label}</Text>

@@ -74,9 +74,9 @@ export function fieldError(message: string): { at: number; field: string; text: 
 /** A schedule a new one can start from: its fields, filled for a Home, edited before they are added like any other's. */
 export interface ScheduleTemplate { key: string; label: string; about: string; fields: ScheduleFields }
 
-const PR_MERGES_PROMPT = 'Each line: a PR on your to-do list, no longer open. MERGED: mark its item done, have its worker deploy it '
-  + 'where your local rules allow, then clean up the worker. CLOSED: mark it done; ask before cleaning up. UNREADABLE: say so. '
-  + 'One line each.';
+const PR_MERGES_PROMPT = 'Each line: a PR on your to-do list, no longer open. MERGED: mark its item done, have its worker (or a new '
+  + 'one there) deploy it where your local rules allow, then clean up the worker. CLOSED: mark it done; ask before '
+  + 'cleaning up. UNREADABLE: say so. One line each.';
 
 /** The built-in templates (+ Add a schedule offers them), for `home`: a template's own id while none of `taken` (the Home's
  *  schedules' ids) has it, else `id` (the new one's). The check runs the bridge's own binary, `$YOICKS_BIN`, on this Home's

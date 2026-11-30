@@ -171,7 +171,7 @@ Home のやることリストには、あなたのマージを待つ PR が入�
   "every": 1,
   "command": "\"$YOICKS_BIN\" todo-prs personal",
   "wake_on": "new_lines",
-  "prompt": "Each line: a PR on your to-do list, no longer open. MERGED: mark its item done, have its worker deploy it where your local rules allow, then clean up the worker. CLOSED: mark it done; ask before cleaning up. UNREADABLE: say so. One line each."
+  "prompt": "Each line: a PR on your to-do list, no longer open. MERGED: mark its item done, have its worker (or a new one there) deploy it where your local rules allow, then clean up the worker. CLOSED: mark it done; ask before cleaning up. UNREADABLE: say so. One line each."
 }
 ```
 
