@@ -995,7 +995,9 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 			if local {
 				j.args = []string{"--no-open"}
 				// against the PR's base where crit would take another (origin's default branch, else main): a stacked PR's
-				def, _ := exec.Command("git", "-C", w.CheckoutPath, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").Output()
+				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+				def, _ := exec.CommandContext(ctx, "git", "-C", w.CheckoutPath, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").Output()
+				cancel()
 				if base != cmp.Or(strings.TrimPrefix(strings.TrimSpace(string(def)), "origin/"), "main") {
 					j.base = base
 				}
