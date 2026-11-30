@@ -968,9 +968,9 @@ function SuggestionBar({ list, busy, send, edit }: { list: string[]; busy: boole
     <div id="composer-suggestions" className="flex gap-2 overflow-x-auto px-3 pt-2 [scrollbar-width:none] lg:px-(--wide-gutter)">
       {list.map((s) => (
         <Button.Group key={s} className="shrink-0" data-suggestion={s}>
-          <Button variant="light" radius="xl" h={36} px={14} maw={280} fz={13} fw={500} disabled={busy} data-action="suggestion-send"
+          <Button variant="outline" radius="xl" h={36} px={14} maw={280} fz={13} fw={500} disabled={busy} data-action="suggestion-send"
             onClick={() => send(s)}>{s}</Button>
-          <Button variant="light" radius="xl" h={36} w={36} px={0} disabled={busy} className="border-l border-white/10" data-action="suggestion-edit"
+          <Button variant="outline" radius="xl" h={36} w={36} px={0} disabled={busy} data-action="suggestion-edit"
             aria-label={`Edit before sending: ${s}`} onClick={() => edit(s)}>{EDIT_ICON}</Button>
         </Button.Group>
       ))}
