@@ -11,4 +11,4 @@ head:
       content: noindex
 ---
 
-[yoicks](https://yoicks.y011d4.com/): [English](./en/) · [日本語](./ja/)
+[Yoicks](https://yoicks.y011d4.com/): [English](./en/) · [日本語](./ja/)
