@@ -11,7 +11,7 @@
  */
 import { Button, Group, PasswordInput, Text, Textarea, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { openSettings } from '../nav.ts';
+import { openSettings, type SettingsField } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { store, subscribe } from '../store.ts';
 import type { ConfigEdit, ConfigHome, ConfigResponse } from '../types.ts';
@@ -39,8 +39,9 @@ const fields = (o: ConfigHome): HomeFields => ({ name: o.name, label: o.label ==
  *  refuses shows under them. Move earlier and Move later (`place`: where it is among how many) save the fields as they
  *  are too, with its new place: what was typed isn't dropped by a move. So does a change to its env's other variables
  *  (`env`: their names; the bridge sends no value): one's value set anew, one taken out after a confirm, one more. */
-function HomeEditor({ home, taken, locked, place, env, repos = [], saved, onSave, extra }:
+function HomeEditor({ home, taken, locked, place, env, repos = [], saved, onSave, extra, takeField }:
   { home: HomeFields | null; taken: string[]; locked: boolean; place?: { at: number; of: number }; env?: string[]; repos?: string[]; saved: boolean;
+    takeField?: () => SettingsField | null;
     onSave: (h: HomeFields, move: -1 | 0 | 1) => Promise<string>; extra?: ReactNode }) {
   const name = useRef<HTMLInputElement>(null);
   const label = useRef<HTMLInputElement>(null);
@@ -53,6 +54,12 @@ function HomeEditor({ home, taken, locked, place, env, repos = [], saved, onSave
   const [busy, setBusy] = useState(false);
   // the variable whose new value is being typed ('': one more, its name too), or null
   const [setting, setSetting] = useState<string | null>(null);
+  // opened from the repository picker's Edit…: its Repositories in view and focused, once (an effect: StrictMode runs one twice)
+  useEffect(() => {
+    if (takeField?.() !== 'repos') return;
+    repoList.current!.focus();
+    repoList.current!.scrollIntoView({ block: 'center' });
+  }, []);
   const save = async (move: -1 | 0 | 1 = 0, change?: Record<string, string | null>): Promise<void> => {
     const h: HomeFields = { name: home?.name ?? name.current!.value.trim(), label: label.current!.value.trim(),
       claudeConfigDir: claude.current!.value.trim(), codexHome: codex.current!.value.trim(),
@@ -137,8 +144,9 @@ function HomeEditor({ home, taken, locked, place, env, repos = [], saved, onSave
   );
 }
 
-/** Settings' part for `name` (NEW_HOME: one more; `onAdded` then names the Home it added, which the part shows from then on). */
-export function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: string) => void }) {
+/** Settings' part for `name` (NEW_HOME: one more; `onAdded` then names the Home it added, which the part shows from then on);
+ *  `takeField`: the field Settings opened to show (openSettings's), which its first form takes. */
+export function HomeSettings({ name, takeField, onAdded }: { name: string; takeField?: () => SettingsField | null; onAdded: (name: string) => void }) {
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const { config, error, busy, save } = useConfig(state);
   // the file as the form's fields were filled from: its saves go over that one, so a read that brings another in
@@ -193,7 +201,7 @@ export function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: 
         <Section title={adding ? 'New Home' : 'Label, account and environment'}>
           {entry?.problem && <Text fz={13} c="blocked" px={16} pt={12} data-field="problem">{entry.problem}</Text>}
           <HomeEditor key={`${name} ${base.rev}`} home={adding ? null : homes[at]} taken={homes.map((h) => h.name)} locked={busy || !editable} saved={saved} onSave={saveHome}
-            place={adding ? undefined : { at, of: homes.length }} env={entry?.otherEnv} repos={entry?.repos}
+            place={adding ? undefined : { at, of: homes.length }} env={entry?.otherEnv} repos={entry?.repos} takeField={takeField}
             extra={entry && (
               <Group gap={10} mt={14} className="border-t border-(--color-border) pt-3">
                 <Button variant="default" h={36} px={12} fz={13} c="blocked" disabled={busy || !editable || homes.length === 1 || running} onClick={() => { void remove(); }}

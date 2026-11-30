@@ -111,6 +111,8 @@ export interface ConfigResponse {
   launchProfiles: { name: string; argv: string[]; builtin: boolean }[];
   /** the PC's time zone, which a schedule without tz runs on */
   timezone: string;
+  /** the bridge's home dir: a path under it shows from ~ (the repository picker) */
+  home: string;
 }
 
 export type ConfigFrom = 'env' | 'config' | 'default';

@@ -107,6 +107,9 @@ func TestConfigView(t *testing.T) {
 	if v.Listen != (ConfigListen{Host: "127.0.0.1", Port: 8399, HostFrom: "default", PortFrom: "config"}) {
 		t.Errorf("listen: %+v", v.Listen)
 	}
+	if v.Home != os.Getenv("HOME") || v.Home == "" { // the picker shows a path under it from ~
+		t.Errorf("home: %q", v.Home)
+	}
 	if v.PublicURL != "https://pc.example.ts.net" || !v.PRWatch || !v.Canary {
 		t.Errorf("%+v", v)
 	}

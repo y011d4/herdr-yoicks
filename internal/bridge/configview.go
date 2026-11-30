@@ -38,6 +38,8 @@ type ConfigView struct {
 	LaunchProfiles []ConfigProfile `json:"launchProfiles"`
 	// the PC's time zone, as a schedule without tz runs on (an IANA name when the PC says it)
 	Timezone string `json:"timezone"`
+	// the bridge's home dir: the app shows a path under it from ~ (the repository picker)
+	Home string `json:"home"`
 }
 
 type ConfigListen struct {
@@ -184,7 +186,7 @@ func (s *server) configView() ConfigView {
 	v := ConfigView{Rev: rev, Problem: problem, RestartNeeded: s.stale(file, readable),
 		Listen:  ConfigListen{Host: s.cfg.Host, Port: s.cfg.Port, HostFrom: "default", PortFrom: "default"},
 		PRWatch: file["pr_watch"] == true, Canary: file["canary"] != false,
-		Orchestrators: []ConfigHome{}, LaunchProfiles: []ConfigProfile{}, Timezone: localZoneName()}
+		Orchestrators: []ConfigHome{}, LaunchProfiles: []ConfigProfile{}, Timezone: localZoneName(), Home: home}
 	schedules := fileSchedules(file)
 	if _, ok := file["host"].(string); ok {
 		v.Listen.HostFrom = "config"

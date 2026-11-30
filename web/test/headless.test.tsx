@@ -9,6 +9,7 @@ import { DESKTOP_QUERY } from '../src/composer-keys.ts';
 import { shownStatus } from '../src/dashboard-group.ts';
 import { draftKey, getDraft, getQuote, getRepo, setDraft, setQuote, setRepo } from '../src/drafts.ts';
 import { clearToasts, getToasts } from '../src/notify.ts';
+import { settingsFieldAsked, settingsOpened } from '../src/nav.ts';
 import { orchestratorOfPane, resolveRoute } from '../src/routes.ts';
 import { findPane, markPaneSeen, setAppState, store } from '../src/store.ts';
 import { PANEL_QUERY, WIDE_QUERY } from '../src/theme.ts';
@@ -1425,6 +1426,22 @@ describe('the repository a Home\'s message is about', () => {
     assert.deepEqual(agentRepos(withPilot(), 'pilot'), ['/home/u/repo']);
     assert.deepEqual(agentRepos(withPilot((p) => { p.agents = ['p5']; }), 'pilot'), [], 'nowhere known');
     assert.deepEqual(agentRepos(withPilot(), 'nope'), []);
+  });
+
+  it('shows a path from ~ under the bridge\'s home, its last part kept whole, all of it on hover; Edit… opens Settings on the Home\'s Repositories', async () => {
+    await home(withPilot(idle));
+    await fire(() => $('#btn-repo').click());
+    await answer('GET /api/config', { ...withRepos(['/home/u/src/a-long-repository-name', '/srv/site']), home: '/home/u' });
+    const path = (repo: string) => document.querySelector<HTMLElement>(`[data-repo-picker] [data-repo="${repo}"] [data-path]`)!;
+    assert.deepEqual([...path('/home/u/src/a-long-repository-name').children].map((c) => c.textContent), ['~/src/', 'a-long-repository-name'], 'cut before its last part');
+    assert.equal(path('/home/u/src/a-long-repository-name').title, '/home/u/src/a-long-repository-name');
+    assert.deepEqual([path('/srv/site').textContent, path('/home/u/repo').textContent], ['/srv/site', '~/repo'], 'elsewhere as it is; an agent\'s too');
+    assert.ok(document.querySelector('[data-repo-picker] [data-repo="/srv/site"] .mantine-Menu-itemLabel.min-w-0') !== null, 'its label may shrink: no sideways scroll');
+    await fire(() => document.querySelector<HTMLElement>('[data-repo-picker] [data-action=repos-edit]')!.click());
+    assert.equal(location.hash, '#/settings');
+    assert.equal(settingsFieldAsked(), 'repos', 'its Repositories');
+    settingsOpened();
+    assert.equal(settingsFieldAsked(), null, 'for that open of Settings alone');
   });
 
   it('offers Any, its own list (read as it opens), then where its agents are; a pick shows above the composer and goes after the quote, then is gone', async () => {

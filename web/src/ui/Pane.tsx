@@ -892,6 +892,19 @@ const REPO_ICON = (
 /** A path's last part: a repository's name. */
 const baseName = (path: string): string => path.replace(/\/+$/, '').split('/').pop() || path;
 
+/** A directory's path on one line, never wider than its box: from ~ under `home` (the bridge's; '' while unknown), and where it
+ *  doesn't fit, cut in the middle (…) before its last part, which always shows (a repository's name). All of it on hover. */
+export function PathText({ path, home }: { path: string; home: string }) {
+  const shown = home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path;
+  const last = shown.lastIndexOf('/') + 1;
+  return (
+    <span className="flex min-w-0" title={path} data-path={path}>
+      <span className="min-w-0 truncate">{shown.slice(0, last)}</span>
+      <span className="max-w-full shrink-0 truncate">{shown.slice(last)}</span>
+    </span>
+  );
+}
+
 /** Where Home `name`'s agents are now, each once: their workspace's repository (a linked worktree's main checkout),
  *  else the directory each was started in. The repository picker offers them beside the Home's own list. */
 export function agentRepos(state: AppState | null, name: string): string[] {
@@ -913,17 +926,22 @@ export function agentRepos(state: AppState | null, name: string): string[] {
 function RepoPicker({ name, repo, locked, pick }: { name: string; repo: string; locked: boolean; pick: (path: string) => void }) {
   const state = useAppState();
   const [own, setOwn] = useState<string[] | null>(null); // null: not read yet
+  const [home, setHome] = useState(''); // the bridge's home dir (its paths show from ~), once read
   const [failed, setFailed] = useState(false);
   const read = (): void => {
     setFailed(false);
-    apiGet<ConfigResponse>('/api/config').then((c) => setOwn(c.orchestrators.find((o) => o.name === name)?.repos ?? []), () => setFailed(true));
+    apiGet<ConfigResponse>('/api/config').then((c) => {
+      setOwn(c.orchestrators.find((o) => o.name === name)?.repos ?? []);
+      setHome(c.home);
+    }, () => setFailed(true));
   };
   const agents = agentRepos(state, name).filter((p) => !own?.includes(p));
   const item = (path: string, title: string, sub?: string) => (
-    <Menu.Item key={path || 'any'} className="min-h-11" data-repo={path} onClick={() => pick(path)}
+    // its label may shrink (min-w-0): a long name or path is cut, never the menu scrolled sideways
+    <Menu.Item key={path || 'any'} className="min-h-11" classNames={{ itemLabel: 'min-w-0' }} data-repo={path} onClick={() => pick(path)}
       rightSection={path === repo ? <Text span c="accent" aria-label="picked">✓</Text> : null}>
-      <Text fz={14} truncate>{title}</Text>
-      {sub && <Text fz={12} c="dimmed" truncate title={sub}>{sub}</Text>}
+      <Text fz={14} truncate title={title}>{title}</Text>
+      {sub && <Text fz={12} c="dimmed" component="div"><PathText path={sub} home={home} /></Text>}
     </Menu.Item>
   );
   return (
@@ -932,13 +950,13 @@ function RepoPicker({ name, repo, locked, pick }: { name: string; repo: string; 
         <ActionIcon variant={repo ? 'light' : 'default'} size="xl" radius={8} disabled={locked}
           aria-label={repo ? `Repository: ${baseName(repo)}` : 'Pick a repository'}>{REPO_ICON}</ActionIcon>
       </Menu.Target>
-      <Menu.Dropdown data-repo-picker className="max-h-[60dvh] overflow-y-auto">
+      <Menu.Dropdown data-repo-picker className="max-h-[60dvh] overflow-x-hidden overflow-y-auto">
         <Menu.Label>Repository for the next message</Menu.Label>
         {item('', 'Any: the orchestrator chooses')}
         {own ? own.map((p) => item(p, baseName(p), p)) : <Menu.Item disabled>{failed ? 'Could not read its list' : 'Reading its list…'}</Menu.Item>}
         {agents.length > 0 && <><Menu.Label>Where its agents are</Menu.Label>{agents.map((p) => item(p, baseName(p), p))}</>}
         <Menu.Divider />
-        <Menu.Item className="min-h-11" data-action="repos-edit" onClick={() => openSettings(name)}>Edit this Home's repositories…</Menu.Item>
+        <Menu.Item className="min-h-11" data-action="repos-edit" onClick={() => openSettings(name, 'repos')}>Edit this Home's repositories…</Menu.Item>
       </Menu.Dropdown>
     </Menu>
   );

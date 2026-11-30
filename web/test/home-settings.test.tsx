@@ -195,6 +195,41 @@ describe('a Home\'s settings', () => {
     });
   });
 
+  it('opened from the repository picker\'s Edit…: on that Home, its Repositories focused (once: a pick of it again is not)', async () => {
+    await close();
+    setAppState(withStale([]));
+    openSettings('work', 'repos');
+    ({ container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>));
+    await answer('GET /api/config', recorded);
+    assert.equal($('[data-home-editor]').dataset.homeEditor, 'work');
+    assert.ok(document.activeElement === field('repos'), 'focused');
+    await close();
+    await open('work');
+    assert.ok(document.activeElement !== field('repos'), 'an open of its own focuses nothing there');
+
+    // asked, but + picked before the read landed: the form for one more takes the ask, and the Home picked after is not focused
+    await close();
+    openSettings('work', 'repos');
+    ({ container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>));
+    await fire(() => $('[data-settings-home="+"]').click());
+    await answer('GET /api/config', recorded); // the first form's read
+    await answer('GET /api/config', recorded); // the form for one more's
+    assert.equal($('[data-home-editor]').dataset.homeEditor, '');
+    await fire(() => $('[data-settings-home="work"]').click());
+    await answer('GET /api/config', recorded);
+    assert.equal($('[data-home-editor]').dataset.homeEditor, 'work');
+    assert.ok(document.activeElement !== field('repos'), 'not asked any more');
+    // asked, but General shown before the read landed, then Homes again: dropped too
+    await close();
+    openSettings('work', 'repos');
+    ({ container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>));
+    await fire(() => $('[data-part=general]').click());
+    await fire(() => $('[data-part=homes]').click());
+    for (const q of reqs.filter((r) => !r.answered && r.url === '/api/config')) await answer('GET /api/config', recorded);
+    assert.equal($('[data-home-editor]').dataset.homeEditor, 'work');
+    assert.ok(document.activeElement !== field('repos'), 'not after General');
+  });
+
   it('Save sends every Home, that one changed; what the bridge refuses shows; saved, the fields are the file\'s again', async () => {
     await open('work');
     await type(field('label'), ' Work ');
