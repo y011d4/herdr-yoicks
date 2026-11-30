@@ -5,16 +5,16 @@
  * MantineProvider, the app's theme), and synchronously (flushSync), so the engine measures and scrolls
  * the new DOM at once. A reset draws the log afresh (no <details> stays open across it); an append adds
  * to its end and leaves what is on show as it is (an open tool result stays open). The prose is
- * renderMarkdown's HTML, escaped (transcript.ts), in Mantine's Typography; everything else is React's
- * text. The class names the tests and e2e read (chat-item, chat-user, chat-assistant,
+ * renderMarkdown's HTML, escaped (transcript.ts), in Mantine's Typography, each code block with a Copy over its top
+ * right (CodeCopy); everything else is React's text. The class names the tests and e2e read (chat-item, chat-user, chat-assistant,
  * chat-result…) stay on their elements. On a Desk (createChatLog's `reply`) a message can be replied to
  * (Repliable): its quote goes into the composer, and a reply shows what it quotes on top (QuoteRef), and
  * each message shows when it was sent (its transcript line's time: chatTime). A message an interrupt cut short says so
  * beside its time, as small and dim as it (transcript.ts's cuts): the user's "interrupted", the last words of the reply to it "cut off".
  */
 import { ActionIcon, Anchor, Box, Code, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
-import { cloneElement, createContext, memo, useContext, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from 'react';
-import { flushSync } from 'react-dom';
+import { cloneElement, createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from 'react';
+import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { DESKTOP_QUERY } from '../composer-keys.ts';
 import { openAgentNamed } from '../nav.ts';
@@ -75,10 +75,64 @@ const chatTime = (ts: number, today: number): string => dueLabel(ts, today).text
 const TIME = 'after:text-[10px] after:leading-none after:text-(--color-text-dim) after:content-[attr(data-time)_attr(data-mark)]';
 const TIME_UNDER = `${TIME} after:mt-1 after:block`;
 
-// the prose: renderMarkdown's escaped HTML in Mantine's Typography (style.css's .chat-md tunes it for chat)
-const Markdown = ({ className = '', text }: { className?: string; text: string }) => (
-  <Typography className={`chat-md wrap-anywhere ${className}`} dangerouslySetInnerHTML={{ __html: renderMarkdown(text) }} />
-);
+// the prose: renderMarkdown's escaped HTML in Mantine's Typography (style.css's .chat-md tunes it for chat). Each code
+// block's box gets its Copy (CodeCopy) through a portal, found once the HTML is in: React sets the HTML anew only when
+// it changes, so the buttons stay.
+function Markdown({ className = '', text }: { className?: string; text: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const html = renderMarkdown(text);
+  const [boxes, setBoxes] = useState<HTMLElement[]>([]);
+  useLayoutEffect(() => {
+    const found = [...ref.current!.querySelectorAll<HTMLElement>('.chat-code-box')].filter((b) => b.textContent!.trim()); // an empty one: nothing to copy
+    setBoxes((was) => (found.length || was.length ? found : was)); // none before or now: no second render
+  }, [html]);
+  return (
+    <>
+      <Typography ref={ref} className={`chat-md wrap-anywhere ${className}`} dangerouslySetInnerHTML={{ __html: html }} />
+      {boxes.map((box, i) => createPortal(<CodeCopy box={box} />, box, String(i)))}
+    </>
+  );
+}
+
+/** A code block's Copy, over its box's top right and always shown (a phone has no hover): the block's text as
+ *  written, without its ```lang line; a check for a moment once it is on the clipboard. */
+function CodeCopy({ box }: { box: HTMLElement }) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = (): void => {
+    copyText(box.querySelector('code')?.textContent ?? '').then(() => {
+      setCopied(true);
+      clearTimeout(timer.current);
+      timer.current = setTimeout(() => setCopied(false), 1500);
+    }, () => showToast('Not copied', 'This browser did not allow it.'));
+  };
+  return (
+    <ActionIcon className="chat-code-copy absolute top-1 right-1" variant="default" size={28} c={copied ? 'done' : undefined}
+      aria-label={copied ? 'Copied' : 'Copy code'} onClick={copy}>{copied ? COPIED_ICON : COPY_ICON}</ActionIcon>
+  );
+}
+
+/** Puts `text` on the clipboard: the Clipboard API, else (a page over plain HTTP, no secure context, has no
+ *  navigator.clipboard) a hidden textarea's text selected and copied with the old copy command, which this tap or
+ *  click allows. Rejects when neither did. */
+function copyText(text: string): Promise<void> {
+  if (navigator.clipboard) return navigator.clipboard.writeText(text);
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.readOnly = true; // no phone keyboard
+  ta.style.cssText = 'position:fixed;top:0;left:0;opacity:0;font-size:16px'; // in view: no scroll; 16px: iOS zooms in on less
+  const back = document.activeElement;
+  document.body.append(ta);
+  ta.focus({ preventScroll: true });
+  ta.select();
+  ta.setSelectionRange(0, text.length); // iOS: select() alone selects nothing
+  let ok = false;
+  try { ok = document.execCommand('copy'); } catch { /* refused */ }
+  ta.remove();
+  if (back instanceof HTMLElement) back.focus({ preventScroll: true });
+  return ok ? Promise.resolve() : Promise.reject(new Error('not copied'));
+}
 
 // A message an interrupt cut short says so where its time is, as quietly as its time (TIME): "08:53 · interrupted",
 // the reply's "· cut off"; the word alone where no time shows (a pane's chat). Its bubble is a shade lighter, no more:
@@ -219,6 +273,17 @@ export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut 
 // a Desk's Reply (createChatLog's `reply`); none elsewhere: a pane's chat is read-only
 const ReplyTo = createContext<((quote: string) => void) | null>(null);
 
+const COPY_ICON = (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <rect width="13" height="13" x="9" y="9" rx="2" /><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+  </svg>
+);
+const COPIED_ICON = (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M20 6 9 17l-5-5" />
+  </svg>
+);
+
 const REPLY_ICON = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M9 14 4 9l5-5" /><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11" />
@@ -248,14 +313,13 @@ function Repliable({ className, of, text, time, cut, mark, children }:
     setNative(!!(e.target as Element).closest('a, button') || (!!sel && !sel.isCollapsed && e.currentTarget.contains(sel.anchorNode)));
   };
   const copy = (): void => {
-    (navigator.clipboard?.writeText(text) ?? Promise.reject(new Error())).then(
-      () => showToast('Copied', ''), () => showToast('Not copied', 'This browser did not allow it.'));
+    copyText(text).then(() => showToast('Copied', ''), () => showToast('Not copied', 'This browser did not allow it.'));
   };
   const msg = (
     <div className={`group/msg relative rounded-[14px] pointer-fine:select-text! data-flash:outline-2 data-flash:outline-offset-2 data-flash:outline-(--color-accent) ${className}`}
       data-quote={quote} data-time={time} data-cut={cut} data-mark={mark} onTouchStart={press} onMouseDown={press}>
       {children}
-      {canReply && <ActionIcon className="chat-reply absolute top-1 right-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 focus-visible:outline-current pointer-coarse:sr-only"
+      {canReply && <ActionIcon className={`chat-reply absolute top-1 right-1 opacity-0 group-hover/msg:opacity-100 focus-visible:opacity-100 focus-visible:outline-current pointer-coarse:sr-only ${BESIDE_COPY}`}
         variant="default" size={28} aria-label="Reply" onClick={() => reply(quote)}>{REPLY_ICON}</ActionIcon>}
     </div>
   );
@@ -269,6 +333,9 @@ function Repliable({ className, of, text, time, cut, mark, children }:
     </Menu>
   );
 }
+
+// a message whose words start with a code block: its ↩ left of the block's Copy (CodeCopy), level with it, not over it
+const BESIDE_COPY = 'group-has-[.chat-md>.chat-code-box:first-child>.chat-code-copy]/msg:top-3 group-has-[.chat-md>.chat-code-box:first-child>.chat-code-copy]/msg:right-12';
 
 /** A phone's way to a message's menu: a tap opens it where it landed (as Menu.ContextMenu does for a right click),
  *  and the long press is left to the OS. Not a press held past a tap's 500 ms (should a click follow it), nor a tap

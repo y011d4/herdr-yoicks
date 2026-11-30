@@ -54,6 +54,9 @@ panel (which can wait: [Questions](#questions)).
   reads the second as its correction.
 - A Desk's chat shows when each message was sent (your local time; the day too when it isn't today). The
   time is the one Claude Code recorded in its transcript, so a reload or a restart keeps it.
+- A code block in a message (a chat's, a Claude pane's too) has a copy button at its top right, shown on a phone
+  as well: it copies the block's text as written, without the language name after its opening ```` ``` ````, and
+  shows a check for a moment. It works over plain HTTP too, where the browser has no clipboard API.
 
 ## Its status bar and ⋮ {#menu}
 
