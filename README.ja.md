@@ -49,20 +49,20 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect  # スマホ�
 | ページ | 内容 |
 | --- | --- |
 | [yoicks とは](https://yoicks.y011d4.com/docs/ja/) | orchestrator がすること、アプリ |
-| [インストール](https://yoicks.y011d4.com/docs/ja/guide/install) | 必要要件、更新、前の版に戻す、アンインストール |
-| [起動と接続](https://yoicks.y011d4.com/docs/ja/guide/start) | ブリッジのアクションとペイン、接続用の QR |
-| [スマホへの公開](https://yoicks.y011d4.com/docs/ja/guide/phone) | リバースプロキシ、トンネル、VPN と HTTPS |
-| [アプリの使い方](https://yoicks.y011d4.com/docs/ja/guide/app) | ペイン表示のジェスチャー、キーバインド |
+| [インストール](https://yoicks.y011d4.com/docs/ja/guide/install) | 必要要件と対応状況、更新、前の版に戻す、アンインストール |
+| [起動と接続](https://yoicks.y011d4.com/docs/ja/guide/start) | ブリッジの起動、接続用の QR |
+| [スマホへの公開](https://yoicks.y011d4.com/docs/ja/guide/phone) | リバースプロキシ、トンネル、VPN と HTTPS、通知 |
+| [Home](https://yoicks.y011d4.com/docs/ja/guide/home) | orchestrator とのチャット、質問、Home を起こすもの、やることリスト |
+| [エージェントとペイン](https://yoicks.y011d4.com/docs/ja/guide/app) | エージェントのメニュー、ペイン表示のジェスチャー、終わったペインを閉じること |
 | [orchestrator](https://yoicks.y011d4.com/docs/ja/guide/orchestrators) | ディレクトリ、rules、Claude アカウント |
-| [Home の動き方](https://yoicks.y011d4.com/docs/ja/guide/headless) | ブリッジ自身の `claude -p` として動くこと、やることリスト、Claude Code の確認 |
 | [スケジュール](https://yoicks.y011d4.com/docs/ja/guide/schedules) | 決めた時刻に、またはコマンドが新しいものを見つけたときに Home を起こす。レシピ |
-| [設定 (config)](https://yoicks.y011d4.com/docs/ja/reference/config) | `config.json` のすべてのキー |
-| [yoicks が決めること、あなたが決めること](https://yoicks.y011d4.com/docs/ja/reference/built-in-vs-configured) | 組み込みのものと、自分で設定するもの |
-| [yoicks のコマンド](https://yoicks.y011d4.com/docs/ja/reference/cli) | どのエージェントでもほかのエージェントを動かせる CLI |
+| [設定 (config)](https://yoicks.y011d4.com/docs/ja/reference/config) | どこで何が決まるか、`config.json` のすべてのキー |
+| [ファイルとディレクトリ](https://yoicks.y011d4.com/docs/ja/reference/files) | yoicks が読み書きするファイルと、それを書くもの |
+| [yoicks のコマンド](https://yoicks.y011d4.com/docs/ja/reference/cli) | プラグインのアクションとペイン、どのエージェントでもほかのエージェントを動かせる CLI |
 | [API](https://yoicks.y011d4.com/docs/ja/reference/api) | スクリプト用の REST と WebSocket |
 | [セキュリティモデル](https://yoicks.y011d4.com/docs/ja/reference/security) | トークン、待ち受けるアドレス、外へ出るもの |
-| [対応状況と困ったとき](https://yoicks.y011d4.com/docs/ja/reference/troubleshooting) | 対応環境、既知の制限、確かめること |
-| [開発とリリース](https://yoicks.y011d4.com/docs/ja/development) | ソースからのビルド、テスト、リリース |
+| [困ったとき](https://yoicks.y011d4.com/docs/ja/reference/troubleshooting) | 既知の制限、確かめること |
+| [開発とリリース](https://yoicks.y011d4.com/docs/ja/development) | ソースからのビルド、テスト、Claude Code の確認、CI、リリース |
 
 ドキュメントのソースは [`site/docs/`](site/docs/) にあります (英語と日本語で同じページ)。[`CLAUDE.md`](CLAUDE.md) は、この
 リポジトリで作業するエージェント向けです。

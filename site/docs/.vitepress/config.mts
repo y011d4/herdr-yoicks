@@ -2,7 +2,7 @@
 // every page in both. The build also assembles the rest of the Pages site in site/dist (buildEnd): site/static/
 // as is (the landing at /, later /vrt/ and /demo/), the 404 page at the site's root, and one sitemap.xml for all
 // of it.
-import { cpSync, readdirSync, writeFileSync } from 'node:fs'
+import { cpSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { defineConfig, type DefaultTheme, type HeadConfig } from 'vitepress'
@@ -21,6 +21,12 @@ const PAGES = pagesOf('en')
 const missing = [...PAGES.filter((f) => !pagesOf('ja').includes(f)).map((f) => `ja/${f}`),
   ...pagesOf('ja').filter((f) => !PAGES.includes(f)).map((f) => `en/${f}`)]
 if (missing.length) throw new Error(`every docs page needs both languages; missing: ${missing.join(', ')}`)
+// The language menu keeps the reader's place by its anchor, and the two languages link to each other's sections by the
+// same `{#id}`: each page has the same ids in both (outside code blocks).
+const anchors = (lang: Lang, page: string) =>
+  readFileSync(join(DOCS, lang, page), 'utf8').replace(/^```[\s\S]*?^```/gm, '').match(/\{#[\w-]+\}/g)?.sort().join(' ') ?? ''
+const unpaired = PAGES.filter((p) => anchors('en', p) !== anchors('ja', p))
+if (unpaired.length) throw new Error(`each docs page needs the same {#id}s in both languages; they differ in: ${unpaired.join(', ')}`)
 
 /** A page's public URL; `page` is its path inside a language's dir ('guide/install.md', 'index.md'). */
 const url = (lang: Lang, page: string) =>
@@ -40,32 +46,35 @@ const sitemap = () => {
 
 // The sidebar, both languages from one list: [path, English title, Japanese title].
 const GROUPS: Array<{ en: string; ja: string; items: Array<[string, string, string]> }> = [
-  { en: 'Guide', ja: 'ガイド', items: [
+  { en: 'Getting started', ja: 'はじめに', items: [
     ['', 'What is yoicks', 'yoicks とは'],
     ['guide/install', 'Install', 'インストール'],
     ['guide/start', 'Start and connect', '起動と接続'],
     ['guide/phone', 'Exposing the bridge to your phone', 'スマホへの公開'],
-    ['guide/app', 'Using the app', 'アプリの使い方'],
+  ] },
+  { en: 'Using yoicks', ja: '使い方', items: [
+    ['guide/home', 'The Home', 'Home'],
+    ['guide/app', 'Agents and panes', 'エージェントとペイン'],
     ['guide/orchestrators', 'Orchestrators', 'orchestrator'],
-    ['guide/headless', 'How a Home runs', 'Home の動き方'],
     ['guide/schedules', 'Schedules', 'スケジュール'],
   ] },
   { en: 'Reference', ja: 'リファレンス', items: [
     ['reference/config', 'Configuration', '設定 (config)'],
-    ['reference/built-in-vs-configured', 'What yoicks does vs. what you configure', 'yoicks が決めること、あなたが決めること'],
+    ['reference/files', 'Files and directories', 'ファイルとディレクトリ'],
     ['reference/cli', 'The yoicks commands', 'yoicks のコマンド'],
     ['reference/api', 'API (for scripting)', 'API (スクリプト用)'],
     ['reference/security', 'Security model', 'セキュリティモデル'],
-    ['reference/troubleshooting', 'Compatibility and troubleshooting', '対応状況と困ったとき'],
+    ['reference/troubleshooting', 'Troubleshooting', '困ったとき'],
   ] },
   { en: 'Development', ja: '開発', items: [['development', 'Development and releasing', '開発とリリース']] },
 ]
 const sidebar = (l: Lang): DefaultTheme.SidebarItem[] =>
   GROUPS.map((g) => ({ text: g[l], items: g.items.map(([p, en, ja]) => ({ text: l === 'en' ? en : ja, link: `/${l}/${p}` })) }))
+// The top bar: the two guide groups under one entry, then the reference and development.
 const nav = (l: Lang): DefaultTheme.NavItem[] => [
-  { text: GROUPS[0][l], link: `/${l}/`, activeMatch: `^/${l}/(guide/.*)?$` },
-  { text: GROUPS[1][l], link: `/${l}/reference/config`, activeMatch: `^/${l}/reference/` },
-  { text: GROUPS[2][l], link: `/${l}/development` },
+  { text: l === 'en' ? 'Guide' : 'ガイド', link: `/${l}/`, activeMatch: `^/${l}/(guide/.*)?$` },
+  { text: GROUPS[2][l], link: `/${l}/reference/config`, activeMatch: `^/${l}/reference/` },
+  { text: GROUPS[3][l], link: `/${l}/development` },
 ]
 // A line break inside Japanese text shows as a space between two characters (「スマホから モニタリング」): drop
 // the ones with Japanese on both sides, or after 、 and 。 (no space follows them). Elsewhere next to Latin text it

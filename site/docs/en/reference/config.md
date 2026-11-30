@@ -1,6 +1,71 @@
 # Configuration
 
 
+## Where each thing is decided {#where}
+
+Each behavior of yoicks is decided in one of [five places](#sources). When something happens that you didn't
+expect, this page says where it was decided, and so where to change it, or that you can't.
+
+### The five sources {#sources}
+
+| Source | What it is | Who edits it |
+|---|---|---|
+| **Built in** | the [`yoicks` binary](./files#herdr-dir), with the orchestrator rules bundled into it ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) | nobody: it changes with a yoicks update |
+| **`config.json`** | the plugin's configuration ([where](./files#herdr-dir)) | you |
+| **`env.json`** | the Homes' [env](#env-json), beside `config.json` | you, or the app |
+| **An orchestrator's files** | [its directory](./files#orchestrator-dirs) | yoicks rewrites `CLAUDE.md`, `rules.md` and `.claude/settings.json`; `local.md` and `.claude/settings.local.json` are yours |
+| **Claude Code settings** | [an account's](./files#claude-accounts), [a repository's](./files#repositories), an orchestrator's | yoicks writes only the orchestrator's `.claude/settings.json` |
+| **Outside yoicks** | herdr, git, direnv, `gh`, systemd, GitHub, your network transport | you, with those tools |
+
+### Homes and orchestrators {#orchestrators}
+
+| Behavior | Decided by | Where |
+|---|---|---|
+| Which Homes exist, their names, labels and order | `config.json` | `orchestrators[].name`, `.label` (none: one named `default`); in the file, or in the app: Settings (⚙) → **Homes**, on that Home, and **+** or **Add a Home** for one more |
+| The Claude account each runs under | `env.json` | `<name>.CLAUDE_CONFIG_DIR` ([`env.json`](#env-json); as written before it, `config.json`'s `orchestrators[].env`); without it, the default account (a direnv `.envrc` over its directory doesn't count) |
+| The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([The Home](../guide/home)), whatever `launch_profiles` says |
+| How it hands out work, follows workers, reports and cleans up | built in | its [`rules.md`](./files#orchestrator-dirs) |
+| Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](./files#orchestrator-dirs), in an editor or from the app (Settings → **Homes** → **Rules**) |
+| What an orchestrator may run | built in | the bridge's command line: AskUserQuestion and its yoicks tools, no shell. Its directory's settings can't add any |
+| Seeing and driving only its own account's agents | built in | can't be turned off ([What it can reach](../guide/orchestrators#what-it-can-reach)) |
+
+### Workers {#workers}
+
+| Behavior | Decided by | Where |
+|---|---|---|
+| The tools an orchestrator drives workers with | built in | [the `yoicks` commands](./cli), as tools, plus `todo` |
+| Which programs a worker can be started with | `config.json` | `launch_profiles`, merged over the built-in `claude`, `codex` and `opencode`; in the file, or in the app: Settings → **Launch profiles**. yoicks keeps no list of allowed programs (herdr starts the agent kinds it supports) |
+| Which profile to use when (a cheaper one for lookups, say) | you | `local.md` |
+| Where a new worktree goes | built in | [next to its repository](./files#repositories) |
+| A worker's Claude account | built in | the orchestrator's; refused where the directory's direnv comes to another account (a directory without `CLAUDE_CONFIG_DIR` counts as the default account), and for a new worktree also where direnv can't tell |
+| A new worktree's account | outside yoicks | an [`.envrc`](./files#repositories) above the repository |
+| A Codex worker's login | `env.json`, or outside yoicks | its account's [Codex home](./files#codex-homes): its `env.json` `CODEX_HOME`, else the `CODEX_HOME` of an [`.envrc`](./files#repositories) over the directory (for a new worktree, the `.envrc` must set it). With neither, refused unless the Home is on the default Claude account ([Codex workers](../guide/orchestrators#codex)) |
+| A worker's own permissions and prompts | Claude Code settings | [its account's](./files#claude-accounts) and [its repository's](./files#repositories), as for any Claude Code session; yoicks writes none. You answer its prompts in its pane |
+| The purpose line under a worker's name | the orchestrator | `agent_start`'s `purpose`, which the bundled rules ask for |
+
+### How a Home runs {#headless}
+
+| Behavior | Decided by | Where |
+|---|---|---|
+| Starting it | you, on its Home | **Start**, which resumes its session; a bridge restart resumes the ones that ran |
+| Subscription only (refusing API-key billing), restarting after a crash, stopping with the bridge | built in | [The Home](../guide/home) |
+| Its model | you, on its Home | kept in [the state dir](./files#state-dir) and passed at each start |
+| Compact, Clear, Stop | you, on its Home | its **⋮** |
+| Reading a `local.md` that changed while it runs | you, on its Home | its **⋮** → **Reload rules**, or Settings → **Homes** → **Rules** → **Reload now** (the same session); else its next start |
+| Putting a question off, answering it later, dismissing it | you, on its Home; the bridge too, when a wake-up finds it open for a minute or more | [Questions](../guide/home#questions); what the orchestrator does with a deferred question is in the bundled rules |
+| The usage line (`5h · 7d · ctx`) and the orange hint from 70% of the context | built in | from Claude Code's own stream and its `get_usage` (the per-model limits); nothing to configure |
+
+### Reaching the bridge {#network}
+
+| Behavior | Decided by | Where |
+|---|---|---|
+| Bind address and port | `config.json` | `host`, `port` (`HERDR_YOICKS_HOST` and `HERDR_YOICKS_PORT` win) |
+| The URL in the connect QR | `config.json` | `public_url`, in the file or in the app's Settings; unset, Tailscale is detected |
+| The transport (`tailscale serve`, a reverse proxy, a tunnel) | outside yoicks | [Exposing the bridge to your phone](../guide/phone) |
+| The bearer token, loopback by default, no requests out unless asked | built in | [Security model](./security) |
+
+## config.json {#keys}
+
 Configuration is entirely optional — the bridge runs with working defaults. To
 change anything, create a `config.json` in the plugin config dir. Print that dir
 with:
@@ -56,34 +121,20 @@ with defaults, is:
   other agents and report back. Each entry is `{ "name", "label" }`: `label` is its title on
   the phone. The environment it starts with is in [`env.json`](#env-json), beside this file — typically
   `CLAUDE_CONFIG_DIR` to pick its Claude account (`"~/.config/claude/work"`; a leading `~` is expanded), so you can keep, say, a work and a
-  personal orchestrator apart. Each runs as the bridge's own `claude -p` ([How a Home runs](../guide/headless)). Its
+  personal orchestrator apart. Each runs as the bridge's own `claude -p` ([The Home](../guide/home)). Its
   `schedules` wake it at set times, or when a command finds something new ([Schedules](../guide/schedules)): read each
   minute, they need no restart. The
   plugin sets up each one's directory itself (see [Orchestrators](../guide/orchestrators)), and you start it from
   its Home (**Start**; the Home opens even while it is stopped). A `"mode"` key is no longer read: `"headless"`
   changes nothing, and any other value (`"tui"`, say) is logged once in `bridge.log` at the bridge's start, while
-  that entry runs as every other does. Opening the app lands on an
-  orchestrator's **Home**: its chat with only the dialogue (tool calls hidden), a status bar of its
-  Claude account's agents (those that need you, and counts of the rest), and a "doing now" line while
-  it works. Orchestrators aren't listed among the agents. A tap on the counts lists those agents, blocked first,
-  then working, done and idle (a tap on one opens its menu). A phone's top bar is a switcher between the
-  Homes (`label`s, with their status and what waits on you there, then **+** for one more; it scrolls sideways when
-  they don't fit), over the Home's status bar. With none configured there is still one Home, named `default`, on
-  the default Claude account: a first open of the app shows it, stopped, with a line on what a Home is and
-  **Start**. On a PC a rail at the left lists the Homes instead, each with what waits on you there (a count)
-  and its agents' counts (working, done, idle, each shown, a zero dimmed); a click opens the Home. Under them **Other** lists the agents no Home's
-  account has, blocked first (a click on one opens its menu, **Open in herdr** first); a phone has their notifications. A Home's top bar is its own: its name and status, then what a phone has at its status bar's right (its
-  usage and model, and, while it runs, **⋮**: **Compact…**, **Reload rules**, **Clear (fresh session)…**, **Stop…**). From 1280px wide a panel at the Home's right lists what needs you there (its
-  question, its blocked agents, its to-do list) and its other agents; narrower, its status bar
-  keeps Needs you and the counts. The app reopens the Home used last (`#/home/<name>`), else the first running, else the
-  first configured; an agent opened from a notification while the app was closed closes to that Home.
+  that entry runs as every other does.
 - `notify_url` — optional [ntfy](https://ntfy.sh) topic URL for background push
   notifications, e.g. `https://ntfy.example.internal/herdr` for a **self-hosted**
   ntfy instance. When unset (default) the bridge performs no outbound requests at
   all. If you want pushes while the app is closed: self-host ntfy, bind it to
   your tailnet, point the ntfy Android app at the same topic.
 - `canary` — `false` turns off `scripts/claude-canary.sh`, the periodic check of Claude Code for
-  the Homes (see [Checking Claude Code](../guide/headless#checking-claude-code)).
+  the Homes (see [Checking Claude Code](../development#checking-claude-code)).
 - `pr_watch` — `true` lets every orchestrator notice merged PRs by itself. Once a minute the
   bridge asks your `gh` (its login, as on the PC) for the state of the github.com PR links on their
   to-do lists, all in one GraphQL call. A merged or closed PR's item is removed and its orchestrator
@@ -92,7 +143,7 @@ with defaults, is:
   Home with a PR on its list is alerted once per error. Off by default: then nothing goes to GitHub.
 
 For which behaviors are built in and which come from this file, an orchestrator's files or tools
-outside yoicks, see [What yoicks does vs. what you configure](./built-in-vs-configured).
+outside yoicks, see [Where each thing is decided](#where).
 
 ## The Homes' env: `env.json` {#env-json}
 
@@ -133,6 +184,8 @@ has each Home's own entry, on the Home that is on screen when Settings opens (an
 and, under **Label, account and environment**, its entry itself (a stopped Home has all of them too).
 Neither part shows `notify_url` (an ntfy topic's address is a secret: only where it goes) nor the value of an `env`
 variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME` (only its name).
+
+**⚙** at the top right (on a PC at the top of the left rail) opens Settings: **Homes** (for each Home its **Rules**, its own rules `local.md`, in an editor, its **Schedules**, and its label, its account and its place among the Homes) and **General**
 
 Some of it can be changed there:
 
@@ -181,9 +234,3 @@ A Home's env goes into `env.json`, never into `config.json`: see [The Homes' env
 precedence over `config.json` for `host`/`port` (`public_url` and `notify_url` are
 config-file only). Effective precedence is env var → `config.json` → built-in
 default.
-
-> When you run the bridge directly for development (`./bin/yoicks run`),
-> `config.json` is only read if `HERDR_PLUGIN_CONFIG_DIR` points at the config dir
-> (`HERDR_PLUGIN_CONFIG_DIR="$(herdr plugin config-dir y011d4.yoicks)" ./bin/yoicks run`).
-> herdr sets that automatically for plugin actions and panes, so it "just works"
-> when launched through herdr.

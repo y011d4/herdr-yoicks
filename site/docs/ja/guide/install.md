@@ -2,7 +2,7 @@
 
 ## 必要要件 {#requirements}
 
-- [herdr](https://herdr.dev) >= 0.9.5 ([対応状況](../reference/troubleshooting#compatibility) を参照)
+- [herdr](https://herdr.dev) >= 0.9.5 ([対応状況](#compatibility) を参照)
 - Linux (amd64、arm64)。macOS (Apple シリコン、Intel) は試験的な対応です。
 - ほかにインストールするものはありません。プラグインはビルド済みのバイナリ 1 つで、インストール時に
   `sh`、`curl` か `wget`、`sha256sum` か `shasum` という普通の道具で取得し、検証します。Node.js も
@@ -15,6 +15,19 @@
   - `tailscale` — ブリッジを `tailscale serve` の後ろに置いたとき、接続 URL を自動で検出します
   - `direnv` — ワーカーのための、ディレクトリごとの Claude アカウント (新しい worktree も含みます。[`yoicks` のコマンド](../reference/cli) を参照)
   - `gh` — `worktree remove` が squash merge されたブランチを見分けます
+
+## 対応状況 {#compatibility}
+
+| | 状況 |
+| --- | --- |
+| Linux amd64 | 対応。日常的に使っています |
+| Linux arm64 | 対応。CI が arm64 でテスト (偽の herdr を相手にしたブリッジの動作を含む) を回しています。本物の herdr ではまだ動かしていません |
+| macOS arm64 / amd64 | 試験的。両方ともビルドしますが、CI で単体テストを回しているのは arm64 だけです。本物の herdr ではまだ動かしていません。[既知の制限](../reference/troubleshooting#known-limitations) を参照 |
+| herdr | 0.9.5 (ソケットの protocol 22) で確認。ほかの protocol では、ブリッジが `bridge.log` に警告を出し、`status` にも表示します |
+| Claude Code | 2.1.322 で確認: Home の `claude -p` のストリーム ([Claude Code の確認](../development#checking-claude-code)) と、チャット表示が読む transcript の形 |
+
+Windows は対象外です (herdr が動きません)。バイナリは静的にリンクしている (`CGO_ENABLED=0`) ので、
+glibc でも musl でも、どの Linux ディストリビューションでも動きます。
 
 ## セットアップ {#setup}
 

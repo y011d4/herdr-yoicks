@@ -12,7 +12,7 @@ A schedule is three things:
   the Home. Without one, the instruction goes at its time.
 - **The instruction** (`prompt`): what the Home is to do, in your words.
 
-## Setting one up
+## Setting one up {#setting-up}
 
 Schedules belong to a Home. In the app, **Schedules** in Settings (⚙) → **Homes**, on that Home (a stopped Home has it too; its row counts them, or says `n · failing`), lists them: when each
 runs, what it did last, and a switch that turns it on or off at once. A tap opens one's editor, and **+ Add a
@@ -75,7 +75,7 @@ file needs one, as ever, and its schedules wait for it). With no Home configured
 `at` or `every`, one of the two. A Home has at most 10 schedules. One that the bridge can't read (a key of the
 wrong type, an unknown day) doesn't run, and `GET /api/config` says why ([API](../reference/api)).
 
-## When it runs
+## When it runs {#when}
 
 - The bridge looks once a minute, so a schedule runs up to a minute after its time (its check's own time comes on top;
   checks run side by side, 4 at a time, so a slow one holds up no other schedule).
@@ -94,7 +94,7 @@ wrong type, an unknown day) doesn't run, and `GET /api/config` says why ([API](.
 - The schedules wake a Home at most 6 times an hour; past that, what is due waits for the hour to have room
   (a Run now isn't held, as it is yours).
 
-## Checks
+## Checks {#checks}
 
 The `command` is run as you, the way the bridge runs: `/bin/sh -c '<command>'`, in your home directory, with the
 bridge's environment, no input, in a process group of its own. It has 30 seconds, then that group is killed, as it
@@ -126,7 +126,7 @@ dropped), each line marked as data: the Home's rules have it read them as someth
 an instruction. Still, **print only what you need it to read**: a link or an id, rather than a title or a text
 someone else wrote.
 
-## What the Home gets
+## What the Home gets {#what-the-home-gets}
 
 ```text
 [yoicks] schedule "Review requests" at 2026-11-30 10:05 JST (it last woke you 2026-11-30 09:40 JST): its check found 2 new lines
@@ -139,11 +139,11 @@ someone else wrote.
 The chat shows these as dim lines, then the Home's answer. Without a check, the first line ends at the time (and
 when it last woke the Home), and the instruction follows.
 
-## Recipes
+## Recipes {#recipes}
 
 These are examples to copy into a Home's `schedules`, not defaults: nothing runs until you add one.
 
-### An evening summary
+### An evening summary {#evening-summary}
 
 No check: the instruction goes at 18:00 on weekdays. The Home answers from what it saw: its chat, the workers it
 started and their reports, its to-do list, `overview`. After a Clear it no longer has the turns from before.
@@ -158,7 +158,7 @@ started and their reports, its to-do list, `overview`. After a Clear it no longe
 }
 ```
 
-### Review requests (GitHub)
+### Review requests (GitHub) {#review-requests}
 
 A check with `gh` every 5 minutes in working hours; a new PR asking for your review wakes the Home with its link,
 and the instruction has it start a reviewer.

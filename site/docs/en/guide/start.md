@@ -24,21 +24,3 @@ address, otherwise `http://127.0.0.1:<port>`. See
 transport and set `public_url`. This pane is the only place that shows the token:
 `start`/`status`, the `server` pane and `bridge.log` show the URL without it. The
 token lives in the state dir (`token` file, printed path in the action output).
-
-## Managing the bridge {#managing-the-bridge}
-
-
-The plugin exposes three workspace actions and two panes:
-
-| Entrypoint | Kind | What it does |
-| --- | --- | --- |
-| `y011d4.yoicks.start` | action | Start the bridge as a detached daemon |
-| `y011d4.yoicks.stop` | action | Stop the running bridge |
-| `y011d4.yoicks.status` | action | Report whether it's running, the URL (no token), the versions of the plugin and herdr, and which optional commands it finds |
-| `server` | pane | Run the bridge in a visible pane (foreground; the URL is shown here, without the token) |
-| `connect` | pane | Show the connect QR / URL as an overlay |
-
-Invoke an action with `herdr plugin action invoke <id>`; open a pane with
-`herdr plugin pane open --plugin y011d4.yoicks --entrypoint <id>`. The detached
-daemon and the foreground `server` pane are mutually exclusive — start one or the
-other, not both.

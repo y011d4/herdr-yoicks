@@ -55,3 +55,17 @@ tailscale serve --bg 8390                        # tailnet 内限定の HTTPS、
 
 どれを選んでも、スマホで `<public_url>/?token=<token>` を開き (接続 QR ペインはまさにこの
 リンクを生成します)、Chrome の「ホーム画面に追加」を使います。
+
+## 通知 {#notifications}
+
+WebSocket によるライブ更新 (サブ秒)。アプリがバックグラウンドにある間にエージェントが blocked か
+done になると、OS の通知が出ます (Settings で設定)。タップでそのペインへジャンプします
+
+| どこに | 何を | 決めるもの |
+|---|---|---|
+| スマホの OS の通知 | エージェントや Home の blocked と done、Home の警告と期限の来たやること、Claude Code の確認の失敗 (アプリがバックグラウンドの間) | 設定 → **Enable notifications** (端末ごと) と、ブラウザの許可 |
+| [ntfy](https://ntfy.sh) | 同じもの | `config.json` の `notify_url` (未設定なら何も送りません) |
+| PC (herdr の通知) | Home の blocked と done、その警告と期限の来たやること、Claude Code の確認の失敗 | 組み込み。ペインのエージェントについては出しません |
+| アプリのトースト | あなたの操作の結果 | 組み込み |
+
+アプリを閉じている間も知らせを受けるには、`notify_url` (ntfy) を設定します。
