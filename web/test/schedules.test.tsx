@@ -391,6 +391,16 @@ describe('a Desk’s schedules', () => {
     assert.deepEqual(patches()[0].schedules.list, [{ ...list()[1], at: '07:30', every: 0, between: null, command: '', wakeOn: '' }]);
   });
 
+  it('a wake_on the bridge refuses (written by hand) shows neither as picked, so either one is a change', async () => {
+    await open(withList((l) => [{ ...l[1], wakeOn: 'lines' as ScheduleFields['wakeOn'], problem: 'wake_on: change or new_lines' }]));
+    await tap('[data-schedule=reviews] [data-action=schedule-open]');
+    assert.equal(ed('[data-field=wake-on] input:checked'), null);
+    await fire(() => (ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).click());
+    assert.ok((ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).checked);
+    await tap('[data-action=schedule-save]');
+    assert.equal(patches()[0].schedules.list[0].wakeOn, 'new_lines');
+  });
+
   it('Run now runs it as saved, while its Desk runs, and says what it did in the sheet', async () => {
     await open(recorded, running(false));
     await tap('[data-schedule=digest] [data-action=schedule-open]');

@@ -42,9 +42,9 @@ export function whenText(f: ScheduleFields): string {
   return [f.at || (f.every ? everyText(f.every) : ''), !f.at && f.between ? `${f.between[0]}–${f.between[1]}` : '', daysText(f.days), f.tz].filter(Boolean).join(' · ');
 }
 
-/** The editor's example of a run's wake-up, as its Desk gets it (schedule.go's scheduleMessage): its first line at
- *  `time`, what a check found (made up: the editor runs nothing; `wake` null = no check) and the instruction, cut at 120
- *  characters. */
+/** The editor's example of a run's wake-up, as its Desk gets it (schedule.go's scheduleMessage) but for its time,
+ *  shortened to `time` (HH:MM; the bridge writes the date and the zone too): its first line, what a check found (made
+ *  up: the editor runs nothing; `wake` null = no check) and the instruction, cut at 120 characters. */
 export function wakeExample(name: string, time: string, wake: 'change' | 'new_lines' | null, prompt: string): string[] {
   const chars = [...prompt.trim()];
   const said = ((chars.length > 120 ? `${chars.slice(0, 120).join('')}…` : chars.join('')) || '…').split('\n')

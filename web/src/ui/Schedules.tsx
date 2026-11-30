@@ -272,10 +272,10 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
   const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 12 } as const;
   const err = (k: keyof Errors) => errors[k] || undefined;
   const pills = { h: 36, px: 0, fz: 13 } as const;
-  const changed = (wakeOn || 'change') === 'change';
+  const lines = wakeOn === 'new_lines'; // else change: '', or one the bridge refuses (none of the two is shown picked)
   const example = wakeExample((label.current?.value ?? s.label).trim() || s.id,
     (mode === 'at' && clockTime(atTime.current?.value ?? s.at)) || new Date(now).toTimeString().slice(0, 5),
-    check ? (changed ? 'change' : 'new_lines') : null, prompt.current?.value ?? s.prompt);
+    check ? (lines ? 'new_lines' : 'change') : null, prompt.current?.value ?? s.prompt);
   return (
     <div data-schedule-editor={s.id} onInput={() => { setDirty(true); redraw(); }}>
       <Button variant="subtle" color="gray" h={32} px={6} mb={8} fz={13} disabled={busy} onClick={back} data-action="schedule-back">← All schedules</Button>
@@ -333,10 +333,10 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
               <Textarea ref={command} label="Check command" rows={3} defaultValue={s.command} error={err('command')} data-field="command" {...field}
                 classNames={{ input: 'font-mono' }} description="Run on the PC by /bin/sh in your home directory, 30 s at most. An exit other than 0 is a failure: retried, and you are alerted" />
               <Text fz={14} fw={500} mb={4}>Something new is</Text>
-              <SegmentedControl fullWidth mb={4} value={changed ? 'change' : 'new_lines'} onChange={pick((v: string) => setWakeOn(v as ScheduleFields['wakeOn']))} data-field="wake-on"
+              <SegmentedControl fullWidth mb={4} value={wakeOn || 'change'} onChange={pick((v: string) => setWakeOn(v as ScheduleFields['wakeOn']))} data-field="wake-on"
                 data={[{ label: 'A new line', value: 'new_lines' }, { label: 'Any change', value: 'change' }]} />
               <Text fz={12} c={errors.wake_on ? 'blocked' : 'dimmed'} data-field="wake-on-note">
-                {errors.wake_on || `${changed ? 'An output unlike the last one sent: the Desk gets all of it.' : 'A line the check hasn’t printed before: the Desk gets just those lines.'} Its first run only notes what is there now.`}
+                {errors.wake_on || `${lines ? 'A line the check hasn’t printed before: the Desk gets just those lines.' : 'An output unlike the last one sent: the Desk gets all of it.'} Its first run only notes what is there now.`}
               </Text>
             </div>
             <Textarea ref={prompt} label="Instruction for the Desk" description={check ? 'What it is to do with what the check found' : 'What it is to do, in your words'} rows={4}
