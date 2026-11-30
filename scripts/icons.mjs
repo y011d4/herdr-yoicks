@@ -84,7 +84,9 @@ const svg = (viewBox, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox=
 // The tile, its corners rounded by rx (0: full bleed, for an OS that rounds it), the hounds at `scale`.
 const tile = (rx, scale = 1) => `<clipPath id="tile"><rect width="64" height="64" rx="${rx}"/></clipPath>` +
   `<g clip-path="url(#tile)"><rect width="64" height="64" fill="${GROUND}"/>${scale === 1 ? MARK : at(MARK, scale, 32, 32)}</g>`;
-const lockup = (text) => svg('0 0 209 64', `${tile(14)}<g transform="translate(83 5.75) scale(.75)">${wordmark(text)}</g>`);
+// The wordmark at 3/4 beside the tile, its cap height (4..50: the Y, the k) centred on the tile's middle, 32 - 27 × .75:
+// with no descender, centring the x-height as the lowercase one did left it high.
+const lockup = (text) => svg('0 0 209 64', `${tile(14)}<g transform="translate(83 11.75) scale(.75)">${wordmark(text)}</g>`);
 const png = (source, width) => execFileSync('rsvg-convert', ['-w', String(width)], { input: source });
 
 const favicon = svg('0 0 64 64', tile(14));
