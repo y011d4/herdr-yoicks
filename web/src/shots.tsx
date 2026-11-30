@@ -191,6 +191,9 @@ const shots: Shot[] = [
     act: async () => { (await shown('[data-chat] .chat-quote-ref')).closest('.chat-item')?.querySelector<HTMLElement>('.chat-reply')?.focus(); } },
   // a message naming the repository it is about (the composer's picker): a dim line over its words
   { name: 'chat-repo', draw: () => <Chat desk items={[{ kind: 'user', text: `${repoLine('/home/u/src/site')}\n\nAdd a page for the schedules.`, sidechain: false, ts: null }]} /> },
+  // a code block's Copy, shown by a tap on the block (a phone has no hover; else it hides, as ↩)
+  { name: 'chat-code-copy', draw: () => <Chat desk items={[{ kind: 'assistant', text: 'Merge it with:\n\n```sh\ngh pr merge 7 --squash --delete-branch\n```', sidechain: false, ts: null }]} />,
+    act: () => tap('[data-chat] .chat-code', '[data-chat] .chat-code-copy[data-shown]') },
   { name: 'chat-images', draw: () => deskChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!it.images?.length)),
     act: () => until(() => [...document.images].every((i) => i.complete), 'the images') },
 

@@ -241,7 +241,7 @@ function renderBlocks(text: string): string {
 }
 
 // Full-ish markdown for chat prose: fenced code blocks are kept verbatim in
-// <pre>, in a box of their own (the chat puts their Copy in it); every other region is block-parsed. Dependency-free and XSS-safe (all
+// <pre>, in a box of their own (the chat puts their Copy in it, shown on its hover: group/code); every other region is block-parsed. Dependency-free and XSS-safe (all
 // text is escaped before formatting; only http(s) links become anchors).
 export function renderMarkdown(src: string): string {
   const parts = src.replace(/\\u0000/g, '').split('```');
@@ -253,7 +253,7 @@ export function renderMarkdown(src: string): string {
       const first = nl >= 0 ? seg.slice(0, nl).trim() : '';
       const body = nl >= 0 ? seg.slice(nl + 1) : seg; // drop the ```lang line
       const lang = /^[\w+.-]+$/.test(first) ? ` data-lang="${escapeHtml(first)}"` : '';
-      html += `<div class="chat-code-box"><pre class="chat-code"${lang}><code>${escapeHtml(body.replace(/\n$/, ''))}</code></pre></div>`;
+      html += `<div class="chat-code-box group/code"><pre class="chat-code"${lang}><code>${escapeHtml(body.replace(/\n$/, ''))}</code></pre></div>`;
     } else {
       html += renderBlocks(parts[i]);
     }
