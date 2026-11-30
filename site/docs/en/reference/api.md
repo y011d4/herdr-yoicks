@@ -202,7 +202,8 @@
   transitions, and `{"type":"orchestrator_alert","name","kind","message"}` for an
   orchestrator's new warning (once per session and kind; also to ntfy when `notify_url` is set; `name` `""`
   with `kind` `"canary"`: a failed Claude Code check, once; `kind` `"todo"`: to-do items come due, each
-  once, their text as `message`, one alert per Home). An
+  once, their text as `message`, one alert per Home; `kind` `"schedule"`: a schedule's check failed, once per
+  failure a day, `message` naming the schedule and why). An
   orchestrator's working → done and → blocked come as `agent_status` with `paneId: "hl:<name>"`
   and its label as `workspaceLabel`. `{"type":"watch_transcript","paneId":…}` starts a live tail that
   pushes `{"type":"transcript_items",…}` (`reset` rebuilds, else appends);

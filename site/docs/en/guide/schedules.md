@@ -193,8 +193,9 @@ and the instruction has it start a reviewer.
 
 A Home's to-do list holds the PRs waiting for you to merge them (an item with the PR's link). On that Home's
 **Schedules**, **+ Add a schedule**, pick **Start from → PR merges** and **Add**. Each minute its check asks GitHub
-about those PRs, and one merged or closed since wakes the Home: it marks the item done, has the change deployed where
-its rules allow it, and cleans up the worker. The template fills in this (on a Home named `personal`), all of it
+about those PRs, and one merged or closed since wakes the Home. A merged one: it marks the item done, has the change
+deployed where its rules allow it, and cleans up the worker. A closed one: it marks the item done and asks you before
+cleaning up the worker. The template fills in this (on a Home named `personal`), all of it
 yours to change before **Add**:
 
 ```json

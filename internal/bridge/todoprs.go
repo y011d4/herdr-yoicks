@@ -151,7 +151,7 @@ func (c cli) todoPRs() int {
 		fmt.Fprintln(os.Stderr, "usage: yoicks todo-prs <home>")
 		return 2
 	}
-	lines, err := todoPRLines(c.arg(0), loadConfig().Orchestrators, ghPRStates)
+	lines, err := todoPRLines(c.arg(0), configFrom(readConfig()).Orchestrators, ghPRStates) // by hand too: herdr's config dir
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "yoicks todo-prs: "+err.Error())
 		return 1
