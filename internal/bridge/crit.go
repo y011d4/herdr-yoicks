@@ -15,18 +15,24 @@ package bridge
 // from its address. A review runs under the account of whom it is for (the pane's, the Desk's), refused in a dir whose
 // direnv says another, as `agent start` is.
 //
-// It ends at Finish Review (the `crit` process ends; the daemon it started stays for a next round, so the bridge
-// stops it: its /api/shutdown?pid=), or once left alone for critIdle (no request in flight, so an open page, whose
-// event stream is one, keeps it), or with the bridge: a SIGTERM to the `crit` that started a daemon stops that
-// daemon too. One that joined a daemon already running (the agent's own `crit`) never stops it, nor hands its review
-// over (that crit gets it). At Finish Review the user's comments (`crit comments --json`, crit's handoff for agents,
-// read while its daemon still has the session) go as a message to whom it was for (deliverReview): the agent its review
-// was started on; for a PR, the worker its to-do item names, else its Desk. One no one could take stays for the app
-// (`undelivered`, to copy; kept in <state>/crit-undelivered.json until dismissed). Never shared: CRIT_SHARE_URL is
-// empty (crit's off switch), the proxy refuses /api/share* and /api/auth/*, and nothing is pushed to GitHub.
+// It goes in rounds, as crit's own loop with an agent does (its /crit skill): a `crit` client waits for Finish Review
+// and ends there; with comments left open crit's daemon stays, its page "waiting for your agent", and the comments
+// (`crit comments --json`, crit's handoff for agents) go as a message to whom the review is for (deliverReview): the
+// agent its review was started on; for a PR, the worker its to-do item names, else its Desk. The message says to answer
+// each in crit (`crit comment --session <its session> --reply-to <id>`, which reaches the daemon from any dir), and once
+// that agent's turn on it has ended the bridge runs the next round's client (`crit --session <it>`, crit's next_command):
+// the page shows the new round, the threads carried forward with their replies. One no one could take stays for the
+// app (`undelivered`, to copy; kept in <state>/crit-undelivered.json until dismissed) and the next round starts at once.
+// It ends at an Approve (no comment open: crit's client stops its daemon itself), at Stop, once left alone for critIdle
+// (no request in flight, so an open page, whose event stream is one, keeps it), or with the bridge: the bridge stops
+// the daemon its first client started (its /api/shutdown?pid=, as `crit stop` does). One that joined a daemon already
+// running (the agent's own `crit`) never stops it, nor hands its review over (that crit gets it). Never shared:
+// CRIT_SHARE_URL is empty (crit's off switch), the proxy refuses /api/share* and /api/auth/*, the message says never
+// to `crit share` or `crit push`, and nothing is pushed to GitHub.
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/rand"
 	"crypto/sha256"
@@ -115,17 +121,19 @@ type critReview struct {
 	id, secret, key string
 	ready           chan struct{} // closed once it listens (port) or failed to (err)
 	err             error
-	port, daemonPid int    // daemonPid: the daemon this crit started (0: it joined one)
-	session         string // crit's session, its comments' (crit comments --session)
-	cmd             *exec.Cmd
-	stderr          *critStderr
-	busy            atomic.Int32 // requests in flight
-	last            atomic.Int64 // when the last one ended (ms)
-	stopping        atomic.Bool  // stopped by the bridge (Stop, idle, its own stop): no Finish Review to hand over
-	proxy           *httputil.ReverseProxy
-	done            chan struct{} // closed once its crit has ended
-	codesMu         sync.Mutex
-	codes           map[string]int64 // one-time codes for a tab (code → until, ms)
+	port, daemonPid int    // daemonPid: the daemon its first client started (0: it joined one)
+	session         string // crit's session, its comments' (crit comments --session) and its next round's
+	// done once stopped by the bridge (Stop, idle, its own stop): no Finish Review to hand over, no next round
+	ctx    context.Context
+	cancel context.CancelFunc
+	client atomic.Pointer[os.Process] // the round's crit client, while it runs
+	busy   atomic.Int32               // requests in flight
+	last   atomic.Int64               // when the last one ended (ms)
+	proxy  *httputil.ReverseProxy
+	done   chan struct{} // closed once the review has ended
+	// one-time codes for a tab (code → until, ms)
+	codesMu sync.Mutex
+	codes   map[string]int64
 }
 
 // critUndelivered is a finished review no one could take: for the app to show (and copy) until dismissed.
@@ -150,8 +158,9 @@ type critReviews struct {
 	byKey       map[string]*critReview
 	undelivered []critUndelivered
 	file        string // where undelivered is kept ("": nowhere)
-	// a finished review's message to whom it was for (false: no one took it), and a change to what the State says
-	deliver  func(rv *critReview, text string) bool
+	// a finished round's message to whom it is for (false: no one took it; with turn, back once that agent's turn on it
+	// has ended), and a change to what the State says
+	deliver  func(ctx context.Context, rv *critReview, text string, turn bool) bool
 	onChange func()
 }
 
@@ -343,6 +352,7 @@ func (c *critReviews) open(ctx context.Context, j critJob) (*critReview, error) 
 	if starting {
 		rv = &critReview{critJob: j, id: randomHex(8), secret: randomHex(16), key: key, ready: make(chan struct{}), done: make(chan struct{}),
 			codes: map[string]int64{}}
+		rv.ctx, rv.cancel = context.WithCancel(context.Background())
 		c.byKey[key], c.byID[rv.id] = rv, rv
 	}
 	c.mu.Unlock()
@@ -357,34 +367,56 @@ func (c *critReviews) open(ctx context.Context, j critJob) (*critReview, error) 
 	}
 }
 
-// start runs crit for rv and closes rv.ready once it listens, or failed to.
-func (c *critReviews) start(rv *critReview) {
+// client is a round's `crit` client for rv, with args: it waits for Finish Review.
+func (c *critReviews) client(rv *critReview, args ...string) (*exec.Cmd, *critStderr) {
 	stderr := &critStderr{found: make(chan []string, 1)}
-	cmd := exec.Command(c.bin, rv.args...)
+	cmd := exec.Command(c.bin, args...)
 	cmd.Dir, cmd.Env = rv.dir, critEnv(rv.account)
-	// its Finish Review prompt (a template a user may have changed): the comments are read as JSON instead (ended)
+	// its Finish Review prompt (a template a user may have changed): the comments are read as JSON instead (finished)
 	cmd.Stdout = io.Discard
 	cmd.Stderr = stderr
-	rv.stderr = stderr
 	cmd.WaitDelay = time.Second
 	// ponytail: Pdeathsig is SIGKILL, so a bridge that dies leaves a daemon crit started (in its own session) running on
 	// loopback until `crit stop`; a stop or restart of the bridge goes through stopAll
 	cmd.SysProcAttr = childSysProcAttr()
-	rv.cmd = cmd
+	return cmd, stderr
+}
+
+// start runs crit for rv and closes rv.ready once it listens, or failed to; then its rounds, until it has ended.
+func (c *critReviews) start(rv *critReview) {
+	cmd, stderr := c.client(rv, rv.args...)
 	started := make(chan error, 1)
 	exited := make(chan struct{})
 	go func() {
-		// Pdeathsig fires when the thread that started it ends: this one is kept until it has
+		// Pdeathsig fires when the thread that started a client ends: each round's starts on this one, kept until they have
 		runtime.LockOSThread()
 		defer runtime.UnlockOSThread()
 		if err := cmd.Start(); err != nil {
 			started <- err
 			return
 		}
+		rv.client.Store(cmd.Process)
 		started <- nil
 		cmd.Wait()
+		rv.client.Store(nil)
 		close(exited)
-		<-rv.ready // what start found (the port, the daemon it started) is set before ended reads it
+		<-rv.ready // what start found (the port, the daemon it started) is set before a round's end reads it
+		for round, out := cmd, stderr; c.nextRound(rv, round, out); {
+			// ponytail: a daemon gone since nextRound looked has this client start another, on a port the page doesn't
+			// reach; idle then stops the review (its SIGTERM stops that daemon too)
+			round, out = c.client(rv, "--session", rv.session, "--no-open")
+			if err := round.Start(); err != nil {
+				logf("[crit] review %s: its next round could not start: %s", rv.id, err)
+				break
+			}
+			rv.client.Store(round.Process)
+			if rv.ctx.Err() != nil { // stopped as it started
+				syscall.Kill(-round.Process.Pid, syscall.SIGTERM)
+			}
+			logf("[crit] review %s: next round", rv.id)
+			round.Wait()
+			rv.client.Store(nil)
+		}
 		c.ended(rv)
 	}()
 	fail := func(err error) {
@@ -523,37 +555,57 @@ func (c *critReviews) watchIdle(rv *critReview) {
 	}
 }
 
-// stop ends rv's crit (SIGTERM: it stops a daemon it started), killed if it is still there 2 s on. Nothing is handed
-// over: the user didn't finish it (what was written stays in crit's review, for its next opening).
+// stop ends rv: its round's client (SIGTERM: the first one stops the daemon it started), killed if it is still there 2 s
+// on, and the wait for an agent's turn between two rounds; ended stops the daemon. Nothing is handed over: the user
+// didn't finish it (what was written stays in crit's review, for its next opening).
 func (rv *critReview) stop() {
-	if rv.cmd == nil || rv.cmd.Process == nil {
+	rv.cancel()
+	p := rv.client.Load()
+	if p == nil {
 		return
 	}
-	rv.stopping.Store(true)
-	syscall.Kill(-rv.cmd.Process.Pid, syscall.SIGTERM)
+	syscall.Kill(-p.Pid, syscall.SIGTERM)
 	go func() {
 		select {
 		case <-rv.done:
 		case <-time.After(2 * time.Second):
-			syscall.Kill(-rv.cmd.Process.Pid, syscall.SIGKILL)
+			syscall.Kill(-p.Pid, syscall.SIGKILL)
 		}
 	}()
 }
 
-// ended is rv's crit gone (Finish Review, a stop, a crash): the daemon it started is stopped, and rv forgotten.
+// nextRound is, once a round's client has ended, whether the review goes on: Finish Review with comments left open
+// (crit's client ends with 0, its daemon stays, waiting for the agent), whose message went to whom it is for, back
+// once that agent's turn on it has ended; or no one took it (kept for the app). An Approve's message goes too, and ends it.
+func (c *critReviews) nextRound(rv *critReview, cmd *exec.Cmd, stderr *critStderr) bool {
+	// a failed start, a joined daemon's review (its own crit gets it), a stop, a crash
+	if rv.err != nil || rv.daemonPid == 0 || rv.port == 0 || rv.ctx.Err() != nil || !cmd.ProcessState.Success() {
+		return false
+	}
+	if stderr.approved() { // crit's client stops its daemon itself
+		c.handOver(rv, critHead(rv.of)+": approved.", false)
+		return false
+	}
+	// its daemon gone before Finish Review (`crit stop`, a crash): crit's client ends with 0 then too
+	probe := &http.Client{Timeout: 2 * time.Second}
+	resp, err := probe.Get(fmt.Sprintf("http://127.0.0.1:%d/api/session", rv.port))
+	if err != nil {
+		return false
+	}
+	resp.Body.Close()
+	c.handOver(rv, c.finished(rv), true)
+	return rv.ctx.Err() == nil
+}
+
+// ended is rv over (an Approve, a stop, a crash): the daemon its first client started is stopped, and rv forgotten.
 func (c *critReviews) ended(rv *critReview) {
+	rv.cancel()
 	c.mu.Lock()
 	if c.byID[rv.id] == rv {
 		delete(c.byKey, rv.key)
 		delete(c.byID, rv.id)
 	}
 	c.mu.Unlock()
-	// Finish Review: crit's own end (0) of a review it runs the daemon of (a joined one's crit gets the review itself),
-	// read while that daemon still has the session
-	text := ""
-	if rv.err == nil && rv.daemonPid != 0 && rv.port != 0 && !rv.stopping.Load() && rv.cmd.ProcessState != nil && rv.cmd.ProcessState.Success() {
-		text = c.finished(rv)
-	}
 	if rv.daemonPid != 0 && rv.port != 0 {
 		// as `crit stop` asks it: no Origin, and the pid it must be (a port since taken by another is left alone)
 		cl := &http.Client{Timeout: 2 * time.Second}
@@ -565,26 +617,29 @@ func (c *critReviews) ended(rv *critReview) {
 	if rv.port != 0 {
 		logf("[crit] review %s ended", rv.id)
 	}
-	if text != "" {
-		c.handOver(rv, text)
-	}
 	c.onChange()
 }
 
 // errReviewBusy: the checkout is in review already, for another agent or to-do item.
 var errReviewBusy = errors.New("this checkout is in review already, for another agent or to-do item: stop that review first (its menu's Stop review)")
 
-// critComment is one of a finished review's comments, as `crit comments --json` gives them (review-level first).
+// critComment is one of a finished round's open comments, as `crit comments --json` gives them (review-level first),
+// with its thread.
 type critComment struct {
-	Scope string `json:"scope"` // review, file or line
-	Path  string `json:"path"`
-	Start int    `json:"start_line"`
-	End   int    `json:"end_line"`
-	Body  string `json:"body"`
+	ID      string `json:"id"`
+	Scope   string `json:"scope"` // review, file or line
+	Path    string `json:"path"`
+	Start   int    `json:"start_line"`
+	End     int    `json:"end_line"`
+	Body    string `json:"body"`
+	Replies []struct {
+		Author string `json:"author"`
+		Body   string `json:"body"`
+	} `json:"replies"`
 }
 
-// finished is the message of rv's Finish Review: the user's comments (`crit comments --json`: crit's handoff for an
-// agent, without its instructions, which name crit's next round), each where it is.
+// finished is the message of rv's Finish Review: its open comments (`crit comments --json`: crit's handoff for an agent,
+// without its instructions, which have the agent run the next round itself), each where it is.
 func (c *critReviews) finished(rv *critReview) string {
 	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
 	defer cancel()
@@ -595,9 +650,9 @@ func (c *critReviews) finished(rv *critReview) string {
 	var comments []critComment
 	if err := cmd.Run(); err != nil || json.Unmarshal([]byte(out.String()), &comments) != nil {
 		// the review is crit's still (its review file): say there is one
-		return critHead(rv.of) + ": its comments couldn't be read here; `crit comments` in " + rv.dir + " has them."
+		return critHead(rv.of) + ": its comments couldn't be read here; `crit comments --session " + rv.session + "` has them."
 	}
-	return critMessage(rv.of, rv.stderr.approved(), comments)
+	return critMessage(rv.of, rv.session, comments)
 }
 
 // critHead is a finished review's message's first words: whose review it is, of what, and that yoicks sent it.
@@ -605,21 +660,22 @@ func critHead(of string) string {
 	return "My review of " + of + " in crit (yoicks sent it at Finish Review)"
 }
 
-// critMessage is a finished review as its message: what was reviewed, then each comment by its file and lines.
-func critMessage(of string, approved bool, comments []critComment) string {
+// critMessage is a finished round as its message: what was reviewed, each open comment by its file and lines, its id and
+// its thread, then how to answer them in crit's session (not in the chat, as crit's own handoff asks), and not to run
+// crit's next round, which yoicks does, nor share or push anything.
+func critMessage(of, session string, comments []critComment) string {
 	var b strings.Builder
-	switch {
-	case len(comments) == 0 && approved:
-		return critHead(of) + ": approved, no comments."
-	case len(comments) == 0:
+	switch len(comments) {
+	case 0:
 		return critHead(of) + ": no open comments."
-	case len(comments) == 1:
+	case 1:
 		b.WriteString(critHead(of) + ": 1 comment.")
 	default:
 		fmt.Fprintf(&b, "%s: %d comments.", critHead(of), len(comments))
 	}
+	indent := func(s string) string { return strings.ReplaceAll(strings.TrimSpace(s), "\n", "\n    ") }
 	for _, cm := range comments {
-		where := "(overall)"
+		where := "overall"
 		switch {
 		case cm.Path != "" && cm.Start > 0 && cm.End > cm.Start:
 			where = fmt.Sprintf("%s:%d-%d", cm.Path, cm.Start, cm.End)
@@ -628,23 +684,35 @@ func critMessage(of string, approved bool, comments []critComment) string {
 		case cm.Path != "":
 			where = cm.Path
 		}
-		body := strings.ReplaceAll(strings.TrimSpace(cm.Body), "\n", "\n  ")
-		b.WriteString("\n- " + where + ": " + body)
+		b.WriteString("\n- " + where + " [" + cm.ID + "]: " + strings.ReplaceAll(strings.TrimSpace(cm.Body), "\n", "\n  "))
+		for _, r := range cm.Replies {
+			b.WriteString("\n  ↳ " + cmp.Or(r.Author, "reply") + ": " + indent(r.Body))
+		}
 	}
+	reply := "crit comment --session " + session + " --author '<your name>'"
+	b.WriteString("\nAnswer each in crit, not here: `" + reply + " --reply-to <id> '<what you did, or why not>'`" +
+		" (several at once: `" + reply + " --json --file <a file of [{\"reply_to\": \"<id>\", \"body\": \"…\"}]>`)." +
+		" Leave resolving them to me. Don't run `crit` itself, nor `crit share` or `crit push`: yoicks starts the next round in my tab.")
 	return b.String()
 }
 
-// handOver gives a finished review's message to whom it was for, else keeps it for the app.
-func (c *critReviews) handOver(rv *critReview, text string) {
-	if c.deliver != nil && c.deliver(rv, text) {
+// handOver gives a finished round's message to whom it is for (with turn: back once that agent's turn on it has ended),
+// else keeps it for the app.
+func (c *critReviews) handOver(rv *critReview, text string, turn bool) {
+	if c.deliver != nil && c.deliver(rv.ctx, rv, text, turn) {
 		logf("[crit] review %s: its comments were sent", rv.id)
+		return
+	}
+	if rv.ctx.Err() != nil { // stopped meanwhile: nothing to keep
 		return
 	}
 	logf("[crit] review %s: no one could take its comments; the app shows them", rv.id)
 	c.mu.Lock()
-	c.undelivered = append(c.undelivered, critUndelivered{ID: rv.id, PaneID: rv.paneID, Desk: rv.desk, URL: rv.url, Text: text})
+	// an id of its own: the review goes on (its Stop isn't this one's Dismiss)
+	c.undelivered = append(c.undelivered, critUndelivered{ID: randomHex(8), PaneID: rv.paneID, Desk: rv.desk, URL: rv.url, Text: text})
 	c.saveUndelivered()
 	c.mu.Unlock()
+	c.onChange()
 }
 
 // dismiss ends the review id: Stop on one running, Dismiss on one no one took; false when there is none.
@@ -666,16 +734,22 @@ func (c *critReviews) dismiss(id string) bool {
 	return rv != nil || i >= 0
 }
 
-// deliverReview gives a finished review's message to whom it was for: the agent it was started on (herdr's
-// agent.prompt, which refuses an agent at a dialog rather than press Enter into it); for a PR, the worker its to-do
-// item names, else its Desk while it runs (as the user's message; not with a question open). False: no one took it.
-func (s *server) deliverReview(rv *critReview, text string) bool {
+// deliverReview gives a finished round's message to whom it is for: the agent it was started on (herdr's agent.prompt,
+// which refuses an agent at a dialog rather than press Enter into it); for a PR, the worker its to-do item names, else
+// its Desk while it runs (as the user's message; not with a question open). With turn, an agent's comes back once its
+// turn on it has ended (or ctx has), its replies in by then; a Desk's at once (it has no shell: a worker of its answers
+// them). False: no one took it.
+func (s *server) deliverReview(ctx context.Context, rv *critReview, text string, turn bool) bool {
 	// only to an agent of the review's account (the pane may run another's by now; a name may be another's worker)
 	prompt := func(target string) bool {
 		pane, err := ownAgentPane(s.rpc, target, rv.account)
-		if err == nil {
-			_, err = s.rpc("agent.prompt", map[string]any{"target": pane, "text": text})
+		if err != nil {
+			return false
 		}
+		if turn {
+			return s.promptTurn(ctx, pane, text)
+		}
+		_, err = s.rpc("agent.prompt", map[string]any{"target": pane, "text": text})
 		return err == nil
 	}
 	if rv.paneID != "" {
@@ -690,6 +764,25 @@ func (s *server) deliverReview(rv *critReview, text string) bool {
 		}
 	}
 	return false
+}
+
+// promptTurn gives the agent in pane text, back once the turn it starts has ended (herdr's edge wait, on a connection
+// with no deadline; or once ctx has ended): false when it never got it (refused; or submitted and never taken up, its
+// input box then cleared: takeUp).
+func (s *server) promptTurn(ctx context.Context, pane, text string) bool {
+	settled := []string{"done", "idle"}
+	_, err := s.client.Wait(ctx, "agent.prompt", map[string]any{"target": pane, "text": text, "wait": map[string]any{"until": settled}})
+	switch herdrCode(err) {
+	case "agent_prompt_stalled": // submitted, its Enter dropped: Enter again, then its turn's end
+		if err := takeUp(s.rpc, pane); err != nil && err != errEnded {
+			return false
+		}
+		s.client.Wait(ctx, "agent.wait", map[string]any{"target": pane, "until": settled})
+		return true
+	case "agent_not_running": // it ended on it
+		return true
+	}
+	return err == nil || ctx.Err() != nil
 }
 
 // stopAll stops every review; the wait (≤ 2.5 s) is the func it returns.

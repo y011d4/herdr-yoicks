@@ -108,9 +108,12 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   cookie only (not the bearer token), 404 without it or once the review has ended; crit's `/api/share*` and `/api/auth/*`
   are refused (403)
 - `DELETE /api/crit/<id>` — Stop a review running (nothing is sent: it wasn't finished), or Dismiss one finished that no
-  one could take; 404 for neither. At **Finish Review** the bridge reads the comments (`crit comments --json`) and sends
-  them, with their files and lines, to the agent the review was started on (a PR's: the worker its to-do item names,
-  else its Desk while it runs); never to GitHub
+  one could take; 404 for neither. At **Finish Review** with comments open the bridge reads them (`crit comments
+  --json`) and sends them, with their files, lines, ids and replies and how to answer them in crit (`crit comment
+  --session <its session> --reply-to <id>`), to the agent the review was started on (a PR's: the worker its to-do item
+  names, else its Desk while it runs); never to GitHub. crit's daemon stays: once that agent's turn has ended (a Desk's,
+  or no one's: at once) the bridge runs crit's next round (`crit --session <its session>`) in the same page. An
+  **Approve** ends the review
 
 ## Desks {#desks}
 

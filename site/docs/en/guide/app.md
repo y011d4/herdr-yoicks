@@ -66,14 +66,21 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
   PR's is `crit --pr <n>` in a checkout of the PR's repository that is open in a herdr workspace (none open: the app
   says so); crit fetches the PR's commits there with your `gh` and changes nothing in the working tree.
 - While it runs, the agent's row (the to-do item) says **review open**, and its menu has **Open review** (the same
-  review, in a new tab) and **Stop review** (it ends; nothing is sent). The bridge also stops a review no page has
+  review, in a new tab) and **Stop review** (it ends, between rounds too; nothing is sent). The bridge also stops a review no page has
   looked at for 15 minutes, and all of them when it stops. A checkout has one review at a time: another agent's in it
   (or another item's of its PR) is refused until that one is stopped; one whose agent or to-do item is gone gives way.
-- **Finish Review** sends your comments, each with its file and lines, as a message to the agent the review was started
-  on; a PR's go to the worker its to-do item names while that one runs, else to the Desk while it runs; only ever to an
-  agent of the review's Claude account. Nothing is posted to GitHub. If no one can take them (the agent has gone, the
-  Desk is stopped or waiting on a question), they stay on the Desk (the first one, for an agent no Desk has), under its status bar, to **Copy**, **Show** or **Dismiss**. An agent that runs `crit` itself in
-  that checkout, waiting for a review, gets it from crit instead.
+- **Finish Review** sends the comments still open, each with its file and lines, its id and its replies, as a message to
+  the agent the review was started on; a PR's go to the worker its to-do item names while that one runs, else to the
+  Desk while it runs; only ever to an agent of the review's Claude account. Nothing is posted to GitHub. The message
+  asks the agent to answer each comment in crit (`crit comment --session <its session> --reply-to <id>`), not in its
+  chat, and to leave resolving them to you, as crit's own agent loop does. The review goes on in the same tab: crit shows
+  it waiting for the agent, its replies as they come, and once the agent's turn has ended the bridge starts crit's next
+  round there (a Desk's: at once, as a worker of it answers), where you reply, resolve, comment again and **Finish
+  Review** again. **Approve** (no comment open) ends the review; the agent is told it was approved.
+- If no one can take a round's comments (the agent has gone, the Desk is stopped or waiting on a question), they stay
+  on the Desk (the first one, for an agent no Desk has), under its status bar, to **Copy**, **Show** or **Dismiss**,
+  and the next round starts at once. An agent that runs `crit` itself in that checkout, waiting for a review, gets it
+  from crit instead.
 - A tab can't carry the app's sign-in, and one an installed app opens may be in the browser, with cookies of its own:
   the link it opens is good once, for two minutes, and trades itself for a cookie of that review's alone.
 - A review runs under the Claude account of the agent (a PR's: of its Desk), and is refused in a directory whose
