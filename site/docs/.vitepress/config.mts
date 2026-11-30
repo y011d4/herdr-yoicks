@@ -47,12 +47,12 @@ const sitemap = () => {
 // The sidebar, both languages from one list: [path, English title, Japanese title].
 const GROUPS: Array<{ en: string; ja: string; items: Array<[string, string, string]> }> = [
   { en: 'Getting started', ja: 'はじめに', items: [
-    ['', 'What is yoicks', 'yoicks とは'],
+    ['', 'What is Yoicks', 'Yoicks とは'],
     ['guide/install', 'Install', 'インストール'],
     ['guide/start', 'Quick start', 'はじめての Home'],
     ['guide/phone', 'Exposing the bridge to your phone', 'スマホへの公開'],
   ] },
-  { en: 'Using yoicks', ja: '使い方', items: [
+  { en: 'Using Yoicks', ja: '使い方', items: [
     ['guide/home', 'The Home', 'Home'],
     ['guide/app', 'Agents and panes', 'エージェントとペイン'],
     ['guide/orchestrators', 'Orchestrators', 'orchestrator'],
@@ -97,7 +97,7 @@ export default defineConfig({
   outDir: '../dist/docs',
   cleanUrls: true,
   lang: 'en',
-  title: 'yoicks',
+  title: 'Yoicks',
   description: 'Hand the work to one orchestrator: it runs many coding agents in herdr at once.',
   head: [['link', { rel: 'icon', type: 'image/svg+xml', href: '/docs/favicon.svg' }]],
   markdown: {
@@ -116,10 +116,10 @@ export default defineConfig({
     },
   },
   themeConfig: {
-    logo: { light: '/lockup-light.svg', dark: '/lockup.svg', alt: 'yoicks' },
+    logo: { light: '/lockup-light.svg', dark: '/lockup.svg', alt: 'Yoicks' },
     siteTitle: false, // the lockup is the name
     socialLinks: [{ icon: 'github', link: REPO }],
-    notFound: { link: SITE, linkText: 'Go to the yoicks home' },
+    notFound: { link: SITE, linkText: 'Go to the Yoicks home' },
     search: {
       provider: 'local',
       options: {

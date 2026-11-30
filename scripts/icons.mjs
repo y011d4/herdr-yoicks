@@ -2,7 +2,7 @@
 // Writes into web/public: favicon.svg, favicon.ico (16/32/48 PNG entries), icons/icon-192.png and
 // icons/icon-512.png (the favicon's rounded tile), icons/maskable-512.png (full bleed, the hounds inside
 // the 80% safe circle), icons/apple-touch-icon.png (180, full bleed: iOS rounds it) and
-// icons/lockup.svg (the mark and the "yoicks" wordmark, for the token screen, Settings and the README
+// icons/lockup.svg (the mark and the "Yoicks" wordmark, for the token screen, Settings and the README
 // on a dark theme). And, outside web/public (so the SW doesn't precache them), the Pages site's copies in
 // site/docs/public: favicon.svg, lockup.svg and lockup-light.svg (the README's on a light theme too).
 // The mark is the same on every ground (it is a whole tile, in the app's accent blue); only the wordmark beside it
@@ -73,18 +73,18 @@ const behind = (i) => {
 };
 const MARK = behind(2) + behind(1) + at(silhouette(GROUND, 2.6), K, 32, Y) + at(hound, K, 32, Y);
 
-// "yoicks" in monoline strokes (no font): baseline 50, x-height 20..50.
+// "Yoicks" in monoline strokes (no font): baseline 50, x-height 20..50, the Y and the k up to 4.
 const wordmark = (color) => `<g fill="none" stroke="${color}" stroke-width="7" stroke-linecap="round" stroke-linejoin="round">
-<path d="M0 20 L13 50 M26 20 L7.8 62"/><circle cx="47" cy="35" r="15"/>
-<path d="M71 20 L71 50"/><circle cx="71" cy="7" r="4.2" stroke="none" fill="${color}"/>
-<path d="M106.5 25.4 A15 15 0 1 0 106.5 44.6"/><path d="M117 4 L117 50 M137 20 L118 37 M126 30 L138.5 50"/>
-<path d="M167 24.5 C165 21 162 20 158.5 20 C153 20 150.5 23 150.5 27 C150.5 31.5 154.5 33 158.5 34.5 C163 36 167 38 167 43 C167 47.5 163.5 50 158.5 50 C154.5 50 151.5 48.5 149.5 45.5"/></g>`;
+<path d="M0 4 L15 28 L30 4 M15 28 L15 50"/><circle cx="41" cy="35" r="15"/>
+<path d="M65 20 L65 50"/><circle cx="65" cy="7" r="4.2" stroke="none" fill="${color}"/>
+<path d="M100.5 25.4 A15 15 0 1 0 100.5 44.6"/><path d="M111 4 L111 50 M131 20 L112 37 M120 30 L132.5 50"/>
+<path d="M161 24.5 C159 21 156 20 152.5 20 C147 20 144.5 23 144.5 27 C144.5 31.5 148.5 33 152.5 34.5 C157 36 161 38 161 43 C161 47.5 157.5 50 152.5 50 C148.5 50 145.5 48.5 143.5 45.5"/></g>`;
 
 const svg = (viewBox, body) => `<svg xmlns="http://www.w3.org/2000/svg" viewBox="${viewBox}">${body}</svg>\n`;
 // The tile, its corners rounded by rx (0: full bleed, for an OS that rounds it), the hounds at `scale`.
 const tile = (rx, scale = 1) => `<clipPath id="tile"><rect width="64" height="64" rx="${rx}"/></clipPath>` +
   `<g clip-path="url(#tile)"><rect width="64" height="64" fill="${GROUND}"/>${scale === 1 ? MARK : at(MARK, scale, 32, 32)}</g>`;
-const lockup = (text) => svg('0 0 214 64', `${tile(14)}<g transform="translate(83 5.75) scale(.75)">${wordmark(text)}</g>`);
+const lockup = (text) => svg('0 0 209 64', `${tile(14)}<g transform="translate(83 5.75) scale(.75)">${wordmark(text)}</g>`);
 const png = (source, width) => execFileSync('rsvg-convert', ['-w', String(width)], { input: source });
 
 const favicon = svg('0 0 64 64', tile(14));
