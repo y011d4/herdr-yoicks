@@ -122,7 +122,8 @@ func TestPaneHomes(t *testing.T) {
 }
 
 // A Codex pane's model reaches the State's models (herdr gives Codex panes no session, so it
-// isn't a transcript's): the -m its process got, else its Codex home's config.toml.
+// isn't a transcript's): the -m its process got, else its Codex home's config.toml; none with a
+// profile, whose model may be another.
 func TestCodexPaneModel(t *testing.T) {
 	needsAccounts(t)
 	home := t.TempDir()
@@ -140,14 +141,15 @@ func TestCodexPaneModel(t *testing.T) {
 	b := startBridge(t, Config{}, nil, nil)
 	b.world.Add(fakeherdr.Pane{ID: "c1", Tab: "t9", Workspace: "w1", Agent: "codex", Status: "idle", Pid: codex("-m", "gpt-from-arg")})
 	b.world.Add(fakeherdr.Pane{ID: "c2", Tab: "t9", Workspace: "w1", Agent: "codex", Status: "idle", Pid: codex("--no-alt-screen")})
+	b.world.Add(fakeherdr.Pane{ID: "c3", Tab: "t9", Workspace: "w1", Agent: "codex", Status: "idle", Pid: codex("--profile", "x")})
 	b.srv.client.Refresh()
-	want := map[string]string{"c1": "gpt-from-arg", "c2": "gpt-from-config"}
-	var got map[string]string
-	waitUntil(t, 5*time.Second, "the codex panes' models", func() bool {
-		got = b.srv.clientState(b.srv.client.State()).Models
-		return got["c1"] != "" && got["c2"] != ""
+	waitUntil(t, 5*time.Second, "the codex panes looked up", func() bool {
+		looked := b.srv.models.Accounts()
+		_, c3 := looked["c3"]
+		return looked["c1"] != nil && looked["c2"] != nil && c3
 	})
-	if !maps.Equal(got, want) {
+	want := map[string]string{"c1": "gpt-from-arg", "c2": "gpt-from-config"}
+	if got := b.srv.clientState(b.srv.client.State()).Models; !maps.Equal(got, want) {
 		t.Errorf("models %v, want %v", got, want)
 	}
 }

@@ -34,7 +34,8 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   各 Claude エージェントのモデルで、Claude Code での id です。transcript の最後の返答から取り、毎分見直すので、`/model` で切り替えると次の返答から反映されます。
   まだ返答の無いエージェントにはありません。Codex エージェントは起動したときのモデルで、`-m`/`--model` があればその値、
   無ければ Codex ホームの `config.toml` の `model` です (herdr は Codex のペインをセッションに結びつけないので、そこで
-  `/model` で切り替えても反映されません)。どちらも無ければありません。アプリはエージェントの種類の代わりに表示します)、`version` (このブリッジのリリース。ソースからのビルドでは `dev`。
+  `/model` で切り替えても反映されません)。どちらも無いとき、またプロファイル (`-p`、`-c profile=…`、トップレベルの `profile`) や
+  `-c model=…` で別のモデルになりうるときはありません。アプリはエージェントの種類の代わりに表示します)、`version` (このブリッジのリリース。ソースからのビルドでは `dev`。
   Settings の App version に出ます)、`configStale` (`config.json` のキーのうち、ファイルの値がブリッジの動いている値と違うもの。
   ブリッジはファイルを起動時に読みます。毎分と、`GET /api/config` のたびに確かめます。無ければ `[]`)、`crit` ([crit](../guide/app#crit) がブリッジの `PATH` にあるか。エージェントと PR の **Review diff**)、`critReviews` (crit のレビュー。動いているもの、続いて受け取れる相手のいなかった終わったもの。`[{ id, paneId, url, desk, undelivered }]`、`null` にはなりません。`paneId` はエージェントの、`url` は PR の、`desk` はその Desk、`undelivered` は受け取られなかったメッセージで、それ以外は `null`) も返します。各エージェントの `completionSeq` は herdr の
   `completion_seq` (その idle/done のステータスがどの完了のものか。取得するまでは `null`)、
