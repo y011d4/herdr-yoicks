@@ -332,6 +332,12 @@ const shots: Shot[] = [
       await tap('.schedules-sheet [data-action=schedule-from-template]', '[data-templates] [data-template=pr-merges]');
       await tap('[data-templates] [data-template=pr-merges]', '.schedules-sheet [data-schedule-editor=pr-merges] [data-field=every]');
     } },
+  // its lower part: what wakes the Desk (a check, counting new lines), the instruction and the example of the message
+  { name: 'schedule-wake', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet [data-field=wake]'),
+    act: async () => {
+      await tap('.schedules-sheet [data-action=schedule-from-template]', '[data-templates] [data-template=pr-merges]');
+      await tap('[data-templates] [data-template=pr-merges]', '.schedules-sheet [data-schedule-editor=pr-merges] [data-field=example]');
+    } },
 
   // Settings' General, a section each: this device's, the connection, the bridge's config.json, sign-out; what config.json
   // has that the bridge hasn't taken up (and its restart, over both parts); the public URL's field and a launch profile's

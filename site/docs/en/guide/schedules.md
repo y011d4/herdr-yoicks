@@ -8,8 +8,8 @@ A schedule is three things:
 
 - **When**: `at` a time once a day, or `every` so many minutes (within `between`, when given), on `days`, in a
   time zone (`tz`, else the PC's).
-- **A check** (optional): `command`, a command line the bridge runs, and `wake_on`, what of its output wakes
-  the Desk. Without one, the instruction goes at its time.
+- **What wakes the Desk**: every time, or only when a check finds something new: `command`, a command line the
+  bridge runs first, and `wake_on`, what of its output counts as new. Without a `command`, the instruction goes every time.
 - **The instruction** (`prompt`): what the Desk is to do, in your words.
 
 ## Setting one up {#setting-up}
@@ -24,9 +24,13 @@ it does: one opens the same editor, already filled in for this Desk, for you to 
 - **When**: **At a time**, or **Every…** so many minutes (**Only between two times** narrows it); the days (all
   seven: every day); a **Time zone** (empty: the PC's). Times are typed in 24-hour form, whatever the browser's
   language: `18:00`, or `1800` on a phone's number pad.
-- **Check** (optional): the command, and what of its output **wakes the Desk**: **A changed output** or **New
-  lines** (below).
-- **Instruction**: what the Desk is to do.
+- **Wake the Desk**: **Every time** (the instruction goes at each time), or **Only when a check finds something new**,
+  which opens the check: the **Check command** the PC runs first, and what of its output counts as new (**Something new
+  is**: **A new line**, the default, or **Any change**; [below](#checks)). Picking Every time hides a command
+  already typed, and **Save** then drops it.
+- **Instruction for the Desk**: what it is to do (with a check, with what the check found).
+- **What the Desk gets**: an example of the message, as you type: its first line, what a check would bring (made up:
+  the editor runs nothing) and the start of the instruction.
 
 **Save** (**Add** for a new one) writes it into the Desk's `desk.json`; what the bridge refuses of it shows under that field,
 anything else beside **Save** (under the list, for a switch). Each save, a switch's too, writes the Desk's whole list:
@@ -106,11 +110,11 @@ are read.
   The schedule's state and the alert have the exit code and the last line the command wrote to stderr, so keep
   secrets out of that; the bridge's log has neither the command's output nor what it said.
 
-What of the answer wakes the Desk, by `wake_on`:
+What of the answer counts as new, by `wake_on` (the editor's **Something new is**):
 
-- `"change"`: an output that isn't the one the Desk was told last. The whole output goes with it. Once the
+- `"change"` (**Any change**; the file's default): an output that isn't the one the Desk was told last. The whole output goes with it. Once the
   output is empty, the same one coming back later is news again.
-- `"new_lines"`: each line is an item, and the Desk gets the lines it wasn't told of yet (past 20, the rest come at
+- `"new_lines"` (**A new line**; the editor's default for a new check): each line is an item, and the Desk gets the lines it wasn't told of yet (past 20, the rest come at
   its next run). A line that leaves the output and comes back is not new unless it was gone from two looks in a
   row and for 10 minutes (a search drops a result now and then). Up to 1000 different lines are kept track of.
 
@@ -187,7 +191,8 @@ and the instruction has it start a reviewer.
 ### PR merges (GitHub) {#pr-merges}
 
 A Desk's to-do list holds the PRs waiting for you to merge them (an item with the PR's link). On that Desk's
-**Schedules**, pick **Add from template… → PR merges**, then **Add**. Each minute its check asks GitHub
+**Schedules**, pick **Add from template… → PR merges** (its editor opens on **Only when a check finds something new**,
+counting new lines), then **Add**. Each minute its check asks GitHub
 about those PRs, and one merged or closed since wakes the Desk. A merged one: it marks the item done, has the change
 deployed where its rules allow it, and cleans up the worker. A closed one: it marks the item done and asks you before
 cleaning up the worker. The template fills in this (on a Desk named `personal`), all of it
@@ -200,7 +205,7 @@ yours to change before **Add**:
   "every": 1,
   "command": "\"$YOICKS_BIN\" todo-prs personal",
   "wake_on": "new_lines",
-  "prompt": "Each line is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+  "prompt": "Each line the check found is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
 }
 ```
 

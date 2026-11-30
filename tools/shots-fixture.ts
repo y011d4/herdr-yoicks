@@ -95,9 +95,9 @@ const schedules = [
 
 /** The bridge's built-in template (schedule.go's scheduleTemplates), as it fills it for a Desk. */
 const prMerges = (desk: string): ScheduleTemplate[] => [{ key: 'pr-merges', label: 'PR merges',
-  about: 'Wakes this Desk when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)',
+  about: "Each minute, a check asks GitHub about the PRs on this Desk's to-do list; one merged or closed wakes it (gh on the PC, logged in)",
   fields: { id: 'pr-merges', label: 'PR merges', enabled: true, at: '', every: 1, days: [], between: null, tz: '', command: `"$YOICKS_BIN" todo-prs ${desk}`,
-    wakeOn: 'new_lines', prompt: 'Each line is a PR on your to-do list that is no longer open, with its to-do item\'s id and its worker. MERGED: '
+    wakeOn: 'new_lines', prompt: 'Each line the check found is a PR on your to-do list that is no longer open, with its to-do item\'s id and its worker. MERGED: '
       + 'mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or '
       + 'a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else '
       + 'tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one '

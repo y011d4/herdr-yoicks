@@ -7,7 +7,7 @@
 スケジュールは次の 3 つでできています。
 
 - **いつ**: 1 日 1 回の時刻 (`at`) か、何分ごと (`every`。`between` で時間帯を絞れます)。曜日 (`days`) とタイムゾーン (`tz`。無ければ PC のもの) も決められます。
-- **確認** (任意): ブリッジが走らせるコマンド (`command`) と、その出力のどこで Desk を起こすか (`wake_on`)。無ければ、時刻に指示を送ります。
+- **Desk を起こす条件**: 毎回か、確認が新しいものを見つけたときだけか。確認は、ブリッジが先に走らせるコマンド (`command`) と、その出力の何を新しいとみなすか (`wake_on`) です。`command` が無ければ、毎回指示を送ります。
 - **指示** (`prompt`): Desk にしてほしいことを、あなたの言葉で。
 
 ## 設定のしかた {#setting-up}
@@ -22,8 +22,12 @@
 - **When**: **At a time** (1 日 1 回の時刻) か **Every…** (何分ごと。**Only between two times** で時間帯を絞れます)。
   曜日 (7 つとも選べば毎日) と **Time zone** (空なら PC のもの) も決めます。時刻はブラウザーの言語によらず 24 時間表記で
   入力します (`18:00`。スマートフォンの数字キーでは `1800` でも可)。
-- **Check** (任意): コマンドと、その出力のどこで Desk を起こすか (**A changed output** か **New lines**。下で説明します)。
-- **Instruction**: Desk にしてほしいことです。
+- **Wake the Desk**: **Every time** (時刻ごとに指示を送る) か **Only when a check finds something new** (確認が新しいものを見つけたときだけ)。
+  後者を選ぶと確認の欄が開きます。PC が先に走らせる **Check command** と、その出力の何を新しいとみなすか
+  (**Something new is**: **A new line** (既定) か **Any change**。[下](#checks)で説明します) です。
+  **Every time** に戻すと、入力済みのコマンドは隠れ、**Save** でそれを外します。
+- **Instruction for the Desk**: Desk にしてほしいことです (確認があれば、見つかったものをどうするか)。
+- **What the Desk gets**: Desk に届くメッセージの例で、入力に合わせて変わります。1 行目、確認が持ってくるもの (例です。編集画面は何も走らせません)、指示の書き出しです。
 
 **Save** (新しいものは **Add**) でその Desk の `desk.json` に書きます。ブリッジが受け付けなかったときは、そのスケジュールの値ならその欄の下に、
 それ以外は **Save** の横 (スイッチなら一覧の下) に理由が出ます。
@@ -86,10 +90,10 @@
 - **終了コード 0** が答えです。出力を 1 行ずつ読みます (空行と行末の空白は除きます)。何も出力しなければ、何も無いということです。
 - **0 以外**は失敗で、「何も無い」とは扱いません。Desk は起こさず、1、2、4、8、15 分あと、その後は 30 分ごとに、答えが返るまで試し直します (`at` は時刻から 12 時間であきらめます)。失敗はアプリの通知、ntfy、PC に知らせます。同じ失敗をもう一度知らせるのは、早くても 1 日後です。失敗している間は、その Desk の警告の行 (ステータスバーの下) に `⚠ Schedule <id> failing · <when>` と出て、**Open** でその **Schedules** の画面が開きます。スケジュールの状態と知らせには、終了コードと stderr の最後の行が載るので、そこに秘密を出さないでください。ブリッジのログには、コマンドの出力も stderr も書きません。
 
-答えのどこで Desk を起こすかは `wake_on` で決めます。
+答えの何を新しいとみなすかは `wake_on` (編集画面の **Something new is**) で決めます。
 
-- `"change"`: 前に Desk に伝えたものと違う出力のとき。出力の全体を渡します。出力が空になったあと、同じ出力がまた出れば、それも知らせます。
-- `"new_lines"`: 1 行を 1 件として、まだ伝えていない行を渡します (20 行を超えた分は、次の回に渡します)。出力から消えてまた現れた行は、新しいとは数えません。数えるのは、2 回続けて、10 分以上消えていたときだけです (検索は結果をときどき一瞬落とします)。覚えておけるのは 1000 行までです。
+- `"change"` (**Any change**。ファイルでの既定): 前に Desk に伝えたものと違う出力のとき。出力の全体を渡します。出力が空になったあと、同じ出力がまた出れば、それも知らせます。
+- `"new_lines"` (**A new line**。編集画面で新しく確認を付けたときの既定): 1 行を 1 件として、まだ伝えていない行を渡します (20 行を超えた分は、次の回に渡します)。出力から消えてまた現れた行は、新しいとは数えません。数えるのは、2 回続けて、10 分以上消えていたときだけです (検索は結果をときどき一瞬落とします)。覚えておけるのは 1000 行までです。
 
 **確認の最初の 1 回** (新しいスケジュール、`command` か `wake_on` を変えたとき) は、そのときの出力を「伝えた」ことにして、Desk を起こしません。
 作った瞬間に、溜まっていたもの全部で Desk があふれるのを避けるためです。それらは Desk に直接頼んでください。
@@ -155,7 +159,7 @@ Clear のあとは、それより前のターンを覚えていません。
 ### PR のマージ (GitHub) {#pr-merges}
 
 Desk のやることリストには、あなたのマージを待つ PR が入っています (PR のリンクが付いた項目)。その Desk の **Schedules** で
-**Add from template… → PR merges** を選んで **Add** します。1 分ごとに確認がそれらの PR を GitHub に問い合わせ、
+**Add from template… → PR merges** を選んで (編集画面は **Only when a check finds something new**、新しい行を数える設定で開きます) **Add** します。1 分ごとに確認がそれらの PR を GitHub に問い合わせ、
 その後マージかクローズされたものが Desk を起こします。マージされたものなら、Desk は項目を done にし、rules が許すところではデプロイさせ、ワーカーを片付けます。クローズされたものなら、項目を done にし、ワーカーを片付ける前にあなたに聞きます。
 テンプレートが埋めるのは次の内容です (`personal` という Desk の場合)。**Add** の前に、どこでも変えられます。
 
@@ -166,7 +170,7 @@ Desk のやることリストには、あなたのマージを待つ PR が入�
   "every": 1,
   "command": "\"$YOICKS_BIN\" todo-prs personal",
   "wake_on": "new_lines",
-  "prompt": "Each line is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+  "prompt": "Each line the check found is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
 }
 ```
 
