@@ -57,6 +57,10 @@ func TestDropPromptGhost(t *testing.T) {
 			"❯\u00a0fix it\n────\n❯\u00a0fix it  \n────",
 			rule + "❯\u00a0\x1b[2mfix it\x1b[0m\r\n" + status,
 			"❯\u00a0fix it\n────\n❯\n────"},
+		{"a past message equal to the ghost, the input line not in text (scrolled up, or read apart), stays",
+			"● Done.\n\n❯\u00a0fix it\n\n● Fixed.",
+			rule + "❯\u00a0\x1b[2mfix it\x1b[0m\r\n" + status,
+			"● Done.\n\n❯\u00a0fix it\n\n● Fixed."},
 	} {
 		if got := dropPromptGhost(c.text, c.ansi); got != c.want {
 			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)

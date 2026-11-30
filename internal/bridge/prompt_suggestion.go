@@ -33,15 +33,17 @@ func suggestionsOff(env map[string]string) map[string]string {
 // dropPromptGhost is text, a read of a pane, without Claude Code's ghost text, found in ansi, an
 // ANSI read of that pane's bottom. Its input line is the last line starting with ❯ right under a
 // rule (the input box's top border; a past message's ❯ has none), and the ghost the dim run that
-// ends it. The last line of text that is that whole line (trailing blanks aside) loses the
-// ghost. Anything else, dim or not, stays; with no ghost (or no such line in text), text as is.
+// ends it. The last line of text that is that whole line (trailing blanks aside), right under a
+// rule too, loses the ghost: a past message with the same words stays, where text hasn't the
+// input line (a read of the desktop's scrolled-up view, or one from before the suggestion came).
+// Anything else, dim or not, stays; with no ghost (or no such line in text), text as is.
 // ponytail: one line only; a ghost wrapped onto the next line would leave that part. Claude
 // Code's suggestions are short, so none was seen.
 func dropPromptGhost(text, ansi string) string {
 	lines := strings.Split(strings.ReplaceAll(ansi, "\r", ""), "\n")
 	for i := len(lines) - 1; i > 0; i-- {
 		plain, ghostAt := dimTail(lines[i])
-		if !strings.HasPrefix(plain, "❯") || !strings.HasPrefix(strings.TrimSpace(stripAnsi(lines[i-1])), "──") {
+		if !strings.HasPrefix(plain, "❯") || !underRule(stripAnsi(lines[i-1])) {
 			continue
 		}
 		if ghostAt < 0 {
@@ -49,8 +51,8 @@ func dropPromptGhost(text, ansi string) string {
 		}
 		full := strings.TrimRightFunc(plain, unicode.IsSpace)
 		out := strings.Split(text, "\n")
-		for j := len(out) - 1; j >= 0; j-- {
-			if strings.TrimRightFunc(out[j], unicode.IsSpace) == full {
+		for j := len(out) - 1; j > 0; j-- {
+			if strings.TrimRightFunc(out[j], unicode.IsSpace) == full && underRule(out[j-1]) {
 				out[j] = strings.TrimRightFunc(plain[:ghostAt], unicode.IsSpace)
 				return strings.Join(out, "\n")
 			}
@@ -58,6 +60,11 @@ func dropPromptGhost(text, ansi string) string {
 		return text
 	}
 	return text
+}
+
+// underRule is whether above, the line over another, is a rule: the input box's top border.
+func underRule(above string) bool {
+	return strings.HasPrefix(strings.TrimSpace(above), "──")
 }
 
 // dimTail is line without its escapes, and where in it the dim run that ends it begins: the
