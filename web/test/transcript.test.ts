@@ -1,10 +1,11 @@
 // @vitest-environment happy-dom
-import { describe, it, vi } from 'vitest';
+import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { askAnswer, cuts, renderMarkdown, conversationItems, splitPosts, splitNotices, latestActivity, latestSuggestions, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
-import { createElement } from 'react';
-import { createChatLog, Notice } from '../src/ui/ChatLog.tsx';
-import { chatDom, drawn } from './render.ts';
+import { act, createElement } from 'react';
+import { getToasts } from '../src/notify.ts';
+import { ChatItem, createChatLog, Notice } from '../src/ui/ChatLog.tsx';
+import { chatDom, drawn, fire, render } from './render.ts';
 
 // what ui/ChatLog.tsx draws for an item, or a notice line
 const item = (it: TimelineItem): HTMLElement => chatDom([it]);
@@ -135,7 +136,7 @@ describe('renderMarkdown — blocks', () => {
 
   it('keeps fenced code blocks verbatim and escaped, dropping the lang line', () => {
     const h = renderMarkdown('text\n```js\nconst a = 1 < 2;\n```');
-    assert.match(h, /<pre class="chat-code" data-lang="js"><code>const a = 1 &lt; 2;<\/code><\/pre>/);
+    assert.match(h, /<div class="chat-code-box"><pre class="chat-code" data-lang="js"><code>const a = 1 &lt; 2;<\/code><\/pre><\/div>/);
     assert.match(h, /<p class="chat-p">text<\/p>/);
   });
 
@@ -184,6 +185,59 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
   it("draws a user's markdown in the bubble", () => {
     const d = item({ kind: 'user', text: 'run `ls` please', sidechain: false, ts: null });
     assert.equal(d.querySelector('.chat-item.chat-user .chat-bubble .chat-md code')!.textContent, 'ls');
+  });
+
+  describe("a code block's Copy", () => {
+    const text = 'run:\n\n```sh\nls -a\necho "<x>"\n```\n\nthen\n\n```\ntwo\n```';
+    const drawCode = (desk: boolean) => render(createElement(ChatItem, { item: { kind: 'assistant', text, sidechain: false, ts: null }, desk, today: 0 }));
+    const copies = (d: HTMLElement): HTMLButtonElement[] => [...d.querySelectorAll<HTMLButtonElement>('.chat-code-box > button.chat-code-copy')];
+    afterEach(() => { vi.unstubAllGlobals(); vi.useRealTimers(); delete (document as { execCommand?: unknown }).execCommand; });
+
+    it("is a button over each block, copying the block's text without its ```lang line, then saying Copied for a moment", async () => {
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      const copied: string[] = [];
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
+      for (const desk of [true, false]) {
+        const { container, unmount } = await drawCode(desk);
+        const [first, second] = copies(container);
+        assert.deepEqual(copies(container).map((b) => b.getAttribute('aria-label')), ['Copy code', 'Copy code'], 'one per block, shown without a hover');
+        assert.equal(container.querySelector('.chat-md')!.textContent, 'run:ls -a\necho "<x>"thentwo', 'no text of its own in the message');
+        await fire(() => first.click());
+        await fire(() => second.click());
+        assert.deepEqual(copied.splice(0), ['ls -a\necho "<x>"', 'two']);
+        assert.equal(first.getAttribute('aria-label'), 'Copied');
+        await act(async () => { vi.advanceTimersByTime(1500); });
+        assert.equal(first.getAttribute('aria-label'), 'Copy code');
+        await unmount();
+      }
+      const empty = chatDom([{ kind: 'assistant', text: 'none:\n\n```sh\n \n```', sidechain: false, ts: null }]);
+      assert.deepEqual([empty.querySelectorAll('.chat-code-box').length, copies(empty).length], [1, 0], 'an empty block: nothing to copy');
+    });
+
+    it('copies over plain HTTP too (no navigator.clipboard): a hidden textarea selected and the copy command; a refusal is told', async () => {
+      vi.stubGlobal('navigator', { ...navigator, clipboard: undefined });
+      let allow = true;
+      const copied: string[] = [];
+      (document as { execCommand?: unknown }).execCommand = (cmd: string): boolean => {
+        const ta = document.activeElement as HTMLTextAreaElement;
+        copied.push(`${cmd}: ${ta.value.slice(ta.selectionStart, ta.selectionEnd)}`);
+        return allow;
+      };
+      const { container, unmount } = await drawCode(true);
+      const [first] = copies(container);
+      first.focus();
+      await fire(() => first.click());
+      assert.deepEqual(copied, ['copy: ls -a\necho "<x>"']);
+      assert.equal(first.getAttribute('aria-label'), 'Copied');
+      assert.ok(document.querySelector('textarea') === null, 'the textarea gone');
+      assert.ok(document.activeElement === first, 'the focus back where it was');
+      allow = false;
+      const toasts = getToasts().length;
+      await fire(() => copies(container)[1].click());
+      assert.deepEqual(getToasts().slice(toasts).map((t) => t.title), ['Not copied']);
+      assert.equal(copies(container)[1].getAttribute('aria-label'), 'Copy code');
+      await unmount();
+    });
   });
 
   it("draws a Desk's replies as bubbles, another pane's as prose", () => {

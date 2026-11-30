@@ -305,6 +305,11 @@ body { font-size: 15px; }
   border: 1px solid var(--color-border);
   border-radius: 8px;
 }
+/* a code block's box: the block's margin, and its Copy (ui/ChatLog.tsx's CodeCopy) over its top right, staying there
+   while the code scrolls sideways under it; the code's right padding lets its end scroll out from under the button */
+.chat-md :where(.chat-code-box) { position: relative; margin: 6px 0; }
+.chat-md :where(.chat-code-box > pre) { margin: 0; }
+.chat-md :where(.chat-code-box:has(> .chat-code-copy) > pre) { padding-right: 40px; }
 .chat-md :where(blockquote) {
   padding: 2px 0 2px 12px;
   font-size: inherit;

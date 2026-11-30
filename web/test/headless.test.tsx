@@ -1261,6 +1261,17 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.equal(getQuote(key), '> Replying to your message: The PR is ready: https://github.com/o/r/pull/7');
   });
 
+  it("on a phone a tap on a code block's Copy copies the block, and opens no menu of the message", async () => {
+    vi.stubGlobal('matchMedia', () => ({ matches: false }));
+    const copied: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
+    await desk(withPilot(idle));
+    await chat([{ ...said, text: 'Run it:\n\n```sh\ngh pr merge 7\n```' }]);
+    const copy = $('#chat-log .chat-assistant .chat-code-copy');
+    await fire(() => { copy.dispatchEvent(new Event('touchstart', { bubbles: true })); copy.click(); });
+    assert.deepEqual([copied, items(), copy.getAttribute('aria-label')], [['gh pr merge 7'], [], 'Copied']);
+  });
+
   it("Reply on a message quotes it above the composer, focused, and sends the quote first; the ↩ beside one too; ✕ drops it", async () => {
     await desk(withPilot(idle));
     await chat([said, mine]);
