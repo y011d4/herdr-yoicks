@@ -34,10 +34,10 @@ export function openSettings(home: string | null = null, field?: SettingsField):
   go('#/settings');
 }
 
-/** The field of Home `home`'s form Settings was opened to show (openSettings's), once; null: none. */
+/** The field of Home `home`'s form Settings was opened to show (openSettings's); null: none. The first form shown takes it
+ *  whichever Home it is (another picked before the read landed): it is never shown later, unasked. */
 export function takeSettingsField(home: string): SettingsField | null {
-  if (settingsField?.home !== home) return null;
-  const { field } = settingsField;
+  const field = settingsField?.home === home ? settingsField.field : null;
   settingsField = null;
   return field;
 }

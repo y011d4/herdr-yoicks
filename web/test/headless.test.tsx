@@ -9,7 +9,7 @@ import { DESKTOP_QUERY } from '../src/composer-keys.ts';
 import { shownStatus } from '../src/dashboard-group.ts';
 import { draftKey, getDraft, getQuote, getRepo, setDraft, setQuote, setRepo } from '../src/drafts.ts';
 import { clearToasts, getToasts } from '../src/notify.ts';
-import { takeSettingsField } from '../src/nav.ts';
+import { openSettings, takeSettingsField } from '../src/nav.ts';
 import { orchestratorOfPane, resolveRoute } from '../src/routes.ts';
 import { findPane, markPaneSeen, setAppState, store } from '../src/store.ts';
 import { PANEL_QUERY, WIDE_QUERY } from '../src/theme.ts';
@@ -1440,6 +1440,8 @@ describe('the repository a Home\'s message is about', () => {
     await fire(() => document.querySelector<HTMLElement>('[data-repo-picker] [data-action=repos-edit]')!.click());
     assert.equal(location.hash, '#/settings');
     assert.deepEqual([takeSettingsField('pilot'), takeSettingsField('pilot')], ['repos', null], 'its Repositories, once');
+    openSettings('pilot', 'repos');
+    assert.deepEqual([takeSettingsField('work'), takeSettingsField('pilot')], [null, null], 'another Home\'s form shown first: dropped, never later');
   });
 
   it('offers Any, its own list (read as it opens), then where its agents are; a pick shows above the composer and goes after the quote, then is gone', async () => {
