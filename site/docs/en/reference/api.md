@@ -99,12 +99,14 @@
   409 `not_running` when stopped. It counts no completion.
 - `GET /api/config` — what `config.json` says (each Home's env as `env.json` and `config.json` give it, [`env.json`](./config#env-json) winning), for Settings and a Home's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
-  problem, schedules, repos }], launchProfiles: [{ name, argv, builtin }], timezone, home }`. The values are the file's, not the running bridge's:
+  problem, schedules, repos, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`. The values are the file's, not the running bridge's:
   `restartNeeded` (the State's `configStale`) names the keys where the two differ. `listen` is what the bridge listens
   on now, each from `env`, `config` or `default`. Two things never leave the bridge: `notify_url` (`notifyUrl` is `null`
   or `{ origin }`, its scheme and host) and the value of an `env` variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME`
   (`otherEnv` has the names). `problem` says why the file can't be edited from the app (`""`: it can), an
-  orchestrator's `problem` what its Start would refuse or what looks wrong. An orchestrator's `schedules` are its
+  orchestrator's `problem` what its Start would refuse or what looks wrong. An orchestrator's `templates` are the
+  bridge's built-in schedules to start from, filled for it (`[{ key, label, about, fields }]`, `fields` as a schedule's, its
+  `id` `""` where the orchestrator has one of that id already). An orchestrator's `schedules` are its
   [schedules](../guide/schedules) as the app edits them, `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn,
   prompt, problem }]` (`at` `""` for an `every` one, `every` `0` for an `at` one, `between` `null` for all day, `days` `[]`
   for every day, `problem` why it doesn't run, `""` when it does); `timezone` is the PC's, which a schedule without `tz`

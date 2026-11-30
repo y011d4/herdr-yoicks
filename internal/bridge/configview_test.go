@@ -127,6 +127,7 @@ func TestConfigView(t *testing.T) {
 	}
 	for i := range want {
 		want[i].Schedules, want[i].Repos = []ConfigSchedule{}, []string{}
+		want[i].Templates = scheduleTemplates(want[i].Name, nil)
 	}
 	if got, _ := json.Marshal(v.Orchestrators); string(got) != string(mustJSON(t, want)) {
 		t.Errorf("orchestrators:\n%s\nwant\n%s", got, mustJSON(t, want))

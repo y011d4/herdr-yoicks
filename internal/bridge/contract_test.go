@@ -116,9 +116,10 @@ func contractConfig() ConfigView {
 				Prompt: "Summarize what was done today, briefly."}},
 			{ScheduleFields: ScheduleFields{ID: "reviews", Label: "Review requests", Enabled: true, Every: 5, Days: []string{}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo",
 				Command: "gh search prs user-review-requested:@me --state=open --json url --jq '.[].url'", WakeOn: "new_lines", Prompt: "Start a reviewer for each new PR."}},
-			{ScheduleFields: ScheduleFields{ID: "old", Enabled: false, Days: []string{}, Prompt: "x"}, Problem: "at (HH:MM) or every (minutes): one of the two"}}},
+			{ScheduleFields: ScheduleFields{ID: "old", Enabled: false, Days: []string{}, Prompt: "x"}, Problem: "at (HH:MM) or every (minutes): one of the two"}},
+			Templates: scheduleTemplates("personal", nil)},
 			{Name: "work", Label: "work", ClaudeConfigDir: "~/.config/claude/work", CodexHome: "~/.config/codex/work", OtherEnv: []string{"GH_HOST"},
-				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)", Schedules: []ConfigSchedule{}, Repos: []string{}}},
+				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)", Schedules: []ConfigSchedule{}, Repos: []string{}, Templates: scheduleTemplates("work", nil)}},
 		Timezone: "Asia/Tokyo", Home: "/home/me",
 		LaunchProfiles: []ConfigProfile{{"claude", []string{"claude"}, true}, {"claude-sonnet", []string{"claude", "--model", "sonnet"}, false}}}
 }

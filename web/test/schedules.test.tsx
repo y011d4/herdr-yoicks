@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { clockTime, daysText, fieldError, newScheduleId, scheduleTemplates, statusText, whenText } from '../src/schedules.ts';
+import { clockTime, daysText, fieldError, newScheduleId, statusText, whenText } from '../src/schedules.ts';
 import { setAppState } from '../src/store.ts';
 import type { AppState, ConfigSchedule, ScheduleFields } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
@@ -55,16 +55,6 @@ describe('schedules.ts', () => {
     assert.equal(fieldError('schedules.list: at most 10 schedules per Home'), null);
     assert.equal(fieldError('the file changed'), null);
     for (let i = 0; i < 20; i++) assert.match(newScheduleId(), /^[a-z0-9][a-z0-9-]{0,31}$/);
-  });
-
-  it('has the PR merges template, filled for the Home: its own id while the Home has none of it', () => {
-    const [t] = scheduleTemplates('side', 'abcd1234', ['summary']);
-    assert.equal(t.key, 'pr-merges');
-    assert.deepEqual({ ...t.fields, prompt: '' }, { id: 'pr-merges', label: 'PR merges', enabled: true, at: '', every: 1, days: [], between: null, tz: '',
-      command: '"$YOICKS_BIN" todo-prs side', wakeOn: 'new_lines', prompt: '' });
-    assert.match(t.fields.prompt, /^Each line: a PR on your to-do list/);
-    assert.ok([...t.fields.prompt].length <= 1000);
-    assert.equal(scheduleTemplates('side', 'abcd1234', ['pr-merges'])[0].fields.id, 'abcd1234', 'taken: the new one\'s');
   });
 });
 
@@ -312,11 +302,11 @@ describe('a Home’s schedules', () => {
     assert.equal(field('every').value, '1');
     assert.equal(field<HTMLTextAreaElement>('command').value, '"$YOICKS_BIN" todo-prs personal');
     assert.ok((ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).checked);
-    assert.match(field<HTMLTextAreaElement>('prompt').value, /^Each line: a PR on your to-do list/);
+    assert.match(field<HTMLTextAreaElement>('prompt').value, /^Each line is a PR on your to-do list/);
     await type(field('every'), '2');
     await tap('[data-action=schedule-save]');
     const [p] = patches();
-    const [t] = scheduleTemplates('personal', '', []);
+    const [t] = recorded.orchestrators[0].templates;
     assert.deepEqual(p.schedules.list, [...list().slice(0, 2), { ...t.fields, every: 2 }]);
     await answer('PATCH /api/config', saved);
     const after = withList((l) => [...l.slice(0, 2), { ...t.fields, every: 2, problem: '' }]);
@@ -324,6 +314,15 @@ describe('a Home’s schedules', () => {
     await answer('GET /api/config', after);
     assert.equal(text('.settings-section-title'), 'Schedule', 'the one added, as saved');
     assert.equal(field('every').value, '2');
+  });
+
+  it('a template whose id the Home has already (the bridge sends none) is added under a new one', async () => {
+    const c = withList((l) => l.slice(0, 2));
+    c.orchestrators[0].templates[0].fields.id = '';
+    await open(c);
+    await tap('[data-template=pr-merges]');
+    await tap('[data-action=schedule-save]');
+    assert.match(patches()[0].schedules.list.at(-1).id, /^[0-9a-f]{8}$/);
   });
 
   it('times are typed 24-hour, never picked: saved as HH:MM, one that isn’t a time said under its field', async () => {

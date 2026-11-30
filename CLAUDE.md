@@ -130,8 +130,9 @@ All in `internal/bridge/` (one package):
   over the pure `schedules.ts`; a sheet as Rules', `historySheet`):
   the list (when, what it did last, a switch saved at once) and one schedule's editor (uncontrolled text inputs; a 400
   under the field it names, `fieldError`; Run now only as saved), each save the Home's whole list over the rev it was
-  read at; under + Add a schedule, its Templates (`scheduleTemplates`, built in: PR merges, `"$YOICKS_BIN" todo-prs <home>`
-  waking on new lines) each open a new one's editor filled for that Home.
+  read at; under + Add a schedule, its Templates each open a new one's editor filled for that Home: the bridge's,
+  `schedule.go`'s `scheduleTemplates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
+  cold open's budget; built in: PR merges, `"$YOICKS_BIN" todo-prs <home>` waking on new lines).
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
   `{home, url}` (a to-do's github.com PR: `crit --pr <n>` in a checkout of its repo among herdr's workspaces,

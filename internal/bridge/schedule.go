@@ -65,6 +65,34 @@ func (f ScheduleFields) target() string {
 	return shortHash(firstNonEmpty(f.WakeOn, "change") + "\x00" + f.Command)
 }
 
+// ScheduleTemplate is a built-in schedule a Home's new one can start from (the app's Schedules → Templates), its
+// fields filled for that Home, edited before they are added like any other's. Built in: no config.json key.
+type ScheduleTemplate struct {
+	Key   string `json:"key"`
+	Label string `json:"label"`
+	About string `json:"about"` // what it does, in a line
+	// its id is "" where the Home has a schedule of the template's id already (the app gives it a new one)
+	Fields ScheduleFields `json:"fields"`
+}
+
+const prMergesPrompt = "Each line is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. " +
+	"MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one " +
+	"there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is " +
+	"merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. " +
+	"UNREADABLE: tell me in one line that its merge won't be noticed."
+
+// scheduleTemplates is the templates for home (list: its schedules). PR merges' check runs the bridge's own
+// binary (runCheck's YOICKS_BIN) on this Home's to-do list (todoprs.go); a Home's name needs no quoting.
+func scheduleTemplates(home string, list []ConfigSchedule) []ScheduleTemplate {
+	id := "pr-merges"
+	if slices.ContainsFunc(list, func(c ConfigSchedule) bool { return c.ID == id }) {
+		id = ""
+	}
+	return []ScheduleTemplate{{Key: "pr-merges", Label: "PR merges", About: "Wakes this Home when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)",
+		Fields: ScheduleFields{ID: id, Label: "PR merges", Enabled: true, Every: 1, Days: []string{}, Command: `"$YOICKS_BIN" todo-prs ` + home,
+			WakeOn: "new_lines", Prompt: prMergesPrompt}}}
+}
+
 // ConfigSchedule is a schedule as config.json has it, and why it doesn't run ("" = it does).
 type ConfigSchedule struct {
 	ScheduleFields

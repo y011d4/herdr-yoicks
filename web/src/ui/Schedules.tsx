@@ -3,8 +3,8 @@
  * config.json, each a time (at a time once a day, or every so many minutes, only between two times when given; on days;
  * in a zone), an optional check (a command line the bridge runs) and the instruction its Home gets (the guide's
  * Schedules page). The list says when each runs and what it did last (the State's), with a switch that turns one on or
- * off at once; a tap opens its editor, as does + Add a schedule, and a template under it (Templates: schedules.ts's
- * scheduleTemplates, the editor filled for this Home). Nothing else is built in: a schedule is what is typed here.
+ * off at once; a tap opens its editor, as does + Add a schedule, and a template under it (Templates: the bridge's built-in
+ * ones, GET /api/config's, filled for this Home). Nothing else is built in: a schedule is what is typed here.
  *
  * A sheet as Home settings' (ui/sheet.ts: a history entry of its own, so Back closes it), the whole screen on a phone,
  * centered on a PC. Its saves go over the file the form was filled from (useConfig's save with that rev, as Home
@@ -14,11 +14,10 @@
 import { Button, Checkbox, Group, Modal, Paper, SegmentedControl, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import { type FocusEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { apiPost } from '../api.ts';
-import { clockTime, dayName, DAYS, fieldError, fieldsOf, MAX_LABEL, MAX_PROMPT, MAX_SCHEDULES, newScheduleId, type ScheduleTemplate, scheduleTemplates, statusText,
-  whenText } from '../schedules.ts';
+import { clockTime, dayName, DAYS, fieldError, fieldsOf, MAX_LABEL, MAX_PROMPT, MAX_SCHEDULES, newScheduleId, statusText, whenText } from '../schedules.ts';
 import { store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
-import type { ConfigResponse, ConfigSchedule, ScheduleFields, ScheduleResult, ScheduleView } from '../types.ts';
+import type { ConfigResponse, ConfigSchedule, ScheduleFields, ScheduleResult, ScheduleTemplate, ScheduleView } from '../types.ts';
 import { useConfig } from './Config.tsx';
 import { orchestratorLabel } from './Dashboard.tsx';
 import { confirmModal } from './Modals.tsx';
@@ -94,7 +93,8 @@ function Schedules({ name }: { name: string }) {
 
   const note = { fz: 13, c: 'dimmed', px: 4 } as const;
   if (!base || !config) return <div className="px-4 pt-4"><Text {...note} id="schedules-note">{error || 'Loading…'}</Text></div>;
-  const list = base.orchestrators.find((h) => h.name === name)?.schedules ?? [];
+  const entry = base.orchestrators.find((h) => h.name === name);
+  const list = entry?.schedules ?? [];
   const o = state?.orchestrators?.find((x) => x.name === name);
   const view = (id: string): ScheduleView | undefined => o?.schedules?.find((v) => v.id === id);
   const locked = busy || !!config.problem;
@@ -156,16 +156,19 @@ function Schedules({ name }: { name: string }) {
             onClick={() => { setSaved(false); setListError(''); setEditing({ id: newScheduleId(), at: -1 }); }} data-action="schedule-add">
             {list.length >= MAX_SCHEDULES ? `At most ${MAX_SCHEDULES} per Home` : '+ Add a schedule'}
           </Button>
-          <Section title="Templates">
-            {scheduleTemplates(name, newScheduleId(), list.map((c) => c.id)).map((t) => (
+          {!!entry?.templates.length && <Section title="Templates">
+            {entry.templates.map((t) => (
               <UnstyledButton key={t.key} display="block" w="100%" className="min-h-11 border-b border-(--color-border) px-4 py-3 last:border-b-0 disabled:opacity-50"
                 disabled={locked || list.length >= MAX_SCHEDULES} data-template={t.key}
-                onClick={() => { setSaved(false); setListError(''); setEditing({ id: t.fields.id, at: -1, from: t }); }}>
+                onClick={() => {
+                  const id = t.fields.id || newScheduleId();
+                  setSaved(false); setListError(''); setEditing({ id, at: -1, from: { ...t, fields: { ...t.fields, id } } });
+                }}>
                 <Text fz={15}>{t.label}</Text>
                 <Text fz={12} c="dimmed">{t.about}</Text>
               </UnstyledButton>
             ))}
-          </Section>
+          </Section>}
           <Text {...note} fz={12} id="schedules-note">
             {config.problem || `Times are the PC's (${base.timezone}) unless a schedule has its own. A Home that isn't running is never started: one at a time waits for its Start (12 hours at most), one every so many minutes goes on to its next time. Saved in config.json on the PC, for every device, and taken up within a minute.`}
           </Text>

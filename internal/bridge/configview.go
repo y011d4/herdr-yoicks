@@ -69,6 +69,8 @@ type ConfigHome struct {
 	Schedules []ConfigSchedule `json:"schedules"`
 	// its usual repositories, in order: absolute, a leading ~ expanded (never null). Its composer offers them
 	Repos []string `json:"repos"`
+	// the built-in schedules its Schedules sheet offers to start from, filled for it (scheduleTemplates)
+	Templates []ScheduleTemplate `json:"templates"`
 }
 
 type ConfigProfile struct {
@@ -215,6 +217,7 @@ func (s *server) configView() ConfigView {
 		if h.Repos == nil {
 			h.Repos = []string{}
 		}
+		h.Templates = scheduleTemplates(d.Name, h.Schedules)
 		for _, k := range slices.Sorted(maps.Keys(d.Env)) {
 			if k != "CLAUDE_CONFIG_DIR" && k != "CODEX_HOME" {
 				h.OtherEnv = append(h.OtherEnv, k)

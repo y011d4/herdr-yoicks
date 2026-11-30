@@ -96,12 +96,14 @@
   409 `not_running` を返します。完了としては数えません。
 - `GET /api/config` — Settings と Home の設定のために、`config.json` の内容を返します (Home の環境変数は `env.json` と `config.json` を合わせたもので、[`env.json`](./config#env-json) が優先です): `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
-  problem, schedules, repos }], launchProfiles: [{ name, argv, builtin }], timezone, home }`。値はファイルのもので、動いているブリッジのものではありません。
+  problem, schedules, repos, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`。値はファイルのもので、動いているブリッジのものではありません。
   `restartNeeded` (State の `configStale`) が、両者の違うキーです。`listen` はブリッジがいま待ち受けているアドレスで、
   それぞれ `env`、`config`、`default` のどれから来たかが付きます。ブリッジの外に出ないものが 2 つあります。`notify_url`
   (`notifyUrl` は `null` か `{ origin }` で、スキームとホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値
   (`otherEnv` は名前だけ) です。`problem` はアプリからファイルを編集できない理由 (編集できれば `""`)、
-  orchestrator の `problem` は Start が断ることや、おかしく見えることです。orchestrator の `schedules` は、アプリが編集する形の
+  orchestrator の `problem` は Start が断ることや、おかしく見えることです。orchestrator の `templates` は、その orchestrator 向けに埋めた、ブリッジ組み込みの
+  出発点のスケジュールです (`[{ key, label, about, fields }]`。`fields` はスケジュールと同じ形で、同じ `id` のものがすでにあれば `id` は `""`)。
+  orchestrator の `schedules` は、アプリが編集する形の
   [スケジュール](../guide/schedules)です: `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn, prompt, problem }]`
   (`every` のものは `at` が `""`、`at` のものは `every` が `0`、一日中なら `between` が `null`、毎日なら `days` が `[]`、`problem` は動かない理由で、動くなら `""`)。
   `timezone` は PC のタイムゾーンで、`tz` の無いスケジュールはこれで動きます。orchestrator の `repos` は、ブリッジが読んだ形のリポジトリです

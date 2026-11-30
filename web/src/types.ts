@@ -175,7 +175,13 @@ export interface ConfigHome {
   schedules: ConfigSchedule[];
   /** its usual repositories, in order: absolute (a leading ~ expanded). Its composer offers them */
   repos: string[];
+  /** the built-in schedules its Schedules sheet offers to start from, filled for it */
+  templates: ScheduleTemplate[];
 }
+
+/** A built-in schedule to start from: its fields, filled for a Home, edited before they are added like any other's. Its id
+ *  is '' where the Home has one of the template's id already (the app gives it a new one). */
+export interface ScheduleTemplate { key: string; label: string; about: string; fields: ScheduleFields }
 
 /** A schedule as the app edits it: when (at, or every within between; on days; in tz), its check (command, run with
  *  /bin/sh -c by the bridge, and wakeOn) and the instruction its Home gets (prompt). */
