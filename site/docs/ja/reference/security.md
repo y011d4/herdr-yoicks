@@ -31,7 +31,7 @@
   避けられます。
 - テレメトリなし、Yoicks 自身の外部リクエストなし (`notify_url` を有効にした場合を除く)。ブリッジが動かす Desk の `claude -p` は、ほかの Claude Code と同じく Anthropic と通信します。
   Desk の[スケジュール](../guide/schedules)は、あなたが渡したコマンドを、ブリッジの中で、あなたとして走らせます。その通信先はコマンド次第です。
-  PR の [crit レビュー](../guide/app#crit)では、crit があなたの `gh` で PR を取ってきます。ブラウザで開く crit の画面は、
+  PR の [crit レビュー](../guide/app#crit)では、あなたの `gh` に PR のブランチを聞き、crit があなたの `gh` で PR を取ってきます。ブラウザで開く crit の画面は、
   フォントを Google Fonts から読み込みます。
 
 ## アプリが見せるもの、書くもの {#app}

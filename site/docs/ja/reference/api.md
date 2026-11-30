@@ -97,7 +97,8 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 - `POST /api/crit` `{"paneId": "…"}` または `{"desk": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` (Home が Desk と呼ばれる前のアプリが送る
   `desk` の代わりの `home` も同じに読みます) —
   [crit での差分レビュー](../guide/app#crit)。crit がブリッジの `PATH` にあるときだけです (無ければ 404 `crit_missing`)。
-  エージェントのチェックアウトでの `crit --no-open`、または herdr で開いている PR のリポジトリのチェックアウトでの
+  エージェントのチェックアウトでの `crit --no-open`、PR なら herdr で開いているそのブランチのチェックアウト (どれかは gh に
+  聞きます) での同じもの、それも無ければ herdr で開いている PR のリポジトリのチェックアウトでの
   `crit --pr <n>` (無ければ 404 `no_checkout`) を起動します。同じものがすでに動いていれば、それを返します。crit が待ち受けを
   始めたら `{"id", "open"}` を返します。`open` はタブで開く `/crit/<id>/?code=<一回限り>` で、そのコードを (1 回だけ、2 分以内に)
   そのパス専用の Cookie と引き換え、`/crit/<id>/` に移ります。400 `not_a_repo`、409 `review_open` (そのチェックアウトは別のエージェントか項目のレビュー中)、403 `account_unknown` か

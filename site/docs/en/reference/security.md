@@ -31,8 +31,8 @@
   land in reverse-proxy access logs. A VPN transport avoids that exposure.
 - No telemetry, no external requests of Yoicks's own (unless you opt into `notify_url`). The Desks' `claude -p`,
   which the bridge runs, talks to Anthropic as any Claude Code does. A Desk's [schedules](../guide/schedules) run the commands you
-  give them, in the bridge, as you: what those reach is up to them. A [crit review](../guide/app#crit) of a PR fetches
-  it with your `gh`; crit's page, in your browser, loads its fonts from Google Fonts.
+  give them, in the bridge, as you: what those reach is up to them. A [crit review](../guide/app#crit) of a PR asks your
+  `gh` for its branch and fetches it with your `gh`; crit's page, in your browser, loads its fonts from Google Fonts.
 
 ## What the app shows and writes {#app}
 

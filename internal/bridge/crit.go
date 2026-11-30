@@ -1,8 +1,10 @@
 package bridge
 
 // A diff review in crit (github.com/tomasz-tomczyk/crit), when it is on PATH. `POST /api/crit` starts `crit
-// --no-open` in an agent's checkout ({paneId}: its uncommitted changes and its branch against its base), or `crit
-// --pr <n>` in a checkout of a Desk's to-do PR's repo ({desk, url}), or gives back the one running for the same, and
+// --no-open` in an agent's checkout ({paneId}: its uncommitted changes and its branch against its base), or, for a Desk's
+// to-do PR ({desk, url}), the same in a checkout on the PR's branch (its worker's: each round shows what was changed
+// there, as crit's next round reads a checkout again) or else `crit --pr <n>` in a checkout of its repo (each round the
+// PR as crit fetched it at the start: crit never fetches it again), or gives back the one running for the same, and
 // its page is served under /crit/<id>/ (critProxy). The app opens it in a tab of its own; the State's `critReviews`
 // says which run (an agent's row and a to-do item show it, with Open and Stop: `DELETE /api/crit/<id>`).
 //
@@ -620,6 +622,18 @@ func (c *critReviews) ended(rv *critReview) {
 	c.onChange()
 }
 
+// running is the review of a Desk's PR that runs (or starts), wherever it was started; nil: none.
+func (c *critReviews) running(desk, url string) *critReview {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	for _, rv := range c.byID {
+		if rv.paneID == "" && rv.desk == desk && rv.url == url {
+			return rv
+		}
+	}
+	return nil
+}
+
 // errReviewBusy: the checkout is in review already, for another agent or to-do item.
 var errReviewBusy = errors.New("this checkout is in review already, for another agent or to-do item: stop that review first (its menu's Stop review)")
 
@@ -652,7 +666,16 @@ func (c *critReviews) finished(rv *critReview) string {
 		// the review is crit's still (its review file): say there is one
 		return critHead(rv.of) + ": its comments couldn't be read here; `crit comments --session " + rv.session + "` has them."
 	}
-	return critMessage(rv.of, rv.session, comments)
+	return critMessage(rv.of, rv.session, critNext(rv.critJob), comments)
+}
+
+// critNext is where a round's next one looks, for its message: a checkout as it is then (crit reads it again), or a PR
+// as crit fetched it at the start (it never fetches it again).
+func critNext(j critJob) string {
+	if slices.Contains(j.args, "--pr") {
+		return "The next round shows the PR as crit fetched it at the start, not what is pushed since."
+	}
+	return "Make your changes in " + j.dir + ": the next round shows it as it is then, committed or not (nothing needs pushing)."
 }
 
 // critHead is a finished review's message's first words: whose review it is, of what, and that yoicks sent it.
@@ -661,9 +684,9 @@ func critHead(of string) string {
 }
 
 // critMessage is a finished round as its message: what was reviewed, each open comment by its file and lines, its id and
-// its thread, then how to answer them in crit's session (not in the chat, as crit's own handoff asks), and not to run
-// crit's next round, which yoicks does, nor share or push anything.
-func critMessage(of, session string, comments []critComment) string {
+// its thread, then where the next round looks (next) and how to answer them in crit's session (not in the chat, as
+// crit's own handoff asks), and not to run crit's next round, which yoicks does, nor share or push anything.
+func critMessage(of, session, next string, comments []critComment) string {
 	var b strings.Builder
 	switch len(comments) {
 	case 0:
@@ -690,7 +713,7 @@ func critMessage(of, session string, comments []critComment) string {
 		}
 	}
 	reply := "crit comment --session " + session + " --author '<your name>'"
-	b.WriteString("\nAnswer each in crit, not here: `" + reply + " --reply-to <id> '<what you did, or why not>'`" +
+	b.WriteString("\n" + next + " Answer each in crit, not here: `" + reply + " --reply-to <id> '<what you did, or why not>'`" +
 		" (several at once: `" + reply + " --json --file <a file of [{\"reply_to\": \"<id>\", \"body\": \"…\"}]>`)." +
 		" Leave resolving them to me. Don't run `crit` itself, nor `crit share` or `crit push`: yoicks starts the next round in my tab.")
 	return b.String()
@@ -934,6 +957,9 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 	if pr == "" {
 		return j, http.StatusBadRequest, "invalid_params", "paneId, or desk and a github.com PR url"
 	}
+	if rv := s.crits.running(desk, pr); rv != nil { // the one running, wherever it was started
+		return rv.critJob, 0, "", ""
+	}
 	parts := strings.Split(strings.TrimPrefix(pr, "https://github.com/"), "/") // owner, repo, pull, n
 	j.account, j.desk, j.url, j.of = h.account(), desk, pr, pr
 	for _, it := range s.todos.Items(desk) { // its worker: the one its to-do item names
@@ -941,13 +967,29 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 			j.worker = *it.Agent
 		}
 	}
+	cs := checkoutsOf(st, parts[0], parts[1])
+	branch := ""
+	if len(cs) > 0 {
+		branch = prBranch(pr)
+	}
 	mismatch := false
-	for _, d := range checkoutsOf(st, parts[0], parts[1]) {
-		if a := dirAccount(d); a == "" || a == j.account {
-			j.dir, j.args = d, []string{"--no-open", "--pr", parts[3]}
+	// the checkout on its branch (its worker's) first, reviewed as it is, as an agent's: crit's next round re-reads a
+	// checkout, but keeps a PR at the head it fetched at the start
+	for _, local := range []bool{true, false} {
+		for _, w := range cs {
+			if (branch != "" && w.Branch != nil && *w.Branch == branch) != local {
+				continue
+			}
+			if a := dirAccount(w.CheckoutPath); a != "" && a != j.account {
+				mismatch = true
+				continue
+			}
+			j.dir, j.args = w.CheckoutPath, []string{"--no-open", "--pr", parts[3]}
+			if local {
+				j.args = []string{"--no-open"}
+			}
 			return j, 0, "", ""
 		}
-		mismatch = true
 	}
 	if mismatch {
 		return j, http.StatusForbidden, "account_mismatch", "the checkouts of " + parts[0] + "/" + parts[1] + " belong to another Claude account"
@@ -966,11 +1008,24 @@ func gitTop(dir string) string {
 	return strings.TrimSpace(string(out))
 }
 
+// prBranch is a PR's head branch, as the user's gh says ("": gh can't say, or the PR is from a fork, whose branch no
+// checkout here is on).
+func prBranch(pr string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "gh", "pr", "view", pr, "--json", "headRefName,isCrossRepository",
+		"--jq", "select(.isCrossRepository | not) | .headRefName").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
 // checkoutsOf is the checkouts of owner/repo among herdr's workspaces (by their origin's last two parts: an ssh
 // alias for github.com names it too), each once, the main ones first.
-func checkoutsOf(st *State, owner, repo string) []string {
+func checkoutsOf(st *State, owner, repo string) []WorktreeInfo {
 	origin := map[string]bool{} // by repo key: whether its origin is owner/repo
-	var main, linked []string
+	var main, linked []WorktreeInfo
 	seen := map[string]bool{}
 	for _, ws := range st.Workspaces {
 		wt := ws.Worktree
@@ -991,9 +1046,9 @@ func checkoutsOf(st *State, owner, repo string) []string {
 			continue
 		}
 		if wt.IsLinkedWorktree {
-			linked = append(linked, wt.CheckoutPath)
+			linked = append(linked, *wt)
 		} else {
-			main = append(main, wt.CheckoutPath)
+			main = append(main, *wt)
 		}
 	}
 	return append(main, linked...)

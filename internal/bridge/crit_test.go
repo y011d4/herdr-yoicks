@@ -370,7 +370,8 @@ func TestCritReview(t *testing.T) {
 	critGet(t, b, "POST", path+"api/finish", ck)
 	want := "My review of the changes in " + repo + " in crit (yoicks sent it at Finish Review): 3 comments.\n" +
 		"- overall [r_1]: overall: fine\n- f.txt:2-3 [c_1]: why B?\n  second line\n  ↳ agent: it marks\n    the header\n  ↳ reply: still?\n" +
-		"- g.go [c_2]: split this file\nAnswer each in crit, not here: `crit comment --session fake "
+		"- g.go [c_2]: split this file\nMake your changes in " + repo + ": the next round shows it as it is then, committed or not (nothing needs pushing). " +
+		"Answer each in crit, not here: `crit comment --session fake "
 	waitUntil(t, 5*time.Second, "the agent is told", func() bool { return len(b.world.Prompts()) == 1 })
 	if p := b.world.Prompts()[0]; p.Pane != "p9" || !strings.HasPrefix(p.Text, want) {
 		t.Errorf("told %s:\n%s\nwant it to begin:\n%s", p.Pane, p.Text, want)
@@ -586,6 +587,75 @@ func TestCritOneReviewPerCheckout(t *testing.T) {
 	}
 }
 
+// A PR's review runs in the checkout on its branch (its worker's), as an agent's does, so a next round shows what was
+// changed there; with none, `crit --pr` in a checkout of its repo. One running is given back wherever it runs.
+func TestCritPRCheckout(t *testing.T) {
+	b, dir, repo := critBridge(t, nil)
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	parent, _ := filepath.EvalSymlinks(t.TempDir())
+	wt := filepath.Join(parent, "r-wt-feat")
+	git("remote", "add", "origin", "https://github.com/o/r")
+	git("commit", "-q", "--allow-empty", "-m", "base")
+	git("worktree", "add", "-q", "-b", "feat", wt)
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\necho \"$*\" >> \""+dir+"/gh-runs\"\ncat \""+dir+"/gh-branch\" 2>/dev/null\n"), 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	os.WriteFile(filepath.Join(dir, "gh-branch"), []byte("feat\n"), 0o600)
+	b.world.Add(fakeherdr.Pane{ID: "p21", Tab: "t21", Workspace: "w3", Cwd: repo}) // the main checkout's workspace
+	b.world.Add(fakeherdr.Pane{ID: "p20", Tab: "t20", Workspace: "w2", Agent: "claude", Status: "idle", Name: "w1", Cwd: wt, Pid: defaultAgent(t)})
+	b.fake.Emit("pane.created", map[string]any{"pane_id": "p20"})
+	waitUntil(t, 5*time.Second, "both checkouts are known", func() bool {
+		return len(checkoutsOf(b.srv.client.State(), "o", "r")) == 2
+	})
+	post := func() string {
+		t.Helper()
+		code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"desk":"h1","url":"https://github.com/o/r/pull/7"}`))
+		if code != 200 {
+			t.Fatalf("POST: %d %s", code, out)
+		}
+		var res struct{ ID string }
+		json.Unmarshal([]byte(out), &res)
+		return res.ID
+	}
+	ranIn := func(want, args string) {
+		t.Helper()
+		var seen map[string]any
+		b0, _ := os.ReadFile(filepath.Join(dir, "seen.json"))
+		json.Unmarshal(b0, &seen)
+		if seen["cwd"] != want || fmt.Sprint(seen["args"]) != args {
+			t.Errorf("crit ran in %v as %v, want %s as %s", seen["cwd"], seen["args"], want, args)
+		}
+	}
+	id := post()
+	ranIn(wt, "[--no-open]")
+	os.Remove(filepath.Join(dir, "gh-branch")) // its branch no longer told: the running one still
+	if again := post(); again != id {
+		t.Errorf("asked again: %s, not the running %s", again, id)
+	}
+	if runs, _ := os.ReadFile(filepath.Join(dir, "gh-runs")); strings.Count(string(runs), "\n") != 1 || !strings.Contains(string(runs), "pr view https://github.com/o/r/pull/7") {
+		t.Errorf("gh ran as %q", runs)
+	}
+	b.do(t, "DELETE", "/api/crit/"+id, b.token, nil)
+	waitUntil(t, 5*time.Second, "it has ended", func() bool { return len(critViews(b)) == 0 })
+	post()
+	ranIn(repo, "[--no-open --pr 7]")
+}
+
+// A round's message says where the next round looks: the checkout (as it is then), or the PR as crit fetched it.
+func TestCritNext(t *testing.T) {
+	if got := critNext(critJob{dir: "/r", args: []string{"--no-open"}}); !strings.HasPrefix(got, "Make your changes in /r: ") {
+		t.Errorf("a checkout's: %q", got)
+	}
+	if got := critNext(critJob{dir: "/r", args: []string{"--no-open", "--pr", "7"}}); !strings.Contains(got, "as crit fetched it") {
+		t.Errorf("a PR's: %q", got)
+	}
+}
+
 // A review of no Desk configured (an agent no Desk's account has, a Desk since taken out) shows on the first one.
 func TestCritViewsDesk(t *testing.T) {
 	c := newCritReviews("")
@@ -601,15 +671,15 @@ func TestCritViewsDesk(t *testing.T) {
 
 func TestCritMessage(t *testing.T) {
 	head := "My review of x in crit (yoicks sent it at Finish Review)"
-	if got := critMessage("x", "s1", nil); got != head+": no open comments." {
+	if got := critMessage("x", "s1", "Next.", nil); got != head+": no open comments." {
 		t.Errorf("none: %q", got)
 	}
 	reply := "crit comment --session s1 --author '<your name>'"
 	want := head + ": 1 comment.\n- a.go:4 [c_1]: one\n" +
-		"Answer each in crit, not here: `" + reply + " --reply-to <id> '<what you did, or why not>'` (several at once: `" + reply +
+		"Next. Answer each in crit, not here: `" + reply + " --reply-to <id> '<what you did, or why not>'` (several at once: `" + reply +
 		` --json --file <a file of [{"reply_to": "<id>", "body": "…"}]>` + "`). Leave resolving them to me. " +
 		"Don't run `crit` itself, nor `crit share` or `crit push`: yoicks starts the next round in my tab."
-	if got := critMessage("x", "s1", []critComment{{ID: "c_1", Scope: "line", Path: "a.go", Start: 4, End: 4, Body: " one "}}); got != want {
+	if got := critMessage("x", "s1", "Next.", []critComment{{ID: "c_1", Scope: "line", Path: "a.go", Start: 4, End: 4, Body: " one "}}); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
@@ -746,7 +816,11 @@ func TestCheckoutsOf(t *testing.T) {
 		return &WorkspaceNode{Worktree: &WorktreeInfo{RepoKey: dir, CheckoutPath: dir, IsLinkedWorktree: linked}}
 	}
 	st := &State{Workspaces: []*WorkspaceNode{ws(c, true), ws(a, false), ws(b2, false), ws(a, false), {}}}
-	if got := checkoutsOf(st, "o", "r"); !slices.Equal(got, []string{a, c}) {
+	var got []string
+	for _, w := range checkoutsOf(st, "o", "r") {
+		got = append(got, w.CheckoutPath)
+	}
+	if !slices.Equal(got, []string{a, c}) {
 		t.Errorf("got %v, want %v", got, []string{a, c})
 	}
 }

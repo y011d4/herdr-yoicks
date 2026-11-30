@@ -63,8 +63,11 @@ a Desk's to-do list has it in its item's menu. It starts crit on the PC and open
 in a tab of its own, so the app stays as it was: comment on lines, then **Finish Review**.
 
 - An agent's review is `crit --no-open` in its checkout: its uncommitted changes and its branch against its base. A
-  PR's is `crit --pr <n>` in a checkout of the PR's repository that is open in a herdr workspace (none open: the app
-  says so); crit fetches the PR's commits there with your `gh` and changes nothing in the working tree.
+  PR's is the same in the checkout of the PR's branch, when a herdr workspace has it (its worker's worktree; your `gh`
+  says which branch), so each round shows what was changed there, committed or not. Without one, it is `crit --pr <n>`
+  in a checkout of the PR's repository that is open in a herdr workspace (none open: the app says so): crit fetches the
+  PR's commits there with your `gh` and changes nothing in the working tree, and every round shows the PR as fetched
+  then (crit doesn't fetch it again: a review started anew shows what was pushed since).
 - While it runs, the agent's row (the to-do item) says **review open**, and its menu has **Open review** (the same
   review, in a new tab) and **Stop review** (it ends, between rounds too; nothing is sent). The bridge also stops a review no page has
   looked at for 15 minutes, and all of them when it stops. A checkout has one review at a time: another agent's in it
