@@ -708,6 +708,11 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
+	// the Homes the file has now, as the bridge reads it: only one this save takes out goes to removed/ (one taken out
+	// by hand, and maybe put back before the restart, stays where it is)
+	var parsed map[string]any
+	json.Unmarshal(content, &parsed)
+	inFile := parseOrchestrators(parsed["orchestrators"], osHomedir(), "")
 	moved := edit.apply(&top, &envs, osHomedir())
 	var scheduleNote string
 	if edit.Schedules != nil {
@@ -757,9 +762,10 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	if scheduleNote != "" {
 		notes = append(notes, scheduleNote)
 	}
-	if edit.Orchestrators != nil { // a Home taken out: its dir to removed/ (the bridge's Homes, as for the 409 above)
+	if edit.Orchestrators != nil { // a Home this save takes out: its dir (the bridge's Home) to removed/
 		for _, d := range s.cfg.Orchestrators {
-			if slices.ContainsFunc(*edit.Orchestrators, func(e HomeEdit) bool { return e.Name == d.Name }) {
+			if !slices.ContainsFunc(inFile, func(o OrchestratorDef) bool { return o.Name == d.Name }) ||
+				slices.ContainsFunc(*edit.Orchestrators, func(e HomeEdit) bool { return e.Name == d.Name }) {
 				continue
 			}
 			if _, running := s.headless[d.Name].view(); running { // started since the look above

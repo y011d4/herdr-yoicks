@@ -41,10 +41,19 @@ func writeHomeFile(path string, b []byte) error {
 	if !filepath.IsAbs(path) { // a def with no Home (a test's): never a file in the cwd
 		return errors.New("no Home dir for " + path)
 	}
-	if err := os.Mkdir(filepath.Dir(path), 0o700); err != nil && !errors.Is(err, fs.ErrExist) {
+	if err := mkdirIn(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	return writeFile0600(path, b)
+}
+
+// mkdirIn makes dir in a dir that is there, never its parents: what goes in a Home (its state/, its orchestrator's
+// cwd) never makes the Home again once it was taken out.
+func mkdirIn(dir string, perm fs.FileMode) error {
+	if err := os.Mkdir(dir, perm); err != nil && !errors.Is(err, fs.ErrExist) {
+		return err
+	}
+	return nil
 }
 
 // legacyFile is one of a Home's files where a bridge from before the Home dirs kept it: rel under root ("data" or

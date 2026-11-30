@@ -50,9 +50,10 @@ All in `internal/bridge/` (one package):
   `~/.codex`), Codex's app-server daemon and herdr's hooks (`herdr integration install codex`) are per Codex home.
 - `homes.go` — a Home's own dir, `<data>/homes/<name>/` (`OrchestratorDef.Home`, 0700): `state/` (`session.json`,
   `mcp.json`, `todos.json`, `schedules.json`, 0600; `stateFile`), `backups/local.md/` and `orchestrator/`, its orchestrator's
-  cwd (`Dir`); its config.json entry and its env.json env are where they were. Its writes make only a dir under one that is
-  there (`writeHomeFile`), so a Home taken out (`removeHome`: its dir moved to `<data>/removed/<name>-<time>/` by
-  `PATCH /api/config`, once stopped) isn't made again before the restart, and a Start of it is 409 `gone`. `prepareHomes`
+  cwd (`Dir`); its config.json entry and its env.json env are where they were. What goes in a Home makes only a dir in one that is
+  there (`mkdirIn`: `writeHomeFile`, the orchestrator's cwd, the rules' save), so a Home taken out (`removeHome`: its dir
+  moved to `<data>/removed/<name>-<time>/` by the `PATCH /api/config` that takes it out of the file, once stopped; not one
+  taken out by hand) isn't made again before the restart, and a Start or a rules save of it is 409 `gone`. `prepareHomes`
   (Serve, before anything reads them) makes each configured Home's dir and moves in, file by file and never over one there,
   what a bridge from before the Home dirs kept elsewhere (`<data>/orchestrators/<name>`, `<state>/{headless,todos,schedules}/<name>.json`,
   `<state>/backups/local-<name>.md/`), each first copied to `<state>/backups/pre-homes-<time>/`; the old MCP config goes; what

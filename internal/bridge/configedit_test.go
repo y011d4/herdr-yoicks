@@ -283,11 +283,23 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 	b.waitStatus(t, "stopped")
 	logs := captureLog(t)
 	home := b.srv.headless["h1"].def.Home
-	if status, out := b.patchConfig(t, without); status != 200 {
+	removedGlob := filepath.Join(filepath.Dir(filepath.Dir(home)), "removed", "h1-*")
+	// taken out by hand (and maybe put back before the restart): another save from the app leaves its dir alone
+	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h2"}]}`), 0o600)
+	_, rev, _ = readText(b.srv.cfg.File)
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "h2", "label": "H2"}]}`); status != 200 {
+		t.Fatalf("another Home's save: %d %s", status, out)
+	}
+	if removed, _ := filepath.Glob(removedGlob); len(removed) != 0 {
+		t.Fatalf("one taken out by hand moved by another save: %v", removed)
+	}
+	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h1"}, {"name": "h2"}]}`), 0o600)
+	_, rev, _ = readText(b.srv.cfg.File)
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "h2"}]}`); status != 200 {
 		t.Fatalf("once stopped: %d %s", status, out)
 	}
 	// its dir is in removed/ now, its session with it, and nothing makes it again until the restart
-	removed, _ := filepath.Glob(filepath.Join(filepath.Dir(filepath.Dir(home)), "removed", "h1-*"))
+	removed, _ := filepath.Glob(removedGlob)
 	if _, err := os.Stat(home); len(removed) != 1 || !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("removed %v, its Home: %v", removed, err)
 	}
@@ -296,6 +308,9 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 	}
 	if !strings.Contains(logs.String(), "h1's files moved to "+removed[0]) {
 		t.Errorf("log: %s", logs)
+	}
+	if status, out := b.saveRules(t, "its rules\n", ""); status != 409 || !strings.Contains(out, `"gone"`) {
+		t.Errorf("a save of its rules: %d %s", status, out)
 	}
 	if status, out := b.post(t, "start", ""); status != 409 || !strings.Contains(out, `"gone"`) {
 		t.Errorf("a start of it: %d %s", status, out)

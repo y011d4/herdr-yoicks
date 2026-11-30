@@ -65,6 +65,7 @@ Home を外すと (Settings → **Homes** の **Take out of config…**)、そ�
 ブリッジは最初の起動でこれらを元のまま状態のディレクトリの `backups/pre-homes-<時刻>/` に写してから、それぞれの Home のディレクトリに移します。Home が動くのを確かめたら、写しは消してかまいません。
 `config.json` のどの Home のものでもないファイルは元の場所に残し、ブリッジのログにその名前を書きます。
 会話は、orchestrator の古いディレクトリのプロジェクトディレクトリに残ります。Claude Code はそこで会話を見つけ、続きを書きます。
+古い yoicks に戻すときは、ブリッジを止めてから、それぞれの Home のファイルを先に元の場所に戻します (`orchestrator/` を `orchestrators/<name>` に、`state/session.json` を `headless/<name>.json` に、というように)。古い yoicks はそこしか読まないので、戻さないと Home が規則もセッションも無い状態で始まります。
 
 ## プラグインの状態 {#state-dir}
 

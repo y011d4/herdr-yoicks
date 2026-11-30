@@ -68,7 +68,11 @@ func rulesFor(rules string, prWatch bool) string {
 // ensureOrchestratorDir writes an orchestrator's dir (see the top of this file); local.md only
 // when missing. rules is the bundled orchestrator/rules.md.
 func ensureOrchestratorDir(def OrchestratorDef, rules string) error {
-	if err := os.MkdirAll(filepath.Join(def.Dir, ".claude"), 0o777); err != nil {
+	err := mkdirIn(def.Dir, 0o777) // in its Home, which is there (prepareHomes): never one taken out
+	if err == nil {
+		err = mkdirIn(filepath.Join(def.Dir, ".claude"), 0o777)
+	}
+	if err != nil {
 		return err
 	}
 	for rel, text := range orchestratorFiles(def, rules) {

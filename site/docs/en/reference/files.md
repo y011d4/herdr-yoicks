@@ -69,7 +69,9 @@ directory](#state-dir) (`headless/`, `todos/`, `schedules/`, `backups/local-<nam
 each Home's directory at its first start, after copying them, as they were, to `backups/pre-homes-<time>/` in the state
 directory; delete that copy once the Homes work. What no Home of `config.json` has stays where it was, named in the
 bridge's log. The conversation stays in the project directory of the orchestrator's old directory, where Claude Code
-finds it and goes on with it.
+finds it and goes on with it. To go back to an older yoicks, stop the bridge and move each
+Home's files back to those old paths first (`orchestrator/` to `orchestrators/<name>`, `state/session.json` to
+`headless/<name>.json`, and so on): the older one reads only those, and would start a Home with no rules and no session.
 
 ## The plugin's state {#state-dir}
 
