@@ -139,10 +139,11 @@ type critUndelivered struct {
 
 // critReviews is the bridge's running reviews.
 type critReviews struct {
-	bin  string        // crit's path ("": not installed)
-	idle time.Duration // critIdle (tests shorten it)
-	mu   sync.Mutex
-	byID map[string]*critReview
+	bin          string        // crit's path ("": not installed)
+	idle         time.Duration // critIdle (tests shorten it)
+	startTimeout time.Duration // critStartTimeout (tests shorten it)
+	mu           sync.Mutex
+	byID         map[string]*critReview
 	// by what it reviews (dir, args)
 	byKey       map[string]*critReview
 	undelivered []critUndelivered
@@ -154,7 +155,7 @@ type critReviews struct {
 
 func newCritReviews(stateDir string) *critReviews {
 	bin, _ := exec.LookPath("crit")
-	c := &critReviews{bin: bin, idle: critIdle, byID: map[string]*critReview{}, byKey: map[string]*critReview{}, onChange: func() {}}
+	c := &critReviews{bin: bin, idle: critIdle, startTimeout: critStartTimeout, byID: map[string]*critReview{}, byKey: map[string]*critReview{}, onChange: func() {}}
 	if stateDir != "" {
 		c.file = filepath.Join(stateDir, "crit-undelivered.json")
 		if b, err := os.ReadFile(c.file); err == nil {
@@ -329,7 +330,7 @@ func (c *critReviews) open(ctx context.Context, j critJob) (*critReview, error) 
 		// one review per checkout (a second crit there would only join it): another agent's or item's is not this one's,
 		// whose comments would go to the other
 		c.mu.Unlock()
-		return nil, errReviewBusy
+		return rv, errReviewBusy
 	}
 	starting := rv == nil
 	if starting {
@@ -392,7 +393,7 @@ func (c *critReviews) start(rv *critReview) {
 		fail(fmt.Errorf("crit could not start: %w", err))
 		return
 	}
-	deadline := time.After(critStartTimeout)
+	deadline := time.After(c.startTimeout)
 	where := func(m []string) {
 		rv.port, _ = strconv.Atoi(m[1])
 		rv.session = m[2]
@@ -413,7 +414,7 @@ func (c *critReviews) start(rv *critReview) {
 		return
 	case <-deadline:
 		syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-		fail(fmt.Errorf("crit didn't start within %s", critStartTimeout))
+		fail(fmt.Errorf("crit didn't start within %s", c.startTimeout))
 		return
 	}
 	target := &url.URL{Scheme: "http", Host: "127.0.0.1:" + strconv.Itoa(rv.port)}
@@ -427,7 +428,7 @@ func (c *critReviews) start(rv *critReview) {
 			return
 		case <-deadline:
 			syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-			fail(fmt.Errorf("crit didn't start within %s", critStartTimeout))
+			fail(fmt.Errorf("crit didn't start within %s", c.startTimeout))
 			return
 		case <-time.After(100 * time.Millisecond):
 			if resp, err := probe.Get(target.String() + "/api/session"); err == nil {
@@ -725,9 +726,19 @@ func (s *server) critRoute(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, status, code, msg)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), critStartTimeout+5*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), s.crits.startTimeout+5*time.Second)
 	defer cancel()
 	rv, err := s.crits.open(ctx, j)
+	if err == errReviewBusy && s.critOrphaned(rv) {
+		// the review holding the checkout is of an agent or item gone (no menu left to stop it from): it gives way
+		logf("[crit] review %s: its agent or to-do item is gone; stopping it for a new one", rv.id)
+		rv.stop()
+		select {
+		case <-rv.done:
+		case <-time.After(3 * time.Second):
+		}
+		rv, err = s.crits.open(ctx, j)
+	}
 	if err == errReviewBusy {
 		jsonError(w, http.StatusConflict, "review_open", err.Error())
 		return
@@ -740,6 +751,20 @@ func (s *server) critRoute(w http.ResponseWriter, r *http.Request) {
 		ID   string `json:"id"`
 		Open string `json:"open"`
 	}{rv.id, "/crit/" + rv.id + "/?code=" + rv.code()}))
+}
+
+// critOrphaned is whether the app has nothing left to stop rv from: its agent's pane has no agent now, or its PR is on its
+// Home's to-do list no more.
+func (s *server) critOrphaned(rv *critReview) bool {
+	if rv.paneID != "" {
+		st := s.client.State()
+		p := (*PaneNode)(nil)
+		if st != nil {
+			p = st.Pane(rv.paneID)
+		}
+		return p == nil || p.Agent == nil
+	}
+	return !slices.ContainsFunc(s.todos.Items(rv.home), func(it TodoItem) bool { return it.URL != nil && prURL(*it.URL) == rv.url })
 }
 
 // critDeleteRoute is DELETE /api/crit/<id>: Stop on a review running (nothing is handed over), Dismiss on one no one took.

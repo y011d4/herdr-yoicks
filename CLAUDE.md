@@ -134,7 +134,8 @@ All in `internal/bridge/` (one package):
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
   `{home, url}` (a to-do's github.com PR: `crit --pr <n>` in a checkout of its repo among herdr's workspaces,
   `checkoutsOf`, by its origin's last two parts), or the one running for the same (`byKey`; one of that checkout for another pane or item is a 409 `review_open`: one
-  review per checkout, as a second crit there would only join it). It runs under the pane's
+  review per checkout, as a second crit there would only join it; one whose pane has no agent or whose PR left its Home's
+  to-do list, `critOrphaned`, is stopped for the new one instead). It runs under the pane's
   (the Home's) account (`accountEnv`), refused where `dirAccount` says another, with none of crit's own `CRIT_*`
   (loopback, no public or share url, no update or integration check). crit's first stderr line says where it listens
   and whether it `Started` a daemon (its pid) or joined one (`critStartRe`). Its page is proxied under `/crit/<id>/`

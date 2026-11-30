@@ -80,6 +80,9 @@ func fakeCritForeground() {
 	go func() {
 		<-sig
 		d.Process.Signal(syscall.SIGTERM)
+		if os.Getenv("FAKE_CRIT_TERM_EXIT0") != "" { // as a crit may end on a SIGTERM
+			os.Exit(0)
+		}
 		os.Exit(143)
 	}()
 	fmt.Fprintf(os.Stderr, "Started crit daemon at http://localhost:%s (session fake, PID %d)\n", port, d.Process.Pid)
@@ -109,6 +112,9 @@ func fakeCritDaemon() {
 	readyAt := time.Now()
 	if os.Getenv("FAKE_CRIT_SLOW") != "" {
 		readyAt = readyAt.Add(700 * time.Millisecond)
+	}
+	if os.Getenv("FAKE_CRIT_NEVER_READY") != "" { // a PR whose fetch never ends
+		readyAt = readyAt.Add(time.Hour)
 	}
 	mux.HandleFunc("/api/session", func(w http.ResponseWriter, r *http.Request) {
 		if time.Now().Before(readyAt) {
@@ -166,9 +172,9 @@ func fakeCritDaemon() {
 	http.Serve(ln, mux)
 }
 
-// critBridge is a bridge whose crit is the fake (its reviews idle after idle, 0: the default), with an agent pane p9 (account: the default one) in a git checkout's
+// critBridge is a bridge whose crit is the fake (tune: its reviews' times), with an agent pane p9 (account: the default one) in a git checkout's
 // subdir; its FAKE_CRIT_DIR, and the checkout.
-func critBridge(t *testing.T, idle time.Duration) (b *testBridge, dir, repo string) {
+func critBridge(t *testing.T, tune func(*critReviews)) (b *testBridge, dir, repo string) {
 	if runtime.GOOS != "linux" {
 		t.Skip("a pane's Claude account is read from /proc: Linux only")
 	}
@@ -182,8 +188,8 @@ func critBridge(t *testing.T, idle time.Duration) (b *testBridge, dir, repo stri
 	os.Mkdir(filepath.Join(repo, "sub"), 0o700)
 	b = startBridge(t, Config{Orchestrators: []OrchestratorDef{homeDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, func(s *server) {
 		s.crits.bin = os.Args[0]
-		if idle != 0 {
-			s.crits.idle = idle
+		if tune != nil {
+			tune(s.crits)
 		}
 	})
 	b.world.Add(fakeherdr.Pane{ID: "p9", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Cwd: filepath.Join(repo, "sub"), Pid: defaultAgent(t)})
@@ -252,7 +258,7 @@ func openCrit(t *testing.T, b *testBridge) (path, ck string) {
 func critViews(b *testBridge) []CritReviewView { return b.srv.crits.views() }
 
 func TestCritReview(t *testing.T) {
-	b, dir, repo := critBridge(t, 0)
+	b, dir, repo := critBridge(t, nil)
 	if code, _, _ := b.do(t, "POST", "/api/crit", "", []byte(`{"paneId":"p9"}`)); code != 401 {
 		t.Errorf("without the token: %d", code)
 	}
@@ -347,7 +353,7 @@ func TestCritReview(t *testing.T) {
 
 // Stop (and an idle stop, the bridge's) hands nothing over: the user didn't finish it.
 func TestCritStopHandsNothingOver(t *testing.T) {
-	b, dir, _ := critBridge(t, 0)
+	b, dir, _ := critBridge(t, nil)
 	path, _ := openCrit(t, b)
 	id := strings.Trim(strings.TrimPrefix(path, "/crit/"), "/")
 	if code, _, _ := b.do(t, "DELETE", "/api/crit/"+id, "", nil); code != 401 {
@@ -371,7 +377,7 @@ func TestCritStopHandsNothingOver(t *testing.T) {
 
 // A review whose agent can't take it (gone by Finish Review) stays for the app, across a restart, until dismissed.
 func TestCritNoOneTakesIt(t *testing.T) {
-	b, dir, _ := critBridge(t, 0)
+	b, dir, _ := critBridge(t, nil)
 	path, ck := openCrit(t, b)
 	b.world.Remove("p9")
 	b.fake.Emit("pane.closed", map[string]any{"pane_id": "p9"})
@@ -442,13 +448,23 @@ func TestCritDeliverPR(t *testing.T) {
 // One review per checkout: another agent's in it, or another item's of its PR, is refused rather than given the
 // running one (whose comments would go to the other).
 func TestCritOneReviewPerCheckout(t *testing.T) {
-	b, _, repo := critBridge(t, 0)
+	b, _, repo := critBridge(t, nil)
 	b.world.Add(fakeherdr.Pane{ID: "p10", Tab: "t10", Workspace: "w1", Agent: "claude", Status: "idle", Cwd: repo, Pid: defaultAgent(t)})
 	b.fake.Emit("pane.created", map[string]any{"pane_id": "p10"})
 	waitUntil(t, 5*time.Second, "p10 is in the state", func() bool { return b.srv.client.State().Pane("p10") != nil })
 	openCrit(t, b)
 	if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"paneId":"p10"}`)); code != 409 || !strings.Contains(out, "review_open") {
 		t.Errorf("another agent's in the same checkout: %d %s", code, out)
+	}
+	// its agent gone (no menu left to stop it from): it gives way
+	b.world.Remove("p9")
+	b.fake.Emit("pane.closed", map[string]any{"pane_id": "p9"})
+	waitUntil(t, 5*time.Second, "p9 is gone", func() bool { return b.srv.client.State().Pane("p9") == nil })
+	if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"paneId":"p10"}`)); code != 200 {
+		t.Errorf("with the first one's agent gone: %d %s", code, out)
+	}
+	if v := critViews(b); len(v) != 1 || v[0].PaneID == nil || *v[0].PaneID != "p10" {
+		t.Errorf("the State's reviews: %+v", v)
 	}
 }
 
@@ -485,7 +501,7 @@ func TestCritMessage(t *testing.T) {
 // A start answers once crit's review is ready (its /api/session no longer 503: a PR's fetch), so the page opens on it.
 func TestCritWaitsForItsReview(t *testing.T) {
 	t.Setenv("FAKE_CRIT_SLOW", "1")
-	b, _, _ := critBridge(t, 0)
+	b, _, _ := critBridge(t, nil)
 	began := time.Now()
 	path, ck := openCrit(t, b)
 	if took := time.Since(began); took < 600*time.Millisecond {
@@ -499,7 +515,7 @@ func TestCritWaitsForItsReview(t *testing.T) {
 // A review no page looks at is stopped after critIdle; one with a request in flight (its page's event stream) isn't.
 func TestCritIdle(t *testing.T) {
 	idle := 200 * time.Millisecond
-	b, _, _ := critBridge(t, idle)
+	b, _, _ := critBridge(t, func(c *critReviews) { c.idle = idle })
 	path, ck := openCrit(t, b)
 	req, _ := http.NewRequest("GET", b.http.URL+path+"api/events", nil)
 	req.AddCookie(&http.Cookie{Name: critCookie, Value: ck})
@@ -522,7 +538,7 @@ func TestCritIdle(t *testing.T) {
 
 // The bridge's stop ends its reviews.
 func TestCritStopAll(t *testing.T) {
-	b, _, _ := critBridge(t, 0)
+	b, _, _ := critBridge(t, nil)
 	openCrit(t, b)
 	b.srv.crits.mu.Lock()
 	var rv *critReview
@@ -539,7 +555,7 @@ func TestCritStopAll(t *testing.T) {
 }
 
 func TestCritRefusals(t *testing.T) {
-	b, dir, _ := critBridge(t, 0)
+	b, dir, _ := critBridge(t, nil)
 	b.world.Add(fakeherdr.Pane{ID: "p8", Tab: "t8", Workspace: "w1", Agent: "claude", Status: "idle", Cwd: t.TempDir(), Pid: os.Getpid()})
 	b.fake.Emit("pane.created", map[string]any{"pane_id": "p8"})
 	waitUntil(t, 5*time.Second, "p8 is in the state", func() bool { return b.srv.client.State().Pane("p8") != nil })
@@ -615,5 +631,24 @@ func TestCheckoutsOf(t *testing.T) {
 	st := &State{Workspaces: []*WorkspaceNode{ws(c, true), ws(a, false), ws(b2, false), ws(a, false), {}}}
 	if got := checkoutsOf(st, "o", "r"); !slices.Equal(got, []string{a, c}) {
 		t.Errorf("got %v, want %v", got, []string{a, c})
+	}
+}
+
+// A start that fails after crit's start line (its review never ready: the deadline's SIGTERM, on which a crit may end
+// with 0) hands nothing over: the user never had the review.
+func TestCritFailedStartHandsNothingOver(t *testing.T) {
+	t.Setenv("FAKE_CRIT_NEVER_READY", "1")
+	t.Setenv("FAKE_CRIT_TERM_EXIT0", "1")
+	b, _, _ := critBridge(t, func(c *critReviews) { c.startTimeout = 500 * time.Millisecond })
+	if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"paneId":"p9"}`)); code != 502 || !strings.Contains(out, "didn't start within") {
+		t.Fatalf("POST: %d %s", code, out)
+	}
+	waitUntil(t, 5*time.Second, "its crit has ended", func() bool { b.srv.crits.mu.Lock(); defer b.srv.crits.mu.Unlock(); return len(b.srv.crits.byID) == 0 })
+	time.Sleep(300 * time.Millisecond)
+	if p := b.world.Prompts(); len(p) != 0 {
+		t.Errorf("told: %v", p)
+	}
+	if v := critViews(b); len(v) != 0 {
+		t.Errorf("kept: %+v", v)
 	}
 }

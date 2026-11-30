@@ -68,7 +68,7 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
 - While it runs, the agent's row (the to-do item) says **review open**, and its menu has **Open review** (the same
   review, in a new tab) and **Stop review** (it ends; nothing is sent). The bridge also stops a review no page has
   looked at for 15 minutes, and all of them when it stops. A checkout has one review at a time: another agent's in it
-  (or another item's of its PR) is refused until that one is stopped.
+  (or another item's of its PR) is refused until that one is stopped; one whose agent or to-do item is gone gives way.
 - **Finish Review** sends your comments, each with its file and lines, as a message to the agent the review was started
   on; a PR's go to the worker its to-do item names while that one runs, else to the Home while it runs; only ever to an
   agent of the review's Claude account. Nothing is posted to GitHub. If no one can take them (the agent has gone, the
