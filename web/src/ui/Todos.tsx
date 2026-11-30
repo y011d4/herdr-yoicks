@@ -25,7 +25,7 @@ import { findPane, store } from '../store.ts';
 import { hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../todos.ts';
 import { todoQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
-import { canReviewPR, openReview } from './Review.tsx';
+import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
 import { AgentRow, agentCards, cardDir, cardTitle, orchestratorLabel, MoreMark, ROW_CLASS, ROW_ITEM, ROW_TARGET, useRowMenu } from './Dashboard.tsx';
 
 /** The time, again at each minute's start: an item due later comes up when its time comes and a usage limit's
@@ -181,9 +181,12 @@ const SNOOZE_ICON = (
   </svg>
 );
 
+const REVIEW_ICON = <span className="w-4 text-center" aria-hidden="true">±</span>;
+
 // An item is one target, as an agent row is (Dashboard.tsx's useRowMenu, ROW_TARGET, ROW_CLASS, MoreMark): a tap or a click on
 // it (not on its worker or its link, which are theirs), or Enter/Space on it, opens its menu under it: Mark done and Dismiss, then
-// Snooze…, then for a GitHub PR where the PC has crit Review diff (ui/Review.tsx), then on a running Home Ask the orchestrator
+// Snooze…, then for a GitHub PR where the PC has crit Review diff (ui/Review.tsx; while its review runs, ReviewMark on the
+// item and Open review and Stop review), then on a running Home Ask the orchestrator
 // (off while its question is open), a divider between each; the arrow keys move in it, Escape closes it (just
 // it: NeedsButton leaves an Escape from inside a menu to the menu). The menu stays in the item's DOM, so the Needs you popover
 // stays open over a Mark done. ⋮ at its right says it has one. Ask's quote focuses the composer: the menu then doesn't put the
@@ -194,6 +197,7 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
   const [menu, leave] = useRowMenu();
   const [snoozing, setSnoozing] = useState(false);
   const link = item.url ? linkLabel(item.url) : null;
+  const review = item.url ? runningReview(store.appState, { home, url: item.url }) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;
   // done, or dismissed: off the list undone, and its orchestrator told so (no next step follows)
   const remove = async (dismiss: boolean): Promise<void> => {
@@ -220,6 +224,7 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
                 {item.agent && <Anchor component="button" fz={12} data-agent={item.agent} onClick={(e) => { own(e); openAgentNamed(item.agent!); }}>{item.agent}</Anchor>}
                 {link && <Anchor href={item.url!} target="_blank" rel="noopener noreferrer" fz={12} className="wrap-anywhere" data-link={link} onClick={own}>{`${link} ↗`}</Anchor>}
                 {due && <Text span fz={12} fw={due.past ? 600 : undefined} c={due.past ? 'blocked' : 'dimmed'} data-due={due.past ? 'past' : 'later'}>{due.past ? `due ${due.text}` : due.text}</Text>}
+                {review && <ReviewMark />}
               </Group>
             )}
           </div>
@@ -239,12 +244,21 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
           Snooze…
           <Text fz={12} c="dimmed">Remind me later</Text>
         </Menu.Item>
-        {canReviewPR(store.appState, item.url) && (<>
+        {review ? (<>
           <Menu.Divider />
-          <Menu.Item {...ROW_ITEM} leftSection={<span className="w-4 text-center" aria-hidden="true">±</span>} data-action="todo-review"
-            onClick={() => openReview({ home, url: item.url! })}>
+          <Menu.Item {...ROW_ITEM} leftSection={REVIEW_ICON} data-action="todo-review-open" onClick={() => { void openReview({ home, url: item.url! }); }}>
+            Open review
+            <Text fz={12} c="dimmed">The PR in crit, in a tab</Text>
+          </Menu.Item>
+          <Menu.Item {...ROW_ITEM} leftSection={<span className="w-4" />} data-action="todo-review-stop" onClick={() => { void stopReview(review.id); }}>
+            Stop review
+            <Text fz={12} c="dimmed">Ends it; nothing is sent</Text>
+          </Menu.Item>
+        </>) : canReviewPR(store.appState, item.url) && (<>
+          <Menu.Divider />
+          <Menu.Item {...ROW_ITEM} leftSection={REVIEW_ICON} data-action="todo-review" onClick={() => { void openReview({ home, url: item.url! }); }}>
             Review diff
-            <Text fz={12} c="dimmed">The PR in crit, on the PC</Text>
+            <Text fz={12} c="dimmed">The PR in crit, in a tab</Text>
           </Menu.Item>
         </>)}
         {ask && (<>

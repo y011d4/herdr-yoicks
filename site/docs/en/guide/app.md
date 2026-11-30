@@ -17,7 +17,7 @@ Agents are started by the orchestrators, not by hand. Each Home lists its own Cl
 - **An open pane's ⋮** renames, clears (fresh session) or stops its agent, and on a PC has **Open in herdr** (a running
   orchestrator's Home has a **⋮** of its own: [The Home](./home#menu)).
 - **On a PC** a click on an agent's name elsewhere (a notice, a chip) opens it in herdr.
-- Where the PC has [crit](#crit), an agent in a git checkout has **Review diff** in its row's menu and its **⋮**.
+- Where the PC has [crit](#crit), an agent in a git checkout has **Review diff** in its row's menu and its **⋮**, and while its review runs **Open review** and **Stop review**.
 
 ## Pane view gestures {#pane-view-gestures}
 
@@ -59,16 +59,23 @@ agent said.
 
 When [crit](https://github.com/tomasz-tomczyk/crit) is installed on the PC (`crit` on the bridge's `PATH` when it
 starts), an agent whose workspace is a git checkout has **Review diff** in its row's menu and its ⋮, and a GitHub PR on
-a Home's to-do list has it in its item's menu. It starts crit on the PC and shows crit's own page in the app, through
-the bridge: comment on lines, then **Finish Review**.
+a Home's to-do list has it in its item's menu. It starts crit on the PC and opens crit's own page, through the bridge,
+in a tab of its own, so the app stays as it was: comment on lines, then **Finish Review**.
 
 - An agent's review is `crit --no-open` in its checkout: its uncommitted changes and its branch against its base. A
   PR's is `crit --pr <n>` in a checkout of the PR's repository that is open in a herdr workspace (none open: the app
   says so); crit fetches the PR's commits there with your `gh` and changes nothing in the working tree.
-- Where the review goes: an agent that runs `crit` itself in that checkout, waiting for a review, gets it; otherwise
-  crit's page shows the prompt with the comments, to copy and send to the agent.
-- Asking again while it runs comes back to the same review. Closing the sheet leaves it running: the bridge stops a
-  review no page has looked at for 15 minutes, a finished one at once, and all of them when the bridge stops.
+- While it runs, the agent's row (the to-do item) says **review open**, and its menu has **Open review** (the same
+  review, in a new tab) and **Stop review** (it ends; nothing is sent). The bridge also stops a review no page has
+  looked at for 15 minutes, and all of them when it stops. A checkout has one review at a time: another agent's in it
+  (or another item's of its PR) is refused until that one is stopped; one whose agent or to-do item is gone gives way.
+- **Finish Review** sends your comments, each with its file and lines, as a message to the agent the review was started
+  on; a PR's go to the worker its to-do item names while that one runs, else to the Home while it runs; only ever to an
+  agent of the review's Claude account. Nothing is posted to GitHub. If no one can take them (the agent has gone, the
+  Home is stopped or waiting on a question), they stay on the Home (the first one, for an agent no Home has), under its status bar, to **Copy**, **Show** or **Dismiss**. An agent that runs `crit` itself in
+  that checkout, waiting for a review, gets it from crit instead.
+- A tab can't carry the app's sign-in, and one an installed app opens may be in the browser, with cookies of its own:
+  the link it opens is good once, for two minutes, and trades itself for a cookie of that review's alone.
 - A review runs under the Claude account of the agent (a PR's: of its Home), and is refused in a directory whose
   direnv sets another one.
 - crit's page is only ever reached through the bridge (see [Security model](../reference/security)). crit's sharing

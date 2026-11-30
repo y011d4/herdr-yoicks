@@ -76,7 +76,7 @@ func contractState() ClientState {
 				{ID: "reviews", Last: &ScheduleResult{At: now, OK: false, Text: "its check failed: it exited with 1: gh: not logged in"}}}},
 		{Name: "work", Label: "", Agents: agentsOfAccount(s, accounts, "/home/u/.config/claude/work/projects"), Headless: view("stopped", 0), Todos: []TodoItem{}, Schedules: []ScheduleView{}},
 	}
-	return ClientState{State: s, Orchestrators: views, Purposes: map[string]string{"p3": "レビューの指摘を直す"}, Models: map[string]string{"p1": "claude-opus-5-5"}, Version: "0.1.0", ConfigStale: []string{}}
+	return ClientState{State: s, Orchestrators: views, Purposes: map[string]string{"p3": "レビューの指摘を直す"}, Models: map[string]string{"p1": "claude-opus-5-5"}, Version: "0.1.0", ConfigStale: []string{}, CritReviews: []CritReviewView{}}
 }
 
 // withHeadless is state plus a running headless orchestrator, as clientState fills one in
@@ -100,6 +100,9 @@ func withHeadless(state ClientState) ClientState {
 	state.Orchestrators = append(slices.Clone(state.Orchestrators), v)
 	state.ClaudeCheck = &ClaudeCheck{At: now, Version: "2.1.330", OK: false, Failed: []string{"interrupt", "resume"}}
 	state.ConfigStale = []string{"pr_watch", "orchestrators"}
+	// a review of the pilot's to-do PR running, and an agent's finished that no one could take
+	state.CritReviews = []CritReviewView{{ID: "0a1b2c3d4e5f6071", URL: new("https://github.com/o/r/pull/108"), Home: "pilot"},
+		{ID: "8192a3b4c5d6e7f8", PaneID: new("p3"), Home: "personal", Undelivered: new("My review of the changes in /home/u/repo-wt-feat in crit (yoicks sent it at Finish Review): 1 comment.\n- a.go:4: why?")}}
 	return state
 }
 

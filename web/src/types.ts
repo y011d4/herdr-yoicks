@@ -88,6 +88,20 @@ export interface AppState {
   configStale: string[];
   /** whether crit (a diff review tool) is on the bridge's PATH: agents' and PRs' Review diff (POST /api/crit) */
   crit: boolean;
+  /** the reviews in crit: those running, then those finished that no one could take (ui/Review.tsx) */
+  critReviews: CritReview[];
+}
+
+/** A review in crit: running (undelivered null), or finished with its message for no one to take. */
+export interface CritReview {
+  id: string;
+  /** an agent's review: its pane; a PR's: its url (the other null) */
+  paneId: string | null;
+  url: string | null;
+  /** its Home: the to-do list's for a PR, the Home of the agent's account for an agent ('' for none) */
+  home: string;
+  /** its Finish Review's message, when no one could take it (to copy); null while it runs */
+  undelivered: string | null;
 }
 
 /** GET /api/config: what config.json says (not what the bridge runs on: `restartNeeded` names the keys where the two

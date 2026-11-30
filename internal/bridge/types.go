@@ -408,6 +408,8 @@ type ClientState struct {
 	ConfigStale []string `json:"configStale"`
 	// whether crit (github.com/tomasz-tomczyk/crit) is on the bridge's PATH: an agent's and a PR's Review diff (crit.go)
 	Crit bool `json:"crit"`
+	// the diff reviews in crit: those running, then those finished that no one could take (crit.go); never null
+	CritReviews []CritReviewView `json:"critReviews"`
 }
 
 // ClaudeCheck is the last periodic check of Claude Code's headless mode: what

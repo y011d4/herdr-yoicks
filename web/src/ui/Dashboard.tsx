@@ -15,7 +15,7 @@ import { useWide } from '../theme.ts';
 import { agentQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView } from '../types.ts';
 import { stopAgentFlow } from './Modals.tsx';
-import { canReview, openReview } from './Review.tsx';
+import { canReview, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
 import { StatusBadge } from './Status.tsx';
 
 /** A card's tab: its name (the agent kind if a tab somehow has no label), with a per-tab index for
@@ -107,7 +107,8 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
  *  pane.focus: the PC's herdr switches to it) first, then Show here, its drawer in this app (the PC's terminal may be out of
  *  sight, or another machine's), on a phone Open, the drawer; on a running Home's rows Ask the orchestrator (`ask`: its
  *  quote into the Home's composer, where the focus then stays: `leave`; off while its question is open, `askOff`); Review diff
- *  where crit can (ui/Review.tsx: its checkout in crit, on the PC); and Stop
+ *  where crit can (ui/Review.tsx: its checkout in crit, in a tab of its own), or while it runs (ReviewMark on the row) Open
+ *  review and Stop review; and Stop
  *  agent…, the drawer's (a confirm, then the pane closes: Modals.tsx's stopAgentFlow). */
 export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; ask?: (card: DashboardCard) => void; askOff?: boolean }) {
   const { pane, purpose } = card;
@@ -115,6 +116,7 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
   const rel = relativeTime(pane.agent!.sinceUnixMs);
   const wide = useWide();
   const [menu, leave] = useRowMenu();
+  const review = runningReview(store.appState, { paneId });
   return (
     <Menu {...menu}>
       <Menu.Target>
@@ -124,13 +126,16 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
           // spans (a row holds no <p>), each a line of its own; the purpose wraps, under the row's noWrap
           description={<>{purpose ? <Text span className="card-purpose my-0.5 whitespace-normal text-(--color-text)" fz={13} lh={1.3} lineClamp={2} title={purpose}>{purpose}</Text> : null}
             <span className="flex min-w-0 items-center gap-2"><CardWhere card={card} />
-              <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag></span></>}
+              <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag>{review && <ReviewMark />}</span></>}
           rightSection={<MoreMark />} />
       </Menu.Target>
       <Menu.Dropdown data-agent-more={paneId}>
         {wide && <Menu.Item {...ROW_ITEM} data-action="herdr" onClick={() => focusInHerdr(paneId)}>Open in herdr</Menu.Item>}
         <Menu.Item {...ROW_ITEM} data-action="show" onClick={() => showAgent(paneId)}>{wide ? 'Show here' : 'Open'}</Menu.Item>
-        {canReview(store.appState, paneId) && <Menu.Item {...ROW_ITEM} data-action="review" onClick={() => openReview({ paneId })}>Review diff</Menu.Item>}
+        {review ? (<>
+          <Menu.Item {...ROW_ITEM} data-action="review-open" onClick={() => { void openReview({ paneId }); }}>Open review</Menu.Item>
+          <Menu.Item {...ROW_ITEM} data-action="review-stop" onClick={() => { void stopReview(review.id); }}>Stop review</Menu.Item>
+        </>) : canReview(store.appState, paneId) && <Menu.Item {...ROW_ITEM} data-action="review" onClick={() => { void openReview({ paneId }); }}>Review diff</Menu.Item>}
         {ask && (
           <Menu.Item {...ROW_ITEM} data-action="ask" disabled={askOff} onClick={() => { leave(); ask(card); }}>
             Ask the orchestrator

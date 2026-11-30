@@ -3,20 +3,27 @@ package bridge
 // A diff review in crit (github.com/tomasz-tomczyk/crit), when it is on PATH. `POST /api/crit` starts `crit
 // --no-open` in an agent's checkout ({paneId}: its uncommitted changes and its branch against its base), or `crit
 // --pr <n>` in a checkout of a Home's to-do PR's repo ({home, url}), or gives back the one running for the same, and
-// its page is served under /crit/<id>/ (critProxy).
+// its page is served under /crit/<id>/ (critProxy). The app opens it in a tab of its own; the State's `critReviews`
+// says which run (an agent's row and a to-do item show it, with Open and Stop: `DELETE /api/crit/<id>`).
 //
 // crit is a page on 127.0.0.1 with no auth of its own: it checks that the Host is a loopback one (the proxy sends
 // its own) and that a browser's write is same-origin (it is: the app's). Its page fetches /api/… from the root: a
-// script put first in its <head> (critShim) prefixes those with /crit/<id>. An iframe can't carry the bearer
-// token, so the POST, which needs it, sets a cookie for that path alone (HttpOnly, SameSite=Strict), and the proxy
-// wants it. A review runs under the account of whom it is for (the pane's, the Home's), refused in a dir whose
+// script put first in its <head> (critShim) prefixes those with /crit/<id>. A tab can't carry the bearer token, and
+// one an installed app opens may be in a browser with another cookie jar: so the POST, which needs the token, answers
+// a one-time code (`open`: /crit/<id>/?code=…, two minutes), which the tab's first request trades for a cookie for that
+// path alone (HttpOnly, SameSite=Lax: a tab opened from another app is a cross-site navigation), the code then gone
+// from its address. A review runs under the account of whom it is for (the pane's, the Home's), refused in a dir whose
 // direnv says another, as `agent start` is.
 //
 // It ends at Finish Review (the `crit` process ends; the daemon it started stays for a next round, so the bridge
 // stops it: its /api/shutdown?pid=), or once left alone for critIdle (no request in flight, so an open page, whose
 // event stream is one, keeps it), or with the bridge: a SIGTERM to the `crit` that started a daemon stops that
-// daemon too. One that joined a daemon already running (the agent's own `crit`) never stops it. Never shared:
-// CRIT_SHARE_URL is empty (crit's off switch) and the proxy refuses /api/share* and /api/auth/*.
+// daemon too. One that joined a daemon already running (the agent's own `crit`) never stops it, nor hands its review
+// over (that crit gets it). At Finish Review the user's comments (`crit comments --json`, crit's handoff for agents,
+// read while its daemon still has the session) go as a message to whom it was for (deliverReview): the agent its review
+// was started on; for a PR, the worker its to-do item names, else its Home. One no one could take stays for the app
+// (`undelivered`, to copy; kept in <state>/crit-undelivered.json until dismissed). Never shared: CRIT_SHARE_URL is
+// empty (crit's off switch), the proxy refuses /api/share* and /api/auth/*, and nothing is pushed to GitHub.
 
 import (
 	"bytes"
@@ -26,6 +33,8 @@ import (
 	"crypto/subtle"
 	"encoding/base64"
 	"encoding/hex"
+	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -34,8 +43,10 @@ import (
 	"os"
 	"os/exec"
 	"path"
+	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"sync"
@@ -51,8 +62,10 @@ var (
 	// PR's fetch included)
 	critIdle         = 15 * time.Minute
 	critStartTimeout = 60 * time.Second
-	// crit's first line on stderr: the daemon it started (with its pid) or joined, and where it listens
-	critStartRe = regexp.MustCompile(`(Started|Connected to) crit daemon at https?://[^\s/]+:(\d+)\b[^\n]*?(?:PID (\d+))?\)`)
+	// how long a tab has to trade its code for the cookie
+	critCodeTTL = 2 * time.Minute
+	// crit's first line on stderr: the daemon it started (with its pid) or joined, where it listens, and its session
+	critStartRe = regexp.MustCompile(`(Started|Connected to) crit daemon at https?://[^\s/]+:(\d+) \(session ([0-9A-Za-z_-]+)(?:, PID (\d+))?\)`)
 	// a remote's owner/repo, whatever its host (an ssh alias of github.com too)
 	remoteRepoRe = regexp.MustCompile(`[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$`)
 )
@@ -86,32 +99,164 @@ func critPagePolicy(page []byte) string {
 		"worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 }
 
+// critJob is what a review is of and for: crit's dir and args, the account it runs under, and whom its comments go to
+// (the agent's pane; else, a PR's, the worker its to-do item names and its Home). home is also where the app shows a
+// review no one could take.
+type critJob struct {
+	dir, account              string
+	args                      []string
+	paneID, home, url, worker string
+	of                        string // what the message says it reviewed
+}
+
 // critReview is one running review.
 type critReview struct {
-	id, secret, key, dir string
-	ready                chan struct{} // closed once it listens (port) or failed to (err)
-	err                  error
-	port, daemonPid      int // daemonPid: the daemon this crit started (0: it joined one)
-	cmd                  *exec.Cmd
-	busy                 atomic.Int32 // requests in flight
-	last                 atomic.Int64 // when the last one ended (ms)
-	proxy                *httputil.ReverseProxy
-	done                 chan struct{} // closed once its crit has ended
+	critJob
+	id, secret, key string
+	ready           chan struct{} // closed once it listens (port) or failed to (err)
+	err             error
+	port, daemonPid int    // daemonPid: the daemon this crit started (0: it joined one)
+	session         string // crit's session, its comments' (crit comments --session)
+	cmd             *exec.Cmd
+	stderr          *critStderr
+	busy            atomic.Int32 // requests in flight
+	last            atomic.Int64 // when the last one ended (ms)
+	stopping        atomic.Bool  // stopped by the bridge (Stop, idle, its own stop): no Finish Review to hand over
+	proxy           *httputil.ReverseProxy
+	done            chan struct{} // closed once its crit has ended
+	codesMu         sync.Mutex
+	codes           map[string]int64 // one-time codes for a tab (code → until, ms)
+}
+
+// critUndelivered is a finished review no one could take: for the app to show (and copy) until dismissed.
+type critUndelivered struct {
+	ID     string `json:"id"`
+	PaneID string `json:"paneId"`
+	Home   string `json:"home"`
+	URL    string `json:"url"`
+	Text   string `json:"text"`
 }
 
 // critReviews is the bridge's running reviews.
 type critReviews struct {
-	bin  string        // crit's path ("": not installed)
-	idle time.Duration // critIdle (tests shorten it)
-	mu   sync.Mutex
-	byID map[string]*critReview
+	bin          string        // crit's path ("": not installed)
+	idle         time.Duration // critIdle (tests shorten it)
+	startTimeout time.Duration // critStartTimeout (tests shorten it)
+	mu           sync.Mutex
+	byID         map[string]*critReview
 	// by what it reviews (dir, args)
-	byKey map[string]*critReview
+	byKey       map[string]*critReview
+	undelivered []critUndelivered
+	file        string // where undelivered is kept ("": nowhere)
+	// a finished review's message to whom it was for (false: no one took it), and a change to what the State says
+	deliver  func(rv *critReview, text string) bool
+	onChange func()
 }
 
-func newCritReviews() *critReviews {
+func newCritReviews(stateDir string) *critReviews {
 	bin, _ := exec.LookPath("crit")
-	return &critReviews{bin: bin, idle: critIdle, byID: map[string]*critReview{}, byKey: map[string]*critReview{}}
+	c := &critReviews{bin: bin, idle: critIdle, startTimeout: critStartTimeout, byID: map[string]*critReview{}, byKey: map[string]*critReview{}, onChange: func() {}}
+	if stateDir != "" {
+		c.file = filepath.Join(stateDir, "crit-undelivered.json")
+		if b, err := os.ReadFile(c.file); err == nil {
+			json.Unmarshal(b, &c.undelivered)
+		}
+	}
+	return c
+}
+
+// saveUndelivered writes what no one took; c.mu held.
+func (c *critReviews) saveUndelivered() {
+	if c.file == "" {
+		return
+	}
+	b, _ := json.Marshal(c.undelivered)
+	if err := writeFile0600(c.file, b); err != nil {
+		logf("[crit] could not save the reviews no one took: %s", err)
+	}
+}
+
+// CritReviewView is a review as the State has it: one running, or one finished that no one took.
+type CritReviewView struct {
+	ID string `json:"id"`
+	// an agent's review: its pane; a PR's: its url (the other null)
+	PaneID *string `json:"paneId"`
+	URL    *string `json:"url"`
+	// its Home: the to-do list's for a PR, the Home of the agent's account for an agent, else the first one (where the app
+	// shows it when no one takes it)
+	Home string `json:"home"`
+	// its Finish Review's message, when no one could take it; null while it runs
+	Undelivered *string `json:"undelivered"`
+}
+
+// homeNames is the configured Homes' names, in order.
+func homeNames(defs []OrchestratorDef) []string {
+	var names []string
+	for _, d := range defs {
+		names = append(names, d.Name)
+	}
+	return names
+}
+
+// views is every review the State shows: those running (open), then those no one took. With the Homes configured (homes),
+// one of no Home of them (an agent no Home's account has, a Home since taken out) is the first one's, so it shows somewhere.
+func (c *critReviews) views(homes ...string) []CritReviewView {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	out := []CritReviewView{}
+	opt := func(s string) *string {
+		if s == "" {
+			return nil
+		}
+		return &s
+	}
+	for _, rv := range c.byID {
+		select {
+		case <-rv.ready:
+			if rv.err == nil {
+				out = append(out, CritReviewView{ID: rv.id, PaneID: opt(rv.paneID), URL: opt(rv.url), Home: rv.home})
+			}
+		default:
+		}
+	}
+	slices.SortFunc(out, func(a, b CritReviewView) int { return strings.Compare(a.ID, b.ID) })
+	for _, u := range c.undelivered {
+		out = append(out, CritReviewView{ID: u.ID, PaneID: opt(u.PaneID), URL: opt(u.URL), Home: u.Home, Undelivered: &u.Text})
+	}
+	for i := range out {
+		if len(homes) > 0 && !slices.Contains(homes, out[i].Home) {
+			out[i].Home = homes[0]
+		}
+	}
+	return out
+}
+
+// code is a new one-time code that trades for rv's cookie (critProxy).
+func (rv *critReview) code() string {
+	rv.codesMu.Lock()
+	defer rv.codesMu.Unlock()
+	now := nowMs()
+	for k, until := range rv.codes {
+		if until < now {
+			delete(rv.codes, k)
+		}
+	}
+	code := randomHex(16)
+	rv.codes[code] = now + critCodeTTL.Milliseconds()
+	return code
+}
+
+// useCode is whether code is one of rv's, unused and in time; it is used up.
+func (rv *critReview) useCode(code string) bool {
+	rv.codesMu.Lock()
+	defer rv.codesMu.Unlock()
+	for k, until := range rv.codes {
+		if subtle.ConstantTimeCompare([]byte(k), []byte(code)) == 1 {
+			delete(rv.codes, k)
+			return until >= nowMs()
+		}
+	}
+	return false
 }
 
 func randomHex(n int) string {
@@ -151,7 +296,7 @@ func (e *critStderr) Write(p []byte) (int, error) {
 	e.buf = append(e.buf, p...)
 	if !e.sent {
 		if m := critStartRe.FindSubmatch(e.buf); m != nil {
-			e.found <- []string{string(m[1]), string(m[2]), string(m[3])}
+			e.found <- []string{string(m[1]), string(m[2]), string(m[3]), string(m[4])}
 			e.sent = true
 		}
 	}
@@ -169,19 +314,33 @@ func (e *critStderr) lastLine() string {
 	return strings.TrimSpace(lines[len(lines)-1])
 }
 
-// open is the review of dir with crit's args: the one running, else a new one, once it listens.
-func (c *critReviews) open(ctx context.Context, dir, account string, args []string) (*critReview, error) {
-	key := dir + "\x00" + strings.Join(args, "\x00")
+// approved is whether crit said the review was approved (its stderr's `approved: true` at Finish Review).
+func (e *critStderr) approved() bool {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	return bytes.Contains(e.buf, []byte("approved: true"))
+}
+
+// open is the review of j's dir with its args: the one running, else a new one, once it listens.
+func (c *critReviews) open(ctx context.Context, j critJob) (*critReview, error) {
+	key := j.dir + "\x00" + strings.Join(j.args, "\x00")
 	c.mu.Lock()
 	rv := c.byKey[key]
+	if rv != nil && (rv.paneID != j.paneID || rv.home != j.home || rv.url != j.url) {
+		// one review per checkout (a second crit there would only join it): another agent's or item's is not this one's,
+		// whose comments would go to the other
+		c.mu.Unlock()
+		return rv, errReviewBusy
+	}
 	starting := rv == nil
 	if starting {
-		rv = &critReview{id: randomHex(8), secret: randomHex(16), key: key, dir: dir, ready: make(chan struct{}), done: make(chan struct{})}
+		rv = &critReview{critJob: j, id: randomHex(8), secret: randomHex(16), key: key, ready: make(chan struct{}), done: make(chan struct{}),
+			codes: map[string]int64{}}
 		c.byKey[key], c.byID[rv.id] = rv, rv
 	}
 	c.mu.Unlock()
 	if starting {
-		c.start(rv, account, args)
+		c.start(rv)
 	}
 	select {
 	case <-rv.ready:
@@ -192,12 +351,14 @@ func (c *critReviews) open(ctx context.Context, dir, account string, args []stri
 }
 
 // start runs crit for rv and closes rv.ready once it listens, or failed to.
-func (c *critReviews) start(rv *critReview, account string, args []string) {
+func (c *critReviews) start(rv *critReview) {
 	stderr := &critStderr{found: make(chan []string, 1)}
-	cmd := exec.Command(c.bin, args...)
-	cmd.Dir, cmd.Env = rv.dir, critEnv(account)
-	cmd.Stdout = io.Discard // the review as crit gives it to an agent: its comments, never logged
+	cmd := exec.Command(c.bin, rv.args...)
+	cmd.Dir, cmd.Env = rv.dir, critEnv(rv.account)
+	// its Finish Review prompt (a template a user may have changed): the comments are read as JSON instead (ended)
+	cmd.Stdout = io.Discard
 	cmd.Stderr = stderr
+	rv.stderr = stderr
 	cmd.WaitDelay = time.Second
 	// ponytail: Pdeathsig is SIGKILL, so a bridge that dies leaves a daemon crit started (in its own session) running on
 	// loopback until `crit stop`; a stop or restart of the bridge goes through stopAll
@@ -232,11 +393,12 @@ func (c *critReviews) start(rv *critReview, account string, args []string) {
 		fail(fmt.Errorf("crit could not start: %w", err))
 		return
 	}
-	deadline := time.After(critStartTimeout)
+	deadline := time.After(c.startTimeout)
 	where := func(m []string) {
 		rv.port, _ = strconv.Atoi(m[1])
+		rv.session = m[2]
 		if m[0] == "Started" {
-			rv.daemonPid, _ = strconv.Atoi(m[2])
+			rv.daemonPid, _ = strconv.Atoi(m[3])
 		}
 	}
 	select {
@@ -252,7 +414,7 @@ func (c *critReviews) start(rv *critReview, account string, args []string) {
 		return
 	case <-deadline:
 		syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-		fail(fmt.Errorf("crit didn't start within %s", critStartTimeout))
+		fail(fmt.Errorf("crit didn't start within %s", c.startTimeout))
 		return
 	}
 	target := &url.URL{Scheme: "http", Host: "127.0.0.1:" + strconv.Itoa(rv.port)}
@@ -266,7 +428,7 @@ func (c *critReviews) start(rv *critReview, account string, args []string) {
 			return
 		case <-deadline:
 			syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
-			fail(fmt.Errorf("crit didn't start within %s", critStartTimeout))
+			fail(fmt.Errorf("crit didn't start within %s", c.startTimeout))
 			return
 		case <-time.After(100 * time.Millisecond):
 			if resp, err := probe.Get(target.String() + "/api/session"); err == nil {
@@ -332,6 +494,7 @@ func (c *critReviews) start(rv *critReview, account string, args []string) {
 	rv.last.Store(nowMs())
 	close(rv.ready)
 	logf("[crit] review %s started in %s", rv.id, rv.dir)
+	c.onChange()
 	go c.watchIdle(rv)
 }
 
@@ -353,11 +516,13 @@ func (c *critReviews) watchIdle(rv *critReview) {
 	}
 }
 
-// stop ends rv's crit (SIGTERM: it stops a daemon it started), killed if it is still there 2 s on.
+// stop ends rv's crit (SIGTERM: it stops a daemon it started), killed if it is still there 2 s on. Nothing is handed
+// over: the user didn't finish it (what was written stays in crit's review, for its next opening).
 func (rv *critReview) stop() {
 	if rv.cmd == nil || rv.cmd.Process == nil {
 		return
 	}
+	rv.stopping.Store(true)
 	syscall.Kill(-rv.cmd.Process.Pid, syscall.SIGTERM)
 	go func() {
 		select {
@@ -376,6 +541,12 @@ func (c *critReviews) ended(rv *critReview) {
 		delete(c.byID, rv.id)
 	}
 	c.mu.Unlock()
+	// Finish Review: crit's own end (0) of a review it runs the daemon of (a joined one's crit gets the review itself),
+	// read while that daemon still has the session
+	text := ""
+	if rv.err == nil && rv.daemonPid != 0 && rv.port != 0 && !rv.stopping.Load() && rv.cmd.ProcessState != nil && rv.cmd.ProcessState.Success() {
+		text = c.finished(rv)
+	}
 	if rv.daemonPid != 0 && rv.port != 0 {
 		// as `crit stop` asks it: no Origin, and the pid it must be (a port since taken by another is left alone)
 		cl := &http.Client{Timeout: 2 * time.Second}
@@ -387,6 +558,131 @@ func (c *critReviews) ended(rv *critReview) {
 	if rv.port != 0 {
 		logf("[crit] review %s ended", rv.id)
 	}
+	if text != "" {
+		c.handOver(rv, text)
+	}
+	c.onChange()
+}
+
+// errReviewBusy: the checkout is in review already, for another agent or to-do item.
+var errReviewBusy = errors.New("this checkout is in review already, for another agent or to-do item: stop that review first (its menu's Stop review)")
+
+// critComment is one of a finished review's comments, as `crit comments --json` gives them (review-level first).
+type critComment struct {
+	Scope string `json:"scope"` // review, file or line
+	Path  string `json:"path"`
+	Start int    `json:"start_line"`
+	End   int    `json:"end_line"`
+	Body  string `json:"body"`
+}
+
+// finished is the message of rv's Finish Review: the user's comments (`crit comments --json`: crit's handoff for an
+// agent, without its instructions, which name crit's next round), each where it is.
+func (c *critReviews) finished(rv *critReview) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, c.bin, "comments", "--json", "--session", rv.session)
+	cmd.Dir, cmd.Env = rv.dir, critEnv(rv.account)
+	out := &cappedBuffer{max: 4 << 20}
+	cmd.Stdout = out
+	var comments []critComment
+	if err := cmd.Run(); err != nil || json.Unmarshal([]byte(out.String()), &comments) != nil {
+		// the review is crit's still (its review file): say there is one
+		return critHead(rv.of) + ": its comments couldn't be read here; `crit comments` in " + rv.dir + " has them."
+	}
+	return critMessage(rv.of, rv.stderr.approved(), comments)
+}
+
+// critHead is a finished review's message's first words: whose review it is, of what, and that yoicks sent it.
+func critHead(of string) string {
+	return "My review of " + of + " in crit (yoicks sent it at Finish Review)"
+}
+
+// critMessage is a finished review as its message: what was reviewed, then each comment by its file and lines.
+func critMessage(of string, approved bool, comments []critComment) string {
+	var b strings.Builder
+	switch {
+	case len(comments) == 0 && approved:
+		return critHead(of) + ": approved, no comments."
+	case len(comments) == 0:
+		return critHead(of) + ": no open comments."
+	case len(comments) == 1:
+		b.WriteString(critHead(of) + ": 1 comment.")
+	default:
+		fmt.Fprintf(&b, "%s: %d comments.", critHead(of), len(comments))
+	}
+	for _, cm := range comments {
+		where := "(overall)"
+		switch {
+		case cm.Path != "" && cm.Start > 0 && cm.End > cm.Start:
+			where = fmt.Sprintf("%s:%d-%d", cm.Path, cm.Start, cm.End)
+		case cm.Path != "" && cm.Start > 0:
+			where = fmt.Sprintf("%s:%d", cm.Path, cm.Start)
+		case cm.Path != "":
+			where = cm.Path
+		}
+		body := strings.ReplaceAll(strings.TrimSpace(cm.Body), "\n", "\n  ")
+		b.WriteString("\n- " + where + ": " + body)
+	}
+	return b.String()
+}
+
+// handOver gives a finished review's message to whom it was for, else keeps it for the app.
+func (c *critReviews) handOver(rv *critReview, text string) {
+	if c.deliver != nil && c.deliver(rv, text) {
+		logf("[crit] review %s: its comments were sent", rv.id)
+		return
+	}
+	logf("[crit] review %s: no one could take its comments; the app shows them", rv.id)
+	c.mu.Lock()
+	c.undelivered = append(c.undelivered, critUndelivered{ID: rv.id, PaneID: rv.paneID, Home: rv.home, URL: rv.url, Text: text})
+	c.saveUndelivered()
+	c.mu.Unlock()
+}
+
+// dismiss ends the review id: Stop on one running, Dismiss on one no one took; false when there is none.
+func (c *critReviews) dismiss(id string) bool {
+	c.mu.Lock()
+	rv := c.byID[id]
+	i := slices.IndexFunc(c.undelivered, func(u critUndelivered) bool { return u.ID == id })
+	if i >= 0 {
+		c.undelivered = slices.Delete(c.undelivered, i, i+1)
+		c.saveUndelivered()
+	}
+	c.mu.Unlock()
+	if rv != nil {
+		rv.stop()
+	}
+	if i >= 0 {
+		c.onChange()
+	}
+	return rv != nil || i >= 0
+}
+
+// deliverReview gives a finished review's message to whom it was for: the agent it was started on (herdr's
+// agent.prompt, which refuses an agent at a dialog rather than press Enter into it); for a PR, the worker its to-do
+// item names, else its Home while it runs (as the user's message; not with a question open). False: no one took it.
+func (s *server) deliverReview(rv *critReview, text string) bool {
+	// only to an agent of the review's account (the pane may run another's by now; a name may be another's worker)
+	prompt := func(target string) bool {
+		pane, err := ownAgentPane(s.rpc, target, rv.account)
+		if err == nil {
+			_, err = s.rpc("agent.prompt", map[string]any{"target": pane, "text": text})
+		}
+		return err == nil
+	}
+	if rv.paneID != "" {
+		return prompt(rv.paneID)
+	}
+	if rv.worker != "" && prompt(rv.worker) { // herdr's target: the agent's name
+		return true
+	}
+	if h := s.headless[rv.home]; h != nil {
+		if _, running := h.view(); running {
+			return h.Send(text, nil, nil, "") == nil
+		}
+	}
+	return false
 }
 
 // stopAll stops every review; the wait (≤ 2.5 s) is the func it returns.
@@ -414,7 +710,8 @@ func (c *critReviews) stopAll() (wait func()) {
 
 // ── routes ───────────────────────────────────────────────────────────────────
 
-// critRoute is POST /api/crit: {paneId} or {home, url}; answers {path} with the cookie its page needs.
+// critRoute is POST /api/crit: {paneId} or {home, url}; answers {id, open}: open is the review's page with a one-time
+// code, for a tab of its own (critProxy trades it for the cookie).
 func (s *server) critRoute(w http.ResponseWriter, r *http.Request) {
 	if s.crits.bin == "" {
 		jsonError(w, http.StatusNotFound, "crit_missing", "crit isn't installed on this PC (github.com/tomasz-tomczyk/crit)")
@@ -424,77 +721,135 @@ func (s *server) critRoute(w http.ResponseWriter, r *http.Request) {
 	if body == nil {
 		return
 	}
-	dir, account, args, status, code, msg := s.critTarget(body)
+	j, status, code, msg := s.critTarget(body)
 	if status != 0 {
 		jsonError(w, status, code, msg)
 		return
 	}
-	ctx, cancel := context.WithTimeout(r.Context(), critStartTimeout+5*time.Second)
+	ctx, cancel := context.WithTimeout(r.Context(), s.crits.startTimeout+5*time.Second)
 	defer cancel()
-	rv, err := s.crits.open(ctx, dir, account, args)
+	rv, err := s.crits.open(ctx, j)
+	if err == errReviewBusy && s.critOrphaned(rv) {
+		// the review holding the checkout is of an agent or item gone (no menu left to stop it from): it gives way
+		logf("[crit] review %s: its agent or to-do item is gone; stopping it for a new one", rv.id)
+		rv.stop()
+		select {
+		case <-rv.done:
+		case <-time.After(3 * time.Second):
+		}
+		rv, err = s.crits.open(ctx, j)
+	}
+	if err == errReviewBusy {
+		jsonError(w, http.StatusConflict, "review_open", err.Error())
+		return
+	}
 	if err != nil {
 		jsonError(w, http.StatusBadGateway, "crit_failed", err.Error())
 		return
 	}
-	http.SetCookie(w, &http.Cookie{Name: critCookie, Value: rv.secret, Path: "/crit/" + rv.id + "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
 	jsonOK(w, okWith(struct {
-		Path string `json:"path"`
-	}{"/crit/" + rv.id + "/"}))
+		ID   string `json:"id"`
+		Open string `json:"open"`
+	}{rv.id, "/crit/" + rv.id + "/?code=" + rv.code()}))
 }
 
-// critTarget is the dir, account and crit args of a review request, or why there is none (status ≠ 0).
-func (s *server) critTarget(body map[string]any) (dir, account string, args []string, status int, code, msg string) {
+// critOrphaned is whether the app has nothing left to stop rv from: its agent's pane has no agent now, or its PR is on its
+// Home's to-do list no more.
+func (s *server) critOrphaned(rv *critReview) bool {
+	select { // only one that has started (a start in flight is its own requester's to see through)
+	case <-rv.ready:
+		if rv.err != nil {
+			return false
+		}
+	default:
+		return false
+	}
+	if rv.paneID != "" {
+		st := s.client.State()
+		p := (*PaneNode)(nil)
+		if st != nil {
+			p = st.Pane(rv.paneID)
+		}
+		return p == nil || p.Agent == nil
+	}
+	return !slices.ContainsFunc(s.todos.Items(rv.home), func(it TodoItem) bool { return it.URL != nil && prURL(*it.URL) == rv.url })
+}
+
+// critDeleteRoute is DELETE /api/crit/<id>: Stop on a review running (nothing is handed over), Dismiss on one no one took.
+func (s *server) critDeleteRoute(w http.ResponseWriter, id string) {
+	if !s.crits.dismiss(id) {
+		jsonError(w, http.StatusNotFound, "not_found", "no review "+id)
+		return
+	}
+	jsonOK(w, okWith(struct{}{}))
+}
+
+// critTarget is what a review request is of and for, or why there is none (status ≠ 0).
+func (s *server) critTarget(body map[string]any) (j critJob, status int, code, msg string) {
 	st := s.client.State()
 	if st == nil {
-		return "", "", nil, http.StatusBadGateway, "unavailable", "herdr not connected"
+		return j, http.StatusBadGateway, "unavailable", "herdr not connected"
 	}
 	if id, ok := body["paneId"].(string); ok {
 		p := st.Pane(id)
 		if p == nil || p.Agent == nil {
-			return "", "", nil, http.StatusNotFound, "not_found", "no agent in pane " + id
+			return j, http.StatusNotFound, "not_found", "no agent in pane " + id
 		}
 		where := p.LaunchCwd
 		if where == nil {
 			where = p.Cwd
 		}
 		if where != nil {
-			dir = gitTop(*where)
+			j.dir = gitTop(*where)
 		}
-		if dir == "" {
-			return "", "", nil, http.StatusBadRequest, "not_a_repo", "the agent isn't in a git checkout"
+		if j.dir == "" {
+			return j, http.StatusBadRequest, "not_a_repo", "the agent isn't in a git checkout"
 		}
-		account, _ = paneAccount(s.rpc, id)
-		if account == "" {
-			return "", "", nil, http.StatusForbidden, "account_unknown", "the agent's Claude account can't be read"
+		j.account, _ = paneAccount(s.rpc, id)
+		if j.account == "" {
+			return j, http.StatusForbidden, "account_unknown", "the agent's Claude account can't be read"
 		}
-		if d := dirAccount(dir); d != "" && d != account {
-			return "", "", nil, http.StatusForbidden, "account_mismatch", "its directory belongs to another Claude account"
+		if d := dirAccount(j.dir); d != "" && d != j.account {
+			return j, http.StatusForbidden, "account_mismatch", "its directory belongs to another Claude account"
 		}
-		return dir, account, []string{"--no-open"}, 0, "", ""
+		j.args, j.paneID, j.of = []string{"--no-open"}, id, "the changes in "+j.dir
+		for _, d := range s.cfg.Orchestrators { // the Home of its account: where the app shows it if no one takes it
+			if s.headless[d.Name].account() == j.account {
+				j.home = d.Name
+				break
+			}
+		}
+		return j, 0, "", ""
 	}
 	home, _ := body["home"].(string)
 	link, _ := body["url"].(string)
 	h := s.headless[home]
 	if h == nil {
-		return "", "", nil, http.StatusNotFound, "not_found", "no Home named " + home
+		return j, http.StatusNotFound, "not_found", "no Home named " + home
 	}
 	pr := prURL(link)
 	if pr == "" {
-		return "", "", nil, http.StatusBadRequest, "invalid_params", "paneId, or home and a github.com PR url"
+		return j, http.StatusBadRequest, "invalid_params", "paneId, or home and a github.com PR url"
 	}
 	parts := strings.Split(strings.TrimPrefix(pr, "https://github.com/"), "/") // owner, repo, pull, n
-	account = h.account()
+	j.account, j.home, j.url, j.of = h.account(), home, pr, pr
+	for _, it := range s.todos.Items(home) { // its worker: the one its to-do item names
+		if it.URL != nil && prURL(*it.URL) == pr && it.Agent != nil {
+			j.worker = *it.Agent
+		}
+	}
 	mismatch := false
 	for _, d := range checkoutsOf(st, parts[0], parts[1]) {
-		if a := dirAccount(d); a == "" || a == account {
-			return d, account, []string{"--no-open", "--pr", parts[3]}, 0, "", ""
+		if a := dirAccount(d); a == "" || a == j.account {
+			j.dir, j.args = d, []string{"--no-open", "--pr", parts[3]}
+			return j, 0, "", ""
 		}
 		mismatch = true
 	}
 	if mismatch {
-		return "", "", nil, http.StatusForbidden, "account_mismatch", "the checkouts of " + parts[0] + "/" + parts[1] + " belong to another Claude account"
+		return j, http.StatusForbidden, "account_mismatch", "the checkouts of " + parts[0] + "/" + parts[1] + " belong to another Claude account"
 	}
-	return "", "", nil, http.StatusNotFound, "no_checkout", "no checkout of " + parts[0] + "/" + parts[1] + " is open in herdr"
+	return j, http.StatusNotFound, "no_checkout", "no checkout of " + parts[0] + "/" + parts[1] + " is open in herdr"
 }
 
 // gitTop is the top of the checkout dir is in ("": none).
@@ -541,12 +896,25 @@ func checkoutsOf(st *State, owner, repo string) []string {
 	return append(main, linked...)
 }
 
-// critProxy serves /crit/<id>/…: the review's page, to the cookie its POST set.
+// critProxy serves /crit/<id>/…: the review's page, to its cookie. A tab's first request, /crit/<id>/?code=…, trades
+// the POST's one-time code for that cookie, and goes on to the page without it.
 func (s *server) critProxy(w http.ResponseWriter, r *http.Request, pathname string) {
-	id, _, _ := strings.Cut(strings.TrimPrefix(pathname, "/crit/"), "/")
+	id, rest, _ := strings.Cut(strings.TrimPrefix(pathname, "/crit/"), "/")
 	s.crits.mu.Lock()
 	rv := s.crits.byID[id]
 	s.crits.mu.Unlock()
+	if code := r.URL.Query().Get("code"); code != "" && rest == "" && r.Method == http.MethodGet {
+		if rv == nil || !rv.useCode(code) {
+			http.Error(w, "this link has been used or is too old: open the review again from the app", http.StatusNotFound)
+			return
+		}
+		// Lax, not Strict: the tab an installed app opens may come to it as a navigation from another site
+		http.SetCookie(w, &http.Cookie{Name: critCookie, Value: rv.secret, Path: "/crit/" + id + "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
+		w.Header().Set("Referrer-Policy", "no-referrer")
+		w.Header().Set("Cache-Control", "no-store")
+		http.Redirect(w, r, "/crit/"+id+"/", http.StatusSeeOther)
+		return
+	}
 	ck, err := r.Cookie(critCookie)
 	if rv == nil || err != nil || subtle.ConstantTimeCompare([]byte(ck.Value), []byte(rv.secret)) != 1 {
 		http.Error(w, "no such review (it may have ended: start it again from the app)", http.StatusNotFound)
