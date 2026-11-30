@@ -187,7 +187,7 @@ func critBridge(t *testing.T, tune func(*critReviews)) (b *testBridge, dir, repo
 	}
 	repo, _ = filepath.EvalSymlinks(repo)
 	os.Mkdir(filepath.Join(repo, "sub"), 0o700)
-	b = startBridge(t, Config{Orchestrators: []OrchestratorDef{homeDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, func(s *server) {
+	b = startBridge(t, Config{Orchestrators: []OrchestratorDef{deskDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, func(s *server) {
 		s.crits.bin = os.Args[0]
 		if tune != nil {
 			tune(s.crits)
@@ -425,7 +425,7 @@ func TestCritDeliverPR(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("a pane's Claude account is read from /proc: Linux only")
 	}
-	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{homeDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, nil)
+	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{deskDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, nil)
 	b.world.Add(fakeherdr.Pane{ID: "w1p", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Name: "w1", Pid: defaultAgent(t)})
 	rv := &critReview{critJob: critJob{home: "h1", url: "https://github.com/o/r/pull/7", worker: "w1", account: accountForConfigDir("", "")}}
 	if !b.srv.deliverReview(rv, "my review") {

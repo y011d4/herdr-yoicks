@@ -183,7 +183,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 
 ## 設定とブリッジ {#config}
 
-- `GET /api/config` — Settings と Home の設定のために、`config.json` の内容を返します (Home の環境変数は `env.json` と `config.json` を合わせたもので、[`env.json`](./config#env-json) が優先です): `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
+- `GET /api/config` — Settings と Home の設定のために、`config.json` と Home のディレクトリの内容を返します (Home はそれぞれの `desk.json` と [`env.json`](./config#env-json) のとおりで、`desk_order` の順です): `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
   problem, schedules, repos, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`。値はファイルのもので、動いているブリッジのものではありません。
   `restartNeeded` (State の `configStale`) が、両者の違うキーです。`listen` はブリッジがいま待ち受けているアドレスで、
@@ -199,12 +199,12 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   (絶対パス。先頭の `~` は展開し、同じものは 1 つだけ)。`home` はブリッジのホームディレクトリで、アプリはその下のパスを `~/…` と表示します。
 - `PATCH /api/config` `{"baseRev": "<rev>", "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
   [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}, "repos"?: ["<パス>", …]}], "launchProfiles"?: {"<名前>": ["<argv>", …] | null}}`
-  — `config.json` に保存し (Home の環境変数は `env.json` に保存します。`config.json` に残っている環境変数は、`orchestrators` の保存のときに `env.json` へ移ります)、
+  — `config.json` (Home の並び順は `desk_order`) と各 Home のディレクトリに保存し (その `desk.json` と、環境変数は `env.json` に。`desk.json` に残っている環境変数は、`orchestrators` の保存のときに `env.json` へ移ります)、
   `{"ok": true, "rev": "<新しい rev>", "restartNeeded": [...]}` を返します。
   省いたキーはそのまま残ります。ほかのキーは設定できません (400)。`host`、`port`、`notify_url` です。
   `publicUrl` は http(s) のアドレスで、ユーザー名、`?`、`#` を含められません (`""` は「なし」)。
   `orchestrators` はすべての Home を順番に並べたものです。同じ名前の項目は、ファイルにあるほかの内容
-  (フォームの知らないキー、名前を挙げなかった `env`) を残します。新しい名前は追加され、省いた名前はファイルから外されます (動いている間は 409 `running`。外した Home の[ディレクトリ](./files#home-dirs)は `removed/` に移ります)。
+  (フォームの知らないキー、名前を挙げなかった `env`) をそのファイルに残します。新しい名前にはディレクトリを作り、省いた名前は外します。外した Home の[ディレクトリ](./files#home-dirs)は先に `removed/` に移ります (動いている間は 409 `running`。移せなければ何も書きません)。ブリッジの起動後に外した名前は、再起動するまで戻せません (409 `restart_first`)。ディレクトリが既にあって Home のものでない新しい名前も追加できません (409 `exists`)。
   パスは `""` (未設定) か、`/` か `~/` で始まるものです。
   項目の `env` は、ほかの変数への変更です。値を書けば設定 (置き換え)、`null` なら取り除き、名前を挙げなかった変数はそのままです。
   値は書き込まれるだけで、どの応答にも戻りません。Start が断る変数 (`ANTHROPIC_*`、`CLAUDE_CODE_USE_*`、`AWS_BEARER_TOKEN_BEDROCK`、`HOME`、`XDG_CONFIG_HOME`) と、
@@ -215,8 +215,8 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `null` ならファイルから取り除き (組み込みのものは元に戻ります)、名前を挙げなかったプロファイルはそのままです。
   断るプログラムはありません。argv は 1〜64 個の、それぞれ 1 行の空でない引数で、最初の 1 つは 1 語 (herdr が起動するエージェントの種類。`claude`、`codex`…) です。
   名前は 1 行です (アプリは新しいものに英数字、`.`、`-`、`_` を求めます)。400 `invalid_params` は何が違うかを示します (`orchestrators[1].name: …`)。
-  ファイルがまだ `baseRev` のときだけです (`env.json` も含みます。違えば 409 `conflict`。設定を読み直してください)。シンボリックリンクのファイルと、
-  JSON のオブジェクトでないファイルは書きません (409 `not_editable`)。置き換える前の内容は状態のディレクトリの `backups/config.json/` と `backups/env.json/` に残し (モード 0600)、
+  ファイルがまだ `baseRev` のときだけです (各 Home の `desk.json` と `env.json`、Home が増えたり無くなったりしたことも含みます。違えば 409 `conflict`。設定を読み直してください)。シンボリックリンクのファイルと、
+  JSON のオブジェクトでないファイルは書きません (409 `not_editable`)。`config.json` にまだ `orchestrators` があるときも書きません (ブリッジが起動時に Home のディレクトリへ移します)。置き換える前の内容は状態のディレクトリの `backups/config.json/` と、その Home の `backups/` に残し (モード 0600)、
   ログにはキー (`env` の変数と起動プロファイルは名前も) だけを書き (値は書きません)、変わったキーを herdr が PC に通知します。
   `"schedules": {"home": "<名前>", "list": [ … ]}` は 1 つの Home のスケジュールの全部を順番に並べたもので、それぞれ `GET` の形から `problem` を除いたものです
   (一覧に無いものはファイルから外します。アプリの知らないキーは残します)。ブリッジが動かせないスケジュールは 400 (`schedules.list[0].at: …`)、
@@ -224,5 +224,5 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   保存は次の 1 分から効き、再起動は要りません。ログと PC への通知には、スケジュールの id と、コマンドが変わったものがどれかだけが出ます (コマンドと指示の文は出ません)。
 - `POST /api/bridge/restart` — ブリッジは stop のときと同じように終わり (orchestrator は止まり、あとで再開します)、
   同じプロセスで自分をもう一度起動して `config.json` を読みます。応答が先に返ります。`config.json` が JSON のオブジェクトで
-  なければ 409 `config_unreadable` (ブリッジは既定値で起動してしまいます)。`env.json` がそうでないときも同じです (ブリッジは起動しません)。ファイルが `host` か `port` を変えていれば
+  なければ 409 `config_unreadable` (ブリッジは既定値で起動してしまいます)。ファイルが `host` か `port` を変えていれば
   409 `listen_changed`、バイナリが無くなっていれば 409 `no_binary` です。

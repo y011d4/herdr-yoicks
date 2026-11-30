@@ -2,12 +2,12 @@
 
 orchestrator は、あなたが話しかける Claude Code のエージェントです。
 仕事をほかのエージェントに任せ、結果を報告します。
-[設定](../reference/config)の `orchestrators` に並べておくと、アプリを開いたときにそのうちの 1 つの **Home** が開きます。
+それぞれが自分のディレクトリを持つ Home で ([ファイルとディレクトリ](../reference/files#home-dirs))、アプリ (Settings → **Homes** の **+**) か手で足します。アプリを開くと、そのうちの 1 つの **Home** が開きます。
 
 ## orchestrator のディレクトリ {#its-directory}
 
 
-`orchestrators` の各項目について、プラグインは orchestrator のディレクトリ `~/.local/share/herdr-yoicks/homes/<name>/orchestrator/` (`$XDG_DATA_HOME` があればその下) を持ちます ([Home のディレクトリ](../reference/files#home-dirs)のほかの部分は Yoicks が使います)。
+Home ごとに、プラグインは orchestrator のディレクトリ `~/.local/share/herdr-yoicks/desks/<name>/orchestrator/` (`$XDG_DATA_HOME` があればその下) を持ちます ([Home のディレクトリ](../reference/files#home-dirs)のほかの部分は Yoicks が使います)。
 ブリッジの起動時と、その orchestrator を起動するたびに、次のファイルを書きます:
 
 - `CLAUDE.md` — orchestrator の名前を書き、下の 2 つのファイルを読み込みます。
@@ -76,14 +76,14 @@ orchestrator が見て動かせるのは、自分の Claude アカウントの�
 仕事用と個人用の Home を分けておけます。2 つ目のアカウントの Home を作るには (`work` は例です):
 
 1. そのアカウントに一度ログインします。`CLAUDE_CONFIG_DIR=~/.config/claude/work` で `claude` を起動し、そこでログインします。
-2. Home にそのアカウントを持たせます。`env.json` の `CLAUDE_CONFIG_DIR` です ([Home の環境変数](../reference/config#env-json))。
+2. Home にそのアカウントを持たせます。その `env.json` の `CLAUDE_CONFIG_DIR` です ([Home の環境変数](../reference/config#env-json))。
    アプリ (Settings → **Homes** で、その Home の **Label, account and environment**。新しい Home なら **+**) でも、手でも書けます:
 
    ```json
-   { "work": { "CLAUDE_CONFIG_DIR": "~/.config/claude/work" } }
+   { "CLAUDE_CONFIG_DIR": "~/.config/claude/work" }
    ```
 
-   書かなければ既定のアカウントです。既定のアカウントは `CLAUDE_CONFIG_DIR` が無い状態のことで、`~/.claude` を
+   (`desks/work/env.json` に)。書かなければ既定のアカウントです。既定のアカウントは `CLAUDE_CONFIG_DIR` が無い状態のことで、`~/.claude` を
    設定すると、Claude Code は別のログインのファイルを読みます。新しい Home やアカウントの変更は、ブリッジの再起動で
    反映されます。Settings がそれを知らせ、**Restart the bridge…** があります。
 3. その Home のリポジトリには、上のディレクトリの direnv の `.envrc` で同じアカウントを設定します。たとえば組織の

@@ -321,7 +321,7 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	b.waitStatus(t, "done")
 
 	// it survives a bridge's restart (its session does)
-	if saved := newHeadlessRunner(homeDef(OrchestratorDef{Name: b.name}, stateDir), stateDir, ""); len(saved.deferred) != 1 || saved.deferred[0].ID != p.ID {
+	if saved := newHeadlessRunner(deskDef(OrchestratorDef{Name: b.name}, stateDir), stateDir, ""); len(saved.deferred) != 1 || saved.deferred[0].ID != p.ID {
 		t.Errorf("saved %+v", saved.deferred)
 	}
 
@@ -333,7 +333,7 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	if got := deferredIDs(b.view(t)); !slices.Equal(got, []string{p.ID}) {
 		t.Errorf("deferred %v, want it kept", got)
 	}
-	if saved := newHeadlessRunner(homeDef(OrchestratorDef{Name: b.name}, stateDir), stateDir, ""); len(saved.deferred) != 1 {
+	if saved := newHeadlessRunner(deskDef(OrchestratorDef{Name: b.name}, stateDir), stateDir, ""); len(saved.deferred) != 1 {
 		t.Errorf("saved %+v, want it kept until its answer is written", saved.deferred)
 	}
 	b.post(t, "answer", `{"id":"`+open.ID+`","answers":{"Which fruit?":"apple"}}`)

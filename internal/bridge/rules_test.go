@@ -300,11 +300,11 @@ func TestRulesRoute(t *testing.T) {
 	if status, out = b.saveRules(t, "the phone's\n", conflict.Rev); status != 200 {
 		t.Fatalf("over it: %d %s", status, out)
 	}
-	backups, _ := os.ReadDir(filepath.Join(b.srv.headless[b.name].def.Home, "backups", "local.md"))
+	backups, _ := os.ReadDir(filepath.Join(b.srv.headless[b.name].def.Desk, "backups", "local.md"))
 	if len(backups) != 1 {
 		t.Fatalf("backups: %v", backups)
 	}
-	if kept, _ := os.ReadFile(filepath.Join(b.srv.headless[b.name].def.Home, "backups", "local.md", backups[0].Name())); string(kept) != "the PC's\n" {
+	if kept, _ := os.ReadFile(filepath.Join(b.srv.headless[b.name].def.Desk, "backups", "local.md", backups[0].Name())); string(kept) != "the PC's\n" {
 		t.Errorf("the backup: %q", kept)
 	}
 	// deleted meanwhile: a conflict with nothing there (rev ""), which a save can name

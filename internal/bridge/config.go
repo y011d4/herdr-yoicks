@@ -7,7 +7,6 @@ import (
 	"encoding/json"
 	"errors"
 	"io/fs"
-	"maps"
 	"os"
 	"os/user"
 	"path/filepath"
@@ -37,11 +36,8 @@ func configFilePath() string {
 	return ""
 }
 
-// envFilePath is env.json's path, beside config.json ("" without one): the Homes' env, by Home name,
-// `{"work": {"CLAUDE_CONFIG_DIR": "~/.config/claude/work", "GH_TOKEN": "…"}}`. The app writes every Home's env
-// there, never into config.json, so config.json can be shared or shown without a secret in it. A Home's
-// env as config.json wrote it before (`orchestrators[].env`) is read still; env.json's value wins where both
-// have one (mergeEnvFile), and the app's next save of the Homes moves it over (ConfigEdit.apply).
+// envFilePath is where the Homes' env was before each Desk had its own (env.json beside config.json, by Home name;
+// "" without a config dir): prepareDesks moves it into the Desks.
 func envFilePath(configFile string) string {
 	if configFile == "" {
 		return ""
@@ -49,34 +45,19 @@ func envFilePath(configFile string) string {
 	return filepath.Join(filepath.Dir(configFile), "env.json")
 }
 
-// mergeEnvFile lays env.json's object (envs: Home name → its variables) over the env of config.json's
-// entries (file), env.json's value winning a variable both have. A name config.json has no entry for is
-// no Home: nothing to merge it into.
-func mergeEnvFile(file, envs map[string]any) {
-	entries, _ := file["orchestrators"].([]any)
-	for _, e := range entries {
-		entry, _ := e.(map[string]any)
-		name, _ := entry["name"].(string)
-		vars, ok := envs[name].(map[string]any)
-		if entry == nil || !ok {
-			continue
-		}
-		env, _ := entry["env"].(map[string]any)
-		merged := map[string]any{}
-		maps.Copy(merged, env)
-		maps.Copy(merged, vars)
-		entry["env"] = merged
+// tightenConfig takes group's and others' access to config.json and to each Desk's dir, desk.json and env.json away,
+// with a log line: env.json holds the Desk's secrets, and one made by hand, or replaced by a script, is 0644 under the
+// usual umask. A save from the app writes 0600 already (saveText); this is the bridge's start and each minute. Only a
+// regular file or dir: a symlink's target is the user's own, as for a save.
+func tightenConfig(configFile, data string) {
+	paths := []string{configFile}
+	for _, d := range readDesks(data, nil) {
+		dir := filepath.Join(data, "desks", d.name)
+		paths = append(paths, dir, filepath.Join(dir, "desk.json"), filepath.Join(dir, "env.json"))
 	}
-}
-
-// tightenConfig takes group's and others' access to config.json and env.json away, with a log line: they
-// may hold a Home's secrets (its env), and one made by hand, or replaced by a script, is 0644 under the
-// usual umask. A save from the app writes 0600 already (saveText); this is the bridge's start and each
-// minute. Only a regular file: a symlink's target is the user's own, as for a save.
-func tightenConfig(configFile string) {
-	for _, path := range []string{configFile, envFilePath(configFile)} {
+	for _, path := range paths {
 		info, err := os.Lstat(path)
-		if err != nil || !info.Mode().IsRegular() || info.Mode().Perm()&0o077 == 0 {
+		if err != nil || !(info.Mode().IsRegular() || info.IsDir()) || info.Mode().Perm()&0o077 == 0 {
 			continue
 		}
 		mode := info.Mode().Perm() &^ 0o077
@@ -104,15 +85,13 @@ func readFileConfig(path string) (file map[string]any, ok bool) {
 	return file, true
 }
 
-// loadFileConfig is config.json with env.json's env merged in, as the bridge starts on it.
+// loadFileConfig is config.json with the Desks as its orchestrators (withDesks), as the bridge starts on it.
 func loadFileConfig() map[string]any {
 	file, _ := readFileConfig(configFilePath())
-	envs, _ := readFileConfig(envFilePath(configFilePath())) // one that can't be read: Serve doesn't start
-	mergeEnvFile(file, envs)
-	return file
+	return withDesks(file, readDesks(dataDir(osHomedir()), deskOrder(file)))
 }
 
-// dataDir is where the plugin keeps its data, the orchestrators' dirs among it.
+// dataDir is where the plugin keeps its data, the Desks' dirs among it.
 func dataDir(home string) string {
 	return filepath.Join(firstNonEmpty(os.Getenv("XDG_DATA_HOME"), filepath.Join(home, ".local", "share")), "herdr-yoicks")
 }
@@ -145,8 +124,8 @@ var (
 	envNameRE          = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
-// parseOrchestrators reads config `orchestrators: [{ name, label?, env?, repos? }]`, in order. Each
-// has its own dir, <data>/homes/<name> (homes.go), and runs as the bridge's own child
+// parseOrchestrators reads config `orchestrators: [{ name, label?, env?, repos? }]`, in order: the Desks, as withDesks
+// puts them there (desks.go). Each has its own dir, <data>/desks/<name>, and runs as the bridge's own child
 // process (headless.go) with its env (string values; a leading ~ is expanded, so
 // "CLAUDE_CONFIG_DIR": "~/.config/claude/work" works). Malformed entries and repeated names
 // are dropped. With none left, there is one orchestrator named default. An entry's "mode" is
@@ -164,6 +143,7 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 		if !ok || !orchestratorNameRE.MatchString(name) || slices.ContainsFunc(out, func(o OrchestratorDef) bool { return o.Name == name }) {
 			continue
 		}
+		problem, _ := entry["env"].(deskProblem) // its files can't be read: never started (refusedEnv)
 		vars := map[string]string{}
 		env, _ := entry["env"].(map[string]any)
 		for k, v := range env {
@@ -190,12 +170,12 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 			shown, _ := json.Marshal(mode)
 			logf("[config] orchestrator %s: \"mode\": %s is no longer read: it runs headless, as every Home does", name, shown)
 		}
-		out = append(out, homeDef(OrchestratorDef{Name: name, Label: label, Env: vars, Repos: repos}, data))
+		out = append(out, deskDef(OrchestratorDef{Name: name, Label: label, Env: vars, Repos: repos, Problem: string(problem)}, data))
 	}
 	if len(out) > 0 {
 		return out
 	}
-	return []OrchestratorDef{homeDef(OrchestratorDef{Name: "default", Env: map[string]string{}}, data)}
+	return []OrchestratorDef{deskDef(OrchestratorDef{Name: "default", Env: map[string]string{}}, data)}
 }
 
 // jsParseInt is parseInt(s, 10), or -1 for NaN and for a number too big for an int:
@@ -245,7 +225,8 @@ func configFrom(file map[string]any) Config {
 		u := strings.TrimRight(jsTrim(s), "/")
 		publicURL = &u
 	}
-	orchestrators := parseOrchestrators(file["orchestrators"], home, dataDir(home))
+	data := dataDir(home)
+	orchestrators := parseOrchestrators(file["orchestrators"], home, data)
 	if _, set := file["pr_watch"]; set { // the PR watch is gone: a Home's schedule does it
 		prWatchTold.Do(func() {
 			logf(`[config] "pr_watch" is no longer read: a schedule from the PR merges template (a Home's Schedules, + Add a schedule) watches the PRs on its to-do list`)
@@ -259,6 +240,7 @@ func configFrom(file map[string]any) Config {
 		NotifyURL:      notifyURL,
 		PublicURL:      publicURL,
 		StateDir:       firstNonEmpty(os.Getenv("HERDR_PLUGIN_STATE_DIR"), defaultStateDir()),
+		DataDir:        data,
 		SocketPath:     firstNonEmpty(os.Getenv("HERDR_SOCKET_PATH"), filepath.Join(home, ".config", "herdr", "herdr.sock")),
 		LaunchProfiles: parseLaunchProfiles(file["launch_profiles"]),
 		Orchestrators:  orchestrators,

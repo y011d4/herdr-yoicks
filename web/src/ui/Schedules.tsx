@@ -106,7 +106,7 @@ function Schedules({ name }: { name: string }) {
    *  (`"days": "mon"`, every day), and one the bridge refuses would stop the save anyway. */
   const saveList = async (next: ScheduleFields[], own: number, edited: number): Promise<Failure | null> => {
     const bad = list.find((c, i) => c.problem && i !== edited);
-    if (bad) return { field: 'save', text: `“${title(bad)}” first (fix it in config.json, or delete it): ${bad.problem}` };
+    if (bad) return { field: 'save', text: `“${title(bad)}” first (fix it in its desk.json, or delete it): ${bad.problem}` };
     const r = await save({ schedules: { home: name, list: next } }, base.rev);
     if (r.failed) return failure(r.failed, next, own);
     if (r.config) setBase(r.config); else setRefill(true);
@@ -245,7 +245,7 @@ function ScheduleEditor({ s, problem, isNew, home, timezone, view, now, running,
     if (failed) setErrors({ [failed.field]: failed.text }); else setDirty(false);
   };
   const remove = async (): Promise<void> => {
-    if (!(await confirmModal(`Delete “${title(s)}”?`, 'It is taken out of config.json (the backups on the PC keep it), and runs no more.', 'Delete', true))) return;
+    if (!(await confirmModal(`Delete “${title(s)}”?`, 'It is taken out of its Home\'s desk.json (the backups on the PC keep it), and runs no more.', 'Delete', true))) return;
     setBusy(true);
     const failed = await onDelete();
     setBusy(false);

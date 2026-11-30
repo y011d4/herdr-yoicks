@@ -290,7 +290,7 @@ func (s *todoStore) save(name string, list []todoEntry) error {
 	b, _ := json.Marshal(list)
 	err := errors.New("no such Home")
 	if file := s.files[name]; file != "" {
-		err = writeHomeFile(file, b)
+		err = writeDeskFile(file, b)
 	}
 	if err != nil {
 		return fmt.Errorf("could not save the to-do list: %w", err)

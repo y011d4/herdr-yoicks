@@ -48,21 +48,31 @@ All in `internal/bridge/` (one package):
   carries the old agent's over (`withCodexHome`). A pane's account stays its `CLAUDE_CONFIG_DIR`'s, whatever agent
   runs in it. Checked live on Codex 0.160/0.172: a missing `CODEX_HOME` dir is an error (never a fall back to
   `~/.codex`), Codex's app-server daemon and herdr's hooks (`herdr integration install codex`) are per Codex home.
-- `homes.go` — a Home's own dir, `<data>/homes/<name>/` (`OrchestratorDef.Home`, 0700): `state/` (`session.json`,
-  `mcp.json`, `todos.json`, `schedules.json`, 0600; `stateFile`), `backups/local.md/` and `orchestrator/`, its orchestrator's
-  cwd (`Dir`); its config.json entry and its env.json env are where they were. What goes in a Home makes only a dir in one that is
-  there (`mkdirIn`: `writeHomeFile`, the orchestrator's cwd, the rules' save), so a Home taken out (`removeHome`: its dir
-  moved to `<data>/removed/<name>-<time>/` by the `PATCH /api/config` that takes it out of the file, once stopped; not one
-  taken out by hand) isn't made again before the restart, and a Start or a rules save of it is 409 `gone`. `prepareHomes`
-  (Serve, before anything reads them) makes each configured Home's dir and moves in, file by file and never over one there,
-  what a bridge from before the Home dirs kept elsewhere (`<data>/orchestrators/<name>`, `<state>/{headless,todos,schedules}/<name>.json`,
-  `<state>/backups/local-<name>.md/`), each first copied to `<state>/backups/pre-homes-<time>/`; the old MCP config goes; what
-  no configured Home has stays, logged (another bridge on the same data dir: a dev run). The orchestrator's Claude Code project
-  dir stays under its old cwd's slug: `--resume` goes on in it (`hasTranscript`). An orphan of such a bridge carries the old
-  MCP config path, also taken as the marker (`legacyMCPConfig`)
+- `desks.go` — a Home's own dir (a Desk, the name the code moves to), `<data>/desks/<name>/` (`OrchestratorDef.Desk`,
+  0700): `desk.json` (what its config.json entry once was, but its name and env) and `env.json` (its env), each 0600,
+  `state/` (`session.json`, `mcp.json`, `todos.json`, `schedules.json`, 0600; `stateFile`), `backups/` (`desk.json/`,
+  `env.json/`, `local.md/`) and `orchestrator/`, its orchestrator's cwd (`Dir`). The dirs of `desks/` with a `desk.json`
+  are the Homes (`readDesks`, a name `orchestratorNameRE` takes; in config.json's `desk_order`, the rest by name); what
+  reads a config sees them as config.json's `orchestrators` were (`withDesks`: desk.json's keys, the dir's name, env.json
+  over desk.json's env), so `configFrom`, `fileSchedules` and the view read them unchanged, and a Desk whose files can't
+  be read gets `deskProblem` for its env: `OrchestratorDef.Problem`, its Start refused (`refusedEnv`), its schedules run
+  none and keep their records. What goes in a Desk makes only a dir in one that is there (`mkdirIn`: `writeDeskFile`, the
+  orchestrator's cwd, the rules' save), so a Desk taken out (`removeDesk`: its dir moved to `<data>/removed/<name>-<time>/`
+  by the `PATCH /api/config` that takes it out, once stopped) isn't made again before the restart, and a Start or a rules
+  save of it is 409 `gone`; one deleted by hand has its child stopped at the minute's look (`stopGoneDesks`).
+  `prepareDesks` (Serve, before `loadConfig`) moves an older bridge's layout in, each step only while there is something
+  to move: `homes/` renamed `desks/`; config.json's `orchestrators` into each Desk's desk.json and env.json (env.json
+  beside config.json over the entry's env), then config.json written without them, with `desk_order` (that write ends
+  the step; until then a start does it again, its entries winning); config.json as it was, env.json and the old backups
+  of both set aside in `<state>/backups/pre-desks-<time>/`; a dir no entry names that is no Desk to removed/; the files
+  of before the Home dirs (`<data>/orchestrators/<name>`, `<state>/{headless,todos,schedules}/<name>.json`,
+  `<state>/backups/local-<name>.md/`: `moveLegacyFiles`, file by file, never over one there, what no Desk has left and
+  logged); with no Desk at all, the bridge's default made one. An env.json it can't read stops `Serve`. The
+  orchestrator's Claude Code project dir stays under its old cwd's slug: `--resume` goes on in it (`hasTranscript`). An
+  orphan of an older bridge carries the old MCP config path, also taken as the marker (`legacyMCPConfig`)
 - `auth.go` / `notify.go` / `config.go` — token, agent-status fanout + optional ntfy, config
   (config also parses `launch_profiles`, merged over built-in defaults)
-- `configview.go` — config.json for the app's Settings. `GET /api/config` (`configView`): the file's values (not the
+- `configview.go` — config.json and the Desks for the app's Settings. `GET /api/config` (`configView`): the files' values (not the
   running bridge's), read as the bridge reads it, with `notify_url` as its scheme and host alone and an env variable
   other than `CLAUDE_CONFIG_DIR`/`CODEX_HOME` as its name alone; `listen` is what the bridge listens on now and where
   each came from. The bridge reads the file at its start only: `restartKeys` compares the running `Config` with the
@@ -73,19 +83,21 @@ All in `internal/bridge/` (one package):
   on a SIGTERM (the orchestrators stopped, their `wanted` kept), then `syscall.Exec`s `selfExe serve`, so the pid (the
   pid file's), the log and the environment (herdr's plugin dirs) stay, and the Homes that ran are resumed (a stop asked
   for while it ends wins: no exec then, or `yoicks stop` would have signalled an image that is gone). An answer is built
-  from one read of the file (`diskConfig`), so its rev, its values and its keys speak of the same content. Refused
+  from one read of the files (`diskConfig`: config.json and each Desk's two, the rev over them all, `revOf`; a
+  config.json that still has `orchestrators` is a problem until the start moves them), so its rev, its values and its keys speak of the same content. Refused
   where the app couldn't follow or the bridge couldn't come back: a file that isn't a JSON object (it would start on
   its defaults), a changed host or port, a binary that is gone. `parseOrchestrators` tells an entry's obsolete
   `"mode"` once per bridge (`modeTold`), as the file is now read each minute.
 - `configedit.go` — `PATCH /api/config {baseRev, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}`: the only
   keys the app can set (`DisallowUnknownFields`: never `host`, `port` or `notify_url`). `publicUrl` is where the connect
   QR sends the token (`publicURLError`: http(s), no user, no `?` or `#`; stored as the bridge reads it), and its save is
-  told on the PC with the address. Every Home's env goes into `env.json` beside config.json (`envFilePath`, by Home name),
-  never config.json, so that one can be shared: the env config.json still has (read too, `mergeEnvFile`, env.json's value
-  winning one both have) moves over at a save of `orchestrators` (`apply`'s `moved`, a note in the log and on the PC), a
-  Home taken out takes its env.json entry along; env.json is saved first, then config.json; the rev covers both
-  (`revOf`); one that isn't a JSON object stops `Serve` (a Home would start without its account) and is `readable`
-  false. A Home entry's `env` is the changes to its other variables, by name (`envEditError`:
+  told on the PC with the address. The Desks are edited as config.json's `orchestrators` once were: `readDeskTexts`
+  lays them into the file's object as entries (desk.json's members under the dir's name) and their env by name,
+  `apply` edits them, and `splitDesks` takes them back out, each entry its Desk's desk.json, its env its env.json (one
+  taken empty is written `{}`: a save never deletes), their order config.json's `desk_order`; each through `saveText`
+  with its own rev and its Desk's `backups/`, a new Desk's dir made first (one there that is no Desk: 409), env.json
+  before desk.json, config.json last. An env a desk.json still has moves into env.json at a save of `orchestrators`
+  (`apply`'s `moved`, a note in the log and on the PC). A Home entry's `env` is the changes to its other variables, by name (`envEditError`:
   a value sets one, null takes one out, one not named stays; setting what a Start refuses, `refusedEnv`, or what never
   reaches the child, `TERM` and `HERDR_*`, is refused, taking one out never; nothing else, `PATH` and a proxy neither:
   the token is the boundary, and it already reaches a shell): a value goes in and no answer, log line or notification
@@ -173,7 +185,7 @@ All in `internal/bridge/` (one package):
   (`saveText`): the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
   SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (a Home's local.md: `<Home>/backups/local.md/`; 0600, named
   by the time and its own rev, the newest 20), the file itself 0600 after it, whatever it was (a Home's env is in
-  env.json; `tightenConfig` also makes a looser config.json or env.json 0600 at the bridge's start and each minute, logged). The new text is written and synced to a temporary file
+  its Desk's env.json; `tightenConfig` also makes a looser config.json, Desk dir (0700), desk.json or env.json private at the bridge's start and each minute, logged). The new text is written and synced to a temporary file
   first, then the file is looked at, backed up and renamed over, so only that one small write stands between the look and
   the replacement (an edit by another program in that instant is lost: closing it needs that program's part); a file that
   wasn't there is made with a link, never over one made meanwhile. What isn't a regular file is neither read nor
@@ -345,15 +357,16 @@ All in `internal/bridge/` (one package):
   `setTimeout`: `autoFocus` where the focus must be there as it mounts. Tailwind never finds a class written
   right before `${…}` in a template string (`self-end${x}`): leave a space. With no preflight, `border-dashed`
   dashes every side at the browser's default width: dash one edge with `[--tw-border-style:dashed]`
-- **Orchestrator homes**: config `orchestrators: [{name,label}]` and each one's env in `env.json`, each in its own dir:
-  `orchestrator.go` writes its orchestrator's cwd, `<data>/homes/<name>/orchestrator/` (data = `$XDG_DATA_HOME` or
-  `~/.local/share`, + `herdr-yoicks`: `dataDir`; the Home's dir: `homes.go`) at bridge start and before each start: CLAUDE.md
+- **Orchestrator homes**: each a dir of its own, `<data>/desks/<name>/` (desks.go): its `desk.json` (`label`, `repos`,
+  `schedules`) and `env.json`, their order config.json's `desk_order`.
+  `orchestrator.go` writes its orchestrator's cwd, `<data>/desks/<name>/orchestrator/` (data = `$XDG_DATA_HOME` or
+  `~/.local/share`, + `herdr-yoicks`: `dataDir`) at bridge start and before each start: CLAUDE.md
   (imports rules.md, then the user's local.md, which is created once and never overwritten),
   and rules.md (the bundled `orchestrator/rules.md`); a `.claude/settings.json` the TUI orchestrators had there (their
   yoicks allowlist) is removed. Each runs as the bridge's own child (**Headless orchestrators**, below), with the entry's
   `env`, from its Home's Start (`POST /api/orchestrators/:name/start`); the TUI mode (an agent in a herdr pane) is gone,
   and an entry's `"mode"` is no longer read (one other than `"headless"` is logged once at start). Without
-  `orchestrators`, there is one named `default`. Typically one per Claude account. The state's `orchestrators[]` is built
+  any Desk, there is one named `default` (`prepareDesks` makes its dir). Typically one per Claude account. The state's `orchestrators[]` is built
   from the runners (`clientState`): `paneId` `hl:<name>` while its child runs, `agents` its account's agent panes.
   A fresh app open (empty hash) lands on a **Home** (`#/home/<name>`; bare `#/home` = the one used
   last on this phone, running or not, else the first running, else the first configured). There is always one: with
@@ -831,12 +844,12 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   instruction: the log has ids; a failure's last stderr line reaches the State and its alert), 6 wake-ups an hour on
   their own, and each save told on the PC with the schedules that got a new command.
 - Static file serving keeps the resolve+prefix path-traversal guard.
-- The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`; config.json's Homes,
-  their `schedules`, `canary`, `public_url` and `launch_profiles`), never a path, and only whole, through `saveText` (above), and
+- The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`; a Home's desk.json
+  and env.json, their `schedules`; config.json's `canary`, `public_url`, `launch_profiles` and `desk_order`), never a path, and only whole, through `saveText` (above), and
   only regular files: a symlink in such a file's place is neither followed nor replaced. In config.json it can set no
   other key: not where the bridge listens (a mistake there leaves the phone outside), not `notify_url`. `public_url` is
   where the connect link sends the token: only an http(s) address, and its save is told on the PC with the address. A
-  Home's env is in `env.json` (0600, never config.json), its other variables write-only from the app: `GET /api/config` has their names, a save sets one anew or
+  Home's env is in its env.json (0600, in its 0700 dir, never config.json or desk.json), its other variables write-only from the app: `GET /api/config` has their names, a save sets one anew or
   takes one out (typed in a password field), and no answer, log line or notification ever carries a value; what a Start refuses (billing variables,
   a home of its own) can't be set there, and a Home's env is still checked at each Start. **The token is the boundary**
   (the user's decision): whoever has it can already make a Home or a worker run anything and type into any pane, so
@@ -962,14 +975,14 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
     account is `unset CLAUDE_CONFIG_DIR`, not `~/.claude`: set, Claude Code reads a stale
     `~/.claude/.claude.json` instead of `~/.claude.json`.
   - `S3` saves from the app into the preview's config.json (Settings' General: the switch for the periodic check, the public URL and one more
-    launch profile; its Homes: a Home's label and one more env variable) and checks the file: the key as the script greps
-    it, the other keys and their order as they were, and that the variable's value is nowhere on the page once saved. It
-    puts the file back.
+    launch profile) and `wc-o2`'s desk.json and env.json (its Homes: its label and one more env variable) and checks the
+    files: the key as the script greps it, the other keys and their order as they were, and that the variable's value is
+    nowhere on the page once saved. It puts the files back.
   - `S4` is one more Home from a phone: `+` after the switcher's Homes opens Settings on the form for it (nothing is saved), and
     `wc-o2`'s Home, which never runs, says what a Home is.
   - `S5` adds a schedule to `wc-o2` from Settings' Homes → Schedules (Run now off: it never runs), turns it off with its switch and
-    deletes it, checking the file at each step; it puts the file back.
-  - `S2` edits the preview's own config.json (a Home's label), has Settings restart the bridge and checks it came back
+    deletes it, checking its desk.json at each step; it puts the file back.
+  - `S2` edits the preview's `wc-o2` desk.json (its label), has Settings restart the bridge and checks it came back
     as the same pid on the new config, then puts the file back with one more restart: after H7, as both restart the preview.
   - The headless Home: Tier 1's H1–H13 drive `wc-h1` on the fake claude (`--fake-claude`, needed for
     them); Tier 2's H-T2 the real `wc-h2`, which a preview *without* `--fake-claude` (and with the

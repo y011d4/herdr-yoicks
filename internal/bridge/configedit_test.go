@@ -65,6 +65,25 @@ func TestConfigPatch(t *testing.T) {
 		return string(got)
 	}
 	rev := func() string { v, _ := b.configOf(t); return v.Rev }
+	keys := func(text string) []string {
+		var order []string
+		obj, _ := parseObject([]byte(text))
+		for _, m := range obj {
+			order = append(order, m.Key)
+		}
+		return order
+	}
+	// as the start left it (prepareDesks): the Homes in their dirs (a mode is no longer read; what the bridge read no
+	// Home of stays in the backup), the rest of config.json as it was, desk_order last
+	migrated := read()
+	if got := keys(migrated); !slices.Equal(got, []string{"port", "notify_url", "pr_watch", "future_key", "launch_profiles", "desk_order"}) ||
+		!strings.Contains(migrated, "\"desk_order\": [\n    \"personal\",\n    \"work\"\n  ]") {
+		t.Fatalf("config.json after the start: %s", migrated)
+	}
+	if got := b.deskFile(t, "personal", "desk.json") + b.deskFile(t, "work", "desk.json") + b.deskFile(t, "work", "env.json"); got != "{\n  \"label\": \"Personal\"\n}\n"+
+		"{\n  \"label\": \"Work\"\n}\n{\n  \"GH_TOKEN\": \"ghp_kept\",\n  \"CLAUDE_CONFIG_DIR\": \"/home/u/.config/claude/work\"\n}\n" || b.deskFile(t, "personal", "env.json") != "" {
+		t.Fatalf("the Desks after the start:\n%s", got)
+	}
 
 	// what can't be an edit: nothing is written
 	for body, want := range map[string]string{
@@ -93,11 +112,11 @@ func TestConfigPatch(t *testing.T) {
 	if status, _, _ := b.do(t, "PATCH", "/api/config", "", []byte(`{}`)); status != 401 {
 		t.Errorf("without the token: %d", status)
 	}
-	if read() != before {
+	if read() != migrated {
 		t.Fatal("a refused edit wrote the file")
 	}
 	// the file as another program left it meanwhile
-	if status, out := b.patchConfig(t, `{"baseRev": "0000000000000000", "canary": false}`); status != 409 || !strings.Contains(out, `"conflict"`) || read() != before {
+	if status, out := b.patchConfig(t, `{"baseRev": "0000000000000000", "canary": false}`); status != 409 || !strings.Contains(out, `"conflict"`) || read() != migrated {
 		t.Fatalf("an old rev: %d %s", status, out)
 	}
 
@@ -106,22 +125,16 @@ func TestConfigPatch(t *testing.T) {
 	var saved configSaved
 	json.Unmarshal([]byte(out), &saved)
 	got := read()
-	if status != 200 || saved.Rev != textRev([]byte(got)) || len(saved.RestartNeeded) != 0 {
+	if status != 200 || saved.Rev != rev() || len(saved.RestartNeeded) != 0 {
 		t.Fatalf("the switch: %d %s", status, out)
 	}
-	for _, kept := range []string{`"notify_url": "https://ntfy.example.net/s3cret"`, `"pr_watch": false`, `"canary": false`, `"kept"`, `"not an entry"`, `"ghp_kept"`,
-		`"mode": "headless"`, `"label": "kept too"`, `"ignored by the bridge"`, `"port": 8399`} {
+	for _, kept := range []string{`"notify_url": "https://ntfy.example.net/s3cret"`, `"pr_watch": false`, `"canary": false`, `"kept"`, `"label": "kept too"`, `"port": 8399`} {
 		if !strings.Contains(got, kept) {
 			t.Errorf("the file lost %s:\n%s", kept, got)
 		}
 	}
 	// the keys keep their order, the new one last
-	var order []string
-	obj, _ := parseObject([]byte(got))
-	for _, m := range obj {
-		order = append(order, m.Key)
-	}
-	if !slices.Equal(order, []string{"port", "notify_url", "pr_watch", "future_key", "orchestrators", "launch_profiles", "canary"}) {
+	if order := keys(got); !slices.Equal(order, []string{"port", "notify_url", "pr_watch", "future_key", "launch_profiles", "desk_order", "canary"}) {
 		t.Errorf("the keys' order: %v", order)
 	}
 	// what it replaced is kept, private, and the PC is told which keys (never a value)
@@ -129,10 +142,9 @@ func TestConfigPatch(t *testing.T) {
 	if len(backups) != 1 {
 		t.Fatalf("backups: %v", backups)
 	}
-	if kept, _ := os.ReadFile(filepath.Join(b.srv.cfg.StateDir, "backups", "config.json", backups[0].Name())); string(kept) != before {
+	if kept, _ := os.ReadFile(filepath.Join(b.srv.cfg.StateDir, "backups", "config.json", backups[0].Name())); string(kept) != migrated {
 		t.Errorf("the backup: %s", kept)
 	}
-	// a Home's env may hold secrets: the file (made 0644 by configBridge) and its backup come out 0600
 	for _, p := range []string{file, filepath.Join(b.srv.cfg.StateDir, "backups", "config.json", backups[0].Name())} {
 		if info, err := os.Stat(p); err != nil || info.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v %v, want mode 0600", filepath.Base(p), info, err)
@@ -140,7 +152,7 @@ func TestConfigPatch(t *testing.T) {
 	}
 	b.srv.bg.Wait()
 	shown := b.world.Notifications()
-	if len(shown) != 1 || shown[0]["title"] != "yoicks: config.json changed from the app" || shown[0]["body"] != "canary" {
+	if len(shown) != 1 || shown[0]["title"] != "yoicks: settings changed from the app" || shown[0]["body"] != "canary" {
 		t.Errorf("told at the PC: %v", shown)
 	}
 	// canary on again is the key gone
@@ -148,7 +160,7 @@ func TestConfigPatch(t *testing.T) {
 		t.Fatalf("canary on: %d %s\n%s", status, out, read())
 	}
 
-	// the Homes: reordered, relabelled, one added, an env path set, changed and cleared; the rest of each entry kept
+	// the Homes: reordered, relabelled, one added, an env path set, changed and cleared; the rest of each Desk's files kept
 	status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [
 		{"name": "work", "label": "", "claudeConfigDir": "~/.config/claude/work", "codexHome": "~/.config/codex/work"},
 		{"name": "side", "label": " Side ", "claudeConfigDir": "~/.config/claude/side", "codexHome": ""},
@@ -156,41 +168,29 @@ func TestConfigPatch(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("the Homes: %d %s", status, out)
 	}
-	var file2 struct {
-		Orchestrators []json.RawMessage `json:"orchestrators"`
-	}
-	json.Unmarshal([]byte(read()), &file2)
-	compact := func(raw json.RawMessage) string {
-		var v any
-		json.Unmarshal(raw, &v)
-		out, _ := marshalRaw(v)
-		return string(out)
-	}
-	wantEntries := []string{
-		// the label gone; the env moved to env.json (below)
-		`{"name":"work"}`,
-		`{"label":"Side","name":"side"}`,
-		`{"label":"Me","mode":"headless","name":"personal"}`,
-		// what the bridge ignores stays, after the Homes
-		`"not an entry"`,
-		`{"label":"ignored by the bridge","name":"bad name"}`,
-	}
-	if len(file2.Orchestrators) != len(wantEntries) {
-		t.Fatalf("entries: %s", read())
-	}
-	for i, w := range wantEntries {
-		if got := compact(file2.Orchestrators[i]); got != w {
-			t.Errorf("entry %d: %s\nwant %s", i, got, w)
+	for _, c := range []struct{ name, file, want string }{
+		{"work", "desk.json", "{}\n"}, // the label gone
+		{"side", "desk.json", "{\n  \"label\": \"Side\"\n}\n"},
+		{"personal", "desk.json", "{\n  \"label\": \"Me\"\n}\n"},
+		{"personal", "env.json", ""}, // none, as before
+		// in the order it had: GH_TOKEN before the path that was there (the same directory, written another way: left as
+		// it was written), the new one last
+		{"work", "env.json", "{\n  \"GH_TOKEN\": \"ghp_kept\",\n  \"CLAUDE_CONFIG_DIR\": \"/home/u/.config/claude/work\",\n  \"CODEX_HOME\": \"~/.config/codex/work\"\n}\n"},
+		{"side", "env.json", "{\n  \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/side\"\n}\n"},
+	} {
+		if got := b.deskFile(t, c.name, c.file); got != c.want {
+			t.Errorf("%s's %s:\n%s", c.name, c.file, got)
 		}
 	}
-	// env.json has each Home's env, in the order config.json had it: GH_TOKEN before the path that was there (the same
-	// directory, written another way: left as it was written), the new one last; 0600, as a Home's env may hold secrets
-	envFile := filepath.Join(filepath.Dir(file), "env.json")
-	if got, _ := os.ReadFile(envFile); string(got) != "{\n  \"work\": {\n    \"GH_TOKEN\": \"ghp_kept\",\n    \"CLAUDE_CONFIG_DIR\": \"/home/u/.config/claude/work\",\n    \"CODEX_HOME\": \"~/.config/codex/work\"\n  },\n  \"side\": {\n    \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/side\"\n  }\n}\n" {
-		t.Errorf("env.json:\n%s", got)
+	// the new Desk's dir and its env private, as a Home's env may hold secrets; the order in config.json, no env there
+	side := filepath.Join(b.srv.cfg.DataDir, "desks", "side")
+	for p, want := range map[string]os.FileMode{side: 0o700, filepath.Join(side, "env.json"): 0o600, filepath.Join(side, "desk.json"): 0o600} {
+		if info, err := os.Stat(p); err != nil || info.Mode().Perm() != want {
+			t.Errorf("%s: %v %v", p, info, err)
+		}
 	}
-	if info, err := os.Stat(envFile); err != nil || info.Mode().Perm() != 0o600 || strings.Contains(read(), "ghp_kept") {
-		t.Errorf("env.json's mode %v %v; config.json:\n%s", info, err, read())
+	if !strings.Contains(read(), "\"desk_order\": [\n    \"work\",\n    \"side\",\n    \"personal\"\n  ]") || strings.Contains(read(), "ghp_kept") {
+		t.Errorf("config.json:\n%s", read())
 	}
 	// the bridge reads it as the form meant it
 	v, _ := b.configOf(t)
@@ -216,6 +216,15 @@ func TestConfigPatch(t *testing.T) {
 	if status, out = b.patchConfig(t, `{"baseRev": "`+textRev([]byte(`{"port": 8399,`))+`", "canary": false}`); status != 409 || !strings.Contains(out, "not_editable") {
 		t.Errorf("a broken file: %d %s", status, out)
 	}
+	// a Desk's file that isn't JSON: the same, and its Home is refused (never run without its env)
+	os.WriteFile(file, []byte(migrated), 0o600)
+	os.WriteFile(filepath.Join(side, "env.json"), []byte(`{`), 0o600)
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "canary": false}`); status != 409 || !strings.Contains(out, "side's env.json isn't a JSON object") {
+		t.Errorf("a broken env.json: %d %s", status, out)
+	}
+	if v, _ := b.configOf(t); len(v.Orchestrators) != 3 || v.Orchestrators[2].Name != "side" || !strings.Contains(v.Orchestrators[2].Problem, "it won't start") { // after desk_order's two
+		t.Errorf("a broken env.json, as read: %+v", v.Orchestrators)
+	}
 }
 
 func TestConfigPatchMakesTheFile(t *testing.T) {
@@ -227,18 +236,23 @@ func TestConfigPatchMakesTheFile(t *testing.T) {
 	file = b.srv.cfg.File
 	// a label counts by its characters (40 of them here, 120 bytes), and a new Home's two paths go in the same order each time
 	label := strings.Repeat("あ", 40)
-	status, out := b.patchConfig(t, `{"baseRev": "", "orchestrators": [{"name": "default", "label": "`+label+`"},
+	// the start made the bridge's default a Desk (prepareDesks): the form reads its rev
+	v, _ := b.configOf(t)
+	status, out := b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "orchestrators": [{"name": "default", "label": "`+label+`"},
 		{"name": "work", "claudeConfigDir": "~/.config/claude/work", "codexHome": "~/.config/codex/work"}]}`)
 	if status != 200 {
 		t.Fatalf("%d %s", status, out)
 	}
 	got, _ := os.ReadFile(file)
-	want := "{\n  \"orchestrators\": [\n    {\n      \"name\": \"default\",\n      \"label\": \"" + label + "\"\n    },\n    {\n      \"name\": \"work\"\n    }\n  ]\n}\n"
+	want := "{\n  \"desk_order\": [\n    \"default\",\n    \"work\"\n  ]\n}\n"
 	if string(got) != want {
 		t.Errorf("the new file:\n%s", got)
 	}
-	envFile := filepath.Join(filepath.Dir(file), "env.json")
-	if got, _ := os.ReadFile(envFile); string(got) != "{\n  \"work\": {\n    \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/work\",\n    \"CODEX_HOME\": \"~/.config/codex/work\"\n  }\n}\n" {
+	if got := b.deskFile(t, "default", "desk.json") + b.deskFile(t, "work", "desk.json"); got != "{\n  \"label\": \""+label+"\"\n}\n{}\n" {
+		t.Errorf("their desk.json:\n%s", got)
+	}
+	envFile := filepath.Join(b.srv.cfg.DataDir, "desks", "work", "env.json")
+	if got, _ := os.ReadFile(envFile); string(got) != "{\n  \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/work\",\n  \"CODEX_HOME\": \"~/.config/codex/work\"\n}\n" {
 		t.Errorf("the new env.json:\n%s", got)
 	}
 	// the same again changes nothing: no second backup, no second word at the PC
@@ -267,55 +281,42 @@ func TestConfigPatchMakesTheFile(t *testing.T) {
 }
 
 func TestConfigPatchKeepsARunningHome(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	dir := t.TempDir()
-	b.srv.cfg.File = filepath.Join(dir, "config.json")
-	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h1"}, {"name": "h2"}]}`), 0o644)
+	state := t.TempDir()
+	b := startHeadless(t, state, nil, nil)
+	b.srv.cfg.File = filepath.Join(t.TempDir(), "config.json")
+	// h1 (the bridge's) and h2, each a Desk of its desk.json
+	for _, name := range []string{"h1", "h2"} {
+		os.MkdirAll(filepath.Join(state, "desks", name), 0o700)
+		os.WriteFile(filepath.Join(state, "desks", name, "desk.json"), []byte("{}\n"), 0o600)
+	}
+	rev := func() string { v, _ := b.configOf(t); return v.Rev }
 	b.start(t)
 	b.waitStatus(t, "idle")
-	// taken out by hand while it runs: a save that doesn't take it out (the form never lists it) goes through
-	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h2"}]}`), 0o600)
-	_, rev, _ := readText(b.srv.cfg.File)
-	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "h2", "label": "H2"}]}`); status != 200 {
-		t.Fatalf("another Home's save, one taken out by hand running: %d %s", status, out)
-	}
-	if _, err := os.Stat(b.srv.headless["h1"].def.Home); err != nil {
-		t.Fatalf("its Home: %v", err)
-	}
-	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h1"}, {"name": "h2"}]}`), 0o600)
-	_, rev, _ = readText(b.srv.cfg.File)
-	without := `{"baseRev": "` + rev + `", "orchestrators": [{"name": "h2"}]}`
-	if status, out := b.patchConfig(t, without); status != 409 || !strings.Contains(out, `"running"`) {
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "h2"}]}`); status != 409 || !strings.Contains(out, `"running"`) {
 		t.Fatalf("taking out a running Home: %d %s", status, out)
+	}
+	// another Home's save goes through while it runs
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "h1"}, {"name": "h2", "label": "H2"}]}`); status != 200 {
+		t.Fatalf("another Home's save: %d %s", status, out)
 	}
 	if status, out := b.post(t, "stop", ""); status != 200 {
 		t.Fatalf("stop: %d %s", status, out)
 	}
 	b.waitStatus(t, "stopped")
 	logs := captureLog(t)
-	home := b.srv.headless["h1"].def.Home
-	removedGlob := filepath.Join(filepath.Dir(filepath.Dir(home)), "removed", "h1-*")
-	// taken out by hand (and maybe put back before the restart): another save from the app leaves its dir alone
-	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h2"}]}`), 0o600)
-	_, rev, _ = readText(b.srv.cfg.File)
-	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "h2", "label": "H2"}]}`); status != 200 {
-		t.Fatalf("another Home's save: %d %s", status, out)
-	}
-	if removed, _ := filepath.Glob(removedGlob); len(removed) != 0 {
-		t.Fatalf("one taken out by hand moved by another save: %v", removed)
-	}
-	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h1"}, {"name": "h2"}]}`), 0o600)
-	_, rev, _ = readText(b.srv.cfg.File)
-	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "h2"}]}`); status != 200 {
+	home := b.srv.headless["h1"].def.Desk
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "h2", "label": "H2"}]}`); status != 200 {
 		t.Fatalf("once stopped: %d %s", status, out)
 	}
 	// its dir is in removed/ now, its session with it, and nothing makes it again until the restart
-	removed, _ := filepath.Glob(removedGlob)
+	removed, _ := filepath.Glob(filepath.Join(state, "removed", "h1-*"))
 	if _, err := os.Stat(home); len(removed) != 1 || !errors.Is(err, fs.ErrNotExist) {
 		t.Fatalf("removed %v, its Home: %v", removed, err)
 	}
-	if _, err := os.Stat(filepath.Join(removed[0], "state", "session.json")); err != nil {
-		t.Errorf("its session: %v", err)
+	for _, f := range []string{"desk.json", "state/session.json"} {
+		if _, err := os.Stat(filepath.Join(removed[0], f)); err != nil {
+			t.Errorf("its %s: %v", f, err)
+		}
 	}
 	if !strings.Contains(logs.String(), "h1's files moved to "+removed[0]) {
 		t.Errorf("log: %s", logs)
@@ -329,13 +330,38 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 	if _, err := os.Stat(home); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("made again: %v", err)
 	}
-	// saved again: nothing more to move
-	_, rev, _ = readText(b.srv.cfg.File)
-	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "h2", "label": "H2"}]}`); status != 200 {
+	// saved again: nothing more to move, and the Homes are what is on disk
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "h2", "label": "Two"}]}`); status != 200 {
 		t.Fatalf("again: %d %s", status, out)
 	}
-	if again, _ := filepath.Glob(filepath.Join(filepath.Dir(removed[0]), "h1-*")); len(again) != 1 {
+	if again, _ := filepath.Glob(filepath.Join(state, "removed", "h1-*")); len(again) != 1 {
 		t.Errorf("removed %v", again)
+	}
+	if v, _ := b.configOf(t); len(v.Orchestrators) != 1 || v.Orchestrators[0].Label != "Two" {
+		t.Errorf("the Homes: %+v", v.Orchestrators)
+	}
+	// added again before the restart: its runner, which holds its session and to-dos, would bring them back
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "h2", "label": "Two"}, {"name": "h1"}]}`); status != 409 || !strings.Contains(out, `"restart_first"`) {
+		t.Errorf("added again: %d %s", status, out)
+	}
+	if _, err := os.Stat(home); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("made again: %v", err)
+	}
+}
+
+// A Desk's dir deleted by hand takes the Desk out: the minute's look stops its child, and nothing makes the dir again.
+func TestDeskDeletedByHand(t *testing.T) {
+	b := startHeadless(t, t.TempDir(), nil, nil)
+	home := b.srv.headless["h1"].def.Desk
+	b.start(t)
+	b.waitStatus(t, "idle")
+	os.RemoveAll(home)
+	logs := captureLog(t)
+	b.srv.stopGoneDesks()
+	b.waitStatus(t, "stopped")
+	b.srv.bg.Wait()
+	if _, err := os.Stat(home); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(logs.String(), "its directory "+home+" is gone: its orchestrator stops") {
+		t.Errorf("its dir: %v; log %s", err, logs)
 	}
 }
 
@@ -357,10 +383,8 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 		got, _ := os.ReadFile(file)
 		return string(got)
 	}
-	readEnv := func() string {
-		got, _ := os.ReadFile(filepath.Join(filepath.Dir(file), "env.json"))
-		return string(got)
-	}
+	readEnv := func(name string) string { return b.deskFile(t, name, "env.json") }
+	migrated := read()
 	rev := func() string { v, _ := b.configOf(t); return v.Rev }
 	home := func(env string) string {
 		return `{"baseRev": "x", "orchestrators": [{"name": "personal"}, {"name": "work", "claudeConfigDir": "~/.config/claude/work", "env": ` + env + `}]}`
@@ -398,7 +422,7 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 			t.Errorf("%.90s: %d %s", body, status, out)
 		}
 	}
-	if read() != before {
+	if read() != migrated {
 		t.Fatal("a refused edit wrote the file")
 	}
 
@@ -436,8 +460,9 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("the env: %d %s", status, out)
 	}
-	// in env.json, the variables config.json had moved along; none left in config.json
-	if got := readEnv(); got != "{\n  \"work\": {\n    \"GH_TOKEN\": \"ghp_new\",\n    \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/work\",\n    \"NEW_ONE\": \"n3w\"\n  }\n}\n" || strings.Contains(read(), `"env"`) {
+	// in its env.json (which the start made from config.json's), in its order; none in its desk.json or config.json
+	if got := readEnv("work"); got != "{\n  \"GH_TOKEN\": \"ghp_new\",\n  \"CLAUDE_CONFIG_DIR\": \"~/.config/claude/work\",\n  \"NEW_ONE\": \"n3w\"\n}\n" ||
+		strings.Contains(read(), `"env"`) || strings.Contains(b.deskFile(t, "work", "desk.json"), `"env"`) {
 		t.Errorf("work's env:\n%s\nconfig.json:\n%s", got, read())
 	}
 	v, body := b.configOf(t)
@@ -449,11 +474,11 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 	b.srv.bg.Wait()
 	shown := b.world.Notifications()
 	last := fmt.Sprint(shown[len(shown)-1]["body"])
-	if last != "orchestrators (work's env: ANTHROPIC_API_KEY taken out, EDITOR taken out, GH_TOKEN set, NEW_ONE set, NOT_THERE taken out; the env of work moved from config.json to env.json) (takes effect when the bridge restarts)" {
+	if last != "orchestrators (work's env: ANTHROPIC_API_KEY taken out, EDITOR taken out, GH_TOKEN set, NEW_ONE set, NOT_THERE taken out) (takes effect when the bridge restarts)" {
 		t.Errorf("told at the PC: %s", last)
 	}
 	log := logs.String()
-	if !strings.Contains(log, "[config] saved from the web UI: orchestrators (work's env: ANTHROPIC_API_KEY taken out, EDITOR taken out, GH_TOKEN set, NEW_ONE set, NOT_THERE taken out; the env of work moved from config.json to env.json)") ||
+	if !strings.Contains(log, "[config] saved from the web UI: orchestrators (work's env: ANTHROPIC_API_KEY taken out, EDITOR taken out, GH_TOKEN set, NEW_ONE set, NOT_THERE taken out)") ||
 		!strings.Contains(log, "[config] saved from the web UI: public_url\n") {
 		t.Errorf("the log:\n%s", log)
 	}
@@ -470,24 +495,26 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 
 	// what changes what the orchestrator runs or where its traffic goes is no more than the token already reaches (a
 	// pane's input): set from the app as any other variable, and taken out again
-	os.WriteFile(file, []byte(`{"orchestrators": [{"name": "personal", "env": {"KEPT": "1"}}, {"name": "work"}]}`), 0o644)
+	os.WriteFile(filepath.Join(b.srv.cfg.DataDir, "desks", "personal", "env.json"), []byte(`{"KEPT": "1"}`), 0o600)
+	os.Remove(filepath.Join(b.srv.cfg.DataDir, "desks", "work", "env.json"))
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"LD_PRELOAD": "/x.so", "PATH": "/opt/bin:/usr/bin", "https_proxy": "http://proxy.example:3128"}}, {"name": "work"}]}`); status != 200 ||
-		!strings.Contains(readEnv(), `"LD_PRELOAD": "/x.so"`) || !strings.Contains(readEnv(), `"PATH": "/opt/bin:/usr/bin"`) || !strings.Contains(readEnv(), `"https_proxy"`) {
-		t.Fatalf("set: %d %s\n%s", status, out, readEnv())
+		!strings.Contains(readEnv("personal"), `"LD_PRELOAD": "/x.so"`) || !strings.Contains(readEnv("personal"), `"PATH": "/opt/bin:/usr/bin"`) || !strings.Contains(readEnv("personal"), `"https_proxy"`) {
+		t.Fatalf("set: %d %s\n%s", status, out, readEnv("personal"))
 	}
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"LD_PRELOAD": null, "PATH": null, "https_proxy": null}}, {"name": "work", "env": {"GH_TOKEN": "t", "NEW_ONE": "n"}}]}`); status != 200 ||
-		strings.Contains(readEnv(), "LD_PRELOAD") || strings.Contains(readEnv(), `"PATH"`) || !strings.Contains(readEnv(), `"KEPT": "1"`) {
-		t.Fatalf("taken out: %d %s\n%s", status, out, readEnv())
+		strings.Contains(readEnv("personal"), "LD_PRELOAD") || strings.Contains(readEnv("personal"), `"PATH"`) || !strings.Contains(readEnv("personal"), `"KEPT": "1"`) {
+		t.Fatalf("taken out: %d %s\n%s", status, out, readEnv("personal"))
 	}
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"KEPT": null}}, {"name": "work"}]}`); status != 200 {
 		t.Fatalf("%d %s", status, out)
 	}
-	// a Home's last variable taken out: no empty env left behind
+	// a Home's last variable taken out: an empty env.json (a save never deletes a file), and no env elsewhere
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"ONLY": "1"}}, {"name": "work", "env": {"GH_TOKEN": null, "NEW_ONE": null}}]}`); status != 200 {
 		t.Fatalf("%d %s", status, out)
 	}
-	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"ONLY": null}}, {"name": "work"}]}`); status != 200 || strings.Contains(read(), `"env"`) || readEnv() != "{}\n" {
-		t.Fatalf("the last ones out: %d %s\n%s\n%s", status, out, read(), readEnv())
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"ONLY": null}}, {"name": "work"}]}`); status != 200 ||
+		strings.Contains(read()+b.deskFile(t, "personal", "desk.json"), `"env"`) || readEnv("personal") != "{}\n" || readEnv("work") != "{}\n" {
+		t.Fatalf("the last ones out: %d %s\n%s\n%s", status, out, read(), readEnv("personal"))
 	}
 }
 
@@ -506,6 +533,7 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 		got, _ := os.ReadFile(file)
 		return string(got)
 	}
+	migrated := read() // its Home in its dir, as the start leaves it
 	rev := func() string { v, _ := b.configOf(t); return v.Rev }
 	set := func(changes string) string { return `{"baseRev": "x", "launchProfiles": ` + changes + `}` }
 
@@ -526,7 +554,7 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 			t.Errorf("%.90s: %d %s", body, status, out)
 		}
 	}
-	if read() != before {
+	if read() != migrated {
 		t.Fatal("a refused edit wrote the file")
 	}
 
@@ -576,71 +604,64 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 	}
 }
 
-// env.json, the Homes' env beside config.json: what config.json still has is read too, env.json's value winning
-// one both have; an edit by hand waits for a restart as config.json's does, and counts in the rev; the app's next
-// save of the Homes moves config.json's over (never a value in an answer, the log or a notification); a Home taken
-// out takes its env along; one that isn't a JSON object is saved over by nothing.
-func TestConfigEnvFile(t *testing.T) {
+// A Desk's env.json: an edit by hand waits for a restart as config.json's does, and counts in the rev; a value never
+// reaches an answer, the log or a notification; an env its desk.json still has (written by hand, as config.json's entry
+// once had) moves into env.json at the next save of the Homes, env.json's value winning one both have, as the bridge
+// reads them; a Home taken out takes its env.json along (to removed/); one that isn't a JSON object is saved over by
+// nothing and refuses its Home's start.
+func TestConfigDeskEnv(t *testing.T) {
 	logs := captureLog(t)
 	b, file := configBridge(t, `{"orchestrators": [{"name": "personal", "env": {"CLAUDE_CONFIG_DIR": "/c/personal", "GH_TOKEN": "from-config", "EDITOR": "vi"}}, {"name": "work"}]}`)
-	envFile := filepath.Join(filepath.Dir(file), "env.json")
-	readEnv := func() string {
-		got, _ := os.ReadFile(envFile)
-		return string(got)
-	}
-	configRev := func() string { _, rev, _ := readText(file); return rev }
+	desk := func(name, f string) string { return filepath.Join(b.srv.cfg.DataDir, "desks", name, f) }
 	v, _ := b.configOf(t)
-	if v.Rev != configRev() || len(v.RestartNeeded) != 0 {
-		t.Fatalf("no env.json: %+v", v)
+	if len(v.RestartNeeded) != 0 {
+		t.Fatalf("after the start: %+v", v)
 	}
 
-	// by hand: a value that wins config.json's, another Home's directory, and a name that is no Home
-	os.WriteFile(envFile, []byte(`{"personal": {"GH_TOKEN": "from-env"}, "work": {"CLAUDE_CONFIG_DIR": "/c/work"}, "nobody": {"X": "1"}}`), 0o644)
-	v, body := b.configOf(t)
-	if v.Rev == configRev() || !slices.Equal(v.RestartNeeded, []string{"orchestrators"}) || v.Orchestrators[1].ClaudeConfigDir != "/c/work" ||
-		!slices.Equal(v.Orchestrators[0].OtherEnv, []string{"EDITOR", "GH_TOKEN"}) || strings.Contains(body, "from-") {
-		t.Fatalf("with env.json: %+v", v)
+	// by hand: work's env, and an env in personal's desk.json
+	os.WriteFile(desk("work", "env.json"), []byte(`{"CLAUDE_CONFIG_DIR": "/c/work"}`), 0o644)
+	os.WriteFile(desk("personal", "desk.json"), []byte(`{"env": {"GH_TOKEN": "from-desk", "OLD": "1"}}`), 0o644)
+	byHand, body := b.configOf(t)
+	if byHand.Rev == v.Rev || !slices.Equal(byHand.RestartNeeded, []string{"orchestrators"}) || byHand.Orchestrators[1].ClaudeConfigDir != "/c/work" ||
+		!slices.Equal(byHand.Orchestrators[0].OtherEnv, []string{"EDITOR", "GH_TOKEN", "OLD"}) || strings.Contains(body, "from-") {
+		t.Fatalf("by hand: %+v", byHand)
 	}
-	disk, _, _, _ := diskConfig(file)
-	if got := configFrom(disk).Orchestrators[0].Env; !maps.Equal(got, map[string]string{"CLAUDE_CONFIG_DIR": "/c/personal", "GH_TOKEN": "from-env", "EDITOR": "vi"}) {
+	disk, _, _, _ := diskConfig(file, b.srv.cfg.DataDir)
+	if got := configFrom(disk).Orchestrators[0].Env; !maps.Equal(got, map[string]string{"CLAUDE_CONFIG_DIR": "/c/personal", "GH_TOKEN": "from-config", "EDITOR": "vi", "OLD": "1"}) {
 		t.Errorf("as the bridge reads them: %v", got)
 	}
-	// a save over config.json's rev alone: env.json changed since
-	if status, out := b.patchConfig(t, `{"baseRev": "`+configRev()+`", "canary": false}`); status != 409 || !strings.Contains(out, `"conflict"`) {
-		t.Errorf("config.json's rev: %d %s", status, out)
-	}
-	// a save of anything but the Homes leaves the env where it is
-	status, out := b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "canary": false}`)
-	if status != 200 || !strings.Contains(string(must(os.ReadFile(file))), "from-config") || !strings.Contains(readEnv(), `"nobody"`) {
-		t.Fatalf("canary: %d %s", status, out)
+	if status, out := b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "canary": false}`); status != 409 || !strings.Contains(out, `"conflict"`) {
+		t.Errorf("a save over the rev from before: %d %s", status, out)
 	}
 
-	// a save of the Homes (work's label): every Home's env is in env.json now, its own value kept where both had one
-	v, _ = b.configOf(t)
-	status, out = b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "orchestrators": [{"name": "personal", "claudeConfigDir": "/c/personal"}, {"name": "work", "label": "Work", "claudeConfigDir": "/c/work"}]}`)
+	// a save of the Homes (work's label): personal's desk.json env is in its env.json now, env.json's value kept
+	status, out := b.patchConfig(t, `{"baseRev": "`+byHand.Rev+`", "orchestrators": [{"name": "personal", "claudeConfigDir": "/c/personal"}, {"name": "work", "label": "Work", "claudeConfigDir": "/c/work"}]}`)
 	if status != 200 {
 		t.Fatalf("the move: %d %s", status, out)
 	}
-	if got := string(must(os.ReadFile(file))); strings.Contains(got, `"env"`) || strings.Contains(got, "from-config") {
-		t.Errorf("config.json after the move:\n%s", got)
+	if got := b.deskFile(t, "personal", "desk.json"); got != "{}\n" {
+		t.Errorf("personal's desk.json after the move:\n%s", got)
 	}
-	if got := readEnv(); got != "{\n  \"personal\": {\n    \"GH_TOKEN\": \"from-env\",\n    \"CLAUDE_CONFIG_DIR\": \"/c/personal\",\n    \"EDITOR\": \"vi\"\n  },\n  \"work\": {\n    \"CLAUDE_CONFIG_DIR\": \"/c/work\"\n  },\n  \"nobody\": {\n    \"X\": \"1\"\n  }\n}\n" {
-		t.Errorf("env.json after the move:\n%s", got)
+	if got := b.deskFile(t, "personal", "env.json"); got != "{\n  \"CLAUDE_CONFIG_DIR\": \"/c/personal\",\n  \"GH_TOKEN\": \"from-config\",\n  \"EDITOR\": \"vi\",\n  \"OLD\": \"1\"\n}\n" {
+		t.Errorf("personal's env.json after the move:\n%s", got)
 	}
 	var saved configSaved
 	json.Unmarshal([]byte(out), &saved)
 	if v, _ = b.configOf(t); saved.Rev != v.Rev || !slices.Equal(v.RestartNeeded, []string{"orchestrators"}) {
 		t.Errorf("read back: %s, %+v", out, v)
 	}
-	// the hand-written one is kept, private; both files are 0600
-	backups, _ := os.ReadDir(filepath.Join(b.srv.cfg.StateDir, "backups", "env.json"))
-	for _, f := range []string{file, envFile, filepath.Join(b.srv.cfg.StateDir, "backups", "env.json", backups[0].Name())} {
+	// what it replaced is kept in the Desk's backups, private, as the files are
+	backups, _ := os.ReadDir(desk("personal", filepath.Join("backups", "env.json")))
+	if len(backups) != 1 {
+		t.Fatalf("backups: %v", backups)
+	}
+	for _, f := range []string{desk("personal", "env.json"), desk("personal", "desk.json"), desk("personal", filepath.Join("backups", "env.json", backups[0].Name()))} {
 		if info, err := os.Stat(f); err != nil || info.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v %v, want mode 0600", f, info, err)
 		}
 	}
 	b.srv.bg.Wait()
-	if !strings.Contains(logs.String(), "[config] saved from the web UI: orchestrators (the env of personal moved from config.json to env.json)") {
+	if !strings.Contains(logs.String(), "[config] saved from the web UI: orchestrators (the env of personal moved from desk.json to env.json)") {
 		t.Errorf("the log:\n%s", logs.String())
 	}
 	for where, text := range map[string]string{"the answer": out, "the log": logs.String(), "the PC": fmt.Sprint(b.world.Notifications())} {
@@ -649,30 +670,32 @@ func TestConfigEnvFile(t *testing.T) {
 		}
 	}
 
-	// work taken out: its env with it, as its entry's was; what is no Home stays
+	// work taken out: its dir, its env.json with it, to removed/
 	status, out = b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "orchestrators": [{"name": "personal", "claudeConfigDir": "/c/personal"}]}`)
-	if got := readEnv(); status != 200 || strings.Contains(got, `"work"`) || !strings.Contains(got, `"nobody"`) {
-		t.Errorf("work taken out: %d %s\n%s", status, out, got)
+	removed, _ := filepath.Glob(filepath.Join(b.srv.cfg.DataDir, "removed", "work-*", "env.json"))
+	if _, err := os.Stat(desk("work", "")); status != 200 || len(removed) != 1 || !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("work taken out: %d %s, %v %v", status, out, removed, err)
 	}
 
-	// not a JSON object: the app can't save over it, and the bridge wouldn't start on it
-	os.WriteFile(envFile, []byte(`{"personal": `), 0o600)
+	// not a JSON object: the app can't save over it, and its Home won't start on it
+	os.WriteFile(desk("personal", "env.json"), []byte(`{"GH_TOKEN": `), 0o600)
 	v, _ = b.configOf(t)
-	if !strings.Contains(v.Problem, "env.json isn't a JSON object") || len(v.RestartNeeded) != 0 {
+	if !strings.Contains(v.Problem, "personal's env.json isn't a JSON object") || !strings.Contains(v.Orchestrators[0].Problem, "it won't start") {
 		t.Errorf("a broken env.json: %+v", v)
 	}
 	if status, out = b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "canary": false}`); status != 409 || !strings.Contains(out, "not_editable") {
 		t.Errorf("a save over a broken env.json: %d %s", status, out)
 	}
-	if _, ok := readFileConfig(envFile); ok {
-		t.Error("Serve would start on it")
+	disk, _, _, readable := diskConfig(file, b.srv.cfg.DataDir)
+	if def := configFrom(disk).Orchestrators[0]; !readable || def.Problem == "" || len(def.Env) != 0 {
+		t.Errorf("as the bridge reads it: %+v", def)
 	}
 }
 
 // A Home's repositories (its composer offers them): set, read back absolute and once each, kept by an edit that leaves
 // them out, taken out with []; never a key the bridge needs a restart for.
 func TestConfigPatchRepos(t *testing.T) {
-	b, file := configBridge(t, `{"orchestrators": [{"name": "personal", "repos": ["~/src/app", "relative/dir", 3]}, {"name": "work"}]}`+"\n")
+	b, _ := configBridge(t, `{"orchestrators": [{"name": "personal", "repos": ["~/src/app", "relative/dir", 3]}, {"name": "work"}]}`+"\n")
 	home := os.Getenv("HOME")
 	rev := func() string { v, _ := b.configOf(t); return v.Rev }
 	repos := func() map[string][]string {
@@ -706,7 +729,7 @@ func TestConfigPatchRepos(t *testing.T) {
 	if status != 200 || len(saved.RestartNeeded) != 0 {
 		t.Fatalf("set: %d %s", status, out)
 	}
-	if got, _ := os.ReadFile(file); !strings.Contains(string(got), "\"repos\": [\n        \"~/src/app\",\n        \"/srv/site/\",") {
+	if got := b.deskFile(t, "personal", "desk.json"); !strings.Contains(got, "\"repos\": [\n    \"~/src/app\",\n    \"/srv/site/\",") {
 		t.Errorf("the file:\n%s", got)
 	}
 	if got := repos(); !slices.Equal(got["personal"], []string{home + "/src/app", "/srv/site"}) {
@@ -722,7 +745,36 @@ func TestConfigPatchRepos(t *testing.T) {
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "label": "Me", "repos": []}, {"name": "work"}]}`); status != 200 {
 		t.Fatalf("none: %d %s", status, out)
 	}
-	if got, _ := os.ReadFile(file); strings.Count(string(got), `"repos"`) != 1 {
+	if got := b.deskFile(t, "personal", "desk.json") + b.deskFile(t, "work", "desk.json"); strings.Count(got, `"repos"`) != 1 {
 		t.Errorf("[] left the key:\n%s", got)
+	}
+}
+
+// A save that changes nothing writes nothing, desk_order included where config.json has none (the Desks were in name
+// order); a Home that can't be moved out stops the save before anything is written, its dir still a Home.
+func TestConfigPatchDesksWriteOnlyWhatChanged(t *testing.T) {
+	b, file := configBridge(t, "")
+	rev := func() string { v, _ := b.configOf(t); return v.Rev }
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "default"}]}`); status != 200 {
+		t.Fatalf("%d %s", status, out)
+	}
+	if _, err := os.Lstat(file); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("config.json made by a save of nothing: %v", err)
+	}
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "default"}, {"name": "work"}]}`); status != 200 {
+		t.Fatalf("one more: %d %s", status, out)
+	}
+	written, _ := os.ReadFile(file)
+	// a new name whose dir is there and is no Home's: refused, before work's dir would move
+	os.MkdirAll(filepath.Join(b.srv.cfg.DataDir, "desks", "odd"), 0o700)
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "default"}, {"name": "odd"}]}`); status != 409 || !strings.Contains(out, `"exists"`) || b.deskFile(t, "work", "desk.json") == "" {
+		t.Errorf("a dir that is no Home's: %d %s", status, out)
+	}
+	// removed/ can't be made (a file in its place): taking work out stops there
+	os.WriteFile(filepath.Join(b.srv.cfg.DataDir, "removed"), nil, 0o600)
+	status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "default", "label": "Changed"}]}`)
+	after, _ := os.ReadFile(file)
+	if status != 500 || !strings.Contains(out, "could not move") || string(after) != string(written) || b.deskFile(t, "default", "desk.json") != "{}\n" || b.deskFile(t, "work", "desk.json") == "" {
+		t.Errorf("a take-out that can't move its dir: %d %s\n%s", status, out, after)
 	}
 }

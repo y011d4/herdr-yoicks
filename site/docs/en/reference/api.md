@@ -191,7 +191,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 
 ## Configuration and the bridge {#config}
 
-- `GET /api/config` — what `config.json` says (each Home's env as `env.json` and `config.json` give it, [`env.json`](./config#env-json) winning), for Settings and a Home's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
+- `GET /api/config` — what `config.json` and the Homes' directories say (each Home as its `desk.json` and [`env.json`](./config#env-json) give it, in `desk_order`), for Settings and a Home's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
   problem, schedules, repos, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`. The values are the file's, not the running bridge's:
   `restartNeeded` (the State's `configStale`) names the keys where the two differ. `listen` is what the bridge listens
@@ -208,12 +208,12 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   as `~/…`.
 - `PATCH /api/config` `{"baseRev": "<rev>", "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
   [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}, "repos"?: ["<path>", …]}], "launchProfiles"?: {"<name>": ["<argv>", …] | null}}`
-  — save into `config.json`, and each Home's env into `env.json` (the env `config.json` still has moves there at a save of `orchestrators`)
+  — save into `config.json` (their order as `desk_order`) and each Home's directory: its `desk.json`, its env into its `env.json` (an env its `desk.json` still has moves there at a save of `orchestrators`)
   and return `{"ok": true, "rev": "<the new rev>", "restartNeeded": [...]}`. A key left out stays as it is, and no other
   key can be set (400): not `host`, `port` or `notify_url`. `publicUrl` is an http(s) address with no
   user, `?` or `#` in it (`""`: none). `orchestrators` is every Home, in order: an entry of that name keeps what else it
-  has in the file (keys the form doesn't know, the `env` variables not named), a new name is added, one left out is taken
-  out of the file (409 `running` while it runs; [its directory](./files#home-dirs) then moves to `removed/`); a path is `""` (unset) or starts with `/` or `~/`. An entry's `env` is
+  has in its files (keys the form doesn't know, the `env` variables not named), a new name gets a directory of its own, and one left out is taken
+  out: [its directory](./files#home-dirs) moves to `removed/` first (409 `running` while it runs, and nothing is written when it can't be moved); a name taken out since the bridge's start can't come back before its restart (409 `restart_first`), nor a new one whose directory is there and isn't a Home's (409 `exists`); a path is `""` (unset) or starts with `/` or `~/`. An entry's `env` is
   the changes to its other variables: a value sets or replaces one, `null` takes one out, and one not named stays. Its
   `repos` are all of its repositories, in order (`[]`: none; left out, they stay as they are), at most 30, each starting
   with `/` or `~/` (one already naming the same directory stays as the file writes it); no restart is needed for them. A
@@ -224,8 +224,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   own again), and one not named stays. No program is refused: an argv is 1 to 64 arguments on one line each, none empty,
   the first one word (the agent kind herdr starts: `claude`, `codex`…); a name is one line (the app asks
   letters, digits, `.`, `-` and `_` of a new one). 400 `invalid_params` names what is wrong (`orchestrators[1].name: …`). Only while the file still has
-  `baseRev`, which covers `env.json` too (409 `conflict` otherwise: read the config again), and never for a file that is a symbolic link or isn't a
-  JSON object (409 `not_editable`). What it replaces is kept under `backups/config.json/` and `backups/env.json/` in the state dir (0600), the log gets
+  `baseRev`, which covers each Home's `desk.json` and `env.json` too, a Home added or gone included (409 `conflict` otherwise: read the config again), and never for a file that is a symbolic link or isn't a
+  JSON object (409 `not_editable`), nor while `config.json` still has `orchestrators` (the bridge moves them into the Homes' directories at its start). What it replaces is kept under `backups/config.json/` in the state dir and a Home's own `backups/` (0600), the log gets
   the keys (and the `env` variables and launch profiles by name, never a value), and herdr shows a notification naming
   them on the PC.
   `"schedules": {"home": "<name>", "list": [ … ]}` is one Home's schedules, all of them in order, each as `GET` has it
@@ -235,5 +235,5 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   name the schedules by id, and say which got a new command (never the command or the instruction).
 - `POST /api/bridge/restart` — the bridge ends as on a stop (its orchestrators stopped, to be resumed) and runs itself
   again in the same process, taking `config.json` up; the answer comes first. 409 `config_unreadable` for a `config.json` that
-  isn't a JSON object (the bridge would start on its defaults) or an `env.json` that isn't one (the bridge wouldn't start), 409 `listen_changed` when the file changes `host` or
+  isn't a JSON object (the bridge would start on its defaults), 409 `listen_changed` when the file changes `host` or
   `port`, 409 `no_binary` when its binary is gone.

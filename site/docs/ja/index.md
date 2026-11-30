@@ -45,7 +45,7 @@ herdr ─── ワーカー (それぞれ自分のペインで)
 | --- | --- |
 | **ブリッジ** | PC で動く Yoicks のサーバー。herdr とソケットで話し、アプリを配信し、orchestrator を動かします |
 | **アプリ** | ブリッジが配信する PWA。スマホや PC のブラウザで使います |
-| **Home** | 1 つの orchestrator と話す場所。`config.json` の `orchestrators` の 1 項目です (1 つも無ければ `default` という Home が 1 つ) |
+| **Home** | 1 つの orchestrator と話す場所。自分のディレクトリ `desks/<name>/` を 1 つ持ちます (1 つも無ければ `default` という Home が 1 つ) |
 | **orchestrator** | Home の向こうの Claude Code。ブリッジが `claude -p` として動かし、仕事をワーカーに渡します |
 | **ワーカー** | orchestrator がタスクのために起動したエージェント。herdr の自分のタブで動きます |
 | **エージェント** | herdr のペインで動くコーディングエージェント (Claude Code、Codex など)。ワーカーも、自分で起動したものも含みます |

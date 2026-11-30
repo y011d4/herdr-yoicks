@@ -182,7 +182,8 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 			select {
 			case <-t.C:
 				s.checkClaude()
-				tightenConfig(s.cfg.File)
+				tightenConfig(s.cfg.File, s.cfg.DataDir)
+				s.stopGoneDesks()
 				s.checkConfig()
 				s.remindTodos(nowMs())
 				for _, h := range s.headless { // a local.md edited by hand: its Home says so

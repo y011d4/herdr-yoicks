@@ -64,7 +64,7 @@ func TestClaudeLive(t *testing.T) {
 			}
 		}
 	}
-	def := homeDef(OrchestratorDef{Name: "live", Label: "Live"}, t.TempDir())
+	def := deskDef(OrchestratorDef{Name: "live", Label: "Live"}, t.TempDir())
 	dir := def.Dir
 	tb := startBridge(t, Config{StateDir: t.TempDir(), Orchestrators: []OrchestratorDef{def}}, nil, func(s *server) {
 		h = s.headless["live"]

@@ -134,12 +134,14 @@ type OrchestratorDef struct {
 	Name string
 	// shown as the Home title; "" = fall back to the workspace label
 	Label string
-	// its own dir, homes/<name>/ in the data dir: everything yoicks keeps of it is in there (homes.go)
-	Home string
-	// its orchestrator's cwd, <Home>/orchestrator: absolute, no trailing slash
+	// its own dir, desks/<name>/ in the data dir: everything of it is in there, its configuration too (desks.go)
+	Desk string
+	// its orchestrator's cwd, <Desk>/orchestrator: absolute, no trailing slash
 	Dir string
 	// environment it is started with (e.g. CLAUDE_CONFIG_DIR, which picks its account)
 	Env map[string]string
+	// why its Desk can't run: its desk.json or env.json can't be read ("" = it can). Its Start is refused
+	Problem string
 	// its usual repositories (config repos: absolute, a leading ~ expanded), which its composer offers. Only the
 	// app reads them, through GET /api/config (the file as it is now): the bridge itself never does, so no restart
 	Repos []string
@@ -267,12 +269,14 @@ type LaunchProfile struct {
 // Config is the bridge's configuration.
 type Config struct {
 	// config.json's path ("" = the bridge runs without a config dir)
-	File           string
-	Host           string
-	Port           int
-	NotifyURL      *string
-	PublicURL      *string // externally reachable base URL (config public_url)
-	StateDir       string
+	File      string
+	Host      string
+	Port      int
+	NotifyURL *string
+	PublicURL *string // externally reachable base URL (config public_url)
+	StateDir  string
+	// where the Desks' dirs are, desks/ in it (dataDir; "" = no Desk is read from a disk: a test's Config)
+	DataDir        string
 	SocketPath     string
 	LaunchProfiles map[string]LaunchProfile
 	Orchestrators  []OrchestratorDef

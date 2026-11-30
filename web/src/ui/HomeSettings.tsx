@@ -1,11 +1,11 @@
 /**
- * ui/HomeSettings.tsx — a Home's entry of config.json's orchestrators, in Settings' Homes (ui/Settings.tsx, under the
+ * ui/HomeSettings.tsx — a Home's files on the PC (its desk.json and env.json, in its dir desks/<name>/), in Settings' Homes (ui/Settings.tsx, under the
  * Home's Rules and Schedules): its label, the two directories of its env (its Claude account, its Codex home), its
  * repositories (its composer's picker offers them), its env's other variables (by name alone: a value is set anew or taken out, never shown), its place among the Homes, and
  * taking it out. One more Home is the same form with a name to give (NEW_HOME: the "+" after the Homes, in Settings,
  * the PC's rail and a phone's switcher: addHome).
  *
- * The form saves over the file its fields were filled from (useConfig's save with that rev): a file changed meanwhile,
+ * The form saves over the files its fields were filled from (useConfig's save with that rev): a file changed meanwhile,
  * on the PC or by another device, is shown again instead, the change not made. The bridge reads its Homes at its start,
  * so each save here waits for a restart: Settings' banner (ConfigStale) says so, over both its parts.
  */
@@ -188,11 +188,11 @@ export function HomeSettings({ name, takeField, onAdded }: { name: string; takeF
     return done(r);
   };
   const remove = async (): Promise<void> => {
-    if (!(await confirmModal(`Take ${name} out of config.json?`,
-      'Its directory, with its rules (local.md), its to-do list and its session, moves to removed/ in yoicks\'s data directory on the PC: delete it there, or move it back before adding the same name again. It leaves the app when the bridge restarts.',
+    if (!(await confirmModal(`Take ${name} out?`,
+      `Its directory (desks/${name}/ in yoicks's data directory on the PC), with its rules (local.md), to-do list, session and env, moves to removed/ beside it: delete it there, or move it back to have it again. It leaves the app when the bridge restarts.`,
       'Take out', true))) return;
     const failed = done(await save({ orchestrators: homes.filter((h) => h.name !== name) }, base.rev));
-    if (failed) showToast('Could not save config.json', failed);
+    if (failed) showToast('Could not save it', failed);
   };
 
   return (
@@ -205,17 +205,17 @@ export function HomeSettings({ name, takeField, onAdded }: { name: string; takeF
             extra={entry && (
               <Group gap={10} mt={14} className="border-t border-(--color-border) pt-3">
                 <Button variant="default" h={36} px={12} fz={13} c="blocked" disabled={busy || !editable || homes.length === 1 || running} onClick={() => { void remove(); }}
-                  data-action="home-remove">{running ? 'Stop it to take it out' : 'Take out of config…'}</Button>
+                  data-action="home-remove">{running ? 'Stop it to take it out' : 'Take out…'}</Button>
               </Group>
             )} />
         </Section>
       ) : refill ? (
-        <Text {...note} mb={16} id="home-settings-reading">Saved. Reading config.json again…</Text>
+        <Text {...note} mb={16} id="home-settings-reading">Saved. Reading it again…</Text>
       ) : (
-        <Text {...note} mb={16} id="home-settings-gone">{`${name} is no longer in config.json: it leaves the app when the bridge restarts.`}</Text>
+        <Text {...note} mb={16} id="home-settings-gone">{`${name} is no longer a Home on the PC: it leaves the app when the bridge restarts.`}</Text>
       )}
       <Text {...note} fz={12} id="home-settings-note">
-        {config.problem || 'Saved in config.json on the PC, for every device. The bridge reads its Homes when it starts: a change here waits for its restart.'}
+        {config.problem || 'Saved on the PC, in each Home\'s directory (desks/), for every device. The bridge reads its Homes when it starts: a change here waits for its restart.'}
       </Text>
     </div>
   );

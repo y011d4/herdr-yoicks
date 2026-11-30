@@ -57,9 +57,9 @@ func TestPRArgsAndStates(t *testing.T) {
 // at once; nothing is asked without a PR; another Home's name, an unreadable list and gh's failure are errors.
 func TestTodoPRLines(t *testing.T) {
 	data := t.TempDir()
-	homes := []OrchestratorDef{homeDef(OrchestratorDef{Name: "personal"}, data), homeDef(OrchestratorDef{Name: "side"}, data)}
+	homes := []OrchestratorDef{deskDef(OrchestratorDef{Name: "personal"}, data), deskDef(OrchestratorDef{Name: "side"}, data)}
 	for _, h := range homes {
-		os.MkdirAll(filepath.Join(h.Home, "state"), 0o700)
+		os.MkdirAll(filepath.Join(h.Desk, "state"), 0o700)
 	}
 	const merged, closed, unread, open = "https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2", "https://github.com/o/r/pull/3", "https://github.com/o/r/pull/4"
 	todos := newTodoStore(map[string]string{"personal": homes[0].stateFile("todos.json")})
@@ -84,7 +84,7 @@ func TestTodoPRLines(t *testing.T) {
 	if lines, err := todoPRLines("side", homes, ask); err != nil || lines != nil || len(asked) != 1 {
 		t.Errorf("no PR: %q %v, asked %d", lines, err, len(asked))
 	}
-	if _, err := todoPRLines("work", homes, ask); err == nil || err.Error() != "no Home named work in config.json" {
+	if _, err := todoPRLines("work", homes, ask); err == nil || err.Error() != "no Home named work (no desk.json in its desks/ dir)" {
 		t.Errorf("a Home not configured: %v", err)
 	}
 	if _, err := todoPRLines("personal", homes, func(context.Context, []string) (map[string]string, error) {

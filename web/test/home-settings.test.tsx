@@ -343,7 +343,7 @@ describe('a Home\'s settings', () => {
     assert.ok(button('home-remove').disabled && button('home-remove').textContent === 'Stop it to take it out');
     await open('work');
     await act1('home-remove');
-    assert.match(document.body.textContent!, /Take work out of config\.json\?Its directory, with its rules \(local\.md\), its to-do list and its session, moves to removed\//);
+    assert.match(document.body.textContent!, /Take work out\?Its directory \(desks\/work\/ in yoicks\x27s data directory on the PC\), with its rules \(local\.md\), to-do list, session and env, moves to removed\//);
     await fire(() => document.querySelector<HTMLElement>('#cf-cancel')!.click());
     assert.equal(patches().length, 0, 'cancelled: nothing sent');
     await act1('home-remove');
@@ -353,7 +353,7 @@ describe('a Home\'s settings', () => {
     const one = { ...recorded, rev: 'r2', orchestrators: [recorded.orchestrators[0]] };
     await answer('GET /api/config', one);
     assert.equal(container.querySelector('[data-home-editor]'), null);
-    assert.match($('#home-settings-gone').textContent!, /^work is no longer in config\.json: it leaves the app when the bridge restarts\./);
+    assert.match($('#home-settings-gone').textContent!, /^work is no longer a Home on the PC: it leaves the app when the bridge restarts\./);
     await open('personal', withStale([]), one);
     assert.ok(button('home-remove').disabled, 'the only Home stays');
   });
@@ -433,7 +433,7 @@ describe('one more Home', () => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 502);
     assert.equal(title(), 'side', 'picked, before the bridge has taken it up');
-    assert.equal($('#home-settings-reading').textContent, 'Saved. Reading config.json again…');
+    assert.equal($('#home-settings-reading').textContent, 'Saved. Reading it again…');
     assert.ok(!container.querySelector('#home-settings-gone') && !container.querySelector('[data-home-editor]'));
     await act(async () => { vi.advanceTimersByTime(1500); });
     await answer('GET /api/config', { ...recorded, rev: 'r2', orchestrators: [...recorded.orchestrators, { name: 'side', label: 'side', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '' }] });

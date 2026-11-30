@@ -17,28 +17,29 @@ herdr's plugin commands the state dir is `$HERDR_PLUGIN_STATE_DIR` and the confi
 ├── herdr.sock           herdr: its socket, the bridge's way in
 └── plugins/
     ├── config/y011d4.yoicks/
-    │   ├── config.json  you: the plugin's configuration
-    │   └── env.json     you (and the app): the Homes' env, secrets among it (0600)
+    │   └── config.json  you: the plugin's configuration
     └── github-installations/y011d4.yoicks-…/
         └── bin/yoicks   herdr, at install and update: the binary
 ```
 
 `herdr plugin config-dir y011d4.yoicks` prints the config dir. Restart the bridge after editing
 [`config.json`](./config): Settings in the app says which keys wait for it, and can restart it. The
-periodic check, the public URL and the launch profiles can be changed there too (**General**), and a Home's entry (**Homes**, on that Home: **Label, account and environment**), which writes this file. A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
+periodic check, the public URL and the launch profiles can be changed there too (**General**), which writes this file; a Home's settings (**Homes**) are in [its directory](#home-dirs). A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
 
 ## The Homes' directories {#home-dirs}
 
 ```text
 ~/.local/share/herdr-yoicks/
-├── homes/
-│   └── <name>/                  one per Home (none set: default)
+├── desks/
+│   └── <name>/                  one per Home (none: default)
+│       ├── desk.json            you (and the app): its label, schedules, repositories
+│       ├── env.json             you (and the app): its env, secrets among it
 │       ├── state/               yoicks: not for editing
 │       │   ├── session.json     its session, model, usage
 │       │   ├── mcp.json         its MCP config
 │       │   ├── todos.json       its to-dos
 │       │   └── schedules.json   its schedules' last runs
-│       ├── backups/local.md/    yoicks: local.md before a save
+│       ├── backups/             yoicks: desk.json, env.json, local.md before a save
 │       └── orchestrator/        the orchestrator's directory
 │           ├── CLAUDE.md        yoicks, rewritten: entry point
 │           ├── rules.md         yoicks, rewritten: bundled rules
@@ -50,11 +51,12 @@ periodic check, the public URL and the launch profiles can be changed there too 
     └── <name>-<time>/           one Home's directory, as it was
 ```
 
-What Yoicks keeps of a Home is in its directory (0700); only its entry in [`config.json`](#herdr-dir) and its env in
-`env.json` are elsewhere. Taking a Home out (Settings → **Homes**, **Take out of config…**) moves its directory to
-`removed/`, its to-dos, session and rules with it: delete it there to be rid of them, or move it back into `homes/`
-and add the Home again under the same name to have them back. A Home added under a name whose directory isn't there
-starts afresh.
+All of a Home is in its directory (0700; `desk.json`, `env.json` and what is in `state/` 0600): each directory of
+`desks/` with a `desk.json` is a Home, named after it ([The configuration](./config#orchestrators)), and
+[`config.json`](#herdr-dir) has only their order (`desk_order`). Taking a Home out (Settings → **Homes**, **Take
+out…**) moves its directory to `removed/`, its env, to-dos, session and rules with it: delete it there to be rid of
+them, or move it back into `desks/` to have the Home again. Deleting its directory by hand takes it out too (a running
+one is stopped within a minute). A Home added under a name whose directory isn't there starts afresh.
 
 `CLAUDE.md` imports `rules.md` (the bundled rules), then `local.md`. `.claude/settings.json` only turns
 Claude Code's agent view off (no background sessions); it holds no permissions, since the bridge gives the
@@ -64,14 +66,17 @@ from the app, when you save there ([Editing `local.md` from the Home](../guide/o
 runs in its `orchestrator/` directory; Claude Code keeps its conversation in the [account's](#claude-accounts)
 `projects/`, as for any directory.
 
-An older Yoicks kept these in `~/.local/share/herdr-yoicks/orchestrators/<name>/` and in the [state
-directory](#state-dir) (`headless/`, `todos/`, `schedules/`, `backups/local-<name>.md/`). The bridge moves them into
-each Home's directory at its first start, after copying them, as they were, to `backups/pre-homes-<time>/` in the state
-directory; delete that copy once the Homes work. What no Home of `config.json` has stays where it was, named in the
-bridge's log. The conversation stays in the project directory of the orchestrator's old directory, where Claude Code
-finds it and goes on with it. To go back to an older Yoicks, stop the bridge and move each
-Home's files back to those old paths first (`orchestrator/` to `orchestrators/<name>`, `state/session.json` to
-`headless/<name>.json`, and so on): the older one reads only those, and would start a Home with no rules and no session.
+An older Yoicks kept these elsewhere: the directories in `homes/`, a Home's entry in `config.json`'s `orchestrators`
+and its env in `env.json` beside it, and before that its files in `~/.local/share/herdr-yoicks/orchestrators/<name>/`
+and in the [state directory](#state-dir) (`headless/`, `todos/`, `schedules/`, `backups/local-<name>.md/`). The bridge
+moves them into each Home's directory at its first start: `homes/` becomes `desks/`, each entry its `desk.json` (its
+`env` its `env.json`), and `config.json` keeps their order as `desk_order`. What it moves or rewrites is copied first,
+as it was, to `backups/pre-desks-<time>/` in the state directory, with `env.json` and the backups of both files (they
+hold the Homes' env); delete it once the Homes work. What no Home has stays where it was, named in the bridge's log.
+The conversation stays in the project directory of the orchestrator's old directory, where Claude Code finds it and
+goes on with it. To go back to an older Yoicks, stop the bridge and put the files back first, from that copy and
+their new places (`config.json`, `env.json`, `desks/` to `homes/`, …): the older one reads only those, and would start
+its Homes with no rules and no session.
 
 ## The plugin's state {#state-dir}
 
@@ -83,8 +88,7 @@ Home's files back to those old paths first (`orchestrator/` to `orchestrators/<n
 ├── pane-profiles.json          yoicks: agents' launch profiles
 ├── agent-purposes.json         yoicks: the workers' purpose lines
 ├── backups/config.json/        yoicks: config.json before a save
-├── backups/env.json/           yoicks: env.json before a save
-├── backups/pre-homes-<time>/   yoicks: what it moved into the Homes
+├── backups/pre-desks-<time>/   yoicks: what it moved into the Homes
 └── canary.json                 claude-canary.sh: the last check
 ```
 

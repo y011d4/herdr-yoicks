@@ -220,9 +220,9 @@ func startHeadless(t *testing.T, stateDir string, env map[string]string, tweak f
 		}
 	}
 	name := firstNonEmpty(os.Getenv("HLNAME"), "h1")
-	def := homeDef(OrchestratorDef{Name: name, Label: "H1", Env: env}, stateDir) // its Home in the test's own dir
+	def := deskDef(OrchestratorDef{Name: name, Label: "H1", Env: env}, stateDir) // its Home in the test's own dir
 	clock, gate := fakeherdr.NewFakeClock(), &interruptGate{}
-	b := startBridge(t, Config{StateDir: stateDir, Orchestrators: []OrchestratorDef{def}}, nil, func(s *server) {
+	b := startBridge(t, Config{StateDir: stateDir, DataDir: stateDir, Orchestrators: []OrchestratorDef{def}}, nil, func(s *server) {
 		h := s.headless[name]
 		h.clock = clock
 		h.restartDelays = []time.Duration{50 * time.Millisecond, 50 * time.Millisecond, 50 * time.Millisecond}
@@ -238,7 +238,7 @@ func startHeadless(t *testing.T, stateDir string, env map[string]string, tweak f
 
 // hlFile is one of orchestrator name's state files in the Home startHeadless gives it, under stateDir.
 func hlFile(stateDir, name, file string) string {
-	return homeDef(OrchestratorDef{Name: name}, stateDir).stateFile(file)
+	return deskDef(OrchestratorDef{Name: name}, stateDir).stateFile(file)
 }
 
 // waiting waits until something waits d from now on the clock (what names it).
@@ -1127,7 +1127,7 @@ func TestHeadlessRefusesBilling(t *testing.T) {
 		state := t.TempDir() // the Home the second one's file is in
 		for _, c := range []struct{ path, content string }{
 			{filepath.Join(home, ".claude", "settings.json"), `{"apiKeyHelper":"/bin/key"}`},
-			{filepath.Join(homeDef(OrchestratorDef{Name: "h1"}, state).Dir, ".claude", "settings.local.json"), `{"env":{"ANTHROPIC_API_KEY":"sk"}}`},
+			{filepath.Join(deskDef(OrchestratorDef{Name: "h1"}, state).Dir, ".claude", "settings.local.json"), `{"env":{"ANTHROPIC_API_KEY":"sk"}}`},
 			{managedSettingsPath, `{"env":{"CLAUDE_CODE_USE_BEDROCK":"1"}}`},
 		} {
 			os.MkdirAll(filepath.Dir(c.path), 0o700)
@@ -1387,7 +1387,7 @@ func TestHeadlessHasNoPane(t *testing.T) {
 // (its Start), so its Home is stopped.
 func TestEveryOrchestratorIsHeadless(t *testing.T) {
 	log, _ := fakeClaudeEnv(t)
-	def := homeDef(OrchestratorDef{Name: "t1", Env: map[string]string{}}, t.TempDir())
+	def := deskDef(OrchestratorDef{Name: "t1", Env: map[string]string{}}, t.TempDir())
 	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{def}}, nil, nil)
 	b.srv.startHeadless()
 	defer b.srv.shutdownHeadless()
@@ -1542,7 +1542,7 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 	clock := fakeherdr.NewFakeClock()
 	var shown sync.Mutex
 	var alerts []string
-	def := homeDef(OrchestratorDef{Name: "h1",
+	def := deskDef(OrchestratorDef{Name: "h1",
 		Env: map[string]string{"FAKECLAUDE_LOG": log, "FAKECLAUDE_VERSION": "2.1.330"}}, state)
 	tb := startBridge(t, Config{StateDir: state, Orchestrators: []OrchestratorDef{def}}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
 		if m == "notification.show" && strings.Contains(string(p), "claude check failed") {

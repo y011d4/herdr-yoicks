@@ -1,14 +1,14 @@
 # Orchestrators: rules and accounts
 
 Orchestrators are Claude Code agents you talk to, which hand the work to other agents and report
-back. You list them under `orchestrators` in the [configuration](../reference/config), and
-opening the app lands on one's **Home**.
+back. Each is a Home with a directory of its own ([Files and directories](../reference/files#home-dirs)), which you
+add in the app (Settings → **Homes**, **+**) or by hand, and opening the app lands on one's **Home**.
 
 ## Its directory {#its-directory}
 
 
-For each entry of `orchestrators`, the plugin keeps the orchestrator's directory,
-`~/.local/share/herdr-yoicks/homes/<name>/orchestrator/` (under `$XDG_DATA_HOME` when set; the rest of
+For each Home, the plugin keeps the orchestrator's directory,
+`~/.local/share/herdr-yoicks/desks/<name>/orchestrator/` (under `$XDG_DATA_HOME` when set; the rest of
 [its Home's directory](../reference/files#home-dirs) is Yoicks's), writing it when the bridge starts and again each
 time it starts that orchestrator:
 
@@ -88,15 +88,15 @@ An orchestrator sees and drives only the agents of its own Claude account ([What
 so a work Home and a personal one stay apart. To set one up for a second account (`work` is an example):
 
 1. Log that account in once: run `claude` with `CLAUDE_CONFIG_DIR=~/.config/claude/work` and log in there.
-2. Give the Home that account: its `CLAUDE_CONFIG_DIR` in `env.json` ([The Homes' env](../reference/config#env-json)),
+2. Give the Home that account: its `CLAUDE_CONFIG_DIR` in its `env.json` ([A Home's env](../reference/config#env-json)),
    from the app (Settings → **Homes**, that Home's **Label, account and environment**, or **+** for a new Home) or by
    hand:
 
    ```json
-   { "work": { "CLAUDE_CONFIG_DIR": "~/.config/claude/work" } }
+   { "CLAUDE_CONFIG_DIR": "~/.config/claude/work" }
    ```
 
-   A Home with none is on the default account: no `CLAUDE_CONFIG_DIR` at all (set to `~/.claude`, Claude Code reads
+   (in `desks/work/env.json`). A Home with none is on the default account: no `CLAUDE_CONFIG_DIR` at all (set to `~/.claude`, Claude Code reads
    another login file). A new Home, or a changed account, waits for the bridge's restart: Settings says so and has
    **Restart the bridge…**.
 3. For its repositories, set the same account in a direnv `.envrc` above them, one per organization directory, say:
