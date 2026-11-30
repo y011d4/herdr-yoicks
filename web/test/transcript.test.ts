@@ -615,9 +615,21 @@ describe('splitSuggestions / latestSuggestions', () => {
     assert.deepEqual(splitSuggestions(block), { text: 'PR #7 is ready.', suggestions: ['マージした', 'not yet'] });
     assert.deepEqual(splitSuggestions('<!-- suggest\na\nb\na\nc\nd\n' + 'x'.repeat(61) + '\n-->').suggestions, ['a', 'b', 'c']);
     assert.deepEqual(splitSuggestions('ok <!-- suggest\n-->'), { text: 'ok', suggestions: [] });
-    for (const t of ['no block', '<!-- suggest\na\n--> then more words', '<!-- a comment -->', '```\n<!-- suggest\na\n```']) {
+    assert.deepEqual(splitSuggestions('<!-- suggest\na\n--> then more words'), { text: 'then more words', suggestions: ['a'] }, 'not last: still one');
+    for (const t of ['no block', '<!-- a comment -->', '```\n<!-- suggest\na\n```', '<!-- suggest\na']) {
       assert.deepEqual(splitSuggestions(t), { text: t, suggestions: [] }, t);
     }
+  });
+  it('a reply split into posts, a block under each: every block hidden, each ending at its own -->, the last one\'s offered', () => {
+    const split = '…first post…\n<!-- suggest\n#258 マージした\n-->\n\n---\n\n…second post…\n<!-- suggest\n直して\nそのままでいい\n-->';
+    assert.deepEqual(splitSuggestions(split).suggestions, ['直して', 'そのままでいい']);
+    assert.deepEqual(latestSuggestions([said(split)], []), ['直して', 'そのままでいい']);
+    assert.deepEqual(conversationItems([said(split)]).map((i) => i.kind === 'assistant' && i.text), ['…first post…', '…second post…']);
+    const between = 'one\n<!-- suggest\na\n-->\n---\n\ntwo'; // the block was the blank line over the ---
+    assert.deepEqual(conversationItems([said(between)]).map((i) => i.kind === 'assistant' && i.text), ['one', 'two']);
+  });
+  it('never offers markup: a rule, an arrow, a blank line, a comment\'s opening', () => {
+    assert.deepEqual(splitSuggestions('x\n<!-- suggest\nok\n---\n\n- \n->\n<!-- suggest\n--->').suggestions, ['ok']);
   });
   it('the latest reply\'s, until anything follows it', () => {
     const user = (text: string): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: null });

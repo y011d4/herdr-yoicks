@@ -35,7 +35,8 @@ panel (which can wait: [Questions](#questions)).
   options it named), up to three of them show as buttons over the composer. A tap sends that one as written (after any
   reply line and repository, as a message you type); the pencil beside it puts it into the composer instead, after any
   draft, to change first. They are for the latest reply only, and go once you send anything. The orchestrator writes
-  them at the end of its reply in a hidden block (`<!-- suggest` …), which the chat never shows; it adds none when the
+  them at the end of its reply in a hidden block (`<!-- suggest` …), which the chat never shows: one block for the
+  whole reply, even one shown as several messages (should it write more, the last block's show). It adds none when the
   next step isn't obvious, nor with a question (that one has its answer panel).
 - An orchestrator posts one message per topic: two workers' reports, or two questions that have nothing to do
   with each other, arrive as two messages even when it writes them in one turn, so a **Reply** quotes just the
