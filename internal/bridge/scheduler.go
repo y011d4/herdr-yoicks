@@ -140,8 +140,11 @@ func newScheduler(files map[string]string) *scheduler {
 		if h.Runs == nil {
 			h.Runs = map[string]*schedRun{}
 		}
-		for _, rec := range h.Runs { // an empty Seen isn't saved: read back, it is nil, and newLines writes into it
-			if rec.Seen == nil {
+		for id, rec := range h.Runs {
+			switch {
+			case rec == nil: // never written so: a hand edit
+				delete(h.Runs, id)
+			case rec.Seen == nil: // an empty Seen isn't saved: read back, it is nil, and newLines writes into it
 				rec.Seen = map[string]*seenLine{}
 			}
 		}
@@ -469,11 +472,13 @@ func (s *server) execute(j schedJob, now time.Time, manual bool) (res *ScheduleR
 		return nil
 	}
 	defer sc.save(desk)
+	fails := rec.Fails // a panic's retry backs off as a failed check's: the count is reset before it can come
 	// a bug in what a run does with its record (sc.mu held) fails that run, retried and alerted as a check's
 	// failure, and never ends the bridge (and every Desk's turn with it, at each start while the bug holds)
 	defer func() {
 		if p := recover(); p != nil {
 			logf("[schedule] %s/%s: panic: %v\n%s", desk, c.ID, p, debug.Stack())
+			rec.Fails = fails
 			res = s.failed(j, rec, now, "its run failed: an error in the bridge (bridge.log has it)", "panic")
 		}
 	}()

@@ -539,6 +539,7 @@ func TestScheduleNewLinesAfterAnEmptyRestart(t *testing.T) {
 	b.look("2026-11-30 09:03:30")
 	b.look("2026-11-30 09:04:00") // within its retry: not run
 	b.look("2026-11-30 09:04:40")
+	b.look("2026-11-30 09:06:00") // its second retry is 2 minutes on: not yet
 	if text, _ := b.result("prs"); text != "its run failed: an error in the bridge (bridge.log has it)" || len(b.ran) != 5 {
 		t.Errorf("%q, %d runs", text, len(b.ran))
 	}
@@ -552,6 +553,16 @@ func TestScheduleNewLinesAfterAnEmptyRestart(t *testing.T) {
 	}
 	if !slices.Equal(alerts, []string{`schedule "prs": its run failed: an error in the bridge (bridge.log has it)`}) {
 		t.Errorf("%q", alerts)
+	}
+}
+
+// Records read back: one with no seen lines gets an empty map, a null one (a hand edit) is dropped.
+func TestScheduleRecordsReadBack(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "schedules.json")
+	os.WriteFile(file, []byte(`{"runs": {"gone": null, "prs": {"check": "c"}}}`), 0o600)
+	runs := newScheduler(map[string]string{"h1": file}).desks["h1"].Runs
+	if _, ok := runs["gone"]; ok || runs["prs"].Seen == nil {
+		t.Errorf("%+v", runs)
 	}
 }
 
