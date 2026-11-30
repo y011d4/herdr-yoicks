@@ -20,8 +20,9 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect
 ```
 
 The pane shows a QR code (with `qrencode`) and, under it, the connect URL with the access token: your `public_url`
-when set, else a Tailscale address it detects, else `http://127.0.0.1:8390/?token=…`. Open it in the PC's browser
-(whichever address it shows, `http://127.0.0.1:8390/?token=…` with the same token works on the PC). This pane is the
+when set, else a Tailscale address it detects, else `http://127.0.0.1:<port>/?token=…` (the port is 8390 unless you
+set another). Open it in the PC's browser. While the bridge listens on its default `host`, `127.0.0.1`,
+`http://127.0.0.1:<port>/?token=…` with the same token works on the PC whichever address the pane shows. This pane is the
 only place that shows the token: `start`/`status`, the `server` pane and `bridge.log` show the URL without it. The
 token lives in the state dir (`token` file, printed path in the action output).
 

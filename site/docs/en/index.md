@@ -30,9 +30,10 @@ yours to pick (a reverse proxy, a tunnel or a VPN).
 
 ```
 phone or PC browser: the app (a PWA)
-   │  HTTPS through a reverse proxy, a tunnel or a VPN
+   │  the phone: HTTPS through a reverse proxy, a tunnel or a VPN
+   │  the PC: http://127.0.0.1:8390, as it is
    ▼
-bridge (yoicks, on the PC, 127.0.0.1:8390) ─── each Home's orchestrator (claude -p)
+bridge (yoicks, on the PC, 127.0.0.1:8390 by default) ─── each Home's orchestrator (claude -p)
    │  herdr's unix socket
    ▼
 herdr ─── the workers, each in a pane of its own

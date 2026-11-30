@@ -30,9 +30,10 @@ PC のブラウザにアプリ (モバイル向けの PWA) を配信し、Home �
 
 ```
 スマホや PC のブラウザ: アプリ (PWA)
-   │  リバースプロキシ / トンネル / VPN 経由の HTTPS
+   │  スマホ: リバースプロキシ / トンネル / VPN 経由の HTTPS
+   │  PC: http://127.0.0.1:8390 にそのまま
    ▼
-ブリッジ (yoicks、PC の 127.0.0.1:8390) ─── Home ごとの orchestrator (claude -p)
+ブリッジ (yoicks、PC。既定は 127.0.0.1:8390) ─── Home ごとの orchestrator (claude -p)
    │  herdr の unix ソケット
    ▼
 herdr ─── ワーカー (それぞれ自分のペインで)
