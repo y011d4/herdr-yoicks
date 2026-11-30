@@ -245,7 +245,7 @@ func (s *server) clientState(st *State) ClientState {
 			models[id] = *m
 		}
 	}
-	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale, Crit: s.crits.bin != "", CritReviews: s.crits.views()}
+	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale, Crit: s.crits.bin != "", CritReviews: s.crits.views(homeNames(s.cfg.Orchestrators)...)}
 }
 
 func (s *server) workspaces() []*WorkspaceNode {

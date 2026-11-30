@@ -34,6 +34,7 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -180,14 +181,25 @@ type CritReviewView struct {
 	// an agent's review: its pane; a PR's: its url (the other null)
 	PaneID *string `json:"paneId"`
 	URL    *string `json:"url"`
-	// its Home: the to-do list's for a PR, the Home of the agent's account for an agent ("": none)
+	// its Home: the to-do list's for a PR, the Home of the agent's account for an agent, else the first one (where the app
+	// shows it when no one takes it)
 	Home string `json:"home"`
 	// its Finish Review's message, when no one could take it; null while it runs
 	Undelivered *string `json:"undelivered"`
 }
 
-// views is every review the State shows: those running (open), then those no one took.
-func (c *critReviews) views() []CritReviewView {
+// homeNames is the configured Homes' names, in order.
+func homeNames(defs []OrchestratorDef) []string {
+	var names []string
+	for _, d := range defs {
+		names = append(names, d.Name)
+	}
+	return names
+}
+
+// views is every review the State shows: those running (open), then those no one took. With the Homes configured (homes),
+// one of no Home of them (an agent no Home's account has, a Home since taken out) is the first one's, so it shows somewhere.
+func (c *critReviews) views(homes ...string) []CritReviewView {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := []CritReviewView{}
@@ -209,6 +221,11 @@ func (c *critReviews) views() []CritReviewView {
 	slices.SortFunc(out, func(a, b CritReviewView) int { return strings.Compare(a.ID, b.ID) })
 	for _, u := range c.undelivered {
 		out = append(out, CritReviewView{ID: u.ID, PaneID: opt(u.PaneID), URL: opt(u.URL), Home: u.Home, Undelivered: &u.Text})
+	}
+	for i := range out {
+		if len(homes) > 0 && !slices.Contains(homes, out[i].Home) {
+			out[i].Home = homes[0]
+		}
 	}
 	return out
 }
@@ -308,6 +325,12 @@ func (c *critReviews) open(ctx context.Context, j critJob) (*critReview, error) 
 	key := j.dir + "\x00" + strings.Join(j.args, "\x00")
 	c.mu.Lock()
 	rv := c.byKey[key]
+	if rv != nil && (rv.paneID != j.paneID || rv.home != j.home || rv.url != j.url) {
+		// one review per checkout (a second crit there would only join it): another agent's or item's is not this one's,
+		// whose comments would go to the other
+		c.mu.Unlock()
+		return nil, errReviewBusy
+	}
 	starting := rv == nil
 	if starting {
 		rv = &critReview{critJob: j, id: randomHex(8), secret: randomHex(16), key: key, ready: make(chan struct{}), done: make(chan struct{}),
@@ -520,7 +543,7 @@ func (c *critReviews) ended(rv *critReview) {
 	// Finish Review: crit's own end (0) of a review it runs the daemon of (a joined one's crit gets the review itself),
 	// read while that daemon still has the session
 	text := ""
-	if rv.daemonPid != 0 && rv.port != 0 && !rv.stopping.Load() && rv.cmd.ProcessState != nil && rv.cmd.ProcessState.Success() {
+	if rv.err == nil && rv.daemonPid != 0 && rv.port != 0 && !rv.stopping.Load() && rv.cmd.ProcessState != nil && rv.cmd.ProcessState.Success() {
 		text = c.finished(rv)
 	}
 	if rv.daemonPid != 0 && rv.port != 0 {
@@ -539,6 +562,9 @@ func (c *critReviews) ended(rv *critReview) {
 	}
 	c.onChange()
 }
+
+// errReviewBusy: the checkout is in review already, for another agent or to-do item.
+var errReviewBusy = errors.New("this checkout is in review already, for another agent or to-do item: stop that review first (its menu's Stop review)")
 
 // critComment is one of a finished review's comments, as `crit comments --json` gives them (review-level first).
 type critComment struct {
@@ -636,8 +662,12 @@ func (c *critReviews) dismiss(id string) bool {
 // agent.prompt, which refuses an agent at a dialog rather than press Enter into it); for a PR, the worker its to-do
 // item names, else its Home while it runs (as the user's message; not with a question open). False: no one took it.
 func (s *server) deliverReview(rv *critReview, text string) bool {
-	prompt := func(pane string) bool {
-		_, err := s.rpc("agent.prompt", map[string]any{"target": pane, "text": text})
+	// only to an agent of the review's account (the pane may run another's by now; a name may be another's worker)
+	prompt := func(target string) bool {
+		pane, err := ownAgentPane(s.rpc, target, rv.account)
+		if err == nil {
+			_, err = s.rpc("agent.prompt", map[string]any{"target": pane, "text": text})
+		}
 		return err == nil
 	}
 	if rv.paneID != "" {
@@ -698,6 +728,10 @@ func (s *server) critRoute(w http.ResponseWriter, r *http.Request) {
 	ctx, cancel := context.WithTimeout(r.Context(), critStartTimeout+5*time.Second)
 	defer cancel()
 	rv, err := s.crits.open(ctx, j)
+	if err == errReviewBusy {
+		jsonError(w, http.StatusConflict, "review_open", err.Error())
+		return
+	}
 	if err != nil {
 		jsonError(w, http.StatusBadGateway, "crit_failed", err.Error())
 		return

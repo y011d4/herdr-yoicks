@@ -48,7 +48,7 @@
   in the agent's checkout, or `crit --pr <n>` in a checkout of the PR's repository open in herdr (404 `no_checkout`
   without one), or the review already running for the same. Answers `{"id", "open"}` once crit listens: `open` is
   `/crit/<id>/?code=<one-time>`, for a tab, which trades the code (once, within two minutes) for a cookie for that path
-  alone and is sent on to `/crit/<id>/`. 400 `not_a_repo`; 403 `account_unknown` or `account_mismatch` (a directory of another
+  alone and is sent on to `/crit/<id>/`. 400 `not_a_repo`; 409 `review_open` (the checkout is in review for another agent or item); 403 `account_unknown` or `account_mismatch` (a directory of another
   Claude account); 502 `crit_failed`, with crit's last line. `/crit/<id>/…` is crit's page and its API, proxied: for that
   cookie only (not the bearer token), 404 without it or once the review has ended; crit's `/api/share*` and `/api/auth/*`
   are refused (403)

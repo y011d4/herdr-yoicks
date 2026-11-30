@@ -48,7 +48,7 @@
   エージェントのチェックアウトでの `crit --no-open`、または herdr で開いている PR のリポジトリのチェックアウトでの
   `crit --pr <n>` (無ければ 404 `no_checkout`) を起動します。同じものがすでに動いていれば、それを返します。crit が待ち受けを
   始めたら `{"id", "open"}` を返します。`open` はタブで開く `/crit/<id>/?code=<一回限り>` で、そのコードを (1 回だけ、2 分以内に)
-  そのパス専用の Cookie と引き換え、`/crit/<id>/` に移ります。400 `not_a_repo`、403 `account_unknown` か
+  そのパス専用の Cookie と引き換え、`/crit/<id>/` に移ります。400 `not_a_repo`、409 `review_open` (そのチェックアウトは別のエージェントか項目のレビュー中)、403 `account_unknown` か
   `account_mismatch` (別の Claude アカウントのディレクトリ)、502 `crit_failed` (crit の最後の行付き)。`/crit/<id>/…` は crit の
   画面とその API へのプロキシで、その Cookie でだけ通ります (ベアラートークンではありません)。Cookie が無いときと、
   レビューが終わった後は 404 です。crit の `/api/share*` と `/api/auth/*` は断ります (403)

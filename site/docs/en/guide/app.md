@@ -67,11 +67,12 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
   says so); crit fetches the PR's commits there with your `gh` and changes nothing in the working tree.
 - While it runs, the agent's row (the to-do item) says **review open**, and its menu has **Open review** (the same
   review, in a new tab) and **Stop review** (it ends; nothing is sent). The bridge also stops a review no page has
-  looked at for 15 minutes, and all of them when it stops.
+  looked at for 15 minutes, and all of them when it stops. A checkout has one review at a time: another agent's in it
+  (or another item's of its PR) is refused until that one is stopped.
 - **Finish Review** sends your comments, each with its file and lines, as a message to the agent the review was started
-  on; a PR's go to the worker its to-do item names while that one runs, else to the Home while it runs. Nothing is
-  posted to GitHub. If no one can take them (the agent has gone, the Home is stopped or waiting on a question), they
-  stay on the Home, under its status bar, to **Copy**, **Show** or **Dismiss**. An agent that runs `crit` itself in
+  on; a PR's go to the worker its to-do item names while that one runs, else to the Home while it runs; only ever to an
+  agent of the review's Claude account. Nothing is posted to GitHub. If no one can take them (the agent has gone, the
+  Home is stopped or waiting on a question), they stay on the Home (the first one, for an agent no Home has), under its status bar, to **Copy**, **Show** or **Dismiss**. An agent that runs `crit` itself in
   that checkout, waiting for a review, gets it from crit instead.
 - A tab can't carry the app's sign-in, and one an installed app opens may be in the browser, with cookies of its own:
   the link it opens is good once, for two minutes, and trades itself for a cookie of that review's alone.

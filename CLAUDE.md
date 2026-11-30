@@ -133,7 +133,8 @@ All in `internal/bridge/` (one package):
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
   `{home, url}` (a to-do's github.com PR: `crit --pr <n>` in a checkout of its repo among herdr's workspaces,
-  `checkoutsOf`, by its origin's last two parts), or the one running for the same (`byKey`). It runs under the pane's
+  `checkoutsOf`, by its origin's last two parts), or the one running for the same (`byKey`; one of that checkout for another pane or item is a 409 `review_open`: one
+  review per checkout, as a second crit there would only join it). It runs under the pane's
   (the Home's) account (`accountEnv`), refused where `dirAccount` says another, with none of crit's own `CRIT_*`
   (loopback, no public or share url, no update or integration check). crit's first stderr line says where it listens
   and whether it `Started` a daemon (its pid) or joined one (`critStartRe`). Its page is proxied under `/crit/<id>/`
@@ -153,12 +154,12 @@ All in `internal/bridge/` (one package):
   daemon it started is told `/api/shutdown?pid=`, as `crit stop` does, the comments are read with `crit comments --json
   --session <its session>`, crit's handoff for agents, and `deliverReview` sends them, `critMessage`, by herdr's
   agent.prompt (which refuses an agent at a dialog) to the pane the review was started on; a PR's to its to-do item's
-  worker by name, else its running Home's `Send`; one no one takes is `undelivered`, in the State and
+  worker by name, else its running Home's `Send`; an agent only of the review's account (`ownAgentPane`); one no one takes is `undelivered`, in the State and
   `<state>/crit-undelivered.json`, until `DELETE /api/crit/<id>` dismisses it), at Stop (`DELETE /api/crit/<id>` on one
   running: `stopping`, nothing sent), after `critIdle` (15 min) with no request in flight (an
   open page's event stream is one), and at the bridge's stop or restart (`stopAll`: SIGTERM, which stops a daemon that
   crit started; one it joined is never stopped, nor hands anything over: its own crit gets the review). State
-  `critReviews`: those running, then those no one took. The web: `ui/Review.tsx` (`openReview`: the tab opened in the
+  `critReviews`: those running, then those no one took (one of no configured Home shows on the first one). The web: `ui/Review.tsx` (`openReview`: the tab opened in the
   tap, then sent to `open` once the POST answers; a pop-up blocker's: the link opened then, else a toast), from an agent
   row's menu, a pane's ⋮ (`AgentMenu`'s `paneId`) and a PR to-do item's menu, which while one runs show `ReviewMark` and
   Open review / Stop review; one no one took is on its Home's warnings (Pane.tsx's `UndeliveredReview`: Copy, Show,

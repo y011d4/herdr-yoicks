@@ -180,24 +180,13 @@ func critBridge(t *testing.T, idle time.Duration) (b *testBridge, dir, repo stri
 	}
 	repo, _ = filepath.EvalSymlinks(repo)
 	os.Mkdir(filepath.Join(repo, "sub"), 0o700)
-	// the agent: a process of the default account (no CLAUDE_CONFIG_DIR), as paneAccount reads it
-	agent := exec.Command("sleep", "60")
-	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "CLAUDE_CONFIG_DIR=") {
-			agent.Env = append(agent.Env, kv)
-		}
-	}
-	if err := agent.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { agent.Process.Kill(); agent.Wait() })
 	b = startBridge(t, Config{Orchestrators: []OrchestratorDef{homeDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, func(s *server) {
 		s.crits.bin = os.Args[0]
 		if idle != 0 {
 			s.crits.idle = idle
 		}
 	})
-	b.world.Add(fakeherdr.Pane{ID: "p9", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Cwd: filepath.Join(repo, "sub"), Pid: agent.Process.Pid})
+	b.world.Add(fakeherdr.Pane{ID: "p9", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Cwd: filepath.Join(repo, "sub"), Pid: defaultAgent(t)})
 	b.fake.Emit("pane.created", map[string]any{"pane_id": "p9"})
 	waitUntil(t, 5*time.Second, "p9 is in the state", func() bool { st := b.srv.client.State(); return st != nil && st.Pane("p9") != nil })
 	return b, dir, repo
@@ -408,20 +397,71 @@ func TestCritNoOneTakesIt(t *testing.T) {
 	}
 }
 
-// A PR's review goes to the worker its to-do item names while it runs, else to its Home while that runs; else no one.
+// defaultAgent is a process of the default Claude account (no CLAUDE_CONFIG_DIR), as paneAccount reads it: its pid.
+func defaultAgent(t *testing.T) int {
+	agent := exec.Command("sleep", "60")
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "CLAUDE_CONFIG_DIR=") {
+			agent.Env = append(agent.Env, kv)
+		}
+	}
+	if err := agent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { agent.Process.Kill(); agent.Wait() })
+	return agent.Process.Pid
+}
+
+// A PR's review goes to the worker its to-do item names while it runs and is of the review's account, else to its Home
+// while that runs; else no one.
 func TestCritDeliverPR(t *testing.T) {
-	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{{Name: "h1", Dir: t.TempDir()}}}, nil, nil)
-	b.world.Add(fakeherdr.Pane{ID: "w1p", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Name: "w1"})
-	rv := &critReview{critJob: critJob{home: "h1", url: "https://github.com/o/r/pull/7", worker: "w1"}}
+	if runtime.GOOS != "linux" {
+		t.Skip("a pane's Claude account is read from /proc: Linux only")
+	}
+	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{homeDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, nil)
+	b.world.Add(fakeherdr.Pane{ID: "w1p", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Name: "w1", Pid: defaultAgent(t)})
+	rv := &critReview{critJob: critJob{home: "h1", url: "https://github.com/o/r/pull/7", worker: "w1", account: accountForConfigDir("", "")}}
 	if !b.srv.deliverReview(rv, "my review") {
 		t.Fatal("the worker didn't take it")
 	}
 	if p := b.world.Prompts(); len(p) != 1 || p[0].Pane != "w1p" || p[0].Text != "my review" {
 		t.Errorf("told %v", p)
 	}
-	rv.worker = "gone"
-	if b.srv.deliverReview(rv, "my review") {
-		t.Error("taken with its worker gone and its Home stopped")
+	for _, other := range []critJob{{worker: "w1", account: "/other/.claude/projects"}, {worker: "gone", account: rv.account},
+		{paneID: "w1p", account: "/other/.claude/projects"}} {
+		other.home = "h1"
+		if b.srv.deliverReview(&critReview{critJob: other}, "my review") {
+			t.Errorf("taken by %+v: its Home is stopped", other)
+		}
+	}
+	if len(b.world.Prompts()) != 1 {
+		t.Errorf("an agent of another account was told: %v", b.world.Prompts())
+	}
+}
+
+// One review per checkout: another agent's in it, or another item's of its PR, is refused rather than given the
+// running one (whose comments would go to the other).
+func TestCritOneReviewPerCheckout(t *testing.T) {
+	b, _, repo := critBridge(t, 0)
+	b.world.Add(fakeherdr.Pane{ID: "p10", Tab: "t10", Workspace: "w1", Agent: "claude", Status: "idle", Cwd: repo, Pid: defaultAgent(t)})
+	b.fake.Emit("pane.created", map[string]any{"pane_id": "p10"})
+	waitUntil(t, 5*time.Second, "p10 is in the state", func() bool { return b.srv.client.State().Pane("p10") != nil })
+	openCrit(t, b)
+	if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"paneId":"p10"}`)); code != 409 || !strings.Contains(out, "review_open") {
+		t.Errorf("another agent's in the same checkout: %d %s", code, out)
+	}
+}
+
+// A review of no Home configured (an agent no Home's account has, a Home since taken out) shows on the first one.
+func TestCritViewsHome(t *testing.T) {
+	c := newCritReviews("")
+	c.undelivered = []critUndelivered{{ID: "a", Home: ""}, {ID: "b", Home: "gone"}, {ID: "c", Home: "h2"}}
+	var homes []string
+	for _, v := range c.views("h1", "h2") {
+		homes = append(homes, v.Home)
+	}
+	if !slices.Equal(homes, []string{"h1", "h1", "h2"}) {
+		t.Errorf("homes %v", homes)
 	}
 }
 
