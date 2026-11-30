@@ -139,14 +139,14 @@ All in `internal/bridge/` (one package):
   `inflight`; `lookSoon` after a save; a file that doesn't parse runs none and keeps the records) on its own time (`sched.now`; tests set it): the check is the schedule's `command`, alone,
   through `/bin/sh -c` (`runCheck`: home dir, the bridge's env plus `YOICKS_BIN`, its own binary, its own process group, killed at 30 s and once it is
   done, 64 KB read; exit 0
-  is the answer, anything else a failure, retried 1…30 min and alerted once per error a day); the app sets it too
+  is the answer, anything else a failure, retried 1…30 min and alerted once per error a day, as is a run that panics: `execute` recovers, the bridge goes on); the app sets it too
   (the token already types into panes: it is the boundary). A check's first look (a new `command` or `wake_on`:
   `target`) takes what is there as told. The wake-up goes into the runner's queue only while the Desk is meant to run
   (`queueSchedule`), is marked told once written (`onWoke`, under the runner's lock, so a look, which never holds
   `sched.mu` across a runner call, finds it either queued, `hasWake`, or marked; neither: a Stop or Clear dropped it,
   run again; a schedule turned off takes its own back, `dropWake`). A stopped Desk is never started: an `at` waits
   for its Start (12 h, the latest day only), an `every` skips (one whose window closed meanwhile waits for it to open);
-  6 wake-ups an hour per Desk on their own (Run now isn't held, and sends all its check gives now, a first look's too, new or not); past 20 new lines, the rest come at the next run. Records in its Desk's `state/schedules.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
+  6 wake-ups an hour per Desk on their own (Run now isn't held, and sends all its check gives now, a first look's too, new or not, a new_lines one's each line once); past 20 new lines, the rest come at the next run. Records in its Desk's `state/schedules.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
   `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {desk, list}}` (`home` for
   `desk` read too, as an app from before Homes were called Desks sends it)
   (`SchedulesEdit.apply`: by id, keys it doesn't know kept; the PC is told which got a new command), and

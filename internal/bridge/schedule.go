@@ -388,6 +388,19 @@ func newLines(seen map[string]*seenLine, lines []string, now time.Time) []string
 	return fresh
 }
 
+// distinct is lines without their repeats, in their order (a Run now's: newLines' are already).
+func distinct(lines []string) []string {
+	var out []string
+	in := map[string]bool{}
+	for _, l := range lines {
+		if !in[l] {
+			in[l] = true
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
 // dataLines is what of a check's lines its Desk gets, each marked as data, and how many more there
 // were: at most maxDataLines lines and maxDataBytes, each cut at maxDataLineRune characters.
 func dataLines(lines []string) (out []string, more int) {
