@@ -144,7 +144,7 @@ describe('a Home’s schedules', () => {
     await open(withList(() => Array.from({ length: 10 }, (_, i) => sched({ id: `s${i}` }))));
     assert.ok($<HTMLButtonElement>('[data-action=schedule-add]').disabled);
     assert.equal(text('[data-action=schedule-add]'), 'At most 10 per Home');
-    assert.ok($<HTMLButtonElement>('[data-template=pr-merges]').disabled, 'nor from a template');
+    assert.ok($<HTMLButtonElement>('[data-action=schedule-from-template]').disabled, 'nor from a template');
   });
 
   it('a switch saves the whole list at once, over the rev it was read at; not while another one is flagged', async () => {
@@ -287,13 +287,19 @@ describe('a Home’s schedules', () => {
     assert.equal(text('[data-schedule-editor] [data-field=error]'), "“Evening summary” (fix or delete it first): a time zone's name, as Asia/Tokyo (empty: the PC's)");
   });
 
-  it('a template, listed under + Add a schedule, opens the editor filled for this Home: what is typed over it is added, and then it is a schedule as any', async () => {
+  it('Add from template… lists the templates, each with what it does; one opens the editor filled for this Home: what is typed over it is added, and then it is a schedule as any', async () => {
     await open(withList((l) => l.slice(0, 2)));
-    assert.match(text('[data-template=pr-merges]')!, /^PR merges.*merged or closed/);
+    assert.equal($('[data-template]'), null, 'behind Add from template…');
     await tap('[data-action=schedule-add]');
     assert.equal(field('label').value, '', 'a blank one: no template in the editor');
     assert.equal(ed('[data-template]'), null);
     await tap('[data-action=schedule-back]');
+    await tap('[data-action=schedule-from-template]');
+    assert.match(text('[data-template=pr-merges]')!, /^PR merges.*merged or closed/);
+    // Escape with the menu up is the menu's: the sheet stays
+    await fire(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    assert.ok($('#screen-schedules'), 'the sheet stays');
+    if (!$('[data-template=pr-merges]')) await tap('[data-action=schedule-from-template]');
     await tap('[data-template=pr-merges]');
     assert.equal(text('.settings-section-title'), 'New schedule');
     assert.equal(ed('[data-template]'), null);
@@ -320,6 +326,7 @@ describe('a Home’s schedules', () => {
     const c = withList((l) => l.slice(0, 2));
     c.orchestrators[0].templates[0].fields.id = '';
     await open(c);
+    await tap('[data-action=schedule-from-template]');
     await tap('[data-template=pr-merges]');
     await tap('[data-action=schedule-save]');
     assert.match(patches()[0].schedules.list.at(-1).id, /^[0-9a-f]{8}$/);

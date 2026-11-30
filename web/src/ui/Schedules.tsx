@@ -3,15 +3,15 @@
  * config.json, each a time (at a time once a day, or every so many minutes, only between two times when given; on days;
  * in a zone), an optional check (a command line the bridge runs) and the instruction its Home gets (the guide's
  * Schedules page). The list says when each runs and what it did last (the State's), with a switch that turns one on or
- * off at once; a tap opens its editor, as does + Add a schedule, and a template under it (Templates: the bridge's built-in
- * ones, GET /api/config's, filled for this Home). Nothing else is built in: a schedule is what is typed here.
+ * off at once; a tap opens its editor, as does + Add a schedule, and Add from template…, a menu of the bridge's built-in
+ * ones (GET /api/config's, filled for this Home). Nothing else is built in: a schedule is what is typed here.
  *
  * A sheet as Home settings' (ui/sheet.ts: a history entry of its own, so Back closes it), the whole screen on a phone,
  * centered on a PC. Its saves go over the file the form was filled from (useConfig's save with that rev, as Home
  * settings'), and the bridge reads them each minute: no restart. A save, a Run now and their failures are said in the
  * sheet, never by a toast (one would lie over the button).
  */
-import { Button, Checkbox, Group, Modal, Paper, SegmentedControl, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
+import { Button, Checkbox, Group, Menu, Modal, Paper, SegmentedControl, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import { type FocusEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { apiPost } from '../api.ts';
 import { clockTime, dayName, DAYS, fieldError, fieldsOf, MAX_LABEL, MAX_PROMPT, MAX_SCHEDULES, newScheduleId, statusText, whenText } from '../schedules.ts';
@@ -98,6 +98,7 @@ function Schedules({ name }: { name: string }) {
   const o = state?.orchestrators?.find((x) => x.name === name);
   const view = (id: string): ScheduleView | undefined => o?.schedules?.find((v) => v.id === id);
   const locked = busy || !!config.problem;
+  const full = locked || list.length >= MAX_SCHEDULES; // nothing more is added: a save on its way, a file it can't edit, ten of them
 
   /** Saves this Home's whole list (`own`: the place in it of the one saved), then fills the form again from the file as it
    *  is now; why it failed, or null. Not while another one (`edited`: the place in `list` of the one saved or taken out)
@@ -152,23 +153,30 @@ function Schedules({ name }: { name: string }) {
             })}
           </Paper>
           {listError && <Text c="blocked" fz={13} mb={10} px={4} data-field="error">{listError}</Text>}
-          <Button variant="default" h={36} px={12} fz={13} mb={16} disabled={locked || list.length >= MAX_SCHEDULES}
-            onClick={() => { setSaved(false); setListError(''); setEditing({ id: newScheduleId(), at: -1 }); }} data-action="schedule-add">
-            {list.length >= MAX_SCHEDULES ? `At most ${MAX_SCHEDULES} per Home` : '+ Add a schedule'}
-          </Button>
-          {!!entry?.templates.length && <Section title="Templates">
-            {entry.templates.map((t) => (
-              <UnstyledButton key={t.key} display="block" w="100%" className="min-h-11 border-b border-(--color-border) px-4 py-3 last:border-b-0 disabled:opacity-50"
-                disabled={locked || list.length >= MAX_SCHEDULES} data-template={t.key}
-                onClick={() => {
-                  const id = t.fields.id || newScheduleId();
-                  setSaved(false); setListError(''); setEditing({ id, at: -1, from: { ...t, fields: { ...t.fields, id } } });
-                }}>
-                <Text fz={15}>{t.label}</Text>
-                <Text fz={12} c="dimmed">{t.about}</Text>
-              </UnstyledButton>
-            ))}
-          </Section>}
+          <Group gap={8} mb={16}>
+            <Button variant="default" h={36} px={12} fz={13} disabled={full}
+              onClick={() => { setSaved(false); setListError(''); setEditing({ id: newScheduleId(), at: -1 }); }} data-action="schedule-add">
+              {list.length >= MAX_SCHEDULES ? `At most ${MAX_SCHEDULES} per Home` : '+ Add a schedule'}
+            </Button>
+            {!!entry?.templates.length && (
+              <Menu position="bottom-start" width={320}>
+                <Menu.Target>
+                  <Button variant="default" h={36} px={12} fz={13} disabled={full} data-action="schedule-from-template">Add from template…</Button>
+                </Menu.Target>
+                <Menu.Dropdown className="max-w-[calc(100vw-32px)]" data-templates>
+                  {entry.templates.map((t) => (
+                    <Menu.Item key={t.key} className="min-h-11" data-template={t.key} onClick={() => {
+                      const id = t.fields.id || newScheduleId();
+                      setSaved(false); setListError(''); setEditing({ id, at: -1, from: { ...t, fields: { ...t.fields, id } } });
+                    }}>
+                      <Text fz={15}>{t.label}</Text>
+                      <Text fz={12} c="dimmed">{t.about}</Text>
+                    </Menu.Item>
+                  ))}
+                </Menu.Dropdown>
+              </Menu>
+            )}
+          </Group>
           <Text {...note} fz={12} id="schedules-note">
             {config.problem || `Times are the PC's (${base.timezone}) unless a schedule has its own. A Home that isn't running is never started: one at a time waits for its Start (12 hours at most), one every so many minutes goes on to its next time. Saved in config.json on the PC, for every device, and taken up within a minute.`}
           </Text>

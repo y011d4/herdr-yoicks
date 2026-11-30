@@ -130,7 +130,8 @@ All in `internal/bridge/` (one package):
   over the pure `schedules.ts`; a sheet as Rules', `historySheet`):
   the list (when, what it did last, a switch saved at once) and one schedule's editor (uncontrolled text inputs; a 400
   under the field it names, `fieldError`; Run now only as saved), each save the Home's whole list over the rev it was
-  read at; under + Add a schedule, its Templates each open a new one's editor filled for that Home: the bridge's,
+  read at; Add from template…, beside + Add a schedule, is a menu of its templates, each opening a new one's editor
+  filled for that Home (a menu up takes Escape, not the sheet: sheet.ts): the bridge's,
   `schedule.go`'s `scheduleTemplates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
   cold open's budget; built in: PR merges, `"$YOICKS_BIN" todo-prs <home>` waking on new lines).
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start

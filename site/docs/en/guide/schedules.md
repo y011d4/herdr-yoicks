@@ -16,8 +16,8 @@ A schedule is three things:
 
 Schedules belong to a Home. In the app, **Schedules** in Settings (⚙) → **Homes**, on that Home (a stopped Home has it too; its row counts them, or says `n · failing`), lists them: when each
 runs, what it did last, and a switch that turns it on or off at once. A tap opens one's editor, and **+ Add a
-schedule** a new one's. Under it, **Templates** lists the built-in schedules to start from, each with what it does:
-one opens the same editor, already filled in for this Home, for you to change before **Add** (**PR merges**,
+schedule** a new one's. Beside it, **Add from template…** lists the built-in schedules to start from, each with what
+it does: one opens the same editor, already filled in for this Home, for you to change before **Add** (**PR merges**,
 [below](#pr-merges)). The editor has:
 
 - **Name**: its title in the app and in the message.
@@ -192,7 +192,7 @@ and the instruction has it start a reviewer.
 ### PR merges (GitHub) {#pr-merges}
 
 A Home's to-do list holds the PRs waiting for you to merge them (an item with the PR's link). On that Home's
-**Schedules**, pick **Templates → PR merges**, then **Add**. Each minute its check asks GitHub
+**Schedules**, pick **Add from template… → PR merges**, then **Add**. Each minute its check asks GitHub
 about those PRs, and one merged or closed since wakes the Home. A merged one: it marks the item done, has the change
 deployed where its rules allow it, and cleans up the worker. A closed one: it marks the item done and asks you before
 cleaning up the worker. The template fills in this (on a Home named `personal`), all of it
