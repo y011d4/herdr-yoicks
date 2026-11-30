@@ -121,6 +121,37 @@ func TestPaneHomes(t *testing.T) {
 	})
 }
 
+// A Codex pane's model reaches the State's models (herdr gives Codex panes no session, so it
+// isn't a transcript's): the -m its process got, else its Codex home's config.toml.
+func TestCodexPaneModel(t *testing.T) {
+	needsAccounts(t)
+	home := t.TempDir()
+	os.WriteFile(filepath.Join(home, "config.toml"), []byte("# c\nmodel = \"gpt-from-config\"\n\n[profiles.x]\nmodel = \"gpt-other\"\n"), 0o600)
+	codex := func(args ...string) int { // a process named as Codex with args, its Codex home that one
+		cmd := exec.Command("sh", append([]string{"-c", "read x", "codex"}, args...)...)
+		cmd.Env = []string{"HOME=/nowhere", "CODEX_HOME=" + home, "PATH=" + os.Getenv("PATH")}
+		in, _ := cmd.StdinPipe()
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { in.Close(); cmd.Process.Kill(); cmd.Wait() })
+		return cmd.Process.Pid
+	}
+	b := startBridge(t, Config{}, nil, nil)
+	b.world.Add(fakeherdr.Pane{ID: "c1", Tab: "t9", Workspace: "w1", Agent: "codex", Status: "idle", Pid: codex("-m", "gpt-from-arg")})
+	b.world.Add(fakeherdr.Pane{ID: "c2", Tab: "t9", Workspace: "w1", Agent: "codex", Status: "idle", Pid: codex("--no-alt-screen")})
+	b.srv.client.Refresh()
+	want := map[string]string{"c1": "gpt-from-arg", "c2": "gpt-from-config"}
+	var got map[string]string
+	waitUntil(t, 5*time.Second, "the codex panes' models", func() bool {
+		got = b.srv.clientState(b.srv.client.State()).Models
+		return got["c1"] != "" && got["c2"] != ""
+	})
+	if !maps.Equal(got, want) {
+		t.Errorf("models %v, want %v", got, want)
+	}
+}
+
 func TestWithCodexHome(t *testing.T) {
 	t.Setenv("HOME", "/home/u")
 	account := map[string]string{"CLAUDE_CONFIG_DIR": "/c/claude/work"}

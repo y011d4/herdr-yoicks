@@ -85,7 +85,7 @@ type server struct {
 	rules    string // the bundled orchestrator/rules.md
 	profiles *PaneProfileStore
 	accounts *PaneAccountCache
-	// each Claude pane's model, its transcript's last reply's (the same cache as the accounts', "" = not known)
+	// each agent pane's model, paneModel's (the same cache as the accounts', "" = not known)
 	models *PaneAccountCache
 	// the orchestrators' runners, by name: one per configured orchestrator
 	headless map[string]*headlessRunner
@@ -1545,17 +1545,23 @@ func quality(header, coding string) float64 {
 	return 0
 }
 
-// paneModel is a Claude pane's model: its transcript's last reply's ("" when it has no transcript
-// here or no reply yet). Its session and cwd are the State's and its account's projects root the
-// accounts cache's, so it asks herdr nothing. Codex is left out: herdr gives its panes no session,
-// and its TUI's rollout file is held by the shared app-server, so nothing ties a pane to its model.
+// paneModel is an agent pane's model ("" when not known). A Claude pane's is its transcript's last
+// reply's ("" when it has no transcript here or no reply yet): its session and cwd are the State's
+// and its account's projects root the accounts cache's, so it asks herdr nothing. A Codex pane's is
+// what it was started on (paneCodexModel). Any other agent has none.
 func (s *server) paneModel(paneID string) (string, error) {
 	st := s.client.State()
 	if st == nil {
 		return "", nil
 	}
 	p := st.Pane(paneID)
-	if p == nil || p.Agent == nil || p.Agent.session == "" {
+	if p == nil || p.Agent == nil {
+		return "", nil
+	}
+	if isCodex(p.Agent) {
+		return paneCodexModel(s.rpc, paneID)
+	}
+	if p.Agent.session == "" {
 		return "", nil
 	}
 	var roots []string

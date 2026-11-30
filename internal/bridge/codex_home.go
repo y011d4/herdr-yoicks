@@ -16,6 +16,8 @@ import (
 	"maps"
 	"os"
 	"path/filepath"
+	"regexp"
+	"strconv"
 	"strings"
 )
 
@@ -58,6 +60,67 @@ func paneHomes(rpc Rpc, paneID string) (account, codexHome string, err error) {
 		return "", "", nil
 	}
 	return projectsRootOf(env), codexHomeDir(env["CODEX_HOME"], env["HOME"]), nil
+}
+
+// isCodex says an agent is Codex (herdr's agent kind).
+func isCodex(a *AgentInfo) bool { return a.Name != nil && *a.Name == "codex" }
+
+// paneCodexModel is a Codex pane's model as it was started ("" when nothing says): the -m/--model
+// its process was given, else the top-level `model` of the config.toml in the Codex home it runs
+// on. Not its rollout's turn_context: Codex 0.172's TUI runs its session in its Codex home's shared
+// app-server daemon, which writes the rollout and runs herdr's session hook without the pane's
+// env, so herdr gives the pane no session and nothing ties it to its rollout (checked live).
+// ponytail: a /model switch, --profile, -c model=… and a repository's .codex/config.toml aren't
+// seen; read the rollout's last turn_context once herdr reports a herdr:codex session.
+func paneCodexModel(rpc Rpc, paneID string) (string, error) {
+	fg, shell, err := paneProcessInfo(rpc, paneID)
+	if err != nil || fg == 0 || fg == shell {
+		return "", err
+	}
+	argv, _ := os.ReadFile("/proc/" + strconv.Itoa(fg) + "/cmdline")
+	if m := codexArgModel(strings.Split(string(argv), "\x00")); m != "" {
+		return m, nil
+	}
+	env := pidEnv(fg, "CODEX_HOME", "HOME")
+	if env == nil {
+		return "", nil
+	}
+	home := codexHomeDir(env["CODEX_HOME"], env["HOME"])
+	if !filepath.IsAbs(home) { // relative to the cwd Codex started in, not ours
+		return "", nil
+	}
+	text, _ := os.ReadFile(filepath.Join(home, "config.toml"))
+	return codexConfigModel(string(text)), nil
+}
+
+// codexArgModel is the model a Codex command line names with -m/--model ("" for none).
+func codexArgModel(argv []string) string {
+	for i, a := range argv {
+		if (a == "-m" || a == "--model") && i+1 < len(argv) {
+			return argv[i+1]
+		}
+		if m, ok := strings.CutPrefix(a, "--model="); ok {
+			return m
+		}
+	}
+	return ""
+}
+
+var codexModelRe = regexp.MustCompile(`^model\s*=\s*(?:"([^"]+)"|'([^']+)')`)
+
+// codexConfigModel is a Codex config.toml's top-level `model` ("" for none): a line before its
+// first table.
+func codexConfigModel(text string) string {
+	for _, line := range strings.Split(text, "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "[") {
+			break
+		}
+		if m := codexModelRe.FindStringSubmatch(line); m != nil {
+			return m[1] + m[2]
+		}
+	}
+	return ""
 }
 
 // codexHomeFor is the CODEX_HOME to start a Codex worker with ("": none, so Codex's
