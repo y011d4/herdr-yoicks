@@ -64,15 +64,20 @@ pane builds exactly this link) and use Chrome's "Add to Home screen".
 
 ## Notifications {#notifications}
 
-Live updates over WebSocket (sub-second); OS notifications (Settings) when an
-agent becomes blocked or done while the app is in the background — tap to jump
-to the pane
+The app updates live over WebSocket while it is open. To be told when an agent becomes blocked or done while the app
+is in the background (a tap jumps to the pane; a Home tells you too, as the table below lists):
+
+1. Open the app through a transport with HTTPS (above): notifications need a secure context. On the PC,
+   `http://127.0.0.1` is one too.
+2. In Settings (⚙) → **General** → **Notifications**, turn on **Enable notifications** and allow them when the
+   browser asks. Each device has its own switch.
+
+To be told while the app is closed, set `notify_url` in `config.json` at the PC to an [ntfy](https://ntfy.sh) topic
+of yours, restart the bridge, and subscribe the ntfy app to the same topic ([Configuration](../reference/config)).
 
 | Where | What | Decided by |
 |---|---|---|
-| The phone's OS notifications | an agent's or a Home's blocked or done, a Home's warnings and due to-dos, a failed Claude Code check, while the app is in the background | Settings → **Enable notifications**, on each device, and the browser's permission |
+| The phone's OS notifications | an agent's or a Home's blocked or done, a Home's warnings and due to-dos, a failed Claude Code check, while the app is in the background | Settings → **General** → **Enable notifications**, on each device, and the browser's permission |
 | [ntfy](https://ntfy.sh) | the same | `config.json`'s `notify_url` (unset: nothing is sent) |
 | The PC (herdr's notification) | a Home's blocked or done, its warnings and due to-dos, a failed Claude Code check | built in; none for agents in panes |
 | The app's toasts | the results of what you did | built in |
-
-To be told while the app is closed, set `notify_url` (ntfy).

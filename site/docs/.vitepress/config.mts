@@ -49,7 +49,7 @@ const GROUPS: Array<{ en: string; ja: string; items: Array<[string, string, stri
   { en: 'Getting started', ja: 'はじめに', items: [
     ['', 'What is yoicks', 'yoicks とは'],
     ['guide/install', 'Install', 'インストール'],
-    ['guide/start', 'Start and connect', '起動と接続'],
+    ['guide/start', 'Quick start', 'はじめての Home'],
     ['guide/phone', 'Exposing the bridge to your phone', 'スマホへの公開'],
   ] },
   { en: 'Using yoicks', ja: '使い方', items: [

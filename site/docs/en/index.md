@@ -13,7 +13,7 @@ parallel:
 - **It follows them.** A worker that finishes or stops for an answer wakes the orchestrator, which reads the
   result and gives the next task, or tells you what the worker is waiting for (you answer in that worker's pane).
 - **It brings you only what needs you.** The Home's **Needs you** lists its account's blocked agents and its own
-  question. The orchestrator also keeps a [to-do list](./guide/home) of what only you can do (a PR to
+  question. The orchestrator also keeps a [to-do list](./guide/home#todos) of what only you can do (a PR to
   merge, a login, a decision), each reminded once when it comes due.
 - **It goes on after a merge.** With `pr_watch` ([configuration](./reference/config)), the orchestrator
   learns that a PR on its to-do list was merged, deploys if its own rules allow a deploy there, and cleans up the
@@ -21,20 +21,34 @@ parallel:
 - **It stays in its account.** An orchestrator sees and drives only the agents of its own Claude account, so a
   work Home and a personal one stay apart ([Orchestrators](./guide/orchestrators)).
 
-## In your hand {#in-your-hand}
+## How it fits together {#in-your-hand}
 
-The plugin runs a small local bridge server (a Go binary) that serves a mobile-first PWA, so all of it is on your
-phone or a PC's browser:
-
-- No accounts, no cloud, no third-party services. Everything stays on your machine;
-  remote access is your choice of transport — a reverse proxy, a tunnel, or a VPN.
+The plugin runs a small local bridge server (a Go binary) on the PC, beside herdr. The bridge serves the app, a
+mobile-first PWA, to your phone or a PC's browser, and runs each Home's orchestrator as its own `claude -p`. No
+accounts, no cloud, no third-party services: everything stays on your machine, and the way in from your phone is
+yours to pick (a reverse proxy, a tunnel or a VPN).
 
 ```
-Android (Chrome / installed PWA)
-   │  HTTPS via a reverse proxy, tunnel, or VPN (see "Exposing the bridge")
+phone or PC browser: the app (a PWA)
+   │  the phone: HTTPS through a reverse proxy, a tunnel or a VPN
+   │  the PC: http://127.0.0.1:8390, as it is
    ▼
-bridge server (this plugin, binds 127.0.0.1:8390)
-   │  ndjson over the herdr unix socket
+bridge (yoicks, on the PC, 127.0.0.1:8390 by default) ─── each Home's orchestrator (claude -p)
+   │  herdr's unix socket
    ▼
-herdr server
+herdr ─── the workers, each in a pane of its own
 ```
+
+### Terms {#terms}
+
+| Term | What it is |
+| --- | --- |
+| **bridge** | the yoicks server on the PC: it talks to herdr through its socket, serves the app and runs the orchestrators |
+| **app** | the PWA the bridge serves, for a phone or a PC's browser |
+| **Home** | where you talk to one orchestrator: an entry of `orchestrators` in `config.json` (with none, one named `default`) |
+| **orchestrator** | the Claude Code session behind a Home, which the bridge runs as `claude -p`; it hands the work to workers |
+| **worker** | an agent an orchestrator started for a task, in a herdr tab of its own |
+| **agent** | any coding agent in a herdr pane (Claude Code, Codex…), a worker or one you started yourself |
+| **account** | a Claude account, told apart by its `CLAUDE_CONFIG_DIR`: a Home sees and drives only its own account's agents |
+
+Start with [Install](./guide/install), then the [Quick start](./guide/start).

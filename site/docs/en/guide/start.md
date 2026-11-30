@@ -1,26 +1,62 @@
-# Start and connect
+# Quick start
 
-## Starting {#starting}
+From nothing running to a first task done by a worker, on the PC alone; the phone comes after. It assumes yoicks is
+[installed](./install) and Claude Code is logged in with a Claude subscription.
 
-
-Start the bridge (any of these):
+## 1. Start the bridge {#starting}
 
 ```bash
-herdr plugin action invoke y011d4.yoicks.start   # detached daemon
-herdr plugin pane open --plugin y011d4.yoicks --entrypoint server  # visible in a pane
+herdr plugin action invoke y011d4.yoicks.start
 ```
 
-Then connect the phone by scanning a QR code (requires the `qrencode` system
-package; falls back to printing the URL):
+The action runs in the background. Once it has finished, `herdr plugin log list --plugin y011d4.yoicks` shows its
+output, with the bridge's URL (never its token). To run the bridge in a pane instead, see
+[Managing the bridge](../reference/cli#managing-the-bridge).
+
+## 2. Open the app on the PC {#open}
 
 ```bash
 herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect
 ```
 
-The overlay pane shows a QR of your connect URL with the access token included:
-your configured `public_url` when set, otherwise an auto-detected Tailscale
-address, otherwise `http://127.0.0.1:<port>`. See
-[Exposing the bridge to your phone](./phone) to pick a
-transport and set `public_url`. This pane is the only place that shows the token:
-`start`/`status`, the `server` pane and `bridge.log` show the URL without it. The
+The pane shows a QR code (with `qrencode`) and, under it, the connect URL with the access token: your `public_url`
+when set, else a Tailscale address it detects, else `http://<host>:<port>/?token=…` (`127.0.0.1:8390` unless you set
+others). Open it in the PC's browser. While the bridge listens on its default `host`, `127.0.0.1`,
+`http://127.0.0.1:<port>/?token=…` with the same token works on the PC whichever address the pane shows. This pane is the
+only place that shows the token: `start`/`status`, the `server` pane and `bridge.log` show the URL without it. The
 token lives in the state dir (`token` file, printed path in the action output).
+
+You should see the Home named `default`, stopped: a line on what a Home is, and **Start**.
+
+## 3. Start the Home {#start-home}
+
+Press **Start**. The bridge starts the Home's orchestrator on the default Claude account, as its own `claude -p`.
+Once it runs, the Home is a chat with a composer at the bottom, and its status bar shows its model and usage.
+
+When **Start** is refused, the app says why. Most often Claude Code isn't logged in with a subscription (check with
+`claude auth status`): a Home never runs on an API key.
+
+## 4. Give it a task {#first-task}
+
+Write a task in the composer and send it. Name the repository, for example:
+
+```text
+In ~/src/o/r, start a worker that lists the TODO comments in the code, then tell me what it found.
+```
+
+What you should see:
+
+- In the chat, a dim line `[yoicks] started <name> (pane …) in …`: the orchestrator started a worker. In herdr on the
+  PC, the worker runs in a new tab. Its name in that line opens it.
+- When the worker stops at a question (Claude Code asking whether to trust a folder it hasn't opened before, say), it
+  shows under **Needs you**: open it and answer in its pane. The orchestrator sends its task once it is ready.
+- When the worker is done, a dim line `[yoicks] <name>: working → done` wakes the orchestrator, which reads the
+  result and reports in the chat.
+- When the orchestrator needs you to choose, an answer panel opens above the composer ([Questions](./home#questions)).
+
+## Next {#next}
+
+- [Exposing the bridge to your phone](./phone): a transport, then the same connect pane's QR on the phone.
+- [Orchestrators](./orchestrators#rules): its own rules, such as the repositories it takes on and the language it
+  answers in.
+- [The Home](./home): the rest of what a Home does.

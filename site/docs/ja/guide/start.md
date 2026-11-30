@@ -1,24 +1,62 @@
-# 起動と接続
+# はじめての Home
 
-## 起動 {#starting}
+何も動いていない状態から、ワーカーが最初のタスクを終えるまでを、PC だけで進めます。スマホはそのあとです。
+yoicks を[インストール](./install)してあり、Claude Code に Claude のサブスクリプションでログインしていることが前提です。
 
-ブリッジを起動する (いずれかの方法):
+## 1. ブリッジを起動する {#starting}
 
 ```bash
-herdr plugin action invoke y011d4.yoicks.start   # デタッチしたデーモンとして起動
-herdr plugin pane open --plugin y011d4.yoicks --entrypoint server  # ペイン内で可視化して起動
+herdr plugin action invoke y011d4.yoicks.start
 ```
 
-続いて、QR コードをスキャンしてスマホを接続します (システムパッケージ `qrencode` が必要。
-無い場合は URL の表示にフォールバックします):
+アクションはバックグラウンドで動きます。終わると `herdr plugin log list --plugin y011d4.yoicks` に出力が出て、
+ブリッジの URL が載ります (トークンは載りません)。ペインの中で動かすときは
+[ブリッジの管理](../reference/cli#managing-the-bridge) を参照してください。
+
+## 2. PC でアプリを開く {#open}
 
 ```bash
 herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect
 ```
 
-このオーバーレイペインには、接続 URL の QR がアクセストークン付きで表示されます — 設定した
-`public_url` があればそれを、無ければ自動検出した Tailscale アドレスを、それも無ければ
-`http://127.0.0.1:<port>` を使います。経路の選び方と `public_url` の設定は [スマホへの公開](./phone) を
-参照してください。トークンを表示するのはこのペインだけです。`start` / `status`、`server` ペイン、
-`bridge.log` はトークンを含まない URL を表示します。トークンは state ディレクトリ (`token` ファイル。
+このペインには QR コード (`qrencode` があれば) と、その下にアクセストークン付きの接続 URL が出ます。設定した
+`public_url` があればそれ、無ければ自動検出した Tailscale のアドレス、それも無ければ `http://<host>:<port>/?token=…`
+です (ほかを設定していなければ `127.0.0.1:8390`)。PC のブラウザでその URL を開きます。ブリッジが既定の `host`
+(`127.0.0.1`) で待ち受けている間は、ペインにどのアドレスが出ていても、PC では同じトークンで
+`http://127.0.0.1:<port>/?token=…` を開けます。トークンを表示するのはこのペインだけです。`start` / `status`、
+`server` ペイン、`bridge.log` はトークンを含まない URL を表示します。トークンは state ディレクトリ (`token` ファイル。
 パスはアクションの出力に表示されます) に置かれます。
+
+`default` という名前の Home が、止まった状態で出ます。Home とは何かの 1 行と **Start** があれば OK です。
+
+## 3. Home を起動する {#start-home}
+
+**Start** を押します。ブリッジが Home の orchestrator を、既定の Claude アカウントで、ブリッジ自身の `claude -p` として
+起動します。動き出すと、Home は下に入力欄のあるチャットになり、ステータスバーにモデルと使用量が出ます。
+
+**Start** が断られたときは、アプリが理由を出します。多いのは、Claude Code がサブスクリプションでログインしていない
+場合です (`claude auth status` で確かめます)。Home が API キーで動くことはありません。
+
+## 4. タスクを渡す {#first-task}
+
+入力欄にタスクを書いて送ります。リポジトリを名指ししてください。たとえば:
+
+```text
+~/src/o/r でワーカーを 1 つ起動して、コードの中の TODO コメントを一覧にさせ、見つけたものを教えて。
+```
+
+こう見えれば OK です:
+
+- チャットに `[yoicks] started <name> (pane …) in …` という薄い行が出ます。orchestrator がワーカーを起動しました。
+  PC の herdr では、ワーカーが新しいタブで動きます。行の中の名前を押すと、そのワーカーが開きます。
+- ワーカーが質問で止まったときは (初めて開くフォルダを信頼するかを Claude Code が尋ねる、など)、**Needs you** に出ます。
+  開いて、そのペインで答えてください。準備ができると、orchestrator がタスクを送ります。
+- ワーカーが終わると、`[yoicks] <name>: working → done` という薄い行で orchestrator が起き、結果を読んでチャットで
+  報告します。
+- orchestrator があなたに選んでほしいときは、入力欄の上に回答パネルが出ます ([質問](./home#questions))。
+
+## 次に {#next}
+
+- [スマホへの公開](./phone): 経路を用意して、同じ接続ペインの QR をスマホで読み取ります。
+- [orchestrator](./orchestrators#rules): その orchestrator 自身の規則。受け持つリポジトリや、答える言語など。
+- [Home](./home): Home でできることの残り。

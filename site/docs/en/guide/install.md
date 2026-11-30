@@ -5,12 +5,15 @@
 
 - [herdr](https://herdr.dev) >= 0.9.5 (see [Compatibility](#compatibility))
 - Linux on amd64 or arm64. macOS (Apple silicon and Intel) is experimental.
+- Claude Code (`claude`, from its native installer: see [Known limitations](../reference/troubleshooting#known-limitations)
+  for npm's), logged in with a Claude subscription. The Homes run it, never on an API key. 2.1.322 is the version
+  checked ([Compatibility](#compatibility)).
 - Nothing else to install: the plugin is one prebuilt binary, which the install downloads
   and checks with the usual `sh`, `curl` or `wget`, and `sha256sum` or `shasum`. No Node.js,
   no Go.
-- A way to reach the bridge from your phone — a reverse proxy, a tunnel, or a VPN
+- To use it from your phone, a way to reach the bridge — a reverse proxy, a tunnel, or a VPN
   (see [Exposing the bridge to your phone](./phone)).
-  Tailscale is one easy option, not a requirement.
+  Tailscale is one easy option, not a requirement. On the PC, its browser reaches the bridge as it is.
 - Optional commands, used when present:
   - `git` >= 2.31 — branch names on the cards, worktrees
   - `qrencode` — the connect QR code (without it, the connect pane prints the URL)

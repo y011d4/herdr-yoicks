@@ -48,9 +48,9 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect  # スマホ�
 
 | ページ | 内容 |
 | --- | --- |
-| [yoicks とは](https://yoicks.y011d4.com/docs/ja/) | orchestrator がすること、アプリ |
+| [yoicks とは](https://yoicks.y011d4.com/docs/ja/) | orchestrator がすること、全体の構成、用語 |
 | [インストール](https://yoicks.y011d4.com/docs/ja/guide/install) | 必要要件と対応状況、更新、前の版に戻す、アンインストール |
-| [起動と接続](https://yoicks.y011d4.com/docs/ja/guide/start) | ブリッジの起動、接続用の QR |
+| [はじめての Home](https://yoicks.y011d4.com/docs/ja/guide/start) | ブリッジ、PC でアプリを開く、Home の最初のタスク |
 | [スマホへの公開](https://yoicks.y011d4.com/docs/ja/guide/phone) | リバースプロキシ、トンネル、VPN と HTTPS、通知 |
 | [Home](https://yoicks.y011d4.com/docs/ja/guide/home) | orchestrator とのチャット、質問、Home を起こすもの、やることリスト |
 | [エージェントとペイン](https://yoicks.y011d4.com/docs/ja/guide/app) | エージェントのメニュー、ペイン表示のジェスチャー、終わったペインを閉じること |
