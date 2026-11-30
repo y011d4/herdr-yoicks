@@ -1,5 +1,12 @@
 # API (for scripting)
 
+Every route below and the WebSocket need the bridge's token, the one in the connect URL ([Security
+model](./security)): as `Authorization: Bearer <token>`, else as `?token=<token>` (the WebSocket's way). Without it
+the answer is a 401; `GET /healthz` is the only open route. Bodies are JSON. An error answers its HTTP status with
+`{"error": {"code", "message"}}`, the codes (`conflict`, `invalid_params`…) as each route lists them. Samples of the JSON, written
+from the bridge's code by its tests, are in the repository's `testdata/contract/`.
+
+## State {#state}
 
 - `GET /api/state` — normalized workspaces/tabs/panes/agents tree, plus `orchestrators`
   (`[{ name, label, paneId, agents, headless, todos, schedules }]` in config order; `paneId` is `"hl:<name>"` while the
@@ -34,30 +41,41 @@
   `stateChangeSeq` is herdr's `state_change_seq` (herdr's order of status changes, which the app
   lists by; `null` until fetched), and its `herdrName` herdr's name for it (`agent.start`'s, as
   `yoicks agent` and an orchestrator's `[yoicks]` notices name it; `null` until fetched)
+
+## WebSocket {#ws}
+
+- `WS /ws?token=…` — `{"type":"state"}` snapshots and `{"type":"agent_status"}`
+  transitions, and `{"type":"orchestrator_alert","name","kind","message"}` for an
+  orchestrator's new warning (once per session and kind; also to ntfy when `notify_url` is set; `name` `""`
+  with `kind` `"canary"`: a failed Claude Code check, once; `kind` `"todo"`: to-do items come due, each
+  once, their text as `message`, one alert per Home; `kind` `"schedule"`: a schedule's check failed, once per
+  failure a day, `message` naming the schedule and why). An
+  orchestrator's working → done and → blocked come as `agent_status` with `paneId: "hl:<name>"`
+  and its label as `workspaceLabel`. `{"type":"watch_transcript","paneId":…}` starts a live tail that
+  pushes `{"type":"transcript_items",…}` (`reset` rebuilds, else appends);
+  `{"type":"unwatch_transcript"}` stops it (mirrors `watch_pane`/`pane_output`).
+
+## Panes and agents {#panes}
+
 - `GET /api/panes/:paneId/read?source=visible|recent&lines=N&format=text|ansi` — `visible` is the
   pane's live screen: the bridge reads the bottom screen (herdr's `detection` for text, `recent`
   one viewport tall for ANSI), since herdr's own `visible` follows the desktop's view, which may be
   scrolled up
+- `GET /api/panes/:paneId/transcript` — Claude Code chat view: the pane's JSONL
+  session transcript as normalized `items` (`user`/`assistant`/`thinking`/
+  `tool_use`/`tool_result`; a `user` item with images has `images`, as data: URLs) plus `sessionId` and a byte `cursor`. Returns
+  `{"available": false}` when the pane isn't a claude session or its transcript
+  isn't on this host. Add `?session=<id>&after=<cursor>` to fetch only items past
+  the cursor for that session (incremental polling).
 - `POST /api/panes/:paneId/input` `{"text": "ls", "enter": true}` or `{"keys": ["ctrl+c"]}`
   — add `"clear": true` to wipe the pane's composer (repeated Ctrl+U) before the
   text lands, so a message composed here submits alone instead of being appended
   to a draft already typed straight into the pane
+- `POST /api/agents/:target/send` `{"text": "continue"}` — submit a prompt to a ready agent (herdr
+  `agent.prompt`; `text` must be non-empty)
+- `POST /api/panes/:paneId/scroll` `{"direction": "up", "steps": 3}` — SGR wheel events for full-screen apps
 - `POST /api/panes/:paneId/focus` — herdr's `pane.focus`: herdr on the PC switches to the pane's workspace, tab and
   pane (the web's **Open in herdr**, in a pane's ⋮ on a PC's browser only)
-- `POST /api/panes/:paneId/scroll` `{"direction": "up", "steps": 3}` — SGR wheel events for full-screen apps
-- `POST /api/crit` `{"paneId": "…"}` or `{"home": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` — a
-  [diff review in crit](../guide/app#crit), when it is on the bridge's `PATH` (else 404 `crit_missing`): `crit --no-open`
-  in the agent's checkout, or `crit --pr <n>` in a checkout of the PR's repository open in herdr (404 `no_checkout`
-  without one), or the review already running for the same. Answers `{"id", "open"}` once crit listens: `open` is
-  `/crit/<id>/?code=<one-time>`, for a tab, which trades the code (once, within two minutes) for a cookie for that path
-  alone and is sent on to `/crit/<id>/`. 400 `not_a_repo`; 409 `review_open` (the checkout is in review for another agent or item); 403 `account_unknown` or `account_mismatch` (a directory of another
-  Claude account); 502 `crit_failed`, with crit's last line. `/crit/<id>/…` is crit's page and its API, proxied: for that
-  cookie only (not the bearer token), 404 without it or once the review has ended; crit's `/api/share*` and `/api/auth/*`
-  are refused (403)
-- `DELETE /api/crit/<id>` — Stop a review running (nothing is sent: it wasn't finished), or Dismiss one finished that no
-  one could take; 404 for neither. At **Finish Review** the bridge reads the comments (`crit comments --json`) and sends
-  them, with their files and lines, to the agent the review was started on (a PR's: the worker its to-do item names,
-  else its Home while it runs); never to GitHub
 - `POST /api/agents` `{"profile": "claude", "cwd": "/path", "name": "review", "task": "…", "workspace": "w7"}`
   — start a new agent from a named [launch profile](./config) (a caller names a profile, never a raw command; the
   profiles are `config.json`'s, which `PATCH /api/config` can change). Only `profile` is required; returns `{"paneId", "name", "agent"}`
@@ -72,6 +90,29 @@
   New worktrees go **next to their repo**, as `<repo>-wt-<branch>` (a blank branch gets a generated
   `worktree/…` name), not into herdr's worktrees dir, so whatever covers the repo from a parent dir — a
   direnv `.envrc` per org dir that picks the Claude account, say — covers the checkout too.
+- `POST /api/agents/:target/clear` — start a fresh replacement agent (same profile + cwd, Claude account and Codex home) and close
+  the old pane; the pane id changes, so the client re-follows the new pane
+- `POST /api/panes/:paneId/rename` `{"name": "worker-2"}` — rename the agent running in the pane
+- `DELETE /api/panes/:paneId` — stop an agent by closing its pane
+
+## crit reviews {#crit}
+
+- `POST /api/crit` `{"paneId": "…"}` or `{"home": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` — a
+  [diff review in crit](../guide/app#crit), when it is on the bridge's `PATH` (else 404 `crit_missing`): `crit --no-open`
+  in the agent's checkout, or `crit --pr <n>` in a checkout of the PR's repository open in herdr (404 `no_checkout`
+  without one), or the review already running for the same. Answers `{"id", "open"}` once crit listens: `open` is
+  `/crit/<id>/?code=<one-time>`, for a tab, which trades the code (once, within two minutes) for a cookie for that path
+  alone and is sent on to `/crit/<id>/`. 400 `not_a_repo`; 409 `review_open` (the checkout is in review for another agent or item); 403 `account_unknown` or `account_mismatch` (a directory of another
+  Claude account); 502 `crit_failed`, with crit's last line. `/crit/<id>/…` is crit's page and its API, proxied: for that
+  cookie only (not the bearer token), 404 without it or once the review has ended; crit's `/api/share*` and `/api/auth/*`
+  are refused (403)
+- `DELETE /api/crit/<id>` — Stop a review running (nothing is sent: it wasn't finished), or Dismiss one finished that no
+  one could take; 404 for neither. At **Finish Review** the bridge reads the comments (`crit comments --json`) and sends
+  them, with their files and lines, to the agent the review was started on (a PR's: the worker its to-do item names,
+  else its Home while it runs); never to GitHub
+
+## Homes {#homes}
+
 - `POST /api/orchestrators/:name/start` — start a configured orchestrator (its directory and `env`
   come from the config; the request names it only) as the bridge's child, resuming its session, after checking
   it stays on the Claude subscription (409 otherwise), and return `{"paneId": "hl:<name>", "name"}`. 409 when it
@@ -91,6 +132,20 @@
   the turn, or one written into it): that message as it was sent, given once, which the web UI puts back into the
   composer; without `restore` otherwise (the turn had ended, or nothing of the user's went into it: one a `[yoicks]` wake-up began, say). An orchestrator has no herdr pane: `/api/panes/hl:<name>/…` and
   `/api/agents/hl:<name>/…` answer 404, except `GET /api/panes/hl:<name>/transcript`.
+- `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` or
+  `{"id": "…", "deny": "<message>"}` or `{"id": "…", "chat": true, "answers"?: {…}}` — answer (or refuse) the
+  orchestrator's pending question (`headless.pending`, its AskUserQuestion): a multiSelect's labels
+  joined by `", "`, free text allowed (Claude Code's "Type something."); `chat` is Claude Code's "Chat about
+  this": refused with its words, which list the questions and the answers given so far; 409 when that id
+  isn't the one pending.
+  `{"id": "…", "defer": true}` puts the pending question off (the web UI's Answer later): its AskUserQuestion is
+  refused with a message saying it is deferred, so the turn goes on without the answer, and the question moves to
+  `headless.deferred` (oldest first; kept across Stop and restarts, dropped by clear). The bridge does the same by
+  itself when a wake-up finds a question that has been open for a minute or more. For an id in `headless.deferred`, `answers`
+  sends them as a user message (per question `> Question: <question>`, a blank line, the answer; refused as a send
+  is: 409 `question_pending` while another question is open, `not_running` when stopped, and the question then
+  stays), and `{"id": "…", "dismiss": true}` drops it and wakes the orchestrator with `[yoicks] deferred question
+  dismissed by the user, no answer will come: <question>`.
 - `POST /api/orchestrators/:name/model` `{"model": "<value>"}` — set an orchestrator's model to one of
   `headless.models` (400 for another): a running one switches in place (Claude Code's `set_model`, from its next
   turn), 409 while a turn runs, 504 when Claude Code hasn't answered within 10 s (kept once it does); a stopped one
@@ -99,6 +154,43 @@
   orchestrator's conversation in place (Claude Code's `/compact`, the focus on one line, at most 2000 bytes): the session goes
   on from the summary; `headless.compact` follows it. Between turns only: 409 `busy` while a turn runs or a question waits,
   409 `not_running` when stopped. It counts no completion.
+- `POST /api/orchestrators/:name/reload` — start a running orchestrator again on the same session, so that it reads its
+  rules (`local.md`) as they are now; its conversation and the workers it follows go on. Between turns only: 409 `busy`
+  while a turn runs or a question waits. Asked for within half a second of its last output, it waits that out first (a
+  message queued behind a turn starts right as that turn ends), and anything it says during that wait is a 409 `busy`
+  too, to be asked again in a moment. 409 `not_running` when stopped.
+
+## A Home's rules, to-do list and schedules {#home-lists}
+
+- `GET /api/orchestrators/:name/rules` — an orchestrator's rules, `{ local, rev, editable, builtin }`: `local` its
+  `local.md` (`""` with `rev: ""` when there is none), `rev` the name of that content, for a save, `builtin` the bundled
+  rules as it gets them (read only). `editable` is `false` when `local.md` isn't a regular file (a symbolic link, a
+  directory): it is then not read (`local` and `rev` are `""`), nor is what a link points at.
+- `PUT /api/orchestrators/:name/rules` `{"text": "…", "baseRev": "<rev>"}` — save its `local.md` and return
+  `{"ok": true, "rev": "<the new rev>"}`. The text is UTF-8 without a NUL (400 otherwise); `\r\n` becomes `\n`, a text that
+  isn't empty and doesn't end in a newline gets one, and the result is at most 64 KB. Only while the file still has
+  `baseRev`, looked at right before it is replaced (an edit by another program between that look and the replacement
+  isn't seen): otherwise 409 `conflict` with `local` and `rev` as they are now, and nothing is written. 409
+  `not_editable` for a `local.md` that isn't a regular file. What a save replaces is kept under `backups/local.md/` in its Home's directory. The request names an
+  orchestrator, never a path: no other file can be read or written this way.
+- `DELETE /api/orchestrators/:name/todos/:id` — tick an item of that Home's to-do list off; a running
+  Home is woken with `[yoicks] to-do done by the user: <text> (<agent>, <url>)` (several within
+  3 s in one message; a stopped one is never told). With `?dismiss=1` it is dismissed instead, off the
+  list undone: the line is `[yoicks] to-do dismissed by the user: <text> (<agent>, <url>)`, from which
+  the orchestrator takes no next step (any other `dismiss` is a 400). 404 when there is no such item
+  (already ticked off or dismissed, or done by its orchestrator).
+- `PATCH /api/orchestrators/:name/todos/:id` `{"due": 1795910400000}` — snooze an item: its `due` becomes that time
+  (ms, ahead, at most a year away; else a 400), so it waits under Later, out of the needs-you count, and is reminded
+  once again then. Its orchestrator isn't told (the list it reads shows the due). 404 when there is no such item.
+- `POST /api/orchestrators/:name/schedules/:id/run` — run a schedule now (the app's **Run now**): as `config.json` has it,
+  not waiting for its time or the hourly limit, and answer once it has run: `{"ok": true, "result": { at, ok, text }}`
+  (what it did: its check's first look, nothing new, a failure, or a wake-up on its way). 409 `not_running` while its
+  Home isn't running, `off` for one turned off, `problem` for one the bridge can't run, `pending` while its last run's
+  wake-up is on its way, `busy` while its last run is still going (its check runs), `config_unreadable` for a file that
+  isn't a JSON object; 404 for no such Home or schedule.
+
+## Configuration and the bridge {#config}
+
 - `GET /api/config` — what `config.json` says (each Home's env as `env.json` and `config.json` give it, [`env.json`](./config#env-json) winning), for Settings and a Home's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
   problem, schedules, repos, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`. The values are the file's, not the running bridge's:
@@ -141,74 +233,7 @@
   couldn't run is a 400 (`schedules.list[0].at: …`), a Home not in the file a 409 `not_found` (with no Home in the file,
   `default` gets its entry). A save is effective from the next minute, no restart; the log and the PC's notification
   name the schedules by id, and say which got a new command (never the command or the instruction).
-- `POST /api/orchestrators/:name/schedules/:id/run` — run a schedule now (the app's **Run now**): as `config.json` has it,
-  not waiting for its time or the hourly limit, and answer once it has run: `{"ok": true, "result": { at, ok, text }}`
-  (what it did: its check's first look, nothing new, a failure, or a wake-up on its way). 409 `not_running` while its
-  Home isn't running, `off` for one turned off, `problem` for one the bridge can't run, `pending` while its last run's
-  wake-up is on its way, `busy` while its last run is still going (its check runs), `config_unreadable` for a file that
-  isn't a JSON object; 404 for no such Home or schedule.
 - `POST /api/bridge/restart` — the bridge ends as on a stop (its orchestrators stopped, to be resumed) and runs itself
   again in the same process, taking `config.json` up; the answer comes first. 409 `config_unreadable` for a `config.json` that
   isn't a JSON object (the bridge would start on its defaults) or an `env.json` that isn't one (the bridge wouldn't start), 409 `listen_changed` when the file changes `host` or
   `port`, 409 `no_binary` when its binary is gone.
-- `POST /api/orchestrators/:name/reload` — start a running orchestrator again on the same session, so that it reads its
-  rules (`local.md`) as they are now; its conversation and the workers it follows go on. Between turns only: 409 `busy`
-  while a turn runs or a question waits. Asked for within half a second of its last output, it waits that out first (a
-  message queued behind a turn starts right as that turn ends), and anything it says during that wait is a 409 `busy`
-  too, to be asked again in a moment. 409 `not_running` when stopped.
-- `GET /api/orchestrators/:name/rules` — an orchestrator's rules, `{ local, rev, editable, builtin }`: `local` its
-  `local.md` (`""` with `rev: ""` when there is none), `rev` the name of that content, for a save, `builtin` the bundled
-  rules as it gets them (read only). `editable` is `false` when `local.md` isn't a regular file (a symbolic link, a
-  directory): it is then not read (`local` and `rev` are `""`), nor is what a link points at.
-- `PUT /api/orchestrators/:name/rules` `{"text": "…", "baseRev": "<rev>"}` — save its `local.md` and return
-  `{"ok": true, "rev": "<the new rev>"}`. The text is UTF-8 without a NUL (400 otherwise); `\r\n` becomes `\n`, a text that
-  isn't empty and doesn't end in a newline gets one, and the result is at most 64 KB. Only while the file still has
-  `baseRev`, looked at right before it is replaced (an edit by another program between that look and the replacement
-  isn't seen): otherwise 409 `conflict` with `local` and `rev` as they are now, and nothing is written. 409
-  `not_editable` for a `local.md` that isn't a regular file. What a save replaces is kept under `backups/local.md/` in its Home's directory. The request names an
-  orchestrator, never a path: no other file can be read or written this way.
-- `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` or
-  `{"id": "…", "deny": "<message>"}` or `{"id": "…", "chat": true, "answers"?: {…}}` — answer (or refuse) the
-  orchestrator's pending question (`headless.pending`, its AskUserQuestion): a multiSelect's labels
-  joined by `", "`, free text allowed (Claude Code's "Type something."); `chat` is Claude Code's "Chat about
-  this": refused with its words, which list the questions and the answers given so far; 409 when that id
-  isn't the one pending.
-  `{"id": "…", "defer": true}` puts the pending question off (the web UI's Answer later): its AskUserQuestion is
-  refused with a message saying it is deferred, so the turn goes on without the answer, and the question moves to
-  `headless.deferred` (oldest first; kept across Stop and restarts, dropped by clear). The bridge does the same by
-  itself when a wake-up finds a question that has been open for a minute or more. For an id in `headless.deferred`, `answers`
-  sends them as a user message (per question `> Question: <question>`, a blank line, the answer; refused as a send
-  is: 409 `question_pending` while another question is open, `not_running` when stopped, and the question then
-  stays), and `{"id": "…", "dismiss": true}` drops it and wakes the orchestrator with `[yoicks] deferred question
-  dismissed by the user, no answer will come: <question>`.
-- `DELETE /api/orchestrators/:name/todos/:id` — tick an item of that Home's to-do list off; a running
-  Home is woken with `[yoicks] to-do done by the user: <text> (<agent>, <url>)` (several within
-  3 s in one message; a stopped one is never told). With `?dismiss=1` it is dismissed instead, off the
-  list undone: the line is `[yoicks] to-do dismissed by the user: <text> (<agent>, <url>)`, from which
-  the orchestrator takes no next step (any other `dismiss` is a 400). 404 when there is no such item
-  (already ticked off or dismissed, or done by its orchestrator).
-- `PATCH /api/orchestrators/:name/todos/:id` `{"due": 1795910400000}` — snooze an item: its `due` becomes that time
-  (ms, ahead, at most a year away; else a 400), so it waits under Later, out of the needs-you count, and is reminded
-  once again then. Its orchestrator isn't told (the list it reads shows the due). 404 when there is no such item.
-- `DELETE /api/panes/:paneId` — stop an agent by closing its pane
-- `POST /api/panes/:paneId/rename` `{"name": "worker-2"}` — rename the agent running in the pane
-- `POST /api/agents/:target/clear` — start a fresh replacement agent (same profile + cwd, Claude account and Codex home) and close
-  the old pane; the pane id changes, so the client re-follows the new pane
-- `GET /api/panes/:paneId/transcript` — Claude Code chat view: the pane's JSONL
-  session transcript as normalized `items` (`user`/`assistant`/`thinking`/
-  `tool_use`/`tool_result`; a `user` item with images has `images`, as data: URLs) plus `sessionId` and a byte `cursor`. Returns
-  `{"available": false}` when the pane isn't a claude session or its transcript
-  isn't on this host. Add `?session=<id>&after=<cursor>` to fetch only items past
-  the cursor for that session (incremental polling).
-- `POST /api/agents/:target/send` `{"text": "continue"}` — submit a prompt to a ready agent (herdr
-  `agent.prompt`; `text` must be non-empty)
-- `WS /ws?token=…` — `{"type":"state"}` snapshots and `{"type":"agent_status"}`
-  transitions, and `{"type":"orchestrator_alert","name","kind","message"}` for an
-  orchestrator's new warning (once per session and kind; also to ntfy when `notify_url` is set; `name` `""`
-  with `kind` `"canary"`: a failed Claude Code check, once; `kind` `"todo"`: to-do items come due, each
-  once, their text as `message`, one alert per Home; `kind` `"schedule"`: a schedule's check failed, once per
-  failure a day, `message` naming the schedule and why). An
-  orchestrator's working → done and → blocked come as `agent_status` with `paneId: "hl:<name>"`
-  and its label as `workspaceLabel`. `{"type":"watch_transcript","paneId":…}` starts a live tail that
-  pushes `{"type":"transcript_items",…}` (`reset` rebuilds, else appends);
-  `{"type":"unwatch_transcript"}` stops it (mirrors `watch_pane`/`pane_output`).

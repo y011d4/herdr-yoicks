@@ -2,21 +2,21 @@
 
 ## どこで何が決まるか {#where}
 
-yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のどこかで決まります。
+Yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のどこかで決まります。
 思っていなかったことが起きたとき、このページを見れば、それがどこで決まっていて、どこを変えればよいか (あるいは変えられないこと) がわかります。
 
 ### 5 つの出どころ {#sources}
 
 | 出どころ | 中身 | 誰が編集するか |
 |---|---|---|
-| **組み込み** | [`yoicks` のバイナリ](./files#herdr-dir)と、それに同梱の orchestrator の規則 ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) | 誰も編集しません。yoicks の更新で変わります |
+| **組み込み** | [`yoicks` のバイナリ](./files#herdr-dir)と、それに同梱の orchestrator の規則 ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) | 誰も編集しません。Yoicks の更新で変わります |
 | **`config.json`** | プラグインの設定 ([場所](./files#herdr-dir)) | あなた |
 | **`env.json`** | Home の[環境変数](#env-json)。`config.json` の隣にあります | あなた、またはアプリ |
-| **orchestrator のファイル** | [そのディレクトリ](./files#home-dirs) | `CLAUDE.md`、`rules.md`、`.claude/settings.json` は yoicks が書き直します。`local.md` と `.claude/settings.local.json` はあなたのものです |
-| **Claude Code の設定** | [アカウントのもの](./files#claude-accounts)、[リポジトリのもの](./files#repositories)、orchestrator のもの | yoicks が書くのは orchestrator の `.claude/settings.json` だけです |
-| **yoicks の外** | herdr、git、direnv、`gh`、systemd、GitHub、ネットワークの経路 | あなたが、それぞれの道具で |
+| **orchestrator のファイル** | [そのディレクトリ](./files#home-dirs) | `CLAUDE.md`、`rules.md`、`.claude/settings.json` は Yoicks が書き直します。`local.md` と `.claude/settings.local.json` はあなたのものです |
+| **Claude Code の設定** | [アカウントのもの](./files#claude-accounts)、[リポジトリのもの](./files#repositories)、orchestrator のもの | Yoicks が書くのは orchestrator の `.claude/settings.json` だけです |
+| **Yoicks の外** | herdr、git、direnv、`gh`、systemd、GitHub、ネットワークの経路 | あなたが、それぞれの道具で |
 
-### Home と orchestrator {#orchestrators}
+### Home と orchestrator {#where-homes}
 
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
@@ -25,24 +25,24 @@ yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 | orchestrator が動かすプログラム | 組み込み | `launch_profiles` に関係なく、いつもブリッジ自身の子プロセスとしての `claude -p` ([Home](../guide/home)) |
 | 仕事の渡し方、ワーカーの追い方、報告、片付け | 組み込み | その [`rules.md`](./files#home-dirs) |
 | どのリポジトリを受け持つか、答える言語、いつデプロイしてよいか… | あなた | その [`local.md`](./files#home-dirs)。エディターで、またはアプリから (Settings → **Homes** → **Rules**) |
-| orchestrator が実行できるもの | 組み込み | ブリッジが渡すコマンドライン。AskUserQuestion と yoicks のツールだけで、シェルはありません。ディレクトリの設定で足すことはできません |
+| orchestrator が実行できるもの | 組み込み | ブリッジが渡すコマンドライン。AskUserQuestion と Yoicks のツールだけで、シェルはありません。ディレクトリの設定で足すことはできません |
 | 自分のアカウントのエージェントだけを見て動かすこと | 組み込み | 無効にはできません ([何に触れられるか](../guide/orchestrators#what-it-can-reach)) |
 
-### ワーカー {#workers}
+### ワーカー {#where-workers}
 
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | orchestrator がワーカーを動かすツール | 組み込み | [`yoicks` のコマンド](./cli)と同じものがツールになり、`todo` が加わります |
-| ワーカーを起動できるプログラム | `config.json` | `launch_profiles`。組み込みの `claude`、`codex`、`opencode` に重ねます。ファイルかアプリの Settings → **Launch profiles** で変えます。yoicks は許可するプログラムの一覧を持ちません (herdr は自分の対応するエージェントの種類を起動します) |
+| ワーカーを起動できるプログラム | `config.json` | `launch_profiles`。組み込みの `claude`、`codex`、`opencode` に重ねます。ファイルかアプリの Settings → **Launch profiles** で変えます。Yoicks は許可するプログラムの一覧を持ちません (herdr は自分の対応するエージェントの種類を起動します) |
 | いつどのプロファイルを使うか (調べもの用の安いもの、など) | あなた | `local.md` |
 | 新しい worktree の置き場所 | 組み込み | [リポジトリの隣](./files#repositories) |
 | ワーカーの Claude アカウント | 組み込み | orchestrator と同じ。そのディレクトリの direnv が別のアカウントになる場所では断ります (`CLAUDE_CONFIG_DIR` の無いディレクトリは既定のアカウント)。新しい worktree では、direnv で確かめられない場所も断ります |
-| 新しい worktree のアカウント | yoicks の外 | リポジトリの上にある [`.envrc`](./files#repositories) |
-| Codex のワーカーのログイン | `env.json`、または yoicks の外 | そのアカウントの [Codex ホーム](./files#codex-homes)。`env.json` の `CODEX_HOME`、無ければディレクトリに効く [`.envrc`](./files#repositories) の `CODEX_HOME` です (新しい worktree では `.envrc` に必要です)。どちらも無ければ、Home が既定の Claude アカウントでないかぎり断ります ([Codex のワーカー](../guide/orchestrators#codex)) |
-| ワーカー自身の権限と確認 | Claude Code の設定 | ふつうの Claude Code と同じく、[そのアカウント](./files#claude-accounts)と[リポジトリ](./files#repositories)の設定です。yoicks は何も書きません。確認にはそのペインであなたが答えます |
+| 新しい worktree のアカウント | Yoicks の外 | リポジトリの上にある [`.envrc`](./files#repositories) |
+| Codex のワーカーのログイン | `env.json`、または Yoicks の外 | そのアカウントの [Codex ホーム](./files#codex-homes)。`env.json` の `CODEX_HOME`、無ければディレクトリに効く [`.envrc`](./files#repositories) の `CODEX_HOME` です (新しい worktree では `.envrc` に必要です)。どちらも無ければ、Home が既定の Claude アカウントでないかぎり断ります ([Codex のワーカー](../guide/orchestrators#codex)) |
+| ワーカー自身の権限と確認 | Claude Code の設定 | ふつうの Claude Code と同じく、[そのアカウント](./files#claude-accounts)と[リポジトリ](./files#repositories)の設定です。Yoicks は何も書きません。確認にはそのペインであなたが答えます |
 | ワーカーの名前の下の目的の行 | orchestrator | `agent_start` の `purpose`。同梱の規則が付けるよう求めています |
 
-### Home の動き方 {#headless}
+### Home の動き方 {#where-headless}
 
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
@@ -54,13 +54,13 @@ yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 | 質問を後回しにすること、あとで答えること、取り下げること | あなた (Home で)。知らせが来たとき、質問が出てから 1 分以上たっていれば、ブリッジも後回しにします | [質問](../guide/home#questions)。後回しになった質問を orchestrator がどう扱うかは、同梱の規則にあります |
 | 使用量の行 (`5h · 7d · ctx`) と、コンテキストが 70% を超えたときのオレンジの印 | 組み込み | Claude Code 自身のストリームと `get_usage` (モデルごとの上限) から。設定するものはありません |
 
-### ブリッジへの到達 {#network}
+### ブリッジへの到達 {#where-network}
 
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | バインドアドレスとポート | `config.json` | `host`、`port` (`HERDR_YOICKS_HOST` と `HERDR_YOICKS_PORT` が優先) |
 | 接続用 QR の URL | `config.json` | `public_url`。ファイルで、またはアプリの Settings で変えます。未設定なら Tailscale を検出します |
-| 経路 (`tailscale serve`、リバースプロキシ、トンネル) | yoicks の外 | [スマホへの公開](../guide/phone) |
+| 経路 (`tailscale serve`、リバースプロキシ、トンネル) | Yoicks の外 | [スマホへの公開](../guide/phone) |
 | bearer トークン、既定でループバックだけ、頼まれない限り外へのリクエストはしないこと | 組み込み | [セキュリティモデル](./security) |
 
 ## config.json {#keys}
@@ -93,53 +93,84 @@ herdr plugin config-dir y011d4.yoicks
 }
 ```
 
-- `host` — バインドアドレス。`127.0.0.1` のままにして前段に経路を置くのが推奨です
-  ([スマホへの公開](../guide/phone) を参照)。LAN / VPN の IP にバインドすると直接プレーンな HTTP を
-  配信します (動作はしますが、PWA はセキュアコンテキスト外で動くため Service Worker も
-  システム通知も使えません)。
-- `port` — ブリッジのポート (デフォルト 8390)。
-- `public_url` — **リモートアクセスの中心スイッチ**。スマホがブリッジに到達するためのベース
-  URL です。例: `"https://herdr.example.com"` (リバースプロキシや Cloudflare Tunnel)、ngrok の
-  URL、`"https://gram.your-tailnet.ts.net"` (Tailscale) など。接続用の QR ペインはこの値から
-  リンクを組み立てます。未設定の場合、ペインは Tailscale の自動検出 (serve の HTTPS アドレス、
-  無ければ tailnet IP)、次いで `http://127.0.0.1:<port>` にフォールバックします — Tailscale
-  以外の経路では必ず設定してください。[スマホへの公開](../guide/phone) も参照してください。
-- `launch_profiles` — 名前を付けたエージェントの起動プロファイルです。orchestrator の `agent_start` (その `profile`)、
-  `yoicks agent start --profile`、Clear、`POST /api/agents` が使います。各エントリは `{ "argv": [...] }` で、`argv[0]` は herdr が知っている
-  エージェントの種類 (`claude`、`codex`、`opencode`、…。実行ファイルは herdr が選びます)、残りは固定の
-  フラグです (呼び出し側は、API の `POST /api/agents` も含めて*プロファイル名*を選ぶだけで、生のコマンドは
-  渡しません)。自分のエントリは上の組み込みのデフォルトに重ねられます (同じ名前ならその `argv` を
-  上書きし、新しい名前は追加し、形の崩れたエントリは無視します)。たとえば
-  `"claude-yolo": { "argv": ["claude", "--dangerously-skip-permissions"] }` のように別の起動方法を足せます。
-  アプリでも変えられます (Settings → **Launch profiles**)。
-  `codex` のプロファイルのワーカーは、Home の Codex ホーム (その `env` の `CODEX_HOME`) で動きます。
-  [Codex のワーカー](../guide/orchestrators#codex) を参照してください。
-- `orchestrators` — あなたの **orchestrator** です。話しかける相手の Claude Code エージェントで、仕事を
-  ほかのエージェントに渡し、結果を伝えます。各エントリは `{ "name", "label" }` で、`label` はスマホでの
-  表示名です。起動するときの環境変数は、このファイルの隣の [`env.json`](#env-json) にあります。ふつうは `CLAUDE_CONFIG_DIR` で Claude アカウントを選びます
-  (`"~/.config/claude/work"`。先頭の `~` は展開します)。これで、たとえば仕事用と個人用の orchestrator を
-  分けておけます。どれもブリッジ自身の `claude -p` として動きます ([Home](../guide/home))。
-  `schedules` は、決めた時刻に、あるいはコマンドが新しいものを見つけたときに、その Home を起こします ([スケジュール](../guide/schedules))。
-  毎分読み直すので、再起動は要りません。
-  `repos` は、ふだん作業するリポジトリ (ディレクトリ。`~` は展開します) です。Home の入力欄が、メッセージがどのリポジトリの話かを
-  選べるように並べます ([Home](../guide/home))。アプリがそのまま読むので、これも再起動は要りません。
-  それぞれのディレクトリはプラグインが自分で用意し ([orchestrator](../guide/orchestrators) を参照)、起動は
-  その Home の **Start** で行います (止まっている間も Home は開けます)。`"mode"` のキーはもう読みません。
-  `"headless"` なら何も変わらず、ほかの値 (`"tui"` など) ならブリッジの起動時に `bridge.log` に一度だけ書き、
-  その項目もほかと同じように動かします。
-- `notify_url` — バックグラウンドプッシュ通知用の任意の [ntfy](https://ntfy.sh) トピック URL。
-  例: **自己ホスト**した ntfy インスタンスに対する `https://ntfy.example.internal/herdr`。未設定
-  (デフォルト) の場合、ブリッジは外部へのリクエストを一切行いません。アプリを閉じている間も
-  プッシュを受け取りたい場合は、ntfy を自己ホストして tailnet にバインドし、ntfy の Android
-  アプリを同じトピックに向けてください。
-- `canary` — `false` にすると、Home のために Claude Code を定期的に確かめる
-  `scripts/claude-canary.sh` を止めます ([Claude Code の確認](../development#checking-claude-code) を参照)。
-- `pr_watch` — もう読まれません。やることリストの PR を GitHub に問い合わせていたブリッジの機能は無くなりました
-  (このキーが残っているファイルでは、ブリッジのログに 1 回そう出ます)。いまは Home のスケジュールで同じことができます
-  ([PR のマージ](../guide/schedules#pr-merges) のテンプレートから)。
+| キー | 既定 | 反映 | アプリでは |
+| --- | --- | --- | --- |
+| [`host`](#host) | `127.0.0.1` | ブリッジの再起動で | 表示のみ (Settings → **General**) |
+| [`port`](#port) | `8390` | ブリッジの再起動で | 表示のみ (Settings → **General**) |
+| [`public_url`](#public-url) | なし | 接続ペインが次にリンクを作るとき | Settings → **General** |
+| [`notify_url`](#notify-url) | なし | ブリッジの再起動で | 表示しない |
+| [`orchestrators`](#orchestrators) | `default` という Home が 1 つ | ブリッジの再起動で (`schedules` と `repos` は再起動なしで) | Settings → **Homes** |
+| [`launch_profiles`](#launch-profiles) | `claude`、`codex`、`opencode` | ブリッジの再起動で | Settings → **General** |
+| [`canary`](#canary) | 有効 | 確認の次の実行で | Settings → **General** |
+| [`pr_watch`](#pr-watch) | もう読まれません | | |
 
-どのふるまいが組み込みで、どれがこのファイル、orchestrator のファイル、yoicks の外の道具で決まるかは、
-[どこで何が決まるか](#where) にまとめています。
+### `host` {#host}
+
+バインドアドレス。`127.0.0.1` のままにして前段に経路を置くのが推奨です
+([スマホへの公開](../guide/phone) を参照)。LAN / VPN の IP にバインドすると直接プレーンな HTTP を
+配信します (動作はしますが、PWA はセキュアコンテキスト外で動くため Service Worker も
+システム通知も使えません)。
+
+### `port` {#port}
+
+ブリッジのポート (デフォルト 8390)。
+
+### `public_url` {#public-url}
+
+**リモートアクセスの中心スイッチ**。スマホがブリッジに到達するためのベース
+URL です。例: `"https://herdr.example.com"` (リバースプロキシや Cloudflare Tunnel)、ngrok の
+URL、`"https://gram.your-tailnet.ts.net"` (Tailscale) など。接続用の QR ペインはこの値から
+リンクを組み立てます。未設定の場合、ペインは Tailscale の自動検出 (serve の HTTPS アドレス、
+無ければ tailnet IP)、次いで `http://127.0.0.1:<port>` にフォールバックします — Tailscale
+以外の経路では必ず設定してください。[スマホへの公開](../guide/phone) も参照してください。
+
+### `launch_profiles` {#launch-profiles}
+
+名前を付けたエージェントの起動プロファイルです。orchestrator の `agent_start` (その `profile`)、
+`yoicks agent start --profile`、Clear、`POST /api/agents` が使います。各エントリは `{ "argv": [...] }` で、`argv[0]` は herdr が知っている
+エージェントの種類 (`claude`、`codex`、`opencode`、…。実行ファイルは herdr が選びます)、残りは固定の
+フラグです (呼び出し側は、API の `POST /api/agents` も含めて*プロファイル名*を選ぶだけで、生のコマンドは
+渡しません)。自分のエントリは上の組み込みのデフォルトに重ねられます (同じ名前ならその `argv` を
+上書きし、新しい名前は追加し、形の崩れたエントリは無視します)。たとえば
+`"claude-yolo": { "argv": ["claude", "--dangerously-skip-permissions"] }` のように別の起動方法を足せます。
+アプリでも変えられます (Settings → **Launch profiles**)。
+`codex` のプロファイルのワーカーは、Home の Codex ホーム (その `env` の `CODEX_HOME`) で動きます。
+[Codex のワーカー](../guide/orchestrators#codex) を参照してください。
+
+### `orchestrators` {#orchestrators}
+
+あなたの **orchestrator** です。話しかける相手の Claude Code エージェントで、仕事を
+ほかのエージェントに渡し、結果を伝えます。各エントリは `{ "name", "label" }` で、`label` はスマホでの
+表示名です。起動するときの環境変数は、このファイルの隣の [`env.json`](#env-json) にあります。ふつうは `CLAUDE_CONFIG_DIR` で Claude アカウントを選びます
+(`"~/.config/claude/work"`。先頭の `~` は展開します)。これで、たとえば仕事用と個人用の orchestrator を
+分けておけます。どれもブリッジ自身の `claude -p` として動きます ([Home](../guide/home))。
+`schedules` は、決めた時刻に、あるいはコマンドが新しいものを見つけたときに、その Home を起こします ([スケジュール](../guide/schedules))。
+毎分読み直すので、再起動は要りません。
+`repos` は、ふだん作業するリポジトリ (ディレクトリ。`~` は展開します) です。Home の入力欄が、メッセージがどのリポジトリの話かを
+選べるように並べます ([Home](../guide/home))。アプリがそのまま読むので、これも再起動は要りません。
+それぞれのディレクトリはプラグインが自分で用意し ([orchestrator](../guide/orchestrators) を参照)、起動は
+その Home の **Start** で行います (止まっている間も Home は開けます)。`"mode"` のキーはもう読みません。
+`"headless"` なら何も変わらず、ほかの値 (`"tui"` など) ならブリッジの起動時に `bridge.log` に一度だけ書き、
+その項目もほかと同じように動かします。
+
+### `notify_url` {#notify-url}
+
+バックグラウンドプッシュ通知用の任意の [ntfy](https://ntfy.sh) トピック URL。
+例: **自己ホスト**した ntfy インスタンスに対する `https://ntfy.example.internal/herdr`。未設定
+(デフォルト) の場合、ブリッジは外部へのリクエストを一切行いません。アプリを閉じている間も
+プッシュを受け取りたい場合は、ntfy を自己ホストして tailnet にバインドし、ntfy の Android
+アプリを同じトピックに向けてください。
+
+### `canary` {#canary}
+
+`false` にすると、Home のために Claude Code を定期的に確かめる
+`scripts/claude-canary.sh` を止めます ([Claude Code の確認](../development#checking-claude-code) を参照)。
+
+### `pr_watch` {#pr-watch}
+
+もう読まれません。やることリストの PR を GitHub に問い合わせていたブリッジの機能は無くなりました
+(このキーが残っているファイルでは、ブリッジのログに 1 回そう出ます)。いまは Home のスケジュールで同じことができます
+([PR のマージ](../guide/schedules#pr-merges) のテンプレートから)。
 
 ## Home の環境変数: `env.json` {#env-json}
 
@@ -169,13 +200,11 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 アプリからの再起動は、アプリが追えない場合と、ブリッジが戻れない場合には断られます。`config.json` か `env.json` が JSON のオブジェクトでないときと、
 `host` か `port` が変わったとき (スマホからの経路は古いほうを通っています) です。これらは PC で再起動してください。
 
-**アプリでの表示:** `config.json` の内容は **Settings** (⚙) に出ます。2 つの部分があります。
+**アプリでの表示:** `config.json` の内容は **Settings** (右上、PC では左のレールの上端の **⚙**) に出ます。2 つの部分があります。
 **General** には、ブリッジ全体のものがあります。定期の確認、public URL、ブリッジが待ち受けているアドレス、起動プロファイルです。
 **Homes** には、Settings を開いたときに画面に出ている Home の項目が出ます (ほかの Home は、スマホでは上部のチップで、PC では左の一覧で選びます)。その Home の **Rules**、**Schedules**、
 そして **Label, account and environment** の下にその項目そのものがあります (止まっている Home にもあります)。
 どちらの部分も、`notify_url` (ntfy のトピックのアドレスは秘密なので、行き先のホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値 (名前だけ) は表示しません。
-
-右上 (PC では左のレールの上端) の **⚙** で Settings を開きます。**Homes** (Home ごとの **Rules** (その orchestrator の規則 `local.md` のエディター)、**Schedules**、表示名、アカウント、並びの中での位置) と **General** があります
 
 一部はそこで変えられます。
 
@@ -195,7 +224,7 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 - **起動プロファイル** (`launch_profiles`): Settings → **General** で、プロファイルの行の **Edit** からコマンドを変えます。
   引数は 1 行に 1 つで、最初の行がプログラムです (`claude`、`codex`…)。**Add a profile** で追加します (名前は Home と同じく、あとから変えられません)。
   自分で足したものは取り除けて (**Take out…**)、ファイルで変えた組み込みのものは元に戻せます (**Put back as built in…**)。
-  yoicks はどのプログラムも断りません (アプリに届く人は、もともとペインで何でも実行できます)。herdr は自分の対応するエージェントの種類を起動します
+  Yoicks はどのプログラムも断りません (アプリに届く人は、もともとペインで何でも実行できます)。herdr は自分の対応するエージェントの種類を起動します
   (`herdr agent start --help`)。ブリッジの再起動で反映されます。
 - **Home のスケジュール** (Settings → **Homes** → **Schedules**。止まっている Home にもあります): それぞれがいつ動くか、最後に何をしたかと、
   その場でオン・オフを切り替えるスイッチが並び、タップか **+ Add a schedule** で編集画面が開きます。**Run now** と **Delete…** もそこにあります

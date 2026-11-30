@@ -1,5 +1,12 @@
 # API (スクリプト用)
 
+以下のどのルートも WebSocket も、ブリッジのトークン (接続 URL に入っているもの。[セキュリティモデル](./security))
+が要ります。`Authorization: Bearer <token>` で、無ければ `?token=<token>` で渡します (WebSocket はこちら)。無いと 401
+です。開いているのは `GET /healthz` だけです。本文は JSON です。エラーは HTTP のステータスと
+`{"error": {"code", "message"}}` で答え、コード (`conflict`、`invalid_params` など) は各ルートに書いてあります。
+JSON の例は、ブリッジのテストがコードから書き出したものが、リポジトリの `testdata/contract/` にあります。
+
+## State {#state}
 
 - `GET /api/state` — 正規化したワークスペース / タブ / ペイン / エージェントのツリーと、`orchestrators`
   (`[{ name, label, paneId, agents, headless, todos, schedules }]`、config の順) を返します。`paneId` は、その orchestrator の
@@ -32,30 +39,41 @@
   `stateChangeSeq` は herdr の `state_change_seq` (herdr でのステータス変化の順序で、アプリはこの順に並べます。
   取得するまでは `null`)、`herdrName` は herdr でのそのエージェントの名前 (`agent.start` で付けた名前で、
   `yoicks agent` と orchestrator の `[yoicks]` 通知もこの名前で呼びます。取得するまでは `null`) です
+
+## WebSocket {#ws}
+
+- `WS /ws?token=…` — `{"type":"state"}` のスナップショットと `{"type":"agent_status"}`
+  の遷移、それに orchestrator の新しい警告を伝える `{"type":"orchestrator_alert","name","kind","message"}` を送ります
+  (セッションと種類ごとに 1 回。`notify_url` があれば ntfy にも送ります。`name` が `""` で
+  `kind` が `"canary"` のものは Claude Code の確認の失敗で、1 回だけです。`kind` が `"todo"` のものは期限が来たやることリストの項目で、各項目
+  1 回ずつ、その本文を `message` に入れ、Home ごとに 1 つの通知にまとめます。`kind` が `"schedule"` のものはスケジュールの確認の失敗で、
+  失敗ごとに 1 日 1 回、`message` にそのスケジュールと理由が入ります)。
+  orchestrator の working → done と → blocked は、`paneId: "hl:<name>"`
+  と、そのラベルを `workspaceLabel` に入れた `agent_status` として届きます。`{"type":"watch_transcript","paneId":…}` は transcript の
+  ライブの追跡を始め、`{"type":"transcript_items",…}` を送ります (`reset` なら作り直し、そうでなければ追加します)。
+  `{"type":"unwatch_transcript"}` で止まります (`watch_pane`/`pane_output` と同じ形です)。
+
+## ペインとエージェント {#panes}
+
 - `GET /api/panes/:paneId/read?source=visible|recent&lines=N&format=text|ansi` — `visible` は
   ペインの現在の画面です。herdr 自身の `visible` はデスクトップの表示に従い、その表示は上にスクロールしていることがあるため、
   ブリッジは一番下の画面を読みます (テキストは herdr の `detection`、ANSI は表示領域 1 つ分の高さの
   `recent`)
+- `GET /api/panes/:paneId/transcript` — Claude Code のチャット表示用です。ペインの JSONL の
+  セッション transcript を、正規化した `items` (`user`/`assistant`/`thinking`/
+  `tool_use`/`tool_result`。画像のある `user` の項目は `images` を data: URL として持ちます) と、`sessionId`、バイト単位の `cursor` で返します。
+  ペインが claude のセッションでないか、その transcript がこのホストに無ければ
+  `{"available": false}` を返します。`?session=<id>&after=<cursor>` を付けると、そのセッションの
+  cursor より後の項目だけを取得します (差分のポーリング用)。
 - `POST /api/panes/:paneId/input` `{"text": "ls", "enter": true}` または `{"keys": ["ctrl+c"]}`
   — `"clear": true` を加えると、テキストが入る前にペインの入力欄を消します (Ctrl+U を繰り返します)。
   こうすると、ここで書いたメッセージは、ペインに直接打ち込まれていた下書きの後ろにつながらず、
   それだけで送信されます
+- `POST /api/agents/:target/send` `{"text": "continue"}` — 入力を受け付けられる状態のエージェントにプロンプトを送ります (herdr の
+  `agent.prompt`。`text` は空にできません)
+- `POST /api/panes/:paneId/scroll` `{"direction": "up", "steps": 3}` — フルスクリーンアプリ向けの SGR ホイールイベント
 - `POST /api/panes/:paneId/focus` — herdr の `pane.focus`: PC の herdr がそのペインのワークスペース、タブ、ペインに
   切り替わります (Web の **Open in herdr**。PC のブラウザでのみペインの ⋮ にあります)
-- `POST /api/panes/:paneId/scroll` `{"direction": "up", "steps": 3}` — フルスクリーンアプリ向けの SGR ホイールイベント
-- `POST /api/crit` `{"paneId": "…"}` または `{"home": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` —
-  [crit での差分レビュー](../guide/app#crit)。crit がブリッジの `PATH` にあるときだけです (無ければ 404 `crit_missing`)。
-  エージェントのチェックアウトでの `crit --no-open`、または herdr で開いている PR のリポジトリのチェックアウトでの
-  `crit --pr <n>` (無ければ 404 `no_checkout`) を起動します。同じものがすでに動いていれば、それを返します。crit が待ち受けを
-  始めたら `{"id", "open"}` を返します。`open` はタブで開く `/crit/<id>/?code=<一回限り>` で、そのコードを (1 回だけ、2 分以内に)
-  そのパス専用の Cookie と引き換え、`/crit/<id>/` に移ります。400 `not_a_repo`、409 `review_open` (そのチェックアウトは別のエージェントか項目のレビュー中)、403 `account_unknown` か
-  `account_mismatch` (別の Claude アカウントのディレクトリ)、502 `crit_failed` (crit の最後の行付き)。`/crit/<id>/…` は crit の
-  画面とその API へのプロキシで、その Cookie でだけ通ります (ベアラートークンではありません)。Cookie が無いときと、
-  レビューが終わった後は 404 です。crit の `/api/share*` と `/api/auth/*` は断ります (403)
-- `DELETE /api/crit/<id>` — 動いているレビューを止めます (Stop。終わっていないので何も送りません)。受け取れる相手のいなかった
-  終わったレビューなら消します (Dismiss)。どちらでもなければ 404 です。**Finish Review** では、ブリッジがコメントを
-  (`crit comments --json` で) 読み、ファイルと行を付けて、レビューを始めたエージェントに送ります (PR なら To-do の項目の
-  ワーカー、いなければ動いている Home)。GitHub には送りません
 - `POST /api/agents` `{"profile": "claude", "cwd": "/path", "name": "review", "task": "…", "workspace": "w7"}`
   — 名前付きの[起動プロファイル](./config)から新しいエージェントを起動します (呼び出し側はプロファイルの名前を渡すだけで、
   生のコマンドは渡しません。プロファイルは `config.json` のもので、`PATCH /api/config` で変えられます)。必須は `profile` だけで、`{"paneId", "name", "agent"}` を返します
@@ -69,6 +87,29 @@
   新しい worktree は、herdr の worktree のディレクトリではなく、**リポジトリの隣**に `<repo>-wt-<branch>` として作ります (ブランチが空なら
   `worktree/…` の名前を生成します)。そのため、親ディレクトリからリポジトリに効いているもの (たとえば、org のディレクトリごとに
   Claude アカウントを選ぶ direnv の `.envrc`) が、そのチェックアウトにも効きます。
+- `POST /api/agents/:target/clear` — 代わりの新しいエージェントを (同じプロファイル、cwd、Claude アカウント、Codex ホームで) 起動し、
+  古いペインを閉じます。ペイン id が変わるので、クライアントは新しいペインを追い直します
+- `POST /api/panes/:paneId/rename` `{"name": "worker-2"}` — ペインで動いているエージェントの名前を変えます
+- `DELETE /api/panes/:paneId` — ペインを閉じてエージェントを止めます
+
+## crit のレビュー {#crit}
+
+- `POST /api/crit` `{"paneId": "…"}` または `{"home": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` —
+  [crit での差分レビュー](../guide/app#crit)。crit がブリッジの `PATH` にあるときだけです (無ければ 404 `crit_missing`)。
+  エージェントのチェックアウトでの `crit --no-open`、または herdr で開いている PR のリポジトリのチェックアウトでの
+  `crit --pr <n>` (無ければ 404 `no_checkout`) を起動します。同じものがすでに動いていれば、それを返します。crit が待ち受けを
+  始めたら `{"id", "open"}` を返します。`open` はタブで開く `/crit/<id>/?code=<一回限り>` で、そのコードを (1 回だけ、2 分以内に)
+  そのパス専用の Cookie と引き換え、`/crit/<id>/` に移ります。400 `not_a_repo`、409 `review_open` (そのチェックアウトは別のエージェントか項目のレビュー中)、403 `account_unknown` か
+  `account_mismatch` (別の Claude アカウントのディレクトリ)、502 `crit_failed` (crit の最後の行付き)。`/crit/<id>/…` は crit の
+  画面とその API へのプロキシで、その Cookie でだけ通ります (ベアラートークンではありません)。Cookie が無いときと、
+  レビューが終わった後は 404 です。crit の `/api/share*` と `/api/auth/*` は断ります (403)
+- `DELETE /api/crit/<id>` — 動いているレビューを止めます (Stop。終わっていないので何も送りません)。受け取れる相手のいなかった
+  終わったレビューなら消します (Dismiss)。どちらでもなければ 404 です。**Finish Review** では、ブリッジがコメントを
+  (`crit comments --json` で) 読み、ファイルと行を付けて、レビューを始めたエージェントに送ります (PR なら To-do の項目の
+  ワーカー、いなければ動いている Home)。GitHub には送りません
+
+## Home {#homes}
+
 - `POST /api/orchestrators/:name/start` — config にある orchestrator をブリッジの子プロセスとして起動し (セッションを再開します)、
   `{"paneId": "hl:<name>", "name"}` を返します (ディレクトリと `env` は config から取ります。リクエストは名前を指定するだけです)。
   その前に Claude のサブスクリプションのままであることを確かめます (そうでなければ 409)。
@@ -86,6 +127,19 @@
   メッセージで、返すのは 1 回だけです。web UI はこれを入力欄に戻します。それ以外 (ターンがすでに終わっていたとき、`[yoicks]` の起こしで始まったターンなど、ユーザーのメッセージが入っていないターンのとき) では
   `restore` は付きません。orchestrator には herdr のペインがありません。`/api/panes/hl:<name>/…` と
   `/api/agents/hl:<name>/…` は、`GET /api/panes/hl:<name>/transcript` を除いて 404 になります。
+- `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` または
+  `{"id": "…", "deny": "<message>"}` または `{"id": "…", "chat": true, "answers"?: {…}}` —
+  orchestrator の保留中の質問 (`headless.pending`、その AskUserQuestion) に答えます (または断ります)。multiSelect のラベルは
+  `", "` でつなぎます。自由なテキストも使えます (Claude Code の "Type something.")。`chat` は Claude Code の "Chat about
+  this" で、Claude Code の文言で質問を断ります。その文言には、質問とそれまでに出した回答が並びます。その id が
+  保留中のものでなければ 409 を返します。
+  `{"id": "…", "defer": true}` は保留中の質問を後回しにします (web UI の Answer later)。その AskUserQuestion を「後回しになった (deferred)」という
+  メッセージで断るので、ターンは回答なしで先に進み、質問は `headless.deferred` に移ります (古い順。Stop や再起動をまたいで残り、clear で消えます)。
+  orchestrator を起こす知らせが、出てから 1 分以上たった質問の後ろで待っているときは、ブリッジが自分で同じことをします。
+  `headless.deferred` にある id に `answers` を送ると、回答をユーザーのメッセージとして送ります (質問ごとに `> Question: <question>`、空行、回答。
+  send と同じ条件で断ります: 別の質問が開いている間は 409 `question_pending`、止まっていれば `not_running`。そのとき質問は残ります)。
+  `{"id": "…", "dismiss": true}` はその質問を取り下げ、`[yoicks] deferred question dismissed by the user, no answer will come: <question>`
+  で orchestrator を起こします。
 - `POST /api/orchestrators/:name/model` `{"model": "<value>"}` — orchestrator のモデルを
   `headless.models` のどれかに設定します (それ以外は 400)。動いているものはその場で切り替わります (Claude Code の `set_model` で、次の
   ターンから)。ターンの実行中は 409、Claude Code が 10 s 以内に答えなければ 504 を返します (答えた時点で保存されます)。止まっているものは、
@@ -94,6 +148,41 @@
   その場で compact します (Claude Code の `/compact`。focus は 1 行にまとめ、2000 バイトまで)。セッションは要約から続き、
   `headless.compact` がその経過を示します。ターンの合間だけです。ターンの実行中や質問を待っている間は 409 `busy`、止まっているときは
   409 `not_running` を返します。完了としては数えません。
+- `POST /api/orchestrators/:name/reload` — 動いている orchestrator を同じセッションで起動し直し、規則 (`local.md`) を
+  今の内容で読ませます。会話と、追っているワーカーはそのまま続きます。ターンの合間だけです。ターンの実行中や質問を待っている間は 409 `busy`
+  です。最後の出力から 0.5 秒以内に頼まれたときは、先にその残りを待ちます (ターンの後ろで待っていたメッセージは、そのターンが終わった瞬間に始まるためです)。
+  待っている間に出力があったときも 409 `busy` で、少し待ってもう一度頼みます。
+  止まっているときは 409 `not_running` を返します。
+
+## Home の規則、やることリスト、スケジュール {#home-lists}
+
+- `GET /api/orchestrators/:name/rules` — orchestrator の規則 `{ local, rev, editable, builtin }` を返します。`local` はその
+  `local.md` (無ければ `""` で、`rev` も `""`)、`rev` は保存のときにその内容を指す名前、`builtin` はその orchestrator が受け取る
+  同梱の規則 (読むだけ) です。`editable` は、`local.md` が普通のファイルでないとき (シンボリックリンク、ディレクトリ) に `false` です。
+  そのときは読まず (`local` も `rev` も `""`)、リンクの先も読みません。
+- `PUT /api/orchestrators/:name/rules` `{"text": "…", "baseRev": "<rev>"}` — その `local.md` を保存し、
+  `{"ok": true, "rev": "<新しい rev>"}` を返します。テキストは NUL を含まない UTF-8 です (違えば 400)。`\r\n` は `\n` にし、
+  空でなく改行で終わっていなければ改行を足し、その結果が 64 KB までです。ファイルがまだ `baseRev` のときだけです
+  (置き換える直前に見ます。その確認と置き換えの間にほかのプログラムが書いた変更は見えません)。違えば
+  409 `conflict` と今の `local`、`rev` を返し、何も書きません。`local.md` が普通のファイルでなければ 409 `not_editable` です。
+  置き換える前の内容は、その Home のディレクトリの `backups/local.md/` に残します。リクエストが指すのは orchestrator で、パスではありません。
+  ほかのファイルをこの方法で読んだり書いたりはできません。
+- `DELETE /api/orchestrators/:name/todos/:id` — その Home のやることリストの項目を済みにします。動いている
+  Home は `[yoicks] to-do done by the user: <text> (<agent>, <url>)` で起こされます (3 秒以内の分は
+  1 通にまとめます。止まっている Home には伝えません)。`?dismiss=1` を付けると、済みにせずに外します (Dismiss)。
+  その行は `[yoicks] to-do dismissed by the user: <text> (<agent>, <url>)` で、orchestrator はそこから次の作業を
+  しません (`dismiss` がほかの値なら 400)。その項目が無ければ (すでに済みにした・外した、またはその orchestrator
+  が完了にした) 404 になります。
+- `PATCH /api/orchestrators/:name/todos/:id` `{"due": 1795910400000}` — 項目をスヌーズします。`due` をその時刻
+  (ms。先の時刻で 1 年以内。そうでなければ 400) にするので、そのときまで Later に移って Needs you の数から外れ、
+  その時刻にもう一度だけ知らせます。orchestrator には伝えません (読むリストに期日が出ます)。その項目が無ければ 404 になります。
+- `POST /api/orchestrators/:name/schedules/:id/run` — スケジュールをいま動かします (アプリの **Run now**)。`config.json` にある形のまま、時刻も 1 時間の上限も待たずに動かし、
+  終わってから `{"ok": true, "result": { at, ok, text }}` を返します (したこと: 確認の最初の 1 回、新しいものなし、失敗、メッセージを送る途中)。
+  Home が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、前の回のメッセージが届く途中なら `pending`、
+  前の回がまだ動いていれば (確認の途中なら) `busy`、ファイルが JSON のオブジェクトでなければ `config_unreadable` です。Home かスケジュールが無ければ 404 です。
+
+## 設定とブリッジ {#config}
+
 - `GET /api/config` — Settings と Home の設定のために、`config.json` の内容を返します (Home の環境変数は `env.json` と `config.json` を合わせたもので、[`env.json`](./config#env-json) が優先です): `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
   problem, schedules, repos, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`。値はファイルのもので、動いているブリッジのものではありません。
@@ -133,71 +222,7 @@
   (一覧に無いものはファイルから外します。アプリの知らないキーは残します)。ブリッジが動かせないスケジュールは 400 (`schedules.list[0].at: …`)、
   ファイルに無い Home は 409 `not_found` です (ファイルに Home が 1 つも無ければ、`default` の項目を作ります)。
   保存は次の 1 分から効き、再起動は要りません。ログと PC への通知には、スケジュールの id と、コマンドが変わったものがどれかだけが出ます (コマンドと指示の文は出ません)。
-- `POST /api/orchestrators/:name/schedules/:id/run` — スケジュールをいま動かします (アプリの **Run now**)。`config.json` にある形のまま、時刻も 1 時間の上限も待たずに動かし、
-  終わってから `{"ok": true, "result": { at, ok, text }}` を返します (したこと: 確認の最初の 1 回、新しいものなし、失敗、メッセージを送る途中)。
-  Home が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、前の回のメッセージが届く途中なら `pending`、
-  前の回がまだ動いていれば (確認の途中なら) `busy`、ファイルが JSON のオブジェクトでなければ `config_unreadable` です。Home かスケジュールが無ければ 404 です。
 - `POST /api/bridge/restart` — ブリッジは stop のときと同じように終わり (orchestrator は止まり、あとで再開します)、
   同じプロセスで自分をもう一度起動して `config.json` を読みます。応答が先に返ります。`config.json` が JSON のオブジェクトで
   なければ 409 `config_unreadable` (ブリッジは既定値で起動してしまいます)。`env.json` がそうでないときも同じです (ブリッジは起動しません)。ファイルが `host` か `port` を変えていれば
   409 `listen_changed`、バイナリが無くなっていれば 409 `no_binary` です。
-- `POST /api/orchestrators/:name/reload` — 動いている orchestrator を同じセッションで起動し直し、規則 (`local.md`) を
-  今の内容で読ませます。会話と、追っているワーカーはそのまま続きます。ターンの合間だけです。ターンの実行中や質問を待っている間は 409 `busy`
-  です。最後の出力から 0.5 秒以内に頼まれたときは、先にその残りを待ちます (ターンの後ろで待っていたメッセージは、そのターンが終わった瞬間に始まるためです)。
-  待っている間に出力があったときも 409 `busy` で、少し待ってもう一度頼みます。
-  止まっているときは 409 `not_running` を返します。
-- `GET /api/orchestrators/:name/rules` — orchestrator の規則 `{ local, rev, editable, builtin }` を返します。`local` はその
-  `local.md` (無ければ `""` で、`rev` も `""`)、`rev` は保存のときにその内容を指す名前、`builtin` はその orchestrator が受け取る
-  同梱の規則 (読むだけ) です。`editable` は、`local.md` が普通のファイルでないとき (シンボリックリンク、ディレクトリ) に `false` です。
-  そのときは読まず (`local` も `rev` も `""`)、リンクの先も読みません。
-- `PUT /api/orchestrators/:name/rules` `{"text": "…", "baseRev": "<rev>"}` — その `local.md` を保存し、
-  `{"ok": true, "rev": "<新しい rev>"}` を返します。テキストは NUL を含まない UTF-8 です (違えば 400)。`\r\n` は `\n` にし、
-  空でなく改行で終わっていなければ改行を足し、その結果が 64 KB までです。ファイルがまだ `baseRev` のときだけです
-  (置き換える直前に見ます。その確認と置き換えの間にほかのプログラムが書いた変更は見えません)。違えば
-  409 `conflict` と今の `local`、`rev` を返し、何も書きません。`local.md` が普通のファイルでなければ 409 `not_editable` です。
-  置き換える前の内容は、その Home のディレクトリの `backups/local.md/` に残します。リクエストが指すのは orchestrator で、パスではありません。
-  ほかのファイルをこの方法で読んだり書いたりはできません。
-- `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` または
-  `{"id": "…", "deny": "<message>"}` または `{"id": "…", "chat": true, "answers"?: {…}}` —
-  orchestrator の保留中の質問 (`headless.pending`、その AskUserQuestion) に答えます (または断ります)。multiSelect のラベルは
-  `", "` でつなぎます。自由なテキストも使えます (Claude Code の "Type something.")。`chat` は Claude Code の "Chat about
-  this" で、Claude Code の文言で質問を断ります。その文言には、質問とそれまでに出した回答が並びます。その id が
-  保留中のものでなければ 409 を返します。
-  `{"id": "…", "defer": true}` は保留中の質問を後回しにします (web UI の Answer later)。その AskUserQuestion を「後回しになった (deferred)」という
-  メッセージで断るので、ターンは回答なしで先に進み、質問は `headless.deferred` に移ります (古い順。Stop や再起動をまたいで残り、clear で消えます)。
-  orchestrator を起こす知らせが、出てから 1 分以上たった質問の後ろで待っているときは、ブリッジが自分で同じことをします。
-  `headless.deferred` にある id に `answers` を送ると、回答をユーザーのメッセージとして送ります (質問ごとに `> Question: <question>`、空行、回答。
-  send と同じ条件で断ります: 別の質問が開いている間は 409 `question_pending`、止まっていれば `not_running`。そのとき質問は残ります)。
-  `{"id": "…", "dismiss": true}` はその質問を取り下げ、`[yoicks] deferred question dismissed by the user, no answer will come: <question>`
-  で orchestrator を起こします。
-- `DELETE /api/orchestrators/:name/todos/:id` — その Home のやることリストの項目を済みにします。動いている
-  Home は `[yoicks] to-do done by the user: <text> (<agent>, <url>)` で起こされます (3 秒以内の分は
-  1 通にまとめます。止まっている Home には伝えません)。`?dismiss=1` を付けると、済みにせずに外します (Dismiss)。
-  その行は `[yoicks] to-do dismissed by the user: <text> (<agent>, <url>)` で、orchestrator はそこから次の作業を
-  しません (`dismiss` がほかの値なら 400)。その項目が無ければ (すでに済みにした・外した、またはその orchestrator
-  が完了にした) 404 になります。
-- `PATCH /api/orchestrators/:name/todos/:id` `{"due": 1795910400000}` — 項目をスヌーズします。`due` をその時刻
-  (ms。先の時刻で 1 年以内。そうでなければ 400) にするので、そのときまで Later に移って Needs you の数から外れ、
-  その時刻にもう一度だけ知らせます。orchestrator には伝えません (読むリストに期日が出ます)。その項目が無ければ 404 になります。
-- `DELETE /api/panes/:paneId` — ペインを閉じてエージェントを止めます
-- `POST /api/panes/:paneId/rename` `{"name": "worker-2"}` — ペインで動いているエージェントの名前を変えます
-- `POST /api/agents/:target/clear` — 代わりの新しいエージェントを (同じプロファイル、cwd、Claude アカウント、Codex ホームで) 起動し、
-  古いペインを閉じます。ペイン id が変わるので、クライアントは新しいペインを追い直します
-- `GET /api/panes/:paneId/transcript` — Claude Code のチャット表示用です。ペインの JSONL の
-  セッション transcript を、正規化した `items` (`user`/`assistant`/`thinking`/
-  `tool_use`/`tool_result`。画像のある `user` の項目は `images` を data: URL として持ちます) と、`sessionId`、バイト単位の `cursor` で返します。
-  ペインが claude のセッションでないか、その transcript がこのホストに無ければ
-  `{"available": false}` を返します。`?session=<id>&after=<cursor>` を付けると、そのセッションの
-  cursor より後の項目だけを取得します (差分のポーリング用)。
-- `POST /api/agents/:target/send` `{"text": "continue"}` — 入力を受け付けられる状態のエージェントにプロンプトを送ります (herdr の
-  `agent.prompt`。`text` は空にできません)
-- `WS /ws?token=…` — `{"type":"state"}` のスナップショットと `{"type":"agent_status"}`
-  の遷移、それに orchestrator の新しい警告を伝える `{"type":"orchestrator_alert","name","kind","message"}` を送ります
-  (セッションと種類ごとに 1 回。`notify_url` があれば ntfy にも送ります。`name` が `""` で
-  `kind` が `"canary"` のものは Claude Code の確認の失敗で、1 回だけです。`kind` が `"todo"` のものは期限が来たやることリストの項目で、各項目
-  1 回ずつ、その本文を `message` に入れ、Home ごとに 1 つの通知にまとめます。`kind` が `"schedule"` のものはスケジュールの確認の失敗で、
-  失敗ごとに 1 日 1 回、`message` にそのスケジュールと理由が入ります)。
-  orchestrator の working → done と → blocked は、`paneId: "hl:<name>"`
-  と、そのラベルを `workspaceLabel` に入れた `agent_status` として届きます。`{"type":"watch_transcript","paneId":…}` は transcript の
-  ライブの追跡を始め、`{"type":"transcript_items",…}` を送ります (`reset` なら作り直し、そうでなければ追加します)。
-  `{"type":"unwatch_transcript"}` で止まります (`watch_pane`/`pane_output` と同じ形です)。
