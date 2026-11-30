@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { clockTime, daysText, fieldError, newScheduleId, statusText, whenText } from '../src/schedules.ts';
+import { clockTime, daysText, fieldError, newScheduleId, statusText, wakeExample, whenText } from '../src/schedules.ts';
 import { setAppState } from '../src/store.ts';
 import type { AppState, ConfigSchedule, ScheduleFields } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
@@ -42,6 +42,15 @@ describe('schedules.ts', () => {
       { text: 'yesterday 18:00 · woke its Desk: its instruction · next today 18:00', failed: false });
     assert.deepEqual(statusText(sched(), { id: 'x', nextAt: t(9, 30), last: { at: t(9, 29), ok: false, text: 'its check failed: it exited with 1' } }, now),
       { text: 'today 09:29 · its check failed: it exited with 1 · due now', failed: true });
+  });
+
+  it('makes the editor’s example of a wake-up as the bridge writes one: no check, new lines, a changed output', () => {
+    assert.deepEqual(wakeExample('Evening summary', '18:00', null, ' Sum up.\nKeep it short. '),
+      ['[yoicks] schedule "Evening summary" at 18:00', "[yoicks] the user's instruction for it: Sum up.", '[yoicks] | Keep it short.']);
+    assert.deepEqual(wakeExample('x', '09:05', 'new_lines', '').slice(0, 2), ['[yoicks] schedule "x" at 09:05: its check found 2 new lines', '[yoicks] > (a new line of its output)']);
+    assert.match(wakeExample('x', '09:05', 'change', 'p')[0], /: its check gave a new output \(2 lines\)$/);
+    assert.equal(wakeExample('x', '09:05', null, '').at(-1), "[yoicks] the user's instruction for it: …");
+    assert.equal(wakeExample('x', '09:05', null, '😀'.repeat(130)).at(-1), `[yoicks] the user's instruction for it: ${'😀'.repeat(120)}…`, 'cut in characters');
   });
 
   it('reads a typed time as 24-hour HH:MM, with or without its colon (a phone’s number pad has none)', () => {
@@ -180,10 +189,14 @@ describe('a Desk’s schedules', () => {
     assert.equal(field('to').value, '19:00');
     assert.deepEqual([...container.querySelectorAll('[data-day][aria-pressed=true]')].length, 7, 'every day: all seven');
     assert.equal(field('tz').value, 'Asia/Tokyo');
+    assert.ok((ed('[data-field=trigger] input[value=check]') as HTMLInputElement).checked);
     assert.equal(field<HTMLTextAreaElement>('command').value, list()[1].command);
     assert.ok((ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).checked);
     assert.match(text('[data-field=last]')!, /its check failed/);
+    await type(field('label'), '');
+    assert.match(text('[data-field=example]')!, /^\[yoicks\] schedule "reviews" at /, 'no name: its id, as the bridge writes it');
     await type(field('label'), 'PRs to review');
+    assert.match(text('[data-field=example]')!, /^\[yoicks\] schedule "PRs to review" at \d\d:\d\d: its check found 2 new lines\n\[yoicks\] > /, 'the example follows what is typed');
     await tap('[data-day=sat]');
     await tap('[data-day=sun]');
     await tap('[data-action=schedule-save]');
@@ -267,8 +280,14 @@ describe('a Desk’s schedules', () => {
     assert.equal(text('[data-field=between-note]'), 'Two different times');
     await type(field('every'), '15');
     await type(field('to'), '02:00');
+    assert.ok(field('check').classList.contains('hidden'), 'a new one wakes its Desk every time');
+    await fire(() => (ed('[data-field=trigger] input[value=check]') as HTMLInputElement).click());
+    assert.ok(!field('check').classList.contains('hidden'), 'a check: its command and what counts as new');
+    assert.ok((ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).checked, 'a new check counts new lines');
+    await tap('[data-action=schedule-save]');
+    assert.equal(patches().length, 0);
+    assert.match(text('[data-schedule-editor]')!, /A command to run, or pick Every time/);
     await type(field<HTMLTextAreaElement>('command'), '  ls ~/inbox  ');
-    assert.ok(ed('[data-field=wake-on]'), 'what wakes it, once there is a check');
     await type(field<HTMLTextAreaElement>('prompt'), ' Tell me what came in. ');
     await tap('[data-action=schedule-save]');
     const [p] = patches();
@@ -276,7 +295,7 @@ describe('a Desk’s schedules', () => {
     assert.deepEqual(p.schedules.list.slice(0, 2), list().slice(0, 2));
     assert.match(added.id, /^[0-9a-f]{8}$/);
     assert.deepEqual({ ...added, id: '' }, { id: '', label: '', enabled: true, at: '', every: 15, days: ['tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
-      between: ['22:00', '02:00'], tz: '', command: 'ls ~/inbox', wakeOn: '', prompt: 'Tell me what came in.' });
+      between: ['22:00', '02:00'], tz: '', command: 'ls ~/inbox', wakeOn: 'new_lines', prompt: 'Tell me what came in.' });
     // the bridge's 400 for it: under the field it names
     await answer('PATCH /api/config', fail('invalid_params', 'schedules.list[2].command: a command line for sh, at most 2000 bytes'), 400);
     assert.equal(text('[data-field=command] + .mantine-InputWrapper-error') ?? text('.mantine-Textarea-error'), 'a command line for sh, at most 2000 bytes');
@@ -308,7 +327,7 @@ describe('a Desk’s schedules', () => {
     assert.equal(field('every').value, '1');
     assert.equal(field<HTMLTextAreaElement>('command').value, '"$YOICKS_BIN" todo-prs personal');
     assert.ok((ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).checked);
-    assert.match(field<HTMLTextAreaElement>('prompt').value, /^Each line is a PR on your to-do list/);
+    assert.match(field<HTMLTextAreaElement>('prompt').value, /^Each line the check found is a PR on your to-do list/);
     await type(field('every'), '2');
     await tap('[data-action=schedule-save]');
     const [p] = patches();
@@ -358,15 +377,28 @@ describe('a Desk’s schedules', () => {
     assert.equal(patches()[1].schedules.list[0].at, '18:05');
   });
 
-  it('an at one drops what only an every one has; the check’s wake-on goes only with a command', async () => {
+  it('an at one drops what only an every one has; Every time drops the check, which comes back as typed', async () => {
     await open(withList((l) => [l[1]]));
     await tap('[data-schedule=reviews] [data-action=schedule-open]');
     await fire(() => (ed('[data-field=mode] input[value=at]') as HTMLInputElement).click());
     await type(field('at'), '07:30');
-    await type(field<HTMLTextAreaElement>('command'), '');
-    assert.equal(ed('[data-field=wake-on]'), null);
+    await fire(() => (ed('[data-field=trigger] input[value=always]') as HTMLInputElement).click());
+    assert.ok(field('check').classList.contains('hidden'));
+    await fire(() => (ed('[data-field=trigger] input[value=check]') as HTMLInputElement).click());
+    assert.equal(field<HTMLTextAreaElement>('command').value, list()[1].command, 'kept while hidden');
+    await fire(() => (ed('[data-field=trigger] input[value=always]') as HTMLInputElement).click());
     await tap('[data-action=schedule-save]');
     assert.deepEqual(patches()[0].schedules.list, [{ ...list()[1], at: '07:30', every: 0, between: null, command: '', wakeOn: '' }]);
+  });
+
+  it('a wake_on the bridge refuses (written by hand) shows neither as picked, so either one is a change', async () => {
+    await open(withList((l) => [{ ...l[1], wakeOn: 'lines' as ScheduleFields['wakeOn'], problem: 'wake_on: change or new_lines' }]));
+    await tap('[data-schedule=reviews] [data-action=schedule-open]');
+    assert.equal(ed('[data-field=wake-on] input:checked'), null);
+    await fire(() => (ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).click());
+    assert.ok((ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).checked);
+    await tap('[data-action=schedule-save]');
+    assert.equal(patches()[0].schedules.list[0].wakeOn, 'new_lines');
   });
 
   it('Run now runs it as saved, while its Desk runs, and says what it did in the sheet', async () => {

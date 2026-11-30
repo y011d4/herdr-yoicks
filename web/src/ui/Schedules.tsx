@@ -1,7 +1,8 @@
 /**
  * ui/Schedules.tsx — a Desk's schedules (Settings' Desks → Schedules, a stopped Desk's too; the Desk's warning line's Open while one fails): its entry's `schedules` in
  * config.json, each a time (at a time once a day, or every so many minutes, only between two times when given; on days;
- * in a zone), an optional check (a command line the bridge runs) and the instruction its Desk gets (the guide's
+ * in a zone), what wakes the Desk (every time, or only when a check, a command line the bridge runs first, finds something
+ * new) and the instruction its Desk gets, with an example of the message (wakeExample) as it is typed (the guide's
  * Schedules page). The list says when each runs and what it did last (the State's), with a switch that turns one on or
  * off at once; a tap opens its editor, as does + Add a schedule, and Add from template…, a menu of the bridge's built-in
  * ones (GET /api/config's, filled for this Desk). Nothing else is built in: a schedule is what is typed here.
@@ -11,10 +12,10 @@
  * settings'), and the bridge reads them each minute: no restart. A save, a Run now and their failures are said in the
  * sheet, never by a toast (one would lie over the button).
  */
-import { Button, Checkbox, Group, Menu, Modal, Paper, SegmentedControl, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
-import { type FocusEvent, useEffect, useRef, useState, useSyncExternalStore } from 'react';
+import { Button, Checkbox, Group, Menu, Modal, Paper, Radio, SegmentedControl, Stack, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
+import { type FocusEvent, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { apiPost } from '../api.ts';
-import { clockTime, dayName, DAYS, fieldError, fieldsOf, MAX_LABEL, MAX_PROMPT, MAX_SCHEDULES, newScheduleId, statusText, whenText } from '../schedules.ts';
+import { clockTime, dayName, DAYS, fieldError, fieldsOf, MAX_LABEL, MAX_PROMPT, MAX_SCHEDULES, newScheduleId, statusText, wakeExample, whenText } from '../schedules.ts';
 import { store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import type { ConfigResponse, ConfigSchedule, ScheduleFields, ScheduleResult, ScheduleTemplate, ScheduleView } from '../types.ts';
@@ -212,8 +213,11 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
   const [mode, setMode] = useState<'at' | 'every'>(s.every ? 'every' : 'at');
   const [windowed, setWindowed] = useState(!!s.between);
   const [days, setDays] = useState<string[]>(s.days.length ? s.days : [...DAYS]);
-  const [check, setCheck] = useState(!!s.command); // whether a command is typed: what wakes the Desk is its
-  const [wakeOn, setWakeOn] = useState(s.wakeOn);
+  // Wake the Desk: every time, or only when a check finds something new (its command kept while hidden, as typed); a new
+  // check counts new lines (a file's without wake_on is change, the bridge's default)
+  const [check, setCheck] = useState(!!s.command);
+  const [wakeOn, setWakeOn] = useState(s.command ? s.wakeOn : s.wakeOn || 'new_lines');
+  const [, redraw] = useReducer((n: number) => n + 1, 0); // the example follows what is typed
   const [errors, setErrors] = useState<Errors>({});
   const [busy, setBusy] = useState(false);
   const [dirty, setDirty] = useState(false); // typed or picked since it was filled: Run now would run the file's, not this
@@ -225,9 +229,10 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
     const f: ScheduleFields = { ...s, label: label.current!.value.trim(), at: mode === 'at' ? time(atTime.current) : '',
       every: mode === 'every' ? Number(every.current!.value) : 0, days: days.length === DAYS.length ? [] : DAYS.filter((d) => days.includes(d)),
       between: mode === "every" && windowed ? [time(from.current), time(to.current)] : null, tz: tz.current!.value.trim(),
-      command: command.current!.value.trim(), prompt: prompt.current!.value.trim() };
+      command: check ? command.current!.value.trim() : '', prompt: prompt.current!.value.trim() };
     f.wakeOn = f.command ? wakeOn : '';
     const found: Errors = {
+      command: check && !f.command ? 'A command to run, or pick Every time' : '',
       at: mode === 'at' && !f.at ? (atTime.current!.value.trim() ? `A time ${HHMM}` : 'A time') : '',
       every: mode === 'every' && !(Number.isInteger(f.every) && f.every >= 1 && f.every <= 1440) ? '1 to 1440 minutes' : '',
       between: !f.between ? '' : !f.between[0] || !f.between[1] ? `Two times ${HHMM}` : f.between[0] === f.between[1] ? 'Two different times' : '',
@@ -267,8 +272,12 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
   const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 12 } as const;
   const err = (k: keyof Errors) => errors[k] || undefined;
   const pills = { h: 36, px: 0, fz: 13 } as const;
+  const lines = wakeOn === 'new_lines'; // else change: '', or one the bridge refuses (none of the two is shown picked)
+  const example = wakeExample((label.current?.value ?? s.label).trim() || s.id,
+    (mode === 'at' && clockTime(atTime.current?.value ?? s.at)) || new Date(now).toTimeString().slice(0, 5),
+    check ? (lines ? 'new_lines' : 'change') : null, prompt.current?.value ?? s.prompt);
   return (
-    <div data-schedule-editor={s.id} onInput={() => setDirty(true)}>
+    <div data-schedule-editor={s.id} onInput={() => { setDirty(true); redraw(); }}>
       <Button variant="subtle" color="gray" h={32} px={6} mb={8} fz={13} disabled={busy} onClick={back} data-action="schedule-back">← All schedules</Button>
       <Section title={isNew ? 'New schedule' : 'Schedule'}>
         {/* nothing typed or picked while a save or a delete is on its way: the file read after it fills the fields again */}
@@ -310,17 +319,33 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
           {errors.days && <Text fz={12} c="blocked" mb={12} data-field="days-error">{errors.days}</Text>}
           <TextInput ref={tz} label="Time zone" description={`As Europe/Paris; empty: the PC’s (${timezone})`} defaultValue={s.tz} error={err('tz')} data-field="tz" {...field} />
 
-          <Textarea ref={command} label="Check (optional)" rows={3} defaultValue={s.command} error={err('command')} data-field="command" {...field}
-            onChange={(e) => setCheck(!!e.currentTarget.value.trim())} classNames={{ input: "font-mono" }}
-            description="A command the bridge runs first (/bin/sh -c, in your home directory, 30 s at most). Exit 0: what it prints is the answer, and only something new in it wakes the Desk; any other exit is a failure. Empty: the instruction goes at its time." />
-          {check && <>
-            <Text fz={14} fw={500} mb={4}>Wakes the Desk on</Text>
-            <SegmentedControl fullWidth mb={errors.wake_on ? 4 : 12} value={wakeOn || 'change'} onChange={pick((v: string) => setWakeOn(v as ScheduleFields['wakeOn']))} data-field="wake-on"
-              data={[{ label: 'A changed output', value: 'change' }, { label: 'New lines', value: 'new_lines' }]} />
-            {errors.wake_on && <Text fz={12} c="blocked" mb={12}>{errors.wake_on}</Text>}
-          </>}
-          <Textarea ref={prompt} label="Instruction" description="What the Desk is to do, in your words (with a check, what it found comes with it)" rows={4} defaultValue={s.prompt}
-            error={err('prompt')} data-field="prompt" {...field} autoCapitalize="sentences" autoCorrect="on" spellCheck />
+          {/* what wakes the Desk, and with what: the trigger, the check it may run, the instruction and an example of the message */}
+          <div data-field="wake">
+            <Text fz={14} fw={500} mb={6}>Wake the Desk</Text>
+            <Radio.Group value={check ? 'check' : 'always'} onChange={pick((v: string) => setCheck(v === 'check'))} mb={12} data-field="trigger">
+              <Stack gap={10}>
+                <Radio value="always" label="Every time" description="It gets your instruction at each time" />
+                <Radio value="check" label="Only when a check finds something new" description="A command runs on the PC first: nothing new, no wake-up" />
+              </Stack>
+            </Radio.Group>
+            {/* hidden, not gone, with Every time: its command stays as typed */}
+            <div className={check ? 'mb-3 ml-2 border-l-2 border-(--color-border) pl-3' : 'hidden'} data-field="check">
+              <Textarea ref={command} label="Check command" rows={3} defaultValue={s.command} error={err('command')} data-field="command" {...field}
+                classNames={{ input: 'font-mono' }} description="Run on the PC by /bin/sh in your home directory, 30 s at most. An exit other than 0 is a failure: retried, and you are alerted" />
+              <Text fz={14} fw={500} mb={4}>Something new is</Text>
+              <SegmentedControl fullWidth mb={4} value={wakeOn || 'change'} onChange={pick((v: string) => setWakeOn(v as ScheduleFields['wakeOn']))} data-field="wake-on"
+                data={[{ label: 'A new line', value: 'new_lines' }, { label: 'Any change', value: 'change' }]} />
+              <Text fz={12} c={errors.wake_on ? 'blocked' : 'dimmed'} data-field="wake-on-note">
+                {errors.wake_on || `${lines ? 'A line the check hasn’t printed before: the Desk gets just those lines.' : 'An output unlike the last one sent: the Desk gets all of it.'} Its first run only notes what is there now.`}
+              </Text>
+            </div>
+            <Textarea ref={prompt} label="Instruction for the Desk" description={check ? 'What it is to do with what the check found' : 'What it is to do, in your words'} rows={4}
+              defaultValue={s.prompt} error={err('prompt')} data-field="prompt" {...field} autoCapitalize="sentences" autoCorrect="on" spellCheck />
+            <Text fz={14} fw={500} mb={4}>What the Desk gets <Text span fz={12} c="dimmed" fw={400}>· an example</Text></Text>
+            <Paper withBorder radius={8} bg="dark.8" px={10} py={8} mb={12} data-field="example">
+              <Text component="pre" fz={12} c="dimmed" className="m-0 font-mono break-words whitespace-pre-wrap">{example.join('\n')}</Text>
+            </Paper>
+          </div>
 
           {errors.save && <Text c="blocked" fz={13} mb={10} data-field="error">{errors.save}</Text>}
           <Group gap={12}>

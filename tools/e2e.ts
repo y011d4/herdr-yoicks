@@ -2737,9 +2737,15 @@ async function s5(c: Ctx) {
     await pg.until(`!!${ed}?.querySelector('[data-field=at]')`, 3000);
     await set(`${ed}.querySelector('[data-field=at]')`, '07:30');
     await set(`${ed}.querySelector('[data-field=prompt]')`, prompt, 'HTMLTextAreaElement');
+    // Wake the Desk: only when a check finds something new (its command, a new line by default), and the example says so
+    await pg.ev(`${ed}.querySelector('[data-field=trigger] input[value=check]').scrollIntoView({ block: 'center' })`);
+    await pg.tapEl(`${ed}.querySelector('[data-field=trigger] input[value=check]')`);
+    await pg.until(`!${ed}?.querySelector('[data-field=check]')?.classList.contains('hidden')`, 3000);
+    await set(`${ed}.querySelector('[data-field=command]')`, 'true', 'HTMLTextAreaElement');
+    const example = await pg.until(`/at 07:30: its check found 2 new lines\\n[^]*'s instruction for it: wc-s5 /.test(${ed}?.querySelector('[data-field=example]')?.textContent ?? '')`, 3000);
     await pg.ev(`${ed}.querySelector('[data-action=schedule-save]').scrollIntoView({ block: 'center' })`);
     await pg.tapEl(`${ed}.querySelector('[data-action=schedule-save]')`);
-    const added = await waitFn(() => { const s = mine()?.[0]; return s?.at === '07:30' && s.prompt === prompt && !('enabled' in s); }, 3000, 100);
+    const added = await waitFn(() => { const s = mine()?.[0]; return s?.at === '07:30' && s.prompt === prompt && s.command === 'true' && s.wake_on === 'new_lines' && !('enabled' in s); }, 3000, 100);
     const id = mine()?.[0]?.id ?? '';
     // read again: an existing one now, saved; Run now off while its Desk doesn't run
     const told = await pg.until(`!!${ed}?.querySelector('[data-field=saved]') && ${ed}.querySelector('[data-action=schedule-run]')?.disabled === true
@@ -2759,9 +2765,9 @@ async function s5(c: Ctx) {
     const gone = await waitFn(() => !mine()?.length, 3000, 100);
     const empty = await pg.until(`!!${sheet}?.querySelector('[data-field=none]')`, 3000);
     const patches = pg.reqs.filter((q) => q.t >= t && q.method === 'PATCH' && new URL(q.url).pathname === '/api/config').length;
-    result(c, !listed.timeout && !added.timeout && !told.timeout && !shown.timeout && !off.timeout && !offShown.timeout && !gone.timeout && !empty.timeout && patches === 3, 'S5',
-      `listed=${ms(listed)},added=${ms(added)},told=${ms(told)},shown=${ms(shown)},off=${ms(off)},offShown=${ms(offShown)},gone=${ms(gone)},empty=${ms(empty)},patches=${patches}`,
-      "Settings (on wc-o2) > Schedules lists its schedules within 3s; + Add a schedule > 07:30 and an instruction > Add writes it into its desk.json within 3s, and the sheet says it was saved, " +
+    result(c, !listed.timeout && !example.timeout && !added.timeout && !told.timeout && !shown.timeout && !off.timeout && !offShown.timeout && !gone.timeout && !empty.timeout && patches === 3, 'S5',
+      `listed=${ms(listed)},example=${ms(example)},added=${ms(added)},told=${ms(told)},shown=${ms(shown)},off=${ms(off)},offShown=${ms(offShown)},gone=${ms(gone)},empty=${ms(empty)},patches=${patches}`,
+      "Settings (on wc-o2) > Schedules lists its schedules within 3s; + Add a schedule > 07:30, an instruction, Only when a check finds something new (its example: found 2 new lines, the instruction, within 3s) and a command > Add writes them (wake_on new_lines) into its desk.json within 3s, and the sheet says it was saved, " +
         "Run now off (its Desk isn't running) within 5s; the list shows it (07:30 · every day, on) within 3s; its switch writes enabled: false within 3s and the row says Off; " +
         'Delete… > Delete takes it out of the file within 3s and the list is empty; 3 PATCH /api/config');
   } finally {

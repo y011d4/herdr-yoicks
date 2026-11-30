@@ -1281,7 +1281,7 @@ export const config: ConfigResponse = {
     {
      "key": "pr-merges",
      "label": "PR merges",
-     "about": "Wakes this Desk when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)",
+     "about": "Each minute, a check asks GitHub about the PRs on this Desk's to-do list; one merged or closed wakes it (gh on the PC, logged in)",
      "fields": {
       "id": "pr-merges",
       "label": "PR merges",
@@ -1293,7 +1293,7 @@ export const config: ConfigResponse = {
       "tz": "",
       "command": "\"$YOICKS_BIN\" todo-prs personal",
       "wakeOn": "new_lines",
-      "prompt": "Each line is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+      "prompt": "Each line the check found is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
      }
     }
    ]
@@ -1313,7 +1313,7 @@ export const config: ConfigResponse = {
     {
      "key": "pr-merges",
      "label": "PR merges",
-     "about": "Wakes this Desk when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)",
+     "about": "Each minute, a check asks GitHub about the PRs on this Desk's to-do list; one merged or closed wakes it (gh on the PC, logged in)",
      "fields": {
       "id": "pr-merges",
       "label": "PR merges",
@@ -1325,7 +1325,7 @@ export const config: ConfigResponse = {
       "tz": "",
       "command": "\"$YOICKS_BIN\" todo-prs work",
       "wakeOn": "new_lines",
-      "prompt": "Each line is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+      "prompt": "Each line the check found is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
      }
     }
    ]
