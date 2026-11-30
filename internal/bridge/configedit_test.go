@@ -613,3 +613,61 @@ func TestConfigEnvFile(t *testing.T) {
 		t.Error("Serve would start on it")
 	}
 }
+
+// A Home's repositories (its composer offers them): set, read back absolute and once each, kept by an edit that leaves
+// them out, taken out with []; never a key the bridge needs a restart for.
+func TestConfigPatchRepos(t *testing.T) {
+	b, file := configBridge(t, `{"orchestrators": [{"name": "personal", "repos": ["~/src/app", "relative/dir", 3]}, {"name": "work"}]}`+"\n")
+	home := os.Getenv("HOME")
+	rev := func() string { v, _ := b.configOf(t); return v.Rev }
+	repos := func() map[string][]string {
+		v, _ := b.configOf(t)
+		out := map[string][]string{}
+		for _, o := range v.Orchestrators {
+			out[o.Name] = o.Repos
+		}
+		return out
+	}
+	// as read: absolute, what isn't a path dropped; never null
+	if got := repos(); !slices.Equal(got["personal"], []string{home + "/src/app"}) || got["work"] == nil || len(got["work"]) != 0 {
+		t.Fatalf("as read: %v", got)
+	}
+	for body, want := range map[string]string{
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "repos": ["src/app"]}]}`:                                                         "orchestrators[0].repos",
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "repos": [""]}]}`:                                                                "orchestrators[0].repos",
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "repos": ["/a\nb"]}]}`:                                                           "orchestrators[0].repos",
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "repos": ` + string(must(marshalRaw(slices.Repeat([]string{"/a"}, 31)))) + `}]}`: "at most 30",
+	} {
+		if status, out := b.patchConfig(t, body); status != 400 || !strings.Contains(out, want) {
+			t.Errorf("%s: %d %s", body, status, out)
+		}
+	}
+	// set as typed (a directory the file names already: as the file writes it), the same directory twice read once
+	status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [
+		{"name": "personal", "label": "", "claudeConfigDir": "", "codexHome": "", "repos": ["`+home+`/src/app", "/srv/site/", "~/src/app"]},
+		{"name": "work", "label": "", "claudeConfigDir": "", "codexHome": ""}]}`)
+	var saved configSaved
+	json.Unmarshal([]byte(out), &saved)
+	if status != 200 || len(saved.RestartNeeded) != 0 {
+		t.Fatalf("set: %d %s", status, out)
+	}
+	if got, _ := os.ReadFile(file); !strings.Contains(string(got), "\"repos\": [\n        \"~/src/app\",\n        \"/srv/site/\",") {
+		t.Errorf("the file:\n%s", got)
+	}
+	if got := repos(); !slices.Equal(got["personal"], []string{home + "/src/app", "/srv/site"}) {
+		t.Errorf("read back: %v", got)
+	}
+	// left out: as they are; [] takes the key out
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "label": "Me"}, {"name": "work", "repos": ["/srv/w"]}]}`); status != 200 {
+		t.Fatalf("left out: %d %s", status, out)
+	}
+	if got := repos(); len(got["personal"]) != 2 || !slices.Equal(got["work"], []string{"/srv/w"}) {
+		t.Errorf("left out: %v", got)
+	}
+	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "label": "Me", "repos": []}, {"name": "work"}]}`); status != 200 {
+		t.Fatalf("none: %d %s", status, out)
+	}
+	if got, _ := os.ReadFile(file); strings.Count(string(got), `"repos"`) != 1 {
+		t.Errorf("[] left the key:\n%s", got)
+	}
+}

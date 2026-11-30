@@ -19,12 +19,12 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ansiToHtml } from './ansi.ts';
 import { apiGet, loadToken, setToken } from './api.ts';
-import { draftKey, setDraft, setQuote } from './drafts.ts';
+import { draftKey, setDraft, setQuote, setRepo } from './drafts.ts';
 import { parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
 import { setAppState, STORAGE_HOME, store } from './store.ts';
 import { createTerminal } from './terminal.ts';
 import { theme, WIDE_QUERY } from './theme.ts';
-import { conversationItems, isInterrupt, parseQuote, quoteLine, type TimelineItem } from './transcript.ts';
+import { conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, type TimelineItem } from './transcript.ts';
 import type { AppState, OrchestratorView, ReadResponse, TranscriptResponse } from './types.ts';
 import { AgentDrawer } from './ui/AgentDrawer.tsx';
 import { createChatLog } from './ui/ChatLog.tsx';
@@ -183,6 +183,8 @@ const shots: Shot[] = [
   // a reply, what it quotes on top, and its own ↩ (focused, as a keyboard does: on a PC it shows in its bubble's corner)
   { name: 'chat-reply', sizes: ['phone', 'pc'], draw: () => homeChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!parseQuote(it.text))),
     act: async () => { (await shown('[data-chat] .chat-quote-ref')).closest('.chat-item')?.querySelector<HTMLElement>('.chat-reply')?.focus(); } },
+  // a message naming the repository it is about (the composer's picker): a dim line over its words
+  { name: 'chat-repo', draw: () => <Chat home items={[{ kind: 'user', text: `${repoLine('/home/u/src/site')}\n\nAdd a page for the schedules.`, sidechain: false, ts: null }]} /> },
   { name: 'chat-images', draw: () => homeChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!it.images?.length)),
     act: () => until(() => [...document.images].every((i) => i.complete), 'the images') },
 
@@ -229,6 +231,11 @@ const shots: Shot[] = [
     draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
   { name: 'composer-quote', before: () => setQuote(draftKey('', 'personal'), quoteLine('you', 'Started **flaky-test**. Two PRs are open: #108 and #109.')),
     draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
+  // the repository its next message is about, picked (over a quote); its picker open: Any, the Home's own list, where its agents are
+  { name: 'composer-repo', before: () => { setQuote(draftKey('', 'personal'), quoteLine('you', 'Started **flaky-test**. Two PRs are open: #108 and #109.')); setRepo(draftKey('', 'personal'), '/home/u/src/site'); },
+    draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
+  { name: 'composer-repo-picker', sizes: ['phone', 'pc'], draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} />,
+    act: () => tap('#btn-repo', '[data-repo-picker] [data-repo="/home/u/src/site"]') },
   { name: 'composer-locked', draw: () => <InputBar paneId="hl:work" home name="work" locked /> },
   { name: 'composer-pane', draw: () => <InputBar paneId="p3" home={false} name="" locked={false} /> },
 

@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { act } from 'react';
 import { DESKTOP_QUERY } from '../src/composer-keys.ts';
 import { shownStatus } from '../src/dashboard-group.ts';
-import { draftKey, getDraft, getQuote, setDraft, setQuote } from '../src/drafts.ts';
+import { draftKey, getDraft, getQuote, getRepo, setDraft, setQuote, setRepo } from '../src/drafts.ts';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { orchestratorOfPane, resolveRoute } from '../src/routes.ts';
 import { findPane, markPaneSeen, setAppState, store } from '../src/store.ts';
@@ -15,10 +15,10 @@ import { PANEL_QUERY, WIDE_QUERY } from '../src/theme.ts';
 import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
 import { quoteLine } from '../src/transcript.ts';
-import { compactLine, homeTopbar, Pane, resetRows, StoppedHome, untilText, usageParts } from '../src/ui/Pane.tsx';
+import { agentRepos, compactLine, homeTopbar, Pane, resetRows, StoppedHome, untilText, usageParts } from '../src/ui/Pane.tsx';
 import { claudeCheckText } from '../src/ui/Settings.tsx';
 import { watchMessages } from '../src/watch.ts';
-import { messages, state as recorded, transcript } from './contract.gen.ts';
+import { config, messages, state as recorded, transcript } from './contract.gen.ts';
 import { chatDom, fakeMedia, fire, render, settle } from './render.ts';
 
 vi.mock('../src/ws.ts', () => ({
@@ -1404,6 +1404,83 @@ describe('replying on a Home, and asking about a to-do item', () => {
     assert.match($('[data-action="needs"]').textContent!, /^Needs you · 2/);
     await fire(() => $('[data-action="needs"]').click());
     assert.equal($('[data-put-off]').textContent, '2 questions wait for your answer later, once it is started.');
+  });
+});
+
+describe('the repository a Home\'s message is about', () => {
+  const input = () => $<HTMLTextAreaElement>('#pane-input');
+  const key = draftKey('hl:pilot', 'pilot');
+  // its own list: one directory; its agents (p1, p3, p4) are all in /home/u/repo's workspaces (p3 in its linked worktree)
+  const withRepos = (repos: string[]) => ({ ...config, orchestrators: [{ ...config.orchestrators[0], name: 'pilot', repos }] });
+  const shownItems = () => [...document.querySelectorAll<HTMLElement>('[data-repo-picker] [data-repo]')].map((e) => e.dataset.repo);
+  const pickRepo = (path: string): Promise<void> => fire(() => document.querySelector<HTMLElement>(`[data-repo-picker] [data-repo="${path}"]`)!.click());
+  const openPicker = async (repos: string[] = ['/home/u/site']): Promise<void> => {
+    await fire(() => $('#btn-repo').click());
+    await answer('GET /api/config', withRepos(repos));
+  };
+  beforeEach(() => { document.body.insertAdjacentHTML('beforeend', '<div id="modal-root"></div>'); });
+  afterEach(() => { document.querySelector('#modal-root')?.remove(); });
+
+  it('agentRepos: where the Home\'s agents are, each once (a linked worktree\'s main checkout); no other Home\'s', () => {
+    assert.deepEqual(agentRepos(withPilot(), 'pilot'), ['/home/u/repo']);
+    assert.deepEqual(agentRepos(withPilot((p) => { p.agents = ['p5']; }), 'pilot'), [], 'nowhere known');
+    assert.deepEqual(agentRepos(withPilot(), 'nope'), []);
+  });
+
+  it('offers Any, its own list (read as it opens), then where its agents are; a pick shows above the composer and goes after the quote, then is gone', async () => {
+    await home(withPilot(idle));
+    assert.equal(container.querySelector('#composer-repo'), null, 'none: the orchestrator chooses');
+    assert.equal($('#btn-repo').getAttribute('aria-label'), 'Pick a repository');
+    await openPicker();
+    assert.deepEqual(shownItems(), ['', '/home/u/site', '/home/u/repo']);
+    assert.ok(document.querySelector('[data-repo-picker] [data-repo=""] [aria-label=picked]') !== null, 'Any is the one picked');
+    await pickRepo('/home/u/site');
+    assert.equal($('#composer-repo').dataset.repo, '/home/u/site');
+    assert.equal($('#composer-repo').textContent, 'In site/home/u/site');
+    assert.equal($('#btn-repo').getAttribute('aria-label'), 'Repository: site');
+    assert.equal(getRepo(key), '/home/u/site', 'kept with the draft');
+    setQuote(key, '> To-do: review it (id t1)');
+    await type(input(), 'take it');
+    await fire(() => $('#btn-send-enter').click());
+    assert.deepEqual(posts('send'), [{ text: '> To-do: review it (id t1)\n\n> Repository: /home/u/site\n\ntake it' }]);
+    await answer('POST /api/orchestrators/pilot/send', { ok: true });
+    assert.ok(container.querySelector('#composer-repo') === null && getRepo(key) === '', 'for that message only');
+    // its own list naming the agents' repository too: once, under its own
+    await openPicker(['/home/u/repo']);
+    assert.deepEqual(shownItems(), ['', '/home/u/repo']);
+  });
+
+  it('✕ drops it; a failed read still offers Any and the agents\' repositories; a locked composer offers nothing', async () => {
+    await home(withPilot(idle));
+    await fire(() => $('#btn-repo').click());
+    await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 500);
+    assert.deepEqual(shownItems(), ['', '/home/u/repo']);
+    assert.match(document.querySelector('[data-repo-picker]')!.textContent!, /Could not read its list/);
+    await pickRepo('/home/u/repo');
+    await fire(() => $('#composer-repo [aria-label="Let the orchestrator choose the repository"]').click());
+    assert.ok(container.querySelector('#composer-repo') === null && getRepo(key) === '');
+    await unmount();
+    setRepo(key, '/home/u/site');
+    await home(withPilot()); // its question open
+    assert.ok($<HTMLButtonElement>('#btn-repo').disabled, 'locked');
+    assert.equal($('#composer-repo').dataset.repo, '/home/u/site', 'shown with the locked draft');
+  });
+
+  it('■ gives its repository back to the picker, unless another is picked; the chat shows it over the words', async () => {
+    await home(withPilot((p) => { idle(p); p.headless!.status = 'working'; }));
+    await fire(() => $('#btn-home-interrupt').click());
+    await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, restore: { text: '> Replying to your message: The PR is ready\n\n> Repository: /home/u/site\n\nmerge it' } });
+    assert.deepEqual([getQuote(key), getRepo(key), input().value], ['> Replying to your message: The PR is ready', '/home/u/site', 'merge it']);
+    setRepo(key, '/home/u/repo');
+    await fire(() => $('#btn-home-interrupt').click());
+    await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, restore: { text: '> Repository: /home/u/site\n\nagain' } });
+    assert.equal(getRepo(key), '/home/u/repo', 'the one on show stays');
+    assert.equal(input().value, 'merge it\n\n> Repository: /home/u/site\n\nagain');
+    await answer('/transcript', { ...transcript[0], items: [{ kind: 'user', text: '> Replying to your message: The PR is ready\n\n> Repository: /home/u/site\n\nmerge it', sidechain: false, ts: null }] });
+    const bubble = $('#chat-log .chat-user');
+    assert.equal(bubble.querySelector<HTMLElement>('.chat-repo')!.textContent, 'In /home/u/site');
+    assert.equal(bubble.querySelector('.chat-md')!.textContent, 'merge it');
+    assert.equal(bubble.dataset.quote, '> Replying to my message: merge it', 'a Reply quotes its words');
   });
 });
 

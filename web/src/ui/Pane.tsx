@@ -23,19 +23,20 @@
  */
 import { ActionIcon, Button, CloseButton, FileButton, Group, Image, Indicator, Menu, NativeSelect, Popover, SegmentedControl, Stack, Text, Textarea, UnstyledButton } from '@mantine/core';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type ReactNode } from 'react';
-import { apiPost, headlessName, orchestratorPost } from '../api.ts';
+import { apiGet, apiPost, headlessName, orchestratorPost } from '../api.ts';
 import { DESKTOP_QUERY, enterSends } from '../composer-keys.ts';
-import { draftKey, getDraft, getQuote, onQuote, pruneDrafts, setDraft, setQuote } from '../drafts.ts';
+import { draftKey, getDraft, getQuote, getRepo, onQuote, onRepo, pruneDrafts, setDraft, setQuote, setRepo } from '../drafts.ts';
 import { byUrgency, homeSummary, modelLabel, orchestratorStatus, type DashboardCard, type HomeSummary } from '../dashboard-group.ts';
 import { fitImages, MAX_IMAGES, toAttachment, type ImageAttachment } from '../image.ts';
 import { showToast } from '../notify.ts';
 import { createPaneView, type PanelPrompt, type PaneView } from '../pane-view.ts';
-import { parseQuote, type QuoteOf } from '../transcript.ts';
+import { openSettings } from '../nav.ts';
+import { parseQuote, parseRepo, repoLine, type QuoteOf } from '../transcript.ts';
 import { homeHash, orchestratorOfPane } from '../routes.ts';
 import { emit, findPane, store, subscribe } from '../store.ts';
 import { usePanel, useWide } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import type { AppState, HeadlessCompact, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView, ScheduleView } from '../types.ts';
+import type { AppState, ConfigResponse, HeadlessCompact, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView, ScheduleView } from '../types.ts';
 import { QuoteText } from './ChatLog.tsx';
 import { AgentRow, SettingsButton, TopbarIcon, agentCards, askAbout, orchestratorLabel, relativeTime, useHeldState } from './Dashboard.tsx';
 import { StatusDot } from './Status.tsx';
@@ -65,8 +66,8 @@ const useToggle = (paneId: string): Toggle => useSyncExternalStore(subscribe, ()
 const useAppState = (): AppState | null => useSyncExternalStore(subscribe, () => store.appState);
 // Each mounted composer's field, by its draft's key (drafts.ts): a Home's stays mounted under an agent's drawer
 const inputs = new Map<string, HTMLTextAreaElement>();
-// and what else a mounted one holds, for a message coming back (takeBack): the quote it shows, its images
-const composers = new Map<string, { quote: () => string; addImages: (more: ImageAttachment[]) => void }>();
+// and what else a mounted one holds, for a message coming back (takeBack): the quote and repository it shows, its images
+const composers = new Map<string, { quote: () => string; repo: () => string; addImages: (more: ImageAttachment[]) => void }>();
 // The text of each draft key's send in flight (the latest): a composer reopened meanwhile doesn't show
 // it, so it isn't sent twice. Storage keeps it until the send succeeds: a reload mid-send can't lose it.
 const sendingDrafts = new Map<string, string>();
@@ -149,14 +150,18 @@ async function sendKey(paneId: string, payload: Record<string, unknown>): Promis
 
 /** A message an interrupt gave back (`m`: as sent) goes into the composer under `key` again, beside what is there, never
  *  in its place: its quote as the composer's when that has none (else it stays in the text, the Markdown it was sent as),
- *  its words after the draft (addToDraft), its images after those attached, as many as fit (they aren't kept as a draft:
- *  a composer gone meanwhile takes none). The field is focused, its caret at the end: to edit and send again. */
+ *  its repository as the picker's the same way, its words after the draft (addToDraft), its images after those attached,
+ *  as many as fit (they aren't kept as a draft: a composer gone meanwhile takes none). The field is focused, its caret at
+ *  the end: to edit and send again. */
 function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): void {
   const live = inputs.get(key), held = composers.get(key);
   const draft = live ? live.value : getDraft(key);
   const q = (held ? held.quote() : getQuote(key)) ? null : parseQuote(m.text); // on show, the one shown: storage may have kept none
   if (q) setQuote(key, q.line);
-  addToDraft(key, q ? q.body : m.text);
+  const words = q ? q.body : m.text;
+  const r = (held ? held.repo() : getRepo(key)) ? null : parseRepo(words);
+  if (r) setRepo(key, r.path);
+  addToDraft(key, r ? r.body : words);
   if (m.images?.length) held?.addImages(m.images);
   if (live) {
     live.focus();
@@ -673,7 +678,9 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
 // (PromptPanel.tsx's Chat about this), never from here.
 // A draft's quote (drafts.ts: a Home's Reply, Ask on a to-do item) shows above it, ✕ drops it, and the
 // message sends it first. Nothing but a sent message empties the field: a quote is set beside the draft,
-// and text handed over from elsewhere goes after it (addToDraft).
+// and text handed over from elsewhere goes after it (addToDraft). A Home's message can also name the
+// repository it is about (RepoPicker, beside +): shown above it as a quote is, sent after the quote, then
+// dropped; none, the orchestrator chooses.
 function Composer({ paneId, home, name, locked = false }:
   { paneId: string; home: boolean; name: string; locked?: boolean }) {
   const input = useRef<HTMLTextAreaElement>(null);
@@ -694,6 +701,14 @@ function Composer({ paneId, home, name, locked = false }:
   const shownQuote = useRef(quote);
   shownQuote.current = quote;
   const hl = headlessName(paneId); // no pane to type into: its message goes to the bridge's child
+  const [repo, setShownRepo] = useState(() => (hl ? getRepo(key) : ''));
+  useEffect(() => {
+    if (!hl) return;
+    setShownRepo(getRepo(key));
+    return onRepo((k, path) => { if (k === key) setShownRepo(path); });
+  }, [key]);
+  const shownRepo = useRef(repo);
+  shownRepo.current = repo;
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const shown = useRef(images);
   shown.current = images;
@@ -725,7 +740,7 @@ function Composer({ paneId, home, name, locked = false }:
   useLayoutEffect(() => {
     const t = input.current!;
     inputs.set(key, t);
-    composers.set(key, { quote: () => shownQuote.current, addImages });
+    composers.set(key, { quote: () => shownQuote.current, repo: () => shownRepo.current, addImages });
     const stored = getDraft(key);
     const draft = sendingDrafts.get(key) === stored ? '' : stored;
     if (draft) {
@@ -745,8 +760,8 @@ function Composer({ paneId, home, name, locked = false }:
     const sent = shown.current;
     if ((!text && !sent.length) || sendingImages.current || preparing || locked) return;
     sendingImages.current = sent.length > 0; // an upload takes a while: a second tap mustn't send them twice
-    const line = q?.line ?? ''; // its quote, first
-    const full = [line, text].filter(Boolean).join('\n\n');
+    const line = q?.line ?? ''; // its quote, first, then its repository
+    const full = [line, repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n');
     if (text) sendingDrafts.set(key, text);
     try {
       // clear:true wipes the pane's composer first so this message submits on its own — never
@@ -769,6 +784,7 @@ function Composer({ paneId, home, name, locked = false }:
       if (kept !== null) setDraft(key, kept);
       // sent: dropped, unless another was picked meanwhile (on show, the one shown: storage may have kept none)
       if (line && (t.isConnected ? shownQuote.current : getQuote(key)) === line) setQuote(key, '');
+      if (repo && (t.isConnected ? shownRepo.current : getRepo(key)) === repo) setRepo(key, '');
       if (sent.length) setShown(shown.current.filter((i) => !sent.includes(i))); // and images added mid-send
       paneView?.echo();
     } catch (err) {
@@ -833,6 +849,15 @@ function Composer({ paneId, home, name, locked = false }:
           <CloseButton size={28} aria-label={q.of === 'todo' ? 'Cancel the question about the to-do' : q.of === 'agent' ? 'Cancel the question about the agent' : 'Cancel the reply'} onClick={() => setQuote(key, '')} />
         </Group>
       )}
+      {repo && (
+        <Group id="composer-repo" data-repo={repo} gap={8} wrap="nowrap" pt={8} className="px-3 lg:px-(--wide-gutter)">
+          <div className="min-w-0 flex-1 border-l-3 border-(--color-accent) pl-2 text-(--color-text-dim)">
+            <Text span display="block" fz={11} fw={700} opacity={0.8}>{`In ${baseName(repo)}`}</Text>
+            <Text span display="block" fz={12} lh={1.35} truncate title={repo}>{repo}</Text>
+          </div>
+          <CloseButton size={28} aria-label="Let the orchestrator choose the repository" onClick={() => setRepo(key, '')} />
+        </Group>
+      )}
       {locked && (
         <Text id="composer-locked" fz={12} c="blocked" pt={8} className="px-3 lg:px-(--wide-gutter)">
           Answer the question above, press Chat about this to write about it, or Answer later to go on without it.
@@ -846,6 +871,7 @@ function Composer({ paneId, home, name, locked = false }:
             {(props) => <ActionIcon {...props} id="btn-attach" variant="default" size="xl" radius={8} fz={20} disabled={locked} aria-label="Attach images">+</ActionIcon>}
           </FileButton>
         )}
+        {hl && <RepoPicker name={hl} repo={repo} locked={locked} pick={(path) => { setRepo(key, path); input.current?.focus(); }} />}
         {/* Mantine's look, the composer's own text: 14px (iOS zooms in on focus, as before), at most 120px tall (autoGrow) */}
         <Textarea id="pane-input" ref={input} rows={1} placeholder={placeholder} disabled={locked} autoCorrect="off" autoCapitalize="off" spellCheck={false}
           className="flex-1" styles={{ input: { fontSize: 14, lineHeight: 1.4, maxHeight: 120, background: 'var(--color-bg)', paddingTop: 10, paddingBottom: 10 } }}
@@ -853,6 +879,68 @@ function Composer({ paneId, home, name, locked = false }:
         <Button id="btn-send-enter" miw={64} px={12} fz={13} disabled={preparing > 0 || locked} onClick={() => { void send(); }}>Send</Button>
       </Group>
     </>
+  );
+}
+
+// a folder: the composer's repository picker
+const REPO_ICON = (
+  <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
+  </svg>
+);
+
+/** A path's last part: a repository's name. */
+const baseName = (path: string): string => path.replace(/\/+$/, '').split('/').pop() || path;
+
+/** Where Home `name`'s agents are now, each once: their workspace's repository (a linked worktree's main checkout),
+ *  else the directory each was started in. The repository picker offers them beside the Home's own list. */
+export function agentRepos(state: AppState | null, name: string): string[] {
+  const agents = new Set(state?.orchestrators?.find((o) => o.name === name)?.agents ?? []);
+  const out: string[] = [];
+  for (const ws of state?.workspaces ?? []) {
+    for (const p of (ws.tabs ?? []).flatMap((t) => t.panes ?? [])) {
+      const dir = agents.has(p.paneId) ? ws.worktree?.repoRoot ?? p.launchCwd ?? p.cwd : null;
+      if (dir && !out.includes(dir)) out.push(dir);
+    }
+  }
+  return out;
+}
+
+/** Beside a Home's +: the repository its next message is about (`repo`; '' = none, its orchestrator chooses), picked
+ *  from the Home's own list (config.json's `repos`, read each time it opens: Settings' Homes edits it) or where its
+ *  agents are now. A Mantine Menu, each item a touch's height. Only offered, never checked: a repository of another
+ *  account is refused by the orchestrator's tools, as any directory is. */
+function RepoPicker({ name, repo, locked, pick }: { name: string; repo: string; locked: boolean; pick: (path: string) => void }) {
+  const state = useAppState();
+  const [own, setOwn] = useState<string[] | null>(null); // null: not read yet
+  const [failed, setFailed] = useState(false);
+  const read = (): void => {
+    setFailed(false);
+    apiGet<ConfigResponse>('/api/config').then((c) => setOwn(c.orchestrators.find((o) => o.name === name)?.repos ?? []), () => setFailed(true));
+  };
+  const agents = agentRepos(state, name).filter((p) => !own?.includes(p));
+  const item = (path: string, title: string, sub?: string) => (
+    <Menu.Item key={path || 'any'} className="min-h-11" data-repo={path} onClick={() => pick(path)}
+      rightSection={path === repo ? <Text span c="accent" aria-label="picked">✓</Text> : null}>
+      <Text fz={14} truncate>{title}</Text>
+      {sub && <Text fz={12} c="dimmed" truncate title={sub}>{sub}</Text>}
+    </Menu.Item>
+  );
+  return (
+    <Menu id="btn-repo" position="top-start" width={300} onOpen={read} disabled={locked}>
+      <Menu.Target>
+        <ActionIcon variant={repo ? 'light' : 'default'} size="xl" radius={8} disabled={locked}
+          aria-label={repo ? `Repository: ${baseName(repo)}` : 'Pick a repository'}>{REPO_ICON}</ActionIcon>
+      </Menu.Target>
+      <Menu.Dropdown data-repo-picker className="max-h-[60dvh] overflow-y-auto">
+        <Menu.Label>Repository for the next message</Menu.Label>
+        {item('', 'Any: the orchestrator chooses')}
+        {own ? own.map((p) => item(p, baseName(p), p)) : <Menu.Item disabled>{failed ? 'Could not read its list' : 'Reading its list…'}</Menu.Item>}
+        {agents.length > 0 && <><Menu.Label>Where its agents are</Menu.Label>{agents.map((p) => item(p, baseName(p), p))}</>}
+        <Menu.Divider />
+        <Menu.Item className="min-h-11" data-action="repos-edit" onClick={() => openSettings(name)}>Edit this Home's repositories…</Menu.Item>
+      </Menu.Dropdown>
+    </Menu>
   );
 }
 

@@ -140,6 +140,9 @@ type OrchestratorDef struct {
 	Env map[string]string
 	// its to-do list's PRs are watched (config pr_watch): its rules say so
 	PRWatch bool
+	// its usual repositories (config repos: absolute, a leading ~ expanded), which its composer offers. Only the
+	// app reads them, through GET /api/config (the file as it is now): the bridge itself never does, so no restart
+	Repos []string
 }
 
 // OrchestratorView is an orchestrator as sent to clients.

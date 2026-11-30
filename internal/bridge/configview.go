@@ -66,6 +66,8 @@ type ConfigHome struct {
 	Problem string `json:"problem"`
 	// its schedules, in the file's order (schedule.go; never null)
 	Schedules []ConfigSchedule `json:"schedules"`
+	// its usual repositories, in order: absolute, a leading ~ expanded (never null). Its composer offers them
+	Repos []string `json:"repos"`
 }
 
 type ConfigProfile struct {
@@ -207,9 +209,12 @@ func (s *server) configView() ConfigView {
 	}
 	for _, d := range disk.Orchestrators {
 		h := ConfigHome{Name: d.Name, Label: d.Label, ClaudeConfigDir: abbrevHome(d.Env["CLAUDE_CONFIG_DIR"], home),
-			CodexHome: abbrevHome(d.Env["CODEX_HOME"], home), OtherEnv: []string{}, Schedules: schedules[d.Name]}
+			CodexHome: abbrevHome(d.Env["CODEX_HOME"], home), OtherEnv: []string{}, Schedules: schedules[d.Name], Repos: d.Repos}
 		if h.Schedules == nil {
 			h.Schedules = []ConfigSchedule{}
+		}
+		if h.Repos == nil {
+			h.Repos = []string{}
 		}
 		for _, k := range slices.Sorted(maps.Keys(d.Env)) {
 			if k != "CLAUDE_CONFIG_DIR" && k != "CODEX_HOME" {

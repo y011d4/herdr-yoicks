@@ -134,7 +134,7 @@ describe('a Home\'s settings', () => {
       assert.equal(patches().length, 0, 'nothing to set: not sent');
       await type(field('env-value'), ' github.example.com ');
       await act1('env-set');
-      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, label: 'Typed', env: { GH_HOST: 'github.example.com' } }] }]);
+      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, repos: [], label: 'Typed', env: { GH_HOST: 'github.example.com' } }] }]);
       await answer('PATCH /api/config', saved);
       await answer('GET /api/config', { ...recorded, rev: 'r2', orchestrators: recorded.orchestrators.map((o) => (o.name === 'work' ? { ...o, label: 'Typed' } : o)) });
       assert.ok(!container.querySelector('[data-env-editor]') && !document.body.innerHTML.includes('github.example.com'), 'saved: its field is gone, and its value with it');
@@ -154,7 +154,7 @@ describe('a Home\'s settings', () => {
       assert.equal(patches().length, 0);
       await fire(() => envRow('GH_HOST', 'env-remove').click());
       await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
-      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, env: { GH_HOST: null } }] }]);
+      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, repos: [], env: { GH_HOST: null } }] }]);
       await answer('PATCH /api/config', saved);
       await answer('GET /api/config', { ...recorded, rev: 'r2', orchestrators: recorded.orchestrators.map((o) => (o.name === 'work' ? { ...o, otherEnv: [] } : o)) });
       assert.equal(container.querySelector('[data-env-var]'), null);
@@ -174,7 +174,7 @@ describe('a Home\'s settings', () => {
       await type(field('env-name'), 'ANTHROPIC_API_KEY');
       await type(field('env-value'), 'sk');
       await act1('env-set');
-      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, env: { ANTHROPIC_API_KEY: 'sk' } }] }]);
+      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, repos: [], env: { ANTHROPIC_API_KEY: 'sk' } }] }]);
       const refusal = 'orchestrators[1].env: ANTHROPIC_API_KEY: a headless orchestrator never runs with billing or auth variables';
       await answer('PATCH /api/config', { error: { code: 'invalid_params', message: refusal } }, 400);
       assert.equal(field('env-error').textContent, refusal);
@@ -205,7 +205,7 @@ describe('a Home\'s settings', () => {
     await type(field('claude'), '');
     await type(field('codex'), '/srv/codex');
     await act1('home-save');
-    assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { name: 'work', label: 'Work', claudeConfigDir: '', codexHome: '/srv/codex' }] }]);
+    assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { name: 'work', label: 'Work', claudeConfigDir: '', codexHome: '/srv/codex', repos: [] }] }]);
     await answer('PATCH /api/config', { error: { code: 'invalid_params', message: 'orchestrators[1].label: at most 40 characters, on one line' } }, 400);
     assert.equal(field('error').textContent, 'orchestrators[1].label: at most 40 characters, on one line');
     assert.equal(field('label').value, ' Work ', 'what was typed stays');
@@ -224,6 +224,25 @@ describe('a Home\'s settings', () => {
     assert.equal(patches()[2].baseRev, 'r2');
     await answer('PATCH /api/config', { ...saved, rev: 'r3' });
     await answer('GET /api/config', { ...after, rev: 'r3' });
+  });
+
+  it('its repositories, one per line, are saved with its fields (no restart said for them); a line that is no path is not sent', async () => {
+    await open('personal');
+    const repos = $<HTMLTextAreaElement>('[data-home-editor] [data-field=repos]');
+    assert.equal(repos.value, '/home/me/src/app\n/home/me/src/site');
+    await fire(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(repos, '/home/me/src/app\n\n  ~/src/new  \nsrc/rel');
+      repos.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act1('home-save');
+    assert.equal(patches().length, 0);
+    assert.match($('[data-home-editor]').textContent!, /Each line a path starting with \/ or ~\//);
+    await fire(() => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(repos, '/home/me/src/app\n\n  ~/src/new  ');
+      repos.dispatchEvent(new Event('input', { bubbles: true }));
+    });
+    await act1('home-save');
+    assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [{ ...personal, repos: ['/home/me/src/app', '~/src/new'] }, work] }]);
   });
 
   it('saves over the file its fields came from: one read in under it meanwhile is a conflict, not a loss, then the file as it is shows', async () => {
@@ -272,14 +291,14 @@ describe('a Home\'s settings', () => {
     await open('work');
     await type(field('label'), 'First');
     await act1('home-up');
-    assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [{ ...work, label: 'First' }, personal] }]);
+    assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [{ ...work, label: 'First', repos: [] }, personal] }]);
     await answer('PATCH /api/config', saved);
     const [p, w] = recorded.orchestrators;
     await answer('GET /api/config', { ...recorded, rev: 'r2', orchestrators: [{ ...w, label: 'First' }, p] });
     assert.equal(field('place').textContent, '1 of 2 in the list of Homes');
     assert.ok(button('home-up').disabled && !button('home-down').disabled);
     await act1('home-down');
-    assert.deepEqual(patches()[1], { baseRev: 'r2', orchestrators: [personal, { ...work, label: 'First' }] });
+    assert.deepEqual(patches()[1], { baseRev: 'r2', orchestrators: [personal, { ...work, label: 'First', repos: [] }] });
     await answer('PATCH /api/config', { ...saved, rev: 'r3' });
     await answer('GET /api/config', { ...recorded, rev: 'r3' });
   });
@@ -360,7 +379,7 @@ describe('one more Home', () => {
     await type(field('claude'), '~/.config/claude/side');
     assert.equal(button('home-save').textContent, 'Add');
     await act1('home-save');
-    const side = { name: 'side', label: '', claudeConfigDir: '~/.config/claude/side', codexHome: '' };
+    const side = { name: 'side', label: '', claudeConfigDir: '~/.config/claude/side', codexHome: '', repos: [] };
     assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, work, side] }]);
     await answer('PATCH /api/config', saved);
     await answer('GET /api/config', { ...recorded, rev: 'r2', orchestrators: [...recorded.orchestrators, { ...side, label: 'side', otherEnv: [], problem: '' }] });

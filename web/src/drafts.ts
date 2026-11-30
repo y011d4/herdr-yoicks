@@ -3,13 +3,15 @@
  * switching Home, leaving a pane or reloading doesn't lose it. A Home's draft is kept under its
  * orchestrator's name (it outlives a Clear's new pane), any other under its pane. A State drops the
  * drafts of the panes and orchestrators it no longer has: herdr reuses pane ids. A draft can have a
- * quote too (a Home's Reply on a message, Ask on a to-do item: transcript.ts's quote line), kept the
+ * quote too (a Home's Reply on a message, Ask on a to-do item: transcript.ts's quote line), and a Home's
+ * the repository its next message is about (the composer's picker: transcript.ts's repoLine), kept the
  * same way and sent before its text.
  */
 import type { AppState } from './types.ts';
 
 const STORAGE_DRAFTS = 'herdr_drafts'; // {[draftKey]: text}
 const STORAGE_QUOTES = 'herdr_draft_quotes'; // {[draftKey]: its quote line}
+const STORAGE_REPOS = 'herdr_draft_repos'; // {[draftKey]: the repository its next message names}
 
 type Drafts = Record<string, string>;
 
@@ -41,26 +43,40 @@ export function setDraft(key: string, text: string): void {
   save(d);
 }
 
-export const getQuote = (key: string): string => load(STORAGE_QUOTES)[key] ?? '';
+/** One more thing a draft has, kept in `storage` by its key: get, set ('' drops it; each set is told) and on (tells
+ *  `fn` of each set: the composer under that key shows it). */
+function part(storage: string) {
+  const fns = new Set<(key: string, v: string) => void>();
+  return {
+    get: (key: string): string => load(storage)[key] ?? '',
+    set(key: string, v: string): void {
+      const d = load(storage);
+      if (v) d[key] = v;
+      else delete d[key];
+      save(d, storage);
+      for (const fn of fns) fn(key, v);
+    },
+    on(fn: (key: string, v: string) => void): () => void {
+      fns.add(fn);
+      return () => { fns.delete(fn); };
+    },
+  };
+}
 
-const quoteFns = new Set<(key: string, line: string) => void>();
-
+const quotes = part(STORAGE_QUOTES);
+export const getQuote = quotes.get;
 /** Tells `fn` of each quote set (the composer under that key shows it). */
-export function onQuote(fn: (key: string, line: string) => void): () => void {
-  quoteFns.add(fn);
-  return () => { quoteFns.delete(fn); };
-}
-
+export const onQuote = quotes.on;
 /** The draft under `key` now quotes `line` ('' drops its quote). */
-export function setQuote(key: string, line: string): void {
-  const d = load(STORAGE_QUOTES);
-  if (line) d[key] = line;
-  else delete d[key];
-  save(d, STORAGE_QUOTES);
-  for (const fn of quoteFns) fn(key, line);
-}
+export const setQuote = quotes.set;
 
-/** Drops the drafts (and quotes) of the panes and orchestrators a State no longer has. */
+const repos = part(STORAGE_REPOS);
+export const getRepo = repos.get;
+export const onRepo = repos.on;
+/** The next message under `key` is about the repository at `path` ('' = none: the orchestrator chooses). */
+export const setRepo = repos.set;
+
+/** Drops the drafts (and quotes, and repositories) of the panes and orchestrators a State no longer has. */
 export function pruneDrafts(state: AppState): void {
   if (!state.connected) return; // herdr out of reach: its panes aren't known to be gone
   const live = new Set([
@@ -68,7 +84,7 @@ export function pruneDrafts(state: AppState): void {
     ...(state.orchestrators ?? []).map((o) => draftKey('', o.name)),
     ...(state.orchestrators ?? []).map((o) => rulesDraftKey(o.name)),
   ]);
-  for (const name of [STORAGE_DRAFTS, STORAGE_QUOTES]) {
+  for (const name of [STORAGE_DRAFTS, STORAGE_QUOTES, STORAGE_REPOS]) {
     const d = load(name);
     const stale = Object.keys(d).filter((k) => !live.has(k));
     if (!stale.length) continue;

@@ -108,14 +108,14 @@ func contractConfig() ConfigView {
 	return ConfigView{Rev: "3f2a9c0d1b7e4a56", RestartNeeded: []string{"pr_watch", "orchestrators"},
 		Listen:    ConfigListen{Host: "127.0.0.1", Port: 8390, HostFrom: "default", PortFrom: "env"},
 		PublicURL: "https://pc.example.ts.net", NotifyURL: &ConfigURL{Origin: "https://ntfy.example.net"}, PRWatch: true, Canary: true,
-		Orchestrators: []ConfigHome{{Name: "personal", Label: "Personal", OtherEnv: []string{}, Schedules: []ConfigSchedule{
+		Orchestrators: []ConfigHome{{Name: "personal", Label: "Personal", OtherEnv: []string{}, Repos: []string{"/home/me/src/app", "/home/me/src/site"}, Schedules: []ConfigSchedule{
 			{ScheduleFields: ScheduleFields{ID: "digest", Label: "Evening summary", Enabled: true, At: "18:00", Days: []string{"mon", "tue", "wed", "thu", "fri"},
 				Prompt: "Summarize what was done today, briefly."}},
 			{ScheduleFields: ScheduleFields{ID: "reviews", Label: "Review requests", Enabled: true, Every: 5, Days: []string{}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo",
 				Command: "gh search prs user-review-requested:@me --state=open --json url --jq '.[].url'", WakeOn: "new_lines", Prompt: "Start a reviewer for each new PR."}},
 			{ScheduleFields: ScheduleFields{ID: "old", Enabled: false, Days: []string{}, Prompt: "x"}, Problem: "at (HH:MM) or every (minutes): one of the two"}}},
 			{Name: "work", Label: "work", ClaudeConfigDir: "~/.config/claude/work", CodexHome: "~/.config/codex/work", OtherEnv: []string{"GH_HOST"},
-				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)", Schedules: []ConfigSchedule{}}},
+				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)", Schedules: []ConfigSchedule{}, Repos: []string{}}},
 		Timezone:       "Asia/Tokyo",
 		LaunchProfiles: []ConfigProfile{{"claude", []string{"claude"}, true}, {"claude-sonnet", []string{"claude", "--model", "sonnet"}, false}}}
 }

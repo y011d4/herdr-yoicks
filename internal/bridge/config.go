@@ -143,7 +143,7 @@ var (
 	envNameRE          = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
-// parseOrchestrators reads config `orchestrators: [{ name, label?, env? }]`, in order. Each
+// parseOrchestrators reads config `orchestrators: [{ name, label?, env?, repos? }]`, in order. Each
 // is managed by the plugin in <data>/orchestrators/<name> and runs as the bridge's own child
 // process (headless.go) with its env (string values; a leading ~ is expanded, so
 // "CLAUDE_CONFIG_DIR": "~/.config/claude/work" works). Malformed entries and repeated names
@@ -173,13 +173,22 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 		if l, ok := nonEmpty(entry["label"]); ok {
 			label = jsTrim(l)
 		}
+		var repos []string // absolute paths, each once; any other is dropped
+		list, _ := entry["repos"].([]any)
+		for _, r := range list {
+			if s, ok := r.(string); ok {
+				if p := filepath.Clean(expandHome(s, home)); strings.HasPrefix(p, "/") && !slices.Contains(repos, p) {
+					repos = append(repos, p)
+				}
+			}
+		}
 		// once per bridge: the file is read again each minute (configview.go)
 		if mode, set := entry["mode"]; set && mode != "headless" && !modeTold[name] {
 			modeTold[name] = true
 			shown, _ := json.Marshal(mode)
 			logf("[config] orchestrator %s: \"mode\": %s is no longer read: it runs headless, as every Home does", name, shown)
 		}
-		out = append(out, OrchestratorDef{Name: name, Label: label, Dir: filepath.Join(data, "orchestrators", name), Env: vars})
+		out = append(out, OrchestratorDef{Name: name, Label: label, Dir: filepath.Join(data, "orchestrators", name), Env: vars, Repos: repos})
 	}
 	if len(out) > 0 {
 		return out

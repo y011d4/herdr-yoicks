@@ -84,7 +84,7 @@ herdr plugin config-dir y011d4.yoicks
   "notify_url": null,
   "pr_watch": false,
   "orchestrators": [
-    { "name": "default", "label": "", "schedules": [] }
+    { "name": "default", "label": "", "repos": [], "schedules": [] }
   ],
   "launch_profiles": {
     "claude": { "argv": ["claude"] },
@@ -122,6 +122,8 @@ herdr plugin config-dir y011d4.yoicks
   分けておけます。どれもブリッジ自身の `claude -p` として動きます ([Home](../guide/home))。
   `schedules` は、決めた時刻に、あるいはコマンドが新しいものを見つけたときに、その Home を起こします ([スケジュール](../guide/schedules))。
   毎分読み直すので、再起動は要りません。
+  `repos` は、ふだん作業するリポジトリ (ディレクトリ。`~` は展開します) です。Home の入力欄が、メッセージがどのリポジトリの話かを
+  選べるように並べます ([Home](../guide/home))。アプリがそのまま読むので、これも再起動は要りません。
   それぞれのディレクトリはプラグインが自分で用意し ([orchestrator](../guide/orchestrators) を参照)、起動は
   その Home の **Start** で行います (止まっている間も Home は開けます)。`"mode"` のキーはもう読みません。
   `"headless"` なら何も変わらず、ほかの値 (`"tui"` など) ならブリッジの起動時に `bridge.log` に一度だけ書き、
@@ -182,7 +184,7 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 
 一部はそこで変えられます。
 
-- **Home** (Settings → **Homes** で、その Home の **Label, account and environment** の下): 表示名、Claude アカウントのディレクトリ (`CLAUDE_CONFIG_DIR`)、Codex ホーム (`CODEX_HOME`)、
+- **Home** (Settings → **Homes** で、その Home の **Label, account and environment** の下): 表示名、Claude アカウントのディレクトリ (`CLAUDE_CONFIG_DIR`)、Codex ホーム (`CODEX_HOME`)、**Repositories** (`repos`。1 行に 1 ディレクトリ)、
   Home の並びの中での位置 (**Move earlier**、**Move later**)、取り外し
   (**Take out of config…**。止まっているときだけです。ディレクトリとその `local.md`、やることリスト、セッションはディスクに残り、同じ名前で追加すれば戻ります)。
 - **Home のほかの `env`:** 同じフォームに、名前だけが並びます。**Replace** で新しい値にし、**Take out** で取り除き、**Add a variable** で追加します。

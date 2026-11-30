@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { askAnswer, cuts, renderMarkdown, conversationItems, splitPosts, splitNotices, latestActivity, parseQuote, quoteLine, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, renderMarkdown, conversationItems, splitPosts, splitNotices, latestActivity, parseQuote, parseRepo, quoteLine, repoLine, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { createElement } from 'react';
 import { createChatLog, Notice } from '../src/ui/ChatLog.tsx';
 import { chatDom, drawn } from './render.ts';
@@ -595,5 +595,15 @@ describe("a schedule's wake-up", () => {
     assert.deepEqual(split.before, wake);
     for (const line of wake) assert.equal(WORKER_NOTICE.test(line), false, line);
     assert.equal(notice(wake[2]).querySelector('button'), null);
+  });
+});
+
+describe('repoLine / parseRepo', () => {
+  it('names a repository on a line of its own, before the words; read back the same', () => {
+    assert.equal(repoLine('/home/u/src/app'), '> Repository: /home/u/src/app');
+    assert.deepEqual(parseRepo('> Repository: /home/u/src/app\n\nfix the tests'), { path: '/home/u/src/app', body: 'fix the tests' });
+    assert.deepEqual(parseRepo('> Repository: /srv/x'), { path: '/srv/x', body: '' });
+    assert.equal(parseRepo('fix it\n\n> Repository: /srv/x'), null, 'only first');
+    assert.equal(parseRepo('> Replying to my message: hi\n\n> Repository: /srv/x\n\nok'), null, 'after a quote: read from its body');
   });
 });

@@ -136,6 +136,8 @@ type HomeEdit struct {
 	// changes to its other env variables: a value sets (or replaces) one, null takes one out; one not named stays
 	// as it is, its value never having left the bridge
 	Env map[string]*string `json:"env"`
+	// its usual repositories, all of them in order ([] for none); left out, they stay as they are
+	Repos *[]string `json:"repos"`
 }
 
 const (
@@ -145,6 +147,7 @@ const (
 	maxEnvName   = 64
 	maxEnvValue  = 4096
 	maxEnvEdits  = 50
+	maxRepos     = 30
 )
 
 // publicURLError is why s can't be config's public_url ("" = it can; empty is "none"): the connect QR appends
@@ -224,6 +227,11 @@ func profileEditError(name string, argv *[]string) string {
 // printable is whether s has no control character (a path or a label never does).
 func printable(s string) bool { return !strings.ContainsFunc(s, unicode.IsControl) }
 
+// dirPath is whether p can be a directory's path in a Home's entry: absolute, or from the home dir (~/).
+func dirPath(p string) bool {
+	return len(p) <= maxHomePath && printable(p) && (strings.HasPrefix(p, "/") || strings.HasPrefix(p, "~/"))
+}
+
 // check is why the edit can't be saved ("" = it can): the same rules the bridge reads the file by,
 // said instead of dropping the entry.
 func (e ConfigEdit) check() string {
@@ -281,9 +289,15 @@ func (e ConfigEdit) check() string {
 		}
 		seen[h.Name] = true
 		for _, p := range [][2]string{{"claudeConfigDir", h.ClaudeConfigDir}, {"codexHome", h.CodexHome}} {
-			if path := p[1]; path != "" && (len(path) > maxHomePath || !printable(path) || !strings.HasPrefix(path, "/") && !strings.HasPrefix(path, "~/")) {
+			if path := p[1]; path != "" && !dirPath(path) {
 				return at + "." + p[0] + ": a directory's path, starting with / or ~/"
 			}
+		}
+		if h.Repos != nil && len(*h.Repos) > maxRepos {
+			return at + fmt.Sprintf(".repos: at most %d", maxRepos)
+		}
+		if h.Repos != nil && slices.ContainsFunc(*h.Repos, func(p string) bool { return !dirPath(p) }) {
+			return at + ".repos: each a directory's path, starting with / or ~/"
 		}
 		if len(h.Env) > maxEnvEdits {
 			return at + fmt.Sprintf(".env: at most %d changes at a time", maxEnvEdits)
@@ -423,6 +437,26 @@ func (e ConfigEdit) apply(top, envs *jsonObject, home string) (moved []string) {
 			envs.del(h.Name)
 		} else {
 			envs.set(h.Name, env)
+		}
+		switch {
+		case h.Repos == nil: // as they are
+		case len(*h.Repos) == 0:
+			obj.del("repos")
+		default: // one already naming the same directory stays as written (the app shows them absolute)
+			var old []string
+			if raw, ok := obj.get("repos"); ok {
+				json.Unmarshal(raw, &old) // what isn't a string: skipped
+			}
+			same := func(a, b string) bool {
+				return filepath.Clean(expandHome(a, home)) == filepath.Clean(expandHome(b, home))
+			}
+			repos := slices.Clone(*h.Repos)
+			for i, p := range repos {
+				if j := slices.IndexFunc(old, func(q string) bool { return q != "" && same(p, q) }); j >= 0 {
+					repos[i] = old[j]
+				}
+			}
+			obj.set("repos", repos)
 		}
 		entries = append(entries, obj)
 	}

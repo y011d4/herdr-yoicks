@@ -2405,6 +2405,38 @@ async function h11(c: Ctx) {
   }
 }
 
+/** H14: the repository a message is about. The composer's picker offers wc-h1's own list (config.json's repos, written
+ *  here by hand: the picker reads it as it opens, no restart); the one picked shows above the composer, goes with the
+ *  message as its `> Repository:` line (the fake's transcript has it), shows in the chat over the words, and is gone from
+ *  the composer once sent. The file is put back. */
+async function h14(c: Ctx) {
+  const { pg } = c;
+  if (!c.preview) throw env('no preview record: H14 writes wc-h1\'s repositories into the preview\'s config.json');
+  const file = path.join(previewDir(c.preview.port), 'config', 'config.json');
+  const before = fs.readFileSync(file, 'utf8');
+  const repo = '/srv/wc-h14';
+  try {
+    const cfg = JSON.parse(before);
+    cfg.orchestrators.find((o: any) => o.name === 'wc-h1').repos = [repo];
+    fs.writeFileSync(file, `${JSON.stringify(cfg, null, 2)}\n`);
+    await hlHome(c, 'wc-h1');
+    const mark = await hlMark(c, 'wc-h1');
+    await pg.tapEl(`document.getElementById('btn-repo')`);
+    const item = `document.querySelector('[data-repo-picker] [data-repo=${js(repo)}]')`;
+    const listed = await pg.until(`!!${item}`, 3000);
+    await pg.tapEl(item);
+    const chip = await pg.until(`document.getElementById('composer-repo')?.dataset.repo === ${js(repo)}`, 3000);
+    await compose(c, 'h14');
+    const sent = await waitFn(async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'user' && i.text === `> Repository: ${repo}\n\nh14`), 5000, 200);
+    const shown = await pg.until(`[...document.querySelectorAll('#chat-log .chat-repo')].some((e) => e.dataset.repo === ${js(repo)}) && !document.getElementById('composer-repo')`, 5000);
+    result(c, !listed.timeout && !chip.timeout && !sent.timeout && !shown.timeout, 'H14', `listed=${ms(listed)},chip=${ms(chip)},sent=${sent.timeout ? 'timeout' : 'ok'},shown=${ms(shown)}`,
+      "wc-h1's repos in config.json: the composer's picker lists it within 3s, a tap shows it above the composer within 3s; 'h14' sent reaches the transcript as " +
+        "'> Repository: <path>' then the words within 5s, and the chat shows it over them with the composer's line gone within 5s");
+  } finally {
+    fs.writeFileSync(file, before);
+  }
+}
+
 /** H7: the preview restarts: wc-h1 comes back on the same session, its chat still there. */
 async function h7(c: Ctx) {
   const { pg } = c;
@@ -2544,9 +2576,12 @@ async function s3(c: Ctx) {
     const ed = `document.querySelector('#screen-settings [data-home-editor="wc-o2"]')`;
     const editor = await pg.until(`!!${ed}?.querySelector('[data-field=label]') && ${ed}.querySelector('[data-action=home-save]').disabled === false`, 3000);
     await typeInto(`${ed}.querySelector('[data-field=label]')`, label);
+    // and its repositories, one per line, saved with it (the picker reads them as they are: no restart for them)
+    await pg.ev(`(() => { const i = ${ed}.querySelector('[data-field=repos]');
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(i, '/srv/${label}\\n~/src/${label}'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await pg.ev(`${ed}.querySelector('[data-action=home-save]').scrollIntoView({ block: 'center' })`);
     await pg.tapEl(`${ed}.querySelector('[data-action=home-save]')`);
-    const saved = await waitFn(() => cfg().orchestrators.find((o: any) => o.name === 'wc-o2')?.label === label, 3000, 100);
+    const saved = await waitFn(() => { const o = cfg().orchestrators.find((x: any) => x.name === 'wc-o2'); return o?.label === label && js(o.repos) === js([`/srv/${label}`, `~/src/${label}`]); }, 3000, 100);
     // read again: its fields are the file's, it says so, and its banner (Settings' own) names what waits for a restart
     const told = await pg.until(`${ed}?.querySelector('[data-field=label]').value === ${js(label)} && !!${ed}.querySelector('[data-field=saved]')
       && document.querySelector('#screen-settings #config-stale')?.textContent.includes('the Homes')`, 5000);
@@ -2574,6 +2609,7 @@ async function s3(c: Ctx) {
     }
     const o2 = now.orchestrators.find((o: any) => o.name === 'wc-o2'), o2was = was.orchestrators.find((o: any) => o.name === 'wc-o2');
     o2.label = o2was.label;
+    delete o2.repos;
     if ('public_url' in was) now.public_url = was.public_url; else delete now.public_url;
     if (now.launch_profiles) delete now.launch_profiles[label];
     if (now.launch_profiles && !Object.keys(now.launch_profiles).length && !was.launch_profiles) delete now.launch_profiles;
@@ -2585,7 +2621,7 @@ async function s3(c: Ctx) {
         `editor=${ms(editor)},saved=${ms(saved)},told=${ms(told)},env=${ms(env)},masked=${ms(masked)},moved=${moved},envMode=${envMode},rest=${rest},patches=${patches}`,
       "Settings' periodic-check switch writes \"canary\": false into config.json within 3s (as the script greps it) with no restart asked, and takes the key out again; its Public URL > Edit > " +
         "an address > Save writes public_url within 3s and shows it, no restart asked (all three in its General); Launch profiles > Add a profile > a name and a command a line per argument > Add writes its argv " +
-        "within 3s, shows it and the banner names the launch profiles within 5s; Homes (on wc-o2, the Home on screen) > a label > Save writes it within 3s, it shows as saved and " +
+        "within 3s, shows it and the banner names the launch profiles within 5s; Homes (on wc-o2, the Home on screen) > a label and two repositories > Save writes them within 3s, it shows as saved and " +
         "the banner names the Homes within 5s, and no Home has env left in config.json, env.json (0600) has it; Add a variable > a name and a value > Add writes it into its env in env.json within 3s, " +
         "the sheet names it and the value is nowhere on the page within 5s; the file's other keys and their order as they were; 6 PATCH /api/config");
   } finally {
@@ -2957,6 +2993,7 @@ const ITEMS: Item[] = [
   { id: 'H8', tier: 1, needs: ['hl'], run: h8 },
   { id: 'H9', tier: 1, needs: ['hl'], run: h9 },
   { id: 'H11', tier: 1, needs: ['hl'], run: h11 },
+  { id: 'H14', tier: 1, needs: ['hl'], run: h14 },
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
   { id: 'S2', tier: 1, needs: ['hl'], run: s2 }, // after H7: it restarts the preview too, twice
   { id: 'S3', tier: 1, run: s3 },

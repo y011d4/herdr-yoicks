@@ -505,6 +505,19 @@ export interface Quote {
   body: string;
 }
 
+// The repository a Home's message is about (the composer's picker): one line after its quote line (if any), before the
+// user's words, which the orchestrator's rules read as where that message's work happens.
+const REPO_RE = /^> Repository: (.+)(?:\n\n|\n?$)/;
+
+/** The line that names the repository at `path`. */
+export const repoLine = (path: string): string => `> Repository: ${path}`;
+
+/** The repository `text` (a message's words, after its quote) names first, and the words after it; or null. */
+export function parseRepo(text: string): { path: string; body: string } | null {
+  const m = REPO_RE.exec(text);
+  return m ? { path: m[1], body: text.slice(m[0].length) } : null;
+}
+
 /** The quote a message starts with, or null. */
 export function parseQuote(text: string): Quote | null {
   const m = QUOTE_RE.exec(text);
