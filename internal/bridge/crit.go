@@ -22,7 +22,9 @@ import (
 	"bytes"
 	"context"
 	"crypto/rand"
+	"crypto/sha256"
 	"crypto/subtle"
+	"encoding/base64"
 	"encoding/hex"
 	"fmt"
 	"io"
@@ -31,6 +33,7 @@ import (
 	"net/url"
 	"os"
 	"os/exec"
+	"path"
 	"regexp"
 	"runtime"
 	"strconv"
@@ -60,6 +63,28 @@ const critShim = `<script>(function(){var P=location.pathname.match(/^\/crit\/[^
 	`var F=window.fetch;window.fetch=function(i,o){return F.call(this,f(i),o)};` +
 	`var X=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=f(u);return X.apply(this,arguments)};` +
 	`var E=window.EventSource;window.EventSource=function(u,c){return new E(f(u),c)};window.EventSource.prototype=E.prototype})()</script>`
+
+// an inline script of crit's page (its attributes, its text), and a script tag's src
+var (
+	inlineScriptRe = regexp.MustCompile(`(?is)<script\b([^>]*)>(.*?)</script>`)
+	srcAttrRe      = regexp.MustCompile(`(?i)\bsrc\s*=`)
+)
+
+// critPagePolicy is the CSP of crit's page, which runs in the app's origin, beside its token: only crit's own scripts
+// run (its files, and the inline ones the page came with, by hash: no other inline script, handler or javascript: url),
+// so what it shows of a repository or a PR can't run code there.
+func critPagePolicy(page []byte) string {
+	scripts := "'self' 'wasm-unsafe-eval'"
+	for _, m := range inlineScriptRe.FindAllSubmatch(page, -1) {
+		if !srcAttrRe.Match(m[1]) {
+			sum := sha256.Sum256(m[2])
+			scripts += " 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+		}
+	}
+	return "default-src 'self'; script-src " + scripts + "; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+		"font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; " +
+		"worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+}
 
 // critReview is one running review.
 type critReview struct {
@@ -179,6 +204,7 @@ func (c *critReviews) start(rv *critReview, account string, args []string) {
 	cmd.SysProcAttr = childSysProcAttr()
 	rv.cmd = cmd
 	started := make(chan error, 1)
+	exited := make(chan struct{})
 	go func() {
 		// Pdeathsig fires when the thread that started it ends: this one is kept until it has
 		runtime.LockOSThread()
@@ -189,6 +215,8 @@ func (c *critReviews) start(rv *critReview, account string, args []string) {
 		}
 		started <- nil
 		cmd.Wait()
+		close(exited)
+		<-rv.ready // what start found (the port, the daemon it started) is set before ended reads it
 		c.ended(rv)
 	}()
 	fail := func(err error) {
@@ -204,21 +232,41 @@ func (c *critReviews) start(rv *critReview, account string, args []string) {
 		fail(fmt.Errorf("crit could not start: %w", err))
 		return
 	}
+	deadline := time.After(critStartTimeout)
 	select {
 	case m := <-stderr.found:
 		rv.port, _ = strconv.Atoi(m[1])
 		if m[0] == "Started" {
 			rv.daemonPid, _ = strconv.Atoi(m[2])
 		}
-	case <-rv.done:
+	case <-exited:
 		fail(fmt.Errorf("crit ended: %s", stderr.lastLine()))
 		return
-	case <-time.After(critStartTimeout):
+	case <-deadline:
 		syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
 		fail(fmt.Errorf("crit didn't start within %s", critStartTimeout))
 		return
 	}
 	target := &url.URL{Scheme: "http", Host: "127.0.0.1:" + strconv.Itoa(rv.port)}
+	// ready once its review is (a PR's is fetched first): crit's /api/session answers 503 until then. A crit that ends
+	// meanwhile (a PR it couldn't fetch) is its error, not a page that is gone as it opens.
+	probe := &http.Client{Timeout: 5 * time.Second}
+	for ready := false; !ready; {
+		select {
+		case <-exited:
+			fail(fmt.Errorf("crit ended: %s", stderr.lastLine()))
+			return
+		case <-deadline:
+			syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+			fail(fmt.Errorf("crit didn't start within %s", critStartTimeout))
+			return
+		case <-time.After(100 * time.Millisecond):
+			if resp, err := probe.Get(target.String() + "/api/session"); err == nil {
+				resp.Body.Close()
+				ready = resp.StatusCode == http.StatusOK
+			}
+		}
+	}
 	prefix := "/crit/" + rv.id
 	rv.proxy = &httputil.ReverseProxy{
 		Rewrite: func(r *httputil.ProxyRequest) {
@@ -233,8 +281,25 @@ func (c *critReviews) start(rv *critReview, account string, args []string) {
 			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
-			if resp.Request.URL.Path != "/" || resp.Header.Get("Content-Encoding") != "" ||
-				!strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+			resp.Header.Set("X-Content-Type-Options", "nosniff")
+			typ := resp.Header.Get("Content-Type")
+			if p := resp.Request.URL.Path; p != "/" {
+				// what crit serves of a repository (its files, under /files/; a file's or an attachment's content) is never
+				// a script of this origin, which the page's 'self' would let run
+				if (strings.HasPrefix(p, "/files/") || strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/preview-content")) &&
+					strings.Contains(typ, "javascript") {
+					typ = "text/plain; charset=utf-8"
+					resp.Header.Set("Content-Type", typ)
+				}
+				// and anything opened as a page but crit's own gets an origin of its own and no script (a script, crit's
+				// worker's, isn't a page)
+				if !strings.Contains(typ, "javascript") {
+					resp.Header.Set("Content-Security-Policy", "sandbox")
+				}
+				return nil
+			}
+			if resp.Header.Get("Content-Encoding") != "" || !strings.HasPrefix(typ, "text/html") {
+				resp.Header.Set("Content-Security-Policy", "sandbox") // not crit's page as known: no script
 				return nil
 			}
 			b, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
@@ -243,6 +308,7 @@ func (c *critReviews) start(rv *critReview, account string, args []string) {
 				return err
 			}
 			b = bytes.Replace(b, []byte("<head>"), []byte("<head>"+critShim), 1)
+			resp.Header.Set("Content-Security-Policy", critPagePolicy(b))
 			resp.Body = io.NopCloser(bytes.NewReader(b))
 			resp.ContentLength = int64(len(b))
 			resp.Header.Set("Content-Length", strconv.Itoa(len(b)))
@@ -467,7 +533,7 @@ func checkoutsOf(st *State, owner, repo string) []string {
 
 // critProxy serves /crit/<id>/…: the review's page, to the cookie its POST set.
 func (s *server) critProxy(w http.ResponseWriter, r *http.Request, pathname string) {
-	id, rest, _ := strings.Cut(strings.TrimPrefix(pathname, "/crit/"), "/")
+	id, _, _ := strings.Cut(strings.TrimPrefix(pathname, "/crit/"), "/")
 	s.crits.mu.Lock()
 	rv := s.crits.byID[id]
 	s.crits.mu.Unlock()
@@ -482,10 +548,13 @@ func (s *server) critProxy(w http.ResponseWriter, r *http.Request, pathname stri
 		http.NotFound(w, r)
 		return
 	}
-	if p := "/" + rest; strings.HasPrefix(p, "/api/share") || strings.HasPrefix(p, "/api/auth") || p == "/api/shutdown" {
+	// the path as crit routes it: decoded (an %73hare is a share), cleaned
+	if p := path.Clean("/" + strings.TrimPrefix(r.URL.Path, "/crit/"+id)); strings.HasPrefix(p, "/api/share") || strings.HasPrefix(p, "/api/auth") || p == "/api/shutdown" {
 		http.Error(w, "not through yoicks: crit's sharing and sign-in are off here", http.StatusForbidden)
 		return
 	}
+	// no read deadline (ServeHTTP's 5 minutes): its page's event stream stays open as long as the page does
+	_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
 	rv.busy.Add(1)
 	defer func() {
 		rv.last.Store(nowMs())

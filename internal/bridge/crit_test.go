@@ -2,6 +2,8 @@ package bridge
 
 import (
 	"bufio"
+	"crypto/sha256"
+	"encoding/base64"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -65,6 +67,10 @@ func fakeCritForeground() {
 		os.Exit(143)
 	}()
 	fmt.Fprintf(os.Stderr, "Started crit daemon at http://localhost:%s (session fake, PID %d)\n", port, d.Process.Pid)
+	if os.Getenv("FAKE_CRIT_FAIL_AFTER_START") != "" { // a PR it can't fetch: its daemon left to whom started it
+		fmt.Fprintln(os.Stderr, "Error: could not fetch the pull request")
+		os.Exit(1)
+	}
 	res, err := http.Get("http://127.0.0.1:" + port + "/api/review-cycle") // until Finish Review
 	if err == nil {
 		io.Copy(os.Stdout, res.Body)
@@ -84,7 +90,19 @@ func fakeCritDaemon() {
 	mux := http.NewServeMux()
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
-		fmt.Fprint(w, "<!DOCTYPE html><html><head><title>fake</title></head><body>review</body></html>")
+		fmt.Fprint(w, "<!DOCTYPE html><html><head><title>fake</title><script>var boot = 1;</script></head><body>review<script src=\"app.js\"></script></body></html>")
+	})
+	mux.HandleFunc("/app.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		fmt.Fprint(w, "var app = 1;")
+	})
+	mux.HandleFunc("/files/", func(w http.ResponseWriter, r *http.Request) { // a repository's files, by their type
+		if strings.HasSuffix(r.URL.Path, ".js") {
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		} else {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		}
+		fmt.Fprint(w, "from the repo")
 	})
 	mux.HandleFunc("/api/echo", func(w http.ResponseWriter, r *http.Request) {
 		json.NewEncoder(w).Encode(map[string]string{"host": r.Host, "path": r.URL.Path, "query": r.URL.RawQuery, "method": r.Method,
@@ -154,6 +172,12 @@ func critBridge(t *testing.T, idle time.Duration) (b *testBridge, dir, repo stri
 // critGet is a request to the review's page with its cookie (ck "": none).
 func critGet(t *testing.T, b *testBridge, method, path, ck string) (int, string) {
 	t.Helper()
+	code, body, _ := critDo(t, b, method, path, ck)
+	return code, body
+}
+
+func critDo(t *testing.T, b *testBridge, method, path, ck string) (int, string, http.Header) {
+	t.Helper()
 	req, _ := http.NewRequest(method, b.http.URL+path, nil)
 	if ck != "" {
 		req.AddCookie(&http.Cookie{Name: critCookie, Value: ck})
@@ -165,7 +189,7 @@ func critGet(t *testing.T, b *testBridge, method, path, ck string) (int, string)
 	}
 	defer res.Body.Close()
 	out, _ := io.ReadAll(res.Body)
-	return res.StatusCode, string(out)
+	return res.StatusCode, string(out), res.Header
 }
 
 // openCrit asks for p9's review: its path and cookie.
@@ -207,13 +231,37 @@ func TestCritReview(t *testing.T) {
 	if code, page := critGet(t, b, "GET", path, ck); code != 200 || !strings.Contains(page, "<head>"+critShim+"<title>") {
 		t.Errorf("the page: %d %s", code, page)
 	}
+	// its policy: only crit's own scripts run (its files; its inline ones and the shim, by hash)
+	_, _, h := critDo(t, b, "GET", path, ck)
+	sum := func(s string) string {
+		x := sha256.Sum256([]byte(s))
+		return "'sha256-" + base64.StdEncoding.EncodeToString(x[:]) + "'"
+	}
+	csp := h.Get("Content-Security-Policy")
+	for _, want := range []string{"script-src 'self' 'wasm-unsafe-eval' " + sum(strings.TrimSuffix(strings.TrimPrefix(critShim, "<script>"), "</script>")) +
+		" " + sum("var boot = 1;") + ";", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'self'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("the page's policy %q lacks %q", csp, want)
+		}
+	}
+	// crit's own script stays one; a repository's file is never a script here, and opened as a page runs none
+	for p, want := range map[string][2]string{
+		"app.js":          {"text/javascript; charset=utf-8", ""},
+		"files/x.js":      {"text/plain; charset=utf-8", "sandbox"},
+		"files/page.html": {"text/html; charset=utf-8", "sandbox"},
+	} {
+		_, _, h := critDo(t, b, "GET", path+p, ck)
+		if got := [2]string{h.Get("Content-Type"), h.Get("Content-Security-Policy")}; got != want || h.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s: %q (nosniff %q), want %q", p, got, h.Get("X-Content-Type-Options"), want)
+		}
+	}
 	code, out := critGet(t, b, "GET", path+"api/echo?x=1", ck)
 	var echo map[string]string
 	json.Unmarshal([]byte(out), &echo)
 	if code != 200 || !strings.HasPrefix(echo["host"], "127.0.0.1:") || echo["path"] != "/api/echo" || echo["query"] != "x=1" || echo["cookie"] != "" || echo["auth"] != "" {
 		t.Errorf("crit got %d %v", code, echo)
 	}
-	for _, p := range []string{"api/share", "api/share-url", "api/auth/orgs", "api/shutdown"} {
+	for _, p := range []string{"api/share", "api/share-url", "api/auth/orgs", "api/shutdown", "api/%73hare", "api/x/../share", "api//auth/x"} {
 		if code, _ := critGet(t, b, "POST", path+p, ck); code != 403 {
 			t.Errorf("%s: %d", p, code)
 		}
@@ -301,6 +349,13 @@ func TestCritRefusals(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(dir, "seen.json")); err != nil {
 		t.Error("crit didn't run")
 	}
+	// one that ends right after saying where it listens (a PR it couldn't fetch): its error, and the daemon it started stopped
+	t.Setenv("FAKE_CRIT_FAIL", "")
+	t.Setenv("FAKE_CRIT_FAIL_AFTER_START", "1")
+	if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"paneId":"p9"}`)); code != 502 || !strings.Contains(out, "could not fetch the pull request") {
+		t.Errorf("crit ending as it starts: %d %s", code, out)
+	}
+	waitUntil(t, 5*time.Second, "the daemon it started is stopped", func() bool { _, err := os.Stat(filepath.Join(dir, "shutdown")); return err == nil })
 	none := startBridge(t, Config{}, nil, func(s *server) { s.crits.bin = "" })
 	if code, out, _ := none.do(t, "POST", "/api/crit", none.token, []byte(`{"paneId":"p9"}`)); code != 404 || !strings.Contains(out, "crit_missing") {
 		t.Errorf("without crit: %d %s", code, out)
