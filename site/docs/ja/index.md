@@ -15,8 +15,8 @@ yoicks は、たくさんのコーディングエージェントを、そのう�
 - **あなたが要るものだけを持ってきます。** Home の **Needs you** に、そのアカウントの止まっているエージェントと
   orchestrator 自身の質問が並びます。orchestrator は、PR のマージ、ログイン、判断など、
   あなたにしかできないことを[やることリスト](./guide/home#todos)に残し、期日が来たらそれぞれ一度だけ知らせます。
-- **マージの先まで進めます。** `pr_watch` ([設定](./reference/config)) を有効にすると、orchestrator は
-  やることリストにある PR のマージに気づき、そのリポジトリでのデプロイを自分の rules が許していればデプロイし、
+- **マージの先まで進めます。** やることリストを見張る[スケジュール](./guide/schedules#pr-merges)を足すと、orchestrator は
+  そこにある PR のマージに気づき、そのリポジトリでのデプロイを自分の rules が許していればデプロイし、
   ワーカーを片付けます。
 - **自分のアカウントの中だけで動きます。** orchestrator が見て動かせるのは、自分の Claude アカウントのエージェント
   だけです。仕事用と個人用の Home を分けておけます ([orchestrator](./guide/orchestrators))。

@@ -24,8 +24,8 @@ herdr's plugin commands the state dir is `$HERDR_PLUGIN_STATE_DIR` and the confi
 ```
 
 `herdr plugin config-dir y011d4.yoicks` prints the config dir. Restart the bridge after editing
-[`config.json`](./config): Settings in the app says which keys wait for it, and can restart it. The PR
-watch, the periodic check, the public URL and the launch profiles can be changed there too (**General**), and a Home's entry (**Homes**, on that Home: **Label, account and environment**), which writes this file. A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
+[`config.json`](./config): Settings in the app says which keys wait for it, and can restart it. The
+periodic check, the public URL and the launch profiles can be changed there too (**General**), and a Home's entry (**Homes**, on that Home: **Label, account and environment**), which writes this file. A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
 
 ## The Homes' directories {#home-dirs}
 

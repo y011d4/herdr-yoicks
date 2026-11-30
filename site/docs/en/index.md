@@ -15,8 +15,8 @@ parallel:
 - **It brings you only what needs you.** The Home's **Needs you** lists its account's blocked agents and its own
   question. The orchestrator also keeps a [to-do list](./guide/home#todos) of what only you can do (a PR to
   merge, a login, a decision), each reminded once when it comes due.
-- **It goes on after a merge.** With `pr_watch` ([configuration](./reference/config)), the orchestrator
-  learns that a PR on its to-do list was merged, deploys if its own rules allow a deploy there, and cleans up the
+- **It goes on after a merge.** With a [schedule](./guide/schedules#pr-merges) that watches its to-do list, the
+  orchestrator learns that a PR there was merged, deploys if its own rules allow a deploy there, and cleans up the
   worker.
 - **It stays in its account.** An orchestrator sees and drives only the agents of its own Claude account, so a
   work Home and a personal one stay apart ([Orchestrators](./guide/orchestrators)).

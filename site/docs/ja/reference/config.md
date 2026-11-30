@@ -82,7 +82,6 @@ herdr plugin config-dir y011d4.yoicks
   "port": 8390,
   "public_url": null,
   "notify_url": null,
-  "pr_watch": false,
   "orchestrators": [
     { "name": "default", "label": "", "repos": [], "schedules": [] }
   ],
@@ -135,13 +134,9 @@ herdr plugin config-dir y011d4.yoicks
   アプリを同じトピックに向けてください。
 - `canary` — `false` にすると、Home のために Claude Code を定期的に確かめる
   `scripts/claude-canary.sh` を止めます ([Claude Code の確認](../development#checking-claude-code) を参照)。
-- `pr_watch` — `true` にすると、どの orchestrator もマージされた PR に自分で気づけます。ブリッジは
-  1 分ごとに、あなたの `gh` (PC と同じログイン) を使い、やることリストにある github.com の PR リンクの状態を
-  1 回の GraphQL 呼び出しでまとめて問い合わせます。マージかクローズされた PR の項目は消え、その
-  orchestrator に知らせます (`[yoicks] PR merged: <url>`)。これで orchestrator は先に進めます (ローカルの
-  rules が許すデプロイや、ワーカーの片付け)。ブリッジの PATH に `gh` があり、ログインしている
-  (`gh auth status`) 必要があります。失敗したときは、リストに PR がある Home ごとに、エラー 1 つにつき
-  1 回知らせます。既定では無効で、そのときは GitHub に何も送りません。
+- `pr_watch` — もう読まれません。やることリストの PR を GitHub に問い合わせていたブリッジの機能は無くなりました
+  (このキーが残っているファイルでは、ブリッジのログに 1 回そう出ます)。いまは Home のスケジュールで同じことができます
+  ([PR のマージ](../guide/schedules#pr-merges) のテンプレートから)。
 
 どのふるまいが組み込みで、どれがこのファイル、orchestrator のファイル、yoicks の外の道具で決まるかは、
 [どこで何が決まるか](#where) にまとめています。
@@ -175,7 +170,7 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 `host` か `port` が変わったとき (スマホからの経路は古いほうを通っています) です。これらは PC で再起動してください。
 
 **アプリでの表示:** `config.json` の内容は **Settings** (⚙) に出ます。2 つの部分があります。
-**General** には、ブリッジ全体のものがあります。PR watch、定期の確認、public URL、ブリッジが待ち受けているアドレス、起動プロファイルです。
+**General** には、ブリッジ全体のものがあります。定期の確認、public URL、ブリッジが待ち受けているアドレス、起動プロファイルです。
 **Homes** には、Settings を開いたときに画面に出ている Home の項目が出ます (ほかの Home は、スマホでは上部のチップで、PC では左の一覧で選びます)。その Home の **Rules**、**Schedules**、
 そして **Label, account and environment** の下にその項目そのものがあります (止まっている Home にもあります)。
 どちらの部分も、`notify_url` (ntfy のトピックのアドレスは秘密なので、行き先のホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値 (名前だけ) は表示しません。
@@ -194,7 +189,7 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 - **Home の追加:** Settings → **Homes** にある、新しい Home 用の同じフォームです。スマホでは Home の並びの最後の **+** (画面上部の並びと、Settings のチップの最後。上部の並びは Home が 1 つだけのときも出ます)、
   PC では Home の並びの最後の **Add a Home** (左のレールと Settings の一覧。Home が 1 つも無いときの画面にもあります) です。どれも Settings をそのフォームで開きます。
   名前はあとから変えられません。ディレクトリ、やることリスト、セッションが名前で決まるためです。
-- **PR watch** と**定期の Claude Code の確認** (`pr_watch`、`canary`): Settings → **General** のスイッチです。変更はその場で保存されます。
+- **定期の Claude Code の確認** (`canary`): Settings → **General** のスイッチです。変更はその場で保存されます。
 - **public URL** (`public_url`): Settings → **General** の行の **Edit** で変えます。**Connect phone** の QR が指す先で、トークンはそこへ送られます。
   http(s) のアドレスだけを受け付け、PC への通知には新しいアドレスが出ます。
 - **起動プロファイル** (`launch_profiles`): Settings → **General** で、プロファイルの行の **Edit** からコマンドを変えます。

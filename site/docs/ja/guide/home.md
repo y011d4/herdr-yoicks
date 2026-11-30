@@ -97,7 +97,6 @@ orchestrator はブリッジが起こします。メッセージの文面は組�
   Enter を押し直しても動かなかったとき。入力欄は空にしてあるので、オーケストレーターはもう一度送れます。
 - `[yoicks] <worker>: no longer running` — 仕事を送ったワーカーが、ターンの途中でいなくなったとき (落ちたとき、ペインが閉じられたとき)。
 - `[yoicks] to-do done by the user: <text> (<worker>, <url>)` — あなたがやることリストの項目を済ませたとき (動いている間だけ)。
-- `[yoicks] PR merged: <url> (<worker>); its to-do item is removed`、`PR closed without merging: …`、`PR <url> can't be read …` — PR watch から。
 - `[yoicks] deferred question dismissed by the user, no answer will come: <question>` — 後回しにした質問を、あなたが取り下げたとき。
 - `[yoicks] restarted while you were working; check overview.` — ターンの途中で再起動したあと。
 
@@ -124,12 +123,13 @@ orchestrator は、あなたのためのやることリスト (`todo` ツール)
 - **あなたの `local.md`** で付け足せます。
 - 項目を済ませるのは Home で**あなた**が行います。
 
-### PR watch {#pr-watch}
+### PR のマージ {#pr-merges}
 
-- **有効か無効か:** `config.json` の `pr_watch` (どの Home にも効きます)。ファイルで、またはアプリの Settings のスイッチで変えます。既定は無効で、そのときは GitHub に何も送りません。
-- **組み込み:** やることリストの github.com の PR リンクを 1 分ごとに調べること、マージかクローズされた PR の項目を消すこと、上の起こすメッセージ。
-- **yoicks の外:** ブリッジの PATH にあってログインしている `gh`。PR の状態はそのログインで読みます。
-- **マージのあと:** 同梱の規則は、あなたの `local.md` がそのリポジトリでのデプロイを許しているときだけ、ワーカーに (書かれたチェックをして) デプロイさせます。許していなければ、orchestrator はマージを伝えるだけです。どちらの場合も、そのあとワーカーを片付けます。マージ後のデプロイは、いつもあなたの規則で、yoicks の規則ではありません。
+- **組み込み:** 新しいスケジュールの出発点になる **PR merges** テンプレートと、その確認が動かす `yoicks todo-prs`。
+  足すまでは、何も GitHub を見ません (`pr_watch` はもう読まれません)。
+- **あなた:** マージに気づかせたい Home ごとのそのスケジュールと、マージのあとに Home のすることを決めるその指示
+  ([スケジュール: PR のマージ](./schedules#pr-merges))。
+- **マージのあと:** デプロイは、いつもあなたの規則 (その指示か、Home の `local.md`) で、yoicks の規則ではありません。
 
 ## スマホと PC {#layout}
 

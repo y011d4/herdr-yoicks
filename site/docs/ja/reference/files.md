@@ -24,7 +24,7 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 ```
 
 設定のディレクトリは `herdr plugin config-dir y011d4.yoicks` で表示できます。
-[`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。PR watch、定期の確認、public URL、起動プロファイルは (**General** で) そこでも変えられ、Home の項目は **Homes** (その Home の **Label, account and environment**) で変えられます。どちらもこのファイルに書かれます。
+[`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。定期の確認、public URL、起動プロファイルは (**General** で) そこでも変えられ、Home の項目は **Homes** (その Home の **Label, account and environment**) で変えられます。どちらもこのファイルに書かれます。
 リンクしたプラグインは、代わりに[そのチェックアウト](#checkout)の `bin/yoicks` を動かします。
 
 ## Home のディレクトリ {#home-dirs}

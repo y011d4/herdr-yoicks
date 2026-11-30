@@ -16,6 +16,8 @@
 それぞれがいつ動くか、最後に何をしたかと、その場でオン・オフを切り替えるスイッチです。
 タップするとその編集画面が、**+ Add a schedule** で新しいものの編集画面が開きます。
 
+- **Start from** (新しいものだけ): 組み込みのテンプレートが、その Home 向けにフォームを埋めます。**Add** の前に変えられます。
+  **PR merges** ([下](#pr-merges)) があります。
 - **Name**: アプリとメッセージでの表示名です。
 - **When**: **At a time** (1 日 1 回の時刻) か **Every…** (何分ごと。**Only between two times** で時間帯を絞れます)。
   曜日 (7 つとも選べば毎日) と **Time zone** (空なら PC のもの) も決めます。時刻はブラウザーの言語によらず 24 時間表記で
@@ -83,7 +85,7 @@ Home を 1 つも設定していなければ、ブリッジの Home は `default
 
 ## 確認 {#checks}
 
-`command` は、ブリッジが動いているのと同じあなたのユーザーで走ります。`/bin/sh -c '<command>'` として、ホームディレクトリで、ブリッジの環境変数のまま、入力なしで動きます。
+`command` は、ブリッジが動いているのと同じあなたのユーザーで走ります。`/bin/sh -c '<command>'` として、ホームディレクトリで、ブリッジの環境変数のまま (加えて `YOICKS_BIN` に、ブリッジ自身の `yoicks` のバイナリ)、入力なしで動きます。
 コマンドは専用のプロセスグループで動きます。持ち時間は 30 秒で、過ぎるとそのグループごと止めます。コマンドが終わったときも同じで、裏で動かし続けたものも一緒に止まります。出力は最初の 64 KB を読みます。
 
 - **終了コード 0** が答えです。出力を 1 行ずつ読みます (空行と行末の空白は除きます)。何も出力しなければ、何も無いということです。
@@ -154,3 +156,36 @@ Clear のあとは、それより前のターンを覚えていません。
 - `user-review-requested:@me` はあなた個人への依頼です。`review-requested:@me` にすると、チームへの依頼も含みます。
 - `select(...)` は、リポジトリの外の人の PR を除きます (除かないと、PR を出すだけで誰でもあなたにレビューを頼め、書いた文を reviewer に読ませられます)。Home に渡すのはリンクだけで、PR を読むのは reviewer です。
 - そのリポジトリが PC のどこにあるかは、Home が決めます (`overview`、ローカルの rules)。ローカルの rules に場所を書いておくと確実です。
+
+### PR のマージ (GitHub) {#pr-merges}
+
+Home のやることリストには、あなたのマージを待つ PR が入っています (PR のリンクが付いた項目)。その Home の **Schedules** で
+**+ Add a schedule** を押し、**Start from → PR merges** を選んで **Add** します。1 分ごとに確認がそれらの PR を GitHub に問い合わせ、
+その後マージかクローズされたものが Home を起こします。Home は項目を done にし、rules が許すところではデプロイさせ、ワーカーを片付けます。
+テンプレートが埋めるのは次の内容です (`personal` という Home の場合)。**Add** の前に、どこでも変えられます。
+
+```json
+{
+  "id": "pr-merges",
+  "label": "PR merges",
+  "every": 1,
+  "command": "\"$YOICKS_BIN\" todo-prs personal",
+  "wake_on": "new_lines",
+  "prompt": "Each line is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+}
+```
+
+指示 (`prompt`) は英語ですが、Home はいつもどおりあなたの言葉で答えます。日本語に書き換えてもかまいません。
+
+- 確認は [`yoicks todo-prs <home>`](../reference/cli) で、ブリッジ自身のバイナリ (`$YOICKS_BIN`) として走ります。その Home の
+  やることリストを読み、もう open でない github.com の PR を 1 行ずつ出力します。`MERGED`、`CLOSED`、`UNREADABLE` (その PR が
+  無いか、あなたの `gh` のログインでは読めない) のどれかに、PR のリンク、項目の id とワーカーが続きます。全部を `gh` 経由の
+  GraphQL 1 回で問い合わせ (ログインごとに 1 時間 5000 ポイントのうち 1 ポイント)、何も変えません。
+- ブリッジの PATH に、ログイン済みの `gh` が必要です (PC で `gh auth status`)。`gh` の失敗 (ログアウト、ネットワーク無し) や、
+  リストが読めないときは確認の失敗になり、あなたに知らせます。
+- マージに気づかせたい Home ごとに 1 つずつ足します。テンプレートは、足した Home の名前を入れます。
+- 見るのはそのリストにある PR だけです。あなたが終わらせた項目や却下した項目は、もう見ません。マージされた PR の項目は、Home が
+  done にするまでリストに残ります。止まっている Home の分は、その Start まで待ちます。
+- 項目には PR のリンクが `url` として要ります。ローカルの rules に書いておくと確実です: 「マージする PR は、そのリンクを `url`、
+  開いたワーカーを `agent` にしてやることリストに入れる。PR のリンクは、それをマージする項目にだけ付ける。」
+- 足した時点ですでにマージされているものは、伝え済みとして扱われます (どの確認の最初の 1 回とも同じ)。それは Home に聞いてください。

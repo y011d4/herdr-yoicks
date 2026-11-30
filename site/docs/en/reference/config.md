@@ -83,7 +83,6 @@ with defaults, is:
   "port": 8390,
   "public_url": null,
   "notify_url": null,
-  "pr_watch": false,
   "orchestrators": [
     { "name": "default", "label": "", "repos": [], "schedules": [] }
   ],
@@ -137,12 +136,8 @@ with defaults, is:
   your tailnet, point the ntfy Android app at the same topic.
 - `canary` — `false` turns off `scripts/claude-canary.sh`, the periodic check of Claude Code for
   the Homes (see [Checking Claude Code](../development#checking-claude-code)).
-- `pr_watch` — `true` lets every orchestrator notice merged PRs by itself. Once a minute the
-  bridge asks your `gh` (its login, as on the PC) for the state of the github.com PR links on their
-  to-do lists, all in one GraphQL call. A merged or closed PR's item is removed and its orchestrator
-  is told (`[yoicks] PR merged: <url>`), so it can go on (a deploy its local rules allow, cleaning up
-  the worker). Needs `gh` on the bridge's PATH and logged in (`gh auth status`); when it fails, each
-  Home with a PR on its list is alerted once per error. Off by default: then nothing goes to GitHub.
+- `pr_watch` — no longer read: the bridge that watched GitHub for the to-do lists' PRs is gone (a file that still
+  has it says so once in the bridge's log). A Home's schedule does it now, from the [PR merges](../guide/schedules#pr-merges) template.
 
 For which behaviors are built in and which come from this file, an orchestrator's files or tools
 outside yoicks, see [Where each thing is decided](#where).
@@ -181,7 +176,7 @@ then `…start`. The app's restart is refused where it couldn't follow it or the
 old one): restart those at the PC.
 
 **In the app:** what `config.json` says shows in **Settings** (⚙), in two parts. **General** has what belongs to the bridge as a
-whole: the PR watch, the periodic check, the public URL, what the bridge listens on and the launch profiles. **Homes**
+whole: the periodic check, the public URL, what the bridge listens on and the launch profiles. **Homes**
 has each Home's own entry, on the Home that is on screen when Settings opens (another is picked with the chips at a phone's top, or the list at the left on a PC): its **Rules**, its **Schedules**
 and, under **Label, account and environment**, its entry itself (a stopped Home has all of them too).
 Neither part shows `notify_url` (an ntfy topic's address is a secret: only where it goes) nor the value of an `env`
@@ -205,8 +200,7 @@ Some of it can be changed there:
   row of Homes, which is there with a single Home too, and after the chips in Settings), **Add a Home** after the Homes on a PC (in the
   rail and in Settings' list, and on the screen shown when there is no Home at all). Each opens Settings on that form. Its name can't be changed
   afterwards: its directory, its to-do list and its session go by it.
-- **The PR watch** and **the periodic Claude Code check** (`pr_watch`, `canary`), as switches in Settings → **General**, each
-  saved at once.
+- **The periodic Claude Code check** (`canary`), as a switch in Settings → **General**, saved at once.
 - **The public URL** (`public_url`), in Settings → **General**: **Edit** under its row. It is where the **Connect phone** QR
   points, so the token goes to it: an http(s) address, and the notification on the PC says the new one.
 - **The launch profiles** (`launch_profiles`), in Settings → **General**: **Edit** under a profile's row changes its command, one
