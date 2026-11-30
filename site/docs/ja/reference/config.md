@@ -12,7 +12,7 @@ yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 | **組み込み** | [`yoicks` のバイナリ](./files#herdr-dir)と、それに同梱の orchestrator の規則 ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) | 誰も編集しません。yoicks の更新で変わります |
 | **`config.json`** | プラグインの設定 ([場所](./files#herdr-dir)) | あなた |
 | **`env.json`** | Home の[環境変数](#env-json)。`config.json` の隣にあります | あなた、またはアプリ |
-| **orchestrator のファイル** | [そのディレクトリ](./files#orchestrator-dirs) | `CLAUDE.md`、`rules.md`、`.claude/settings.json` は yoicks が書き直します。`local.md` と `.claude/settings.local.json` はあなたのものです |
+| **orchestrator のファイル** | [そのディレクトリ](./files#home-dirs) | `CLAUDE.md`、`rules.md`、`.claude/settings.json` は yoicks が書き直します。`local.md` と `.claude/settings.local.json` はあなたのものです |
 | **Claude Code の設定** | [アカウントのもの](./files#claude-accounts)、[リポジトリのもの](./files#repositories)、orchestrator のもの | yoicks が書くのは orchestrator の `.claude/settings.json` だけです |
 | **yoicks の外** | herdr、git、direnv、`gh`、systemd、GitHub、ネットワークの経路 | あなたが、それぞれの道具で |
 
@@ -23,8 +23,8 @@ yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 | どの Home があるか、その名前、表示名、並び順 | `config.json` | `orchestrators[].name`、`.label` (無ければ `default` が 1 つ)。ファイルで、またはアプリで (Settings (⚙) → **Homes** で、その Home。追加は **+** か **Add a Home**) |
 | それぞれが動く Claude アカウント | `env.json` | `<名前>.CLAUDE_CONFIG_DIR` ([`env.json`](#env-json)。それ以前の書き方では `config.json` の `orchestrators[].env`)。無ければ既定のアカウント (そのディレクトリの上に direnv の `.envrc` があっても変わりません) |
 | orchestrator が動かすプログラム | 組み込み | `launch_profiles` に関係なく、いつもブリッジ自身の子プロセスとしての `claude -p` ([Home](../guide/home)) |
-| 仕事の渡し方、ワーカーの追い方、報告、片付け | 組み込み | その [`rules.md`](./files#orchestrator-dirs) |
-| どのリポジトリを受け持つか、答える言語、いつデプロイしてよいか… | あなた | その [`local.md`](./files#orchestrator-dirs)。エディターで、またはアプリから (Settings → **Homes** → **Rules**) |
+| 仕事の渡し方、ワーカーの追い方、報告、片付け | 組み込み | その [`rules.md`](./files#home-dirs) |
+| どのリポジトリを受け持つか、答える言語、いつデプロイしてよいか… | あなた | その [`local.md`](./files#home-dirs)。エディターで、またはアプリから (Settings → **Homes** → **Rules**) |
 | orchestrator が実行できるもの | 組み込み | ブリッジが渡すコマンドライン。AskUserQuestion と yoicks のツールだけで、シェルはありません。ディレクトリの設定で足すことはできません |
 | 自分のアカウントのエージェントだけを見て動かすこと | 組み込み | 無効にはできません ([何に触れられるか](../guide/orchestrators#what-it-can-reach)) |
 
@@ -48,7 +48,7 @@ yoicks のふるまいは、それぞれ [5 つの出どころ](#sources)のど�
 |---|---|---|
 | 起動すること | あなた (Home で) | **Start**。セッションを再開します。ブリッジの再起動では、動いていたものを再開します |
 | サブスクリプションだけで動くこと (API キーの課金を断る)、落ちたあとの再起動、ブリッジと一緒に止まること | 組み込み | [Home](../guide/home) |
-| モデル | あなた (Home で) | 選んだものは[状態のディレクトリ](./files#state-dir)に残り、起動のたびに渡します |
+| モデル | あなた (Home で) | 選んだものは[その Home のディレクトリ](./files#home-dirs)に残り、起動のたびに渡します |
 | Compact、Clear、Stop | あなた (Home で) | その **⋮** |
 | 動いている間に変わった `local.md` を読ませる | あなた (Home で) | その **⋮** → **Reload rules**、または Settings → **Homes** → **Rules** → **Reload now** (同じセッション)。押さなければ次の起動で |
 | 質問を後回しにすること、あとで答えること、取り下げること | あなた (Home で)。知らせが来たとき、質問が出てから 1 分以上たっていれば、ブリッジも後回しにします | [質問](../guide/home#questions)。後回しになった質問を orchestrator がどう扱うかは、同梱の規則にあります |
@@ -186,7 +186,7 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 
 - **Home** (Settings → **Homes** で、その Home の **Label, account and environment** の下): 表示名、Claude アカウントのディレクトリ (`CLAUDE_CONFIG_DIR`)、Codex ホーム (`CODEX_HOME`)、**Repositories** (`repos`。1 行に 1 ディレクトリ)、
   Home の並びの中での位置 (**Move earlier**、**Move later**)、取り外し
-  (**Take out of config…**。止まっているときだけです。ディレクトリとその `local.md`、やることリスト、セッションはディスクに残り、同じ名前で追加すれば戻ります)。
+  (**Take out of config…**。止まっているときだけです。[その Home のディレクトリ](./files#home-dirs)が `local.md`、やることリスト、セッションごと `removed/` に移ります。そこで消すか、同じ名前で追加し直す前に戻します)。
 - **Home のほかの `env`:** 同じフォームに、名前だけが並びます。**Replace** で新しい値にし、**Take out** で取り除き、**Add a variable** で追加します。
   値は入力している間もパスワードのように伏せられます (横の目のボタンで表示できます)。ブリッジは値を送り返さないので、保存したあとはアプリで表示できず、取り除いたものをアプリから戻すこともできません
   (PC にある `env.json` のバックアップには残っています)。Home の Start が断る変数 (`ANTHROPIC_*` など、`HOME`) は、ここでも設定できません。

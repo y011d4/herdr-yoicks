@@ -27,25 +27,49 @@ herdr's plugin commands the state dir is `$HERDR_PLUGIN_STATE_DIR` and the confi
 [`config.json`](./config): Settings in the app says which keys wait for it, and can restart it. The PR
 watch, the periodic check, the public URL and the launch profiles can be changed there too (**General**), and a Home's entry (**Homes**, on that Home: **Label, account and environment**), which writes this file. A linked plugin runs [its checkout's](#checkout) `bin/yoicks` instead.
 
-## The orchestrators' directories {#orchestrator-dirs}
+## The Homes' directories {#home-dirs}
 
 ```text
-~/.local/share/herdr-yoicks/orchestrators/
-└── <name>/                      one per Home (none set: default)
-    ├── CLAUDE.md                yoicks, rewritten: entry point
-    ├── rules.md                 yoicks, rewritten: bundled rules
-    ├── local.md                 you: your rules for this Home
-    └── .claude/
-        ├── settings.json        yoicks, rewritten: agent view off
-        └── settings.local.json  you: your Claude Code settings
+~/.local/share/herdr-yoicks/
+├── homes/
+│   └── <name>/                  one per Home (none set: default)
+│       ├── state/               yoicks: not for editing
+│       │   ├── session.json     its session, model, usage
+│       │   ├── mcp.json         its MCP config
+│       │   ├── todos.json       its to-dos
+│       │   └── schedules.json   its schedules' last runs
+│       ├── backups/local.md/    yoicks: local.md before a save
+│       └── orchestrator/        the orchestrator's directory
+│           ├── CLAUDE.md        yoicks, rewritten: entry point
+│           ├── rules.md         yoicks, rewritten: bundled rules
+│           ├── local.md         you: your rules for this Home
+│           └── .claude/
+│               ├── settings.json        yoicks, rewritten: agent view off
+│               └── settings.local.json  you: your Claude Code settings
+└── removed/                     yoicks: the Homes taken out
+    └── <name>-<time>/           one Home's directory, as it was
 ```
+
+What yoicks keeps of a Home is in its directory (0700); only its entry in [`config.json`](#herdr-dir) and its env in
+`env.json` are elsewhere. Taking a Home out (Settings → **Homes**, **Take out of config…**) moves its directory to
+`removed/`, its to-dos, session and rules with it: delete it there to be rid of them, or move it back into `homes/`
+and add the Home again under the same name to have them back. A Home added under a name whose directory isn't there
+starts afresh.
 
 `CLAUDE.md` imports `rules.md` (the bundled rules), then `local.md`. `.claude/settings.json` only turns
 Claude Code's agent view off (no background sessions); it holds no permissions, since the bridge gives the
 orchestrator its tools on its command line (an older yoicks's allowlist there is replaced). yoicks creates
 `local.md` once, with only a comment in it, and never writes it again on its own: **Rules** in Settings (⚙) → **Homes**, on that Home, edits it
 from the app, when you save there ([Editing `local.md` from the Home](../guide/orchestrators#rules)). Each orchestrator
-runs in its directory.
+runs in its `orchestrator/` directory; Claude Code keeps its conversation in the [account's](#claude-accounts)
+`projects/`, as for any directory.
+
+An older yoicks kept these in `~/.local/share/herdr-yoicks/orchestrators/<name>/` and in the [state
+directory](#state-dir) (`headless/`, `todos/`, `schedules/`, `backups/local-<name>.md/`). The bridge moves them into
+each Home's directory at its first start, after copying them, as they were, to `backups/pre-homes-<time>/` in the state
+directory; delete that copy once the Homes work. What no Home of `config.json` has stays where it was, named in the
+bridge's log. The conversation stays in the project directory of the orchestrator's old directory, where Claude Code
+finds it and goes on with it.
 
 ## The plugin's state {#state-dir}
 
@@ -56,12 +80,9 @@ runs in its directory.
 ├── bridge.pid, bridge-run.pid  yoicks: the bridge's process ids
 ├── pane-profiles.json          yoicks: agents' launch profiles
 ├── agent-purposes.json         yoicks: the workers' purpose lines
-├── todos/<name>.json           yoicks: a Home's to-dos
-├── headless/<name>.json        yoicks: session, model, usage
-├── headless/<name>.mcp.json    yoicks: its MCP config
-├── backups/local-<name>.md/    yoicks: local.md before a save
 ├── backups/config.json/        yoicks: config.json before a save
 ├── backups/env.json/           yoicks: env.json before a save
+├── backups/pre-homes-<time>/   yoicks: what it moved into the Homes
 └── canary.json                 claude-canary.sh: the last check
 ```
 

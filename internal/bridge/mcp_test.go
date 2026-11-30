@@ -101,7 +101,7 @@ func TestMCPListener(t *testing.T) {
 		}
 	}
 	// the child's mcp.json: 0600, the bridge's server and that child's bearer
-	path := headlessPath(b.srv.cfg.StateDir, "h1", ".mcp.json")
+	path := hlFile(b.srv.cfg.StateDir, "h1", "mcp.json")
 	if st, err := os.Stat(path); err != nil || st.Mode().Perm() != 0o600 {
 		t.Fatalf("%s: %v %v", path, st, err)
 	}
@@ -321,7 +321,7 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	b.waitStatus(t, "done")
 
 	// it survives a bridge's restart (its session does)
-	if saved := newHeadlessRunner(OrchestratorDef{Name: b.name}, stateDir, ""); len(saved.deferred) != 1 || saved.deferred[0].ID != p.ID {
+	if saved := newHeadlessRunner(homeDef(OrchestratorDef{Name: b.name}, stateDir), stateDir, ""); len(saved.deferred) != 1 || saved.deferred[0].ID != p.ID {
 		t.Errorf("saved %+v", saved.deferred)
 	}
 
@@ -333,7 +333,7 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	if got := deferredIDs(b.view(t)); !slices.Equal(got, []string{p.ID}) {
 		t.Errorf("deferred %v, want it kept", got)
 	}
-	if saved := newHeadlessRunner(OrchestratorDef{Name: b.name}, stateDir, ""); len(saved.deferred) != 1 {
+	if saved := newHeadlessRunner(homeDef(OrchestratorDef{Name: b.name}, stateDir), stateDir, ""); len(saved.deferred) != 1 {
 		t.Errorf("saved %+v, want it kept until its answer is written", saved.deferred)
 	}
 	b.post(t, "answer", `{"id":"`+open.ID+`","answers":{"Which fruit?":"apple"}}`)
@@ -949,7 +949,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 		// the watch, cancelled, notes the delivered task's working as its wait ends, after
 		// Shutdown has saved the status from before the send: b2 reads that last save
 		waitUntil(t, 10*time.Second, "the watch saved at working", func() bool {
-			saved, _ := os.ReadFile(headlessPath(state, "h1", ".json"))
+			saved, _ := os.ReadFile(hlFile(state, "h1", "session.json"))
 			var st struct{ Watches []hlWatch }
 			json.Unmarshal(saved, &st)
 			return len(st.Watches) == 1 && st.Watches[0].Pane == "w1p" && st.Watches[0].Status == "working"
@@ -1157,13 +1157,13 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 		b.queued(t)
 		b.srv.shutdownHeadless()
 		b.clock.Advance(wakeCoalesce + time.Second) // its timer finds no child
-		if saved, _ := os.ReadFile(headlessPath(state, "h1", ".json")); !strings.Contains(string(saved), `"wakes":["[yoicks] w1: working → done"]`) {
+		if saved, _ := os.ReadFile(hlFile(state, "h1", "session.json")); !strings.Contains(string(saved), `"wakes":["[yoicks] w1: working → done"]`) {
 			t.Fatalf("saved %s", saved)
 		}
 		b2 := startHeadless(t, state, nil, nil)
 		b2.srv.startHeadless()
 		b2.waitWakes(t, "[yoicks] w1: working → done")
-		if saved, _ := os.ReadFile(headlessPath(state, "h1", ".json")); strings.Contains(string(saved), "wakes") {
+		if saved, _ := os.ReadFile(hlFile(state, "h1", "session.json")); strings.Contains(string(saved), "wakes") {
 			t.Errorf("still saved after the write: %s", saved)
 		}
 	})
@@ -1174,9 +1174,9 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 func TestHeadlessSavedWatchesOutliveARefusedStart(t *testing.T) {
 	fakeClaudeEnv(t)
 	state := t.TempDir()
-	os.MkdirAll(filepath.Join(state, "headless"), 0o700)
+	os.MkdirAll(filepath.Dir(hlFile(state, "h1", "session.json")), 0o700)
 	saved := `{"sessionId":"` + newUUID() + `","wanted":true,"watches":[{"pane":"w1p","name":"w1","cwd":"","status":"working","seq":7,"startup":false}]}`
-	os.WriteFile(headlessPath(state, "h1", ".json"), []byte(saved), 0o600)
+	os.WriteFile(hlFile(state, "h1", "session.json"), []byte(saved), 0o600)
 	t.Setenv("FAKECLAUDE_AUTH", "api_key")
 	b := startHeadless(t, state, nil, nil)
 	if status, _ := b.post(t, "start", ""); status != 409 {
@@ -1186,7 +1186,7 @@ func TestHeadlessSavedWatchesOutliveARefusedStart(t *testing.T) {
 	h0.mu.Lock()
 	h0.persist()
 	h0.mu.Unlock()
-	if got, _ := os.ReadFile(headlessPath(state, "h1", ".json")); !strings.Contains(string(got), `"pane":"w1p"`) {
+	if got, _ := os.ReadFile(hlFile(state, "h1", "session.json")); !strings.Contains(string(got), `"pane":"w1p"`) {
 		t.Fatalf("lost: %s", got)
 	}
 	t.Setenv("FAKECLAUDE_AUTH", "claude.ai/max")
@@ -1195,7 +1195,7 @@ func TestHeadlessSavedWatchesOutliveARefusedStart(t *testing.T) {
 	b2.start(t)
 	h := b2.srv.headless["h1"]
 	waitUntil(t, 5*time.Second, "re-armed", func() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.watches["w1p"] != nil && len(h.saved) == 0 })
-	if got, _ := os.ReadFile(headlessPath(state, "h1", ".json")); !strings.Contains(string(got), `"pane":"w1p"`) {
+	if got, _ := os.ReadFile(hlFile(state, "h1", "session.json")); !strings.Contains(string(got), `"pane":"w1p"`) {
 		t.Errorf("not saved once running: %s", got)
 	}
 }
@@ -1215,7 +1215,7 @@ func TestHeadlessClearForgetsWorkers(t *testing.T) {
 	b.waitStatus(t, "idle")
 	b.prompt(t)
 	b.queued(t) // not written yet
-	saved, _ := os.ReadFile(headlessPath(state, "h1", ".json"))
+	saved, _ := os.ReadFile(hlFile(state, "h1", "session.json"))
 	if !strings.Contains(string(saved), `"wakes":["[yoicks] w1: working → done"]`) || !strings.Contains(string(saved), `"status":"done"`) {
 		t.Fatalf("the wake-up and the watch at its end, saved together: %s", saved)
 	}
@@ -1226,7 +1226,7 @@ func TestHeadlessClearForgetsWorkers(t *testing.T) {
 	if status, body := b.post(t, "clear", ""); status != 409 {
 		t.Fatalf("clear: %d %s", status, body)
 	}
-	saved, _ = os.ReadFile(headlessPath(state, "h1", ".json"))
+	saved, _ = os.ReadFile(hlFile(state, "h1", "session.json"))
 	if !strings.Contains(string(saved), `"sessionId":""`) || strings.Contains(string(saved), "wakes") || strings.Contains(string(saved), "w1p") {
 		t.Fatalf("after the refused clear: %s", saved)
 	}
@@ -1494,7 +1494,7 @@ func TestHeadlessRearmedWatchLeavesNoSavedCopy(t *testing.T) {
 	h.mu.Lock()
 	h.persist() // any later save, a bridge stop's say
 	h.mu.Unlock()
-	got, _ := os.ReadFile(headlessPath(state, "h1", ".json"))
+	got, _ := os.ReadFile(hlFile(state, "h1", "session.json"))
 	if !strings.Contains(string(got), "w1: working → done") || strings.Count(string(got), `"pane":"w1p"`) != 1 || strings.Contains(string(got), `"status":"working"`) {
 		t.Errorf("saved: %s", got)
 	}

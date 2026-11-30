@@ -30,19 +30,19 @@ func TestConfig(t *testing.T) {
 	}
 
 	t.Run("parseOrchestrators", func(t *testing.T) {
-		t.Run("manages each entry in <data>/orchestrators/<name>, with its env (~ expanded)", func(t *testing.T) {
+		t.Run("gives each entry its Home, <data>/homes/<name> (its cwd in it), and its env (~ expanded)", func(t *testing.T) {
 			eq(t, parseOrchestrators(fromJSON(t, `[
 				{"name": "personal", "label": "Personal"},
 				{"name": "work", "label": " Work ", "env": {"CLAUDE_CONFIG_DIR": "~/.config/claude/work", "OTHER": "/x"}}
 			]`), home, data), []OrchestratorDef{
-				{Name: "personal", Label: "Personal", Dir: data + "/orchestrators/personal", Env: map[string]string{}},
-				{Name: "work", Label: "Work", Dir: data + "/orchestrators/work", Env: map[string]string{"CLAUDE_CONFIG_DIR": "/home/u/.config/claude/work", "OTHER": "/x"}},
+				{Name: "personal", Label: "Personal", Home: data + "/homes/personal", Dir: data + "/homes/personal/orchestrator", Env: map[string]string{}},
+				{Name: "work", Label: "Work", Home: data + "/homes/work", Dir: data + "/homes/work/orchestrator", Env: map[string]string{"CLAUDE_CONFIG_DIR": "/home/u/.config/claude/work", "OTHER": "/x"}},
 			})
 		})
 
 		t.Run("labels an entry by its name, and keeps only string env vars with plain names", func(t *testing.T) {
 			eq(t, parseOrchestrators(fromJSON(t, `[{"name": "w", "env": {"BAD-NAME": "x", "N": 1, "OK": "y"}}]`), home, data),
-				[]OrchestratorDef{{Name: "w", Label: "w", Dir: data + "/orchestrators/w", Env: map[string]string{"OK": "y"}}})
+				[]OrchestratorDef{{Name: "w", Label: "w", Home: data + "/homes/w", Dir: data + "/homes/w/orchestrator", Env: map[string]string{"OK": "y"}}})
 		})
 
 		t.Run(`"mode" is no longer read: every entry runs headless, one other than "headless" told once in the log`, func(t *testing.T) {
@@ -55,9 +55,9 @@ func TestConfig(t *testing.T) {
 			defer func() { modeMu.Lock(); modeTold = told; modeMu.Unlock() }()
 			eq(t, parseOrchestrators(fromJSON(t, `[{"name": "h", "mode": "headless"}, {"name": "t", "mode": "tui"}, {"name": "n"}]`), home, data),
 				[]OrchestratorDef{
-					{Name: "h", Label: "h", Dir: data + "/orchestrators/h", Env: map[string]string{}},
-					{Name: "t", Label: "t", Dir: data + "/orchestrators/t", Env: map[string]string{}},
-					{Name: "n", Label: "n", Dir: data + "/orchestrators/n", Env: map[string]string{}},
+					{Name: "h", Label: "h", Home: data + "/homes/h", Dir: data + "/homes/h/orchestrator", Env: map[string]string{}},
+					{Name: "t", Label: "t", Home: data + "/homes/t", Dir: data + "/homes/t/orchestrator", Env: map[string]string{}},
+					{Name: "n", Label: "n", Home: data + "/homes/n", Dir: data + "/homes/n/orchestrator", Env: map[string]string{}},
 				})
 			told1 := `[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Home does` + "\n"
 			eq(t, logged.String(), told1)
@@ -77,7 +77,7 @@ func TestConfig(t *testing.T) {
 		})
 
 		t.Run("with nothing configured or left over, is one orchestrator named default", func(t *testing.T) {
-			def := []OrchestratorDef{{Name: "default", Label: "", Dir: data + "/orchestrators/default", Env: map[string]string{}}}
+			def := []OrchestratorDef{{Name: "default", Label: "", Home: data + "/homes/default", Dir: data + "/homes/default/orchestrator", Env: map[string]string{}}}
 			eq(t, parseOrchestrators(nil, home, data), def)
 			eq(t, parseOrchestrators(fromJSON(t, `[{"name": "bad/name"}]`), home, data), def)
 		})

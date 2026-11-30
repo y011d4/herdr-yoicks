@@ -308,7 +308,7 @@ describe('a Home\'s settings', () => {
     assert.ok(button('home-remove').disabled && button('home-remove').textContent === 'Stop it to take it out');
     await open('work');
     await act1('home-remove');
-    assert.match(document.body.textContent!, /Take work out of config\.json\?Its directory with its rules \(local\.md\), its to-do list and its session stay on disk/);
+    assert.match(document.body.textContent!, /Take work out of config\.json\?Its directory, with its rules \(local\.md\), its to-do list and its session, moves to removed\//);
     await fire(() => document.querySelector<HTMLElement>('#cf-cancel')!.click());
     assert.equal(patches().length, 0, 'cancelled: nothing sent');
     await act1('home-remove');

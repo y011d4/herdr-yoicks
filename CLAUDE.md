@@ -48,6 +48,17 @@ All in `internal/bridge/` (one package):
   carries the old agent's over (`withCodexHome`). A pane's account stays its `CLAUDE_CONFIG_DIR`'s, whatever agent
   runs in it. Checked live on Codex 0.160/0.172: a missing `CODEX_HOME` dir is an error (never a fall back to
   `~/.codex`), Codex's app-server daemon and herdr's hooks (`herdr integration install codex`) are per Codex home.
+- `homes.go` — a Home's own dir, `<data>/homes/<name>/` (`OrchestratorDef.Home`, 0700): `state/` (`session.json`,
+  `mcp.json`, `todos.json`, `schedules.json`, 0600; `stateFile`), `backups/local.md/` and `orchestrator/`, its orchestrator's
+  cwd (`Dir`); its config.json entry and its env.json env are where they were. Its writes make only a dir under one that is
+  there (`writeHomeFile`), so a Home taken out (`removeHome`: its dir moved to `<data>/removed/<name>-<time>/` by
+  `PATCH /api/config`, once stopped) isn't made again before the restart, and a Start of it is 409 `gone`. `prepareHomes`
+  (Serve, before anything reads them) makes each configured Home's dir and moves in, file by file and never over one there,
+  what a bridge from before the Home dirs kept elsewhere (`<data>/orchestrators/<name>`, `<state>/{headless,todos,schedules}/<name>.json`,
+  `<state>/backups/local-<name>.md/`), each first copied to `<state>/backups/pre-homes-<time>/`; the old MCP config goes; what
+  no configured Home has stays, logged (another bridge on the same data dir: a dev run). The orchestrator's Claude Code project
+  dir stays under its old cwd's slug: `--resume` goes on in it (`hasTranscript`). An orphan of such a bridge carries the old
+  MCP config path, also taken as the marker (`legacyMCPConfig`)
 - `auth.go` / `notify.go` / `config.go` — token, agent-status fanout + optional ntfy, config
   (config also parses `launch_profiles`, merged over built-in defaults)
 - `configview.go` — config.json for the app's Settings. `GET /api/config` (`configView`): the file's values (not the
@@ -110,7 +121,7 @@ All in `internal/bridge/` (one package):
   `sched.mu` across a runner call, finds it either queued, `hasWake`, or marked; neither: a Stop or Clear dropped it,
   run again; a schedule turned off takes its own back, `dropWake`). A stopped Home is never started: an `at` waits
   for its Start (12 h, the latest day only), an `every` skips (one whose window closed meanwhile waits for it to open);
-  6 wake-ups an hour per Home on their own (Run now isn't held); past 20 new lines, the rest come at the next run. Records in `<state>/schedules/<home>.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
+  6 wake-ups an hour per Home on their own (Run now isn't held); past 20 new lines, the rest come at the next run. Records in its Home's `state/schedules.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
   `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {home, list}}`
   (`SchedulesEdit.apply`: by id, keys it doesn't know kept; the PC is told which got a new command), and
   `POST /api/orchestrators/:name/schedules/:id/run`, Run now (while the Home runs; it answers with the result). The app's
@@ -143,7 +154,7 @@ All in `internal/bridge/` (one package):
   menu; `sw.ts` passes `/crit/` through. Tests run the test binary as a fake crit (`crit_test.go`'s `init`).
 - `savefile.go` / `rules.go` — the files the web UI edits. `savefile.go` is the save every one of them goes through
   (`saveText`): the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
-  SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (0600, named
+  SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (a Home's local.md: `<Home>/backups/local.md/`; 0600, named
   by the time and its own rev, the newest 20), the file itself 0600 after it, whatever it was (a Home's env is in
   env.json; `tightenConfig` also makes a looser config.json or env.json 0600 at the bridge's start and each minute, logged). The new text is written and synced to a temporary file
   first, then the file is looked at, backed up and renamed over, so only that one small write stands between the look and
@@ -230,7 +241,7 @@ All in `internal/bridge/` (one package):
   `HomeEditor` (uncontrolled inputs: label, the two directories; a
   new one's name, which then stays; Move earlier/later, which save the fields too; its env's other variables by name,
   each with Replace and Take out, and Add a variable, saved at once with the fields as typed, the value's field gone
-  with the save; Take out of config… after a confirm, off while it runs or is the only one), under Settings' banner, since the bridge reads its Homes at its start. Its saves
+  with the save; Take out of config… after a confirm, off while it runs or is the only one: its dir goes to `removed/`), under Settings' banner, since the bridge reads its Homes at its start. Its saves
   go over the file its fields were filled from (`base`), not the latest read, so a file read in under it meanwhile is a
   conflict; after each the fields are filled again from the file as read (not read yet, it says so: a Home just added
   isn't "gone"). Escape is the top sheet's own: Settings', a Rules or Schedules sheet's over it (`sheet.ts`'s
@@ -315,8 +326,8 @@ All in `internal/bridge/` (one package):
   right before `${…}` in a template string (`self-end${x}`): leave a space. With no preflight, `border-dashed`
   dashes every side at the browser's default width: dash one edge with `[--tw-border-style:dashed]`
 - **Orchestrator homes**: config `orchestrators: [{name,label}]` and each one's env in `env.json`, each in its own dir:
-  `orchestrator.go` writes `<data>/orchestrators/<name>/` (data = `$XDG_DATA_HOME` or
-  `~/.local/share`, + `herdr-yoicks`: `dataDir`) at bridge start and before each start: CLAUDE.md
+  `orchestrator.go` writes its orchestrator's cwd, `<data>/homes/<name>/orchestrator/` (data = `$XDG_DATA_HOME` or
+  `~/.local/share`, + `herdr-yoicks`: `dataDir`; the Home's dir: `homes.go`) at bridge start and before each start: CLAUDE.md
   (imports rules.md, then the user's local.md, which is created once and never overwritten),
   and rules.md (the bundled `orchestrator/rules.md`); a `.claude/settings.json` the TUI orchestrators had there (their
   yoicks allowlist) is removed. Each runs as the bridge's own child (**Headless orchestrators**, below), with the entry's
@@ -399,7 +410,7 @@ All in `internal/bridge/` (one package):
   usage, warnings (unknown events, unreadable lines, the init check). Its state's `paneId` is
   `hl:<name>` while the child runs; the pane/agent routes and `watch_pane` refuse `hl:` (404 /
   nothing read), only the transcript route serves it (`resolvePaneTranscript`'s head). Saved in
-  `<state>/headless/<name>.json` (`{sessionId, wanted, watches, completionSeq, model, usage}`: the count goes on across restarts, a phone's seen-done is keyed on it; the usage, since Claude Code sends a `rate_limit_event` only once a figure changes or at a child's first answer, is shown again from the start, Clear keeping its limits, a limit dropped from the view once past its `resetsAt`). Its
+  its Home's `state/session.json` (`{sessionId, wanted, watches, completionSeq, model, usage}`: the count goes on across restarts, a phone's seen-done is keyed on it; the usage, since Claude Code sends a `rate_limit_event` only once a figure changes or at a child's first answer, is shown again from the start, Clear keeping its limits, a limit dropped from the view once past its `resetsAt`). Its
   model: each child gets an `initialize` control request at its start, whose answer lists Claude Code's `/model`
   choices (state `headless.models`; the answer also has the account's email: only `models` is read); `POST …/model`
   switches a running child in place with `set_model` (refused mid-turn; Claude Code applies it from the next turn),
@@ -414,7 +425,7 @@ All in `internal/bridge/` (one package):
   `post_tokens` lacks the system prompt; a local command's result is no completion; the chat shows `[yoicks] compacted`),
   and each start passes the saved choice as `--model` (the list's `default` entry is left out: the Home offers the
   models themselves, the default's as its id when no other entry offers it). Without one, `--resume` keeps the model the session last ran on (2.1.322), not the settings' default, so the model in effect (`headless.activeModel`) comes from Claude Code: a
-  `get_settings` request at each start (`applied.model`), `set_model`'s answer and each turn's init. Its limits are also read from a `get_usage` request (`skip_behaviors`) at each start and each turn's end: 5h, 7d and `rate_limits.model_scoped`, the per-model weekly ones (Fable's), as state `usage.scoped` (the stream's `seven_day_overage_included` window is only in answers from that model, 2.1.322; an answer without `model_scoped`, from its cache, changes nothing). `<state>/headless/<name>.mcp.json` (only the
+  `get_settings` request at each start (`applied.model`), `set_model`'s answer and each turn's init. Its limits are also read from a `get_usage` request (`skip_behaviors`) at each start and each turn's end: 5h, 7d and `rate_limits.model_scoped`, the per-model weekly ones (Fable's), as state `usage.scoped` (the stream's `seven_day_overage_included` window is only in answers from that model, 2.1.322; an answer without `model_scoped`, from its cache, changes nothing). its Home's `state/mcp.json` (only the
   bridge writes it, `--mcp-config` in the argv) is the marker that tells its own orphan from a user's
   `claude --resume`. Warnings also go out once per session and kind as WS `orchestrator_alert`, ntfy
   and herdr's `notification.show`; its working→done and →blocked go out as an agent's do, as
@@ -429,7 +440,7 @@ All in `internal/bridge/` (one package):
   also take a `purpose`: one line in the user's language, `purpose.go`, by pane id in `<state>/agent-purposes.json`, sent as
   state `purposes`, dropped once its pane has no agent, after it was seen with one or a minute on; the CLI has none, as it can't reach the
   bridge), and `todo`, its Home's to-do list for the user
-  (`todo.go`: one list per orchestrator in `<state>/todos/<name>.json`, kept across Stop, Clear and restarts; an item
+  (`todo.go`: one list per orchestrator in its Home's `state/todos.json`, kept across Stop, Clear and restarts; an item
   `{id, text, agent, url (http(s) only), due, createdAt}`, sent as state `orchestrators[].todos`; the user ticks one off with
   `DELETE /api/orchestrators/:name/todos/:id`, which wakes a running Home with `[yoicks] to-do done by the user: <text> (<agent>,
   <url>)`, or dismisses it (`?dismiss=1`: undone, not needed; `[yoicks] to-do dismissed by the user: …`, after which rules.md has it
@@ -495,7 +506,7 @@ pnpm install --frozen-lockfile --filter herdr-yoicks && pnpm run build:web   # t
 pnpm test                     # web tests (Vitest; Node per package.json engines, pnpm per its packageManager)
 go test ./...                 # bridge + CLI (CI: go test -race ./...); no web build needed
 go build -o bin/yoicks ./cmd/yoicks   # after build:web: without it, the bridge refuses to start
-HERDR_PLUGIN_STATE_DIR=$(mktemp -d) HERDR_YOICKS_PORT=8392 ./bin/yoicks run   # dev run
+S=$(mktemp -d) && HERDR_PLUGIN_STATE_DIR=$S XDG_DATA_HOME=$S HERDR_YOICKS_PORT=8392 ./bin/yoicks run   # dev run (its own Homes)
 pnpm install --filter herdr-yoicks-docs && pnpm --dir site run build   # the Pages site → site/dist (links checked); pnpm --dir site run dev: the docs, hot reload
 ```
 
@@ -504,7 +515,7 @@ build; React's StrictMode runs each effect twice there, so an opened pane reads 
 dev bridge:
 
 ```bash
-STATE=$(mktemp -d)   # the bridge's state (token, bridge.log) and data (orchestrator dirs)
+STATE=$(mktemp -d)   # the bridge's state (token, bridge.log) and data (the Homes' dirs)
 HERDR_PLUGIN_STATE_DIR=$STATE XDG_DATA_HOME=$STATE HERDR_YOICKS_PORT=8392 ./bin/yoicks start   # stop: the same, with stop
 echo "http://localhost:5174/?token=$(cat "$STATE/token")"   # the URL to open (this throwaway bridge's token only)
 YOICKS_DEV_BRIDGE=http://127.0.0.1:8392 pnpm run dev         # /api and /ws proxied to that bridge

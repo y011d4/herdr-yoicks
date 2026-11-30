@@ -54,6 +54,8 @@ func Serve(web fs.FS, rules string) error {
 	cfg := loadConfig()
 	tightenConfig(cfg.File)
 
+	// each Home's dir, with what a bridge from before them kept elsewhere moved in, before anything reads it
+	prepareHomes(cfg.Orchestrators, dataDir(osHomedir()), cfg.StateDir, time.Now())
 	// the orchestrators' dirs exist from the start, so their local.md can be
 	// edited before the first start (each start writes them again)
 	for _, def := range cfg.Orchestrators {

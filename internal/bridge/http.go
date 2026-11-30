@@ -142,15 +142,15 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		prErr:    map[string]string{},
 		crits:    newCritReviews(),
 	}
-	var names []string
+	todos, records := map[string]string{}, map[string]string{} // each Home's files, in its dir (homes.go)
 	for _, d := range cfg.Orchestrators {
-		names = append(names, d.Name)
+		todos[d.Name], records[d.Name] = d.stateFile("todos.json"), d.stateFile("schedules.json")
 	}
-	s.todos = newTodoStore(cfg.StateDir, names)
+	s.todos = newTodoStore(todos)
 	s.todos.onChange = s.broadcastState
 	s.purposes = newPurposeStore(path.Join(cfg.StateDir, "agent-purposes.json"))
 	s.purposes.onChange = s.broadcastState
-	s.sched = newScheduler(cfg.StateDir, names)
+	s.sched = newScheduler(records)
 	for _, d := range cfg.Orchestrators {
 		h := newHeadlessRunner(d, cfg.StateDir, rules)
 		h.rpc, h.waitRPC, h.profiles, h.todos, h.purposes, h.leftOpen = s.rpc, client.Wait, cfg.LaunchProfiles, s.todos, s.purposes, &s.leftOpen

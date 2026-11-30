@@ -148,7 +148,7 @@
   空でなく改行で終わっていなければ改行を足し、その結果が 64 KB までです。ファイルがまだ `baseRev` のときだけです
   (置き換える直前に見ます。その確認と置き換えの間にほかのプログラムが書いた変更は見えません)。違えば
   409 `conflict` と今の `local`、`rev` を返し、何も書きません。`local.md` が普通のファイルでなければ 409 `not_editable` です。
-  置き換える前の内容は、状態のディレクトリの `backups/` に残します。リクエストが指すのは orchestrator で、パスではありません。
+  置き換える前の内容は、その Home のディレクトリの `backups/local.md/` に残します。リクエストが指すのは orchestrator で、パスではありません。
   ほかのファイルをこの方法で読んだり書いたりはできません。
 - `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` または
   `{"id": "…", "deny": "<message>"}` または `{"id": "…", "chat": true, "answers"?: {…}}` —

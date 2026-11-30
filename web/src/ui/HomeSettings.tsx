@@ -181,7 +181,7 @@ export function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: 
   };
   const remove = async (): Promise<void> => {
     if (!(await confirmModal(`Take ${name} out of config.json?`,
-      'Its directory with its rules (local.md), its to-do list and its session stay on disk: the same name added again brings it back. It leaves the app when the bridge restarts.',
+      'Its directory, with its rules (local.md), its to-do list and its session, moves to removed/ in yoicks\'s data directory on the PC: delete it there, or move it back before adding the same name again. It leaves the app when the bridge restarts.',
       'Take out', true))) return;
     const failed = done(await save({ orchestrators: homes.filter((h) => h.name !== name) }, base.rev));
     if (failed) showToast('Could not save config.json', failed);
@@ -204,7 +204,7 @@ export function HomeSettings({ name, onAdded }: { name: string; onAdded: (name: 
       ) : refill ? (
         <Text {...note} mb={16} id="home-settings-reading">Saved. Reading config.json again…</Text>
       ) : (
-        <Text {...note} mb={16} id="home-settings-gone">{`${name} is no longer in config.json: it leaves the app when the bridge restarts. Its directory, its rules and its to-do list stay on disk.`}</Text>
+        <Text {...note} mb={16} id="home-settings-gone">{`${name} is no longer in config.json: it leaves the app when the bridge restarts.`}</Text>
       )}
       <Text {...note} fz={12} id="home-settings-note">
         {config.problem || 'Saved in config.json on the PC, for every device. The bridge reads its Homes when it starts: a change here waits for its restart.'}

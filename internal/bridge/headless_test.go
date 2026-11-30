@@ -104,6 +104,13 @@ func TestHeadlessOrphans(t *testing.T) {
 	if ours, others := heldSession(procs, "", marker); len(ours) != 2 || len(others) != 0 {
 		t.Errorf("no session: ours %v, others %v", ours, others)
 	}
+	// a child of a bridge from before the Home dirs carries the old path: ours too
+	if ours, _ := heldSession(procs, "sid", "/data/homes/h/state/mcp.json", marker); len(ours) != 2 {
+		t.Errorf("the old marker: ours %v", ours)
+	}
+	if legacyMCPConfig("/st", "h") != marker {
+		t.Errorf("the old marker: %s", legacyMCPConfig("/st", "h"))
+	}
 	if orphanTarget(10, 10) != -10 || orphanTarget(10, 4) != 10 {
 		t.Error("the group is killed only when the orphan leads it")
 	}
@@ -213,7 +220,7 @@ func startHeadless(t *testing.T, stateDir string, env map[string]string, tweak f
 		}
 	}
 	name := firstNonEmpty(os.Getenv("HLNAME"), "h1")
-	def := OrchestratorDef{Name: name, Label: "H1", Dir: filepath.Join(home, "orchestrators", name), Env: env}
+	def := homeDef(OrchestratorDef{Name: name, Label: "H1", Env: env}, stateDir) // its Home in the test's own dir
 	clock, gate := fakeherdr.NewFakeClock(), &interruptGate{}
 	b := startBridge(t, Config{StateDir: stateDir, Orchestrators: []OrchestratorDef{def}}, nil, func(s *server) {
 		h := s.headless[name]
@@ -227,6 +234,11 @@ func startHeadless(t *testing.T, stateDir string, env map[string]string, tweak f
 	b.world.SetClock(clock)
 	t.Cleanup(b.srv.shutdownHeadless) // before the bridge's own cleanup (LIFO)
 	return &hlBridge{b, log, home, name, clock, gate}
+}
+
+// hlFile is one of orchestrator name's state files in the Home startHeadless gives it, under stateDir.
+func hlFile(stateDir, name, file string) string {
+	return homeDef(OrchestratorDef{Name: name}, stateDir).stateFile(file)
 }
 
 // waiting waits until something waits d from now on the clock (what names it).
@@ -958,7 +970,7 @@ func TestHeadlessResumesFromAnotherProjectDir(t *testing.T) {
 		t.Fatalf("stop: %d %s", status, body)
 	}
 	projects := filepath.Join(cfg, "projects")
-	dir, _ := filepath.EvalSymlinks(filepath.Join(b.home, "orchestrators", b.name)) // the cwd as the child sees it (macOS: /private/var)
+	dir, _ := filepath.EvalSymlinks(b.srv.headless[b.name].def.Dir) // the cwd as the child sees it (macOS: /private/var)
 	slug := slugForCwd(dir)
 	if err := os.Rename(filepath.Join(projects, slug), filepath.Join(projects, slug+"-old")); err != nil {
 		t.Fatal(err)
@@ -1112,14 +1124,15 @@ func TestHeadlessRefusesBilling(t *testing.T) {
 	})
 	t.Run("a settings file's env or apiKeyHelper", func(t *testing.T) {
 		_, home := fakeClaudeEnv(t)
+		state := t.TempDir() // the Home the second one's file is in
 		for _, c := range []struct{ path, content string }{
 			{filepath.Join(home, ".claude", "settings.json"), `{"apiKeyHelper":"/bin/key"}`},
-			{filepath.Join(home, "orchestrators", "h1", ".claude", "settings.local.json"), `{"env":{"ANTHROPIC_API_KEY":"sk"}}`},
+			{filepath.Join(homeDef(OrchestratorDef{Name: "h1"}, state).Dir, ".claude", "settings.local.json"), `{"env":{"ANTHROPIC_API_KEY":"sk"}}`},
 			{managedSettingsPath, `{"env":{"CLAUDE_CODE_USE_BEDROCK":"1"}}`},
 		} {
 			os.MkdirAll(filepath.Dir(c.path), 0o700)
 			os.WriteFile(c.path, []byte(c.content), 0o600)
-			b := startHeadless(t, t.TempDir(), nil, nil)
+			b := startHeadless(t, state, nil, nil)
 			if status, body := b.post(t, "start", ""); status != 409 || !strings.Contains(body, c.path) {
 				t.Errorf("%s: %d %s", c.path, status, body)
 			}
@@ -1193,7 +1206,9 @@ func TestHeadlessChildAtOnce(t *testing.T) {
 
 func TestHeadlessStateDirUnwritable(t *testing.T) {
 	state := t.TempDir()
-	os.WriteFile(filepath.Join(state, "headless"), nil, 0o600) // a file where its dir goes
+	dir := filepath.Dir(hlFile(state, "h1", "mcp.json"))
+	os.MkdirAll(filepath.Dir(dir), 0o700)
+	os.WriteFile(dir, nil, 0o600) // a file where its Home's state dir goes
 	b := startHeadless(t, state, nil, nil)
 	if status, body := b.post(t, "start", ""); status != 500 || !strings.Contains(body, "could not write") {
 		t.Errorf("start: %d %s", status, body)
@@ -1257,7 +1272,7 @@ func TestHeadlessOrphanScan(t *testing.T) {
 	b.waitStatus(t, "idle")
 	b.post(t, "stop", "")
 	runs, _ := b.runs(t)
-	sid, mcp := runs[0].argv[7], headlessPath(state, "h1", ".mcp.json")
+	sid, mcp := runs[0].argv[7], hlFile(state, "h1", "mcp.json")
 	run := func(args ...string) *exec.Cmd { return otherClaude(t, args...) }
 
 	// the user's own claude on that session (it has had no message: no --resume of it): never
@@ -1371,8 +1386,8 @@ func TestHeadlessHasNoPane(t *testing.T) {
 // Every entry is headless, with no "mode": it has a runner, which starts nothing until asked
 // (its Start), so its Home is stopped.
 func TestEveryOrchestratorIsHeadless(t *testing.T) {
-	log, home := fakeClaudeEnv(t)
-	def := OrchestratorDef{Name: "t1", Dir: filepath.Join(home, "orchestrators", "t1"), Env: map[string]string{}}
+	log, _ := fakeClaudeEnv(t)
+	def := homeDef(OrchestratorDef{Name: "t1", Env: map[string]string{}}, t.TempDir())
 	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{def}}, nil, nil)
 	b.srv.startHeadless()
 	defer b.srv.shutdownHeadless()
@@ -1410,11 +1425,11 @@ func TestHeadlessReapsOrphansBeforeARefusal(t *testing.T) {
 	}
 	fakeClaudeEnv(t)
 	state := t.TempDir()
-	os.MkdirAll(filepath.Join(state, "headless"), 0o700)
+	os.MkdirAll(filepath.Dir(hlFile(state, "h1", "session.json")), 0o700)
 	sid := newUUID()
-	os.WriteFile(headlessPath(state, "h1", ".json"), []byte(`{"sessionId":"`+sid+`","wanted":true}`), 0o600)
+	os.WriteFile(hlFile(state, "h1", "session.json"), []byte(`{"sessionId":"`+sid+`","wanted":true}`), 0o600)
 	orphan := func() chan struct{} {
-		cmd := otherClaude(t, headlessArgv(sid, false, headlessPath(state, "h1", ".mcp.json"), true)...)
+		cmd := otherClaude(t, headlessArgv(sid, false, hlFile(state, "h1", "mcp.json"), true)...)
 		waitUntil(t, 5*time.Second, "it runs", func() bool { return markedHeadlessChild(state, "h1") == cmd.Process.Pid })
 		gone := make(chan struct{})
 		go func() { cmd.Wait(); close(gone) }()
@@ -1527,8 +1542,8 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 	clock := fakeherdr.NewFakeClock()
 	var shown sync.Mutex
 	var alerts []string
-	def := OrchestratorDef{Name: "h1", Dir: filepath.Join(home, "orchestrators", "h1"),
-		Env: map[string]string{"FAKECLAUDE_LOG": log, "FAKECLAUDE_VERSION": "2.1.330"}}
+	def := homeDef(OrchestratorDef{Name: "h1",
+		Env: map[string]string{"FAKECLAUDE_LOG": log, "FAKECLAUDE_VERSION": "2.1.330"}}, state)
 	tb := startBridge(t, Config{StateDir: state, Orchestrators: []OrchestratorDef{def}}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
 		if m == "notification.show" && strings.Contains(string(p), "claude check failed") {
 			shown.Lock()
@@ -1749,7 +1764,7 @@ func TestClarifyIsClaudeCodes(t *testing.T) {
 // headless child, from this bridge or an earlier one), 0 for none. Linux only.
 func markedHeadlessChild(stateDir, name string) int {
 	for _, p := range claudeProcs() {
-		if hasMarker(p.argv, headlessPath(stateDir, name, ".mcp.json")) {
+		if hasMarker(p.argv, hlFile(stateDir, name, "mcp.json")) {
 			return p.pid
 		}
 	}

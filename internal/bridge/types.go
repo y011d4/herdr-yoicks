@@ -134,7 +134,9 @@ type OrchestratorDef struct {
 	Name string
 	// shown as the Home title; "" = fall back to the workspace label
 	Label string
-	// absolute dir, no trailing slash
+	// its own dir, homes/<name>/ in the data dir: everything yoicks keeps of it is in there (homes.go)
+	Home string
+	// its orchestrator's cwd, <Home>/orchestrator: absolute, no trailing slash
 	Dir string
 	// environment it is started with (e.g. CLAUDE_CONFIG_DIR, which picks its account)
 	Env map[string]string

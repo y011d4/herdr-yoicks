@@ -155,7 +155,7 @@
   isn't empty and doesn't end in a newline gets one, and the result is at most 64 KB. Only while the file still has
   `baseRev`, looked at right before it is replaced (an edit by another program between that look and the replacement
   isn't seen): otherwise 409 `conflict` with `local` and `rev` as they are now, and nothing is written. 409
-  `not_editable` for a `local.md` that isn't a regular file. What a save replaces is kept under `backups/` in the state dir. The request names an
+  `not_editable` for a `local.md` that isn't a regular file. What a save replaces is kept under `backups/local.md/` in its Home's directory. The request names an
   orchestrator, never a path: no other file can be read or written this way.
 - `POST /api/orchestrators/:name/answer` `{"id": "…", "answers": {"<question>": "<label>"}}` or
   `{"id": "…", "deny": "<message>"}` or `{"id": "…", "chat": true, "answers"?: {…}}` — answer (or refuse) the

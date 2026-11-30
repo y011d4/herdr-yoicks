@@ -13,7 +13,7 @@ expect, this page says where it was decided, and so where to change it, or that 
 | **Built in** | the [`yoicks` binary](./files#herdr-dir), with the orchestrator rules bundled into it ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) | nobody: it changes with a yoicks update |
 | **`config.json`** | the plugin's configuration ([where](./files#herdr-dir)) | you |
 | **`env.json`** | the Homes' [env](#env-json), beside `config.json` | you, or the app |
-| **An orchestrator's files** | [its directory](./files#orchestrator-dirs) | yoicks rewrites `CLAUDE.md`, `rules.md` and `.claude/settings.json`; `local.md` and `.claude/settings.local.json` are yours |
+| **An orchestrator's files** | [its directory](./files#home-dirs) | yoicks rewrites `CLAUDE.md`, `rules.md` and `.claude/settings.json`; `local.md` and `.claude/settings.local.json` are yours |
 | **Claude Code settings** | [an account's](./files#claude-accounts), [a repository's](./files#repositories), an orchestrator's | yoicks writes only the orchestrator's `.claude/settings.json` |
 | **Outside yoicks** | herdr, git, direnv, `gh`, systemd, GitHub, your network transport | you, with those tools |
 
@@ -24,8 +24,8 @@ expect, this page says where it was decided, and so where to change it, or that 
 | Which Homes exist, their names, labels and order | `config.json` | `orchestrators[].name`, `.label` (none: one named `default`); in the file, or in the app: Settings (⚙) → **Homes**, on that Home, and **+** or **Add a Home** for one more |
 | The Claude account each runs under | `env.json` | `<name>.CLAUDE_CONFIG_DIR` ([`env.json`](#env-json); as written before it, `config.json`'s `orchestrators[].env`); without it, the default account (a direnv `.envrc` over its directory doesn't count) |
 | The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([The Home](../guide/home)), whatever `launch_profiles` says |
-| How it hands out work, follows workers, reports and cleans up | built in | its [`rules.md`](./files#orchestrator-dirs) |
-| Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](./files#orchestrator-dirs), in an editor or from the app (Settings → **Homes** → **Rules**) |
+| How it hands out work, follows workers, reports and cleans up | built in | its [`rules.md`](./files#home-dirs) |
+| Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](./files#home-dirs), in an editor or from the app (Settings → **Homes** → **Rules**) |
 | What an orchestrator may run | built in | the bridge's command line: AskUserQuestion and its yoicks tools, no shell. Its directory's settings can't add any |
 | Seeing and driving only its own account's agents | built in | can't be turned off ([What it can reach](../guide/orchestrators#what-it-can-reach)) |
 
@@ -49,7 +49,7 @@ expect, this page says where it was decided, and so where to change it, or that 
 |---|---|---|
 | Starting it | you, on its Home | **Start**, which resumes its session; a bridge restart resumes the ones that ran |
 | Subscription only (refusing API-key billing), restarting after a crash, stopping with the bridge | built in | [The Home](../guide/home) |
-| Its model | you, on its Home | kept in [the state dir](./files#state-dir) and passed at each start |
+| Its model | you, on its Home | kept in [its directory](./files#home-dirs) and passed at each start |
 | Compact, Clear, Stop | you, on its Home | its **⋮** |
 | Reading a `local.md` that changed while it runs | you, on its Home | its **⋮** → **Reload rules**, or Settings → **Homes** → **Rules** → **Reload now** (the same session); else its next start |
 | Putting a question off, answering it later, dismissing it | you, on its Home; the bridge too, when a wake-up finds it open for a minute or more | [Questions](../guide/home#questions); what the orchestrator does with a deferred question is in the bundled rules |
@@ -193,8 +193,8 @@ Some of it can be changed there:
 
 - **A Home** (Settings → **Homes**, on that Home, under **Label, account and environment**): its label, its Claude account directory (`CLAUDE_CONFIG_DIR`) and its
   Codex home (`CODEX_HOME`), its **Repositories** (`repos`, one directory per line), its place among the Homes (**Move earlier**, **Move later**), and taking it out
-  (**Take out of config…**, only while it is stopped: its directory with its `local.md`, its to-do list and its
-  session stay on disk, and the same name added again brings it back).
+  (**Take out of config…**, only while it is stopped: [its directory](./files#home-dirs), with its `local.md`, its to-do list
+  and its session, moves to `removed/`, where you delete it or move it back before adding that name again).
 - **A Home's other `env` variables**, in the same form, by name alone: **Replace** gives one a new value, **Take
   out** removes it, **Add a variable** adds one. A value is hidden as you type it, as a password (the eye beside it
   shows it), and never shown once saved: the bridge doesn't send it back, so the app can't show it or bring it back

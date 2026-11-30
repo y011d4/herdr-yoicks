@@ -2,7 +2,9 @@ package bridge
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -279,8 +281,35 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 		t.Fatalf("stop: %d %s", status, out)
 	}
 	b.waitStatus(t, "stopped")
+	logs := captureLog(t)
+	home := b.srv.headless["h1"].def.Home
 	if status, out := b.patchConfig(t, without); status != 200 {
 		t.Fatalf("once stopped: %d %s", status, out)
+	}
+	// its dir is in removed/ now, its session with it, and nothing makes it again until the restart
+	removed, _ := filepath.Glob(filepath.Join(filepath.Dir(filepath.Dir(home)), "removed", "h1-*"))
+	if _, err := os.Stat(home); len(removed) != 1 || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("removed %v, its Home: %v", removed, err)
+	}
+	if _, err := os.Stat(filepath.Join(removed[0], "state", "session.json")); err != nil {
+		t.Errorf("its session: %v", err)
+	}
+	if !strings.Contains(logs.String(), "h1's files moved to "+removed[0]) {
+		t.Errorf("log: %s", logs)
+	}
+	if status, out := b.post(t, "start", ""); status != 409 || !strings.Contains(out, `"gone"`) {
+		t.Errorf("a start of it: %d %s", status, out)
+	}
+	if _, err := os.Stat(home); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("made again: %v", err)
+	}
+	// saved again: nothing more to move
+	_, rev, _ = readText(b.srv.cfg.File)
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "h2", "label": "H2"}]}`); status != 200 {
+		t.Fatalf("again: %d %s", status, out)
+	}
+	if again, _ := filepath.Glob(filepath.Join(filepath.Dir(removed[0]), "h1-*")); len(again) != 1 {
+		t.Errorf("removed %v", again)
 	}
 }
 

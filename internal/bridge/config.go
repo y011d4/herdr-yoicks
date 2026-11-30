@@ -144,7 +144,7 @@ var (
 )
 
 // parseOrchestrators reads config `orchestrators: [{ name, label?, env?, repos? }]`, in order. Each
-// is managed by the plugin in <data>/orchestrators/<name> and runs as the bridge's own child
+// has its own dir, <data>/homes/<name> (homes.go), and runs as the bridge's own child
 // process (headless.go) with its env (string values; a leading ~ is expanded, so
 // "CLAUDE_CONFIG_DIR": "~/.config/claude/work" works). Malformed entries and repeated names
 // are dropped. With none left, there is one orchestrator named default. An entry's "mode" is
@@ -188,12 +188,12 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 			shown, _ := json.Marshal(mode)
 			logf("[config] orchestrator %s: \"mode\": %s is no longer read: it runs headless, as every Home does", name, shown)
 		}
-		out = append(out, OrchestratorDef{Name: name, Label: label, Dir: filepath.Join(data, "orchestrators", name), Env: vars, Repos: repos})
+		out = append(out, homeDef(OrchestratorDef{Name: name, Label: label, Env: vars, Repos: repos}, data))
 	}
 	if len(out) > 0 {
 		return out
 	}
-	return []OrchestratorDef{{Name: "default", Dir: filepath.Join(data, "orchestrators", "default"), Env: map[string]string{}}}
+	return []OrchestratorDef{homeDef(OrchestratorDef{Name: "default", Env: map[string]string{}}, data)}
 }
 
 // jsParseInt is parseInt(s, 10), or -1 for NaN and for a number too big for an int:

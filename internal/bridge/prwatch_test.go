@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"path/filepath"
 	"slices"
 	"sync"
 	"testing"
@@ -171,7 +172,7 @@ func TestPRWatchAlertsEachHome(t *testing.T) {
 	var shown []string
 	s := &server{
 		headless: map[string]*headlessRunner{"a": {def: OrchestratorDef{Name: "a", Label: "A", PRWatch: true}}, "b": {def: OrchestratorDef{Name: "b", Label: "B", PRWatch: true}}},
-		todos:    newTodoStore(t.TempDir(), []string{"a", "b"}),
+		todos:    newTodoStore(map[string]string{"a": filepath.Join(t.TempDir(), "a.json"), "b": filepath.Join(t.TempDir(), "b.json")}),
 		prErr:    map[string]string{},
 		prUnread: map[string]bool{},
 		prStates: func(context.Context, []string) (map[string]string, error) {

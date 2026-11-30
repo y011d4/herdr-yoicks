@@ -757,6 +757,20 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	if scheduleNote != "" {
 		notes = append(notes, scheduleNote)
 	}
+	if edit.Orchestrators != nil { // a Home taken out: its dir to removed/ (the bridge's Homes, as for the 409 above)
+		for _, d := range s.cfg.Orchestrators {
+			if slices.ContainsFunc(*edit.Orchestrators, func(e HomeEdit) bool { return e.Name == d.Name }) {
+				continue
+			}
+			if _, running := s.headless[d.Name].view(); running { // started since the look above
+				notes = append(notes, d.Name+"'s files stay in "+abbrevHome(d.Home, osHomedir())+": it runs")
+			} else if to, err := removeHome(d, now); err != nil {
+				notes = append(notes, d.Name+"'s files stay in "+abbrevHome(d.Home, osHomedir())+": "+err.Error())
+			} else if to != "" {
+				notes = append(notes, d.Name+"'s files moved to "+abbrevHome(to, osHomedir()))
+			}
+		}
+	}
 	if len(notes) > 0 {
 		keys += " (" + strings.Join(notes, "; ") + ")"
 	}

@@ -102,7 +102,7 @@ func (s *server) rulesRouteHandler(w http.ResponseWriter, r *http.Request, def O
 		jsonError(w, http.StatusInternalServerError, "error", err.Error())
 		return
 	}
-	current, err := saveText(path, filepath.Join(s.cfg.StateDir, "backups", "local-"+def.Name+".md"), baseRev, []byte(text), time.Now())
+	current, err := saveText(path, filepath.Join(def.Home, "backups", "local.md"), baseRev, []byte(text), time.Now())
 	switch {
 	case errors.Is(err, errChanged):
 		var c rulesConflict
