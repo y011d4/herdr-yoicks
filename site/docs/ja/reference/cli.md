@@ -36,10 +36,10 @@ herdr のペインの Claude Code のセッションは、これでほかのエ�
 orchestrator は同じものをツールとして持っています。
 最後の `todo-prs` は、スケジュールの確認のためのものです。Desk のやることリスト (あなたのファイル) を読みます。
 
-- `overview` — このアカウントのほかのエージェントを、読み取り専用のテキストでまとめます (場所、起動ディレクトリ、ステータス、最後の依頼、最後の返答、実行中のツール呼び出し)。
+- `overview` — このアカウントのほかのエージェントを、読み取り専用のテキストでまとめます (場所、起動ディレクトリ、ステータス、最後の依頼、最後の返答、実行中のツール呼び出し)。画面を見せるときは、Claude Code の薄い色の[次の入力の候補](../guide/orchestrators#prompt-suggestions)を除きます。
 - `agent get|read|prompt|wait <target> [flags]` — そのエージェントに対して `herdr agent …` を実行します。
   ほかのアカウントのエージェントには断ります。
-  出力とフラグは herdr のものです。
+  出力とフラグは herdr のものです。`read` は薄い色の次の入力の候補も入力済みのように見せます (`agent_read` のツールは除きます)。
 - `agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>]]` —
   `launch_profiles` のエージェントを呼び出し元のアカウントで起動します。
   起動先は、すでに `dir` にあるワークスペースの新しいタブです (無ければ新しいワークスペース)。
@@ -52,6 +52,7 @@ orchestrator は同じものをツールとして持っています。
   `codex` のプロファイルのワーカーには、アカウントの Codex ホームも必要です (呼び出し側の `CODEX_HOME`、無ければディレクトリの `.envrc`)。[Codex のワーカー](../guide/orchestrators#codex) を参照してください。
   エージェントが終了すると (`/exit` でも、自分から終わっても)、ブリッジはそのエージェントのために開いたタブを閉じます (そのタブのシェルには `YOICKS_WORKER=1` の印があります)。
   そのため、終わったワーカーが idle のシェルを残すことはありません。worktree のタブは `worktree remove` で一緒に閉じます。
+  新しいタブには `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` も渡します ([理由](../guide/orchestrators#prompt-suggestions))。
 - `worktree remove <checkout path>` — 終わったワーカーのリンクされた worktree とそのブランチを消します。
   消すのは、そこにエージェントが残っておらず、コミットされていないファイルも追跡されていないファイルもなく、ブランチがマージ済み (`origin/HEAD` の祖先、または squash merge の場合は `gh` で調べたマージ済みの PR の head) のときだけです。
   detached HEAD のまま残った worktree (デプロイしたものをチェックアウトしたワーカーの worktree) は、そのコミットが `origin/HEAD` にあれば消します。

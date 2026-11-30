@@ -669,7 +669,7 @@ func overviewText(rpc Rpc, own, self string, now int64) (string, error) {
 					} `json:"read"`
 				}
 				json.Unmarshal(raw, &res)
-				d.Screen = res.Read.Text
+				d.Screen = ghostFree(rpc, a.PaneID, res.Read.Text)
 			}
 		}
 		details[a.PaneID] = d

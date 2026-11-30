@@ -39,9 +39,11 @@ run them to drive other agents. None of them touches anything outside the caller
 last, is for a schedule's check: it reads a Desk's to-do list, a file of yours.
 
 - `overview` — a read-only text summary of the other agents of this account (location, launch dir,
-  status, last request, last reply, current tool call).
+  status, last request, last reply, current tool call). A screen it shows leaves out Claude Code's greyed
+  [prompt suggestion](../guide/orchestrators#prompt-suggestions).
 - `agent get|read|prompt|wait <target> [flags]` — `herdr agent …` on that agent, refused for
-  another account's. Output and flags are herdr's.
+  another account's. Output and flags are herdr's (`read` shows a greyed prompt suggestion as if typed;
+  the `agent_read` tool leaves it out).
 - `agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>]]` —
   starts a `launch_profiles` agent with the caller's account, in a new tab of the workspace
   already at `dir` (else a new workspace). It is refused where a direnv `.envrc` sets another
@@ -53,7 +55,8 @@ last, is for a schedule's check: it reads a Desk's to-do list, a file of yours.
   account's Codex home (the caller's `CODEX_HOME`, else the directory's `.envrc`): see
   [Codex workers](../guide/orchestrators#codex). Once the agent exits (`/exit`, or on its own),
   the bridge closes the tab it opened for it (marked `YOICKS_WORKER=1` in that tab's shell), so
-  finished workers leave no idle shells behind; a worktree's tab goes with `worktree remove`.
+  finished workers leave no idle shells behind; a worktree's tab goes with `worktree remove`. The new tab
+  also gets `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false` ([why](../guide/orchestrators#prompt-suggestions)).
 - `worktree remove <checkout path>` — removes a finished worker's linked worktree and its branch,
   only when no agent is left in it, it has no uncommitted or untracked files, and the branch is
   merged (an ancestor of `origin/HEAD`, or the head of a merged PR per `gh`, for squash merges).

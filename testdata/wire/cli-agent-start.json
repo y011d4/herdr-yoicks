@@ -24,6 +24,7 @@
     "focus": false,
     "cwd": "$TMP/repo",
     "env": {
+     "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false",
      "YOICKS_WORKER": "1"
     },
     "workspace_id": "w1"

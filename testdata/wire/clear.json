@@ -32,7 +32,10 @@
     "target_pane_id": "p1",
     "direction": "right",
     "focus": false,
-    "cwd": "$TMP/repo"
+    "cwd": "$TMP/repo",
+    "env": {
+     "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"
+    }
    }
   },
   {

@@ -367,7 +367,7 @@ type StartAgentInput struct {
 	// open a new workspace at cwd instead of a tab in Workspace (or the focused one)
 	NewWorkspace bool
 	// environment for the new tab/workspace's shell, and so the agent (not for a
-	// worktree); nil = none, an empty map is still sent
+	// worktree), over suggestionsOff's
 	Env map[string]string
 }
 
@@ -441,12 +441,9 @@ func startAgent(rpc Rpc, profiles map[string]LaunchProfile, in StartAgentInput, 
 			return stopStarted(rpc, paneID) + "; its worktree " + wt.CheckoutPath + " was kept"
 		}
 	} else {
-		params := map[string]any{"label": name, "focus": false}
+		params := map[string]any{"label": name, "focus": false, "env": suggestionsOff(in.Env)}
 		if cwd, ok := in.Cwd.(string); ok {
 			params["cwd"] = cwd
-		}
-		if in.Env != nil {
-			params["env"] = in.Env
 		}
 		var raw json.RawMessage
 		var err error
@@ -663,15 +660,13 @@ func clearAgent(rpc Rpc, profiles map[string]LaunchProfile, target string, looku
 	if cwd != "" {
 		splitParams["cwd"] = cwd
 	}
+	var env map[string]string
 	if opts.EnvFor != nil {
-		env, err := opts.EnvFor(oldPaneID)
-		if err != nil {
+		if env, err = opts.EnvFor(oldPaneID); err != nil {
 			return ClearAgentResult{}, err
 		}
-		if env != nil {
-			splitParams["env"] = env
-		}
 	}
+	splitParams["env"] = suggestionsOff(env)
 	raw, err = rpc("pane.split", splitParams)
 	if err != nil {
 		return ClearAgentResult{}, err
