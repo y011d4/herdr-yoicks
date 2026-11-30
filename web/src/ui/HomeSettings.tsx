@@ -55,7 +55,8 @@ function HomeEditor({ home, taken, locked, place, env, repos = [], saved, onSave
   const [setting, setSetting] = useState<string | null>(null);
   // opened from the repository picker's Edit…: its Repositories in view and focused, once (an effect: StrictMode runs one twice)
   useEffect(() => {
-    if (!home || takeSettingsField(home.name) !== 'repos') return;
+    const field = takeSettingsField(home?.name ?? ''); // the form for one more takes it too (none of its)
+    if (!home || field !== 'repos') return;
     repoList.current!.focus();
     repoList.current!.scrollIntoView({ block: 'center' });
   }, []);
