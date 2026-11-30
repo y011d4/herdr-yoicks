@@ -111,7 +111,7 @@
   key can be set (400): not `host`, `port` or `notify_url`. `publicUrl` is an http(s) address with no
   user, `?` or `#` in it (`""`: none). `orchestrators` is every Home, in order: an entry of that name keeps what else it
   has in the file (keys the form doesn't know, the `env` variables not named), a new name is added, one left out is taken
-  out of the file (409 `running` while it runs); a path is `""` (unset) or starts with `/` or `~/`. An entry's `env` is
+  out of the file (409 `running` while it runs; [its directory](./files#home-dirs) then moves to `removed/`); a path is `""` (unset) or starts with `/` or `~/`. An entry's `env` is
   the changes to its other variables: a value sets or replaces one, `null` takes one out, and one not named stays. Its
   `repos` are all of its repositories, in order (`[]`: none; left out, they stay as they are), at most 30, each starting
   with `/` or `~/` (one already naming the same directory stays as the file writes it); no restart is needed for them. A

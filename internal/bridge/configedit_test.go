@@ -272,7 +272,17 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h1"}, {"name": "h2"}]}`), 0o644)
 	b.start(t)
 	b.waitStatus(t, "idle")
+	// taken out by hand while it runs: a save that doesn't take it out (the form never lists it) goes through
+	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h2"}]}`), 0o600)
 	_, rev, _ := readText(b.srv.cfg.File)
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "h2", "label": "H2"}]}`); status != 200 {
+		t.Fatalf("another Home's save, one taken out by hand running: %d %s", status, out)
+	}
+	if _, err := os.Stat(b.srv.headless["h1"].def.Home); err != nil {
+		t.Fatalf("its Home: %v", err)
+	}
+	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h1"}, {"name": "h2"}]}`), 0o600)
+	_, rev, _ = readText(b.srv.cfg.File)
 	without := `{"baseRev": "` + rev + `", "orchestrators": [{"name": "h2"}]}`
 	if status, out := b.patchConfig(t, without); status != 409 || !strings.Contains(out, `"running"`) {
 		t.Fatalf("taking out a running Home: %d %s", status, out)

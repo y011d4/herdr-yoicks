@@ -100,7 +100,7 @@ All in `internal/bridge/` (one package):
   (`check` says what the bridge would otherwise drop silently, a label counted in characters; the two paths are set in a
   fixed order; a path already naming the same directory stays as written; a save that changes nothing writes, logs and
   tells nothing;
-  one left out while it runs is a 409 `running`; an entry's `repos`, its usual repositories, all of them or left as they are, are
+  one this save takes out of the file while it runs is a 409 `running`; an entry's `repos`, its usual repositories, all of them or left as they are, are
   read by the app alone, through `GET /api/config` (absolute, `OrchestratorDef.Repos`), so no restart key); `canary` on is the key's absence, off `"canary": false`, as the script
   greps it. A save is logged by its keys, told on the PC (`notification.show`, never for a preview's `wc-` Homes), and
   followed by `checkConfig`, so the State's `configStale` and Settings' banner say what needs the restart.
