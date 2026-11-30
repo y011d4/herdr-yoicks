@@ -136,7 +136,7 @@ describe('renderMarkdown — blocks', () => {
 
   it('keeps fenced code blocks verbatim and escaped, dropping the lang line', () => {
     const h = renderMarkdown('text\n```js\nconst a = 1 < 2;\n```');
-    assert.match(h, /<div class="chat-code-box"><pre class="chat-code" data-lang="js"><code>const a = 1 &lt; 2;<\/code><\/pre><\/div>/);
+    assert.match(h, /<div class="chat-code-box group\/code"><pre class="chat-code" data-lang="js"><code>const a = 1 &lt; 2;<\/code><\/pre><\/div>/);
     assert.match(h, /<p class="chat-p">text<\/p>/);
   });
 
@@ -200,7 +200,7 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
       for (const desk of [true, false]) {
         const { container, unmount } = await drawCode(desk);
         const [first, second] = copies(container);
-        assert.deepEqual(copies(container).map((b) => b.getAttribute('aria-label')), ['Copy code', 'Copy code'], 'one per block, shown without a hover');
+        assert.deepEqual(copies(container).map((b) => b.getAttribute('aria-label')), ['Copy code', 'Copy code'], 'one per block');
         assert.equal(container.querySelector('.chat-md')!.textContent, 'run:ls -a\necho "<x>"thentwo', 'no text of its own in the message');
         await fire(() => first.click());
         await fire(() => second.click());

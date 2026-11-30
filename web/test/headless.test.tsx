@@ -1261,15 +1261,32 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.equal(getQuote(key), '> Replying to your message: The PR is ready: https://github.com/o/r/pull/7');
   });
 
-  it("on a phone a tap on a code block's Copy copies the block, and opens no menu of the message", async () => {
+  it("on a phone a tap on a code block shows its Copy (no menu of the message), which copies it; a touch elsewhere hides it", async () => {
     vi.stubGlobal('matchMedia', () => ({ matches: false }));
     const copied: string[] = [];
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
     await desk(withPilot(idle));
     await chat([{ ...said, text: 'Run it:\n\n```sh\ngh pr merge 7\n```' }]);
+    const tap = (el: Element): Promise<void> => fire(() => {
+      el.dispatchEvent(new Event('pointerdown', { bubbles: true }));
+      el.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      el.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+    });
     const copy = $('#chat-log .chat-assistant .chat-code-copy');
-    await fire(() => { copy.dispatchEvent(new Event('touchstart', { bubbles: true })); copy.click(); });
+    assert.equal(copy.dataset.shown, undefined, 'hidden until then');
+    await tap($('#chat-log .chat-assistant .chat-code code'));
+    assert.deepEqual([copy.dataset.shown, items()], ['true', []], 'shown, and no menu over it');
+    await tap(copy);
     assert.deepEqual([copied, items(), copy.getAttribute('aria-label')], [['gh pr merge 7'], [], 'Copied']);
+    await tap($('#chat-log .chat-assistant .chat-p'));
+    assert.deepEqual([copy.dataset.shown, items()], [undefined, ['reply', 'copy']], "hidden; the message's own words open its menu");
+  });
+
+  it("on a PC a click on a code block leaves its Copy to the hover, as ↩", async () => {
+    await desk(withPilot(idle));
+    await chat([{ ...said, text: 'Run it:\n\n```sh\ngh pr merge 7\n```' }]);
+    await fire(() => $('#chat-log .chat-assistant .chat-code code').click());
+    assert.equal($('#chat-log .chat-assistant .chat-code-copy').dataset.shown, undefined);
   });
 
   it("Reply on a message quotes it above the composer, focused, and sends the quote first; the ↩ beside one too; ✕ drops it", async () => {

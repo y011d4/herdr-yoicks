@@ -94,12 +94,27 @@ function Markdown({ className = '', text }: { className?: string; text: string }
   );
 }
 
-/** A code block's Copy, over its box's top right and always shown (a phone has no hover): the block's text as
- *  written, without its ```lang line; a check for a moment once it is on the clipboard. */
+/** A code block's Copy, over its box's top right: the block's text as written, without its ```lang line; a check for
+ *  a moment once it is on the clipboard. Shown as a message's ↩ is, on a PC's hover (of the block) or keyboard focus,
+ *  so it hides none of the code otherwise. A phone has no hover: a tap on the block shows it (data-shown; and opens
+ *  no menu of the message, MenuOnTap), until a touch elsewhere; hidden, it takes no tap (the block's tap shows it). */
 function CodeCopy({ box }: { box: HTMLElement }) {
   const [copied, setCopied] = useState(false);
+  const [shown, setShown] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  useEffect(() => {
+    if (matchMedia(DESKTOP_QUERY).matches) return; // a PC: its hover, as ↩
+    const show = (): void => setShown(true);
+    box.addEventListener('click', show);
+    return () => box.removeEventListener('click', show);
+  }, [box]);
+  useEffect(() => {
+    if (!shown) return;
+    const hide = (e: Event): void => { if (!box.contains(e.target as Node)) setShown(false); };
+    document.addEventListener('pointerdown', hide);
+    return () => document.removeEventListener('pointerdown', hide);
+  }, [box, shown]);
   const copy = (): void => {
     copyText(box.querySelector('code')?.textContent ?? '').then(() => {
       setCopied(true);
@@ -108,7 +123,8 @@ function CodeCopy({ box }: { box: HTMLElement }) {
     }, () => showToast('Not copied', 'This browser did not allow it.'));
   };
   return (
-    <ActionIcon className="chat-code-copy absolute top-1 right-1" variant="default" size={28} c={copied ? 'done' : undefined}
+    <ActionIcon className="chat-code-copy absolute top-1 right-1 opacity-0 group-hover/code:opacity-100 focus-visible:opacity-100 focus-visible:outline-current data-shown:opacity-100 pointer-coarse:not-data-shown:pointer-events-none"
+      variant="default" size={28} c={copied ? 'done' : undefined} data-shown={shown || undefined}
       aria-label={copied ? 'Copied' : 'Copy code'} onClick={copy}>{copied ? COPIED_ICON : COPY_ICON}</ActionIcon>
   );
 }
@@ -340,7 +356,8 @@ const BESIDE_COPY = 'group-has-[.chat-md>.chat-code-box:first-child>.chat-code-c
 /** A phone's way to a message's menu: a tap opens it where it landed (as Menu.ContextMenu does for a right click),
  *  and the long press is left to the OS. Not a press held past a tap's 500 ms (should a click follow it), nor a tap
  *  that ends a text selection or closes a menu (read at its touchstart: by its click the browser may have dropped
- *  the selection, and the menu's click-outside, on the document, has closed it), nor one on a link or a button. */
+ *  the selection, and the menu's click-outside, on the document, has closed it), nor one on a link or a button, nor on a
+ *  code block (it shows the block's Copy: CodeCopy). */
 function MenuOnTap({ children }: { children: ReactElement<HTMLAttributes<HTMLDivElement>> }) {
   const menu = useMenuContext();
   // typed for an element, but Floating UI's: a virtual one too, the point Menu.ContextMenu gives it the same way
@@ -356,7 +373,7 @@ function MenuOnTap({ children }: { children: ReactElement<HTMLAttributes<HTMLDiv
     onClick: (e) => {
       const s = start.current;
       start.current = null;
-      if (s?.ending || (s && e.timeStamp - s.at > 500) || selected() || (e.target as Element).closest('a, button')) return;
+      if (s?.ending || (s && e.timeStamp - s.at > 500) || selected() || (e.target as Element).closest('a, button, .chat-code-box')) return; // a code block's tap: its Copy
       reference({ getBoundingClientRect: () => DOMRect.fromRect({ x: e.clientX, y: e.clientY }), contextElement: e.currentTarget });
       menu.openDropdown();
     },
