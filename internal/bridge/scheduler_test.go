@@ -334,16 +334,16 @@ func TestScheduleRunNow(t *testing.T) {
 	if data := b.wakesWith(t, "[yoicks] > "); !slices.Equal(data, []string{"[yoicks] > a", "[yoicks] > a"}) {
 		t.Errorf("data %q", data)
 	}
-	b.look("2026-11-30 12:05:00")
-	if text, _ := b.result("reviews"); text != "nothing new (1 line, none untold)" {
-		t.Errorf("the look after: %q", text)
-	}
-	// a changed-output check's too, the same output as told
+	// a changed-output check's too, on its first look (before the look below: two checks there would race on b.ran)
 	if _, body := run("state"); !strings.Contains(body, `"on its way to its Desk: gave its output (1 line)"`) {
 		t.Errorf("%s", body)
 	}
 	b.heads(t, 4)
 	told("state", "woke its Desk: gave its output (1 line)")
+	b.look("2026-11-30 12:05:00")
+	if text, _ := b.result("reviews"); text != "nothing new (1 line, none untold)" {
+		t.Errorf("the look after: %q", text)
+	}
 	b.out = ""
 	if _, body := run("state"); !strings.Contains(body, `"nothing sent: its check gave no output"`) {
 		t.Errorf("empty: %s", body)
