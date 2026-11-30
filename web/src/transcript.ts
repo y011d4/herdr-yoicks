@@ -444,16 +444,20 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
 
 // What the orchestrator suggests the user send next (rules.md): a hidden block at the very end of its message,
 // `<!-- suggest`, then one suggestion a line (a list's `- ` is let pass), then `-->`. A Home's chat never shows it; the
-// Home offers them over its composer. At most 3, each one line of at most SUGGESTION_MAX characters.
-const SUGGEST_RE = /\s*<!--[ \t]*suggest[ \t]*\n([\s\S]*?)-->\s*$/;
+// Home offers them over its composer. At most 3, each one line of at most SUGGESTION_MAX characters. Forgiving where a
+// reply has more than one (a block under each of its posts): each ends at its own first `-->`, every one is hidden, and
+// the last one's are offered, as rules.md has the block come last (a union cut at 3 could halve the pick it ends on).
+// ponytail: a block inside a code fence is hidden too; fence-aware parsing if an orchestrator ever quotes the format.
+const SUGGEST_RE = /[ \t]*<!--[ \t]*suggest[ \t]*\n([\s\S]*?)-->[ \t]*/g;
+const NOT_A_SUGGESTION = /^(?:<!--|[-*_=<>!\s]*$)/; // a blank line, a rule (`---`), an arrow, a comment's opening
 const SUGGESTION_MAX = 60;
 
-/** A message's text without its suggestions' block, and those suggestions ([]: none). */
+/** A message's text without its suggestions' blocks, and the last block's suggestions ([]: none). */
 export function splitSuggestions(text: string): { text: string; suggestions: string[] } {
-  const m = SUGGEST_RE.exec(text);
-  if (!m) return { text, suggestions: [] };
-  const lines = m[1].split('\n').map((l) => l.replace(/^\s*[-*]\s+/, '').trim()).filter((l) => l && [...l].length <= SUGGESTION_MAX);
-  return { text: text.slice(0, m.index), suggestions: [...new Set(lines)].slice(0, 3) };
+  const last = [...text.matchAll(SUGGEST_RE)].at(-1);
+  if (!last) return { text, suggestions: [] };
+  const lines = last[1].split('\n').map((l) => l.replace(/^\s*[-*]\s+/, '').trim()).filter((l) => !NOT_A_SUGGESTION.test(l) && [...l].length <= SUGGESTION_MAX);
+  return { text: text.replace(SUGGEST_RE, '').trimEnd(), suggestions: [...new Set(lines)].slice(0, 3) };
 }
 
 /** The suggestions of the latest reply, folded over newly arrived items (`prev`: the previous result): an assistant

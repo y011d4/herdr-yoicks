@@ -123,6 +123,8 @@ without asking.
   マージした
   -->
   ```
+  One block per reply, at its very end: a reply split into posts with `---` still has one, after
+  its last post, not one under each.
   The Home shows them as buttons over the composer, and a tap sends one as written. Leave the
   block out when no next message is obvious, and with a question you ask through AskUserQuestion.
 - Asked "what's going on?", check `overview` and answer briefly, things that need the user
