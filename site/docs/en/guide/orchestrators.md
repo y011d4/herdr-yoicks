@@ -1,4 +1,4 @@
-# Orchestrators
+# Orchestrators: rules and accounts
 
 Orchestrators are Claude Code agents you talk to, which hand the work to other agents and report
 back. You list them under `orchestrators` in the [configuration](../reference/config), and
@@ -30,7 +30,7 @@ session, with the same account.
 
 **Rules** in Settings (⚙) → **Homes**, on that Home (a stopped Home has it too), opens that orchestrator's rules over Settings (Back, ✕ or Escape closes just that sheet): two tabs,
 one per file its `CLAUDE.md` loads. **Your rules** is its `local.md`, in an editor with a preview
-(**Edit** / **Preview**); **Save** writes the file. **Built-in rules** is the `rules.md` yoicks
+(**Edit** / **Preview**); **Save** writes the file. **Built-in rules** is the `rules.md` Yoicks
 ships, as this orchestrator gets it, read only. It reads the built-in rules first, then yours.
 Nothing else of the directory can be read or changed there.
 
@@ -60,6 +60,58 @@ Nothing else of the directory can be read or changed there.
   directory (`@~/notes.md`, `@/…`, `@../…`) is not loaded for an orchestrator: Claude Code asks for
   an approval that its `claude -p` can't give, and the sheet says so. Keep secrets out of it: the
   text goes into every turn.
+
+### What to put in `local.md` {#local-md}
+
+What this Home is for, in your words: the bundled rules say how to run workers, and yours say where and how far. For
+example (the paths and the profile are an example's):
+
+```markdown
+- Take on these repositories, and ask before any other: ~/src/work/api, ~/src/work/web.
+- Answer in Japanese.
+- For a lookup that changes no code, start the worker with the `claude-haiku` launch profile.
+- After a merge in ~/src/work/web, the worker may deploy with `make deploy` once `make test` passes there.
+  Deploy nowhere else.
+- Ask before running more than three workers at once.
+```
+
+A launch profile it names must be in `config.json`'s `launch_profiles` (`"claude-haiku": { "argv": ["claude",
+"--model", "haiku"] }`, say; [Configuration](../reference/config)). When it learns a PR was merged, the
+bundled rules have it deploy only where your rules allow it (as the fourth line does), and otherwise tell you and
+clean up the worker. Other next steps, such as after you tick a PR's to-do item off, are its own judgement and can
+include a deploy: to keep it from deploying somewhere, say so.
+
+## A Home per Claude account {#accounts}
+
+An orchestrator sees and drives only the agents of its own Claude account ([What it can reach](#what-it-can-reach)),
+so a work Home and a personal one stay apart. To set one up for a second account (`work` is an example):
+
+1. Log that account in once: run `claude` with `CLAUDE_CONFIG_DIR=~/.config/claude/work` and log in there.
+2. Give the Home that account: its `CLAUDE_CONFIG_DIR` in `env.json` ([The Homes' env](../reference/config#env-json)),
+   from the app (Settings → **Homes**, that Home's **Label, account and environment**, or **+** for a new Home) or by
+   hand:
+
+   ```json
+   { "work": { "CLAUDE_CONFIG_DIR": "~/.config/claude/work" } }
+   ```
+
+   A Home with none is on the default account: no `CLAUDE_CONFIG_DIR` at all (set to `~/.claude`, Claude Code reads
+   another login file). A new Home, or a changed account, waits for the bridge's restart: Settings says so and has
+   **Restart the bridge…**.
+3. For its repositories, set the same account in a direnv `.envrc` above them, one per organization directory, say:
+
+   ```sh
+   # ~/src/work/.envrc
+   export CLAUDE_CONFIG_DIR=$HOME/.config/claude/work
+   ```
+
+   and `direnv allow` it. A worker the Home starts gets the Home's account in its new tab, but is refused where the
+   directory's direnv comes to another account, and a directory that sets no `CLAUDE_CONFIG_DIR` counts as the default
+   one: with direnv installed, a second account's repositories need this `.envrc` (else `refused: <dir> is not under
+   this Claude account (its direnv CLAUDE_CONFIG_DIR differs)`). A new worktree gets no environment from herdr, so
+   there the `.envrc` is the only way its worker gets the account (it is refused where direnv can't tell).
+4. Check it: each Home lists only its own account's agents. On a PC, an agent under **Other** is on an account no Home
+   has.
 
 ## Codex workers {#codex}
 

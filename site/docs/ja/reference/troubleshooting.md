@@ -1,5 +1,101 @@
 # 困ったとき
 
+どの項目も、見えていることから始めます。当てはまるものが無ければ、[確かめること](#what-to-check) でブリッジ自身の
+状態を、[既知の制限](#known-limitations) でまだ動かないことを確かめてください。
+
+## つながらない {#connecting}
+
+### スマホでアプリが開けない {#phone-cant-connect}
+
+ブリッジは既定で `127.0.0.1` だけで待ち受けるので、スマホからは前段に経路 (リバースプロキシ、トンネル、VPN) が要り、
+接続のリンクはその経路のアドレス (`public_url`。Tailscale のアドレスは設定しなくても検出します) でなければなりません。プレーンな VPN のアドレスなら、`host` もそれに
+設定します。[スマホへの公開](../guide/phone) を参照してください。
+
+### アプリがまたトークンを求める {#token}
+
+リンクのトークンがブリッジのものと違います (401)。トークンを新しくした (state ディレクトリの `token` を消して再起動すると
+新しくなります) か、リンクが途中で切れています。接続ペインの URL をもう一度開いてください ([はじめての Home](../guide/start#open))。
+
+### 通知が来ない、「ホーム画面に追加」が出ない {#notifications}
+
+どちらもセキュアコンテキストが要ります。アプリを HTTPS で、PC なら `http://127.0.0.1` で開きます。そのうえで、その端末の
+Settings → **General** → **Enable notifications** をオンにし、ブラウザで許可します ([通知](../guide/phone#notifications))。
+アプリを閉じている間に届くのは ntfy (`notify_url`) だけです。
+
+### 更新したあともスマホに古いアプリが出る {#old-app}
+
+閉じて開き直してください。service worker が裏で新しい版を取得します。
+
+### 接続ペインに URL だけが出て QR コードが出ない {#no-qr}
+
+`qrencode` を入れてください。
+
+## Home {#homes}
+
+### Start が断られる {#start-refused}
+
+アプリが理由を出します。よくあるもの:
+
+- `claude auth status says authMethod "…", subscription "…": headless runs only on a claude.ai subscription`:
+  Home のアカウントで、Claude Code に Claude のサブスクリプションでログインします (その `CLAUDE_CONFIG_DIR` で
+  `claude auth status` を確かめます)。
+- `<file>: a headless orchestrator never runs with an API key`: その設定ファイル (アカウントのもの、orchestrator の
+  ディレクトリのもの、または managed のもの) が API キーか `apiKeyHelper` を設定しています。そこから外してください。
+- `an agent runs in its dir (pane …): end it first`: Home のディレクトリで、herdr のペインのエージェントが動いています。
+  終わらせてください (そのペインで `/exit`)。
+
+Home の環境変数には、API キーの課金になるものや、home を動かすもの (`ANTHROPIC_*`、`CLAUDE_CODE_USE_*`、
+`AWS_BEARER_TOKEN_BEDROCK`、`HOME`、`XDG_CONFIG_HOME`) を設定できません。[セキュリティモデル](./security) を参照してください。
+
+### Home が警告を出して勝手に止まった {#crashed}
+
+落ちると起動し直しますが、10 分以内に 4 回目に落ちると、警告を出して止まったままになり、**Start** を押すまで動きません
+([Home](../guide/home))。終わった理由は `bridge.log` にあります。
+
+### Home にエージェントが 1 つも並ばない、または足りない {#agents-missing}
+
+Home に並ぶのは、自分の Claude アカウントのエージェントだけです。アカウントは、プロセスの `CLAUDE_CONFIG_DIR` で見分けます
+([Claude アカウントごとの Home](../guide/orchestrators#accounts))。PC でレールの **Other** に出るエージェントは、どの Home も
+持たないアカウントのものです。macOS では、どの Home にも並びません ([既知の制限](#known-limitations))。
+
+## ワーカー {#workers}
+
+### ワーカーが断られる: このアカウントの下にない {#worker-account}
+
+`refused: <dir> is not under this Claude account (its direnv CLAUDE_CONFIG_DIR differs)`: そのディレクトリの direnv が、
+Home とは別のアカウントになります。`CLAUDE_CONFIG_DIR` を設定しないディレクトリは既定のアカウントとみなします。
+リポジトリの上の `.envrc` で Home のアカウントを設定し、`direnv allow` してください
+([Claude アカウントごとの Home](../guide/orchestrators#accounts))。新しい worktree では、メッセージに `, or can't be read`
+が付きます。そこの `.envrc` が読めて、許可されている必要があります。
+
+### Codex のワーカーが断られる {#codex-refused}
+
+アカウントの Codex ホームが要ります。どんなときに断られるか、どう用意するかは [Codex のワーカー](../guide/orchestrators#codex) にあります。
+
+### 起動したばかりのワーカーが blocked になる {#worker-blocked}
+
+Claude Code が、初めて開くフォルダを信頼するか (または起動時のほかの質問) を尋ねています。**Needs you** から開いて、
+そのペインで答えてください。準備ができると orchestrator に伝わり (`[yoicks] <worker>: ready, task not sent`)、タスクが送られます。
+
+## アプリ {#app}
+
+### Claude のペインがチャットにならず、端末のまま {#no-chat}
+
+チャットは、そのペインの Claude Code の transcript をこの PC で読みます。ここに無いもの (ほかのホストやコンテナのセッション)
+や、ブリッジが見つけられない `CLAUDE_CONFIG_DIR` の下のもの ([既知の制限](#known-limitations)) は、端末の表示のままです。
+
+## 確かめること {#what-to-check}
+
+- `curl -s http://127.0.0.1:8390/healthz` が `{"ok":true,"herdrConnected":true}` を返すはずです。応答が
+  なければブリッジが動いていません (起動して `bridge.log` を読んでください)。`"herdrConnected":false` なら、
+  herdr のソケット (`$HERDR_SOCKET_PATH`、既定は `~/.config/herdr/herdr.sock`) につながっていません。
+- `herdr plugin action invoke y011d4.yoicks.status` は、プラグインと herdr の版、herdr の protocol
+  (確認済みでなければ警告つき)、herdr がプラグインに渡す PATH で見つかった任意のコマンドを表示します。
+  出力は `herdr plugin log list --plugin y011d4.yoicks` の `stdout` で読めます。
+- デタッチしたブリッジのログは state ディレクトリ (`~/.local/state/herdr/plugins/y011d4.yoicks`) の
+  `bridge.log` です。動いている版、つながった herdr、エラーが出ます。トークンは書かれません (古いブリッジが
+  書いた行のトークンも `start` が伏せます) が、パスやエージェントが出るので、ほかの人に見せないでください。
+
 ## 既知の制限 {#known-limitations}
 
 - **macOS では Claude アカウントの確認ができません。** エージェントの Claude アカウントは Linux の
@@ -13,18 +109,3 @@
 - **チャット表示の transcript** は `~/.claude/projects` と `~/.config/claude/<name>/projects` から探します。
   Linux では、ほかの `CLAUDE_CONFIG_DIR` を使うエージェントもプロセスの環境変数から見つけますが、
   macOS では見つけられず、そのペインは端末の表示のままになります。
-
-## 確かめること {#what-to-check}
-
-- `curl -s http://127.0.0.1:8390/healthz` が `{"ok":true,"herdrConnected":true}` を返すはずです。応答が
-  なければブリッジが動いていません (起動して `bridge.log` を読んでください)。`"herdrConnected":false` なら、
-  herdr のソケット (`$HERDR_SOCKET_PATH`、既定は `~/.config/herdr/herdr.sock`) につながっていません。
-- `herdr plugin action invoke y011d4.yoicks.status` は、プラグインと herdr の版、herdr の protocol
-  (確認済みでなければ警告つき)、herdr がプラグインに渡す PATH で見つかった任意のコマンドを表示します。
-  出力は `herdr plugin log list --plugin y011d4.yoicks` の `stdout` で読めます。
-- デタッチしたブリッジのログは state ディレクトリ (`~/.local/state/herdr/plugins/y011d4.yoicks`) の
-  `bridge.log` です。動いている版、つながった herdr、エラーが出ます。トークンは書かれません (古いブリッジが
-  書いた行のトークンも `start` が伏せます) が、パスやエージェントが出るので、ほかの人に見せないでください。
-- 更新した後もスマホに古いアプリが出るときは、閉じて開き直してください (service worker が裏で新しい版を
-  取得します)。
-- 接続ペインに URL だけが出て QR コードが出ないときは、`qrencode` を入れてください。

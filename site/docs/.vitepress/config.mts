@@ -55,7 +55,7 @@ const GROUPS: Array<{ en: string; ja: string; items: Array<[string, string, stri
   { en: 'Using yoicks', ja: '使い方', items: [
     ['guide/home', 'The Home', 'Home'],
     ['guide/app', 'Agents and panes', 'エージェントとペイン'],
-    ['guide/orchestrators', 'Orchestrators', 'orchestrator'],
+    ['guide/orchestrators', 'Orchestrators: rules and accounts', 'orchestrator のルールとアカウント'],
     ['guide/schedules', 'Schedules', 'スケジュール'],
   ] },
   { en: 'Reference', ja: 'リファレンス', items: [

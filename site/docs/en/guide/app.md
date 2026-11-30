@@ -1,18 +1,22 @@
 # Agents and panes
 
-## An agent's menu {#menu}
+## An agent's row and menu {#menu}
 
-- Dashboard of all agents across all workspaces with live status
-  (idle / working / **blocked** / done), blocked agents sorted to the top;
-  a done agent you open on the phone reads as idle there (herdr's own state is left as is);
-  each card shows its git branch
-- Rename, clear, and stop agents from the phone: each pane's **⋮** menu renames, clears
-  (fresh session), or stops it (a running orchestrator's Home has **Compact…**, **Clear (fresh session)…** and **Stop…** in the **⋮** on its status bar, on a PC in its top bar). A tap or a click anywhere on an agent's row
-  opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's browser **Open in herdr** first (herdr on the
-  PC switches to that agent's workspace, tab and pane) and **Show here** (the browser instead), and **Stop agent…**; on a
-  running Home's rows, **Ask the orchestrator** quotes the agent (its name, purpose, pane and status) in the Home's composer,
-  to ask about it, "is it still needed?" say. On a PC a click on an agent's name elsewhere (a notice, a chip) opens it in
-  herdr, and an open pane's **⋮** has **Open in herdr**. Stopping an agent closes its pane, which ends what runs in it. Agents are started by the orchestrators, not by hand.
+Agents are started by the orchestrators, not by hand. Each Home lists its own Claude account's agents
+([The Home](./home#layout)), and on a PC the rail's **Other** lists the agents no Home's account has.
+
+- **A row** has the agent's name, under it its purpose (when its orchestrator gave one), then one dim line: its
+  location, its git branch and its kind (a Claude agent's model once it has replied). Its status is live (idle /
+  working / **blocked** / done), blocked first; a done agent you open on the phone reads as idle there (herdr's own
+  state is left as is).
+- **A tap or a click anywhere on a row** opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's
+  browser **Open in herdr** first (herdr on the PC switches to that agent's workspace, tab and pane) and **Show here**
+  (the browser instead), and **Stop agent…**; on a running Home's rows, **Ask the orchestrator** quotes the agent (its
+  name, purpose, pane and status) in the Home's composer, to ask about it, "is it still needed?" say. Stopping an agent
+  closes its pane, which ends what runs in it.
+- **An open pane's ⋮** renames, clears (fresh session) or stops its agent, and on a PC has **Open in herdr** (a running
+  orchestrator's Home has a **⋮** of its own: [The Home](./home#menu)).
+- **On a PC** a click on an agent's name elsewhere (a notice, a chip) opens it in herdr.
 - Where the PC has [crit](#crit), an agent in a git checkout has **Review diff** in its row's menu and its **⋮**.
 
 ## Pane view gestures {#pane-view-gestures}
