@@ -241,6 +241,12 @@ func migrateConfig(configFile, data, backup string, now time.Time) error {
 		return nil
 	}
 	content, rev, err := readText(configFile)
+	if errors.Is(err, errNotRegular) { // a link (dotfiles): never replaced, so its Homes can't be moved out of it
+		if file, _ := readFileConfig(configFile); file["orchestrators"] != nil {
+			return fmt.Errorf("%s isn't a regular file (a symlink?) and still has \"orchestrators\", which the bridge moves into its Homes' directories: make it a regular file for this start, then link it again", configFile)
+		}
+		return nil
+	}
 	if err != nil || rev == "" {
 		if err != nil {
 			logf("[desks] config.json isn't read for its orchestrators: %s", err)
@@ -259,7 +265,7 @@ func migrateConfig(configFile, data, backup string, now time.Time) error {
 		envs, err = parseObject(envContent)
 	}
 	if err != nil {
-		return fmt.Errorf("%s can't be read or isn't a JSON object: fix it (or move it away) at the PC; the Homes' env is in it", envFile)
+		return fmt.Errorf("%s can't be read, isn't a regular file or isn't a JSON object (%s): fix it at the PC (a symlink: make it a regular file for this start); the Homes' env is in it, which the bridge moves into their directories", envFile, err)
 	}
 	type entry struct {
 		name string

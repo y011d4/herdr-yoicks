@@ -726,7 +726,8 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	outs := splitDesks(&top, envs, desks)
-	if names := deskNames(outs); edit.Orchestrators != nil && !slices.Equal(names, deskOrder(parsed)) {
+	// desk_order only when their order changes (not when config.json just has none: they were in name order)
+	if names := deskNames(outs); edit.Orchestrators != nil && !slices.Equal(names, desks.names()) {
 		top.set("desk_order", names)
 	}
 	out := indented(top)
@@ -737,26 +738,57 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		jsonOK(w, okWith(configSaved{Rev: revOf(rev, desks.disk()), RestartNeeded: s.checkConfig()}))
 		return
 	}
+	if s.cfg.DataDir == "" && slices.ContainsFunc(outs, func(o deskOut) bool { return !o.deskSame || !o.envSame }) {
+		jsonError(w, http.StatusInternalServerError, "error", "the bridge has no data dir for its Homes")
+		return
+	}
+	// a Home taken out since the bridge's start, added again: its runner still holds its session, to-dos and env, which
+	// would come back into the new dir
+	for _, o := range outs {
+		if o.new && s.headless[o.name] != nil {
+			jsonError(w, http.StatusConflict, "restart_first", o.name+" was taken out since the bridge started: restart it before adding "+o.name+" again")
+			return
+		}
+	}
+	// the Homes this save takes out go first, so one that can't go (it started meanwhile, its dir can't be moved) stops
+	// the save before anything is written: its desk.json there, it would stay a Home
+	now := time.Now()
+	var notes []string
+	for _, d := range desks {
+		if !takesOut(d.name) {
+			continue
+		}
+		def := deskDef(OrchestratorDef{Name: d.name}, s.cfg.DataDir)
+		if h := s.headless[d.name]; h != nil {
+			if _, running := h.view(); running { // started since the look above
+				jsonError(w, http.StatusConflict, "running", d.name+" is running: stop it before taking it out")
+				return
+			}
+		}
+		to, err := removeDesk(def, now)
+		if err != nil {
+			jsonError(w, http.StatusInternalServerError, "error", "could not move "+abbrevHome(def.Desk, osHomedir())+" to removed/: "+err.Error())
+			return
+		}
+		if to != "" {
+			notes = append(notes, d.name+"'s files moved to "+abbrevHome(to, osHomedir()))
+		}
+	}
 	// each Desk's env.json, then its desk.json (a new one's dir is a Desk once that is there), then config.json.
 	// ponytail: a file changed on disk meanwhile is a 409 after the ones before it were written (the app shows them all
 	// again, those changes made); a save of them all at once would need one file
-	now := time.Now()
 	for _, o := range outs {
 		if o.deskSame && o.envSame {
 			continue
 		}
 		dir := filepath.Join(s.cfg.DataDir, "desks", o.name)
-		if s.cfg.DataDir == "" {
-			jsonError(w, http.StatusInternalServerError, "error", "the bridge has no data dir for its Homes")
-			return
-		}
 		if o.new { // its dir: one there that is no Desk (no desk.json) is the user's, never taken over
 			err := os.MkdirAll(filepath.Dir(dir), 0o700)
 			if err == nil {
 				err = os.Mkdir(dir, 0o700)
 			}
 			if errors.Is(err, fs.ErrExist) {
-				jsonError(w, http.StatusConflict, "conflict", abbrevHome(dir, osHomedir())+" is there already, and isn't a Home's: move it away at the PC")
+				jsonError(w, http.StatusConflict, "exists", abbrevHome(dir, osHomedir())+" is there already, and isn't a Home's: move it away at the PC")
 				return
 			} else if err != nil {
 				jsonError(w, http.StatusInternalServerError, "error", "could not make "+dir+": "+err.Error())
@@ -789,29 +821,12 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	keys := strings.Join(edit.keys(), ", ")
-	notes := edit.notes()
+	notes = append(edit.notes(), notes...)
 	if len(moved) > 0 {
 		notes = append(notes, "the env of "+strings.Join(moved, ", ")+" moved from desk.json to env.json")
 	}
 	if scheduleNote != "" {
 		notes = append(notes, scheduleNote)
-	}
-	for _, d := range desks { // a Home this save takes out: its dir to removed/ (one added since the bridge's start too)
-		if !takesOut(d.name) {
-			continue
-		}
-		def := deskDef(OrchestratorDef{Name: d.name}, s.cfg.DataDir)
-		if h := s.headless[d.name]; h != nil {
-			if _, running := h.view(); running { // started since the look above
-				notes = append(notes, d.name+"'s files stay in "+abbrevHome(def.Desk, osHomedir())+": it runs")
-				continue
-			}
-		}
-		if to, err := removeDesk(def, now); err != nil {
-			notes = append(notes, d.name+"'s files stay in "+abbrevHome(def.Desk, osHomedir())+": "+err.Error())
-		} else if to != "" {
-			notes = append(notes, d.name+"'s files moved to "+abbrevHome(to, osHomedir()))
-		}
 	}
 	if len(notes) > 0 {
 		keys += " (" + strings.Join(notes, "; ") + ")"
@@ -862,6 +877,15 @@ func (ds deskTexts) disk() []diskDesk {
 		out = append(out, diskDesk{name: d.name, deskRev: d.deskRev, envRev: d.envRev})
 	}
 	return out
+}
+
+// names is their names, in the order they were read.
+func (ds deskTexts) names() []string {
+	names := []string{}
+	for _, d := range ds {
+		names = append(names, d.name)
+	}
+	return names
 }
 
 // readDeskTexts reads data's Desks (readDesks) for a save: only regular files that are JSON objects (diskConfig said

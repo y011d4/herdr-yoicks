@@ -306,7 +306,7 @@ func TestPrepareDesksNeverWithoutTheEnv(t *testing.T) {
 	os.WriteFile(config, []byte(text), 0o600)
 	os.WriteFile(filepath.Join(root, "env.json"), []byte(`{"work": `), 0o600)
 	err := prepareDesks(config, filepath.Join(root, "data"), filepath.Join(root, "state"), time.Now())
-	if b, _ := os.ReadFile(config); err == nil || !strings.Contains(err.Error(), "env.json can't be read or isn't a JSON object") || string(b) != text {
+	if b, _ := os.ReadFile(config); err == nil || !strings.Contains(err.Error(), "env.json can't be read, isn't a regular file or isn't a JSON object") || string(b) != text {
 		t.Errorf("%v; config.json %s", err, b)
 	}
 	if _, err := os.Lstat(filepath.Join(root, "data", "desks", "work")); !errors.Is(err, fs.ErrNotExist) {
@@ -340,5 +340,27 @@ func TestPrepareDesksDefaultAndALeftEnvFile(t *testing.T) {
 	}
 	if _, err := os.Lstat(config); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("config.json made: %v", err)
+	}
+}
+
+// A config.json that is a symlink is never replaced, so Homes it still has can't be moved out of it: the start stops,
+// saying so, with nothing made (no default Desk in their place).
+func TestPrepareDesksSymlinkedConfig(t *testing.T) {
+	root := t.TempDir()
+	target, config := filepath.Join(root, "dotfiles.json"), filepath.Join(root, "config.json")
+	os.WriteFile(target, []byte(`{"orchestrators": [{"name": "work"}]}`), 0o600)
+	os.Symlink(target, config)
+	data := filepath.Join(root, "data")
+	err := prepareDesks(config, data, filepath.Join(root, "state"), time.Now())
+	if err == nil || !strings.Contains(err.Error(), `isn't a regular file (a symlink?) and still has "orchestrators"`) {
+		t.Errorf("%v", err)
+	}
+	if _, err := os.Lstat(filepath.Join(data, "desks")); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("desks made: %v", err)
+	}
+	// one with no Homes left in it is read as it is
+	os.WriteFile(target, []byte(`{"port": 8399}`), 0o600)
+	if err := prepareDesks(config, data, filepath.Join(root, "state"), time.Now()); err != nil {
+		t.Error(err)
 	}
 }

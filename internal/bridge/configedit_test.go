@@ -340,6 +340,13 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 	if v, _ := b.configOf(t); len(v.Orchestrators) != 1 || v.Orchestrators[0].Label != "Two" {
 		t.Errorf("the Homes: %+v", v.Orchestrators)
 	}
+	// added again before the restart: its runner, which holds its session and to-dos, would bring them back
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "h2", "label": "Two"}, {"name": "h1"}]}`); status != 409 || !strings.Contains(out, `"restart_first"`) {
+		t.Errorf("added again: %d %s", status, out)
+	}
+	if _, err := os.Stat(home); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("made again: %v", err)
+	}
 }
 
 // A Desk's dir deleted by hand takes the Desk out: the minute's look stops its child, and nothing makes the dir again.
@@ -740,5 +747,29 @@ func TestConfigPatchRepos(t *testing.T) {
 	}
 	if got := b.deskFile(t, "personal", "desk.json") + b.deskFile(t, "work", "desk.json"); strings.Count(got, `"repos"`) != 1 {
 		t.Errorf("[] left the key:\n%s", got)
+	}
+}
+
+// A save that changes nothing writes nothing, desk_order included where config.json has none (the Desks were in name
+// order); a Home that can't be moved out stops the save before anything is written, its dir still a Home.
+func TestConfigPatchDesksWriteOnlyWhatChanged(t *testing.T) {
+	b, file := configBridge(t, "")
+	rev := func() string { v, _ := b.configOf(t); return v.Rev }
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "default"}]}`); status != 200 {
+		t.Fatalf("%d %s", status, out)
+	}
+	if _, err := os.Lstat(file); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("config.json made by a save of nothing: %v", err)
+	}
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "default"}, {"name": "work"}]}`); status != 200 {
+		t.Fatalf("one more: %d %s", status, out)
+	}
+	written, _ := os.ReadFile(file)
+	// removed/ can't be made (a file in its place): taking work out stops there
+	os.WriteFile(filepath.Join(b.srv.cfg.DataDir, "removed"), nil, 0o600)
+	status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "default", "label": "Changed"}]}`)
+	after, _ := os.ReadFile(file)
+	if status != 500 || !strings.Contains(out, "could not move") || string(after) != string(written) || b.deskFile(t, "default", "desk.json") != "{}\n" || b.deskFile(t, "work", "desk.json") == "" {
+		t.Errorf("a take-out that can't move its dir: %d %s\n%s", status, out, after)
 	}
 }

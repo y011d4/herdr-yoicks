@@ -213,7 +213,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   key can be set (400): not `host`, `port` or `notify_url`. `publicUrl` is an http(s) address with no
   user, `?` or `#` in it (`""`: none). `orchestrators` is every Home, in order: an entry of that name keeps what else it
   has in its files (keys the form doesn't know, the `env` variables not named), a new name gets a directory of its own, and one left out is taken
-  out: [its directory](./files#home-dirs) moves to `removed/` (409 `running` while it runs); a path is `""` (unset) or starts with `/` or `~/`. An entry's `env` is
+  out: [its directory](./files#home-dirs) moves to `removed/` first (409 `running` while it runs, and nothing is written when it can't be moved); a name taken out since the bridge's start can't come back before its restart (409 `restart_first`); a path is `""` (unset) or starts with `/` or `~/`. An entry's `env` is
   the changes to its other variables: a value sets or replaces one, `null` takes one out, and one not named stays. Its
   `repos` are all of its repositories, in order (`[]`: none; left out, they stay as they are), at most 30, each starting
   with `/` or `~/` (one already naming the same directory stays as the file writes it); no restart is needed for them. A
