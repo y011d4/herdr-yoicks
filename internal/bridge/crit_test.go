@@ -13,6 +13,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strconv"
 	"strings"
@@ -138,6 +139,9 @@ func fakeCritDaemon() {
 // critBridge is a bridge whose crit is the fake (its reviews idle after idle, 0: the default), with an agent pane p9 (account: the default one) in a git checkout's
 // subdir; its FAKE_CRIT_DIR, and the checkout.
 func critBridge(t *testing.T, idle time.Duration) (b *testBridge, dir, repo string) {
+	if runtime.GOOS != "linux" {
+		t.Skip("a pane's Claude account is read from /proc: Linux only")
+	}
 	dir, repo = t.TempDir(), t.TempDir()
 	t.Setenv("YOICKS_TEST_FAKE_CRIT", "fg")
 	t.Setenv("FAKE_CRIT_DIR", dir)
