@@ -152,7 +152,7 @@ func TestTightenConfig(t *testing.T) {
 	}
 }
 
-// The bridge starts on config.json with the Desks as its Desks: each dir of desks/ with a desk.json, in desk_order and
+// The bridge starts on config.json with the Desks as its orchestrators: each dir of desks/ with a desk.json, in desk_order and
 // the rest by name, its env env.json's (over one its desk.json may still have); a dir without desk.json, or under a name
 // that can't be one, is no Desk; one whose env.json doesn't parse is refused, never run without its env; and an
 // orchestrators config.json still has (the start moves it into the Desks) isn't read.

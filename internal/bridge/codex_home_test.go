@@ -87,7 +87,7 @@ func processInfo(pid int) json.RawMessage {
 	return json.RawMessage(fmt.Sprintf(`{"process_info":{"shell_pid":1,"foreground_process_group_id":%d}}`, pid))
 }
 
-func TestPaneDesks(t *testing.T) {
+func TestPaneHomes(t *testing.T) {
 	needsAccounts(t)
 	t.Setenv("HOME", "/home/u")
 	for _, c := range []struct {

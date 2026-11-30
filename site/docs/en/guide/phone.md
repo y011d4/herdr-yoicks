@@ -8,7 +8,7 @@ use. The bridge doesn't care which one you use — it just serves the PWA and th
 on loopback.
 
 Prefer a transport that gives you **HTTPS with a valid certificate**: that makes the
-page a *secure context*, which is what enables the service worker, "Add to Desk
+page a *secure context*, which is what enables the service worker, "Add to Home
 screen", and Web Notifications. Plain HTTP still works for viewing, but those PWA
 features stay off.
 

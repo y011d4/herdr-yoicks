@@ -314,7 +314,7 @@ func TestPrepareDesksNeverWithoutTheEnv(t *testing.T) {
 	}
 }
 
-// With no Desk anywhere, the bridge's default is a Desk (its files from before the Desks moved in); a start cut short
+// With no Desk anywhere, the bridge's default gets a dir of its own (its files from before the dirs moved in); a start cut short
 // right after config.json was written leaves env.json beside it, which the next one sets aside.
 func TestPrepareDesksDefaultAndALeftEnvFile(t *testing.T) {
 	root := t.TempDir()

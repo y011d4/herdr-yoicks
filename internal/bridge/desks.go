@@ -1,7 +1,7 @@
 package bridge
 
 // A Desk's own dir, <data>/desks/<name>/ (data = $XDG_DATA_HOME or ~/.local/share, + herdr-yoicks: dataDir): all of one
-// Desk (a Desk, in the app's words) is in it, its configuration too, so the dirs of desks/ are the Desks. One taken out
+// Desk is in it, its configuration too, so the dirs of desks/ are the Desks. One taken out
 // in Settings is its dir moved to <data>/removed/<name>-<time>/ (removeDesk); one deleted by hand is gone as well, its
 // child stopped at the minute's look (stopGoneDesks).
 //
@@ -175,7 +175,7 @@ func withDesks(file map[string]any, desks []diskDesk) map[string]any {
 // be read stops it, and the bridge's start: a Desk never starts without its env (its account).
 func prepareDesks(configFile, data, state string, now time.Time) error {
 	backup := filepath.Join(state, "backups", "pre-desks-"+now.UTC().Format("20060102T150405Z"))
-	renameDesks(data)
+	renameHomes(data)
 	if err := migrateConfig(configFile, data, backup, now); err != nil {
 		return err
 	}
@@ -207,8 +207,8 @@ func prepareDesks(configFile, data, state string, now time.Time) error {
 	return nil
 }
 
-// renameDesks is prepareDesks' first step.
-func renameDesks(data string) {
+// renameHomes is prepareDesks' first step.
+func renameHomes(data string) {
 	homes, desks := filepath.Join(data, "homes"), filepath.Join(data, "desks")
 	if _, err := os.Lstat(homes); err != nil {
 		return
@@ -343,7 +343,7 @@ func migrateConfig(configFile, data, backup string, now time.Time) error {
 			}
 		}
 	}
-	// a dir config.json doesn't name that is no Desk: a Desk taken out of config.json by hand, before the Desks
+	// a dir config.json doesn't name that is no Desk: one taken out of config.json by hand, before Desks had their dirs
 	entries, _ := os.ReadDir(filepath.Join(data, "desks"))
 	for _, e := range entries {
 		dir := filepath.Join(data, "desks", e.Name())

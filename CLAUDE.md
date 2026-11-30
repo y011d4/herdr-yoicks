@@ -48,7 +48,7 @@ All in `internal/bridge/` (one package):
   carries the old agent's over (`withCodexHome`). A pane's account stays its `CLAUDE_CONFIG_DIR`'s, whatever agent
   runs in it. Checked live on Codex 0.160/0.172: a missing `CODEX_HOME` dir is an error (never a fall back to
   `~/.codex`), Codex's app-server daemon and herdr's hooks (`herdr integration install codex`) are per Codex home.
-- `desks.go` — a Desk's own dir (a Desk, the name the code moves to), `<data>/desks/<name>/` (`OrchestratorDef.Desk`,
+- `desks.go` — a Desk's own dir, `<data>/desks/<name>/` (`OrchestratorDef.Desk`,
   0700): `desk.json` (what its config.json entry once was, but its name and env) and `env.json` (its env), each 0600,
   `state/` (`session.json`, `mcp.json`, `todos.json`, `schedules.json`, 0600; `stateFile`), `backups/` (`desk.json/`,
   `env.json/`, `local.md/`) and `orchestrator/`, its orchestrator's cwd (`Dir`). The dirs of `desks/` with a `desk.json`

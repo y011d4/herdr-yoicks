@@ -692,7 +692,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusConflict, "conflict", "config.json or a Desk's files changed on disk since they were read")
 		return
 	}
-	// the Desks as config.json had its Desks before them (apply edits them so): an entry each, desk.json's keys under the
+	// the Desks as config.json had its orchestrators before them (apply edits them so): an entry each, desk.json's keys under the
 	// dir's name, and their env by name, env.json's; split back below
 	entries, envs := []any{}, jsonObject{}
 	for _, d := range desks {
