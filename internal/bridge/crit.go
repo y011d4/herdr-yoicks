@@ -756,6 +756,14 @@ func (s *server) critRoute(w http.ResponseWriter, r *http.Request) {
 // critOrphaned is whether the app has nothing left to stop rv from: its agent's pane has no agent now, or its PR is on its
 // Home's to-do list no more.
 func (s *server) critOrphaned(rv *critReview) bool {
+	select { // only one that has started (a start in flight is its own requester's to see through)
+	case <-rv.ready:
+		if rv.err != nil {
+			return false
+		}
+	default:
+		return false
+	}
 	if rv.paneID != "" {
 		st := s.client.State()
 		p := (*PaneNode)(nil)

@@ -17,6 +17,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync/atomic"
 	"syscall"
 	"testing"
 	"time"
@@ -639,12 +640,16 @@ func TestCheckoutsOf(t *testing.T) {
 func TestCritFailedStartHandsNothingOver(t *testing.T) {
 	t.Setenv("FAKE_CRIT_NEVER_READY", "1")
 	t.Setenv("FAKE_CRIT_TERM_EXIT0", "1")
-	b, _, _ := critBridge(t, func(c *critReviews) { c.startTimeout = 500 * time.Millisecond })
+	var ended atomic.Int32 // ended's last step (after any hand-over): its change to the State; a failed start has no other
+	b, _, _ := critBridge(t, func(c *critReviews) {
+		c.startTimeout = 500 * time.Millisecond
+		changed := c.onChange
+		c.onChange = func() { ended.Add(1); changed() }
+	})
 	if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"paneId":"p9"}`)); code != 502 || !strings.Contains(out, "didn't start within") {
 		t.Fatalf("POST: %d %s", code, out)
 	}
-	waitUntil(t, 5*time.Second, "its crit has ended", func() bool { b.srv.crits.mu.Lock(); defer b.srv.crits.mu.Unlock(); return len(b.srv.crits.byID) == 0 })
-	time.Sleep(300 * time.Millisecond)
+	waitUntil(t, 10*time.Second, "its crit has ended", func() bool { return ended.Load() > 0 })
 	if p := b.world.Prompts(); len(p) != 0 {
 		t.Errorf("told: %v", p)
 	}
