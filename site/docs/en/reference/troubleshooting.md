@@ -8,7 +8,8 @@ Each entry starts from what you see. When none fits, [What to check](#what-to-ch
 ### The phone can't open the app {#phone-cant-connect}
 
 By default the bridge listens on `127.0.0.1` only, so the phone needs a transport in front of it (a reverse proxy, a
-tunnel or a VPN), and the connect link must be that transport's address: `public_url`. A plain VPN address needs
+tunnel or a VPN), and the connect link must be that transport's address: `public_url` (a Tailscale address is detected without it). A
+plain VPN address needs
 `host` set to it as well. See [Exposing the bridge to your phone](../guide/phone).
 
 ### The app asks for its token again {#token}

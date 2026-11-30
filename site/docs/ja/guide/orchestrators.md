@@ -30,7 +30,7 @@ Claude アカウントはその環境変数の `CLAUDE_CONFIG_DIR` で、無け�
 Settings (⚙) → **Homes** で、その Home の **Rules** (止まっている Home にもあります) を開くと、その orchestrator の規則が Settings の上に開きます (Back、✕、Escape で閉じるのはその画面だけです)。
 `CLAUDE.md` が読み込む 2 つのファイルが、それぞれタブになっています。
 **Your rules** は自分の `local.md` で、エディターとプレビュー (**Edit** / **Preview**) があり、**Save** でファイルに書きます。
-**Built-in rules** は yoicks に同梱の `rules.md` で、読むだけです。
+**Built-in rules** は Yoicks に同梱の `rules.md` で、読むだけです。
 orchestrator は同梱の規則を先に、そのあと自分の規則を読みます。
 このディレクトリのほかのファイルは、ここからは読めず、変えられません。
 
@@ -65,8 +65,10 @@ orchestrator は同梱の規則を先に、そのあと自分の規則を読み�
 ```
 
 ここで名前を挙げる起動プロファイルは、`config.json` の `launch_profiles` に要ります (たとえば
-`"claude-haiku": { "argv": ["claude", "--model", "haiku"] }`。[設定](../reference/config))。デプロイを許す行が
-無ければ、orchestrator はデプロイしません。PR のマージを伝えて、ワーカーを片付けるだけです。
+`"claude-haiku": { "argv": ["claude", "--model", "haiku"] }`。[設定](../reference/config))。PR のマージを知ると、
+同梱の規則により、orchestrator はあなたの規則が許す場所でだけデプロイし (上の 4 行目のように)、それ以外ではマージを
+伝えてワーカーを片付けます。PR のやることリストの項目を済ませたあとなど、ほかの次の作業は orchestrator の判断で、
+デプロイも入りえます。デプロイさせたくない場所があれば、そう書いてください。
 
 ## Claude アカウントごとの Home {#accounts}
 
@@ -141,7 +143,7 @@ CODEX_HOME=~/.config/codex/work herdr integration install codex  # herdr の状�
 
 ## 何に触れられるか {#what-it-can-reach}
 
-orchestrator は、ワーカーを yoicks のツールだけで動かします。
+orchestrator は、ワーカーを Yoicks のツールだけで動かします。
 このツールは、その orchestrator 自身の Claude アカウントの外には触れません。
 アカウントとは、エージェントのプロセスの `CLAUDE_CONFIG_DIR` (既定は `~/.claude`) のことです。
 アカウントが違うもの、またはアカウントがわからないものは、隠されるか断られます。

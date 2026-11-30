@@ -30,7 +30,7 @@ session, with the same account.
 
 **Rules** in Settings (⚙) → **Homes**, on that Home (a stopped Home has it too), opens that orchestrator's rules over Settings (Back, ✕ or Escape closes just that sheet): two tabs,
 one per file its `CLAUDE.md` loads. **Your rules** is its `local.md`, in an editor with a preview
-(**Edit** / **Preview**); **Save** writes the file. **Built-in rules** is the `rules.md` yoicks
+(**Edit** / **Preview**); **Save** writes the file. **Built-in rules** is the `rules.md` Yoicks
 ships, as this orchestrator gets it, read only. It reads the built-in rules first, then yours.
 Nothing else of the directory can be read or changed there.
 
@@ -76,8 +76,10 @@ example (the paths and the profile are an example's):
 ```
 
 A launch profile it names must be in `config.json`'s `launch_profiles` (`"claude-haiku": { "argv": ["claude",
-"--model", "haiku"] }`, say; [Configuration](../reference/config)). Without a line that allows a deploy, the
-orchestrator never deploys: it tells you a PR is merged and cleans up the worker.
+"--model", "haiku"] }`, say; [Configuration](../reference/config)). When it learns a PR was merged, the
+bundled rules have it deploy only where your rules allow it (as the fourth line does), and otherwise tell you and
+clean up the worker. Other next steps, such as after you tick a PR's to-do item off, are its own judgement and can
+include a deploy: to keep it from deploying somewhere, say so.
 
 ## A Home per Claude account {#accounts}
 
@@ -153,7 +155,7 @@ starts without your `~/.codex/config.toml`: copy it over for the same settings.
 
 ## What it can reach {#what-it-can-reach}
 
-An orchestrator drives its workers only through its yoicks tools, which touch nothing outside
+An orchestrator drives its workers only through its Yoicks tools, which touch nothing outside
 its own Claude account. The account is an agent process's `CLAUDE_CONFIG_DIR` (default
 `~/.claude`). Anything whose account differs, or can't be told, is hidden or refused. The tools are
 [the `yoicks` commands](../reference/cli) but `agent wait` (a `[yoicks]` message wakes it when a worker it prompted
