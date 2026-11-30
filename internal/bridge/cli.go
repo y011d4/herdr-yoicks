@@ -69,8 +69,10 @@ func CLI(args []string, web fs.FS, rules string) int {
 		return c.agent()
 	case "worktree":
 		return c.worktree()
+	case "todo-prs":
+		return c.todoPRs()
 	}
-	fmt.Fprintln(os.Stderr, "usage: yoicks <run|start|stop|status|qr|overview|agent|worktree>")
+	fmt.Fprintln(os.Stderr, "usage: yoicks <run|start|stop|status|qr|overview|agent|worktree|todo-prs>")
 	return 2
 }
 

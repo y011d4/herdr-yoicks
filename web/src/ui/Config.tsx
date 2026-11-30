@@ -13,7 +13,7 @@ import { orchestratorLabel } from './Dashboard.tsx';
 import { confirmModal } from './Modals.tsx';
 
 // config.json's keys as the app names what they set
-const KEY_NAMES: Record<string, string> = { host: 'the host', port: 'the port', notify_url: 'ntfy', pr_watch: 'the PR watch', orchestrators: 'the Homes', launch_profiles: 'the launch profiles' };
+const KEY_NAMES: Record<string, string> = { host: 'the host', port: 'the port', notify_url: 'ntfy', orchestrators: 'the Homes', launch_profiles: 'the launch profiles' };
 
 /** The bridge runs itself again (POST /api/bridge/restart), after a word on what that cuts: it takes config.json up.
  *  true once the bridge said yes. */

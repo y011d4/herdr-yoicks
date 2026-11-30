@@ -638,6 +638,7 @@ func (c *headBuffer) Write(p []byte) (int, error) {
 func runCheck(ctx context.Context, command string) ([]byte, error) {
 	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
 	cmd.Dir = osHomedir()
+	cmd.Env = append(cmd.Environ(), "YOICKS_BIN="+selfExe) // Environ: with PWD, as Dir; YOICKS_BIN: `"$YOICKS_BIN" todo-prs <home>`
 	cmd.SysProcAttr = childSysProcAttr()
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = time.Second

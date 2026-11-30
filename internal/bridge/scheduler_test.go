@@ -328,13 +328,14 @@ func TestScheduleRunNow(t *testing.T) {
 	}
 }
 
-// The command runs with sh in the home dir; a failure says its exit code and its last stderr line;
-// a slow one is killed with what it started; a long output is cut, not failed.
+// The command runs with sh in the home dir, the bridge's binary as $YOICKS_BIN; a failure says its exit code and its
+// last stderr line; a slow one is killed with what it started; a long output is cut, not failed.
 func TestRunCheck(t *testing.T) {
-	home := t.TempDir()
+	home := filepath.Join(t.TempDir(), "home") // through a link, as macOS's temp dir is: its PWD keeps the path as given
+	os.Symlink(t.TempDir(), home)
 	t.Setenv("HOME", home)
-	out, err := runCheck(context.Background(), `pwd; printf 'a\tb\n'`)
-	if err != nil || string(out) != home+"\na\tb\n" {
+	out, err := runCheck(context.Background(), `pwd; printf 'a\tb\n%s\n%s' "$PWD" "$YOICKS_BIN"`)
+	if err != nil || string(out) != home+"\na\tb\n"+home+"\n"+selfExe || selfExe == "" {
 		t.Errorf("%q %v", out, err)
 	}
 	_, err = runCheck(context.Background(), "echo one >&2; echo 'gh: not logged in' >&2; exit 4")
@@ -597,7 +598,7 @@ func TestSchedulesPatchLargestList(t *testing.T) {
 
 // With no Home in the file, the bridge's default one gets its entry, and no restart is asked for.
 func TestSchedulesPatchDefaultHome(t *testing.T) {
-	b, file := configBridge(t, `{"pr_watch": false}`)
+	b, file := configBridge(t, `{"canary": false}`)
 	v, _ := b.configOf(t)
 	status, out := b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "schedules": {"home": "default", "list": [
 	  {"id": "digest", "label": "", "enabled": true, "at": "18:00", "every": 0, "days": [], "between": null, "tz": "", "command": "", "wakeOn": "", "prompt": "Sum up."}]}}`)
@@ -607,4 +608,8 @@ func TestSchedulesPatchDefaultHome(t *testing.T) {
 	if got, _ := os.ReadFile(file); !strings.Contains(string(got), `"name": "default"`) {
 		t.Errorf("%s", got)
 	}
+}
+
+func sameSet(a, b []string) bool {
+	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
 }

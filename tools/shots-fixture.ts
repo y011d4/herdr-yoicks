@@ -77,7 +77,7 @@ export const state: AppState = {
   // the Claude agents' (codex never has one: its kind shows)
   models: { p1: 'claude-opus-5-5', p2: 'claude-sonnet-5-5', p5: 'claude-fable-5-2' },
   version: '0.1.0',
-  configStale: ['pr_watch', 'orchestrators'],
+  configStale: ['notify_url', 'orchestrators'],
   crit: true,
   critReviews: [],
 };
@@ -95,9 +95,9 @@ const schedules = [
 
 /** GET /api/config: config.json as Settings shows it. */
 export const config: ConfigResponse = {
-  rev: '3f2a9c0d1b7e4a56', problem: '', restartNeeded: ['pr_watch', 'orchestrators'],
+  rev: '3f2a9c0d1b7e4a56', problem: '', restartNeeded: ['notify_url', 'orchestrators'],
   listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' },
-  publicUrl: 'https://pc.example.ts.net', notifyUrl: { origin: 'https://ntfy.example.net' }, prWatch: true, canary: true,
+  publicUrl: 'https://pc.example.ts.net', notifyUrl: { origin: 'https://ntfy.example.net' }, canary: true,
   orchestrators: [
     { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: schedules, repos: ['/home/u/src/app', '/home/u/src/site', '/home/u/work/clients/o/projects/a-repository-with-a-rather-long-name'] },
     { name: 'work', label: 'Work', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '', schedules: [], repos: [] },

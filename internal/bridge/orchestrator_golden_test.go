@@ -8,9 +8,8 @@ import (
 )
 
 // An orchestrator's files must not change by a byte unless meant to: a changed rules.md changes
-// what the running orchestrators get on their next start. rules.md is what the headless
-// orchestrators got before the TUI mode went (the PR watch on), settings.json that one's
-// disableAgentView without the TUI's permissions; rewrite it (go test -run TestOrchestratorGolden
+// what the running orchestrators get on their next start. rules.md is the bundled one, as every
+// Home gets it, settings.json the TUI mode's disableAgentView without its permissions; rewrite them (go test -run TestOrchestratorGolden
 // -update) only for an intended change.
 func TestOrchestratorGolden(t *testing.T) {
 	root := filepath.Join("..", "..")
@@ -19,7 +18,7 @@ func TestOrchestratorGolden(t *testing.T) {
 		t.Fatal(err)
 	}
 	def := OrchestratorDef{Name: "personal", Label: "Personal", Dir: "/home/u/.local/share/herdr-yoicks/orchestrators/personal",
-		Env: map[string]string{}, PRWatch: true}
+		Env: map[string]string{}}
 	files := orchestratorFiles(def, string(rules))
 	if len(files) != 3 {
 		t.Fatalf("files %d, want 3", len(files))

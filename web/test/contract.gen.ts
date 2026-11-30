@@ -876,7 +876,7 @@ export const messages: WsMessage[] = [
    },
    "version": "0.1.0",
    "configStale": [
-    "pr_watch",
+    "notify_url",
     "orchestrators"
    ],
    "crit": false,
@@ -1191,7 +1191,7 @@ export const config: ConfigResponse = {
  "rev": "3f2a9c0d1b7e4a56",
  "problem": "",
  "restartNeeded": [
-  "pr_watch",
+  "notify_url",
   "orchestrators"
  ],
  "listen": {
@@ -1204,7 +1204,6 @@ export const config: ConfigResponse = {
  "notifyUrl": {
   "origin": "https://ntfy.example.net"
  },
- "prWatch": true,
  "canary": true,
  "orchestrators": [
   {
@@ -1311,7 +1310,7 @@ export const configSaved: ConfigSaved = {
  "ok": true,
  "rev": "7c1d0e2f3a4b5c6d",
  "restartNeeded": [
-  "pr_watch"
+  "orchestrators"
  ]
 };
 

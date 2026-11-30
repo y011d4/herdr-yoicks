@@ -118,7 +118,6 @@ export interface ConfigResponse {
   publicUrl: string;
   /** null = none; never the URL (an ntfy topic is a secret): where it goes ('' when it doesn't parse) */
   notifyUrl: { origin: string } | null;
-  prWatch: boolean;
   canary: boolean;
   orchestrators: ConfigHome[];
   /** builtin: one of the built-in three that config.json doesn't set */
@@ -136,7 +135,6 @@ export type ConfigFrom = 'env' | 'config' | 'default';
  *  `running` while it runs), a new name is added; what else an entry has in the file stays. */
 export interface ConfigEdit {
   baseRev: string;
-  prWatch?: boolean;
   canary?: boolean;
   /** where the connect QR points ('' = none) */
   publicUrl?: string;

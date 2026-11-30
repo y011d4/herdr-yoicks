@@ -184,8 +184,8 @@ function LaunchProfiles({ profiles, rev, locked, onSave }:
   );
 }
 
-/** The bridge's own keys of config.json (useConfig), and their form: the PR watch and the periodic check, each saved at
- *  once over the file as read, the public URL and the launch profiles. ntfy and what the bridge listens on are read only:
+/** The bridge's own keys of config.json (useConfig), and their form: the periodic check, saved at once over the file
+ *  as read, the public URL and the launch profiles. ntfy and what the bridge listens on are read only:
  *  ntfy's address is a secret, and a changed host or port would leave the phone outside. The Homes are Settings' other
  *  part. */
 function Config({ state }: { state: AppState | null }) {
@@ -201,10 +201,6 @@ function Config({ state }: { state: AppState | null }) {
   return (
     <>
       <Section title="Bridge">
-        <Row label="PR watch" hint="Each minute your gh asks GitHub about the PRs on the Homes' to-do lists">
-          <Switch id="config-pr-watch" className="toggle" size="lg" withThumbIndicator={false} aria-label="PR watch" checked={config.prWatch} disabled={!editable || busy}
-            onChange={(e) => { void toggle({ prWatch: e.currentTarget.checked }); }} />
-        </Row>
         <Row label="Periodic Claude Code check" hint="The hourly timer's check of Claude Code for the Homes">
           <Switch id="config-canary" className="toggle" size="lg" withThumbIndicator={false} aria-label="Periodic Claude Code check" checked={config.canary} disabled={!editable || busy}
             onChange={(e) => { void toggle({ canary: e.currentTarget.checked }); }} />

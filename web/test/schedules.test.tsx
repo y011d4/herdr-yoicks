@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { clockTime, daysText, fieldError, newScheduleId, statusText, whenText } from '../src/schedules.ts';
+import { clockTime, daysText, fieldError, newScheduleId, scheduleTemplates, statusText, whenText } from '../src/schedules.ts';
 import { setAppState } from '../src/store.ts';
 import type { AppState, ConfigSchedule, ScheduleFields } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
@@ -55,6 +55,16 @@ describe('schedules.ts', () => {
     assert.equal(fieldError('schedules.list: at most 10 schedules per Home'), null);
     assert.equal(fieldError('the file changed'), null);
     for (let i = 0; i < 20; i++) assert.match(newScheduleId(), /^[a-z0-9][a-z0-9-]{0,31}$/);
+  });
+
+  it('has the PR merges template, filled for the Home: its own id while the Home has none of it', () => {
+    const [t] = scheduleTemplates('side', 'abcd1234', ['summary']);
+    assert.equal(t.key, 'pr-merges');
+    assert.deepEqual({ ...t.fields, prompt: '' }, { id: 'pr-merges', label: 'PR merges', enabled: true, at: '', every: 1, days: [], between: null, tz: '',
+      command: '"$YOICKS_BIN" todo-prs side', wakeOn: 'new_lines', prompt: '' });
+    assert.match(t.fields.prompt, /^Each line is a PR on your to-do list/);
+    assert.ok([...t.fields.prompt].length <= 1000);
+    assert.equal(scheduleTemplates('side', 'abcd1234', ['pr-merges'])[0].fields.id, 'abcd1234', 'taken: the new one\'s');
   });
 });
 
@@ -284,6 +294,37 @@ describe('a Home’s schedules', () => {
     await tap('[data-action=schedule-save]');
     await answer('PATCH /api/config', fail('invalid_params', "schedules.list[0].tz: a time zone's name, as Asia/Tokyo (empty: the PC's)"), 400);
     assert.equal(text('[data-schedule-editor] [data-field=error]'), "“Evening summary” (fix or delete it first): a time zone's name, as Asia/Tokyo (empty: the PC's)");
+  });
+
+  it('a new one can start from a template: it fills the form for this Home, what is typed over it is added, and then it is a schedule as any', async () => {
+    await open(withList((l) => l.slice(0, 2)));
+    await tap('[data-schedule=reviews] [data-action=schedule-open]');
+    assert.equal(ed('[data-field=templates]'), null, 'a saved one has none');
+    await tap('[data-action=schedule-back]');
+    await tap('[data-action=schedule-add]');
+    assert.equal(field('label').value, '', 'blank until one is picked');
+    assert.equal(ed('[data-template=pr-merges]').getAttribute('aria-pressed'), 'false');
+    await tap('[data-template=pr-merges]');
+    assert.equal(ed('[data-template=pr-merges]').getAttribute('aria-pressed'), 'true');
+    assert.match(text('[data-field=template-about]')!, /merged or closed/);
+    assert.equal(field('label').value, 'PR merges');
+    assert.ok((ed('[data-field=mode] input[value=every]') as HTMLInputElement).checked);
+    assert.equal(field('every').value, '1');
+    assert.equal(field<HTMLTextAreaElement>('command').value, '"$YOICKS_BIN" todo-prs personal');
+    assert.ok((ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).checked);
+    assert.match(field<HTMLTextAreaElement>('prompt').value, /^Each line is a PR on your to-do list/);
+    await type(field('every'), '2');
+    await tap('[data-action=schedule-save]');
+    const [p] = patches();
+    const [t] = scheduleTemplates('personal', '', []);
+    assert.deepEqual(p.schedules.list, [...list().slice(0, 2), { ...t.fields, every: 2 }]);
+    await answer('PATCH /api/config', saved);
+    const after = withList((l) => [...l.slice(0, 2), { ...t.fields, every: 2, problem: '' }]);
+    after.rev = 'r2';
+    await answer('GET /api/config', after);
+    assert.equal(text('.settings-section-title'), 'Schedule', 'the one added, as saved');
+    assert.equal(ed('[data-field=templates]'), null);
+    assert.equal(field('every').value, '2');
   });
 
   it('times are typed 24-hour, never picked: saved as HH:MM, one that isn’t a time said under its field', async () => {

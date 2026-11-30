@@ -80,7 +80,7 @@ func (s *server) rulesRouteHandler(w http.ResponseWriter, r *http.Request, def O
 			jsonError(w, http.StatusInternalServerError, "error", "could not read local.md: "+err.Error())
 			return
 		}
-		jsonOK(w, RulesView{Local: string(content), Rev: rev, Editable: err == nil, Builtin: rulesFor(s.rules, def.PRWatch)})
+		jsonOK(w, RulesView{Local: string(content), Rev: rev, Editable: err == nil, Builtin: s.rules})
 		return
 	}
 	body := readBodyMax(w, r, 6*maxLocalRules+1024) // JSON escapes a byte into six at most

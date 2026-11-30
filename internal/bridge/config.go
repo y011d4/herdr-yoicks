@@ -132,10 +132,12 @@ func expandHome(v, home string) string {
 	return v
 }
 
-// modeTold: the orchestrators whose "mode" the log already has (parseOrchestrators).
+// modeTold: the orchestrators whose "mode" the log already has (parseOrchestrators); prWatchTold:
+// the log has the obsolete "pr_watch" (configFrom). Once per bridge: the file is read each minute.
 var (
-	modeMu   sync.Mutex
-	modeTold = map[string]bool{}
+	modeMu      sync.Mutex
+	modeTold    = map[string]bool{}
+	prWatchTold sync.Once
 )
 
 var (
@@ -244,8 +246,10 @@ func configFrom(file map[string]any) Config {
 		publicURL = &u
 	}
 	orchestrators := parseOrchestrators(file["orchestrators"], home, dataDir(home))
-	for i := range orchestrators { // config pr_watch: the Homes' to-do PRs are watched (prwatch.go)
-		orchestrators[i].PRWatch = file["pr_watch"] == true
+	if _, set := file["pr_watch"]; set { // the PR watch is gone: a Home's schedule does it
+		prWatchTold.Do(func() {
+			logf(`[config] "pr_watch" is no longer read: a schedule from the PR merges template (a Home's Schedules, + Add a schedule) watches the PRs on its to-do list`)
+		})
 	}
 
 	return Config{

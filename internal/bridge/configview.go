@@ -32,7 +32,6 @@ type ConfigView struct {
 	Listen         ConfigListen    `json:"listen"`
 	PublicURL      string          `json:"publicUrl"` // "" = none
 	NotifyURL      *ConfigURL      `json:"notifyUrl"` // null = none
-	PRWatch        bool            `json:"prWatch"`
 	Canary         bool            `json:"canary"`
 	Orchestrators  []ConfigHome    `json:"orchestrators"`
 	LaunchProfiles []ConfigProfile `json:"launchProfiles"`
@@ -96,8 +95,6 @@ func restartKeys(running, disk Config) []string {
 	add(running.Host != disk.Host, "host")
 	add(running.Port != disk.Port, "port")
 	add(str(running.NotifyURL) != str(disk.NotifyURL), "notify_url")
-	prWatch := func(c Config) bool { return len(c.Orchestrators) > 0 && c.Orchestrators[0].PRWatch }
-	add(prWatch(running) != prWatch(disk), "pr_watch")
 	add(!slices.EqualFunc(running.Orchestrators, disk.Orchestrators, func(a, b OrchestratorDef) bool {
 		// a label that is only the name: the default Home with no entry has none, its entry (one a schedule's save makes) the name
 		return a.Name == b.Name && firstNonEmpty(a.Label, a.Name) == firstNonEmpty(b.Label, b.Name) && maps.Equal(a.Env, b.Env)
@@ -184,8 +181,8 @@ func (s *server) configView() ConfigView {
 	file, rev, problem, readable := diskConfig(s.cfg.File)
 	disk := configFrom(file)
 	v := ConfigView{Rev: rev, Problem: problem, RestartNeeded: s.stale(file, readable),
-		Listen:  ConfigListen{Host: s.cfg.Host, Port: s.cfg.Port, HostFrom: "default", PortFrom: "default"},
-		PRWatch: file["pr_watch"] == true, Canary: file["canary"] != false,
+		Listen:        ConfigListen{Host: s.cfg.Host, Port: s.cfg.Port, HostFrom: "default", PortFrom: "default"},
+		Canary:        file["canary"] != false,
 		Orchestrators: []ConfigHome{}, LaunchProfiles: []ConfigProfile{}, Timezone: localZoneName(), Home: home}
 	schedules := fileSchedules(file)
 	if _, ok := file["host"].(string); ok {

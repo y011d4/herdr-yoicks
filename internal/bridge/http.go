@@ -104,15 +104,9 @@ type server struct {
 	// when the app reads the config; and how it starts itself again (Serve's; nil: it can't)
 	configStale atomic.Pointer[[]string]
 	restart     func()
-	// the PR watch (pr_watch, prwatch.go): gh's lookup (tests: a stand-in), the look in progress,
-	// and (touched only by that look) the last error alerted to each Home and the PRs told unreadable
-	prStates func(ctx context.Context, urls []string) (map[string]string, error)
-	prBusy   atomic.Bool
-	prErr    map[string]string // by Home
-	prUnread map[string]bool
-	stop     chan struct{}
-	stopOnce sync.Once
-	bg       sync.WaitGroup // the PC notifications (notification.show) in flight; tests wait for them
+	stop        chan struct{}
+	stopOnce    sync.Once
+	bg          sync.WaitGroup // the PC notifications (notification.show) in flight; tests wait for them
 	// the time a WS client's pane and transcript watches poll on (tests: a fakeherdr.FakeClock)
 	clock clock
 
@@ -138,9 +132,6 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		clock:    realClock{},
 		clients:  map[*wsClient]struct{}{},
 		headless: map[string]*headlessRunner{},
-		prStates: ghPRStates,
-		prUnread: map[string]bool{},
-		prErr:    map[string]string{},
 		crits:    newCritReviews(cfg.StateDir),
 	}
 	todos, records := map[string]string{}, map[string]string{} // each Home's files, in its dir (homes.go)
@@ -196,9 +187,6 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 				s.remindTodos(nowMs())
 				for _, h := range s.headless { // a local.md edited by hand: its Home says so
 					h.noteRules()
-				}
-				if s.prBusy.CompareAndSwap(false, true) {
-					go func() { defer s.prBusy.Store(false); s.watchPRs() }()
 				}
 				s.lookSoon()
 				s.broadcastState()

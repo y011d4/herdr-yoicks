@@ -70,3 +70,24 @@ export function fieldError(message: string): { at: number; field: string; text: 
   const m = /^schedules\.list\[(\d+)\]\.([a-z_]+): (.+)$/s.exec(message);
   return m ? { at: Number(m[1]), field: m[2], text: m[3] } : null;
 }
+
+/** A schedule a new one can start from: its fields, filled for a Home, edited before they are added like any other's. */
+export interface ScheduleTemplate { key: string; label: string; about: string; fields: ScheduleFields }
+
+const PR_MERGES_PROMPT = 'Each line is a PR on your to-do list that is no longer open, with its to-do item\'s id and its worker. '
+  + 'MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one '
+  + 'there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is '
+  + 'merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. '
+  + 'UNREADABLE: tell me in one line that its merge won\'t be noticed.';
+
+/** The built-in templates (+ Add a schedule offers them), for `home`: a template's own id while none of `taken` (the Home's
+ *  schedules' ids) has it, else `id` (the new one's). The check runs the bridge's own binary, `$YOICKS_BIN`, on this Home's
+ *  to-do list; a Home's name needs no quoting (letters, digits, - and _). */
+export function scheduleTemplates(home: string, id: string, taken: string[]): ScheduleTemplate[] {
+  const own = (want: string): string => (taken.includes(want) ? id : want);
+  return [{
+    key: 'pr-merges', label: 'PR merges', about: 'Wakes this Home when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)',
+    fields: { id: own('pr-merges'), label: 'PR merges', enabled: true, at: '', every: 1, days: [], between: null, tz: '',
+      command: `"$YOICKS_BIN" todo-prs ${home}`, wakeOn: 'new_lines', prompt: PR_MERGES_PROMPT },
+  }];
+}

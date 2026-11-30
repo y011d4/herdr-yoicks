@@ -42,26 +42,8 @@ func orchestratorFiles(def OrchestratorDef, rules string) map[string]string {
 
 @local.md
 `,
-		"rules.md":              rulesFor(rules, def.PRWatch),
+		"rules.md":              rules,
 		".claude/settings.json": "{\n  \"disableAgentView\": true\n}\n",
-	}
-}
-
-// rulesFor is the bundled rules, with the parts written "<!-- pr-watch -->\n…<!-- /pr-watch -->\n"
-// kept (their markers left out) when the PR watch is on, else left out whole.
-func rulesFor(rules string, prWatch bool) string {
-	const open, end = "<!-- pr-watch -->\n", "<!-- /pr-watch -->\n"
-	for {
-		i := strings.Index(rules, open)
-		j := strings.Index(rules, end)
-		if i < 0 || j < i {
-			return rules
-		}
-		if prWatch {
-			rules = rules[:i] + rules[i+len(open):j] + rules[j+len(end):]
-		} else {
-			rules = rules[:i] + rules[j+len(end):]
-		}
 	}
 }
 
