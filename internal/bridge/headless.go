@@ -436,6 +436,13 @@ func (r *headlessRunner) view() (HeadlessView, bool) {
 		v.Compact = &cc
 	}
 	v.RulesStale = r.child != nil && r.rulesNow != r.rulesRead
+	if r.child != nil {
+		for _, l := range r.wakes {
+			if l != "" { // (a blank: dropWake's)
+				v.Queued++
+			}
+		}
+	}
 	return v, r.child != nil
 }
 

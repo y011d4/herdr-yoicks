@@ -49,11 +49,15 @@ sh scripts/redeploy.sh main         # main を origin/main に fast-forward し�
 sh scripts/redeploy.sh <commit>     # 前のコミットに同じことをする (detached)
 ```
 
-stop と start のアクションと `/healthz` を待ち、そのあと Settings → App version に出るはずの `BUILD` と
-`CACHE` を表示します。変更の残ったツリーや、`herdr-plugin.toml` が変わる切り替えは、何も止めずに断ります
-(herdr は link した manifest をキャッシュするため。`herdr plugin link` を含む手作業の手順を表示します)。
-`main` では、出すコミットの CI (GitHub Actions、`gh` で確認) が通るまで出しません。実行中ならその終わりを待ちます。
-stop の後に失敗したときは、元のバイナリを起動し直します。
+ブリッジを動かしたまま、専用の git worktree で先にビルドします (チェックアウトと動いているバイナリは stop まで
+そのままです)。そのため、ビルドできないコミットでは何も止まりません。続いて stop の直前に、作業中、質問の答え待ち、
+compact 中、起こされる直前の Home がなくなるまで待ちます。再起動はそのターンを途中で切ってしまうためです。5 分待っても
+空かなければ、何も止めずにやめます (`sh scripts/redeploy.sh --force main` は待ちません。
+中断された Home は再開し、中断されたことを伝えられます)。stop と start のアクションと `/healthz` を待ち、そのあと
+Settings → App version に出るはずの `BUILD` と `CACHE` を表示します。変更の残ったツリー、ほかの redeploy の実行中、
+`herdr-plugin.toml` が変わる切り替えは、何も止めずに断ります (herdr は link した manifest をキャッシュするため。
+`herdr plugin link` を含む手作業の手順を表示します)。`main` では、出すコミットの CI (GitHub Actions、`gh` で確認) が
+通るまで出しません。実行中ならその終わりを待ちます。stop の後に失敗したときは、元のバイナリを起動し直します。
 
 デタッチしたデーモンのログは `<state dir>/bridge.log` に出力されます
 (`~/.local/state/herdr/plugins/y011d4.yoicks`、プラグインコマンド内では `$HERDR_PLUGIN_STATE_DIR`)。

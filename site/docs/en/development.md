@@ -51,12 +51,18 @@ sh scripts/redeploy.sh main         # fast-forward main to origin/main, rebuild,
 sh scripts/redeploy.sh <commit>     # the same for an earlier commit (detached)
 ```
 
-It waits for the stop and start actions and for `/healthz`, and prints the `BUILD` and `CACHE`
-that Settings → App version should then show. It refuses before stopping anything on a dirty
-tree, when `herdr-plugin.toml` would change (herdr caches a linked manifest: it prints the
-steps by hand, `herdr plugin link` included), or, for `main`, until the CI run (GitHub Actions,
-through `gh`) of the commit it deploys has passed: it waits for one still going. After any later
-failure it starts the old binary again.
+It builds first, while the bridge runs on, in a git worktree of its own (the checkout and the
+running binary stay as they are until the stop), so a commit that doesn't build stops nothing.
+Then, right before the stop, it waits until no Home is working, waiting on a question, compacting
+or about to be woken up, since the restart would cut that turn short; after 5 minutes it gives up,
+stopping nothing (`sh scripts/redeploy.sh --force main` doesn't wait: the Homes it interrupts
+resume and are told so). It waits for the stop and start actions and for `/healthz`,
+and prints the `BUILD` and `CACHE` that Settings → App version should then show. It refuses
+before stopping anything on a dirty tree, while another one runs, when `herdr-plugin.toml` would
+change (herdr caches a linked manifest: it prints the steps by hand, `herdr plugin link`
+included), or, for `main`, until the CI run (GitHub Actions, through `gh`) of the commit it deploys
+has passed: it waits for one still going. After any failure past the stop it starts the old
+binary again.
 
 Logs for the detached daemon go to `<state dir>/bridge.log`
 (`~/.local/state/herdr/plugins/y011d4.yoicks`, or `$HERDR_PLUGIN_STATE_DIR` inside plugin

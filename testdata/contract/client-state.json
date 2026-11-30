@@ -190,7 +190,8 @@
     "activeModel": "",
     "models": [],
     "compact": null,
-    "rulesStale": false
+    "rulesStale": false,
+    "queued": 0
    },
    "todos": [],
    "schedules": [
@@ -230,7 +231,8 @@
     "activeModel": "",
     "models": [],
     "compact": null,
-    "rulesStale": false
+    "rulesStale": false,
+    "queued": 0
    },
    "todos": [],
    "schedules": []

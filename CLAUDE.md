@@ -543,23 +543,31 @@ all of ci.yml, e2e's Tier 1 included, so the run of main's head checks the merge
 and `redeploy.sh main` deploys only a commit whose run passed:
 
 ```bash
-sh scripts/redeploy.sh main      # fetch, CI's run of origin/main, fast-forward, rebuild, stop/start, /healthz
+sh scripts/redeploy.sh main      # fetch, CI's run of origin/main, build, wait for the Homes, stop, fast-forward, start, /healthz
 sh scripts/redeploy.sh <commit>  # rolling back: the same, to <commit> (detached), without CI
 ```
 
 Before stopping anything, `main` waits for CI's run of the very commit it deploys (`gh run watch`)
 instead of deploying past it: the run takes about 3 minutes, and a bad deploy is a restart the phone
 feels and a rollback by hand. No run yet, a failed one, or a cancelled one (main moved on, so CI
-dropped it) refuses: run it again later. The other checks are the deployer's: once main's run has
-finished (`gh run list --workflow ci.yml --branch main --limit 1`; still going: wait first, or this
-check is minutes old at the stop), check that no Home is working or waiting on a question
-(`/api/state`; redeploy.sh only warns), run it with nothing in between, and report the `BUILD` and
-`CACHE` it prints, and any Home it interrupted anyway.
+dropped it) refuses: run it again later. Then it builds, the bridge running on: the commit's own
+`plugin-build.sh source` (any commit's, a rollback's too) in a worktree of its own inside the lock
+(`.git/yoicks-redeploy.lock/build`), so neither the checkout nor `bin/yoicks`, which the stop action
+runs, changes before the stop (after it: the switch, then the worktree's binary and `web/dist` moved
+in); a failed build stops nothing. Last, with nothing between that and the stop, it waits until no Home is working, at a question,
+compacting or has a wake-up queued (state `headless.queued`: wake-ups go `wakeCoalesce`, 3 s, after
+they come, so none queued means none starts before the stop; one that comes after the look is
+saved and goes after the restart, and one coming due once the shutdown began waits for it too), free
+on two looks in a row (a message written mid-turn starts its turn as that one ends, reading done
+meanwhile). After 5 minutes (`REDEPLOY_IDLE_WAIT`) it gives up, stopping nothing; `--force` doesn't
+wait (an emergency, the user's call: the allowed command is the plain one). So a deployer needs no
+check of its own: run it and report the `BUILD` and `CACHE` it prints, or the Homes it gave up on.
 
-It also refuses (before stopping anything) outside the linked checkout, on a dirty tree, when local
-main can't fast-forward, and when `herdr-plugin.toml` would change: herdr caches the linked
-manifest, so that switch is by hand (it prints the steps: stop, switch, build, `herdr plugin link`,
-start). Any failure after the stop puts the old binary back and starts it. It prints the `BUILD`
+It also refuses (before stopping anything) outside the linked checkout, while another one runs
+(`.git/yoicks-redeploy.lock`, its pid inside; one whose pid is gone is taken over), on a dirty tree,
+when local main can't fast-forward, and when `herdr-plugin.toml` would change: herdr caches the
+linked manifest, so that switch is by hand (it prints the steps: stop, switch, build, `herdr plugin
+link`, start). Any failure after the stop puts the old binary back and starts it. It prints the `BUILD`
 and `CACHE` that Settings → App version should show on the phone. A commit from before the script
 (before the Vite build) has no copy: `t=$(mktemp) && git show main:scripts/redeploy.sh > "$t" && sh
 "$t" main`. `.claude/settings.json` allows exactly `sh scripts/redeploy.sh main` (auto mode too, once

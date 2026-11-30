@@ -1,8 +1,9 @@
 package scripts
 
 // redeploy.sh against a throwaway origin and its linked clone: a fake herdr (actions, their
-// logs, the linked path, and /healthz as a file) and a stub plugin-build.sh that writes
-// bin/yoicks as "built <commit>", or fails in a commit with a BROKEN file.
+// logs, the linked path, and /healthz and /api/state as files, or a test server for the
+// Homes' wait) and a stub plugin-build.sh that writes bin/yoicks as "built <commit>", or fails in
+// a commit with a BROKEN file.
 
 import (
 	"net/http"
@@ -10,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -46,6 +48,7 @@ esac
 const stubBuild = `#!/bin/sh
 set -e
 cd "$(dirname "$0")/.."
+[ -z "${FAKE:-}" ] || echo "build $(git rev-parse --short HEAD)" >>"$FAKE/calls"
 if [ -e BROKEN ]; then echo "build failed" >&2; exit 1; fi
 mkdir -p bin web/dist/assets
 printf 'built %s' "$(git rev-parse --short HEAD)" >bin/yoicks
@@ -115,6 +118,8 @@ func TestRedeploy(t *testing.T) {
 		write(t, filepath.Join(w.fake, "herdr"), fakeHerdr)
 		write(t, filepath.Join(w.fake, "gh"), fakeGh)
 		write(t, filepath.Join(w.fake, "healthz"), `{"ok":true,"herdrConnected":true}`) // the bridge is up
+		write(t, filepath.Join(w.fake, "api", "state"), `{"orchestrators":[{"name":"quiet","headless":{"status":"idle","queued":0}}]}`)
+		write(t, filepath.Join(w.fake, "state", "herdr", "plugins", "t.yoicks", "token"), "t0ken-s3cret")
 		return w
 	}
 	push := func(t *testing.T, w world, path, body string) string { // a new commit on origin/main
@@ -128,9 +133,25 @@ func TestRedeploy(t *testing.T) {
 		os.Remove(filepath.Join(w.fake, "calls"))
 		return sh(t, w.prod, append([]string{"FAKE=" + w.fake, "ROOT=" + w.prod,
 			"REDEPLOY_HERDR=" + filepath.Join(w.fake, "herdr"), "REDEPLOY_GH=" + filepath.Join(w.fake, "gh"), "REDEPLOY_HEALTHZ=file://" + filepath.Join(w.fake, "healthz"),
-			"REDEPLOY_HEALTHZ_WAIT=2", "XDG_STATE_HOME=" + filepath.Join(w.fake, "state")}, extra...), "sh", "scripts/redeploy.sh", ref)
+			"REDEPLOY_HEALTHZ_WAIT=2", "REDEPLOY_POLL=0.1", "XDG_STATE_HOME=" + filepath.Join(w.fake, "state")}, extra...),
+			"sh", append([]string{"scripts/redeploy.sh"}, strings.Fields(ref)...)...)
 	}
-	// refused checks a run that stops nothing: an error saying want, no action invoked
+	// left checks what a run leaves: no backup in bin/, no lock, no build worktree
+	left := func(t *testing.T, w world) {
+		t.Helper()
+		got, _ := filepath.Glob(filepath.Join(w.prod, "bin", ".yoicks.*"))
+		if lock := filepath.Join(w.prod, ".git", "yoicks-redeploy.lock"); read(filepath.Join(lock, "pid")) != "" {
+			got = append(got, lock)
+		}
+		if wt := must(t, w.prod, "git", "worktree", "list"); strings.Count(wt, "\n") > 0 {
+			got = append(got, wt)
+		}
+		if len(got) > 0 {
+			t.Errorf("left %v", got)
+		}
+	}
+	// refused checks a run that stops nothing: an error saying want, no action invoked, the
+	// checkout back on main
 	refused := func(t *testing.T, w world, out string, err error, want string) {
 		t.Helper()
 		if err == nil || !strings.Contains(out, want) {
@@ -139,6 +160,10 @@ func TestRedeploy(t *testing.T) {
 		if calls := read(filepath.Join(w.fake, "calls")); strings.Contains(calls, "action invoke") {
 			t.Errorf("refused, but invoked an action:\n%s", calls)
 		}
+		if head, _ := sh(t, w.prod, nil, "git", "rev-parse", "--abbrev-ref", "HEAD"); strings.TrimSpace(head) != "main" {
+			t.Errorf("the checkout is at %s, not back on main", head)
+		}
+		left(t, w)
 	}
 	// restored checks a failure after the stop: non-zero, and the old binary running again
 	restored := func(t *testing.T, w world, out string, err error, old string) {
@@ -184,6 +209,25 @@ func TestRedeploy(t *testing.T) {
 		if gate < 0 || gate > strings.Index(calls, "gh run watch 7 --exit-status") || strings.Index(calls, "gh run watch") > strings.Index(calls, "t.yoicks.stop") {
 			t.Errorf("want CI's run of %s checked before the stop:\n%s", head, calls)
 		}
+		// built while the old one runs: the stop comes after the build
+		if b := strings.Index(calls, "build "+head); b < 0 || b > strings.Index(calls, "t.yoicks.stop") {
+			t.Errorf("want the build before the stop:\n%s", calls)
+		}
+		if got := must(t, w.prod, "git", "rev-parse", "--abbrev-ref", "HEAD"); got != "main" {
+			t.Errorf("the checkout is at %s, want main", got)
+		}
+		left(t, w)
+	})
+	t.Run("prints the BUILD and CACHE of its own build", func(t *testing.T) {
+		w := setup(t)
+		push(t, w, "README", "x")
+		// another build in the checkout meanwhile (its web/dist is left as it is)
+		stray := "mkdir -p '" + w.prod + "/web/dist/assets' && : >'" + w.prod + "/web/dist/assets/index-Stray.js' && " +
+			"echo 'const CACHE_VERSION = \"herdr-yoicks-stray\";' >'" + w.prod + "/web/dist/sw.js'"
+		out, err := redeploy(t, w, "main", "ON_STOP="+stray)
+		if err != nil || !strings.Contains(out, "BUILD AbCd1234\nCACHE herdr-yoicks-0123abcd") {
+			t.Fatalf("err %v, want its own BUILD and CACHE:\n%s", err, out)
+		}
 	})
 	t.Run("refuses a commit CI hasn't passed, before the stop", func(t *testing.T) {
 		for flag, want := range map[string]string{"norun": "no CI run of", "cifail": "CI run 7 of"} {
@@ -219,38 +263,136 @@ func TestRedeploy(t *testing.T) {
 			t.Fatalf("err %v, calls:\n%s\n%s", err, read(filepath.Join(w.fake, "calls")), out)
 		}
 	})
-	t.Run("warns, then deploys, when a headless orchestrator is mid-turn", func(t *testing.T) {
-		for token, warns := range map[string]bool{"0123abcd": true, "wrong": false} {
-			w := setup(t)
-			head := push(t, w, "README", "x")
-			write(t, filepath.Join(w.fake, "state", "herdr", "plugins", "t.yoicks", "token"), token)
-			// the bridge: /healthz as the fake herdr's file says, /api/state only for the token
-			bridge := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
-				switch r.URL.Path {
-				case "/healthz":
-					if b, err := os.ReadFile(filepath.Join(w.fake, "healthz")); err == nil {
-						rw.Write(b)
-						return
-					}
-				case "/api/state":
-					if r.Header.Get("Authorization") == "Bearer 0123abcd" {
-						rw.Write([]byte(`{"orchestrators":[{"name":"personal","headless":null},` +
-							`{"name":"pilot","headless":{"status":"working"}},{"name":"quiet","headless":{"status":"idle"}}]}`))
-						return
-					}
+	// bridge serves /healthz as the fake herdr's file says and, for the token, /api/state: the
+	// next of states each read (the last one again once they run out), noted in calls as "state <n>"
+	bridge := func(t *testing.T, w world, states ...string) string {
+		n := 0
+		srv := httptest.NewServer(http.HandlerFunc(func(rw http.ResponseWriter, r *http.Request) {
+			switch r.URL.Path {
+			case "/healthz":
+				if b, err := os.ReadFile(filepath.Join(w.fake, "healthz")); err == nil {
+					rw.Write(b)
+					return
+				}
+			case "/api/state":
+				if r.Header.Get("Authorization") != "Bearer t0ken-s3cret" {
 					rw.WriteHeader(http.StatusUnauthorized)
 					return
 				}
-				rw.WriteHeader(http.StatusNotFound)
-			}))
-			defer bridge.Close()
-			out, err := redeploy(t, w, "main", "REDEPLOY_HEALTHZ="+bridge.URL+"/healthz")
-			warned := strings.Contains(out, "warning: headless orchestrator pilot (working): the restart interrupts it")
-			if err != nil || warned != warns || strings.Contains(out, "quiet") {
-				t.Fatalf("token %s: err %v, warned %v:\n%s", token, err, warned, out)
+				n++
+				f, _ := os.OpenFile(filepath.Join(w.fake, "calls"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+				f.WriteString("state " + strconv.Itoa(n) + "\n")
+				f.Close()
+				// and what the checkout runs meanwhile: bin/yoicks and the commit
+				f, _ = os.OpenFile(filepath.Join(w.fake, "during"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+				at, _ := sh(t, w.prod, nil, "git", "rev-parse", "--short", "HEAD") // (not must: off the test's goroutine)
+				f.WriteString(read(filepath.Join(w.prod, "bin/yoicks")) + " " + at)
+				f.Close()
+				rw.Write([]byte(`{"orchestrators":[{"name":"personal","headless":null},{"name":"quiet","headless":{"status":"idle","queued":0}},` +
+					`{"name":"pilot","headless":` + states[min(n, len(states))-1] + `}]}`))
+				return
 			}
-			if got := read(filepath.Join(w.prod, "bin/yoicks")); got != "built "+head {
-				t.Errorf("bin/yoicks = %q, want built %s", got, head)
+			rw.WriteHeader(http.StatusNotFound)
+		}))
+		t.Cleanup(srv.Close)
+		return "REDEPLOY_HEALTHZ=" + srv.URL + "/healthz"
+	}
+	const (
+		free     = `{"status":"done","queued":0}`
+		working  = `{"status":"working","queued":0}`
+		queued   = `{"status":"idle","queued":1}`
+		question = `{"status":"blocked","queued":0,"pending":{"id":"q","questions":[]}}`
+		noQueued = `{"status":"idle"}` // a bridge from before queued: free
+	)
+	t.Run("waits for the Homes, after the build, right before the stop", func(t *testing.T) {
+		w := setup(t)
+		was := must(t, w.prod, "git", "rev-parse", "--short", "HEAD")
+		head := push(t, w, "README", "x")
+		// free only on two looks in a row: a turn's end with a message behind it reads done meanwhile
+		out, err := redeploy(t, w, "main", bridge(t, w, working, queued, free, question, free, noQueued))
+		if err != nil {
+			t.Fatalf("err %v:\n%s", err, out)
+		}
+		for _, want := range []string{"waiting: pilot is working", "waiting: pilot has a wake-up queued", "waiting: pilot is at a question"} {
+			if !strings.Contains(out, want) {
+				t.Errorf("want %q:\n%s", want, out)
+			}
+		}
+		if strings.Contains(out, "quiet") || strings.Contains(out, "personal") {
+			t.Errorf("named a free Home:\n%s", out)
+		}
+		calls := read(filepath.Join(w.fake, "calls"))
+		if !strings.Contains(calls, "build "+head+"\nstate 1\n") || !strings.Contains(calls, "state 6\nplugin action invoke t.yoicks.stop") || strings.Contains(calls, "state 7") {
+			t.Errorf("want the build, six looks, then the stop:\n%s", calls)
+		}
+		// until the stop, the checkout and bin/yoicks are the running bridge's
+		if during := read(filepath.Join(w.fake, "during")); during != strings.Repeat("built "+was+" "+was+"\n", 6) {
+			t.Errorf("bin/yoicks and HEAD at each look:\n%s", during)
+		}
+		if got := read(filepath.Join(w.prod, "bin/yoicks")); got != "built "+head {
+			t.Errorf("bin/yoicks = %q, want built %s", got, head)
+		}
+		left(t, w)
+	})
+	t.Run("gives up, stopping nothing, while a Home stays busy or can't be read", func(t *testing.T) {
+		for want, extra := range map[string]func(t *testing.T, w world) []string{
+			"after 1s, still: pilot is working. Not stopping": func(t *testing.T, w world) []string { return []string{bridge(t, w, working)} },
+			"still: the Homes can't be read (GET /api/state failed)": func(t *testing.T, w world) []string {
+				write(t, filepath.Join(w.fake, "state", "herdr", "plugins", "t.yoicks", "token"), "wrong")
+				return []string{bridge(t, w, free)}
+			},
+		} {
+			w := setup(t)
+			old := read(filepath.Join(w.prod, "bin/yoicks"))
+			push(t, w, "README", "x")
+			out, err := redeploy(t, w, "main", append(extra(t, w), "REDEPLOY_IDLE_WAIT=1")...)
+			refused(t, w, out, err, want)
+			if !strings.Contains(out, "with --force") {
+				t.Errorf("want --force named:\n%s", out)
+			}
+			if got := read(filepath.Join(w.prod, "bin/yoicks")); got != old {
+				t.Errorf("bin/yoicks = %q, want the old %q", got, old)
+			}
+			if strings.Contains(out, "t0ken-s3cret") || strings.Contains(out, "wrong") {
+				t.Errorf("the token is in the output:\n%s", out)
+			}
+		}
+	})
+	t.Run("--force doesn't wait", func(t *testing.T) {
+		w := setup(t)
+		head := push(t, w, "README", "x")
+		out, err := redeploy(t, w, "--force main", bridge(t, w, working))
+		if err != nil || !strings.Contains(out, "--force: not waiting (pilot is working)") {
+			t.Fatalf("err %v:\n%s", err, out)
+		}
+		if got := read(filepath.Join(w.prod, "bin/yoicks")); got != "built "+head {
+			t.Errorf("bin/yoicks = %q, want built %s", got, head)
+		}
+	})
+	t.Run("a bridge that isn't answering has no Home to wait for", func(t *testing.T) {
+		w := setup(t)
+		head := push(t, w, "README", "x")
+		os.Remove(filepath.Join(w.fake, "healthz"))
+		if out, err := redeploy(t, w, "main"); err != nil || read(filepath.Join(w.prod, "bin/yoicks")) != "built "+head {
+			t.Fatalf("err %v:\n%s", err, out)
+		}
+	})
+	t.Run("one at a time", func(t *testing.T) {
+		for pid, runs := range map[int]bool{os.Getpid(): false, 1 << 30: true} { // one running, one gone
+			w := setup(t)
+			push(t, w, "README", "x")
+			write(t, filepath.Join(w.prod, ".git", "yoicks-redeploy.lock", "pid"), strconv.Itoa(pid))
+			out, err := redeploy(t, w, "main")
+			if runs && err != nil {
+				t.Errorf("a stale lock: err %v:\n%s", err, out)
+			}
+			if !runs {
+				if err == nil || !strings.Contains(out, "another redeploy (pid "+strconv.Itoa(pid)+") is running") {
+					t.Errorf("err %v, want a refusal:\n%s", err, out)
+				}
+				if read(filepath.Join(w.prod, ".git", "yoicks-redeploy.lock", "pid")) == "" {
+					t.Error("took the other's lock away")
+				}
 			}
 		}
 	})
@@ -299,12 +441,18 @@ func TestRedeploy(t *testing.T) {
 		out, err := redeploy(t, w, "main")
 		refused(t, w, out, err, "can't fast-forward")
 	})
-	t.Run("restarts the old binary when the build fails", func(t *testing.T) {
+	t.Run("refuses a commit that doesn't build, stopping nothing", func(t *testing.T) {
 		w := setup(t)
 		old := read(filepath.Join(w.prod, "bin/yoicks"))
 		push(t, w, "BROKEN", "")
 		out, err := redeploy(t, w, "main")
-		restored(t, w, out, err, old)
+		refused(t, w, out, err, "the build failed: nothing was stopped")
+		if got := read(filepath.Join(w.prod, "bin/yoicks")); got != old {
+			t.Errorf("bin/yoicks = %q, want the old %q", got, old)
+		}
+		if _, err := os.Stat(filepath.Join(w.prod, "BROKEN")); err == nil {
+			t.Error("the checkout moved")
+		}
 	})
 	t.Run("restarts the old binary when main moves during the stop", func(t *testing.T) {
 		w := setup(t)
