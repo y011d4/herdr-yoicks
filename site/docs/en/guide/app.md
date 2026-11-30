@@ -13,6 +13,7 @@
   running Home's rows, **Ask the orchestrator** quotes the agent (its name, purpose, pane and status) in the Home's composer,
   to ask about it, "is it still needed?" say. On a PC a click on an agent's name elsewhere (a notice, a chip) opens it in
   herdr, and an open pane's **⋮** has **Open in herdr**. Stopping an agent closes its pane, which ends what runs in it. Agents are started by the orchestrators, not by hand.
+- Where the PC has [crit](#crit), an agent in a git checkout has **Review diff** in its row's menu and its **⋮**.
 
 ## Pane view gestures {#pane-view-gestures}
 
@@ -49,3 +50,22 @@ A worker whose agent exits as the `agent_start` tool sends its first task (a sta
 agent took the task's Enter, say) isn't closed either. That start fails: the tool's answer says so
 and carries the end of the screen the task went into, and the pane stays so you can see what the
 agent said.
+
+## Reviewing a diff in crit (optional) {#crit}
+
+When [crit](https://github.com/tomasz-tomczyk/crit) is installed on the PC (`crit` on the bridge's `PATH` when it
+starts), an agent whose workspace is a git checkout has **Review diff** in its row's menu and its ⋮, and a GitHub PR on
+a Home's to-do list has it in its item's menu. It starts crit on the PC and shows crit's own page in the app, through
+the bridge: comment on lines, then **Finish Review**.
+
+- An agent's review is `crit --no-open` in its checkout: its uncommitted changes and its branch against its base. A
+  PR's is `crit --pr <n>` in a checkout of the PR's repository that is open in a herdr workspace (none open: the app
+  says so); crit fetches the PR's commits there with your `gh` and changes nothing in the working tree.
+- Where the review goes: an agent that runs `crit` itself in that checkout, waiting for a review, gets it; otherwise
+  crit's page shows the prompt with the comments, to copy and send to the agent.
+- Asking again while it runs comes back to the same review. Closing the sheet leaves it running: the bridge stops a
+  review no page has looked at for 15 minutes, a finished one at once, and all of them when the bridge stops.
+- A review runs under the Claude account of the agent (a PR's: of its Home), and is refused in a directory whose
+  direnv sets another one.
+- crit's page is only ever reached through the bridge (see [Security model](../reference/security)). crit's sharing
+  (`crit share`, its cloud), its sign-in and its update check are off.

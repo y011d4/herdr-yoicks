@@ -27,7 +27,7 @@
   各 Claude エージェントのモデルで、Claude Code での id です。transcript の最後の返答から取り、毎分見直すので、`/model` で切り替えると次の返答から反映されます。
   まだ返答の無いエージェントと、herdr がペインにセッションを結びつけない Codex にはありません。アプリはエージェントの種類の代わりに表示します)、`version` (このブリッジのリリース。ソースからのビルドでは `dev`。
   Settings の App version に出ます)、`configStale` (`config.json` のキーのうち、ファイルの値がブリッジの動いている値と違うもの。
-  ブリッジはファイルを起動時に読みます。毎分と、`GET /api/config` のたびに確かめます。無ければ `[]`) も返します。各エージェントの `completionSeq` は herdr の
+  ブリッジはファイルを起動時に読みます。毎分と、`GET /api/config` のたびに確かめます。無ければ `[]`)、`crit` ([crit](../guide/app#crit) がブリッジの `PATH` にあるか。エージェントと PR の **Review diff**) も返します。各エージェントの `completionSeq` は herdr の
   `completion_seq` (その idle/done のステータスがどの完了のものか。取得するまでは `null`)、
   `stateChangeSeq` は herdr の `state_change_seq` (herdr でのステータス変化の順序で、アプリはこの順に並べます。
   取得するまでは `null`)、`herdrName` は herdr でのそのエージェントの名前 (`agent.start` で付けた名前で、
@@ -43,6 +43,14 @@
 - `POST /api/panes/:paneId/focus` — herdr の `pane.focus`: PC の herdr がそのペインのワークスペース、タブ、ペインに
   切り替わります (Web の **Open in herdr**。PC のブラウザでのみペインの ⋮ にあります)
 - `POST /api/panes/:paneId/scroll` `{"direction": "up", "steps": 3}` — フルスクリーンアプリ向けの SGR ホイールイベント
+- `POST /api/crit` `{"paneId": "…"}` または `{"home": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` —
+  [crit での差分レビュー](../guide/app#crit)。crit がブリッジの `PATH` にあるときだけです (無ければ 404 `crit_missing`)。
+  エージェントのチェックアウトでの `crit --no-open`、または herdr で開いている PR のリポジトリのチェックアウトでの
+  `crit --pr <n>` (無ければ 404 `no_checkout`) を起動します。同じものがすでに動いていれば、それを返します。crit が待ち受けを
+  始めたら `{"path": "/crit/<id>/"}` を返し、そのパス専用の Cookie を付けます。400 `not_a_repo`、403 `account_unknown` か
+  `account_mismatch` (別の Claude アカウントのディレクトリ)、502 `crit_failed` (crit の最後の行付き)。`/crit/<id>/…` は crit の
+  画面とその API へのプロキシで、その Cookie でだけ通ります (ベアラートークンではありません)。Cookie が無いときと、
+  レビューが終わった後は 404 です。crit の `/api/share*` と `/api/auth/*` は断ります (403)
 - `POST /api/agents` `{"profile": "claude", "cwd": "/path", "name": "review", "task": "…", "workspace": "w7"}`
   — 名前付きの[起動プロファイル](./config)から新しいエージェントを起動します (呼び出し側はプロファイルの名前を渡すだけで、
   生のコマンドは渡しません。プロファイルは `config.json` のもので、`PATCH /api/config` で変えられます)。必須は `profile` だけで、`{"paneId", "name", "agent"}` を返します

@@ -31,6 +31,7 @@ import { Modals, confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
 import { closePaneView, homeTopbar, NoHomes, noHomesTopbar, Pane, paneViewOnState, resumePaneView, StoppedHome, stoppedHomeTopbar, suspendPaneView, type AgentActions } from './Pane.tsx';
 import { onRulesReload, RulesSheet } from './Rules.tsx';
 import { SchedulesSheet } from './Schedules.tsx';
+import { canReview, openReview, ReviewSheet } from './Review.tsx';
 import { Settings } from './Settings.tsx';
 import { SettingsSheet } from './SettingsSheet.tsx';
 import { Sidebar } from './Sidebar.tsx';
@@ -123,7 +124,7 @@ export function App() {
       <main id="screen" inert={under}>{slot(node)}</main>
       <div id="toast-container" aria-live="assertive" aria-atomic="false"><Toasts /></div>
       {createPortal(<><AgentDrawer sheet={kind === 'token' ? null : drawer} actions={agentActions} />
-        <SettingsSheet open={settings}><Settings onSignedOut={() => renderTokenScreen()} /></SettingsSheet>{kind !== 'token' && <><RulesSheet /><SchedulesSheet /></>}<Modals /></>, document.getElementById('modal-root')!)}
+        <SettingsSheet open={settings}><Settings onSignedOut={() => renderTokenScreen()} /></SettingsSheet>{kind !== 'token' && <><RulesSheet /><SchedulesSheet /><ReviewSheet /></>}<Modals /></>, document.getElementById('modal-root')!)}
     </>
   );
 }
@@ -464,6 +465,8 @@ function agentActions(paneId: string): AgentActions {
     stop: () => { void stopAgentFlow(paneId); },
     // herdr's pane.focus: the PC's herdr switches to its workspace, tab and pane
     openInHerdr: () => focusInHerdr(paneId),
+    // its checkout in crit, where the PC has it (ui/Review.tsx)
+    review: canReview(store.appState, paneId) ? () => openReview({ paneId }) : undefined,
   };
 }
 

@@ -117,6 +117,23 @@ All in `internal/bridge/` (one package):
   over the pure `schedules.ts`; a sheet as Rules', `historySheet`):
   the list (when, what it did last, a switch saved at once) and one schedule's editor (uncontrolled text inputs; a 400
   under the field it names, `fieldError`; Run now only as saved), each save the Home's whole list over the rev it was read at.
+- `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
+  (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
+  `{home, url}` (a to-do's github.com PR: `crit --pr <n>` in a checkout of its repo among herdr's workspaces,
+  `checkoutsOf`, by its origin's last two parts), or the one running for the same (`byKey`). It runs under the pane's
+  (the Home's) account (`accountEnv`), refused where `dirAccount` says another, with none of crit's own `CRIT_*`
+  (loopback, no public or share url, no update or integration check). crit's first stderr line says where it listens
+  and whether it `Started` a daemon (its pid) or joined one (`critStartRe`). Its page is proxied under `/crit/<id>/`
+  (`critProxy`, before the static files): Host rewritten to crit's (its DNS-rebinding check), our cookie and the
+  bearer dropped, `/api/share*`, `/api/auth/*` and `/api/shutdown` refused, and `critShim` put first in its page's
+  `<head>`, as crit's UI fetches `/api/…` from the root (fetch, XHR, EventSource; an `<img>` it writes with a root path
+  isn't covered). An iframe can't carry the bearer, so the POST sets a cookie (`yoicks_crit`, HttpOnly,
+  SameSite=Strict, Path `/crit/<id>/`) the proxy wants. It ends at Finish Review (crit's process ends; the daemon it
+  started is told `/api/shutdown?pid=`, as `crit stop` does), after `critIdle` (15 min) with no request in flight (an
+  open page's event stream is one), and at the bridge's stop or restart (`stopAll`: SIGTERM, which stops a daemon that
+  crit started; one it joined is never stopped). The web: `ui/Review.tsx` (`openReview`, a `historySheet`, the whole
+  screen, the page in an iframe), from an agent row's menu, a pane's ⋮ (`AgentActions.review`) and a PR to-do item's
+  menu; `sw.ts` passes `/crit/` through. Tests run the test binary as a fake crit (`crit_test.go`'s `init`).
 - `savefile.go` / `rules.go` — the files the web UI edits. `savefile.go` is the save every one of them goes through
   (`saveText`): the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
   SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (0600, named
@@ -751,7 +768,9 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 ## Security invariants
 
 - Every `/api` and `/ws` request requires the bearer token
-  (`timingSafeEqual`); `/healthz` is the only open endpoint.
+  (`timingSafeEqual`); `/healthz` is the only open endpoint. `/crit/<id>/` (a crit review's page, crit.go) takes
+  instead the cookie its token-authenticated `POST /api/crit` set (constant-time compare; 404 without it); crit's own
+  port is loopback and never exposed.
 - The tokenized connect URL is printed only by the `qr` entrypoint (the "Connect phone" pane): the
   user's one way to get it. **The token is never logged**: the bridge's startup line (the run pane,
   0600 bridge.log), errors and requests (a `?token=` query included) never carry it, since workers
@@ -762,7 +781,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   (`tailscale serve`). No outbound requests unless `notify_url` or `pr_watch` is set (`pr_watch`:
   the user's `gh`, once a minute, asks GitHub's GraphQL API for the state of the github.com PR
   links on the headless Homes' to-do lists, nothing else; the credentials stay gh's), or a schedule's check command
-  reaches out itself (the user's command, run as written).
+  reaches out itself (the user's command, run as written), or the user reviews a PR in crit (crit fetches it with the
+  user's gh; its update check and sharing are off).
 - A schedule's check command can be set from the app, as everything of a schedule: the token already types into any
   pane, so it adds no power. What is kept: nothing else of a schedule goes into the command line, 30 s then its group
   killed, its output bounded and marked as data for the Home (rules.md says so), never logged (nor the command, nor the

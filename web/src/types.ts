@@ -86,6 +86,8 @@ export interface AppState {
   /** the config.json keys whose value in the file isn't the one the bridge runs on (it reads the file at its start):
    *  POST /api/bridge/restart takes them up. [] = none */
   configStale: string[];
+  /** whether crit (a diff review tool) is on the bridge's PATH: agents' and PRs' Review diff (POST /api/crit) */
+  crit: boolean;
 }
 
 /** GET /api/config: what config.json says (not what the bridge runs on: `restartNeeded` names the keys where the two

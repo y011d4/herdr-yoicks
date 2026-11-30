@@ -34,6 +34,7 @@ import { HomeStatus, homeTopbar, InputBar, NoHomes, StoppedHome, stoppedHomeTopb
 import { HeadlessQuestions, PromptPanel } from './ui/PromptPanel.tsx';
 import { openRules, RulesSheet } from './ui/Rules.tsx';
 import { openSchedules, SchedulesSheet } from './ui/Schedules.tsx';
+import { openReview, ReviewSheet } from './ui/Review.tsx';
 import { Settings } from './ui/Settings.tsx';
 import { SettingsSheet } from './ui/SettingsSheet.tsx';
 import { Sidebar } from './ui/Sidebar.tsx';
@@ -292,6 +293,9 @@ const shots: Shot[] = [
       $<HTMLInputElement>('[data-field=env-value]')!.value = 'made-up-value';
     } },
   { name: 'home-add', draw: settings, act: () => tap('[data-settings-home="+"]', '[data-home-editor=""]') },
+  // an agent's diff review in crit: crit's page (the stand-in's, tools/e2e.ts) filling the sheet
+  { name: 'review', sizes: ['phone', 'pc'], before: () => openReview({ paneId: 'p2' }), draw: () => <ReviewSheet />, clip: () => $('.review-sheet'),
+    act: () => until(() => $<HTMLIFrameElement>('.review-sheet iframe')?.contentDocument?.querySelector('[data-crit-standin]'), "crit's page") },
   // a Home's Schedules sheet (personal: one that ran, one whose check fails, one turned off), a schedule's editor (the
   // failing one: every, between, days, its check) and a new one's (at a time)
   { name: 'schedules', sizes: ['phone', 'pc'], before: () => openSchedules('personal'), draw: () => <SchedulesSheet />,

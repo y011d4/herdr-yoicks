@@ -3168,6 +3168,9 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
     if (/^\/api\/orchestrators\/[^/]+\/rules$/.test(p) && req.method === 'GET') return json(res, f.rules);
     if (/^\/api\/orchestrators\/[^/]+\/interrupt$/.test(p)) return json(res, { ok: true, restore: f.restore }); // ■: the message just sent, back
     if (p === '/api/config' && req.method === 'GET') return json(res, f.config);
+    // a diff review in crit: a page standing in for crit's own (no crit here)
+    if (p === '/api/crit') return json(res, { ok: true, path: '/crit/shots/' });
+    if (p === '/crit/shots/') return send(res, 200, 'text/html', '<!doctype html><body data-crit-standin style="margin:0;padding:24px;font:15px sans-serif;background:#fff;color:#333">crit\'s review page</body>');
     if (p.startsWith('/api/')) return req.method === 'GET' ? send(res, 404, 'application/json', js({ error: { code: 'not_found', message: p } })) : json(res, { ok: true });
     // the entry script under a fixed name: the app shows its file's hash (BUILD), which any code change changes
     if (p === '/' || p === '/index.html') {
