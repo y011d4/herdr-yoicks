@@ -2,6 +2,7 @@ package bridge
 
 import (
 	"bufio"
+	"context"
 	"crypto/sha256"
 	"encoding/base64"
 	"encoding/json"
@@ -17,6 +18,7 @@ import (
 	"slices"
 	"strconv"
 	"strings"
+	"sync"
 	"sync/atomic"
 	"syscall"
 	"testing"
@@ -37,11 +39,15 @@ func init() {
 	}
 }
 
-// a finished review's comments, as `crit comments --json` gives them
+// a finished round's open comments, as `crit comments --json` gives them
 const fakeCritComments = `[{"scope":"review","id":"r_1","start_line":0,"end_line":0,"body":"overall: fine"},` +
-	`{"scope":"line","path":"f.txt","id":"c_1","start_line":2,"end_line":3,"body":"why B?\nsecond line"},` +
+	`{"scope":"line","path":"f.txt","id":"c_1","start_line":2,"end_line":3,"body":"why B?\nsecond line",` +
+	`"replies":[{"id":"rp_1","author":"agent","body":"it marks\nthe header"},{"id":"rp_2","author":"","body":"still?"}]},` +
 	`{"scope":"file","path":"g.go","id":"c_2","start_line":0,"end_line":0,"body":"split this file"}]`
 
+// A round's client: the first starts the daemon, `--session fake` connects to it (crit's next round); each waits for
+// Finish Review and ends with 0, `approved: true` (its daemon then stopped, as crit does) once FAKE_CRIT_DIR/approve is
+// there, else `approved: false`. Each run's args go on a line of FAKE_CRIT_DIR/runs.
 func fakeCritForeground() {
 	dir := os.Getenv("FAKE_CRIT_DIR")
 	cwd, _ := os.Getwd()
@@ -55,45 +61,64 @@ func fakeCritForeground() {
 		fmt.Print(fakeCritComments)
 		os.Exit(0)
 	}
-	seen := map[string]any{"args": os.Args[1:], "cwd": cwd}
-	for _, k := range []string{"CRIT_SHARE_URL", "CRIT_HOST", "CRIT_PUBLIC_URL", "CRIT_NO_UPDATE_CHECK", "CLAUDE_CONFIG_DIR"} {
-		if v, ok := os.LookupEnv(k); ok {
-			seen[k] = v
+	if f, err := os.OpenFile(filepath.Join(dir, "runs"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+		fmt.Fprintln(f, strings.Join(os.Args[1:], " "))
+		f.Close()
+	}
+	var port, pid string
+	if len(os.Args) > 2 && os.Args[1] == "--session" {
+		b, _ := os.ReadFile(filepath.Join(dir, "daemon"))
+		port, pid, _ = strings.Cut(string(b), " ")
+		fmt.Fprintf(os.Stderr, "Connected to crit daemon at http://localhost:%s (session fake)\n", port)
+	} else {
+		seen := map[string]any{"args": os.Args[1:], "cwd": cwd}
+		for _, k := range []string{"CRIT_SHARE_URL", "CRIT_HOST", "CRIT_PUBLIC_URL", "CRIT_NO_UPDATE_CHECK", "CLAUDE_CONFIG_DIR"} {
+			if v, ok := os.LookupEnv(k); ok {
+				seen[k] = v
+			}
+		}
+		b, _ := json.Marshal(seen)
+		os.WriteFile(filepath.Join(dir, "seen.json"), b, 0o600)
+		if os.Getenv("FAKE_CRIT_FAIL") != "" {
+			fmt.Fprintln(os.Stderr, "Error: not in a version-controlled repository and no files specified")
+			os.Exit(1)
+		}
+		d := exec.Command(os.Args[0])
+		d.Env = append(os.Environ(), "YOICKS_TEST_FAKE_CRIT=daemon")
+		d.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+		out, _ := d.StdoutPipe()
+		if err := d.Start(); err != nil {
+			os.Exit(2)
+		}
+		port, _ = bufio.NewReader(out).ReadString('\n')
+		port, pid = strings.TrimSpace(port), strconv.Itoa(d.Process.Pid)
+		os.WriteFile(filepath.Join(dir, "daemon"), []byte(port+" "+pid), 0o600)
+		sig := make(chan os.Signal, 1)
+		signal.Notify(sig, syscall.SIGTERM)
+		go func() {
+			<-sig
+			d.Process.Signal(syscall.SIGTERM)
+			if os.Getenv("FAKE_CRIT_TERM_EXIT0") != "" { // as a crit may end on a SIGTERM
+				os.Exit(0)
+			}
+			os.Exit(143)
+		}()
+		fmt.Fprintf(os.Stderr, "Started crit daemon at http://localhost:%s (session fake, PID %d)\n", port, d.Process.Pid)
+		if os.Getenv("FAKE_CRIT_FAIL_AFTER_START") != "" { // a PR it can't fetch: its daemon left to whom started it
+			fmt.Fprintln(os.Stderr, "Error: could not fetch the pull request")
+			os.Exit(1)
 		}
 	}
-	b, _ := json.Marshal(seen)
-	os.WriteFile(filepath.Join(dir, "seen.json"), b, 0o600)
-	if os.Getenv("FAKE_CRIT_FAIL") != "" {
-		fmt.Fprintln(os.Stderr, "Error: not in a version-controlled repository and no files specified")
-		os.Exit(1)
-	}
-	d := exec.Command(os.Args[0])
-	d.Env = append(os.Environ(), "YOICKS_TEST_FAKE_CRIT=daemon")
-	d.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
-	out, _ := d.StdoutPipe()
-	if err := d.Start(); err != nil {
-		os.Exit(2)
-	}
-	port, _ := bufio.NewReader(out).ReadString('\n')
-	port = strings.TrimSpace(port)
-	sig := make(chan os.Signal, 1)
-	signal.Notify(sig, syscall.SIGTERM)
-	go func() {
-		<-sig
-		d.Process.Signal(syscall.SIGTERM)
-		if os.Getenv("FAKE_CRIT_TERM_EXIT0") != "" { // as a crit may end on a SIGTERM
-			os.Exit(0)
-		}
-		os.Exit(143)
-	}()
-	fmt.Fprintf(os.Stderr, "Started crit daemon at http://localhost:%s (session fake, PID %d)\n", port, d.Process.Pid)
-	if os.Getenv("FAKE_CRIT_FAIL_AFTER_START") != "" { // a PR it can't fetch: its daemon left to whom started it
-		fmt.Fprintln(os.Stderr, "Error: could not fetch the pull request")
-		os.Exit(1)
-	}
-	res, err := http.Get("http://127.0.0.1:" + port + "/api/review-cycle") // until Finish Review
+	res, err := http.Get("http://127.0.0.1:" + port + "/api/review-cycle") // until Finish Review (or its daemon's end)
 	if err == nil {
 		io.Copy(os.Stdout, res.Body)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "approve")); err == nil {
+		fmt.Fprintln(os.Stderr, "approved: true")
+		if res, err := http.Post("http://127.0.0.1:"+port+"/api/shutdown?pid="+pid, "", nil); err == nil {
+			res.Body.Close()
+		}
+		os.Exit(0)
 	}
 	fmt.Fprintln(os.Stderr, "approved: false")
 	os.Exit(0)
@@ -152,12 +177,24 @@ func fakeCritDaemon() {
 		w.(http.Flusher).Flush()
 		<-r.Context().Done()
 	})
+	// each round's client waits for the next Finish Review
+	var mu sync.Mutex
 	mux.HandleFunc("/api/review-cycle", func(w http.ResponseWriter, r *http.Request) {
-		<-finished
+		mu.Lock()
+		f := finished
+		if c, err := os.OpenFile(filepath.Join(dir, "cycles"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o600); err == nil {
+			c.WriteString("x") // a byte each
+			c.Close()
+		}
+		mu.Unlock()
+		<-f
 		fmt.Fprint(w, "The review finished.")
 	})
 	mux.HandleFunc("/api/finish", func(w http.ResponseWriter, r *http.Request) {
+		mu.Lock()
 		close(finished)
+		finished = make(chan struct{})
+		mu.Unlock()
 	})
 	mux.HandleFunc("/api/shutdown", func(w http.ResponseWriter, r *http.Request) {
 		if r.URL.Query().Get("pid") != strconv.Itoa(os.Getpid()) || r.Header.Get("Origin") != "" {
@@ -327,16 +364,16 @@ func TestCritReview(t *testing.T) {
 		t.Errorf("a code that isn't one: %d", code)
 	}
 
-	// Finish Review: crit ends, its comments go to the agent (read while its daemon has them), the bridge stops the
-	// daemon it left, and the page is gone
+	// Finish Review with comments open: they go to the agent (read while its daemon has them), and once its turn on them
+	// has ended the next round's client runs (crit's next_command) in the same page: its daemon is never stopped
+	b.world.OnPrompt(func(pane, _ string) { b.world.Set(pane, "working"); b.world.Set(pane, "done") })
 	critGet(t, b, "POST", path+"api/finish", ck)
-	waitUntil(t, 5*time.Second, "the daemon is stopped", func() bool { _, err := os.Stat(filepath.Join(dir, "shutdown")); return err == nil })
-	waitUntil(t, 5*time.Second, "the review is gone", func() bool { code, _ := critGet(t, b, "GET", path, ck); return code == 404 })
 	want := "My review of the changes in " + repo + " in crit (yoicks sent it at Finish Review): 3 comments.\n" +
-		"- (overall): overall: fine\n- f.txt:2-3: why B?\n  second line\n- g.go: split this file"
+		"- overall [r_1]: overall: fine\n- f.txt:2-3 [c_1]: why B?\n  second line\n  ↳ agent: it marks\n    the header\n  ↳ reply: still?\n" +
+		"- g.go [c_2]: split this file\nAnswer each in crit, not here: `crit comment --session fake "
 	waitUntil(t, 5*time.Second, "the agent is told", func() bool { return len(b.world.Prompts()) == 1 })
-	if p := b.world.Prompts()[0]; p.Pane != "p9" || p.Text != want {
-		t.Errorf("told %s:\n%s\nwant:\n%s", p.Pane, p.Text, want)
+	if p := b.world.Prompts()[0]; p.Pane != "p9" || !strings.HasPrefix(p.Text, want) {
+		t.Errorf("told %s:\n%s\nwant it to begin:\n%s", p.Pane, p.Text, want)
 	}
 	var cs map[string]any
 	b1, _ := os.ReadFile(filepath.Join(dir, "comments-seen.json"))
@@ -344,11 +381,68 @@ func TestCritReview(t *testing.T) {
 	if fmt.Sprint(cs["args"]) != "[comments --json --session fake]" || cs["cwd"] != repo {
 		t.Errorf("comments read as %v", cs)
 	}
+	waitUntil(t, 5*time.Second, "the next round waits for Finish Review", func() bool { return critCycles(dir) == 2 })
+	if got := critRuns(dir); !slices.Equal(got, []string{"--no-open", "--session fake --no-open"}) {
+		t.Errorf("crit ran as %q", got)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "shutdown")); err == nil {
+		t.Error("its daemon was stopped")
+	}
+	if code, _ := critGet(t, b, "GET", path, ck); code != 200 {
+		t.Errorf("the page in its next round: %d", code)
+	}
+	if v := critViews(b); len(v) != 1 || v[0].Undelivered != nil {
+		t.Errorf("the State's reviews in its next round: %+v", v)
+	}
+
+	// Approve: crit's client stops its daemon, the agent is told, and the review and its page are gone
+	os.WriteFile(filepath.Join(dir, "approve"), nil, 0o600)
+	critGet(t, b, "POST", path+"api/finish", ck)
+	waitUntil(t, 5*time.Second, "the review is gone", func() bool { code, _ := critGet(t, b, "GET", path, ck); return code == 404 })
+	waitUntil(t, 5*time.Second, "the agent is told", func() bool { return len(b.world.Prompts()) == 2 })
+	if p := b.world.Prompts()[1]; p.Text != "My review of the changes in "+repo+" in crit (yoicks sent it at Finish Review): approved." {
+		t.Errorf("told %q", p.Text)
+	}
 	if v := critViews(b); len(v) != 0 {
 		t.Errorf("the State's reviews after: %+v", v)
 	}
+	if len(critRuns(dir)) != 2 {
+		t.Errorf("crit ran again after the Approve: %q", critRuns(dir))
+	}
 	if again, _ := openCrit(t, b); again == path {
 		t.Error("a review that ended was given again")
+	}
+}
+
+// critRuns is each run of the fake crit's client: its args.
+func critRuns(dir string) []string {
+	b, _ := os.ReadFile(filepath.Join(dir, "runs"))
+	if s := strings.TrimSpace(string(b)); s != "" {
+		return strings.Split(s, "\n")
+	}
+	return nil
+}
+
+// critCycles is how many clients have waited for a Finish Review.
+func critCycles(dir string) int {
+	b, _ := os.ReadFile(filepath.Join(dir, "cycles"))
+	return len(b)
+}
+
+// A Stop while the agent works on a round's comments ends the review there: no next round, its daemon stopped.
+func TestCritStopBetweenRounds(t *testing.T) {
+	b, dir, _ := critBridge(t, nil)
+	path, ck := openCrit(t, b)
+	b.world.OnPrompt(func(pane, _ string) { b.world.Set(pane, "working") }) // a turn that doesn't end
+	critGet(t, b, "POST", path+"api/finish", ck)
+	waitUntil(t, 5*time.Second, "the agent is told", func() bool { return len(b.world.Prompts()) == 1 })
+	if code, out, _ := b.do(t, "DELETE", "/api/crit/"+strings.Trim(strings.TrimPrefix(path, "/crit/"), "/"), b.token, nil); code != 200 {
+		t.Fatalf("Stop: %d %s", code, out)
+	}
+	waitUntil(t, 5*time.Second, "it is gone", func() bool { return len(critViews(b)) == 0 })
+	waitUntil(t, 5*time.Second, "the daemon is stopped", func() bool { _, err := os.Stat(filepath.Join(dir, "shutdown")); return err == nil })
+	if got := critRuns(dir); len(got) != 1 {
+		t.Errorf("crit ran as %q", got)
 	}
 }
 
@@ -376,20 +470,23 @@ func TestCritStopHandsNothingOver(t *testing.T) {
 	}
 }
 
-// A review whose agent can't take it (gone by Finish Review) stays for the app, across a restart, until dismissed.
+// A round's comments no one can take (its agent gone by Finish Review) stay for the app, across a restart, until
+// dismissed; the review goes on to its next round at once.
 func TestCritNoOneTakesIt(t *testing.T) {
 	b, dir, _ := critBridge(t, nil)
 	path, ck := openCrit(t, b)
+	running := critViews(b)[0].ID
 	b.world.Remove("p9")
 	b.fake.Emit("pane.closed", map[string]any{"pane_id": "p9"})
 	critGet(t, b, "POST", path+"api/finish", ck)
-	waitUntil(t, 5*time.Second, "it is kept for the app", func() bool { v := critViews(b); return len(v) == 1 && v[0].Undelivered != nil })
-	v := critViews(b)[0]
-	if v.PaneID == nil || *v.PaneID != "p9" || v.Desk != "h1" || !strings.Contains(*v.Undelivered, "- f.txt:2-3: why B?") {
+	waitUntil(t, 5*time.Second, "it is kept for the app", func() bool { v := critViews(b); return len(v) == 2 && v[1].Undelivered != nil })
+	v := critViews(b)[1]
+	if v.ID == running || v.PaneID == nil || *v.PaneID != "p9" || v.Desk != "h1" || !strings.Contains(*v.Undelivered, "- f.txt:2-3 [c_1]: why B?") {
 		t.Errorf("kept: %+v %q", v, *v.Undelivered)
 	}
-	if _, err := os.Stat(filepath.Join(dir, "shutdown")); err != nil {
-		t.Error("its daemon wasn't stopped")
+	waitUntil(t, 5*time.Second, "the next round waits for Finish Review", func() bool { return critCycles(dir) == 2 })
+	if _, err := os.Stat(filepath.Join(dir, "shutdown")); err == nil {
+		t.Error("its daemon was stopped")
 	}
 	// a restart's: read back
 	again := newCritReviews(b.srv.cfg.StateDir)
@@ -399,8 +496,8 @@ func TestCritNoOneTakesIt(t *testing.T) {
 	if code, out, _ := b.do(t, "DELETE", "/api/crit/"+v.ID, b.token, nil); code != 200 {
 		t.Fatalf("Dismiss: %d %s", code, out)
 	}
-	if len(critViews(b)) != 0 || len(newCritReviews(b.srv.cfg.StateDir).views()) != 0 {
-		t.Error("still there after Dismiss")
+	if got := critViews(b); len(got) != 1 || got[0].ID != running || len(newCritReviews(b.srv.cfg.StateDir).views()) != 0 {
+		t.Errorf("after Dismiss: %+v (the review runs on)", got)
 	}
 	// a file a bridge from before Homes were Desks wrote names the Desk `home`
 	os.WriteFile(filepath.Join(b.srv.cfg.StateDir, "crit-undelivered.json"), []byte(`[{"id":"old","paneId":"","home":"h1","url":"","text":"t"}]`), 0o600)
@@ -433,20 +530,35 @@ func TestCritDeliverPR(t *testing.T) {
 	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{deskDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, nil)
 	b.world.Add(fakeherdr.Pane{ID: "w1p", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Name: "w1", Pid: defaultAgent(t)})
 	rv := &critReview{critJob: critJob{desk: "h1", url: "https://github.com/o/r/pull/7", worker: "w1", account: accountForConfigDir("", "")}}
-	if !b.srv.deliverReview(rv, "my review") {
+	if !b.srv.deliverReview(context.Background(), rv, "my review", false) {
 		t.Fatal("the worker didn't take it")
 	}
 	if p := b.world.Prompts(); len(p) != 1 || p[0].Pane != "w1p" || p[0].Text != "my review" {
 		t.Errorf("told %v", p)
 	}
+	// a round's: back once the worker's turn on it has ended
+	ended := make(chan struct{})
+	b.world.OnPrompt(func(pane, _ string) { b.world.Set(pane, "working"); <-ended; b.world.Set(pane, "done") })
+	back := make(chan bool)
+	go func() { back <- b.srv.deliverReview(context.Background(), rv, "round 2", true) }()
+	waitUntil(t, 5*time.Second, "the worker is told", func() bool { return len(b.world.Prompts()) == 2 })
+	select {
+	case <-back:
+		t.Error("back before the worker's turn ended")
+	case <-time.After(100 * time.Millisecond):
+	}
+	close(ended)
+	if !<-back {
+		t.Error("the worker didn't take a round's")
+	}
 	for _, other := range []critJob{{worker: "w1", account: "/other/.claude/projects"}, {worker: "gone", account: rv.account},
 		{paneID: "w1p", account: "/other/.claude/projects"}} {
 		other.desk = "h1"
-		if b.srv.deliverReview(&critReview{critJob: other}, "my review") {
+		if b.srv.deliverReview(context.Background(), &critReview{critJob: other}, "my review", true) {
 			t.Errorf("taken by %+v: its Desk is stopped", other)
 		}
 	}
-	if len(b.world.Prompts()) != 1 {
+	if len(b.world.Prompts()) != 2 {
 		t.Errorf("an agent of another account was told: %v", b.world.Prompts())
 	}
 }
@@ -489,18 +601,16 @@ func TestCritViewsDesk(t *testing.T) {
 
 func TestCritMessage(t *testing.T) {
 	head := "My review of x in crit (yoicks sent it at Finish Review)"
-	for _, c := range []struct {
-		approved bool
-		comments []critComment
-		want     string
-	}{
-		{true, nil, head + ": approved, no comments."},
-		{false, nil, head + ": no open comments."},
-		{false, []critComment{{Scope: "line", Path: "a.go", Start: 4, End: 4, Body: " one "}}, head + ": 1 comment.\n- a.go:4: one"},
-	} {
-		if got := critMessage("x", c.approved, c.comments); got != c.want {
-			t.Errorf("got %q, want %q", got, c.want)
-		}
+	if got := critMessage("x", "s1", nil); got != head+": no open comments." {
+		t.Errorf("none: %q", got)
+	}
+	reply := "crit comment --session s1 --author '<your name>'"
+	want := head + ": 1 comment.\n- a.go:4 [c_1]: one\n" +
+		"Answer each in crit, not here: `" + reply + " --reply-to <id> '<what you did, or why not>'` (several at once: `" + reply +
+		` --json --file <a file of [{"reply_to": "<id>", "body": "…"}]>` + "`). Leave resolving them to me. " +
+		"Don't run `crit` itself, nor `crit share` or `crit push`: yoicks starts the next round in my tab."
+	if got := critMessage("x", "s1", []critComment{{ID: "c_1", Scope: "line", Path: "a.go", Start: 4, End: 4, Body: " one "}}); got != want {
+		t.Errorf("got  %q\nwant %q", got, want)
 	}
 }
 

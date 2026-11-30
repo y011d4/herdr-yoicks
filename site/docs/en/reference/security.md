@@ -77,3 +77,6 @@
   repository's file it serves is never a script there, and opened as a page is sandboxed. A flaw in crit's own scripts
   would still reach the token: review untrusted PRs knowing that. crit's sharing to its cloud is off (`CRIT_SHARE_URL` empty; its share and sign-in routes refused), and
   so is its update check.
+- The agent a review's comments go to answers them in crit with its own shell, as anything it runs: the message asks it
+  to answer with `crit comment` alone, never `crit share` or `crit push`, but that is a request, not a lock. Those
+  replies reach the review's page only while crit's daemon runs; the bridge stops it when the review ends.

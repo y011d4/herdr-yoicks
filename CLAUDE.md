@@ -168,15 +168,26 @@ All in `internal/bridge/` (one package):
   script, handler or `javascript:` url); what crit serves of a repository (`/files/`, `/api/`) is never a script type
   (one naming a script, javascript, ecmascript…, or none: text/plain, nosniff), and any other response opened as a page is `sandbox`ed. Its event stream has no read
   deadline (ServeHTTP's 5 min would cut it); the refused routes are matched on the decoded, cleaned path. A start
-  waits for crit's `/api/session` (a PR's fetch) and fails with crit's last line if crit ends meanwhile. It ends at Finish Review (crit's process ends with 0: before the
-  daemon it started is told `/api/shutdown?pid=`, as `crit stop` does, the comments are read with `crit comments --json
-  --session <its session>`, crit's handoff for agents, and `deliverReview` sends them, `critMessage`, by herdr's
-  agent.prompt (which refuses an agent at a dialog) to the pane the review was started on; a PR's to its to-do item's
-  worker by name, else its running Desk's `Send`; an agent only of the review's account (`ownAgentPane`); one no one takes is `undelivered`, in the State and
-  `<state>/crit-undelivered.json`, an older bridge's `home` read as its `desk`, until `DELETE /api/crit/<id>` dismisses it), at Stop (`DELETE /api/crit/<id>` on one
-  running: `stopping`, nothing sent), after `critIdle` (15 min) with no request in flight (an
-  open page's event stream is one), and at the bridge's stop or restart (`stopAll`: SIGTERM, which stops a daemon that
-  crit started; one it joined is never stopped, nor hands anything over: its own crit gets the review). State
+  waits for crit's `/api/session` (a PR's fetch) and fails with crit's last line if crit ends meanwhile. It goes in
+  rounds, as crit's own agent loop (its `/crit` skill; checked live on crit 0.23.2): a round's `crit` client ends at Finish
+  Review with 0; with comments open (stderr `approved: false`, and the daemon still answering: a daemon gone before the
+  Finish ends its client with 0 too) crit's daemon stays, its page "waiting for your agent" (`nextRound`): the open
+  comments are read with `crit comments --json --session <its session>`, crit's handoff for agents, and `deliverReview`
+  sends them, `critMessage` (each with its id and replies, then: answer each with `crit comment --session <it>
+  --reply-to <id>`, which reaches the daemon from any dir while it runs, never in the chat; leave resolving; never run
+  `crit`, `crit share` or `crit push`), by herdr's agent.prompt (which refuses an agent at a dialog) to the pane the
+  review was started on; a PR's to its to-do item's worker by name, else its running Desk's `Send`; an agent only of the
+  review's account (`ownAgentPane`). An agent's comes back once its turn on it has ended (`promptTurn`: agent.prompt's
+  edge wait until done/idle on `HerdrClient.Wait`; a stall, `takeUp`), a Desk's at once (no shell: a worker answers);
+  then the bridge runs crit's next_command, `crit --session <it> --no-open` (round-complete: the page shows the new
+  round, threads carried forward with their replies), on the same locked thread (Pdeathsig). One no one takes is
+  `undelivered` (an id of its own: the review runs on, its next round at once), in the State and
+  `<state>/crit-undelivered.json`, an older bridge's `home` read as its `desk`, until `DELETE /api/crit/<id>` dismisses
+  it. It ends at an Approve (`approved: true`: crit's client stops its daemon itself; the agent is told), at Stop
+  (`DELETE /api/crit/<id>` on one running: its `ctx` cancelled, between rounds too, nothing sent), after `critIdle` (15
+  min) with no request in flight (an open page's event stream is one), and at the bridge's stop or restart (`stopAll`);
+  `ended` then tells the daemon its first client started `/api/shutdown?pid=`, as `crit stop` does; one it joined is
+  never stopped, nor hands anything over: its own crit gets the review. State
   `critReviews`: those running, then those no one took (one of no configured Desk shows on the first one). The web: `ui/Review.tsx` (`openReview`: the tab opened in the
   tap, then sent to `open` once the POST answers; a pop-up blocker's: the link opened then, else a toast), from an agent
   row's menu, a pane's ⋮ (`AgentMenu`'s `paneId`) and a PR to-do item's menu, which while one runs show `ReviewMark` and
