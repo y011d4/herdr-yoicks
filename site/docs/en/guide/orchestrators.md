@@ -9,7 +9,7 @@ opening the app lands on one's **Home**.
 
 For each entry of `orchestrators`, the plugin keeps the orchestrator's directory,
 `~/.local/share/herdr-yoicks/homes/<name>/orchestrator/` (under `$XDG_DATA_HOME` when set; the rest of
-[its Home's directory](../reference/files#home-dirs) is yoicks's), writing it when the bridge starts and again each
+[its Home's directory](../reference/files#home-dirs) is Yoicks's), writing it when the bridge starts and again each
 time it starts that orchestrator:
 
 - `CLAUDE.md` — names the orchestrator and imports the two files below.

@@ -102,15 +102,15 @@ part of your weekly quota. When that quota runs low, stop it with `"canary": fal
 
 - **Built in:** the live test and [`scripts/claude-canary.sh`](./reference/files#checkout). The bridge shows the
   last result (Settings → Connection), warns while it failed, and alerts once per failed check.
-- **Outside yoicks:** running it: an hourly [systemd user timer](./reference/files#systemd) that
+- **Outside Yoicks:** running it: an hourly [systemd user timer](./reference/files#systemd) that
   `claude-canary.sh install` writes and you enable (the script itself checks only for a new Claude
   Code version or after 24 hours; it needs `go` and the checkout).
 - **Turning it off:** `"canary": false` in `config.json` (the script reads it, not the bridge), or
   disable the timer.
 
-## Developing yoicks {#developing}
+## Developing Yoicks {#developing}
 
-Only for work on yoicks's own repository; none of it affects a plugin you installed.
+Only for work on Yoicks's own repository; none of it affects a plugin you installed.
 
 | Behavior | Decided by | Where |
 |---|---|---|
@@ -118,11 +118,11 @@ Only for work on yoicks's own repository; none of it affects a plugin you instal
 | The e2e checks | the repository | `tools/e2e.ts`; CI runs Tier 1 on every PR and every push to main |
 | PR screenshots | the repository | `screenshots.yml` shoots main's and the PR's screens, `screenshots-publish.yml` compares them and sets the `screenshots` status |
 | Approving changed screenshots | the maintainer | ticking the box in the bot's comment on the PR; nothing else approves |
-| Which checks a merge into main needs | outside yoicks | GitHub's branch protection, a repository setting (here: `web`, `bridge`, `e2e` and `screenshots`) |
+| Which checks a merge into main needs | outside Yoicks | GitHub's branch protection, a repository setting (here: `web`, `bridge`, `e2e` and `screenshots`) |
 | Deploying to the running bridge | the repository | `sh scripts/redeploy.sh main`, which waits for CI's run of that commit (through `gh`) |
 | Running that deploy without a prompt in Claude Code | Claude Code settings | [the checkout's `.claude/settings.json`](./reference/files#checkout) allows exactly that command; a rollback still asks |
 | An orchestrator deploying after a merge | you | a schedule's instruction or its `local.md` ([PR merges](./guide/home#pr-merges)) |
-| Git hooks | outside yoicks | [your clone's `.git/hooks`](./reference/files#checkout); the repository ships none |
+| Git hooks | outside Yoicks | [your clone's `.git/hooks`](./reference/files#checkout); the repository ships none |
 | Releases | the repository | `scripts/release.sh` ([Releasing](#releasing)) |
 
 ## Releasing {#releasing}

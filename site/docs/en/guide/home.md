@@ -157,7 +157,7 @@ What decides what about it:
   Nothing watches GitHub until you add one (`pr_watch` is no longer read).
 - **You:** that schedule, on each Home that should notice merges, and its instruction, which says what the Home does
   after a merge ([Schedules: PR merges](./schedules#pr-merges)).
-- **After a merge:** a deploy is always your rule (that instruction, or the Home's `local.md`), never yoicks's.
+- **After a merge:** a deploy is always your rule (that instruction, or the Home's `local.md`), never Yoicks's.
 
 ## On a phone and on a PC {#layout}
 

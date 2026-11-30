@@ -1,8 +1,8 @@
 # Files and directories
 
-Every file and directory yoicks reads or writes, by location. Each line says who writes it, then
+Every file and directory Yoicks reads or writes, by location. Each line says who writes it, then
 what it is: **yoicks** (the bridge or a `yoicks` command), **you**, **Claude Code**, or another
-tool. *Rewritten* means yoicks writes it again at each bridge start and each start of that
+tool. *Rewritten* means Yoicks writes it again at each bridge start and each start of that
 orchestrator, so edits there are lost.
 
 The paths are the defaults: `~/.local/share` is `$XDG_DATA_HOME` when that is set,
@@ -50,7 +50,7 @@ periodic check, the public URL and the launch profiles can be changed there too 
     └── <name>-<time>/           one Home's directory, as it was
 ```
 
-What yoicks keeps of a Home is in its directory (0700); only its entry in [`config.json`](#herdr-dir) and its env in
+What Yoicks keeps of a Home is in its directory (0700); only its entry in [`config.json`](#herdr-dir) and its env in
 `env.json` are elsewhere. Taking a Home out (Settings → **Homes**, **Take out of config…**) moves its directory to
 `removed/`, its to-dos, session and rules with it: delete it there to be rid of them, or move it back into `homes/`
 and add the Home again under the same name to have them back. A Home added under a name whose directory isn't there
@@ -58,18 +58,18 @@ starts afresh.
 
 `CLAUDE.md` imports `rules.md` (the bundled rules), then `local.md`. `.claude/settings.json` only turns
 Claude Code's agent view off (no background sessions); it holds no permissions, since the bridge gives the
-orchestrator its tools on its command line (an older yoicks's allowlist there is replaced). yoicks creates
+orchestrator its tools on its command line (an older Yoicks's allowlist there is replaced). Yoicks creates
 `local.md` once, with only a comment in it, and never writes it again on its own: **Rules** in Settings (⚙) → **Homes**, on that Home, edits it
 from the app, when you save there ([Editing `local.md` from the Home](../guide/orchestrators#rules)). Each orchestrator
 runs in its `orchestrator/` directory; Claude Code keeps its conversation in the [account's](#claude-accounts)
 `projects/`, as for any directory.
 
-An older yoicks kept these in `~/.local/share/herdr-yoicks/orchestrators/<name>/` and in the [state
+An older Yoicks kept these in `~/.local/share/herdr-yoicks/orchestrators/<name>/` and in the [state
 directory](#state-dir) (`headless/`, `todos/`, `schedules/`, `backups/local-<name>.md/`). The bridge moves them into
 each Home's directory at its first start, after copying them, as they were, to `backups/pre-homes-<time>/` in the state
 directory; delete that copy once the Homes work. What no Home of `config.json` has stays where it was, named in the
 bridge's log. The conversation stays in the project directory of the orchestrator's old directory, where Claude Code
-finds it and goes on with it. To go back to an older yoicks, stop the bridge and move each
+finds it and goes on with it. To go back to an older Yoicks, stop the bridge and move each
 Home's files back to those old paths first (`orchestrator/` to `orchestrators/<name>`, `state/session.json` to
 `headless/<name>.json`, and so on): the older one reads only those, and would start a Home with no rules and no session.
 
@@ -103,7 +103,7 @@ None of these is for editing. Deleting `token` rotates it ([Security model](./se
 └── .claude.json                Claude Code
 ```
 
-`work` is only an example: any `CLAUDE_CONFIG_DIR` is an account, and yoicks tells accounts apart
+`work` is only an example: any `CLAUDE_CONFIG_DIR` is an account, and Yoicks tells accounts apart
 by their `projects/` directory. It writes none of these files. Before a Home starts it reads
 the account's `settings.json`, the orchestrator directory's two and the managed settings
 (`/etc/claude-code/managed-settings.json`), to refuse API billing.
@@ -123,7 +123,7 @@ the account's `settings.json`, the orchestrator directory's two and the managed 
 
 `work` is only an example: a Codex home is whatever `CODEX_HOME` names, and an account's is the
 one set beside its `CLAUDE_CONFIG_DIR`, in a Home's `env` or an `.envrc`
-([Codex workers](../guide/orchestrators#codex)). yoicks reads and writes none of these files: it
+([Codex workers](../guide/orchestrators#codex)). Yoicks reads and writes none of these files: it
 sets `CODEX_HOME` for a Codex worker and checks it in the worker's process.
 
 ## Your repositories {#repositories}
@@ -153,9 +153,9 @@ but letters, digits, `.`, `_` and `-` becomes `-`.
 
 `sh scripts/claude-canary.sh install` writes both; nothing runs until you enable the timer.
 
-## A checkout of yoicks {#checkout}
+## A checkout of Yoicks {#checkout}
 
-Only when you link a checkout as the plugin, or work on yoicks.
+Only when you link a checkout as the plugin, or work on Yoicks.
 
 ```text
 herdr-yoicks/

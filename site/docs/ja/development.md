@@ -97,12 +97,12 @@ systemctl --user daemon-reload && systemctl --user enable --now yoicks-claude-ca
 利用枠が残り少ないときは、`config.json` の `"canary": false` か `systemctl --user disable --now yoicks-claude-canary.timer` で止めてください。
 
 - **組み込み:** 実際の Claude Code での確認と [`scripts/claude-canary.sh`](./reference/files#checkout)。ブリッジは最後の結果を表示し (Settings の Connection)、失敗している間は警告し、失敗した確認ごとに 1 回知らせます。
-- **yoicks の外:** 実行するのは、`claude-canary.sh install` が書き、あなたが有効にする 1 時間ごとの [systemd のユーザータイマー](./reference/files#systemd)です (スクリプト自体は、Claude Code の版が変わったときか 24 時間たったときだけ確かめます。`go` とチェックアウトが要ります)。
+- **Yoicks の外:** 実行するのは、`claude-canary.sh install` が書き、あなたが有効にする 1 時間ごとの [systemd のユーザータイマー](./reference/files#systemd)です (スクリプト自体は、Claude Code の版が変わったときか 24 時間たったときだけ確かめます。`go` とチェックアウトが要ります)。
 - **止めるには:** `config.json` に `"canary": false` (読むのはスクリプトで、ブリッジではありません)、またはタイマーを無効にします。
 
-## yoicks の開発 {#developing}
+## Yoicks の開発 {#developing}
 
-yoicks 自身のリポジトリで作業するときだけのものです。インストールしたプラグインには関係しません。
+Yoicks 自身のリポジトリで作業するときだけのものです。インストールしたプラグインには関係しません。
 
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
@@ -110,11 +110,11 @@ yoicks 自身のリポジトリで作業するときだけのものです。イ�
 | e2e のチェック | リポジトリ | `tools/e2e.ts`。CI は Tier 1 を PR ごとと main への push ごとに実行します |
 | PR のスクリーンショット | リポジトリ | `screenshots.yml` が main と PR の画面を撮り、`screenshots-publish.yml` が比べて `screenshots` のステータスを付けます |
 | 変わったスクリーンショットの承認 | メンテナー | PR のボットのコメントのチェックボックスに印を付けること。ほかに承認する方法はありません |
-| main へのマージに必要なチェック | yoicks の外 | GitHub のブランチ保護 (リポジトリの設定。ここでは `web`、`bridge`、`e2e`、`screenshots`) |
+| main へのマージに必要なチェック | Yoicks の外 | GitHub のブランチ保護 (リポジトリの設定。ここでは `web`、`bridge`、`e2e`、`screenshots`) |
 | 動いているブリッジへのデプロイ | リポジトリ | `sh scripts/redeploy.sh main`。そのコミットの CI の実行が通るまで (`gh` で) 待ちます |
 | Claude Code で確認なしにそのデプロイを実行できること | Claude Code の設定 | [チェックアウトの `.claude/settings.json`](./reference/files#checkout) がそのコマンドだけを許可しています。ロールバックは確認します |
 | orchestrator がマージのあとにデプロイすること | あなた | スケジュールの指示か、その `local.md` ([PR のマージ](./guide/home#pr-merges)) |
-| git のフック | yoicks の外 | [クローンの `.git/hooks`](./reference/files#checkout) にあるものはあなた自身のものです。リポジトリには含まれません |
+| git のフック | Yoicks の外 | [クローンの `.git/hooks`](./reference/files#checkout) にあるものはあなた自身のものです。リポジトリには含まれません |
 | リリース | リポジトリ | `scripts/release.sh` ([リリース](#releasing)) |
 
 ## リリース {#releasing}

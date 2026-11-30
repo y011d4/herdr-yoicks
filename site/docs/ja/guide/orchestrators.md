@@ -7,7 +7,7 @@ orchestrator は、あなたが話しかける Claude Code のエージェント
 ## orchestrator のディレクトリ {#its-directory}
 
 
-`orchestrators` の各項目について、プラグインは orchestrator のディレクトリ `~/.local/share/herdr-yoicks/homes/<name>/orchestrator/` (`$XDG_DATA_HOME` があればその下) を持ちます ([Home のディレクトリ](../reference/files#home-dirs)のほかの部分は yoicks が使います)。
+`orchestrators` の各項目について、プラグインは orchestrator のディレクトリ `~/.local/share/herdr-yoicks/homes/<name>/orchestrator/` (`$XDG_DATA_HOME` があればその下) を持ちます ([Home のディレクトリ](../reference/files#home-dirs)のほかの部分は Yoicks が使います)。
 ブリッジの起動時と、その orchestrator を起動するたびに、次のファイルを書きます:
 
 - `CLAUDE.md` — orchestrator の名前を書き、下の 2 つのファイルを読み込みます。
