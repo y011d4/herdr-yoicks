@@ -670,16 +670,6 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusConflict, "not_editable", problem)
 		return
 	}
-	// a Home taken out of the file while it runs would run on until the restart, then be gone unstopped
-	if edit.Orchestrators != nil {
-		for _, d := range s.cfg.Orchestrators {
-			h := s.headless[d.Name]
-			if _, running := h.view(); running && !slices.ContainsFunc(*edit.Orchestrators, func(e HomeEdit) bool { return e.Name == d.Name }) {
-				jsonError(w, http.StatusConflict, "running", d.Name+" is running: stop it before taking it out of config.json")
-				return
-			}
-		}
-	}
 	envFile := envFilePath(s.cfg.File)
 	content, rev, err := readText(s.cfg.File)
 	if err != nil {
@@ -705,6 +695,22 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	if envRev != "" {
 		if envs, err = parseObject(envContent); err != nil {
 			jsonError(w, http.StatusConflict, "not_editable", "env.json isn't a JSON object: fix it at the PC")
+			return
+		}
+	}
+	// the Homes this save takes out of the file, as the bridge reads it (not one already taken out by hand, and maybe put
+	// back before the restart): one that runs would run on until the restart, then be gone unstopped; one stopped goes
+	// to removed/ below
+	var parsed map[string]any
+	json.Unmarshal(content, &parsed)
+	inFile := parseOrchestrators(parsed["orchestrators"], osHomedir(), "")
+	takesOut := func(name string) bool {
+		return edit.Orchestrators != nil && slices.ContainsFunc(inFile, func(o OrchestratorDef) bool { return o.Name == name }) &&
+			!slices.ContainsFunc(*edit.Orchestrators, func(e HomeEdit) bool { return e.Name == name })
+	}
+	for _, d := range s.cfg.Orchestrators {
+		if _, running := s.headless[d.Name].view(); running && takesOut(d.Name) {
+			jsonError(w, http.StatusConflict, "running", d.Name+" is running: stop it before taking it out of config.json")
 			return
 		}
 	}
@@ -756,6 +762,18 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	if scheduleNote != "" {
 		notes = append(notes, scheduleNote)
+	}
+	for _, d := range s.cfg.Orchestrators { // a Home this save takes out: its dir (the bridge's Home) to removed/
+		if !takesOut(d.Name) {
+			continue
+		}
+		if _, running := s.headless[d.Name].view(); running { // started since the look above
+			notes = append(notes, d.Name+"'s files stay in "+abbrevHome(d.Home, osHomedir())+": it runs")
+		} else if to, err := removeHome(d, now); err != nil {
+			notes = append(notes, d.Name+"'s files stay in "+abbrevHome(d.Home, osHomedir())+": "+err.Error())
+		} else if to != "" {
+			notes = append(notes, d.Name+"'s files moved to "+abbrevHome(to, osHomedir()))
+		}
 	}
 	if len(notes) > 0 {
 		keys += " (" + strings.Join(notes, "; ") + ")"

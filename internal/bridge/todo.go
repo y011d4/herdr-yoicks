@@ -16,7 +16,6 @@ import (
 	"io/fs"
 	"net/url"
 	"os"
-	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -111,7 +110,7 @@ func newTodo(a todoAdd, now int64, loc *time.Location) (todoEntry, error) {
 
 // todoStore holds every Home's list.
 type todoStore struct {
-	dir   string // <state>/todos
+	files map[string]string // by orchestrator name: its list's file, state/todos.json in its Home
 	mu    sync.Mutex
 	lists map[string][]todoEntry // by orchestrator name
 	// the lists whose file is there but couldn't be read: they take no change, which would replace it
@@ -120,14 +119,14 @@ type todoStore struct {
 	loc      *time.Location // a date's due is 09:00 here (tests: a fixed one)
 }
 
-// newTodoStore reads the lists of the named orchestrators. One whose file is there but can't be
+// newTodoStore reads the lists of the orchestrators in files (name → its list's file). One whose file is there but can't be
 // read or parsed shows empty and takes no change until the file is fixed or removed and the bridge
 // restarted: a write would replace it.
-func newTodoStore(stateDir string, names []string) *todoStore {
-	s := &todoStore{dir: filepath.Join(stateDir, "todos"), lists: map[string][]todoEntry{}, broken: map[string]error{}, onChange: func() {}, loc: time.Local}
-	for _, name := range names {
+func newTodoStore(files map[string]string) *todoStore {
+	s := &todoStore{files: files, lists: map[string][]todoEntry{}, broken: map[string]error{}, onChange: func() {}, loc: time.Local}
+	for name, file := range files {
 		var list []todoEntry
-		b, err := os.ReadFile(s.path(name))
+		b, err := os.ReadFile(file)
 		if errors.Is(err, fs.ErrNotExist) {
 			continue
 		}
@@ -135,7 +134,7 @@ func newTodoStore(stateDir string, names []string) *todoStore {
 			err = json.Unmarshal(b, &list)
 		}
 		if err != nil {
-			s.broken[name] = fmt.Errorf("%s could not be read (%v): fix or remove it, then restart the bridge", s.path(name), err)
+			s.broken[name] = fmt.Errorf("%s could not be read (%v): fix or remove it, then restart the bridge", file, err)
 			logf("[todo] %s", s.broken[name])
 			continue
 		}
@@ -143,8 +142,6 @@ func newTodoStore(stateDir string, names []string) *todoStore {
 	}
 	return s
 }
-
-func (s *todoStore) path(name string) string { return filepath.Join(s.dir, name+".json") }
 
 // Items is name's list, oldest first (never nil).
 func (s *todoStore) Items(name string) []TodoItem {
@@ -291,9 +288,9 @@ func (s *todoStore) TakeDue(now int64) map[string][]TodoItem {
 // be saved (a full disk, say) would come back otherwise, after a restart.
 func (s *todoStore) save(name string, list []todoEntry) error {
 	b, _ := json.Marshal(list)
-	err := os.MkdirAll(s.dir, 0o700)
-	if err == nil {
-		err = writeFile0600(s.path(name), b)
+	err := errors.New("no such Home")
+	if file := s.files[name]; file != "" {
+		err = writeHomeFile(file, b)
 	}
 	if err != nil {
 		return fmt.Errorf("could not save the to-do list: %w", err)

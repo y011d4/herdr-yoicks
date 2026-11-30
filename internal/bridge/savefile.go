@@ -3,7 +3,7 @@ package bridge
 // Saving, from the web UI, a file the user also edits by hand (an orchestrator's local.md): the
 // file is replaced whole, and only while it still is what the editor read (its rev), so an edit
 // made on the PC meanwhile is never written over unseen. What a save replaces is kept under
-// <state>/backups, and the write is a rename, so no reader ever sees half of it.
+// <state>/backups (a Home's local.md: its Home's backups/), and the write is a rename, so no reader ever sees half of it.
 
 import (
 	"bytes"
@@ -28,7 +28,7 @@ var (
 	errNotRegular = errors.New("not a regular file")
 )
 
-// keptBackups is how many earlier versions of one file stay under <state>/backups.
+// keptBackups is how many earlier versions of one file stay in its backups dir.
 const keptBackups = 20
 
 // ponytail: one save at a time over every file (saves are a person's taps); a lock per path if

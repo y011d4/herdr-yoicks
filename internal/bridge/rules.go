@@ -98,11 +98,15 @@ func (s *server) rulesRouteHandler(w http.ResponseWriter, r *http.Request, def O
 		jsonError(w, http.StatusBadRequest, "invalid_params", err.Error())
 		return
 	}
-	if err := os.MkdirAll(def.Dir, 0o777); err != nil { // as ensureOrchestratorDir makes it
+	if _, err := os.Stat(def.Home); err != nil { // taken out of config.json, its dir moved to removed/ (removeHome)
+		jsonError(w, http.StatusConflict, "gone", "its directory "+def.Home+" is gone: restart the bridge")
+		return
+	}
+	if err := mkdirIn(def.Dir, 0o777); err != nil { // as ensureOrchestratorDir makes it
 		jsonError(w, http.StatusInternalServerError, "error", err.Error())
 		return
 	}
-	current, err := saveText(path, filepath.Join(s.cfg.StateDir, "backups", "local-"+def.Name+".md"), baseRev, []byte(text), time.Now())
+	current, err := saveText(path, filepath.Join(def.Home, "backups", "local.md"), baseRev, []byte(text), time.Now())
 	switch {
 	case errors.Is(err, errChanged):
 		var c rulesConflict

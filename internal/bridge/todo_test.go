@@ -3,6 +3,7 @@ package bridge
 import (
 	"context"
 	"encoding/json"
+	"maps"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -63,8 +64,14 @@ func TestTodoStore(t *testing.T) {
 	state := t.TempDir()
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, tokyo).UnixMilli()
 	changes := 0
+	files := map[string]string{}
+	for _, name := range []string{"a", "b"} { // each in its Home, which is there
+		def := homeDef(OrchestratorDef{Name: name}, state)
+		os.MkdirAll(def.Home, 0o700)
+		files[name] = def.stateFile("todos.json")
+	}
 	open := func() *todoStore {
-		s := newTodoStore(state, []string{"a", "b"})
+		s := newTodoStore(maps.Clone(files))
 		s.loc, s.onChange = tokyo, func() { changes++ }
 		return s
 	}
@@ -86,10 +93,10 @@ func TestTodoStore(t *testing.T) {
 		t.Errorf("%v %v", err, s.Items("a"))
 	}
 	// saved 0600 in a 0700 dir; another Home's list apart
-	if st, err := os.Stat(filepath.Join(state, "todos", "a.json")); err != nil || st.Mode().Perm() != 0o600 {
+	if st, err := os.Stat(files["a"]); err != nil || st.Mode().Perm() != 0o600 {
 		t.Errorf("%v %v", st, err)
 	}
-	if st, err := os.Stat(filepath.Join(state, "todos")); err != nil || st.Mode().Perm() != 0o700 {
+	if st, err := os.Stat(filepath.Dir(files["a"])); err != nil || st.Mode().Perm() != 0o700 {
 		t.Errorf("%v %v", st, err)
 	}
 	if len(s.Items("b")) != 0 {
@@ -138,7 +145,7 @@ func TestTodoStore(t *testing.T) {
 		t.Errorf("%v %d", err, len(s.Items("b")))
 	}
 	// a list that can't be saved stays as it was: a restart would bring the old one back
-	s.dir = filepath.Join(state, "todos", "a.json", "x") // under a file: MkdirAll fails
+	s.files["a"] = filepath.Join(files["a"], "x") // under a file: its dir can't be made
 	before := s.Items("a")
 	if _, _, err := s.Apply("a", []todoAdd{{Text: "lost"}}, nil, now); err == nil || !reflect.DeepEqual(s.Items("a"), before) {
 		t.Errorf("%v %v", err, s.Items("a"))
@@ -150,7 +157,7 @@ func TestTodoStore(t *testing.T) {
 		t.Errorf("%d changes", changes)
 	}
 	// a file that can't be parsed shows an empty list that takes no change: a write would replace it
-	broken := filepath.Join(state, "todos", "a.json")
+	broken := files["a"]
 	os.WriteFile(broken, []byte("{"), 0o600)
 	s = open()
 	if items, _, err := s.Apply("a", []todoAdd{{Text: "new"}}, nil, now); len(s.Items("a")) != 0 || err == nil || !strings.Contains(err.Error(), "fix or remove it") {

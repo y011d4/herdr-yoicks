@@ -7,7 +7,7 @@ orchestrator は、あなたが話しかける Claude Code のエージェント
 ## orchestrator のディレクトリ {#its-directory}
 
 
-`orchestrators` の各項目について、プラグインはディレクトリ `~/.local/share/herdr-yoicks/orchestrators/<name>/` (`$XDG_DATA_HOME` があればその下) を持ちます。
+`orchestrators` の各項目について、プラグインは orchestrator のディレクトリ `~/.local/share/herdr-yoicks/homes/<name>/orchestrator/` (`$XDG_DATA_HOME` があればその下) を持ちます ([Home のディレクトリ](../reference/files#home-dirs)のほかの部分は yoicks が使います)。
 ブリッジの起動時と、その orchestrator を起動するたびに、次のファイルを書きます:
 
 - `CLAUDE.md` — orchestrator の名前を書き、下の 2 つのファイルを読み込みます。
@@ -44,7 +44,7 @@ orchestrator は同梱の規則を先に、そのあと自分の規則を読み�
   その後にファイルが変わっていたら (PC のエディター、別のスマホ)、どちらを残すかを尋ねます。自分の文か、PC 側かです。
   PC 側は、入力した文をクリップボードに写してから読み込みます。ブラウザーが写せないとき (HTTP のページにはクリップボードがありません) は、そう知らせ、あなたが自分で捨てるまで入力した文を残します。
 - **下書きとバックアップ。** 入力した文は保存するまで端末 (ブラウザーのストレージ。使えるとき) に残るので、画面を閉じても、接続が切れても消えません。保存の途中に入力した文も残ります。
-  保存のたびに、置き換える前の版を[状態のディレクトリ](../reference/files#state-dir)に残します (`backups/local-<name>.md/`、新しい 20 個)。
+  保存のたびに、置き換える前の版を[Home のディレクトリ](../reference/files#home-dirs)に残します (`backups/local.md/`、新しい 20 個)。
 - **制限。** UTF-8 のテキストで、64 KB までです。
   シンボリックリンクの `local.md` (dotfiles へのリンクなど) は、表示も保存もしません。画面が読むのはこのファイルだけで、リンクの先は読みません。リンク先で編集してください。その変更は知らせもしません (次の起動で読まれます)。
   ディレクトリの外のファイルを読み込む行 (`@~/notes.md`、`@/…`、`@../…`) は、orchestrator では読み込まれません。Claude Code が承認を求めますが、`claude -p` では承認できないためです。そういう行があると画面が知らせます。

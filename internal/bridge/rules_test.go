@@ -243,7 +243,7 @@ func (b *hlBridge) saveRules(t *testing.T, text, baseRev string) (int, string) {
 func TestRulesRoute(t *testing.T) {
 	stateDir := t.TempDir()
 	b := startHeadless(t, stateDir, nil, nil)
-	local := filepath.Join(b.home, "orchestrators", b.name, "local.md")
+	local := filepath.Join(b.srv.headless[b.name].def.Dir, "local.md")
 	path := "/api/orchestrators/" + b.name + "/rules"
 
 	// before any start the bridge hasn't written its dir here (Serve does): no file, rev ""
@@ -296,15 +296,15 @@ func TestRulesRoute(t *testing.T) {
 	if got, _ := os.ReadFile(local); string(got) != "the PC's\n" {
 		t.Fatalf("a conflict wrote: %q", got)
 	}
-	// with its rev it goes through, and what it replaced is kept in the state dir
+	// with its rev it goes through, and what it replaced is kept in its Home's backups/
 	if status, out = b.saveRules(t, "the phone's\n", conflict.Rev); status != 200 {
 		t.Fatalf("over it: %d %s", status, out)
 	}
-	backups, _ := os.ReadDir(filepath.Join(stateDir, "backups", "local-"+b.name+".md"))
+	backups, _ := os.ReadDir(filepath.Join(b.srv.headless[b.name].def.Home, "backups", "local.md"))
 	if len(backups) != 1 {
 		t.Fatalf("backups: %v", backups)
 	}
-	if kept, _ := os.ReadFile(filepath.Join(stateDir, "backups", "local-"+b.name+".md", backups[0].Name())); string(kept) != "the PC's\n" {
+	if kept, _ := os.ReadFile(filepath.Join(b.srv.headless[b.name].def.Home, "backups", "local.md", backups[0].Name())); string(kept) != "the PC's\n" {
 		t.Errorf("the backup: %q", kept)
 	}
 	// deleted meanwhile: a conflict with nothing there (rev ""), which a save can name
@@ -427,7 +427,7 @@ func TestHeadlessReload(t *testing.T) {
 	h.mu.Unlock()
 
 	// edited by hand: the minute's look finds it
-	os.WriteFile(filepath.Join(b.home, "orchestrators", b.name, "local.md"), []byte("by hand\n"), 0o644)
+	os.WriteFile(filepath.Join(b.srv.headless[b.name].def.Dir, "local.md"), []byte("by hand\n"), 0o644)
 	if stale(b.view(t)) {
 		t.Fatal("stale before a look")
 	}

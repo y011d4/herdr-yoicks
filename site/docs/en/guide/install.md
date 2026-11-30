@@ -97,5 +97,5 @@ herdr plugin uninstall y011d4.yoicks
 - the state dir, `~/.local/state/herdr/plugins/y011d4.yoicks` (under `$XDG_STATE_HOME` when
   set): the access token, `bridge.log`, `pane-profiles.json`
 - the config dir printed above (`config.json`)
-- `~/.local/share/herdr-yoicks` (under `$XDG_DATA_HOME` when set): the orchestrator directories,
-  including your own `local.md` files
+- `~/.local/share/herdr-yoicks` (under `$XDG_DATA_HOME` when set): the Homes' directories (their
+  to-dos and sessions, and your own `local.md` files) and the Homes taken out (`removed/`)

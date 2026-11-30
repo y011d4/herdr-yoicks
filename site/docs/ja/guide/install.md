@@ -91,5 +91,4 @@ herdr plugin uninstall y011d4.yoicks
   アクセストークン、`bridge.log`、`pane-profiles.json`
 - 上で控えた config ディレクトリ (`config.json`)
 - `~/.local/share/herdr-yoicks` (`$XDG_DATA_HOME` があればその下):
-  orchestrator のディレクトリ。
-  自分で書いた `local.md` も含みます
+  Home のディレクトリ (やることリスト、セッション、自分で書いた `local.md`) と、外した Home (`removed/`)

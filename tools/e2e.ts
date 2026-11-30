@@ -228,6 +228,8 @@ async function lock(): Promise<() => void> {
 /** herdr: the private herdr's socket it was started on (absent: the desktop's); a run refuses a preview on the other one */
 interface Preview { bin: string; port: string; webDir?: string; fakeClaude?: string; herdr?: string }
 const previewDir = (port: string) => path.join(E2E_ROOT, `preview-${port}`);
+/** a Home's own dir in a preview's data dir (homes.go) */
+const homeDir = (port: string, name: string) => path.join(previewDir(port), 'data', 'herdr-yoicks', 'homes', name);
 
 function previewEnv(p: Preview): NodeJS.ProcessEnv {
   const e: NodeJS.ProcessEnv = { ...process.env };
@@ -238,7 +240,8 @@ function previewEnv(p: Preview): NodeJS.ProcessEnv {
   e.YOICKS_HEADLESS_NO_TOOLS = '1';
   if (p.fakeClaude) e.YOICKS_CLAUDE_BIN = p.fakeClaude;
   Object.assign(e, { HERDR_PLUGIN_STATE_DIR: path.join(previewDir(p.port), 'state'), HERDR_PLUGIN_CONFIG_DIR: path.join(previewDir(p.port), 'config'),
-    XDG_DATA_HOME: path.join(E2E_ROOT, 'data'), HERDR_YOICKS_PORT: p.port, HERDR_YOICKS_HOST: '127.0.0.1' });
+    // its own data dir: each Home's dir (its to-dos and session among it) is in there
+    XDG_DATA_HOME: path.join(previewDir(p.port), 'data'), HERDR_YOICKS_PORT: p.port, HERDR_YOICKS_HOST: '127.0.0.1' });
   if (p.webDir) e.YOICKS_WEB_DIR = p.webDir;
   return e;
 }
@@ -2287,7 +2290,7 @@ async function h9(c: Ctx) {
   const ids = ['e2e901', 'e2e902', 'e2e903'];
   const todo = (id: string, text: string) => ({ id, text: `${tag} ${text}`, agent: null, url: null, due: null, createdAt: Date.now() });
   await previewCtl(c.preview, 'stop');
-  const file = path.join(previewDir(c.preview.port), 'state', 'todos', 'wc-h1.json');
+  const file = path.join(homeDir(c.preview.port, 'wc-h1'), 'state', 'todos.json');
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   fs.writeFileSync(file, js([todo(ids[0], 'not needed'), todo(ids[1], 'did it'), todo(ids[2], 'later')]), { mode: 0o600 });
   await previewCtl(c.preview, 'start');
@@ -2752,8 +2755,9 @@ async function s5(c: Ctx) {
 async function ht2(c: Ctx) {
   const { pg } = c;
   if (!(await hlView(c, 'wc-h2'))) throw env(`no wc-h2 on this preview: ${H_HINT}`);
+  if (!c.preview) throw env('no preview record: H-T2 gives wc-h2 its model in its dir');
   // it answers on haiku: its dir's local settings (the bridge writes only settings.json there), read at its start
-  const local = path.join(E2E_ROOT, 'data', 'herdr-yoicks', 'orchestrators', 'wc-h2', '.claude', 'settings.local.json');
+  const local = path.join(homeDir(c.preview.port, 'wc-h2'), 'orchestrator', '.claude', 'settings.local.json');
   let settings: Record<string, unknown> = {};
   try { settings = JSON.parse(fs.readFileSync(local, 'utf8')); } catch { /* none yet */ }
   if (settings.model !== 'haiku') {

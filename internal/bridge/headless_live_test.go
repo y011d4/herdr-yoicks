@@ -64,8 +64,8 @@ func TestClaudeLive(t *testing.T) {
 			}
 		}
 	}
-	dir := filepath.Join(t.TempDir(), "orch")
-	def := OrchestratorDef{Name: "live", Label: "Live", Dir: dir}
+	def := homeDef(OrchestratorDef{Name: "live", Label: "Live"}, t.TempDir())
+	dir := def.Dir
 	tb := startBridge(t, Config{StateDir: t.TempDir(), Orchestrators: []OrchestratorDef{def}}, nil, func(s *server) {
 		h = s.headless["live"]
 		h.extraArgs, h.lineHook = []string{"--model", "haiku"}, hook

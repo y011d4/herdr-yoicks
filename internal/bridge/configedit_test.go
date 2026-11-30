@@ -2,7 +2,9 @@ package bridge
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"os"
 	"path/filepath"
@@ -270,7 +272,17 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h1"}, {"name": "h2"}]}`), 0o644)
 	b.start(t)
 	b.waitStatus(t, "idle")
+	// taken out by hand while it runs: a save that doesn't take it out (the form never lists it) goes through
+	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h2"}]}`), 0o600)
 	_, rev, _ := readText(b.srv.cfg.File)
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "h2", "label": "H2"}]}`); status != 200 {
+		t.Fatalf("another Home's save, one taken out by hand running: %d %s", status, out)
+	}
+	if _, err := os.Stat(b.srv.headless["h1"].def.Home); err != nil {
+		t.Fatalf("its Home: %v", err)
+	}
+	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h1"}, {"name": "h2"}]}`), 0o600)
+	_, rev, _ = readText(b.srv.cfg.File)
 	without := `{"baseRev": "` + rev + `", "orchestrators": [{"name": "h2"}]}`
 	if status, out := b.patchConfig(t, without); status != 409 || !strings.Contains(out, `"running"`) {
 		t.Fatalf("taking out a running Home: %d %s", status, out)
@@ -279,8 +291,50 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 		t.Fatalf("stop: %d %s", status, out)
 	}
 	b.waitStatus(t, "stopped")
-	if status, out := b.patchConfig(t, without); status != 200 {
+	logs := captureLog(t)
+	home := b.srv.headless["h1"].def.Home
+	removedGlob := filepath.Join(filepath.Dir(filepath.Dir(home)), "removed", "h1-*")
+	// taken out by hand (and maybe put back before the restart): another save from the app leaves its dir alone
+	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h2"}]}`), 0o600)
+	_, rev, _ = readText(b.srv.cfg.File)
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "h2", "label": "H2"}]}`); status != 200 {
+		t.Fatalf("another Home's save: %d %s", status, out)
+	}
+	if removed, _ := filepath.Glob(removedGlob); len(removed) != 0 {
+		t.Fatalf("one taken out by hand moved by another save: %v", removed)
+	}
+	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h1"}, {"name": "h2"}]}`), 0o600)
+	_, rev, _ = readText(b.srv.cfg.File)
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "h2"}]}`); status != 200 {
 		t.Fatalf("once stopped: %d %s", status, out)
+	}
+	// its dir is in removed/ now, its session with it, and nothing makes it again until the restart
+	removed, _ := filepath.Glob(removedGlob)
+	if _, err := os.Stat(home); len(removed) != 1 || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("removed %v, its Home: %v", removed, err)
+	}
+	if _, err := os.Stat(filepath.Join(removed[0], "state", "session.json")); err != nil {
+		t.Errorf("its session: %v", err)
+	}
+	if !strings.Contains(logs.String(), "h1's files moved to "+removed[0]) {
+		t.Errorf("log: %s", logs)
+	}
+	if status, out := b.saveRules(t, "its rules\n", ""); status != 409 || !strings.Contains(out, `"gone"`) {
+		t.Errorf("a save of its rules: %d %s", status, out)
+	}
+	if status, out := b.post(t, "start", ""); status != 409 || !strings.Contains(out, `"gone"`) {
+		t.Errorf("a start of it: %d %s", status, out)
+	}
+	if _, err := os.Stat(home); !errors.Is(err, fs.ErrNotExist) {
+		t.Errorf("made again: %v", err)
+	}
+	// saved again: nothing more to move
+	_, rev, _ = readText(b.srv.cfg.File)
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "h2", "label": "H2"}]}`); status != 200 {
+		t.Fatalf("again: %d %s", status, out)
+	}
+	if again, _ := filepath.Glob(filepath.Join(filepath.Dir(removed[0]), "h1-*")); len(again) != 1 {
+		t.Errorf("removed %v", again)
 	}
 }
 

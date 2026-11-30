@@ -7,9 +7,10 @@ opening the app lands on one's **Home**.
 ## Its directory {#its-directory}
 
 
-For each entry of `orchestrators`, the plugin keeps a directory,
-`~/.local/share/herdr-yoicks/orchestrators/<name>/` (under `$XDG_DATA_HOME` when set), writing
-it when the bridge starts and again each time it starts that orchestrator:
+For each entry of `orchestrators`, the plugin keeps the orchestrator's directory,
+`~/.local/share/herdr-yoicks/homes/<name>/orchestrator/` (under `$XDG_DATA_HOME` when set; the rest of
+[its Home's directory](../reference/files#home-dirs) is yoicks's), writing it when the bridge starts and again each
+time it starts that orchestrator:
 
 - `CLAUDE.md` — names the orchestrator and imports the two files below.
 - `rules.md` — the rules bundled with the plugin ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)):
@@ -52,7 +53,7 @@ Nothing else of the directory can be read or changed there.
 - **Drafts and backups.** What you type is kept in the browser's storage on the device, where it
   has any, until it is saved: closing the sheet or losing the connection doesn't lose it, and what
   you type while a save is on its way stays too. Each save keeps the version it replaces in the
-  [state directory](../reference/files#state-dir) (`backups/local-<name>.md/`, the
+  [Home's directory](../reference/files#home-dirs) (`backups/local.md/`, the
   newest 20).
 - **Limits.** UTF-8 text of at most 64 KB. A `local.md` that is a symbolic link (into your
   dotfiles, say) is neither shown nor saved: the sheet reads that one file and never what a link

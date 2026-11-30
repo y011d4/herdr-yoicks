@@ -24,7 +24,6 @@ import (
 	"net/http"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"runtime"
 	"slices"
 	"strings"
@@ -118,7 +117,7 @@ type schedHome struct {
 }
 
 type scheduler struct {
-	dir      string // <state>/schedules
+	files    map[string]string // by Home: its records' file, state/schedules.json in its Home
 	mu       sync.Mutex
 	homes    map[string]*schedHome
 	defs     map[string][]ConfigSchedule // config.json's at the last look, by Home
@@ -128,12 +127,12 @@ type scheduler struct {
 	now      func() time.Time // its time (tests: one they set)
 }
 
-func newScheduler(stateDir string, names []string) *scheduler {
-	sc := &scheduler{dir: filepath.Join(stateDir, "schedules"), homes: map[string]*schedHome{}, defs: map[string][]ConfigSchedule{},
+func newScheduler(files map[string]string) *scheduler {
+	sc := &scheduler{files: files, homes: map[string]*schedHome{}, defs: map[string][]ConfigSchedule{},
 		inflight: map[string]string{}, slots: make(chan struct{}, checkSlots), run: runCheck, now: time.Now}
-	for _, name := range names {
+	for name, file := range files {
 		h := &schedHome{}
-		if b, err := os.ReadFile(filepath.Join(sc.dir, name+".json")); err == nil && json.Unmarshal(b, h) != nil {
+		if b, err := os.ReadFile(file); err == nil && json.Unmarshal(b, h) != nil {
 			logf("[schedule] %s's records can't be read: its schedules count afresh", name)
 			h = &schedHome{}
 		}
@@ -147,9 +146,9 @@ func newScheduler(stateDir string, names []string) *scheduler {
 
 // save writes a Home's records; sc.mu held. Best-effort, as the runner's.
 func (sc *scheduler) save(home string) {
-	b, _ := json.Marshal(sc.homes[home])
-	if os.MkdirAll(sc.dir, 0o700) == nil {
-		writeFile0600(filepath.Join(sc.dir, home+".json"), b)
+	if file := sc.files[home]; file != "" {
+		b, _ := json.Marshal(sc.homes[home])
+		writeHomeFile(file, b)
 	}
 }
 

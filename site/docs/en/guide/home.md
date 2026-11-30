@@ -140,7 +140,7 @@ its repository and number (`herdr-yoicks#250 ↗`), any other link its host. A t
 What decides what about it:
 
 - **Built in:** the `todo` tool, the list under **Needs you** on the Home, keeping it across Stop,
-  Clear and restarts ([in the state dir](../reference/files#state-dir)), one reminder when an item comes due, and
+  Clear and restarts ([in its Home's directory](../reference/files#home-dirs)), one reminder when an item comes due, and
   waking the orchestrator when you tick an item off (a stopped one isn't told).
 - **The bundled rules** say what goes on it: what only you can do, such as a PR to merge, a login or
   a decision you owe; never a blocked worker or its own question (open or put off), which the Home shows anyway.

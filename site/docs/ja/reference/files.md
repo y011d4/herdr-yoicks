@@ -27,24 +27,45 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 [`config.json`](./config) を編集したらブリッジを再起動します。アプリの Settings が、再起動を待っているキーを知らせ、そこから再起動もできます。PR watch、定期の確認、public URL、起動プロファイルは (**General** で) そこでも変えられ、Home の項目は **Homes** (その Home の **Label, account and environment**) で変えられます。どちらもこのファイルに書かれます。
 リンクしたプラグインは、代わりに[そのチェックアウト](#checkout)の `bin/yoicks` を動かします。
 
-## orchestrator のディレクトリ {#orchestrator-dirs}
+## Home のディレクトリ {#home-dirs}
 
 ```text
-~/.local/share/herdr-yoicks/orchestrators/
-└── <name>/                      Home ごとに 1 つ (無ければ default)
-    ├── CLAUDE.md                yoicks、書き直し: 入口のファイル
-    ├── rules.md                 yoicks、書き直し: 同梱の規則
-    ├── local.md                 あなた: この Home のためのあなたの規則
-    └── .claude/
-        ├── settings.json        yoicks、書き直し: エージェントビューを切る
-        └── settings.local.json  あなた: あなたの Claude Code の設定
+~/.local/share/herdr-yoicks/
+├── homes/
+│   └── <name>/                  Home ごとに 1 つ (無ければ default)
+│       ├── state/               yoicks: 編集するものではありません
+│       │   ├── session.json     セッション、モデル、使用量
+│       │   ├── mcp.json         その MCP の設定
+│       │   ├── todos.json       やることリスト
+│       │   └── schedules.json   スケジュールの直近の実行
+│       ├── backups/local.md/    yoicks: 保存の前の local.md
+│       └── orchestrator/        orchestrator のディレクトリ
+│           ├── CLAUDE.md        yoicks、書き直し: 入口のファイル
+│           ├── rules.md         yoicks、書き直し: 同梱の規則
+│           ├── local.md         あなた: この Home のためのあなたの規則
+│           └── .claude/
+│               ├── settings.json        yoicks、書き直し: エージェントビューを切る
+│               └── settings.local.json  あなた: あなたの Claude Code の設定
+└── removed/                     yoicks: 外した Home
+    └── <name>-<時刻>/           Home 1 つのディレクトリ (そのまま)
 ```
+
+yoicks が Home について持つものは、そのディレクトリ (0700) にあります。ほかの場所にあるのは、[`config.json`](#herdr-dir) の項目と `env.json` の環境変数だけです。
+Home を外すと (Settings → **Homes** の **Take out of config…**)、そのディレクトリがやることリスト、セッション、規則ごと `removed/` に移ります。
+要らなければそこで消し、戻すときは `homes/` に戻して同じ名前で Home を追加します。
+ディレクトリの無い名前で追加した Home は、何も無いところから始まります。
 
 `CLAUDE.md` は `rules.md` (同梱の規則) を、続けて `local.md` を読み込みます。
 `.claude/settings.json` は Claude Code のエージェントビューを切るだけです (バックグラウンドのセッションを始めさせません)。
 ブリッジが orchestrator のツールをコマンドラインで渡すので、権限は書いていません (古い yoicks がここに書いた許可リストは置き換わります)。
 `local.md` は yoicks が一度だけ (コメントだけを書いて) 作り、そのあと自分からは書きません。Settings (⚙) → **Homes** で、その Home の **Rules** からアプリで編集でき、そこで保存したときだけ書きます ([Home から `local.md` を編集する](../guide/orchestrators#rules))。
-それぞれの orchestrator はこのディレクトリで動きます。
+それぞれの orchestrator は自分の `orchestrator/` ディレクトリで動きます。会話は、ほかのディレクトリと同じく、Claude Code が[アカウント](#claude-accounts)の `projects/` に残します。
+
+古い yoicks は、これらを `~/.local/share/herdr-yoicks/orchestrators/<name>/` と[状態のディレクトリ](#state-dir) (`headless/`、`todos/`、`schedules/`、`backups/local-<name>.md/`) に置いていました。
+ブリッジは最初の起動でこれらを元のまま状態のディレクトリの `backups/pre-homes-<時刻>/` に写してから、それぞれの Home のディレクトリに移します。Home が動くのを確かめたら、写しは消してかまいません。
+`config.json` のどの Home のものでもないファイルは元の場所に残し、ブリッジのログにその名前を書きます。
+会話は、orchestrator の古いディレクトリのプロジェクトディレクトリに残ります。Claude Code はそこで会話を見つけ、続きを書きます。
+古い yoicks に戻すときは、ブリッジを止めてから、それぞれの Home のファイルを先に元の場所に戻します (`orchestrator/` を `orchestrators/<name>` に、`state/session.json` を `headless/<name>.json` に、というように)。古い yoicks はそこしか読まないので、戻さないと Home が規則もセッションも無い状態で始まります。
 
 ## プラグインの状態 {#state-dir}
 
@@ -55,12 +76,9 @@ herdr のプラグインのコマンドの中では、状態のディレクト�
 ├── bridge.pid, bridge-run.pid  yoicks: ブリッジのプロセス ID
 ├── pane-profiles.json          yoicks: エージェントの起動プロファイル
 ├── agent-purposes.json         yoicks: ワーカーの目的の行
-├── todos/<name>.json           yoicks: Home のやることリスト
-├── headless/<name>.json        yoicks: セッション、モデル、使用量
-├── headless/<name>.mcp.json    yoicks: その MCP の設定
-├── backups/local-<name>.md/    yoicks: 保存の前の local.md
 ├── backups/config.json/        yoicks: 保存の前の config.json
 ├── backups/env.json/           yoicks: 保存の前の env.json
+├── backups/pre-homes-<時刻>/   yoicks: Home のディレクトリに移したもの
 └── canary.json                 claude-canary.sh: 最後の確認
 ```
 

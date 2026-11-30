@@ -133,13 +133,13 @@ func settingsBilling(content []byte) string {
 	return ""
 }
 
-// heldSession sorts the claudes that matter to a start: ours (with the bridge's marker: an
-// earlier bridge's child, whatever its session) and anyone else's holding sessionID (a
-// user's `claude --resume`).
-func heldSession(procs []procArgs, sessionID, mcpConfig string) (ours, others []procArgs) {
+// heldSession sorts the claudes that matter to a start: ours (with the bridge's marker, one of markers, the paths of
+// its MCP config: an earlier bridge's child, whatever its session) and anyone else's holding sessionID (a user's
+// `claude --resume`).
+func heldSession(procs []procArgs, sessionID string, markers ...string) (ours, others []procArgs) {
 	for _, p := range procs {
 		switch {
-		case hasMarker(p.argv, mcpConfig):
+		case slices.ContainsFunc(markers, func(m string) bool { return hasMarker(p.argv, m) }):
 			ours = append(ours, p)
 		case sessionID != "" && slices.Contains(p.argv, sessionID):
 			others = append(others, p)
@@ -189,8 +189,10 @@ func claudeProcs() []procArgs {
 	return out
 }
 
-func headlessPath(stateDir, name, ext string) string {
-	return filepath.Join(stateDir, "headless", name+ext)
+// legacyMCPConfig is where a bridge from before the Home dirs wrote a Home's MCP config: the marker its child still
+// carries. ponytail: an orphan from such a bridge is told by it too; drop it once no bridge of that kind runs anywhere.
+func legacyMCPConfig(stateDir, name string) string {
+	return filepath.Join(stateDir, "headless", name+".mcp.json")
 }
 
 func newUUID() string {
@@ -245,7 +247,7 @@ func (realClock) AfterFunc(d time.Duration, f func()) interface{ Stop() bool } {
 
 type headlessRunner struct {
 	def      OrchestratorDef
-	stateDir string
+	stateDir string // the bridge's: only for the marker of a child from before the Home dirs (legacyMCPConfig)
 	rules    string
 	// herdr: requests, ones allowing git and an agent's start time, and waits (no deadline)
 	rpc, slowRPC Rpc
@@ -362,7 +364,7 @@ func newHeadlessRunner(def OrchestratorDef, stateDir, rules string) *headlessRun
 		watches: map[string]*hlWatch{}}
 	r.model.Status = "stopped"
 	var saved headlessState
-	if b, err := os.ReadFile(headlessPath(stateDir, def.Name, ".json")); err == nil && json.Unmarshal(b, &saved) == nil && (saved.SessionID == "" || sessionIDRe.MatchString(saved.SessionID)) {
+	if b, err := os.ReadFile(def.stateFile("session.json")); err == nil && json.Unmarshal(b, &saved) == nil && (saved.SessionID == "" || sessionIDRe.MatchString(saved.SessionID)) {
 		r.sessionID, r.wanted, r.interrupted, r.saved, r.wakes = saved.SessionID, saved.Wanted, saved.Interrupted, saved.Watches, saved.Wakes
 		r.deferred = saved.Deferred
 		r.model.CompletionSeq, r.model.Usage = saved.CompletionSeq, saved.Usage
@@ -501,9 +503,7 @@ func (r *headlessRunner) persist() {
 	}
 	slices.SortFunc(watches, func(a, b hlWatch) int { return strings.Compare(a.Pane, b.Pane) })
 	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage})
-	if os.MkdirAll(filepath.Join(r.stateDir, "headless"), 0o700) == nil {
-		writeFile0600(headlessPath(r.stateDir, r.def.Name, ".json"), b)
-	}
+	writeHomeFile(r.def.stateFile("session.json"), b)
 }
 
 // warn adds (or renews) a warning; r.mu held. The returned func, called with r.mu released,
@@ -626,6 +626,9 @@ func (r *headlessRunner) resetLocked() {
 
 // start runs the checks, then the child; r.op held.
 func (r *headlessRunner) start(resume bool) error {
+	if _, err := os.Stat(r.def.Home); err != nil { // taken out of config.json, its dir moved to removed/ (removeHome)
+		return &LifecycleError{Status: 409, Code: "gone", Message: "its directory " + r.def.Home + " is gone: restart the bridge"}
+	}
 	others := r.reapOrphans() // first: whatever refuses this start, an earlier bridge's child stops
 	if kind, msg := r.refusedEnv(); msg != "" {
 		return r.fail(kind, &LifecycleError{Status: 409, Code: kind + "_refused", Message: msg})
@@ -638,7 +641,7 @@ func (r *headlessRunner) start(resume bool) error {
 			return &LifecycleError{Status: 409, Code: "already_running", Message: fmt.Sprintf("an agent runs in its dir (pane %s): end it first", pane)}
 		}
 	}
-	mcpConfig := headlessPath(r.stateDir, r.def.Name, ".mcp.json")
+	mcpConfig := r.def.stateFile("mcp.json")
 	// a session that has had no message has no transcript, and Claude Code can't resume it ("No
 	// conversation found"): it begins again under the same id (nothing of it is lost)
 	begin := resume && !r.hasTranscript()
@@ -684,11 +687,7 @@ func (r *headlessRunner) start(resume bool) error {
 		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "the bridge's MCP listener isn't open (see bridge.log)"})
 	}
 	bearer := newBearer() // this child's own: a child from before reaches nothing
-	err = os.MkdirAll(filepath.Join(r.stateDir, "headless"), 0o700)
-	if err == nil {
-		err = writeFile0600(mcpConfig, r.mcpConfig(bearer))
-	}
-	if err != nil {
+	if err := writeHomeFile(mcpConfig, r.mcpConfig(bearer)); err != nil {
 		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "could not write " + mcpConfig + ": " + err.Error()})
 	}
 	// its rules as its child is about to read them (after the checks, which take seconds): a save in
@@ -737,7 +736,7 @@ func (r *headlessRunner) reapOrphans() []procArgs {
 	if runtime.GOOS != "linux" {
 		return nil
 	}
-	ours, others := heldSession(claudeProcs(), r.session(), headlessPath(r.stateDir, r.def.Name, ".mcp.json"))
+	ours, others := heldSession(claudeProcs(), r.session(), r.def.stateFile("mcp.json"), legacyMCPConfig(r.stateDir, r.def.Name))
 	for _, p := range ours {
 		r.killOrphan(p.pid)
 	}

@@ -175,7 +175,7 @@ func critBridge(t *testing.T, idle time.Duration) (b *testBridge, dir, repo stri
 		t.Fatal(err)
 	}
 	t.Cleanup(func() { agent.Process.Kill(); agent.Wait() })
-	b = startBridge(t, Config{Orchestrators: []OrchestratorDef{{Name: "h1", Dir: t.TempDir()}}}, nil, func(s *server) {
+	b = startBridge(t, Config{Orchestrators: []OrchestratorDef{homeDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, func(s *server) {
 		s.crits.bin = os.Args[0]
 		if idle != 0 {
 			s.crits.idle = idle
