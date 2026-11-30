@@ -298,7 +298,6 @@ func TestCritReview(t *testing.T) {
 	}
 }
 
-// A review no page looks at is stopped after critIdle; one with a request in flight (its page's event stream) isn't.
 // A start answers once crit's review is ready (its /api/session no longer 503: a PR's fetch), so the page opens on it.
 func TestCritWaitsForItsReview(t *testing.T) {
 	t.Setenv("FAKE_CRIT_SLOW", "1")
@@ -313,6 +312,7 @@ func TestCritWaitsForItsReview(t *testing.T) {
 	}
 }
 
+// A review no page looks at is stopped after critIdle; one with a request in flight (its page's event stream) isn't.
 func TestCritIdle(t *testing.T) {
 	idle := 200 * time.Millisecond
 	b, _, _ := critBridge(t, idle)
