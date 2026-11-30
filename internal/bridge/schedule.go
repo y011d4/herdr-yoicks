@@ -350,23 +350,17 @@ func shortHash(s string) string {
 	return hex.EncodeToString(sum[:8])
 }
 
-// seenLine is a line a new_lines check gave: when it was last in the output, the looks since that
-// it wasn't, and whether its Desk was told of it.
+// seenLine is a line a new_lines check gave: when it was last in the output, and whether its Desk was told of it.
 type seenLine struct {
-	At     int64 `json:"at"`
-	Misses int   `json:"misses,omitempty"`
-	Told   bool  `json:"told,omitempty"`
+	At   int64 `json:"at"`
+	Told bool  `json:"told,omitempty"`
 }
 
-const (
-	seenForget = 10 * time.Minute // a line gone this long, and from two looks in a row, is new again when it comes back
-	seenMax    = 1000
-)
+const seenMax = 1000
 
 // newLines takes a look's lines into seen and gives those its Desk wasn't told of, in their order.
-// A line is forgotten only once it was missing from two looks in a row and seenForget: a search
-// drops a result for a moment now and then, which isn't a new one when it comes back. Past seenMax
-// different lines, the rest of an output isn't looked at.
+// A line missing from a look is forgotten, so one that comes back (a PR asking for your review again) is new again.
+// Past seenMax different lines, the rest of an output isn't looked at.
 func newLines(seen map[string]*seenLine, lines []string, now time.Time) []string {
 	ms := now.UnixMilli()
 	var fresh []string
@@ -381,27 +375,15 @@ func newLines(seen map[string]*seenLine, lines []string, now time.Time) []string
 			e = &seenLine{}
 			seen[l] = e
 		}
-		e.At, e.Misses = ms, 0
+		e.At = ms
 		if !e.Told {
 			fresh = append(fresh, l)
 		}
 	}
-	for l, e := range seen {
-		if in[l] {
-			continue
-		}
-		if e.Misses++; e.Misses >= 2 && ms-e.At >= seenForget.Milliseconds() {
+	for l := range seen {
+		if !in[l] {
 			delete(seen, l)
 		}
-	}
-	for len(seen) > seenMax { // the oldest of those not in this look; ponytail: a scan per line over the cap, seenMax keeps it small
-		var oldest string
-		for l, e := range seen {
-			if !in[l] && (oldest == "" || e.At < seen[oldest].At) {
-				oldest = l
-			}
-		}
-		delete(seen, oldest)
 	}
 	return fresh
 }

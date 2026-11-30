@@ -336,7 +336,7 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
               <SegmentedControl fullWidth mb={4} value={wakeOn || 'change'} onChange={pick((v: string) => setWakeOn(v as ScheduleFields['wakeOn']))} data-field="wake-on"
                 data={[{ label: 'A new line', value: 'new_lines' }, { label: 'Any change', value: 'change' }]} />
               <Text fz={12} c={errors.wake_on ? 'blocked' : 'dimmed'} data-field="wake-on-note">
-                {errors.wake_on || `${lines ? 'A line the check hasn’t printed before: the Desk gets just those lines.' : 'An output unlike the last one sent: the Desk gets all of it.'} Its first run only notes what is there now.`}
+                {errors.wake_on || `${lines ? 'A line its last check didn’t print: the Desk gets just those lines.' : 'An output unlike the last one sent: the Desk gets all of it.'} Its first run only notes what is there now.`}
               </Text>
             </div>
             <Textarea ref={prompt} label="Instruction for the Desk" description={check ? 'What it is to do with what the check found' : 'What it is to do, in your words'} rows={4}

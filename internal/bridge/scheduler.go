@@ -392,13 +392,13 @@ func (sc *scheduler) step(desk string, c ConfigSchedule, rec *schedRun, target s
 		return held(errScheduleQueued)
 	case manual && !up:
 		return "", &LifecycleError{Status: 409, Code: "not_running", Message: "its Desk isn't running: start it first"}
+	case manual: // its check's first look too: execute takes it, then sends what is there
+		return "run", nil
 	case target != "" && rec.Check != target:
-		if !manual && rec.Retry > now.UnixMilli() {
+		if rec.Retry > now.UnixMilli() {
 			return "", nil
 		}
 		return "baseline", nil
-	case manual:
-		return "run", nil
 	}
 	if c.when.next(time.UnixMilli(rec.Last)).After(now) {
 		return "", nil
@@ -480,7 +480,7 @@ func (s *server) execute(j schedJob, now time.Time, manual bool) *ScheduleResult
 	}
 	rec.Fails, rec.Retry = 0, 0
 	lines := checkLines(out)
-	if j.step == "baseline" {
+	if rec.Check != c.target() { // its check's first look; a Run now's goes on to send what is there
 		rec.Check, rec.Seen, rec.Told = c.target(), map[string]*seenLine{}, ""
 		for _, l := range newLines(rec.Seen, lines, now) {
 			rec.Seen[l].Told = true
@@ -488,42 +488,56 @@ func (s *server) execute(j schedJob, now time.Time, manual bool) *ScheduleResult
 		if len(lines) > 0 {
 			rec.Told = shortHash(strings.Join(lines, "\n"))
 		}
-		rec.note(now, true, fmt.Sprintf("took its check's output as told (%s): only what comes after wakes its Desk", plural(len(lines), "line")), false)
-		logf("[schedule] %s/%s: baseline taken", desk, c.ID)
-		return rec.Result
+		if j.step == "baseline" {
+			rec.note(now, true, fmt.Sprintf("took its check's output as told (%s): only what comes after wakes its Desk", plural(len(lines), "line")), false)
+			logf("[schedule] %s/%s: baseline taken", desk, c.ID)
+			return rec.Result
+		}
 	}
 
+	// a Run now sends all its check gives, what was told before too
 	var found, told, more, outHash string
 	var data, fresh []string
 	switch {
 	case c.Command == "":
 		told = "its instruction"
 	case c.WakeOn == "new_lines":
-		if fresh = newLines(rec.Seen, lines, now); len(fresh) > 0 {
+		what, rest := "new line", ": at its next run"
+		if fresh = newLines(rec.Seen, lines, now); manual {
+			fresh, what, rest = lines, "line", " not shown"
+		}
+		if len(fresh) > 0 {
 			var left int
 			data, left = dataLines(fresh)
-			fresh = fresh[:len(data)] // the rest are told at its next run
-			found = "found " + plural(len(fresh)+left, "new line")
+			fresh = fresh[:len(data)] // the rest are told at its next run (a Run now's: as they were)
+			found = "found " + plural(len(fresh)+left, what)
 			if left > 0 {
-				more = plural(left, "more new line") + ": at its next run"
+				more = plural(left, "more "+what) + rest
 			}
 		}
 	case len(lines) == 0:
 		rec.Told = "" // nothing now: the same output again later is news again
-	case shortHash(strings.Join(lines, "\n")) != rec.Told:
+	case manual || shortHash(strings.Join(lines, "\n")) != rec.Told:
 		outHash = shortHash(strings.Join(lines, "\n"))
 		var left int
 		data, left = dataLines(lines)
-		found = "gave a new output (" + plural(len(lines), "line") + ")"
+		kind := "a new output"
+		if manual {
+			kind = "its output" // new or not
+		}
+		found = "gave " + kind + " (" + plural(len(lines), "line") + ")"
 		if left > 0 {
 			more = plural(left, "more line") + " not shown"
 		}
 	}
 	if c.Command != "" && found == "" {
-		if !manual {
+		text := "nothing new (" + plural(len(lines), "line") + ", none untold)"
+		if manual {
+			text = "nothing sent: its check gave no output"
+		} else {
 			rec.Last = now.UnixMilli()
 		}
-		rec.note(now, true, "nothing new ("+plural(len(lines), "line")+", none untold)", false)
+		rec.note(now, true, text, false)
 		return rec.Result
 	}
 	if found != "" {

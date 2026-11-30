@@ -151,8 +151,7 @@ func TestCheckLines(t *testing.T) {
 	}
 }
 
-// A line is new until told; missing once (a search's blink) it isn't new when it comes back;
-// missing from two looks and for seenForget, it is.
+// A line is new until told; missing from a look, it is forgotten, so new again when it comes back.
 func TestNewLines(t *testing.T) {
 	seen := map[string]*seenLine{}
 	t0 := time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC)
@@ -173,21 +172,12 @@ func TestNewLines(t *testing.T) {
 		t.Fatalf("%q", got)
 	}
 	tell([]string{"c"})
-	// a missing once: back, not new
-	if got := newLines(seen, []string{"a", "b", "c"}, at(3)); len(got) != 0 {
-		t.Fatalf("%q", got)
+	// a, told, missing from one look (a review done, then asked again): back a minute on, it is new
+	if got := newLines(seen, []string{"a", "b", "c"}, at(3)); !slices.Equal(got, []string{"a"}) {
+		t.Fatalf("back: %q", got)
 	}
-	// b missing twice but within seenForget: kept
-	newLines(seen, []string{"a", "c"}, at(4))
-	newLines(seen, []string{"a", "c"}, at(5))
-	if got := newLines(seen, []string{"a", "b", "c"}, at(6)); len(got) != 0 {
-		t.Fatalf("%q", got)
-	}
-	// b missing at 7 and 20 (13 minutes after it was last seen): forgotten, so new when it comes back
-	newLines(seen, []string{"a", "c"}, at(7))
-	newLines(seen, []string{"a", "c"}, at(20))
-	if got := newLines(seen, []string{"a", "b", "c"}, at(21)); !slices.Equal(got, []string{"b"}) {
-		t.Fatalf("%q", got)
+	if len(seen) != 3 || seen["a"].Told || !seen["b"].Told {
+		t.Fatalf("%v", seen)
 	}
 }
 

@@ -120,7 +120,7 @@ All in `internal/bridge/` (one package):
   guide page is `site/docs/*/guide/schedules.md`). `schedule.go` is pure: the fields and their rules
   (`ScheduleFields.check`, for the file and the app alike), the times (`when.next`: `at` HH:MM, or `every` n minutes from
   midnight or `between`'s start, on `days`, in `tz`, else the PC's), a check's lines (`checkLines`), what is new
-  (`newLines`: a line is forgotten once missing from 2 looks and for 10 min), what the Desk gets (`dataLines`: 20 lines,
+  (`newLines`: what the last look that answered didn't have, and what an earlier run held back; a line gone from a look is forgotten), what the Desk gets (`dataLines`: 20 lines,
   4 KB, each `[yoicks] > `, data) and the wake-up (`scheduleMessage`: never `[yoicks] <word>: …`, the chat's worker
   notice). `scheduler.go` runs them from the minute's tick (`lookSchedules`: every due run decided first under `sched.mu`,
   the soonest due first, then each on its own goroutine, `checkSlots` commands at a time, one run per schedule,
@@ -134,7 +134,7 @@ All in `internal/bridge/` (one package):
   `sched.mu` across a runner call, finds it either queued, `hasWake`, or marked; neither: a Stop or Clear dropped it,
   run again; a schedule turned off takes its own back, `dropWake`). A stopped Desk is never started: an `at` waits
   for its Start (12 h, the latest day only), an `every` skips (one whose window closed meanwhile waits for it to open);
-  6 wake-ups an hour per Desk on their own (Run now isn't held); past 20 new lines, the rest come at the next run. Records in its Desk's `state/schedules.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
+  6 wake-ups an hour per Desk on their own (Run now isn't held, and sends all its check gives now, a first look's too, new or not); past 20 new lines, the rest come at the next run. Records in its Desk's `state/schedules.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
   `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {desk, list}}` (`home` for
   `desk` read too, as an app from before Homes were called Desks sends it)
   (`SchedulesEdit.apply`: by id, keys it doesn't know kept; the PC is told which got a new command), and
