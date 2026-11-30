@@ -1,11 +1,24 @@
 # Security model
 
+## The token {#token}
 
-- The bridge talks to herdr through the local unix socket (file mode 0600), the
-  same access any process of your user already has.
 - Every `/api` and `/ws` request requires a bearer token, generated on first start
   and stored with mode 0600 in the plugin state dir. Unauthenticated requests get
   401. `GET /healthz` is the only open endpoint and returns no session data.
+- Anyone with the token can read agent output and type into your panes — treat the
+  URL like an SSH key. Rotate by deleting `token` in the state dir and restarting.
+  Tokens are 32 hex chars (128-bit); tokens created by older versions were 64 and
+  stay valid until rotated.
+- The token is the boundary, not what the app's forms allow: whoever has it can already make a Home or a worker
+  run any command, and type into any pane. So the app doesn't refuse what would only matter once the token is out
+  (a launch profile may start any agent with any flags, a Home's `env` may set `PATH` or a proxy); what it keeps is for mistakes:
+  secrets never shown back, a backup of each file it replaces, a save refused when the file changed meanwhile, and a
+  restart that won't lock you out.
+
+## The network, and what goes out {#network}
+
+- The bridge talks to herdr through the local unix socket (file mode 0600), the
+  same access any process of your user already has.
 - Default bind is loopback-only; remote reachability is delegated to whatever
   transport you put in front (reverse proxy, tunnel, or VPN — see
   [Exposing the bridge to your phone](../guide/phone)). A VPN
@@ -16,20 +29,13 @@
   then your only line of defense. The token is 128-bit (not brute-forceable), but
   treat the connect URL as a secret: it also rides in the query string, so it can
   land in reverse-proxy access logs. A VPN transport avoids that exposure.
-- No telemetry, no external requests of yoicks's own (unless you opt into `notify_url`). The Homes' `claude -p`,
+- No telemetry, no external requests of Yoicks's own (unless you opt into `notify_url`). The Homes' `claude -p`,
   which the bridge runs, talks to Anthropic as any Claude Code does. A Home's [schedules](../guide/schedules) run the commands you
   give them, in the bridge, as you: what those reach is up to them. A [crit review](../guide/app#crit) of a PR fetches
   it with your `gh`; crit's page, in your browser, loads its fonts from Google Fonts.
-- A [crit review](../guide/app#crit) is crit's own page, which has no authentication of its own: its port (loopback,
-  random) is never exposed, and the bridge serves it under `/crit/<id>/` only to its cookie, which a one-time link from
-  the start trades for (the start needs the token; the link works once, within two minutes, and leaves the address as
-  it opens; the cookie is HttpOnly, SameSite=Lax and for that path alone), so it is reached only from the tab the app
-  opened for it. Its page shares the app's origin, where the token is kept, so a script made to run there could
-  read the token: the bridge serves it with a Content-Security-Policy that lets only crit's own scripts run (no other
-  inline script, event handler or `javascript:` URL), so what it shows of a repository or a PR can't run code; and a
-  repository's file it serves is never a script there, and opened as a page is sandboxed. A flaw in crit's own scripts
-  would still reach the token: review untrusted PRs knowing that. crit's sharing to its cloud is off (`CRIT_SHARE_URL` empty; its share and sign-in routes refused), and
-  so is its update check.
+
+## What the app shows and writes {#app}
+
 - The app's Settings shows the configuration without what is a secret in it: an ntfy address is shown as its
   host only, and of an orchestrator's `env` only `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are shown (other variables by
   name; their values are hidden as they are typed). The token is never sent back to the app. A Home's env may
@@ -43,11 +49,9 @@
   a save of it shows on the PC with the new address; any save to `config.json` shows there as a herdr notification
   naming the keys (and the `env` variables and launch profiles, by name). An orchestrator's env is checked at each
   Start as before, and what a Start refuses (the billing variables, `HOME`) can't be set from the app either.
-- The token is the boundary, not what the app's forms allow: whoever has it can already make a Home or a worker
-  run any command, and type into any pane. So the app doesn't refuse what would only matter once the token is out
-  (a launch profile may start any agent with any flags, a Home's `env` may set `PATH` or a proxy); what it keeps is for mistakes:
-  secrets never shown back, a backup of each file it replaces, a save refused when the file changed meanwhile, and a
-  restart that won't lock you out.
+
+## Schedules {#schedules}
+
 - A Home's [schedules](../guide/schedules), their check commands included, can be set from the app (and by hand in
   `config.json`). Whoever holds the token can already type into any pane and have a worker run anything, so the token
   is the boundary here and a command adds no power. What a schedule changes is that it runs while nobody watches, and
@@ -59,7 +63,16 @@
   instruction, and the schedules wake it at most 6 times an hour on their own (Run now, the user's, isn't held). A
   failing check's exit code and last stderr line go into the State and its alert (the app, ntfy, the PC): what a
   command prints there is the user's to keep free of secrets.
-- Anyone with the token can read agent output and type into your panes — treat the
-  URL like an SSH key. Rotate by deleting `token` in the state dir and restarting.
-  Tokens are 32 hex chars (128-bit); tokens created by older versions were 64 and
-  stay valid until rotated.
+
+## crit reviews {#crit}
+
+- A [crit review](../guide/app#crit) is crit's own page, which has no authentication of its own: its port (loopback,
+  random) is never exposed, and the bridge serves it under `/crit/<id>/` only to its cookie, which a one-time link from
+  the start trades for (the start needs the token; the link works once, within two minutes, and leaves the address as
+  it opens; the cookie is HttpOnly, SameSite=Lax and for that path alone), so it is reached only from the tab the app
+  opened for it. Its page shares the app's origin, where the token is kept, so a script made to run there could
+  read the token: the bridge serves it with a Content-Security-Policy that lets only crit's own scripts run (no other
+  inline script, event handler or `javascript:` URL), so what it shows of a repository or a PR can't run code; and a
+  repository's file it serves is never a script there, and opened as a page is sandboxed. A flaw in crit's own scripts
+  would still reach the token: review untrusted PRs knowing that. crit's sharing to its cloud is off (`CRIT_SHARE_URL` empty; its share and sign-in routes refused), and
+  so is its update check.
