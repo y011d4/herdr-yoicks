@@ -13,6 +13,10 @@ herdr plugin action invoke y011d4.yoicks.start
 ブリッジの URL が載ります (トークンは載りません)。ペインの中で動かすときは
 [ブリッジの管理](../reference/cli#managing-the-bridge) を参照してください。
 
+この操作は最初の 1 回だけです。以後、ブリッジは herdr と一緒に起動します。herdr のサーバーが起動するたび
+(再起動のあとなど) にプラグインの起動フックが同じ `start` を実行し、ブリッジが動いていれば何もしません。
+止めるには `config.json` に `"autostart": false` を書きます ([`autostart`](../reference/config#autostart))。
+
 ## 2. PC でアプリを開く {#open}
 
 ```bash

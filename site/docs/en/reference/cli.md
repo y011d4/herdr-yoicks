@@ -3,10 +3,11 @@
 ## Managing the bridge {#managing-the-bridge}
 
 
-The plugin exposes three workspace actions and two panes:
+The plugin exposes three workspace actions, two panes and a startup hook:
 
 | Entrypoint | Kind | What it does |
 | --- | --- | --- |
+| `[[startup]]` | hook | At each start of the herdr server, run `start` (nothing while a bridge runs; nothing at all with [`"autostart": false`](./config#autostart)) |
 | `y011d4.yoicks.start` | action | Start the bridge as a detached daemon |
 | `y011d4.yoicks.stop` | action | Stop the running bridge |
 | `y011d4.yoicks.status` | action | Report whether it's running, the URL (no token), the versions of the plugin and herdr, and which optional commands it finds |

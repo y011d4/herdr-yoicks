@@ -24,6 +24,8 @@
   [Exposing the bridge to your phone](../guide/phone)). A VPN
   such as `tailscale serve` keeps the bridge inside a private network, adding a
   network-layer boundary on top of the token.
+- The bridge starts with the herdr server (the plugin's startup hook, which herdr's install preview lists), so it
+  listens without a start by hand; `"autostart": false` ([`autostart`](./config#autostart)) leaves the start to you.
 - Exposing it through a **public** domain (reverse proxy / Cloudflare Tunnel) makes
   the bridge reachable from the internet at the network layer, so the bearer token is
   then your only line of defense. The token is 128-bit (not brute-forceable), but

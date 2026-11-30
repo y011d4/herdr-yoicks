@@ -37,7 +37,8 @@ herdr plugin install y011d4/herdr-yoicks --ref v0.1.0
 次に、スマホからの経路を用意し、スマホが使うアドレスをプラグインの `config.json` の `public_url` に書きます
 (そのディレクトリは `herdr plugin config-dir y011d4.yoicks` で表示されます。[スマホへの公開](https://yoicks.y011d4.com/docs/ja/guide/phone) を参照)。
 これが無いと、接続用の QR は見つけた Tailscale のアドレスを使い、それも無ければスマホでは開けない
-`http://127.0.0.1:<port>` になります。そのあとブリッジを起動し、QR を読み取ります:
+`http://127.0.0.1:<port>` になります。そのあとブリッジを起動し (最初の 1 回だけ。herdr が次に起動したときからは
+herdr と一緒に起動します)、QR を読み取ります:
 
 ```bash
 herdr plugin action invoke y011d4.yoicks.start                      # ブリッジをデーモンとして起動

@@ -100,6 +100,7 @@ herdr plugin config-dir y011d4.yoicks
 | [`desk_order`](#desk-order) | 名前順 | ブリッジの再起動で | Settings → **Desks** (**Move earlier**、**Move later**) |
 | [`launch_profiles`](#launch-profiles) | `claude`、`codex`、`opencode` | ブリッジの再起動で | Settings → **General** |
 | [`canary`](#canary) | 有効 | 確認の次の実行で | Settings → **General** |
+| [`autostart`](#autostart) | 有効 | herdr のサーバーの次の起動で | 表示しない |
 | [`pr_watch`](#pr-watch) | もう読まれません | | |
 
 ### `host` {#host}
@@ -173,6 +174,13 @@ Desk の並び順 (名前の並び) です。ここに無い Desk は、その�
 
 `false` にすると、Desk のために Claude Code を定期的に確かめる
 `scripts/claude-canary.sh` を止めます ([Claude Code の確認](../development#checking-claude-code) を参照)。
+
+### `autostart` {#autostart}
+
+`false` にすると、ブリッジは herdr と一緒には起動しなくなります。herdr のサーバーが起動するたび (再起動のあとなど)
+にプラグインの起動フックが `start` を実行し、ブリッジが動いていれば何もしません。`false` のときは何もせず、
+ブリッジは start アクションか `server` ペインからだけ起動します。その出力は
+`herdr plugin log list --plugin y011d4.yoicks` に載ります (`"event": "startup"`)。
 
 ### `pr_watch` {#pr-watch}
 
