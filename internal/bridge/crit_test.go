@@ -89,6 +89,18 @@ func fakeCritDaemon() {
 	os.Stdout.Close()
 	finished := make(chan struct{})
 	mux := http.NewServeMux()
+	// its review not ready yet for a while (a PR being fetched): 503, as crit answers then
+	readyAt := time.Now()
+	if os.Getenv("FAKE_CRIT_SLOW") != "" {
+		readyAt = readyAt.Add(700 * time.Millisecond)
+	}
+	mux.HandleFunc("/api/session", func(w http.ResponseWriter, r *http.Request) {
+		if time.Now().Before(readyAt) {
+			http.Error(w, `{"status":"loading"}`, http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprint(w, `{"mode":"git"}`)
+	})
 	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		fmt.Fprint(w, "<!DOCTYPE html><html><head><title>fake</title><script>var boot = 1;</script></head><body>review<script src=\"app.js\"></script></body></html>")
@@ -100,6 +112,8 @@ func fakeCritDaemon() {
 	mux.HandleFunc("/files/", func(w http.ResponseWriter, r *http.Request) { // a repository's files, by their type
 		if strings.HasSuffix(r.URL.Path, ".js") {
 			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		} else if strings.HasSuffix(r.URL.Path, ".es") { // a type of /etc/mime.types a browser runs too
+			w.Header().Set("Content-Type", "application/ecmascript")
 		} else {
 			w.Header().Set("Content-Type", "text/html; charset=utf-8")
 		}
@@ -253,6 +267,7 @@ func TestCritReview(t *testing.T) {
 		"app.js":          {"text/javascript; charset=utf-8", ""},
 		"files/x.js":      {"text/plain; charset=utf-8", "sandbox"},
 		"files/page.html": {"text/html; charset=utf-8", "sandbox"},
+		"files/x.es":      {"text/plain; charset=utf-8", "sandbox"},
 	} {
 		_, _, h := critDo(t, b, "GET", path+p, ck)
 		if got := [2]string{h.Get("Content-Type"), h.Get("Content-Security-Policy")}; got != want || h.Get("X-Content-Type-Options") != "nosniff" {
@@ -284,6 +299,20 @@ func TestCritReview(t *testing.T) {
 }
 
 // A review no page looks at is stopped after critIdle; one with a request in flight (its page's event stream) isn't.
+// A start answers once crit's review is ready (its /api/session no longer 503: a PR's fetch), so the page opens on it.
+func TestCritWaitsForItsReview(t *testing.T) {
+	t.Setenv("FAKE_CRIT_SLOW", "1")
+	b, _, _ := critBridge(t, 0)
+	began := time.Now()
+	path, ck := openCrit(t, b)
+	if took := time.Since(began); took < 600*time.Millisecond {
+		t.Errorf("answered after %s, before its review was ready", took)
+	}
+	if code, out := critGet(t, b, "GET", path+"api/session", ck); code != 200 || out != `{"mode":"git"}` {
+		t.Errorf("its review: %d %s", code, out)
+	}
+}
+
 func TestCritIdle(t *testing.T) {
 	idle := 200 * time.Millisecond
 	b, _, _ := critBridge(t, idle)

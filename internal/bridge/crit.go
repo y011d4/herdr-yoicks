@@ -233,13 +233,21 @@ func (c *critReviews) start(rv *critReview, account string, args []string) {
 		return
 	}
 	deadline := time.After(critStartTimeout)
-	select {
-	case m := <-stderr.found:
+	where := func(m []string) {
 		rv.port, _ = strconv.Atoi(m[1])
 		if m[0] == "Started" {
 			rv.daemonPid, _ = strconv.Atoi(m[2])
 		}
+	}
+	select {
+	case m := <-stderr.found:
+		where(m)
 	case <-exited:
+		select { // it may have said where before it ended: the daemon it started is then stopped (ended)
+		case m := <-stderr.found:
+			where(m)
+		default:
+		}
 		fail(fmt.Errorf("crit ended: %s", stderr.lastLine()))
 		return
 	case <-deadline:
@@ -283,17 +291,19 @@ func (c *critReviews) start(rv *critReview, account string, args []string) {
 		ModifyResponse: func(resp *http.Response) error {
 			resp.Header.Set("X-Content-Type-Options", "nosniff")
 			typ := resp.Header.Get("Content-Type")
+			// any of the types a browser runs as a script (javascript, ecmascript, jscript, livescript…)
+			script := func() bool { return strings.Contains(strings.ToLower(typ), "script") }
 			if p := resp.Request.URL.Path; p != "/" {
 				// what crit serves of a repository (its files, under /files/; a file's or an attachment's content) is never
-				// a script of this origin, which the page's 'self' would let run
+				// a script of this origin, which the page's 'self' would let run (nor typeless: nosniff lets that one run)
 				if (strings.HasPrefix(p, "/files/") || strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/preview-content")) &&
-					strings.Contains(typ, "javascript") {
+					(typ == "" || script()) {
 					typ = "text/plain; charset=utf-8"
 					resp.Header.Set("Content-Type", typ)
 				}
 				// and anything opened as a page but crit's own gets an origin of its own and no script (a script, crit's
 				// worker's, isn't a page)
-				if !strings.Contains(typ, "javascript") {
+				if !script() {
 					resp.Header.Set("Content-Security-Policy", "sandbox")
 				}
 				return nil

@@ -131,8 +131,8 @@ All in `internal/bridge/` (one package):
   SameSite=Strict, Path `/crit/<id>/`) the proxy wants. The page shares the app's origin, beside the token in
   localStorage (no other origin reaches the phone: tailscale serve gives one), so it is served with `critPagePolicy`, a
   CSP where only crit's own scripts run (`'self'`, and its page's inline scripts and the shim by hash: no other inline
-  script, handler or `javascript:` url); what crit serves of a repository (`/files/`, `/api/`) is never a JavaScript
-  type (text/plain, nosniff), and any other response opened as a page is `sandbox`ed. Its event stream has no read
+  script, handler or `javascript:` url); what crit serves of a repository (`/files/`, `/api/`) is never a script type
+  (one naming a script, javascript, ecmascript…, or none: text/plain, nosniff), and any other response opened as a page is `sandbox`ed. Its event stream has no read
   deadline (ServeHTTP's 5 min would cut it); the refused routes are matched on the decoded, cleaned path. A start
   waits for crit's `/api/session` (a PR's fetch) and fails with crit's last line if crit ends meanwhile. It ends at Finish Review (crit's process ends; the daemon it
   started is told `/api/shutdown?pid=`, as `crit stop` does), after `critIdle` (15 min) with no request in flight (an
