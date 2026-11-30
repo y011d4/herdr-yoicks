@@ -12,7 +12,7 @@ import (
 
 // configBridge runs a bridge whose config.json is `text` ("" = none), in a config dir of its own
 // (HERDR_PLUGIN_CONFIG_DIR), with a fresh HOME, as Serve starts one: its orchestrators (and an env.json the test wrote
-// beside it before) moved into the Desks' dirs (prepareDesks), each then the Home of its desk.json and env.json.
+// beside it before) moved into the Desks' dirs (prepareDesks), each then the Desk of its desk.json and env.json.
 func configBridge(t *testing.T, text string) (b *testBridge, file string) {
 	t.Helper()
 	dir, home, state := t.TempDir(), t.TempDir(), t.TempDir()
@@ -114,8 +114,8 @@ func TestConfigView(t *testing.T) {
 	if v.Listen != (ConfigListen{Host: "127.0.0.1", Port: 8399, HostFrom: "default", PortFrom: "config"}) {
 		t.Errorf("listen: %+v", v.Listen)
 	}
-	if v.Home != os.Getenv("HOME") || v.Home == "" { // the picker shows a path under it from ~
-		t.Errorf("home: %q", v.Home)
+	if v.HomeDir != os.Getenv("HOME") || v.HomeDir == "" { // the picker shows a path under it from ~
+		t.Errorf("home: %q", v.HomeDir)
 	}
 	// the obsolete pr_watch: no key of the view, nothing to restart for
 	if v.PublicURL != "https://pc.example.ts.net" || !v.Canary || strings.Contains(body, "rWatch") {
@@ -130,7 +130,7 @@ func TestConfigView(t *testing.T) {
 			t.Errorf("the answer has %q: %s", never, body)
 		}
 	}
-	want := []ConfigHome{
+	want := []ConfigDesk{
 		{Name: "personal", Label: "Personal", OtherEnv: []string{}},
 		{Name: "work", Label: "work", ClaudeConfigDir: "~/.config/claude/work", CodexHome: "~/.config/codex/work", OtherEnv: []string{"GH_TOKEN"},
 			Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)"},
@@ -263,11 +263,11 @@ func TestRestartRoute(t *testing.T) {
 	}
 }
 
-// The app's screens count on there always being a Home: with none configured (no file, no "orchestrators", an
+// The app's screens count on there always being a Desk: with none configured (no file, no "orchestrators", an
 // empty list, or only entries the bridge can't use) the bridge runs one, named default, on the default account. A
-// first open of the app is that Home, stopped, with its Start; the web's screen for no Home at all (routes.ts's
+// first open of the app is that Desk, stopped, with its Start; the web's screen for no Desk at all (routes.ts's
 // `none`) is for a bridge that sends none, which this one never does.
-func TestNoHomeConfiguredIsTheDefaultOne(t *testing.T) {
+func TestNoDeskConfiguredIsTheDefaultOne(t *testing.T) {
 	for _, text := range []string{"", `{}`, `{"orchestrators": []}`, `{"orchestrators": [{"name": "not a name"}, "nor this"]}`} {
 		b, _ := configBridge(t, text)
 		status, body, _ := b.do(t, "GET", "/api/state", b.token, nil)
@@ -276,10 +276,10 @@ func TestNoHomeConfiguredIsTheDefaultOne(t *testing.T) {
 			t.Fatalf("%q: state: %d %s %v", text, status, body, err)
 		}
 		if len(state.Orchestrators) != 1 || state.Orchestrators[0].Name != "default" || state.Orchestrators[0].PaneID != nil || state.Orchestrators[0].Headless.Status != "stopped" {
-			t.Errorf("%q: the State's Homes: %+v", text, state.Orchestrators)
+			t.Errorf("%q: the State's Desks: %+v", text, state.Orchestrators)
 		}
 		if v, _ := b.configOf(t); len(v.Orchestrators) != 1 || v.Orchestrators[0].Name != "default" || v.Orchestrators[0].ClaudeConfigDir != "" {
-			t.Errorf("%q: the config's Homes: %+v", text, v.Orchestrators)
+			t.Errorf("%q: the config's Desks: %+v", text, v.Orchestrators)
 		}
 	}
 }

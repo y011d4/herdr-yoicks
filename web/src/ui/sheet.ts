@@ -1,8 +1,8 @@
 /**
  * ui/sheet.ts — a sheet over a screen that is no route: on a history entry of its own at the same URL (no
  * hashchange), so the phone's Back closes it; a close by any other means takes that entry back off, and leaving
- * for another screen closes it. A Home's Rules (ui/Rules.tsx) and its schedules (ui/Schedules.tsx) are such
- * sheets, one registry each, opened from Settings' Homes (over it) or the Home's warning line.
+ * for another screen closes it. A Desk's Rules (ui/Rules.tsx) and its schedules (ui/Schedules.tsx) are such
+ * sheets, one registry each, opened from Settings' Desks (over it) or the Desk's warning line.
  */
 import { useEffect } from 'react';
 import { back } from '../nav.ts';
@@ -32,7 +32,7 @@ export function useSheetEscape(close: (() => void) | null): void {
   }, [close]);
 }
 
-/** The sheet on show: what it is of (a Home's name), its history entry's mark, and what had the focus (it gets it back). */
+/** The sheet on show: what it is of (a Desk's name), its history entry's mark, and what had the focus (it gets it back). */
 export interface OpenSheet { name: string; mark: number; opener: HTMLElement | null }
 
 // The last few sheets' names by their history entries, so Back or Forward onto one shows it again (after a

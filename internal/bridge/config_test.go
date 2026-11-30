@@ -59,7 +59,7 @@ func TestConfig(t *testing.T) {
 					{Name: "t", Label: "t", Desk: data + "/desks/t", Dir: data + "/desks/t/orchestrator", Env: map[string]string{}},
 					{Name: "n", Label: "n", Desk: data + "/desks/n", Dir: data + "/desks/n/orchestrator", Env: map[string]string{}},
 				})
-			told1 := `[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Home does` + "\n"
+			told1 := `[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Desk does` + "\n"
 			eq(t, logged.String(), told1)
 			// read again (the bridge reads the file each minute): told once per bridge
 			parseOrchestrators(fromJSON(t, `[{"name": "t", "mode": "tui"}]`), home, data)
@@ -120,7 +120,7 @@ func TestTightenConfig(t *testing.T) {
 		t.Errorf("mode: %v, want 0600", info.Mode())
 	}
 	tightenConfig(path, data) // already tight: no second line
-	if got, want := logged.String(), "[config] "+path+" was 0644: now 0600 (it may hold a Home's secrets)\n"; got != want {
+	if got, want := logged.String(), "[config] "+path+" was 0644: now 0600 (it may hold a Desk's secrets)\n"; got != want {
 		t.Errorf("log: %q, want %q", got, want)
 	}
 	// a Desk's dir and its two files, the same
@@ -152,7 +152,7 @@ func TestTightenConfig(t *testing.T) {
 	}
 }
 
-// The bridge starts on config.json with the Desks as its Homes: each dir of desks/ with a desk.json, in desk_order and
+// The bridge starts on config.json with the Desks as its orchestrators: each dir of desks/ with a desk.json, in desk_order and
 // the rest by name, its env env.json's (over one its desk.json may still have); a dir without desk.json, or under a name
 // that can't be one, is no Desk; one whose env.json doesn't parse is refused, never run without its env; and an
 // orchestrators config.json still has (the start moves it into the Desks) isn't read.

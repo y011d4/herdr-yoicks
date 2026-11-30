@@ -26,7 +26,7 @@ async function answer(match: string, body: unknown, status = 200): Promise<void>
   await act(async () => { r.answer(status, body); for (let i = 0; i < 20; i++) await Promise.resolve(); });
 }
 
-/** `node` (Settings in it) on Settings' General part: it opens on a Home's, whose read of config.json is let go. */
+/** `node` (Settings in it) on Settings' General part: it opens on a Desk's, whose read of config.json is let go. */
 async function render(node: ReactNode): Promise<{ container: HTMLElement; unmount: () => Promise<void> }> {
   const r = await draw(node);
   for (const q of reqs) q.answered = true;
@@ -56,12 +56,12 @@ describe('Settings', () => {
     };
     const section = (c: HTMLElement, title: string) => [...c.querySelectorAll('.settings-section')].find((e) => e.firstElementChild?.textContent === title);
 
-    it('shows config.json as the bridge gives it: the bridge\'s own keys and the launch profiles, ntfy\'s address masked; no Home (they are the other part)', async () => {
+    it('shows config.json as the bridge gives it: the bridge\'s own keys and the launch profiles, ntfy\'s address masked; no Desk (they are the other part)', async () => {
       setAppState(withStale([]));
       const { container, unmount } = await render(<Settings onSignedOut={() => {}} />);
       assert.equal(section(container, 'Bridge'), undefined, 'not before the bridge has answered');
       await answer('GET /api/config', recorded);
-      assert.ok(section(container, 'Bridge') && !section(container, 'Homes') && !container.querySelector('[data-home], [data-home-editor], #btn-home-add'));
+      assert.ok(section(container, 'Bridge') && !section(container, 'Desks') && !container.querySelector('[data-desk], [data-desk-editor], #btn-desk-add'));
       assert.equal(container.querySelector('#config-note')!.textContent, 'config.json, the same for every device. ntfy and the address are changed at the PC; ntfy’s address is never shown.');
       assert.ok(container.querySelector<HTMLInputElement>('#config-canary')!.checked);
       assert.equal(value(container, 'ntfy'), 'https://ntfy.example.net/\u2022\u2022\u2022\u2022');
@@ -109,10 +109,10 @@ describe('Settings', () => {
       store.wsConnected = true; // the link is up when the restart is asked for, as it is in the app
       const { container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>);
       await answer('GET /api/config', recorded);
-      assert.match(container.querySelector('#config-stale')!.textContent!, /^config\.json changed: the Homes, the launch profiles\. The bridge takes it up when it restarts\./);
+      assert.match(container.querySelector('#config-stale')!.textContent!, /^config\.json changed: the Desks, the launch profiles\. The bridge takes it up when it restarts\./);
       // nothing mid-turn: a plain question, then the request
       await fire(() => container.querySelector<HTMLElement>('#btn-restart-bridge')!.click());
-      assert.match(document.body.textContent!, /Restart the bridge\?The Homes that run are resumed on their sessions\. The app reconnects in a few seconds\./);
+      assert.match(document.body.textContent!, /Restart the bridge\?The Desks that run are resumed on their sessions\. The app reconnects in a few seconds\./);
       await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
       await answer('POST /api/bridge/restart', { ok: true });
       assert.deepEqual(getToasts().map((t) => t.title), ['Restarting the bridge']);
@@ -156,7 +156,7 @@ describe('Settings', () => {
       }
     });
 
-    it('a restart says which Home it cuts short, and a refusal says why', async () => {
+    it('a restart says which Desk it cuts short, and a refusal says why', async () => {
       setAppState(withStale(['notify_url'], (s) => { s.orchestrators[0].headless.status = 'working'; }));
       const { container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>);
       assert.match(container.querySelector('#config-stale')!.textContent!, /^config\.json changed: ntfy\./);
@@ -410,7 +410,7 @@ describe('Settings', () => {
     it('a changed host or port is the PC\'s to restart: no button', async () => {
       setAppState(withStale(['port', 'orchestrators']));
       const { container, unmount } = await render(<Settings onSignedOut={() => {}} />);
-      assert.match(container.querySelector('#config-stale')!.textContent!, /the port, the Homes.*The host or port changed: restart it at the PC\.$/);
+      assert.match(container.querySelector('#config-stale')!.textContent!, /the port, the Desks.*The host or port changed: restart it at the PC\.$/);
       assert.equal(container.querySelector('#btn-restart-bridge'), null);
       await unmount();
     });

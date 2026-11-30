@@ -48,7 +48,7 @@ describe('notify', () => {
     ]);
   });
 
-  it("an orchestrator_alert while hidden: tagged with its Home's pane, a failed check's with #/settings (opened there)", async () => {
+  it("an orchestrator_alert while hidden: tagged with its Desk's pane, a failed check's with #/settings (opened there)", async () => {
     notifyOrchestratorAlert({ type: 'orchestrator_alert', name: 'pilot', kind: 'silent', message: 'no event' });
     notifyOrchestratorAlert({ type: 'orchestrator_alert', name: '', kind: 'canary', message: 'interrupt failed' });
     await settle();
@@ -63,7 +63,7 @@ describe('notify', () => {
     }, { permission: 'granted' }));
     Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: async () => undefined } });
     vi.stubGlobal('focus', () => {});
-    location.hash = '#/home/personal';
+    location.hash = '#/desk/personal';
     notifyOrchestratorAlert({ type: 'orchestrator_alert', name: '', kind: 'canary', message: 'interrupt failed' });
     await settle();
     made[0].onclick();

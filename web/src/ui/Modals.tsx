@@ -1,6 +1,6 @@
 /**
  * ui/Modals.tsx — the modal dialogs, one at a time, on Mantine's Modal in #modal-root: Confirm (and Stop agent…'s, stopAgentFlow), Rename,
- * a Home's Compact, and the image preview (full screen). A modal closes on a backdrop tap, Escape or its
+ * a Desk's Compact, and the image preview (full screen). A modal closes on a backdrop tap, Escape or its
  * buttons; its close() is idempotent and fires the opener's onClose exactly once (so a
  * confirm resolves on dismiss). Opening one closes the one before.
  */
@@ -147,7 +147,7 @@ export function confirmModal(title: string, message: string, confirmLabel: strin
 
 // ── Rename (from a pane's ⋮, ui/Pane.tsx's AgentMenu) ────────────────────────
 
-/** Stop agent…, after a confirm: a pane's ⋮ (in its drawer, on a Home) and an agent row's menu (Dashboard.tsx's AgentRow). A
+/** Stop agent…, after a confirm: a pane's ⋮ (in its drawer, on a Desk) and an agent row's menu (Dashboard.tsx's AgentRow). A
  *  pane is closed (herdr's pane.close: SIGHUP, then SIGTERM, then SIGKILL to what runs in it); a headless orchestrator
  *  (hl:<name>) is stopped by the bridge (Start resumes its session). */
 export async function stopAgentFlow(paneId: string): Promise<void> {
@@ -157,7 +157,7 @@ export async function stopAgentFlow(paneId: string): Promise<void> {
   try {
     await (hl ? orchestratorPost(hl, 'stop') : apiDelete(`/api/panes/${encodeURIComponent(paneId)}`));
     showToast('Stopped', hl ? 'The orchestrator stopped' : 'Agent pane closed');
-    if (!store.view.homeMode && drawerShows(paneId)) closeAgent(); // a Home stays: the State shows it stopped; another pane opened meanwhile too
+    if (!store.view.deskMode && drawerShows(paneId)) closeAgent(); // a Desk stays: the State shows it stopped; another pane opened meanwhile too
   } catch (err) {
     showToast('Stop failed', (err as Error).message);
   }
@@ -197,10 +197,10 @@ function Rename({ paneId, current, close }: { paneId: string; current: string; c
   );
 }
 
-// ── Compact (a headless Home's, ui/Pane.tsx's CompactButton) ──────────────────
+// ── Compact (a headless Desk's, ui/Pane.tsx's CompactButton) ──────────────────
 
 /** Compact…: the orchestrator's conversation summarized in place (its session kept), with what the summary
- *  should keep, if anything; the Home's "doing now" line follows it. */
+ *  should keep, if anything; the Desk's "doing now" line follows it. */
 export function openCompact(name: string): void {
   showModal((close) => <Compact name={name} close={close} />);
 }

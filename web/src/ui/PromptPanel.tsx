@@ -2,7 +2,7 @@
  * ui/PromptPanel.tsx — the answer panel of a blocked pane in chat, shown by ui/Pane.tsx while
  * pane-view.ts reports a prompt (it polls the screen and decides when the panel shows): the
  * question and a button per option of the menu read off the screen, with the raw screen as
- * collapsible context below. A Home's composer stays available; a pane's chat has none (read-only).
+ * collapsible context below. A Desk's composer stays available; a pane's chat has none (read-only).
  *
  * A tap presses the option's digit, one atomic keystroke that selects and submits it (CLAUDE.md),
  * with the prompt's identity as expect_prompt: the bridge re-reads the screen and presses only into
@@ -121,11 +121,11 @@ export function PromptPanel({ paneId, prompt, view }: { paneId: string; prompt: 
   );
 }
 
-/** A Home's questions minimized or brought back by hand, by orchestrator and id, while they are there: one not here comes in
+/** A Desk's questions minimized or brought back by hand, by orchestrator and id, while they are there: one not here comes in
  *  full, one put off as its line. */
 const folded = new Map<string, Map<string, boolean>>();
 type Asked = { id: string; questions: AskQuestion[] };
-/** What was written about a question and not sent, for the Home's draft; `focus`: typing goes on there. */
+/** What was written about a question and not sent, for the Desk's draft; `focus`: typing goes on there. */
 type Keep = (text: string, focus?: boolean) => void;
 
 /** Orchestrator `name`'s questions, above its composer: the ones put off (the State's headless.deferred), oldest first, then
@@ -186,8 +186,8 @@ const blank = (questions: AskQuestion[]): Draft[] => questions.map(() => ({ pick
  * it, those answers in them, so the orchestrator reads the message with them. Enter there is its Send.
  * Escape closes either field, and so does a tap on its option again (a phone has no Escape); what was
  * typed is there when it opens again.
- * Written about the question and not sent as the panel goes (answered or withdrawn meanwhile, the Home
- * left, a send that fails after that): `keep` gets it, for the Home's draft (ui/Pane.tsx's addToDraft).
+ * Written about the question and not sent as the panel goes (answered or withdrawn meanwhile, the Desk
+ * left, a send that fails after that): `keep` gets it, for the Desk's draft (ui/Pane.tsx's addToDraft).
  * The panel flashes as it comes (style.css).
  * Minimize shrinks it to one line above the composer, so the chat shows (several questions, a phone);
  * a tap on that line brings it back as it was, the answers so far in it.
@@ -349,7 +349,7 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
     } catch (err) {
       busy.current = chatSent.current = false;
       setSending(false);
-      if (gone.current || off.current) keep(text); // the question (or the Home) went meanwhile, or was put off: no field left to keep it
+      if (gone.current || off.current) keep(text); // the question (or the Desk) went meanwhile, or was put off: no field left to keep it
       showToast('Send failed', (err as Error).message);
     }
   }

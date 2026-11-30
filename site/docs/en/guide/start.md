@@ -26,15 +26,15 @@ others). Open it in the PC's browser. While the bridge listens on its default `h
 only place that shows the token: `start`/`status`, the `server` pane and `bridge.log` show the URL without it. The
 token lives in the state dir (`token` file, printed path in the action output).
 
-You should see the Home named `default`, stopped: a line on what a Home is, and **Start**.
+You should see the Desk named `default`, stopped: a line on what a Desk is, and **Start**.
 
-## 3. Start the Home {#start-home}
+## 3. Start the Desk {#start-desk}
 
-Press **Start**. The bridge starts the Home's orchestrator on the default Claude account, as its own `claude -p`.
-Once it runs, the Home is a chat with a composer at the bottom, and its status bar shows its model and usage.
+Press **Start**. The bridge starts the Desk's orchestrator on the default Claude account, as its own `claude -p`.
+Once it runs, the Desk is a chat with a composer at the bottom, and its status bar shows its model and usage.
 
 When **Start** is refused, the app says why. Most often Claude Code isn't logged in with a subscription (check with
-`claude auth status`): a Home never runs on an API key.
+`claude auth status`): a Desk never runs on an API key.
 
 ## 4. Give it a task {#first-task}
 
@@ -52,11 +52,11 @@ What you should see:
   shows under **Needs you**: open it and answer in its pane. The orchestrator sends its task once it is ready.
 - When the worker is done, a dim line `[yoicks] <name>: working → done` wakes the orchestrator, which reads the
   result and reports in the chat.
-- When the orchestrator needs you to choose, an answer panel opens above the composer ([Questions](./home#questions)).
+- When the orchestrator needs you to choose, an answer panel opens above the composer ([Questions](./desk#questions)).
 
 ## Next {#next}
 
 - [Exposing the bridge to your phone](./phone): a transport, then the same connect pane's QR on the phone.
 - [Orchestrators](./orchestrators#rules): its own rules, such as the repositories it takes on and the language it
   answers in.
-- [The Home](./home): the rest of what a Home does.
+- [The Desk](./desk): the rest of what a Desk does.

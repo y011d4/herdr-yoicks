@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// schedules.ts (pure) and ui/Schedules.tsx, a Home's Schedules sheet (Settings' Homes → Schedules): its entry's schedules in
+// schedules.ts (pure) and ui/Schedules.tsx, a Desk's Schedules sheet (Settings' Desks → Schedules): its entry's schedules in
 // config.json, saved whole over the file the form was filled from. The recorded config: personal's digest (18:00 on
 // weekdays), reviews (every 5 min between 09:00 and 19:00, Asia/Tokyo, a check on new lines) and old (one the bridge
 // can't run); the recorded State: personal running, digest's last run fine, reviews' check failed.
@@ -38,8 +38,8 @@ describe('schedules.ts', () => {
     assert.deepEqual(statusText(sched({ problem: 'at: a time as HH:MM' }), undefined, now), { text: 'at: a time as HH:MM', failed: true });
     assert.deepEqual(statusText(sched({ enabled: false }), { id: 'x', nextAt: null, last: { at: t(9), ok: false, text: 'f' } }, now), { text: 'Off', failed: false });
     assert.deepEqual(statusText(sched(), undefined, now), { text: 'Not run yet', failed: false });
-    assert.deepEqual(statusText(sched(), { id: 'x', nextAt: t(18), last: { at: t(18, 0, 29), ok: true, text: 'woke its Home: its instruction' } }, now),
-      { text: 'yesterday 18:00 · woke its Home: its instruction · next today 18:00', failed: false });
+    assert.deepEqual(statusText(sched(), { id: 'x', nextAt: t(18), last: { at: t(18, 0, 29), ok: true, text: 'woke its Desk: its instruction' } }, now),
+      { text: 'yesterday 18:00 · woke its Desk: its instruction · next today 18:00', failed: false });
     assert.deepEqual(statusText(sched(), { id: 'x', nextAt: t(9, 30), last: { at: t(9, 29), ok: false, text: 'its check failed: it exited with 1' } }, now),
       { text: 'today 09:29 · its check failed: it exited with 1 · due now', failed: true });
   });
@@ -52,7 +52,7 @@ describe('schedules.ts', () => {
 
   it('reads the field a save’s 400 names, and makes ids the bridge takes', () => {
     assert.deepEqual(fieldError('schedules.list[2].wake_on: change or new_lines'), { at: 2, field: 'wake_on', text: 'change or new_lines' });
-    assert.equal(fieldError('schedules.list: at most 10 schedules per Home'), null);
+    assert.equal(fieldError('schedules.list: at most 10 schedules per Desk'), null);
     assert.equal(fieldError('the file changed'), null);
     for (let i = 0; i < 20; i++) assert.match(newScheduleId(), /^[a-z0-9][a-z0-9-]{0,31}$/);
   });
@@ -119,7 +119,7 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('a Home’s schedules', () => {
+describe('a Desk’s schedules', () => {
   it('lists them in the file’s order: each one’s name, when it runs, what it did last, and its switch', async () => {
     await open();
     assert.equal(text('.settings-sheet-title'), 'Schedules · Personal');
@@ -128,7 +128,7 @@ describe('a Home’s schedules', () => {
     assert.equal(text('[data-schedule=reviews] [data-field=when]'), 'every 5 min · 09:00–19:00 · every day · Asia/Tokyo');
     assert.match(text('[data-schedule=reviews] [data-field=status]')!, /^⚠ .* · its check failed: it exited with 1: gh: not logged in$/);
     assert.ok($('[data-schedule=reviews] [data-field=status]').hasAttribute('data-failed'));
-    assert.match(text('[data-schedule=digest] [data-field=status]')!, / · woke its Home: its instruction · /);
+    assert.match(text('[data-schedule=digest] [data-field=status]')!, / · woke its Desk: its instruction · /);
     assert.equal(text('[data-schedule=old] [data-field=status]'), '⚠ at (HH:MM) or every (minutes): one of the two', 'one it can’t run says why');
     assert.ok($<HTMLInputElement>('[data-schedule=digest] input[type=checkbox]').checked);
     assert.ok($<HTMLInputElement>('[data-schedule=old] input[type=checkbox]').disabled, 'it is fixed in its editor first');
@@ -143,7 +143,7 @@ describe('a Home’s schedules', () => {
     await tap('#btn-schedules-close');
     await open(withList(() => Array.from({ length: 10 }, (_, i) => sched({ id: `s${i}` }))));
     assert.ok($<HTMLButtonElement>('[data-action=schedule-add]').disabled);
-    assert.equal(text('[data-action=schedule-add]'), 'At most 10 per Home');
+    assert.equal(text('[data-action=schedule-add]'), 'At most 10 per Desk');
     assert.ok($<HTMLButtonElement>('[data-action=schedule-from-template]').disabled, 'nor from a template');
   });
 
@@ -161,7 +161,7 @@ describe('a Home’s schedules', () => {
     await fire(() => $('[data-schedule=reviews] input[type=checkbox]').click());
     const want = list().slice(0, 2);
     want[1].enabled = false;
-    assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { home: 'personal', list: want } }]);
+    assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { desk: 'personal', list: want } }]);
     assert.ok($<HTMLInputElement>('[data-schedule=digest] input[type=checkbox]').disabled, 'nothing else while it saves');
     await answer('PATCH /api/config', saved);
     await answer('GET /api/config', withList((l) => [l[0], { ...l[1], enabled: false }]));
@@ -189,7 +189,7 @@ describe('a Home’s schedules', () => {
     await tap('[data-action=schedule-save]');
     const want = list().slice(0, 2);
     want[1] = { ...want[1], label: 'PRs to review', days: ['mon', 'tue', 'wed', 'thu', 'fri'] };
-    assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { home: 'personal', list: want } }]);
+    assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { desk: 'personal', list: want } }]);
     assert.ok(ed<HTMLFieldSetElement>('fieldset').disabled, 'nothing is typed while it saves: the file read after it fills the fields');
     await answer('PATCH /api/config', saved);
     // the file as the bridge wrote it: a new rev, and its own words (here, another label)
@@ -254,7 +254,7 @@ describe('a Home’s schedules', () => {
     await tap('[data-action=schedule-save]');
     assert.equal(patches().length, 0);
     assert.match(text('[data-schedule-editor]')!, /A time/);
-    assert.match(text('[data-schedule-editor]')!, /What the Home is to do/);
+    assert.match(text('[data-schedule-editor]')!, /What the Desk is to do/);
     // every…, only between, a check
     await fire(() => (ed('[data-field=mode] input[value=every]') as HTMLInputElement).click());
     await type(field('every'), '1441');
@@ -287,7 +287,7 @@ describe('a Home’s schedules', () => {
     assert.equal(text('[data-schedule-editor] [data-field=error]'), "“Evening summary” (fix or delete it first): a time zone's name, as Asia/Tokyo (empty: the PC's)");
   });
 
-  it('Add from template… lists the templates, each with what it does; one opens the editor filled for this Home: what is typed over it is added, and then it is a schedule as any', async () => {
+  it('Add from template… lists the templates, each with what it does; one opens the editor filled for this Desk: what is typed over it is added, and then it is a schedule as any', async () => {
     await open(withList((l) => l.slice(0, 2)));
     assert.equal($('[data-template]'), null, 'behind Add from template…');
     await tap('[data-action=schedule-add]');
@@ -322,7 +322,7 @@ describe('a Home’s schedules', () => {
     assert.equal(field('every').value, '2');
   });
 
-  it('a template whose id the Home has already (the bridge sends none) is added under a new one', async () => {
+  it('a template whose id the Desk has already (the bridge sends none) is added under a new one', async () => {
     const c = withList((l) => l.slice(0, 2));
     c.orchestrators[0].templates[0].fields.id = '';
     await open(c);
@@ -369,11 +369,11 @@ describe('a Home’s schedules', () => {
     assert.deepEqual(patches()[0].schedules.list, [{ ...list()[1], at: '07:30', every: 0, between: null, command: '', wakeOn: '' }]);
   });
 
-  it('Run now runs it as saved, while its Home runs, and says what it did in the sheet', async () => {
+  it('Run now runs it as saved, while its Desk runs, and says what it did in the sheet', async () => {
     await open(recorded, running(false));
     await tap('[data-schedule=digest] [data-action=schedule-open]');
     assert.ok((ed('[data-action=schedule-run]') as HTMLButtonElement).disabled);
-    assert.equal(text('[data-field=run-why]'), 'Its Home isn’t running');
+    assert.equal(text('[data-field=run-why]'), 'Its Desk isn’t running');
     await tap('#btn-schedules-close');
     await open();
     await tap('[data-schedule=digest] [data-action=schedule-open]');
@@ -385,11 +385,11 @@ describe('a Home’s schedules', () => {
     assert.equal(run.disabled, false);
     await fire(() => run.click());
     assert.equal(run.textContent, 'Running…');
-    await answer('POST /api/orchestrators/personal/schedules/digest/run', { ok: true, result: { at: 1, ok: true, text: 'on its way to its Home: its instruction' } });
-    assert.equal(text('[data-field=run-result]'), 'on its way to its Home: its instruction');
+    await answer('POST /api/orchestrators/personal/schedules/digest/run', { ok: true, result: { at: 1, ok: true, text: 'on its way to its Desk: its instruction' } });
+    assert.equal(text('[data-field=run-result]'), 'on its way to its Desk: its instruction');
     await fire(() => run.click());
-    await answer('POST /api/orchestrators/personal/schedules/digest/run', fail('pending', "its last run's wake-up is on its way to the Home: try again once it got it"), 409);
-    assert.equal(text('[data-field=run-result]'), "⚠ its last run's wake-up is on its way to the Home: try again once it got it");
+    await answer('POST /api/orchestrators/personal/schedules/digest/run', fail('pending', "its last run's wake-up is on its way to the Desk: try again once it got it"), 409);
+    assert.equal(text('[data-field=run-result]'), "⚠ its last run's wake-up is on its way to the Desk: try again once it got it");
     await fire(() => run.click()); // turned off or deleted on another device while its check ran: no result
     await answer('POST /api/orchestrators/personal/schedules/digest/run', { ok: true, result: null });
     assert.equal(text('[data-field=run-result]'), '⚠ it was turned off, deleted or changed meanwhile');
@@ -409,7 +409,7 @@ describe('a Home’s schedules', () => {
     assert.equal(patches().length, 0);
     await tap('[data-action=schedule-delete]');
     await fire(() => document.querySelector<HTMLElement>('#cf-ok')!.click());
-    assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { home: 'personal', list: [list()[1]] } }]);
+    assert.deepEqual(patches(), [{ baseRev: recorded.rev, schedules: { desk: 'personal', list: [list()[1]] } }]);
     await answer('PATCH /api/config', saved);
     await answer('GET /api/config', withList((l) => [l[1]]));
     assert.equal(container.querySelector('[data-schedule-editor]'), null);

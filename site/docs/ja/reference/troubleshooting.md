@@ -14,7 +14,7 @@
 ### アプリがまたトークンを求める {#token}
 
 リンクのトークンがブリッジのものと違います (401)。トークンを新しくした (state ディレクトリの `token` を消して再起動すると
-新しくなります) か、リンクが途中で切れています。接続ペインの URL をもう一度開いてください ([はじめての Home](../guide/start#open))。
+新しくなります) か、リンクが途中で切れています。接続ペインの URL をもう一度開いてください ([はじめての Desk](../guide/start#open))。
 
 ### 通知が来ない、「ホーム画面に追加」が出ない {#notifications}
 
@@ -30,42 +30,42 @@ Settings → **General** → **Enable notifications** をオンにし、ブラ�
 
 `qrencode` を入れてください。
 
-## Home {#homes}
+## Desk {#desks}
 
 ### Start が断られる {#start-refused}
 
 アプリが理由を出します。よくあるもの:
 
 - `claude auth status says authMethod "…", subscription "…": headless runs only on a claude.ai subscription`:
-  Home のアカウントで、Claude Code に Claude のサブスクリプションでログインします (その `CLAUDE_CONFIG_DIR` で
+  Desk のアカウントで、Claude Code に Claude のサブスクリプションでログインします (その `CLAUDE_CONFIG_DIR` で
   `claude auth status` を確かめます)。
 - `<file>: a headless orchestrator never runs with an API key`: その設定ファイル (アカウントのもの、orchestrator の
   ディレクトリのもの、または managed のもの) が API キーか `apiKeyHelper` を設定しています。そこから外してください。
-- `an agent runs in its dir (pane …): end it first`: Home のディレクトリで、herdr のペインのエージェントが動いています。
+- `an agent runs in its dir (pane …): end it first`: Desk のディレクトリで、herdr のペインのエージェントが動いています。
   終わらせてください (そのペインで `/exit`)。
 
-Home の環境変数には、API キーの課金になるものや、home を動かすもの (`ANTHROPIC_*`、`CLAUDE_CODE_USE_*`、
+Desk の環境変数には、API キーの課金になるものや、desk を動かすもの (`ANTHROPIC_*`、`CLAUDE_CODE_USE_*`、
 `AWS_BEARER_TOKEN_BEDROCK`、`HOME`、`XDG_CONFIG_HOME`) を設定できません。[セキュリティモデル](./security) を参照してください。
 
-### Home が警告を出して勝手に止まった {#crashed}
+### Desk が警告を出して勝手に止まった {#crashed}
 
 落ちると起動し直しますが、10 分以内に 4 回目に落ちると、警告を出して止まったままになり、**Start** を押すまで動きません
-([Home](../guide/home))。終わった理由は `bridge.log` にあります。
+([Desk](../guide/desk))。終わった理由は `bridge.log` にあります。
 
-### Home にエージェントが 1 つも並ばない、または足りない {#agents-missing}
+### Desk にエージェントが 1 つも並ばない、または足りない {#agents-missing}
 
-Home に並ぶのは、自分の Claude アカウントのエージェントだけです。アカウントは、プロセスの `CLAUDE_CONFIG_DIR` で見分けます
-([Claude アカウントごとの Home](../guide/orchestrators#accounts))。PC でレールの **Other** に出るエージェントは、どの Home も
-持たないアカウントのものです。macOS では、どの Home にも並びません ([既知の制限](#known-limitations))。
+Desk に並ぶのは、自分の Claude アカウントのエージェントだけです。アカウントは、プロセスの `CLAUDE_CONFIG_DIR` で見分けます
+([Claude アカウントごとの Desk](../guide/orchestrators#accounts))。PC でレールの **Other** に出るエージェントは、どの Desk も
+持たないアカウントのものです。macOS では、どの Desk にも並びません ([既知の制限](#known-limitations))。
 
 ## ワーカー {#workers}
 
 ### ワーカーが断られる: このアカウントの下にない {#worker-account}
 
 `refused: <dir> is not under this Claude account (its direnv CLAUDE_CONFIG_DIR differs)`: そのディレクトリの direnv が、
-Home とは別のアカウントになります。`CLAUDE_CONFIG_DIR` を設定しないディレクトリは既定のアカウントとみなします。
-リポジトリの上の `.envrc` で Home のアカウントを設定し、`direnv allow` してください
-([Claude アカウントごとの Home](../guide/orchestrators#accounts))。新しい worktree では、メッセージに `, or can't be read`
+Desk とは別のアカウントになります。`CLAUDE_CONFIG_DIR` を設定しないディレクトリは既定のアカウントとみなします。
+リポジトリの上の `.envrc` で Desk のアカウントを設定し、`direnv allow` してください
+([Claude アカウントごとの Desk](../guide/orchestrators#accounts))。新しい worktree では、メッセージに `, or can't be read`
 が付きます。そこの `.envrc` が読めて、許可されている必要があります。
 
 ### Codex のワーカーが断られる {#codex-refused}
@@ -100,7 +100,7 @@ Claude Code が、初めて開くフォルダを信頼するか (または起動
 
 - **macOS では Claude アカウントの確認ができません。** エージェントの Claude アカウントは Linux の
   `/proc` から読みます。macOS では、ペインのアカウントが要るコマンド (`overview`、`agent …`、
-  `worktree remove`) は断られ、orchestrator の Home にはエージェントが 1 つも並ばず (PC の左のレールでは、すべて **Other** に並びます)、
+  `worktree remove`) は断られ、orchestrator の Desk にはエージェントが 1 つも並ばず (PC の左のレールでは、すべて **Other** に並びます)、
   **Clear** はアカウントを確かめずに起動し直し、CLI は自分の `CLAUDE_CONFIG_DIR` を呼び出し元のアカウントと
   みなします。
 - **npm で入れた Claude Code** は `node` として動くので、`yoicks` はそれを呼び出し元のエージェントの

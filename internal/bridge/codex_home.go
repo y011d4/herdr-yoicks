@@ -2,9 +2,9 @@ package bridge
 
 // Which Codex home a Codex worker runs on. Codex (a launch profile whose argv[0], herdr's
 // agent kind, is `codex`) keeps its login in CODEX_HOME, default ~/.codex: with one for
-// all, every Home's Codex workers would share one ChatGPT login, and one account's code
+// all, every Desk's Codex workers would share one ChatGPT login, and one account's code
 // would go to another's. So a Claude account (account.go) has its own Codex home, the
-// CODEX_HOME set beside its CLAUDE_CONFIG_DIR: in its Home's env (config
+// CODEX_HOME set beside its CLAUDE_CONFIG_DIR: in its Desk's env (config
 // `orchestrators[].env`; for the CLI, the calling agent's environment), else in the direnv
 // .envrc of the dir a worker starts in. A Codex worker is started with it, and stopped again
 // when it came up on another; any other worker's new tab gets the caller's too, unchecked,
@@ -77,7 +77,7 @@ func codexHomeFor(own string, defaultAccount bool, place, set string, read, work
 	switch {
 	case want == "" && !defaultAccount:
 		return "", fmt.Errorf("refused: this Claude account has no Codex home, so Codex would run on the default one's login (%s). "+
-			"Set CODEX_HOME beside its CLAUDE_CONFIG_DIR (its Home's env.json, or the direnv .envrc over %s), "+
+			"Set CODEX_HOME beside its CLAUDE_CONFIG_DIR (its Desk's env.json, or the direnv .envrc over %s), "+
 			"and log in there once: CODEX_HOME=<dir> codex login", codexHomeDir("", ""), place)
 	case want != "" && !filepath.IsAbs(want):
 		return "", fmt.Errorf("refused: CODEX_HOME must be an absolute path (it is %s)", want)

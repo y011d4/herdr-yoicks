@@ -21,7 +21,7 @@
  * gets a 1x1 PNG for each), <name>-<size>.<side>.png: its box with any dropdown it opened. It writes for each changed
  * one <name>.diff.png (where its pixels differ), and manifest.json (screen, or part: a component; which changed: the
  * PNGs' bytes differ; how many pixels) into --out. A component's shot has nothing of the app's layout in it, so a
- * change to that layout changes the full screens alone. Each shot gets a browser context of its own (the app keeps seen-done, the last Home, drafts in localStorage), a frozen clock (the fixture's T0 + 30s), UTC,
+ * change to that layout changes the full screens alone. Each shot gets a browser context of its own (the app keeps seen-done, the last Desk, drafts in localStorage), a frozen clock (the fixture's T0 + 30s), UTC,
  * en-US, no animations (CSS transitions off: Mantine's JS-timed ones then show their end state two frames in), its
  * images decoded, and Chrome's software raster drawing every frame whole (no GPU, no partial raster: on CI's
  * emulated GPU the anti-aliased rim of an overlay, the chat's ↓ over a card, once came out a step off in 18 pixels,
@@ -226,10 +226,10 @@ async function lock(): Promise<() => void> {
 // ── preview bridge ───────────────────────────────────────────────────────────
 
 /** herdr: the private herdr's socket it was started on (absent: the desktop's); a run refuses a preview on the other one */
-/** orch: the config.json preview start wrote, its Homes with their account (the bridge moves them into their dirs at its start) */
+/** orch: the config.json preview start wrote, its Desks with their account (the bridge moves them into their dirs at its start) */
 interface Preview { bin: string; port: string; webDir?: string; fakeClaude?: string; herdr?: string; orch?: string }
 const previewDir = (port: string) => path.join(E2E_ROOT, `preview-${port}`);
-/** a Home's own dir in a preview's data dir: its desk.json, env.json, state/ and orchestrator/ (desks.go) */
+/** a Desk's own dir in a preview's data dir: its desk.json, env.json, state/ and orchestrator/ (desks.go) */
 const deskDir = (port: string, name: string) => path.join(previewDir(port), 'data', 'herdr-yoicks', 'desks', name);
 
 function previewEnv(p: Preview): NodeJS.ProcessEnv {
@@ -241,7 +241,7 @@ function previewEnv(p: Preview): NodeJS.ProcessEnv {
   e.YOICKS_HEADLESS_NO_TOOLS = '1';
   if (p.fakeClaude) e.YOICKS_CLAUDE_BIN = p.fakeClaude;
   Object.assign(e, { HERDR_PLUGIN_STATE_DIR: path.join(previewDir(p.port), 'state'), HERDR_PLUGIN_CONFIG_DIR: path.join(previewDir(p.port), 'config'),
-    // its own data dir: each Home's dir (its to-dos and session among it) is in there
+    // its own data dir: each Desk's dir (its to-dos and session among it) is in there
     XDG_DATA_HOME: path.join(previewDir(p.port), 'data'), HERDR_YOICKS_PORT: p.port, HERDR_YOICKS_HOST: '127.0.0.1' });
   if (p.webDir) e.YOICKS_WEB_DIR = p.webDir;
   return e;
@@ -292,7 +292,7 @@ function checkAccount(pane: string, name: string, account: string): void {
 const realClaude = (): string => spawnSync('sh', ['-c', 'command -v claude'], { encoding: 'utf8' }).stdout.trim();
 
 // wc-h1 runs the fake claude, unverified version and all (H6); wc-h2 the real one, in the pinned account. wc-o1 and wc-o2
-// never start: their stopped Homes are the screens the checks sit on, each listing its account's agents. On the private
+// never start: their stopped Desks are the screens the checks sit on, each listing its account's agents. On the private
 // herdr (`priv`) that is the account its panes run under (its HOME's: `herdr start` drops CLAUDE_CONFIG_DIR), else Tier 2's
 const orchConfig = (account: string | null, fake: string | null, priv = false) => js({ orchestrators: [
   ...['wc-o1', 'wc-o2'].map((name) => ({ name, label: name.toUpperCase(),
@@ -335,7 +335,7 @@ async function previewCmd(sub: string, o: Record<string, any>): Promise<number> 
     for (const d of ['state', 'config']) fs.mkdirSync(path.join(previewDir(port), d), { recursive: true });
     p.orch = orchConfig(account, p.fakeClaude ?? null, !!p.herdr);
     fs.writeFileSync(path.join(previewDir(port), 'config', 'config.json'), p.orch);
-    // the start moves those Homes into their dirs (desk.json, env.json), as it would a config.json from before them
+    // the start moves those Desks into their dirs (desk.json, env.json), as it would a config.json from before them
     fs.writeFileSync(path.join(previewDir(port), 'preview.json'), js(p));
     await previewCtl(p, 'start');
     console.log(`preview ${port} up: http://127.0.0.1:${port} (token ${path.join(previewDir(port), 'state', 'token')}, account ${account === null ? 'none: Tier 1 only' : accountName(account)}, ` +
@@ -813,7 +813,7 @@ async function setup(c: Ctx, needs: Set<string>): Promise<void> {
   }
   if (probe) {
     // a process in its foreground first, as wc-less's less: an agent pane whose shell is in the foreground has no known
-    // account (the bridge's paneAccount), so no Home would list it
+    // account (the bridge's paneAccount), so no Desk would list it
     mutate(c.rec, probe, ['pane', 'run', probe, 'cat']);
     const fg = await waitFn(() => { const pi = herdr(['pane', 'process-info', '--pane', probe]).process_info;
       return !!pi?.foreground_process_group_id && pi.foreground_process_group_id !== pi.shell_pid; }, 10_000, 200);
@@ -852,10 +852,10 @@ const swState = (ms: number) => `Promise.race([navigator.serviceWorker.ready.the
 const cachesJs = `(async () => { const ks = await caches.keys(); const urls = ks.length ? (await (await caches.open(ks[0])).keys()).map((r) => r.url) : []; return { ks, urls }; })()`;
 const notifsJs = `navigator.serviceWorker.ready.then((r) => r.getNotifications()).then((ns) => ns.map((n) => n.tag))`;
 
-/** The screen the checks start from and come back to: wc-o2's Home, never started. Its status bar's agents popover lists
+/** The screen the checks start from and come back to: wc-o2's Desk, never started. Its status bar's agents popover lists
  *  its account's agents: the run's (one account, as theirs). */
-const BASE = '#/home/wc-o2';
-const AGENTS_BTN = `document.querySelector('#home-status [data-action="agents"]')`;
+const BASE = '#/desk/wc-o2';
+const AGENTS_BTN = `document.querySelector('#desk-status [data-action="agents"]')`;
 const POPOVER = `document.querySelector('[data-agents-list]')`;
 /** An agent's row in BASE's agents popover (a tap on it opens its menu: on a phone Open, the drawer, then Stop). */
 const popRow = (pane: string) => `document.querySelector('[data-agents-list] .agent-row[data-pane-id=${js(pane)}]')`;
@@ -880,7 +880,7 @@ async function openFromRow(c: Ctx, pane: string): Promise<void> {
 
 async function loadApp(c: Ctx, hash = BASE): Promise<void> {
   await c.pg.load(`${c.base}/?token=${enc(c.token)}${hash}`);
-  await c.pg.until(`!!document.querySelector('#screen-home-stopped, #screen-pane, #screen-settings')`, 8000);
+  await c.pg.until(`!!document.querySelector('#screen-desk-stopped, #screen-pane, #screen-settings')`, 8000);
 }
 
 const expectedCards = (st: any, scopeName?: string): number => {
@@ -991,9 +991,9 @@ async function p3(c: Ctx) {
   };
   const a = await nav(`#/pane/${enc(less)}`, `#/pane/${enc(less)}`);
   const o = (await api(c, 'GET', '/api/state')).orchestrators.find((x: any) => x.paneId && x.name.startsWith('wc-'));
-  const b = o ? await nav(`#/pane/${enc(o.paneId)}`, `#/home/${enc(o.name)}`) : null;
+  const b = o ? await nav(`#/pane/${enc(o.paneId)}`, `#/desk/${enc(o.name)}`) : null;
   result(c, !a.timeout && (!b || !b.timeout), 'P3', `pane=${a.timeout ? 'timeout' : `${a.ms}ms`},orch=${b ? (b.timeout ? 'timeout' : `${b.ms}ms`) : 'n/a(none running)'}`,
-    "SW 'navigate' message -> hash within 2s; an orchestrator's pane -> its #/home/<name>");
+    "SW 'navigate' message -> hash within 2s; an orchestrator's pane -> its #/desk/<name>");
 }
 
 async function p7(c: Ctx) {
@@ -1013,19 +1013,19 @@ async function p7(c: Ctx) {
   const nav = await c.pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)}`, 2000);
   result(c, !r.timeout && !menu.timeout && js(items) === js(['show', 'stop']) && !nav.timeout, 'P7',
     `rows(dom/state)=${last},menu=${ms(menu)}:${items.join('+')},open=${ms(nav)}`,
-    `${BASE}'s agents popover: one .agent-row per agent of its account in /api/state; a tap on wc-less's opens its menu within 2s (a phone's on a stopped Home: Open, Stop), its Open #/pane/<it> within 2s`);
+    `${BASE}'s agents popover: one .agent-row per agent of its account in /api/state; a tap on wc-less's opens its menu within 2s (a phone's on a stopped Desk: Open, Stop), its Open #/pane/<it> within 2s`);
 }
 
-/** A Home's status bar total: its counts (working, done, idle) plus its blocked agents (Needs you's data-blocked, none without it). */
-const HOME_TOTAL = `[...document.querySelectorAll('.home-counts [data-count]')].reduce((n, e) => n + parseInt(e.textContent), 0)
-  + Number(document.querySelector('#home-status [data-action="needs"]')?.dataset.blocked ?? 0)`;
+/** A Desk's status bar total: its counts (working, done, idle) plus its blocked agents (Needs you's data-blocked, none without it). */
+const DESK_TOTAL = `[...document.querySelectorAll('.desk-counts [data-count]')].reduce((n, e) => n + parseInt(e.textContent), 0)
+  + Number(document.querySelector('#desk-status [data-action="needs"]')?.dataset.blocked ?? 0)`;
 
-/** The stopped Home of `name` (Start) within `wait`, and its status bar total = /api/state's agents of its account (within 5s, as P7). */
-async function stoppedHome(c: Ctx, name: string, wait: number): Promise<{ ok: boolean; s: string }> {
-  const r = await c.pg.until(`location.hash === ${js(`#/home/${enc(name)}`)} && !!document.querySelector('#screen-home-stopped #btn-home-start')`, wait);
+/** The stopped Desk of `name` (Start) within `wait`, and its status bar total = /api/state's agents of its account (within 5s, as P7). */
+async function stoppedDesk(c: Ctx, name: string, wait: number): Promise<{ ok: boolean; s: string }> {
+  const r = await c.pg.until(`location.hash === ${js(`#/desk/${enc(name)}`)} && !!document.querySelector('#screen-desk-stopped #btn-desk-start')`, wait);
   let last = '';
   const n = await waitFn(async () => {
-    const dom = await c.pg.ev(HOME_TOTAL);
+    const dom = await c.pg.ev(DESK_TOTAL);
     const want = expectedCards(await api(c, 'GET', '/api/state'), name);
     last = `${dom}/${want}`;
     return dom === want;
@@ -1041,21 +1041,21 @@ async function p8(c: Ctx) {
     result(c, true, 'P8', `n/a(running:${running.join('+')})`, 'needs no orchestrator running (/api/state)');
     return;
   }
-  const first = st.orchestrators[0].name; // no Home used last on this phone (cleared below): the first configured
+  const first = st.orchestrators[0].name; // no Desk used last on this phone (cleared below): the first configured
   await pg.ev(`localStorage.removeItem('herdr_home')`);
   // a fresh document's history.length already counts its own entry: a replace keeps it, a push adds one
   const { identifier } = await pg.S('Page.addScriptToEvaluateOnNewDocument', { source: 'window.__wcHist0 = history.length' });
   try { await pg.load(`${c.base}/`); } finally { await pg.S('Page.removeScriptToEvaluateOnNewDocument', { identifier }); }
-  const root = await stoppedHome(c, first, 3000);
+  const root = await stoppedDesk(c, first, 3000);
   const [h1, h0] = await pg.ev(`[history.length, window.__wcHist0]`);
   // in the app: the hash assignment adds one entry, the redirect none
   const g0 = await pg.ev('history.length');
-  await pg.ev(`location.hash = '#/home'`);
-  const home = await stoppedHome(c, first, 3000);
+  await pg.ev(`location.hash = '#/desk'`);
+  const desk = await stoppedDesk(c, first, 3000);
   const g1 = await pg.ev('history.length');
-  result(c, root.ok && h1 === h0 && home.ok && g1 === g0 + 1, 'P8',
-    `/=${root.s},history=${h0}->${h1};#/home=${home.s},history=${g0}->${g1}`,
-    `nothing running: / and #/home are replaced by #/home/${first} (the first configured) within 3s, a stopped Home with Start (history.length +0, +1 for the #/home assignment itself); its status bar total = /api/state's agents of its account`);
+  result(c, root.ok && h1 === h0 && desk.ok && g1 === g0 + 1, 'P8',
+    `/=${root.s},history=${h0}->${h1};#/desk=${desk.s},history=${g0}->${g1}`,
+    `nothing running: / and #/desk are replaced by #/desk/${first} (the first configured) within 3s, a stopped Desk with Start (history.length +0, +1 for the #/desk assignment itself); its status bar total = /api/state's agents of its account`);
 }
 
 async function p10(c: Ctx) {
@@ -1275,7 +1275,7 @@ async function p13(c: Ctx) {
   await loadApp(c);
 }
 
-/** Settings' General part (Settings opens on its Homes, on the Home on screen): its sections in sight. */
+/** Settings' General part (Settings opens on its Desks, on the Desk on screen): its sections in sight. */
 async function settingsGeneral(pg: Page): Promise<void> {
   const part = `document.querySelector('#screen-settings [data-part=general]')`;
   // its tap, until General shows: the sheet may still be sliding up, or a toast lying over it (they go after 4s)
@@ -1386,11 +1386,11 @@ async function p4t1(c: Ctx) {
   }
 }
 
-/** P15: wc-stop opened from #/home/wc-o1 and stopped (⋮ → Stop agent… → Stop): back to that Home, the pane gone. */
+/** P15: wc-stop opened from #/desk/wc-o1 and stopped (⋮ → Stop agent… → Stop): back to that Desk, the pane gone. */
 async function p15(c: Ctx) {
   const { pg } = c;
   const stop = c.rec.names.stop;
-  const list = '#/home/wc-o1'; // not BASE, where the checks sit: the way back is the screen it was opened over
+  const list = '#/desk/wc-o1'; // not BASE, where the checks sit: the way back is the screen it was opened over
   await pg.goto(list);
   await pg.goto(`#/pane/${enc(stop)}`);
   const menu = `document.getElementById('btn-agent-menu')`;
@@ -1514,12 +1514,12 @@ async function p18(c: Ctx) {
   }
 }
 
-/** M1: an agent's drawer over BASE (390x844), opened from its agents popover: a sheet from the bottom, the Home's top
- *  showing above it, the Home the same node under it and back; ✕ closes it, and so does Back, without the history growing. */
+/** M1: an agent's drawer over BASE (390x844), opened from its agents popover: a sheet from the bottom, the Desk's top
+ *  showing above it, the Desk the same node under it and back; ✕ closes it, and so does Back, without the history growing. */
 async function m1(c: Ctx) {
   const { pg, rec } = c;
   const less = rec.names.less;
-  const SC = `document.getElementById('screen-home-stopped')`;
+  const SC = `document.getElementById('screen-desk-stopped')`;
   const SHEET = `document.querySelector('.agent-drawer-content')`;
   const pane = js(`#/pane/${enc(less)}`);
   await pg.goto(BASE);
@@ -1540,13 +1540,13 @@ async function m1(c: Ctx) {
   const b = await cycle(() => pg.ev('history.back()')); // the phone's Back
   result(c, !a.open.timeout && !a.closed.timeout && a.sheetTop >= 40 && a.sheetTop <= 60 && a.sheetH === 844 && a.same,
     'M1.close', `open=${ms(a.open)},sheet=${a.sheetTop}..${a.sheetH},closed=${ms(a.closed)},sameNode=${a.same}`,
-    `a tap on wc-less's row in ${BASE}'s agents popover opens #/pane/<it> in a sheet from 40-60px to the bottom; ✕ closes it within 3s back to the same #screen-home-stopped`);
+    `a tap on wc-less's row in ${BASE}'s agents popover opens #/pane/<it> in a sheet from 40-60px to the bottom; ✕ closes it within 3s back to the same #screen-desk-stopped`);
   result(c, !b.open.timeout && !b.closed.timeout && b.same && b.len === a.len,
     'M1.back', `closed=${ms(b.closed)},sameNode=${b.same},history=${a.len}->${b.len}`,
-    'Back closes it too (the same Home); opening and closing again leaves history.length as it was');
+    'Back closes it too (the same Desk); opening and closing again leaves history.length as it was');
 }
 
-/** M3: agents opened one after another (the user's path: a row in a Home's agents popover, then a notification's navigate, as a sidebar tap
+/** M3: agents opened one after another (the user's path: a row in a Desk's agents popover, then a notification's navigate, as a sidebar tap
  *  or a [yoicks] notice switches it) keep one drawer: one header, the latest's, in one history entry; one Back closes it. */
 async function m3(c: Ctx) {
   const { pg, rec } = c;
@@ -1627,11 +1627,11 @@ async function m2(c: Ctx) {
 
 /** S1: Settings in front of the screen it came from, from ⚙: the topbar's at the screen's top right on a phone, the
  *  sidebar's at its top on a PC. Phone (390x844): on BASE it opens over the whole screen; ✕ and Back close it back to
- *  the same Home node, the history as it was. PC (1280, the sidebar beside it): a centered
+ *  the same Desk node, the history as it was. PC (1280, the sidebar beside it): a centered
  *  980px dialog; Escape closes it, and so does a click outside it. */
 async function s1(c: Ctx) {
   const { pg } = c;
-  const SC = `document.getElementById('screen-home-stopped')`;
+  const SC = `document.getElementById('screen-desk-stopped')`;
   const SHEET = `document.querySelector('.settings-sheet')`;
   await pg.goto(BASE);
   await pg.until(`!!${SC}`, 5000);
@@ -1652,9 +1652,9 @@ async function s1(c: Ctx) {
   const b = await cycle(() => pg.ev('history.back()'));
   result(c, corner(gp, 390) && !a.open.timeout && a.top === 0 && a.bottom === 844 && a.width === 390 && !a.closed.timeout && a.same,
     'S1.phone', `gear=${Math.round(gp.x)},${Math.round(gp.y)},open=${ms(a.open)},sheet=${a.top}..${a.bottom}x${a.width},closed=${ms(a.closed)},sameNode=${a.same}`,
-    `${BASE}: its ⚙ (top right: x>=330, y<=52) opens #/settings over the whole screen (0..844, 390 wide); ✕ closes it within 3s back to the same #screen-home-stopped`);
+    `${BASE}: its ⚙ (top right: x>=330, y<=52) opens #/settings over the whole screen (0..844, 390 wide); ✕ closes it within 3s back to the same #screen-desk-stopped`);
   result(c, !b.open.timeout && !b.closed.timeout && b.same && b.len === a.len, 'S1.back', `closed=${ms(b.closed)},sameNode=${b.same},history=${a.len}->${b.len}`,
-    'Back closes it too, the Home as it was; opening and closing again leaves history.length as it was');
+    'Back closes it too, the Desk as it was; opening and closing again leaves history.length as it was');
   const click = async (x: number, y: number) => {
     for (const type of ['mousePressed', 'mouseReleased']) await pg.S('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
   };
@@ -1755,12 +1755,12 @@ async function p6(c: Ctx) {
   }
 }
 
-/** W1: the PC's rail of Homes. On a PC (1280px): #sidebar left of the topbar and #screen, --sidebar-w its width (248px);
+/** W1: the PC's rail of Desks. On a PC (1280px): #sidebar left of the topbar and #screen, --sidebar-w its width (248px);
  *  a row per orchestrator, in /api/state's order,
  *  its counts (working, done, idle) adding up to its account's agents less the blocked ones (those are in its needs
- *  count). A click on wc-less's row in BASE's Home panel opens its menu: its first item, Open in herdr, opens it in herdr
- *  (one POST …/focus, no drawer), and its Show here opens #/pane/<it>. W1.switch: a Home's topbar is its header, no switcher
- *  there (a phone's has one), and a click on another Home's row in the rail opens that Home. W1.home: that Home's Needs
+ *  count). A click on wc-less's row in BASE's Desk panel opens its menu: its first item, Open in herdr, opens it in herdr
+ *  (one POST …/focus, no drawer), and its Show here opens #/pane/<it>. W1.switch: a Desk's topbar is its header, no switcher
+ *  there (a phone's has one), and a click on another Desk's row in the rail opens that Desk. W1.desk: that Desk's Needs
  *  you and agent counts are on its status bar until its panel has them (1023px: no rail, the counts; 1024px: the rail and
  *  the counts, no panel; 1280px: the rail and the panel, neither), and come back with a phone's width. Down to a phone's
  *  width the rail goes, and #screen stays the same element. */
@@ -1781,7 +1781,7 @@ async function w1(c: Ctx) {
       const orch: any[] = st.orchestrators;
       const agents = allPanes(st).filter((p) => p.agent && !orch.some((o) => o.paneId === p.paneId));
       const want = orch.map((o) => [o.name, agents.filter((p) => (o.agents == null || o.agents.includes(p.paneId)) && p.agent.status !== 'blocked').length]);
-      const dom = await pg.ev(`[...document.querySelectorAll('#sidebar a.sidebar-home')].map((a) => [a.dataset.home,
+      const dom = await pg.ev(`[...document.querySelectorAll('#sidebar a.sidebar-desk')].map((a) => [a.dataset.desk,
         [...a.querySelectorAll('.status-counts [data-count]')].reduce((n, e) => n + parseInt(e.textContent, 10), 0)])`);
       rows = `${js(want)}/${js(dom)}`;
       return js(dom) === js(want);
@@ -1790,8 +1790,8 @@ async function w1(c: Ctx) {
       return { w: Math.round(document.getElementById('sidebar').getBoundingClientRect().width), topbar: x('topbar'), screen: x('screen'),
         v: getComputedStyle(document.documentElement).getPropertyValue('--sidebar-w').trim() }; })()`);
     const screen = await pg.ev(`window.__wcScreen = document.getElementById('screen'), 1`);
-    // a click on wc-less's row in the Home panel opens its menu: Open in herdr first, then Show here, the drawer
-    const card = `document.querySelector('#home-panel .agent-row[data-pane-id=${js(less)}]')`;
+    // a click on wc-less's row in the Desk panel opens its menu: Open in herdr first, then Show here, the drawer
+    const card = `document.querySelector('#desk-panel .agent-row[data-pane-id=${js(less)}]')`;
     let herdr: Awaited<ReturnType<typeof waitFn>> | null = null;
     let show: Awaited<ReturnType<typeof waitFn>> | null = null;
     if (!(await pg.until(`!!${card}`, 5000)).timeout) {
@@ -1808,21 +1808,21 @@ async function w1(c: Ctx) {
     }
     const orch: any[] = (await api(c, 'GET', '/api/state')).orchestrators;
     const [first, second] = orch.map((o: any) => o.name as string);
-    await pg.goto(`#/home/${enc(first)}`);
-    const btn = `document.querySelector('#sidebar a[data-home=${js(second)}]')`;
-    const own = await pg.until(`!document.querySelector('#topbar .home-switch') && !!document.querySelector('#topbar-title .home-state')
+    await pg.goto(`#/desk/${enc(first)}`);
+    const btn = `document.querySelector('#sidebar a[data-desk=${js(second)}]')`;
+    const own = await pg.until(`!document.querySelector('#topbar .desk-switch') && !!document.querySelector('#topbar-title .desk-state')
       && (${btn}?.getBoundingClientRect().height ?? 0) > 0`, 5000);
     let switched = own;
     if (!own.timeout) {
       await click(btn);
-      switched = await pg.until(`location.hash === ${js(`#/home/${enc(second)}`)}`, 2000);
+      switched = await pg.until(`location.hash === ${js(`#/desk/${enc(second)}`)}`, 2000);
     }
     result(c, !own.timeout && !switched.timeout, 'W1.switch', `shown=${ms(own)},switched=${ms(switched)}`,
-      `1280px: #/home/<the first orchestrator>: no .home-switch in #topbar, its title the Home's (.home-state), and the second's row in #sidebar, within 5s; a click on it opens #/home/<it> within 2s`);
-    // the rail there from 1024px on, the panel from 1280px on, and the Home's counts (and Needs you) exactly while there is no panel
-    const split = `(() => { const side = !!document.getElementById('sidebar'), panel = !!document.getElementById('home-panel');
+      `1280px: #/desk/<the first orchestrator>: no .desk-switch in #topbar, its title the Desk's (.desk-state), and the second's row in #sidebar, within 5s; a click on it opens #/desk/<it> within 2s`);
+    // the rail there from 1024px on, the panel from 1280px on, and the Desk's counts (and Needs you) exactly while there is no panel
+    const split = `(() => { const side = !!document.getElementById('sidebar'), panel = !!document.getElementById('desk-panel');
       return side === (innerWidth >= 1024) && panel === (innerWidth >= 1280)
-        && panel !== !!document.querySelector('#home-status .home-counts') && !(panel && document.querySelector('#home-status [data-action="needs"]')); })()`;
+        && panel !== !!document.querySelector('#desk-status .desk-counts') && !(panel && document.querySelector('#desk-status [data-action="needs"]')); })()`;
     const at: string[] = [];
     let split1 = !switched.timeout;
     for (const width of [1023, 1024, 1280]) {
@@ -1834,24 +1834,24 @@ async function w1(c: Ctx) {
     await mobile(pg, true);
     const gone = await pg.until(`!document.getElementById('sidebar') && document.getElementById('screen') === window.__wcScreen`, 2000);
     const phone = await pg.until(split, 2000);
-    result(c, split1 && !phone.timeout, 'W1.home', `${at.join(',')},390:${ms(phone)}`,
-      "#/home/<the second>: at 1023px no #sidebar, its .home-counts; at 1024px #sidebar and the counts, no #home-panel; at 1280px #sidebar and #home-panel, no .home-counts or Needs you; at 390px the counts again; each within 2s");
+    result(c, split1 && !phone.timeout, 'W1.desk', `${at.join(',')},390:${ms(phone)}`,
+      "#/desk/<the second>: at 1023px no #sidebar, its .desk-counts; at 1024px #sidebar and the counts, no #desk-panel; at 1280px #sidebar and #desk-panel, no .desk-counts or Needs you; at 390px the counts again; each within 2s");
     result(c, !shown.timeout && !g.timeout && geo.w === 248 && geo.topbar === 248 && geo.screen === 248 && geo.v === '248px' && screen === 1
       && !!herdr && !herdr.timeout && !!show && !show.timeout && !gone.timeout, 'W1',
       `rail=${ms(shown)},rows=${rows}:${g.timeout ? 'mismatch' : 'ok'},width=${geo.w},topbarX=${geo.topbar},screenX=${geo.screen},--sidebar-w=${geo.v},` +
         `herdr=${herdr ? ms(herdr) : 'no card'},show=${show ? ms(show) : 'no card'},phone=${ms(gone)}`,
       "1280px: #sidebar 248px left of #topbar and #screen (--sidebar-w 248px), no link to an agents list, within 5s; a row per /api/state orchestrator, in order, " +
-        "its counts = its account's agents less the blocked; a click on wc-less's row in its Home panel opens its menu, whose first item, Open in herdr, POSTs …/focus once, no drawer, and whose Show here opens #/pane/<it>, within 2s each; at 390px no #sidebar and the same #screen within 2s");
+        "its counts = its account's agents less the blocked; a click on wc-less's row in its Desk panel opens its menu, whose first item, Open in herdr, POSTs …/focus once, no drawer, and whose Show here opens #/pane/<it>, within 2s each; at 390px no #sidebar and the same #screen within 2s");
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again
   }
 }
 
-/** W2: on a PC (1280px) an agent row's menu (a click on its row in BASE's Home panel: Dashboard.tsx's AgentRow) stops it: Stop agent…
- *  asks first (Cancel sends nothing), Stop sends one DELETE /api/panes/<it> and the pane goes, the Home staying (no drawer).
+/** W2: on a PC (1280px) an agent row's menu (a click on its row in BASE's Desk panel: Dashboard.tsx's AgentRow) stops it: Stop agent…
+ *  asks first (Cancel sends nothing), Stop sends one DELETE /api/panes/<it> and the pane goes, the Desk staying (no drawer).
  *  No Ask there: BASE is stopped, no orchestrator to ask. Its agent, wc-rowstop, is its own (cat in a shell report-agent'ed
- *  as claude: a process in its foreground, so its account is known and the Home lists it), opened here and gone by its
+ *  as claude: a process in its foreground, so its account is known and the Desk lists it), opened here and gone by its
  *  end: a row more during the other items would move theirs. */
 async function w2(c: Ctx) {
   const { pg } = c;
@@ -1868,7 +1868,7 @@ async function w2(c: Ctx) {
     const p = await pg.at(sel);
     for (const type of ['mousePressed', 'mouseReleased']) await pg.S('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
   };
-  const MORE = `document.querySelector('#home-panel [data-agent-menu=${js(rowStop)}]')`;
+  const MORE = `document.querySelector('#desk-panel [data-agent-menu=${js(rowStop)}]')`;
   const STOP = `document.querySelector('[data-agent-more=${js(rowStop)}] [data-action=stop]')`;
   const dels = (t: number) => pg.reqs.filter((q) => q.t >= t && q.method === 'DELETE' && q.url.endsWith(`/api/panes/${enc(rowStop)}`)).length;
   try {
@@ -1898,7 +1898,7 @@ async function w2(c: Ctx) {
     const stayed = await pg.ev(`location.hash === ${js(BASE)} && !document.querySelector('.agent-drawer-content')`);
     result(c, !menu.timeout && !ask && !confirm.timeout && cancelled === 0 && !del.timeout && !gone.timeout && stayed, 'W2',
       `menu=${ms(menu)},ask=${ask},confirm=${ms(confirm)},cancelDeletes=${cancelled},delete=${ms(del)},paneGone=${ms(gone)},stayed=${stayed}`,
-      `1280px: wc-rowstop's row in ${BASE}'s panel opens its menu, with Stop agent… (no Ask: a stopped Home); it asks first: Cancel sends no DELETE, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`);
+      `1280px: wc-rowstop's row in ${BASE}'s panel opens its menu, with Stop agent… (no Ask: a stopped Desk); it asks first: Cancel sends no DELETE, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`);
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again
@@ -1927,14 +1927,14 @@ async function p19(c: Ctx) {
   await pg.goto(BASE);
 }
 
-/** P20: a Home's switcher, its topbar with two or more Homes (no view toggle there: the status bar has it), on a narrow
- *  phone (320px), where three Homes overflow it: on the last Home and then the first, its button is in view and clear
+/** P20: a Desk's switcher, its topbar with two or more Desks (no view toggle there: the status bar has it), on a narrow
+ *  phone (320px), where three Desks overflow it: on the last Desk and then the first, its button is in view and clear
  *  of a fade (28px), and an edge fades out (data-fade) exactly while there is more past it. */
 async function p20(c: Ctx) {
   const { pg } = c;
   const names: string[] = (await api(c, 'GET', '/api/state')).orchestrators.map((o: any) => o.name);
   if (names.length < 2) {
-    result(c, true, 'P20', `n/a(${names.length} Home)`, 'needs two or more orchestrators configured');
+    result(c, true, 'P20', `n/a(${names.length} Desk)`, 'needs two or more orchestrators configured');
     return;
   }
   const at: string[] = [];
@@ -1942,10 +1942,10 @@ async function p20(c: Ctx) {
   try {
     await pg.S('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 3, mobile: true });
     for (const name of [names.at(-1)!, names[0]]) {
-      await pg.goto(`#/home/${enc(name)}`);
-      const sw = `document.querySelector('#topbar .home-switch')`;
+      await pg.goto(`#/desk/${enc(name)}`);
+      const sw = `document.querySelector('#topbar .desk-switch')`;
       const r = await pg.until(`(() => {
-        const sw = ${sw}, b = sw?.querySelector('.home-switch-btn[aria-current="page"][data-orch=${js(name)}]');
+        const sw = ${sw}, b = sw?.querySelector('.desk-switch-btn[aria-current="page"][data-orch=${js(name)}]');
         if (!sw || !b || document.querySelector('#topbar #btn-view-toggle')) return false;
         const s = sw.getBoundingClientRect(), r = b.getBoundingClientRect();
         const start = sw.scrollLeft > 1, end = sw.scrollLeft + sw.clientWidth < sw.scrollWidth - 1;
@@ -1961,8 +1961,8 @@ async function p20(c: Ctx) {
     await mobile(pg, true);
   }
   result(c, ok && (over || names.length < 3), 'P20', `${at.join(',')},overflow=${over}`,
-    "320px: #/home/<the last> then #/home/<the first>: the topbar's .home-switch (no #btn-view-toggle in #topbar) has that Home's button in view, " +
-      "28px clear of a faded edge, and data-fade = the edges with more past them, each within 3s; three or more Homes overflow it");
+    "320px: #/desk/<the last> then #/desk/<the first>: the topbar's .desk-switch (no #btn-view-toggle in #topbar) has that Desk's button in view, " +
+      "28px clear of a faded edge, and data-fade = the edges with more past them, each within 3s; three or more Desks overflow it");
 }
 
 // ── the headless orchestrators: wc-h1 on the fake claude (H1-H13), the real wc-h2 (H-T2) ──
@@ -1996,66 +1996,66 @@ async function hlUp(c: Ctx, name: string): Promise<void> {
   if ((await waitFn(async () => ['idle', 'done'].includes((await hlStatus(c, name)) ?? ''), 30_000, 200)).timeout) throw env(`${name} not running`);
 }
 
-/** Its running Home on screen, its chat loaded (a baseline taken now is the transcript's). */
-async function hlHome(c: Ctx, name: string): Promise<void> {
+/** Its running Desk on screen, its chat loaded (a baseline taken now is the transcript's). */
+async function hlDesk(c: Ctx, name: string): Promise<void> {
   await hlUp(c, name);
-  await c.pg.goto(`#/home/${name}`);
-  if ((await c.pg.until(`document.getElementById('chat-log')?.children.length > 0 && !!document.getElementById('pane-input')`, 5000)).timeout) throw env(`${name}'s running Home not shown`);
+  await c.pg.goto(`#/desk/${name}`);
+  if ((await c.pg.until(`document.getElementById('chat-log')?.children.length > 0 && !!document.getElementById('pane-input')`, 5000)).timeout) throw env(`${name}'s running Desk not shown`);
 }
 
-/** Types `text` into the Home's composer and taps Send. */
+/** Types `text` into the Desk's composer and taps Send. */
 async function compose(c: Ctx, text: string): Promise<number> {
   await c.pg.ev(`(() => { const t = document.getElementById('pane-input'); t.value = ${js(text)}; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   return c.pg.tapEl(`document.getElementById('btn-send-enter')`);
 }
 
-/** H1: its stopped Home's Start runs it. A fresh session first (Clear, then Stop): each run's alerts go out again. */
+/** H1: its stopped Desk's Start runs it. A fresh session first (Clear, then Stop): each run's alerts go out again. */
 async function h1(c: Ctx) {
   const { pg } = c;
   await hlUp(c, 'wc-h1');
   await api(c, 'POST', '/api/orchestrators/wc-h1/clear');
   await api(c, 'POST', '/api/orchestrators/wc-h1/stop');
-  await pg.goto('#/home/wc-h1');
-  const stopped = await pg.until(`!!document.querySelector('#screen-home-stopped #btn-home-start')`, 3000);
-  const t0 = await pg.tapEl(`document.getElementById('btn-home-start')`);
+  await pg.goto('#/desk/wc-h1');
+  const stopped = await pg.until(`!!document.querySelector('#screen-desk-stopped #btn-desk-start')`, 3000);
+  const t0 = await pg.tapEl(`document.getElementById('btn-desk-start')`);
   const idle = await waitFn(async () => (await hlStatus(c, 'wc-h1')) === 'idle', 5000, 100);
-  const home = await pg.until(`!!document.getElementById('chat-log') && ${CHAT} === 'No messages yet.'`, 3000);
-  result(c, !stopped.timeout && !idle.timeout && !home.timeout, 'H1', `stopped=${ms(stopped)},idle=${idle.timeout ? 'timeout' : `${Date.now() - t0}ms`},home=${ms(home)}`,
-    "wc-h1's stopped Home: Start -> idle within 5s (/api/state), then its running Home with an empty chat (a fresh session)");
+  const desk = await pg.until(`!!document.getElementById('chat-log') && ${CHAT} === 'No messages yet.'`, 3000);
+  result(c, !stopped.timeout && !idle.timeout && !desk.timeout, 'H1', `stopped=${ms(stopped)},idle=${idle.timeout ? 'timeout' : `${Date.now() - t0}ms`},desk=${ms(desk)}`,
+    "wc-h1's stopped Desk: Start -> idle within 5s (/api/state), then its running Desk with an empty chat (a fresh session)");
 }
 
 /** H6: the version it runs isn't the verified one: a warning line, which offers nothing to do. */
 async function h6(c: Ctx) {
   const { pg } = c;
-  await hlHome(c, 'wc-h1');
-  const row = `document.querySelector('.home-warning[data-kind="version"]')`;
+  await hlDesk(c, 'wc-h1');
+  const row = `document.querySelector('.desk-warning[data-kind="version"]')`;
   const r = await pg.until(`${row}?.textContent.includes('0.0.0-e2e') && !${row}.querySelector('button')`, 3000);
-  result(c, !r.timeout, 'H6', `warning=${ms(r)}`, "Claude Code 0.0.0-e2e: a version warning line on wc-h1's Home within 3s, with no button");
+  result(c, !r.timeout, 'H6', `warning=${ms(r)}`, "Claude Code 0.0.0-e2e: a version warning line on wc-h1's Desk within 3s, with no button");
 }
 
-/** H2: a message from the Home: working, then done (finishing on another screen), its reply in the chat; seen there, idle. */
+/** H2: a message from the Desk: working, then done (finishing on another screen), its reply in the chat; seen there, idle. */
 async function h2(c: Ctx) {
   const { pg } = c;
-  await hlHome(c, 'wc-h1');
+  await hlDesk(c, 'wc-h1');
   const n0 = await pg.ev(`document.querySelectorAll('#chat-log .chat-assistant').length`);
   await compose(c, 'slow 3');
   const working = await waitFn(async () => (await hlStatus(c, 'wc-h1')) === 'working', 3000, 100);
   await pg.goto(BASE); // finishing while another screen is shown
   const done = await waitFn(async () => (await hlStatus(c, 'wc-h1')) === 'done', 10_000, 200);
-  await pg.goto('#/home/wc-h1');
+  await pg.goto('#/desk/wc-h1');
   const reply = await pg.until(`document.querySelectorAll('#chat-log .chat-assistant').length > ${n0} && ${CHAT}.includes('echo: slow 3')`, 5000);
-  const dot = `document.querySelector('.home-switch-btn[data-orch="wc-h1"] .status-dot')?.dataset.status`;
+  const dot = `document.querySelector('.desk-switch-btn[data-orch="wc-h1"] .status-dot')?.dataset.status`;
   const seen = await pg.until(`${dot} === 'idle'`, 3000);
   const api0 = await hlStatus(c, 'wc-h1');
   result(c, !working.timeout && !done.timeout && !reply.timeout && !seen.timeout && api0 === 'done', 'H2',
     `working=${ms(working)},done=${ms(done)},reply=${ms(reply)},dot=${seen.v ? 'idle' : await pg.ev(dot)},api=${api0}`,
-    "Send 'slow 3' on wc-h1's Home: working within 3s, done within 10s (on #/home/wc-o2); back on its Home the reply, and its switcher dot idle (seen) while /api/state still says done");
+    "Send 'slow 3' on wc-h1's Desk: working within 3s, done within 10s (on #/desk/wc-o2); back on its Desk the reply, and its switcher dot idle (seen) while /api/state still says done");
 }
 
 /** H3: its question in the answer panel: a tap answers it (the fake's tool_result has the answer); the old id is 409. */
 async function h3(c: Ctx) {
   const { pg } = c;
-  await hlHome(c, 'wc-h1');
+  await hlDesk(c, 'wc-h1');
   const mark = await hlMark(c, 'wc-h1'); // a resumed session may hold an earlier answer: one past here
   await compose(c, 'ask');
   const panel = await pg.until(`[...document.querySelectorAll('#headless-prompt .ask-opt:not(.ask-extra)')].map((b) => b.textContent).join('|') === '1applered|2cherry'`, 5000);
@@ -2074,7 +2074,7 @@ async function h3(c: Ctx) {
  *  Send in view with it), and is there to go on with once the question is gone. */
 async function h10(c: Ctx) {
   const { pg } = c;
-  await hlHome(c, 'wc-h1');
+  await hlDesk(c, 'wc-h1');
   const INPUT = `document.getElementById('pane-input')`, FIELD = `document.getElementById('headless-prompt-chat-text')`;
   const SEND = `document.getElementById('headless-prompt-chat-send')`;
   // as typing does (the panel's field is React's: the native setter, so it sees the change)
@@ -2112,7 +2112,7 @@ async function h10(c: Ctx) {
  *  H13.long: the steps' row with the most it gets, four questions with headers of twelve full-width characters. */
 async function h13(c: Ctx) {
   const { pg } = c;
-  await hlHome(c, 'wc-h1');
+  await hlDesk(c, 'wc-h1');
   const mark = await hlMark(c, 'wc-h1');
   await compose(c, 'ask 3');
   const OPT = (i: number) => `document.querySelectorAll('#headless-prompt .ask-opt:not(.ask-extra)')[${i}]`;
@@ -2198,7 +2198,7 @@ async function h12(c: Ctx) {
   const { pg } = c;
   await hlUp(c, 'wc-h1');
   if ((await hlView(c, 'wc-h1'))?.headless?.deferred?.length) await api(c, 'POST', '/api/orchestrators/wc-h1/clear'); // an earlier run's: a fresh session has none
-  await hlHome(c, 'wc-h1');
+  await hlDesk(c, 'wc-h1');
   const INPUT = `document.getElementById('pane-input')`, LATER = `document.querySelector('[data-deferred]')`;
   const mark = await hlMark(c, 'wc-h1');
   const ask = `ask wc-h12-${Date.now() % 100000}`; // (the fake asks one question for any "ask …") its own words in the chat: what follows them is this turn's
@@ -2227,13 +2227,13 @@ async function h12(c: Ctx) {
  *  (what is drawn under it: its time and the mark are CSS content). */
 async function h4(c: Ctx) {
   const { pg } = c;
-  await hlHome(c, 'wc-h1');
+  await hlDesk(c, 'wc-h1');
   const marks = `document.querySelectorAll('#chat-log .chat-user[data-cut="sent"]').length`;
   const n0 = await pg.ev(marks);
   await compose(c, 'slow 30');
-  const btn = await pg.until(`!!document.getElementById('btn-home-interrupt')`, 5000);
+  const btn = await pg.until(`!!document.getElementById('btn-desk-interrupt')`, 5000);
   const sent = await pg.until(`document.getElementById('pane-input').value === ''`, 3000); // the send answered: its field emptied
-  const t0 = await pg.tapEl(`document.getElementById('btn-home-interrupt')`);
+  const t0 = await pg.tapEl(`document.getElementById('btn-desk-interrupt')`);
   const out = await waitFn(async () => (await hlStatus(c, 'wc-h1')) !== 'working', 2000, 50);
   const left = Date.now() - t0;
   const back = await pg.until(`document.getElementById('pane-input').value === 'slow 30'`, 2000);
@@ -2248,7 +2248,7 @@ async function h4(c: Ctx) {
 /** H5: messages sent while it works all arrive, in order, each its own user bubble and reply. */
 async function h5(c: Ctx) {
   const { pg } = c;
-  await hlHome(c, 'wc-h1');
+  await hlDesk(c, 'wc-h1');
   const tag = `wc-h5-${Date.now() % 100000}`;
   const mark = await hlMark(c, 'wc-h1');
   await compose(c, 'slow 2');
@@ -2263,15 +2263,15 @@ async function h5(c: Ctx) {
   }, 10_000, 300);
   const bubbles = await pg.until(`[...document.querySelectorAll('#chat-log .chat-user')].map((e) => e.textContent.trim()).filter((t) => t.startsWith(${js(tag)})).join() === ${js(`${tag}-a,${tag}-b`)}`, 3000);
   result(c, !replies.timeout && !bubbles.timeout, 'H5', `transcript=${ms(replies)},bubbles=${ms(bubbles)}`,
-    "two messages sent during 'slow 2': both user items and both replies, in order, within 10s; two user bubbles in that order on the Home");
+    "two messages sent during 'slow 2': both user items and both replies, in order, within 10s; two user bubbles in that order on the Desk");
 }
 
 /** H8: lines it can't read: a stream_broken warning, which offers Clear (a fresh session) and nothing else. */
 async function h8(c: Ctx) {
   const { pg } = c;
-  await hlHome(c, 'wc-h1');
+  await hlDesk(c, 'wc-h1');
   await compose(c, 'garbage 3');
-  const row = `document.querySelector('.home-warning[data-kind="stream_broken"]')`;
+  const row = `document.querySelector('.desk-warning[data-kind="stream_broken"]')`;
   const warn = await pg.until(`!!${row}?.querySelector('[data-action="clear"]')`, 5000);
   const actions: string[] = warn.timeout ? [] : await pg.ev(`[...${row}.querySelectorAll('button')].map((b) => b.dataset.action)`);
   result(c, !warn.timeout && js(actions) === js(['clear']), 'H8', `warning=${ms(warn)},actions=${actions.join('+')}`,
@@ -2295,9 +2295,9 @@ async function h9(c: Ctx) {
   fs.writeFileSync(file, js([todo(ids[0], 'not needed'), todo(ids[1], 'did it'), todo(ids[2], 'later')]), { mode: 0o600 });
   await previewCtl(c.preview, 'start');
   try {
-    await hlHome(c, 'wc-h1');
+    await hlDesk(c, 'wc-h1');
     const mark = await hlMark(c, 'wc-h1');
-    const needs = `document.querySelector('#home-status [data-action="needs"]')`;
+    const needs = `document.querySelector('#desk-status [data-action="needs"]')`;
     const count = (n: number) => `${needs}?.textContent.startsWith('Needs you · ${n}')`;
     const listed = await pg.until(`${count(3)} && document.getElementById('conn-dot').classList.contains('connected')`, 20_000, 300);
     // a tap where it lands on `el`: a menu just closed fades out over what is under it for a moment
@@ -2346,10 +2346,10 @@ async function h9(c: Ctx) {
 }
 
 /** H11: its Rules sheet, from its ⋮: local.md saved; a save over a change made meanwhile asks first; Reload starts it again on
- *  the same session, the Home staying, with nothing left unread. Its local.md is put back as it was. */
+ *  the same session, the Desk staying, with nothing left unread. Its local.md is put back as it was. */
 async function h11(c: Ctx) {
   const { pg } = c;
-  await hlHome(c, 'wc-h1');
+  await hlDesk(c, 'wc-h1');
   const rules = '/api/orchestrators/wc-h1/rules';
   const local = async (): Promise<string> => (await api(c, 'GET', rules)).local;
   const first = await api(c, 'GET', rules);
@@ -2366,7 +2366,7 @@ async function h11(c: Ctx) {
     return pg.tapEl(`document.getElementById(${js(id)})`);
   };
   try {
-    // ⚙: Settings on the Home on screen, then its Rules (a popover the item before left open takes the first tap, to close)
+    // ⚙: Settings on the Desk on screen, then its Rules (a popover the item before left open takes the first tap, to close)
     const row = `document.querySelector('#screen-settings [data-action=rules]')`;
     for (let i = 0; i < 3; i++) {
       await pg.tapEl(`document.getElementById('btn-settings')`);
@@ -2394,12 +2394,12 @@ async function h11(c: Ctx) {
       return !!o?.paneId && ['idle', 'done'].includes(o.headless.status) && o.headless.rulesStale === false && pg.posts(t, '/api/orchestrators/wc-h1/reload').length === 1;
     }, 10_000, 200);
     const after = (await hlTranscript(c, 'wc-h1')).sessionId;
-    const home = await pg.until(`!document.getElementById('screen-home-stopped') && ${CHAT}.includes(${js(`echo: ${tag}`)})`, 3000);
-    result(c, !opened.timeout && !saved.timeout && !unread.timeout && !asked.timeout && kept && !over.timeout && !closed.timeout && !back.timeout && !!before && before === after && !home.timeout,
+    const desk = await pg.until(`!document.getElementById('screen-desk-stopped') && ${CHAT}.includes(${js(`echo: ${tag}`)})`, 3000);
+    result(c, !opened.timeout && !saved.timeout && !unread.timeout && !asked.timeout && kept && !over.timeout && !closed.timeout && !back.timeout && !!before && before === after && !desk.timeout,
       'H11', `opened=${ms(opened)},saved=${ms(saved)},unread=${ms(unread)},asked=${ms(asked)},kept=${kept},over=${ms(over)},closed=${ms(closed)},back=${ms(back)},` +
-        `session=${before === after ? 'same' : `${before}->${after}`},home=${ms(home)}`,
+        `session=${before === after ? 'same' : `${before}->${after}`},desk=${ms(desk)}`,
       "⚙ > (wc-h1) Rules: its local.md in the editor within 3s; Save writes it (GET …/rules) and offers Reload within 3s; saved over a change made elsewhere it asks first " +
-        '(the file untouched), Overwrite writes it; Reload closes the sheet and one POST …/reload brings it back within 10s on the same session, rulesStale false, its Home and chat as they were');
+        '(the file untouched), Overwrite writes it; Reload closes the sheet and one POST …/reload brings it back within 10s on the same session, rulesStale false, its Desk and chat as they were');
   } finally {
     await pg.ev(`document.getElementById('btn-rules-close')?.click()`);
     await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
@@ -2423,7 +2423,7 @@ async function h14(c: Ctx) {
     const desk = JSON.parse(before);
     desk.repos = [repo, '/srv/wc-h14/' + 'a-directory-deep-enough/'.repeat(6) + 'a-repository-with-a-rather-long-name'];
     fs.writeFileSync(file, `${JSON.stringify(desk, null, 2)}\n`);
-    await hlHome(c, 'wc-h1');
+    await hlDesk(c, 'wc-h1');
     const mark = await hlMark(c, 'wc-h1');
     await pg.tapEl(`document.getElementById('btn-repo')`);
     const item = `document.querySelector('[data-repo-picker] [data-repo=${js(repo)}]')`;
@@ -2438,10 +2438,10 @@ async function h14(c: Ctx) {
     const dd = `document.querySelector('[data-repo-picker]')`;
     const fits = await pg.until(`${dd}?.querySelectorAll('[data-path]').length === 2 && ${dd}.scrollWidth <= ${dd}.clientWidth`, 3000);
     await pg.tapEl(`${dd}.querySelector('[data-action=repos-edit]')`);
-    const repos = `document.querySelector('#screen-settings [data-home-editor="wc-h1"] [data-field=repos]')`;
+    const repos = `document.querySelector('#screen-settings [data-desk-editor="wc-h1"] [data-field=repos]')`;
     const landed = await pg.until(`!!${repos} && document.activeElement === ${repos} && (() => { const r = ${repos}.getBoundingClientRect(); return r.top >= 0 && r.bottom <= innerHeight; })()`, 5000);
     await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
-    // the same on a PC (a new document: its pointer), where Settings is a dialog whose Home pane scrolls on its own
+    // the same on a PC (a new document: its pointer), where Settings is a dialog whose Desk pane scrolls on its own
     const click = async (el: string) => {
       const p = await pg.at(el);
       for (const type of ['mousePressed', 'mouseReleased']) await pg.S('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
@@ -2449,7 +2449,7 @@ async function h14(c: Ctx) {
     let landedPc: Awaited<ReturnType<typeof pg.until>>;
     try {
       await mobile(pg, false);
-      await loadApp(c, '#/home/wc-h1');
+      await loadApp(c, '#/desk/wc-h1');
       await pg.until(`!!document.getElementById('btn-repo')`, 5000);
       await click(`document.getElementById('btn-repo')`);
       await pg.until(`!!${dd}?.querySelector('[data-action=repos-edit]')`, 3000);
@@ -2464,7 +2464,7 @@ async function h14(c: Ctx) {
       `listed=${ms(listed)},chip=${ms(chip)},sent=${sent.timeout ? 'timeout' : 'ok'},shown=${ms(shown)},fits=${ms(fits)},landed=${ms(landed)},landedPc=${ms(landedPc)}`,
       "wc-h1's repos in its desk.json: the composer's picker lists it within 3s, a tap shows it above the composer within 3s; 'h14' sent reaches the transcript as " +
         "'> Repository: <path>' then the words within 5s, and the chat shows it over them with the composer's line gone within 5s; with a long path listed too the menu " +
-        "has nothing to scroll sideways within 3s, and Edit this Home's repositories… opens Settings on wc-h1 with Repositories focused and in view within 5s, on a phone and on a PC");
+        "has nothing to scroll sideways within 3s, and Edit this Desk's repositories… opens Settings on wc-h1 with Repositories focused and in view within 5s, on a phone and on a PC");
   } finally {
     fs.writeFileSync(file, before);
   }
@@ -2475,7 +2475,7 @@ async function h14(c: Ctx) {
  *  (the transcript's user line is just it), and the row goes while the composer keeps what the pencil put there. */
 async function h15(c: Ctx) {
   const { pg } = c;
-  await hlHome(c, 'wc-h1');
+  await hlDesk(c, 'wc-h1');
   const chips = `[...document.querySelectorAll('#composer-suggestions [data-suggestion]')].map((e) => e.dataset.suggestion).join('|')`;
   const chip = (s: string, action: string) => `document.querySelector('#composer-suggestions [data-suggestion=${js(s)}] [data-action=suggestion-${action}]')`;
   try {
@@ -2499,7 +2499,7 @@ async function h15(c: Ctx) {
 async function h7(c: Ctx) {
   const { pg } = c;
   if (!c.preview) throw env('no preview record: H7 restarts the preview');
-  await hlHome(c, 'wc-h1');
+  await hlDesk(c, 'wc-h1');
   const tag = `wc-h7-${Date.now() % 100000}`;
   await compose(c, tag);
   if ((await pg.until(`${CHAT}.includes(${js(`echo: ${tag}`)})`, 5000)).timeout) throw env(`no reply to ${tag}`);
@@ -2513,7 +2513,7 @@ async function h7(c: Ctx) {
     'preview stop + start: wc-h1 running again within 10s on the same session id; the page reconnects and its chat still has the earlier reply within 20s');
 }
 
-/** S2: a Home's desk.json edited at the PC (wc-o2's label): Settings names what the bridge hasn't taken up and restarts
+/** S2: a Desk's desk.json edited at the PC (wc-o2's label): Settings names what the bridge hasn't taken up and restarts
  *  it; the bridge comes back as the same process on the new config, and the page reconnects. The file is put back, with
  *  one more restart. */
 async function s2(c: Ctx) {
@@ -2538,7 +2538,7 @@ async function s2(c: Ctx) {
     fs.writeFileSync(file, js({ ...JSON.parse(before), label }, null, 1));
     await pg.goto(BASE);
     await pg.goto('#/settings');
-    const told = await pg.until(`document.getElementById('config-stale')?.textContent.includes('the Homes') && !!document.getElementById('btn-restart-bridge')`, 5000);
+    const told = await pg.until(`document.getElementById('config-stale')?.textContent.includes('the Desks') && !!document.getElementById('btn-restart-bridge')`, 5000);
     const untouched = (await labelOf()) === was; // not before the restart
     // scrolled to the sheet's end and then back into view, the banner is clear of the sheet's header (the header
     // stands outside what scrolls: under a sticky one, what is scrolled into view lands beneath it)
@@ -2564,7 +2564,7 @@ async function s2(c: Ctx) {
     const once = pg.posts(t - 1000, '/api/bridge/restart').length === 1;
     result(c, !told.timeout && untouched && clear === true && !back.timeout && same && !page.timeout && once, 'S2',
       `told=${ms(told)},untouched=${untouched},clear=${clear},back=${ms(back)},pid=${same ? 'same' : 'changed'},page=${ms(page)},posts=${pg.posts(t - 1000, '/api/bridge/restart').length}`,
-      "wc-o2's desk.json label changed on disk: Settings names the Homes as not taken up within 5s (the State's label as it was), its banner clear of the sheet's header when scrolled back into view; Restart the bridge… > Restart sends one " +
+      "wc-o2's desk.json label changed on disk: Settings names the Desks as not taken up within 5s (the State's label as it was), its banner clear of the sheet's header when scrolled back into view; Restart the bridge… > Restart sends one " +
         'POST /api/bridge/restart, the bridge is back within 15s under the same pid with the new label and nothing left to take up, and the page reconnects with the banner gone within 20s');
   } finally {
     fs.writeFileSync(file, before);
@@ -2574,11 +2574,11 @@ async function s2(c: Ctx) {
   }
 }
 
-/** S3: the app saves into the preview's config.json and a Home's own files. Settings' switch for the periodic check writes
+/** S3: the app saves into the preview's config.json and a Desk's own files. Settings' switch for the periodic check writes
  *  `"canary": false` into config.json and takes it out again, and its Public URL field writes `public_url`, with no
  *  restart asked for; one more launch profile added there writes its argv, and the banner names the launch profiles (all
- *  three in its General); a Home's label saved from Settings' Homes (on the Home on screen, wc-o2) is in its desk.json and
- *  the banner names the Homes, no Home in config.json and no env in its desk.json; one more env variable added there is in
+ *  three in its General); a Desk's label saved from Settings' Desks (on the Desk on screen, wc-o2) is in its desk.json and
+ *  the banner names the Desks, no Desk in config.json and no env in its desk.json; one more env variable added there is in
  *  its env.json (0600) and named in the sheet, its value nowhere on the page. Every other key is as it was. The files are
  *  put back as they were (the bridge never took the label up). */
 async function s3(c: Ctx) {
@@ -2630,20 +2630,20 @@ async function s3(c: Ctx) {
     const prof = await waitFn(() => js(cfg().launch_profiles?.[label]?.argv) === js(['claude', '--model', 'haiku']), 3000, 100);
     const profShown = await pg.until(`document.querySelector('[data-profile=${js(label)}] .settings-row-value')?.textContent === 'claude --model haiku' && !${profile}
       && document.getElementById('config-stale')?.textContent.includes('the launch profiles')`, 5000);
-    // wc-o2's label, from Settings' Homes: on the Home on screen (BASE's)
-    await pg.tapEl(`document.querySelector('#screen-settings [data-part=homes]')`);
-    const ed = `document.querySelector('#screen-settings [data-home-editor="wc-o2"]')`;
-    const editor = await pg.until(`!!${ed}?.querySelector('[data-field=label]') && ${ed}.querySelector('[data-action=home-save]').disabled === false`, 3000);
+    // wc-o2's label, from Settings' Desks: on the Desk on screen (BASE's)
+    await pg.tapEl(`document.querySelector('#screen-settings [data-part=desks]')`);
+    const ed = `document.querySelector('#screen-settings [data-desk-editor="wc-o2"]')`;
+    const editor = await pg.until(`!!${ed}?.querySelector('[data-field=label]') && ${ed}.querySelector('[data-action=desk-save]').disabled === false`, 3000);
     await typeInto(`${ed}.querySelector('[data-field=label]')`, label);
     // and its repositories, one per line, saved with it (the picker reads them as they are: no restart for them)
     await pg.ev(`(() => { const i = ${ed}.querySelector('[data-field=repos]');
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(i, '/srv/${label}\\n~/src/${label}'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
-    await pg.ev(`${ed}.querySelector('[data-action=home-save]').scrollIntoView({ block: 'center' })`);
-    await pg.tapEl(`${ed}.querySelector('[data-action=home-save]')`);
+    await pg.ev(`${ed}.querySelector('[data-action=desk-save]').scrollIntoView({ block: 'center' })`);
+    await pg.tapEl(`${ed}.querySelector('[data-action=desk-save]')`);
     const saved = await waitFn(() => { const o = desk(); return o.label === label && js(o.repos) === js([`/srv/${label}`, `~/src/${label}`]); }, 3000, 100);
     // read again: its fields are the file's, it says so, and its banner (Settings' own) names what waits for a restart
     const told = await pg.until(`${ed}?.querySelector('[data-field=label]').value === ${js(label)} && !!${ed}.querySelector('[data-field=saved]')
-      && document.querySelector('#screen-settings #config-stale')?.textContent.includes('the Homes')`, 5000);
+      && document.querySelector('#screen-settings #config-stale')?.textContent.includes('the Desks')`, 5000);
     // one more env variable for it: in the file, named in the sheet with its value hidden, and that value nowhere on the page
     const secret = `${label}-value`;
     await pg.tapEl(`${ed}.querySelector('[data-action=env-add]')`);
@@ -2654,7 +2654,7 @@ async function s3(c: Ctx) {
     const env = await waitFn(() => envs().WC_S3 === secret, 3000, 100);
     const masked = await pg.until(`!!${ed}?.querySelector('[data-env-var="WC_S3"]') && !${ed}.querySelector('[data-env-editor]')
       && !document.documentElement.innerHTML.includes(${js(secret)})`, 5000);
-    // no Home in config.json, no env in its desk.json, its env.json 0600; nothing else of the files moved: with what was
+    // no Desk in config.json, no env in its desk.json, its env.json 0600; nothing else of the files moved: with what was
     // set taken back out, each parses to what it was
     const now = cfg(), was = JSON.parse(before), d = desk(), dWas = JSON.parse(deskBefore), e = envs();
     const moved = !('orchestrators' in now) && !('env' in d);
@@ -2673,8 +2673,8 @@ async function s3(c: Ctx) {
         `editor=${ms(editor)},saved=${ms(saved)},told=${ms(told)},env=${ms(env)},masked=${ms(masked)},moved=${moved},envMode=${envMode},rest=${rest},patches=${patches}`,
       "Settings' periodic-check switch writes \"canary\": false into config.json within 3s (as the script greps it) with no restart asked, and takes the key out again; its Public URL > Edit > " +
         "an address > Save writes public_url within 3s and shows it, no restart asked (all three in its General); Launch profiles > Add a profile > a name and a command a line per argument > Add writes its argv " +
-        "within 3s, shows it and the banner names the launch profiles within 5s; Homes (on wc-o2, the Home on screen) > a label and two repositories > Save writes them within 3s, it shows as saved and " +
-        "the banner names the Homes within 5s, no Home in config.json and no env in its desk.json; Add a variable > a name and a value > Add writes it into its env.json (0600) within 3s, " +
+        "within 3s, shows it and the banner names the launch profiles within 5s; Desks (on wc-o2, the Desk on screen) > a label and two repositories > Save writes them within 3s, it shows as saved and " +
+        "the banner names the Desks within 5s, no Desk in config.json and no env in its desk.json; Add a variable > a name and a value > Add writes it into its env.json (0600) within 3s, " +
         "the sheet names it and the value is nowhere on the page within 5s; the files' other keys and their order as they were; 6 PATCH /api/config");
   } finally {
     await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
@@ -2684,35 +2684,35 @@ async function s3(c: Ctx) {
   }
 }
 
-/** S4: one more Home, from a phone: "+" stands after the Homes in the top bar's switcher and opens Settings on the form for
- *  it (a name to give; nothing is saved here), and a Home that has never run says what a Home is over its Start. */
+/** S4: one more Desk, from a phone: "+" stands after the Desks in the top bar's switcher and opens Settings on the form for
+ *  it (a name to give; nothing is saved here), and a Desk that has never run says what a Desk is over its Start. */
 async function s4(c: Ctx) {
   const { pg } = c;
   await pg.goto(BASE);
-  const what = await pg.until(`document.querySelector('#screen-home-stopped #home-what')?.textContent.startsWith('A Home is an orchestrator')
-    && !!document.getElementById('btn-home-start')`, 3000);
-  const plus = `document.querySelector('#topbar .home-switch > :last-child')`;
-  const last = await pg.ev(`${plus}?.id === 'btn-home-add' && ${plus}.getAttribute('aria-label') === 'Add a Home'`);
+  const what = await pg.until(`document.querySelector('#screen-desk-stopped #desk-what')?.textContent.startsWith('A Desk is an orchestrator')
+    && !!document.getElementById('btn-desk-start')`, 3000);
+  const plus = `document.querySelector('#topbar .desk-switch > :last-child')`;
+  const last = await pg.ev(`${plus}?.id === 'btn-desk-add' && ${plus}.getAttribute('aria-label') === 'Add a Desk'`);
   const t = Date.now();
   try {
     await pg.ev(`${plus}.scrollIntoView({ inline: 'center' })`);
     await pg.tapEl(plus);
-    const sheet = await pg.until(`location.hash === '#/settings' && !!document.querySelector('#screen-settings [data-settings-home="+"][aria-current]')
-      && !!document.querySelector('#screen-settings [data-home-editor=""] [data-field=name]')`, 3000);
+    const sheet = await pg.until(`location.hash === '#/settings' && !!document.querySelector('#screen-settings [data-settings-desk="+"][aria-current]')
+      && !!document.querySelector('#screen-settings [data-desk-editor=""] [data-field=name]')`, 3000);
     await pg.tapEl(`document.getElementById('btn-settings-close')`);
-    const closed = await pg.until(`!document.getElementById('screen-settings') && !!document.getElementById('screen-home-stopped')`, 3000);
+    const closed = await pg.until(`!document.getElementById('screen-settings') && !!document.getElementById('screen-desk-stopped')`, 3000);
     const patches = pg.reqs.filter((q) => q.t >= t && q.method === 'PATCH').length; // from the tap on (S3's saves end right before)
     result(c, !what.timeout && last === true && !sheet.timeout && !closed.timeout && patches === 0, 'S4',
       `what=${ms(what)},last=${last},sheet=${ms(sheet)},closed=${ms(closed)},patches=${patches}`,
-      "wc-o2's Home, never run, says what a Home is over its Start within 3s; the switcher's last item is + (Add a Home); a tap opens Settings on the form for one more, its name field, within 3s, " +
-        '✕ closes it back to the Home within 3s; nothing is saved');
+      "wc-o2's Desk, never run, says what a Desk is over its Start within 3s; the switcher's last item is + (Add a Desk); a tap opens Settings on the form for one more, its name field, within 3s, " +
+        '✕ closes it back to the Desk within 3s; nothing is saved');
   } finally {
     await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
   }
 }
 
-/** S5: a Home's schedules, from Settings' Homes (wc-o2's, the Home on screen, which never runs): + Add a schedule, a time and an
- *  instruction, Add writes it into its desk.json's `schedules`; Run now is off (its Home isn't running); the list's switch
+/** S5: a Desk's schedules, from Settings' Desks (wc-o2's, the Desk on screen, which never runs): + Add a schedule, a time and an
+ *  instruction, Add writes it into its desk.json's `schedules`; Run now is off (its Desk isn't running); the list's switch
  *  turns it off in the file; Delete… takes it out. The file is put back as it was. */
 async function s5(c: Ctx) {
   const { pg } = c;
@@ -2728,7 +2728,7 @@ async function s5(c: Ctx) {
   const t = Date.now();
   try {
     await pg.goto(BASE);
-    await pg.goto('#/settings'); // on the Home on screen
+    await pg.goto('#/settings'); // on the Desk on screen
     const open = `document.querySelector('#screen-settings [data-action=schedules]')`;
     await pg.until(`!!${open}`, 5000);
     await pg.tapEl(open);
@@ -2741,9 +2741,9 @@ async function s5(c: Ctx) {
     await pg.tapEl(`${ed}.querySelector('[data-action=schedule-save]')`);
     const added = await waitFn(() => { const s = mine()?.[0]; return s?.at === '07:30' && s.prompt === prompt && !('enabled' in s); }, 3000, 100);
     const id = mine()?.[0]?.id ?? '';
-    // read again: an existing one now, saved; Run now off while its Home doesn't run
+    // read again: an existing one now, saved; Run now off while its Desk doesn't run
     const told = await pg.until(`!!${ed}?.querySelector('[data-field=saved]') && ${ed}.querySelector('[data-action=schedule-run]')?.disabled === true
-      && ${ed}.querySelector('[data-field=run-why]')?.textContent === 'Its Home isn’t running'`, 5000);
+      && ${ed}.querySelector('[data-field=run-why]')?.textContent === 'Its Desk isn’t running'`, 5000);
     await pg.tapEl(`${ed}.querySelector('[data-action=schedule-back]')`);
     const row = `${sheet}?.querySelector('[data-schedule="${id}"]')`;
     const shown = await pg.until(`${row}?.querySelector('[data-field=when]')?.textContent === '07:30 · every day' && ${row}.querySelector('input[type=checkbox]').checked`, 3000);
@@ -2762,7 +2762,7 @@ async function s5(c: Ctx) {
     result(c, !listed.timeout && !added.timeout && !told.timeout && !shown.timeout && !off.timeout && !offShown.timeout && !gone.timeout && !empty.timeout && patches === 3, 'S5',
       `listed=${ms(listed)},added=${ms(added)},told=${ms(told)},shown=${ms(shown)},off=${ms(off)},offShown=${ms(offShown)},gone=${ms(gone)},empty=${ms(empty)},patches=${patches}`,
       "Settings (on wc-o2) > Schedules lists its schedules within 3s; + Add a schedule > 07:30 and an instruction > Add writes it into its desk.json within 3s, and the sheet says it was saved, " +
-        "Run now off (its Home isn't running) within 5s; the list shows it (07:30 · every day, on) within 3s; its switch writes enabled: false within 3s and the row says Off; " +
+        "Run now off (its Desk isn't running) within 5s; the list shows it (07:30 · every day, on) within 3s; its switch writes enabled: false within 3s and the row says Off; " +
         'Delete… > Delete takes it out of the file within 3s and the list is empty; 3 PATCH /api/config');
   } finally {
     await pg.ev(`document.getElementById('cf-cancel')?.click(); document.getElementById('btn-schedules-close')?.click()`);
@@ -2785,7 +2785,7 @@ async function ht2(c: Ctx) {
     fs.writeFileSync(local, js({ ...settings, model: 'haiku' }));
     if ((await hlView(c, 'wc-h2'))?.paneId) await api(c, 'POST', '/api/orchestrators/wc-h2/stop'); // started before it: again
   }
-  await hlHome(c, 'wc-h2');
+  await hlDesk(c, 'wc-h2');
   const status = (s: string[], wait: number) => waitFn(async () => s.includes((await hlStatus(c, 'wc-h2')) ?? ''), wait, 300);
   const out: string[] = [];
   let ok = true;
@@ -2822,13 +2822,13 @@ async function ht2(c: Ctx) {
   await compose(c, mid);
   await sleep(1000);
   const still = (await hlStatus(c, 'wc-h2')) === 'working';
-  const t0 = await pg.tapEl(`document.getElementById('btn-home-interrupt')`).catch(() => 0);
+  const t0 = await pg.tapEl(`document.getElementById('btn-desk-interrupt')`).catch(() => 0);
   const bubble = await pg.until(`[...document.querySelectorAll('#chat-log .chat-user')].some((e) => e.textContent.includes(${js(mid.slice(0, 14))}))`, 60_000, 300);
   const cut = await waitFn(async () => (await hlItemsSince(c, 'wc-h2', mark)).some((i: any) => i.kind === 'assistant' && i.text.trim() === 'MID'), 60_000, 500);
   step('midTurn', !busy.timeout && still && !!t0 && !bubble.timeout && !cut.timeout, `${ms(busy)}/working=${still}/${ms(bubble)}/${ms(cut)}`);
   await status(['done', 'idle'], 60_000);
 
-  await pg.tapEl(`document.getElementById('btn-home-menu')`); // its ⋮, then Clear
+  await pg.tapEl(`document.getElementById('btn-desk-menu')`); // its ⋮, then Clear
   await pg.until(`!!document.getElementById('hm-clear')`, 3000); // Mantine's menu opens through a transition
   await pg.tapEl(`document.getElementById('hm-clear')`);
   await pg.until(`!!document.querySelector('#modal-root #cf-ok')`, 3000); // Mantine's modal mounts through a transition
@@ -3228,7 +3228,7 @@ const SIZES = [
 ];
 
 /** A bridge's stand-in over the fixture, loopback only: its reads, a /ws that sends the State once, and the web build
- *  use() last chose (but sw.js: a service worker would only add a step). Writes answer ok and change nothing (a Home's
+ *  use() last chose (but sw.js: a service worker would only add a step). Writes answer ok and change nothing (a Desk's
  *  ■ also gives the fixture's `restore` back): a component that needs another State makes it (web/src/shots.tsx). One
  *  server for both builds, on SHOTS_PORT in every run: the origin shows on screen (Settings' Bridge URL). */
 async function fixtureServer(): Promise<{ url: string; use: (dist: string) => void; close: () => void }> {
@@ -3314,7 +3314,7 @@ async function serveShots(dist: string): Promise<number> {
   if (!fs.existsSync(path.join(dist, 'index.html'))) throw env(`no index.html in ${dist} (pnpm exec vite build --mode shots)`);
   const server = await fixtureServer();
   server.use(dist);
-  console.log(`the fixture over ${dist}: ${server.url}/?token=shots#/shot (the components; #/home/personal… the app). Ctrl+C stops it`);
+  console.log(`the fixture over ${dist}: ${server.url}/?token=shots#/shot (the components; #/desk/personal… the app). Ctrl+C stops it`);
   await new Promise<void>((r) => process.once('SIGINT', () => r()));
   server.close();
   return 0;
@@ -3349,7 +3349,7 @@ async function shots(o: Record<string, any>): Promise<number> {
     type Ev = (expression: string) => Promise<any>;
     type Send = (method: string, params?: object) => Promise<any>;
     /** `hash` of the build in use (server.use) at `size`, in a browser context of its own (the app keeps seen-done, the
-     *  last Home, drafts in localStorage); `then` reads the page before the context goes. */
+     *  last Desk, drafts in localStorage); `then` reads the page before the context goes. */
     const page = async <T>(size: typeof SIZES[number], hash: string, then: (S: Send, ev: Ev) => Promise<T>): Promise<T> => {
       const { browserContextId } = await c.send('Target.createBrowserContext');
       try {

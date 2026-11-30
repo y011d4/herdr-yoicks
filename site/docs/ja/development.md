@@ -51,9 +51,9 @@ sh scripts/redeploy.sh <commit>     # 前のコミットに同じことをする
 
 ブリッジを動かしたまま、専用の git worktree で先にビルドします (チェックアウトと動いているバイナリは stop まで
 そのままです)。そのため、ビルドできないコミットでは何も止まりません。続いて stop の直前に、作業中、質問の答え待ち、
-compact 中、起こされる直前の Home がなくなるまで待ちます。再起動はそのターンを途中で切ってしまうためです。5 分待っても
+compact 中、起こされる直前の Desk がなくなるまで待ちます。再起動はそのターンを途中で切ってしまうためです。5 分待っても
 空かなければ、何も止めずにやめます (`sh scripts/redeploy.sh --force main` は待ちません。
-中断された Home は再開し、中断されたことを伝えられます)。stop と start のアクションと `/healthz` を待ち、そのあと
+中断された Desk は再開し、中断されたことを伝えられます)。stop と start のアクションと `/healthz` を待ち、そのあと
 Settings → App version に出るはずの `BUILD` と `CACHE` を表示します。変更の残ったツリー、ほかの redeploy の実行中、
 `herdr-plugin.toml` が変わる切り替えは、何も止めずに断ります (herdr は link した manifest をキャッシュするため。
 `herdr plugin link` を含む手作業の手順を表示します)。`main` では、出すコミットの CI (GitHub Actions、`gh` で確認) が
@@ -65,7 +65,7 @@ Settings → App version に出るはずの `BUILD` と `CACHE` を表示しま�
 ## Claude Code の確認 {#checking-claude-code}
 
 
-Home は、Claude Code の `claude -p` のストリームのうち、ドキュメントにない部分に頼っています。
+Desk は、Claude Code の `claude -p` のストリームのうち、ドキュメントにない部分に頼っています。
 init のキー、中断、権限のツール、transcript、使用量のイベントです。
 ライブテストは、本物の `claude` を相手にこれらを確かめます。
 haiku、使い捨てのディレクトリ、既定のアカウント (`CLAUDE_CONFIG_DIR` なし)、偽の herdr を使い、セッション 1 つと再開 1 回で、短いターンを 6 回ほど行います。
@@ -79,7 +79,7 @@ go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/bridge
 `scripts/claude-canary.sh` は、link したチェックアウトからこのテストを定期的に実行し、結果を `<state dir>/canary.json` に書きます。
 ブリッジは、このファイルを毎分読みます。
 結果は state の `claudeCheck` に入ります (Settings の Connection にも出ます)。
-確認が失敗すると、Home それぞれに警告が出ます。
+確認が失敗すると、Desk それぞれに警告が出ます。
 "not verified" という版の警告は、最後の確認の結果も伝えます。
 失敗した確認は、それぞれ一度だけ通知されます (ntfy、PC、アプリ)。
 スクリプトがテストを実行するのは、Claude Code の版が最後の確認のときと違うときか、その確認から 24 時間たったときだけです (`--force` を付けるとすぐに実行します)。
@@ -113,7 +113,7 @@ Yoicks 自身のリポジトリで作業するときだけのものです。イ�
 | main へのマージに必要なチェック | Yoicks の外 | GitHub のブランチ保護 (リポジトリの設定。ここでは `web`、`bridge`、`e2e`、`screenshots`) |
 | 動いているブリッジへのデプロイ | リポジトリ | `sh scripts/redeploy.sh main`。そのコミットの CI の実行が通るまで (`gh` で) 待ちます |
 | Claude Code で確認なしにそのデプロイを実行できること | Claude Code の設定 | [チェックアウトの `.claude/settings.json`](./reference/files#checkout) がそのコマンドだけを許可しています。ロールバックは確認します |
-| orchestrator がマージのあとにデプロイすること | あなた | スケジュールの指示か、その `local.md` ([PR のマージ](./guide/home#pr-merges)) |
+| orchestrator がマージのあとにデプロイすること | あなた | スケジュールの指示か、その `local.md` ([PR のマージ](./guide/desk#pr-merges)) |
 | git のフック | Yoicks の外 | [クローンの `.git/hooks`](./reference/files#checkout) にあるものはあなた自身のものです。リポジトリには含まれません |
 | リリース | リポジトリ | `scripts/release.sh` ([リリース](#releasing)) |
 

@@ -7,7 +7,7 @@
  * to its end and leaves what is on show as it is (an open tool result stays open). The prose is
  * renderMarkdown's HTML, escaped (transcript.ts), in Mantine's Typography; everything else is React's
  * text. The class names the tests and e2e read (chat-item, chat-user, chat-assistant,
- * chat-result…) stay on their elements. On a Home (createChatLog's `reply`) a message can be replied to
+ * chat-result…) stay on their elements. On a Desk (createChatLog's `reply`) a message can be replied to
  * (Repliable): its quote goes into the composer, and a reply shows what it quotes on top (QuoteRef), and
  * each message shows when it was sent (its transcript line's time: chatTime). A message an interrupt cut short says so
  * beside its time, as small and dim as it (transcript.ts's cuts): the user's "interrupted", the last words of the reply to it "cut off".
@@ -32,9 +32,9 @@ export interface ChatLog {
   destroy(): void;
 }
 
-/** `home`: an orchestrator's Home, where its replies are bubbles too (the left ones); `reply`: its messages'
+/** `desk`: an orchestrator's Desk, where its replies are bubbles too (the left ones); `reply`: its messages'
  *  Reply, which gets the message's quote line (transcript.ts's quoteLine). */
-export function createChatLog(el: HTMLElement, { home = false, reply }: { home?: boolean; reply?: (quote: string) => void } = {}): ChatLog {
+export function createChatLog(el: HTMLElement, { desk = false, reply }: { desk?: boolean; reply?: (quote: string) => void } = {}): ChatLog {
   const root = createRoot(el);
   let items: TimelineItem[] = [];
   let drawn = 0; // each reset: a fresh tree
@@ -43,11 +43,11 @@ export function createChatLog(el: HTMLElement, { home = false, reply }: { home?:
   const draw = (): void => {
     flushSync(() => root.render(
       <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}>
-        <ReplyTo value={reply ?? null}><Items key={drawn} items={items} home={home} /></ReplyTo>
+        <ReplyTo value={reply ?? null}><Items key={drawn} items={items} desk={desk} /></ReplyTo>
       </MantineProvider>,
     ));
-    // a Home's times name the day once it isn't today: drawn again at midnight (a phone asleep then: as it wakes)
-    if (!home) return;
+    // a Desk's times name the day once it isn't today: drawn again at midnight (a phone asleep then: as it wakes)
+    if (!desk) return;
     clearTimeout(midnight);
     midnight = setTimeout(draw, new Date().setHours(24, 0, 0, 0) - Date.now());
   };
@@ -59,17 +59,17 @@ export function createChatLog(el: HTMLElement, { home = false, reply }: { home?:
   };
 }
 
-function Items({ items, home }: { items: TimelineItem[]; home: boolean }) {
+function Items({ items, desk }: { items: TimelineItem[]; desk: boolean }) {
   if (!items.length) return <Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>;
   const today = new Date().setHours(0, 0, 0, 0); // a new day draws the times again (a memo'd item keeps its own)
   const cut = cuts(items); // an interrupt appended later marks items before it: those are drawn again
-  return <>{items.map((it, i) => <ChatItem key={i} item={it} home={home} today={today} cut={cut.get(i)} />)}</>; // appended only: a position is an item
+  return <>{items.map((it, i) => <ChatItem key={i} item={it} desk={desk} today={today} cut={cut.get(i)} />)}</>; // appended only: a position is an item
 }
 
 /** When a message was sent, in local time (the day too when not `today`'s): "18:00", "yesterday 09:05", "11/30 09:00". */
 const chatTime = (ts: number, today: number): string => dueLabel(ts, today).text.replace(/^today /, '');
 
-// a Home message's time (its data-time): dim and small, as CSS content, so the message's text (a test's, Copy's, a
+// a Desk message's time (its data-time): dim and small, as CSS content, so the message's text (a test's, Copy's, a
 // mouse selection's) stays its words alone. After it, in the same letters, what an interrupt did to the message
 // (its data-mark: cutMark). TIME_UNDER: on a line of its own under the bubble.
 const TIME = 'after:text-[10px] after:leading-none after:text-(--color-text-dim) after:content-[attr(data-time)_attr(data-mark)]';
@@ -97,12 +97,12 @@ const Card = ({ className, edge, children }: { className: string; edge: string; 
 const ToolName = ({ children }: { children: string }) => <Text span className="chat-tool-name" ff="monospace" fz={12} fw={650} c="working">{children}</Text>;
 
 /** One item: a user turn (its notices, its bubble, its images; Claude Code's own where a turn was interrupted: a dim
- *  "interrupted", unless the message over it says so; `cut`: what an interrupt did to this item), the assistant's words (on a Home, a
+ *  "interrupted", unless the message over it says so; `cut`: what an interrupt did to this item), the assistant's words (on a Desk, a
  *  bubble too), a thinking block, a tool call (a question, a to-do list) or its result. */
-export const ChatItem = memo(function ChatItem({ item, home = false, today, cut }: { item: TimelineItem; home?: boolean; today: number; cut?: Cut }) {
+export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut }: { item: TimelineItem; desk?: boolean; today: number; cut?: Cut }) {
   const sub = item.sidechain ? SIDECHAIN : ''; // after a space: Tailwind never finds a class written right before ${…}
   const tag = item.sidechain ? <SubTag /> : null;
-  const time = home && item.ts !== null ? chatTime(item.ts, today) : undefined;
+  const time = desk && item.ts !== null ? chatTime(item.ts, today) : undefined;
   switch (item.kind) {
     case 'user': {
       // interrupted: its mark after its time, under its last part (its images, else its words)
@@ -161,8 +161,8 @@ export const ChatItem = memo(function ChatItem({ item, home = false, today, cut 
       // the last it said before an interrupt: "cut off" after its time
       const cutOff = cut === 'reply';
       const mark = cutOff ? cutMark('cut off', time) : undefined;
-      // a Home's replies are left bubbles, opposite the user's
-      return home ? (
+      // a Desk's replies are left bubbles, opposite the user's
+      return desk ? (
         <Repliable className={`chat-item chat-assistant max-w-[92%] self-start ${sub} ${time || cutOff ? TIME_UNDER : ''}`} of="you" text={item.text}
           time={time} cut={cutOff ? cut : undefined} mark={mark}>
           {tag}
@@ -216,7 +216,7 @@ export const ChatItem = memo(function ChatItem({ item, home = false, today, cut 
   }
 });
 
-// a Home's Reply (createChatLog's `reply`); none elsewhere: a pane's chat is read-only
+// a Desk's Reply (createChatLog's `reply`); none elsewhere: a pane's chat is read-only
 const ReplyTo = createContext<((quote: string) => void) | null>(null);
 
 const REPLY_ICON = (
@@ -225,7 +225,7 @@ const REPLY_ICON = (
   </svg>
 );
 
-/** A message a Home can reply to (`of`: whose, `text`: its words): Reply puts its quote line into the
+/** A message a Desk can reply to (`of`: whose, `text`: its words): Reply puts its quote line into the
  *  composer, Copy copies its words (a [yoicks] notice has Copy only). Both from a tap on a phone (MenuOnTap) or
  *  a right click on a PC (Mantine's Menu.ContextMenu), Reply also from the ↩ over its top-right corner, shown on a PC's hover or keyboard
  *  focus (inside the message, so the mouse reaches it without leaving it; on its own background, over the

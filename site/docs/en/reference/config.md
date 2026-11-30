@@ -12,20 +12,20 @@ expect, this page says where it was decided, and so where to change it, or that 
 |---|---|---|
 | **Built in** | the [`yoicks` binary](./files#herdr-dir), with the orchestrator rules bundled into it ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) | nobody: it changes with a Yoicks update |
 | **`config.json`** | the plugin's configuration ([where](./files#herdr-dir)) | you |
-| **A Home's files** | [its directory](./files#home-dirs), `desks/<name>/`: `desk.json` (its label, schedules, repositories) and `env.json` (its [env](#env-json)) | you, or the app |
-| **An orchestrator's files** | [its directory](./files#home-dirs) | Yoicks rewrites `CLAUDE.md`, `rules.md` and `.claude/settings.json`; `local.md` and `.claude/settings.local.json` are yours |
+| **A Desk's files** | [its directory](./files#desk-dirs), `desks/<name>/`: `desk.json` (its label, schedules, repositories) and `env.json` (its [env](#env-json)) | you, or the app |
+| **An orchestrator's files** | [its directory](./files#desk-dirs) | Yoicks rewrites `CLAUDE.md`, `rules.md` and `.claude/settings.json`; `local.md` and `.claude/settings.local.json` are yours |
 | **Claude Code settings** | [an account's](./files#claude-accounts), [a repository's](./files#repositories), an orchestrator's | Yoicks writes only the orchestrator's `.claude/settings.json` |
 | **Outside Yoicks** | herdr, git, direnv, `gh`, systemd, GitHub, your network transport | you, with those tools |
 
-### Homes and orchestrators {#where-homes}
+### Desks and orchestrators {#where-desks}
 
 | Behavior | Decided by | Where |
 |---|---|---|
-| Which Homes exist, their names, labels and order | their directories | each directory of `desks/` with a `desk.json` is one, named after it, its `label` in it (none: one named `default`); their order is `config.json`'s `desk_order`. By hand, or in the app: Settings (⚙) → **Homes**, on that Home, and **+** or **Add a Home** for one more |
+| Which Desks exist, their names, labels and order | their directories | each directory of `desks/` with a `desk.json` is one, named after it, its `label` in it (none: one named `default`); their order is `config.json`'s `desk_order`. By hand, or in the app: Settings (⚙) → **Desks**, on that Desk, and **+** or **Add a Desk** for one more |
 | The Claude account each runs under | its `env.json` | `CLAUDE_CONFIG_DIR` ([`env.json`](#env-json)); without it, the default account (a direnv `.envrc` over its directory doesn't count) |
-| The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([The Home](../guide/home)), whatever `launch_profiles` says |
-| How it hands out work, follows workers, reports and cleans up | built in | its [`rules.md`](./files#home-dirs) |
-| Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](./files#home-dirs), in an editor or from the app (Settings → **Homes** → **Rules**) |
+| The program an orchestrator runs | built in | always `claude -p`, as the bridge's own child ([The Desk](../guide/desk)), whatever `launch_profiles` says |
+| How it hands out work, follows workers, reports and cleans up | built in | its [`rules.md`](./files#desk-dirs) |
+| Which repositories it takes on, the language it answers in, when it may deploy… | you | its [`local.md`](./files#desk-dirs), in an editor or from the app (Settings → **Desks** → **Rules**) |
 | What an orchestrator may run | built in | the bridge's command line: AskUserQuestion and its Yoicks tools, no shell. Its directory's settings can't add any |
 | Seeing and driving only its own account's agents | built in | can't be turned off ([What it can reach](../guide/orchestrators#what-it-can-reach)) |
 
@@ -39,20 +39,20 @@ expect, this page says where it was decided, and so where to change it, or that 
 | Where a new worktree goes | built in | [next to its repository](./files#repositories) |
 | A worker's Claude account | built in | the orchestrator's; refused where the directory's direnv comes to another account (a directory without `CLAUDE_CONFIG_DIR` counts as the default account), and for a new worktree also where direnv can't tell |
 | A new worktree's account | outside Yoicks | an [`.envrc`](./files#repositories) above the repository |
-| A Codex worker's login | `env.json`, or outside Yoicks | its account's [Codex home](./files#codex-homes): its `env.json` `CODEX_HOME`, else the `CODEX_HOME` of an [`.envrc`](./files#repositories) over the directory (for a new worktree, the `.envrc` must set it). With neither, refused unless the Home is on the default Claude account ([Codex workers](../guide/orchestrators#codex)) |
+| A Codex worker's login | `env.json`, or outside Yoicks | its account's [Codex home](./files#codex-homes): its `env.json` `CODEX_HOME`, else the `CODEX_HOME` of an [`.envrc`](./files#repositories) over the directory (for a new worktree, the `.envrc` must set it). With neither, refused unless the Desk is on the default Claude account ([Codex workers](../guide/orchestrators#codex)) |
 | A worker's own permissions and prompts | Claude Code settings | [its account's](./files#claude-accounts) and [its repository's](./files#repositories), as for any Claude Code session; Yoicks writes none. You answer its prompts in its pane |
 | The purpose line under a worker's name | the orchestrator | `agent_start`'s `purpose`, which the bundled rules ask for |
 
-### How a Home runs {#where-headless}
+### How a Desk runs {#where-headless}
 
 | Behavior | Decided by | Where |
 |---|---|---|
-| Starting it | you, on its Home | **Start**, which resumes its session; a bridge restart resumes the ones that ran |
-| Subscription only (refusing API-key billing), restarting after a crash, stopping with the bridge | built in | [The Home](../guide/home) |
-| Its model | you, on its Home | kept in [its directory](./files#home-dirs) and passed at each start |
-| Compact, Clear, Stop | you, on its Home | its **⋮** |
-| Reading a `local.md` that changed while it runs | you, on its Home | its **⋮** → **Reload rules**, or Settings → **Homes** → **Rules** → **Reload now** (the same session); else its next start |
-| Putting a question off, answering it later, dismissing it | you, on its Home; the bridge too, when a wake-up finds it open for a minute or more | [Questions](../guide/home#questions); what the orchestrator does with a deferred question is in the bundled rules |
+| Starting it | you, on its Desk | **Start**, which resumes its session; a bridge restart resumes the ones that ran |
+| Subscription only (refusing API-key billing), restarting after a crash, stopping with the bridge | built in | [The Desk](../guide/desk) |
+| Its model | you, on its Desk | kept in [its directory](./files#desk-dirs) and passed at each start |
+| Compact, Clear, Stop | you, on its Desk | its **⋮** |
+| Reading a `local.md` that changed while it runs | you, on its Desk | its **⋮** → **Reload rules**, or Settings → **Desks** → **Rules** → **Reload now** (the same session); else its next start |
+| Putting a question off, answering it later, dismissing it | you, on its Desk; the bridge too, when a wake-up finds it open for a minute or more | [Questions](../guide/desk#questions); what the orchestrator does with a deferred question is in the bundled rules |
 | The usage line (`5h · 7d · ctx`) and the orange hint from 70% of the context | built in | from Claude Code's own stream and its `get_usage` (the per-model limits); nothing to configure |
 
 ### Reaching the bridge {#where-network}
@@ -98,7 +98,7 @@ with defaults, is:
 | [`port`](#port) | `8390` | at the bridge's restart | shown (Settings → **General**) |
 | [`public_url`](#public-url) | none | when the connect pane next builds its link | Settings → **General** |
 | [`notify_url`](#notify-url) | none | at the bridge's restart | not shown |
-| [`desk_order`](#desk-order) | by name | at the bridge's restart | Settings → **Homes** (**Move earlier**, **Move later**) |
+| [`desk_order`](#desk-order) | by name | at the bridge's restart | Settings → **Desks** (**Move earlier**, **Move later**) |
 | [`launch_profiles`](#launch-profiles) | `claude`, `codex`, `opencode` | at the bridge's restart | Settings → **General** |
 | [`canary`](#canary) | on | at the check's next run | Settings → **General** |
 | [`pr_watch`](#pr-watch) | no longer read | | |
@@ -134,31 +134,31 @@ entries merge over the built-in defaults shown above (same name overrides its `a
 added; a malformed entry is ignored). Use it to add variants, e.g.
 `"claude-yolo": { "argv": ["claude", "--dangerously-skip-permissions"] }`.
 They can be changed in the app too (Settings → **Launch profiles**).
-A `codex` profile's workers run on their Home's Codex home, the `CODEX_HOME` in its `env`: see
+A `codex` profile's workers run on their Desk's Codex home, the `CODEX_HOME` in its `env`: see
 [Codex workers](../guide/orchestrators#codex).
 
 ### `desk_order` {#desk-order}
 
-The order of your Homes, by name (one it doesn't name comes after, by name). The Homes themselves are no key of this
+The order of your Desks, by name (one it doesn't name comes after, by name). The Desks themselves are no key of this
 file: see the next section.
 
-### Homes: their directories {#orchestrators}
+### Desks: their directories {#orchestrators}
 
 Your **orchestrators**: Claude Code agents you talk to, which hand the work to other agents and report back. Each is a
-Home with a directory of its own, `desks/<name>/` in the data directory ([Files and directories](./files#home-dirs)):
+Desk with a directory of its own, `desks/<name>/` in the data directory ([Files and directories](./files#desk-dirs)):
 each directory there with a `desk.json` is one, named after it (none: one named `default`). Its `desk.json` is
 `{ "label", "repos", "schedules" }`: `label` is its title on the phone. The environment it starts with is in its
 [`env.json`](#env-json), beside it — typically
 `CLAUDE_CONFIG_DIR` to pick its Claude account (`"~/.config/claude/work"`; a leading `~` is expanded), so you can keep, say, a work and a
-personal orchestrator apart. Each runs as the bridge's own `claude -p` ([The Home](../guide/home)). Its
+personal orchestrator apart. Each runs as the bridge's own `claude -p` ([The Desk](../guide/desk)). Its
 `schedules` wake it at set times, or when a command finds something new ([Schedules](../guide/schedules)): read each
 minute, they need no restart. Its
 `repos` are the repositories you usually work in (directories, `~` expanded): its composer offers them, to say which one a
-message is about ([The Home](../guide/home)); the app reads them as they are, so they need no restart either. The
+message is about ([The Desk](../guide/desk)); the app reads them as they are, so they need no restart either. The
 plugin sets up each one's directory itself (see [Orchestrators](../guide/orchestrators)), and you start it from
-its Home (**Start**; the Home opens even while it is stopped). A `"mode"` key is no longer read: `"headless"`
+its Desk (**Start**; the Desk opens even while it is stopped). A `"mode"` key is no longer read: `"headless"`
 changes nothing, and any other value (`"tui"`, say) is logged once in `bridge.log` at the bridge's start, while
-that Home runs as every other does.
+that Desk runs as every other does.
 
 An `orchestrators` key in `config.json` (an older Yoicks's, or written by hand) is moved into those directories at the
 bridge's next start: each entry's keys into its `desk.json`, its `env` into its `env.json` (with `env.json`'s beside
@@ -177,90 +177,90 @@ your tailnet, point the ntfy Android app at the same topic.
 ### `canary` {#canary}
 
 `false` turns off `scripts/claude-canary.sh`, the periodic check of Claude Code for
-the Homes (see [Checking Claude Code](../development#checking-claude-code)).
+the Desks (see [Checking Claude Code](../development#checking-claude-code)).
 
 ### `pr_watch` {#pr-watch}
 
 No longer read: the bridge that watched GitHub for the to-do lists' PRs is gone (a file that still
-has it says so once in the bridge's log). A Home's schedule does it now, from the [PR merges](../guide/schedules#pr-merges) template.
+has it says so once in the bridge's log). A Desk's schedule does it now, from the [PR merges](../guide/schedules#pr-merges) template.
 
-## A Home's env: its `env.json` {#env-json}
+## A Desk's env: its `env.json` {#env-json}
 
-Each Home's environment is in its directory's `env.json`, `desks/<name>/env.json`:
+Each Desk's environment is in its directory's `env.json`, `desks/<name>/env.json`:
 
 ```json
 { "CLAUDE_CONFIG_DIR": "~/.config/claude/work", "CODEX_HOME": "~/.config/codex/work", "GH_TOKEN": "…" }
 ```
 
 It may hold secrets (a token for the orchestrator's tools, say), so `config.json` and `desk.json` keep none and can be
-shared or shown as they are. The Home's directory, its `desk.json` and its `env.json` are kept to their owner: a save
+shared or shown as they are. The Desk's directory, its `desk.json` and its `env.json` are kept to their owner: a save
 from the app writes them, and their backups, with mode 0600 (the directory 0700), and one that others can read (made
 by hand: 0644 under the usual umask) is made so at the bridge's start and by its look at the files each minute, with a
 line in `bridge.log`. A symbolic link and its target are left as they are.
 
-An `env` in a Home's `desk.json` (written there by hand) is read too. Where both set a variable, `env.json`'s value is
-used, and the app's next save of the Homes moves it into `env.json`. An `env.json` beside `config.json`, from an older
-Yoicks, is moved into the Homes' directories at the bridge's start, then set aside. An `env.json` that can't be read or
-isn't a JSON object keeps its Home from starting (rather than start it without its account); the others run, and the
+An `env` in a Desk's `desk.json` (written there by hand) is read too. Where both set a variable, `env.json`'s value is
+used, and the app's next save of the Desks moves it into `env.json`. An `env.json` beside `config.json`, from an older
+Yoicks, is moved into the Desks' directories at the bridge's start, then set aside. An `env.json` that can't be read or
+isn't a JSON object keeps its Desk from starting (rather than start it without its account); the others run, and the
 app can't save over it.
 
-**Applying changes:** the bridge reads the config (and the Homes' files) once, at its start, so it has to restart after an edit
-(`public_url`, `canary` and the Homes' `schedules` are read each time they are used, and need none). Within a minute of the edit,
+**Applying changes:** the bridge reads the config (and the Desks' files) once, at its start, so it has to restart after an edit
+(`public_url`, `canary` and the Desks' `schedules` are read each time they are used, and need none). Within a minute of the edit,
 **Settings** in the app says which keys it hasn't taken up yet, and **Restart the bridge…** there restarts it:
-the Homes that run are stopped and resumed on their sessions (a turn in progress is cut short, and its Home is
+the Desks that run are stopped and resumed on their sessions (a turn in progress is cut short, and its Desk is
 told), and the app reconnects in a few seconds. At the PC it is `herdr plugin action invoke y011d4.yoicks.stop`,
 then `…start`. The app's restart is refused where it couldn't follow it or the bridge couldn't come back: a
 `config.json` that isn't a JSON object, and a changed `host` or `port` (the phone's way in goes through the
 old one): restart those at the PC.
 
 **In the app:** what `config.json` says shows in **Settings** (**⚙** at the top right, on a PC at the top of the left rail), in two parts. **General** has what belongs to the bridge as a
-whole: the periodic check, the public URL, what the bridge listens on and the launch profiles. **Homes**
-has each Home's own entry, on the Home that is on screen when Settings opens (another is picked with the chips at a phone's top, or the list at the left on a PC): its **Rules**, its **Schedules**
-and, under **Label, account and environment**, its entry itself (a stopped Home has all of them too).
+whole: the periodic check, the public URL, what the bridge listens on and the launch profiles. **Desks**
+has each Desk's own entry, on the Desk that is on screen when Settings opens (another is picked with the chips at a phone's top, or the list at the left on a PC): its **Rules**, its **Schedules**
+and, under **Label, account and environment**, its entry itself (a stopped Desk has all of them too).
 Neither part shows `notify_url` (an ntfy topic's address is a secret: only where it goes) nor the value of an `env`
 variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME` (only its name).
 
 Some of it can be changed there:
 
-- **A Home** (Settings → **Homes**, on that Home, under **Label, account and environment**): its label, its Claude account directory (`CLAUDE_CONFIG_DIR`) and its
-  Codex home (`CODEX_HOME`), its **Repositories** (`repos`, one directory per line), its place among the Homes (**Move earlier**, **Move later**), and taking it out
-  (**Take out…**, only while it is stopped: [its directory](./files#home-dirs), with its `local.md`, its to-do list,
+- **A Desk** (Settings → **Desks**, on that Desk, under **Label, account and environment**): its label, its Claude account directory (`CLAUDE_CONFIG_DIR`) and its
+  Codex home (`CODEX_HOME`), its **Repositories** (`repos`, one directory per line), its place among the Desks (**Move earlier**, **Move later**), and taking it out
+  (**Take out…**, only while it is stopped: [its directory](./files#desk-dirs), with its `local.md`, its to-do list,
   its session and its env, moves to `removed/`, where you delete it, or move it back to have it again).
-- **A Home's other `env` variables**, in the same form, by name alone: **Replace** gives one a new value, **Take
+- **A Desk's other `env` variables**, in the same form, by name alone: **Replace** gives one a new value, **Take
   out** removes it, **Add a variable** adds one. A value is hidden as you type it, as a password (the eye beside it
   shows it), and never shown once saved: the bridge doesn't send it back, so the app can't show it or bring it back
   once it is taken out (the backups in its directory on the
-  PC have it). What a Home's Start would refuse can't be set there either (`ANTHROPIC_*` and the like, `HOME`), but can
+  PC have it). What a Desk's Start would refuse can't be set there either (`ANTHROPIC_*` and the like, `HOME`), but can
   be taken out.
-- **One more Home:** the same form for a new one, in Settings → **Homes**: **+** after the Homes on a phone (at its top, in the
-  row of Homes, which is there with a single Home too, and after the chips in Settings), **Add a Home** after the Homes on a PC (in the
-  rail and in Settings' list, and on the screen shown when there is no Home at all). Each opens Settings on that form. Its name can't be changed
+- **One more Desk:** the same form for a new one, in Settings → **Desks**: **+** after the Desks on a phone (at its top, in the
+  row of Desks, which is there with a single Desk too, and after the chips in Settings), **Add a Desk** after the Desks on a PC (in the
+  rail and in Settings' list, and on the screen shown when there is no Desk at all). Each opens Settings on that form. Its name can't be changed
   afterwards: its directory, its to-do list and its session go by it.
 - **The periodic Claude Code check** (`canary`), as a switch in Settings → **General**, saved at once.
 - **The public URL** (`public_url`), in Settings → **General**: **Edit** under its row. It is where the **Connect phone** QR
   points, so the token goes to it: an http(s) address, and the notification on the PC says the new one.
 - **The launch profiles** (`launch_profiles`), in Settings → **General**: **Edit** under a profile's row changes its command, one
   argument per line, the program first (`claude`, `codex`…); **Add a profile** adds one (its name then stays, as a
-  Home's). One of your own can be taken out (**Take out…**), a built-in one you set put back (**Put back as built in…**). Yoicks refuses no
+  Desk's). One of your own can be taken out (**Take out…**), a built-in one you set put back (**Put back as built in…**). Yoicks refuses no
   program (whoever can reach the app can already run anything in a pane); herdr starts the agent kinds it supports
   (`herdr agent start --help`). The bridge takes them up when it restarts.
-- **A Home's schedules** (Settings → **Homes** → **Schedules**, a stopped Home's too): each with when it runs and what it did
+- **A Desk's schedules** (Settings → **Desks** → **Schedules**, a stopped Desk's too): each with when it runs and what it did
   last, a switch that turns it on or off at once, and its editor (a tap on it, or **+ Add a schedule**), with **Run
   now** and **Delete…** ([Schedules](../guide/schedules)).
 
-A change to a Home or a launch profile waits for the bridge's restart, as one made in the file: Settings
-says so, in a banner at its top over both parts, and has **Restart the bridge…**. A Home's schedules don't: they are taken up within a minute.
+A change to a Desk or a launch profile waits for the bridge's restart, as one made in the file: Settings
+says so, in a banner at its top over both parts, and has **Restart the bridge…**. A Desk's schedules don't: they are taken up within a minute.
 
 The rest is changed at the PC, in the file: `host` and `port` (a change from the phone could leave it outside), and
 `notify_url`. A save from the app
 leaves all of those, and anything else in the file, as it was, in the order it was (the file is re-indented with two
 spaces the first time). It replaces the file only
 when it still is what the app read: when it changed meanwhile, the app shows it again and the change is yours
-to make again. What a save replaces is kept (`config.json`'s in the state directory's `backups/config.json/`, a Home's files in its directory's `backups/`, the newest 20 of each, 0600), and
+to make again. What a save replaces is kept (`config.json`'s in the state directory's `backups/config.json/`, a Desk's files in its directory's `backups/`, the newest 20 of each, 0600), and
 herdr shows a notification on the PC naming the keys that changed (and the `env` variables and launch profiles, by name). A `config.json` that is a symbolic link, or
 that isn't a JSON object, can't be changed from the app.
 
-A Home's env goes into its `env.json`, never into `config.json` or its `desk.json`: see [A Home's env](#env-json), with the files' mode.
+A Desk's env goes into its `env.json`, never into `config.json` or its `desk.json`: see [A Desk's env](#env-json), with the files' mode.
 
 **Environment overrides:** `HERDR_YOICKS_HOST` and `HERDR_YOICKS_PORT` take
 precedence over `config.json` for `host`/`port` (`public_url` and `notify_url` are

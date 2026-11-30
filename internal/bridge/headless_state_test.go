@@ -114,7 +114,7 @@ func TestHeadlessCompactStream(t *testing.T) {
 				t.Errorf("after an interrupted turn (%d lines): %+v", len(turn), m.Usage)
 			}
 		}
-		// a later compaction, running or failed, isn't given the one before's context; the Home is
+		// a later compaction, running or failed, isn't given the one before's context; the Desk is
 		m4 := hlModel{Status: "working"}
 		applyAll(&m4, lineCompacting, lineCompacted, lineInit, lineBoundary, lineCompactEnd, lineCompacting, lineContext)
 		if c := m4.compact; c.State != "running" || c.To != nil || pct(m4.Usage.ContextPct) != 12.0 {
@@ -280,7 +280,7 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 
-	t.Run("an AskUserQuestion in the stream is reported (to check it reaches the Home)", func(t *testing.T) {
+	t.Run("an AskUserQuestion in the stream is reported (to check it reaches the Desk)", func(t *testing.T) {
 		m := hlModel{}
 		st := m.apply([]byte(`{"type":"assistant","message":{"model":"m","content":[{"type":"text","text":"let me ask"},{"type":"tool_use","id":"toolu_9","name":"AskUserQuestion","input":{}}]}}`), 0)
 		if st.Ask != "toolu_9" {

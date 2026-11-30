@@ -65,7 +65,7 @@ func TestTodoStore(t *testing.T) {
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, tokyo).UnixMilli()
 	changes := 0
 	files := map[string]string{}
-	for _, name := range []string{"a", "b"} { // each in its Home, which is there
+	for _, name := range []string{"a", "b"} { // each in its Desk, which is there
 		def := deskDef(OrchestratorDef{Name: name}, state)
 		os.MkdirAll(def.Desk, 0o700)
 		files[name] = def.stateFile("todos.json")
@@ -92,7 +92,7 @@ func TestTodoStore(t *testing.T) {
 	if _, _, err := s.Apply("a", []todoAdd{{Text: ""}}, []string{items[0].ID}, now); err == nil || len(s.Items("a")) != 2 {
 		t.Errorf("%v %v", err, s.Items("a"))
 	}
-	// saved 0600 in a 0700 dir; another Home's list apart
+	// saved 0600 in a 0700 dir; another Desk's list apart
 	if st, err := os.Stat(files["a"]); err != nil || st.Mode().Perm() != 0o600 {
 		t.Errorf("%v %v", st, err)
 	}
@@ -193,7 +193,7 @@ func TestTodoText(t *testing.T) {
 	}
 }
 
-// Through the bridge: the orchestrator's tool writes its Home's list, the state shows it, the
+// Through the bridge: the orchestrator's tool writes its Desk's list, the state shows it, the
 // user ticks an item off, and an item come due is reminded once (WS, the PC).
 func TestHeadlessTodo(t *testing.T) {
 	state := t.TempDir()
@@ -229,7 +229,7 @@ func TestHeadlessTodo(t *testing.T) {
 		t.Errorf("%+v", v.Todos)
 	}
 
-	// the user ticks the first off; again, or another Home's, is a 404
+	// the user ticks the first off; again, or another Desk's, is a 404
 	path := "/api/orchestrators/h1/todos/" + ids[0][1]
 	if status, body, _ := b.do(t, "DELETE", path, b.token, nil); status != 200 || body != `{"ok":true}` {
 		t.Errorf("%d %s", status, body)
@@ -287,7 +287,7 @@ func TestHeadlessTodo(t *testing.T) {
 	}
 }
 
-// The user ticking items off or dismissing them wakes the Home: those within wakeCoalesce in one
+// The user ticking items off or dismissing them wakes the Desk: those within wakeCoalesce in one
 // message, one line each, a dismissed one's its own (no next step follows it); while it is stopped,
 // never (not at its next start either). The orchestrator's own done wakes nothing of this
 // kind; a dismiss that isn't 1 removes nothing.
@@ -366,7 +366,7 @@ func TestHeadlessTodoTickWake(t *testing.T) {
 }
 
 // The user snoozing an item: its due moves there (the web shows it under Later until then), it is
-// reminded once again then, and its Home isn't woken. A due that isn't a whole ms ahead and within
+// reminded once again then, and its Desk isn't woken. A due that isn't a whole ms ahead and within
 // a year is a 400 that changes nothing; an item that isn't there, a 404.
 func TestHeadlessTodoSnooze(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)

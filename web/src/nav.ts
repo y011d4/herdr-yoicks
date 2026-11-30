@@ -19,38 +19,38 @@ export function go(hash: string): void {
   else location.hash = hash;
 }
 
-// the Home Settings opens on ('+': the form for one more); null: the one on screen
+// the Desk Settings opens on ('+': the form for one more); null: the one on screen
 let settingsOn: string | null = null;
-// a field of that Home's form to show, focused, as Settings opens there (openSettings's `field`)
+// a field of that Desk's form to show, focused, as Settings opens there (openSettings's `field`)
 let settingsField: SettingsField | null = null;
-/** A field of a Home's form in Settings (ui/HomeSettings.tsx) that openSettings can bring into view. */
+/** A field of a Desk's form in Settings (ui/DeskSettings.tsx) that openSettings can bring into view. */
 export type SettingsField = 'repos';
 
-/** Opens Settings (⚙) on `home`'s part (ui/Settings.tsx; '+': the form for one more Home), else on the Home on screen; with
+/** Opens Settings (⚙) on `desk`'s part (ui/Settings.tsx; '+': the form for one more Desk), else on the Desk on screen; with
  *  `field`, that field of its form scrolled into view and focused (the repository picker's Edit…). */
-export function openSettings(home: string | null = null, field?: SettingsField): void {
-  settingsOn = home;
-  settingsField = home && field ? field : null;
+export function openSettings(desk: string | null = null, field?: SettingsField): void {
+  settingsOn = desk;
+  settingsField = desk && field ? field : null;
   go('#/settings');
 }
 
-/** The field of its Home's form Settings is to show as it opens (openSettings's); null: none. */
+/** The field of its Desk's form Settings is to show as it opens (openSettings's); null: none. */
 export const settingsFieldAsked = (): SettingsField | null => settingsField;
 
-/** The Home Settings is to open on (openSettings); null: the one on screen. */
-export const settingsHome = (): string | null => settingsOn;
-/** Settings has opened on it: the next open by a link or Back is on the Home on screen again, and shows no field. */
+/** The Desk Settings is to open on (openSettings); null: the one on screen. */
+export const settingsDesk = (): string | null => settingsOn;
+/** Settings has opened on it: the next open by a link or Back is on the Desk on screen again, and shows no field. */
 export const settingsOpened = (): void => { settingsOn = null; settingsField = null; };
 
 /** Opens an agent the way a click on it does: on a PC (WIDE_QUERY) in herdr (focusInHerdr: the PC's herdr switches to its
- *  pane), on a phone in its drawer (showAgent); an orchestrator's pane is its Home at every width. */
+ *  pane), on a phone in its drawer (showAgent); an orchestrator's pane is its Desk at every width. */
 export function openAgent(paneId: string): void {
   const hash = paneRoute(store.appState, paneId);
   if (hash.startsWith('#/pane/') && matchMedia(WIDE_QUERY).matches) focusInHerdr(paneId);
   else go(hash);
 }
 
-/** Opens an agent in this app, its drawer (an orchestrator's pane: its Home), at every width: a PC's Show here. */
+/** Opens an agent in this app, its drawer (an orchestrator's pane: its Desk), at every width: a PC's Show here. */
 export const showAgent = (paneId: string): void => go(paneRoute(store.appState, paneId));
 
 /** herdr's pane.focus: the PC's herdr switches to the pane's workspace, tab and pane; a toast says how it went (the

@@ -1,5 +1,5 @@
 /**
- * A Home's schedules as ui/Schedules.tsx shows them: config.json's (GET /api/config's orchestrators[].schedules) and
+ * A Desk's schedules as ui/Schedules.tsx shows them: config.json's (GET /api/config's orchestrators[].schedules) and
  * what each did (the State's orchestrators[].schedules). Pure: no DOM, no store.
  */
 import { dueLabel } from './todos.ts';
@@ -54,7 +54,7 @@ export function newScheduleId(): string {
 }
 
 /** What a schedule's row says of it under its name, and whether that is a failure: its problem, off, or what it did
- *  last and when it runs next ("due now": its time has come, and it waits, for its Home's Start or the hour's room). */
+ *  last and when it runs next ("due now": its time has come, and it waits, for its Desk's Start or the hour's room). */
 export function statusText(c: ConfigSchedule, v: ScheduleView | undefined, now: number): { text: string; failed: boolean } {
   if (c.problem) return { text: c.problem, failed: true };
   if (!c.enabled) return { text: 'Off', failed: false };

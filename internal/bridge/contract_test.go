@@ -64,7 +64,7 @@ func contractState() ClientState {
 		ws.Worktree = &wt
 		s.Workspaces[i] = &ws
 	}
-	// two Homes (clientState's): personal running (idle), its account's agents p1, p3 and p4; work stopped, none
+	// two Desks (clientState's): personal running (idle), its account's agents p1, p3 and p4; work stopped, none
 	account := "/home/u/.claude/projects"
 	accounts := map[string]*string{"p1": &account, "p3": &account, "p4": &account}
 	view := func(status string, seq int64) *HeadlessView {
@@ -72,7 +72,7 @@ func contractState() ClientState {
 	}
 	views := []OrchestratorView{
 		{Name: "personal", Label: "Personal", PaneID: new("hl:personal"), Agents: agentsOfAccount(s, accounts, account), Headless: view("idle", 2), Todos: []TodoItem{},
-			Schedules: []ScheduleView{{ID: "digest", NextAt: new(int64(now + 3_600_000)), Last: &ScheduleResult{At: now - 82_800_000, OK: true, Text: "woke its Home: its instruction"}},
+			Schedules: []ScheduleView{{ID: "digest", NextAt: new(int64(now + 3_600_000)), Last: &ScheduleResult{At: now - 82_800_000, OK: true, Text: "woke its Desk: its instruction"}},
 				{ID: "reviews", Last: &ScheduleResult{At: now, OK: false, Text: "its check failed: it exited with 1: gh: not logged in"}}}},
 		{Name: "work", Label: "", Agents: agentsOfAccount(s, accounts, "/home/u/.config/claude/work/projects"), Headless: view("stopped", 0), Todos: []TodoItem{}, Schedules: []ScheduleView{}},
 	}
@@ -101,17 +101,17 @@ func withHeadless(state ClientState) ClientState {
 	state.ClaudeCheck = &ClaudeCheck{At: now, Version: "2.1.330", OK: false, Failed: []string{"interrupt", "resume"}}
 	state.ConfigStale = []string{"notify_url", "orchestrators"}
 	// a review of the pilot's to-do PR running, and an agent's finished that no one could take
-	state.CritReviews = []CritReviewView{{ID: "0a1b2c3d4e5f6071", URL: new("https://github.com/o/r/pull/108"), Home: "pilot"},
-		{ID: "8192a3b4c5d6e7f8", PaneID: new("p3"), Home: "personal", Undelivered: new("My review of the changes in /home/u/repo-wt-feat in crit (yoicks sent it at Finish Review): 1 comment.\n- a.go:4: why?")}}
+	state.CritReviews = []CritReviewView{{ID: "0a1b2c3d4e5f6071", URL: new("https://github.com/o/r/pull/108"), Desk: "pilot"},
+		{ID: "8192a3b4c5d6e7f8", PaneID: new("p3"), Desk: "personal", Undelivered: new("My review of the changes in /home/u/repo-wt-feat in crit (yoicks sent it at Finish Review): 1 comment.\n- a.go:4: why?")}}
 	return state
 }
 
-// contractConfig is GET /api/config: a file with two Homes, one on another account with an env the form doesn't know.
+// contractConfig is GET /api/config: a file with two Desks, one on another account with an env the form doesn't know.
 func contractConfig() ConfigView {
 	return ConfigView{Rev: "3f2a9c0d1b7e4a56", RestartNeeded: []string{"notify_url", "orchestrators"},
 		Listen:    ConfigListen{Host: "127.0.0.1", Port: 8390, HostFrom: "default", PortFrom: "env"},
 		PublicURL: "https://pc.example.ts.net", NotifyURL: &ConfigURL{Origin: "https://ntfy.example.net"}, Canary: true,
-		Orchestrators: []ConfigHome{{Name: "personal", Label: "Personal", OtherEnv: []string{}, Repos: []string{"/home/me/src/app", "/home/me/src/site"}, Schedules: []ConfigSchedule{
+		Orchestrators: []ConfigDesk{{Name: "personal", Label: "Personal", OtherEnv: []string{}, Repos: []string{"/home/me/src/app", "/home/me/src/site"}, Schedules: []ConfigSchedule{
 			{ScheduleFields: ScheduleFields{ID: "digest", Label: "Evening summary", Enabled: true, At: "18:00", Days: []string{"mon", "tue", "wed", "thu", "fri"},
 				Prompt: "Summarize what was done today, briefly."}},
 			{ScheduleFields: ScheduleFields{ID: "reviews", Label: "Review requests", Enabled: true, Every: 5, Days: []string{}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo",
@@ -120,11 +120,11 @@ func contractConfig() ConfigView {
 			Templates: scheduleTemplates("personal", nil)},
 			{Name: "work", Label: "work", ClaudeConfigDir: "~/.config/claude/work", CodexHome: "~/.config/codex/work", OtherEnv: []string{"GH_HOST"},
 				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)", Schedules: []ConfigSchedule{}, Repos: []string{}, Templates: scheduleTemplates("work", nil)}},
-		Timezone: "Asia/Tokyo", Home: "/home/me",
+		Timezone: "Asia/Tokyo", HomeDir: "/home/me",
 		LaunchProfiles: []ConfigProfile{{"claude", []string{"claude"}, true}, {"claude-sonnet", []string{"claude", "--model", "sonnet"}, false}}}
 }
 
-// contractRules is a Home's rules (GET …/rules), and a save's conflict.
+// contractRules is a Desk's rules (GET …/rules), and a save's conflict.
 func contractRules() RulesView {
 	return RulesView{Local: "Answer in Japanese.\n", Rev: "9f86d081884c7d65", Editable: true, Builtin: "# Orchestrator rules\n"}
 }

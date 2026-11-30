@@ -1,10 +1,10 @@
 package bridge
 
-// yoicks todo-prs <home>: the github.com PRs on a Home's to-do list that are no longer open, a line
-// each, for a schedule's check (the app's PR merges template, `"$YOICKS_BIN" todo-prs <home>`, which
-// wakes the Home on new lines). It reads the list as the bridge keeps it (desks/<home>/state/todos.json)
+// yoicks todo-prs <desk>: the github.com PRs on a Desk's to-do list that are no longer open, a line
+// each, for a schedule's check (the app's PR merges template, `"$YOICKS_BIN" todo-prs <desk>`, which
+// wakes the Desk on new lines). It reads the list as the bridge keeps it (desks/<desk>/state/todos.json)
 // and asks the user's gh about all of its PRs in one `gh api graphql` call (one point of the 5000 an
-// hour, the urls as GraphQL variables, never in the query's text). It changes nothing: the Home, once
+// hour, the urls as GraphQL variables, never in the query's text). It changes nothing: the Desk, once
 // woken, marks the item done.
 
 import (
@@ -114,18 +114,18 @@ func prLines(items []TodoItem, states map[string]string) []string {
 	return lines
 }
 
-// todoPRLines is todo-prs' answer for home (one of homes, config.json's) from its list (its Home's todos.json);
+// todoPRLines is todo-prs' answer for desk (one of desks, config.json's) from its list (its Desk's todos.json);
 // ask is gh's lookup (tests: a stand-in), not called when the list has no PR.
-func todoPRLines(home string, homes []OrchestratorDef, ask func(context.Context, []string) (map[string]string, error)) ([]string, error) {
-	at := slices.IndexFunc(homes, func(d OrchestratorDef) bool { return d.Name == home })
+func todoPRLines(desk string, desks []OrchestratorDef, ask func(context.Context, []string) (map[string]string, error)) ([]string, error) {
+	at := slices.IndexFunc(desks, func(d OrchestratorDef) bool { return d.Name == desk })
 	if at < 0 {
-		return nil, fmt.Errorf("no Home named %s (no desk.json in its desks/ dir)", home)
+		return nil, fmt.Errorf("no Desk named %s (no desk.json in its desks/ dir)", desk)
 	}
-	todos := newTodoStore(map[string]string{home: homes[at].stateFile("todos.json")})
-	if err := todos.broken[home]; err != nil {
+	todos := newTodoStore(map[string]string{desk: desks[at].stateFile("todos.json")})
+	if err := todos.broken[desk]; err != nil {
 		return nil, err
 	}
-	items := todos.Items(home)
+	items := todos.Items(desk)
 	var urls []string
 	for _, it := range items {
 		if it.URL != nil {
@@ -148,7 +148,7 @@ func todoPRLines(home string, homes []OrchestratorDef, ask func(context.Context,
 
 func (c cli) todoPRs() int {
 	if c.arg(0) == "" || c.arg(1) != "" {
-		fmt.Fprintln(os.Stderr, "usage: yoicks todo-prs <home>")
+		fmt.Fprintln(os.Stderr, "usage: yoicks todo-prs <desk>")
 		return 2
 	}
 	lines, err := todoPRLines(c.arg(0), configFrom(readConfig()).Orchestrators, ghPRStates) // by hand too: herdr's config dir

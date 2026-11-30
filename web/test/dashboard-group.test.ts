@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import { byUrgency, dashboardCards, homeGroups, homeSummary, markSeen, modelLabel, orchestratorStatus, shownStatus } from '../src/dashboard-group.ts';
+import { byUrgency, dashboardCards, deskGroups, deskSummary, markSeen, modelLabel, orchestratorStatus, shownStatus } from '../src/dashboard-group.ts';
 import type { AgentStatus, OrchestratorView, PaneNode, WorkspaceNode, WorktreeInfo } from '../src/types.ts';
 
 function agentPane(id: string, sinceUnixMs: number, status: AgentStatus = 'idle', completionSeq: number | null = null, stateChangeSeq: number | null = null): PaneNode {
@@ -60,21 +60,21 @@ describe('dashboardCards', () => {
   });
 });
 
-describe('homeSummary', () => {
-  it("lists blocked agents (newest first) and counts the rest, of the Home's agents only", () => {
+describe('deskSummary', () => {
+  it("lists blocked agents (newest first) and counts the rest, of the Desk's agents only", () => {
     const ws = [wsNode('A', [
       agentPane('other', 1, 'working'),
       agentPane('b1', 100, 'blocked'), agentPane('b2', 300, 'blocked'),
       agentPane('w1', 1, 'working'), agentPane('d1', 1, 'done'), agentPane('i1', 1, 'idle'), agentPane('u1', 1, 'unknown'),
     ])];
-    const s = homeSummary(dashboardCards(ws, ['b1', 'b2', 'w1', 'd1', 'i1', 'u1']));
+    const s = deskSummary(dashboardCards(ws, ['b1', 'b2', 'w1', 'd1', 'i1', 'u1']));
     assert.deepEqual(s.blocked.map((c) => c.pane.paneId), ['b2', 'b1']);
     assert.deepEqual([s.working, s.done, s.idle], [1, 1, 2]);
   });
 
   it('counts a done agent the phone has opened as idle', () => {
     const ws = [wsNode('A', [agentPane('d1', 10, 'done', 5), agentPane('d2', 10, 'done', 6)])];
-    const s = homeSummary(dashboardCards(ws), markSeen({}, ws, 'd1'));
+    const s = deskSummary(dashboardCards(ws), markSeen({}, ws, 'd1'));
     assert.deepEqual([s.done, s.idle], [1, 1]);
   });
 });
@@ -117,26 +117,26 @@ describe('phone-seen done', () => {
   });
 });
 
-describe('homeGroups', () => {
+describe('deskGroups', () => {
   const ws = [wsNode('A', [agentPane('a1', 100), agentPane('a2', 300)]), wsNode('B', [agentPane('b1', 200), agentPane('b2', 50)])];
   const orch = (name: string, agents: string[], paneId: string | null = null): OrchestratorView => ({ name, label: '', paneId, agents, todos: [],
     headless: { status: 'stopped', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } });
-  const ids = (groups: ReturnType<typeof homeGroups>): Array<[string | null, string[]]> =>
-    groups.map((g) => [g.home?.name ?? null, g.cards.map((c) => c.pane.paneId)]);
+  const ids = (groups: ReturnType<typeof deskGroups>): Array<[string | null, string[]]> =>
+    groups.map((g) => [g.desk?.name ?? null, g.cards.map((c) => c.pane.paneId)]);
 
   it("puts each orchestrator's account's agents under it, in config order, the list's order within", () => {
-    const groups = homeGroups(dashboardCards(ws), [orch('work', ['b1', 'b2']), orch('personal', ['a1', 'a2'])]);
+    const groups = deskGroups(dashboardCards(ws), [orch('work', ['b1', 'b2']), orch('personal', ['a1', 'a2'])]);
     assert.deepEqual(ids(groups), [['work', ['b1', 'b2']], ['personal', ['a2', 'a1']]]);
   });
 
-  it('ends with Other (home null): the agents no orchestrator lists, left out when there are none', () => {
-    assert.deepEqual(ids(homeGroups(dashboardCards(ws), [orch('personal', ['a1', 'a2'])])), [['personal', ['a2', 'a1']], [null, ['b1', 'b2']]]);
-    assert.deepEqual(ids(homeGroups(dashboardCards(ws), [])), [[null, ['a2', 'b1', 'a1', 'b2']]]);
-    assert.deepEqual(ids(homeGroups([], [orch('personal', [])])), [['personal', []]]);
+  it('ends with Other (desk null): the agents no orchestrator lists, left out when there are none', () => {
+    assert.deepEqual(ids(deskGroups(dashboardCards(ws), [orch('personal', ['a1', 'a2'])])), [['personal', ['a2', 'a1']], [null, ['b1', 'b2']]]);
+    assert.deepEqual(ids(deskGroups(dashboardCards(ws), [])), [[null, ['a2', 'b1', 'a1', 'b2']]]);
+    assert.deepEqual(ids(deskGroups([], [orch('personal', [])])), [['personal', []]]);
   });
 
-  it('lists an agent under every orchestrator of its account, as each Home counts it', () => {
-    assert.deepEqual(ids(homeGroups(dashboardCards(ws), [orch('o1', ['a1', 'b1', 'a2', 'b2']), orch('o2', ['a1', 'b1', 'a2', 'b2'])])),
+  it('lists an agent under every orchestrator of its account, as each Desk counts it', () => {
+    assert.deepEqual(ids(deskGroups(dashboardCards(ws), [orch('o1', ['a1', 'b1', 'a2', 'b2']), orch('o2', ['a1', 'b1', 'a2', 'b2'])])),
       [['o1', ['a2', 'b1', 'a1', 'b2']], ['o2', ['a2', 'b1', 'a1', 'b2']]]);
   });
 });

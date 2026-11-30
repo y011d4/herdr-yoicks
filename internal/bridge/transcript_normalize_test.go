@@ -146,7 +146,7 @@ func TestTranscriptNormalize(t *testing.T) {
 			}
 		})
 
-		// as Claude Code 2.1.322 writes it (a headless Home's ■, a pane's Esc); the web shows it as a dim "interrupted" (INTERRUPTED)
+		// as Claude Code 2.1.322 writes it (a headless Desk's ■, a pane's Esc); the web shows it as a dim "interrupted" (INTERRUPTED)
 		t.Run("keeps the user turn Claude Code writes where a turn was interrupted, its text as it is", func(t *testing.T) {
 			l := `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}`
 			if items := normalizeLine(l); len(items) != 1 || items[0].Kind != "user" || items[0].Text != "[Request interrupted by user]" {
@@ -301,7 +301,7 @@ func TestTranscriptNormalize(t *testing.T) {
 				{"Read", `{"file_path":"/a/b.ts"}`, "/a/b.ts"},
 				{"Grep", `{"pattern":"foo","path":"src"}`, "foo in src"},
 				{"Task", `{"subagent_type":"Explore","description":"find x"}`, "Explore: find x"},
-				// whatever the key order: the Home's notice of it parses `<name>: ` (transcript.ts's conversationItems)
+				// whatever the key order: the Desk's notice of it parses `<name>: ` (transcript.ts's conversationItems)
 				{"mcp__yoicks__agent_prompt", `{"text":"\n  Also add a test\nand more","name":"w-a"}`, "w-a: Also add a test"},
 			} {
 				if got := summarizeToolInput(c.name, mustParse(t, c.input)); got != c.want {

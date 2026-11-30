@@ -12,7 +12,7 @@
 *Yoicks! And away.*
 
 A [herdr](https://herdr.dev) plugin for running many coding agents at once through one of them. You hand the work
-to an **orchestrator**, a Claude Code agent you talk to on its **Home**. It starts a worker for each task (in a git
+to an **orchestrator**, a Claude Code agent you talk to on its **Desk**. It starts a worker for each task (in a git
 worktree of its own when several change one repository), follows them, and comes back to you only when one is done
 or needs you. It also keeps a to-do list of what only you can do and, with a schedule
 that watches it, goes on after a PR is merged. A small local bridge serves all of it to your phone or a PC's browser: no account, no cloud.
@@ -20,8 +20,8 @@ that watches it, goes on after a PR is merged. A small local bridge serves all o
 **Documentation: https://yoicks.y011d4.com/docs/en/** (日本語: https://yoicks.y011d4.com/docs/ja/)
 
 <p align="center">
-  <img src="site/static/screens/home-pc.webp" width="800"
-    alt="Yoicks on a PC: the Homes on the left, a Home's chat with its orchestrator in the middle, and on the right what waits on you, the to-do list and the agents">
+  <img src="site/static/screens/desk-pc.webp" width="800"
+    alt="Yoicks on a PC: the Desks on the left, a Desk's chat with its orchestrator in the middle, and on the right what waits on you, the to-do list and the agents">
 </p>
 
 ## Install
@@ -51,12 +51,12 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect  # the QR cod
 | --- | --- |
 | [What is Yoicks](https://yoicks.y011d4.com/docs/en/) | what an orchestrator does, how the parts fit together, the terms |
 | [Install](https://yoicks.y011d4.com/docs/en/guide/install) | requirements and compatibility, updating, rolling back, uninstalling |
-| [Quick start](https://yoicks.y011d4.com/docs/en/guide/start) | the bridge, the app on the PC, a Home's first task |
+| [Quick start](https://yoicks.y011d4.com/docs/en/guide/start) | the bridge, the app on the PC, a Desk's first task |
 | [Exposing the bridge to your phone](https://yoicks.y011d4.com/docs/en/guide/phone) | a reverse proxy, a tunnel or a VPN, and HTTPS; notifications |
-| [The Home](https://yoicks.y011d4.com/docs/en/guide/home) | the orchestrator's chat, its questions, what wakes it, its to-do list |
+| [The Desk](https://yoicks.y011d4.com/docs/en/guide/desk) | the orchestrator's chat, its questions, what wakes it, its to-do list |
 | [Agents and panes](https://yoicks.y011d4.com/docs/en/guide/app) | an agent's menu, the pane view's gestures, closing finished panes |
 | [Orchestrators](https://yoicks.y011d4.com/docs/en/guide/orchestrators) | their directories, rules and Claude accounts |
-| [Schedules](https://yoicks.y011d4.com/docs/en/guide/schedules) | waking a Home at set times, or when a command finds something new; recipes |
+| [Schedules](https://yoicks.y011d4.com/docs/en/guide/schedules) | waking a Desk at set times, or when a command finds something new; recipes |
 | [Configuration](https://yoicks.y011d4.com/docs/en/reference/config) | where each thing is decided; every `config.json` key |
 | [Files and directories](https://yoicks.y011d4.com/docs/en/reference/files) | every file Yoicks reads or writes, and who writes it |
 | [The yoicks commands](https://yoicks.y011d4.com/docs/en/reference/cli) | the plugin's actions and panes; the CLI any agent can drive other agents with |

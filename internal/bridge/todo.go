@@ -1,11 +1,11 @@
 package bridge
 
-// The user's to-do list, one per Home: what only the user can do and nothing else shows (merge a
+// The user's to-do list, one per Desk: what only the user can do and nothing else shows (merge a
 // PR, a login, a step on the PC, a later cleanup). Its orchestrator writes it (the headless child's
 // `todo` tool, mcp.go); the user ticks items off or dismisses them (DELETE /api/orchestrators/:name/todos/:id) and
 // snoozes them (PATCH: a later due). Kept in
 // <state>/todos/<name>.json, apart from the session: Stop, Clear and a bridge restart keep it. A
-// blocked worker and the Home's own question are not items: the web shows those from the State.
+// blocked worker and the Desk's own question are not items: the web shows those from the State.
 
 import (
 	"crypto/rand"
@@ -108,9 +108,9 @@ func newTodo(a todoAdd, now int64, loc *time.Location) (todoEntry, error) {
 	return e, nil
 }
 
-// todoStore holds every Home's list.
+// todoStore holds every Desk's list.
 type todoStore struct {
-	files map[string]string // by orchestrator name: its list's file, state/todos.json in its Home
+	files map[string]string // by orchestrator name: its list's file, state/todos.json in its Desk
 	mu    sync.Mutex
 	lists map[string][]todoEntry // by orchestrator name
 	// the lists whose file is there but couldn't be read: they take no change, which would replace it
@@ -288,7 +288,7 @@ func (s *todoStore) TakeDue(now int64) map[string][]TodoItem {
 // be saved (a full disk, say) would come back otherwise, after a restart.
 func (s *todoStore) save(name string, list []todoEntry) error {
 	b, _ := json.Marshal(list)
-	err := errors.New("no such Home")
+	err := errors.New("no such Desk")
 	if file := s.files[name]; file != "" {
 		err = writeDeskFile(file, b)
 	}

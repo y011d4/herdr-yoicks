@@ -1,9 +1,9 @@
 /**
  * drafts.ts — the composer's unsent text, kept on this phone per target until it is sent, so
- * switching Home, leaving a pane or reloading doesn't lose it. A Home's draft is kept under its
+ * switching Desk, leaving a pane or reloading doesn't lose it. A Desk's draft is kept under its
  * orchestrator's name (it outlives a Clear's new pane), any other under its pane. A State drops the
  * drafts of the panes and orchestrators it no longer has: herdr reuses pane ids. A draft can have a
- * quote too (a Home's Reply on a message, Ask on a to-do item: transcript.ts's quote line), and a Home's
+ * quote too (a Desk's Reply on a message, Ask on a to-do item: transcript.ts's quote line), and a Desk's
  * the repository its next message is about (the composer's picker: transcript.ts's repoLine), kept the
  * same way and sent before its text.
  */
@@ -27,11 +27,11 @@ function save(d: Drafts, name = STORAGE_DRAFTS): void {
   try { localStorage.setItem(name, JSON.stringify(d)); } catch { /* not kept */ }
 }
 
-/** Where a composer's draft is kept: a Home's orchestrator (`home`: its name), else the pane. */
-export const draftKey = (paneId: string, home?: string): string => (home ? `home:${home}` : `pane:${paneId}`);
+/** Where a composer's draft is kept: a Desk's orchestrator (`desk`: its name), else the pane. */
+export const draftKey = (paneId: string, desk?: string): string => (desk ? `home:${desk}` : `pane:${paneId}`);
 
-/** Where a Home's unsaved rules (its Rules sheet's text) are kept. */
-export const rulesDraftKey = (home: string): string => `rules:${home}`;
+/** Where a Desk's unsaved rules (its Rules sheet's text) are kept. */
+export const rulesDraftKey = (desk: string): string => `rules:${desk}`;
 
 export const getDraft = (key: string): string => load()[key] ?? '';
 

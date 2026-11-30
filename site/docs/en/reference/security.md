@@ -9,9 +9,9 @@
   URL like an SSH key. Rotate by deleting `token` in the state dir and restarting.
   Tokens are 32 hex chars (128-bit); tokens created by older versions were 64 and
   stay valid until rotated.
-- The token is the boundary, not what the app's forms allow: whoever has it can already make a Home or a worker
+- The token is the boundary, not what the app's forms allow: whoever has it can already make a Desk or a worker
   run any command, and type into any pane. So the app doesn't refuse what would only matter once the token is out
-  (a launch profile may start any agent with any flags, a Home's `env` may set `PATH` or a proxy); what it keeps is for mistakes:
+  (a launch profile may start any agent with any flags, a Desk's `env` may set `PATH` or a proxy); what it keeps is for mistakes:
   secrets never shown back, a backup of each file it replaces, a save refused when the file changed meanwhile, and a
   restart that won't lock you out.
 
@@ -29,8 +29,8 @@
   then your only line of defense. The token is 128-bit (not brute-forceable), but
   treat the connect URL as a secret: it also rides in the query string, so it can
   land in reverse-proxy access logs. A VPN transport avoids that exposure.
-- No telemetry, no external requests of Yoicks's own (unless you opt into `notify_url`). The Homes' `claude -p`,
-  which the bridge runs, talks to Anthropic as any Claude Code does. A Home's [schedules](../guide/schedules) run the commands you
+- No telemetry, no external requests of Yoicks's own (unless you opt into `notify_url`). The Desks' `claude -p`,
+  which the bridge runs, talks to Anthropic as any Claude Code does. A Desk's [schedules](../guide/schedules) run the commands you
   give them, in the bridge, as you: what those reach is up to them. A [crit review](../guide/app#crit) of a PR fetches
   it with your `gh`; crit's page, in your browser, loads its fonts from Google Fonts.
 
@@ -38,11 +38,11 @@
 
 - The app's Settings shows the configuration without what is a secret in it: an ntfy address is shown as its
   host only, and of an orchestrator's `env` only `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are shown (other variables by
-  name; their values are hidden as they are typed). The token is never sent back to the app. A Home's env may
+  name; their values are hidden as they are typed). The token is never sent back to the app. A Desk's env may
   hold secrets, so it is kept in its own [`env.json`](./config#env-json), in its directory, never in `config.json` or
   its `desk.json`, which can then be shared as they are; its directory is 0700, these files and their backups 0600 (a
   looser one is tightened at the bridge's start and each minute). What the app can write: an orchestrator's `local.md`,
-  through a route that names the orchestrator, never a path; a Home's `desk.json` (label, repositories, schedules) and
+  through a route that names the orchestrator, never a path; a Desk's `desk.json` (label, repositories, schedules) and
   in its `env.json` its env
   (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, and their other variables: a value is set anew or taken out, and never read back),
   `canary`, `public_url` and the launch profiles. Not the address it listens on (a change could leave the phone
@@ -53,14 +53,14 @@
 
 ## Schedules {#schedules}
 
-- A Home's [schedules](../guide/schedules), their check commands included, can be set from the app (and by hand in
+- A Desk's [schedules](../guide/schedules), their check commands included, can be set from the app (and by hand in
   its `desk.json`). Whoever holds the token can already type into any pane and have a worker run anything, so the token
   is the boundary here and a command adds no power. What a schedule changes is that it runs while nobody watches, and
   stays after the token is rotated: so each save shows on the PC (the schedules by id, and which got a new command),
-  the bridge's log names them (never a command, an instruction or an output), and the app lists every Home's
-  schedules (Settings (⚙) → **Homes**, **Schedules**) with what each did last (one turned off: nothing, it forgets). A command is run as written, alone: nothing else of a schedule goes into it. It
-  runs in a process group of its own, killed at 30 seconds and once the command is done; of its output, the Home gets
-  at most 20 lines and 4 KB at a time, each line marked as data, which the Home's rules have it never take as an
+  the bridge's log names them (never a command, an instruction or an output), and the app lists every Desk's
+  schedules (Settings (⚙) → **Desks**, **Schedules**) with what each did last (one turned off: nothing, it forgets). A command is run as written, alone: nothing else of a schedule goes into it. It
+  runs in a process group of its own, killed at 30 seconds and once the command is done; of its output, the Desk gets
+  at most 20 lines and 4 KB at a time, each line marked as data, which the Desk's rules have it never take as an
   instruction, and the schedules wake it at most 6 times an hour on their own (Run now, the user's, isn't held). A
   failing check's exit code and last stderr line go into the State and its alert (the app, ntfy, the PC): what a
   command prints there is the user's to keep free of secrets.

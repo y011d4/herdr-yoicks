@@ -81,7 +81,7 @@ func startBridge(t *testing.T, cfg Config, over override, tweak func(*server)) *
 	if cfg.LaunchProfiles == nil {
 		cfg.LaunchProfiles = parseLaunchProfiles(nil)
 	}
-	for _, d := range cfg.Orchestrators { // as Serve's prepareHomes makes them
+	for _, d := range cfg.Orchestrators { // as Serve's prepareDesks makes them
 		if d.Desk != "" {
 			os.MkdirAll(d.Desk, 0o700)
 		}
@@ -763,7 +763,7 @@ func toStrings(v any) []string {
 	return out
 }
 
-// A stopped orchestrator's Home lists the agents of the account it would run under: once
+// A stopped orchestrator's Desk lists the agents of the account it would run under: once
 // that account is found (in the background), its agents are a list, never null.
 func TestStoppedOrchestratorAgents(t *testing.T) {
 	dir := t.TempDir()

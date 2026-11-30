@@ -33,10 +33,10 @@ func TestCodexHomeFor(t *testing.T) {
 		worktree       bool
 		want, refused  string
 	}{
-		{name: "the Home's own, no direnv: given as env", own: "/c/work", direnv: unread, want: "/c/work"},
-		{name: "the Home's own, direnv sets none: given as env", own: "/c/work", direnv: none, want: "/c/work"},
-		{name: "the Home's own, direnv agrees", own: "/c/work", direnv: set("/c/work/"), want: "/c/work"},
-		{name: "the Home's own, direnv sets another", own: "/c/work", direnv: set("/c/side"), refused: "its direnv CODEX_HOME is /c/side"},
+		{name: "the Desk's own, no direnv: given as env", own: "/c/work", direnv: unread, want: "/c/work"},
+		{name: "the Desk's own, direnv sets none: given as env", own: "/c/work", direnv: none, want: "/c/work"},
+		{name: "the Desk's own, direnv agrees", own: "/c/work", direnv: set("/c/work/"), want: "/c/work"},
+		{name: "the Desk's own, direnv sets another", own: "/c/work", direnv: set("/c/side"), refused: "its direnv CODEX_HOME is /c/side"},
 		{name: "none of its own: the dir's direnv one", direnv: set("/c/work"), want: "/c/work"},
 		{name: "another account with none anywhere", direnv: none, refused: "has no Codex home"},
 		{name: "another account, direnv unreadable", direnv: unread, refused: "has no Codex home"},
@@ -48,9 +48,9 @@ func TestCodexHomeFor(t *testing.T) {
 		{name: "a relative direnv one", direnv: set("codex/work"), refused: "absolute path"},
 
 		{name: "worktree: direnv sets it", direnv: set("/c/work"), worktree: true, want: "/c/work"},
-		{name: "worktree: the Home's own, direnv agrees", own: "/c/work", direnv: set("/c/work"), worktree: true, want: "/c/work"},
-		{name: "worktree: the Home's own, direnv sets none (no env reaches it)", own: "/c/work", direnv: none, worktree: true, refused: "export CODEX_HOME=/c/work"},
-		{name: "worktree: the Home's own, direnv sets another", own: "/c/work", direnv: set("/c/side"), worktree: true, refused: "its direnv CODEX_HOME is /c/side"},
+		{name: "worktree: the Desk's own, direnv agrees", own: "/c/work", direnv: set("/c/work"), worktree: true, want: "/c/work"},
+		{name: "worktree: the Desk's own, direnv sets none (no env reaches it)", own: "/c/work", direnv: none, worktree: true, refused: "export CODEX_HOME=/c/work"},
+		{name: "worktree: the Desk's own, direnv sets another", own: "/c/work", direnv: set("/c/side"), worktree: true, refused: "its direnv CODEX_HOME is /c/side"},
 		{name: "worktree: direnv unreadable", own: "/c/work", direnv: unread, worktree: true, refused: "can't be read"},
 		{name: "worktree: the default account with none anywhere", defaultAccount: true, direnv: none, worktree: true, want: ""},
 		{name: "worktree: the default account, direnv unreadable", defaultAccount: true, direnv: unread, worktree: true, refused: "can't be read"},
@@ -180,7 +180,7 @@ func TestStartOwnAgentCodexHome(t *testing.T) {
 		refused       string // the error has it
 		started       bool   // herdr was asked to start it
 	}{
-		{name: "the Home's Codex home is the worker's env", own: workAccount, ownCodex: codexWork, profile: "codex",
+		{name: "the Desk's Codex home is the worker's env", own: workAccount, ownCodex: codexWork, profile: "codex",
 			agent:   []string{"CLAUDE_CONFIG_DIR=" + work, "CODEX_HOME=" + codexWork},
 			wantEnv: map[string]string{workerMark: "1", "CLAUDE_CONFIG_DIR": work, "CODEX_HOME": codexWork}, started: true},
 		{name: "a profile of the codex kind counts", own: workAccount, ownCodex: codexWork, profile: "codex-auto",
@@ -208,7 +208,7 @@ func TestStartOwnAgentCodexHome(t *testing.T) {
 		{name: "a Claude worker needs none", own: workAccount, profile: "claude",
 			agent:   []string{"CLAUDE_CONFIG_DIR=" + work},
 			wantEnv: map[string]string{workerMark: "1", "CLAUDE_CONFIG_DIR": work}, started: true},
-		{name: "a Claude worker gets the Home's too (for a codex it runs), unchecked", own: workAccount, ownCodex: codexWork, profile: "claude",
+		{name: "a Claude worker gets the Desk's too (for a codex it runs), unchecked", own: workAccount, ownCodex: codexWork, profile: "claude",
 			agent:   []string{"CLAUDE_CONFIG_DIR=" + work, "CODEX_HOME=" + codexSide},
 			wantEnv: map[string]string{workerMark: "1", "CLAUDE_CONFIG_DIR": work, "CODEX_HOME": codexWork}, started: true},
 	} {
@@ -260,7 +260,7 @@ func TestStartOwnAgentCodexHome(t *testing.T) {
 	}
 }
 
-// A Home's CODEX_HOME (its config env) is what its agent_start gives a Codex worker, and
+// A Desk's CODEX_HOME (its config env) is what its agent_start gives a Codex worker, and
 // one that came up on another is stopped.
 func TestHeadlessStartsCodexOnItsHome(t *testing.T) {
 	needsAccounts(t)
@@ -314,7 +314,7 @@ func TestHeadlessStartsCodexOnItsHome(t *testing.T) {
 		t.Fatalf("%q %v, env %v, closed %v", text, isErr, env, closed)
 	}
 	mu.Lock()
-	agentEnv = []string{"HOME=" + b.home} // Codex's default: not this Home's
+	agentEnv = []string{"HOME=" + b.home} // Codex's default: not this Desk's
 	mu.Unlock()
 	text, isErr = start()
 	if _, closed := seen(); !isErr || !strings.Contains(text, "another Codex home") || !closed {

@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// ui/HomePanel.tsx, a PC's Home panel (from 1280px, beside the Home): Needs you (its count), the orchestrator's question,
+// ui/DeskPanel.tsx, a PC's Desk panel (from 1280px, beside the Desk): Needs you (its count), the orchestrator's question,
 // the blocked agents as rows and the to-do list; then the other agents by urgency. An agent's row opens
 // it in herdr on a PC, its ⋮ Open in herdr, Show here, Ask the orchestrator and Stop agent… (Dashboard.tsx's AgentRow). The recorded State: personal (p4,
 // running; its account p1 p3 p4) and work (stopped, its account unknown: every agent); agents p1 (working) p7 (unknown)
@@ -14,7 +14,7 @@ import { setAppState, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import { agentQuote, todoQuote } from '../src/transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../src/types.ts';
-import { HomePanel } from '../src/ui/HomePanel.tsx';
+import { DeskPanel } from '../src/ui/DeskPanel.tsx';
 import { Modals } from '../src/ui/Modals.tsx';
 import { state as recorded } from './contract.gen.ts';
 import { fakeMedia, fire, render } from './render.ts';
@@ -29,7 +29,7 @@ let unmount: (() => Promise<void>) | null = null;
 let c: HTMLElement;
 async function show(name: string, state: AppState): Promise<void> {
   setAppState(state);
-  const r = await render(<HomePanel name={name} />);
+  const r = await render(<DeskPanel name={name} />);
   unmount = r.unmount;
   c = r.container;
 }
@@ -46,7 +46,7 @@ beforeEach(() => {
     if (init.method === 'DELETE') deletes.push(url);
     return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
   });
-  location.hash = '#/home/personal';
+  location.hash = '#/desk/personal';
 });
 afterEach(async () => {
   await unmount?.();
@@ -57,22 +57,22 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-describe('HomePanel', () => {
+describe('DeskPanel', () => {
   it('shows what needs you (its blocked agents as rows, its to-do list), then its other agents by urgency', async () => {
     const s = fresh();
     s.workspaces[0].tabs[0].panes[0].agent!.status = 'blocked'; // p1
     s.orchestrators[0].todos = [item('t1', 'Merge the PR'), item('t2', 'Later on', Date.now() + 3_600_000)];
     await show('personal', s);
-    assert.equal(c.querySelector('aside#home-panel')!.getAttribute('aria-label'), 'Personal: what needs you, and its agents');
+    assert.equal(c.querySelector('aside#desk-panel')!.getAttribute('aria-label'), 'Personal: what needs you, and its agents');
     assert.equal(head('needs'), 'Needs you · 2'); // p1 and t1 (t2 is due later)
     assert.deepEqual(ids('[data-panel="needs"] .agent-row'), ['p1'], 'blocked: a row, not a chip');
-    assert.deepEqual(ids('[data-panel="needs"] .home-todo'), ['t1'], 'the one due later under Later');
+    assert.deepEqual(ids('[data-panel="needs"] .desk-todo'), ['t1'], 'the one due later under Later');
     assert.ok(c.querySelector('[data-panel="needs"] [data-action="todo-later"]'));
     assert.deepEqual(ids('[data-panel="agents"] .agent-row'), ['p3', 'p4'], 'the rest (p1 is above): done, then idle');
     assert.deepEqual([...c.querySelectorAll<HTMLElement>('[data-panel="agents"] > :first-child .status-counts [data-count]')]
       .map((e) => `${e.textContent}${e.classList.contains('opacity-40') ? ' (dimmed)' : ''}`),
     ['0 working (dimmed)', '1 done', '1 idle'], 'its counts after the heading, each, a zero dimmed');
-    assert.ok(!c.querySelector('aside#home-panel a'), 'no link to a list: these are its agents');
+    assert.ok(!c.querySelector('aside#desk-panel a'), 'no link to a list: these are its agents');
   });
 
   it('says so when nothing waits and there are no agents', async () => {
@@ -84,25 +84,25 @@ describe('HomePanel', () => {
     assert.match(c.querySelector('[data-panel="agents"]')!.textContent!, /^Agents0 working0 done0 idleNo agents\.$/);
   });
 
-  it("lists a stopped Home's agents (its account's); its items without Ask", async () => {
+  it("lists a stopped Desk's agents (its account's); its items without Ask", async () => {
     const s = fresh();
     s.orchestrators[1].agents = ['p1', 'p3', 'p6', 'p7'];
     s.orchestrators[1].todos = [item('t3', 'Log in')];
     await show('work', s);
     assert.deepEqual(ids('[data-panel="needs"] .agent-row'), ['p6']);
     assert.deepEqual(ids('[data-panel="agents"] .agent-row'), ['p1', 'p3', 'p7'], 'working, done, then idle (p7 unknown)');
-    await fire(() => c.querySelector<HTMLElement>('.home-todo')!.click());
+    await fire(() => c.querySelector<HTMLElement>('.desk-todo')!.click());
     assert.ok(c.querySelector('[data-action="todo-done"]') && !c.querySelector('[data-action="todo-ask"]'));
   });
 
-  it("Ask quotes an item in its running Home's composer, beside it: the Home stays", async () => {
+  it("Ask quotes an item in its running Desk's composer, beside it: the Desk stays", async () => {
     const s = fresh();
     s.orchestrators[0].todos = [item('t1', 'Merge the PR')];
     await show('personal', s);
-    await fire(() => c.querySelector<HTMLElement>('.home-todo')!.click());
+    await fire(() => c.querySelector<HTMLElement>('.desk-todo')!.click());
     await fire(() => c.querySelector<HTMLElement>('[data-action="todo-ask"]')!.click());
     assert.equal(getQuote(draftKey('', 'personal')), todoQuote(s.orchestrators[0].todos[0]));
-    assert.equal(location.hash, '#/home/personal');
+    assert.equal(location.hash, '#/desk/personal');
   });
 
   it("a click, Enter or Space anywhere on an agent's row opens its menu: Open in herdr first, Show here (its drawer), Ask, Stop; its ⋮ marks it, no button of its own", async () => {
@@ -118,7 +118,7 @@ describe('HomePanel', () => {
     await settle();
     assert.deepEqual(posts, ['/api/panes/p3/focus']);
     assert.deepEqual(getToasts().map((t) => t.title), ['Opened in herdr']);
-    assert.equal(location.hash, '#/home/personal', 'no drawer');
+    assert.equal(location.hash, '#/desk/personal', 'no drawer');
     for (const key of ['Enter', ' ']) {
       await fire(() => row.dispatchEvent(new KeyboardEvent('keydown', { key, bubbles: true })));
       assert.ok(menu(), `${JSON.stringify(key)} opens it`);
@@ -132,13 +132,13 @@ describe('HomePanel', () => {
     assert.equal(posts.length, 1, 'Show here: nothing sent');
   });
 
-  it("its ⋮'s Ask quotes the agent (name, purpose, pane, status) in the running Home's composer; off while its question is open; none on a stopped Home", async () => {
+  it("its ⋮'s Ask quotes the agent (name, purpose, pane, status) in the running Desk's composer; off while its question is open; none on a stopped Desk", async () => {
     const s = fresh();
     await show('personal', s);
     await fire(() => c.querySelector<HTMLElement>('[data-agent-menu="p3"]')!.click());
     await fire(() => c.querySelector<HTMLElement>('[data-agent-more="p3"] [data-action="ask"]')!.click());
     assert.equal(getQuote(draftKey('', 'personal')), agentQuote({ name: 'w-review', purpose: 'レビューの指摘を直す', paneId: 'p3', status: 'done' }));
-    assert.equal(location.hash, '#/home/personal', 'the Home stays');
+    assert.equal(location.hash, '#/desk/personal', 'the Desk stays');
     assert.deepEqual(posts, [], 'nothing sent: the user writes the question');
     await unmount!();
     s.orchestrators[0].headless = { pending: { id: 'q', questions: [] } } as unknown as OrchestratorView['headless'];
@@ -176,7 +176,7 @@ describe('HomePanel', () => {
       await settle();
       assert.deepEqual(deletes, ['/api/panes/p3']);
       assert.deepEqual(getToasts().map((t) => t.title), ['Stopped']);
-      assert.equal(location.hash, '#/home/personal');
+      assert.equal(location.hash, '#/desk/personal');
     } finally {
       await modals.unmount();
     }

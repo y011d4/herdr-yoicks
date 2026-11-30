@@ -174,7 +174,7 @@ describe('pane view: chat', () => {
     assert.equal(localStorage.getItem('herdr_pane_view'), null, 'nothing stored');
   });
 
-  it('suspended (a Home under a drawer) it takes no messages and reads nothing; resumed it goes on as it was', async () => {
+  it('suspended (a Desk under a drawer) it takes no messages and reads nothing; resumed it goes on as it was', async () => {
     vi.useFakeTimers();
     open('p1');
     await answer('/transcript', transcript[0]);
@@ -342,7 +342,7 @@ describe('pane view: the chat’s ↓', () => {
     push({ ...tail, items: transcript[0].items!, cursor: 800 }); // past lines never drawn only
     assert.equal(log.scrollTop, 300);
     assert.deepEqual(calls.jump, ['away'], 'no dot: nothing new on show');
-    push({ ...tail, items: [], cursor: 850 }); // a tail with nothing to show (a Home's, its hidden tools filling it)
+    push({ ...tail, items: [], cursor: 850 }); // a tail with nothing to show (a Desk's, its hidden tools filling it)
     assert.deepEqual(calls.jump, ['away'], 'nor for that');
     push({ ...tail, items: [...transcript[0].items!, { kind: 'assistant', text: 'meanwhile', sidechain: false }], cursor: 900 });
     assert.equal(log.scrollTop, 300);
@@ -472,14 +472,14 @@ describe('pane view: answer panel', () => {
     assert.equal(shown(), null);
   });
 
-  it('closes its drawer once a sent answer has the agent working, not for "Chat about this" nor on a Home', async () => {
+  it('closes its drawer once a sent answer has the agent working, not for "Chat about this" nor on a Desk', async () => {
     await blocked();
-    store.view.paneBackRoute = '#/home/personal';
+    store.view.paneBackRoute = '#/desk/personal';
     location.hash = '#/pane/p6';
     view.answered(shown()!.id, false, Promise.resolve());
     await flush();
     push({ type: 'agent_status', paneId: 'p6', agent: 'claude', from: 'blocked', to: 'working', workspaceLabel: null, tabLabel: null });
-    assert.equal(location.hash, '#/home/personal');
+    assert.equal(location.hash, '#/desk/personal');
 
     location.hash = '#/pane/p6';
     view.answered(shown()!.id, true, Promise.resolve()); // Chat about this
@@ -515,11 +515,11 @@ describe('pane view: answer panel', () => {
   });
 });
 
-describe("pane view: a Home's suggestions", () => {
-  afterEach(() => { store.view.homeMode = false; });
+describe("pane view: a Desk's suggestions", () => {
+  afterEach(() => { store.view.deskMode = false; });
 
   it("tells its latest reply's once they change; after a send (echo) the next reply's are told even when they are the same words", async () => {
-    store.view.homeMode = true;
+    store.view.deskMode = true;
     const told: string[][] = [];
     view = createPaneView(container, 'hl:pilot', { showToggle() {}, modeChanged() {}, activity() {}, prompt() {}, jump() {}, suggest: (l) => told.push(l) });
     const said = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });

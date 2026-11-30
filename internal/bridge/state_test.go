@@ -366,7 +366,7 @@ func TestToClientState(t *testing.T) {
 	})
 }
 
-// A Home lists the agent panes of the Claude account it runs under (clientState): never null.
+// A Desk lists the agent panes of the Claude account it runs under (clientState): never null.
 func TestAgentsOfAccount(t *testing.T) {
 	pane := func(id, cwd, agent string) RawPane {
 		return RawPane{PaneID: id, WorkspaceID: "w0", TabID: "w0:t1", Focused: false, Agent: agent, AgentStatus: "idle", Cwd: cwd}

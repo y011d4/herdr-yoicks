@@ -7,7 +7,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Yoicks</title>
-<meta name="description" content="Hand the work to one orchestrator on its Home: it runs many coding agents in herdr at once and comes back when one is done or needs you. Home の orchestrator に仕事を渡すと、herdr のコーディングエージェントを同時にいくつも動かし、終わったときやあなたが要るときに戻ってきます。">
+<meta name="description" content="Hand the work to one orchestrator on its Desk: it runs many coding agents in herdr at once and comes back when one is done or needs you. Desk の orchestrator に仕事を渡すと、herdr のコーディングエージェントを同時にいくつも動かし、終わったときやあなたが要るときに戻ってきます。">
 <link rel="canonical" href="https://yoicks.y011d4.com/">
 <link rel="icon" type="image/svg+xml" href="docs/favicon.svg">
 <script>
@@ -110,14 +110,14 @@
       <img src="docs/lockup-light.svg" alt="Yoicks" width="209" height="64">
     </picture>
     <h1>
-      <span lang="en">One Home, many agents at work</span>
-      <span lang="ja">1 つの Home から、たくさんのエージェントを同時に</span>
+      <span lang="en">One Desk, many agents at work</span>
+      <span lang="ja">1 つの Desk から、たくさんのエージェントを同時に</span>
     </h1>
     <p class="lead">
-      <span lang="en">Hand the work to an orchestrator, one Claude Code agent you talk to on its Home. It starts a worker
+      <span lang="en">Hand the work to an orchestrator, one Claude Code agent you talk to on its Desk. It starts a worker
         for each task (several changing one repository each get a git worktree of their own), follows them all at once, and comes back to you only when
         something is done or needs you. A herdr plugin; from your phone or a PC's browser.</span>
-      <span lang="ja">仕事は orchestrator に渡します。Home で話しかける 1 つの Claude Code エージェントです。orchestrator はタスクごとにワーカーを起動し (同じリポジトリを並行して変更するものは、それぞれ専用の git worktree で)、同時に進め、終わったときやあなたが要るときだけ戻ってきます。herdr のプラグインで、スマホや PC のブラウザから使えます。</span>
+      <span lang="ja">仕事は orchestrator に渡します。Desk で話しかける 1 つの Claude Code エージェントです。orchestrator はタスクごとにワーカーを起動し (同じリポジトリを並行して変更するものは、それぞれ専用の git worktree で)、同時に進め、終わったときやあなたが要るときだけ戻ってきます。herdr のプラグインで、スマホや PC のブラウザから使えます。</span>
     </p>
     <div class="cta">
       <a class="button primary" lang="en" href="docs/en/">Get started</a>
@@ -129,21 +129,21 @@
   <section class="wrap screens" aria-labelledby="screens">
     <h2 id="screens"><span lang="en">What it looks like</span><span lang="ja">こんな画面です</span></h2>
     <figure class="pc">
-      <a href="screens/home-pc.webp">
-        <img src="screens/home-pc.webp" width="1280" height="800" loading="lazy" decoding="async"
-          alt="Yoicks on a PC: the Homes on the left, a Home's chat with its orchestrator in the middle, and on the right what waits on you, the to-do list and the agents"
-          data-alt-ja="PC の Yoicks: 左に Home の一覧、中央に orchestrator とのチャット、右にあなたを待っているもの、やることリスト、エージェント">
+      <a href="screens/desk-pc.webp">
+        <img src="screens/desk-pc.webp" width="1280" height="800" loading="lazy" decoding="async"
+          alt="Yoicks on a PC: the Desks on the left, a Desk's chat with its orchestrator in the middle, and on the right what waits on you, the to-do list and the agents"
+          data-alt-ja="PC の Yoicks: 左に Desk の一覧、中央に orchestrator とのチャット、右にあなたを待っているもの、やることリスト、エージェント">
       </a>
-      <figcaption><span lang="en">On a PC: the Homes, one Home's chat, and beside it what waits on you, its to-do list and its agents</span><span lang="ja">PC: Home の一覧、Home のチャット、その横にあなたを待っているもの、やることリスト、エージェント</span></figcaption>
+      <figcaption><span lang="en">On a PC: the Desks, one Desk's chat, and beside it what waits on you, its to-do list and its agents</span><span lang="ja">PC: Desk の一覧、Desk のチャット、その横にあなたを待っているもの、やることリスト、エージェント</span></figcaption>
     </figure>
     <div class="phones">
       <figure>
-        <a href="screens/home-phone.webp">
-          <img src="screens/home-phone.webp" width="540" height="1169" loading="lazy" decoding="async"
-            alt="A Home on a phone: Needs you and the agents' counts at the top, the chat with its orchestrator below"
-            data-alt-ja="スマホの Home: 上に Needs you とエージェントの数、その下に orchestrator とのチャット">
+        <a href="screens/desk-phone.webp">
+          <img src="screens/desk-phone.webp" width="540" height="1169" loading="lazy" decoding="async"
+            alt="A Desk on a phone: Needs you and the agents' counts at the top, the chat with its orchestrator below"
+            data-alt-ja="スマホの Desk: 上に Needs you とエージェントの数、その下に orchestrator とのチャット">
         </a>
-        <figcaption><span lang="en">A Home on a phone</span><span lang="ja">スマホの Home</span></figcaption>
+        <figcaption><span lang="en">A Desk on a phone</span><span lang="ja">スマホの Desk</span></figcaption>
       </figure>
       <figure>
         <a href="screens/needs-popover-phone.webp">
@@ -156,10 +156,10 @@
       <figure>
         <a href="screens/agents-popover-phone.webp">
           <img src="screens/agents-popover-phone.webp" width="540" height="534" loading="lazy" decoding="async"
-            alt="A Home's agents, opened from the counts on its status bar: each with its status, what it is for and where it runs"
-            data-alt-ja="Home のステータスバーの数から開いたエージェント: それぞれの状態、目的、動いている場所">
+            alt="A Desk's agents, opened from the counts on its status bar: each with its status, what it is for and where it runs"
+            data-alt-ja="Desk のステータスバーの数から開いたエージェント: それぞれの状態、目的、動いている場所">
         </a>
-        <figcaption><span lang="en">Its agents, from the Home's counts</span><span lang="ja">Home の数から開くエージェント</span></figcaption>
+        <figcaption><span lang="en">Its agents, from the Desk's counts</span><span lang="ja">Desk の数から開くエージェント</span></figcaption>
       </figure>
     </div>
   </section>
@@ -186,24 +186,24 @@
       <div class="card">
         <h3 lang="en">Only what needs you</h3>
         <h3 lang="ja">あなたが要るものだけ</h3>
-        <p lang="en">A Home's Needs you gathers its blocked workers and its own question. It also keeps a to-do list of what only you can do (a PR to merge, a login, a decision) and reminds you of each when it comes due.</p>
-        <p lang="ja">Home の Needs you に、止まっているワーカーと orchestrator 自身の質問が集まります。Home は、PR のマージ、ログイン、判断など、あなたにしかできないことをやることリストに残し、期日が来たら知らせます。</p>
-        <a lang="en" href="docs/en/guide/home">The Home</a>
-        <a lang="ja" href="docs/ja/guide/home">Home</a>
+        <p lang="en">A Desk's Needs you gathers its blocked workers and its own question. It also keeps a to-do list of what only you can do (a PR to merge, a login, a decision) and reminds you of each when it comes due.</p>
+        <p lang="ja">Desk の Needs you に、止まっているワーカーと orchestrator 自身の質問が集まります。Desk は、PR のマージ、ログイン、判断など、あなたにしかできないことをやることリストに残し、期日が来たら知らせます。</p>
+        <a lang="en" href="docs/en/guide/desk">The Desk</a>
+        <a lang="ja" href="docs/ja/guide/desk">Desk</a>
       </div>
       <div class="card">
         <h3 lang="en">From merge to deploy</h3>
         <h3 lang="ja">マージの先まで</h3>
-        <p lang="en">With a schedule watching its to-do list, a Home learns when a PR on it is merged. It then deploys, if its own rules allow it, and removes the worker's worktree.</p>
-        <p lang="ja">やることリストを見張るスケジュールを足すと、Home はそこにある PR のマージに気づきます。自分の rules が許していればデプロイまで進め、ワーカーの worktree を片付けます。</p>
+        <p lang="en">With a schedule watching its to-do list, a Desk learns when a PR on it is merged. It then deploys, if its own rules allow it, and removes the worker's worktree.</p>
+        <p lang="ja">やることリストを見張るスケジュールを足すと、Desk はそこにある PR のマージに気づきます。自分の rules が許していればデプロイまで進め、ワーカーの worktree を片付けます。</p>
         <a lang="en" href="docs/en/guide/schedules#pr-merges">Schedules</a>
         <a lang="ja" href="docs/ja/guide/schedules#pr-merges">スケジュール</a>
       </div>
       <div class="card">
-        <h3 lang="en">One Home per account</h3>
-        <h3 lang="ja">Home はアカウントごと</h3>
-        <p lang="en">An orchestrator sees and drives only the agents of its own Claude account, so a work Home and a personal one stay apart. The app switches between Homes.</p>
-        <p lang="ja">orchestrator が見て動かせるのは、自分の Claude アカウントのエージェントだけです。仕事用と個人用の Home を分けておけて、アプリで切り替えられます。</p>
+        <h3 lang="en">One Desk per account</h3>
+        <h3 lang="ja">Desk はアカウントごと</h3>
+        <p lang="en">An orchestrator sees and drives only the agents of its own Claude account, so a work Desk and a personal one stay apart. The app switches between Desks.</p>
+        <p lang="ja">orchestrator が見て動かせるのは、自分の Claude アカウントのエージェントだけです。仕事用と個人用の Desk を分けておけて、アプリで切り替えられます。</p>
         <a lang="en" href="docs/en/guide/orchestrators#what-it-can-reach">What it can reach</a>
         <a lang="ja" href="docs/ja/guide/orchestrators#what-it-can-reach">何に触れられるか</a>
       </div>

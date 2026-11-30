@@ -1,4 +1,4 @@
-# はじめての Home
+# はじめての Desk
 
 何も動いていない状態から、ワーカーが最初のタスクを終えるまでを、PC だけで進めます。スマホはそのあとです。
 Yoicks を[インストール](./install)してあり、Claude Code に Claude のサブスクリプションでログインしていることが前提です。
@@ -27,15 +27,15 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect
 `server` ペイン、`bridge.log` はトークンを含まない URL を表示します。トークンは state ディレクトリ (`token` ファイル。
 パスはアクションの出力に表示されます) に置かれます。
 
-`default` という名前の Home が、止まった状態で出ます。Home とは何かの 1 行と **Start** があれば OK です。
+`default` という名前の Desk が、止まった状態で出ます。Desk とは何かの 1 行と **Start** があれば OK です。
 
-## 3. Home を起動する {#start-home}
+## 3. Desk を起動する {#start-desk}
 
-**Start** を押します。ブリッジが Home の orchestrator を、既定の Claude アカウントで、ブリッジ自身の `claude -p` として
-起動します。動き出すと、Home は下に入力欄のあるチャットになり、ステータスバーにモデルと使用量が出ます。
+**Start** を押します。ブリッジが Desk の orchestrator を、既定の Claude アカウントで、ブリッジ自身の `claude -p` として
+起動します。動き出すと、Desk は下に入力欄のあるチャットになり、ステータスバーにモデルと使用量が出ます。
 
 **Start** が断られたときは、アプリが理由を出します。多いのは、Claude Code がサブスクリプションでログインしていない
-場合です (`claude auth status` で確かめます)。Home が API キーで動くことはありません。
+場合です (`claude auth status` で確かめます)。Desk が API キーで動くことはありません。
 
 ## 4. タスクを渡す {#first-task}
 
@@ -53,10 +53,10 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect
   開いて、そのペインで答えてください。準備ができると、orchestrator がタスクを送ります。
 - ワーカーが終わると、`[yoicks] <name>: working → done` という薄い行で orchestrator が起き、結果を読んでチャットで
   報告します。
-- orchestrator があなたに選んでほしいときは、入力欄の上に回答パネルが出ます ([質問](./home#questions))。
+- orchestrator があなたに選んでほしいときは、入力欄の上に回答パネルが出ます ([質問](./desk#questions))。
 
 ## 次に {#next}
 
 - [スマホへの公開](./phone): 経路を用意して、同じ接続ペインの QR をスマホで読み取ります。
 - [orchestrator](./orchestrators#rules): その orchestrator 自身の規則。受け持つリポジトリや、答える言語など。
-- [Home](./home): Home でできることの残り。
+- [Desk](./desk): Desk でできることの残り。

@@ -15,7 +15,7 @@ const load = <T>(name: string): T =>
   JSON.parse(readFileSync(decodeURIComponent(new URL(`../../testdata/contract/${name}`, import.meta.url).pathname).replace(/^\/@fs/, ''), 'utf8')) as T;
 
 describe('the Go bridge contract fixtures', () => {
-  it('render as chat items, and the home chat keeps only the dialogue', () => {
+  it('render as chat items, and the desk chat keeps only the dialogue', () => {
     const items = load<TimelineItem[]>('timeline-items.json');
     const log = chatDom(items); // what the chat log draws (ui/ChatLog.tsx)
     const html = log.innerHTML;

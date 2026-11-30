@@ -16,15 +16,15 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
   compact: { state: running|done|failed, from, to, error } | null, rulesStale, queued }` です。
-  `compact` は最後の compact (Home からのもの、入力した `/compact`、上限の近くで Claude Code が自分で行うもの) で、
+  `compact` は最後の compact (Desk からのもの、入力した `/compact`、上限の近くで Claude Code が自分で行うもの) で、
   次のターンが終わるまで残ります。`from` と `to` は前後のコンテキストのウィンドウに対する割合 (%) で、わからない間は `null` です。
   `error` は失敗した理由で、失敗していなければ `""` です。`models` は Claude Code の `/model` の一覧から `default` を除いたものです (`default` のモデルは、ほかのどの項目にも
   無ければ、その id のまま残ります)。このブリッジの子プロセスが返すまでは `[]` です。`model` はここで選んだモデルで、選んでいなければ `""` です。`activeModel` は実際に使われているモデル (Claude Code の id) で、
-  わかるまでは `""` です。何も選んでいなければ、再開したセッションは最後に動いたときのモデルのままです。`rulesStale` は、子プロセスが読んだ後に `local.md` が変わっている間 `true` です (`reload` か次の起動まで)。`queued` は、動いている子プロセスにまだ渡していない、Home を起こす知らせの数です (ワーカーの状態の変化、スケジュール、ユーザーがチェックを付けたやること)。子プロセスが動いていなければ `0` です。知らせは最初のものが来てから 3 秒後にまとめて渡すため、`scripts/redeploy.sh` はこれが 0 の間だけブリッジを止めます。`todos` はその Home にあるユーザーの
+  わかるまでは `""` です。何も選んでいなければ、再開したセッションは最後に動いたときのモデルのままです。`rulesStale` は、子プロセスが読んだ後に `local.md` が変わっている間 `true` です (`reload` か次の起動まで)。`queued` は、動いている子プロセスにまだ渡していない、Desk を起こす知らせの数です (ワーカーの状態の変化、スケジュール、ユーザーがチェックを付けたやること)。子プロセスが動いていなければ `0` です。知らせは最初のものが来てから 3 秒後にまとめて渡すため、`scripts/redeploy.sh` はこれが 0 の間だけブリッジを止めます。`todos` はその Desk にあるユーザーの
   やることリストです (`[{ id, text, agent, url, due, createdAt }]`、古い順、`null` にはなりません。その
   orchestrator が、ユーザーがやることとして書き留めたものです。`agent` はワーカーの herdr での名前、`url` は http(s) のリンク、`due` は ms で、どれも
-  指定が無ければ `null` です)。`schedules` はその Home の[スケジュール](../guide/schedules)の状態です (`[{ id, nextAt, last }]`、`config.json` の順、`null` にはなりません。
-  `nextAt` は次に動く時刻 (ms) で、時刻が来て待っている間 (Home が止まっている、1 時間の上限) は過去の時刻、動かないとき (止めてある、問題がある、
+  指定が無ければ `null` です)。`schedules` はその Desk の[スケジュール](../guide/schedules)の状態です (`[{ id, nextAt, last }]`、`config.json` の順、`null` にはなりません。
+  `nextAt` は次に動く時刻 (ms) で、時刻が来て待っている間 (Desk が止まっている、1 時間の上限) は過去の時刻、動かないとき (止めてある、問題がある、
   送ったメッセージが届く途中) は `null` です。`last` は最後にしたことで `{ at, ok, text }`、失敗なら `ok` が `false`、まだ一度も見ていなければ `null` です。
   スケジュールそのものの中身は `GET /api/config` にあります)。
   ほかに `claudeCheck` (最後の Claude Code の確認。
@@ -34,7 +34,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   各 Claude エージェントのモデルで、Claude Code での id です。transcript の最後の返答から取り、毎分見直すので、`/model` で切り替えると次の返答から反映されます。
   まだ返答の無いエージェントと、herdr がペインにセッションを結びつけない Codex にはありません。アプリはエージェントの種類の代わりに表示します)、`version` (このブリッジのリリース。ソースからのビルドでは `dev`。
   Settings の App version に出ます)、`configStale` (`config.json` のキーのうち、ファイルの値がブリッジの動いている値と違うもの。
-  ブリッジはファイルを起動時に読みます。毎分と、`GET /api/config` のたびに確かめます。無ければ `[]`)、`crit` ([crit](../guide/app#crit) がブリッジの `PATH` にあるか。エージェントと PR の **Review diff**)、`critReviews` (crit のレビュー。動いているもの、続いて受け取れる相手のいなかった終わったもの。`[{ id, paneId, url, home, undelivered }]`、`null` にはなりません。`paneId` はエージェントの、`url` は PR の、`home` はその Home、`undelivered` は受け取られなかったメッセージで、それ以外は `null`) も返します。各エージェントの `completionSeq` は herdr の
+  ブリッジはファイルを起動時に読みます。毎分と、`GET /api/config` のたびに確かめます。無ければ `[]`)、`crit` ([crit](../guide/app#crit) がブリッジの `PATH` にあるか。エージェントと PR の **Review diff**)、`critReviews` (crit のレビュー。動いているもの、続いて受け取れる相手のいなかった終わったもの。`[{ id, paneId, url, desk, undelivered }]`、`null` にはなりません。`paneId` はエージェントの、`url` は PR の、`desk` はその Desk、`undelivered` は受け取られなかったメッセージで、それ以外は `null`) も返します。各エージェントの `completionSeq` は herdr の
   `completion_seq` (その idle/done のステータスがどの完了のものか。取得するまでは `null`)、
   `stateChangeSeq` は herdr の `state_change_seq` (herdr でのステータス変化の順序で、アプリはこの順に並べます。
   取得するまでは `null`)、`herdrName` は herdr でのそのエージェントの名前 (`agent.start` で付けた名前で、
@@ -46,7 +46,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   の遷移、それに orchestrator の新しい警告を伝える `{"type":"orchestrator_alert","name","kind","message"}` を送ります
   (セッションと種類ごとに 1 回。`notify_url` があれば ntfy にも送ります。`name` が `""` で
   `kind` が `"canary"` のものは Claude Code の確認の失敗で、1 回だけです。`kind` が `"todo"` のものは期限が来たやることリストの項目で、各項目
-  1 回ずつ、その本文を `message` に入れ、Home ごとに 1 つの通知にまとめます。`kind` が `"schedule"` のものはスケジュールの確認の失敗で、
+  1 回ずつ、その本文を `message` に入れ、Desk ごとに 1 つの通知にまとめます。`kind` が `"schedule"` のものはスケジュールの確認の失敗で、
   失敗ごとに 1 日 1 回、`message` にそのスケジュールと理由が入ります)。
   orchestrator の working → done と → blocked は、`paneId: "hl:<name>"`
   と、そのラベルを `workspaceLabel` に入れた `agent_status` として届きます。`{"type":"watch_transcript","paneId":…}` は transcript の
@@ -94,7 +94,8 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 
 ## crit のレビュー {#crit}
 
-- `POST /api/crit` `{"paneId": "…"}` または `{"home": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` —
+- `POST /api/crit` `{"paneId": "…"}` または `{"desk": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` (Home が Desk と呼ばれる前のアプリが送る
+  `desk` の代わりの `home` も同じに読みます) —
   [crit での差分レビュー](../guide/app#crit)。crit がブリッジの `PATH` にあるときだけです (無ければ 404 `crit_missing`)。
   エージェントのチェックアウトでの `crit --no-open`、または herdr で開いている PR のリポジトリのチェックアウトでの
   `crit --pr <n>` (無ければ 404 `no_checkout`) を起動します。同じものがすでに動いていれば、それを返します。crit が待ち受けを
@@ -106,9 +107,9 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 - `DELETE /api/crit/<id>` — 動いているレビューを止めます (Stop。終わっていないので何も送りません)。受け取れる相手のいなかった
   終わったレビューなら消します (Dismiss)。どちらでもなければ 404 です。**Finish Review** では、ブリッジがコメントを
   (`crit comments --json` で) 読み、ファイルと行を付けて、レビューを始めたエージェントに送ります (PR なら To-do の項目の
-  ワーカー、いなければ動いている Home)。GitHub には送りません
+  ワーカー、いなければ動いている Desk)。GitHub には送りません
 
-## Home {#homes}
+## Desk {#desks}
 
 - `POST /api/orchestrators/:name/start` — config にある orchestrator をブリッジの子プロセスとして起動し (セッションを再開します)、
   `{"paneId": "hl:<name>", "name"}` を返します (ディレクトリと `env` は config から取ります。リクエストは名前を指定するだけです)。
@@ -154,7 +155,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   待っている間に出力があったときも 409 `busy` で、少し待ってもう一度頼みます。
   止まっているときは 409 `not_running` を返します。
 
-## Home の規則、やることリスト、スケジュール {#home-lists}
+## Desk の規則、やることリスト、スケジュール {#desk-lists}
 
 - `GET /api/orchestrators/:name/rules` — orchestrator の規則 `{ local, rev, editable, builtin }` を返します。`local` はその
   `local.md` (無ければ `""` で、`rev` も `""`)、`rev` は保存のときにその内容を指す名前、`builtin` はその orchestrator が受け取る
@@ -165,11 +166,11 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   空でなく改行で終わっていなければ改行を足し、その結果が 64 KB までです。ファイルがまだ `baseRev` のときだけです
   (置き換える直前に見ます。その確認と置き換えの間にほかのプログラムが書いた変更は見えません)。違えば
   409 `conflict` と今の `local`、`rev` を返し、何も書きません。`local.md` が普通のファイルでなければ 409 `not_editable` です。
-  置き換える前の内容は、その Home のディレクトリの `backups/local.md/` に残します。リクエストが指すのは orchestrator で、パスではありません。
+  置き換える前の内容は、その Desk のディレクトリの `backups/local.md/` に残します。リクエストが指すのは orchestrator で、パスではありません。
   ほかのファイルをこの方法で読んだり書いたりはできません。
-- `DELETE /api/orchestrators/:name/todos/:id` — その Home のやることリストの項目を済みにします。動いている
-  Home は `[yoicks] to-do done by the user: <text> (<agent>, <url>)` で起こされます (3 秒以内の分は
-  1 通にまとめます。止まっている Home には伝えません)。`?dismiss=1` を付けると、済みにせずに外します (Dismiss)。
+- `DELETE /api/orchestrators/:name/todos/:id` — その Desk のやることリストの項目を済みにします。動いている
+  Desk は `[yoicks] to-do done by the user: <text> (<agent>, <url>)` で起こされます (3 秒以内の分は
+  1 通にまとめます。止まっている Desk には伝えません)。`?dismiss=1` を付けると、済みにせずに外します (Dismiss)。
   その行は `[yoicks] to-do dismissed by the user: <text> (<agent>, <url>)` で、orchestrator はそこから次の作業を
   しません (`dismiss` がほかの値なら 400)。その項目が無ければ (すでに済みにした・外した、またはその orchestrator
   が完了にした) 404 になります。
@@ -178,12 +179,12 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   その時刻にもう一度だけ知らせます。orchestrator には伝えません (読むリストに期日が出ます)。その項目が無ければ 404 になります。
 - `POST /api/orchestrators/:name/schedules/:id/run` — スケジュールをいま動かします (アプリの **Run now**)。`config.json` にある形のまま、時刻も 1 時間の上限も待たずに動かし、
   終わってから `{"ok": true, "result": { at, ok, text }}` を返します (したこと: 確認の最初の 1 回、新しいものなし、失敗、メッセージを送る途中)。
-  Home が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、前の回のメッセージが届く途中なら `pending`、
-  前の回がまだ動いていれば (確認の途中なら) `busy`、ファイルが JSON のオブジェクトでなければ `config_unreadable` です。Home かスケジュールが無ければ 404 です。
+  Desk が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、前の回のメッセージが届く途中なら `pending`、
+  前の回がまだ動いていれば (確認の途中なら) `busy`、ファイルが JSON のオブジェクトでなければ `config_unreadable` です。Desk かスケジュールが無ければ 404 です。
 
 ## 設定とブリッジ {#config}
 
-- `GET /api/config` — Settings と Home の設定のために、`config.json` と Home のディレクトリの内容を返します (Home はそれぞれの `desk.json` と [`env.json`](./config#env-json) のとおりで、`desk_order` の順です): `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
+- `GET /api/config` — Settings と Desk の設定のために、`config.json` と Desk のディレクトリの内容を返します (Desk はそれぞれの `desk.json` と [`env.json`](./config#env-json) のとおりで、`desk_order` の順です): `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
   problem, schedules, repos, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`。値はファイルのもので、動いているブリッジのものではありません。
   `restartNeeded` (State の `configStale`) が、両者の違うキーです。`listen` はブリッジがいま待ち受けているアドレスで、
@@ -199,12 +200,12 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   (絶対パス。先頭の `~` は展開し、同じものは 1 つだけ)。`home` はブリッジのホームディレクトリで、アプリはその下のパスを `~/…` と表示します。
 - `PATCH /api/config` `{"baseRev": "<rev>", "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
   [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}, "repos"?: ["<パス>", …]}], "launchProfiles"?: {"<名前>": ["<argv>", …] | null}}`
-  — `config.json` (Home の並び順は `desk_order`) と各 Home のディレクトリに保存し (その `desk.json` と、環境変数は `env.json` に。`desk.json` に残っている環境変数は、`orchestrators` の保存のときに `env.json` へ移ります)、
+  — `config.json` (Desk の並び順は `desk_order`) と各 Desk のディレクトリに保存し (その `desk.json` と、環境変数は `env.json` に。`desk.json` に残っている環境変数は、`orchestrators` の保存のときに `env.json` へ移ります)、
   `{"ok": true, "rev": "<新しい rev>", "restartNeeded": [...]}` を返します。
   省いたキーはそのまま残ります。ほかのキーは設定できません (400)。`host`、`port`、`notify_url` です。
   `publicUrl` は http(s) のアドレスで、ユーザー名、`?`、`#` を含められません (`""` は「なし」)。
-  `orchestrators` はすべての Home を順番に並べたものです。同じ名前の項目は、ファイルにあるほかの内容
-  (フォームの知らないキー、名前を挙げなかった `env`) をそのファイルに残します。新しい名前にはディレクトリを作り、省いた名前は外します。外した Home の[ディレクトリ](./files#home-dirs)は先に `removed/` に移ります (動いている間は 409 `running`。移せなければ何も書きません)。ブリッジの起動後に外した名前は、再起動するまで戻せません (409 `restart_first`)。ディレクトリが既にあって Home のものでない新しい名前も追加できません (409 `exists`)。
+  `orchestrators` はすべての Desk を順番に並べたものです。同じ名前の項目は、ファイルにあるほかの内容
+  (フォームの知らないキー、名前を挙げなかった `env`) をそのファイルに残します。新しい名前にはディレクトリを作り、省いた名前は外します。外した Desk の[ディレクトリ](./files#desk-dirs)は先に `removed/` に移ります (動いている間は 409 `running`。移せなければ何も書きません)。ブリッジの起動後に外した名前は、再起動するまで戻せません (409 `restart_first`)。ディレクトリが既にあって Desk のものでない新しい名前も追加できません (409 `exists`)。
   パスは `""` (未設定) か、`/` か `~/` で始まるものです。
   項目の `env` は、ほかの変数への変更です。値を書けば設定 (置き換え)、`null` なら取り除き、名前を挙げなかった変数はそのままです。
   値は書き込まれるだけで、どの応答にも戻りません。Start が断る変数 (`ANTHROPIC_*`、`CLAUDE_CODE_USE_*`、`AWS_BEARER_TOKEN_BEDROCK`、`HOME`、`XDG_CONFIG_HOME`) と、
@@ -215,12 +216,12 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `null` ならファイルから取り除き (組み込みのものは元に戻ります)、名前を挙げなかったプロファイルはそのままです。
   断るプログラムはありません。argv は 1〜64 個の、それぞれ 1 行の空でない引数で、最初の 1 つは 1 語 (herdr が起動するエージェントの種類。`claude`、`codex`…) です。
   名前は 1 行です (アプリは新しいものに英数字、`.`、`-`、`_` を求めます)。400 `invalid_params` は何が違うかを示します (`orchestrators[1].name: …`)。
-  ファイルがまだ `baseRev` のときだけです (各 Home の `desk.json` と `env.json`、Home が増えたり無くなったりしたことも含みます。違えば 409 `conflict`。設定を読み直してください)。シンボリックリンクのファイルと、
-  JSON のオブジェクトでないファイルは書きません (409 `not_editable`)。`config.json` にまだ `orchestrators` があるときも書きません (ブリッジが起動時に Home のディレクトリへ移します)。置き換える前の内容は状態のディレクトリの `backups/config.json/` と、その Home の `backups/` に残し (モード 0600)、
+  ファイルがまだ `baseRev` のときだけです (各 Desk の `desk.json` と `env.json`、Desk が増えたり無くなったりしたことも含みます。違えば 409 `conflict`。設定を読み直してください)。シンボリックリンクのファイルと、
+  JSON のオブジェクトでないファイルは書きません (409 `not_editable`)。`config.json` にまだ `orchestrators` があるときも書きません (ブリッジが起動時に Desk のディレクトリへ移します)。置き換える前の内容は状態のディレクトリの `backups/config.json/` と、その Desk の `backups/` に残し (モード 0600)、
   ログにはキー (`env` の変数と起動プロファイルは名前も) だけを書き (値は書きません)、変わったキーを herdr が PC に通知します。
-  `"schedules": {"home": "<名前>", "list": [ … ]}` は 1 つの Home のスケジュールの全部を順番に並べたもので、それぞれ `GET` の形から `problem` を除いたものです
+  `"schedules": {"desk": "<名前>", "list": [ … ]}` は 1 つの Desk のスケジュールの全部を順番に並べたもので (crit と同じく、`desk` の代わりの `home` も読みます)、それぞれ `GET` の形から `problem` を除いたものです
   (一覧に無いものはファイルから外します。アプリの知らないキーは残します)。ブリッジが動かせないスケジュールは 400 (`schedules.list[0].at: …`)、
-  ファイルに無い Home は 409 `not_found` です (ファイルに Home が 1 つも無ければ、`default` の項目を作ります)。
+  ファイルに無い Desk は 409 `not_found` です (ファイルに Desk が 1 つも無ければ、`default` の項目を作ります)。
   保存は次の 1 分から効き、再起動は要りません。ログと PC への通知には、スケジュールの id と、コマンドが変わったものがどれかだけが出ます (コマンドと指示の文は出ません)。
 - `POST /api/bridge/restart` — ブリッジは stop のときと同じように終わり (orchestrator は止まり、あとで再開します)、
   同じプロセスで自分をもう一度起動して `config.json` を読みます。応答が先に返ります。`config.json` が JSON のオブジェクトで

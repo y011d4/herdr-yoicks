@@ -85,14 +85,14 @@ describe('Todos', () => {
   let reqs: { method: string; url: string; body?: string; answer: (status: number, body: unknown) => void }[];
   let unmount: () => Promise<void>;
   let container: HTMLElement;
-  const home = (todos: TodoItem[]): OrchestratorView => ({ ...structuredClone(recorded.orchestrators[0]), todos });
+  const desk = (todos: TodoItem[]): OrchestratorView => ({ ...structuredClone(recorded.orchestrators[0]), todos });
   const show = async (o: OrchestratorView, now = NOW): Promise<void> => { ({ container, unmount } = await render(<Todos o={o} now={now} />)); };
   const row = (id: string): HTMLElement => container.querySelector<HTMLElement>(`[data-todo="${id}"]`)!;
   const menu = (): HTMLElement | null => container.querySelector<HTMLElement>('[role="menu"]');
   // its items, each divider between them a "—"
   const items = (): string[] => [...menu()!.querySelectorAll<HTMLElement>('[role="menuitem"], .mantine-Menu-divider')]
     .map((b) => b.getAttribute('role') === 'menuitem' ? b.querySelector('.mantine-Menu-itemLabel')!.textContent! : '—');
-  const rows = (): string[] => [...container.querySelectorAll<HTMLElement>('.home-todo')].map((r) => `${r.dataset.todo}:${r.textContent}`);
+  const rows = (): string[] => [...container.querySelectorAll<HTMLElement>('.desk-todo')].map((r) => `${r.dataset.todo}:${r.textContent}`);
 
   beforeEach(() => {
     reqs = [];
@@ -106,12 +106,12 @@ describe('Todos', () => {
   afterEach(async () => { await unmount(); vi.unstubAllGlobals(); vi.useRealTimers(); });
 
   it('draws nothing without items', async () => {
-    await show(home([]));
-    assert.equal(container.querySelector('.home-todos'), null);
+    await show(desk([]));
+    assert.equal(container.querySelector('.desk-todos'), null);
   });
 
   it('lists what to do now with its worker, its link (a PR by its repository and number) and its due; the rest under Later', async () => {
-    await show(home([
+    await show(desk([
       item('a1b2c3', 'merge PR #119', { agent: 'w-todo', url: 'https://github.com/o/herdr-yoicks/pull/119' }),
       item('d4e5f6', 'delete ~/backup.tgz', { due: at('2026-11-28T09:00:00') }),
       item('0a0b0c', 'run /login in side', { due: at('2026-11-27T09:00:00') }),
@@ -131,21 +131,21 @@ describe('Todos', () => {
   });
 
   it("doesn't link a url that isn't http(s)", async () => {
-    await show(home([item('a1b2c3', 'x', { url: 'javascript:alert(1)' })]));
-    assert.equal(container.querySelector('.home-todo a'), null);
+    await show(desk([item('a1b2c3', 'x', { url: 'javascript:alert(1)' })]));
+    assert.equal(container.querySelector('.desk-todo a'), null);
   });
 
   it("opens the worker's drawer by its herdr name (a phone's: a PC's opens it in herdr), not the item's menu", async () => {
     fakeMedia(WIDE_QUERY, false);
-    await show(home([item('a1b2c3', 'merge it', { agent: 'w-review' })])); // p3's name in the recording
-    location.hash = '#/home/personal';
+    await show(desk([item('a1b2c3', 'merge it', { agent: 'w-review' })])); // p3's name in the recording
+    location.hash = '#/desk/personal';
     await fire(() => container.querySelector<HTMLElement>('[data-agent="w-review"]')!.click());
     assert.equal(location.hash, '#/pane/p3');
     assert.equal(menu(), null);
   });
 
-  it('a tap on an item opens its menu: Mark done and Dismiss, Snooze…, Ask the orchestrator where the Home has a composer (off while its question is open), a divider between each', async () => {
-    const o = home([item('a1b2c3', 'merge it')]);
+  it('a tap on an item opens its menu: Mark done and Dismiss, Snooze…, Ask the orchestrator where the Desk has a composer (off while its question is open), a divider between each', async () => {
+    const o = desk([item('a1b2c3', 'merge it')]);
     await show(o);
     assert.equal(menu(), null);
     await fire(() => row('a1b2c3').click());
@@ -167,7 +167,7 @@ describe('Todos', () => {
   });
 
   it('the keyboard: Enter or Space on an item opens its menu, the arrows move in it, Escape closes it and puts the focus back', async () => {
-    await show(home([item('a1b2c3', 'merge it')]));
+    await show(desk([item('a1b2c3', 'merge it')]));
     const r = row('a1b2c3');
     assert.equal(r.tabIndex, 0);
     for (const key of ['Enter', ' ']) {
@@ -185,7 +185,7 @@ describe('Todos', () => {
   });
 
   it('✓ ticks it off; a gone one is no error, a failure says so', async () => {
-    await show(home([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
+    await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
     const tick = async (id: string): Promise<void> => {
       await fire(() => row(id).click());
       await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-done"]')!.click());
@@ -204,7 +204,7 @@ describe('Todos', () => {
   });
 
   it('✕ dismisses it: the same DELETE with ?dismiss=1, never read as done; a failure says so', async () => {
-    await show(home([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
+    await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
     const dismiss = async (id: string): Promise<void> => {
       await fire(() => row(id).click());
       await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-dismiss"]')!.click());
@@ -222,7 +222,7 @@ describe('Todos', () => {
   it('Snooze… opens its panel under the item: a preset or a day and time of its own puts it off (PATCH {due}); one not ahead, or a failure, says so', async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(at('2026-11-27T12:00:00'));
-    await show(home([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
+    await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
     const panel = (): HTMLElement | null => container.querySelector<HTMLElement>('[data-snooze="a1b2c3"]');
     const open = async (): Promise<void> => {
       await fire(() => row('a1b2c3').click());
@@ -262,7 +262,7 @@ describe('Todos', () => {
   it("at 01:30 Snooze… names each preset's day: tomorrow morning is that same day's 09:00, and it is what is sent", async () => {
     vi.useFakeTimers({ toFake: ['Date'] });
     vi.setSystemTime(at('2026-11-29T01:30:00'));
-    await show(home([item('a1b2c3', 'merge it')]), Date.now());
+    await show(desk([item('a1b2c3', 'merge it')]), Date.now());
     await fire(() => row('a1b2c3').click());
     await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!.click());
     const panel = container.querySelector<HTMLElement>('[data-snooze="a1b2c3"]')!;
@@ -278,7 +278,7 @@ describe('Todos', () => {
   it("Snooze…'s presets follow the clock while its panel stays open; a pick is the time shown, and In 1 hour an hour from the tap where that clock is behind", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(at('2026-11-29T01:30:10'));
-    const o = home([item('a1b2c3', 'merge it')]);
+    const o = desk([item('a1b2c3', 'merge it')]);
     const Live = (): ReactNode => <Todos o={o} now={useMinute()} />;
     ({ container, unmount } = await render(<Live />));
     await fire(() => row('a1b2c3').click());
@@ -311,7 +311,7 @@ describe('Todos', () => {
   it('an item put off waits under Later, by its date at night, and is back as due by itself at its minute, with no State push', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(at('2026-11-29T01:31:10'));
-    const o = home([item('a1b2c3', 'merge it', { due: at('2026-11-29T09:00:00') })]);
+    const o = desk([item('a1b2c3', 'merge it', { due: at('2026-11-29T09:00:00') })]);
     const Live = (): ReactNode => <Todos o={o} now={useMinute()} />;
     ({ container, unmount } = await render(<Live />));
     const until = (t: string): Promise<void> => fire(() => { vi.advanceTimersByTime(at(t) - Date.now()); });
@@ -325,7 +325,7 @@ describe('Todos', () => {
     assert.equal(container.querySelector('[data-action="todo-later"]'), null);
   });
 
-  it('counts what waits at a Home: its blocked agents, its orchestrator waiting itself, its items due now', () => {
+  it('counts what waits at a Desk: its blocked agents, its orchestrator waiting itself, its items due now', () => {
     const s: AppState = structuredClone(recorded);
     s.orchestrators[0].agents!.push('p6'); // blocked
     const o = s.orchestrators[0]; // personal, a TUI one in p4 (idle)

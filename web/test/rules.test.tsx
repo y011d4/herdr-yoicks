@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// A Home's Rules sheet (ui/Rules.tsx): its local.md in the editor, the draft kept on the device, a save naming
+// A Desk's Rules sheet (ui/Rules.tsx): its local.md in the editor, the draft kept on the device, a save naming
 // the rev it edits, the 409 when the file changed meanwhile, the preview and the bundled rules, and Reload.
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
@@ -79,7 +79,7 @@ describe('the text', () => {
 });
 
 describe('the Rules sheet', () => {
-  it('shows nothing until opened; opened, its Home\'s local.md in the editor, Save off until it is edited', async () => {
+  it('shows nothing until opened; opened, its Desk\'s local.md in the editor, Save off until it is edited', async () => {
     assert.equal(container.querySelector('#rules-input'), null);
     await fire(() => openRules('personal'));
     assert.ok(input().disabled && save().disabled, 'until it has loaded');
@@ -121,7 +121,7 @@ describe('the Rules sheet', () => {
     assert.ok(save().disabled);
   });
 
-  it('a draft comes back on the next open, on the rev it began at, and a State with its Home keeps it', async () => {
+  it('a draft comes back on the next open, on the rev it began at, and a State with its Desk keeps it', async () => {
     await open();
     await type('a draft');
     await fire(() => closeRules());
@@ -381,7 +381,7 @@ describe('the Rules sheet', () => {
     assert.equal($('#rules-preview h1').textContent, 'Loaded');
   });
 
-  it('while its child runs on older rules, offers Reload: the sheet closes and the Home reloads', async () => {
+  it('while its child runs on older rules, offers Reload: the sheet closes and the Desk reloads', async () => {
     setAppState(withStale(true));
     const reloaded: string[] = [];
     onRulesReload((name) => { reloaded.push(name); });
@@ -403,7 +403,7 @@ describe('the Rules sheet', () => {
     onRulesReload(() => {});
   });
 
-  it('opened while its Home was stopped, it offers Reload once that Home runs on older rules', async () => {
+  it('opened while its Desk was stopped, it offers Reload once that Desk runs on older rules', async () => {
     const s = withStale(false);
     s.orchestrators[1].paneId = null;
     setAppState(s);
@@ -414,7 +414,7 @@ describe('the Rules sheet', () => {
     assert.ok(!$<HTMLButtonElement>('#rules-reload').disabled);
   });
 
-  it('a stopped Home has no Reload (it reads them at its Start)', async () => {
+  it('a stopped Desk has no Reload (it reads them at its Start)', async () => {
     const s = withStale(true);
     s.orchestrators[1].headless.rulesStale = true; // never, while stopped; nothing shows even so
     setAppState(s);

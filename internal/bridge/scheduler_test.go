@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// schedBridge is a headless Home (h1, on fakeclaude) whose desk.json has the schedules given, and
+// schedBridge is a headless Desk (h1, on fakeclaude) whose desk.json has the schedules given, and
 // whose checks are a stand-in: out (or fail) is their answer; ran, the command lines run.
 type schedBridge struct {
 	*hlBridge
@@ -73,7 +73,7 @@ func (b *schedBridge) result(id string) (string, string) {
 	return "gone", "-"
 }
 
-// heads is the first lines of the schedule wake-ups the Home got so far, once n have come.
+// heads is the first lines of the schedule wake-ups the Desk got so far, once n have come.
 func (b *schedBridge) heads(t *testing.T, n int) []string {
 	t.Helper()
 	var got []string
@@ -100,9 +100,9 @@ func (b *schedBridge) turnTold(t *testing.T) {
 	})
 }
 
-// A check's first look takes what is there as told; then only what is new wakes the Home, once
+// A check's first look takes what is there as told; then only what is new wakes the Desk, once
 // written; nothing new wakes nothing; a schedule without a check sends its instruction at its time.
-func TestSchedulesWakeTheHome(t *testing.T) {
+func TestSchedulesWakeTheDesk(t *testing.T) {
 	b := startSchedules(t, `[
 	  {"id": "digest", "label": "Evening summary", "at": "09:00", "tz": "UTC", "prompt": "Sum up the day."},
 	  {"id": "reviews", "every": 5, "between": ["09:00", "19:00"], "tz": "UTC", "command": "list prs", "wake_on": "new_lines", "prompt": "Review each."}
@@ -124,7 +124,7 @@ func TestSchedulesWakeTheHome(t *testing.T) {
 	b.out += "\nhttps://github.com/o/r/pull/3"
 	t1 := utcAt("2026-11-30 09:00:30")
 	b.lookAt(t1)
-	if text, next := b.result("reviews"); text != "on its way to its Home: 1 new line" || next != "-" {
+	if text, next := b.result("reviews"); text != "on its way to its Desk: 1 new line" || next != "-" {
 		t.Fatalf("queued: %q %s", text, next)
 	}
 	heads := b.heads(t, 2) // in one message, in either order: the two ran side by side
@@ -138,7 +138,7 @@ func TestSchedulesWakeTheHome(t *testing.T) {
 	if ins := b.wakesWith(t, "[yoicks] the user's instruction for it: "); len(ins) != 2 || !slices.Contains(ins, "[yoicks] the user's instruction for it: Review each.") {
 		t.Errorf("%q", ins)
 	}
-	waitUntil(t, 5*time.Second, "the run marked told", func() bool { text, _ := b.result("reviews"); return text == "woke its Home: 1 new line" })
+	waitUntil(t, 5*time.Second, "the run marked told", func() bool { text, _ := b.result("reviews"); return text == "woke its Desk: 1 new line" })
 	if _, next := b.result("digest"); next != "12-01 09:00" {
 		t.Errorf("digest next %s", next)
 	}
@@ -193,20 +193,20 @@ func TestSchedulesWakeTheHome(t *testing.T) {
 	}
 }
 
-// A Home that isn't running is never started: an `at` waits for its start (12 h at most), an
+// A Desk that isn't running is never started: an `at` waits for its start (12 h at most), an
 // `every` goes on to its next time; a wake-up a Stop or Clear dropped is sent again.
-func TestSchedulesAndAStoppedHome(t *testing.T) {
+func TestSchedulesAndAStoppedDesk(t *testing.T) {
 	b := startSchedules(t, `[
 	  {"id": "digest", "at": "09:00", "tz": "UTC", "prompt": "Sum up."},
 	  {"id": "ping", "every": 60, "tz": "UTC", "command": "status", "prompt": "Look."}
 	]`)
 	b.out = "fine"
-	b.look("2026-11-30 08:30:00") // ping's baseline, the Home stopped
+	b.look("2026-11-30 08:30:00") // ping's baseline, the Desk stopped
 	b.look("2026-11-30 09:00:30")
-	if text, next := b.result("digest"); text != "waits for its Home to start (until Nov 30 21:00)" || next != "11-30 09:00" {
+	if text, next := b.result("digest"); text != "waits for its Desk to start (until Nov 30 21:00)" || next != "11-30 09:00" {
 		t.Errorf("digest: %q %s", text, next)
 	}
-	if text, next := b.result("ping"); text != "skipped: its Home isn't running" || next != "11-30 10:00" || len(b.ran) != 1 {
+	if text, next := b.result("ping"); text != "skipped: its Desk isn't running" || next != "11-30 10:00" || len(b.ran) != 1 {
 		t.Errorf("ping: %q %s %d", text, next, len(b.ran))
 	}
 	h := b.srv.headless["h1"]
@@ -214,7 +214,7 @@ func TestSchedulesAndAStoppedHome(t *testing.T) {
 	queued := len(h.wakes)
 	h.mu.Unlock()
 	if queued != 0 {
-		t.Errorf("a stopped Home got %d wake-up(s)", queued)
+		t.Errorf("a stopped Desk got %d wake-up(s)", queued)
 	}
 
 	// started at 10:30: the digest comes once, late; ping's output changed while it was stopped
@@ -226,7 +226,7 @@ func TestSchedulesAndAStoppedHome(t *testing.T) {
 		`[yoicks] schedule "ping" at 2026-11-30 10:30 UTC: its check gave a new output (1 line)`}) {
 		t.Fatalf("%q", heads)
 	}
-	waitUntil(t, 5*time.Second, "the digest marked", func() bool { text, _ := b.result("digest"); return text == "woke its Home: its instruction" })
+	waitUntil(t, 5*time.Second, "the digest marked", func() bool { text, _ := b.result("digest"); return text == "woke its Desk: its instruction" })
 
 	// queued, then cleared before it was written: sent again, to the new session
 	b.look("2026-12-01 09:00:20")
@@ -245,7 +245,7 @@ func TestSchedulesAndAStoppedHome(t *testing.T) {
 		t.Fatalf("stop: %d %s", status, body)
 	}
 	b.look("2026-12-02 21:00:40")
-	if text, next := b.result("digest"); text != "missed its Dec 2 09:00: the bridge or its Home wasn't running" || next != "12-03 09:00" {
+	if text, next := b.result("digest"); text != "missed its Dec 2 09:00: the bridge or its Desk wasn't running" || next != "12-03 09:00" {
 		t.Errorf("%q %s", text, next)
 	}
 }
@@ -266,7 +266,7 @@ func TestScheduleHourlyLimit(t *testing.T) {
 			return strings.HasPrefix(text, "woke") || strings.HasPrefix(text, "held")
 		})
 	}
-	if text, _ := b.result("tick"); text != "held: its Home's schedules woke it 6 times in the last hour" {
+	if text, _ := b.result("tick"); text != "held: its Desk's schedules woke it 6 times in the last hour" {
 		t.Errorf("%q", text)
 	}
 	if got := len(b.heads(t, scheduleWakesPerHour)); got != scheduleWakesPerHour {
@@ -279,7 +279,7 @@ func TestScheduleHourlyLimit(t *testing.T) {
 	}
 }
 
-// Run now, from the app: the schedule as config.json has it, at once, only while its Home runs.
+// Run now, from the app: the schedule as config.json has it, at once, only while its Desk runs.
 func TestScheduleRunNow(t *testing.T) {
 	b := startSchedules(t, `[
 	  {"id": "digest", "at": "09:00", "prompt": "Sum up."},
@@ -305,7 +305,7 @@ func TestScheduleRunNow(t *testing.T) {
 	if status, body, _ := b.do(t, "POST", "/api/orchestrators/nope/schedules/digest/run", b.token, nil); status != 404 {
 		t.Errorf("%d %s", status, body)
 	}
-	if status, body := run("digest"); status != 200 || body != `{"ok":true,"result":{"at":`+body[len(`{"ok":true,"result":{"at":`):strings.Index(body, `,"ok"`)]+`,"ok":true,"text":"on its way to its Home: its instruction"}}` {
+	if status, body := run("digest"); status != 200 || body != `{"ok":true,"result":{"at":`+body[len(`{"ok":true,"result":{"at":`):strings.Index(body, `,"ok"`)]+`,"ok":true,"text":"on its way to its Desk: its instruction"}}` {
 		t.Errorf("%d %s", status, body)
 	}
 	if status, body := run("digest"); status != 409 || !strings.Contains(body, `"pending"`) {
@@ -320,7 +320,7 @@ func TestScheduleRunNow(t *testing.T) {
 		t.Errorf("%s", body)
 	}
 	b.out = "a\nb"
-	if _, body := run("reviews"); !strings.Contains(body, "on its way to its Home: 1 new line") {
+	if _, body := run("reviews"); !strings.Contains(body, "on its way to its Desk: 1 new line") {
 		t.Errorf("%s", body)
 	}
 	if status, body, _ := b.do(t, "GET", "/api/orchestrators/h1/schedules/digest/run", b.token, nil); status != 404 {
@@ -466,7 +466,7 @@ func TestScheduleOffUnreadableAndAlerts(t *testing.T) {
 	b.setSchedules(t, on)
 	b.out = "a\nb\nc"
 	b.look("2026-11-30 09:05:30")
-	if text, _ := b.result("list"); text != "on its way to its Home: 1 new line" {
+	if text, _ := b.result("list"); text != "on its way to its Desk: 1 new line" {
 		t.Errorf("after the file came back: %q (the records kept: no new baseline)", text)
 	}
 
@@ -491,8 +491,8 @@ func TestScheduleOffUnreadableAndAlerts(t *testing.T) {
 	}
 }
 
-// PATCH /api/config's schedules: one Home's, all of them, by id (what the app doesn't know of one
-// stays); never all of them by leaving the list out; a Home not in the file has none.
+// PATCH /api/config's schedules: one Desk's, all of them, by id (what the app doesn't know of one
+// stays); never all of them by leaving the list out; a Desk not in the file has none.
 func TestSchedulesPatch(t *testing.T) {
 	b, _ := configBridge(t, `{
   "orchestrators": [
@@ -506,11 +506,11 @@ func TestSchedulesPatch(t *testing.T) {
 	rev := func() string { v, _ := b.configOf(t); return v.Rev }
 	patch := func(body string) (int, string) { return b.patchConfig(t, strings.Replace(body, "REV", rev(), 1)) }
 	for body, want := range map[string]string{
-		`{"baseRev": "REV", "schedules": {"home": "personal"}}`:                                                                      "schedules.list",
-		`{"baseRev": "REV", "schedules": {"home": "personal", "list": null}}`:                                                        "schedules.list",
-		`{"baseRev": "REV", "schedules": {"home": "personal", "list": [{"id": "x"}]}}`:                                               "schedules.list[0].at",
-		`{"baseRev": "REV", "schedules": {"home": "personal", "list": [{"id": "x", "at": "09:00", "prompt": "x", "argv": ["sh"]}]}}`: "baseRev",
-		`{"baseRev": "REV", "schedules": {"home": "nope", "list": []}}`:                                                              "isn't a Home",
+		`{"baseRev": "REV", "schedules": {"desk": "personal"}}`:                                                                      "schedules.list",
+		`{"baseRev": "REV", "schedules": {"desk": "personal", "list": null}}`:                                                        "schedules.list",
+		`{"baseRev": "REV", "schedules": {"desk": "personal", "list": [{"id": "x"}]}}`:                                               "schedules.list[0].at",
+		`{"baseRev": "REV", "schedules": {"desk": "personal", "list": [{"id": "x", "at": "09:00", "prompt": "x", "argv": ["sh"]}]}}`: "baseRev",
+		`{"baseRev": "REV", "schedules": {"desk": "nope", "list": []}}`:                                                              "isn't a Desk",
 	} {
 		if status, out := patch(body); status/100 != 4 || !strings.Contains(out, want) {
 			t.Errorf("%s: %d %s", body, status, out)
@@ -519,7 +519,7 @@ func TestSchedulesPatch(t *testing.T) {
 	if got := b.deskFile(t, "personal", "desk.json"); !strings.Contains(got, `"old"`) {
 		t.Fatalf("a refused save wrote: %s", got)
 	}
-	status, out := patch(`{"baseRev": "REV", "schedules": {"home": "personal", "list": [
+	status, out := patch(`{"baseRev": "REV", "schedules": {"desk": "personal", "list": [
 	  {"id": "digest", "label": "", "enabled": false, "at": "18:30", "every": 0, "days": ["mon"], "between": null, "tz": "", "command": "", "wakeOn": "", "prompt": "Sum up."},
 	  {"id": "reviews", "label": "Reviews", "enabled": true, "at": "", "every": 5, "days": [], "between": ["09:00", "19:00"], "tz": "UTC",
 	   "command": "  gh search prs  ", "wakeOn": "new_lines", "prompt": "Review."}]}}`)
@@ -570,7 +570,7 @@ func TestSchedulesPatch(t *testing.T) {
 	if s := v.Orchestrators[0].Schedules; len(s) != 2 || s[1].Command != "gh search prs" || s[1].WakeOn != "new_lines" || s[0].Enabled {
 		t.Errorf("%+v", s)
 	}
-	// none: the list empty
+	// none: the list empty (named `home`, as an app from before Homes were Desks sends it)
 	if status, out := patch(`{"baseRev": "REV", "schedules": {"home": "personal", "list": []}}`); status != 200 {
 		t.Fatalf("%d %s", status, out)
 	}
@@ -579,7 +579,7 @@ func TestSchedulesPatch(t *testing.T) {
 	}
 }
 
-// The app sends a Home's whole list with each save (a switch too): ten schedules at every limit fit in one PATCH.
+// The app sends a Desk's whole list with each save (a switch too): ten schedules at every limit fit in one PATCH.
 func TestSchedulesPatchLargestList(t *testing.T) {
 	b, _ := configBridge(t, `{"orchestrators": [{"name": "personal"}]}`)
 	v, _ := b.configOf(t)
@@ -589,7 +589,7 @@ func TestSchedulesPatchLargestList(t *testing.T) {
 			Days: []string{"mon", "tue"}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo", WakeOn: "new_lines",
 			Command: strings.Repeat(`"`, maxScheduleCommand), Prompt: strings.Repeat("😀", maxSchedulePrompt)}
 	}
-	body, _ := json.Marshal(map[string]any{"baseRev": v.Rev, "schedules": SchedulesEdit{Home: "personal", List: list}})
+	body, _ := json.Marshal(map[string]any{"baseRev": v.Rev, "schedules": SchedulesEdit{Desk: "personal", List: list}})
 	if len(body) <= bodyLimit {
 		t.Fatalf("only %d bytes", len(body))
 	}
@@ -598,11 +598,11 @@ func TestSchedulesPatchLargestList(t *testing.T) {
 	}
 }
 
-// With no Home in config.json, the bridge's default one (a Desk the start made) gets them in its desk.json, and no restart is asked for.
-func TestSchedulesPatchDefaultHome(t *testing.T) {
+// With no Desk in config.json, the bridge's default one (a Desk the start made) gets them in its desk.json, and no restart is asked for.
+func TestSchedulesPatchDefaultDesk(t *testing.T) {
 	b, _ := configBridge(t, `{"canary": false}`)
 	v, _ := b.configOf(t)
-	status, out := b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "schedules": {"home": "default", "list": [
+	status, out := b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "schedules": {"desk": "default", "list": [
 	  {"id": "digest", "label": "", "enabled": true, "at": "18:00", "every": 0, "days": [], "between": null, "tz": "", "command": "", "wakeOn": "", "prompt": "Sum up."}]}}`)
 	if status != 200 || !strings.Contains(out, `"restartNeeded":[]`) {
 		t.Fatalf("%d %s", status, out)

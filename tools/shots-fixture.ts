@@ -40,7 +40,7 @@ export const state: AppState = {
     { workspaceId: 'w2', label: 'herdr-yoicks-wt-image', cwd: `${repo}-wt-image`, worktree: wt(`${repo}-wt-image`, 'feat/image-paste', true), tabs: [
       { tabId: 't4', label: 'image', panes: [pane('p5', `${repo}-wt-image`, agent('claude', 'idle', { stateChangeSeq: 11, sinceUnixMs: T0 - 2 * 3_600_000 }))] },
     ] },
-    // an agent no Home's account lists (a PC's rail: Other)
+    // an agent no Desk's account lists (a PC's rail: Other)
     { workspaceId: 'w4', label: 'scratch', cwd: '/home/u/scratch', worktree: null, tabs: [
       { tabId: 't6', label: 'notes', panes: [pane('p6', '/home/u/scratch', agent('codex', 'idle', { stateChangeSeq: 9, sinceUnixMs: T0 - 3 * 3_600_000 }))] },
     ] },
@@ -52,7 +52,7 @@ export const state: AppState = {
       todo('d4e5f6', 'Rotate the ntfy token on the PC', { due: at(0, 8) }),
       todo('0a0b0c', 'Delete ~/backup.tgz', { due: at(1, 9) }),
     ], schedules: [
-      { id: 'summary', nextAt: at(0, 18), last: { at: at(-1, 18), ok: true, text: 'woke its Home: its instruction' } },
+      { id: 'summary', nextAt: at(0, 18), last: { at: at(-1, 18), ok: true, text: 'woke its Desk: its instruction' } },
       { id: 'reviews', nextAt: T0 + 60_000, last: { at: T0 - 60_000, ok: false, text: 'its check failed: it exited with 1: gh: not logged in' } },
       { id: 'backup', nextAt: null, last: null },
     ] },
@@ -73,7 +73,7 @@ export const state: AppState = {
   ],
   claudeCheck: { at: T0 - 3_600_000, version: '2.1.322', ok: true, failed: [] },
   // the workers' (p3, an agent the user runs, has none: its name shows)
-  purposes: { p1: 'Review PR #119 before it merges', p2: 'Find why the sidebar test flakes on CI and fix it for good', p5: 'Paste images into the Home chat' },
+  purposes: { p1: 'Review PR #119 before it merges', p2: 'Find why the sidebar test flakes on CI and fix it for good', p5: 'Paste images into the Desk chat' },
   // the Claude agents' (codex never has one: its kind shows)
   models: { p1: 'claude-opus-5-5', p2: 'claude-sonnet-5-5', p5: 'claude-fable-5-2' },
   version: '0.1.0',
@@ -93,10 +93,10 @@ const schedules = [
   sched({ id: 'backup', label: 'Backup check', enabled: false, every: 60, command: 'ls ~/backups | tail -n 1', prompt: 'Tell me when no backup came today.' }),
 ];
 
-/** The bridge's built-in template (schedule.go's scheduleTemplates), as it fills it for a Home. */
-const prMerges = (home: string): ScheduleTemplate[] => [{ key: 'pr-merges', label: 'PR merges',
-  about: 'Wakes this Home when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)',
-  fields: { id: 'pr-merges', label: 'PR merges', enabled: true, at: '', every: 1, days: [], between: null, tz: '', command: `"$YOICKS_BIN" todo-prs ${home}`,
+/** The bridge's built-in template (schedule.go's scheduleTemplates), as it fills it for a Desk. */
+const prMerges = (desk: string): ScheduleTemplate[] => [{ key: 'pr-merges', label: 'PR merges',
+  about: 'Wakes this Desk when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)',
+  fields: { id: 'pr-merges', label: 'PR merges', enabled: true, at: '', every: 1, days: [], between: null, tz: '', command: `"$YOICKS_BIN" todo-prs ${desk}`,
     wakeOn: 'new_lines', prompt: 'Each line is a PR on your to-do list that is no longer open, with its to-do item\'s id and its worker. MERGED: '
       + 'mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or '
       + 'a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else '
@@ -119,9 +119,9 @@ export const config: ConfigResponse = {
   home: '/home/u',
 };
 
-/** A Home's rules (GET /api/orchestrators/:name/rules): its own local.md and the bundled ones, the same for every Home. */
+/** A Desk's rules (GET /api/orchestrators/:name/rules): its own local.md and the bundled ones, the same for every Desk. */
 export const rules: RulesResponse = {
-  local: '# This Home\n\n- Answer in English, briefly.\n- Take on `herdr-yoicks` and `notes`; anything else, ask first.\n- For quick lookups use the profile `claude-sonnet`.\n\n' +
+  local: '# This Desk\n\n- Answer in English, briefly.\n- Take on `herdr-yoicks` and `notes`; anything else, ask first.\n- For quick lookups use the profile `claude-sonnet`.\n\n' +
     '## Deploys\n\nAfter a merge in `herdr-yoicks`, have the worker run `sh scripts/redeploy.sh main` once CI is green.\n',
   rev: '9f86d081884c7d65',
   editable: true,
@@ -137,12 +137,12 @@ const tool = (id: string, name: string, summary: string, rest: { todos?: Extract
   ({ kind: 'tool_use', id, name, summary, todos: rest.todos ?? null, ask: rest.ask ?? null, sidechain: false, ts: T0 });
 const result = (forId: string, text: string, isError = false, truncated = false): Item =>
   ({ kind: 'tool_result', forId, text, truncated, isError, sidechain: false, ts: T0 });
-/** `it`, sent `min` minutes before T0 (a Home shows its time) */
+/** `it`, sent `min` minutes before T0 (a Desk shows its time) */
 const ago = (min: number, it: Item): Item => ({ ...it, ts: T0 - min * 60_000 });
 
 const PRS_OPEN = 'Started **flaky-test**. Two PRs are open:\n- #108 the token screen\n- #109 the toasts\n\nBoth have green CI.';
 const TYPO = 'Merge #19 first.';
-/** What a Home's ■ gives back (POST …/interrupt's `restore`): the message just sent, for its composer again. */
+/** What a Desk's ■ gives back (POST …/interrupt's `restore`): the message just sent, for its composer again. */
 export const restore: InterruptResponse['restore'] = { text: TYPO };
 /** By pane id; a pane without one has no transcript (its terminal shows). */
 export const transcripts: Record<string, Item[]> = {
@@ -223,14 +223,14 @@ export interface Scene { name: string; hash: string; ready: string }
 /** The few full screens, each kind once: how the components sit together. Named screen-*, so no component's name is one of theirs. The components themselves are web/src/shots.tsx's,
  *  each alone, so a change to the layout changes these only. */
 export const scenes: Scene[] = [
-  // a running Home: its topbar, status bar, chat and composer; a PC's rail and panel beside it
-  { name: 'screen-home', hash: '#/home/personal', ready: items('') },
-  // a Home with its question open, between its chat and its (locked) composer
-  { name: 'screen-question', hash: '#/home/work', ready: `${items('')} && !!document.querySelector('.ask-opt')` },
-  { name: 'screen-stopped', hash: '#/home/side', ready: "!!document.querySelector('#screen-home-stopped')" },
-  // a pane over the Home it was opened from: a phone's sheet under the Home's top; a PC's in the middle, the rail beside
-  // it, the Home and its panel dimmed around it
-  { name: 'screen-pane', hash: '#/home/personal', ready: `${items('#screen')} && (${items('.agent-drawer')} || void (location.hash = '#/pane/p5'))` },
-  // Settings over the Home: a phone's whole screen, a PC's dialog
-  { name: 'screen-settings', hash: '#/home/personal', ready: `${items('#screen')} && (!!document.querySelector('#screen-settings [data-home-editor]') || void (location.hash = '#/settings'))` },
+  // a running Desk: its topbar, status bar, chat and composer; a PC's rail and panel beside it
+  { name: 'screen-home', hash: '#/desk/personal', ready: items('') },
+  // a Desk with its question open, between its chat and its (locked) composer
+  { name: 'screen-question', hash: '#/desk/work', ready: `${items('')} && !!document.querySelector('.ask-opt')` },
+  { name: 'screen-stopped', hash: '#/desk/side', ready: "!!document.querySelector('#screen-desk-stopped')" },
+  // a pane over the Desk it was opened from: a phone's sheet under the Desk's top; a PC's in the middle, the rail beside
+  // it, the Desk and its panel dimmed around it
+  { name: 'screen-pane', hash: '#/desk/personal', ready: `${items('#screen')} && (${items('.agent-drawer')} || void (location.hash = '#/pane/p5'))` },
+  // Settings over the Desk: a phone's whole screen, a PC's dialog
+  { name: 'screen-settings', hash: '#/desk/personal', ready: `${items('#screen')} && (!!document.querySelector('#screen-settings [data-desk-editor]') || void (location.hash = '#/settings'))` },
 ];

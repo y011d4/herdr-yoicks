@@ -51,7 +51,7 @@ export function dashboardCards(workspaces: WorkspaceNode[], scope: string[] | nu
     .sort((a, b) => changed(b) - changed(a) || b.pane.agent!.sinceUnixMs - a.pane.agent!.sinceUnixMs);
 }
 
-export interface HomeSummary {
+export interface DeskSummary {
   /** agents waiting on the user, most recent first */
   blocked: DashboardCard[];
   working: number;
@@ -60,9 +60,9 @@ export interface HomeSummary {
   idle: number;
 }
 
-/** The home status bar over a Home's agents (dashboardCards): the ones that need the user, and counts of the rest. */
-export function homeSummary(cards: DashboardCard[], seen: SeenDone = {}): HomeSummary {
-  const s: HomeSummary = { blocked: [], working: 0, done: 0, idle: 0 };
+/** The desk status bar over a Desk's agents (dashboardCards): the ones that need the user, and counts of the rest. */
+export function deskSummary(cards: DashboardCard[], seen: SeenDone = {}): DeskSummary {
+  const s: DeskSummary = { blocked: [], working: 0, done: 0, idle: 0 };
   for (const c of cards) {
     const st = shownStatus(c.pane, seen);
     if (st === 'blocked') s.blocked.push(c);
@@ -75,7 +75,7 @@ export function homeSummary(cards: DashboardCard[], seen: SeenDone = {}): HomeSu
 
 const URGENCY: Partial<Record<AgentStatus, number>> = { blocked: 0, working: 1, done: 2 };
 
-/** A Home's agents popover order (ui/Pane.tsx's AgentsButton): blocked, working, done, then idle and unknown, each
+/** A Desk's agents popover order (ui/Pane.tsx's AgentsButton): blocked, working, done, then idle and unknown, each
  *  status in `cards`' own order (most recent status change first). */
 export function byUrgency(cards: DashboardCard[], seen: SeenDone = {}): DashboardCard[] {
   const rank = (c: DashboardCard): number => URGENCY[shownStatus(c.pane, seen)] ?? 3;
@@ -123,24 +123,24 @@ export function shownStatus(pane: PaneNode, seen: SeenDone): AgentStatus {
   return status === 'done' && completionSeq != null && seen[pane.paneId] === completionSeq ? 'idle' : status;
 }
 
-/** An orchestrator's agents: `home` null is Other. */
-export interface HomeGroup { home: OrchestratorView | null; cards: DashboardCard[] }
+/** An orchestrator's agents: `desk` null is Other. */
+export interface DeskGroup { desk: OrchestratorView | null; cards: DashboardCard[] }
 
 /**
  * The agents by orchestrator (the PC rail, ui/Sidebar.tsx, lists Other's blocked ones): each orchestrator, in config order, with its account's
  * agents in `cards`' order, then Other: the agents no orchestrator's account lists (left out when
- * empty). An agent is under every orchestrator of its account, as each Home counts it. One whose
- * account isn't known (`agents` null) gets none: its Home counts every agent, and listing them all
+ * empty). An agent is under every orchestrator of its account, as each Desk counts it. One whose
+ * account isn't known (`agents` null) gets none: its Desk counts every agent, and listing them all
  * under it would repeat the other groups.
  */
-export function homeGroups(cards: DashboardCard[], orchestrators: OrchestratorView[]): HomeGroup[] {
-  const groups: HomeGroup[] = orchestrators.map((o) => ({ home: o, cards: cards.filter((c) => o.agents?.includes(c.pane.paneId)) }));
+export function deskGroups(cards: DashboardCard[], orchestrators: OrchestratorView[]): DeskGroup[] {
+  const groups: DeskGroup[] = orchestrators.map((o) => ({ desk: o, cards: cards.filter((c) => o.agents?.includes(c.pane.paneId)) }));
   const listed = new Set(groups.flatMap((g) => g.cards.map((c) => c.pane.paneId)));
   const other = cards.filter((c) => !listed.has(c.pane.paneId));
-  return other.length ? [...groups, { home: null, cards: other }] : groups;
+  return other.length ? [...groups, { desk: null, cards: other }] : groups;
 }
 
-/** An orchestrator's dot (a Home's switcher, the PC rail): stopped without a pane, unknown while its
+/** An orchestrator's dot (a Desk's switcher, the PC rail): stopped without a pane, unknown while its
  *  pane (`pane`: findPane's) has no agent yet, else its agent's shown status. */
 export function orchestratorStatus(o: OrchestratorView, pane: PaneNode | undefined, seen: SeenDone): AgentStatus | 'stopped' {
   return !o.paneId ? 'stopped' : pane?.agent ? shownStatus(pane, seen) : 'unknown';

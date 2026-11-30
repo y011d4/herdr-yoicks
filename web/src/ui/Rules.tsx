@@ -1,5 +1,5 @@
 /**
- * ui/Rules.tsx — a Home's Rules sheet (Settings' Homes → Rules): the two files its orchestrator's CLAUDE.md loads, a tab
+ * ui/Rules.tsx — a Desk's Rules sheet (Settings' Desks → Rules): the two files its orchestrator's CLAUDE.md loads, a tab
  * each, as they are two files and not three views of one. Your rules: its own local.md, in a text editor with a
  * preview (Edit / Preview and Save belong to that tab alone). Built-in rules: the rules.md yoicks ships, as this
  * orchestrator gets it, read only. A line under the tabs says how the two combine. Mantine's Modal as Settings'
@@ -14,7 +14,7 @@
  * there now, and the sheet asks which to keep (the PC's only once what was typed is on the clipboard, or given up by
  * name: over plain HTTP a browser has no clipboard). A saved local.md is read by the orchestrator at its next start:
  * while it runs with the old one (the State's rulesStale), the sheet offers Reload (the same session, started again
- * between turns; the shell's flow, onRulesReload, which holds the Home through the gap).
+ * between turns; the shell's flow, onRulesReload, which holds the Desk through the gap).
  */
 import { Button, Group, Modal, SegmentedControl, Tabs, Text, Textarea, Typography } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -28,12 +28,12 @@ import type { RulesConflict, RulesResponse, RulesSaved } from '../types.ts';
 import { orchestratorLabel } from './Dashboard.tsx';
 import { historySheet, useSheetEscape } from './sheet.ts';
 
-// the sheet on show (its Home), on its own history entry: ui/sheet.ts
+// the sheet on show (its Desk), on its own history entry: ui/sheet.ts
 const sheet = historySheet('rulesSheet');
 
-let reloadHome: (name: string) => void = () => {};
-/** The shell's Reload of a Home (it holds the Home through the gap): the sheet's Reload now. */
-export function onRulesReload(fn: (name: string) => void): void { reloadHome = fn; }
+let reloadDesk: (name: string) => void = () => {};
+/** The shell's Reload of a Desk (it holds the Desk through the gap): the sheet's Reload now. */
+export function onRulesReload(fn: (name: string) => void): void { reloadDesk = fn; }
 
 /** Opens `name`'s rules. */
 export const openRules = (name: string): void => sheet.open(name);
@@ -46,7 +46,7 @@ export const rulesText = (text: string): string => {
   return t === '' || t.endsWith('\n') ? t : `${t}\n`;
 };
 
-/** Whether a line imports a file from outside the Home's directory (@/…, @~/…, @../…): Claude Code doesn't
+/** Whether a line imports a file from outside the Desk's directory (@/…, @~/…, @../…): Claude Code doesn't
  *  load those for an orchestrator (they need an approval its `claude -p` can't give; checked on 2.1.322). */
 export const importsOutside = (text: string): boolean => /(^|\s)@(~\/|\/|\.\.\/)\S/m.test(text);
 
@@ -251,7 +251,7 @@ function Rules({ name }: { name: string }) {
             <Text fz={13} flex={1}>
               The orchestrator hasn&rsquo;t read this version yet: it reads local.md at its next start.{working ? ' Reload once its turn has ended.' : ''}
             </Text>
-            <Button id="rules-reload" variant="default" size="xs" h={36} disabled={working} onClick={() => { closeRules(); reloadHome(name); }}>Reload now</Button>
+            <Button id="rules-reload" variant="default" size="xs" h={36} disabled={working} onClick={() => { closeRules(); reloadDesk(name); }}>Reload now</Button>
           </Group>
         )}
         <div className={`min-h-0 flex-1 flex-col ${view === 'edit' ? 'flex' : 'hidden'}`}>
@@ -262,7 +262,7 @@ function Rules({ name }: { name: string }) {
             onInput={(e) => keep(e.currentTarget.value)} />
           <Text fz={note.fz} c={note.c} px={note.px} id="rules-note" className="border-t border-(--color-border) pt-2 pb-[calc(var(--safe-bottom)+8px)]">
             {!data ? '' : !data.editable ? 'local.md is a link to another file, or not a file: it isn\u2019t read or saved here. Edit it where it lives.'
-              : outside ? 'A line imports a file outside this Home’s directory (@…): Claude Code doesn’t load those for an orchestrator.'
+              : outside ? 'A line imports a file outside this Desk’s directory (@…): Claude Code doesn’t load those for an orchestrator.'
                 : `${saved ? 'Saved. ' : dirty ? 'Unsaved draft, kept on this device. ' : ''}Yours: Yoicks never changes this file. No secrets here: it goes into every turn.`}
           </Text>
         </div>

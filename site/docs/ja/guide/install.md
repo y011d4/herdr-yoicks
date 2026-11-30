@@ -6,7 +6,7 @@
 - Linux (amd64、arm64)。macOS (Apple シリコン、Intel) は試験的な対応です。
 - Claude Code (`claude`。ネイティブのインストーラーで入れたもの。npm で入れたものについては
   [既知の制限](../reference/troubleshooting#known-limitations) を参照)。Claude のサブスクリプションでログインしておきます。
-  Home はこれで動き、API キーでは動きません。確認済みの版は 2.1.322 です ([対応状況](#compatibility))。
+  Desk はこれで動き、API キーでは動きません。確認済みの版は 2.1.322 です ([対応状況](#compatibility))。
 - ほかにインストールするものはありません。プラグインはビルド済みのバイナリ 1 つで、インストール時に
   `sh`、`curl` か `wget`、`sha256sum` か `shasum` という普通の道具で取得し、検証します。Node.js も
   Go も要りません。
@@ -28,7 +28,7 @@
 | Linux arm64 | 対応。CI が arm64 でテスト (偽の herdr を相手にしたブリッジの動作を含む) を回しています。本物の herdr ではまだ動かしていません |
 | macOS arm64 / amd64 | 試験的。両方ともビルドしますが、CI で単体テストを回しているのは arm64 だけです。本物の herdr ではまだ動かしていません。[既知の制限](../reference/troubleshooting#known-limitations) を参照 |
 | herdr | 0.9.5 (ソケットの protocol 22) で確認。ほかの protocol では、ブリッジが `bridge.log` に警告を出し、`status` にも表示します |
-| Claude Code | 2.1.322 で確認: Home の `claude -p` のストリーム ([Claude Code の確認](../development#checking-claude-code)) と、チャット表示が読む transcript の形 |
+| Claude Code | 2.1.322 で確認: Desk の `claude -p` のストリーム ([Claude Code の確認](../development#checking-claude-code)) と、チャット表示が読む transcript の形 |
 
 Windows は対象外です (herdr が動きません)。バイナリは静的にリンクしている (`CGO_ENABLED=0`) ので、
 glibc でも musl でも、どの Linux ディストリビューションでも動きます。
@@ -59,7 +59,7 @@ herdr plugin update                               # または: herdr plugin inst
 herdr plugin action invoke y011d4.yoicks.start
 ```
 
-Home は何もしなくてかまいません。ブリッジの再起動で、動いていたものはセッションを再開し、再開した
+Desk は何もしなくてかまいません。ブリッジの再起動で、動いていたものはセッションを再開し、再開した
 セッションは新しい rules を読みます。
 
 ## 前の版に戻す {#rolling-back}
@@ -91,4 +91,4 @@ herdr plugin uninstall y011d4.yoicks
   アクセストークン、`bridge.log`、`pane-profiles.json`
 - 上で控えた config ディレクトリ (`config.json`)
 - `~/.local/share/herdr-yoicks` (`$XDG_DATA_HOME` があればその下):
-  Home のディレクトリ `desks/` (設定と環境変数、やることリスト、セッション、自分で書いた `local.md`) と、外した Home (`removed/`)
+  Desk のディレクトリ `desks/` (設定と環境変数、やることリスト、セッション、自分で書いた `local.md`) と、外した Desk (`removed/`)

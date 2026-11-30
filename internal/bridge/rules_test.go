@@ -45,7 +45,7 @@ func TestSaveText(t *testing.T) {
 	}
 
 	// a save of what the editor read replaces it and keeps what it replaced; a looser file comes out
-	// 0600 (a config.json made by hand, holding a Home's secrets)
+	// 0600 (a config.json made by hand, holding a Desk's secrets)
 	os.Chmod(path, 0o644)
 	if _, err := saveText(path, backups, textRev([]byte("one\n")), []byte("two\n"), at.Add(time.Second)); err != nil || read() != "two\n" {
 		t.Fatalf("save: %v %q", err, read())
@@ -296,7 +296,7 @@ func TestRulesRoute(t *testing.T) {
 	if got, _ := os.ReadFile(local); string(got) != "the PC's\n" {
 		t.Fatalf("a conflict wrote: %q", got)
 	}
-	// with its rev it goes through, and what it replaced is kept in its Home's backups/
+	// with its rev it goes through, and what it replaced is kept in its Desk's backups/
 	if status, out = b.saveRules(t, "the phone's\n", conflict.Rev); status != 200 {
 		t.Fatalf("over it: %d %s", status, out)
 	}

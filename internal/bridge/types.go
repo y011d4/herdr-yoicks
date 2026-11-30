@@ -130,9 +130,9 @@ type StatusChange struct {
 
 // OrchestratorDef is a configured orchestrator.
 type OrchestratorDef struct {
-	// stable id, used in the app's #/home/<name> route
+	// stable id, used in the app's #/desk/<name> route
 	Name string
-	// shown as the Home title; "" = fall back to the workspace label
+	// shown as the Desk title; "" = fall back to the workspace label
 	Label string
 	// its own dir, desks/<name>/ in the data dir: everything of it is in there, its configuration too (desks.go)
 	Desk string
@@ -157,7 +157,7 @@ type OrchestratorView struct {
 	Agents []string `json:"agents"`
 	// its state (never null)
 	Headless *HeadlessView `json:"headless"`
-	// the user's to-do list on its Home, oldest first (todo.go; never null)
+	// the user's to-do list on its Desk, oldest first (todo.go; never null)
 	Todos []TodoItem `json:"todos"`
 	// its schedules' state, in config.json's order (scheduler.go; never null)
 	Schedules []ScheduleView `json:"schedules"`
@@ -182,7 +182,7 @@ type HeadlessView struct {
 	// the models Claude Code offers the account, as its /model lists them (but its "default"); []
 	// until a child of this bridge has said
 	Models []HeadlessModel `json:"models"`
-	// its last compaction (/compact: the Home's Compact, or Claude Code's own as the context fills up),
+	// its last compaction (/compact: the Desk's Compact, or Claude Code's own as the context fills up),
 	// until the next turn ends; null: none
 	Compact *HeadlessCompact `json:"compact"`
 	// its own rules (local.md) changed since its child read them, at its start: Reload reads them
@@ -234,12 +234,12 @@ type ScopedWindow struct {
 	UsageWindow
 }
 
-// HeadlessWarning is something that went wrong, shown on the Home until the next start.
+// HeadlessWarning is something that went wrong, shown on the Desk until the next start.
 type HeadlessWarning struct {
 	Kind    string   `json:"kind"`
 	Message string   `json:"message"`
 	Since   int64    `json:"since"`   // ms
-	Actions []string `json:"actions"` // what the Home offers: interrupt | clear
+	Actions []string `json:"actions"` // what the Desk offers: interrupt | clear
 }
 
 // SentMessage is a message the user sent a headless orchestrator, as its interrupt gives it back

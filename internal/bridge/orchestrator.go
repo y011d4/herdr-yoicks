@@ -50,7 +50,7 @@ func orchestratorFiles(def OrchestratorDef, rules string) map[string]string {
 // ensureOrchestratorDir writes an orchestrator's dir (see the top of this file); local.md only
 // when missing. rules is the bundled orchestrator/rules.md.
 func ensureOrchestratorDir(def OrchestratorDef, rules string) error {
-	err := mkdirIn(def.Dir, 0o777) // in its Home, which is there (prepareHomes): never one taken out
+	err := mkdirIn(def.Dir, 0o777) // in its Desk, which is there (prepareDesks): never one taken out
 	if err == nil {
 		err = mkdirIn(filepath.Join(def.Dir, ".claude"), 0o777)
 	}

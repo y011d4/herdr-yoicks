@@ -189,7 +189,7 @@ func claudeProcs() []procArgs {
 	return out
 }
 
-// legacyMCPConfig is where a bridge from before the Home dirs wrote a Home's MCP config: the marker its child still
+// legacyMCPConfig is where a bridge from before the Desk dirs wrote a Desk's MCP config: the marker its child still
 // carries. ponytail: an orphan from such a bridge is told by it too; drop it once no bridge of that kind runs anywhere.
 func legacyMCPConfig(stateDir, name string) string {
 	return filepath.Join(stateDir, "headless", name+".mcp.json")
@@ -247,7 +247,7 @@ func (realClock) AfterFunc(d time.Duration, f func()) interface{ Stop() bool } {
 
 type headlessRunner struct {
 	def      OrchestratorDef
-	stateDir string // the bridge's: only for the marker of a child from before the Home dirs (legacyMCPConfig)
+	stateDir string // the bridge's: only for the marker of a child from before the Desk dirs (legacyMCPConfig)
 	rules    string
 	// herdr: requests, ones allowing git and an agent's start time, and waits (no deadline)
 	rpc, slowRPC Rpc
@@ -345,7 +345,7 @@ type headlessState struct {
 	// keyed on it, so a count starting over would pass a new completion off as one seen
 	CompletionSeq int64  `json:"completionSeq,omitempty"`
 	Model         string `json:"model,omitempty"` // its model (SetModel); "" = none chosen
-	// the usage Claude Code last reported, so the Home shows it again from a bridge's start: a
+	// the usage Claude Code last reported, so the Desk shows it again from a bridge's start: a
 	// rate_limit_event comes only once a limit's figure changes, or at a child's first answer
 	Usage *HeadlessUsage `json:"usage,omitempty"`
 }
@@ -552,7 +552,7 @@ func (r *headlessRunner) syncCheckLocked() bool {
 	c, changed := r.model.check, false
 	i := slices.IndexFunc(r.warnings, func(w HeadlessWarning) bool { return w.Kind == "canary" })
 	if c != nil && !c.OK {
-		msg := "the last Claude Code check " + c.describe() + ": the Homes may not work until a check passes"
+		msg := "the last Claude Code check " + c.describe() + ": the Desks may not work until a check passes"
 		if changed = i < 0 || r.warnings[i].Message != msg; changed {
 			r.warn("canary", msg)
 		}
@@ -605,7 +605,7 @@ func (r *headlessRunner) recoverAt(where string) {
 
 // ── start ────────────────────────────────────────────────────────────────────
 
-// Start starts it (Home's Start, or the bridge's own start of one that was running):
+// Start starts it (Desk's Start, or the bridge's own start of one that was running):
 // resuming its session when it has one.
 func (r *headlessRunner) Start() error {
 	r.op.Lock()
@@ -724,7 +724,7 @@ func (r *headlessRunner) start(resume bool) error {
 	r.mu.Lock()
 	c := r.child
 	r.mu.Unlock()
-	if c != nil { // the models the Home offers, the one in effect, and the per-model limits
+	if c != nil { // the models the Desk offers, the one in effect, and the per-model limits
 		c.write(map[string]any{"type": "control_request", "request_id": initRequest, "request": map[string]any{"subtype": "initialize"}})
 		c.write(map[string]any{"type": "control_request", "request_id": settingsRequest, "request": map[string]any{"subtype": "get_settings"}})
 		c.write(usageAsk)
@@ -989,7 +989,7 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 }
 
 // canUse answers a permission request that came over stdio as approve would: AskUserQuestion
-// waits for the Home's answer, anything else is denied.
+// waits for the Desk's answer, anything else is denied.
 func (r *headlessRunner) canUse(c *hlChild, cu *hlCanUse, epoch int) {
 	reply := func(res map[string]any) {
 		c.write(controlResponse(cu.RequestID, map[string]any{"subtype": "success", "response": res}))
@@ -1400,7 +1400,7 @@ func (r *headlessRunner) SetModel(value string) error {
 		}
 		return nil
 	case <-r.clock.After(10 * time.Second):
-		return &LifecycleError{Status: 504, Code: "model_pending", Message: "Claude Code hasn't answered within 10s: the Home shows the new model once it does"}
+		return &LifecycleError{Status: 504, Code: "model_pending", Message: "Claude Code hasn't answered within 10s: the Desk shows the new model once it does"}
 	}
 }
 

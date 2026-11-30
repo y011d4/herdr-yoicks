@@ -45,7 +45,7 @@ type AgentDetail struct {
 // User turns Claude Code writes itself (background-task wakeups, reminders, slash
 // commands and their output, `!` shell runs) — not what the agent was asked to do.
 // `<pasted_content>` is the user's own paste, so it counts. (Mirrors the web
-// home chat's filter in web/src/transcript.ts; the two builds don't share code.)
+// desk chat's filter in web/src/transcript.ts; the two builds don't share code.)
 var injectedUserTurn = regexp.MustCompile(`^[` + jsSpace + `]*<(task-notification|system-reminder|local-command-[\w-]+|command-(name|message|args)|bash-(input|stdout|stderr))>`)
 
 // isTaskTurn: a request the user actually made (main thread, not a Claude Code

@@ -1,9 +1,9 @@
 /**
- * ui/Dashboard.tsx — an agent as the app lists it, wherever it does (a Home's agents popover, its panel, the PC rail's
+ * ui/Dashboard.tsx — an agent as the app lists it, wherever it does (a Desk's agents popover, its panel, the PC rail's
  * Other): AgentRow and its menu, the pieces of its lines (cardTitle, cardLocation, CardWhere, the chips), what a row that is
  * one target for its menu shares with a to-do item's (useRowMenu, ROW_TARGET, ROW_CLASS, ROW_ITEM, MoreMark),
- * the agents a Home lists (agentCards) and the State such a list draws while a finger is down (useHeldState); and the
- * topbar's ⚙ and icon button. (The agents list it was named for is gone: each Home lists its own.)
+ * the agents a Desk lists (agentCards) and the State such a list draws while a finger is down (useHeldState); and the
+ * topbar's ⚙ and icon button. (The agents list it was named for is gone: each Desk lists its own.)
  */
 import { ActionIcon, Badge, Loader, Menu, NavLink, Text } from '@mantine/core';
 import { useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type TouchEvent } from 'react';
@@ -57,7 +57,7 @@ export function CardWhere({ card }: { card: DashboardCard }) {
  *  displayName, which can be a richer label. */
 const agentKind = ({ pane }: DashboardCard): string => pane.agent?.name || pane.agent?.displayName || 'agent';
 
-/** The agents a list or a Home shows, most recent status change first: for an orchestrator (`scope`)
+/** The agents a list or a Desk shows, most recent status change first: for an orchestrator (`scope`)
  *  only its account's agents. */
 export function agentCards(state: AppState | null, scope?: OrchestratorView): DashboardCard[] {
   return dashboardCards(state?.workspaces ?? [], scope?.agents ?? null, state?.purposes, state?.models);
@@ -65,7 +65,7 @@ export function agentCards(state: AppState | null, scope?: OrchestratorView): Da
 
 /** An orchestrator's name: its configured label, else its name. */
 export function orchestratorLabel(o: OrchestratorView | undefined): string {
-  return o?.label || o?.name || 'Home';
+  return o?.label || o?.name || 'Desk';
 }
 
 export function relativeTime(ms: number): string {
@@ -78,7 +78,7 @@ export function relativeTime(ms: number): string {
 }
 
 /**
- * The State a list of agents draws (the PC rail, a Home panel, the agents popover) and the touch handlers for its scroll
+ * The State a list of agents draws (the PC rail, a Desk panel, the agents popover) and the touch handlers for its scroll
  * container. While a finger is down the list doesn't change at all (a rewrite mid-drag can cancel the
  * scroll); the latest State shows on the macrotask after the last finger lifts, so a still tap's
  * click lands first, on the card it pressed.
@@ -99,14 +99,14 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
   return [state, { onTouchStart: () => { touching.current = true; }, onTouchEnd: lift, onTouchCancel: lift }];
 }
 
-/** An agent in a Home's agents popover (ui/Pane.tsx's AgentsButton), a PC's Home panel (ui/HomePanel.tsx) and the PC
+/** An agent in a Desk's agents popover (ui/Pane.tsx's AgentsButton), a PC's Desk panel (ui/DeskPanel.tsx) and the PC
  *  rail's Other (ui/Sidebar.tsx): the name, then at the line's right end how long ago its status changed and the status;
  *  under it its purpose (two lines at most, all of it on hover), then one dim line: the location and branch (cut short
  *  first), the kind (its model, when known), as a card's; at its end ⋮ (MoreMark). The row is one
  *  target, as a to-do item is: a click, a tap or Enter/Space anywhere on it opens its menu: on a PC Open in herdr (herdr's
  *  pane.focus: the PC's herdr switches to it) first, then Show here, its drawer in this app (the PC's terminal may be out of
- *  sight, or another machine's), on a phone Open, the drawer; on a running Home's rows Ask the orchestrator (`ask`: its
- *  quote into the Home's composer, where the focus then stays: `leave`; off while its question is open, `askOff`); Review diff
+ *  sight, or another machine's), on a phone Open, the drawer; on a running Desk's rows Ask the orchestrator (`ask`: its
+ *  quote into the Desk's composer, where the focus then stays: `leave`; off while its question is open, `askOff`); Review diff
  *  where crit can (ui/Review.tsx: its checkout in crit, in a tab of its own), or while it runs (ReviewMark on the row) Open
  *  review and Stop review; and Stop
  *  agent…, the drawer's (a confirm, then the pane closes: Modals.tsx's stopAgentFlow). */
@@ -181,11 +181,11 @@ export function MoreMark({ busy = false }: { busy?: boolean }) {
     : <span className="row-more shrink-0 text-(--color-text-dim) group-hover:text-(--color-text) group-data-expanded:text-(--color-text)" aria-hidden="true">&#8942;</span>;
 }
 
-/** Home `home`'s composer now quotes agent `card` (its name, purpose, pane id and status), to ask its orchestrator about
+/** Desk `desk`'s composer now quotes agent `card` (its name, purpose, pane id and status), to ask its orchestrator about
  *  it: an agent row's Ask the orchestrator, as a to-do item's (Todos.tsx). */
-export function askAbout(home: string, card: DashboardCard): void {
+export function askAbout(desk: string, card: DashboardCard): void {
   const { pane, purpose } = card;
-  setQuote(draftKey('', home), agentQuote({ name: cardTitle(card), purpose, paneId: pane.paneId, status: shownStatus(pane, store.seenDone) || 'unknown' }));
+  setQuote(draftKey('', desk), agentQuote({ name: cardTitle(card), purpose, paneId: pane.paneId, status: shownStatus(pane, store.seenDone) || 'unknown' }));
 }
 
 // a card's small label: the agent kind (its model, when known: Claude Code's id on hover)

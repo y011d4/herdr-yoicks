@@ -2,32 +2,32 @@
 
 orchestrator は、あなたが話しかける Claude Code のエージェントです。
 仕事をほかのエージェントに任せ、結果を報告します。
-それぞれが自分のディレクトリを持つ Home で ([ファイルとディレクトリ](../reference/files#home-dirs))、アプリ (Settings → **Homes** の **+**) か手で足します。アプリを開くと、そのうちの 1 つの **Home** が開きます。
+それぞれが自分のディレクトリを持つ Desk で ([ファイルとディレクトリ](../reference/files#desk-dirs))、アプリ (Settings → **Desks** の **+**) か手で足します。アプリを開くと、そのうちの 1 つの **Desk** が開きます。
 
 ## orchestrator のディレクトリ {#its-directory}
 
 
-Home ごとに、プラグインは orchestrator のディレクトリ `~/.local/share/herdr-yoicks/desks/<name>/orchestrator/` (`$XDG_DATA_HOME` があればその下) を持ちます ([Home のディレクトリ](../reference/files#home-dirs)のほかの部分は Yoicks が使います)。
+Desk ごとに、プラグインは orchestrator のディレクトリ `~/.local/share/herdr-yoicks/desks/<name>/orchestrator/` (`$XDG_DATA_HOME` があればその下) を持ちます ([Desk のディレクトリ](../reference/files#desk-dirs)のほかの部分は Yoicks が使います)。
 ブリッジの起動時と、その orchestrator を起動するたびに、次のファイルを書きます:
 
 - `CLAUDE.md` — orchestrator の名前を書き、下の 2 つのファイルを読み込みます。
 - `rules.md` — プラグインに同梱の規則 ([`orchestrator/rules.md`](https://github.com/y011d4/herdr-yoicks/blob/main/orchestrator/rules.md)) です。
   ワーカーの起動、その後の追い方、報告、終わった後の片付けの方法を書いています。
 - `local.md` — **あなたのもの**: この orchestrator だけの規則です (どのリポジトリを受け持つか、答える言語、調べもの用の安い起動プロファイル…)。
-  無いときに一度だけ、コメントだけを書いて作られます。そのあと変えるのはあなただけです (エディターで、または [Home から](#rules))。
+  無いときに一度だけ、コメントだけを書いて作られます。そのあと変えるのはあなただけです (エディターで、または [Desk から](#rules))。
 - `.claude/settings.json` — Claude Code のエージェントビュー (`claude agents`、`--bg`、`/background`) を切ります。
   これで orchestrator はバックグラウンドのセッションを始められません。
   権限は書いていません (下を参照)。
   `.claude/settings.local.json` はあなたのものです。
 
-ブリッジは、orchestrator をそのディレクトリで、ブリッジ自身の `claude -p` として、その環境変数 ([`env.json`](../reference/config#env-json)) を付けて動かします ([Home](./home))。
+ブリッジは、orchestrator をそのディレクトリで、ブリッジ自身の `claude -p` として、その環境変数 ([`env.json`](../reference/config#env-json)) を付けて動かします ([Desk](./desk))。
 Claude アカウントはその環境変数の `CLAUDE_CONFIG_DIR` で、無ければ既定のアカウントです。
 ディレクトリの上に direnv の `.envrc` があっても変わりません。
-**Clear** (Home の **⋮**) は、同じアカウントで、新しいセッションで起動し直します。
+**Clear** (Desk の **⋮**) は、同じアカウントで、新しいセッションで起動し直します。
 
-### Home から `local.md` を編集する {#rules}
+### Desk から `local.md` を編集する {#rules}
 
-Settings (⚙) → **Homes** で、その Home の **Rules** (止まっている Home にもあります) を開くと、その orchestrator の規則が Settings の上に開きます (Back、✕、Escape で閉じるのはその画面だけです)。
+Settings (⚙) → **Desks** で、その Desk の **Rules** (止まっている Desk にもあります) を開くと、その orchestrator の規則が Settings の上に開きます (Back、✕、Escape で閉じるのはその画面だけです)。
 `CLAUDE.md` が読み込む 2 つのファイルが、それぞれタブになっています。
 **Your rules** は自分の `local.md` で、エディターとプレビュー (**Edit** / **Preview**) があり、**Save** でファイルに書きます。
 **Built-in rules** は Yoicks に同梱の `rules.md` で、読むだけです。
@@ -44,7 +44,7 @@ orchestrator は同梱の規則を先に、そのあと自分の規則を読み�
   その後にファイルが変わっていたら (PC のエディター、別のスマホ)、どちらを残すかを尋ねます。自分の文か、PC 側かです。
   PC 側は、入力した文をクリップボードに写してから読み込みます。ブラウザーが写せないとき (HTTP のページにはクリップボードがありません) は、そう知らせ、あなたが自分で捨てるまで入力した文を残します。
 - **下書きとバックアップ。** 入力した文は保存するまで端末 (ブラウザーのストレージ。使えるとき) に残るので、画面を閉じても、接続が切れても消えません。保存の途中に入力した文も残ります。
-  保存のたびに、置き換える前の版を[Home のディレクトリ](../reference/files#home-dirs)に残します (`backups/local.md/`、新しい 20 個)。
+  保存のたびに、置き換える前の版を[Desk のディレクトリ](../reference/files#desk-dirs)に残します (`backups/local.md/`、新しい 20 個)。
 - **制限。** UTF-8 のテキストで、64 KB までです。
   シンボリックリンクの `local.md` (dotfiles へのリンクなど) は、表示も保存もしません。画面が読むのはこのファイルだけで、リンクの先は読みません。リンク先で編集してください。その変更は知らせもしません (次の起動で読まれます)。
   ディレクトリの外のファイルを読み込む行 (`@~/notes.md`、`@/…`、`@../…`) は、orchestrator では読み込まれません。Claude Code が承認を求めますが、`claude -p` では承認できないためです。そういう行があると画面が知らせます。
@@ -52,7 +52,7 @@ orchestrator は同梱の規則を先に、そのあと自分の規則を読み�
 
 ### `local.md` に書くこと {#local-md}
 
-この Home が何をするかを、あなたの言葉で書きます。同梱の規則はワーカーの動かし方を、あなたの規則はどこでどこまで
+この Desk が何をするかを、あなたの言葉で書きます。同梱の規則はワーカーの動かし方を、あなたの規則はどこでどこまで
 やるかを決めます。たとえば (パスとプロファイルは例です):
 
 ```markdown
@@ -70,23 +70,23 @@ orchestrator は同梱の規則を先に、そのあと自分の規則を読み�
 伝えてワーカーを片付けます。PR のやることリストの項目を済ませたあとなど、ほかの次の作業は orchestrator の判断で、
 デプロイも入りえます。デプロイさせたくない場所があれば、そう書いてください。
 
-## Claude アカウントごとの Home {#accounts}
+## Claude アカウントごとの Desk {#accounts}
 
 orchestrator が見て動かせるのは、自分の Claude アカウントのエージェントだけです ([何に触れられるか](#what-it-can-reach))。
-仕事用と個人用の Home を分けておけます。2 つ目のアカウントの Home を作るには (`work` は例です):
+仕事用と個人用の Desk を分けておけます。2 つ目のアカウントの Desk を作るには (`work` は例です):
 
 1. そのアカウントに一度ログインします。`CLAUDE_CONFIG_DIR=~/.config/claude/work` で `claude` を起動し、そこでログインします。
-2. Home にそのアカウントを持たせます。その `env.json` の `CLAUDE_CONFIG_DIR` です ([Home の環境変数](../reference/config#env-json))。
-   アプリ (Settings → **Homes** で、その Home の **Label, account and environment**。新しい Home なら **+**) でも、手でも書けます:
+2. Desk にそのアカウントを持たせます。その `env.json` の `CLAUDE_CONFIG_DIR` です ([Desk の環境変数](../reference/config#env-json))。
+   アプリ (Settings → **Desks** で、その Desk の **Label, account and environment**。新しい Desk なら **+**) でも、手でも書けます:
 
    ```json
    { "CLAUDE_CONFIG_DIR": "~/.config/claude/work" }
    ```
 
    (`desks/work/env.json` に)。書かなければ既定のアカウントです。既定のアカウントは `CLAUDE_CONFIG_DIR` が無い状態のことで、`~/.claude` を
-   設定すると、Claude Code は別のログインのファイルを読みます。新しい Home やアカウントの変更は、ブリッジの再起動で
+   設定すると、Claude Code は別のログインのファイルを読みます。新しい Desk やアカウントの変更は、ブリッジの再起動で
    反映されます。Settings がそれを知らせ、**Restart the bridge…** があります。
-3. その Home のリポジトリには、上のディレクトリの direnv の `.envrc` で同じアカウントを設定します。たとえば組織の
+3. その Desk のリポジトリには、上のディレクトリの direnv の `.envrc` で同じアカウントを設定します。たとえば組織の
    ディレクトリごとに 1 つ:
 
    ```sh
@@ -94,40 +94,40 @@ orchestrator が見て動かせるのは、自分の Claude アカウントの�
    export CLAUDE_CONFIG_DIR=$HOME/.config/claude/work
    ```
 
-   そこで `direnv allow` します。Home が起動するワーカーは、新しいタブで Home のアカウントを受け取りますが、
+   そこで `direnv allow` します。Desk が起動するワーカーは、新しいタブで Desk のアカウントを受け取りますが、
    ディレクトリの direnv が別のアカウントになると断られます。`CLAUDE_CONFIG_DIR` を設定しないディレクトリは既定の
    アカウントとみなすので、direnv を入れている PC では、2 つ目のアカウントのリポジトリにこの `.envrc` が要ります
    (無ければ `refused: <dir> is not under this Claude account (its direnv CLAUDE_CONFIG_DIR differs)`)。
    新しい worktree には herdr が環境変数を渡せないので、そこでは
    `.envrc` だけがワーカーにアカウントを渡します (direnv から分からないときは断られます)。
-4. 確かめます。どの Home にも、自分のアカウントのエージェントだけが並びます。PC で **Other** に出るエージェントは、
-   どの Home も持たないアカウントのものです。
+4. 確かめます。どの Desk にも、自分のアカウントのエージェントだけが並びます。PC で **Other** に出るエージェントは、
+   どの Desk も持たないアカウントのものです。
 
 ## Codex のワーカー {#codex}
 
 `codex` の起動プロファイル (`argv[0]` が `codex` のプロファイル) で起動したワーカーは、**Codex ホーム** のログインを使います。
 Codex ホームは `CODEX_HOME` で、既定は `~/.codex` です。
-これが 1 つだけだと、どの Home の Codex ワーカーも同じ ChatGPT のログインを使い、仕事のリポジトリのコードが個人のアカウントに送られます。
+これが 1 つだけだと、どの Desk の Codex ワーカーも同じ ChatGPT のログインを使い、仕事のリポジトリのコードが個人のアカウントに送られます。
 そこで、Claude アカウントごとに Codex ホームを持たせます。`CLAUDE_CONFIG_DIR` と並べて設定した `CODEX_HOME` がそれです。
 
-- Home の環境変数 ([`env.json`](../reference/config#env-json)。絶対パスで、先頭の `~` は展開します)。ワーカーの新しいタブやワークスペースに渡します。
+- Desk の環境変数 ([`env.json`](../reference/config#env-json)。絶対パスで、先頭の `~` は展開します)。ワーカーの新しいタブやワークスペースに渡します。
 - 起動先のディレクトリに効く direnv の `.envrc`。herdr は worktree に環境変数を渡せないので、新しい worktree にはここからしか渡りません。
 
-Home の設定があればそれを、無ければディレクトリの設定を使います。
+Desk の設定があればそれを、無ければディレクトリの設定を使います。
 次の場合、Codex のワーカーは何も起動せずに断ります。
 
-- Home が既定の Claude アカウントではなく、どちらにも Codex ホームが無い。
+- Desk が既定の Claude アカウントではなく、どちらにも Codex ホームが無い。
   このまま起動すると、だれも指定していないのに、既定のアカウントのログインである `~/.codex` で動きます。
   それでも `~/.codex` を使うなら、`"CODEX_HOME": "~/.codex"` と書いて指定します。
-  既定のアカウントの Home は、設定が無ければこれまでどおり `~/.codex` を使います。
-- ディレクトリの `.envrc` が、Home のものとは別の Codex ホームを指定している。
-- 新しい worktree で起動するのに、そこの `.envrc` が Home の Codex ホームを指定していない、または読めない。
+  既定のアカウントの Desk は、設定が無ければこれまでどおり `~/.codex` を使います。
+- ディレクトリの `.envrc` が、Desk のものとは別の Codex ホームを指定している。
+- 新しい worktree で起動するのに、そこの `.envrc` が Desk の Codex ホームを指定していない、または読めない。
 
 起動したあとは、Claude アカウントと同じように、プロセスが実際に使っている Codex ホームを確認します。
 別のものなら、また止めます (新しい worktree は残します)。
 **Clear** は、元のエージェントの Codex ホームを引き継ぎます。
-Codex のワーカーをどの Home に並べるかは、ほかのエージェントと同じく `CLAUDE_CONFIG_DIR` で決まります。
-ほかの種類のワーカーの新しいタブにも、Home の `CODEX_HOME` を渡します (確認はしません)。ワーカーが自分で動かす `codex` (レビュー用のツールなど) も、そのログインで動きます。
+Codex のワーカーをどの Desk に並べるかは、ほかのエージェントと同じく `CLAUDE_CONFIG_DIR` で決まります。
+ほかの種類のワーカーの新しいタブにも、Desk の `CODEX_HOME` を渡します (確認はしません)。ワーカーが自分で動かす `codex` (レビュー用のツールなど) も、そのログインで動きます。
 
 アカウントに Codex ホームを用意する手順です (`work` は例です)。
 
@@ -137,7 +137,7 @@ CODEX_HOME=~/.config/codex/work codex login                      # そのアカ�
 CODEX_HOME=~/.config/codex/work herdr integration install codex  # herdr の状態フック
 ```
 
-そのうえで、Home の `env` に `CLAUDE_CONFIG_DIR` と並べて `"CODEX_HOME": "~/.config/codex/work"` を書き (ブリッジを再起動します)、
+そのうえで、Desk の `env` に `CLAUDE_CONFIG_DIR` と並べて `"CODEX_HOME": "~/.config/codex/work"` を書き (ブリッジを再起動します)、
 そのアカウントのリポジトリに効く `.envrc` に `export CODEX_HOME=$HOME/.config/codex/work` を足して `direnv allow` します。
 新しい Codex ホームには `~/.codex/config.toml` の設定がありません。同じ設定にするならコピーします。
 

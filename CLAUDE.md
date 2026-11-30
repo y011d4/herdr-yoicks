@@ -38,7 +38,7 @@ All in `internal/bridge/` (one package):
   next to its repo as `<repo>-wt-<branch>` (`placeWorktreeNextToRepo` in worktree_resolve.go), so a
   parent-dir `.envrc` (e.g. the Claude account per org dir) covers it; herdr's own default dir wouldn't.
 - `codex_home.go` — the Codex home (`CODEX_HOME`, default `~/.codex`: Codex's login) a worker of the `codex` kind
-  (a launch profile's `argv[0]`) runs on, one per Claude account: the caller's `CODEX_HOME` (a Home's config `env`;
+  (a launch profile's `argv[0]`) runs on, one per Claude account: the caller's `CODEX_HOME` (a Desk's config `env`;
   the CLI: its nearest `claude` ancestor's environ, as `ownAccount`), else what direnv exports in the dir
   (`codexHomeFor`, pure). With neither, only the default Claude account starts Codex (on `~/.codex`); any other is
   refused rather than left on that login. Refused too where direnv sets another one, and for a new worktree whose
@@ -48,11 +48,11 @@ All in `internal/bridge/` (one package):
   carries the old agent's over (`withCodexHome`). A pane's account stays its `CLAUDE_CONFIG_DIR`'s, whatever agent
   runs in it. Checked live on Codex 0.160/0.172: a missing `CODEX_HOME` dir is an error (never a fall back to
   `~/.codex`), Codex's app-server daemon and herdr's hooks (`herdr integration install codex`) are per Codex home.
-- `desks.go` — a Home's own dir (a Desk, the name the code moves to), `<data>/desks/<name>/` (`OrchestratorDef.Desk`,
+- `desks.go` — a Desk's own dir, `<data>/desks/<name>/` (`OrchestratorDef.Desk`,
   0700): `desk.json` (what its config.json entry once was, but its name and env) and `env.json` (its env), each 0600,
   `state/` (`session.json`, `mcp.json`, `todos.json`, `schedules.json`, 0600; `stateFile`), `backups/` (`desk.json/`,
   `env.json/`, `local.md/`) and `orchestrator/`, its orchestrator's cwd (`Dir`). The dirs of `desks/` with a `desk.json`
-  are the Homes (`readDesks`, a name `orchestratorNameRE` takes; in config.json's `desk_order`, the rest by name); what
+  are the Desks (`readDesks`, a name `orchestratorNameRE` takes; in config.json's `desk_order`, the rest by name); what
   reads a config sees them as config.json's `orchestrators` were (`withDesks`: desk.json's keys, the dir's name, env.json
   over desk.json's env), so `configFrom`, `fileSchedules` and the view read them unchanged, and a Desk whose files can't
   be read gets `deskProblem` for its env: `OrchestratorDef.Problem`, its Start refused (`refusedEnv`), its schedules run
@@ -65,7 +65,7 @@ All in `internal/bridge/` (one package):
   beside config.json over the entry's env), then config.json written without them, with `desk_order` (that write ends
   the step; until then a start does it again, its entries winning); config.json as it was, env.json and the old backups
   of both set aside in `<state>/backups/pre-desks-<time>/`; a dir no entry names that is no Desk to removed/; the files
-  of before the Home dirs (`<data>/orchestrators/<name>`, `<state>/{headless,todos,schedules}/<name>.json`,
+  of before the Desk dirs (`<data>/orchestrators/<name>`, `<state>/{headless,todos,schedules}/<name>.json`,
   `<state>/backups/local-<name>.md/`: `moveLegacyFiles`, file by file, never over one there, what no Desk has left and
   logged); with no Desk at all, the bridge's default made one. An env.json it can't read stops `Serve`. The
   orchestrator's Claude Code project dir stays under its old cwd's slug: `--resume` goes on in it (`hasTranscript`). An
@@ -77,11 +77,11 @@ All in `internal/bridge/` (one package):
   other than `CLAUDE_CONFIG_DIR`/`CODEX_HOME` as its name alone; `listen` is what the bridge listens on now and where
   each came from. The bridge reads the file at its start only: `restartKeys` compares the running `Config` with the
   file's (`host`, `port`, `notify_url`, `orchestrators`, `launch_profiles`; `public_url`, `canary` and the
-  Homes' `schedules` are read by what uses them; a label that is only the name counts as none, so the entry a schedule's
-  save makes for the default Home isn't a change), looked at each minute and on each read of the config, and sent as state `configStale` (an
+  Desks' `schedules` are read by what uses them; a label that is only the name counts as none, so the entry a schedule's
+  save makes for the default Desk isn't a change), looked at each minute and on each read of the config, and sent as state `configStale` (an
   edit by hand shows too; none while the file doesn't parse). `POST /api/bridge/restart` takes them up: `Serve` ends as
   on a SIGTERM (the orchestrators stopped, their `wanted` kept), then `syscall.Exec`s `selfExe serve`, so the pid (the
-  pid file's), the log and the environment (herdr's plugin dirs) stay, and the Homes that ran are resumed (a stop asked
+  pid file's), the log and the environment (herdr's plugin dirs) stay, and the Desks that ran are resumed (a stop asked
   for while it ends wins: no exec then, or `yoicks stop` would have signalled an image that is gone). An answer is built
   from one read of the files (`diskConfig`: config.json and each Desk's two, the rev over them all, `revOf`; a
   config.json that still has `orchestrators` is a problem until the start moves them), so its rev, its values and its keys speak of the same content. Refused
@@ -97,7 +97,7 @@ All in `internal/bridge/` (one package):
   taken empty is written `{}`: a save never deletes), their order config.json's `desk_order`; each through `saveText`
   with its own rev and its Desk's `backups/`, a new Desk's dir made first (one there that is no Desk: 409), env.json
   before desk.json, config.json last. An env a desk.json still has moves into env.json at a save of `orchestrators`
-  (`apply`'s `moved`, a note in the log and on the PC). A Home entry's `env` is the changes to its other variables, by name (`envEditError`:
+  (`apply`'s `moved`, a note in the log and on the PC). A Desk entry's `env` is the changes to its other variables, by name (`envEditError`:
   a value sets one, null takes one out, one not named stays; setting what a Start refuses, `refusedEnv`, or what never
   reaches the child, `TERM` and `HERDR_*`, is refused, taking one out never; nothing else, `PATH` and a proxy neither:
   the token is the boundary, and it already reaches a shell): a value goes in and no answer, log line or notification
@@ -107,20 +107,20 @@ All in `internal/bridge/` (one package):
   line per argument, none empty; `builtin` in the view is a built-in one the file doesn't set).
   The file is edited as it is (`jsonObject`: an object's members in their written order, each value kept as written), so
   what the form doesn't know stays where it was: other keys, an entry's other env (whose values never leave the bridge),
-  entries the bridge ignores (after the Homes), the order of everything; then re-indented and saved through `saveText`
-  (the file's rev, a backup in `<state>/backups/config.json/`, never a symlink). `orchestrators` is every Home in order
+  entries the bridge ignores (after the Desks), the order of everything; then re-indented and saved through `saveText`
+  (the file's rev, a backup in `<state>/backups/config.json/`, never a symlink). `orchestrators` is every Desk in order
   (`check` says what the bridge would otherwise drop silently, a label counted in characters; the two paths are set in a
   fixed order; a path already naming the same directory stays as written; a save that changes nothing writes, logs and
   tells nothing;
   one this save takes out of the file while it runs is a 409 `running`; an entry's `repos`, its usual repositories, all of them or left as they are, are
   read by the app alone, through `GET /api/config` (absolute, `OrchestratorDef.Repos`), so no restart key); `canary` on is the key's absence, off `"canary": false`, as the script
-  greps it. A save is logged by its keys, told on the PC (`notification.show`, never for a preview's `wc-` Homes), and
+  greps it. A save is logged by its keys, told on the PC (`notification.show`, never for a preview's `wc-` Desks), and
   followed by `checkConfig`, so the State's `configStale` and Settings' banner say what needs the restart.
-- `schedule.go` / `scheduler.go` — a Home's schedules (its config entry's `schedules`, read each minute: no restart; the
+- `schedule.go` / `scheduler.go` — a Desk's schedules (its config entry's `schedules`, read each minute: no restart; the
   guide page is `site/docs/*/guide/schedules.md`). `schedule.go` is pure: the fields and their rules
   (`ScheduleFields.check`, for the file and the app alike), the times (`when.next`: `at` HH:MM, or `every` n minutes from
   midnight or `between`'s start, on `days`, in `tz`, else the PC's), a check's lines (`checkLines`), what is new
-  (`newLines`: a line is forgotten once missing from 2 looks and for 10 min), what the Home gets (`dataLines`: 20 lines,
+  (`newLines`: a line is forgotten once missing from 2 looks and for 10 min), what the Desk gets (`dataLines`: 20 lines,
   4 KB, each `[yoicks] > `, data) and the wake-up (`scheduleMessage`: never `[yoicks] <word>: …`, the chat's worker
   notice). `scheduler.go` runs them from the minute's tick (`lookSchedules`: every due run decided first under `sched.mu`,
   the soonest due first, then each on its own goroutine, `checkSlots` commands at a time, one run per schedule,
@@ -129,30 +129,31 @@ All in `internal/bridge/` (one package):
   done, 64 KB read; exit 0
   is the answer, anything else a failure, retried 1…30 min and alerted once per error a day); the app sets it too
   (the token already types into panes: it is the boundary). A check's first look (a new `command` or `wake_on`:
-  `target`) takes what is there as told. The wake-up goes into the runner's queue only while the Home is meant to run
+  `target`) takes what is there as told. The wake-up goes into the runner's queue only while the Desk is meant to run
   (`queueSchedule`), is marked told once written (`onWoke`, under the runner's lock, so a look, which never holds
   `sched.mu` across a runner call, finds it either queued, `hasWake`, or marked; neither: a Stop or Clear dropped it,
-  run again; a schedule turned off takes its own back, `dropWake`). A stopped Home is never started: an `at` waits
+  run again; a schedule turned off takes its own back, `dropWake`). A stopped Desk is never started: an `at` waits
   for its Start (12 h, the latest day only), an `every` skips (one whose window closed meanwhile waits for it to open);
-  6 wake-ups an hour per Home on their own (Run now isn't held); past 20 new lines, the rest come at the next run. Records in its Home's `state/schedules.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
-  `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {home, list}}`
+  6 wake-ups an hour per Desk on their own (Run now isn't held); past 20 new lines, the rest come at the next run. Records in its Desk's `state/schedules.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
+  `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {desk, list}}` (`home` for
+  `desk` read too, as an app from before Homes were called Desks sends it)
   (`SchedulesEdit.apply`: by id, keys it doesn't know kept; the PC is told which got a new command), and
-  `POST /api/orchestrators/:name/schedules/:id/run`, Run now (while the Home runs; it answers with the result). The app's
-  sheet is `ui/Schedules.tsx` (Settings' Homes → Schedules, and the Home's warning line's Open while one's last run failed;
+  `POST /api/orchestrators/:name/schedules/:id/run`, Run now (while the Desk runs; it answers with the result). The app's
+  sheet is `ui/Schedules.tsx` (Settings' Desks → Schedules, and the Desk's warning line's Open while one's last run failed;
   over the pure `schedules.ts`; a sheet as Rules', `historySheet`):
   the list (when, what it did last, a switch saved at once) and one schedule's editor (uncontrolled text inputs; a 400
-  under the field it names, `fieldError`; Run now only as saved), each save the Home's whole list over the rev it was
+  under the field it names, `fieldError`; Run now only as saved), each save the Desk's whole list over the rev it was
   read at; Add from template…, beside + Add a schedule, is a menu of its templates, each opening a new one's editor
-  filled for that Home (a menu up takes Escape, not the sheet: sheet.ts): the bridge's,
+  filled for that Desk (a menu up takes Escape, not the sheet: sheet.ts): the bridge's,
   `schedule.go`'s `scheduleTemplates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
-  cold open's budget; built in: PR merges, `"$YOICKS_BIN" todo-prs <home>` waking on new lines).
+  cold open's budget; built in: PR merges, `"$YOICKS_BIN" todo-prs <desk>` waking on new lines).
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
-  `{home, url}` (a to-do's github.com PR: `crit --pr <n>` in a checkout of its repo among herdr's workspaces,
+  `{desk, url}` (`home` for `desk` too, as for schedules; a to-do's github.com PR: `crit --pr <n>` in a checkout of its repo among herdr's workspaces,
   `checkoutsOf`, by its origin's last two parts), or the one running for the same (`byKey`; one of that checkout for another pane or item is a 409 `review_open`: one
-  review per checkout, as a second crit there would only join it; one whose pane has no agent or whose PR left its Home's
+  review per checkout, as a second crit there would only join it; one whose pane has no agent or whose PR left its Desk's
   to-do list, `critOrphaned`, is stopped for the new one instead). It runs under the pane's
-  (the Home's) account (`accountEnv`), refused where `dirAccount` says another, with none of crit's own `CRIT_*`
+  (the Desk's) account (`accountEnv`), refused where `dirAccount` says another, with none of crit's own `CRIT_*`
   (loopback, no public or share url, no update or integration check). crit's first stderr line says where it listens
   and whether it `Started` a daemon (its pid) or joined one (`critStartRe`). Its page is proxied under `/crit/<id>/`
   (`critProxy`, before the static files): Host rewritten to crit's (its DNS-rebinding check), our cookie and the
@@ -171,36 +172,36 @@ All in `internal/bridge/` (one package):
   daemon it started is told `/api/shutdown?pid=`, as `crit stop` does, the comments are read with `crit comments --json
   --session <its session>`, crit's handoff for agents, and `deliverReview` sends them, `critMessage`, by herdr's
   agent.prompt (which refuses an agent at a dialog) to the pane the review was started on; a PR's to its to-do item's
-  worker by name, else its running Home's `Send`; an agent only of the review's account (`ownAgentPane`); one no one takes is `undelivered`, in the State and
-  `<state>/crit-undelivered.json`, until `DELETE /api/crit/<id>` dismisses it), at Stop (`DELETE /api/crit/<id>` on one
+  worker by name, else its running Desk's `Send`; an agent only of the review's account (`ownAgentPane`); one no one takes is `undelivered`, in the State and
+  `<state>/crit-undelivered.json`, an older bridge's `home` read as its `desk`, until `DELETE /api/crit/<id>` dismisses it), at Stop (`DELETE /api/crit/<id>` on one
   running: `stopping`, nothing sent), after `critIdle` (15 min) with no request in flight (an
   open page's event stream is one), and at the bridge's stop or restart (`stopAll`: SIGTERM, which stops a daemon that
   crit started; one it joined is never stopped, nor hands anything over: its own crit gets the review). State
-  `critReviews`: those running, then those no one took (one of no configured Home shows on the first one). The web: `ui/Review.tsx` (`openReview`: the tab opened in the
+  `critReviews`: those running, then those no one took (one of no configured Desk shows on the first one). The web: `ui/Review.tsx` (`openReview`: the tab opened in the
   tap, then sent to `open` once the POST answers; a pop-up blocker's: the link opened then, else a toast), from an agent
   row's menu, a pane's ⋮ (`AgentMenu`'s `paneId`) and a PR to-do item's menu, which while one runs show `ReviewMark` and
-  Open review / Stop review; one no one took is on its Home's warnings (Pane.tsx's `UndeliveredReview`: Copy, Show,
+  Open review / Stop review; one no one took is on its Desk's warnings (Pane.tsx's `UndeliveredReview`: Copy, Show,
   Dismiss); `sw.ts` passes `/crit/` through. Tests run the test binary as a fake crit (`crit_test.go`'s `init`).
 - `savefile.go` / `rules.go` — the files the web UI edits. `savefile.go` is the save every one of them goes through
   (`saveText`): the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
-  SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (a Home's local.md: `<Home>/backups/local.md/`; 0600, named
-  by the time and its own rev, the newest 20), the file itself 0600 after it, whatever it was (a Home's env is in
+  SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (a Desk's local.md: `<Desk>/backups/local.md/`; 0600, named
+  by the time and its own rev, the newest 20), the file itself 0600 after it, whatever it was (a Desk's env is in
   its Desk's env.json; `tightenConfig` also makes a looser config.json, Desk dir (0700), desk.json or env.json private at the bridge's start and each minute, logged). The new text is written and synced to a temporary file
   first, then the file is looked at, backed up and renamed over, so only that one small write stands between the look and
   the replacement (an edit by another program in that instant is lost: closing it needs that program's part); a file that
   wasn't there is made with a link, never over one made meanwhile. What isn't a regular file is neither read nor
   replaced (`errNotRegular`): a symlink would lead the read to whatever it points at, a pipe would wait for its writer. `ensureOrchestratorDir` makes a missing
   `local.md` with an exclusive create, so it never writes over a save.
-  `rules.go`: a Home's rules, `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and
-  the bundled rules.md, which every Home gets as it is) and `PUT` `{text, baseRev}` (UTF-8, 64 KB, LF, a final newline; 409
+  `rules.go`: a Desk's rules, `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and
+  the bundled rules.md, which every Desk gets as it is) and `PUT` `{text, baseRev}` (UTF-8, 64 KB, LF, a final newline; 409
   `conflict` with the file as it is; the log gets the byte count, never the text). No request carries a path: the
   file is its orchestrator's `local.md`, the name checked against the configured ones (a `local.md` the user made a
   symlink reads as not editable, empty: its target is never read).
 - `cli.go` (`cmd/yoicks` is its main) — plugin entrypoints: serve (the bridge) | run |
-  start | stop | status | qr, plus the agent commands, for any agent in a pane (a Home has the same
+  start | stop | status | qr, plus the agent commands, for any agent in a pane (a Desk has the same
   as its MCP tools): `overview` (read-only text summary of the other agents; pure part in
-  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`; and `todo-prs <home>` (`todoprs.go`: a
-  Home's to-do list's github.com PRs that aren't open, `MERGED|CLOSED|UNREADABLE <url> (to-do <id>, worker <name>)`, all in
+  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`; and `todo-prs <desk>` (`todoprs.go`: a
+  Desk's to-do list's github.com PRs that aren't open, `MERGED|CLOSED|UNREADABLE <url> (to-do <id>, worker <name>)`, all in
   one `gh api graphql` call, the URLs as variables; for the PR merges template's check, so not account-confined: the
   list is the user's file). `agent
   start` gives the new tab the caller's account as env (`accountEnv`), so workers need no direnv;
@@ -225,36 +226,37 @@ All in `internal/bridge/` (one package):
   `#app` over index.html's static first paint (the same topbar, banner and `#screen`): hash routing
   (`routes.ts`, pure `resolveRoute`; each route render gives the screen and its topbar a new key,
   so they mount afresh; `#/pane/<id>` opens the pane in `ui/AgentDrawer.tsx`, Mantine's Drawer, over the
-  screen it was opened from, `view.paneBackRoute`, which stays as it is: a Home with its view suspended, resumed as it was on close (`suspendPaneView`/`resumePaneView`: no new view, no
+  screen it was opened from, `view.paneBackRoute`, which stays as it is: a Desk with its view suspended, resumed as it was on close (`suspendPaneView`/`resumePaneView`: no new view, no
   flicker); a sheet from the bottom on a phone, at 1024px and up in the middle of the main column, as Settings' dialog
   (the same Drawer, placed by style.css: up to 1200px wide, `--sheet-gap` of the dimmed screen around it); a Claude pane opens on its chat,
   its terminal only when chosen for it, remembered per pane for the app's life (pane-view's `chosenView`);
   `#/settings` likewise opens Settings in `ui/SettingsSheet.tsx`, Mantine's Modal, centered at 1024px and
-  up, the whole screen on a phone, a Home under it running on; one overlay at a time, `isOverlay`),
+  up, the whole screen on a phone, a Desk under it running on; one overlay at a time, `isOverlay`),
   `nav.ts` (`openAgent`: a click on an agent's name (a notice's, a chip), its drawer on a phone, on a PC `focusInHerdr`, herdr's
   `pane.focus` (the PC's herdr switches to it); `showAgent`, a row menu's Show here (a phone's Open), is the drawer; `go`: overlay → overlay replaces the history entry, so Settings from a drawer
   takes its place; `closeOverlay` (`closeAgent`): back to the entry under it when it was opened on it,
   `view.paneOverBase`, else a replace (opened afresh, a notification's with the app closed or a reload, it has no screen
-  under it: `showBase` draws an empty one, never a Home, whose view would run beside the drawer's, and it closes to `#/home`,
-  the default Home); ✕, the dimmed screen, Escape with no other layer over it and the
+  under it: `showBase` draws an empty one, never a Desk, whose view would run beside the drawer's, and it closes to `#/desk`,
+  the default Desk); ✕, the dimmed screen, Escape with no other layer over it and the
   phone's Back close it), the topbar (each screen fills its three slots), the connection dot and the
   reconnect banner, the SW's `navigate` message, visibilitychange's global part (the watch, the
   open pane's OS notifications, seen done), `visualViewport` → `--app-height` and the startup (token,
   WS, first `/api/state`, a 401 → the token screen). Under it: `api.ts` (token, REST; a 401 →
   callback), `store.ts` (State, WS link, `view`, seen done, kept tasks; subscribe/emit), `drafts.ts` (the
-  composer's unsent text per Home name or pane id, in localStorage until sent; a connected State
+  composer's unsent text per Desk name or pane id, in localStorage until sent, a Desk's under `home:<name>` as phones
+  have them saved, as the last Desk opened is `herdr_home`; a connected State
   drops those of panes and orchestrators it no longer has), `ws.ts`
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
-  toasts). The screens are in `web/src/ui/`: Settings, in two parts (Homes and General: `ui/Settings.tsx`; ⚙ opens it on
-  the Home on screen, `openSettings(home)` on another or, `+`, the form for one more: `nav.ts`'s `settingsHome`; another
-  Home is picked with chips on a phone, a list at its left on a PC, `HomePick`; the parts' hooks `data-part`,
-  `data-settings-home`). Homes: a Home's Rules and Schedules (`LinkRow`s opening their sheets over Settings; Rules "not
-  read yet", Schedules their count or "failing") over its entry of config.json (`ui/HomeSettings.tsx`, below); a Home the
+  toasts). The screens are in `web/src/ui/`: Settings, in two parts (Desks and General: `ui/Settings.tsx`; ⚙ opens it on
+  the Desk on screen, `openSettings(desk)` on another or, `+`, the form for one more: `nav.ts`'s `settingsDesk`; another
+  Desk is picked with chips on a phone, a list at its left on a PC, `DeskPick`; the parts' hooks `data-part`,
+  `data-settings-desk`). Desks: a Desk's Rules and Schedules (`LinkRow`s opening their sheets over Settings; Rules "not
+  read yet", Schedules their count or "failing") over its entry of config.json (`ui/DeskSettings.tsx`, below); a Desk the
   bridge hasn't taken up yet has the entry alone. General: this device's notifications and sign-out, the connection, and the
-  bridge's own configuration from `GET /api/config`: the keys that are no Home's, the launch profiles among them. Over both,
+  bridge's own configuration from `GET /api/config`: the keys that are no Desk's, the launch profiles among them. Over both,
   its banner names
-  the keys the bridge hasn't taken up and has Restart the bridge…, a confirm that names the Homes mid-turn, then `POST
+  the keys the bridge hasn't taken up and has Restart the bridge…, a confirm that names the Desks mid-turn, then `POST
   /api/bridge/restart`, the button off from a yes until the link has dropped and returned; no button for a changed host
   or port. Its sheet, `ui/SettingsSheet.tsx`, scrolls its body, its header outside what scrolls: Mantine's own layout
   scrolls the whole sheet under a sticky header, and what is scrolled into view, a focused field or a part a shot asks
@@ -264,43 +266,43 @@ All in `internal/bridge/` (one package):
   one argument per line as typed, no quoting; Add a profile, its name then fixed; one of the file's taken out, a built-in
   one put back; a save over the rev its editor opened on, a conflict keeping the draft);
   ntfy and the address are read only. `ui/Config.tsx` is config.json for both places
-  that show it, Settings and a Home's settings: `useConfig` reads it as it mounts, again when state `configStale` changes
+  that show it, Settings and a Desk's settings: `useConfig` reads it as it mounts, again when state `configStale` changes
   or the app's own link (`store.wsConnected`) comes back, and after each save; `save` is `PATCH /api/config` over a rev (a
   409 `conflict` toasts and shows the file again), holding the form (`busy`) until the file it wrote has been read, a
   read begun before it letting nothing go and one that fails made again (`owed`, 1.5 s apart: freed on the old file, the
-  next change would name its rev and read as one made on the PC); the banner is its `ConfigStale`. A Home's own entry is
-  in Settings' Homes, `ui/HomeSettings.tsx` (`HomeSettings`, keyed per pick: one just added from its form goes on there),
-  `HomeEditor` (uncontrolled inputs: label, the two directories; a
+  next change would name its rev and read as one made on the PC); the banner is its `ConfigStale`. A Desk's own entry is
+  in Settings' Desks, `ui/DeskSettings.tsx` (`DeskSettings`, keyed per pick: one just added from its form goes on there),
+  `DeskEditor` (uncontrolled inputs: label, the two directories; a
   new one's name, which then stays; Move earlier/later, which save the fields too; its env's other variables by name,
   each with Replace and Take out, and Add a variable, saved at once with the fields as typed, the value's field gone
-  with the save; Take out of config… after a confirm, off while it runs or is the only one: its dir goes to `removed/`), under Settings' banner, since the bridge reads its Homes at its start. Its saves
+  with the save; Take out of config… after a confirm, off while it runs or is the only one: its dir goes to `removed/`), under Settings' banner, since the bridge reads its Desks at its start. Its saves
   go over the file its fields were filled from (`base`), not the latest read, so a file read in under it meanwhile is a
-  conflict; after each the fields are filled again from the file as read (not read yet, it says so: a Home just added
+  conflict; after each the fields are filled again from the file as read (not read yet, it says so: a Desk just added
   isn't "gone"). Escape is the top sheet's own: Settings', a Rules or Schedules sheet's over it (`sheet.ts`'s
   `useSheetEscape`, a stack: only the last one shown takes it; their Modals' `closeOnEscape` off): only with no confirm
-  over it, which would else take the sheet and what was typed along, as the agent drawer's. One more Home is the same
-  form with a name to give (`addHome`, Settings on `NEW_HOME`): `+ Add a Home` after the rail's Homes, `+` after a
-  phone's switcher's (there with one Home too, so it is always in sight), the no-Home screen's Add a Home, Settings' own `+`),
+  over it, which would else take the sheet and what was typed along, as the agent drawer's. One more Desk is the same
+  form with a name to give (`addDesk`, Settings on `NEW_DESK`): `+ Add a Desk` after the rail's Desks, `+` after a
+  phone's switcher's (there with one Desk too, so it is always in sight), the no-Desk screen's Add a Desk, Settings' own `+`),
   Token,
   `Pane.tsx` and `PromptPanel.tsx` (`Dashboard.tsx`, named for the agents list there was, has an agent's row, `AgentRow`, and its
-  pieces), and on a PC the rail of Homes `Sidebar.tsx` beside them and a Home's panel
-  `HomePanel.tsx`; `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Home's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
+  pieces), and on a PC the rail of Desks `Sidebar.tsx` beside them and a Desk's panel
+  `DeskPanel.tsx`; `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Desk's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
   Mantine's Notification; only the toasts take taps, the box too while the stack overflows) and `Modals.tsx`
   (Confirm, Rename and the image preview, all on Mantine's Modal) is portalled into `#modal-root`;
   a pane's ⋮ is a Mantine Menu (`Pane.tsx`'s `AgentMenu`, in its drawer's header, its dropdown in `#modal-root`
   too, over the drawer; at the PC width, `wide`, its first item is Open in herdr: `POST /api/panes/:id/focus`, herdr's
   `pane.focus`, which switches the PC's herdr to that pane; never on a phone, where it would switch it out of sight). An opened
   pane's body is `pane-view.ts` (`createPaneView` → setMode/onState/echo/destroy, one per opened
-  pane or Home: the chat log, the transcript probe, its own WS messages and agent_status, the 3s
+  pane or Desk: the chat log, the transcript probe, its own WS messages and agent_status, the 3s
   refresh, the pane's visibilitychange, the prompt poll and closing the drawer after an answer, and the chat's pin to its
   end: `pinned` follows appends, images coming in and a shrinking box; a scroll up or an opened tool result past the end
   unpins it, and `Pane.tsx`'s ↓ (`opts.jump`, `toBottom`) shows meanwhile) over `terminal.ts` (`createTerminal`:
   the continuous buffer, fit/pinch, wheel forwarding and fling). These two are the imperative
   engines, and an engine owns only its own DOM subtree: `#pane-view`'s children, an empty
-  container React draws and never renders into. `ui/Pane.tsx` draws Home's topbar and
+  container React draws and never renders into. `ui/Pane.tsx` draws Desk's topbar and
   bits, the composer (an uncontrolled textarea) and the quick keys around `#pane-view`, and
   `ui/PromptPanel.tsx` the answer panel pane-view reports (`opts.prompt`: taps, in-flight guard, cooldown, 409). An
-  orchestrator's Home (`hl:<name>`) is the same screen: `findPane`/`markPaneSeen` (`store.ts`) make it
+  orchestrator's Desk (`hl:<name>`) is the same screen: `findPane`/`markPaneSeen` (`store.ts`) make it
   a pane from its `OrchestratorView` (never in `appState.workspaces`: the lists of
   agents go by those), `api.ts`'s `orchestratorPost` sends its composer, Clear, Stop, ■ and answers to
   `/api/orchestrators/:name/*`, `watch.ts` watches only its transcript, pane-view has no terminal for
@@ -308,8 +310,8 @@ All in `internal/bridge/` (one package):
   `headless.pending`; its usage and warnings (■, Clear) sit on the status
   bar. `orchestrator_alert` raises an OS notification while hidden (`notifyOrchestratorAlert`);
   Settings' Connection shows the last Claude Code check; the `[yoicks] …` lines at either end of a user turn render as dim lines (`splitNotices`), the rest as its bubble; Claude Code's own user turn where a turn was interrupted (`[Request interrupted by user]`, `isInterrupt`) marks what it cut short (`transcript.ts`'s pure `cuts`, drawn by `ChatItem`'s `cut`, in a pane's chat too): the user's last message before it (the one ■ gives back) says `interrupted` after its time, as CSS content in the time's own small dim letters (`08:53 · interrupted`: its `data-mark`, `data-cut` the hook; the word alone where no time shows), the last thing said in reply `cut off`, their bubbles a shade lighter and no badge (it must not draw the eye: the chat reads on past it), and the turn itself is a dim `interrupted` line only where the item right over it carries neither mark (found going back past tools and the lines `conversationItems` makes from a tool's result; a `[yoicks]` wake-up's turn has no message to mark); an `agent_start`, `agent_prompt` (`sent to <name>: <the task's first line, cut short>`, or `not sent to <name>: <why>`) or `worktree_remove` result shows as such a line (`conversationItems`), and a worker's name in one is a button that opens its drawer (`ui/ChatLog.tsx`'s `Notice`; the State's `agent.herdrName`, from `agent.list`, `nav.ts`'s `openAgentNamed`). Its composer
-  takes images (+ or paste; `image.ts` scales them to JPEG, the bridge's `imageBlocks` checks them), and beside + the repository its next message is about (`RepoPicker`: Any, its `repos` read from `GET /api/config` as it opens, where its agents are, `agentRepos`; each path a `PathText`, from ~ under the view's `home`, cut in the middle before its last part, never wider than the menu; its Edit… is `openSettings(home, 'repos')`: Settings reads it as it opens (`settingsFieldAsked`) and its first form focuses that field, once (a pick of a Home or of General drops it); kept as `drafts.ts`'s `setRepo`, sent after the quote as `> Repository: <path>`, `transcript.ts`'s `repoLine`/`parseRepo`, which rules.md reads; dropped once sent), and over it what its latest reply suggests sending next (`SuggestionBar`: rules.md has the orchestrator end a reply with a hidden `<!-- suggest` block, `transcript.ts`'s `splitSuggestions`, which `conversationItems` takes off the chat; pane-view's `opts.suggest` folds `latestSuggestions` into Pane.tsx's per-pane `setSuggestions`; a tap sends one as written, its pencil `addToDraft`s it; anything sent clears them; none while a question is open); a tap on one, attached or sent, opens it full screen (`previewImage`: its own history entry, so Back closes it). `ansi.ts` — pure ANSI→HTML,
-  `transcript.ts` — pure: the chat's markdown as escaped HTML and what a Home's chat keeps, drawn by
+  takes images (+ or paste; `image.ts` scales them to JPEG, the bridge's `imageBlocks` checks them), and beside + the repository its next message is about (`RepoPicker`: Any, its `repos` read from `GET /api/config` as it opens, where its agents are, `agentRepos`; each path a `PathText`, from ~ under the view's `desk`, cut in the middle before its last part, never wider than the menu; its Edit… is `openSettings(desk, 'repos')`: Settings reads it as it opens (`settingsFieldAsked`) and its first form focuses that field, once (a pick of a Desk or of General drops it); kept as `drafts.ts`'s `setRepo`, sent after the quote as `> Repository: <path>`, `transcript.ts`'s `repoLine`/`parseRepo`, which rules.md reads; dropped once sent), and over it what its latest reply suggests sending next (`SuggestionBar`: rules.md has the orchestrator end a reply with a hidden `<!-- suggest` block, `transcript.ts`'s `splitSuggestions`, which `conversationItems` takes off the chat; pane-view's `opts.suggest` folds `latestSuggestions` into Pane.tsx's per-pane `setSuggestions`; a tap sends one as written, its pencil `addToDraft`s it; anything sent clears them; none while a question is open); a tap on one, attached or sent, opens it full screen (`previewImage`: its own history entry, so Back closes it). `ansi.ts` — pure ANSI→HTML,
+  `transcript.ts` — pure: the chat's markdown as escaped HTML and what a Desk's chat keeps, drawn by
   `ui/ChatLog.tsx` (the items as React components on Mantine's: bubbles and cards are Paper, the prose
   Typography, a thinking block, a tool result and the answer panel's terminal a native `<details>` (`Disclosure`);
   in a React root of its own on pane-view's `#chat-log`, under its own MantineProvider,
@@ -352,42 +354,42 @@ All in `internal/bridge/` (one package):
   the theme's `cursorType`, a `summary` or `[role=button]` by reset.css, a disabled one `not-allowed` (style.css). Mantine's style props (`px`, `c`, `bg`…) are inline
   styles, so they beat any class, a Tailwind `lg:` one too: a value that changes with the width goes in
   classes only. A class (Tailwind's layer, or `app`) beats Mantine's own CSS. Ids stay; the class names the
-  tests and e2e select on stay on their elements as hooks without CSS (`agent-row`, `home-chip`,
+  tests and e2e select on stay on their elements as hooks without CSS (`agent-row`, `desk-chip`,
   `qkey`, `toast`, `ask-opt`…); a new hook is a `data-*` attribute. Mantine's focus trap focuses in a
   `setTimeout`: `autoFocus` where the focus must be there as it mounts. Tailwind never finds a class written
   right before `${…}` in a template string (`self-end${x}`): leave a space. With no preflight, `border-dashed`
   dashes every side at the browser's default width: dash one edge with `[--tw-border-style:dashed]`
-- **Orchestrator homes**: each a dir of its own, `<data>/desks/<name>/` (desks.go): its `desk.json` (`label`, `repos`,
+- **Orchestrator desks** (called Homes until 2026-11-30; config.json and the API keep `orchestrators`): each a dir of its own, `<data>/desks/<name>/` (desks.go): its `desk.json` (`label`, `repos`,
   `schedules`) and `env.json`, their order config.json's `desk_order`.
   `orchestrator.go` writes its orchestrator's cwd, `<data>/desks/<name>/orchestrator/` (data = `$XDG_DATA_HOME` or
   `~/.local/share`, + `herdr-yoicks`: `dataDir`) at bridge start and before each start: CLAUDE.md
   (imports rules.md, then the user's local.md, which is created once and never overwritten),
   and rules.md (the bundled `orchestrator/rules.md`); a `.claude/settings.json` the TUI orchestrators had there (their
   yoicks allowlist) is removed. Each runs as the bridge's own child (**Headless orchestrators**, below), with the entry's
-  `env`, from its Home's Start (`POST /api/orchestrators/:name/start`); the TUI mode (an agent in a herdr pane) is gone,
+  `env`, from its Desk's Start (`POST /api/orchestrators/:name/start`); the TUI mode (an agent in a herdr pane) is gone,
   and an entry's `"mode"` is no longer read (one other than `"headless"` is logged once at start). Without
   any Desk, there is one named `default` (`prepareDesks` makes its dir). Typically one per Claude account. The state's `orchestrators[]` is built
   from the runners (`clientState`): `paneId` `hl:<name>` while its child runs, `agents` its account's agent panes.
-  A fresh app open (empty hash) lands on a **Home** (`#/home/<name>`; bare `#/home` = the one used
+  A fresh app open (empty hash) lands on a **Desk** (`#/desk/<name>`; bare `#/desk` = the one used
   last on this phone, running or not, else the first running, else the first configured). There is always one: with
-  none configured the bridge's `default` (`TestNoHomeConfiguredIsTheDefaultOne`), so a first open is that Home, stopped,
-  and one that has never finished a turn (`completionSeq` 0) says what a Home is over its Start (`#home-what`). A State
-  with no Home at all, which no bridge sends today, is `routes.ts`'s `none`: `NoHomes` (what a Home is, Add a Home, ⚙ in
-  reach), not the spinner it was; each State re-routes from it, so the first Home there is opens. A stopped
-  orchestrator's Home (`StoppedHome`, no pane) shows its account's agents and **Start** (the only
+  none configured the bridge's `default` (`TestNoDeskConfiguredIsTheDefaultOne`), so a first open is that Desk, stopped,
+  and one that has never finished a turn (`completionSeq` 0) says what a Desk is over its Start (`#desk-what`). A State
+  with no Desk at all, which no bridge sends today, is `routes.ts`'s `none`: `NoDesks` (what a Desk is, Add a Desk, ⚙ in
+  reach), not the spinner it was; each State re-routes from it, so the first Desk there is opens. A stopped
+  orchestrator's Desk (`StoppedDesk`, no pane) shows its account's agents and **Start** (the only
   Start); its account is its env's `CLAUDE_CONFIG_DIR`, else the default (`headlessRunner.account`). A running one's is the
-  pane view of `hl:<name>` in `homeMode` (Stop leaves the Home stopped; a Clear holds it ≤8s through the gap until its new
+  pane view of `hl:<name>` in `deskMode` (Stop leaves the Desk stopped; a Clear holds it ≤8s through the gap until its new
   child is back under the same `hl:<name>`) — on a phone its
-  topbar (a stopped one's too) is the switcher between the Homes, however many (`HomeSwitcher`, in the title slot; stopped ones dimmed; `+` after the last; each with
+  topbar (a stopped one's too) is the switcher between the Desks, however many (`DeskSwitcher`, in the title slot; stopped ones dimmed; `+` after the last; each with
   its "needs you" count, `ui/Todos.tsx`'s `needsYou`: its account's blocked agents, its question, its questions put off, its to-do items due now; the
-  PC rail's Home rows have it too; it scrolls sideways, keeps the Home on show in view, clear of its fades, and fades
+  PC rail's Desk rows have it too; it scrolls sideways, keeps the Desk on show in view, clear of its fades, and fades
   an edge with more past it, `data-fade`); then a
   status bar of one row (wrapping only where it must): "Needs you · n" (that count, orange; `To-do · n`, dim, while only items
-  due later wait; none at all otherwise: `NeedsButton`), the counts of its account's agents (`homeSummary`; no orchestrators),
-  and at the right its usage and model and, while it runs, its ⋮ (`HomeMenu`, its conversation alone: Compact, Reload rules
-  while `rulesStale`, Clear, Stop; a stopped Home has none; ■ stays on the "doing now" line; those three are `HomeTools`).
+  due later wait; none at all otherwise: `NeedsButton`), the counts of its account's agents (`deskSummary`; no orchestrators),
+  and at the right its usage and model and, while it runs, its ⋮ (`DeskMenu`, its conversation alone: Compact, Reload rules
+  while `rulesStale`, Clear, Stop; a stopped Desk has none; ■ stays on the "doing now" line; those three are `DeskTools`).
   Under the bar its warnings (`HeadlessWarnings`: the bridge's, and the web's own line for the schedules whose last run
-  failed, with Open, their sheet). Settings' Homes → Rules opens `ui/Rules.tsx`'s sheet
+  failed, with Open, their sheet). Settings' Desks → Rules opens `ui/Rules.tsx`'s sheet
   (`openRules`; Mantine's Modal as Settings', drawn beside `Modals`, on a history entry of its own at the same URL, so Back
   closes it and no route changes): two tabs, one per file its CLAUDE.md loads, with a line under them on how the two
   combine (Mantine's Tabs with `keepMountedMode="display-none"`: its default, React's Activity, takes the editor's ref
@@ -401,31 +403,32 @@ All in `internal/bridge/` (one package):
   is said in the sheet, never by a toast: one would lie over Save.
   While its child runs on rules from before the file changed (state `headless.rulesStale`: the runner's `rulesRead`
   against `rulesNow`, looked at on a start, a save and each minute, so a hand edit shows too) the sheet offers Reload now,
-  and the Home's ⋮ Reload rules (off mid-turn; `onRulesReload` and `HomeActions.reload`: App.tsx's `reloadHomeFlow`, holding
-  the Home through the gap as a Clear). On a PC (`WIDE_QUERY`, as the rail: `theme.ts`'s `useWide`) there is
-  no switcher (the rail lists the Homes) and the topbar is the Home's header, its name and status, then `HomeTools`; the bar
-  keeps Needs you and the counts until, from `PANEL_QUERY` (1280px, `usePanel`), the Home's panel at its right
-  (`ui/HomePanel.tsx`, drawn after the screen in `#screen`, a row then: its needs, the blocked agents as `AgentRow`s, the
+  and the Desk's ⋮ Reload rules (off mid-turn; `onRulesReload` and `DeskActions.reload`: App.tsx's `reloadDeskFlow`, holding
+  the Desk through the gap as a Clear). On a PC (`WIDE_QUERY`, as the rail: `theme.ts`'s `useWide`) there is
+  no switcher (the rail lists the Desks) and the topbar is the Desk's header, its name and status, then `DeskTools`; the bar
+  keeps Needs you and the counts until, from `PANEL_QUERY` (1280px, `usePanel`), the Desk's panel at its right
+  (`ui/DeskPanel.tsx`, drawn after the screen in `#screen`, a row then: its needs, the blocked agents as `AgentRow`s, the
   to-do list, its other agents by urgency) has them; then only its warnings (no bar without
   any). Needs you opens a Mantine Popover (Escape, a tap outside
   and leaving the screen close it; as wide as a phone allows, no taller than the room below it): the blocked agents' chips, its
   question's line, and its to-do list (`ui/Todos.tsx` over the pure `todos.ts`: a tap on an item opens its menu, in three parts with a divider between each (closing it, putting it off, asking about it): Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its panel under the item (presets, `snoozeChoices`, each with the day and time it comes to, `whenLabel`, by the minute's clock while it stays open: a pick is the time shown, a relative one worked out again at the tap where that clock is behind, `pick`; before 05:00 its tomorrow morning is that day's 09:00, `nextMorning`; or a
   `datetime-local`; `PATCH …/todos/:id {due}`; not a modal, which would fight the popover's focus trap), an item due ahead under
-  Later until its time, a link shown by its host (a GitHub PR's by its repository and number, `linkLabel`), a worker's name opening its drawer; a stopped Home has them too), dialogue-only chat
+  Later until its time, a link shown by its host (a GitHub PR's by its repository and number, `linkLabel`), a worker's name opening its drawer; a stopped Desk has them too), dialogue-only chat
   (`conversationItems` hides tools/injected turns, but for questions and worker starts, and shows a message as its posts, `splitPosts`: rules.md has it
   write one per topic, a line of `---` between them with a blank line on both sides, each then a message with its own Reply, Copy and time; a `---`
   right under text (a heading's underline), `***` and `___` are never a cut), a "doing now" line (`latestActivity`) and a
-  composer (a Home has no terminal: ■ on the "doing now" line interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Pane.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`ui/Dashboard.tsx`) feeds the
-  rows and `homeSummary`. There is no list of every agent: each Home lists its own, and the
-  agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Home and to that Home.
-  Home's counts (its status bar's: an outlined pill with a ▾, `Pane.tsx`'s `AgentsButton`) open a popover as Needs you's: those
-  agents, blocked first, then working, done, idle (`byUrgency`), as the Home panel's rows (`AgentRow`, with the time; a tap
+  composer (a Desk has no terminal: ■ on the "doing now" line interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Pane.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`ui/Dashboard.tsx`) feeds the
+  rows and `deskSummary`. There is no list of every agent: each Desk lists its own, and the
+  agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Desk and to that Desk, and its routes from
+  when Desks were called Homes, `#/home` and `#/home/<name>`, to `#/desk` and `#/desk/<name>`.
+  Desk's counts (its status bar's: an outlined pill with a ▾, `Pane.tsx`'s `AgentsButton`) open a popover as Needs you's: those
+  agents, blocked first, then working, done, idle (`byUrgency`), as the Desk panel's rows (`AgentRow`, with the time; a tap
   anywhere on one opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM` and the dim ⋮,
-  `MoreMark`, in `Dashboard.tsx`; Enter/Space too): on a PC Open in herdr first, then Show here, on a phone Open, on a running Home's rows Ask the orchestrator
-  (`askAbout`: `agentQuote`'s name, purpose, pane id and status into the Home's composer, as a to-do item's Ask), and Stop agent…
+  `MoreMark`, in `Dashboard.tsx`; Enter/Space too): on a PC Open in herdr first, then Show here, on a phone Open, on a running Desk's rows Ask the orchestrator
+  (`askAbout`: `agentQuote`'s name, purpose, pane id and status into the Desk's composer, as a to-do item's Ask), and Stop agent…
   (`Modals.tsx`'s `stopAgentFlow`, the drawer's: a confirm, then `DELETE /api/panes/:id`, herdr's `pane.close`)): only the panes in its state `agents` (its Claude
   account's, each agent pane's via `paneAccount`, cached and re-checked every 60s by `paneAccountCache`). Any route to
-  its `hl:<name>` (`#/pane/<id>`: notification clicks, stale links) is replaced by its Home. herdr's
+  its `hl:<name>` (`#/pane/<id>`: notification clicks, stale links) is replaced by its Desk. herdr's
   `pane.agent_detected` (fires on detect *and* release) is rebuild-triggering, so agent presence and
   `launchCwd` stay current across exit/`cd`/relaunch in one shell. Its behavior lives in the bundled `orchestrator/rules.md`
   (and the user's local.md), not in code.
@@ -443,7 +446,7 @@ All in `internal/bridge/` (one package):
   usage, warnings (unknown events, unreadable lines, the init check). Its state's `paneId` is
   `hl:<name>` while the child runs; the pane/agent routes and `watch_pane` refuse `hl:` (404 /
   nothing read), only the transcript route serves it (`resolvePaneTranscript`'s head). Saved in
-  its Home's `state/session.json` (`{sessionId, wanted, watches, completionSeq, model, usage}`: the count goes on across restarts, a phone's seen-done is keyed on it; the usage, since Claude Code sends a `rate_limit_event` only once a figure changes or at a child's first answer, is shown again from the start, Clear keeping its limits, a limit dropped from the view once past its `resetsAt`). Its
+  its Desk's `state/session.json` (`{sessionId, wanted, watches, completionSeq, model, usage}`: the count goes on across restarts, a phone's seen-done is keyed on it; the usage, since Claude Code sends a `rate_limit_event` only once a figure changes or at a child's first answer, is shown again from the start, Clear keeping its limits, a limit dropped from the view once past its `resetsAt`). Its
   model: each child gets an `initialize` control request at its start, whose answer lists Claude Code's `/model`
   choices (state `headless.models`; the answer also has the account's email: only `models` is read); `POST …/model`
   switches a running child in place with `set_model` (refused mid-turn; Claude Code applies it from the next turn),
@@ -456,9 +459,9 @@ All in `internal/bridge/` (one package):
   `POST …/compact {focus?}` writes `/compact` between turns (refused mid-turn or with a question open; the stream's
   `status`/`compact_boundary` give state `headless.compact`, the context left comes from `get_context_usage`, as
   `post_tokens` lacks the system prompt; a local command's result is no completion; the chat shows `[yoicks] compacted`),
-  and each start passes the saved choice as `--model` (the list's `default` entry is left out: the Home offers the
+  and each start passes the saved choice as `--model` (the list's `default` entry is left out: the Desk offers the
   models themselves, the default's as its id when no other entry offers it). Without one, `--resume` keeps the model the session last ran on (2.1.322), not the settings' default, so the model in effect (`headless.activeModel`) comes from Claude Code: a
-  `get_settings` request at each start (`applied.model`), `set_model`'s answer and each turn's init. Its limits are also read from a `get_usage` request (`skip_behaviors`) at each start and each turn's end: 5h, 7d and `rate_limits.model_scoped`, the per-model weekly ones (Fable's), as state `usage.scoped` (the stream's `seven_day_overage_included` window is only in answers from that model, 2.1.322; an answer without `model_scoped`, from its cache, changes nothing). its Home's `state/mcp.json` (only the
+  `get_settings` request at each start (`applied.model`), `set_model`'s answer and each turn's init. Its limits are also read from a `get_usage` request (`skip_behaviors`) at each start and each turn's end: 5h, 7d and `rate_limits.model_scoped`, the per-model weekly ones (Fable's), as state `usage.scoped` (the stream's `seven_day_overage_included` window is only in answers from that model, 2.1.322; an answer without `model_scoped`, from its cache, changes nothing). its Desk's `state/mcp.json` (only the
   bridge writes it, `--mcp-config` in the argv) is the marker that tells its own orphan from a user's
   `claude --resume`. Warnings also go out once per session and kind as WS `orchestrator_alert`, ntfy
   and herdr's `notification.show`; its working→done and →blocked go out as an agent's do, as
@@ -472,15 +475,15 @@ All in `internal/bridge/` (one package):
   `worktree_remove`), confined to the account its child runs under (`agent_start`, and `agent_prompt` re-tasking a worker,
   also take a `purpose`: one line in the user's language, `purpose.go`, by pane id in `<state>/agent-purposes.json`, sent as
   state `purposes`, dropped once its pane has no agent, after it was seen with one or a minute on; the CLI has none, as it can't reach the
-  bridge), and `todo`, its Home's to-do list for the user
-  (`todo.go`: one list per orchestrator in its Home's `state/todos.json`, kept across Stop, Clear and restarts; an item
+  bridge), and `todo`, its Desk's to-do list for the user
+  (`todo.go`: one list per orchestrator in its Desk's `state/todos.json`, kept across Stop, Clear and restarts; an item
   `{id, text, agent, url (http(s) only), due, createdAt}`, sent as state `orchestrators[].todos`; the user ticks one off with
-  `DELETE /api/orchestrators/:name/todos/:id`, which wakes a running Home with `[yoicks] to-do done by the user: <text> (<agent>,
+  `DELETE /api/orchestrators/:name/todos/:id`, which wakes a running Desk with `[yoicks] to-do done by the user: <text> (<agent>,
   <url>)`, or dismisses it (`?dismiss=1`: undone, not needed; `[yoicks] to-do dismissed by the user: …`, after which rules.md has it
   take no next step, take no PR's dismissal for its merge, and not add the item again unless asked), or snoozes it (`PATCH {due}`: a later due, its reminder re-armed; no
-  wake-up, as there is nothing for it to do, and the list it reads shows the due) (`tickedOff`: coalesced as a worker's wake-ups; a stopped Home is never told, its next start neither: the user knows, and
+  wake-up, as there is nothing for it to do, and the list it reads shows the due) (`tickedOff`: coalesced as a worker's wake-ups; a stopped Desk is never told, its next start neither: the user knows, and
   the list shows it), unlike the orchestrator's own done; the items come due are reminded once from the bridge's minute tick, in one
-  `orchestrator_alert` of kind `todo` per Home (the phone tags notifications by Home), ntfy and `notification.show`; blocked workers and the Home's question are not
+  `orchestrator_alert` of kind `todo` per Desk (the phone tags notifications by Desk), ntfy and `notification.show`; blocked workers and the Desk's question are not
   items: the web shows those from the State (config `pr_watch`, the bridge's own look at the lists' PRs, is gone: a
   schedule from the PR merges template does it, `yoicks todo-prs`; a file that still has the key is
   logged once, `prWatchTold`); `approve` is the child's
@@ -501,9 +504,9 @@ All in `internal/bridge/` (one package):
   end (until its pane goes, its worktree is removed, a newer prompt, Stop or Clear), so a turn it
   takes up on its own (a background task's event, the user in its pane; not a `done → idle`, a look)
   wakes it too, once that end has held 10 s (`resumeQuiet`: a flap wakes once); the watches are saved and
-  re-armed after a restart. Every Home gets rules.md as bundled; what it gets is pinned by `orchestrator_golden_test.go`. `tools/fakeclaude`
+  re-armed after a restart. Every Desk gets rules.md as bundled; what it gets is pinned by `orchestrator_golden_test.go`. `tools/fakeclaude`
   (built as `claude`; `YOICKS_CLAUDE_BIN` points the bridge at it) stands in for Claude Code in
-  tests and checks, MCP calls included. A Home starts no child until its Start (or a restart of the bridge while it ran:
+  tests and checks, MCP calls included. A Desk starts no child until its Start (or a restart of the bridge while it ran:
   its saved `wanted`).
 - `herdr-plugin.toml` — actions/panes call `./bin/yoicks`. `[[build]]` (`scripts/plugin-build.sh release`) runs on
   `herdr plugin install`/`update` only — never for a linked plugin (not on link, relink, update,
@@ -537,7 +540,7 @@ pnpm install --frozen-lockfile --filter herdr-yoicks && pnpm run build:web   # t
 pnpm test                     # web tests (Vitest; Node per package.json engines, pnpm per its packageManager)
 go test ./...                 # bridge + CLI (CI: go test -race ./...); no web build needed
 go build -o bin/yoicks ./cmd/yoicks   # after build:web: without it, the bridge refuses to start
-S=$(mktemp -d) && HERDR_PLUGIN_STATE_DIR=$S XDG_DATA_HOME=$S HERDR_YOICKS_PORT=8392 ./bin/yoicks run   # dev run (its own Homes)
+S=$(mktemp -d) && HERDR_PLUGIN_STATE_DIR=$S XDG_DATA_HOME=$S HERDR_YOICKS_PORT=8392 ./bin/yoicks run   # dev run (its own Desks)
 pnpm install --filter herdr-yoicks-docs && pnpm --dir site run build   # the Pages site → site/dist (links checked); pnpm --dir site run dev: the docs, hot reload
 ```
 
@@ -546,7 +549,7 @@ build; React's StrictMode runs each effect twice there, so an opened pane reads 
 dev bridge:
 
 ```bash
-STATE=$(mktemp -d)   # the bridge's state (token, bridge.log) and data (the Homes' dirs)
+STATE=$(mktemp -d)   # the bridge's state (token, bridge.log) and data (the Desks' dirs)
 HERDR_PLUGIN_STATE_DIR=$STATE XDG_DATA_HOME=$STATE HERDR_YOICKS_PORT=8392 ./bin/yoicks start   # stop: the same, with stop
 echo "http://localhost:5174/?token=$(cat "$STATE/token")"   # the URL to open (this throwaway bridge's token only)
 YOICKS_DEV_BRIDGE=http://127.0.0.1:8392 pnpm run dev         # /api and /ws proxied to that bridge
@@ -561,7 +564,7 @@ all of ci.yml, e2e's Tier 1 included, so the run of main's head checks the merge
 and `redeploy.sh main` deploys only a commit whose run passed:
 
 ```bash
-sh scripts/redeploy.sh main      # fetch, CI's run of origin/main, build, wait for the Homes, stop, fast-forward, start, /healthz
+sh scripts/redeploy.sh main      # fetch, CI's run of origin/main, build, wait for the Desks, stop, fast-forward, start, /healthz
 sh scripts/redeploy.sh <commit>  # rolling back: the same, to <commit> (detached), without CI
 ```
 
@@ -572,14 +575,14 @@ dropped it) refuses: run it again later. Then it builds, the bridge running on: 
 `plugin-build.sh source` (any commit's, a rollback's too) in a worktree of its own inside the lock
 (`.git/yoicks-redeploy.lock/build`), so neither the checkout nor `bin/yoicks`, which the stop action
 runs, changes before the stop (after it: the switch, then the worktree's binary and `web/dist` moved
-in); a failed build stops nothing. Last, with nothing between that and the stop, it waits until no Home is working, at a question,
+in); a failed build stops nothing. Last, with nothing between that and the stop, it waits until no Desk is working, at a question,
 compacting or has a wake-up queued (state `headless.queued`: wake-ups go `wakeCoalesce`, 3 s, after
 they come, so none queued means none starts before the stop; one that comes after the look is
 saved and goes after the restart, and one coming due once the shutdown began waits for it too), free
 on two looks in a row (a message written mid-turn starts its turn as that one ends, reading done
 meanwhile). After 5 minutes (`REDEPLOY_IDLE_WAIT`) it gives up, stopping nothing; `--force` doesn't
 wait (an emergency, the user's call: the allowed command is the plain one). So a deployer needs no
-check of its own: run it and report the `BUILD` and `CACHE` it prints, or the Homes it gave up on.
+check of its own: run it and report the `BUILD` and `CACHE` it prints, or the Desks it gave up on.
 
 It also refuses (before stopping anything) outside the linked checkout, while another one runs
 (`.git/yoicks-redeploy.lock`, its pid inside; one whose pid is gone is taken over), on a dirty tree,
@@ -590,7 +593,7 @@ and `CACHE` that Settings → App version should show on the phone. A commit fro
 (before the Vite build) has no copy: `t=$(mktemp) && git show main:scripts/redeploy.sh > "$t" && sh
 "$t" main`. `.claude/settings.json` allows exactly `sh scripts/redeploy.sh main` (auto mode too, once
 the folder is trusted); a rollback still asks, since a wildcard would let any commit, an unmerged
-one included, reach production. A Home needs nothing: the restart resumes
+one included, reach production. A Desk needs nothing: the restart resumes
 it, and a resumed session reads the CLAUDE.md and rules.md of its start (checked live on Claude Code 2.1.322).
 
 **Service worker cache**: the build generates `CACHE_VERSION` (`herdr-yoicks-` + 8 hex of a hash
@@ -765,7 +768,7 @@ vendor-neutrality is preserved.
   explanation before a question, say). Only its `signature` tells it from thinking: base64
   protobuf whose string at field 2 → 1 → 8 is `"narration"` (`"thinking"` otherwise; Claude Code
   2.1.322's classifier, seen in a real session 11-27). `normalizeLine` makes it an assistant
-  item (`narration`), so the Home shows it; as thinking it was hidden.
+  item (`narration`), so the Desk shows it; as thinking it was hidden.
 - The tailer reads new bytes from a byte cursor that always sits on a newline
   boundary (safe for multi-byte UTF-8); a trailing partial line is left for the
   next read. WS `watch_transcript` re-resolves the session id each tick so a
@@ -780,7 +783,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   the in-progress scroll gesture. Renders defer via `pendingAnsi` while
   `terminalTouchActive` or scrolled above the bottom, and flush on touchend /
   return-to-bottom.
-- **Lists of agents have the same hazard** (a Home's agents popover, its panel, the PC rail). State pushes
+- **Lists of agents have the same hazard** (a Desk's agents popover, its panel, the PC rail). State pushes
   (agent_status_changed etc.) arrive constantly, so the scroll container must stay the **same element**, with
   the rows keyed by pane id (a recreated one snaps `scrollTop` to 0 and cancels an in-progress drag), and opt out of
   scroll anchoring (`[overflow-anchor:none]`: Chrome's scrolls it after a row a push moved). Like the terminal, it
@@ -791,7 +794,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   `handleRoute` → `closePaneView`): `destroy()` stops its timers and listeners, and
   every async continuation checks `destroyed`, so a stale response can't poison the next pane's
   view. Within a pane, reads also drop a response a newer read or WS push superseded. A drawer
-  opened over a Home suspends the Home's view (no timers, messages or reads; resumed on close) and leaves its DOM: the pane ids (`#pane-view`,
+  opened over a Desk suspends the Desk's view (no timers, messages or reads; resumed on close) and leaves its DOM: the pane ids (`#pane-view`,
   `#chat-log`, `#terminal-output`, `#screen-pane`…) then exist twice, so select inside `.agent-drawer`.
 - **`ui/Pane.tsx`: the composer is uncontrolled.** The textarea (Mantine's Textarea, without `autosize`, which
   would fight the value the code sets: `autoGrow` sizes it) has no `value` prop, so a state
@@ -809,10 +812,10 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   as it is. It keeps the scroll containers full width and makes the readable column with their padding
   (`--wide-gutter`; the bars and the composer around the chat take it as a `lg:px-(--wide-gutter)` class).
   At that width (`WIDE_QUERY`, `theme.ts`; theme.test checks it against style.css and `lg`) the shell
-  also draws the rail of Homes (`#sidebar`, `ui/Sidebar.tsx`, 248px) on every screen but the token one: a row per
-  orchestrator's Home (after the last, `+ Add a Home`: Settings on the form for one more; its dot, its name, its needs count, under them its agents' counts, `StatusCounts`; a click opens
-  the Home), then Other: the agents no Home's account lists, of every status, blocked first, as `AgentRow`s (`homeGroups`;
-  no Home has them, and a phone has only their notifications). Its top, the topbar's height, has
+  also draws the rail of Desks (`#sidebar`, `ui/Sidebar.tsx`, 248px) on every screen but the token one: a row per
+  orchestrator's Desk (after the last, `+ Add a Desk`: Settings on the form for one more; its dot, its name, its needs count, under them its agents' counts, `StatusCounts`; a click opens
+  the Desk), then Other: the agents no Desk's account lists, of every status, blocked first, as `AgentRow`s (`deskGroups`;
+  no Desk has them, and a phone has only their notifications). Its top, the topbar's height, has
   the app's name, the connection dot (`#conn-dot`: App.tsx draws it there, else in the topbar) and ⚙ (`SettingsButton`:
   the topbar's on a phone, the sidebar's on a PC, one `#btn-settings`), so the topbar beside it is the screen's own. It comes first in `#app`, in a
   slot of its own, so `#topbar`/`#reconnect-banner`/`#screen` stay the same elements as it comes and
@@ -820,7 +823,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   width, for an overlay that should leave it usable (an agent's drawer, from Show here or a notification: the dimmed part
   starts at `--sidebar-w`, so the rail stays usable under it). It holds still while a finger is down
   (`useHeldState`). A click on an agent's name at this width (a blocked chip, a worker's name) opens
-  it in herdr (`openAgent` → `focusInHerdr`); a click on a row opens its menu, Open in herdr first, then Show here, the drawer, and Stop agent… (a Home's rows: Ask the orchestrator too).
+  it in herdr (`openAgent` → `focusInHerdr`); a click on a row opens its menu, Open in herdr first, then Show here, the drawer, and Stop agent… (a Desk's rows: Ask the orchestrator too).
 
 ## Security invariants
 
@@ -840,19 +843,19 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   user's gh; its update check and sharing are off).
 - A schedule's check command can be set from the app, as everything of a schedule: the token already types into any
   pane, so it adds no power. What is kept: nothing else of a schedule goes into the command line, 30 s then its group
-  killed, its output bounded and marked as data for the Home (rules.md says so), never logged (nor the command, nor the
+  killed, its output bounded and marked as data for the Desk (rules.md says so), never logged (nor the command, nor the
   instruction: the log has ids; a failure's last stderr line reaches the State and its alert), 6 wake-ups an hour on
   their own, and each save told on the PC with the schedules that got a new command.
 - Static file serving keeps the resolve+prefix path-traversal guard.
-- The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`; a Home's desk.json
+- The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`; a Desk's desk.json
   and env.json, their `schedules`; config.json's `canary`, `public_url`, `launch_profiles` and `desk_order`), never a path, and only whole, through `saveText` (above), and
   only regular files: a symlink in such a file's place is neither followed nor replaced. In config.json it can set no
   other key: not where the bridge listens (a mistake there leaves the phone outside), not `notify_url`. `public_url` is
   where the connect link sends the token: only an http(s) address, and its save is told on the PC with the address. A
-  Home's env is in its env.json (0600, in its 0700 dir, never config.json or desk.json), its other variables write-only from the app: `GET /api/config` has their names, a save sets one anew or
+  Desk's env is in its env.json (0600, in its 0700 dir, never config.json or desk.json), its other variables write-only from the app: `GET /api/config` has their names, a save sets one anew or
   takes one out (typed in a password field), and no answer, log line or notification ever carries a value; what a Start refuses (billing variables,
-  a home of its own) can't be set there, and a Home's env is still checked at each Start. **The token is the boundary**
-  (the user's decision): whoever has it can already make a Home or a worker run anything and type into any pane, so
+  a home of its own) can't be set there, and a Desk's env is still checked at each Start. **The token is the boundary**
+  (the user's decision): whoever has it can already make a Desk or a worker run anything and type into any pane, so
   the app holds back nothing that would only matter once the token is out (a profile's program, `PATH`, a proxy);
   what it keeps is for mistakes (the masked values, the backups, the rev check, the restart that can't lock out).
   Every config save is told on the PC. It never reads or writes: the token, an `.mcp.json`, any login or credential
@@ -920,7 +923,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   for a new version or after 24 h and writes `<state>/canary.json` (`{at, version, ok, failed}`);
   `install` writes the hourly user timer, which the user enables; config `"canary": false` stops it.
   The bridge reads the file at its start and each minute (`checkClaude`):
-  state `claudeCheck`, a `canary` warning on the Homes while it failed, the version warning
+  state `claudeCheck`, a `canary` warning on the Desks while it failed, the version warning
   tells it, and a failed check alerts once (`orchestrator_alert` with no name, ntfy,
   `notification.show`).
 - The `mcp_call` warning doesn't read Claude Code's error text: the MCP middleware notes the
@@ -964,27 +967,27 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   The file's header lists the rest (`setup --gonogo`, `block`, `teardown`).
   - Tier 1 is deterministic, shell panes only: `wc-shell` (`seq`) and `wc-less` (`less --mouse`,
     `report-agent`ed as claude, so it takes the app-scroll path). The checks start from and come back to
-    `BASE`, `wc-o2`'s stopped Home, and reach an agent as a phone does: its row in that Home's agents
+    `BASE`, `wc-o2`'s stopped Desk, and reach an agent as a phone does: its row in that Desk's agents
     popover, or `#/pane/<id>` (a notification). On the private herdr `wc-o1`/`wc-o2` get its panes'
-    account (their HOME is its dir; `herdr start` drops `CLAUDE_CONFIG_DIR`), so those Homes list the run's agents; a reported agent needs a
-    process in its foreground (`wc-probe` runs `cat`), or its account is unknown and no Home lists it. `wc-o1`/`wc-o2` never
+    account (their HOME is its dir; `herdr start` drops `CLAUDE_CONFIG_DIR`), so those Desks list the run's agents; a reported agent needs a
+    process in its foreground (`wc-probe` runs `cat`), or its account is unknown and no Desk lists it. `wc-o1`/`wc-o2` never
     start. Tier 2 (`--tier 2`) drives a real Claude (`wc-claude`, and `wc-h2` below) and refuses to run until
     `$E2E_ROOT/.envrc` sets the account's `CLAUDE_CONFIG_DIR` (`direnv allow`ed). `preview start`
-    then gives the Homes that account as `env` (start the preview after the `.envrc`), and
+    then gives the Desks that account as `env` (start the preview after the `.envrc`), and
     a Claude it starts in another account stops the run (`ENV: … account mismatch`). The default
     account is `unset CLAUDE_CONFIG_DIR`, not `~/.claude`: set, Claude Code reads a stale
     `~/.claude/.claude.json` instead of `~/.claude.json`.
   - `S3` saves from the app into the preview's config.json (Settings' General: the switch for the periodic check, the public URL and one more
-    launch profile) and `wc-o2`'s desk.json and env.json (its Homes: its label and one more env variable) and checks the
+    launch profile) and `wc-o2`'s desk.json and env.json (its Desks: its label and one more env variable) and checks the
     files: the key as the script greps it, the other keys and their order as they were, and that the variable's value is
     nowhere on the page once saved. It puts the files back.
-  - `S4` is one more Home from a phone: `+` after the switcher's Homes opens Settings on the form for it (nothing is saved), and
-    `wc-o2`'s Home, which never runs, says what a Home is.
-  - `S5` adds a schedule to `wc-o2` from Settings' Homes → Schedules (Run now off: it never runs), turns it off with its switch and
+  - `S4` is one more Desk from a phone: `+` after the switcher's Desks opens Settings on the form for it (nothing is saved), and
+    `wc-o2`'s Desk, which never runs, says what a Desk is.
+  - `S5` adds a schedule to `wc-o2` from Settings' Desks → Schedules (Run now off: it never runs), turns it off with its switch and
     deletes it, checking its desk.json at each step; it puts the file back.
   - `S2` edits the preview's `wc-o2` desk.json (its label), has Settings restart the bridge and checks it came back
     as the same pid on the new config, then puts the file back with one more restart: after H7, as both restart the preview.
-  - The headless Home: Tier 1's H1–H13 drive `wc-h1` on the fake claude (`--fake-claude`, needed for
+  - The headless Desk: Tier 1's H1–H13 drive `wc-h1` on the fake claude (`--fake-claude`, needed for
     them); Tier 2's H-T2 the real `wc-h2`, which a preview *without* `--fake-claude` (and with the
     `.envrc`) has, answering on haiku (its dir's `settings.local.json`; H-T2 stops if the transcript
     says another model). Both with `YOICKS_HEADLESS_NO_TOOLS=1`; a run stops the ones it started.
@@ -1007,8 +1010,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   PNGs from raw.githubusercontent.com by commit, a CSP that allows nothing else).
   No herdr, no bridge: a stand-in serves `tools/shots-fixture.ts` (made-up data, typed as the web's
   `State`, so `pnpm run check:contract` fails when it goes stale; the shots are public, so never real
-  data in it). Two kinds of shot. A few full screens, `screen-*` (the fixture's `scenes`: a running Home, one with its
-  question open, a stopped one, a pane over a Home, Settings), on a phone and a PC: how the components sit together.
+  data in it). Two kinds of shot. A few full screens, `screen-*` (the fixture's `scenes`: a running Desk, one with its
+  question open, a stopped one, a pane over a Desk, Settings), on a phone and a PC: how the components sit together.
   And each component drawn alone (`web/src/shots.tsx`, the comment lists them first): only a `vite build --mode shots`
   has it (main.tsx's branch, dead code in any other build; app.css leaves the file out of Tailwind's sources, so the CSS
   is the same), at `#/shot/<name>`: that component on the fixture's State (or one made from it), in a box of a fixed
@@ -1053,7 +1056,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   intended changes is reported to the user, not worked around (no edit to the fixture, a scene or the workflows to
   make it pass).
 - **Neutral names only** (this repo is public): fixtures, tests, docs, commits, PR text and comments never carry the
-  user's work names (Homes, organisations, repositories), even ones seen in production data or a herdr pane; use
+  user's work names (Desks, organisations, repositories), even ones seen in production data or a herdr pane; use
   `personal`, `work`, `side`, `o/r`. A local git hook may refuse a commit or a push: report it to the user, never
   bypass it (`--no-verify`).
 - Docs: the user-facing docs are `site/docs/en/` and `site/docs/ja/`, the same pages in both languages (a page in

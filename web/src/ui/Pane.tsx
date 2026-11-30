@@ -1,23 +1,23 @@
 /**
  * ui/Pane.tsx — an opened pane (#/pane/<id>, in ui/AgentDrawer.tsx's drawer, with the header pieces
- * here: PaneTitle, ViewToggle, AgentMenu) or an orchestrator's Home (#/home/<name>): Home's topbar (with two or more
- * Homes their switcher, HomeSwitcher), Home's status bar (one row: "Needs you · n" and the counts on a phone, its name on
+ * here: PaneTitle, ViewToggle, AgentMenu) or an orchestrator's Desk (#/desk/<name>): Desk's topbar (with two or more
+ * Desks their switcher, DeskSwitcher), Desk's status bar (one row: "Needs you · n" and the counts on a phone, its name on
  * a PC under the switcher, then usage, model and ⋮: Compact, Clear and Stop) and "doing now" line, the composer, and a
  * pane's quick keys, around the pane's body. The
  * body (terminal, chat) is pane-view.ts, imperative, in #pane-view: created on mount, destroyed on
  * unmount, one at a time. Below it, while the view reports a prompt, the answer panel (PromptPanel.tsx).
  * A pane's chat is read-only: its composer and keys show with its terminal,
  * and while it works ■ Interrupt sends Esc.
- * An orchestrator's Home (hl:<name>: no herdr pane, no terminal) sends through /api/orchestrators/:name/*,
+ * An orchestrator's Desk (hl:<name>: no herdr pane, no terminal) sends through /api/orchestrators/:name/*,
  * has ■ on its "doing now" line, its usage, model and warnings on the status bar and its question (the
  * State's headless.pending) in HeadlessQuestions; no terminal and no keys. While the question is open the
  * composer is locked, its draft as it is (Composer's `locked`): the panel's Chat about this has a field of its own.
  * A question put off (the panel's Answer later, or the bridge's own: the State's headless.deferred) locks nothing: it
  * waits as a line above the composer, the same panel once tapped.
- * A Home's composer also takes a quote (a Reply on a message in its chat, an Ask on a to-do item), shown above it and
+ * A Desk's composer also takes a quote (a Reply on a message in its chat, an Ask on a to-do item), shown above it and
  * sent before its text, and the repository a message is about; over it are the replies its orchestrator suggests
  * sending next (a tap sends one).
- * ■ on a Home also brings the message just sent back into the composer (takeBack), to edit and send again.
+ * ■ on a Desk also brings the message just sent back into the composer (takeBack), to edit and send again.
  *
  * State pushes re-render it constantly. The composer's textarea is uncontrolled (React never sets its
  * value), so a push never resets what is being typed, an IME composition included.
@@ -27,13 +27,13 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { apiGet, apiPost, headlessName, orchestratorPost } from '../api.ts';
 import { DESKTOP_QUERY, enterSends } from '../composer-keys.ts';
 import { draftKey, getDraft, getQuote, getRepo, onQuote, onRepo, pruneDrafts, setDraft, setQuote, setRepo } from '../drafts.ts';
-import { byUrgency, homeSummary, modelLabel, orchestratorStatus, type DashboardCard, type HomeSummary } from '../dashboard-group.ts';
+import { byUrgency, deskSummary, modelLabel, orchestratorStatus, type DashboardCard, type DeskSummary } from '../dashboard-group.ts';
 import { fitImages, MAX_IMAGES, toAttachment, type ImageAttachment } from '../image.ts';
 import { showToast } from '../notify.ts';
 import { createPaneView, type PanelPrompt, type PaneView } from '../pane-view.ts';
 import { openSettings } from '../nav.ts';
 import { parseQuote, parseRepo, repoLine, type QuoteOf } from '../transcript.ts';
-import { homeHash, orchestratorOfPane } from '../routes.ts';
+import { deskHash, orchestratorOfPane } from '../routes.ts';
 import { emit, findPane, store, subscribe } from '../store.ts';
 import { usePanel, useWide } from '../theme.ts';
 import { dueLabel, linkLabel } from '../todos.ts';
@@ -41,12 +41,12 @@ import type { AppState, ConfigResponse, CritReview, HeadlessCompact, HeadlessMod
 import { QuoteText } from './ChatLog.tsx';
 import { AgentRow, SettingsButton, TopbarIcon, agentCards, askAbout, orchestratorLabel, relativeTime, useHeldState } from './Dashboard.tsx';
 import { StatusDot } from './Status.tsx';
-import { addHome } from './HomeSettings.tsx';
+import { addDesk } from './DeskSettings.tsx';
 import { canReview, openReview, runningReview, stopReview, undelivered } from './Review.tsx';
 import { openSchedules } from './Schedules.tsx';
 import { NeedsBadge, NeedsButton, needsYou, useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
-import { HomePanel } from './HomePanel.tsx';
+import { DeskPanel } from './DeskPanel.tsx';
 import { openCompact, previewImage } from './Modals.tsx';
 import { HeadlessQuestions, PromptPanel } from './PromptPanel.tsx';
 
@@ -58,7 +58,7 @@ type Mode = 'terminal' | 'chat';
 let paneView: PaneView | null = null;
 interface Toggle { shown: boolean; mode: Mode | null }
 const NO_TOGGLE: Toggle = { shown: false, mode: null };
-const toggles = new Map<string, Toggle>(); // per pane: a Home waiting under a drawer keeps its own
+const toggles = new Map<string, Toggle>(); // per pane: a Desk waiting under a drawer keeps its own
 const setToggle = (paneId: string, t: Partial<Toggle>): void => {
   toggles.set(paneId, { ...(toggles.get(paneId) ?? NO_TOGGLE), ...t });
   emit();
@@ -66,18 +66,18 @@ const setToggle = (paneId: string, t: Partial<Toggle>): void => {
 /** What `paneId`'s view last reported (nothing once it is gone). */
 const useToggle = (paneId: string): Toggle => useSyncExternalStore(subscribe, () => toggles.get(paneId) ?? NO_TOGGLE);
 const useAppState = (): AppState | null => useSyncExternalStore(subscribe, () => store.appState);
-// What each Home's latest reply suggests the user send next (pane-view's opts.suggest), by its pane: offered over its
+// What each Desk's latest reply suggests the user send next (pane-view's opts.suggest), by its pane: offered over its
 // composer (SuggestionBar) until anything is sent from it.
 const suggested = new Map<string, string[]>();
 const NO_SUGGESTIONS: string[] = [];
-/** Home `paneId`'s composer now offers `list` ([]: nothing). */
+/** Desk `paneId`'s composer now offers `list` ([]: nothing). */
 export function setSuggestions(paneId: string, list: string[]): void {
   if (list.length) suggested.set(paneId, list);
   else if (!suggested.delete(paneId)) return;
   emit();
 }
 const useSuggestions = (paneId: string): string[] => useSyncExternalStore(subscribe, () => suggested.get(paneId) ?? NO_SUGGESTIONS);
-// Each mounted composer's field, by its draft's key (drafts.ts): a Home's stays mounted under an agent's drawer
+// Each mounted composer's field, by its draft's key (drafts.ts): a Desk's stays mounted under an agent's drawer
 const inputs = new Map<string, HTMLTextAreaElement>();
 // and what else a mounted one holds, for a message coming back (takeBack): the quote and repository it shows, its images
 const composers = new Map<string, { quote: () => string; repo: () => string; addImages: (more: ImageAttachment[]) => void }>();
@@ -103,20 +103,20 @@ export function paneViewOnState(): void {
   paneView?.onState();
 }
 
-/** Leaving the pane (or Home) on screen: its view stops, and its late responses do nothing. The
+/** Leaving the pane (or Desk) on screen: its view stops, and its late responses do nothing. The
  *  toggle resets now, not at the unmount: the next screen renders before that. */
 export function closePaneView(): void {
   paneView?.destroy();
   paneView = null;
-  for (const id of toggles.keys()) if (id !== waitingPane) toggles.delete(id); // a waiting Home's stays
+  for (const id of toggles.keys()) if (id !== waitingPane) toggles.delete(id); // a waiting Desk's stays
 }
 
-// A Home's view waiting under a drawer (suspended), until the drawer closes back onto it or the Home goes.
+// A Desk's view waiting under a drawer (suspended), until the drawer closes back onto it or the Desk goes.
 let waiting: PaneView | null = null;
 let waitingPane = '';
 let paneViewPane = ''; // paneView's pane
 
-/** A drawer opens over the Home on screen: its view waits, its DOM as it is. */
+/** A drawer opens over the Desk on screen: its view waits, its DOM as it is. */
 export function suspendPaneView(): void {
   paneView?.suspend();
   waiting = paneView;
@@ -124,7 +124,7 @@ export function suspendPaneView(): void {
   paneView = null;
 }
 
-/** The drawer closed back onto that Home: its view goes on (false: there was none, e.g. a stopped Home). */
+/** The drawer closed back onto that Desk: its view goes on (false: there was none, e.g. a stopped Desk). */
 export function resumePaneView(): boolean {
   if (!waiting) return false;
   paneView = waiting;
@@ -192,7 +192,7 @@ function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): vo
 const afterSend = (value: string, text: string, latest: boolean): string | null =>
   value === text ? '' : latest && text && value.startsWith(`${text}\n\n`) ? value.slice(text.length + 2) : null;
 
-/** A Home's ■. The bridge gives back the user's last message when no turn had ended since it was sent (most often
+/** A Desk's ■. The bridge gives back the user's last message when no turn had ended since it was sent (most often
  *  sent a moment ago by mistake, or with a typo): it goes back into the composer (takeBack). */
 async function interrupt(name: string): Promise<void> {
   try {
@@ -203,18 +203,18 @@ async function interrupt(name: string): Promise<void> {
   }
 }
 
-/** A running Home's Clear and Stop (App.tsx's confirm flows) and its Reload, in its status bar's ⋮ (HomeMenu). */
-export type HomeActions = { clear: () => void; stop: () => void; reload: () => void };
+/** A running Desk's Clear and Stop (App.tsx's confirm flows) and its Reload, in its status bar's ⋮ (DeskMenu). */
+export type DeskActions = { clear: () => void; stop: () => void; reload: () => void };
 
-/** A pane, or (with `home`: the orchestrator `name`) a running orchestrator's Home. */
-export function Pane({ paneId, home, actions, name = '' }: { paneId: string; home: boolean; actions?: HomeActions; name?: string }) {
+/** A pane, or (with `desk`: the orchestrator `name`) a running orchestrator's Desk. */
+export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; desk: boolean; actions?: DeskActions; name?: string }) {
   const state = useAppState();
   const { mode } = useToggle(paneId);
-  const [activity, setActivity] = useState<string | null>(null); // Home: the latest tool call since it last spoke
+  const [activity, setActivity] = useState<string | null>(null); // Desk: the latest tool call since it last spoke
   const [prompt, setPrompt] = useState<PanelPrompt | null>(null); // the answer panel's, while blocked in chat
   const [jump, setJump] = useState<{ unread: boolean } | null>(null); // the chat's ↓, while scrolled up from its end
   const body = useRef<HTMLDivElement>(null);
-  const own = useRef<PaneView | null>(null); // this screen's view (paneView: the one on show, a drawer's over a Home)
+  const own = useRef<PaneView | null>(null); // this screen's view (paneView: the one on show, a drawer's over a Desk)
   // Reads the screen first, then the scrollback, then polls and probes for a transcript.
   useEffect(() => {
     const view = createPaneView(body.current!, paneId, {
@@ -223,7 +223,7 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
       activity: setActivity,
       prompt: setPrompt,
       jump: (away, unread) => setJump(away ? { unread } : null),
-      // a Home's: beside its draft, but not while its question is open (the composer is locked then)
+      // a Desk's: beside its draft, but not while its question is open (the composer is locked then)
       reply: (quote) => {
         const hl = headlessName(paneId);
         if (hl && store.appState?.orchestrators?.find((o) => o.name === hl)?.headless?.pending) {
@@ -251,7 +251,7 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
   // A pane's chat is for reading: typing and keys are its terminal's (one tap away). Shown until the
   // view is in chat: a bar showing up later would shrink a terminal already scrolled to its bottom
   // (hiding one grows the chat).
-  const readOnly = !home && mode === 'chat';
+  const readOnly = !desk && mode === 'chat';
   const hl = headlessName(paneId);
   const headless = hl ? state?.orchestrators?.find((o) => o.name === hl)?.headless : null;
   const pending = headless?.pending;
@@ -259,10 +259,10 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
   const compacting = headless?.compact?.state === 'running';
   const compacted = headless?.compact && !compacting ? compactLine(headless.compact) : null;
   const panel = usePanel();
-  // a Home's panel (a PC's, from PANEL_QUERY) after it, in #screen: the screen stays the same element as it comes and goes
+  // a Desk's panel (a PC's, from PANEL_QUERY) after it, in #screen: the screen stays the same element as it comes and goes
   return (<>
-    <div id="screen-pane" className={home ? 'screen-home' : undefined} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-      {home && <HomeStatus name={name} state={state} actions={actions} />}
+    <div id="screen-pane" className={desk ? 'screen-desk' : undefined} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+      {desk && <DeskStatus name={name} state={state} actions={actions} />}
       {/* the engine's (pane-view.ts): the terminal and the chat (its images and workers' names: ui/ChatLog.tsx) */}
       <div id="pane-view" ref={body} style={{ display: 'contents' }}></div>
       {/* over the chat's bottom-right corner, above whatever is under it; with nothing under it (a pane's chat
@@ -279,11 +279,11 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
       )}
       {prompt && paneView && <PromptPanel paneId={paneId} prompt={prompt} view={paneView} />}
       {hl && headless && <HeadlessQuestions name={hl} pending={headless.pending} deferred={headless.deferred ?? []} keep={(text, focus) => addToDraft(draftKey(paneId, name), text, focus)} />}
-      {home && (
-        <Group id="home-activity" gap={8} wrap="nowrap" py={6} className="shrink-0 px-4 border-t border-(--color-border) bg-(--color-bg) lg:px-(--wide-gutter)"
+      {desk && (
+        <Group id="desk-activity" gap={8} wrap="nowrap" py={6} className="shrink-0 px-4 border-t border-(--color-border) bg-(--color-bg) lg:px-(--wide-gutter)"
           style={working || compacted ? undefined : { display: 'none' }}>
           <Text flex={1} ff="monospace" fz={12} c="dimmed" truncate>{working ? (compacting ? 'compacting…' : activity ? `▸ ${activity}` : 'thinking…') : compacted}</Text>
-          {hl && working && <Button id="btn-home-interrupt" {...SMALL} c="blocked" aria-label="Interrupt" onClick={() => { void interrupt(hl); }}>&#9632;</Button>}
+          {hl && working && <Button id="btn-desk-interrupt" {...SMALL} c="blocked" aria-label="Interrupt" onClick={() => { void interrupt(hl); }}>&#9632;</Button>}
         </Group>
       )}
       {/* Esc: Claude Code's interrupt, the one key a read-only chat keeps */}
@@ -293,19 +293,19 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
         </div>
       )}
       {/* hidden, not unmounted: what is typed stays, as across a terminal ⇄ chat switch */}
-      <InputBar paneId={paneId} home={home} name={name} locked={!!pending} hidden={readOnly} />
+      <InputBar paneId={paneId} desk={desk} name={name} locked={!!pending} hidden={readOnly} />
     </div>
-    {home && panel && <HomePanel name={name} />}
+    {desk && panel && <DeskPanel name={name} />}
   </>);
 }
 
-/** The bar under a pane or a Home: its composer and, a pane's (a Home has no terminal), the terminal keys, a row that
+/** The bar under a pane or a Desk: its composer and, a pane's (a Desk has no terminal), the terminal keys, a row that
  *  scrolls sideways, its scrollbar hidden. */
-export function InputBar({ paneId, home, name, locked, hidden = false }: { paneId: string; home: boolean; name: string; locked: boolean; hidden?: boolean }) {
+export function InputBar({ paneId, desk, name, locked, hidden = false }: { paneId: string; desk: boolean; name: string; locked: boolean; hidden?: boolean }) {
   return (
     <div className={`input-bar ${BAR} pb-(--safe-bottom)`} style={hidden ? { display: 'none' } : undefined}>
-      <Composer paneId={paneId} home={home} name={name} locked={locked} />
-      {!home && (
+      <Composer paneId={paneId} desk={desk} name={name} locked={locked} />
+      {!desk && (
         <div id="quickkey-row" className="flex gap-1.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] lg:px-(--wide-gutter)">
           {KEYS.map(([label, payload]) => (
             <Button key={label} className={QKEY} variant="default" size="compact-md" h={36} radius={6} ff="monospace" fz={12} fw={400}
@@ -317,14 +317,14 @@ export function InputBar({ paneId, home, name, locked, hidden = false }: { paneI
   );
 }
 
-// On a phone a Home's topbar is the Homes' switcher (homeTopbar, stoppedHomeTopbar; with a single Home too, so "+", one
-// more Home, is always in sight after the last): every
-// Home, the one on show marked, a stopped one dimmed (its Home has Start), each with its status and what waits on the user
-// there (Todos.tsx's needsYou). It scrolls sideways, its scrollbar hidden: it keeps the Home on show in view, clear of the
+// On a phone a Desk's topbar is the Desks' switcher (deskTopbar, stoppedDeskTopbar; with a single Desk too, so "+", one
+// more Desk, is always in sight after the last): every
+// Desk, the one on show marked, a stopped one dimmed (its Desk has Start), each with its status and what waits on the user
+// there (Todos.tsx's needsYou). It scrolls sideways, its scrollbar hidden: it keeps the Desk on show in view, clear of the
 // fades (as it mounts: each route render mounts the topbar afresh), and an edge with more past it fades out (`data-fade`,
 // style.css).
-const SWITCH_FADE = 28; // px, style.css's .home-switch mask
-function HomeSwitcher({ name }: { name: string }) {
+const SWITCH_FADE = 28; // px, style.css's .desk-switch mask
+function DeskSwitcher({ name }: { name: string }) {
   const state = useAppState();
   const now = useMinute();
   const box = useRef<HTMLDivElement>(null);
@@ -342,7 +342,7 @@ function HomeSwitcher({ name }: { name: string }) {
     if (b.left < r.left + SWITCH_FADE) el.scrollLeft -= r.left + SWITCH_FADE - b.left;
     else if (b.right > r.right - SWITCH_FADE) el.scrollLeft += b.right - (r.right - SWITCH_FADE);
   }, [name]);
-  useLayoutEffect(fade); // each render: a Home or a count may have come or gone
+  useLayoutEffect(fade); // each render: a Desk or a count may have come or gone
   useEffect(() => {
     const el = box.current!;
     el.addEventListener('scroll', fade, { passive: true });
@@ -351,90 +351,90 @@ function HomeSwitcher({ name }: { name: string }) {
     return () => { el.removeEventListener('scroll', fade); resized.disconnect(); };
   }, []);
   return (
-    <Group ref={box} className="home-switch min-w-0 overflow-x-auto [scrollbar-width:none]" gap={6} wrap="nowrap">
+    <Group ref={box} className="desk-switch min-w-0 overflow-x-auto [scrollbar-width:none]" gap={6} wrap="nowrap">
       {(state?.orchestrators ?? []).map((o) => {
         const pane = o.paneId ? findPane(o.paneId)?.pane : undefined;
         const on = o.name === name;
         return (
-          <Button key={o.name} className={`home-switch-btn shrink-0 ${on ? 'border-(--color-accent) text-(--color-text)' : 'bg-transparent text-(--color-text-dim)'}`}
+          <Button key={o.name} className={`desk-switch-btn shrink-0 ${on ? 'border-(--color-accent) text-(--color-text)' : 'bg-transparent text-(--color-text-dim)'}`}
             variant="default" size="compact-sm" radius="xl" fz={13} fw={600} opacity={o.paneId ? undefined : 0.55}
             aria-current={on ? 'page' : undefined} data-stopped={o.paneId ? undefined : ''} data-orch={o.name} data-pane-id={o.paneId ?? undefined}
             leftSection={<StatusDot status={orchestratorStatus(o, pane, store.seenDone)} />} rightSection={<NeedsBadge n={needsYou(o, state!, now)} />}
-            onClick={() => { location.hash = homeHash(o.name); }}>
+            onClick={() => { location.hash = deskHash(o.name); }}>
             {orchestratorLabel(o)}
           </Button>
         );
       })}
-      {/* one more Home: after the last, as the PC's rail has it */}
-      <ActionIcon id="btn-home-add" className="shrink-0 bg-transparent text-(--color-text-dim)" variant="default" radius="xl" size={26} fz={16}
-        aria-label="Add a Home" onClick={addHome}>+</ActionIcon>
+      {/* one more Desk: after the last, as the PC's rail has it */}
+      <ActionIcon id="btn-desk-add" className="shrink-0 bg-transparent text-(--color-text-dim)" variant="default" radius="xl" size={26} fz={16}
+        aria-label="Add a Desk" onClick={addDesk}>+</ActionIcon>
     </Group>
   );
 }
 
-// A Home's topbar title: on a phone the Homes' switcher, however many there are; on a PC the Home's own (its name and
-// status: the sidebar beside it lists the Homes)
-function HomeTopTitle({ name, own }: { name: string; own: ReactNode }) {
-  return useWide() ? own : <HomeSwitcher name={name} />;
+// A Desk's topbar title: on a phone the Desks' switcher, however many there are; on a PC the Desk's own (its name and
+// status: the sidebar beside it lists the Desks)
+function DeskTopTitle({ name, own }: { name: string; own: ReactNode }) {
+  return useWide() ? own : <DeskSwitcher name={name} />;
 }
 
-// A Home's topbar's right: on a PC the Home's own tools (HomeTools: its status bar has them on a phone), else ⚙
-function HomeTopRight({ name, actions }: { name: string; actions?: HomeActions }) {
-  return useWide() ? <HomeTools name={name} actions={actions} /> : <SettingsButton />;
+// A Desk's topbar's right: on a PC the Desk's own tools (DeskTools: its status bar has them on a phone), else ⚙
+function DeskTopRight({ name, actions }: { name: string; actions?: DeskActions }) {
+  return useWide() ? <DeskTools name={name} actions={actions} /> : <SettingsButton />;
 }
 
-// A Home's own tools, in a row: its usage and model, and, while it runs, the orchestrator's ⋮ (HomeMenu: its conversation,
+// A Desk's own tools, in a row: its usage and model, and, while it runs, the orchestrator's ⋮ (DeskMenu: its conversation,
 // `actions`, Compact, Clear, Stop).
-function HomeTools({ name, actions, className }: { name: string; actions?: HomeActions; className?: string }) {
+function DeskTools({ name, actions, className }: { name: string; actions?: DeskActions; className?: string }) {
   const now = useMinute();
   const self = useAppState()?.orchestrators?.find((o) => o.name === name);
   const usage = self?.headless.usage ? <Usage usage={self.headless.usage} now={now} /> : null;
   return (
-    <Group className={`home-tools ${className ?? ''}`} gap={10}>
+    <Group className={`desk-tools ${className ?? ''}`} gap={10}>
       {usage}
       {self && <ModelPicker o={self} />}
-      <HomeMenu name={name} o={self} actions={actions} />
+      <DeskMenu name={name} o={self} actions={actions} />
     </Group>
   );
 }
 
-// Home status bar, one row (wrapping where it must): "Needs you · n" (its account's blocked agents, its own question, its
+// Desk status bar, one row (wrapping where it must): "Needs you · n" (its account's blocked agents, its own question, its
 // to-do items: Todos.tsx's NeedsButton, a popover), the counts of its agents (AgentsButton, a popover of them), then on a
-// phone at the right the Home's own tools (HomeTools: on a PC, WIDE_QUERY, the topbar is the Home's header, its name and
-// status, then its tools). Under it its warnings (`clear`: their Clear, on a stopped Home too). From PANEL_QUERY the
-// Home's panel beside it (ui/HomePanel.tsx) has what the two popovers have: only the warnings then, and no bar without any.
-export function HomeStatus({ name, state, actions, clear = actions?.clear }:
-  { name: string; state: AppState | null; actions?: HomeActions; clear?: () => void }) {
+// phone at the right the Desk's own tools (DeskTools: on a PC, WIDE_QUERY, the topbar is the Desk's header, its name and
+// status, then its tools). Under it its warnings (`clear`: their Clear, on a stopped Desk too). From PANEL_QUERY the
+// Desk's panel beside it (ui/DeskPanel.tsx) has what the two popovers have: only the warnings then, and no bar without any.
+export function DeskStatus({ name, state, actions, clear = actions?.clear }:
+  { name: string; state: AppState | null; actions?: DeskActions; clear?: () => void }) {
   const now = useMinute();
   const wide = useWide(); // as the sidebar's (App.tsx)
   const panel = usePanel();
   const self = state?.orchestrators?.find((o) => o.name === name);
   const warnings = self && <HeadlessWarnings o={self} reviews={undelivered(state, name)} clear={clear} />;
-  if (panel) return self && (self.headless.warnings.length || failingSchedules(self).length || undelivered(state, name).length) ? <Stack id="home-status" gap={8} py={8} className={`px-3.5 ${STATUS_BAR}`}>{warnings}</Stack> : null;
-  if (!state) return <Stack id="home-status" className={STATUS_BAR}></Stack>;
-  const s = homeSummary(agentCards(state, self), store.seenDone);
+  if (panel) return self && (self.headless.warnings.length || failingSchedules(self).length || undelivered(state, name).length) ? <Stack id="desk-status" gap={8} py={8} className={`px-3.5 ${STATUS_BAR}`}>{warnings}</Stack> : null;
+  if (!state) return <Stack id="desk-status" className={STATUS_BAR}></Stack>;
+  const s = deskSummary(agentCards(state, self), store.seenDone);
   return (
-    <Stack id="home-status" gap={8} py={8} className={`px-3.5 ${STATUS_BAR}`}>
-      <Group className="home-row" gap="6px 14px">
+    <Stack id="desk-status" gap={8} py={8} className={`px-3.5 ${STATUS_BAR}`}>
+      <Group className="desk-row" gap="6px 14px">
         {self && <NeedsButton o={self} s={s} n={needsYou(self, state, now)} now={now} />}
         <AgentsButton name={name} s={s} />
-        {!wide && <HomeTools name={name} actions={actions} className="ml-auto" />}
+        {!wide && <DeskTools name={name} actions={actions} className="ml-auto" />}
       </Group>
       {warnings}
     </Stack>
   );
 }
 
-// A Home's counts of its agents (`s`; the blocked ones are on Needs you), the way to them: an outlined pill, as its other
+// A Desk's counts of its agents (`s`; the blocked ones are on Needs you), the way to them: an outlined pill, as its other
 // buttons (below sm only the numbers: the words come back with the room). A tap opens the popover under it, as Needs you's
 // does (Todos.tsx's NeedsButton: as wide as a phone allows, no taller than the room below it; Escape, a tap outside, a tap
 // on it again and leaving the screen close it; the focus goes into it and back): its account's agents, blocked first, then
 // working, done and idle (byUrgency): a phone's list of them. A tap on a row opens its menu (Dashboard.tsx's AgentRow): Open
-// (on a PC Open in herdr, then Show here), Ask the orchestrator about it (on a running Home: the popover closes, the focus
+// (on a PC Open in herdr, then Show here), Ask the orchestrator about it (on a running Desk: the popover closes, the focus
 // stays in the composer), Stop. It holds
 // still while a finger is down (useHeldState), and keeps its scrollTop when a push reorders the rows (no scroll
 // anchoring: Chrome's would scroll it after the row it anchored on).
-function AgentsButton({ name, s }: { name: string; s: HomeSummary }) {
+function AgentsButton({ name, s }: { name: string; s: DeskSummary }) {
   const [opened, setOpened] = useState(false);
   const [asked, setAsked] = useState(false); // closed by an Ask: the focus stays in the composer
   const [held, hold] = useHeldState();
@@ -446,13 +446,13 @@ function AgentsButton({ name, s }: { name: string; s: HomeSummary }) {
   }, [opened]);
   const o = held?.orchestrators.find((x) => x.name === name);
   const cards = byUrgency(agentCards(held, o), store.seenDone);
-  // as the Home panel's: its account's agents only (`agents` known), the orchestrator's tools refuse any other
+  // as the Desk panel's: its account's agents only (`agents` known), the orchestrator's tools refuse any other
   const ask = o?.paneId && o.agents ? (c: DashboardCard): void => { askAbout(name, c); setAsked(true); setOpened(false); } : undefined;
   return (
     <Popover opened={opened} onChange={setOpened} position="bottom-start" width="min(400px, calc(100vw - 24px))" radius="md" shadow="md"
       trapFocus returnFocus={!asked} middlewares={{ shift: { padding: 12 }, size: { padding: 12 } }} closeOnEscape={false}>
       <Popover.Target>
-        <Button {...SMALL} className="home-counts shrink-0 bg-transparent hover:bg-(--color-surface-2)" classNames={{ label: 'gap-x-3' }} size="compact-sm" fz={13} fw={400}
+        <Button {...SMALL} className="desk-counts shrink-0 bg-transparent hover:bg-(--color-surface-2)" classNames={{ label: 'gap-x-3' }} size="compact-sm" fz={13} fw={400}
           data-action="agents" title="Agents" aria-label={`Agents: ${s.working} working, ${s.done} done, ${s.idle} idle`}
           rightSection={<span className="text-[10px]" aria-hidden="true">&#9662;</span>} onClick={() => { setAsked(false); setOpened(!opened); }}>
           <span data-count=""><Dot status="working" />{s.working}<span className="max-sm:hidden"> working</span></span>
@@ -469,9 +469,9 @@ function AgentsButton({ name, s }: { name: string; s: HomeSummary }) {
   );
 }
 
-// Home's status bar, on the surface below the topbar (padding as classes: Mantine's px, inline, would beat lg:)
+// Desk's status bar, on the surface below the topbar (padding as classes: Mantine's px, inline, would beat lg:)
 const STATUS_BAR = 'shrink-0 border-b border-(--color-border) bg-(--color-surface) lg:px-(--wide-gutter)';
-// Home's small outlined buttons (■, a warning's): dim text unless given a color
+// Desk's small outlined buttons (■, a warning's): dim text unless given a color
 const SMALL = { variant: 'default', size: 'compact-xs', radius: 'xl', fz: 12, fw: 600, c: 'dimmed', className: 'bg-transparent hover:bg-(--color-surface-2)' } as const;
 // a count's dot, before its number
 const Dot = ({ status }: { status: string }) => <span className="mr-[5px] inline-block align-[1px]"><StatusDot status={status} /></span>;
@@ -479,11 +479,11 @@ const Dot = ({ status }: { status: string }) => <span className="mr-[5px] inline
 const STALE_LIMITS_MS = 10 * 60_000;
 const pct = (n: number): string => `${Math.round(n)}%`;
 
-/** A Home's limits by the name it shows: 5h, 7d, then each per-model one by its model's name in lower case (fable). */
+/** A Desk's limits by the name it shows: 5h, 7d, then each per-model one by its model's name in lower case (fable). */
 const limits = (u: HeadlessUsage) =>
   [['5h', u.fiveHour], ['7d', u.sevenDay], ...(u.scoped ?? []).map((w) => [w.name.toLowerCase(), w] as const)] as const;
 
-/** The usage parts a headless Home shows: its limits (stale: read over 10 min ago) and the context,
+/** The usage parts a headless Desk shows: its limits (stale: read over 10 min ago) and the context,
  *  each only when known. */
 export function usageParts(u: HeadlessUsage, now: number): Array<{ text: string; stale: boolean; high?: boolean }> {
   const stale = !u.at || now - u.at > STALE_LIMITS_MS;
@@ -514,7 +514,7 @@ export function resetRows(u: HeadlessUsage, now: number): Array<{ name: string; 
   return rows;
 }
 
-// The usage figures (`now`: HomeStatus's useMinute, so an open popover's countdowns tick at each minute's start). With a
+// The usage figures (`now`: DeskStatus's useMinute, so an open popover's countdowns tick at each minute's start). With a
 // limit known, they are a button opening a popover of when each resets (Escape, a tap outside close it; the focus
 // goes into it and back, as Needs you's does).
 function Usage({ usage, now }: { usage: HeadlessUsage; now: number }) {
@@ -522,7 +522,7 @@ function Usage({ usage, now }: { usage: HeadlessUsage; now: number }) {
   const parts = usageParts(usage, now);
   if (!parts.length) return null;
   const text = (
-    <Text id="home-usage" span fz={12} c="dimmed" className="tabular-nums">
+    <Text id="desk-usage" span fz={12} c="dimmed" className="tabular-nums">
       {parts.map((p, i) => <span key={p.text} className={p.stale ? 'stale opacity-50' : p.high ? 'high text-(--color-blocked)' : undefined}>{i ? ` · ${p.text}` : p.text}</span>)}
     </Text>
   );
@@ -549,7 +549,7 @@ function Usage({ usage, now }: { usage: HeadlessUsage; now: number }) {
   );
 }
 
-/** From this much of its context in use, the Home suggests a Compact (the ctx and the button in orange); it never runs one. */
+/** From this much of its context in use, the Desk suggests a Compact (the ctx and the button in orange); it never runs one. */
 export const COMPACT_HINT_PCT = 70;
 
 /** A compaction that has ended, as the "doing now" line says it. */
@@ -559,14 +559,14 @@ export function compactLine(c: HeadlessCompact): string {
   return `compacted: ctx ${c.from == null ? '' : `${pct(c.from)} → `}${pct(c.to)}`;
 }
 
-// A running Home's ⋮ (`actions`; a stopped one has none: its Start is all it does), at its status bar's end (as a pane's is in
+// A running Desk's ⋮ (`actions`; a stopped one has none: its Start is all it does), at its status bar's end (as a pane's is in
 // its drawer's header: AgentMenu): what is done to its conversation. Compact… (Modals.tsx's dialog: its focus, then /compact;
 // between turns only, as the bridge allows), Reload rules while its child runs on rules from before the file changed (the
 // same session started again: App.tsx's flow, as the Rules sheet's Reload now), Clear and Stop, each through its
-// confirmation. Its settings (Rules, Schedules, its entry of config.json) are in Settings' Homes. ■ stays one tap away on the
+// confirmation. Its settings (Rules, Schedules, its entry of config.json) are in Settings' Desks. ■ stays one tap away on the
 // "doing now" line: it only ends the turn. Once the context is COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context
 // on Compact… suggest it.
-function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; actions?: HomeActions }) {
+function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; actions?: DeskActions }) {
   const h = o?.headless;
   const ctx = h?.usage?.contextPct;
   const hint = ctx != null && ctx >= COMPACT_HINT_PCT;
@@ -575,9 +575,9 @@ function HomeMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
   if (!actions) return null;
   return (
     <Indicator color="blocked" size={7} offset={3} disabled={!hint} data-hint={hint ? '' : undefined}>
-      <Menu id="btn-home-menu" position="bottom-end" width={240} radius="md">
+      <Menu id="btn-desk-menu" position="bottom-end" width={240} radius="md">
         <Menu.Target>
-          {/* ⋮ as an agent row's (Dashboard.tsx's MoreMark), but a button of its own (a Home's bar has no row), in the bar's
+          {/* ⋮ as an agent row's (Dashboard.tsx's MoreMark), but a button of its own (a Desk's bar has no row), in the bar's
               34×22, on the line as a Button sits */}
           <ActionIcon variant="subtle" color="gray" size={22} w={34} className="align-middle text-(--color-text-dim) hover:text-(--color-text)"
             aria-label={hint ? `Orchestrator actions (ctx ${pct(ctx)}: Compact suggested)` : 'Orchestrator actions'}>&#8942;</ActionIcon>
@@ -623,12 +623,12 @@ function ModelPicker({ o }: { o: OrchestratorView }) {
     try {
       await orchestratorPost(o.name, 'model', { model });
     } catch (err) {
-      // model_pending: Claude Code hasn't answered yet, and the Home shows the model once it does
+      // model_pending: Claude Code hasn't answered yet, and the Desk shows the model once it does
       showToast((err as { code?: string }).code === 'model_pending' ? 'Model change pending' : 'Model not changed', (err as Error).message);
     }
   };
   return (
-    <NativeSelect id="home-model" size="xs" w="max-content" aria-label="Model" value={current} disabled={h.status === 'working' || h.status === 'blocked'}
+    <NativeSelect id="desk-model" size="xs" w="max-content" aria-label="Model" value={current} disabled={h.status === 'working' || h.status === 'blocked'}
       data={data} onChange={(e) => { void pick(e.currentTarget.value); }} />
   );
 }
@@ -645,10 +645,10 @@ function HeadlessWarnings({ o, reviews, clear }: { o: OrchestratorView; reviews:
   const failing = failingSchedules(o);
   if (!warnings.length && !failing.length && !reviews.length) return null;
   return (
-    <Stack id="home-warnings" className="home-warnings" gap={6}>
+    <Stack id="desk-warnings" className="desk-warnings" gap={6}>
       {reviews.map((r) => <UndeliveredReview key={r.id} review={r} />)}
       {failing.length > 0 && (
-        <Group className="home-warning" data-kind="schedules" gap="4px 8px" fz={12} c="blocked">
+        <Group className="desk-warning" data-kind="schedules" gap="4px 8px" fz={12} c="blocked">
           <Text inherit flex="1 1 200px" miw={0} className="wrap-anywhere">
             {`⚠ ${failing.length > 1 ? 'Schedules' : 'Schedule'} ${failing.map((v) => v.id).join(', ')} failing`}
             <Text span inherit c="dimmed">{` · ${relativeTime(failing.at(-1)!.last!.at) || 'now'}`}</Text>
@@ -657,7 +657,7 @@ function HeadlessWarnings({ o, reviews, clear }: { o: OrchestratorView; reviews:
         </Group>
       )}
       {warnings.map((w) => (
-        <Group key={w.kind} className="home-warning" data-kind={w.kind} gap="4px 8px" fz={12} c="blocked">
+        <Group key={w.kind} className="desk-warning" data-kind={w.kind} gap="4px 8px" fz={12} c="blocked">
           <Text inherit flex="1 1 200px" miw={0} className="wrap-anywhere">{`⚠ ${w.message}`}<Text span inherit c="dimmed">{` · ${relativeTime(w.since) || 'now'}`}</Text></Text>
           <Group gap={6}>
             {w.actions.includes('interrupt') && <Button {...SMALL} data-action="interrupt" onClick={() => { void interrupt(o.name); }}>&#9632; Interrupt</Button>}
@@ -669,7 +669,7 @@ function HeadlessWarnings({ o, reviews, clear }: { o: OrchestratorView; reviews:
   );
 }
 
-// A review in crit that finished with no one to take its comments (its agent gone; a PR's worker gone and its Home
+// A review in crit that finished with no one to take its comments (its agent gone; a PR's worker gone and its Desk
 // stopped or asking): Copy (the message, to paste where it should go), Show (the message, to select where there is no
 // clipboard), Dismiss (DELETE /api/crit/<id>).
 function UndeliveredReview({ review }: { review: CritReview }) {
@@ -680,7 +680,7 @@ function UndeliveredReview({ review }: { review: CritReview }) {
     navigator.clipboard.writeText(text).then(() => showToast('Copied', 'Your review, to paste where it should go'), () => setShown(true));
   };
   return (
-    <Stack className="home-warning" data-kind="review" data-review={review.id} gap={4}>
+    <Stack className="desk-warning" data-kind="review" data-review={review.id} gap={4}>
       <Group gap="4px 8px" fz={12} c="blocked">
         <Text inherit flex="1 1 200px" miw={0} className="wrap-anywhere">
           {`⚠ Your review ${review.url ? `of ${linkLabel(review.url) ?? review.url} ` : ''}in crit finished, but no one could take it`}
@@ -712,26 +712,26 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
   t.style.height = `${Math.min(t.scrollHeight, 120)}px`;
 };
 
-// The one composer: an agent's pane and an orchestrator's Home alike. On a touch device Enter
+// The one composer: an agent's pane and an orchestrator's Desk alike. On a touch device Enter
 // inserts a newline and only the Send button sends, so the phone keyboard can't fire off half-typed
 // commands; on a PC Enter sends and Shift+Enter inserts a newline (composer-keys.ts). What is typed is
-// kept as the Home's (`name`) or the pane's draft (drafts.ts) until it is sent. A headless
+// kept as the Desk's (`name`) or the pane's draft (drafts.ts) until it is sent. A headless
 // orchestrator's also takes images (+, or pasted), shown above it until sent (not kept as a draft).
 // While its question is open (`locked`) it takes nothing, its draft, quote and images as they are, Enter
 // and Send doing nothing: what is written about the question goes from the panel's own field
 // (PromptPanel.tsx's Chat about this), never from here.
-// A draft's quote (drafts.ts: a Home's Reply, Ask on a to-do item) shows above it, ✕ drops it, and the
+// A draft's quote (drafts.ts: a Desk's Reply, Ask on a to-do item) shows above it, ✕ drops it, and the
 // message sends it first. Nothing but a sent message empties the field: a quote is set beside the draft,
-// and text handed over from elsewhere goes after it (addToDraft). A Home's message can also name the
+// and text handed over from elsewhere goes after it (addToDraft). A Desk's message can also name the
 // repository it is about (RepoPicker, beside +): shown above it as a quote is, sent after the quote, then
-// dropped; none, the orchestrator chooses. Over it, what the Home's latest reply suggests sending next (SuggestionBar):
+// dropped; none, the orchestrator chooses. Over it, what the Desk's latest reply suggests sending next (SuggestionBar):
 // a tap sends one as written, its pencil puts it into the field; anything sent takes them away.
-function Composer({ paneId, home, name, locked = false }:
-  { paneId: string; home: boolean; name: string; locked?: boolean }) {
+function Composer({ paneId, desk, name, locked = false }:
+  { paneId: string; desk: boolean; name: string; locked?: boolean }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const resetPicker = useRef<() => void>(null);
-  const key = draftKey(paneId, home ? name : undefined);
-  const [placeholder] = useState(() => (home ? `Message ${orchestratorLabel(orchestratorOfPane(store.appState, paneId))}…` : 'Send text…'));
+  const key = draftKey(paneId, desk ? name : undefined);
+  const [placeholder] = useState(() => (desk ? `Message ${orchestratorLabel(orchestratorOfPane(store.appState, paneId))}…` : 'Send text…'));
   const [quote, setShownQuote] = useState(() => getQuote(key));
   useEffect(() => {
     setShownQuote(getQuote(key));
@@ -839,7 +839,7 @@ function Composer({ paneId, home, name, locked = false }:
         return;
       }
       // the draft again, unless a newer one is stored (a later send's success left none); a composer
-      // empty under its key (reopened, a Home's after a Clear's new pane too) shows it
+      // empty under its key (reopened, a Desk's after a Clear's new pane too) shows it
       if (text && !getDraft(key)) {
         setDraft(key, text);
         if (store.appState) pruneDrafts(store.appState); // not for a pane closed meanwhile: herdr reuses its id
@@ -960,7 +960,7 @@ const EDIT_ICON = (
   </svg>
 );
 
-/** Over a Home's composer: what its latest reply suggests the user send next (rules.md's hidden block, transcript.ts's
+/** Over a Desk's composer: what its latest reply suggests the user send next (rules.md's hidden block, transcript.ts's
  *  splitSuggestions), each a pill of two buttons: its words send it as written (`send`), the pencil puts it into the
  *  composer to change first, after any draft (`edit`). A row that scrolls sideways; off while one is being sent (`busy`). */
 function SuggestionBar({ list, busy, send, edit }: { list: string[]; busy: boolean; send: (s: string) => void; edit: (s: string) => void }) {
@@ -1001,8 +1001,8 @@ export function PathText({ path, home }: { path: string; home: string }) {
   );
 }
 
-/** Where Home `name`'s agents are now, each once: their workspace's repository (a linked worktree's main checkout),
- *  else the directory each was started in. The repository picker offers them beside the Home's own list. */
+/** Where Desk `name`'s agents are now, each once: their workspace's repository (a linked worktree's main checkout),
+ *  else the directory each was started in. The repository picker offers them beside the Desk's own list. */
 export function agentRepos(state: AppState | null, name: string): string[] {
   const agents = new Set(state?.orchestrators?.find((o) => o.name === name)?.agents ?? []);
   const out: string[] = [];
@@ -1015,8 +1015,8 @@ export function agentRepos(state: AppState | null, name: string): string[] {
   return out;
 }
 
-/** Beside a Home's +: the repository its next message is about (`repo`; '' = none, its orchestrator chooses), picked
- *  from the Home's own list (config.json's `repos`, read each time it opens: Settings' Homes edits it) or where its
+/** Beside a Desk's +: the repository its next message is about (`repo`; '' = none, its orchestrator chooses), picked
+ *  from the Desk's own list (config.json's `repos`, read each time it opens: Settings' Desks edits it) or where its
  *  agents are now. A Mantine Menu, each item a touch's height. Only offered, never checked: a repository of another
  *  account is refused by the orchestrator's tools, as any directory is. */
 function RepoPicker({ name, repo, locked, pick }: { name: string; repo: string; locked: boolean; pick: (path: string) => void }) {
@@ -1052,23 +1052,23 @@ function RepoPicker({ name, repo, locked, pick }: { name: string; repo: string; 
         {own ? own.map((p) => item(p, baseName(p), p)) : <Menu.Item disabled>{failed ? 'Could not read its list' : 'Reading its list…'}</Menu.Item>}
         {agents.length > 0 && <><Menu.Label>Where its agents are</Menu.Label>{agents.map((p) => item(p, baseName(p), p))}</>}
         <Menu.Divider />
-        <Menu.Item className="min-h-11" data-action="repos-edit" onClick={() => openSettings(name, 'repos')}>Edit this Home's repositories…</Menu.Item>
+        <Menu.Item className="min-h-11" data-action="repos-edit" onClick={() => openSettings(name, 'repos')}>Edit this Desk's repositories…</Menu.Item>
       </Menu.Dropdown>
     </Menu>
   );
 }
 
-// The title: the pane's agent and where it is, or for a Home the orchestrator and what it's up to.
-// A pane gone from the State keeps its last title (a Home holds through its orchestrator's replacement).
-export function PaneTitle({ paneId, home }: { paneId: string; home: boolean }) {
+// The title: the pane's agent and where it is, or for a Desk the orchestrator and what it's up to.
+// A pane gone from the State keeps its last title (a Desk holds through its orchestrator's replacement).
+export function PaneTitle({ paneId, desk }: { paneId: string; desk: boolean }) {
   const state = useAppState();
   const last = useRef<ReactNode>(null);
   const found = findPane(paneId);
   if (found || last.current === null) {
-    if (home) {
+    if (desk) {
       const st = found?.pane?.agent?.status ?? '';
       const sub = st === 'working' ? 'working…' : st === 'blocked' ? 'needs you' : 'ready';
-      last.current = <>{orchestratorLabel(orchestratorOfPane(state, paneId))}<Subtitle className="home-state" c={st === 'working' || st === 'blocked' ? st : undefined}>{`· ${sub}`}</Subtitle></>;
+      last.current = <>{orchestratorLabel(orchestratorOfPane(state, paneId))}<Subtitle className="desk-state" c={st === 'working' || st === 'blocked' ? st : undefined}>{`· ${sub}`}</Subtitle></>;
     } else {
       const name = found?.pane?.agent?.herdrName || found?.pane?.agent?.displayName || found?.pane?.agent?.name || found?.pane?.title || paneId;
       // the name and (dim) its model when known (short: it fits a phone's), then where it is: the tab, unless the name
@@ -1089,7 +1089,7 @@ export function PaneTitle({ paneId, home }: { paneId: string; home: boolean }) {
 }
 
 // a pane's terminal ⇄ chat (Chat | Term, the one on show marked: each segment's label carries data-mode), hidden
-// until it has a transcript. A Home has no terminal.
+// until it has a transcript. A Desk has no terminal.
 export function ViewToggle({ paneId }: { paneId: string }) {
   const { shown, mode } = useToggle(paneId);
   const hidden = shown ? undefined : { display: 'none' };
@@ -1100,7 +1100,7 @@ export function ViewToggle({ paneId }: { paneId: string }) {
   );
 }
 
-// the dim part of a title: where the pane is, or what the Home is up to (`c`: its status's color)
+// the dim part of a title: where the pane is, or what the Desk is up to (`c`: its status's color)
 const Subtitle = ({ className = '', c, children }: { className?: string; c?: string; children: string }) => (
   <Text span className={`topbar-subtitle ${className}`} fz={12} fw={400} ml={6} c={c ?? 'dimmed'}>{children}</Text>
 );
@@ -1141,51 +1141,51 @@ export function AgentMenu({ actions, paneId, wide = false }: { actions: AgentAct
   );
 }
 
-/** A running Home's topbar. On a phone the switcher between the Homes (two or more), else the orchestrator, and
+/** A running Desk's topbar. On a phone the switcher between the Desks (two or more), else the orchestrator, and
  *  Settings (its agents' counts, the way to its list, the view toggle and its ⋮ (Compact, Clear, Stop) are on its
- *  status bar). On a PC the Home's header: its name and status, then its tools (`actions`: its ⋮'s). A pane's header
+ *  status bar). On a PC the Desk's header: its name and status, then its tools (`actions`: its ⋮'s). A pane's header
  *  is its drawer's (ui/AgentDrawer.tsx). */
-export const homeTopbar = (paneId: string, name: string, actions?: HomeActions): Topbar => ({
-  title: <HomeTopTitle name={name} own={<PaneTitle paneId={paneId} home />} />,
-  right: <HomeTopRight name={name} actions={actions} />,
+export const deskTopbar = (paneId: string, name: string, actions?: DeskActions): Topbar => ({
+  title: <DeskTopTitle name={name} own={<PaneTitle paneId={paneId} desk />} />,
+  right: <DeskTopRight name={name} actions={actions} />,
 });
 
-// ── A stopped orchestrator's Home ─────────────────────────────────────────────
+// ── A stopped orchestrator's Desk ─────────────────────────────────────────────
 
 function StoppedTitle({ name }: { name: string }) {
   const o = useAppState()?.orchestrators?.find((x) => x.name === name);
-  return <>{orchestratorLabel(o)}<Subtitle className="home-state">· stopped</Subtitle></>;
+  return <>{orchestratorLabel(o)}<Subtitle className="desk-state">· stopped</Subtitle></>;
 }
 
-export const stoppedHomeTopbar = (name: string): Topbar => ({
-  title: <HomeTopTitle name={name} own={<StoppedTitle name={name} />} />,
-  right: <HomeTopRight name={name} />,
+export const stoppedDeskTopbar = (name: string): Topbar => ({
+  title: <DeskTopTitle name={name} own={<StoppedTitle name={name} />} />,
+  right: <DeskTopRight name={name} />,
 });
 
-/** What a Home is, in a line: for someone who has none yet, or one that has never run. */
-const HOME_IS = 'A Home is an orchestrator: a Claude Code session you talk to here, which hands the work to coding agents in herdr and reports back.';
+/** What a Desk is, in a line: for someone who has none yet, or one that has never run. */
+const DESK_IS = 'A Desk is an orchestrator: a Claude Code session you talk to here, which hands the work to coding agents in herdr and reports back.';
 
-/** The screen for a State with no Home at all: what one is, and Add a Home (ui/HomeSettings.tsx's sheet for one more;
+/** The screen for a State with no Desk at all: what one is, and Add a Desk (ui/DeskSettings.tsx's sheet for one more;
  *  the bridge takes it up when it restarts, which that sheet offers). Today's bridge always has one (`default`, with
  *  none configured), so this is for a bridge that doesn't: no spinner that never ends. */
-export function NoHomes() {
+export function NoDesks() {
   return (
-    <Stack id="screen-no-homes" flex={1} align="center" justify="center" gap={12} px={24} py={24}>
-      <Text fz={18} fw={600}>No Homes yet</Text>
-      <Text c="dimmed" ta="center" maw={440}>{HOME_IS}</Text>
-      <Button id="btn-home-add-first" px={28} mt={4} onClick={addHome}>Add a Home</Button>
+    <Stack id="screen-no-desks" flex={1} align="center" justify="center" gap={12} px={24} py={24}>
+      <Text fz={18} fw={600}>No Desks yet</Text>
+      <Text c="dimmed" ta="center" maw={440}>{DESK_IS}</Text>
+      <Button id="btn-desk-add-first" px={28} mt={4} onClick={addDesk}>Add a Desk</Button>
     </Stack>
   );
 }
 
 /** Its topbar: the app's name, and Settings in reach on a phone (a PC's is in the rail). */
-export const noHomesTopbar = (): Topbar => ({ title: 'Yoicks', right: <SettingsButton /> });
+export const noDesksTopbar = (): Topbar => ({ title: 'Yoicks', right: <SettingsButton /> });
 
-/** #/home/<name> while that orchestrator isn't running: its account's agents and Start (a headless
+/** #/desk/<name> while that orchestrator isn't running: its account's agents and Start (a headless
  *  one's warnings too, with `clear`; on a PC from PANEL_QUERY its panel beside it). Once the State shows it running, the shell (ui/App.tsx) opens
- *  its running Home in place of this. One that has never finished a turn (a first open of the app: the bridge's `default`;
- *  or a Home just added) says what a Home is, under that. */
-export function StoppedHome({ name, clear }: { name: string; clear?: () => void }) {
+ *  its running Desk in place of this. One that has never finished a turn (a first open of the app: the bridge's `default`;
+ *  or a Desk just added) says what a Desk is, under that. */
+export function StoppedDesk({ name, clear }: { name: string; clear?: () => void }) {
   const state = useAppState();
   const [busy, setBusy] = useState(false);
   const panel = usePanel(); // a PC's, from PANEL_QUERY: its agents and what waits there, beside it
@@ -1199,15 +1199,15 @@ export function StoppedHome({ name, clear }: { name: string; clear?: () => void 
     }
   };
   return (<>
-    <div id="screen-home-stopped" className="screen-home" style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
-      <HomeStatus name={name} state={state} clear={clear} />
+    <div id="screen-desk-stopped" className="screen-desk" style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
+      <DeskStatus name={name} state={state} clear={clear} />
       <Stack flex={1} align="center" justify="center" gap={12} px={16} py={24}>
         <Text c="dimmed">{`${orchestratorLabel(state?.orchestrators?.find((o) => o.name === name))} is not running.`}</Text>
         {state?.orchestrators?.find((o) => o.name === name)?.headless.completionSeq === 0
-          && <Text id="home-what" c="dimmed" fz={13} ta="center" maw={440}>{HOME_IS}</Text>}
-        <Button id="btn-home-start" px={28} disabled={busy} onClick={() => { void start(); }}>{busy ? 'Starting…' : 'Start'}</Button>
+          && <Text id="desk-what" c="dimmed" fz={13} ta="center" maw={440}>{DESK_IS}</Text>}
+        <Button id="btn-desk-start" px={28} disabled={busy} onClick={() => { void start(); }}>{busy ? 'Starting…' : 'Start'}</Button>
       </Stack>
     </div>
-    {panel && <HomePanel name={name} />}
+    {panel && <DeskPanel name={name} />}
   </>);
 }

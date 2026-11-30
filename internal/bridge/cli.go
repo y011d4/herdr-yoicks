@@ -119,7 +119,7 @@ func readConfig() map[string]any {
 	if b, err := os.ReadFile(filepath.Join(configDir(), "config.json")); err == nil {
 		json.Unmarshal(b, &cfg)
 	}
-	// with the Desks as its orchestrators, as the bridge reads them (todo-prs' Homes); withDesks makes the map
+	// with the Desks as its orchestrators, as the bridge reads them (todo-prs' Desks); withDesks makes the map
 	return withDesks(cfg, readDesks(dataDir(osHomedir()), deskOrder(cfg)))
 }
 

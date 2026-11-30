@@ -53,9 +53,9 @@ sh scripts/redeploy.sh <commit>     # the same for an earlier commit (detached)
 
 It builds first, while the bridge runs on, in a git worktree of its own (the checkout and the
 running binary stay as they are until the stop), so a commit that doesn't build stops nothing.
-Then, right before the stop, it waits until no Home is working, waiting on a question, compacting
+Then, right before the stop, it waits until no Desk is working, waiting on a question, compacting
 or about to be woken up, since the restart would cut that turn short; after 5 minutes it gives up,
-stopping nothing (`sh scripts/redeploy.sh --force main` doesn't wait: the Homes it interrupts
+stopping nothing (`sh scripts/redeploy.sh --force main` doesn't wait: the Desks it interrupts
 resume and are told so). It waits for the stop and start actions and for `/healthz`,
 and prints the `BUILD` and `CACHE` that Settings → App version should then show. It refuses
 before stopping anything on a dirty tree, while another one runs, when `herdr-plugin.toml` would
@@ -71,7 +71,7 @@ commands).
 ## Checking Claude Code {#checking-claude-code}
 
 
-A Home relies on parts of Claude Code's `claude -p` stream that aren't
+A Desk relies on parts of Claude Code's `claude -p` stream that aren't
 documented: the init's keys, the interrupt, the permission tool, the transcript, the usage
 events. The live test checks them against the real `claude`, with haiku, a throwaway directory,
 your default account (no `CLAUDE_CONFIG_DIR`) and a fake herdr: one session and one resume, about
@@ -85,7 +85,7 @@ go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/bridge
 
 `scripts/claude-canary.sh` runs it periodically from the linked checkout and writes the result to
 `<state dir>/canary.json`. The bridge reads that file every minute. The
-state carries it as `claudeCheck` (Settings → Connection shows it), a failed check is a warning on each Home, the
+state carries it as `claudeCheck` (Settings → Connection shows it), a failed check is a warning on each Desk, the
 "not verified" version warning tells the last check's result, and each failed check notifies once
 (ntfy, the PC, the app). The script runs the test only when Claude Code's version differs from the last check's
 or that check is 24 hours old (`--force` runs it now). An hourly systemd user timer runs it:
@@ -121,7 +121,7 @@ Only for work on Yoicks's own repository; none of it affects a plugin you instal
 | Which checks a merge into main needs | outside Yoicks | GitHub's branch protection, a repository setting (here: `web`, `bridge`, `e2e` and `screenshots`) |
 | Deploying to the running bridge | the repository | `sh scripts/redeploy.sh main`, which waits for CI's run of that commit (through `gh`) |
 | Running that deploy without a prompt in Claude Code | Claude Code settings | [the checkout's `.claude/settings.json`](./reference/files#checkout) allows exactly that command; a rollback still asks |
-| An orchestrator deploying after a merge | you | a schedule's instruction or its `local.md` ([PR merges](./guide/home#pr-merges)) |
+| An orchestrator deploying after a merge | you | a schedule's instruction or its `local.md` ([PR merges](./guide/desk#pr-merges)) |
 | Git hooks | outside Yoicks | [your clone's `.git/hooks`](./reference/files#checkout); the repository ships none |
 | Releases | the repository | `scripts/release.sh` ([Releasing](#releasing)) |
 

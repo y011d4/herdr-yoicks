@@ -65,7 +65,7 @@ export function drawn(node: ReactElement): HTMLElement {
   return el;
 }
 
-/** What a chat log (ui/ChatLog.tsx) draws for `items` (`home`: a Home's log; `today`: the start of its day, its times'), each with what an
+/** What a chat log (ui/ChatLog.tsx) draws for `items` (`desk`: a Desk's log; `today`: the start of its day, its times'), each with what an
  *  interrupt after it did to it, as the log passes it. */
-export const chatDom = (items: TimelineItem[], home = false, today = new Date().setHours(0, 0, 0, 0)): HTMLElement =>
-  drawn(createElement(Fragment, null, ...items.map((item, i) => createElement(ChatItem, { key: i, item, home, today, cut: cuts(items).get(i) }))));
+export const chatDom = (items: TimelineItem[], desk = false, today = new Date().setHours(0, 0, 0, 0)): HTMLElement =>
+  drawn(createElement(Fragment, null, ...items.map((item, i) => createElement(ChatItem, { key: i, item, desk, today, cut: cuts(items).get(i) }))));

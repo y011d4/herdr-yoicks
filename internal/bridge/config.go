@@ -36,7 +36,7 @@ func configFilePath() string {
 	return ""
 }
 
-// envFilePath is where the Homes' env was before each Desk had its own (env.json beside config.json, by Home name;
+// envFilePath is where the Desks' env was before each Desk had its own (env.json beside config.json, by Desk name;
 // "" without a config dir): prepareDesks moves it into the Desks.
 func envFilePath(configFile string) string {
 	if configFile == "" {
@@ -65,7 +65,7 @@ func tightenConfig(configFile, data string) {
 			logf("[config] %s is readable by others (%04o), and could not be made %04o: %s", path, info.Mode().Perm(), mode, err)
 			continue
 		}
-		logf("[config] %s was %04o: now %04o (it may hold a Home's secrets)", path, info.Mode().Perm(), mode)
+		logf("[config] %s was %04o: now %04o (it may hold a Desk's secrets)", path, info.Mode().Perm(), mode)
 	}
 }
 
@@ -138,7 +138,7 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 	entries, _ := raw.([]any)
 	for _, e := range entries {
 		entry, _ := e.(map[string]any)
-		// name is a dir name and goes into the app's #/home/<name> route: keep it a plain slug
+		// name is a dir name and goes into the app's #/desk/<name> route: keep it a plain slug
 		name, ok := nonEmpty(entry["name"])
 		if !ok || !orchestratorNameRE.MatchString(name) || slices.ContainsFunc(out, func(o OrchestratorDef) bool { return o.Name == name }) {
 			continue
@@ -168,7 +168,7 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 		if mode, set := entry["mode"]; set && mode != "headless" && !modeTold[name] {
 			modeTold[name] = true
 			shown, _ := json.Marshal(mode)
-			logf("[config] orchestrator %s: \"mode\": %s is no longer read: it runs headless, as every Home does", name, shown)
+			logf("[config] orchestrator %s: \"mode\": %s is no longer read: it runs headless, as every Desk does", name, shown)
 		}
 		out = append(out, deskDef(OrchestratorDef{Name: name, Label: label, Env: vars, Repos: repos, Problem: string(problem)}, data))
 	}
@@ -227,9 +227,9 @@ func configFrom(file map[string]any) Config {
 	}
 	data := dataDir(home)
 	orchestrators := parseOrchestrators(file["orchestrators"], home, data)
-	if _, set := file["pr_watch"]; set { // the PR watch is gone: a Home's schedule does it
+	if _, set := file["pr_watch"]; set { // the PR watch is gone: a Desk's schedule does it
 		prWatchTold.Do(func() {
-			logf(`[config] "pr_watch" is no longer read: a schedule from the PR merges template (a Home's Schedules, + Add a schedule) watches the PRs on its to-do list`)
+			logf(`[config] "pr_watch" is no longer read: a schedule from the PR merges template (a Desk's Schedules, + Add a schedule) watches the PRs on its to-do list`)
 		})
 	}
 
