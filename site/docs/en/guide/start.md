@@ -1,6 +1,6 @@
 # Quick start
 
-From nothing running to a first task done by a worker, on the PC alone; the phone comes after. It assumes yoicks is
+From nothing running to a first task done by a worker, on the PC alone; the phone comes after. It assumes Yoicks is
 [installed](./install) and Claude Code is logged in with a Claude subscription.
 
 ## 1. Start the bridge {#starting}

@@ -1,8 +1,8 @@
-# What is yoicks
+# What is Yoicks
 
 *Yoicks! And away.*
 
-yoicks is a [herdr](https://herdr.dev) plugin for running many coding agents at once through one of them. You
+Yoicks is a [herdr](https://herdr.dev) plugin for running many coding agents at once through one of them. You
 hand the work to an **orchestrator**, a Claude Code agent you talk to on its **Home**, and it does the rest in
 parallel:
 
@@ -43,7 +43,7 @@ herdr ─── the workers, each in a pane of its own
 
 | Term | What it is |
 | --- | --- |
-| **bridge** | the yoicks server on the PC: it talks to herdr through its socket, serves the app and runs the orchestrators |
+| **bridge** | the Yoicks server on the PC: it talks to herdr through its socket, serves the app and runs the orchestrators |
 | **app** | the PWA the bridge serves, for a phone or a PC's browser |
 | **Home** | where you talk to one orchestrator: an entry of `orchestrators` in `config.json` (with none, one named `default`) |
 | **orchestrator** | the Claude Code session behind a Home, which the bridge runs as `claude -p`; it hands the work to workers |

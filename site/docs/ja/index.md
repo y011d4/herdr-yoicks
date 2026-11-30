@@ -1,8 +1,8 @@
-# yoicks とは
+# Yoicks とは
 
 *Yoicks! And away.*
 
-yoicks は、たくさんのコーディングエージェントを、そのうちの 1 つを通して同時に動かすための
+Yoicks は、たくさんのコーディングエージェントを、そのうちの 1 つを通して同時に動かすための
 [herdr](https://herdr.dev) プラグインです。仕事は **orchestrator** に渡します。**Home** で話しかける Claude Code の
 エージェントで、残りを並行して進めます:
 
@@ -43,7 +43,7 @@ herdr ─── ワーカー (それぞれ自分のペインで)
 
 | 用語 | 何か |
 | --- | --- |
-| **ブリッジ** | PC で動く yoicks のサーバー。herdr とソケットで話し、アプリを配信し、orchestrator を動かします |
+| **ブリッジ** | PC で動く Yoicks のサーバー。herdr とソケットで話し、アプリを配信し、orchestrator を動かします |
 | **アプリ** | ブリッジが配信する PWA。スマホや PC のブラウザで使います |
 | **Home** | 1 つの orchestrator と話す場所。`config.json` の `orchestrators` の 1 項目です (1 つも無ければ `default` という Home が 1 つ) |
 | **orchestrator** | Home の向こうの Claude Code。ブリッジが `claude -p` として動かし、仕事をワーカーに渡します |
