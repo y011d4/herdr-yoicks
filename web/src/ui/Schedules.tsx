@@ -263,7 +263,7 @@ function ScheduleEditor({ s, problem, isNew, templates, picked, onTemplate, home
                 onClick={() => onTemplate(t)} data-template={t.key}>{t.label}</Button>)}
             </Group>
             <Text fz={12} c="dimmed" data-field="template-about">
-              {templates.find((t) => t.key === picked)?.about ?? 'A template fills the form below, for this Home; change anything before Add.'}
+              {templates.find((t) => t.key === picked)?.about ?? 'Fills the form for this Home; edit anything before Add.'}
             </Text>
           </div>}
           <TextInput ref={label} label="Name" description={`Its title in the app and in the Home’s message (${isNew ? 'optional' : `empty: its id, ${s.id}`})`} defaultValue={s.label}

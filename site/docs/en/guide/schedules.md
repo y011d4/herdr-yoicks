@@ -205,7 +205,7 @@ yours to change before **Add**:
   "every": 1,
   "command": "\"$YOICKS_BIN\" todo-prs personal",
   "wake_on": "new_lines",
-  "prompt": "Each line is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+  "prompt": "Each line: a PR on your to-do list, no longer open. MERGED: mark its item done, have its worker deploy it where your local rules allow, then clean up the worker. CLOSED: mark it done; ask before cleaning up. UNREADABLE: say so. One line each."
 }
 ```
 

@@ -62,7 +62,7 @@ describe('schedules.ts', () => {
     assert.equal(t.key, 'pr-merges');
     assert.deepEqual({ ...t.fields, prompt: '' }, { id: 'pr-merges', label: 'PR merges', enabled: true, at: '', every: 1, days: [], between: null, tz: '',
       command: '"$YOICKS_BIN" todo-prs side', wakeOn: 'new_lines', prompt: '' });
-    assert.match(t.fields.prompt, /^Each line is a PR on your to-do list/);
+    assert.match(t.fields.prompt, /^Each line: a PR on your to-do list/);
     assert.ok([...t.fields.prompt].length <= 1000);
     assert.equal(scheduleTemplates('side', 'abcd1234', ['pr-merges'])[0].fields.id, 'abcd1234', 'taken: the new one\'s');
   });
@@ -312,7 +312,7 @@ describe('a Home’s schedules', () => {
     assert.equal(field('every').value, '1');
     assert.equal(field<HTMLTextAreaElement>('command').value, '"$YOICKS_BIN" todo-prs personal');
     assert.ok((ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).checked);
-    assert.match(field<HTMLTextAreaElement>('prompt').value, /^Each line is a PR on your to-do list/);
+    assert.match(field<HTMLTextAreaElement>('prompt').value, /^Each line: a PR on your to-do list/);
     await type(field('every'), '2');
     await tap('[data-action=schedule-save]');
     const [p] = patches();
