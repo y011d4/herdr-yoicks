@@ -299,7 +299,7 @@ function MenuOnTap({ children }: { children: ReactElement<HTMLAttributes<HTMLDiv
 const selected = (): boolean => { const s = getSelection(); return !!s && !s.isCollapsed; };
 
 // whose message a quote is (a to-do item's or an agent's: none, it isn't in the chat)
-const QUOTE_LABEL: Record<QuoteOf, string> = { you: 'Orchestrator', me: 'You', notice: 'yoicks', todo: 'To-do', agent: 'Agent' };
+const QUOTE_LABEL: Record<QuoteOf, string> = { you: 'Orchestrator', me: 'You', notice: 'Yoicks', todo: 'To-do', agent: 'Agent' };
 
 /** What a quote shows of what it quotes: `head` (whose, by default), then its excerpt (two lines at most). */
 export const QuoteText = ({ q, head = QUOTE_LABEL[q.of] }: { q: Quote; head?: string }) => (

@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="web/public/icons/lockup.svg">
-    <img src="site/docs/public/lockup-light.svg" alt="yoicks" width="300">
+    <img src="site/docs/public/lockup-light.svg" alt="Yoicks" width="300">
   </picture>
 </p>
 
@@ -21,7 +21,7 @@ PR がマージされたあとも先へ進みます。小さなローカルの�
 
 <p align="center">
   <img src="site/static/screens/home-pc.webp" width="800"
-    alt="PC の yoicks: 左に Home の一覧、中央に orchestrator とのチャット、右にあなたを待っているもの、やることリスト、エージェント">
+    alt="PC の Yoicks: 左に Home の一覧、中央に orchestrator とのチャット、右にあなたを待っているもの、やることリスト、エージェント">
 </p>
 
 ## インストール
@@ -48,7 +48,7 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect  # スマホ�
 
 | ページ | 内容 |
 | --- | --- |
-| [yoicks とは](https://yoicks.y011d4.com/docs/ja/) | orchestrator がすること、全体の構成、用語 |
+| [Yoicks とは](https://yoicks.y011d4.com/docs/ja/) | orchestrator がすること、全体の構成、用語 |
 | [インストール](https://yoicks.y011d4.com/docs/ja/guide/install) | 必要要件と対応状況、更新、前の版に戻す、アンインストール |
 | [はじめての Home](https://yoicks.y011d4.com/docs/ja/guide/start) | ブリッジ、PC でアプリを開く、Home の最初のタスク |
 | [スマホへの公開](https://yoicks.y011d4.com/docs/ja/guide/phone) | リバースプロキシ、トンネル、VPN と HTTPS、通知 |
@@ -57,7 +57,7 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect  # スマホ�
 | [orchestrator](https://yoicks.y011d4.com/docs/ja/guide/orchestrators) | ディレクトリ、rules、Claude アカウント |
 | [スケジュール](https://yoicks.y011d4.com/docs/ja/guide/schedules) | 決めた時刻に、またはコマンドが新しいものを見つけたときに Home を起こす。レシピ |
 | [設定 (config)](https://yoicks.y011d4.com/docs/ja/reference/config) | どこで何が決まるか、`config.json` のすべてのキー |
-| [ファイルとディレクトリ](https://yoicks.y011d4.com/docs/ja/reference/files) | yoicks が読み書きするファイルと、それを書くもの |
+| [ファイルとディレクトリ](https://yoicks.y011d4.com/docs/ja/reference/files) | Yoicks が読み書きするファイルと、それを書くもの |
 | [yoicks のコマンド](https://yoicks.y011d4.com/docs/ja/reference/cli) | プラグインのアクションとペイン、どのエージェントでもほかのエージェントを動かせる CLI |
 | [API](https://yoicks.y011d4.com/docs/ja/reference/api) | スクリプト用の REST と WebSocket |
 | [セキュリティモデル](https://yoicks.y011d4.com/docs/ja/reference/security) | トークン、待ち受けるアドレス、外へ出るもの |

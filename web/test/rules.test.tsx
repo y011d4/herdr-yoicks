@@ -88,7 +88,7 @@ describe('the Rules sheet', () => {
     assert.ok(!input().disabled && !input().readOnly && save().disabled);
     assert.match(container.textContent!, /Rules · Personal/);
     assert.equal(container.querySelector('#rules-stale'), null, 'its child read these');
-    assert.match($('#rules-note').textContent!, /^Yours: yoicks never changes this file/);
+    assert.match($('#rules-note').textContent!, /^Yours: Yoicks never changes this file/);
   });
 
   it('saves what is typed, naming the rev it read; the draft is kept until then', async () => {
@@ -306,7 +306,7 @@ describe('the Rules sheet', () => {
     assert.match($('#rules-preview').textContent!, /next/);
     await file('builtin');
     assert.equal($('#rules-builtin h1').textContent, 'Orchestrator rules');
-    assert.match($('#rules-builtin').textContent!, /From yoicks, not yours to edit/);
+    assert.match($('#rules-builtin').textContent!, /From Yoicks, not yours to edit/);
     await file('local');
     await tab('edit');
     assert.equal(input().value, '# a\u2028b\n\nnext');

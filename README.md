@@ -1,7 +1,7 @@
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="web/public/icons/lockup.svg">
-    <img src="site/docs/public/lockup-light.svg" alt="yoicks" width="300">
+    <img src="site/docs/public/lockup-light.svg" alt="Yoicks" width="300">
   </picture>
 </p>
 
@@ -21,7 +21,7 @@ goes on after a PR is merged. A small local bridge serves all of it to your phon
 
 <p align="center">
   <img src="site/static/screens/home-pc.webp" width="800"
-    alt="yoicks on a PC: the Homes on the left, a Home's chat with its orchestrator in the middle, and on the right what waits on you, the to-do list and the agents">
+    alt="Yoicks on a PC: the Homes on the left, a Home's chat with its orchestrator in the middle, and on the right what waits on you, the to-do list and the agents">
 </p>
 
 ## Install
@@ -49,7 +49,7 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect  # the QR cod
 
 | Page | What is in it |
 | --- | --- |
-| [What is yoicks](https://yoicks.y011d4.com/docs/en/) | what an orchestrator does, how the parts fit together, the terms |
+| [What is Yoicks](https://yoicks.y011d4.com/docs/en/) | what an orchestrator does, how the parts fit together, the terms |
 | [Install](https://yoicks.y011d4.com/docs/en/guide/install) | requirements and compatibility, updating, rolling back, uninstalling |
 | [Quick start](https://yoicks.y011d4.com/docs/en/guide/start) | the bridge, the app on the PC, a Home's first task |
 | [Exposing the bridge to your phone](https://yoicks.y011d4.com/docs/en/guide/phone) | a reverse proxy, a tunnel or a VPN, and HTTPS; notifications |
@@ -58,7 +58,7 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect  # the QR cod
 | [Orchestrators](https://yoicks.y011d4.com/docs/en/guide/orchestrators) | their directories, rules and Claude accounts |
 | [Schedules](https://yoicks.y011d4.com/docs/en/guide/schedules) | waking a Home at set times, or when a command finds something new; recipes |
 | [Configuration](https://yoicks.y011d4.com/docs/en/reference/config) | where each thing is decided; every `config.json` key |
-| [Files and directories](https://yoicks.y011d4.com/docs/en/reference/files) | every file yoicks reads or writes, and who writes it |
+| [Files and directories](https://yoicks.y011d4.com/docs/en/reference/files) | every file Yoicks reads or writes, and who writes it |
 | [The yoicks commands](https://yoicks.y011d4.com/docs/en/reference/cli) | the plugin's actions and panes; the CLI any agent can drive other agents with |
 | [API](https://yoicks.y011d4.com/docs/en/reference/api) | REST and WebSocket, for scripting |
 | [Security model](https://yoicks.y011d4.com/docs/en/reference/security) | the token, the bind, what goes out |

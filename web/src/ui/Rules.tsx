@@ -263,7 +263,7 @@ function Rules({ name }: { name: string }) {
           <Text fz={note.fz} c={note.c} px={note.px} id="rules-note" className="border-t border-(--color-border) pt-2 pb-[calc(var(--safe-bottom)+8px)]">
             {!data ? '' : !data.editable ? 'local.md is a link to another file, or not a file: it isn\u2019t read or saved here. Edit it where it lives.'
               : outside ? 'A line imports a file outside this Home’s directory (@…): Claude Code doesn’t load those for an orchestrator.'
-                : `${saved ? 'Saved. ' : dirty ? 'Unsaved draft, kept on this device. ' : ''}Yours: yoicks never changes this file. No secrets here: it goes into every turn.`}
+                : `${saved ? 'Saved. ' : dirty ? 'Unsaved draft, kept on this device. ' : ''}Yours: Yoicks never changes this file. No secrets here: it goes into every turn.`}
           </Text>
         </div>
         {view === 'preview' && <Typography id="rules-preview" className="chat-md wrap-anywhere min-h-0 flex-1 overflow-y-auto px-4 pt-3 pb-[calc(var(--safe-bottom)+12px)]" dangerouslySetInnerHTML={{ __html: renderMarkdown(shown) }} />}
@@ -271,7 +271,7 @@ function Rules({ name }: { name: string }) {
       <Tabs.Panel value="builtin" className={`${panel} ${file === 'builtin' ? 'flex' : ''}`}>
         {file === 'builtin' && (
           <div id="rules-builtin" className="min-h-0 flex-1 overflow-y-auto">
-            <Text {...note} className="border-b border-(--color-border)">From yoicks, not yours to edit: an update replaces it. What this orchestrator should do differently goes in Your rules.</Text>
+            <Text {...note} className="border-b border-(--color-border)">From Yoicks, not yours to edit: an update replaces it. What this orchestrator should do differently goes in Your rules.</Text>
             <Typography className="chat-md wrap-anywhere px-4 pt-3 pb-[calc(var(--safe-bottom)+12px)]" dangerouslySetInnerHTML={{ __html: renderMarkdown(data?.builtin ?? '') }} />
           </div>
         )}

@@ -659,7 +659,7 @@ const QKEY = 'qkey shrink-0 text-(--color-text-dim) active:border-(--color-accen
 
 // what the composer says it sends a quote of
 const QUOTING: Record<QuoteOf, string> = {
-  you: 'Replying to the orchestrator', me: 'Replying to your message', notice: 'Replying to a yoicks notice', todo: 'Asking about a to-do',
+  you: 'Replying to the orchestrator', me: 'Replying to your message', notice: 'Replying to a Yoicks notice', todo: 'Asking about a to-do',
   agent: 'Asking about an agent',
 };
 
