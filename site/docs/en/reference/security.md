@@ -39,21 +39,22 @@
 - The app's Settings shows the configuration without what is a secret in it: an ntfy address is shown as its
   host only, and of an orchestrator's `env` only `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are shown (other variables by
   name; their values are hidden as they are typed). The token is never sent back to the app. A Home's env may
-  hold secrets, so it is kept in [`env.json`](./config#env-json) beside `config.json`, never in `config.json`, which can
-  then be shared as it is; both files and their backups are 0600 (a looser one is tightened at the bridge's start and
-  each minute). What the app can write: an orchestrator's `local.md`, through a
-  route that names the orchestrator, never a path; in `config.json` the Homes (name, label) and in `env.json` their env
+  hold secrets, so it is kept in its own [`env.json`](./config#env-json), in its directory, never in `config.json` or
+  its `desk.json`, which can then be shared as they are; its directory is 0700, these files and their backups 0600 (a
+  looser one is tightened at the bridge's start and each minute). What the app can write: an orchestrator's `local.md`,
+  through a route that names the orchestrator, never a path; a Home's `desk.json` (label, repositories, schedules) and
+  in its `env.json` its env
   (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, and their other variables: a value is set anew or taken out, and never read back),
   `canary`, `public_url` and the launch profiles. Not the address it listens on (a change could leave the phone
   outside, with no way back in from it), nor `notify_url`. `public_url` is where the connect link sends the token, so
-  a save of it shows on the PC with the new address; any save to `config.json` shows there as a herdr notification
+  a save of it shows on the PC with the new address; any save from the app shows there as a herdr notification
   naming the keys (and the `env` variables and launch profiles, by name). An orchestrator's env is checked at each
   Start as before, and what a Start refuses (the billing variables, `HOME`) can't be set from the app either.
 
 ## Schedules {#schedules}
 
 - A Home's [schedules](../guide/schedules), their check commands included, can be set from the app (and by hand in
-  `config.json`). Whoever holds the token can already type into any pane and have a worker run anything, so the token
+  its `desk.json`). Whoever holds the token can already type into any pane and have a worker run anything, so the token
   is the boundary here and a command adds no power. What a schedule changes is that it runs while nobody watches, and
   stays after the token is rotated: so each save shows on the PC (the schedules by id, and which got a new command),
   the bridge's log names them (never a command, an instruction or an output), and the app lists every Home's

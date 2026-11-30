@@ -77,7 +77,7 @@ func codexHomeFor(own string, defaultAccount bool, place, set string, read, work
 	switch {
 	case want == "" && !defaultAccount:
 		return "", fmt.Errorf("refused: this Claude account has no Codex home, so Codex would run on the default one's login (%s). "+
-			"Set CODEX_HOME beside its CLAUDE_CONFIG_DIR (its Home's env in config.json, or the direnv .envrc over %s), "+
+			"Set CODEX_HOME beside its CLAUDE_CONFIG_DIR (its Home's env.json, or the direnv .envrc over %s), "+
 			"and log in there once: CODEX_HOME=<dir> codex login", codexHomeDir("", ""), place)
 	case want != "" && !filepath.IsAbs(want):
 		return "", fmt.Errorf("refused: CODEX_HOME must be an absolute path (it is %s)", want)

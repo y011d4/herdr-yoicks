@@ -15,7 +15,7 @@ import (
 	"time"
 )
 
-// schedBridge is a headless Home (h1, on fakeclaude) whose config.json has the schedules given, and
+// schedBridge is a headless Home (h1, on fakeclaude) whose desk.json has the schedules given, and
 // whose checks are a stand-in: out (or fail) is their answer; ran, the command lines run.
 type schedBridge struct {
 	*hlBridge
@@ -42,7 +42,7 @@ func startSchedules(t *testing.T, schedules string) *schedBridge {
 
 func (b *schedBridge) setSchedules(t *testing.T, schedules string) {
 	t.Helper()
-	if err := os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [{"name": "h1", "label": "H1", "schedules": `+schedules+`}]}`), 0o600); err != nil {
+	if err := os.WriteFile(filepath.Join(b.srv.headless["h1"].def.Desk, "desk.json"), []byte(`{"label": "H1", "schedules": `+schedules+`}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
 }
@@ -456,6 +456,13 @@ func TestScheduleOffUnreadableAndAlerts(t *testing.T) {
 	if views := b.srv.sched.views("h1"); len(views) != 0 {
 		t.Errorf("%+v", views)
 	}
+	os.Remove(b.srv.cfg.File) // config.json back as it was (none)
+	// its desk.json that doesn't parse: the same for its schedules, records kept
+	os.WriteFile(filepath.Join(b.srv.headless["h1"].def.Desk, "desk.json"), []byte(`{"schedules": [`), 0o600)
+	b.look("2026-11-30 09:04:50")
+	if views := b.srv.sched.views("h1"); len(views) != 0 {
+		t.Errorf("a broken desk.json: %+v", views)
+	}
 	b.setSchedules(t, on)
 	b.out = "a\nb\nc"
 	b.look("2026-11-30 09:05:30")
@@ -487,7 +494,7 @@ func TestScheduleOffUnreadableAndAlerts(t *testing.T) {
 // PATCH /api/config's schedules: one Home's, all of them, by id (what the app doesn't know of one
 // stays); never all of them by leaving the list out; a Home not in the file has none.
 func TestSchedulesPatch(t *testing.T) {
-	b, file := configBridge(t, `{
+	b, _ := configBridge(t, `{
   "orchestrators": [
     {"name": "personal", "schedules": [
       {"id": "digest", "at": "18:00", "prompt": "Sum up.", "note": "kept"},
@@ -503,13 +510,13 @@ func TestSchedulesPatch(t *testing.T) {
 		`{"baseRev": "REV", "schedules": {"home": "personal", "list": null}}`:                                                        "schedules.list",
 		`{"baseRev": "REV", "schedules": {"home": "personal", "list": [{"id": "x"}]}}`:                                               "schedules.list[0].at",
 		`{"baseRev": "REV", "schedules": {"home": "personal", "list": [{"id": "x", "at": "09:00", "prompt": "x", "argv": ["sh"]}]}}`: "baseRev",
-		`{"baseRev": "REV", "schedules": {"home": "nope", "list": []}}`:                                                              "isn't in config.json",
+		`{"baseRev": "REV", "schedules": {"home": "nope", "list": []}}`:                                                              "isn't a Home",
 	} {
 		if status, out := patch(body); status/100 != 4 || !strings.Contains(out, want) {
 			t.Errorf("%s: %d %s", body, status, out)
 		}
 	}
-	if got, _ := os.ReadFile(file); !strings.Contains(string(got), `"old"`) {
+	if got := b.deskFile(t, "personal", "desk.json"); !strings.Contains(got, `"old"`) {
 		t.Fatalf("a refused save wrote: %s", got)
 	}
 	status, out := patch(`{"baseRev": "REV", "schedules": {"home": "personal", "list": [
@@ -519,41 +526,36 @@ func TestSchedulesPatch(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("%d %s", status, out)
 	}
-	got, _ := os.ReadFile(file)
+	got := b.deskFile(t, "personal", "desk.json")
 	want := `{
-  "orchestrators": [
+  "schedules": [
     {
-      "name": "personal",
-      "schedules": [
-        {
-          "id": "digest",
-          "at": "18:30",
-          "prompt": "Sum up.",
-          "note": "kept",
-          "enabled": false,
-          "days": [
-            "mon"
-          ]
-        },
-        {
-          "id": "reviews",
-          "label": "Reviews",
-          "every": 5,
-          "between": [
-            "09:00",
-            "19:00"
-          ],
-          "tz": "UTC",
-          "command": "gh search prs",
-          "wake_on": "new_lines",
-          "prompt": "Review."
-        }
+      "id": "digest",
+      "at": "18:30",
+      "prompt": "Sum up.",
+      "note": "kept",
+      "enabled": false,
+      "days": [
+        "mon"
       ]
+    },
+    {
+      "id": "reviews",
+      "label": "Reviews",
+      "every": 5,
+      "between": [
+        "09:00",
+        "19:00"
+      ],
+      "tz": "UTC",
+      "command": "gh search prs",
+      "wake_on": "new_lines",
+      "prompt": "Review."
     }
   ]
 }
 `
-	if string(got) != want {
+	if got != want {
 		t.Errorf("got\n%s", got)
 	}
 	b.srv.bg.Wait()
@@ -572,7 +574,7 @@ func TestSchedulesPatch(t *testing.T) {
 	if status, out := patch(`{"baseRev": "REV", "schedules": {"home": "personal", "list": []}}`); status != 200 {
 		t.Fatalf("%d %s", status, out)
 	}
-	if got, _ := os.ReadFile(file); strings.Contains(string(got), "schedules") {
+	if got := b.deskFile(t, "personal", "desk.json"); strings.Contains(got, "schedules") {
 		t.Errorf("%s", got)
 	}
 }
@@ -596,16 +598,16 @@ func TestSchedulesPatchLargestList(t *testing.T) {
 	}
 }
 
-// With no Home in the file, the bridge's default one gets its entry, and no restart is asked for.
+// With no Home in config.json, the bridge's default one (a Desk the start made) gets them in its desk.json, and no restart is asked for.
 func TestSchedulesPatchDefaultHome(t *testing.T) {
-	b, file := configBridge(t, `{"canary": false}`)
+	b, _ := configBridge(t, `{"canary": false}`)
 	v, _ := b.configOf(t)
 	status, out := b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "schedules": {"home": "default", "list": [
 	  {"id": "digest", "label": "", "enabled": true, "at": "18:00", "every": 0, "days": [], "between": null, "tz": "", "command": "", "wakeOn": "", "prompt": "Sum up."}]}}`)
 	if status != 200 || !strings.Contains(out, `"restartNeeded":[]`) {
 		t.Fatalf("%d %s", status, out)
 	}
-	if got, _ := os.ReadFile(file); !strings.Contains(string(got), `"name": "default"`) {
+	if got := b.deskFile(t, "default", "desk.json"); !strings.Contains(got, `"id": "digest"`) {
 		t.Errorf("%s", got)
 	}
 }

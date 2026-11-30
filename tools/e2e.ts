@@ -226,10 +226,11 @@ async function lock(): Promise<() => void> {
 // ── preview bridge ───────────────────────────────────────────────────────────
 
 /** herdr: the private herdr's socket it was started on (absent: the desktop's); a run refuses a preview on the other one */
-interface Preview { bin: string; port: string; webDir?: string; fakeClaude?: string; herdr?: string }
+/** orch: the config.json preview start wrote, its Homes with their account (the bridge moves them into their dirs at its start) */
+interface Preview { bin: string; port: string; webDir?: string; fakeClaude?: string; herdr?: string; orch?: string }
 const previewDir = (port: string) => path.join(E2E_ROOT, `preview-${port}`);
-/** a Home's own dir in a preview's data dir (homes.go) */
-const homeDir = (port: string, name: string) => path.join(previewDir(port), 'data', 'herdr-yoicks', 'homes', name);
+/** a Home's own dir in a preview's data dir: its desk.json, env.json, state/ and orchestrator/ (desks.go) */
+const deskDir = (port: string, name: string) => path.join(previewDir(port), 'data', 'herdr-yoicks', 'desks', name);
 
 function previewEnv(p: Preview): NodeJS.ProcessEnv {
   const e: NodeJS.ProcessEnv = { ...process.env };
@@ -332,8 +333,9 @@ async function previewCmd(sub: string, o: Record<string, any>): Promise<number> 
     const account = fs.existsSync(path.join(E2E_ROOT, '.envrc')) ? pinnedAccount() : null;
     fs.rmSync(previewDir(port), { recursive: true, force: true });
     for (const d of ['state', 'config']) fs.mkdirSync(path.join(previewDir(port), d), { recursive: true });
-    fs.writeFileSync(path.join(previewDir(port), 'config', 'config.json'), orchConfig(account, p.fakeClaude ?? null, !!p.herdr));
-    fs.rmSync(path.join(previewDir(port), 'config', 'env.json'), { force: true }); // the Homes' env is config.json's above
+    p.orch = orchConfig(account, p.fakeClaude ?? null, !!p.herdr);
+    fs.writeFileSync(path.join(previewDir(port), 'config', 'config.json'), p.orch);
+    // the start moves those Homes into their dirs (desk.json, env.json), as it would a config.json from before them
     fs.writeFileSync(path.join(previewDir(port), 'preview.json'), js(p));
     await previewCtl(p, 'start');
     console.log(`preview ${port} up: http://127.0.0.1:${port} (token ${path.join(previewDir(port), 'state', 'token')}, account ${account === null ? 'none: Tier 1 only' : accountName(account)}, ` +
@@ -768,10 +770,8 @@ async function setup(c: Ctx, needs: Set<string>): Promise<void> {
   const fake = c.preview?.fakeClaude ?? null;
   if (needs.has('claude') || needs.has('hl2')) {
     account = pinnedAccount();
-    // preview start gives the orchestrators that account as env; a preview from before the .envrc has none
-    let cfg = '';
-    try { cfg = fs.readFileSync(path.join(previewDir(c.port), 'config', 'config.json'), 'utf8'); } catch { /* not ours */ }
-    if (cfg !== orchConfig(account, fake, !!c.preview?.herdr)) throw env(`the preview's orchestrators are not pinned to ${accountName(account)} (restart it with preview start)`);
+    // preview start gave the orchestrators that account as env (its record has the config.json it wrote); one from before the .envrc has none
+    if (c.preview?.orch !== orchConfig(account, fake, !!c.preview?.herdr)) throw env(`the preview's orchestrators are not pinned to ${accountName(account)} (restart it with preview start)`);
   }
   if (!needs.size) return;
   fs.mkdirSync(WORK, { recursive: true });
@@ -2290,7 +2290,7 @@ async function h9(c: Ctx) {
   const ids = ['e2e901', 'e2e902', 'e2e903'];
   const todo = (id: string, text: string) => ({ id, text: `${tag} ${text}`, agent: null, url: null, due: null, createdAt: Date.now() });
   await previewCtl(c.preview, 'stop');
-  const file = path.join(homeDir(c.preview.port, 'wc-h1'), 'state', 'todos.json');
+  const file = path.join(deskDir(c.preview.port, 'wc-h1'), 'state', 'todos.json');
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   fs.writeFileSync(file, js([todo(ids[0], 'not needed'), todo(ids[1], 'did it'), todo(ids[2], 'later')]), { mode: 0o600 });
   await previewCtl(c.preview, 'start');
@@ -2408,21 +2408,21 @@ async function h11(c: Ctx) {
   }
 }
 
-/** H14: the repository a message is about. The composer's picker offers wc-h1's own list (config.json's repos, written
+/** H14: the repository a message is about. The composer's picker offers wc-h1's own list (its desk.json's repos, written
  *  here by hand: the picker reads it as it opens, no restart); the one picked shows above the composer, goes with the
  *  message as its `> Repository:` line (the fake's transcript has it), shows in the chat over the words, and is gone from
  *  the composer once sent. A long path in the list fits the menu (nothing to scroll sideways), and its Edit… opens Settings
  *  on wc-h1 with its Repositories focused and in view. The file is put back. */
 async function h14(c: Ctx) {
   const { pg } = c;
-  if (!c.preview) throw env('no preview record: H14 writes wc-h1\'s repositories into the preview\'s config.json');
-  const file = path.join(previewDir(c.preview.port), 'config', 'config.json');
+  if (!c.preview) throw env('no preview record: H14 writes wc-h1\'s repositories into its desk.json');
+  const file = path.join(deskDir(c.preview.port, 'wc-h1'), 'desk.json');
   const before = fs.readFileSync(file, 'utf8');
   const repo = '/srv/wc-h14';
   try {
-    const cfg = JSON.parse(before);
-    cfg.orchestrators.find((o: any) => o.name === 'wc-h1').repos = [repo, '/srv/wc-h14/' + 'a-directory-deep-enough/'.repeat(6) + 'a-repository-with-a-rather-long-name'];
-    fs.writeFileSync(file, `${JSON.stringify(cfg, null, 2)}\n`);
+    const desk = JSON.parse(before);
+    desk.repos = [repo, '/srv/wc-h14/' + 'a-directory-deep-enough/'.repeat(6) + 'a-repository-with-a-rather-long-name'];
+    fs.writeFileSync(file, `${JSON.stringify(desk, null, 2)}\n`);
     await hlHome(c, 'wc-h1');
     const mark = await hlMark(c, 'wc-h1');
     await pg.tapEl(`document.getElementById('btn-repo')`);
@@ -2462,7 +2462,7 @@ async function h14(c: Ctx) {
     }
     result(c, !listed.timeout && !chip.timeout && !sent.timeout && !shown.timeout && !fits.timeout && !landed.timeout && !landedPc.timeout, 'H14',
       `listed=${ms(listed)},chip=${ms(chip)},sent=${sent.timeout ? 'timeout' : 'ok'},shown=${ms(shown)},fits=${ms(fits)},landed=${ms(landed)},landedPc=${ms(landedPc)}`,
-      "wc-h1's repos in config.json: the composer's picker lists it within 3s, a tap shows it above the composer within 3s; 'h14' sent reaches the transcript as " +
+      "wc-h1's repos in its desk.json: the composer's picker lists it within 3s, a tap shows it above the composer within 3s; 'h14' sent reaches the transcript as " +
         "'> Repository: <path>' then the words within 5s, and the chat shows it over them with the composer's line gone within 5s; with a long path listed too the menu " +
         "has nothing to scroll sideways within 3s, and Edit this Home's repositories… opens Settings on wc-h1 with Repositories focused and in view within 5s, on a phone and on a PC");
   } finally {
@@ -2513,14 +2513,14 @@ async function h7(c: Ctx) {
     'preview stop + start: wc-h1 running again within 10s on the same session id; the page reconnects and its chat still has the earlier reply within 20s');
 }
 
-/** S2: config.json edited at the PC (wc-o2's label): Settings names what the bridge hasn't taken up and restarts it; the
- *  bridge comes back as the same process on the new config, and the page reconnects. The file is put back, with one more
- *  restart. */
+/** S2: a Home's desk.json edited at the PC (wc-o2's label): Settings names what the bridge hasn't taken up and restarts
+ *  it; the bridge comes back as the same process on the new config, and the page reconnects. The file is put back, with
+ *  one more restart. */
 async function s2(c: Ctx) {
   const { pg } = c;
-  if (!c.preview) throw env('no preview record: S2 edits the preview\'s config.json and restarts it');
+  if (!c.preview) throw env('no preview record: S2 edits wc-o2\'s desk.json and restarts the preview');
   const dir = previewDir(c.preview.port);
-  const file = path.join(dir, 'config', 'config.json');
+  const file = path.join(deskDir(c.preview.port, 'wc-o2'), 'desk.json');
   const before = fs.readFileSync(file, 'utf8');
   const pid = (): string => fs.readFileSync(path.join(dir, 'state', 'bridge.pid'), 'utf8').trim();
   const labelOf = async (): Promise<string | undefined> => (await hlView(c, 'wc-o2'))?.label;
@@ -2535,9 +2535,7 @@ async function s2(c: Ctx) {
   const label = `wc-s2-${Date.now() % 100000}`;
   const pid0 = pid();
   try {
-    const cfg = JSON.parse(before);
-    cfg.orchestrators.find((o: any) => o.name === 'wc-o2').label = label;
-    fs.writeFileSync(file, js(cfg, null, 1));
+    fs.writeFileSync(file, js({ ...JSON.parse(before), label }, null, 1));
     await pg.goto(BASE);
     await pg.goto('#/settings');
     const told = await pg.until(`document.getElementById('config-stale')?.textContent.includes('the Homes') && !!document.getElementById('btn-restart-bridge')`, 5000);
@@ -2566,30 +2564,33 @@ async function s2(c: Ctx) {
     const once = pg.posts(t - 1000, '/api/bridge/restart').length === 1;
     result(c, !told.timeout && untouched && clear === true && !back.timeout && same && !page.timeout && once, 'S2',
       `told=${ms(told)},untouched=${untouched},clear=${clear},back=${ms(back)},pid=${same ? 'same' : 'changed'},page=${ms(page)},posts=${pg.posts(t - 1000, '/api/bridge/restart').length}`,
-      "config.json's wc-o2 label changed on disk: Settings names the Homes as not taken up within 5s (the State's label as it was), its banner clear of the sheet's header when scrolled back into view; Restart the bridge… > Restart sends one " +
+      "wc-o2's desk.json label changed on disk: Settings names the Homes as not taken up within 5s (the State's label as it was), its banner clear of the sheet's header when scrolled back into view; Restart the bridge… > Restart sends one " +
         'POST /api/bridge/restart, the bridge is back within 15s under the same pid with the new label and nothing left to take up, and the page reconnects with the banner gone within 20s');
   } finally {
     fs.writeFileSync(file, before);
     await api(c, 'POST', '/api/bridge/restart').catch(() => {});
-    if ((await applied(was ?? '', 20_000)).timeout) throw env('the preview did not come back on its own config.json after S2');
+    if ((await applied(was ?? '', 20_000)).timeout) throw env('the preview did not come back on its own files after S2');
     await pg.until(`document.getElementById('conn-dot').classList.contains('connected')`, 20_000, 300);
   }
 }
 
-/** S3: the app saves into the preview's config.json. Settings' switch for the periodic check writes `"canary": false` and
- *  takes it out again, and its Public URL field writes `public_url`, with no restart asked for; one more launch profile
- *  added there writes its argv, and the banner names the launch profiles (all three in its General); a Home's label saved
- *  from Settings' Homes (on the Home on screen, wc-o2) is in the file and the banner names the Homes, and that save moves
- *  every Home's env out of config.json into env.json (0600); one more env variable added there is in env.json and named
- *  in the sheet, its value nowhere on the page. Every other key is as it was. Both files are put back as they were (the
- *  bridge never took the label up). */
+/** S3: the app saves into the preview's config.json and a Home's own files. Settings' switch for the periodic check writes
+ *  `"canary": false` into config.json and takes it out again, and its Public URL field writes `public_url`, with no
+ *  restart asked for; one more launch profile added there writes its argv, and the banner names the launch profiles (all
+ *  three in its General); a Home's label saved from Settings' Homes (on the Home on screen, wc-o2) is in its desk.json and
+ *  the banner names the Homes, no Home in config.json and no env in its desk.json; one more env variable added there is in
+ *  its env.json (0600) and named in the sheet, its value nowhere on the page. Every other key is as it was. The files are
+ *  put back as they were (the bridge never took the label up). */
 async function s3(c: Ctx) {
   const { pg } = c;
   if (!c.preview) throw env('no preview record: S3 saves into the preview\'s config.json');
   const file = path.join(previewDir(c.preview.port), 'config', 'config.json');
   const before = fs.readFileSync(file, 'utf8');
   const cfg = (): any => JSON.parse(fs.readFileSync(file, 'utf8'));
-  const envFile = path.join(path.dirname(file), 'env.json');
+  const deskFile = path.join(deskDir(c.preview.port, 'wc-o2'), 'desk.json');
+  const deskBefore = fs.readFileSync(deskFile, 'utf8');
+  const desk = (): any => JSON.parse(fs.readFileSync(deskFile, 'utf8'));
+  const envFile = path.join(deskDir(c.preview.port, 'wc-o2'), 'env.json');
   const envBefore = fs.existsSync(envFile) ? fs.readFileSync(envFile, 'utf8') : null;
   const envs = (): any => { try { return JSON.parse(fs.readFileSync(envFile, 'utf8')); } catch { return {}; } };
   const label = `wc-s3-${Date.now() % 100000}`;
@@ -2639,7 +2640,7 @@ async function s3(c: Ctx) {
       Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value').set.call(i, '/srv/${label}\\n~/src/${label}'); i.dispatchEvent(new Event('input', { bubbles: true })); })()`);
     await pg.ev(`${ed}.querySelector('[data-action=home-save]').scrollIntoView({ block: 'center' })`);
     await pg.tapEl(`${ed}.querySelector('[data-action=home-save]')`);
-    const saved = await waitFn(() => { const o = cfg().orchestrators.find((x: any) => x.name === 'wc-o2'); return o?.label === label && js(o.repos) === js([`/srv/${label}`, `~/src/${label}`]); }, 3000, 100);
+    const saved = await waitFn(() => { const o = desk(); return o.label === label && js(o.repos) === js([`/srv/${label}`, `~/src/${label}`]); }, 3000, 100);
     // read again: its fields are the file's, it says so, and its banner (Settings' own) names what waits for a restart
     const told = await pg.until(`${ed}?.querySelector('[data-field=label]').value === ${js(label)} && !!${ed}.querySelector('[data-field=saved]')
       && document.querySelector('#screen-settings #config-stale')?.textContent.includes('the Homes')`, 5000);
@@ -2650,28 +2651,21 @@ async function s3(c: Ctx) {
     await typeInto(`${ed}.querySelector('[data-field=env-name]')`, 'WC_S3');
     await typeInto(`${ed}.querySelector('[data-field=env-value]')`, secret);
     await pg.tapEl(`${ed}.querySelector('[data-action=env-set]')`);
-    const env = await waitFn(() => envs()['wc-o2']?.WC_S3 === secret, 3000, 100);
+    const env = await waitFn(() => envs().WC_S3 === secret, 3000, 100);
     const masked = await pg.until(`!!${ed}?.querySelector('[data-env-var="WC_S3"]') && !${ed}.querySelector('[data-env-editor]')
       && !document.documentElement.innerHTML.includes(${js(secret)})`, 5000);
-    // the Homes' env is all in env.json (0600), none left in config.json; nothing else of the file moved: with those three
-    // taken back out and each Home's env put back from env.json, it parses to what it was
-    const now = cfg();
-    const was = JSON.parse(before);
-    const moved = now.orchestrators.every((o: any) => !('env' in o));
+    // no Home in config.json, no env in its desk.json, its env.json 0600; nothing else of the files moved: with what was
+    // set taken back out, each parses to what it was
+    const now = cfg(), was = JSON.parse(before), d = desk(), dWas = JSON.parse(deskBefore), e = envs();
+    const moved = !('orchestrators' in now) && !('env' in d);
     const envMode = (fs.statSync(envFile).mode & 0o777).toString(8);
-    const e = envs();
-    for (const o of now.orchestrators) {
-      const v = { ...e[o.name] };
-      delete v.WC_S3;
-      if (Object.keys(v).length) o.env = v;
-    }
-    const o2 = now.orchestrators.find((o: any) => o.name === 'wc-o2'), o2was = was.orchestrators.find((o: any) => o.name === 'wc-o2');
-    o2.label = o2was.label;
-    delete o2.repos;
     if ('public_url' in was) now.public_url = was.public_url; else delete now.public_url;
     if (now.launch_profiles) delete now.launch_profiles[label];
     if (now.launch_profiles && !Object.keys(now.launch_profiles).length && !was.launch_profiles) delete now.launch_profiles;
-    const rest = js(now) === js(was) && js(Object.keys(now)) === js(Object.keys(was));
+    d.label = dWas.label;
+    delete d.repos;
+    delete e.WC_S3;
+    const rest = js(now) === js(was) && js(Object.keys(now)) === js(Object.keys(was)) && js(d) === js(dWas) && js(e) === js(envBefore === null ? {} : JSON.parse(envBefore));
     const patches = pg.reqs.filter((q) => q.t >= t - 1000 && q.method === 'PATCH' && new URL(q.url).pathname === '/api/config').length;
     result(c, !shown.timeout && !off.timeout && grep && !quiet.timeout && !on.timeout && !pub.timeout && !pubShown.timeout && !prof.timeout && !profShown.timeout && !editor.timeout
       && !saved.timeout && !told.timeout && !env.timeout && !masked.timeout && moved && envMode === '600' && rest && patches === 6, 'S3',
@@ -2680,11 +2674,12 @@ async function s3(c: Ctx) {
       "Settings' periodic-check switch writes \"canary\": false into config.json within 3s (as the script greps it) with no restart asked, and takes the key out again; its Public URL > Edit > " +
         "an address > Save writes public_url within 3s and shows it, no restart asked (all three in its General); Launch profiles > Add a profile > a name and a command a line per argument > Add writes its argv " +
         "within 3s, shows it and the banner names the launch profiles within 5s; Homes (on wc-o2, the Home on screen) > a label and two repositories > Save writes them within 3s, it shows as saved and " +
-        "the banner names the Homes within 5s, and no Home has env left in config.json, env.json (0600) has it; Add a variable > a name and a value > Add writes it into its env in env.json within 3s, " +
-        "the sheet names it and the value is nowhere on the page within 5s; the file's other keys and their order as they were; 6 PATCH /api/config");
+        "the banner names the Homes within 5s, no Home in config.json and no env in its desk.json; Add a variable > a name and a value > Add writes it into its env.json (0600) within 3s, " +
+        "the sheet names it and the value is nowhere on the page within 5s; the files' other keys and their order as they were; 6 PATCH /api/config");
   } finally {
     await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
     fs.writeFileSync(file, before);
+    fs.writeFileSync(deskFile, deskBefore);
     if (envBefore === null) fs.rmSync(envFile, { force: true }); else fs.writeFileSync(envFile, envBefore);
   }
 }
@@ -2717,14 +2712,14 @@ async function s4(c: Ctx) {
 }
 
 /** S5: a Home's schedules, from Settings' Homes (wc-o2's, the Home on screen, which never runs): + Add a schedule, a time and an
- *  instruction, Add writes it into its entry's `schedules`; Run now is off (its Home isn't running); the list's switch
+ *  instruction, Add writes it into its desk.json's `schedules`; Run now is off (its Home isn't running); the list's switch
  *  turns it off in the file; Delete… takes it out. The file is put back as it was. */
 async function s5(c: Ctx) {
   const { pg } = c;
-  if (!c.preview) throw env('no preview record: S5 saves into the preview\'s config.json');
-  const file = path.join(previewDir(c.preview.port), 'config', 'config.json');
+  if (!c.preview) throw env('no preview record: S5 saves into wc-o2\'s desk.json');
+  const file = path.join(deskDir(c.preview.port, 'wc-o2'), 'desk.json');
   const before = fs.readFileSync(file, 'utf8');
-  const mine = (): any[] | undefined => JSON.parse(fs.readFileSync(file, 'utf8')).orchestrators.find((o: any) => o.name === 'wc-o2')?.schedules;
+  const mine = (): any[] | undefined => JSON.parse(fs.readFileSync(file, 'utf8')).schedules;
   const prompt = `wc-s5 ${Date.now() % 100000}: say hello`;
   const sheet = `document.querySelector('.schedules-sheet')`;
   const ed = `${sheet}?.querySelector('[data-schedule-editor]')`;
@@ -2766,7 +2761,7 @@ async function s5(c: Ctx) {
     const patches = pg.reqs.filter((q) => q.t >= t && q.method === 'PATCH' && new URL(q.url).pathname === '/api/config').length;
     result(c, !listed.timeout && !added.timeout && !told.timeout && !shown.timeout && !off.timeout && !offShown.timeout && !gone.timeout && !empty.timeout && patches === 3, 'S5',
       `listed=${ms(listed)},added=${ms(added)},told=${ms(told)},shown=${ms(shown)},off=${ms(off)},offShown=${ms(offShown)},gone=${ms(gone)},empty=${ms(empty)},patches=${patches}`,
-      "Settings (on wc-o2) > Schedules lists its schedules within 3s; + Add a schedule > 07:30 and an instruction > Add writes it into its entry within 3s, and the sheet says it was saved, " +
+      "Settings (on wc-o2) > Schedules lists its schedules within 3s; + Add a schedule > 07:30 and an instruction > Add writes it into its desk.json within 3s, and the sheet says it was saved, " +
         "Run now off (its Home isn't running) within 5s; the list shows it (07:30 · every day, on) within 3s; its switch writes enabled: false within 3s and the row says Off; " +
         'Delete… > Delete takes it out of the file within 3s and the list is empty; 3 PATCH /api/config');
   } finally {
@@ -2782,7 +2777,7 @@ async function ht2(c: Ctx) {
   if (!(await hlView(c, 'wc-h2'))) throw env(`no wc-h2 on this preview: ${H_HINT}`);
   if (!c.preview) throw env('no preview record: H-T2 gives wc-h2 its model in its dir');
   // it answers on haiku: its dir's local settings (the bridge writes only settings.json there), read at its start
-  const local = path.join(homeDir(c.preview.port, 'wc-h2'), 'orchestrator', '.claude', 'settings.local.json');
+  const local = path.join(deskDir(c.preview.port, 'wc-h2'), 'orchestrator', '.claude', 'settings.local.json');
   let settings: Record<string, unknown> = {};
   try { settings = JSON.parse(fs.readFileSync(local, 'utf8')); } catch { /* none yet */ }
   if (settings.model !== 'haiku') {

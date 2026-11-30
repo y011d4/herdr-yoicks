@@ -152,7 +152,7 @@ describe('a Home’s schedules', () => {
     // the recorded old one can't be run: sent back as read, it would be rewritten (or refused), so nothing is sent
     await fire(() => $('[data-schedule=digest] input[type=checkbox]').click());
     assert.equal(patches().length, 0);
-    assert.equal(text('[data-field=error]'), '“old” first (fix it in config.json, or delete it): at (HH:MM) or every (minutes): one of the two');
+    assert.equal(text('[data-field=error]'), '“old” first (fix it in its desk.json, or delete it): at (HH:MM) or every (minutes): one of the two');
     assert.ok($<HTMLInputElement>('[data-schedule=digest] input[type=checkbox]').checked, 'as the file has it');
     // without it, the save goes through and the file is read in again
     await tap('#btn-schedules-close');

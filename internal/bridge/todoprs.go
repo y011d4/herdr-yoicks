@@ -2,7 +2,7 @@ package bridge
 
 // yoicks todo-prs <home>: the github.com PRs on a Home's to-do list that are no longer open, a line
 // each, for a schedule's check (the app's PR merges template, `"$YOICKS_BIN" todo-prs <home>`, which
-// wakes the Home on new lines). It reads the list as the bridge keeps it (homes/<home>/state/todos.json)
+// wakes the Home on new lines). It reads the list as the bridge keeps it (desks/<home>/state/todos.json)
 // and asks the user's gh about all of its PRs in one `gh api graphql` call (one point of the 5000 an
 // hour, the urls as GraphQL variables, never in the query's text). It changes nothing: the Home, once
 // woken, marks the item done.
@@ -119,7 +119,7 @@ func prLines(items []TodoItem, states map[string]string) []string {
 func todoPRLines(home string, homes []OrchestratorDef, ask func(context.Context, []string) (map[string]string, error)) ([]string, error) {
 	at := slices.IndexFunc(homes, func(d OrchestratorDef) bool { return d.Name == home })
 	if at < 0 {
-		return nil, fmt.Errorf("no Home named %s in config.json", home)
+		return nil, fmt.Errorf("no Home named %s (no desk.json in its desks/ dir)", home)
 	}
 	todos := newTodoStore(map[string]string{home: homes[at].stateFile("todos.json")})
 	if err := todos.broken[home]; err != nil {

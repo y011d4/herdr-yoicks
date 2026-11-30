@@ -45,17 +45,14 @@ func Serve(web fs.FS, rules string) error {
 		return errors.New("this binary has no web UI: build it first (pnpm run build:web), then go build ./cmd/yoicks; or set YOICKS_WEB_DIR")
 	}
 	log.SetFlags(0) // the lines go to bridge.log as they are, like console.error's
-	// the Homes' env, their accounts among it: never started without it (a Home on the default account)
-	if envFile := envFilePath(configFilePath()); envFile != "" {
-		if _, ok := readFileConfig(envFile); !ok {
-			return fmt.Errorf("%s can't be read or isn't a JSON object: fix it (or move it away) at the PC; the Homes' env is in it", envFile)
-		}
+	// each Desk's dir, with what an older bridge kept elsewhere moved in (config.json's orchestrators and env.json among
+	// it), before anything reads one; an env it can't read stops the start: never a Desk without its account
+	if err := prepareDesks(configFilePath(), dataDir(osHomedir()), firstNonEmpty(os.Getenv("HERDR_PLUGIN_STATE_DIR"), defaultStateDir()), time.Now()); err != nil {
+		return err
 	}
 	cfg := loadConfig()
-	tightenConfig(cfg.File)
+	tightenConfig(cfg.File, cfg.DataDir)
 
-	// each Home's dir, with what a bridge from before them kept elsewhere moved in, before anything reads it
-	prepareHomes(cfg.Orchestrators, dataDir(osHomedir()), cfg.StateDir, time.Now())
 	// the orchestrators' dirs exist from the start, so their local.md can be
 	// edited before the first start (each start writes them again)
 	for _, def := range cfg.Orchestrators {

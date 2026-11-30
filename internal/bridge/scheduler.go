@@ -148,19 +148,23 @@ func newScheduler(files map[string]string) *scheduler {
 func (sc *scheduler) save(home string) {
 	if file := sc.files[home]; file != "" {
 		b, _ := json.Marshal(sc.homes[home])
-		writeHomeFile(file, b)
+		writeDeskFile(file, b)
 	}
 }
 
 // takeDefs takes the file's schedules: the records of one gone, off or with a problem are dropped,
 // so it begins afresh once it runs again (its times from then, a new baseline), and its wake-up on
-// its way is taken back from its Home's queue.
+// its way is taken back from its Home's queue. A Home defs doesn't have (its Desk can't be read, or is gone with its
+// records' file) keeps them, as all do while config.json doesn't parse.
 func (s *server) takeDefs(defs map[string][]ConfigSchedule) {
 	sc := s.sched
 	dropped := map[string][]string{}
 	sc.mu.Lock()
 	sc.defs = defs
 	for name, h := range sc.homes {
+		if _, listed := defs[name]; !listed {
+			continue
+		}
 		n := len(h.Runs)
 		for id, rec := range h.Runs {
 			if !slices.ContainsFunc(defs[name], func(c ConfigSchedule) bool { return c.ID == id && c.Enabled && c.Problem == "" }) {
@@ -287,7 +291,7 @@ type schedJob struct {
 // lookSchedules is the minute's look at the Homes' schedules, config.json as it is now (one that
 // doesn't parse runs none, and keeps their records: Settings says why), then a push of the State.
 func (s *server) lookSchedules(now time.Time) {
-	file, _, _, readable := diskConfig(s.cfg.File)
+	file, _, _, readable := diskConfig(s.cfg.File, s.cfg.DataDir)
 	if !readable {
 		s.sched.mu.Lock()
 		s.sched.defs = map[string][]ConfigSchedule{}
@@ -563,7 +567,7 @@ func (s *server) runScheduleRoute(w http.ResponseWriter, name, id string) {
 		jsonError(w, http.StatusNotFound, "not_found", "no such orchestrator")
 		return
 	}
-	file, _, problem, readable := diskConfig(s.cfg.File)
+	file, _, problem, readable := diskConfig(s.cfg.File, s.cfg.DataDir)
 	if !readable {
 		jsonError(w, http.StatusConflict, "config_unreadable", problem)
 		return
@@ -571,7 +575,7 @@ func (s *server) runScheduleRoute(w http.ResponseWriter, name, id string) {
 	defs := fileSchedules(file)
 	i := slices.IndexFunc(defs[name], func(c ConfigSchedule) bool { return c.ID == id })
 	if i < 0 {
-		jsonError(w, http.StatusNotFound, "not_found", "no such schedule in config.json")
+		jsonError(w, http.StatusNotFound, "not_found", "no such schedule")
 		return
 	}
 	c := defs[name][i]

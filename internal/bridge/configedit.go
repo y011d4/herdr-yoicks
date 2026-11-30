@@ -11,6 +11,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"maps"
 	"net/http"
 	"net/url"
@@ -496,7 +497,7 @@ func (se SchedulesEdit) apply(top *jsonObject) (note, problem string) {
 	}
 	if at < 0 {
 		if usable || se.Home != "default" { // with no Home in the file, the bridge's is default: its entry is made
-			return "", se.Home + " isn't in config.json's orchestrators"
+			return "", se.Home + " isn't a Home (no desk.json in desks/" + se.Home + ")"
 		}
 		entry = jsonObject{}
 		entry.set("name", "default")
@@ -659,51 +660,59 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "invalid_params", why)
 		return
 	}
-	if _, _, problem, _ := diskConfig(s.cfg.File); problem != "" {
+	if _, _, problem, _ := diskConfig(s.cfg.File, s.cfg.DataDir); problem != "" {
 		jsonError(w, http.StatusConflict, "not_editable", problem)
 		return
 	}
-	envFile := envFilePath(s.cfg.File)
 	content, rev, err := readText(s.cfg.File)
 	if err != nil {
 		jsonError(w, http.StatusInternalServerError, "error", "could not read config.json: "+err.Error())
 		return
 	}
-	envContent, envRev, err := readText(envFile)
-	if err != nil {
-		jsonError(w, http.StatusInternalServerError, "error", "could not read env.json: "+err.Error())
-		return
-	}
-	if revOf(rev, envRev) != *body.BaseRev {
-		jsonError(w, http.StatusConflict, "conflict", "config.json changed on disk since it was read")
-		return
-	}
-	top, envs := jsonObject{}, jsonObject{}
+	top := jsonObject{}
 	if rev != "" {
 		if top, err = parseObject(content); err != nil {
 			jsonError(w, http.StatusConflict, "not_editable", "config.json isn't a JSON object: fix it at the PC")
 			return
 		}
 	}
-	if envRev != "" {
-		if envs, err = parseObject(envContent); err != nil {
-			jsonError(w, http.StatusConflict, "not_editable", "env.json isn't a JSON object: fix it at the PC")
-			return
-		}
-	}
-	// the Homes this save takes out of the file, as the bridge reads it (not one already taken out by hand, and maybe put
-	// back before the restart): one that runs would run on until the restart, then be gone unstopped; one stopped goes
-	// to removed/ below
 	var parsed map[string]any
 	json.Unmarshal(content, &parsed)
-	inFile := parseOrchestrators(parsed["orchestrators"], osHomedir(), "")
+	desks, err := readDeskTexts(s.cfg.DataDir, deskOrder(parsed))
+	if err != nil {
+		jsonError(w, http.StatusConflict, "not_editable", err.Error())
+		return
+	}
+	if revOf(rev, desks.disk()) != *body.BaseRev {
+		jsonError(w, http.StatusConflict, "conflict", "config.json or a Home's files changed on disk since they were read")
+		return
+	}
+	// the Desks as config.json had its Homes before them (apply edits them so): an entry each, desk.json's keys under the
+	// dir's name, and their env by name, env.json's; split back below
+	entries, envs := []any{}, jsonObject{}
+	for _, d := range desks {
+		entry := jsonObject{}
+		entry.set("name", d.name)
+		for _, m := range d.deskObj {
+			if m.Key != "name" {
+				entry.setRaw(m.Key, m.Value)
+			}
+		}
+		entries = append(entries, entry)
+		if d.envObj != nil {
+			envs.set(d.name, d.envObj)
+		}
+	}
+	top.set("orchestrators", entries)
+	// the Homes this save takes out (not one deleted by hand): one that runs would run on until the restart, then be
+	// gone unstopped; one stopped goes to removed/ below
 	takesOut := func(name string) bool {
-		return edit.Orchestrators != nil && slices.ContainsFunc(inFile, func(o OrchestratorDef) bool { return o.Name == name }) &&
+		return edit.Orchestrators != nil && slices.ContainsFunc(desks, func(d deskText) bool { return d.name == name }) &&
 			!slices.ContainsFunc(*edit.Orchestrators, func(e HomeEdit) bool { return e.Name == name })
 	}
 	for _, d := range s.cfg.Orchestrators {
 		if _, running := s.headless[d.Name].view(); running && takesOut(d.Name) {
-			jsonError(w, http.StatusConflict, "running", d.Name+" is running: stop it before taking it out of config.json")
+			jsonError(w, http.StatusConflict, "running", d.Name+" is running: stop it before taking it out")
 			return
 		}
 	}
@@ -716,33 +725,64 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	out, envOut := indented(top), indented(envs)
-	configSame := rev != "" && bytes.Equal(out, content)
-	// no env at all: no env.json to make
-	envSame := bytes.Equal(envOut, envContent) || envRev == "" && len(envs) == 0
-	if configSame && envSame { // a Save with nothing changed: nothing to write, log or tell
-		jsonOK(w, okWith(configSaved{Rev: revOf(rev, envRev), RestartNeeded: s.checkConfig()}))
+	outs := splitDesks(&top, envs, desks)
+	if names := deskNames(outs); edit.Orchestrators != nil && !slices.Equal(names, deskOrder(parsed)) {
+		top.set("desk_order", names)
+	}
+	out := indented(top)
+	configSame := bytes.Equal(out, content) || rev == "" && len(top) == 0
+	same := configSame && !slices.ContainsFunc(desks, func(d deskText) bool { return takesOut(d.name) }) &&
+		!slices.ContainsFunc(outs, func(o deskOut) bool { return !o.deskSame || !o.envSame })
+	if same { // a Save with nothing changed: nothing to write, log or tell
+		jsonOK(w, okWith(configSaved{Rev: revOf(rev, desks.disk()), RestartNeeded: s.checkConfig()}))
 		return
 	}
-	if rev == "" || envRev == "" { // the first file: its directory may not be there yet (a bridge run by hand)
-		if err := os.MkdirAll(filepath.Dir(s.cfg.File), 0o700); err != nil {
-			jsonError(w, http.StatusInternalServerError, "error", "could not make the config dir: "+err.Error())
-			return
-		}
-	}
-	// env.json first: a save cut short between the two leaves the new env in effect, env.json's value winning
-	// what config.json still has. ponytail: config.json changed on disk in between is a 409 after env.json was
-	// written (the app shows both files again, the env change made); a rename of both at once would need a dir of
-	// their own
+	// each Desk's env.json, then its desk.json (a new one's dir is a Desk once that is there), then config.json.
+	// ponytail: a file changed on disk meanwhile is a 409 after the ones before it were written (the app shows them all
+	// again, those changes made); a save of them all at once would need one file
 	now := time.Now()
-	if !envSame {
-		_, err := saveText(envFile, filepath.Join(s.cfg.StateDir, "backups", "env.json"), envRev, envOut, now)
-		if saveFailed(w, "env.json", err) {
+	for _, o := range outs {
+		if o.deskSame && o.envSame {
+			continue
+		}
+		dir := filepath.Join(s.cfg.DataDir, "desks", o.name)
+		if s.cfg.DataDir == "" {
+			jsonError(w, http.StatusInternalServerError, "error", "the bridge has no data dir for its Homes")
 			return
 		}
-		envRev = textRev(envOut)
+		if o.new { // its dir: one there that is no Desk (no desk.json) is the user's, never taken over
+			err := os.MkdirAll(filepath.Dir(dir), 0o700)
+			if err == nil {
+				err = os.Mkdir(dir, 0o700)
+			}
+			if errors.Is(err, fs.ErrExist) {
+				jsonError(w, http.StatusConflict, "conflict", abbrevHome(dir, osHomedir())+" is there already, and isn't a Home's: move it away at the PC")
+				return
+			} else if err != nil {
+				jsonError(w, http.StatusInternalServerError, "error", "could not make "+dir+": "+err.Error())
+				return
+			}
+		}
+		if !o.envSame {
+			_, err := saveText(filepath.Join(dir, "env.json"), filepath.Join(dir, "backups", "env.json"), o.envRev, o.env, now)
+			if saveFailed(w, o.name+"'s env.json", err) {
+				return
+			}
+		}
+		if !o.deskSame {
+			_, err := saveText(filepath.Join(dir, "desk.json"), filepath.Join(dir, "backups", "desk.json"), o.deskRev, o.desk, now)
+			if saveFailed(w, o.name+"'s desk.json", err) {
+				return
+			}
+		}
 	}
 	if !configSame {
+		if rev == "" { // the first file: its directory may not be there yet (a bridge run by hand)
+			if err := os.MkdirAll(filepath.Dir(s.cfg.File), 0o700); err != nil {
+				jsonError(w, http.StatusInternalServerError, "error", "could not make the config dir: "+err.Error())
+				return
+			}
+		}
 		_, err := saveText(s.cfg.File, filepath.Join(s.cfg.StateDir, "backups", "config.json"), rev, out, now)
 		if saveFailed(w, "config.json", err) {
 			return
@@ -751,21 +791,26 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	keys := strings.Join(edit.keys(), ", ")
 	notes := edit.notes()
 	if len(moved) > 0 {
-		notes = append(notes, "the env of "+strings.Join(moved, ", ")+" moved from config.json to env.json")
+		notes = append(notes, "the env of "+strings.Join(moved, ", ")+" moved from desk.json to env.json")
 	}
 	if scheduleNote != "" {
 		notes = append(notes, scheduleNote)
 	}
-	for _, d := range s.cfg.Orchestrators { // a Home this save takes out: its dir (the bridge's Home) to removed/
-		if !takesOut(d.Name) {
+	for _, d := range desks { // a Home this save takes out: its dir to removed/ (one added since the bridge's start too)
+		if !takesOut(d.name) {
 			continue
 		}
-		if _, running := s.headless[d.Name].view(); running { // started since the look above
-			notes = append(notes, d.Name+"'s files stay in "+abbrevHome(d.Home, osHomedir())+": it runs")
-		} else if to, err := removeHome(d, now); err != nil {
-			notes = append(notes, d.Name+"'s files stay in "+abbrevHome(d.Home, osHomedir())+": "+err.Error())
+		def := deskDef(OrchestratorDef{Name: d.name}, s.cfg.DataDir)
+		if h := s.headless[d.name]; h != nil {
+			if _, running := h.view(); running { // started since the look above
+				notes = append(notes, d.name+"'s files stay in "+abbrevHome(def.Desk, osHomedir())+": it runs")
+				continue
+			}
+		}
+		if to, err := removeDesk(def, now); err != nil {
+			notes = append(notes, d.name+"'s files stay in "+abbrevHome(def.Desk, osHomedir())+": "+err.Error())
 		} else if to != "" {
-			notes = append(notes, d.Name+"'s files moved to "+abbrevHome(to, osHomedir()))
+			notes = append(notes, d.name+"'s files moved to "+abbrevHome(to, osHomedir()))
 		}
 	}
 	if len(notes) > 0 {
@@ -788,14 +833,118 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		s.bg.Go(func() {
-			s.rpc("notification.show", map[string]any{"title": "yoicks: config.json changed from the app", "body": body, "sound": "none"})
+			s.rpc("notification.show", map[string]any{"title": "yoicks: settings changed from the app", "body": body, "sound": "none"})
 		})
 	}
 	if edit.Schedules != nil { // a new check's baseline at once, and the State's next times
 		s.lookSoon()
 	}
 	s.broadcastState()
-	jsonOK(w, okWith(configSaved{Rev: revOf(textRev(out), envRev), RestartNeeded: stale}))
+	_, saved, _, _ := diskConfig(s.cfg.File, s.cfg.DataDir) // the files as written
+	jsonOK(w, okWith(configSaved{Rev: saved, RestartNeeded: stale}))
+}
+
+// deskText is a Desk's two files as a save edits them: their text and rev (readText's), and their objects (envObj nil:
+// no env.json).
+type deskText struct {
+	name              string
+	deskText, envText []byte
+	deskRev, envRev   string
+	deskObj, envObj   jsonObject
+}
+
+type deskTexts []deskText
+
+// disk is them as revOf takes them.
+func (ds deskTexts) disk() []diskDesk {
+	var out []diskDesk
+	for _, d := range ds {
+		out = append(out, diskDesk{name: d.name, deskRev: d.deskRev, envRev: d.envRev})
+	}
+	return out
+}
+
+// readDeskTexts reads data's Desks (readDesks) for a save: only regular files that are JSON objects (diskConfig said
+// so before; read again here, an error says what changed meanwhile).
+func readDeskTexts(data string, order []string) (deskTexts, error) {
+	var out deskTexts
+	for _, d := range readDesks(data, order) {
+		t := deskText{name: d.name}
+		dir := filepath.Join(data, "desks", d.name)
+		var err error
+		if t.deskText, t.deskRev, err = readText(filepath.Join(dir, "desk.json")); err == nil {
+			t.deskObj, err = parseObject(t.deskText)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s's desk.json can't be edited from the app (%s): fix it at the PC", d.name, err)
+		}
+		if t.envText, t.envRev, err = readText(filepath.Join(dir, "env.json")); err == nil && t.envRev != "" {
+			t.envObj, err = parseObject(t.envText)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("%s's env.json can't be edited from the app (%s): fix it at the PC", d.name, err)
+		}
+		out = append(out, t)
+	}
+	return out, nil
+}
+
+// deskOut is a Desk's two files as a save would write them (env nil: no env.json), and whether each is as it was.
+type deskOut struct {
+	name              string
+	desk, env         []byte
+	deskRev, envRev   string // what is there now ("" = none)
+	new               bool   // no dir of its yet
+	deskSame, envSame bool
+}
+
+// splitDesks takes the edited orchestrators out of top: each entry is its Desk's desk.json (but its name), its env in
+// envs its env.json. An env.json taken empty is written {} (a save never deletes a file); none, there being none, stays
+// none.
+func splitDesks(top *jsonObject, envs jsonObject, was deskTexts) []deskOut {
+	var raws []json.RawMessage
+	if raw, ok := top.get("orchestrators"); ok {
+		json.Unmarshal(raw, &raws)
+	}
+	top.del("orchestrators")
+	var outs []deskOut
+	for _, raw := range raws {
+		obj, err := parseObject(raw)
+		var name string
+		if n, ok := obj.get("name"); err == nil && ok {
+			json.Unmarshal(n, &name)
+		}
+		if err != nil || !orchestratorNameRE.MatchString(name) || slices.ContainsFunc(outs, func(o deskOut) bool { return o.name == name }) {
+			continue // the app names usable ones only
+		}
+		obj.del("name")
+		o := deskOut{name: name, desk: indented(obj), new: true}
+		if e, ok := envs.get(name); ok {
+			if eo, err := parseObject(e); err == nil {
+				o.env = indented(eo)
+			}
+		}
+		if at := slices.IndexFunc(was, func(d deskText) bool { return d.name == name }); at >= 0 {
+			d := was[at]
+			o.new, o.deskRev, o.envRev = false, d.deskRev, d.envRev
+			if o.env == nil && d.envRev != "" {
+				o.env = []byte("{}\n")
+			}
+			o.deskSame, o.envSame = bytes.Equal(o.desk, d.deskText), bytes.Equal(o.env, d.envText)
+		} else {
+			o.envSame = o.env == nil
+		}
+		outs = append(outs, o)
+	}
+	return outs
+}
+
+func deskNames(outs []deskOut) []string {
+	names := []string{}
+	for _, o := range outs {
+		names = append(names, o.name)
+	}
+	return names
 }
 
 // indented is obj as config.json and env.json are written: two spaces, a final newline.

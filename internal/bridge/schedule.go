@@ -230,6 +230,9 @@ func fileSchedules(file map[string]any) map[string][]ConfigSchedule {
 		if _, seen := out[name]; !ok || !orchestratorNameRE.MatchString(name) || seen {
 			continue
 		}
+		if _, broken := entry["env"].(deskProblem); broken { // its Desk's files can't be read: none runs, its records kept
+			continue
+		}
 		list, _ := entry["schedules"].([]any)
 		out[name] = []ConfigSchedule{}
 		for i, raw := range list {

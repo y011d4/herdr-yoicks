@@ -119,10 +119,8 @@ func readConfig() map[string]any {
 	if b, err := os.ReadFile(filepath.Join(configDir(), "config.json")); err == nil {
 		json.Unmarshal(b, &cfg)
 	}
-	if cfg == nil {
-		cfg = map[string]any{}
-	}
-	return cfg
+	// with the Desks as its orchestrators, as the bridge reads them (todo-prs' Homes); withDesks makes the map
+	return withDesks(cfg, readDesks(dataDir(osHomedir()), deskOrder(cfg)))
 }
 
 // The detached daemon (start/stop) and the foreground pane (run) own separate pidfiles

@@ -28,33 +28,28 @@ it does: one opens the same editor, already filled in for this Home, for you to 
   lines** (below).
 - **Instruction**: what the Home is to do.
 
-**Save** (**Add** for a new one) writes it into `config.json`; what the bridge refuses of it shows under that field,
+**Save** (**Add** for a new one) writes it into the Home's `desk.json`; what the bridge refuses of it shows under that field,
 anything else beside **Save** (under the list, for a switch). Each save, a switch's too, writes the Home's whole list:
 while one the bridge can't run is there (its row says why), no other is saved until it is fixed or deleted, and the
-error names it (two such: fix them in `config.json` at the PC). Turning one off forgets what it did last, and what its check
+error names it (two such: fix them in its `desk.json` at the PC). Turning one off forgets what it did last, and what its check
 had told the Home, once the bridge has read it off (within a minute): on again, it starts afresh. **Run now** runs it at once, as saved (so save first), while it is on
 and its Home runs, past its time and the hourly limit, and says what it did (while its last run is still going or its
 wake-up is on its way, it asks you to try again); **Delete…** takes it out.
 
-They are `schedules` in the Home's entry of `config.json` (see [Configuration](../reference/config)), and can be
-written there by hand as well. The bridge reads them each minute, so a change needs no restart (a Home new to the
-file needs one, as ever, and its schedules wait for it). With no Home configured, the bridge's one Home is
-`default`: its entry is `{"name": "default", "schedules": [ … ]}`.
+They are `schedules` in the Home's `desk.json`, `desks/<name>/desk.json` (see [Files and
+directories](../reference/files#home-dirs)), and can be written there by hand as well. The bridge reads them each
+minute, so a change needs no restart (a new Home needs one, as ever, and its schedules wait for it). With no Home of
+your own, the bridge's one Home is `default`, in `desks/default/`. The `desk.json` of a Home named `work`:
 
 ```json
 {
-  "orchestrators": [
+  "schedules": [
     {
-      "name": "work",
-      "schedules": [
-        {
-          "id": "summary",
-          "label": "Evening summary",
-          "at": "18:00",
-          "days": ["mon", "tue", "wed", "thu", "fri"],
-          "prompt": "Summarize what was done today: finished, in progress, waiting on me. Keep it short."
-        }
-      ]
+      "id": "summary",
+      "label": "Evening summary",
+      "at": "18:00",
+      "days": ["mon", "tue", "wed", "thu", "fri"],
+      "prompt": "Summarize what was done today: finished, in progress, waiting on me. Keep it short."
     }
   ]
 }

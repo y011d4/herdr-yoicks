@@ -30,19 +30,19 @@ func TestConfig(t *testing.T) {
 	}
 
 	t.Run("parseOrchestrators", func(t *testing.T) {
-		t.Run("gives each entry its Home, <data>/homes/<name> (its cwd in it), and its env (~ expanded)", func(t *testing.T) {
+		t.Run("gives each entry its Desk, <data>/desks/<name> (its cwd in it), and its env (~ expanded)", func(t *testing.T) {
 			eq(t, parseOrchestrators(fromJSON(t, `[
 				{"name": "personal", "label": "Personal"},
 				{"name": "work", "label": " Work ", "env": {"CLAUDE_CONFIG_DIR": "~/.config/claude/work", "OTHER": "/x"}}
 			]`), home, data), []OrchestratorDef{
-				{Name: "personal", Label: "Personal", Home: data + "/homes/personal", Dir: data + "/homes/personal/orchestrator", Env: map[string]string{}},
-				{Name: "work", Label: "Work", Home: data + "/homes/work", Dir: data + "/homes/work/orchestrator", Env: map[string]string{"CLAUDE_CONFIG_DIR": "/home/u/.config/claude/work", "OTHER": "/x"}},
+				{Name: "personal", Label: "Personal", Desk: data + "/desks/personal", Dir: data + "/desks/personal/orchestrator", Env: map[string]string{}},
+				{Name: "work", Label: "Work", Desk: data + "/desks/work", Dir: data + "/desks/work/orchestrator", Env: map[string]string{"CLAUDE_CONFIG_DIR": "/home/u/.config/claude/work", "OTHER": "/x"}},
 			})
 		})
 
 		t.Run("labels an entry by its name, and keeps only string env vars with plain names", func(t *testing.T) {
 			eq(t, parseOrchestrators(fromJSON(t, `[{"name": "w", "env": {"BAD-NAME": "x", "N": 1, "OK": "y"}}]`), home, data),
-				[]OrchestratorDef{{Name: "w", Label: "w", Home: data + "/homes/w", Dir: data + "/homes/w/orchestrator", Env: map[string]string{"OK": "y"}}})
+				[]OrchestratorDef{{Name: "w", Label: "w", Desk: data + "/desks/w", Dir: data + "/desks/w/orchestrator", Env: map[string]string{"OK": "y"}}})
 		})
 
 		t.Run(`"mode" is no longer read: every entry runs headless, one other than "headless" told once in the log`, func(t *testing.T) {
@@ -55,9 +55,9 @@ func TestConfig(t *testing.T) {
 			defer func() { modeMu.Lock(); modeTold = told; modeMu.Unlock() }()
 			eq(t, parseOrchestrators(fromJSON(t, `[{"name": "h", "mode": "headless"}, {"name": "t", "mode": "tui"}, {"name": "n"}]`), home, data),
 				[]OrchestratorDef{
-					{Name: "h", Label: "h", Home: data + "/homes/h", Dir: data + "/homes/h/orchestrator", Env: map[string]string{}},
-					{Name: "t", Label: "t", Home: data + "/homes/t", Dir: data + "/homes/t/orchestrator", Env: map[string]string{}},
-					{Name: "n", Label: "n", Home: data + "/homes/n", Dir: data + "/homes/n/orchestrator", Env: map[string]string{}},
+					{Name: "h", Label: "h", Desk: data + "/desks/h", Dir: data + "/desks/h/orchestrator", Env: map[string]string{}},
+					{Name: "t", Label: "t", Desk: data + "/desks/t", Dir: data + "/desks/t/orchestrator", Env: map[string]string{}},
+					{Name: "n", Label: "n", Desk: data + "/desks/n", Dir: data + "/desks/n/orchestrator", Env: map[string]string{}},
 				})
 			told1 := `[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Home does` + "\n"
 			eq(t, logged.String(), told1)
@@ -77,7 +77,7 @@ func TestConfig(t *testing.T) {
 		})
 
 		t.Run("with nothing configured or left over, is one orchestrator named default", func(t *testing.T) {
-			def := []OrchestratorDef{{Name: "default", Label: "", Home: data + "/homes/default", Dir: data + "/homes/default/orchestrator", Env: map[string]string{}}}
+			def := []OrchestratorDef{{Name: "default", Label: "", Desk: data + "/desks/default", Dir: data + "/desks/default/orchestrator", Env: map[string]string{}}}
 			eq(t, parseOrchestrators(nil, home, data), def)
 			eq(t, parseOrchestrators(fromJSON(t, `[{"name": "bad/name"}]`), home, data), def)
 		})
@@ -110,26 +110,32 @@ func TestDataDir(t *testing.T) {
 // minute, told once in the log; a symlink is left alone, its target too.
 func TestTightenConfig(t *testing.T) {
 	logged := captureLog(t)
-	dir := t.TempDir()
+	dir, data := t.TempDir(), t.TempDir()
 	path := filepath.Join(dir, "config.json")
-	tightenConfig(path) // none: nothing to do
+	tightenConfig(path, data) // none: nothing to do
 	os.WriteFile(path, []byte("{}\n"), 0o644)
 	os.Chmod(path, 0o644) // whatever the umask
-	tightenConfig(path)
+	tightenConfig(path, data)
 	if info, _ := os.Stat(path); info.Mode().Perm() != 0o600 {
 		t.Errorf("mode: %v, want 0600", info.Mode())
 	}
-	tightenConfig(path) // already tight: no second line
+	tightenConfig(path, data) // already tight: no second line
 	if got, want := logged.String(), "[config] "+path+" was 0644: now 0600 (it may hold a Home's secrets)\n"; got != want {
 		t.Errorf("log: %q, want %q", got, want)
 	}
-	// env.json beside it, the same
-	envFile := filepath.Join(dir, "env.json")
-	os.WriteFile(envFile, []byte("{}\n"), 0o644)
-	os.Chmod(envFile, 0o644)
-	tightenConfig(path)
-	if info, _ := os.Stat(envFile); info.Mode().Perm() != 0o600 || !strings.HasSuffix(logged.String(), envFile+" was 0644: now 0600 (it may hold a Home's secrets)\n") {
-		t.Errorf("env.json: %v; log %q", info.Mode(), logged.String())
+	// a Desk's dir and its two files, the same
+	desk := filepath.Join(data, "desks", "work")
+	os.MkdirAll(desk, 0o755)
+	os.Chmod(desk, 0o755)
+	for _, f := range []string{"desk.json", "env.json"} {
+		os.WriteFile(filepath.Join(desk, f), []byte("{}\n"), 0o644)
+		os.Chmod(filepath.Join(desk, f), 0o644)
+	}
+	tightenConfig(path, data)
+	for p, want := range map[string]os.FileMode{desk: 0o700, filepath.Join(desk, "desk.json"): 0o600, filepath.Join(desk, "env.json"): 0o600} {
+		if info, _ := os.Stat(p); info.Mode().Perm() != want || !strings.Contains(logged.String(), p+" was 0") {
+			t.Errorf("%s: %v; log %q", p, info.Mode(), logged.String())
+		}
 	}
 
 	target := filepath.Join(dir, "elsewhere.json")
@@ -137,27 +143,56 @@ func TestTightenConfig(t *testing.T) {
 	os.Chmod(target, 0o644)
 	link := filepath.Join(dir, "linked.json")
 	os.Symlink(target, link)
-	tightenConfig(link)
+	tightenConfig(link, "")
 	if info, _ := os.Stat(target); info.Mode().Perm() != 0o644 {
 		t.Errorf("a symlink's target: %v, want it as it was", info.Mode())
 	}
-	if strings.Count(logged.String(), "\n") != 2 {
+	if strings.Count(logged.String(), "\n") != 4 {
 		t.Errorf("log after the symlink: %q", logged.String())
 	}
 }
 
-// The bridge starts on config.json with env.json's env laid over each Home's: env.json's value wins a variable both
-// have, what only config.json has (from before env.json) is still read, and a name that is no Home is no Home.
-func TestLoadConfigEnvFile(t *testing.T) {
-	dir := t.TempDir()
+// The bridge starts on config.json with the Desks as its Homes: each dir of desks/ with a desk.json, in desk_order and
+// the rest by name, its env env.json's (over one its desk.json may still have); a dir without desk.json, or under a name
+// that can't be one, is no Desk; one whose env.json doesn't parse is refused, never run without its env; and an
+// orchestrators config.json still has (the start moves it into the Desks) isn't read.
+func TestLoadConfigDesks(t *testing.T) {
+	dir, data := t.TempDir(), t.TempDir()
 	t.Setenv("HERDR_PLUGIN_CONFIG_DIR", dir)
-	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"orchestrators": [{"name": "a", "env": {"CLAUDE_CONFIG_DIR": "/c/a", "TOKEN": "old"}}, {"name": "b"}]}`), 0o600)
-	os.WriteFile(filepath.Join(dir, "env.json"), []byte(`{"a": {"TOKEN": "new"}, "b": {"CODEX_HOME": "/x/b", "N": 5}, "c": {"X": "1"}}`), 0o600)
-	got := map[string]map[string]string{}
-	for _, d := range loadConfig().Orchestrators {
-		got[d.Name] = d.Env
+	t.Setenv("XDG_DATA_HOME", data)
+	os.WriteFile(filepath.Join(dir, "config.json"), []byte(`{"desk_order": ["b", "gone", "a"], "orchestrators": [{"name": "z"}]}`), 0o600)
+	desk := func(name, deskJSON, envJSON string) {
+		d := filepath.Join(data, "herdr-yoicks", "desks", name)
+		os.MkdirAll(d, 0o700)
+		if deskJSON != "" {
+			os.WriteFile(filepath.Join(d, "desk.json"), []byte(deskJSON), 0o600)
+		}
+		if envJSON != "" {
+			os.WriteFile(filepath.Join(d, "env.json"), []byte(envJSON), 0o600)
+		}
 	}
-	if want := map[string]map[string]string{"a": {"CLAUDE_CONFIG_DIR": "/c/a", "TOKEN": "new"}, "b": {"CODEX_HOME": "/x/b"}}; !reflect.DeepEqual(got, want) {
-		t.Errorf("env: %v, want %v", got, want)
+	desk("a", `{"label": "A", "env": {"CLAUDE_CONFIG_DIR": "/c/a", "TOKEN": "old"}}`, `{"TOKEN": "new"}`)
+	desk("b", `{}`, `{"CODEX_HOME": "/x/b", "N": 5}`)
+	desk("c", `{"label": "C"}`, `{`)
+	desk("d", "", `{"X": "1"}`)
+	desk("bad.name", `{}`, "")
+	type got struct {
+		name, label, problem string
+		env                  map[string]string
+	}
+	var all []got
+	for _, d := range loadConfig().Orchestrators {
+		all = append(all, got{d.Name, d.Label, d.Problem, d.Env})
+		if d.Desk != filepath.Join(data, "herdr-yoicks", "desks", d.Name) {
+			t.Errorf("%s's Desk: %s", d.Name, d.Desk)
+		}
+	}
+	want := []got{{"b", "b", "", map[string]string{"CODEX_HOME": "/x/b"}}, {"a", "A", "", map[string]string{"CLAUDE_CONFIG_DIR": "/c/a", "TOKEN": "new"}},
+		{"c", "C", "c's env.json isn't a JSON object: it won't start. Fix it at the PC", map[string]string{}}}
+	if !reflect.DeepEqual(all, want) {
+		t.Errorf("got %+v, want %+v", all, want)
+	}
+	if kind, msg := (&headlessRunner{def: loadConfig().Orchestrators[2]}).refusedEnv(); kind != "env" || msg != want[2].problem {
+		t.Errorf("c's start: %s %s", kind, msg)
 	}
 }

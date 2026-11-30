@@ -66,8 +66,8 @@ func TestTodoStore(t *testing.T) {
 	changes := 0
 	files := map[string]string{}
 	for _, name := range []string{"a", "b"} { // each in its Home, which is there
-		def := homeDef(OrchestratorDef{Name: name}, state)
-		os.MkdirAll(def.Home, 0o700)
+		def := deskDef(OrchestratorDef{Name: name}, state)
+		os.MkdirAll(def.Desk, 0o700)
 		files[name] = def.stateFile("todos.json")
 	}
 	open := func() *todoStore {

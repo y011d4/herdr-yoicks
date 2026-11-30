@@ -45,7 +45,7 @@ herdr ─── the workers, each in a pane of its own
 | --- | --- |
 | **bridge** | the Yoicks server on the PC: it talks to herdr through its socket, serves the app and runs the orchestrators |
 | **app** | the PWA the bridge serves, for a phone or a PC's browser |
-| **Home** | where you talk to one orchestrator: an entry of `orchestrators` in `config.json` (with none, one named `default`) |
+| **Home** | where you talk to one orchestrator: a directory of its own, `desks/<name>/` (with none, one named `default`) |
 | **orchestrator** | the Claude Code session behind a Home, which the bridge runs as `claude -p`; it hands the work to workers |
 | **worker** | an agent an orchestrator started for a task, in a herdr tab of its own |
 | **agent** | any coding agent in a herdr pane (Claude Code, Codex…), a worker or one you started yourself |

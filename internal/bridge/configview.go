@@ -99,34 +99,43 @@ func restartKeys(running, disk Config) []string {
 	add(str(running.NotifyURL) != str(disk.NotifyURL), "notify_url")
 	add(!slices.EqualFunc(running.Orchestrators, disk.Orchestrators, func(a, b OrchestratorDef) bool {
 		// a label that is only the name: the default Home with no entry has none, its entry (one a schedule's save makes) the name
-		return a.Name == b.Name && firstNonEmpty(a.Label, a.Name) == firstNonEmpty(b.Label, b.Name) && maps.Equal(a.Env, b.Env)
+		return a.Name == b.Name && firstNonEmpty(a.Label, a.Name) == firstNonEmpty(b.Label, b.Name) && maps.Equal(a.Env, b.Env) && a.Problem == b.Problem
 	}), "orchestrators")
 	add(!maps.EqualFunc(running.LaunchProfiles, disk.LaunchProfiles, func(a, b LaunchProfile) bool { return slices.Equal(a.Argv, b.Argv) }), "launch_profiles")
 	return keys
 }
 
-// diskConfig is config.json and env.json in one read each, so that all of an answer speaks of the same
-// files: config.json's object with env.json's env merged in (nil: none, or one the bridge can't read), their
-// rev (revOf: "" unless the app can save over them), what stands in the way of editing them from the app
-// ("" = nothing), and whether the bridge could start on them (a file that isn't there reads as an empty one).
-// Read through a link, as the bridge reads them at its start.
-func diskConfig(path string) (file map[string]any, rev, problem string, readable bool) {
+// diskConfig is config.json and the Desks' files in data (desks.go) in one read each, so that all of an answer speaks
+// of the same files: config.json's object with the Desks as its orchestrators (withDesks), their rev (revOf: "" unless
+// the app can save over them), what stands in the way of editing them from the app ("" = nothing), and whether the
+// bridge could start on config.json (a file that isn't there reads as an empty one; a Desk it can't read is refused
+// alone). Read through a link, as the bridge reads them at its start.
+func diskConfig(path, data string) (file map[string]any, rev, problem string, readable bool) {
 	if path == "" {
-		return nil, "", "the bridge runs without a config dir (HERDR_PLUGIN_CONFIG_DIR)", true
+		return withDesks(nil, readDesks(data, nil)), "", "the bridge runs without a config dir (HERDR_PLUGIN_CONFIG_DIR)", true
 	}
 	file, rev, problem, readable = diskJSON(path, "config.json", "the bridge would start on its defaults")
-	envs, envRev, envProblem, envReadable := diskJSON(envFilePath(path), "env.json", "the bridge won't start on it")
-	mergeEnvFile(file, envs)
-	return file, revOf(rev, envRev), firstNonEmpty(problem, envProblem), readable && envReadable
+	desks := readDesks(data, deskOrder(file))
+	if _, there := file["orchestrators"]; there { // an older bridge's, or written by hand: the start moves it into the Desks
+		problem = firstNonEmpty(problem, `config.json has "orchestrators", which the bridge moves into its Homes' directories (desks/) when it starts: restart it`)
+	}
+	for _, d := range desks {
+		problem = firstNonEmpty(problem, d.problem)
+	}
+	return withDesks(file, desks), revOf(rev, desks), problem, readable
 }
 
-// revOf is what a save from the app names (its baseRev): config.json's rev, and env.json's with it once there
-// is one, so that a change to either on disk is a conflict.
-func revOf(configRev, envRev string) string {
-	if envRev == "" {
+// revOf is what a save from the app names (its baseRev): config.json's rev, and with it each Desk's name and its two
+// files' revs, so that a change to any of them on disk, a Desk added or gone included, is a conflict.
+func revOf(configRev string, desks []diskDesk) string {
+	if len(desks) == 0 {
 		return configRev
 	}
-	return textRev([]byte(configRev + " " + envRev))
+	parts := []string{configRev}
+	for _, d := range desks {
+		parts = append(parts, d.name, d.deskRev, d.envRev)
+	}
+	return textRev([]byte(strings.Join(parts, " ")))
 }
 
 // diskJSON is one of diskConfig's files (name: as the app names it; broken: what the bridge does with one that
@@ -165,7 +174,7 @@ func (s *server) stale(file map[string]any, readable bool) []string {
 
 // checkConfig looks at config.json again (each minute).
 func (s *server) checkConfig() []string {
-	file, _, _, readable := diskConfig(s.cfg.File)
+	file, _, _, readable := diskConfig(s.cfg.File, s.cfg.DataDir)
 	return s.stale(file, readable)
 }
 
@@ -180,7 +189,7 @@ func abbrevHome(path, home string) string {
 // configView reads config.json for the app.
 func (s *server) configView() ConfigView {
 	home := osHomedir()
-	file, rev, problem, readable := diskConfig(s.cfg.File)
+	file, rev, problem, readable := diskConfig(s.cfg.File, s.cfg.DataDir)
 	disk := configFrom(file)
 	v := ConfigView{Rev: rev, Problem: problem, RestartNeeded: s.stale(file, readable),
 		Listen:        ConfigListen{Host: s.cfg.Host, Port: s.cfg.Port, HostFrom: "default", PortFrom: "default"},
@@ -261,7 +270,7 @@ func (s *server) configView() ConfigView {
 // on its defaults), a host or port that changed (the phone's way in goes through the old one), a
 // binary that is gone.
 func (s *server) restartRoute(w http.ResponseWriter) {
-	file, _, problem, readable := diskConfig(s.cfg.File)
+	file, _, problem, readable := diskConfig(s.cfg.File, s.cfg.DataDir)
 	disk := configFrom(file)
 	switch {
 	case s.restart == nil:

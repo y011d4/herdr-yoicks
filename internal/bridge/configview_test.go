@@ -7,13 +7,15 @@ import (
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // configBridge runs a bridge whose config.json is `text` ("" = none), in a config dir of its own
-// (HERDR_PLUGIN_CONFIG_DIR), with a fresh HOME.
+// (HERDR_PLUGIN_CONFIG_DIR), with a fresh HOME, as Serve starts one: its orchestrators (and an env.json the test wrote
+// beside it before) moved into the Desks' dirs (prepareDesks), each then the Home of its desk.json and env.json.
 func configBridge(t *testing.T, text string) (b *testBridge, file string) {
 	t.Helper()
-	dir, home := t.TempDir(), t.TempDir()
+	dir, home, state := t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv("HERDR_PLUGIN_CONFIG_DIR", dir)
 	t.Setenv("HOME", home)
 	t.Setenv("XDG_DATA_HOME", "")
@@ -25,9 +27,19 @@ func configBridge(t *testing.T, text string) (b *testBridge, file string) {
 			t.Fatal(err)
 		}
 	}
+	if err := prepareDesks(file, dataDir(home), state, time.Now()); err != nil {
+		t.Fatal(err)
+	}
 	cfg := loadConfig()
-	cfg.StateDir = t.TempDir()
+	cfg.StateDir = state
 	return startBridge(t, cfg, nil, nil), file
+}
+
+// deskFile is one of a configBridge's Desk's files, as it is now ("" = none).
+func (b *testBridge) deskFile(t *testing.T, name, file string) string {
+	t.Helper()
+	got, _ := os.ReadFile(filepath.Join(b.srv.cfg.DataDir, "desks", name, file))
+	return string(got)
 }
 
 func (b *testBridge) configOf(t *testing.T) (ConfigView, string) {
@@ -145,7 +157,8 @@ func TestConfigView(t *testing.T) {
 	if got := b.stale(t); len(got) != 0 {
 		t.Fatalf("stale before an edit: %v", got)
 	}
-	os.WriteFile(file, []byte(`{"port": 8399, "pr_watch": false, "canary": false, "orchestrators": [{"name": "personal", "label": "Me"}]}`), 0o644)
+	os.WriteFile(file, []byte(`{"port": 8399, "pr_watch": false, "canary": false, "desk_order": ["personal", "work", "billed"]}`), 0o644)
+	os.WriteFile(filepath.Join(b.srv.cfg.DataDir, "desks", "personal", "desk.json"), []byte(`{"label": "Me"}`), 0o600)
 	v, _ = b.configOf(t)
 	if !slices.Equal(v.RestartNeeded, []string{"notify_url", "orchestrators", "launch_profiles"}) || v.Canary || v.NotifyURL != nil || v.PublicURL != "" {
 		t.Errorf("after an edit: %+v", v)
@@ -164,12 +177,12 @@ func TestConfigView(t *testing.T) {
 	target := filepath.Join(t.TempDir(), "dotfiles.json")
 	os.WriteFile(target, []byte(`{"port": 8399, "canary": false}`), 0o644)
 	os.Symlink(target, file)
-	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a regular file") || v.Canary || v.Rev != "" {
+	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a regular file") || v.Canary {
 		t.Errorf("a symlink: %+v", v)
 	}
 	// …and one to nothing reads as no file, which still isn't the app's to make
 	os.Remove(target)
-	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a regular file") || !v.Canary || v.Rev != "" {
+	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a regular file") || !v.Canary {
 		t.Errorf("a link to nothing: %+v", v)
 	}
 }
@@ -186,7 +199,7 @@ func mustJSON(t *testing.T, v any) []byte {
 func TestConfigViewWithoutAFile(t *testing.T) {
 	b, _ := configBridge(t, "")
 	v, _ := b.configOf(t)
-	if v.Problem != "" || v.Rev != "" || len(v.RestartNeeded) != 0 || !v.Canary || v.NotifyURL != nil {
+	if v.Problem != "" || len(v.RestartNeeded) != 0 || !v.Canary || v.NotifyURL != nil {
 		t.Errorf("%+v", v)
 	}
 	if len(v.Orchestrators) != 1 || v.Orchestrators[0].Name != "default" || len(v.LaunchProfiles) != 3 {

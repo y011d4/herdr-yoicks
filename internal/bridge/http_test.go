@@ -82,8 +82,8 @@ func startBridge(t *testing.T, cfg Config, over override, tweak func(*server)) *
 		cfg.LaunchProfiles = parseLaunchProfiles(nil)
 	}
 	for _, d := range cfg.Orchestrators { // as Serve's prepareHomes makes them
-		if d.Home != "" {
-			os.MkdirAll(d.Home, 0o700)
+		if d.Desk != "" {
+			os.MkdirAll(d.Desk, 0o700)
 		}
 	}
 	token, err := initAuth(cfg.StateDir)
@@ -767,7 +767,7 @@ func toStrings(v any) []string {
 // that account is found (in the background), its agents are a list, never null.
 func TestStoppedOrchestratorAgents(t *testing.T) {
 	dir := t.TempDir()
-	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{homeDef(OrchestratorDef{Name: "o", Env: map[string]string{"CLAUDE_CONFIG_DIR": dir}}, dir)}}, nil, nil)
+	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{deskDef(OrchestratorDef{Name: "o", Env: map[string]string{"CLAUDE_CONFIG_DIR": dir}}, dir)}}, nil, nil)
 	waitUntil(t, 5*time.Second, "the stopped orchestrator's agents are known", func() bool {
 		v := b.srv.clientState(b.srv.client.State()).Orchestrators[0]
 		return v.PaneID == nil && v.Agents != nil

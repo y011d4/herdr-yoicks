@@ -383,6 +383,9 @@ func newHeadlessRunner(def OrchestratorDef, stateDir, rules string) *headlessRun
 // a home of its own (the child would read that home's settings and keep its transcripts
 // there, while the checks, the account and the chat read the bridge's).
 func (r *headlessRunner) refusedEnv() (kind, message string) {
+	if r.def.Problem != "" { // its Desk's files can't be read: its env (its account) unknown
+		return "env", r.def.Problem
+	}
 	var billing, home []string
 	for k := range r.def.Env {
 		if isBillingVar(k) {
@@ -510,7 +513,7 @@ func (r *headlessRunner) persist() {
 	}
 	slices.SortFunc(watches, func(a, b hlWatch) int { return strings.Compare(a.Pane, b.Pane) })
 	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage})
-	writeHomeFile(r.def.stateFile("session.json"), b)
+	writeDeskFile(r.def.stateFile("session.json"), b)
 }
 
 // warn adds (or renews) a warning; r.mu held. The returned func, called with r.mu released,
@@ -633,8 +636,8 @@ func (r *headlessRunner) resetLocked() {
 
 // start runs the checks, then the child; r.op held.
 func (r *headlessRunner) start(resume bool) error {
-	if _, err := os.Stat(r.def.Home); err != nil { // taken out of config.json, its dir moved to removed/ (removeHome)
-		return &LifecycleError{Status: 409, Code: "gone", Message: "its directory " + r.def.Home + " is gone: restart the bridge"}
+	if _, err := os.Stat(r.def.Desk); err != nil { // taken out, its dir moved to removed/ (removeDesk), or deleted
+		return &LifecycleError{Status: 409, Code: "gone", Message: "its directory " + r.def.Desk + " is gone: restart the bridge"}
 	}
 	others := r.reapOrphans() // first: whatever refuses this start, an earlier bridge's child stops
 	if kind, msg := r.refusedEnv(); msg != "" {
@@ -694,7 +697,7 @@ func (r *headlessRunner) start(resume bool) error {
 		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "the bridge's MCP listener isn't open (see bridge.log)"})
 	}
 	bearer := newBearer() // this child's own: a child from before reaches nothing
-	if err := writeHomeFile(mcpConfig, r.mcpConfig(bearer)); err != nil {
+	if err := writeDeskFile(mcpConfig, r.mcpConfig(bearer)); err != nil {
 		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "could not write " + mcpConfig + ": " + err.Error()})
 	}
 	// its rules as its child is about to read them (after the checks, which take seconds): a save in
