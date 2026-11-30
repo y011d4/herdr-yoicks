@@ -1,4 +1,4 @@
-# orchestrator
+# orchestrator のルールとアカウント
 
 orchestrator は、あなたが話しかける Claude Code のエージェントです。
 仕事をほかのエージェントに任せ、結果を報告します。
@@ -49,6 +49,57 @@ orchestrator は同梱の規則を先に、そのあと自分の規則を読み�
   シンボリックリンクの `local.md` (dotfiles へのリンクなど) は、表示も保存もしません。画面が読むのはこのファイルだけで、リンクの先は読みません。リンク先で編集してください。その変更は知らせもしません (次の起動で読まれます)。
   ディレクトリの外のファイルを読み込む行 (`@~/notes.md`、`@/…`、`@../…`) は、orchestrator では読み込まれません。Claude Code が承認を求めますが、`claude -p` では承認できないためです。そういう行があると画面が知らせます。
   秘密は書かないでください。この文は毎ターン送られます。
+
+### `local.md` に書くこと {#local-md}
+
+この Home が何をするかを、あなたの言葉で書きます。同梱の規則はワーカーの動かし方を、あなたの規則はどこでどこまで
+やるかを決めます。たとえば (パスとプロファイルは例です):
+
+```markdown
+- 受け持つリポジトリはこの 2 つ。ほかは始める前に聞くこと: ~/src/work/api、~/src/work/web
+- 日本語で答えること。
+- コードを変えない調べものには、起動プロファイル `claude-haiku` でワーカーを起動すること。
+- ~/src/work/web でマージされたあとは、そこで `make test` が通れば、ワーカーが `make deploy` でデプロイしてよい。
+  ほかの場所ではデプロイしないこと。
+- ワーカーを同時に 4 つ以上動かす前に聞くこと。
+```
+
+ここで名前を挙げる起動プロファイルは、`config.json` の `launch_profiles` に要ります (たとえば
+`"claude-haiku": { "argv": ["claude", "--model", "haiku"] }`。[設定](../reference/config))。デプロイを許す行が
+無ければ、orchestrator はデプロイしません。PR のマージを伝えて、ワーカーを片付けるだけです。
+
+## Claude アカウントごとの Home {#accounts}
+
+orchestrator が見て動かせるのは、自分の Claude アカウントのエージェントだけです ([何に触れられるか](#what-it-can-reach))。
+仕事用と個人用の Home を分けておけます。2 つ目のアカウントの Home を作るには (`work` は例です):
+
+1. そのアカウントに一度ログインします。`CLAUDE_CONFIG_DIR=~/.config/claude/work` で `claude` を起動し、そこでログインします。
+2. Home にそのアカウントを持たせます。`env.json` の `CLAUDE_CONFIG_DIR` です ([Home の環境変数](../reference/config#env-json))。
+   アプリ (Settings → **Homes** で、その Home の **Label, account and environment**。新しい Home なら **+**) でも、手でも書けます:
+
+   ```json
+   { "work": { "CLAUDE_CONFIG_DIR": "~/.config/claude/work" } }
+   ```
+
+   書かなければ既定のアカウントです。既定のアカウントは `CLAUDE_CONFIG_DIR` が無い状態のことで、`~/.claude` を
+   設定すると、Claude Code は別のログインのファイルを読みます。新しい Home やアカウントの変更は、ブリッジの再起動で
+   反映されます。Settings がそれを知らせ、**Restart the bridge…** があります。
+3. その Home のリポジトリには、上のディレクトリの direnv の `.envrc` で同じアカウントを設定します。たとえば組織の
+   ディレクトリごとに 1 つ:
+
+   ```sh
+   # ~/src/work/.envrc
+   export CLAUDE_CONFIG_DIR=$HOME/.config/claude/work
+   ```
+
+   そこで `direnv allow` します。Home が起動するワーカーは、新しいタブで Home のアカウントを受け取りますが、
+   ディレクトリの direnv が別のアカウントになると断られます。`CLAUDE_CONFIG_DIR` を設定しないディレクトリは既定の
+   アカウントとみなすので、direnv を入れている PC では、2 つ目のアカウントのリポジトリにこの `.envrc` が要ります
+   (無ければ `refused: <dir> is not under this Claude account (its direnv CLAUDE_CONFIG_DIR differs)`)。
+   新しい worktree には herdr が環境変数を渡せないので、そこでは
+   `.envrc` だけがワーカーにアカウントを渡します (direnv から分からないときは断られます)。
+4. 確かめます。どの Home にも、自分のアカウントのエージェントだけが並びます。PC で **Other** に出るエージェントは、
+   どの Home も持たないアカウントのものです。
 
 ## Codex のワーカー {#codex}
 

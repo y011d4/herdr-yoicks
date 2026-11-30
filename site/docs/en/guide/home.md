@@ -1,5 +1,8 @@
 # The Home
 
+A Home is where you talk to one orchestrator: you send it work in its chat, it hands the work to workers and reports
+back, and it brings you what needs you.
+
 Every Home's orchestrator runs as the bridge's own `claude -p`, never as an agent in a herdr pane, and only on
 your Claude subscription: the bridge refuses API-key billing. **Start** on its Home starts it, resuming its
 session; then it runs until **Stop**, a bridge restart resumes it, and a crash restarts it (after a fourth within
@@ -9,11 +12,9 @@ It has no herdr pane and no terminal: on the PC, open the same Home in a browser
 
 ## The chat {#chat}
 
-Its Home is its chat: messages go out also while it works, ■ on the
-"doing now" line interrupts it (and brings the message you just sent back into the composer, to fix and send again), its questions get an answer panel (which can wait: [Questions](#questions)), and its status bar (on a PC its top bar) shows its
-usage (`5h · 7d · fable · ctx`; then each per-model weekly limit the account has, by its model's name, as Fable's; a tap on it lists when each limit resets: the time left and the clock time; the limits stay across a bridge restart and a Clear until each resets), the model it runs on (a pick from
-Claude Code's `/model` list switches it between turns, or for its next start) and what went wrong (with
-**■ Interrupt** or **Clear** where one of them helps).
+The Home is a chat with its orchestrator: messages go out also while it works, ■ on the "doing now" line interrupts it
+(and brings the message you just sent back into the composer, to fix and send again), and its questions get an answer
+panel (which can wait: [Questions](#questions)).
 
 - In a chat (a Claude pane's or a Home's), scrolling up from the newest message shows a
   **↓** at its bottom right, with a dot once new messages arrive; tapping it scrolls back to the
@@ -46,12 +47,22 @@ Claude Code's `/model` list switches it between turns, or for its next start) an
 - A Home's chat shows when each message was sent (your local time; the day too when it isn't today). The
   time is the one Claude Code recorded in its transcript, so a reload or a restart keeps it.
 
-## Compacting {#compact}
+## Its status bar and ⋮ {#menu}
 
-**Compact…** in its **⋮** (a menu of its conversation, there only while it runs, with **Reload rules** (only while it runs on [`local.md`](./orchestrators#rules) from before the file changed), **Clear (fresh session)…** and **Stop…**; between turns; an optional focus says what the summary should keep) runs Claude Code's `/compact` in
-place: the session goes on from the summary, and the "doing now" line says `compacting…`, then `compacted: ctx 64% → 12%`.
-From 70% of the context in use, the ctx turns orange and a small orange dot marks the ⋮: a suggestion only (Claude Code compacts by itself near the
-limit). The chat marks where a compaction cut the conversation (`[yoicks] compacted`).
+Its status bar (on a PC its top bar) shows its usage (`5h · 7d · fable · ctx`; then each per-model weekly limit the
+account has, by its model's name, as Fable's; a tap on it lists when each limit resets: the time left and the clock
+time; the limits stay across a bridge restart and a Clear until each resets), the model it runs on (a pick from Claude
+Code's `/model` list switches it between turns, or for its next start) and what went wrong (with **■ Interrupt** or
+**Clear** where one of them helps).
+
+Its **⋮**, there only while it runs, is the menu of its conversation: **Compact…**, **Reload rules** (only while it
+runs on a [`local.md`](./orchestrators#rules) from before the file changed), **Clear (fresh session)…** and **Stop…**.
+
+**Compact…**, between turns, runs Claude Code's `/compact` in place; an optional focus says what the summary should
+keep. The session goes on from the summary, and the "doing now" line says `compacting…`, then
+`compacted: ctx 64% → 12%`. From 70% of the context in use, the ctx turns orange and a small orange dot marks the ⋮: a
+suggestion only (Claude Code compacts by itself near the limit). The chat marks where a compaction cut the
+conversation (`[yoicks] compacted`).
 
 ## Questions {#questions}
 
@@ -112,8 +123,20 @@ What it does when woken comes from `rules.md`, and from your `local.md`.
 
 ## The to-do list {#todos}
 
-It also keeps a to-do list for you (its `todo` tool), under "Needs you" on its Home: what only you can do, such
-as a PR to merge, a login or a decision you still owe it, each reminded once when it comes due; a tap on one opens its menu. First the two that close it: **Mark done** ticks it off and tells the Home, which takes up what follows (a stopped Home isn't told), and **Dismiss** drops it undone: the Home is told it isn't needed, so it takes no next step from it and doesn't add it again unless you ask (a PR's item dismissed is no merge, and that PR isn't watched any more). Then **Snooze…** puts it off to later (in 1 hour, in 3 hours, this evening at 18:00, tomorrow at 09:00, or a day and time of your own; each preset shows the day and time it comes to, and before 05:00 "tomorrow morning" is that same morning's 09:00, as it is to someone still up): it waits under Later, out of the Needs you count, until then, and comes back with a reminder (the Home isn't told). Last, on a running Home, **Ask the orchestrator** quotes it (with its id) in the composer, to ask the orchestrator about it. A PR's link shows its repository and number (`herdr-yoicks#250 ↗`), any other link its host.
+The orchestrator keeps a to-do list for you (its `todo` tool), under "Needs you" on its Home: what only you can do,
+such as a PR to merge, a login or a decision you still owe it, each reminded once when it comes due. A PR's link shows
+its repository and number (`herdr-yoicks#250 ↗`), any other link its host. A tap on an item opens its menu:
+
+- **Mark done** ticks it off and tells the Home, which takes up what follows (a stopped Home isn't told).
+- **Dismiss** drops it undone: the Home is told it isn't needed, so it takes no next step from it and doesn't add it
+  again unless you ask (a PR's item dismissed is no merge, and that PR isn't watched any more).
+- **Snooze…** puts it off to later (in 1 hour, in 3 hours, this evening at 18:00, tomorrow at 09:00, or a day and time
+  of your own; each preset shows the day and time it comes to, and before 05:00 "tomorrow morning" is that same
+  morning's 09:00, as it is to someone still up): it waits under Later, out of the Needs you count, until then, and
+  comes back with a reminder (the Home isn't told).
+- **Ask the orchestrator**, on a running Home, quotes it (with its id) in the composer, to ask the orchestrator about it.
+
+What decides what about it:
 
 - **Built in:** the `todo` tool, the list under **Needs you** on the Home, keeping it across Stop,
   Clear and restarts ([in the state dir](../reference/files#state-dir)), one reminder when an item comes due, and
@@ -137,20 +160,21 @@ as a PR to merge, a login or a decision you still owe it, each reminded once whe
 
 ## On a phone and on a PC {#layout}
 
-Opening the app lands on an orchestrator's **Home**: its chat with only the dialogue (tool calls hidden), a status bar of its
-Claude account's agents (those that need you, and counts of the rest), and a "doing now" line while
-it works. Orchestrators aren't listed among the agents. A tap on the counts lists those agents, blocked first,
-then working, done and idle (a tap on one opens its menu). A phone's top bar is a switcher between the
-Homes (`label`s, with their status and what waits on you there, then **+** for one more; it scrolls sideways when
-they don't fit), over the Home's status bar. With none configured there is still one Home, named `default`, on
-the default Claude account: a first open of the app shows it, stopped, with a line on what a Home is and
-**Start**. On a PC a rail at the left lists the Homes instead, each with what waits on you there (a count)
-and its agents' counts (working, done, idle, each shown, a zero dimmed); a click opens the Home. Under them **Other** lists the agents no Home's
-account has, blocked first (a click on one opens its menu, **Open in herdr** first); a phone has their notifications. A Home's top bar is its own: its name and status, then what a phone has at its status bar's right (its
-usage and model, and, while it runs, **⋮**: **Compact…**, **Reload rules**, **Clear (fresh session)…**, **Stop…**). From 1280px wide a panel at the Home's right lists what needs you there (its
-question, its blocked agents, its to-do list) and its other agents; narrower, its status bar
-keeps Needs you and the counts. The app reopens the Home used last (`#/home/<name>`), else the first running, else the
-first configured; an agent opened from a notification while the app was closed closes to that Home.
+Opening the app lands on a Home: the one used last (`#/home/<name>`), else the first running, else the first
+configured; an agent opened from a notification while the app was closed closes to that Home. With none configured
+there is still one Home, named `default`, on the default Claude account: a first open of the app shows it, stopped,
+with a line on what a Home is and **Start**.
 
-A phone's switcher button for each Home (and its row in the PC's left rail) counts what waits on you there. On a PC from 1280px wide the Home's panel, beside its chat, lists it in place of the
-Home's Needs you (its blocked agents, its question, its to-do list), then its other agents.
+- **Its screen:** its chat with only the dialogue (tool calls hidden), a "doing now" line while it works, and a status
+  bar of its Claude account's agents (those that need you, and counts of the rest). Orchestrators aren't listed among
+  the agents. A tap on the counts lists those agents, blocked first, then working, done and idle (a tap on one opens
+  its menu).
+- **On a phone** the top bar is a switcher between the Homes (`label`s, with their status and what waits on you there,
+  then **+** for one more; it scrolls sideways when they don't fit), over the Home's status bar.
+- **On a PC** a rail at the left lists the Homes instead, each with what waits on you there (a count) and its agents'
+  counts (working, done, idle, each shown, a zero dimmed); a click opens the Home. Under them **Other** lists the
+  agents no Home's account has, blocked first (a click on one opens its menu, **Open in herdr** first); a phone has
+  their notifications. A Home's top bar is its own: its name and status, then what a phone has at its status bar's
+  right (its usage and model, and, while it runs, **⋮**). From 1280px wide a panel at the Home's right lists what
+  needs you there (its question, its blocked agents, its to-do list) and its other agents; narrower, its status bar
+  keeps Needs you and the counts.
