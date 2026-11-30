@@ -285,7 +285,8 @@ func TestScheduleRunNow(t *testing.T) {
 	  {"id": "digest", "at": "09:00", "prompt": "Sum up."},
 	  {"id": "off", "at": "09:00", "enabled": false, "prompt": "x"},
 	  {"id": "broken", "at": "9", "prompt": "x"},
-	  {"id": "reviews", "every": 5, "command": "list", "wake_on": "new_lines", "prompt": "Review."}
+	  {"id": "reviews", "every": 5, "tz": "UTC", "command": "list", "wake_on": "new_lines", "prompt": "Review."},
+	  {"id": "state", "at": "23:00", "tz": "UTC", "command": "st", "prompt": "Look."}
 	]`)
 	b.at.Store(utcAt("2026-11-30 12:00:00").UnixMilli())
 	run := func(id string) (int, string) {
@@ -314,14 +315,38 @@ func TestScheduleRunNow(t *testing.T) {
 	if heads := b.heads(t, 1); !strings.HasSuffix(heads[0], ", run now by the user") {
 		t.Errorf("%q", heads)
 	}
-	// a check's Run now: its baseline first, then what is new
+	// a check's Run now sends all it gives: on its first look, and again once all of it was told; the minute's look
+	// still sends only what is new
 	b.out = "a"
-	if _, body := run("reviews"); !strings.Contains(body, "took its check") {
+	told := func(id, text string) {
+		t.Helper()
+		waitUntil(t, 5*time.Second, id+" told", func() bool { got, _ := b.result(id); return got == text })
+	}
+	for i := range 2 {
+		if _, body := run("reviews"); !strings.Contains(body, `"on its way to its Desk: 1 line"`) {
+			t.Fatalf("run %d: %s", i, body)
+		}
+		if h := b.heads(t, 2+i)[1+i]; !strings.HasPrefix(h, `[yoicks] schedule "reviews" at 2026-11-30 12:00 UTC, run now by the user`) || !strings.HasSuffix(h, ": its check found 1 line") {
+			t.Errorf("%q", h)
+		}
+		told("reviews", "woke its Desk: 1 line")
+	}
+	if data := b.wakesWith(t, "[yoicks] > "); !slices.Equal(data, []string{"[yoicks] > a", "[yoicks] > a"}) {
+		t.Errorf("data %q", data)
+	}
+	// a changed-output check's too, on its first look (before the look below: two checks there would race on b.ran)
+	if _, body := run("state"); !strings.Contains(body, `"on its way to its Desk: gave its output (1 line)"`) {
 		t.Errorf("%s", body)
 	}
-	b.out = "a\nb"
-	if _, body := run("reviews"); !strings.Contains(body, "on its way to its Desk: 1 new line") {
-		t.Errorf("%s", body)
+	b.heads(t, 4)
+	told("state", "woke its Desk: gave its output (1 line)")
+	b.look("2026-11-30 12:05:00")
+	if text, _ := b.result("reviews"); text != "nothing new (1 line, none untold)" {
+		t.Errorf("the look after: %q", text)
+	}
+	b.out = ""
+	if _, body := run("state"); !strings.Contains(body, `"nothing sent: its check gave no output"`) {
+		t.Errorf("empty: %s", body)
 	}
 	if status, body, _ := b.do(t, "GET", "/api/orchestrators/h1/schedules/digest/run", b.token, nil); status != 404 {
 		t.Errorf("GET: %d %s", status, body)
@@ -424,6 +449,55 @@ func TestScheduleNewLinesOverflow(t *testing.T) {
 	}
 	if data := b.wakesWith(t, "[yoicks] > "); len(data) != maxDataLines+5 || data[maxDataLines] != "[yoicks] > item-20" {
 		t.Errorf("%d: %q", len(data), data[maxDataLines:])
+	}
+	// the held lines came once: the next look has nothing new
+	waitUntil(t, 5*time.Second, "marked", func() bool { text, _ := b.result("list"); return text == "woke its Desk: 5 new lines" })
+	b.look("2026-11-30 09:03:30")
+	if text, _ := b.result("list"); text != "nothing new (25 lines, none untold)" {
+		t.Errorf("%q", text)
+	}
+	// a Run now, all of it told: the first 20 again, the rest not shown
+	if status, body, _ := b.do(t, "POST", "/api/orchestrators/h1/schedules/list/run", b.token, nil); status != 200 || !strings.Contains(body, `"on its way to its Desk: 25 lines"`) {
+		t.Fatalf("%d %s", status, body)
+	}
+	b.heads(t, 3)
+	if notes := b.wakesWith(t, "[yoicks] ("); !slices.Equal(notes, []string{"[yoicks] (5 more new lines: at its next run)", "[yoicks] (5 more lines not shown)"}) {
+		t.Errorf("%q", notes)
+	}
+}
+
+// What is new is what the last look that answered didn't have: a line added wakes the Desk, the same again doesn't,
+// one gone from a look and back (a PR asking for a review again) does, a failed look changes nothing.
+func TestScheduleLineBack(t *testing.T) {
+	b := startSchedules(t, `[{"id": "reviews", "every": 1, "tz": "UTC", "command": "ls", "wake_on": "new_lines", "prompt": "Review."}]`)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	const pr1, pr2 = "https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2"
+	b.out = pr1
+	b.look("2026-11-30 09:00:30") // its first look: told
+	woke := func(n int, at, found string) {
+		t.Helper()
+		if h := b.heads(t, n)[n-1]; !strings.HasPrefix(h, `[yoicks] schedule "reviews" at 2026-11-30 `+at) || !strings.HasSuffix(h, ": its check found "+found) {
+			t.Fatalf("%q", h)
+		}
+		waitUntil(t, 5*time.Second, "marked", func() bool { text, _ := b.result("reviews"); return strings.HasPrefix(text, "woke") })
+	}
+	b.out = pr1 + "\n" + pr2
+	b.look("2026-11-30 09:01:30") // added
+	woke(1, "09:01", "1 new line")
+	b.look("2026-11-30 09:02:30") // the same
+	b.out = pr2
+	b.look("2026-11-30 09:03:30") // pr1 reviewed: gone
+	if text, _ := b.result("reviews"); text != "nothing new (1 line, none untold)" {
+		t.Fatalf("%q", text)
+	}
+	b.fail = checkError{"it exited with 1", ""}
+	b.look("2026-11-30 09:04:30") // a failed look: no output, nothing forgotten
+	b.fail, b.out = nil, pr1+"\n"+pr2
+	b.look("2026-11-30 09:06:30") // pr1 asked again
+	woke(2, "09:06", "1 new line")
+	if data := b.wakesWith(t, "[yoicks] > "); !slices.Equal(data, []string{"[yoicks] > " + pr2, "[yoicks] > " + pr1}) {
+		t.Errorf("data %q", data)
 	}
 }
 

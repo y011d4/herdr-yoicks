@@ -38,7 +38,8 @@ while one the bridge can't run is there (its row says why), no other is saved un
 error names it (two such: fix them in its `desk.json` at the PC). Turning one off forgets what it did last, and what its check
 had told the Desk, once the bridge has read it off (within a minute): on again, it starts afresh. **Run now** runs it at once, as saved (so save first), while it is on
 and its Desk runs, past its time and the hourly limit, and says what it did (while its last run is still going or its
-wake-up is on its way, it asks you to try again); **Delete…** takes it out.
+wake-up is on its way, it asks you to try again). With a check, it sends the Desk all the check gives now, new or not, a
+first look's too (20 lines at most: the rest aren't shown); a check that gives nothing sends nothing. **Delete…** takes it out.
 
 They are `schedules` in the Desk's `desk.json`, `desks/<name>/desk.json` (see [Files and
 directories](../reference/files#desk-dirs)), and can be written there by hand as well. The bridge reads them each
@@ -93,7 +94,7 @@ wrong type, an unknown day) doesn't run, and `GET /api/config` says why ([API](.
 - A run whose message a Stop or a Clear dropped before the Desk read it runs again at the next look (after a
   Clear, for the new session), its check saying again what is new. A Run now isn't: run it again.
 - The schedules wake a Desk at most 6 times an hour; past that, what is due waits for the hour to have room
-  (a Run now isn't held, as it is yours).
+  (a Run now isn't held, as it is yours, though its wake-up counts toward the 6).
 
 ## Checks {#checks}
 
@@ -114,13 +115,14 @@ What of the answer counts as new, by `wake_on` (the editor's **Something new is*
 
 - `"change"` (**Any change**; the file's default): an output that isn't the one the Desk was told last. The whole output goes with it. Once the
   output is empty, the same one coming back later is news again.
-- `"new_lines"` (**A new line**; the editor's default for a new check): each line is an item, and the Desk gets the lines it wasn't told of yet (past 20, the rest come at
-  its next run). A line that leaves the output and comes back is not new unless it was gone from two looks in a
-  row and for 10 minutes (a search drops a result now and then). Up to 1000 different lines are kept track of.
+- `"new_lines"` (**A new line**; the editor's default for a new check): each line is an item, and the Desk gets what is new since the last check: the lines its last output
+  didn't have (one that left and came back, as a PR asking for your review again, is new again), and those held back
+  from an earlier run (past 20, the rest come at its next run, if still there). A failed check doesn't count: what is
+  new is against the last one that answered. Up to 1000 different lines are looked at.
 
 **The first look** of a check (a new schedule, or a changed `command` or `wake_on`) takes what is there as told
-and wakes nothing, so a schedule never starts by flooding the Desk with what was there already. Ask the Desk
-yourself about those.
+and wakes nothing, so a schedule never starts by flooding the Desk with what was there already. **Run now** sends
+them, or ask the Desk yourself.
 
 The Desk gets at most 20 lines and 4 KB of it at a time (each line cut at 300 characters, control characters
 dropped), each line marked as data: the Desk's rules have it read them as something to act on as your instruction says, never as
@@ -222,4 +224,4 @@ yours to change before **Add**:
 - The item needs the PR's link as its `url`. Your local rules can make sure of that: "A PR to merge goes on the to-do
   list with its link as `url` and the worker that opened it as `agent`; give a PR's link only to the item for merging
   it."
-- What is merged already when you add it is taken as told (as any check's first look): ask the Desk about those.
+- What is merged already when you add it is taken as told (as any check's first look): **Run now** sends it.

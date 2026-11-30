@@ -185,7 +185,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   once again then. Its orchestrator isn't told (the list it reads shows the due). 404 when there is no such item.
 - `POST /api/orchestrators/:name/schedules/:id/run` — run a schedule now (the app's **Run now**): as `config.json` has it,
   not waiting for its time or the hourly limit, and answer once it has run: `{"ok": true, "result": { at, ok, text }}`
-  (what it did: its check's first look, nothing new, a failure, or a wake-up on its way). 409 `not_running` while its
+  (what it did: a failure, nothing sent as its check gave nothing, or a wake-up on its way, with all its check gives now,
+  new or not, a first look's too). 409 `not_running` while its
   Desk isn't running, `off` for one turned off, `problem` for one the bridge can't run, `pending` while its last run's
   wake-up is on its way, `busy` while its last run is still going (its check runs), `config_unreadable` for a file that
   isn't a JSON object; 404 for no such Desk or schedule.
