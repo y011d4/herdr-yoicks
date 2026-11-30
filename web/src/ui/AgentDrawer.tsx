@@ -29,8 +29,8 @@ export interface Sheet { paneId: string; key: number; open: boolean; opener: HTM
 
 // Another layer over the drawer: a dialog of Modals.tsx (Mantine's Modal), or ⋮'s menu while open (its
 // state, not its dropdown in the DOM: that stays through its closing transition, and takes the focus only a
-// moment after it opens).
-const otherLayer = (): boolean => agentMenuOpen || !!document.querySelector('[data-modal-backdrop]');
+// moment after it opens), or a review opened from ⋮ (ui/Review.tsx's sheet).
+const otherLayer = (): boolean => agentMenuOpen || !!document.querySelector('[data-modal-backdrop], .review-sheet');
 
 // The content's one child, in place of Mantine's scroll area (100vh tall): a column the pane fills.
 const Fill = ({ children }: { children?: ReactNode }) => <div className="agent-drawer-fill">{children}</div>;

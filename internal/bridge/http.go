@@ -95,6 +95,8 @@ type server struct {
 	purposes *purposeStore
 	// the Homes' schedules: what each did, and the look in progress (scheduler.go)
 	sched *scheduler
+	// the diff reviews in crit running (crit.go)
+	crits *critReviews
 	// the last claude check (<state>/canary.json; nil: none), read at the start and each minute
 	claudeCheck atomic.Pointer[ClaudeCheck]
 	// the config.json keys this bridge hasn't taken up (configview.go), looked at each minute and
@@ -138,6 +140,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		prStates: ghPRStates,
 		prUnread: map[string]bool{},
 		prErr:    map[string]string{},
+		crits:    newCritReviews(),
 	}
 	var names []string
 	for _, d := range cfg.Orchestrators {
@@ -211,6 +214,7 @@ func (s *server) close() {
 		if s.mcp != nil {
 			s.mcp.Close()
 		}
+		s.crits.stopAll()()
 	})
 }
 
@@ -239,7 +243,7 @@ func (s *server) clientState(st *State) ClientState {
 			models[id] = *m
 		}
 	}
-	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale}
+	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale, Crit: s.crits.bin != ""}
 }
 
 func (s *server) workspaces() []*WorkspaceNode {
@@ -413,6 +417,10 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}{true, s.client.IsConnected()})
 		return
 	}
+	if strings.HasPrefix(pathname, "/crit/") { // a review's page: its cookie, not the token (crit.go)
+		s.critProxy(w, r, pathname)
+		return
+	}
 	if !strings.HasPrefix(pathname, "/api") && !strings.HasPrefix(pathname, "/ws") { // no auth
 		s.serveStatic(w, r, pathname)
 		return
@@ -544,6 +552,12 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 			return
 		}
 		s.headlessRoute(w, r, s.headless[name], m[2])
+		return
+	}
+
+	// A diff review in crit (crit.go): {paneId} or {home, url}; its page is /crit/<id>/.
+	if pathname == "/api/crit" && method == "POST" {
+		s.critRoute(w, r)
 		return
 	}
 

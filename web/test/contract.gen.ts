@@ -250,7 +250,8 @@ export const state: AppState = {
   "p1": "claude-opus-5-5"
  },
  "version": "0.1.0",
- "configStale": []
+ "configStale": [],
+ "crit": false
 };
 
 export const messages: WsMessage[] = [
@@ -502,7 +503,8 @@ export const messages: WsMessage[] = [
     "p1": "claude-opus-5-5"
    },
    "version": "0.1.0",
-   "configStale": []
+   "configStale": [],
+   "crit": false
   }
  },
  {
@@ -874,7 +876,8 @@ export const messages: WsMessage[] = [
    "configStale": [
     "pr_watch",
     "orchestrators"
-   ]
+   ],
+   "crit": false
   }
  },
  {

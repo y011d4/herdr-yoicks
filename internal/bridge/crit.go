@@ -1,0 +1,574 @@
+package bridge
+
+// A diff review in crit (github.com/tomasz-tomczyk/crit), when it is on PATH. `POST /api/crit` starts `crit
+// --no-open` in an agent's checkout ({paneId}: its uncommitted changes and its branch against its base), or `crit
+// --pr <n>` in a checkout of a Home's to-do PR's repo ({home, url}), or gives back the one running for the same, and
+// its page is served under /crit/<id>/ (critProxy).
+//
+// crit is a page on 127.0.0.1 with no auth of its own: it checks that the Host is a loopback one (the proxy sends
+// its own) and that a browser's write is same-origin (it is: the app's). Its page fetches /api/… from the root: a
+// script put first in its <head> (critShim) prefixes those with /crit/<id>. An iframe can't carry the bearer
+// token, so the POST, which needs it, sets a cookie for that path alone (HttpOnly, SameSite=Strict), and the proxy
+// wants it. A review runs under the account of whom it is for (the pane's, the Home's), refused in a dir whose
+// direnv says another, as `agent start` is.
+//
+// It ends at Finish Review (the `crit` process ends; the daemon it started stays for a next round, so the bridge
+// stops it: its /api/shutdown?pid=), or once left alone for critIdle (no request in flight, so an open page, whose
+// event stream is one, keeps it), or with the bridge: a SIGTERM to the `crit` that started a daemon stops that
+// daemon too. One that joined a daemon already running (the agent's own `crit`) never stops it. Never shared:
+// CRIT_SHARE_URL is empty (crit's off switch) and the proxy refuses /api/share* and /api/auth/*.
+
+import (
+	"bytes"
+	"context"
+	"crypto/rand"
+	"crypto/sha256"
+	"crypto/subtle"
+	"encoding/base64"
+	"encoding/hex"
+	"fmt"
+	"io"
+	"net/http"
+	"net/http/httputil"
+	"net/url"
+	"os"
+	"os/exec"
+	"path"
+	"regexp"
+	"runtime"
+	"strconv"
+	"strings"
+	"sync"
+	"sync/atomic"
+	"syscall"
+	"time"
+)
+
+const critCookie = "yoicks_crit"
+
+var (
+	// how long a review no page looks at lives on (critReviews.idle's default), and the longest a start may take (a
+	// PR's fetch included)
+	critIdle         = 15 * time.Minute
+	critStartTimeout = 60 * time.Second
+	// crit's first line on stderr: the daemon it started (with its pid) or joined, and where it listens
+	critStartRe = regexp.MustCompile(`(Started|Connected to) crit daemon at https?://[^\s/]+:(\d+)\b[^\n]*?(?:PID (\d+))?\)`)
+	// a remote's owner/repo, whatever its host (an ssh alias of github.com too)
+	remoteRepoRe = regexp.MustCompile(`[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$`)
+)
+
+// critShim, first in crit's <head>: its fetch, XHR and event stream urls from the root go under /crit/<id>.
+const critShim = `<script>(function(){var P=location.pathname.match(/^\/crit\/[^\/]+/)[0];` +
+	`function f(u){return typeof u==="string"&&u[0]==="/"&&u[1]!=="/"&&u.indexOf(P+"/")!==0?P+u:u}` +
+	`var F=window.fetch;window.fetch=function(i,o){return F.call(this,f(i),o)};` +
+	`var X=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=f(u);return X.apply(this,arguments)};` +
+	`var E=window.EventSource;window.EventSource=function(u,c){return new E(f(u),c)};window.EventSource.prototype=E.prototype})()</script>`
+
+// an inline script of crit's page (its attributes, its text), and a script tag's src
+var (
+	inlineScriptRe = regexp.MustCompile(`(?is)<script\b([^>]*)>(.*?)</script>`)
+	srcAttrRe      = regexp.MustCompile(`(?i)\bsrc\s*=`)
+)
+
+// critPagePolicy is the CSP of crit's page, which runs in the app's origin, beside its token: only crit's own scripts
+// run (its files, and the inline ones the page came with, by hash: no other inline script, handler or javascript: url),
+// so what it shows of a repository or a PR can't run code there.
+func critPagePolicy(page []byte) string {
+	scripts := "'self' 'wasm-unsafe-eval'"
+	for _, m := range inlineScriptRe.FindAllSubmatch(page, -1) {
+		if !srcAttrRe.Match(m[1]) {
+			sum := sha256.Sum256(m[2])
+			scripts += " 'sha256-" + base64.StdEncoding.EncodeToString(sum[:]) + "'"
+		}
+	}
+	return "default-src 'self'; script-src " + scripts + "; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
+		"font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; " +
+		"worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
+}
+
+// critReview is one running review.
+type critReview struct {
+	id, secret, key, dir string
+	ready                chan struct{} // closed once it listens (port) or failed to (err)
+	err                  error
+	port, daemonPid      int // daemonPid: the daemon this crit started (0: it joined one)
+	cmd                  *exec.Cmd
+	busy                 atomic.Int32 // requests in flight
+	last                 atomic.Int64 // when the last one ended (ms)
+	proxy                *httputil.ReverseProxy
+	done                 chan struct{} // closed once its crit has ended
+}
+
+// critReviews is the bridge's running reviews.
+type critReviews struct {
+	bin  string        // crit's path ("": not installed)
+	idle time.Duration // critIdle (tests shorten it)
+	mu   sync.Mutex
+	byID map[string]*critReview
+	// by what it reviews (dir, args)
+	byKey map[string]*critReview
+}
+
+func newCritReviews() *critReviews {
+	bin, _ := exec.LookPath("crit")
+	return &critReviews{bin: bin, idle: critIdle, byID: map[string]*critReview{}, byKey: map[string]*critReview{}}
+}
+
+func randomHex(n int) string {
+	b := make([]byte, n)
+	rand.Read(b) // never fails (crypto/rand)
+	return hex.EncodeToString(b)
+}
+
+// critEnv is the bridge's environment for crit: none of crit's own settings (where it listens, a share or public
+// url), sharing off, no update or integration check (no request out), and account's CLAUDE_CONFIG_DIR (an agent crit
+// runs for a comment runs under it).
+func critEnv(account string) []string {
+	var env []string
+	for _, kv := range os.Environ() {
+		if k, _, _ := strings.Cut(kv, "="); k != "CLAUDE_CONFIG_DIR" && !strings.HasPrefix(k, "CRIT_") {
+			env = append(env, kv)
+		}
+	}
+	env = append(env, "CRIT_HOST=127.0.0.1", "CRIT_PUBLIC_URL=", "CRIT_SHARE_URL=", "CRIT_NO_UPDATE_CHECK=1", "CRIT_NO_INTEGRATION_CHECK=1")
+	for k, v := range accountEnv(account, "") {
+		env = append(env, k+"="+v)
+	}
+	return env
+}
+
+// critStderr watches crit's stderr for its first line (where it listens) and keeps the end of it (why it failed).
+type critStderr struct {
+	mu    sync.Mutex
+	buf   []byte
+	found chan []string // critStartRe's match, once (sent)
+	sent  bool
+}
+
+func (e *critStderr) Write(p []byte) (int, error) {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	e.buf = append(e.buf, p...)
+	if !e.sent {
+		if m := critStartRe.FindSubmatch(e.buf); m != nil {
+			e.found <- []string{string(m[1]), string(m[2]), string(m[3])}
+			e.sent = true
+		}
+	}
+	if over := len(e.buf) - 4096; over > 0 { // matched first: a start line cut in two is at the end, kept
+		e.buf = e.buf[over:]
+	}
+	return len(p), nil
+}
+
+// lastLine is the last line crit wrote (its error).
+func (e *critStderr) lastLine() string {
+	e.mu.Lock()
+	defer e.mu.Unlock()
+	lines := strings.Split(strings.TrimSpace(strings.ToValidUTF8(string(e.buf), "")), "\n")
+	return strings.TrimSpace(lines[len(lines)-1])
+}
+
+// open is the review of dir with crit's args: the one running, else a new one, once it listens.
+func (c *critReviews) open(ctx context.Context, dir, account string, args []string) (*critReview, error) {
+	key := dir + "\x00" + strings.Join(args, "\x00")
+	c.mu.Lock()
+	rv := c.byKey[key]
+	starting := rv == nil
+	if starting {
+		rv = &critReview{id: randomHex(8), secret: randomHex(16), key: key, dir: dir, ready: make(chan struct{}), done: make(chan struct{})}
+		c.byKey[key], c.byID[rv.id] = rv, rv
+	}
+	c.mu.Unlock()
+	if starting {
+		c.start(rv, account, args)
+	}
+	select {
+	case <-rv.ready:
+		return rv, rv.err
+	case <-ctx.Done():
+		return nil, ctx.Err()
+	}
+}
+
+// start runs crit for rv and closes rv.ready once it listens, or failed to.
+func (c *critReviews) start(rv *critReview, account string, args []string) {
+	stderr := &critStderr{found: make(chan []string, 1)}
+	cmd := exec.Command(c.bin, args...)
+	cmd.Dir, cmd.Env = rv.dir, critEnv(account)
+	cmd.Stdout = io.Discard // the review as crit gives it to an agent: its comments, never logged
+	cmd.Stderr = stderr
+	cmd.WaitDelay = time.Second
+	// ponytail: Pdeathsig is SIGKILL, so a bridge that dies leaves a daemon crit started (in its own session) running on
+	// loopback until `crit stop`; a stop or restart of the bridge goes through stopAll
+	cmd.SysProcAttr = childSysProcAttr()
+	rv.cmd = cmd
+	started := make(chan error, 1)
+	exited := make(chan struct{})
+	go func() {
+		// Pdeathsig fires when the thread that started it ends: this one is kept until it has
+		runtime.LockOSThread()
+		defer runtime.UnlockOSThread()
+		if err := cmd.Start(); err != nil {
+			started <- err
+			return
+		}
+		started <- nil
+		cmd.Wait()
+		close(exited)
+		<-rv.ready // what start found (the port, the daemon it started) is set before ended reads it
+		c.ended(rv)
+	}()
+	fail := func(err error) {
+		rv.err = err
+		c.mu.Lock()
+		delete(c.byKey, rv.key)
+		delete(c.byID, rv.id)
+		c.mu.Unlock()
+		close(rv.ready)
+	}
+	if err := <-started; err != nil {
+		close(rv.done)
+		fail(fmt.Errorf("crit could not start: %w", err))
+		return
+	}
+	deadline := time.After(critStartTimeout)
+	where := func(m []string) {
+		rv.port, _ = strconv.Atoi(m[1])
+		if m[0] == "Started" {
+			rv.daemonPid, _ = strconv.Atoi(m[2])
+		}
+	}
+	select {
+	case m := <-stderr.found:
+		where(m)
+	case <-exited:
+		select { // it may have said where before it ended: the daemon it started is then stopped (ended)
+		case m := <-stderr.found:
+			where(m)
+		default:
+		}
+		fail(fmt.Errorf("crit ended: %s", stderr.lastLine()))
+		return
+	case <-deadline:
+		syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+		fail(fmt.Errorf("crit didn't start within %s", critStartTimeout))
+		return
+	}
+	target := &url.URL{Scheme: "http", Host: "127.0.0.1:" + strconv.Itoa(rv.port)}
+	// ready once its review is (a PR's is fetched first): crit's /api/session answers 503 until then. A crit that ends
+	// meanwhile (a PR it couldn't fetch) is its error, not a page that is gone as it opens.
+	probe := &http.Client{Timeout: 5 * time.Second}
+	for ready := false; !ready; {
+		select {
+		case <-exited:
+			fail(fmt.Errorf("crit ended: %s", stderr.lastLine()))
+			return
+		case <-deadline:
+			syscall.Kill(-cmd.Process.Pid, syscall.SIGTERM)
+			fail(fmt.Errorf("crit didn't start within %s", critStartTimeout))
+			return
+		case <-time.After(100 * time.Millisecond):
+			if resp, err := probe.Get(target.String() + "/api/session"); err == nil {
+				resp.Body.Close()
+				ready = resp.StatusCode == http.StatusOK
+			}
+		}
+	}
+	prefix := "/crit/" + rv.id
+	rv.proxy = &httputil.ReverseProxy{
+		Rewrite: func(r *httputil.ProxyRequest) {
+			r.SetURL(target)
+			r.Out.URL.Path = strings.TrimPrefix(r.In.URL.Path, prefix)
+			r.Out.URL.RawPath = strings.TrimPrefix(r.In.URL.RawPath, prefix)
+			r.Out.Host = target.Host // crit's DNS-rebinding check wants a loopback Host
+			r.Out.Header.Del("Authorization")
+			r.Out.Header.Del("Cookie") // ours is the bridge's; crit has none
+			if r.Out.URL.Path == "/" {
+				r.Out.Header.Del("Accept-Encoding") // its page, which gets the shim, as plain text
+			}
+		},
+		ModifyResponse: func(resp *http.Response) error {
+			resp.Header.Set("X-Content-Type-Options", "nosniff")
+			typ := resp.Header.Get("Content-Type")
+			// any of the types a browser runs as a script (javascript, ecmascript, jscript, livescript…)
+			script := func() bool { return strings.Contains(strings.ToLower(typ), "script") }
+			if p := resp.Request.URL.Path; p != "/" {
+				// what crit serves of a repository (its files, under /files/; a file's or an attachment's content) is never
+				// a script of this origin, which the page's 'self' would let run (nor typeless: nosniff lets that one run)
+				if (strings.HasPrefix(p, "/files/") || strings.HasPrefix(p, "/api/") || strings.HasPrefix(p, "/preview-content")) &&
+					(typ == "" || script()) {
+					typ = "text/plain; charset=utf-8"
+					resp.Header.Set("Content-Type", typ)
+				}
+				// and anything opened as a page but crit's own gets an origin of its own and no script (a script, crit's
+				// worker's, isn't a page)
+				if !script() {
+					resp.Header.Set("Content-Security-Policy", "sandbox")
+				}
+				return nil
+			}
+			if resp.Header.Get("Content-Encoding") != "" || !strings.HasPrefix(typ, "text/html") {
+				resp.Header.Set("Content-Security-Policy", "sandbox") // not crit's page as known: no script
+				return nil
+			}
+			b, err := io.ReadAll(io.LimitReader(resp.Body, 16<<20))
+			resp.Body.Close()
+			if err != nil {
+				return err
+			}
+			b = bytes.Replace(b, []byte("<head>"), []byte("<head>"+critShim), 1)
+			resp.Header.Set("Content-Security-Policy", critPagePolicy(b))
+			resp.Body = io.NopCloser(bytes.NewReader(b))
+			resp.ContentLength = int64(len(b))
+			resp.Header.Set("Content-Length", strconv.Itoa(len(b)))
+			return nil
+		},
+		FlushInterval: -1, // its event stream as it comes
+		ErrorHandler: func(w http.ResponseWriter, _ *http.Request, _ error) {
+			http.Error(w, "this review has ended", http.StatusBadGateway)
+		},
+	}
+	rv.last.Store(nowMs())
+	close(rv.ready)
+	logf("[crit] review %s started in %s", rv.id, rv.dir)
+	go c.watchIdle(rv)
+}
+
+// watchIdle stops rv once no request has been in flight for c.idle.
+func (c *critReviews) watchIdle(rv *critReview) {
+	t := time.NewTicker(c.idle / 4)
+	defer t.Stop()
+	for {
+		select {
+		case <-rv.done:
+			return
+		case <-t.C:
+			if rv.busy.Load() == 0 && time.Duration(nowMs()-rv.last.Load())*time.Millisecond >= c.idle {
+				logf("[crit] review %s idle: stopping it", rv.id)
+				rv.stop()
+				return
+			}
+		}
+	}
+}
+
+// stop ends rv's crit (SIGTERM: it stops a daemon it started), killed if it is still there 2 s on.
+func (rv *critReview) stop() {
+	if rv.cmd == nil || rv.cmd.Process == nil {
+		return
+	}
+	syscall.Kill(-rv.cmd.Process.Pid, syscall.SIGTERM)
+	go func() {
+		select {
+		case <-rv.done:
+		case <-time.After(2 * time.Second):
+			syscall.Kill(-rv.cmd.Process.Pid, syscall.SIGKILL)
+		}
+	}()
+}
+
+// ended is rv's crit gone (Finish Review, a stop, a crash): the daemon it started is stopped, and rv forgotten.
+func (c *critReviews) ended(rv *critReview) {
+	c.mu.Lock()
+	if c.byID[rv.id] == rv {
+		delete(c.byKey, rv.key)
+		delete(c.byID, rv.id)
+	}
+	c.mu.Unlock()
+	if rv.daemonPid != 0 && rv.port != 0 {
+		// as `crit stop` asks it: no Origin, and the pid it must be (a port since taken by another is left alone)
+		cl := &http.Client{Timeout: 2 * time.Second}
+		if resp, err := cl.Post(fmt.Sprintf("http://127.0.0.1:%d/api/shutdown?pid=%d", rv.port, rv.daemonPid), "application/json", nil); err == nil {
+			resp.Body.Close()
+		}
+	}
+	close(rv.done)
+	if rv.port != 0 {
+		logf("[crit] review %s ended", rv.id)
+	}
+}
+
+// stopAll stops every review; the wait (≤ 2.5 s) is the func it returns.
+func (c *critReviews) stopAll() (wait func()) {
+	c.mu.Lock()
+	var all []*critReview
+	for _, rv := range c.byID {
+		all = append(all, rv)
+	}
+	c.mu.Unlock()
+	for _, rv := range all {
+		rv.stop()
+	}
+	return func() {
+		end := time.After(2500 * time.Millisecond)
+		for _, rv := range all {
+			select {
+			case <-rv.done:
+			case <-end:
+				return
+			}
+		}
+	}
+}
+
+// ── routes ───────────────────────────────────────────────────────────────────
+
+// critRoute is POST /api/crit: {paneId} or {home, url}; answers {path} with the cookie its page needs.
+func (s *server) critRoute(w http.ResponseWriter, r *http.Request) {
+	if s.crits.bin == "" {
+		jsonError(w, http.StatusNotFound, "crit_missing", "crit isn't installed on this PC (github.com/tomasz-tomczyk/crit)")
+		return
+	}
+	body := readBody(w, r)
+	if body == nil {
+		return
+	}
+	dir, account, args, status, code, msg := s.critTarget(body)
+	if status != 0 {
+		jsonError(w, status, code, msg)
+		return
+	}
+	ctx, cancel := context.WithTimeout(r.Context(), critStartTimeout+5*time.Second)
+	defer cancel()
+	rv, err := s.crits.open(ctx, dir, account, args)
+	if err != nil {
+		jsonError(w, http.StatusBadGateway, "crit_failed", err.Error())
+		return
+	}
+	http.SetCookie(w, &http.Cookie{Name: critCookie, Value: rv.secret, Path: "/crit/" + rv.id + "/", HttpOnly: true, SameSite: http.SameSiteStrictMode})
+	jsonOK(w, okWith(struct {
+		Path string `json:"path"`
+	}{"/crit/" + rv.id + "/"}))
+}
+
+// critTarget is the dir, account and crit args of a review request, or why there is none (status ≠ 0).
+func (s *server) critTarget(body map[string]any) (dir, account string, args []string, status int, code, msg string) {
+	st := s.client.State()
+	if st == nil {
+		return "", "", nil, http.StatusBadGateway, "unavailable", "herdr not connected"
+	}
+	if id, ok := body["paneId"].(string); ok {
+		p := st.Pane(id)
+		if p == nil || p.Agent == nil {
+			return "", "", nil, http.StatusNotFound, "not_found", "no agent in pane " + id
+		}
+		where := p.LaunchCwd
+		if where == nil {
+			where = p.Cwd
+		}
+		if where != nil {
+			dir = gitTop(*where)
+		}
+		if dir == "" {
+			return "", "", nil, http.StatusBadRequest, "not_a_repo", "the agent isn't in a git checkout"
+		}
+		account, _ = paneAccount(s.rpc, id)
+		if account == "" {
+			return "", "", nil, http.StatusForbidden, "account_unknown", "the agent's Claude account can't be read"
+		}
+		if d := dirAccount(dir); d != "" && d != account {
+			return "", "", nil, http.StatusForbidden, "account_mismatch", "its directory belongs to another Claude account"
+		}
+		return dir, account, []string{"--no-open"}, 0, "", ""
+	}
+	home, _ := body["home"].(string)
+	link, _ := body["url"].(string)
+	h := s.headless[home]
+	if h == nil {
+		return "", "", nil, http.StatusNotFound, "not_found", "no Home named " + home
+	}
+	pr := prURL(link)
+	if pr == "" {
+		return "", "", nil, http.StatusBadRequest, "invalid_params", "paneId, or home and a github.com PR url"
+	}
+	parts := strings.Split(strings.TrimPrefix(pr, "https://github.com/"), "/") // owner, repo, pull, n
+	account = h.account()
+	mismatch := false
+	for _, d := range checkoutsOf(st, parts[0], parts[1]) {
+		if a := dirAccount(d); a == "" || a == account {
+			return d, account, []string{"--no-open", "--pr", parts[3]}, 0, "", ""
+		}
+		mismatch = true
+	}
+	if mismatch {
+		return "", "", nil, http.StatusForbidden, "account_mismatch", "the checkouts of " + parts[0] + "/" + parts[1] + " belong to another Claude account"
+	}
+	return "", "", nil, http.StatusNotFound, "no_checkout", "no checkout of " + parts[0] + "/" + parts[1] + " is open in herdr"
+}
+
+// gitTop is the top of the checkout dir is in ("": none).
+func gitTop(dir string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--show-toplevel").Output()
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(string(out))
+}
+
+// checkoutsOf is the checkouts of owner/repo among herdr's workspaces (by their origin's last two parts: an ssh
+// alias for github.com names it too), each once, the main ones first.
+func checkoutsOf(st *State, owner, repo string) []string {
+	origin := map[string]bool{} // by repo key: whether its origin is owner/repo
+	var main, linked []string
+	seen := map[string]bool{}
+	for _, ws := range st.Workspaces {
+		wt := ws.Worktree
+		if wt == nil || wt.CheckoutPath == "" || seen[wt.CheckoutPath] {
+			continue
+		}
+		seen[wt.CheckoutPath] = true
+		is, known := origin[wt.RepoKey]
+		if !known {
+			ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+			out, err := exec.CommandContext(ctx, "git", "-C", wt.CheckoutPath, "remote", "get-url", "origin").Output()
+			cancel()
+			m := remoteRepoRe.FindStringSubmatch(strings.TrimSpace(string(out)))
+			is = err == nil && m != nil && strings.EqualFold(m[1], owner) && strings.EqualFold(m[2], repo)
+			origin[wt.RepoKey] = is
+		}
+		if !is {
+			continue
+		}
+		if wt.IsLinkedWorktree {
+			linked = append(linked, wt.CheckoutPath)
+		} else {
+			main = append(main, wt.CheckoutPath)
+		}
+	}
+	return append(main, linked...)
+}
+
+// critProxy serves /crit/<id>/…: the review's page, to the cookie its POST set.
+func (s *server) critProxy(w http.ResponseWriter, r *http.Request, pathname string) {
+	id, _, _ := strings.Cut(strings.TrimPrefix(pathname, "/crit/"), "/")
+	s.crits.mu.Lock()
+	rv := s.crits.byID[id]
+	s.crits.mu.Unlock()
+	ck, err := r.Cookie(critCookie)
+	if rv == nil || err != nil || subtle.ConstantTimeCompare([]byte(ck.Value), []byte(rv.secret)) != 1 {
+		http.Error(w, "no such review (it may have ended: start it again from the app)", http.StatusNotFound)
+		return
+	}
+	select {
+	case <-rv.ready:
+	default: // its POST hasn't answered yet, so nothing has its path
+		http.NotFound(w, r)
+		return
+	}
+	// the path as crit routes it: decoded (an %73hare is a share), cleaned
+	if p := path.Clean("/" + strings.TrimPrefix(r.URL.Path, "/crit/"+id)); strings.HasPrefix(p, "/api/share") || strings.HasPrefix(p, "/api/auth") || p == "/api/shutdown" {
+		http.Error(w, "not through yoicks: crit's sharing and sign-in are off here", http.StatusForbidden)
+		return
+	}
+	// no read deadline (ServeHTTP's 5 minutes): its page's event stream stays open as long as the page does
+	_ = http.NewResponseController(w).SetReadDeadline(time.Time{})
+	rv.busy.Add(1)
+	defer func() {
+		rv.last.Store(nowMs())
+		rv.busy.Add(-1)
+	}()
+	rv.proxy.ServeHTTP(w, r)
+}

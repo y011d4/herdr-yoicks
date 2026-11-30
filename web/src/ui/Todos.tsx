@@ -25,6 +25,7 @@ import { findPane, store } from '../store.ts';
 import { hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../todos.ts';
 import { todoQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
+import { canReviewPR, openReview } from './Review.tsx';
 import { AgentRow, agentCards, cardDir, cardTitle, orchestratorLabel, MoreMark, ROW_CLASS, ROW_ITEM, ROW_TARGET, useRowMenu } from './Dashboard.tsx';
 
 /** The time, again at each minute's start: an item due later comes up when its time comes and a usage limit's
@@ -182,7 +183,8 @@ const SNOOZE_ICON = (
 
 // An item is one target, as an agent row is (Dashboard.tsx's useRowMenu, ROW_TARGET, ROW_CLASS, MoreMark): a tap or a click on
 // it (not on its worker or its link, which are theirs), or Enter/Space on it, opens its menu under it: Mark done and Dismiss, then
-// Snooze…, then on a running Home Ask the orchestrator (off while its question is open), a divider between each; the arrow keys move in it, Escape closes it (just
+// Snooze…, then for a GitHub PR where the PC has crit Review diff (ui/Review.tsx), then on a running Home Ask the orchestrator
+// (off while its question is open), a divider between each; the arrow keys move in it, Escape closes it (just
 // it: NeedsButton leaves an Escape from inside a menu to the menu). The menu stays in the item's DOM, so the Needs you popover
 // stays open over a Mark done. ⋮ at its right says it has one. Ask's quote focuses the composer: the menu then doesn't put the
 // focus back on the item (`leave`). Snooze…'s panel comes right after the item, so Tab goes on into it; it is in the list,
@@ -237,6 +239,14 @@ function Todo({ home, item, now, ask, off }: { home: string; item: TodoItem; now
           Snooze…
           <Text fz={12} c="dimmed">Remind me later</Text>
         </Menu.Item>
+        {canReviewPR(store.appState, item.url) && (<>
+          <Menu.Divider />
+          <Menu.Item {...ROW_ITEM} leftSection={<span className="w-4 text-center" aria-hidden="true">±</span>} data-action="todo-review"
+            onClick={() => openReview({ home, url: item.url! })}>
+            Review diff
+            <Text fz={12} c="dimmed">The PR in crit, on the PC</Text>
+          </Menu.Item>
+        </>)}
         {ask && (<>
           <Menu.Divider />
           <Menu.Item {...ROW_ITEM} leftSection={ASK_ICON} data-action="todo-ask" disabled={off} onClick={() => { leave(); ask(); }}>

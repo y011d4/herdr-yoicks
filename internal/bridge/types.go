@@ -404,6 +404,8 @@ type ClientState struct {
 	// the config.json keys whose value in the file isn't the one this bridge runs on (it reads the
 	// file at its start): a restart takes them up. [] = none
 	ConfigStale []string `json:"configStale"`
+	// whether crit (github.com/tomasz-tomczyk/crit) is on the bridge's PATH: an agent's and a PR's Review diff (crit.go)
+	Crit bool `json:"crit"`
 }
 
 // ClaudeCheck is the last periodic check of Claude Code's headless mode: what

@@ -247,7 +247,8 @@
     "p1": "claude-opus-5-5"
    },
    "version": "0.1.0",
-   "configStale": []
+   "configStale": [],
+   "crit": false
   }
  },
  {
@@ -619,7 +620,8 @@
    "configStale": [
     "pr_watch",
     "orchestrators"
-   ]
+   ],
+   "crit": false
   }
  },
  {

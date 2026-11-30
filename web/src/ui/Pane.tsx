@@ -991,7 +991,8 @@ const Subtitle = ({ className = '', c, children }: { className?: string; c?: str
   <Text span className={`topbar-subtitle ${className}`} fz={12} fw={400} ml={6} c={c ?? 'dimmed'}>{children}</Text>
 );
 
-export interface AgentActions { rename: () => void; clear: () => void; stop: () => void; openInHerdr: () => void }
+/** A pane's ⋮'s actions; `review` only where crit can review it (ui/Review.tsx). */
+export interface AgentActions { rename: () => void; clear: () => void; stop: () => void; openInHerdr: () => void; review?: () => void }
 
 /** Whether ⋮'s menu is open: the drawer's Escape closes the drawer only while it isn't (ui/AgentDrawer.tsx). */
 export let agentMenuOpen = false;
@@ -1015,6 +1016,7 @@ export function AgentMenu({ actions, wide = false }: { actions: AgentActions; wi
       <Menu.Target><TopbarIcon label="Agent actions">&#8942;</TopbarIcon></Menu.Target>
       <Menu.Dropdown>
         {wide && <Menu.Item id="am-herdr" className="min-h-11" fz="md" onClick={actions.openInHerdr}>Open in herdr</Menu.Item>}
+        {actions.review && <Menu.Item id="am-review" className="min-h-11" fz="md" onClick={actions.review}>Review diff</Menu.Item>}
         <Menu.Item id="am-rename" className="min-h-11" fz="md" onClick={actions.rename}>Rename…</Menu.Item>
         <Menu.Item id="am-clear" className="min-h-11" fz="md" onClick={actions.clear}>Clear (fresh session)…</Menu.Item>
         <Menu.Item id="am-stop" className="min-h-11" fz="md" color="var(--color-blocked)" onClick={actions.stop}>Stop agent…</Menu.Item>

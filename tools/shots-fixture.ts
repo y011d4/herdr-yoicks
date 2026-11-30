@@ -78,6 +78,7 @@ export const state: AppState = {
   models: { p1: 'claude-opus-5-5', p2: 'claude-sonnet-5-5', p5: 'claude-fable-5-2' },
   version: '0.1.0',
   configStale: ['pr_watch', 'orchestrators'],
+  crit: true,
 };
 
 /** personal's schedules (GET /api/config's): one that ran, one whose check fails, one turned off */

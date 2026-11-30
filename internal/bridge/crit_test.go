@@ -1,0 +1,435 @@
+package bridge
+
+import (
+	"bufio"
+	"crypto/sha256"
+	"encoding/base64"
+	"encoding/json"
+	"fmt"
+	"io"
+	"net"
+	"net/http"
+	"os"
+	"os/exec"
+	"os/signal"
+	"path/filepath"
+	"runtime"
+	"slices"
+	"strconv"
+	"strings"
+	"syscall"
+	"testing"
+	"time"
+
+	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
+)
+
+// The test binary is also the fake crit the bridge runs (YOICKS_TEST_FAKE_CRIT): as the real one, a `crit` that
+// starts a daemon in a session of its own, says where it listens on stderr, and waits for the review to finish;
+// SIGTERM'd, it stops the daemon it started. What it saw (its args, dir, crit's env) goes into FAKE_CRIT_DIR.
+func init() {
+	switch os.Getenv("YOICKS_TEST_FAKE_CRIT") {
+	case "fg":
+		fakeCritForeground()
+	case "daemon":
+		fakeCritDaemon()
+	}
+}
+
+func fakeCritForeground() {
+	dir := os.Getenv("FAKE_CRIT_DIR")
+	cwd, _ := os.Getwd()
+	seen := map[string]any{"args": os.Args[1:], "cwd": cwd}
+	for _, k := range []string{"CRIT_SHARE_URL", "CRIT_HOST", "CRIT_PUBLIC_URL", "CRIT_NO_UPDATE_CHECK", "CLAUDE_CONFIG_DIR"} {
+		if v, ok := os.LookupEnv(k); ok {
+			seen[k] = v
+		}
+	}
+	b, _ := json.Marshal(seen)
+	os.WriteFile(filepath.Join(dir, "seen.json"), b, 0o600)
+	if os.Getenv("FAKE_CRIT_FAIL") != "" {
+		fmt.Fprintln(os.Stderr, "Error: not in a version-controlled repository and no files specified")
+		os.Exit(1)
+	}
+	d := exec.Command(os.Args[0])
+	d.Env = append(os.Environ(), "YOICKS_TEST_FAKE_CRIT=daemon")
+	d.SysProcAttr = &syscall.SysProcAttr{Setsid: true}
+	out, _ := d.StdoutPipe()
+	if err := d.Start(); err != nil {
+		os.Exit(2)
+	}
+	port, _ := bufio.NewReader(out).ReadString('\n')
+	port = strings.TrimSpace(port)
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM)
+	go func() {
+		<-sig
+		d.Process.Signal(syscall.SIGTERM)
+		os.Exit(143)
+	}()
+	fmt.Fprintf(os.Stderr, "Started crit daemon at http://localhost:%s (session fake, PID %d)\n", port, d.Process.Pid)
+	if os.Getenv("FAKE_CRIT_FAIL_AFTER_START") != "" { // a PR it can't fetch: its daemon left to whom started it
+		fmt.Fprintln(os.Stderr, "Error: could not fetch the pull request")
+		os.Exit(1)
+	}
+	res, err := http.Get("http://127.0.0.1:" + port + "/api/review-cycle") // until Finish Review
+	if err == nil {
+		io.Copy(os.Stdout, res.Body)
+	}
+	os.Exit(0)
+}
+
+func fakeCritDaemon() {
+	dir := os.Getenv("FAKE_CRIT_DIR")
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		os.Exit(2)
+	}
+	fmt.Println(ln.Addr().(*net.TCPAddr).Port)
+	os.Stdout.Close()
+	finished := make(chan struct{})
+	mux := http.NewServeMux()
+	// its review not ready yet for a while (a PR being fetched): 503, as crit answers then
+	readyAt := time.Now()
+	if os.Getenv("FAKE_CRIT_SLOW") != "" {
+		readyAt = readyAt.Add(700 * time.Millisecond)
+	}
+	mux.HandleFunc("/api/session", func(w http.ResponseWriter, r *http.Request) {
+		if time.Now().Before(readyAt) {
+			http.Error(w, `{"status":"loading"}`, http.StatusServiceUnavailable)
+			return
+		}
+		fmt.Fprint(w, `{"mode":"git"}`)
+	})
+	mux.HandleFunc("/", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		fmt.Fprint(w, "<!DOCTYPE html><html><head><title>fake</title><script>var boot = 1;</script></head><body>review<script src=\"app.js\"></script></body></html>")
+	})
+	mux.HandleFunc("/app.js", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		fmt.Fprint(w, "var app = 1;")
+	})
+	mux.HandleFunc("/files/", func(w http.ResponseWriter, r *http.Request) { // a repository's files, by their type
+		if strings.HasSuffix(r.URL.Path, ".js") {
+			w.Header().Set("Content-Type", "text/javascript; charset=utf-8")
+		} else if strings.HasSuffix(r.URL.Path, ".es") { // a type of /etc/mime.types a browser runs too
+			w.Header().Set("Content-Type", "application/ecmascript")
+		} else {
+			w.Header().Set("Content-Type", "text/html; charset=utf-8")
+		}
+		fmt.Fprint(w, "from the repo")
+	})
+	mux.HandleFunc("/api/echo", func(w http.ResponseWriter, r *http.Request) {
+		json.NewEncoder(w).Encode(map[string]string{"host": r.Host, "path": r.URL.Path, "query": r.URL.RawQuery, "method": r.Method,
+			"cookie": r.Header.Get("Cookie"), "auth": r.Header.Get("Authorization")})
+	})
+	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("Content-Type", "text/event-stream")
+		fmt.Fprint(w, "data: hi\n\n")
+		w.(http.Flusher).Flush()
+		<-r.Context().Done()
+	})
+	mux.HandleFunc("/api/review-cycle", func(w http.ResponseWriter, r *http.Request) {
+		<-finished
+		fmt.Fprint(w, "The review finished.")
+	})
+	mux.HandleFunc("/api/finish", func(w http.ResponseWriter, r *http.Request) {
+		close(finished)
+	})
+	mux.HandleFunc("/api/shutdown", func(w http.ResponseWriter, r *http.Request) {
+		if r.URL.Query().Get("pid") != strconv.Itoa(os.Getpid()) || r.Header.Get("Origin") != "" {
+			http.Error(w, "no", http.StatusConflict)
+			return
+		}
+		os.WriteFile(filepath.Join(dir, "shutdown"), nil, 0o600)
+		go func() { time.Sleep(50 * time.Millisecond); os.Exit(0) }()
+	})
+	sig := make(chan os.Signal, 1)
+	signal.Notify(sig, syscall.SIGTERM)
+	go func() { <-sig; os.Exit(0) }()
+	http.Serve(ln, mux)
+}
+
+// critBridge is a bridge whose crit is the fake (its reviews idle after idle, 0: the default), with an agent pane p9 (account: the default one) in a git checkout's
+// subdir; its FAKE_CRIT_DIR, and the checkout.
+func critBridge(t *testing.T, idle time.Duration) (b *testBridge, dir, repo string) {
+	if runtime.GOOS != "linux" {
+		t.Skip("a pane's Claude account is read from /proc: Linux only")
+	}
+	dir, repo = t.TempDir(), t.TempDir()
+	t.Setenv("YOICKS_TEST_FAKE_CRIT", "fg")
+	t.Setenv("FAKE_CRIT_DIR", dir)
+	if out, err := exec.Command("git", "-C", repo, "init", "-q").CombinedOutput(); err != nil {
+		t.Fatalf("git init: %v %s", err, out)
+	}
+	repo, _ = filepath.EvalSymlinks(repo)
+	os.Mkdir(filepath.Join(repo, "sub"), 0o700)
+	// the agent: a process of the default account (no CLAUDE_CONFIG_DIR), as paneAccount reads it
+	agent := exec.Command("sleep", "60")
+	for _, kv := range os.Environ() {
+		if !strings.HasPrefix(kv, "CLAUDE_CONFIG_DIR=") {
+			agent.Env = append(agent.Env, kv)
+		}
+	}
+	if err := agent.Start(); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { agent.Process.Kill(); agent.Wait() })
+	b = startBridge(t, Config{Orchestrators: []OrchestratorDef{{Name: "h1", Dir: t.TempDir()}}}, nil, func(s *server) {
+		s.crits.bin = os.Args[0]
+		if idle != 0 {
+			s.crits.idle = idle
+		}
+	})
+	b.world.Add(fakeherdr.Pane{ID: "p9", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Cwd: filepath.Join(repo, "sub"), Pid: agent.Process.Pid})
+	b.fake.Emit("pane.created", map[string]any{"pane_id": "p9"})
+	waitUntil(t, 5*time.Second, "p9 is in the state", func() bool { st := b.srv.client.State(); return st != nil && st.Pane("p9") != nil })
+	return b, dir, repo
+}
+
+// critGet is a request to the review's page with its cookie (ck "": none).
+func critGet(t *testing.T, b *testBridge, method, path, ck string) (int, string) {
+	t.Helper()
+	code, body, _ := critDo(t, b, method, path, ck)
+	return code, body
+}
+
+func critDo(t *testing.T, b *testBridge, method, path, ck string) (int, string, http.Header) {
+	t.Helper()
+	req, _ := http.NewRequest(method, b.http.URL+path, nil)
+	if ck != "" {
+		req.AddCookie(&http.Cookie{Name: critCookie, Value: ck})
+	}
+	req.Header.Set("Authorization", "Bearer "+b.token)
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer res.Body.Close()
+	out, _ := io.ReadAll(res.Body)
+	return res.StatusCode, string(out), res.Header
+}
+
+// openCrit asks for p9's review: its path and cookie.
+func openCrit(t *testing.T, b *testBridge) (path, ck string) {
+	t.Helper()
+	code, out, h := b.do(t, "POST", "/api/crit", b.token, []byte(`{"paneId":"p9"}`))
+	if code != 200 {
+		t.Fatalf("POST /api/crit: %d %s", code, out)
+	}
+	var res struct{ Path string }
+	json.Unmarshal([]byte(out), &res)
+	c := (&http.Response{Header: h}).Cookies()
+	if len(c) != 1 || c[0].Name != critCookie || c[0].Path != res.Path || !c[0].HttpOnly || c[0].SameSite != http.SameSiteStrictMode {
+		t.Fatalf("cookie: %v (path %q)", h.Values("Set-Cookie"), res.Path)
+	}
+	return res.Path, c[0].Value
+}
+
+func TestCritReview(t *testing.T) {
+	b, dir, repo := critBridge(t, 0)
+	if code, _, _ := b.do(t, "POST", "/api/crit", "", []byte(`{"paneId":"p9"}`)); code != 401 {
+		t.Errorf("without the token: %d", code)
+	}
+	path, ck := openCrit(t, b)
+
+	var seen map[string]any
+	b0, _ := os.ReadFile(filepath.Join(dir, "seen.json"))
+	json.Unmarshal(b0, &seen)
+	if seen["cwd"] != repo || fmt.Sprint(seen["args"]) != "[--no-open]" || seen["CRIT_SHARE_URL"] != "" || seen["CRIT_PUBLIC_URL"] != "" ||
+		seen["CRIT_HOST"] != "127.0.0.1" || seen["CRIT_NO_UPDATE_CHECK"] != "1" || seen["CLAUDE_CONFIG_DIR"] != nil {
+		t.Errorf("crit ran as %v", seen)
+	}
+
+	for _, c := range []string{"", "0123456789abcdef0123456789abcdef"} {
+		if code, _ := critGet(t, b, "GET", path, c); code != 404 {
+			t.Errorf("the page with cookie %q: %d", c, code)
+		}
+	}
+	if code, page := critGet(t, b, "GET", path, ck); code != 200 || !strings.Contains(page, "<head>"+critShim+"<title>") {
+		t.Errorf("the page: %d %s", code, page)
+	}
+	// its policy: only crit's own scripts run (its files; its inline ones and the shim, by hash)
+	_, _, h := critDo(t, b, "GET", path, ck)
+	sum := func(s string) string {
+		x := sha256.Sum256([]byte(s))
+		return "'sha256-" + base64.StdEncoding.EncodeToString(x[:]) + "'"
+	}
+	csp := h.Get("Content-Security-Policy")
+	for _, want := range []string{"script-src 'self' 'wasm-unsafe-eval' " + sum(strings.TrimSuffix(strings.TrimPrefix(critShim, "<script>"), "</script>")) +
+		" " + sum("var boot = 1;") + ";", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'self'"} {
+		if !strings.Contains(csp, want) {
+			t.Errorf("the page's policy %q lacks %q", csp, want)
+		}
+	}
+	// crit's own script stays one; a repository's file is never a script here, and opened as a page runs none
+	for p, want := range map[string][2]string{
+		"app.js":          {"text/javascript; charset=utf-8", ""},
+		"files/x.js":      {"text/plain; charset=utf-8", "sandbox"},
+		"files/page.html": {"text/html; charset=utf-8", "sandbox"},
+		"files/x.es":      {"text/plain; charset=utf-8", "sandbox"},
+	} {
+		_, _, h := critDo(t, b, "GET", path+p, ck)
+		if got := [2]string{h.Get("Content-Type"), h.Get("Content-Security-Policy")}; got != want || h.Get("X-Content-Type-Options") != "nosniff" {
+			t.Errorf("%s: %q (nosniff %q), want %q", p, got, h.Get("X-Content-Type-Options"), want)
+		}
+	}
+	code, out := critGet(t, b, "GET", path+"api/echo?x=1", ck)
+	var echo map[string]string
+	json.Unmarshal([]byte(out), &echo)
+	if code != 200 || !strings.HasPrefix(echo["host"], "127.0.0.1:") || echo["path"] != "/api/echo" || echo["query"] != "x=1" || echo["cookie"] != "" || echo["auth"] != "" {
+		t.Errorf("crit got %d %v", code, echo)
+	}
+	for _, p := range []string{"api/share", "api/share-url", "api/auth/orgs", "api/shutdown", "api/%73hare", "api/x/../share", "api//auth/x"} {
+		if code, _ := critGet(t, b, "POST", path+p, ck); code != 403 {
+			t.Errorf("%s: %d", p, code)
+		}
+	}
+	if again, _ := openCrit(t, b); again != path {
+		t.Errorf("asked again: %s, not the running %s", again, path)
+	}
+
+	// Finish Review: crit ends, the bridge stops the daemon it left, and the page is gone
+	critGet(t, b, "POST", path+"api/finish", ck)
+	waitUntil(t, 5*time.Second, "the daemon is stopped", func() bool { _, err := os.Stat(filepath.Join(dir, "shutdown")); return err == nil })
+	waitUntil(t, 5*time.Second, "the review is gone", func() bool { code, _ := critGet(t, b, "GET", path, ck); return code == 404 })
+	if again, _ := openCrit(t, b); again == path {
+		t.Error("a review that ended was given again")
+	}
+}
+
+// A start answers once crit's review is ready (its /api/session no longer 503: a PR's fetch), so the page opens on it.
+func TestCritWaitsForItsReview(t *testing.T) {
+	t.Setenv("FAKE_CRIT_SLOW", "1")
+	b, _, _ := critBridge(t, 0)
+	began := time.Now()
+	path, ck := openCrit(t, b)
+	if took := time.Since(began); took < 600*time.Millisecond {
+		t.Errorf("answered after %s, before its review was ready", took)
+	}
+	if code, out := critGet(t, b, "GET", path+"api/session", ck); code != 200 || out != `{"mode":"git"}` {
+		t.Errorf("its review: %d %s", code, out)
+	}
+}
+
+// A review no page looks at is stopped after critIdle; one with a request in flight (its page's event stream) isn't.
+func TestCritIdle(t *testing.T) {
+	idle := 200 * time.Millisecond
+	b, _, _ := critBridge(t, idle)
+	path, ck := openCrit(t, b)
+	req, _ := http.NewRequest("GET", b.http.URL+path+"api/events", nil)
+	req.AddCookie(&http.Cookie{Name: critCookie, Value: ck})
+	res, err := http.DefaultClient.Do(req)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line, _ := bufio.NewReader(res.Body).ReadString('\n')
+	if line != "data: hi\n" {
+		t.Errorf("the event stream: %q", line)
+	}
+	time.Sleep(4 * idle)
+	if code, _ := critGet(t, b, "GET", path, ck); code != 200 {
+		t.Fatalf("stopped while its page was open: %d", code)
+	}
+	res.Body.Close()
+	// (not by asking for its page: a request is what keeps it)
+	waitUntil(t, 5*time.Second, "the idle review is stopped", func() bool { b.srv.crits.mu.Lock(); defer b.srv.crits.mu.Unlock(); return len(b.srv.crits.byID) == 0 })
+}
+
+// The bridge's stop ends its reviews.
+func TestCritStopAll(t *testing.T) {
+	b, _, _ := critBridge(t, 0)
+	openCrit(t, b)
+	b.srv.crits.mu.Lock()
+	var rv *critReview
+	for _, r := range b.srv.crits.byID {
+		rv = r
+	}
+	b.srv.crits.mu.Unlock()
+	b.srv.crits.stopAll()()
+	select {
+	case <-rv.done:
+	default:
+		t.Fatal("crit still runs")
+	}
+}
+
+func TestCritRefusals(t *testing.T) {
+	b, dir, _ := critBridge(t, 0)
+	b.world.Add(fakeherdr.Pane{ID: "p8", Tab: "t8", Workspace: "w1", Agent: "claude", Status: "idle", Cwd: t.TempDir(), Pid: os.Getpid()})
+	b.fake.Emit("pane.created", map[string]any{"pane_id": "p8"})
+	waitUntil(t, 5*time.Second, "p8 is in the state", func() bool { return b.srv.client.State().Pane("p8") != nil })
+	for _, c := range []struct {
+		body string
+		code int
+		what string
+	}{
+		{`{"paneId":"nope"}`, 404, "not_found"},
+		{`{"paneId":"p3"}`, 404, "not_found"}, // a shell
+		{`{"paneId":"p8"}`, 400, "not_a_repo"},
+		{`{"home":"nope","url":"https://github.com/o/r/pull/1"}`, 404, "not_found"},
+		{`{"home":"h1","url":"https://example.com/o/r/pull/1"}`, 400, "invalid_params"},
+		{`{"home":"h1","url":"https://github.com/o/r/pull/1"}`, 404, "no_checkout"},
+	} {
+		if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(c.body)); code != c.code || !strings.Contains(out, c.what) {
+			t.Errorf("%s: %d %s", c.body, code, out)
+		}
+	}
+	t.Setenv("FAKE_CRIT_FAIL", "1")
+	if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"paneId":"p9"}`)); code != 502 || !strings.Contains(out, "not in a version-controlled repository") {
+		t.Errorf("crit failing: %d %s", code, out)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "seen.json")); err != nil {
+		t.Error("crit didn't run")
+	}
+	// one that ends right after saying where it listens (a PR it couldn't fetch): its error, and the daemon it started stopped
+	t.Setenv("FAKE_CRIT_FAIL", "")
+	t.Setenv("FAKE_CRIT_FAIL_AFTER_START", "1")
+	if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"paneId":"p9"}`)); code != 502 || !strings.Contains(out, "could not fetch the pull request") {
+		t.Errorf("crit ending as it starts: %d %s", code, out)
+	}
+	waitUntil(t, 5*time.Second, "the daemon it started is stopped", func() bool { _, err := os.Stat(filepath.Join(dir, "shutdown")); return err == nil })
+	none := startBridge(t, Config{}, nil, func(s *server) { s.crits.bin = "" })
+	if code, out, _ := none.do(t, "POST", "/api/crit", none.token, []byte(`{"paneId":"p9"}`)); code != 404 || !strings.Contains(out, "crit_missing") {
+		t.Errorf("without crit: %d %s", code, out)
+	}
+}
+
+func TestCritStartLine(t *testing.T) {
+	for line, want := range map[string][]string{
+		"Started crit daemon at http://localhost:39829 (session b74b5dfc421b, PID 3804970)\n": {"Started", "39829", "3804970"},
+		"Connected to crit daemon at http://localhost:4100 (session b74b5dfc421b)\n":          {"Connected to", "4100", ""},
+		"Error: not in a version-controlled repository\n":                                     nil,
+	} {
+		e := &critStderr{found: make(chan []string, 1)}
+		// in two writes, cut mid-line
+		e.Write([]byte(line[:10]))
+		e.Write([]byte(line[10:]))
+		var got []string
+		select {
+		case got = <-e.found:
+		default:
+		}
+		if !slices.Equal(got, want) {
+			t.Errorf("%q: %q, want %q", line, got, want)
+		}
+	}
+}
+
+// checkoutsOf finds a repo's checkouts by their origin, whatever its host's name.
+func TestCheckoutsOf(t *testing.T) {
+	mk := func(origin string) string {
+		d := t.TempDir()
+		exec.Command("git", "-C", d, "init", "-q").Run()
+		exec.Command("git", "-C", d, "remote", "add", "origin", origin).Run()
+		return d
+	}
+	a, b2, c := mk("git@gh-alias:O/R.git"), mk("https://github.com/o/other"), mk("https://github.com/o/r")
+	ws := func(dir string, linked bool) *WorkspaceNode {
+		return &WorkspaceNode{Worktree: &WorktreeInfo{RepoKey: dir, CheckoutPath: dir, IsLinkedWorktree: linked}}
+	}
+	st := &State{Workspaces: []*WorkspaceNode{ws(c, true), ws(a, false), ws(b2, false), ws(a, false), {}}}
+	if got := checkoutsOf(st, "o", "r"); !slices.Equal(got, []string{a, c}) {
+		t.Errorf("got %v, want %v", got, []string{a, c})
+	}
+}

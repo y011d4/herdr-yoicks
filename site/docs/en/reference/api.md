@@ -27,7 +27,7 @@
   transcript's last reply, looked at again each minute, so a `/model` switch shows from its next reply on; none for an agent with
   no reply yet, nor for Codex, whose panes herdr ties to no session; the app shows it in place of the agent's kind), and `version`, this bridge's release (`dev` for
   a source build; Settings → App version shows it), and `configStale`, the `config.json` keys whose value in the file isn't the one
-  the bridge runs on (it reads the file at its start; looked at each minute and on each `GET /api/config`; `[]` for none). Each agent's `completionSeq` is herdr's
+  the bridge runs on (it reads the file at its start; looked at each minute and on each `GET /api/config`; `[]` for none), and `crit`, whether [crit](../guide/app#crit) is on the bridge's `PATH` (agents' and PRs' **Review diff**). Each agent's `completionSeq` is herdr's
   `completion_seq` (which completion its idle/done status is; `null` until fetched), and its
   `stateChangeSeq` is herdr's `state_change_seq` (herdr's order of status changes, which the app
   lists by; `null` until fetched), and its `herdrName` herdr's name for it (`agent.start`'s, as
@@ -43,6 +43,14 @@
 - `POST /api/panes/:paneId/focus` — herdr's `pane.focus`: herdr on the PC switches to the pane's workspace, tab and
   pane (the web's **Open in herdr**, in a pane's ⋮ on a PC's browser only)
 - `POST /api/panes/:paneId/scroll` `{"direction": "up", "steps": 3}` — SGR wheel events for full-screen apps
+- `POST /api/crit` `{"paneId": "…"}` or `{"home": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` — a
+  [diff review in crit](../guide/app#crit), when it is on the bridge's `PATH` (else 404 `crit_missing`): `crit --no-open`
+  in the agent's checkout, or `crit --pr <n>` in a checkout of the PR's repository open in herdr (404 `no_checkout`
+  without one), or the review already running for the same. Answers `{"path": "/crit/<id>/"}` once crit listens, with
+  a cookie for that path alone. 400 `not_a_repo`; 403 `account_unknown` or `account_mismatch` (a directory of another
+  Claude account); 502 `crit_failed`, with crit's last line. `/crit/<id>/…` is crit's page and its API, proxied: for that
+  cookie only (not the bearer token), 404 without it or once the review has ended; crit's `/api/share*` and `/api/auth/*`
+  are refused (403)
 - `POST /api/agents` `{"profile": "claude", "cwd": "/path", "name": "review", "task": "…", "workspace": "w7"}`
   — start a new agent from a named [launch profile](./config) (a caller names a profile, never a raw command; the
   profiles are `config.json`'s, which `PATCH /api/config` can change). Only `profile` is required; returns `{"paneId", "name", "agent"}`

@@ -19,7 +19,17 @@
 - No telemetry, no external requests of yoicks's own (unless you opt into `notify_url`, or `pr_watch`: then your
   `gh` asks GitHub for the state of the PRs on the orchestrators' to-do lists, nothing more). The Homes' `claude -p`,
   which the bridge runs, talks to Anthropic as any Claude Code does. A Home's [schedules](../guide/schedules) run the commands you
-  give them, in the bridge, as you: what those reach is up to them.
+  give them, in the bridge, as you: what those reach is up to them. A [crit review](../guide/app#crit) of a PR fetches
+  it with your `gh`; crit's page, in your browser, loads its fonts from Google Fonts.
+- A [crit review](../guide/app#crit) is crit's own page, which has no authentication of its own: its port (loopback,
+  random) is never exposed, and the bridge serves it under `/crit/<id>/` only to the cookie the start set (the start
+  needs the token; the cookie is HttpOnly, SameSite=Strict and for that path alone), so it is reached only from the
+  app that started it. Its page shares the app's origin, where the token is kept, so a script made to run there could
+  read the token: the bridge serves it with a Content-Security-Policy that lets only crit's own scripts run (no other
+  inline script, event handler or `javascript:` URL), so what it shows of a repository or a PR can't run code; and a
+  repository's file it serves is never a script there, and opened as a page is sandboxed. A flaw in crit's own scripts
+  would still reach the token: review untrusted PRs knowing that. crit's sharing to its cloud is off (`CRIT_SHARE_URL` empty; its share and sign-in routes refused), and
+  so is its update check.
 - The app's Settings shows the configuration without what is a secret in it: an ntfy address is shown as its
   host only, and of an orchestrator's `env` only `CLAUDE_CONFIG_DIR` and `CODEX_HOME` are shown (other variables by
   name; their values are hidden as they are typed). The token is never sent back to the app. A Home's env may

@@ -15,6 +15,7 @@ import { useWide } from '../theme.ts';
 import { agentQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView } from '../types.ts';
 import { stopAgentFlow } from './Modals.tsx';
+import { canReview, openReview } from './Review.tsx';
 import { StatusBadge } from './Status.tsx';
 
 /** A card's tab: its name (the agent kind if a tab somehow has no label), with a per-tab index for
@@ -105,7 +106,8 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
  *  target, as a to-do item is: a click, a tap or Enter/Space anywhere on it opens its menu: on a PC Open in herdr (herdr's
  *  pane.focus: the PC's herdr switches to it) first, then Show here, its drawer in this app (the PC's terminal may be out of
  *  sight, or another machine's), on a phone Open, the drawer; on a running Home's rows Ask the orchestrator (`ask`: its
- *  quote into the Home's composer, where the focus then stays: `leave`; off while its question is open, `askOff`); and Stop
+ *  quote into the Home's composer, where the focus then stays: `leave`; off while its question is open, `askOff`); Review diff
+ *  where crit can (ui/Review.tsx: its checkout in crit, on the PC); and Stop
  *  agent…, the drawer's (a confirm, then the pane closes: Modals.tsx's stopAgentFlow). */
 export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; ask?: (card: DashboardCard) => void; askOff?: boolean }) {
   const { pane, purpose } = card;
@@ -128,6 +130,7 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
       <Menu.Dropdown data-agent-more={paneId}>
         {wide && <Menu.Item {...ROW_ITEM} data-action="herdr" onClick={() => focusInHerdr(paneId)}>Open in herdr</Menu.Item>}
         <Menu.Item {...ROW_ITEM} data-action="show" onClick={() => showAgent(paneId)}>{wide ? 'Show here' : 'Open'}</Menu.Item>
+        {canReview(store.appState, paneId) && <Menu.Item {...ROW_ITEM} data-action="review" onClick={() => openReview({ paneId })}>Review diff</Menu.Item>}
         {ask && (
           <Menu.Item {...ROW_ITEM} data-action="ask" disabled={askOff} onClick={() => { leave(); ask(card); }}>
             Ask the orchestrator
