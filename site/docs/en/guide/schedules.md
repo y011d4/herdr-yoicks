@@ -39,7 +39,7 @@ error names it (two such: fix them in its `desk.json` at the PC). Turning one of
 had told the Desk, once the bridge has read it off (within a minute): on again, it starts afresh. **Run now** runs it at once, as saved (so save first), while it is on
 and its Desk runs, past its time and the hourly limit, and says what it did (while its last run is still going or its
 wake-up is on its way, it asks you to try again). With a check, it sends the Desk all the check gives now, new or not, a
-first look's too (20 lines at most: the rest aren't shown); a check that gives nothing sends nothing. **Delete…** takes it out.
+first look's too (20 lines at most: the rest aren't shown; with **A new line**, each line once); a check that gives nothing sends nothing. **Delete…** takes it out.
 
 They are `schedules` in the Desk's `desk.json`, `desks/<name>/desk.json` (see [Files and
 directories](../reference/files#desk-dirs)), and can be written there by hand as well. The bridge reads them each

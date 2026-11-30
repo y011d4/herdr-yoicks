@@ -25,6 +25,7 @@ import (
 	"os"
 	"os/exec"
 	"runtime"
+	"runtime/debug"
 	"slices"
 	"strings"
 	"sync"
@@ -72,7 +73,7 @@ type schedRun struct {
 	// its check's baseline (ScheduleFields.target): another (a new schedule, another check, one back
 	// after none) takes one again, so what is there already never wakes the Desk
 	Check string               `json:"check,omitempty"`
-	Seen  map[string]*seenLine `json:"seen,omitempty"` // new_lines
+	Seen  map[string]*seenLine `json:"seen,omitempty"` // new_lines; never nil (newScheduler, record): only cleared
 	Told  string               `json:"told,omitempty"` // change: the output its Desk was last told (shortHash)
 	// the wake-up queued and not written yet, and what it tells: marked told once written (written)
 	Pending   string           `json:"pending,omitempty"`
@@ -139,6 +140,11 @@ func newScheduler(files map[string]string) *scheduler {
 		if h.Runs == nil {
 			h.Runs = map[string]*schedRun{}
 		}
+		for _, rec := range h.Runs { // an empty Seen isn't saved: read back, it is nil, and newLines writes into it
+			if rec.Seen == nil {
+				rec.Seen = map[string]*seenLine{}
+			}
+		}
 		sc.desks[name] = h
 	}
 	return sc
@@ -191,7 +197,7 @@ func (sc *scheduler) record(desk string, c ConfigSchedule, now time.Time) *sched
 	h := sc.desks[desk]
 	rec := h.Runs[c.ID]
 	if rec == nil {
-		rec = &schedRun{}
+		rec = &schedRun{Seen: map[string]*seenLine{}}
 		h.Runs[c.ID] = rec
 	}
 	if key := c.when.key(); rec.When != key {
@@ -368,7 +374,8 @@ func (sc *scheduler) settle(rec *schedRun, queued map[string]bool, now time.Time
 func (sc *scheduler) decide(desk string, c ConfigSchedule, rec *schedRun, now time.Time, up, manual bool) (string, error) {
 	target := c.target()
 	if target == "" { // no check now: one that comes (back) takes its baseline
-		rec.Check, rec.Seen, rec.Told = "", nil, ""
+		rec.Check, rec.Told = "", ""
+		clear(rec.Seen)
 	}
 	key := desk + "/" + c.ID
 	step, err := sc.step(desk, c, rec, target, now, up, manual)
@@ -441,7 +448,7 @@ func (sc *scheduler) step(desk string, c ConfigSchedule, rec *schedRun, target s
 
 // execute is a run decided on: its check, then its wake-up; what it did (nil: its schedule went
 // meanwhile).
-func (s *server) execute(j schedJob, now time.Time, manual bool) *ScheduleResult {
+func (s *server) execute(j schedJob, now time.Time, manual bool) (res *ScheduleResult) {
 	sc, h, c, desk := s.sched, s.headless[j.d.Name], j.c, j.d.Name
 	key := desk + "/" + c.ID
 	var out []byte
@@ -462,26 +469,28 @@ func (s *server) execute(j schedJob, now time.Time, manual bool) *ScheduleResult
 		return nil
 	}
 	defer sc.save(desk)
+	// a bug in what a run does with its record (sc.mu held) fails that run, retried and alerted as a check's
+	// failure, and never ends the bridge (and every Desk's turn with it, at each start while the bug holds)
+	defer func() {
+		if p := recover(); p != nil {
+			logf("[schedule] %s/%s: panic: %v\n%s", desk, c.ID, p, debug.Stack())
+			res = s.failed(j, rec, now, "its run failed: an error in the bridge (bridge.log has it)", "panic")
+		}
+	}()
 	if err != nil {
-		rec.Fails++
-		rec.Retry = now.Add(scheduleRetry[min(rec.Fails, len(scheduleRetry))-1]).UnixMilli()
-		rec.note(now, false, "its check failed: "+err.Error(), false)
 		what := "its check failed"
 		var ce checkError
 		if errors.As(err, &ce) {
 			what += ": " + ce.what // never the command's own words: workers read the log
 		}
 		logf("[schedule] %s/%s: %s", desk, c.ID, what)
-		if rec.alert(err.Error(), now) {
-			msg := fmt.Sprintf("schedule %q: %s", firstNonEmpty(c.Label, c.ID), rec.Result.Text)
-			s.bg.Go(func() { s.broadcastAlert(j.d, "schedule", msg) })
-		}
-		return rec.Result
+		return s.failed(j, rec, now, "its check failed: "+err.Error(), err.Error())
 	}
 	rec.Fails, rec.Retry = 0, 0
 	lines := checkLines(out)
 	if rec.Check != c.target() { // its check's first look; a Run now's goes on to send what is there
-		rec.Check, rec.Seen, rec.Told = c.target(), map[string]*seenLine{}, ""
+		rec.Check, rec.Told = c.target(), ""
+		clear(rec.Seen)
 		for _, l := range newLines(rec.Seen, lines, now) {
 			rec.Seen[l].Told = true
 		}
@@ -504,7 +513,7 @@ func (s *server) execute(j schedJob, now time.Time, manual bool) *ScheduleResult
 	case c.WakeOn == "new_lines":
 		what, rest := "new line", ": at its next run"
 		if fresh = newLines(rec.Seen, lines, now); manual {
-			fresh, what, rest = lines, "line", " not shown"
+			fresh, what, rest = distinct(lines), "line", " not shown"
 		}
 		if len(fresh) > 0 {
 			var left int
@@ -556,6 +565,19 @@ func (s *server) execute(j schedJob, now time.Time, manual bool) *ScheduleResult
 	logf("[schedule] %s/%s: wake-up queued", desk, c.ID)
 	result := *rec.Result
 	return &result
+}
+
+// failed is a run that failed: tried again after scheduleRetry, the same failure (key) alerted once a day;
+// sc.mu held.
+func (s *server) failed(j schedJob, rec *schedRun, now time.Time, text, key string) *ScheduleResult {
+	rec.Fails++
+	rec.Retry = now.Add(scheduleRetry[min(rec.Fails, len(scheduleRetry))-1]).UnixMilli()
+	rec.note(now, false, text, false)
+	if rec.alert(key, now) {
+		msg := fmt.Sprintf("schedule %q: %s", firstNonEmpty(j.c.Label, j.c.ID), text)
+		s.bg.Go(func() { s.broadcastAlert(j.d, "schedule", msg) })
+	}
+	return rec.Result
 }
 
 func plural(n int, what string) string {

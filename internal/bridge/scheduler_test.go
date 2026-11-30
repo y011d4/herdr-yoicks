@@ -317,7 +317,7 @@ func TestScheduleRunNow(t *testing.T) {
 	}
 	// a check's Run now sends all it gives: on its first look, and again once all of it was told; the minute's look
 	// still sends only what is new
-	b.out = "a"
+	b.out = "a\na" // a line twice is sent once
 	told := func(id, text string) {
 		t.Helper()
 		waitUntil(t, 5*time.Second, id+" told", func() bool { got, _ := b.result(id); return got == text })
@@ -331,6 +331,7 @@ func TestScheduleRunNow(t *testing.T) {
 		}
 		told("reviews", "woke its Desk: 1 line")
 	}
+	b.out = "a"
 	if data := b.wakesWith(t, "[yoicks] > "); !slices.Equal(data, []string{"[yoicks] > a", "[yoicks] > a"}) {
 		t.Errorf("data %q", data)
 	}
@@ -498,6 +499,59 @@ func TestScheduleLineBack(t *testing.T) {
 	woke(2, "09:06", "1 new line")
 	if data := b.wakesWith(t, "[yoicks] > "); !slices.Equal(data, []string{"[yoicks] > " + pr2, "[yoicks] > " + pr1}) {
 		t.Errorf("data %q", data)
+	}
+}
+
+// restart reads the Desk's records back from its file, as a new bridge does.
+func (b *schedBridge) restart() {
+	sc := b.srv.sched
+	desks := newScheduler(sc.files).desks
+	sc.mu.Lock()
+	sc.desks = desks
+	sc.mu.Unlock()
+}
+
+// A new_lines check that gave nothing saves no lines (an empty map isn't written); read back after a restart, its
+// first line wakes the Desk (it once wrote into a nil map: the bridge died, and again at each start).
+func TestScheduleNewLinesAfterAnEmptyRestart(t *testing.T) {
+	b := startSchedules(t, `[{"id": "prs", "every": 1, "tz": "UTC", "command": "todo-prs", "wake_on": "new_lines", "prompt": "Each."}]`)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	b.look("2026-11-30 09:00:30") // baseline: nothing
+	b.look("2026-11-30 09:01:30") // nothing again
+	if saved, _ := os.ReadFile(b.srv.sched.files["h1"]); !strings.Contains(string(saved), `"check":`) || strings.Contains(string(saved), `"seen"`) {
+		t.Fatalf("the record as saved: %s", saved)
+	}
+	b.restart()
+	b.out = "https://github.com/o/r/pull/1"
+	b.look("2026-11-30 09:02:30")
+	if text, _ := b.result("prs"); text != "on its way to its Desk: 1 new line" {
+		t.Fatalf("%q", text)
+	}
+	b.heads(t, 1)
+	waitUntil(t, 5*time.Second, "marked", func() bool { text, _ := b.result("prs"); return text == "woke its Desk: 1 new line" })
+
+	// a bug in a run (that nil map again, put there by hand) fails it, tried again later and alerted once; the bridge
+	// goes on
+	b.srv.sched.mu.Lock()
+	b.srv.sched.desks["h1"].Runs["prs"].Seen = nil
+	b.srv.sched.mu.Unlock()
+	b.look("2026-11-30 09:03:30")
+	b.look("2026-11-30 09:04:00") // within its retry: not run
+	b.look("2026-11-30 09:04:40")
+	if text, _ := b.result("prs"); text != "its run failed: an error in the bridge (bridge.log has it)" || len(b.ran) != 5 {
+		t.Errorf("%q, %d runs", text, len(b.ran))
+	}
+	b.turnTold(t)
+	b.srv.bg.Wait()
+	var alerts []string
+	for _, n := range b.world.Notifications() {
+		if n["title"] == "H1: schedule" {
+			alerts = append(alerts, n["body"].(string))
+		}
+	}
+	if !slices.Equal(alerts, []string{`schedule "prs": its run failed: an error in the bridge (bridge.log has it)`}) {
+		t.Errorf("%q", alerts)
 	}
 }
 
