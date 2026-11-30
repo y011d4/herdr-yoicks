@@ -64,7 +64,8 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
 
 - An agent's review is `crit --no-open` in its checkout: its uncommitted changes and its branch against its base. A
   PR's is the same in the checkout of the PR's branch, when a herdr workspace has it (its worker's worktree; your `gh`
-  says which branch), so each round shows what was changed there, committed or not. Without one, it is `crit --pr <n>`
+  says which branch; a stacked PR's against its base), so each round shows what was changed there, committed or not.
+  Without one, it is `crit --pr <n>`
   in a checkout of the PR's repository that is open in a herdr workspace (none open: the app says so): crit fetches the
   PR's commits there with your `gh` and changes nothing in the working tree, and every round shows the PR as fetched
   then (crit doesn't fetch it again: a review started anew shows what was pushed since).

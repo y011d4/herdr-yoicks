@@ -588,7 +588,8 @@ func TestCritOneReviewPerCheckout(t *testing.T) {
 }
 
 // A PR's review runs in the checkout on its branch (its worker's), as an agent's does, so a next round shows what was
-// changed there; with none, `crit --pr` in a checkout of its repo. One running is given back wherever it runs.
+// changed there (a stacked one's against its base); with none, `crit --pr` in a checkout of its repo. One running is
+// given back wherever it runs.
 func TestCritPRCheckout(t *testing.T) {
 	b, dir, repo := critBridge(t, nil)
 	git := func(args ...string) {
@@ -605,7 +606,7 @@ func TestCritPRCheckout(t *testing.T) {
 	bin := t.TempDir()
 	os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\necho \"$*\" >> \""+dir+"/gh-runs\"\ncat \""+dir+"/gh-branch\" 2>/dev/null\n"), 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	os.WriteFile(filepath.Join(dir, "gh-branch"), []byte("feat\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "gh-branch"), []byte("feat main\n"), 0o600)    // its head and base
 	b.world.Add(fakeherdr.Pane{ID: "p21", Tab: "t21", Workspace: "w3", Cwd: repo}) // the main checkout's workspace
 	b.world.Add(fakeherdr.Pane{ID: "p20", Tab: "t20", Workspace: "w2", Agent: "claude", Status: "idle", Name: "w1", Cwd: wt, Pid: defaultAgent(t)})
 	b.fake.Emit("pane.created", map[string]any{"pane_id": "p20"})
@@ -640,8 +641,17 @@ func TestCritPRCheckout(t *testing.T) {
 	if runs, _ := os.ReadFile(filepath.Join(dir, "gh-runs")); strings.Count(string(runs), "\n") != 1 || !strings.Contains(string(runs), "pr view https://github.com/o/r/pull/7") {
 		t.Errorf("gh ran as %q", runs)
 	}
-	b.do(t, "DELETE", "/api/crit/"+id, b.token, nil)
-	waitUntil(t, 5*time.Second, "it has ended", func() bool { return len(critViews(b)) == 0 })
+	stop := func(id string) {
+		b.do(t, "DELETE", "/api/crit/"+id, b.token, nil)
+		waitUntil(t, 5*time.Second, "it has ended", func() bool { return len(critViews(b)) == 0 })
+	}
+	stop(id)
+	// a stacked PR's: against its base
+	os.WriteFile(filepath.Join(dir, "gh-branch"), []byte("feat parent\n"), 0o600)
+	id = post()
+	ranIn(wt, "[--no-open --base-branch parent]")
+	stop(id)
+	os.Remove(filepath.Join(dir, "gh-branch"))
 	post()
 	ranIn(repo, "[--no-open --pr 7]")
 }

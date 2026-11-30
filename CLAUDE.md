@@ -152,8 +152,8 @@ All in `internal/bridge/` (one package):
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
   `{desk, url}` (`home` for `desk` too, as for schedules; a to-do's github.com PR: in a checkout of its repo among herdr's
-  workspaces, `checkoutsOf`, by its origin's last two parts, the one on the PR's branch first, `prBranch` (gh; never a
-  fork's), with `crit --no-open` as an agent's, else `crit --pr <n>`: crit's next round reads a checkout again but keeps
+  workspaces, `checkoutsOf`, by its origin's last two parts, the one on the PR's branch first, `prRefs` (gh; never a
+  fork's), with `crit --no-open` as an agent's (a stacked PR's with `--base-branch` its base, `critJob.base`, not in its key), else `crit --pr <n>`: crit's next round reads a checkout again but keeps
   a PR at the head it fetched at the start, checked live on 0.23.2, so only the first shows what the worker changed, and
   the round's message says which, `critNext`), or the one running for the same (`byKey`, a PR's by its url, `running`; one of that checkout for another pane or item is a 409 `review_open`: one
   review per checkout, as a second crit there would only join it; one whose pane has no agent or whose PR left its Desk's

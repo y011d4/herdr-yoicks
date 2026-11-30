@@ -115,6 +115,9 @@ type critJob struct {
 	args                      []string
 	paneID, desk, url, worker string
 	of                        string // what the message says it reviewed
+	// a stacked PR's base, for its branch's checkout: crit's --base-branch, not in what the review is keyed by (one per
+	// checkout, as crit's daemon is, whatever it diffs against)
+	base string
 }
 
 // critReview is one running review.
@@ -386,7 +389,11 @@ func (c *critReviews) client(rv *critReview, args ...string) (*exec.Cmd, *critSt
 
 // start runs crit for rv and closes rv.ready once it listens, or failed to; then its rounds, until it has ended.
 func (c *critReviews) start(rv *critReview) {
-	cmd, stderr := c.client(rv, rv.args...)
+	args := rv.args
+	if rv.base != "" {
+		args = append(slices.Clip(args), "--base-branch", rv.base)
+	}
+	cmd, stderr := c.client(rv, args...)
 	started := make(chan error, 1)
 	exited := make(chan struct{})
 	go func() {
@@ -968,9 +975,9 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 		}
 	}
 	cs := checkoutsOf(st, parts[0], parts[1])
-	branch := ""
+	branch, base := "", ""
 	if len(cs) > 0 {
-		branch = prBranch(pr)
+		branch, base = prRefs(pr)
 	}
 	mismatch := false
 	// the checkout on its branch (its worker's) first, reviewed as it is, as an agent's: crit's next round re-reads a
@@ -987,6 +994,11 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 			j.dir, j.args = w.CheckoutPath, []string{"--no-open", "--pr", parts[3]}
 			if local {
 				j.args = []string{"--no-open"}
+				// against the PR's base where crit would take another (origin's default branch, else main): a stacked PR's
+				def, _ := exec.Command("git", "-C", w.CheckoutPath, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").Output()
+				if base != cmp.Or(strings.TrimPrefix(strings.TrimSpace(string(def)), "origin/"), "main") {
+					j.base = base
+				}
 			}
 			return j, 0, "", ""
 		}
@@ -1008,17 +1020,18 @@ func gitTop(dir string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// prBranch is a PR's head branch, as the user's gh says ("": gh can't say, or the PR is from a fork, whose branch no
-// checkout here is on).
-func prBranch(pr string) string {
+// prRefs is a PR's head and base branches, as the user's gh says ("": gh can't say, or the PR is from a fork, whose
+// branch no checkout here is on).
+func prRefs(pr string) (head, base string) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
-	out, err := exec.CommandContext(ctx, "gh", "pr", "view", pr, "--json", "headRefName,isCrossRepository",
-		"--jq", "select(.isCrossRepository | not) | .headRefName").Output()
+	out, err := exec.CommandContext(ctx, "gh", "pr", "view", pr, "--json", "headRefName,baseRefName,isCrossRepository",
+		"--jq", `select(.isCrossRepository | not) | .headRefName + " " + .baseRefName`).Output()
 	if err != nil {
-		return ""
+		return "", ""
 	}
-	return strings.TrimSpace(string(out))
+	head, base, _ = strings.Cut(strings.TrimSpace(string(out)), " ") // a branch's name has no space
+	return head, base
 }
 
 // checkoutsOf is the checkouts of owner/repo among herdr's workspaces (by their origin's last two parts: an ssh
