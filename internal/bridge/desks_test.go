@@ -203,9 +203,9 @@ func TestPrepareDesksMovesTheConfigIn(t *testing.T) {
 		return string(b)
 	}
 	config, envFile := filepath.Join(dir, "config.json"), filepath.Join(dir, "env.json")
-	const configText = `{"port": 8399, "orchestrators": [{"name": "work", "label": "Work", "mode": "headless", "env": {"TOKEN": "old", "CLAUDE_CONFIG_DIR": "~/w"}, "schedules": [{"id": "a"}], "x": 1},
+	const configText = `{"port": 8399, "orchestrators": [{"name": "work", "label": "Work", "mode": "headless", "env": {"TOKEN": "tok-was-9f2", "CLAUDE_CONFIG_DIR": "~/w"}, "schedules": [{"id": "a"}], "x": 1},
   "not an entry", {"name": "side"}, {"name": "work", "label": "twice"}], "launch_profiles": {}}`
-	const envText = `{"work": {"TOKEN": "new"}, "side": {"S": "1"}, "nobody": {"N": "1"}}`
+	const envText = `{"work": {"TOKEN": "tok-now-9f2"}, "side": {"S": "1"}, "nobody": {"N": "1"}}`
 	write(config, configText)
 	write(envFile, envText)
 	write(filepath.Join(data, "homes", "work", "state", "session.json"), `{"sessionId":"s"}`)
@@ -221,7 +221,7 @@ func TestPrepareDesksMovesTheConfigIn(t *testing.T) {
 	desks := filepath.Join(data, "desks")
 	for path, want := range map[string]string{
 		filepath.Join(desks, "work", "desk.json"):                "{\n  \"label\": \"Work\",\n  \"schedules\": [\n    {\n      \"id\": \"a\"\n    }\n  ],\n  \"x\": 1\n}\n",
-		filepath.Join(desks, "work", "env.json"):                 "{\n  \"TOKEN\": \"new\",\n  \"CLAUDE_CONFIG_DIR\": \"~/w\"\n}\n",
+		filepath.Join(desks, "work", "env.json"):                 "{\n  \"TOKEN\": \"tok-now-9f2\",\n  \"CLAUDE_CONFIG_DIR\": \"~/w\"\n}\n",
 		filepath.Join(desks, "work", "state", "session.json"):    `{"sessionId":"s"}`,
 		filepath.Join(desks, "side", "desk.json"):                "{}\n",
 		filepath.Join(desks, "side", "env.json"):                 "{\n  \"S\": \"1\"\n}\n",
@@ -270,7 +270,7 @@ func TestPrepareDesksMovesTheConfigIn(t *testing.T) {
 			t.Errorf("the log lacks %q:\n%s", want, log)
 		}
 	}
-	for _, secret := range []string{"new", "old", `"1"`} {
+	for _, secret := range []string{"tok-now-9f2", "tok-was-9f2", `"S": "1"`} {
 		if strings.Contains(log, secret) {
 			t.Errorf("the log has %s", secret)
 		}
@@ -293,7 +293,7 @@ func TestPrepareDesksMovesTheConfigIn(t *testing.T) {
 	}
 	again := filepath.Join(state, "backups", "pre-desks-20261130T110000Z")
 	if read(filepath.Join(desks, "work", "desk.json")) != "{\n  \"label\": \"Again\"\n}\n" || !strings.Contains(read(filepath.Join(again, "desks", "work", "desk.json")), `"Work"`) ||
-		read(filepath.Join(desks, "work", "env.json")) != "{\n  \"TOKEN\": \"new\",\n  \"CLAUDE_CONFIG_DIR\": \"~/w\"\n}\n" {
+		read(filepath.Join(desks, "work", "env.json")) != "{\n  \"TOKEN\": \"tok-now-9f2\",\n  \"CLAUDE_CONFIG_DIR\": \"~/w\"\n}\n" {
 		t.Errorf("again: %s", read(filepath.Join(desks, "work", "desk.json")))
 	}
 }
