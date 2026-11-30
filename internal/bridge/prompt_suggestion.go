@@ -1,15 +1,34 @@
 package bridge
 
-// Claude Code greys a suggested next prompt (or, in a new session, an example) into its empty
-// input line, and herdr's text read shows it as if it had been typed there: an orchestrator
-// reading a worker's screen took one for the user's instruction. Only an ANSI read tells them
-// apart: the ghost is dim (SGR 2), typed text isn't. Pure; ghostFree (mcp.go) does the read.
+// Claude Code's prompt suggestions, all of what the bridge knows of them. Claude Code greys a
+// suggested next prompt (or, in a new session, an example) into its empty input line, and
+// herdr's text read shows it as if it had been typed there: an orchestrator reading a worker's
+// screen took one for the user's instruction. So the agents the bridge starts have them off
+// (suggestionsOff), and what an orchestrator reads of a screen goes without them
+// (dropPromptGhost). Pure; ghostFree (mcp.go) does the read.
 
 import (
+	"maps"
 	"strconv"
 	"strings"
 	"unicode"
 )
+
+// Claude Code's switch for its prompt suggestions: "false" turns them off, over its
+// promptSuggestionEnabled setting (code.claude.com/docs/en/env-vars). Should Claude Code drop
+// it, it is ignored and dropPromptGhost still keeps them out of reads.
+const promptSuggestionVar = "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION"
+
+// suggestionsOff is env with promptSuggestionVar=false under it, for every shell the bridge
+// opens for an agent (startAgent's tab or workspace, clearAgent's split); env's own value wins.
+// herdr's worktree.create takes no env, so a new worktree's agent has them until a Clear.
+func suggestionsOff(env map[string]string) map[string]string {
+	out := map[string]string{promptSuggestionVar: "false"}
+	maps.Copy(out, env)
+	return out
+}
+
+// Only an ANSI read tells a suggestion from typed text: it is dim (SGR 2), typed text isn't.
 
 // dropPromptGhost is text, a read of a pane, without Claude Code's ghost text, found in ansi, an
 // ANSI read of that pane's bottom. Its input line is the last line starting with ❯ right under a

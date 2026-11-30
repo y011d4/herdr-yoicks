@@ -253,7 +253,7 @@ func TestStartOwnAgentCodexHome(t *testing.T) {
 				}
 				return
 			}
-			if err != nil || pane != "n1" || !maps.Equal(env, agentEnv(c.wantEnv)) {
+			if err != nil || pane != "n1" || !maps.Equal(env, suggestionsOff(c.wantEnv)) {
 				t.Errorf("got %q, %v, env %v; want env %v", pane, err, env, c.wantEnv)
 			}
 		})

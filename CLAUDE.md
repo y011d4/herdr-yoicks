@@ -37,15 +37,17 @@ All in `internal/bridge/` (one package):
   Tier 2 setup. Every new worktree (API, `yoicks agent start --worktree`) goes
   next to its repo as `<repo>-wt-<branch>` (`placeWorktreeNextToRepo` in worktree_resolve.go), so a
   parent-dir `.envrc` (e.g. the Claude account per org dir) covers it; herdr's own default dir wouldn't.
-  Every shell it opens for an agent (tab, workspace, a Clear's split) gets `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`
-  (`agentEnv`, the caller's env over it; Claude Code's own variable, over its `promptSuggestionEnabled` setting): a
-  greyed next-prompt suggestion reads on a screen as typed text. A new worktree's pane gets none (herdr's
-  `worktree.create` takes no env), so its agent has them until a Clear; the reads cover it (`prompt_ghost.go`).
-- `prompt_ghost.go` — pure: `dropPromptGhost` takes Claude Code's greyed suggestion out of a screen read: the dim run
-  ending its input line (the last `❯` line right under a `──` rule), found in an ANSI read of the screen's bottom; the
-  last line of the text read equal to that line loses it, all else stays. `ghostFree` (mcp.go) makes that one
-  `ghostReadLines` (20) ANSI read, only where the text has a `❯`, for what an orchestrator reads of a screen:
-  `agent_read`, `overview`'s `screen:`, a failed start's `screenTail`. The CLI's `agent read` is herdr's output as is.
+  Every shell it opens for an agent (tab, workspace, a Clear's split) has Claude Code's prompt suggestions off
+  (`suggestionsOff`, prompt_suggestion.go).
+- `prompt_suggestion.go` — pure, all the bridge knows of Claude Code's prompt suggestions: a greyed next prompt in an
+  empty input line, which a text read shows as typed. `suggestionsOff` puts `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`
+  (`promptSuggestionVar`: Claude Code's own variable, over its `promptSuggestionEnabled` setting) under the caller's
+  env; a new worktree's pane gets none (herdr's `worktree.create` takes no env), so its agent has them until a Clear.
+  `dropPromptGhost` takes one out of a screen read: the dim run ending its input line (the last `❯` line right under a
+  `──` rule), found in an ANSI read of the screen's bottom; the last line of the text read equal to that line loses
+  it, all else stays. `ghostFree` (mcp.go) makes that one `ghostReadLines` (20) ANSI read, only where the text has a
+  `❯`, for what an orchestrator reads of a screen: `agent_read`, `overview`'s `screen:`, a failed start's `screenTail`.
+  The CLI's `agent read` is herdr's output as is.
 - `codex_home.go` — the Codex home (`CODEX_HOME`, default `~/.codex`: Codex's login) a worker of the `codex` kind
   (a launch profile's `argv[0]`) runs on, one per Claude account: the caller's `CODEX_HOME` (a Desk's config `env`;
   the CLI: its nearest `claude` ancestor's environ, as `ownAccount`), else what direnv exports in the dir

@@ -30,7 +30,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
 	"regexp"
 	"sort"
 	"strconv"
@@ -162,21 +161,6 @@ func agentFromResult(raw json.RawMessage) map[string]any {
 	}
 	a, _ := r.Agent.(map[string]any)
 	return a
-}
-
-// promptSuggestionVar is Claude Code's switch for its prompt suggestions: "false" turns them off,
-// over its promptSuggestionEnabled setting (code.claude.com/docs/en/env-vars). Should Claude Code
-// drop it, it is ignored and dropPromptGhost still keeps the suggestions out of reads.
-const promptSuggestionVar = "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION"
-
-// agentEnv is the env of every shell we open for an agent (startAgent's tab or workspace,
-// clearAgent's split): env over promptSuggestionVar=false. A suggestion is greyed into its empty
-// input line, and a screen read can't tell it from text typed there. herdr's worktree.create
-// takes no env, so a new worktree's agent has them until a Clear (dropPromptGhost covers reads).
-func agentEnv(env map[string]string) map[string]string {
-	out := map[string]string{promptSuggestionVar: "false"}
-	maps.Copy(out, env)
-	return out
 }
 
 // launchInPane launches profile into the idle shell pane paneID (agent.start). A
@@ -383,7 +367,7 @@ type StartAgentInput struct {
 	// open a new workspace at cwd instead of a tab in Workspace (or the focused one)
 	NewWorkspace bool
 	// environment for the new tab/workspace's shell, and so the agent (not for a
-	// worktree), over agentEnv's
+	// worktree), over suggestionsOff's
 	Env map[string]string
 }
 
@@ -457,7 +441,7 @@ func startAgent(rpc Rpc, profiles map[string]LaunchProfile, in StartAgentInput, 
 			return stopStarted(rpc, paneID) + "; its worktree " + wt.CheckoutPath + " was kept"
 		}
 	} else {
-		params := map[string]any{"label": name, "focus": false, "env": agentEnv(in.Env)}
+		params := map[string]any{"label": name, "focus": false, "env": suggestionsOff(in.Env)}
 		if cwd, ok := in.Cwd.(string); ok {
 			params["cwd"] = cwd
 		}
@@ -682,7 +666,7 @@ func clearAgent(rpc Rpc, profiles map[string]LaunchProfile, target string, looku
 			return ClearAgentResult{}, err
 		}
 	}
-	splitParams["env"] = agentEnv(env)
+	splitParams["env"] = suggestionsOff(env)
 	raw, err = rpc("pane.split", splitParams)
 	if err != nil {
 		return ClearAgentResult{}, err
