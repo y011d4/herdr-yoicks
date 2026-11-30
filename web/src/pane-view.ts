@@ -22,7 +22,7 @@ import type { ParsedPrompt } from './prompt.ts';
 import { orchestratorOfPane } from './routes.ts';
 import { findPane, store } from './store.ts';
 import { createTerminal } from './terminal.ts';
-import { conversationItems, latestActivity } from './transcript.ts';
+import { conversationItems, latestActivity, latestSuggestions } from './transcript.ts';
 import { createChatLog } from './ui/ChatLog.tsx';
 import type { TimelineItem, ToolUse } from './transcript.ts';
 import type { ReadResponse, TranscriptResponse, WsMessage, WsTranscriptItemsMessage } from './types.ts';
@@ -46,6 +46,8 @@ export interface PaneViewOpts {
   jump(away: boolean, unread: boolean): void;
   /** a Home's Reply on one of its messages: that message's quote line, for the composer */
   reply?(quote: string): void;
+  /** a Home's: what its latest reply suggests the user send next ([]: nothing). Told only when it changes. */
+  suggest?(list: string[]): void;
 }
 
 /** What the answer panel (ui/PromptPanel.tsx) shows. */
@@ -67,7 +69,8 @@ export interface PaneView {
   resume(): void;
   /** a new State: the answer panel follows the pane's status */
   onState(): void;
-  /** after input: re-read the terminal at once (terminal.ts echo) */
+  /** after input: re-read the terminal at once (terminal.ts echo); a Home's: what its last reply suggested is spent (so
+   *  the next reply's, the same words or not, is told) */
   echo(): void;
   /** a tapped answer to the prompt `id` is sent (`post`): once it lands and the agent resumes
    *  work, close the drawer (not on a Home, nor for "Chat about this": `chat`) */
@@ -182,6 +185,11 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   let chatCursor = 0; // byte offset into the transcript for incremental fetches
   let chatProbing = false; // an availability probe is in flight — prevents overlap
   let activity: string | null = null; // Home: latest tool call since the orchestrator last spoke
+  let suggestions: string[] = []; // Home: its latest reply's suggestions (latestSuggestions)
+  const suggest = (list: string[]): void => {
+    if (list.join('\n') !== suggestions.join('\n')) opts.suggest?.(list);
+    suggestions = list;
+  };
   let calls = new Map<string, ToolUse>(); // Home: its questions' and yoicks tool calls, by tool_use id, so their results show (conversationItems)
 
   // Pending-prompt panel: when a claude pane is blocked (waiting for input), the
@@ -289,6 +297,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     if (home) {
       activity = latestActivity(items, null);
       opts.activity(activity);
+      suggest(latestSuggestions(items, []));
       calls = new Map();
       items = conversationItems(items, calls);
     }
@@ -309,6 +318,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     if (home) {
       activity = latestActivity(items, activity);
       opts.activity(activity);
+      suggest(latestSuggestions(items, suggestions));
       items = conversationItems(items, calls);
       if (items.length === 0) return;
     }
@@ -614,7 +624,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       updatePromptPanel(); // agent may have just become (un)blocked
       settlePendingAnswer(); // ...because a tapped answer landed
     },
-    echo: headless ? () => {} : term.echo,
+    echo: headless ? () => { suggestions = []; } : term.echo,
     answered(id, chat, post) {
       if (destroyed) return;
       // Tracked before the POST answers: the `working` push can beat its response.

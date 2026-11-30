@@ -30,7 +30,7 @@ import { AgentDrawer } from './ui/AgentDrawer.tsx';
 import { createChatLog } from './ui/ChatLog.tsx';
 import { AgentRow, agentCards } from './ui/Dashboard.tsx';
 import { HomePanel } from './ui/HomePanel.tsx';
-import { HomeStatus, homeTopbar, InputBar, NoHomes, StoppedHome, stoppedHomeTopbar } from './ui/Pane.tsx';
+import { HomeStatus, homeTopbar, InputBar, NoHomes, setSuggestions, StoppedHome, stoppedHomeTopbar } from './ui/Pane.tsx';
 import { HeadlessQuestions, PromptPanel } from './ui/PromptPanel.tsx';
 import { openRules, RulesSheet } from './ui/Rules.tsx';
 import { openSchedules, SchedulesSheet } from './ui/Schedules.tsx';
@@ -237,6 +237,9 @@ const shots: Shot[] = [
     draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
   { name: 'composer-repo-picker', sizes: ['phone', 'pc'], draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} />,
     act: () => tap('#btn-repo', '[data-repo-picker] [data-repo="/home/u/src/site"]') },
+  // what the Home's latest reply suggests sending next, over the composer (a tap sends one, its pencil edits it first)
+  { name: 'composer-suggestions', before: () => setSuggestions('hl:personal', ['マージした', 'お願い', 'Wait for CI first']),
+    draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
   { name: 'composer-locked', draw: () => <InputBar paneId="hl:work" home name="work" locked /> },
   { name: 'composer-pane', draw: () => <InputBar paneId="p3" home={false} name="" locked={false} /> },
 

@@ -14,8 +14,9 @@
  * composer is locked, its draft as it is (Composer's `locked`): the panel's Chat about this has a field of its own.
  * A question put off (the panel's Answer later, or the bridge's own: the State's headless.deferred) locks nothing: it
  * waits as a line above the composer, the same panel once tapped.
- * A Home's composer also takes a quote
- * (a Reply on a message in its chat, an Ask on a to-do item), shown above it and sent before its text.
+ * A Home's composer also takes a quote (a Reply on a message in its chat, an Ask on a to-do item), shown above it and
+ * sent before its text, and the repository a message is about; over it are the replies its orchestrator suggests
+ * sending next (a tap sends one).
  * ■ on a Home also brings the message just sent back into the composer (takeBack), to edit and send again.
  *
  * State pushes re-render it constantly. The composer's textarea is uncontrolled (React never sets its
@@ -64,6 +65,17 @@ const setToggle = (paneId: string, t: Partial<Toggle>): void => {
 /** What `paneId`'s view last reported (nothing once it is gone). */
 const useToggle = (paneId: string): Toggle => useSyncExternalStore(subscribe, () => toggles.get(paneId) ?? NO_TOGGLE);
 const useAppState = (): AppState | null => useSyncExternalStore(subscribe, () => store.appState);
+// What each Home's latest reply suggests the user send next (pane-view's opts.suggest), by its pane: offered over its
+// composer (SuggestionBar) until anything is sent from it.
+const suggested = new Map<string, string[]>();
+const NO_SUGGESTIONS: string[] = [];
+/** Home `paneId`'s composer now offers `list` ([]: nothing). */
+export function setSuggestions(paneId: string, list: string[]): void {
+  if (list.length) suggested.set(paneId, list);
+  else if (!suggested.delete(paneId)) return;
+  emit();
+}
+const useSuggestions = (paneId: string): string[] => useSyncExternalStore(subscribe, () => suggested.get(paneId) ?? NO_SUGGESTIONS);
 // Each mounted composer's field, by its draft's key (drafts.ts): a Home's stays mounted under an agent's drawer
 const inputs = new Map<string, HTMLTextAreaElement>();
 // and what else a mounted one holds, for a message coming back (takeBack): the quote and repository it shows, its images
@@ -219,6 +231,7 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
         }
         setQuote(draftKey(paneId, name), quote);
       },
+      suggest: (list) => setSuggestions(paneId, list),
     });
     paneView = own.current = view;
     paneViewPane = paneId;
@@ -227,6 +240,7 @@ export function Pane({ paneId, home, actions, name = '' }: { paneId: string; hom
       if (paneView === view) paneView = null;
       if (waiting === view) { waiting = null; waitingPane = ''; }
       toggles.delete(paneId);
+      suggested.delete(paneId);
       setPrompt(null);
       setJump(null);
     };
@@ -680,7 +694,8 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
 // message sends it first. Nothing but a sent message empties the field: a quote is set beside the draft,
 // and text handed over from elsewhere goes after it (addToDraft). A Home's message can also name the
 // repository it is about (RepoPicker, beside +): shown above it as a quote is, sent after the quote, then
-// dropped; none, the orchestrator chooses.
+// dropped; none, the orchestrator chooses. Over it, what the Home's latest reply suggests sending next (SuggestionBar):
+// a tap sends one as written, its pencil puts it into the field; anything sent takes them away.
 function Composer({ paneId, home, name, locked = false }:
   { paneId: string; home: boolean; name: string; locked?: boolean }) {
   const input = useRef<HTMLTextAreaElement>(null);
@@ -786,6 +801,7 @@ function Composer({ paneId, home, name, locked = false }:
       if (line && (t.isConnected ? shownQuote.current : getQuote(key)) === line) setQuote(key, '');
       if (repo && (t.isConnected ? shownRepo.current : getRepo(key)) === repo) setRepo(key, '');
       if (sent.length) setShown(shown.current.filter((i) => !sent.includes(i))); // and images added mid-send
+      setSuggestions(paneId, []); // anything sent answers the reply they were for
       paneView?.echo();
     } catch (err) {
       if ((err as { code?: string }).code === 'question_pending') { // came first: the State shows it in a moment
@@ -810,6 +826,28 @@ function Composer({ paneId, home, name, locked = false }:
     }
   };
 
+  // A suggestion's tap: sent as written, after the quote and repository as any message is; the field, its draft and the
+  // images stay as they are. Sent, the suggestions go; one at a time.
+  const suggestions = useSuggestions(paneId);
+  const [suggesting, setSuggesting] = useState(false);
+  const sendSuggestion = async (text: string): Promise<void> => {
+    if (!hl || suggesting || locked) return;
+    const line = q?.line ?? '';
+    setSuggesting(true);
+    try {
+      await orchestratorPost(hl, 'send', { text: [line, repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n') });
+      setSuggestions(paneId, []);
+      if (line && shownQuote.current === line) setQuote(key, '');
+      if (repo && shownRepo.current === repo) setRepo(key, '');
+      paneView?.echo();
+    } catch (err) {
+      if ((err as { code?: string }).code === 'question_pending') showToast('Not sent: a question came first', 'Answer it first.');
+      else showToast('Send failed', (err as Error).message);
+    } finally {
+      setSuggesting(false);
+    }
+  };
+
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>): void => {
     const key = e.nativeEvent; // React's event has no isComposing: an IME's confirming Enter must never send
     if (!enterSends(key, matchMedia(DESKTOP_QUERY).matches)) return;
@@ -827,6 +865,9 @@ function Composer({ paneId, home, name, locked = false }:
 
   return (
     <>
+      {hl && !locked && suggestions.length > 0 && (
+        <SuggestionBar list={suggestions} busy={suggesting} send={(s) => { void sendSuggestion(s); }} edit={(s) => addToDraft(key, s, true)} />
+      )}
       {images.length > 0 && (
         <div id="input-images" className="flex gap-2 overflow-x-auto px-3 pt-2 lg:px-(--wide-gutter)">
           {images.map((a, i) => {
@@ -879,6 +920,31 @@ function Composer({ paneId, home, name, locked = false }:
         <Button id="btn-send-enter" miw={64} px={12} fz={13} disabled={preparing > 0 || locked} onClick={() => { void send(); }}>Send</Button>
       </Group>
     </>
+  );
+}
+
+// a pencil: a suggestion's Edit first
+const EDIT_ICON = (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M12 20h9" /><path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z" />
+  </svg>
+);
+
+/** Over a Home's composer: what its latest reply suggests the user send next (rules.md's hidden block, transcript.ts's
+ *  splitSuggestions), each a pill of two buttons: its words send it as written (`send`), the pencil puts it into the
+ *  composer to change first, after any draft (`edit`). A row that scrolls sideways; off while one is being sent (`busy`). */
+function SuggestionBar({ list, busy, send, edit }: { list: string[]; busy: boolean; send: (s: string) => void; edit: (s: string) => void }) {
+  return (
+    <div id="composer-suggestions" className="flex gap-2 overflow-x-auto px-3 pt-2 [scrollbar-width:none] lg:px-(--wide-gutter)">
+      {list.map((s) => (
+        <Button.Group key={s} className="shrink-0" data-suggestion={s}>
+          <Button variant="light" radius="xl" h={36} px={14} maw={280} fz={13} fw={500} disabled={busy} data-action="suggestion-send"
+            onClick={() => send(s)}>{s}</Button>
+          <Button variant="light" radius="xl" h={36} w={36} px={0} disabled={busy} className="border-l border-white/10" data-action="suggestion-edit"
+            aria-label={`Edit before sending: ${s}`} onClick={() => edit(s)}>{EDIT_ICON}</Button>
+        </Button.Group>
+      ))}
+    </div>
   );
 }
 

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { askAnswer, cuts, renderMarkdown, conversationItems, splitPosts, splitNotices, latestActivity, parseQuote, parseRepo, quoteLine, repoLine, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, renderMarkdown, conversationItems, splitPosts, splitNotices, latestActivity, latestSuggestions, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { createElement } from 'react';
 import { createChatLog, Notice } from '../src/ui/ChatLog.tsx';
 import { chatDom, drawn } from './render.ts';
@@ -605,5 +605,32 @@ describe('repoLine / parseRepo', () => {
     assert.deepEqual(parseRepo('> Repository: /srv/x'), { path: '/srv/x', body: '' });
     assert.equal(parseRepo('fix it\n\n> Repository: /srv/x'), null, 'only first');
     assert.equal(parseRepo('> Replying to my message: hi\n\n> Repository: /srv/x\n\nok'), null, 'after a quote: read from its body');
+  });
+});
+
+describe('splitSuggestions / latestSuggestions', () => {
+  const said = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });
+  const block = 'PR #7 is ready.\n\n<!-- suggest\nマージした\n- not yet\n-->\n';
+  it('takes the hidden block at the end off the words: one a line, a list\'s dash let pass, 3 at most, none too long', () => {
+    assert.deepEqual(splitSuggestions(block), { text: 'PR #7 is ready.', suggestions: ['マージした', 'not yet'] });
+    assert.deepEqual(splitSuggestions('<!-- suggest\na\nb\na\nc\nd\n' + 'x'.repeat(61) + '\n-->').suggestions, ['a', 'b', 'c']);
+    assert.deepEqual(splitSuggestions('ok <!-- suggest\n-->'), { text: 'ok', suggestions: [] });
+    for (const t of ['no block', '<!-- suggest\na\n--> then more words', '<!-- a comment -->', '```\n<!-- suggest\na\n```']) {
+      assert.deepEqual(splitSuggestions(t), { text: t, suggestions: [] }, t);
+    }
+  });
+  it('the latest reply\'s, until anything follows it', () => {
+    const user = (text: string): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: null });
+    const tool: TimelineItem = { kind: 'tool_use', id: 't', name: 'overview', summary: '', todos: null, ask: null, sidechain: false, ts: null };
+    assert.deepEqual(latestSuggestions([said(block)], []), ['マージした', 'not yet']);
+    assert.deepEqual(latestSuggestions([said(block), user('merged')], []), []);
+    assert.deepEqual(latestSuggestions([said(block), user('[yoicks] w: working → done')], []), []);
+    assert.deepEqual(latestSuggestions([said(block), tool], []), [], 'the turn went on');
+    assert.deepEqual(latestSuggestions([said(block), said('more')], []), [], 'the last reply has none');
+    assert.deepEqual(latestSuggestions([{ ...said('x'), sidechain: true }], ['a']), ['a'], "a subagent's is no reply");
+    assert.deepEqual(latestSuggestions([], ['a']), ['a']);
+  });
+  it('a Home\'s chat never shows the block; a message that is only a block shows nothing', () => {
+    assert.deepEqual(conversationItems([said(block), said('<!-- suggest\nok\n-->')]).map((i) => i.kind === 'assistant' && i.text), ['PR #7 is ready.']);
   });
 });

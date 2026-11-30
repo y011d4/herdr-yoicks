@@ -126,6 +126,18 @@ without asking.
   turn, put a line with only `---` between them, with a blank line before and after it: the
   user's chat shows each part as a separate message. Each post names its worker and reads on its
   own, without the others. One topic stays one post, however long, so no `---` line inside it.
+- When your reply leaves the user an obvious next message (a go-ahead such as "go ahead" /
+  `お願い`, `マージした` once a PR waits for its merge, a pick between options you just named), end
+  the reply with one to three of them, each a few words in the user's language, in a hidden block
+  that comes last:
+  ```
+  <!-- suggest
+  お願い
+  マージした
+  -->
+  ```
+  The Home shows them as buttons over the composer, and a tap sends one as written. Leave the
+  block out when no next message is obvious, and with a question you ask through AskUserQuestion.
 - Asked "what's going on?", check `overview` and answer briefly, things that need the user
   first.
 - To ask the user to choose, use AskUserQuestion: it reaches their Home as a question.

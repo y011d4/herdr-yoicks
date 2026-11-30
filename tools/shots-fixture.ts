@@ -146,6 +146,8 @@ export const transcripts: Record<string, Item[]> = {
     ago(5, user(`${quoteLine('you', PRS_OPEN)}\n\nMerge #109 first.`)),
     ago(2, user('[yoicks] review: working → blocked')),
     user('This is the screenshot.', ['/icons/icon-512.png']),
+    // a reply suggesting what to send next (its hidden block: the composer offers them, the chat never shows it)
+    said('The toast covers the composer there. I can have **flaky-test** fix it after its PR.\n\n<!-- suggest\nGo ahead\nNot now\n-->'),
   ],
   p1: [
     user('Review the diff of #109 and run the tests.'),

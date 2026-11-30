@@ -416,7 +416,10 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
   for (const it of items) {
     if (it.sidechain) continue;
     const call = it.kind === 'tool_result' && it.forId !== null ? calls.get(it.forId) : undefined;
-    if (it.kind === 'assistant') for (const text of splitPosts(it.text)) out.push(text === it.text ? it : { ...it, text });
+    if (it.kind === 'assistant') {
+      const said = splitSuggestions(it.text).text; // its suggestions are the composer's, not the chat's
+      if (said.trim()) for (const text of splitPosts(said)) out.push(text === it.text ? it : { ...it, text });
+    }
     else if (it.kind === 'user' && (it.images?.length || !INJECTED_USER_TURN.test(it.text))) out.push(it); // an image's caption is the user's
     else if (it.kind === 'tool_use' && it.name === 'AskUserQuestion' && it.ask?.length) {
       calls.set(it.id, it);
@@ -437,6 +440,33 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
     }
   }
   return out;
+}
+
+// What the orchestrator suggests the user send next (rules.md): a hidden block at the very end of its message,
+// `<!-- suggest`, then one suggestion a line (a list's `- ` is let pass), then `-->`. A Home's chat never shows it; the
+// Home offers them over its composer. At most 3, each one line of at most SUGGESTION_MAX characters.
+const SUGGEST_RE = /\s*<!--[ \t]*suggest[ \t]*\n([\s\S]*?)-->\s*$/;
+const SUGGESTION_MAX = 60;
+
+/** A message's text without its suggestions' block, and those suggestions ([]: none). */
+export function splitSuggestions(text: string): { text: string; suggestions: string[] } {
+  const m = SUGGEST_RE.exec(text);
+  if (!m) return { text, suggestions: [] };
+  const lines = m[1].split('\n').map((l) => l.replace(/^\s*[-*]\s+/, '').trim()).filter((l) => l && [...l].length <= SUGGESTION_MAX);
+  return { text: text.slice(0, m.index), suggestions: [...new Set(lines)].slice(0, 3) };
+}
+
+/** The suggestions of the latest reply, folded over newly arrived items (`prev`: the previous result): an assistant
+ *  message's own ([] without a block), and none once anything follows it (a tool call: the turn went on; a user turn:
+ *  the user's message, a `[yoicks]` one). */
+export function latestSuggestions(items: TimelineItem[], prev: string[]): string[] {
+  let cur = prev;
+  for (const it of items) {
+    if (it.sidechain) continue;
+    if (it.kind === 'assistant') cur = splitSuggestions(it.text).suggestions;
+    else if (it.kind === 'user' || it.kind === 'tool_use') cur = [];
+  }
+  return cur;
 }
 
 /**

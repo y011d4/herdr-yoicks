@@ -27,6 +27,7 @@
 //	asknoroute an AskUserQuestion tool_use that never reaches the permission tool
 //	tool      call the yoicks overview tool; call <tool> <json args> any one: its text is the reply
 //	deaf      stop reading stdin (what's written to it backs up)
+//	suggest   the reply "echo: suggest", ending with suggestions for the user's next message (rules.md's block)
 //	other     the reply "echo: <text>"
 //	/compact [focus]  a compaction, as 2.1.322 runs one (no turn, no init first): status compacting,
 //	          then status null with compact_result, init, compact_boundary (written to the transcript
@@ -384,6 +385,9 @@ func (f *fake) turn(q queued) {
 		}
 		f.toolResult("toolu_call", res, isError)
 		f.reply(ctx, "tool: "+res)
+		return
+	case "suggest":
+		f.reply(ctx, "echo: suggest\n\n<!-- suggest\nmerge it\nnot yet\n-->")
 		return
 	case "mcpfail": // a yoicks call failing in Claude Code itself: an error result, the bridge never called
 		f.emit(assistant([]any{map[string]any{"type": "tool_use", "id": "toolu_lost_call", "name": "mcp__yoicks__overview", "input": map[string]any{}}}))
