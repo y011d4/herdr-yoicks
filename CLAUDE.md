@@ -524,7 +524,12 @@ All in `internal/bridge/` (one package):
   (built as `claude`; `YOICKS_CLAUDE_BIN` points the bridge at it) stands in for Claude Code in
   tests and checks, MCP calls included. A Desk starts no child until its Start (or a restart of the bridge while it ran:
   its saved `wanted`).
-- `herdr-plugin.toml` — actions/panes call `./bin/yoicks`. `[[build]]` (`scripts/plugin-build.sh release`) runs on
+- `herdr-plugin.toml` — actions/panes call `./bin/yoicks`. `[[startup]]` runs the start action's `./bin/yoicks start`
+  at each herdr server start (herdr 0.9.5's `run_plugin_startup_hooks`: once the session is restored and the socket is
+  up, again at a live handoff, never at a client attach, config reload, link or enable; async, cwd the plugin root, the
+  action's env with `HERDR_PLUGIN_EVENT=startup`, output in `herdr plugin log list`; the server re-reads a linked
+  manifest when it starts), so a reboot needs no start by hand: `start` does nothing while a bridge runs, and nothing at
+  all under the hook with config.json's `"autostart": false` (the `cli.go` start's only read of it). `[[build]]` (`scripts/plugin-build.sh release`) runs on
   `herdr plugin install`/`update` only — never for a linked plugin (not on link, relink, update,
   enable or a herdr restart; checked on 0.9.5): it downloads the GitHub release binary of the
   manifest's `version` and checks it against the committed `release/checksums.txt` (no line or a

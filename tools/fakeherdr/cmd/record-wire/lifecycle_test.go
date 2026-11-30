@@ -189,6 +189,27 @@ func TestGoLifecycleCommands(t *testing.T) {
 		t.Error("stop signalled a process that isn't a bridge")
 	}
 
+	// herdr's [[startup]] hook runs start with HERDR_PLUGIN_EVENT=startup: as the action, unless
+	// config.json says "autostart": false
+	cfg := filepath.Join(dir, "config", "config.json")
+	os.WriteFile(cfg, []byte(`{"autostart": false}`), 0o600)
+	env = append(env, "HERDR_PLUGIN_EVENT=startup")
+	expect([]string{"start"}, 0, "autostart is off")
+	if healthy() {
+		t.Error(`the startup hook started the bridge with "autostart": false`)
+	}
+	env = env[:len(env)-1] // the start action starts it all the same
+	expect([]string{"start"}, 0, "bridge started (pid ")
+	waitFor("the bridge started by the action answers", healthy)
+	expect([]string{"stop"}, 0, "bridge stopped (pid ")
+	os.Remove(cfg)
+	env = append(env, "HERDR_PLUGIN_EVENT=startup")
+	expect([]string{"start"}, 0, "bridge started (pid ")
+	waitFor("the bridge started by the hook answers", healthy)
+	expect([]string{"start"}, 0, "bridge already running (pid ")
+	env = env[:len(env)-1]
+	expect([]string{"stop"}, 0, "bridge stopped (pid ")
+
 	// run: the bridge in the foreground, in the same process
 	fg := exec.Command(bin, "run")
 	fg.Env = env

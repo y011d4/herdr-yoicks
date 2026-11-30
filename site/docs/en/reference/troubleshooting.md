@@ -91,7 +91,8 @@ the pane on its terminal.
 ## What to check {#what-to-check}
 
 - `curl -s http://127.0.0.1:8390/healthz` should answer `{"ok":true,"herdrConnected":true}`. No
-  answer: the bridge isn't running (start it, then read `bridge.log`). `"herdrConnected":false`:
+  answer: the bridge isn't running (start it, then read `bridge.log`; it starts with herdr unless
+  [`autostart`](./config#autostart) is off, and that start's output is in the plugin log). `"herdrConnected":false`:
   it can't reach herdr's socket (`$HERDR_SOCKET_PATH`, by default `~/.config/herdr/herdr.sock`).
 - `herdr plugin action invoke y011d4.yoicks.status` reports the plugin's and herdr's versions,
   herdr's protocol (with a warning when it isn't a verified one) and the optional commands found

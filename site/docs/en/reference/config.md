@@ -101,6 +101,7 @@ with defaults, is:
 | [`desk_order`](#desk-order) | by name | at the bridge's restart | Settings → **Desks** (**Move earlier**, **Move later**) |
 | [`launch_profiles`](#launch-profiles) | `claude`, `codex`, `opencode` | at the bridge's restart | Settings → **General** |
 | [`canary`](#canary) | on | at the check's next run | Settings → **General** |
+| [`autostart`](#autostart) | on | at the herdr server's next start | not shown |
 | [`pr_watch`](#pr-watch) | no longer read | | |
 
 ### `host` {#host}
@@ -178,6 +179,13 @@ your tailnet, point the ntfy Android app at the same topic.
 
 `false` turns off `scripts/claude-canary.sh`, the periodic check of Claude Code for
 the Desks (see [Checking Claude Code](../development#checking-claude-code)).
+
+### `autostart` {#autostart}
+
+`false` keeps the bridge from starting with herdr. Each time the herdr server starts (after a reboot, say), the
+plugin's startup hook runs `start`, which does nothing while a bridge runs; with `false` it does nothing at all, and the
+bridge starts only from the start action or the `server` pane. Its output is in
+`herdr plugin log list --plugin y011d4.yoicks` (`"event": "startup"`).
 
 ### `pr_watch` {#pr-watch}
 

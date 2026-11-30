@@ -87,7 +87,8 @@ Claude Code が、初めて開くフォルダを信頼するか (または起動
 ## 確かめること {#what-to-check}
 
 - `curl -s http://127.0.0.1:8390/healthz` が `{"ok":true,"herdrConnected":true}` を返すはずです。応答が
-  なければブリッジが動いていません (起動して `bridge.log` を読んでください)。`"herdrConnected":false` なら、
+  なければブリッジが動いていません (起動して `bridge.log` を読んでください。[`autostart`](./config#autostart) を
+  止めていなければ herdr と一緒に起動し、その出力はプラグインのログに載ります)。`"herdrConnected":false` なら、
   herdr のソケット (`$HERDR_SOCKET_PATH`、既定は `~/.config/herdr/herdr.sock`) につながっていません。
 - `herdr plugin action invoke y011d4.yoicks.status` は、プラグインと herdr の版、herdr の protocol
   (確認済みでなければ警告つき)、herdr がプラグインに渡す PATH で見つかった任意のコマンドを表示します。

@@ -13,6 +13,10 @@ The action runs in the background. Once it has finished, `herdr plugin log list 
 output, with the bridge's URL (never its token). To run the bridge in a pane instead, see
 [Managing the bridge](../reference/cli#managing-the-bridge).
 
+You do this once: from then on the bridge starts with herdr. Each time the herdr server starts (after a reboot, say),
+the plugin's startup hook runs the same `start`, which does nothing while a bridge runs. `"autostart": false` in
+`config.json` turns that off ([`autostart`](../reference/config#autostart)).
+
 ## 2. Open the app on the PC {#open}
 
 ```bash

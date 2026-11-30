@@ -309,6 +309,11 @@ func pidLabel(pid int, foreground bool) string {
 // ── bridge lifecycle ─────────────────────────────────────────────────────────
 
 func (c cli) start() int {
+	// herdr's [[startup]] hook runs this at each herdr server start (HERDR_PLUGIN_EVENT=startup)
+	if os.Getenv("HERDR_PLUGIN_EVENT") == "startup" && readConfig()["autostart"] == false {
+		fmt.Println(`autostart is off ("autostart": false in config.json): not starting the bridge`)
+		return 0
+	}
 	if pid, fg := runningPid(); pid != 0 {
 		fmt.Printf("bridge already running (%s)\n", pidLabel(pid, fg))
 		printConnectInfo()

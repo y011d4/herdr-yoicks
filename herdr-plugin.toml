@@ -8,6 +8,11 @@ platforms = ["linux", "macos"]
 [[build]]
 command = ["sh", "scripts/plugin-build.sh", "release"]
 
+# at each herdr server start: the start action's command, which does nothing while a bridge runs;
+# config.json's "autostart": false turns it off
+[[startup]]
+command = ["./bin/yoicks", "start"]
+
 [[actions]]
 id = "start"
 title = "Start Yoicks bridge"

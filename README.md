@@ -38,7 +38,7 @@ Then give your phone a way in, and write the address it will use as `public_url`
 (`herdr plugin config-dir y011d4.yoicks` prints its dir; see
 [Exposing the bridge to your phone](https://yoicks.y011d4.com/docs/en/guide/phone)). Without it, the connect QR
 uses a Tailscale address it finds, else `http://127.0.0.1:<port>`, which a phone can't open. Then start the bridge
-and scan the QR:
+(once: from herdr's next start on, it starts with herdr) and scan the QR:
 
 ```bash
 herdr plugin action invoke y011d4.yoicks.start                      # the bridge, as a daemon

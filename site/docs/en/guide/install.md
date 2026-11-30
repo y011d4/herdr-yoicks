@@ -52,6 +52,10 @@ doesn't match is not installed. (Without `--ref`, herdr installs the default bra
 downloads the release its `herdr-plugin.toml` names.) To hack on the plugin from a local
 checkout instead, see [Development](../development).
 
+The install's preview lists the plugin's startup hook too: from the herdr server's next start on, it starts the bridge
+with herdr ([`autostart`](../reference/config#autostart) turns that off). Until then, start it as in the
+[Quick start](./start#starting).
+
 ## Updating {#updating}
 
 
