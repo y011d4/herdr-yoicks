@@ -20,8 +20,8 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect
 ```
 
 このペインには QR コード (`qrencode` があれば) と、その下にアクセストークン付きの接続 URL が出ます。設定した
-`public_url` があればそれ、無ければ自動検出した Tailscale のアドレス、それも無ければ `http://127.0.0.1:<port>/?token=…`
-です (ポートは、ほかを設定していなければ 8390)。PC のブラウザでその URL を開きます。ブリッジが既定の `host`
+`public_url` があればそれ、無ければ自動検出した Tailscale のアドレス、それも無ければ `http://<host>:<port>/?token=…`
+です (ほかを設定していなければ `127.0.0.1:8390`)。PC のブラウザでその URL を開きます。ブリッジが既定の `host`
 (`127.0.0.1`) で待ち受けている間は、ペインにどのアドレスが出ていても、PC では同じトークンで
 `http://127.0.0.1:<port>/?token=…` を開けます。トークンを表示するのはこのペインだけです。`start` / `status`、
 `server` ペイン、`bridge.log` はトークンを含まない URL を表示します。トークンは state ディレクトリ (`token` ファイル。
