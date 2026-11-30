@@ -164,12 +164,17 @@ func agentFromResult(raw json.RawMessage) map[string]any {
 	return a
 }
 
-// agentEnv is the env of a shell we open for an agent: env over Claude Code's prompt suggestions
-// turned off (their env variable wins over the setting). A suggestion is greyed into its empty
+// promptSuggestionVar is Claude Code's switch for its prompt suggestions: "false" turns them off,
+// over its promptSuggestionEnabled setting (code.claude.com/docs/en/env-vars). Should Claude Code
+// drop it, it is ignored and dropPromptGhost still keeps the suggestions out of reads.
+const promptSuggestionVar = "CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION"
+
+// agentEnv is the env of every shell we open for an agent (startAgent's tab or workspace,
+// clearAgent's split): env over promptSuggestionVar=false. A suggestion is greyed into its empty
 // input line, and a screen read can't tell it from text typed there. herdr's worktree.create
 // takes no env, so a new worktree's agent has them until a Clear (dropPromptGhost covers reads).
 func agentEnv(env map[string]string) map[string]string {
-	out := map[string]string{"CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION": "false"}
+	out := map[string]string{promptSuggestionVar: "false"}
 	maps.Copy(out, env)
 	return out
 }
