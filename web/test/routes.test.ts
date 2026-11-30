@@ -91,6 +91,13 @@ describe('resolveRoute — the rest', () => {
     assert.deepEqual(resolveRoute('#/agents/a', null, null), { kind: 'loading' }, 'its Desk once the State says which');
   });
 
+  it('a route from when Desks were Homes: #/home/<name> is #/desk/<name>, #/home is #/desk, in their place', () => {
+    assert.deepEqual(resolveRoute('#/home/a', s, null), replace('#/desk/a'));
+    assert.deepEqual(resolveRoute('#/home/a', null, null), replace('#/desk/a'), 'before any State too');
+    assert.deepEqual(resolveRoute('#/home', s, null), replace('#/desk'));
+    assert.deepEqual(resolveRoute('#/homes', s, null), replace('#/desk'), 'nothing else: the default Desk');
+  });
+
   it('settings', () => {
     assert.deepEqual(resolveRoute('#/settings', s, null), { kind: 'settings' });
     assert.deepEqual(resolveRoute('#/settings', null, null), { kind: 'settings' });

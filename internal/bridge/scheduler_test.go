@@ -570,8 +570,8 @@ func TestSchedulesPatch(t *testing.T) {
 	if s := v.Orchestrators[0].Schedules; len(s) != 2 || s[1].Command != "gh search prs" || s[1].WakeOn != "new_lines" || s[0].Enabled {
 		t.Errorf("%+v", s)
 	}
-	// none: the list empty
-	if status, out := patch(`{"baseRev": "REV", "schedules": {"desk": "personal", "list": []}}`); status != 200 {
+	// none: the list empty (named `home`, as an app from before Homes were Desks sends it)
+	if status, out := patch(`{"baseRev": "REV", "schedules": {"home": "personal", "list": []}}`); status != 200 {
 		t.Fatalf("%d %s", status, out)
 	}
 	if got := b.deskFile(t, "personal", "desk.json"); strings.Contains(got, "schedules") {

@@ -126,6 +126,8 @@ type ConfigEdit struct {
 type SchedulesEdit struct {
 	Desk string           `json:"desk"`
 	List []ScheduleFields `json:"list"`
+	// the Desk as an app from before Homes were Desks names it (its open tab, until it reloads): read as Desk
+	Home string `json:"home,omitempty"`
 }
 
 type DeskEdit struct {
@@ -647,6 +649,9 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	edit := body.ConfigEdit
+	if edit.Schedules != nil && edit.Schedules.Desk == "" {
+		edit.Schedules.Desk, edit.Schedules.Home = edit.Schedules.Home, ""
+	}
 	if edit.Schedules != nil { // as the bridge reads a command (schedule.go)
 		for i := range edit.Schedules.List {
 			edit.Schedules.List[i].Command = strings.TrimSpace(edit.Schedules.List[i].Command)

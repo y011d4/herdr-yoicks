@@ -97,7 +97,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 
 ## crit reviews {#crit}
 
-- `POST /api/crit` `{"paneId": "…"}` or `{"desk": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` — a
+- `POST /api/crit` `{"paneId": "…"}` or `{"desk": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` (`home` in place of `desk`, as an app
+  from before Homes were called Desks sends it, is read the same) — a
   [diff review in crit](../guide/app#crit), when it is on the bridge's `PATH` (else 404 `crit_missing`): `crit --no-open`
   in the agent's checkout, or `crit --pr <n>` in a checkout of the PR's repository open in herdr (404 `no_checkout`
   without one), or the review already running for the same. Answers `{"id", "open"}` once crit listens: `open` is
@@ -228,7 +229,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   JSON object (409 `not_editable`), nor while `config.json` still has `orchestrators` (the bridge moves them into the Desks' directories at its start). What it replaces is kept under `backups/config.json/` in the state dir and a Desk's own `backups/` (0600), the log gets
   the keys (and the `env` variables and launch profiles by name, never a value), and herdr shows a notification naming
   them on the PC.
-  `"schedules": {"desk": "<name>", "list": [ … ]}` is one Desk's schedules, all of them in order, each as `GET` has it
+  `"schedules": {"desk": "<name>", "list": [ … ]}` is one Desk's schedules (`home` in place of `desk` too, as for crit), all of them in order, each as `GET` has it
   without `problem` (one not in the list is taken out; a key of one the app doesn't know stays): a schedule the bridge
   couldn't run is a 400 (`schedules.list[0].at: …`), a Desk not in the file a 409 `not_found` (with no Desk in the file,
   `default` gets its entry). A save is effective from the next minute, no restart; the log and the PC's notification

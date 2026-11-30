@@ -94,7 +94,8 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 
 ## crit のレビュー {#crit}
 
-- `POST /api/crit` `{"paneId": "…"}` または `{"desk": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` —
+- `POST /api/crit` `{"paneId": "…"}` または `{"desk": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` (Home が Desk と呼ばれる前のアプリが送る
+  `desk` の代わりの `home` も同じに読みます) —
   [crit での差分レビュー](../guide/app#crit)。crit がブリッジの `PATH` にあるときだけです (無ければ 404 `crit_missing`)。
   エージェントのチェックアウトでの `crit --no-open`、または herdr で開いている PR のリポジトリのチェックアウトでの
   `crit --pr <n>` (無ければ 404 `no_checkout`) を起動します。同じものがすでに動いていれば、それを返します。crit が待ち受けを
@@ -218,7 +219,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   ファイルがまだ `baseRev` のときだけです (各 Desk の `desk.json` と `env.json`、Desk が増えたり無くなったりしたことも含みます。違えば 409 `conflict`。設定を読み直してください)。シンボリックリンクのファイルと、
   JSON のオブジェクトでないファイルは書きません (409 `not_editable`)。`config.json` にまだ `orchestrators` があるときも書きません (ブリッジが起動時に Desk のディレクトリへ移します)。置き換える前の内容は状態のディレクトリの `backups/config.json/` と、その Desk の `backups/` に残し (モード 0600)、
   ログにはキー (`env` の変数と起動プロファイルは名前も) だけを書き (値は書きません)、変わったキーを herdr が PC に通知します。
-  `"schedules": {"desk": "<名前>", "list": [ … ]}` は 1 つの Desk のスケジュールの全部を順番に並べたもので、それぞれ `GET` の形から `problem` を除いたものです
+  `"schedules": {"desk": "<名前>", "list": [ … ]}` は 1 つの Desk のスケジュールの全部を順番に並べたもので (crit と同じく、`desk` の代わりの `home` も読みます)、それぞれ `GET` の形から `problem` を除いたものです
   (一覧に無いものはファイルから外します。アプリの知らないキーは残します)。ブリッジが動かせないスケジュールは 400 (`schedules.list[0].at: …`)、
   ファイルに無い Desk は 409 `not_found` です (ファイルに Desk が 1 つも無ければ、`default` の項目を作ります)。
   保存は次の 1 分から効き、再起動は要りません。ログと PC への通知には、スケジュールの id と、コマンドが変わったものがどれかだけが出ます (コマンドと指示の文は出ません)。

@@ -135,7 +135,8 @@ All in `internal/bridge/` (one package):
   run again; a schedule turned off takes its own back, `dropWake`). A stopped Desk is never started: an `at` waits
   for its Start (12 h, the latest day only), an `every` skips (one whose window closed meanwhile waits for it to open);
   6 wake-ups an hour per Desk on their own (Run now isn't held); past 20 new lines, the rest come at the next run. Records in its Desk's `state/schedules.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
-  `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {desk, list}}`
+  `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {desk, list}}` (`home` for
+  `desk` read too, as an app from before Homes were called Desks sends it)
   (`SchedulesEdit.apply`: by id, keys it doesn't know kept; the PC is told which got a new command), and
   `POST /api/orchestrators/:name/schedules/:id/run`, Run now (while the Desk runs; it answers with the result). The app's
   sheet is `ui/Schedules.tsx` (Settings' Desks → Schedules, and the Desk's warning line's Open while one's last run failed;
@@ -148,7 +149,7 @@ All in `internal/bridge/` (one package):
   cold open's budget; built in: PR merges, `"$YOICKS_BIN" todo-prs <desk>` waking on new lines).
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
-  `{desk, url}` (a to-do's github.com PR: `crit --pr <n>` in a checkout of its repo among herdr's workspaces,
+  `{desk, url}` (`home` for `desk` too, as for schedules; a to-do's github.com PR: `crit --pr <n>` in a checkout of its repo among herdr's workspaces,
   `checkoutsOf`, by its origin's last two parts), or the one running for the same (`byKey`; one of that checkout for another pane or item is a 409 `review_open`: one
   review per checkout, as a second crit there would only join it; one whose pane has no agent or whose PR left its Desk's
   to-do list, `critOrphaned`, is stopped for the new one instead). It runs under the pane's
@@ -172,7 +173,7 @@ All in `internal/bridge/` (one package):
   --session <its session>`, crit's handoff for agents, and `deliverReview` sends them, `critMessage`, by herdr's
   agent.prompt (which refuses an agent at a dialog) to the pane the review was started on; a PR's to its to-do item's
   worker by name, else its running Desk's `Send`; an agent only of the review's account (`ownAgentPane`); one no one takes is `undelivered`, in the State and
-  `<state>/crit-undelivered.json`, until `DELETE /api/crit/<id>` dismisses it), at Stop (`DELETE /api/crit/<id>` on one
+  `<state>/crit-undelivered.json`, an older bridge's `home` read as its `desk`, until `DELETE /api/crit/<id>` dismisses it), at Stop (`DELETE /api/crit/<id>` on one
   running: `stopping`, nothing sent), after `critIdle` (15 min) with no request in flight (an
   open page's event stream is one), and at the bridge's stop or restart (`stopAll`: SIGTERM, which stops a daemon that
   crit started; one it joined is never stopped, nor hands anything over: its own crit gets the review). State
@@ -242,7 +243,8 @@ All in `internal/bridge/` (one package):
   open pane's OS notifications, seen done), `visualViewport` → `--app-height` and the startup (token,
   WS, first `/api/state`, a 401 → the token screen). Under it: `api.ts` (token, REST; a 401 →
   callback), `store.ts` (State, WS link, `view`, seen done, kept tasks; subscribe/emit), `drafts.ts` (the
-  composer's unsent text per Desk name or pane id, in localStorage until sent; a connected State
+  composer's unsent text per Desk name or pane id, in localStorage until sent, a Desk's under `home:<name>` as phones
+  have them saved, as the last Desk opened is `herdr_home`; a connected State
   drops those of panes and orchestrators it no longer has), `ws.ts`
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
@@ -357,7 +359,7 @@ All in `internal/bridge/` (one package):
   `setTimeout`: `autoFocus` where the focus must be there as it mounts. Tailwind never finds a class written
   right before `${…}` in a template string (`self-end${x}`): leave a space. With no preflight, `border-dashed`
   dashes every side at the browser's default width: dash one edge with `[--tw-border-style:dashed]`
-- **Orchestrator desks**: each a dir of its own, `<data>/desks/<name>/` (desks.go): its `desk.json` (`label`, `repos`,
+- **Orchestrator desks** (called Homes until 2026-11-30; config.json and the API keep `orchestrators`): each a dir of its own, `<data>/desks/<name>/` (desks.go): its `desk.json` (`label`, `repos`,
   `schedules`) and `env.json`, their order config.json's `desk_order`.
   `orchestrator.go` writes its orchestrator's cwd, `<data>/desks/<name>/orchestrator/` (data = `$XDG_DATA_HOME` or
   `~/.local/share`, + `herdr-yoicks`: `dataDir`) at bridge start and before each start: CLAUDE.md
@@ -417,7 +419,8 @@ All in `internal/bridge/` (one package):
   right under text (a heading's underline), `***` and `___` are never a cut), a "doing now" line (`latestActivity`) and a
   composer (a Desk has no terminal: ■ on the "doing now" line interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Pane.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`ui/Dashboard.tsx`) feeds the
   rows and `deskSummary`. There is no list of every agent: each Desk lists its own, and the
-  agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Desk and to that Desk.
+  agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Desk and to that Desk, and its routes from
+  when Desks were called Homes, `#/home` and `#/home/<name>`, to `#/desk` and `#/desk/<name>`.
   Desk's counts (its status bar's: an outlined pill with a ▾, `Pane.tsx`'s `AgentsButton`) open a popover as Needs you's: those
   agents, blocked first, then working, done, idle (`byUrgency`), as the Desk panel's rows (`AgentRow`, with the time; a tap
   anywhere on one opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM` and the dim ⋮,

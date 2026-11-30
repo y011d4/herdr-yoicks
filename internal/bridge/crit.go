@@ -135,6 +135,8 @@ type critUndelivered struct {
 	Desk   string `json:"desk"`
 	URL    string `json:"url"`
 	Text   string `json:"text"`
+	// its Desk in a file a bridge from before Homes were Desks wrote: read as Desk
+	Home string `json:"home,omitempty"`
 }
 
 // critReviews is the bridge's running reviews.
@@ -160,6 +162,11 @@ func newCritReviews(stateDir string) *critReviews {
 		c.file = filepath.Join(stateDir, "crit-undelivered.json")
 		if b, err := os.ReadFile(c.file); err == nil {
 			json.Unmarshal(b, &c.undelivered)
+			for i, u := range c.undelivered {
+				if u.Desk == "" {
+					c.undelivered[i].Desk, c.undelivered[i].Home = u.Home, ""
+				}
+			}
 		}
 	}
 	return c
@@ -822,6 +829,9 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 		return j, 0, "", ""
 	}
 	desk, _ := body["desk"].(string)
+	if old, _ := body["home"].(string); desk == "" { // an app from before Homes were Desks, until it reloads
+		desk = old
+	}
 	link, _ := body["url"].(string)
 	h := s.headless[desk]
 	if h == nil {
