@@ -9,9 +9,9 @@ import (
 )
 
 // Lines in the shapes Claude Code 2.1.322 sent in S0 (.omc/headless/s0/logs), scrubbed:
-// ids, paths, plugin lists and rate values replaced, the rest of each event cut.
+// ids, paths, plugin lists and rate values replaced, the init's version the verified one, the rest of each event cut.
 const (
-	lineInit      = `{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000001","cwd":"/home/u/orch","tools":["AskUserQuestion"],"mcp_servers":[],"model":"claude-haiku-5-5","permissionMode":"default","apiKeySource":"none","claude_code_version":"2.1.322","capabilities":["interrupt_receipt_v1"],"uuid":"u1"}`
+	lineInit      = `{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000001","cwd":"/home/u/orch","tools":["AskUserQuestion"],"mcp_servers":[],"model":"claude-haiku-5-5","permissionMode":"default","apiKeySource":"none","claude_code_version":"2.1.332","capabilities":["interrupt_receipt_v1"],"uuid":"u1"}`
 	lineHook      = `{"type":"system","subtype":"hook_started","hook_id":"h1","hook_name":"SessionStart:startup","hook_event":"SessionStart","session_id":"00000000-0000-4000-8000-000000000001","uuid":"u2"}`
 	lineThinking  = `{"type":"system","subtype":"thinking_tokens","estimated_tokens":50,"estimated_tokens_delta":50,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"u3"}`
 	lineAssistant = `{"type":"assistant","message":{"model":"claude-haiku-5-5","id":"msg_1","type":"message","role":"assistant","content":[{"type":"text","text":"OK"}],"stop_reason":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":22468,"cache_read_input_tokens":5165,"output_tokens":4}},"parent_tool_use_id":null,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"u4"}`
@@ -231,7 +231,7 @@ func TestHeadlessStream(t *testing.T) {
 			}
 		}
 		m := hlModel{}
-		st := m.apply([]byte(strings.Replace(lineInit, `"2.1.322"`, `"2.2.0"`, 1)), 0)
+		st := m.apply([]byte(strings.Replace(lineInit, `"2.1.332"`, `"2.2.0"`, 1)), 0)
 		if st.Fatal != "" || warningKinds([]hlStep{st})[0] != "version" {
 			t.Errorf("version: %+v", st)
 		}

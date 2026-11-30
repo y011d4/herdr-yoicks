@@ -18,7 +18,7 @@ import (
 
 // verifiedClaudeVersion is the Claude Code version headless mode was checked against. Another
 // one runs, with a warning.
-const verifiedClaudeVersion = "2.1.322"
+const verifiedClaudeVersion = "2.1.332"
 
 // knownEvents is the stream's event types (Claude Code 2.1.322 and the Agent SDK's list),
 // each with its known subtypes; nil = any subtype.
