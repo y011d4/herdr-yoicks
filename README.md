@@ -49,9 +49,9 @@ herdr plugin pane open --plugin y011d4.yoicks --entrypoint connect  # the QR cod
 
 | Page | What is in it |
 | --- | --- |
-| [What is yoicks](https://yoicks.y011d4.com/docs/en/) | what an orchestrator does, and the app |
+| [What is yoicks](https://yoicks.y011d4.com/docs/en/) | what an orchestrator does, how the parts fit together, the terms |
 | [Install](https://yoicks.y011d4.com/docs/en/guide/install) | requirements and compatibility, updating, rolling back, uninstalling |
-| [Start and connect](https://yoicks.y011d4.com/docs/en/guide/start) | starting the bridge, the connect QR |
+| [Quick start](https://yoicks.y011d4.com/docs/en/guide/start) | the bridge, the app on the PC, a Home's first task |
 | [Exposing the bridge to your phone](https://yoicks.y011d4.com/docs/en/guide/phone) | a reverse proxy, a tunnel or a VPN, and HTTPS; notifications |
 | [The Home](https://yoicks.y011d4.com/docs/en/guide/home) | the orchestrator's chat, its questions, what wakes it, its to-do list |
 | [Agents and panes](https://yoicks.y011d4.com/docs/en/guide/app) | an agent's menu, the pane view's gestures, closing finished panes |

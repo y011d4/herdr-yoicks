@@ -4,11 +4,15 @@
 
 - [herdr](https://herdr.dev) >= 0.9.5 ([対応状況](#compatibility) を参照)
 - Linux (amd64、arm64)。macOS (Apple シリコン、Intel) は試験的な対応です。
+- Claude Code (`claude`。ネイティブのインストーラーで入れたもの。npm で入れたものについては
+  [既知の制限](../reference/troubleshooting#known-limitations) を参照)。Claude のサブスクリプションでログインしておきます。
+  Home はこれで動き、API キーでは動きません。確認済みの版は 2.1.322 です ([対応状況](#compatibility))。
 - ほかにインストールするものはありません。プラグインはビルド済みのバイナリ 1 つで、インストール時に
   `sh`、`curl` か `wget`、`sha256sum` か `shasum` という普通の道具で取得し、検証します。Node.js も
   Go も要りません。
-- スマホからブリッジに到達する手段 — リバースプロキシ、トンネル、または VPN
-  ([スマホへの公開](./phone) を参照)。Tailscale は手軽な選択肢の一つで、必須ではありません。
+- スマホから使うには、ブリッジに到達する手段 — リバースプロキシ、トンネル、または VPN
+  ([スマホへの公開](./phone) を参照)。Tailscale は手軽な選択肢の一つで、必須ではありません。PC では、そのブラウザから
+  そのまま届きます。
 - 任意のコマンド (あれば使います):
   - `git` 2.31 以上 — カードのブランチ名、worktree
   - `qrencode` — 接続用の QR コード (無ければ接続ペインは URL を表示します)

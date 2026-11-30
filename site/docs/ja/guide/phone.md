@@ -58,14 +58,21 @@ tailscale serve --bg 8390                        # tailnet 内限定の HTTPS、
 
 ## 通知 {#notifications}
 
-WebSocket によるライブ更新 (サブ秒)。アプリがバックグラウンドにある間にエージェントが blocked か
-done になると、OS の通知が出ます (Settings で設定)。タップでそのペインへジャンプします
+アプリは、開いている間は WebSocket でライブに更新されます。アプリがバックグラウンドにある間に、エージェントが
+blocked か done になったときに知らせを受けるには、次のようにします (タップでそのペインへジャンプします。Home からも
+届きます。何が届くかは下の表のとおりです):
+
+1. HTTPS の経路 (上記) でアプリを開きます。通知にはセキュアコンテキストが要ります。PC では `http://127.0.0.1`
+   もセキュアコンテキストです。
+2. Settings (⚙) → **General** → **Notifications** で **Enable notifications** をオンにし、ブラウザに聞かれたら
+   許可します。スイッチは端末ごとです。
+
+アプリを閉じている間も知らせを受けるには、PC で `config.json` の `notify_url` に自分の [ntfy](https://ntfy.sh) の
+トピックを設定してブリッジを再起動し、ntfy のアプリで同じトピックを購読します ([設定](../reference/config))。
 
 | どこに | 何を | 決めるもの |
 |---|---|---|
-| スマホの OS の通知 | エージェントや Home の blocked と done、Home の警告と期限の来たやること、Claude Code の確認の失敗 (アプリがバックグラウンドの間) | 設定 → **Enable notifications** (端末ごと) と、ブラウザの許可 |
+| スマホの OS の通知 | エージェントや Home の blocked と done、Home の警告と期限の来たやること、Claude Code の確認の失敗 (アプリがバックグラウンドの間) | 設定 → **General** → **Enable notifications** (端末ごと) と、ブラウザの許可 |
 | [ntfy](https://ntfy.sh) | 同じもの | `config.json` の `notify_url` (未設定なら何も送りません) |
 | PC (herdr の通知) | Home の blocked と done、その警告と期限の来たやること、Claude Code の確認の失敗 | 組み込み。ペインのエージェントについては出しません |
 | アプリのトースト | あなたの操作の結果 | 組み込み |
-
-アプリを閉じている間も知らせを受けるには、`notify_url` (ntfy) を設定します。
