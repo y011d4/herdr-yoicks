@@ -218,6 +218,17 @@ func TestRedeploy(t *testing.T) {
 		}
 		left(t, w)
 	})
+	t.Run("prints the BUILD and CACHE of its own build", func(t *testing.T) {
+		w := setup(t)
+		push(t, w, "README", "x")
+		// another build in the checkout meanwhile (its web/dist is left as it is)
+		stray := "mkdir -p '" + w.prod + "/web/dist/assets' && : >'" + w.prod + "/web/dist/assets/index-Stray.js' && " +
+			"echo 'const CACHE_VERSION = \"herdr-yoicks-stray\";' >'" + w.prod + "/web/dist/sw.js'"
+		out, err := redeploy(t, w, "main", "ON_STOP="+stray)
+		if err != nil || !strings.Contains(out, "BUILD AbCd1234\nCACHE herdr-yoicks-0123abcd") {
+			t.Fatalf("err %v, want its own BUILD and CACHE:\n%s", err, out)
+		}
+	})
 	t.Run("refuses a commit CI hasn't passed, before the stop", func(t *testing.T) {
 		for flag, want := range map[string]string{"norun": "no CI run of", "cifail": "CI run 7 of"} {
 			w := setup(t)

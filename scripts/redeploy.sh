@@ -204,6 +204,15 @@ git worktree add -q --detach "$work" "$target"
 say "building $ref ($(git rev-parse --short "$target"))"
 (cd "$work" && sh scripts/plugin-build.sh source) || die "the build failed: nothing was stopped"
 [ -x "$work/bin/yoicks" ] || die "the build made no bin/yoicks: nothing was stopped"
+# what Settings → App version shows with it, from this build (not whatever web/dist the checkout has then)
+if [ -f "$work/web/dist/sw.js" ]; then
+	build=$(basename "$work"/web/dist/assets/index-*.js .js)
+	build=${build#index-}
+	cache=$(sed -n 's/^const CACHE_VERSION = "\([^"]*\)";$/\1/p' "$work/web/dist/sw.js")
+else # before the Vite build: hand-bumped constants
+	build=$(sed -n "s/^const BUILD = '\([^']*\)';$/\1/p" "$work/web/src/app.ts")
+	cache=$(sed -n "s/^const CACHE_VERSION = '\([^']*\)';$/\1/p" "$work/web/src/sw.ts")
+fi
 backup=$(mktemp bin/.yoicks.old.XXXXXX)
 cp -p bin/yoicks "$backup"
 
@@ -270,14 +279,6 @@ action start
 healthy || die "$healthz not ok within ${healthz_wait}s"
 stopped=
 
-if [ -f web/dist/sw.js ]; then
-	build=$(basename web/dist/assets/index-*.js .js)
-	build=${build#index-}
-	cache=$(sed -n 's/^const CACHE_VERSION = "\([^"]*\)";$/\1/p' web/dist/sw.js)
-else # before the Vite build: hand-bumped constants
-	build=$(sed -n "s/^const BUILD = '\([^']*\)';$/\1/p" web/src/app.ts)
-	cache=$(sed -n "s/^const CACHE_VERSION = '\([^']*\)';$/\1/p" web/src/sw.ts)
-fi
 say "running $(git rev-parse --short HEAD): $(git log -1 --format=%s)"
 echo "BUILD $build"
 echo "CACHE $cache"
