@@ -34,7 +34,6 @@ import { HomeStatus, homeTopbar, InputBar, NoHomes, setSuggestions, StoppedHome,
 import { HeadlessQuestions, PromptPanel } from './ui/PromptPanel.tsx';
 import { openRules, RulesSheet } from './ui/Rules.tsx';
 import { openSchedules, SchedulesSheet } from './ui/Schedules.tsx';
-import { openReview, ReviewSheet } from './ui/Review.tsx';
 import { Settings } from './ui/Settings.tsx';
 import { SettingsSheet } from './ui/SettingsSheet.tsx';
 import { Sidebar } from './ui/Sidebar.tsx';
@@ -80,6 +79,12 @@ const card = (paneId: string) => agentCards(store.appState).find((c) => c.pane.p
 const withHome = (s: AppState, name: string, f: (o: OrchestratorView) => OrchestratorView): AppState =>
   ({ ...s, orchestrators: s.orchestrators.map((o) => (o.name === name ? f(o) : o)) });
 /** the work Home's question put off (its Answer later): nothing open */
+/** a review in crit running on p2 and on personal's PR to-do item, and one of personal's finished that no one could take */
+const reviewing = (s: AppState): AppState => ({ ...s, critReviews: [
+  { id: '0a1b2c3d4e5f6071', paneId: 'p2', url: null, home: 'personal', undelivered: null },
+  { id: '1b2c3d4e5f607182', paneId: null, url: 'https://github.com/o/herdr-yoicks/pull/119', home: 'personal', undelivered: null },
+  { id: '2c3d4e5f60718293', paneId: 'p9', url: null, home: 'personal',
+    undelivered: 'My review of the changes in /home/u/src/app-wt-fix in crit (yoicks sent it at Finish Review): 2 comments.\n- (overall): Looks good once the test covers the empty case.\n- src/parse.ts:42-45: This returns early before the cache is set.' }] });
 const putOff = (s: AppState): AppState => withHome(s, 'work', (o) => ({ ...o, headless: { ...o.headless, status: 'idle', pending: null, deferred: [o.headless.pending!] } }));
 /** the most a question's steps get: AskUserQuestion's four questions, each header at its twelve characters, full-width */
 const LONG = ['マージする順番を決めたい', 'マージの前に通すチェック', 'デプロイを行うタイミング', 'リリースノートに書く内容'];
@@ -266,6 +271,14 @@ const shots: Shot[] = [
   // an agent row's menu: on a phone Open, Ask, Stop; on a PC Open in herdr and Show here first
   { name: 'agent-menu', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
+  // a review in crit running: the agent's row says so, its menu has Open review and Stop review (the to-do item's too)
+  { name: 'agent-menu-review', pc: 320, pad: 6, state: reviewing, draw: () => <AgentRow card={card('p2')} ask={noop} />,
+    act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
+  { name: 'todo-menu-review', pad: 16, state: reviewing, draw: () => <Todos o={home('personal')} now={Date.now()} ask={noop} />,
+    act: () => tap('.home-todo', '[data-todo-menu]') },
+  // a finished review no one could take (its agent gone): on its Home, to copy, show or dismiss
+  { name: 'review-undelivered', state: reviewing, draw: () => <HomeStatus name="personal" state={store.appState} actions={homeActions} />,
+    act: () => tap('[data-kind=review] [data-action=review-show]', '[data-review-text]'), clip: () => $('#home-warnings') },
   // a to-do item's menu, and its Snooze… panel under it (at 320px too: a label and its day on two lines)
   { name: 'todo-menu', pad: 16, draw: () => <Todos o={home('personal')} now={Date.now()} ask={noop} />,
     act: () => tap('.home-todo', '[data-todo-menu]') },
@@ -303,9 +316,6 @@ const shots: Shot[] = [
       $<HTMLInputElement>('[data-field=env-value]')!.value = 'made-up-value';
     } },
   { name: 'home-add', draw: settings, act: () => tap('[data-settings-home="+"]', '[data-home-editor=""]') },
-  // an agent's diff review in crit: crit's page (the stand-in's, tools/e2e.ts) filling the sheet
-  { name: 'review', sizes: ['phone', 'pc'], before: () => openReview({ paneId: 'p2' }), draw: () => <ReviewSheet />, clip: () => $('.review-sheet'),
-    act: () => until(() => $<HTMLIFrameElement>('.review-sheet iframe')?.contentDocument?.querySelector('[data-crit-standin]'), "crit's page") },
   // a Home's Schedules sheet (personal: one that ran, one whose check fails, one turned off), a schedule's editor (the
   // failing one: every, between, days, its check) and a new one's (at a time)
   { name: 'schedules', sizes: ['phone', 'pc'], before: () => openSchedules('personal'), draw: () => <SchedulesSheet />,

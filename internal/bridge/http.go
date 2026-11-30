@@ -73,6 +73,7 @@ var (
 	orchRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/(start|send|answer|interrupt|clear|stop|model|compact|reload)$`)
 	schedRoute  = regexp.MustCompile(`^/api/orchestrators/([^/]+)/schedules/([^/]+)/run$`) // POST = Run now
 	todoRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/todos/([^/]+)$`)         // DELETE = the user did it (?dismiss=1: dropped it); PATCH = put it off
+	critIDRoute = regexp.MustCompile(`^/api/crit/([0-9a-f]{16})$`)                         // DELETE = Stop a review, or Dismiss one no one took
 )
 
 // server is the HTTP + WS server over one herdr client.
@@ -140,7 +141,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		prStates: ghPRStates,
 		prUnread: map[string]bool{},
 		prErr:    map[string]string{},
-		crits:    newCritReviews(),
+		crits:    newCritReviews(cfg.StateDir),
 	}
 	todos, records := map[string]string{}, map[string]string{} // each Home's files, in its dir (homes.go)
 	for _, d := range cfg.Orchestrators {
@@ -151,6 +152,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	s.purposes = newPurposeStore(path.Join(cfg.StateDir, "agent-purposes.json"))
 	s.purposes.onChange = s.broadcastState
 	s.sched = newScheduler(records)
+	s.crits.deliver, s.crits.onChange = s.deliverReview, s.broadcastState
 	for _, d := range cfg.Orchestrators {
 		h := newHeadlessRunner(d, cfg.StateDir, rules)
 		h.rpc, h.waitRPC, h.profiles, h.todos, h.purposes, h.leftOpen = s.rpc, client.Wait, cfg.LaunchProfiles, s.todos, s.purposes, &s.leftOpen
@@ -243,7 +245,7 @@ func (s *server) clientState(st *State) ClientState {
 			models[id] = *m
 		}
 	}
-	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale, Crit: s.crits.bin != ""}
+	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale, Crit: s.crits.bin != "", CritReviews: s.crits.views()}
 }
 
 func (s *server) workspaces() []*WorkspaceNode {
@@ -558,6 +560,10 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 	// A diff review in crit (crit.go): {paneId} or {home, url}; its page is /crit/<id>/.
 	if pathname == "/api/crit" && method == "POST" {
 		s.critRoute(w, r)
+		return
+	}
+	if m := critIDRoute.FindStringSubmatch(pathname); m != nil && method == "DELETE" {
+		s.critDeleteRoute(w, m[1])
 		return
 	}
 

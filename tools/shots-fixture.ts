@@ -79,6 +79,7 @@ export const state: AppState = {
   version: '0.1.0',
   configStale: ['pr_watch', 'orchestrators'],
   crit: true,
+  critReviews: [],
 };
 
 /** personal's schedules (GET /api/config's): one that ran, one whose check fails, one turned off */

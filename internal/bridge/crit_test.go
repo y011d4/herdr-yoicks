@@ -36,9 +36,24 @@ func init() {
 	}
 }
 
+// a finished review's comments, as `crit comments --json` gives them
+const fakeCritComments = `[{"scope":"review","id":"r_1","start_line":0,"end_line":0,"body":"overall: fine"},` +
+	`{"scope":"line","path":"f.txt","id":"c_1","start_line":2,"end_line":3,"body":"why B?\nsecond line"},` +
+	`{"scope":"file","path":"g.go","id":"c_2","start_line":0,"end_line":0,"body":"split this file"}]`
+
 func fakeCritForeground() {
 	dir := os.Getenv("FAKE_CRIT_DIR")
 	cwd, _ := os.Getwd()
+	if len(os.Args) > 1 && os.Args[1] == "comments" { // crit comments --json --session <id>: only while its daemon runs
+		b, _ := json.Marshal(map[string]any{"args": os.Args[1:], "cwd": cwd})
+		os.WriteFile(filepath.Join(dir, "comments-seen.json"), b, 0o600)
+		if _, err := os.Stat(filepath.Join(dir, "shutdown")); err == nil {
+			fmt.Fprintln(os.Stderr, "no active review session fake")
+			os.Exit(1)
+		}
+		fmt.Print(fakeCritComments)
+		os.Exit(0)
+	}
 	seen := map[string]any{"args": os.Args[1:], "cwd": cwd}
 	for _, k := range []string{"CRIT_SHARE_URL", "CRIT_HOST", "CRIT_PUBLIC_URL", "CRIT_NO_UPDATE_CHECK", "CLAUDE_CONFIG_DIR"} {
 		if v, ok := os.LookupEnv(k); ok {
@@ -76,6 +91,7 @@ func fakeCritForeground() {
 	if err == nil {
 		io.Copy(os.Stdout, res.Body)
 	}
+	fmt.Fprintln(os.Stderr, "approved: false")
 	os.Exit(0)
 }
 
@@ -210,21 +226,41 @@ func critDo(t *testing.T, b *testBridge, method, path, ck string) (int, string, 
 	return res.StatusCode, string(out), res.Header
 }
 
-// openCrit asks for p9's review: its path and cookie.
+// noRedirect is a client that shows a redirect rather than follow it.
+var noRedirect = &http.Client{CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse }}
+
+// openCrit asks for p9's review and opens it as a tab does (its one-time code for the cookie): its path and cookie.
 func openCrit(t *testing.T, b *testBridge) (path, ck string) {
 	t.Helper()
 	code, out, h := b.do(t, "POST", "/api/crit", b.token, []byte(`{"paneId":"p9"}`))
-	if code != 200 {
-		t.Fatalf("POST /api/crit: %d %s", code, out)
+	if code != 200 || len((&http.Response{Header: h}).Cookies()) != 0 {
+		t.Fatalf("POST /api/crit: %d %s (a cookie: %v)", code, out, h.Values("Set-Cookie"))
 	}
-	var res struct{ Path string }
+	var res struct{ ID, Open string }
 	json.Unmarshal([]byte(out), &res)
-	c := (&http.Response{Header: h}).Cookies()
-	if len(c) != 1 || c[0].Name != critCookie || c[0].Path != res.Path || !c[0].HttpOnly || c[0].SameSite != http.SameSiteStrictMode {
-		t.Fatalf("cookie: %v (path %q)", h.Values("Set-Cookie"), res.Path)
+	path = "/crit/" + res.ID + "/"
+	if !strings.HasPrefix(res.Open, path+"?code=") {
+		t.Fatalf("open: %q", res.Open)
 	}
-	return res.Path, c[0].Value
+	resp, err := noRedirect.Get(b.http.URL + res.Open)
+	if err != nil {
+		t.Fatal(err)
+	}
+	resp.Body.Close()
+	c := resp.Cookies()
+	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != path || resp.Header.Get("Referrer-Policy") != "no-referrer" ||
+		len(c) != 1 || c[0].Name != critCookie || c[0].Path != path || !c[0].HttpOnly || c[0].SameSite != http.SameSiteLaxMode {
+		t.Fatalf("the code's trade: %d to %q, cookie %v", resp.StatusCode, resp.Header.Get("Location"), resp.Header.Values("Set-Cookie"))
+	}
+	// used up
+	if again, _ := noRedirect.Get(b.http.URL + res.Open); again.StatusCode != 404 || len(again.Cookies()) != 0 {
+		t.Errorf("a code used again: %d %v", again.StatusCode, again.Header.Values("Set-Cookie"))
+	}
+	return path, c[0].Value
 }
+
+// critViews is the State's reviews.
+func critViews(b *testBridge) []CritReviewView { return b.srv.crits.views() }
 
 func TestCritReview(t *testing.T) {
 	b, dir, repo := critBridge(t, 0)
@@ -288,13 +324,121 @@ func TestCritReview(t *testing.T) {
 	if again, _ := openCrit(t, b); again != path {
 		t.Errorf("asked again: %s, not the running %s", again, path)
 	}
+	if v := critViews(b); len(v) != 1 || v[0].PaneID == nil || *v[0].PaneID != "p9" || v[0].URL != nil || v[0].Home != "h1" || v[0].Undelivered != nil {
+		t.Errorf("the State's reviews: %+v", v)
+	}
+	if code, _, _ := b.do(t, "GET", path+"?code=nope", "", nil); code != 404 {
+		t.Errorf("a code that isn't one: %d", code)
+	}
 
-	// Finish Review: crit ends, the bridge stops the daemon it left, and the page is gone
+	// Finish Review: crit ends, its comments go to the agent (read while its daemon has them), the bridge stops the
+	// daemon it left, and the page is gone
 	critGet(t, b, "POST", path+"api/finish", ck)
 	waitUntil(t, 5*time.Second, "the daemon is stopped", func() bool { _, err := os.Stat(filepath.Join(dir, "shutdown")); return err == nil })
 	waitUntil(t, 5*time.Second, "the review is gone", func() bool { code, _ := critGet(t, b, "GET", path, ck); return code == 404 })
+	want := "My review of the changes in " + repo + " in crit (yoicks sent it at Finish Review): 3 comments.\n" +
+		"- (overall): overall: fine\n- f.txt:2-3: why B?\n  second line\n- g.go: split this file"
+	waitUntil(t, 5*time.Second, "the agent is told", func() bool { return len(b.world.Prompts()) == 1 })
+	if p := b.world.Prompts()[0]; p.Pane != "p9" || p.Text != want {
+		t.Errorf("told %s:\n%s\nwant:\n%s", p.Pane, p.Text, want)
+	}
+	var cs map[string]any
+	b1, _ := os.ReadFile(filepath.Join(dir, "comments-seen.json"))
+	json.Unmarshal(b1, &cs)
+	if fmt.Sprint(cs["args"]) != "[comments --json --session fake]" || cs["cwd"] != repo {
+		t.Errorf("comments read as %v", cs)
+	}
+	if v := critViews(b); len(v) != 0 {
+		t.Errorf("the State's reviews after: %+v", v)
+	}
 	if again, _ := openCrit(t, b); again == path {
 		t.Error("a review that ended was given again")
+	}
+}
+
+// Stop (and an idle stop, the bridge's) hands nothing over: the user didn't finish it.
+func TestCritStopHandsNothingOver(t *testing.T) {
+	b, dir, _ := critBridge(t, 0)
+	path, _ := openCrit(t, b)
+	id := strings.Trim(strings.TrimPrefix(path, "/crit/"), "/")
+	if code, _, _ := b.do(t, "DELETE", "/api/crit/"+id, "", nil); code != 401 {
+		t.Errorf("without the token: %d", code)
+	}
+	if code, out, _ := b.do(t, "DELETE", "/api/crit/"+id, b.token, nil); code != 200 {
+		t.Fatalf("Stop: %d %s", code, out)
+	}
+	waitUntil(t, 5*time.Second, "it is gone", func() bool { return len(critViews(b)) == 0 })
+	time.Sleep(200 * time.Millisecond)
+	if len(b.world.Prompts()) != 0 {
+		t.Errorf("told after a Stop: %v", b.world.Prompts())
+	}
+	if _, err := os.Stat(filepath.Join(dir, "comments-seen.json")); err == nil {
+		t.Error("its comments were read")
+	}
+	if code, _, _ := b.do(t, "DELETE", "/api/crit/"+id, b.token, nil); code != 404 {
+		t.Errorf("Stop again: %d", code)
+	}
+}
+
+// A review whose agent can't take it (gone by Finish Review) stays for the app, across a restart, until dismissed.
+func TestCritNoOneTakesIt(t *testing.T) {
+	b, dir, _ := critBridge(t, 0)
+	path, ck := openCrit(t, b)
+	b.world.Remove("p9")
+	b.fake.Emit("pane.closed", map[string]any{"pane_id": "p9"})
+	critGet(t, b, "POST", path+"api/finish", ck)
+	waitUntil(t, 5*time.Second, "it is kept for the app", func() bool { v := critViews(b); return len(v) == 1 && v[0].Undelivered != nil })
+	v := critViews(b)[0]
+	if v.PaneID == nil || *v.PaneID != "p9" || v.Home != "h1" || !strings.Contains(*v.Undelivered, "- f.txt:2-3: why B?") {
+		t.Errorf("kept: %+v %q", v, *v.Undelivered)
+	}
+	if _, err := os.Stat(filepath.Join(dir, "shutdown")); err != nil {
+		t.Error("its daemon wasn't stopped")
+	}
+	// a restart's: read back
+	again := newCritReviews(b.srv.cfg.StateDir)
+	if got := again.views(); len(got) != 1 || got[0].ID != v.ID || *got[0].Undelivered != *v.Undelivered {
+		t.Errorf("after a restart: %+v", got)
+	}
+	if code, out, _ := b.do(t, "DELETE", "/api/crit/"+v.ID, b.token, nil); code != 200 {
+		t.Fatalf("Dismiss: %d %s", code, out)
+	}
+	if len(critViews(b)) != 0 || len(newCritReviews(b.srv.cfg.StateDir).views()) != 0 {
+		t.Error("still there after Dismiss")
+	}
+}
+
+// A PR's review goes to the worker its to-do item names while it runs, else to its Home while that runs; else no one.
+func TestCritDeliverPR(t *testing.T) {
+	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{{Name: "h1", Dir: t.TempDir()}}}, nil, nil)
+	b.world.Add(fakeherdr.Pane{ID: "w1p", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Name: "w1"})
+	rv := &critReview{critJob: critJob{home: "h1", url: "https://github.com/o/r/pull/7", worker: "w1"}}
+	if !b.srv.deliverReview(rv, "my review") {
+		t.Fatal("the worker didn't take it")
+	}
+	if p := b.world.Prompts(); len(p) != 1 || p[0].Pane != "w1p" || p[0].Text != "my review" {
+		t.Errorf("told %v", p)
+	}
+	rv.worker = "gone"
+	if b.srv.deliverReview(rv, "my review") {
+		t.Error("taken with its worker gone and its Home stopped")
+	}
+}
+
+func TestCritMessage(t *testing.T) {
+	head := "My review of x in crit (yoicks sent it at Finish Review)"
+	for _, c := range []struct {
+		approved bool
+		comments []critComment
+		want     string
+	}{
+		{true, nil, head + ": approved, no comments."},
+		{false, nil, head + ": no open comments."},
+		{false, []critComment{{Scope: "line", Path: "a.go", Start: 4, End: 4, Body: " one "}}, head + ": 1 comment.\n- a.go:4: one"},
+	} {
+		if got := critMessage("x", c.approved, c.comments); got != c.want {
+			t.Errorf("got %q, want %q", got, c.want)
+		}
 	}
 }
 
@@ -397,8 +541,8 @@ func TestCritRefusals(t *testing.T) {
 
 func TestCritStartLine(t *testing.T) {
 	for line, want := range map[string][]string{
-		"Started crit daemon at http://localhost:39829 (session b74b5dfc421b, PID 3804970)\n": {"Started", "39829", "3804970"},
-		"Connected to crit daemon at http://localhost:4100 (session b74b5dfc421b)\n":          {"Connected to", "4100", ""},
+		"Started crit daemon at http://localhost:39829 (session b74b5dfc421b, PID 3804970)\n": {"Started", "39829", "b74b5dfc421b", "3804970"},
+		"Connected to crit daemon at http://localhost:4100 (session b74b5dfc421b)\n":          {"Connected to", "4100", "b74b5dfc421b", ""},
 		"Error: not in a version-controlled repository\n":                                     nil,
 	} {
 		e := &critStderr{found: make(chan []string, 1)}

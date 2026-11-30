@@ -36,12 +36,13 @@ import { parseQuote, parseRepo, repoLine, type QuoteOf } from '../transcript.ts'
 import { homeHash, orchestratorOfPane } from '../routes.ts';
 import { emit, findPane, store, subscribe } from '../store.ts';
 import { usePanel, useWide } from '../theme.ts';
-import { dueLabel } from '../todos.ts';
-import type { AppState, ConfigResponse, HeadlessCompact, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView, ScheduleView } from '../types.ts';
+import { dueLabel, linkLabel } from '../todos.ts';
+import type { AppState, ConfigResponse, CritReview, HeadlessCompact, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView, ScheduleView } from '../types.ts';
 import { QuoteText } from './ChatLog.tsx';
 import { AgentRow, SettingsButton, TopbarIcon, agentCards, askAbout, orchestratorLabel, relativeTime, useHeldState } from './Dashboard.tsx';
 import { StatusDot } from './Status.tsx';
 import { addHome } from './HomeSettings.tsx';
+import { canReview, openReview, runningReview, stopReview, undelivered } from './Review.tsx';
 import { openSchedules } from './Schedules.tsx';
 import { NeedsBadge, NeedsButton, needsYou, useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
@@ -408,8 +409,8 @@ export function HomeStatus({ name, state, actions, clear = actions?.clear }:
   const wide = useWide(); // as the sidebar's (App.tsx)
   const panel = usePanel();
   const self = state?.orchestrators?.find((o) => o.name === name);
-  const warnings = self && <HeadlessWarnings o={self} clear={clear} />;
-  if (panel) return self && (self.headless.warnings.length || failingSchedules(self).length) ? <Stack id="home-status" gap={8} py={8} className={`px-3.5 ${STATUS_BAR}`}>{warnings}</Stack> : null;
+  const warnings = self && <HeadlessWarnings o={self} reviews={undelivered(state, name)} clear={clear} />;
+  if (panel) return self && (self.headless.warnings.length || failingSchedules(self).length || undelivered(state, name).length) ? <Stack id="home-status" gap={8} py={8} className={`px-3.5 ${STATUS_BAR}`}>{warnings}</Stack> : null;
   if (!state) return <Stack id="home-status" className={STATUS_BAR}></Stack>;
   const s = homeSummary(agentCards(state, self), store.seenDone);
   return (
@@ -637,13 +638,15 @@ const failingSchedules = (o: OrchestratorView): ScheduleView[] =>
   (o.schedules ?? []).filter((v) => v.last?.ok === false).sort((a, b) => a.last!.at - b.last!.at);
 
 // An orchestrator's warnings, one line each (what went wrong, since when) with what it offers: ■ (interrupt) and Clear. And
-// its schedules that failed last (the web's own line: their sheet says why), with Open, their sheet (ui/Schedules.tsx).
-function HeadlessWarnings({ o, clear }: { o: OrchestratorView; clear?: () => void }) {
+// its schedules that failed last (the web's own line: their sheet says why), with Open, their sheet (ui/Schedules.tsx). And
+// its reviews in crit that finished with no one to take them (ui/Review.tsx): Copy, Show (the message), Dismiss.
+function HeadlessWarnings({ o, reviews, clear }: { o: OrchestratorView; reviews: CritReview[]; clear?: () => void }) {
   const warnings = o.headless.warnings;
   const failing = failingSchedules(o);
-  if (!warnings.length && !failing.length) return null;
+  if (!warnings.length && !failing.length && !reviews.length) return null;
   return (
     <Stack id="home-warnings" className="home-warnings" gap={6}>
+      {reviews.map((r) => <UndeliveredReview key={r.id} review={r} />)}
       {failing.length > 0 && (
         <Group className="home-warning" data-kind="schedules" gap="4px 8px" fz={12} c="blocked">
           <Text inherit flex="1 1 200px" miw={0} className="wrap-anywhere">
@@ -662,6 +665,33 @@ function HeadlessWarnings({ o, clear }: { o: OrchestratorView; clear?: () => voi
           </Group>
         </Group>
       ))}
+    </Stack>
+  );
+}
+
+// A review in crit that finished with no one to take its comments (its agent gone; a PR's worker gone and its Home
+// stopped or asking): Copy (the message, to paste where it should go), Show (the message, to select where there is no
+// clipboard), Dismiss (DELETE /api/crit/<id>).
+function UndeliveredReview({ review }: { review: CritReview }) {
+  const [shown, setShown] = useState(false);
+  const text = review.undelivered ?? '';
+  const copy = (): void => {
+    if (!navigator.clipboard) { setShown(true); return; }
+    navigator.clipboard.writeText(text).then(() => showToast('Copied', 'Your review, to paste where it should go'), () => setShown(true));
+  };
+  return (
+    <Stack className="home-warning" data-kind="review" data-review={review.id} gap={4}>
+      <Group gap="4px 8px" fz={12} c="blocked">
+        <Text inherit flex="1 1 200px" miw={0} className="wrap-anywhere">
+          {`⚠ Your review ${review.url ? `of ${linkLabel(review.url) ?? review.url} ` : ''}in crit finished, but no one could take it`}
+        </Text>
+        <Group gap={6}>
+          <Button {...SMALL} data-action="review-copy" onClick={copy}>Copy</Button>
+          <Button {...SMALL} data-action="review-show" onClick={() => setShown(!shown)}>{shown ? 'Hide' : 'Show'}</Button>
+          <Button {...SMALL} data-action="review-dismiss" onClick={() => { void stopReview(review.id); }}>Dismiss</Button>
+        </Group>
+      </Group>
+      {shown && <Text component="pre" fz={12} className="m-0 max-h-48 overflow-auto whitespace-pre-wrap wrap-anywhere" data-review-text>{text}</Text>}
     </Stack>
   );
 }
@@ -1075,8 +1105,7 @@ const Subtitle = ({ className = '', c, children }: { className?: string; c?: str
   <Text span className={`topbar-subtitle ${className}`} fz={12} fw={400} ml={6} c={c ?? 'dimmed'}>{children}</Text>
 );
 
-/** A pane's ⋮'s actions; `review` only where crit can review it (ui/Review.tsx). */
-export interface AgentActions { rename: () => void; clear: () => void; stop: () => void; openInHerdr: () => void; review?: () => void }
+export interface AgentActions { rename: () => void; clear: () => void; stop: () => void; openInHerdr: () => void }
 
 /** Whether ⋮'s menu is open: the drawer's Escape closes the drawer only while it isn't (ui/AgentDrawer.tsx). */
 export let agentMenuOpen = false;
@@ -1086,8 +1115,10 @@ export let agentMenuOpen = false;
  *  dropdown's, and its focus moves in only a moment after it opens (a timer), so an Escape from ⋮ before that
  *  closed nothing, the menu staying and, with a menu open, the drawer too. `wide` (a PC) adds Open in herdr first:
  *  from a phone it would switch the PC's screen out of sight. */
-export function AgentMenu({ actions, wide = false }: { actions: AgentActions; wide?: boolean }) {
+export function AgentMenu({ actions, paneId, wide = false }: { actions: AgentActions; paneId?: string; wide?: boolean }) {
   const [opened, setOpened] = useState(false);
+  const state = useAppState();
+  const review = paneId ? runningReview(state, { paneId }) : null;
   useLayoutEffect(() => { // as it commits: no Escape meanwhile finds the menu shown and the drawer not told
     agentMenuOpen = opened;
     if (!opened) return;
@@ -1100,7 +1131,8 @@ export function AgentMenu({ actions, wide = false }: { actions: AgentActions; wi
       <Menu.Target><TopbarIcon label="Agent actions">&#8942;</TopbarIcon></Menu.Target>
       <Menu.Dropdown>
         {wide && <Menu.Item id="am-herdr" className="min-h-11" fz="md" onClick={actions.openInHerdr}>Open in herdr</Menu.Item>}
-        {actions.review && <Menu.Item id="am-review" className="min-h-11" fz="md" onClick={actions.review}>Review diff</Menu.Item>}
+        {paneId && (review || canReview(state, paneId)) && <Menu.Item id="am-review" className="min-h-11" fz="md" onClick={() => { void openReview({ paneId }); }}>{review ? 'Open review' : 'Review diff'}</Menu.Item>}
+        {review && <Menu.Item id="am-review-stop" className="min-h-11" fz="md" onClick={() => { void stopReview(review.id); }}>Stop review</Menu.Item>}
         <Menu.Item id="am-rename" className="min-h-11" fz="md" onClick={actions.rename}>Rename…</Menu.Item>
         <Menu.Item id="am-clear" className="min-h-11" fz="md" onClick={actions.clear}>Clear (fresh session)…</Menu.Item>
         <Menu.Item id="am-stop" className="min-h-11" fz="md" color="var(--color-blocked)" onClick={actions.stop}>Stop agent…</Menu.Item>

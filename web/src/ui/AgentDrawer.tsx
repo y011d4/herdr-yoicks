@@ -29,8 +29,8 @@ export interface Sheet { paneId: string; key: number; open: boolean; opener: HTM
 
 // Another layer over the drawer: a dialog of Modals.tsx (Mantine's Modal), or ⋮'s menu while open (its
 // state, not its dropdown in the DOM: that stays through its closing transition, and takes the focus only a
-// moment after it opens), or a review opened from ⋮ (ui/Review.tsx's sheet).
-const otherLayer = (): boolean => agentMenuOpen || !!document.querySelector('[data-modal-backdrop], .review-sheet');
+// moment after it opens).
+const otherLayer = (): boolean => agentMenuOpen || !!document.querySelector('[data-modal-backdrop]');
 
 // The content's one child, in place of Mantine's scroll area (100vh tall): a column the pane fills.
 const Fill = ({ children }: { children?: ReactNode }) => <div className="agent-drawer-fill">{children}</div>;
@@ -80,7 +80,7 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
           <CloseButton id="btn-drawer-close" aria-label="Close" size="xl" iconSize={18} className="shrink-0 text-(--color-text-dim) hover:text-(--color-text)" onClick={closeAgent} />
           <div className="topbar-title"><PaneTitle paneId={sheet.paneId} home={false} /></div>
           <ViewToggle paneId={sheet.paneId} />
-          <AgentMenu actions={actions(sheet.paneId)} wide={wide} />
+          <AgentMenu actions={actions(sheet.paneId)} paneId={sheet.paneId} wide={wide} />
         </div>
         <Pane paneId={sheet.paneId} home={false} />
         </Fragment>

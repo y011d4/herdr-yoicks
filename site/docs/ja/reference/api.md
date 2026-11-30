@@ -27,7 +27,7 @@
   各 Claude エージェントのモデルで、Claude Code での id です。transcript の最後の返答から取り、毎分見直すので、`/model` で切り替えると次の返答から反映されます。
   まだ返答の無いエージェントと、herdr がペインにセッションを結びつけない Codex にはありません。アプリはエージェントの種類の代わりに表示します)、`version` (このブリッジのリリース。ソースからのビルドでは `dev`。
   Settings の App version に出ます)、`configStale` (`config.json` のキーのうち、ファイルの値がブリッジの動いている値と違うもの。
-  ブリッジはファイルを起動時に読みます。毎分と、`GET /api/config` のたびに確かめます。無ければ `[]`)、`crit` ([crit](../guide/app#crit) がブリッジの `PATH` にあるか。エージェントと PR の **Review diff**) も返します。各エージェントの `completionSeq` は herdr の
+  ブリッジはファイルを起動時に読みます。毎分と、`GET /api/config` のたびに確かめます。無ければ `[]`)、`crit` ([crit](../guide/app#crit) がブリッジの `PATH` にあるか。エージェントと PR の **Review diff**)、`critReviews` (crit のレビュー。動いているもの、続いて受け取れる相手のいなかった終わったもの。`[{ id, paneId, url, home, undelivered }]`、`null` にはなりません。`paneId` はエージェントの、`url` は PR の、`home` はその Home、`undelivered` は受け取られなかったメッセージで、それ以外は `null`) も返します。各エージェントの `completionSeq` は herdr の
   `completion_seq` (その idle/done のステータスがどの完了のものか。取得するまでは `null`)、
   `stateChangeSeq` は herdr の `state_change_seq` (herdr でのステータス変化の順序で、アプリはこの順に並べます。
   取得するまでは `null`)、`herdrName` は herdr でのそのエージェントの名前 (`agent.start` で付けた名前で、
@@ -47,10 +47,15 @@
   [crit での差分レビュー](../guide/app#crit)。crit がブリッジの `PATH` にあるときだけです (無ければ 404 `crit_missing`)。
   エージェントのチェックアウトでの `crit --no-open`、または herdr で開いている PR のリポジトリのチェックアウトでの
   `crit --pr <n>` (無ければ 404 `no_checkout`) を起動します。同じものがすでに動いていれば、それを返します。crit が待ち受けを
-  始めたら `{"path": "/crit/<id>/"}` を返し、そのパス専用の Cookie を付けます。400 `not_a_repo`、403 `account_unknown` か
+  始めたら `{"id", "open"}` を返します。`open` はタブで開く `/crit/<id>/?code=<一回限り>` で、そのコードを (1 回だけ、2 分以内に)
+  そのパス専用の Cookie と引き換え、`/crit/<id>/` に移ります。400 `not_a_repo`、403 `account_unknown` か
   `account_mismatch` (別の Claude アカウントのディレクトリ)、502 `crit_failed` (crit の最後の行付き)。`/crit/<id>/…` は crit の
   画面とその API へのプロキシで、その Cookie でだけ通ります (ベアラートークンではありません)。Cookie が無いときと、
   レビューが終わった後は 404 です。crit の `/api/share*` と `/api/auth/*` は断ります (403)
+- `DELETE /api/crit/<id>` — 動いているレビューを止めます (Stop。終わっていないので何も送りません)。受け取れる相手のいなかった
+  終わったレビューなら消します (Dismiss)。どちらでもなければ 404 です。**Finish Review** では、ブリッジがコメントを
+  (`crit comments --json` で) 読み、ファイルと行を付けて、レビューを始めたエージェントに送ります (PR なら To-do の項目の
+  ワーカー、いなければ動いている Home)。GitHub には送りません
 - `POST /api/agents` `{"profile": "claude", "cwd": "/path", "name": "review", "task": "…", "workspace": "w7"}`
   — 名前付きの[起動プロファイル](./config)から新しいエージェントを起動します (呼び出し側はプロファイルの名前を渡すだけで、
   生のコマンドは渡しません。プロファイルは `config.json` のもので、`PATCH /api/config` で変えられます)。必須は `profile` だけで、`{"paneId", "name", "agent"}` を返します

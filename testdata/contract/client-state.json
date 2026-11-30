@@ -245,5 +245,6 @@
  },
  "version": "0.1.0",
  "configStale": [],
- "crit": false
+ "crit": false,
+ "critReviews": []
 }

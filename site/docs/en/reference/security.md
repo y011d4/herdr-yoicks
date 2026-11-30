@@ -22,9 +22,10 @@
   give them, in the bridge, as you: what those reach is up to them. A [crit review](../guide/app#crit) of a PR fetches
   it with your `gh`; crit's page, in your browser, loads its fonts from Google Fonts.
 - A [crit review](../guide/app#crit) is crit's own page, which has no authentication of its own: its port (loopback,
-  random) is never exposed, and the bridge serves it under `/crit/<id>/` only to the cookie the start set (the start
-  needs the token; the cookie is HttpOnly, SameSite=Strict and for that path alone), so it is reached only from the
-  app that started it. Its page shares the app's origin, where the token is kept, so a script made to run there could
+  random) is never exposed, and the bridge serves it under `/crit/<id>/` only to its cookie, which a one-time link from
+  the start trades for (the start needs the token; the link works once, within two minutes, and leaves the address as
+  it opens; the cookie is HttpOnly, SameSite=Lax and for that path alone), so it is reached only from the tab the app
+  opened for it. Its page shares the app's origin, where the token is kept, so a script made to run there could
   read the token: the bridge serves it with a Content-Security-Policy that lets only crit's own scripts run (no other
   inline script, event handler or `javascript:` URL), so what it shows of a repository or a PR can't run code; and a
   repository's file it serves is never a script there, and opened as a page is sandboxed. A flaw in crit's own scripts

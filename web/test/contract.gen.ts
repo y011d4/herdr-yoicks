@@ -251,7 +251,8 @@ export const state: AppState = {
  },
  "version": "0.1.0",
  "configStale": [],
- "crit": false
+ "crit": false,
+ "critReviews": []
 };
 
 export const messages: WsMessage[] = [
@@ -504,7 +505,8 @@ export const messages: WsMessage[] = [
    },
    "version": "0.1.0",
    "configStale": [],
-   "crit": false
+   "crit": false,
+   "critReviews": []
   }
  },
  {
@@ -877,7 +879,23 @@ export const messages: WsMessage[] = [
     "pr_watch",
     "orchestrators"
    ],
-   "crit": false
+   "crit": false,
+   "critReviews": [
+    {
+     "id": "0a1b2c3d4e5f6071",
+     "paneId": null,
+     "url": "https://github.com/o/r/pull/108",
+     "home": "pilot",
+     "undelivered": null
+    },
+    {
+     "id": "8192a3b4c5d6e7f8",
+     "paneId": "p3",
+     "url": null,
+     "home": "personal",
+     "undelivered": "My review of the changes in /home/u/repo-wt-feat in crit (yoicks sent it at Finish Review): 1 comment.\n- a.go:4: why?"
+    }
+   ]
   }
  },
  {

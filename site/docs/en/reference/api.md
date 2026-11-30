@@ -27,7 +27,7 @@
   transcript's last reply, looked at again each minute, so a `/model` switch shows from its next reply on; none for an agent with
   no reply yet, nor for Codex, whose panes herdr ties to no session; the app shows it in place of the agent's kind), and `version`, this bridge's release (`dev` for
   a source build; Settings → App version shows it), and `configStale`, the `config.json` keys whose value in the file isn't the one
-  the bridge runs on (it reads the file at its start; looked at each minute and on each `GET /api/config`; `[]` for none), and `crit`, whether [crit](../guide/app#crit) is on the bridge's `PATH` (agents' and PRs' **Review diff**). Each agent's `completionSeq` is herdr's
+  the bridge runs on (it reads the file at its start; looked at each minute and on each `GET /api/config`; `[]` for none), and `crit`, whether [crit](../guide/app#crit) is on the bridge's `PATH` (agents' and PRs' **Review diff**), and `critReviews`, the reviews in crit: those running, then those finished that no one could take (`[{ id, paneId, url, home, undelivered }]`, never `null`: `paneId` an agent's, `url` a PR's, `home` its Home, `undelivered` the message no one took, else `null`). Each agent's `completionSeq` is herdr's
   `completion_seq` (which completion its idle/done status is; `null` until fetched), and its
   `stateChangeSeq` is herdr's `state_change_seq` (herdr's order of status changes, which the app
   lists by; `null` until fetched), and its `herdrName` herdr's name for it (`agent.start`'s, as
@@ -46,11 +46,16 @@
 - `POST /api/crit` `{"paneId": "…"}` or `{"home": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` — a
   [diff review in crit](../guide/app#crit), when it is on the bridge's `PATH` (else 404 `crit_missing`): `crit --no-open`
   in the agent's checkout, or `crit --pr <n>` in a checkout of the PR's repository open in herdr (404 `no_checkout`
-  without one), or the review already running for the same. Answers `{"path": "/crit/<id>/"}` once crit listens, with
-  a cookie for that path alone. 400 `not_a_repo`; 403 `account_unknown` or `account_mismatch` (a directory of another
+  without one), or the review already running for the same. Answers `{"id", "open"}` once crit listens: `open` is
+  `/crit/<id>/?code=<one-time>`, for a tab, which trades the code (once, within two minutes) for a cookie for that path
+  alone and is sent on to `/crit/<id>/`. 400 `not_a_repo`; 403 `account_unknown` or `account_mismatch` (a directory of another
   Claude account); 502 `crit_failed`, with crit's last line. `/crit/<id>/…` is crit's page and its API, proxied: for that
   cookie only (not the bearer token), 404 without it or once the review has ended; crit's `/api/share*` and `/api/auth/*`
   are refused (403)
+- `DELETE /api/crit/<id>` — Stop a review running (nothing is sent: it wasn't finished), or Dismiss one finished that no
+  one could take; 404 for neither. At **Finish Review** the bridge reads the comments (`crit comments --json`) and sends
+  them, with their files and lines, to the agent the review was started on (a PR's: the worker its to-do item names,
+  else its Home while it runs); never to GitHub
 - `POST /api/agents` `{"profile": "claude", "cwd": "/path", "name": "review", "task": "…", "workspace": "w7"}`
   — start a new agent from a named [launch profile](./config) (a caller names a profile, never a raw command; the
   profiles are `config.json`'s, which `PATCH /api/config` can change). Only `profile` is required; returns `{"paneId", "name", "agent"}`
