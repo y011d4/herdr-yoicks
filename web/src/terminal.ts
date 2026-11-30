@@ -27,7 +27,7 @@ export interface Terminal {
   echo(): void;
   /** the bridge's app-scroll decision (pane_output / a visible read carry it) */
   setAppScroll(on: boolean): void;
-  /** held (a Home's under a drawer): no reads, and none in flight applies; released by `false` */
+  /** held (a Desk's under a drawer): no reads, and none in flight applies; released by `false` */
   setHeld(on: boolean): void;
   destroy(): void;
 }

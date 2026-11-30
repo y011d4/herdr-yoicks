@@ -33,12 +33,12 @@ type ConfigView struct {
 	PublicURL      string          `json:"publicUrl"` // "" = none
 	NotifyURL      *ConfigURL      `json:"notifyUrl"` // null = none
 	Canary         bool            `json:"canary"`
-	Orchestrators  []ConfigHome    `json:"orchestrators"`
+	Orchestrators  []ConfigDesk    `json:"orchestrators"`
 	LaunchProfiles []ConfigProfile `json:"launchProfiles"`
 	// the PC's time zone, as a schedule without tz runs on (an IANA name when the PC says it)
 	Timezone string `json:"timezone"`
 	// the bridge's home dir: the app shows a path under it from ~ (the repository picker)
-	Home string `json:"home"`
+	HomeDir string `json:"home"`
 }
 
 type ConfigListen struct {
@@ -54,8 +54,8 @@ type ConfigURL struct {
 	Origin string `json:"origin"` // scheme://host[:port]; "" when it doesn't parse
 }
 
-// ConfigHome is an entry of orchestrators as the bridge reads it.
-type ConfigHome struct {
+// ConfigDesk is an entry of orchestrators as the bridge reads it.
+type ConfigDesk struct {
 	Name  string `json:"name"`
 	Label string `json:"label"`
 	// its env's two paths ("" = unset: the default account, no Codex home), ~ for the home
@@ -98,7 +98,7 @@ func restartKeys(running, disk Config) []string {
 	add(running.Port != disk.Port, "port")
 	add(str(running.NotifyURL) != str(disk.NotifyURL), "notify_url")
 	add(!slices.EqualFunc(running.Orchestrators, disk.Orchestrators, func(a, b OrchestratorDef) bool {
-		// a label that is only the name: the default Home with no entry has none, its entry (one a schedule's save makes) the name
+		// a label that is only the name: the default Desk with no entry has none, its entry (one a schedule's save makes) the name
 		return a.Name == b.Name && firstNonEmpty(a.Label, a.Name) == firstNonEmpty(b.Label, b.Name) && maps.Equal(a.Env, b.Env) && a.Problem == b.Problem
 	}), "orchestrators")
 	add(!maps.EqualFunc(running.LaunchProfiles, disk.LaunchProfiles, func(a, b LaunchProfile) bool { return slices.Equal(a.Argv, b.Argv) }), "launch_profiles")
@@ -117,7 +117,7 @@ func diskConfig(path, data string) (file map[string]any, rev, problem string, re
 	file, rev, problem, readable = diskJSON(path, "config.json", "the bridge would start on its defaults")
 	desks := readDesks(data, deskOrder(file))
 	if _, there := file["orchestrators"]; there { // an older bridge's, or written by hand: the start moves it into the Desks
-		problem = firstNonEmpty(problem, `config.json has "orchestrators", which the bridge moves into its Homes' directories (desks/) when it starts: restart it`)
+		problem = firstNonEmpty(problem, `config.json has "orchestrators", which the bridge moves into its Desks' directories (desks/) when it starts: restart it`)
 	}
 	for _, d := range desks {
 		problem = firstNonEmpty(problem, d.problem)
@@ -194,7 +194,7 @@ func (s *server) configView() ConfigView {
 	v := ConfigView{Rev: rev, Problem: problem, RestartNeeded: s.stale(file, readable),
 		Listen:        ConfigListen{Host: s.cfg.Host, Port: s.cfg.Port, HostFrom: "default", PortFrom: "default"},
 		Canary:        file["canary"] != false,
-		Orchestrators: []ConfigHome{}, LaunchProfiles: []ConfigProfile{}, Timezone: localZoneName(), Home: home}
+		Orchestrators: []ConfigDesk{}, LaunchProfiles: []ConfigProfile{}, Timezone: localZoneName(), HomeDir: home}
 	schedules := fileSchedules(file)
 	if _, ok := file["host"].(string); ok {
 		v.Listen.HostFrom = "config"
@@ -218,7 +218,7 @@ func (s *server) configView() ConfigView {
 		}
 	}
 	for _, d := range disk.Orchestrators {
-		h := ConfigHome{Name: d.Name, Label: d.Label, ClaudeConfigDir: abbrevHome(d.Env["CLAUDE_CONFIG_DIR"], home),
+		h := ConfigDesk{Name: d.Name, Label: d.Label, ClaudeConfigDir: abbrevHome(d.Env["CLAUDE_CONFIG_DIR"], home),
 			CodexHome: abbrevHome(d.Env["CODEX_HOME"], home), OtherEnv: []string{}, Schedules: schedules[d.Name], Repos: d.Repos}
 		if h.Schedules == nil {
 			h.Schedules = []ConfigSchedule{}

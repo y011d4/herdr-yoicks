@@ -11,7 +11,7 @@ import (
 	"time"
 )
 
-// The layout of a bridge from before the Home dirs: work with all of its files, side with its to-dos only, and a Home
+// The layout of a bridge from before the Desk dirs: work with all of its files, side with its to-dos only, and a Desk
 // config.json no longer has (gone), whose files stay.
 func legacyLayout(t *testing.T) (data, state string) {
 	t.Helper()
@@ -101,7 +101,7 @@ func TestMoveLegacyFiles(t *testing.T) {
 	if st, err := os.Stat(filepath.Join(backup, "state", "headless", "work.json")); err != nil || st.Mode().Perm() != 0o600 {
 		t.Errorf("a copy's mode: %v %v", st, err)
 	}
-	// what no Home has stays, named
+	// what no Desk has stays, named
 	for _, p := range []string{filepath.Join(data, "orchestrators", "gone", "local.md"), filepath.Join(state, "headless", "gone.json")} {
 		if _, err := os.Stat(p); err != nil {
 			t.Errorf("%s: %v", p, err)
@@ -314,7 +314,7 @@ func TestPrepareDesksNeverWithoutTheEnv(t *testing.T) {
 	}
 }
 
-// With no Home anywhere, the bridge's default is a Desk (its files from before the Desks moved in); a start cut short
+// With no Desk anywhere, the bridge's default is a Desk (its files from before the Desks moved in); a start cut short
 // right after config.json was written leaves env.json beside it, which the next one sets aside.
 func TestPrepareDesksDefaultAndALeftEnvFile(t *testing.T) {
 	root := t.TempDir()
@@ -343,7 +343,7 @@ func TestPrepareDesksDefaultAndALeftEnvFile(t *testing.T) {
 	}
 }
 
-// A config.json that is a symlink is never replaced, so Homes it still has can't be moved out of it: the start stops,
+// A config.json that is a symlink is never replaced, so Desks it still has can't be moved out of it: the start stops,
 // saying so, with nothing made (no default Desk in their place).
 func TestPrepareDesksSymlinkedConfig(t *testing.T) {
 	root := t.TempDir()
@@ -358,7 +358,7 @@ func TestPrepareDesksSymlinkedConfig(t *testing.T) {
 	if _, err := os.Lstat(filepath.Join(data, "desks")); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("desks made: %v", err)
 	}
-	// one with no Homes left in it is read as it is
+	// one with no Desks left in it is read as it is
 	os.WriteFile(target, []byte(`{"port": 8399}`), 0o600)
 	if err := prepareDesks(config, data, filepath.Join(root, "state"), time.Now()); err != nil {
 		t.Error(err)

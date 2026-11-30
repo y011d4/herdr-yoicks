@@ -1,6 +1,6 @@
 package bridge
 
-// An orchestrator's rules, for its Home's Rules sheet: its own (local.md, the user's file, which
+// An orchestrator's rules, for its Desk's Rules sheet: its own (local.md, the user's file, which
 // the sheet edits) and the bundled ones (read only). The file is named by its orchestrator, one of
 // the configured ones: no request ever carries a path.
 
@@ -129,6 +129,6 @@ func (s *server) rulesRouteHandler(w http.ResponseWriter, r *http.Request, def O
 	if h := s.headless[def.Name]; h != nil {
 		h.noteRules()
 	}
-	s.broadcastState() // its Home shows the rules its child hasn't read yet
+	s.broadcastState() // its Desk shows the rules its child hasn't read yet
 	jsonOK(w, okWith(rulesSaved{Rev: textRev([]byte(text))}))
 }

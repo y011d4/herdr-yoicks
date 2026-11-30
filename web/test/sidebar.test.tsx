@@ -1,16 +1,16 @@
 // @vitest-environment happy-dom
-// ui/Sidebar.tsx, the PC's rail of Homes: at its top the app's name, the dot it is given and ⚙; a row per Home in config
+// ui/Sidebar.tsx, the PC's rail of Desks: at its top the app's name, the dot it is given and ⚙; a row per Desk in config
 // order (its dot, its name, what waits there as a count, under them its agents' counts), the one on show marked; Other's
 // agents, as rows; holding still while a finger is down. The recorded
 // State: personal (p4, running; its account p1 p3 p4) and work (stopped, its account unknown: every agent); agents p1
-// (working) p7 (unknown) p6 (blocked, its account no Home's) p3 (done).
+// (working) p7 (unknown) p6 (blocked, its account no Desk's) p3 (done).
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
 import { setAppState, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import type { AppState, TodoItem } from '../src/types.ts';
-import { settingsHome } from '../src/nav.ts';
+import { settingsDesk } from '../src/nav.ts';
 import { Sidebar } from '../src/ui/Sidebar.tsx';
 import { state as recorded } from './contract.gen.ts';
 import { fakeMedia, fire, render } from './render.ts';
@@ -28,13 +28,13 @@ async function show(hash: string, state: AppState | null): Promise<HTMLElement> 
   unmount = r.unmount;
   return r.container;
 }
-/** each Home's row: its name, its dot's status, its count, its agents' counts (working, done, idle; a zero dimmed: 0-) */
-const rows = (c: HTMLElement): Array<[string, string, string, string]> => [...c.querySelectorAll<HTMLAnchorElement>('a.sidebar-home')]
-  .map((a) => [a.dataset.home!, a.querySelector<HTMLElement>('.status-dot')!.dataset.status!, a.querySelector('.home-needs')?.textContent ?? '',
+/** each Desk's row: its name, its dot's status, its count, its agents' counts (working, done, idle; a zero dimmed: 0-) */
+const rows = (c: HTMLElement): Array<[string, string, string, string]> => [...c.querySelectorAll<HTMLAnchorElement>('a.sidebar-desk')]
+  .map((a) => [a.dataset.desk!, a.querySelector<HTMLElement>('.status-dot')!.dataset.status!, a.querySelector('.desk-needs')?.textContent ?? '',
     [...a.querySelectorAll<HTMLElement>('.status-counts [data-count]')]
       .map((e) => e.textContent!.trim().split(' ')[0] + (e.classList.contains('opacity-40') ? '-' : '')).join(' ')]);
 const marked = (c: HTMLElement): string[] => [...c.querySelectorAll<HTMLElement>('[aria-current="page"]')]
-  .map((e) => e.dataset.home ?? e.getAttribute('href')!);
+  .map((e) => e.dataset.desk ?? e.getAttribute('href')!);
 
 beforeEach(() => {
   store.seenDone = {};
@@ -57,77 +57,77 @@ describe('Sidebar', () => {
     assert.equal(location.hash, '#/settings');
   });
 
-  it('has a row per Home in config order: its dot, its name, what waits there, and under them its agents as counts', async () => {
+  it('has a row per Desk in config order: its dot, its name, what waits there, and under them its agents as counts', async () => {
     const s = fresh();
     s.orchestrators[0].todos = [item('t1', 'Merge the PR')];
     s.orchestrators[1].agents = ['p6', 'p7'];
     const c = await show('#/settings', s);
     // personal: p1 working, p3 done, p4 idle, t1 due; work's account: p6 blocked (its count), p7 unknown (idle)
     assert.deepEqual(rows(c), [['personal', 'idle', '1', '1 1 1'], ['work', 'stopped', '1', '0- 0- 1']]);
-    const personal = c.querySelector<HTMLAnchorElement>('a[data-home="personal"]')!;
-    assert.equal(personal.getAttribute('href'), '#/home/personal');
+    const personal = c.querySelector<HTMLAnchorElement>('a[data-desk="personal"]')!;
+    assert.equal(personal.getAttribute('href'), '#/desk/personal');
     assert.equal(personal.querySelector('.mantine-NavLink-label')!.textContent, 'Personal');
-    const work = c.querySelector<HTMLAnchorElement>('a[data-home="work"]')!;
+    const work = c.querySelector<HTMLAnchorElement>('a[data-desk="work"]')!;
     assert.equal(work.querySelector('.mantine-NavLink-label')!.textContent, 'work', 'no label: its name');
     assert.match(work.style.color, /dimmed/, 'not running');
-    assert.ok(!c.querySelector('.home-todo') && [...c.querySelectorAll('.agent-row')].every((e) => e.closest('section.sidebar-other')),
-      "neither what waits there nor its agents: those are its Home's");
+    assert.ok(!c.querySelector('.desk-todo') && [...c.querySelectorAll('.agent-row')].every((e) => e.closest('section.sidebar-other')),
+      "neither what waits there nor its agents: those are its Desk's");
   });
 
-  it('after the last Home, + Add a Home opens Settings on the form for one more; no Home is marked by it', async () => {
-    const c = await show('#/home/personal', fresh());
-    const add = c.querySelector<HTMLElement>('#btn-home-add')!;
-    assert.ok(add.textContent === '+Add a Home' && add.previousElementSibling === [...c.querySelectorAll('a.sidebar-home')].at(-1));
-    assert.equal(add.closest('a'), null, 'a button, no link: it opens no Home');
+  it('after the last Desk, + Add a Desk opens Settings on the form for one more; no Desk is marked by it', async () => {
+    const c = await show('#/desk/personal', fresh());
+    const add = c.querySelector<HTMLElement>('#btn-desk-add')!;
+    assert.ok(add.textContent === '+Add a Desk' && add.previousElementSibling === [...c.querySelectorAll('a.sidebar-desk')].at(-1));
+    assert.equal(add.closest('a'), null, 'a button, no link: it opens no Desk');
     // happy-dom tells a hash's change from a timer, which may come before or after act's own task: wait for it, once
     // the hash has changed (so it is on its way)
     const routed = new Promise((r) => addEventListener('hashchange', r, { once: true }));
     await fire(() => add.click());
     assert.equal(location.hash, '#/settings');
     await act(async () => { await routed; });
-    assert.equal(settingsHome(), '+');
-    assert.deepEqual(marked(c), [], 'Settings is no Home: none marked, nor the + itself');
+    assert.equal(settingsDesk(), '+');
+    assert.deepEqual(marked(c), [], 'Settings is no Desk: none marked, nor the + itself');
     await unmount!();
     unmount = null;
-    assert.equal((await show('#/home/personal', null)).querySelector('#btn-home-add'), null, 'not before the State');
+    assert.equal((await show('#/desk/personal', null)).querySelector('#btn-desk-add'), null, 'not before the State');
   });
 
-  it('has zeros under a Home without agents, as tall as the others, and no count on it while nothing waits there', async () => {
+  it('has zeros under a Desk without agents, as tall as the others, and no count on it while nothing waits there', async () => {
     const s = fresh();
     s.orchestrators[1].agents = []; // work: none
     const c = await show('#/settings', s);
     assert.deepEqual(rows(c), [['personal', 'idle', '', '1 1 1'], ['work', 'stopped', '', '0- 0- 0-']]);
   });
 
-  it('marks the Home on show, and nothing on another screen', async () => {
-    const c = await show('#/home/personal', fresh());
+  it('marks the Desk on show, and nothing on another screen', async () => {
+    const c = await show('#/desk/personal', fresh());
     assert.deepEqual(marked(c), ['personal']);
-    assert.ok(!c.querySelector('a[href="#/agents"]'), 'no way to an agents list: each Home lists its own');
+    assert.ok(!c.querySelector('a[href="#/agents"]'), 'no way to an agents list: each Desk lists its own');
     location.hash = '#/settings';
     await settle();
     assert.deepEqual(marked(c), []);
-    location.hash = '#/home/work';
+    location.hash = '#/desk/work';
     await settle();
     assert.deepEqual(marked(c), ['work']);
   });
 
-  it("lists under Other the agents no Home's account lists, of every status, blocked first, as rows; none without them", async () => {
+  it("lists under Other the agents no Desk's account lists, of every status, blocked first, as rows; none without them", async () => {
     const ids = (c: HTMLElement): string[] => [...c.querySelectorAll<HTMLElement>('section.sidebar-other .agent-row')].map((e) => e.dataset.paneId!);
-    const c = await show('#/home/personal', fresh());
+    const c = await show('#/desk/personal', fresh());
     const other = c.querySelector<HTMLElement>('section.sidebar-other')!;
     assert.equal(other.querySelector('.sidebar-heading')!.textContent, 'Other');
     assert.deepEqual(ids(c), ['p6', 'p7'], 'p6 blocked, then p7 (unknown)');
     await fire(() => other.querySelector<HTMLElement>('.agent-row[data-pane-id="p6"]')!.click());
     assert.deepEqual([...other.querySelectorAll<HTMLElement>('[data-agent-more="p6"] [role="menuitem"]')].map((e) => e.dataset.action), ['herdr', 'show', 'stop'],
-      "a click on a row opens its menu, a PC's: Open in herdr first; no Ask (no Home's orchestrator has it)");
+      "a click on a row opens its menu, a PC's: Open in herdr first; no Ask (no Desk's orchestrator has it)");
     await unmount!();
     const s = fresh();
     s.workspaces[1].tabs[0].panes[1].agent!.status = 'idle'; // p6: not blocked, still Other, after p7 (the newer change)
-    assert.deepEqual(ids(await show('#/home/personal', s)), ['p7', 'p6']);
+    assert.deepEqual(ids(await show('#/desk/personal', s)), ['p7', 'p6']);
     await unmount!();
     const t = fresh();
-    t.orchestrators[0].agents!.push('p6', 'p7'); // personal's account: every agent is a Home's
-    assert.ok(!(await show('#/home/personal', t)).querySelector('section.sidebar-other'));
+    t.orchestrators[0].agents!.push('p6', 'p7'); // personal's account: every agent is a Desk's
+    assert.ok(!(await show('#/desk/personal', t)).querySelector('section.sidebar-other'));
   });
 
   it('holds still while a finger is down; the latest State shows after the last one lifts, in the same #sidebar', async () => {
@@ -135,7 +135,7 @@ describe('Sidebar', () => {
     const aside = c.querySelector('#sidebar')!;
     const touch = (type: string, fingers = 0) =>
       fire(() => aside.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: Array.from({ length: fingers }, () => ({ clientX: 0 }) as Touch) })));
-    const label = (): string => c.querySelector('a[data-home="personal"] .mantine-NavLink-label')!.textContent!;
+    const label = (): string => c.querySelector('a[data-desk="personal"] .mantine-NavLink-label')!.textContent!;
     const renamed = (l: string): AppState => { const s = fresh(); s.orchestrators[0].label = l; return s; };
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
     await touch('touchstart', 1);

@@ -1,23 +1,23 @@
-/** ui/Settings.tsx — #/settings (in ui/SettingsSheet.tsx), in two parts. Homes: a Home's rules and schedules (their
- *  sheets) and its entry of config.json (ui/HomeSettings.tsx), on the Home on screen, another picked beside it. General:
+/** ui/Settings.tsx — #/settings (in ui/SettingsSheet.tsx), in two parts. Desks: a Desk's rules and schedules (their
+ *  sheets) and its entry of config.json (ui/DeskSettings.tsx), on the Desk on screen, another picked beside it. General:
  *  this device's notifications, the connection (the bridge, herdr and the last Claude Code check), the bridge's own
- *  configuration (config.json's keys that are no Home's, for every device: read from the bridge when it shows, with what
+ *  configuration (config.json's keys that are no Desk's, for every device: read from the bridge when it shows, with what
  *  it masks), sign-out and the app's version and build. Over both, the keys config.json has that the bridge hasn't
- *  taken up yet, and its restart. A Home's ⋮ keeps what is done to its conversation (Compact, Clear, Stop). */
+ *  taken up yet, and its restart. A Desk's ⋮ keeps what is done to its conversation (Compact, Clear, Stop). */
 import { ActionIcon, Button, Group, Image, NavLink, Paper, SegmentedControl, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { clearToken } from '../api.ts';
 import { orchestratorStatus } from '../dashboard-group.ts';
-import { settingsFieldAsked, settingsHome, settingsOpened, type SettingsField } from '../nav.ts';
+import { settingsFieldAsked, settingsDesk, settingsOpened, type SettingsField } from '../nav.ts';
 import { showToast, STORAGE_NOTIF } from '../notify.ts';
-import { defaultHome } from '../routes.ts';
-import { findPane, lastHome, setAppState, store, subscribe } from '../store.ts';
+import { defaultDesk } from '../routes.ts';
+import { findPane, lastDesk, setAppState, store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import type { AppState, ClaudeCheck, ConfigEdit, ConfigResponse, OrchestratorView } from '../types.ts';
 import { wsSignOut } from '../ws.ts';
 import { ConfigStale, useConfig, type SaveResult } from './Config.tsx';
 import { orchestratorLabel, relativeTime } from './Dashboard.tsx';
-import { HomeSettings, NEW_HOME } from './HomeSettings.tsx';
+import { DeskSettings, NEW_DESK } from './DeskSettings.tsx';
 import { confirmModal } from './Modals.tsx';
 import { openRules } from './Rules.tsx';
 import { openSchedules } from './Schedules.tsx';
@@ -86,10 +86,10 @@ type Profile = ConfigResponse['launchProfiles'][number];
 const BUILTIN_PROFILES = ['claude', 'codex', 'opencode']; // agent_lifecycle.go's defaultLaunchProfiles: always there
 const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/; // a new one's: a word for --profile (the file may have others)
 
-/** config.json's launch_profiles, over the built-in three: what a Home's agent_start, `yoicks agent start --profile` and
+/** config.json's launch_profiles, over the built-in three: what a Desk's agent_start, `yoicks agent start --profile` and
  *  Clear start a worker with. No program is refused: the token already reaches a shell. A profile's command is changed
  *  in a field under its row, one argument per line (no quoting to get wrong), the program first; one the file adds can
- *  be taken out, a built-in one it sets put back; Add a profile names one more (its name then stays, as a Home's). Each
+ *  be taken out, a built-in one it sets put back; Add a profile names one more (its name then stays, as a Desk's). Each
  *  save goes over the file as it was when its editor opened, so a change made meanwhile elsewhere is a conflict, not a
  *  loss: the editor stays, with what was typed, over the file as read again. A command is saved exactly as typed (no
  *  trimming): an empty line, which would be an empty argument, is refused rather than dropped. The bridge takes them up
@@ -186,7 +186,7 @@ function LaunchProfiles({ profiles, rev, locked, onSave }:
 
 /** The bridge's own keys of config.json (useConfig), and their form: the periodic check, saved at once over the file
  *  as read, the public URL and the launch profiles. ntfy and what the bridge listens on are read only:
- *  ntfy's address is a secret, and a changed host or port would leave the phone outside. The Homes are Settings' other
+ *  ntfy's address is a secret, and a changed host or port would leave the phone outside. The Desks are Settings' other
  *  part. */
 function Config({ state }: { state: AppState | null }) {
   const { config, error, busy, save } = useConfig(state);
@@ -201,7 +201,7 @@ function Config({ state }: { state: AppState | null }) {
   return (
     <>
       <Section title="Bridge">
-        <Row label="Periodic Claude Code check" hint="The hourly timer's check of Claude Code for the Homes">
+        <Row label="Periodic Claude Code check" hint="The hourly timer's check of Claude Code for the Desks">
           <Switch id="config-canary" className="toggle" size="lg" withThumbIndicator={false} aria-label="Periodic Claude Code check" checked={config.canary} disabled={!editable || busy}
             onChange={(e) => { void toggle({ canary: e.currentTarget.checked }); }} />
         </Row>
@@ -218,7 +218,7 @@ function Config({ state }: { state: AppState | null }) {
   );
 }
 
-/** Settings' General: what is no Home's. */
+/** Settings' General: what is no Desk's. */
 function General({ onSignedOut }: { onSignedOut: () => void }) {
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const [notif, setNotif] = useState(() => localStorage.getItem(STORAGE_NOTIF) === 'true');
@@ -313,39 +313,39 @@ export function Row({ label, hint, value, valueId, children }: { label?: string;
   );
 }
 
-type Part = 'homes' | 'general';
-const PARTS = [{ value: 'homes', label: <span data-part="homes">Homes</span> }, { value: 'general', label: <span data-part="general">General</span> }];
+type Part = 'desks' | 'general';
+const PARTS = [{ value: 'desks', label: <span data-part="desks">Desks</span> }, { value: 'general', label: <span data-part="general">General</span> }];
 
-/** Settings, in two parts: Homes (a Home's rules, schedules and entry of config.json: HomePart) and General (this device,
- *  the connection, the bridge's own keys, sign-out, the version). It opens on the Home on screen, or the one
- *  openSettings named ('+': the form for one more Home); another is picked with chips on a phone, a list at the left on a
+/** Settings, in two parts: Desks (a Desk's rules, schedules and entry of config.json: DeskPart) and General (this device,
+ *  the connection, the bridge's own keys, sign-out, the version). It opens on the Desk on screen, or the one
+ *  openSettings named ('+': the form for one more Desk); another is picked with chips on a phone, a list at the left on a
  *  PC. What config.json has that the bridge hasn't taken up (and its restart) is over both. */
 export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const wide = useWide();
-  const [part, setPart] = useState<Part>('homes');
-  // the Home on show, and how many picks led to it: a pick shows that Home afresh, one just added from its form goes on there
-  const [{ home, picked }, setShown] = useState(() => ({ home: settingsHome() ?? defaultHome(state, lastHome())?.name ?? NEW_HOME, picked: 0 }));
-  // the field openSettings asked for: the first form of the Home it opened on takes it (HomeSettings), once; a pick of a
-  // Home or of General drops it, so it never shows later unasked
+  const [part, setPart] = useState<Part>('desks');
+  // the Desk on show, and how many picks led to it: a pick shows that Desk afresh, one just added from its form goes on there
+  const [{ desk, picked }, setShown] = useState(() => ({ desk: settingsDesk() ?? defaultDesk(state, lastDesk())?.name ?? NEW_DESK, picked: 0 }));
+  // the field openSettings asked for: the first form of the Desk it opened on takes it (DeskSettings), once; a pick of a
+  // Desk or of General drops it, so it never shows later unasked
   const asked = useRef(settingsFieldAsked());
   const takeField = (): SettingsField | null => { const f = asked.current; asked.current = null; return f; };
-  const showPart = (p: Part): void => { if (p !== 'homes') asked.current = null; setPart(p); };
+  const showPart = (p: Part): void => { if (p !== 'desks') asked.current = null; setPart(p); };
   useEffect(settingsOpened, []); // read once, as it opened: not in the initializer, which StrictMode calls twice
-  const homes: Pick<OrchestratorView, 'name'>[] = state?.orchestrators ?? [];
-  // a Home just added here is in config.json, not in the State until the bridge restarts: it is picked all the same
-  const picks = home === NEW_HOME || homes.some((o) => o.name === home) ? homes : [...homes, { name: home }];
-  const pick = (name: string): void => { asked.current = null; setPart('homes'); setShown({ home: name, picked: picked + 1 }); };
+  const desks: Pick<OrchestratorView, 'name'>[] = state?.orchestrators ?? [];
+  // a Desk just added here is in config.json, not in the State until the bridge restarts: it is picked all the same
+  const picks = desk === NEW_DESK || desks.some((o) => o.name === desk) ? desks : [...desks, { name: desk }];
+  const pick = (name: string): void => { asked.current = null; setPart('desks'); setShown({ desk: name, picked: picked + 1 }); };
   const body = part === 'general' ? <General onSignedOut={onSignedOut} />
-    : <HomePart key={picked} name={home} takeField={takeField} onAdded={(name) => setShown({ home: name, picked })} />;
+    : <DeskPart key={picked} name={desk} takeField={takeField} onAdded={(name) => setShown({ desk: name, picked })} />;
   if (wide) {
     return (
       <div id="screen-settings" className="flex h-full min-h-0">
         <nav className="w-[232px] shrink-0 overflow-y-auto border-r border-(--color-border) bg-(--color-surface) p-2" aria-label="Settings">
-          <Text px={12} pt={8} pb={4} fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.06em">Homes</Text>
-          {picks.map((p) => <HomePick key={p.name} name={p.name} on={part === 'homes' && home === p.name} pick={pick} />)}
-          <NavLink component="button" className="rounded-lg" c="dimmed" fz={13} label="Add a Home" leftSection={<span className="inline-block w-2 text-center">+</span>}
-            active={part === 'homes' && home === NEW_HOME} onClick={() => pick(NEW_HOME)} data-settings-home={NEW_HOME} />
+          <Text px={12} pt={8} pb={4} fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.06em">Desks</Text>
+          {picks.map((p) => <DeskPick key={p.name} name={p.name} on={part === 'desks' && desk === p.name} pick={pick} />)}
+          <NavLink component="button" className="rounded-lg" c="dimmed" fz={13} label="Add a Desk" leftSection={<span className="inline-block w-2 text-center">+</span>}
+            active={part === 'desks' && desk === NEW_DESK} onClick={() => pick(NEW_DESK)} data-settings-desk={NEW_DESK} />
           <div className="mx-3 my-2 border-t border-(--color-border)" />
           <NavLink component="button" className="rounded-lg" fw={600} label={<span data-part="general">General</span>} description="This device, the bridge, launch profiles"
             leftSection={<span className="inline-block w-2 text-center text-(--color-text-dim)">&#9881;</span>} active={part === 'general'} onClick={() => showPart('general')} />
@@ -361,11 +361,11 @@ export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
     <div id="screen-settings" className="flex-1 overflow-y-auto px-4 pt-4 pb-[calc(var(--safe-bottom)+16px)]">
       <ConfigStale state={state} />
       <SegmentedControl id="settings-parts" fullWidth radius="md" mb={14} value={part} onChange={(v) => showPart(v as Part)} data={PARTS} />
-      {part === 'homes' && (
+      {part === 'desks' && (
         <Group gap={6} wrap="nowrap" mb={14} className="overflow-x-auto [scrollbar-width:none]">
-          {picks.map((p) => <HomePick key={p.name} name={p.name} on={home === p.name} pick={pick} />)}
-          <ActionIcon className={`shrink-0 ${home === NEW_HOME ? 'border-(--color-accent) text-(--color-text)' : 'bg-transparent text-(--color-text-dim)'}`} variant="default"
-            radius="xl" size={26} fz={16} aria-label="Add a Home" aria-current={home === NEW_HOME || undefined} onClick={() => pick(NEW_HOME)} data-settings-home={NEW_HOME}>+</ActionIcon>
+          {picks.map((p) => <DeskPick key={p.name} name={p.name} on={desk === p.name} pick={pick} />)}
+          <ActionIcon className={`shrink-0 ${desk === NEW_DESK ? 'border-(--color-accent) text-(--color-text)' : 'bg-transparent text-(--color-text-dim)'}`} variant="default"
+            radius="xl" size={26} fz={16} aria-label="Add a Desk" aria-current={desk === NEW_DESK || undefined} onClick={() => pick(NEW_DESK)} data-settings-desk={NEW_DESK}>+</ActionIcon>
         </Group>
       )}
       {body}
@@ -373,27 +373,27 @@ export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
   );
 }
 
-/** A Home to pick in Settings: a chip as the switcher's on a phone, a row of the list on a PC; its status as the rail has it
- *  (none for a Home the bridge hasn't taken up yet). */
-function HomePick({ name, on, pick }: { name: string; on: boolean; pick: (name: string) => void }) {
+/** A Desk to pick in Settings: a chip as the switcher's on a phone, a row of the list on a PC; its status as the rail has it
+ *  (none for a Desk the bridge hasn't taken up yet). */
+function DeskPick({ name, on, pick }: { name: string; on: boolean; pick: (name: string) => void }) {
   const o = useSyncExternalStore(subscribe, () => store.appState)?.orchestrators?.find((x) => x.name === name);
   const dot = o && <StatusDot status={orchestratorStatus(o, o.paneId ? findPane(o.paneId)?.pane : undefined, store.seenDone)} />;
   const label = o ? orchestratorLabel(o) : name;
   if (useWide()) {
     return <NavLink component="button" className="rounded-lg" fw={600} c={o?.paneId ? undefined : 'dimmed'} label={label} leftSection={dot}
-      description={!o ? 'after the bridge restarts' : o.paneId ? 'running' : 'stopped'} active={on} onClick={() => pick(name)} data-settings-home={name} />;
+      description={!o ? 'after the bridge restarts' : o.paneId ? 'running' : 'stopped'} active={on} onClick={() => pick(name)} data-settings-desk={name} />;
   }
   return (
     <Button className={`shrink-0 ${on ? 'border-(--color-accent) text-(--color-text)' : 'bg-transparent text-(--color-text-dim)'}`} variant="default" size="compact-sm"
-      radius="xl" fz={13} fw={600} opacity={o?.paneId ? undefined : 0.55} leftSection={dot} aria-current={on || undefined} onClick={() => pick(name)} data-settings-home={name}>
+      radius="xl" fz={13} fw={600} opacity={o?.paneId ? undefined : 0.55} leftSection={dot} aria-current={on || undefined} onClick={() => pick(name)} data-settings-desk={name}>
       {label}
     </Button>
   );
 }
 
-/** A Home's part: its rules and schedules (their sheets, over Settings: Back closes them), then its entry of config.json
- *  (ui/HomeSettings.tsx). A Home the bridge hasn't taken up yet has the entry alone. */
-function HomePart({ name, takeField, onAdded }: { name: string; takeField: () => SettingsField | null; onAdded: (name: string) => void }) {
+/** A Desk's part: its rules and schedules (their sheets, over Settings: Back closes them), then its entry of config.json
+ *  (ui/DeskSettings.tsx). A Desk the bridge hasn't taken up yet has the entry alone. */
+function DeskPart({ name, takeField, onAdded }: { name: string; takeField: () => SettingsField | null; onAdded: (name: string) => void }) {
   const o = useSyncExternalStore(subscribe, () => store.appState)?.orchestrators?.find((x) => x.name === name);
   const failing = !!o?.schedules?.some((v) => v.last?.ok === false);
   const n = o?.schedules?.length ?? 0;
@@ -407,7 +407,7 @@ function HomePart({ name, takeField, onAdded }: { name: string; takeField: () =>
             onClick={() => openSchedules(name)} />
         </Section>
       )}
-      <HomeSettings name={name} takeField={takeField} onAdded={onAdded} />
+      <DeskSettings name={name} takeField={takeField} onAdded={onAdded} />
     </>
   );
 }

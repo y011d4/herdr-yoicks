@@ -1,6 +1,6 @@
 // Writes testdata/vectors/injected-turns.json: which user turns are ones Claude Code
 // writes itself (background-task wakeups, reminders, slash commands, `!` runs) rather
-// than the user's own words. The web home chat (web/src/transcript.ts
+// than the user's own words. The web desk chat (web/src/transcript.ts
 // conversationItems) and the overview's task line (isTaskTurn in
 // internal/bridge/overview.go) each carry this rule; the vectors keep them in step:
 // web/test/injected-turns-vectors.test.ts and internal/bridge/vectors_test.go check

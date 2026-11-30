@@ -8,7 +8,7 @@ import { conversationItems } from '../src/transcript.ts';
 const vectors = JSON.parse(readFileSync(new URL('../../testdata/vectors/injected-turns.json', import.meta.url), 'utf8')) as
   Array<{ text: string; injected: boolean }>;
 
-it('the home chat hides exactly the injected user turns of the shared vectors', () => {
+it('the desk chat hides exactly the injected user turns of the shared vectors', () => {
   assert.ok(vectors.length > 0);
   for (const { text, injected } of vectors) {
     const shown = conversationItems([{ kind: 'user', text, sidechain: false, ts: null }]).length === 1;

@@ -1,14 +1,14 @@
 /**
- * pane-view.ts — the body of an opened pane (a pane route or a Home), in its container:
+ * pane-view.ts — the body of an opened pane (a pane route or a Desk), in its container:
  * the terminal (terminal.ts) and the chat view of a Claude pane's transcript. It owns that DOM
  * and everything that feeds it: the transcript availability probe (one at a time), its WS
  * messages (pane_output, transcript_items, the pane's agent_status), the 3s refresh / fallback
  * polling and the pane's part of visibilitychange. For a blocked pane in chat it reads the
  * prompt off the screen (opts.prompt: ui/PromptPanel.tsx draws it and sends the answers) and
  * closes its drawer once a tapped answer lands. ui/Pane.tsx draws the rest (header, toggle button,
- * composer, Home's status bar and "doing now" line) and hears back through opts.
+ * composer, Desk's status bar and "doing now" line) and hears back through opts.
  * store.view.paneViewMode is the mode of the view on show (wsSendWatch reads it). One per opened pane (a
- * Home under a drawer waits suspended, resumed as the drawer closes):
+ * Desk under a drawer waits suspended, resumed as the drawer closes):
  * destroy() stops every timer and listener, and its late responses do nothing.
  * A headless orchestrator (hl:<name>) has no terminal: its view is the chat alone, empty until its
  * session's transcript has a line, and its question comes from the State (ui/Pane.tsx), not the screen.
@@ -35,18 +35,18 @@ const ANSWER_CONFIRM_MS = 10_000; // still on the same prompt this long after th
 export interface PaneViewOpts {
   /** the terminal ⇄ chat toggle: shown once the pane has a transcript */
   showToggle(visible: boolean): void;
-  /** store.view.paneViewMode was set (the toggle's label; Home's terminal keys) */
+  /** store.view.paneViewMode was set (the toggle's label; Desk's terminal keys) */
   modeChanged(): void;
-  /** Home's "doing now": the orchestrator's latest tool call since it last spoke */
+  /** Desk's "doing now": the orchestrator's latest tool call since it last spoke */
   activity(text: string | null): void;
   /** the answer panel's content while the pane is blocked in chat; null: no panel */
   prompt(p: PanelPrompt | null): void;
   /** the chat's ↓: `away`, the user left its newest item (it no longer follows); `unread`, items came
    *  meanwhile. Told only when either changes. */
   jump(away: boolean, unread: boolean): void;
-  /** a Home's Reply on one of its messages: that message's quote line, for the composer */
+  /** a Desk's Reply on one of its messages: that message's quote line, for the composer */
   reply?(quote: string): void;
-  /** a Home's: what its latest reply suggests the user send next ([]: nothing). Told only when it changes. */
+  /** a Desk's: what its latest reply suggests the user send next ([]: nothing). Told only when it changes. */
   suggest?(list: string[]): void;
 }
 
@@ -63,17 +63,17 @@ export interface PanelPrompt {
 export interface PaneView {
   /** the toggle: chat or terminal; persist = remember it as the pane's view (for the app's life) */
   setMode(mode: 'terminal' | 'chat', persist: boolean): void;
-  /** under a drawer (a Home's): it stops (no timers, no messages, no reads) and keeps its DOM as it is */
+  /** under a drawer (a Desk's): it stops (no timers, no messages, no reads) and keeps its DOM as it is */
   suspend(): void;
   /** back on show: it goes on where it was (its mode, its chat and scroll), the shell re-sends its watch */
   resume(): void;
   /** a new State: the answer panel follows the pane's status */
   onState(): void;
-  /** after input: re-read the terminal at once (terminal.ts echo); a Home's: what its last reply suggested is spent (so
+  /** after input: re-read the terminal at once (terminal.ts echo); a Desk's: what its last reply suggested is spent (so
    *  the next reply's, the same words or not, is told) */
   echo(): void;
   /** a tapped answer to the prompt `id` is sent (`post`): once it lands and the agent resumes
-   *  work, close the drawer (not on a Home, nor for "Chat about this": `chat`) */
+   *  work, close the drawer (not on a Desk, nor for "Chat about this": `chat`) */
   answered(id: string, chat: boolean, post: Promise<unknown>): void;
   /** after a 409: read the prompt on screen now and show it, unless `current()` turned false */
   reread(current: () => boolean): Promise<void>;
@@ -177,20 +177,20 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   let suspended = false; // under a drawer (suspend/resume)
   let epoch = 0; // bumped by each suspend: a response to a request from before it never applies
   let wanted: { mode: 'terminal' | 'chat'; persist: boolean } | null = null; // a setMode while suspended, for the resume
-  const home = view.homeMode; // a Home's view (the global changes under a drawer)
-  const chat = createChatLog(chatEl, { home, reply: home ? opts.reply : undefined }); // draws the items (React) into chatEl; this keeps the scroll
+  const desk = view.deskMode; // a Desk's view (the global changes under a drawer)
+  const chat = createChatLog(chatEl, { desk, reply: desk ? opts.reply : undefined }); // draws the items (React) into chatEl; this keeps the scroll
   let historyLoaded = false; // the terminal's scrollback is in (read with a look at the terminal until it is)
   let chatAvailable = false;
   let chatSessionId: string | null = null;
   let chatCursor = 0; // byte offset into the transcript for incremental fetches
   let chatProbing = false; // an availability probe is in flight — prevents overlap
-  let activity: string | null = null; // Home: latest tool call since the orchestrator last spoke
-  let suggestions: string[] = []; // Home: its latest reply's suggestions (latestSuggestions)
+  let activity: string | null = null; // Desk: latest tool call since the orchestrator last spoke
+  let suggestions: string[] = []; // Desk: its latest reply's suggestions (latestSuggestions)
   const suggest = (list: string[]): void => {
     if (list.join('\n') !== suggestions.join('\n')) opts.suggest?.(list);
     suggestions = list;
   };
-  let calls = new Map<string, ToolUse>(); // Home: its questions' and yoicks tool calls, by tool_use id, so their results show (conversationItems)
+  let calls = new Map<string, ToolUse>(); // Desk: its questions' and yoicks tool calls, by tool_use id, so their results show (conversationItems)
 
   // Pending-prompt panel: when a claude pane is blocked (waiting for input), the
   // chat surfaces an answer UI — tappable options for a pending AskUserQuestion,
@@ -215,9 +215,9 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       opts.showToggle(chatAvailable);
       // the orchestrator is someone to talk to: always open it as chat
       if (chatAvailable && (preferredView(paneId) === 'chat' || orchestratorOfPane(store.appState, paneId))) switchToChat(data, false);
-      else opts.modeChanged(); // staying on the terminal: Home reveals its keys
+      else opts.modeChanged(); // staying on the terminal: Desk reveals its keys
     } catch {
-      // leave the terminal view; toggle stays hidden (Home reveals the keys)
+      // leave the terminal view; toggle stays hidden (Desk reveals the keys)
       if (!destroyed && !suspended && reqEpoch === epoch) opts.modeChanged();
     } finally {
       chatProbing = false;
@@ -294,7 +294,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     // A reconnect re-watch resends the same session's tail; keep the user where
     // they were reading instead of snapping to the bottom.
     const prevTop = chatEl.scrollTop;
-    if (home) {
+    if (desk) {
       activity = latestActivity(items, null);
       opts.activity(activity);
       suggest(latestSuggestions(items, []));
@@ -306,7 +306,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     if (preserveScroll && !pinned) {
       chatEl.scrollTop = prevTop;
       // items came meanwhile (its cursor also moves over lines never drawn). A reset is a capped tail: what it shows
-      // is newer than an item on show that fell out of it, but a Home's may show nothing (its hidden tools filled it)
+      // is newer than an item on show that fell out of it, but a Desk's may show nothing (its hidden tools filled it)
       if (items.length && last !== newest) unread = true;
     } else toEnd();
     newest = last;
@@ -315,7 +315,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
 
   function appendChatItems(items: TimelineItem[]): void {
     if (items.length === 0) return;
-    if (home) {
+    if (desk) {
       activity = latestActivity(items, activity);
       opts.activity(activity);
       suggest(latestSuggestions(items, suggestions));
@@ -629,7 +629,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       if (destroyed) return;
       // Tracked before the POST answers: the `working` push can beat its response.
       dropPendingAnswer();
-      const pending: PendingAnswer = { prompt: id, back: !home && !chat, sent: false, resumed: false, timer: null };
+      const pending: PendingAnswer = { prompt: id, back: !desk && !chat, sent: false, resumed: false, timer: null };
       pendingAnswer = pending;
       post.then(() => {
         if (pendingAnswer !== pending) return; // left, or a newer answer took over

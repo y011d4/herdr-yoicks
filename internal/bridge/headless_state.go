@@ -31,7 +31,7 @@ var knownEvents = map[string][]string{
 	"auth_status": nil, "tool_use_summary": nil, "prompt_suggestion": nil,
 }
 
-// actionsFor is what the Home offers for a kind of warning: never nil (the web reads it as an array).
+// actionsFor is what the Desk offers for a kind of warning: never nil (the web reads it as an array).
 func actionsFor(kind string) []string {
 	if a := warningActions[kind]; a != nil {
 		return a
@@ -39,7 +39,7 @@ func actionsFor(kind string) []string {
 	return []string{}
 }
 
-// warningActions is what the Home offers for each kind of warning (none for the rest).
+// warningActions is what the Desk offers for each kind of warning (none for the rest).
 var warningActions = map[string][]string{
 	"silent": {"interrupt", "clear"}, "permission_route": {"interrupt"}, "stream_broken": {"clear"},
 	"restart_limit": {"clear"}, "panic": {"clear"}, "question_route": {"interrupt"}, "mcp_call": {"clear"},
@@ -358,7 +358,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 				str := func(k string) string { s, _ := it[k].(string); return s }
 				model := HeadlessModel{str("value"), str("displayName"), str("description"), str("resolvedModel")}
 				switch {
-				case model.Value == "default": // not offered as such: the Home offers the models themselves
+				case model.Value == "default": // not offered as such: the Desk offers the models themselves
 					def = &model
 				case modelRe.MatchString(model.Value):
 					m.models = append(m.models, model)

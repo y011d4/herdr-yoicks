@@ -6,7 +6,7 @@
 - [herdr](https://herdr.dev) >= 0.9.5 (see [Compatibility](#compatibility))
 - Linux on amd64 or arm64. macOS (Apple silicon and Intel) is experimental.
 - Claude Code (`claude`, from its native installer: see [Known limitations](../reference/troubleshooting#known-limitations)
-  for npm's), logged in with a Claude subscription. The Homes run it, never on an API key. 2.1.322 is the version
+  for npm's), logged in with a Claude subscription. The Desks run it, never on an API key. 2.1.322 is the version
   checked ([Compatibility](#compatibility)).
 - Nothing else to install: the plugin is one prebuilt binary, which the install downloads
   and checks with the usual `sh`, `curl` or `wget`, and `sha256sum` or `shasum`. No Node.js,
@@ -30,7 +30,7 @@
 | Linux arm64 | Supported: CI runs the tests (including a bridge against a fake herdr) on arm64; not yet run against a real herdr |
 | macOS arm64 / amd64 | Experimental: both are built; CI runs the unit tests on arm64 only. Not yet run against a real herdr; see [Known limitations](../reference/troubleshooting#known-limitations) |
 | herdr | 0.9.5 (socket protocol 22) verified. With another protocol the bridge logs a warning in `bridge.log`, and `status` shows it |
-| Claude Code | 2.1.322 verified: the Homes' `claude -p` stream ([Checking Claude Code](../development#checking-claude-code)) and the chat view's transcript format |
+| Claude Code | 2.1.322 verified: the Desks' `claude -p` stream ([Checking Claude Code](../development#checking-claude-code)) and the chat view's transcript format |
 
 Windows isn't supported (herdr doesn't run there). The binaries are statically linked
 (`CGO_ENABLED=0`), so any Linux distribution works, glibc or musl.
@@ -64,7 +64,7 @@ herdr plugin update                               # or: herdr plugin install …
 herdr plugin action invoke y011d4.yoicks.start
 ```
 
-The Homes need nothing: the bridge's restart resumes each that ran, and the resumed session reads the new rules.
+The Desks need nothing: the bridge's restart resumes each that ran, and the resumed session reads the new rules.
 
 ## Rolling back {#rolling-back}
 
@@ -97,5 +97,5 @@ herdr plugin uninstall y011d4.yoicks
 - the state dir, `~/.local/state/herdr/plugins/y011d4.yoicks` (under `$XDG_STATE_HOME` when
   set): the access token, `bridge.log`, `pane-profiles.json`
 - the config dir printed above (`config.json`)
-- `~/.local/share/herdr-yoicks` (under `$XDG_DATA_HOME` when set): the Homes' directories, `desks/` (their
-  settings and env, to-dos and sessions, and your own `local.md` files) and the Homes taken out (`removed/`)
+- `~/.local/share/herdr-yoicks` (under `$XDG_DATA_HOME` when set): the Desks' directories, `desks/` (their
+  settings and env, to-dos and sessions, and your own `local.md` files) and the Desks taken out (`removed/`)

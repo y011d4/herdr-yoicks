@@ -73,7 +73,7 @@ export interface AppState {
     paneId: string | null;
   };
   workspaces: WorkspaceNode[];
-  /** the configured orchestrators (config orchestrators), in order: each is shown as a Home (#/home/<name>) */
+  /** the configured orchestrators (config orchestrators), in order: each is shown as a Desk (#/desk/<name>) */
   orchestrators: OrchestratorView[];
   /** the last check of Claude Code's headless mode (scripts/claude-canary.sh); null when none has run */
   claudeCheck: ClaudeCheck | null;
@@ -98,8 +98,8 @@ export interface CritReview {
   /** an agent's review: its pane; a PR's: its url (the other null) */
   paneId: string | null;
   url: string | null;
-  /** its Home: the to-do list's for a PR, the Home of the agent's account for an agent ('' for none) */
-  home: string;
+  /** its Desk: the to-do list's for a PR, the Desk of the agent's account for an agent ('' for none) */
+  desk: string;
   /** its Finish Review's message, when no one could take it (to copy); null while it runs */
   undelivered: string | null;
 }
@@ -119,7 +119,7 @@ export interface ConfigResponse {
   /** null = none; never the URL (an ntfy topic is a secret): where it goes ('' when it doesn't parse) */
   notifyUrl: { origin: string } | null;
   canary: boolean;
-  orchestrators: ConfigHome[];
+  orchestrators: ConfigDesk[];
   /** builtin: one of the built-in three that config.json doesn't set */
   launchProfiles: { name: string; argv: string[]; builtin: boolean }[];
   /** the PC's time zone, which a schedule without tz runs on */
@@ -131,16 +131,16 @@ export interface ConfigResponse {
 export type ConfigFrom = 'env' | 'config' | 'default';
 
 /** PATCH /api/config's body: the file the form read, then the keys it changes (one left out stays as it is). No other
- *  key can be set from the app. `orchestrators` is every Home, in order: one not named is taken out of the file (409
+ *  key can be set from the app. `orchestrators` is every Desk, in order: one not named is taken out of the file (409
  *  `running` while it runs), a new name is added; what else an entry has in the file stays. */
 export interface ConfigEdit {
   baseRev: string;
   canary?: boolean;
   /** where the connect QR points ('' = none) */
   publicUrl?: string;
-  /** one Home's schedules, all of them in order: one not in the list is taken out */
-  schedules?: { home: string; list: ScheduleFields[] };
-  orchestrators?: Array<Pick<ConfigHome, 'name' | 'label' | 'claudeConfigDir' | 'codexHome'> & {
+  /** one Desk's schedules, all of them in order: one not in the list is taken out */
+  schedules?: { desk: string; list: ScheduleFields[] };
+  orchestrators?: Array<Pick<ConfigDesk, 'name' | 'label' | 'claudeConfigDir' | 'codexHome'> & {
     /** changes to its other env variables: a value sets (or replaces) one, null takes one out; one not named stays as
      *  it is. The bridge never sends a value back. */
     env?: Record<string, string | null>;
@@ -161,7 +161,7 @@ export interface ConfigSaved {
 }
 
 /** An entry of config.json's orchestrators, as the bridge reads it. */
-export interface ConfigHome {
+export interface ConfigDesk {
   name: string;
   label: string;
   /** its env's two paths ('' = unset: the default account, no Codex home) */
@@ -179,12 +179,12 @@ export interface ConfigHome {
   templates: ScheduleTemplate[];
 }
 
-/** A built-in schedule to start from: its fields, filled for a Home, edited before they are added like any other's. Its id
- *  is '' where the Home has one of the template's id already (the app gives it a new one). */
+/** A built-in schedule to start from: its fields, filled for a Desk, edited before they are added like any other's. Its id
+ *  is '' where the Desk has one of the template's id already (the app gives it a new one). */
 export interface ScheduleTemplate { key: string; label: string; about: string; fields: ScheduleFields }
 
 /** A schedule as the app edits it: when (at, or every within between; on days; in tz), its check (command, run with
- *  /bin/sh -c by the bridge, and wakeOn) and the instruction its Home gets (prompt). */
+ *  /bin/sh -c by the bridge, and wakeOn) and the instruction its Desk gets (prompt). */
 export interface ScheduleFields {
   id: string;
   /** '' = its id */
@@ -231,7 +231,7 @@ export interface OrchestratorView {
   agents: string[];
   /** its state */
   headless: HeadlessView;
-  /** the user's to-do list on its Home, oldest first: what its orchestrator wrote down for the
+  /** the user's to-do list on its Desk, oldest first: what its orchestrator wrote down for the
    *  user to do (ticked off with DELETE /api/orchestrators/:name/todos/:id) */
   todos: TodoItem[];
   /** its schedules' state, in config.json's order (what each is: GET /api/config's orchestrators[].schedules) */
@@ -241,7 +241,7 @@ export interface OrchestratorView {
 /** A schedule's state: when it runs next and what it did last. */
 export interface ScheduleView {
   id: string;
-  /** ms; in the past: due and waiting (its Home stopped, the hourly limit); null: it doesn't (off, a problem, a wake-up on its way) */
+  /** ms; in the past: due and waiting (its Desk stopped, the hourly limit); null: it doesn't (off, a problem, a wake-up on its way) */
   nextAt: number | null;
   last: ScheduleResult | null;
 }
@@ -287,7 +287,7 @@ export interface HeadlessView {
   activeModel: string;
   /** the models Claude Code offers the account, as its /model lists them (but its 'default'); [] until a child of this bridge has said */
   models: HeadlessModel[];
-  /** its last compaction (/compact: the Home's Compact, POST /api/orchestrators/:name/compact, or Claude Code's own as
+  /** its last compaction (/compact: the Desk's Compact, POST /api/orchestrators/:name/compact, or Claude Code's own as
    *  the context fills up), until the next turn ends; null: none */
   compact: HeadlessCompact | null;
   /** its own rules (local.md) changed since its child read them, at its start: POST /api/orchestrators/:name/reload
@@ -340,7 +340,7 @@ export interface HeadlessWarning {
   message: string;
   /** ms */
   since: number;
-  /** what the Home offers for it */
+  /** what the Desk offers for it */
   actions: Array<'interrupt' | 'clear'>;
 }
 

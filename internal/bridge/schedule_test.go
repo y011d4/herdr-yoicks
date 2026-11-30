@@ -136,7 +136,7 @@ func TestFileSchedules(t *testing.T) {
 		many = append(many, map[string]any{"id": string(rune('a' + i)), "at": "09:00", "prompt": "x"})
 	}
 	file = map[string]any{"orchestrators": []any{map[string]any{"name": "work", "schedules": many}}}
-	if list := fileSchedules(file)["work"]; list[maxSchedules-1].Problem != "" || list[maxSchedules].Problem != "at most 10 schedules per Home" {
+	if list := fileSchedules(file)["work"]; list[maxSchedules-1].Problem != "" || list[maxSchedules].Problem != "at most 10 schedules per Desk" {
 		t.Errorf("%+v", list)
 	}
 }
@@ -305,7 +305,7 @@ func TestNewLinesOverCap(t *testing.T) {
 	}
 }
 
-// The templates are schedules the bridge runs as they are, filled for their Home; one whose id the Home has leaves it to the app.
+// The templates are schedules the bridge runs as they are, filled for their Desk; one whose id the Desk has leaves it to the app.
 func TestScheduleTemplates(t *testing.T) {
 	ts := scheduleTemplates("side", []ConfigSchedule{{ScheduleFields: ScheduleFields{ID: "summary"}}})
 	if len(ts) != 1 || ts[0].Key != "pr-merges" || ts[0].Fields.ID != "pr-merges" || ts[0].Fields.Command != `"$YOICKS_BIN" todo-prs side` ||
@@ -316,6 +316,6 @@ func TestScheduleTemplates(t *testing.T) {
 		t.Errorf("it wouldn't run: %s", problem)
 	}
 	if ts = scheduleTemplates("side", []ConfigSchedule{{ScheduleFields: ScheduleFields{ID: "pr-merges"}}}); ts[0].Fields.ID != "" {
-		t.Errorf("the Home has one already: %q", ts[0].Fields.ID)
+		t.Errorf("the Desk has one already: %q", ts[0].Fields.ID)
 	}
 }

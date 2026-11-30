@@ -210,7 +210,7 @@ describe('Image preview', () => {
     await settle();
   }
   it('shows the image with focus on ×; a tap on it or around it, ×, Escape or Back closes it and the route stays', async () => {
-    location.hash = '#/home/pilot';
+    location.hash = '#/desk/pilot';
     const opener = document.body.appendChild(document.createElement('button'));
     for (const dismiss of [() => $('.image-preview-close').click(), () => $('.image-preview img').click(), () => $('.image-preview').click(),
       escape]) {
@@ -232,7 +232,7 @@ describe('Image preview', () => {
     await back;
     assert.ok(!open());
     await settle();
-    assert.equal(location.hash, '#/home/pilot', 'one step back, not two');
+    assert.equal(location.hash, '#/desk/pilot', 'one step back, not two');
     let moved = popped();
     history.forward(); // onto the closed preview's entry: it shows again
     await moved;
@@ -243,19 +243,19 @@ describe('Image preview', () => {
     await moved;
     await settle();
     assert.ok(!open());
-    assert.equal(location.hash, '#/home/pilot');
+    assert.equal(location.hash, '#/desk/pilot');
     opener.remove();
   });
 
   it('a hash change closes it; Back shows it again and Forward still reaches the later route', async () => {
-    location.hash = '#/home/pilot';
+    location.hash = '#/desk/pilot';
     await fire(() => previewImage('data:image/png;base64,x', 'image'));
     await hashChange('#/pane/p1'); // e.g. a notification's link
     assert.ok(!open());
     assert.equal(location.hash, '#/pane/p1', 'no step back');
     await go(-1);
     assert.ok(open());
-    assert.equal(location.hash, '#/home/pilot');
+    assert.equal(location.hash, '#/desk/pilot');
     await go(1);
     assert.ok(!open());
     assert.equal(location.hash, '#/pane/p1');

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // ui/Review.tsx: an agent's or a to-do PR's diff in crit, where the PC has it (the State's `crit`). Review diff opens it
 // in a tab of its own (the tab first, in the tap; then POST /api/crit's one-time link), the State's `critReviews` marks
-// what runs (Open review, Stop review: DELETE /api/crit/<id>), and a finished one no one took shows on its Home.
+// what runs (Open review, Stop review: DELETE /api/crit/<id>), and a finished one no one took shows on its Desk.
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
@@ -9,7 +9,7 @@ import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState, store } from '../src/store.ts';
 import type { AppState, CritReview, TodoItem } from '../src/types.ts';
 import { AgentRow, agentCards } from '../src/ui/Dashboard.tsx';
-import { HomeStatus } from '../src/ui/Pane.tsx';
+import { DeskStatus } from '../src/ui/Pane.tsx';
 import { canReview, canReviewPR, prUrl, runningReview, undelivered } from '../src/ui/Review.tsx';
 import { Todos } from '../src/ui/Todos.tsx';
 import { state as recorded } from './contract.gen.ts';
@@ -17,7 +17,7 @@ import { fakeMedia, fire, render } from './render.ts';
 
 const PR = 'https://github.com/o/r/pull/12';
 const OPEN = '/crit/0123456789abcdef/?code=c0de';
-const running = (r: Partial<CritReview>): CritReview => ({ id: '0123456789abcdef', paneId: null, url: null, home: 'personal', undelivered: null, ...r });
+const running = (r: Partial<CritReview>): CritReview => ({ id: '0123456789abcdef', paneId: null, url: null, desk: 'personal', undelivered: null, ...r });
 const withCrit = (crit: boolean, reviews: CritReview[] = []): AppState => {
   const s = structuredClone(recorded);
   s.crit = crit;
@@ -54,7 +54,7 @@ async function show(state: AppState): Promise<void> {
   setAppState(state);
   const card = agentCards(state).find((c) => c.pane.paneId === 'p7')!;
   ({ container, unmount } = await render(<><AgentRow card={card} /><Todos o={state.orchestrators[0]} now={10} />
-    <HomeStatus name="personal" state={store.appState} /></>));
+    <DeskStatus name="personal" state={store.appState} /></>));
 }
 
 beforeEach(() => {
@@ -73,7 +73,7 @@ beforeEach(() => {
     return tab;
   });
   fakeMedia('(min-width: 1024px)', false);
-  location.hash = '#/home/personal';
+  location.hash = '#/desk/personal';
 });
 afterEach(async () => {
   await unmount();
@@ -93,11 +93,11 @@ describe('Review diff', () => {
     assert.equal(canReviewPR(withCrit(false), PR), false);
   });
 
-  it('knows the review running for an agent or a PR, and the ones of a Home no one took', () => {
+  it('knows the review running for an agent or a PR, and the ones of a Desk no one took', () => {
     const s = withCrit(true, [running({ paneId: 'p7' }), running({ id: 'b', url: PR }), running({ id: 'c', paneId: 'p3', undelivered: 'x' })]);
     assert.equal(runningReview(s, { paneId: 'p7' })?.id, '0123456789abcdef');
-    assert.equal(runningReview(s, { home: 'personal', url: `${PR}/files` })?.id, 'b');
-    assert.equal(runningReview(s, { home: 'work', url: PR }), null, "another Home's");
+    assert.equal(runningReview(s, { desk: 'personal', url: `${PR}/files` })?.id, 'b');
+    assert.equal(runningReview(s, { desk: 'work', url: PR }), null, "another Desk's");
     assert.equal(runningReview(s, { paneId: 'p3' }), null, 'one finished is no review running');
     assert.deepEqual(undelivered(s, 'personal').map((r) => r.id), ['c']);
     assert.deepEqual(undelivered(s, 'work'), []);
@@ -152,7 +152,7 @@ describe('Review diff', () => {
 
     await fire(() => $('[data-todo="t1"]')!.click());
     await fire(() => $('[data-todo-menu="t1"] [data-action="todo-review-open"]')!.click());
-    assert.deepEqual(reqs.find((q) => q.method === 'POST' && q.url === '/api/crit')!.body, { home: 'personal', url: `${PR}/files` });
+    assert.deepEqual(reqs.find((q) => q.method === 'POST' && q.url === '/api/crit')!.body, { desk: 'personal', url: `${PR}/files` });
     assert.equal(tabs.length, 1);
   });
 
@@ -169,11 +169,11 @@ describe('Review diff', () => {
     assert.ok(!reqs.some((q) => q.url === '/api/crit'), 'nothing started');
   });
 
-  it("a finished review no one took shows on its Home: Show its message, Copy it, Dismiss it", async () => {
+  it("a finished review no one took shows on its Desk: Show its message, Copy it, Dismiss it", async () => {
     const text = 'My review of the changes in /r in crit (yoicks sent it at Finish Review): 1 comment.\n- a.go:4: why?';
     await show(withCrit(true, [running({ paneId: 'p3', undelivered: text })]));
     const line = $('[data-kind="review"]')!;
-    assert.ok(line, 'on its Home');
+    assert.ok(line, 'on its Desk');
     assert.match(line.textContent!, /Your review in crit finished, but no one could take it/);
     assert.equal($('[data-review-text]'), null);
     await fire(() => $('[data-action="review-show"]')!.click());

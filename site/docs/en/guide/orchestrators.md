@@ -1,15 +1,15 @@
 # Orchestrators: rules and accounts
 
 Orchestrators are Claude Code agents you talk to, which hand the work to other agents and report
-back. Each is a Home with a directory of its own ([Files and directories](../reference/files#home-dirs)), which you
-add in the app (Settings → **Homes**, **+**) or by hand, and opening the app lands on one's **Home**.
+back. Each is a Desk with a directory of its own ([Files and directories](../reference/files#desk-dirs)), which you
+add in the app (Settings → **Desks**, **+**) or by hand, and opening the app lands on one's **Desk**.
 
 ## Its directory {#its-directory}
 
 
-For each Home, the plugin keeps the orchestrator's directory,
+For each Desk, the plugin keeps the orchestrator's directory,
 `~/.local/share/herdr-yoicks/desks/<name>/orchestrator/` (under `$XDG_DATA_HOME` when set; the rest of
-[its Home's directory](../reference/files#home-dirs) is Yoicks's), writing it when the bridge starts and again each
+[its Desk's directory](../reference/files#desk-dirs) is Yoicks's), writing it when the bridge starts and again each
 time it starts that orchestrator:
 
 - `CLAUDE.md` — names the orchestrator and imports the two files below.
@@ -17,19 +17,19 @@ time it starts that orchestrator:
   how to start workers, follow them, report, and clean up after them.
 - `local.md` — **yours**: this orchestrator's own rules (which repositories it takes on, the
   language to answer in, a cheaper launch profile for lookups…). Created once, with only a comment
-  in it, when there is none; after that only you change it, in an editor or [from its Home](#rules).
+  in it, when there is none; after that only you change it, in an editor or [from its Desk](#rules).
 - `.claude/settings.json` — turns Claude Code's agent view off (`claude agents`, `--bg`, `/background`), so the
   orchestrator can't start background sessions. It holds no permissions (below). `.claude/settings.local.json`
   stays yours.
 
-The bridge runs the orchestrator in that directory as its own `claude -p` ([The Home](./home)), with
+The bridge runs the orchestrator in that directory as its own `claude -p` ([The Desk](./desk)), with
 its env ([`env.json`](../reference/config#env-json)). Its Claude account is the `CLAUDE_CONFIG_DIR` that env sets, else the default account; a direnv
-`.envrc` over the directory doesn't change it. **Clear** (in its Home's **⋮**) starts it again in a fresh
+`.envrc` over the directory doesn't change it. **Clear** (in its Desk's **⋮**) starts it again in a fresh
 session, with the same account.
 
-### Editing `local.md` from the Home {#rules}
+### Editing `local.md` from the Desk {#rules}
 
-**Rules** in Settings (⚙) → **Homes**, on that Home (a stopped Home has it too), opens that orchestrator's rules over Settings (Back, ✕ or Escape closes just that sheet): two tabs,
+**Rules** in Settings (⚙) → **Desks**, on that Desk (a stopped Desk has it too), opens that orchestrator's rules over Settings (Back, ✕ or Escape closes just that sheet): two tabs,
 one per file its `CLAUDE.md` loads. **Your rules** is its `local.md`, in an editor with a preview
 (**Edit** / **Preview**); **Save** writes the file. **Built-in rules** is the `rules.md` Yoicks
 ships, as this orchestrator gets it, read only. It reads the built-in rules first, then yours.
@@ -53,7 +53,7 @@ Nothing else of the directory can be read or changed there.
 - **Drafts and backups.** What you type is kept in the browser's storage on the device, where it
   has any, until it is saved: closing the sheet or losing the connection doesn't lose it, and what
   you type while a save is on its way stays too. Each save keeps the version it replaces in the
-  [Home's directory](../reference/files#home-dirs) (`backups/local.md/`, the
+  [Desk's directory](../reference/files#desk-dirs) (`backups/local.md/`, the
   newest 20).
 - **Limits.** UTF-8 text of at most 64 KB. A `local.md` that is a symbolic link (into your
   dotfiles, say) is neither shown nor saved: the sheet reads that one file and never what a link
@@ -64,7 +64,7 @@ Nothing else of the directory can be read or changed there.
 
 ### What to put in `local.md` {#local-md}
 
-What this Home is for, in your words: the bundled rules say how to run workers, and yours say where and how far. For
+What this Desk is for, in your words: the bundled rules say how to run workers, and yours say where and how far. For
 example (the paths and the profile are an example's):
 
 ```markdown
@@ -82,22 +82,22 @@ bundled rules have it deploy only where your rules allow it (as the fourth line 
 clean up the worker. Other next steps, such as after you tick a PR's to-do item off, are its own judgement and can
 include a deploy: to keep it from deploying somewhere, say so.
 
-## A Home per Claude account {#accounts}
+## A Desk per Claude account {#accounts}
 
 An orchestrator sees and drives only the agents of its own Claude account ([What it can reach](#what-it-can-reach)),
-so a work Home and a personal one stay apart. To set one up for a second account (`work` is an example):
+so a work Desk and a personal one stay apart. To set one up for a second account (`work` is an example):
 
 1. Log that account in once: run `claude` with `CLAUDE_CONFIG_DIR=~/.config/claude/work` and log in there.
-2. Give the Home that account: its `CLAUDE_CONFIG_DIR` in its `env.json` ([A Home's env](../reference/config#env-json)),
-   from the app (Settings → **Homes**, that Home's **Label, account and environment**, or **+** for a new Home) or by
+2. Give the Desk that account: its `CLAUDE_CONFIG_DIR` in its `env.json` ([A Desk's env](../reference/config#env-json)),
+   from the app (Settings → **Desks**, that Desk's **Label, account and environment**, or **+** for a new Desk) or by
    hand:
 
    ```json
    { "CLAUDE_CONFIG_DIR": "~/.config/claude/work" }
    ```
 
-   (in `desks/work/env.json`). A Home with none is on the default account: no `CLAUDE_CONFIG_DIR` at all (set to `~/.claude`, Claude Code reads
-   another login file). A new Home, or a changed account, waits for the bridge's restart: Settings says so and has
+   (in `desks/work/env.json`). A Desk with none is on the default account: no `CLAUDE_CONFIG_DIR` at all (set to `~/.claude`, Claude Code reads
+   another login file). A new Desk, or a changed account, waits for the bridge's restart: Settings says so and has
    **Restart the bridge…**.
 3. For its repositories, set the same account in a direnv `.envrc` above them, one per organization directory, say:
 
@@ -106,39 +106,39 @@ so a work Home and a personal one stay apart. To set one up for a second account
    export CLAUDE_CONFIG_DIR=$HOME/.config/claude/work
    ```
 
-   and `direnv allow` it. A worker the Home starts gets the Home's account in its new tab, but is refused where the
+   and `direnv allow` it. A worker the Desk starts gets the Desk's account in its new tab, but is refused where the
    directory's direnv comes to another account, and a directory that sets no `CLAUDE_CONFIG_DIR` counts as the default
    one: with direnv installed, a second account's repositories need this `.envrc` (else `refused: <dir> is not under
    this Claude account (its direnv CLAUDE_CONFIG_DIR differs)`). A new worktree gets no environment from herdr, so
    there the `.envrc` is the only way its worker gets the account (it is refused where direnv can't tell).
-4. Check it: each Home lists only its own account's agents. On a PC, an agent under **Other** is on an account no Home
+4. Check it: each Desk lists only its own account's agents. On a PC, an agent under **Other** is on an account no Desk
    has.
 
 ## Codex workers {#codex}
 
 A worker started from a `codex` launch profile (any profile whose `argv[0]` is `codex`) logs in from
-its **Codex home**: `CODEX_HOME`, by default `~/.codex`. With one for all, every Home's Codex workers
+its **Codex home**: `CODEX_HOME`, by default `~/.codex`. With one for all, every Desk's Codex workers
 would share one ChatGPT login, and a work repository's code would go to a personal account. So each
 Claude account has its own Codex home, the `CODEX_HOME` set beside its `CLAUDE_CONFIG_DIR`:
 
-- in the Home's env ([`env.json`](../reference/config#env-json); an absolute path, a leading `~` is expanded), which the
+- in the Desk's env ([`env.json`](../reference/config#env-json); an absolute path, a leading `~` is expanded), which the
   worker's new tab or workspace gets; or
 - in the direnv `.envrc` over the directory it starts in. A new worktree gets it only from there,
   as herdr can't hand a worktree an environment.
 
-The Home's own wins, else the directory's. A Codex worker is refused, before anything starts, where:
+The Desk's own wins, else the directory's. A Codex worker is refused, before anything starts, where:
 
-- the Home isn't on the default Claude account and neither sets a Codex home. Codex would then run
+- the Desk isn't on the default Claude account and neither sets a Codex home. Codex would then run
   on `~/.codex`, the default account's login, without anyone having said so. To use that one
-  anyway, say so: `"CODEX_HOME": "~/.codex"`. A Home on the default account with none set uses
+  anyway, say so: `"CODEX_HOME": "~/.codex"`. A Desk on the default account with none set uses
   `~/.codex`, as before.
-- the directory's `.envrc` sets another Codex home than the Home's.
-- it would start in a new worktree and the `.envrc` there doesn't set the Home's, or can't be read.
+- the directory's `.envrc` sets another Codex home than the Desk's.
+- it would start in a new worktree and the `.envrc` there doesn't set the Desk's, or can't be read.
 
 Once it is up, the Codex home its process runs on is checked, as its Claude account is: on another
 one it is stopped again (a new worktree is kept). **Clear** keeps the old agent's Codex home. Which
-Home lists a Codex worker still goes by its `CLAUDE_CONFIG_DIR`, as for any agent. A worker of
-another kind gets the Home's `CODEX_HOME` in its new tab as well, unchecked, so a `codex` it runs
+Desk lists a Codex worker still goes by its `CLAUDE_CONFIG_DIR`, as for any agent. A worker of
+another kind gets the Desk's `CODEX_HOME` in its new tab as well, unchecked, so a `codex` it runs
 itself (a review tool's, say) is on that login too.
 
 To set one up for an account (`work` is an example):
@@ -149,7 +149,7 @@ CODEX_HOME=~/.config/codex/work codex login                      # that account'
 CODEX_HOME=~/.config/codex/work herdr integration install codex  # herdr's status hooks
 ```
 
-Then name it in the Home's `env` (`"CODEX_HOME": "~/.config/codex/work"`, beside its
+Then name it in the Desk's `env` (`"CODEX_HOME": "~/.config/codex/work"`, beside its
 `CLAUDE_CONFIG_DIR`; restart the bridge) and in the `.envrc` that sets the account for its
 repositories (`export CODEX_HOME=$HOME/.config/codex/work`, then `direnv allow`). A new Codex home
 starts without your `~/.codex/config.toml`: copy it over for the same settings.

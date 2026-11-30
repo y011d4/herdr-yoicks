@@ -186,13 +186,13 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
     assert.equal(d.querySelector('.chat-item.chat-user .chat-bubble .chat-md code')!.textContent, 'ls');
   });
 
-  it("draws a Home's replies as bubbles, another pane's as prose", () => {
+  it("draws a Desk's replies as bubbles, another pane's as prose", () => {
     const a: TimelineItem = { kind: 'assistant', text: 'ok', sidechain: false, ts: null };
-    assert.ok(chatDom([a], true).querySelector('.chat-assistant > .mantine-Paper-root > .chat-md'), 'a Home: a bubble');
+    assert.ok(chatDom([a], true).querySelector('.chat-assistant > .mantine-Paper-root > .chat-md'), 'a Desk: a bubble');
     assert.ok(chatDom([a]).querySelector('.chat-assistant > .chat-md'), 'a pane: the prose alone');
   });
 
-  it("shows when each of a Home's messages was sent (its transcript line's time, local), another pane's not", () => {
+  it("shows when each of a Desk's messages was sent (its transcript line's time, local), another pane's not", () => {
     const at = (d: string): number => new Date(d).getTime(); // local time, as the labels are
     const today = at('2026-11-28T00:00:00');
     const said = (ts: number | null): TimelineItem => ({ kind: 'assistant', text: 'ok', sidechain: false, ts });
@@ -212,12 +212,12 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
     assert.equal(chatDom([user('look')], true, today).querySelector('.chat-user')!.textContent, 'look');
   });
 
-  it("draws a Home's times again at midnight, so yesterday's say so", () => {
+  it("draws a Desk's times again at midnight, so yesterday's say so", () => {
     const at = (d: string): number => new Date(d).getTime();
     vi.useFakeTimers({ now: at('2026-11-28T23:59:00'), toFake: ['setTimeout', 'clearTimeout', 'Date'] });
     try {
       const el = document.createElement('div');
-      const log = createChatLog(el, { home: true });
+      const log = createChatLog(el, { desk: true });
       log.reset([{ kind: 'assistant', text: 'ok', sidechain: false, ts: at('2026-11-28T10:00:00') }]);
       const time = (): string | undefined => el.querySelector<HTMLElement>('[data-time]')?.dataset.time;
       assert.equal(time(), '10:00');
@@ -248,8 +248,8 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
   });
 
   it("shows Claude Code's own turn where one was interrupted as a dim \"interrupted\", not as the user's words", () => {
-    const user = (text: string, home = false): HTMLElement => chatDom([{ kind: 'user', text, sidechain: false, ts: new Date('2026-11-28T10:00:00').getTime() }],
-      home, new Date('2026-11-28T00:00:00').getTime());
+    const user = (text: string, desk = false): HTMLElement => chatDom([{ kind: 'user', text, sidechain: false, ts: new Date('2026-11-28T10:00:00').getTime() }],
+      desk, new Date('2026-11-28T00:00:00').getTime());
     for (const text of ['[Request interrupted by user]', '[Request interrupted by user for tool use]']) {
       const d = user(text, true);
       const mark = d.querySelector<HTMLElement>('.chat-item[data-interrupted]')!;
@@ -301,7 +301,7 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
       const png = ['data:image/png;base64,AA=='];
       assert.equal(marks([user('go'), said('done'), user('[yoicks] compacted automatically', png), user(STOP)]), '- - sent mark');
       assert.equal(marks([user('go'), said('done'), user('<task-notification>x</task-notification>', png), user(STOP)]), '- - sent mark');
-      assert.equal(marks(conversationItems([user('go'), said('done'), user('<task-notification>x</task-notification>', png), user(STOP)])), '- - sent mark', 'a Home shows it too');
+      assert.equal(marks(conversationItems([user('go'), said('done'), user('<task-notification>x</task-notification>', png), user(STOP)])), '- - sent mark', 'a Desk shows it too');
     });
 
     it("those very words as a question's answer are the user's: nothing is marked, and it is their bubble", () => {
@@ -327,7 +327,7 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
       assert.equal(marks([user('start one'), user('[yoicks] started w-a (pane p1)'), user(STOP)]), '- - -');
     });
 
-    it('a Home says it after the message\'s time, as quietly as the time: "interrupted", the reply\'s "cut off"; and no line', () => {
+    it('a Desk says it after the message\'s time, as quietly as the time: "interrupted", the reply\'s "cut off"; and no line', () => {
       const at = (d: string): number => new Date(d).getTime();
       const d = chatDom([{ ...user('merge #19'), ts: at('2026-11-28T10:00:00') }, { ...said('There is no'), ts: at('2026-11-28T10:01:00') }, user(STOP)], true, at('2026-11-28T00:00:00'));
       // the time's own element and CSS content (its data-time, then its data-mark): nothing new is drawn
@@ -357,7 +357,7 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
 
     it('an interrupt arriving later marks the messages already drawn', () => {
       const el = document.createElement('div');
-      const log = createChatLog(el, { home: true });
+      const log = createChatLog(el, { desk: true });
       log.reset([user('merge #19'), said('There is no')]);
       assert.ok(el.querySelector('[data-cut]') === null);
       log.append([user(STOP)]);
@@ -382,7 +382,7 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
   });
 });
 
-describe('conversationItems / latestActivity (home chat)', () => {
+describe('conversationItems / latestActivity (desk chat)', () => {
   const u = (text: string, sidechain = false): TimelineItem => ({ kind: 'user', text, sidechain, ts: null });
   const a = (text: string, sidechain = false): TimelineItem => ({ kind: 'assistant', text, sidechain, ts: null });
   const tool = (name: string, summary: string): TimelineItem =>
@@ -574,7 +574,7 @@ describe('quotes (a Reply on a message, Ask on a to-do item)', () => {
     assert.equal(a.querySelector('.chat-md')!.textContent, 'merge it');
     assert.equal(b.querySelector('.chat-quote-ref')!.tagName, 'DIV');
     assert.equal(b.querySelector('.chat-quote-ref')!.textContent, 'To-dolog in');
-    assert.ok(d.querySelector('[data-quote]') === null, 'no Reply outside a Home (none given)');
+    assert.ok(d.querySelector('[data-quote]') === null, 'no Reply outside a Desk (none given)');
   });
 });
 
@@ -642,7 +642,7 @@ describe('splitSuggestions / latestSuggestions', () => {
     assert.deepEqual(latestSuggestions([{ ...said('x'), sidechain: true }], ['a']), ['a'], "a subagent's is no reply");
     assert.deepEqual(latestSuggestions([], ['a']), ['a']);
   });
-  it('a Home\'s chat never shows the block; a message that is only a block shows nothing', () => {
+  it('a Desk\'s chat never shows the block; a message that is only a block shows nothing', () => {
     assert.deepEqual(conversationItems([said(block), said('<!-- suggest\nok\n-->')]).map((i) => i.kind === 'assistant' && i.text), ['PR #7 is ready.']);
   });
 });

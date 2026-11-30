@@ -73,8 +73,8 @@ func TestConfigPatch(t *testing.T) {
 		}
 		return order
 	}
-	// as the start left it (prepareDesks): the Homes in their dirs (a mode is no longer read; what the bridge read no
-	// Home of stays in the backup), the rest of config.json as it was, desk_order last
+	// as the start left it (prepareDesks): the Desks in their dirs (a mode is no longer read; what the bridge read no
+	// Desk of stays in the backup), the rest of config.json as it was, desk_order last
 	migrated := read()
 	if got := keys(migrated); !slices.Equal(got, []string{"port", "notify_url", "pr_watch", "future_key", "launch_profiles", "desk_order"}) ||
 		!strings.Contains(migrated, "\"desk_order\": [\n    \"personal\",\n    \"work\"\n  ]") {
@@ -160,13 +160,13 @@ func TestConfigPatch(t *testing.T) {
 		t.Fatalf("canary on: %d %s\n%s", status, out, read())
 	}
 
-	// the Homes: reordered, relabelled, one added, an env path set, changed and cleared; the rest of each Desk's files kept
+	// the Desks: reordered, relabelled, one added, an env path set, changed and cleared; the rest of each Desk's files kept
 	status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [
 		{"name": "work", "label": "", "claudeConfigDir": "~/.config/claude/work", "codexHome": "~/.config/codex/work"},
 		{"name": "side", "label": " Side ", "claudeConfigDir": "~/.config/claude/side", "codexHome": ""},
 		{"name": "personal", "label": "Me", "claudeConfigDir": "", "codexHome": ""}]}`)
 	if status != 200 {
-		t.Fatalf("the Homes: %d %s", status, out)
+		t.Fatalf("the Desks: %d %s", status, out)
 	}
 	for _, c := range []struct{ name, file, want string }{
 		{"work", "desk.json", "{}\n"}, // the label gone
@@ -182,7 +182,7 @@ func TestConfigPatch(t *testing.T) {
 			t.Errorf("%s's %s:\n%s", c.name, c.file, got)
 		}
 	}
-	// the new Desk's dir and its env private, as a Home's env may hold secrets; the order in config.json, no env there
+	// the new Desk's dir and its env private, as a Desk's env may hold secrets; the order in config.json, no env there
 	side := filepath.Join(b.srv.cfg.DataDir, "desks", "side")
 	for p, want := range map[string]os.FileMode{side: 0o700, filepath.Join(side, "env.json"): 0o600, filepath.Join(side, "desk.json"): 0o600} {
 		if info, err := os.Stat(p); err != nil || info.Mode().Perm() != want {
@@ -216,7 +216,7 @@ func TestConfigPatch(t *testing.T) {
 	if status, out = b.patchConfig(t, `{"baseRev": "`+textRev([]byte(`{"port": 8399,`))+`", "canary": false}`); status != 409 || !strings.Contains(out, "not_editable") {
 		t.Errorf("a broken file: %d %s", status, out)
 	}
-	// a Desk's file that isn't JSON: the same, and its Home is refused (never run without its env)
+	// a Desk's file that isn't JSON: the same, and its Desk is refused (never run without its env)
 	os.WriteFile(file, []byte(migrated), 0o600)
 	os.WriteFile(filepath.Join(side, "env.json"), []byte(`{`), 0o600)
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "canary": false}`); status != 409 || !strings.Contains(out, "side's env.json isn't a JSON object") {
@@ -234,7 +234,7 @@ func TestConfigPatchMakesTheFile(t *testing.T) {
 	b.srv.cfg.File = filepath.Join(filepath.Dir(file), "made", "config.json")
 	t.Setenv("HERDR_PLUGIN_CONFIG_DIR", filepath.Dir(b.srv.cfg.File))
 	file = b.srv.cfg.File
-	// a label counts by its characters (40 of them here, 120 bytes), and a new Home's two paths go in the same order each time
+	// a label counts by its characters (40 of them here, 120 bytes), and a new Desk's two paths go in the same order each time
 	label := strings.Repeat("あ", 40)
 	// the start made the bridge's default a Desk (prepareDesks): the form reads its rev
 	v, _ := b.configOf(t)
@@ -280,7 +280,7 @@ func TestConfigPatchMakesTheFile(t *testing.T) {
 	}
 }
 
-func TestConfigPatchKeepsARunningHome(t *testing.T) {
+func TestConfigPatchKeepsARunningDesk(t *testing.T) {
 	state := t.TempDir()
 	b := startHeadless(t, state, nil, nil)
 	b.srv.cfg.File = filepath.Join(t.TempDir(), "config.json")
@@ -293,25 +293,25 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 	b.start(t)
 	b.waitStatus(t, "idle")
 	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "h2"}]}`); status != 409 || !strings.Contains(out, `"running"`) {
-		t.Fatalf("taking out a running Home: %d %s", status, out)
+		t.Fatalf("taking out a running Desk: %d %s", status, out)
 	}
-	// another Home's save goes through while it runs
+	// another Desk's save goes through while it runs
 	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "h1"}, {"name": "h2", "label": "H2"}]}`); status != 200 {
-		t.Fatalf("another Home's save: %d %s", status, out)
+		t.Fatalf("another Desk's save: %d %s", status, out)
 	}
 	if status, out := b.post(t, "stop", ""); status != 200 {
 		t.Fatalf("stop: %d %s", status, out)
 	}
 	b.waitStatus(t, "stopped")
 	logs := captureLog(t)
-	home := b.srv.headless["h1"].def.Desk
+	desk := b.srv.headless["h1"].def.Desk
 	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "h2", "label": "H2"}]}`); status != 200 {
 		t.Fatalf("once stopped: %d %s", status, out)
 	}
 	// its dir is in removed/ now, its session with it, and nothing makes it again until the restart
 	removed, _ := filepath.Glob(filepath.Join(state, "removed", "h1-*"))
-	if _, err := os.Stat(home); len(removed) != 1 || !errors.Is(err, fs.ErrNotExist) {
-		t.Fatalf("removed %v, its Home: %v", removed, err)
+	if _, err := os.Stat(desk); len(removed) != 1 || !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("removed %v, its Desk: %v", removed, err)
 	}
 	for _, f := range []string{"desk.json", "state/session.json"} {
 		if _, err := os.Stat(filepath.Join(removed[0], f)); err != nil {
@@ -327,10 +327,10 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 	if status, out := b.post(t, "start", ""); status != 409 || !strings.Contains(out, `"gone"`) {
 		t.Errorf("a start of it: %d %s", status, out)
 	}
-	if _, err := os.Stat(home); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(desk); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("made again: %v", err)
 	}
-	// saved again: nothing more to move, and the Homes are what is on disk
+	// saved again: nothing more to move, and the Desks are what is on disk
 	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "h2", "label": "Two"}]}`); status != 200 {
 		t.Fatalf("again: %d %s", status, out)
 	}
@@ -338,13 +338,13 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 		t.Errorf("removed %v", again)
 	}
 	if v, _ := b.configOf(t); len(v.Orchestrators) != 1 || v.Orchestrators[0].Label != "Two" {
-		t.Errorf("the Homes: %+v", v.Orchestrators)
+		t.Errorf("the Desks: %+v", v.Orchestrators)
 	}
 	// added again before the restart: its runner, which holds its session and to-dos, would bring them back
 	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "h2", "label": "Two"}, {"name": "h1"}]}`); status != 409 || !strings.Contains(out, `"restart_first"`) {
 		t.Errorf("added again: %d %s", status, out)
 	}
-	if _, err := os.Stat(home); !errors.Is(err, fs.ErrNotExist) {
+	if _, err := os.Stat(desk); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("made again: %v", err)
 	}
 }
@@ -352,20 +352,20 @@ func TestConfigPatchKeepsARunningHome(t *testing.T) {
 // A Desk's dir deleted by hand takes the Desk out: the minute's look stops its child, and nothing makes the dir again.
 func TestDeskDeletedByHand(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
-	home := b.srv.headless["h1"].def.Desk
+	desk := b.srv.headless["h1"].def.Desk
 	b.start(t)
 	b.waitStatus(t, "idle")
-	os.RemoveAll(home)
+	os.RemoveAll(desk)
 	logs := captureLog(t)
 	b.srv.stopGoneDesks()
 	b.waitStatus(t, "stopped")
 	b.srv.bg.Wait()
-	if _, err := os.Stat(home); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(logs.String(), "its directory "+home+" is gone: its orchestrator stops") {
+	if _, err := os.Stat(desk); !errors.Is(err, fs.ErrNotExist) || !strings.Contains(logs.String(), "its directory "+desk+" is gone: its orchestrator stops") {
 		t.Errorf("its dir: %v; log %s", err, logs)
 	}
 }
 
-// The connect QR's address and a Home's other env variables, from the app: what is set is checked as the
+// The connect QR's address and a Desk's other env variables, from the app: what is set is checked as the
 // bridge would read or refuse it, and a variable's value goes in but never comes out (not in an answer, the
 // log or the PC's notification).
 func TestConfigPatchPublicURLAndEnv(t *testing.T) {
@@ -386,7 +386,7 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 	readEnv := func(name string) string { return b.deskFile(t, name, "env.json") }
 	migrated := read()
 	rev := func() string { v, _ := b.configOf(t); return v.Rev }
-	home := func(env string) string {
+	desk := func(env string) string {
 		return `{"baseRev": "x", "orchestrators": [{"name": "personal"}, {"name": "work", "claudeConfigDir": "~/.config/claude/work", "env": ` + env + `}]}`
 	}
 
@@ -401,22 +401,22 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 		`{"baseRev": "x", "publicUrl": "https://pc.example/#frag"}`:   "no ? or #",
 		`{"baseRev": "x", "publicUrl": "https://pc.example/?"}`:       "no ? or #",
 		`{"baseRev": "x", "publicUrl": 5}`:                            "baseRev",
-		home(`{"ANTHROPIC_API_KEY": "sk"}`):                           "orchestrators[1].env: ANTHROPIC_API_KEY: a headless orchestrator never runs with billing",
-		home(`{"CLAUDE_CODE_USE_BEDROCK": "1"}`):                      "billing",
-		home(`{"HOME": "/elsewhere"}`):                                "HOME: a headless orchestrator runs in the bridge's home",
-		home(`{"XDG_CONFIG_HOME": "/elsewhere"}`):                     "XDG_CONFIG_HOME",
-		home(`{"HERDR_SOCKET_PATH": "/x"}`):                           "never reaches the orchestrator",
-		home(`{"TERM": "xterm"}`):                                     "never reaches the orchestrator",
-		home(`{"CLAUDE_CONFIG_DIR": "/x"}`):                           "CLAUDE_CONFIG_DIR has its own field",
-		home(`{"CODEX_HOME": null}`):                                  "CODEX_HOME has its own field",
-		home(`{"1ST": "x"}`):                                          "a variable's name",
-		home(`{"A B": "x"}`):                                          "a variable's name",
-		home(`{"` + strings.Repeat("N", 65) + `": "x"}`):              "a variable's name",
-		home(`{"FOO": ""}`):                                           "FOO: a value",
-		home(`{"FOO": "two\nlines"}`):                                 "on one line",
-		home(`{"FOO": "` + strings.Repeat("v", 4097) + `"}`):          "at most 4096",
-		home(`{"FOO": 5}`):                                            "baseRev",
-		home(`["FOO"]`):                                               "baseRev",
+		desk(`{"ANTHROPIC_API_KEY": "sk"}`):                           "orchestrators[1].env: ANTHROPIC_API_KEY: a headless orchestrator never runs with billing",
+		desk(`{"CLAUDE_CODE_USE_BEDROCK": "1"}`):                      "billing",
+		desk(`{"HOME": "/elsewhere"}`):                                "HOME: a headless orchestrator runs in the bridge's home",
+		desk(`{"XDG_CONFIG_HOME": "/elsewhere"}`):                     "XDG_CONFIG_HOME",
+		desk(`{"HERDR_SOCKET_PATH": "/x"}`):                           "never reaches the orchestrator",
+		desk(`{"TERM": "xterm"}`):                                     "never reaches the orchestrator",
+		desk(`{"CLAUDE_CONFIG_DIR": "/x"}`):                           "CLAUDE_CONFIG_DIR has its own field",
+		desk(`{"CODEX_HOME": null}`):                                  "CODEX_HOME has its own field",
+		desk(`{"1ST": "x"}`):                                          "a variable's name",
+		desk(`{"A B": "x"}`):                                          "a variable's name",
+		desk(`{"` + strings.Repeat("N", 65) + `": "x"}`):              "a variable's name",
+		desk(`{"FOO": ""}`):                                           "FOO: a value",
+		desk(`{"FOO": "two\nlines"}`):                                 "on one line",
+		desk(`{"FOO": "` + strings.Repeat("v", 4097) + `"}`):          "at most 4096",
+		desk(`{"FOO": 5}`):                                            "baseRev",
+		desk(`["FOO"]`):                                               "baseRev",
 	} {
 		if status, out := b.patchConfig(t, body); status != 400 || !strings.Contains(out, want) {
 			t.Errorf("%.90s: %d %s", body, status, out)
@@ -508,7 +508,7 @@ func TestConfigPatchPublicURLAndEnv(t *testing.T) {
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"KEPT": null}}, {"name": "work"}]}`); status != 200 {
 		t.Fatalf("%d %s", status, out)
 	}
-	// a Home's last variable taken out: an empty env.json (a save never deletes a file), and no env elsewhere
+	// a Desk's last variable taken out: an empty env.json (a save never deletes a file), and no env elsewhere
 	if status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal", "env": {"ONLY": "1"}}, {"name": "work", "env": {"GH_TOKEN": null, "NEW_ONE": null}}]}`); status != 200 {
 		t.Fatalf("%d %s", status, out)
 	}
@@ -533,7 +533,7 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 		got, _ := os.ReadFile(file)
 		return string(got)
 	}
-	migrated := read() // its Home in its dir, as the start leaves it
+	migrated := read() // its Desk in its dir, as the start leaves it
 	rev := func() string { v, _ := b.configOf(t); return v.Rev }
 	set := func(changes string) string { return `{"baseRev": "x", "launchProfiles": ` + changes + `}` }
 
@@ -606,9 +606,9 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 
 // A Desk's env.json: an edit by hand waits for a restart as config.json's does, and counts in the rev; a value never
 // reaches an answer, the log or a notification; an env its desk.json still has (written by hand, as config.json's entry
-// once had) moves into env.json at the next save of the Homes, env.json's value winning one both have, as the bridge
-// reads them; a Home taken out takes its env.json along (to removed/); one that isn't a JSON object is saved over by
-// nothing and refuses its Home's start.
+// once had) moves into env.json at the next save of the Desks, env.json's value winning one both have, as the bridge
+// reads them; a Desk taken out takes its env.json along (to removed/); one that isn't a JSON object is saved over by
+// nothing and refuses its Desk's start.
 func TestConfigDeskEnv(t *testing.T) {
 	logs := captureLog(t)
 	b, file := configBridge(t, `{"orchestrators": [{"name": "personal", "env": {"CLAUDE_CONFIG_DIR": "/c/personal", "GH_TOKEN": "from-config", "EDITOR": "vi"}}, {"name": "work"}]}`)
@@ -634,7 +634,7 @@ func TestConfigDeskEnv(t *testing.T) {
 		t.Errorf("a save over the rev from before: %d %s", status, out)
 	}
 
-	// a save of the Homes (work's label): personal's desk.json env is in its env.json now, env.json's value kept
+	// a save of the Desks (work's label): personal's desk.json env is in its env.json now, env.json's value kept
 	status, out := b.patchConfig(t, `{"baseRev": "`+byHand.Rev+`", "orchestrators": [{"name": "personal", "claudeConfigDir": "/c/personal"}, {"name": "work", "label": "Work", "claudeConfigDir": "/c/work"}]}`)
 	if status != 200 {
 		t.Fatalf("the move: %d %s", status, out)
@@ -677,7 +677,7 @@ func TestConfigDeskEnv(t *testing.T) {
 		t.Errorf("work taken out: %d %s, %v %v", status, out, removed, err)
 	}
 
-	// not a JSON object: the app can't save over it, and its Home won't start on it
+	// not a JSON object: the app can't save over it, and its Desk won't start on it
 	os.WriteFile(desk("personal", "env.json"), []byte(`{"GH_TOKEN": `), 0o600)
 	v, _ = b.configOf(t)
 	if !strings.Contains(v.Problem, "personal's env.json isn't a JSON object") || !strings.Contains(v.Orchestrators[0].Problem, "it won't start") {
@@ -692,7 +692,7 @@ func TestConfigDeskEnv(t *testing.T) {
 	}
 }
 
-// A Home's repositories (its composer offers them): set, read back absolute and once each, kept by an edit that leaves
+// A Desk's repositories (its composer offers them): set, read back absolute and once each, kept by an edit that leaves
 // them out, taken out with []; never a key the bridge needs a restart for.
 func TestConfigPatchRepos(t *testing.T) {
 	b, _ := configBridge(t, `{"orchestrators": [{"name": "personal", "repos": ["~/src/app", "relative/dir", 3]}, {"name": "work"}]}`+"\n")
@@ -751,7 +751,7 @@ func TestConfigPatchRepos(t *testing.T) {
 }
 
 // A save that changes nothing writes nothing, desk_order included where config.json has none (the Desks were in name
-// order); a Home that can't be moved out stops the save before anything is written, its dir still a Home.
+// order); a Desk that can't be moved out stops the save before anything is written, its dir still a Desk.
 func TestConfigPatchDesksWriteOnlyWhatChanged(t *testing.T) {
 	b, file := configBridge(t, "")
 	rev := func() string { v, _ := b.configOf(t); return v.Rev }
@@ -765,10 +765,10 @@ func TestConfigPatchDesksWriteOnlyWhatChanged(t *testing.T) {
 		t.Fatalf("one more: %d %s", status, out)
 	}
 	written, _ := os.ReadFile(file)
-	// a new name whose dir is there and is no Home's: refused, before work's dir would move
+	// a new name whose dir is there and is no Desk's: refused, before work's dir would move
 	os.MkdirAll(filepath.Join(b.srv.cfg.DataDir, "desks", "odd"), 0o700)
 	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "default"}, {"name": "odd"}]}`); status != 409 || !strings.Contains(out, `"exists"`) || b.deskFile(t, "work", "desk.json") == "" {
-		t.Errorf("a dir that is no Home's: %d %s", status, out)
+		t.Errorf("a dir that is no Desk's: %d %s", status, out)
 	}
 	// removed/ can't be made (a file in its place): taking work out stops there
 	os.WriteFile(filepath.Join(b.srv.cfg.DataDir, "removed"), nil, 0o600)

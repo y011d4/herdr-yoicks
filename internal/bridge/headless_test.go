@@ -104,7 +104,7 @@ func TestHeadlessOrphans(t *testing.T) {
 	if ours, others := heldSession(procs, "", marker); len(ours) != 2 || len(others) != 0 {
 		t.Errorf("no session: ours %v, others %v", ours, others)
 	}
-	// a child of a bridge from before the Home dirs carries the old path: ours too
+	// a child of a bridge from before the Desk dirs carries the old path: ours too
 	if ours, _ := heldSession(procs, "sid", "/data/homes/h/state/mcp.json", marker); len(ours) != 2 {
 		t.Errorf("the old marker: ours %v", ours)
 	}
@@ -220,7 +220,7 @@ func startHeadless(t *testing.T, stateDir string, env map[string]string, tweak f
 		}
 	}
 	name := firstNonEmpty(os.Getenv("HLNAME"), "h1")
-	def := deskDef(OrchestratorDef{Name: name, Label: "H1", Env: env}, stateDir) // its Home in the test's own dir
+	def := deskDef(OrchestratorDef{Name: name, Label: "H1", Env: env}, stateDir) // its Desk in the test's own dir
 	clock, gate := fakeherdr.NewFakeClock(), &interruptGate{}
 	b := startBridge(t, Config{StateDir: stateDir, DataDir: stateDir, Orchestrators: []OrchestratorDef{def}}, nil, func(s *server) {
 		h := s.headless[name]
@@ -236,7 +236,7 @@ func startHeadless(t *testing.T, stateDir string, env map[string]string, tweak f
 	return &hlBridge{b, log, home, name, clock, gate}
 }
 
-// hlFile is one of orchestrator name's state files in the Home startHeadless gives it, under stateDir.
+// hlFile is one of orchestrator name's state files in the Desk startHeadless gives it, under stateDir.
 func hlFile(stateDir, name, file string) string {
 	return deskDef(OrchestratorDef{Name: name}, stateDir).stateFile(file)
 }
@@ -702,7 +702,7 @@ func TestHeadlessResumesAcrossBridgeRestarts(t *testing.T) {
 }
 
 // The per-model limits (Fable's) come from Claude Code's get_usage, asked at the start, before any turn (as an
-// Opus Home's stream never has them), and again at a turn's end.
+// Opus Desk's stream never has them), and again at a turn's end.
 func TestHeadlessUsageScoped(t *testing.T) {
 	reset := time.Now().Add(72 * time.Hour).UTC().Truncate(time.Second)
 	t.Setenv("FAKECLAUDE_USAGE", fmt.Sprintf(`{"five_hour":null,"seven_day":{"utilization":33,"resets_at":%q},"model_scoped":[{"display_name":"Fable","utilization":47,"resets_at":%[1]q}]}`,
@@ -1006,7 +1006,7 @@ func TestHeadlessDetectors(t *testing.T) {
 	b.waitStatus(t, "idle")
 	for _, script := range []string{"unknown", "garbage", "askstdio"} {
 		b.send(t, script)
-		if script == "askstdio" { // over stdio too, the question is the Home's to answer
+		if script == "askstdio" { // over stdio too, the question is the Desk's to answer
 			v := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
 			b.post(t, "answer", `{"id":"`+v.Headless.Pending.ID+`","deny":"not now"}`)
 		}
@@ -1124,7 +1124,7 @@ func TestHeadlessRefusesBilling(t *testing.T) {
 	})
 	t.Run("a settings file's env or apiKeyHelper", func(t *testing.T) {
 		_, home := fakeClaudeEnv(t)
-		state := t.TempDir() // the Home the second one's file is in
+		state := t.TempDir() // the Desk the second one's file is in
 		for _, c := range []struct{ path, content string }{
 			{filepath.Join(home, ".claude", "settings.json"), `{"apiKeyHelper":"/bin/key"}`},
 			{filepath.Join(deskDef(OrchestratorDef{Name: "h1"}, state).Dir, ".claude", "settings.local.json"), `{"env":{"ANTHROPIC_API_KEY":"sk"}}`},
@@ -1208,7 +1208,7 @@ func TestHeadlessStateDirUnwritable(t *testing.T) {
 	state := t.TempDir()
 	dir := filepath.Dir(hlFile(state, "h1", "mcp.json"))
 	os.MkdirAll(filepath.Dir(dir), 0o700)
-	os.WriteFile(dir, nil, 0o600) // a file where its Home's state dir goes
+	os.WriteFile(dir, nil, 0o600) // a file where its Desk's state dir goes
 	b := startHeadless(t, state, nil, nil)
 	if status, body := b.post(t, "start", ""); status != 500 || !strings.Contains(body, "could not write") {
 		t.Errorf("start: %d %s", status, body)
@@ -1384,7 +1384,7 @@ func TestHeadlessHasNoPane(t *testing.T) {
 }
 
 // Every entry is headless, with no "mode": it has a runner, which starts nothing until asked
-// (its Start), so its Home is stopped.
+// (its Start), so its Desk is stopped.
 func TestEveryOrchestratorIsHeadless(t *testing.T) {
 	log, _ := fakeClaudeEnv(t)
 	def := deskDef(OrchestratorDef{Name: "t1", Env: map[string]string{}}, t.TempDir())

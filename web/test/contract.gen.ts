@@ -207,7 +207,7 @@ export const state: AppState = {
      "last": {
       "at": 1795395600000,
       "ok": true,
-      "text": "woke its Home: its instruction"
+      "text": "woke its Desk: its instruction"
      }
     },
     {
@@ -463,7 +463,7 @@ export const messages: WsMessage[] = [
        "last": {
         "at": 1795395600000,
         "ok": true,
-        "text": "woke its Home: its instruction"
+        "text": "woke its Desk: its instruction"
        }
       },
       {
@@ -718,7 +718,7 @@ export const messages: WsMessage[] = [
        "last": {
         "at": 1795395600000,
         "ok": true,
-        "text": "woke its Home: its instruction"
+        "text": "woke its Desk: its instruction"
        }
       },
       {
@@ -892,14 +892,14 @@ export const messages: WsMessage[] = [
      "id": "0a1b2c3d4e5f6071",
      "paneId": null,
      "url": "https://github.com/o/r/pull/108",
-     "home": "pilot",
+     "desk": "pilot",
      "undelivered": null
     },
     {
      "id": "8192a3b4c5d6e7f8",
      "paneId": "p3",
      "url": null,
-     "home": "personal",
+     "desk": "personal",
      "undelivered": "My review of the changes in /home/u/repo-wt-feat in crit (yoicks sent it at Finish Review): 1 comment.\n- a.go:4: why?"
     }
    ]
@@ -1281,7 +1281,7 @@ export const config: ConfigResponse = {
     {
      "key": "pr-merges",
      "label": "PR merges",
-     "about": "Wakes this Home when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)",
+     "about": "Wakes this Desk when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)",
      "fields": {
       "id": "pr-merges",
       "label": "PR merges",
@@ -1313,7 +1313,7 @@ export const config: ConfigResponse = {
     {
      "key": "pr-merges",
      "label": "PR merges",
-     "about": "Wakes this Home when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)",
+     "about": "Wakes this Desk when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)",
      "fields": {
       "id": "pr-merges",
       "label": "PR merges",

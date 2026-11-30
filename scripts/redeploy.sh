@@ -3,7 +3,7 @@
 #
 #   sh scripts/redeploy.sh main            fast-forward main to origin/main, rebuild, restart
 #   sh scripts/redeploy.sh <ref>           switch to <ref> (detached), rebuild, restart: a rollback
-#   sh scripts/redeploy.sh --force <ref>   either, without waiting for the Homes: an emergency
+#   sh scripts/redeploy.sh --force <ref>   either, without waiting for the Desks: an emergency
 #
 # Run it in the linked checkout (it refuses anywhere else, and while another one runs). It
 # refuses before touching the bridge when the tree isn't clean, when herdr-plugin.toml would
@@ -12,7 +12,7 @@
 # passed (it waits for one still going). Then it builds, the bridge running on: the commit's own
 # build in a worktree of its own (in the lock dir), so neither the checkout nor bin/yoicks, which
 # the stop action runs, changes before the stop; a failed build stops nothing. Last, right before
-# the stop, it waits (≤REDEPLOY_IDLE_WAIT, 300 s) until no Home is mid-turn, at a question,
+# the stop, it waits (≤REDEPLOY_IDLE_WAIT, 300 s) until no Desk is mid-turn, at a question,
 # compacting or about to take a wake-up, as the restart would cut that turn short (it resumes and
 # is told so); past that it gives up, stopping nothing. Any failure after the stop restores and
 # starts the old binary, then exits non-zero: the bridge is never left down.
@@ -22,7 +22,7 @@
 #
 # REDEPLOY_HERDR and REDEPLOY_GH (the herdr and gh commands), REDEPLOY_HEALTHZ (the bridge's
 # /healthz URL, default http://127.0.0.1:8390/healthz; its state is beside it), REDEPLOY_HEALTHZ_WAIT
-# (seconds, default 60) and REDEPLOY_POLL (seconds between looks at the Homes, default 1) exist for
+# (seconds, default 60) and REDEPLOY_POLL (seconds between looks at the Desks, default 1) exist for
 # testing (scripts/redeploy_test.go) and a non-default port.
 set -eu
 
@@ -216,21 +216,21 @@ fi
 backup=$(mktemp bin/.yoicks.old.XXXXXX)
 cp -p bin/yoicks "$backup"
 
-# busy says what the restart would cut short, "" for nothing: a Home's turn, its question, its
+# busy says what the restart would cut short, "" for nothing: a Desk's turn, its question, its
 # compaction, or a wake-up about to start a turn. Wake-ups go 3 s after they come, so none queued
 # at this look means none starts before the stop; one that comes after it is saved and goes after
-# the restart. A bridge not answering has no Home running. The token comes from its state dir
+# the restart. A bridge not answering has no Desk running. The token comes from its state dir
 # and goes to curl on stdin, never on a command line (printf is a builtin).
 token_file=${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugins/$id/token
 busy() {
 	curl -fsS --max-time 2 "$healthz" >/dev/null 2>&1 || return 0
 	if [ ! -r "$token_file" ]; then
-		echo "the Homes can't be read (no $token_file)"
+		echo "the Desks can't be read (no $token_file)"
 		return 0
 	fi
 	st=$(printf 'Authorization: Bearer %s\n' "$(cat "$token_file")" |
 		curl -fsS --max-time 2 -H @- "${healthz%/healthz}/api/state" 2>/dev/null) || {
-		echo "the Homes can't be read (GET /api/state failed)"
+		echo "the Desks can't be read (GET /api/state failed)"
 		return 0
 	}
 	printf '%s' "$st" | jq -r '[.orchestrators[]? | .name as $n | .headless // {} |
@@ -238,9 +238,9 @@ busy() {
 		elif .status == "blocked" or .pending != null then "\($n) is at a question"
 		elif .compact.state == "running" then "\($n) is compacting"
 		elif (.queued // 0) > 0 then "\($n) has a wake-up queued"
-		else empty end] | join(", ")' 2>/dev/null || echo "the Homes can't be read (not the state)"
+		else empty end] | join(", ")' 2>/dev/null || echo "the Desks can't be read (not the state)"
 }
-# Then the Homes, right before the stop, with nothing between: free on two looks in a row, since a
+# Then the Desks, right before the stop, with nothing between: free on two looks in a row, since a
 # message written mid-turn starts its own turn right as that one ends, which reads done meanwhile.
 if [ -n "$force" ]; then
 	b=$(busy)
@@ -255,7 +255,7 @@ else
 		else
 			free=0
 			[ $(($(date +%s) - began)) -lt "$idle_wait" ] ||
-				die "after ${idle_wait}s, still: $b. Not stopping the bridge: run it again once the Homes are free, or with --force to interrupt them (each resumes and is told so)"
+				die "after ${idle_wait}s, still: $b. Not stopping the bridge: run it again once the Desks are free, or with --force to interrupt them (each resumes and is told so)"
 			[ "$b" = "$told" ] || say "waiting: $b"
 			told=$b
 		fi

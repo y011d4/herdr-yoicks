@@ -226,7 +226,7 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 
 // The race: a message sent as a question comes, still on its way (in the stream, not at approve yet,
 // so no one has seen it), is refused unwritten, as one while it is pending: the web keeps it as its
-// draft. The question reaches the Home and waits for the user.
+// draft. The question reaches the Desk and waits for the user.
 func TestHeadlessSendBehindAQuestion(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)
@@ -279,8 +279,8 @@ func (b *hlBridge) ask(t *testing.T, script string) *HeadlessPending {
 	return b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
 }
 
-// A question put off (the Home's Answer later): its turn goes on without the answer, the question
-// stays on the Home, the composer is free, and its answer goes later as a message quoting it.
+// A question put off (the Desk's Answer later): its turn goes on without the answer, the question
+// stays on the Desk, the composer is free, and its answer goes later as a message quoting it.
 func TestHeadlessDeferQuestion(t *testing.T) {
 	stateDir := t.TempDir()
 	b := startHeadless(t, stateDir, nil, nil)
@@ -315,7 +315,7 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	if status, _ := b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`); status != 200 || len(b.view(t).Headless.Deferred) != 1 {
 		t.Errorf("deferred twice (a wake-up put it off as the user reached for it): %d, %d kept", status, len(b.view(t).Headless.Deferred))
 	}
-	// the Home goes on: a message is taken as any
+	// the Desk goes on: a message is taken as any
 	b.send(t, "meanwhile")
 	b.waitStdin(t, `"content":"meanwhile"`)
 	b.waitStatus(t, "done")
@@ -1045,8 +1045,8 @@ func TestHeadlessNotifications(t *testing.T) {
 	}
 }
 
-// An AskUserQuestion that never reaches approve: the Home is told (r6).
-func TestHeadlessQuestionNotReachingTheHome(t *testing.T) {
+// An AskUserQuestion that never reaches approve: the Desk is told (r6).
+func TestHeadlessQuestionNotReachingTheDesk(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)
 	b.waitStatus(t, "idle")

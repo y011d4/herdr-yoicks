@@ -49,11 +49,11 @@ const GROUPS: Array<{ en: string; ja: string; items: Array<[string, string, stri
   { en: 'Getting started', ja: 'はじめに', items: [
     ['', 'What is Yoicks', 'Yoicks とは'],
     ['guide/install', 'Install', 'インストール'],
-    ['guide/start', 'Quick start', 'はじめての Home'],
+    ['guide/start', 'Quick start', 'はじめての Desk'],
     ['guide/phone', 'Exposing the bridge to your phone', 'スマホへの公開'],
   ] },
   { en: 'Using Yoicks', ja: '使い方', items: [
-    ['guide/home', 'The Home', 'Home'],
+    ['guide/desk', 'The Desk', 'Desk'],
     ['guide/app', 'Agents and panes', 'エージェントとペイン'],
     ['guide/orchestrators', 'Orchestrators: rules and accounts', 'orchestrator のルールとアカウント'],
     ['guide/schedules', 'Schedules', 'スケジュール'],

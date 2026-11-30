@@ -85,7 +85,7 @@ describe('terminal', () => {
     assert.ok(live().querySelector('.loading-spinner'), 'no error text either');
   });
 
-  it('held (a Home under a drawer) it reads nothing, and a read in flight never applies, also once released', async () => {
+  it('held (a Desk under a drawer) it reads nothing, and a read in flight never applies, also once released', async () => {
     const inFlight = term.refresh();
     term.setHeld(true);
     await term.refresh();

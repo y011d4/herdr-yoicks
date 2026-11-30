@@ -2,8 +2,8 @@
 
 ## An agent's row and menu {#menu}
 
-Agents are started by the orchestrators, not by hand. Each Home lists its own Claude account's agents
-([The Home](./home#layout)), and on a PC the rail's **Other** lists the agents no Home's account has.
+Agents are started by the orchestrators, not by hand. Each Desk lists its own Claude account's agents
+([The Desk](./desk#layout)), and on a PC the rail's **Other** lists the agents no Desk's account has.
 
 - **A row** has the agent's name, under it its purpose (when its orchestrator gave one), then one dim line: its
   location, its git branch and its kind (a Claude agent's model once it has replied). Its status is live (idle /
@@ -11,11 +11,11 @@ Agents are started by the orchestrators, not by hand. Each Home lists its own Cl
   state is left as is).
 - **A tap or a click anywhere on a row** opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's
   browser **Open in herdr** first (herdr on the PC switches to that agent's workspace, tab and pane) and **Show here**
-  (the browser instead), and **Stop agent…**; on a running Home's rows, **Ask the orchestrator** quotes the agent (its
-  name, purpose, pane and status) in the Home's composer, to ask about it, "is it still needed?" say. Stopping an agent
+  (the browser instead), and **Stop agent…**; on a running Desk's rows, **Ask the orchestrator** quotes the agent (its
+  name, purpose, pane and status) in the Desk's composer, to ask about it, "is it still needed?" say. Stopping an agent
   closes its pane, which ends what runs in it.
 - **An open pane's ⋮** renames, clears (fresh session) or stops its agent, and on a PC has **Open in herdr** (a running
-  orchestrator's Home has a **⋮** of its own: [The Home](./home#menu)).
+  orchestrator's Desk has a **⋮** of its own: [The Desk](./desk#menu)).
 - **On a PC** a click on an agent's name elsewhere (a notice, a chip) opens it in herdr.
 - Where the PC has [crit](#crit), an agent in a git checkout has **Review diff** in its row's menu and its **⋮**, and while its review runs **Open review** and **Stop review**.
 
@@ -59,7 +59,7 @@ agent said.
 
 When [crit](https://github.com/tomasz-tomczyk/crit) is installed on the PC (`crit` on the bridge's `PATH` when it
 starts), an agent whose workspace is a git checkout has **Review diff** in its row's menu and its ⋮, and a GitHub PR on
-a Home's to-do list has it in its item's menu. It starts crit on the PC and opens crit's own page, through the bridge,
+a Desk's to-do list has it in its item's menu. It starts crit on the PC and opens crit's own page, through the bridge,
 in a tab of its own, so the app stays as it was: comment on lines, then **Finish Review**.
 
 - An agent's review is `crit --no-open` in its checkout: its uncommitted changes and its branch against its base. A
@@ -70,13 +70,13 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
   looked at for 15 minutes, and all of them when it stops. A checkout has one review at a time: another agent's in it
   (or another item's of its PR) is refused until that one is stopped; one whose agent or to-do item is gone gives way.
 - **Finish Review** sends your comments, each with its file and lines, as a message to the agent the review was started
-  on; a PR's go to the worker its to-do item names while that one runs, else to the Home while it runs; only ever to an
+  on; a PR's go to the worker its to-do item names while that one runs, else to the Desk while it runs; only ever to an
   agent of the review's Claude account. Nothing is posted to GitHub. If no one can take them (the agent has gone, the
-  Home is stopped or waiting on a question), they stay on the Home (the first one, for an agent no Home has), under its status bar, to **Copy**, **Show** or **Dismiss**. An agent that runs `crit` itself in
+  Desk is stopped or waiting on a question), they stay on the Desk (the first one, for an agent no Desk has), under its status bar, to **Copy**, **Show** or **Dismiss**. An agent that runs `crit` itself in
   that checkout, waiting for a review, gets it from crit instead.
 - A tab can't carry the app's sign-in, and one an installed app opens may be in the browser, with cookies of its own:
   the link it opens is good once, for two minutes, and trades itself for a cookie of that review's alone.
-- A review runs under the Claude account of the agent (a PR's: of its Home), and is refused in a directory whose
+- A review runs under the Claude account of the agent (a PR's: of its Desk), and is refused in a directory whose
   direnv sets another one.
 - crit's page is only ever reached through the bridge (see [Security model](../reference/security)). crit's sharing
   (`crit share`, its cloud), its sign-in and its update check are off.

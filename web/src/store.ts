@@ -10,29 +10,29 @@ import type { SeenDone } from './dashboard-group.ts';
 import type { AgentStatus, AppState, PaneNode, WorkspaceNode } from './types.ts';
 
 const STORAGE_SEEN = 'herdr_seen_done'; // done panes already opened on this phone (SeenDone)
-export const STORAGE_HOME = 'herdr_home'; // the orchestrator whose Home was opened last
+export const STORAGE_DESK = 'herdr_home'; // the orchestrator whose Desk was opened last
 
 export interface View {
   /** what #screen shows */
   screen: 'loading' | 'token' | 'pane';
-  /** the pane on screen (a pane view or a Home), else null */
+  /** the pane on screen (a pane view or a Desk), else null */
   activePaneId: string | null;
-  /** the pane on screen is an orchestrator's Home (#/home/<name>) */
-  homeMode: boolean;
+  /** the pane on screen is an orchestrator's Desk (#/desk/<name>) */
+  deskMode: boolean;
   paneViewMode: 'terminal' | 'chat';
-  /** the screen under an overlay (a pane's drawer, Settings): the Home it was opened from, else #/home (the
-   *  default Home) */
+  /** the screen under an overlay (a pane's drawer, Settings): the Desk it was opened from, else #/desk (the
+   *  default Desk) */
   paneBackRoute: string;
   /** the overlay was opened on top of that screen's history entry here (its close goes back to it) */
   paneOverBase: boolean;
-  /** Settings is open: the pane on show (a Home's) is out of sight under it */
+  /** Settings is open: the pane on show (a Desk's) is out of sight under it */
   settingsOpen: boolean;
 }
 
 export const store: { appState: AppState | null; wsConnected: boolean; view: View; seenDone: SeenDone } = {
   appState: null,
   wsConnected: false,
-  view: { screen: 'loading', activePaneId: null, homeMode: false, paneViewMode: 'terminal', paneBackRoute: '#/home', paneOverBase: false, settingsOpen: false },
+  view: { screen: 'loading', activePaneId: null, deskMode: false, paneViewMode: 'terminal', paneBackRoute: '#/desk', paneOverBase: false, settingsOpen: false },
   seenDone: (() => {
     try { return JSON.parse(localStorage.getItem(STORAGE_SEEN) ?? '{}') ?? {}; } catch { return {}; }
   })(),
@@ -56,14 +56,14 @@ export function setAppState(state: AppState | null): void {
   emit();
 }
 
-/** The orchestrator whose Home was opened last on this phone. */
-export function lastHome(): string | null {
-  try { return localStorage.getItem(STORAGE_HOME); } catch { return null; }
+/** The orchestrator whose Desk was opened last on this phone. */
+export function lastDesk(): string | null {
+  try { return localStorage.getItem(STORAGE_DESK); } catch { return null; }
 }
 
 /** A running headless orchestrator (its paneId is hl:<name>) as a pane, the only place one is made:
  *  it has no herdr pane, but the views of a pane (findPane, markPaneSeen) take it like one. Never in
- *  appState.workspaces: the lists of agents (agentCards) go by those, and a Home is no agent of one. */
+ *  appState.workspaces: the lists of agents (agentCards) go by those, and a Desk is no agent of one. */
 function headlessWorkspaces(state: AppState): WorkspaceNode[] {
   return (state.orchestrators ?? []).flatMap((o) => {
     const h = o.headless;

@@ -320,7 +320,7 @@ func TestCritReview(t *testing.T) {
 	if again, _ := openCrit(t, b); again != path {
 		t.Errorf("asked again: %s, not the running %s", again, path)
 	}
-	if v := critViews(b); len(v) != 1 || v[0].PaneID == nil || *v[0].PaneID != "p9" || v[0].URL != nil || v[0].Home != "h1" || v[0].Undelivered != nil {
+	if v := critViews(b); len(v) != 1 || v[0].PaneID == nil || *v[0].PaneID != "p9" || v[0].URL != nil || v[0].Desk != "h1" || v[0].Undelivered != nil {
 		t.Errorf("the State's reviews: %+v", v)
 	}
 	if code, _, _ := b.do(t, "GET", path+"?code=nope", "", nil); code != 404 {
@@ -385,7 +385,7 @@ func TestCritNoOneTakesIt(t *testing.T) {
 	critGet(t, b, "POST", path+"api/finish", ck)
 	waitUntil(t, 5*time.Second, "it is kept for the app", func() bool { v := critViews(b); return len(v) == 1 && v[0].Undelivered != nil })
 	v := critViews(b)[0]
-	if v.PaneID == nil || *v.PaneID != "p9" || v.Home != "h1" || !strings.Contains(*v.Undelivered, "- f.txt:2-3: why B?") {
+	if v.PaneID == nil || *v.PaneID != "p9" || v.Desk != "h1" || !strings.Contains(*v.Undelivered, "- f.txt:2-3: why B?") {
 		t.Errorf("kept: %+v %q", v, *v.Undelivered)
 	}
 	if _, err := os.Stat(filepath.Join(dir, "shutdown")); err != nil {
@@ -419,7 +419,7 @@ func defaultAgent(t *testing.T) int {
 	return agent.Process.Pid
 }
 
-// A PR's review goes to the worker its to-do item names while it runs and is of the review's account, else to its Home
+// A PR's review goes to the worker its to-do item names while it runs and is of the review's account, else to its Desk
 // while that runs; else no one.
 func TestCritDeliverPR(t *testing.T) {
 	if runtime.GOOS != "linux" {
@@ -427,7 +427,7 @@ func TestCritDeliverPR(t *testing.T) {
 	}
 	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{deskDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, nil)
 	b.world.Add(fakeherdr.Pane{ID: "w1p", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Name: "w1", Pid: defaultAgent(t)})
-	rv := &critReview{critJob: critJob{home: "h1", url: "https://github.com/o/r/pull/7", worker: "w1", account: accountForConfigDir("", "")}}
+	rv := &critReview{critJob: critJob{desk: "h1", url: "https://github.com/o/r/pull/7", worker: "w1", account: accountForConfigDir("", "")}}
 	if !b.srv.deliverReview(rv, "my review") {
 		t.Fatal("the worker didn't take it")
 	}
@@ -436,9 +436,9 @@ func TestCritDeliverPR(t *testing.T) {
 	}
 	for _, other := range []critJob{{worker: "w1", account: "/other/.claude/projects"}, {worker: "gone", account: rv.account},
 		{paneID: "w1p", account: "/other/.claude/projects"}} {
-		other.home = "h1"
+		other.desk = "h1"
 		if b.srv.deliverReview(&critReview{critJob: other}, "my review") {
-			t.Errorf("taken by %+v: its Home is stopped", other)
+			t.Errorf("taken by %+v: its Desk is stopped", other)
 		}
 	}
 	if len(b.world.Prompts()) != 1 {
@@ -469,16 +469,16 @@ func TestCritOneReviewPerCheckout(t *testing.T) {
 	}
 }
 
-// A review of no Home configured (an agent no Home's account has, a Home since taken out) shows on the first one.
-func TestCritViewsHome(t *testing.T) {
+// A review of no Desk configured (an agent no Desk's account has, a Desk since taken out) shows on the first one.
+func TestCritViewsDesk(t *testing.T) {
 	c := newCritReviews("")
-	c.undelivered = []critUndelivered{{ID: "a", Home: ""}, {ID: "b", Home: "gone"}, {ID: "c", Home: "h2"}}
-	var homes []string
+	c.undelivered = []critUndelivered{{ID: "a", Desk: ""}, {ID: "b", Desk: "gone"}, {ID: "c", Desk: "h2"}}
+	var desks []string
 	for _, v := range c.views("h1", "h2") {
-		homes = append(homes, v.Home)
+		desks = append(desks, v.Desk)
 	}
-	if !slices.Equal(homes, []string{"h1", "h1", "h2"}) {
-		t.Errorf("homes %v", homes)
+	if !slices.Equal(desks, []string{"h1", "h1", "h2"}) {
+		t.Errorf("desks %v", desks)
 	}
 }
 
@@ -568,9 +568,9 @@ func TestCritRefusals(t *testing.T) {
 		{`{"paneId":"nope"}`, 404, "not_found"},
 		{`{"paneId":"p3"}`, 404, "not_found"}, // a shell
 		{`{"paneId":"p8"}`, 400, "not_a_repo"},
-		{`{"home":"nope","url":"https://github.com/o/r/pull/1"}`, 404, "not_found"},
-		{`{"home":"h1","url":"https://example.com/o/r/pull/1"}`, 400, "invalid_params"},
-		{`{"home":"h1","url":"https://github.com/o/r/pull/1"}`, 404, "no_checkout"},
+		{`{"desk":"nope","url":"https://github.com/o/r/pull/1"}`, 404, "not_found"},
+		{`{"desk":"h1","url":"https://example.com/o/r/pull/1"}`, 400, "invalid_params"},
+		{`{"desk":"h1","url":"https://github.com/o/r/pull/1"}`, 404, "no_checkout"},
 	} {
 		if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(c.body)); code != c.code || !strings.Contains(out, c.what) {
 			t.Errorf("%s: %d %s", c.body, code, out)

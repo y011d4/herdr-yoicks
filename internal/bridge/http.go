@@ -90,11 +90,11 @@ type server struct {
 	// the orchestrators' runners, by name: one per configured orchestrator
 	headless map[string]*headlessRunner
 	mcp      *mcpHost // their MCP listener (nil: it couldn't open)
-	// every Home's to-do list for the user (todo.go)
+	// every Desk's to-do list for the user (todo.go)
 	todos *todoStore
 	// what each worker is for, as its orchestrator said (purpose.go)
 	purposes *purposeStore
-	// the Homes' schedules: what each did, and the look in progress (scheduler.go)
+	// the Desks' schedules: what each did, and the look in progress (scheduler.go)
 	sched *scheduler
 	// the diff reviews in crit running (crit.go)
 	crits *critReviews
@@ -134,7 +134,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		headless: map[string]*headlessRunner{},
 		crits:    newCritReviews(cfg.StateDir),
 	}
-	todos, records := map[string]string{}, map[string]string{} // each Home's files, in its dir (homes.go)
+	todos, records := map[string]string{}, map[string]string{} // each Desk's files, in its dir (desks.go)
 	for _, d := range cfg.Orchestrators {
 		todos[d.Name], records[d.Name] = d.stateFile("todos.json"), d.stateFile("schedules.json")
 	}
@@ -160,7 +160,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		}
 		s.headless[d.Name] = h
 	}
-	if len(s.headless) > 0 { // its MCP listener (there is always a Home: the default one at least)
+	if len(s.headless) > 0 { // its MCP listener (there is always a Desk: the default one at least)
 		if m, err := startMCPHost(s.headless); err != nil {
 			logf("[headless] could not open the MCP listener: %s", err)
 		} else {
@@ -186,7 +186,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 				s.stopGoneDesks()
 				s.checkConfig()
 				s.remindTodos(nowMs())
-				for _, h := range s.headless { // a local.md edited by hand: its Home says so
+				for _, h := range s.headless { // a local.md edited by hand: its Desk says so
 					h.noteRules()
 				}
 				s.lookSoon()
@@ -211,7 +211,7 @@ func (s *server) close() {
 
 // clientState is the JSON state sent to clients (REST + WS): the normalized tree plus each
 // orchestrator: its child's state (hl:<name> while it runs), to-do list, and the agents of
-// the Claude account it runs under, running or not (its Home lists them).
+// the Claude account it runs under, running or not (its Desk lists them).
 func (s *server) clientState(st *State) ClientState {
 	accounts := s.accounts.Accounts()
 	views := make([]OrchestratorView, len(s.cfg.Orchestrators))
@@ -234,7 +234,7 @@ func (s *server) clientState(st *State) ClientState {
 			models[id] = *m
 		}
 	}
-	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale, Crit: s.crits.bin != "", CritReviews: s.crits.views(homeNames(s.cfg.Orchestrators)...)}
+	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale, Crit: s.crits.bin != "", CritReviews: s.crits.views(defNames(s.cfg.Orchestrators)...)}
 }
 
 func (s *server) workspaces() []*WorkspaceNode {
@@ -436,7 +436,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 		return
 	}
 
-	// A Home's schedule run now (the app's Run now: scheduler.go)
+	// A Desk's schedule run now (the app's Run now: scheduler.go)
 	if m := schedRoute.FindStringSubmatch(pathname); m != nil && method == "POST" {
 		name, ok := decodePathSegment(m[1])
 		id, idOK := decodePathSegment(m[2])
@@ -447,7 +447,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 		s.runScheduleRoute(w, name, id)
 		return
 	}
-	// The user ticked an item of a Home's to-do list off, or dismissed it (?dismiss=1): removed
+	// The user ticked an item of a Desk's to-do list off, or dismissed it (?dismiss=1): removed
 	// without being done, so its orchestrator takes no step from it. PATCH {due}: snoozed, put off
 	// to due (ms): under Later until then, and reminded once again then; its orchestrator isn't told
 	// (nothing for it to do; the list it reads shows the due).
@@ -516,7 +516,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 		return
 	}
 
-	// A Home's rules: its own local.md (GET, and PUT from its Rules sheet) and the bundled ones.
+	// A Desk's rules: its own local.md (GET, and PUT from its Rules sheet) and the bundled ones.
 	if m := rulesRoute.FindStringSubmatch(pathname); m != nil && (method == "GET" || method == "PUT") {
 		name, ok := decodePathSegment(m[1])
 		i := slices.IndexFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return ok && d.Name == name })
@@ -546,7 +546,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 		return
 	}
 
-	// A diff review in crit (crit.go): {paneId} or {home, url}; its page is /crit/<id>/.
+	// A diff review in crit (crit.go): {paneId} or {desk, url}; its page is /crit/<id>/.
 	if pathname == "/api/crit" && method == "POST" {
 		s.critRoute(w, r)
 		return
@@ -765,8 +765,8 @@ func (s *server) broadcastAlert(def OrchestratorDef, kind, message string) {
 }
 
 // remindTodos reminds the user once of each to-do item that has come due (checked each minute): to
-// every client (orchestrator_alert, kind todo), ntfy and the PC. One alert per Home, naming every
-// item come due: a phone's notifications are tagged by Home, so a second would replace the first.
+// every client (orchestrator_alert, kind todo), ntfy and the PC. One alert per Desk, naming every
+// item come due: a phone's notifications are tagged by Desk, so a second would replace the first.
 func (s *server) remindTodos(now int64) {
 	for name, items := range s.todos.TakeDue(now) {
 		i := slices.IndexFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return d.Name == name })

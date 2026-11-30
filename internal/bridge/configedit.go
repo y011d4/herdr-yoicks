@@ -114,21 +114,21 @@ type ConfigEdit struct {
 	Canary *bool `json:"canary"`
 	// where the connect QR points ("" = none: Tailscale is found by itself)
 	PublicURL *string `json:"publicUrl"`
-	// every Home, in order: one not named is taken out of the file, a new name is added
-	Orchestrators *[]HomeEdit `json:"orchestrators"`
+	// every Desk, in order: one not named is taken out of the file, a new name is added
+	Orchestrators *[]DeskEdit `json:"orchestrators"`
 	// changes to launch_profiles, by name: an argv sets (or replaces) one, null takes it out of the file (a built-in
 	// one is then its own again); one not named stays
 	LaunchProfiles map[string]*[]string `json:"launchProfiles"`
-	// one Home's schedules, all of them in order: one not in the list is taken out
+	// one Desk's schedules, all of them in order: one not in the list is taken out
 	Schedules *SchedulesEdit `json:"schedules"`
 }
 
 type SchedulesEdit struct {
-	Home string           `json:"home"`
+	Desk string           `json:"desk"`
 	List []ScheduleFields `json:"list"`
 }
 
-type HomeEdit struct {
+type DeskEdit struct {
 	Name            string `json:"name"`
 	Label           string `json:"label"`
 	ClaudeConfigDir string `json:"claudeConfigDir"` // "" = the default account
@@ -141,9 +141,9 @@ type HomeEdit struct {
 }
 
 const (
-	maxHomes     = 20
-	maxHomeLabel = 40
-	maxHomePath  = 400
+	maxDesks     = 20
+	maxDeskLabel = 40
+	maxDeskPath  = 400
 	maxEnvName   = 64
 	maxEnvValue  = 4096
 	maxEnvEdits  = 50
@@ -158,7 +158,7 @@ func publicURLError(s string) string {
 	}
 	u, err := url.Parse(s)
 	switch {
-	case err != nil || len(s) > maxHomePath || !printable(s) || strings.ContainsAny(s, " \\"):
+	case err != nil || len(s) > maxDeskPath || !printable(s) || strings.ContainsAny(s, " \\"):
 		return "an http(s) address"
 	case u.Scheme != "http" && u.Scheme != "https" || u.Host == "" || u.Hostname() == "":
 		return "an http(s) address, as https://pc.example.ts.net"
@@ -170,7 +170,7 @@ func publicURLError(s string) string {
 	return ""
 }
 
-// envEditError is why a Home's env change can't be saved ("" = it can). Taking a variable out is always allowed
+// envEditError is why a Desk's env change can't be saved ("" = it can). Taking a variable out is always allowed
 // (that is how one the bridge refuses leaves the file); setting one follows what a start refuses (refusedEnv) and
 // what never reaches the child (headlessEnv). Nothing else is refused (PATH, a proxy…): whoever has the token can
 // already make the orchestrator or a worker run anything, so such a variable is no new power.
@@ -227,9 +227,9 @@ func profileEditError(name string, argv *[]string) string {
 // printable is whether s has no control character (a path or a label never does).
 func printable(s string) bool { return !strings.ContainsFunc(s, unicode.IsControl) }
 
-// dirPath is whether p can be a directory's path in a Home's entry: absolute, or from the home dir (~/).
+// dirPath is whether p can be a directory's path in a Desk's entry: absolute, or from the home dir (~/).
 func dirPath(p string) bool {
-	return len(p) <= maxHomePath && printable(p) && (strings.HasPrefix(p, "/") || strings.HasPrefix(p, "~/"))
+	return len(p) <= maxDeskPath && printable(p) && (strings.HasPrefix(p, "/") || strings.HasPrefix(p, "~/"))
 }
 
 // check is why the edit can't be saved ("" = it can): the same rules the bridge reads the file by,
@@ -249,14 +249,14 @@ func (e ConfigEdit) check() string {
 		}
 	}
 	if e.Schedules != nil {
-		if !orchestratorNameRE.MatchString(e.Schedules.Home) {
-			return "schedules.home: a Home's name"
+		if !orchestratorNameRE.MatchString(e.Schedules.Desk) {
+			return "schedules.desk: a Desk's name"
 		}
 		if e.Schedules.List == nil { // left out, or null: never a way to take every schedule out
-			return "schedules.list: the Home's schedules, all of them ([] for none)"
+			return "schedules.list: the Desk's schedules, all of them ([] for none)"
 		}
 		if len(e.Schedules.List) > maxSchedules {
-			return fmt.Sprintf("schedules.list: at most %d schedules per Home", maxSchedules)
+			return fmt.Sprintf("schedules.list: at most %d schedules per Desk", maxSchedules)
 		}
 		ids := map[string]bool{}
 		for i, f := range e.Schedules.List {
@@ -272,20 +272,20 @@ func (e ConfigEdit) check() string {
 	if e.Orchestrators == nil {
 		return ""
 	}
-	homes := *e.Orchestrators
-	if len(homes) == 0 || len(homes) > maxHomes {
-		return fmt.Sprintf("orchestrators: between 1 and %d Homes", maxHomes)
+	desks := *e.Orchestrators
+	if len(desks) == 0 || len(desks) > maxDesks {
+		return fmt.Sprintf("orchestrators: between 1 and %d Desks", maxDesks)
 	}
 	seen := map[string]bool{}
-	for i, h := range homes {
+	for i, h := range desks {
 		at := fmt.Sprintf("orchestrators[%d]", i)
 		switch {
 		case !orchestratorNameRE.MatchString(h.Name) || len(h.Name) > 32:
 			return at + ".name: letters, digits, - and _ (at most 32)"
 		case seen[h.Name]:
 			return at + ".name: " + h.Name + " is there twice"
-		case utf8.RuneCountInString(h.Label) > maxHomeLabel || !printable(h.Label): // characters, as the form's field counts them
-			return at + fmt.Sprintf(".label: at most %d characters, on one line", maxHomeLabel)
+		case utf8.RuneCountInString(h.Label) > maxDeskLabel || !printable(h.Label): // characters, as the form's field counts them
+			return at + fmt.Sprintf(".label: at most %d characters, on one line", maxDeskLabel)
 		}
 		seen[h.Name] = true
 		for _, p := range [][2]string{{"claudeConfigDir", h.ClaudeConfigDir}, {"codexHome", h.CodexHome}} {
@@ -311,9 +311,9 @@ func (e ConfigEdit) check() string {
 	return ""
 }
 
-// apply writes the edit into config.json's object (top) and env.json's (envs), and says which Homes' env it
-// moved out of config.json (home: the user's, for comparing paths). Every Home's env goes into env.json: an edit
-// of the Homes takes the env config.json still has for each (from before env.json) over, env.json's value
+// apply writes the edit into config.json's object (top) and env.json's (envs), and says which Desks' env it
+// moved out of config.json (home: the user's, for comparing paths). Every Desk's env goes into env.json: an edit
+// of the Desks takes the env config.json still has for each (from before env.json) over, env.json's value
 // winning a variable both have, as the bridge reads them (mergeEnvFile), so the move changes nothing it runs.
 func (e ConfigEdit) apply(top, envs *jsonObject, home string) (moved []string) {
 	if e.Canary != nil {
@@ -461,8 +461,8 @@ func (e ConfigEdit) apply(top, envs *jsonObject, home string) (moved []string) {
 		entries = append(entries, raw)
 	}
 	top.set("orchestrators", entries)
-	for name := range byName { // a Home taken out takes its env along, as its entry's did
-		if !slices.ContainsFunc(*e.Orchestrators, func(h HomeEdit) bool { return h.Name == name }) {
+	for name := range byName { // a Desk taken out takes its env along, as its entry's did
+		if !slices.ContainsFunc(*e.Orchestrators, func(h DeskEdit) bool { return h.Name == name }) {
 			envs.del(name)
 		}
 	}
@@ -471,9 +471,9 @@ func (e ConfigEdit) apply(top, envs *jsonObject, home string) (moved []string) {
 
 func must[T any](v T, _ error) T { return v }
 
-// applySchedules writes a Home's schedules into the file's object, each where the file has it by id, with
+// applySchedules writes a Desk's schedules into the file's object, each where the file has it by id, with
 // what the app doesn't set left as written; what it did, by id, for the log and the PC (never a command
-// or a prompt: workers read the log), or why it can't (the Home isn't in the file).
+// or a prompt: workers read the log), or why it can't (the Desk isn't in the file).
 func (se SchedulesEdit) apply(top *jsonObject) (note, problem string) {
 	var raws []json.RawMessage
 	if raw, ok := top.get("orchestrators"); ok {
@@ -491,13 +491,13 @@ func (se SchedulesEdit) apply(top *jsonObject) (note, problem string) {
 			continue
 		}
 		usable = true
-		if name == se.Home && at < 0 {
+		if name == se.Desk && at < 0 {
 			at, entry = i, obj
 		}
 	}
 	if at < 0 {
-		if usable || se.Home != "default" { // with no Home in the file, the bridge's is default: its entry is made
-			return "", se.Home + " isn't a Home (no desk.json in desks/" + se.Home + ")"
+		if usable || se.Desk != "default" { // with no Desk in the file, the bridge's is default: its entry is made
+			return "", se.Desk + " isn't a Desk (no desk.json in desks/" + se.Desk + ")"
 		}
 		entry = jsonObject{}
 		entry.set("name", "default")
@@ -557,7 +557,7 @@ func (se SchedulesEdit) apply(top *jsonObject) (note, problem string) {
 	}
 	raws[at] = must(entry.MarshalJSON())
 	top.set("orchestrators", raws)
-	return se.Home + "'s schedules: " + firstNonEmpty(strings.Join(ids, ", "), "none"), ""
+	return se.Desk + "'s schedules: " + firstNonEmpty(strings.Join(ids, ", "), "none"), ""
 }
 
 // keys is what the edit changes, as config.json names it.
@@ -581,7 +581,7 @@ func (e ConfigEdit) keys() []string {
 	return keys
 }
 
-// notes is what the edit does to the Homes' other env variables and to the launch profiles, by name: never a value
+// notes is what the edit does to the Desks' other env variables and to the launch profiles, by name: never a value
 // (it goes into the log and the PC's notification).
 func (e ConfigEdit) notes() []string {
 	var notes []string
@@ -625,7 +625,7 @@ type configSaved struct {
 	RestartNeeded []string `json:"restartNeeded"`
 }
 
-// configBodyLimit is PATCH /api/config's: past bodyLimit, as a Home's schedules alone, all of them each time, can be
+// configBodyLimit is PATCH /api/config's: past bodyLimit, as a Desk's schedules alone, all of them each time, can be
 // (10 of a 1000-character instruction, 4 bytes a character, and a 2000-byte command whose quotes JSON escapes: ~85 KB;
 // three times that with every character written as \u escapes).
 const configBodyLimit = 256 * 1024
@@ -684,10 +684,10 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if revOf(rev, desks.disk()) != *body.BaseRev {
-		jsonError(w, http.StatusConflict, "conflict", "config.json or a Home's files changed on disk since they were read")
+		jsonError(w, http.StatusConflict, "conflict", "config.json or a Desk's files changed on disk since they were read")
 		return
 	}
-	// the Desks as config.json had its Homes before them (apply edits them so): an entry each, desk.json's keys under the
+	// the Desks as config.json had its Desks before them (apply edits them so): an entry each, desk.json's keys under the
 	// dir's name, and their env by name, env.json's; split back below
 	entries, envs := []any{}, jsonObject{}
 	for _, d := range desks {
@@ -704,11 +704,11 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	top.set("orchestrators", entries)
-	// the Homes this save takes out (not one deleted by hand): one that runs would run on until the restart, then be
+	// the Desks this save takes out (not one deleted by hand): one that runs would run on until the restart, then be
 	// gone unstopped; one stopped goes to removed/ below
 	takesOut := func(name string) bool {
 		return edit.Orchestrators != nil && slices.ContainsFunc(desks, func(d deskText) bool { return d.name == name }) &&
-			!slices.ContainsFunc(*edit.Orchestrators, func(e HomeEdit) bool { return e.Name == name })
+			!slices.ContainsFunc(*edit.Orchestrators, func(e DeskEdit) bool { return e.Name == name })
 	}
 	for _, d := range s.cfg.Orchestrators {
 		if _, running := s.headless[d.Name].view(); running && takesOut(d.Name) {
@@ -739,10 +739,10 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if s.cfg.DataDir == "" && slices.ContainsFunc(outs, func(o deskOut) bool { return !o.deskSame || !o.envSame }) {
-		jsonError(w, http.StatusInternalServerError, "error", "the bridge has no data dir for its Homes")
+		jsonError(w, http.StatusInternalServerError, "error", "the bridge has no data dir for its Desks")
 		return
 	}
-	// a Home taken out since the bridge's start, added again: its runner still holds its session, to-dos and env, which
+	// a Desk taken out since the bridge's start, added again: its runner still holds its session, to-dos and env, which
 	// would come back into the new dir
 	for _, o := range outs {
 		if o.new && s.headless[o.name] != nil {
@@ -752,13 +752,13 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		// a dir there that is no Desk (no desk.json) is the user's, never taken over: said before anything moves
 		if dir := filepath.Join(s.cfg.DataDir, "desks", o.name); o.new {
 			if _, err := os.Lstat(dir); err == nil {
-				jsonError(w, http.StatusConflict, "exists", abbrevHome(dir, osHomedir())+" is there already, and isn't a Home's: move it away at the PC")
+				jsonError(w, http.StatusConflict, "exists", abbrevHome(dir, osHomedir())+" is there already, and isn't a Desk's: move it away at the PC")
 				return
 			}
 		}
 	}
-	// the Homes this save takes out go first, so one that can't go (it started meanwhile, its dir can't be moved) stops
-	// the save before anything is written: its desk.json there, it would stay a Home
+	// the Desks this save takes out go first, so one that can't go (it started meanwhile, its dir can't be moved) stops
+	// the save before anything is written: its desk.json there, it would stay a Desk
 	now := time.Now()
 	var notes []string
 	for _, d := range desks {
@@ -796,7 +796,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 				err = os.Mkdir(dir, 0o700)
 			}
 			if errors.Is(err, fs.ErrExist) {
-				jsonError(w, http.StatusConflict, "exists", abbrevHome(dir, osHomedir())+" is there already, and isn't a Home's: move it away at the PC")
+				jsonError(w, http.StatusConflict, "exists", abbrevHome(dir, osHomedir())+" is there already, and isn't a Desk's: move it away at the PC")
 				return
 			} else if err != nil {
 				jsonError(w, http.StatusInternalServerError, "error", "could not make "+dir+": "+err.Error())
@@ -841,7 +841,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	logf("[config] saved from the web UI: %s", keys) // the keys, the env variables' and the profiles' names, never a value
 	stale := s.checkConfig()
-	// said at the PC too: a change to what the bridge does, made from a phone (never for an e2e preview's Homes)
+	// said at the PC too: a change to what the bridge does, made from a phone (never for an e2e preview's Desks)
 	if slices.ContainsFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return !strings.HasPrefix(d.Name, "wc-") }) {
 		body := keys
 		if len(stale) > 0 {

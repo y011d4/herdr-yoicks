@@ -42,7 +42,7 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
   const focusHead = useCallback((el: HTMLDivElement | null) => { el?.focus({ preventScroll: true }); }, []);
   // A phone's sheet traps the focus and gives it back on close (Mantine). A wide screen's, untrapped, gives
   // it back here: only when it was in the drawer or lost, not when the user took it to the sidebar: to the
-  // opener (a Home resumed under it keeps it), else, on a screen drawn afresh (a Home whose pane
+  // opener (a Desk resumed under it keeps it), else, on a screen drawn afresh (a Desk whose pane
   // changed), to its control for the pane it opened on (a chip), else for the pane on show (a Clear's
   // new pane: the old one has none), if any.
   const content = useRef<HTMLElement | null>(null);
@@ -78,11 +78,11 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
         {/* the focus starts here, not on ✕: opened by no tap (a notification), ✕ would show its focus ring */}
         <div className="agent-drawer-head" ref={focusHead} tabIndex={-1} data-autofocus>
           <CloseButton id="btn-drawer-close" aria-label="Close" size="xl" iconSize={18} className="shrink-0 text-(--color-text-dim) hover:text-(--color-text)" onClick={closeAgent} />
-          <div className="topbar-title"><PaneTitle paneId={sheet.paneId} home={false} /></div>
+          <div className="topbar-title"><PaneTitle paneId={sheet.paneId} desk={false} /></div>
           <ViewToggle paneId={sheet.paneId} />
           <AgentMenu actions={actions(sheet.paneId)} paneId={sheet.paneId} wide={wide} />
         </div>
-        <Pane paneId={sheet.paneId} home={false} />
+        <Pane paneId={sheet.paneId} desk={false} />
         </Fragment>
       </Drawer.Content>
     </Drawer.Root>

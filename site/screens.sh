@@ -26,8 +26,8 @@ while read -r shot name width; do
   magick "$tmp/shots/$shot.after.png" -resize "${width}x" -strip -quality 82 "$out/$name.webp"
   echo "$out/$name.webp $(magick identify -format '%wx%h' "$out/$name.webp") $(wc -c < "$out/$name.webp") bytes"
 done <<EOF
-screen-home-pc home-pc 1280
-screen-home-phone home-phone 540
+screen-home-pc desk-pc 1280
+screen-home-phone desk-phone 540
 needs-popover-phone needs-popover-phone 540
 agents-popover-phone agents-popover-phone 540
 EOF

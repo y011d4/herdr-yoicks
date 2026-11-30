@@ -1,7 +1,7 @@
 package bridge
 
 // A Desk's own dir, <data>/desks/<name>/ (data = $XDG_DATA_HOME or ~/.local/share, + herdr-yoicks: dataDir): all of one
-// Desk (a Home, in the app's words) is in it, its configuration too, so the dirs of desks/ are the Desks. One taken out
+// Desk (a Desk, in the app's words) is in it, its configuration too, so the dirs of desks/ are the Desks. One taken out
 // in Settings is its dir moved to <data>/removed/<name>-<time>/ (removeDesk); one deleted by hand is gone as well, its
 // child stopped at the minute's look (stopGoneDesks).
 //
@@ -175,7 +175,7 @@ func withDesks(file map[string]any, desks []diskDesk) map[string]any {
 // be read stops it, and the bridge's start: a Desk never starts without its env (its account).
 func prepareDesks(configFile, data, state string, now time.Time) error {
 	backup := filepath.Join(state, "backups", "pre-desks-"+now.UTC().Format("20060102T150405Z"))
-	renameHomes(data)
+	renameDesks(data)
 	if err := migrateConfig(configFile, data, backup, now); err != nil {
 		return err
 	}
@@ -207,8 +207,8 @@ func prepareDesks(configFile, data, state string, now time.Time) error {
 	return nil
 }
 
-// renameHomes is prepareDesks' first step.
-func renameHomes(data string) {
+// renameDesks is prepareDesks' first step.
+func renameDesks(data string) {
 	homes, desks := filepath.Join(data, "homes"), filepath.Join(data, "desks")
 	if _, err := os.Lstat(homes); err != nil {
 		return
@@ -241,9 +241,9 @@ func migrateConfig(configFile, data, backup string, now time.Time) error {
 		return nil
 	}
 	content, rev, err := readText(configFile)
-	if errors.Is(err, errNotRegular) { // a link (dotfiles): never replaced, so its Homes can't be moved out of it
+	if errors.Is(err, errNotRegular) { // a link (dotfiles): never replaced, so its Desks can't be moved out of it
 		if file, _ := readFileConfig(configFile); file["orchestrators"] != nil {
-			return fmt.Errorf("%s isn't a regular file (a symlink?) and still has \"orchestrators\", which the bridge moves into its Homes' directories: make it a regular file for this start, then copy what that start leaves of it over the file the link points to and link it again", configFile)
+			return fmt.Errorf("%s isn't a regular file (a symlink?) and still has \"orchestrators\", which the bridge moves into its Desks' directories: make it a regular file for this start, then copy what that start leaves of it over the file the link points to and link it again", configFile)
 		}
 		return nil
 	}
@@ -265,7 +265,7 @@ func migrateConfig(configFile, data, backup string, now time.Time) error {
 		envs, err = parseObject(envContent)
 	}
 	if err != nil {
-		return fmt.Errorf("%s can't be read, isn't a regular file or isn't a JSON object (%s): fix it at the PC (a symlink: make it a regular file for this start); the Homes' env is in it, which the bridge moves into their directories", envFile, err)
+		return fmt.Errorf("%s can't be read, isn't a regular file or isn't a JSON object (%s): fix it at the PC (a symlink: make it a regular file for this start); the Desks' env is in it, which the bridge moves into their directories", envFile, err)
 	}
 	type entry struct {
 		name string
@@ -343,7 +343,7 @@ func migrateConfig(configFile, data, backup string, now time.Time) error {
 			}
 		}
 	}
-	// a dir config.json doesn't name that is no Desk: a Home taken out of config.json by hand, before the Desks
+	// a dir config.json doesn't name that is no Desk: a Desk taken out of config.json by hand, before the Desks
 	entries, _ := os.ReadDir(filepath.Join(data, "desks"))
 	for _, e := range entries {
 		dir := filepath.Join(data, "desks", e.Name())

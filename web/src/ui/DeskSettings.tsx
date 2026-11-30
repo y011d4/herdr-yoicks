@@ -1,12 +1,12 @@
 /**
- * ui/HomeSettings.tsx — a Home's files on the PC (its desk.json and env.json, in its dir desks/<name>/), in Settings' Homes (ui/Settings.tsx, under the
- * Home's Rules and Schedules): its label, the two directories of its env (its Claude account, its Codex home), its
- * repositories (its composer's picker offers them), its env's other variables (by name alone: a value is set anew or taken out, never shown), its place among the Homes, and
- * taking it out. One more Home is the same form with a name to give (NEW_HOME: the "+" after the Homes, in Settings,
- * the PC's rail and a phone's switcher: addHome).
+ * ui/DeskSettings.tsx — a Desk's files on the PC (its desk.json and env.json, in its dir desks/<name>/), in Settings' Desks (ui/Settings.tsx, under the
+ * Desk's Rules and Schedules): its label, the two directories of its env (its Claude account, its Codex home), its
+ * repositories (its composer's picker offers them), its env's other variables (by name alone: a value is set anew or taken out, never shown), its place among the Desks, and
+ * taking it out. One more Desk is the same form with a name to give (NEW_DESK: the "+" after the Desks, in Settings,
+ * the PC's rail and a phone's switcher: addDesk).
  *
  * The form saves over the files its fields were filled from (useConfig's save with that rev): a file changed meanwhile,
- * on the PC or by another device, is shown again instead, the change not made. The bridge reads its Homes at its start,
+ * on the PC or by another device, is shown again instead, the change not made. The bridge reads its Desks at its start,
  * so each save here waits for a restart: Settings' banner (ConfigStale) says so, over both its parts.
  */
 import { Button, Group, PasswordInput, Text, Textarea, TextInput } from '@mantine/core';
@@ -14,35 +14,35 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { openSettings, type SettingsField } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { store, subscribe } from '../store.ts';
-import type { ConfigEdit, ConfigHome, ConfigResponse } from '../types.ts';
+import type { ConfigEdit, ConfigDesk, ConfigResponse } from '../types.ts';
 import { useConfig, type SaveResult } from './Config.tsx';
 import { confirmModal } from './Modals.tsx';
 import { Section } from './Settings.tsx';
 
-/** The form for one more Home: no Home's name (they are letters, digits, - and _). */
-export const NEW_HOME = '+';
-/** Opens Settings on the form for one more Home. */
-export const addHome = (): void => openSettings(NEW_HOME);
+/** The form for one more Desk: no Desk's name (they are letters, digits, - and _). */
+export const NEW_DESK = '+';
+/** Opens Settings on the form for one more Desk. */
+export const addDesk = (): void => openSettings(NEW_DESK);
 
-type HomeFields = NonNullable<ConfigEdit['orchestrators']>[number];
+type DeskFields = NonNullable<ConfigEdit['orchestrators']>[number];
 
-const HOME_NAME = /^[A-Za-z0-9_-]{1,32}$/; // config.go's orchestratorNameRE: a directory's name, and the Home's route
+const DESK_NAME = /^[A-Za-z0-9_-]{1,32}$/; // config.go's orchestratorNameRE: a directory's name, and the Desk's route
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/; // config.go's envNameRE, configedit.go's maxEnvName
 /** Why a directory's path can't be saved ('' = it can; empty is "none"). */
 const pathError = (path: string): string => (path === '' || path.startsWith('/') || path.startsWith('~/') ? '' : 'A path starting with / or ~/');
 // an entry as the form has it: a label that is only the name's stand-in is none
-const fields = (o: ConfigHome): HomeFields => ({ name: o.name, label: o.label === o.name ? '' : o.label, claudeConfigDir: o.claudeConfigDir, codexHome: o.codexHome });
+const fields = (o: ConfigDesk): DeskFields => ({ name: o.name, label: o.label === o.name ? '' : o.label, claudeConfigDir: o.claudeConfigDir, codexHome: o.codexHome });
 
-/** A Home's fields: its label, its env's two directories and its repositories (`repos`, one per line, saved with them); a
+/** A Desk's fields: its label, its env's two directories and its repositories (`repos`, one per line, saved with them); a
  *  new one's name too, which then stays (its directory, its
  *  to-do list, its session and the app's own records go by it). Uncontrolled inputs, read on Save; what the bridge
  *  refuses shows under them. Move earlier and Move later (`place`: where it is among how many) save the fields as they
  *  are too, with its new place: what was typed isn't dropped by a move. So does a change to its env's other variables
  *  (`env`: their names; the bridge sends no value): one's value set anew, one taken out after a confirm, one more. */
-function HomeEditor({ home, taken, locked, place, env, repos = [], saved, onSave, extra, takeField }:
-  { home: HomeFields | null; taken: string[]; locked: boolean; place?: { at: number; of: number }; env?: string[]; repos?: string[]; saved: boolean;
+function DeskEditor({ desk, taken, locked, place, env, repos = [], saved, onSave, extra, takeField }:
+  { desk: DeskFields | null; taken: string[]; locked: boolean; place?: { at: number; of: number }; env?: string[]; repos?: string[]; saved: boolean;
     takeField?: () => SettingsField | null;
-    onSave: (h: HomeFields, move: -1 | 0 | 1) => Promise<string>; extra?: ReactNode }) {
+    onSave: (h: DeskFields, move: -1 | 0 | 1) => Promise<string>; extra?: ReactNode }) {
   const name = useRef<HTMLInputElement>(null);
   const label = useRef<HTMLInputElement>(null);
   const claude = useRef<HTMLInputElement>(null);
@@ -61,10 +61,10 @@ function HomeEditor({ home, taken, locked, place, env, repos = [], saved, onSave
     repoList.current!.scrollIntoView({ block: 'center' });
   }, []);
   const save = async (move: -1 | 0 | 1 = 0, change?: Record<string, string | null>): Promise<void> => {
-    const h: HomeFields = { name: home?.name ?? name.current!.value.trim(), label: label.current!.value.trim(),
+    const h: DeskFields = { name: desk?.name ?? name.current!.value.trim(), label: label.current!.value.trim(),
       claudeConfigDir: claude.current!.value.trim(), codexHome: codex.current!.value.trim(),
       repos: repoList.current!.value.split('\n').map((l) => l.trim()).filter(Boolean), ...(change ? { env: change } : {}) };
-    const found = { name: home ? '' : !HOME_NAME.test(h.name) ? 'Letters, digits, - and _ (at most 32)' : taken.includes(h.name) ? 'There is a Home of that name' : '',
+    const found = { name: desk ? '' : !DESK_NAME.test(h.name) ? 'Letters, digits, - and _ (at most 32)' : taken.includes(h.name) ? 'There is a Desk of that name' : '',
       claude: pathError(h.claudeConfigDir), codex: pathError(h.codexHome), repos: h.repos!.some(pathError) ? 'Each line a path starting with / or ~/' : '' };
     setErrors(found);
     if (found.name || found.claude || found.codex || found.repos) return;
@@ -82,33 +82,33 @@ function HomeEditor({ home, taken, locked, place, env, repos = [], saved, onSave
     if (!bad.envName && !bad.envValue) void save(0, { [n]: v });
   };
   const dropEnv = async (n: string): Promise<void> => {
-    if (await confirmModal(`Take ${n} out of ${home!.name}’s env?`, 'Its value can’t be shown here, so the app can’t bring it back: the backups of env.json on the PC have it.', 'Take out', true)) void save(0, { [n]: null });
+    if (await confirmModal(`Take ${n} out of ${desk!.name}’s env?`, 'Its value can’t be shown here, so the app can’t bring it back: the backups of env.json on the PC have it.', 'Take out', true)) void save(0, { [n]: null });
   };
   const field = { autoCapitalize: 'off', autoCorrect: 'off', spellCheck: false, mb: 10 } as const;
   const off = busy || locked;
   return (
-    <div className="home-editor px-4 py-3" data-home-editor={home?.name ?? ''}>
-      {home
+    <div className="desk-editor px-4 py-3" data-desk-editor={desk?.name ?? ''}>
+      {desk
         // as it is written (a section's title would be in capitals): the one thing here that stays
-        ? <Text fz={13} c="dimmed" mb={12} data-field="fixed-name">Name <Text span c="var(--color-text)" ff="monospace">{home.name}</Text>: its directory and its address in the app</Text>
+        ? <Text fz={13} c="dimmed" mb={12} data-field="fixed-name">Name <Text span c="var(--color-text)" ff="monospace">{desk.name}</Text>: its directory and its address in the app</Text>
         : <TextInput ref={name} label="Name" description="Its directory and its address in the app: it can't be changed later" placeholder="work" error={errors.name} data-field="name" {...field} />}
-      <TextInput ref={label} label="Label" description="Its title in the app (empty: its name)" defaultValue={home?.label} maxLength={40} data-field="label" {...field} />
+      <TextInput ref={label} label="Label" description="Its title in the app (empty: its name)" defaultValue={desk?.label} maxLength={40} data-field="label" {...field} />
       <TextInput ref={claude} label="Claude account directory" description="CLAUDE_CONFIG_DIR (empty: the default account)" placeholder="~/.config/claude/work"
-        defaultValue={home?.claudeConfigDir} error={errors.claude} data-field="claude" {...field} />
+        defaultValue={desk?.claudeConfigDir} error={errors.claude} data-field="claude" {...field} />
       <TextInput ref={codex} label="Codex home" description="CODEX_HOME, for its Codex workers (empty: none)" placeholder="~/.config/codex/work"
-        defaultValue={home?.codexHome} error={errors.codex} data-field="codex" {...field} />
+        defaultValue={desk?.codexHome} error={errors.codex} data-field="codex" {...field} />
       <Textarea ref={repoList} label="Repositories" description="One directory per line: its composer offers them, to say which one a message is about (read as they are, no restart)"
         placeholder={'~/src/app\n~/src/site'} defaultValue={repos.join('\n')} rows={Math.min(Math.max(repos.length + 1, 2), 8)} error={errors.repos} data-field="repos" {...field} />
       {errors.save && <Text c="blocked" fz={13} mb={10} data-field="error">{errors.save}</Text>}
       <Group gap={12}>
-        <Button h={36} px={18} fz={13} disabled={off} onClick={() => { void save(); }} data-action="home-save">{home ? 'Save' : 'Add'}</Button>
+        <Button h={36} px={18} fz={13} disabled={off} onClick={() => { void save(); }} data-action="desk-save">{desk ? 'Save' : 'Add'}</Button>
         {saved && <Text fz={13} c="dimmed" data-field="saved">Saved.</Text>}
       </Group>
       {place && (
         <Group gap={10} mt={14} className="border-t border-(--color-border) pt-3">
-          <Text fz={13} c="dimmed" className="w-full lg:w-auto lg:flex-1" data-field="place">{`${place.at + 1} of ${place.of} in the list of Homes`}</Text>
-          <Button variant="default" h={36} px={12} fz={13} disabled={off || place.at === 0} onClick={() => { void save(-1); }} data-action="home-up">Move earlier</Button>
-          <Button variant="default" h={36} px={12} fz={13} disabled={off || place.at === place.of - 1} onClick={() => { void save(1); }} data-action="home-down">Move later</Button>
+          <Text fz={13} c="dimmed" className="w-full lg:w-auto lg:flex-1" data-field="place">{`${place.at + 1} of ${place.of} in the list of Desks`}</Text>
+          <Button variant="default" h={36} px={12} fz={13} disabled={off || place.at === 0} onClick={() => { void save(-1); }} data-action="desk-up">Move earlier</Button>
+          <Button variant="default" h={36} px={12} fz={13} disabled={off || place.at === place.of - 1} onClick={() => { void save(1); }} data-action="desk-down">Move later</Button>
         </Group>
       )}
       {env && (
@@ -144,9 +144,9 @@ function HomeEditor({ home, taken, locked, place, env, repos = [], saved, onSave
   );
 }
 
-/** Settings' part for `name` (NEW_HOME: one more; `onAdded` then names the Home it added, which the part shows from then on);
+/** Settings' part for `name` (NEW_DESK: one more; `onAdded` then names the Desk it added, which the part shows from then on);
  *  `takeField`: the field Settings opened to show (openSettings's), which its first form takes. */
-export function HomeSettings({ name, takeField, onAdded }: { name: string; takeField?: () => SettingsField | null; onAdded: (name: string) => void }) {
+export function DeskSettings({ name, takeField, onAdded }: { name: string; takeField?: () => SettingsField | null; onAdded: (name: string) => void }) {
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const { config, error, busy, save } = useConfig(state);
   // the file as the form's fields were filled from: its saves go over that one, so a read that brings another in
@@ -154,7 +154,7 @@ export function HomeSettings({ name, takeField, onAdded }: { name: string; takeF
   const [base, setBase] = useState<ConfigResponse | null>(null);
   const [saved, setSaved] = useState(false); // said in the sheet, as its Rules' save is
   // a save went through but the file as saved isn't read yet: the next read is the form's, and until then nothing is
-  // said about what the file has (a Home just added isn't "gone")
+  // said about what the file has (a Desk just added isn't "gone")
   const [refill, setRefill] = useState(false);
   useEffect(() => {
     if (!config || (base && !refill)) return;
@@ -163,10 +163,10 @@ export function HomeSettings({ name, takeField, onAdded }: { name: string; takeF
   }, [config]);
 
   const note = { fz: 13, c: 'dimmed', px: 4 } as const;
-  if (!base || !config) return <Text {...note} mb={16} id="home-settings-note">{error || 'Loading…'}</Text>;
-  const adding = name === NEW_HOME;
-  const homes = base.orchestrators.map(fields);
-  const at = homes.findIndex((h) => h.name === name);
+  if (!base || !config) return <Text {...note} mb={16} id="desk-settings-note">{error || 'Loading…'}</Text>;
+  const adding = name === NEW_DESK;
+  const desks = base.orchestrators.map(fields);
+  const at = desks.findIndex((h) => h.name === name);
   const entry = base.orchestrators[at];
   const running = !!state?.orchestrators?.find((o) => o.name === name)?.paneId;
   const editable = !config.problem;
@@ -178,9 +178,9 @@ export function HomeSettings({ name, takeField, onAdded }: { name: string; takeF
     setSaved(!r.conflict);
     return '';
   };
-  /** The form's save: this Home's fields in its entry's place (a new one after the others), moved by `move`. */
-  const saveHome = async (h: HomeFields, move: -1 | 0 | 1): Promise<string> => {
-    const next = adding ? [...homes, h] : homes.map((x) => (x.name === h.name ? h : x));
+  /** The form's save: this Desk's fields in its entry's place (a new one after the others), moved by `move`. */
+  const saveDesk = async (h: DeskFields, move: -1 | 0 | 1): Promise<string> => {
+    const next = adding ? [...desks, h] : desks.map((x) => (x.name === h.name ? h : x));
     const i = next.findIndex((x) => x.name === h.name);
     if (move && next[i + move]) [next[i], next[i + move]] = [next[i + move], next[i]];
     const r = await save({ orchestrators: next }, base.rev);
@@ -191,31 +191,31 @@ export function HomeSettings({ name, takeField, onAdded }: { name: string; takeF
     if (!(await confirmModal(`Take ${name} out?`,
       `Its directory (desks/${name}/ in yoicks's data directory on the PC), with its rules (local.md), to-do list, session and env, moves to removed/ beside it: delete it there, or move it back to have it again. It leaves the app when the bridge restarts.`,
       'Take out', true))) return;
-    const failed = done(await save({ orchestrators: homes.filter((h) => h.name !== name) }, base.rev));
+    const failed = done(await save({ orchestrators: desks.filter((h) => h.name !== name) }, base.rev));
     if (failed) showToast('Could not save it', failed);
   };
 
   return (
-    <div id="screen-home-settings" onInput={() => setSaved(false)}>
+    <div id="screen-desk-settings" onInput={() => setSaved(false)}>
       {adding || entry ? (
-        <Section title={adding ? 'New Home' : 'Label, account and environment'}>
+        <Section title={adding ? 'New Desk' : 'Label, account and environment'}>
           {entry?.problem && <Text fz={13} c="blocked" px={16} pt={12} data-field="problem">{entry.problem}</Text>}
-          <HomeEditor key={`${name} ${base.rev}`} home={adding ? null : homes[at]} taken={homes.map((h) => h.name)} locked={busy || !editable} saved={saved} onSave={saveHome}
-            place={adding ? undefined : { at, of: homes.length }} env={entry?.otherEnv} repos={entry?.repos} takeField={takeField}
+          <DeskEditor key={`${name} ${base.rev}`} desk={adding ? null : desks[at]} taken={desks.map((h) => h.name)} locked={busy || !editable} saved={saved} onSave={saveDesk}
+            place={adding ? undefined : { at, of: desks.length }} env={entry?.otherEnv} repos={entry?.repos} takeField={takeField}
             extra={entry && (
               <Group gap={10} mt={14} className="border-t border-(--color-border) pt-3">
-                <Button variant="default" h={36} px={12} fz={13} c="blocked" disabled={busy || !editable || homes.length === 1 || running} onClick={() => { void remove(); }}
-                  data-action="home-remove">{running ? 'Stop it to take it out' : 'Take out…'}</Button>
+                <Button variant="default" h={36} px={12} fz={13} c="blocked" disabled={busy || !editable || desks.length === 1 || running} onClick={() => { void remove(); }}
+                  data-action="desk-remove">{running ? 'Stop it to take it out' : 'Take out…'}</Button>
               </Group>
             )} />
         </Section>
       ) : refill ? (
-        <Text {...note} mb={16} id="home-settings-reading">Saved. Reading it again…</Text>
+        <Text {...note} mb={16} id="desk-settings-reading">Saved. Reading it again…</Text>
       ) : (
-        <Text {...note} mb={16} id="home-settings-gone">{`${name} is no longer a Home on the PC: it leaves the app when the bridge restarts.`}</Text>
+        <Text {...note} mb={16} id="desk-settings-gone">{`${name} is no longer a Desk on the PC: it leaves the app when the bridge restarts.`}</Text>
       )}
-      <Text {...note} fz={12} id="home-settings-note">
-        {config.problem || 'Saved on the PC, in each Home\'s directory (desks/), for every device. The bridge reads its Homes when it starts: a change here waits for its restart.'}
+      <Text {...note} fz={12} id="desk-settings-note">
+        {config.problem || 'Saved on the PC, in each Desk\'s directory (desks/), for every device. The bridge reads its Desks when it starts: a change here waits for its restart.'}
       </Text>
     </div>
   );

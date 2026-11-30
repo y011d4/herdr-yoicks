@@ -1,5 +1,5 @@
 /**
- * A Home's to-do list for the user (State `orchestrators[].todos`, the bridge's todo.go: what its
+ * A Desk's to-do list for the user (State `orchestrators[].todos`, the bridge's todo.go: what its
  * orchestrator wrote down for the user to do), as ui/Todos.tsx shows it. Pure: no DOM, no store.
  */
 import type { TodoItem } from './types.ts';

@@ -1,7 +1,7 @@
 /**
  * transcript.ts — Claude Code's transcript items (TimelineItem) for the chat view, pure: the markdown
  * of its prose as escaped HTML (renderMarkdown, inlineMarkdown), the [yoicks] notices of a user turn,
- * and what a Home's chat keeps (conversationItems, latestActivity). ui/ChatLog.tsx draws the items;
+ * and what a Desk's chat keeps (conversationItems, latestActivity). ui/ChatLog.tsx draws the items;
  * pane-view.ts owns the container and its live updates.
  *
  * TimelineItem mirrors the Go bridge's (internal/bridge/types.go): the two share
@@ -287,7 +287,7 @@ export type Cut = 'sent' | 'reply' | 'mark';
 /**
  * What each interrupt in `items` (a chat's, as it shows them) cut short, by index. Going back from the interrupt:
  * the last thing the assistant said is the reply cut off, and the first message of the user's own is the one
- * interrupted (the one a Home's ■ gives back to the composer), past whatever the turn did in between (tools, a
+ * interrupted (the one a Desk's ■ gives back to the composer), past whatever the turn did in between (tools, a
  * line made from a tool's result, a compaction's). That message ends the search: a [yoicks] line that began the turn
  * (a wake-up), a turn Claude Code wrote itself (a background task's event) or an earlier interrupt ends it with no message. The interrupt's own line is kept only where the item right
  * over it carries neither mark (a turn's tools between them, or nothing marked).
@@ -384,7 +384,7 @@ const POST_BREAK = /^ {0,3}-{3,}[ \t]*$/;
 const blank = (line: string | undefined): boolean => !line?.trim();
 
 /**
- * An orchestrator's message as its posts: one per topic, each its own message in the Home's chat (its own Reply,
+ * An orchestrator's message as its posts: one per topic, each its own message in the Desk's chat (its own Reply,
  * Copy and time), cut at the POST_BREAK lines outside a code block. One without such a line is itself, as it is;
  * a post with no words is none.
  */
@@ -401,7 +401,7 @@ export function splitPosts(text: string): string[] {
 }
 
 /**
- * The home (orchestrator) chat shows only the dialogue: the user's and the
+ * The desk (orchestrator) chat shows only the dialogue: the user's and the
  * assistant's own words (a message of several posts as that many: splitPosts),
  * and its questions (AskUserQuestion) with what the user
  * answered as their own bubble (Chat about this, and one put off: a [yoicks] notice), and what a
@@ -443,8 +443,8 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
 }
 
 // What the orchestrator suggests the user send next (rules.md): a hidden block at the very end of its message,
-// `<!-- suggest`, then one suggestion a line (a list's `- ` is let pass), then `-->`. A Home's chat never shows it; the
-// Home offers them over its composer. At most 3, each one line of at most SUGGESTION_MAX characters. Forgiving where a
+// `<!-- suggest`, then one suggestion a line (a list's `- ` is let pass), then `-->`. A Desk's chat never shows it; the
+// Desk offers them over its composer. At most 3, each one line of at most SUGGESTION_MAX characters. Forgiving where a
 // reply has more than one (a block under each of its posts): each ends at its own first `-->`, every one is hidden, and
 // the last one's are offered, as rules.md has the block come last (a union cut at 3 could halve the pick it ends on).
 // ponytail: a block inside a code fence is hidden too; fence-aware parsing if an orchestrator ever quotes the format.
@@ -488,7 +488,7 @@ export function latestActivity(items: TimelineItem[], prev: string | null): stri
   return cur;
 }
 
-// A reply (a Home's Reply on a message, or Ask on a to-do item or an agent): the message sent starts with one quote line,
+// A reply (a Desk's Reply on a message, or Ask on a to-do item or an agent): the message sent starts with one quote line,
 // a Markdown blockquote the orchestrator reads as it is, then a blank line and the user's words. The line
 // names what it quotes (`of`), and the chat finds a message's original by it (ui/ChatLog.tsx's data-quote).
 export type QuoteOf = 'you' | 'me' | 'notice' | 'todo' | 'agent';
@@ -539,7 +539,7 @@ export interface Quote {
   body: string;
 }
 
-// The repository a Home's message is about (the composer's picker): one line after its quote line (if any), before the
+// The repository a Desk's message is about (the composer's picker): one line after its quote line (if any), before the
 // user's words, which the orchestrator's rules read as where that message's work happens.
 const REPO_RE = /^> Repository: (.+)(?:\n\n|\n?$)/;
 

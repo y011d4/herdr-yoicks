@@ -35,11 +35,11 @@ describe('vrt viewer', () => {
   }
 
   it("the hash's shot, its PNGs from that commit, the PR's link, slider first", async () => {
-    const w = await open(`?sha=${SHA}&s=agent-card-blocked-phone,home-pc,token-phone&pr=170#home-pc`);
+    const w = await open(`?sha=${SHA}&s=agent-card-blocked-phone,desk-pc,token-phone&pr=170#desk-pc`);
     assert.equal(text(w, 'count'), '2 / 3');
-    assert.deepEqual([...w.document.querySelectorAll('#pick option')].map((o) => o.textContent), ['agent-card-blocked-phone', 'home-pc', 'token-phone']);
+    assert.deepEqual([...w.document.querySelectorAll('#pick option')].map((o) => o.textContent), ['agent-card-blocked-phone', 'desk-pc', 'token-phone']);
     assert.equal(pressed(w), 'slider');
-    assert.deepEqual(srcs(w), ['home-pc.before.png', 'home-pc.after.png']);
+    assert.deepEqual(srcs(w), ['desk-pc.before.png', 'desk-pc.after.png']);
     assert.ok(w.document.getElementById('range'));
     // each image only on its side of the bar, so a smaller after never shows the before's pixels around it
     assert.deepEqual([...w.document.querySelectorAll('#view img')].map((i) => (i as unknown as HTMLElement).style.clipPath !== ''), [true, true]);

@@ -2,7 +2,7 @@ package scripts
 
 // redeploy.sh against a throwaway origin and its linked clone: a fake herdr (actions, their
 // logs, the linked path, and /healthz and /api/state as files, or a test server for the
-// Homes' wait) and a stub plugin-build.sh that writes bin/yoicks as "built <commit>", or fails in
+// Desks' wait) and a stub plugin-build.sh that writes bin/yoicks as "built <commit>", or fails in
 // a commit with a BROKEN file.
 
 import (
@@ -304,7 +304,7 @@ func TestRedeploy(t *testing.T) {
 		question = `{"status":"blocked","queued":0,"pending":{"id":"q","questions":[]}}`
 		noQueued = `{"status":"idle"}` // a bridge from before queued: free
 	)
-	t.Run("waits for the Homes, after the build, right before the stop", func(t *testing.T) {
+	t.Run("waits for the Desks, after the build, right before the stop", func(t *testing.T) {
 		w := setup(t)
 		was := must(t, w.prod, "git", "rev-parse", "--short", "HEAD")
 		head := push(t, w, "README", "x")
@@ -319,7 +319,7 @@ func TestRedeploy(t *testing.T) {
 			}
 		}
 		if strings.Contains(out, "quiet") || strings.Contains(out, "personal") {
-			t.Errorf("named a free Home:\n%s", out)
+			t.Errorf("named a free Desk:\n%s", out)
 		}
 		calls := read(filepath.Join(w.fake, "calls"))
 		if !strings.Contains(calls, "build "+head+"\nstate 1\n") || !strings.Contains(calls, "state 6\nplugin action invoke t.yoicks.stop") || strings.Contains(calls, "state 7") {
@@ -334,10 +334,10 @@ func TestRedeploy(t *testing.T) {
 		}
 		left(t, w)
 	})
-	t.Run("gives up, stopping nothing, while a Home stays busy or can't be read", func(t *testing.T) {
+	t.Run("gives up, stopping nothing, while a Desk stays busy or can't be read", func(t *testing.T) {
 		for want, extra := range map[string]func(t *testing.T, w world) []string{
 			"after 1s, still: pilot is working. Not stopping": func(t *testing.T, w world) []string { return []string{bridge(t, w, working)} },
-			"still: the Homes can't be read (GET /api/state failed)": func(t *testing.T, w world) []string {
+			"still: the Desks can't be read (GET /api/state failed)": func(t *testing.T, w world) []string {
 				write(t, filepath.Join(w.fake, "state", "herdr", "plugins", "t.yoicks", "token"), "wrong")
 				return []string{bridge(t, w, free)}
 			},
@@ -369,7 +369,7 @@ func TestRedeploy(t *testing.T) {
 			t.Errorf("bin/yoicks = %q, want built %s", got, head)
 		}
 	})
-	t.Run("a bridge that isn't answering has no Home to wait for", func(t *testing.T) {
+	t.Run("a bridge that isn't answering has no Desk to wait for", func(t *testing.T) {
 		w := setup(t)
 		head := push(t, w, "README", "x")
 		os.Remove(filepath.Join(w.fake, "healthz"))

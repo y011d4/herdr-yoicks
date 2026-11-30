@@ -1,12 +1,12 @@
 package bridge
 
-// Schedules, the pure part: what config.json says (each Home's `schedules`), when one runs next,
-// what of a check's output is new, and the wake-up its Home gets. No I/O: scheduler.go runs them.
+// Schedules, the pure part: what config.json says (each Desk's `schedules`), when one runs next,
+// what of a check's output is new, and the wake-up its Desk gets. No I/O: scheduler.go runs them.
 //
 // A schedule = when (`at` HH:MM, or `every` n minutes within `between`; on `days`; in `tz`) + an
 // optional check (`command`, a shell command line the bridge runs itself, and `wake_on`) + the
-// instruction (`prompt`) its Home gets. Without a check it sends the instruction at its time; with
-// one, only when the check's output has something the Home wasn't told yet. The app edits all of it:
+// instruction (`prompt`) its Desk gets. Without a check it sends the instruction at its time; with
+// one, only when the check's output has something the Desk wasn't told yet. The app edits all of it:
 // whoever has the token can run a command through any pane already, so the command adds no power.
 // Nothing else of a schedule ever goes into the command line.
 
@@ -23,11 +23,11 @@ import (
 )
 
 const (
-	maxSchedules       = 10 // per Home
+	maxSchedules       = 10 // per Desk
 	maxScheduleLabel   = 40 // characters
 	maxSchedulePrompt  = 1000
 	maxScheduleCommand = 2000 // bytes
-	// what of a check's output reaches the Home: lines, bytes, and the characters of one line
+	// what of a check's output reaches the Desk: lines, bytes, and the characters of one line
 	maxDataLines    = 20
 	maxDataBytes    = 4096
 	maxDataLineRune = 300
@@ -51,10 +51,10 @@ type ScheduleFields struct {
 	Between []string `json:"between"` // [from, to] HH:MM, only with every; null = all day; to before from passes midnight
 	TZ      string   `json:"tz"`      // an IANA zone; "" = the PC's
 	// its check: a command line for /bin/sh -c ("" = none: the instruction goes at its time), and when its
-	// output wakes the Home: change (it isn't the output last told) or new_lines (with the lines not told yet)
+	// output wakes the Desk: change (it isn't the output last told) or new_lines (with the lines not told yet)
 	Command string `json:"command"`
 	WakeOn  string `json:"wakeOn"` // "" = change
-	Prompt  string `json:"prompt"` // the instruction its Home gets
+	Prompt  string `json:"prompt"` // the instruction its Desk gets
 }
 
 // target is what a check's baseline is of: its command and how it wakes ("" = no check).
@@ -65,13 +65,13 @@ func (f ScheduleFields) target() string {
 	return shortHash(firstNonEmpty(f.WakeOn, "change") + "\x00" + f.Command)
 }
 
-// ScheduleTemplate is a built-in schedule a Home's new one can start from (the app's Schedules → Templates), its
-// fields filled for that Home, edited before they are added like any other's. Built in: no config.json key.
+// ScheduleTemplate is a built-in schedule a Desk's new one can start from (the app's Schedules → Templates), its
+// fields filled for that Desk, edited before they are added like any other's. Built in: no config.json key.
 type ScheduleTemplate struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
 	About string `json:"about"` // what it does, in a line
-	// its id is "" where the Home has a schedule of the template's id already (the app gives it a new one)
+	// its id is "" where the Desk has a schedule of the template's id already (the app gives it a new one)
 	Fields ScheduleFields `json:"fields"`
 }
 
@@ -81,15 +81,15 @@ const prMergesPrompt = "Each line is a PR on your to-do list that is no longer o
 	"merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. " +
 	"UNREADABLE: tell me in one line that its merge won't be noticed."
 
-// scheduleTemplates is the templates for home (list: its schedules). PR merges' check runs the bridge's own
-// binary (runCheck's YOICKS_BIN) on this Home's to-do list (todoprs.go); a Home's name needs no quoting.
-func scheduleTemplates(home string, list []ConfigSchedule) []ScheduleTemplate {
+// scheduleTemplates is the templates for desk (list: its schedules). PR merges' check runs the bridge's own
+// binary (runCheck's YOICKS_BIN) on this Desk's to-do list (todoprs.go); a Desk's name needs no quoting.
+func scheduleTemplates(desk string, list []ConfigSchedule) []ScheduleTemplate {
 	id := "pr-merges"
 	if slices.ContainsFunc(list, func(c ConfigSchedule) bool { return c.ID == id }) {
 		id = ""
 	}
-	return []ScheduleTemplate{{Key: "pr-merges", Label: "PR merges", About: "Wakes this Home when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)",
-		Fields: ScheduleFields{ID: id, Label: "PR merges", Enabled: true, Every: 1, Days: []string{}, Command: `"$YOICKS_BIN" todo-prs ` + home,
+	return []ScheduleTemplate{{Key: "pr-merges", Label: "PR merges", About: "Wakes this Desk when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)",
+		Fields: ScheduleFields{ID: id, Label: "PR merges", Enabled: true, Every: 1, Days: []string{}, Command: `"$YOICKS_BIN" todo-prs ` + desk,
 			WakeOn: "new_lines", Prompt: prMergesPrompt}}}
 }
 
@@ -100,7 +100,7 @@ type ConfigSchedule struct {
 	when    when
 }
 
-// scheduleFromFile reads an entry of a Home's schedules as written: a key of the wrong type is the
+// scheduleFromFile reads an entry of a Desk's schedules as written: a key of the wrong type is the
 // entry's problem.
 func scheduleFromFile(raw any) (ScheduleFields, string) {
 	m, ok := raw.(map[string]any)
@@ -183,7 +183,7 @@ func (f ScheduleFields) check() (when, string) {
 	case f.WakeOn != "" && f.Command == "":
 		return w, "wake_on: only with a command"
 	case strings.TrimSpace(f.Prompt) == "" || utf8.RuneCountInString(f.Prompt) > maxSchedulePrompt || strings.ContainsFunc(f.Prompt, textControl):
-		return w, fmt.Sprintf("prompt: what its Home is to do, at most %d characters", maxSchedulePrompt)
+		return w, fmt.Sprintf("prompt: what its Desk is to do, at most %d characters", maxSchedulePrompt)
 	}
 	w.loc = time.Local
 	if f.TZ != "" {
@@ -218,7 +218,7 @@ func (f ScheduleFields) check() (when, string) {
 	return w, ""
 }
 
-// fileSchedules is each Home's schedules in a config.json, by name (an entry as parseOrchestrators
+// fileSchedules is each Desk's schedules in a config.json, by name (an entry as parseOrchestrators
 // picks it: the first of each usable name). Past maxSchedules, or with an id used before, one has
 // a problem.
 func fileSchedules(file map[string]any) map[string][]ConfigSchedule {
@@ -245,7 +245,7 @@ func fileSchedules(file map[string]any) map[string][]ConfigSchedule {
 				sc.Problem = "id: " + f.ID + " is there twice"
 			}
 			if i >= maxSchedules {
-				sc.Problem = fmt.Sprintf("at most %d schedules per Home", maxSchedules)
+				sc.Problem = fmt.Sprintf("at most %d schedules per Desk", maxSchedules)
 			}
 			out[name] = append(out[name], sc)
 		}
@@ -351,7 +351,7 @@ func shortHash(s string) string {
 }
 
 // seenLine is a line a new_lines check gave: when it was last in the output, the looks since that
-// it wasn't, and whether its Home was told of it.
+// it wasn't, and whether its Desk was told of it.
 type seenLine struct {
 	At     int64 `json:"at"`
 	Misses int   `json:"misses,omitempty"`
@@ -363,7 +363,7 @@ const (
 	seenMax    = 1000
 )
 
-// newLines takes a look's lines into seen and gives those its Home wasn't told of, in their order.
+// newLines takes a look's lines into seen and gives those its Desk wasn't told of, in their order.
 // A line is forgotten only once it was missing from two looks in a row and seenForget: a search
 // drops a result for a moment now and then, which isn't a new one when it comes back. Past seenMax
 // different lines, the rest of an output isn't looked at.
@@ -406,7 +406,7 @@ func newLines(seen map[string]*seenLine, lines []string, now time.Time) []string
 	return fresh
 }
 
-// dataLines is what of a check's lines its Home gets, each marked as data, and how many more there
+// dataLines is what of a check's lines its Desk gets, each marked as data, and how many more there
 // were: at most maxDataLines lines and maxDataBytes, each cut at maxDataLineRune characters.
 func dataLines(lines []string) (out []string, more int) {
 	size := 0
@@ -427,7 +427,7 @@ func dataLines(lines []string) (out []string, more int) {
 // scheduleMessage is the wake-up of a schedule's run at now: its first line names it (never as
 // `[yoicks] <word>: …`, which the chat draws as a worker's name), then what its check found (data),
 // then the user's instruction. found: what the check found ("" = no check); more: what of it isn't
-// in data ("" = nothing); woke: when it last woke its Home (zero: never); manual: the user's Run now.
+// in data ("" = nothing); woke: when it last woke its Desk (zero: never); manual: the user's Run now.
 func scheduleMessage(sc ConfigSchedule, now, woke time.Time, found string, data []string, more string, manual bool) string {
 	stamp := func(t time.Time) string { return t.In(sc.when.loc).Format("2006-01-02 15:04 MST") }
 	head := fmt.Sprintf(`[yoicks] schedule "%s" at %s`, firstNonEmpty(sc.Label, sc.ID), stamp(now))

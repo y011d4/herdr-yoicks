@@ -3,8 +3,8 @@
  * did ("Send failed", "Renamed", …), and the OS notifications: a blocked/done status push raises
  * one while the page is hidden, notifications are on and permitted. Opening a pane clears its
  * notifications (the shell calls dismissNotificationsForPane). A headless orchestrator's warning
- * (orchestrator_alert) is told the same way, as its pane hl:<name>, so opening its Home clears it too.
- * Neither push toasts: a worker's progress shows on the Home, a warning on its status bar.
+ * (orchestrator_alert) is told the same way, as its pane hl:<name>, so opening its Desk clears it too.
+ * Neither push toasts: a worker's progress shows on the Desk, a warning on its status bar.
  */
 import { go } from './nav.ts';
 import { paneRoute } from './routes.ts';
@@ -75,8 +75,8 @@ export function notifyAgentStatus({ paneId, agent, to, workspaceLabel, tabLabel 
 }
 
 /** An orchestrator_alert push: a headless orchestrator's new warning (once per kind and session), or with
- *  no name a failed Claude Code check. While hidden, an OS notification whose tap opens its Home (the
- *  check's: Settings, where it is shown). Its Home shows it as a warning line meanwhile. */
+ *  no name a failed Claude Code check. While hidden, an OS notification whose tap opens its Desk (the
+ *  check's: Settings, where it is shown). Its Desk shows it as a warning line meanwhile. */
 export function notifyOrchestratorAlert({ name, kind, message }: WsOrchestratorAlertMessage): void {
   const o = store.appState?.orchestrators?.find((x) => x.name === name);
   const title = name ? `${o?.label || name}: ${kind}` : 'Claude Code check failed';

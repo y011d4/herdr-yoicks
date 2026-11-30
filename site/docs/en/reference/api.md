@@ -15,7 +15,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
   compact: { state: running|done|failed, from, to, error } | null, rulesStale, queued }`;
-  `compact` is its last compaction (the Home's, a typed `/compact`, or Claude Code's own near the
+  `compact` is its last compaction (the Desk's, a typed `/compact`, or Claude Code's own near the
   limit) until the next turn ends: `from` and `to` the context before and after, percent of the window (`null` while
   unknown), `error` why it failed (`""` when it didn't); `models` is Claude Code's `/model` list without its `default` (whose model, if nothing else
   offers it, stays as its id), `[]` until a child of this bridge has given it; `model` the one chosen here, `""` for none; `activeModel` the model in effect, Claude Code's id, `""`
@@ -23,10 +23,10 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   `local.md` from before the file changed, until `reload` or its next start; `queued` counts the wake-ups (a worker's news, a
   schedule's, a to-do ticked off) its running child hasn't been given yet, `0` while none runs: each goes 3 s after the
   first, so `scripts/redeploy.sh` stops the bridge only while there are none), `todos` the user's
-  to-do list on its Home (`[{ id, text, agent, url, due, createdAt }]`, oldest first, never `null`: what its
+  to-do list on its Desk (`[{ id, text, agent, url, due, createdAt }]`, oldest first, never `null`: what its
   orchestrator wrote down for the user to do; `agent` a worker's herdr name, `url` an http(s) link, `due` ms, each
   `null` when not given), `schedules` its [schedules](../guide/schedules)' state, in `config.json`'s order (`[{ id, nextAt, last }]`, never
-  `null`: `nextAt` is when it runs next, in ms, in the past while it is due and waits (its Home stopped, the hourly
+  `null`: `nextAt` is when it runs next, in ms, in the past while it is due and waits (its Desk stopped, the hourly
   limit), `null` when it doesn't (off, a problem, a wake-up on its way); `last` what it did last, `{ at, ok, text }`, `ok`
   `false` for a failure, `null` before its first look; what each schedule is comes from `GET /api/config`)
   and `claudeCheck`, the last Claude Code check
@@ -36,7 +36,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   transcript's last reply, looked at again each minute, so a `/model` switch shows from its next reply on; none for an agent with
   no reply yet, nor for Codex, whose panes herdr ties to no session; the app shows it in place of the agent's kind), and `version`, this bridge's release (`dev` for
   a source build; Settings → App version shows it), and `configStale`, the `config.json` keys whose value in the file isn't the one
-  the bridge runs on (it reads the file at its start; looked at each minute and on each `GET /api/config`; `[]` for none), and `crit`, whether [crit](../guide/app#crit) is on the bridge's `PATH` (agents' and PRs' **Review diff**), and `critReviews`, the reviews in crit: those running, then those finished that no one could take (`[{ id, paneId, url, home, undelivered }]`, never `null`: `paneId` an agent's, `url` a PR's, `home` its Home, `undelivered` the message no one took, else `null`). Each agent's `completionSeq` is herdr's
+  the bridge runs on (it reads the file at its start; looked at each minute and on each `GET /api/config`; `[]` for none), and `crit`, whether [crit](../guide/app#crit) is on the bridge's `PATH` (agents' and PRs' **Review diff**), and `critReviews`, the reviews in crit: those running, then those finished that no one could take (`[{ id, paneId, url, desk, undelivered }]`, never `null`: `paneId` an agent's, `url` a PR's, `desk` its Desk, `undelivered` the message no one took, else `null`). Each agent's `completionSeq` is herdr's
   `completion_seq` (which completion its idle/done status is; `null` until fetched), and its
   `stateChangeSeq` is herdr's `state_change_seq` (herdr's order of status changes, which the app
   lists by; `null` until fetched), and its `herdrName` herdr's name for it (`agent.start`'s, as
@@ -48,7 +48,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   transitions, and `{"type":"orchestrator_alert","name","kind","message"}` for an
   orchestrator's new warning (once per session and kind; also to ntfy when `notify_url` is set; `name` `""`
   with `kind` `"canary"`: a failed Claude Code check, once; `kind` `"todo"`: to-do items come due, each
-  once, their text as `message`, one alert per Home; `kind` `"schedule"`: a schedule's check failed, once per
+  once, their text as `message`, one alert per Desk; `kind` `"schedule"`: a schedule's check failed, once per
   failure a day, `message` naming the schedule and why). An
   orchestrator's working → done and → blocked come as `agent_status` with `paneId: "hl:<name>"`
   and its label as `workspaceLabel`. `{"type":"watch_transcript","paneId":…}` starts a live tail that
@@ -97,7 +97,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 
 ## crit reviews {#crit}
 
-- `POST /api/crit` `{"paneId": "…"}` or `{"home": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` — a
+- `POST /api/crit` `{"paneId": "…"}` or `{"desk": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` — a
   [diff review in crit](../guide/app#crit), when it is on the bridge's `PATH` (else 404 `crit_missing`): `crit --no-open`
   in the agent's checkout, or `crit --pr <n>` in a checkout of the PR's repository open in herdr (404 `no_checkout`
   without one), or the review already running for the same. Answers `{"id", "open"}` once crit listens: `open` is
@@ -109,9 +109,9 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 - `DELETE /api/crit/<id>` — Stop a review running (nothing is sent: it wasn't finished), or Dismiss one finished that no
   one could take; 404 for neither. At **Finish Review** the bridge reads the comments (`crit comments --json`) and sends
   them, with their files and lines, to the agent the review was started on (a PR's: the worker its to-do item names,
-  else its Home while it runs); never to GitHub
+  else its Desk while it runs); never to GitHub
 
-## Homes {#homes}
+## Desks {#desks}
 
 - `POST /api/orchestrators/:name/start` — start a configured orchestrator (its directory and `env`
   come from the config; the request names it only) as the bridge's child, resuming its session, after checking
@@ -160,7 +160,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   message queued behind a turn starts right as that turn ends), and anything it says during that wait is a 409 `busy`
   too, to be asked again in a moment. 409 `not_running` when stopped.
 
-## A Home's rules, to-do list and schedules {#home-lists}
+## A Desk's rules, to-do list and schedules {#desk-lists}
 
 - `GET /api/orchestrators/:name/rules` — an orchestrator's rules, `{ local, rev, editable, builtin }`: `local` its
   `local.md` (`""` with `rev: ""` when there is none), `rev` the name of that content, for a save, `builtin` the bundled
@@ -171,10 +171,10 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   isn't empty and doesn't end in a newline gets one, and the result is at most 64 KB. Only while the file still has
   `baseRev`, looked at right before it is replaced (an edit by another program between that look and the replacement
   isn't seen): otherwise 409 `conflict` with `local` and `rev` as they are now, and nothing is written. 409
-  `not_editable` for a `local.md` that isn't a regular file. What a save replaces is kept under `backups/local.md/` in its Home's directory. The request names an
+  `not_editable` for a `local.md` that isn't a regular file. What a save replaces is kept under `backups/local.md/` in its Desk's directory. The request names an
   orchestrator, never a path: no other file can be read or written this way.
-- `DELETE /api/orchestrators/:name/todos/:id` — tick an item of that Home's to-do list off; a running
-  Home is woken with `[yoicks] to-do done by the user: <text> (<agent>, <url>)` (several within
+- `DELETE /api/orchestrators/:name/todos/:id` — tick an item of that Desk's to-do list off; a running
+  Desk is woken with `[yoicks] to-do done by the user: <text> (<agent>, <url>)` (several within
   3 s in one message; a stopped one is never told). With `?dismiss=1` it is dismissed instead, off the
   list undone: the line is `[yoicks] to-do dismissed by the user: <text> (<agent>, <url>)`, from which
   the orchestrator takes no next step (any other `dismiss` is a 400). 404 when there is no such item
@@ -185,13 +185,13 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 - `POST /api/orchestrators/:name/schedules/:id/run` — run a schedule now (the app's **Run now**): as `config.json` has it,
   not waiting for its time or the hourly limit, and answer once it has run: `{"ok": true, "result": { at, ok, text }}`
   (what it did: its check's first look, nothing new, a failure, or a wake-up on its way). 409 `not_running` while its
-  Home isn't running, `off` for one turned off, `problem` for one the bridge can't run, `pending` while its last run's
+  Desk isn't running, `off` for one turned off, `problem` for one the bridge can't run, `pending` while its last run's
   wake-up is on its way, `busy` while its last run is still going (its check runs), `config_unreadable` for a file that
-  isn't a JSON object; 404 for no such Home or schedule.
+  isn't a JSON object; 404 for no such Desk or schedule.
 
 ## Configuration and the bridge {#config}
 
-- `GET /api/config` — what `config.json` and the Homes' directories say (each Home as its `desk.json` and [`env.json`](./config#env-json) give it, in `desk_order`), for Settings and a Home's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
+- `GET /api/config` — what `config.json` and the Desks' directories say (each Desk as its `desk.json` and [`env.json`](./config#env-json) give it, in `desk_order`), for Settings and a Desk's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
   problem, schedules, repos, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`. The values are the file's, not the running bridge's:
   `restartNeeded` (the State's `configStale`) names the keys where the two differ. `listen` is what the bridge listens
@@ -208,12 +208,12 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   as `~/…`.
 - `PATCH /api/config` `{"baseRev": "<rev>", "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
   [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}, "repos"?: ["<path>", …]}], "launchProfiles"?: {"<name>": ["<argv>", …] | null}}`
-  — save into `config.json` (their order as `desk_order`) and each Home's directory: its `desk.json`, its env into its `env.json` (an env its `desk.json` still has moves there at a save of `orchestrators`)
+  — save into `config.json` (their order as `desk_order`) and each Desk's directory: its `desk.json`, its env into its `env.json` (an env its `desk.json` still has moves there at a save of `orchestrators`)
   and return `{"ok": true, "rev": "<the new rev>", "restartNeeded": [...]}`. A key left out stays as it is, and no other
   key can be set (400): not `host`, `port` or `notify_url`. `publicUrl` is an http(s) address with no
-  user, `?` or `#` in it (`""`: none). `orchestrators` is every Home, in order: an entry of that name keeps what else it
+  user, `?` or `#` in it (`""`: none). `orchestrators` is every Desk, in order: an entry of that name keeps what else it
   has in its files (keys the form doesn't know, the `env` variables not named), a new name gets a directory of its own, and one left out is taken
-  out: [its directory](./files#home-dirs) moves to `removed/` first (409 `running` while it runs, and nothing is written when it can't be moved); a name taken out since the bridge's start can't come back before its restart (409 `restart_first`), nor a new one whose directory is there and isn't a Home's (409 `exists`); a path is `""` (unset) or starts with `/` or `~/`. An entry's `env` is
+  out: [its directory](./files#desk-dirs) moves to `removed/` first (409 `running` while it runs, and nothing is written when it can't be moved); a name taken out since the bridge's start can't come back before its restart (409 `restart_first`), nor a new one whose directory is there and isn't a Desk's (409 `exists`); a path is `""` (unset) or starts with `/` or `~/`. An entry's `env` is
   the changes to its other variables: a value sets or replaces one, `null` takes one out, and one not named stays. Its
   `repos` are all of its repositories, in order (`[]`: none; left out, they stay as they are), at most 30, each starting
   with `/` or `~/` (one already naming the same directory stays as the file writes it); no restart is needed for them. A
@@ -224,13 +224,13 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   own again), and one not named stays. No program is refused: an argv is 1 to 64 arguments on one line each, none empty,
   the first one word (the agent kind herdr starts: `claude`, `codex`…); a name is one line (the app asks
   letters, digits, `.`, `-` and `_` of a new one). 400 `invalid_params` names what is wrong (`orchestrators[1].name: …`). Only while the file still has
-  `baseRev`, which covers each Home's `desk.json` and `env.json` too, a Home added or gone included (409 `conflict` otherwise: read the config again), and never for a file that is a symbolic link or isn't a
-  JSON object (409 `not_editable`), nor while `config.json` still has `orchestrators` (the bridge moves them into the Homes' directories at its start). What it replaces is kept under `backups/config.json/` in the state dir and a Home's own `backups/` (0600), the log gets
+  `baseRev`, which covers each Desk's `desk.json` and `env.json` too, a Desk added or gone included (409 `conflict` otherwise: read the config again), and never for a file that is a symbolic link or isn't a
+  JSON object (409 `not_editable`), nor while `config.json` still has `orchestrators` (the bridge moves them into the Desks' directories at its start). What it replaces is kept under `backups/config.json/` in the state dir and a Desk's own `backups/` (0600), the log gets
   the keys (and the `env` variables and launch profiles by name, never a value), and herdr shows a notification naming
   them on the PC.
-  `"schedules": {"home": "<name>", "list": [ … ]}` is one Home's schedules, all of them in order, each as `GET` has it
+  `"schedules": {"desk": "<name>", "list": [ … ]}` is one Desk's schedules, all of them in order, each as `GET` has it
   without `problem` (one not in the list is taken out; a key of one the app doesn't know stays): a schedule the bridge
-  couldn't run is a 400 (`schedules.list[0].at: …`), a Home not in the file a 409 `not_found` (with no Home in the file,
+  couldn't run is a 400 (`schedules.list[0].at: …`), a Desk not in the file a 409 `not_found` (with no Desk in the file,
   `default` gets its entry). A save is effective from the next minute, no restart; the log and the PC's notification
   name the schedules by id, and say which got a new command (never the command or the instruction).
 - `POST /api/bridge/restart` — the bridge ends as on a stop (its orchestrators stopped, to be resumed) and runs itself

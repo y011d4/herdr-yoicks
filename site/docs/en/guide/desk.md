@@ -1,37 +1,37 @@
-# The Home
+# The Desk
 
-A Home is where you talk to one orchestrator: you send it work in its chat, it hands the work to workers and reports
+A Desk is where you talk to one orchestrator: you send it work in its chat, it hands the work to workers and reports
 back, and it brings you what needs you.
 
-Every Home's orchestrator runs as the bridge's own `claude -p`, never as an agent in a herdr pane, and only on
-your Claude subscription: the bridge refuses API-key billing. **Start** on its Home starts it, resuming its
+Every Desk's orchestrator runs as the bridge's own `claude -p`, never as an agent in a herdr pane, and only on
+your Claude subscription: the bridge refuses API-key billing. **Start** on its Desk starts it, resuming its
 session; then it runs until **Stop**, a bridge restart resumes it, and a crash restarts it (after a fourth within
 ten minutes it stays stopped, with a warning, until **Start** again).
 
-It has no herdr pane and no terminal: on the PC, open the same Home in a browser.
+It has no herdr pane and no terminal: on the PC, open the same Desk in a browser.
 
 ## The chat {#chat}
 
-The Home is a chat with its orchestrator: messages go out also while it works, ■ on the "doing now" line interrupts it
+The Desk is a chat with its orchestrator: messages go out also while it works, ■ on the "doing now" line interrupts it
 (and brings the message you just sent back into the composer, to fix and send again), and its questions get an answer
 panel (which can wait: [Questions](#questions)).
 
-- In a chat (a Claude pane's or a Home's), scrolling up from the newest message shows a
+- In a chat (a Claude pane's or a Desk's), scrolling up from the newest message shows a
   **↓** at its bottom right, with a dot once new messages arrive; tapping it scrolls back to the
   newest message, and the chat follows new ones again.
-- On a Home, a tap on a message (on a PC a right click, or the ↩ in its top-right corner) offers **Reply**: the
+- On a Desk, a tap on a message (on a PC a right click, or the ↩ in its top-right corner) offers **Reply**: the
   composer shows a line of that message (✕ cancels it), and what you send starts with it as a quote, so
   the orchestrator knows what you answer. A reply shows that line on top of its bubble; tapping it
   scrolls to the message. The same menu has **Copy** (the whole message), the only item on a dim `[yoicks]` line.
   On a phone a long press selects words as anywhere else, to copy a part of a message.
-- On a Home, the folder button beside **+** says which repository your next message is about: **Any** (the
-  orchestrator chooses, as without it), one of the Home's own list (its **Repositories** in Settings → **Homes**), or
+- On a Desk, the folder button beside **+** says which repository your next message is about: **Any** (the
+  orchestrator chooses, as without it), one of the Desk's own list (its **Repositories** in Settings → **Desks**), or
   one its agents are working in now (each shown by its name and its path from `~`, a long path cut in the middle; all
-  of it on hover; **Edit this Home's repositories…** at the bottom opens Settings on that Home's **Repositories**). The one picked shows above the composer (✕ drops it), and what you send carries
+  of it on hover; **Edit this Desk's repositories…** at the bottom opens Settings on that Desk's **Repositories**). The one picked shows above the composer (✕ drops it), and what you send carries
   it as a line, `> Repository: <path>`, after any reply line: the orchestrator does that message's work there. It is
   for that one message: once sent, it is Any again. The chat shows it as a small line over your words. A repository
   of another Claude account is refused by the orchestrator's tools, as any directory of another account is.
-- When a Home's reply leaves an obvious next message (a go-ahead, "merged" once a PR waits for you, a pick between
+- When a Desk's reply leaves an obvious next message (a go-ahead, "merged" once a PR waits for you, a pick between
   options it named), up to three of them show as buttons over the composer. A tap sends that one as written (after any
   reply line and repository, as a message you type); the pencil beside it puts it into the composer instead, after any
   draft, to change first. They are for the latest reply only, and go once you send anything. The orchestrator writes
@@ -41,10 +41,10 @@ panel (which can wait: [Questions](#questions)).
 - An orchestrator posts one message per topic: two workers' reports, or two questions that have nothing to do
   with each other, arrive as two messages even when it writes them in one turn, so a **Reply** quotes just the
   one you answer. (Its bundled rules have it write a line of `---` between the topics, a blank line before
-  and after it, and the Home's chat shows each part as a message of its own, with its own Reply, Copy and
-  time. A `---` written that way is therefore never a horizontal rule in a Home's chat; `***` still draws
+  and after it, and the Desk's chat shows each part as a message of its own, with its own Reply, Copy and
+  time. A `---` written that way is therefore never a horizontal rule in a Desk's chat; `***` still draws
   one inside a message.)
-- **■** on a Home (shown while it works) interrupts the turn and brings the message you just sent back into the
+- **■** on a Desk (shown while it works) interrupts the turn and brings the message you just sent back into the
   composer, with its reply line, its repository and images, so a slip of Enter or a typo is fixed and sent again. It is your last
   message, when no turn has ended since you sent it (so nothing comes back for a turn a `[yoicks]` line began, unless you wrote into it). A draft already in the
   composer stays: the message goes after it. In the chat the message it cut short says
@@ -52,7 +52,7 @@ panel (which can wait: [Questions](#questions)).
   orchestrator had said in reply to it `cut off`; their bubbles are a shade lighter, no more. Where no such message sits right over the cut (tools ran in between, or a `[yoicks]` line began the
   turn), a dim `interrupted` line marks the place. The orchestrator still has the first message in its session, and
   reads the second as its correction.
-- A Home's chat shows when each message was sent (your local time; the day too when it isn't today). The
+- A Desk's chat shows when each message was sent (your local time; the day too when it isn't today). The
   time is the one Claude Code recorded in its transcript, so a reload or a restart keeps it.
 
 ## Its status bar and ⋮ {#menu}
@@ -74,7 +74,7 @@ conversation (`[yoicks] compacted`).
 
 ## Questions {#questions}
 
-When the orchestrator asks you to choose, its Home shows an answer panel above the composer, and its
+When the orchestrator asks you to choose, its Desk shows an answer panel above the composer, and its
 turn waits there: the composer is locked, and whatever would wake it (a worker that finished, a merged
 PR, a to-do item you ticked off) waits behind the question. Answer it, press **Chat about this** to
 write about it instead, or leave it for later:
@@ -122,61 +122,61 @@ An orchestrator is woken by the bridge, with messages whose text is built in:
   turn.
 
 While the orchestrator's own question is open, these wait in the bridge. Once the question has been
-open for a minute, the bridge puts it off, as **Answer later** on the Home does, and delivers them
+open for a minute, the bridge puts it off, as **Answer later** on the Desk does, and delivers them
 ([Questions](#questions)). Neither time can be configured.
 
 What it does when woken comes from `rules.md`, and from your `local.md`.
 
 ## The to-do list {#todos}
 
-The orchestrator keeps a to-do list for you (its `todo` tool), under "Needs you" on its Home: what only you can do,
+The orchestrator keeps a to-do list for you (its `todo` tool), under "Needs you" on its Desk: what only you can do,
 such as a PR to merge, a login or a decision you still owe it, each reminded once when it comes due. A PR's link shows
 its repository and number (`herdr-yoicks#250 ↗`), any other link its host. A tap on an item opens its menu:
 
-- **Mark done** ticks it off and tells the Home, which takes up what follows (a stopped Home isn't told).
-- **Dismiss** drops it undone: the Home is told it isn't needed, so it takes no next step from it and doesn't add it
+- **Mark done** ticks it off and tells the Desk, which takes up what follows (a stopped Desk isn't told).
+- **Dismiss** drops it undone: the Desk is told it isn't needed, so it takes no next step from it and doesn't add it
   again unless you ask (a PR's item dismissed is no merge, and that PR isn't watched any more).
 - **Snooze…** puts it off to later (in 1 hour, in 3 hours, this evening at 18:00, tomorrow at 09:00, or a day and time
   of your own; each preset shows the day and time it comes to, and before 05:00 "tomorrow morning" is that same
   morning's 09:00, as it is to someone still up): it waits under Later, out of the Needs you count, until then, and
-  comes back with a reminder (the Home isn't told).
-- **Ask the orchestrator**, on a running Home, quotes it (with its id) in the composer, to ask the orchestrator about it.
+  comes back with a reminder (the Desk isn't told).
+- **Ask the orchestrator**, on a running Desk, quotes it (with its id) in the composer, to ask the orchestrator about it.
 
 What decides what about it:
 
-- **Built in:** the `todo` tool, the list under **Needs you** on the Home, keeping it across Stop,
-  Clear and restarts ([in its Home's directory](../reference/files#home-dirs)), one reminder when an item comes due, and
+- **Built in:** the `todo` tool, the list under **Needs you** on the Desk, keeping it across Stop,
+  Clear and restarts ([in its Desk's directory](../reference/files#desk-dirs)), one reminder when an item comes due, and
   waking the orchestrator when you tick an item off (a stopped one isn't told).
 - **The bundled rules** say what goes on it: what only you can do, such as a PR to merge, a login or
-  a decision you owe; never a blocked worker or its own question (open or put off), which the Home shows anyway.
+  a decision you owe; never a blocked worker or its own question (open or put off), which the Desk shows anyway.
 - **Your `local.md`** can add to that.
-- **You** tick items off on the Home.
+- **You** tick items off on the Desk.
 
 ### PR merges {#pr-merges}
 
 - **Built in:** the **PR merges** template a new schedule can start from, and `yoicks todo-prs`, which its check runs.
   Nothing watches GitHub until you add one (`pr_watch` is no longer read).
-- **You:** that schedule, on each Home that should notice merges, and its instruction, which says what the Home does
+- **You:** that schedule, on each Desk that should notice merges, and its instruction, which says what the Desk does
   after a merge ([Schedules: PR merges](./schedules#pr-merges)).
-- **After a merge:** a deploy is always your rule (that instruction, or the Home's `local.md`), never Yoicks's.
+- **After a merge:** a deploy is always your rule (that instruction, or the Desk's `local.md`), never Yoicks's.
 
 ## On a phone and on a PC {#layout}
 
-Opening the app lands on a Home: the one used last (`#/home/<name>`), else the first running, else the first
-configured; an agent opened from a notification while the app was closed closes to that Home. With none configured
-there is still one Home, named `default`, on the default Claude account: a first open of the app shows it, stopped,
-with a line on what a Home is and **Start**.
+Opening the app lands on a Desk: the one used last (`#/desk/<name>`), else the first running, else the first
+configured; an agent opened from a notification while the app was closed closes to that Desk. With none configured
+there is still one Desk, named `default`, on the default Claude account: a first open of the app shows it, stopped,
+with a line on what a Desk is and **Start**.
 
 - **Its screen:** its chat with only the dialogue (tool calls hidden), a "doing now" line while it works, and a status
   bar of its Claude account's agents (those that need you, and counts of the rest). Orchestrators aren't listed among
   the agents. A tap on the counts lists those agents, blocked first, then working, done and idle (a tap on one opens
   its menu).
-- **On a phone** the top bar is a switcher between the Homes (`label`s, with their status and what waits on you there,
-  then **+** for one more; it scrolls sideways when they don't fit), over the Home's status bar.
-- **On a PC** a rail at the left lists the Homes instead, each with what waits on you there (a count) and its agents'
-  counts (working, done, idle, each shown, a zero dimmed); a click opens the Home. Under them **Other** lists the
-  agents no Home's account has, blocked first (a click on one opens its menu, **Open in herdr** first); a phone has
-  their notifications. A Home's top bar is its own: its name and status, then what a phone has at its status bar's
-  right (its usage and model, and, while it runs, **⋮**). From 1280px wide a panel at the Home's right lists what
+- **On a phone** the top bar is a switcher between the Desks (`label`s, with their status and what waits on you there,
+  then **+** for one more; it scrolls sideways when they don't fit), over the Desk's status bar.
+- **On a PC** a rail at the left lists the Desks instead, each with what waits on you there (a count) and its agents'
+  counts (working, done, idle, each shown, a zero dimmed); a click opens the Desk. Under them **Other** lists the
+  agents no Desk's account has, blocked first (a click on one opens its menu, **Open in herdr** first); a phone has
+  their notifications. A Desk's top bar is its own: its name and status, then what a phone has at its status bar's
+  right (its usage and model, and, while it runs, **⋮**). From 1280px wide a panel at the Desk's right lists what
   needs you there (its question, its blocked agents, its to-do list) and its other agents; narrower, its status bar
   keeps Needs you and the counts.

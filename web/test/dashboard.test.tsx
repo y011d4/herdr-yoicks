@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// ui/Dashboard.tsx: an agent as the app lists it (AgentRow: a Home's agents popover, its panel, the PC rail's Other), the
+// ui/Dashboard.tsx: an agent as the app lists it (AgentRow: a Desk's agents popover, its panel, the PC rail's Other), the
 // State such a list draws while a finger is down (useHeldState), and the topbar's ⚙.
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
@@ -33,7 +33,7 @@ const ids = (c: HTMLElement): string[] => [...c.querySelectorAll<HTMLElement>('.
 
 beforeEach(() => {
   unmounts = [];
-  location.hash = '#/home/personal';
+  location.hash = '#/desk/personal';
   store.seenDone = {};
   clearToasts();
   localStorage.clear();
@@ -52,7 +52,7 @@ describe('AgentRow', () => {
     await fire(() => c.querySelector<HTMLElement>('.agent-row[data-pane-id="p7"]')!.click());
     const menu = c.querySelector<HTMLElement>('[data-agent-more="p7"]')!;
     assert.deepEqual([...menu.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent), ['Open', 'Stop agent…']);
-    assert.equal(location.hash, '#/home/personal', 'nothing opened yet');
+    assert.equal(location.hash, '#/desk/personal', 'nothing opened yet');
     await fire(() => menu.querySelector<HTMLElement>('[data-action="show"]')!.click());
     assert.equal(location.hash, '#/pane/p7');
   });

@@ -2,7 +2,7 @@ package bridge
 
 // A diff review in crit (github.com/tomasz-tomczyk/crit), when it is on PATH. `POST /api/crit` starts `crit
 // --no-open` in an agent's checkout ({paneId}: its uncommitted changes and its branch against its base), or `crit
-// --pr <n>` in a checkout of a Home's to-do PR's repo ({home, url}), or gives back the one running for the same, and
+// --pr <n>` in a checkout of a Desk's to-do PR's repo ({desk, url}), or gives back the one running for the same, and
 // its page is served under /crit/<id>/ (critProxy). The app opens it in a tab of its own; the State's `critReviews`
 // says which run (an agent's row and a to-do item show it, with Open and Stop: `DELETE /api/crit/<id>`).
 //
@@ -12,7 +12,7 @@ package bridge
 // one an installed app opens may be in a browser with another cookie jar: so the POST, which needs the token, answers
 // a one-time code (`open`: /crit/<id>/?code=…, two minutes), which the tab's first request trades for a cookie for that
 // path alone (HttpOnly, SameSite=Lax: a tab opened from another app is a cross-site navigation), the code then gone
-// from its address. A review runs under the account of whom it is for (the pane's, the Home's), refused in a dir whose
+// from its address. A review runs under the account of whom it is for (the pane's, the Desk's), refused in a dir whose
 // direnv says another, as `agent start` is.
 //
 // It ends at Finish Review (the `crit` process ends; the daemon it started stays for a next round, so the bridge
@@ -21,7 +21,7 @@ package bridge
 // daemon too. One that joined a daemon already running (the agent's own `crit`) never stops it, nor hands its review
 // over (that crit gets it). At Finish Review the user's comments (`crit comments --json`, crit's handoff for agents,
 // read while its daemon still has the session) go as a message to whom it was for (deliverReview): the agent its review
-// was started on; for a PR, the worker its to-do item names, else its Home. One no one could take stays for the app
+// was started on; for a PR, the worker its to-do item names, else its Desk. One no one could take stays for the app
 // (`undelivered`, to copy; kept in <state>/crit-undelivered.json until dismissed). Never shared: CRIT_SHARE_URL is
 // empty (crit's off switch), the proxy refuses /api/share* and /api/auth/*, and nothing is pushed to GitHub.
 
@@ -100,12 +100,12 @@ func critPagePolicy(page []byte) string {
 }
 
 // critJob is what a review is of and for: crit's dir and args, the account it runs under, and whom its comments go to
-// (the agent's pane; else, a PR's, the worker its to-do item names and its Home). home is also where the app shows a
+// (the agent's pane; else, a PR's, the worker its to-do item names and its Desk). desk is also where the app shows a
 // review no one could take.
 type critJob struct {
 	dir, account              string
 	args                      []string
-	paneID, home, url, worker string
+	paneID, desk, url, worker string
 	of                        string // what the message says it reviewed
 }
 
@@ -132,7 +132,7 @@ type critReview struct {
 type critUndelivered struct {
 	ID     string `json:"id"`
 	PaneID string `json:"paneId"`
-	Home   string `json:"home"`
+	Desk   string `json:"desk"`
 	URL    string `json:"url"`
 	Text   string `json:"text"`
 }
@@ -182,15 +182,15 @@ type CritReviewView struct {
 	// an agent's review: its pane; a PR's: its url (the other null)
 	PaneID *string `json:"paneId"`
 	URL    *string `json:"url"`
-	// its Home: the to-do list's for a PR, the Home of the agent's account for an agent, else the first one (where the app
+	// its Desk: the to-do list's for a PR, the Desk of the agent's account for an agent, else the first one (where the app
 	// shows it when no one takes it)
-	Home string `json:"home"`
+	Desk string `json:"desk"`
 	// its Finish Review's message, when no one could take it; null while it runs
 	Undelivered *string `json:"undelivered"`
 }
 
-// homeNames is the configured Homes' names, in order.
-func homeNames(defs []OrchestratorDef) []string {
+// defNames is the configured Desks' names, in order.
+func defNames(defs []OrchestratorDef) []string {
 	var names []string
 	for _, d := range defs {
 		names = append(names, d.Name)
@@ -198,9 +198,9 @@ func homeNames(defs []OrchestratorDef) []string {
 	return names
 }
 
-// views is every review the State shows: those running (open), then those no one took. With the Homes configured (homes),
-// one of no Home of them (an agent no Home's account has, a Home since taken out) is the first one's, so it shows somewhere.
-func (c *critReviews) views(homes ...string) []CritReviewView {
+// views is every review the State shows: those running (open), then those no one took. With the Desks configured (desks),
+// one of no Desk of them (an agent no Desk's account has, a Desk since taken out) is the first one's, so it shows somewhere.
+func (c *critReviews) views(desks ...string) []CritReviewView {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	out := []CritReviewView{}
@@ -214,18 +214,18 @@ func (c *critReviews) views(homes ...string) []CritReviewView {
 		select {
 		case <-rv.ready:
 			if rv.err == nil {
-				out = append(out, CritReviewView{ID: rv.id, PaneID: opt(rv.paneID), URL: opt(rv.url), Home: rv.home})
+				out = append(out, CritReviewView{ID: rv.id, PaneID: opt(rv.paneID), URL: opt(rv.url), Desk: rv.desk})
 			}
 		default:
 		}
 	}
 	slices.SortFunc(out, func(a, b CritReviewView) int { return strings.Compare(a.ID, b.ID) })
 	for _, u := range c.undelivered {
-		out = append(out, CritReviewView{ID: u.ID, PaneID: opt(u.PaneID), URL: opt(u.URL), Home: u.Home, Undelivered: &u.Text})
+		out = append(out, CritReviewView{ID: u.ID, PaneID: opt(u.PaneID), URL: opt(u.URL), Desk: u.Desk, Undelivered: &u.Text})
 	}
 	for i := range out {
-		if len(homes) > 0 && !slices.Contains(homes, out[i].Home) {
-			out[i].Home = homes[0]
+		if len(desks) > 0 && !slices.Contains(desks, out[i].Desk) {
+			out[i].Desk = desks[0]
 		}
 	}
 	return out
@@ -326,7 +326,7 @@ func (c *critReviews) open(ctx context.Context, j critJob) (*critReview, error) 
 	key := j.dir + "\x00" + strings.Join(j.args, "\x00")
 	c.mu.Lock()
 	rv := c.byKey[key]
-	if rv != nil && (rv.paneID != j.paneID || rv.home != j.home || rv.url != j.url) {
+	if rv != nil && (rv.paneID != j.paneID || rv.desk != j.desk || rv.url != j.url) {
 		// one review per checkout (a second crit there would only join it): another agent's or item's is not this one's,
 		// whose comments would go to the other
 		c.mu.Unlock()
@@ -635,7 +635,7 @@ func (c *critReviews) handOver(rv *critReview, text string) {
 	}
 	logf("[crit] review %s: no one could take its comments; the app shows them", rv.id)
 	c.mu.Lock()
-	c.undelivered = append(c.undelivered, critUndelivered{ID: rv.id, PaneID: rv.paneID, Home: rv.home, URL: rv.url, Text: text})
+	c.undelivered = append(c.undelivered, critUndelivered{ID: rv.id, PaneID: rv.paneID, Desk: rv.desk, URL: rv.url, Text: text})
 	c.saveUndelivered()
 	c.mu.Unlock()
 }
@@ -661,7 +661,7 @@ func (c *critReviews) dismiss(id string) bool {
 
 // deliverReview gives a finished review's message to whom it was for: the agent it was started on (herdr's
 // agent.prompt, which refuses an agent at a dialog rather than press Enter into it); for a PR, the worker its to-do
-// item names, else its Home while it runs (as the user's message; not with a question open). False: no one took it.
+// item names, else its Desk while it runs (as the user's message; not with a question open). False: no one took it.
 func (s *server) deliverReview(rv *critReview, text string) bool {
 	// only to an agent of the review's account (the pane may run another's by now; a name may be another's worker)
 	prompt := func(target string) bool {
@@ -677,7 +677,7 @@ func (s *server) deliverReview(rv *critReview, text string) bool {
 	if rv.worker != "" && prompt(rv.worker) { // herdr's target: the agent's name
 		return true
 	}
-	if h := s.headless[rv.home]; h != nil {
+	if h := s.headless[rv.desk]; h != nil {
 		if _, running := h.view(); running {
 			return h.Send(text, nil, nil, "") == nil
 		}
@@ -710,7 +710,7 @@ func (c *critReviews) stopAll() (wait func()) {
 
 // ── routes ───────────────────────────────────────────────────────────────────
 
-// critRoute is POST /api/crit: {paneId} or {home, url}; answers {id, open}: open is the review's page with a one-time
+// critRoute is POST /api/crit: {paneId} or {desk, url}; answers {id, open}: open is the review's page with a one-time
 // code, for a tab of its own (critProxy trades it for the cookie).
 func (s *server) critRoute(w http.ResponseWriter, r *http.Request) {
 	if s.crits.bin == "" {
@@ -754,7 +754,7 @@ func (s *server) critRoute(w http.ResponseWriter, r *http.Request) {
 }
 
 // critOrphaned is whether the app has nothing left to stop rv from: its agent's pane has no agent now, or its PR is on its
-// Home's to-do list no more.
+// Desk's to-do list no more.
 func (s *server) critOrphaned(rv *critReview) bool {
 	select { // only one that has started (a start in flight is its own requester's to see through)
 	case <-rv.ready:
@@ -772,7 +772,7 @@ func (s *server) critOrphaned(rv *critReview) bool {
 		}
 		return p == nil || p.Agent == nil
 	}
-	return !slices.ContainsFunc(s.todos.Items(rv.home), func(it TodoItem) bool { return it.URL != nil && prURL(*it.URL) == rv.url })
+	return !slices.ContainsFunc(s.todos.Items(rv.desk), func(it TodoItem) bool { return it.URL != nil && prURL(*it.URL) == rv.url })
 }
 
 // critDeleteRoute is DELETE /api/crit/<id>: Stop on a review running (nothing is handed over), Dismiss on one no one took.
@@ -813,27 +813,27 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 			return j, http.StatusForbidden, "account_mismatch", "its directory belongs to another Claude account"
 		}
 		j.args, j.paneID, j.of = []string{"--no-open"}, id, "the changes in "+j.dir
-		for _, d := range s.cfg.Orchestrators { // the Home of its account: where the app shows it if no one takes it
+		for _, d := range s.cfg.Orchestrators { // the Desk of its account: where the app shows it if no one takes it
 			if s.headless[d.Name].account() == j.account {
-				j.home = d.Name
+				j.desk = d.Name
 				break
 			}
 		}
 		return j, 0, "", ""
 	}
-	home, _ := body["home"].(string)
+	desk, _ := body["desk"].(string)
 	link, _ := body["url"].(string)
-	h := s.headless[home]
+	h := s.headless[desk]
 	if h == nil {
-		return j, http.StatusNotFound, "not_found", "no Home named " + home
+		return j, http.StatusNotFound, "not_found", "no Desk named " + desk
 	}
 	pr := prURL(link)
 	if pr == "" {
-		return j, http.StatusBadRequest, "invalid_params", "paneId, or home and a github.com PR url"
+		return j, http.StatusBadRequest, "invalid_params", "paneId, or desk and a github.com PR url"
 	}
 	parts := strings.Split(strings.TrimPrefix(pr, "https://github.com/"), "/") // owner, repo, pull, n
-	j.account, j.home, j.url, j.of = h.account(), home, pr, pr
-	for _, it := range s.todos.Items(home) { // its worker: the one its to-do item names
+	j.account, j.desk, j.url, j.of = h.account(), desk, pr, pr
+	for _, it := range s.todos.Items(desk) { // its worker: the one its to-do item names
 		if it.URL != nil && prURL(*it.URL) == pr && it.Agent != nil {
 			j.worker = *it.Agent
 		}

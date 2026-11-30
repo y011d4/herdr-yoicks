@@ -21,7 +21,7 @@ import { ansiToHtml } from './ansi.ts';
 import { apiGet, loadToken, setToken } from './api.ts';
 import { draftKey, setDraft, setQuote, setRepo } from './drafts.ts';
 import { parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
-import { setAppState, STORAGE_HOME, store } from './store.ts';
+import { setAppState, STORAGE_DESK, store } from './store.ts';
 import { createTerminal } from './terminal.ts';
 import { theme, WIDE_QUERY } from './theme.ts';
 import { conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, type TimelineItem } from './transcript.ts';
@@ -29,8 +29,8 @@ import type { AppState, OrchestratorView, ReadResponse, TranscriptResponse } fro
 import { AgentDrawer } from './ui/AgentDrawer.tsx';
 import { createChatLog } from './ui/ChatLog.tsx';
 import { AgentRow, agentCards } from './ui/Dashboard.tsx';
-import { HomePanel } from './ui/HomePanel.tsx';
-import { HomeStatus, homeTopbar, InputBar, NoHomes, setSuggestions, StoppedHome, stoppedHomeTopbar } from './ui/Pane.tsx';
+import { DeskPanel } from './ui/DeskPanel.tsx';
+import { DeskStatus, deskTopbar, InputBar, NoDesks, setSuggestions, StoppedDesk, stoppedDeskTopbar } from './ui/Pane.tsx';
 import { HeadlessQuestions, PromptPanel } from './ui/PromptPanel.tsx';
 import { openRules, RulesSheet } from './ui/Rules.tsx';
 import { openSchedules, SchedulesSheet } from './ui/Schedules.tsx';
@@ -50,7 +50,7 @@ interface Shot {
   /** the sizes it is shot at, a phone alone by default: a PC too where it differs there (a branch on useWide or
    *  usePanel, a lg: class past the gutter) */
   sizes?: Size[];
-  /** its box's width on a PC, where it sits there (CSS px): by default a Home's column beside the rail and its panel */
+  /** its box's width on a PC, where it sits there (CSS px): by default a Desk's column beside the rail and its panel */
   pc?: number;
   /** a height for the box (a column then), for what fills one (flex: 1): by default as tall as what it draws */
   height?: number;
@@ -67,33 +67,33 @@ interface Shot {
   clip?: () => Element | null | undefined;
 }
 
-const PC_COLUMN = 712; // a Home's chat column on a 1280px PC: the rail's 248px and the panel's 320px beside it
+const PC_COLUMN = 712; // a Desk's chat column on a 1280px PC: the rail's 248px and the panel's 320px beside it
 
 // ── the fixture's data, as the app reads it ──
 
 const transcript = async (paneId: string): Promise<TimelineItem[]> =>
   (await apiGet<TranscriptResponse>(`/api/panes/${encodeURIComponent(paneId)}/transcript`)).items ?? [];
-const home = (name: string): OrchestratorView => store.appState!.orchestrators.find((o) => o.name === name)!;
+const desk = (name: string): OrchestratorView => store.appState!.orchestrators.find((o) => o.name === name)!;
 const card = (paneId: string) => agentCards(store.appState).find((c) => c.pane.paneId === paneId)!;
 /** `s` with orchestrator `name` changed by `f` */
-const withHome = (s: AppState, name: string, f: (o: OrchestratorView) => OrchestratorView): AppState =>
+const withDesk = (s: AppState, name: string, f: (o: OrchestratorView) => OrchestratorView): AppState =>
   ({ ...s, orchestrators: s.orchestrators.map((o) => (o.name === name ? f(o) : o)) });
-/** the work Home's question put off (its Answer later): nothing open */
+/** the work Desk's question put off (its Answer later): nothing open */
 /** a review in crit running on p2 and on personal's PR to-do item, and one of personal's finished that no one could take */
 const reviewing = (s: AppState): AppState => ({ ...s, critReviews: [
-  { id: '0a1b2c3d4e5f6071', paneId: 'p2', url: null, home: 'personal', undelivered: null },
-  { id: '1b2c3d4e5f607182', paneId: null, url: 'https://github.com/o/herdr-yoicks/pull/119', home: 'personal', undelivered: null },
-  { id: '2c3d4e5f60718293', paneId: 'p9', url: null, home: 'personal',
+  { id: '0a1b2c3d4e5f6071', paneId: 'p2', url: null, desk: 'personal', undelivered: null },
+  { id: '1b2c3d4e5f607182', paneId: null, url: 'https://github.com/o/herdr-yoicks/pull/119', desk: 'personal', undelivered: null },
+  { id: '2c3d4e5f60718293', paneId: 'p9', url: null, desk: 'personal',
     undelivered: 'My review of the changes in /home/u/src/app-wt-fix in crit (yoicks sent it at Finish Review): 2 comments.\n- (overall): Looks good once the test covers the empty case.\n- src/parse.ts:42-45: This returns early before the cache is set.' }] });
-const putOff = (s: AppState): AppState => withHome(s, 'work', (o) => ({ ...o, headless: { ...o.headless, status: 'idle', pending: null, deferred: [o.headless.pending!] } }));
+const putOff = (s: AppState): AppState => withDesk(s, 'work', (o) => ({ ...o, headless: { ...o.headless, status: 'idle', pending: null, deferred: [o.headless.pending!] } }));
 /** the most a question's steps get: AskUserQuestion's four questions, each header at its twelve characters, full-width */
 const LONG = ['マージする順番を決めたい', 'マージの前に通すチェック', 'デプロイを行うタイミング', 'リリースノートに書く内容'];
 const choice = (question: string, header: string, a: string, b: string, multiSelect = false) =>
   ({ question, header, multiSelect, options: [{ label: a, description: '' }, { label: b, description: '' }] });
-const long = (s: AppState): AppState => withHome(s, 'work', (o) => ({ ...o, headless: { ...o.headless, pending: { id: 'q2', questions: [
+const long = (s: AppState): AppState => withDesk(s, 'work', (o) => ({ ...o, headless: { ...o.headless, pending: { id: 'q2', questions: [
   choice('どの PR を先にマージしますか?', LONG[0], '#112', 'PR3'), choice('マージの前に何を通しますか?', LONG[1], 'CI', 'スクリーンショット', true),
   choice('いつデプロイしますか?', LONG[2], 'すぐに', 'あとで'), choice('リリースノートに何を書きますか?', LONG[3], '変更点のみ', '背景も')] } } }));
-/** a first open of the app: nothing configured, so the bridge's one Home, `default`, which has never run; no agents yet */
+/** a first open of the app: nothing configured, so the bridge's one Desk, `default`, which has never run; no agents yet */
 const firstRun = (s: AppState): AppState => ({ ...s, workspaces: [], purposes: {}, models: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [], schedules: [],
   headless: { ...s.orchestrators.find((o) => o.name === 'side')!.headless, completionSeq: 0 } }] });
 
@@ -116,26 +116,26 @@ async function tap(sel: string, then: string): Promise<void> {
 }
 const blur = (): void => (document.activeElement as HTMLElement | null)?.blur();
 const noop = (): void => {};
-const homeActions = { clear: noop, stop: noop, reload: noop };
-/** a Home's question panel shows the question with this header */
+const deskActions = { clear: noop, stop: noop, reload: noop };
+/** a Desk's question panel shows the question with this header */
 const asks = (header: string): boolean => !!$('#headless-prompt .chat-prompt-head')?.textContent?.includes(header);
 
 // ── what a shot draws its component in ──
 
-/** a chat log's items, as pane-view.ts has its engine draw them (`home`: a Home's, with its Reply and times) */
-function Chat({ items, home: isHome = false }: { items: TimelineItem[]; home?: boolean }) {
+/** a chat log's items, as pane-view.ts has its engine draw them (`desk`: a Desk's, with its Reply and times) */
+function Chat({ items, desk: isDesk = false }: { items: TimelineItem[]; desk?: boolean }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const log = createChatLog(el.current!, { home: isHome, reply: isHome ? noop : undefined });
+    const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined });
     log.reset(items);
     return () => log.destroy();
   }, []);
   return <div ref={el} className="chat-log" data-chat="" />;
 }
 const chat = async (paneId: string, pick: (items: TimelineItem[]) => TimelineItem[]): Promise<ReactNode> => <Chat items={pick(await transcript(paneId))} />;
-/** a Home's chat: its dialogue (conversationItems), as the Home shows it */
-const homeChat = async (paneId: string, pick: (items: TimelineItem[]) => TimelineItem[] = (x) => x): Promise<ReactNode> =>
-  <Chat home items={pick(conversationItems(await transcript(paneId)))} />;
+/** a Desk's chat: its dialogue (conversationItems), as the Desk shows it */
+const deskChat = async (paneId: string, pick: (items: TimelineItem[]) => TimelineItem[] = (x) => x): Promise<ReactNode> =>
+  <Chat desk items={pick(conversationItems(await transcript(paneId)))} />;
 const kind = (k: TimelineItem['kind'], f: (it: TimelineItem) => boolean = () => true) => (items: TimelineItem[]) => items.filter((it) => it.kind === k && f(it)).slice(0, 1);
 
 /** a topbar's content (a screen's Topbar) in the shell's bar, as App.tsx draws it; a phone's has the connection's dot */
@@ -159,10 +159,10 @@ function Terminal({ paneId }: { paneId: string }) {
   return <div ref={el} className="terminal-output" />;
 }
 
-/** Settings, as the app draws it (in its sheet, `sheet`), on the Home on screen: the one last opened (`onHome`), else the first running */
+/** Settings, as the app draws it (in its sheet, `sheet`), on the Desk on screen: the one last opened (`onDesk`), else the first running */
 const settings = (): ReactNode => <Settings onSignedOut={noop} />;
 const settingsSheet = (): ReactNode => <SettingsSheet open><Settings onSignedOut={noop} /></SettingsSheet>;
-const onHome = (name: string) => (): void => localStorage.setItem(STORAGE_HOME, name);
+const onDesk = (name: string) => (): void => localStorage.setItem(STORAGE_DESK, name);
 /** Settings' General part */
 const general = (): Promise<void> => tap('[data-part=general]', '#config-note');
 
@@ -182,26 +182,26 @@ const shots: Shot[] = [
   { name: 'chat-todos', draw: () => chat('p5', kind('tool_use', (it) => it.kind === 'tool_use' && it.name === 'TodoWrite')) },
   { name: 'chat-ask', draw: () => chat('p5', kind('tool_use', (it) => it.kind === 'tool_use' && it.name === 'AskUserQuestion')) },
   { name: 'chat-sidechain', draw: () => chat('p5', kind('assistant', (it) => it.sidechain)) },
-  // a Home's chat: a conversation (its bubbles and times, [yoicks] notices with a worker's name, a message of two posts)
-  { name: 'chat-home', draw: () => homeChat('hl:work') },
+  // a Desk's chat: a conversation (its bubbles and times, [yoicks] notices with a worker's name, a message of two posts)
+  { name: 'chat-home', draw: () => deskChat('hl:work') },
   // a message ■ cut short ("interrupted" after its time), what it had said in reply by then ("cut off")
-  { name: 'chat-interrupt', draw: () => homeChat('hl:personal', (items) => { const i = items.findIndex(isInterrupt); return items.slice(i - 2, i + 1); }) },
+  { name: 'chat-interrupt', draw: () => deskChat('hl:personal', (items) => { const i = items.findIndex(isInterrupt); return items.slice(i - 2, i + 1); }) },
   // a reply, what it quotes on top, and its own ↩ (focused, as a keyboard does: on a PC it shows in its bubble's corner)
-  { name: 'chat-reply', sizes: ['phone', 'pc'], draw: () => homeChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!parseQuote(it.text))),
+  { name: 'chat-reply', sizes: ['phone', 'pc'], draw: () => deskChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!parseQuote(it.text))),
     act: async () => { (await shown('[data-chat] .chat-quote-ref')).closest('.chat-item')?.querySelector<HTMLElement>('.chat-reply')?.focus(); } },
   // a message naming the repository it is about (the composer's picker): a dim line over its words
-  { name: 'chat-repo', draw: () => <Chat home items={[{ kind: 'user', text: `${repoLine('/home/u/src/site')}\n\nAdd a page for the schedules.`, sidechain: false, ts: null }]} /> },
-  { name: 'chat-images', draw: () => homeChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!it.images?.length)),
+  { name: 'chat-repo', draw: () => <Chat desk items={[{ kind: 'user', text: `${repoLine('/home/u/src/site')}\n\nAdd a page for the schedules.`, sidechain: false, ts: null }]} /> },
+  { name: 'chat-images', draw: () => deskChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!it.images?.length)),
     act: () => until(() => [...document.images].every((i) => i.complete), 'the images') },
 
-  // a Home's question (work's: three of them), above its composer
-  { name: 'question', sizes: ['phone', 'pc'], draw: () => <HeadlessQuestions name="work" pending={home('work').headless.pending} deferred={[]} keep={noop} />,
+  // a Desk's question (work's: three of them), above its composer
+  { name: 'question', sizes: ['phone', 'pc'], draw: () => <HeadlessQuestions name="work" pending={desk('work').headless.pending} deferred={[]} keep={noop} />,
     act: () => shown('.ask-opt') },
   // its second, the first answered (its first option tapped)
-  { name: 'question-step', draw: () => <HeadlessQuestions name="work" pending={home('work').headless.pending} deferred={[]} keep={noop} />,
+  { name: 'question-step', draw: () => <HeadlessQuestions name="work" pending={desk('work').headless.pending} deferred={[]} keep={noop} />,
     act: async () => { (await shown('#headless-prompt .ask-opt')).click(); await until(() => asks('Checks'), 'its second question'); } },
   // and back on the first, its answer as it was given
-  { name: 'question-back', draw: () => <HeadlessQuestions name="work" pending={home('work').headless.pending} deferred={[]} keep={noop} />,
+  { name: 'question-back', draw: () => <HeadlessQuestions name="work" pending={desk('work').headless.pending} deferred={[]} keep={noop} />,
     act: async () => {
       (await shown('#headless-prompt .ask-opt')).click();
       await until(() => asks('Checks'), 'its second question');
@@ -209,19 +209,19 @@ const shots: Shot[] = [
       await until(() => asks('Order') && $('#headless-prompt .ask-opt[aria-pressed=true]'), 'its first question, answered');
     } },
   // its Chat about this open: the field of its own under it
-  { name: 'question-chat', draw: () => <HeadlessQuestions name="work" pending={home('work').headless.pending} deferred={[]} keep={noop} />,
+  { name: 'question-chat', draw: () => <HeadlessQuestions name="work" pending={desk('work').headless.pending} deferred={[]} keep={noop} />,
     act: async () => { await tap('#headless-prompt-chat', '#headless-prompt-chat-text'); blur(); } },
   // the most its steps get, on the second question, also at 320px: every step in the row, the header on show in full
   { name: 'question-long', sizes: ['phone', 'narrow-phone'], state: long,
-    draw: () => <HeadlessQuestions name="work" pending={home('work').headless.pending} deferred={[]} keep={noop} />,
+    draw: () => <HeadlessQuestions name="work" pending={desk('work').headless.pending} deferred={[]} keep={noop} />,
     act: async () => { (await shown('#headless-prompt .ask-opt')).click(); await until(() => asks(LONG[1]), 'its second question'); } },
-  { name: 'question-minimized', draw: () => <HeadlessQuestions name="work" pending={home('work').headless.pending} deferred={[]} keep={noop} />,
+  { name: 'question-minimized', draw: () => <HeadlessQuestions name="work" pending={desk('work').headless.pending} deferred={[]} keep={noop} />,
     act: () => tap('#headless-prompt-minimize', '#headless-prompt[data-minimized]') },
   // put off (Answer later): a line above the composer
-  { name: 'question-later', draw: () => <HeadlessQuestions name="work" pending={null} deferred={[home('work').headless.pending!]} keep={noop} />,
+  { name: 'question-later', draw: () => <HeadlessQuestions name="work" pending={null} deferred={[desk('work').headless.pending!]} keep={noop} />,
     act: () => shown('[data-deferred][data-minimized]') },
   // …and tapped: the same panel, its answers going as a message, Dismiss in place of Chat about this and Answer later
-  { name: 'question-later-open', draw: () => <HeadlessQuestions name="work" pending={null} deferred={[home('work').headless.pending!]} keep={noop} />,
+  { name: 'question-later-open', draw: () => <HeadlessQuestions name="work" pending={null} deferred={[desk('work').headless.pending!]} keep={noop} />,
     act: () => tap('[data-deferred] [data-action=question-expand]', '[data-deferred] .ask-opt') },
   // a pane's answer panel: the menu read off its screen (p1's), the screen under it
   { name: 'pane-prompt', draw: async () => {
@@ -231,92 +231,92 @@ const shots: Shot[] = [
       view={{ answered: noop, reread: async () => {}, setMode: noop }} />;
   }, act: () => shown('#chat-prompt .ask-opt') },
 
-  // the composer: a Home's, empty; with a draft; a quote (a Reply) over it; locked by an open question; a pane's, with its keys
-  { name: 'composer', draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
+  // the composer: a Desk's, empty; with a draft; a quote (a Reply) over it; locked by an open question; a pane's, with its keys
+  { name: 'composer', draw: () => <InputBar paneId="hl:personal" desk name="personal" locked={false} /> },
   { name: 'composer-draft', before: () => setDraft(draftKey('', 'personal'), 'Merge #109 first,\nthen #108 once its CI is green.'),
-    draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
+    draw: () => <InputBar paneId="hl:personal" desk name="personal" locked={false} /> },
   { name: 'composer-quote', before: () => setQuote(draftKey('', 'personal'), quoteLine('you', 'Started **flaky-test**. Two PRs are open: #108 and #109.')),
-    draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
-  // the repository its next message is about, picked (over a quote); its picker open: Any, the Home's own list, where its agents are
+    draw: () => <InputBar paneId="hl:personal" desk name="personal" locked={false} /> },
+  // the repository its next message is about, picked (over a quote); its picker open: Any, the Desk's own list, where its agents are
   { name: 'composer-repo', before: () => { setQuote(draftKey('', 'personal'), quoteLine('you', 'Started **flaky-test**. Two PRs are open: #108 and #109.')); setRepo(draftKey('', 'personal'), '/home/u/src/site'); },
-    draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
-  { name: 'composer-repo-picker', sizes: ['phone', 'pc'], draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} />,
+    draw: () => <InputBar paneId="hl:personal" desk name="personal" locked={false} /> },
+  { name: 'composer-repo-picker', sizes: ['phone', 'pc'], draw: () => <InputBar paneId="hl:personal" desk name="personal" locked={false} />,
     act: () => tap('#btn-repo', '[data-repo-picker] [data-repo="/home/u/src/site"]') },
-  // what the Home's latest reply suggests sending next, over the composer (a tap sends one, its pencil edits it first)
+  // what the Desk's latest reply suggests sending next, over the composer (a tap sends one, its pencil edits it first)
   { name: 'composer-suggestions', before: () => setSuggestions('hl:personal', ['マージした', 'お願い', 'Wait for CI first']),
-    draw: () => <InputBar paneId="hl:personal" home name="personal" locked={false} /> },
-  { name: 'composer-locked', draw: () => <InputBar paneId="hl:work" home name="work" locked /> },
-  { name: 'composer-pane', draw: () => <InputBar paneId="p3" home={false} name="" locked={false} /> },
+    draw: () => <InputBar paneId="hl:personal" desk name="personal" locked={false} /> },
+  { name: 'composer-locked', draw: () => <InputBar paneId="hl:work" desk name="work" locked /> },
+  { name: 'composer-pane', draw: () => <InputBar paneId="p3" desk={false} name="" locked={false} /> },
 
-  // a Home's status bar: a running one's (Needs you, its agents' counts, its usage, model and ⋮), one with warnings (a
+  // a Desk's status bar: a running one's (Needs you, its agents' counts, its usage, model and ⋮), one with warnings (a
   // PC's has those alone: its panel has the rest), a stopped one's
-  { name: 'home-status', draw: () => <HomeStatus name="personal" state={store.appState} actions={homeActions} /> },
-  { name: 'home-status-headless', sizes: ['phone', 'pc'], draw: () => <HomeStatus name="work" state={store.appState} actions={homeActions} /> },
-  { name: 'home-status-stopped', draw: () => <HomeStatus name="side" state={store.appState} /> },
-  // a Home's topbar: on a phone the switcher between the Homes (and +), on a PC its header (name, status, usage, model, ⋮)
+  { name: 'home-status', draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} /> },
+  { name: 'home-status-headless', sizes: ['phone', 'pc'], draw: () => <DeskStatus name="work" state={store.appState} actions={deskActions} /> },
+  { name: 'home-status-stopped', draw: () => <DeskStatus name="side" state={store.appState} /> },
+  // a Desk's topbar: on a phone the switcher between the Desks (and +), on a PC its header (name, status, usage, model, ⋮)
   // as wide as the screen beside the rail
-  { name: 'home-switcher', draw: () => bar(homeTopbar('hl:personal', 'personal', homeActions)) },
-  { name: 'home-switcher-stopped', draw: () => bar(stoppedHomeTopbar('side')) }, // scrolled to it, the start faded
-  { name: 'home-header', sizes: ['pc'], pc: 1032, draw: () => bar(homeTopbar('hl:work', 'work', homeActions)) },
+  { name: 'home-switcher', draw: () => bar(deskTopbar('hl:personal', 'personal', deskActions)) },
+  { name: 'home-switcher-stopped', draw: () => bar(stoppedDeskTopbar('side')) }, // scrolled to it, the start faded
+  { name: 'home-header', sizes: ['pc'], pc: 1032, draw: () => bar(deskTopbar('hl:work', 'work', deskActions)) },
 
-  // what a Home's bar opens: Needs you, its agents, its usage, its ⋮
-  { name: 'needs-popover', draw: () => <HomeStatus name="personal" state={store.appState} actions={homeActions} />,
-    act: () => tap('[data-action=needs]', '[data-needs-list] .home-todo') },
-  { name: 'agents-popover', draw: () => <HomeStatus name="personal" state={store.appState} actions={homeActions} />,
+  // what a Desk's bar opens: Needs you, its agents, its usage, its ⋮
+  { name: 'needs-popover', draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} />,
+    act: () => tap('[data-action=needs]', '[data-needs-list] .desk-todo') },
+  { name: 'agents-popover', draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} />,
     act: () => tap('[data-action=agents]', '[data-agents-list] .agent-row') },
-  { name: 'usage-popover', draw: () => <HomeStatus name="work" state={store.appState} actions={homeActions} />,
+  { name: 'usage-popover', draw: () => <DeskStatus name="work" state={store.appState} actions={deskActions} />,
     act: () => tap('[data-action=usage]', '[data-usage-resets] [data-limit]') },
-  { name: 'home-menu', draw: () => <HomeStatus name="personal" state={store.appState} actions={homeActions} />,
-    act: () => tap('#btn-home-menu', '#hm-compact') }, // its conversation: Compact, Reload rules (its child hasn't read them), Clear, Stop
+  { name: 'home-menu', draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} />,
+    act: () => tap('#btn-desk-menu', '#hm-compact') }, // its conversation: Compact, Reload rules (its child hasn't read them), Clear, Stop
   // an agent row's menu: on a phone Open, Ask, Stop; on a PC Open in herdr and Show here first
   { name: 'agent-menu', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
   // a review in crit running: the agent's row says so, its menu has Open review and Stop review (the to-do item's too)
   { name: 'agent-menu-review', pc: 320, pad: 6, state: reviewing, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
-  { name: 'todo-menu-review', pad: 16, state: reviewing, draw: () => <Todos o={home('personal')} now={Date.now()} ask={noop} />,
-    act: () => tap('.home-todo', '[data-todo-menu]') },
-  // a finished review no one could take (its agent gone): on its Home, to copy, show or dismiss
-  { name: 'review-undelivered', state: reviewing, draw: () => <HomeStatus name="personal" state={store.appState} actions={homeActions} />,
-    act: () => tap('[data-kind=review] [data-action=review-show]', '[data-review-text]'), clip: () => $('#home-warnings') },
+  { name: 'todo-menu-review', pad: 16, state: reviewing, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+    act: () => tap('.desk-todo', '[data-todo-menu]') },
+  // a finished review no one could take (its agent gone): on its Desk, to copy, show or dismiss
+  { name: 'review-undelivered', state: reviewing, draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} />,
+    act: () => tap('[data-kind=review] [data-action=review-show]', '[data-review-text]'), clip: () => $('#desk-warnings') },
   // a to-do item's menu, and its Snooze… panel under it (at 320px too: a label and its day on two lines)
-  { name: 'todo-menu', pad: 16, draw: () => <Todos o={home('personal')} now={Date.now()} ask={noop} />,
-    act: () => tap('.home-todo', '[data-todo-menu]') },
-  { name: 'todo-snooze', sizes: ['phone', 'narrow-phone'], pad: 16, draw: () => <Todos o={home('personal')} now={Date.now()} ask={noop} />,
-    act: async () => { await tap('.home-todo', '[data-todo-menu]'); await tap('[data-todo-menu] [data-action=todo-snooze]', '[data-snooze]'); } },
+  { name: 'todo-menu', pad: 16, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+    act: () => tap('.desk-todo', '[data-todo-menu]') },
+  { name: 'todo-snooze', sizes: ['phone', 'narrow-phone'], pad: 16, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+    act: async () => { await tap('.desk-todo', '[data-todo-menu]'); await tap('[data-todo-menu] [data-action=todo-snooze]', '[data-snooze]'); } },
 
-  // a PC's: a Home's panel (what waits there, its agents), one with a question put off, and the rail of Homes
-  { name: 'home-panel', sizes: ['pc'], pc: 320, draw: () => <HomePanel name="personal" /> },
-  { name: 'home-panel-later', sizes: ['pc'], pc: 320, state: putOff, draw: () => <HomePanel name="work" /> },
-  { name: 'rail', sizes: ['pc'], pc: 248, before: () => history.replaceState(null, '', '#/home/personal'), // the Home on show marked
+  // a PC's: a Desk's panel (what waits there, its agents), one with a question put off, and the rail of Desks
+  { name: 'home-panel', sizes: ['pc'], pc: 320, draw: () => <DeskPanel name="personal" /> },
+  { name: 'home-panel-later', sizes: ['pc'], pc: 320, state: putOff, draw: () => <DeskPanel name="work" /> },
+  { name: 'rail', sizes: ['pc'], pc: 248, before: () => history.replaceState(null, '', '#/desk/personal'), // the Desk on show marked
     draw: () => <Sidebar dot={<div className="conn-dot connected" />} /> },
 
-  // a stopped Home (its Start), one that has never run (what a Home is), and the screen with no Home at all
-  { name: 'home-stopped', height: 420, draw: () => <StoppedHome name="side" /> },
-  { name: 'home-first', height: 420, state: firstRun, draw: () => <StoppedHome name="default" /> },
-  { name: 'no-homes', height: 420, state: (s) => ({ ...firstRun(s), orchestrators: [] }), draw: () => <NoHomes /> },
+  // a stopped Desk (its Start), one that has never run (what a Desk is), and the screen with no Desk at all
+  { name: 'home-stopped', height: 420, draw: () => <StoppedDesk name="side" /> },
+  { name: 'home-first', height: 420, state: firstRun, draw: () => <StoppedDesk name="default" /> },
+  { name: 'no-homes', height: 420, state: (s) => ({ ...firstRun(s), orchestrators: [] }), draw: () => <NoDesks /> },
 
-  // a Home's Rules sheet (its local.md in the editor), its preview, the bundled rules
+  // a Desk's Rules sheet (its local.md in the editor), its preview, the bundled rules
   { name: 'rules', sizes: ['phone', 'pc'], before: () => openRules('personal'), draw: () => <RulesSheet />,
     act: () => until(() => $<HTMLTextAreaElement>('#rules-input')?.value, 'local.md'), clip: () => $('.rules-sheet') },
   { name: 'rules-preview', before: () => openRules('personal'), draw: () => <RulesSheet />, clip: () => $('.rules-sheet'),
     act: async () => { await until(() => $<HTMLTextAreaElement>('#rules-input')?.value, 'local.md'); await tap('#rules-view input[value=preview]', '#rules-preview'); } },
   { name: 'rules-builtin', before: () => openRules('personal'), draw: () => <RulesSheet />, clip: () => $('.rules-sheet'),
     act: async () => { await until(() => $<HTMLTextAreaElement>('#rules-input')?.value, 'local.md'); await tap('#rules-files-tab-builtin', '#rules-builtin'); } },
-  // Settings' Homes, in its sheet: on the Home on screen (side: another env variable, an account directory that isn't
+  // Settings' Desks, in its sheet: on the Desk on screen (side: another env variable, an account directory that isn't
   // there), a phone's chips or a PC's list beside it; personal's rules (not read yet) and schedules (one failing); one
-  // variable's Replace; the form for one more Home
-  { name: 'home-settings', sizes: ['phone', 'pc'], before: onHome('side'), draw: settingsSheet,
-    act: () => shown('.settings-sheet [data-home-editor]'), clip: () => $('.settings-sheet') },
+  // variable's Replace; the form for one more Desk
+  { name: 'home-settings', sizes: ['phone', 'pc'], before: onDesk('side'), draw: settingsSheet,
+    act: () => shown('.settings-sheet [data-desk-editor]'), clip: () => $('.settings-sheet') },
   { name: 'settings-home', draw: settings, act: () => shown('[data-action=rules]'), clip: () => $('[data-action=rules]')?.closest('.settings-section') },
   // a value typed: hidden, as a password (made up: the shots are public)
-  { name: 'home-env', before: onHome('side'), draw: settings, clip: () => $('[data-env]'),
+  { name: 'home-env', before: onDesk('side'), draw: settings, clip: () => $('[data-env]'),
     act: async () => {
       await tap('[data-env-var] [data-action=env-replace]', '[data-env-editor]');
       $<HTMLInputElement>('[data-field=env-value]')!.value = 'made-up-value';
     } },
-  { name: 'home-add', draw: settings, act: () => tap('[data-settings-home="+"]', '[data-home-editor=""]') },
-  // a Home's Schedules sheet (personal: one that ran, one whose check fails, one turned off), a schedule's editor (the
+  { name: 'home-add', draw: settings, act: () => tap('[data-settings-desk="+"]', '[data-desk-editor=""]') },
+  // a Desk's Schedules sheet (personal: one that ran, one whose check fails, one turned off), a schedule's editor (the
   // failing one: every, between, days, its check), a new one's (at a time) and one from the
   // PR merges template: Add from template…'s menu open, and the editor it fills
   { name: 'schedules', sizes: ['phone', 'pc'], before: () => openSchedules('personal'), draw: () => <SchedulesSheet />,

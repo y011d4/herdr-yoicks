@@ -8,7 +8,7 @@ use. The bridge doesn't care which one you use — it just serves the PWA and th
 on loopback.
 
 Prefer a transport that gives you **HTTPS with a valid certificate**: that makes the
-page a *secure context*, which is what enables the service worker, "Add to Home
+page a *secure context*, which is what enables the service worker, "Add to Desk
 screen", and Web Notifications. Plain HTTP still works for viewing, but those PWA
 features stay off.
 
@@ -65,7 +65,7 @@ pane builds exactly this link) and use Chrome's "Add to Home screen".
 ## Notifications {#notifications}
 
 The app updates live over WebSocket while it is open. To be told when an agent becomes blocked or done while the app
-is in the background (a tap jumps to the pane; a Home tells you too, as the table below lists):
+is in the background (a tap jumps to the pane; a Desk tells you too, as the table below lists):
 
 1. Open the app through a transport with HTTPS (above): notifications need a secure context. On the PC,
    `http://127.0.0.1` is one too.
@@ -77,7 +77,7 @@ of yours, restart the bridge, and subscribe the ntfy app to the same topic ([Con
 
 | Where | What | Decided by |
 |---|---|---|
-| The phone's OS notifications | an agent's or a Home's blocked or done, a Home's warnings and due to-dos, a failed Claude Code check, while the app is in the background | Settings → **General** → **Enable notifications**, on each device, and the browser's permission |
+| The phone's OS notifications | an agent's or a Desk's blocked or done, a Desk's warnings and due to-dos, a failed Claude Code check, while the app is in the background | Settings → **General** → **Enable notifications**, on each device, and the browser's permission |
 | [ntfy](https://ntfy.sh) | the same | `config.json`'s `notify_url` (unset: nothing is sent) |
-| The PC (herdr's notification) | a Home's blocked or done, its warnings and due to-dos, a failed Claude Code check | built in; none for agents in panes |
+| The PC (herdr's notification) | a Desk's blocked or done, its warnings and due to-dos, a failed Claude Code check | built in; none for agents in panes |
 | The app's toasts | the results of what you did | built in |

@@ -2,7 +2,7 @@ package bridge
 
 // The MCP server a headless orchestrator's child talks to (go-sdk, streamable HTTP): its
 // tools (the CLI's orchestrator commands, as functions, and the user's to-do list), the permission tool approve
-// (AskUserQuestion becomes the Home's question; anything else is denied unasked), and the
+// (AskUserQuestion becomes the Desk's question; anything else is denied unasked), and the
 // wake-ups: each worker it prompts is watched through herdr's waits (S0 row 15: agent.prompt's
 // wait is edge, agent.wait level), and a change to done, idle or blocked comes back to it as a
 // `[yoicks] <worker>: <from> → <to>` message.
@@ -222,7 +222,7 @@ func epochOf(ctx context.Context) int { epoch, _ := ctx.Value(epochKey{}).(int);
 func (r *headlessRunner) mcpServer() *mcp.Server {
 	s := mcp.NewServer(&mcp.Implementation{Name: "yoicks", Version: Version}, nil)
 	s.AddReceivingMiddleware(r.boundCalls)
-	mcp.AddTool(s, &mcp.Tool{Name: "approve", Description: "Permission prompt handler (yoicks: AskUserQuestion goes to the user's Home)."}, r.approve)
+	mcp.AddTool(s, &mcp.Tool{Name: "approve", Description: "Permission prompt handler (yoicks: AskUserQuestion goes to the user's Desk)."}, r.approve)
 	if !r.tools {
 		return s
 	}
@@ -366,7 +366,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			r.unwatch(func(w *hlWatch) bool { return w.Cwd == dir || strings.HasPrefix(w.Cwd, dir+"/") })
 			return textResult(removed, false), nil, nil
 		})
-	mcp.AddTool(s, &mcp.Tool{Name: "todo", Description: "The user's to-do list, shown on their Home: what only the user can do and nothing else shows them " +
+	mcp.AddTool(s, &mcp.Tool{Name: "todo", Description: "The user's to-do list, shown on their Desk: what only the user can do and nothing else shows them " +
 		"(merge a PR, a decision outside this chat, a step on the PC, a login, a cleanup later on). Add items, mark items done by id, " +
 		"or call it with nothing to read the list; it returns the list. A worker waiting for an approval and your own question, open or deferred, show on their own: never add those; " +
 		"a decision the user owes that no pending question shows (one you asked in plain text, say) goes on. " +
@@ -395,7 +395,7 @@ type hlPending struct {
 	reply     chan map[string]any // the permission decision (buffered: the asker may be gone)
 }
 
-// approve is the child's --permission-prompt-tool: AskUserQuestion waits for the Home's
+// approve is the child's --permission-prompt-tool: AskUserQuestion waits for the Desk's
 // answer, held open with progress notifications; anything else is denied unasked (N2).
 func (r *headlessRunner) approve(ctx context.Context, req *mcp.CallToolRequest, in approveIn) (*mcp.CallToolResult, any, error) {
 	if in.ToolName != "AskUserQuestion" {
@@ -568,7 +568,7 @@ func clarify(questions []AskQuestion, answers map[string]any) string {
 // orchestrator reads at that point of a long session. The web tells such a result by its first
 // words (transcript.ts).
 const deferredMessage = "This question is deferred: the user hasn't answered it yet (they put it off, or news for you waited behind it). " +
-	"It is neither an answer nor a refusal. yoicks keeps the question on their Home, and their answer will come later as a message starting with `> Question:`. " +
+	"It is neither an answer nor a refusal. yoicks keeps the question on their Desk, and their answer will come later as a message starting with `> Question:`. " +
 	"Until then don't ask it again, don't assume an answer and don't wait for it: go on with whatever doesn't depend on it, " +
 	"tell the user in one line what waits on their answer, and end your turn."
 
@@ -585,8 +585,8 @@ func (r *headlessRunner) undefer(questions []AskQuestion) {
 	}
 }
 
-// Defer puts the pending question id off (the Home's Answer later): its turn goes on without the
-// answer, and the question stays on the Home (deferred) to be answered when the user will. One
+// Defer puts the pending question id off (the Desk's Answer later): its turn goes on without the
+// answer, and the question stays on the Desk (deferred) to be answered when the user will. One
 // put off already (by a wake-up, as the user reached for it) is as asked. A stale id is a 409.
 func (r *headlessRunner) Defer(id string) error {
 	r.mu.Lock()
@@ -700,7 +700,7 @@ func (r *headlessRunner) Dismiss(id string) error {
 }
 
 // watchAsk: an AskUserQuestion in the stream must reach approve within askReachWait, else
-// the Home would never show it.
+// the Desk would never show it.
 func (r *headlessRunner) watchAsk(toolUseID string) {
 	r.mu.Lock()
 	if _, seen := r.asks[toolUseID]; !seen {
@@ -712,7 +712,7 @@ func (r *headlessRunner) watchAsk(toolUseID string) {
 		r.mu.Lock()
 		alert := func() {}
 		if !r.asks[toolUseID] && r.child != nil {
-			alert = r.warn("question_route", "a question (AskUserQuestion) never reached the Home: interrupt and ask again")
+			alert = r.warn("question_route", "a question (AskUserQuestion) never reached the Desk: interrupt and ask again")
 		}
 		delete(r.asks, toolUseID)
 		r.mu.Unlock()
@@ -1086,7 +1086,7 @@ func (r *headlessRunner) tell(w *hlWatch, line, status string, seq int64, end bo
 }
 
 // queueSchedule queues a schedule's wake-up (scheduler.go: a whole message, each line [yoicks] …)
-// while it is meant to run: a Home stopped, or in error, gets none, not even at its next start (the
+// while it is meant to run: a Desk stopped, or in error, gets none, not even at its next start (the
 // schedule runs again then). false when it isn't. Once written, onWoke gets it.
 func (r *headlessRunner) queueSchedule(block string) bool {
 	r.mu.Lock()
@@ -1120,7 +1120,7 @@ func (r *headlessRunner) dropWake(block string) {
 
 // tickedOff wakes it with an item the user ticked off its to-do list, so it can take up what
 // follows, or dismissed (not done and not needed: rules.md has it take no step from that, nor
-// add it again); several within wakeCoalesce come in one message. A Home the user stopped,
+// add it again); several within wakeCoalesce come in one message. A Desk the user stopped,
 // or its crashes did (error), isn't told, not even at its next start: the user did it themselves,
 // and the list it reads shows it gone. One between a crash and its restart (wanted, stopped for
 // 2–30 s) is told once it is back, as a worker's wake-ups are: nobody stopped it.
@@ -1174,7 +1174,7 @@ func (r *headlessRunner) retryWatch(ctx context.Context, w *hlWatch, err error) 
 //
 // Behind an open question (or one on its way) they wait here (written, Claude Code would hold them
 // unseen until its answer), looked at again each wakeCoalesce: answered, they go; open for deferAfter, it is put
-// off as the Home's Answer later does (deferLocked), so news never stands behind a question the
+// off as the Desk's Answer later does (deferLocked), so news never stands behind a question the
 // user isn't at. Not sooner: someone answering is spared a turn that went on without them.
 func (r *headlessRunner) scheduleWakes() {
 	if r.wakeTimer != nil || len(r.wakes) == 0 {

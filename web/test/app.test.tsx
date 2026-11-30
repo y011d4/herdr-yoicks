@@ -37,7 +37,7 @@ const reqs: Req[] = [];
 vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => new Promise((res) => {
   reqs.push({ method: init.method ?? 'GET', url, answered: false, answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
 }));
-// A phone's width until a test says otherwise: no PC sidebar; and no Home panel (from 1280px) until one says so.
+// A phone's width until a test says otherwise: no PC sidebar; and no Desk panel (from 1280px) until one says so.
 const setWide = fakeMedia(WIDE_QUERY, false);
 const setPanel = fakeMedia(PANEL_QUERY, false);
 /** Answers every open request `${method} ${url}` containing `match` (StrictMode starts a pane's view twice). */
@@ -55,11 +55,11 @@ const reads = (paneId: string): number => reqs.filter((q) => q.url.startsWith(`/
 const transcripts = (paneId: string): number => reqs.filter((q) => q.url === `/api/panes/${encodeURIComponent(paneId)}/transcript`).length;
 
 const go = async (hash: string): Promise<void> => { location.hash = hash; await settle(); };
-// A screen to open panes over: a stopped Home (the recorded State's work), with no view of its own
-const BASE = '#/home/work';
+// A screen to open panes over: a stopped Desk (the recorded State's work), with no view of its own
+const BASE = '#/desk/work';
 /** `hash` opened from no screen of the app (a link, a notification with the app closed): a hashchange from no hash.
  *  happy-dom's replaceState fires hashchange, as no browser does: the empty hash's own route (a replace by the default
- *  Home) is held back, and recorded by a spy on replace. */
+ *  Desk) is held back, and recorded by a spy on replace. */
 const openAfresh = async (hash: string): Promise<void> => {
   vi.spyOn(location, 'replace').mockImplementationOnce(() => {});
   history.replaceState(history.state, '', location.pathname);
@@ -67,16 +67,16 @@ const openAfresh = async (hash: string): Promise<void> => {
   history.replaceState(history.state, '', hash);
   await settle();
 };
-/** A Home on show (running or stopped). */
-const onHome = (): boolean => /^#\/home\/./.test(location.hash) && !!$('#screen #screen-pane.screen-home, #screen #screen-home-stopped');
+/** A Desk on show (running or stopped). */
+const onDesk = (): boolean => /^#\/desk\/./.test(location.hash) && !!$('#screen #screen-pane.screen-home, #screen #screen-desk-stopped');
 const click = async (el: Element | null): Promise<void> => {
   assert.ok(el, 'nothing to click');
   await act(async () => { (el as HTMLElement).click(); });
   await settle();
 };
 const $ = (sel: string): HTMLElement | null => document.querySelector<HTMLElement>(sel);
-/** A running Home's Clear, Stop or Reload rules: its status bar's ⋮, then the item. */
-const homeAction = async (item: 'clear' | 'stop' | 'reload'): Promise<void> => { await click($('#btn-home-menu')); await click($(`#hm-${item}`)); };
+/** A running Desk's Clear, Stop or Reload rules: its status bar's ⋮, then the item. */
+const deskAction = async (item: 'clear' | 'stop' | 'reload'): Promise<void> => { await click($('#btn-desk-menu')); await click($(`#hm-${item}`)); };
 /** "personal" runs (hl:personal); "work" doesn't, its account running p1, p3, p6 and p7 */
 const fresh = (): AppState => {
   const s = structuredClone(recorded);
@@ -104,7 +104,7 @@ afterEach(() => {
 });
 
 describe('App', () => {
-  it("draws over index.html's first paint; until the first State the screen is empty, then a fresh open lands on the Home used last", async () => {
+  it("draws over index.html's first paint; until the first State the screen is empty, then a fresh open lands on the Desk used last", async () => {
     const html = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../index.html'), 'utf8');
     document.body.innerHTML = html.slice(html.indexOf('<body>') + '<body>'.length, html.indexOf('<script'));
     localStorage.setItem('herdr_token', 't');
@@ -128,11 +128,11 @@ describe('App', () => {
     s.orchestrators[1].headless.status = 'idle';
     store.wsConnected = true;
     await answer('GET /api/state', s);
-    assert.deepEqual(replace.mock.calls.map((c) => c[0]), ['#/home/work']);
-    assert.equal(location.hash, '#/home/work');
-    assert.ok($('#screen #screen-pane.screen-home'), 'the Home');
+    assert.deepEqual(replace.mock.calls.map((c) => c[0]), ['#/desk/work']);
+    assert.equal(location.hash, '#/desk/work');
+    assert.ok($('#screen #screen-pane.screen-desk'), 'the Desk');
     assert.equal(store.view.activePaneId, 'hl:work');
-    assert.ok($('#topbar-right #btn-settings'), "the Home's topbar");
+    assert.ok($('#topbar-right #btn-settings'), "the Desk's topbar");
     assert.equal($('#conn-dot')!.className, 'conn-dot connected');
     assert.equal($('#conn-dot')!.title, 'Connected');
     replace.mockRestore();
@@ -151,24 +151,24 @@ describe('App', () => {
     vv.dispatchEvent(new Event('resize'));
   });
 
-  it("opens an orchestrator's pane as its Home, and a bare #/home as the Home used last", async () => {
+  it("opens an orchestrator's pane as its Desk, and a bare #/desk as the Desk used last", async () => {
     await go('#/pane/hl%3Apersonal');
-    assert.equal(location.hash, '#/home/personal');
+    assert.equal(location.hash, '#/desk/personal');
     assert.equal(store.view.activePaneId, 'hl:personal');
     assert.equal(localStorage.getItem('herdr_home'), 'personal');
-    await go('#/home/work');
-    await go('#/home'); // "personal" comes first; "work" was used last
-    assert.equal(location.hash, '#/home/work');
+    await go('#/desk/work');
+    await go('#/desk'); // "personal" comes first; "work" was used last
+    assert.equal(location.hash, '#/desk/work');
     assert.equal(store.view.activePaneId, 'hl:work');
   });
 
-  it("a Home's agents popover lists its account; a pane opens in a drawer over the Home, which stays as it is, and closes back to it when the pane goes", async () => {
+  it("a Desk's agents popover lists its account; a pane opens in a drawer over the Desk, which stays as it is, and closes back to it when the pane goes", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
     await go(BASE);
-    await click($('#home-status .home-counts'));
+    await click($('#desk-status .desk-counts'));
     const ids = [...document.querySelectorAll<HTMLElement>('[data-agents-list] .agent-row')].map((c) => c.dataset.paneId).sort();
     assert.deepEqual(ids, ['p1', 'p3', 'p6', 'p7'], 'its account\'s');
-    const home = $('#screen #screen-home-stopped');
+    const desk = $('#screen #screen-desk-stopped');
     const before = history.length;
     await click($('[data-agents-list] .agent-row[data-pane-id="p1"]')); // its menu
     await click($('[data-agent-more="p1"] [data-action="show"]')); // Open
@@ -180,7 +180,7 @@ describe('App', () => {
     // opened over it (a sidebar row, a notification): in the entry the one before left ahead
     await go('#/pane/p1');
     assert.ok($('#modal-root .agent-drawer #screen-pane'), 'the pane, in the drawer');
-    assert.ok($('#screen #screen-home-stopped') === home, 'the Home under it, the same element');
+    assert.ok($('#screen #screen-desk-stopped') === desk, 'the Desk under it, the same element');
     assert.match($('.agent-drawer-head')!.textContent!, /claude/);
     assert.ok(document.activeElement === $('.agent-drawer-head'), 'the focus starts on its header, not on ✕');
     assert.equal(store.view.activePaneId, 'p1');
@@ -192,7 +192,7 @@ describe('App', () => {
     assert.deepEqual(toastTitles(), ['Pane closed']);
     assert.equal(location.hash, BASE);
     assert.ok(!$('.agent-drawer #screen-pane'), 'the drawer closed');
-    assert.ok($('#screen #screen-home-stopped') === home, 'back on the same Home');
+    assert.ok($('#screen #screen-desk-stopped') === desk, 'back on the same Desk');
     assert.ok(!$('#screen')!.hasAttribute('inert') && !$('#topbar')!.hasAttribute('inert'));
     assert.equal(history.length, before + 1, 'the close went back: no entry left over');
   });
@@ -261,37 +261,37 @@ describe('App', () => {
     assert.equal(location.hash, BASE);
   });
 
-  it("opens a pane over a Home, whose view waits under it; closing goes back to the Home as it was, its view going on", async () => {
+  it("opens a pane over a Desk, whose view waits under it; closing goes back to the Desk as it was, its view going on", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
-    await go('#/home/personal');
+    await go('#/desk/personal');
     await answer('/api/panes/hl%3Apersonal/transcript', transcript[0]);
-    const home = $('#screen #screen-pane.screen-home');
+    const desk = $('#screen #screen-pane.screen-desk');
     const log = $('#screen #chat-log');
-    const homeLooks = transcripts('hl:personal');
+    const deskLooks = transcripts('hl:personal');
     const watched = watches.length;
     await go('#/pane/p1');
     assert.equal(watches[watched], 'p1:chat', 'a Claude pane: its chat from the first watch (no screen read for nothing)');
     await answer('/api/panes/p1/transcript', transcript[0]);
-    assert.ok($('#screen #screen-pane.screen-home') === home, 'the Home under it, as it was');
+    assert.ok($('#screen #screen-pane.screen-desk') === desk, 'the Desk under it, as it was');
     assert.ok($('.agent-drawer #screen-pane'));
-    assert.equal(store.view.homeMode, false);
+    assert.equal(store.view.deskMode, false);
     assert.equal(watches.at(-1), 'p1:chat', 'the watch follows the drawer (a Claude pane: on its chat)');
     const close = $('#btn-drawer-close')!;
     await act(async () => { close.click(); close.click(); }); // a double tap goes back once
     await settle();
-    assert.equal(location.hash, '#/home/personal');
+    assert.equal(location.hash, '#/desk/personal');
     assert.ok(!$('.agent-drawer #screen-pane'));
-    assert.ok($('#screen #screen-pane.screen-home') === home && $('#screen #chat-log') === log, 'the same Home, the same chat: nothing drawn afresh');
+    assert.ok($('#screen #screen-pane.screen-desk') === desk && $('#screen #chat-log') === log, 'the same Desk, the same chat: nothing drawn afresh');
     assert.ok(log!.querySelectorAll('.chat-item').length > 0, 'its chat as it was, not emptied');
-    assert.equal(transcripts('hl:personal'), homeLooks, 'no new view: nothing read again');
+    assert.equal(transcripts('hl:personal'), deskLooks, 'no new view: nothing read again');
     assert.equal(store.view.activePaneId, 'hl:personal');
     assert.equal(watches.at(-1), 'hl:personal:chat', 'its watch back');
   });
 
-  it('a Home whose orchestrator stopped under the drawer is drawn afresh on close, its old view gone', async () => {
+  it('a Desk whose orchestrator stopped under the drawer is drawn afresh on close, its old view gone', async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
     await go(BASE);
-    await go('#/home/personal');
+    await go('#/desk/personal');
     await answer('/api/panes/hl%3Apersonal/transcript', transcript[0]);
     await go('#/pane/p1');
     const s = fresh();
@@ -302,14 +302,14 @@ describe('App', () => {
     const close = $('#btn-drawer-close')!;
     await act(async () => close.click());
     await settle();
-    assert.equal(location.hash, '#/home/personal');
-    assert.ok($('#screen #screen-home-stopped'), 'the stopped Home, drawn afresh');
+    assert.equal(location.hash, '#/desk/personal');
+    assert.ok($('#screen #screen-desk-stopped'), 'the stopped Desk, drawn afresh');
     assert.ok(!$('#screen #chat-log'));
     assert.ok(!watches.at(-1)!.startsWith('hl:personal:'), 'no watch for the gone pane');
     assert.equal(transcripts('hl:personal'), looks, 'the old view reads nothing');
   });
 
-  it("agents opened one after another from a Home's agents popover, the sidebar, a [yoicks] notice and a notification: one drawer, its header the latest's; one Back closes it", async () => {
+  it("agents opened one after another from a Desk's agents popover, the sidebar, a [yoicks] notice and a notification: one drawer, its header the latest's; one Back closes it", async () => {
     // happy-dom's replace() adds an entry, as assign() does: a browser's, in place
     const replace = vi.spyOn(location, 'replace').mockImplementation((url: string | URL) => {
       const oldURL = location.href;
@@ -317,8 +317,8 @@ describe('App', () => {
       dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: location.href }));
     });
     await go(BASE);
-    await click($('#home-status .home-counts'));
-    await click($('[data-agents-list] .agent-row[data-pane-id="p1"]')); // the Home's agents popover: the row's menu
+    await click($('#desk-status .desk-counts'));
+    await click($('[data-agents-list] .agent-row[data-pane-id="p1"]')); // the Desk's agents popover: the row's menu
     await click($('[data-agent-more="p1"] [data-action="show"]')); // its Open
     await settle();
     const before = history.length;
@@ -343,7 +343,7 @@ describe('App', () => {
     replace.mockRestore();
   });
 
-  it('pane to pane replaces the entry (Back still closes the drawer); a pane opened afresh closes to the default Home in its place', async () => {
+  it('pane to pane replaces the entry (Back still closes the drawer); a pane opened afresh closes to the default Desk in its place', async () => {
     // happy-dom's replace() adds an entry, as assign() does: a browser's, in place
     const replace = vi.spyOn(location, 'replace').mockImplementation((url: string | URL) => {
       const oldURL = location.href;
@@ -370,14 +370,14 @@ describe('App', () => {
     assert.equal(location.hash, BASE);
     assert.ok(!$('.agent-drawer #screen-pane'));
 
-    await openAfresh('#/pane/p2'); // not from a list or a Home: an empty screen under it, no Home's view beside the drawer's
+    await openAfresh('#/pane/p2'); // not from a list or a Desk: an empty screen under it, no Desk's view beside the drawer's
     assert.ok($('.agent-drawer #screen-pane') && $('#screen')!.childElementCount === 0, 'nothing under it');
     assert.equal($('#topbar-title')!.textContent, 'Yoicks');
     replace.mockClear();
     await click($('#btn-drawer-close'));
     await settle();
-    assert.equal(replace.mock.calls[0]?.[0], '#/home', 'in its place: #/home, then the default Home');
-    assert.ok(onHome(), `the default Home, drawn: ${location.hash}`);
+    assert.equal(replace.mock.calls[0]?.[0], '#/desk', 'in its place: #/desk, then the default Desk');
+    assert.ok(onDesk(), `the default Desk, drawn: ${location.hash}`);
     assert.ok(!$('.agent-drawer #screen-pane'));
     replace.mockRestore();
   });
@@ -406,7 +406,7 @@ describe('App', () => {
     assert.ok(!$('.agent-drawer #screen-pane'));
   });
 
-  it('on a PC, the rail’s + opens Settings on the form for one more Home, in the drawer’s place; Escape closes it to the screen under both', async () => {
+  it('on a PC, the rail’s + opens Settings on the form for one more Desk, in the drawer’s place; Escape closes it to the screen under both', async () => {
     const replace = vi.spyOn(location, 'replace').mockImplementation((url: string | URL) => { // as a browser's
       const oldURL = location.href;
       history.replaceState(history.state, '', String(url));
@@ -416,10 +416,10 @@ describe('App', () => {
     try {
       await go(BASE);
       await go('#/pane/p1');
-      await click($('#sidebar #btn-home-add'));
+      await click($('#sidebar #btn-desk-add'));
       await settle();
-      assert.ok(location.hash === '#/settings' && !$('.agent-drawer #screen-pane') && $('#modal-root [data-settings-home="+"][data-active]'),
-        'Settings on one more Home, in the drawer’s place');
+      assert.ok(location.hash === '#/settings' && !$('.agent-drawer #screen-pane') && $('#modal-root [data-settings-desk="+"][data-active]'),
+        'Settings on one more Desk, in the drawer’s place');
       await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
       await settle();
       assert.ok(location.hash === BASE && !$('#screen-settings'), 'back to the screen the drawer was over');
@@ -444,38 +444,38 @@ describe('App', () => {
     assert.equal(location.hash, BASE, 'the next Escape closes the drawer');
   });
 
-  it("a stopped orchestrator's Home has Start; its running Home opens once the State shows it", async () => {
+  it("a stopped orchestrator's Desk has Start; its running Desk opens once the State shows it", async () => {
     const s = fresh(); // "work" stopped
     await act(async () => push!({ type: 'state', state: s }));
-    await go('#/home/work');
-    assert.ok($('#screen #screen-home-stopped'));
+    await go('#/desk/work');
+    assert.ok($('#screen #screen-desk-stopped'));
     assert.equal(store.view.activePaneId, null);
-    assert.equal($('#topbar-right')!.textContent, '⚙', 'a stopped Home\'s topbar: Settings alone');
-    assert.ok(!$('#btn-home-menu') && $('#btn-settings'), 'no ⋮ to a stopped Home: nothing to do to its conversation (its settings are in Settings)');
-    await click($('#btn-home-start'));
+    assert.equal($('#topbar-right')!.textContent, '⚙', 'a stopped Desk\'s topbar: Settings alone');
+    assert.ok(!$('#btn-desk-menu') && $('#btn-settings'), 'no ⋮ to a stopped Desk: nothing to do to its conversation (its settings are in Settings)');
+    await click($('#btn-desk-start'));
     await answer('POST /api/orchestrators/work/start', { ok: true, paneId: 'p6' });
-    assert.equal(($('#btn-home-start') as HTMLButtonElement).disabled, true, 'starting until the State shows it');
+    assert.equal(($('#btn-desk-start') as HTMLButtonElement).disabled, true, 'starting until the State shows it');
     s.orchestrators[1].paneId = 'p6';
     await act(async () => push!({ type: 'state', state: s }));
     await settle();
-    assert.equal(location.hash, '#/home/work');
+    assert.equal(location.hash, '#/desk/work');
     assert.equal(store.view.activePaneId, 'p6');
-    assert.ok($('#screen #screen-pane.screen-home'));
+    assert.ok($('#screen #screen-pane.screen-desk'));
   });
 
-  it("a failed Start says so and frees the stopped Home's button", async () => {
+  it("a failed Start says so and frees the stopped Desk's button", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
-    await go('#/home/work');
-    await click($('#btn-home-start'));
+    await go('#/desk/work');
+    await click($('#btn-desk-start'));
     await answer('POST /api/orchestrators/work/start', { error: { code: 'already_running', message: 'it runs' } }, 409);
     assert.deepEqual(toastTitles(), ['Could not start the orchestrator']);
-    assert.equal(($('#btn-home-start') as HTMLButtonElement).disabled, false);
+    assert.equal(($('#btn-desk-start') as HTMLButtonElement).disabled, false);
   });
 
-  it("a Clear that ends with no gap seen still lets go within 8s: a later exit shows the stopped Home at once", async () => {
+  it("a Clear that ends with no gap seen still lets go within 8s: a later exit shows the stopped Desk at once", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
-    await go('#/home/personal');
-    await homeAction('clear');
+    await go('#/desk/personal');
+    await deskAction('clear');
     await click($('#modal-root #cf-ok'));
     const r = reqs.find((q) => !q.answered && q.method === 'POST' && q.url === '/api/orchestrators/personal/clear')!;
     await act(async () => { r.answered = true; r.answer(200, { ok: true, paneId: 'hl:personal', name: 'personal' }); for (let i = 0; i < 20; i++) await Promise.resolve(); });
@@ -485,41 +485,41 @@ describe('App', () => {
     s.orchestrators[0].paneId = null; // it exits later (not a Clear)
     await act(async () => push!({ type: 'state', state: s }));
     await settle();
-    assert.ok($('#screen #screen-home-stopped'), 'no hold left over from the Clear');
+    assert.ok($('#screen #screen-desk-stopped'), 'no hold left over from the Clear');
   });
 
-  it("a Home whose orchestrator goes shows it stopped; a Clear holds for the replacement, up to 8s", async () => {
+  it("a Desk whose orchestrator goes shows it stopped; a Clear holds for the replacement, up to 8s", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
-    await go('#/home/personal');
+    await go('#/desk/personal');
     const s = fresh();
-    s.orchestrators[0].paneId = null; // it exited (not a Clear): the stopped Home at once
+    s.orchestrators[0].paneId = null; // it exited (not a Clear): the stopped Desk at once
     await act(async () => push!({ type: 'state', state: s }));
     await settle();
-    assert.equal(location.hash, '#/home/personal');
+    assert.equal(location.hash, '#/desk/personal');
     assert.equal(store.view.activePaneId, null);
-    assert.ok($('#screen #screen-home-stopped'));
-    s.orchestrators[0].paneId = 'hl:personal'; // started again (elsewhere): its running Home
+    assert.ok($('#screen #screen-desk-stopped'));
+    s.orchestrators[0].paneId = 'hl:personal'; // started again (elsewhere): its running Desk
     await act(async () => push!({ type: 'state', state: s }));
     await settle();
     assert.equal(store.view.activePaneId, 'hl:personal');
 
-    // a Clear: the gap while its child is replaced holds the Home, which runs on once it is back
-    await homeAction('clear');
+    // a Clear: the gap while its child is replaced holds the Desk, which runs on once it is back
+    await deskAction('clear');
     await click($('#modal-root #cf-ok'));
     await act(async () => push!({ type: 'state', state: s })); // a push while the old child is still there
     s.orchestrators[0].paneId = null;
     await act(async () => push!({ type: 'state', state: s }));
     assert.equal(store.view.activePaneId, 'hl:personal', 'held through the gap');
-    assert.ok(!$('#screen #screen-home-stopped'), 'no stopped Home meanwhile');
+    assert.ok(!$('#screen #screen-desk-stopped'), 'no stopped Desk meanwhile');
     await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
     s.orchestrators[0].paneId = 'hl:personal';
     await act(async () => push!({ type: 'state', state: s }));
     await settle();
     assert.equal(store.view.activePaneId, 'hl:personal', 'running again');
-    assert.ok($('#screen #screen-pane.screen-home'));
+    assert.ok($('#screen #screen-pane.screen-desk'));
 
-    // a Clear whose replacement never shows: the stopped Home after 8s
-    await homeAction('clear');
+    // a Clear whose replacement never shows: the stopped Desk after 8s
+    await deskAction('clear');
     await click($('#modal-root #cf-ok'));
     s.orchestrators[0].paneId = null;
     await act(async () => push!({ type: 'state', state: s }));
@@ -529,41 +529,41 @@ describe('App', () => {
     await act(async () => { vi.advanceTimersByTime(1); });
     assert.ok(toastTitles().includes('Orchestrator stopped'));
     await settle();
-    assert.equal(location.hash, '#/home/personal');
-    assert.ok($('#screen #screen-home-stopped'));
+    assert.equal(location.hash, '#/desk/personal');
+    assert.ok($('#screen #screen-desk-stopped'));
     await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
   });
 
-  it('a stopped Home that has never finished a turn says what a Home is; one that has, only that it isn’t running', async () => {
+  it('a stopped Desk that has never finished a turn says what a Desk is; one that has, only that it isn’t running', async () => {
     const s = fresh(); // "work": stopped, no turn yet
     await act(async () => push!({ type: 'state', state: s }));
-    await go('#/home/work');
-    assert.match($('#screen-home-stopped #home-what')!.textContent!, /^A Home is an orchestrator: a Claude Code session you talk to here/);
-    assert.ok($('#btn-home-start'));
+    await go('#/desk/work');
+    assert.match($('#screen-desk-stopped #desk-what')!.textContent!, /^A Desk is an orchestrator: a Claude Code session you talk to here/);
+    assert.ok($('#btn-desk-start'));
     const ran = structuredClone(s);
     ran.orchestrators[1].headless.completionSeq = 3;
     await act(async () => push!({ type: 'state', state: ran }));
-    assert.equal($('#home-what'), null);
-    assert.match($('#screen-home-stopped')!.textContent!, /work is not running\.Start$/);
+    assert.equal($('#desk-what'), null);
+    assert.match($('#screen-desk-stopped')!.textContent!, /work is not running\.Start$/);
   });
 
-  it('a State with no Home shows what one is and Add a Home, Settings in reach; the first Home there is then opens', async () => {
+  it('a State with no Desk shows what one is and Add a Desk, Settings in reach; the first Desk there is then opens', async () => {
     const none = fresh();
     none.orchestrators = [];
     await act(async () => push!({ type: 'state', state: none }));
-    await go('#/home/personal'); // a link to one that isn't there
-    const screen = $('#screen #screen-no-homes');
+    await go('#/desk/personal'); // a link to one that isn't there
+    const screen = $('#screen #screen-no-desks');
     assert.ok(screen, 'no spinner');
-    assert.equal(location.hash, '#/home');
-    assert.match(screen!.textContent!, /^No Homes yetA Home is an orchestrator: a Claude Code session you talk to here.*Add a Home$/);
+    assert.equal(location.hash, '#/desk');
+    assert.match(screen!.textContent!, /^No Desks yetA Desk is an orchestrator: a Claude Code session you talk to here.*Add a Desk$/);
     assert.equal($('#topbar-title')!.textContent, 'Yoicks');
     // another State without one: the same screen, not drawn afresh
     await act(async () => push!({ type: 'state', state: structuredClone(none) }));
-    assert.equal($('#screen #screen-no-homes'), screen);
-    await click($('#btn-home-add-first')); // Settings, on the form for one more
-    assert.ok(location.hash === '#/settings' && $('#modal-root [data-settings-home="+"][aria-current]') && $('#modal-root [data-home-editor=""]') === null);
+    assert.equal($('#screen #screen-no-desks'), screen);
+    await click($('#btn-desk-add-first')); // Settings, on the form for one more
+    assert.ok(location.hash === '#/settings' && $('#modal-root [data-settings-desk="+"][aria-current]') && $('#modal-root [data-desk-editor=""]') === null);
     await answer('GET /api/config', config);
-    assert.ok($('#modal-root [data-home-editor=""]'));
+    assert.ok($('#modal-root [data-desk-editor=""]'));
     await click($('#modal-root #btn-settings-close'));
     await settle();
     // Settings, and back
@@ -572,33 +572,33 @@ describe('App', () => {
     assert.ok($('#modal-root #screen-settings'));
     await click($('#modal-root #btn-settings-close'));
     await settle();
-    assert.ok($('#screen #screen-no-homes') && location.hash === '#/home');
+    assert.ok($('#screen #screen-no-desks') && location.hash === '#/desk');
     // on a PC: the rail's + too, and ⚙ there
     await setWide(true);
-    assert.ok($('#sidebar #btn-home-add') && $('#sidebar #btn-settings') && $('#screen #screen-no-homes'));
+    assert.ok($('#sidebar #btn-desk-add') && $('#sidebar #btn-settings') && $('#screen #screen-no-desks'));
     await setWide(false);
-    // one is added and the bridge takes it up: a Home opens (the one used last here, else the first running)
+    // one is added and the bridge takes it up: a Desk opens (the one used last here, else the first running)
     await act(async () => push!({ type: 'state', state: fresh() }));
     await settle();
-    assert.match(location.hash, /^#\/home\/(personal|work)$/);
-    assert.ok(!$('#screen-no-homes') && ($('#screen #screen-pane') || $('#screen #screen-home-stopped')));
+    assert.match(location.hash, /^#\/desk\/(personal|work)$/);
+    assert.ok(!$('#screen-no-desks') && ($('#screen #screen-pane') || $('#screen #screen-desk-stopped')));
   });
 
-  it("a Home's failing schedules are on its warning line, whose Open is their sheet; ✕ closes it back to the Home; Settings has them too, under the sheet", async () => {
+  it("a Desk's failing schedules are on its warning line, whose Open is their sheet; ✕ closes it back to the Desk; Settings has them too, under the sheet", async () => {
     const s = fresh();
     await act(async () => push!({ type: 'state', state: s }));
-    await go('#/home/personal');
-    const line = $('#home-warnings [data-kind=schedules]')!;
+    await go('#/desk/personal');
+    const line = $('#desk-warnings [data-kind=schedules]')!;
     assert.match(line.textContent!, /^⚠ Schedule reviews failing · .+Open$/, "one's check failed (the recorded reviews)");
     await click(line.querySelector('[data-action=schedules]'));
     await answer('GET /api/config', config);
     assert.equal($('#modal-root .schedules-sheet .settings-sheet-title')!.textContent, 'Schedules · Personal');
     assert.equal(document.querySelectorAll('#modal-root [data-schedule]').length, 3);
-    assert.equal(location.hash, '#/home/personal', 'no route of its own');
+    assert.equal(location.hash, '#/desk/personal', 'no route of its own');
     await click($('#btn-schedules-close'));
     assert.ok(!$('.schedules-sheet'));
     assert.equal(store.view.activePaneId, 'hl:personal');
-    // ⚙: Settings on the Home on screen, its schedules a row there; their sheet over it, which Escape closes alone
+    // ⚙: Settings on the Desk on screen, its schedules a row there; their sheet over it, which Escape closes alone
     await click($('#topbar-right #btn-settings'));
     await answer('GET /api/config', config);
     assert.equal($('#modal-root [data-action=schedules] .settings-row-value')!.textContent, '2 · failing');
@@ -610,16 +610,16 @@ describe('App', () => {
     assert.ok(!$('.schedules-sheet') && $('#modal-root #screen-settings') && location.hash === '#/settings', 'Settings stays under it');
     await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
     await settle();
-    assert.ok(!$('#screen-settings') && location.hash === '#/home/personal', 'then Escape is Settings\'');
+    assert.ok(!$('#screen-settings') && location.hash === '#/desk/personal', 'then Escape is Settings\'');
   });
 
-  it("Settings opens a Home's Rules sheet, whose Reload holds the Home through the gap, as a Clear; ⋮'s Reload rules too, and a refusal says so", async () => {
+  it("Settings opens a Desk's Rules sheet, whose Reload holds the Desk through the gap, as a Clear; ⋮'s Reload rules too, and a refusal says so", async () => {
     const s = fresh();
     s.orchestrators[0].headless.rulesStale = true; // its child runs on rules from before a save
     await act(async () => push!({ type: 'state', state: s }));
-    await go('#/home/personal');
+    await go('#/desk/personal');
     const rules = { local: 'Answer briefly.\n', rev: 'r1', editable: true, builtin: '# Orchestrator rules\n' };
-    await click($('#topbar-right #btn-settings')); // Settings, on the Home on screen
+    await click($('#topbar-right #btn-settings')); // Settings, on the Desk on screen
     assert.equal($('#modal-root [data-action=rules] .settings-row-value')!.textContent, 'not read yet');
     await click($('#modal-root [data-action=rules]'));
     await answer('GET /api/orchestrators/personal/rules', rules);
@@ -632,52 +632,52 @@ describe('App', () => {
     s.orchestrators[0].paneId = null; // its child ends…
     await act(async () => push!({ type: 'state', state: s }));
     assert.equal(store.view.activePaneId, 'hl:personal', 'held through the gap');
-    assert.ok(!$('#screen #screen-home-stopped'), 'no stopped Home meanwhile');
+    assert.ok(!$('#screen #screen-desk-stopped'), 'no stopped Desk meanwhile');
     await answer('POST /api/orchestrators/personal/reload', { ok: true });
     s.orchestrators[0].paneId = 'hl:personal'; // …and is back, on the same session
     s.orchestrators[0].headless.rulesStale = false;
     await act(async () => push!({ type: 'state', state: s }));
     await settle();
     assert.equal(store.view.activePaneId, 'hl:personal');
-    assert.ok($('#screen #screen-pane.screen-home') && toastTitles().includes('Rules reloaded'));
+    assert.ok($('#screen #screen-pane.screen-desk') && toastTitles().includes('Rules reloaded'));
 
-    // the bridge refuses (its turn only just ended): said, and the Home runs on
+    // the bridge refuses (its turn only just ended): said, and the Desk runs on
     s.orchestrators[0].headless.rulesStale = true;
     await act(async () => push!({ type: 'state', state: s }));
-    await homeAction('reload');
+    await deskAction('reload');
     await answer('POST /api/orchestrators/personal/reload', { error: { code: 'busy', message: 'its turn has only just ended: reload its rules in a moment' } }, 409);
     await settle();
     assert.ok(toastTitles().includes('Reload failed'));
     assert.equal(store.view.activePaneId, 'hl:personal');
-    assert.ok($('#screen #screen-pane.screen-home'));
+    assert.ok($('#screen #screen-pane.screen-desk'));
 
-    // a failure that comes once another Home is on show leaves that Home's screen alone
-    await homeAction('reload');
-    await go('#/home/work');
-    assert.ok($('#screen #screen-home-stopped'));
+    // a failure that comes once another Desk is on show leaves that Desk's screen alone
+    await deskAction('reload');
+    await go('#/desk/work');
+    assert.ok($('#screen #screen-desk-stopped'));
     await answer('POST /api/orchestrators/personal/reload', { error: { code: 'busy', message: 'it is working' } }, 409);
     await settle();
-    assert.equal(location.hash, '#/home/work');
-    assert.ok($('#screen #screen-home-stopped'), 'the other Home, as it was');
+    assert.equal(location.hash, '#/desk/work');
+    assert.ok($('#screen #screen-desk-stopped'), 'the other Desk, as it was');
 
-    // …and one that comes after a Clear of the same Home began leaves that Clear's hold
-    await go('#/home/personal');
-    await homeAction('reload');
-    await homeAction('clear');
+    // …and one that comes after a Clear of the same Desk began leaves that Clear's hold
+    await go('#/desk/personal');
+    await deskAction('reload');
+    await deskAction('clear');
     await click($('#modal-root #cf-ok'));
     s.orchestrators[0].paneId = null; // the Clear's gap
     await act(async () => push!({ type: 'state', state: s }));
     await answer('POST /api/orchestrators/personal/reload', { error: { code: 'not_running', message: "orchestrator personal isn't running" } }, 409);
     await settle();
     assert.equal(store.view.activePaneId, 'hl:personal', 'still held for the Clear');
-    assert.ok(!$('#screen #screen-home-stopped'));
+    assert.ok(!$('#screen #screen-desk-stopped'));
     await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
     s.orchestrators[0].paneId = 'hl:personal';
     await act(async () => push!({ type: 'state', state: s }));
     await settle();
   });
 
-  it('Stop goes back to the Home the pane came from; Clear goes to the new pane, or stays on a Home', async () => {
+  it('Stop goes back to the Desk the pane came from; Clear goes to the new pane, or stays on a Desk', async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
     await go(BASE);
     await go('#/pane/p3');
@@ -695,13 +695,13 @@ describe('App', () => {
     await answer('POST /api/agents/p1/clear', { ok: true, paneId: 'p8' });
     assert.equal(location.hash, '#/pane/p8');
 
-    // a Home has no ⋮: Settings in its topbar, Clear and Stop on its status bar
-    await go('#/home/personal');
-    assert.ok(!$('#btn-agent-menu') && $('#btn-settings'), "a Home's topbar: Settings, no agent-actions menu");
-    await homeAction('clear');
+    // a Desk has no ⋮: Settings in its topbar, Clear and Stop on its status bar
+    await go('#/desk/personal');
+    assert.ok(!$('#btn-agent-menu') && $('#btn-settings'), "a Desk's topbar: Settings, no agent-actions menu");
+    await deskAction('clear');
     await click($('#modal-root #cf-ok'));
     await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
-    assert.equal(location.hash, '#/home/personal', 'it stays on the Home');
+    assert.equal(location.hash, '#/desk/personal', 'it stays on the Desk');
     assert.equal(store.view.activePaneId, 'hl:personal');
   });
 
@@ -758,39 +758,39 @@ describe('App', () => {
     await go(BASE);
   });
 
-  it("a Home's Needs you and agent counts are on its bar until its panel has them (1280px); on a PC the topbar is the Home's header", async () => {
+  it("a Desk's Needs you and agent counts are on its bar until its panel has them (1280px); on a PC the topbar is the Desk's header", async () => {
     const s = fresh();
     s.orchestrators[0].todos = [{ id: 't1', text: 'Review the PR', agent: null, url: null, due: null, createdAt: 0 }];
     s.orchestrators[0].schedules = []; // none failing: no warning line
     await act(async () => push!({ type: 'state', state: s }));
-    await go('#/home/personal');
-    const bar = (): string => ['#sidebar', '#home-status [data-action="needs"]', '#home-status .home-counts', '#topbar .home-switch',
-      '#home-status #btn-home-menu', '#topbar-right #btn-home-menu', '#topbar #btn-settings', '#topbar #conn-dot', '#sidebar #btn-settings', '#sidebar #conn-dot']
+    await go('#/desk/personal');
+    const bar = (): string => ['#sidebar', '#desk-status [data-action="needs"]', '#desk-status .desk-counts', '#topbar .desk-switch',
+      '#desk-status #btn-desk-menu', '#topbar-right #btn-desk-menu', '#topbar #btn-settings', '#topbar #conn-dot', '#sidebar #btn-settings', '#sidebar #conn-dot']
       .map((sel) => ($(sel) ? 1 : 0)).join('');
-    assert.equal(bar(), '0111101100', 'a phone: no sidebar; Needs you, the counts, the switcher in the topbar (its button names the Home), ⋮ on its bar; ⚙ and the dot in the topbar');
+    assert.equal(bar(), '0111101100', 'a phone: no sidebar; Needs you, the counts, the switcher in the topbar (its button names the Desk), ⋮ on its bar; ⚙ and the dot in the topbar');
     await setWide(true);
-    assert.equal(bar(), '1110010011', "a PC (under 1280px): the sidebar, ⚙ and the dot at its top; the topbar the Home's header, its ⋮ there; Needs you and the counts on its bar");
+    assert.equal(bar(), '1110010011', "a PC (under 1280px): the sidebar, ⚙ and the dot at its top; the topbar the Desk's header, its ⋮ there; Needs you and the counts on its bar");
     assert.match($('#topbar-title')!.textContent!, /^Personal· /, 'its name and status');
-    assert.ok(!$('#home-panel'), 'no panel');
+    assert.ok(!$('#desk-panel'), 'no panel');
     await setPanel(true);
     assert.equal(bar(), '1000010011', 'from 1280px: neither on a bar');
-    assert.ok(!$('#home-status'), 'no bar under it (a TUI Home: no warnings)');
-    assert.ok($('#screen > #home-panel')?.previousElementSibling === $('#screen-pane'), 'its panel after the Home, in #screen');
-    assert.ok($('#home-panel .home-todo[data-todo="t1"]'), "the panel has the Home's to-do item");
+    assert.ok(!$('#desk-status'), 'no bar under it (a TUI Desk: no warnings)');
+    assert.ok($('#screen > #desk-panel')?.previousElementSibling === $('#screen-pane'), 'its panel after the Desk, in #screen');
+    assert.ok($('#desk-panel .desk-todo[data-todo="t1"]'), "the panel has the Desk's to-do item");
     await setPanel(false);
     await setWide(false);
     assert.equal(bar(), '0111101100', 'a phone again');
-    // a stopped Home, the only one: on a PC its bar has nothing to show from 1280px, so none
+    // a stopped Desk, the only one: on a PC its bar has nothing to show from 1280px, so none
     const one = fresh();
     one.orchestrators = [one.orchestrators[1]];
     await act(async () => push!({ type: 'state', state: one }));
-    await go('#/home/work');
-    assert.ok($('#screen-home-stopped #home-status .home-counts'), 'a phone: its counts');
+    await go('#/desk/work');
+    assert.ok($('#screen-desk-stopped #desk-status .desk-counts'), 'a phone: its counts');
     await setWide(true);
-    assert.deepEqual([$('#topbar-title')!.textContent, $('#topbar-right')!.textContent, !!$('#topbar-right #btn-home-menu')], ['work· stopped', '', false],
-      'its name and status; a stopped Home has no ⋮ (nothing to do to its conversation)');
+    assert.deepEqual([$('#topbar-title')!.textContent, $('#topbar-right')!.textContent, !!$('#topbar-right #btn-desk-menu')], ['work· stopped', '', false],
+      'its name and status; a stopped Desk has no ⋮ (nothing to do to its conversation)');
     await setPanel(true);
-    assert.ok($('#screen-home-stopped') && !$('#home-status') && $('#screen > #home-panel'), 'from 1280px: no bar, its panel');
+    assert.ok($('#screen-desk-stopped') && !$('#desk-status') && $('#screen > #desk-panel'), 'from 1280px: no bar, its panel');
     await setPanel(false);
     await setWide(false);
     await go(BASE);
@@ -824,10 +824,10 @@ describe('App', () => {
     await setWide(true);
     await setPanel(true);
     await go(BASE);
-    await click($('#home-panel .agent-row[data-pane-id="p3"]'));
+    await click($('#desk-panel .agent-row[data-pane-id="p3"]'));
     assert.equal(location.hash, BASE, 'a click on the row opens its menu, nothing else');
-    assert.equal($('#home-panel [data-agent-more="p3"] [role="menuitem"]')!.dataset.action, 'herdr', 'Open in herdr first');
-    await click($('#home-panel [data-agent-more="p3"] [data-action="herdr"]'));
+    assert.equal($('#desk-panel [data-agent-more="p3"] [role="menuitem"]')!.dataset.action, 'herdr', 'Open in herdr first');
+    await click($('#desk-panel [data-agent-more="p3"] [data-action="herdr"]'));
     await answer('POST /api/panes/p3/focus', { ok: true });
     assert.deepEqual(toastTitles(), ['Opened in herdr']);
     assert.equal(location.hash, BASE, 'no drawer');
@@ -835,12 +835,12 @@ describe('App', () => {
     await act(async () => openAgentNamed('w-review')); // p3
     await answer('POST /api/panes/p3/focus', { error: { code: 'not_found', message: 'pane not found' } }, 404);
     assert.deepEqual(toastTitles(), ['Could not open in herdr']);
-    await act(async () => openAgent('hl:personal')); // an orchestrator's pane: its Home, at every width
+    await act(async () => openAgent('hl:personal')); // an orchestrator's pane: its Desk, at every width
     await settle();
-    assert.equal(location.hash, '#/home/personal');
+    assert.equal(location.hash, '#/desk/personal');
     await go(BASE);
-    await click($('#home-panel .agent-row[data-pane-id="p3"]'));
-    await click($('#home-panel [data-agent-more="p3"] [data-action="show"]'));
+    await click($('#desk-panel .agent-row[data-pane-id="p3"]'));
+    await click($('#desk-panel [data-agent-more="p3"] [data-action="show"]'));
     await settle();
     assert.equal(location.hash, '#/pane/p3');
     assert.ok($('.agent-drawer #screen-pane'));
@@ -848,11 +848,11 @@ describe('App', () => {
     await setPanel(false);
     await setWide(false);
     await go(BASE);
-    await click($('#home-status .home-counts'));
+    await click($('#desk-status .desk-counts'));
     await click($('[data-agents-list] .agent-row[data-pane-id="p3"]'));
     assert.deepEqual([...document.querySelectorAll<HTMLElement>('[data-agent-more="p3"] [role="menuitem"]')].map((e) => e.dataset.action), ['show', 'stop'],
       'a phone: Open first, no Open in herdr (it would switch the PC out of sight)');
-    await click($('#home-status .home-counts'));
+    await click($('#desk-status .desk-counts'));
     clearToasts();
   });
 
@@ -873,15 +873,15 @@ describe('App', () => {
     assert.equal(history.length, len, "in the drawer's entry");
     await click($('#btn-settings-close'));
     await settle();
-    assert.equal(location.hash, BASE, 'back to the Home, past the drawer');
+    assert.equal(location.hash, BASE, 'back to the Desk, past the drawer');
     await setWide(false);
     replace.mockRestore();
   });
 
-  it("a Home's Stop (its ⋮) closes its orchestrator's pane after the confirm, and the Home stays, stopped", async () => {
+  it("a Desk's Stop (its ⋮) closes its orchestrator's pane after the confirm, and the Desk stays, stopped", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
-    await go('#/home/personal');
-    await homeAction('stop');
+    await go('#/desk/personal');
+    await deskAction('stop');
     await click($('#modal-root #cf-ok'));
     await answer('POST /api/orchestrators/personal/stop', { ok: true });
     assert.deepEqual(toastTitles(), ['Stopped']);
@@ -890,68 +890,68 @@ describe('App', () => {
     s.orchestrators[0].headless.status = 'stopped';
     await act(async () => push!({ type: 'state', state: s }));
     await settle();
-    assert.equal(location.hash, '#/home/personal');
-    assert.ok($('#screen #screen-home-stopped #btn-home-start'));
+    assert.equal(location.hash, '#/desk/personal');
+    assert.ok($('#screen #screen-desk-stopped #btn-desk-start'));
   });
 
-  it("Settings opens in front of a Home, which runs on under it; ✕ closes it back to the Home as it is", async () => {
+  it("Settings opens in front of a Desk, which runs on under it; ✕ closes it back to the Desk as it is", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
-    await go('#/home/personal');
-    const home = $('#screen #screen-pane.screen-home');
+    await go('#/desk/personal');
+    const desk = $('#screen #screen-pane.screen-desk');
     const before = history.length;
     await click($('#btn-settings'));
     assert.equal(location.hash, '#/settings');
     assert.ok($('#modal-root .settings-sheet #screen-settings'), 'Settings, in its sheet');
-    assert.ok($('#screen #screen-pane.screen-home') === home, 'the Home under it, the same');
+    assert.ok($('#screen #screen-pane.screen-desk') === desk, 'the Desk under it, the same');
     assert.equal(store.view.activePaneId, 'hl:personal', 'running on');
     assert.ok($('#screen')!.hasAttribute('inert') && $('#topbar')!.hasAttribute('inert'));
-    const homeReads = transcripts('hl:personal');
+    const deskReads = transcripts('hl:personal');
     await click($('#btn-settings-close'));
-    assert.equal(location.hash, '#/home/personal');
+    assert.equal(location.hash, '#/desk/personal');
     assert.ok(!$('#screen-settings'));
-    assert.ok($('#screen #screen-pane.screen-home') === home, 'not drawn afresh');
-    assert.equal(transcripts('hl:personal'), homeReads, 'no new view');
+    assert.ok($('#screen #screen-pane.screen-desk') === desk, 'not drawn afresh');
+    assert.equal(transcripts('hl:personal'), deskReads, 'no new view');
     assert.ok(!$('#screen')!.hasAttribute('inert'));
     assert.equal(history.length, before + 1, 'the close went back');
   });
 
-  it("a Home under Settings follows its orchestrator: stopped, or started again, it is drawn afresh under it", async () => {
+  it("a Desk under Settings follows its orchestrator: stopped, or started again, it is drawn afresh under it", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
-    await go('#/home/personal');
+    await go('#/desk/personal');
     await click($('#btn-settings'));
-    const home = $('#screen #screen-pane.screen-home');
+    const desk = $('#screen #screen-pane.screen-desk');
     const s = fresh();
     s.orchestrators[0].paneId = null;
     await act(async () => push!({ type: 'state', state: structuredClone(s) }));
     await settle();
     assert.equal(location.hash, '#/settings');
-    assert.ok($('#screen #screen-home-stopped') && $('#screen-settings'), 'stopped, under it');
-    assert.ok(home !== $('#screen #screen-pane.screen-home'));
+    assert.ok($('#screen #screen-desk-stopped') && $('#screen-settings'), 'stopped, under it');
+    assert.ok(desk !== $('#screen #screen-pane.screen-desk'));
     s.orchestrators[0].paneId = 'hl:personal';
     await act(async () => push!({ type: 'state', state: structuredClone(s) }));
     await settle();
-    assert.ok($('#screen #screen-pane.screen-home') && $('#screen-settings'), 'running again, under it');
+    assert.ok($('#screen #screen-pane.screen-desk') && $('#screen-settings'), 'running again, under it');
     assert.equal(watches.at(-1), 'hl:personal:chat', 'the watch follows');
     s.orchestrators[0].paneId = null;
     await act(async () => push!({ type: 'state', state: structuredClone(s) }));
     await settle();
     await click($('#btn-settings-close'));
-    assert.equal(location.hash, '#/home/personal');
-    assert.ok($('#screen #screen-home-stopped'));
+    assert.equal(location.hash, '#/desk/personal');
+    assert.ok($('#screen #screen-desk-stopped'));
     await act(async () => push!({ type: 'state', state: fresh() }));
     await settle();
   });
 
-  it("a Home's done under Settings is seen as Settings closes, not before; a Home's Clear failing meanwhile leaves Settings over it", async () => {
+  it("a Desk's done under Settings is seen as Settings closes, not before; a Desk's Clear failing meanwhile leaves Settings over it", async () => {
     store.seenDone = {};
     await act(async () => push!({ type: 'state', state: fresh() }));
-    await go('#/home/personal');
-    await homeAction('clear');
+    await go('#/desk/personal');
+    await deskAction('clear');
     await click($('#modal-root #cf-ok')); // its POST waits
     await click($('#btn-settings'));
     await answer('POST /api/orchestrators/personal/clear', { error: { code: 'boom', message: 'boom' } }, 500);
     assert.equal(location.hash, '#/settings');
-    assert.ok($('#screen #screen-pane.screen-home') && $('#screen-settings'), 'still over the Home');
+    assert.ok($('#screen #screen-pane.screen-desk') && $('#screen-settings'), 'still over the Desk');
     assert.equal(store.view.activePaneId, 'hl:personal');
     const s = fresh();
     s.orchestrators[0].headless.status = 'done';
@@ -960,17 +960,17 @@ describe('App', () => {
     await settle();
     assert.equal(store.seenDone['hl:personal'], undefined, 'out of sight');
     await click($('#btn-settings-close'));
-    assert.equal(location.hash, '#/home/personal');
+    assert.equal(location.hash, '#/desk/personal');
     assert.equal(store.seenDone['hl:personal'], 11, 'seen as Settings closes');
     clearToasts();
     await act(async () => push!({ type: 'state', state: fresh() }));
     await settle();
   });
 
-  it("a Home's Clear under Settings holds through the gap: closing Settings then shows no Start, and the replacement comes in", async () => {
+  it("a Desk's Clear under Settings holds through the gap: closing Settings then shows no Start, and the replacement comes in", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
-    await go('#/home/personal');
-    await homeAction('clear');
+    await go('#/desk/personal');
+    await deskAction('clear');
     await click($('#modal-root #cf-ok'));
     await click($('#btn-settings'));
     await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
@@ -978,23 +978,23 @@ describe('App', () => {
     gap.orchestrators[0].paneId = null; // the old child gone, the new one not up yet
     await act(async () => push!({ type: 'state', state: gap }));
     await settle();
-    assert.ok(!$('#screen #screen-home-stopped'), 'held, not stopped');
+    assert.ok(!$('#screen #screen-desk-stopped'), 'held, not stopped');
     await click($('#btn-settings-close'));
-    assert.equal(location.hash, '#/home/personal');
-    assert.ok(!$('#screen #screen-home-stopped') && $('#screen #screen-pane.screen-home'), 'still held: no Start');
+    assert.equal(location.hash, '#/desk/personal');
+    assert.ok(!$('#screen #screen-desk-stopped') && $('#screen #screen-pane.screen-desk'), 'still held: no Start');
     await act(async () => push!({ type: 'state', state: fresh() })); // the new child runs
     await settle();
     assert.equal(store.view.activePaneId, 'hl:personal');
-    assert.ok(!$('#screen #screen-home-stopped'));
+    assert.ok(!$('#screen #screen-desk-stopped'));
     clearToasts();
     await act(async () => push!({ type: 'state', state: fresh() }));
     await settle();
   });
 
-  it("a Home's Clear under Settings whose replacement never shows: the toast after 8s, and the stopped Home under it", async () => {
+  it("a Desk's Clear under Settings whose replacement never shows: the toast after 8s, and the stopped Desk under it", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
-    await go('#/home/personal');
-    await homeAction('clear');
+    await go('#/desk/personal');
+    await deskAction('clear');
     await click($('#modal-root #cf-ok'));
     await click($('#btn-settings'));
     await answer('POST /api/orchestrators/personal/clear', { ok: true, paneId: 'hl:personal', name: 'personal' });
@@ -1005,39 +1005,39 @@ describe('App', () => {
     await settle();
     assert.ok(toastTitles().includes('Orchestrator stopped'));
     assert.equal(location.hash, '#/settings', 'Settings stays');
-    assert.ok($('#screen #screen-home-stopped'), 'the stopped Home under it');
+    assert.ok($('#screen #screen-desk-stopped'), 'the stopped Desk under it');
     await click($('#btn-settings-close'));
-    assert.ok($('#screen #screen-home-stopped'));
+    assert.ok($('#screen #screen-desk-stopped'));
     clearToasts();
     await act(async () => push!({ type: 'state', state: fresh() }));
     await settle();
   });
 
-  it('Escape closes Settings; opened afresh (no Home before it) it is in front of an empty screen and closes to the default Home', async () => {
+  it('Escape closes Settings; opened afresh (no Desk before it) it is in front of an empty screen and closes to the default Desk', async () => {
     await go(BASE);
-    const home = $('#screen #screen-home-stopped');
+    const desk = $('#screen #screen-desk-stopped');
     await go('#/settings');
-    assert.ok($('#screen #screen-home-stopped') === home);
+    assert.ok($('#screen #screen-desk-stopped') === desk);
     await act(async () => { (document.activeElement ?? document.body).dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
     await settle();
     assert.equal(location.hash, BASE);
-    assert.ok(!$('#screen-settings') && $('#screen #screen-home-stopped') === home);
+    assert.ok(!$('#screen-settings') && $('#screen #screen-desk-stopped') === desk);
 
     const replace = vi.spyOn(location, 'replace');
     await openAfresh('#/settings');
     assert.ok($('#screen-settings') && $('#screen')!.childElementCount === 0, 'nothing under it');
     replace.mockClear();
     await click($('#btn-settings-close'));
-    assert.equal(replace.mock.calls[0]?.[0], '#/home');
+    assert.equal(replace.mock.calls[0]?.[0], '#/desk');
     replace.mockRestore();
     await settle();
-    assert.ok(onHome(), `the default Home, drawn: ${location.hash}`);
+    assert.ok(onDesk(), `the default Desk, drawn: ${location.hash}`);
   });
 
-  it("Settings taking the place of a drawer over a Home whose orchestrator stopped meanwhile draws the Home afresh", async () => {
+  it("Settings taking the place of a drawer over a Desk whose orchestrator stopped meanwhile draws the Desk afresh", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
     await go(BASE);
-    await go('#/home/personal');
+    await go('#/desk/personal');
     await go('#/pane/p1');
     const s = fresh();
     s.orchestrators[0].paneId = null; // stopped while the drawer was open
@@ -1046,7 +1046,7 @@ describe('App', () => {
     await settle();
     assert.equal(location.hash, '#/settings');
     assert.equal(store.view.activePaneId, null, 'stopped under Settings');
-    assert.ok($('#screen #screen-home-stopped'), 'drawn afresh');
+    assert.ok($('#screen #screen-desk-stopped'), 'drawn afresh');
     await act(async () => push!({ type: 'state', state: fresh() }));
     await settle();
   });
@@ -1058,20 +1058,20 @@ describe('App', () => {
       dispatchEvent(new HashChangeEvent('hashchange', { oldURL, newURL: location.href }));
     });
     await act(async () => push!({ type: 'state', state: fresh() }));
-    await go('#/home/personal');
-    const home = $('#screen #screen-pane.screen-home');
+    await go('#/desk/personal');
+    const desk = $('#screen #screen-pane.screen-desk');
     const log = $('#screen #chat-log');
     await go('#/pane/p1');
     const len = history.length;
-    const homeLooks = transcripts('hl:personal');
+    const deskLooks = transcripts('hl:personal');
     await act(async () => { sw.dispatchEvent(new MessageEvent('message', { data: { type: 'navigate', url: '#/settings' } })); });
     await settle();
     assert.equal(location.hash, '#/settings');
     assert.equal(history.length, len, "in the drawer's entry");
-    assert.ok(!$('.agent-drawer #screen-pane') && $('#screen-settings') && $('#screen #screen-pane.screen-home'), 'over the Home the drawer was over');
-    assert.ok($('#screen #screen-pane.screen-home') === home && $('#screen #chat-log') === log, 'its view waiting under the drawer goes on: nothing drawn afresh');
-    assert.equal(transcripts('hl:personal'), homeLooks, 'nothing read again');
-    assert.equal(store.view.activePaneId, 'hl:personal', 'the Home running again under it');
+    assert.ok(!$('.agent-drawer #screen-pane') && $('#screen-settings') && $('#screen #screen-pane.screen-desk'), 'over the Desk the drawer was over');
+    assert.ok($('#screen #screen-pane.screen-desk') === desk && $('#screen #chat-log') === log, 'its view waiting under the drawer goes on: nothing drawn afresh');
+    assert.equal(transcripts('hl:personal'), deskLooks, 'nothing read again');
+    assert.equal(store.view.activePaneId, 'hl:personal', 'the Desk running again under it');
     assert.equal(watches.at(-1), 'hl:personal:chat');
     await act(async () => { sw.dispatchEvent(new MessageEvent('message', { data: { type: 'navigate', url: '#/pane/p3' } })); });
     await settle();
@@ -1079,19 +1079,19 @@ describe('App', () => {
     assert.ok(!$('#screen-settings') && $('.agent-drawer #screen-pane'));
     await click($('#btn-drawer-close'));
     await settle();
-    assert.equal(location.hash, '#/home/personal', 'back to the Home, past neither');
+    assert.equal(location.hash, '#/desk/personal', 'back to the Desk, past neither');
     replace.mockRestore();
   });
 
-  it("routes the SW's navigate message; an orchestrator's pane lands on its Home, drawn afresh", async () => {
+  it("routes the SW's navigate message; an orchestrator's pane lands on its Desk, drawn afresh", async () => {
     await act(async () => { sw.dispatchEvent(new MessageEvent('message', { data: { type: 'navigate', url: '#/pane/p2' } })); });
     await settle();
     assert.equal(location.hash, '#/pane/p2');
-    await go('#/home/personal');
+    await go('#/desk/personal');
     const before = transcripts('hl:personal');
     await act(async () => { sw.dispatchEvent(new MessageEvent('message', { data: { type: 'navigate', url: '#/pane/hl%3Apersonal' } })); });
     await settle();
-    assert.equal(location.hash, '#/home/personal');
+    assert.equal(location.hash, '#/desk/personal');
     assert.ok(transcripts('hl:personal') > before, "a new view reads the orchestrator's transcript");
     assert.equal(store.view.activePaneId, 'hl:personal');
   });
@@ -1140,7 +1140,7 @@ describe('App', () => {
     assert.deepEqual(watches.slice(watches.lastIndexOf('p1:chat') + 1).filter((w) => w.startsWith('p2:')), ['p2:terminal']);
   });
 
-  it("a headless orchestrator's Home watches its transcript only; its Stop and Clear go to /api/orchestrators/:name", async () => {
+  it("a headless orchestrator's Desk watches its transcript only; its Stop and Clear go to /api/orchestrators/:name", async () => {
     const pilot = (running: boolean): AppState => {
       const s = fresh();
       s.orchestrators.push({ name: 'pilot', label: 'Pilot', paneId: running ? 'hl:pilot' : null, agents: [], todos: [],
@@ -1148,25 +1148,25 @@ describe('App', () => {
       return s;
     };
     await act(async () => push!({ type: 'state', state: pilot(true) }));
-    await go('#/home/pilot');
+    await go('#/desk/pilot');
     assert.equal(reads('hl%3Apilot'), 0, 'no terminal to read');
     assert.equal(watches.at(-1), 'hl:pilot:chat');
     await answer('GET /api/panes/hl%3Apilot/transcript', { available: false });
     assert.equal($('#chat-log')!.textContent, 'No messages yet.');
 
-    await homeAction('stop');
+    await deskAction('stop');
     await click($('#modal-root #cf-ok'));
     await answer('POST /api/orchestrators/pilot/stop', { ok: true });
     await act(async () => push!({ type: 'state', state: pilot(false) }));
     await settle();
-    assert.ok($('#screen #screen-home-stopped #btn-home-start'), 'stopped, the Home stays');
+    assert.ok($('#screen #screen-desk-stopped #btn-desk-start'), 'stopped, the Desk stays');
 
     await act(async () => push!({ type: 'state', state: pilot(true) }));
     await settle();
-    await homeAction('clear');
+    await deskAction('clear');
     await click($('#modal-root #cf-ok'));
     await answer('POST /api/orchestrators/pilot/clear', { ok: true, paneId: 'hl:pilot', name: 'pilot' });
-    assert.equal(location.hash, '#/home/pilot');
+    assert.equal(location.hash, '#/desk/pilot');
     assert.equal(store.view.activePaneId, 'hl:pilot');
   });
 
@@ -1174,16 +1174,16 @@ describe('App', () => {
     await go(BASE);
     const shell = (): Array<HTMLElement | null> => ['#topbar', '#reconnect-banner', '#screen'].map($);
     const before = shell();
-    const home = $('#screen-home-stopped');
-    assert.ok(home && !$('#sidebar'), 'no sidebar');
+    const desk = $('#screen-desk-stopped');
+    assert.ok(desk && !$('#sidebar'), 'no sidebar');
     await setWide(true);
     assert.ok($('#app > #sidebar')!.nextElementSibling === before[0], 'first in #app, before #topbar');
-    assert.ok($('#sidebar [data-home="personal"]'), 'its Homes');
+    assert.ok($('#sidebar [data-desk="personal"]'), 'its Desks');
     await setWide(false);
     assert.ok(!$('#sidebar'), 'no sidebar');
     await setWide(true); // and the 401 below goes to the token screen with it wide
     assert.ok(shell().every((el, i) => el === before[i]), '#topbar, #reconnect-banner and #screen are the same elements');
-    assert.ok($('#screen-home-stopped') === home, 'the screen on show stays');
+    assert.ok($('#screen-desk-stopped') === desk, 'the screen on show stays');
   });
 
   it('a 401 shows the token screen with its message, without the topbar or the banner (or the PC sidebar)', async () => {

@@ -31,42 +31,42 @@ Close and reopen it: the service worker fetches the new version in the backgroun
 
 Install `qrencode`.
 
-## Homes {#homes}
+## Desks {#desks}
 
 ### Start is refused {#start-refused}
 
 The app says why. The usual ones:
 
 - `claude auth status says authMethod "…", subscription "…": headless runs only on a claude.ai subscription`: log
-  Claude Code in with a Claude subscription on the Home's account (`claude auth status`, with its
+  Claude Code in with a Claude subscription on the Desk's account (`claude auth status`, with its
   `CLAUDE_CONFIG_DIR`).
 - `<file>: a headless orchestrator never runs with an API key`: that settings file (the account's, the orchestrator
   directory's or the managed one) sets an API key or an `apiKeyHelper`. Take it out of there.
-- `an agent runs in its dir (pane …): end it first`: an agent in a herdr pane runs in the Home's directory. End it
+- `an agent runs in its dir (pane …): end it first`: an agent in a herdr pane runs in the Desk's directory. End it
   (`/exit` in its pane).
 
-A Home's env can't set what would bill an API key or move its home (`ANTHROPIC_*`, `CLAUDE_CODE_USE_*`,
+A Desk's env can't set what would bill an API key or move its home (`ANTHROPIC_*`, `CLAUDE_CODE_USE_*`,
 `AWS_BEARER_TOKEN_BEDROCK`, `HOME`, `XDG_CONFIG_HOME`): see [Security model](./security).
 
-### A Home stopped by itself, with a warning {#crashed}
+### A Desk stopped by itself, with a warning {#crashed}
 
 A crash restarts it, but after a fourth within ten minutes it stays stopped, with a warning, until you press **Start**
-([The Home](../guide/home)). `bridge.log` says why it ended.
+([The Desk](../guide/desk)). `bridge.log` says why it ended.
 
-### A Home lists none of my agents, or misses one {#agents-missing}
+### A Desk lists none of my agents, or misses one {#agents-missing}
 
-A Home lists only the agents of its own Claude account, told by their process's `CLAUDE_CONFIG_DIR`
-([A Home per Claude account](../guide/orchestrators#accounts)). On a PC, an agent under **Other** in the rail is on an
-account no Home has. On macOS no Home lists any ([Known limitations](#known-limitations)).
+A Desk lists only the agents of its own Claude account, told by their process's `CLAUDE_CONFIG_DIR`
+([A Desk per Claude account](../guide/orchestrators#accounts)). On a PC, an agent under **Other** in the rail is on an
+account no Desk has. On macOS no Desk lists any ([Known limitations](#known-limitations)).
 
 ## Workers {#workers}
 
 ### A worker is refused: not under this Claude account {#worker-account}
 
 `refused: <dir> is not under this Claude account (its direnv CLAUDE_CONFIG_DIR differs)`: direnv in that directory
-comes to another account than the Home's; a directory that sets no `CLAUDE_CONFIG_DIR` counts as the default one. Set
-the Home's account in an `.envrc` above the repository and `direnv allow` it
-([A Home per Claude account](../guide/orchestrators#accounts)). For a new worktree the message adds `, or can't be read`:
+comes to another account than the Desk's; a directory that sets no `CLAUDE_CONFIG_DIR` counts as the default one. Set
+the Desk's account in an `.envrc` above the repository and `direnv allow` it
+([A Desk per Claude account](../guide/orchestrators#accounts)). For a new worktree the message adds `, or can't be read`:
 the `.envrc` there must be readable and allowed.
 
 ### A Codex worker is refused {#codex-refused}
@@ -106,7 +106,7 @@ the pane on its terminal.
 
 - **macOS: no Claude-account checks.** An agent's Claude account is read from Linux's `/proc`.
   On macOS, the commands that need a pane's account (`overview`, `agent …`, `worktree remove`)
-  refuse, an orchestrator's Home lists none of the agents (a PC's rail has them all under **Other**), **Clear**
+  refuse, an orchestrator's Desk lists none of the agents (a PC's rail has them all under **Other**), **Clear**
   relaunches without checking the account, and the CLI takes its own `CLAUDE_CONFIG_DIR` as the
   caller's account.
 - **Claude Code installed with npm** runs as `node`, so `yoicks` doesn't recognize it as the

@@ -111,11 +111,11 @@ body { font-size: 15px; }
   gap: 8px;
 }
 
-/* A Home's switcher, the topbar's title with two or more Homes (ui/Pane.tsx's HomeSwitcher): an edge with more past
+/* A Desk's switcher, the topbar's title with two or more Desks (ui/Pane.tsx's DeskSwitcher): an edge with more past
    it fades out, over SWITCH_FADE (28px) */
-.home-switch[data-fade='end'] { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
-.home-switch[data-fade='start'] { mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
-.home-switch[data-fade='both'] { mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
+.desk-switch[data-fade='end'] { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
+.desk-switch[data-fade='start'] { mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
+.desk-switch[data-fade='both'] { mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
 
 /* Connection status dot */
 .conn-dot {
@@ -338,7 +338,7 @@ body { font-size: 15px; }
 .ask-opt-label { font-weight: 600; }
 .ask-opt-desc { color: var(--color-text-dim); }
 
-/* a headless Home's question as it comes (ui/PromptPanel.tsx): its panel flashes twice, so it isn't missed mid-typing */
+/* a headless Desk's question as it comes (ui/PromptPanel.tsx): its panel flashes twice, so it isn't missed mid-typing */
 #headless-prompt { animation: ask-arrive 0.6s ease-out 2; }
 @keyframes ask-arrive {
   from { background-color: color-mix(in srgb, var(--color-blocked) 30%, var(--color-surface)); }
@@ -407,7 +407,7 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
     /* resolved where it's used: 100% is that element's containing block */
     --wide-gutter: max(16px, calc((100% - 880px) / 2));
   }
-  /* the chat (Home's bars, the answer panel, the composer and the keys: lg:px-(--wide-gutter)) */
+  /* the chat (Desk's bars, the answer panel, the composer and the keys: lg:px-(--wide-gutter)) */
   .chat-log {
     padding-left: var(--wide-gutter);
     padding-right: var(--wide-gutter);
@@ -416,10 +416,10 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
      composer's, and doesn't shift once the chat overflows */
   .chat-log { scrollbar-gutter: stable both-edges; }
 
-  /* The sidebar, the rail of Homes (ui/Sidebar.tsx), drawn at this width on every screen but the token one: while
+  /* The sidebar, the rail of Desks (ui/Sidebar.tsx), drawn at this width on every screen but the token one: while
      it is there the shell is two columns, the rail beside the topbar, the banner and #screen (their rows set, so a
      hidden banner can't pull #screen into its row). --sidebar-w is its width, for whatever covers the rest of the
-     screen (an agent's drawer) and should leave it usable: 248px, so at 1280px the chat's column and a Home's
+     screen (an agent's drawer) and should leave it usable: 248px, so at 1280px the chat's column and a Desk's
      320px panel still fit beside it. */
   :root:has(#sidebar) { --sidebar-w: 248px; }
   #app:has(> #sidebar) {
@@ -430,8 +430,8 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   #app:has(> #sidebar) > #topbar { grid-area: 1 / 2; }
   #app:has(> #sidebar) > #reconnect-banner { grid-area: 2 / 2; }
   #app:has(> #sidebar) > #screen { grid-area: 3 / 2; min-height: 0; }
-  /* a Home with its panel (ui/HomePanel.tsx, from PANEL_QUERY's 1280px) at its right */
-  #screen:has(> #home-panel) { flex-direction: row; }
+  /* a Desk with its panel (ui/DeskPanel.tsx, from PANEL_QUERY's 1280px) at its right */
+  #screen:has(> #desk-panel) { flex-direction: row; }
   /* a column (ui/Sidebar.tsx) */
   #sidebar {
     grid-area: 1 / 1 / -1 / 2;

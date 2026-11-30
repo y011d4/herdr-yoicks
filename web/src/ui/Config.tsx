@@ -1,6 +1,6 @@
 /**
  * ui/Config.tsx — config.json for the two places of the app that show it: Settings (the bridge's own keys: ui/Settings.tsx)
- * and a Home's settings (its entry: ui/HomeSettings.tsx). One read and one way to save (useConfig), and what the bridge
+ * and a Desk's settings (its entry: ui/DeskSettings.tsx). One read and one way to save (useConfig), and what the bridge
  * hasn't taken up yet, with its restart (ConfigStale).
  */
 import { Button, Paper, Text } from '@mantine/core';
@@ -13,14 +13,14 @@ import { orchestratorLabel } from './Dashboard.tsx';
 import { confirmModal } from './Modals.tsx';
 
 // config.json's keys as the app names what they set
-const KEY_NAMES: Record<string, string> = { host: 'the host', port: 'the port', notify_url: 'ntfy', orchestrators: 'the Homes', launch_profiles: 'the launch profiles' };
+const KEY_NAMES: Record<string, string> = { host: 'the host', port: 'the port', notify_url: 'ntfy', orchestrators: 'the Desks', launch_profiles: 'the launch profiles' };
 
 /** The bridge runs itself again (POST /api/bridge/restart), after a word on what that cuts: it takes config.json up.
  *  true once the bridge said yes. */
 async function restartBridge(state: AppState | null): Promise<boolean> {
   const busy = (state?.orchestrators ?? []).filter((o) => o.headless.status === 'working' || o.headless.status === 'blocked').map(orchestratorLabel);
   const cut = busy.length ? `${busy.join(', ')} ${busy.length > 1 ? 'are' : 'is'} in the middle of a turn: it is cut short, and told so. ` : '';
-  if (!(await confirmModal('Restart the bridge?', `${cut}The Homes that run are resumed on their sessions. The app reconnects in a few seconds.`, 'Restart', busy.length > 0))) return false;
+  if (!(await confirmModal('Restart the bridge?', `${cut}The Desks that run are resumed on their sessions. The app reconnects in a few seconds.`, 'Restart', busy.length > 0))) return false;
   try {
     await apiPost('/api/bridge/restart');
     showToast('Restarting the bridge', 'The app reconnects in a few seconds');
@@ -38,7 +38,7 @@ const useLink = (): boolean => useSyncExternalStore(subscribe, () => store.wsCon
  *  changed host or port is the PC's to restart: the phone's way in goes through the old one. */
 export function ConfigStale({ state }: { state: AppState | null }) {
   const keys = state?.configStale ?? [];
-  // a restart is on its way: no second one (it would cut the Homes just resumed) until the link has dropped and come
+  // a restart is on its way: no second one (it would cut the Desks just resumed) until the link has dropped and come
   // back, when the State says what is still to take up
   const [asked, setAsked] = useState(false);
   const link = useLink();

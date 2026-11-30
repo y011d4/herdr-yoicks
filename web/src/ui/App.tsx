@@ -1,15 +1,15 @@
 /**
- * ui/App.tsx — the app shell, drawn into #app: on a wide screen the PC sidebar, the rail of Homes (ui/Sidebar.tsx),
+ * ui/App.tsx — the app shell, drawn into #app: on a wide screen the PC sidebar, the rail of Desks (ui/Sidebar.tsx),
  * the topbar (the screen on show fills its three slots), the connection dot and the reconnect
  * banner, #screen, the toasts, the agent drawer and the modals (portalled into #modal-root). Hash routing:
- *   #/home/:name    — an orchestrator's Home; #/home opens the last one used
+ *   #/desk/:name    — an orchestrator's Desk; #/desk opens the last one used
  *   #/pane/:id      — a pane, in a drawer (ui/AgentDrawer.tsx; its body: ui/Pane.tsx, pane-view.ts)
  *                     over the screen it was opened from (view.paneBackRoute), which stays as it is
  *   #/settings      — Settings, in a sheet (ui/SettingsSheet.tsx) in front of the screen it was opened
- *                     from, which stays as it is (a Home running on); one overlay at a time
+ *                     from, which stays as it is (a Desk running on); one overlay at a time
  * What a hash shows is decided in routes.ts (resolveRoute); handleRoute renders it. Each render
  * of a route replaces the screen and its topbar with fresh instances (a new key), so a screen's
- * effects always start over; only a Home under an overlay, and back from it, stays as it is.
+ * effects always start over; only a Desk under an overlay, and back from it, stays as it is.
  * start() (main.tsx) loads the token, connects, fetches the first
  * State and listens: hashchange, the SW's navigate message, visibilitychange, the viewport.
  */
@@ -21,14 +21,14 @@ import { apiGet, apiPost, getToken, headlessName, loadToken, onUnauthorized, orc
 import { dismissNotificationsForPane, notifyAgentStatus, notifyOrchestratorAlert, showToast } from '../notify.ts';
 import { closeAgent, drawerShows, focusInHerdr, go, showAgent } from '../nav.ts';
 import { openingMode } from '../pane-view.ts';
-import { homeHash, homeOf, nextOverlayBase, nextOverlayOverBase, resolveRoute } from '../routes.ts';
-import { STORAGE_HOME, findPane, lastHome, markPaneSeen, setAppState, store, subscribe, type View } from '../store.ts';
+import { deskHash, deskOf, nextOverlayBase, nextOverlayOverBase, resolveRoute } from '../routes.ts';
+import { STORAGE_DESK, findPane, lastDesk, markPaneSeen, setAppState, store, subscribe, type View } from '../store.ts';
 import type { AppState, ClearResponse, WsMessage } from '../types.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { onWsMessage, wsConnect, wsSendWatch } from '../ws.ts';
 import { AgentDrawer, type Sheet } from './AgentDrawer.tsx';
 import { Modals, confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
-import { closePaneView, homeTopbar, NoHomes, noHomesTopbar, Pane, paneViewOnState, resumePaneView, StoppedHome, stoppedHomeTopbar, suspendPaneView, type AgentActions } from './Pane.tsx';
+import { closePaneView, deskTopbar, NoDesks, noDesksTopbar, Pane, paneViewOnState, resumePaneView, StoppedDesk, stoppedDeskTopbar, suspendPaneView, type AgentActions } from './Pane.tsx';
 import { onRulesReload, RulesSheet } from './Rules.tsx';
 import { SchedulesSheet } from './Schedules.tsx';
 import { Settings } from './Settings.tsx';
@@ -41,19 +41,19 @@ export interface Topbar { title?: ReactNode; left?: ReactNode; right?: ReactNode
 
 // ── The shell's own state: the screen on show, the drawer and the link ────────
 
-// The topbar before anything is routed (as index.html paints it) and while a Home waits for
+// The topbar before anything is routed (as index.html paints it) and while a Desk waits for
 // the first State.
 const BARE: Topbar = { title: 'Yoicks' };
-// the screen for a State with no Home (one element: shown once, however many States re-route onto it)
-const NO_HOMES = <NoHomes />;
+// the screen for a State with no Desk (one element: shown once, however many States re-route onto it)
+const NO_DESKS = <NoDesks />;
 
-// hash: the route it shows (null: none, the token screen or a Home waiting for a State)
+// hash: the route it shows (null: none, the token screen or a Desk waiting for a State)
 interface Shown { kind: View['screen']; node: ReactNode; topbar?: Topbar; key: number; hash: string | null }
 let shown: Shown = { kind: 'loading', node: null, topbar: BARE, key: 0, hash: null };
 // The agent drawer: the pane on show over #screen (ui/AgentDrawer.tsx), null before the first
 let sheet: Sheet | null = null;
-// The Home under the drawer, its view waiting (Pane.tsx's suspendPaneView): its hash and its pane then.
-let coveredHome: { hash: string; paneId: string | null } | null = null;
+// The Desk under the drawer, its view waiting (Pane.tsx's suspendPaneView): its hash and its pane then.
+let coveredDesk: { hash: string; paneId: string | null } | null = null;
 // End-to-end connectivity, updated on every store change (null: none yet, so a fresh open's
 // first connect shows no banner)
 let linkUp: boolean | null = null;
@@ -128,8 +128,8 @@ export function App() {
   );
 }
 
-// What is on screen (store.ts): the pane shown (activePaneId: the drawer's, or a Home's), whether it
-// is a Home, its terminal/chat mode and the screen under the drawer. Mutated in place.
+// What is on screen (store.ts): the pane shown (activePaneId: the drawer's, or a Desk's), whether it
+// is a Desk, its terminal/chat mode and the screen under the drawer. Mutated in place.
 const { view } = store;
 
 // Opening a done pane (or watching it finish) with the page visible counts as
@@ -139,7 +139,7 @@ const { view } = store;
 // state push while the pane is open retries. Not while the bridge is cut off from
 // herdr: the pane state shown may be stale.
 function markActivePaneSeen(): void {
-  // not a Home under Settings either: out of sight (seen as Settings closes)
+  // not a Desk under Settings either: out of sight (seen as Settings closes)
   if (!view.activePaneId || document.hidden || view.settingsOpen || !store.appState?.connected) return;
   const agent = findPane(view.activePaneId)?.pane.agent;
   if (agent?.status !== 'done' || agent.completionSeq == null || store.seenDone[view.activePaneId] === agent.completionSeq) return;
@@ -175,7 +175,7 @@ function updateConnBadge(): void {
 }
 
 // ── The open pane going away ──────────────────────────────────────────────────
-// Pane views only show a pane; leaving it when it closes, and holding a Home while
+// Pane views only show a pane; leaving it when it closes, and holding a Desk while
 // its orchestrator is replaced, happen here.
 
 /** The open pane no longer exists: say so and close its drawer. Its view stops now and it is no longer
@@ -187,22 +187,22 @@ function leaveClosedPane(): void {
   closeAgent();
 }
 
-/** herdr closed a pane (pane_gone): the open one leaves; a Home's orchestrator going is the State's to show. */
+/** herdr closed a pane (pane_gone): the open one leaves; a Desk's orchestrator going is the State's to show. */
 function onPaneGone(paneId: string): void {
   if (paneId !== view.activePaneId || paneId === clearingPane) return; // a Clear's old pane: its drawer waits for the new one
-  if (!view.homeMode) leaveClosedPane();
+  if (!view.deskMode) leaveClosedPane();
 }
 
-/** A state on a Home whose orchestrator's pane changed: started, it re-routes onto it; none shows the stopped Home,
+/** A state on a Desk whose orchestrator's pane changed: started, it re-routes onto it; none shows the stopped Desk,
  *  unless a Clear is replacing its child (true: either happened). Its child back under the same hl:<name> after a
  *  Clear's gap is the replacement: the hold ends, the view goes on (its transcript resets to the new session). */
-function homeReplaced(hash: string): boolean {
-  const id = homeOf(hash, store.appState)?.paneId ?? null;
-  if (id === view.activePaneId) { // unchanged: a Clear in flight keeps holding (homeClearing), until its gap is over
-    if (id && homeLostTimer) stopHoldingHome();
+function deskReplaced(hash: string): boolean {
+  const id = deskOf(hash, store.appState)?.paneId ?? null;
+  if (id === view.activePaneId) { // unchanged: a Clear in flight keeps holding (deskClearing), until its gap is over
+    if (id && deskLostTimer) stopHoldingDesk();
     return false;
   }
-  if (id || !homeClearing) { stopHoldingHome(); handleRoute(); }
+  if (id || !deskClearing) { stopHoldingDesk(); handleRoute(); }
   else holdHomeForReplacement(); // gone mid-Clear: the replacement is on its way
   return true;
 }
@@ -212,7 +212,7 @@ function homeReplaced(hash: string): boolean {
 // Every state — WS push, startup/sign-in fetch, fallback poll — lands here, so
 // this is also where a first state routes the app, whichever source wins the race.
 function onStateUpdate(): void {
-  if (goHomeToOrchestrator()) return; // first state of a fresh open: decide home
+  if (openDefaultDesk()) return; // first state of a fresh open: decide the Desk
   // Nothing rendered yet (startup), or the token was just (re-)entered and the
   // token screen is still up: render the current route.
   if (!routeRendered || view.screen === 'token') { handleRoute(); return; }
@@ -226,21 +226,21 @@ function onStateUpdate(): void {
     }
     markActivePaneSeen(); // it may have just finished while on screen
     paneViewOnState(); // the answer panel: the agent may have just become (un)blocked (the rest follows the store: ui/Pane.tsx)
-  } else if (hash.startsWith('#/home/')) {
-    if (homeReplaced(hash)) return;
+  } else if (hash.startsWith('#/desk/')) {
+    if (deskReplaced(hash)) return;
     markActivePaneSeen(); // the orchestrator may have just finished while on screen
     paneViewOnState();
-  } else if (hash === '#/settings' && view.homeMode) { // a Home running on under Settings
-    const o = homeOf(view.paneBackRoute, store.appState);
+  } else if (hash === '#/settings' && view.deskMode) { // a Desk running on under Settings
+    const o = deskOf(view.paneBackRoute, store.appState);
     if (o && o.paneId !== view.activePaneId) { // its orchestrator started, stopped or replaced: drawn afresh under it
-      if (!o.paneId && homeClearing) { holdHomeForReplacement(); return; } // a Clear's gap: the replacement is on its way
-      stopHoldingHome();
+      if (!o.paneId && deskClearing) { holdHomeForReplacement(); return; } // a Clear's gap: the replacement is on its way
+      stopHoldingDesk();
       closePaneView();
-      showHome(o.name, o.paneId, view.paneBackRoute);
+      showDesk(o.name, o.paneId, view.paneBackRoute);
       wsSendWatch();
       return;
     }
-    if (o?.paneId && homeLostTimer) stopHoldingHome(); // its child back after a Clear's gap, under it
+    if (o?.paneId && deskLostTimer) stopHoldingDesk(); // its child back after a Clear's gap, under it
     markActivePaneSeen();
     paneViewOnState();
   }
@@ -250,9 +250,9 @@ function onStateUpdate(): void {
 
 // Opening the app without a route (the PWA's start_url) is decided once, on the first
 // state (resolveRoute): location.replace keeps the empty-hash entry out of history.
-function goHomeToOrchestrator(): boolean {
+function openDefaultDesk(): boolean {
   if (location.hash) return false;
-  const route = resolveRoute('', store.appState, lastHome());
+  const route = resolveRoute('', store.appState, lastDesk());
   if (route.kind !== 'redirect') return false; // no state yet
   location.replace(route.hash);
   return true;
@@ -262,73 +262,73 @@ function goHomeToOrchestrator(): boolean {
 // fetch, whichever lands first) renders it (onStateUpdate).
 let routeRendered = false;
 
-// Home (#/home) is the orchestrator's chat as the app's main screen: the pane view
-// (view.homeMode) with its own chrome — a status bar of its account's agents,
+// Desk (#/desk) is the orchestrator's chat as the app's main screen: the pane view
+// (view.deskMode) with its own chrome — a status bar of its account's agents,
 // dialogue-only chat (no tool calls or injected notifications), a "doing now" line
 // while it works, and a plain messenger composer without terminal keys (ui/Pane.tsx).
 
 // A cleared orchestrator leaves a gap: its old pane is gone before the replacement is
-// detected as an agent. Its Home holds through that gap instead of showing the stopped
-// Home, and gives up only if no orchestrator shows up in time.
-const HOME_REPLACE_GRACE_MS = 8_000;
-let homeLostTimer: ReturnType<typeof setTimeout> | null = null;
-let homeClearing = false; // a Home's Clear is in flight or replacing its orchestrator
-let homeReplacing = 0; // counts the Clears and Reloads of a Home: a late answer acts only while its own is the last
+// detected as an agent. Its Desk holds through that gap instead of showing the stopped
+// Desk, and gives up only if no orchestrator shows up in time.
+const DESK_REPLACE_GRACE_MS = 8_000;
+let deskLostTimer: ReturnType<typeof setTimeout> | null = null;
+let deskClearing = false; // a Desk's Clear is in flight or replacing its orchestrator
+let deskReplacing = 0; // counts the Clears and Reloads of a Desk: a late answer acts only while its own is the last
 
 function holdHomeForReplacement(): void {
-  if (homeLostTimer) return;
-  homeLostTimer = setTimeout(() => {
-    homeLostTimer = null;
-    homeClearing = false;
-    const covered = location.hash === '#/settings' && view.homeMode; // a Home running on under Settings
+  if (deskLostTimer) return;
+  deskLostTimer = setTimeout(() => {
+    deskLostTimer = null;
+    deskClearing = false;
+    const covered = location.hash === '#/settings' && view.deskMode; // a Desk running on under Settings
     const hash = covered ? view.paneBackRoute : location.hash;
-    if (!hash.startsWith('#/home/') || homeOf(hash, store.appState)?.paneId) return; // left, or onStateUpdate re-resolved
+    if (!hash.startsWith('#/desk/') || deskOf(hash, store.appState)?.paneId) return; // left, or onStateUpdate re-resolved
     showToast('Orchestrator stopped', 'It did not come back.');
-    if (covered) onStateUpdate(); // the stopped Home, drawn afresh under Settings
-    else handleRoute(); // the stopped Home
-  }, HOME_REPLACE_GRACE_MS);
+    if (covered) onStateUpdate(); // the stopped Desk, drawn afresh under Settings
+    else handleRoute(); // the stopped Desk
+  }, DESK_REPLACE_GRACE_MS);
 }
 
-function stopHoldingHome(): void {
-  if (homeLostTimer) clearTimeout(homeLostTimer);
-  homeLostTimer = null;
-  homeClearing = false;
+function stopHoldingDesk(): void {
+  if (deskLostTimer) clearTimeout(deskLostTimer);
+  deskLostTimer = null;
+  deskClearing = false;
 }
 
 function handleRoute(e?: Event): void {
   if (!getToken()) {
-    stopHoldingHome();
+    stopHoldingDesk();
     renderTokenScreen();
     return;
   }
-  if (goHomeToOrchestrator()) return; // the hashchange re-enters handleRoute
+  if (openDefaultDesk()) return; // the hashchange re-enters handleRoute
   routeRendered = true;
   const from = e instanceof HashChangeEvent ? new URL(e.oldURL).hash : null;
-  const route = resolveRoute(location.hash, store.appState, lastHome());
+  const route = resolveRoute(location.hash, store.appState, lastDesk());
   if (route.kind === 'settings') {
     openSettingsRoute(from);
     wsSendWatch();
     return;
   }
   if (route.kind !== 'redirect') setSettingsOpen(false);
-  // back from Settings over a Home, which ran on under it: it stays as it is, in sight again (also while a
+  // back from Settings over a Desk, which ran on under it: it stays as it is, in sight again (also while a
   // Clear's replacement is on its way: the hold goes on)
-  if (route.kind === 'home' && from === '#/settings' && view.homeMode && shown.hash === location.hash
-    && (view.activePaneId === route.paneId || (homeClearing && !route.paneId))) {
+  if (route.kind === 'desk' && from === '#/settings' && view.deskMode && shown.hash === location.hash
+    && (view.activePaneId === route.paneId || (deskClearing && !route.paneId))) {
     if (view.activePaneId) dismissNotificationsForPane(view.activePaneId);
     markActivePaneSeen();
     wsSendWatch();
     return;
   }
-  stopHoldingHome(); // a route rendered afresh (left the Home, or its replacement is in) ends any hold
+  stopHoldingDesk(); // a route rendered afresh (left the Desk, or its replacement is in) ends any hold
 
-  // Back from a drawer onto the Home under it, its orchestrator's pane the same: its view goes on as it
+  // Back from a drawer onto the Desk under it, its orchestrator's pane the same: its view goes on as it
   // was, nothing drawn afresh (a new view would empty its chat until the transcript came again).
-  if (route.kind === 'home' && sheet?.open && coveredHome?.hash === location.hash && coveredHome.paneId === route.paneId && shown.hash === location.hash) {
+  if (route.kind === 'desk' && sheet?.open && coveredDesk?.hash === location.hash && coveredDesk.paneId === route.paneId && shown.hash === location.hash) {
     closePaneView(); // the drawer's
     closeSheet();
-    coveredHome = null;
-    view.homeMode = true;
+    coveredDesk = null;
+    view.deskMode = true;
     view.activePaneId = route.paneId;
     resumePaneView();
     if (route.paneId) dismissNotificationsForPane(route.paneId);
@@ -336,15 +336,15 @@ function handleRoute(e?: Event): void {
     wsSendWatch();
     return;
   }
-  // A drawer opening over the Home on screen: the Home's view waits under it, not ended.
-  if (route.kind === 'pane' && view.homeMode && !sheet?.open && shown.hash) {
-    coveredHome = { hash: shown.hash, paneId: view.activePaneId };
+  // A drawer opening over the Desk on screen: the Desk's view waits under it, not ended.
+  if (route.kind === 'pane' && view.deskMode && !sheet?.open && shown.hash) {
+    coveredDesk = { hash: shown.hash, paneId: view.activePaneId };
     suspendPaneView();
-  } else if (route.kind !== 'pane') coveredHome = null;
+  } else if (route.kind !== 'pane') coveredDesk = null;
 
-  closePaneView(); // the drawer's pane, or a Home's (left)
+  closePaneView(); // the drawer's pane, or a Desk's (left)
   view.activePaneId = null;
-  view.homeMode = false;
+  view.deskMode = false;
 
   if (route.kind === 'pane') {
     openPaneRoute(route.paneId, from);
@@ -362,54 +362,54 @@ function handleRoute(e?: Event): void {
     routeRendered = false;
     show('loading', <Center flex={1}><Loader size={20} /></Center>, BARE);
   } else if (route.kind === 'none') {
-    // no Home to open: what one is, and Add a Home (Settings in reach). Each State re-routes, as while loading: the
-    // first Home there is (added, then taken up by the bridge's restart) opens
+    // no Desk to open: what one is, and Add a Desk (Settings in reach). Each State re-routes, as while loading: the
+    // first Desk there is (added, then taken up by the bridge's restart) opens
     routeRendered = false;
-    if (shown.node !== NO_HOMES) show('loading', NO_HOMES, noHomesTopbar());
-  } else if (route.kind === 'home') {
-    showHome(route.name, route.paneId, location.hash);
+    if (shown.node !== NO_DESKS) show('loading', NO_DESKS, noDesksTopbar());
+  } else if (route.kind === 'desk') {
+    showDesk(route.name, route.paneId, location.hash);
   }
 
   wsSendWatch(); // sync the server-side pane watch with the current route
 }
 
 /** The screen under an overlay that has none on show (opened afresh: a notification, a reload): an empty one with the
- *  bare topbar. A Home is drawn only as it is on show: under the drawer its view would run beside the drawer's; closing
- *  the overlay goes to `base` (#/home: the default Home), drawn then. */
+ *  bare topbar. A Desk is drawn only as it is on show: under the drawer its view would run beside the drawer's; closing
+ *  the overlay goes to `base` (#/desk: the default Desk), drawn then. */
 const showBase = (base: string): void => show('loading', null, BARE, base);
 
-/** #/settings: Settings in front of the screen it was opened from, as it is (a Home's view running on),
+/** #/settings: Settings in front of the screen it was opened from, as it is (a Desk's view running on),
  *  else in front of showBase's. Opened from a pane's drawer, in the drawer's place (it replaced
  *  the drawer's entry: nav.ts's go), over the drawer's screen. */
 function openSettingsRoute(from: string | null): void {
-  setSettingsOpen(true); // first: a Home drawn under it is out of sight (markActivePaneSeen)
+  setSettingsOpen(true); // first: a Desk drawn under it is out of sight (markActivePaneSeen)
   if (from === null && shown.hash === view.paneBackRoute) return; // drawn again with no hash change: as it is
   const base = nextOverlayBase(from, view.paneBackRoute);
   if (sheet?.open) { // one overlay at a time
     closePaneView(); // the drawer's
     view.activePaneId = null;
-    view.homeMode = false;
+    view.deskMode = false;
     closeSheet();
-    // the drawer's Home under it, its view waiting: it goes on under Settings as it was (drawn afresh when
+    // the drawer's Desk under it, its view waiting: it goes on under Settings as it was (drawn afresh when
     // its orchestrator's pane changed meanwhile)
-    const o = base.startsWith('#/home/') && shown.hash === base ? homeOf(base, store.appState) : undefined;
-    if (o && coveredHome?.hash === base && coveredHome.paneId === o.paneId && resumePaneView()) {
-      view.homeMode = true;
+    const o = base.startsWith('#/desk/') && shown.hash === base ? deskOf(base, store.appState) : undefined;
+    if (o && coveredDesk?.hash === base && coveredDesk.paneId === o.paneId && resumePaneView()) {
+      view.deskMode = true;
       view.activePaneId = o.paneId;
-    } else if (o) showHome(o.name, o.paneId, base);
-    coveredHome = null;
+    } else if (o) showDesk(o.name, o.paneId, base);
+    coveredDesk = null;
   }
   if (shown.hash !== base) {
     closePaneView();
     view.activePaneId = null;
-    view.homeMode = false;
+    view.deskMode = false;
     showBase(base);
   }
   view.paneOverBase = nextOverlayOverBase(from, base, view.paneOverBase);
   view.paneBackRoute = base;
 }
 
-/** #/pane/<id>: the pane in the drawer, over the Home it was opened from (left as it is: its view stopped, its chat
+/** #/pane/<id>: the pane in the drawer, over the Desk it was opened from (left as it is: its view stopped, its chat
  *  as it was), else over showBase's. */
 function openPaneRoute(paneId: string, from: string | null): void {
   const base = nextOverlayBase(from, view.paneBackRoute);
@@ -454,8 +454,8 @@ function signIn(token: string): void {
 
 // ── Agent lifecycle UI (rename / clear / stop) ────────────────────────────────
 
-// A pane's ⋮ (ui/Pane.tsx's AgentMenu): on a PC Open in herdr, then Rename… (the header follows the store), Clear, Stop. A Home's
-// ⋮ is on its status bar (ui/Pane.tsx's HomeMenu: Compact, Reload rules, Clear, Stop), through the same
+// A pane's ⋮ (ui/Pane.tsx's AgentMenu): on a PC Open in herdr, then Rename… (the header follows the store), Clear, Stop. A Desk's
+// ⋮ is on its status bar (ui/Pane.tsx's DeskMenu: Compact, Reload rules, Clear, Stop), through the same
 // confirm flows. A headless orchestrator's (hl:<name>) go to /api/orchestrators/:name/*: it has no herdr pane.
 function agentActions(paneId: string): AgentActions {
   return {
@@ -475,65 +475,65 @@ async function clearAgentFlow(paneId: string): Promise<void> {
   const ok = await confirmModal('Clear agent?', hl ? 'Starts a fresh session and ends the current one. In-session context is lost.'
     : 'Starts a fresh session (same profile & directory) and closes the current one. In-session context is lost.', 'Clear', false);
   if (!ok) return;
-  if (view.homeMode) { homeClearing = true; homeReplacing++; } // the gap before the replacement isn't a stop
+  if (view.deskMode) { deskClearing = true; deskReplacing++; } // the gap before the replacement isn't a stop
   else clearingPane = paneId;
   try {
     const res = hl ? await orchestratorPost<{ paneId: string }>(hl, 'clear') : await apiPost<ClearResponse>(`/api/agents/${encodeURIComponent(paneId)}/clear`);
     showToast('Cleared', 'Started a fresh session');
-    // Clearing an orchestrator keeps the user on its Home: the state may not know the
-    // replacement yet, so stay on #/home/<name> and let onStateUpdate re-resolve it. The hold's
+    // Clearing an orchestrator keeps the user on its Desk: the state may not know the
+    // replacement yet, so stay on #/desk/<name> and let onStateUpdate re-resolve it. The hold's
     // timer bounds the Clear's flag too: it ends within 8s even if no gap is ever seen.
-    if (view.homeMode) { if (homeClearing) holdHomeForReplacement(); return; }
+    if (view.deskMode) { if (deskClearing) holdHomeForReplacement(); return; }
     if (!drawerShows(paneId)) return; // another pane (or none) opened meanwhile: it stays
     if (res.paneId) showAgent(res.paneId); // the replacement, in the drawer the Clear came from
     else closeAgent();
   } catch (err) {
-    stopHoldingHome();
+    stopHoldingDesk();
     showToast('Clear failed', (err as Error).message);
-    if (view.homeMode) handleRoute(); // it may have stopped meanwhile: show what the State says
+    if (view.deskMode) handleRoute(); // it may have stopped meanwhile: show what the State says
     else if (drawerShows(paneId) && !findPane(paneId)) leaveClosedPane(); // gone, the Clear failed or not
   } finally {
     if (clearingPane === paneId) clearingPane = null;
   }
 }
 
-// A Home's Reload (its ⋮'s Reload rules, its Rules sheet's Reload now): its child starts again on the same session and reads its rules as
+// A Desk's Reload (its ⋮'s Reload rules, its Rules sheet's Reload now): its child starts again on the same session and reads its rules as
 // they are now. The gap in between is held as a Clear's (the same hl:<name> comes back; its chat goes on). A failure
-// touches the screen only while that Home is still the one on show (another Home opened meanwhile has its own state)
-// and no Clear or Reload was begun since (that one holds the Home now).
-async function reloadHomeFlow(name: string): Promise<void> {
-  const mine = ++homeReplacing;
-  homeClearing = true;
+// touches the screen only while that Desk is still the one on show (another Desk opened meanwhile has its own state)
+// and no Clear or Reload was begun since (that one holds the Desk now).
+async function reloadDeskFlow(name: string): Promise<void> {
+  const mine = ++deskReplacing;
+  deskClearing = true;
   try {
     await orchestratorPost(name, 'reload');
     showToast('Rules reloaded', 'The orchestrator started again on its session');
-    if (mine === homeReplacing && homeClearing) holdHomeForReplacement(); // bounds the flag, as a Clear's; one begun since has its own
+    if (mine === deskReplacing && deskClearing) holdHomeForReplacement(); // bounds the flag, as a Clear's; one begun since has its own
   } catch (err) {
     showToast('Reload failed', (err as Error).message);
-    if (mine !== homeReplacing) return; // a Clear or a Reload begun since holds the Home now
-    if (location.hash !== homeHash(name)) { if (homeClearing) holdHomeForReplacement(); return; }
-    stopHoldingHome();
-    if (view.homeMode) handleRoute(); // it may have stopped meanwhile: show what the State says
+    if (mine !== deskReplacing) return; // a Clear or a Reload begun since holds the Desk now
+    if (location.hash !== deskHash(name)) { if (deskClearing) holdHomeForReplacement(); return; }
+    stopHoldingDesk();
+    if (view.deskMode) handleRoute(); // it may have stopped meanwhile: show what the State says
   }
 }
-onRulesReload((name) => { void reloadHomeFlow(name); });
+onRulesReload((name) => { void reloadDeskFlow(name); });
 
-// ── A running Home ────────────────────────────────────────────────────────────
+// ── A running Desk ────────────────────────────────────────────────────────────
 
-/** The Home `hash` (#/home/<name>): its orchestrator's pane running (`paneId`), else stopped. */
-function showHome(name: string, paneId: string | null, hash: string): void {
-  view.homeMode = true;
+/** The Desk `hash` (#/desk/<name>): its orchestrator's pane running (`paneId`), else stopped. */
+function showDesk(name: string, paneId: string | null, hash: string): void {
+  view.deskMode = true;
   view.activePaneId = paneId;
-  try { localStorage.setItem(STORAGE_HOME, name); } catch { /* memory-only */ }
+  try { localStorage.setItem(STORAGE_DESK, name); } catch { /* memory-only */ }
   if (paneId) {
     if (!view.settingsOpen) dismissNotificationsForPane(paneId); // under Settings: as it closes
     markActivePaneSeen();
     view.paneViewMode = openingMode(paneId); // as openPaneRoute's
-    const actions = { clear: () => { void clearAgentFlow(paneId); }, stop: () => { void stopAgentFlow(paneId); }, reload: () => { void reloadHomeFlow(name); } };
-    show('pane', <Pane paneId={paneId} home actions={actions} name={name} />, homeTopbar(paneId, name, actions), hash);
+    const actions = { clear: () => { void clearAgentFlow(paneId); }, stop: () => { void stopAgentFlow(paneId); }, reload: () => { void reloadDeskFlow(name); } };
+    show('pane', <Pane paneId={paneId} desk actions={actions} name={name} />, deskTopbar(paneId, name, actions), hash);
   } else {
     // its warnings offer Clear while stopped too (a fresh session)
-    show('pane', <StoppedHome name={name} clear={() => { void clearAgentFlow(`hl:${name}`); }} />, stoppedHomeTopbar(name), hash);
+    show('pane', <StoppedDesk name={name} clear={() => { void clearAgentFlow(`hl:${name}`); }} />, stoppedDeskTopbar(name), hash);
   }
 }
 
@@ -603,7 +603,7 @@ export function start(): void {
   // re-reads its screen or transcript from its own listener, pane-view.ts)
   document.addEventListener('visibilitychange', () => {
     if (view.paneViewMode !== 'chat') wsSendWatch(); // pause/resume the pane watch
-    if (document.hidden || !view.activePaneId || view.settingsOpen) return; // a Home under Settings: as it closes
+    if (document.hidden || !view.activePaneId || view.settingsOpen) return; // a Desk under Settings: as it closes
     // Returning to a pane that's already open (app switch, no route change) won't
     // fire handleRoute, so clear any OS notification raised for it while hidden.
     dismissNotificationsForPane(view.activePaneId);
