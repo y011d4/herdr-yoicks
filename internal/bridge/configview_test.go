@@ -64,17 +64,12 @@ func TestRestartKeys(t *testing.T) {
 		"the port":           {func(c *Config) { c.Port = 8391 }, []string{"port"}},
 		"the host":           {func(c *Config) { c.Host = "0.0.0.0" }, []string{"host"}},
 		"ntfy":               {func(c *Config) { c.NotifyURL = new("https://ntfy.example/t") }, []string{"notify_url"}},
-		"the PR watch": {func(c *Config) {
-			for i := range c.Orchestrators {
-				c.Orchestrators[i].PRWatch = true
-			}
-		}, []string{"pr_watch"}},
-		"a label":           {func(c *Config) { c.Orchestrators[0].Label = "Other" }, []string{"orchestrators"}},
-		"an env":            {func(c *Config) { c.Orchestrators[0].Env = map[string]string{"CLAUDE_CONFIG_DIR": "/d"} }, []string{"orchestrators"}},
-		"the order":         {func(c *Config) { slices.Reverse(c.Orchestrators) }, []string{"orchestrators"}},
-		"one more":          {func(c *Config) { c.Orchestrators = append(c.Orchestrators, OrchestratorDef{Name: "c"}) }, []string{"orchestrators"}},
-		"a profile":         {func(c *Config) { c.LaunchProfiles["x"] = LaunchProfile{Argv: []string{"claude", "-x"}} }, []string{"launch_profiles"}},
-		"several, in order": {func(c *Config) { c.Port, c.Orchestrators[1].Label = 1, "B" }, []string{"port", "orchestrators"}},
+		"a label":            {func(c *Config) { c.Orchestrators[0].Label = "Other" }, []string{"orchestrators"}},
+		"an env":             {func(c *Config) { c.Orchestrators[0].Env = map[string]string{"CLAUDE_CONFIG_DIR": "/d"} }, []string{"orchestrators"}},
+		"the order":          {func(c *Config) { slices.Reverse(c.Orchestrators) }, []string{"orchestrators"}},
+		"one more":           {func(c *Config) { c.Orchestrators = append(c.Orchestrators, OrchestratorDef{Name: "c"}) }, []string{"orchestrators"}},
+		"a profile":          {func(c *Config) { c.LaunchProfiles["x"] = LaunchProfile{Argv: []string{"claude", "-x"}} }, []string{"launch_profiles"}},
+		"several, in order":  {func(c *Config) { c.Port, c.Orchestrators[1].Label = 1, "B" }, []string{"port", "orchestrators"}},
 	} {
 		disk := base()
 		c.edit(&disk)
@@ -110,7 +105,8 @@ func TestConfigView(t *testing.T) {
 	if v.Home != os.Getenv("HOME") || v.Home == "" { // the picker shows a path under it from ~
 		t.Errorf("home: %q", v.Home)
 	}
-	if v.PublicURL != "https://pc.example.ts.net" || !v.PRWatch || !v.Canary {
+	// the obsolete pr_watch: no key of the view, nothing to restart for
+	if v.PublicURL != "https://pc.example.ts.net" || !v.Canary || strings.Contains(body, "rWatch") {
 		t.Errorf("%+v", v)
 	}
 	// never the ntfy URL, nor a value of an env name the form doesn't know: in no field of the answer
@@ -131,6 +127,7 @@ func TestConfigView(t *testing.T) {
 	}
 	for i := range want {
 		want[i].Schedules, want[i].Repos = []ConfigSchedule{}, []string{}
+		want[i].Templates = scheduleTemplates(want[i].Name, nil)
 	}
 	if got, _ := json.Marshal(v.Orchestrators); string(got) != string(mustJSON(t, want)) {
 		t.Errorf("orchestrators:\n%s\nwant\n%s", got, mustJSON(t, want))
@@ -150,7 +147,7 @@ func TestConfigView(t *testing.T) {
 	}
 	os.WriteFile(file, []byte(`{"port": 8399, "pr_watch": false, "canary": false, "orchestrators": [{"name": "personal", "label": "Me"}]}`), 0o644)
 	v, _ = b.configOf(t)
-	if !slices.Equal(v.RestartNeeded, []string{"notify_url", "pr_watch", "orchestrators", "launch_profiles"}) || v.Canary || v.PRWatch || v.NotifyURL != nil || v.PublicURL != "" {
+	if !slices.Equal(v.RestartNeeded, []string{"notify_url", "orchestrators", "launch_profiles"}) || v.Canary || v.NotifyURL != nil || v.PublicURL != "" {
 		t.Errorf("after an edit: %+v", v)
 	}
 	if got := b.stale(t); !slices.Equal(got, v.RestartNeeded) {
@@ -165,14 +162,14 @@ func TestConfigView(t *testing.T) {
 	// a symlink: read, as the bridge reads it, but not for the app to replace
 	os.Remove(file)
 	target := filepath.Join(t.TempDir(), "dotfiles.json")
-	os.WriteFile(target, []byte(`{"port": 8399, "pr_watch": true}`), 0o644)
+	os.WriteFile(target, []byte(`{"port": 8399, "canary": false}`), 0o644)
 	os.Symlink(target, file)
-	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a regular file") || !v.PRWatch || v.Rev != "" {
+	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a regular file") || v.Canary || v.Rev != "" {
 		t.Errorf("a symlink: %+v", v)
 	}
 	// …and one to nothing reads as no file, which still isn't the app's to make
 	os.Remove(target)
-	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a regular file") || v.PRWatch || v.Rev != "" {
+	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a regular file") || !v.Canary || v.Rev != "" {
 		t.Errorf("a link to nothing: %+v", v)
 	}
 }
@@ -189,7 +186,7 @@ func mustJSON(t *testing.T, v any) []byte {
 func TestConfigViewWithoutAFile(t *testing.T) {
 	b, _ := configBridge(t, "")
 	v, _ := b.configOf(t)
-	if v.Problem != "" || v.Rev != "" || len(v.RestartNeeded) != 0 || v.PRWatch || !v.Canary || v.NotifyURL != nil {
+	if v.Problem != "" || v.Rev != "" || len(v.RestartNeeded) != 0 || !v.Canary || v.NotifyURL != nil {
 		t.Errorf("%+v", v)
 	}
 	if len(v.Orchestrators) != 1 || v.Orchestrators[0].Name != "default" || len(v.LaunchProfiles) != 3 {
@@ -205,7 +202,7 @@ func TestConfigViewWithoutAFile(t *testing.T) {
 }
 
 func TestRestartRoute(t *testing.T) {
-	b, file := configBridge(t, `{"port": 8399, "pr_watch": false}`)
+	b, file := configBridge(t, `{"port": 8399}`)
 	post := func() (int, string) {
 		status, body, _ := b.do(t, "POST", "/api/bridge/restart", b.token, nil)
 		return status, body
@@ -233,7 +230,7 @@ func TestRestartRoute(t *testing.T) {
 		t.Errorf("another host: %d %s", status, body)
 	}
 	// a binary that is gone
-	os.WriteFile(file, []byte(`{"port": 8399, "pr_watch": true}`), 0o644)
+	os.WriteFile(file, []byte(`{"port": 8399, "canary": false}`), 0o644)
 	exe := selfExe
 	selfExe = filepath.Join(t.TempDir(), "gone")
 	if status, body := post(); status != 409 || !strings.Contains(body, "no_binary") {

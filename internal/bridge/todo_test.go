@@ -289,8 +289,8 @@ func TestHeadlessTodo(t *testing.T) {
 
 // The user ticking items off or dismissing them wakes the Home: those within wakeCoalesce in one
 // message, one line each, a dismissed one's its own (no next step follows it); while it is stopped,
-// never (not at its next start either). The PR watch's removal and the orchestrator's own done
-// wake nothing of this kind; a dismiss that isn't 1 removes nothing.
+// never (not at its next start either). The orchestrator's own done wakes nothing of this
+// kind; a dismiss that isn't 1 removes nothing.
 func TestHeadlessTodoTickWake(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)

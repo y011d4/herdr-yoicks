@@ -317,13 +317,21 @@ const shots: Shot[] = [
     } },
   { name: 'home-add', draw: settings, act: () => tap('[data-settings-home="+"]', '[data-home-editor=""]') },
   // a Home's Schedules sheet (personal: one that ran, one whose check fails, one turned off), a schedule's editor (the
-  // failing one: every, between, days, its check) and a new one's (at a time)
+  // failing one: every, between, days, its check), a new one's (at a time) and one from the
+  // PR merges template: Add from template…'s menu open, and the editor it fills
   { name: 'schedules', sizes: ['phone', 'pc'], before: () => openSchedules('personal'), draw: () => <SchedulesSheet />,
     act: () => shown('.schedules-sheet [data-schedule]'), clip: () => $('.schedules-sheet') },
   { name: 'schedule-edit', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet'),
     act: () => tap('[data-schedule=reviews] [data-action=schedule-open]', '[data-schedule-editor=reviews]') },
   { name: 'schedule-new', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet'),
     act: () => tap('.schedules-sheet [data-action=schedule-add]', '.schedules-sheet [data-schedule-editor] [data-field=at]') },
+  { name: 'schedule-templates', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet'),
+    act: () => tap('.schedules-sheet [data-action=schedule-from-template]', '[data-templates] [data-template=pr-merges]') },
+  { name: 'schedule-template', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet'),
+    act: async () => {
+      await tap('.schedules-sheet [data-action=schedule-from-template]', '[data-templates] [data-template=pr-merges]');
+      await tap('[data-templates] [data-template=pr-merges]', '.schedules-sheet [data-schedule-editor=pr-merges] [data-field=every]');
+    } },
 
   // Settings' General, a section each: this device's, the connection, the bridge's config.json, sign-out; what config.json
   // has that the bridge hasn't taken up (and its restart, over both parts); the public URL's field and a launch profile's

@@ -1085,16 +1085,6 @@ func (r *headlessRunner) tell(w *hlWatch, line, status string, seq int64, end bo
 	return true
 }
 
-// notice queues line as a wake-up of the bridge's own (the PR watch's), saved like a worker's:
-// one queued while it is stopped is written at its next start.
-func (r *headlessRunner) notice(line string) {
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	r.wakes = append(r.wakes, "[yoicks] "+line)
-	r.scheduleWakes()
-	r.persist()
-}
-
 // queueSchedule queues a schedule's wake-up (scheduler.go: a whole message, each line [yoicks] …)
 // while it is meant to run: a Home stopped, or in error, gets none, not even at its next start (the
 // schedule runs again then). false when it isn't. Once written, onWoke gets it.

@@ -144,6 +144,7 @@ describe('a Home’s schedules', () => {
     await open(withList(() => Array.from({ length: 10 }, (_, i) => sched({ id: `s${i}` }))));
     assert.ok($<HTMLButtonElement>('[data-action=schedule-add]').disabled);
     assert.equal(text('[data-action=schedule-add]'), 'At most 10 per Home');
+    assert.ok($<HTMLButtonElement>('[data-action=schedule-from-template]').disabled, 'nor from a template');
   });
 
   it('a switch saves the whole list at once, over the rev it was read at; not while another one is flagged', async () => {
@@ -284,6 +285,51 @@ describe('a Home’s schedules', () => {
     await tap('[data-action=schedule-save]');
     await answer('PATCH /api/config', fail('invalid_params', "schedules.list[0].tz: a time zone's name, as Asia/Tokyo (empty: the PC's)"), 400);
     assert.equal(text('[data-schedule-editor] [data-field=error]'), "“Evening summary” (fix or delete it first): a time zone's name, as Asia/Tokyo (empty: the PC's)");
+  });
+
+  it('Add from template… lists the templates, each with what it does; one opens the editor filled for this Home: what is typed over it is added, and then it is a schedule as any', async () => {
+    await open(withList((l) => l.slice(0, 2)));
+    assert.equal($('[data-template]'), null, 'behind Add from template…');
+    await tap('[data-action=schedule-add]');
+    assert.equal(field('label').value, '', 'a blank one: no template in the editor');
+    assert.equal(ed('[data-template]'), null);
+    await tap('[data-action=schedule-back]');
+    await tap('[data-action=schedule-from-template]');
+    assert.match(text('[data-template=pr-merges]')!, /^PR merges.*merged or closed/);
+    // Escape with the menu up is the menu's: the sheet stays
+    await fire(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    assert.ok($('#screen-schedules'), 'the sheet stays');
+    if (!$('[data-template=pr-merges]')) await tap('[data-action=schedule-from-template]');
+    await tap('[data-template=pr-merges]');
+    assert.equal(text('.settings-section-title'), 'New schedule');
+    assert.equal(ed('[data-template]'), null);
+    assert.equal(field('label').value, 'PR merges');
+    assert.ok((ed('[data-field=mode] input[value=every]') as HTMLInputElement).checked);
+    assert.equal(field('every').value, '1');
+    assert.equal(field<HTMLTextAreaElement>('command').value, '"$YOICKS_BIN" todo-prs personal');
+    assert.ok((ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).checked);
+    assert.match(field<HTMLTextAreaElement>('prompt').value, /^Each line is a PR on your to-do list/);
+    await type(field('every'), '2');
+    await tap('[data-action=schedule-save]');
+    const [p] = patches();
+    const [t] = recorded.orchestrators[0].templates;
+    assert.deepEqual(p.schedules.list, [...list().slice(0, 2), { ...t.fields, every: 2 }]);
+    await answer('PATCH /api/config', saved);
+    const after = withList((l) => [...l.slice(0, 2), { ...t.fields, every: 2, problem: '' }]);
+    after.rev = 'r2';
+    await answer('GET /api/config', after);
+    assert.equal(text('.settings-section-title'), 'Schedule', 'the one added, as saved');
+    assert.equal(field('every').value, '2');
+  });
+
+  it('a template whose id the Home has already (the bridge sends none) is added under a new one', async () => {
+    const c = withList((l) => l.slice(0, 2));
+    c.orchestrators[0].templates[0].fields.id = '';
+    await open(c);
+    await tap('[data-action=schedule-from-template]');
+    await tap('[data-template=pr-merges]');
+    await tap('[data-action=schedule-save]');
+    assert.match(patches()[0].schedules.list.at(-1).id, /^[0-9a-f]{8}$/);
   });
 
   it('times are typed 24-hour, never picked: saved as HH:MM, one that isn’t a time said under its field', async () => {

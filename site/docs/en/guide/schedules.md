@@ -16,7 +16,9 @@ A schedule is three things:
 
 Schedules belong to a Home. In the app, **Schedules** in Settings (⚙) → **Homes**, on that Home (a stopped Home has it too; its row counts them, or says `n · failing`), lists them: when each
 runs, what it did last, and a switch that turns it on or off at once. A tap opens one's editor, and **+ Add a
-schedule** a new one's:
+schedule** a new one's. Beside it, **Add from template…** lists the built-in schedules to start from, each with what
+it does: one opens the same editor, already filled in for this Home, for you to change before **Add** (**PR merges**,
+[below](#pr-merges)). The editor has:
 
 - **Name**: its title in the app and in the message.
 - **When**: **At a time**, or **Every…** so many minutes (**Only between two times** narrows it); the days (all
@@ -97,7 +99,7 @@ wrong type, an unknown day) doesn't run, and `GET /api/config` says why ([API](.
 ## Checks {#checks}
 
 The `command` is run as you, the way the bridge runs: `/bin/sh -c '<command>'`, in your home directory, with the
-bridge's environment, no input, in a process group of its own. It has 30 seconds, then that group is killed, as it
+bridge's environment (and `YOICKS_BIN`, the bridge's own `yoicks` binary), no input, in a process group of its own. It has 30 seconds, then that group is killed, as it
 is once the command is done (what it left running in the background goes with it); the first 64 KB of what it prints
 are read.
 
@@ -186,3 +188,38 @@ and the instruction has it start a reviewer.
   PR.
 - How the Home finds the repository on the PC is up to it (`overview`, its local rules): writing the paths down in
   its local rules makes it sure.
+
+### PR merges (GitHub) {#pr-merges}
+
+A Home's to-do list holds the PRs waiting for you to merge them (an item with the PR's link). On that Home's
+**Schedules**, pick **Add from template… → PR merges**, then **Add**. Each minute its check asks GitHub
+about those PRs, and one merged or closed since wakes the Home. A merged one: it marks the item done, has the change
+deployed where its rules allow it, and cleans up the worker. A closed one: it marks the item done and asks you before
+cleaning up the worker. The template fills in this (on a Home named `personal`), all of it
+yours to change before **Add**:
+
+```json
+{
+  "id": "pr-merges",
+  "label": "PR merges",
+  "every": 1,
+  "command": "\"$YOICKS_BIN\" todo-prs personal",
+  "wake_on": "new_lines",
+  "prompt": "Each line is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+}
+```
+
+- The check is [`yoicks todo-prs <home>`](../reference/cli), run as the bridge's own binary (`$YOICKS_BIN`). It reads
+  that Home's to-do list and prints its github.com PRs that are no longer open, one line each: `MERGED`, `CLOSED` or
+  `UNREADABLE` (no such PR, or none your `gh` login can read), the PR's link, then the item's id and its worker. It
+  asks about all of them in one GraphQL request through your `gh` (one point of the 5000 an hour a login has), and
+  changes nothing.
+- It needs `gh` on the bridge's PATH, logged in (`gh auth status` at the PC). `gh` failing (logged out, no network)
+  or a list it can't read fails the check, which alerts you.
+- Each Home that should notice merges gets its own: the template names the Home it is added on.
+- Only the PRs on that list are looked at: an item you tick off or dismiss is no longer watched. A merged PR's item
+  stays on the list until the Home marks it done, and a stopped Home's waits for its Start.
+- The item needs the PR's link as its `url`. Your local rules can make sure of that: "A PR to merge goes on the to-do
+  list with its link as `url` and the worker that opened it as `agent`; give a PR's link only to the item for merging
+  it."
+- What is merged already when you add it is taken as told (as any check's first look): ask the Home about those.

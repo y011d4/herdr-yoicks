@@ -426,7 +426,7 @@ func TestHeadlessWakeDefersAQuestion(t *testing.T) {
 	written := func() int { return len(b.wakesWith(t, "[yoicks] news")) }
 
 	p := b.ask(t, "ask")
-	h.notice("news 1")
+	h.queueSchedule("[yoicks] news 1")
 	b.clock.Advance(deferAfter - time.Second) // looked at each wakeCoalesce: still held
 	if v := b.view(t); v.Headless.Pending == nil || len(v.Headless.Deferred) != 0 || b.queuedWakes() != 1 || written() != 0 {
 		t.Fatalf("within the grace: pending %v, deferred %v, %d held, %d written", v.Headless.Pending, v.Headless.Deferred, b.queuedWakes(), written())
@@ -447,7 +447,7 @@ func TestHeadlessWakeDefersAQuestion(t *testing.T) {
 	if v := b.view(t); v.Headless.Pending == nil || v.Headless.Status != "blocked" {
 		t.Fatalf("no wake-up, no deferral: %+v", v.Headless)
 	}
-	h.notice("news 2")
+	h.queueSchedule("[yoicks] news 2")
 	b.pass(t, "the wake-up", wakeCoalesce) // open that long already: put off at the first look
 	v := b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Pending == nil && len(v.Headless.Deferred) == 1 })
 	if v.Headless.Deferred[0].ID != p.ID {
@@ -474,7 +474,7 @@ func TestHeadlessWakeDefersAQuestion(t *testing.T) {
 		defer h.mu.Unlock()
 		return len(h.asks) == 1
 	})
-	h.notice("news 3")
+	h.queueSchedule("[yoicks] news 3")
 	b.clock.Advance(2 * wakeCoalesce)
 	if held, n := b.queuedWakes(), len(b.wakesWith(t, "[yoicks] news 3")); held != 1 || n != 0 {
 		t.Fatalf("behind a question on its way: %d held, %d written", held, n)
@@ -539,18 +539,13 @@ func TestHeadlessRulesSections(t *testing.T) {
 	// the rules are the bundled ones (a changed rules.md needs no Clear: a resumed session reads
 	// the new one at its start, checked live with Claude Code 2.1.322)
 	rules, _ := os.ReadFile(filepath.Join("..", "..", "orchestrator", "rules.md"))
-	hl := rulesFor(string(rules), false)
-	if !strings.Contains(hl, "agent_prompt") || strings.Contains(hl, "{{yoicks}}") || strings.Contains(hl, "pr-watch -->") {
-		t.Error("rulesFor's sections")
+	hl := orchestratorFiles(OrchestratorDef{Name: "p"}, string(rules))["rules.md"]
+	if hl != string(rules) || !strings.Contains(hl, "agent_prompt") || strings.Contains(hl, "{{yoicks}}") || strings.Contains(hl, "pr-watch -->") {
+		t.Error("the bundled rules")
 	}
-	// a PR not ready to merge leaves the to-do list until it is (every Home, pr_watch or not)
+	// a PR not ready to merge leaves the to-do list until it is
 	if !strings.Contains(hl, "A PR's item is for merging it now.") {
 		t.Error("the to-do list's PR rule")
-	}
-	// the PR watch's parts: only for a Home with pr_watch
-	pr := orchestratorFiles(OrchestratorDef{Name: "p", PRWatch: true}, string(rules))["rules.md"]
-	if strings.Contains(hl, "[yoicks] PR") || !strings.Contains(pr, "`[yoicks] PR merged: <url>") || strings.Contains(pr, "pr-watch -->") || len(pr) <= len(hl) {
-		t.Error("rulesFor's pr-watch sections")
 	}
 }
 

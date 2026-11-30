@@ -33,6 +33,7 @@ description = "yoicks bridge status"
 herdr のペインの Claude Code のセッションは、これでほかのエージェントを動かせます。
 どのコマンドも、呼び出し元の Claude アカウントの外には触れません ([orchestrator](../guide/orchestrators#what-it-can-reach) を参照)。
 orchestrator は同じものをツールとして持っています。
+最後の `todo-prs` は、スケジュールの確認のためのものです。Home のやることリスト (あなたのファイル) を読みます。
 
 - `overview` — このアカウントのほかのエージェントを、読み取り専用のテキストでまとめます (場所、起動ディレクトリ、ステータス、最後の依頼、最後の返答、実行中のツール呼び出し)。
 - `agent get|read|prompt|wait <target> [flags]` — そのエージェントに対して `herdr agent …` を実行します。
@@ -56,3 +57,7 @@ orchestrator は同じものをツールとして持っています。
   ディレクトリの名前が示すブランチ (`<repo>-wt-<branch>`。reflog でも、そのブランチから始まったことがわかるもの) は、そのブランチもマージ済みのときだけ消します。
   そうでなければブランチは残し、答えにそう書きます。
   worktree にシェルが残っていても、削除は妨げられません。herdr がそのワークスペースを閉じます。
+- `todo-prs <home>` — その Home のやることリストにある github.com の PR のうち、もう open でないものを 1 行ずつ出力します:
+  `MERGED|CLOSED|UNREADABLE <url> (to-do <id>, worker <name>)` (`UNREADABLE` は、その PR が無いか、あなたの `gh` のログインでは読めないもの)。
+  全部を `gh` 経由で GitHub に 1 回で問い合わせ、何も変えません。`gh` の失敗、読めないリスト、`config.json` に無い Home は終了コード 1 です。
+  [PR merges](../guide/schedules#pr-merges) テンプレートの確認がこれを動かします。

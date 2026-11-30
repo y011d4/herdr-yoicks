@@ -14,8 +14,8 @@
 A [herdr](https://herdr.dev) plugin for running many coding agents at once through one of them. You hand the work
 to an **orchestrator**, a Claude Code agent you talk to on its **Home**. It starts a worker for each task (in a git
 worktree of its own when several change one repository), follows them, and comes back to you only when one is done
-or needs you. It also keeps a to-do list of what only you can do and, with `pr_watch` on,
-goes on after a PR is merged. A small local bridge serves all of it to your phone or a PC's browser: no account, no cloud.
+or needs you. It also keeps a to-do list of what only you can do and, with a schedule
+that watches it, goes on after a PR is merged. A small local bridge serves all of it to your phone or a PC's browser: no account, no cloud.
 
 **Documentation: https://yoicks.y011d4.com/docs/en/** (日本語: https://yoicks.y011d4.com/docs/ja/)
 

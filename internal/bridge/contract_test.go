@@ -99,7 +99,7 @@ func withHeadless(state ClientState) ClientState {
 		{ID: "d4e5f6", Text: "delete ~/backup.tgz", Due: &due, CreatedAt: now}}
 	state.Orchestrators = append(slices.Clone(state.Orchestrators), v)
 	state.ClaudeCheck = &ClaudeCheck{At: now, Version: "2.1.330", OK: false, Failed: []string{"interrupt", "resume"}}
-	state.ConfigStale = []string{"pr_watch", "orchestrators"}
+	state.ConfigStale = []string{"notify_url", "orchestrators"}
 	// a review of the pilot's to-do PR running, and an agent's finished that no one could take
 	state.CritReviews = []CritReviewView{{ID: "0a1b2c3d4e5f6071", URL: new("https://github.com/o/r/pull/108"), Home: "pilot"},
 		{ID: "8192a3b4c5d6e7f8", PaneID: new("p3"), Home: "personal", Undelivered: new("My review of the changes in /home/u/repo-wt-feat in crit (yoicks sent it at Finish Review): 1 comment.\n- a.go:4: why?")}}
@@ -108,17 +108,18 @@ func withHeadless(state ClientState) ClientState {
 
 // contractConfig is GET /api/config: a file with two Homes, one on another account with an env the form doesn't know.
 func contractConfig() ConfigView {
-	return ConfigView{Rev: "3f2a9c0d1b7e4a56", RestartNeeded: []string{"pr_watch", "orchestrators"},
+	return ConfigView{Rev: "3f2a9c0d1b7e4a56", RestartNeeded: []string{"notify_url", "orchestrators"},
 		Listen:    ConfigListen{Host: "127.0.0.1", Port: 8390, HostFrom: "default", PortFrom: "env"},
-		PublicURL: "https://pc.example.ts.net", NotifyURL: &ConfigURL{Origin: "https://ntfy.example.net"}, PRWatch: true, Canary: true,
+		PublicURL: "https://pc.example.ts.net", NotifyURL: &ConfigURL{Origin: "https://ntfy.example.net"}, Canary: true,
 		Orchestrators: []ConfigHome{{Name: "personal", Label: "Personal", OtherEnv: []string{}, Repos: []string{"/home/me/src/app", "/home/me/src/site"}, Schedules: []ConfigSchedule{
 			{ScheduleFields: ScheduleFields{ID: "digest", Label: "Evening summary", Enabled: true, At: "18:00", Days: []string{"mon", "tue", "wed", "thu", "fri"},
 				Prompt: "Summarize what was done today, briefly."}},
 			{ScheduleFields: ScheduleFields{ID: "reviews", Label: "Review requests", Enabled: true, Every: 5, Days: []string{}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo",
 				Command: "gh search prs user-review-requested:@me --state=open --json url --jq '.[].url'", WakeOn: "new_lines", Prompt: "Start a reviewer for each new PR."}},
-			{ScheduleFields: ScheduleFields{ID: "old", Enabled: false, Days: []string{}, Prompt: "x"}, Problem: "at (HH:MM) or every (minutes): one of the two"}}},
+			{ScheduleFields: ScheduleFields{ID: "old", Enabled: false, Days: []string{}, Prompt: "x"}, Problem: "at (HH:MM) or every (minutes): one of the two"}},
+			Templates: scheduleTemplates("personal", nil)},
 			{Name: "work", Label: "work", ClaudeConfigDir: "~/.config/claude/work", CodexHome: "~/.config/codex/work", OtherEnv: []string{"GH_HOST"},
-				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)", Schedules: []ConfigSchedule{}, Repos: []string{}}},
+				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)", Schedules: []ConfigSchedule{}, Repos: []string{}, Templates: scheduleTemplates("work", nil)}},
 		Timezone: "Asia/Tokyo", Home: "/home/me",
 		LaunchProfiles: []ConfigProfile{{"claude", []string{"claude"}, true}, {"claude-sonnet", []string{"claude", "--model", "sonnet"}, false}}}
 }
@@ -254,7 +255,7 @@ import type { TimelineItem } from '../src/transcript.ts';
 	}{{"state", "AppState", stateJSON}, {"messages", "WsMessage[]", msgsJSON}, {"items", "TimelineItem[]", itemsJSON},
 		{"rules", "RulesResponse", contractJSON(t, contractRules())}, {"rulesSaved", "RulesSaved", contractJSON(t, okWith(rulesSaved{Rev: "9f86d081884c7d65"}))},
 		{"rulesConflict", "RulesConflict", contractJSON(t, contractRulesConflict())}, {"config", "ConfigResponse", contractJSON(t, contractConfig())},
-		{"configSaved", "ConfigSaved", contractJSON(t, okWith(configSaved{Rev: "7c1d0e2f3a4b5c6d", RestartNeeded: []string{"pr_watch"}}))},
+		{"configSaved", "ConfigSaved", contractJSON(t, okWith(configSaved{Rev: "7c1d0e2f3a4b5c6d", RestartNeeded: []string{"orchestrators"}}))},
 		{"interrupt", "InterruptResponse", contractJSON(t, okWith(interrupted{&SentMessage{Text: "> Replying to your message: The PR is ready\n\nmerge it",
 			Images: []SentImage{{"image/png", "iVBORw0KGgo="}}}}))}} {
 		ts.WriteString("export const " + c.name + ": " + c.typ + " = " + string(bytes.TrimSpace(c.json)) + ";\n\n")

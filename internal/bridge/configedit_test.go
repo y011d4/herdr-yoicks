@@ -69,12 +69,13 @@ func TestConfigPatch(t *testing.T) {
 	// what can't be an edit: nothing is written
 	for body, want := range map[string]string{
 		`{}`:                                  "baseRev",
-		`{"prWatch": true}`:                   "baseRev",
+		`{"canary": true}`:                    "baseRev",
 		`{"baseRev": "` + rev() + `"}`:        "nothing to change",
 		`{"baseRev": "x", "host": "0.0.0.0"}`: "no other key",
 		`{"baseRev": "x", "notifyUrl": "https://evil.example"}`:                                          "no other key",
 		`{"baseRev": "x", "launchProfiles": {}}`:                                                         "nothing to change",
-		`{"baseRev": "x", "prWatch": "yes"}`:                                                             "baseRev",
+		`{"baseRev": "x", "canary": "yes"}`:                                                              "baseRev",
+		`{"baseRev": "x", "prWatch": true}`:                                                              "no other key",
 		`{"baseRev": "x", "orchestrators": []}`:                                                          "between 1 and",
 		`{"baseRev": "x", "orchestrators": [{"name": "a b"}]}`:                                           "orchestrators[0].name",
 		`{"baseRev": "x", "orchestrators": [{"name": "../up"}]}`:                                         "orchestrators[0].name",
@@ -96,19 +97,19 @@ func TestConfigPatch(t *testing.T) {
 		t.Fatal("a refused edit wrote the file")
 	}
 	// the file as another program left it meanwhile
-	if status, out := b.patchConfig(t, `{"baseRev": "0000000000000000", "prWatch": true}`); status != 409 || !strings.Contains(out, `"conflict"`) || read() != before {
+	if status, out := b.patchConfig(t, `{"baseRev": "0000000000000000", "canary": false}`); status != 409 || !strings.Contains(out, `"conflict"`) || read() != before {
 		t.Fatalf("an old rev: %d %s", status, out)
 	}
 
-	// the two switches: one key each, the rest of the file as it was (canary off is the script's `"canary": false`)
-	status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "prWatch": true, "canary": false}`)
+	// the switch: its key, the rest of the file as it was (canary off is the script's `"canary": false`; an old pr_watch stays)
+	status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "canary": false}`)
 	var saved configSaved
 	json.Unmarshal([]byte(out), &saved)
 	got := read()
-	if status != 200 || saved.Rev != textRev([]byte(got)) || !slices.Equal(saved.RestartNeeded, []string{"pr_watch"}) {
-		t.Fatalf("the switches: %d %s", status, out)
+	if status != 200 || saved.Rev != textRev([]byte(got)) || len(saved.RestartNeeded) != 0 {
+		t.Fatalf("the switch: %d %s", status, out)
 	}
-	for _, kept := range []string{`"notify_url": "https://ntfy.example.net/s3cret"`, `"pr_watch": true`, `"canary": false`, `"kept"`, `"not an entry"`, `"ghp_kept"`,
+	for _, kept := range []string{`"notify_url": "https://ntfy.example.net/s3cret"`, `"pr_watch": false`, `"canary": false`, `"kept"`, `"not an entry"`, `"ghp_kept"`,
 		`"mode": "headless"`, `"label": "kept too"`, `"ignored by the bridge"`, `"port": 8399`} {
 		if !strings.Contains(got, kept) {
 			t.Errorf("the file lost %s:\n%s", kept, got)
@@ -139,7 +140,7 @@ func TestConfigPatch(t *testing.T) {
 	}
 	b.srv.bg.Wait()
 	shown := b.world.Notifications()
-	if len(shown) != 1 || shown[0]["title"] != "yoicks: config.json changed from the app" || shown[0]["body"] != "pr_watch, canary (takes effect when the bridge restarts)" {
+	if len(shown) != 1 || shown[0]["title"] != "yoicks: config.json changed from the app" || shown[0]["body"] != "canary" {
 		t.Errorf("told at the PC: %v", shown)
 	}
 	// canary on again is the key gone
@@ -206,13 +207,13 @@ func TestConfigPatch(t *testing.T) {
 	os.WriteFile(target, []byte(read()), 0o644)
 	os.Remove(file)
 	os.Symlink(target, file)
-	if status, out = b.patchConfig(t, `{"baseRev": "", "prWatch": false}`); status != 409 || !strings.Contains(out, "not_editable") {
+	if status, out = b.patchConfig(t, `{"baseRev": "", "canary": false}`); status != 409 || !strings.Contains(out, "not_editable") {
 		t.Errorf("a symlink: %d %s", status, out)
 	}
 	// one that isn't JSON: nothing to edit into
 	os.Remove(file)
 	os.WriteFile(file, []byte(`{"port": 8399,`), 0o644)
-	if status, out = b.patchConfig(t, `{"baseRev": "`+textRev([]byte(`{"port": 8399,`))+`", "prWatch": false}`); status != 409 || !strings.Contains(out, "not_editable") {
+	if status, out = b.patchConfig(t, `{"baseRev": "`+textRev([]byte(`{"port": 8399,`))+`", "canary": false}`); status != 409 || !strings.Contains(out, "not_editable") {
 		t.Errorf("a broken file: %d %s", status, out)
 	}
 }
@@ -260,7 +261,7 @@ func TestConfigPatchMakesTheFile(t *testing.T) {
 		}
 	}
 	// made meanwhile by another program: the form read none
-	if status, out = b.patchConfig(t, `{"baseRev": "", "prWatch": true}`); status != 409 || !strings.Contains(out, `"conflict"`) {
+	if status, out = b.patchConfig(t, `{"baseRev": "", "canary": false}`); status != 409 || !strings.Contains(out, `"conflict"`) {
 		t.Errorf("a file made meanwhile: %d %s", status, out)
 	}
 }
@@ -605,13 +606,13 @@ func TestConfigEnvFile(t *testing.T) {
 		t.Errorf("as the bridge reads them: %v", got)
 	}
 	// a save over config.json's rev alone: env.json changed since
-	if status, out := b.patchConfig(t, `{"baseRev": "`+configRev()+`", "prWatch": true}`); status != 409 || !strings.Contains(out, `"conflict"`) {
+	if status, out := b.patchConfig(t, `{"baseRev": "`+configRev()+`", "canary": false}`); status != 409 || !strings.Contains(out, `"conflict"`) {
 		t.Errorf("config.json's rev: %d %s", status, out)
 	}
 	// a save of anything but the Homes leaves the env where it is
-	status, out := b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "prWatch": true}`)
+	status, out := b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "canary": false}`)
 	if status != 200 || !strings.Contains(string(must(os.ReadFile(file))), "from-config") || !strings.Contains(readEnv(), `"nobody"`) {
-		t.Fatalf("pr_watch: %d %s", status, out)
+		t.Fatalf("canary: %d %s", status, out)
 	}
 
 	// a save of the Homes (work's label): every Home's env is in env.json now, its own value kept where both had one
@@ -628,7 +629,7 @@ func TestConfigEnvFile(t *testing.T) {
 	}
 	var saved configSaved
 	json.Unmarshal([]byte(out), &saved)
-	if v, _ = b.configOf(t); saved.Rev != v.Rev || !slices.Equal(v.RestartNeeded, []string{"pr_watch", "orchestrators"}) {
+	if v, _ = b.configOf(t); saved.Rev != v.Rev || !slices.Equal(v.RestartNeeded, []string{"orchestrators"}) {
 		t.Errorf("read back: %s, %+v", out, v)
 	}
 	// the hand-written one is kept, private; both files are 0600
@@ -660,7 +661,7 @@ func TestConfigEnvFile(t *testing.T) {
 	if !strings.Contains(v.Problem, "env.json isn't a JSON object") || len(v.RestartNeeded) != 0 {
 		t.Errorf("a broken env.json: %+v", v)
 	}
-	if status, out = b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "prWatch": false}`); status != 409 || !strings.Contains(out, "not_editable") {
+	if status, out = b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "canary": false}`); status != 409 || !strings.Contains(out, "not_editable") {
 		t.Errorf("a save over a broken env.json: %d %s", status, out)
 	}
 	if _, ok := readFileConfig(envFile); ok {

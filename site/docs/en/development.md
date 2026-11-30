@@ -121,7 +121,7 @@ Only for work on yoicks's own repository; none of it affects a plugin you instal
 | Which checks a merge into main needs | outside yoicks | GitHub's branch protection, a repository setting (here: `web`, `bridge`, `e2e` and `screenshots`) |
 | Deploying to the running bridge | the repository | `sh scripts/redeploy.sh main`, which waits for CI's run of that commit (through `gh`) |
 | Running that deploy without a prompt in Claude Code | Claude Code settings | [the checkout's `.claude/settings.json`](./reference/files#checkout) allows exactly that command; a rollback still asks |
-| An orchestrator deploying after a merge | you | its `local.md` ([PR watch](./guide/home#pr-watch)) |
+| An orchestrator deploying after a merge | you | a schedule's instruction or its `local.md` ([PR merges](./guide/home#pr-merges)) |
 | Git hooks | outside yoicks | [your clone's `.git/hooks`](./reference/files#checkout); the repository ships none |
 | Releases | the repository | `scripts/release.sh` ([Releasing](#releasing)) |
 

@@ -34,7 +34,8 @@ description = "yoicks bridge status"
 
 These commands (the plugin's `bin/yoicks`) are for any agent: a Claude Code session in a herdr pane can
 run them to drive other agents. None of them touches anything outside the caller's Claude account
-(see [Orchestrators](../guide/orchestrators#what-it-can-reach)). An orchestrator has the same as its tools.
+(see [Orchestrators](../guide/orchestrators#what-it-can-reach)). An orchestrator has the same as its tools. `todo-prs`,
+last, is for a schedule's check: it reads a Home's to-do list, a file of yours.
 
 - `overview` — a read-only text summary of the other agents of this account (location, launch dir,
   status, last request, last reply, current tool call).
@@ -60,3 +61,8 @@ run them to drive other agents. None of them touches anything outside the caller
   (`<repo>-wt-<branch>`, and its reflog shows it started on) only when that branch is merged too;
   otherwise the branch is kept, and the answer says so. A shell left in the worktree doesn't
   hold it: herdr closes its workspace.
+- `todo-prs <home>` — the github.com PRs on that Home's to-do list that are no longer open, one line each:
+  `MERGED|CLOSED|UNREADABLE <url> (to-do <id>, worker <name>)` (`UNREADABLE`: no such PR, or none your `gh` login can
+  read). All of them are asked of GitHub in one request through your `gh`; it changes nothing. A `gh` failure, a list
+  it can't read or a Home `config.json` doesn't have exits 1. The check of the [PR merges](../guide/schedules#pr-merges)
+  template runs it.

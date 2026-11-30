@@ -7,7 +7,7 @@
  * screen has drawn what it shows; shots waits for it, then for the fonts, the images and two frames. A new component
  * is no screen: one entry in web/src/shots.tsx's `shots`, drawn alone on this same data.
  */
-import type { AppState, ConfigResponse, ConfigSchedule, InterruptResponse, RulesResponse } from '../web/src/types.ts';
+import type { AppState, ConfigResponse, ConfigSchedule, InterruptResponse, RulesResponse, ScheduleTemplate } from '../web/src/types.ts';
 import { quoteLine, type TimelineItem } from '../web/src/transcript.ts';
 
 /** The fixture's "now" (ms); the browser's clock is frozen 30s after it. */
@@ -77,7 +77,7 @@ export const state: AppState = {
   // the Claude agents' (codex never has one: its kind shows)
   models: { p1: 'claude-opus-5-5', p2: 'claude-sonnet-5-5', p5: 'claude-fable-5-2' },
   version: '0.1.0',
-  configStale: ['pr_watch', 'orchestrators'],
+  configStale: ['notify_url', 'orchestrators'],
   crit: true,
   critReviews: [],
 };
@@ -93,15 +93,25 @@ const schedules = [
   sched({ id: 'backup', label: 'Backup check', enabled: false, every: 60, command: 'ls ~/backups | tail -n 1', prompt: 'Tell me when no backup came today.' }),
 ];
 
+/** The bridge's built-in template (schedule.go's scheduleTemplates), as it fills it for a Home. */
+const prMerges = (home: string): ScheduleTemplate[] => [{ key: 'pr-merges', label: 'PR merges',
+  about: 'Wakes this Home when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)',
+  fields: { id: 'pr-merges', label: 'PR merges', enabled: true, at: '', every: 1, days: [], between: null, tz: '', command: `"$YOICKS_BIN" todo-prs ${home}`,
+    wakeOn: 'new_lines', prompt: 'Each line is a PR on your to-do list that is no longer open, with its to-do item\'s id and its worker. MERGED: '
+      + 'mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or '
+      + 'a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else '
+      + 'tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one '
+      + 'line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won\'t be noticed.' } }];
+
 /** GET /api/config: config.json as Settings shows it. */
 export const config: ConfigResponse = {
-  rev: '3f2a9c0d1b7e4a56', problem: '', restartNeeded: ['pr_watch', 'orchestrators'],
+  rev: '3f2a9c0d1b7e4a56', problem: '', restartNeeded: ['notify_url', 'orchestrators'],
   listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' },
-  publicUrl: 'https://pc.example.ts.net', notifyUrl: { origin: 'https://ntfy.example.net' }, prWatch: true, canary: true,
+  publicUrl: 'https://pc.example.ts.net', notifyUrl: { origin: 'https://ntfy.example.net' }, canary: true,
   orchestrators: [
-    { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: schedules, repos: ['/home/u/src/app', '/home/u/src/site', '/home/u/work/clients/o/projects/a-repository-with-a-rather-long-name'] },
-    { name: 'work', label: 'Work', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '', schedules: [], repos: [] },
-    { name: 'side', label: 'side', claudeConfigDir: '~/.config/claude/side', codexHome: '', otherEnv: ['GH_HOST'], problem: 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)', schedules: [], repos: [] },
+    { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: schedules, repos: ['/home/u/src/app', '/home/u/src/site', '/home/u/work/clients/o/projects/a-repository-with-a-rather-long-name'], templates: prMerges('personal') },
+    { name: 'work', label: 'Work', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '', schedules: [], repos: [], templates: prMerges('work') },
+    { name: 'side', label: 'side', claudeConfigDir: '~/.config/claude/side', codexHome: '', otherEnv: ['GH_HOST'], problem: 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)', schedules: [], repos: [], templates: prMerges('side') },
   ],
   launchProfiles: [{ name: 'claude', argv: ['claude'], builtin: true }, { name: 'codex', argv: ['codex'], builtin: true }, { name: 'opencode', argv: ['opencode'], builtin: true },
     { name: 'claude-sonnet', argv: ['claude', '--model', 'sonnet'], builtin: false }],

@@ -95,18 +95,20 @@
   `headless.compact` がその経過を示します。ターンの合間だけです。ターンの実行中や質問を待っている間は 409 `busy`、止まっているときは
   409 `not_running` を返します。完了としては数えません。
 - `GET /api/config` — Settings と Home の設定のために、`config.json` の内容を返します (Home の環境変数は `env.json` と `config.json` を合わせたもので、[`env.json`](./config#env-json) が優先です): `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
-  portFrom }, publicUrl, notifyUrl, prWatch, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
-  problem, schedules, repos }], launchProfiles: [{ name, argv, builtin }], timezone, home }`。値はファイルのもので、動いているブリッジのものではありません。
+  portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
+  problem, schedules, repos, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`。値はファイルのもので、動いているブリッジのものではありません。
   `restartNeeded` (State の `configStale`) が、両者の違うキーです。`listen` はブリッジがいま待ち受けているアドレスで、
   それぞれ `env`、`config`、`default` のどれから来たかが付きます。ブリッジの外に出ないものが 2 つあります。`notify_url`
   (`notifyUrl` は `null` か `{ origin }` で、スキームとホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値
   (`otherEnv` は名前だけ) です。`problem` はアプリからファイルを編集できない理由 (編集できれば `""`)、
-  orchestrator の `problem` は Start が断ることや、おかしく見えることです。orchestrator の `schedules` は、アプリが編集する形の
+  orchestrator の `problem` は Start が断ることや、おかしく見えることです。orchestrator の `templates` は、その orchestrator 向けに埋めた、ブリッジ組み込みの
+  出発点のスケジュールです (`[{ key, label, about, fields }]`。`fields` はスケジュールと同じ形で、同じ `id` のものがすでにあれば `id` は `""`)。
+  orchestrator の `schedules` は、アプリが編集する形の
   [スケジュール](../guide/schedules)です: `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn, prompt, problem }]`
   (`every` のものは `at` が `""`、`at` のものは `every` が `0`、一日中なら `between` が `null`、毎日なら `days` が `[]`、`problem` は動かない理由で、動くなら `""`)。
   `timezone` は PC のタイムゾーンで、`tz` の無いスケジュールはこれで動きます。orchestrator の `repos` は、ブリッジが読んだ形のリポジトリです
   (絶対パス。先頭の `~` は展開し、同じものは 1 つだけ)。`home` はブリッジのホームディレクトリで、アプリはその下のパスを `~/…` と表示します。
-- `PATCH /api/config` `{"baseRev": "<rev>", "prWatch"?: bool, "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
+- `PATCH /api/config` `{"baseRev": "<rev>", "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
   [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}, "repos"?: ["<パス>", …]}], "launchProfiles"?: {"<名前>": ["<argv>", …] | null}}`
   — `config.json` に保存し (Home の環境変数は `env.json` に保存します。`config.json` に残っている環境変数は、`orchestrators` の保存のときに `env.json` へ移ります)、
   `{"ok": true, "rev": "<新しい rev>", "restartNeeded": [...]}` を返します。
@@ -193,8 +195,8 @@
   の遷移、それに orchestrator の新しい警告を伝える `{"type":"orchestrator_alert","name","kind","message"}` を送ります
   (セッションと種類ごとに 1 回。`notify_url` があれば ntfy にも送ります。`name` が `""` で
   `kind` が `"canary"` のものは Claude Code の確認の失敗で、1 回だけです。`kind` が `"todo"` のものは期限が来たやることリストの項目で、各項目
-  1 回ずつ、その本文を `message` に入れ、Home ごとに 1 つの通知にまとめます。`kind` が `"github"` のものは `pr_watch` の gh の失敗で、エラーごとに
-  1 回、リストに PR がある Home それぞれに送ります)。
+  1 回ずつ、その本文を `message` に入れ、Home ごとに 1 つの通知にまとめます。`kind` が `"schedule"` のものはスケジュールの確認の失敗で、
+  失敗ごとに 1 日 1 回、`message` にそのスケジュールと理由が入ります)。
   orchestrator の working → done と → blocked は、`paneId: "hl:<name>"`
   と、そのラベルを `workspaceLabel` に入れた `agent_status` として届きます。`{"type":"watch_transcript","paneId":…}` は transcript の
   ライブの追跡を始め、`{"type":"transcript_items",…}` を送ります (`reset` なら作り直し、そうでなければ追加します)。

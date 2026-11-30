@@ -883,7 +883,7 @@ export const messages: WsMessage[] = [
    },
    "version": "0.1.0",
    "configStale": [
-    "pr_watch",
+    "notify_url",
     "orchestrators"
    ],
    "crit": false,
@@ -1198,7 +1198,7 @@ export const config: ConfigResponse = {
  "rev": "3f2a9c0d1b7e4a56",
  "problem": "",
  "restartNeeded": [
-  "pr_watch",
+  "notify_url",
   "orchestrators"
  ],
  "listen": {
@@ -1211,7 +1211,6 @@ export const config: ConfigResponse = {
  "notifyUrl": {
   "origin": "https://ntfy.example.net"
  },
- "prWatch": true,
  "canary": true,
  "orchestrators": [
   {
@@ -1277,6 +1276,26 @@ export const config: ConfigResponse = {
    "repos": [
     "/home/me/src/app",
     "/home/me/src/site"
+   ],
+   "templates": [
+    {
+     "key": "pr-merges",
+     "label": "PR merges",
+     "about": "Wakes this Home when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)",
+     "fields": {
+      "id": "pr-merges",
+      "label": "PR merges",
+      "enabled": true,
+      "at": "",
+      "every": 1,
+      "days": [],
+      "between": null,
+      "tz": "",
+      "command": "\"$YOICKS_BIN\" todo-prs personal",
+      "wakeOn": "new_lines",
+      "prompt": "Each line is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+     }
+    }
    ]
   },
   {
@@ -1289,7 +1308,27 @@ export const config: ConfigResponse = {
    ],
    "problem": "its CLAUDE_CONFIG_DIR isn't a directory (yet)",
    "schedules": [],
-   "repos": []
+   "repos": [],
+   "templates": [
+    {
+     "key": "pr-merges",
+     "label": "PR merges",
+     "about": "Wakes this Home when a GitHub PR on its to-do list is merged or closed (gh on the PC, logged in)",
+     "fields": {
+      "id": "pr-merges",
+      "label": "PR merges",
+      "enabled": true,
+      "at": "",
+      "every": 1,
+      "days": [],
+      "between": null,
+      "tz": "",
+      "command": "\"$YOICKS_BIN\" todo-prs work",
+      "wakeOn": "new_lines",
+      "prompt": "Each line is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+     }
+    }
+   ]
   }
  ],
  "launchProfiles": [
@@ -1318,7 +1357,7 @@ export const configSaved: ConfigSaved = {
  "ok": true,
  "rev": "7c1d0e2f3a4b5c6d",
  "restartNeeded": [
-  "pr_watch"
+  "orchestrators"
  ]
 };
 

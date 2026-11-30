@@ -63,7 +63,7 @@ describe('Settings', () => {
       await answer('GET /api/config', recorded);
       assert.ok(section(container, 'Bridge') && !section(container, 'Homes') && !container.querySelector('[data-home], [data-home-editor], #btn-home-add'));
       assert.equal(container.querySelector('#config-note')!.textContent, 'config.json, the same for every device. ntfy and the address are changed at the PC; ntfy’s address is never shown.');
-      assert.ok(container.querySelector<HTMLInputElement>('#config-pr-watch')!.checked && container.querySelector<HTMLInputElement>('#config-canary')!.checked);
+      assert.ok(container.querySelector<HTMLInputElement>('#config-canary')!.checked);
       assert.equal(value(container, 'ntfy'), 'https://ntfy.example.net/\u2022\u2022\u2022\u2022');
       assert.equal(container.querySelector('#config-public-url')!.textContent, 'https://pc.example.ts.net');
       assert.equal(value(container, 'Listens on'), '127.0.0.1:8390 (port from the environment)');
@@ -75,16 +75,16 @@ describe('Settings', () => {
     it('says what is off, and why the file can\'t be edited', async () => {
       setAppState(withStale([]));
       const { container, unmount } = await render(<Settings onSignedOut={() => {}} />);
-      const off: ConfigResponse = { ...recorded, prWatch: false, canary: false, notifyUrl: null, publicUrl: '', problem: 'config.json isn\'t a regular file (a symlink?): edit it where it lives',
+      const off: ConfigResponse = { ...recorded, canary: false, notifyUrl: null, publicUrl: '', problem: 'config.json isn\'t a regular file (a symlink?): edit it where it lives',
         listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' } };
       await answer('GET /api/config', off);
       assert.deepEqual(['ntfy', 'Listens on'].map((l) => value(container, l)), ['Off', '127.0.0.1:8390']);
       assert.equal(container.querySelector('#config-public-url')!.textContent, 'Not set (Tailscale is found by itself)');
       assert.ok(container.querySelector<HTMLButtonElement>('#btn-public-url')!.disabled, 'nor the public URL');
       assert.match(container.querySelector('#config-note')!.textContent!, /isn't a regular file/);
-      // nothing to save into: the switches are off and locked
-      const pr = container.querySelector<HTMLInputElement>('#config-pr-watch')!, canary = container.querySelector<HTMLInputElement>('#config-canary')!;
-      assert.ok(!pr.checked && pr.disabled && !canary.checked && canary.disabled);
+      // nothing to save into: the switch is off and locked
+      const canary = container.querySelector<HTMLInputElement>('#config-canary')!;
+      assert.ok(!canary.checked && canary.disabled);
       await unmount();
     });
 
@@ -99,17 +99,17 @@ describe('Settings', () => {
       assert.equal(reqs.filter((q) => !q.answered).length, 0);
       await fire(() => { store.wsConnected = true; emit(); });
       await answer('GET /api/config', recorded);
-      assert.ok(section(container, 'Bridge')!.querySelector('#config-pr-watch'));
+      assert.ok(section(container, 'Bridge')!.querySelector('#config-canary'));
       store.wsConnected = false;
       await unmount();
     });
 
     it('what the bridge hasn\'t taken up: named, with its restart; read again when that changes', async () => {
-      setAppState(withStale(['pr_watch', 'orchestrators']));
+      setAppState(withStale(['orchestrators', 'launch_profiles']));
       store.wsConnected = true; // the link is up when the restart is asked for, as it is in the app
       const { container, unmount } = await render(<><Settings onSignedOut={() => {}} /><Modals /></>);
       await answer('GET /api/config', recorded);
-      assert.match(container.querySelector('#config-stale')!.textContent!, /^config\.json changed: the PR watch, the Homes\. The bridge takes it up when it restarts\./);
+      assert.match(container.querySelector('#config-stale')!.textContent!, /^config\.json changed: the Homes, the launch profiles\. The bridge takes it up when it restarts\./);
       // nothing mid-turn: a plain question, then the request
       await fire(() => container.querySelector<HTMLElement>('#btn-restart-bridge')!.click());
       assert.match(document.body.textContent!, /Restart the bridge\?The Homes that run are resumed on their sessions\. The app reconnects in a few seconds\./);
@@ -135,7 +135,7 @@ describe('Settings', () => {
 
     it('Escape with the restart\'s confirm up closes that alone: the sheet\'s own Escape waits for no dialog over it', async () => {
       const { SettingsSheet } = await import('../src/ui/SettingsSheet.tsx');
-      setAppState(withStale(['pr_watch']));
+      setAppState(withStale(['notify_url']));
       location.hash = '#/settings';
       const settle = () => act(() => new Promise<void>((r) => { setTimeout(r, 0); })); // happy-dom's hashchange, on a timer
       await settle();
@@ -185,28 +185,28 @@ describe('Settings', () => {
 
       it('a switch saves its key over the file as read, then shows the file again', async () => {
         await open();
-        await fire(() => $('#config-pr-watch').click());
-        assert.deepEqual(patches(), [{ baseRev: recorded.rev, prWatch: false }]);
-        assert.ok($<HTMLInputElement>('#config-canary').disabled, 'one save at a time');
+        await fire(() => $('#config-canary').click());
+        assert.deepEqual(patches(), [{ baseRev: recorded.rev, canary: false }]);
+        assert.ok($<HTMLInputElement>('#config-canary').disabled && $<HTMLButtonElement>('#btn-public-url').disabled, 'one save at a time');
         await answer('PATCH /api/config', saved);
         // still locked until the file is read again: a change now would name the old rev
-        assert.ok($<HTMLInputElement>('#config-canary').disabled && $<HTMLInputElement>('#config-pr-watch').disabled);
-        await answer('GET /api/config', { ...recorded, rev: 'r2', prWatch: false });
-        assert.ok(!$<HTMLInputElement>('#config-pr-watch').checked && !$<HTMLInputElement>('#config-canary').disabled);
+        assert.ok($<HTMLInputElement>('#config-canary').disabled && $<HTMLButtonElement>('#btn-public-url').disabled);
+        await answer('GET /api/config', { ...recorded, rev: 'r2', canary: false });
+        assert.ok(!$<HTMLInputElement>('#config-canary').checked && !$<HTMLInputElement>('#config-canary').disabled);
         await fire(() => $('#config-canary').click());
-        assert.deepEqual(patches()[1], { baseRev: 'r2', canary: false });
+        assert.deepEqual(patches()[1], { baseRev: 'r2', canary: true });
         await answer('PATCH /api/config', saved);
         await unmount();
       });
 
       it('a file changed on the PC meanwhile is shown again, the change not made; another failure is said', async () => {
         await open();
-        await fire(() => $('#config-pr-watch').click());
+        await fire(() => $('#config-canary').click());
         await answer('PATCH /api/config', { error: { code: 'conflict', message: 'config.json changed on disk since it was read' } }, 409);
         assert.deepEqual(getToasts().map((t) => t.title), ['config.json changed on the PC']);
         await answer('GET /api/config', { ...recorded, rev: 'r9' });
-        assert.ok($<HTMLInputElement>('#config-pr-watch').checked, 'as the file has it');
-        await fire(() => $('#config-pr-watch').click());
+        assert.ok($<HTMLInputElement>('#config-canary').checked, 'as the file has it');
+        await fire(() => $('#config-canary').click());
         assert.equal(patches()[1].baseRev, 'r9');
         await answer('PATCH /api/config', { error: { code: 'not_editable', message: 'config.json isn\'t a regular file' } }, 409);
         assert.deepEqual(getToasts().map((t) => [t.title, t.body]).at(-1), ['Could not save config.json', 'config.json isn\'t a regular file']);
@@ -216,14 +216,14 @@ describe('Settings', () => {
 
       it('a read begun before a save lets nothing go: the switches stay held until the save\'s own read', async () => {
         await open();
-        await fire(() => setAppState(withStale(['pr_watch']))); // the minute's look: a read begins
+        await fire(() => setAppState(withStale(['notify_url']))); // the minute's look: a read begins
         await fire(() => $('#config-canary').click()); // …and a save, before it lands
         await answer('GET /api/config', recorded);
-        assert.ok($<HTMLInputElement>('#config-pr-watch').disabled, 'the PATCH is still out');
-        await answer('PATCH /api/config', { ok: true, rev: 'r2', restartNeeded: ['pr_watch'] });
-        assert.ok($<HTMLInputElement>('#config-pr-watch').disabled, 'until the file is read again');
+        assert.ok($<HTMLInputElement>('#config-canary').disabled, 'the PATCH is still out');
+        await answer('PATCH /api/config', { ok: true, rev: 'r2', restartNeeded: ['notify_url'] });
+        assert.ok($<HTMLInputElement>('#config-canary').disabled, 'until the file is read again');
         await answer('GET /api/config', { ...recorded, rev: 'r2', canary: false });
-        assert.ok(!$<HTMLInputElement>('#config-pr-watch').disabled && !$<HTMLInputElement>('#config-canary').checked);
+        assert.ok(!$<HTMLInputElement>('#config-canary').disabled && !$<HTMLInputElement>('#config-canary').checked);
         await unmount();
       });
 
@@ -233,7 +233,7 @@ describe('Settings', () => {
         await answer('PATCH /api/config', { ok: true, rev: 'r2', restartNeeded: [] });
         vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
         await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 502);
-        assert.ok($<HTMLInputElement>('#config-canary').disabled && $<HTMLInputElement>('#config-pr-watch').disabled, 'what shows is from before the save');
+        assert.ok($<HTMLInputElement>('#config-canary').disabled && $<HTMLInputElement>('#config-canary').checked, 'what shows is from before the save');
         assert.equal(reqs.filter((q) => !q.answered).length, 0);
         await act(async () => { vi.advanceTimersByTime(1500); });
         // …and again while it keeps failing
@@ -241,10 +241,10 @@ describe('Settings', () => {
         assert.ok($<HTMLInputElement>('#config-canary').disabled);
         await act(async () => { vi.advanceTimersByTime(1500); });
         await answer('GET /api/config', { ...recorded, rev: 'r2', canary: false });
-        assert.ok(!$<HTMLInputElement>('#config-canary').checked && !$<HTMLInputElement>('#config-canary').disabled && !$<HTMLInputElement>('#config-pr-watch').disabled);
+        assert.ok(!$<HTMLInputElement>('#config-canary').checked && !$<HTMLInputElement>('#config-canary').disabled);
         await act(async () => { vi.advanceTimersByTime(5000); });
         assert.equal(reqs.filter((q) => !q.answered).length, 0, 'read: no more');
-        await fire(() => $('#config-pr-watch').click());
+        await fire(() => $('#config-canary').click());
         assert.equal(patches()[1].baseRev, 'r2');
         assert.deepEqual(getToasts(), []);
         await answer('PATCH /api/config', saved);
@@ -253,7 +253,7 @@ describe('Settings', () => {
 
       it('a read that fails with no save behind it holds nothing', async () => {
         await open();
-        await fire(() => setAppState(withStale(['pr_watch'])));
+        await fire(() => setAppState(withStale(['notify_url'])));
         await answer('GET /api/config', { error: { code: 'error', message: 'down' } }, 502);
         assert.ok(!$<HTMLInputElement>('#config-canary').disabled, 'the file as last read is still what a change goes over');
         await unmount();
@@ -312,7 +312,7 @@ describe('Settings', () => {
         assert.ok(!$(`${ed('claude')} [data-field=profile-name]`) && $<HTMLTextAreaElement>(`${ed('claude')} [data-field=profile-argv]`).value === 'claude');
         assert.equal($(`${ed('claude')} [data-action=profile-remove]`), null, 'nothing to put back yet');
         // the file moves on meanwhile: the save still goes over the file the editor opened on
-        await fire(() => setAppState(withStale(['pr_watch'])));
+        await fire(() => setAppState(withStale(['notify_url'])));
         await answer('GET /api/config', { ...recorded, rev: 'r1' });
         for (const [text, why] of [['', /A command: the program on the first line/], ['claude --model sonnet', /The program alone on the first line/],
           ['claude\n\n--model\nsonnet', /no empty line/], ['claude\n--model\nsonnet\n', /no empty line, at the end either/]] as const) {
@@ -376,7 +376,7 @@ describe('Settings', () => {
         assert.ok($(`${ed('odd')} [data-field=profile-unshown]`) && $<HTMLButtonElement>(`${ed('odd')} [data-action=profile-save]`).disabled
           && !$<HTMLButtonElement>(`${ed('odd')} [data-action=profile-remove]`).disabled);
         // …however the file changes meanwhile: the field still holds the command as it opened
-        await fire(() => setAppState(withStale(['launch_profiles', 'pr_watch'])));
+        await fire(() => setAppState(withStale(['launch_profiles', 'notify_url'])));
         await reread([...recorded.launchProfiles, { name: 'odd', argv: ['claude'], builtin: false }], 'r7');
         assert.ok($<HTMLButtonElement>(`${ed('odd')} [data-action=profile-save]`).disabled);
         await tap(`${ed('odd')} [data-action=profile-cancel]`);
@@ -391,16 +391,16 @@ describe('Settings', () => {
         await open();
         await fire(() => $('#config-canary').click());
         await answer('PATCH /api/config', { ok: true, rev: 'r2', restartNeeded: [] });
-        await fire(() => setAppState(withStale(['pr_watch']))); // the State moves on: one more read
+        await fire(() => setAppState(withStale(['notify_url']))); // the State moves on: one more read
         const [first, second] = reqs.filter((q) => !q.answered);
         assert.ok(first && second, 'two reads out');
         second.answered = true;
-        await act(async () => { second.answer(200, { ...recorded, rev: 'r3', canary: false, prWatch: false }); for (let i = 0; i < 20; i++) await Promise.resolve(); });
-        assert.ok(!$<HTMLInputElement>('#config-pr-watch').checked && !$<HTMLInputElement>('#config-pr-watch').disabled, 'the newer read shows, and frees the switches');
+        await act(async () => { second.answer(200, { ...recorded, rev: 'r3', canary: false }); for (let i = 0; i < 20; i++) await Promise.resolve(); });
+        assert.ok(!$<HTMLInputElement>('#config-canary').checked && !$<HTMLInputElement>('#config-canary').disabled, 'the newer read shows, and frees the switch');
         first.answered = true;
-        await act(async () => { first.answer(200, { ...recorded, rev: 'r2', canary: false }); for (let i = 0; i < 20; i++) await Promise.resolve(); });
-        assert.ok(!$<HTMLInputElement>('#config-pr-watch').checked, 'the older one changes nothing');
-        await fire(() => $('#config-pr-watch').click());
+        await act(async () => { first.answer(200, { ...recorded, rev: 'r2' }); for (let i = 0; i < 20; i++) await Promise.resolve(); });
+        assert.ok(!$<HTMLInputElement>('#config-canary').checked, 'the older one changes nothing');
+        await fire(() => $('#config-canary').click());
         assert.equal(patches()[1].baseRev, 'r3');
         await answer('PATCH /api/config', saved);
         await unmount();

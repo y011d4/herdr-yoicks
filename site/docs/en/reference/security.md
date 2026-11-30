@@ -16,8 +16,7 @@
   then your only line of defense. The token is 128-bit (not brute-forceable), but
   treat the connect URL as a secret: it also rides in the query string, so it can
   land in reverse-proxy access logs. A VPN transport avoids that exposure.
-- No telemetry, no external requests of yoicks's own (unless you opt into `notify_url`, or `pr_watch`: then your
-  `gh` asks GitHub for the state of the PRs on the orchestrators' to-do lists, nothing more). The Homes' `claude -p`,
+- No telemetry, no external requests of yoicks's own (unless you opt into `notify_url`). The Homes' `claude -p`,
   which the bridge runs, talks to Anthropic as any Claude Code does. A Home's [schedules](../guide/schedules) run the commands you
   give them, in the bridge, as you: what those reach is up to them. A [crit review](../guide/app#crit) of a PR fetches
   it with your `gh`; crit's page, in your browser, loads its fonts from Google Fonts.
@@ -38,7 +37,7 @@
   then be shared as it is; both files and their backups are 0600 (a looser one is tightened at the bridge's start and
   each minute). What the app can write: an orchestrator's `local.md`, through a
   route that names the orchestrator, never a path; in `config.json` the Homes (name, label) and in `env.json` their env
-  (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, and their other variables: a value is set anew or taken out, and never read back), `pr_watch`,
+  (`CLAUDE_CONFIG_DIR`, `CODEX_HOME`, and their other variables: a value is set anew or taken out, and never read back),
   `canary`, `public_url` and the launch profiles. Not the address it listens on (a change could leave the phone
   outside, with no way back in from it), nor `notify_url`. `public_url` is where the connect link sends the token, so
   a save of it shows on the PC with the new address; any save to `config.json` shows there as a herdr notification

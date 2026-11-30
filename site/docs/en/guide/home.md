@@ -115,8 +115,6 @@ An orchestrator is woken by the bridge, with messages whose text is built in:
   turn (it crashed, or its pane was closed).
 - `[yoicks] to-do done by the user: <text> (<worker>, <url>)` when you tick an item off its to-do
   list (only while it runs).
-- `[yoicks] PR merged: <url> (<worker>); its to-do item is removed`, `PR closed without merging: …`
-  and `PR <url> can't be read …`, with the PR watch.
 - `[yoicks] deferred question dismissed by the user, no answer will come: <question>` when you
   dismiss a question you had put off.
 - `[yoicks] restarted while you were working; check overview.` after a restart in the middle of a
@@ -153,17 +151,13 @@ What decides what about it:
 - **Your `local.md`** can add to that.
 - **You** tick items off on the Home.
 
-### The PR watch {#pr-watch}
+### PR merges {#pr-merges}
 
-- **On or off:** `config.json`'s `pr_watch` (for every Home), in the file or with its switch in the app's Settings. Off by default: then nothing goes
-  to GitHub.
-- **Built in:** looking up the github.com PR links on the to-do lists once a minute, removing a merged
-  or closed PR's item, and the wake messages above.
-- **Outside yoicks:** `gh`, on the bridge's PATH and logged in; the PR states are read with its login.
-- **After a merge:** the bundled rules have the worker deploy only if your `local.md` allows a
-  deploy in that repository (with the checks it names); otherwise the orchestrator just tells you
-  it is merged. Either way it then cleans up the worker. A deploy after a merge is always your rule,
-  never yoicks's.
+- **Built in:** the **PR merges** template a new schedule can start from, and `yoicks todo-prs`, which its check runs.
+  Nothing watches GitHub until you add one (`pr_watch` is no longer read).
+- **You:** that schedule, on each Home that should notice merges, and its instruction, which says what the Home does
+  after a merge ([Schedules: PR merges](./schedules#pr-merges)).
+- **After a merge:** a deploy is always your rule (that instruction, or the Home's `local.md`), never yoicks's.
 
 ## On a phone and on a PC {#layout}
 

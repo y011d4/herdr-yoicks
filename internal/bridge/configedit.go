@@ -110,8 +110,7 @@ func (o jsonObject) MarshalJSON() ([]byte, error) {
 // ConfigEdit is PATCH /api/config's body: baseRev (the file the form read), then the keys it
 // changes; one left out stays as it is.
 type ConfigEdit struct {
-	PRWatch *bool `json:"prWatch"`
-	Canary  *bool `json:"canary"`
+	Canary *bool `json:"canary"`
 	// where the connect QR points ("" = none: Tailscale is found by itself)
 	PublicURL *string `json:"publicUrl"`
 	// every Home, in order: one not named is taken out of the file, a new name is added
@@ -316,9 +315,6 @@ func (e ConfigEdit) check() string {
 // of the Homes takes the env config.json still has for each (from before env.json) over, env.json's value
 // winning a variable both have, as the bridge reads them (mergeEnvFile), so the move changes nothing it runs.
 func (e ConfigEdit) apply(top, envs *jsonObject, home string) (moved []string) {
-	if e.PRWatch != nil {
-		top.set("pr_watch", *e.PRWatch)
-	}
 	if e.Canary != nil {
 		if *e.Canary { // on is the key's absence: the script looks for `"canary": false`
 			top.del("canary")
@@ -566,9 +562,6 @@ func (se SchedulesEdit) apply(top *jsonObject) (note, problem string) {
 // keys is what the edit changes, as config.json names it.
 func (e ConfigEdit) keys() []string {
 	var keys []string
-	if e.PRWatch != nil {
-		keys = append(keys, "pr_watch")
-	}
 	if e.Canary != nil {
 		keys = append(keys, "canary")
 	}
@@ -636,7 +629,7 @@ type configSaved struct {
 // three times that with every character written as \u escapes).
 const configBodyLimit = 256 * 1024
 
-// configPatch is PATCH /api/config {baseRev, prWatch?, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}.
+// configPatch is PATCH /api/config {baseRev, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}.
 func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	data := readBodyBytes(w, r, configBodyLimit)
 	if data == nil {
@@ -649,7 +642,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	dec := json.NewDecoder(bytes.NewReader(data))
 	dec.DisallowUnknownFields() // a key the form doesn't have (host, port, notify_url…) is no edit
 	if err := dec.Decode(&body); err != nil || body.BaseRev == nil {
-		jsonError(w, http.StatusBadRequest, "invalid_params", "baseRev, and prWatch, canary, publicUrl, orchestrators, launchProfiles or schedules (no other key can be set from the app)")
+		jsonError(w, http.StatusBadRequest, "invalid_params", "baseRev, and canary, publicUrl, orchestrators, launchProfiles or schedules (no other key can be set from the app)")
 		return
 	}
 	edit := body.ConfigEdit
@@ -659,7 +652,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	if len(edit.keys()) == 0 {
-		jsonError(w, http.StatusBadRequest, "invalid_params", "nothing to change: prWatch, canary, publicUrl, orchestrators, launchProfiles or schedules")
+		jsonError(w, http.StatusBadRequest, "invalid_params", "nothing to change: canary, publicUrl, orchestrators, launchProfiles or schedules")
 		return
 	}
 	if why := edit.check(); why != "" {

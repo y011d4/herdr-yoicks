@@ -66,7 +66,7 @@ All in `internal/bridge/` (one package):
   running bridge's), read as the bridge reads it, with `notify_url` as its scheme and host alone and an env variable
   other than `CLAUDE_CONFIG_DIR`/`CODEX_HOME` as its name alone; `listen` is what the bridge listens on now and where
   each came from. The bridge reads the file at its start only: `restartKeys` compares the running `Config` with the
-  file's (`host`, `port`, `notify_url`, `pr_watch`, `orchestrators`, `launch_profiles`; `public_url`, `canary` and the
+  file's (`host`, `port`, `notify_url`, `orchestrators`, `launch_profiles`; `public_url`, `canary` and the
   Homes' `schedules` are read by what uses them; a label that is only the name counts as none, so the entry a schedule's
   save makes for the default Home isn't a change), looked at each minute and on each read of the config, and sent as state `configStale` (an
   edit by hand shows too; none while the file doesn't parse). `POST /api/bridge/restart` takes them up: `Serve` ends as
@@ -77,7 +77,7 @@ All in `internal/bridge/` (one package):
   where the app couldn't follow or the bridge couldn't come back: a file that isn't a JSON object (it would start on
   its defaults), a changed host or port, a binary that is gone. `parseOrchestrators` tells an entry's obsolete
   `"mode"` once per bridge (`modeTold`), as the file is now read each minute.
-- `configedit.go` — `PATCH /api/config {baseRev, prWatch?, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}`: the only
+- `configedit.go` — `PATCH /api/config {baseRev, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}`: the only
   keys the app can set (`DisallowUnknownFields`: never `host`, `port` or `notify_url`). `publicUrl` is where the connect
   QR sends the token (`publicURLError`: http(s), no user, no `?` or `#`; stored as the bridge reads it), and its save is
   told on the PC with the address. Every Home's env goes into `env.json` beside config.json (`envFilePath`, by Home name),
@@ -113,7 +113,7 @@ All in `internal/bridge/` (one package):
   notice). `scheduler.go` runs them from the minute's tick (`lookSchedules`: every due run decided first under `sched.mu`,
   the soonest due first, then each on its own goroutine, `checkSlots` commands at a time, one run per schedule,
   `inflight`; `lookSoon` after a save; a file that doesn't parse runs none and keeps the records) on its own time (`sched.now`; tests set it): the check is the schedule's `command`, alone,
-  through `/bin/sh -c` (`runCheck`: home dir, the bridge's env, its own process group, killed at 30 s and once it is
+  through `/bin/sh -c` (`runCheck`: home dir, the bridge's env plus `YOICKS_BIN`, its own binary, its own process group, killed at 30 s and once it is
   done, 64 KB read; exit 0
   is the answer, anything else a failure, retried 1…30 min and alerted once per error a day); the app sets it too
   (the token already types into panes: it is the boundary). A check's first look (a new `command` or `wake_on`:
@@ -129,7 +129,11 @@ All in `internal/bridge/` (one package):
   sheet is `ui/Schedules.tsx` (Settings' Homes → Schedules, and the Home's warning line's Open while one's last run failed;
   over the pure `schedules.ts`; a sheet as Rules', `historySheet`):
   the list (when, what it did last, a switch saved at once) and one schedule's editor (uncontrolled text inputs; a 400
-  under the field it names, `fieldError`; Run now only as saved), each save the Home's whole list over the rev it was read at.
+  under the field it names, `fieldError`; Run now only as saved), each save the Home's whole list over the rev it was
+  read at; Add from template…, beside + Add a schedule, is a menu of its templates, each opening a new one's editor
+  filled for that Home (a menu up takes Escape, not the sheet: sheet.ts): the bridge's,
+  `schedule.go`'s `scheduleTemplates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
+  cold open's budget; built in: PR merges, `"$YOICKS_BIN" todo-prs <home>` waking on new lines).
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
   `{home, url}` (a to-do's github.com PR: `crit --pr <n>` in a checkout of its repo among herdr's workspaces,
@@ -176,14 +180,17 @@ All in `internal/bridge/` (one package):
   replaced (`errNotRegular`): a symlink would lead the read to whatever it points at, a pipe would wait for its writer. `ensureOrchestratorDir` makes a missing
   `local.md` with an exclusive create, so it never writes over a save.
   `rules.go`: a Home's rules, `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and
-  the bundled rules as it gets them, `rulesFor`) and `PUT` `{text, baseRev}` (UTF-8, 64 KB, LF, a final newline; 409
+  the bundled rules.md, which every Home gets as it is) and `PUT` `{text, baseRev}` (UTF-8, 64 KB, LF, a final newline; 409
   `conflict` with the file as it is; the log gets the byte count, never the text). No request carries a path: the
   file is its orchestrator's `local.md`, the name checked against the configured ones (a `local.md` the user made a
   symlink reads as not editable, empty: its target is never read).
 - `cli.go` (`cmd/yoicks` is its main) — plugin entrypoints: serve (the bridge) | run |
   start | stop | status | qr, plus the agent commands, for any agent in a pane (a Home has the same
   as its MCP tools): `overview` (read-only text summary of the other agents; pure part in
-  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`. `agent
+  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`; and `todo-prs <home>` (`todoprs.go`: a
+  Home's to-do list's github.com PRs that aren't open, `MERGED|CLOSED|UNREADABLE <url> (to-do <id>, worker <name>)`, all in
+  one `gh api graphql` call, the URLs as variables; for the PR merges template's check, so not account-confined: the
+  list is the user's file). `agent
   start` gives the new tab the caller's account as env (`accountEnv`), so workers need no direnv;
   it refuses only where direnv positively reports another account. It also marks that tab's shell
   `YOICKS_WORKER=1`: once a marked pane's agent exits and its shell is back in the foreground, the
@@ -240,7 +247,7 @@ All in `internal/bridge/` (one package):
   or port. Its sheet, `ui/SettingsSheet.tsx`, scrolls its body, its header outside what scrolls: Mantine's own layout
   scrolls the whole sheet under a sticky header, and what is scrolled into view, a focused field or a part a shot asks
   for, then lands beneath it; e2e's S2 checks the banner. On a PC it is 980px wide and of a height of its own, its two
-  panes (the list, the part on show) scrolling each. The PR watch's and the periodic check's switches save at once,
+  panes (the list, the part on show) scrolling each. The periodic check's switch saves at once,
   the public URL from a field under its row (`PublicUrl`), a launch profile's command from one under its (`LaunchProfiles`:
   one argument per line as typed, no quoting; Add a profile, its name then fixed; one of the file's taken out, a built-in
   one put back; a save over the rev its editor opened on, a conflict keeping the draft);
@@ -457,14 +464,13 @@ All in `internal/bridge/` (one package):
   `{id, text, agent, url (http(s) only), due, createdAt}`, sent as state `orchestrators[].todos`; the user ticks one off with
   `DELETE /api/orchestrators/:name/todos/:id`, which wakes a running Home with `[yoicks] to-do done by the user: <text> (<agent>,
   <url>)`, or dismisses it (`?dismiss=1`: undone, not needed; `[yoicks] to-do dismissed by the user: …`, after which rules.md has it
-  take no next step, take no PR's dismissal for its merge, and not add the item again unless asked; the PR watch only sees what is on the list), or snoozes it (`PATCH {due}`: a later due, its reminder re-armed; no
+  take no next step, take no PR's dismissal for its merge, and not add the item again unless asked), or snoozes it (`PATCH {due}`: a later due, its reminder re-armed; no
   wake-up, as there is nothing for it to do, and the list it reads shows the due) (`tickedOff`: coalesced as a worker's wake-ups; a stopped Home is never told, its next start neither: the user knows, and
-  the list shows it), unlike the orchestrator's own done or the PR watch's removal; the items come due are reminded once from the bridge's minute tick, in one
+  the list shows it), unlike the orchestrator's own done; the items come due are reminded once from the bridge's minute tick, in one
   `orchestrator_alert` of kind `todo` per Home (the phone tags notifications by Home), ntfy and `notification.show`; blocked workers and the Home's question are not
-  items: the web shows those from the State; with config `pr_watch`, `prwatch.go` looks up the github.com PR links on
-  those lists each minute, all in one `gh api graphql` call (the user's gh and login, the URLs as variables), removes a merged
-  or closed PR's item and wakes its Home with `[yoicks] PR merged: <url> (<worker>); its to-do item is removed`, an unreadable
-  PR's once a run, a gh failure alerted once per error, kind `github`, to each Home with a PR); `approve` is the child's
+  items: the web shows those from the State (config `pr_watch`, the bridge's own look at the lists' PRs, is gone: a
+  schedule from the PR merges template does it, `yoicks todo-prs`; a file that still has the key is
+  logged once, `prWatchTold`); `approve` is the child's
   `--permission-prompt-tool`: AskUserQuestion becomes state `headless.pending` (answered by
   `POST …/answer`: several questions show one at a time, a step each above them (`#headless-prompt-steps`, a radio group: its header, on two lines at most and then cut short, the one on show in full in the line above, ✓ once it has an answer, none past the first without one) and Back/Next under the options, each keeping what it was given until the last one is answered, so an earlier one can be changed; the panel's "Type something." is a question's own answer (Enter on a PC: its Next/Send, as the composer's), its "Chat about this" opens a field of its own under it (Enter on a PC: its Send; Escape, or the option again, closes either field), whose `/send` names it (`question`): written, then the question refused with Claude Code's words; the composer is locked while a question is open, its draft, quote and images as they are (nothing but a sent message empties it: a Reply or an Ask is a quote beside the draft, and what was written about a question that went unsent goes after it, `addToDraft`); `/send` without it while a question is open or on its way is a 409 `question_pending`, unwritten; `…/answer {chat}` refuses it alone), held open with progress, anything
   else is denied unasked. A question can be put off (`…/answer {defer}`, the panel's Answer later: `Defer`): its AskUserQuestion is refused with
@@ -482,8 +488,7 @@ All in `internal/bridge/` (one package):
   end (until its pane goes, its worktree is removed, a newer prompt, Stop or Clear), so a turn it
   takes up on its own (a background task's event, the user in its pane; not a `done → idle`, a look)
   wakes it too, once that end has held 10 s (`resumeQuiet`: a flap wakes once); the watches are saved and
-  re-armed after a restart. rules.md's `<!-- pr-watch -->` parts are kept only with `pr_watch` (`rulesFor`,
-  `OrchestratorDef.PRWatch`); what a Home gets is pinned by `orchestrator_golden_test.go`. `tools/fakeclaude`
+  re-armed after a restart. Every Home gets rules.md as bundled; what it gets is pinned by `orchestrator_golden_test.go`. `tools/fakeclaude`
   (built as `claude`; `YOICKS_CLAUDE_BIN` points the bridge at it) stands in for Claude Code in
   tests and checks, MCP calls included. A Home starts no child until its Start (or a restart of the bridge while it ran:
   its saved `wanted`).
@@ -817,9 +822,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   action stdout** — herdr captures action output into its plugin logs. `TestGoLifecycleCommands`
   (record-wire) checks the actions' output, bridge.log and the run pane for it.
 - Bind stays loopback-only by default; remote access is Tailscale's job
-  (`tailscale serve`). No outbound requests unless `notify_url` or `pr_watch` is set (`pr_watch`:
-  the user's `gh`, once a minute, asks GitHub's GraphQL API for the state of the github.com PR
-  links on the headless Homes' to-do lists, nothing else; the credentials stay gh's), or a schedule's check command
+  (`tailscale serve`). No outbound requests unless `notify_url` is set, or a schedule's check command
   reaches out itself (the user's command, run as written), or the user reviews a PR in crit (crit fetches it with the
   user's gh; its update check and sharing are off).
 - A schedule's check command can be set from the app, as everything of a schedule: the token already types into any
@@ -829,7 +832,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   their own, and each save told on the PC with the schedules that got a new command.
 - Static file serving keeps the resolve+prefix path-traversal guard.
 - The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`; config.json's Homes,
-  their `schedules`, `pr_watch`, `canary`, `public_url` and `launch_profiles`), never a path, and only whole, through `saveText` (above), and
+  their `schedules`, `canary`, `public_url` and `launch_profiles`), never a path, and only whole, through `saveText` (above), and
   only regular files: a symlink in such a file's place is neither followed nor replaced. In config.json it can set no
   other key: not where the bridge listens (a mistake there leaves the phone outside), not `notify_url`. `public_url` is
   where the connect link sends the token: only an http(s) address, and its save is told on the PC with the address. A

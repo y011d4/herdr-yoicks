@@ -304,3 +304,18 @@ func TestNewLinesOverCap(t *testing.T) {
 		}
 	}
 }
+
+// The templates are schedules the bridge runs as they are, filled for their Home; one whose id the Home has leaves it to the app.
+func TestScheduleTemplates(t *testing.T) {
+	ts := scheduleTemplates("side", []ConfigSchedule{{ScheduleFields: ScheduleFields{ID: "summary"}}})
+	if len(ts) != 1 || ts[0].Key != "pr-merges" || ts[0].Fields.ID != "pr-merges" || ts[0].Fields.Command != `"$YOICKS_BIN" todo-prs side` ||
+		ts[0].Fields.WakeOn != "new_lines" || ts[0].Fields.Every != 1 {
+		t.Fatalf("%+v", ts)
+	}
+	if _, problem := ts[0].Fields.check(); problem != "" {
+		t.Errorf("it wouldn't run: %s", problem)
+	}
+	if ts = scheduleTemplates("side", []ConfigSchedule{{ScheduleFields: ScheduleFields{ID: "pr-merges"}}}); ts[0].Fields.ID != "" {
+		t.Errorf("the Home has one already: %q", ts[0].Fields.ID)
+	}
+}

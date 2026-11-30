@@ -624,7 +624,7 @@
    },
    "version": "0.1.0",
    "configStale": [
-    "pr_watch",
+    "notify_url",
     "orchestrators"
    ],
    "crit": false,

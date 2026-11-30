@@ -14,13 +14,14 @@ const escapes: (() => void)[] = [];
 /** A sheet's own Escape, in place of its Modal's (closeOnEscape off). Mantine's modals each close on any Escape outside
  *  a shared stack, so a sheet would close with the confirm over it (Take out, Restart the bridge…), and what was typed
  *  in it would go with it, and Settings with the sheet over it. `close` (null: the sheet isn't on show) runs only for
- *  the top sheet, and with no dialog of Modals.tsx's open, as the agent drawer's does. */
+ *  the top sheet, and with no dialog of Modals.tsx's open, as the agent drawer's does, nor a menu (Add from
+ *  template…): that Escape is the menu's. */
 export function useSheetEscape(close: (() => void) | null): void {
   useEffect(() => {
     if (!close) return;
     escapes.push(close);
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.isComposing && escapes.at(-1) === close && !document.querySelector('[data-modal-backdrop]')) close();
+      if (e.key === 'Escape' && !e.isComposing && escapes.at(-1) === close && !document.querySelector('[data-modal-backdrop], [role="menu"]')) close();
     };
     // capture, as Mantine's: before a layer over it closes on the same key
     addEventListener('keydown', onKey, true);
