@@ -1179,7 +1179,8 @@ func (r *headlessRunner) retryWatch(ctx context.Context, w *hlWatch, err error) 
 // scheduleWakes writes the queued wake-ups in wakeCoalesce, as one message, to the child of
 // the moment; r.mu held. They stay queued (and saved) until a write succeeds, so a child down
 // gets them once it (re)starts. The timer carries the generation: after a Stop or Clear
-// (which drop the queue) it does nothing.
+// (which drop the queue) it does nothing; once the bridge is shutting down, neither (they are
+// written after its restart, rather than start a turn the shutdown would cut short).
 //
 // Behind an open question (or one on its way) they wait here (written, Claude Code would hold them
 // unseen until its answer), looked at again each wakeCoalesce: answered, they go; open for deferAfter, it is put
@@ -1193,7 +1194,7 @@ func (r *headlessRunner) scheduleWakes() {
 	r.wakeTimer = r.clock.AfterFunc(wakeCoalesce, func() {
 		defer r.recoverAt("the wake-up")
 		r.mu.Lock()
-		if r.gen != gen {
+		if r.gen != gen || r.closed {
 			r.mu.Unlock()
 			return
 		}

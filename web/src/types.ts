@@ -275,6 +275,9 @@ export interface HeadlessView {
   /** its own rules (local.md) changed since its child read them, at its start: POST /api/orchestrators/:name/reload
    *  starts it again on the same session, which reads them */
   rulesStale: boolean;
+  /** the wake-ups its running child hasn't been given yet (written 3 s after the first): scripts/redeploy.sh stops
+   *  the bridge only while there are none */
+  queued: number;
 }
 
 export interface HeadlessCompact {

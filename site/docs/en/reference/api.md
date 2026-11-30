@@ -7,13 +7,15 @@
   `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
-  compact: { state: running|done|failed, from, to, error } | null, rulesStale }`;
+  compact: { state: running|done|failed, from, to, error } | null, rulesStale, queued }`;
   `compact` is its last compaction (the Home's, a typed `/compact`, or Claude Code's own near the
   limit) until the next turn ends: `from` and `to` the context before and after, percent of the window (`null` while
   unknown), `error` why it failed (`""` when it didn't); `models` is Claude Code's `/model` list without its `default` (whose model, if nothing else
   offers it, stays as its id), `[]` until a child of this bridge has given it; `model` the one chosen here, `""` for none; `activeModel` the model in effect, Claude Code's id, `""`
   until known: with none chosen, a resumed session keeps the model it last ran on; `rulesStale` is `true` while its child runs on a
-  `local.md` from before the file changed, until `reload` or its next start), `todos` the user's
+  `local.md` from before the file changed, until `reload` or its next start; `queued` counts the wake-ups (a worker's news, a
+  schedule's, a to-do ticked off) its running child hasn't been given yet, `0` while none runs: each goes 3 s after the
+  first, so `scripts/redeploy.sh` stops the bridge only while there are none), `todos` the user's
   to-do list on its Home (`[{ id, text, agent, url, due, createdAt }]`, oldest first, never `null`: what its
   orchestrator wrote down for the user to do; `agent` a worker's herdr name, `url` an http(s) link, `due` ms, each
   `null` when not given), `schedules` its [schedules](../guide/schedules)' state, in `config.json`'s order (`[{ id, nextAt, last }]`, never

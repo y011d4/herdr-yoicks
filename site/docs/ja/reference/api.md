@@ -8,12 +8,12 @@
   `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
-  compact: { state: running|done|failed, from, to, error } | null, rulesStale }` です。
+  compact: { state: running|done|failed, from, to, error } | null, rulesStale, queued }` です。
   `compact` は最後の compact (Home からのもの、入力した `/compact`、上限の近くで Claude Code が自分で行うもの) で、
   次のターンが終わるまで残ります。`from` と `to` は前後のコンテキストのウィンドウに対する割合 (%) で、わからない間は `null` です。
   `error` は失敗した理由で、失敗していなければ `""` です。`models` は Claude Code の `/model` の一覧から `default` を除いたものです (`default` のモデルは、ほかのどの項目にも
   無ければ、その id のまま残ります)。このブリッジの子プロセスが返すまでは `[]` です。`model` はここで選んだモデルで、選んでいなければ `""` です。`activeModel` は実際に使われているモデル (Claude Code の id) で、
-  わかるまでは `""` です。何も選んでいなければ、再開したセッションは最後に動いたときのモデルのままです。`rulesStale` は、子プロセスが読んだ後に `local.md` が変わっている間 `true` です (`reload` か次の起動まで)。`todos` はその Home にあるユーザーの
+  わかるまでは `""` です。何も選んでいなければ、再開したセッションは最後に動いたときのモデルのままです。`rulesStale` は、子プロセスが読んだ後に `local.md` が変わっている間 `true` です (`reload` か次の起動まで)。`queued` は、動いている子プロセスにまだ渡していない、Home を起こす知らせの数です (ワーカーの状態の変化、スケジュール、ユーザーがチェックを付けたやること)。子プロセスが動いていなければ `0` です。知らせは最初のものが来てから 3 秒後にまとめて渡すため、`scripts/redeploy.sh` はこれが 0 の間だけブリッジを止めます。`todos` はその Home にあるユーザーの
   やることリストです (`[{ id, text, agent, url, due, createdAt }]`、古い順、`null` にはなりません。その
   orchestrator が、ユーザーがやることとして書き留めたものです。`agent` はワーカーの herdr での名前、`url` は http(s) のリンク、`due` は ms で、どれも
   指定が無ければ `null` です)。`schedules` はその Home の[スケジュール](../guide/schedules)の状態です (`[{ id, nextAt, last }]`、`config.json` の順、`null` にはなりません。

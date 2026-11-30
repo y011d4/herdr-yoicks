@@ -187,6 +187,10 @@ type HeadlessView struct {
 	Compact *HeadlessCompact `json:"compact"`
 	// its own rules (local.md) changed since its child read them, at its start: Reload reads them
 	RulesStale bool `json:"rulesStale"`
+	// the wake-ups (a worker's news, a schedule's, a to-do ticked off…) its running child hasn't been
+	// given yet: they go wakeCoalesce (3 s) after the first one came, so scripts/redeploy.sh stops the
+	// bridge only while there are none (one that comes after its look is saved and goes after the restart)
+	Queued int `json:"queued"`
 }
 
 type HeadlessCompact struct {

@@ -193,7 +193,8 @@
       "activeModel": "",
       "models": [],
       "compact": null,
-      "rulesStale": false
+      "rulesStale": false,
+      "queued": 0
      },
      "todos": [],
      "schedules": [
@@ -233,7 +234,8 @@
       "activeModel": "",
       "models": [],
       "compact": null,
-      "rulesStale": false
+      "rulesStale": false,
+      "queued": 0
      },
      "todos": [],
      "schedules": []
@@ -445,7 +447,8 @@
       "activeModel": "",
       "models": [],
       "compact": null,
-      "rulesStale": false
+      "rulesStale": false,
+      "queued": 0
      },
      "todos": [],
      "schedules": [
@@ -485,7 +488,8 @@
       "activeModel": "",
       "models": [],
       "compact": null,
-      "rulesStale": false
+      "rulesStale": false,
+      "queued": 0
      },
      "todos": [],
      "schedules": []
@@ -578,7 +582,8 @@
        "to": 12.5,
        "error": ""
       },
-      "rulesStale": true
+      "rulesStale": true,
+      "queued": 0
      },
      "todos": [
       {

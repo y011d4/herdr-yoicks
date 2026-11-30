@@ -196,7 +196,8 @@ export const state: AppState = {
     "activeModel": "",
     "models": [],
     "compact": null,
-    "rulesStale": false
+    "rulesStale": false,
+    "queued": 0
    },
    "todos": [],
    "schedules": [
@@ -236,7 +237,8 @@ export const state: AppState = {
     "activeModel": "",
     "models": [],
     "compact": null,
-    "rulesStale": false
+    "rulesStale": false,
+    "queued": 0
    },
    "todos": [],
    "schedules": []
@@ -449,7 +451,8 @@ export const messages: WsMessage[] = [
       "activeModel": "",
       "models": [],
       "compact": null,
-      "rulesStale": false
+      "rulesStale": false,
+      "queued": 0
      },
      "todos": [],
      "schedules": [
@@ -489,7 +492,8 @@ export const messages: WsMessage[] = [
       "activeModel": "",
       "models": [],
       "compact": null,
-      "rulesStale": false
+      "rulesStale": false,
+      "queued": 0
      },
      "todos": [],
      "schedules": []
@@ -701,7 +705,8 @@ export const messages: WsMessage[] = [
       "activeModel": "",
       "models": [],
       "compact": null,
-      "rulesStale": false
+      "rulesStale": false,
+      "queued": 0
      },
      "todos": [],
      "schedules": [
@@ -741,7 +746,8 @@ export const messages: WsMessage[] = [
       "activeModel": "",
       "models": [],
       "compact": null,
-      "rulesStale": false
+      "rulesStale": false,
+      "queued": 0
      },
      "todos": [],
      "schedules": []
@@ -834,7 +840,8 @@ export const messages: WsMessage[] = [
        "to": 12.5,
        "error": ""
       },
-      "rulesStale": true
+      "rulesStale": true,
+      "queued": 0
      },
      "todos": [
       {

@@ -1120,8 +1120,14 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 		b.waitStatus(t, "idle")
 		b.prompt(t)
 		b.queued(t) // the worker is done: its wake-up queued, not written yet
+		if q := b.view(t).Headless.Queued; q != 1 {
+			t.Errorf("state queued %d, want 1", q)
+		}
 		b.send(t, "crash")
 		b.waitFor(t, "the child down", func(v OrchestratorView) bool { return v.PaneID == nil })
+		if q := b.view(t).Headless.Queued; q != 0 {
+			t.Errorf("state queued %d with no child, want 0", q)
+		}
 		b.clock.Advance(wakeCoalesce + time.Second) // past the 3 s timer, within the 6 s down
 		if got := b.wakes(t); len(got) != 0 {
 			t.Fatalf("written with no child: %q", got)
@@ -1145,6 +1151,25 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 		}
 		if v := b.view(t); v.Headless.Status != "idle" {
 			t.Errorf("status %s: something was written", v.Headless.Status)
+		}
+	})
+	t.Run("one coming due as the bridge shuts down isn't written to the child it stops", func(t *testing.T) {
+		b := startHeadless(t, t.TempDir(), nil, nil)
+		worker(t, b, "idle", script)
+		b.start(t)
+		b.waitStatus(t, "idle")
+		b.prompt(t)
+		b.queued(t)
+		h := b.srv.headless[b.name]
+		h.mu.Lock()
+		h.closed = true // Shutdown's first step: its child is still up
+		h.mu.Unlock()
+		b.clock.Advance(wakeCoalesce + time.Second)
+		if got := b.wakes(t); len(got) != 0 {
+			t.Errorf("written during the shutdown: %q", got)
+		}
+		if b.queuedWakes() != 1 {
+			t.Error("dropped: it should wait, saved, for the restart")
 		}
 	})
 	t.Run("across a bridge restart", func(t *testing.T) {

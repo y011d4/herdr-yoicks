@@ -1,22 +1,30 @@
 #!/bin/sh
 # Deploys or rolls back the running bridge: the binary of the checkout herdr links.
 #
-#   sh scripts/redeploy.sh main    fast-forward main to origin/main, rebuild, restart
-#   sh scripts/redeploy.sh <ref>   switch to <ref> (detached), rebuild, restart: a rollback
+#   sh scripts/redeploy.sh main            fast-forward main to origin/main, rebuild, restart
+#   sh scripts/redeploy.sh <ref>           switch to <ref> (detached), rebuild, restart: a rollback
+#   sh scripts/redeploy.sh --force <ref>   either, without waiting for the Homes: an emergency
 #
-# Run it in the linked checkout (it refuses anywhere else). It refuses before touching
-# the bridge when the tree isn't clean, when herdr-plugin.toml would change (herdr
-# caches the linked manifest: that switch is manual, the steps are printed), when
-# local main has commits origin/main lacks, or (main only) when CI's run of the commit
-# hasn't passed (it waits for one still going). Any failure after the stop restores and
-# starts the old binary, then exits non-zero: the bridge is never left down.
+# Run it in the linked checkout (it refuses anywhere else, and while another one runs). It
+# refuses before touching the bridge when the tree isn't clean, when herdr-plugin.toml would
+# change (herdr caches the linked manifest: that switch is manual, the steps are printed), when
+# local main has commits origin/main lacks, or (main only) when CI's run of the commit hasn't
+# passed (it waits for one still going). Then it builds, the bridge running on: the checkout goes
+# to the commit, detached (the bridge reads nothing of it: its web UI and rules are in its
+# binary), and the binary to bin/.yoicks.new.<pid>, as bin/yoicks is what the stop action runs. A
+# failed build stops nothing and puts the checkout back. Last, right before the stop, it waits
+# (≤REDEPLOY_IDLE_WAIT, 300 s) until no Home is mid-turn, at a question, compacting or about to
+# take a wake-up, as the restart would cut that turn short (it resumes and is told so); past that
+# it gives up, stopping nothing. Any failure after the stop restores and starts the old binary,
+# then exits non-zero: the bridge is never left down.
 #
 # A commit from before this script existed: run main's copy,
 #   t=$(mktemp) && git show main:scripts/redeploy.sh > "$t" && sh "$t" main
 #
 # REDEPLOY_HERDR and REDEPLOY_GH (the herdr and gh commands), REDEPLOY_HEALTHZ (the bridge's
-# /healthz URL, default http://127.0.0.1:8390/healthz) and REDEPLOY_HEALTHZ_WAIT (seconds, default 60)
-# exist for testing (scripts/redeploy_test.go) and a non-default port.
+# /healthz URL, default http://127.0.0.1:8390/healthz; its state is beside it), REDEPLOY_HEALTHZ_WAIT
+# (seconds, default 60) and REDEPLOY_POLL (seconds between looks at the Homes, default 1) exist for
+# testing (scripts/redeploy_test.go) and a non-default port.
 set -eu
 
 # Run from a copy: git switch must not rewrite the running script.
@@ -31,18 +39,24 @@ herdr=${REDEPLOY_HERDR:-herdr}
 gh=${REDEPLOY_GH:-gh}
 healthz=${REDEPLOY_HEALTHZ:-http://127.0.0.1:8390/healthz}
 healthz_wait=${REDEPLOY_HEALTHZ_WAIT:-60}
+idle_wait=${REDEPLOY_IDLE_WAIT:-300}
+poll=${REDEPLOY_POLL:-1}
 say() { echo "redeploy: $*" >&2; }
 die() {
 	say "$*"
 	exit 1
 }
 
-stopped= # set once the stop is invoked: from then on, a failure restarts the old binary
-backup=  # the old bin/yoicks, kept until the new one is healthy
+lock=     # this run's lock dir, once taken
+switched= # set once the checkout leaves where it was, until the stop: a failure puts it back
+new=      # the binary built for this deploy, until it replaces bin/yoicks
+stopped=  # set once the stop is invoked: from then on, a failure restarts the old binary
+backup=   # the old bin/yoicks, kept until the new one is healthy
 on_exit() {
 	code=$?
 	rm -f "$REDEPLOY_COPY"
 	trap - EXIT
+	[ -z "$new" ] || rm -f "$new"
 	if [ -n "$stopped" ]; then
 		say "failed after stopping the bridge: starting the old binary again"
 		# the new binary may be up but unhealthy: stop it before putting the old one back
@@ -53,15 +67,27 @@ on_exit() {
 		else
 			say "the old binary did not come back: check $healthz and herdr plugin log list --plugin $id"
 		fi
-		exit 1
+		code=1
+	else
+		[ -z "$backup" ] || rm -f "$backup"
+		if [ -n "$switched" ]; then
+			if [ -n "$branch" ]; then git switch -q "$branch"; else git switch -q --detach "$orig"; fi &&
+				say "the bridge wasn't stopped; the checkout is back at ${branch:-$(git rev-parse --short "$orig")}" ||
+				say "the bridge wasn't stopped, but the checkout couldn't go back to ${branch:-$orig}: it is at $(git rev-parse --short HEAD)"
+		fi
 	fi
-	[ -z "$backup" ] || rm -f "$backup"
+	[ -z "$lock" ] || rm -rf "$lock"
 	exit "$code"
 }
 trap on_exit EXIT
 trap 'exit 130' INT TERM HUP
 
-[ $# -eq 1 ] || die "usage: sh scripts/redeploy.sh <main|commit>"
+force=
+if [ "${1:-}" = --force ]; then
+	force=1
+	shift
+fi
+[ $# -eq 1 ] || die "usage: sh scripts/redeploy.sh [--force] <main|commit>"
 ref=$1
 for tool in git jq curl "$herdr"; do
 	command -v "$tool" >/dev/null 2>&1 || die "needs $tool"
@@ -79,11 +105,22 @@ if [ -z "$linked" ] || [ "$(cd "$linked" 2>/dev/null && pwd -P)" != "$(pwd -P)" 
 fi
 [ -x bin/yoicks ] || die "no bin/yoicks to fall back to: build it first (sh scripts/plugin-build.sh)"
 
+# One at a time: another's build would share this checkout, its stop fall between this one's.
+l=$(git rev-parse --absolute-git-dir)/yoicks-redeploy.lock
+if ! mkdir "$l" 2>/dev/null; then
+	pid=$(cat "$l/pid" 2>/dev/null) || pid=
+	if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then die "another redeploy (pid $pid) is running: wait for it"; fi
+	rm -rf "$l" # its run is gone
+	mkdir "$l" || die "can't take $l"
+fi
+lock=$l
+echo $$ >"$lock/pid"
+
 if [ "$ref" = main ]; then
 	git fetch -q origin
 	target=$(git rev-parse --verify --quiet 'origin/main^{commit}') || die "no origin/main"
 	switch="git switch main && git merge --ff-only $target" # the commit CI checked, even if origin/main moves
-	# The gate, before anything stops: CI's run of this very commit (ci.yml on its push to main,
+	# The gate, before anything is built: CI's run of this very commit (ci.yml on its push to main,
 	# e2e's Tier 1 included) passed. One still going is waited for (a few minutes); none yet,
 	# a failed one, or a cancelled one (main moved on: run this again) refuses. A rollback skips it.
 	command -v "$gh" >/dev/null 2>&1 || die "needs $gh (CI's run of the commit is the deploy gate)"
@@ -93,7 +130,7 @@ if [ "$ref" = main ]; then
 	[ -n "$run" ] || die "no CI run of $short yet: try again in a moment"
 	say "waiting for CI run $run of $short"
 	"$gh" run watch "$run" --exit-status >/dev/null 2>&1 || die "CI run $run of $short didn't pass: not deploying (gh run view $run)"
-	# this and the clean tree below come after the wait: right before the stop
+	# this and the clean tree below come after the wait
 	if git show-ref --verify --quiet refs/heads/main && ! git merge-base --is-ancestor refs/heads/main "$target"; then
 		die "local main has commits $short lacks: it can't fast-forward"
 	fi
@@ -165,29 +202,81 @@ healthy() {
 	return 1
 }
 
-# A headless orchestrator mid-turn loses that turn to the restart (it resumes, and is told
-# so): say so first. The bridge's token comes from its state dir and goes to curl on stdin,
-# never on a command line (printf is a builtin).
-token_file=${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugins/$id/token
-if [ -r "$token_file" ]; then
-	busy=$(printf 'Authorization: Bearer %s\n' "$(cat "$token_file")" |
-		curl -fsS --max-time 2 -H @- "${healthz%/healthz}/api/state" 2>/dev/null |
-		jq -r '[.orchestrators[]? | select(.headless.status == "working" or .headless.status == "blocked") | "\(.name) (\(.headless.status))"] | join(", ")') || busy=
-	[ -z "$busy" ] || say "warning: headless orchestrator $busy: the restart interrupts it (it resumes and is told so)"
-fi
-
+# The build, with the bridge running on: the checkout at the commit, detached (main moves only
+# after the stop), the binary beside the running one's.
+moved() {
+	die "the checkout isn't a clean $(git rev-parse --short "$target") (at $(git rev-parse --short HEAD)): something moved it
+$(dirty)"
+}
+clean() { [ "$(git rev-parse HEAD)" = "$target" ] && [ -z "$(dirty)" ]; }
+orig=$(git rev-parse HEAD)
+branch=$(git symbolic-ref -q --short HEAD) || branch=
+switched=1
+git switch -q --detach "$target"
+new=bin/.yoicks.new.$$ # not made beforehand: go build would keep that file's mode (0600, mktemp's)
+rm -f "$new"
+say "building $ref ($(git rev-parse --short "$target"))"
+sh scripts/plugin-build.sh source "$new"
+clean || moved # the build writes only what .gitignore ignores
 backup=$(mktemp bin/.yoicks.old.XXXXXX)
 cp -p bin/yoicks "$backup"
-stopped=1
+
+# busy says what the restart would cut short, "" for nothing: a Home's turn, its question, its
+# compaction, or a wake-up about to start a turn. Wake-ups go 3 s after they come, so none queued
+# at this look means none starts before the stop; one that comes after it is saved and goes after
+# the restart. A bridge not answering has no Home running. The token comes from its state dir
+# and goes to curl on stdin, never on a command line (printf is a builtin).
+token_file=${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugins/$id/token
+busy() {
+	curl -fsS --max-time 2 "$healthz" >/dev/null 2>&1 || return 0
+	if [ ! -r "$token_file" ]; then
+		echo "the Homes can't be read (no $token_file)"
+		return 0
+	fi
+	st=$(printf 'Authorization: Bearer %s\n' "$(cat "$token_file")" |
+		curl -fsS --max-time 2 -H @- "${healthz%/healthz}/api/state" 2>/dev/null) || {
+		echo "the Homes can't be read (GET /api/state failed)"
+		return 0
+	}
+	printf '%s' "$st" | jq -r '[.orchestrators[]? | .name as $n | .headless // {} |
+		if .status == "working" then "\($n) is working"
+		elif .status == "blocked" or .pending != null then "\($n) is at a question"
+		elif .compact.state == "running" then "\($n) is compacting"
+		elif (.queued // 0) > 0 then "\($n) has a wake-up queued"
+		else empty end] | join(", ")' 2>/dev/null || echo "the Homes can't be read (not the state)"
+}
+# Then the Homes, right before the stop, with nothing between: free on two looks in a row, since a
+# message written mid-turn starts its own turn right as that one ends, which reads done meanwhile.
+if [ -n "$force" ]; then
+	b=$(busy)
+	[ -z "$b" ] || say "--force: not waiting ($b): the restart interrupts it (each resumes and is told so)"
+else
+	began=$(date +%s) free=0 told=
+	while :; do
+		b=$(busy)
+		if [ -z "$b" ]; then
+			free=$((free + 1))
+			[ $free -lt 2 ] || break
+		else
+			free=0
+			[ $(($(date +%s) - began)) -lt "$idle_wait" ] ||
+				die "after ${idle_wait}s, still: $b. Not stopping the bridge: run it again once the Homes are free, or with --force to interrupt them (each resumes and is told so)"
+			[ "$b" = "$told" ] || say "waiting: $b"
+			told=$b
+		fi
+		sleep "$poll"
+	done
+fi
+
+stopped=1 switched=
 say "stopping $id"
 action stop
-say "switching to $ref ($(git rev-parse --short "$target"))"
-sh -c "$switch"
-# exactly the commit checked, clean: a main moved past it meanwhile would merge as "Already up
-# to date", and git switch carries an edit made since the clean-tree check along
-[ "$(git rev-parse HEAD)" = "$target" ] && [ -z "$(dirty)" ] ||
-	die "the checkout isn't a clean $(git rev-parse --short "$target") (at $(git rev-parse --short HEAD)): something moved it"
-sh scripts/plugin-build.sh source
+# exactly the commit built, clean: a commit on it since, a main moved past it (it would merge as
+# "Already up to date"), an edit that git switch carries along
+[ "$(git rev-parse HEAD)" = "$target" ] || moved
+sh -c "$switch" >/dev/null
+clean || moved
+mv -f "$new" bin/yoicks
 say "starting $id"
 action start
 healthy || die "$healthz not ok within ${healthz_wait}s"
