@@ -749,6 +749,13 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, http.StatusConflict, "restart_first", o.name+" was taken out since the bridge started: restart it before adding "+o.name+" again")
 			return
 		}
+		// a dir there that is no Desk (no desk.json) is the user's, never taken over: said before anything moves
+		if dir := filepath.Join(s.cfg.DataDir, "desks", o.name); o.new {
+			if _, err := os.Lstat(dir); err == nil {
+				jsonError(w, http.StatusConflict, "exists", abbrevHome(dir, osHomedir())+" is there already, and isn't a Home's: move it away at the PC")
+				return
+			}
+		}
 	}
 	// the Homes this save takes out go first, so one that can't go (it started meanwhile, its dir can't be moved) stops
 	// the save before anything is written: its desk.json there, it would stay a Home
@@ -770,7 +777,8 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 			jsonError(w, http.StatusInternalServerError, "error", "could not move "+abbrevHome(def.Desk, osHomedir())+" to removed/: "+err.Error())
 			return
 		}
-		if to != "" {
+		if to != "" { // in the log at once: a write after it may still fail the save
+			logf("[config] %s taken out from the web UI: its files moved to %s", d.name, abbrevHome(to, osHomedir()))
 			notes = append(notes, d.name+"'s files moved to "+abbrevHome(to, osHomedir()))
 		}
 	}

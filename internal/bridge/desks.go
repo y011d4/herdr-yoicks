@@ -243,7 +243,7 @@ func migrateConfig(configFile, data, backup string, now time.Time) error {
 	content, rev, err := readText(configFile)
 	if errors.Is(err, errNotRegular) { // a link (dotfiles): never replaced, so its Homes can't be moved out of it
 		if file, _ := readFileConfig(configFile); file["orchestrators"] != nil {
-			return fmt.Errorf("%s isn't a regular file (a symlink?) and still has \"orchestrators\", which the bridge moves into its Homes' directories: make it a regular file for this start, then link it again", configFile)
+			return fmt.Errorf("%s isn't a regular file (a symlink?) and still has \"orchestrators\", which the bridge moves into its Homes' directories: make it a regular file for this start, then copy what that start leaves of it over the file the link points to and link it again", configFile)
 		}
 		return nil
 	}

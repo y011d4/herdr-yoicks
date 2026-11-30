@@ -765,6 +765,11 @@ func TestConfigPatchDesksWriteOnlyWhatChanged(t *testing.T) {
 		t.Fatalf("one more: %d %s", status, out)
 	}
 	written, _ := os.ReadFile(file)
+	// a new name whose dir is there and is no Home's: refused, before work's dir would move
+	os.MkdirAll(filepath.Join(b.srv.cfg.DataDir, "desks", "odd"), 0o700)
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "default"}, {"name": "odd"}]}`); status != 409 || !strings.Contains(out, `"exists"`) || b.deskFile(t, "work", "desk.json") == "" {
+		t.Errorf("a dir that is no Home's: %d %s", status, out)
+	}
 	// removed/ can't be made (a file in its place): taking work out stops there
 	os.WriteFile(filepath.Join(b.srv.cfg.DataDir, "removed"), nil, 0o600)
 	status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "default", "label": "Changed"}]}`)

@@ -159,6 +159,7 @@ Home の並び順 (名前の並び) です。ここに無い Home は、その�
 
 `config.json` に `orchestrators` のキーがあれば (古い Yoicks のものか、手で書いたもの)、次のブリッジの起動でそれぞれのディレクトリに移します。
 各項目のキーは `desk.json` に、`env` は `env.json` に (`config.json` の隣の `env.json` の値が優先です)、並び順は `desk_order` に入ります。それまでアプリからは保存しません。
+シンボリックリンクの `config.json` は置き換えないので、`orchestrators` があるとブリッジは起動しません。その起動のあいだだけ普通のファイルにして、起動のあとに残った内容をリンク先のファイルに写してください。
 
 ### `notify_url` {#notify-url}
 

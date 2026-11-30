@@ -162,7 +162,9 @@ that Home runs as every other does.
 
 An `orchestrators` key in `config.json` (an older Yoicks's, or written by hand) is moved into those directories at the
 bridge's next start: each entry's keys into its `desk.json`, its `env` into its `env.json` (with `env.json`'s beside
-`config.json` over it), their order into `desk_order`. The app saves nothing until then.
+`config.json` over it), their order into `desk_order`. The app saves nothing until then. A `config.json` that is a
+symbolic link isn't replaced, so with `orchestrators` in it the bridge doesn't start: make it a regular file for that
+start, then copy what it leaves of it over the file the link points to.
 
 ### `notify_url` {#notify-url}
 
