@@ -22,7 +22,7 @@ import { openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { theme } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { cuts, inlineMarkdown, isInterrupt, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
+import { cuts, inlineMarkdown, INSTRUCTION, isInterrupt, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
 import type { HeadlessOutgoing } from '../types.ts';
 import { previewImage } from './Modals.tsx';
 
@@ -273,9 +273,11 @@ export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut,
       if (!before.length && !after.length) return <>{bubble(text)}{images}</>;
       // the bridge's notices: dim lines, not the user's
       const notices = (ls: string[]): ReactNode => ls.map((l, i) => (
-        <Repliable key={i} className={`chat-item chat-notice self-center ${sub}`} of="notice" text={l}>
-          <Text component="div" className={`whitespace-pre-wrap wrap-anywhere ${time ? `${TIME} after:ml-1.5` : ''}`} fz={12} c="dimmed" ta="center"
-            data-time={time}><Notice line={l} /></Text>
+        <Repliable key={i} className={`chat-item chat-notice self-center max-w-full ${sub}`} of="notice" text={l}>
+          {INSTRUCTION.test(l) ? <Instruction text={l} time={time} /> : (
+            <Text component="div" className={`whitespace-pre-wrap wrap-anywhere ${time ? `${TIME} after:ml-1.5` : ''}`} fz={12} c="dimmed" ta="center"
+              data-time={time}><Notice line={l} /></Text>
+          )}
         </Repliable>
       ));
       return <>{notices(before)}{body ? bubble(body) : null}{notices(after)}{images}</>;
@@ -499,6 +501,19 @@ export function Notice({ line }: { line: string }) {
   return (
     <>{m[1]}<Anchor component="button" type="button" className="chat-notice-agent py-1 underline-offset-2 hover:text-(--color-text)" underline="always" inherit
       data-agent={m[2]} onClick={() => openAgentNamed(m[2])}>{m[2]}</Anchor>{m[3]}</>
+  );
+}
+
+/** A schedule's instruction in its wake-up (one notice of all its lines: splitNotices): on one line, cut to the chat's
+ *  width, until a tap shows it as written. */
+function Instruction({ text, time }: { text: string; time?: string }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <Text component="div" className={`${open ? 'whitespace-pre-wrap wrap-anywhere' : 'flex items-baseline justify-center'} ${time ? `${TIME} after:ml-1.5 after:shrink-0` : ''}`}
+      fz={12} c="dimmed" ta="center" data-time={time}>
+      <UnstyledButton className={`hover:text-(--color-text) ${open ? '' : 'min-w-0 truncate'}`} fz="inherit" aria-expanded={open}
+        data-instruction={open ? 'open' : ''} onClick={() => setOpen(!open)}>{open ? text : oneLine(text)}</UnstyledButton>
+    </Text>
   );
 }
 
