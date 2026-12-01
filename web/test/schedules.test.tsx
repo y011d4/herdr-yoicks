@@ -391,6 +391,48 @@ describe('a Desk’s schedules', () => {
     assert.deepEqual(patches()[0].schedules.list, [{ ...list()[1], at: '07:30', every: 0, between: null, command: '', wakeOn: '' }]);
   });
 
+  it('⤢ opens the check over the whole screen, unwrapped: what is typed there is the field’s, Tab types spaces; Done, Escape and Back close it alone', async () => {
+    await open(withList((l) => [l[1]]));
+    await tap('[data-schedule=reviews] [data-action=schedule-open]');
+    const sheet = { schedulesSheet: history.state?.schedulesSheet };
+    const back = vi.spyOn(history, 'back').mockImplementation(() => {});
+    const big = () => $<HTMLTextAreaElement>('[data-check-editor] textarea');
+    await tap('[data-action=check-expand]');
+    assert.equal(big().value, list()[1].command);
+    assert.equal(big().getAttribute('wrap'), 'off', 'a long line scrolls sideways');
+    assert.deepEqual(history.state, { ...sheet, checkEditor: true }, 'an entry of its own, over the sheet’s');
+    await type(big(), 'gh pr list');
+    assert.equal(field<HTMLTextAreaElement>('command').value, 'gh pr list', 'the field has it as it is typed');
+    assert.equal(text('[data-field=run-why]'), 'Save first: it runs as saved');
+    big().setSelectionRange(0, 0);
+    await fire(() => big().dispatchEvent(new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true })));
+    assert.equal(big().value, '    gh pr list');
+    assert.equal(field<HTMLTextAreaElement>('command').value, '    gh pr list');
+    await tap('[data-action=check-done]');
+    assert.equal($('[data-check-editor]'), null);
+    assert.equal(back.mock.calls.length, 1, 'its entry taken off');
+    // Escape is its own: the sheet under it stays
+    history.replaceState(sheet, ''); // as once that Back landed
+    await tap('[data-action=check-expand]');
+    await fire(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    assert.equal($('[data-check-editor]'), null);
+    assert.ok($('[data-schedule-editor]'), 'the sheet stays, on this schedule');
+    assert.equal(back.mock.calls.length, 2);
+    // the phone's Back, off its entry: closed, and no second Back
+    history.replaceState(sheet, '');
+    await tap('[data-action=check-expand]');
+    assert.equal(big().value, '    gh pr list', 'the field as it is now');
+    history.replaceState(sheet, '');
+    await fire(() => dispatchEvent(new PopStateEvent('popstate')));
+    assert.equal($('[data-check-editor]'), null);
+    assert.ok($('[data-schedule-editor]'));
+    assert.equal(back.mock.calls.length, 2);
+    await tap('[data-action=schedule-save]');
+    assert.equal(patches()[0].schedules.list[0].command, 'gh pr list');
+    back.mockRestore();
+    history.replaceState(null, '');
+  });
+
   it('a wake_on the bridge refuses (written by hand) shows neither as picked, so either one is a change', async () => {
     await open(withList((l) => [{ ...l[1], wakeOn: 'lines' as ScheduleFields['wakeOn'], problem: 'wake_on: change or new_lines' }]));
     await tap('[data-schedule=reviews] [data-action=schedule-open]');

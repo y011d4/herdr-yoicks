@@ -12,9 +12,10 @@
  * settings'), and the bridge reads them each minute: no restart. A save, a Run now and their failures are said in the
  * sheet, never by a toast (one would lie over the button).
  */
-import { Button, Checkbox, Group, Menu, Modal, Paper, Radio, SegmentedControl, Stack, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
-import { type FocusEvent, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
+import { ActionIcon, Button, Checkbox, Group, Menu, Modal, Paper, Radio, SegmentedControl, Stack, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
+import { type FocusEvent, type KeyboardEvent, type RefObject, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
 import { apiPost } from '../api.ts';
+import { back as historyBack } from '../nav.ts';
 import { clockTime, dayName, DAYS, fieldError, fieldsOf, MAX_LABEL, MAX_PROMPT, MAX_SCHEDULES, newScheduleId, statusText, wakeExample, whenText } from '../schedules.ts';
 import { store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
@@ -223,6 +224,10 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
   const [dirty, setDirty] = useState(false); // typed or picked since it was filled: Run now would run the file's, not this
   const [run, setRun] = useState<{ busy?: boolean; result?: ScheduleResult; error?: string }>({});
   const pick = <T,>(set: (v: T) => void) => (v: T): void => { setDirty(true); set(v); };
+  // the check's command over the whole screen (CheckEditor), on a history entry of its own over the sheet's (its mark kept)
+  const [big, setBig] = useState(false);
+  const expand = (): void => { history.pushState({ ...history.state, checkEditor: true }, ''); setBig(true); };
+  const shrink = useCallback((): void => { setBig(false); if (history.state?.checkEditor) historyBack(); }, []); // (back: the props', All schedules)
 
   const save = async (): Promise<void> => {
     const time = (i: HTMLInputElement | null): string => clockTime(i!.value) ?? '';
@@ -329,10 +334,13 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
               </Stack>
             </Radio.Group>
             {/* hidden, not gone, with Every time: its command stays as typed; its box grows with a script, up to 320px
-                (field-sizing; a browser without it shows 4 rows) */}
+                (field-sizing; a browser without it shows 4 rows); ⤢ in its corner opens it over the whole screen */}
             <div className={check ? 'mb-3 ml-2 border-l-2 border-(--color-border) pl-3' : 'hidden'} data-field="check">
               <Textarea ref={command} label="Check command" rows={4} defaultValue={s.command} error={err('command')} data-field="command" {...field}
+                rightSection={<ActionIcon variant="subtle" color="gray" size={36} aria-label="Open in a larger editor" onClick={expand} data-action="check-expand">{EXPAND_ICON}</ActionIcon>}
+                rightSectionWidth={44} rightSectionPointerEvents="all" rightSectionProps={{ className: 'items-start pt-1' }}
                 classNames={{ input: 'font-mono field-sizing-content min-h-24 max-h-80' }} description="A command or a whole script, run on the PC by /bin/sh (or the #! line's interpreter) in your home directory, 30 s at most. An exit other than 0 is a failure: retried, and you are alerted" />
+              <CheckEditor opened={big} close={shrink} field={command} />
               <Text fz={14} fw={500} mb={4}>Something new is</Text>
               <SegmentedControl fullWidth mb={4} value={wakeOn || 'change'} onChange={pick((v: string) => setWakeOn(v as ScheduleFields['wakeOn']))} data-field="wake-on"
                 data={[{ label: 'A new line', value: 'new_lines' }, { label: 'Any change', value: 'change' }]} />
@@ -372,5 +380,59 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
         </fieldset>
       </Section>
     </div>
+  );
+}
+
+// two arrows out to the corners: open larger
+const EXPAND_ICON = (
+  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <path d="M15 3h6v6" /><path d="M9 21H3v-6" /><path d="M21 3l-7 7" /><path d="M3 21l7-7" />
+  </svg>
+);
+
+/** Tab types four spaces in a script (Shift+Tab still leaves the field), through the browser's own insert where it has one,
+ *  so Undo takes them back. */
+function tabSpaces(e: KeyboardEvent<HTMLTextAreaElement>): void {
+  if (e.key !== 'Tab' || e.shiftKey || e.altKey || e.ctrlKey || e.metaKey || e.nativeEvent.isComposing) return;
+  e.preventDefault(); // before Mantine's focus trap, which leaves a handled Tab alone
+  const t = e.currentTarget;
+  if (document.execCommand?.('insertText', false, '    ')) return;
+  t.setRangeText('    ', t.selectionStart, t.selectionEnd, 'end');
+  t.dispatchEvent(new Event('input', { bubbles: true }));
+}
+
+/** The check's command over the whole screen, to read and write a script: monospace, unwrapped (a long line scrolls
+ *  sideways), Tab typing spaces, the box over the keyboard (--app-height, as the agent drawer's) and clear of the notch
+ *  and the home bar. What is typed goes into the editor's own field (`field`) as it is typed, so Done, Escape (its own:
+ *  not the sheet's under it, sheet.ts) and the phone's Back (its history entry) only close it. Focus starts on no field on
+ *  a phone (its keyboard would cover what is to be read), in the text on a PC. */
+function CheckEditor({ opened, close, field }: { opened: boolean; close: () => void; field: RefObject<HTMLTextAreaElement | null> }) {
+  const wide = useWide();
+  useSheetEscape(opened ? close : null);
+  useEffect(() => {
+    if (!opened) return;
+    const onPop = (): void => { if (!history.state?.checkEditor) close(); };
+    addEventListener('popstate', onPop);
+    return () => removeEventListener('popstate', onPop);
+  }, [opened, close]);
+  return (
+    <Modal.Root opened={opened} onClose={close} closeOnEscape={false} fullScreen lockScroll={false}
+      transitionProps={{ transition: wide ? 'fade' : 'slide-up', duration: 200 }}
+      classNames={{ content: 'settings-sheet flex h-(--app-height,100dvh) flex-col overflow-hidden', header: 'settings-sheet-head', title: 'settings-sheet-title',
+        body: 'flex min-h-0 flex-1 flex-col p-0 pb-(--safe-bottom)' }}>
+      <Modal.Overlay />
+      <Modal.Content data-check-editor>
+        <Modal.Header>
+          <Modal.Title>Check command</Modal.Title>
+          <Button h={32} px={14} fz={13} onClick={close} data-action="check-done">Done</Button>
+        </Modal.Header>
+        <Modal.Body>
+          {!wide && <div className="settings-sheet-start" tabIndex={-1} data-autofocus></div>}
+          <Textarea aria-label="Check command" defaultValue={field.current?.value} wrap="off" autoCapitalize="off" autoCorrect="off" autoComplete="off" spellCheck={false}
+            data-autofocus={wide || undefined} onKeyDown={tabSpaces} onInput={(e) => { field.current!.value = e.currentTarget.value; }}
+            classNames={{ root: 'flex min-h-0 flex-1 flex-col', wrapper: 'flex min-h-0 flex-1 flex-col', input: 'min-h-0 flex-1 rounded-none border-0 px-3 py-2.5 font-mono' }} />
+        </Modal.Body>
+      </Modal.Content>
+    </Modal.Root>
   );
 }

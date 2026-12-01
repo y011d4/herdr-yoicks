@@ -104,7 +104,8 @@ is once the command is done (what it left running in the background goes with it
 are read.
 
 It can be one line or a whole script, comments and all: in the editor, type it as you would in a `.sh` file (in
-`desk.json`, its lines are joined by `\n`). A script whose first line is a `#!` line runs on that interpreter instead
+`desk.json`, its lines are joined by `\n`); ⤢ in the field's corner opens it over the whole screen, a monospace page whose
+long lines scroll sideways and where Tab types four spaces, and **Done** brings you back. A script whose first line is a `#!` line runs on that interpreter instead
 of `sh`: the bridge writes it to a temp file only you can read and runs the line's interpreter on
 it, the rest of the line as one argument, as Linux does. So `#!/usr/bin/env bash` or `#!/usr/bin/env python3` works:
 
