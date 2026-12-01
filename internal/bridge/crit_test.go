@@ -14,6 +14,7 @@ import (
 	"os/exec"
 	"os/signal"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
 	"strconv"
@@ -297,10 +298,24 @@ func critViews(b *testBridge) []CritReviewView { return b.srv.crits.views() }
 
 func TestCritReview(t *testing.T) {
 	b, dir, repo := critBridge(t, nil)
+	// on a branch of its own: its Approve says push it
+	if out, err := exec.Command("git", "-C", repo, "symbolic-ref", "HEAD", "refs/heads/feat").CombinedOutput(); err != nil {
+		t.Fatalf("git: %v %s", err, out)
+	}
+	logs := captureLog(t)
 	if code, _, _ := b.do(t, "POST", "/api/crit", "", []byte(`{"paneId":"p9"}`)); code != 401 {
 		t.Errorf("without the token: %d", code)
 	}
 	path, ck := openCrit(t, b)
+	// its start, with its time, crit's session and where its daemon listens
+	daemon, _ := os.ReadFile(filepath.Join(dir, "daemon"))
+	port, pid, _ := strings.Cut(string(daemon), " ")
+	started := regexp.MustCompile(`\[crit\] (\S+) review ` + strings.TrimSuffix(strings.TrimPrefix(path, "/crit/"), "/") + ` started in (.+)\n`).FindStringSubmatch(logs.String())
+	if started == nil || started[2] != repo+": session fake, port "+port+", daemon pid "+pid {
+		t.Errorf("logged %q", logs.String())
+	} else if _, err := time.Parse(time.RFC3339, started[1]); err != nil {
+		t.Errorf("its time: %v", err)
+	}
 
 	var seen map[string]any
 	b0, _ := os.ReadFile(filepath.Join(dir, "seen.json"))
@@ -370,7 +385,8 @@ func TestCritReview(t *testing.T) {
 	critGet(t, b, "POST", path+"api/finish", ck)
 	want := "My review of the changes in " + repo + " in crit (yoicks sent it at Finish Review): 3 comments.\n" +
 		"- overall [r_1]: overall: fine\n- f.txt:2-3 [c_1]: why B?\n  second line\n  ↳ agent: it marks\n    the header\n  ↳ reply: still?\n" +
-		"- g.go [c_2]: split this file\nMake your changes in " + repo + ": the next round shows it as it is then, committed or not (nothing needs pushing). " +
+		"- g.go [c_2]: split this file\nMake your changes in " + repo + " and commit them before you answer, with the commit's hash in your " +
+		"answer: the next round shows the checkout as it is then. Don't push: my Approve is the go-ahead. " +
 		"Answer each in crit, not here: `crit comment --session fake "
 	waitUntil(t, 5*time.Second, "the agent is told", func() bool { return len(b.world.Prompts()) == 1 })
 	if p := b.world.Prompts()[0]; p.Pane != "p9" || !strings.HasPrefix(p.Text, want) {
@@ -401,7 +417,9 @@ func TestCritReview(t *testing.T) {
 	critGet(t, b, "POST", path+"api/finish", ck)
 	waitUntil(t, 5*time.Second, "the review is gone", func() bool { code, _ := critGet(t, b, "GET", path, ck); return code == 404 })
 	waitUntil(t, 5*time.Second, "the agent is told", func() bool { return len(b.world.Prompts()) == 2 })
-	if p := b.world.Prompts()[1]; p.Text != "My review of the changes in "+repo+" in crit (yoicks sent it at Finish Review): approved." {
+	if p := b.world.Prompts()[1]; p.Text != "My review of the changes in "+repo+" in crit (yoicks sent it at Finish Review): approved. "+
+		"That is your go-ahead, don't ask: commit anything left in "+repo+", push it with `git push origin feat`, and tell me the hash you pushed. "+
+		"Nothing more: no merge, no force push, no other branch or remote." {
 		t.Errorf("told %q", p.Text)
 	}
 	if v := critViews(b); len(v) != 0 {
@@ -656,13 +674,71 @@ func TestCritPRCheckout(t *testing.T) {
 	ranIn(repo, "[--no-open --pr 7]")
 }
 
-// A round's message says where the next round looks: the checkout (as it is then), or the PR as crit fetched it.
+// A round's message says where the next round looks: the checkout (as it is then, its fixes committed first and not
+// pushed, the Approve then saying push or not), or the PR as crit fetched it.
 func TestCritNext(t *testing.T) {
-	if got := critNext(critJob{dir: "/r", args: []string{"--no-open"}}); !strings.HasPrefix(got, "Make your changes in /r: ") {
-		t.Errorf("a checkout's: %q", got)
+	checkout := critJob{dir: "/r", args: []string{"--no-open"}}
+	commit := "Make your changes in /r and commit them before you answer, with the commit's hash in your answer: " +
+		"the next round shows the checkout as it is then. Don't push"
+	if got := critNext(checkout, "feat"); got != commit+": my Approve is the go-ahead." {
+		t.Errorf("a checkout's on a branch of its own: %q", got)
 	}
-	if got := critNext(critJob{dir: "/r", args: []string{"--no-open", "--pr", "7"}}); !strings.Contains(got, "as crit fetched it") {
+	if got := critNext(checkout, ""); got != commit+"." {
+		t.Errorf("a checkout's with no branch to push: %q", got)
+	}
+	if got := critNext(critJob{dir: "/r", args: []string{"--no-open", "--pr", "7"}}, ""); got != "The next round shows the PR as crit fetched it at the start, not what is pushed since." {
 		t.Errorf("a PR's: %q", got)
+	}
+}
+
+// An Approve is the go-ahead to commit what is left and push the checkout's branch to origin, only where there is one
+// to push; else it only says approved.
+func TestCritApproved(t *testing.T) {
+	j := critJob{dir: "/r", of: "x"}
+	head := "My review of x in crit (yoicks sent it at Finish Review): approved."
+	if got := critApproved(j, ""); got != head {
+		t.Errorf("none to push: %q", got)
+	}
+	if got := critApproved(j, "feat/a"); got != head+" That is your go-ahead, don't ask: commit anything left in /r, push it with "+
+		"`git push origin feat/a`, and tell me the hash you pushed. Nothing more: no merge, no force push, no other branch or remote." {
+		t.Errorf("feat/a: %q", got)
+	}
+}
+
+// What an Approve pushes: the checkout's branch, never origin's default (main or master while origin/HEAD isn't set), a
+// detached HEAD, a name a command can't take as it is, or a PR crit fetched.
+func TestPushBranch(t *testing.T) {
+	repo := t.TempDir()
+	git := func(args ...string) {
+		t.Helper()
+		if out, err := exec.Command("git", append([]string{"-C", repo, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("git %v: %v %s", args, err, out)
+		}
+	}
+	git("init", "-q")
+	git("commit", "-q", "--allow-empty", "-m", "base")
+	on := func(branch string) critJob {
+		t.Helper()
+		git("checkout", "-q", "-B", branch)
+		return critJob{dir: repo, args: []string{"--no-open"}}
+	}
+	for branch, want := range map[string]string{"feat/a-1.2": "feat/a-1.2", "main": "", "master": "", "trunk": "trunk", "a$(b)": ""} {
+		if got := pushBranch(on(branch)); got != want {
+			t.Errorf("on %s with no origin/HEAD: %q, want %q", branch, got, want)
+		}
+	}
+	git("symbolic-ref", "refs/remotes/origin/HEAD", "refs/remotes/origin/trunk")
+	for branch, want := range map[string]string{"trunk": "", "main": "main", "side": "side"} {
+		if got := pushBranch(on(branch)); got != want {
+			t.Errorf("on %s with origin's default trunk: %q, want %q", branch, got, want)
+		}
+	}
+	if got := pushBranch(critJob{dir: repo, args: []string{"--no-open", "--pr", "7"}}); got != "" {
+		t.Errorf("a PR crit fetched: %q", got)
+	}
+	git("checkout", "-q", "--detach")
+	if got := pushBranch(critJob{dir: repo, args: []string{"--no-open"}}); got != "" {
+		t.Errorf("a detached HEAD: %q", got)
 	}
 }
 

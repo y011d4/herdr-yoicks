@@ -192,7 +192,9 @@ All in `internal/bridge/` (one package):
   comments are read with `crit comments --json --session <its session>`, crit's handoff for agents, and `deliverReview`
   sends them, `critMessage` (each with its id and replies, then: answer each with `crit comment --session <it>
   --reply-to <id>`, which reaches the daemon from any dir while it runs, never in the chat; leave resolving; never run
-  `crit`, `crit share` or `crit push`), by herdr's agent.prompt (which refuses an agent at a dialog) to the pane the
+  `crit`, `crit share` or `crit push`; in a checkout, `critNext`: commit the fixes before answering, the hash in the
+  answer, no push, as crit's page opens on its Branch scope, the branch's commits alone, unless the user picks another),
+  by herdr's agent.prompt (which refuses an agent at a dialog) to the pane the
   review was started on; a PR's to its to-do item's worker by name, else its running Desk's `Send`; an agent only of the
   review's account (`ownAgentPane`). An agent's comes back once its turn on it has ended (`promptTurn`: agent.prompt's
   edge wait until done/idle on `HerdrClient.Wait`; a stall, `takeUp`), a Desk's at once (no shell: a worker answers);
@@ -200,11 +202,16 @@ All in `internal/bridge/` (one package):
   round, threads carried forward with their replies), on the same locked thread (Pdeathsig). One no one takes is
   `undelivered` (an id of its own: the review runs on, its next round at once), in the State and
   `<state>/crit-undelivered.json`, an older bridge's `home` read as its `desk`, until `DELETE /api/crit/<id>` dismisses
-  it. It ends at an Approve (`approved: true`: crit's client stops its daemon itself; the agent is told), at Stop
+  it. It ends at an Approve (`approved: true`: crit's client stops its daemon itself; the agent is told, `critApproved`,
+  and where `pushBranch` gives the checkout's branch, not origin's default, a detached HEAD or a `--pr` review, that is
+  the go-ahead, unasked: commit what is left, `git push origin <branch>`, report the hash; no merge, force push or other
+  branch or remote), at Stop
   (`DELETE /api/crit/<id>` on one running: its `ctx` cancelled, between rounds too, nothing sent), after `critIdle` (15
   min) with no request in flight (an open page's event stream is one), and at the bridge's stop or restart (`stopAll`);
   `ended` then tells the daemon its first client started `/api/shutdown?pid=`, as `crit stop` does; one it joined is
-  never stopped, nor hands anything over: its own crit gets the review. State
+  never stopped, nor hands anything over: its own crit gets the review. Its lines in bridge.log (`critLogf`) carry their
+  time, which the log's other lines don't, and its start's its crit session, port and daemon pid (or that it joined one),
+  so a review id can be traced to crit's daemon. State
   `critReviews`: those running, then those no one took (one of no configured Desk shows on the first one). The web: `ui/Review.tsx` (`openReview`: the tab opened in the
   tap, then sent to `open` once the POST answers; a pop-up blocker's: the link opened then, else a toast), from an agent
   row's menu, a pane's ⋮ (`AgentMenu`'s `paneId`) and a PR to-do item's menu, which while one runs show `ReviewMark` and

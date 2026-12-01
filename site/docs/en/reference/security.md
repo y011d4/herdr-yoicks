@@ -81,4 +81,7 @@
   so is its update check.
 - The agent a review's comments go to answers them in crit with its own shell, as anything it runs: the message asks it
   to answer with `crit comment` alone, never `crit share` or `crit push`, but that is a request, not a lock. Those
-  replies reach the review's page only while crit's daemon runs; the bridge stops it when the review ends.
+  replies reach the review's page only while crit's daemon runs; the bridge stops it when the review ends. Your
+  **Approve** of a checkout on a branch of its own tells the agent to push that branch with `git push origin <branch>`
+  (no merge, no force push): the agent pushes with its own git and credentials, and that too is a request; the bridge
+  pushes nothing.

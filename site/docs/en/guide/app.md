@@ -64,7 +64,7 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
 
 - An agent's review is `crit --no-open` in its checkout: its uncommitted changes and its branch against its base. A
   PR's is the same in the checkout of the PR's branch, when a herdr workspace has it (its worker's worktree; your `gh`
-  says which branch; a stacked PR's against its base), so each round shows what was changed there, committed or not.
+  says which branch; a stacked PR's against its base), so each round shows what was changed there.
   Without one, it is `crit --pr <n>`
   in a checkout of the PR's repository that is open in a herdr workspace (none open: the app says so): crit fetches the
   PR's commits there with your `gh` and changes nothing in the working tree, and every round shows the PR as fetched
@@ -75,12 +75,17 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
   (or another item's of its PR) is refused until that one is stopped; one whose agent or to-do item is gone gives way.
 - **Finish Review** sends the comments still open, each with its file and lines, its id and its replies, as a message to
   the agent the review was started on; a PR's go to the worker its to-do item names while that one runs, else to the
-  Desk while it runs; only ever to an agent of the review's Claude account. Nothing is posted to GitHub. The message
+  Desk while it runs; only ever to an agent of the review's Claude account. The comments are never posted to GitHub. The message
   asks the agent to answer each comment in crit (`crit comment --session <its session> --reply-to <id>`), not in its
-  chat, and to leave resolving them to you, as crit's own agent loop does. The review goes on in the same tab: crit shows
+  chat, and to leave resolving them to you, as crit's own agent loop does. In a checkout, it also asks the agent to
+  commit its fixes before it answers, with the commit's hash in its answer, and not to push: crit's page opens on the
+  branch's commits (its **Branch** scope) unless you pick another, so a fix left uncommitted wouldn't show there. The review goes on in the same tab: crit shows
   it waiting for the agent, its replies as they come, and once the agent's turn has ended the bridge starts crit's next
   round there (a Desk's: at once, as a worker of it answers), where you reply, resolve, comment again and **Finish
-  Review** again. **Approve** (no comment open) ends the review; the agent is told it was approved.
+  Review** again. **Approve** (no comment open) ends the review; the agent is told it was approved. In a checkout on a
+  branch of its own (not origin's default branch, nor a detached HEAD; not a `crit --pr` review), that is also the
+  go-ahead to push, without asking you first: the agent commits anything left, runs `git push origin <that branch>` and
+  tells you the hash it pushed. It is told not to merge, force-push, or push any other branch or remote.
 - If no one can take a round's comments (the agent has gone, the Desk is stopped or waiting on a question), they stay
   on the Desk (the first one, for an agent no Desk has), under its status bar, to **Copy**, **Show** or **Dismiss**,
   and the next round starts at once. An agent that runs `crit` itself in that checkout, waiting for a review, gets it
