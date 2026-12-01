@@ -292,6 +292,9 @@ export interface HeadlessView {
   /** its last compaction (/compact: the Desk's Compact, POST /api/orchestrators/:name/compact, or Claude Code's own as
    *  the context fills up), until the next turn ends; null: none */
   compact: HeadlessCompact | null;
+  /** what its session's compactions did to its context, by the transcript line marking each (its compact boundary's uuid:
+   *  the chat item's id), oldest first, the last 20: the chat's divider there says it */
+  compactions: HeadlessCompaction[];
   /** its own rules (local.md) changed since its child read them, at its start: POST /api/orchestrators/:name/reload
    *  starts it again on the same session, which reads them */
   rulesStale: boolean;
@@ -325,6 +328,13 @@ export interface HeadlessCompact {
   to: number | null;
   /** why it failed ('' = it didn't) */
   error: string;
+}
+
+/** What a compaction did to its Desk's context, percent of the window (null: unknown). */
+export interface HeadlessCompaction {
+  id: string;
+  from: number | null;
+  to: number | null;
 }
 
 export interface HeadlessModel {

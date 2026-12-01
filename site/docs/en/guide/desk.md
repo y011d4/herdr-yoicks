@@ -85,10 +85,12 @@ Its **⋮**, there only while it runs, is the menu of its conversation: **Compac
 runs on a [`local.md`](./orchestrators#rules) from before the file changed), **Clear (fresh session)…** and **Stop…**.
 
 **Compact…**, between turns, runs Claude Code's `/compact` in place; an optional focus says what the summary should
-keep. The session goes on from the summary: the bubble at the end of the chat says `compacting…`, then a line over the
-composer says `compacted: ctx 64% → 12%` (or why it failed) until the next turn. From 70% of the context in use, the ctx turns orange and a small orange dot marks the ⋮: a
-suggestion only (Claude Code compacts by itself near the limit). The chat marks where a compaction cut the
-conversation (`[yoicks] compacted`).
+keep. The session goes on from the summary: the bubble at the end of the chat says `compacting…`, and where it cut
+the conversation the chat has a divider, `Compacted · context 64% → 12%` (`Compacted automatically` for Claude Code's
+own; the context once Claude Code has said it, kept with the session), or `Compaction failed: …` in orange with why. The
+chat keeps them: scrolling back, they show where the Desk's memory of the conversation was summarized. From 70% of the
+context in use, the ctx turns orange and a small orange dot marks the ⋮: a suggestion only (Claude Code compacts by
+itself near the limit).
 
 ## Questions {#questions}
 

@@ -200,6 +200,18 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     reportJump();
   }
   showOutbox();
+  // what its compactions did to its context (its State's headless.compactions): the chat's dividers say it, a figure that
+  // comes after its line (Claude Code is asked once the boundary is written) too
+  let compactions = '[]';
+  function showCompactions(): void {
+    const list = headless ? orchestratorOfPane(store.appState, paneId)?.headless.compactions ?? [] : [];
+    const key = JSON.stringify(list);
+    if (key === compactions) return;
+    compactions = key;
+    chat.compactions(list);
+    stay();
+  }
+  showCompactions();
   let historyLoaded = false; // the terminal's scrollback is in (read with a look at the terminal until it is)
   let chatAvailable = false;
   let chatSessionId: string | null = null;
@@ -643,6 +655,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       if (destroyed || !suspended) return;
       suspended = false;
       showOutbox(); // what came of it under the drawer
+      showCompactions();
       showTyping();
       term.setHeld(false);
       view.paneViewMode = mode;
@@ -660,6 +673,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     onState() {
       if (destroyed || suspended) return;
       showOutbox();
+      showCompactions();
       showTyping();
       updatePromptPanel(); // agent may have just become (un)blocked
       settlePendingAnswer(); // ...because a tapped answer landed

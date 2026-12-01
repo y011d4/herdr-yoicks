@@ -272,7 +272,7 @@ func TestTranscriptNormalize(t *testing.T) {
 		// as Claude Code 2.1.322 writes a compaction (scrubbed): its boundary, the summary for the model, the command
 		t.Run("a compaction: a notice at its boundary, never its summary", func(t *testing.T) {
 			lines := []string{
-				`{"type":"system","subtype":"compact_boundary","content":"Conversation compacted","isMeta":false,"level":"info","compactMetadata":{"trigger":"manual","preTokens":10397,"durationMs":7512,"postTokens":3059},"timestamp":"2026-07-15T00:00:00.000Z"}`,
+				`{"type":"system","subtype":"compact_boundary","content":"Conversation compacted","isMeta":false,"level":"info","uuid":"1af2d5c1-da87-4500-9b24-04b63a5b8369","compactMetadata":{"trigger":"manual","preTokens":10397,"durationMs":7512,"postTokens":3059},"timestamp":"2026-07-15T00:00:00.000Z"}`,
 				`{"type":"user","isCompactSummary":true,"isVisibleInTranscriptOnly":true,"message":{"role":"user","content":"This session is being continued from a previous conversation that ran out of context. Summary: …"}}`,
 				`{"type":"system","subtype":"compact_boundary","content":"Conversation compacted","compactMetadata":{"trigger":"auto","preTokens":180000,"postTokens":9000}}`,
 			}
@@ -281,7 +281,32 @@ func TestTranscriptNormalize(t *testing.T) {
 				items = append(items, normalizeLine(l)...)
 			}
 			ts := time.Date(2026, 7, 15, 0, 0, 0, 0, time.UTC).UnixMilli()
-			want := fmt.Sprintf(`[{"kind":"user","text":"[yoicks] compacted","sidechain":false,"ts":%d},{"kind":"user","text":"[yoicks] compacted automatically","sidechain":false,"ts":null}]`, ts)
+			want := fmt.Sprintf(`[{"kind":"user","text":"[yoicks] compacted","id":"1af2d5c1-da87-4500-9b24-04b63a5b8369","sidechain":false,"ts":%d},{"kind":"user","text":"[yoicks] compacted automatically","sidechain":false,"ts":null}]`, ts)
+			if got := itemsJSON(t, items); got != want {
+				t.Fatalf("got %s, want %s", got, want)
+			}
+		})
+
+		// and as it writes one that failed (2.1.322, sdk-cli): its output alone, a system local_command line
+		t.Run("a failed compaction: a notice of its own, with why; another local command's output stays hidden", func(t *testing.T) {
+			lines := []string{
+				`{"type":"system","subtype":"local_command","content":"<local-command-stdout>Not enough messages to compact.</local-command-stdout>","level":"info","commandRun":{"command":"compact","args":""},"uuid":"2832c2b7-a088-414f-9cfc-6a49083237db","timestamp":"2026-07-15T00:00:00.000Z"}`,
+				`{"type":"system","subtype":"local_command","content":"<local-command-stdout>Compaction canceled.</local-command-stdout>","level":"info","uuid":"3b41e62f-26fb-456f-989f-42da1504b60d"}`,
+				`{"type":"system","subtype":"local_command","content":"<local-command-stdout>Kept model as Opus</local-command-stdout>","commandRun":{"command":"model","args":""},"uuid":"u3"}`,
+				`{"type":"system","subtype":"local_command","content":"<local-command-stdout>Resume cancelled</local-command-stdout>","uuid":"u4"}`,
+				`{"type":"system","subtype":"local_command","content":"<command-name>/model</command-name>","uuid":"u5"}`,
+				`{"type":"system","subtype":"local_command","content":"<local-command-stdout>Set idleCompaction to false</local-command-stdout>","uuid":"u7"}`,
+				`{"type":"system","subtype":"local_command","content":"<local-command-stdout>\u001b[2mCompacted (ctrl+o to see full summary)\u001b[22m</local-command-stdout>","commandRun":{"command":"compact","args":""},"uuid":"u8"}`,
+				`{"type":"system","subtype":"local_command","content":"<local-command-stdout></local-command-stdout>","commandRun":{"command":"compact","args":""},"uuid":"u6"}`,
+			}
+			var items []TimelineItem
+			for _, l := range lines {
+				items = append(items, normalizeLine(l)...)
+			}
+			ts := time.Date(2026, 7, 15, 0, 0, 0, 0, time.UTC).UnixMilli()
+			want := fmt.Sprintf(`[{"kind":"user","text":"[yoicks] compaction failed: Not enough messages to compact.","id":"2832c2b7-a088-414f-9cfc-6a49083237db","sidechain":false,"ts":%d},`+
+				`{"kind":"user","text":"[yoicks] compaction failed: Compaction canceled.","id":"3b41e62f-26fb-456f-989f-42da1504b60d","sidechain":false,"ts":null},`+
+				`{"kind":"user","text":"[yoicks] compaction failed","id":"u6","sidechain":false,"ts":null}]`, ts)
 			if got := itemsJSON(t, items); got != want {
 				t.Fatalf("got %s, want %s", got, want)
 			}

@@ -12,6 +12,8 @@ import { quoteLine, type TimelineItem } from '../web/src/transcript.ts';
 
 /** The fixture's "now" (ms); the browser's clock is frozen 30s after it. */
 export const T0 = Date.UTC(2026, 0, 15, 9, 0, 0);
+// the compaction in personal's chat: its boundary's uuid, which its State's compactions name
+const COMPACTED = '5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b';
 
 const repo = '/home/u/src/herdr-yoicks';
 
@@ -47,7 +49,7 @@ export const state: AppState = {
   ],
   orchestrators: [
     { name: 'personal', label: 'personal', paneId: 'hl:personal', agents: ['p1', 'p2', 'p3', 'p5'], headless: {
-      status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, rulesStale: true, queued: 0, pending: null, deferred: [], usage: null, warnings: [],
+      status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, compactions: [{ id: COMPACTED, from: 76, to: 4 }], rulesStale: true, queued: 0, pending: null, deferred: [], usage: null, warnings: [],
       // a message sent mid-turn, queued behind the turn running (its transcript doesn't have it yet)
       outbox: [{ id: '0f1e2d3c-4b5a-4968-8776-655443322110', text: 'And add a test for the reconnect race too.', images: 0, at: T0 - 20_000, state: 'queued' }] }, todos: [
       todo('a1b2c3', 'Merge PR #119 (the to-do list, bridge side) once its CI is green and the screens look right on the phone', { agent: 'review', url: 'https://github.com/o/herdr-yoicks/pull/119' }),
@@ -59,7 +61,7 @@ export const state: AppState = {
       { id: 'backup', enabled: false, nextAt: null, last: null },
     ] },
     { name: 'work', label: 'work', paneId: 'hl:work', agents: [], todos: [todo('1a2b3c', 'Approve the deploy of #123 at the PC')], headless: {
-      status: 'blocked', completionSeq: 4, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, rulesStale: false, queued: 0,
+      status: 'blocked', completionSeq: 4, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, compactions: [], rulesStale: false, queued: 0,
       pending: { id: 'q1', questions: [{ question: 'Which PR should go first?', header: 'Order', multiSelect: false,
         options: [{ label: '#112', description: 'the toast scrollbar fix' }, { label: 'PR3', description: 'the agents list' }] },
       { question: 'Which checks should it pass before the merge?', header: 'Checks', multiSelect: true,
@@ -70,7 +72,7 @@ export const state: AppState = {
       usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, scoped: null, contextPct: 23, at: T0 - 60_000 },
       warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }], outbox: [] }, schedules: [] },
     { name: 'side', label: 'side', paneId: null, agents: [], headless: {
-      status: 'stopped', completionSeq: 2, model: '', activeModel: '', models: [], compact: null, rulesStale: false, queued: 0, pending: null, deferred: [], usage: null, warnings: [], outbox: [] },
+      status: 'stopped', completionSeq: 2, model: '', activeModel: '', models: [], compact: null, compactions: [], rulesStale: false, queued: 0, pending: null, deferred: [], usage: null, warnings: [], outbox: [] },
       todos: [todo('4d5e6f', "Run /login in side's pane")], schedules: [] },
   ],
   claudeCheck: { at: T0 - 3_600_000, version: '2.1.322', ok: true, failed: [] },
@@ -157,6 +159,7 @@ export const transcripts: Record<string, Item[]> = {
     ago(7, said('There is no PR #19 in `herdr-yoicks`. The open ones are')),
     ago(7, user('[Request interrupted by user]')),
     ago(5, user(`${quoteLine('you', PRS_OPEN)}\n\nMerge #109 first.`)),
+    ago(4, { kind: 'user', text: '[yoicks] compacted', id: COMPACTED, sidechain: false, ts: T0 }), // where its conversation was summarized (its State has the figures)
     ago(2, user('[yoicks] review: working → blocked')),
     user('This is the screenshot.', ['/icons/icon-512.png']),
     // a reply suggesting what to send next (its hidden block: the composer offers them, the chat never shows it)

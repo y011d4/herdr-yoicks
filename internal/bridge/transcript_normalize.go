@@ -423,6 +423,33 @@ func userItems(content any, sidechain bool, ts *int64) []TimelineItem {
 	return out
 }
 
+// localOutputTag is a local command's output tags in its transcript line; compactFailed, the words of a failed /compact's
+// output that names no command (an interrupted one's "Compaction canceled.", Claude Code's "Error during compaction: …").
+var (
+	localOutputTag = regexp.MustCompile(`</?local-command-std(?:out|err)>`)
+	compactFailed  = regexp.MustCompile(`^(?:Compaction |Error during compaction)`)
+)
+
+// compactFailure is a failed /compact's output (why, as Claude Code says it), when the line is one: a compaction that
+// worked has its boundary and its output as a user line, one that failed only its output, as a system local_command
+// line (2.1.322: "Not enough messages to compact." with commandRun compact; "Compaction canceled.", an interrupt's, with
+// none, so its words tell it).
+func compactFailure(o any) (string, bool) {
+	if jsGet(o, "type") != "system" || jsGet(o, "subtype") != "local_command" {
+		return "", false
+	}
+	content, _ := jsGet(o, "content").(string)
+	why := strings.TrimSpace(stripAnsi(localOutputTag.ReplaceAllString(content, "")))
+	switch run := jsGet(o, "commandRun"); {
+	case strings.HasPrefix(why, "Compacted"): // a success's words, should a version write them here
+		return "", false
+	case run != nil:
+		return why, jsGet(run, "command") == "compact"
+	default:
+		return why, compactFailed.MatchString(why)
+	}
+}
+
 // normalizeLine maps one raw JSONL line to zero or more TimelineItems: none for
 // lines we don't render (meta, system, snapshots, unparseable).
 func normalizeLine(rawLine string) []TimelineItem {
@@ -439,13 +466,21 @@ func normalizeLine(rawLine string) []TimelineItem {
 	typ := jsGet(o, "type")
 	sidechain := jsGet(o, "isSidechain") == true
 	ts := toMs(jsGet(o, "timestamp"))
-	// where a compaction cut the conversation (/compact, or Claude Code's own as the context fills up)
+	// where a compaction cut the conversation (/compact, or Claude Code's own as the context fills up), its uuid the
+	// one the stream's compact_boundary carries (HeadlessCompaction's id)
 	if typ == "system" && jsGet(o, "subtype") == "compact_boundary" {
 		text := "[yoicks] compacted"
 		if jsGet(jsGet(o, "compactMetadata"), "trigger") == "auto" {
 			text += " automatically"
 		}
-		return []TimelineItem{{Kind: "user", Text: text, Sidechain: sidechain, TS: ts}}
+		return withID([]TimelineItem{{Kind: "user", Text: text, Sidechain: sidechain, TS: ts}}, jsGet(o, "uuid"))
+	}
+	if why, ok := compactFailure(o); ok {
+		text := "[yoicks] compaction failed"
+		if why != "" {
+			text += ": " + why
+		}
+		return withID([]TimelineItem{{Kind: "user", Text: text, Sidechain: sidechain, TS: ts}}, jsGet(o, "uuid"))
 	}
 	if typ == "system" || typ == "summary" || typ == "file-history-snapshot" {
 		return nil

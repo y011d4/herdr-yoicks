@@ -13,7 +13,7 @@
  * orchestrator works out the items, rules.md); and each message shows when it was sent (its transcript line's time: chatTime). A message an interrupt cut short says so
  * beside its time, as small and dim as it (transcript.ts's cuts): the user's "interrupted", the last words of the reply to it "cut off".
  */
-import { ActionIcon, Anchor, Box, Button, Code, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
+import { ActionIcon, Anchor, Box, Button, Code, Divider, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
 import { cloneElement, createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -22,8 +22,8 @@ import { openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { theme } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { cuts, inlineMarkdown, INSTRUCTION, isInterrupt, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
-import type { HeadlessOutgoing } from '../types.ts';
+import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
+import type { HeadlessCompaction, HeadlessOutgoing } from '../types.ts';
 import { previewImage } from './Modals.tsx';
 
 export interface ChatLog {
@@ -34,6 +34,8 @@ export interface ChatLog {
   /** draws a Desk's outbox (its State's headless.outbox) after the items: each entry until the log has had an item with
    *  its id (drawn, or told by taken), across resets */
   outbox(entries: HeadlessOutgoing[]): void;
+  /** what a Desk's compactions did to its context (its State's headless.compactions): its dividers say it */
+  compactions(list: HeadlessCompaction[]): void;
   /** the transcript's items, the ones a Desk's chat hides too (a local command's line): their ids are had */
   taken(items: TimelineItem[]): void;
   /** a Desk's: its orchestrator at work, after everything else (Typing): what it is doing; null: none */
@@ -50,6 +52,7 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
   const root = createRoot(el);
   let items: TimelineItem[] = [];
   let outbox: HeadlessOutgoing[] = [];
+  let compacted = new Map<string, HeadlessCompaction>();
   let typing: string | null = null;
   // the ids of the user items it has had, across resets (a capped tail may no longer hold an outbox entry's item)
   const had = new Set<string>();
@@ -80,7 +83,7 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
         <ReplyTo value={reply ?? null}><AddTodo value={todo ?? null}>
           {/* first, so the log's last child stays its last item (or Typing); always there, so a change is heard */}
           {desk && <div className="sr-only" role="status"><span key={told}>{said}</span></div>}
-          <Items key={drawn} items={items} outbox={outbox} had={had} desk={desk} undelivered={undelivered} busy={typing !== null} />
+          <Items key={drawn} items={items} outbox={outbox} had={had} compacted={compacted} desk={desk} undelivered={undelivered} busy={typing !== null} />
           {desk && <Typing label={typing} interrupt={interrupt} />}
         </AddTodo></ReplyTo>
       </MantineProvider>,
@@ -94,6 +97,7 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
     reset(next) { items = next; note(next); drawn++; said = ''; draw(); },
     append(more) { items = [...items, ...more]; note(more); draw(); },
     outbox(entries) { outbox = entries; draw(); },
+    compactions(list) { compacted = new Map(list.map((c) => [c.id, c])); draw(); },
     taken(list) { if (note(list) && outbox.length) draw(); },
     typing(label) { if (label !== typing) { typing = label; draw(); } },
     // not during a React render (the pane's unmount calls this): after it
@@ -101,8 +105,8 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
   };
 }
 
-function Items({ items, outbox, had, desk, undelivered, busy }:
-  { items: TimelineItem[]; outbox: HeadlessOutgoing[]; had: Set<string>; desk: boolean; undelivered?: (id: string, resend: boolean) => void; busy: boolean }) {
+function Items({ items, outbox, had, compacted, desk, undelivered, busy }:
+  { items: TimelineItem[]; outbox: HeadlessOutgoing[]; had: Set<string>; compacted: Map<string, HeadlessCompaction>; desk: boolean; undelivered?: (id: string, resend: boolean) => void; busy: boolean }) {
   // an outbox entry the transcript has (an item with its id) is that item: never drawn twice
   const sent = outbox.filter((o) => !had.has(o.id));
   // nothing to show while its orchestrator works (a tail of hidden tool calls, a wake-up's first turn): its bubble alone
@@ -111,7 +115,8 @@ function Items({ items, outbox, had, desk, undelivered, busy }:
   const cut = cuts(items); // an interrupt appended later marks items before it: those are drawn again
   return (
     <>
-      {items.map((it, i) => <ChatItem key={i} item={it} desk={desk} today={today} cut={cut.get(i)} />)/* appended only: a position is an item */}
+      {items.map((it, i) => <ChatItem key={i} item={it} desk={desk} today={today} cut={cut.get(i)}
+        compaction={it.kind === 'user' && it.id ? compacted.get(it.id) : undefined} />)/* appended only: a position is an item */}
       {sent.map((o) => <Outgoing key={o.id} entry={o} today={today} act={undelivered} />)}
     </>
   );
@@ -294,9 +299,9 @@ const ToolName = ({ children }: { children: string }) => <Text span className="c
 /** One item: a user turn (its notices, its bubble, its images; Claude Code's own where a turn was interrupted: a dim
  *  "interrupted", unless the message over it says so; `cut`: what an interrupt did to this item), the assistant's words (on a Desk, a
  *  bubble too), a thinking block, a tool call (a question, a to-do list) or its result. `waiting`: an outbox entry Claude Code
- *  holds yet (Outgoing), its bubble darker. */
-export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut, note, waiting = false }:
-  { item: TimelineItem; desk?: boolean; today: number; cut?: Cut; note?: string; waiting?: boolean }) {
+ *  holds yet (Outgoing), its bubble darker. `compaction`: what the compaction this item marks did to the context. */
+export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut, note, waiting = false, compaction }:
+  { item: TimelineItem; desk?: boolean; today: number; cut?: Cut; note?: string; waiting?: boolean; compaction?: HeadlessCompaction }) {
   const sub = item.sidechain ? SIDECHAIN : ''; // after a space: Tailwind never finds a class written right before ${…}
   const tag = item.sidechain ? <SubTag /> : null;
   const time = desk && item.ts !== null ? chatTime(item.ts, today) : undefined;
@@ -318,6 +323,9 @@ export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut,
       ) : null;
       if (images && !item.text.trim()) return images;
       const { text } = item;
+      // where a compaction cut the conversation, or one failed: a divider across the chat
+      const compact = images ? null : COMPACTION.exec(text);
+      if (compact) return <Compaction m={compact} figures={compaction} time={time} sub={sub} />;
       // where a turn was interrupted: a dim line, as the bridge's notices are; none under a message that says so itself
       if (isInterrupt(item)) {
         return cut === 'mark' ? null : (
@@ -577,6 +585,23 @@ export function Notice({ line }: { line: string }) {
       data-agent={m[2]} onClick={() => openAgentNamed(m[2])}>{m[2]}</Anchor>{m[3]}</>
   );
 }
+
+/** Where a compaction cut its conversation (the bridge's line at its transcript's boundary), with what it did to the
+ *  context once its Desk's State says it (`figures`: none on a pane's chat, nor for one older than its last 20), or where
+ *  a /compact failed and why, in the warnings' orange: a rule across the chat, the words in its middle. */
+function Compaction({ m, figures, time, sub }: { m: RegExpExecArray; figures?: HeadlessCompaction; time?: string; sub: string }) {
+  const { auto, failed, why } = m.groups!;
+  const context = figures?.to == null ? '' : ` · context ${figures.from == null ? '' : `${pct(figures.from)} → `}${pct(figures.to)}`;
+  const words = failed ? `Compaction failed${why ? `: ${why}` : ''}` : `Compacted${auto ?? ''}${context}`;
+  return (
+    <Divider className={`chat-item chat-compaction self-stretch ${sub}`} data-compaction={failed ? 'failed' : 'done'} color={failed ? 'blocked' : undefined}
+      labelPosition="center" classNames={{ label: 'whitespace-normal' }} label={
+        <Text span fz={12} c={failed ? 'blocked' : 'dimmed'} ta="center" className={`max-w-[85%] wrap-anywhere ${time ? `${TIME} after:ml-1.5` : ''}`} data-time={time}>{words}</Text>
+      } />
+  );
+}
+
+const pct = (n: number): string => `${Math.round(n)}%`;
 
 /** A schedule's instruction in its wake-up (one notice of all its lines: splitNotices): on one line, cut to the chat's
  *  width, until a tap shows it as written. */

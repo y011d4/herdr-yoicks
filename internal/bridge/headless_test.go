@@ -601,11 +601,19 @@ func TestHeadlessCompact(t *testing.T) {
 	if v.Headless.CompletionSeq != 1 || len(runs) != 1 || !slices.Equal(told(), []string{"working→done"}) {
 		t.Fatalf("no completion, the same session: %+v, %d runs, %v", v.Headless, len(runs), told())
 	}
-	// the chat: a notice where it cut, never the summary
-	waitUntil(t, 5*time.Second, "the notice", func() bool {
-		_, body, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
-		return strings.Contains(body, `"text":"[yoicks] compacted"`) && !strings.Contains(body, "being continued")
-	})
+	// the chat: a notice where it cut (its context kept by its line's uuid), never the summary; and where the first one failed
+	cs := v.Headless.Compactions
+	if len(cs) != 1 || *cs[0].From != 1 || *cs[0].To != 0.5 {
+		t.Fatalf("its context, for the chat: %+v", cs)
+	}
+	transcript := func(what string, want ...string) {
+		t.Helper()
+		waitUntil(t, 5*time.Second, what, func() bool {
+			_, body, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
+			return !strings.Contains(body, "being continued") && !slices.ContainsFunc(want, func(w string) bool { return !strings.Contains(body, w) })
+		})
+	}
+	transcript("the notices", `"text":"[yoicks] compaction failed: Not enough messages to compact."`, `"text":"[yoicks] compacted","id":"`+cs[0].ID+`"`)
 
 	// ■ while it compacts fails it, as Claude Code's interrupt does
 	compact(`{"focus":"hold"}`)
@@ -617,6 +625,7 @@ func TestHeadlessCompact(t *testing.T) {
 	if compactOf(v).Error != "API Error: Request was aborted." {
 		t.Errorf("%+v", compactOf(v))
 	}
+	transcript("the interrupted one's notice", `"text":"[yoicks] compaction failed: API Error: Request was aborted."`)
 
 	// the next turn's end drops it
 	b.send(t, "next")
@@ -773,16 +782,16 @@ func TestHeadlessUsageKept(t *testing.T) {
 	b3.srv.shutdownHeadless()
 
 	b4 := startHeadless(t, state, nil, nil)
-	if v := b4.view(t).Headless; !same(v.Usage) || v.Usage.ContextPct == nil || *v.Usage.ContextPct != 0.5 {
-		t.Fatalf("after a restart past a compaction: %+v", v.Usage)
+	if v := b4.view(t).Headless; !same(v.Usage) || v.Usage.ContextPct == nil || *v.Usage.ContextPct != 0.5 || len(v.Compactions) != 1 {
+		t.Fatalf("after a restart past a compaction: %+v %+v", v.Usage, v.Compactions)
 	}
 	b4.start(t)
 	b4.waitStatus(t, "idle")
 	if status, body := b4.post(t, "clear", ""); status != 200 {
 		t.Fatalf("clear: %d %s", status, body)
 	}
-	if v := b4.view(t).Headless; !same(v.Usage) || v.Usage.ContextPct != nil {
-		t.Fatalf("after clear: %+v", v.Usage)
+	if v := b4.view(t).Headless; !same(v.Usage) || v.Usage.ContextPct != nil || len(v.Compactions) != 0 {
+		t.Fatalf("after clear: %+v %+v", v.Usage, v.Compactions)
 	}
 	if status, body := b4.post(t, "stop", ""); status != 200 {
 		t.Fatalf("stop: %d %s", status, body)

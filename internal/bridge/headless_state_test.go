@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"reflect"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -128,6 +129,24 @@ func TestHeadlessCompactStream(t *testing.T) {
 		applyAll(&m5, lineCompacting, lineCompacted, lineInit, lineBoundary, lineCompactEnd, lineCompacting, lineCompacted, lineContext)
 		if c := m5.compact; c.State != "done" || c.To != nil {
 			t.Errorf("the next compaction done: %+v", c)
+		}
+	})
+
+	t.Run("each one's context is kept by its boundary's uuid (the chat's divider there), the last maxCompactions, and saved", func(t *testing.T) {
+		m := hlModel{Status: "working"}
+		if steps := applyAll(&m, lineCompacting, lineCompactBad, lineInit, lineSynthetic, lineCompactEnd); m.Compactions != nil || slices.ContainsFunc(steps, func(s hlStep) bool { return s.Persist }) {
+			t.Fatalf("a failed one has no context to keep: %+v", m.Compactions)
+		}
+		for i := 1; i <= maxCompactions+1; i++ {
+			boundary := strings.Replace(lineBoundary, `"uuid":"u11"`, `"uuid":"b`+strconv.Itoa(i)+`"`, 1)
+			answer := strings.Replace(lineContext, "yoicks-context-1", "yoicks-context-"+strconv.Itoa(i), 1)
+			if steps := applyAll(&m, lineCompacting, lineCompacted, lineInit, boundary, lineCompactEnd, answer); steps[3].Persist || !steps[5].Persist {
+				t.Fatalf("compaction %d: saved at its boundary %v, at its context %v", i, steps[3].Persist, steps[5].Persist)
+			}
+		}
+		first, last := m.Compactions[0], m.Compactions[len(m.Compactions)-1]
+		if len(m.Compactions) != maxCompactions || first.ID != "b2" || last.ID != "b21" || pct(last.From) != 64.0 || pct(last.To) != 12.0 {
+			t.Errorf("%d kept, %+v … %s %v→%v", len(m.Compactions), first, last.ID, pct(last.From), pct(last.To))
 		}
 	})
 

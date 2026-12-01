@@ -285,8 +285,9 @@ const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/;
 /** Whether `it` is that turn (those very words as an image's caption, or as a question's answer, are the user's). */
 export const isInterrupt = (it: TimelineItem): boolean =>
   it.kind === 'user' && !it.images?.length && !fromTool.has(it) && INTERRUPTED.test(it.text.trim());
-// where a compaction cut the conversation (the bridge's line for it): Claude Code's own, mid-turn, is no turn's start
-const COMPACTED = /^\[yoicks\] compacted(?: automatically)?$/;
+// where a compaction cut the conversation, or a /compact failed (the bridge's lines at the transcript's own: ui/ChatLog.tsx's
+// divider): Claude Code's own, mid-turn, is no turn's start
+export const COMPACTION = /^\[yoicks\] (?:compacted(?<auto> automatically)?|compaction (?<failed>failed)(?:: (?<why>[\s\S]*))?)$/;
 
 /** What an interrupt did to a chat's item: 'sent', the user's message it cut short; 'reply', the last thing said in
  *  answer to it; 'mark', the interrupt's own line when the item right over it says so already. */
@@ -312,7 +313,7 @@ export function cuts(items: TimelineItem[]): Map<number, Cut> {
       said ||= p.kind === 'assistant';
       if (p.kind !== 'user' || fromTool.has(p)) continue;
       const pictured = !!p.images?.length; // its words are a caption then: the user's, whatever they say
-      if (!pictured && COMPACTED.test(p.text)) continue;
+      if (!pictured && COMPACTION.test(p.text)) continue;
       if (pictured || (!isInterrupt(p) && !INJECTED_USER_TURN.test(p.text) && splitNotices(p.text).body)) out.set(j, 'sent');
       break;
     }

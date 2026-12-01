@@ -16,7 +16,7 @@ import { PANEL_QUERY, WIDE_QUERY } from '../src/theme.ts';
 import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
 import { quoteLine } from '../src/transcript.ts';
-import { agentRepos, compactLine, deskTopbar, Pane, paneViewOnState, resetRows, StoppedDesk, untilText, usageParts } from '../src/ui/Pane.tsx';
+import { agentRepos, deskTopbar, Pane, paneViewOnState, resetRows, StoppedDesk, untilText, usageParts } from '../src/ui/Pane.tsx';
 import { claudeCheckText } from '../src/ui/Settings.tsx';
 import { watchMessages } from '../src/watch.ts';
 import { config, messages, state as recorded, transcript } from './contract.gen.ts';
@@ -32,7 +32,7 @@ vi.mock('../src/image.ts', async (orig) => ({ ...(await orig<typeof import('../s
   toAttachment: async (f: File) => { await scaled; return { mediaType: 'image/jpeg', data: f.name }; } }));
 
 // The recorded headless orchestrator "pilot" (Pilot): blocked on "Which fruit?" (id 1a2b3c4d), completionSeq 3,
-// 5h 35% read long ago, ctx 12.5%, warnings silent (interrupt, clear) and unknown_event, a compaction done (64% → 12.5%).
+// 5h 35% read long ago, ctx 12.5%, warnings silent (interrupt, clear) and unknown_event, a compaction done (64% → 12.5%, its figures in compactions).
 const pilot = (): OrchestratorView => structuredClone((messages.find((m) => m.type === 'state' &&
   m.state.orchestrators.some((o) => o.name === 'pilot')) as WsStateMessage).state.orchestrators.find((o) => o.name === 'pilot')!);
 function withPilot(edit: (p: OrchestratorView) => void = () => {}): AppState {
@@ -1070,26 +1070,32 @@ describe("a headless orchestrator's Desk", () => {
     assert.deepEqual(posts('compact'), []);
   });
 
-  it('says on its typing bubble that it compacts, ■ there too, then how it went on a line of its own, until the next turn', async () => {
-    const line = () => container.querySelector('#desk-activity');
+  it('says on its typing bubble that it compacts, ■ there too; where one cut, or failed, is a divider in its chat, with what its State says', async () => {
     const bubble = () => container.querySelector('#chat-log [data-typing]');
+    const dividers = () => [...container.querySelectorAll<HTMLElement>('#chat-log .chat-compaction')].map((d) => `${d.dataset.compaction}: ${d.textContent}`);
     const onState = (s: AppState): void => { setAppState(s); paneViewOnState(); }; // App.tsx's, on each State
-    const compact = (c: Partial<NonNullable<OrchestratorView['headless']>['compact']>, status: 'idle' | 'working' = 'idle') =>
-      withPilot((p) => { idle(p); p.headless!.status = status; p.headless!.compact = { state: 'done', from: null, to: null, error: '', ...c }; });
+    // `figures`: its State's compactions, once Claude Code has said the context one left (b0: an old one, its context after unknown)
+    const compact = (c: Partial<NonNullable<OrchestratorView['headless']>['compact']>, status: 'idle' | 'working' = 'idle', figures = false) =>
+      withPilot((p) => {
+        idle(p);
+        p.headless!.status = status;
+        p.headless!.compact = { state: 'done', from: null, to: null, error: '', ...c };
+        p.headless!.compactions = figures ? [{ id: 'b0', from: 80, to: null }, { id: 'b2', from: 64.2, to: 12.5 }] : [];
+      });
     await desk(compact({ state: 'running', from: 64 }, 'working'));
-    assert.ok(line() === null);
     assert.equal(bubble()!.textContent, 'compacting…■');
     assert.equal($('#screen-pane > [role="status"]').textContent, 'The orchestrator is compacting its conversation.');
-    await fire(() => onState(compact({ from: 64, to: 12.5 })));
+    const line = (text: string, id?: string) => ({ kind: 'user', text, ...(id && { id }), sidechain: false, ts: null });
+    await answer('/transcript', { ...transcript[0], items: [line('[yoicks] compaction failed: Not enough messages to compact.', 'b1'), line('hello'),
+      line('[yoicks] compacted automatically', 'b0'), line('[yoicks] compacted', 'b2'), line('[yoicks] compacted the list, as asked')] });
+    assert.deepEqual(dividers(), ['failed: Compaction failed: Not enough messages to compact.', 'done: Compacted automatically', 'done: Compacted']);
+    await fire(() => onState(compact({ from: 64, to: 12.5 }, 'idle', true)));
     assert.ok(bubble() === null);
-    assert.equal(line()!.textContent, 'compacted: ctx 64% → 13%');
-    await fire(() => onState(compact({ state: 'failed', error: 'Not enough messages to compact.' })));
-    assert.equal(line()!.textContent, 'compact failed: Not enough messages to compact.');
-    await fire(() => onState(compact({ from: 64, to: 12.5 }, 'working'))); // the next turn: its own
-    assert.ok(line() === null);
+    assert.deepEqual(dividers(), ['failed: Compaction failed: Not enough messages to compact.', 'done: Compacted automatically', 'done: Compacted · context 64% → 13%']);
+    assert.ok(container.querySelector('#desk-activity') === null, 'nothing over the composer');
+    await fire(() => onState(compact({ from: 64, to: 12.5 }, 'working', true))); // the next turn: its own
     assert.equal(bubble()!.textContent, 'thinking…■');
-    await fire(() => onState(withPilot(idle)));
-    assert.ok(line() === null && bubble() === null);
+    assert.equal(dividers().length, 3);
   });
 
   it('shows its model and switches it, but not mid-turn; none without a list', async () => {
@@ -1637,13 +1643,6 @@ describe("what a Desk's latest reply suggests sending next", () => {
 });
 
 describe('around a headless orchestrator', () => {
-  it('compactLine says what it knows', () => {
-    assert.equal(compactLine({ state: 'done', from: 64.2, to: 12.5, error: '' }), 'compacted: ctx 64% → 13%');
-    assert.equal(compactLine({ state: 'done', from: null, to: 3, error: '' }), 'compacted: ctx 3%');
-    assert.equal(compactLine({ state: 'done', from: 64, to: null, error: '' }), 'compacted');
-    assert.equal(compactLine({ state: 'failed', from: 64, to: null, error: 'API Error: Request was aborted.' }), 'compact failed: API Error: Request was aborted.');
-  });
-
   it('usageParts leaves out what is unknown', () => {
     const now = 1_000_000_000;
     assert.deepEqual(usageParts({ fiveHour: { utilization: 0.344, resetsAt: 0 }, sevenDay: { utilization: 0.69, resetsAt: 0 }, scoped: null, contextPct: null, at: now - 1000 }, now),

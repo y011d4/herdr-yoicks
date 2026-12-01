@@ -48,11 +48,16 @@ var warningActions = map[string][]string{
 	"restart_limit": {"clear"}, "panic": {"clear"}, "question_route": {"interrupt"}, "mcp_call": {"clear"},
 }
 
+// maxCompactions is how many of its compactions a session keeps (HeadlessView's Compactions): older ones' dividers say no figures.
+const maxCompactions = 20
+
 // hlModel is what a headless child's stream has said so far.
 type hlModel struct {
 	Status        string
 	CompletionSeq int64
 	Usage         *HeadlessUsage
+	// what its session's compactions did to its context (HeadlessView's), saved with the session
+	Compactions   []HeadlessCompaction
 	expectTools   []string          // the exact tools its init must report (nil: AskUserQuestion)
 	expectMCP     bool              // and the yoicks MCP server connected
 	inited        bool              // this child's first init was checked
@@ -74,6 +79,7 @@ type hlModel struct {
 	nContext, measured, askedAt int
 	contextAsk                  string
 	askedFor                    *HeadlessCompact
+	askedID                     string // the boundary that asked it: its uuid, the transcript line's
 }
 
 // initRequest is the request_id of the initialize control request each child gets at its start:
@@ -118,6 +124,7 @@ type hlStep struct {
 	CanUse   *hlCanUse
 	Results  []hlToolResult // the yoicks tools' results it carries
 	Command  *hlCommand     // a command_lifecycle: what Claude Code did with a message written with a uuid
+	Persist  bool           // the model's saved part changed (Compactions): save it
 }
 
 // hlToolResult is a yoicks tool's result in the stream: its tool_use id, the tool, whether it
@@ -200,6 +207,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			m.ctxTokens = 0 // the context before it: the result after it must not report that one
 			m.nContext++
 			m.contextAsk, m.askedAt, m.askedFor = fmt.Sprintf("%s-%d", contextRequest, m.nContext), m.measured, m.compact
+			m.askedID, _ = ev["uuid"].(string)
 			st.Reply = map[string]any{"type": "control_request", "request_id": m.contextAsk, "request": map[string]any{"subtype": "get_context_usage"}}
 		}
 	case "assistant":
@@ -325,6 +333,16 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 				if m.preTokens > 0 {
 					c.From = pctOf(m.preTokens, window)
 				}
+			}
+			// and the chat's divider at its boundary, from then on (a reload, a restart)
+			if m.askedID != "" {
+				rec := HeadlessCompaction{ID: m.askedID, To: pctOf(total, window)}
+				if m.preTokens > 0 {
+					rec.From = pctOf(m.preTokens, window)
+				}
+				m.Compactions = append(m.Compactions, rec)
+				m.Compactions = m.Compactions[max(0, len(m.Compactions)-maxCompactions):]
+				st.Persist = true
 			}
 		}
 		rl, _ := inner["rate_limits"].(map[string]any)

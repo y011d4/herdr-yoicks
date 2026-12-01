@@ -81,9 +81,10 @@ Desk はその orchestrator とのチャットです。
 **⋮** は会話のためのメニューで、動いている間だけ出ます。**Compact…**、**Reload rules** (動いている間に [`local.md`](./orchestrators#rules) が変わったときだけ)、**Clear (fresh session)…**、**Stop…** があります。
 
 **Compact…** は、ターンの合間に Claude Code の `/compact` をその場で実行します。要約に残してほしいことを任意で書けます。
-セッションは要約から続き、チャットの末尾の吹き出しに `compacting…`、終わると入力欄の上の行に `compacted: ctx 64% → 12%` (失敗したときはその理由) が次のターンまで出ます。
+セッションは要約から続き、実行中はチャットの末尾の吹き出しに `compacting…` と出ます。
+終わると、会話が区切られた位置のチャットに区切り線が入ります。成功すれば `Compacted · context 64% → 12%` (Claude Code が自分で compact したときは `Compacted automatically`。コンテキストの値は Claude Code が報告してから付き、セッションと一緒に保存されます)、失敗すれば理由付きの `Compaction failed: …` がオレンジで出ます。
+区切り線はチャットに残るので、さかのぼると Desk の会話がどこで要約されたかがわかります。
 コンテキストの 70% 以上を使うと、ctx がオレンジになり、⋮ に小さなオレンジの点が付きます。提案だけで、自動では実行しません (上限の近くでは Claude Code が自分で compact します)。
-チャットには、compact で会話が区切られた位置に `[yoicks] compacted` と出ます。
 
 ## 質問 {#questions}
 

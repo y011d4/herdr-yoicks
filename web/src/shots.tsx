@@ -25,8 +25,8 @@ import { parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
 import { setAppState, STORAGE_DESK, store } from './store.ts';
 import { createTerminal } from './terminal.ts';
 import { theme, WIDE_QUERY } from './theme.ts';
-import { conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, type TimelineItem } from './transcript.ts';
-import type { AppState, HeadlessOutgoing, OrchestratorView, ReadResponse, TranscriptResponse } from './types.ts';
+import { COMPACTION, conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, type TimelineItem } from './transcript.ts';
+import type { AppState, HeadlessCompaction, HeadlessOutgoing, OrchestratorView, ReadResponse, TranscriptResponse } from './types.ts';
 import { AgentDrawer } from './ui/AgentDrawer.tsx';
 import { createChatLog } from './ui/ChatLog.tsx';
 import { AgentRow, agentCards } from './ui/Dashboard.tsx';
@@ -133,12 +133,14 @@ const asks = (header: string): boolean => !!$('#headless-prompt .chat-prompt-hea
 
 /** a chat log's items, as pane-view.ts has its engine draw them (`desk`: a Desk's, with its Reply and times; `typing`: its
  *  orchestrator at work) */
-function Chat({ items, desk: isDesk = false, outbox = [], typing = null }: { items: TimelineItem[]; desk?: boolean; outbox?: HeadlessOutgoing[]; typing?: string | null }) {
+function Chat({ items, desk: isDesk = false, outbox = [], typing = null, compactions = [] }:
+  { items: TimelineItem[]; desk?: boolean; outbox?: HeadlessOutgoing[]; typing?: string | null; compactions?: HeadlessCompaction[] }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined, todo: isDesk ? noop : undefined, undelivered: isDesk ? noop : undefined, interrupt: isDesk ? noop : undefined });
     log.reset(items);
     log.outbox(outbox);
+    log.compactions(compactions);
     log.typing(typing);
     return () => log.destroy();
   }, []);
@@ -210,6 +212,14 @@ const shots: Shot[] = [
   // a reply, what it quotes on top, and its own ↩ (focused, as a keyboard does: on a PC it shows in its bubble's corner)
   { name: 'chat-reply', sizes: ['phone', 'pc'], draw: () => deskChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!parseQuote(it.text))),
     act: async () => { (await shown('[data-chat] .chat-quote-ref')).closest('.chat-item')?.querySelector<HTMLElement>('.chat-reply')?.focus(); } },
+  // where a compaction cut a Desk's conversation, with what it did to the context (its State's); Claude Code's own near the
+  // limit, with none (older than the State's last 20); and a /compact that failed, in orange
+  { name: 'chat-compaction', sizes: ['phone', 'narrow-phone'], draw: async () => {
+    const [done] = conversationItems(await transcript('hl:personal')).filter((it) => it.kind === 'user' && COMPACTION.test(it.text));
+    const line = (text: string): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: done.ts });
+    return <Chat desk compactions={desk('personal').headless.compactions}
+      items={[done, line('[yoicks] compacted automatically'), line('[yoicks] compaction failed: Not enough messages to compact.')]} />;
+  } },
   // the Desk's outbox after its last reply: a message sent mid-turn, waiting (a darker bubble, a clock and its words); one its child never took in, "Not sent", with
   // Resend, Copy and Dismiss
   { name: 'chat-outbox', sizes: ['phone', 'pc'], draw: async () => {

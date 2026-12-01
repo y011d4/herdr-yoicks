@@ -14,10 +14,10 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
-  compact: { state: running|done|failed, from, to, error } | null, rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }`;
+  compact: { state: running|done|failed, from, to, error } | null, compactions: [{ id, from, to }], rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }`;
   `compact` is its last compaction (the Desk's, a typed `/compact`, or Claude Code's own near the
   limit) until the next turn ends: `from` and `to` the context before and after, percent of the window (`null` while
-  unknown), `error` why it failed (`""` when it didn't); `models` is Claude Code's `/model` list without its `default` (whose model, if nothing else
+  unknown), `error` why it failed (`""` when it didn't); `compactions` what its session's compactions did to its context, oldest first, the last 20, saved with the session (Clear empties it): `id` the uuid of the transcript line that marks one (its compact boundary; the transcript's `user` item `[yoicks] compacted` there has it as its `id`), `from` and `to` as `compact`'s, set once Claude Code has said the context it left; `models` is Claude Code's `/model` list without its `default` (whose model, if nothing else
   offers it, stays as its id), `[]` until a child of this bridge has given it; `model` the one chosen here, `""` for none; `activeModel` the model in effect, Claude Code's id, `""`
   until known: with none chosen, a resumed session keeps the model it last ran on; `rulesStale` is `true` while its child runs on a
   `local.md` from before the file changed, until `reload` or its next start; `queued` counts the wake-ups (a worker's news, a
