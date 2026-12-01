@@ -183,8 +183,8 @@ export interface ConfigDesk {
  *  is '' where the Desk has one of the template's id already (the app gives it a new one). */
 export interface ScheduleTemplate { key: string; label: string; about: string; fields: ScheduleFields }
 
-/** A schedule as the app edits it: when (at, or every within between; on days; in tz), its check (command, run with
- *  /bin/sh -c by the bridge, and wakeOn) and the instruction its Desk gets (prompt). */
+/** A schedule as the app edits it: when (at, or every within between; on days; in tz), its check (command, a command or
+ *  script the bridge runs with /bin/sh -c or its #! line, and wakeOn) and the instruction its Desk gets (prompt). */
 export interface ScheduleFields {
   id: string;
   /** '' = its id */

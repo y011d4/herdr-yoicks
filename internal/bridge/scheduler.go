@@ -675,13 +675,30 @@ func (c *headBuffer) Write(p []byte) (int, error) {
 	return len(p), nil
 }
 
-// runCheck runs a check's command line with /bin/sh -c, the line alone (nothing of the schedule is
-// put into it): as the bridge's user, with its environment, in the home dir, no input; in a process
+// runCheck runs a check's command, one line or a script, with /bin/sh -c, the command alone (nothing
+// of the schedule is put into it); one starting with #! on that line's interpreter (checkScript). As
+// the bridge's user, with its environment, in the home dir, no input; in a process
 // group of its own, killed whole at checkTimeout and once the command is done (what it left running
 // in the background goes with it), and, on Linux, when the bridge ends. The answer is its output (the
 // first checkOutputMax bytes) when it exits 0.
 func runCheck(ctx context.Context, command string) ([]byte, error) {
-	cmd := exec.CommandContext(ctx, "/bin/sh", "-c", command)
+	argv, file := []string{"/bin/sh", "-c", command}, ""
+	if strings.HasPrefix(command, "#!") {
+		var err error
+		if file, err = checkScript(command); err != nil {
+			return nil, checkError{"it could not run", err.Error()}
+		}
+		defer os.Remove(file)
+		// as Linux reads a #! line: the interpreter, the rest of the line as one argument, then the script's file (so
+		// the file needs no exec bit, nor a temp dir that allows one)
+		line, _, _ := strings.Cut(command[2:], "\n")
+		line = strings.TrimSpace(line)
+		argv = []string{line, file}
+		if i := strings.IndexAny(line, " \t"); i >= 0 {
+			argv = []string{line[:i], strings.TrimSpace(line[i:]), file}
+		}
+	}
+	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = osHomedir()
 	cmd.Env = append(cmd.Environ(), "YOICKS_BIN="+selfExe) // Environ: with PWD, as Dir; YOICKS_BIN: `"$YOICKS_BIN" todo-prs <desk>`
 	cmd.SysProcAttr = childSysProcAttr()
@@ -705,6 +722,9 @@ func runCheck(ctx context.Context, command string) ([]byte, error) {
 		detail := ""
 		if len(lines) > 0 {
 			detail = lines[len(lines)-1]
+			if file != "" { // its interpreter may name the file, a new one each run: the same failure reads the same (one alert)
+				detail = strings.ReplaceAll(detail, file, "script")
+			}
 			if r := []rune(detail); len(r) > 200 {
 				detail = string(r[:200]) + "…"
 			}
@@ -714,4 +734,22 @@ func runCheck(ctx context.Context, command string) ([]byte, error) {
 		return nil, checkError{"it could not run", err.Error()}
 	}
 	return out.b, nil
+}
+
+// checkScript writes a #! check to a temp file of its own (0600, the bridge's TMPDIR), its last line ended, for its
+// interpreter to read; the caller removes it.
+func checkScript(command string) (string, error) {
+	f, err := os.CreateTemp("", "yoicks-check-*")
+	if err != nil {
+		return "", err
+	}
+	_, err = f.WriteString(command + "\n")
+	if cerr := f.Close(); err == nil {
+		err = cerr
+	}
+	if err != nil {
+		os.Remove(f.Name())
+		return "", err
+	}
+	return f.Name(), nil
 }
