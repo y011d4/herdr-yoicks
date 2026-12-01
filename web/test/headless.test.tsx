@@ -883,7 +883,7 @@ describe("a headless orchestrator's Desk", () => {
     });
   });
 
-  it('has ■ on its "doing now" line while it works', async () => {
+  it('has ■ on its chat's typing bubble while it works', async () => {
     await desk(withPilot((p) => { idle(p); p.headless!.status = 'working'; }));
     await fire(() => $('#btn-desk-interrupt').click());
     assert.deepEqual(posts('interrupt'), [{}]);
