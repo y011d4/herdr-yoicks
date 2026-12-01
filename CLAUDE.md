@@ -454,7 +454,10 @@ All in `internal/bridge/` (one package):
   Later until its time, a link shown by its host (a GitHub PR's by its repository and number, `linkLabel`), a worker's name opening its drawer; a stopped Desk has them too), dialogue-only chat
   (`conversationItems` hides tools/injected turns, but for questions and worker starts, and shows a message as its posts, `splitPosts`: rules.md has it
   write one per topic, a line of `---` between them with a blank line on both sides, each then a message with its own Reply, Copy and time (and Add to to-do: its line `> Add to to-do: <excerpt>` sent at once, `Pane.tsx`'s `addToTodo`, from which rules.md has the orchestrator add the items); a `---`
-  right under text (a heading's underline), `***` and `___` are never a cut), a "doing now" line (`latestActivity`) and a
+  right under text (a heading's underline), `***` and `___` are never a cut), while its State says `working` (not while it
+  compacts) a typing bubble at the chat's end, after the outbox (`ChatLog.tsx`'s `Typing`, from pane-view's `showTyping`:
+  three dots, `motion-safe`, and what it does, `latestActivity`, its latest tool by its own name, else `thinking…`; Pane.tsx's
+  live region says only that it works), a "doing now" line (■, and a compaction) and a
   composer (a Desk has no terminal: ■ on the "doing now" line interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Pane.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`ui/Dashboard.tsx`) feeds the
   rows and `deskSummary`. There is no list of every agent: each Desk lists its own, and the
   agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Desk and to that Desk, and its routes from

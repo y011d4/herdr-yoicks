@@ -1081,7 +1081,7 @@ describe("a headless orchestrator's Desk", () => {
     await fire(() => setAppState(compact({ state: 'failed', error: 'Not enough messages to compact.' })));
     assert.equal(line().textContent, 'compact failed: Not enough messages to compact.');
     await fire(() => setAppState(compact({ from: 64, to: 12.5 }, 'working'))); // the next turn: its own
-    assert.equal(line().textContent, 'thinking…■');
+    assert.equal(line().textContent, '■');
     await fire(() => setAppState(withPilot(idle)));
     assert.equal(line().style.display, 'none');
   });

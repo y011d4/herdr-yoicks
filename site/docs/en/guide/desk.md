@@ -12,7 +12,9 @@ It has no herdr pane and no terminal: on the PC, open the same Desk in a browser
 
 ## The chat {#chat}
 
-The Desk is a chat with its orchestrator: messages go out also while it works, ■ on the "doing now" line interrupts it
+The Desk is a chat with its orchestrator: while it works on a reply, a bubble with three dots at the end of the chat
+says what it is doing (`thinking…`, or the tool it runs, such as `agent_read`), and goes once the turn ends, is
+interrupted or stops. Messages go out also while it works, ■ on the "doing now" line under the chat interrupts it
 (and brings the message you just sent back into the composer, to fix and send again), and its questions get an answer
 panel (which can wait: [Questions](#questions)).
 
@@ -183,7 +185,8 @@ configured; an agent opened from a notification while the app was closed closes 
 there is still one Desk, named `default`, on the default Claude account: a first open of the app shows it, stopped,
 with a line on what a Desk is and **Start**.
 
-- **Its screen:** its chat with only the dialogue (tool calls hidden), a "doing now" line while it works, and a status
+- **Its screen:** its chat with only the dialogue (tool calls hidden; while it works, a bubble at its end says what it
+  is doing), a "doing now" line with ■ while it works, and a status
   bar of its Claude account's agents (those that need you, and counts of the rest). Orchestrators aren't listed among
   the agents. A tap on the counts lists those agents, blocked first, then working, done and idle (a tap on one opens
   its menu).
