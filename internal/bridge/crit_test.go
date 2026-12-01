@@ -674,16 +674,16 @@ func TestCritPRCheckout(t *testing.T) {
 	ranIn(repo, "[--no-open --pr 7]")
 }
 
-// A round's message says where the next round looks: the checkout (as it is then, its fixes committed first and not
-// pushed, the Approve then saying push or not), or the PR as crit fetched it.
+// A round's message says where the next round looks: the checkout as it is then (on a branch its Approve pushes, its
+// fixes committed first and not pushed till then; elsewhere committed or not, as crit's page opens on All there), or the
+// PR as crit fetched it.
 func TestCritNext(t *testing.T) {
 	checkout := critJob{dir: "/r", args: []string{"--no-open"}}
-	commit := "Make your changes in /r and commit them before you answer, with the commit's hash in your answer: " +
-		"the next round shows the checkout as it is then. Don't push"
-	if got := critNext(checkout, "feat"); got != commit+": my Approve is the go-ahead." {
+	if got := critNext(checkout, "feat"); got != "Make your changes in /r and commit them before you answer, with the commit's hash in "+
+		"your answer: the next round shows the checkout as it is then. Don't push: my Approve is the go-ahead." {
 		t.Errorf("a checkout's on a branch of its own: %q", got)
 	}
-	if got := critNext(checkout, ""); got != commit+"." {
+	if got := critNext(checkout, ""); got != "Make your changes in /r: the next round shows it as it is then, committed or not (nothing needs pushing)." {
 		t.Errorf("a checkout's with no branch to push: %q", got)
 	}
 	if got := critNext(critJob{dir: "/r", args: []string{"--no-open", "--pr", "7"}}, ""); got != "The next round shows the PR as crit fetched it at the start, not what is pushed since." {

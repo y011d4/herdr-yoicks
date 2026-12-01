@@ -21,8 +21,8 @@ package bridge
 // and ends there; with comments left open crit's daemon stays, its page "waiting for your agent", and the comments
 // (`crit comments --json`, crit's handoff for agents) go as a message to whom the review is for (deliverReview): the
 // agent its review was started on; for a PR, the worker its to-do item names, else its Desk. The message says to answer
-// each in crit (`crit comment --session <its session> --reply-to <id>`, which reaches the daemon from any dir), a
-// checkout's fixes committed first, unpushed (critNext), and once
+// each in crit (`crit comment --session <its session> --reply-to <id>`, which reaches the daemon from any dir), the
+// fixes on a branch its Approve pushes committed first, unpushed till then (critNext), and once
 // that agent's turn on it has ended the bridge runs the next round's client (`crit --session <it>`, crit's next_command):
 // the page shows the new round, the threads carried forward with their replies. One no one could take stays for the
 // app (`undelivered`, to copy; kept in <state>/crit-undelivered.json until dismissed) and the next round starts at once.
@@ -682,20 +682,20 @@ func (c *critReviews) finished(rv *critReview) string {
 	return critMessage(rv.of, rv.session, critNext(rv.critJob, pushBranch(rv.critJob)), comments)
 }
 
-// critNext is where a round's next one looks, for its message: a checkout as it is then (crit reads it again), its fixes
-// committed before they are answered, as crit's page opens on the branch's commits (its Branch scope) and would not show
-// one left uncommitted; nothing pushed until the Approve, which says push (push: pushBranch's) or not. Or a PR as crit
-// fetched it at the start (it never fetches it again).
+// critNext is where a round's next one looks, for its message: a checkout as it is then (crit reads it again); on a
+// branch its Approve pushes (push: pushBranch's), its fixes committed before they are answered and not pushed until
+// then, as crit's page opens on the branch's commits (its Branch scope) and would not show one left uncommitted.
+// Elsewhere (origin's default branch, a detached HEAD) crit has no Branch scope, its page opens on All, and a commit
+// would never be pushed: committed or not. Or a PR as crit fetched it at the start (it never fetches it again).
 func critNext(j critJob, push string) string {
 	if slices.Contains(j.args, "--pr") {
 		return "The next round shows the PR as crit fetched it at the start, not what is pushed since."
 	}
-	s := "Make your changes in " + j.dir + " and commit them before you answer, with the commit's hash in your answer: " +
-		"the next round shows the checkout as it is then. Don't push"
-	if push != "" {
-		return s + ": my Approve is the go-ahead."
+	if push == "" {
+		return "Make your changes in " + j.dir + ": the next round shows it as it is then, committed or not (nothing needs pushing)."
 	}
-	return s + "."
+	return "Make your changes in " + j.dir + " and commit them before you answer, with the commit's hash in your answer: " +
+		"the next round shows the checkout as it is then. Don't push: my Approve is the go-ahead."
 }
 
 // critApproved is an Approve's message: with a branch to push (pushBranch), the go-ahead to commit what is left and push

@@ -77,9 +77,11 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
   the agent the review was started on; a PR's go to the worker its to-do item names while that one runs, else to the
   Desk while it runs; only ever to an agent of the review's Claude account. The comments are never posted to GitHub. The message
   asks the agent to answer each comment in crit (`crit comment --session <its session> --reply-to <id>`), not in its
-  chat, and to leave resolving them to you, as crit's own agent loop does. In a checkout, it also asks the agent to
-  commit its fixes before it answers, with the commit's hash in its answer, and not to push: crit's page opens on the
-  branch's commits (its **Branch** scope) unless you pick another, so a fix left uncommitted wouldn't show there. The review goes on in the same tab: crit shows
+  chat, and to leave resolving them to you, as crit's own agent loop does. In a checkout on a branch of its own (not
+  origin's default branch, nor a detached HEAD), it also asks the agent to commit its fixes before it answers, with the
+  commit's hash in its answer, and not to push until your **Approve**: crit's page opens on the branch's commits (its
+  **Branch** scope) unless you pick another, so a fix left uncommitted wouldn't show there. Elsewhere crit has no
+  Branch scope and opens on **All**, which shows uncommitted changes too. The review goes on in the same tab: crit shows
   it waiting for the agent, its replies as they come, and once the agent's turn has ended the bridge starts crit's next
   round there (a Desk's: at once, as a worker of it answers), where you reply, resolve, comment again and **Finish
   Review** again. **Approve** (no comment open) ends the review; the agent is told it was approved. In a checkout on a

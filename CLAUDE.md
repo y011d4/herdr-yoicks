@@ -192,8 +192,10 @@ All in `internal/bridge/` (one package):
   comments are read with `crit comments --json --session <its session>`, crit's handoff for agents, and `deliverReview`
   sends them, `critMessage` (each with its id and replies, then: answer each with `crit comment --session <it>
   --reply-to <id>`, which reaches the daemon from any dir while it runs, never in the chat; leave resolving; never run
-  `crit`, `crit share` or `crit push`; in a checkout, `critNext`: commit the fixes before answering, the hash in the
-  answer, no push, as crit's page opens on its Branch scope, the branch's commits alone, unless the user picks another),
+  `crit`, `crit share` or `crit push`; `critNext`: in a checkout on a branch the Approve pushes, commit the fixes before
+  answering, the hash in the answer, no push till then, as crit's page opens on its Branch scope, the branch's commits
+  alone, unless the user picks another; on origin's default branch or a detached HEAD crit has no Branch scope and opens
+  on All, so committed or not, checked live on crit 0.23.2),
   by herdr's agent.prompt (which refuses an agent at a dialog) to the pane the
   review was started on; a PR's to its to-do item's worker by name, else its running Desk's `Send`; an agent only of the
   review's account (`ownAgentPane`). An agent's comes back once its turn on it has ended (`promptTurn`: agent.prompt's
