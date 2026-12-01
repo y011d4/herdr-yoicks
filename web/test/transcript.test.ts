@@ -701,9 +701,25 @@ describe("a schedule's wake-up", () => {
   it('is notices alone, no line of it a worker’s name', () => {
     const split = splitNotices(wake.join('\n'));
     assert.equal(split.body, '');
-    assert.deepEqual(split.before, wake);
+    assert.deepEqual(split.before, [...wake.slice(0, 4), "[yoicks] the user's instruction for it: Start a reviewer\n\nfor each."], 'the instruction: one notice');
     for (const line of wake) assert.equal(WORKER_NOTICE.test(line), false, line);
     assert.equal(notice(wake[2]).querySelector('button'), null);
+  });
+
+  it('shows its instruction on one line, cut to the chat’s width, and all of it on a tap', async () => {
+    const lines = [...wake, '[yoicks] |   - indented, as written'];
+    const d = chatDom([{ kind: 'user', text: lines.join('\n'), sidechain: false, ts: null }], true);
+    assert.equal(d.querySelectorAll('.chat-notice').length, 5, 'its 4 lines, then the instruction');
+    const btn = d.querySelector<HTMLElement>('[data-instruction]')!;
+    assert.equal(btn.textContent, "[yoicks] the user's instruction for it: Start a reviewer for each. - indented, as written");
+    assert.ok(btn.classList.contains('truncate'), 'one line, an ellipsis where it overflows');
+    assert.equal(btn.getAttribute('aria-expanded'), 'false');
+    await fire(() => btn.click());
+    assert.equal(btn.dataset.instruction, 'open');
+    assert.equal(btn.textContent, "[yoicks] the user's instruction for it: Start a reviewer\n\nfor each.\n  - indented, as written");
+    assert.equal(btn.classList.contains('truncate'), false);
+    await fire(() => btn.click());
+    assert.equal(btn.classList.contains('truncate'), true, 'a second tap folds it again');
   });
 });
 

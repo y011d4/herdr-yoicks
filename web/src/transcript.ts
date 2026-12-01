@@ -272,6 +272,9 @@ const YOICKS_NOTICE = /^\[yoicks\] /;
 // (`started <name> (pane …`) or task (`sent to <name>: …`, `not sent to <name>: …`); the name is a button that
 // opens it (ui/ChatLog.tsx's Notice): [1] what comes before it, [2] the name, [3] the rest
 export const WORKER_NOTICE = /^(\[yoicks\] (?:started |(?:not )?sent to )?)([a-z][a-z0-9_-]{0,31})((?:: | \(pane ).*)$/s;
+// a schedule's wake-up (schedule.go's scheduleMessage): the user's instruction, each later line of it a `[yoicks] | …`
+export const INSTRUCTION = /^\[yoicks\] the user's instruction for it: /;
+const INSTRUCTION_MORE = /^\[yoicks\] \|(?: |$)/;
 
 // the user items conversationItems makes from a tool's result (a notice, an answer): no turn of their own
 const fromTool = new WeakSet<TimelineItem>();
@@ -322,7 +325,8 @@ export function cuts(items: TimelineItem[]): Map<number, Cut> {
 /**
  * A user turn's leading and trailing `[yoicks] …` lines (the bridge's own word to a headless
  * orchestrator: a worker's status change or start, a restart), apart from the user's own words
- * between them: one turn can hold both (a notice pasted into a message, say).
+ * between them: one turn can hold both (a notice pasted into a message, say). A schedule's instruction is one notice,
+ * its lines as the user wrote them (INSTRUCTION).
  */
 export function splitNotices(text: string): { before: string[]; body: string; after: string[] } {
   const lines = text.split('\n');
@@ -331,7 +335,11 @@ export function splitNotices(text: string): { before: string[]; body: string; af
   let b = lines.length;
   while (a < b && edge(lines[a])) a++;
   while (b > a && edge(lines[b - 1])) b--;
-  const notices = (ls: string[]): string[] => ls.filter((l) => YOICKS_NOTICE.test(l)).map((l) => l.trim());
+  const notices = (ls: string[]): string[] => ls.filter((l) => YOICKS_NOTICE.test(l)).map((l) => l.trim()).reduce<string[]>((out, l) => {
+    if (INSTRUCTION_MORE.test(l) && INSTRUCTION.test(out.at(-1) ?? '')) out[out.length - 1] += `\n${l.replace(INSTRUCTION_MORE, '')}`;
+    else out.push(l);
+    return out;
+  }, []);
   return { before: notices(lines.slice(0, a)), body: lines.slice(a, b).join('\n'), after: notices(lines.slice(b)) };
 }
 
@@ -372,7 +380,7 @@ export type ToolUse = Extract<TimelineItem, { kind: 'tool_use' }>;
  *  sent (agent_prompt, whose summary is `<name>: <the task's first line>`) `sent to <name>: <that line,
  *  cut short>`, or `not sent to <name>: <why>`. */
 function toolNotice(call: ToolUse, text: string): string {
-  const line = text.replace(/\s+/g, ' ').trim();
+  const line = oneLine(text);
   if (call.name !== PROMPT_TOOL) return `[yoicks] ${line}`;
   const i = call.summary.indexOf(': ');
   const [name, first] = i < 0 ? [call.summary, ''] : [call.summary.slice(0, i), call.summary.slice(i + 2)];
@@ -510,7 +518,8 @@ const QUOTE_HEAD: Record<QuoteOf, string> = {
 const QUOTE_OF = new Map(Object.entries(QUOTE_HEAD).map(([of, head]) => [head, of as QuoteOf]));
 const QUOTE_RE = /^> (Replying to your message|Replying to my message|Replying to this notice|To-do|Agent|Add to to-do): (.+)(?:\n\n|\n?$)/;
 const EXCERPT = 100; // characters of the quoted message, on one line
-const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
+/** `s` on one line: each run of white space, line breaks included, a space */
+export const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 // a message's text as the chat shows it: renderMarkdown's HTML (escaped text and its own tags only) without its
 // tags, an inline one's (bold, code, a link…) gone, any other's a space, and its four entities back as characters

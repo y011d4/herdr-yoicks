@@ -152,7 +152,8 @@ someone else wrote.
 [yoicks] | Don't post on GitHub: tell me the findings, three lines per PR.
 ```
 
-The chat shows these as dim lines, then the Desk's answer. Without a check, the first line ends at the time (and
+The chat shows these as dim lines, the instruction on one line, cut to fit (a tap shows all of it), then the Desk's
+answer; the Desk itself gets the whole instruction, as written. Without a check, the first line ends at the time (and
 when it last woke the Desk), and the instruction follows.
 
 ## Recipes {#recipes}

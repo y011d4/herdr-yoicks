@@ -120,6 +120,12 @@ const noop = (): void => {};
 const deskActions = { clear: noop, stop: noop, reload: noop };
 /** an orchestrator's message leaving the user a pick (Add to to-do's shots) */
 const OPTIONS = 'Two ways to go:\n\n1. Merge #7 now, and fix the docs in a follow-up\n2. Wait for the review of #8 first';
+/** a schedule's wake-up, as the bridge writes it (schedule.go's scheduleMessage), its instruction of three lines */
+const WAKE = [
+  '[yoicks] schedule "Review requests" at 2026-11-30 10:05 UTC: its check found 1 new line', '[yoicks] > https://github.com/o/r/pull/12',
+  "[yoicks] the user's instruction for it: Start a reviewer for each of these PRs in its repository.", '[yoicks] |',
+  "[yoicks] | Don't post on GitHub: tell me the findings, three lines per PR.",
+].join('\n');
 /** a Desk's question panel shows the question with this header */
 const asks = (header: string): boolean => !!$('#headless-prompt .chat-prompt-head')?.textContent?.includes(header);
 
@@ -216,6 +222,10 @@ const shots: Shot[] = [
     { kind: 'user', text: quoteLine('add', OPTIONS), sidechain: false, ts: null }]} /> },
   // a message naming the repository it is about (the composer's picker): a dim line over its words
   { name: 'chat-repo', draw: () => <Chat desk items={[{ kind: 'user', text: `${repoLine('/home/u/src/site')}\n\nAdd a page for the schedules.`, sidechain: false, ts: null }]} /> },
+  // a schedule's wake-up: its instruction on one line, cut to the chat's width, and all of it after a tap
+  { name: 'chat-schedule', draw: () => <Chat desk items={[{ kind: 'user', text: WAKE, sidechain: false, ts: null }]} /> },
+  { name: 'chat-schedule-open', draw: () => <Chat desk items={[{ kind: 'user', text: WAKE, sidechain: false, ts: null }]} />,
+    act: () => tap('[data-chat] [data-instruction]', '[data-chat] [data-instruction="open"]') },
   // a code block's Copy, shown by a tap on the block (a phone has no hover; else it hides, as ↩)
   { name: 'chat-code-copy', draw: () => <Chat desk items={[{ kind: 'assistant', text: 'Merge it with:\n\n```sh\ngh pr merge 7 --squash --delete-branch\n```', sidechain: false, ts: null }]} />,
     act: () => tap('[data-chat] .chat-code', '[data-chat] .chat-code-copy[data-shown]') },
