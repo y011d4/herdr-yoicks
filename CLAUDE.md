@@ -484,7 +484,7 @@ All in `internal/bridge/` (one package):
   write until `outboxLinger` (10 s, for the chat's transcript watch) after Claude Code is done with them (`lifecycle`, from
   `command_lifecycle`; a child's support is decided at its start from `--version`, `lifecycleSince`), the chat drawing each
   after the transcript's items until the log has had one with its id, across resets, a hidden line's too (`ChatLog.tsx`'s
-  `Outgoing` and `taken`: `queued`, or `not sent` with Resend, Copy, Dismiss); one its child ends holding unstarted
+  `Outgoing` and `taken`: `queued`, a darker bubble over a clock and `Waiting — …` in words, or `Not sent` with Resend, Copy, Dismiss; the change said once in the log's live region); one its child ends holding unstarted
   (`outboxEnded`: a crash, Stop, Clear, the bridge's stop), or cancelled after it started with no line in the transcript
   (`inTranscript`: an interrupt overtook it, Stop's too) unless Interrupt gave it back (`given`), is `undelivered`, saved in
   `session.json` until `POST …/undelivered {id, resend|dismiss}`; stop = interrupt, close stdin, 1.5 s, SIGTERM

@@ -283,29 +283,46 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
     const log = createChatLog(el, { desk: true, undelivered: (id, resend) => acted.push(`${id} ${resend}`) });
     // a message sent mid-turn shows at once, before Claude Code has taken it in (so before the transcript has it)
     log.outbox([{ id: 'b', text: 'second', images: 0, at, state: 'queued' }]);
-    const shown = (): string[] => [...el.querySelectorAll<HTMLElement>('.chat-user, .chat-assistant')]
-      .map((e) => `${e.textContent}${e.dataset.mark ?? ''}${e.closest('[data-outbox]') ? ' (outbox)' : ''}`);
-    assert.deepEqual(shown(), ['second · queued (outbox)'], 'drawn alone: no "No messages yet."');
+    // each message, ' @' where it shows its time, its mark (data-time, data-mark: CSS), then, in words, what became of an outbox entry
+    const shown = (): string[] => [...el.querySelectorAll<HTMLElement>('.chat-user, .chat-assistant')].map((e) => {
+      const box = e.closest<HTMLElement>('[data-outbox]');
+      const note = box?.querySelector('[data-note]')?.textContent;
+      return `${e.textContent}${e.dataset.time ? ' @' : ''}${e.dataset.mark ? `|${e.dataset.mark}` : ''}${box ? ` (outbox${note ? `: ${note}` : ''})` : ''}`;
+    });
+    const WAITING = 'Waiting — the Desk reads it after its current step';
+    const said = (): string => el.querySelector('[role="status"]')!.textContent!;
+    assert.deepEqual(shown(), [`second (outbox: ${WAITING})`], 'drawn alone: no "No messages yet."; no time while it waits');
     assert.equal(el.querySelector('.chat-empty'), null);
+    assert.equal(said(), '', 'nothing said as it starts waiting');
     log.reset([user('first', 'a'), { kind: 'assistant', text: 'ok', sidechain: false, ts: at }]);
-    log.outbox([{ id: 'b', text: 'second', images: 0, at, state: 'queued' }, { id: 'c', text: 'third', images: 1, at, state: 'undelivered' }]);
-    assert.deepEqual(shown(), ['first', 'ok', 'second · queued (outbox)', 'third · not sent · 1 image (outbox)'], 'after the items, in the order sent');
+    log.outbox([{ id: 'b', text: 'second', images: 0, at, state: 'queued' }, { id: 'c', text: 'third', images: 1, at, state: 'queued' }]);
+    assert.deepEqual(shown(), ['first @', 'ok @', `second (outbox: ${WAITING})`, `third|1 image (outbox: ${WAITING})`], 'after the items, in the order sent');
     assert.equal(el.querySelector('[data-outbox="queued"] [data-action]'), null, 'a queued one: nothing to do');
+    // its child ended holding it: not sent, its time and images back, its actions beside it, said once
+    log.outbox([{ id: 'b', text: 'second', images: 0, at, state: 'queued' }, { id: 'c', text: 'third', images: 1, at, state: 'undelivered' }]);
+    assert.deepEqual(shown(), ['first @', 'ok @', `second (outbox: ${WAITING})`, 'third @| · 1 image (outbox: Not sent)']);
+    assert.equal(said(), 'Not sent: third');
     for (const action of ['resend', 'dismiss']) await fire(() => el.querySelector<HTMLElement>(`[data-outbox="undelivered"] [data-action="${action}"]`)!.click());
     assert.deepEqual(acted, ['c true', 'c false']);
     // taken in: the transcript's item, by its id, takes the entry's place (never twice), whatever the outbox still says
     log.outbox([{ id: 'b', text: 'second', images: 0, at, state: 'taken' }, { id: 'c', text: 'third', images: 1, at, state: 'undelivered' }]);
-    assert.deepEqual(shown(), ['first', 'ok', 'second (outbox)', 'third · not sent · 1 image (outbox)'], 'taken: no mark until its item comes');
+    assert.deepEqual(shown(), ['first @', 'ok @', 'second @ (outbox)', 'third @| · 1 image (outbox: Not sent)'], 'taken: a message as any other until its item comes');
+    assert.equal(said(), 'Read by the Desk: second', 'said once it is read');
     log.append([user('second', 'b')]);
-    assert.deepEqual(shown(), ['first', 'ok', 'second', 'third · not sent · 1 image (outbox)']);
+    assert.deepEqual(shown(), ['first @', 'ok @', 'second @', 'third @| · 1 image (outbox: Not sent)']);
+    assert.equal(said(), 'Read by the Desk: second', 'not said again');
     // a reset whose capped tail no longer holds its item (a long turn since, then a reconnect): not drawn again
     log.reset([{ kind: 'assistant', text: 'later', sidechain: false, ts: at }]);
-    assert.deepEqual(shown(), ['later', 'third · not sent · 1 image (outbox)']);
+    assert.deepEqual(shown(), ['later @', 'third @| · 1 image (outbox: Not sent)']);
     // one whose line a Desk's chat hides (a local command's): its items, told, have it
     log.outbox([{ id: 'd', text: '/cost', images: 0, at, state: 'taken' }]);
-    assert.deepEqual(shown(), ['later', '/cost (outbox)']);
+    assert.deepEqual(shown(), ['later @', '/cost @ (outbox)']);
     log.taken([user('<command-name>/cost</command-name>', 'd')]);
-    assert.deepEqual(shown(), ['later']);
+    assert.deepEqual(shown(), ['later @']);
+    // waiting, then its item in the transcript before the State says taken: read
+    log.outbox([{ id: 'e', text: 'fifth', images: 0, at, state: 'queued' }]);
+    log.append([user('fifth', 'e')]);
+    assert.equal(said(), 'Read by the Desk: fifth');
     log.destroy();
     el.remove();
   });

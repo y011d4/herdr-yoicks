@@ -547,18 +547,20 @@ describe("pane view: a Desk's outbox", () => {
       s.orchestrators.find((o) => o.name === 'personal')!.headless.outbox = outbox.map((o) => ({ ...o, images: 0, at: 0 }));
       setAppState(s);
     };
-    const shown = (): string[] => [...chatLog().querySelectorAll<HTMLElement>('[data-outbox]')].map((e) => `${e.textContent} ${e.dataset.outbox}`);
+    const shown = (): string[] => [...chatLog().querySelectorAll<HTMLElement>('[data-outbox]')]
+      .map((e) => `${e.querySelector('.chat-user')!.textContent} ${e.dataset.outbox}: ${e.querySelector('[data-note]')?.textContent}`);
+    const WAITING = 'Waiting — the Desk reads it after its current step';
     sending([{ id: 'b', text: 'second', state: 'queued' }]);
     view = createPaneView(container, 'hl:personal', { showToggle() {}, modeChanged() {}, prompt() {}, jump() {} });
-    assert.deepEqual(shown(), ['second queued'], 'at once, before its transcript is read');
+    assert.deepEqual(shown(), [`second queued: ${WAITING}`], 'at once, before its transcript is read');
     await answer('/transcript', { ...transcript[0], items: [{ kind: 'assistant', text: 'Ready.', sidechain: false, ts: null }] });
-    assert.deepEqual(shown(), ['second queued'], 'after the chat read in');
+    assert.deepEqual(shown(), [`second queued: ${WAITING}`], 'after the chat read in');
     sending([{ id: 'b', text: 'second', state: 'queued' }, { id: 'c', text: 'third', state: 'queued' }]);
     view.onState();
-    assert.deepEqual(shown(), ['second queued', 'third queued']);
+    assert.deepEqual(shown(), [`second queued: ${WAITING}`, `third queued: ${WAITING}`]);
     sending([{ id: 'c', text: 'third', state: 'undelivered' }]);
     view.onState();
-    assert.deepEqual(shown(), ['thirdResendCopyDismiss undelivered']);
+    assert.deepEqual(shown(), ['third undelivered: Not sent']);
   });
 });
 
@@ -607,6 +609,7 @@ describe("pane view: a Desk's orchestrator at work", () => {
     said([tool], 20, true); // a reconnect mid-turn whose tail is all hidden tool calls
     assert.ok(!!bubble() && chatLog().querySelector('.chat-empty') === null, 'its bubble, not "No messages yet." over it');
     at('idle', false, false);
-    assert.equal(chatLog().textContent, 'No messages yet.');
+    assert.equal(chatLog().querySelector('.chat-empty')?.textContent, 'No messages yet.');
+    assert.equal(chatLog().querySelector('.chat-item, [data-typing]'), null, 'nothing else');
   });
 });

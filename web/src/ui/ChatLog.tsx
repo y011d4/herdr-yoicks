@@ -55,11 +55,24 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
   const note = (list: TimelineItem[]): number => { const n = had.size; for (const it of list) if (it.kind === 'user' && it.id) had.add(it.id); return had.size - n; };
   let drawn = 0; // each reset: a fresh tree
   let midnight: ReturnType<typeof setTimeout> | undefined;
+  // what became of a message drawn waiting (Outgoing), said once to a screen reader: read, or not sent
+  let waiting: HeadlessOutgoing[] = [];
+  let said = '';
+  const hear = (): void => {
+    const now = outbox.filter((o) => o.state === 'queued' && !had.has(o.id));
+    for (const w of waiting) {
+      if (!now.some((o) => o.id === w.id)) said = `${outbox.some((o) => o.id === w.id && o.state === 'undelivered') ? 'Not sent' : 'Read by the Desk'}: ${oneLine(w.text).slice(0, 80)}`;
+    }
+    waiting = now;
+  };
   // the app's provider already wrote Mantine's variables and global classes: this one only gives the theme
   const draw = (): void => {
+    hear(); // a Desk's alone has an outbox
     flushSync(() => root.render(
       <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}>
         <ReplyTo value={reply ?? null}><AddTodo value={todo ?? null}>
+          {/* first, so the log's last child stays its last item (or Typing); always there, so a change is heard */}
+          {desk && <div className="sr-only" role="status">{said}</div>}
           <Items key={drawn} items={items} outbox={outbox} had={had} desk={desk} undelivered={undelivered} busy={typing !== null} />
           {desk && <Typing label={typing} />}
         </AddTodo></ReplyTo>
@@ -100,30 +113,50 @@ function Items({ items, outbox, had, desk, undelivered, busy }:
 const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
 
 /** A message of a Desk's outbox: sent, and not in its transcript yet. The user's bubble as the transcript's item will draw
- *  it, after the items (it is the latest), its time followed by what became of it, as quietly as an interrupt's mark:
- *  "queued" while Claude Code holds it behind the turn running, "not sent" where its child ended before taking it in, with
- *  Resend, Copy and Dismiss under it. Its images by their count (their data stays in the bridge). */
+ *  it, after the items (it is the latest), its images by their count after its time (their data stays in the bridge).
+ *  Under it, in words, what became of it: while Claude Code holds it behind the turn running, a clock and what it waits for,
+ *  its bubble a darker blue and no time yet (it comes with the transcript's item); where its child ended before taking it
+ *  in, "Not sent" in the blocked color, with Resend, Copy and Dismiss beside it. Taken in: neither, a bubble as any other.
+ *  A screen reader hears the change once, from createChatLog's live region. */
 function Outgoing({ entry, today, act }: { entry: HeadlessOutgoing; today: number; act?: (id: string, resend: boolean) => void }) {
+  const waiting = entry.state === 'queued';
   const lost = entry.state === 'undelivered';
   const images = entry.images ? plural(entry.images, 'image') : '';
-  const note = [entry.state === 'queued' ? 'queued' : lost ? 'not sent' : '', entry.text.trim() ? images : ''].filter(Boolean).join(' · ');
-  const item: TimelineItem = { kind: 'user', text: entry.text.trim() || images, id: entry.id, sidechain: false, ts: entry.at };
+  const item: TimelineItem = { kind: 'user', text: entry.text.trim() || images, id: entry.id, sidechain: false, ts: waiting ? null : entry.at };
   const copy = (): void => {
     copyText(entry.text).then(() => showToast('Copied', ''), () => showToast('Not copied', 'This browser did not allow it.'));
   };
   return (
     <div className="chat-outbox contents" data-outbox={entry.state} data-id={entry.id}>
-      <ChatItem item={item} desk today={today} note={note || undefined} />
-      {lost && act && (
+      <ChatItem item={item} desk today={today} note={entry.text.trim() && images ? images : undefined} waiting={waiting} />
+      {waiting && (
+        <Group className="max-w-[88%] self-end text-right" gap={4} wrap="nowrap" mt={-6} fz={11} c="dimmed" data-note="">
+          {CLOCK_ICON}<span>Waiting — the Desk reads it after its current step</span>
+        </Group>
+      )}
+      {lost && (
         <Group className="chat-outbox-actions self-end" gap={4} justify="flex-end" mt={-4}>
-          <Button variant="subtle" size="compact-sm" fz={12} data-action="resend" onClick={() => act(entry.id, true)}>Resend</Button>
-          <Button variant="subtle" size="compact-sm" fz={12} color="gray" data-action="copy" onClick={copy}>Copy</Button>
-          <Button variant="subtle" size="compact-sm" fz={12} color="gray" data-action="dismiss" onClick={() => act(entry.id, false)}>Dismiss</Button>
+          <Text span fz={12} fw={600} c="blocked" mr={4} data-note="">Not sent</Text>
+          {act && <>
+            <Button variant="subtle" size="compact-sm" fz={12} data-action="resend" onClick={() => act(entry.id, true)}>Resend</Button>
+            <Button variant="subtle" size="compact-sm" fz={12} color="gray" data-action="copy" onClick={copy}>Copy</Button>
+            <Button variant="subtle" size="compact-sm" fz={12} color="gray" data-action="dismiss" onClick={() => act(entry.id, false)}>Dismiss</Button>
+          </>}
         </Group>
       )}
     </div>
   );
 }
+
+// a waiting message's clock, drawn as Todos.tsx's SNOOZE_ICON, at its line's size
+const CLOCK_ICON = (
+  <svg className="shrink-0" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+    <circle cx="12" cy="12" r="9" /><path d="M12 7v5l3 2" />
+  </svg>
+);
+
+// a waiting message's bubble: the accent darkened toward the chat's background, its white words clearer than on the accent
+const WAITING_BG = 'color-mix(in srgb, var(--color-accent) 50%, var(--color-bg))';
 
 /** A Desk's orchestrator at work (pane-view.ts: while its State says working), where its reply will come: a left bubble
  *  as its replies are, after the outbox (a message queued waits behind this turn), with three dots and what it is doing
@@ -246,8 +279,10 @@ const ToolName = ({ children }: { children: string }) => <Text span className="c
 
 /** One item: a user turn (its notices, its bubble, its images; Claude Code's own where a turn was interrupted: a dim
  *  "interrupted", unless the message over it says so; `cut`: what an interrupt did to this item), the assistant's words (on a Desk, a
- *  bubble too), a thinking block, a tool call (a question, a to-do list) or its result. */
-export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut, note }: { item: TimelineItem; desk?: boolean; today: number; cut?: Cut; note?: string }) {
+ *  bubble too), a thinking block, a tool call (a question, a to-do list) or its result. `waiting`: an outbox entry Claude Code
+ *  holds yet (Outgoing), its bubble darker. */
+export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut, note, waiting = false }:
+  { item: TimelineItem; desk?: boolean; today: number; cut?: Cut; note?: string; waiting?: boolean }) {
   const sub = item.sidechain ? SIDECHAIN : ''; // after a space: Tailwind never finds a class written right before ${…}
   const tag = item.sidechain ? <SubTag /> : null;
   const time = desk && item.ts !== null ? chatTime(item.ts, today) : undefined;
@@ -286,7 +321,7 @@ export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut,
           <Repliable className={`chat-item chat-user max-w-[88%] self-end ${sub} ${own || ownMark ? `${TIME_UNDER} after:text-right` : ''}`} of="me" text={words}
             time={own} cut={ownMark ? cut : undefined} mark={ownMark}>
             {tag}
-            <Paper className={`chat-bubble rounded-[14px_14px_4px_14px] ${sent ? CUT : ''}`} bg="accent" c="white" px={12} py={8}>
+            <Paper className={`chat-bubble rounded-[14px_14px_4px_14px] ${sent ? CUT : ''}`} bg={waiting ? WAITING_BG : 'accent'} c="white" px={12} py={8}>
               {q && <QuoteRef q={q} />}
               {r && <Text fz={11} opacity={0.8} mb={2} className="chat-repo wrap-anywhere" data-repo={r.path}>{`In ${r.path}`}</Text>}
               {words ? <Markdown text={words} /> : null}
