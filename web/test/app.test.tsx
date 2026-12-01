@@ -787,7 +787,8 @@ describe('App', () => {
       await click($('#desk-panel .agent-row[data-pane-id="p1"]')); // and closed again
       return got;
     };
-    assert.ok(!(await actions()).includes('ask'), "a row's menu in the column has no Ask: the Desk's composer is under the drawer");
+    const under = await actions();
+    assert.ok(under.includes('show') && !under.includes('ask'), "a row's menu in the column opens, without Ask: the Desk's composer is under the drawer");
     await go('#/desk/personal');
     assert.ok((await actions()).includes('ask'), 'the drawer closed: Ask again');
     await setWide(false);
