@@ -2,7 +2,8 @@
  * ui/sheet.ts — a sheet over a screen that is no route: on a history entry of its own at the same URL (no
  * hashchange), so the phone's Back closes it; a close by any other means takes that entry back off, and leaving
  * for another screen closes it. A Desk's Rules (ui/Rules.tsx) and its schedules (ui/Schedules.tsx) are such
- * sheets, one registry each, opened from Settings' Desks (over it) or the Desk's warning line.
+ * sheets, one registry each, opened from Settings' Desks (over it) or the Desk's warning line; and a phone's drawer of
+ * Desks (ui/DeskDrawer.tsx), which a Desk picked in it takes along to that Desk (`move`).
  */
 import { useEffect } from 'react';
 import { back } from '../nav.ts';
@@ -32,8 +33,9 @@ export function useSheetEscape(close: (() => void) | null): void {
   }, [close]);
 }
 
-/** The sheet on show: what it is of (a Desk's name), its history entry's mark, and what had the focus (it gets it back). */
-export interface OpenSheet { name: string; mark: number; opener: HTMLElement | null }
+/** The sheet on show: what it is of (a Desk's name), its history entry's mark, what had the focus (it gets it back), and
+ *  the URL it was opened at (`at`: moved on from it, its entry is no longer one of its own). */
+export interface OpenSheet { name: string; mark: number; opener: HTMLElement | null; at: string }
 
 // The last few sheets' names by their history entries, so Back or Forward onto one shows it again (after a
 // reload the map is empty and such an entry shows its screen alone).
@@ -46,15 +48,17 @@ export function historySheet(key: string) {
   const marks = new Map<number, string>();
   const set = (next: OpenSheet | null): void => { current = next; for (const fn of listeners) fn(); };
   const onTop = (): unknown => history.state?.[key];
+  let moving = false; // move's own navigation: its popstate is no leaving
 
   // Off its entry (the phone's Back, another screen's link), the sheet goes; onto one (Forward after a close, Back to
   // one another screen was opened over), it shows again. A hash change comes after its popstate: it leaves the sheet
   // that popstate just showed.
   addEventListener('popstate', () => {
+    if (moving) return;
     const mark = onTop();
     if (current && mark !== current.mark) set(null);
     const name = typeof mark === 'number' ? marks.get(mark) : undefined;
-    if (!current && name !== undefined) set({ name, mark: mark as number, opener: null });
+    if (!current && name !== undefined) set({ name, mark: mark as number, opener: null, at: location.href });
   });
   addEventListener('hashchange', () => { if (current && onTop() !== current.mark) set(null); });
 
@@ -68,15 +72,36 @@ export function historySheet(key: string) {
       marks.set(mark, name);
       if (marks.size > MARKS_KEPT) marks.delete(marks.keys().next().value!);
       history.pushState({ [key]: mark }, '');
-      set({ name, mark, opener: focused() });
+      set({ name, mark, opener: focused(), at: location.href });
     },
-    /** Closes the sheet, takes its history entry back off when it is still the one on top, and gives the focus back
-     *  (Mantine's own focus return needs `opened` to turn false; these Modals unmount). */
-    close(): void {
+    /** Takes the sheet on show along to route `hash`, still on show: its entry becomes that route's (the route before it
+     *  stays under it, as a link's would), so Back closes it onto that one. The URL changes at once (a fragment), so the
+     *  mark is back on the entry before the hashchange looks for it; the popstate a fragment's navigation fires at once
+     *  (the HTML spec's, Chrome's), with no state yet, is let by. */
+    move(hash: string): void {
+      const open = current;
+      if (!open || location.hash === hash) return;
+      moving = true;
+      try {
+        location.replace(hash);
+      } finally {
+        moving = false;
+      }
+      history.replaceState({ [key]: open.mark }, '');
+    },
+    /** Closes the sheet, takes its history entry back off when it is still the one on top (moved on, `move`: only the
+     *  mark, the entry being the route's now), and gives the focus back, unless `focus` is false (what closed it took
+     *  the focus: an Ask, into the composer). Mantine's own focus return needs `opened` to turn false; these Modals
+     *  unmount. */
+    close(focus = true): void {
       const open = current;
       if (!open) return;
       set(null);
-      if (onTop() === open.mark) back();
+      if (onTop() === open.mark) {
+        if (location.href === open.at) back();
+        else history.replaceState(null, '');
+      }
+      if (!focus) return;
       // a sheet shown again from its history entry has no opener: ⚙, where such sheets are reached from
       (open.opener?.isConnected ? open.opener : document.getElementById('btn-settings'))?.focus({ preventScroll: true });
     },

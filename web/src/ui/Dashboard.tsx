@@ -1,6 +1,6 @@
 /**
- * ui/Dashboard.tsx — an agent as the app lists it, wherever it does (a Desk's agents popover, its column in the PC sidebar, that column's
- * Other): AgentRow and its menu, the pieces of its lines (cardTitle, cardLocation, CardWhere, the chips), what a row that is
+ * ui/Dashboard.tsx — an agent as the app lists it, wherever it does (a Desk's column: in the PC sidebar or a phone's
+ * drawer of Desks, and its Other): AgentRow and its menu, the pieces of its lines (cardTitle, cardLocation, CardWhere, the chips), what a row that is
  * one target for its menu shares with a to-do item's (useRowMenu, ROW_TARGET, ROW_CLASS, ROW_ITEM, MoreMark),
  * the agents a Desk lists (agentCards) and the State such a list draws while a finger is down (useHeldState); and the
  * topbar's ⚙ and icon button. (The agents list it was named for is gone: each Desk lists its own.)
@@ -78,7 +78,7 @@ export function relativeTime(ms: number): string {
 }
 
 /**
- * The State a list of agents draws (a PC's Desk column, the agents popover) and the touch handlers for its scroll
+ * The State a list of agents draws (a Desk's column, the rail of Desks) and the touch handlers for its scroll
  * container. While a finger is down the list doesn't change at all (a rewrite mid-drag can cancel the
  * scroll); the latest State shows on the macrotask after the last finger lifts, so a still tap's
  * click lands first, on the card it pressed.
@@ -99,8 +99,8 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
   return [state, { onTouchStart: () => { touching.current = true; }, onTouchEnd: lift, onTouchCancel: lift }];
 }
 
-/** An agent in a Desk's agents popover (ui/Pane.tsx's AgentsButton), a PC's Desk column (ui/DeskPanel.tsx) and its
- *  Other: the name, then at the line's right end how long ago its status changed and the status;
+/** An agent in a Desk's column (ui/DeskPanel.tsx: the PC's sidebar, a phone's drawer of Desks) and its Other:
+ *  the name, then at the line's right end how long ago its status changed and the status;
  *  under it its purpose (two lines at most, all of it on hover), then one dim line: the location and branch (cut short
  *  first), the kind (its model, when known), as a card's; at its end ⋮ (MoreMark). The row is one
  *  target, as a to-do item is: a click, a tap or Enter/Space anywhere on it opens its menu: on a PC Open in herdr (herdr's
@@ -150,7 +150,7 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
 }
 
 /** A row that is one target for its menu: an agent row, a to-do item (Todos.tsx). Its Menu (`useRowMenu`'s props) opens under
- *  it, at its end, and stays in the row's DOM (not a portal; fixed, so no scroll box clips it), so a popover the row sits in
+ *  it, at its end, and stays in the row's DOM (not a portal; fixed, so no scroll box clips it), so a drawer or popover the row sits in
  *  doesn't take a tap in the menu for one outside, and stays open over what the menu does. Closing, it puts the focus back on
  *  the row (Mantine's), but not after `leave()`: an item that takes the focus elsewhere (Ask the orchestrator: into the
  *  composer) calls it first, or Mantine would move it back to the row 10 ms on, and a phone's keyboard would close. */
@@ -193,10 +193,12 @@ const Tag = ({ title, children }: { title?: string; children: string }) => (
   <Badge size="sm" radius="xl" bg="dark.6" c="dimmed" fw={600} tt="none" className="shrink-0" title={title}>{children}</Badge>
 );
 
-/** ⚙, Settings: at a topbar's right on a phone; on a PC at the rail's bottom (`sidebar`), none in the topbar. The rail's
- *  is in reach under an agent's drawer: Settings then takes the drawer's place (nav.ts's go), as any overlay over one. */
-export function SettingsButton({ sidebar = false }: { sidebar?: boolean }) {
-  return useWide() === sidebar ? <TopbarIcon id="btn-settings" label="Settings" onClick={() => openSettings()}>&#9881;</TopbarIcon> : null;
+/** ⚙, Settings: at the rail's bottom (`rail`: the PC's sidebar, a phone's drawer of Desks); a topbar's on a phone where
+ *  there is no rail (the screen with no Desk), none in a PC's. The PC rail's is in reach under an agent's drawer: Settings
+ *  then takes the drawer's place (nav.ts's go), as any overlay over one. */
+export function SettingsButton({ rail = false }: { rail?: boolean }) {
+  const wide = useWide();
+  return rail || !wide ? <TopbarIcon id="btn-settings" label="Settings" onClick={() => openSettings()}>&#9881;</TopbarIcon> : null;
 }
 
 /** A topbar's (or a drawer's) icon button: 44px, dim, the text's color under the

@@ -30,6 +30,7 @@ import type { AppState, HeadlessCompaction, HeadlessOutgoing, OrchestratorView, 
 import { AgentDrawer } from './ui/AgentDrawer.tsx';
 import { createChatLog } from './ui/ChatLog.tsx';
 import { AgentRow, agentCards } from './ui/Dashboard.tsx';
+import { DeskDrawer, openDeskDrawer } from './ui/DeskDrawer.tsx';
 import { DeskPanel } from './ui/DeskPanel.tsx';
 import { DeskStatus, deskTopbar, InputBar, NoDesks, setSuggestions, StoppedDesk, stoppedDeskTopbar } from './ui/Pane.tsx';
 import { HeadlessQuestions, PromptPanel } from './ui/PromptPanel.tsx';
@@ -315,22 +316,22 @@ const shots: Shot[] = [
   { name: 'composer-locked', draw: () => <InputBar paneId="hl:work" desk name="work" locked /> },
   { name: 'composer-pane', draw: () => <InputBar paneId="p3" desk={false} name="" locked={false} /> },
 
-  // a Desk's status bar: a running one's (Needs you, its agents' counts, its usage, model and ⋮), one with warnings (a
-  // PC's has those alone: its column in the sidebar has the rest), a stopped one's
+  // a Desk's status bar: a running one's (on a phone its usage, model and ⋮), one with warnings (a PC's has those alone:
+  // its topbar has the rest); a stopped one never run has none
   { name: 'home-status', draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} /> },
   { name: 'home-status-headless', sizes: ['phone', 'pc'], draw: () => <DeskStatus name="work" state={store.appState} actions={deskActions} /> },
-  { name: 'home-status-stopped', draw: () => <DeskStatus name="side" state={store.appState} /> },
-  // a Desk's topbar: on a phone the switcher between the Desks (and +), on a PC its header (name, status, usage, model, ⋮)
-  // as wide as the screen beside the rail
-  { name: 'home-switcher', draw: () => bar(deskTopbar('hl:personal', 'personal', deskActions)) },
-  { name: 'home-switcher-stopped', draw: () => bar(stoppedDeskTopbar('side')) }, // scrolled to it, the start faded
+  // a Desk's topbar: on a phone its square (what waits at the other Desks), its name and state, and Needs you, the two
+  // ways to its drawer of Desks (narrow: the name cut short first); on a PC its header (status, usage, model, ⋮) as wide
+  // as the screen beside the rail
+  { name: 'home-topbar', sizes: ['phone', 'narrow-phone'], draw: () => bar(deskTopbar('hl:personal', 'personal', deskActions)) },
+  { name: 'home-topbar-stopped', draw: () => bar(stoppedDeskTopbar('side')) },
   { name: 'home-header', sizes: ['pc'], pc: 1032, draw: () => bar(deskTopbar('hl:work', 'work', deskActions)) },
+  // a phone's drawer of Desks: the rail (personal on show), then personal's column, as a PC's sidebar
+  { name: 'desk-drawer', sizes: ['phone', 'narrow-phone'], before: () => openDeskDrawer('personal'),
+    draw: () => <DeskDrawer desk="personal" dot={<div className="conn-dot connected" />} />,
+    act: () => shown('[data-desk-drawer] #desk-panel .agent-row'), clip: () => $('.desk-drawer-content') },
 
-  // what a Desk's bar opens: Needs you, its agents, its usage, its ⋮
-  { name: 'needs-popover', draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} />,
-    act: () => tap('[data-action=needs]', '[data-needs-list] .desk-todo') },
-  { name: 'agents-popover', draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} />,
-    act: () => tap('[data-action=agents]', '[data-agents-list] .agent-row') },
+  // what a Desk's bar opens: its usage, its ⋮
   { name: 'usage-popover', draw: () => <DeskStatus name="work" state={store.appState} actions={deskActions} />,
     act: () => tap('[data-action=usage]', '[data-usage-resets] [data-limit]') },
   { name: 'home-menu', draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} />,

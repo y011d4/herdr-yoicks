@@ -75,7 +75,7 @@ export function deskSummary(cards: DashboardCard[], seen: SeenDone = {}): DeskSu
 
 const URGENCY: Partial<Record<AgentStatus, number>> = { blocked: 0, working: 1, done: 2 };
 
-/** A Desk's agents popover order (ui/Pane.tsx's AgentsButton): blocked, working, done, then idle and unknown, each
+/** A Desk's agents' order (ui/DeskPanel.tsx): blocked, working, done, then idle and unknown, each
  *  status in `cards`' own order (most recent status change first). */
 export function byUrgency(cards: DashboardCard[], seen: SeenDone = {}): DashboardCard[] {
   const rank = (c: DashboardCard): number => URGENCY[shownStatus(c.pane, seen)] ?? 3;

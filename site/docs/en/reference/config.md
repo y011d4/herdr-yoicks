@@ -222,7 +222,7 @@ then `…start`. The app's restart is refused where it couldn't follow it or the
 `config.json` that isn't a JSON object, and a changed `host` or `port` (the phone's way in goes through the
 old one): restart those at the PC.
 
-**In the app:** what `config.json` says shows in **Settings** (**⚙** at the top right, on a PC at the bottom of the left rail), in two parts. **General** has what belongs to the bridge as a
+**In the app:** what `config.json` says shows in **Settings** (**⚙** at the bottom of the rail of Desks: a PC's at the left, a phone's in the drawer its Desk's square opens), in two parts. **General** has what belongs to the bridge as a
 whole: the periodic check, the public URL, what the bridge listens on and the launch profiles. **Desks**
 has each Desk's own entry, on the Desk that is on screen when Settings opens (another is picked with the chips at a phone's top, or the list at the left on a PC): its **Rules**, its **Schedules**
 and, under **Label, account and environment**, its entry itself (a stopped Desk has all of them too).

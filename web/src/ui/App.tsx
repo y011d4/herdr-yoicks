@@ -1,6 +1,6 @@
 /**
- * ui/App.tsx — the app shell, drawn into #app: on a wide screen the PC sidebar, the rail of Desks (ui/Sidebar.tsx),
- * the topbar (the screen on show fills its three slots), the connection dot and the reconnect
+ * ui/App.tsx — the app shell, drawn into #app: on a wide screen the PC sidebar, the rail of Desks (ui/Sidebar.tsx;
+ * a phone has them in a drawer, ui/DeskDrawer.tsx), the topbar (the screen on show fills its three slots), the connection dot and the reconnect
  * banner, #screen, the toasts, the agent drawer and the modals (portalled into #modal-root). Hash routing:
  *   #/desk/:name    — an orchestrator's Desk; #/desk opens the last one used
  *   #/pane/:id      — a pane, in a drawer (ui/AgentDrawer.tsx; its body: ui/Pane.tsx, pane-view.ts)
@@ -27,6 +27,7 @@ import type { AppState, ClearResponse, WsMessage } from '../types.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { onWsMessage, wsConnect, wsSendWatch } from '../ws.ts';
 import { AgentDrawer, type Sheet } from './AgentDrawer.tsx';
+import { DeskDrawer } from './DeskDrawer.tsx';
 import { Modals, confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
 import { closePaneView, deskTopbar, NoDesks, noDesksTopbar, Pane, paneViewOnState, resumePaneView, StoppedDesk, stoppedDeskTopbar, suspendPaneView, type AgentActions } from './Pane.tsx';
 import { onRulesReload, RulesSheet } from './Rules.tsx';
@@ -105,7 +106,8 @@ export function App() {
   // the sidebar's Desk: the one on show, or under an overlay (a drawer, Settings: `shown` stays the Desk's)
   const desk = hash ? deskName(hash) : null;
   // the connection: in the topbar, or at the rail's bottom while there is one (the topbar is the screen's own then)
-  const dot = <div id="conn-dot" className={link ? 'conn-dot connected' : 'conn-dot'} title={link === null ? 'Disconnected' : link ? 'Connected' : 'Reconnecting…'}></div>;
+  const dotProps = { className: link ? 'conn-dot connected' : 'conn-dot', title: link === null ? 'Disconnected' : link ? 'Connected' : 'Reconnecting…' };
+  const dot = <div id="conn-dot" {...dotProps}></div>;
   return (
     <>
       {/* a PC's: never over the token screen. Its slot stays when it isn't drawn, so the elements
@@ -124,7 +126,8 @@ export function App() {
       </div>
       <main id="screen" inert={under}>{slot(node)}</main>
       <div id="toast-container" aria-live="assertive" aria-atomic="false"><Toasts /></div>
-      {createPortal(<><AgentDrawer sheet={kind === 'token' ? null : drawer} actions={agentActions} />
+      {/* a phone's drawer of Desks: its rail has the connection's dot too (the topbar's keeps the id) */}
+      {createPortal(<>{!side && kind !== 'token' && <DeskDrawer desk={desk} dot={<div {...dotProps}></div>} />}<AgentDrawer sheet={kind === 'token' ? null : drawer} actions={agentActions} />
         <SettingsSheet open={settings}><Settings onSignedOut={() => renderTokenScreen()} /></SettingsSheet>{kind !== 'token' && <><RulesSheet /><SchedulesSheet /></>}<Modals /></>, document.getElementById('modal-root')!)}
     </>
   );

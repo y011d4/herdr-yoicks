@@ -6,12 +6,13 @@
  * it); then its other agents, working, done and idle (byUrgency); last Other, the agents no Desk's account lists, blocked
  * first (no Desk has them, whichever is on show). A click on an agent's row opens its menu (Dashboard.tsx's AgentRow):
  * Open in herdr, Show here, Ask a running Desk's orchestrator about it (into the composer beside it; none while an agent's
- * drawer covers that composer: the sidebar stays usable beside the drawer), Stop. A phone has
- * the same in its Desk's status bar's popovers (Needs you, the counts).
+ * drawer covers that composer: the sidebar stays usable beside the drawer), Stop. A phone has the same in its drawer of
+ * Desks (ui/DeskDrawer.tsx, `close`): as wide as the drawer, with ✕ beside its name, and an Ask closes the drawer first,
+ * the composer then in sight.
  * It holds still while a finger is down (useHeldState), and keeps its scrollTop when a push reorders the rows (no
  * scroll anchoring).
  */
-import { Text } from '@mantine/core';
+import { CloseButton, Text } from '@mantine/core';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { byUrgency, deskGroups, deskSummary, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
@@ -34,7 +35,7 @@ const heading = (text: string, end?: ReactNode) => (
   </div>
 );
 
-export function DeskPanel({ name }: { name: string | null }) {
+export function DeskPanel({ name, close }: { name: string | null; close?: (focus?: boolean) => void }) {
   const [state, hold] = useHeldState();
   const now = useMinute();
   const o = state?.orchestrators.find((x) => x.name === name);
@@ -46,23 +47,24 @@ export function DeskPanel({ name }: { name: string | null }) {
   // an agent's drawer over the Desk: its composer is out of reach (the sidebar is not)
   const covered = useSyncExternalStore(subscribeHash, () => location.hash.startsWith('#/pane/'));
   // a running Desk's composer, beside it, takes an item's quote
-  const ask = o?.paneId && !covered ? (it: TodoItem): void => setQuote(draftKey('', o.name), todoQuote(it)) : undefined;
+  const ask = o?.paneId && !covered ? (it: TodoItem): void => { close?.(false); setQuote(draftKey('', o.name), todoQuote(it)); } : undefined;
   // its account's agents only (`agents` known): the orchestrator's tools refuse any other
-  const askAgent = o?.paneId && o.agents && !covered ? (c: DashboardCard): void => askAbout(o.name, c) : undefined;
+  const askAgent = o?.paneId && o.agents && !covered ? (c: DashboardCard): void => { close?.(false); askAbout(o.name, c); } : undefined;
   const askOff = !!o?.headless?.pending; // the composer is the question's then
   return (
     <aside id="desk-panel" aria-label={o ? `${orchestratorLabel(o)}: what needs you, and its agents` : 'Agents'} {...hold}
-      className="w-[300px] shrink-0 overflow-y-auto overscroll-contain [overflow-anchor:none] border-r border-(--color-border) bg-(--color-surface) px-2 pb-4">
+      className={`${close ? 'min-w-0 flex-1' : 'w-[300px] shrink-0 border-r border-(--color-border)'} overflow-y-auto overscroll-contain [overflow-anchor:none] bg-(--color-surface) px-2 pb-4`}>
       {/* the topbar's height, kept in view over the list */}
       <div className="sticky top-0 z-1 -mx-2 flex h-[52px] items-center border-b border-(--color-border) bg-(--color-surface) px-4">
         {o && <Text id="desk-panel-name" fw={700} fz={17} truncate>{orchestratorLabel(o)}</Text>}
+        {close && <CloseButton id="btn-desk-drawer-close" aria-label="Close" size="xl" iconSize={18} className="-mr-2 ml-auto shrink-0 text-(--color-text-dim) hover:text-(--color-text)" onClick={() => close()} />}
       </div>
       {o && (
         <>
           <section data-panel="needs">
             {heading(n ? `Needs you · ${n}` : 'Needs you')}
             <div className="px-3">
-              {n || o.todos?.length ? <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} rows /> : <Text fz={13} c="dimmed">Nothing waits on you.</Text>}
+              {n || o.todos?.length ? <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} /> : <Text fz={13} c="dimmed">Nothing waits on you.</Text>}
             </div>
           </section>
           <section data-panel="agents">

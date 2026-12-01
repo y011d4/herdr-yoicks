@@ -190,17 +190,20 @@ there is still one Desk, named `default`, on the default Claude account: a first
 with a line on what a Desk is and **Start**.
 
 - **Its screen:** its chat with only the dialogue (tool calls hidden; while it works, a bubble at its end says what it
-  is doing, with ■), and a status
-  bar of its Claude account's agents (those that need you, and counts of the rest). Orchestrators aren't listed among
-  the agents. A tap on the counts lists those agents, blocked first, then working, done and idle (a tap on one opens
-  its menu).
-- **On a phone** the top bar is a switcher between the Desks (`label`s, with their status and what waits on you there,
-  then **+** for one more; it scrolls sideways when they don't fit), over the Desk's status bar.
-- **On a PC** a narrow rail at the far left lists the Desks instead: each a square with its name's first letter (its
+  is doing, with ■), beside the Desks and the Desk's column: what needs you there and its Claude account's agents
+  (orchestrators aren't listed among them).
+- **On a PC** a narrow rail at the far left lists the Desks: each a square with its name's first letter (its
   name under it), what waits on you there as a count on its corner and its status as a dot; a click opens the Desk,
   and **+** after the last adds one. At the rail's bottom are the connection's dot and **⚙**. Beside the rail, the
   Desk's column: its name, then what needs you there (its question, its blocked agents, its to-do list), then its
   other agents (with their counts: working, done, idle), and last **Other**, the agents no Desk's account has, blocked
-  first (a click on one opens its menu, **Open in herdr** first); a phone has their notifications. A Desk's top bar is
-  its own: its status, then what a phone has at its status bar's right (its usage and model, and, while it runs,
-  **⋮**); its status bar keeps only its warnings.
+  first (a click on one opens its menu, **Open in herdr** first). A Desk's top bar is its own: its status, then its
+  usage and model, and, while it runs, **⋮**; its status bar keeps only its warnings.
+- **On a phone** the top bar has the Desk's square at its left (on its corner, what waits on you at the other Desks),
+  then its name and status, and at its right **Needs you · n**, what waits on you at this Desk (**To-do · n**, dim,
+  while only items due later wait). Either opens a drawer from the left with a PC's two columns: the rail of Desks
+  (**+** and **⚙** on it too) and the Desk's column; Other's agents a phone has as their notifications. A Desk picked
+  on the rail shows under the drawer, which stays open on that Desk's column. A tap on an agent or a to-do item opens
+  its menu there; **Open** shows the agent (closing it goes back to the drawer), **Ask the orchestrator** closes the
+  drawer and quotes it in the composer. ✕, a tap on the dimmed chat, Escape and Back close the drawer. Under the top
+  bar, the Desk's status bar has its usage and model and, while it runs, **⋮**, then its warnings.

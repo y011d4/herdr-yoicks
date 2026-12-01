@@ -10,6 +10,7 @@ import { orchestratorOfPane } from '../src/routes.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import { AgentDrawer, type Sheet } from '../src/ui/AgentDrawer.tsx';
 import { settingsDesk } from '../src/nav.ts';
+import { closeDeskDrawer, DeskDrawer } from '../src/ui/DeskDrawer.tsx';
 import { DeskPanel } from '../src/ui/DeskPanel.tsx';
 import { deskTopbar, Pane, paneViewOnState } from '../src/ui/Pane.tsx';
 import { read, state as recorded, transcript } from './contract.gen.ts';
@@ -40,22 +41,19 @@ let unmount: () => Promise<void>;
 let container: HTMLElement;
 
 const noActions = () => ({ rename: () => {}, clear: () => {}, stop: () => {} });
-/** A pane as mounted, in its drawer over `back`; a Desk with its topbar's slots, then the screen. */
+/** A pane as mounted, in its drawer over `back`; a Desk with its topbar's slots, then the screen, and (a phone's) its drawer of Desks. */
 async function show(paneId: string, desk = false, back = '#/desk/work', name = desk ? orchestratorOfPane(store.appState, paneId)?.name : undefined): Promise<void> {
   store.view.activePaneId = paneId;
   store.view.deskMode = desk;
   store.view.paneBackRoute = back;
   store.view.paneOverBase = false;
   const t = deskTopbar(paneId, name ?? '');
-  ({ container, unmount } = await render(desk ? <><div id="tb">{t.title}{t.right}</div><Pane paneId={paneId} desk name={name} /></>
+  ({ container, unmount } = await render(desk ? <><div id="tb">{t.left}{t.title}{t.right}</div><Pane paneId={paneId} desk name={name} /><DeskDrawer desk={name ?? null} dot={null} /></>
     : <AgentDrawer sheet={{ paneId, key: 1, open: true, opener: null, openedPane: paneId }} actions={noActions} />));
 }
 const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => container.querySelector<T>(sel)!;
 const ta = () => $<HTMLTextAreaElement>('#pane-input');
 // a pane's view toggle (Chat | Term): the mode on show, and a tap on a segment
-// a switcher button: on show (aria-current) or not, stopped (dimmed) or not, its dot, its label
-const switcher = (b: HTMLElement, id: string): string =>
-  `${b.getAttribute('aria-current') === 'page' ? 'on' : ''}${b.hasAttribute('data-stopped') ? 'stopped' : ''}|${id}|${b.querySelector<HTMLElement>('.status-dot')!.dataset.status}|${b.textContent}`;
 const shownMode = (): string => $<HTMLInputElement>('#btn-view-toggle input:checked').value;
 const pick = (mode: 'chat' | 'terminal'): Promise<void> => fire(() => $(`#btn-view-toggle [data-mode="${mode}"]`).click());
 const type = (text: string) => fire(() => { ta().value = text; ta().dispatchEvent(new Event('input', { bubbles: true })); });
@@ -465,80 +463,41 @@ describe('Desk', () => {
     await show('hl:personal', true);
     await hashSettled(); // its hashchange, which would close a popover opened before it
   };
+  afterEach(() => closeDeskDrawer()); // its registry outlives a test
   // happy-dom fires hashchange on a timer
   const hashSettled = (): Promise<void> => act(() => new Promise<void>((r) => { setTimeout(r, 0); }));
 
-  it('shows the counts of its account and opens its agents from them', async () => {
+  it("a phone's topbar: the Desk's square, its name and state, then Needs you; no ⚙ (its drawer's rail has it), no switcher, no counts", async () => {
     await desk(fresh());
-    assert.equal($('#tb').textContent, 'Personalwork+⚙', "a Desk's topbar: the switcher (two Desks, then + for one more), then Settings; no ⋮");
+    assert.equal($('#tb #btn-desks').textContent, 'P', 'its square: its first letter, no count (nothing waits at work)');
+    assert.equal($('#btn-desks').getAttribute('aria-label'), 'Desks');
+    assert.equal($('#tb #desk-title').textContent, 'Personal');
+    assert.equal($('#tb .desk-state').textContent, 'ready');
+    assert.equal(container.querySelector('[data-action="needs"]'), null, 'nothing waits on the user: no Needs you');
+    assert.ok(!container.querySelector('#btn-settings') && !container.querySelector('.desk-switch') && !container.querySelector('.desk-counts'));
     assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#btn-desk-menu') === null,
       'no terminal to toggle to; no ⋮ (no actions: its settings are in Settings)');
-    assert.equal($('.desk-counts').textContent, '1 working1 done1 idle▾');
-    assert.equal($('.desk-counts').getAttribute('aria-label'), 'Agents: 1 working, 1 done, 1 idle'); // p1, p3, p4
-    // two configured, one running: the switcher lists both, the stopped one dimmed
-    const sw = [...container.querySelectorAll<HTMLElement>('.desk-switch-btn')];
-    assert.deepEqual(sw.map((b) => switcher(b, b.dataset.orch!)), ['on|personal|idle|Personal', 'stopped|work|stopped|work']); // work's account runs none
-    assert.equal(container.querySelector('[data-action="needs"]'), null, 'nothing waits on the user: no Needs you');
-    // after the last Desk, +: Settings on the form for one more
-    const add = $('.desk-switch').lastElementChild as HTMLElement;
-    assert.ok(add.id === 'btn-desk-add' && add.getAttribute('aria-label') === 'Add a Desk');
-    await fire(() => add.click());
-    await hashSettled();
-    assert.ok(location.hash === '#/settings' && settingsDesk() === '+');
-    location.hash = '#/desk/personal';
-    await hashSettled();
-    assert.equal(container.querySelector('[data-agents-list]'), null, 'closed until tapped');
-    await fire(() => $('.desk-counts').click());
-    assert.equal($('.desk-counts').getAttribute('aria-expanded'), 'true');
-    assert.deepEqual(rows(), ['p1:working', 'p3:done', 'p4:idle'], 'its account\'s agents');
-    assert.ok(!container.querySelector('[data-agents-list] a'), 'no link to a list: these are its agents');
+    assert.equal(container.querySelector('[data-desk-drawer]'), null, 'its drawer closed until tapped');
+    await fire(() => $('#btn-desks').click());
+    assert.ok($('[data-desk-drawer] #desk-rail') && $('[data-desk-drawer] #desk-panel-name').textContent === 'Personal', 'the rail, then its column');
+    assert.equal($('#btn-desks').getAttribute('aria-expanded'), 'true');
+    assert.deepEqual(rows(), ['p1:working', 'p3:done', 'p4:idle'], "its account's agents, most urgent first");
   });
 
-  // the popover's rows: pane id and status shown, in order
-  const rows = (): string[] => [...container.querySelectorAll<HTMLElement>('[data-agents-list] .agent-row')]
+  // the drawer's agent rows, its Desk's (not Other's): pane id and status shown, in order
+  const rows = (): string[] => [...container.querySelectorAll<HTMLElement>('[data-desk-drawer] :is([data-panel=needs], [data-panel=agents]) .agent-row')]
     .map((r) => `${r.dataset.paneId}:${r.querySelector<HTMLElement>('.status-badge')!.dataset.status}`);
 
-  it('lists its agents most urgent first, opens one in its drawer (its row\'s menu, Open) and closes on Escape, a tap outside and a tap on it again', async () => {
-    const s = fresh();
-    s.orchestrators[0].agents!.push('p6'); // blocked
-    await desk(s);
-    const counts = $('.desk-counts');
-    const shown = (): boolean => container.querySelector('[data-agents-list]') !== null;
-    await fire(() => counts.click());
-    assert.deepEqual(rows(), ['p6:blocked', 'p1:working', 'p3:done', 'p4:idle']);
-    await fire(() => counts.click());
-    assert.ok(!shown(), 'a tap on it again');
-    await fire(() => counts.click());
-    // Mantine's Escape is the dropdown's own (the focus is trapped in it): sent from inside, never from document
-    await fire(() => $('[data-agents-list] .agent-row').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    assert.ok(!shown(), 'Escape');
-    await fire(() => counts.click());
-    await fire(() => $('[data-agents-list] .agent-row[data-pane-id="p1"]').click()); // its menu
-    await fire(() => $('[data-agent-more="p1"] [role="menuitem"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    assert.ok(!container.querySelector('[data-agent-more="p1"]') && shown(), "an Escape in a row's menu closes the menu, not the popover");
-    await fire(() => $('[data-agents-list] .agent-row').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    assert.ok(!shown(), 'the next one the popover');
-    await fire(() => counts.click());
-    await fire(() => $('#desk-status').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
-    assert.ok(!shown(), 'a tap outside');
-    await fire(() => counts.click());
-    await fire(() => $('[data-agents-list] .agent-row[data-pane-id="p1"]').click());
-    assert.equal(location.hash, '#/desk/personal', 'a tap opens its menu');
-    await fire(() => $('[data-agent-more="p1"] [data-action="show"]').click());
-    assert.equal(location.hash, '#/pane/p1');
-    await hashSettled();
-    assert.ok(!shown(), 'leaving the screen (its drawer) closes it');
-  });
-
-  it("a row's ⋮ asks the orchestrator about its agent: the quote in the composer (✕ drops it), the popover closed", async () => {
+  it("a row's Ask in its drawer closes the drawer and quotes the agent in the composer, the focus there to type the question", async () => {
     await desk(fresh());
-    await fire(() => $('.desk-counts').click());
-    await fire(() => $('[data-agents-list] [data-agent-menu="p3"]').click());
+    await fire(() => $('#btn-desks').click());
+    await fire(() => $('[data-desk-drawer] [data-agent-menu="p3"]').click());
     await fire(() => $('[data-agent-more="p3"] [data-action="ask"]').click());
-    assert.equal(container.querySelector('[data-agents-list]'), null, 'closed');
+    assert.equal(container.querySelector('[data-desk-drawer]'), null, 'closed');
     assert.equal($('#composer-quote').dataset.quoteOf, 'agent');
     assert.equal($('#composer-quote').textContent, 'Asking about an agentw-review — レビューの指摘を直す');
-    assert.ok(document.activeElement === ta(), 'the focus in the composer, to type the question');
+    await fire(() => new Promise<void>((res) => { setTimeout(res, 30); })); // Mantine gives the focus back 10 ms on, where it does
+    assert.ok(document.activeElement === ta(), 'the focus in the composer');
     await fire(() => $('#composer-quote [aria-label="Cancel the question about the agent"]').click());
     assert.equal(container.querySelector('#composer-quote'), null);
   });
@@ -566,7 +525,7 @@ describe('Desk', () => {
     await side.unmount();
   });
 
-  it('counts the agents waiting on the user on Needs you and lists them in its popover; a switcher once two orchestrators run', async () => {
+  it("counts what waits on the user here on Needs you and at the other Desks on its square; either opens its drawer, on this Desk's column", async () => {
     const s = fresh();
     s.orchestrators[0].agents!.push('p6'); // blocked
     s.orchestrators[1].paneId = 'hl:work'; // work runs too, its account running p6 and p7
@@ -574,75 +533,34 @@ describe('Desk', () => {
     s.orchestrators[1].agents = ['p6', 'p7'];
     await desk(s);
     const needs = $('[data-action="needs"]');
-    assert.equal(needs.textContent, 'Needs you · 1▾');
+    assert.equal(needs.textContent, 'Needs you · 1');
     assert.equal(needs.dataset.blocked, '1');
-    assert.equal(container.querySelector('.desk-chip'), null, 'closed until tapped');
-    const sw = [...container.querySelectorAll<HTMLElement>('.desk-switch-btn')];
-    assert.deepEqual(sw.map((b) => switcher(b, b.dataset.paneId!)), ['on|hl:personal|idle|Personal1', '|hl:work|idle|work1']); // the badges: p6 waits at both
+    assert.equal($('#btn-desks .desk-needs').textContent, '1', 'p6 waits at work too');
+    assert.equal($('#btn-desks').getAttribute('aria-label'), 'Desks, 1 waiting on you at the others');
     await fire(() => needs.click());
-    assert.equal(needs.getAttribute('aria-expanded'), 'true');
-    const chips = [...container.querySelectorAll<HTMLElement>('[data-needs-list] .desk-chip')];
-    assert.deepEqual(chips.map((c) => `${c.dataset.paneId}:${c.textContent}`), ['p6:feat #2repo-wt-feat']);
-    assert.equal(chips[0].querySelector<HTMLElement>('[title]')!.title, '/home/u/repo-wt-feat', 'its directory in full on hover');
-    await fire(() => chips[0].click());
-    assert.equal(location.hash, '#/pane/p6');
-    await hashSettled();
-    assert.equal(container.querySelector('[data-needs-list]'), null, 'leaving the screen (its drawer) closes it');
-    await fire(() => sw[1].click());
-    assert.equal(location.hash, '#/desk/work');
+    assert.deepEqual(rows(), ['p6:blocked', 'p1:working', 'p3:done', 'p4:idle'], 'the one waiting under Needs you, then the rest');
+    assert.ok($('[data-desk-drawer] [data-panel="needs"] .agent-row[data-pane-id="p6"]'));
+    await fire(() => $('#btn-desk-drawer-close').click());
+    assert.equal(container.querySelector('[data-desk-drawer]'), null, '✕ closes it');
   });
 
-  it('closes Needs you on Escape, a tap outside and a tap on it again', async () => {
-    const s = fresh();
-    s.orchestrators[0].agents!.push('p6');
-    await desk(s);
-    const needs = $('[data-action="needs"]');
-    const shown = (): boolean => container.querySelector('[data-needs-list]') !== null;
-    await fire(() => needs.click());
-    assert.ok(shown());
-    await fire(() => needs.click());
-    assert.ok(!shown(), 'a tap on it again');
-    await fire(() => needs.click());
-    // Mantine's Escape is the dropdown's own (the focus is trapped in it): sent from inside, never from document
-    await fire(() => $('[data-needs-list] .desk-chip').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    assert.ok(!shown(), 'Escape');
-    await fire(() => needs.click());
-    await fire(() => $('.desk-counts').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
-    assert.ok(!shown(), 'a tap outside');
-    await fire(() => needs.click());
-    await fire(() => $('[data-needs-list]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
-    assert.ok(shown(), 'a tap inside keeps it');
-  });
-
-  it('counts its to-do items due now on Needs you, with nothing blocked too, lists them in its popover, and counts them on the switcher', async () => {
+  it('counts its to-do items due now on Needs you, with nothing blocked too, and on the other Desks\' square; only items due later: To-do, dim', async () => {
     const s = fresh();
     const todo = (id: string, text: string, due: number | null = null) => ({ id, text, agent: null, url: null, due, createdAt: 0 });
     s.orchestrators[0].todos = [todo('a1b2c3', 'merge PR #119'), todo('d4e5f6', 'later on', Date.now() + 3_600_000)];
     s.orchestrators[1].agents = []; // so work's count is its own items only
     s.orchestrators[1].todos = [todo('0a0b0c', 'log in')];
     await desk(s);
-    assert.equal($('[data-action="needs"]').textContent, 'Needs you · 1▾', 'the item due now');
-    assert.equal(container.querySelector('.desk-todo'), null, 'closed until tapped');
-    const sw = [...container.querySelectorAll<HTMLElement>('.desk-switch-btn')];
-    assert.deepEqual(sw.map((b) => b.querySelector('.desk-needs')?.textContent ?? ''), ['1', '1'], 'due now only');
+    assert.equal($('[data-action="needs"]').textContent, 'Needs you · 1', 'the item due now');
+    assert.equal($('#btn-desks .desk-needs').textContent, '1', "work's item");
     await fire(() => $('[data-action="needs"]').click());
-    assert.equal(container.querySelector('.desk-chip'), null, 'nothing blocked: no chip');
-    assert.deepEqual([...container.querySelectorAll<HTMLElement>('[data-needs-list] .desk-todo')].map((r) => r.dataset.todo), ['a1b2c3']);
-    assert.equal($('[data-action="todo-later"]').textContent, 'Later (1) ›');
-    // an item's menu, inside the popover: a tap in it is no tap outside, its Escape closes it alone, the next one the popover
-    await fire(() => $('[data-needs-list] [data-todo="a1b2c3"]').click());
-    await fire(() => $('[data-needs-list] [role="menu"]').dispatchEvent(new MouseEvent('mousedown', { bubbles: true })));
-    assert.ok(container.querySelector('[data-needs-list] [role="menu"]'), 'a tap in the menu keeps both');
-    await fire(() => $('[data-needs-list] [data-action="todo-done"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    assert.ok(container.querySelector('[data-needs-list]') && !container.querySelector('[role="menu"]'), 'Escape: the menu only');
-    await fire(() => $('[data-needs-list] [data-todo="a1b2c3"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    assert.equal(container.querySelector('[data-needs-list]'), null, 'Escape again: the popover');
-    await fire(() => $('[data-action="needs"]').click());
-    // only an item due later: a dim To-do, no count of its own
+    assert.deepEqual([...container.querySelectorAll<HTMLElement>('[data-desk-drawer] .desk-todo')].map((r) => r.dataset.todo), ['a1b2c3']);
+    // only an item due later: a dim To-do, no count of its own; nothing at work: no badge
     s.orchestrators[0].todos = [todo('d4e5f6', 'later on', Date.now() + 3_600_000)];
+    s.orchestrators[1].todos = [];
     await fire(() => setAppState(structuredClone(s)));
-    assert.equal($('[data-action="needs"]').textContent, 'To-do · 1▾');
-    assert.equal(sw[0].querySelector('.desk-needs'), null);
+    assert.equal($('[data-action="needs"]').textContent, 'To-do · 1');
+    assert.equal(container.querySelector('#btn-desks .desk-needs'), null);
   });
 
   it('has no terminal: no toggle and no terminal keys, its transcript or not; its composer names it', async () => {
@@ -672,13 +590,14 @@ describe('Desk', () => {
     assert.equal(told(), '');
     assert.equal($('.desk-state').textContent, 'ready');
     await setWide(false);
-    assert.equal(container.querySelector('.desk-state'), null, 'a phone: its switcher button names it, its dot the state');
+    assert.ok($('#tb #desk-title').textContent === 'Personal' && $('#tb .desk-state').textContent === 'ready', 'a phone: its name, then its state');
     const one = fresh();
     one.orchestrators = [one.orchestrators[0]];
     await fire(() => setAppState(one));
-    // one Desk: still the switcher, so + for one more is in sight after it (not in its ⋮)
-    assert.equal($('#tb').textContent, 'Personal+⚙');
-    assert.deepEqual([...container.querySelectorAll<HTMLElement>('#tb .desk-switch > *')].map((e) => e.dataset.orch ?? e.id), ['personal', 'btn-desk-add']);
+    // one Desk: its square still opens the drawer, whose rail has + for one more after it (not in its ⋮)
+    assert.equal($('#tb').textContent, 'PPersonalready');
+    await fire(() => $('#btn-desks').click());
+    assert.deepEqual([...container.querySelectorAll<HTMLElement>('#desk-rail > a, #desk-rail > button')].map((e) => e.dataset.desk ?? e.id), ['personal', 'btn-desk-add', 'btn-settings']);
     await fire(() => $('#btn-desk-add').click());
     assert.equal(settingsDesk(), '+');
     assert.equal(container.querySelector('#btn-desk-menu'), null, 'no actions: no ⋮');
