@@ -495,17 +495,20 @@ export function latestActivity(items: TimelineItem[], prev: string | null): stri
 
 // A reply (a Desk's Reply on a message, or Ask on a to-do item or an agent): the message sent starts with one quote line,
 // a Markdown blockquote the orchestrator reads as it is, then a blank line and the user's words. The line
-// names what it quotes (`of`), and the chat finds a message's original by it (ui/ChatLog.tsx's data-quote).
-export type QuoteOf = 'you' | 'me' | 'notice' | 'todo' | 'agent';
+// names what it quotes (`of`), and the chat finds a message's original by it (ui/ChatLog.tsx's data-quote). Add to to-do on
+// an orchestrator's message sends its line alone (`add`): rules.md has the orchestrator put what it asks of the user on
+// the to-do list.
+export type QuoteOf = 'you' | 'me' | 'notice' | 'todo' | 'agent' | 'add';
 const QUOTE_HEAD: Record<QuoteOf, string> = {
   you: 'Replying to your message', // the orchestrator's
   me: 'Replying to my message', // the user's
   notice: 'Replying to this notice', // the bridge's [yoicks] line
   todo: 'To-do',
   agent: 'Agent',
+  add: 'Add to to-do', // an orchestrator's message, to the to-do list
 };
 const QUOTE_OF = new Map(Object.entries(QUOTE_HEAD).map(([of, head]) => [head, of as QuoteOf]));
-const QUOTE_RE = /^> (Replying to your message|Replying to my message|Replying to this notice|To-do|Agent): (.+)(?:\n\n|\n?$)/;
+const QUOTE_RE = /^> (Replying to your message|Replying to my message|Replying to this notice|To-do|Agent|Add to to-do): (.+)(?:\n\n|\n?$)/;
 const EXCERPT = 100; // characters of the quoted message, on one line
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
@@ -565,3 +568,6 @@ export function parseQuote(text: string): Quote | null {
   const excerpt = of === 'todo' ? m[2].replace(/ \(id [^)]*\)$/, '') : of === 'agent' ? m[2].replace(/ \(pane [^)]*\)$/, '') : m[2];
   return { of, line: `> ${m[1]}: ${m[2]}`, excerpt, body: text.slice(m[0].length) };
 }
+
+/** The data-quote of the message `q` quotes (ui/ChatLog.tsx): its line, but an Add to to-do's is its orchestrator's message's Reply line. */
+export const originalLine = (q: Quote): string => (q.of === 'add' ? `> ${QUOTE_HEAD.you}: ${q.excerpt}` : q.line);

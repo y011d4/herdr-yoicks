@@ -23,6 +23,9 @@ panel (which can wait: [Questions](#questions)).
   composer shows a line of that message (✕ cancels it), and what you send starts with it as a quote, so
   the orchestrator knows what you answer. A reply shows that line on top of its bubble; tapping it
   scrolls to the message. The same menu has **Copy** (the whole message), the only item on a dim `[yoicks]` line.
+  On the orchestrator's messages it also has **Add to to-do**: it sends the orchestrator that message's line
+  (`> Add to to-do: …`) right away, and the orchestrator puts what the message leaves to you (a pick among the options it
+  gave, a PR to merge) on the [to-do list](#todos), with its link or worker, and says what it added, or that there is nothing.
   On a phone a long press selects words as anywhere else, to copy a part of a message.
 - On a Desk, the folder button beside **+** says which repository your next message is about: **Any** (the
   orchestrator chooses, as without it), one of the Desk's own list (its **Repositories** in Settings → **Desks**), or
@@ -141,7 +144,8 @@ What it does when woken comes from `rules.md`, and from your `local.md`.
 
 The orchestrator keeps a to-do list for you (its `todo` tool), under "Needs you" on its Desk: what only you can do,
 such as a PR to merge, a login or a decision you still owe it, each reminded once when it comes due. A PR's link shows
-its repository and number (`herdr-yoicks#250 ↗`), any other link its host. A tap on an item opens its menu:
+its repository and number (`herdr-yoicks#250 ↗`), any other link its host. You can have one added too: **Add to to-do** in the menu of one
+of its messages (above). A tap on an item opens its menu:
 
 - **Mark done** ticks it off and tells the Desk, which takes up what follows (a stopped Desk isn't told).
 - **Dismiss** drops it undone: the Desk is told it isn't needed, so it takes no next step from it and doesn't add it
@@ -158,7 +162,8 @@ What decides what about it:
   Clear and restarts ([in its Desk's directory](../reference/files#desk-dirs)), one reminder when an item comes due, and
   waking the orchestrator when you tick an item off (a stopped one isn't told).
 - **The bundled rules** say what goes on it: what only you can do, such as a PR to merge, a login or
-  a decision you owe; never a blocked worker or its own question (open or put off), which the Desk shows anyway.
+  a decision you owe; never a blocked worker or its own question (open or put off), which the Desk shows anyway. They
+  also say what an **Add to to-do** adds.
 - **Your `local.md`** can add to that.
 - **You** tick items off on the Desk.
 

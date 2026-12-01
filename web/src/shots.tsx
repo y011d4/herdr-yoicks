@@ -19,6 +19,7 @@ import { useEffect, useRef, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ansiToHtml } from './ansi.ts';
 import { apiGet, loadToken, setToken } from './api.ts';
+import { DESKTOP_QUERY } from './composer-keys.ts';
 import { draftKey, setDraft, setQuote, setRepo } from './drafts.ts';
 import { parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
 import { setAppState, STORAGE_DESK, store } from './store.ts';
@@ -117,6 +118,8 @@ async function tap(sel: string, then: string): Promise<void> {
 const blur = (): void => (document.activeElement as HTMLElement | null)?.blur();
 const noop = (): void => {};
 const deskActions = { clear: noop, stop: noop, reload: noop };
+/** an orchestrator's message leaving the user a pick (Add to to-do's shots) */
+const OPTIONS = 'Two ways to go:\n\n1. Merge #7 now, and fix the docs in a follow-up\n2. Wait for the review of #8 first';
 /** a Desk's question panel shows the question with this header */
 const asks = (header: string): boolean => !!$('#headless-prompt .chat-prompt-head')?.textContent?.includes(header);
 
@@ -126,7 +129,7 @@ const asks = (header: string): boolean => !!$('#headless-prompt .chat-prompt-hea
 function Chat({ items, desk: isDesk = false, outbox = [] }: { items: TimelineItem[]; desk?: boolean; outbox?: HeadlessOutgoing[] }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined, undelivered: isDesk ? noop : undefined });
+    const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined, todo: isDesk ? noop : undefined, undelivered: isDesk ? noop : undefined });
     log.reset(items);
     log.outbox(outbox);
     return () => log.destroy();
@@ -198,6 +201,19 @@ const shots: Shot[] = [
     return <Chat desk items={items.slice(-1)} outbox={[{ id: '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d', text: 'Does the toast still cover it here?', images: 1,
       at: queued.at - 100_000, state: 'undelivered' }, queued]} />;
   } },
+  // an orchestrator's message's menu (a phone's tap, a PC's right click): Reply, Add to to-do, Copy
+  { name: 'chat-menu', sizes: ['phone', 'pc'], draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
+    act: async () => {
+      const msg = await shown('[data-chat] .chat-assistant');
+      const { left, top } = msg.getBoundingClientRect();
+      const at = { bubbles: true, cancelable: true, clientX: left + 40, clientY: top + 24 };
+      msg.dispatchEvent(new Event('touchstart', { bubbles: true }));
+      msg.dispatchEvent(new MouseEvent(matchMedia(DESKTOP_QUERY).matches ? 'contextmenu' : 'click', at));
+      await shown('[data-action="todo"]');
+    } },
+  // an Add to to-do sent: the message it is for on top of its bubble (a tap scrolls to it)
+  { name: 'chat-add-todo', draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null },
+    { kind: 'user', text: quoteLine('add', OPTIONS), sidechain: false, ts: null }]} /> },
   // a message naming the repository it is about (the composer's picker): a dim line over its words
   { name: 'chat-repo', draw: () => <Chat desk items={[{ kind: 'user', text: `${repoLine('/home/u/src/site')}\n\nAdd a page for the schedules.`, sidechain: false, ts: null }]} /> },
   // a code block's Copy, shown by a tap on the block (a phone has no hover; else it hides, as ↩)
