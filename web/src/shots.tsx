@@ -203,6 +203,11 @@ const shots: Shot[] = [
   // a code block's Copy, shown by a tap on the block (a phone has no hover; else it hides, as ↩)
   { name: 'chat-code-copy', draw: () => <Chat desk items={[{ kind: 'assistant', text: 'Merge it with:\n\n```sh\ngh pr merge 7 --squash --delete-branch\n```', sidechain: false, ts: null }]} />,
     act: () => tap('[data-chat] .chat-code', '[data-chat] .chat-code-copy[data-shown]') },
+  // one-line code blocks indented under a list item (one line tall, as at the top level), the first one's Copy shown
+  // (focused, as a keyboard does: a PC's click shows none)
+  { name: 'chat-code-list', sizes: ['phone', 'pc'], draw: () => <Chat desk items={[{ kind: 'assistant', sidechain: false, ts: null,
+    text: 'To connect a phone:\n\n- **The pane**: on the PC, run\n  ```\n  herdr plugin list\n  ```\n  It shows a QR code.\n- **The CLI**:\n  ```sh\n  yoicks qr\n  ```\n\nThen:\n\n```\nyoicks status\n```' }]} />,
+    act: async () => { (await shown('[data-chat] .chat-code-copy')).focus(); } },
   { name: 'chat-images', draw: () => deskChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!it.images?.length)),
     act: () => until(() => [...document.images].every((i) => i.complete), 'the images') },
 

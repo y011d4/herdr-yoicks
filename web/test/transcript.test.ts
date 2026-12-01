@@ -140,6 +140,14 @@ describe('renderMarkdown — blocks', () => {
     assert.match(h, /<p class="chat-p">text<\/p>/);
   });
 
+  it('takes an indented fence\'s indent (a list item\'s) off its code, the closing fence\'s line included', () => {
+    const code = (md: string): string => /<code>([^]*?)<\/code>/.exec(renderMarkdown(md))![1];
+    assert.equal(code('- run:\n  ```\n  herdr plugin list\n  ```\n  then'), 'herdr plugin list', 'one line, not two');
+    assert.equal(code('1. a\n   ```sh\n   if x; then\n     y\n   fi\n   ```'), 'if x; then\n  y\nfi', 'its own indent kept');
+    assert.equal(code('- a\n  ```\n x\n  ```'), 'x', 'a line indented less: all of it off');
+    assert.equal(code('say ```a b``` now'), 'a b', 'an inline one: as written');
+  });
+
   it('renders GFM tables with alignment', () => {
     const h = renderMarkdown('| A | B |\n|:--|--:|\n| 1 | 2 |');
     assert.match(h, /<table class="chat-table">/);
