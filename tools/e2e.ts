@@ -457,7 +457,21 @@ class Page {
   }
   until = (expr: string, ms: number, step = 50) => waitFn(() => this.ev(expr), ms, step);
   hash = () => this.ev('location.hash');
-  async goto(hash: string) { await this.ev(`location.hash = ${js(hash)}`); await sleep(300); }
+  async goto(hash: string) {
+    // A phone's drawer of Desks a check left open, or shown again by a Back onto its entry that the step before set off (a
+    // close of Settings or of an agent opened from it) and that lands only now, would take the next one's taps: closed,
+    // then the hash again.
+    const drawer = `!!document.querySelector('[data-desk-drawer]')`;
+    for (let i = 0; ; i++) {
+      if (await this.ev(drawer)) {
+        await this.ev(`document.getElementById('btn-desk-drawer-close')?.click(), 1`);
+        await this.until(`!document.querySelector('[data-desk-drawer]') && history.state?.deskDrawer === undefined`, 3000);
+      }
+      await this.ev(`location.hash = ${js(hash)}`);
+      await sleep(300);
+      if (i === 2 || !(await this.ev(drawer))) return;
+    }
+  }
   async load(url: string) {
     const loaded = new Promise<void>((res) => this.onceLoad = res);
     await this.S('Page.navigate', { url });
@@ -852,28 +866,29 @@ const swState = (ms: number) => `Promise.race([navigator.serviceWorker.ready.the
 const cachesJs = `(async () => { const ks = await caches.keys(); const urls = ks.length ? (await (await caches.open(ks[0])).keys()).map((r) => r.url) : []; return { ks, urls }; })()`;
 const notifsJs = `navigator.serviceWorker.ready.then((r) => r.getNotifications()).then((ns) => ns.map((n) => n.tag))`;
 
-/** The screen the checks start from and come back to: wc-o2's Desk, never started. Its status bar's agents popover lists
- *  its account's agents: the run's (one account, as theirs). */
+/** The screen the checks start from and come back to: wc-o2's Desk, never started. Its drawer of Desks (a phone's: its
+ *  topbar's square opens it) lists its account's agents in its column: the run's (one account, as theirs). */
 const BASE = '#/desk/wc-o2';
-const AGENTS_BTN = `document.querySelector('#desk-status [data-action="agents"]')`;
-const POPOVER = `document.querySelector('[data-agents-list]')`;
-/** An agent's row in BASE's agents popover (a tap on it opens its menu: on a phone Open, the drawer, then Stop). */
-const popRow = (pane: string) => `document.querySelector('[data-agents-list] .agent-row[data-pane-id=${js(pane)}]')`;
+const DESKS_BTN = `document.getElementById('btn-desks')`;
+/** The drawer's Desk column, its scroll box, and an agent's row there (its Desk's, not Other's; a tap on it opens its
+ *  menu: on a phone Open, the drawer, then Stop). */
+const DRAWER_LIST = `document.querySelector('[data-desk-drawer] #desk-panel')`;
+const drawerRow = (pane: string) => `document.querySelector('[data-desk-drawer] :is([data-panel=needs], [data-panel=agents]) .agent-row[data-pane-id=${js(pane)}]')`;
 /** An item of an agent row's open menu (`action`: herdr, show, ask, stop). */
 const rowItem = (pane: string, action: string) => `document.querySelector('[data-agent-more=${js(pane)}] [data-action=${action}]')`;
 
-/** BASE on screen, its agents popover open afresh (no row's menu open) with `pane`'s row in it. */
-async function agentsPopover(c: Ctx, pane: string): Promise<void> {
+/** BASE on screen, its drawer of Desks open (no row's menu open: goto closes one left open) with `pane`'s row in it. */
+async function deskDrawer(c: Ctx, pane: string): Promise<void> {
   await c.pg.goto(BASE);
-  if ((await c.pg.until(`!!${AGENTS_BTN}`, 5000)).timeout) throw new Error(`no agents button on ${BASE}`);
-  if (await c.pg.ev(`!!${POPOVER}`)) { await c.pg.tapEl(AGENTS_BTN); await c.pg.until(`!${POPOVER}`, 2000); }
-  await c.pg.tapEl(AGENTS_BTN);
-  if ((await c.pg.until(`!!${popRow(pane)}`, 5000)).timeout) throw new Error(`no row of ${pane} in ${BASE}'s agents popover`);
+  if ((await c.pg.until(`!!${DESKS_BTN}`, 5000)).timeout) throw new Error(`no Desk square in ${BASE}'s topbar`);
+  await c.pg.tapEl(DESKS_BTN);
+  if ((await c.pg.until(`!!${drawerRow(pane)}`, 5000)).timeout) throw new Error(`no row of ${pane} in ${BASE}'s drawer of Desks`);
+  await sleep(300); // its slide-in: a tap lands where the row ends up
 }
 
-/** Opens `pane` from its row in BASE's open agents popover, as a phone does: a tap on the row, then its menu's Open. */
+/** Opens `pane` from its row in BASE's open drawer of Desks, as a phone does: a tap on the row, then its menu's Open. */
 async function openFromRow(c: Ctx, pane: string): Promise<void> {
-  await c.pg.tapEl(popRow(pane));
+  await c.pg.tapEl(drawerRow(pane));
   if ((await c.pg.until(`!!${rowItem(pane, 'show')}`, 3000)).timeout) throw new Error(`no menu on ${pane}'s row`);
   await c.pg.tapEl(rowItem(pane, 'show'));
 }
@@ -998,39 +1013,34 @@ async function p3(c: Ctx) {
 
 async function p7(c: Ctx) {
   const less = c.rec.names.less;
-  await agentsPopover(c, less);
-  let last = '';
-  const r = await waitFn(async () => {
-    const dom = await c.pg.ev(`document.querySelectorAll('[data-agents-list] .agent-row').length`);
-    const want = expectedCards(await api(c, 'GET', '/api/state'), 'wc-o2');
-    last = `${dom}/${want}`;
-    return dom === want;
-  }, 5000, 300);
-  await c.pg.tapEl(popRow(less));
+  await deskDrawer(c, less);
+  const r = await deskRows(c, 'wc-o2');
+  await c.pg.tapEl(drawerRow(less));
   const menu = await c.pg.until(`!!${rowItem(less, 'show')}`, 2000);
   const items: string[] = await c.pg.ev(`[...document.querySelectorAll('[data-agent-more=${js(less)}] [role=menuitem]')].map((e) => e.dataset.action)`);
   if (!menu.timeout) await c.pg.tapEl(rowItem(less, 'show'));
   const nav = await c.pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)}`, 2000);
-  result(c, !r.timeout && !menu.timeout && js(items) === js(['show', 'stop']) && !nav.timeout, 'P7',
-    `rows(dom/state)=${last},menu=${ms(menu)}:${items.join('+')},open=${ms(nav)}`,
-    `${BASE}'s agents popover: one .agent-row per agent of its account in /api/state; a tap on wc-less's opens its menu within 2s (a phone's on a stopped Desk: Open, Stop), its Open #/pane/<it> within 2s`);
+  result(c, r.ok && !menu.timeout && js(items) === js(['show', 'stop']) && !nav.timeout, 'P7',
+    `rows(dom/state)=${r.s},menu=${ms(menu)}:${items.join('+')},open=${ms(nav)}`,
+    `${BASE}'s drawer of Desks: one .agent-row in its column per agent of its account in /api/state; a tap on wc-less's opens its menu within 2s (a phone's on a stopped Desk: Open, Stop), its Open #/pane/<it> within 2s`);
 }
 
-/** A Desk's status bar total: its counts (working, done, idle) plus its blocked agents (Needs you's data-blocked, none without it). */
-const DESK_TOTAL = `[...document.querySelectorAll('.desk-counts [data-count]')].reduce((n, e) => n + parseInt(e.textContent), 0)
-  + Number(document.querySelector('#desk-status [data-action="needs"]')?.dataset.blocked ?? 0)`;
-
-/** The stopped Desk of `name` (Start) within `wait`, and its status bar total = /api/state's agents of its account (within 5s, as P7). */
-async function stoppedDesk(c: Ctx, name: string, wait: number): Promise<{ ok: boolean; s: string }> {
-  const r = await c.pg.until(`location.hash === ${js(`#/desk/${enc(name)}`)} && !!document.querySelector('#screen-desk-stopped #btn-desk-start')`, wait);
+/** Desk `name`'s rows in its open drawer of Desks (its column's, not Other's) = /api/state's agents of its account, within 5s. */
+async function deskRows(c: Ctx, name: string): Promise<{ ok: boolean; s: string }> {
   let last = '';
-  const n = await waitFn(async () => {
-    const dom = await c.pg.ev(DESK_TOTAL);
+  const r = await waitFn(async () => {
+    const dom = await c.pg.ev(`document.querySelectorAll('[data-desk-drawer] :is([data-panel=needs], [data-panel=agents]) .agent-row').length`);
     const want = expectedCards(await api(c, 'GET', '/api/state'), name);
     last = `${dom}/${want}`;
     return dom === want;
   }, 5000, 300);
-  return { ok: !r.timeout && !n.timeout, s: `${ms(r)}:agents=${last}` };
+  return { ok: !r.timeout, s: last };
+}
+
+/** The stopped Desk of `name` (Start) within `wait`. */
+async function stoppedDesk(c: Ctx, name: string, wait: number): Promise<{ ok: boolean; s: string }> {
+  const r = await c.pg.until(`location.hash === ${js(`#/desk/${enc(name)}`)} && !!document.querySelector('#screen-desk-stopped #btn-desk-start')`, wait);
+  return { ok: !r.timeout, s: ms(r) };
 }
 
 async function p8(c: Ctx) {
@@ -1053,9 +1063,13 @@ async function p8(c: Ctx) {
   await pg.ev(`location.hash = '#/desk'`);
   const desk = await stoppedDesk(c, first, 3000);
   const g1 = await pg.ev('history.length');
-  result(c, root.ok && h1 === h0 && desk.ok && g1 === g0 + 1, 'P8',
-    `/=${root.s},history=${h0}->${h1};#/desk=${desk.s},history=${g0}->${g1}`,
-    `nothing running: / and #/desk are replaced by #/desk/${first} (the first configured) within 3s, a stopped Desk with Start (history.length +0, +1 for the #/desk assignment itself); its status bar total = /api/state's agents of its account`);
+  // its agents: in its drawer of Desks (the history read before it opens: it has an entry of its own)
+  const opened = !(await pg.until(`!!${DESKS_BTN}`, 3000)).timeout && (await pg.tapEl(DESKS_BTN), true);
+  const rows = opened ? await deskRows(c, first) : { ok: false, s: 'no square' };
+  result(c, root.ok && h1 === h0 && desk.ok && g1 === g0 + 1 && rows.ok, 'P8',
+    `/=${root.s},history=${h0}->${h1};#/desk=${desk.s},history=${g0}->${g1};agents=${rows.s}`,
+    `nothing running: / and #/desk are replaced by #/desk/${first} (the first configured) within 3s, a stopped Desk with Start (history.length +0, +1 for the #/desk assignment itself); its drawer of Desks' rows = /api/state's agents of its account`);
+  await pg.goto(BASE);
 }
 
 async function p10(c: Ctx) {
@@ -1411,16 +1425,16 @@ async function p15(c: Ctx) {
   await pg.goto(BASE);
 }
 
-/** P18: BASE's agents popover (390x400), the phone's list of agents, under state pushes, each a rename of wc-less's tab
- *  (wc- kept), so its row changes: scrolled to 200px the popover keeps its node and scrollTop, also when wc-probe's
- *  change reorders the rows; a finger down (moved 50px) holds every row until it lifts; a still tap on wc-less's row with
- *  a push arriving while the finger is down still opens it. */
+/** P18: BASE's drawer of Desks (390x400), its column the phone's list of agents, under state pushes, each a rename of
+ *  wc-less's tab (wc- kept), so its row changes: scrolled to 200px the column keeps its node and scrollTop, also when
+ *  wc-probe's change reorders the rows; a finger down (moved 50px) holds every row until it lifts; a still tap on
+ *  wc-less's row with a push arriving while the finger is down still opens it. */
 async function p18(c: Ctx) {
   const { pg, rec } = c;
   const less = rec.names.less;
   const tab = herdr(['pane', 'get', less]).pane.tab_id;
-  const SC = POPOVER;
-  const CARD = popRow(less);
+  const SC = DRAWER_LIST;
+  const CARD = drawerRow(less);
   let n = 0;
   /** renames wc-less's tab; true once the page got the state frame carrying the new label */
   const push = async (): Promise<boolean> => {
@@ -1432,11 +1446,11 @@ async function p18(c: Ctx) {
   };
   await pg.S('Emulation.setDeviceMetricsOverride', { width: 390, height: 400, deviceScaleFactor: 3, mobile: true });
   try {
-    await agentsPopover(c, less);
+    await deskDrawer(c, less);
     // scrolled to 200px: a 1500px ::after at its end makes room however many agents herdr has (padding on it would grow
     // its box, and a spacer child would be a node React moves rows past)
     await pg.ev(`(() => { const st = document.createElement('style'); st.id = 'wc-pad';
-      st.textContent = '[data-agents-list]::after { content: ""; display: block; height: 1500px; }'; document.head.append(st);
+      st.textContent = '[data-desk-drawer] #desk-panel::after { content: ""; display: block; height: 1500px; }'; document.head.append(st);
       const s = ${SC}; s.scrollTop = 200; window.__wcSc = s; })()`);
     await sleep(300);
     const top0 = await pg.ev(`${SC}.scrollTop`);
@@ -1444,13 +1458,13 @@ async function p18(c: Ctx) {
     await sleep(500);
     const [top1, same] = await pg.ev(`[${SC}.scrollTop, ${SC} === window.__wcSc]`);
     result(c, top0 === 200 && p1 && Math.abs(top1 - top0) <= 1 && same, 'P18.scroll', `push=${p1},scrollTop=${top0}->${top1},sameNode=${same}`,
-      'scrolled to 200px, a state push keeps the agents popover (same node) and its scrollTop (+-1px)');
+      "scrolled to 200px, a state push keeps the drawer's column (same node) and its scrollTop (+-1px)");
 
     // a push that reorders the rows keeps it too: wc-less first (working, wc-probe idle) and just above the top edge,
     // wc-probe under it becomes working, the newest change, and moves above it. Chrome's scroll anchoring (none in
-    // Safari) would scroll the popover after the row it anchored on.
+    // Safari) would scroll the column after the row it anchored on.
     const probe = rec.names.probe;
-    const PROBE = popRow(probe);
+    const PROBE = drawerRow(probe);
     const before = (a: string, b: string) => `!!${a} && !!${b} && !!(${a}.compareDocumentPosition(${b}) & Node.DOCUMENT_POSITION_FOLLOWING)`;
     await reportLess(c, 'working');
     const up = await pg.until(before(CARD, PROBE), 5000);
@@ -1463,9 +1477,9 @@ async function p18(c: Ctx) {
     const [top3, same3] = await pg.ev(`[${SC}.scrollTop, ${SC} === window.__wcSc]`);
     await reportLess(c, 'idle');
     result(c, !up.timeout && !moved.timeout && Math.abs(top3 - top2) <= 1 && same3, 'P18.reorder', `order=${!up.timeout && !moved.timeout},scrollTop=${top2}->${top3},sameNode=${same3}`,
-      "wc-less first, scrolled 44px into its row: wc-probe under it reported working moves above it within 5s, and the popover keeps its node and scrollTop (+-1px)");
+      "wc-less first, scrolled 44px into its row: wc-probe under it reported working moves above it within 5s, and the column keeps its node and scrollTop (+-1px)");
 
-    // a finger down and moved 50px: a push changes nothing in the popover until it lifts, then what it carried (the new
+    // a finger down and moved 50px: a push changes nothing in the column until it lifts, then what it carried (the new
     // tab label) shows within 100ms, RAIL's response budget, so it reads as part of the lift; a list still held would
     // wait for the next push, minutes away on a quiet system. The app's part is ~2ms (~5ms at 4x CPU throttling); the
     // rest is the renderer waiting for a CPU, up to 51ms on CI's runner, which the 50ms this had sat inside.
@@ -1489,7 +1503,7 @@ async function p18(c: Ctx) {
     await pg.ev('window.__wcMo.disconnect()');
     const d = lift.timeout ? null : lift.v.d;
     result(c, p2 && down === 0 && d !== null && d <= 100, 'P18.touch', `push=${p2},mutationsWhileDown=${down},shownAfterLift=${d === null ? 'none' : `${d}ms`}`,
-      "with a finger down (moved 50px) a push records 0 mutations in the popover; its new label shows on wc-less's row within 100ms of touchend");
+      "with a finger down (moved 50px) a push records 0 mutations in the column; its new label shows on wc-less's row within 100ms of touchend");
 
     // a still tap on wc-less's row with a push arriving while the finger is down: what the push changed
     // shows only after touchend, and that mustn't swallow the tap's click
@@ -1514,7 +1528,7 @@ async function p18(c: Ctx) {
   }
 }
 
-/** M1: an agent's drawer over BASE (390x844), opened from its agents popover: a sheet from the bottom, the Desk's top
+/** M1: an agent's drawer over BASE (390x844), opened from its drawer of Desks: a sheet from the bottom, the Desk's top
  *  showing above it, the Desk the same node under it and back; ✕ closes it, and so does Back, without the history growing. */
 async function m1(c: Ctx) {
   const { pg, rec } = c;
@@ -1526,7 +1540,7 @@ async function m1(c: Ctx) {
   await pg.until(`!!${SC}`, 5000);
   await pg.ev(`window.__wcSc = ${SC}, 1`);
   const cycle = async (close: () => Promise<unknown>) => {
-    await agentsPopover(c, less);
+    await deskDrawer(c, less);
     await openFromRow(c, less);
     const open = await pg.until(`location.hash === ${pane} && !!${SHEET}`, 3000);
     await sleep(400); // its slide-in
@@ -1540,13 +1554,13 @@ async function m1(c: Ctx) {
   const b = await cycle(() => pg.ev('history.back()')); // the phone's Back
   result(c, !a.open.timeout && !a.closed.timeout && a.sheetTop >= 40 && a.sheetTop <= 60 && a.sheetH === 844 && a.same,
     'M1.close', `open=${ms(a.open)},sheet=${a.sheetTop}..${a.sheetH},closed=${ms(a.closed)},sameNode=${a.same}`,
-    `a tap on wc-less's row in ${BASE}'s agents popover opens #/pane/<it> in a sheet from 40-60px to the bottom; ✕ closes it within 3s back to the same #screen-desk-stopped`);
+    `a tap on wc-less's row in ${BASE}'s drawer of Desks opens #/pane/<it> in a sheet from 40-60px to the bottom; ✕ closes it within 3s back to the same #screen-desk-stopped`);
   result(c, !b.open.timeout && !b.closed.timeout && b.same && b.len === a.len,
     'M1.back', `closed=${ms(b.closed)},sameNode=${b.same},history=${a.len}->${b.len}`,
     'Back closes it too (the same Desk); opening and closing again leaves history.length as it was');
 }
 
-/** M3: agents opened one after another (the user's path: a row in a Desk's agents popover, then a notification's navigate, as a sidebar tap
+/** M3: agents opened one after another (the user's path: a row in a Desk's drawer of Desks, then a notification's navigate, as a sidebar tap
  *  or a [yoicks] notice switches it) keep one drawer: one header, the latest's, in one history entry; one Back closes it. */
 async function m3(c: Ctx) {
   const { pg, rec } = c;
@@ -1554,7 +1568,7 @@ async function m3(c: Ctx) {
   const SHEET = `document.querySelector('.agent-drawer-content')`;
   const HEADS = `document.querySelectorAll('.agent-drawer .agent-drawer-head')`;
   const to = (id: string) => `navigator.serviceWorker.dispatchEvent(new MessageEvent('message', { data: { type: 'navigate', url: ${js(`#/pane/${enc(id)}`)} } }))`;
-  await agentsPopover(c, less);
+  await deskDrawer(c, less);
   await openFromRow(c, less);
   const open = await pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)} && !!${SHEET}`, 3000);
   const len = await pg.ev('history.length');
@@ -1569,7 +1583,7 @@ async function m3(c: Ctx) {
   const closed = await pg.until(`location.hash === ${js(BASE)} && !${SHEET}`, 3000);
   result(c, !open.timeout && heads === 1 && sheets === 1 && len1 === len && !closed.timeout, 'M3.switch',
     `open=${ms(open)},heads=${heads},sheets=${sheets},title=${JSON.stringify(title)},history=${len}->${len1},closed=${ms(closed)}`,
-    `from wc-less's row in ${BASE}'s agents popover, 4 switches (wc-shell, wc-less, …) by a notification's navigate leave one drawer with one header and history.length as it was; one Back closes it to ${BASE}`);
+    `from wc-less's row in ${BASE}'s drawer of Desks, 4 switches (wc-shell, wc-less, …) by a notification's navigate leave one drawer with one header and history.length as it was; one Back closes it to ${BASE}`);
 }
 
 /** M2: on a PC (1280x844) the drawer is in the middle of the main column (right of the sidebar), as Settings' dialog:
@@ -1625,21 +1639,30 @@ async function m2(c: Ctx) {
   }
 }
 
-/** S1: Settings in front of the screen it came from, from ⚙: the topbar's at the screen's top right on a phone, the
- *  rail's at its bottom on a PC. Phone (390x844): on BASE it opens over the whole screen; ✕ and Back close it back to
- *  the same Desk node, the history as it was. PC (1280, the sidebar beside it): a centered
- *  980px dialog; Escape closes it, and so does a click outside it. */
+/** S1: Settings in front of the screen it came from, from ⚙: at the rail's bottom, a phone's in its drawer of Desks (its
+ *  topbar's square opens it), a PC's in its sidebar. Phone (390x844): on BASE it opens over the whole screen; ✕ and Back
+ *  close it back to the same Desk node (its drawer shown again, the entry it was opened from), the history as it was.
+ *  PC (1280, the sidebar beside it): a centered 980px dialog; Escape closes it, and so does a click outside it. */
 async function s1(c: Ctx) {
   const { pg } = c;
   const SC = `document.getElementById('screen-desk-stopped')`;
   const SHEET = `document.querySelector('.settings-sheet')`;
+  const GEAR = `document.querySelector('[data-desk-drawer] #desk-rail #btn-settings')`;
   await pg.goto(BASE);
   await pg.until(`!!${SC}`, 5000);
   await pg.ev(`window.__wcSc = ${SC}, 1`);
-  const corner = (p: { x: number; y: number }, w: number) => p.x >= w - 60 && p.y <= 52; // its center: the topbar's last 44px button
-  const gp = await pg.at(`document.getElementById('btn-settings')`);
+  const drawer = async (): Promise<void> => {
+    if (await pg.ev(`!!${GEAR}`)) return; // shown again by the close before
+    await pg.tapEl(DESKS_BTN);
+    await pg.until(`!!${GEAR}`, 3000);
+    await sleep(400); // its slide-in
+  };
+  await drawer();
+  const corner = (p: { x: number; y: number }, h: number) => p.x <= 68 && p.y >= h - 60; // its center: the rail's last 44px button
+  const gp = await pg.at(GEAR);
   const cycle = async (close: () => Promise<unknown>) => {
-    await pg.tapEl(`document.getElementById('btn-settings')`);
+    await drawer();
+    await pg.tapEl(GEAR);
     const open = await pg.until(`location.hash === '#/settings' && !!${SHEET}`, 3000);
     await sleep(400); // its slide-up
     const [top, bottom, width] = await pg.ev(`(() => { const r = ${SHEET}.getBoundingClientRect(); return [Math.round(r.top), Math.round(r.bottom), Math.round(r.width)]; })()`);
@@ -1650,15 +1673,16 @@ async function s1(c: Ctx) {
   };
   const a = await cycle(() => pg.tapEl(`document.getElementById('btn-settings-close')`));
   const b = await cycle(() => pg.ev('history.back()'));
-  result(c, corner(gp, 390) && !a.open.timeout && a.top === 0 && a.bottom === 844 && a.width === 390 && !a.closed.timeout && a.same,
+  result(c, corner(gp, 844) && !a.open.timeout && a.top === 0 && a.bottom === 844 && a.width === 390 && !a.closed.timeout && a.same,
     'S1.phone', `gear=${Math.round(gp.x)},${Math.round(gp.y)},open=${ms(a.open)},sheet=${a.top}..${a.bottom}x${a.width},closed=${ms(a.closed)},sameNode=${a.same}`,
-    `${BASE}: its ⚙ (top right: x>=330, y<=52) opens #/settings over the whole screen (0..844, 390 wide); ✕ closes it within 3s back to the same #screen-desk-stopped`);
+    `${BASE}: the ⚙ of its drawer of Desks (the rail's bottom: x<=68, y>=784) opens #/settings over the whole screen (0..844, 390 wide); ✕ closes it within 3s back to the same #screen-desk-stopped`);
   result(c, !b.open.timeout && !b.closed.timeout && b.same && b.len === a.len, 'S1.back', `closed=${ms(b.closed)},sameNode=${b.same},history=${a.len}->${b.len}`,
     'Back closes it too, the Desk as it was; opening and closing again leaves history.length as it was');
   const click = async (x: number, y: number) => {
     for (const type of ['mousePressed', 'mouseReleased']) await pg.S('Input.dispatchMouseEvent', { type, x, y, button: 'left', clickCount: 1 });
   };
   const esc = async () => { for (const type of ['keyDown', 'keyUp']) await pg.S('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 }); };
+  await pg.goto(BASE); // its drawer, shown again by the close, closed: a PC draws none
   await mobile(pg, false);
   try {
     await pg.goto(BASE);
@@ -1760,7 +1784,7 @@ async function p6(c: Ctx) {
  *  column (#desk-panel) with its agents' counts (working, done, idle) adding up to its account's agents less the blocked
  *  ones (those are under its Needs you). A click on wc-less's row in BASE's column opens its menu: its first item, Open
  *  in herdr, opens it in herdr (one POST …/focus, no drawer), and its Show here opens #/pane/<it>. W1.switch: a Desk's
- *  topbar is its header, no switcher there (a phone's has one), and a click on another Desk on the rail opens that Desk.
+ *  topbar is its header, no Desk square there (a phone's opens its drawer of Desks), and a click on another Desk on the rail opens that Desk.
  *  W1.desk: that Desk's Needs you and agent counts are on its status bar exactly while there is no sidebar (1023px: no
  *  sidebar, the counts; 1024px and 1280px: the sidebar with its column, neither on a bar), and come back with a phone's
  *  width. Down to a phone's width the sidebar goes, and #screen stays the same element. */
@@ -1811,7 +1835,7 @@ async function w1(c: Ctx) {
     const [first, second] = orch.map((o: any) => o.name as string);
     await pg.goto(`#/desk/${enc(first)}`);
     const btn = `document.querySelector('#sidebar a[data-desk=${js(second)}]')`;
-    const own = await pg.until(`!document.querySelector('#topbar .desk-switch') && !!document.querySelector('#topbar-title .desk-state')
+    const own = await pg.until(`!document.querySelector('#topbar #btn-desks') && !!document.querySelector('#topbar-title .desk-state')
       && (${btn}?.getBoundingClientRect().height ?? 0) > 0`, 5000);
     let switched = own;
     if (!own.timeout) {
@@ -1819,11 +1843,11 @@ async function w1(c: Ctx) {
       switched = await pg.until(`location.hash === ${js(`#/desk/${enc(second)}`)}`, 2000);
     }
     result(c, !own.timeout && !switched.timeout, 'W1.switch', `shown=${ms(own)},switched=${ms(switched)}`,
-      `1280px: #/desk/<the first orchestrator>: no .desk-switch in #topbar, its title the Desk's state (.desk-state), and the second on the rail in #sidebar, within 5s; a click on it opens #/desk/<it> within 2s`);
-    // the sidebar and its Desk column there from 1024px on, and the Desk's counts (and Needs you) on its bar exactly while they aren't
+      `1280px: #/desk/<the first orchestrator>: no Desk square (#btn-desks) in #topbar, its title the Desk's state (.desk-state), and the second on the rail in #sidebar, within 5s; a click on it opens #/desk/<it> within 2s`);
+    // the sidebar and its Desk column there from 1024px on, and the Desk's square (its drawer of Desks) in the topbar exactly while they aren't
     const split = `(() => { const side = !!document.getElementById('sidebar'), panel = !!document.querySelector('#sidebar #desk-panel');
       return side === (innerWidth >= 1024) && panel === side
-        && panel !== !!document.querySelector('#desk-status .desk-counts') && !(panel && document.querySelector('#desk-status [data-action="needs"]')); })()`;
+        && panel !== !!document.querySelector('#topbar #btn-desks') && !(panel && document.querySelector('#topbar [data-action="needs"]')); })()`;
     const at: string[] = [];
     let split1 = !switched.timeout;
     for (const width of [1023, 1024, 1280]) {
@@ -1836,7 +1860,7 @@ async function w1(c: Ctx) {
     const gone = await pg.until(`!document.getElementById('sidebar') && document.getElementById('screen') === window.__wcScreen`, 2000);
     const phone = await pg.until(split, 2000);
     result(c, split1 && !phone.timeout, 'W1.desk', `${at.join(',')},390:${ms(phone)}`,
-      "#/desk/<the second>: at 1023px no #sidebar, its .desk-counts; at 1024px and 1280px #sidebar with its #desk-panel, no .desk-counts or Needs you; at 390px the counts again; each within 2s");
+      "#/desk/<the second>: at 1023px no #sidebar, its square (#btn-desks, its drawer of Desks) in #topbar; at 1024px and 1280px #sidebar with its #desk-panel, no square or Needs you in #topbar; at 390px the square again; each within 2s");
     result(c, !shown.timeout && !g.timeout && geo.w === 368 && geo.topbar === 368 && geo.screen === 368 && geo.v === '368px' && screen === 1
       && !!herdr && !herdr.timeout && !!show && !show.timeout && !gone.timeout, 'W1',
       `rail=${ms(shown)},rows=${rows}:${g.timeout ? 'mismatch' : 'ok'},width=${geo.w},topbarX=${geo.topbar},screenX=${geo.screen},--sidebar-w=${geo.v},` +
@@ -1928,9 +1952,10 @@ async function p19(c: Ctx) {
   await pg.goto(BASE);
 }
 
-/** P20: a Desk's switcher, its topbar with two or more Desks (no view toggle there: the status bar has it), on a narrow
- *  phone (320px), where three Desks overflow it: on the last Desk and then the first, its button is in view and clear
- *  of a fade (28px), and an edge fades out (data-fade) exactly while there is more past it. */
+/** P20: a phone's drawer of Desks on a narrow phone (320x700): its topbar's square opens it from the left, 88% of the
+ *  screen wide (282px), the whole height; a Desk picked on its rail is shown under it (#/desk/<it>), the drawer staying
+ *  open on that Desk's column and on its one history entry (the popstate Chrome fires at once for the fragment's
+ *  navigation doesn't close it); ✕ then closes it there, and Back goes to the Desk before. */
 async function p20(c: Ctx) {
   const { pg } = c;
   const names: string[] = (await api(c, 'GET', '/api/state')).orchestrators.map((o: any) => o.name);
@@ -1938,32 +1963,38 @@ async function p20(c: Ctx) {
     result(c, true, 'P20', `n/a(${names.length} Desk)`, 'needs two or more orchestrators configured');
     return;
   }
-  const at: string[] = [];
-  let ok = true, over = false;
+  const [from, to] = names;
+  const DRAWER = `document.querySelector('.desk-drawer-content')`;
+  const pick = `document.querySelector('[data-desk-drawer] #desk-rail a[data-desk=${js(to)}]')`;
+  const on = `document.querySelector('[data-desk-drawer] #desk-rail [aria-current="page"]')?.dataset.desk`;
+  let got = '', ok = false;
   try {
     await pg.S('Emulation.setDeviceMetricsOverride', { width: 320, height: 700, deviceScaleFactor: 3, mobile: true });
-    for (const name of [names.at(-1)!, names[0]]) {
-      await pg.goto(`#/desk/${enc(name)}`);
-      const sw = `document.querySelector('#topbar .desk-switch')`;
-      const r = await pg.until(`(() => {
-        const sw = ${sw}, b = sw?.querySelector('.desk-switch-btn[aria-current="page"][data-orch=${js(name)}]');
-        if (!sw || !b || document.querySelector('#topbar #btn-view-toggle')) return false;
-        const s = sw.getBoundingClientRect(), r = b.getBoundingClientRect();
-        const start = sw.scrollLeft > 1, end = sw.scrollLeft + sw.clientWidth < sw.scrollWidth - 1;
-        const fade = start && end ? 'both' : start ? 'start' : end ? 'end' : undefined;
-        return sw.dataset.fade === fade && r.left >= s.left + (start ? 28 : 0) - 1 && r.right <= s.right - (end ? 28 : 0) + 1;
-      })()`, 3000);
-      const [fade, wide] = await pg.ev(`[${sw}?.dataset.fade ?? '', ${sw} ? ${sw}.scrollWidth > ${sw}.clientWidth : false]`);
-      over ||= wide;
-      ok &&= !r.timeout;
-      at.push(`${name}:${ms(r)}:${fade || 'none'}`);
-    }
+    await pg.goto(`#/desk/${enc(from)}`);
+    if ((await pg.until(`!!${DESKS_BTN}`, 3000)).timeout) throw new Error(`no Desk square in #/desk/${from}'s topbar`);
+    await pg.tapEl(DESKS_BTN);
+    const open = await pg.until(`!!${DRAWER} && !!${pick} && ${on} === ${js(from)}`, 3000);
+    await sleep(400); // its slide-in
+    const [left, width, height, len] = await pg.ev(`(() => { const r = ${DRAWER}.getBoundingClientRect();
+      return [Math.round(r.left), Math.round(r.width), Math.round(r.height), history.length]; })()`);
+    await pg.tapEl(pick);
+    const moved = await pg.until(`location.hash === ${js(`#/desk/${enc(to)}`)} && ${on} === ${js(to)}`, 3000);
+    await sleep(400); // a close would have run by now
+    const [still, len1, marked] = await pg.ev(`[!!${DRAWER}, history.length, typeof history.state?.deskDrawer === 'number']`);
+    await pg.tapEl(`document.getElementById('btn-desk-drawer-close')`);
+    const closed = await pg.until(`!${DRAWER} && location.hash === ${js(`#/desk/${enc(to)}`)} && history.state?.deskDrawer === undefined`, 3000);
+    await pg.ev('history.back()');
+    const back = await pg.until(`location.hash === ${js(`#/desk/${enc(from)}`)}`, 3000);
+    ok = !open.timeout && left === 0 && Math.abs(width - 282) <= 1 && height === 700 && !moved.timeout && still && marked && len1 === len
+      && !closed.timeout && !back.timeout;
+    got = `open=${ms(open)},drawer=${left}+${width}x${height},moved=${ms(moved)},open=${still},entry=${marked}:${len}->${len1},closed=${ms(closed)},back=${ms(back)}`;
   } finally {
     await mobile(pg, true);
+    await pg.goto(BASE);
   }
-  result(c, ok && (over || names.length < 3), 'P20', `${at.join(',')},overflow=${over}`,
-    "320px: #/desk/<the last> then #/desk/<the first>: the topbar's .desk-switch (no #btn-view-toggle in #topbar) has that Desk's button in view, " +
-      "28px clear of a faded edge, and data-fade = the edges with more past them, each within 3s; three or more Desks overflow it");
+  result(c, ok, 'P20', got,
+    `320px: #/desk/<the first>: its topbar's square opens its drawer of Desks within 3s, from the left, 282px wide (88%), 700px tall; a tap on the second on its rail opens #/desk/<it> within 3s, ` +
+      "the drawer still open on its column, on the same history entry (its mark, no new one); ✕ closes it there (no mark left) within 3s, and Back opens #/desk/<the first> within 3s");
 }
 
 // ── the headless orchestrators: wc-h1 on the fake claude (H1-H13), the real wc-h2 (H-T2) ──
@@ -2045,12 +2076,15 @@ async function h2(c: Ctx) {
   const done = await waitFn(async () => (await hlStatus(c, 'wc-h1')) === 'done', 10_000, 200);
   await pg.goto('#/desk/wc-h1');
   const reply = await pg.until(`document.querySelectorAll('#chat-log .chat-assistant').length > ${n0} && ${CHAT}.includes('echo: slow 3')`, 5000);
-  const dot = `document.querySelector('.desk-switch-btn[data-orch="wc-h1"] .status-dot')?.dataset.status`;
+  // its dot on the rail of its drawer of Desks, opened once the reply is in
+  if (!reply.timeout && !(await pg.until(`!!${DESKS_BTN}`, 3000)).timeout) await pg.tapEl(DESKS_BTN);
+  const dot = `document.querySelector('[data-desk-drawer] #desk-rail a[data-desk="wc-h1"] .status-dot')?.dataset.status`;
   const seen = await pg.until(`${dot} === 'idle'`, 3000);
   const api0 = await hlStatus(c, 'wc-h1');
   result(c, !working.timeout && !done.timeout && !reply.timeout && !seen.timeout && api0 === 'done', 'H2',
     `working=${ms(working)},done=${ms(done)},reply=${ms(reply)},dot=${seen.v ? 'idle' : await pg.ev(dot)},api=${api0}`,
-    "Send 'slow 3' on wc-h1's Desk: working within 3s, done within 10s (on #/desk/wc-o2); back on its Desk the reply, and its switcher dot idle (seen) while /api/state still says done");
+    "Send 'slow 3' on wc-h1's Desk: working within 3s, done within 10s (on #/desk/wc-o2); back on its Desk the reply, and its dot on the rail of its drawer of Desks idle (seen) while /api/state still says done");
+  await pg.goto(BASE);
 }
 
 /** H3: its question in the answer panel: a tap answers it (the fake's tool_result has the answer); the old id is 409. */
@@ -2306,7 +2340,7 @@ async function h9(c: Ctx) {
   try {
     await hlDesk(c, 'wc-h1');
     const mark = await hlMark(c, 'wc-h1');
-    const needs = `document.querySelector('#desk-status [data-action="needs"]')`;
+    const needs = `document.querySelector('#topbar [data-action="needs"]')`; // it opens the drawer of Desks, its column the list
     const count = (n: number) => `${needs}?.textContent.startsWith('Needs you · ${n}')`;
     const listed = await pg.until(`${count(3)} && document.getElementById('conn-dot').classList.contains('connected')`, 20_000, 300);
     // a tap where it lands on `el`: a menu just closed fades out over what is under it for a moment
@@ -2318,8 +2352,8 @@ async function h9(c: Ctx) {
       return Date.now();
     };
     const pick = async (id: string, action: string): Promise<number> => {
-      if (!(await pg.ev(`!!document.querySelector('[data-needs-list]')`))) await pg.tapEl(needs);
-      await tapClear(`document.querySelector('[data-needs-list] [data-todo="${id}"]')`);
+      if (!(await pg.ev(`!!document.querySelector('[data-desk-drawer]')`))) await pg.tapEl(needs);
+      await tapClear(`document.querySelector('[data-desk-drawer] [data-todo="${id}"]')`);
       return tapClear(`document.querySelector('[data-todo-menu="${id}"] [data-action="${action}"]')`);
     };
     const reqs = (method: string, id: string, t: number) => pg.reqs.filter((q) => q.t >= t - 1000 && q.method === method && new URL(q.url).pathname.endsWith(`/todos/${id}`));
@@ -2375,10 +2409,17 @@ async function h11(c: Ctx) {
     return pg.tapEl(`document.getElementById(${js(id)})`);
   };
   try {
-    // ⚙: Settings on the Desk on screen, then its Rules (a popover the item before left open takes the first tap, to close)
+    // ⚙ in its drawer of Desks (its topbar's square): Settings on the Desk on screen, then its Rules (a menu the item before
+    // left open takes the first tap, to close)
     const row = `document.querySelector('#screen-settings [data-action=rules]')`;
+    const gear = `document.querySelector('[data-desk-drawer] #btn-settings')`;
     for (let i = 0; i < 3; i++) {
-      await pg.tapEl(`document.getElementById('btn-settings')`);
+      if (!(await pg.ev(`!!${gear}`))) {
+        await pg.tapEl(DESKS_BTN);
+        await pg.until(`!!${gear}`, 1500);
+        await sleep(400); // its slide-in
+      }
+      await pg.tapEl(gear);
       if (!(await pg.until(`!!${row}`, 1500)).timeout) break;
     }
     await pg.tapEl(row);
@@ -2693,18 +2734,22 @@ async function s3(c: Ctx) {
   }
 }
 
-/** S4: one more Desk, from a phone: "+" stands after the Desks in the top bar's switcher and opens Settings on the form for
- *  it (a name to give; nothing is saved here), and a Desk that has never run says what a Desk is over its Start. */
+/** S4: one more Desk, from a phone: "+" stands after the Desks on the rail of its drawer of Desks (its topbar's square) and
+ *  opens Settings on the form for it (a name to give; nothing is saved here), and a Desk that has never run says what a
+ *  Desk is over its Start. */
 async function s4(c: Ctx) {
   const { pg } = c;
   await pg.goto(BASE);
   const what = await pg.until(`document.querySelector('#screen-desk-stopped #desk-what')?.textContent.startsWith('A Desk is an orchestrator')
     && !!document.getElementById('btn-desk-start')`, 3000);
-  const plus = `document.querySelector('#topbar .desk-switch > :last-child')`;
-  const last = await pg.ev(`${plus}?.id === 'btn-desk-add' && ${plus}.getAttribute('aria-label') === 'Add a Desk'`);
+  const plus = `document.querySelector('[data-desk-drawer] #btn-desk-add')`;
   const t = Date.now();
   try {
-    await pg.ev(`${plus}.scrollIntoView({ inline: 'center' })`);
+    await pg.tapEl(DESKS_BTN);
+    await pg.until(`!!${plus}`, 3000);
+    await sleep(400); // its slide-in
+    const last = await pg.ev(`${plus}?.previousElementSibling === [...document.querySelectorAll('[data-desk-drawer] #desk-rail a.sidebar-desk')].at(-1)
+      && ${plus}.getAttribute('aria-label') === 'Add a Desk'`);
     await pg.tapEl(plus);
     const sheet = await pg.until(`location.hash === '#/settings' && !!document.querySelector('#screen-settings [data-settings-desk="+"][aria-current]')
       && !!document.querySelector('#screen-settings [data-desk-editor=""] [data-field=name]')`, 3000);
@@ -2713,10 +2758,11 @@ async function s4(c: Ctx) {
     const patches = pg.reqs.filter((q) => q.t >= t && q.method === 'PATCH').length; // from the tap on (S3's saves end right before)
     result(c, !what.timeout && last === true && !sheet.timeout && !closed.timeout && patches === 0, 'S4',
       `what=${ms(what)},last=${last},sheet=${ms(sheet)},closed=${ms(closed)},patches=${patches}`,
-      "wc-o2's Desk, never run, says what a Desk is over its Start within 3s; the switcher's last item is + (Add a Desk); a tap opens Settings on the form for one more, its name field, within 3s, " +
+      "wc-o2's Desk, never run, says what a Desk is over its Start within 3s; on the rail of its drawer of Desks, + (Add a Desk) comes after the last Desk; a tap opens Settings on the form for one more, its name field, within 3s, " +
         '✕ closes it back to the Desk within 3s; nothing is saved');
   } finally {
     await pg.ev(`document.getElementById('btn-settings-close')?.click()`);
+    await pg.goto(BASE);
   }
 }
 
