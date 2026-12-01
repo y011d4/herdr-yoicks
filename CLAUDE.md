@@ -321,11 +321,11 @@ All in `internal/bridge/` (one package):
   isn't "gone"). Escape is the top sheet's own: Settings', a Rules or Schedules sheet's over it (`sheet.ts`'s
   `useSheetEscape`, a stack: only the last one shown takes it; their Modals' `closeOnEscape` off): only with no confirm
   over it, which would else take the sheet and what was typed along, as the agent drawer's. One more Desk is the same
-  form with a name to give (`addDesk`, Settings on `NEW_DESK`): `+ Add a Desk` after the rail's Desks, `+` after a
+  form with a name to give (`addDesk`, Settings on `NEW_DESK`): `+` after the rail's Desks, `+` after a
   phone's switcher's (there with one Desk too, so it is always in sight), the no-Desk screen's Add a Desk, Settings' own `+`),
   Token,
   `Pane.tsx` and `PromptPanel.tsx` (`Dashboard.tsx`, named for the agents list there was, has an agent's row, `AgentRow`, and its
-  pieces), and on a PC the rail of Desks `Sidebar.tsx` beside them and a Desk's panel
+  pieces), and on a PC the sidebar beside them, `Sidebar.tsx`: the rail of Desks and the Desk's column
   `DeskPanel.tsx`; `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Desk's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
   Mantine's Notification; only the toasts take taps, the box too while the stack overflows) and `Modals.tsx`
   (Confirm, Rename and the image preview, all on Mantine's Modal) is portalled into `#modal-root`;
@@ -422,7 +422,7 @@ All in `internal/bridge/` (one package):
   child is back under the same `hl:<name>`) — on a phone its
   topbar (a stopped one's too) is the switcher between the Desks, however many (`DeskSwitcher`, in the title slot; stopped ones dimmed; `+` after the last; each with
   its "needs you" count, `ui/Todos.tsx`'s `needsYou`: its account's blocked agents, its question, its questions put off, its to-do items due now; the
-  PC rail's Desk rows have it too; it scrolls sideways, keeps the Desk on show in view, clear of its fades, and fades
+  PC rail's Desks have it too; it scrolls sideways, keeps the Desk on show in view, clear of its fades, and fades
   an edge with more past it, `data-fade`); then a
   status bar of one row (wrapping only where it must): "Needs you · n" (that count, orange; `To-do · n`, dim, while only items
   due later wait; none at all otherwise: `NeedsButton`), the counts of its account's agents (`deskSummary`; no orchestrators),
@@ -444,12 +444,11 @@ All in `internal/bridge/` (one package):
   While its child runs on rules from before the file changed (state `headless.rulesStale`: the runner's `rulesRead`
   against `rulesNow`, looked at on a start, a save and each minute, so a hand edit shows too) the sheet offers Reload now,
   and the Desk's ⋮ Reload rules (off mid-turn; `onRulesReload` and `DeskActions.reload`: App.tsx's `reloadDeskFlow`, holding
-  the Desk through the gap as a Clear). On a PC (`WIDE_QUERY`, as the rail: `theme.ts`'s `useWide`) there is
-  no switcher (the rail lists the Desks) and the topbar is the Desk's header, its name and status, then `DeskTools`; the bar
-  keeps Needs you and the counts until, from `PANEL_QUERY` (1280px, `usePanel`), the Desk's panel at its right
-  (`ui/DeskPanel.tsx`, drawn after the screen in `#screen`, a row then: its needs, the blocked agents as `AgentRow`s, the
-  to-do list, its other agents by urgency) has them; then only its warnings (no bar without
-  any). Needs you opens a Mantine Popover (Escape, a tap outside
+  the Desk through the gap as a Clear). On a PC (`WIDE_QUERY`, as the sidebar: `theme.ts`'s `useWide`) there is
+  no switcher (the rail lists the Desks) and the topbar is the Desk's header, its state alone (`DeskState`: its name is the
+  Desk's column's), then `DeskTools`; the Desk's column in the sidebar (`ui/DeskPanel.tsx`: its needs, the blocked agents
+  as `AgentRow`s, the to-do list, its other agents by urgency) has what Needs you and the counts have, so the bar keeps
+  only its warnings (no bar without any). Needs you opens a Mantine Popover (Escape, a tap outside
   and leaving the screen close it; as wide as a phone allows, no taller than the room below it): the blocked agents' chips, its
   question's line, and its to-do list (`ui/Todos.tsx` over the pure `todos.ts`: a tap on an item opens its menu, in three parts with a divider between each (closing it, putting it off, asking about it): Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its panel under the item (presets, `snoozeChoices`, each with the day and time it comes to, `whenLabel`, by the minute's clock while it stays open: a pick is the time shown, a relative one worked out again at the tap where that clock is behind, `pick`; before 05:00 its tomorrow morning is that day's 09:00, `nextMorning`; or a
   `datetime-local`; `PATCH …/todos/:id {due}`; not a modal, which would fight the popover's focus trap), an item due ahead under
@@ -857,7 +856,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   the in-progress scroll gesture. Renders defer via `pendingAnsi` while
   `terminalTouchActive` or scrolled above the bottom, and flush on touchend /
   return-to-bottom.
-- **Lists of agents have the same hazard** (a Desk's agents popover, its panel, the PC rail). State pushes
+- **Lists of agents have the same hazard** (a Desk's agents popover, its column, the PC rail). State pushes
   (agent_status_changed etc.) arrive constantly, so the scroll container must stay the **same element**, with
   the rows keyed by pane id (a recreated one snaps `scrollTop` to 0 and cancels an in-progress drag), and opt out of
   scroll anchoring (`[overflow-anchor:none]`: Chrome's scrolls it after a row a push moved). Like the terminal, it
@@ -886,16 +885,20 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   as it is. It keeps the scroll containers full width and makes the readable column with their padding
   (`--wide-gutter`; the bars and the composer around the chat take it as a `lg:px-(--wide-gutter)` class).
   At that width (`WIDE_QUERY`, `theme.ts`; theme.test checks it against style.css and `lg`) the shell
-  also draws the rail of Desks (`#sidebar`, `ui/Sidebar.tsx`, 248px) on every screen but the token one: a row per
-  orchestrator's Desk (after the last, `+ Add a Desk`: Settings on the form for one more; its dot, its name, its needs count, under them its agents' counts, `StatusCounts`; a click opens
-  the Desk), then Other: the agents no Desk's account lists, of every status, blocked first, as `AgentRow`s (`deskGroups`;
-  no Desk has them, and a phone has only their notifications). Its top, the topbar's height, has
-  the app's name, the connection dot (`#conn-dot`: App.tsx draws it there, else in the topbar) and ⚙ (`SettingsButton`:
-  the topbar's on a phone, the sidebar's on a PC, one `#btn-settings`), so the topbar beside it is the screen's own. It comes first in `#app`, in a
+  also draws the sidebar (`#sidebar`, `ui/Sidebar.tsx`, 368px) on every screen but the token one: the rail of Desks
+  (`#desk-rail`, 68px: the app's mark; a square per orchestrator's Desk, `.sidebar-desk`, its first letter, its needs count
+  and its dot on its corners, its name under it, a link that opens it; after the last `+`, Settings on the form for one
+  more; at its bottom the connection dot, `#conn-dot`: App.tsx draws it there, else in the topbar, and ⚙, `SettingsButton`:
+  the topbar's on a phone, the rail's on a PC, one `#btn-settings`), then the Desk on show's column (`#desk-panel`,
+  `ui/DeskPanel.tsx`, 300px: the Desk's name at the topbar's height, its needs, its agents with their counts,
+  `StatusCounts`, then Other: the agents no Desk's account lists, of every status, blocked first, as `AgentRow`s,
+  `deskGroups`; no Desk has them, and a phone has only their notifications). The Desk on show is `shown.hash`'s
+  (App.tsx), so a drawer or Settings in front of a Desk leaves it marked and its column as it is. The topbar beside it is the
+  screen's own. It comes first in `#app`, in a
   slot of its own, so `#topbar`/`#reconnect-banner`/`#screen` stay the same elements as it comes and
   goes; while it is there `#app` is a two-column grid (`#app:has(> #sidebar)`) and `--sidebar-w` is its
   width, for an overlay that should leave it usable (an agent's drawer, from Show here or a notification: the dimmed part
-  starts at `--sidebar-w`, so the rail stays usable under it). It holds still while a finger is down
+  starts at `--sidebar-w`, so the sidebar stays usable under it). It holds still while a finger is down
   (`useHeldState`). A click on an agent's name at this width (a blocked chip, a worker's name) opens
   it in herdr (`openAgent` → `focusInHerdr`); a click on a row opens its menu, Open in herdr first, then Show here, the drawer, and Stop agent… (a Desk's rows: Ask the orchestrator too).
 

@@ -55,7 +55,7 @@ Desk の環境変数には、API キーの課金になるものや、desk を動
 ### Desk にエージェントが 1 つも並ばない、または足りない {#agents-missing}
 
 Desk に並ぶのは、自分の Claude アカウントのエージェントだけです。アカウントは、プロセスの `CLAUDE_CONFIG_DIR` で見分けます
-([Claude アカウントごとの Desk](../guide/orchestrators#accounts))。PC でレールの **Other** に出るエージェントは、どの Desk も
+([Claude アカウントごとの Desk](../guide/orchestrators#accounts))。PC で左の列の **Other** に出るエージェントは、どの Desk も
 持たないアカウントのものです。macOS では、どの Desk にも並びません ([既知の制限](#known-limitations))。
 
 ## ワーカー {#workers}
@@ -101,7 +101,7 @@ Claude Code が、初めて開くフォルダを信頼するか (または起動
 
 - **macOS では Claude アカウントの確認ができません。** エージェントの Claude アカウントは Linux の
   `/proc` から読みます。macOS では、ペインのアカウントが要るコマンド (`overview`、`agent …`、
-  `worktree remove`) は断られ、orchestrator の Desk にはエージェントが 1 つも並ばず (PC の左のレールでは、すべて **Other** に並びます)、
+  `worktree remove`) は断られ、orchestrator の Desk にはエージェントが 1 つも並ばず (PC の左の列では、すべて **Other** に並びます)、
   **Clear** はアカウントを確かめずに起動し直し、CLI は自分の `CLAUDE_CONFIG_DIR` を呼び出し元のアカウントと
   みなします。
 - **npm で入れた Claude Code** は `node` として動くので、`yoicks` はそれを呼び出し元のエージェントの

@@ -21,7 +21,7 @@ import { apiGet, apiPost, getToken, headlessName, loadToken, onUnauthorized, orc
 import { dismissNotificationsForPane, notifyAgentStatus, notifyOrchestratorAlert, showToast } from '../notify.ts';
 import { closeAgent, drawerShows, focusInHerdr, go, showAgent } from '../nav.ts';
 import { openingMode } from '../pane-view.ts';
-import { deskHash, deskOf, nextOverlayBase, nextOverlayOverBase, resolveRoute } from '../routes.ts';
+import { deskHash, deskName, deskOf, nextOverlayBase, nextOverlayOverBase, resolveRoute } from '../routes.ts';
 import { STORAGE_DESK, findPane, lastDesk, markPaneSeen, setAppState, store, subscribe, type View } from '../store.ts';
 import type { AppState, ClearResponse, WsMessage } from '../types.ts';
 import { WIDE_QUERY } from '../theme.ts';
@@ -92,7 +92,7 @@ function closeSheet(gone = false): void {
 }
 
 export function App() {
-  const { kind, node, topbar, key } = useSyncExternalStore(subscribeShell, () => shown);
+  const { kind, node, topbar, key, hash } = useSyncExternalStore(subscribeShell, () => shown);
   const link = useSyncExternalStore(subscribeShell, () => linkUp);
   const wide = useMediaQuery(WIDE_QUERY, false, { getInitialValueInEffect: false }); // read now: no first paint without it
   const drawer = useSyncExternalStore(subscribeShell, () => sheet);
@@ -102,13 +102,15 @@ export function App() {
   const under = (drawer?.open || settings) && kind !== 'token' ? true : undefined;
   const slot = (content: ReactNode): ReactNode => <Fragment key={key}>{content}</Fragment>;
   const side = wide && kind !== 'token';
+  // the sidebar's Desk: the one on show, or under an overlay (a drawer, Settings: `shown` stays the Desk's)
+  const desk = hash ? deskName(hash) : null;
   // the connection: in the topbar, or at the sidebar's top while there is one (the topbar is the screen's own then)
   const dot = <div id="conn-dot" className={link ? 'conn-dot connected' : 'conn-dot'} title={link === null ? 'Disconnected' : link ? 'Connected' : 'Reconnecting…'}></div>;
   return (
     <>
       {/* a PC's: never over the token screen. Its slot stays when it isn't drawn, so the elements
           after it (#topbar, #reconnect-banner, #screen) stay the same as it comes and goes. */}
-      {side && <Sidebar dot={dot} />}
+      {side && <Sidebar dot={dot} desk={desk} />}
       <header id="topbar" className="topbar" inert={under} style={topbar ? undefined : { display: 'none' }}>
         <div id="topbar-left">{slot(topbar?.left)}</div>
         <div className="topbar-title" id="topbar-title">{slot(topbar?.title)}</div>

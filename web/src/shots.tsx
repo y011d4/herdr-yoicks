@@ -51,7 +51,7 @@ interface Shot {
   /** the sizes it is shot at, a phone alone by default: a PC too where it differs there (a branch on useWide or
    *  usePanel, a lg: class past the gutter) */
   sizes?: Size[];
-  /** its box's width on a PC, where it sits there (CSS px): by default a Desk's column beside the rail and its panel */
+  /** its box's width on a PC, where it sits there (CSS px): by default a Desk's chat column beside the sidebar */
   pc?: number;
   /** a height for the box (a column then), for what fills one (flex: 1): by default as tall as what it draws */
   height?: number;
@@ -68,7 +68,7 @@ interface Shot {
   clip?: () => Element | null | undefined;
 }
 
-const PC_COLUMN = 712; // a Desk's chat column on a 1280px PC: the rail's 248px and the panel's 320px beside it
+const PC_COLUMN = 712; // a Desk's chat column on a PC 1080px wide: the sidebar's 368px (the rail and the Desk's column) beside it
 
 // ── the fixture's data, as the app reads it ──
 
@@ -353,10 +353,10 @@ const shots: Shot[] = [
     act: async () => { await tap('.desk-todo', '[data-todo-menu]'); await tap('[data-todo-menu] [data-action=todo-snooze]', '[data-snooze]'); } },
 
   // a PC's: a Desk's panel (what waits there, its agents), one with a question put off, and the rail of Desks
-  { name: 'home-panel', sizes: ['pc'], pc: 320, draw: () => <DeskPanel name="personal" /> },
-  { name: 'home-panel-later', sizes: ['pc'], pc: 320, state: putOff, draw: () => <DeskPanel name="work" /> },
-  { name: 'rail', sizes: ['pc'], pc: 248, before: () => history.replaceState(null, '', '#/desk/personal'), // the Desk on show marked
-    draw: () => <Sidebar dot={<div className="conn-dot connected" />} /> },
+  { name: 'home-panel', sizes: ['pc'], pc: 300, draw: () => <DeskPanel name="personal" /> },
+  { name: 'home-panel-later', sizes: ['pc'], pc: 300, state: putOff, draw: () => <DeskPanel name="work" /> },
+  { name: 'rail', sizes: ['pc'], pc: 368, height: 720, // personal on show: marked, its column beside the rail
+    draw: () => <div style={{ display: 'flex', flex: 1, minHeight: 0 }}><Sidebar dot={<div className="conn-dot connected" />} desk="personal" /></div> },
 
   // a stopped Desk (its Start), one that has never run (what a Desk is), and the screen with no Desk at all
   { name: 'home-stopped', height: 420, draw: () => <StoppedDesk name="side" /> },

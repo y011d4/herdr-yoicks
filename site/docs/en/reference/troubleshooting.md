@@ -56,7 +56,7 @@ A crash restarts it, but after a fourth within ten minutes it stays stopped, wit
 ### A Desk lists none of my agents, or misses one {#agents-missing}
 
 A Desk lists only the agents of its own Claude account, told by their process's `CLAUDE_CONFIG_DIR`
-([A Desk per Claude account](../guide/orchestrators#accounts)). On a PC, an agent under **Other** in the rail is on an
+([A Desk per Claude account](../guide/orchestrators#accounts)). On a PC, an agent under **Other** in the left column is on an
 account no Desk has. On macOS no Desk lists any ([Known limitations](#known-limitations)).
 
 ## Workers {#workers}
@@ -107,7 +107,7 @@ the pane on its terminal.
 
 - **macOS: no Claude-account checks.** An agent's Claude account is read from Linux's `/proc`.
   On macOS, the commands that need a pane's account (`overview`, `agent …`, `worktree remove`)
-  refuse, an orchestrator's Desk lists none of the agents (a PC's rail has them all under **Other**), **Clear**
+  refuse, an orchestrator's Desk lists none of the agents (a PC's left column has them all under **Other**), **Clear**
   relaunches without checking the account, and the CLI takes its own `CLAUDE_CONFIG_DIR` as the
   caller's account.
 - **Claude Code installed with npm** runs as `node`, so `yoicks` doesn't recognize it as the

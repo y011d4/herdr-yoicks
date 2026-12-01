@@ -1626,7 +1626,7 @@ async function m2(c: Ctx) {
 }
 
 /** S1: Settings in front of the screen it came from, from ⚙: the topbar's at the screen's top right on a phone, the
- *  sidebar's at its top on a PC. Phone (390x844): on BASE it opens over the whole screen; ✕ and Back close it back to
+ *  rail's at its bottom on a PC. Phone (390x844): on BASE it opens over the whole screen; ✕ and Back close it back to
  *  the same Desk node, the history as it was. PC (1280, the sidebar beside it): a centered
  *  980px dialog; Escape closes it, and so does a click outside it. */
 async function s1(c: Ctx) {
@@ -1676,10 +1676,10 @@ async function s1(c: Ctx) {
     await sleep(400);
     await click(100, 800); // outside it (over the sidebar: a modal's backdrop covers it)
     const outside = await pg.until(`location.hash === ${js(BASE)} && !${SHEET}`, 3000);
-    const side = await pg.ev(`Math.round(document.getElementById('sidebar').getBoundingClientRect().right)`);
-    result(c, g.x < side && g.y <= 52 && !open.timeout && width === 980 && Math.abs(left - (1280 - 980) / 2) <= 1 && !escaped.timeout && !outside.timeout, 'S1.wide',
+    const rail = await pg.ev(`Math.round(document.getElementById('desk-rail').getBoundingClientRect().right)`);
+    result(c, g.x < rail && g.y >= 844 - 60 && !open.timeout && width === 980 && Math.abs(left - (1280 - 980) / 2) <= 1 && !escaped.timeout && !outside.timeout, 'S1.wide',
       `gear=${Math.round(g.x)},${Math.round(g.y)},open=${ms(open)},x=${left}+${width},escape=${ms(escaped)},outside=${ms(outside)}`,
-      "1280px: the sidebar's ⚙ (its top: x within it, y<=52) opens a centered 980px dialog; Escape closes it, and so does a click outside it, within 3s each");
+      "1280px: the rail's ⚙ (its bottom: x within the rail, y>=784) opens a centered 980px dialog; Escape closes it, and so does a click outside it, within 3s each");
   } finally {
     await mobile(pg, true);
   }
@@ -1755,15 +1755,15 @@ async function p6(c: Ctx) {
   }
 }
 
-/** W1: the PC's rail of Desks. On a PC (1280px): #sidebar left of the topbar and #screen, --sidebar-w its width (248px);
- *  a row per orchestrator, in /api/state's order,
- *  its counts (working, done, idle) adding up to its account's agents less the blocked ones (those are in its needs
- *  count). A click on wc-less's row in BASE's Desk panel opens its menu: its first item, Open in herdr, opens it in herdr
- *  (one POST …/focus, no drawer), and its Show here opens #/pane/<it>. W1.switch: a Desk's topbar is its header, no switcher
- *  there (a phone's has one), and a click on another Desk's row in the rail opens that Desk. W1.desk: that Desk's Needs
- *  you and agent counts are on its status bar until its panel has them (1023px: no rail, the counts; 1024px: the rail and
- *  the counts, no panel; 1280px: the rail and the panel, neither), and come back with a phone's width. Down to a phone's
- *  width the rail goes, and #screen stays the same element. */
+/** W1: the PC's sidebar: the rail of Desks and the Desk on show's column. On a PC (1280px): #sidebar left of the topbar
+ *  and #screen, --sidebar-w its width (368px); a Desk on the rail per orchestrator, in /api/state's order, and BASE's
+ *  column (#desk-panel) with its agents' counts (working, done, idle) adding up to its account's agents less the blocked
+ *  ones (those are under its Needs you). A click on wc-less's row in BASE's column opens its menu: its first item, Open
+ *  in herdr, opens it in herdr (one POST …/focus, no drawer), and its Show here opens #/pane/<it>. W1.switch: a Desk's
+ *  topbar is its header, no switcher there (a phone's has one), and a click on another Desk on the rail opens that Desk.
+ *  W1.desk: that Desk's Needs you and agent counts are on its status bar exactly while there is no sidebar (1023px: no
+ *  sidebar, the counts; 1024px and 1280px: the sidebar with its column, neither on a bar), and come back with a phone's
+ *  width. Down to a phone's width the sidebar goes, and #screen stays the same element. */
 async function w1(c: Ctx) {
   const { pg } = c;
   const less = c.rec.names.less;
@@ -1780,9 +1780,10 @@ async function w1(c: Ctx) {
       const st = await api(c, 'GET', '/api/state');
       const orch: any[] = st.orchestrators;
       const agents = allPanes(st).filter((p) => p.agent && !orch.some((o) => o.paneId === p.paneId));
-      const want = orch.map((o) => [o.name, agents.filter((p) => (o.agents == null || o.agents.includes(p.paneId)) && p.agent.status !== 'blocked').length]);
-      const dom = await pg.ev(`[...document.querySelectorAll('#sidebar a.sidebar-desk')].map((a) => [a.dataset.desk,
-        [...a.querySelectorAll('.status-counts [data-count]')].reduce((n, e) => n + parseInt(e.textContent, 10), 0)])`);
+      const base = orch.find((o) => `#/desk/${enc(o.name)}` === BASE);
+      const want = [orch.map((o) => o.name), agents.filter((p) => (base?.agents == null || base.agents.includes(p.paneId)) && p.agent.status !== 'blocked').length];
+      const dom = await pg.ev(`[[...document.querySelectorAll('#desk-rail a.sidebar-desk')].map((a) => a.dataset.desk),
+        [...document.querySelectorAll('#desk-panel [data-panel="agents"] .status-counts [data-count]')].reduce((n, e) => n + parseInt(e.textContent, 10), 0)]`);
       rows = `${js(want)}/${js(dom)}`;
       return js(dom) === js(want);
     }, 5000, 300);
@@ -1790,7 +1791,7 @@ async function w1(c: Ctx) {
       return { w: Math.round(document.getElementById('sidebar').getBoundingClientRect().width), topbar: x('topbar'), screen: x('screen'),
         v: getComputedStyle(document.documentElement).getPropertyValue('--sidebar-w').trim() }; })()`);
     const screen = await pg.ev(`window.__wcScreen = document.getElementById('screen'), 1`);
-    // a click on wc-less's row in the Desk panel opens its menu: Open in herdr first, then Show here, the drawer
+    // a click on wc-less's row in the Desk's column opens its menu: Open in herdr first, then Show here, the drawer
     const card = `document.querySelector('#desk-panel .agent-row[data-pane-id=${js(less)}]')`;
     let herdr: Awaited<ReturnType<typeof waitFn>> | null = null;
     let show: Awaited<ReturnType<typeof waitFn>> | null = null;
@@ -1818,10 +1819,10 @@ async function w1(c: Ctx) {
       switched = await pg.until(`location.hash === ${js(`#/desk/${enc(second)}`)}`, 2000);
     }
     result(c, !own.timeout && !switched.timeout, 'W1.switch', `shown=${ms(own)},switched=${ms(switched)}`,
-      `1280px: #/desk/<the first orchestrator>: no .desk-switch in #topbar, its title the Desk's (.desk-state), and the second's row in #sidebar, within 5s; a click on it opens #/desk/<it> within 2s`);
-    // the rail there from 1024px on, the panel from 1280px on, and the Desk's counts (and Needs you) exactly while there is no panel
-    const split = `(() => { const side = !!document.getElementById('sidebar'), panel = !!document.getElementById('desk-panel');
-      return side === (innerWidth >= 1024) && panel === (innerWidth >= 1280)
+      `1280px: #/desk/<the first orchestrator>: no .desk-switch in #topbar, its title the Desk's state (.desk-state), and the second on the rail in #sidebar, within 5s; a click on it opens #/desk/<it> within 2s`);
+    // the sidebar and its Desk column there from 1024px on, and the Desk's counts (and Needs you) on its bar exactly while they aren't
+    const split = `(() => { const side = !!document.getElementById('sidebar'), panel = !!document.querySelector('#sidebar #desk-panel');
+      return side === (innerWidth >= 1024) && panel === side
         && panel !== !!document.querySelector('#desk-status .desk-counts') && !(panel && document.querySelector('#desk-status [data-action="needs"]')); })()`;
     const at: string[] = [];
     let split1 = !switched.timeout;
@@ -1835,13 +1836,13 @@ async function w1(c: Ctx) {
     const gone = await pg.until(`!document.getElementById('sidebar') && document.getElementById('screen') === window.__wcScreen`, 2000);
     const phone = await pg.until(split, 2000);
     result(c, split1 && !phone.timeout, 'W1.desk', `${at.join(',')},390:${ms(phone)}`,
-      "#/desk/<the second>: at 1023px no #sidebar, its .desk-counts; at 1024px #sidebar and the counts, no #desk-panel; at 1280px #sidebar and #desk-panel, no .desk-counts or Needs you; at 390px the counts again; each within 2s");
-    result(c, !shown.timeout && !g.timeout && geo.w === 248 && geo.topbar === 248 && geo.screen === 248 && geo.v === '248px' && screen === 1
+      "#/desk/<the second>: at 1023px no #sidebar, its .desk-counts; at 1024px and 1280px #sidebar with its #desk-panel, no .desk-counts or Needs you; at 390px the counts again; each within 2s");
+    result(c, !shown.timeout && !g.timeout && geo.w === 368 && geo.topbar === 368 && geo.screen === 368 && geo.v === '368px' && screen === 1
       && !!herdr && !herdr.timeout && !!show && !show.timeout && !gone.timeout, 'W1',
       `rail=${ms(shown)},rows=${rows}:${g.timeout ? 'mismatch' : 'ok'},width=${geo.w},topbarX=${geo.topbar},screenX=${geo.screen},--sidebar-w=${geo.v},` +
         `herdr=${herdr ? ms(herdr) : 'no card'},show=${show ? ms(show) : 'no card'},phone=${ms(gone)}`,
-      "1280px: #sidebar 248px left of #topbar and #screen (--sidebar-w 248px), no link to an agents list, within 5s; a row per /api/state orchestrator, in order, " +
-        "its counts = its account's agents less the blocked; a click on wc-less's row in its Desk panel opens its menu, whose first item, Open in herdr, POSTs …/focus once, no drawer, and whose Show here opens #/pane/<it>, within 2s each; at 390px no #sidebar and the same #screen within 2s");
+      "1280px: #sidebar 368px left of #topbar and #screen (--sidebar-w 368px), no link to an agents list, within 5s; a Desk on the rail per /api/state orchestrator, in order, " +
+        "BASE's column's counts = its account's agents less the blocked; a click on wc-less's row in its Desk column opens its menu, whose first item, Open in herdr, POSTs …/focus once, no drawer, and whose Show here opens #/pane/<it>, within 2s each; at 390px no #sidebar and the same #screen within 2s");
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again

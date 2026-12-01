@@ -1,17 +1,18 @@
 /**
- * ui/DeskPanel.tsx — a PC's Desk panel, from PANEL_QUERY (1280px) on: the right column beside a Desk, running or stopped
- * (ui/Pane.tsx draws it after the screen, in #screen, which style.css makes a row then). What that Desk has for the user:
- * Needs you (its count: Todos.tsx's needsYou), its orchestrator's question, its account's blocked agents (as rows) and
- * its to-do list (Ask the orchestrator quotes an item in the composer beside it); then its other agents, working, done
- * and idle (byUrgency). A click on an agent's row opens its menu (Dashboard.tsx's AgentRow): Open in herdr, Show here, Ask
- * a running Desk's orchestrator about it (into the composer beside it), Stop. Narrower, the Desk's
- * status bar has the same in its popovers (Needs you, the counts).
+ * ui/DeskPanel.tsx — a PC's Desk column, in the left column beside the rail of Desks (ui/Sidebar.tsx, from WIDE_QUERY's
+ * 1024px): the Desk on show (`name`; none before a State or with no Desk) running or stopped. At the topbar's height its
+ * name; then what that Desk has for the user: Needs you (its count: Todos.tsx's needsYou), its orchestrator's question,
+ * its account's blocked agents (as rows) and its to-do list (Ask the orchestrator quotes an item in the composer beside
+ * it); then its other agents, working, done and idle (byUrgency); last Other, the agents no Desk's account lists, blocked
+ * first (no Desk has them, whichever is on show). A click on an agent's row opens its menu (Dashboard.tsx's AgentRow):
+ * Open in herdr, Show here, Ask a running Desk's orchestrator about it (into the composer beside it), Stop. A phone has
+ * the same in its Desk's status bar's popovers (Needs you, the counts).
  * It holds still while a finger is down (useHeldState), and keeps its scrollTop when a push reorders the rows (no
  * scroll anchoring).
  */
 import { Text } from '@mantine/core';
 import type { ReactNode } from 'react';
-import { byUrgency, deskSummary, type DashboardCard } from '../dashboard-group.ts';
+import { byUrgency, deskGroups, deskSummary, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
 import { store } from '../store.ts';
 import { todoQuote } from '../transcript.ts';
@@ -27,7 +28,7 @@ const heading = (text: string, end?: ReactNode) => (
   </div>
 );
 
-export function DeskPanel({ name }: { name: string }) {
+export function DeskPanel({ name }: { name: string | null }) {
   const [state, hold] = useHeldState();
   const now = useMinute();
   const o = state?.orchestrators.find((x) => x.name === name);
@@ -35,14 +36,19 @@ export function DeskPanel({ name }: { name: string }) {
   const s = deskSummary(cards, store.seenDone);
   const n = o && state ? needsYou(o, state, now) : 0;
   const rest = cards.filter((c) => !s.blocked.includes(c)); // the blocked ones are under Needs you
+  const other = byUrgency(deskGroups(agentCards(state), state?.orchestrators ?? []).find((g) => !g.desk)?.cards ?? [], store.seenDone);
   // a running Desk's composer, beside it, takes an item's quote
   const ask = o?.paneId ? (it: TodoItem): void => setQuote(draftKey('', o.name), todoQuote(it)) : undefined;
   // its account's agents only (`agents` known): the orchestrator's tools refuse any other
   const askAgent = o?.paneId && o.agents ? (c: DashboardCard): void => askAbout(o.name, c) : undefined;
   const askOff = !!o?.headless?.pending; // the composer is the question's then
   return (
-    <aside id="desk-panel" aria-label={`${orchestratorLabel(o)}: what needs you, and its agents`} {...hold}
-      className="w-[320px] shrink-0 overflow-y-auto overscroll-contain [overflow-anchor:none] border-l border-(--color-border) bg-(--color-surface) px-2 pb-4">
+    <aside id="desk-panel" aria-label={o ? `${orchestratorLabel(o)}: what needs you, and its agents` : 'Agents'} {...hold}
+      className="w-[300px] shrink-0 overflow-y-auto overscroll-contain [overflow-anchor:none] border-r border-(--color-border) bg-(--color-surface) px-2 pb-4">
+      {/* the topbar's height, kept in view over the list */}
+      <div className="sticky top-0 z-1 -mx-2 flex h-[52px] items-center border-b border-(--color-border) bg-(--color-surface) px-4">
+        {o && <Text id="desk-panel-name" fw={700} fz={17} truncate>{orchestratorLabel(o)}</Text>}
+      </div>
       {o && (
         <>
           <section data-panel="needs">
@@ -57,6 +63,12 @@ export function DeskPanel({ name }: { name: string }) {
             {!rest.length && <Text fz={13} c="dimmed" px={12}>{s.blocked.length ? 'Only the ones waiting on you.' : 'No agents.'}</Text>}
           </section>
         </>
+      )}
+      {other.length > 0 && (
+        <section data-panel="other">
+          {heading('Other')}
+          {other.map((c) => <AgentRow key={c.pane.paneId} card={c} />)}
+        </section>
       )}
     </aside>
   );

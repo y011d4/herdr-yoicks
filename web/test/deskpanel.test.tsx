@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
-// ui/DeskPanel.tsx, a PC's Desk panel (from 1280px, beside the Desk): Needs you (its count), the orchestrator's question,
-// the blocked agents as rows and the to-do list; then the other agents by urgency. An agent's row opens
+// ui/DeskPanel.tsx, a PC's Desk column (from 1024px, in the sidebar beside the rail): its name, Needs you (its count), the
+// orchestrator's question, the blocked agents as rows and the to-do list; then the other agents by urgency; then Other. An agent's row opens
 // it in herdr on a PC, its ⋮ Open in herdr, Show here, Ask the orchestrator and Stop agent… (Dashboard.tsx's AgentRow). The recorded State: personal (p4,
 // running; its account p1 p3 p4) and work (stopped, its account unknown: every agent); agents p1 (working) p7 (unknown)
 // p6 (blocked) p3 (done, herdr's name w-review).
@@ -27,7 +27,7 @@ let posts: string[];
 let deletes: string[];
 let unmount: (() => Promise<void>) | null = null;
 let c: HTMLElement;
-async function show(name: string, state: AppState): Promise<void> {
+async function show(name: string | null, state: AppState): Promise<void> {
   setAppState(state);
   const r = await render(<DeskPanel name={name} />);
   unmount = r.unmount;
@@ -73,6 +73,37 @@ describe('DeskPanel', () => {
       .map((e) => `${e.textContent}${e.classList.contains('opacity-40') ? ' (dimmed)' : ''}`),
     ['0 working (dimmed)', '1 done', '1 idle'], 'its counts after the heading, each, a zero dimmed');
     assert.ok(!c.querySelector('aside#desk-panel a'), 'no link to a list: these are its agents');
+  });
+
+  it('has the Desk\'s name at its top; with no Desk on show, nothing of one', async () => {
+    await show('personal', fresh());
+    assert.equal(c.querySelector('#desk-panel-name')!.textContent, 'Personal');
+    await unmount!();
+    await show(null, fresh());
+    assert.ok(!c.querySelector('#desk-panel-name') && !c.querySelector('[data-panel="needs"]') && !c.querySelector('[data-panel="agents"]'));
+    assert.equal(c.querySelector('aside#desk-panel')!.getAttribute('aria-label'), 'Agents');
+    assert.deepEqual(ids('[data-panel="other"] .agent-row'), ['p6', 'p7'], 'Other still');
+  });
+
+  it("lists under Other the agents no Desk's account lists, of every status, blocked first, as rows; none without them", async () => {
+    await show('personal', fresh());
+    const other = c.querySelector<HTMLElement>('[data-panel="other"]')!;
+    assert.equal(other.firstElementChild!.textContent, 'Other');
+    assert.ok(other === c.querySelector('aside#desk-panel')!.lastElementChild, "last, after the Desk's own");
+    assert.deepEqual(ids('[data-panel="other"] .agent-row'), ['p6', 'p7'], 'p6 blocked, then p7 (unknown)');
+    await fire(() => other.querySelector<HTMLElement>('.agent-row[data-pane-id="p6"]')!.click());
+    assert.deepEqual([...other.querySelectorAll<HTMLElement>('[data-agent-more="p6"] [role="menuitem"]')].map((e) => e.dataset.action), ['herdr', 'show', 'stop'],
+      "a click on a row opens its menu, a PC's: Open in herdr first; no Ask (no Desk's orchestrator has it)");
+    await unmount!();
+    const s = fresh();
+    s.workspaces[1].tabs[0].panes[1].agent!.status = 'idle'; // p6: not blocked, still Other, after p7 (the newer change)
+    await show('personal', s);
+    assert.deepEqual(ids('[data-panel="other"] .agent-row'), ['p7', 'p6']);
+    await unmount!();
+    const t = fresh();
+    t.orchestrators[0].agents!.push('p6', 'p7'); // personal's account: every agent is a Desk's
+    await show('personal', t);
+    assert.ok(!c.querySelector('[data-panel="other"]'));
   });
 
   it('says so when nothing waits and there are no agents', async () => {
