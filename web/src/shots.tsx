@@ -174,6 +174,15 @@ const general = (): Promise<void> => tap('[data-part=general]', '#config-note');
 const section = (title: string) => (): Element | undefined =>
   [...document.querySelectorAll('.settings-section')].find((e) => e.firstElementChild?.textContent === title);
 
+/** a check written as a script (made up) */
+const CHECK_SCRIPT = `#!/usr/bin/env python3
+import json, subprocess
+
+out = subprocess.run(["gh", "search", "prs", "--review-requested=@me", "--state=open", "--json", "url,title"], capture_output=True, text=True, check=True)
+for pr in json.loads(out.stdout):
+    print(pr["url"], pr["title"])
+`;
+
 // ── the shots ──
 
 const shots: Shot[] = [
@@ -364,6 +373,15 @@ const shots: Shot[] = [
     act: async () => {
       await tap('.schedules-sheet [data-action=schedule-from-template]', '[data-templates] [data-template=pr-merges]');
       await tap('[data-templates] [data-template=pr-merges]', '.schedules-sheet [data-schedule-editor=pr-merges] [data-field=every]');
+    } },
+  // the check opened over the whole screen (⤢), a script in it: unwrapped, its long line past the edge; a PC's in focus
+  { name: 'schedule-check', sizes: ['phone', 'pc'], before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('[data-check-editor]'),
+    act: async () => {
+      await tap('[data-schedule=reviews] [data-action=schedule-open]', '[data-schedule-editor=reviews]');
+      await tap('[data-action=check-expand]', '[data-check-editor] textarea');
+      const t = $<HTMLTextAreaElement>('[data-check-editor] textarea')!;
+      t.value = CHECK_SCRIPT;
+      if (matchMedia(WIDE_QUERY).matches) await until(() => document.activeElement === t, 'the script in focus');
     } },
   // its lower part: what wakes the Desk (a check, counting new lines), the instruction and the example of the message
   { name: 'schedule-wake', before: () => openSchedules('personal'), draw: () => <SchedulesSheet />, clip: () => $('.schedules-sheet [data-field=wake]'),
