@@ -136,7 +136,8 @@ All in `internal/bridge/` (one package):
   4 KB, each `[yoicks] > `, data) and the wake-up (`scheduleMessage`: never `[yoicks] <word>: …`, the chat's worker
   notice). `scheduler.go` runs them from the minute's tick (`lookSchedules`: every due run decided first under `sched.mu`,
   the soonest due first, then each on its own goroutine, `checkSlots` commands at a time, one run per schedule,
-  `inflight`; `lookSoon` after a save; a file that doesn't parse runs none and keeps the records) on its own time (`sched.now`; tests set it): the check is the schedule's `command`, alone,
+  `inflight`; `lookSoon` after a save; a file that doesn't parse runs none and keeps the records; the State's list,
+  `views`, is the last look's, so `newServer` takes the files' (`takeDefs`, nothing run) before the first) on its own time (`sched.now`; tests set it): the check is the schedule's `command`, alone,
   one line or a script (8000 bytes), through `/bin/sh -c`, or, starting with `#!`, from a 0600 temp file on that line's
   interpreter as Linux splits it, its path in a failure's line read `script` (one alert) (`runCheck`: home dir, the bridge's env plus `YOICKS_BIN`, its own binary, its own process group, killed at 30 s and once it is
   done, 64 KB read; exit 0
