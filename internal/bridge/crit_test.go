@@ -710,7 +710,7 @@ func TestCritApproved(t *testing.T) {
 }
 
 // What an Approve pushes: the checkout's branch, never origin's default (main or master while origin/HEAD isn't set), a
-// detached HEAD, or a PR crit fetched.
+// detached HEAD, a name git push would read as a forced refspec, or a PR crit fetched.
 func TestPushBranch(t *testing.T) {
 	repo := t.TempDir()
 	git := func(args ...string) {
@@ -726,7 +726,7 @@ func TestPushBranch(t *testing.T) {
 		git("checkout", "-q", "-B", branch)
 		return critJob{dir: repo, args: []string{"--no-open"}}
 	}
-	for branch, want := range map[string]string{"feat/a-1.2": "feat/a-1.2", "main": "", "master": "", "trunk": "trunk", "a$(b)+c": "a$(b)+c"} {
+	for branch, want := range map[string]string{"feat/a-1.2": "feat/a-1.2", "main": "", "master": "", "trunk": "trunk", "a$(b)+c": "a$(b)+c", "+x": ""} {
 		if got := pushBranch(on(branch)); got != want {
 			t.Errorf("on %s with no origin/HEAD: %q, want %q", branch, got, want)
 		}

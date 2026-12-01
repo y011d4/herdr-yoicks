@@ -722,7 +722,7 @@ func shellWord(s string) string {
 
 // pushBranch is the branch an Approve has the agent push to origin: the reviewed checkout's own (not a PR crit fetched),
 // when it is on a branch, not origin's default (main or master, where origin/HEAD isn't set); "" for none (a detached
-// HEAD too, and a name git push would take for an option).
+// HEAD too, and a name git push would take for an option or a forced refspec: a leading - or +).
 func pushBranch(j critJob) string {
 	if slices.Contains(j.args, "--pr") {
 		return ""
@@ -731,7 +731,7 @@ func pushBranch(j critJob) string {
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "git", "-C", j.dir, "symbolic-ref", "--short", "-q", "HEAD").Output()
 	b := strings.TrimSpace(string(out))
-	if err != nil || b == "" || strings.HasPrefix(b, "-") {
+	if err != nil || b == "" || strings.ContainsAny(b[:1], "-+") { // an option, a forced refspec
 		return ""
 	}
 	if def := originDefault(j.dir); b == def || def == "" && (b == "main" || b == "master") {
