@@ -37,8 +37,6 @@ export interface PaneViewOpts {
   showToggle(visible: boolean): void;
   /** store.view.paneViewMode was set (the toggle's label; Desk's terminal keys) */
   modeChanged(): void;
-  /** Desk's "doing now": the orchestrator's latest tool call since it last spoke */
-  activity(text: string | null): void;
   /** the answer panel's content while the pane is blocked in chat; null: no panel */
   prompt(p: PanelPrompt | null): void;
   /** the chat's ↓: `away`, the user left its newest item (it no longer follows); `unread`, items came
@@ -206,6 +204,20 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   let chatCursor = 0; // byte offset into the transcript for incremental fetches
   let chatProbing = false; // an availability probe is in flight — prevents overlap
   let activity: string | null = null; // Desk: latest tool call since the orchestrator last spoke
+  // A Desk's orchestrator at work: a bubble at the chat's end (ui/ChatLog.tsx's Typing) while its State says so (working:
+  // from the message that starts a turn to its end, an interrupt, a Stop or its child's end; a State read after a
+  // reconnect says it anew), with what it is doing: its latest tool call, else "thinking…". None while it compacts (no
+  // reply comes of it: the "doing now" line says so).
+  let typing: string | null = null;
+  function showTyping(): void {
+    const h = headless ? orchestratorOfPane(store.appState, paneId)?.headless : undefined;
+    const next = h?.status === 'working' && h.compact?.state !== 'running' ? activity ?? 'thinking…' : null;
+    if (next === typing) return;
+    typing = next;
+    chat.typing(next);
+    stay();
+  }
+  showTyping();
   let suggestions: string[] = []; // Desk: its latest reply's suggestions (latestSuggestions)
   const suggest = (list: string[]): void => {
     if (list.join('\n') !== suggestions.join('\n')) opts.suggest?.(list);
@@ -318,7 +330,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     chat.taken(items); // the outbox's messages it has, a hidden line's too
     if (desk) {
       activity = latestActivity(items, null);
-      opts.activity(activity);
+      showTyping();
       suggest(latestSuggestions(items, []));
       calls = new Map();
       items = conversationItems(items, calls);
@@ -340,7 +352,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     chat.taken(items);
     if (desk) {
       activity = latestActivity(items, activity);
-      opts.activity(activity);
+      showTyping();
       suggest(latestSuggestions(items, suggestions));
       items = conversationItems(items, calls);
       if (items.length === 0) return;
@@ -630,6 +642,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       if (destroyed || !suspended) return;
       suspended = false;
       showOutbox(); // what came of it under the drawer
+      showTyping();
       term.setHeld(false);
       view.paneViewMode = mode;
       opts.showToggle(chatAvailable && !headless);
@@ -646,6 +659,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     onState() {
       if (destroyed || suspended) return;
       showOutbox();
+      showTyping();
       updatePromptPanel(); // agent may have just become (un)blocked
       settlePendingAnswer(); // ...because a tapped answer landed
     },

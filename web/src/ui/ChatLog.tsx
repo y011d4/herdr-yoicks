@@ -36,6 +36,8 @@ export interface ChatLog {
   outbox(entries: HeadlessOutgoing[]): void;
   /** the transcript's items, the ones a Desk's chat hides too (a local command's line): their ids are had */
   taken(items: TimelineItem[]): void;
+  /** a Desk's: its orchestrator at work, after everything else (Typing): what it is doing; null: none */
+  typing(label: string | null): void;
   destroy(): void;
 }
 
@@ -47,6 +49,7 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
   const root = createRoot(el);
   let items: TimelineItem[] = [];
   let outbox: HeadlessOutgoing[] = [];
+  let typing: string | null = null;
   // the ids of the user items it has had, across resets (a capped tail may no longer hold an outbox entry's item)
   const had = new Set<string>();
   const note = (list: TimelineItem[]): number => { const n = had.size; for (const it of list) if (it.kind === 'user' && it.id) had.add(it.id); return had.size - n; };
@@ -57,7 +60,8 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
     flushSync(() => root.render(
       <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}>
         <ReplyTo value={reply ?? null}><AddTodo value={todo ?? null}>
-          <Items key={drawn} items={items} outbox={outbox} had={had} desk={desk} undelivered={undelivered} />
+          <Items key={drawn} items={items} outbox={outbox} had={had} desk={desk} undelivered={undelivered} busy={typing !== null} />
+          {desk && <Typing label={typing} />}
         </AddTodo></ReplyTo>
       </MantineProvider>,
     ));
@@ -71,16 +75,18 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
     append(more) { items = [...items, ...more]; note(more); draw(); },
     outbox(entries) { outbox = entries; draw(); },
     taken(list) { if (note(list) && outbox.length) draw(); },
+    typing(label) { if (label !== typing) { typing = label; draw(); } },
     // not during a React render (the pane's unmount calls this): after it
     destroy() { clearTimeout(midnight); queueMicrotask(() => root.unmount()); },
   };
 }
 
-function Items({ items, outbox, had, desk, undelivered }:
-  { items: TimelineItem[]; outbox: HeadlessOutgoing[]; had: Set<string>; desk: boolean; undelivered?: (id: string, resend: boolean) => void }) {
+function Items({ items, outbox, had, desk, undelivered, busy }:
+  { items: TimelineItem[]; outbox: HeadlessOutgoing[]; had: Set<string>; desk: boolean; undelivered?: (id: string, resend: boolean) => void; busy: boolean }) {
   // an outbox entry the transcript has (an item with its id) is that item: never drawn twice
   const sent = outbox.filter((o) => !had.has(o.id));
-  if (!items.length && !sent.length) return <Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>;
+  // nothing to show while its orchestrator works (a tail of hidden tool calls, a wake-up's first turn): its bubble alone
+  if (!items.length && !sent.length) return busy ? null : <Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>;
   const today = new Date().setHours(0, 0, 0, 0); // a new day draws the times again (a memo'd item keeps its own)
   const cut = cuts(items); // an interrupt appended later marks items before it: those are drawn again
   return (
@@ -118,6 +124,25 @@ function Outgoing({ entry, today, act }: { entry: HeadlessOutgoing; today: numbe
     </div>
   );
 }
+
+/** A Desk's orchestrator at work (pane-view.ts: while its State says working), where its reply will come: a left bubble
+ *  as its replies are, after the outbox (a message queued waits behind this turn), with three dots and what it is doing
+ *  in its own words (`label`: its tool, "thinking…"), as dim as the "doing now" line was. The dots pulse unless the
+ *  user asks for less motion. A screen reader hears that it works from the Desk's live region (Pane.tsx), once, not
+ *  each tool. */
+function Typing({ label }: { label: string | null }) {
+  return label === null ? null : (
+    <Paper className="chat-typing max-w-[92%] self-start rounded-[14px_14px_14px_4px]" withBorder bg="dark.7" px={12} py={8} data-typing="">
+      <Group gap={8} wrap="nowrap">
+        <span aria-hidden className="flex shrink-0 gap-1">
+          {[0, 1, 2].map((i) => <span key={i} className={DOT} style={{ animationDelay: `${i * 160}ms` }} />)}
+        </span>
+        <Text span ff="monospace" fz={12} c="dimmed" truncate>{label}</Text>
+      </Group>
+    </Paper>
+  );
+}
+const DOT = 'size-1.5 rounded-full bg-(--color-text-dim) motion-safe:animate-typing';
 
 /** When a message was sent, in local time (the day too when not `today`'s): "18:00", "yesterday 09:05", "11/30 09:00". */
 const chatTime = (ts: number, today: number): string => dueLabel(ts, today).text.replace(/^today /, '');

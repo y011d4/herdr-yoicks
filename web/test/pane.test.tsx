@@ -656,8 +656,10 @@ describe('Desk', () => {
     const setPanel = fakeMedia(PANEL_QUERY, true); // from 1280px: its panel has what a bar would
     await desk(s);
     assert.equal($('#desk-activity').style.display, '');
-    assert.equal($('#desk-activity').firstElementChild!.textContent, 'thinking…');
-    assert.ok($('#desk-activity #btn-desk-interrupt'), '■ beside it');
+    assert.equal($('#desk-activity').textContent, '■', 'what it does is said in its chat (ChatLog.tsx\'s Typing)');
+    assert.ok($('#desk-activity #btn-desk-interrupt'));
+    const told = () => $('#screen-pane > [role="status"]').textContent;
+    assert.equal(told(), 'The orchestrator is working on a reply.', 'a screen reader hears it, once: not each tool');
     assert.ok($('#tb .desk-state') && !$('#tb .desk-switch') && container.querySelector('#desk-status .desk-row') === null
       && $('#desk-status').textContent!.startsWith('⚠ Schedule reviews failing'), 'a PC: in the topbar, no switcher (the sidebar lists the Desks); its bar has its warnings alone (the recorded reviews failed)');
     assert.ok(container.querySelector('#tb #btn-settings') === null, "⚙ is the sidebar's");
@@ -665,6 +667,7 @@ describe('Desk', () => {
     assert.equal($('.desk-state').textContent, '· working…');
     await fire(() => setAppState(fresh()));
     assert.equal($('#desk-activity').style.display, 'none');
+    assert.equal(told(), '');
     assert.equal($('.desk-state').textContent, '· ready');
     await setPanel(false);
     await setWide(false);

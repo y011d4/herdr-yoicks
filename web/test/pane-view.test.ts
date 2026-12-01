@@ -38,11 +38,11 @@ const ASK = ['─'.repeat(28), ' ☐ Fruit', 'Pick a fruit', '', '❯ 1. apple',
 
 let container: HTMLElement;
 let view: PaneView;
-let calls: { toggle: boolean[]; modes: number; activity: Array<string | null>; prompt: Array<PanelPrompt | null>; jump: string[] };
+let calls: { toggle: boolean[]; modes: number; prompt: Array<PanelPrompt | null>; jump: string[] };
 function open(paneId: string): void {
-  calls = { toggle: [], modes: 0, activity: [], prompt: [], jump: [] };
+  calls = { toggle: [], modes: 0, prompt: [], jump: [] };
   view = createPaneView(container, paneId, {
-    showToggle: (v) => calls.toggle.push(v), modeChanged: () => calls.modes++, activity: (a) => calls.activity.push(a),
+    showToggle: (v) => calls.toggle.push(v), modeChanged: () => calls.modes++,
     prompt: (p) => calls.prompt.push(p), jump: (away, unread) => calls.jump.push(away ? (unread ? 'away+new' : 'away') : 'end'),
   });
 }
@@ -521,7 +521,7 @@ describe("pane view: a Desk's suggestions", () => {
   it("tells its latest reply's once they change; after a send (echo) the next reply's are told even when they are the same words", async () => {
     store.view.deskMode = true;
     const told: string[][] = [];
-    view = createPaneView(container, 'hl:pilot', { showToggle() {}, modeChanged() {}, activity() {}, prompt() {}, jump() {}, suggest: (l) => told.push(l) });
+    view = createPaneView(container, 'hl:pilot', { showToggle() {}, modeChanged() {}, prompt() {}, jump() {}, suggest: (l) => told.push(l) });
     const said = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });
     const more = (items: TimelineItem[], cursor: number): void =>
       push({ type: 'transcript_items', paneId: 'hl:pilot', available: true, sessionId: transcript[0].sessionId!, items, cursor, reset: false });
@@ -549,7 +549,7 @@ describe("pane view: a Desk's outbox", () => {
     };
     const shown = (): string[] => [...chatLog().querySelectorAll<HTMLElement>('[data-outbox]')].map((e) => `${e.textContent} ${e.dataset.outbox}`);
     sending([{ id: 'b', text: 'second', state: 'queued' }]);
-    view = createPaneView(container, 'hl:personal', { showToggle() {}, modeChanged() {}, activity() {}, prompt() {}, jump() {} });
+    view = createPaneView(container, 'hl:personal', { showToggle() {}, modeChanged() {}, prompt() {}, jump() {} });
     assert.deepEqual(shown(), ['second queued'], 'at once, before its transcript is read');
     await answer('/transcript', { ...transcript[0], items: [{ kind: 'assistant', text: 'Ready.', sidechain: false, ts: null }] });
     assert.deepEqual(shown(), ['second queued'], 'after the chat read in');
@@ -559,5 +559,54 @@ describe("pane view: a Desk's outbox", () => {
     sending([{ id: 'c', text: 'third', state: 'undelivered' }]);
     view.onState();
     assert.deepEqual(shown(), ['thirdResendCopyDismiss undelivered']);
+  });
+});
+
+describe("pane view: a Desk's orchestrator at work", () => {
+  afterEach(() => { store.view.deskMode = false; });
+
+  it('shows a bubble at the end of its chat while its State says working, with what it does, and none once it stops', async () => {
+    store.view.deskMode = true;
+    const at = (status: 'working' | 'blocked' | 'done' | 'idle' | 'stopped', compacting = false, queued = true): void => {
+      const s = structuredClone(state);
+      const h = s.orchestrators.find((o) => o.name === 'personal')!.headless;
+      h.status = status;
+      h.compact = compacting ? { state: 'running', from: 64, to: null, error: '' } : null;
+      h.outbox = queued ? [{ id: 'q', text: 'and then?', images: 0, at: 0, state: 'queued' }] : [];
+      setAppState(s);
+      view.onState();
+    };
+    const bubble = () => chatLog().querySelector<HTMLElement>('[data-typing]');
+    const said = (items: TimelineItem[], cursor: number, reset = false): void =>
+      push({ type: 'transcript_items', paneId: 'hl:personal', available: true, sessionId: transcript[0].sessionId!, items, cursor, reset });
+    const tool: TimelineItem = { kind: 'tool_use', id: 't1', name: 'agent_read', summary: 'wc-shell', todos: null, ask: null, sidechain: false, ts: null };
+    view = createPaneView(container, 'hl:personal', { showToggle() {}, modeChanged() {}, prompt() {}, jump() {} });
+    at('working');
+    await answer('/transcript', { ...transcript[0], items: [{ kind: 'user', text: 'look at it', sidechain: false, ts: null }] });
+    assert.equal(bubble()!.textContent, 'thinking…');
+    assert.ok(chatLog().lastElementChild === bubble(), 'last');
+    assert.ok(bubble()!.previousElementSibling!.matches('[data-outbox="queued"]'), 'after the message queued behind its turn');
+    said([tool], 301); // a hidden tool call: no item drawn, the bubble says it
+    assert.equal(bubble()!.textContent, 'agent_read wc-shell');
+    said([{ kind: 'assistant', text: 'It is fine.', sidechain: false, ts: null }], 302);
+    assert.equal(bubble()!.textContent, 'thinking…', 'it spoke: what comes next is its own');
+    at('blocked'); // its question: the panel asks, nothing is being written
+    assert.ok(bubble() === null);
+    at('working', true);
+    assert.ok(bubble() === null, 'compacting: no reply comes of it');
+    at('working');
+    said([tool], 10, true); // a reconnect's re-watch: the log drawn afresh
+    assert.equal(bubble()!.textContent, 'agent_read wc-shell');
+    for (const end of ['done', 'idle', 'stopped'] as const) { // a reply, an interrupt, a Stop or a crash
+      at('working');
+      assert.ok(bubble());
+      at(end);
+      assert.ok(bubble() === null, end);
+    }
+    at('working', false, false);
+    said([tool], 20, true); // a reconnect mid-turn whose tail is all hidden tool calls
+    assert.ok(!!bubble() && chatLog().querySelector('.chat-empty') === null, 'its bubble, not "No messages yet." over it');
+    at('idle', false, false);
+    assert.equal(chatLog().textContent, 'No messages yet.');
   });
 });

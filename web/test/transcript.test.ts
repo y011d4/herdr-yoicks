@@ -604,6 +604,7 @@ describe('conversationItems / latestActivity (desk chat)', () => {
     assert.equal(first, 'Bash herdr agent start w-x');
     assert.equal(latestActivity([result], first), first); // a result keeps the step shown
     assert.equal(latestActivity([a('started w-x')], first), null); // it spoke: thinking/writing again
+    assert.equal(latestActivity([tool('mcp__yoicks__agent_read', 'w-x')], null), 'agent_read w-x', 'an MCP tool by its own name');
   });
 });
 

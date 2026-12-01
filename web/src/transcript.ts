@@ -488,15 +488,18 @@ export function latestSuggestions(items: TimelineItem[], prev: string[]): string
 
 /**
  * What the agent is doing right now, folded over newly arrived items: its latest
- * tool call since it last spoke, or null (thinking / writing). Pass the previous
+ * tool call since it last spoke (an MCP tool by its own name: agent_read, not
+ * mcp__yoicks__agent_read), or null (thinking / writing). Pass the previous
  * result as `prev` so appends continue from it.
  */
 export function latestActivity(items: TimelineItem[], prev: string | null): string | null {
   let cur = prev;
   for (const it of items) {
     if (it.sidechain) continue;
-    if (it.kind === 'tool_use') cur = it.summary ? `${it.name} ${it.summary}` : it.name;
-    else if (it.kind === 'assistant' || it.kind === 'user') cur = null;
+    if (it.kind === 'tool_use') {
+      const name = it.name.replace(/^mcp__.+?__/, '');
+      cur = it.summary ? `${name} ${it.summary}` : name;
+    } else if (it.kind === 'assistant' || it.kind === 'user') cur = null;
   }
   return cur;
 }

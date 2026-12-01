@@ -210,7 +210,6 @@ export type DeskActions = { clear: () => void; stop: () => void; reload: () => v
 export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; desk: boolean; actions?: DeskActions; name?: string }) {
   const state = useAppState();
   const { mode } = useToggle(paneId);
-  const [activity, setActivity] = useState<string | null>(null); // Desk: the latest tool call since it last spoke
   const [prompt, setPrompt] = useState<PanelPrompt | null>(null); // the answer panel's, while blocked in chat
   const [jump, setJump] = useState<{ unread: boolean } | null>(null); // the chat's ↓, while scrolled up from its end
   const body = useRef<HTMLDivElement>(null);
@@ -220,7 +219,6 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
     const view = createPaneView(body.current!, paneId, {
       showToggle: (shown) => setToggle(paneId, { shown }),
       modeChanged: () => setToggle(paneId, { mode: store.view.paneViewMode }),
-      activity: setActivity,
       prompt: setPrompt,
       jump: (away, unread) => setJump(away ? { unread } : null),
       // a Desk's: beside its draft, but not while its question is open (the composer is locked then)
@@ -247,7 +245,7 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
       setJump(null);
     };
   }, [paneId]);
-  // "doing now": only while the orchestrator works — its latest tool call, or "thinking…" between them
+  // "doing now": ■ while the orchestrator works (what it does is said in its chat: ChatLog.tsx's Typing), and its compaction
   const working = findPane(paneId)?.pane?.agent?.status === 'working';
   // A pane's chat is for reading: typing and keys are its terminal's (one tap away). Shown until the
   // view is in chat: a bar showing up later would shrink a terminal already scrolled to its bottom
@@ -283,10 +281,12 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
       {desk && (
         <Group id="desk-activity" gap={8} wrap="nowrap" py={6} className="shrink-0 px-4 border-t border-(--color-border) bg-(--color-bg) lg:px-(--wide-gutter)"
           style={working || compacted ? undefined : { display: 'none' }}>
-          <Text flex={1} ff="monospace" fz={12} c="dimmed" truncate>{working ? (compacting ? 'compacting…' : activity ? `▸ ${activity}` : 'thinking…') : compacted}</Text>
+          <Text flex={1} ff="monospace" fz={12} c="dimmed" truncate>{working ? (compacting ? 'compacting…' : null) : compacted}</Text>
           {hl && working && <Button id="btn-desk-interrupt" {...SMALL} c="blocked" aria-label="Interrupt" onClick={() => { void interrupt(hl); }}>&#9632;</Button>}
         </Group>
       )}
+      {/* what its chat's typing bubble shows (ChatLog.tsx's Typing), for a screen reader: always there, so a change is heard */}
+      {desk && <div className="sr-only" role="status">{working && !compacting ? 'The orchestrator is working on a reply.' : ''}</div>}
       {/* Esc: Claude Code's interrupt, the one key a read-only chat keeps */}
       {readOnly && working && (
         <div className={`${BAR} px-3 pt-2 pb-[calc(var(--safe-bottom)+8px)]`}>

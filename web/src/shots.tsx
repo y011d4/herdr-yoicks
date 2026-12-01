@@ -131,13 +131,15 @@ const asks = (header: string): boolean => !!$('#headless-prompt .chat-prompt-hea
 
 // ── what a shot draws its component in ──
 
-/** a chat log's items, as pane-view.ts has its engine draw them (`desk`: a Desk's, with its Reply and times) */
-function Chat({ items, desk: isDesk = false, outbox = [] }: { items: TimelineItem[]; desk?: boolean; outbox?: HeadlessOutgoing[] }) {
+/** a chat log's items, as pane-view.ts has its engine draw them (`desk`: a Desk's, with its Reply and times; `typing`: its
+ *  orchestrator at work) */
+function Chat({ items, desk: isDesk = false, outbox = [], typing = null }: { items: TimelineItem[]; desk?: boolean; outbox?: HeadlessOutgoing[]; typing?: string | null }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined, todo: isDesk ? noop : undefined, undelivered: isDesk ? noop : undefined });
     log.reset(items);
     log.outbox(outbox);
+    log.typing(typing);
     return () => log.destroy();
   }, []);
   return <div ref={el} className="chat-log" data-chat="" />;
@@ -216,6 +218,9 @@ const shots: Shot[] = [
     return <Chat desk items={items.slice(-1)} outbox={[{ id: '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d', text: 'Does the toast still cover it here?', images: 1,
       at: queued.at - 100_000, state: 'undelivered' }, queued]} />;
   } },
+  // the Desk's orchestrator at work, after the message queued behind its turn: what it does, where its reply will come
+  { name: 'chat-typing', draw: async () =>
+    <Chat desk items={conversationItems(await transcript('hl:personal')).slice(-1)} outbox={desk('personal').headless.outbox} typing="agent_read flaky-test" /> },
   // an orchestrator's message's menu (a phone's tap, a PC's right click): Reply, Add to to-do, Copy
   { name: 'chat-menu', sizes: ['phone', 'pc'], draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,
     act: async () => {
