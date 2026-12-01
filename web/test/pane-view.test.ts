@@ -567,12 +567,12 @@ describe("pane view: a Desk's orchestrator at work", () => {
 
   it('shows a bubble at the end of its chat while its State says working, with what it does, and none once it stops', async () => {
     store.view.deskMode = true;
-    const at = (status: 'working' | 'blocked' | 'done' | 'idle' | 'stopped', compacting = false): void => {
+    const at = (status: 'working' | 'blocked' | 'done' | 'idle' | 'stopped', compacting = false, queued = true): void => {
       const s = structuredClone(state);
       const h = s.orchestrators.find((o) => o.name === 'personal')!.headless;
       h.status = status;
       h.compact = compacting ? { state: 'running', from: 64, to: null, error: '' } : null;
-      h.outbox = [{ id: 'q', text: 'and then?', images: 0, at: 0, state: 'queued' }];
+      h.outbox = queued ? [{ id: 'q', text: 'and then?', images: 0, at: 0, state: 'queued' }] : [];
       setAppState(s);
       view.onState();
     };
@@ -603,5 +603,10 @@ describe("pane view: a Desk's orchestrator at work", () => {
       at(end);
       assert.ok(bubble() === null, end);
     }
+    at('working', false, false);
+    said([tool], 20, true); // a reconnect mid-turn whose tail is all hidden tool calls
+    assert.ok(!!bubble() && chatLog().querySelector('.chat-empty') === null, 'its bubble, not "No messages yet." over it');
+    at('idle', false, false);
+    assert.equal(chatLog().textContent, 'No messages yet.');
   });
 });

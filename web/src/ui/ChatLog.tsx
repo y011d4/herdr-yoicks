@@ -60,7 +60,7 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
     flushSync(() => root.render(
       <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}>
         <ReplyTo value={reply ?? null}><AddTodo value={todo ?? null}>
-          <Items key={drawn} items={items} outbox={outbox} had={had} desk={desk} undelivered={undelivered} />
+          <Items key={drawn} items={items} outbox={outbox} had={had} desk={desk} undelivered={undelivered} busy={typing !== null} />
           {desk && <Typing label={typing} />}
         </AddTodo></ReplyTo>
       </MantineProvider>,
@@ -81,11 +81,12 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
   };
 }
 
-function Items({ items, outbox, had, desk, undelivered }:
-  { items: TimelineItem[]; outbox: HeadlessOutgoing[]; had: Set<string>; desk: boolean; undelivered?: (id: string, resend: boolean) => void }) {
+function Items({ items, outbox, had, desk, undelivered, busy }:
+  { items: TimelineItem[]; outbox: HeadlessOutgoing[]; had: Set<string>; desk: boolean; undelivered?: (id: string, resend: boolean) => void; busy: boolean }) {
   // an outbox entry the transcript has (an item with its id) is that item: never drawn twice
   const sent = outbox.filter((o) => !had.has(o.id));
-  if (!items.length && !sent.length) return <Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>;
+  // nothing to show while its orchestrator works (a tail of hidden tool calls, a wake-up's first turn): its bubble alone
+  if (!items.length && !sent.length) return busy ? null : <Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>;
   const today = new Date().setHours(0, 0, 0, 0); // a new day draws the times again (a memo'd item keeps its own)
   const cut = cuts(items); // an interrupt appended later marks items before it: those are drawn again
   return (
