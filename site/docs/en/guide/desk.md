@@ -26,6 +26,7 @@ panel (which can wait: [Questions](#questions)).
   On the orchestrator's messages it also has **Add to to-do**: it sends the orchestrator that message's line
   (`> Add to to-do: …`) right away, and the orchestrator puts what the message leaves to you (a pick among the options it
   gave, a PR to merge) on the [to-do list](#todos), with its link or worker, and says what it added, or that there is nothing.
+  Its bubble shows that message on top, as a reply's does.
   On a phone a long press selects words as anywhere else, to copy a part of a message.
 - On a Desk, the folder button beside **+** says which repository your next message is about: **Any** (the
   orchestrator chooses, as without it), one of the Desk's own list (its **Repositories** in Settings → **Desks**), or

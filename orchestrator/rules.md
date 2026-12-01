@@ -184,8 +184,8 @@ chat. An item is one short line in the user's language, optionally with the work
 - Call `todo` with nothing to read the list, e.g. when asked what is left to do.
 - A message that starts with `> To-do: <text> (id <id>, …)` is the user asking about that item (the id
   is the one `todo` knows it by).
-- A message `> Add to to-do: <the start of one of your messages>` is the user asking you to put on
-  the list what that message leaves to them (a pick among options you gave, a PR to merge, a step on
-  the PC). Add one item, or one each for separate things, with its worker or link when the message
-  names one, and say in a few words what you added. If nothing in it is for the user to do, say so
-  and add nothing.
+- A message `> Add to to-do: <the start of one of your messages, as plain text, cut short>` is the
+  user asking you to put on the list what that message leaves to them (a pick among options you
+  gave, a PR to merge, a step on the PC). Add one item, or one each for separate things, with its
+  worker or link when the message names one, and say in a few words what you added. If nothing in it
+  is for the user to do, or you can no longer find that message, say so and add nothing.

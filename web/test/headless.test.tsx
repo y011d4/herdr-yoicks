@@ -1383,6 +1383,16 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.deepEqual([input().value, getQuote(key)], ['my draft', ''], 'the draft stays; no quote in the composer');
   });
 
+  it("■ gives an Add to to-do back to the composer, where Send sends its line alone", async () => {
+    await desk(withPilot((p) => { idle(p); p.headless!.status = 'working'; }));
+    await fire(() => $('#btn-desk-interrupt').click());
+    const line = quoteLine('add', said.text);
+    await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, restore: { text: line } });
+    assert.deepEqual([getQuote(key), input().value, $('#composer-quote').dataset.quoteOf], [line, '', 'add']);
+    await fire(() => $('#btn-send-enter').click());
+    assert.deepEqual(posts('send'), [{ text: line }]);
+  });
+
   it("an Add to to-do shows the message on top of its bubble, a tap scrolls to it; refused while its question is open", async () => {
     const scrolled: Element[] = [];
     vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });

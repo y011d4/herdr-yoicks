@@ -705,7 +705,7 @@ const QKEY = 'qkey shrink-0 text-(--color-text-dim) active:border-(--color-accen
 // what the composer says it sends a quote of
 const QUOTING: Record<QuoteOf, string> = {
   you: 'Replying to the orchestrator', me: 'Replying to your message', notice: 'Replying to a Yoicks notice', todo: 'Asking about a to-do',
-  agent: 'Asking about an agent', add: 'Adding to the to-do list', // never in the composer: Add to to-do sends its line at once
+  agent: 'Asking about an agent', add: 'Adding to the to-do list', // only as ■ gives one back: Add to to-do sends its line at once
 };
 
 /** A Desk message's Add to to-do: its line sent alone, at once, as a suggestion's tap is (the composer as it is); the
@@ -825,7 +825,7 @@ function Composer({ paneId, desk, name, locked = false }:
     const t = input.current!;
     const text = t.value;
     const sent = shown.current;
-    if ((!text && !sent.length) || sendingImages.current || preparing || locked) return;
+    if ((!text && !sent.length && q?.of !== 'add') || sendingImages.current || preparing || locked) return; // an Add to to-do ■ gave back: its line alone
     sendingImages.current = sent.length > 0; // an upload takes a while: a second tap mustn't send them twice
     const line = q?.line ?? ''; // its quote, first, then its repository
     const full = [line, repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n');
