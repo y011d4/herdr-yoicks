@@ -2233,6 +2233,14 @@ async function h4(c: Ctx) {
   await compose(c, 'slow 30');
   const btn = await pg.until(`!!document.getElementById('btn-desk-interrupt')`, 5000);
   const sent = await pg.until(`document.getElementById('pane-input').value === ''`, 3000); // the send answered: its field emptied
+  // ■ stays where the thumb found it whatever the bubble says: its label (■'s sibling before it) set by hand to a short
+  // one, a long one and back, and ■'s place measured as drawn each time
+  const places: string[] = btn.timeout ? [] : await pg.ev(`(() => { const b = document.getElementById('btn-desk-interrupt'), l = b.previousElementSibling, was = l.textContent;
+    const at = (t) => { l.textContent = t; const r = b.getBoundingClientRect(); return [r.left, r.top, r.width].map(Math.round).join(); };
+    const p = [at('ls'), at('agent_read a label far longer than any phone has room for in one line'), at('thinking…')];
+    l.textContent = was; return p; })()`);
+  result(c, places.length === 3 && new Set(places).size === 1, 'H4.place', places.join('|'),
+    "■'s left, top and width (px, as drawn) are the same with its typing bubble saying 'ls', a 70-character label and 'thinking…'");
   const t0 = await pg.tapEl(`document.getElementById('btn-desk-interrupt')`);
   const out = await waitFn(async () => (await hlStatus(c, 'wc-h1')) !== 'working', 2000, 50);
   const left = Date.now() - t0;

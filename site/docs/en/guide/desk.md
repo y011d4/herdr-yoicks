@@ -15,7 +15,7 @@ It has no herdr pane and no terminal: on the PC, open the same Desk in a browser
 The Desk is a chat with its orchestrator: while it works on a reply, a bubble with three dots at the end of the chat
 says what it is doing (`thinking…`, `compacting…`, or the tool it runs, such as `agent_read`), and goes once the turn
 ends, is interrupted or stops. **■** at the bubble's end interrupts it (and brings the message you just sent back into
-the composer, to fix and send again). Messages go out also while it works, and its questions get an answer panel
+the composer, to fix and send again); the bubble keeps one width, so ■ stays in place as the text changes. Messages go out also while it works, and its questions get an answer panel
 (which can wait: [Questions](#questions)).
 
 - In a chat (a Claude pane's or a Desk's), scrolling up from the newest message shows a
@@ -40,7 +40,7 @@ the composer, to fix and send again). Messages go out also while it works, and i
 - When a Desk's reply leaves an obvious next message (a go-ahead, "merged" once a PR waits for you, a pick between
   options it named), up to three of them show as buttons over the composer. A tap sends that one as written (after any
   reply line and repository, as a message you type); the pencil beside it puts it into the composer instead, after any
-  draft, to change first. They are for the latest reply only, and go once you send anything. The orchestrator writes
+  draft, to change first. They are for the latest reply only, go once you send anything, and hide while the Desk works. The orchestrator writes
   them at the end of its reply in a hidden block (`<!-- suggest` …), which the chat never shows: one block for the
   whole reply, even one shown as several messages (should it write more, the last block's show). It adds none when the
   next step isn't obvious, nor with a question (that one has its answer panel).

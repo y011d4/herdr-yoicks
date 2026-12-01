@@ -169,11 +169,13 @@ const WAITING_BG = 'color-mix(in srgb, var(--color-accent) 50%, var(--color-bg))
  *  as its replies are, after the outbox (a message queued waits behind this turn), with three dots, what it is doing
  *  in its own words (`label`: its tool, "thinking…", "compacting…"), dim, and at its end ■ (`interrupt`), the turn's
  *  stop: on what it stops, just above the composer while the chat follows its end (a send brings it there), and away
- *  from Send, which a message written meanwhile still takes. The dots pulse unless the user asks for less motion. A
+ *  from Send, which a message written meanwhile still takes. Its width is its own, not its label's (cut short with an
+ *  ellipsis), so ■ stays where the thumb found it as the label changes: 18rem, short of the chat's ↓ on a 390px phone,
+ *  room for a tool and its argument. The dots pulse unless the user asks for less motion. A
  *  screen reader hears that it works from the Desk's live region (Pane.tsx), once, not each tool; ■ is a named button. */
 function Typing({ label, interrupt }: { label: string | null; interrupt?: () => void }) {
   return label === null ? null : (
-    <Paper className="chat-typing max-w-[92%] self-start rounded-[14px_14px_14px_4px]" withBorder bg="dark.7" pl={12} pr={interrupt ? 4 : 12} py={interrupt ? 3 : 8} data-typing="">
+    <Paper className="chat-typing w-72 max-w-[92%] self-start rounded-[14px_14px_14px_4px]" withBorder bg="dark.7" pl={12} pr={interrupt ? 4 : 12} py={interrupt ? 3 : 8} data-typing="">
       <Group gap={8} wrap="nowrap">
         <span aria-hidden className="flex shrink-0 gap-1">
           {[0, 1, 2].map((i) => <span key={i} className={DOT} style={{ animationDelay: `${i * 160}ms` }} />)}

@@ -294,7 +294,7 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
         </div>
       )}
       {/* hidden, not unmounted: what is typed stays, as across a terminal ⇄ chat switch */}
-      <InputBar paneId={paneId} desk={desk} name={name} locked={!!pending} hidden={readOnly} />
+      <InputBar paneId={paneId} desk={desk} name={name} locked={!!pending} working={working} hidden={readOnly} />
     </div>
     {desk && panel && <DeskPanel name={name} />}
   </>);
@@ -302,10 +302,10 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
 
 /** The bar under a pane or a Desk: its composer and, a pane's (a Desk has no terminal), the terminal keys, a row that
  *  scrolls sideways, its scrollbar hidden. */
-export function InputBar({ paneId, desk, name, locked, hidden = false }: { paneId: string; desk: boolean; name: string; locked: boolean; hidden?: boolean }) {
+export function InputBar({ paneId, desk, name, locked, working = false, hidden = false }: { paneId: string; desk: boolean; name: string; locked: boolean; working?: boolean; hidden?: boolean }) {
   return (
     <div className={`input-bar ${BAR} pb-(--safe-bottom)`} style={hidden ? { display: 'none' } : undefined}>
-      <Composer paneId={paneId} desk={desk} name={name} locked={locked} />
+      <Composer paneId={paneId} desk={desk} name={name} locked={locked} working={working} />
       {!desk && (
         <div id="quickkey-row" className="flex gap-1.5 overflow-x-auto px-3 pb-2 [scrollbar-width:none] lg:px-(--wide-gutter)">
           {KEYS.map(([label, payload]) => (
@@ -747,9 +747,11 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
 // and text handed over from elsewhere goes after it (addToDraft). A Desk's message can also name the
 // repository it is about (RepoPicker, beside +): shown above it as a quote is, sent after the quote, then
 // dropped; none, the orchestrator chooses. Over it, what the Desk's latest reply suggests sending next (SuggestionBar):
-// a tap sends one as written, its pencil puts it into the field; anything sent takes them away.
-function Composer({ paneId, desk, name, locked = false }:
-  { paneId: string; desk: boolean; name: string; locked?: boolean }) {
+// a tap sends one as written, its pencil puts it into the field; anything sent takes them away. None while it works
+// (`working`): the turn has no settled reply yet, and the bar, gone a moment later as the transcript catches up,
+// would drop the chat's ■ by its height as the thumb reaches for it.
+function Composer({ paneId, desk, name, locked = false, working = false }:
+  { paneId: string; desk: boolean; name: string; locked?: boolean; working?: boolean }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const resetPicker = useRef<() => void>(null);
   const key = draftKey(paneId, desk ? name : undefined);
@@ -917,7 +919,7 @@ function Composer({ paneId, desk, name, locked = false }:
 
   return (
     <>
-      {hl && !locked && suggestions.length > 0 && (
+      {hl && !locked && !working && suggestions.length > 0 && (
         <SuggestionBar list={suggestions} busy={suggesting} send={(s) => { void sendSuggestion(s); }} edit={(s) => addToDraft(key, s, true)} />
       )}
       {images.length > 0 && (
