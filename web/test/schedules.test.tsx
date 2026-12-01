@@ -44,14 +44,16 @@ describe('schedules.ts', () => {
       { text: 'today 09:29 · its check failed: it exited with 1 · due now', failed: true });
   });
 
-  it('counts the schedules that are on, of all while some are off', () => {
+  it('counts the schedules that are on, of all while some are off, and the failing ones alone while some fail', () => {
     const on = { id: 'on', enabled: true, nextAt: 1, last: null };
     const off = { id: 'off', enabled: false, nextAt: null, last: null };
+    const failed = { ...on, id: 'f', last: { at: 1, ok: false, text: 'f' } };
     assert.deepEqual(countText([]), { text: 'none', failing: false });
-    assert.deepEqual(countText([on, { ...on, id: 'b' }]), { text: '2', failing: false });
-    assert.deepEqual(countText([on, off]), { text: '1 on / 2', failing: false });
-    assert.deepEqual(countText([off]), { text: '0 on / 1', failing: false });
-    assert.deepEqual(countText([{ ...on, last: { at: 1, ok: false, text: 'f' } }, off]), { text: '1 on / 2 · failing', failing: true });
+    assert.deepEqual(countText([on, { ...on, id: 'b' }]), { text: '2 on', failing: false });
+    assert.deepEqual(countText([on, off]), { text: '1 of 2 on', failing: false });
+    assert.deepEqual(countText([off]), { text: '0 of 1 on', failing: false });
+    assert.deepEqual(countText([failed, on, off]), { text: '1 failing', failing: true });
+    assert.deepEqual(countText([failed, { ...failed, id: 'g' }, off]), { text: '2 failing', failing: true });
   });
 
   it('makes the editor’s example of a wake-up as the bridge writes one: no check, new lines, a changed output', () => {
