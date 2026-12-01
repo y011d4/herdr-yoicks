@@ -43,9 +43,10 @@ export interface ChatLog {
 
 /** `desk`: an orchestrator's Desk, where its replies are bubbles too (the left ones); `reply`: its messages'
  *  Reply, which gets the message's quote line (transcript.ts's quoteLine); `todo`: an orchestrator message's Add to to-do,
- *  which gets its Add to to-do line; `undelivered`: an undelivered outbox entry's Resend (resend) and Dismiss. */
-export function createChatLog(el: HTMLElement, { desk = false, reply, todo, undelivered }:
-  { desk?: boolean; reply?: (quote: string) => void; todo?: (line: string) => void; undelivered?: (id: string, resend: boolean) => void } = {}): ChatLog {
+ *  which gets its Add to to-do line; `undelivered`: an undelivered outbox entry's Resend (resend) and Dismiss;
+ *  `interrupt`: the typing bubble's ■. */
+export function createChatLog(el: HTMLElement, { desk = false, reply, todo, undelivered, interrupt }:
+  { desk?: boolean; reply?: (quote: string) => void; todo?: (line: string) => void; undelivered?: (id: string, resend: boolean) => void; interrupt?: () => void } = {}): ChatLog {
   const root = createRoot(el);
   let items: TimelineItem[] = [];
   let outbox: HeadlessOutgoing[] = [];
@@ -61,7 +62,7 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
       <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}>
         <ReplyTo value={reply ?? null}><AddTodo value={todo ?? null}>
           <Items key={drawn} items={items} outbox={outbox} had={had} desk={desk} undelivered={undelivered} busy={typing !== null} />
-          {desk && <Typing label={typing} />}
+          {desk && <Typing label={typing} interrupt={interrupt} />}
         </AddTodo></ReplyTo>
       </MantineProvider>,
     ));
@@ -126,18 +127,23 @@ function Outgoing({ entry, today, act }: { entry: HeadlessOutgoing; today: numbe
 }
 
 /** A Desk's orchestrator at work (pane-view.ts: while its State says working), where its reply will come: a left bubble
- *  as its replies are, after the outbox (a message queued waits behind this turn), with three dots and what it is doing
- *  in its own words (`label`: its tool, "thinking…"), as dim as the "doing now" line was. The dots pulse unless the
- *  user asks for less motion. A screen reader hears that it works from the Desk's live region (Pane.tsx), once, not
- *  each tool. */
-function Typing({ label }: { label: string | null }) {
+ *  as its replies are, after the outbox (a message queued waits behind this turn), with three dots, what it is doing
+ *  in its own words (`label`: its tool, "thinking…", "compacting…"), dim, and at its end ■ (`interrupt`), the turn's
+ *  stop: on what it stops, just above the composer while the chat follows its end (a send brings it there), and away
+ *  from Send, which a message written meanwhile still takes. The dots pulse unless the user asks for less motion. A
+ *  screen reader hears that it works from the Desk's live region (Pane.tsx), once, not each tool; ■ is a named button. */
+function Typing({ label, interrupt }: { label: string | null; interrupt?: () => void }) {
   return label === null ? null : (
-    <Paper className="chat-typing max-w-[92%] self-start rounded-[14px_14px_14px_4px]" withBorder bg="dark.7" px={12} py={8} data-typing="">
+    <Paper className="chat-typing max-w-[92%] self-start rounded-[14px_14px_14px_4px]" withBorder bg="dark.7" pl={12} pr={interrupt ? 4 : 12} py={interrupt ? 3 : 8} data-typing="">
       <Group gap={8} wrap="nowrap">
         <span aria-hidden className="flex shrink-0 gap-1">
           {[0, 1, 2].map((i) => <span key={i} className={DOT} style={{ animationDelay: `${i * 160}ms` }} />)}
         </span>
         <Text span ff="monospace" fz={12} c="dimmed" truncate>{label}</Text>
+        {interrupt && (
+          <ActionIcon id="btn-desk-interrupt" className="ml-auto shrink-0" variant="default" size="xl" radius="xl" fz={14} c="blocked"
+            aria-label="Interrupt" title="Interrupt: stop this turn (the message just sent comes back to the composer)" onClick={interrupt}>&#9632;</ActionIcon>
+        )}
       </Group>
     </Paper>
   );

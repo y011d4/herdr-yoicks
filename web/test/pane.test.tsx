@@ -238,9 +238,10 @@ describe('composer', () => {
       const s = fresh();
       s.orchestrators[0].headless.status = status;
       await fire(() => setAppState(s));
-      shown.push($('#desk-activity').style.display);
+      shown.push($('#screen-pane > [role="status"]').textContent!);
     }
-    assert.deepEqual(shown, ['', 'none', ''], 'each push re-rendered the screen');
+    const told = 'The orchestrator is working on a reply.';
+    assert.deepEqual(shown, [told, '', told], 'each push re-rendered the screen');
     assert.ok(ta() === node, 'the same textarea');
     assert.equal(ta().value, 'half-typed');
   });
@@ -649,15 +650,14 @@ describe('Desk', () => {
     assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#quickkey-row') === null && container.querySelectorAll('.qkey').length === 0);
   });
 
-  it('shows "doing now" only while the orchestrator works, and its state in the title: in the topbar on a PC, its header', async () => {
+  it('shows its ■ on the typing bubble only while the orchestrator works, and its state in the title: in the topbar on a PC, its header', async () => {
     const s = fresh();
     s.orchestrators[0].headless.status = 'working';
     const setWide = fakeMedia(WIDE_QUERY, true);
     const setPanel = fakeMedia(PANEL_QUERY, true); // from 1280px: its panel has what a bar would
     await desk(s);
-    assert.equal($('#desk-activity').style.display, '');
-    assert.equal($('#desk-activity').textContent, '■', 'what it does is said in its chat (ChatLog.tsx\'s Typing)');
-    assert.ok($('#desk-activity #btn-desk-interrupt'));
+    assert.ok(container.querySelector('#desk-activity') === null, 'no line of its own: what it does and ■ are at its chat\'s end');
+    assert.equal($('#chat-log [data-typing] #btn-desk-interrupt').getAttribute('aria-label'), 'Interrupt', '■ on its typing bubble, named');
     const told = () => $('#screen-pane > [role="status"]').textContent;
     assert.equal(told(), 'The orchestrator is working on a reply.', 'a screen reader hears it, once: not each tool');
     assert.ok($('#tb .desk-state') && !$('#tb .desk-switch') && container.querySelector('#desk-status .desk-row') === null
@@ -665,8 +665,8 @@ describe('Desk', () => {
     assert.ok(container.querySelector('#tb #btn-settings') === null, "⚙ is the sidebar's");
     assert.match($('.desk-state').style.color, /working/);
     assert.equal($('.desk-state').textContent, '· working…');
-    await fire(() => setAppState(fresh()));
-    assert.equal($('#desk-activity').style.display, 'none');
+    await fire(() => { setAppState(fresh()); paneViewOnState(); }); // App.tsx's, on each State
+    assert.ok(container.querySelector('#btn-desk-interrupt') === null);
     assert.equal(told(), '');
     assert.equal($('.desk-state').textContent, '· ready');
     await setPanel(false);

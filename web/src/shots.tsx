@@ -136,7 +136,7 @@ const asks = (header: string): boolean => !!$('#headless-prompt .chat-prompt-hea
 function Chat({ items, desk: isDesk = false, outbox = [], typing = null }: { items: TimelineItem[]; desk?: boolean; outbox?: HeadlessOutgoing[]; typing?: string | null }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined, todo: isDesk ? noop : undefined, undelivered: isDesk ? noop : undefined });
+    const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined, todo: isDesk ? noop : undefined, undelivered: isDesk ? noop : undefined, interrupt: isDesk ? noop : undefined });
     log.reset(items);
     log.outbox(outbox);
     log.typing(typing);
@@ -219,7 +219,7 @@ const shots: Shot[] = [
       at: queued.at - 100_000, state: 'undelivered' }, queued]} />;
   } },
   // the Desk's orchestrator at work, after the message queued behind its turn: what it does, where its reply will come
-  { name: 'chat-typing', draw: async () =>
+  { name: 'chat-typing', sizes: ['phone', 'narrow-phone'], draw: async () =>
     <Chat desk items={conversationItems(await transcript('hl:personal')).slice(-1)} outbox={desk('personal').headless.outbox} typing="agent_read flaky-test" /> },
   // an orchestrator's message's menu (a phone's tap, a PC's right click): Reply, Add to to-do, Copy
   { name: 'chat-menu', sizes: ['phone', 'pc'], draw: () => <Chat desk items={[{ kind: 'assistant', text: OPTIONS, sidechain: false, ts: null }]} />,

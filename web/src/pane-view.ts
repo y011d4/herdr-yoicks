@@ -6,7 +6,7 @@
  * polling and the pane's part of visibilitychange. For a blocked pane in chat it reads the
  * prompt off the screen (opts.prompt: ui/PromptPanel.tsx draws it and sends the answers) and
  * closes its drawer once a tapped answer lands. ui/Pane.tsx draws the rest (header, toggle button,
- * composer, Desk's status bar and "doing now" line) and hears back through opts.
+ * composer, Desk's status bar and compaction's line) and hears back through opts.
  * store.view.paneViewMode is the mode of the view on show (wsSendWatch reads it). One per opened pane (a
  * Desk under a drawer waits suspended, resumed as the drawer closes):
  * destroy() stops every timer and listener, and its late responses do nothing.
@@ -48,6 +48,8 @@ export interface PaneViewOpts {
   todo?(line: string): void;
   /** a Desk's: what its latest reply suggests the user send next ([]: nothing). Told only when it changes. */
   suggest?(list: string[]): void;
+  /** a Desk's ■, on its typing bubble: interrupts its turn */
+  interrupt?(): void;
 }
 
 /** What the answer panel (ui/PromptPanel.tsx) shows. */
@@ -183,7 +185,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     orchestratorPost(headlessName(paneId)!, 'undelivered', resend ? { id, resend } : { id, dismiss: true })
       .catch((err: Error) => showToast(resend ? 'Not resent' : 'Not dismissed', err.message));
   };
-  const chat = createChatLog(chatEl, { desk, reply: desk ? opts.reply : undefined, todo: desk ? opts.todo : undefined, undelivered: headless ? undelivered : undefined }); // draws the items (React) into chatEl; this keeps the scroll
+  const chat = createChatLog(chatEl, { desk, reply: desk ? opts.reply : undefined, todo: desk ? opts.todo : undefined, undelivered: headless ? undelivered : undefined, interrupt: headless ? opts.interrupt : undefined }); // draws the items (React) into chatEl; this keeps the scroll
   // A Desk's messages its transcript doesn't show yet (its State's headless.outbox), drawn after the chat's items: one
   // just sent brings the chat to its end, as the user is looking for it there.
   let outbox: string[] = [];
@@ -206,12 +208,11 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   let activity: string | null = null; // Desk: latest tool call since the orchestrator last spoke
   // A Desk's orchestrator at work: a bubble at the chat's end (ui/ChatLog.tsx's Typing) while its State says so (working:
   // from the message that starts a turn to its end, an interrupt, a Stop or its child's end; a State read after a
-  // reconnect says it anew), with what it is doing: its latest tool call, else "thinking…". None while it compacts (no
-  // reply comes of it: the "doing now" line says so).
+  // reconnect says it anew), with what it is doing: "compacting…", its latest tool call, else "thinking…"; and its ■.
   let typing: string | null = null;
   function showTyping(): void {
     const h = headless ? orchestratorOfPane(store.appState, paneId)?.headless : undefined;
-    const next = h?.status === 'working' && h.compact?.state !== 'running' ? activity ?? 'thinking…' : null;
+    const next = h?.status !== 'working' ? null : h.compact?.state === 'running' ? 'compacting…' : activity ?? 'thinking…';
     if (next === typing) return;
     typing = next;
     chat.typing(next);
