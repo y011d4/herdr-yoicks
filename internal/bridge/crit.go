@@ -21,16 +21,18 @@ package bridge
 // and ends there; with comments left open crit's daemon stays, its page "waiting for your agent", and the comments
 // (`crit comments --json`, crit's handoff for agents) go as a message to whom the review is for (deliverReview): the
 // agent its review was started on; for a PR, the worker its to-do item names, else its Desk. The message says to answer
-// each in crit (`crit comment --session <its session> --reply-to <id>`, which reaches the daemon from any dir), and once
+// each in crit (`crit comment --session <its session> --reply-to <id>`, which reaches the daemon from any dir), the
+// fixes on a branch its Approve pushes committed first, unpushed till then (critNext), and once
 // that agent's turn on it has ended the bridge runs the next round's client (`crit --session <it>`, crit's next_command):
 // the page shows the new round, the threads carried forward with their replies. One no one could take stays for the
 // app (`undelivered`, to copy; kept in <state>/crit-undelivered.json until dismissed) and the next round starts at once.
-// It ends at an Approve (no comment open: crit's client stops its daemon itself), at Stop, once left alone for critIdle
+// It ends at an Approve (no comment open: crit's client stops its daemon itself; its message is the go-ahead to push the
+// checkout's branch, when it has one of its own: critApproved), at Stop, once left alone for critIdle
 // (no request in flight, so an open page, whose event stream is one, keeps it), or with the bridge: the bridge stops
 // the daemon its first client started (its /api/shutdown?pid=, as `crit stop` does). One that joined a daemon already
 // running (the agent's own `crit`) never stops it, nor hands its review over (that crit gets it). Never shared:
 // CRIT_SHARE_URL is empty (crit's off switch), the proxy refuses /api/share* and /api/auth/*, the message says never
-// to `crit share` or `crit push`, and nothing is pushed to GitHub.
+// to `crit share` or `crit push`, and the bridge pushes nothing to GitHub (an agent told to at an Approve does, itself).
 
 import (
 	"bytes"
@@ -193,7 +195,7 @@ func (c *critReviews) saveUndelivered() {
 	}
 	b, _ := json.Marshal(c.undelivered)
 	if err := writeFile0600(c.file, b); err != nil {
-		logf("[crit] could not save the reviews no one took: %s", err)
+		critLogf("could not save the reviews no one took: %s", err)
 	}
 }
 
@@ -415,14 +417,14 @@ func (c *critReviews) start(rv *critReview) {
 			// reach; idle then stops the review (its SIGTERM stops that daemon too)
 			round, out = c.client(rv, "--session", rv.session, "--no-open")
 			if err := round.Start(); err != nil {
-				logf("[crit] review %s: its next round could not start: %s", rv.id, err)
+				critLogf("review %s: its next round could not start: %s", rv.id, err)
 				break
 			}
 			rv.client.Store(round.Process)
 			if rv.ctx.Err() != nil { // stopped as it started
 				syscall.Kill(-round.Process.Pid, syscall.SIGTERM)
 			}
-			logf("[crit] review %s: next round", rv.id)
+			critLogf("review %s: next round", rv.id)
 			round.Wait()
 			rv.client.Store(nil)
 		}
@@ -541,7 +543,11 @@ func (c *critReviews) start(rv *critReview) {
 	}
 	rv.last.Store(nowMs())
 	close(rv.ready)
-	logf("[crit] review %s started in %s", rv.id, rv.dir)
+	daemon := "joined a daemon running there"
+	if rv.daemonPid != 0 {
+		daemon = "daemon pid " + strconv.Itoa(rv.daemonPid)
+	}
+	critLogf("review %s started in %s: session %s, port %d, %s", rv.id, rv.dir, rv.session, rv.port, daemon)
 	c.onChange()
 	go c.watchIdle(rv)
 }
@@ -556,7 +562,7 @@ func (c *critReviews) watchIdle(rv *critReview) {
 			return
 		case <-t.C:
 			if rv.busy.Load() == 0 && time.Duration(nowMs()-rv.last.Load())*time.Millisecond >= c.idle {
-				logf("[crit] review %s idle: stopping it", rv.id)
+				critLogf("review %s idle: stopping it", rv.id)
 				rv.stop()
 				return
 			}
@@ -592,7 +598,7 @@ func (c *critReviews) nextRound(rv *critReview, cmd *exec.Cmd, stderr *critStder
 		return false
 	}
 	if stderr.approved() { // crit's client stops its daemon itself
-		c.handOver(rv, critHead(rv.of)+": approved.", false)
+		c.handOver(rv, critApproved(rv.critJob, pushBranch(rv.critJob)), false)
 		return false
 	}
 	// its daemon gone before Finish Review (`crit stop`, a crash): crit's client ends with 0 then too
@@ -624,7 +630,7 @@ func (c *critReviews) ended(rv *critReview) {
 	}
 	close(rv.done)
 	if rv.port != 0 {
-		logf("[crit] review %s ended", rv.id)
+		critLogf("review %s ended", rv.id)
 	}
 	c.onChange()
 }
@@ -673,16 +679,78 @@ func (c *critReviews) finished(rv *critReview) string {
 		// the review is crit's still (its review file): say there is one
 		return critHead(rv.of) + ": its comments couldn't be read here; `crit comments --session " + rv.session + "` has them."
 	}
-	return critMessage(rv.of, rv.session, critNext(rv.critJob), comments)
+	return critMessage(rv.of, rv.session, critNext(rv.critJob, pushBranch(rv.critJob)), comments)
 }
 
-// critNext is where a round's next one looks, for its message: a checkout as it is then (crit reads it again), or a PR
-// as crit fetched it at the start (it never fetches it again).
-func critNext(j critJob) string {
+// critNext is where a round's next one looks, for its message: a checkout as it is then (crit reads it again); on a
+// branch its Approve pushes (push: pushBranch's), its fixes committed before they are answered and not pushed until
+// then, as crit's page opens on the branch's commits (its Branch scope) and would not show one left uncommitted.
+// Elsewhere (origin's default branch, a detached HEAD) crit has no Branch scope, its page opens on All, and a commit
+// would never be pushed: committed or not. Or a PR as crit fetched it at the start (it never fetches it again).
+func critNext(j critJob, push string) string {
 	if slices.Contains(j.args, "--pr") {
 		return "The next round shows the PR as crit fetched it at the start, not what is pushed since."
 	}
-	return "Make your changes in " + j.dir + ": the next round shows it as it is then, committed or not (nothing needs pushing)."
+	if push == "" {
+		return "Make your changes in " + j.dir + ": the next round shows it as it is then, committed or not. Don't push."
+	}
+	return "Make your changes in " + j.dir + " and commit them before you answer, with the commit's hash in your answer: " +
+		"the next round shows the checkout as it is then. Don't push: my Approve is the go-ahead."
+}
+
+// critApproved is an Approve's message: with a branch to push (pushBranch), the go-ahead to commit what is left and push
+// that branch to origin, unasked, and nothing more.
+func critApproved(j critJob, push string) string {
+	s := critHead(j.of) + ": approved."
+	if push == "" {
+		return s
+	}
+	return s + " That is your go-ahead, don't ask: commit anything left in " + j.dir + ", push it with `git push origin " + shellWord(push) +
+		"`, and tell me the hash you pushed. Nothing more: no merge, no force push, no other branch or remote."
+}
+
+// a word a shell takes as it is
+var plainWordRe = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+
+// shellWord is s as one word of a shell command: as it is when plain, else single-quoted (a branch may have a `$`, a `'`…).
+func shellWord(s string) string {
+	if plainWordRe.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
+
+// pushBranch is the branch an Approve has the agent push to origin: the reviewed checkout's own (not a PR crit fetched),
+// when it is on a branch, not origin's default (main or master, where origin/HEAD isn't set); "" for none (a detached
+// HEAD too, and a name git push would take for an option or a forced refspec: a leading - or +).
+func pushBranch(j critJob) string {
+	if slices.Contains(j.args, "--pr") {
+		return ""
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, err := exec.CommandContext(ctx, "git", "-C", j.dir, "symbolic-ref", "--short", "-q", "HEAD").Output()
+	b := strings.TrimSpace(string(out))
+	if err != nil || b == "" || strings.ContainsAny(b[:1], "-+") { // an option, a forced refspec
+		return ""
+	}
+	if def := originDefault(j.dir); b == def || def == "" && (b == "main" || b == "master") {
+		return ""
+	}
+	return b
+}
+
+// originDefault is origin's default branch in dir's checkout, as its origin/HEAD says ("": not set).
+func originDefault(dir string) string {
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	out, _ := exec.CommandContext(ctx, "git", "-C", dir, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD").Output()
+	return strings.TrimPrefix(strings.TrimSpace(string(out)), "origin/")
+}
+
+// critLogf logs a line of the reviews' with its time (bridge.log's lines have none), so a review's lines are its timeline.
+func critLogf(format string, a ...any) {
+	logf("[crit] "+time.Now().Format(time.RFC3339)+" "+format, a...)
 }
 
 // critHead is a finished review's message's first words: whose review it is, of what, and that yoicks sent it.
@@ -730,13 +798,13 @@ func critMessage(of, session, next string, comments []critComment) string {
 // else keeps it for the app.
 func (c *critReviews) handOver(rv *critReview, text string, turn bool) {
 	if c.deliver != nil && c.deliver(rv.ctx, rv, text, turn) {
-		logf("[crit] review %s: its comments were sent", rv.id)
+		critLogf("review %s: its comments were sent", rv.id)
 		return
 	}
 	if rv.ctx.Err() != nil { // stopped meanwhile: nothing to keep
 		return
 	}
-	logf("[crit] review %s: no one could take its comments; the app shows them", rv.id)
+	critLogf("review %s: no one could take its comments; the app shows them", rv.id)
 	c.mu.Lock()
 	// an id of its own: the review goes on (its Stop isn't this one's Dismiss)
 	c.undelivered = append(c.undelivered, critUndelivered{ID: randomHex(8), PaneID: rv.paneID, Desk: rv.desk, URL: rv.url, Text: text})
@@ -861,7 +929,7 @@ func (s *server) critRoute(w http.ResponseWriter, r *http.Request) {
 	rv, err := s.crits.open(ctx, j)
 	if err == errReviewBusy && s.critOrphaned(rv) {
 		// the review holding the checkout is of an agent or item gone (no menu left to stop it from): it gives way
-		logf("[crit] review %s: its agent or to-do item is gone; stopping it for a new one", rv.id)
+		critLogf("review %s: its agent or to-do item is gone; stopping it for a new one", rv.id)
 		rv.stop()
 		select {
 		case <-rv.done:
@@ -995,10 +1063,7 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 			if local {
 				j.args = []string{"--no-open"}
 				// against the PR's base where crit would take another (origin's default branch, else main): a stacked PR's
-				ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-				def, _ := exec.CommandContext(ctx, "git", "-C", w.CheckoutPath, "symbolic-ref", "--short", "refs/remotes/origin/HEAD").Output()
-				cancel()
-				if base != cmp.Or(strings.TrimPrefix(strings.TrimSpace(string(def)), "origin/"), "main") {
+				if base != cmp.Or(originDefault(w.CheckoutPath), "main") {
 					j.base = base
 				}
 			}
