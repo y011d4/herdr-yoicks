@@ -60,15 +60,15 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
   // A reset (a Clear's new session, a reconnect) empties it, so the log's text is its items alone again.
   let waiting: HeadlessOutgoing[] = [];
   let said = '';
+  let told = 0; // each new saying: a new node in the region, so the same words are said again (a second "yes" read)
   const hear = (): void => {
-    const told: string[] = [];
+    const now: string[] = [];
     for (const w of waiting) {
       const o = outbox.find((e) => e.id === w.id);
       const what = had.has(w.id) || o?.state === 'taken' ? 'Read by the Desk' : o?.state === 'undelivered' ? 'Not sent' : '';
-      if (what) told.push(`${what}: ${oneLine(w.text).slice(0, 80)}`);
+      if (what) now.push(`${what}: ${oneLine(w.text).slice(0, 80)}`);
     }
-    const now = told.join('. ');
-    if (now) said = now === said ? `${now} ` : now; // the same words again (a second "yes" read): a changed text, said again
+    if (now.length) { said = now.join('. '); told++; }
     waiting = outbox.filter((o) => o.state === 'queued' && !had.has(o.id));
   };
   // the app's provider already wrote Mantine's variables and global classes: this one only gives the theme
@@ -78,7 +78,7 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
       <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}>
         <ReplyTo value={reply ?? null}><AddTodo value={todo ?? null}>
           {/* first, so the log's last child stays its last item (or Typing); always there, so a change is heard */}
-          {desk && <div className="sr-only" role="status">{said}</div>}
+          {desk && <div className="sr-only" role="status"><span key={told}>{said}</span></div>}
           <Items key={drawn} items={items} outbox={outbox} had={had} desk={desk} undelivered={undelivered} busy={typing !== null} />
           {desk && <Typing label={typing} />}
         </AddTodo></ReplyTo>
