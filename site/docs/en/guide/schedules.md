@@ -8,7 +8,7 @@ A schedule is three things:
 
 - **When**: `at` a time once a day, or `every` so many minutes (within `between`, when given), on `days`, in a
   time zone (`tz`, else the PC's).
-- **What wakes the Desk**: every time, or only when a check finds something new: `command`, a command line the
+- **What wakes the Desk**: every time, or only when a check finds something new: `command`, a command or a script the
   bridge runs first, and `wake_on`, what of its output counts as new. Without a `command`, the instruction goes every time.
 - **The instruction** (`prompt`): what the Desk is to do, in your words.
 
@@ -25,7 +25,7 @@ it does: one opens the same editor, already filled in for this Desk, for you to 
   seven: every day); a **Time zone** (empty: the PC's). Times are typed in 24-hour form, whatever the browser's
   language: `18:00`, or `1800` on a phone's number pad.
 - **Wake the Desk**: **Every time** (the instruction goes at each time), or **Only when a check finds something new**,
-  which opens the check: the **Check command** the PC runs first, and what of its output counts as new (**Something new
+  which opens the check: the **Check command** the PC runs first (one line, or a whole script), and what of its output counts as new (**Something new
   is**: **A new line**, the default, or **Any change**; [below](#checks)). Picking Every time hides a command
   already typed, and **Save** then drops it.
 - **Instruction for the Desk**: what it is to do (with a check, with what the check found).
@@ -69,7 +69,7 @@ your own, the bridge's one Desk is `default`, in `desks/default/`. The `desk.jso
 | `between` | with `every` only: `["09:00", "19:00"]` runs it from 09:00 until before 19:00; `["22:00", "02:00"]` passes midnight. Leave it out for all day |
 | `days` | `["mon", …, "sun"]`; leave it out for every day. A window over midnight belongs to the day it begins on |
 | `tz` | a time zone's name, as `"Asia/Tokyo"`; leave it out for the PC's |
-| `command` | the check: a command line for `/bin/sh -c` (below); leave it out for none |
+| `command` | the check: a command or a script for `/bin/sh -c`, or a script with its own `#!` line (below), at most 8000 bytes; leave it out for none |
 | `wake_on` | with `command` only: `"change"` (the default) or `"new_lines"` (below) |
 | `prompt` | the instruction, up to 1000 characters; several lines are fine |
 | `enabled` | `false` turns it off |
@@ -102,6 +102,19 @@ The `command` is run as you, the way the bridge runs: `/bin/sh -c '<command>'`, 
 bridge's environment (and `YOICKS_BIN`, the bridge's own `yoicks` binary), no input, in a process group of its own. It has 30 seconds, then that group is killed, as it
 is once the command is done (what it left running in the background goes with it); the first 64 KB of what it prints
 are read.
+
+It can be one line or a whole script, comments and all: in the editor, type it as you would in a `.sh` file (in
+`desk.json`, its lines are joined by `\n`). A script whose first line is a `#!` line runs on that interpreter instead
+of `sh`: the bridge writes it to a temp file only you can read and runs the line's interpreter on
+it, the rest of the line as one argument, as Linux does. So `#!/usr/bin/env bash` or `#!/usr/bin/env python3` works:
+
+```bash
+#!/usr/bin/env bash
+# the open PRs of o/r that wait on my review, one link a line
+set -euo pipefail
+gh pr list --repo o/r --search 'review-requested:@me' \
+  --json url --jq '.[].url'
+```
 
 - **Exit 0** is an answer: what it printed, line by line (empty lines and trailing spaces dropped). Printing
   nothing means nothing is there.

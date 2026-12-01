@@ -372,6 +372,27 @@ func TestRunCheck(t *testing.T) {
 	if _, err = runCheck(context.Background(), "no-such-command-here"); err == nil || !strings.HasPrefix(err.Error(), "it exited with 127: ") {
 		t.Errorf("%v", err)
 	}
+	// a script: sh's, comments and all, or one on its #! line's interpreter, with the line's argument, from a temp file
+	// removed once it is done
+	if out, err = runCheck(context.Background(), "# each on its own line\nfor x in a b; do\n\techo \"$x\"\ndone"); err != nil || string(out) != "a\nb\n" {
+		t.Errorf("%q %v", out, err)
+	}
+	tmp := t.TempDir()
+	t.Setenv("TMPDIR", tmp)
+	if out, err = runCheck(context.Background(), "#!/bin/cat  -n \necho not sh"); err != nil || string(out) != "     1\t#!/bin/cat  -n \n     2\techo not sh\n" {
+		t.Errorf("%q %v", out, err)
+	}
+	if _, err = runCheck(context.Background(), "#!/no/such/interpreter\ntrue"); err == nil || !strings.HasPrefix(err.Error(), "it could not run: ") {
+		t.Errorf("%v", err)
+	}
+	// its file, a new one each run, as an interpreter names it in an error: the same failure reads the same (one alert)
+	if _, err = runCheck(context.Background(), "#!/bin/sh\necho \"$0: line 2: NOPE: unbound variable\" >&2; exit 1"); err == nil ||
+		err.Error() != "it exited with 1: script: line 2: NOPE: unbound variable" {
+		t.Errorf("%v", err)
+	}
+	if left, _ := os.ReadDir(tmp); len(left) != 0 {
+		t.Errorf("left %v", left)
+	}
 	ctx, cancel := context.WithTimeout(context.Background(), 200*time.Millisecond)
 	defer cancel()
 	begun := time.Now()

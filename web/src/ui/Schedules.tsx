@@ -1,7 +1,7 @@
 /**
  * ui/Schedules.tsx — a Desk's schedules (Settings' Desks → Schedules, a stopped Desk's too; the Desk's warning line's Open while one fails): its entry's `schedules` in
  * config.json, each a time (at a time once a day, or every so many minutes, only between two times when given; on days;
- * in a zone), what wakes the Desk (every time, or only when a check, a command line the bridge runs first, finds something
+ * in a zone), what wakes the Desk (every time, or only when a check, a command or script the bridge runs first, finds something
  * new) and the instruction its Desk gets, with an example of the message (wakeExample) as it is typed (the guide's
  * Schedules page). The list says when each runs and what it did last (the State's), with a switch that turns one on or
  * off at once; a tap opens its editor, as does + Add a schedule, and Add from template…, a menu of the bridge's built-in
@@ -328,10 +328,11 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
                 <Radio value="check" label="Only when a check finds something new" description="A command runs on the PC first: nothing new, no wake-up" />
               </Stack>
             </Radio.Group>
-            {/* hidden, not gone, with Every time: its command stays as typed */}
+            {/* hidden, not gone, with Every time: its command stays as typed; its box grows with a script, up to 320px
+                (field-sizing; a browser without it shows 4 rows) */}
             <div className={check ? 'mb-3 ml-2 border-l-2 border-(--color-border) pl-3' : 'hidden'} data-field="check">
-              <Textarea ref={command} label="Check command" rows={3} defaultValue={s.command} error={err('command')} data-field="command" {...field}
-                classNames={{ input: 'font-mono' }} description="Run on the PC by /bin/sh in your home directory, 30 s at most. An exit other than 0 is a failure: retried, and you are alerted" />
+              <Textarea ref={command} label="Check command" rows={4} defaultValue={s.command} error={err('command')} data-field="command" {...field}
+                classNames={{ input: 'font-mono field-sizing-content min-h-24 max-h-80' }} description="A command or a whole script, run on the PC by /bin/sh (or the #! line's interpreter) in your home directory, 30 s at most. An exit other than 0 is a failure: retried, and you are alerted" />
               <Text fz={14} fw={500} mb={4}>Something new is</Text>
               <SegmentedControl fullWidth mb={4} value={wakeOn || 'change'} onChange={pick((v: string) => setWakeOn(v as ScheduleFields['wakeOn']))} data-field="wake-on"
                 data={[{ label: 'A new line', value: 'new_lines' }, { label: 'Any change', value: 'change' }]} />

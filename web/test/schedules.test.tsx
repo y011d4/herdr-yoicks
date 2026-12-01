@@ -297,8 +297,8 @@ describe('a Desk’s schedules', () => {
     assert.deepEqual({ ...added, id: '' }, { id: '', label: '', enabled: true, at: '', every: 15, days: ['tue', 'wed', 'thu', 'fri', 'sat', 'sun'],
       between: ['22:00', '02:00'], tz: '', command: 'ls ~/inbox', wakeOn: 'new_lines', prompt: 'Tell me what came in.' });
     // the bridge's 400 for it: under the field it names
-    await answer('PATCH /api/config', fail('invalid_params', 'schedules.list[2].command: a command line for sh, at most 2000 bytes'), 400);
-    assert.equal(text('[data-field=command] + .mantine-InputWrapper-error') ?? text('.mantine-Textarea-error'), 'a command line for sh, at most 2000 bytes');
+    await answer('PATCH /api/config', fail('invalid_params', 'schedules.list[2].command: a command or script for sh (or one starting with #!), at most 8000 bytes'), 400);
+    assert.equal(text('[data-field=command] + .mantine-InputWrapper-error') ?? text('.mantine-Textarea-error'), 'a command or script for sh (or one starting with #!), at most 8000 bytes');
     assert.equal(field<HTMLTextAreaElement>('prompt').value, ' Tell me what came in. ', 'what was typed stays');
     // one for another schedule (the file changed under the form): beside Save, by that one's name
     await tap('[data-action=schedule-save]');

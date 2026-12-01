@@ -4,7 +4,7 @@ package bridge
 // what of a check's output is new, and the wake-up its Desk gets. No I/O: scheduler.go runs them.
 //
 // A schedule = when (`at` HH:MM, or `every` n minutes within `between`; on `days`; in `tz`) + an
-// optional check (`command`, a shell command line the bridge runs itself, and `wake_on`) + the
+// optional check (`command`, a shell command or script the bridge runs itself, and `wake_on`) + the
 // instruction (`prompt`) its Desk gets. Without a check it sends the instruction at its time; with
 // one, only when the check's output has something the Desk wasn't told yet. The app edits all of it:
 // whoever has the token can run a command through any pane already, so the command adds no power.
@@ -26,7 +26,7 @@ const (
 	maxSchedules       = 10 // per Desk
 	maxScheduleLabel   = 40 // characters
 	maxSchedulePrompt  = 1000
-	maxScheduleCommand = 2000 // bytes
+	maxScheduleCommand = 8000 // bytes: a script, comments and all
 	// what of a check's output reaches the Desk: lines, bytes, and the characters of one line
 	maxDataLines    = 20
 	maxDataBytes    = 4096
@@ -50,8 +50,8 @@ type ScheduleFields struct {
 	Days    []string `json:"days"`    // mon…sun; empty = every day
 	Between []string `json:"between"` // [from, to] HH:MM, only with every; null = all day; to before from passes midnight
 	TZ      string   `json:"tz"`      // an IANA zone; "" = the PC's
-	// its check: a command line for /bin/sh -c ("" = none: the instruction goes at its time), and when its
-	// output wakes the Desk: change (it isn't the output last told) or new_lines (with the lines not told yet)
+	// its check: a command or script for /bin/sh -c, or a script for its #! line's interpreter ("" = none: the
+	// instruction goes at its time; one line or many), and when its output wakes the Desk: change (it isn't the output last told) or new_lines (with the lines not told yet)
 	Command string `json:"command"`
 	WakeOn  string `json:"wakeOn"` // "" = change
 	Prompt  string `json:"prompt"` // the instruction its Desk gets
@@ -177,7 +177,7 @@ func (f ScheduleFields) check() (when, string) {
 	case f.Between != nil && (len(f.Between) != 2 || !hhmmRe.MatchString(f.Between[0]) || !hhmmRe.MatchString(f.Between[1]) || f.Between[0] == f.Between[1]):
 		return w, "between: two different times, as [\"09:00\", \"19:00\"]"
 	case len(f.Command) > maxScheduleCommand || !utf8.ValidString(f.Command) || strings.ContainsFunc(f.Command, textControl) || f.Command != strings.TrimSpace(f.Command):
-		return w, fmt.Sprintf("command: a command line for sh, at most %d bytes", maxScheduleCommand)
+		return w, fmt.Sprintf("command: a command or script for sh (or one starting with #!), at most %d bytes", maxScheduleCommand)
 	case f.WakeOn != "" && f.WakeOn != "change" && f.WakeOn != "new_lines":
 		return w, "wake_on: change or new_lines"
 	case f.WakeOn != "" && f.Command == "":

@@ -137,7 +137,8 @@ All in `internal/bridge/` (one package):
   notice). `scheduler.go` runs them from the minute's tick (`lookSchedules`: every due run decided first under `sched.mu`,
   the soonest due first, then each on its own goroutine, `checkSlots` commands at a time, one run per schedule,
   `inflight`; `lookSoon` after a save; a file that doesn't parse runs none and keeps the records) on its own time (`sched.now`; tests set it): the check is the schedule's `command`, alone,
-  through `/bin/sh -c` (`runCheck`: home dir, the bridge's env plus `YOICKS_BIN`, its own binary, its own process group, killed at 30 s and once it is
+  one line or a script (8000 bytes), through `/bin/sh -c`, or, starting with `#!`, from a 0600 temp file on that line's
+  interpreter as Linux splits it, its path in a failure's line read `script` (one alert) (`runCheck`: home dir, the bridge's env plus `YOICKS_BIN`, its own binary, its own process group, killed at 30 s and once it is
   done, 64 KB read; exit 0
   is the answer, anything else a failure, retried 1…30 min and alerted once per error a day, as is a run that panics: `execute` recovers, the bridge goes on); the app sets it too
   (the token already types into panes: it is the boundary). A check's first look (a new `command` or `wake_on`:

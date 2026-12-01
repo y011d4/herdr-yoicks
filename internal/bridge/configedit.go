@@ -628,8 +628,8 @@ type configSaved struct {
 }
 
 // configBodyLimit is PATCH /api/config's: past bodyLimit, as a Desk's schedules alone, all of them each time, can be
-// (10 of a 1000-character instruction, 4 bytes a character, and a 2000-byte command whose quotes JSON escapes: ~85 KB;
-// three times that with every character written as \u escapes).
+// (10 of a 1000-character instruction, 4 bytes a character, and an 8000-byte command whose quotes JSON escapes: ~205 KB,
+// as the app's JSON.stringify writes them).
 const configBodyLimit = 256 * 1024
 
 // configPatch is PATCH /api/config {baseRev, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}.
