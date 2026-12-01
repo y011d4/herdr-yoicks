@@ -72,8 +72,8 @@ func contractState() ClientState {
 	}
 	views := []OrchestratorView{
 		{Name: "personal", Label: "Personal", PaneID: new("hl:personal"), Agents: agentsOfAccount(s, accounts, account), Headless: view("idle", 2), Todos: []TodoItem{},
-			Schedules: []ScheduleView{{ID: "digest", NextAt: new(int64(now + 3_600_000)), Last: &ScheduleResult{At: now - 82_800_000, OK: true, Text: "woke its Desk: its instruction"}},
-				{ID: "reviews", Last: &ScheduleResult{At: now, OK: false, Text: "its check failed: it exited with 1: gh: not logged in"}}}},
+			Schedules: []ScheduleView{{ID: "digest", Enabled: true, NextAt: new(int64(now + 3_600_000)), Last: &ScheduleResult{At: now - 82_800_000, OK: true, Text: "woke its Desk: its instruction"}},
+				{ID: "reviews", Enabled: true, Last: &ScheduleResult{At: now, OK: false, Text: "its check failed: it exited with 1: gh: not logged in"}}}},
 		{Name: "work", Label: "", Agents: agentsOfAccount(s, accounts, "/home/u/.config/claude/work/projects"), Headless: view("stopped", 0), Todos: []TodoItem{}, Schedules: []ScheduleView{}},
 	}
 	return ClientState{State: s, Orchestrators: views, Purposes: map[string]string{"p3": "レビューの指摘を直す"}, Models: map[string]string{"p1": "claude-opus-5-5"}, Version: "0.1.0", ConfigStale: []string{}, CritReviews: []CritReviewView{}}

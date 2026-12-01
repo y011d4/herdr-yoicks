@@ -30,8 +30,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   `undelivered` resends or dismisses it), `todos` the user's
   to-do list on its Desk (`[{ id, text, agent, url, due, createdAt }]`, oldest first, never `null`: what its
   orchestrator wrote down for the user to do; `agent` a worker's herdr name, `url` an http(s) link, `due` ms, each
-  `null` when not given), `schedules` its [schedules](../guide/schedules)' state, in `config.json`'s order (`[{ id, nextAt, last }]`, never
-  `null`: `nextAt` is when it runs next, in ms, in the past while it is due and waits (its Desk stopped, the hourly
+  `null` when not given), `schedules` its [schedules](../guide/schedules)' state, in `config.json`'s order (`[{ id, enabled, nextAt, last }]`, never
+  `null`: `enabled` is `config.json`'s, `nextAt` is when it runs next, in ms, in the past while it is due and waits (its Desk stopped, the hourly
   limit), `null` when it doesn't (off, a problem, a wake-up on its way); `last` what it did last, `{ at, ok, text }`, `ok`
   `false` for a failure, `null` before its first look; what each schedule is comes from `GET /api/config`)
   and `claudeCheck`, the last Claude Code check

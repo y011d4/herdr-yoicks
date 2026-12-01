@@ -241,6 +241,8 @@ export interface OrchestratorView {
 /** A schedule's state: when it runs next and what it did last. */
 export interface ScheduleView {
   id: string;
+  /** config.json's: one off has neither a next time nor a last run */
+  enabled: boolean;
   /** ms; in the past: due and waiting (its Desk stopped, the hourly limit); null: it doesn't (off, a problem, a wake-up on its way) */
   nextAt: number | null;
   last: ScheduleResult | null;

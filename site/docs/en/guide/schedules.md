@@ -14,7 +14,7 @@ A schedule is three things:
 
 ## Setting one up {#setting-up}
 
-Schedules belong to a Desk. In the app, **Schedules** in Settings (⚙) → **Desks**, on that Desk (a stopped Desk has it too; its row counts them, or says `n · failing`), lists them: when each
+Schedules belong to a Desk. In the app, **Schedules** in Settings (⚙) → **Desks**, on that Desk (a stopped Desk has it too; its row says how many are on of all, `2 of 3`, and while some fail how many, `2 of 3 / 1 failing`), lists them: when each
 runs, what it did last, and a switch that turns it on or off at once. A tap opens one's editor, and **+ Add a
 schedule** a new one's. Beside it, **Add from template…** lists the built-in schedules to start from, each with what
 it does: one opens the same editor, already filled in for this Desk, for you to change before **Add** (**PR merges**,

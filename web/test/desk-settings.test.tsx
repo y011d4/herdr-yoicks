@@ -495,7 +495,7 @@ describe('Settings\' Desks', () => {
     assert.equal(row('rules').closest('.settings-section')!.querySelector('.settings-section-title')!.textContent, 'Personal · running');
     assert.equal(row('rules').querySelector('.settings-row-value')!.textContent, 'not read yet');
     const schedules = row('schedules').querySelector<HTMLElement>('.settings-row-value')!;
-    assert.equal(schedules.textContent, '2 · failing', 'the recorded reviews\' check failed');
+    assert.equal(schedules.textContent, '2 of 2 / 1 failing', 'the recorded reviews\' check failed');
     await fire(() => row('rules').click());
     assert.ok(document.querySelector('.rules-sheet'), 'its Rules sheet');
     await fire(() => document.querySelector<HTMLElement>('#btn-rules-close')!.click());

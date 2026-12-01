@@ -59,7 +59,8 @@ type ScheduleResult struct {
 // ScheduleView is a schedule's state for clients (orchestrators[].schedules); what config.json says
 // of it is GET /api/config's.
 type ScheduleView struct {
-	ID string `json:"id"`
+	ID      string `json:"id"`
+	Enabled bool   `json:"enabled"` // config.json's: one off has neither a next time nor a last run (its record is dropped)
 	// when it runs next (ms; in the past: due, and waiting); null: it doesn't (off, a problem, a wake-up on its way)
 	NextAt *int64          `json:"nextAt"`
 	Last   *ScheduleResult `json:"last"`
@@ -228,7 +229,7 @@ func (sc *scheduler) views(desk string) []ScheduleView {
 	defer sc.mu.Unlock()
 	now := sc.now()
 	for _, c := range sc.defs[desk] {
-		v := ScheduleView{ID: c.ID}
+		v := ScheduleView{ID: c.ID, Enabled: c.Enabled}
 		rec := sc.desks[desk].Runs[c.ID]
 		if rec != nil {
 			v.Last = rec.Result

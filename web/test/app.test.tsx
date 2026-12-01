@@ -601,7 +601,7 @@ describe('App', () => {
     // ⚙: Settings on the Desk on screen, its schedules a row there; their sheet over it, which Escape closes alone
     await click($('#topbar-right #btn-settings'));
     await answer('GET /api/config', config);
-    assert.equal($('#modal-root [data-action=schedules] .settings-row-value')!.textContent, '2 · failing');
+    assert.equal($('#modal-root [data-action=schedules] .settings-row-value')!.textContent, '2 of 2 / 1 failing');
     await click($('#modal-root [data-action=schedules]'));
     await answer('GET /api/config', config);
     assert.ok($('.schedules-sheet') && location.hash === '#/settings');
