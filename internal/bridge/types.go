@@ -191,6 +191,24 @@ type HeadlessView struct {
 	// given yet: they go wakeCoalesce (3 s) after the first one came, so scripts/redeploy.sh stops the
 	// bridge only while there are none (one that comes after its look is saved and goes after the restart)
 	Queued int `json:"queued"`
+	// the user's messages its transcript may not show yet, in the order sent (never null): the chat draws each
+	// after the transcript's items until one of them has its id
+	Outbox []HeadlessOutgoing `json:"outbox"`
+}
+
+// HeadlessOutgoing is a message the user sent a headless orchestrator, from its write until Claude Code is done
+// with it (headless.go's outbox).
+type HeadlessOutgoing struct {
+	// its uuid, as written: the transcript's line for it carries it (a turn's user line as its uuid, a
+	// message taken in mid-turn as its queued_command attachment's source_uuid: TimelineItem's id)
+	ID     string `json:"id"`
+	Text   string `json:"text"`
+	Images int    `json:"images"` // how many images it carries (their data stays in the bridge)
+	At     int64  `json:"at"`     // ms, when it was written
+	// queued: Claude Code holds it behind the turn running; taken: taken in (its turn's, or at a tool boundary);
+	// undelivered: its child ended (a crash, Stop, Clear, the bridge's restart) before taking it in, or Claude Code
+	// cancelled it unstarted: POST …/undelivered resends or dismisses it
+	State string `json:"state"`
 }
 
 type HeadlessCompact struct {
@@ -488,7 +506,7 @@ type TimelineItem struct {
 	Text      string
 	Images    []string      // user: the images sent with it, as data: URLs (omitted when none)
 	Truncated bool          // thinking, tool_result
-	ID        string        // tool_use
+	ID        string        // tool_use; user: its line's uuid (a queued_command's source_uuid), "" for none
 	Name      string        // tool_use
 	Summary   string        // tool_use
 	Todos     []TodoEntry   // tool_use; nil = null
@@ -552,9 +570,10 @@ func (t TimelineItem) MarshalJSON() ([]byte, error) {
 			Kind      string   `json:"kind"`
 			Text      string   `json:"text"`
 			Images    []string `json:"images,omitempty"`
+			ID        string   `json:"id,omitempty"` // user: as the outbox has it
 			Sidechain bool     `json:"sidechain"`
 			TS        *int64   `json:"ts"`
-		}{t.Kind, t.Text, t.Images, t.Sidechain, t.TS})
+		}{t.Kind, t.Text, t.Images, t.ID, t.Sidechain, t.TS})
 	}
 }
 

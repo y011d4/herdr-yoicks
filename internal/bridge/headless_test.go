@@ -1703,6 +1703,148 @@ func TestHeadlessImageBlocks(t *testing.T) {
 	}
 }
 
+// The user's messages are in the state from their write (the outbox), so the chat shows a second one sent mid-turn at
+// once, not only once Claude Code takes it in; one a child never took in is undelivered, kept until resent or dismissed.
+func TestHeadlessOutbox(t *testing.T) {
+	outbox := func(v OrchestratorView) string {
+		var s []string
+		for _, o := range v.Headless.Outbox {
+			s = append(s, o.Text+":"+o.State)
+		}
+		return strings.Join(s, " ")
+	}
+	transcript := func(b *hlBridge) string {
+		_, body, _ := b.do(t, "GET", "/api/panes/hl:"+b.name+"/transcript", b.token, nil)
+		return body
+	}
+	t.Run("a message sent mid-turn is queued until taken in, then the transcript has it by its id", func(t *testing.T) {
+		b := startHeadless(t, t.TempDir(), nil, nil)
+		b.start(t)
+		b.waitStatus(t, "idle")
+		b.send(t, "hang")
+		b.send(t, "second")
+		v := b.waitFor(t, "second queued", func(v OrchestratorView) bool { return outbox(v) == "hang:taken second:queued" })
+		id := v.Headless.Outbox[1].ID
+		b.waitStdin(t, `"uuid":"`+id+`"`) // written with it
+		if tr := transcript(b); strings.Contains(tr, id) {
+			t.Fatalf("the transcript has the queued message already: %s", tr)
+		}
+		b.release(t)
+		b.waitFor(t, "both done, still there", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 2 && outbox(v) == "hang:taken second:taken" })
+		// for the chat's transcript watch to have their lines, then gone
+		b.waitFor(t, "gone", func(v OrchestratorView) bool { b.clock.Advance(outboxLinger); return outbox(v) == "" })
+		if tr := transcript(b); !strings.Contains(tr, `"text":"second","id":"`+id+`"`) {
+			t.Fatalf("the transcript's item lacks the id %s: %s", id, tr)
+		}
+	})
+	// Claude Code (2.1.332): one an interrupt overtook before its turn began is started then cancelled, with no line
+	t.Run("a message an interrupt overtook is given back, or else undelivered", func(t *testing.T) {
+		b := startHeadless(t, t.TempDir(), nil, nil)
+		b.start(t)
+		b.waitStatus(t, "idle")
+		interrupt := func() string {
+			status, body := b.post(t, "interrupt", "")
+			if status != 200 {
+				t.Fatalf("interrupt: %d %s", status, body)
+			}
+			return body
+		}
+		b.send(t, "hold") // its turn begins only once released: the interrupt overtakes it
+		b.send(t, "after")
+		if body := interrupt(); !strings.Contains(body, `"restore":{"text":"after"}`) {
+			t.Fatalf("interrupt gave back %s", body)
+		}
+		b.release(t)
+		// "after" is in the composer again (and runs: the interrupt left the queue); "hold" is nowhere but here
+		v := b.waitFor(t, "hold undelivered", func(v OrchestratorView) bool {
+			return strings.HasPrefix(outbox(v), "hold:undelivered") && v.Headless.CompletionSeq == 1
+		})
+		if tr := transcript(b); strings.Contains(tr, v.Headless.Outbox[0].ID) {
+			t.Fatalf("the transcript has it: %s", tr)
+		}
+		b.waitFor(t, "after gone", func(v OrchestratorView) bool { b.clock.Advance(outboxLinger); return outbox(v) == "hold:undelivered" })
+
+		b.send(t, "hold") // the one given back: in the composer, never undelivered
+		if body := interrupt(); !strings.Contains(body, `"restore":{"text":"hold"}`) {
+			t.Fatalf("interrupt gave back %s", body)
+		}
+		b.release(t)
+		b.waitFor(t, "its turn ended", func(v OrchestratorView) bool {
+			b.clock.Advance(outboxLinger)
+			return v.Headless.Status == "idle" && outbox(v) == "hold:undelivered"
+		})
+	})
+	t.Run("a child that ends before saying anything of them still loses them: undelivered", func(t *testing.T) {
+		b := startHeadless(t, t.TempDir(), nil, nil)
+		b.start(t)
+		b.waitStatus(t, "idle")
+		b.send(t, "deaf") // read, then it reads no more, saying nothing of it
+		b.send(t, "unread")
+		b.waitStdin(t, "deaf")
+		h := b.srv.headless[b.name]
+		h.mu.Lock()
+		c := h.child
+		h.mu.Unlock()
+		c.cmd.Process.Kill()
+		b.waitFor(t, "undelivered", func(v OrchestratorView) bool { return outbox(v) == "deaf:undelivered unread:undelivered" })
+	})
+	t.Run("a crash loses what it held: undelivered, kept across a restart, resent or dismissed", func(t *testing.T) {
+		state := t.TempDir()
+		b := startHeadless(t, state, nil, nil)
+		b.start(t)
+		b.waitStatus(t, "idle")
+		b.send(t, "hang")
+		b.send(t, "second")
+		b.send(t, "third")
+		v := b.waitFor(t, "two queued", func(v OrchestratorView) bool { return outbox(v) == "hang:taken second:queued third:queued" })
+		second, third := v.Headless.Outbox[1].ID, v.Headless.Outbox[2].ID
+		h := b.srv.headless[b.name]
+		h.mu.Lock()
+		c := h.child
+		h.mu.Unlock()
+		c.cmd.Process.Kill()
+		b.waitFor(t, "undelivered", func(v OrchestratorView) bool { return outbox(v) == "second:undelivered third:undelivered" })
+		b.waitFor(t, "restarted", func(v OrchestratorView) bool { b.restartDue(); return v.Headless.Status == "done" })
+		if tr := transcript(b); strings.Contains(tr, "echo: second") {
+			t.Fatalf("the resumed session took it in after all: %s", tr)
+		}
+		for body, want := range map[string]int{`{"id":"` + second + `"}`: 400, `{"id":"nope","dismiss":true}`: 404, `{"id":"` + second + `","resend":true,"dismiss":true}`: 400} {
+			if status, out := b.post(t, "undelivered", body); status != want {
+				t.Errorf("%s: %d %s, want %d", body, status, out, want)
+			}
+		}
+		if status, out := b.post(t, "undelivered", `{"id":"`+second+`","resend":true}`); status != 200 {
+			t.Fatalf("resend: %d %s", status, out)
+		}
+		b.waitFor(t, "resent and answered", func(v OrchestratorView) bool {
+			b.clock.Advance(outboxLinger)
+			return outbox(v) == "third:undelivered" && strings.Contains(transcript(b), "echo: second")
+		})
+		if status, _ := b.post(t, "undelivered", `{"id":"`+second+`","resend":true}`); status != 404 {
+			t.Errorf("a second resend of %s: %d", second, status)
+		}
+		saved, _ := os.ReadFile(hlFile(state, b.name, "session.json"))
+		if !strings.Contains(string(saved), `"undelivered":[{"id":"`+third+`"`) || strings.Contains(string(saved), second) {
+			t.Fatalf("saved %s", saved)
+		}
+
+		b.srv.shutdownHeadless() // the bridge's restart: the one left is still there
+		b2 := startHeadless(t, state, nil, nil)
+		if v := b2.view(t); outbox(v) != "third:undelivered" || v.Headless.Outbox[0].ID != third {
+			t.Fatalf("after the restart: %+v", v.Headless.Outbox)
+		}
+		if status, out := b2.post(t, "undelivered", `{"id":"`+third+`","dismiss":true}`); status != 200 {
+			t.Fatalf("dismiss: %d %s", status, out)
+		}
+		if v := b2.view(t); outbox(v) != "" {
+			t.Fatalf("after its dismissal: %+v", v.Headless.Outbox)
+		}
+		if saved, _ := os.ReadFile(hlFile(state, b2.name, "session.json")); strings.Contains(string(saved), "undelivered") {
+			t.Fatalf("saved %s", saved)
+		}
+	})
+}
+
 // A message with images: the images then the text on its stdin, its user turn in the chat with
 // them; images alone are a message, also about a question the user saw (Chat about this).
 func TestHeadlessSendsImages(t *testing.T) {
@@ -1718,7 +1860,7 @@ func TestHeadlessSendsImages(t *testing.T) {
 	if status, out := send("what is it?"); status != 200 {
 		t.Fatalf("send: %d %s", status, out)
 	}
-	b.waitStdin(t, `{"message":{"content":[{"source":{"data":"`+small+`","media_type":"image/png","type":"base64"},"type":"image"},{"text":"what is it?","type":"text"}],"role":"user"},"type":"user"}`)
+	b.waitStdin(t, `{"message":{"content":[{"source":{"data":"`+small+`","media_type":"image/png","type":"base64"},"type":"image"},{"text":"what is it?","type":"text"}],"role":"user"},"type":"user","uuid":"`) // (its uuid: the outbox's)
 	waitUntil(t, 5*time.Second, "the chat", func() bool {
 		_, body, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
 		return strings.Contains(body, `"text":"what is it?","images":["data:image/png;base64,`+small+`"]`)

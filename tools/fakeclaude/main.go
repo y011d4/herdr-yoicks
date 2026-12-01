@@ -41,7 +41,8 @@
 // A control_request interrupt ends the turn running, or with none running the one message it
 // overtook, whose turn hasn't begun (result error_during_execution, terminal_reason aborted_*),
 // then is answered, the transcript getting Claude Code's `[Request interrupted by user]` user line; messages queued
-// behind it stay and run next (as S0 measured). An initialize
+// behind it stay and run next (as S0 measured). A message written with a uuid gets command_lifecycle events (queued as
+// read, started as its turn begins, completed or cancelled after its result) and its transcript line that uuid. An initialize
 // control_request is answered with fakeModels (as Claude Code lists its /model choices), a
 // set_model one switches to one of them (no model: the default; another: an error; fake-held: its
 // answer waits for a SIGUSR1), a get_settings one says it (applied.model), a get_usage one FAKECLAUDE_USAGE as its rate_limits; the init and the
@@ -158,6 +159,7 @@ type fake struct {
 	read    int                // messages read
 	begun   int                // messages whose turn has begun (or was skipped)
 	skip    map[int]bool       // messages an interrupt overtook before their turn began
+	current string             // the uuid of the message whose turn runs (as written; "": none)
 	answers map[string]chan map[string]any
 }
 
@@ -165,6 +167,7 @@ type queued struct {
 	text    string // its words (a content array: its text blocks)
 	content any    // as sent, recorded so
 	n       int    // its place among the messages read
+	uuid    string // as written ("": none)
 }
 
 func session(args []string) {
@@ -249,7 +252,9 @@ func session(args []string) {
 				f.read++
 				n := f.read
 				f.mu.Unlock()
-				msgs <- queued{text, msg["content"], n}
+				uuid, _ := m["uuid"].(string)
+				f.lifecycle(uuid, "queued")
+				msgs <- queued{text, msg["content"], n, uuid}
 			case "control_request":
 				req, _ := m["request"].(map[string]any)
 				if reply := control(req); reply != nil {
@@ -336,12 +341,15 @@ func (f *fake) turn(q queued) {
 	defer cancel()
 	f.mu.Lock()
 	f.begun = q.n
+	f.current = q.uuid
 	skipped := f.skip[q.n]
 	delete(f.skip, q.n)
 	if !skipped {
 		f.cancel = cancel
 	}
 	f.mu.Unlock()
+	// an overtaken one too, as Claude Code (2.1.332): then cancelled
+	f.lifecycle(q.uuid, "started")
 	if skipped { // an interrupt came after it was sent, before its turn began
 		f.finish(ctx, aborted("aborted_streaming"))
 		return
@@ -351,7 +359,11 @@ func (f *fake) turn(q queued) {
 		return
 	}
 	f.emit(f.init())
-	f.record(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": q.content}})
+	line := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": q.content}}
+	if q.uuid != "" {
+		line["uuid"] = q.uuid // the uuid it was written with, as Claude Code keeps it
+	}
+	f.record(line)
 	word, arg, _ := strings.Cut(text, " ")
 	seconds, _ := strconv.Atoi(arg)
 	switch word {
@@ -431,6 +443,17 @@ func (f *fake) finish(ctx context.Context, result map[string]any) {
 		f.record(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []any{map[string]any{"type": "text", "text": "[Request interrupted by user]"}}}})
 	}
 	f.emit(result)
+	if f.current != "" { // its message: done, or cancelled by an interrupt
+		f.lifecycle(f.current, map[bool]string{true: "cancelled", false: "completed"}[result["subtype"] != "success"])
+		f.current = ""
+	}
+}
+
+// lifecycle says what it does with a message written with a uuid (none: nothing), as Claude Code 2.1.332 does.
+func (f *fake) lifecycle(uuid, state string) {
+	if uuid != "" {
+		f.emit(map[string]any{"type": "command_lifecycle", "command_uuid": uuid, "state": state, "session_id": f.id})
+	}
 }
 
 func assistant(content []any) map[string]any {

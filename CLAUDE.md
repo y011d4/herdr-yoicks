@@ -465,7 +465,15 @@ All in `internal/bridge/` (one package):
   such entry (start with the billing checks and the orphan scan; send, also mid-turn; interrupt as a
   `control_request`, no answer in 2 s → kill + `--resume`; it answers with the user's last message, `restore`, once, when no turn has
   ended since it was sent (`hlChild.sent`: set by `Send`, dropped when a turn or a local command ends; so nothing for a wake-up's turn the user wrote nothing into; one written mid-turn that
-  Claude Code runs as the next turn isn't given back once the turn it was written in has ended); stop = interrupt, close stdin, 1.5 s, SIGTERM
+  Claude Code runs as the next turn isn't given back once the turn it was written in has ended); the user's messages (`writeTo` with a
+  `SentMessage`: a send, a deferred answer) are written with a uuid and kept in its `outbox` (state `headless.outbox`) from the
+  write until `outboxLinger` (10 s, for the chat's transcript watch) after Claude Code is done with them (`lifecycle`, from
+  `command_lifecycle`; a child's support is decided at its start from `--version`, `lifecycleSince`), the chat drawing each
+  after the transcript's items until the log has had one with its id, across resets, a hidden line's too (`ChatLog.tsx`'s
+  `Outgoing` and `taken`: `queued`, or `not sent` with Resend, Copy, Dismiss); one its child ends holding unstarted
+  (`outboxEnded`: a crash, Stop, Clear, the bridge's stop), or cancelled after it started with no line in the transcript
+  (`inTranscript`: an interrupt overtook it, Stop's too) unless Interrupt gave it back (`given`), is `undelivered`, saved in
+  `session.json` until `POST …/undelivered {id, resend|dismiss}`; stop = interrupt, close stdin, 1.5 s, SIGTERM
   the group, 0.5 s, SIGKILL; clear = a fresh session; a crash restarts with `--resume` after 2/10/30 s
   (a session without a transcript, i.e. no message yet, can't be resumed: it begins again under its id; one in
   another project dir of its account counts, as Claude Code resumes it from there),
@@ -802,6 +810,12 @@ vendor-neutrality is preserved.
   (`prompt`: string or content blocks); if it waits for the turn to end (`dequeue`) it
   becomes a normal `user` line. `normalizeLine` maps the human `queued_command` to a
   user item; `task-notification` / `peer` queued commands stay hidden (verified live).
+  Until then the transcript has only its `enqueue` line (no content for one with images), so a Desk's chat draws the
+  bridge's **outbox** instead (below). Verified on 2.1.332 (`claude -p`, stream-json): a message written with a `uuid`
+  gets `command_lifecycle` events (`queued` as read, `started` as taken in, at its turn or a tool boundary, then
+  `completed`; `cancelled` after `started` where an interrupt overtook it before its turn began, with no line: the
+  interrupt gives it back), and its line keeps that uuid (a turn's `user` line as `uuid`, a `queued_command` as
+  `attachment.source_uuid`; `normalizeLine` puts it in the user item's `id`). Without a uuid, none.
 - **What the model says between tool calls can be a `thinking` block** (narration: the
   explanation before a question, say). Only its `signature` tells it from thinking: base64
   protobuf whose string at field 2 → 1 → 8 is `"narration"` (`"thinking"` otherwise; Claude Code

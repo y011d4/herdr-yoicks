@@ -14,7 +14,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
-  compact: { state: running|done|failed, from, to, error } | null, rulesStale, queued }`;
+  compact: { state: running|done|failed, from, to, error } | null, rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }`;
   `compact` is its last compaction (the Desk's, a typed `/compact`, or Claude Code's own near the
   limit) until the next turn ends: `from` and `to` the context before and after, percent of the window (`null` while
   unknown), `error` why it failed (`""` when it didn't); `models` is Claude Code's `/model` list without its `default` (whose model, if nothing else
@@ -22,7 +22,12 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   until known: with none chosen, a resumed session keeps the model it last ran on; `rulesStale` is `true` while its child runs on a
   `local.md` from before the file changed, until `reload` or its next start; `queued` counts the wake-ups (a worker's news, a
   schedule's, a to-do ticked off) its running child hasn't been given yet, `0` while none runs: each goes 3 s after the
-  first, so `scripts/redeploy.sh` stops the bridge only while there are none), `todos` the user's
+  first, so `scripts/redeploy.sh` stops the bridge only while there are none; `outbox` the user's messages its
+  transcript may not show yet, in the order sent: each from its write (`id` the uuid it was written with, `images` how
+  many it carries, `at` ms) until 10 s after Claude Code is done with it, `queued` while Claude Code holds it behind
+  the turn running, `taken` once taken in (its transcript's `user` item then has its `id`), `undelivered` when its child
+  ended before taking it in, or an interrupt overtook it before its turn began without giving it back: kept until
+  `undelivered` resends or dismisses it), `todos` the user's
   to-do list on its Desk (`[{ id, text, agent, url, due, createdAt }]`, oldest first, never `null`: what its
   orchestrator wrote down for the user to do; `agent` a worker's herdr name, `url` an http(s) link, `due` ms, each
   `null` when not given), `schedules` its [schedules](../guide/schedules)' state, in `config.json`'s order (`[{ id, nextAt, last }]`, never
@@ -66,7 +71,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   scrolled up
 - `GET /api/panes/:paneId/transcript` — Claude Code chat view: the pane's JSONL
   session transcript as normalized `items` (`user`/`assistant`/`thinking`/
-  `tool_use`/`tool_result`; a `user` item with images has `images`, as data: URLs) plus `sessionId` and a byte `cursor`. Returns
+  `tool_use`/`tool_result`; a `user` item with images has `images`, as data: URLs, and one with its line's uuid `id`:
+  an orchestrator's `headless.outbox` entry's) plus `sessionId` and a byte `cursor`. Returns
   `{"available": false}` when the pane isn't a claude session or its transcript
   isn't on this host. Add `?session=<id>&after=<cursor>` to fetch only items past
   the cursor for that session (incremental polling).
@@ -167,6 +173,9 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   while a turn runs or a question waits. Asked for within half a second of its last output, it waits that out first (a
   message queued behind a turn starts right as that turn ends), and anything it says during that wait is a 409 `busy`
   too, to be asked again in a moment. 409 `not_running` when stopped.
+- `POST /api/orchestrators/:name/undelivered` `{"id": "…", "resend": true}` or `{"id": "…", "dismiss": true}` — a message
+  of `headless.outbox` that is `undelivered`: resend it (as a send, its images too: refused as one is, and then it
+  stays; once written it is a new message of the outbox) or drop it. 404 for an id that isn't an undelivered one.
 
 ## A Desk's rules, to-do list and schedules {#desk-lists}
 

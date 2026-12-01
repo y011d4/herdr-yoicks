@@ -47,7 +47,9 @@ export const state: AppState = {
   ],
   orchestrators: [
     { name: 'personal', label: 'personal', paneId: 'hl:personal', agents: ['p1', 'p2', 'p3', 'p5'], headless: {
-      status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, rulesStale: true, queued: 0, pending: null, deferred: [], usage: null, warnings: [] }, todos: [
+      status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, rulesStale: true, queued: 0, pending: null, deferred: [], usage: null, warnings: [],
+      // a message sent mid-turn, queued behind the turn running (its transcript doesn't have it yet)
+      outbox: [{ id: '0f1e2d3c-4b5a-4968-8776-655443322110', text: 'And add a test for the reconnect race too.', images: 0, at: T0 - 20_000, state: 'queued' }] }, todos: [
       todo('a1b2c3', 'Merge PR #119 (the to-do list, bridge side) once its CI is green and the screens look right on the phone', { agent: 'review', url: 'https://github.com/o/herdr-yoicks/pull/119' }),
       todo('d4e5f6', 'Rotate the ntfy token on the PC', { due: at(0, 8) }),
       todo('0a0b0c', 'Delete ~/backup.tgz', { due: at(1, 9) }),
@@ -66,9 +68,9 @@ export const state: AppState = {
         options: [{ label: 'Yes', description: "once main's run is green" }, { label: 'Later', description: 'with the next one' }] }] },
       deferred: [],
       usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, scoped: null, contextPct: 23, at: T0 - 60_000 },
-      warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }] }, schedules: [] },
+      warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }], outbox: [] }, schedules: [] },
     { name: 'side', label: 'side', paneId: null, agents: [], headless: {
-      status: 'stopped', completionSeq: 2, model: '', activeModel: '', models: [], compact: null, rulesStale: false, queued: 0, pending: null, deferred: [], usage: null, warnings: [] },
+      status: 'stopped', completionSeq: 2, model: '', activeModel: '', models: [], compact: null, rulesStale: false, queued: 0, pending: null, deferred: [], usage: null, warnings: [], outbox: [] },
       todos: [todo('4d5e6f', "Run /login in side's pane")], schedules: [] },
   ],
   claudeCheck: { at: T0 - 3_600_000, version: '2.1.322', ok: true, failed: [] },

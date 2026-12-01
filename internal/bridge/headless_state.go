@@ -29,6 +29,9 @@ var knownEvents = map[string][]string{
 	"assistant": nil, "user": nil, "rate_limit_event": nil, "tool_progress": nil, "stream_event": nil,
 	"control_request": nil, "control_response": nil, "control_cancel_request": nil, "keep_alive": nil,
 	"auth_status": nil, "tool_use_summary": nil, "prompt_suggestion": nil,
+	// a message written with a uuid, as Claude Code goes through it (2.1.332): queued, started (its turn, or taken in at
+	// a tool boundary), then completed, or cancelled (an interrupt overtook it: started first)
+	"command_lifecycle": nil,
 }
 
 // actionsFor is what the Desk offers for a kind of warning: never nil (the web reads it as an array).
@@ -114,6 +117,7 @@ type hlStep struct {
 	Ask      string // the tool_use id of an AskUserQuestion it asked
 	CanUse   *hlCanUse
 	Results  []hlToolResult // the yoicks tools' results it carries
+	Command  *hlCommand     // a command_lifecycle: what Claude Code did with a message written with a uuid
 }
 
 // hlToolResult is a yoicks tool's result in the stream: its tool_use id, the tool, whether it
@@ -123,6 +127,9 @@ type hlToolResult struct {
 	IsError  bool
 	Error    string
 }
+
+// hlCommand is a command_lifecycle event: the uuid a message was written with, and its state.
+type hlCommand struct{ ID, State string }
 
 // hlCanUse is a permission request over stdio (can_use_tool), which the supervisor answers.
 type hlCanUse struct {
@@ -262,6 +269,8 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			m.usage().ContextPct = pctOf(m.ctxTokens, window)
 			m.measured++
 		}
+	case "command_lifecycle":
+		st.Command = &hlCommand{ev["command_uuid"].(string), ev["state"].(string)}
 	case "rate_limit_event":
 		windows, _ := ev["rate_limit_info"].(map[string]any)["unifiedWindows"].(map[string]any)
 		read := func(name string) *UsageWindow {
@@ -455,6 +464,10 @@ func missingField(typ, sub string, ev map[string]any) string {
 	case typ == "control_response":
 		if !isObj(ev["response"]) {
 			return "response"
+		}
+	case typ == "command_lifecycle":
+		if !isStr(ev["command_uuid"]) || !isStr(ev["state"]) {
+			return "command_uuid/state"
 		}
 	}
 	return ""

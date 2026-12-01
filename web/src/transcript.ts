@@ -26,8 +26,9 @@ export interface AskQuestion {
 }
 
 export type TimelineItem =
-  // images: the ones sent with it, as data: URLs (absent when none)
-  | { kind: 'user'; text: string; images?: string[]; sidechain: boolean; ts: number | null }
+  // images: the ones sent with it, as data: URLs (absent when none); id: its line's uuid (absent when none), a headless
+  // orchestrator's outbox entry's
+  | { kind: 'user'; text: string; images?: string[]; id?: string; sidechain: boolean; ts: number | null }
   | { kind: 'assistant'; text: string; sidechain: boolean; ts: number | null }
   | { kind: 'thinking'; text: string; truncated: boolean; sidechain: boolean; ts: number | null }
   | { kind: 'tool_use'; id: string; name: string; summary: string; todos: TodoEntry[] | null; ask: AskQuestion[] | null; sidechain: boolean; ts: number | null }

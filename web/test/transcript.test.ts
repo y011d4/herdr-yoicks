@@ -266,6 +266,42 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
     assert.equal(chatDom([user('look')], true, today).querySelector('.chat-user')!.textContent, 'look');
   });
 
+  it("draws a Desk's outbox after its items, each message until the transcript has it, an undelivered one with its actions", async () => {
+    const at = new Date('2026-11-28T10:00:00').getTime();
+    const user = (text: string, id?: string): TimelineItem => ({ kind: 'user', text, ...(id ? { id } : {}), sidechain: false, ts: at });
+    const acted: string[] = [];
+    const el = document.createElement('div');
+    document.body.append(el);
+    const log = createChatLog(el, { desk: true, undelivered: (id, resend) => acted.push(`${id} ${resend}`) });
+    // a message sent mid-turn shows at once, before Claude Code has taken it in (so before the transcript has it)
+    log.outbox([{ id: 'b', text: 'second', images: 0, at, state: 'queued' }]);
+    const shown = (): string[] => [...el.querySelectorAll<HTMLElement>('.chat-user, .chat-assistant')]
+      .map((e) => `${e.textContent}${e.dataset.mark ?? ''}${e.closest('[data-outbox]') ? ' (outbox)' : ''}`);
+    assert.deepEqual(shown(), ['second · queued (outbox)'], 'drawn alone: no "No messages yet."');
+    assert.equal(el.querySelector('.chat-empty'), null);
+    log.reset([user('first', 'a'), { kind: 'assistant', text: 'ok', sidechain: false, ts: at }]);
+    log.outbox([{ id: 'b', text: 'second', images: 0, at, state: 'queued' }, { id: 'c', text: 'third', images: 1, at, state: 'undelivered' }]);
+    assert.deepEqual(shown(), ['first', 'ok', 'second · queued (outbox)', 'third · not sent · 1 image (outbox)'], 'after the items, in the order sent');
+    assert.equal(el.querySelector('[data-outbox="queued"] [data-action]'), null, 'a queued one: nothing to do');
+    for (const action of ['resend', 'dismiss']) await fire(() => el.querySelector<HTMLElement>(`[data-outbox="undelivered"] [data-action="${action}"]`)!.click());
+    assert.deepEqual(acted, ['c true', 'c false']);
+    // taken in: the transcript's item, by its id, takes the entry's place (never twice), whatever the outbox still says
+    log.outbox([{ id: 'b', text: 'second', images: 0, at, state: 'taken' }, { id: 'c', text: 'third', images: 1, at, state: 'undelivered' }]);
+    assert.deepEqual(shown(), ['first', 'ok', 'second (outbox)', 'third · not sent · 1 image (outbox)'], 'taken: no mark until its item comes');
+    log.append([user('second', 'b')]);
+    assert.deepEqual(shown(), ['first', 'ok', 'second', 'third · not sent · 1 image (outbox)']);
+    // a reset whose capped tail no longer holds its item (a long turn since, then a reconnect): not drawn again
+    log.reset([{ kind: 'assistant', text: 'later', sidechain: false, ts: at }]);
+    assert.deepEqual(shown(), ['later', 'third · not sent · 1 image (outbox)']);
+    // one whose line a Desk's chat hides (a local command's): its items, told, have it
+    log.outbox([{ id: 'd', text: '/cost', images: 0, at, state: 'taken' }]);
+    assert.deepEqual(shown(), ['later', '/cost (outbox)']);
+    log.taken([user('<command-name>/cost</command-name>', 'd')]);
+    assert.deepEqual(shown(), ['later']);
+    log.destroy();
+    el.remove();
+  });
+
   it("draws a Desk's times again at midnight, so yesterday's say so", () => {
     const at = (d: string): number => new Date(d).getTime();
     vi.useFakeTimers({ now: at('2026-11-28T23:59:00'), toFake: ['setTimeout', 'clearTimeout', 'Date'] });

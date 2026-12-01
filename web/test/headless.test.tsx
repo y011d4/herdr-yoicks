@@ -131,7 +131,7 @@ describe('the pane made for a headless orchestrator', () => {
 
 describe("a headless orchestrator's Desk", () => {
   it('is the chat alone: no terminal read, no toggle or keys, empty until its transcript has a line', async () => {
-    await desk(withPilot(idle));
+    await desk(withPilot((p) => { idle(p); p.headless!.outbox = []; })); // nothing sent either (its outbox)
     assert.deepEqual(reqs.map((q) => `${q.method} ${q.url}`), ['GET /api/panes/hl%3Apilot/transcript']);
     await answer('/transcript', { available: false });
     assert.equal($('#chat-log').textContent, 'No messages yet.');

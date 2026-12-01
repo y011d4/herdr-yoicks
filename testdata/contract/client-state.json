@@ -191,7 +191,8 @@
     "models": [],
     "compact": null,
     "rulesStale": false,
-    "queued": 0
+    "queued": 0,
+    "outbox": []
    },
    "todos": [],
    "schedules": [
@@ -232,7 +233,8 @@
     "models": [],
     "compact": null,
     "rulesStale": false,
-    "queued": 0
+    "queued": 0,
+    "outbox": []
    },
    "todos": [],
    "schedules": []

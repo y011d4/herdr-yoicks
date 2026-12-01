@@ -70,7 +70,7 @@ var (
 	paneRoute   = regexp.MustCompile(`^/api/panes/([^/]+)/(\w+)$`)
 	paneIDRoute = regexp.MustCompile(`^/api/panes/([^/]+)$`) // DELETE = stop the agent
 	agentRoute  = regexp.MustCompile(`^/api/agents/([^/]+)/(\w+)$`)
-	orchRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/(start|send|answer|interrupt|clear|stop|model|compact|reload)$`)
+	orchRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/(start|send|answer|interrupt|clear|stop|model|compact|reload|undelivered)$`)
 	schedRoute  = regexp.MustCompile(`^/api/orchestrators/([^/]+)/schedules/([^/]+)/run$`) // POST = Run now
 	todoRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/todos/([^/]+)$`)         // DELETE = the user did it (?dismiss=1: dropped it); PATCH = put it off
 	critIDRoute = regexp.MustCompile(`^/api/crit/([0-9a-f]{16})$`)                         // DELETE = Stop a review, or Dismiss one no one took
@@ -727,6 +727,18 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, h *headle
 		err = h.Stop()
 	case "reload":
 		err = h.Reload()
+	case "undelivered": // {id, resend: true} sends a message its child never took in again; {id, dismiss: true} drops it
+		body := readBody(w, r)
+		if body == nil {
+			return
+		}
+		id, _ := body["id"].(string)
+		resend, dismiss := body["resend"] == true, body["dismiss"] == true
+		if id == "" || resend == dismiss {
+			jsonError(w, http.StatusBadRequest, "invalid_params", "an id, and resend: true or dismiss: true")
+			return
+		}
+		err = h.Undelivered(id, resend)
 	}
 	if err != nil {
 		sendError(w, err)
