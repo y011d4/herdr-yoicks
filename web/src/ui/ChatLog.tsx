@@ -55,15 +55,20 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
   const note = (list: TimelineItem[]): number => { const n = had.size; for (const it of list) if (it.kind === 'user' && it.id) had.add(it.id); return had.size - n; };
   let drawn = 0; // each reset: a fresh tree
   let midnight: ReturnType<typeof setTimeout> | undefined;
-  // what became of a message drawn waiting (Outgoing), said once to a screen reader: read, or not sent
+  // what became of the messages drawn waiting (Outgoing), said once to a screen reader: read (taken, or its item here),
+  // or not sent; one that only left the outbox (given back by an interrupt, dropped at a turn's end) says nothing.
+  // A reset (a Clear's new session, a reconnect) empties it, so the log's text is its items alone again.
   let waiting: HeadlessOutgoing[] = [];
   let said = '';
   const hear = (): void => {
-    const now = outbox.filter((o) => o.state === 'queued' && !had.has(o.id));
+    const told: string[] = [];
     for (const w of waiting) {
-      if (!now.some((o) => o.id === w.id)) said = `${outbox.some((o) => o.id === w.id && o.state === 'undelivered') ? 'Not sent' : 'Read by the Desk'}: ${oneLine(w.text).slice(0, 80)}`;
+      const o = outbox.find((e) => e.id === w.id);
+      const what = had.has(w.id) || o?.state === 'taken' ? 'Read by the Desk' : o?.state === 'undelivered' ? 'Not sent' : '';
+      if (what) told.push(`${what}: ${oneLine(w.text).slice(0, 80)}`);
     }
-    waiting = now;
+    if (told.length) said = told.join('. ');
+    waiting = outbox.filter((o) => o.state === 'queued' && !had.has(o.id));
   };
   // the app's provider already wrote Mantine's variables and global classes: this one only gives the theme
   const draw = (): void => {
@@ -84,7 +89,7 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
     midnight = setTimeout(draw, new Date().setHours(24, 0, 0, 0) - Date.now());
   };
   return {
-    reset(next) { items = next; note(next); drawn++; draw(); },
+    reset(next) { items = next; note(next); drawn++; said = ''; draw(); },
     append(more) { items = [...items, ...more]; note(more); draw(); },
     outbox(entries) { outbox = entries; draw(); },
     taken(list) { if (note(list) && outbox.length) draw(); },

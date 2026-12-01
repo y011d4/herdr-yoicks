@@ -323,6 +323,17 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
     log.outbox([{ id: 'e', text: 'fifth', images: 0, at, state: 'queued' }]);
     log.append([user('fifth', 'e')]);
     assert.equal(said(), 'Read by the Desk: fifth');
+    // several in one State, said together; one that only left the outbox (given back by an interrupt): nothing
+    const q = (id: string, text: string, state: 'queued' | 'undelivered' = 'queued') => ({ id, text, images: 0, at, state });
+    log.outbox([q('f', 'sixth'), q('g', 'seventh'), q('h', 'eighth')]);
+    log.outbox([q('f', 'sixth', 'undelivered'), q('g', 'seventh', 'undelivered')]);
+    assert.equal(said(), 'Not sent: sixth. Not sent: seventh');
+    log.outbox([q('f', 'sixth', 'undelivered'), q('i', 'ninth')]);
+    log.outbox([q('f', 'sixth', 'undelivered')]);
+    assert.equal(said(), 'Not sent: sixth. Not sent: seventh', 'ninth left unread: not said');
+    // a reset (a Clear's new session) empties it: the log's text is its items alone
+    log.reset([]);
+    assert.equal(said(), '');
     log.destroy();
     el.remove();
   });

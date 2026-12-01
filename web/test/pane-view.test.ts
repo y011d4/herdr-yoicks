@@ -609,7 +609,6 @@ describe("pane view: a Desk's orchestrator at work", () => {
     said([tool], 20, true); // a reconnect mid-turn whose tail is all hidden tool calls
     assert.ok(!!bubble() && chatLog().querySelector('.chat-empty') === null, 'its bubble, not "No messages yet." over it');
     at('idle', false, false);
-    assert.equal(chatLog().querySelector('.chat-empty')?.textContent, 'No messages yet.');
-    assert.equal(chatLog().querySelector('.chat-item, [data-typing]'), null, 'nothing else');
+    assert.equal(chatLog().textContent, 'No messages yet.', 'nothing said of a message that only left the outbox');
   });
 });
