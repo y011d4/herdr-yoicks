@@ -185,6 +185,9 @@ type HeadlessView struct {
 	// its last compaction (/compact: the Desk's Compact, or Claude Code's own as the context fills up),
 	// until the next turn ends; null: none
 	Compact *HeadlessCompact `json:"compact"`
+	// what its session's compactions did to its context, oldest first, the last maxCompactions (never null): saved
+	// with the session, so the chat's dividers say it after a reload or a restart
+	Compactions []HeadlessCompaction `json:"compactions"`
 	// its own rules (local.md) changed since its child read them, at its start: Reload reads them
 	RulesStale bool `json:"rulesStale"`
 	// the wake-ups (a worker's news, a schedule's, a to-do ticked off…) its running child hasn't been
@@ -216,6 +219,14 @@ type HeadlessCompact struct {
 	From  *float64 `json:"from"`  // the context before, percent of the window (null: unknown)
 	To    *float64 `json:"to"`    // and after (null until Claude Code has said)
 	Error string   `json:"error"` // why it failed ("" = it didn't)
+}
+
+// HeadlessCompaction is the context a compaction of its session took it from and to, by the transcript line that marks
+// it (its compact boundary's uuid, the chat's item id): the chat's divider there says it.
+type HeadlessCompaction struct {
+	ID   string   `json:"id"`
+	From *float64 `json:"from"` // percent of the window (null: unknown)
+	To   *float64 `json:"to"`
 }
 
 type HeadlessModel struct {

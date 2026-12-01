@@ -508,7 +508,10 @@ func (f *fake) compact(ctx context.Context, focus string) {
 	if fail != "" {
 		status("failed", fail)
 		f.emit(f.init())
-		f.emit(map[string]any{"type": "assistant", "local_command_run": map[string]any{"command": "compact", "args": focus},
+		id := lineID() // its output's line, as Claude Code records it (a system local_command)
+		f.record(map[string]any{"type": "system", "subtype": "local_command", "content": "<local-command-stdout>" + fail + "</local-command-stdout>",
+			"commandRun": map[string]any{"command": "compact", "args": focus}, "uuid": id})
+		f.emit(map[string]any{"type": "assistant", "uuid": id, "local_command_run": map[string]any{"command": "compact", "args": focus},
 			"message": map[string]any{"role": "assistant", "model": "<synthetic>", "content": []any{map[string]any{"type": "text", "text": fail}},
 				"usage": map[string]any{"input_tokens": 0, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 0, "output_tokens": 0}}})
 		f.finish(ctx, result)
@@ -518,9 +521,10 @@ func (f *fake) compact(ctx context.Context, focus string) {
 	status("success", "")
 	f.emit(f.init())
 	meta := map[string]any{"trigger": "manual", "pre_tokens": 2005, "post_tokens": 300, "duration_ms": 1}
-	f.emit(map[string]any{"type": "system", "subtype": "compact_boundary", "session_id": f.id, "compact_metadata": meta})
+	id := lineID() // the boundary's: its transcript line has it too
+	f.emit(map[string]any{"type": "system", "subtype": "compact_boundary", "session_id": f.id, "uuid": id, "compact_metadata": meta})
 	summary := "This session is being continued from a previous conversation that ran out of context.\n\nSummary: fake"
-	f.record(map[string]any{"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted",
+	f.record(map[string]any{"type": "system", "subtype": "compact_boundary", "content": "Conversation compacted", "uuid": id,
 		"compactMetadata": map[string]any{"trigger": "manual", "preTokens": 2005, "postTokens": 300}})
 	f.record(map[string]any{"type": "user", "isCompactSummary": true, "isVisibleInTranscriptOnly": true, "message": map[string]any{"role": "user", "content": summary}})
 	f.record(map[string]any{"type": "user", "message": map[string]any{"role": "user",
@@ -528,6 +532,11 @@ func (f *fake) compact(ctx context.Context, focus string) {
 	f.record(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": "<local-command-stdout>Compacted </local-command-stdout>"}})
 	f.emit(map[string]any{"type": "user", "isSynthetic": true, "session_id": f.id, "message": map[string]any{"role": "user", "content": summary}})
 	f.finish(ctx, result)
+}
+
+// lineID is a transcript line's uuid, one of its own: a resumed session's next child makes others.
+func lineID() string {
+	return fmt.Sprintf("%08x-0000-4000-8000-%012x", os.Getpid(), time.Now().UnixNano()&0xffffffffffff)
 }
 
 func aborted(reason string) map[string]any {

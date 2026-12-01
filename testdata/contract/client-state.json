@@ -190,6 +190,7 @@
     "activeModel": "",
     "models": [],
     "compact": null,
+    "compactions": [],
     "rulesStale": false,
     "queued": 0,
     "outbox": []
@@ -234,6 +235,7 @@
     "activeModel": "",
     "models": [],
     "compact": null,
+    "compactions": [],
     "rulesStale": false,
     "queued": 0,
     "outbox": []

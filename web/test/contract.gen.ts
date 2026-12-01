@@ -196,6 +196,7 @@ export const state: AppState = {
     "activeModel": "",
     "models": [],
     "compact": null,
+    "compactions": [],
     "rulesStale": false,
     "queued": 0,
     "outbox": []
@@ -240,6 +241,7 @@ export const state: AppState = {
     "activeModel": "",
     "models": [],
     "compact": null,
+    "compactions": [],
     "rulesStale": false,
     "queued": 0,
     "outbox": []
@@ -456,6 +458,7 @@ export const messages: WsMessage[] = [
       "activeModel": "",
       "models": [],
       "compact": null,
+      "compactions": [],
       "rulesStale": false,
       "queued": 0,
       "outbox": []
@@ -500,6 +503,7 @@ export const messages: WsMessage[] = [
       "activeModel": "",
       "models": [],
       "compact": null,
+      "compactions": [],
       "rulesStale": false,
       "queued": 0,
       "outbox": []
@@ -715,6 +719,7 @@ export const messages: WsMessage[] = [
       "activeModel": "",
       "models": [],
       "compact": null,
+      "compactions": [],
       "rulesStale": false,
       "queued": 0,
       "outbox": []
@@ -759,6 +764,7 @@ export const messages: WsMessage[] = [
       "activeModel": "",
       "models": [],
       "compact": null,
+      "compactions": [],
       "rulesStale": false,
       "queued": 0,
       "outbox": []
@@ -854,6 +860,13 @@ export const messages: WsMessage[] = [
        "to": 12.5,
        "error": ""
       },
+      "compactions": [
+       {
+        "id": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
+        "from": 64,
+        "to": 12.5
+       }
+      ],
       "rulesStale": true,
       "queued": 0,
       "outbox": [

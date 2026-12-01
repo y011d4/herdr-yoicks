@@ -357,6 +357,8 @@ type headlessState struct {
 	Usage *HeadlessUsage `json:"usage,omitempty"`
 	// the user's messages its children never took in, until resent or dismissed: not lost to a restart
 	Undelivered []hlUndelivered `json:"undelivered,omitempty"`
+	// what its session's compactions did to its context: the chat's dividers say it again from a bridge's start
+	Compactions []HeadlessCompaction `json:"compactions,omitempty"`
 }
 
 // hlOutgoing is a message in the outbox (r.mu): as the view has it, what it was (a resend's), the send it was (its
@@ -419,7 +421,7 @@ func newHeadlessRunner(def OrchestratorDef, stateDir, rules string) *headlessRun
 	if b, err := os.ReadFile(def.stateFile("session.json")); err == nil && json.Unmarshal(b, &saved) == nil && (saved.SessionID == "" || sessionIDRe.MatchString(saved.SessionID)) {
 		r.sessionID, r.wanted, r.interrupted, r.saved, r.wakes = saved.SessionID, saved.Wanted, saved.Interrupted, saved.Watches, saved.Wakes
 		r.deferred = saved.Deferred
-		r.model.CompletionSeq, r.model.Usage = saved.CompletionSeq, saved.Usage
+		r.model.CompletionSeq, r.model.Usage, r.model.Compactions = saved.CompletionSeq, saved.Usage, saved.Compactions
 		for _, u := range saved.Undelivered {
 			r.outbox = append(r.outbox, &hlOutgoing{HeadlessOutgoing: HeadlessOutgoing{u.ID, u.Text, len(u.Images), u.At, "undelivered"}, msg: u.SentMessage})
 		}
@@ -489,6 +491,7 @@ func (r *headlessRunner) view() (HeadlessView, bool) {
 		v.Pending = &HeadlessPending{ID: p.id, Questions: p.questions}
 	}
 	v.Deferred = append([]HeadlessPending{}, r.deferred...)
+	v.Compactions = append([]HeadlessCompaction{}, r.model.Compactions...)
 	if c := r.model.compact; c != nil {
 		cc := *c
 		v.Compact = &cc
@@ -577,7 +580,7 @@ func (r *headlessRunner) persist() {
 			lost = append(lost, hlUndelivered{o.ID, o.At, o.msg})
 		}
 	}
-	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, lost})
+	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, lost, r.model.Compactions})
 	writeDeskFile(r.def.stateFile("session.json"), b)
 }
 
@@ -997,7 +1000,7 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 		r.model.Status = "blocked"
 	}
 	to := r.model.Status
-	if r.model.CompletionSeq != seq {
+	if r.model.CompletionSeq != seq || step.Persist {
 		r.persist()
 	}
 	if to != from && (to == "done" || to == "idle") {

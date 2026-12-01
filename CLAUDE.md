@@ -460,9 +460,10 @@ All in `internal/bridge/` (one package):
   bubble at the chat's end, after the outbox (`ChatLog.tsx`'s `Typing`, from pane-view's `showTyping`: three dots,
   `motion-safe`, what it does, `compacting…`, else `latestActivity`, its latest tool by its own name, else `thinking…`, and
   at its end ■, `#btn-desk-interrupt`, the turn's only stop (the bubble 18rem wide whatever it says, the label cut short, so ■ never moves sideways: e2e's H4.place), through `createChatLog`'s `interrupt`: on what it stops, away
-  from Send, which a message written mid-turn still takes; Pane.tsx's live region says only that it works), between turns
-  a line over the composer while a compaction's result is kept (`#desk-activity`: `compactLine`, the only place a failed
-  one is told) and a
+  from Send, which a message written mid-turn still takes; Pane.tsx's live region says only that it works), where a
+  compaction cut the conversation a divider across the chat (`ChatLog.tsx`'s `Compaction`, from transcript.ts's `COMPACTION`:
+  `Compacted · context 64% → 12%`, the figures by its item's id from state `headless.compactions`, set once Claude Code has said
+  them; `Compaction failed: …` in orange), nothing over the composer, and a
   composer (a Desk has no terminal: ■ on the typing bubble interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Pane.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`ui/Dashboard.tsx`) feeds the
   rows and `deskSummary`. There is no list of every agent: each Desk lists its own, and the
   agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Desk and to that Desk, and its routes from
@@ -512,7 +513,10 @@ All in `internal/bridge/` (one package):
   directory in `-p`: both checked live on 2.1.322),
   `POST …/compact {focus?}` writes `/compact` between turns (refused mid-turn or with a question open; the stream's
   `status`/`compact_boundary` give state `headless.compact`, the context left comes from `get_context_usage`, as
-  `post_tokens` lacks the system prompt; a local command's result is no completion; the chat shows `[yoicks] compacted`),
+  `post_tokens` lacks the system prompt; a local command's result is no completion; the chat shows `[yoicks] compacted` at the transcript's boundary, its id the
+  line's uuid, which the stream's `compact_boundary` carries too (checked in 2.1.332's source), so the context it left is
+  kept by it in state `headless.compactions`, the last `maxCompactions` (20), saved in session.json, Clear empties it;
+  `[yoicks] compaction failed: <why>` at a failed one's output, a system `local_command` line, `compactFailure`),
   and each start passes the saved choice as `--model` (the list's `default` entry is left out: the Desk offers the
   models themselves, the default's as its id when no other entry offers it). Without one, `--resume` keeps the model the session last ran on (2.1.322), not the settings' default, so the model in effect (`headless.activeModel`) comes from Claude Code: a
   `get_settings` request at each start (`applied.model`), `set_model`'s answer and each turn's init. Its limits are also read from a `get_usage` request (`skip_behaviors`) at each start and each turn's end: 5h, 7d and `rate_limits.model_scoped`, the per-model weekly ones (Fable's), as state `usage.scoped` (the stream's `seven_day_overage_included` window is only in answers from that model, 2.1.322; an answer without `model_scoped`, from its cache, changes nothing). its Desk's `state/mcp.json` (only the

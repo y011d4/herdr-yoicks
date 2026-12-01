@@ -68,7 +68,7 @@ func contractState() ClientState {
 	account := "/home/u/.claude/projects"
 	accounts := map[string]*string{"p1": &account, "p3": &account, "p4": &account}
 	view := func(status string, seq int64) *HeadlessView {
-		return &HeadlessView{Status: status, CompletionSeq: seq, Deferred: []HeadlessPending{}, Warnings: []HeadlessWarning{}, Models: []HeadlessModel{}, Outbox: []HeadlessOutgoing{}}
+		return &HeadlessView{Status: status, CompletionSeq: seq, Deferred: []HeadlessPending{}, Warnings: []HeadlessWarning{}, Models: []HeadlessModel{}, Compactions: []HeadlessCompaction{}, Outbox: []HeadlessOutgoing{}}
 	}
 	views := []OrchestratorView{
 		{Name: "personal", Label: "Personal", PaneID: new("hl:personal"), Agents: agentsOfAccount(s, accounts, account), Headless: view("idle", 2), Todos: []TodoItem{},
@@ -94,6 +94,7 @@ func withHeadless(state ClientState) ClientState {
 		Model: "sonnet", ActiveModel: "claude-sonnet-5-5", Models: []HeadlessModel{{"opus", "Opus 5.5", "For complex work and everyday tasks", "claude-opus-5-5"},
 			{"sonnet", "Sonnet 5.5", "Most efficient for simpler tasks", "claude-sonnet-5-5"}},
 		Compact: &HeadlessCompact{State: "done", From: new(64.0), To: new(12.5)}, RulesStale: true,
+		Compactions: []HeadlessCompaction{{ID: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", From: new(64.0), To: new(12.5)}},
 		Outbox: []HeadlessOutgoing{{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", Text: "and the tests too", At: now, State: "queued"},
 			{ID: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", Text: "look at this", Images: 1, At: now, State: "undelivered"}}}
 	due := int64(now + 86_400_000)

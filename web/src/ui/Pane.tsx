@@ -37,7 +37,7 @@ import { deskHash, orchestratorOfPane } from '../routes.ts';
 import { emit, findPane, store, subscribe } from '../store.ts';
 import { usePanel, useWide } from '../theme.ts';
 import { dueLabel, linkLabel } from '../todos.ts';
-import type { AppState, ConfigResponse, CritReview, HeadlessCompact, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView, ScheduleView } from '../types.ts';
+import type { AppState, ConfigResponse, CritReview, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView, ScheduleView } from '../types.ts';
 import { QuoteText } from './ChatLog.tsx';
 import { AgentRow, SettingsButton, TopbarIcon, agentCards, askAbout, orchestratorLabel, relativeTime, useHeldState } from './Dashboard.tsx';
 import { StatusDot } from './Status.tsx';
@@ -255,9 +255,8 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
   const hl = headlessName(paneId);
   const headless = hl ? state?.orchestrators?.find((o) => o.name === hl)?.headless : null;
   const pending = headless?.pending;
-  // a compaction: "compacting…" while it runs (the typing bubble says it), then how it went, until the next turn begins
+  // a compaction running: the typing bubble says "compacting…"; where it cut, or failed, is a divider in the chat (ChatLog.tsx)
   const compacting = headless?.compact?.state === 'running';
-  const compacted = headless?.compact && !compacting ? compactLine(headless.compact) : null;
   const panel = usePanel();
   // a Desk's panel (a PC's, from PANEL_QUERY) after it, in #screen: the screen stays the same element as it comes and goes
   return (<>
@@ -279,12 +278,6 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
       )}
       {prompt && paneView && <PromptPanel paneId={paneId} prompt={prompt} view={paneView} />}
       {hl && headless && <HeadlessQuestions name={hl} pending={headless.pending} deferred={headless.deferred ?? []} keep={(text, focus) => addToDraft(draftKey(paneId, name), text, focus)} />}
-      {/* how its last compaction went (the only place a failed one is told), until its next turn */}
-      {desk && compacted && !working && (
-        <Text id="desk-activity" ff="monospace" fz={12} c="dimmed" truncate py={6} className="shrink-0 px-4 border-t border-(--color-border) bg-(--color-bg) lg:px-(--wide-gutter)">
-          {compacted}
-        </Text>
-      )}
       {/* what its chat's typing bubble shows (ChatLog.tsx's Typing), for a screen reader: always there, so a change is heard */}
       {desk && <div className="sr-only" role="status">{!working ? '' : compacting ? 'The orchestrator is compacting its conversation.' : 'The orchestrator is working on a reply.'}</div>}
       {/* Esc: Claude Code's interrupt, the one key a read-only chat keeps */}
@@ -552,13 +545,6 @@ function Usage({ usage, now }: { usage: HeadlessUsage; now: number }) {
 
 /** From this much of its context in use, the Desk suggests a Compact (the ctx and the button in orange); it never runs one. */
 export const COMPACT_HINT_PCT = 70;
-
-/** A compaction that has ended, as the line over the composer says it. */
-export function compactLine(c: HeadlessCompact): string {
-  if (c.state === 'failed') return `compact failed: ${c.error}`;
-  if (c.to == null) return 'compacted';
-  return `compacted: ctx ${c.from == null ? '' : `${pct(c.from)} → `}${pct(c.to)}`;
-}
 
 // A running Desk's ⋮ (`actions`; a stopped one has none: its Start is all it does), at its status bar's end (as a pane's is in
 // its drawer's header: AgentMenu): what is done to its conversation. Compact… (Modals.tsx's dialog: its focus, then /compact;
