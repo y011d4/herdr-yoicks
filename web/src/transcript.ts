@@ -252,9 +252,13 @@ export function renderMarkdown(src: string): string {
       const seg = parts[i];
       const nl = seg.indexOf('\n');
       const first = nl >= 0 ? seg.slice(0, nl).trim() : '';
-      const body = nl >= 0 ? seg.slice(nl + 1) : seg; // drop the ```lang line
+      // drop the ```lang line, and the closing fence's line (its indent, under a list item, is no line of the code)
+      let body = (nl >= 0 ? seg.slice(nl + 1) : seg).replace(/\n[ \t]*$/, '');
+      // a fence indented on its line (a list item's) is indented that much in each line: as CommonMark, that much off
+      const indent = /(?:^|\n)( +)$/.exec(parts[i - 1])?.[1].length;
+      if (indent) body = body.replace(new RegExp(`^ {1,${indent}}`, 'gm'), '');
       const lang = /^[\w+.-]+$/.test(first) ? ` data-lang="${escapeHtml(first)}"` : '';
-      html += `<div class="chat-code-box group/code"><pre class="chat-code"${lang}><code>${escapeHtml(body.replace(/\n$/, ''))}</code></pre></div>`;
+      html += `<div class="chat-code-box group/code"><pre class="chat-code"${lang}><code>${escapeHtml(body)}</code></pre></div>`;
     } else {
       html += renderBlocks(parts[i]);
     }
