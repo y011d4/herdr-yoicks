@@ -195,7 +195,7 @@ All in `internal/bridge/` (one package):
   `crit`, `crit share` or `crit push`; `critNext`: in a checkout on a branch the Approve pushes, commit the fixes before
   answering, the hash in the answer, no push till then, as crit's page opens on its Branch scope, the branch's commits
   alone, unless the user picks another; on origin's default branch or a detached HEAD crit has no Branch scope and opens
-  on All, so committed or not, checked live on crit 0.23.2),
+  on All, so committed or not, and no push, checked live on crit 0.23.2),
   by herdr's agent.prompt (which refuses an agent at a dialog) to the pane the
   review was started on; a PR's to its to-do item's worker by name, else its running Desk's `Send`; an agent only of the
   review's account (`ownAgentPane`). An agent's comes back once its turn on it has ended (`promptTurn`: agent.prompt's
@@ -206,7 +206,7 @@ All in `internal/bridge/` (one package):
   `<state>/crit-undelivered.json`, an older bridge's `home` read as its `desk`, until `DELETE /api/crit/<id>` dismisses
   it. It ends at an Approve (`approved: true`: crit's client stops its daemon itself; the agent is told, `critApproved`,
   and where `pushBranch` gives the checkout's branch, not origin's default, a detached HEAD or a `--pr` review, that is
-  the go-ahead, unasked: commit what is left, `git push origin <branch>`, report the hash; no merge, force push or other
+  the go-ahead, unasked: commit what is left, `git push origin <branch>` (quoted where a shell wouldn't take it as it is: `shellWord`), report the hash; no merge, force push or other
   branch or remote), at Stop
   (`DELETE /api/crit/<id>` on one running: its `ctx` cancelled, between rounds too, nothing sent), after `critIdle` (15
   min) with no request in flight (an open page's event stream is one), and at the bridge's stop or restart (`stopAll`);

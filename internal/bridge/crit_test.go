@@ -683,7 +683,7 @@ func TestCritNext(t *testing.T) {
 		"your answer: the next round shows the checkout as it is then. Don't push: my Approve is the go-ahead." {
 		t.Errorf("a checkout's on a branch of its own: %q", got)
 	}
-	if got := critNext(checkout, ""); got != "Make your changes in /r: the next round shows it as it is then, committed or not (nothing needs pushing)." {
+	if got := critNext(checkout, ""); got != "Make your changes in /r: the next round shows it as it is then, committed or not. Don't push." {
 		t.Errorf("a checkout's with no branch to push: %q", got)
 	}
 	if got := critNext(critJob{dir: "/r", args: []string{"--no-open", "--pr", "7"}}, ""); got != "The next round shows the PR as crit fetched it at the start, not what is pushed since." {
@@ -703,10 +703,14 @@ func TestCritApproved(t *testing.T) {
 		"`git push origin feat/a`, and tell me the hash you pushed. Nothing more: no merge, no force push, no other branch or remote." {
 		t.Errorf("feat/a: %q", got)
 	}
+	// a name a shell wouldn't take as it is: one word, quoted
+	if got := critApproved(j, "it's+$(x)"); !strings.Contains(got, "`git push origin 'it'\\''s+$(x)'`") {
+		t.Errorf("a name to quote: %q", got)
+	}
 }
 
 // What an Approve pushes: the checkout's branch, never origin's default (main or master while origin/HEAD isn't set), a
-// detached HEAD, a name a command can't take as it is, or a PR crit fetched.
+// detached HEAD, or a PR crit fetched.
 func TestPushBranch(t *testing.T) {
 	repo := t.TempDir()
 	git := func(args ...string) {
@@ -722,7 +726,7 @@ func TestPushBranch(t *testing.T) {
 		git("checkout", "-q", "-B", branch)
 		return critJob{dir: repo, args: []string{"--no-open"}}
 	}
-	for branch, want := range map[string]string{"feat/a-1.2": "feat/a-1.2", "main": "", "master": "", "trunk": "trunk", "a$(b)": ""} {
+	for branch, want := range map[string]string{"feat/a-1.2": "feat/a-1.2", "main": "", "master": "", "trunk": "trunk", "a$(b)+c": "a$(b)+c"} {
 		if got := pushBranch(on(branch)); got != want {
 			t.Errorf("on %s with no origin/HEAD: %q, want %q", branch, got, want)
 		}

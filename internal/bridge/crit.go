@@ -692,7 +692,7 @@ func critNext(j critJob, push string) string {
 		return "The next round shows the PR as crit fetched it at the start, not what is pushed since."
 	}
 	if push == "" {
-		return "Make your changes in " + j.dir + ": the next round shows it as it is then, committed or not (nothing needs pushing)."
+		return "Make your changes in " + j.dir + ": the next round shows it as it is then, committed or not. Don't push."
 	}
 	return "Make your changes in " + j.dir + " and commit them before you answer, with the commit's hash in your answer: " +
 		"the next round shows the checkout as it is then. Don't push: my Approve is the go-ahead."
@@ -705,16 +705,24 @@ func critApproved(j critJob, push string) string {
 	if push == "" {
 		return s
 	}
-	return s + " That is your go-ahead, don't ask: commit anything left in " + j.dir + ", push it with `git push origin " + push +
+	return s + " That is your go-ahead, don't ask: commit anything left in " + j.dir + ", push it with `git push origin " + shellWord(push) +
 		"`, and tell me the hash you pushed. Nothing more: no merge, no force push, no other branch or remote."
 }
 
-// a branch name a message can put in a command as it is
-var plainBranchRe = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+// a word a shell takes as it is
+var plainWordRe = regexp.MustCompile(`^[A-Za-z0-9._/-]+$`)
+
+// shellWord is s as one word of a shell command: as it is when plain, else single-quoted (a branch may have a `$`, a `'`…).
+func shellWord(s string) string {
+	if plainWordRe.MatchString(s) {
+		return s
+	}
+	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
+}
 
 // pushBranch is the branch an Approve has the agent push to origin: the reviewed checkout's own (not a PR crit fetched),
-// when it is on a branch, not origin's default (main or master, where origin/HEAD isn't set) and plainly named; "" for
-// none (a detached HEAD too).
+// when it is on a branch, not origin's default (main or master, where origin/HEAD isn't set); "" for none (a detached
+// HEAD too, and a name git push would take for an option).
 func pushBranch(j critJob) string {
 	if slices.Contains(j.args, "--pr") {
 		return ""
@@ -723,7 +731,7 @@ func pushBranch(j critJob) string {
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "git", "-C", j.dir, "symbolic-ref", "--short", "-q", "HEAD").Output()
 	b := strings.TrimSpace(string(out))
-	if err != nil || !plainBranchRe.MatchString(b) || strings.HasPrefix(b, "-") {
+	if err != nil || b == "" || strings.HasPrefix(b, "-") {
 		return ""
 	}
 	if def := originDefault(j.dir); b == def || def == "" && (b == "main" || b == "master") {
