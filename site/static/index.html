@@ -83,8 +83,10 @@
   .screens figcaption { color: var(--dim); font-size: .875rem; text-align: center; margin-top: .5rem; }
   .screens figcaption span { display: block; }
   .screens .pc { max-width: 60rem; margin: 0 auto; }
-  .phones { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: 1.25rem 1rem;
+  /* the size site/screens.sh makes them for (~270 px), a drawer at the phone screen's scale (343 of its 390 px) */
+  .phones { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 17rem)); justify-content: center; gap: 1.25rem 1rem;
     align-items: start; max-width: 52rem; margin: 2rem auto 0; padding-bottom: 3rem; }
+  .phones .drawer img { width: 88%; margin-inline: auto; }
   footer { border-top: 1px solid var(--line); padding-block: 1.5rem 2.5rem; color: var(--dim); font-size: .875rem; }
   footer p { margin: 0 0 .5rem; }
 </style>
@@ -145,7 +147,7 @@
         </a>
         <figcaption><span lang="en">A Desk on a phone</span><span lang="ja">スマホの Desk</span></figcaption>
       </figure>
-      <figure>
+      <figure class="drawer">
         <a href="screens/desk-drawer-phone.webp">
           <img src="screens/desk-drawer-phone.webp" width="475" height="1165" loading="lazy" decoding="async"
             alt="The Desks' drawer on a phone: the rail of Desks, and the Desk's column with a worker waiting on you, the to-do list and its agents"
