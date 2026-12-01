@@ -331,6 +331,13 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
     log.outbox([q('f', 'sixth', 'undelivered'), q('i', 'ninth')]);
     log.outbox([q('f', 'sixth', 'undelivered')]);
     assert.equal(said(), 'Not sent: sixth. Not sent: seventh', 'ninth left unread: not said');
+    // the same words read again: the region's text changes, so it is said again
+    log.outbox([q('j', 'fifth')]);
+    log.append([user('fifth', 'j')]);
+    assert.equal(said(), 'Read by the Desk: fifth');
+    log.outbox([q('k', 'fifth')]);
+    log.append([user('fifth', 'k')]);
+    assert.equal(said(), 'Read by the Desk: fifth ');
     // a reset (a Clear's new session) empties it: the log's text is its items alone
     log.reset([]);
     assert.equal(said(), '');

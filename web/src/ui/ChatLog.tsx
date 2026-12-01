@@ -67,7 +67,8 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
       const what = had.has(w.id) || o?.state === 'taken' ? 'Read by the Desk' : o?.state === 'undelivered' ? 'Not sent' : '';
       if (what) told.push(`${what}: ${oneLine(w.text).slice(0, 80)}`);
     }
-    if (told.length) said = told.join('. ');
+    const now = told.join('. ');
+    if (now) said = now === said ? `${now} ` : now; // the same words again (a second "yes" read): a changed text, said again
     waiting = outbox.filter((o) => o.state === 'queued' && !had.has(o.id));
   };
   // the app's provider already wrote Mantine's variables and global classes: this one only gives the theme
