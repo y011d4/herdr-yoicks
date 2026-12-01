@@ -11,6 +11,7 @@ import { orchestratorStatus } from '../dashboard-group.ts';
 import { settingsFieldAsked, settingsDesk, settingsOpened, type SettingsField } from '../nav.ts';
 import { showToast, STORAGE_NOTIF } from '../notify.ts';
 import { defaultDesk } from '../routes.ts';
+import { countText } from '../schedules.ts';
 import { findPane, lastDesk, setAppState, store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import type { AppState, ClaudeCheck, ConfigEdit, ConfigResponse, OrchestratorView } from '../types.ts';
@@ -395,15 +396,14 @@ function DeskPick({ name, on, pick }: { name: string; on: boolean; pick: (name: 
  *  (ui/DeskSettings.tsx). A Desk the bridge hasn't taken up yet has the entry alone. */
 function DeskPart({ name, takeField, onAdded }: { name: string; takeField: () => SettingsField | null; onAdded: (name: string) => void }) {
   const o = useSyncExternalStore(subscribe, () => store.appState)?.orchestrators?.find((x) => x.name === name);
-  const failing = !!o?.schedules?.some((v) => v.last?.ok === false);
-  const n = o?.schedules?.length ?? 0;
+  const count = countText(o?.schedules ?? []);
   return (
     <>
       {o && (
         <Section title={`${orchestratorLabel(o)} · ${o.paneId ? 'running' : 'stopped'}`}>
           <LinkRow action="rules" label="Rules" hint="Your rules (local.md), over the built-in ones" value={o.headless.rulesStale && o.paneId ? 'not read yet' : ''}
             onClick={() => openRules(name)} />
-          <LinkRow action="schedules" label="Schedules" hint="When it is woken up, and with what" value={failing ? `${n} · failing` : n ? String(n) : 'none'} danger={failing}
+          <LinkRow action="schedules" label="Schedules" hint="When it is woken up, and with what" value={count.text} danger={count.failing}
             onClick={() => openSchedules(name)} />
         </Section>
       )}

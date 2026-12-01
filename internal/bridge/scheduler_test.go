@@ -775,3 +775,15 @@ func TestSchedulesPatchDefaultDesk(t *testing.T) {
 func sameSet(a, b []string) bool {
 	return slices.Equal(slices.Sorted(slices.Values(a)), slices.Sorted(slices.Values(b)))
 }
+
+// The State says which schedules are on, as the app counts those alone (Settings' Schedules row): one off is listed,
+// with no next time.
+func TestScheduleViewsSayWhichAreOn(t *testing.T) {
+	b := startSchedules(t, `[{"id": "on", "at": "09:00", "tz": "UTC", "prompt": "x"},
+	  {"id": "off", "enabled": false, "at": "09:00", "tz": "UTC", "prompt": "x"}]`)
+	b.look("2026-11-30 08:00:00")
+	got := b.srv.sched.views("h1")
+	if len(got) != 2 || got[0].ID != "on" || !got[0].Enabled || got[0].NextAt == nil || got[1].ID != "off" || got[1].Enabled || got[1].NextAt != nil {
+		t.Errorf("%+v", got)
+	}
+}

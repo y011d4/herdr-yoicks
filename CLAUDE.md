@@ -147,7 +147,7 @@ All in `internal/bridge/` (one package):
   `sched.mu` across a runner call, finds it either queued, `hasWake`, or marked; neither: a Stop or Clear dropped it,
   run again; a schedule turned off takes its own back, `dropWake`). A stopped Desk is never started: an `at` waits
   for its Start (12 h, the latest day only), an `every` skips (one whose window closed meanwhile waits for it to open);
-  6 wake-ups an hour per Desk on their own (Run now isn't held, and sends all its check gives now, a first look's too, new or not, a new_lines one's each line once); past 20 new lines, the rest come at the next run. Records in its Desk's `state/schedules.json`; state `orchestrators[].schedules` (`{id, nextAt, last}`),
+  6 wake-ups an hour per Desk on their own (Run now isn't held, and sends all its check gives now, a first look's too, new or not, a new_lines one's each line once); past 20 new lines, the rest come at the next run. Records in its Desk's `state/schedules.json`; state `orchestrators[].schedules` (`{id, enabled, nextAt, last}`),
   `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {desk, list}}` (`home` for
   `desk` read too, as an app from before Homes were called Desks sends it)
   (`SchedulesEdit.apply`: by id, keys it doesn't know kept; the PC is told which got a new command), and

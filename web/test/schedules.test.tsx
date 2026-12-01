@@ -6,7 +6,7 @@
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { clockTime, daysText, fieldError, newScheduleId, statusText, wakeExample, whenText } from '../src/schedules.ts';
+import { clockTime, countText, daysText, fieldError, newScheduleId, statusText, wakeExample, whenText } from '../src/schedules.ts';
 import { setAppState } from '../src/store.ts';
 import type { AppState, ConfigSchedule, ScheduleFields } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
@@ -36,12 +36,22 @@ describe('schedules.ts', () => {
     const now = new Date(2026, 10, 30, 10, 0).getTime();
     const t = (h: number, m = 0, d = 30) => new Date(2026, 10, d, h, m).getTime();
     assert.deepEqual(statusText(sched({ problem: 'at: a time as HH:MM' }), undefined, now), { text: 'at: a time as HH:MM', failed: true });
-    assert.deepEqual(statusText(sched({ enabled: false }), { id: 'x', nextAt: null, last: { at: t(9), ok: false, text: 'f' } }, now), { text: 'Off', failed: false });
+    assert.deepEqual(statusText(sched({ enabled: false }), { id: 'x', enabled: false, nextAt: null, last: { at: t(9), ok: false, text: 'f' } }, now), { text: 'Off', failed: false });
     assert.deepEqual(statusText(sched(), undefined, now), { text: 'Not run yet', failed: false });
-    assert.deepEqual(statusText(sched(), { id: 'x', nextAt: t(18), last: { at: t(18, 0, 29), ok: true, text: 'woke its Desk: its instruction' } }, now),
+    assert.deepEqual(statusText(sched(), { id: 'x', enabled: true, nextAt: t(18), last: { at: t(18, 0, 29), ok: true, text: 'woke its Desk: its instruction' } }, now),
       { text: 'yesterday 18:00 · woke its Desk: its instruction · next today 18:00', failed: false });
-    assert.deepEqual(statusText(sched(), { id: 'x', nextAt: t(9, 30), last: { at: t(9, 29), ok: false, text: 'its check failed: it exited with 1' } }, now),
+    assert.deepEqual(statusText(sched(), { id: 'x', enabled: true, nextAt: t(9, 30), last: { at: t(9, 29), ok: false, text: 'its check failed: it exited with 1' } }, now),
       { text: 'today 09:29 · its check failed: it exited with 1 · due now', failed: true });
+  });
+
+  it('counts the schedules that are on, of all while some are off', () => {
+    const on = { id: 'on', enabled: true, nextAt: 1, last: null };
+    const off = { id: 'off', enabled: false, nextAt: null, last: null };
+    assert.deepEqual(countText([]), { text: 'none', failing: false });
+    assert.deepEqual(countText([on, { ...on, id: 'b' }]), { text: '2', failing: false });
+    assert.deepEqual(countText([on, off]), { text: '1 on / 2', failing: false });
+    assert.deepEqual(countText([off]), { text: '0 on / 1', failing: false });
+    assert.deepEqual(countText([{ ...on, last: { at: 1, ok: false, text: 'f' } }, off]), { text: '1 on / 2 · failing', failing: true });
   });
 
   it('makes the editor’s example of a wake-up as the bridge writes one: no check, new lines, a changed output', () => {

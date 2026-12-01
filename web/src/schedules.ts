@@ -77,6 +77,15 @@ export function statusText(c: ConfigSchedule, v: ScheduleView | undefined, now: 
   return { text: last + next, failed: v?.last?.ok === false };
 }
 
+/** What Settings' Schedules row says of a Desk's schedules (the State's): how many are on, of how many while some are
+ *  off ("2 on / 3"), or "none"; ` · failing` after it while one's last run failed (one off has no last run). */
+export function countText(views: ScheduleView[]): { text: string; failing: boolean } {
+  const on = views.filter((v) => v.enabled).length;
+  const failing = views.some((v) => v.last?.ok === false);
+  const n = on === views.length ? String(on) : `${on} on / ${views.length}`;
+  return { text: !views.length ? 'none' : failing ? `${n} · failing` : n, failing };
+}
+
 /** A save's 400 as the form shows it: PATCH /api/config names the schedule and its field (`schedules.list[2].at: a time
  *  as HH:MM`). `field` is config.json's key (at, every, between, days, tz, command, wake_on, prompt, label, id); null
  *  for any other message. */

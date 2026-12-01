@@ -204,6 +204,7 @@ export const state: AppState = {
    "schedules": [
     {
      "id": "digest",
+     "enabled": true,
      "nextAt": 1795482000000,
      "last": {
       "at": 1795395600000,
@@ -213,6 +214,7 @@ export const state: AppState = {
     },
     {
      "id": "reviews",
+     "enabled": true,
      "nextAt": null,
      "last": {
       "at": 1795478400000,
@@ -462,6 +464,7 @@ export const messages: WsMessage[] = [
      "schedules": [
       {
        "id": "digest",
+       "enabled": true,
        "nextAt": 1795482000000,
        "last": {
         "at": 1795395600000,
@@ -471,6 +474,7 @@ export const messages: WsMessage[] = [
       },
       {
        "id": "reviews",
+       "enabled": true,
        "nextAt": null,
        "last": {
         "at": 1795478400000,
@@ -719,6 +723,7 @@ export const messages: WsMessage[] = [
      "schedules": [
       {
        "id": "digest",
+       "enabled": true,
        "nextAt": 1795482000000,
        "last": {
         "at": 1795395600000,
@@ -728,6 +733,7 @@ export const messages: WsMessage[] = [
       },
       {
        "id": "reviews",
+       "enabled": true,
        "nextAt": null,
        "last": {
         "at": 1795478400000,
