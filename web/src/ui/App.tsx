@@ -104,7 +104,7 @@ export function App() {
   const side = wide && kind !== 'token';
   // the sidebar's Desk: the one on show, or under an overlay (a drawer, Settings: `shown` stays the Desk's)
   const desk = hash ? deskName(hash) : null;
-  // the connection: in the topbar, or at the sidebar's top while there is one (the topbar is the screen's own then)
+  // the connection: in the topbar, or at the rail's bottom while there is one (the topbar is the screen's own then)
   const dot = <div id="conn-dot" className={link ? 'conn-dot connected' : 'conn-dot'} title={link === null ? 'Disconnected' : link ? 'Connected' : 'Reconnecting…'}></div>;
   return (
     <>

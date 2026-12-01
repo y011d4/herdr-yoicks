@@ -1,10 +1,10 @@
 /**
  * ui/Todos.tsx — what waits on the user at a Desk, and its to-do list. Each Desk's "needs you" count:
- * the badge on its switcher button and its PC rail row (ui/Sidebar.tsx), and on its status bar (Pane.tsx's
+ * the badge on its switcher button and on its square on the PC rail (ui/Sidebar.tsx), and on its status bar (Pane.tsx's
  * DeskStatus, on a running Desk and a stopped one alike) "Needs you · n", which opens a popover: its
  * account's blocked agents (a tap opens it: nav.ts's openAgent), its orchestrator's own question (answered below the
- * chat) and the to-do list, what its orchestrator wrote down (todos.ts); on a PC from 1280px the Desk's panel shows the
- * same (NeedsList, ui/DeskPanel.tsx) and the rail its blocked agents outside any Desk, under Other (Blocked). An item due later waits
+ * chat) and the to-do list, what its orchestrator wrote down (todos.ts); on a PC the Desk's column in the sidebar shows the
+ * same (NeedsList, ui/DeskPanel.tsx), and under Other the blocked agents outside any Desk. An item due later waits
  * under Later until its time. A tap on an item opens its menu, in three parts: closing it, Mark done ticks it off
  * (DELETE …/todos/:id, the State push then drops it; a running headless Desk takes up what follows) and Dismiss drops it
  * undone (…?dismiss=1: its orchestrator is told it isn't needed, so no next step follows, and a PR's item isn't taken for
@@ -55,7 +55,7 @@ export function needsYou(o: OrchestratorView, state: AppState, now: number): num
   return deskSummary(agentCards(state, o), store.seenDone).blocked.length + (asksUser(o) ? 1 : 0) + putOff(o) + splitTodos(o.todos ?? [], now).now.length;
 }
 
-/** The count on a Desk's switcher button and PC rail row; nothing at 0. */
+/** The count on a Desk's switcher button and its square on the PC rail; nothing at 0. */
 export function NeedsBadge({ n }: { n: number }) {
   return n > 0 ? <Badge className="desk-needs shrink-0" color="blocked" c="white" size="sm" radius="xl" px={6}>{n}</Badge> : null;
 }
@@ -108,7 +108,7 @@ export function NeedsButton({ o, s, n, now }: { o: OrchestratorView; s: DeskSumm
 const head = (text: string): ReactNode => <Text fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.06em">{text}</Text>;
 
 /** What waits on the user at Desk `o` (`s`: its agents' summary): its orchestrator's question, its blocked agents
- *  and its to-do list. The popover's, and a PC's Desk panel's (ui/DeskPanel.tsx: its blocked agents as `rows`, whose ⋮
+ *  and its to-do list. The popover's, and a PC's Desk column's (ui/DeskPanel.tsx: its blocked agents as `rows`, whose ⋮
  *  asks about one with `askAgent`). */
 export function NeedsList({ o, s, now, ask, askAgent, rows }: { o: OrchestratorView; s: DeskSummary; now: number; ask?: (it: TodoItem) => void; askAgent?: (c: DashboardCard) => void; rows?: boolean }) {
   return (
@@ -315,7 +315,7 @@ function Snooze({ desk, item, now, close }: { desk: string; item: TodoItem; now:
             classNames={{ root: 'h-auto min-h-11 py-1.5', inner: 'flex-wrap gap-x-2.5', label: 'overflow-visible', section: 'ms-0' }}
             rightSection={<Text span fz={13} c="dimmed">{whenLabel(c.at)}</Text>} onClick={() => { void snooze(pick(c)); }}>{c.label}</Button>
         ))}
-        {/* the date and time need about 14rem: in a PC's narrow Desk panel, Snooze goes under them */}
+        {/* the date and time need about 14rem: in a PC's narrow Desk column, Snooze goes under them */}
         <Group gap={6} justify="flex-end">
           <TextInput type="datetime-local" className="min-w-56 flex-1" ref={input} aria-label="Snooze until, a day and time" data-snooze-input=""
             defaultValue={localInput(nextMorning(now))} min={localInput(now)} disabled={busy} />

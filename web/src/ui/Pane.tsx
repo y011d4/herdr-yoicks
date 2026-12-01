@@ -435,7 +435,7 @@ function AgentsButton({ name, s }: { name: string; s: DeskSummary }) {
   }, [opened]);
   const o = held?.orchestrators.find((x) => x.name === name);
   const cards = byUrgency(agentCards(held, o), store.seenDone);
-  // as the Desk panel's: its account's agents only (`agents` known), the orchestrator's tools refuse any other
+  // as the Desk column's: its account's agents only (`agents` known), the orchestrator's tools refuse any other
   const ask = o?.paneId && o.agents ? (c: DashboardCard): void => { askAbout(name, c); setAsked(true); setOpened(false); } : undefined;
   return (
     <Popover opened={opened} onChange={setOpened} position="bottom-start" width="min(400px, calc(100vw - 24px))" radius="md" shadow="md"

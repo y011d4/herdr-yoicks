@@ -781,7 +781,15 @@ describe('App', () => {
     await go('#/desk/personal');
     await go('#/pane/p3');
     assert.ok(marked() === 'personal' && $('#desk-panel-name')?.textContent === 'Personal', 'under a drawer');
+    const actions = async (): Promise<string[]> => {
+      await click($('#desk-panel .agent-row[data-pane-id="p1"]'));
+      const got = [...document.querySelectorAll<HTMLElement>('#desk-panel [data-agent-more="p1"] [role="menuitem"]')].map((e) => e.dataset.action!);
+      await click($('#desk-panel .agent-row[data-pane-id="p1"]')); // and closed again
+      return got;
+    };
+    assert.ok(!(await actions()).includes('ask'), "a row's menu in the column has no Ask: the Desk's composer is under the drawer");
     await go('#/desk/personal');
+    assert.ok((await actions()).includes('ask'), 'the drawer closed: Ask again');
     await setWide(false);
     assert.equal(bar(), '0111101100', 'a phone again');
     // a stopped Desk, the only one: on a PC its bar has nothing to show, so none; its column in the sidebar

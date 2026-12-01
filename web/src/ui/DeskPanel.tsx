@@ -5,13 +5,14 @@
  * its account's blocked agents (as rows) and its to-do list (Ask the orchestrator quotes an item in the composer beside
  * it); then its other agents, working, done and idle (byUrgency); last Other, the agents no Desk's account lists, blocked
  * first (no Desk has them, whichever is on show). A click on an agent's row opens its menu (Dashboard.tsx's AgentRow):
- * Open in herdr, Show here, Ask a running Desk's orchestrator about it (into the composer beside it), Stop. A phone has
+ * Open in herdr, Show here, Ask a running Desk's orchestrator about it (into the composer beside it; none while an agent's
+ * drawer covers that composer: the sidebar stays usable beside the drawer), Stop. A phone has
  * the same in its Desk's status bar's popovers (Needs you, the counts).
  * It holds still while a finger is down (useHeldState), and keeps its scrollTop when a push reorders the rows (no
  * scroll anchoring).
  */
 import { Text } from '@mantine/core';
-import type { ReactNode } from 'react';
+import { useSyncExternalStore, type ReactNode } from 'react';
 import { byUrgency, deskGroups, deskSummary, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
 import { store } from '../store.ts';
@@ -20,6 +21,11 @@ import type { TodoItem } from '../types.ts';
 import { AgentRow, agentCards, askAbout, orchestratorLabel, useHeldState } from './Dashboard.tsx';
 import { StatusCounts } from './Status.tsx';
 import { NeedsList, needsYou, useMinute } from './Todos.tsx';
+
+const subscribeHash = (fn: () => void): (() => void) => {
+  addEventListener('hashchange', fn);
+  return () => removeEventListener('hashchange', fn);
+};
 
 const heading = (text: string, end?: ReactNode) => (
   <div className="flex items-center gap-2 px-3 pt-4 pb-1.5">
@@ -37,10 +43,12 @@ export function DeskPanel({ name }: { name: string | null }) {
   const n = o && state ? needsYou(o, state, now) : 0;
   const rest = cards.filter((c) => !s.blocked.includes(c)); // the blocked ones are under Needs you
   const other = byUrgency(deskGroups(agentCards(state), state?.orchestrators ?? []).find((g) => !g.desk)?.cards ?? [], store.seenDone);
+  // an agent's drawer over the Desk: its composer is out of reach (the sidebar is not)
+  const covered = useSyncExternalStore(subscribeHash, () => location.hash.startsWith('#/pane/'));
   // a running Desk's composer, beside it, takes an item's quote
-  const ask = o?.paneId ? (it: TodoItem): void => setQuote(draftKey('', o.name), todoQuote(it)) : undefined;
+  const ask = o?.paneId && !covered ? (it: TodoItem): void => setQuote(draftKey('', o.name), todoQuote(it)) : undefined;
   // its account's agents only (`agents` known): the orchestrator's tools refuse any other
-  const askAgent = o?.paneId && o.agents ? (c: DashboardCard): void => askAbout(o.name, c) : undefined;
+  const askAgent = o?.paneId && o.agents && !covered ? (c: DashboardCard): void => askAbout(o.name, c) : undefined;
   const askOff = !!o?.headless?.pending; // the composer is the question's then
   return (
     <aside id="desk-panel" aria-label={o ? `${orchestratorLabel(o)}: what needs you, and its agents` : 'Agents'} {...hold}

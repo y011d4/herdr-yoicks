@@ -893,7 +893,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   `ui/DeskPanel.tsx`, 300px: the Desk's name at the topbar's height, its needs, its agents with their counts,
   `StatusCounts`, then Other: the agents no Desk's account lists, of every status, blocked first, as `AgentRow`s,
   `deskGroups`; no Desk has them, and a phone has only their notifications). The Desk on show is `shown.hash`'s
-  (App.tsx), so a drawer or Settings in front of a Desk leaves it marked and its column as it is. The topbar beside it is the
+  (App.tsx), so a drawer or Settings in front of a Desk leaves it marked and its column as it is (its rows have no Ask
+  while an agent's drawer covers the Desk's composer). The topbar beside it is the
   screen's own. It comes first in `#app`, in a
   slot of its own, so `#topbar`/`#reconnect-banner`/`#screen` stay the same elements as it comes and
   goes; while it is there `#app` is a two-column grid (`#app:has(> #sidebar)`) and `--sidebar-w` is its

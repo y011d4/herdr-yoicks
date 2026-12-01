@@ -48,8 +48,8 @@ type Size = 'phone' | 'pc' | 'narrow-phone';
 interface Shot {
   /** <name>-<size> is the shot's name ([a-z0-9-]) */
   name: string;
-  /** the sizes it is shot at, a phone alone by default: a PC too where it differs there (a branch on useWide or
-   *  usePanel, a lg: class past the gutter) */
+  /** the sizes it is shot at, a phone alone by default: a PC too where it differs there (a branch on useWide, a lg:
+   *  class past the gutter) */
   sizes?: Size[];
   /** its box's width on a PC, where it sits there (CSS px): by default a Desk's chat column beside the sidebar */
   pc?: number;
@@ -316,7 +316,7 @@ const shots: Shot[] = [
   { name: 'composer-pane', draw: () => <InputBar paneId="p3" desk={false} name="" locked={false} /> },
 
   // a Desk's status bar: a running one's (Needs you, its agents' counts, its usage, model and ⋮), one with warnings (a
-  // PC's has those alone: its panel has the rest), a stopped one's
+  // PC's has those alone: its column in the sidebar has the rest), a stopped one's
   { name: 'home-status', draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} /> },
   { name: 'home-status-headless', sizes: ['phone', 'pc'], draw: () => <DeskStatus name="work" state={store.appState} actions={deskActions} /> },
   { name: 'home-status-stopped', draw: () => <DeskStatus name="side" state={store.appState} /> },

@@ -8,7 +8,7 @@ const known = (status: string): string => (STATUSES.has(status) ? status : 'unkn
 // the text on a badge: white but on idle's and unknown's grays
 const TEXT: Record<string, string> = { idle: 'dark.1', unknown: 'dark.2' };
 
-/** The status's word on its color; `small` for the agent rows (a Desk panel's, the agents popover's). */
+/** The status's word on its color; `small` for the agent rows (a Desk column's, the agents popover's). */
 export function StatusBadge({ status, small = false }: { status: string; small?: boolean }) {
   const s = known(status);
   return (
