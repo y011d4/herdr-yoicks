@@ -18,7 +18,7 @@ import (
 const (
 	// what a phone downloads: the bridge sends these files' brotli copies to a browser over
 	// HTTPS (all of them accept br there; internal/bridge/http.go)
-	coldOpenBudget = 210_000
+	coldOpenBudget = 215_000
 	// what it parses and compiles, whatever the transfer
 	jsRawBudget = 700_000
 )

@@ -59,10 +59,12 @@ the composer, to fix and send again). Messages go out also while it works, and i
   turn), a dim `interrupted` line marks the place. The orchestrator still has the first message in its session, and
   reads the second as its correction.
 - A message you send shows in the chat at once, also while the orchestrator works, in the order sent. One sent
-  during a turn waits until Claude Code takes it in (at its next tool call, or once the turn ends), and says `queued`
-  after its time until then (`08:53 · queued`, in the time's small dim letters). Should the orchestrator end before
-  taking it in (a crash, **Stop**, **Clear**, a restart of the bridge), it says `not sent`, with **Resend**, **Copy**
-  and **Dismiss** under it; it stays until you resend or dismiss it, across restarts too.
+  during a turn waits until Claude Code takes it in (at its next tool call, or once the turn ends). Until then its
+  bubble is a darker blue, with a small clock and `Waiting — the Desk reads it after its current step` under it, and no
+  time yet. Once it is read, that line goes and the bubble is as any other, with its time (a screen reader hears
+  `Read by the Desk`, once). Should the orchestrator end before taking it in (a crash, **Stop**, **Clear**, a restart
+  of the bridge), it says `Not sent` in orange, with **Resend**, **Copy** and **Dismiss** beside it; it stays until you
+  resend or dismiss it, across restarts too.
 - A Desk's chat shows when each message was sent (your local time; the day too when it isn't today). The
   time is the one Claude Code recorded in its transcript, so a reload or a restart keeps it.
 - A code block in a message (a chat's, a Claude pane's too) has a copy button at its top right. As with the ↩,

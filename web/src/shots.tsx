@@ -210,7 +210,7 @@ const shots: Shot[] = [
   // a reply, what it quotes on top, and its own ↩ (focused, as a keyboard does: on a PC it shows in its bubble's corner)
   { name: 'chat-reply', sizes: ['phone', 'pc'], draw: () => deskChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!parseQuote(it.text))),
     act: async () => { (await shown('[data-chat] .chat-quote-ref')).closest('.chat-item')?.querySelector<HTMLElement>('.chat-reply')?.focus(); } },
-  // the Desk's outbox after its last reply: a message sent mid-turn, "queued"; one its child never took in, "not sent", with
+  // the Desk's outbox after its last reply: a message sent mid-turn, waiting (a darker bubble, a clock and its words); one its child never took in, "Not sent", with
   // Resend, Copy and Dismiss
   { name: 'chat-outbox', sizes: ['phone', 'pc'], draw: async () => {
     const items = conversationItems(await transcript('hl:personal'));
