@@ -1611,7 +1611,7 @@ describe("what a Desk's latest reply suggests sending next", () => {
     assert.deepEqual(chips(), []);
   });
 
-  it('none once anything followed the reply, none while its question is open; a send that failed keeps them', async () => {
+  it('none once anything followed the reply, none while its question is open or it works; a send that failed keeps them', async () => {
     await desk(withPilot(idle));
     await chat([reply, { kind: 'user', text: '[yoicks] w-a: working → done', sidechain: false, ts: null }]);
     assert.deepEqual(chips(), []);
@@ -1622,6 +1622,12 @@ describe("what a Desk's latest reply suggests sending next", () => {
     await unmount();
     await desk(withPilot(idle));
     await chat([reply]);
+    // none while it works (a wake-up's turn: the reply's suggestions would go once its line came, dropping ■ under them)
+    await fire(() => { setAppState(withPilot((p) => { idle(p); p.headless!.status = 'working'; })); paneViewOnState(); });
+    assert.ok(container.querySelector('#chat-log [data-typing] #btn-desk-interrupt') !== null);
+    assert.deepEqual(chips(), [], 'none while it works');
+    await fire(() => { setAppState(withPilot(idle)); paneViewOnState(); });
+    assert.deepEqual(chips(), ['マージした', 'not yet'], 'back once it is done, nothing having followed the reply');
     await fire(() => chip('not yet', 'send').click());
     await answer('POST /api/orchestrators/pilot/send', { error: { code: 'error', message: 'down' } }, 500);
     assert.deepEqual(chips(), ['マージした', 'not yet']);
