@@ -2,14 +2,14 @@
  * ui/Pane.tsx — an opened pane (#/pane/<id>, in ui/AgentDrawer.tsx's drawer, with the header pieces
  * here: PaneTitle, ViewToggle, AgentMenu) or an orchestrator's Desk (#/desk/<name>): Desk's topbar (with two or more
  * Desks their switcher, DeskSwitcher), Desk's status bar (one row: "Needs you · n" and the counts on a phone, its name on
- * a PC under the switcher, then usage, model and ⋮: Compact, Clear and Stop) and "doing now" line, the composer, and a
+ * a PC under the switcher, then usage, model and ⋮: Compact, Clear and Stop), its compaction's line, the composer, and a
  * pane's quick keys, around the pane's body. The
  * body (terminal, chat) is pane-view.ts, imperative, in #pane-view: created on mount, destroyed on
  * unmount, one at a time. Below it, while the view reports a prompt, the answer panel (PromptPanel.tsx).
  * A pane's chat is read-only: its composer and keys show with its terminal,
  * and while it works ■ Interrupt sends Esc.
  * An orchestrator's Desk (hl:<name>: no herdr pane, no terminal) sends through /api/orchestrators/:name/*,
- * has ■ on its "doing now" line, its usage, model and warnings on the status bar and its question (the
+ * has ■ on its chat's typing bubble (ChatLog.tsx's Typing), its usage, model and warnings on the status bar and its question (the
  * State's headless.pending) in HeadlessQuestions; no terminal and no keys. While the question is open the
  * composer is locked, its draft as it is (Composer's `locked`): the panel's Chat about this has a field of its own.
  * A question put off (the panel's Answer later, or the bridge's own: the State's headless.deferred) locks nothing: it
@@ -232,6 +232,7 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
       },
       todo: (line) => { void addToTodo(paneId, line); },
       suggest: (list) => setSuggestions(paneId, list),
+      interrupt: () => { const hl = headlessName(paneId); if (hl) void interrupt(hl); },
     });
     paneView = own.current = view;
     paneViewPane = paneId;
@@ -245,7 +246,7 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
       setJump(null);
     };
   }, [paneId]);
-  // "doing now": ■ while the orchestrator works (what it does is said in its chat: ChatLog.tsx's Typing), and its compaction
+  // while the orchestrator works: what it does, and its ■, at its chat's end (ChatLog.tsx's Typing)
   const working = findPane(paneId)?.pane?.agent?.status === 'working';
   // A pane's chat is for reading: typing and keys are its terminal's (one tap away). Shown until the
   // view is in chat: a bar showing up later would shrink a terminal already scrolled to its bottom
@@ -254,7 +255,7 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
   const hl = headlessName(paneId);
   const headless = hl ? state?.orchestrators?.find((o) => o.name === hl)?.headless : null;
   const pending = headless?.pending;
-  // a compaction: "compacting…" while it runs, then how it went, until the next turn begins
+  // a compaction: "compacting…" while it runs (the typing bubble says it), then how it went, until the next turn begins
   const compacting = headless?.compact?.state === 'running';
   const compacted = headless?.compact && !compacting ? compactLine(headless.compact) : null;
   const panel = usePanel();
@@ -278,15 +279,14 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
       )}
       {prompt && paneView && <PromptPanel paneId={paneId} prompt={prompt} view={paneView} />}
       {hl && headless && <HeadlessQuestions name={hl} pending={headless.pending} deferred={headless.deferred ?? []} keep={(text, focus) => addToDraft(draftKey(paneId, name), text, focus)} />}
-      {desk && (
-        <Group id="desk-activity" gap={8} wrap="nowrap" py={6} className="shrink-0 px-4 border-t border-(--color-border) bg-(--color-bg) lg:px-(--wide-gutter)"
-          style={working || compacted ? undefined : { display: 'none' }}>
-          <Text flex={1} ff="monospace" fz={12} c="dimmed" truncate>{working ? (compacting ? 'compacting…' : null) : compacted}</Text>
-          {hl && working && <Button id="btn-desk-interrupt" {...SMALL} c="blocked" aria-label="Interrupt" onClick={() => { void interrupt(hl); }}>&#9632;</Button>}
-        </Group>
+      {/* how its last compaction went (the only place a failed one is told), until its next turn */}
+      {desk && compacted && !working && (
+        <Text id="desk-activity" ff="monospace" fz={12} c="dimmed" truncate py={6} className="shrink-0 px-4 border-t border-(--color-border) bg-(--color-bg) lg:px-(--wide-gutter)">
+          {compacted}
+        </Text>
       )}
       {/* what its chat's typing bubble shows (ChatLog.tsx's Typing), for a screen reader: always there, so a change is heard */}
-      {desk && <div className="sr-only" role="status">{working && !compacting ? 'The orchestrator is working on a reply.' : ''}</div>}
+      {desk && <div className="sr-only" role="status">{!working ? '' : compacting ? 'The orchestrator is compacting its conversation.' : 'The orchestrator is working on a reply.'}</div>}
       {/* Esc: Claude Code's interrupt, the one key a read-only chat keeps */}
       {readOnly && working && (
         <div className={`${BAR} px-3 pt-2 pb-[calc(var(--safe-bottom)+8px)]`}>
@@ -553,7 +553,7 @@ function Usage({ usage, now }: { usage: HeadlessUsage; now: number }) {
 /** From this much of its context in use, the Desk suggests a Compact (the ctx and the button in orange); it never runs one. */
 export const COMPACT_HINT_PCT = 70;
 
-/** A compaction that has ended, as the "doing now" line says it. */
+/** A compaction that has ended, as the line over the composer says it. */
 export function compactLine(c: HeadlessCompact): string {
   if (c.state === 'failed') return `compact failed: ${c.error}`;
   if (c.to == null) return 'compacted';
@@ -565,7 +565,7 @@ export function compactLine(c: HeadlessCompact): string {
 // between turns only, as the bridge allows), Reload rules while its child runs on rules from before the file changed (the
 // same session started again: App.tsx's flow, as the Rules sheet's Reload now), Clear and Stop, each through its
 // confirmation. Its settings (Rules, Schedules, its entry of config.json) are in Settings' Desks. ■ stays one tap away on the
-// "doing now" line: it only ends the turn. Once the context is COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context
+// chat's typing bubble: it only ends the turn. Once the context is COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context
 // on Compact… suggest it.
 function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; actions?: DeskActions }) {
   const h = o?.headless;

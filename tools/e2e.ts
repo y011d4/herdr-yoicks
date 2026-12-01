@@ -2242,7 +2242,7 @@ async function h4(c: Ctx) {
   await pg.ev(`(() => { const t = document.getElementById('pane-input'); t.value = ''; t.dispatchEvent(new Event('input', { bubbles: true })); })()`);
   result(c, !btn.timeout && !sent.timeout && !out.timeout && !back.timeout && !mark.timeout, 'H4',
     `button=${ms(btn)},sent=${ms(sent)},left=${out.timeout ? 'timeout' : `${left}ms`},back=${ms(back)},mark=${ms(mark)}`,
-    "'slow 30': ■ on the doing-now line; its tap leaves working within 2s (/api/state); then 'slow 30' is back in the composer within 2s more, and then the chat ends with that message, its words alone, 'hh:mm · interrupted' under it, within 8s more (a fresh session's first lines wait for a transcript probe)");
+    "'slow 30': ■ on the chat's typing bubble; its tap leaves working within 2s (/api/state); then 'slow 30' is back in the composer within 2s more, and then the chat ends with that message, its words alone, 'hh:mm · interrupted' under it, within 8s more (a fresh session's first lines wait for a transcript probe)");
 }
 
 /** H5: messages sent while it works all arrive, in order, each its own user bubble and reply. */

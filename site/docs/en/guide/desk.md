@@ -13,10 +13,10 @@ It has no herdr pane and no terminal: on the PC, open the same Desk in a browser
 ## The chat {#chat}
 
 The Desk is a chat with its orchestrator: while it works on a reply, a bubble with three dots at the end of the chat
-says what it is doing (`thinking…`, or the tool it runs, such as `agent_read`), and goes once the turn ends, is
-interrupted or stops. Messages go out also while it works, ■ on the "doing now" line under the chat interrupts it
-(and brings the message you just sent back into the composer, to fix and send again), and its questions get an answer
-panel (which can wait: [Questions](#questions)).
+says what it is doing (`thinking…`, `compacting…`, or the tool it runs, such as `agent_read`), and goes once the turn
+ends, is interrupted or stops. **■** at the bubble's end interrupts it (and brings the message you just sent back into
+the composer, to fix and send again). Messages go out also while it works, and its questions get an answer panel
+(which can wait: [Questions](#questions)).
 
 - In a chat (a Claude pane's or a Desk's), scrolling up from the newest message shows a
   **↓** at its bottom right, with a dot once new messages arrive; tapping it scrolls back to the
@@ -83,8 +83,8 @@ Its **⋮**, there only while it runs, is the menu of its conversation: **Compac
 runs on a [`local.md`](./orchestrators#rules) from before the file changed), **Clear (fresh session)…** and **Stop…**.
 
 **Compact…**, between turns, runs Claude Code's `/compact` in place; an optional focus says what the summary should
-keep. The session goes on from the summary, and the "doing now" line says `compacting…`, then
-`compacted: ctx 64% → 12%`. From 70% of the context in use, the ctx turns orange and a small orange dot marks the ⋮: a
+keep. The session goes on from the summary: the bubble at the end of the chat says `compacting…`, then a line over the
+composer says `compacted: ctx 64% → 12%` (or why it failed) until the next turn. From 70% of the context in use, the ctx turns orange and a small orange dot marks the ⋮: a
 suggestion only (Claude Code compacts by itself near the limit). The chat marks where a compaction cut the
 conversation (`[yoicks] compacted`).
 
@@ -186,7 +186,7 @@ there is still one Desk, named `default`, on the default Claude account: a first
 with a line on what a Desk is and **Start**.
 
 - **Its screen:** its chat with only the dialogue (tool calls hidden; while it works, a bubble at its end says what it
-  is doing), a "doing now" line with ■ while it works, and a status
+  is doing, with ■), and a status
   bar of its Claude account's agents (those that need you, and counts of the rest). Orchestrators aren't listed among
   the agents. A tap on the counts lists those agents, blocked first, then working, done and idle (a tap on one opens
   its menu).

@@ -16,7 +16,7 @@ import { PANEL_QUERY, WIDE_QUERY } from '../src/theme.ts';
 import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
 import { quoteLine } from '../src/transcript.ts';
-import { agentRepos, compactLine, deskTopbar, Pane, resetRows, StoppedDesk, untilText, usageParts } from '../src/ui/Pane.tsx';
+import { agentRepos, compactLine, deskTopbar, Pane, paneViewOnState, resetRows, StoppedDesk, untilText, usageParts } from '../src/ui/Pane.tsx';
 import { claudeCheckText } from '../src/ui/Settings.tsx';
 import { watchMessages } from '../src/watch.ts';
 import { config, messages, state as recorded, transcript } from './contract.gen.ts';
@@ -883,7 +883,7 @@ describe("a headless orchestrator's Desk", () => {
     });
   });
 
-  it('has ■ on its "doing now" line while it works', async () => {
+  it('has ■ on the typing bubble of its chat while it works', async () => {
     await desk(withPilot((p) => { idle(p); p.headless!.status = 'working'; }));
     await fire(() => $('#btn-desk-interrupt').click());
     assert.deepEqual(posts('interrupt'), [{}]);
@@ -1070,20 +1070,26 @@ describe("a headless orchestrator's Desk", () => {
     assert.deepEqual(posts('compact'), []);
   });
 
-  it('says on its "doing now" line that it compacts, then how it went, until the next turn', async () => {
-    const line = () => $('#desk-activity');
+  it('says on its typing bubble that it compacts, ■ there too, then how it went on a line of its own, until the next turn', async () => {
+    const line = () => container.querySelector('#desk-activity');
+    const bubble = () => container.querySelector('#chat-log [data-typing]');
+    const onState = (s: AppState): void => { setAppState(s); paneViewOnState(); }; // App.tsx's, on each State
     const compact = (c: Partial<NonNullable<OrchestratorView['headless']>['compact']>, status: 'idle' | 'working' = 'idle') =>
       withPilot((p) => { idle(p); p.headless!.status = status; p.headless!.compact = { state: 'done', from: null, to: null, error: '', ...c }; });
     await desk(compact({ state: 'running', from: 64 }, 'working'));
-    assert.deepEqual([line().style.display, line().textContent], ['', 'compacting…■']);
-    await fire(() => setAppState(compact({ from: 64, to: 12.5 })));
-    assert.deepEqual([line().style.display, line().textContent], ['', 'compacted: ctx 64% → 13%']);
-    await fire(() => setAppState(compact({ state: 'failed', error: 'Not enough messages to compact.' })));
-    assert.equal(line().textContent, 'compact failed: Not enough messages to compact.');
-    await fire(() => setAppState(compact({ from: 64, to: 12.5 }, 'working'))); // the next turn: its own
-    assert.equal(line().textContent, '■');
-    await fire(() => setAppState(withPilot(idle)));
-    assert.equal(line().style.display, 'none');
+    assert.ok(line() === null);
+    assert.equal(bubble()!.textContent, 'compacting…■');
+    assert.equal($('#screen-pane > [role="status"]').textContent, 'The orchestrator is compacting its conversation.');
+    await fire(() => onState(compact({ from: 64, to: 12.5 })));
+    assert.ok(bubble() === null);
+    assert.equal(line()!.textContent, 'compacted: ctx 64% → 13%');
+    await fire(() => onState(compact({ state: 'failed', error: 'Not enough messages to compact.' })));
+    assert.equal(line()!.textContent, 'compact failed: Not enough messages to compact.');
+    await fire(() => onState(compact({ from: 64, to: 12.5 }, 'working'))); // the next turn: its own
+    assert.ok(line() === null);
+    assert.equal(bubble()!.textContent, 'thinking…■');
+    await fire(() => onState(withPilot(idle)));
+    assert.ok(line() === null && bubble() === null);
   });
 
   it('shows its model and switches it, but not mid-turn; none without a list', async () => {

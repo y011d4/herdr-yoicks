@@ -264,7 +264,7 @@ let routeRendered = false;
 
 // Desk (#/desk) is the orchestrator's chat as the app's main screen: the pane view
 // (view.deskMode) with its own chrome — a status bar of its account's agents,
-// dialogue-only chat (no tool calls or injected notifications), a "doing now" line
+// dialogue-only chat (no tool calls or injected notifications), a typing bubble with ■
 // while it works, and a plain messenger composer without terminal keys (ui/Pane.tsx).
 
 // A cleared orchestrator leaves a gap: its old pane is gone before the replacement is
