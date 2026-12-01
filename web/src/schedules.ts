@@ -77,14 +77,14 @@ export function statusText(c: ConfigSchedule, v: ScheduleView | undefined, now: 
   return { text: last + next, failed: v?.last?.ok === false };
 }
 
-/** What Settings' Schedules row says of a Desk's schedules (the State's), short enough for a phone's row: while some
- *  last failed, how many ("1 failing": what needs a look, alone; one off has no last run); else how many are on, of
- *  how many while some are off ("3 on", "2 of 3 on"), or "none". */
+/** What Settings' Schedules row says of a Desk's schedules (the State's): how many are on of all ("2 of 3", "3 of 3":
+ *  the first number is always the ones on), then how many last failed while some did ("2 of 3 / 1 failing"; one off
+ *  has no last run), or "none". */
 export function countText(views: ScheduleView[]): { text: string; failing: boolean } {
-  const failing = views.filter((v) => v.last?.ok === false).length;
-  if (failing) return { text: `${failing} failing`, failing: true };
+  if (!views.length) return { text: 'none', failing: false };
   const on = views.filter((v) => v.enabled).length;
-  return { text: !views.length ? 'none' : on === views.length ? `${on} on` : `${on} of ${views.length} on`, failing: false };
+  const failing = views.filter((v) => v.last?.ok === false).length;
+  return { text: `${on} of ${views.length}${failing ? ` / ${failing} failing` : ''}`, failing: failing > 0 };
 }
 
 /** A save's 400 as the form shows it: PATCH /api/config names the schedule and its field (`schedules.list[2].at: a time
