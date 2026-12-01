@@ -352,7 +352,7 @@ export function DeskStatus({ name, state, actions, clear = actions?.clear }:
   const wide = useWide(); // as the sidebar's (App.tsx)
   const self = state?.orchestrators?.find((o) => o.name === name);
   if (!self) return null;
-  const tools = !wide && (actions || self.headless.usage || self.headless.models.length);
+  const tools = !wide && !!(actions || self.headless.usage || self.headless.models.length);
   const warned = self.headless.warnings.length || failingSchedules(self).length || undelivered(state, name).length;
   if (!tools && !warned) return null;
   return (

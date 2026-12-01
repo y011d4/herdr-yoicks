@@ -37,15 +37,16 @@ export function useSheetEscape(close: (() => void) | null): void {
  *  the URL it was opened at (`at`: moved on from it, its entry is no longer one of its own). */
 export interface OpenSheet { name: string; mark: number; opener: HTMLElement | null; at: string }
 
-// The last few sheets' names by their history entries, so Back or Forward onto one shows it again (after a
-// reload the map is empty and such an entry shows its screen alone).
+// The last few sheets' names (and the URLs they were opened at) by their history entries, so Back or Forward onto one
+// shows it again as it was, a moved one known as moved (after a reload the map is empty and such an entry shows its
+// screen alone).
 const MARKS_KEPT = 5;
 
 /** A registry of one kind of sheet; `key` names its mark in history.state. */
 export function historySheet(key: string) {
   let current: OpenSheet | null = null;
   const listeners = new Set<() => void>();
-  const marks = new Map<number, string>();
+  const marks = new Map<number, { name: string; at: string }>();
   const set = (next: OpenSheet | null): void => { current = next; for (const fn of listeners) fn(); };
   const onTop = (): unknown => history.state?.[key];
   let moving = false; // move's own navigation: its popstate is no leaving
@@ -57,8 +58,8 @@ export function historySheet(key: string) {
     if (moving) return;
     const mark = onTop();
     if (current && mark !== current.mark) set(null);
-    const name = typeof mark === 'number' ? marks.get(mark) : undefined;
-    if (!current && name !== undefined) set({ name, mark: mark as number, opener: null, at: location.href });
+    const known = typeof mark === 'number' ? marks.get(mark) : undefined;
+    if (!current && known) set({ ...known, mark: mark as number, opener: null });
   });
   addEventListener('hashchange', () => { if (current && onTop() !== current.mark) set(null); });
 
@@ -69,7 +70,7 @@ export function historySheet(key: string) {
     open(name: string): void {
       if (current) return;
       const mark = Math.random(); // this sheet's entry, not one a reload left behind
-      marks.set(mark, name);
+      marks.set(mark, { name, at: location.href });
       if (marks.size > MARKS_KEPT) marks.delete(marks.keys().next().value!);
       history.pushState({ [key]: mark }, '');
       set({ name, mark, opener: focused(), at: location.href });

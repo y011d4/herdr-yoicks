@@ -937,6 +937,12 @@ describe('App', () => {
     assert.ok(drawer() && location.hash === '#/desk/work' && typeof history.state?.deskDrawer === 'number' && history.length === open, 'still open, on its entry, now the Desk\'s');
     assert.ok($('#screen #screen-desk-stopped') && $('[data-desk-drawer] #desk-panel-name')?.textContent === 'work', "work's screen under it, its column in it");
     assert.equal($<HTMLElement>('[data-desk-drawer] #desk-rail [aria-current="page"]')?.dataset.desk, 'work');
+    // an agent opened from it and closed again: the drawer back on its entry, still known as moved
+    await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"]'));
+    await click($('[data-agent-more="p1"] [data-action="show"]'));
+    assert.ok(location.hash === '#/pane/p1' && !drawer(), "the agent's drawer in its place");
+    await click($('#btn-drawer-close'));
+    assert.ok(drawer() && location.hash === '#/desk/work', 'closed: the drawer of Desks again, over work');
     const back = vi.spyOn(history, 'back');
     await click($('#btn-desk-drawer-close'));
     assert.ok(!drawer() && location.hash === '#/desk/work' && history.state?.deskDrawer === undefined && back.mock.calls.length === 0,

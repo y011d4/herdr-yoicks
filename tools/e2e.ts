@@ -2416,7 +2416,7 @@ async function h11(c: Ctx) {
     for (let i = 0; i < 3; i++) {
       if (!(await pg.ev(`!!${gear}`))) {
         await pg.tapEl(DESKS_BTN);
-        await pg.until(`!!${gear}`, 1500);
+        if ((await pg.until(`!!${gear}`, 1500)).timeout) continue; // that tap went to a menu left open
         await sleep(400); // its slide-in
       }
       await pg.tapEl(gear);

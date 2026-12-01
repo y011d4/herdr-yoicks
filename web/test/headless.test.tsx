@@ -1491,6 +1491,16 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     await fire(() => $('[data-action="needs"]').click());
     assert.equal($('[data-put-off]').textContent, '2 questions wait for your answer later, once it is started.');
   });
+
+  it("a phone's bar on a stopped Desk never run (no usage, no models), with a warning: the warning alone, no row of tools", async () => {
+    setAppState(withPilot((p) => {
+      idle(p); p.paneId = null; p.headless!.status = 'stopped'; p.headless!.usage = null; p.headless!.models = []; p.schedules = [];
+      p.headless!.warnings = [{ kind: 'canary', message: 'The Claude Code check failed', since: Date.now(), actions: [] }];
+    }));
+    await stoppedDesk();
+    assert.ok(container.querySelector('#desk-status .desk-row') === null, 'no row');
+    assert.match($('#desk-status').textContent!, /^⚠ The Claude Code check failed/, 'the warning first: nothing (a stray 0) before it');
+  });
 });
 
 describe('the repository a Desk\'s message is about', () => {
