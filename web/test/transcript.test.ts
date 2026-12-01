@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { askAnswer, cuts, renderMarkdown, conversationItems, splitPosts, splitNotices, latestActivity, latestSuggestions, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, renderMarkdown, conversationItems, splitPosts, splitNotices, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { act, createElement } from 'react';
 import { getToasts } from '../src/notify.ts';
 import { ChatItem, createChatLog, Notice } from '../src/ui/ChatLog.tsx';
@@ -640,6 +640,17 @@ describe('quotes (a Reply on a message, Ask on a to-do item)', () => {
     assert.equal(quoteLine('notice', '[yoicks] sent to w-a: rm *foo* **bar**'), '> Replying to this notice: [yoicks] sent to w-a: rm *foo* **bar**', 'a notice: as it is shown');
     assert.deepEqual(parseQuote(quoteLine('notice', '[yoicks] w-a: working → done')),
       { of: 'notice', line: '> Replying to this notice: [yoicks] w-a: working → done', excerpt: '[yoicks] w-a: working → done', body: '' });
+  });
+
+  it("asks to add a message to the to-do list with its line alone, which leads back to the message as its Reply line does", () => {
+    const line = quoteLine('add', 'Three ways:\n\n1. **keep** it');
+    assert.equal(line, '> Add to to-do: Three ways: keep it');
+    const q = parseQuote(line)!;
+    assert.deepEqual(q, { of: 'add', line, excerpt: 'Three ways: keep it', body: '' });
+    assert.equal(originalLine(q), quoteLine('you', 'Three ways:\n\n1. **keep** it'));
+    const long = parseQuote(quoteLine('add', 'あ'.repeat(150)))!;
+    assert.equal(originalLine(long), quoteLine('you', 'あ'.repeat(150)), 'cut short alike');
+    assert.equal(originalLine(parseQuote(`${quoteLine('me', 'hi')}\n\nok`)!), quoteLine('me', 'hi'), 'any other: its own line');
   });
 
   it("quotes a to-do item with its id, worker and link; shows only its text", () => {

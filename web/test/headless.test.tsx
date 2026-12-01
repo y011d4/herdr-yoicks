@@ -1249,7 +1249,7 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     await tap(msg);
     assert.deepEqual(items(), [], 'only ends the selection');
     await tap(msg);
-    assert.deepEqual(items(), ['reply', 'copy']);
+    assert.deepEqual(items(), ['reply', 'todo', 'copy']);
     const at = document.querySelector<HTMLElement>('#modal-root [role="menu"]')!.style;
     assert.deepEqual([at.left, Math.abs(parseFloat(at.top) - 30)], ['20px', 8], 'where it was tapped (its offset from the point)');
     // a tap with it open only closes it (its click-outside, a touchstart on the document)
@@ -1279,7 +1279,7 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     await tap(copy);
     assert.deepEqual([copied, items(), copy.getAttribute('aria-label')], [['gh pr merge 7'], [], 'Copied']);
     await tap($('#chat-log .chat-assistant .chat-p'));
-    assert.deepEqual([copy.dataset.shown, items()], [undefined, ['reply', 'copy']], "hidden; the message's own words open its menu");
+    assert.deepEqual([copy.dataset.shown, items()], [undefined, ['reply', 'todo', 'copy']], "hidden; the message's own words open its menu");
   });
 
   it("on a PC a click on a code block leaves its Copy to the hover, as ↩", async () => {
@@ -1367,6 +1367,46 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.equal(scrolled.length, 1);
     assert.deepEqual(getToasts().map((t) => t.title), ['Not in this chat']);
     vi.restoreAllMocks();
+  });
+
+  it("Add to to-do on an orchestrator's message sends its line at once, the composer as it is; the user's own has none", async () => {
+    setDraft(key, 'my draft');
+    await desk(withPilot(idle));
+    await chat([said, mine]);
+    await menu($('#chat-log .chat-user'));
+    assert.deepEqual(items(), ['reply', 'copy'], "the user's own message: no Add to to-do");
+    await menu($('#chat-log .chat-assistant'));
+    await pick('todo');
+    assert.deepEqual(posts('send'), [{ text: '> Add to to-do: The PR is ready: https://github.com/o/r/pull/7' }]);
+    await answer('POST /api/orchestrators/pilot/send', { ok: true });
+    assert.deepEqual(getToasts().map((t) => t.title), ['Sent']);
+    assert.deepEqual([input().value, getQuote(key)], ['my draft', ''], 'the draft stays; no quote in the composer');
+  });
+
+  it("■ gives an Add to to-do back to the composer, where Send sends its line alone", async () => {
+    await desk(withPilot((p) => { idle(p); p.headless!.status = 'working'; }));
+    await fire(() => $('#btn-desk-interrupt').click());
+    const line = quoteLine('add', said.text);
+    await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, restore: { text: line } });
+    assert.deepEqual([getQuote(key), input().value, $('#composer-quote').dataset.quoteOf], [line, '', 'add']);
+    await fire(() => $('#btn-send-enter').click());
+    assert.deepEqual(posts('send'), [{ text: line }]);
+  });
+
+  it("an Add to to-do shows the message on top of its bubble, a tap scrolls to it; refused while its question is open", async () => {
+    const scrolled: Element[] = [];
+    vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });
+    await desk(withPilot()); // blocked on its question
+    await chat([said, { kind: 'user', text: quoteLine('add', said.text), sidechain: false, ts: null }]);
+    const added = $('#chat-log .chat-user');
+    assert.equal(added.querySelector('.chat-quote-ref')!.textContent, 'Add to to-doThe PR is ready: https://github.com/o/r/pull/7');
+    await fire(() => added.querySelector<HTMLElement>('.chat-quote-ref')!.click());
+    assert.ok(scrolled.length === 1 && scrolled[0] === $('#chat-log .chat-assistant'), 'scrolled to the original');
+    vi.restoreAllMocks();
+    await menu($('#chat-log .chat-assistant'));
+    await pick('todo');
+    assert.deepEqual(posts('send'), [], 'not sent');
+    assert.deepEqual(getToasts().map((t) => t.title), ['Answer the question first']);
   });
 
   it('keeps the quote with the draft (stored: a reload too); while its question is open: shown with the locked draft, not sent with what is written about the question, no new one', async () => {

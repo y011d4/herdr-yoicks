@@ -232,6 +232,7 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
         }
         setQuote(draftKey(paneId, name), quote);
       },
+      todo: (line) => { void addToTodo(paneId, line); },
       suggest: (list) => setSuggestions(paneId, list),
     });
     paneView = own.current = view;
@@ -704,8 +705,29 @@ const QKEY = 'qkey shrink-0 text-(--color-text-dim) active:border-(--color-accen
 // what the composer says it sends a quote of
 const QUOTING: Record<QuoteOf, string> = {
   you: 'Replying to the orchestrator', me: 'Replying to your message', notice: 'Replying to a Yoicks notice', todo: 'Asking about a to-do',
-  agent: 'Asking about an agent',
+  agent: 'Asking about an agent', add: 'Adding to the to-do list', // only as ■ gives one back: Add to to-do sends its line at once
 };
+
+/** A Desk message's Add to to-do: its line sent alone, at once, as a suggestion's tap is (the composer as it is); the
+ *  orchestrator puts what the message leaves to the user on the to-do list and says so (rules.md). Not while its question
+ *  is open (the bridge would refuse it). */
+async function addToTodo(paneId: string, line: string): Promise<void> {
+  const hl = headlessName(paneId);
+  if (!hl) return;
+  if (store.appState?.orchestrators?.find((o) => o.name === hl)?.headless?.pending) {
+    showToast('Answer the question first', 'Messages wait while its question is open.');
+    return;
+  }
+  try {
+    await orchestratorPost(hl, 'send', { text: line });
+    setSuggestions(paneId, []); // anything sent answers the reply they were for
+    paneView?.echo();
+    showToast('Sent', 'The orchestrator adds it to your to-do list.');
+  } catch (err) {
+    if ((err as { code?: string }).code === 'question_pending') showToast('Not sent: a question came first', 'Answer it first.');
+    else showToast('Send failed', (err as Error).message);
+  }
+}
 
 const autoGrow = (t: HTMLTextAreaElement): void => {
   t.style.height = 'auto';
@@ -803,7 +825,7 @@ function Composer({ paneId, desk, name, locked = false }:
     const t = input.current!;
     const text = t.value;
     const sent = shown.current;
-    if ((!text && !sent.length) || sendingImages.current || preparing || locked) return;
+    if ((!text && !sent.length && q?.of !== 'add') || sendingImages.current || preparing || locked) return; // an Add to to-do ■ gave back: its line alone
     sendingImages.current = sent.length > 0; // an upload takes a while: a second tap mustn't send them twice
     const line = q?.line ?? ''; // its quote, first, then its repository
     const full = [line, repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n');

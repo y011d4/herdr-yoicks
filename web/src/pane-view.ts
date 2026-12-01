@@ -46,6 +46,8 @@ export interface PaneViewOpts {
   jump(away: boolean, unread: boolean): void;
   /** a Desk's Reply on one of its messages: that message's quote line, for the composer */
   reply?(quote: string): void;
+  /** a Desk's Add to to-do on one of its orchestrator's messages: that message's Add to to-do line, to send */
+  todo?(line: string): void;
   /** a Desk's: what its latest reply suggests the user send next ([]: nothing). Told only when it changes. */
   suggest?(list: string[]): void;
 }
@@ -183,7 +185,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     orchestratorPost(headlessName(paneId)!, 'undelivered', resend ? { id, resend } : { id, dismiss: true })
       .catch((err: Error) => showToast(resend ? 'Not resent' : 'Not dismissed', err.message));
   };
-  const chat = createChatLog(chatEl, { desk, reply: desk ? opts.reply : undefined, undelivered: headless ? undelivered : undefined }); // draws the items (React) into chatEl; this keeps the scroll
+  const chat = createChatLog(chatEl, { desk, reply: desk ? opts.reply : undefined, todo: desk ? opts.todo : undefined, undelivered: headless ? undelivered : undefined }); // draws the items (React) into chatEl; this keeps the scroll
   // A Desk's messages its transcript doesn't show yet (its State's headless.outbox), drawn after the chat's items: one
   // just sent brings the chat to its end, as the user is looking for it there.
   let outbox: string[] = [];

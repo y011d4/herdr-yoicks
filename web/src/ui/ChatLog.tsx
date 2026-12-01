@@ -8,8 +8,9 @@
  * renderMarkdown's HTML, escaped (transcript.ts), in Mantine's Typography, each code block with a Copy over its top
  * right (CodeCopy); everything else is React's text. The class names the tests and e2e read (chat-item, chat-user, chat-assistant,
  * chat-result…) stay on their elements. On a Desk (createChatLog's `reply`) a message can be replied to
- * (Repliable): its quote goes into the composer, and a reply shows what it quotes on top (QuoteRef), and
- * each message shows when it was sent (its transcript line's time: chatTime). A message an interrupt cut short says so
+ * (Repliable): its quote goes into the composer, and a reply shows what it quotes on top (QuoteRef); an orchestrator's message
+ * goes onto the to-do list with Add to to-do (createChatLog's `todo`: its Add to to-do line is sent as it is, and the
+ * orchestrator works out the items, rules.md); and each message shows when it was sent (its transcript line's time: chatTime). A message an interrupt cut short says so
  * beside its time, as small and dim as it (transcript.ts's cuts): the user's "interrupted", the last words of the reply to it "cut off".
  */
 import { ActionIcon, Anchor, Box, Button, Code, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
@@ -21,7 +22,7 @@ import { openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { theme } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { cuts, inlineMarkdown, isInterrupt, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
+import { cuts, inlineMarkdown, isInterrupt, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
 import type { HeadlessOutgoing } from '../types.ts';
 import { previewImage } from './Modals.tsx';
 
@@ -39,10 +40,10 @@ export interface ChatLog {
 }
 
 /** `desk`: an orchestrator's Desk, where its replies are bubbles too (the left ones); `reply`: its messages'
- *  Reply, which gets the message's quote line (transcript.ts's quoteLine); `undelivered`: an undelivered outbox entry's
- *  Resend (resend) and Dismiss. */
-export function createChatLog(el: HTMLElement, { desk = false, reply, undelivered }:
-  { desk?: boolean; reply?: (quote: string) => void; undelivered?: (id: string, resend: boolean) => void } = {}): ChatLog {
+ *  Reply, which gets the message's quote line (transcript.ts's quoteLine); `todo`: an orchestrator message's Add to to-do,
+ *  which gets its Add to to-do line; `undelivered`: an undelivered outbox entry's Resend (resend) and Dismiss. */
+export function createChatLog(el: HTMLElement, { desk = false, reply, todo, undelivered }:
+  { desk?: boolean; reply?: (quote: string) => void; todo?: (line: string) => void; undelivered?: (id: string, resend: boolean) => void } = {}): ChatLog {
   const root = createRoot(el);
   let items: TimelineItem[] = [];
   let outbox: HeadlessOutgoing[] = [];
@@ -55,7 +56,9 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, undelivere
   const draw = (): void => {
     flushSync(() => root.render(
       <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}>
-        <ReplyTo value={reply ?? null}><Items key={drawn} items={items} outbox={outbox} had={had} desk={desk} undelivered={undelivered} /></ReplyTo>
+        <ReplyTo value={reply ?? null}><AddTodo value={todo ?? null}>
+          <Items key={drawn} items={items} outbox={outbox} had={had} desk={desk} undelivered={undelivered} />
+        </AddTodo></ReplyTo>
       </MantineProvider>,
     ));
     // a Desk's times name the day once it isn't today: drawn again at midnight (a phone asleep then: as it wakes)
@@ -338,6 +341,8 @@ export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut,
 
 // a Desk's Reply (createChatLog's `reply`); none elsewhere: a pane's chat is read-only
 const ReplyTo = createContext<((quote: string) => void) | null>(null);
+// a Desk's Add to to-do (createChatLog's `todo`)
+const AddTodo = createContext<((line: string) => void) | null>(null);
 
 const COPY_ICON = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -357,7 +362,8 @@ const REPLY_ICON = (
 );
 
 /** A message a Desk can reply to (`of`: whose, `text`: its words): Reply puts its quote line into the
- *  composer, Copy copies its words (a [yoicks] notice has Copy only). Both from a tap on a phone (MenuOnTap) or
+ *  composer, Add to to-do (the orchestrator's: `of` you) sends its Add to to-do line, Copy copies its words (a [yoicks]
+ *  notice has Copy only). Both from a tap on a phone (MenuOnTap) or
  *  a right click on a PC (Mantine's Menu.ContextMenu), Reply also from the ↩ over its top-right corner, shown on a PC's hover or keyboard
  *  focus (inside the message, so the mouse reaches it without leaving it; on its own background, over the
  *  text while shown), on a phone there for a screen reader only. On a link or a button, or with its text
@@ -366,8 +372,9 @@ const REPLY_ICON = (
  *  Its data-quote is that quote line: a reply's QuoteRef finds it by it. `cut` and `mark`: what an interrupt did to it, and
  *  the words for it after its time (its data-cut and data-mark). */
 function Repliable({ className, of, text, time, cut, mark, children }:
-  { className: string; of: Exclude<QuoteOf, 'todo' | 'agent'>; text: string; time?: string; cut?: Cut; mark?: string; children: ReactNode }) {
+  { className: string; of: Exclude<QuoteOf, 'todo' | 'agent' | 'add'>; text: string; time?: string; cut?: Cut; mark?: string; children: ReactNode }) {
   const reply = useContext(ReplyTo);
+  const todo = useContext(AddTodo);
   const [native, setNative] = useState(false);
   if (!reply || !text.trim()) return <div className={className} data-time={time} data-cut={cut} data-mark={mark}>{children}</div>;
   const quote = quoteLine(of, text); // a notice's too: an earlier reply to one still finds it
@@ -394,6 +401,7 @@ function Repliable({ className, of, text, time, cut, mark, children }:
       {touch ? <MenuOnTap>{msg}</MenuOnTap> : <Menu.ContextMenu disabled={native}>{msg}</Menu.ContextMenu>}
       <Menu.Dropdown>
         {canReply && <Menu.Item className="min-h-11" fz="md" data-action="reply" onClick={() => reply(quote)}>Reply</Menu.Item>}
+        {of === 'you' && todo && <Menu.Item className="min-h-11" fz="md" data-action="todo" onClick={() => todo(quoteLine('add', text))}>Add to to-do</Menu.Item>}
         <Menu.Item className="min-h-11" fz="md" data-action="copy" onClick={copy}>Copy</Menu.Item>
       </Menu.Dropdown>
     </Menu>
@@ -433,7 +441,7 @@ function MenuOnTap({ children }: { children: ReactElement<HTMLAttributes<HTMLDiv
 const selected = (): boolean => { const s = getSelection(); return !!s && !s.isCollapsed; };
 
 // whose message a quote is (a to-do item's or an agent's: none, it isn't in the chat)
-const QUOTE_LABEL: Record<QuoteOf, string> = { you: 'Orchestrator', me: 'You', notice: 'Yoicks', todo: 'To-do', agent: 'Agent' };
+const QUOTE_LABEL: Record<QuoteOf, string> = { you: 'Orchestrator', me: 'You', notice: 'Yoicks', todo: 'To-do', agent: 'Agent', add: 'Add to to-do' };
 
 /** What a quote shows of what it quotes: `head` (whose, by default), then its excerpt (two lines at most). */
 export const QuoteText = ({ q, head = QUOTE_LABEL[q.of] }: { q: Quote; head?: string }) => (
@@ -446,11 +454,12 @@ export const QuoteText = ({ q, head = QUOTE_LABEL[q.of] }: { q: Quote; head?: st
 /** On top of a reply's bubble: what it quotes. A tap scrolls the chat to that message (the nearest before it
  *  with that quote line) and marks it a moment; a to-do item's or an agent's isn't in the chat, so it is no button. */
 function QuoteRef({ q }: { q: Quote }) {
-  const cls = 'chat-quote-ref mb-1.5 block w-full rounded-md border-l-3 border-white/60 bg-black/20 px-2 py-1 text-left';
+  const cls = 'chat-quote-ref mb-1.5 last:mb-0 block w-full rounded-md border-l-3 border-white/60 bg-black/20 px-2 py-1 text-left';
   if (q.of === 'todo' || q.of === 'agent') return <div className={cls} data-quote-of={q.of}><QuoteText q={q} /></div>;
   return (
-    <UnstyledButton className={cls} data-quote-of={q.of} aria-label={`Show the message replied to (${QUOTE_LABEL[q.of]}): ${q.excerpt}`}
-      onClick={(e) => showOriginal(e.currentTarget, q.line)}><QuoteText q={q} /></UnstyledButton>
+    <UnstyledButton className={cls} data-quote-of={q.of}
+      aria-label={q.of === 'add' ? `Show the message added to the to-do list: ${q.excerpt}` : `Show the message replied to (${QUOTE_LABEL[q.of]}): ${q.excerpt}`}
+      onClick={(e) => showOriginal(e.currentTarget, originalLine(q))}><QuoteText q={q} /></UnstyledButton>
   );
 }
 
