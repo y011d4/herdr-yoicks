@@ -1,5 +1,5 @@
 /**
- * ui/Dashboard.tsx — an agent as the app lists it, wherever it does (a Desk's agents popover, its panel, the PC rail's
+ * ui/Dashboard.tsx — an agent as the app lists it, wherever it does (a Desk's agents popover, its column in the PC sidebar, that column's
  * Other): AgentRow and its menu, the pieces of its lines (cardTitle, cardLocation, CardWhere, the chips), what a row that is
  * one target for its menu shares with a to-do item's (useRowMenu, ROW_TARGET, ROW_CLASS, ROW_ITEM, MoreMark),
  * the agents a Desk lists (agentCards) and the State such a list draws while a finger is down (useHeldState); and the
@@ -78,7 +78,7 @@ export function relativeTime(ms: number): string {
 }
 
 /**
- * The State a list of agents draws (the PC rail, a Desk panel, the agents popover) and the touch handlers for its scroll
+ * The State a list of agents draws (a PC's Desk column, the agents popover) and the touch handlers for its scroll
  * container. While a finger is down the list doesn't change at all (a rewrite mid-drag can cancel the
  * scroll); the latest State shows on the macrotask after the last finger lifts, so a still tap's
  * click lands first, on the card it pressed.
@@ -99,8 +99,8 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
   return [state, { onTouchStart: () => { touching.current = true; }, onTouchEnd: lift, onTouchCancel: lift }];
 }
 
-/** An agent in a Desk's agents popover (ui/Pane.tsx's AgentsButton), a PC's Desk panel (ui/DeskPanel.tsx) and the PC
- *  rail's Other (ui/Sidebar.tsx): the name, then at the line's right end how long ago its status changed and the status;
+/** An agent in a Desk's agents popover (ui/Pane.tsx's AgentsButton), a PC's Desk column (ui/DeskPanel.tsx) and its
+ *  Other: the name, then at the line's right end how long ago its status changed and the status;
  *  under it its purpose (two lines at most, all of it on hover), then one dim line: the location and branch (cut short
  *  first), the kind (its model, when known), as a card's; at its end ⋮ (MoreMark). The row is one
  *  target, as a to-do item is: a click, a tap or Enter/Space anywhere on it opens its menu: on a PC Open in herdr (herdr's
@@ -193,7 +193,7 @@ const Tag = ({ title, children }: { title?: string; children: string }) => (
   <Badge size="sm" radius="xl" bg="dark.6" c="dimmed" fw={600} tt="none" className="shrink-0" title={title}>{children}</Badge>
 );
 
-/** ⚙, Settings: at a topbar's right on a phone; on a PC at the sidebar's top (`sidebar`), none in the topbar. The sidebar's
+/** ⚙, Settings: at a topbar's right on a phone; on a PC at the rail's bottom (`sidebar`), none in the topbar. The rail's
  *  is in reach under an agent's drawer: Settings then takes the drawer's place (nav.ts's go), as any overlay over one. */
 export function SettingsButton({ sidebar = false }: { sidebar?: boolean }) {
   return useWide() === sidebar ? <TopbarIcon id="btn-settings" label="Settings" onClick={() => openSettings()}>&#9881;</TopbarIcon> : null;

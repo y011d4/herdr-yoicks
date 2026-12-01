@@ -3,7 +3,7 @@
 ## An agent's row and menu {#menu}
 
 Agents are started by the orchestrators, not by hand. Each Desk lists its own Claude account's agents
-([The Desk](./desk#layout)), and on a PC the rail's **Other** lists the agents no Desk's account has.
+([The Desk](./desk#layout)), and on a PC the sidebar's **Other** lists the agents no Desk's account has.
 
 - **A row** has the agent's name, under it its purpose (when its orchestrator gave one), then one dim line: its
   location, its git branch and its kind (a Claude agent's model once it has replied). Its status is live (idle /

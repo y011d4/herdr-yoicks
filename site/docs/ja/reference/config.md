@@ -214,7 +214,7 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 アプリからの再起動は、アプリが追えない場合と、ブリッジが戻れない場合には断られます。`config.json` が JSON のオブジェクトでないときと、
 `host` か `port` が変わったとき (スマホからの経路は古いほうを通っています) です。これらは PC で再起動してください。
 
-**アプリでの表示:** `config.json` の内容は **Settings** (右上、PC では左のレールの上端の **⚙**) に出ます。2 つの部分があります。
+**アプリでの表示:** `config.json` の内容は **Settings** (右上、PC では左のレールの下端の **⚙**) に出ます。2 つの部分があります。
 **General** には、ブリッジ全体のものがあります。定期の確認、public URL、ブリッジが待ち受けているアドレス、起動プロファイルです。
 **Desks** には、Settings を開いたときに画面に出ている Desk の項目が出ます (ほかの Desk は、スマホでは上部のチップで、PC では左の一覧で選びます)。その Desk の **Rules**、**Schedules**、
 そして **Label, account and environment** の下にその項目そのものがあります (止まっている Desk にもあります)。
@@ -230,7 +230,7 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
   (PC にあるその Desk のディレクトリのバックアップには残っています)。Desk の Start が断る変数 (`ANTHROPIC_*` など、`HOME`) は、ここでも設定できません。
   取り除くことはできます。
 - **Desk の追加:** Settings → **Desks** にある、新しい Desk 用の同じフォームです。スマホでは Desk の並びの最後の **+** (画面上部の並びと、Settings のチップの最後。上部の並びは Desk が 1 つだけのときも出ます)、
-  PC では Desk の並びの最後の **Add a Desk** (左のレールと Settings の一覧。Desk が 1 つも無いときの画面にもあります) です。どれも Settings をそのフォームで開きます。
+  PC では Desk の並びの最後の **+** や **Add a Desk** (左のレールと Settings の一覧。Desk が 1 つも無いときの画面にもあります) です。どれも Settings をそのフォームで開きます。
   名前はあとから変えられません。ディレクトリ、やることリスト、セッションが名前で決まるためです。
 - **定期の Claude Code の確認** (`canary`): Settings → **General** のスイッチです。変更はその場で保存されます。
 - **public URL** (`public_url`): Settings → **General** の行の **Edit** で変えます。**Connect phone** の QR が指す先で、トークンはそこへ送られます。

@@ -222,7 +222,7 @@ then `…start`. The app's restart is refused where it couldn't follow it or the
 `config.json` that isn't a JSON object, and a changed `host` or `port` (the phone's way in goes through the
 old one): restart those at the PC.
 
-**In the app:** what `config.json` says shows in **Settings** (**⚙** at the top right, on a PC at the top of the left rail), in two parts. **General** has what belongs to the bridge as a
+**In the app:** what `config.json` says shows in **Settings** (**⚙** at the top right, on a PC at the bottom of the left rail), in two parts. **General** has what belongs to the bridge as a
 whole: the periodic check, the public URL, what the bridge listens on and the launch profiles. **Desks**
 has each Desk's own entry, on the Desk that is on screen when Settings opens (another is picked with the chips at a phone's top, or the list at the left on a PC): its **Rules**, its **Schedules**
 and, under **Label, account and environment**, its entry itself (a stopped Desk has all of them too).
@@ -242,7 +242,7 @@ Some of it can be changed there:
   PC have it). What a Desk's Start would refuse can't be set there either (`ANTHROPIC_*` and the like, `HOME`), but can
   be taken out.
 - **One more Desk:** the same form for a new one, in Settings → **Desks**: **+** after the Desks on a phone (at its top, in the
-  row of Desks, which is there with a single Desk too, and after the chips in Settings), **Add a Desk** after the Desks on a PC (in the
+  row of Desks, which is there with a single Desk too, and after the chips in Settings), **+** or **Add a Desk** after the Desks on a PC (on the
   rail and in Settings' list, and on the screen shown when there is no Desk at all). Each opens Settings on that form. Its name can't be changed
   afterwards: its directory, its to-do list and its session go by it.
 - **The periodic Claude Code check** (`canary`), as a switch in Settings → **General**, saved at once.

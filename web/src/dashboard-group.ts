@@ -127,7 +127,7 @@ export function shownStatus(pane: PaneNode, seen: SeenDone): AgentStatus {
 export interface DeskGroup { desk: OrchestratorView | null; cards: DashboardCard[] }
 
 /**
- * The agents by orchestrator (the PC rail, ui/Sidebar.tsx, lists Other's blocked ones): each orchestrator, in config order, with its account's
+ * The agents by orchestrator (a PC's Desk column, ui/DeskPanel.tsx, lists Other's): each orchestrator, in config order, with its account's
  * agents in `cards`' order, then Other: the agents no orchestrator's account lists (left out when
  * empty). An agent is under every orchestrator of its account, as each Desk counts it. One whose
  * account isn't known (`agents` null) gets none: its Desk counts every agent, and listing them all

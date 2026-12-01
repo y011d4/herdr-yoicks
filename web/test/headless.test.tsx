@@ -12,7 +12,7 @@ import { clearToasts, getToasts } from '../src/notify.ts';
 import { settingsFieldAsked, settingsOpened } from '../src/nav.ts';
 import { orchestratorOfPane, resolveRoute } from '../src/routes.ts';
 import { findPane, markPaneSeen, setAppState, store } from '../src/store.ts';
-import { PANEL_QUERY, WIDE_QUERY } from '../src/theme.ts';
+import { WIDE_QUERY } from '../src/theme.ts';
 import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
 import { quoteLine } from '../src/transcript.ts';
@@ -139,21 +139,19 @@ describe("a headless orchestrator's Desk", () => {
     assert.equal($<HTMLElement>('#tb .desk-switch-btn[aria-current="page"]').dataset.orch, 'pilot', 'the topbar: the switcher');
   });
 
-  it("on a PC its header is the topbar: its name and state, then its usage, model and ⋮; under it only its warnings", async () => {
+  it("on a PC its header is the topbar: its state, then its usage, model and ⋮; under it only its warnings (its column in the sidebar has the rest)", async () => {
     const setWide = fakeMedia(WIDE_QUERY, true);
-    const setPanel = fakeMedia(PANEL_QUERY, true); // the Desk's panel beside it: its bar keeps only the warnings
     const actions = { clear: () => {}, stop: () => {}, reload: () => {} };
     await desk(withPilot(), actions);
     assert.ok(container.querySelector('#tb .desk-switch') === null, 'no switcher: the sidebar lists the Desks');
-    assert.equal($('#tb .desk-state').textContent, '· needs you');
+    assert.equal($('#tb .desk-state').textContent, 'needs you');
+    assert.ok(!$('#tb').textContent!.includes('pilot'), "not its name: the Desk's column has it");
     for (const id of ['#desk-usage', '#desk-model', '#btn-desk-menu']) assert.ok(container.querySelector(`#tb ${id}`), `${id} in the topbar`);
     assert.ok(container.querySelector('#tb #btn-settings') === null, "⚙ is the sidebar's");
     assert.ok($('#desk-status #desk-warnings') && container.querySelector('#desk-status .desk-row') === null, 'its bar: the warnings alone');
     await unmount();
     await desk(withPilot(idle), actions);
     assert.ok(container.querySelector('#desk-status') === null, 'no warnings: no bar');
-    await setPanel(false); // under 1280px: Needs you and the counts on its bar, its tools still in the topbar
-    assert.ok($('#desk-status .desk-counts') && container.querySelector('#desk-status #btn-desk-menu') === null && $('#tb #btn-desk-menu'));
     await setWide(false);
     assert.ok($('#desk-status .desk-row #btn-desk-menu') && $('#desk-status #desk-usage') && $('#tb #btn-settings') && container.querySelector('#tb #btn-desk-menu') === null,
       'a phone: the tools on its bar, ⚙ in the topbar');

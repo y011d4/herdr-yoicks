@@ -7,9 +7,10 @@ import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState, store } from '../src/store.ts';
 import type { AppState, WsMessage } from '../src/types.ts';
 import { orchestratorOfPane } from '../src/routes.ts';
-import { PANEL_QUERY, WIDE_QUERY } from '../src/theme.ts';
+import { WIDE_QUERY } from '../src/theme.ts';
 import { AgentDrawer, type Sheet } from '../src/ui/AgentDrawer.tsx';
 import { settingsDesk } from '../src/nav.ts';
+import { DeskPanel } from '../src/ui/DeskPanel.tsx';
 import { deskTopbar, Pane, paneViewOnState } from '../src/ui/Pane.tsx';
 import { read, state as recorded, transcript } from './contract.gen.ts';
 import { fakeMedia, fire, render } from './render.ts';
@@ -529,8 +530,7 @@ describe('Desk', () => {
     assert.ok(!shown(), 'leaving the screen (its drawer) closes it');
   });
 
-  it("on a PC a row's ⋮ asks the orchestrator about its agent: the quote in the composer (✕ drops it), the popover closed", async () => {
-    fakeMedia(WIDE_QUERY, true);
+  it("a row's ⋮ asks the orchestrator about its agent: the quote in the composer (✕ drops it), the popover closed", async () => {
     await desk(fresh());
     await fire(() => $('.desk-counts').click());
     await fire(() => $('[data-agents-list] [data-agent-menu="p3"]').click());
@@ -543,10 +543,11 @@ describe('Desk', () => {
     assert.equal(container.querySelector('#composer-quote'), null);
   });
 
-  it("a row's Ask leaves the focus in the composer: its menu, closing, doesn't take it back to the row (the Desk panel's stays there); closed otherwise, it does", async () => {
+  it("a row's Ask leaves the focus in the composer: its menu, closing, doesn't take it back to the row (the Desk column's stays there); closed otherwise, it does", async () => {
     fakeMedia(WIDE_QUERY, true);
-    fakeMedia(PANEL_QUERY, true);
     await desk(fresh());
+    const side = await render(<DeskPanel name="personal" />); // the sidebar's, beside it (App.tsx)
+    const $ = (sel: string): HTMLElement => side.container.querySelector<HTMLElement>(sel)!;
     const row = $('#desk-panel .agent-row[data-pane-id="p3"]');
     const later = (): Promise<void> => fire(() => new Promise<void>((res) => { setTimeout(res, 30); })); // Mantine puts the focus back after 10 ms
     row.focus(); // as the press of a click does
@@ -559,9 +560,10 @@ describe('Desk', () => {
     await fire(() => $('[data-agent-more="p3"]').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true })));
     assert.ok(document.activeElement === $('[data-agent-more="p3"] [data-action="herdr"]'), 'the focus in the menu');
     await fire(() => row.click()); // not Escape: Mantine's puts the focus back whatever the menu was told
-    assert.ok(!container.querySelector('[data-agent-more="p3"]'), 'a click on the row closes it');
+    assert.ok(!side.container.querySelector('[data-agent-more="p3"]'), 'a click on the row closes it');
     await later();
     assert.ok(document.activeElement === row, 'back on the row');
+    await side.unmount();
   });
 
   it('counts the agents waiting on the user on Needs you and lists them in its popover; a switcher once two orchestrators run', async () => {
@@ -653,8 +655,7 @@ describe('Desk', () => {
   it('shows its ■ on the typing bubble only while the orchestrator works, and its state in the title: in the topbar on a PC, its header', async () => {
     const s = fresh();
     s.orchestrators[0].headless.status = 'working';
-    const setWide = fakeMedia(WIDE_QUERY, true);
-    const setPanel = fakeMedia(PANEL_QUERY, true); // from 1280px: its panel has what a bar would
+    const setWide = fakeMedia(WIDE_QUERY, true); // a PC: its column in the sidebar has what a bar would
     await desk(s);
     assert.ok(container.querySelector('#desk-activity') === null, 'no line of its own: what it does and ■ are at its chat\'s end');
     assert.equal($('#chat-log [data-typing] #btn-desk-interrupt').getAttribute('aria-label'), 'Interrupt', '■ on its typing bubble, named');
@@ -664,12 +665,12 @@ describe('Desk', () => {
       && $('#desk-status').textContent!.startsWith('⚠ Schedule reviews failing'), 'a PC: in the topbar, no switcher (the sidebar lists the Desks); its bar has its warnings alone (the recorded reviews failed)');
     assert.ok(container.querySelector('#tb #btn-settings') === null, "⚙ is the sidebar's");
     assert.match($('.desk-state').style.color, /working/);
-    assert.equal($('.desk-state').textContent, '· working…');
+    assert.equal($('.desk-state').textContent, 'working…');
+    assert.ok(!$('#tb').textContent!.includes('Personal'), "not its name: the Desk's column has it");
     await fire(() => { setAppState(fresh()); paneViewOnState(); }); // App.tsx's, on each State
     assert.ok(container.querySelector('#btn-desk-interrupt') === null);
     assert.equal(told(), '');
-    assert.equal($('.desk-state').textContent, '· ready');
-    await setPanel(false);
+    assert.equal($('.desk-state').textContent, 'ready');
     await setWide(false);
     assert.equal(container.querySelector('.desk-state'), null, 'a phone: its switcher button names it, its dot the state');
     const one = fresh();

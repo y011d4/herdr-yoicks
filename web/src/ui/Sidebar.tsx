@@ -1,77 +1,68 @@
 /**
- * ui/Sidebar.tsx — the PC's left column, the rail of Desks, beside every screen but the token one on a wide screen
- * (WIDE_QUERY: ui/App.tsx draws it only then). At its top, over the topbar's height, the app's name, the connection's
- * dot and ⚙ (Settings): the topbar beside it is the screen's own (a Desk's header). Then each orchestrator's Desk, a row
- * in config order that opens it (the Desk on show marked; after the last, "+ Add a Desk": ui/DeskSettings.tsx's sheet for
- * one more): its dot (its orchestrator's state), its name, what waits on
- * the user there as a count (Todos.tsx's needsYou: its account's blocked agents, its question, its items due now), and
- * under them its account's other agents as counts (working, done, idle; each, a zero dimmed, so they line up). What waits there and the agents themselves
- * are the Desk's: its panel at its right (ui/DeskPanel.tsx), or below that width its status bar's popovers. Then Other,
- * the agents no Desk's account lists, blocked first (byUrgency), as a Desk panel's rows (Dashboard.tsx's AgentRow: a click
- * opens its menu, Open in herdr first): no Desk has them.
+ * ui/Sidebar.tsx — the PC's left column, beside every screen but the token one on a wide screen (WIDE_QUERY: ui/App.tsx
+ * draws it only then): the rail of Desks, then the Desk on show's own column (ui/DeskPanel.tsx: what waits on the user
+ * there, its agents, and Other's). The rail, 68px: the app's mark at the topbar's height; each orchestrator's Desk in
+ * config order, a square with its name's first letter (its name under it, cut short) that opens it, the one on show
+ * marked: on its corner what waits on the user there (Todos.tsx's needsYou: its account's blocked agents, its question,
+ * its items due now), at its other corner its orchestrator's dot (a ring while stopped); after the last "+", one more
+ * Desk (ui/DeskSettings.tsx's sheet); at its bottom the connection's dot and ⚙ (Settings). The Desk on show (`desk`) is
+ * the one under an overlay too: a drawer or Settings in front of it leaves it marked and its column as it is.
  *
- * It gets every State push: it holds still while a finger is down (useHeldState), and its rows are
- * keyed by orchestrator, so #sidebar, the scroll container, stays the same element.
+ * It gets every State push: it holds still while a finger is down (useHeldState), and its items are keyed by
+ * orchestrator, so #sidebar stays the same element.
  */
-import { NavLink, Text } from '@mantine/core';
-import { useSyncExternalStore, type ReactNode } from 'react';
-import { byUrgency, deskGroups, deskSummary, orchestratorStatus } from '../dashboard-group.ts';
+import { ActionIcon, Text } from '@mantine/core';
+import type { ReactNode } from 'react';
+import { orchestratorStatus } from '../dashboard-group.ts';
 import { deskHash } from '../routes.ts';
 import { findPane, store } from '../store.ts';
 import type { AppState, OrchestratorView } from '../types.ts';
-import { AgentRow, SettingsButton, agentCards, orchestratorLabel, useHeldState } from './Dashboard.tsx';
+import { SettingsButton, orchestratorLabel, useHeldState } from './Dashboard.tsx';
 import { addDesk } from './DeskSettings.tsx';
-import { StatusCounts, StatusDot } from './Status.tsx';
+import { DeskPanel } from './DeskPanel.tsx';
+import { StatusDot } from './Status.tsx';
 import { NeedsBadge, needsYou, useMinute } from './Todos.tsx';
 
-const subscribeHash = (fn: () => void): (() => void) => {
-  addEventListener('hashchange', fn);
-  return () => removeEventListener('hashchange', fn);
-};
+// a Desk's square, and "+"'s
+const SQUARE = 'relative grid size-10 shrink-0 place-items-center rounded-xl';
 
-const current = (on: boolean): 'page' | undefined => (on ? 'page' : undefined);
-
-const heading = (text: string) => <Text className="sidebar-heading" px={12} pt={14} pb={4} fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.06em">{text}</Text>;
-
-export function Sidebar({ dot }: { dot: ReactNode }) {
+export function Sidebar({ dot, desk }: { dot: ReactNode; desk: string | null }) {
   const [state, hold] = useHeldState();
   const now = useMinute();
-  const hash = useSyncExternalStore(subscribeHash, () => location.hash);
-  const cards = agentCards(state);
-  const other = byUrgency(deskGroups(cards, state?.orchestrators ?? []).find((g) => !g.desk)?.cards ?? [], store.seenDone);
   return (
-    <aside id="sidebar" aria-label="Desks" {...hold}>
-      {/* the topbar's height, kept in view over the list: the app's name, the connection (App.tsx's dot) and Settings */}
-      <div className="sticky top-0 z-1 -mx-2 flex h-[52px] shrink-0 items-center gap-2.5 border-b border-(--color-border) bg-(--color-surface) pr-1 pl-4">
-        <Text fw={700} fz={16}>Yoicks</Text>
+    <div id="sidebar" {...hold}>
+      <nav id="desk-rail" aria-label="Desks"
+        className="flex w-[68px] shrink-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain [overflow-anchor:none] border-r border-(--color-border) bg-(--mantine-color-dark-9) pb-3 [scrollbar-width:none]">
+        <div className="grid h-[52px] shrink-0 place-items-center"><img src="/favicon.svg" alt="Yoicks" className="size-9 rounded-[10px]" /></div>
+        {state?.orchestrators.map((o) => <RailDesk key={o.name} o={o} state={state} now={now} on={o.name === desk} />)}
+        {state && <ActionIcon id="btn-desk-add" className={`${SQUARE} border-dashed bg-transparent text-(--color-text-dim)`} variant="default"
+          size={40} radius={12} fz={20} aria-label="Add a Desk" title="Add a Desk" onClick={addDesk}>+</ActionIcon>}
+        <span className="mt-auto" />
         {dot}
-        <span className="ml-auto" />
         <SettingsButton sidebar />
-      </div>
-      {heading('Desks')}
-      <div className="flex flex-col gap-0.5">
-        {state?.orchestrators.map((o) => <Desk key={o.name} o={o} state={state} now={now} on={hash === deskHash(o.name)} />)}
-        {state && <NavLink component="button" id="btn-desk-add" className="rounded-lg" c="dimmed" fz={13} label="Add a Desk"
-          leftSection={<span className="inline-block w-2 text-center">+</span>} onClick={addDesk} />}
-      </div>
-      {other.length > 0 && (
-        <section className="sidebar-other" data-desk="">
-          {heading('Other')}
-          {other.map((c) => <AgentRow key={c.pane.paneId} card={c} />)}
-        </section>
-      )}
-    </aside>
+      </nav>
+      <DeskPanel name={desk} />
+    </div>
   );
 }
 
-// A Desk's row: its dot, its name and what waits there (a count), under them its agents' counts (without agents: 0 0 0)
-function Desk({ o, state, now, on }: { o: OrchestratorView; state: AppState; now: number; on: boolean }) {
-  const s = deskSummary(agentCards(state, o), store.seenDone);
+// A Desk on the rail: its square (its first letter; what waits there, its dot), its name under it; a link that opens it
+function RailDesk({ o, state, now, on }: { o: OrchestratorView; state: AppState; now: number; on: boolean }) {
+  const label = orchestratorLabel(o);
+  const n = needsYou(o, state, now);
   const st = orchestratorStatus(o, o.paneId ? findPane(o.paneId)?.pane : undefined, store.seenDone);
   return (
-    <NavLink href={deskHash(o.name)} className="sidebar-desk rounded-lg" data-desk={o.name} fw={600} c={o.paneId ? undefined : 'dimmed'}
-      label={orchestratorLabel(o)} leftSection={<StatusDot status={st} />} rightSection={<NeedsBadge n={needsYou(o, state, now)} />}
-      description={<span className="mt-1 block"><StatusCounts n={s} /></span>}
-      active={on} aria-current={current(on)} />
+    <a href={deskHash(o.name)} data-desk={o.name} data-stopped={o.paneId ? undefined : ''} aria-current={on ? 'page' : undefined}
+      aria-label={n ? `${label}, ${n} waiting on you` : label} title={label}
+      className="sidebar-desk group relative flex w-full flex-col items-center gap-0.5 px-1 text-inherit no-underline
+        before:absolute before:top-2 before:left-0 before:h-6 before:w-1 before:rounded-r before:bg-(--color-text) before:opacity-0 aria-[current=page]:before:opacity-100">
+      <span className={`${SQUARE} text-[17px] font-bold ${on ? 'bg-[#2c4f8f] shadow-[0_0_0_2px_var(--color-accent)]'
+        : o.paneId ? 'bg-(--color-surface-2) group-hover:bg-(--color-border)' : 'text-(--color-text-dim) shadow-[inset_0_0_0_1px_var(--color-border)]'}`}>
+        {Array.from(label)[0]?.toUpperCase()}
+        <span className="absolute -top-1.5 -right-2"><NeedsBadge n={n} /></span>
+        <span className="absolute -right-1 -bottom-1 grid size-3.5 place-items-center rounded-full bg-(--mantine-color-dark-9)"><StatusDot status={st} /></span>
+      </span>
+      <Text span fz={11} lh={1.3} fw={on ? 600 : 400} c={on ? undefined : 'dimmed'} className="max-w-full truncate">{label}</Text>
+    </a>
   );
 }

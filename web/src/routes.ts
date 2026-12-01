@@ -28,6 +28,16 @@ export function orchestratorOfPane(state: AppState | null, paneId: string | null
   return paneId === null ? undefined : orchestrators(state).find((o) => paneId === `hl:${o.name}`);
 }
 
+/** The name a #/desk/<name> hash gives (null: another route, or a malformed one); deskOf finds its orchestrator. */
+export function deskName(hash: string): string | null {
+  if (!hash.startsWith('#/desk/')) return null;
+  try {
+    return decodeURIComponent(hash.slice('#/desk/'.length));
+  } catch {
+    return null;
+  }
+}
+
 /** The orchestrator a #/desk/<name> route names (or the agents list's old #/agents/<name>). */
 export function deskOf(hash: string, state: AppState | null): OrchestratorView | undefined {
   let name: string;

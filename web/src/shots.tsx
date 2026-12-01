@@ -48,10 +48,10 @@ type Size = 'phone' | 'pc' | 'narrow-phone';
 interface Shot {
   /** <name>-<size> is the shot's name ([a-z0-9-]) */
   name: string;
-  /** the sizes it is shot at, a phone alone by default: a PC too where it differs there (a branch on useWide or
-   *  usePanel, a lg: class past the gutter) */
+  /** the sizes it is shot at, a phone alone by default: a PC too where it differs there (a branch on useWide, a lg:
+   *  class past the gutter) */
   sizes?: Size[];
-  /** its box's width on a PC, where it sits there (CSS px): by default a Desk's column beside the rail and its panel */
+  /** its box's width on a PC, where it sits there (CSS px): by default a Desk's chat column beside the sidebar */
   pc?: number;
   /** a height for the box (a column then), for what fills one (flex: 1): by default as tall as what it draws */
   height?: number;
@@ -68,7 +68,7 @@ interface Shot {
   clip?: () => Element | null | undefined;
 }
 
-const PC_COLUMN = 712; // a Desk's chat column on a 1280px PC: the rail's 248px and the panel's 320px beside it
+const PC_COLUMN = 712; // a Desk's chat column on a PC 1080px wide: the sidebar's 368px (the rail and the Desk's column) beside it
 
 // ── the fixture's data, as the app reads it ──
 
@@ -316,7 +316,7 @@ const shots: Shot[] = [
   { name: 'composer-pane', draw: () => <InputBar paneId="p3" desk={false} name="" locked={false} /> },
 
   // a Desk's status bar: a running one's (Needs you, its agents' counts, its usage, model and ⋮), one with warnings (a
-  // PC's has those alone: its panel has the rest), a stopped one's
+  // PC's has those alone: its column in the sidebar has the rest), a stopped one's
   { name: 'home-status', draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} /> },
   { name: 'home-status-headless', sizes: ['phone', 'pc'], draw: () => <DeskStatus name="work" state={store.appState} actions={deskActions} /> },
   { name: 'home-status-stopped', draw: () => <DeskStatus name="side" state={store.appState} /> },
@@ -353,10 +353,10 @@ const shots: Shot[] = [
     act: async () => { await tap('.desk-todo', '[data-todo-menu]'); await tap('[data-todo-menu] [data-action=todo-snooze]', '[data-snooze]'); } },
 
   // a PC's: a Desk's panel (what waits there, its agents), one with a question put off, and the rail of Desks
-  { name: 'home-panel', sizes: ['pc'], pc: 320, draw: () => <DeskPanel name="personal" /> },
-  { name: 'home-panel-later', sizes: ['pc'], pc: 320, state: putOff, draw: () => <DeskPanel name="work" /> },
-  { name: 'rail', sizes: ['pc'], pc: 248, before: () => history.replaceState(null, '', '#/desk/personal'), // the Desk on show marked
-    draw: () => <Sidebar dot={<div className="conn-dot connected" />} /> },
+  { name: 'home-panel', sizes: ['pc'], pc: 300, draw: () => <DeskPanel name="personal" /> },
+  { name: 'home-panel-later', sizes: ['pc'], pc: 300, state: putOff, draw: () => <DeskPanel name="work" /> },
+  { name: 'rail', sizes: ['pc'], pc: 368, height: 720, // personal on show: marked, its column beside the rail
+    draw: () => <div style={{ display: 'flex', flex: 1, minHeight: 0 }}><Sidebar dot={<div className="conn-dot connected" />} desk="personal" /></div> },
 
   // a stopped Desk (its Start), one that has never run (what a Desk is), and the screen with no Desk at all
   { name: 'home-stopped', height: 420, draw: () => <StoppedDesk name="side" /> },

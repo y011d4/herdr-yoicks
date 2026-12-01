@@ -15,7 +15,7 @@ import { openAgent, openAgentNamed } from '../src/nav.ts';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { emit, setAppState, store } from '../src/store.ts';
 import type { AppState, WsMessage } from '../src/types.ts';
-import { PANEL_QUERY, WIDE_QUERY } from '../src/theme.ts';
+import { WIDE_QUERY } from '../src/theme.ts';
 import { App, start } from '../src/ui/App.tsx';
 import { previewImage } from '../src/ui/Modals.tsx';
 import { config, read, state as recorded, transcript } from './contract.gen.ts';
@@ -37,9 +37,8 @@ const reqs: Req[] = [];
 vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => new Promise((res) => {
   reqs.push({ method: init.method ?? 'GET', url, answered: false, answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
 }));
-// A phone's width until a test says otherwise: no PC sidebar; and no Desk panel (from 1280px) until one says so.
+// A phone's width until a test says otherwise: no PC sidebar.
 const setWide = fakeMedia(WIDE_QUERY, false);
-const setPanel = fakeMedia(PANEL_QUERY, false);
 /** Answers every open request `${method} ${url}` containing `match` (StrictMode starts a pane's view twice). */
 async function answer(match: string, body: unknown, status = 200): Promise<void> {
   const open = reqs.filter((q) => !q.answered && `${q.method} ${q.url}`.includes(match));
@@ -758,7 +757,7 @@ describe('App', () => {
     await go(BASE);
   });
 
-  it("a Desk's Needs you and agent counts are on its bar until its panel has them (1280px); on a PC the topbar is the Desk's header", async () => {
+  it("a Desk's Needs you and agent counts are on a phone's bar; on a PC its column in the sidebar has them, and the topbar is the Desk's header", async () => {
     const s = fresh();
     s.orchestrators[0].todos = [{ id: 't1', text: 'Review the PR', agent: null, url: null, due: null, createdAt: 0 }];
     s.orchestrators[0].schedules = []; // none failing: no warning line
@@ -767,31 +766,43 @@ describe('App', () => {
     const bar = (): string => ['#sidebar', '#desk-status [data-action="needs"]', '#desk-status .desk-counts', '#topbar .desk-switch',
       '#desk-status #btn-desk-menu', '#topbar-right #btn-desk-menu', '#topbar #btn-settings', '#topbar #conn-dot', '#sidebar #btn-settings', '#sidebar #conn-dot']
       .map((sel) => ($(sel) ? 1 : 0)).join('');
+    const marked = (): string | undefined => $<HTMLElement>('#desk-rail [aria-current="page"]')?.dataset.desk;
     assert.equal(bar(), '0111101100', 'a phone: no sidebar; Needs you, the counts, the switcher in the topbar (its button names the Desk), ⋮ on its bar; ⚙ and the dot in the topbar');
     await setWide(true);
-    assert.equal(bar(), '1110010011', "a PC (under 1280px): the sidebar, ⚙ and the dot at its top; the topbar the Desk's header, its ⋮ there; Needs you and the counts on its bar");
-    assert.match($('#topbar-title')!.textContent!, /^Personal· /, 'its name and status');
-    assert.ok(!$('#desk-panel'), 'no panel');
-    await setPanel(true);
-    assert.equal(bar(), '1000010011', 'from 1280px: neither on a bar');
-    assert.ok(!$('#desk-status'), 'no bar under it (a TUI Desk: no warnings)');
-    assert.ok($('#screen > #desk-panel')?.previousElementSibling === $('#screen-pane'), 'its panel after the Desk, in #screen');
-    assert.ok($('#desk-panel .desk-todo[data-todo="t1"]'), "the panel has the Desk's to-do item");
-    await setPanel(false);
+    assert.equal(bar(), '1000010011', "a PC: the sidebar, ⚙ and the dot in its rail; the topbar the Desk's header, its ⋮ there; neither Needs you nor the counts on a bar");
+    assert.ok(!$('#desk-status'), 'no bar under it (no warnings)');
+    assert.ok(!$('#topbar-title')!.textContent!.includes('Personal') && $('#topbar-title .desk-state'), 'its state alone');
+    assert.ok($('#sidebar > #desk-panel #desk-panel-name')?.textContent === 'Personal' && marked() === 'personal', "the sidebar's column: the Desk on show");
+    assert.ok($('#sidebar #desk-panel .desk-todo[data-todo="t1"]'), "it has the Desk's to-do item");
+    assert.ok(!$('#screen #desk-panel'), 'nothing beside the Desk in #screen');
+    // in front of it, Settings or an agent's drawer: the Desk under them stays the sidebar's
+    await go('#/settings');
+    assert.ok(marked() === 'personal' && $('#desk-panel-name')?.textContent === 'Personal', 'under Settings');
+    await go('#/desk/personal');
+    await go('#/pane/p3');
+    assert.ok(marked() === 'personal' && $('#desk-panel-name')?.textContent === 'Personal', 'under a drawer');
+    const actions = async (): Promise<string[]> => {
+      await click($('#desk-panel .agent-row[data-pane-id="p1"]'));
+      const got = [...document.querySelectorAll<HTMLElement>('#desk-panel [data-agent-more="p1"] [role="menuitem"]')].map((e) => e.dataset.action!);
+      await click($('#desk-panel .agent-row[data-pane-id="p1"]')); // and closed again
+      return got;
+    };
+    const under = await actions();
+    assert.ok(under.includes('show') && !under.includes('ask'), "a row's menu in the column opens, without Ask: the Desk's composer is under the drawer");
+    await go('#/desk/personal');
+    assert.ok((await actions()).includes('ask'), 'the drawer closed: Ask again');
     await setWide(false);
     assert.equal(bar(), '0111101100', 'a phone again');
-    // a stopped Desk, the only one: on a PC its bar has nothing to show from 1280px, so none
+    // a stopped Desk, the only one: on a PC its bar has nothing to show, so none; its column in the sidebar
     const one = fresh();
     one.orchestrators = [one.orchestrators[1]];
     await act(async () => push!({ type: 'state', state: one }));
     await go('#/desk/work');
     assert.ok($('#screen-desk-stopped #desk-status .desk-counts'), 'a phone: its counts');
     await setWide(true);
-    assert.deepEqual([$('#topbar-title')!.textContent, $('#topbar-right')!.textContent, !!$('#topbar-right #btn-desk-menu')], ['work· stopped', '', false],
-      'its name and status; a stopped Desk has no ⋮ (nothing to do to its conversation)');
-    await setPanel(true);
-    assert.ok($('#screen-desk-stopped') && !$('#desk-status') && $('#screen > #desk-panel'), 'from 1280px: no bar, its panel');
-    await setPanel(false);
+    assert.deepEqual([$('#topbar-title')!.textContent, $('#topbar-right')!.textContent, !!$('#topbar-right #btn-desk-menu')], ['stopped', '', false],
+      'its state; a stopped Desk has no ⋮ (nothing to do to its conversation)');
+    assert.ok($('#screen-desk-stopped') && !$('#desk-status') && $('#sidebar > #desk-panel #desk-panel-name')?.textContent === 'work', 'no bar, its column in the sidebar');
     await setWide(false);
     await go(BASE);
   });
@@ -822,7 +833,6 @@ describe('App', () => {
   it("on a PC an agent row's menu has Open in herdr first, then Show here, its drawer; a [yoicks] notice's name opens it in herdr", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
     await setWide(true);
-    await setPanel(true);
     await go(BASE);
     await click($('#desk-panel .agent-row[data-pane-id="p3"]'));
     assert.equal(location.hash, BASE, 'a click on the row opens its menu, nothing else');
@@ -845,7 +855,6 @@ describe('App', () => {
     assert.equal(location.hash, '#/pane/p3');
     assert.ok($('.agent-drawer #screen-pane'));
     assert.ok(!reqs.some((q) => !q.answered && q.url.endsWith('/focus')), 'Show here sends nothing');
-    await setPanel(false);
     await setWide(false);
     await go(BASE);
     await click($('#desk-status .desk-counts'));
