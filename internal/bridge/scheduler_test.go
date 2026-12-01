@@ -787,3 +787,31 @@ func TestScheduleViewsSayWhichAreOn(t *testing.T) {
 		t.Errorf("%+v", got)
 	}
 }
+
+// The State has the Desks' schedules from the bridge's start, as their desk.json has them, not only from the minute's
+// first look (Settings' Schedules row said "none" for that minute after each restart): one on (no "enabled": on), one off.
+func TestScheduleViewsFromTheStart(t *testing.T) {
+	data := t.TempDir()
+	def := deskDef(OrchestratorDef{Name: "h1", Label: "H1"}, data)
+	os.MkdirAll(def.Desk, 0o700)
+	if err := os.WriteFile(filepath.Join(def.Desk, "desk.json"), []byte(`{"label": "H1", "schedules": [
+	  {"id": "on", "at": "09:00", "tz": "UTC", "prompt": "x"},
+	  {"id": "off", "enabled": false, "at": "09:00", "tz": "UTC", "prompt": "x"}]}`), 0o600); err != nil {
+		t.Fatal(err)
+	}
+	b := startBridge(t, Config{StateDir: data, DataDir: data, Orchestrators: []OrchestratorDef{def}}, nil, nil)
+	code, body, _ := b.do(t, "GET", "/api/state", b.token, nil)
+	var st ClientState
+	if err := json.Unmarshal([]byte(body), &st); code != 200 || err != nil || len(st.Orchestrators) != 1 {
+		t.Fatalf("%d %s", code, body)
+	}
+	var on []string
+	for _, v := range st.Orchestrators[0].Schedules {
+		if v.Enabled {
+			on = append(on, v.ID)
+		}
+	}
+	if got := st.Orchestrators[0].Schedules; len(got) != 2 || !slices.Equal(on, []string{"on"}) { // "1 of 2"
+		t.Errorf("%+v", got)
+	}
+}

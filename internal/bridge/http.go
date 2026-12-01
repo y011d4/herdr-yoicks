@@ -160,6 +160,11 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		}
 		s.headless[d.Name] = h
 	}
+	// the files' schedules from the start (no check runs: the minute's looks do), so the State has them before the first
+	// look, a minute on
+	if file, _, _, readable := diskConfig(cfg.File, cfg.DataDir); readable {
+		s.takeDefs(fileSchedules(file))
+	}
 	if len(s.headless) > 0 { // its MCP listener (there is always a Desk: the default one at least)
 		if m, err := startMCPHost(s.headless); err != nil {
 			logf("[headless] could not open the MCP listener: %s", err)
