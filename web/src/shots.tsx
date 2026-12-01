@@ -25,7 +25,7 @@ import { setAppState, STORAGE_DESK, store } from './store.ts';
 import { createTerminal } from './terminal.ts';
 import { theme, WIDE_QUERY } from './theme.ts';
 import { conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, type TimelineItem } from './transcript.ts';
-import type { AppState, OrchestratorView, ReadResponse, TranscriptResponse } from './types.ts';
+import type { AppState, HeadlessOutgoing, OrchestratorView, ReadResponse, TranscriptResponse } from './types.ts';
 import { AgentDrawer } from './ui/AgentDrawer.tsx';
 import { createChatLog } from './ui/ChatLog.tsx';
 import { AgentRow, agentCards } from './ui/Dashboard.tsx';
@@ -123,11 +123,12 @@ const asks = (header: string): boolean => !!$('#headless-prompt .chat-prompt-hea
 // ── what a shot draws its component in ──
 
 /** a chat log's items, as pane-view.ts has its engine draw them (`desk`: a Desk's, with its Reply and times) */
-function Chat({ items, desk: isDesk = false }: { items: TimelineItem[]; desk?: boolean }) {
+function Chat({ items, desk: isDesk = false, outbox = [] }: { items: TimelineItem[]; desk?: boolean; outbox?: HeadlessOutgoing[] }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined });
+    const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined, undelivered: isDesk ? noop : undefined });
     log.reset(items);
+    log.outbox(outbox);
     return () => log.destroy();
   }, []);
   return <div ref={el} className="chat-log" data-chat="" />;
@@ -189,6 +190,14 @@ const shots: Shot[] = [
   // a reply, what it quotes on top, and its own ↩ (focused, as a keyboard does: on a PC it shows in its bubble's corner)
   { name: 'chat-reply', sizes: ['phone', 'pc'], draw: () => deskChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!parseQuote(it.text))),
     act: async () => { (await shown('[data-chat] .chat-quote-ref')).closest('.chat-item')?.querySelector<HTMLElement>('.chat-reply')?.focus(); } },
+  // the Desk's outbox after its last reply: a message sent mid-turn, "queued"; one its child never took in, "not sent", with
+  // Resend, Copy and Dismiss
+  { name: 'chat-outbox', sizes: ['phone', 'pc'], draw: async () => {
+    const items = conversationItems(await transcript('hl:personal'));
+    const [queued] = desk('personal').headless.outbox;
+    return <Chat desk items={items.slice(-1)} outbox={[{ id: '1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d', text: 'Does the toast still cover it here?', images: 1,
+      at: queued.at - 100_000, state: 'undelivered' }, queued]} />;
+  } },
   // a message naming the repository it is about (the composer's picker): a dim line over its words
   { name: 'chat-repo', draw: () => <Chat desk items={[{ kind: 'user', text: `${repoLine('/home/u/src/site')}\n\nAdd a page for the schedules.`, sidechain: false, ts: null }]} /> },
   // a code block's Copy, shown by a tap on the block (a phone has no hover; else it hides, as ↩)

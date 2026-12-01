@@ -197,7 +197,8 @@ export const state: AppState = {
     "models": [],
     "compact": null,
     "rulesStale": false,
-    "queued": 0
+    "queued": 0,
+    "outbox": []
    },
    "todos": [],
    "schedules": [
@@ -238,7 +239,8 @@ export const state: AppState = {
     "models": [],
     "compact": null,
     "rulesStale": false,
-    "queued": 0
+    "queued": 0,
+    "outbox": []
    },
    "todos": [],
    "schedules": []
@@ -453,7 +455,8 @@ export const messages: WsMessage[] = [
       "models": [],
       "compact": null,
       "rulesStale": false,
-      "queued": 0
+      "queued": 0,
+      "outbox": []
      },
      "todos": [],
      "schedules": [
@@ -494,7 +497,8 @@ export const messages: WsMessage[] = [
       "models": [],
       "compact": null,
       "rulesStale": false,
-      "queued": 0
+      "queued": 0,
+      "outbox": []
      },
      "todos": [],
      "schedules": []
@@ -708,7 +712,8 @@ export const messages: WsMessage[] = [
       "models": [],
       "compact": null,
       "rulesStale": false,
-      "queued": 0
+      "queued": 0,
+      "outbox": []
      },
      "todos": [],
      "schedules": [
@@ -749,7 +754,8 @@ export const messages: WsMessage[] = [
       "models": [],
       "compact": null,
       "rulesStale": false,
-      "queued": 0
+      "queued": 0,
+      "outbox": []
      },
      "todos": [],
      "schedules": []
@@ -843,7 +849,23 @@ export const messages: WsMessage[] = [
        "error": ""
       },
       "rulesStale": true,
-      "queued": 0
+      "queued": 0,
+      "outbox": [
+       {
+        "id": "0f1e2d3c-4b5a-4968-8776-655443322110",
+        "text": "and the tests too",
+        "images": 0,
+        "at": 1795478400000,
+        "state": "queued"
+       },
+       {
+        "id": "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d",
+        "text": "look at this",
+        "images": 1,
+        "at": 1795478400000,
+        "state": "undelivered"
+       }
+      ]
      },
      "todos": [
       {
@@ -957,6 +979,7 @@ export const messages: WsMessage[] = [
    {
     "kind": "user",
     "text": "fix the bug",
+    "id": "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
     "sidechain": false,
     "ts": 1795478400000
    },
@@ -1073,6 +1096,7 @@ export const items: TimelineItem[] = [
  {
   "kind": "user",
   "text": "fix the bug",
+  "id": "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b",
   "sidechain": false,
   "ts": 1795478400000
  },

@@ -146,6 +146,20 @@ func TestTranscriptNormalize(t *testing.T) {
 			}
 		})
 
+		// a headless Desk's message is written with a uuid, which its line keeps (2.1.332): the chat drops its outbox entry by it
+		t.Run("gives a user item its line's uuid, a queued command its source_uuid", func(t *testing.T) {
+			turn := `{"type":"user","uuid":"aaaaaaaa-1111-4111-8111-111111111111","message":{"role":"user","content":"first"}}`
+			mid := `{"type":"attachment","uuid":"ffffffff-0000-4000-8000-000000000000","attachment":{"type":"queued_command","prompt":[{"type":"text","text":"second"}],"source_uuid":"bbbbbbbb-2222-4222-8222-222222222222"}}`
+			tool := `{"type":"user","uuid":"cccccccc-3333-4333-8333-333333333333","message":{"role":"user","content":[{"type":"tool_result","tool_use_id":"t1","content":"ok"}]}}`
+			got := itemsJSON(t, append(append(normalizeLine(turn), normalizeLine(mid)...), normalizeLine(tool)...))
+			want := `[{"kind":"user","text":"first","id":"aaaaaaaa-1111-4111-8111-111111111111","sidechain":false,"ts":null},` +
+				`{"kind":"user","text":"second","id":"bbbbbbbb-2222-4222-8222-222222222222","sidechain":false,"ts":null},` +
+				`{"kind":"tool_result","forId":"t1","text":"ok","truncated":false,"isError":false,"sidechain":false,"ts":null}]`
+			if got != want {
+				t.Fatalf("got %s\nwant %s", got, want)
+			}
+		})
+
 		// as Claude Code 2.1.322 writes it (a headless Desk's ■, a pane's Esc); the web shows it as a dim "interrupted" (INTERRUPTED)
 		t.Run("keeps the user turn Claude Code writes where a turn was interrupted, its text as it is", func(t *testing.T) {
 			l := `{"type":"user","message":{"role":"user","content":[{"type":"text","text":"[Request interrupted by user]"}]}}`

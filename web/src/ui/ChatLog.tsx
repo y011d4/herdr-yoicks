@@ -12,7 +12,7 @@
  * each message shows when it was sent (its transcript line's time: chatTime). A message an interrupt cut short says so
  * beside its time, as small and dim as it (transcript.ts's cuts): the user's "interrupted", the last words of the reply to it "cut off".
  */
-import { ActionIcon, Anchor, Box, Code, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
+import { ActionIcon, Anchor, Box, Button, Code, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
 import { cloneElement, createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
@@ -22,6 +22,7 @@ import { showToast } from '../notify.ts';
 import { theme } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
 import { cuts, inlineMarkdown, isInterrupt, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
+import type { HeadlessOutgoing } from '../types.ts';
 import { previewImage } from './Modals.tsx';
 
 export interface ChatLog {
@@ -29,21 +30,26 @@ export interface ChatLog {
   reset(items: TimelineItem[]): void;
   /** adds `items` at the end */
   append(items: TimelineItem[]): void;
+  /** draws a Desk's outbox (its State's headless.outbox) after the items: each entry until an item has its id */
+  outbox(entries: HeadlessOutgoing[]): void;
   destroy(): void;
 }
 
 /** `desk`: an orchestrator's Desk, where its replies are bubbles too (the left ones); `reply`: its messages'
- *  Reply, which gets the message's quote line (transcript.ts's quoteLine). */
-export function createChatLog(el: HTMLElement, { desk = false, reply }: { desk?: boolean; reply?: (quote: string) => void } = {}): ChatLog {
+ *  Reply, which gets the message's quote line (transcript.ts's quoteLine); `undelivered`: an undelivered outbox entry's
+ *  Resend (resend) and Dismiss. */
+export function createChatLog(el: HTMLElement, { desk = false, reply, undelivered }:
+  { desk?: boolean; reply?: (quote: string) => void; undelivered?: (id: string, resend: boolean) => void } = {}): ChatLog {
   const root = createRoot(el);
   let items: TimelineItem[] = [];
+  let outbox: HeadlessOutgoing[] = [];
   let drawn = 0; // each reset: a fresh tree
   let midnight: ReturnType<typeof setTimeout> | undefined;
   // the app's provider already wrote Mantine's variables and global classes: this one only gives the theme
   const draw = (): void => {
     flushSync(() => root.render(
       <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}>
-        <ReplyTo value={reply ?? null}><Items key={drawn} items={items} desk={desk} /></ReplyTo>
+        <ReplyTo value={reply ?? null}><Items key={drawn} items={items} outbox={outbox} desk={desk} undelivered={undelivered} /></ReplyTo>
       </MantineProvider>,
     ));
     // a Desk's times name the day once it isn't today: drawn again at midnight (a phone asleep then: as it wakes)
@@ -54,16 +60,54 @@ export function createChatLog(el: HTMLElement, { desk = false, reply }: { desk?:
   return {
     reset(next) { items = next; drawn++; draw(); },
     append(more) { items = [...items, ...more]; draw(); },
+    outbox(entries) { outbox = entries; draw(); },
     // not during a React render (the pane's unmount calls this): after it
     destroy() { clearTimeout(midnight); queueMicrotask(() => root.unmount()); },
   };
 }
 
-function Items({ items, desk }: { items: TimelineItem[]; desk: boolean }) {
-  if (!items.length) return <Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>;
+function Items({ items, outbox, desk, undelivered }:
+  { items: TimelineItem[]; outbox: HeadlessOutgoing[]; desk: boolean; undelivered?: (id: string, resend: boolean) => void }) {
+  // an outbox entry the transcript has (an item with its id) is that item: never drawn twice
+  const had = new Set(items.flatMap((it) => (it.kind === 'user' && it.id ? [it.id] : [])));
+  const sent = outbox.filter((o) => !had.has(o.id));
+  if (!items.length && !sent.length) return <Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>;
   const today = new Date().setHours(0, 0, 0, 0); // a new day draws the times again (a memo'd item keeps its own)
   const cut = cuts(items); // an interrupt appended later marks items before it: those are drawn again
-  return <>{items.map((it, i) => <ChatItem key={i} item={it} desk={desk} today={today} cut={cut.get(i)} />)}</>; // appended only: a position is an item
+  return (
+    <>
+      {items.map((it, i) => <ChatItem key={i} item={it} desk={desk} today={today} cut={cut.get(i)} />)/* appended only: a position is an item */}
+      {sent.map((o) => <Outgoing key={o.id} entry={o} today={today} act={undelivered} />)}
+    </>
+  );
+}
+
+const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** A message of a Desk's outbox: sent, and not in its transcript yet. The user's bubble as the transcript's item will draw
+ *  it, after the items (it is the latest), its time followed by what became of it, as quietly as an interrupt's mark:
+ *  "queued" while Claude Code holds it behind the turn running, "not sent" where its child ended before taking it in, with
+ *  Resend, Copy and Dismiss under it. Its images by their count (their data stays in the bridge). */
+function Outgoing({ entry, today, act }: { entry: HeadlessOutgoing; today: number; act?: (id: string, resend: boolean) => void }) {
+  const lost = entry.state === 'undelivered';
+  const images = entry.images ? plural(entry.images, 'image') : '';
+  const note = [entry.state === 'queued' ? 'queued' : lost ? 'not sent' : '', entry.text.trim() ? images : ''].filter(Boolean).join(' · ');
+  const item: TimelineItem = { kind: 'user', text: entry.text.trim() || images, id: entry.id, sidechain: false, ts: entry.at };
+  const copy = (): void => {
+    copyText(entry.text).then(() => showToast('Copied', ''), () => showToast('Not copied', 'This browser did not allow it.'));
+  };
+  return (
+    <div className="chat-outbox contents" data-outbox={entry.state} data-id={entry.id}>
+      <ChatItem item={item} desk today={today} note={note || undefined} />
+      {lost && act && (
+        <Group className="chat-outbox-actions self-end" gap={4} justify="flex-end" mt={-4}>
+          <Button variant="subtle" size="compact-sm" fz={12} data-action="resend" onClick={() => act(entry.id, true)}>Resend</Button>
+          <Button variant="subtle" size="compact-sm" fz={12} color="gray" data-action="copy" onClick={copy}>Copy</Button>
+          <Button variant="subtle" size="compact-sm" fz={12} color="gray" data-action="dismiss" onClick={() => act(entry.id, false)}>Dismiss</Button>
+        </Group>
+      )}
+    </div>
+  );
 }
 
 /** When a message was sent, in local time (the day too when not `today`'s): "18:00", "yesterday 09:05", "11/30 09:00". */
@@ -169,15 +213,15 @@ const ToolName = ({ children }: { children: string }) => <Text span className="c
 /** One item: a user turn (its notices, its bubble, its images; Claude Code's own where a turn was interrupted: a dim
  *  "interrupted", unless the message over it says so; `cut`: what an interrupt did to this item), the assistant's words (on a Desk, a
  *  bubble too), a thinking block, a tool call (a question, a to-do list) or its result. */
-export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut }: { item: TimelineItem; desk?: boolean; today: number; cut?: Cut }) {
+export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut, note }: { item: TimelineItem; desk?: boolean; today: number; cut?: Cut; note?: string }) {
   const sub = item.sidechain ? SIDECHAIN : ''; // after a space: Tailwind never finds a class written right before ${…}
   const tag = item.sidechain ? <SubTag /> : null;
   const time = desk && item.ts !== null ? chatTime(item.ts, today) : undefined;
   switch (item.kind) {
     case 'user': {
-      // interrupted: its mark after its time, under its last part (its images, else its words)
+      // interrupted (or an outbox entry's note: Outgoing): its mark after its time, under its last part (its images, else its words)
       const sent = cut === 'sent';
-      const mark = sent ? cutMark('interrupted', time) : undefined;
+      const mark = sent ? cutMark('interrupted', time) : note ? cutMark(note, time) : undefined;
       // the images sent with it: under its words, or alone (the bridge sends only data: URLs)
       const images = item.images?.length ? (
         <Group className={`chat-item chat-user chat-images max-w-[88%] self-end ${sub} ${time || sent ? `${TIME} after:basis-full after:text-right` : ''}`}

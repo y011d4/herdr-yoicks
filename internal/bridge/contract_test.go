@@ -68,7 +68,7 @@ func contractState() ClientState {
 	account := "/home/u/.claude/projects"
 	accounts := map[string]*string{"p1": &account, "p3": &account, "p4": &account}
 	view := func(status string, seq int64) *HeadlessView {
-		return &HeadlessView{Status: status, CompletionSeq: seq, Deferred: []HeadlessPending{}, Warnings: []HeadlessWarning{}, Models: []HeadlessModel{}}
+		return &HeadlessView{Status: status, CompletionSeq: seq, Deferred: []HeadlessPending{}, Warnings: []HeadlessWarning{}, Models: []HeadlessModel{}, Outbox: []HeadlessOutgoing{}}
 	}
 	views := []OrchestratorView{
 		{Name: "personal", Label: "Personal", PaneID: new("hl:personal"), Agents: agentsOfAccount(s, accounts, account), Headless: view("idle", 2), Todos: []TodoItem{},
@@ -93,7 +93,9 @@ func withHeadless(state ClientState) ClientState {
 			{Kind: "unknown_event", Message: "Claude Code sent an event yoicks doesn't know (mystery)", Since: now, Actions: []string{}}},
 		Model: "sonnet", ActiveModel: "claude-sonnet-5-5", Models: []HeadlessModel{{"opus", "Opus 5.5", "For complex work and everyday tasks", "claude-opus-5-5"},
 			{"sonnet", "Sonnet 5.5", "Most efficient for simpler tasks", "claude-sonnet-5-5"}},
-		Compact: &HeadlessCompact{State: "done", From: new(64.0), To: new(12.5)}, RulesStale: true}
+		Compact: &HeadlessCompact{State: "done", From: new(64.0), To: new(12.5)}, RulesStale: true,
+		Outbox: []HeadlessOutgoing{{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", Text: "and the tests too", At: now, State: "queued"},
+			{ID: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", Text: "look at this", Images: 1, At: now, State: "undelivered"}}}
 	due := int64(now + 86_400_000)
 	v.Todos = []TodoItem{{ID: "a1b2c3", Text: "merge PR #108", Agent: new("w-review"), URL: new("https://github.com/o/r/pull/108"), CreatedAt: now},
 		{ID: "d4e5f6", Text: "delete ~/backup.tgz", Due: &due, CreatedAt: now}}
@@ -140,7 +142,7 @@ func contractItems() []TimelineItem {
 	ts := int64(1795478400000)
 	forID := "toolu_01"
 	return []TimelineItem{
-		{Kind: "user", Text: "fix the bug", TS: &ts},
+		{Kind: "user", Text: "fix the bug", ID: "9e8d7c6b-5a4f-4e3d-8c2b-1a0f9e8d7c6b", TS: &ts},
 		{Kind: "user", Text: "what is it?", Images: []string{"data:image/png;base64,iVBORw0KGgo="}},
 		{Kind: "assistant", Text: "Done: **fixed** <it> & more.", Sidechain: true},
 		{Kind: "thinking", Text: "let me look", Truncated: true, TS: &ts},

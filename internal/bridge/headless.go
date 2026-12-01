@@ -316,6 +316,9 @@ type headlessRunner struct {
 	// last look (a start, a save from the Rules sheet, the minute's check); they differ once the file
 	// changed under a running child, until its next start (Reload)
 	rulesRead, rulesNow string
+	// the user's messages from their write until Claude Code is done with them, and those it never took in, in
+	// the order sent: the chat shows them before the transcript does (HeadlessView.Outbox)
+	outbox []*hlOutgoing
 }
 
 type hlChild struct {
@@ -330,6 +333,9 @@ type hlChild struct {
 	epoch    int           // the runner's epoch it began in: what it asks carries this, not a later Stop/Clear's
 	// the user's last message, until a turn (or a local command) ends after it (r.mu): what an interrupt gives back (Interrupt)
 	sent *SentMessage
+	// it has said what it does with a message written with a uuid (command_lifecycle; r.mu): a Claude Code that
+	// doesn't (before 2.1.332) leaves the outbox to its turns' ends
+	lifecycle bool
 }
 
 // headlessState is the persisted part (<state>/headless/<name>.json).
@@ -348,6 +354,24 @@ type headlessState struct {
 	// the usage Claude Code last reported, so the Desk shows it again from a bridge's start: a
 	// rate_limit_event comes only once a limit's figure changes, or at a child's first answer
 	Usage *HeadlessUsage `json:"usage,omitempty"`
+	// the user's messages its children never took in, until resent or dismissed: not lost to a restart
+	Undelivered []hlUndelivered `json:"undelivered,omitempty"`
+}
+
+// hlOutgoing is a message in the outbox (r.mu): as the view has it, what it was (a resend's), the child it was
+// written to (nil: an earlier bridge's), and whether Claude Code said it holds it (command_lifecycle queued).
+type hlOutgoing struct {
+	HeadlessOutgoing
+	msg   SentMessage
+	child *hlChild
+	acked bool
+}
+
+// hlUndelivered is an undelivered message as saved.
+type hlUndelivered struct {
+	ID string `json:"id"`
+	At int64  `json:"at"`
+	SentMessage
 }
 
 // newHeadlessRunner is def's runner; the server fills in its herdr calls, profiles and
@@ -368,6 +392,9 @@ func newHeadlessRunner(def OrchestratorDef, stateDir, rules string) *headlessRun
 		r.sessionID, r.wanted, r.interrupted, r.saved, r.wakes = saved.SessionID, saved.Wanted, saved.Interrupted, saved.Watches, saved.Wakes
 		r.deferred = saved.Deferred
 		r.model.CompletionSeq, r.model.Usage = saved.CompletionSeq, saved.Usage
+		for _, u := range saved.Undelivered {
+			r.outbox = append(r.outbox, &hlOutgoing{HeadlessOutgoing{u.ID, u.Text, len(u.Images), u.At, "undelivered"}, u.SentMessage, nil, true})
+		}
 		if modelRe.MatchString(saved.Model) {
 			r.modelChoice = saved.Model
 		}
@@ -446,6 +473,10 @@ func (r *headlessRunner) view() (HeadlessView, bool) {
 			}
 		}
 	}
+	v.Outbox = []HeadlessOutgoing{}
+	for _, o := range r.outbox {
+		v.Outbox = append(v.Outbox, o.HeadlessOutgoing)
+	}
 	return v, r.child != nil
 }
 
@@ -512,7 +543,13 @@ func (r *headlessRunner) persist() {
 		}
 	}
 	slices.SortFunc(watches, func(a, b hlWatch) int { return strings.Compare(a.Pane, b.Pane) })
-	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage})
+	var lost []hlUndelivered
+	for _, o := range r.outbox {
+		if o.State == "undelivered" {
+			lost = append(lost, hlUndelivered{o.ID, o.At, o.msg})
+		}
+	}
+	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, lost})
 	writeDeskFile(r.def.stateFile("session.json"), b)
 }
 
@@ -936,6 +973,14 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	}
 	if to != from && (to == "done" || to == "idle") {
 		c.sent = nil // a turn ended, or a local command typed as a message (/compact): no longer an interrupt's to give back
+		// one that says nothing of its messages has taken them in by now, or takes them next
+		if !c.lifecycle {
+			r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool { return o.child == c })
+		}
+	}
+	if cmd := step.Command; cmd != nil {
+		c.lifecycle = true
+		r.lifecycle(cmd)
 	}
 	for _, w := range step.Warnings {
 		alerts = append(alerts, r.warn(w.Kind, w.Message))
@@ -1048,6 +1093,7 @@ func (r *headlessRunner) exited(c *hlChild, werr error) {
 	}
 	clear(r.switches)
 	r.denyPending("the orchestrator ended")
+	r.outboxEnded(c)
 	busy := r.model.Status == "working" || r.model.Status == "blocked"
 	how := "exit 0"
 	if werr != nil {
@@ -1270,24 +1316,107 @@ func (r *headlessRunner) write(content any, sent *SentMessage) error {
 func (r *headlessRunner) writeTo(c *hlChild, content any, sent *SentMessage) error {
 	r.gate.RLock()
 	defer r.gate.RUnlock()
+	line := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}}
+	var out *hlOutgoing
 	r.mu.Lock()
 	if r.child == c && r.model.Status != "working" && r.model.Status != "blocked" {
 		r.model.Status, r.lastEvent = "working", r.clock.Now()
 	}
 	if sent != nil {
 		c.sent = sent
+		// in the outbox before it is written: Claude Code says it queued it, and may start it, at once
+		out = &hlOutgoing{HeadlessOutgoing{newUUID(), sent.Text, len(sent.Images), nowMs(), "queued"}, *sent, c, false}
+		r.outbox = append(r.outbox, out)
+		line["uuid"] = out.ID
 	}
 	r.mu.Unlock()
-	if err := c.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}}); err != nil {
+	if err := c.write(line); err != nil {
 		r.mu.Lock()
 		if sent != nil && c.sent == sent {
 			c.sent = nil // never written: the composer still has it
 		}
+		r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool { return o == out }) // and the chat shows none
 		r.mu.Unlock()
 		return &LifecycleError{Status: 502, Code: "write_failed", Message: "could not write to claude: " + err.Error()}
 	}
 	r.onChange()
 	return nil
+}
+
+// lifecycle follows what Claude Code says of a message of the outbox (checked live on 2.1.332): queued as it reads it,
+// started as it takes it in (its turn's, or mid-turn at a tool boundary: the transcript has its line from then), then
+// completed; cancelled once started where an interrupt overtook it before its turn began (no line: the interrupt gives
+// it back), unstarted where it never will be. r.mu held.
+func (r *headlessRunner) lifecycle(cmd *hlCommand) {
+	i := slices.IndexFunc(r.outbox, func(o *hlOutgoing) bool { return o.ID == cmd.ID })
+	if i < 0 {
+		return
+	}
+	o := r.outbox[i]
+	switch {
+	case cmd.State == "queued":
+		o.acked = true
+	case cmd.State == "started":
+		o.acked, o.State = true, "taken"
+	case cmd.State == "completed" || o.State == "taken":
+		r.outbox = slices.Delete(r.outbox, i, i+1)
+	default:
+		o.State = "undelivered"
+		r.persist()
+		r.log("message %s %s before it began", o.ID, cmd.State)
+	}
+}
+
+// outboxEnded settles child c's messages as it ends: those it holds unstarted are undelivered (its queue ends with it;
+// a resumed session never takes them), the rest done. One that never said what it does with them (no lifecycle) took
+// them in or not: not told. r.mu held.
+func (r *headlessRunner) outboxEnded(c *hlChild) {
+	lost := 0
+	r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool {
+		switch {
+		case o.child != c || o.State == "undelivered":
+			return false
+		case o.State == "queued" && c.lifecycle:
+			o.State = "undelivered"
+			lost++
+			return false
+		}
+		return true
+	})
+	if lost > 0 {
+		r.persist()
+		r.log("%d message(s) not taken in before it ended", lost)
+	}
+}
+
+// Undelivered resends (resend) or dismisses the user's message id that a child never took in. Resent, it goes as a send
+// (its refusals: a 409 while a question is open), a new message of the outbox, and leaves the list once written.
+func (r *headlessRunner) Undelivered(id string, resend bool) error {
+	r.mu.Lock()
+	i := slices.IndexFunc(r.outbox, func(o *hlOutgoing) bool { return o.ID == id && o.State == "undelivered" })
+	if i < 0 {
+		r.mu.Unlock()
+		return &LifecycleError{Status: 404, Code: "not_found", Message: "no undelivered message " + id}
+	}
+	o := r.outbox[i]
+	r.outbox = slices.Delete(r.outbox, i, i+1) // out first: a second tap finds none
+	r.mu.Unlock()
+	var err error
+	if resend {
+		var images []any
+		for _, im := range o.msg.Images { // sentImages' blocks again
+			images = append(images, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": im.MediaType, "data": im.Data}})
+		}
+		err = r.Send(o.msg.Text, images, nil, "")
+	}
+	r.mu.Lock()
+	if err != nil {
+		r.outbox = slices.Insert(r.outbox, min(i, len(r.outbox)), o) // not sent: as it was
+	}
+	r.persist()
+	r.mu.Unlock()
+	r.onChange()
+	return err
 }
 
 // Interrupt stops the turn (the Agent SDK's interrupt). Unanswered within r.interruptWait,

@@ -15,12 +15,12 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
-  compact: { state: running|done|failed, from, to, error } | null, rulesStale, queued }` です。
+  compact: { state: running|done|failed, from, to, error } | null, rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }` です。
   `compact` は最後の compact (Desk からのもの、入力した `/compact`、上限の近くで Claude Code が自分で行うもの) で、
   次のターンが終わるまで残ります。`from` と `to` は前後のコンテキストのウィンドウに対する割合 (%) で、わからない間は `null` です。
   `error` は失敗した理由で、失敗していなければ `""` です。`models` は Claude Code の `/model` の一覧から `default` を除いたものです (`default` のモデルは、ほかのどの項目にも
   無ければ、その id のまま残ります)。このブリッジの子プロセスが返すまでは `[]` です。`model` はここで選んだモデルで、選んでいなければ `""` です。`activeModel` は実際に使われているモデル (Claude Code の id) で、
-  わかるまでは `""` です。何も選んでいなければ、再開したセッションは最後に動いたときのモデルのままです。`rulesStale` は、子プロセスが読んだ後に `local.md` が変わっている間 `true` です (`reload` か次の起動まで)。`queued` は、動いている子プロセスにまだ渡していない、Desk を起こす知らせの数です (ワーカーの状態の変化、スケジュール、ユーザーがチェックを付けたやること)。子プロセスが動いていなければ `0` です。知らせは最初のものが来てから 3 秒後にまとめて渡すため、`scripts/redeploy.sh` はこれが 0 の間だけブリッジを止めます。`todos` はその Desk にあるユーザーの
+  わかるまでは `""` です。何も選んでいなければ、再開したセッションは最後に動いたときのモデルのままです。`rulesStale` は、子プロセスが読んだ後に `local.md` が変わっている間 `true` です (`reload` か次の起動まで)。`queued` は、動いている子プロセスにまだ渡していない、Desk を起こす知らせの数です (ワーカーの状態の変化、スケジュール、ユーザーがチェックを付けたやること)。子プロセスが動いていなければ `0` です。知らせは最初のものが来てから 3 秒後にまとめて渡すため、`scripts/redeploy.sh` はこれが 0 の間だけブリッジを止めます。`outbox` は、トランスクリプトにまだ出ていないかもしれないユーザーのメッセージで、送った順に並びます。書き込んだときから Claude Code が扱い終えるまで載ります (`id` は書き込んだときの uuid、`images` は付いている画像の数、`at` は ms)。`state` は、Claude Code が動いているターンの後ろで待たせている間は `queued`、取り込んだら `taken` (トランスクリプトの `user` の項目がその `id` を持ちます)、取り込む前に子プロセスが終わったか Claude Code が取り消したときは `undelivered` です。`undelivered` は `undelivered` で再送するか消すまで残ります。`todos` はその Desk にあるユーザーの
   やることリストです (`[{ id, text, agent, url, due, createdAt }]`、古い順、`null` にはなりません。その
   orchestrator が、ユーザーがやることとして書き留めたものです。`agent` はワーカーの herdr での名前、`url` は http(s) のリンク、`due` は ms で、どれも
   指定が無ければ `null` です)。`schedules` はその Desk の[スケジュール](../guide/schedules)の状態です (`[{ id, nextAt, last }]`、`config.json` の順、`null` にはなりません。
@@ -64,7 +64,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `recent`)
 - `GET /api/panes/:paneId/transcript` — Claude Code のチャット表示用です。ペインの JSONL の
   セッション transcript を、正規化した `items` (`user`/`assistant`/`thinking`/
-  `tool_use`/`tool_result`。画像のある `user` の項目は `images` を data: URL として持ちます) と、`sessionId`、バイト単位の `cursor` で返します。
+  `tool_use`/`tool_result`。画像のある `user` の項目は `images` を data: URL として持ちます。行の uuid がある `user` の項目は、それを `id` として持ちます (orchestrator の `headless.outbox` の項目と同じもの)) と、`sessionId`、バイト単位の `cursor` で返します。
   ペインが claude のセッションでないか、その transcript がこのホストに無ければ
   `{"available": false}` を返します。`?session=<id>&after=<cursor>` を付けると、そのセッションの
   cursor より後の項目だけを取得します (差分のポーリング用)。
@@ -161,6 +161,9 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   です。最後の出力から 0.5 秒以内に頼まれたときは、先にその残りを待ちます (ターンの後ろで待っていたメッセージは、そのターンが終わった瞬間に始まるためです)。
   待っている間に出力があったときも 409 `busy` で、少し待ってもう一度頼みます。
   止まっているときは 409 `not_running` を返します。
+- `POST /api/orchestrators/:name/undelivered` `{"id": "…", "resend": true}` または `{"id": "…", "dismiss": true}` —
+  `headless.outbox` の `undelivered` のメッセージを再送するか (send と同じく画像も送ります。send と同じ条件で断り、そのときは残ります。
+  書き込めたら outbox の新しいメッセージになります)、消します。`undelivered` でない id は 404 です。
 
 ## Desk の規則、やることリスト、スケジュール {#desk-lists}
 

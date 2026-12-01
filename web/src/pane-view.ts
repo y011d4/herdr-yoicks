@@ -14,7 +14,7 @@
  * session's transcript has a line, and its question comes from the State (ui/Pane.tsx), not the screen.
  */
 import { ansiToHtml } from './ansi.ts';
-import { apiGet } from './api.ts';
+import { apiGet, headlessName, orchestratorPost } from './api.ts';
 import { closeAgent } from './nav.ts';
 import { showToast } from './notify.ts';
 import { answerOutcome, parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
@@ -178,7 +178,26 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   let epoch = 0; // bumped by each suspend: a response to a request from before it never applies
   let wanted: { mode: 'terminal' | 'chat'; persist: boolean } | null = null; // a setMode while suspended, for the resume
   const desk = view.deskMode; // a Desk's view (the global changes under a drawer)
-  const chat = createChatLog(chatEl, { desk, reply: desk ? opts.reply : undefined }); // draws the items (React) into chatEl; this keeps the scroll
+  // an undelivered message's Resend and Dismiss (a Desk's outbox): the State shows what came of it
+  const undelivered = (id: string, resend: boolean): void => {
+    orchestratorPost(headlessName(paneId)!, 'undelivered', resend ? { id, resend } : { id, dismiss: true })
+      .catch((err: Error) => showToast(resend ? 'Not resent' : 'Not dismissed', err.message));
+  };
+  const chat = createChatLog(chatEl, { desk, reply: desk ? opts.reply : undefined, undelivered: headless ? undelivered : undefined }); // draws the items (React) into chatEl; this keeps the scroll
+  // A Desk's messages its transcript doesn't show yet (its State's headless.outbox), drawn after the chat's items: one
+  // just sent brings the chat to its end, as the user is looking for it there.
+  let outbox: string[] = [];
+  function showOutbox(): void {
+    const list = headless ? orchestratorOfPane(store.appState, paneId)?.headless.outbox ?? [] : [];
+    const ids = list.map((o) => `${o.id} ${o.state}`);
+    if (ids.join() === outbox.join()) return;
+    const added = list.some((o) => !outbox.some((was) => was.startsWith(`${o.id} `)));
+    outbox = ids;
+    chat.outbox(list);
+    if (added || pinned) toEnd();
+    reportJump();
+  }
+  showOutbox();
   let historyLoaded = false; // the terminal's scrollback is in (read with a look at the terminal until it is)
   let chatAvailable = false;
   let chatSessionId: string | null = null;
@@ -606,6 +625,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     resume() {
       if (destroyed || !suspended) return;
       suspended = false;
+      showOutbox(); // what came of it under the drawer
       term.setHeld(false);
       view.paneViewMode = mode;
       opts.showToggle(chatAvailable && !headless);
@@ -621,6 +641,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     },
     onState() {
       if (destroyed || suspended) return;
+      showOutbox();
       updatePromptPanel(); // agent may have just become (un)blocked
       settlePendingAnswer(); // ...because a tapped answer landed
     },

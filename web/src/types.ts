@@ -296,6 +296,23 @@ export interface HeadlessView {
   /** the wake-ups its running child hasn't been given yet (written 3 s after the first): scripts/redeploy.sh stops
    *  the bridge only while there are none */
   queued: number;
+  /** the user's messages its transcript may not show yet, in the order sent: the chat draws each after the transcript's
+   *  items until one of them has its id */
+  outbox: HeadlessOutgoing[];
+}
+
+/** A message the user sent a headless orchestrator, from its write until Claude Code is done with it. */
+export interface HeadlessOutgoing {
+  /** its uuid as written: the transcript's user item for it carries it (TimelineItem's id) */
+  id: string;
+  text: string;
+  /** how many images it carries (their data stays in the bridge) */
+  images: number;
+  /** ms, when it was written */
+  at: number;
+  /** queued: Claude Code holds it behind the turn running; taken: taken in; undelivered: its child ended (a crash, Stop,
+   *  Clear, the bridge's restart) before taking it in: POST /api/orchestrators/:name/undelivered resends or dismisses it */
+  state: 'queued' | 'taken' | 'undelivered';
 }
 
 export interface HeadlessCompact {

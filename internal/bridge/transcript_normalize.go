@@ -369,6 +369,18 @@ func imageURL(block any) string {
 	return "data:" + mt + ";base64," + data
 }
 
+// withID gives a line's user items id: the line's uuid (a queued_command's source_uuid), which is the one a
+// headless orchestrator's message was written with (its outbox's), so the chat drops that entry once it has the item.
+func withID(items []TimelineItem, id any) []TimelineItem {
+	s, _ := id.(string)
+	for i := range items {
+		if items[i].Kind == "user" {
+			items[i].ID = s
+		}
+	}
+	return items
+}
+
 // userItems is a user turn's content (a string, or text / image / tool_result blocks) as
 // TimelineItems. Its images go with its last words, or alone.
 func userItems(content any, sidechain bool, ts *int64) []TimelineItem {
@@ -449,13 +461,13 @@ func normalizeLine(rawLine string) []TimelineItem {
 		if origin := jsGet(a, "origin"); jsGet(a, "type") != "queued_command" || origin != nil && jsGet(origin, "kind") != "human" {
 			return nil
 		}
-		return userItems(jsGet(a, "prompt"), sidechain, ts)
+		return withID(userItems(jsGet(a, "prompt"), sidechain, ts), jsGet(a, "source_uuid"))
 	}
 
 	message := jsGet(o, "message")
 	switch typ {
 	case "user":
-		return userItems(jsGet(message, "content"), sidechain, ts)
+		return withID(userItems(jsGet(message, "content"), sidechain, ts), jsGet(o, "uuid"))
 	case "assistant":
 		content, _ := jsGet(message, "content").([]any)
 		// the filler a --resume after a kill adds (Claude Code's other synthetic lines, API

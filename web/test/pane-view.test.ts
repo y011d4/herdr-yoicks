@@ -536,3 +536,28 @@ describe("pane view: a Desk's suggestions", () => {
     assert.deepEqual(told.at(-1), []);
   });
 });
+
+describe("pane view: a Desk's outbox", () => {
+  afterEach(() => { store.view.deskMode = false; });
+
+  it("draws its State's messages not in its transcript yet after its chat, as the State changes", async () => {
+    store.view.deskMode = true;
+    const sending = (outbox: { id: string; text: string; state: 'queued' | 'taken' | 'undelivered' }[]): void => {
+      const s = structuredClone(state);
+      s.orchestrators.find((o) => o.name === 'personal')!.headless.outbox = outbox.map((o) => ({ ...o, images: 0, at: 0 }));
+      setAppState(s);
+    };
+    const shown = (): string[] => [...chatLog().querySelectorAll<HTMLElement>('[data-outbox]')].map((e) => `${e.textContent} ${e.dataset.outbox}`);
+    sending([{ id: 'b', text: 'second', state: 'queued' }]);
+    view = createPaneView(container, 'hl:personal', { showToggle() {}, modeChanged() {}, activity() {}, prompt() {}, jump() {} });
+    assert.deepEqual(shown(), ['second queued'], 'at once, before its transcript is read');
+    await answer('/transcript', { ...transcript[0], items: [{ kind: 'assistant', text: 'Ready.', sidechain: false, ts: null }] });
+    assert.deepEqual(shown(), ['second queued'], 'after the chat read in');
+    sending([{ id: 'b', text: 'second', state: 'queued' }, { id: 'c', text: 'third', state: 'queued' }]);
+    view.onState();
+    assert.deepEqual(shown(), ['second queued', 'third queued']);
+    sending([{ id: 'c', text: 'third', state: 'undelivered' }]);
+    view.onState();
+    assert.deepEqual(shown(), ['thirdResendCopyDismiss undelivered']);
+  });
+});
