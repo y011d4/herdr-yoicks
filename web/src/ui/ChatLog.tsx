@@ -30,8 +30,11 @@ export interface ChatLog {
   reset(items: TimelineItem[]): void;
   /** adds `items` at the end */
   append(items: TimelineItem[]): void;
-  /** draws a Desk's outbox (its State's headless.outbox) after the items: each entry until an item has its id */
+  /** draws a Desk's outbox (its State's headless.outbox) after the items: each entry until the log has had an item with
+   *  its id (drawn, or told by taken), across resets */
   outbox(entries: HeadlessOutgoing[]): void;
+  /** the transcript's items, the ones a Desk's chat hides too (a local command's line): their ids are had */
+  taken(items: TimelineItem[]): void;
   destroy(): void;
 }
 
@@ -43,13 +46,16 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, undelivere
   const root = createRoot(el);
   let items: TimelineItem[] = [];
   let outbox: HeadlessOutgoing[] = [];
+  // the ids of the user items it has had, across resets (a capped tail may no longer hold an outbox entry's item)
+  const had = new Set<string>();
+  const note = (list: TimelineItem[]): number => { const n = had.size; for (const it of list) if (it.kind === 'user' && it.id) had.add(it.id); return had.size - n; };
   let drawn = 0; // each reset: a fresh tree
   let midnight: ReturnType<typeof setTimeout> | undefined;
   // the app's provider already wrote Mantine's variables and global classes: this one only gives the theme
   const draw = (): void => {
     flushSync(() => root.render(
       <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}>
-        <ReplyTo value={reply ?? null}><Items key={drawn} items={items} outbox={outbox} desk={desk} undelivered={undelivered} /></ReplyTo>
+        <ReplyTo value={reply ?? null}><Items key={drawn} items={items} outbox={outbox} had={had} desk={desk} undelivered={undelivered} /></ReplyTo>
       </MantineProvider>,
     ));
     // a Desk's times name the day once it isn't today: drawn again at midnight (a phone asleep then: as it wakes)
@@ -58,18 +64,18 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, undelivere
     midnight = setTimeout(draw, new Date().setHours(24, 0, 0, 0) - Date.now());
   };
   return {
-    reset(next) { items = next; drawn++; draw(); },
-    append(more) { items = [...items, ...more]; draw(); },
+    reset(next) { items = next; note(next); drawn++; draw(); },
+    append(more) { items = [...items, ...more]; note(more); draw(); },
     outbox(entries) { outbox = entries; draw(); },
+    taken(list) { if (note(list) && outbox.length) draw(); },
     // not during a React render (the pane's unmount calls this): after it
     destroy() { clearTimeout(midnight); queueMicrotask(() => root.unmount()); },
   };
 }
 
-function Items({ items, outbox, desk, undelivered }:
-  { items: TimelineItem[]; outbox: HeadlessOutgoing[]; desk: boolean; undelivered?: (id: string, resend: boolean) => void }) {
+function Items({ items, outbox, had, desk, undelivered }:
+  { items: TimelineItem[]; outbox: HeadlessOutgoing[]; had: Set<string>; desk: boolean; undelivered?: (id: string, resend: boolean) => void }) {
   // an outbox entry the transcript has (an item with its id) is that item: never drawn twice
-  const had = new Set(items.flatMap((it) => (it.kind === 'user' && it.id ? [it.id] : [])));
   const sent = outbox.filter((o) => !had.has(o.id));
   if (!items.length && !sent.length) return <Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>;
   const today = new Date().setHours(0, 0, 0, 0); // a new day draws the times again (a memo'd item keeps its own)

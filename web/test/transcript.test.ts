@@ -290,6 +290,14 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
     assert.deepEqual(shown(), ['first', 'ok', 'second (outbox)', 'third · not sent · 1 image (outbox)'], 'taken: no mark until its item comes');
     log.append([user('second', 'b')]);
     assert.deepEqual(shown(), ['first', 'ok', 'second', 'third · not sent · 1 image (outbox)']);
+    // a reset whose capped tail no longer holds its item (a long turn since, then a reconnect): not drawn again
+    log.reset([{ kind: 'assistant', text: 'later', sidechain: false, ts: at }]);
+    assert.deepEqual(shown(), ['later', 'third · not sent · 1 image (outbox)']);
+    // one whose line a Desk's chat hides (a local command's): its items, told, have it
+    log.outbox([{ id: 'd', text: '/cost', images: 0, at, state: 'taken' }]);
+    assert.deepEqual(shown(), ['later', '/cost (outbox)']);
+    log.taken([user('<command-name>/cost</command-name>', 'd')]);
+    assert.deepEqual(shown(), ['later']);
     log.destroy();
     el.remove();
   });

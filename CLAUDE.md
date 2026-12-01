@@ -467,9 +467,12 @@ All in `internal/bridge/` (one package):
   ended since it was sent (`hlChild.sent`: set by `Send`, dropped when a turn or a local command ends; so nothing for a wake-up's turn the user wrote nothing into; one written mid-turn that
   Claude Code runs as the next turn isn't given back once the turn it was written in has ended); the user's messages (`writeTo` with a
   `SentMessage`: a send, a deferred answer) are written with a uuid and kept in its `outbox` (state `headless.outbox`) from the
-  write until Claude Code is done with them (`lifecycle`, from `command_lifecycle`), the chat drawing each after the
-  transcript's items until one has its id (`ChatLog.tsx`'s `Outgoing`: `queued`, or `not sent` with Resend, Copy, Dismiss);
-  one its child ends holding unstarted (`outboxEnded`: a crash, Stop, Clear, the bridge's stop) is `undelivered`, saved in
+  write until `outboxLinger` (10 s, for the chat's transcript watch) after Claude Code is done with them (`lifecycle`, from
+  `command_lifecycle`; a child's support is decided at its start from `--version`, `lifecycleSince`), the chat drawing each
+  after the transcript's items until the log has had one with its id, across resets, a hidden line's too (`ChatLog.tsx`'s
+  `Outgoing` and `taken`: `queued`, or `not sent` with Resend, Copy, Dismiss); one its child ends holding unstarted
+  (`outboxEnded`: a crash, Stop, Clear, the bridge's stop), or cancelled after it started with no line in the transcript
+  (`inTranscript`: an interrupt overtook it, Stop's too) unless Interrupt gave it back (`given`), is `undelivered`, saved in
   `session.json` until `POST …/undelivered {id, resend|dismiss}`; stop = interrupt, close stdin, 1.5 s, SIGTERM
   the group, 0.5 s, SIGKILL; clear = a fresh session; a crash restarts with `--resume` after 2/10/30 s
   (a session without a transcript, i.e. no message yet, can't be resumed: it begins again under its id; one in

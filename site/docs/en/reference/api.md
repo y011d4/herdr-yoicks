@@ -24,9 +24,10 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   schedule's, a to-do ticked off) its running child hasn't been given yet, `0` while none runs: each goes 3 s after the
   first, so `scripts/redeploy.sh` stops the bridge only while there are none; `outbox` the user's messages its
   transcript may not show yet, in the order sent: each from its write (`id` the uuid it was written with, `images` how
-  many it carries, `at` ms) until Claude Code is done with it, `queued` while Claude Code holds it behind the turn
-  running, `taken` once taken in (its transcript's `user` item then has its `id`), `undelivered` when its child ended,
-  or Claude Code cancelled it, before taking it in: kept until `undelivered` resends or dismisses it), `todos` the user's
+  many it carries, `at` ms) until 10 s after Claude Code is done with it, `queued` while Claude Code holds it behind
+  the turn running, `taken` once taken in (its transcript's `user` item then has its `id`), `undelivered` when its child
+  ended before taking it in, or an interrupt overtook it before its turn began without giving it back: kept until
+  `undelivered` resends or dismisses it), `todos` the user's
   to-do list on its Desk (`[{ id, text, agent, url, due, createdAt }]`, oldest first, never `null`: what its
   orchestrator wrote down for the user to do; `agent` a worker's herdr name, `url` an http(s) link, `due` ms, each
   `null` when not given), `schedules` its [schedules](../guide/schedules)' state, in `config.json`'s order (`[{ id, nextAt, last }]`, never

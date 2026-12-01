@@ -1730,10 +1730,63 @@ func TestHeadlessOutbox(t *testing.T) {
 			t.Fatalf("the transcript has the queued message already: %s", tr)
 		}
 		b.release(t)
-		b.waitFor(t, "both done", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 2 && outbox(v) == "" })
+		b.waitFor(t, "both done, still there", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 2 && outbox(v) == "hang:taken second:taken" })
+		// for the chat's transcript watch to have their lines, then gone
+		b.waitFor(t, "gone", func(v OrchestratorView) bool { b.clock.Advance(outboxLinger); return outbox(v) == "" })
 		if tr := transcript(b); !strings.Contains(tr, `"text":"second","id":"`+id+`"`) {
 			t.Fatalf("the transcript's item lacks the id %s: %s", id, tr)
 		}
+	})
+	// Claude Code (2.1.332): one an interrupt overtook before its turn began is started then cancelled, with no line
+	t.Run("a message an interrupt overtook is given back, or else undelivered", func(t *testing.T) {
+		b := startHeadless(t, t.TempDir(), nil, nil)
+		b.start(t)
+		b.waitStatus(t, "idle")
+		interrupt := func() string {
+			status, body := b.post(t, "interrupt", "")
+			if status != 200 {
+				t.Fatalf("interrupt: %d %s", status, body)
+			}
+			return body
+		}
+		b.send(t, "hold") // its turn begins only once released: the interrupt overtakes it
+		b.send(t, "after")
+		if body := interrupt(); !strings.Contains(body, `"restore":{"text":"after"}`) {
+			t.Fatalf("interrupt gave back %s", body)
+		}
+		b.release(t)
+		// "after" is in the composer again (and runs: the interrupt left the queue); "hold" is nowhere but here
+		v := b.waitFor(t, "hold undelivered", func(v OrchestratorView) bool {
+			return strings.HasPrefix(outbox(v), "hold:undelivered") && v.Headless.CompletionSeq == 1
+		})
+		if tr := transcript(b); strings.Contains(tr, v.Headless.Outbox[0].ID) {
+			t.Fatalf("the transcript has it: %s", tr)
+		}
+		b.waitFor(t, "after gone", func(v OrchestratorView) bool { b.clock.Advance(outboxLinger); return outbox(v) == "hold:undelivered" })
+
+		b.send(t, "hold") // the one given back: in the composer, never undelivered
+		if body := interrupt(); !strings.Contains(body, `"restore":{"text":"hold"}`) {
+			t.Fatalf("interrupt gave back %s", body)
+		}
+		b.release(t)
+		b.waitFor(t, "its turn ended", func(v OrchestratorView) bool {
+			b.clock.Advance(outboxLinger)
+			return v.Headless.Status == "idle" && outbox(v) == "hold:undelivered"
+		})
+	})
+	t.Run("a child that ends before saying anything of them still loses them: undelivered", func(t *testing.T) {
+		b := startHeadless(t, t.TempDir(), nil, nil)
+		b.start(t)
+		b.waitStatus(t, "idle")
+		b.send(t, "deaf") // read, then it reads no more, saying nothing of it
+		b.send(t, "unread")
+		b.waitStdin(t, "deaf")
+		h := b.srv.headless[b.name]
+		h.mu.Lock()
+		c := h.child
+		h.mu.Unlock()
+		c.cmd.Process.Kill()
+		b.waitFor(t, "undelivered", func(v OrchestratorView) bool { return outbox(v) == "deaf:undelivered unread:undelivered" })
 	})
 	t.Run("a crash loses what it held: undelivered, kept across a restart, resent or dismissed", func(t *testing.T) {
 		state := t.TempDir()
@@ -1764,6 +1817,7 @@ func TestHeadlessOutbox(t *testing.T) {
 			t.Fatalf("resend: %d %s", status, out)
 		}
 		b.waitFor(t, "resent and answered", func(v OrchestratorView) bool {
+			b.clock.Advance(outboxLinger)
 			return outbox(v) == "third:undelivered" && strings.Contains(transcript(b), "echo: second")
 		})
 		if status, _ := b.post(t, "undelivered", `{"id":"`+second+`","resend":true}`); status != 404 {

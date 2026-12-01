@@ -313,6 +313,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     // A reconnect re-watch resends the same session's tail; keep the user where
     // they were reading instead of snapping to the bottom.
     const prevTop = chatEl.scrollTop;
+    chat.taken(items); // the outbox's messages it has, a hidden line's too
     if (desk) {
       activity = latestActivity(items, null);
       opts.activity(activity);
@@ -334,6 +335,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
 
   function appendChatItems(items: TimelineItem[]): void {
     if (items.length === 0) return;
+    chat.taken(items);
     if (desk) {
       activity = latestActivity(items, activity);
       opts.activity(activity);
