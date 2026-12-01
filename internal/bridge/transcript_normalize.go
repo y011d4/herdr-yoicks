@@ -423,8 +423,12 @@ func userItems(content any, sidechain bool, ts *int64) []TimelineItem {
 	return out
 }
 
-// localOutputTag is a local command's output tags in its transcript line.
-var localOutputTag = regexp.MustCompile(`</?local-command-std(?:out|err)>`)
+// localOutputTag is a local command's output tags in its transcript line; compactFailed, the words of a failed /compact's
+// output that names no command (an interrupted one's "Compaction canceled.", Claude Code's "Error during compaction: …").
+var (
+	localOutputTag = regexp.MustCompile(`</?local-command-std(?:out|err)>`)
+	compactFailed  = regexp.MustCompile(`^(?:Compaction |Error during compaction)`)
+)
 
 // compactFailure is a failed /compact's output (why, as Claude Code says it), when the line is one: a compaction that
 // worked has its boundary and its output as a user line, one that failed only its output, as a system local_command
@@ -436,11 +440,14 @@ func compactFailure(o any) (string, bool) {
 	}
 	content, _ := jsGet(o, "content").(string)
 	why := strings.TrimSpace(stripAnsi(localOutputTag.ReplaceAllString(content, "")))
-	run := jsGet(o, "commandRun")
-	if run == nil && !strings.Contains(strings.ToLower(why), "compact") || run != nil && jsGet(run, "command") != "compact" {
+	switch run := jsGet(o, "commandRun"); {
+	case strings.HasPrefix(why, "Compacted"): // a success's words, should a version write them here
 		return "", false
+	case run != nil:
+		return why, jsGet(run, "command") == "compact"
+	default:
+		return why, compactFailed.MatchString(why)
 	}
-	return why, true
 }
 
 // normalizeLine maps one raw JSONL line to zero or more TimelineItems: none for

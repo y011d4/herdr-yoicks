@@ -295,6 +295,8 @@ func TestTranscriptNormalize(t *testing.T) {
 				`{"type":"system","subtype":"local_command","content":"<local-command-stdout>Kept model as Opus</local-command-stdout>","commandRun":{"command":"model","args":""},"uuid":"u3"}`,
 				`{"type":"system","subtype":"local_command","content":"<local-command-stdout>Resume cancelled</local-command-stdout>","uuid":"u4"}`,
 				`{"type":"system","subtype":"local_command","content":"<command-name>/model</command-name>","uuid":"u5"}`,
+				`{"type":"system","subtype":"local_command","content":"<local-command-stdout>Set idleCompaction to false</local-command-stdout>","uuid":"u7"}`,
+				`{"type":"system","subtype":"local_command","content":"<local-command-stdout>\u001b[2mCompacted (ctrl+o to see full summary)\u001b[22m</local-command-stdout>","commandRun":{"command":"compact","args":""},"uuid":"u8"}`,
 				`{"type":"system","subtype":"local_command","content":"<local-command-stdout></local-command-stdout>","commandRun":{"command":"compact","args":""},"uuid":"u6"}`,
 			}
 			var items []TimelineItem

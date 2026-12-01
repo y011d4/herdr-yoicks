@@ -15,7 +15,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
-  compact: { state: running|done|failed, from, to, error } | null, rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }` です。
+  compact: { state: running|done|failed, from, to, error } | null, compactions: [{ id, from, to }], rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }` です。
   `compact` は最後の compact (Desk からのもの、入力した `/compact`、上限の近くで Claude Code が自分で行うもの) で、
   次のターンが終わるまで残ります。`from` と `to` は前後のコンテキストのウィンドウに対する割合 (%) で、わからない間は `null` です。
   `error` は失敗した理由で、失敗していなければ `""` です。`compactions` は、そのセッションの compact がコンテキストをどう変えたかで、古い順に最新の 20 件です。セッションと一緒に保存され、Clear で空になります。`id` はその compact を示すトランスクリプトの行 (compact boundary) の uuid で、そこに出る `user` の項目 `[yoicks] compacted` が同じ `id` を持ちます。`from` と `to` は `compact` と同じで、Claude Code が残ったコンテキストを報告してから入ります。`models` は Claude Code の `/model` の一覧から `default` を除いたものです (`default` のモデルは、ほかのどの項目にも
