@@ -154,9 +154,10 @@ such as a PR to merge, a login or a decision you still owe it, each reminded onc
 its repository and number (`herdr-yoicks#250 ↗`), any other link its host. You can have one added too: **Add to to-do** in the menu of one
 of its messages (above).
 
-Each item has a **○** at its left: a tap on it ticks the item off, as **Mark done** does. On a PC, an item under the
-pointer (or focused from the keyboard) also shows **✓ Done** and **⋯** (its menu) at its right end. A tap anywhere else
-on an item opens its menu:
+With a mouse, an item under the pointer (or focused from the keyboard) shows **✓ Done**, which ticks it off as **Mark
+done** does, and **⋯** (its menu) at its right end. A touch screen has no hover: there each item has a **○** at its left
+instead, and a tap on it ticks the item off. Which one you get follows the pointer, not the screen's width. A tap or a
+click anywhere else on an item opens its menu:
 
 - **Mark done** ticks it off and tells the Desk, which takes up what follows (a stopped Desk isn't told).
 - **Dismiss** drops it undone: the Desk is told it isn't needed, so it takes no next step from it and doesn't add it
