@@ -73,17 +73,18 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
   // a PC's open thread as the window narrows (a tablet turned): it has no entry to go Back over, so it closes
   useLayoutEffect(() => { if (phone && store.thread && !sheet.get()) closeThread(); }, [phone]);
   const pane = shown ? <Thread desk={desk} open={open} t={t} covered={covered} phone={phone} /> : null;
-  // a closing sheet keeps what it showed, as it goes (inert: nothing in it takes a tap meanwhile)
+  // a closing sheet keeps what it showed, as it goes, inert
   const last = useRef<ReactNode>(null);
   if (!phone) return pane;
   if (pane) last.current = pane;
   return (
     <Drawer.Root opened={shown} onClose={closeThread} position="right" size="100%" closeOnEscape={false} lockScroll={false}
       transitionProps={{ duration: 200 }} scrollAreaComponent={Fill} classNames={{ inner: 'thread-sheet-inner', content: 'thread-sheet' }}>
-      <Drawer.Content aria-label={`Thread: ${threadName(open?.key ?? '')}`} inert={!shown}>
+      <Drawer.Content aria-label={`Thread: ${threadName(open?.key ?? '')}`}>
         {/* where the focus starts: not ← (its ring would show), nor the composer (the keyboard would come up) */}
         <div className="absolute size-0 outline-none" tabIndex={-1} data-autofocus />
-        {last.current}
+        {/* its surface still takes a tap, its controls none */}
+        <div className="contents" inert={!shown}>{last.current}</div>
       </Drawer.Content>
     </Drawer.Root>
   );

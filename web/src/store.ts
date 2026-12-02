@@ -171,9 +171,10 @@ export function sentThread(desk: string, text: string): { key: string; central: 
   return key ? { key, central: !!q!.also } : null;
 }
 
+let opens = 0; // every open its own seq, a close between too (a phone's sheet shown again as it slides out)
 /** Opens thread `key` of Desk `desk` beside its chat, at its item `at` (null: its end). */
 export function openThread(desk: string, key: string, at: number | null = null): void {
-  store.thread = { desk, key, at, seq: (store.thread?.seq ?? 0) + 1 };
+  store.thread = { desk, key, at, seq: ++opens };
   emit();
 }
 

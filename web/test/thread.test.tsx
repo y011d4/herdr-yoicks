@@ -179,8 +179,10 @@ describe('a worker\'s thread on a phone', () => {
 
   it('is a sheet over the chat, on a history entry of its own: the same thread and composer, Screen but no herdr ↗; ← and Back close it', async () => {
     await desk(CHAT);
+    const seqs: number[] = [];
     for (const close of [() => $(pane, '#btn-thread-close')!.click(), () => history.back()]) {
       await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+      seqs.push(store.thread!.seq);
       assert.equal(store.thread?.key, 'w-review');
       assert.ok($(pane, '.thread-sheet #thread-pane'), 'a sheet');
       assert.equal($(pane, '.thread-sheet')!.getAttribute('aria-label'), 'Thread: w-review', 'named by its worker');
@@ -194,6 +196,7 @@ describe('a worker\'s thread on a phone', () => {
       assert.ok(store.thread === null && $(pane, '#thread-pane') === null, 'closed');
       assert.ok(history.state?.thread === undefined && location.hash === '#/desk/personal', 'its entry taken back off, the Desk under it');
     }
+    assert.ok(seqs[1] > seqs[0], 'a new seq at each open, a close between too');
   });
 
   it('goes as its Screen opens the agent, and comes back as Back closes that', async () => {
