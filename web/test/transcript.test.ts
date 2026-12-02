@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, threadItems, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { act, createElement } from 'react';
 import { getToasts } from '../src/notify.ts';
 import { ChatItem, createChatLog, Notice } from '../src/ui/ChatLog.tsx';
@@ -829,5 +829,122 @@ describe('splitSuggestions / latestSuggestions', () => {
   });
   it('a Desk\'s chat never shows the block; a message that is only a block shows nothing', () => {
     assert.deepEqual(conversationItems([said(block), said('<!-- suggest\nok\n-->')]).map((i) => i.kind === 'assistant' && i.text), ['PR #7 is ready.']);
+  });
+});
+
+describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
+  const u = (text: string): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: null });
+  const a = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });
+  const texts = (items: TimelineItem[] | undefined): string[] => (items ?? []).map((i) => (i as { text: string }).text);
+
+  it('reads the tag on a post\'s first line: its workers, its summary (a `:` or `,` in it kept), the post without it', () => {
+    assert.deepEqual(splitThread('<!-- thread w-a: opened PR #1: 200/200 runs pass, CI green -->\n**w-a** found it.'),
+      { names: ['w-a'], summary: 'opened PR #1: 200/200 runs pass, CI green', body: '**w-a** found it.' });
+    assert.deepEqual(splitThread('\n  <!--thread w-a,w-b, w-a-->  \n\n\nBoth touch `render.ts`.'), { names: ['w-a', 'w-b'], summary: '', body: 'Both touch `render.ts`.' });
+    assert.deepEqual(splitThread('<!-- thread w-a: merged -->'), { names: ['w-a'], summary: 'merged', body: '' });
+    assert.deepEqual(splitThread('<!-- thread w-a:  -->\nok'), { names: ['w-a'], summary: '', body: 'ok' });
+    assert.deepEqual(splitThread('<!-- thread w-a: done -->\r\nok'), { names: ['w-a'], summary: 'done', body: 'ok' }, 'a CRLF line');
+    // a post that shows nothing is none in the chat: a tag alone without a summary (one with it, or naming several, has a heading)
+    assert.deepEqual(conversationItems([a('<!-- thread w-a -->\n\n---\n\n<!-- thread w-a: merged -->\n\n---\n\n<!-- thread w-a, w-b -->\n\n---\n\n<!-- thread Bad -->')])
+      .map((i) => (i as { text: string }).text), ['<!-- thread w-a: merged -->', '<!-- thread w-a, w-b -->']);
+  });
+
+  it('hides a tag whose names don\'t read, naming nobody; anything else is no tag and stays as written', () => {
+    for (const bad of ['<!-- thread -->', '<!-- thread : x -->', '<!-- thread Flaky Test: x -->', '<!-- thread w-a; w-b -->', '<!-- thread w-a,, w-b -->']) {
+      assert.deepEqual(splitThread(`${bad}\nbody`), { names: [], summary: '', body: 'body' }, bad);
+    }
+    for (const text of ['untagged', 'hi <!-- thread w-a -->', '<!-- thread w-a --> a note <!-- aside -->', 'hi\n<!-- thread w-a -->', '<!-- thread w-a: x\n-->', '<!-- threads w-a -->', '<!-- suggest\na\n-->', '']) {
+      assert.deepEqual(splitThread(text), { names: [], summary: '', body: text }, text);
+    }
+  });
+
+  it('routes each post and notice to its worker\'s thread; what names nobody, and the user\'s own words, stay central', () => {
+    const chat = [
+      u('Fix the flaky test, and look at the docs links.'),
+      u('[yoicks] started w-a (pane p2) in /src/app-wt-a; delivered to w-a: you are woken when it finishes'),
+      a('<!-- thread w-a: opened PR #1, CI green -->\nIt waits for the event now.'),
+      a('<!-- thread w-a -->\nCI is running.'),
+      a('<!-- thread w-a, w-b: merge #1 first -->\nBoth touch render.ts.'),
+      a('<!-- thread nobody: x -->\nA name no worker has.'),
+      a('<!-- thread Bad Name -->\nA tag that doesn\'t read.'),
+      a('Today\'s limits are fine.'),
+      u('> Agent: w-a — Fix the flaky test (pane p2, done)\n\nCheck settings.test too.'),
+      u('> To-do: Merge PR #1 (id t1, worker w-a, https://github.com/o/r/pull/1)\n\nmerged'),
+      u('> To-do: Rotate the token (id t2)\n\ndone'),
+      u('> To-do: Ask (id x, worker w-a, y) about it (id t3)\n\nok'), // its own text: no worker
+      u('[yoicks] to-do done by the user: Merge PR #1 (w-a, https://github.com/o/r/pull/1)'),
+      u('[yoicks] w-a: working → done\n[yoicks] w-b: working → blocked'),
+      u('[yoicks] not sent to ghost: agent_not_found: no agent named ghost'),
+      u('[yoicks] direnv: not found'),
+      u('[yoicks] removed /src/app-wt-a and branch a'),
+      u('[Request interrupted by user]'),
+    ];
+    const { central, threads } = threadItems(chat, ['w-b']); // w-a: known by its start
+    assert.deepEqual(texts(central), [
+      'Fix the flaky test, and look at the docs links.',
+      '<!-- thread w-a: opened PR #1, CI green -->\nIt waits for the event now.', // its summary is the chat's
+      '<!-- thread w-a, w-b: merge #1 first -->\nBoth touch render.ts.',
+      '<!-- thread nobody: x -->\nA name no worker has.',
+      '<!-- thread Bad Name -->\nA tag that doesn\'t read.',
+      'Today\'s limits are fine.',
+      '> To-do: Rotate the token (id t2)\n\ndone',
+      '> To-do: Ask (id x, worker w-a, y) about it (id t3)\n\nok',
+      '[yoicks] w-b: working → blocked', // its question hangs under it
+      '[yoicks] not sent to ghost: agent_not_found: no agent named ghost',
+      '[yoicks] direnv: not found',
+      '[Request interrupted by user]',
+    ]);
+    assert.deepEqual([...threads.keys()], ['w-a', 'w-b']);
+    assert.deepEqual(texts(threads.get('w-a')), [
+      '[yoicks] started w-a (pane p2) in /src/app-wt-a; delivered to w-a: you are woken when it finishes',
+      '<!-- thread w-a: opened PR #1, CI green -->\nIt waits for the event now.',
+      '<!-- thread w-a -->\nCI is running.',
+      '<!-- thread w-a, w-b: merge #1 first -->\nBoth touch render.ts.',
+      '> Agent: w-a — Fix the flaky test (pane p2, done)\n\nCheck settings.test too.',
+      '> To-do: Merge PR #1 (id t1, worker w-a, https://github.com/o/r/pull/1)\n\nmerged',
+      '[yoicks] to-do done by the user: Merge PR #1 (w-a, https://github.com/o/r/pull/1)',
+      '[yoicks] w-a: working → done',
+      '[yoicks] removed /src/app-wt-a and branch a',
+    ]);
+    assert.deepEqual(texts(threads.get('w-b')), ['<!-- thread w-a, w-b: merge #1 first -->\nBoth touch render.ts.', '[yoicks] w-b: working → blocked']);
+    // an item that goes whole is itself, in the chat and in its thread alike
+    assert.ok(central[1] === chat[2] && threads.get('w-a')![1] === chat[2], 'the same item');
+  });
+
+  it('cuts a user turn only where its parts go apart, its images with its words', () => {
+    const pic: TimelineItem = { kind: 'user', text: '[yoicks] w-a: working → done\n\nthis one', images: ['data:image/png;base64,AA'], sidechain: false, ts: 7 };
+    const { central, threads } = threadItems([pic], ['w-a']);
+    assert.deepEqual(central, [{ kind: 'user', text: 'this one', images: ['data:image/png;base64,AA'], sidechain: false, ts: 7 }]);
+    assert.deepEqual(threads.get('w-a'), [{ kind: 'user', text: '[yoicks] w-a: working → done', sidechain: false, ts: 7 }]);
+    const both = u('[yoicks] w-a: working → done\n[yoicks] w-a: done → working');
+    assert.ok(threadItems([both], []).threads.get('w-a')![0] === both, 'one worker\'s two lines: the turn as it is');
+  });
+
+  it('starts a worker\'s thread again at a start of its name once it has items: a name used again is another job', () => {
+    const start = (pane: string): TimelineItem => u(`[yoicks] started w-a (pane ${pane}) in /src/app; delivered to w-a: go`);
+    const { threads } = threadItems([a('<!-- thread w-a -->\nfrom before'), start('p1'), a('<!-- thread w-a -->\nfirst job'), start('p2'), a('<!-- thread w-a -->\nsecond job')], []);
+    assert.deepEqual([...threads].map(([k, v]) => [k, v.length]), [['w-a', 1], ['w-a#2', 2], ['w-a#3', 2]]);
+    assert.deepEqual([...threadItems([start('p1'), a('<!-- thread w-a -->\nits job')], []).threads.keys()], ['w-a'], 'its first start: no new one');
+    // a turn's parts in order: its words after a start among its notices go to the new thread
+    const asks = threadItems([start('p1'), u('[yoicks] started w-a (pane p2) in /src/b; go\n\n> Agent: w-a (pane p2, working)\n\nand this')], []);
+    assert.deepEqual([...asks.threads].map(([k, v]) => [k, v.length]), [['w-a', 1], ['w-a#2', 1]], 'whole: both its parts go there');
+    // a worktree removed goes to the thread it was started in, the longest dir its line names
+    const at = (pane: string, dir: string): TimelineItem => u(`[yoicks] started w-a (pane ${pane}) in ${dir}; delivered to w-a: go`);
+    const moved = threadItems([at('p1', '/src/a'), at('p2', '/src/a b'), u('[yoicks] removed /src/a and branch a'), u('[yoicks] removed /src/a b and branch b')], []);
+    assert.deepEqual([...moved.threads].map(([k, v]) => [k, texts(v).map((t) => t.slice(9, 25))]),
+      [['w-a', ['started w-a (pan', 'removed /src/a a']], ['w-a#2', ['started w-a (pan', 'removed /src/a b']]]);
+  });
+
+  it("draws a Desk's post without its tag, its summary or several workers on top; a pane's chat as written", () => {
+    const el = chatDom([a('<!-- thread w-a: opened `PR #1` -->\nIt waits for the event now.'), a('<!-- thread w-a -->\nCI is running.'),
+      a('<!-- thread w-a, w-b -->\nBoth touch render.ts.'), a('<!-- thread Bad Name: x -->\nok')], true);
+    const posts = [...el.querySelectorAll<HTMLElement>('.chat-assistant')];
+    assert.ok(!el.textContent!.includes('<!--'), 'no tag shows');
+    const heads = posts.map((p) => p.querySelector<HTMLElement>('.chat-thread'));
+    assert.deepEqual(heads.map((h) => h && [...h.querySelectorAll<HTMLElement>('[data-agent]')].map((b) => b.textContent)), [['w-a'], null, ['w-a', 'w-b'], null]);
+    assert.equal(heads[0]!.querySelector('code')!.textContent, 'PR #1', 'the summary\'s markdown');
+    assert.deepEqual(posts.map((p) => p.querySelector('.chat-md')?.textContent), ['It waits for the event now.', 'CI is running.', 'Both touch render.ts.', 'ok']);
+    assert.ok(heads[0]!.querySelector('[data-agent] .status-dot[data-status="stopped"]'), 'not in the State: a ring');
+    assert.ok(chatDom([a('<!-- thread w-a: x -->\nhi')]).textContent!.includes('<!-- thread w-a: x -->'), "a pane's chat: as written");
   });
 });

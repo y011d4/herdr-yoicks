@@ -50,6 +50,12 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   and after it, and the Desk's chat shows each part as a message of its own, with its own Reply, Copy and
   time. A `---` written that way is therefore never a horizontal rule in a Desk's chat; `***` still draws
   one inside a message.)
+- A message the orchestrator posts about particular workers can start with a hidden line naming them,
+  `<!-- thread <name>[, <name>…][: <summary>] -->`, which the chat never shows. With a summary, or naming several
+  workers, the message shows them on top: each worker's name, its dot in its status now (a ring once it is gone; a tap
+  on the name opens the worker while it runs), then the summary on one line. A message about one worker without a summary reads as any other.
+  Nothing leaves the chat: every message still shows in full. (The bundled rules don't ask the orchestrator for the
+  line yet.)
 - **■** on a Desk (shown while it works) interrupts the turn and brings the message you just sent back into the
   composer, with its reply line, its repository and images, so a slip of Enter or a typo is fixed and sent again. It is your last
   message, when no turn has ended since you sent it (so nothing comes back for a turn a `[yoicks]` line began, unless you wrote into it). A draft already in the

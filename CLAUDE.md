@@ -468,7 +468,12 @@ All in `internal/bridge/` (one package):
   Later until its time, a link shown by its host (a GitHub PR's by its repository and number, `linkLabel`), a worker's name opening its drawer; a stopped Desk has them too), dialogue-only chat
   (`conversationItems` hides tools/injected turns, but for questions and worker starts, and shows a message as its posts, `splitPosts`: rules.md has it
   write one per topic, a line of `---` between them with a blank line on both sides, each then a message with its own Reply, Copy and time (and Add to to-do: its line `> Add to to-do: <excerpt>` sent at once, `Pane.tsx`'s `addToTodo`, from which rules.md has the orchestrator add the items); a `---`
-  right under text (a heading's underline), `***` and `___` are never a cut), while its State says `working` a typing
+  right under text (a heading's underline), `***` and `___` are never a cut; a post's hidden first line `<!-- thread <name>[, <name>…][:
+  <summary>] -->`, `splitThread`, names the workers it is about: never shown, its summary or its several workers on top
+  of its bubble, `ChatLog.tsx`'s `ThreadHead`, each name with its status now and opening it; `threadItems`, pure and not
+  drawn yet, parts the chat into what stays central and each worker's thread, a name used again by a later start a
+  thread of its own, failing open: untagged, a name no worker has, the user's own words central, a worker's last
+  `→ blocked` notice central too), while its State says `working` a typing
   bubble at the chat's end, after the outbox (`ChatLog.tsx`'s `Typing`, from pane-view's `showTyping`: three dots,
   `motion-safe`, what it does, `compacting…`, else `latestActivity`, its latest tool by its own name, else `thinking…`, and
   at its end ■, `#btn-desk-interrupt`, the turn's only stop (the bubble 18rem wide whatever it says, the label cut short, so ■ never moves sideways: e2e's H4.place), through `createChatLog`'s `interrupt`: on what it stops, away
