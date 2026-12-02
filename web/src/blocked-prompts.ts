@@ -2,7 +2,8 @@
  * blocked-prompts.ts — what a blocked agent waits on, for its row (ui/Dashboard.tsx's AgentRow): the menu on its screen
  * (prompt.ts's parsePrompt, promptIdentity), read only for a blocked pane a row shows (`usePrompt`), as it turns blocked
  * and every READ_EVERY while it stays so and the page is in view; never another pane's. A pane the State no longer has
- * blocked is dropped, so its next wait starts afresh. `answer` presses an option as the answer panel does (`pressOption`,
+ * blocked is dropped, so its next wait starts afresh. A read that lands while a finger is down is drawn once it lifts, as
+ * a list of agents holds still (`drawn`). `answer` presses an option as the answer panel does (`pressOption`,
  * ui/PromptPanel.tsx's too): the row then says what was answered until the State moves it, a read shows another prompt
  * (the next question), or one READ_EVERY on still shows that one (the press didn't take: its buttons again).
  */
@@ -61,7 +62,7 @@ let timer: ReturnType<typeof setInterval> | undefined;
 subscribe(() => { for (const id of prompts.keys()) if (!blocked(id)) { prompts.delete(id); drawn.delete(id); } });
 
 async function read(paneId: string): Promise<void> {
-  if (reading.has(paneId)) return;
+  if (reading.has(paneId) || !blocked(paneId)) return; // a row held under a finger may still draw it blocked
   reading.add(paneId);
   try {
     const d = await apiGet<ReadResponse>(`/api/panes/${encodeURIComponent(paneId)}/read?source=visible&format=ansi`);
