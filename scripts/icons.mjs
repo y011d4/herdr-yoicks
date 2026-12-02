@@ -17,13 +17,17 @@ const IVORY = '#f2ead6'; // the wordmark on a dark ground
 const GROUND = '#4f8ef7'; // the tile: style.css's --color-accent
 const TAN = '#d98f4e'; // the lead hound's head
 const BROWN = '#4a2c1a'; // its ears
+const INSIDE = '#2e1b10'; // their insides
 const WHITE = '#fff8ee'; // its blaze and muzzle
 const INK = '#1b1310'; // its eyes and nose
 const BEHIND = ['#2c5fd0', '#183a8c']; // the two behind it, the near one and the far one, both darker than the tile
 const OUT = fileURLToPath(new URL('../web/public/', import.meta.url));
 
 // Three hounds in a line, seen from the front, in a 64×64 tile: a pack. The lead one is a hound's head with
-// its ears flung up into a Y, its eyes a shell prompt (">_"), its blaze and muzzle white. Two more stand
+// its ears flung up into a Y, its eyes a shell prompt (">_"), its blaze and muzzle white. Its ears are a hound's
+// as it bounds: thick where they leave the head, broad all along, their ends swinging out, dark inside (a thin
+// stalk with a ball at its end read as a deer's ears, or antlers). Its muzzle is broad and square at its end,
+// with a dog's wide nose and a mouth (a narrow round one with a small nose read as a fawn's). Two more stand
 // straight behind it, each a step higher and a little smaller, so only their ears and the tops of their heads
 // show over it: two silhouettes in darker blues, the far one darker. Around the lead runs a line of the
 // tile's blue that parts it from them; the two behind have none between them, as a thin line would be a
@@ -31,45 +35,62 @@ const OUT = fileURLToPath(new URL('../web/public/', import.meta.url));
 const f = (n) => +n.toFixed(2);
 const at = (s, scale, x, y) => `<g transform="translate(${x} ${y}) scale(${scale}) translate(-32 -32)">${s}</g>`;
 const mirror = (s) => `<g transform="translate(64 0) scale(-1 1)">${s}</g>`;
-// A band along a cubic, `half(t)` wide on each side of it (t from 0 to 1): its outline's points.
-const band = ([x0, y0, x1, y1, x2, y2, x3, y3], half) => {
+// A band along a cubic from t0 to t1, `half(t)` wide on each side of it, its middle moved `off(t)` to the side the
+// curve's left hand is on (the left ear's inner side): its outline's points.
+const band = ([x0, y0, x1, y1, x2, y2, x3, y3], half, t0 = 0, t1 = 1, off = () => 0) => {
   const a = [];
   const b = [];
   for (let i = 0; i <= 32; i++) {
-    const t = i / 32;
+    const t = t0 + (t1 - t0) * i / 32;
     const u = 1 - t;
     const x = u ** 3 * x0 + 3 * u * u * t * x1 + 3 * u * t * t * x2 + t ** 3 * x3;
     const y = u ** 3 * y0 + 3 * u * u * t * y1 + 3 * u * t * t * y2 + t ** 3 * y3;
     const dx = u * u * (x1 - x0) + 2 * u * t * (x2 - x1) + t * t * (x3 - x2);
     const dy = u * u * (y1 - y0) + 2 * u * t * (y2 - y1) + t * t * (y3 - y2);
-    const r = half(t) / Math.hypot(dx, dy);
-    a.push([x - dy * r, y + dx * r]);
-    b.push([x + dy * r, y - dx * r]);
+    const n = Math.hypot(dx, dy);
+    const r = half(t) / n;
+    const o = off(t) / n;
+    a.push([x - dy * (o + r), y + dx * (o + r)]);
+    b.push([x - dy * (o - r), y + dx * (o - r)]);
   }
   return [...a, ...b.reverse()].map((p) => p.map(f).join(' ')).join(' L');
 };
-// g: grown by that much all round (the line in the tile's blue around the lead). The band is stroked 1.2 wide, so its
-// outline is 0.6 past its half width: it ends 0.6 inside the round end (7.0 against 7.6), else its corners stick out of
-// the round end, a step where the two meet.
-const ear = (c, g) => `<path fill="${c}" stroke="${c}" stroke-width="${1.2 + 2 * g}" stroke-linejoin="round" d="M${band([27, 25, 22, 18.5, 16.5, 12.5, 12.6, 11.2], (t) => 3.2 + 3.8 * t ** 0.9)} Z"/>` +
-  `<circle cx="12.6" cy="11.2" r="${7.6 + g}" fill="${c}"/>`;
+// The left ear's line, from inside the head out to its end: it leaves the head where the old stalk did, at 45°, and
+// bends out toward its end. 5 on each side of it where it leaves the head, 6.6 from 0.85 on, its end round (a circle
+// as wide as the band's end, so the two meet without a step). g: grown by that much all round (the line in the tile's
+// blue around the lead).
+const EAR = [28, 25.5, 24.6, 18.6, 19.4, 10.6, 13.6, 9.4];
+const earHalf = (t) => 5 + 1.6 * Math.sin(Math.PI * Math.min(t, 0.85) / 1.7);
+const ear = (c, g) => `<path fill="${c}" stroke="${c}" stroke-width="${2 * g}" stroke-linejoin="round" d="M${band(EAR, earHalf)} Z"/>` +
+  `<circle cx="${EAR[6]}" cy="${EAR[7]}" r="${f(earHalf(1) + g)}" fill="${c}"/>`;
 const ears = (c, g = 0) => ear(c, g) + mirror(ear(c, g));
-const head = (c) => `<ellipse cx="32" cy="29.5" rx="13.2" ry="12.2" fill="${c}"/>`;
-const muzzle = (c) => `<path d="M29.6 17.5 C30 16.4 34 16.4 34.4 17.5 L35.4 31.5 C39.6 33.2 41 37 41 42.5 V49.5 C41 54.6 37.2 58 32 58 C26.8 58 23 54.6 23 49.5 V42.5 C23 37 24.4 33.2 28.6 31.5 Z" fill="${c}"/>`;
+// The inside of the lead's ears, seen as they are flung up: a darker leaf along each one's inner side, from where it
+// leaves the head to near its end.
+const inside = (c) => {
+  const s = (t) => (t - 0.34) / 0.63;
+  const one = `<path fill="${c}" d="M${band(EAR, (t) => 0.5 * earHalf(t) * Math.max(0, Math.sin(Math.PI * s(t))) ** 0.6, 0.34, 0.97, (t) => 0.18 * earHalf(t))} Z"/>`;
+  return one + mirror(one);
+};
+const head = (c) => `<path d="M18 29.5 C18 21 24 16 32 16 C40 16 46 21 46 29.5 C46 36.5 41.5 41.5 32 41.5 C22.5 41.5 18 36.5 18 29.5 Z" fill="${c}"/>`;
+// The blaze, widening into the muzzle: down to 58, 21 wide, square at its end with a notch in the middle (the jowls).
+const muzzle = (c) => `<path d="M30.2 16.3 C30.6 15.4 33.4 15.4 33.8 16.3 L35 31 C40 31.8 42.5 35.6 42.5 41 V51 C42.5 55.6 40 58 36.8 58 C34.9 58 33.2 57.1 32 55.6 C30.8 57.1 29.1 58 27.2 58 C24 58 21.5 55.6 21.5 51 V41 C21.5 35.6 24 31.8 29 31 Z" fill="${c}"/>`;
 const silhouette = (c, g = 0) => ears(c, g) + `<g stroke="${c}" stroke-width="${2 * g}" stroke-linejoin="round">${head(c)}${muzzle(c)}</g>`;
 // The eyes: ">" and "_" 2.25 apart (the ">" stroke's edge to the "_"), as close as a prompt's while a light column
-// still parts them at 32px.
-const hound = ears(BROWN) + head(TAN) + muzzle(WHITE) +
+// still parts them at 32px. The nose: wide, flat on top, a rounded point below; under it the philtrum and the mouth.
+const hound = ears(BROWN) + inside(INSIDE) + head(TAN) + muzzle(WHITE) +
   `<path d="M24.6 24 L29.6 27.4 L24.6 30.8" fill="none" stroke="${INK}" stroke-width="2.7" stroke-linecap="round" stroke-linejoin="round"/>` +
   `<rect x="33.2" y="28.4" width="7" height="2.9" rx="1.2" fill="${INK}"/>` +
-  `<path d="M27.6 47.6 C27.6 45.2 36.4 45.2 36.4 47.6 C36.4 50.4 34 52.2 32 52.2 C30 52.2 27.6 50.4 27.6 47.6 Z" fill="${INK}"/>`;
-// The lead at 0.8 of the tile, its middle at (32, 41); each one behind 0.86 of the one in front, the top of
-// its ears 9 higher (the ears' top is 28.4 above a hound's middle at full size).
+  `<path d="M26.4 44.6 C26.4 41.5 37.6 41.5 37.6 44.6 C37.6 47.9 34.6 50.4 32 50.4 C29.4 50.4 26.4 47.9 26.4 44.6 Z" fill="${INK}"/>` +
+  `<path d="M32 50 V53 M26.8 52.2 C28.4 54.2 30.6 54.4 32 53 C33.4 54.4 35.6 54.2 37.2 52.2" fill="none" stroke="${INK}" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`;
+// The lead at 0.8 of the tile, its middle at (32, 41.6); each one behind 0.86 of the one in front, the top of
+// its ears 9 higher. TOP: the ears' top above a hound's middle at full size (their round ends' tops, 29.2), which puts
+// the far one's ears 0.24 under the tile's top edge.
 const K = 0.8;
-const Y = 41;
+const Y = 41.6;
+const TOP = 32 - EAR[7] + earHalf(1);
 const behind = (i) => {
   const k = K * 0.86 ** i;
-  return at(silhouette(BEHIND[i - 1]), k, 32, Y - 28.4 * K - 9 * i + 28.4 * k);
+  return at(silhouette(BEHIND[i - 1]), k, 32, f(Y - TOP * K - 9 * i + TOP * k));
 };
 const MARK = behind(2) + behind(1) + at(silhouette(GROUND, 2.6), K, 32, Y) + at(hound, K, 32, Y);
 
