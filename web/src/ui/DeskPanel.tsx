@@ -8,15 +8,18 @@
  * Open in herdr, Show here, Ask a running Desk's orchestrator about it (into the composer beside it; none while an agent's
  * drawer covers that composer: the sidebar stays usable beside the drawer), Stop. A phone has the same in its drawer of
  * Desks (ui/DeskDrawer.tsx, `close`): as wide as the drawer, with ✕ beside its name, and an Ask closes the drawer first,
- * the composer then in sight.
+ * the composer then in sight. On a PC, beside a running Desk's chat, its rows have their agent's thread (ui/Thread.tsx) too,
+ * and under its agents "Ended today ·" names the workers that ended today, each opening its thread.
  * It holds still while a finger is down (useHeldState), and keeps its scrollTop when a push reorders the rows (no
  * scroll anchoring).
  */
-import { CloseButton, Text } from '@mantine/core';
+import { Anchor, CloseButton, Group, Text } from '@mantine/core';
 import { useSyncExternalStore, type ReactNode } from 'react';
 import { byUrgency, deskGroups, deskSummary, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
-import { store } from '../store.ts';
+import { deskThreads, openThread, store, subscribe, threadName, type DeskThreads } from '../store.ts';
+import { paneNamed } from '../nav.ts';
+import { useWide } from '../theme.ts';
 import { todoQuote } from '../transcript.ts';
 import type { TodoItem } from '../types.ts';
 import { AgentRow, agentCards, askAbout, orchestratorLabel, useHeldState } from './Dashboard.tsx';
@@ -35,6 +38,18 @@ const heading = (text: string, end?: ReactNode) => (
   </div>
 );
 
+/** The threads of Desk chat `t` whose workers have ended (none runs under its name, or one started under it since) and that
+ *  had something since `today` (its midnight): each name's latest. */
+function endedToday(t: DeskThreads, today: number): [string, string][] {
+  const out = new Map<string, string>();
+  for (const [key, list] of t.threads) {
+    const name = threadName(key);
+    if ((paneNamed(name) && t.latest.get(name) === key) || !list.some((it) => (it.ts ?? 0) >= today)) continue;
+    out.set(name, key);
+  }
+  return [...out];
+}
+
 export function DeskPanel({ name, close }: { name: string | null; close?: (focus?: boolean) => void }) {
   const [state, hold] = useHeldState();
   const now = useMinute();
@@ -52,6 +67,11 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
   // its account's agents only (`agents` known): the orchestrator's tools refuse any other
   const askAgent = o?.paneId && o.agents && !covered ? (c: DashboardCard): void => { close?.(false); askAbout(o.name, c); } : undefined;
   const askOff = !!o?.headless?.pending; // the composer is the question's then
+  // a PC's, its chat on show beside it: its agents' threads (ui/Thread.tsx), and the ones whose workers ended today
+  const wide = useWide();
+  const threads = useSyncExternalStore(subscribe, deskThreads);
+  const thread = wide && o?.paneId && !covered && threads?.desk === o.name ? o.name : undefined;
+  const ended = thread ? endedToday(threads!, new Date(now).setHours(0, 0, 0, 0)) : [];
   return (
     <aside id="desk-panel" aria-label={o ? `${orchestratorLabel(o)}: what needs you, and its agents` : 'Agents'} {...hold}
       className={`${close ? 'min-w-0 flex-1' : 'w-[300px] shrink-0 border-r border-(--color-border)'} overflow-y-auto overscroll-contain [overflow-anchor:none] bg-(--color-surface) px-2 pb-4`}>
@@ -65,13 +85,20 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
           <section data-panel="needs">
             {heading(n ? `Needs you · ${n}` : 'Needs you')}
             <div className="px-3">
-              {n || o.todos?.length ? <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} /> : <Text fz={13} c="dimmed">Nothing waits on you.</Text>}
+              {n || o.todos?.length ? <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} thread={thread} /> : <Text fz={13} c="dimmed">Nothing waits on you.</Text>}
             </div>
           </section>
           <section data-panel="agents">
             {heading('Agents', <StatusCounts n={s} />)}
-            {rest.map((c) => <AgentRow key={c.pane.paneId} card={c} ask={askAgent} askOff={askOff} />)}
+            {rest.map((c) => <AgentRow key={c.pane.paneId} card={c} ask={askAgent} askOff={askOff} thread={thread} />)}
             {!rest.length && <Text fz={13} c="dimmed" px={12}>{s.blocked.length ? 'Only the ones waiting on you.' : 'No agents.'}</Text>}
+            {ended.length > 0 && (
+              <Group data-ended-threads="" gap="2px 10px" px={12} pt={8} fz={13} c="dimmed">
+                <span>Ended today ·</span>
+                {ended.map(([name, key]) => <Anchor key={key} component="button" type="button" fz={13} c="dimmed" className="hover:text-(--color-text)"
+                  data-thread-ended={name} onClick={() => openThread(o.name, key)}>{`${name} ›`}</Anchor>)}
+              </Group>
+            )}
           </section>
         </>
       )}

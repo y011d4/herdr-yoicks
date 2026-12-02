@@ -2,7 +2,7 @@
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, threadItems, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, threadItems, threadReplies, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { act, createElement } from 'react';
 import { getToasts } from '../src/notify.ts';
 import { ChatItem, createChatLog, Notice } from '../src/ui/ChatLog.tsx';
@@ -899,6 +899,7 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     const { central, threads } = threadItems(chat, ['w-b']); // w-a: known by its start
     assert.deepEqual(texts(central), [
       'Fix the flaky test, and look at the docs links.',
+      '[yoicks] started w-a (pane p2) in /src/app-wt-a; delivered to w-a: you are woken when it finishes', // where its thread begins
       '<!-- thread w-a: opened PR #1, CI green -->\nIt waits for the event now.', // its summary is the chat's
       '<!-- thread w-a, w-b: merge #1 first -->\nBoth touch render.ts.',
       '<!-- thread nobody: x -->\nA name no worker has.',
@@ -925,7 +926,27 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     ]);
     assert.deepEqual(texts(threads.get('w-b')), ['<!-- thread w-a, w-b: merge #1 first -->\nBoth touch render.ts.', '[yoicks] w-b: working → blocked']);
     // an item that goes whole is itself, in the chat and in its thread alike
-    assert.ok(central[1] === chat[2] && threads.get('w-a')![1] === chat[2], 'the same item');
+    assert.ok(central[2] === chat[2] && threads.get('w-a')![1] === chat[2], 'the same item');
+  });
+
+  it('counts what each thread has alone after each of its lines in the chat, up to the next one (a chat collapsing them)', () => {
+    const at = (it: TimelineItem, ts: number): TimelineItem => ({ ...it, ts });
+    const chat = [
+      at(u('[yoicks] started w-a (pane p2) in /src/a; delivered to w-a: go'), 1),
+      at(u('[yoicks] w-a: working → done'), 2),
+      at(a('<!-- thread w-a: opened PR #1 -->\nIt waits for the event now.'), 3),
+      at(a('<!-- thread w-a -->\nCI is running.'), 4),
+      at(a('<!-- thread w-a, w-b -->\nBoth touch render.ts.'), 5), // several workers': in full in the chat, neither a line nor a reply
+      at(a('<!-- thread w-a -->\nCI is green.'), 6),
+      at(u('[yoicks] w-b: working → blocked'), 7), // its last: in the chat too, nothing after it
+      a('<!-- thread w-a -->\nno time'), // no time of its own: the last one's stays
+    ];
+    const replies = threadReplies(threadItems(chat, ['w-b']));
+    assert.deepEqual([...replies].map(([it, r]) => [(it as { text: string }).text.slice(0, 24), r]), [
+      ['[yoicks] started w-a (pa', { n: 1, last: 2 }],
+      ['<!-- thread w-a: opened ', { n: 3, last: 6 }],
+      ['[yoicks] w-b: working → ', { n: 0, last: null }],
+    ]);
   });
 
   it('cuts a user turn only where its parts go apart, its images with its words', () => {
@@ -944,7 +965,8 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     assert.deepEqual([...threadItems([start('p1'), a('<!-- thread w-a -->\nits job')], []).threads.keys()], ['w-a'], 'its first start: no new one');
     // a turn's parts in order: its words after a start among its notices go to the new thread
     const asks = threadItems([start('p1'), u('[yoicks] started w-a (pane p2) in /src/b; go\n\n> Agent: w-a (pane p2, working)\n\nand this')], []);
-    assert.deepEqual([...asks.threads].map(([k, v]) => [k, v.length]), [['w-a', 1], ['w-a#2', 1]], 'whole: both its parts go there');
+    assert.deepEqual([...asks.threads].map(([k, v]) => [k, v.length]), [['w-a', 1], ['w-a#2', 2]], 'both its parts go there, its start the chat\'s too');
+    assert.deepEqual(texts(asks.central), ['[yoicks] started w-a (pane p1) in /src/app; delivered to w-a: go', '[yoicks] started w-a (pane p2) in /src/b; go']);
     // a worktree removed goes to the thread it was started in, the longest dir its line names
     const at = (pane: string, dir: string): TimelineItem => u(`[yoicks] started w-a (pane ${pane}) in ${dir}; delivered to w-a: go`);
     const moved = threadItems([at('p1', '/src/a'), at('p2', '/src/a b'), u('[yoicks] removed /src/a and branch a'), u('[yoicks] removed /src/a b and branch b')], []);

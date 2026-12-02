@@ -1,7 +1,8 @@
 /**
  * ui/Pane.tsx — an opened pane (#/pane/<id>, in ui/AgentDrawer.tsx's drawer, with the header pieces
  * here: PaneTitle, ViewToggle, AgentMenu) or an orchestrator's Desk (#/desk/<name>): Desk's topbar (on a phone its square,
- * its name and state, and Needs you, the two ways to its drawer of Desks: ui/DeskDrawer.tsx; on a PC its state, then
+ * its name and state, and Needs you, the two ways to its drawer of Desks: ui/DeskDrawer.tsx; on a PC its state, then, running,
+ * Collapse threads (ThreadsToggle),
  * usage, model and ⋮), Desk's status bar (a phone's: usage, model and ⋮, Compact, Clear and Stop; its warnings under
  * them), the composer, and a pane's quick keys, around the pane's body. The
  * body (terminal, chat) is pane-view.ts, imperative, in #pane-view: created on mount, destroyed on
@@ -34,7 +35,7 @@ import { createPaneView, type PanelPrompt, type PaneView } from '../pane-view.ts
 import { openSettings } from '../nav.ts';
 import { parseQuote, parseRepo, repoLine, type QuoteOf } from '../transcript.ts';
 import { orchestratorOfPane } from '../routes.ts';
-import { emit, findPane, store, subscribe } from '../store.ts';
+import { emit, findPane, setThreadsCollapsed, store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { dueLabel, linkLabel } from '../todos.ts';
 import type { AppState, ConfigResponse, CritReview, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView, ScheduleView } from '../types.ts';
@@ -321,10 +322,23 @@ function DeskTopTitle({ name, own }: { name: string; own: ReactNode }) {
   );
 }
 
-// A Desk's topbar's right: on a PC the Desk's own tools (DeskTools: its status bar has them on a phone), on a phone
-// "Needs you · n", which opens its drawer of Desks (ui/DeskDrawer.tsx: ⚙ is at its rail's bottom)
+// A Desk's topbar's right: on a PC the Desk's own tools (DeskTools: its status bar has them on a phone), a running one's
+// after its chat's threads collapsed or not (ThreadsToggle), on a phone "Needs you · n", which opens its drawer of Desks
+// (ui/DeskDrawer.tsx: ⚙ is at its rail's bottom)
 function DeskTopRight({ name, actions }: { name: string; actions?: DeskActions }) {
-  return useWide() ? <DeskTools name={name} actions={actions} /> : <NeedsOpen name={name} />;
+  return useWide() ? <Group gap={10} wrap="nowrap">{actions && <ThreadsToggle />}<DeskTools name={name} actions={actions} /></Group> : <NeedsOpen name={name} />;
+}
+
+// A PC's Desk chat shows everything (by default), or collapses its workers' threads: a line per worker event (ChatLog.tsx's
+// EventRow), each opening its thread beside it (ui/Thread.tsx). This device keeps the choice (store.ts's setThreadsCollapsed).
+function ThreadsToggle() {
+  const collapsed = useSyncExternalStore(subscribe, () => store.threadsCollapsed);
+  return (
+    <Button {...SMALL} data-action="threads-toggle" aria-pressed={collapsed} onClick={() => setThreadsCollapsed(!collapsed)}
+      title={collapsed ? "Show everything in the chat, each worker's posts too" : "Keep one line per worker event in the chat; the rest in each worker's thread"}>
+      {collapsed ? 'Show all' : 'Collapse threads'}
+    </Button>
+  );
 }
 
 // A Desk's own tools, in a row: its usage and model, and, while it runs, the orchestrator's ⋮ (DeskMenu: its conversation,

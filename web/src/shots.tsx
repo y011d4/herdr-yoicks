@@ -22,11 +22,11 @@ import { apiGet, loadToken, setToken } from './api.ts';
 import { DESKTOP_QUERY } from './composer-keys.ts';
 import { draftKey, setDraft, setQuote, setRepo } from './drafts.ts';
 import { parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
-import { setAppState, STORAGE_DESK, store } from './store.ts';
+import { deskThreads, openThread, setAppState, setDeskChat, setThreadsCollapsed, STORAGE_DESK, store } from './store.ts';
 import { LONG_PRESS } from './swipe.ts';
 import { createTerminal } from './terminal.ts';
 import { theme, WIDE_QUERY } from './theme.ts';
-import { COMPACTION, conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, type TimelineItem } from './transcript.ts';
+import { COMPACTION, conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, splitThread, type TimelineItem } from './transcript.ts';
 import type { AppState, HeadlessCompaction, HeadlessOutgoing, OrchestratorView, ReadResponse, TranscriptResponse } from './types.ts';
 import { AgentDrawer } from './ui/AgentDrawer.tsx';
 import { createChatLog } from './ui/ChatLog.tsx';
@@ -40,6 +40,7 @@ import { openSchedules, SchedulesSheet } from './ui/Schedules.tsx';
 import { Settings } from './ui/Settings.tsx';
 import { SettingsSheet } from './ui/SettingsSheet.tsx';
 import { Sidebar } from './ui/Sidebar.tsx';
+import { ThreadPane } from './ui/Thread.tsx';
 import { Todos } from './ui/Todos.tsx';
 import { Token } from './ui/Token.tsx';
 import type { Topbar } from './ui/App.tsx';
@@ -163,11 +164,11 @@ const asks = (header: string): boolean => !!$('#headless-prompt .chat-prompt-hea
 
 /** a chat log's items, as pane-view.ts has its engine draw them (`desk`: a Desk's, with its Reply and times; `typing`: its
  *  orchestrator at work) */
-function Chat({ items, desk: isDesk = false, outbox = [], typing = null, compactions = [] }:
-  { items: TimelineItem[]; desk?: boolean; outbox?: HeadlessOutgoing[]; typing?: string | null; compactions?: HeadlessCompaction[] }) {
+function Chat({ items, desk: isDesk = false, outbox = [], typing = null, compactions = [], threads }:
+  { items: TimelineItem[]; desk?: boolean; outbox?: HeadlessOutgoing[]; typing?: string | null; compactions?: HeadlessCompaction[]; threads?: string }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined, todo: isDesk ? noop : undefined, undelivered: isDesk ? noop : undefined, interrupt: isDesk ? noop : undefined });
+    const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined, todo: isDesk ? noop : undefined, undelivered: isDesk ? noop : undefined, interrupt: isDesk ? noop : undefined, threads });
     log.reset(items);
     log.outbox(outbox);
     log.compactions(compactions);
@@ -237,6 +238,16 @@ const shots: Shot[] = [
   { name: 'chat-sidechain', draw: () => chat('p5', kind('assistant', (it) => it.sidechain)) },
   // a Desk's chat: a conversation (its bubbles and times, [yoicks] notices with a worker's name, a message of two posts)
   { name: 'chat-home', draw: () => deskChat('hl:work') },
+  // the same on a PC collapsing its workers' threads: a line per worker event (a start, a post's summary) with what its thread
+  // has after it; a post about several workers in full
+  { name: 'chat-summary', sizes: ['pc'], before: () => setThreadsCollapsed(true), draw: async () => <Chat desk threads="work" items={conversationItems(await transcript('hl:work'))} /> },
+  // a worker's thread beside its Desk's chat (a PC's): work's flaky-test, opened at its post's summary as its "N replies" opens it
+  // (outlined): its start, its notices, the post, and a post about it and another worker pointing at the chat
+  { name: 'thread', sizes: ['pc'], pc: 440, height: 720, draw: async () => {
+    setDeskChat({}, { desk: 'work', items: conversationItems(await transcript('hl:work')) });
+    openThread('work', 'flaky-test', deskThreads()!.threads.get('flaky-test')!.findIndex((it) => it.kind === 'assistant' && !!splitThread(it.text).summary));
+    return <ThreadPane desk="work" covered={false} />;
+  }, act: () => shown('#thread-pane [data-at]') },
   // a message ■ cut short ("interrupted" after its time), what it had said in reply by then ("cut off")
   { name: 'chat-interrupt', draw: () => deskChat('hl:personal', (items) => { const i = items.findIndex(isInterrupt); return items.slice(i - 2, i + 1); }) },
   // a reply, what it quotes on top, and its own ↩ (focused, as a keyboard does: on a PC it shows in its bubble's corner)
@@ -377,7 +388,7 @@ const shots: Shot[] = [
   // Desk's), Open in herdr, ⋯ (here focused from the keyboard, which shows them too: a shot has no pointer); a waiting
   // agent's, its question and answers as they were; one under Other, no Ask. On a touch screen a long press opens its
   // menu's actions in a sheet, and a swipe left uncovers Ask and More
-  { name: 'agent-hover', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
+  { name: 'agent-hover', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} thread="personal" />,
     act: async () => { (await shown('[data-agent-menu="p2"]')).focus(); } },
   { name: 'agent-hover-blocked', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />,
     act: async () => { await shown(ASKED); (await shown('[data-agent-menu="p1"]')).focus(); } },

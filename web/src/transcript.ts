@@ -2,7 +2,7 @@
  * transcript.ts — Claude Code's transcript items (TimelineItem) for the chat view, pure: the markdown
  * of its prose as escaped HTML (renderMarkdown, inlineMarkdown), the [yoicks] notices of a user turn,
  * what a Desk's chat keeps (conversationItems, latestActivity), and its posts' thread tags and the threads they make
- * (splitThread, threadItems). ui/ChatLog.tsx draws the items;
+ * (splitThread, threadItems, threadReplies). ui/ChatLog.tsx draws the items;
  * pane-view.ts owns the container and its live updates.
  *
  * TimelineItem mirrors the Go bridge's (internal/bridge/types.go): the two share
@@ -545,6 +545,8 @@ export interface Threads {
   central: TimelineItem[];
   /** each worker's thread by its key, its herdr name (a name started again: `<name>#2`, `#3`…), in the chat's order */
   threads: Map<string, TimelineItem[]>;
+  /** each piece of a user turn cut where its parts go apart: the item it was cut from (the one the chat shows whole) */
+  cutFrom: Map<TimelineItem, TimelineItem>;
 }
 
 /**
@@ -554,8 +556,9 @@ export interface Threads {
  * - a post tagged for one worker (splitThread): its thread, and central too when it has a summary (the chat's line of it);
  *   for several: central, in full, and each one's thread (there, a reference to it); untagged, or naming nobody: central;
  * - the bridge's notices about a worker (a status change, a start, a task sent or not, its worktree removed, a to-do item
- *   of its done or dismissed by the user): its thread, but a worker's last status notice saying it turned blocked stays
- *   central too (the chat's card of what it waits on hangs under it: lastBlocked);
+ *   of its done or dismissed by the user): its thread, but its start stays central too (where its thread begins, in a
+ *   chat that collapses its threads), and so does a worker's last status notice saying it turned blocked (the chat's card
+ *   of what it waits on hangs under it: lastBlocked);
  * - the user's message quoting an agent (Ask: `> Agent: <name> …`) or a to-do item with a worker: that worker's thread;
  * - everything else (the user's own words, the Desk's questions, a compaction…): central.
  * A user turn whose parts go apart (a wake-up telling of two workers) is cut into one item per part. A thread starts again
@@ -574,6 +577,7 @@ export function threadItems(items: TimelineItem[], workers: Iterable<string>): T
   }
   const central: TimelineItem[] = [];
   const threads = new Map<string, TimelineItem[]>();
+  const cutFrom = new Map<TimelineItem, TimelineItem>();
   const run = new Map<string, string>(); // a worker's thread now
   const runs = new Map<string, number>();
   const dirs = new Map<string, string>(); // the dir a worker was started in → the thread it was started in
@@ -594,8 +598,9 @@ export function threadItems(items: TimelineItem[], workers: Iterable<string>): T
     }
     // the longest dir it names (one dir may begin another's name)
     const removed = l.startsWith(REMOVED) ? [...dirs].filter(([d]) => l.startsWith(`${REMOVED}${d} `) || l === `${REMOVED}${d}`).sort(([a], [b]) => b.length - a.length)[0]?.[1] : undefined;
-    const to = removed ?? key(WORKER_NOTICE.exec(l)?.[2] ?? TICKED_OFF.exec(l)?.[1]);
-    return { text: l, images: false, to, central: !to || stays };
+    const named = WORKER_NOTICE.exec(l);
+    const to = removed ?? key(named?.[2] ?? TICKED_OFF.exec(l)?.[1]);
+    return { text: l, images: false, to, central: !to || stays || named?.[1] === '[yoicks] started ' };
   };
   const asked = (text: string): string | null => {
     const q = parseQuote(text);
@@ -626,10 +631,34 @@ export function threadItems(items: TimelineItem[], workers: Iterable<string>): T
     for (const p of parts) {
       const piece: TimelineItem = { ...it, text: p.text };
       if (!p.images) delete piece.images;
-      put(fromTool.has(it) ? made(piece) : piece, p.to, p.central);
+      const cut = fromTool.has(it) ? made(piece) : piece;
+      cutFrom.set(cut, it);
+      put(cut, p.to, p.central);
     }
   });
-  return { central, threads };
+  return { central, threads, cutFrom };
+}
+
+/** What went to a thread alone after one of its lines in the chat: how many items, and the last one's time. */
+export interface Replies { n: number; last: number | null }
+
+/**
+ * A chat that collapses its threads keeps of each the lines `central` has (a post's summary, a start, a wait on the user):
+ * by each such line, what its thread has after it alone, up to its next one. A post about several workers is in full in
+ * the chat, no line of one: neither counted nor counting.
+ */
+export function threadReplies({ central, threads }: Threads): Map<TimelineItem, Replies> {
+  const shown = new Set(central);
+  const out = new Map<TimelineItem, Replies>();
+  for (const list of threads.values()) {
+    let at: Replies | null = null;
+    for (const it of list) {
+      if (!shown.has(it)) {
+        if (at) { at.n++; at.last = it.ts ?? at.last; }
+      } else if (it.kind !== 'assistant' || splitThread(it.text).names.length < 2) out.set(it, at = { n: 0, last: null });
+    }
+  }
+  return out;
 }
 
 /** The suggestions of the latest reply, folded over newly arrived items (`prev`: the previous result): an assistant

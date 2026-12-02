@@ -441,6 +441,13 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   #app:has(> #sidebar) > #topbar { grid-area: 1 / 2; }
   #app:has(> #sidebar) > #reconnect-banner { grid-area: 2 / 2; }
   #app:has(> #sidebar) > #screen { grid-area: 3 / 2; min-height: 0; }
+  /* a worker's thread (ui/Thread.tsx), while one is open: a third column, the whole height, at the right of the chat's
+     (topbar, banner, #screen), up to 440px, the chat's column keeping 520px down to 320px of its own (at 1024px: 336px) */
+  #app:has(> #thread-pane) {
+    --thread-w: clamp(320px, calc(100vw - var(--sidebar-w) - 520px), 440px);
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--thread-w);
+  }
+  #app > #thread-pane { grid-area: 1 / 3 / -1 / 4; }
   /* the rail and the Desk's column side by side, each scrolling on its own (their rows reorder with each status change:
      no scroll anchoring, ui/Sidebar.tsx and ui/DeskPanel.tsx) */
   #sidebar {

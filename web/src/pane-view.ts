@@ -185,7 +185,10 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     orchestratorPost(headlessName(paneId)!, 'undelivered', resend ? { id, resend } : { id, dismiss: true })
       .catch((err: Error) => showToast(resend ? 'Not resent' : 'Not dismissed', err.message));
   };
-  const chat = createChatLog(chatEl, { desk, reply: desk ? opts.reply : undefined, todo: desk ? opts.todo : undefined, undelivered: headless ? undelivered : undefined, interrupt: headless ? opts.interrupt : undefined }); // draws the items (React) into chatEl; this keeps the scroll
+  // draws the items (React) into chatEl; this keeps the scroll. A Desk's are its chat on show, its workers' threads too
+  // (ui/Thread.tsx draws one beside it from them: no watch of its own)
+  const chat = createChatLog(chatEl, { desk, reply: desk ? opts.reply : undefined, todo: desk ? opts.todo : undefined, undelivered: headless ? undelivered : undefined,
+    interrupt: headless ? opts.interrupt : undefined, threads: desk ? headlessName(paneId) ?? undefined : undefined });
   // A Desk's messages its transcript doesn't show yet (its State's headless.outbox), drawn after the chat's items: one
   // just sent brings the chat to its end, as the user is looking for it there.
   let outbox: string[] = [];
