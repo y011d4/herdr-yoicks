@@ -621,12 +621,12 @@ function ThreadHead({ names, summary }: { names: string[]; summary: string }) {
   );
 }
 
-/** A worker's name with its status now (none in the State: ended, a ring), opening it. */
+/** A worker's name with its status now (none in the State: ended, a ring), opening it; one wider than the heading wraps. */
 function WorkerName({ name }: { name: string }) {
   const status = useSyncExternalStore(subscribe, () => paneNamed(name)?.agent?.status ?? 'stopped');
   return (
-    <UnstyledButton className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-semibold underline-offset-2 hover:underline" fz="inherit" title={name}
-      data-agent={name} onClick={() => openAgentNamed(name)}><StatusDot status={status} /><span className="truncate">{name}</span></UnstyledButton>
+    <UnstyledButton className="inline-flex min-w-0 max-w-full items-center gap-1.5 text-left font-semibold underline-offset-2 hover:underline" fz="inherit"
+      data-agent={name} onClick={() => openAgentNamed(name)}><StatusDot status={status} /><span className="min-w-0 wrap-anywhere">{name}</span></UnstyledButton>
   );
 }
 
