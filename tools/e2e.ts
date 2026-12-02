@@ -1428,7 +1428,8 @@ async function p15(c: Ctx) {
 /** P18: BASE's drawer of Desks (390x400), its column the phone's list of agents, under state pushes, each a rename of
  *  wc-less's tab (wc- kept), so its row changes: scrolled to 200px the column keeps its node and scrollTop, also when
  *  wc-probe's change reorders the rows; a finger down (moved 50px) holds every row until it lifts; a still tap on
- *  wc-less's row with a push arriving while the finger is down still opens it. */
+ *  wc-less's row with a push arriving while the finger is down still opens it; a long press on it opens its sheet, whose
+ *  first tap is taken (P18.press). */
 async function p18(c: Ctx) {
   const { pg, rec } = c;
   const less = rec.names.less;
@@ -1519,6 +1520,26 @@ async function p18(c: Ctx) {
     const whileDown = p3 && pg.stateMarkT >= tDown && pg.stateMarkT < tUp;
     result(c, whileDown && !menu.timeout, 'P18.tap', `push=${p3},pushAt=${pg.stateMarkT - tDown}ms,liftAt=${tUp - tDown}ms,menu=${ms(menu)}`,
       "a push arriving while a finger is down on wc-less's row: lifting it (a still tap) opens its menu within 1s");
+
+    // a long press (700ms still) on wc-less's row: its menu's actions in a sheet, no menu; the first tap after the lift, on
+    // the sheet's Open, is taken (its drawer)
+    await deskDrawer(c, less);
+    const r = await pg.at(CARD);
+    await pg.uncovered(CARD, r);
+    await pg.touch('touchStart', [[r.x, r.y]]);
+    await sleep(700);
+    await pg.touch('touchEnd', []);
+    const sheet = `document.querySelector('[data-agent-sheet=${js(less)}]')`;
+    const sheetUp = await pg.until(`!!${sheet}?.querySelector('[data-action=show]') && !!${sheet}.querySelector('[data-action=stop]')`, 2000);
+    const noMenu = await pg.ev(`!document.querySelector('[data-agent-more=${js(less)}]')`);
+    let opened = { ms: 0, timeout: true };
+    if (!sheetUp.timeout) {
+      await pg.tapEl(`${sheet}.querySelector('[data-action=show]')`);
+      opened = await pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)} && !${sheet}`, 2000);
+    }
+    result(c, !sheetUp.timeout && noMenu && !opened.timeout, 'P18.press', `sheet=${ms(sheetUp)},noMenu=${noMenu},firstTap=${ms(opened)}(${await pg.hash()})`,
+      "a long press (700ms) on wc-less's row in the drawer opens its sheet (Open, Stop agent…) within 2s and no menu; the first tap " +
+        "after the lift, on the sheet's Open, opens its drawer (#/pane/<it>) within 2s, the sheet gone");
   } finally {
     pg.stateMark = '';
     await pg.ev(`document.getElementById('wc-pad')?.remove(), 1`);
@@ -1873,7 +1894,8 @@ async function w1(c: Ctx) {
   }
 }
 
-/** W2: on a PC (1280px) an agent row's menu (a click on its row in BASE's Desk panel: Dashboard.tsx's AgentRow) stops it: Stop agent…
+/** W2: on a PC (1280px) an agent row shows no ⋯ at rest, and does under the pointer, on its first line; its menu (a click
+ *  on its row in BASE's Desk panel: Dashboard.tsx's AgentRow) stops it: Stop agent…
  *  asks first (Cancel sends nothing), Stop sends one DELETE /api/panes/<it> and the pane goes, the Desk staying (no drawer).
  *  No Ask there: BASE is stopped, no orchestrator to ask. Its agent, wc-rowstop, is its own (cat in a shell report-agent'ed
  *  as claude: a process in its foreground, so its account is known and the Desk lists it), opened here and gone by its
@@ -1900,8 +1922,15 @@ async function w2(c: Ctx) {
     await mobile(pg, false);
     await loadApp(c, BASE); // a new document: a PC's pointer
     const row = await pg.until(`!!${MORE}`, 5000);
-    if (row.timeout) throw new Error(`no ⋮ on wc-rowstop's row in ${BASE}'s panel`);
+    if (row.timeout) throw new Error(`no row of wc-rowstop in ${BASE}'s panel`);
     guard(c.rec, rowStop);
+    // no ⋯ at rest; the pointer over the row shows it (a mouse's), on its first line
+    const DOTS = `${MORE}.querySelector('[data-action=agent-more]')`;
+    const bare = !(await pg.ev(`!!${DOTS}?.checkVisibility()`));
+    const over = await pg.at(MORE);
+    await pg.S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: over.x, y: over.y });
+    const hover = await pg.until(`${DOTS}?.checkVisibility() && (() => { const d = ${DOTS}.getBoundingClientRect(), n = ${MORE}.querySelector('.mantine-NavLink-label > span').getBoundingClientRect();
+      return Math.abs((d.top + d.bottom) / 2 - (n.top + n.bottom) / 2) <= 2; })()`, 2000);
     const t0 = Date.now();
     await click(MORE);
     const menu = await pg.until(`!!${STOP}`, 2000);
@@ -1921,9 +1950,9 @@ async function w2(c: Ctx) {
     const del = await waitFn(async () => dels(t1) === 1, 3000, 100);
     const gone = await waitFn(async () => !(await paneOf(c, rowStop)), 5000, 200);
     const stayed = await pg.ev(`location.hash === ${js(BASE)} && !document.querySelector('.agent-drawer-content')`);
-    result(c, !menu.timeout && !ask && !confirm.timeout && cancelled === 0 && !del.timeout && !gone.timeout && stayed, 'W2',
-      `menu=${ms(menu)},ask=${ask},confirm=${ms(confirm)},cancelDeletes=${cancelled},delete=${ms(del)},paneGone=${ms(gone)},stayed=${stayed}`,
-      `1280px: wc-rowstop's row in ${BASE}'s panel opens its menu, with Stop agent… (no Ask: a stopped Desk); it asks first: Cancel sends no DELETE, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`);
+    result(c, bare && !hover.timeout && !menu.timeout && !ask && !confirm.timeout && cancelled === 0 && !del.timeout && !gone.timeout && stayed, 'W2',
+      `bare=${bare},hover=${ms(hover)},menu=${ms(menu)},ask=${ask},confirm=${ms(confirm)},cancelDeletes=${cancelled},delete=${ms(del)},paneGone=${ms(gone)},stayed=${stayed}`,
+      `1280px: wc-rowstop's row in ${BASE}'s panel shows no ⋯ until the pointer is over it, then within 2s, centred on its first line (±2px); it opens its menu, with Stop agent… (no Ask: a stopped Desk); it asks first: Cancel sends no DELETE, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`);
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again
