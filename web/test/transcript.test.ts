@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, threadItems, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { act, createElement } from 'react';
 import { getToasts } from '../src/notify.ts';
@@ -847,6 +848,16 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     // a post that shows nothing is none in the chat: a tag alone without a summary (one with it, naming several, or whose names don't read, has a heading)
     assert.deepEqual(conversationItems([a('<!-- thread w-a -->\n\n---\n\n<!-- thread w-a: merged -->\n\n---\n\n<!-- thread w-a, w-b -->\n\n---\n\n<!-- thread Bad -->')])
       .map((i) => (i as { text: string }).text), ['<!-- thread w-a: merged -->', '<!-- thread w-a, w-b -->', '<!-- thread Bad -->']);
+  });
+
+  it('reads each tag rules.md shows the orchestrator: its workers, a summary of at most 60 characters', () => {
+    const rules = readFileSync(decodeURIComponent(new URL('../../orchestrator/rules.md', import.meta.url).pathname).replace(/^\/@fs/, ''), 'utf8'); // as contract.test's
+    const tags = rules.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('<!-- thread'));
+    assert.equal(tags.length, 3);
+    for (const tag of tags) {
+      const { names, summary } = splitThread(`${tag}\nwords`);
+      assert.ok(names.length > 0 && [...summary].length <= 60, tag);
+    }
   });
 
   it('reads a tag whose names don\'t read as naming nobody, its words the summary (nothing lost); anything else is no tag and stays as written', () => {

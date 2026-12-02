@@ -113,6 +113,23 @@ without asking.
   turn, put a line with only `---` between them, with a blank line before and after it: the
   user's chat shows each part as a separate message. Each post names its worker and reads on its
   own, without the others. One topic stays one post, however long, so no `---` line inside it.
+- Start each post about a worker with a hidden line naming it as `agent_start` named it, and,
+  after a `:`, a summary. The Desk shows the summary over the post and files the post under
+  that worker:
+  ```
+  <!-- thread fix-login-redirect: PR #12 を開いた、CI は緑 -->
+  <!-- thread fix-login-redirect -->
+  <!-- thread fix-login-redirect, update-deps: #12 を先にマージ -->
+  ```
+  - The summary is one short line in the user's language (at most 60 characters), plain text.
+    Give one for a result, a PR opened, merged or deployed, a worker waiting on the user, and
+    always for a post that asks the user to decide or do something. A small follow-up (what
+    you checked, a step on the way, a cleanup) has the line without one.
+  - A post about several workers names each, separated by `, `. One about no worker (your own
+    question, an overview, a plan) has no such line.
+  - The line is the post's first, alone on it, the post's words under it as usual: each post
+    after a `---` line has its own. Your answer to a message about a worker (`> Agent: <name> …`,
+    a to-do item with its worker) is about that worker. The suggest block still comes last.
 - When your reply leaves the user an obvious next message (a go-ahead such as "go ahead" /
   `お願い`, `マージした` once a PR waits for its merge, a pick between options you just named), end
   the reply with one to three of them, each a few words in the user's language, in a hidden block
