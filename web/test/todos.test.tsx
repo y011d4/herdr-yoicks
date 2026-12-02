@@ -422,6 +422,19 @@ describe('Todos', () => {
       assert.deepEqual(rows(), ['a1b2c3~Dismissed: merge it', 'd4e5f6:log in']);
       await pass(UNDO_WINDOW);
       assert.deepEqual(reqs.map((r) => `${r.method} ${r.url}`), ['DELETE /api/orchestrators/personal/todos/a1b2c3?dismiss=1']);
+      // it fails: the item is back, as it was before the swipe (no actions out, no offset)
+      await fire(() => reqs[0].answer(500, { error: { code: 'error', message: 'disk full' } }));
+      assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in']);
+      const still = await finger(row('a1b2c3'), [100, 20, 50]);
+      assert.equal(still.defaultPrevented, false, 'a tap is its click (its menu), not one putting actions away');
+      const touch = new Touch({ identifier: 1, target: row('a1b2c3'), clientX: 100, clientY: 20 });
+      const moveTo = new Touch({ identifier: 1, target: row('a1b2c3'), clientX: 140, clientY: 20 });
+      await fire(() => {
+        row('a1b2c3').dispatchEvent(new TouchEvent('touchstart', { bubbles: true, cancelable: true, touches: [touch], changedTouches: [touch] }));
+        row('a1b2c3').dispatchEvent(new TouchEvent('touchmove', { bubbles: true, cancelable: true, touches: [moveTo], changedTouches: [moveTo] }));
+      });
+      assert.equal(row('a1b2c3').style.transform, 'translateX(40px)', 'a swipe from where it rests');
+      await fire(() => { row('a1b2c3').dispatchEvent(new TouchEvent('touchcancel', { bubbles: true })); });
     });
 
     it("a long press opens its sheet over the list, its menu's actions, the pressed item as it was: no click after the lift, and the first tap in it is taken", async () => {

@@ -224,9 +224,10 @@ function useSwipe(face: RefObject<HTMLDivElement | null>, done: () => void, pres
   };
   const at = (t: { clientX: number; clientY: number }, ms: number): Point => ({ x: t.clientX, y: t.clientY, t: ms });
   useEffect(() => () => clearTimeout(touch.current?.timer), []);
-  // Its moves, on the wrap itself (React's touchmove is passive): once a swipe's or a press's, cancelled, so the browser
-  // starts no scroll, nor the fling a fast swipe would leave going: Chrome takes the next tap, for half a second or so, to
-  // stop a fling, and a Dismiss tapped right after the swipe that uncovered it did nothing (seen over CDP, e2e's H9.swipe).
+  // Its moves, on the wrap itself (React's touchmove is passive): once a swipe's or a press's, cancelled, so the
+  // browser starts no scroll, nor the fling a fast swipe would leave going: Chrome takes the next tap (one 300ms after the
+  // lift, not one 600ms after, over CDP) to stop a fling, and a Dismiss tapped right after the swipe that uncovered it did
+  // nothing (H9.swipe).
   const moved = useRef(step);
   moved.current = step;
   const wrapRef = useCallback((el: HTMLDivElement | null) => {
@@ -239,7 +240,8 @@ function useSwipe(face: RefObject<HTMLDivElement | null>, done: () => void, pres
       if (e.cancelable && (g === 'swipe' || g === 'press')) e.preventDefault();
     };
     el.addEventListener('touchmove', own, { passive: false });
-    return () => { el.removeEventListener('touchmove', own); wrap.current = null; };
+    // gone (its row is its line with Undo now), it starts afresh if that comes back: no actions out, no offset
+    return () => { el.removeEventListener('touchmove', own); wrap.current = null; off.current = 0; setOpen(false); };
   }, []);
   // out, they go at a tap anywhere else
   useEffect(() => {
