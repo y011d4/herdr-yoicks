@@ -119,7 +119,7 @@ export function Todos({ o, now, ask }: { o: OrchestratorView; now: number; ask?:
 // What the user did to an item (Done, Dismiss, Snooze), by `<desk>/<id>`, until it is over: on its row with Undo for
 // UNDO_WINDOW, then its request on its way (`sent`). Here, not in its row: one acted on in a drawer that then closes, or
 // under a Desk no longer on show, still goes. An Undo (`setPending(key)`) clears its timer: nothing is sent.
-interface Pending { action: TodoAction; sent: boolean; from?: number | null; timer?: ReturnType<typeof setTimeout> }
+interface Pending { action: TodoAction; sent: boolean; from: number | null; timer?: ReturnType<typeof setTimeout> }
 const pending = new Map<string, Pending>();
 let acted = 0; // changes so far: what useActed re-renders on
 const listeners = new Set<() => void>();
@@ -159,12 +159,14 @@ const FAILED = { done: 'Could not tick it off', dismiss: 'Could not dismiss it',
 
 /** `action` on item `id` of Desk `desk`: its row says so with Undo, and its request goes once UNDO_WINDOW is over. Its
  *  row stays (sent) until the State shows it done (`settle` above): the item dropped, or under Later at its new
- *  due; a failure puts it back and says so; a 404 is one gone already (its orchestrator ticked it off). */
-function act(desk: string, id: string, action: TodoAction): void {
+ *  due; a failure puts it back and says so; a 404 is one gone already (its orchestrator ticked it off). `from`: the due
+ *  it was acted on at, as the user saw it. */
+function act(desk: string, id: string, action: TodoAction, from: number | null): void {
   const key = `${desk}/${id}`;
-  setPending(key, { action, sent: false, timer: setTimeout(() => { void send(); }, UNDO_WINDOW) });
+  setPending(key, { action, from, sent: false, timer: setTimeout(() => { void send(); }, UNDO_WINDOW) });
   async function send(): Promise<void> {
-    setPending(key, { action, sent: true, from: stateItem(key)?.due });
+    const mine: Pending = { action, from, sent: true };
+    setPending(key, mine);
     settleUndrawn(key); // a snooze to the due it has: no push will say so
     const r = todoRequest(desk, id, action);
     try {
@@ -172,7 +174,7 @@ function act(desk: string, id: string, action: TodoAction): void {
       settleUndrawn(key); // the push came first
     } catch (err) {
       if ((err as { status?: number }).status === 404) { settleUndrawn(key); return; }
-      setPending(key);
+      if (pending.get(key) === mine) setPending(key); // not one acted on since (its own due's snooze was over at once)
       showToast(FAILED[action.kind], (err as Error).message);
     }
   }
@@ -230,7 +232,7 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
   const due = item.due != null ? todoDue(item.due, now) : null;
   const sheet = useRowSheet(row);
   // its sheet too, where Snooze…'s choices were picked (an action of the sheet's own closes it): back with Undo, it stays shut
-  const take = (a: TodoAction): void => { setSnoozing(false); sheet.close(false); act(desk, item.id, a); };
+  const take = (a: TodoAction): void => { setSnoozing(false); sheet.close(false); act(desk, item.id, a, item.due); };
   const sw = useRowTouch({ press: sheet.show, swipe: { face: row, done: () => take({ kind: 'done' }) } });
   const own = (e: SyntheticEvent): void => e.stopPropagation(); // a link's tap is the link's, not the menu's
   if (p) {

@@ -218,6 +218,18 @@ describe('Sidebar', () => {
     await fire(() => setAppState(other));
     assert.ok(!has('[data-todo-undo="t2"]') && has('[data-todo="t2"]'), 'itself, under Later');
     assert.equal($('[data-action="todo-later"]').textContent, 'Later (2) ▾');
+    // snoozed, another due set elsewhere in its undo window, a finger on the list as it is sent: its line stays under the
+    // finger (the list still draws the due it was snoozed from), then the State's
+    await snooze('t2', in1.at);
+    await touch('touchstart', 1);
+    const again = structuredClone(other);
+    again.orchestrators[0].todos![0].due = in3.at + 7_200_000;
+    await fire(() => setAppState(again));
+    await pass();
+    assert.ok(has('[data-todo-undo="t2"]'), 'its line, under the finger');
+    await touch('touchend');
+    await act(async () => { vi.advanceTimersByTime(1); });
+    assert.ok(!has('[data-todo-undo="t2"]') && has('[data-todo="t2"]'), 'itself once it lifts');
   });
 
   it('holds still while a finger is down; the latest State shows after the last one lifts, in the same #desk-rail', async () => {

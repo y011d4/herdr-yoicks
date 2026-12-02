@@ -565,6 +565,26 @@ describe('Todos', () => {
     assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in'], 'back');
   });
 
+  it("a request's failure puts back only its own action: one taken since (its own due's snooze over at once) still goes", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(NOW);
+    const due = snoozeChoices(NOW)[0].at;
+    await show(desk([item('a1b2c3', 'merge it', { due })]));
+    await fire(() => container.querySelector<HTMLElement>('[data-action="todo-later"]')!.click());
+    await fire(() => row('a1b2c3').click());
+    await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!.click());
+    await fire(() => menu()!.querySelector<HTMLElement>(`[data-snooze-at="${due}"]`)!.click());
+    await pass(UNDO_WINDOW);
+    assert.ok(container.querySelector('[data-todo-undo]') === null, 'snoozed to the due it has: itself at once');
+    await fire(() => check('a1b2c3').click());
+    await fire(() => reqs[0].answer(500, { error: { code: 'error', message: 'disk full' } }));
+    assert.deepEqual(getToasts().map((t) => t.title), ['Could not snooze it']);
+    assert.ok(undoOf('a1b2c3') !== null, 'the done, still in its window');
+    await pass(UNDO_WINDOW);
+    assert.deepEqual(reqs.map((r) => `${r.method} ${r.url}`), [`PATCH /api/orchestrators/personal/todos/a1b2c3`, 'DELETE /api/orchestrators/personal/todos/a1b2c3']);
+    await fire(() => reqs[1].answer(500, { error: { code: 'error', message: 'disk full' } })); // nothing left on its way
+  });
+
   it("a preset refused (the clock moved on past it with no tick: a phone just woken) says so under the choices, the menu staying open", async () => {
     vi.useFakeTimers();
     vi.setSystemTime(at('2026-11-28T10:00:00')); // drawn at NOW, the day before: its tomorrow morning is past
