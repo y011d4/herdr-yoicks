@@ -10,7 +10,7 @@ import { act } from 'react';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
-import { UNDO_WINDOW } from '../src/todos.ts';
+import { snoozeChoices, UNDO_WINDOW } from '../src/todos.ts';
 import type { AppState, TodoItem } from '../src/types.ts';
 import { settingsDesk } from '../src/nav.ts';
 import { Sidebar } from '../src/ui/Sidebar.tsx';
@@ -175,6 +175,49 @@ describe('Sidebar', () => {
     c = await show('personal', pushed);
     await fire(() => $('[data-action="todo-later"]').click());
     assert.deepEqual([$('[data-action="todo-later"]').textContent, c.querySelector('[data-todo-undo]')], ['Later (1) ▾', null], 'itself again, under Later');
+  });
+
+  it('a sent request ends as the State shows it: a snooze to its own due at once; under a finger, once it lifts; a due set since, too', async () => {
+    vi.useFakeTimers();
+    const [in1, in3] = snoozeChoices(Date.now());
+    const s = fresh();
+    s.orchestrators[0].todos = [item('t1', 'Merge the PR'), item('t2', 'Log in'), { ...item('t3', 'Rotate the key'), due: in1.at }];
+    const c = await show('personal', s);
+    const $ = (sel: string): HTMLElement => c.querySelector<HTMLElement>(sel)!;
+    const has = (sel: string): boolean => c.querySelector(sel) !== null;
+    const snooze = async (id: string, at: number): Promise<void> => {
+      await fire(() => $(`[data-todo="${id}"]`).click());
+      await fire(() => $(`[data-todo-menu="${id}"] [data-action="todo-snooze"]`).click());
+      await fire(() => $(`[data-snooze="${id}"] [data-snooze-at="${at}"]`).click());
+    };
+    const pass = (): Promise<void> => fire(() => { vi.advanceTimersByTime(UNDO_WINDOW); }); // sent, answered: no push
+    await fire(() => $('[data-action="todo-later"]').click());
+    // snoozed to the due it has: the State won't change, nor say so
+    await snooze('t3', in1.at);
+    await pass();
+    assert.ok(!has('[data-todo-undo="t3"]') && has('[data-todo="t3"]'), 'itself again');
+    // done, the push dropping it while a finger is on the list: its line stays under the finger, out of the count
+    await fire(() => $('[data-todo="t1"] [data-action="todo-check"]').click());
+    await pass();
+    const touch = (type: string, fingers = 0) => fire(() => $('#desk-panel').dispatchEvent(new TouchEvent(type, { bubbles: true,
+      touches: Array.from({ length: fingers }, () => ({ clientX: 0 }) as Touch) })));
+    await touch('touchstart', 1);
+    const pushed = fresh();
+    pushed.orchestrators[0].todos = [item('t2', 'Log in'), { ...item('t3', 'Rotate the key'), due: in1.at }];
+    await fire(() => setAppState(pushed));
+    assert.ok(has('[data-todo-undo="t1"]'), 'its line, not drawn anew under the finger');
+    assert.equal($('[data-panel="needs"]').firstElementChild!.textContent, 'Needs you · 1');
+    await touch('touchend');
+    await act(async () => { vi.advanceTimersByTime(1); });
+    assert.ok(!has('[data-todo-undo="t1"]') && !has('[data-todo="t1"]'), 'gone once it lifts');
+    // snoozed, the State then has another due for it (set elsewhere while the link was down): the State's
+    await snooze('t2', in3.at);
+    await pass();
+    const other = structuredClone(pushed);
+    other.orchestrators[0].todos![0].due = in3.at + 3_600_000;
+    await fire(() => setAppState(other));
+    assert.ok(!has('[data-todo-undo="t2"]') && has('[data-todo="t2"]'), 'itself, under Later');
+    assert.equal($('[data-action="todo-later"]').textContent, 'Later (2) ▾');
   });
 
   it('holds still while a finger is down; the latest State shows after the last one lifts, in the same #desk-rail', async () => {

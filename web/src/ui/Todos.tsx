@@ -119,7 +119,7 @@ export function Todos({ o, now, ask }: { o: OrchestratorView; now: number; ask?:
 // What the user did to an item (Done, Dismiss, Snooze), by `<desk>/<id>`, until it is over: on its row with Undo for
 // UNDO_WINDOW, then its request on its way (`sent`). Here, not in its row: one acted on in a drawer that then closes, or
 // under a Desk no longer on show, still goes. An Undo (`setPending(key)`) clears its timer: nothing is sent.
-interface Pending { action: TodoAction; sent: boolean; timer?: ReturnType<typeof setTimeout> }
+interface Pending { action: TodoAction; sent: boolean; from?: number | null; timer?: ReturnType<typeof setTimeout> }
 const pending = new Map<string, Pending>();
 let acted = 0; // changes so far: what useActed re-renders on
 const listeners = new Set<() => void>();
@@ -131,17 +131,23 @@ function setPending(key: string, p?: Pending): void {
 }
 const subscribe = (l: () => void): (() => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 const usePending = (key: string): Pending | undefined => useSyncExternalStore(subscribe, () => pending.get(key));
-// A request is over once the State shows it (its done or dismissed item gone, its snoozed one at its new due), not at its
-// answer, which may come first (the push does, unless the link is down) and would count the item again until the push;
-// nor as its row goes (a drawer closed, another Desk on show, Later folded), which would too, and let it be acted on twice.
-subscribeState(() => {
-  for (const [key, p] of pending) {
-    if (!p.sent) continue;
-    const at = key.lastIndexOf('/');
-    const it = store.appState?.orchestrators.find((o) => o.name === key.slice(0, at))?.todos?.find((t) => t.id === key.slice(at + 1));
-    if (!it || (p.action.kind === 'snooze' && it.due === p.action.due)) setPending(key);
-  }
-});
+// A request is over once the State shows it, not at its answer, which may come first (the push does, unless the link is
+// down) and would count the item again until the push; nor as its row goes (a drawer closed, another Desk on show, Later
+// folded), which would too, and let it be acted on twice. A row drawn ends it as it draws the State showing it (`settle`
+// with its item: a list held under a finger keeps its line until the finger lifts); with none drawn, the State does.
+const drawn = new Map<string, number>(); // the rows drawn of each item
+const stateItem = (key: string): TodoItem | undefined => {
+  const at = key.lastIndexOf('/');
+  return store.appState?.orchestrators.find((o) => o.name === key.slice(0, at))?.todos?.find((t) => t.id === key.slice(at + 1));
+};
+/** Ends `key`'s sent request once `it`, the item as the State has it (or a row draws it), shows it: gone; a snooze's at its
+ *  due, or put off from the due it was sent from (another due set since: it is the State's again). */
+function settle(key: string, it: TodoItem | undefined): void {
+  const p = pending.get(key);
+  if (p?.sent && (!it || (p.action.kind === 'snooze' && (it.due === p.action.due || it.due !== p.from)))) setPending(key);
+}
+const settleUndrawn = (key: string): void => { if (!drawn.has(key)) settle(key, stateItem(key)); };
+subscribeState(() => { for (const key of [...pending.keys()]) settleUndrawn(key); });
 /** Re-renders at each item acted on, undone, failed or over: a component that counts items (needsYou, openTodos) calls it,
  *  so its count drops at the tap and comes back at an Undo or a failure. */
 export const useActed = (): number => useSyncExternalStore(subscribe, () => acted);
@@ -152,18 +158,20 @@ export const openTodos = (o: OrchestratorView): TodoItem[] => (o.todos ?? []).fi
 const FAILED = { done: 'Could not tick it off', dismiss: 'Could not dismiss it', snooze: 'Could not snooze it' };
 
 /** `action` on item `id` of Desk `desk`: its row says so with Undo, and its request goes once UNDO_WINDOW is over. Its
- *  row stays (sent) until the State shows it done (subscribeState above): the item dropped, or under Later at its new
+ *  row stays (sent) until the State shows it done (`settle` above): the item dropped, or under Later at its new
  *  due; a failure puts it back and says so; a 404 is one gone already (its orchestrator ticked it off). */
 function act(desk: string, id: string, action: TodoAction): void {
   const key = `${desk}/${id}`;
   setPending(key, { action, sent: false, timer: setTimeout(() => { void send(); }, UNDO_WINDOW) });
   async function send(): Promise<void> {
-    setPending(key, { action, sent: true });
+    setPending(key, { action, sent: true, from: stateItem(key)?.due });
+    settleUndrawn(key); // a snooze to the due it has: no push will say so
     const r = todoRequest(desk, id, action);
     try {
       await (r.body ? apiPatch(r.path, r.body) : apiDelete(r.path));
+      settleUndrawn(key); // the push came first
     } catch (err) {
-      if ((err as { status?: number }).status === 404) return;
+      if ((err as { status?: number }).status === 404) { settleUndrawn(key); return; }
       setPending(key);
       showToast(FAILED[action.kind], (err as Error).message);
     }
@@ -207,6 +215,16 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
     if (was.current !== !!p && focusLost()) (p ? undo : row).current?.focus();
     was.current = !!p;
   }, [p]);
+  // its request ended as it draws the State showing it (settle); once it goes, by the State
+  useEffect(() => { settle(key, item); });
+  useEffect(() => {
+    drawn.set(key, (drawn.get(key) ?? 0) + 1);
+    return () => {
+      const n = drawn.get(key)! - 1;
+      if (n) drawn.set(key, n);
+      else { drawn.delete(key); settle(key, stateItem(key)); }
+    };
+  }, [key]);
   const link = item.url ? linkLabel(item.url) : null;
   const review = item.url ? runningReview(store.appState, { desk, url: item.url }) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;

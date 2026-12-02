@@ -104,7 +104,13 @@ describe('Todos', () => {
   let unmount: () => Promise<void>;
   let container: HTMLElement;
   const desk = (todos: TodoItem[]): OrchestratorView => ({ ...structuredClone(recorded.orchestrators[0]), todos });
-  const show = async (o: OrchestratorView, now = NOW): Promise<void> => { ({ container, unmount } = await render(<Todos o={o} now={now} />)); };
+  // drawn from the State, as the app's: a sent request ends as the State shows it
+  const show = async (o: OrchestratorView, now = NOW): Promise<void> => {
+    const s = structuredClone(recorded);
+    s.orchestrators[0] = o;
+    setAppState(s);
+    ({ container, unmount } = await render(<Todos o={o} now={now} />));
+  };
   const row = (id: string): HTMLElement => container.querySelector<HTMLElement>(`[data-todo="${id}"]`)!;
   const menu = (): HTMLElement | null => container.querySelector<HTMLElement>('[role="menu"]');
   // its items, each divider between them a "—"
@@ -527,8 +533,10 @@ describe('Todos', () => {
     assert.deepEqual(rows(), ['a1b2c3~Snoozed until Fri 11/27 15:00: merge it', 'd4e5f6:log in'], 'answered: its line until the State has its new due');
     const pushed = structuredClone(recorded);
     pushed.orchestrators[0].todos = [item('a1b2c3', 'merge it', { due: at('2026-11-27T15:00:00') }), item('d4e5f6', 'log in')];
+    await unmount(); // drawn nowhere, the State ends it
     await fire(() => setAppState(pushed));
-    assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in'], 'itself again (this list drawn from the State before it)');
+    await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')])); // drawn again as before, for what follows
+    assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in'], 'over: itself again');
     assert.equal(getToasts().length, 0, 'its row said it');
     // its own day and time, under Pick a date & time… (tomorrow morning's to start with); one not ahead, or not a day
     // and a time, is refused here
