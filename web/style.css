@@ -64,8 +64,12 @@ html, body {
   overflow: hidden;
 }
 
-/* 15px text, on the body: the root stays 16px, for Mantine's and Tailwind's rem (theme.ts) */
-body { font-size: 15px; }
+/* 15px text, on the body: the root stays 16px, for Mantine's and Tailwind's rem (theme.ts).
+   The body holds what is placed absolutely (position: relative) and clips it without scrolling (overflow: clip, not
+   hidden), so the shell can't be scrolled even by script. Without it, an absolute element with no positioned ancestor
+   (an sr-only label far down the Desk's column) made the page taller than the window, and a scrollIntoView (a thread
+   opened at an item, a reply's original) scrolled the whole shell up, leaving an empty strip under it. */
+body { font-size: 15px; position: relative; overflow: clip; }
 
 /* A disabled control takes no click: not the pointer (theme.ts's cursorType, reset.css's) but Mantine's
    not-allowed, which its Button and ActionIcon set and UnstyledButton (an answer's option) doesn't. */

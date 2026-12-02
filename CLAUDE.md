@@ -991,6 +991,10 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   keyCode 229), and once per held key (`composer-keys.ts`); on a touch device only Send sends.
 - **`ui/App.tsx`: `#topbar`, `#reconnect-banner` and `#screen` stay the same elements** for the
   app's life (e2e observes `#screen`); a route render swaps what is inside them only.
+- **The page never scrolls, not even by script**: `body` is `position: relative; overflow: clip` (style.css). With
+  `overflow: hidden` a `scrollIntoView` or a focus could still scroll it whenever something placed absolutely with no
+  positioned ancestor sat past the window's bottom (an `sr-only` label far down a Desk's long column): opening a thread
+  at its item scrolled the whole shell up and left an empty strip under it. The shots' `screen-thread*-pc-short` show it.
 - **A row a finger swipes or presses (`ui/RowTouch.tsx`'s `useRowTouch`: a to-do item's, an agent's, which goes left only)**: while the finger is down the row is moved by its
   style alone, never drawn anew (a node replaced under the finger loses its touchend, and the tap after it with it); what
   a gesture opens is laid over it (the long press's sheet) or comes at the lift (a swipe's Done), never at a threshold.
@@ -1216,7 +1220,9 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   No herdr, no bridge: a stand-in serves `tools/shots-fixture.ts` (made-up data, typed as the web's
   `State`, so `pnpm run check:contract` fails when it goes stale; the shots are public, so never real
   data in it). Two kinds of shot. A few full screens, `screen-*` (the fixture's `scenes`: a running Desk, one with its
-  question open, a stopped one, a pane over a Desk, Settings), on a phone and a PC: how the components sit together.
+  question open, a stopped one, a pane over a Desk, Settings; a worker's thread beside a Desk's chat, open and closed
+  again, only on a short PC window, `pc-short`, under the Desk's column taller than it), on a phone and a PC (or the
+  sizes a scene names): how the components sit together.
   And each component drawn alone (`web/src/shots.tsx`, the comment lists them first): only a `vite build --mode shots`
   has it (main.tsx's branch, dead code in any other build; app.css leaves the file out of Tailwind's sources, so the CSS
   is the same), at `#/shot/<name>`: that component on the fixture's State (or one made from it), in a box of a fixed
