@@ -64,7 +64,7 @@ describe('todos.ts', () => {
   });
 
   it('reads a day and a time of day typed 24-hour; NaN for anything else', () => {
-    for (const t of ['18:30', '18.30', '1830', ' 18:30 ']) assert.equal(localInput(dayAt('2026-11-29', t)), '2026-11-29T18:30', t);
+    for (const t of ['18:30', '18.30', '1830', ' 18:30 ', '１８：３０', '１８３０']) assert.equal(localInput(dayAt('2026-11-29', t)), '2026-11-29T18:30', t);
     for (const [t, want] of [['9:05', '09:05'], ['905', '09:05'], ['09:05', '09:05'], ['9', '09:00'], ['0', '00:00'], ['23:59', '23:59']])
       assert.equal(localInput(dayAt('2026-11-29', t)), `2026-11-29T${want}`, t);
     for (const t of ['24:00', '18:60', '183', '6pm', '18:3', '', '1:2:3']) assert.ok(Number.isNaN(dayAt('2026-11-29', t)), t);
@@ -551,6 +551,20 @@ describe('Todos', () => {
     await fire(() => reqs[1].answer(500, { error: { code: 'error', message: 'could not save the to-do list: disk full' } }));
     assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Could not snooze it: could not save the to-do list: disk full']);
     assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in'], 'back');
+  });
+
+  it("a preset refused (the clock moved on past it with no tick: a phone just woken) says so under the choices, the menu staying open", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at('2026-11-28T10:00:00')); // drawn at NOW, the day before: its tomorrow morning is past
+    await show(desk([item('a1b2c3', 'merge it')]));
+    await fire(() => row('a1b2c3').click());
+    await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!.click());
+    await fire(() => [...menu()!.querySelectorAll<HTMLElement>('[data-snooze-at]')].at(-1)!.click()); // tomorrow morning, 11/28 09:00
+    assert.ok(menu() !== null, 'still open');
+    assert.equal(menu()!.querySelector('[data-snooze-error]')?.textContent, 'Pick a time ahead.');
+    assert.deepEqual(rows(), ['a1b2c3:merge it']);
+    await pass(UNDO_WINDOW);
+    assert.deepEqual(reqs, []);
   });
 
   it('the keyboard: Snooze… (Enter) opens its choices under it, the arrows go on into them, a field keeps its own; Escape closes the menu and puts the focus back on the item', async () => {

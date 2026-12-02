@@ -104,10 +104,10 @@ export function localInput(t: number): string {
 }
 
 /** Day `day`, as an <input type="date"> gives it ("2026-11-29"), at time `time` as typed, 24-hour ("18:30", "18.30",
- *  "1830", "9:05", "905", or "9" for 09:00), local time; NaN where either can't be read. */
+ *  "1830", "9:05", "905", or "9" for 09:00; full-width as an IME types them too), local time; NaN where either can't be read. */
 export function dayAt(day: string, time: string): number {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
-  const t = /^(\d{1,2})(?:[:.]?(\d{2}))?$/.exec(time.trim());
+  const t = /^(\d{1,2})(?:[:.]?(\d{2}))?$/.exec(time.normalize('NFKC').trim()); // NFKC: full-width digits, as an IME types them
   const h = Number(t?.[1]), m = Number(t?.[2] ?? 0);
   if (!d || !t || h > 23 || m > 59) return NaN;
   return new Date(Number(d[1]), Number(d[2]) - 1, Number(d[3]), h, m).getTime();

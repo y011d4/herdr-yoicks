@@ -322,16 +322,17 @@ function SnoozeChoices({ item, now, menu, snooze }: { item: TodoItem; now: numbe
     else setError('Pick a time ahead.');
   };
   const morning = localInput(nextMorning(now));
-  // one choice: in the menu a Menu.Item (the menu closes with a preset, which turns the item into its line with Undo), else
-  // a button; where a label and its day do not fit on one line (a 320px phone), the day goes under it, whole
+  // one choice: in the menu a Menu.Item that leaves the menu open (a pick turns the item into its line with Undo, the menu
+  // gone with it; one refused says why under them), else a button; where a label and its day do not fit on one line (a
+  // 320px phone), the day goes under it, whole
   const choice = (label: string, right: ReactNode, onClick: () => void, hook: Record<string, unknown>): ReactNode => menu
-    ? <Menu.Item key={label} {...ROW_ITEM} leftSection={<span className="w-4" />} rightSection={right} onClick={onClick} {...hook}>{label}</Menu.Item>
+    ? <Menu.Item key={label} {...ROW_ITEM} closeMenuOnClick={false} leftSection={<span className="w-4" />} rightSection={right} onClick={onClick} {...hook}>{label}</Menu.Item>
     : <Button key={label} variant="default" fullWidth justify="space-between" fw={500} onClick={onClick} {...hook}
       classNames={{ root: 'h-auto min-h-11 py-1.5', inner: 'flex-wrap gap-x-2.5', label: 'overflow-visible', section: 'ms-0' }} rightSection={right}>{label}</Button>;
   return (
     <div data-snooze={item.id} className={menu ? 'border-l-2 border-(--color-border) ms-4' : 'flex flex-col gap-1.5'}>
       {choices.map((c) => choice(c.label, <Text span fz={13} c="dimmed">{whenLabel(c.at)}</Text>, () => at(pick(c)), { 'data-snooze-at': c.at }))}
-      {choice('Pick a date & time…', panelMark(own), () => setOwn(!own), { 'data-action': 'snooze-own', 'aria-expanded': own, ...(menu ? { closeMenuOnClick: false } : {}) })}
+      {choice('Pick a date & time…', panelMark(own), () => setOwn(!own), { 'data-action': 'snooze-own', 'aria-expanded': own })}
       {own && (
         // the arrows in a field are the field's (a day's parts), not the menu's
         <form data-snooze-form="" className={`flex flex-wrap justify-end gap-1.5 ${menu ? 'px-3 py-1.5' : ''}`}
