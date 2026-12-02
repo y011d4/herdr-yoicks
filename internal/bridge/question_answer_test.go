@@ -176,6 +176,22 @@ func (f *fakeAsk) key(k string) {
 	}
 }
 
+// asked is a question as Claude Code 2.1.332 draws it, after indent (and bullet: the review's "● "): on a line, or one
+// longer than the dialog wrapped, each line after a "│ " (testdata/ask-dialog/review-long.txt; narrow.txt its tab).
+func asked(indent, bullet, text string) []string {
+	const width = 60
+	r := []rune(text)
+	if len(r) <= width {
+		return []string{indent + bullet + text}
+	}
+	var out []string
+	for pad := strings.Repeat(" ", len([]rune(bullet))); len(r) > 0; bullet = pad {
+		n := min(width, len(r))
+		out, r = append(out, indent+"│ "+bullet+string(r[:n])), r[n:]
+	}
+	return out
+}
+
 // screen draws it as Claude Code does (testdata/ask-dialog), under some output of the agent's.
 func (f *fakeAsk) screen() string {
 	rule := strings.Repeat("─", 60)
@@ -201,7 +217,7 @@ func (f *fakeAsk) screen() string {
 		out = append(out, "Review your answers", "")
 		for i, q := range f.qs {
 			if f.answer[i] != "" {
-				out = append(out, " ● "+q.Question, "   → "+f.answer[i])
+				out = append(append(out, asked(" ", "● ", q.Question)...), "   → "+f.answer[i])
 			}
 		}
 		if slices.Contains(f.answer, "") {
@@ -217,7 +233,7 @@ func (f *fakeAsk) screen() string {
 		}
 		return "  "
 	}
-	out = append(out, q.Question, "")
+	out = append(append(out, asked("", "", q.Question)...), "")
 	for r, o := range q.Options {
 		line := fmt.Sprintf("%s%d. ", mark(r), r+1)
 		switch {
@@ -387,6 +403,28 @@ func TestAnswerThreeQuestions(t *testing.T) {
 	}
 	if f.done != "submitted" || !slices.Equal(f.answer, []string{"docs/x", `Fields, Errors, "Glossary, \"short\""`, "List"}) || f.notes[2] != "keep it short, esc to cancel" {
 		t.Errorf("the dialog: %s %q notes %q", f.done, f.answer, f.notes)
+	}
+}
+
+// Four long questions, as a worker's often are: the review draws each after a │ (review-long.txt), which it is read
+// through to its Submit answers; the last two answered by typing.
+func TestAnswerLongQuestions(t *testing.T) {
+	b := askPane(t, []string{askLine("toolu_long", longQs)}, fakeScreen(longQs, -1))
+	if status, out := post(t, b, map[string]any{"id": "toolu_long", "answers": longAs}); status != 200 {
+		t.Fatalf("answer: %d %v", status, out)
+	}
+	down, enter := keyDown.raw, keyEnter.raw
+	paste := func(s string) string { return "\x1b[200~" + s + "\x1b[201~" }
+	want := []string{"1", "2", down, down, paste(longAs[2].Text), enter, down, down, paste(longAs[3].Text), enter, "1"}
+	if got := b.world.Typed("p9"); !slices.Equal(got, want) {
+		t.Errorf("typed %q,\nwant %q", got, want)
+	}
+	f := newFakeAsk(longQs)
+	for _, k := range b.world.Typed("p9") {
+		f.feed(k)
+	}
+	if f.done != "submitted" || !slices.Equal(f.answer, []string{"main", "The API team", longAs[2].Text, longAs[3].Text}) {
+		t.Errorf("the dialog: %s %q", f.done, f.answer)
 	}
 }
 

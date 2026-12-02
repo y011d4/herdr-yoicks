@@ -1,0 +1,19 @@
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Base  ☒ Owner  ☒ Wording  ☒ Release  ✔ Submit  →
+
+Review your answers
+
+ │ ● Which branch should the new documentation page about the export format go on, given that the release branch is
+ │   frozen until the end of the week?
+   → main
+ │ ● Who should review the page once it is written, and should the reviewer also check the examples against the API?
+   → The API team
+ │ ● このページの見出しは「エクスポート形式」と「書き出し形式」のどちらにしますか？ Note that the glossary already uses
+ │   one of them in two other pages, so changing it later means editing those pages too.
+   → どちらでもなく「出力形式」にする
+ │ ● When should the page be published, relative to the release that ships the export format, and should it be
+ │   announced?
+   → リリースの翌日に公開して、告知はしない
+
+❯ 1. Submit answers
+  2. Cancel

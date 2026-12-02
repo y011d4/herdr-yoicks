@@ -24,6 +24,17 @@ var (
 	threeQs  = []AskQuestion{qBase, qSections, qLayout}
 	quotedQs = []AskQuestion{{Question: "Which branch?", Header: "Base", Options: []AskOption{{Label: "main"}, {Label: "dev"}}},
 		{Question: "Which tags apply?", Header: "Tags", MultiSelect: true, Options: []AskOption{{Label: "bug"}, {Label: "docs"}}}}
+	// four long single-select questions (review-long.txt): the review draws each after a │; the last two answered by typing
+	longQs = []AskQuestion{
+		{Question: "Which branch should the new documentation page about the export format go on, given that the release branch is frozen until the end of the week?",
+			Header: "Base", Options: []AskOption{{Label: "main"}, {Label: "docs"}}},
+		{Question: "Who should review the page once it is written, and should the reviewer also check the examples against the API?",
+			Header: "Owner", Options: []AskOption{{Label: "The docs team"}, {Label: "The API team"}}},
+		{Question: "このページの見出しは「エクスポート形式」と「書き出し形式」のどちらにしますか？ Note that the glossary already uses one of them in two other pages, so changing it later means editing those pages too.",
+			Header: "Wording", Options: []AskOption{{Label: "Export format"}, {Label: "Write-out format"}}},
+		{Question: "When should the page be published, relative to the release that ships the export format, and should it be announced?",
+			Header: "Release", Options: []AskOption{{Label: "With the release"}, {Label: "After the release"}}}}
+	longAs = []askAnswer{{Pick: []string{"main"}}, {Pick: []string{"The API team"}}, {Text: "どちらでもなく「出力形式」にする"}, {Text: "リリースの翌日に公開して、告知はしない"}}
 )
 
 func dialog(t *testing.T, name string) string {
@@ -95,6 +106,11 @@ func TestParseAsk(t *testing.T) {
 	}
 	if s := parseAsk(dialog(t, "review-unanswered.txt")); !s.review || !s.unanswered || len(s.answers) != 0 {
 		t.Errorf("review-unanswered: %+v", s)
+	}
+	// long questions: each after a │, wrapped onto a line of its own after one too
+	s = parseAsk(dialog(t, "review-long.txt"))
+	if !s.review || s.unanswered || s.submit != 1 || !slices.Equal(s.answers, []string{"main", "The API team", longAs[2].Text, longAs[3].Text}) {
+		t.Errorf("review-long: %+v", s)
 	}
 	// one single-select question: a header, no tabs
 	fruit := AskQuestion{Question: "Which fruit should go first?", Header: "Fruit", Options: []AskOption{{Label: "apple"}, {Label: "banana"}}}
@@ -190,6 +206,8 @@ func TestAskNext(t *testing.T) {
 		{"review: a quoted typed text", "review-quoted.txt", quotedQs, []askAnswer{{Text: `ship it, then "tag" it`}, {Pick: []string{"bug"}, Text: `see "docs", later`}}, 2, false, want{key: digitKey(1), advance: true}},
 		{"review: another typed text", "review-quoted.txt", quotedQs, []askAnswer{{Text: `ship it, then "tag" it`}, {Pick: []string{"bug"}, Text: `see "docs" later`}}, 2, false, want{err: true}},
 		{"review: unanswered", "review-unanswered.txt", threeQs, three, 3, false, want{err: true}},
+		{"review: long questions, each after a │", "review-long.txt", longQs, longAs, 4, false, want{key: digitKey(1), advance: true}},
+		{"review: long questions, another typed text", "review-long.txt", longQs, []askAnswer{longAs[0], longAs[1], longAs[2], {Text: "リリースと同時に公開する"}}, 4, false, want{err: true}},
 		{"submitted", "permission.txt", threeQs, three, 4, false, want{done: true}},
 		{"gone", "permission.txt", threeQs, three, 1, false, want{err: true}},
 		{"another question", "one.txt", threeQs, three, 0, false, want{err: true}},

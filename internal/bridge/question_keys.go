@@ -16,7 +16,8 @@ package bridge
 //	Enter to select · Tab/Arrow keys to navigate · Esc to cancel
 //
 // With previews, each option row has the preview's box at its right and "Notes: press n to add notes" under the
-// box. The Submit tab is "Review your answers": "● <question>" and "→ <answer>" for each, then "1. Submit answers".
+// box. The Submit tab is "Review your answers": "● <question>" and "→ <answer>" for each (a long question's lines
+// after a │, as on its tab), then "1. Submit answers".
 
 import (
 	"fmt"
@@ -189,11 +190,12 @@ func parseAsk(screen string) *askScreen {
 	return s
 }
 
-// parseReview reads the Submit tab's answers and its Submit answers.
+// parseReview reads the Submit tab's answers and its Submit answers. A long question's lines start with │ there too
+// (" │ ● <question>", " │   <its next line>": testdata/ask-dialog/review-long.txt), as on its own tab.
 func (s *askScreen) parseReview(lines []string) {
 	inAnswer := false
 	for _, l := range lines {
-		t := jsTrim(l)
+		t := jsTrim(strings.TrimLeft(jsTrim(l), "│"))
 		switch {
 		case strings.HasPrefix(t, "●"):
 			s.answers, inAnswer = append(s.answers, ""), false
