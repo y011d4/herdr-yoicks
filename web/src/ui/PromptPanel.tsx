@@ -13,7 +13,8 @@
  */
 import { Button, Loader, SegmentedControl, Text, Textarea, UnstyledButton, type TextareaProps } from '@mantine/core';
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
-import { apiPost, orchestratorPost } from '../api.ts';
+import { orchestratorPost } from '../api.ts';
+import { pressOption } from '../blocked-prompts.ts';
 import { DESKTOP_QUERY, enterSends } from '../composer-keys.ts';
 import { showToast } from '../notify.ts';
 import type { PaneView, PanelPrompt } from '../pane-view.ts';
@@ -62,16 +63,16 @@ export function PromptPanel({ paneId, prompt, view }: { paneId: string; prompt: 
   }, [id]);
 
   async function tap(o: PromptOption): Promise<void> {
-    const to = parseInt(o.send, 10);
+    if (busy.current) return;
     // Claude's menus never exceed ~6 options: a multi-digit one would submit on its first digit, so
-    // it's refused, and the terminal below stays the way to answer it.
-    if (busy.current || !id || !Number.isInteger(to) || to < 1 || to > 9) return;
+    // it's refused (null), and the terminal below stays the way to answer it.
+    const post = pressOption(paneId, o.send, id);
+    if (!post) return;
     const mine = ++gen.current;
     busy.current = true;
     if (cooldown.current) { clearTimeout(cooldown.current); cooldown.current = null; }
     setSending(true);
     setSent(o.send);
-    const post = apiPost(`/api/panes/${encodeURIComponent(paneId)}/input`, { press: String(to), expect_prompt: id });
     // "Chat about this" hands the turn back to the user in this pane (no closing the drawer after it);
     // "Type something." opens a text field in the prompt, no answer yet (nothing to confirm). Both wait
     // for typing, which is the terminal's (a pane's chat is read-only): it opens once the press lands.
