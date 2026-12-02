@@ -2321,11 +2321,12 @@ async function h8(c: Ctx) {
     "'garbage 3': a stream_broken warning line within 5s, offering Clear alone");
 }
 
-/** H9: the to-do menu on a phone. Snooze… on one item and its first preset (in 1 hour): a PATCH with a due an hour ahead,
- *  the item out of the Needs you count, and wc-h1 not woken. Dismiss and Mark done on the other two each send their own
- *  DELETE (?dismiss=1 only for Dismiss), the item leaves the list, and wc-h1 is woken with a line of its own for each:
- *  dismissed (no next step) or done. The items are written into its list while the preview is stopped: its orchestrator
- *  has no todo tool here. */
+/** H9: the to-do list on a phone, each action held on its row with Undo for 5 s (todos.ts's UNDO_WINDOW) before its request.
+ *  Snooze… on one item and its first preset (in 1 hour): a PATCH with a due an hour ahead, sent once the window is over,
+ *  the item out of the Needs you count, and wc-h1 not woken. Dismiss (its menu) and ○ (on the row) on the other two each
+ *  send their own DELETE (?dismiss=1 only for Dismiss), each after the window, the item leaves the list, and wc-h1 is woken
+ *  with a line of its own for each: dismissed (no next step) or done. The ○ is undone once first: that sends nothing. The
+ *  items are written into its list while the preview is stopped: its orchestrator has no todo tool here. */
 async function h9(c: Ctx) {
   const { pg } = c;
   if (!c.preview) throw env('no preview record: H9 restarts the preview to give wc-h1 three to-do items');
@@ -2351,37 +2352,51 @@ async function h9(c: Ctx) {
       await pg.tap(p.x, p.y);
       return Date.now();
     };
+    const drawer = async (): Promise<void> => { if (!(await pg.ev(`!!document.querySelector('[data-desk-drawer]')`))) await pg.tapEl(needs); };
+    const item = (id: string, then = '') => `document.querySelector('[data-desk-drawer] [data-todo="${id}"]${then}')`;
     const pick = async (id: string, action: string): Promise<number> => {
-      if (!(await pg.ev(`!!document.querySelector('[data-desk-drawer]')`))) await pg.tapEl(needs);
-      await tapClear(`document.querySelector('[data-desk-drawer] [data-todo="${id}"]')`);
+      await drawer();
+      await tapClear(item(id));
       return tapClear(`document.querySelector('[data-todo-menu="${id}"] [data-action="${action}"]')`);
     };
     const reqs = (method: string, id: string, t: number) => pg.reqs.filter((q) => q.t >= t - 1000 && q.method === method && new URL(q.url).pathname.endsWith(`/todos/${id}`));
+    // how long after `t` the first request of these went (none: -1)
+    const after = (qs: Req[], t: number): number => (qs.length ? qs[0].t - t : -1);
     const ts = await pick(ids[2], 'todo-snooze');
     const tp = await tapClear(`document.querySelector('[data-snooze="${ids[2]}"] [data-snooze-at]')`);
+    const held = await pg.until(`!!document.querySelector('[data-desk-drawer] [data-todo-undo="${ids[2]}"] [data-action="todo-undo"]')`, 2000);
     const snoozed = await waitFn(async () => {
       const due = (await hlView(c, 'wc-h1'))?.todos?.find((t: any) => t.id === ids[2])?.due ?? 0;
       return due > tp + 59 * 60_000 && due <= tp + 61 * 60_000;
-    }, 3000, 100);
+    }, 9000, 100);
     const left = await pg.until(count(2), 3000);
-    const patch = reqs('PATCH', ids[2], ts).map((q) => typeof q.body?.due);
+    const patches = reqs('PATCH', ids[2], ts);
+    const patch = patches.map((q) => typeof q.body?.due);
     const t0 = await pick(ids[0], 'todo-dismiss');
-    const gone0 = await waitFn(async () => !(await hlView(c, 'wc-h1'))?.todos?.some((t: any) => t.id === ids[0]), 3000, 100);
-    await pick(ids[1], 'todo-done');
-    const gone1 = await waitFn(async () => !(await hlView(c, 'wc-h1'))?.todos?.some((t: any) => t.id === ids[1]), 3000, 100);
+    const gone0 = await waitFn(async () => !(await hlView(c, 'wc-h1'))?.todos?.some((t: any) => t.id === ids[0]), 9000, 100);
+    // ○, Undo, ○ again: only the second one goes
+    await drawer();
+    const tu = await tapClear(item(ids[1], ' [data-action="todo-check"]'));
+    await tapClear(`document.querySelector('[data-desk-drawer] [data-todo-undo="${ids[1]}"] [data-action="todo-undo"]')`);
+    const t1 = await tapClear(item(ids[1], ' [data-action="todo-check"]'));
+    const gone1 = await waitFn(async () => !(await hlView(c, 'wc-h1'))?.todos?.some((t: any) => t.id === ids[1]), 9000, 100);
     const said = (line: string) => async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.text?.includes(line));
     const dismissed = await waitFn(said(`[yoicks] to-do dismissed by the user: ${tag} not needed`), 10_000, 300);
     const done = await waitFn(said(`[yoicks] to-do done by the user: ${tag} did it`), 10_000, 300);
     const wrong = await said(`[yoicks] to-do done by the user: ${tag} not needed`)();
     const woken = await said(`${tag} later`)(); // the done and dismissed lines are in: a wake-up for the snooze would be too
-    const q0 = reqs('DELETE', ids[0], t0).map((q) => new URL(q.url).search), q1 = reqs('DELETE', ids[1], t0).map((q) => new URL(q.url).search);
-    result(c, !listed.timeout && patch.join() === 'number' && !snoozed.timeout && !left.timeout && !woken && q0.join('|') === '?dismiss=1' && q1.length === 1 && q1[0] === '' &&
-      !gone0.timeout && !gone1.timeout && !dismissed.timeout && !done.timeout && !wrong, 'H9',
-      `listed=${ms(listed)},snooze=${patch.join() || 'none'}:${ms(snoozed)},count2=${ms(left)},snoozeWoke=${woken},dismiss=${q0.join('|') || 'none'},` +
-        `done=${q1.length ? q1.map((s) => s || 'plain').join('|') : 'none'},gone=${ms(gone0)}/${ms(gone1)},woken=${ms(dismissed)}/${ms(done)},doneForDismissed=${wrong}`,
-      'wc-h1 with three to-do items (written while the preview was stopped): Needs you · 3 within 20s; Snooze… on the third, In 1 hour: one PATCH ' +
-        "{due: a number}, /api/state's due an hour ahead and Needs you · 2 within 3s, no wake-up naming it; Dismiss on the first sends " +
-        'DELETE …/todos/<it>?dismiss=1, Mark done on the second one plain DELETE, each off /api/state within 3s; its transcript gets ' +
+    const d0 = reqs('DELETE', ids[0], t0), d1 = reqs('DELETE', ids[1], tu);
+    const q0 = d0.map((q) => new URL(q.url).search), q1 = d1.map((q) => new URL(q.url).search);
+    const waited = [after(patches, tp), after(d0, t0), after(d1, t1)];
+    result(c, !listed.timeout && !held.timeout && patch.join() === 'number' && !snoozed.timeout && !left.timeout && !woken && q0.join('|') === '?dismiss=1' &&
+      q1.length === 1 && q1[0] === '' && waited.every((d) => d >= 4500) && !gone0.timeout && !gone1.timeout && !dismissed.timeout && !done.timeout && !wrong, 'H9',
+      `listed=${ms(listed)},undo=${ms(held)},snooze=${patch.join() || 'none'}:${ms(snoozed)},count2=${ms(left)},snoozeWoke=${woken},dismiss=${q0.join('|') || 'none'},` +
+        `done=${q1.length ? q1.map((s) => s || 'plain').join('|') : 'none'},sentAfter=${waited.join('/')}ms,gone=${ms(gone0)}/${ms(gone1)},` +
+        `woken=${ms(dismissed)}/${ms(done)},doneForDismissed=${wrong}`,
+      'wc-h1 with three to-do items (written while the preview was stopped): Needs you · 3 within 20s; Snooze… on the third, In 1 hour: its ' +
+        "row says so with Undo within 2s, one PATCH {due: a number}, /api/state's due an hour ahead within 9s and Needs you · 2 3s on, no " +
+        'wake-up naming it; Dismiss on the first sends DELETE …/todos/<it>?dismiss=1, ○ on the second, Undo, ○ again one plain DELETE, ' +
+        'each request ≥4.5s after its tap (the undo window), each item off /api/state within 9s; its transcript gets ' +
         '"[yoicks] to-do dismissed by the user: <first>" and "[yoicks] to-do done by the user: <second>" within 10s, and never a done line for the first');
   } finally {
     for (const id of ids) await api(c, 'DELETE', `/api/orchestrators/wc-h1/todos/${id}?dismiss=1`).catch(() => {}); // the snoozed one, a failed run's leftovers
