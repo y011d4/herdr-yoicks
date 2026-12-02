@@ -415,7 +415,7 @@ describe('Todos', () => {
       await open();
       await fire(() => acts('a1b2c3').querySelector<HTMLElement>('[data-action="swipe-more"]')!.click());
       assert.ok(sheet(), 'its sheet');
-      await fire(() => sheet()!.querySelector<HTMLElement>('[data-action="todo-sheet-cancel"]')!.click());
+      await fire(() => sheet()!.querySelector<HTMLElement>('[data-action="sheet-cancel"]')!.click());
       // Dismiss: after the window
       await open();
       await fire(() => acts('a1b2c3').querySelector<HTMLElement>('[data-action="swipe-dismiss"]')!.click());
@@ -449,7 +449,7 @@ describe('Todos', () => {
       const s = sheet()!;
       assert.equal(s.dataset.todoSheet, 'a1b2c3');
       assert.deepEqual([...s.querySelectorAll<HTMLElement>('[data-action]')].map((b) => b.dataset.action),
-        ['todo-done', 'todo-dismiss', 'todo-snooze', 'todo-ask', 'todo-sheet-cancel'], "its menu's, then Cancel");
+        ['todo-done', 'todo-dismiss', 'todo-snooze', 'todo-ask', 'sheet-cancel'], "its menu's, then Cancel");
       // its first tap: Mark done
       await fire(() => s.querySelector<HTMLElement>('[data-action="todo-done"]')!.click());
       assert.ok(!sheet(), 'closed');

@@ -19,18 +19,18 @@
  * UNDO_WINDOW (5 s), and only then is the request sent: an Undo sends nothing (`act`). A link shows a GitHub PR's
  * repository and number, any other its host (todos.ts's linkLabel); an agent's name opens it (openAgentNamed).
  */
-import { Anchor, Badge, Button, CloseButton, Drawer, Group, Loader, Menu, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
-import { Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type RefObject, type SyntheticEvent, type TouchEvent as ReactTouchEvent } from 'react';
+import { Anchor, Badge, Button, CloseButton, Group, Loader, Menu, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from 'react';
 import { apiDelete, apiPatch } from '../api.ts';
 import { deskSummary, orchestratorStatus, type DashboardCard, type DeskSummary } from '../dashboard-group.ts';
 import { openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { findPane, store } from '../store.ts';
-import { gesture, LONG_PRESS, swipeEnd, type Gesture, type Point } from '../swipe.ts';
 import { actionLabel, hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from '../todos.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
-import { AgentRow, agentCards, orchestratorLabel, ROW_CLASS, ROW_ITEM, ROW_TARGET, useRowMenu } from './Dashboard.tsx';
+import { AgentRow, agentCards, orchestratorLabel, ROW_CLASS, ROW_TARGET, RowMenuItems, useRowMenu } from './Dashboard.tsx';
+import { focusLost, RowSheet, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
 
 /** The time, again at each minute's start: an item due later comes up when its time comes and a usage limit's
  *  countdown ticks (both whole minutes), with no State push. Each wait is measured again, so a phone asleep
@@ -149,8 +149,6 @@ function act(desk: string, id: string, action: TodoAction): void {
   }
 }
 
-/** The focus went with what it was on (○, a menu's item, a preset, Undo: each gone as its row changed). */
-const focusLost = (): boolean => !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
 
 // the menu's Ask: a speech bubble, drawn as ChatLog.tsx's REPLY_ICON
 const ASK_ICON = (
@@ -168,118 +166,6 @@ const SNOOZE_ICON = (
 
 const REVIEW_ICON = <span className="w-4 text-center" aria-hidden="true">±</span>;
 
-/** One of an item's actions, as its menu and its sheet show them: `away`, it takes the focus elsewhere (Ask: the composer). */
-interface RowAction { action: string; icon: ReactNode; label: string; sub?: string; disabled?: boolean; away?: boolean; run: () => void }
-
-// A finger on an item (a touch screen's): a swipe right past swipe.ts's DONE_AT of its width ticks it off, a swipe left
-// uncovers Snooze, Dismiss and More under it (they stay out until a tap anywhere puts them away), a long press opens its
-// sheet; a vertical move is the list's scroll, and a still tap its click (its menu). The face (`face`: the row itself)
-// follows the finger by its style alone, never drawn anew while the finger is down: a row replaced under it would lose the
-// touch's end, and the tap after it with it. That end is cancelled after a press or a swipe (no click follows it: the sheet
-// now under the finger would take it). Nothing waits for a click that may never come. `wrapRef` holds what a swipe uncovers
-// (its data-swipe: right or left, data-armed: past DONE_AT), `acts` the actions on its left.
-function useSwipe(face: RefObject<HTMLDivElement | null>, done: () => void, press: () => void) {
-  const wrap = useRef<HTMLDivElement>(null);
-  const acts = useRef<HTMLDivElement>(null);
-  const [open, setOpen] = useState(false); // its actions out
-  const touch = useRef<{ from: Point; at: Point; g: Gesture; base: number; timer: ReturnType<typeof setTimeout> } | null>(null);
-  const off = useRef(0); // where the face is, px across (right positive)
-  const width = (): number => wrap.current?.offsetWidth ?? 0;
-  const actsWidth = (): number => acts.current?.offsetWidth ?? 0;
-
-  /** The face `to` px across, sliding there or (`slide` false) under the finger. */
-  const place = (to: number, slide: boolean): void => {
-    off.current = to;
-    const w = wrap.current, f = face.current;
-    if (!w || !f) return;
-    f.style.transition = slide ? 'transform 150ms ease-out' : 'none';
-    f.style.transform = to ? `translateX(${to}px)` : '';
-    if (to) w.dataset.swipe = to > 0 ? 'right' : 'left';
-    else setTimeout(() => { if (!off.current && !touch.current) delete w.dataset.swipe; }, 200); // what it uncovered, once covered again
-    w.toggleAttribute('data-armed', swipeEnd(to, width()) === 'done');
-  };
-  const shut = (): void => { place(0, true); setOpen(false); };
-  // across, from where the touch began: left as far as its actions, right as far as its width
-  const move = (dx: number): void => {
-    const to = touch.current!.base + dx;
-    if (to < 0 && wrap.current) wrap.current.dataset.swipe = 'left'; // shown, to be measured
-    place(to < 0 ? Math.max(to, -actsWidth()) : Math.min(to, width()), false);
-  };
-  const step = (p: Point): void => {
-    const s = touch.current;
-    if (!s) return;
-    const was = s.g;
-    s.g = gesture(was, s.from, p);
-    s.at = p;
-    if (s.g !== 'still') clearTimeout(s.timer);
-    if (s.g === 'swipe') move(p.x - s.from.x);
-    if (s.g === 'press' && was !== 'press') { if (s.base) shut(); press(); }
-  };
-  const cancel = (): void => {
-    const s = touch.current;
-    if (!s) return;
-    touch.current = null;
-    clearTimeout(s.timer);
-    if (s.g === 'swipe') place(s.base, true);
-  };
-  const at = (t: { clientX: number; clientY: number }, ms: number): Point => ({ x: t.clientX, y: t.clientY, t: ms });
-  useEffect(() => () => clearTimeout(touch.current?.timer), []);
-  // Its moves, on the wrap itself (React's touchmove is passive): once a swipe's or a press's, cancelled, so the
-  // browser starts no scroll, nor the fling a fast swipe would leave going: Chrome takes the next tap (one 300ms after the
-  // lift, not one 600ms after, over CDP) to stop a fling, and a Dismiss tapped right after the swipe that uncovered it did
-  // nothing (H9.swipe).
-  const moved = useRef(step);
-  moved.current = step;
-  const wrapRef = useCallback((el: HTMLDivElement | null) => {
-    wrap.current = el;
-    if (!el) return;
-    const own = (e: TouchEvent): void => {
-      if (e.touches.length !== 1) return;
-      moved.current(at(e.touches[0], e.timeStamp));
-      const g = touch.current?.g;
-      if (e.cancelable && (g === 'swipe' || g === 'press')) e.preventDefault();
-    };
-    el.addEventListener('touchmove', own, { passive: false });
-    // gone (its row is its line with Undo now), it starts afresh if that comes back: no actions out, no offset
-    return () => { el.removeEventListener('touchmove', own); wrap.current = null; off.current = 0; setOpen(false); };
-  }, []);
-  // out, they go at a tap anywhere else
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: Event): void => { if (!wrap.current?.contains(e.target as Node)) shut(); };
-    addEventListener('pointerdown', away, true);
-    return () => removeEventListener('pointerdown', away, true);
-  }, [open]);
-  const handlers = {
-    onTouchStart: (e: ReactTouchEvent): void => {
-      cancel(); // a second finger: neither is a gesture
-      if (e.touches.length !== 1 || acts.current?.contains(e.target as Node)) return;
-      const p = at(e.touches[0], e.timeStamp);
-      const s = { from: p, at: p, g: 'still' as Gesture, base: off.current, timer: setTimeout(() => { if (touch.current === s) step({ ...s.at, t: s.from.t + LONG_PRESS }); }, LONG_PRESS) };
-      touch.current = s;
-    },
-    onTouchEnd: (e: ReactTouchEvent): void => {
-      const s = touch.current;
-      if (!s || e.touches.length) return;
-      const lift = e.changedTouches[0];
-      step(lift ? at(lift, e.timeStamp) : { ...s.at, t: e.timeStamp }); // a press its timer was late for, too
-      touch.current = null;
-      clearTimeout(s.timer);
-      if (s.g === 'press') e.preventDefault();
-      else if (s.g === 'swipe') {
-        e.preventDefault();
-        const end = swipeEnd(off.current, width());
-        if (end === 'done') { off.current = 0; setOpen(false); done(); } // its row is its line with Undo now
-        else if (end === 'open') { place(-actsWidth(), true); setOpen(true); }
-        else shut();
-      } else if (s.g === 'still' && s.base) { e.preventDefault(); shut(); } // a tap on it, its actions out: they go, no menu
-    },
-    onTouchCancel: cancel,
-    onContextMenu: (e: SyntheticEvent): void => { if (touch.current) e.preventDefault(); }, // the touch screen's own long-press menu
-  };
-  return { wrapRef, acts, shut, handlers };
-}
-
 // An item is one target, as an agent row is (Dashboard.tsx's useRowMenu, ROW_TARGET, ROW_CLASS): a tap or a click on it (not
 // on ○, its worker, its link or its buttons, which are theirs), or Enter/Space on it, opens its menu under it: Mark done and
 // Dismiss, then Snooze…, then for a GitHub PR where the PC has crit Review diff (ui/Review.tsx; while its review runs,
@@ -292,14 +178,13 @@ function useSwipe(face: RefObject<HTMLDivElement | null>, done: () => void, pres
 // With a mouse (app.css's `mouse`: a pointer that hovers, whatever the width), the item hovered, focused from the keyboard
 // (then Tab goes on to them) or with its menu open shows ✓ Done and ⋯ (its menu) over its right end, on its first line, the
 // row's height as it was; on a touch screen, which has no hover, ○ at its left ticks it off instead, and a finger swipes it
-// or presses it long (useSwipe): its sheet (TodoSheet) has its menu's actions. Done, Dismiss and Snooze turn it into a line
+// or presses it long (RowTouch.tsx's useRowTouch): its sheet (RowSheet) has its menu's actions. Done, Dismiss and Snooze turn it into a line
 // that says so with Undo (`act`): the focus, gone with what was pressed, goes onto Undo, and from there back onto the item.
 function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now: number; ask?: () => void; off: boolean }) {
   const key = `${desk}/${item.id}`;
   const p = usePending(key);
   const [menu, leave] = useRowMenu();
   const [snoozing, setSnoozing] = useState(false);
-  const [sheet, setSheet] = useState(false);
   const row = useRef<HTMLDivElement>(null);
   const undo = useRef<HTMLButtonElement>(null);
   const was = useRef(!!p);
@@ -313,7 +198,8 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
   const review = item.url ? runningReview(store.appState, { desk, url: item.url }) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;
   const take = (a: TodoAction): void => { setSnoozing(false); act(desk, item.id, a); };
-  const sw = useSwipe(row, () => take({ kind: 'done' }), () => setSheet(true));
+  const sheet = useRowSheet(row);
+  const sw = useRowTouch({ press: sheet.show, swipe: { face: row, done: () => take({ kind: 'done' }) } });
   const own = (e: SyntheticEvent): void => e.stopPropagation(); // a link's tap is the link's, not the menu's
   if (p) {
     return (
@@ -347,7 +233,7 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
     <Menu {...menu}>
       {/* a line under each but the list's last, so items of two or three lines don't run together; the vertical is the
           list's scroll, the horizontal the swipe's (touch-action) */}
-      <div ref={sw.wrapRef} {...sw.handlers} className="group/sw relative -mx-2 touch-pan-y touch-pinch-zoom overflow-hidden border-b border-(--color-border) last:border-b-0
+      <div ref={sw.ref} {...sw.handlers} className="group/sw relative -mx-2 touch-pan-y touch-pinch-zoom overflow-hidden border-b border-(--color-border) last:border-b-0
         touch:select-none touch:[-webkit-touch-callout:none]">
         <div className="absolute inset-0 hidden items-center gap-2 bg-[color-mix(in_srgb,var(--color-done)_25%,var(--color-surface))] px-4 text-[14px] font-semibold
           text-(--color-done) group-data-armed/sw:bg-(--color-done) group-data-armed/sw:text-white group-data-[swipe=right]/sw:flex" aria-hidden="true">&#10003; Done</div>
@@ -355,7 +241,7 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
           <UnstyledButton data-action="swipe-snooze" className={`${uncovered} bg-[color-mix(in_srgb,var(--color-accent)_50%,var(--color-bg))]`}
             onClick={() => { sw.shut(); setSnoozing(true); }}>Snooze</UnstyledButton>
           <UnstyledButton data-action="swipe-dismiss" className={`${uncovered} bg-(--color-idle)`} onClick={() => take({ kind: 'dismiss' })}>Dismiss</UnstyledButton>
-          <UnstyledButton data-action="swipe-more" className={`${uncovered} bg-(--color-surface-2)`} onClick={() => { sw.shut(); setSheet(true); }}>More</UnstyledButton>
+          <UnstyledButton data-action="swipe-more" className={`${uncovered} bg-(--color-surface-2)`} onClick={() => { sw.shut(); sheet.show(); }}>More</UnstyledButton>
         </div>
         <Menu.Target>
           <div {...ROW_TARGET} ref={row} data-todo={item.id}
@@ -385,60 +271,11 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
           </div>
         </Menu.Target>
       </div>
-      <Menu.Dropdown data-todo-menu={item.id}>
-        {groups.map((g, i) => (
-          <Fragment key={g[0].action}>
-            {i > 0 && <Menu.Divider />}
-            {g.map((a) => (
-              <Menu.Item key={a.action} {...ROW_ITEM} leftSection={a.icon} data-action={a.action} disabled={a.disabled} onClick={() => { if (a.away) leave(); a.run(); }}>
-                {a.label}
-                {a.sub && <Text fz={12} c="dimmed">{a.sub}</Text>}
-              </Menu.Item>
-            ))}
-          </Fragment>
-        ))}
-      </Menu.Dropdown>
+      <Menu.Dropdown data-todo-menu={item.id}><RowMenuItems groups={groups} leave={leave} /></Menu.Dropdown>
     </Menu>
     {snoozing && <Snooze item={item} now={now} close={() => setSnoozing(false)} snooze={(due) => take({ kind: 'snooze', due })} />}
-    {sheet && <TodoSheet item={item} groups={groups} close={(focus) => {
-      setSheet(false);
-      if (focus) setTimeout(() => { if (focusLost()) row.current?.focus({ preventScroll: true }); }); // where it was, unless an action moved it
-    }} />}
+    {sheet.open && <RowSheet title={item.text} label={`To-do: ${item.text}`} hook={{ 'data-todo-sheet': item.id }} groups={groups} close={sheet.close} />}
   </>);
-}
-
-// the sheet's own content, in place of Mantine's scroll area (100vh tall): as tall as its actions
-const Plain = ({ children }: { children?: ReactNode }) => <>{children}</>;
-
-// An item's sheet (a long press's, a swipe's More): its menu's actions (`groups`) from the screen's bottom, over the list
-// and the screen dimmed, the item's text over them; Cancel, a tap on the dimmed screen or Escape closes it (Mantine's:
-// data-modal-backdrop keeps a drawer under it, ui/DeskDrawer.tsx's or an agent's, from closing on the same Escape), as an
-// action does, the focus then back on the item (`close`'s true) unless the action took it (an Ask: the composer).
-function TodoSheet({ item, groups, close }: { item: TodoItem; groups: RowAction[][]; close: (focus: boolean) => void }) {
-  return (
-    <Drawer.Root opened onClose={() => close(true)} position="bottom" lockScroll={false} returnFocus={false} scrollAreaComponent={Plain}
-      classNames={{ root: 'todo-sheet', content: 'todo-sheet-content' }}>
-      <Drawer.Overlay color="#000" backgroundOpacity={0.55} data-modal-backdrop />
-      <Drawer.Content aria-label={`To-do: ${item.text}`} data-todo-sheet={item.id}>
-        {/* where the focus starts: not an action (its ring would show) */}
-        <Text fz={13} c="dimmed" truncate px={16} pt={14} pb={6} tabIndex={-1} data-autofocus className="outline-none">{item.text}</Text>
-        {groups.map((g, i) => (
-          <Fragment key={g[0].action}>
-            {i > 0 && <div className="my-1 border-t border-(--color-border)" />}
-            {g.map((a) => (
-              <UnstyledButton key={a.action} data-action={a.action} disabled={a.disabled} onClick={() => { close(!a.away); a.run(); }}
-                className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-[16px] hover:bg-(--color-border) active:bg-(--color-border) disabled:cursor-not-allowed disabled:opacity-50">
-                {a.icon}
-                <span>{a.label}{a.sub && <Text fz={12} c="dimmed">{a.sub}</Text>}</span>
-              </UnstyledButton>
-            ))}
-          </Fragment>
-        ))}
-        <UnstyledButton data-action="todo-sheet-cancel" onClick={() => close(true)}
-          className="mt-1 flex min-h-12 w-full items-center justify-center text-[16px] text-(--color-text-dim) hover:bg-(--color-border) active:bg-(--color-border)">Cancel</UnstyledButton>
-      </Drawer.Content>
-    </Drawer.Root>
-  );
 }
 
 // Snooze…'s panel, under its item: the presets (snoozeChoices, each with the day and time it comes to, whenLabel: at 01:30

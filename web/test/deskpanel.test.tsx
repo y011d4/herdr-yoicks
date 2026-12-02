@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // ui/DeskPanel.tsx, a PC's Desk column (from 1024px, in the sidebar beside the rail): its name, Needs you (its count), the
 // orchestrator's question, the blocked agents as rows and the to-do list; then the other agents by urgency; then Other. An agent's row opens
-// it in herdr on a PC, its ⋮ Open in herdr, Show here, Ask the orchestrator and Stop agent… (Dashboard.tsx's AgentRow). The recorded State: personal (p4,
+// it in herdr on a PC, its menu Open in herdr, Show here, Ask the orchestrator and Stop agent… (Dashboard.tsx's AgentRow). The recorded State: personal (p4,
 // running; its account p1 p3 p4) and work (stopped, its account unknown: every agent); agents p1 (working) p7 (unknown)
 // p6 (blocked) p3 (done, herdr's name w-review).
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
@@ -136,14 +136,17 @@ describe('DeskPanel', () => {
     assert.equal(location.hash, '#/desk/personal');
   });
 
-  it("a click, Enter or Space anywhere on an agent's row opens its menu: Open in herdr first, Show here (its drawer), Ask, Stop; its ⋮ marks it, no button of its own", async () => {
+  it("a click, Enter or Space anywhere on an agent's row opens its menu: Open in herdr first, Show here (its drawer), Ask, Stop; no ⋮ at rest, its ⋯ (a mouse's, on hover or focus) the row's own click", async () => {
     await show('personal', fresh());
     const row = c.querySelector<HTMLElement>('.agent-row[data-pane-id="p3"]')!;
     assert.equal(row.getAttribute('role'), 'button');
-    assert.ok(row.querySelector('.row-more[aria-hidden="true"]') && !row.querySelector('button'), '⋮ marks it, not a button of its own');
+    assert.ok(!row.querySelector('.row-more'), 'no ⋮ at rest');
+    const more = row.querySelector<HTMLButtonElement>('button[data-action="agent-more"]')!;
+    assert.deepEqual([...row.querySelectorAll('button')].map((b) => b.getAttribute('aria-label')), ['More: open, stop…'], 'its one button, shown by CSS');
     const menu = (): HTMLElement | null => c.querySelector<HTMLElement>('[data-agent-more="p3"]');
-    await fire(() => row.click());
+    await fire(() => more.click());
     assert.deepEqual([...menu()!.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent), ['Open in herdr', 'Show here', 'Ask the orchestrator', 'Stop agent…']);
+    assert.ok(menu()!.querySelectorAll('.mantine-Menu-divider').length === 1, 'Stop apart');
     assert.deepEqual(posts, [], 'the click opens the menu, nothing else');
     await fire(() => menu()!.querySelector<HTMLElement>('[data-action="herdr"]')!.click());
     await settle();
@@ -163,7 +166,47 @@ describe('DeskPanel', () => {
     assert.equal(posts.length, 1, 'Show here: nothing sent');
   });
 
-  it("its ⋮'s Ask quotes the agent (name, purpose, pane, status) in the running Desk's composer; off while its question is open; none on a stopped Desk", async () => {
+  it("a long press on an agent's row (a touch screen's) opens its menu's actions in a sheet, the row not drawn anew and its lift no click; the first tap in it is taken; across is the list's", async () => {
+    fakeMedia(WIDE_QUERY, false); // a phone's: Open
+    vi.useFakeTimers();
+    try {
+      await show('personal', fresh());
+      const row = c.querySelector<HTMLElement>('.agent-row[data-pane-id="p3"]')!;
+      const sheet = (): HTMLElement | null => c.querySelector<HTMLElement>('[data-agent-sheet="p3"]');
+      // a finger on the row at time 0: down, `moves`, then up `upAt` ms on; returns the touchend
+      const finger = async (moves: [number, number][], upAt: number): Promise<TouchEvent> => {
+        const send = (type: string, x: number, y: number, t: number): TouchEvent => {
+          const touch = new Touch({ identifier: 1, target: row, clientX: x, clientY: y });
+          const e = new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [touch], changedTouches: [touch] });
+          Object.defineProperty(e, 'timeStamp', { value: t });
+          row.dispatchEvent(e);
+          return e;
+        };
+        await fire(() => { send('touchstart', 100, 20, 0); });
+        for (const [x, y] of moves) await fire(() => { send('touchmove', x, y, 50); });
+        await fire(() => { vi.advanceTimersByTime(upAt); });
+        let end!: TouchEvent;
+        await fire(() => { end = send('touchend', moves.at(-1)?.[0] ?? 100, moves.at(-1)?.[1] ?? 20, upAt); });
+        return end;
+      };
+      // across: nothing (no swipes on an agent's row), no sheet even held long after
+      const across = await finger([[160, 22]], 700);
+      assert.deepEqual([across.defaultPrevented, !!sheet(), row.style.transform], [false, false, '']);
+      const end = await finger([], 600);
+      assert.ok(end.defaultPrevented, "its lift's click cancelled: the sheet under the finger would take it");
+      assert.ok(c.querySelector('.agent-row[data-pane-id="p3"]') === row, 'the pressed row, not drawn anew');
+      assert.ok(!c.querySelector('[data-agent-more="p3"]'), 'not its menu');
+      assert.deepEqual([...sheet()!.querySelectorAll<HTMLElement>('[data-action]')].map((b) => b.dataset.action), ['show', 'ask', 'stop', 'sheet-cancel'],
+        "its menu's (a phone's: Open, no Open in herdr), then Cancel");
+      assert.equal(sheet()!.textContent!.split('Open')[0], 'w-review · done');
+      await fire(() => sheet()!.querySelector<HTMLElement>('[data-action="show"]')!.click());
+      assert.deepEqual([location.hash, !!sheet()], ['#/pane/p3', false], 'its first tap: Open');
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("its menu's Ask quotes the agent (name, purpose, pane, status) in the running Desk's composer; off while its question is open; none on a stopped Desk", async () => {
     const s = fresh();
     await show('personal', s);
     await fire(() => c.querySelector<HTMLElement>('[data-agent-menu="p3"]')!.click());
@@ -188,7 +231,7 @@ describe('DeskPanel', () => {
     assert.deepEqual(await items(), ['Open in herdr', 'Show here', 'Stop agent…'], 'stopped: no composer');
   });
 
-  it("its ⋮'s Stop agent… asks first; Cancel sends nothing, Stop closes the pane", async () => {
+  it("its menu's Stop agent… asks first; Cancel sends nothing, Stop closes the pane", async () => {
     const modals = await render(<Modals />);
     try {
       await show('personal', fresh());

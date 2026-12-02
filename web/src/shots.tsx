@@ -363,6 +363,12 @@ const shots: Shot[] = [
   // an agent row's menu: on a phone Open, Ask, Stop; on a PC Open in herdr and Show here first
   { name: 'agent-menu', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
+  // on a PC (a mouse) a row hovered shows ⋯ on its first line before its time and status (here focused from the keyboard,
+  // which shows it too: a shot has no pointer); on a touch screen a long press opens its menu's actions in a sheet
+  { name: 'agent-hover', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
+    act: async () => { (await shown('[data-agent-menu="p2"]')).focus(); } },
+  { name: 'agent-longpress', pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
+    act: async () => { await press('[data-agent-menu="p2"]'); await shown('[data-agent-sheet] [data-action=show]'); }, clip: () => $('.row-sheet-content') },
   // a review in crit running: the agent's row says so, its menu has Open review and Stop review (the to-do item's too)
   { name: 'agent-menu-review', pc: 320, pad: 6, state: reviewing, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
@@ -390,7 +396,7 @@ const shots: Shot[] = [
   { name: 'todo-swipe-more', pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
     act: async () => { await swipe('[data-todo="d4e5f6"]', -0.9, true); await shown('[data-swipe=left] [data-todo-acts]'); } },
   { name: 'todo-longpress', pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
-    act: async () => { await press('[data-todo="a1b2c3"]'); await shown('[data-todo-sheet] [data-action=todo-done]'); }, clip: () => $('.todo-sheet-content') },
+    act: async () => { await press('[data-todo="a1b2c3"]'); await shown('[data-todo-sheet] [data-action=todo-done]'); }, clip: () => $('.row-sheet-content') },
 
   // a PC's: a Desk's panel (what waits there, its agents), one with a question put off, and the rail of Desks
   { name: 'home-panel', sizes: ['pc'], pc: 300, draw: () => <DeskPanel name="personal" /> },
