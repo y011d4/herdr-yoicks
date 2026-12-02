@@ -344,6 +344,29 @@ export function splitNotices(text: string): { before: string[]; body: string; af
   return { before: notices(lines.slice(0, a)), body: lines.slice(a, b).join('\n'), after: notices(lines.slice(b)) };
 }
 
+// a worker's status change, as the bridge wakes its Desk with it (mcp.go's settle): `[yoicks] <name>: <from> → <to>`
+const STATUS_NOTICE = /^\[yoicks\] ([a-z][a-z0-9_-]{0,31}): [a-z]+ → ([a-z]+)/;
+
+/**
+ * Where a Desk's chat (`items`) last told each worker's status, for those it last told turned blocked: by item index, the
+ * positions of those lines among its notices (splitNotices' before, then after). The chat's card of what the worker
+ * waits on goes under that line alone (ui/ChatLog.tsx's WorkerAsks), not under an earlier wait's.
+ */
+export function lastBlocked(items: TimelineItem[]): Map<number, number[]> {
+  const last = new Map<string, [number, number] | null>();
+  items.forEach((it, i) => {
+    if (it.kind !== 'user') return;
+    const { before, after } = splitNotices(it.text);
+    [...before, ...after].forEach((l, j) => {
+      const m = STATUS_NOTICE.exec(l);
+      if (m) last.set(m[1], m[2] === 'blocked' ? [i, j] : null);
+    });
+  });
+  const out = new Map<number, number[]>();
+  for (const at of last.values()) if (at) out.set(at[0], [...(out.get(at[0]) ?? []), at[1]]);
+  return out;
+}
+
 // User turns Claude Code writes itself: background-task wakeups, reminders, slash
 // commands and their output, `!` shell runs. (`<pasted_content>` is the user's
 // own paste, so it stays.)

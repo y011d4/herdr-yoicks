@@ -6,8 +6,8 @@
  * topbar's ⚙ and icon button. (The agents list it was named for is gone: each Desk lists its own.)
  */
 import { ActionIcon, Badge, Button, Menu, NavLink, Text } from '@mantine/core';
-import { Fragment, useCallback, useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type TouchEvent } from 'react';
-import { answer, rowOptions, usePrompt } from '../blocked-prompts.ts';
+import { Fragment, useCallback, useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, type TouchEvent } from 'react';
+import { answer, rowOptions, usePrompt, type RowPrompt } from '../blocked-prompts.ts';
 import { dashboardCards, modelLabel, shownStatus, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
 import { focusInHerdr, openSettings, showAgent } from '../nav.ts';
@@ -132,11 +132,8 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
   const rowRef = useCallback((el: HTMLDivElement | null) => { row.current = el; touch.ref(el); }, [touch.ref]);
   const status = shownStatus(pane, store.seenDone) || 'unknown';
   const asks = usePrompt(paneId, status === 'blocked');
-  const [now, more] = asks && !asks.answered ? rowOptions(asks.options) : [[], []];
   // its menu's actions, which its sheet has too: first the answers not on the row, then Stop, apart
-  const groups: RowAction[][] = [...(asks && !asks.answered ? [[
-    ...more.map((o) => ({ action: `answer-${o.send}`, label: `${o.send}. ${o.label}`, run: () => { void answer(paneId, asks!, o); } })),
-    { action: 'type', label: 'Type an answer…', run: () => showAgent(paneId) }]] : []), [
+  const groups: RowAction[][] = [...(asks && !asks.answered ? [moreAnswers(paneId, asks)] : []), [
     ...(wide ? [{ action: 'herdr', label: 'Open in herdr', run: () => focusInHerdr(paneId) }] : []),
     { action: 'show', label: wide ? 'Show here' : 'Open', run: () => showAgent(paneId) },
     ...(review ? [{ action: 'review-open', label: 'Open review', run: () => { void openReview({ paneId }); } },
@@ -164,20 +161,11 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
           description={<>{purpose ? <Text span className="card-purpose my-0.5 whitespace-normal text-(--color-text)" fz={13} lh={1.3} lineClamp={2} title={purpose}>{purpose}</Text> : null}
             {asks ? (
               // what it waits on, in place of where it runs: its question and the answers a tap gives (a press each, not the row's click)
-              <span className="mt-1 flex flex-col gap-1.5 rounded-r-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-2 py-1.5 whitespace-normal" data-row-prompt={paneId}>
-                <Text span fz={13} lh={1.35} c="var(--color-text)" lineClamp={3} title={asks.question}>{asks.question}</Text>
-                <span className="flex flex-wrap items-center gap-1.5">
-                  {asks.answered ? <Text span fz={12} c="accent" lineClamp={2} data-answered="">{`You answered ${asks.answered}`}</Text> : <>
-                    {now.map((o) => (
-                      <Button key={`${asks.id}\n${o.send}`} size="compact-sm" variant="default" className="max-w-full border-(--color-blocked)/70 touch:h-9" data-answer={o.send}
-                        title={o.description || undefined} onClick={(e) => { e.stopPropagation(); void answer(paneId, asks, o); }}>{`${o.send} ${o.label}`}</Button>
-                    ))}
-                    {/* the row's own menu (its click): the other answers, Type an answer… */}
-                    <Button size="compact-sm" variant="default" className="touch:h-9" data-action="answer-more" aria-label="More answers">&#8943;</Button>
-                  </>}
-                  {review && <ReviewMark />}
-                </span>
-              </span>
+              <PromptBox paneId={paneId} asks={asks} className="mt-1" hook={{ 'data-row-prompt': paneId }}
+                // the row's own menu (its click): the other answers, Type an answer…
+                more={<Button size="compact-sm" variant="default" className="touch:h-9" data-action="answer-more" aria-label="More answers">&#8943;</Button>}>
+                {review && <ReviewMark />}
+              </PromptBox>
             ) : (
               <span className="flex min-w-0 items-center gap-2"><CardWhere card={card} />
                 <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag>{review && <ReviewMark />}</span>
@@ -211,6 +199,36 @@ export function RowMenuItems({ groups, leave }: { groups: RowAction[][]; leave: 
     </Fragment>
   ));
 }
+
+/** What blocked agent `paneId` waits on (blocked-prompts.ts's `asks`), as its row and the Desk's chat (ChatLog.tsx's
+ *  WorkerAsks) show it: its question and its first two answers (rowOptions), a tap each (its digit, pressed into that prompt
+ *  alone; not a row's click), then `more`, the way to the rest (a row's own menu, the chat's ⋯: moreAnswers); once one is
+ *  tapped, "You answered …". `children` after them (a row's review mark); `hook` its data-* attribute. */
+export function PromptBox({ paneId, asks, more, className = '', hook, children, ref }:
+  { paneId: string; asks: RowPrompt; more: ReactNode; className?: string; hook: Record<`data-${string}`, string>; children?: ReactNode; ref?: Ref<HTMLSpanElement> }) {
+  const [now] = rowOptions(asks.options);
+  return (
+    <span ref={ref} className={`flex flex-col gap-1.5 rounded-r-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-2 py-1.5 whitespace-normal ${className}`} {...hook}>
+      <Text span fz={13} lh={1.35} c="var(--color-text)" lineClamp={3} title={asks.question}>{asks.question}</Text>
+      <span className="flex flex-wrap items-center gap-1.5">
+        {asks.answered ? <Text span fz={12} c="accent" lineClamp={2} data-answered="">{`You answered ${asks.answered}`}</Text> : <>
+          {now.map((o) => (
+            <Button key={`${asks.id}\n${o.send}`} size="compact-sm" variant="default" className="max-w-full border-(--color-blocked)/70 touch:h-9" data-answer={o.send}
+              title={o.description || undefined} onClick={(e) => { e.stopPropagation(); void answer(paneId, asks, o); }}>{`${o.send} ${o.label}`}</Button>
+          ))}
+          {more}
+        </>}
+        {children}
+      </span>
+    </span>
+  );
+}
+
+/** The answers of `asks` not on its card (rowOptions' rest: one that allows for good only here), then Type an answer…,
+ *  its drawer: first in its row's menu and sheet, all of the chat card's ⋯. */
+export const moreAnswers = (paneId: string, asks: RowPrompt): RowAction[] => [
+  ...rowOptions(asks.options)[1].map((o) => ({ action: `answer-${o.send}`, label: `${o.send}. ${o.label}`, run: () => { void answer(paneId, asks, o); } })),
+  { action: 'type', label: 'Type an answer…', run: () => showAgent(paneId) }];
 
 /** A row that is one target for its menu: an agent row, a to-do item (Todos.tsx). Its Menu (`useRowMenu`'s props) opens under
  *  it, at its end, and stays in the row's DOM (not a portal; fixed, so no scroll box clips it), so a drawer or popover the row sits in

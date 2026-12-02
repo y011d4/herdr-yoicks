@@ -61,11 +61,15 @@ export function focusInHerdr(paneId: string): void {
     (err: Error) => showToast('Could not open in herdr', err.message));
 }
 
+const agentPanes = () => (store.appState?.workspaces ?? []).flatMap((w) => w.tabs.flatMap((t) => t.panes)).filter((p) => p.agent);
+/** The pane of the agent herdr names `name` (a [yoicks] notice's worker), if the State has one. */
+export const paneNamed = (name: string) => agentPanes().find((p) => p.agent!.herdrName === name);
+
 /** Opens the agent herdr names `name` (a [yoicks] notice's worker), or says none is: while an agent's
  *  name isn't known (agent.list fills names in a moment after an agent shows), it may be that one. */
 export function openAgentNamed(name: string): void {
-  const agents = (store.appState?.workspaces ?? []).flatMap((w) => w.tabs.flatMap((t) => t.panes)).filter((p) => p.agent);
-  const pane = agents.find((p) => p.agent!.herdrName === name);
+  const agents = agentPanes();
+  const pane = paneNamed(name);
   if (pane) openAgent(pane.paneId);
   else if (agents.some((p) => p.agent!.herdrName === null)) showToast('Agent not found', `${name} isn't known yet, or is gone: try again in a moment.`);
   else showToast('Agent not found', `No running agent is named ${name}.`);

@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // ui/Dashboard.tsx: an agent as the app lists it (AgentRow: a Desk's agents popover, its panel, the PC rail's Other), the
-// State such a list draws while a finger is down (useHeldState), and the topbar's ⚙.
+// State such a list draws while a finger is down (useHeldState), a blocked agent's card (PromptBox: on its row, and in the
+// Desk's chat), and the topbar's ⚙.
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
@@ -9,7 +10,9 @@ import { clearToasts, getToasts } from '../src/notify.ts';
 import { promptIdentity } from '../src/prompt.ts';
 import { setAppState, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
+import type { TimelineItem } from '../src/transcript.ts';
 import type { AppState } from '../src/types.ts';
+import { createChatLog } from '../src/ui/ChatLog.tsx';
 import { AgentRow, SettingsButton, agentCards, useHeldState } from '../src/ui/Dashboard.tsx';
 import { errors, state as recorded } from './contract.gen.ts';
 import { fakeMedia, fire, render } from './render.ts';
@@ -260,6 +263,88 @@ describe("A blocked agent's row", () => {
       release(); // a read left waiting would keep the module's next ones of p6 from going
       await flush();
     }
+  });
+
+  // ChatLog.tsx's WorkerAsks: the same card (PromptBox) under the Desk's chat's notice, p6 named w-6 there
+  describe("in the Desk's chat, under the worker's notice", () => {
+    const line = (text: string): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: null });
+    const BLOCKED = line('[yoicks] w-6: working → blocked');
+    const named = (status: 'working' | 'blocked'): AppState => {
+      const s = as(status);
+      s.workspaces.flatMap((w) => w.tabs).flatMap((t) => t.panes).find((p) => p.paneId === 'p6')!.agent!.herdrName = 'w-6';
+      return s;
+    };
+    let logs: Array<() => void>;
+    beforeEach(() => {
+      logs = [];
+      document.body.append(Object.assign(document.createElement('div'), { id: 'modal-root' })); // the chat's own provider portals its menu there (theme.ts)
+    });
+    afterEach(() => { for (const end of logs) end(); document.getElementById('modal-root')?.remove(); });
+    async function chat(items: TimelineItem[], desk = true): Promise<HTMLElement> {
+      const el = document.body.appendChild(document.createElement('div'));
+      const log = createChatLog(el, { desk });
+      logs.push(() => { log.destroy(); el.remove(); });
+      await act(async () => log.reset(items));
+      await flush();
+      return el;
+    }
+    const card = (el: HTMLElement) => el.querySelector<HTMLElement>('[data-chat-prompt="w-6"]');
+
+    it('under its last notice, which says it turned blocked: its question and first two answers; a tap answers it; gone once the State moves it', async () => {
+      screens.p6 = ASK;
+      setAppState(named('blocked'));
+      const el = await chat([line('[yoicks] w-6: working → done'), line('go on'), BLOCKED, line('[yoicks] w-1: working → done')]);
+      assert.deepEqual(reads(), ['p6']);
+      assert.ok(card(el)!.previousElementSibling!.textContent === '[yoicks] w-6: working → blocked', 'right under that notice');
+      assert.equal(card(el)!.firstElementChild!.textContent, 'Pick a fruit');
+      assert.deepEqual([...card(el)!.querySelectorAll('[data-answer]')].map((b) => b.textContent), ['1 apple', '2 banana']);
+      await fire(() => card(el)!.querySelector<HTMLElement>('[data-answer="2"]')!.click());
+      await flush();
+      assert.deepEqual(posts(), [['/api/panes/p6/input', { press: '2', expect_prompt: promptIdentity(ASK) }]]);
+      assert.equal(card(el)!.querySelector('[data-answered]')!.textContent, 'You answered banana');
+      await fire(() => setAppState(named('working')));
+      assert.ok(card(el) === null);
+      assert.equal(el.querySelectorAll('.chat-notice').length, 3, 'the notices stay');
+    });
+
+    it("none under an earlier wait's notice, one a later notice moved on, in a pane's chat, or with no question on its screen", async () => {
+      screens.p6 = ASK;
+      setAppState(named('blocked'));
+      assert.ok(card(await chat([BLOCKED, line('[yoicks] w-6: working → done')])) === null);
+      const twice = await chat([BLOCKED, line('[yoicks] w-6: working → done\n[yoicks] w-6: working → blocked')]);
+      assert.equal(twice.querySelectorAll('[data-chat-prompt]').length, 1);
+      assert.equal(card(twice)!.previousElementSibling!.textContent, '[yoicks] w-6: working → blocked');
+      assert.ok(twice.querySelectorAll('.chat-notice')[2].nextElementSibling === card(twice), 'under the later line of the two');
+      assert.ok(card(await chat([BLOCKED], false)) === null);
+      screens.p6 = '❯ 1. Yes\n  2. No';
+      await fire(() => setAppState(named('working')));
+      await fire(() => setAppState(named('blocked'))); // its next wait, read afresh
+      assert.ok(card(await chat([BLOCKED])) === null);
+    });
+
+    it('its ⋯: the other answers and Type an answer…, its drawer', async () => {
+      screens.p6 = ASK;
+      setAppState(named('blocked'));
+      const el = await chat([BLOCKED]);
+      await fire(() => card(el)!.querySelector<HTMLElement>('[data-action="answer-more"]')!.click());
+      const menu = document.querySelector<HTMLElement>('[data-chat-more="w-6"]')!;
+      assert.deepEqual([...menu.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent), ['3. cherry', 'Type an answer…']);
+      await fire(() => menu.querySelector<HTMLElement>('[data-action="type"]')!.click());
+      assert.equal(location.hash, '#/pane/p6');
+    });
+
+    it("read after the notice was drawn, it tells the chat it grew (a load event, which the chat's pin to its end follows: pane-view.ts)", async () => {
+      screens.p6 = ASK;
+      setAppState(named('blocked'));
+      const el = document.body.appendChild(document.createElement('div'));
+      let loads = 0;
+      el.addEventListener('load', () => loads++, true);
+      const log = createChatLog(el, { desk: true });
+      logs.push(() => { log.destroy(); el.remove(); });
+      await act(async () => log.reset([BLOCKED]));
+      await flush();
+      assert.ok(card(el) && loads === 1, 'once, as its read came in (nothing drawn before it)');
+    });
   });
 });
 

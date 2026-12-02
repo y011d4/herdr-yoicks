@@ -14,16 +14,19 @@
  * beside its time, as small and dim as it (transcript.ts's cuts): the user's "interrupted", the last words of the reply to it "cut off".
  */
 import { ActionIcon, Anchor, Box, Button, Code, Divider, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
-import { cloneElement, createContext, memo, useContext, useEffect, useLayoutEffect, useRef, useState, type HTMLAttributes, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from 'react';
+import { cloneElement, createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type HTMLAttributes, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
+import { usePrompt } from '../blocked-prompts.ts';
 import { DESKTOP_QUERY } from '../composer-keys.ts';
-import { openAgentNamed } from '../nav.ts';
+import { openAgentNamed, paneNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
+import { subscribe } from '../store.ts';
 import { theme } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
+import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, lastBlocked, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
 import type { HeadlessCompaction, HeadlessOutgoing } from '../types.ts';
+import { moreAnswers, PromptBox, RowMenuItems } from './Dashboard.tsx';
 import { previewImage } from './Modals.tsx';
 
 export interface ChatLog {
@@ -113,9 +116,10 @@ function Items({ items, outbox, had, compacted, desk, undelivered, busy }:
   if (!items.length && !sent.length) return busy ? null : <Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>;
   const today = new Date().setHours(0, 0, 0, 0); // a new day draws the times again (a memo'd item keeps its own)
   const cut = cuts(items); // an interrupt appended later marks items before it: those are drawn again
+  const asks = desk ? lastBlocked(items) : null; // where a worker waiting on the user shows what it waits on
   return (
     <>
-      {items.map((it, i) => <ChatItem key={i} item={it} desk={desk} today={today} cut={cut.get(i)}
+      {items.map((it, i) => <ChatItem key={i} item={it} desk={desk} today={today} cut={cut.get(i)} asks={asks?.get(i)}
         compaction={it.kind === 'user' && it.id ? compacted.get(it.id) : undefined} />)/* appended only: a position is an item */}
       {sent.map((o) => <Outgoing key={o.id} entry={o} today={today} act={undelivered} />)}
     </>
@@ -299,9 +303,10 @@ const ToolName = ({ children }: { children: string }) => <Text span className="c
 /** One item: a user turn (its notices, its bubble, its images; Claude Code's own where a turn was interrupted: a dim
  *  "interrupted", unless the message over it says so; `cut`: what an interrupt did to this item), the assistant's words (on a Desk, a
  *  bubble too), a thinking block, a tool call (a question, a to-do list) or its result. `waiting`: an outbox entry Claude Code
- *  holds yet (Outgoing), its bubble darker. `compaction`: what the compaction this item marks did to the context. */
-export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut, note, waiting = false, compaction }:
-  { item: TimelineItem; desk?: boolean; today: number; cut?: Cut; note?: string; waiting?: boolean; compaction?: HeadlessCompaction }) {
+ *  holds yet (Outgoing), its bubble darker. `compaction`: what the compaction this item marks did to the context. `asks`:
+ *  its notices (by position: splitNotices' before, then after) a worker's card of what it waits on goes under (WorkerAsks). */
+export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut, note, waiting = false, compaction, asks }:
+  { item: TimelineItem; desk?: boolean; today: number; cut?: Cut; note?: string; waiting?: boolean; compaction?: HeadlessCompaction; asks?: number[] }) {
   const sub = item.sidechain ? SIDECHAIN : ''; // after a space: Tailwind never finds a class written right before ${…}
   const tag = item.sidechain ? <SubTag /> : null;
   const time = desk && item.ts !== null ? chatTime(item.ts, today) : undefined;
@@ -353,16 +358,19 @@ export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut,
       };
       const { before, body, after } = splitNotices(text);
       if (!before.length && !after.length) return <>{bubble(text)}{images}</>;
-      // the bridge's notices: dim lines, not the user's
-      const notices = (ls: string[]): ReactNode => ls.map((l, i) => (
-        <Repliable key={i} className={`chat-item chat-notice self-center max-w-full ${sub}`} of="notice" text={l}>
-          {INSTRUCTION.test(l) ? <Instruction text={l} time={time} /> : (
-            <Text component="div" className={`whitespace-pre-wrap wrap-anywhere ${time ? `${TIME} after:ml-1.5` : ''}`} fz={12} c="dimmed" ta="center"
-              data-time={time}><Notice line={l} /></Text>
-          )}
-        </Repliable>
+      // the bridge's notices: dim lines, not the user's; under a worker's last, while it waits on the user, what it waits on
+      const notices = (ls: string[], from: number): ReactNode => ls.map((l, i) => (
+        <Fragment key={i}>
+          <Repliable className={`chat-item chat-notice self-center max-w-full ${sub}`} of="notice" text={l}>
+            {INSTRUCTION.test(l) ? <Instruction text={l} time={time} /> : (
+              <Text component="div" className={`whitespace-pre-wrap wrap-anywhere ${time ? `${TIME} after:ml-1.5` : ''}`} fz={12} c="dimmed" ta="center"
+                data-time={time}><Notice line={l} /></Text>
+            )}
+          </Repliable>
+          {asks?.includes(from + i) && <WorkerAsks name={WORKER_NOTICE.exec(l)![2]} />}
+        </Fragment>
       ));
-      return <>{notices(before)}{body ? bubble(body) : null}{notices(after)}{images}</>;
+      return <>{notices(before, 0)}{body ? bubble(body) : null}{notices(after, before.length)}{images}</>;
     }
     case 'assistant': {
       // the last it said before an interrupt: "cut off" after its time
@@ -583,6 +591,27 @@ export function Notice({ line }: { line: string }) {
   return (
     <>{m[1]}<Anchor component="button" type="button" className="chat-notice-agent py-1 underline-offset-2 hover:text-(--color-text)" underline="always" inherit
       data-agent={m[2]} onClick={() => openAgentNamed(m[2])}>{m[2]}</Anchor>{m[3]}</>
+  );
+}
+
+/** Under the chat's last status notice of worker `name`, which says it turned blocked (transcript.ts's lastBlocked), while
+ *  the State has it blocked still: what it waits on, as its row shows it (Dashboard.tsx's PromptBox, read as the row's are:
+ *  blocked-prompts.ts), so it is answered where it is read; its ⋯ has the other answers and Type an answer…, its drawer.
+ *  Nothing read (no question on its screen), or the worker moved on: nothing, the notice alone. */
+function WorkerAsks({ name }: { name: string }) {
+  const paneId = useSyncExternalStore(subscribe, () => { const p = paneNamed(name); return p?.agent?.status === 'blocked' ? p.paneId : ''; });
+  const asks = usePrompt(paneId, !!paneId);
+  const ref = useRef<HTMLSpanElement>(null);
+  // read after the notice was drawn, it grows the log as an image coming in does: the chat's pin to its end follows it (pane-view.ts)
+  useLayoutEffect(() => { ref.current?.dispatchEvent(new Event('load')); }, [asks]);
+  return asks && (
+    <PromptBox ref={ref} paneId={paneId} asks={asks} className="w-full max-w-[460px] self-center" hook={{ 'data-chat-prompt': name }}
+      more={(
+        <Menu position="bottom-end" radius="md">
+          <Menu.Target><Button size="compact-sm" variant="default" className="touch:h-9" data-action="answer-more" aria-label="More answers">&#8943;</Button></Menu.Target>
+          <Menu.Dropdown data-chat-more={name}><RowMenuItems groups={[moreAnswers(paneId, asks)]} leave={() => {}} /></Menu.Dropdown>
+        </Menu>
+      )} />
   );
 }
 

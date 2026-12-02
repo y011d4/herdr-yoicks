@@ -221,8 +221,9 @@ export const screen = (paneId: string): string => ({
 } as Record<string, string>)[paneId] ?? SHELL;
 
 const items = (scope: string) => `document.querySelectorAll(${JSON.stringify(`${scope} #chat-log .chat-item`)}).length > 0`;
-/** a PC's sidebar showing personal's blocked review (p1) has read its screen: its question on its row (none on a phone, whose drawer is shut) */
-const asked = "(!document.querySelector('#sidebar .agent-row[data-pane-id=\"p1\"]') || !!document.querySelector('#sidebar [data-row-prompt=\"p1\"]'))";
+/** personal's blocked review (p1) has its screen read: its question under its notice in the Desk's chat, and on its row in a PC's sidebar (none on a phone, whose drawer is shut) */
+const asked = "(!document.querySelector('#sidebar .agent-row[data-pane-id=\"p1\"]') || !!document.querySelector('#sidebar [data-row-prompt=\"p1\"]')) && " +
+  "!!document.querySelector('#screen [data-chat-prompt=\"review\"]')";
 /** A full screen: the app on a route, shot on a phone and on a PC. `ready` is a JS expression, true once the screen has
  *  drawn what it shows (on its way there it may open an overlay, once). */
 export interface Scene { name: string; hash: string; ready: string }

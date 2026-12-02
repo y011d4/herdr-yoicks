@@ -144,6 +144,9 @@ async function press(sel: string): Promise<void> {
 const noop = (): void => {};
 /** a blocked agent's row once its screen is read: the fixture's p1 (review), on a question */
 const ASKED = '[data-row-prompt="p1"]';
+/** the same under review's notice in personal's chat, and that notice */
+const CHAT_ASKED = '[data-chat-prompt="review"]';
+const blockedNotice = (items: TimelineItem[]): TimelineItem[] => items.filter((it) => it.kind === 'user' && it.text === '[yoicks] review: working → blocked');
 const deskActions = { clear: noop, stop: noop, reload: noop };
 /** an orchestrator's message leaving the user a pick (Add to to-do's shots) */
 const OPTIONS = 'Two ways to go:\n\n1. Merge #7 now, and fix the docs in a follow-up\n2. Wait for the review of #8 first';
@@ -287,6 +290,11 @@ const shots: Shot[] = [
     act: async () => { (await shown('[data-chat] .chat-code-copy')).focus(); } },
   { name: 'chat-images', draw: () => deskChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!it.images?.length)),
     act: () => until(() => [...document.images].every((i) => i.complete), 'the images') },
+  // a worker waiting on the user, under its notice in the Desk's chat (the fixture's review, p1, on a question): what it
+  // waits on and the answers a tap gives, as on its row; its ⋯, the other answers and Type an answer…
+  { name: 'chat-worker-ask', sizes: ['phone', 'pc'], draw: () => deskChat('hl:personal', blockedNotice), act: () => shown(CHAT_ASKED) },
+  { name: 'chat-worker-ask-menu', draw: () => deskChat('hl:personal', blockedNotice),
+    act: () => tap(`${CHAT_ASKED} [data-action=answer-more]`, '[data-chat-more="review"] [data-action=type]') },
 
   // a Desk's question (work's: three of them), above its composer
   { name: 'question', sizes: ['phone', 'pc'], draw: () => <HeadlessQuestions name="work" pending={desk('work').headless.pending} deferred={[]} keep={noop} />,
