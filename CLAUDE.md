@@ -489,8 +489,9 @@ All in `internal/bridge/` (one package):
   `useRowTouch`'s `swipe` without `done`: it doesn't go right)): on a PC Open in herdr first, then Show here, on a phone Open, on a running Desk's
   rows Ask the orchestrator (`askAbout`: `agentQuote`'s name, purpose, pane id and status into the Desk's composer, as a to-do item's Ask), and
   Stop agent…, the row's only Stop, which turns the row into its confirm (`StopConfirm`: what stopping cuts off, a working or waiting one's turn
-  said so; Keep or Escape sends nothing; Stop sends `DELETE /api/panes/:id`, herdr's `pane.close`, its line then a spinner until the State drops
-  the pane; no modal: the drawer's ⋮ keeps `Modals.tsx`'s `stopAgentFlow`)). A blocked one answers
+  said so; Keep or Escape sends nothing, the Escape its own: `data-own-escape`, which the drawers' Escape leaves alone, sheet.ts's
+  `ownEscape`; Stop sends `DELETE /api/panes/:id`, herdr's `pane.close`, its line then a spinner until the State drops
+  the pane, a failure the row again and a toast; no modal: the drawer's ⋮ keeps `Modals.tsx`'s `stopAgentFlow`)). A blocked one answers
   in place, its one resting button (`blocked-prompts.ts`: while a row shows it, its screen read as it turns blocked and every
   `READ_EVERY`, 5 s, the page in view, never a pane not blocked, and parsed as pane-view's panel does, `rowPrompt`; one with a question
   only; a pane the State no longer has blocked dropped, so its next wait starts afresh; a read drawn once the last finger lifts,

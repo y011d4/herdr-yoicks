@@ -9,7 +9,7 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   location, its git branch and its kind (a Claude agent's model once it has replied). Its status is live (idle /
   working / **blocked** / done), blocked first; a done agent you open on the phone reads as idle there (herdr's own
   state is left as is).
-- **A tap or a click anywhere on a row** opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's
+- **A tap or a click anywhere on a row** (but on a button it shows) opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's
   browser **Open in herdr** first (herdr on the PC switches to that agent's workspace, tab and pane) and **Show here**
   (the browser instead), and **Stop agent…**; on a running Desk's rows, **Ask the orchestrator** quotes the agent (its
   name, purpose, pane and status) in the Desk's composer, to ask about it, "is it still needed?" say.
@@ -22,7 +22,9 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   its first line, where a to-do item's are, in place of its time and status: **Ask the orchestrator** (a speech bubble,
   on a running Desk's rows), **Open in herdr** (↗, on a PC) and **⋯** (its menu). The row's height and its name stay as
   they are. On a touch screen, **swipe a row left** for **Ask** (on a running Desk's rows) and **More**, or **press and
-  hold** it (half a second, without moving), for its menu's actions in a sheet from the bottom, as on a to-do item.
+  hold** it (half a second, without moving), for its menu's actions in a sheet from the bottom, as on a to-do item. Ask
+  is off while the Desk's own question waits for your answer (the composer is the question's then), and a PC's sidebar
+  has none while an agent's drawer covers the composer.
 - **A blocked agent's row answers in place** (the one exception to the above). While the row is on screen the app reads
   the agent's screen, as it turns blocked and then every 5 seconds while the page is in view (no other agent's screen is
   read); where it finds a menu with its question (Claude Code's questions and permissions), the row shows that question
