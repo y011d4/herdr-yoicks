@@ -128,7 +128,7 @@ An orchestrator is woken by the bridge, with messages whose text is built in:
   Several within 3 seconds come as one message. A turn the worker takes up on its own (a
   background task, you in its pane) wakes it once that end has held for 10 seconds.
   Under the latest one saying a worker is blocked, while it still is, the chat shows its question and answers, as its
-  row does ([Agents and panes](./app#menu)).
+  row does, where a question can be read off its screen (else open the worker to answer: [Agents and panes](./app#menu)).
 - `[yoicks] <worker>: ready, task not sent` once a worker that was stopped at a question when it
   started is ready for its task.
 - `[yoicks] <worker>: it never started on the text …` when a task told delivered turns out not to
