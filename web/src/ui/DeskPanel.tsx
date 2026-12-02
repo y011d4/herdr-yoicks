@@ -8,8 +8,9 @@
  * Open in herdr, Show here, Ask a running Desk's orchestrator about it (into the composer beside it; none while an agent's
  * drawer covers that composer: the sidebar stays usable beside the drawer), Stop. A phone has the same in its drawer of
  * Desks (ui/DeskDrawer.tsx, `close`): as wide as the drawer, with ✕ beside its name, and an Ask closes the drawer first,
- * the composer then in sight. On a PC, beside a running Desk's chat, its rows have their agent's thread (ui/Thread.tsx) too,
- * and under its agents "Ended today ·" names the workers that ended today, each opening its thread.
+ * the composer then in sight. Beside (or, a phone's, over) a running Desk's chat, its rows have their agent's thread
+ * (ui/Thread.tsx) too, and under its agents "Ended today ·" names the workers that ended today, each opening its thread (a
+ * phone's over the drawer, which Back shows again).
  * It holds still while a finger is down (useHeldState), and keeps its scrollTop when a push reorders the rows (no
  * scroll anchoring).
  */
@@ -19,7 +20,6 @@ import { byUrgency, deskGroups, deskSummary, type DashboardCard } from '../dashb
 import { draftKey, setQuote } from '../drafts.ts';
 import { deskThreads, openThread, store, subscribe, threadName, type DeskThreads } from '../store.ts';
 import { paneNamed } from '../nav.ts';
-import { useWide } from '../theme.ts';
 import { todoQuote } from '../transcript.ts';
 import type { TodoItem } from '../types.ts';
 import { AgentRow, agentCards, askAbout, orchestratorLabel, useHeldState } from './Dashboard.tsx';
@@ -67,10 +67,9 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
   // its account's agents only (`agents` known): the orchestrator's tools refuse any other
   const askAgent = o?.paneId && o.agents && !covered ? (c: DashboardCard): void => { close?.(false); askAbout(o.name, c); } : undefined;
   const askOff = !!o?.headless?.pending; // the composer is the question's then
-  // a PC's, its chat on show beside it: its agents' threads (ui/Thread.tsx), and the ones whose workers ended today
-  const wide = useWide();
+  // its chat on show: its agents' threads (ui/Thread.tsx), and the ones whose workers ended today
   const threads = useSyncExternalStore(subscribe, deskThreads);
-  const thread = wide && o?.paneId && !covered && threads?.desk === o.name ? o.name : undefined;
+  const thread = o?.paneId && !covered && threads?.desk === o.name ? o.name : undefined;
   const ended = thread ? endedToday(threads!, new Date(now).setHours(0, 0, 0, 0)) : [];
   return (
     <aside id="desk-panel" aria-label={o ? `${orchestratorLabel(o)}: what needs you, and its agents` : 'Agents'} {...hold}

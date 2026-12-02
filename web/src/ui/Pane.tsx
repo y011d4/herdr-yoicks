@@ -290,7 +290,7 @@ export function ThreadComposer({ desk, label, name, paneId, quote, locked, sent 
     sent();
   };
   return (
-    <footer className="shrink-0 border-t border-(--color-border) bg-(--color-surface) px-3 pt-2 pb-2.5" data-thread-composer={name}>
+    <footer className="shrink-0 border-t border-(--color-border) bg-(--color-surface) px-3 pt-2 pb-[calc(var(--safe-bottom)+10px)]" data-thread-composer={name}>
       <Text fz={11} c="dimmed" truncate title={quote} data-thread-quote="">
         {`Sent to the Desk, not to ${name}, as `}<Code fz={11} bg="transparent" c="dimmed" p={0}>{quote}</Code>
       </Text>

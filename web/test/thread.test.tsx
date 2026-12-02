@@ -11,6 +11,7 @@ import { WIDE_QUERY } from '../src/theme.ts';
 import type { TimelineItem } from '../src/transcript.ts';
 import type { AppState, HeadlessOutgoing } from '../src/types.ts';
 import { createChatLog, type ChatLog } from '../src/ui/ChatLog.tsx';
+import { closeDeskDrawer, DeskDrawer, openDeskDrawer } from '../src/ui/DeskDrawer.tsx';
 import { DeskPanel } from '../src/ui/DeskPanel.tsx';
 import { ThreadPane } from '../src/ui/Thread.tsx';
 import { state as recorded } from './contract.gen.ts';
@@ -36,13 +37,13 @@ const unmounts: (() => Promise<void>)[] = [];
 let setWide: (on: boolean) => Promise<void>;
 
 /** Desk personal on show, its chat drawn from `items` (its workers' threads), the thread pane beside it. */
-async function desk(items: TimelineItem[], state: AppState = structuredClone(recorded)): Promise<void> {
+async function desk(items: TimelineItem[], state: AppState = structuredClone(recorded), reply?: (quote: string) => void): Promise<void> {
   setAppState(state);
   location.hash = '#/desk/personal';
   store.view.deskMode = true;
   store.view.activePaneId = 'hl:personal';
   chat = document.body.appendChild(document.createElement('div'));
-  await act(async () => { log = createChatLog(chat, { desk: true, threads: 'personal' }); log.reset(items); });
+  await act(async () => { log = createChatLog(chat, { desk: true, threads: 'personal', reply }); log.reset(items); });
   const r = await render(<ThreadPane desk="personal" covered={false} />);
   pane = r.container;
   unmounts.push(r.unmount);
@@ -163,13 +164,81 @@ describe('a worker\'s thread beside the Desk\'s chat', () => {
     await fire(() => setAppState(structuredClone(recorded)));
     assert.ok($(pane, '[data-thread-asks]') === null, 'moved on: no line');
   });
+});
 
-  it('on a phone a worker\'s name opens the agent, no thread', async () => {
-    await setWide(false);
+describe('a worker\'s thread on a phone', () => {
+  const popped = (): Promise<void> => new Promise((r) => { addEventListener('popstate', () => r(), { once: true }); });
+  /** the phone's Back, or what goes back (`by`), landed */
+  async function back(by: () => void = () => history.back()): Promise<void> {
+    const moved = popped();
+    await fire(by);
+    await act(() => moved);
+  }
+  beforeEach(() => setWide(false));
+
+  it('is a sheet over the chat, on a history entry of its own: the same thread and composer, Screen but no herdr ↗; ← and Back close it', async () => {
+    await desk(CHAT);
+    for (const close of [() => $(pane, '#btn-thread-close')!.click(), () => history.back()]) {
+      await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+      assert.equal(store.thread?.key, 'w-review');
+      assert.ok($(pane, '.thread-sheet #thread-pane'), 'a sheet');
+      assert.equal(typeof history.state?.thread, 'number', 'its own entry');
+      assert.equal($(pane, '#thread-name')!.textContent, 'w-review');
+      assert.equal(pane.querySelectorAll('#thread-log > [data-thread-item]').length, 4, 'what the PC shows');
+      assert.ok($(pane, '[data-action="thread-screen"]') && $(pane, '[data-action="thread-herdr"]') === null, "its Screen; herdr ↗ is a PC's");
+      assert.ok($(pane, '#thread-input'), 'its composer');
+      assert.equal($(pane, '#btn-thread-close')!.getAttribute('aria-label'), 'Back to the chat');
+      await back(close);
+      assert.ok(store.thread === null && $(pane, '#thread-pane') === null, 'closed');
+      assert.ok(history.state?.thread === undefined && location.hash === '#/desk/personal', 'its entry taken back off, the Desk under it');
+    }
+  });
+
+  it('goes as its Screen opens the agent, and comes back as Back closes that', async () => {
     await desk(CHAT);
     await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
-    assert.equal(store.thread, null);
-    assert.equal(location.hash, '#/pane/p3');
+    const hashed = new Promise((r) => { addEventListener('hashchange', r, { once: true }); });
+    await fire(() => $(pane, '[data-action="thread-screen"]')!.click());
+    history.replaceState(null, ''); // a browser's new entry has no state (happy-dom's keeps the one before)
+    await act(() => hashed);
+    assert.ok(location.hash === '#/pane/p3' && store.thread === null && $(pane, '#thread-pane') === null, "the agent's route: the thread gone");
+    await back();
+    assert.equal(store.thread?.key, 'w-review', 'Back: the thread again');
+    assert.ok($(pane, '.thread-sheet #thread-pane'));
+    await back(() => $(pane, '#btn-thread-close')!.click());
+    assert.ok(store.thread === null && location.hash === '#/desk/personal');
+  });
+
+  it('opened from the drawer of Desks hides it, which Back shows again', async () => {
+    await desk(CHAT);
+    const r = await render(<DeskDrawer desk="personal" dot={null} />);
+    unmounts.push(r.unmount);
+    const drawer = (): HTMLElement | null => $(r.container, '[data-desk-drawer]');
+    await fire(() => openDeskDrawer('personal'));
+    await fire(() => $(r.container, '.agent-row[data-pane-id="p3"]')!.click()); // its menu: Thread first
+    await fire(() => $(r.container, '[data-agent-more="p3"] [data-action="thread"]')!.click());
+    assert.ok(store.thread?.key === 'w-review' && $(pane, '.thread-sheet #thread-pane'), 'the thread');
+    assert.ok(drawer() === null && typeof history.state?.thread === 'number', 'over the drawer, which it hides');
+    await back();
+    assert.ok(store.thread === null && drawer(), 'Back: the drawer again');
+    assert.equal(typeof history.state?.deskDrawer, 'number');
+    await back(() => closeDeskDrawer());
+    assert.ok(drawer() === null && location.hash === '#/desk/personal');
+  });
+
+  it("brings a post about several workers into view in the chat, the sheet closing over it", async () => {
+    await desk(CHAT, undefined, () => {}); // its Reply: each post's quote, which finds it
+    // the Desk's chat on screen, as the app has it
+    const screen = document.createElement('main');
+    screen.id = 'screen';
+    chat.replaceWith(screen);
+    screen.append(chat);
+    chat.classList.add('chat-log');
+    await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+    Element.prototype.scrollIntoView ??= () => {};
+    await back(() => $(pane, '[data-thread-ref]')!.click());
+    assert.ok(store.thread === null && history.state?.thread === undefined);
+    assert.ok(chat.querySelector('[data-flash]'), 'marked in the chat');
   });
 });
 

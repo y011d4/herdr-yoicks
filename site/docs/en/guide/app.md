@@ -12,9 +12,9 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
 - **A tap or a click anywhere on a row** (but on its **Ask** or **↗**, which do their own) opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's
   browser **Open in herdr** first (herdr on the PC switches to that agent's workspace, tab and pane) and **Show here**
   (the browser instead), and **Stop agent…**; on a running Desk's rows, **Ask the orchestrator** quotes the agent (its
-  name, purpose, pane and status) in the Desk's composer, to ask about it, "is it still needed?" say. On a PC, a running
-  Desk's rows of agents with a herdr name have **Thread** first, which opens what the Desk's chat says about the agent
-  beside it ([Threads](./desk#threads)).
+  name, purpose, pane and status) in the Desk's composer, to ask about it, "is it still needed?" say. A running Desk's
+  rows of agents with a herdr name have **Thread** first, which opens what the Desk's chat says about the agent, beside
+  it on a PC, over it on a phone ([Threads](./desk#threads)).
 - **Stop agent…** is the only way to stop an agent from its row. It doesn't stop it at once: the row turns into a question
   (**Stop flaky-test?** for an agent of that name) that says what stopping cuts off (a working or waiting agent's turn is
   cut short; one whose turn has ended just goes), with **Stop** and **Keep** (or Escape), which leaves it running.
@@ -22,7 +22,7 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
 - **At rest a row has no button**, in every part of a Desk's column (Waiting on you, its agents, Other). With a mouse, a
   row under the pointer (or focused from the keyboard, then Tab goes on to them) shows its actions at the right end of
   its first line, where a to-do item's are, in place of its time and status: **Thread** (a square with a pane at its
-  right, on a PC, a running Desk's rows), **Ask the orchestrator** (a speech bubble, on a running Desk's rows), **Open
+  right, on a running Desk's rows), **Ask the orchestrator** (a speech bubble, on a running Desk's rows), **Open
   in herdr** (↗, on a PC) and **⋯** (its menu). The row's height and its name stay as
   they are. On a touch screen, **swipe a row left** for **Ask** (on a running Desk's rows) and **More**, or **press and
   hold** it (half a second, without moving), for its menu's actions in a sheet from the bottom, as on a to-do item. Ask
@@ -39,8 +39,9 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   can be read, the row is as any other's: open the agent to answer. Its menu has no answers.
 - **An open pane's ⋮** renames, clears (fresh session) or stops its agent, and on a PC has **Open in herdr** (a running
   orchestrator's Desk has a **⋮** of its own: [The Desk](./desk#menu)).
-- **On a PC** a click on an agent's name elsewhere (a notice, a chip, a to-do item) opens its thread beside the Desk's
-  chat ([Threads](./desk#threads)) where that chat has one, else opens it in herdr.
+- **A click on an agent's name** elsewhere (a notice, a chip, a to-do item) opens its thread where the Desk's chat has
+  one ([Threads](./desk#threads)): beside the chat on a PC, over it on a phone. Else a PC opens the agent in herdr, a
+  phone in the app.
 - Where the PC has [crit](#crit), an agent in a git checkout has **Review diff** in its row's menu and its **⋮**, and while its review runs **Open review** and **Stop review**.
 
 ## Pane view gestures {#pane-view-gestures}
