@@ -136,6 +136,10 @@ An orchestrator is woken by the bridge, with messages whose text is built in:
   turn (it crashed, or its pane was closed).
 - `[yoicks] to-do done by the user: <text> (<worker>, <url>)` when you tick an item off its to-do
   list (only while it runs).
+- `[yoicks] to-do due: <text> (id <id>, <worker>, <url>)` when an item of its to-do list comes due, for it to check
+  before you are reminded ([The to-do list](#todos)).
+- `[yoicks] to-do taken off, its PR was merged: <text> (<worker>, <url>)` (or `closed unmerged`) when a PR's item
+  comes due and its PR is no longer open.
 - `[yoicks] deferred question dismissed by the user, no answer will come: <question>` when you
   dismiss a question you had put off.
 - `[yoicks] restarted while you were working; check overview.` after a restart in the middle of a
@@ -150,9 +154,15 @@ What it does when woken comes from `rules.md`, and from your `local.md`.
 ## The to-do list {#todos}
 
 The orchestrator keeps a to-do list for you (its `todo` tool), under "Needs you" on its Desk: what only you can do,
-such as a PR to merge, a login or a decision you still owe it, each reminded once when it comes due. A PR's link shows
+such as a PR to merge, a login or a decision you still owe it, each checked and reminded once when it comes due. A PR's link shows
 its repository and number (`herdr-yoicks#250 ↗`), any other link its host. You can have one added too: **Add to to-do** in the menu of one
 of its messages (above).
+
+An item that comes due isn't reminded as it was written days ago. A PR's item has its PR looked up first, with
+your `gh`: merged or closed, the item is taken off without a reminder, and the orchestrator is told, so it can take
+the next step (a deploy, say). Any other item wakes the orchestrator, which checks it is still current: it leaves it
+as it is, rewords it, puts it off to later, or takes it off. You are then reminded of it as it reads, or not at all
+once it is off. If the orchestrator does neither within 5 minutes, or is stopped, you are reminded of it as it was.
 
 With a mouse, an item under the pointer (or focused from the keyboard) shows **✓ Done**, which ticks it off as **Mark
 done** does, and **⋯** (its menu) at its right end. A touch screen has no hover: there each item has a **○** at its left
@@ -165,7 +175,7 @@ click anywhere else on an item opens its menu:
 - **Snooze…** puts it off to later (in 1 hour, in 3 hours, this evening at 18:00, tomorrow at 09:00, or a day and time
   of your own; each preset shows the day and time it comes to, and before 05:00 "tomorrow morning" is that same
   morning's 09:00, as it is to someone still up): it waits under Later, out of the Needs you count, until then, and
-  comes back with a reminder (the Desk isn't told).
+  comes due again (checked as above; the Desk isn't told of the snooze).
 - **Ask the orchestrator**, on a running Desk, quotes it (with its id) in the composer, to ask the orchestrator about it.
 
 Done, Dismiss and Snooze don't take effect at once: for 5 seconds the item's row says what you did (`Done: …`,
@@ -176,7 +186,8 @@ switching Desks meanwhile doesn't cancel it; closing the app does.
 What decides what about it:
 
 - **Built in:** the `todo` tool, the list under **Needs you** on the Desk, keeping it across Stop,
-  Clear and restarts ([in its Desk's directory](../reference/files#desk-dirs)), one reminder when an item comes due, and
+  Clear and restarts ([in its Desk's directory](../reference/files#desk-dirs)), when an item comes due its PR looked up
+  and the orchestrator woken to check it, then one reminder (5 minutes at most after it), and
   waking the orchestrator when you tick an item off (a stopped one isn't told).
 - **The bundled rules** say what goes on it: what only you can do, such as a PR to merge, a login or
   a decision you owe; never a blocked worker or its own question (open or put off), which the Desk shows anyway. They

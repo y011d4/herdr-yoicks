@@ -549,8 +549,15 @@ All in `internal/bridge/` (one package):
   <url>)`, or dismisses it (`?dismiss=1`: undone, not needed; `[yoicks] to-do dismissed by the user: …`, after which rules.md has it
   take no next step, take no PR's dismissal for its merge, and not add the item again unless asked), or snoozes it (`PATCH {due}`: a later due, its reminder re-armed; no
   wake-up, as there is nothing for it to do, and the list it reads shows the due) (`tickedOff`: coalesced as a worker's wake-ups; a stopped Desk is never told, its next start neither: the user knows, and
-  the list shows it), unlike the orchestrator's own done; the items come due are reminded once from the bridge's minute tick, in one
-  `orchestrator_alert` of kind `todo` per Desk (the phone tags notifications by Desk), ntfy and `notification.show`; blocked workers and the Desk's question are not
+  the list shows it), unlike the orchestrator's own done; an item come due is checked first, once per due, from the bridge's
+  minute tick (`TakeDue` marks it `checking` until `todoCheckWait`, 5 min, in todos.json; http.go's `checkDue`): a
+  github.com PR's is looked up as `todo-prs` does (`s.prStates`, gh), merged or closed taken off unreminded and the Desk
+  told (`[yoicks] to-do taken off, its PR was merged|closed unmerged: …`); the rest wake a running Desk with `[yoicks]
+  to-do due: <text> (id <id>, <agent>, <url>)`, whose `todo` `edit` (`{id, text?, due?}`: the id alone confirms it, a
+  later due puts it off, unreminded) has the user reminded of it as it then reads, and whose done of it reminds of
+  nothing; a check that runs out, or a Desk that can't be woken (stopped), has the user reminded of it as it is
+  (`Remind`), never twice. The reminders go in one `orchestrator_alert` of kind `todo` per Desk and call (the phone tags
+  notifications by Desk), ntfy and `notification.show` (`todoAlert`, the store's `onRemind`); blocked workers and the Desk's question are not
   items: the web shows those from the State (config `pr_watch`, the bridge's own look at the lists' PRs, is gone: a
   schedule from the PR merges template does it, `yoicks todo-prs`; a file that still has the key is
   logged once, `prWatchTold`); `approve` is the child's
@@ -928,7 +935,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 - Bind stays loopback-only by default; remote access is Tailscale's job
   (`tailscale serve`). No outbound requests unless `notify_url` is set, or a schedule's check command
   reaches out itself (the user's command, run as written), or the user reviews a PR in crit (crit fetches it with the
-  user's gh; its update check and sharing are off).
+  user's gh; its update check and sharing are off), or a to-do item with a github.com PR link comes due (the user's gh
+  asks GitHub that PR's state, as `todo-prs` does).
 - A schedule's check command can be set from the app, as everything of a schedule: the token already types into any
   pane, so it adds no power. What is kept: nothing else of a schedule goes into the command line, 30 s then its group
   killed, its output bounded and marked as data for the Desk (rules.md says so), never logged (nor the command, nor the

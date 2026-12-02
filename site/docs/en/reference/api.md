@@ -56,7 +56,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   transitions, and `{"type":"orchestrator_alert","name","kind","message"}` for an
   orchestrator's new warning (once per session and kind; also to ntfy when `notify_url` is set; `name` `""`
   with `kind` `"canary"`: a failed Claude Code check, once; `kind` `"todo"`: to-do items come due, each
-  once, their text as `message`, one alert per Desk; `kind` `"schedule"`: a schedule's check failed, once per
+  once, once its orchestrator has checked it (5 minutes at most), their text as `message`, one alert per Desk; `kind` `"schedule"`: a schedule's check failed, once per
   failure a day, `message` naming the schedule and why). An
   orchestrator's working → done and → blocked come as `agent_status` with `paneId: "hl:<name>"`
   and its label as `workspaceLabel`. `{"type":"watch_transcript","paneId":…}` starts a live tail that
@@ -197,8 +197,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   the orchestrator takes no next step (any other `dismiss` is a 400). 404 when there is no such item
   (already ticked off or dismissed, or done by its orchestrator).
 - `PATCH /api/orchestrators/:name/todos/:id` `{"due": 1795910400000}` — snooze an item: its `due` becomes that time
-  (ms, ahead, at most a year away; else a 400), so it waits under Later, out of the needs-you count, and is reminded
-  once again then. Its orchestrator isn't told (the list it reads shows the due). 404 when there is no such item.
+  (ms, ahead, at most a year away; else a 400), so it waits under Later, out of the needs-you count, and comes due
+  again then (checked by its orchestrator, then reminded once). Its orchestrator isn't told (the list it reads shows the due). 404 when there is no such item.
 - `POST /api/orchestrators/:name/schedules/:id/run` — run a schedule now (the app's **Run now**): as `config.json` has it,
   not waiting for its time or the hourly limit, and answer once it has run: `{"ok": true, "result": { at, ok, text }}`
   (what it did: a failure, nothing sent as its check gave nothing, or a wake-up on its way, with all its check gives now,
