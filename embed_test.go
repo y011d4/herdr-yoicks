@@ -15,10 +15,16 @@ import (
 // ~538 KB of JS; about a third more is room for the screens still to come (the transfer
 // budget was 240 KB gzipped, scaled here by brotli's ratio to gzip on this build, 0.85).
 // Over either, look at what grew before raising it.
+//
+// The cold open was raised from 215 KB to 230 KB on 2026-12-02 (PR #313), once, with room
+// for the Desk layout's remaining PRs (5b, 6 and the threads, 7-11): the user judged the
+// app fast enough on their phone at 215 KB. If it ever feels slow, the planned way to shrink
+// it is to lazy-load the views that are rarely opened (Settings, the schedule editor, crit's
+// review).
 const (
 	// what a phone downloads: the bridge sends these files' brotli copies to a browser over
 	// HTTPS (all of them accept br there; internal/bridge/http.go)
-	coldOpenBudget = 215_000
+	coldOpenBudget = 230_000
 	// what it parses and compiles, whatever the transfer
 	jsRawBudget = 700_000
 )
