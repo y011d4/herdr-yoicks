@@ -1170,7 +1170,9 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   No herdr, no bridge: a stand-in serves `tools/shots-fixture.ts` (made-up data, typed as the web's
   `State`, so `pnpm run check:contract` fails when it goes stale; the shots are public, so never real
   data in it). Two kinds of shot. A few full screens, `screen-*` (the fixture's `scenes`: a running Desk, one with its
-  question open, a stopped one, a pane over a Desk, Settings), on a phone and a PC: how the components sit together.
+  question open, a stopped one, a pane over a Desk, Settings; a worker's thread beside a Desk's chat, open and closed
+  again, only on a short PC window, `pc-short`, under the Desk's column taller than it), on a phone and a PC (or the
+  sizes a scene names): how the components sit together.
   And each component drawn alone (`web/src/shots.tsx`, the comment lists them first): only a `vite build --mode shots`
   has it (main.tsx's branch, dead code in any other build; app.css leaves the file out of Tailwind's sources, so the CSS
   is the same), at `#/shot/<name>`: that component on the fixture's State (or one made from it), in a box of a fixed

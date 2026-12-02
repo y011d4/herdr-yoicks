@@ -16,8 +16,8 @@
  *
  * shots needs no herdr and no bridge: it serves tools/shots-fixture.ts's made-up data and a web build for the shots
  * (DIR = a `pnpm exec vite build --mode shots` web/dist), and shoots, before and after: each full screen (the fixture's
- * `scenes`) on a phone and a PC, <scene>-<phone|pc>.<side>.png, and each component drawn alone at its sizes
- * (web/src/shots.tsx: #/shot/<name>, whose list the after side's #/shot gives; a build without it, from before them,
+ * `scenes`) on a phone and a PC (or the sizes it names: a short PC window), <scene>-<phone|pc|pc-short>.<side>.png, and
+ * each component drawn alone at its sizes (web/src/shots.tsx: #/shot/<name>, whose list the after side's #/shot gives; a build without it, from before them,
  * gets a 1x1 PNG for each), <name>-<size>.<side>.png: its box with any dropdown it opened. It writes for each changed
  * one <name>.diff.png (where its pixels differ), and manifest.json (screen, or part: a component; which changed: the
  * PNGs' bytes differ; how many pixels) into --out. A component's shot has nothing of the app's layout in it, so a
@@ -3566,6 +3566,9 @@ const SIZES = [
   // the narrowest phone, for the components that ask for it (shots.tsx's sizes); its name ends as a phone's: the viewer
   // shows those at 2x
   { id: 'narrow-phone', metrics: { width: 320, height: 640, deviceScaleFactor: 2, mobile: true } },
+  // a short PC window (one snapped to the top half of a 1080p screen, under the browser's bars), for the full screens
+  // that ask for it (shots-fixture.ts's scenes' sizes): a Desk's column runs past its bottom
+  { id: 'pc-short', metrics: { width: 1280, height: 420, deviceScaleFactor: 1, mobile: false } },
 ];
 
 /** A bridge's stand-in over the fixture, loopback only: its reads, a /ws that sends the State once, and the web build
@@ -3642,6 +3645,9 @@ const NO_SHOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0l
 const BOX_JS = `(async () => {
   const e = document.querySelector('[data-shot-clip]');
   if (!e) return null;
+  // a box past the window's bottom (Settings' lower sections on a phone): this page's body scrolls to it, as the app's
+  // never does (style.css: overflow clip)
+  document.body.style.overflow = 'hidden';
   e.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
   const bs = [e, ...document.querySelectorAll('.mantine-Popover-dropdown, .mantine-Menu-dropdown')].map((x) => x.getBoundingClientRect()).filter((b) => b.width && b.height);
@@ -3743,9 +3749,9 @@ async function shots(o: Record<string, any>): Promise<number> {
         (await waitFn(() => ev("document.body.dataset.shot === 'index'"), 10_000)).timeout ? null : ev('window.shotList'));
     }
     if (!listed.after) throw env(`${o.after} draws no components alone: build it with \`pnpm exec vite build --mode shots\``);
-    // what is shot: each full screen on a phone and a PC, each component at its sizes (the after side's list)
+    // what is shot: each full screen on a phone and a PC (or at its own sizes), each component at its sizes (the after side's list)
     const jobs = [
-      ...scenes.filter((s) => !only || only.has(s.name)).flatMap((scene) => SIZES.filter((z) => z.id !== 'narrow-phone')
+      ...scenes.filter((s) => !only || only.has(s.name)).flatMap((scene) => SIZES.filter((z) => (scene.sizes ?? ['phone', 'pc']).includes(z.id))
         .map((size) => ({ name: `${scene.name}-${size.id}`, kind: 'screen' as const, size, shoot: () => screen(scene, size) }))),
       ...listed.after.filter((s) => !only || only.has(s.name)).flatMap((s) => SIZES.filter((z) => s.sizes.includes(z.id))
         .map((size) => ({ name: `${s.name}-${size.id}`, kind: 'part' as const, size, has: (side: string) => !!listed[side]?.some((x) => x.name === s.name),
