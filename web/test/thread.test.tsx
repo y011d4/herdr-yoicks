@@ -199,8 +199,8 @@ describe('a worker\'s thread on a phone', () => {
     await desk(CHAT);
     await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
     const hashed = new Promise((r) => { addEventListener('hashchange', r, { once: true }); });
-    await fire(() => $(pane, '[data-action="thread-screen"]')!.click());
-    history.replaceState(null, ''); // a browser's new entry has no state (happy-dom's keeps the one before)
+    // a browser's new entry has no state (happy-dom's keeps the one before): taken off in the same task, before its hashchange
+    await fire(() => { $(pane, '[data-action="thread-screen"]')!.click(); history.replaceState(null, ''); });
     await act(() => hashed);
     assert.ok(location.hash === '#/pane/p3' && store.thread === null && $(pane, '#thread-pane') === null, "the agent's route: the thread gone");
     await back();
