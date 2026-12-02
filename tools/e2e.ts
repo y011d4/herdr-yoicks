@@ -1549,15 +1549,16 @@ async function p18(c: Ctx) {
     await pg.drag(rs.x + 60, rs.y, 0, 8, 16, 0, true, -140);
     const acts = `document.querySelector('[data-desk-drawer] [data-agent-acts=${js(less)}]')`;
     const out = await pg.until(`${acts}?.checkVisibility() && [...${acts}.querySelectorAll('button')].map((b) => b.textContent).join() === 'More'`, 2000);
+    const bare = await pg.ev(`!document.querySelector('[data-agent-more=${js(less)}]') && !${sheet}`); // the swipe's lift: neither
     let more = { ms: 0, timeout: true };
     if (!out.timeout) {
       await pg.tapEl(`${acts}.querySelector('[data-action=swipe-more]')`);
       more = await pg.until(`!!${sheet}?.querySelector('[data-action=show]')`, 2000);
     }
     const noMenu2 = await pg.ev(`!document.querySelector('[data-agent-more=${js(less)}]')`);
-    result(c, !out.timeout && !more.timeout && noMenu2, 'P18.swipe', `out=${ms(out)},sheet=${ms(more)},noMenu=${noMenu2}`,
-      "a swipe left (140px) on wc-less's row in the drawer uncovers More (no Ask: a stopped Desk) within 2s; tapped as soon as " +
-        "it stands still, it opens the row's sheet within 2s, and no menu");
+    result(c, !out.timeout && bare && !more.timeout && noMenu2, 'P18.swipe', `out=${ms(out)},bare=${bare},sheet=${ms(more)},noMenu=${noMenu2}`,
+      "a swipe left (140px) on wc-less's row in the drawer uncovers More (no Ask: a stopped Desk) within 2s, no menu or sheet; tapped as " +
+        "soon as it stands still, it opens the row's sheet within 2s, and no menu");
   } finally {
     pg.stateMark = '';
     await pg.ev(`document.getElementById('wc-pad')?.remove(), 1`);
@@ -1962,7 +1963,7 @@ async function w2(c: Ctx) {
     const ASKS = `document.querySelector('#desk-panel [data-agent-stop=${js(rowStop)}]')`;
     const confirm = await pg.until(`!!${ASKS}?.querySelector('[data-action=stop-keep]') && !${MORE} && !document.getElementById('cf-ok')`, 3000);
     await click(`${ASKS}.querySelector('[data-action=stop-keep]')`);
-    await pg.until(`!!${MORE} && !${ASKS}`, 3000);
+    const kept = await pg.until(`!!${MORE} && !${ASKS}`, 3000);
     await sleep(300);
     const cancelled = dels(t0);
     await click(MORE);
@@ -1974,9 +1975,9 @@ async function w2(c: Ctx) {
     const del = await waitFn(async () => dels(t1) === 1, 3000, 100);
     const gone = await waitFn(async () => !(await paneOf(c, rowStop)), 5000, 200);
     const stayed = await pg.ev(`location.hash === ${js(BASE)} && !document.querySelector('.agent-drawer-content')`);
-    result(c, bare && !hover.timeout && !menu.timeout && !ask && !confirm.timeout && cancelled === 0 && !del.timeout && !gone.timeout && stayed, 'W2',
-      `bare=${bare},hover=${ms(hover)},menu=${ms(menu)},ask=${ask},confirm=${ms(confirm)},cancelDeletes=${cancelled},delete=${ms(del)},paneGone=${ms(gone)},stayed=${stayed}`,
-      `1280px: wc-rowstop's row in ${BASE}'s panel shows no ⋯ until the pointer is over it, its status shown; then within 2s ⋯ centred on its first line (±2px), its right end 8px in from the row's (±1px), the status hidden; it opens its menu, with Stop agent… (no Ask: a stopped Desk); that turns the row into its confirm within 3s, no dialog: Keep sends no DELETE and the row is back, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`);
+    result(c, bare && !hover.timeout && !menu.timeout && !ask && !confirm.timeout && !kept.timeout && cancelled === 0 && !del.timeout && !gone.timeout && stayed, 'W2',
+      `bare=${bare},hover=${ms(hover)},menu=${ms(menu)},ask=${ask},confirm=${ms(confirm)},kept=${ms(kept)},cancelDeletes=${cancelled},delete=${ms(del)},paneGone=${ms(gone)},stayed=${stayed}`,
+      `1280px: wc-rowstop's row in ${BASE}'s panel shows no ⋯ until the pointer is over it, its status shown; then within 2s ⋯ centred on its first line (±2px), its right end 8px in from the row's (±1px), the status hidden; it opens its menu, with Stop agent… (no Ask: a stopped Desk); that turns the row into its confirm within 3s, no dialog: Keep sends no DELETE and the row is back within 3s, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`);
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again
