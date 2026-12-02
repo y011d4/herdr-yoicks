@@ -79,7 +79,7 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
   if (pane) last.current = pane;
   return (
     <Drawer.Root opened={shown} onClose={closeThread} position="right" size="100%" closeOnEscape={false} lockScroll={false}
-      transitionProps={{ duration: 200, exitDuration: 0 }} scrollAreaComponent={Fill} classNames={{ inner: 'thread-sheet-inner', content: 'thread-sheet' }}>
+      transitionProps={{ duration: 200 }} scrollAreaComponent={Fill} classNames={{ inner: 'thread-sheet-inner', content: 'thread-sheet' }}>
       <Drawer.Content aria-label={`Thread: ${open ? threadName(open.key) : ''}`}>
         {/* where the focus starts: not ← (its ring would show), nor the composer (the keyboard would come up) */}
         <div className="absolute size-0 outline-none" tabIndex={-1} data-autofocus />

@@ -2935,14 +2935,24 @@ async function h17(c: Ctx) {
       return Math.abs(r.left) < 1 && Math.abs(r.top) < 1 && Math.abs(r.right - innerWidth) < 1 && Math.abs(r.bottom - innerHeight) < 1; })()`, 3000);
   await pg.ev('history.back()');
   const back = await pg.until(`!document.querySelector('.thread-sheet') && location.hash === '#/desk/wc-h1' && ${kept}`, 3000);
-  await pg.ev('history.forward()');
+  // Forward: the thread drawn once and kept (a sheet shown again once flashed its content, took it away a frame, then slid
+  // it in: a tap could fall in that gap), the times its name is added to and taken from the page counted for 800ms
+  const drawn = await pg.ev(`new Promise((done) => {
+    let added = 0, removed = 0;
+    const has = (nodes) => [...nodes].some((n) => n.nodeType === 1 && (n.id === 'thread-name' || !!n.querySelector('#thread-name')));
+    const mo = new MutationObserver((ms) => { for (const m of ms) { if (has(m.addedNodes)) added++; if (has(m.removedNodes)) removed++; } });
+    mo.observe(document.body, { childList: true, subtree: true });
+    history.forward();
+    setTimeout(() => { mo.disconnect(); done(added + '/' + removed); }, 800);
+  })`);
   const again = await pg.until(`document.getElementById('thread-name')?.textContent === ${js(name)}`, 3000);
   if (!again.timeout) await pg.tapEl(`document.getElementById('btn-thread-close')`);
   const closed = await pg.until(`!document.querySelector('.thread-sheet') && history.state?.thread === undefined && location.hash === '#/desk/wc-h1' && ${kept}`, 3000);
-  result(c, !open.timeout && !back.timeout && !again.timeout && !closed.timeout, 'H17',
-    `head=${ms(head)},top=${top},open=${ms(open)},back=${ms(back)},again=${ms(again)},closed=${ms(closed)}`,
+  result(c, !open.timeout && !back.timeout && drawn === '1/0' && !again.timeout && !closed.timeout, 'H17',
+    `head=${ms(head)},top=${top},open=${ms(open)},back=${ms(back)},drawn=${drawn},again=${ms(again)},closed=${ms(closed)}`,
     `390px, 'thread <name>' on wc-h1: a tap on its name over its post opens its thread within 3s, both posts in it, a sheet over the whole screen on a ` +
-      "history entry of its own; Back closes it within 3s onto #/desk/wc-h1, the chat's scrollTop as before (±1px); Forward shows it again within 3s, and ← " +
+      "history entry of its own; Back closes it within 3s onto #/desk/wc-h1, the chat's scrollTop as before (±1px); Forward shows it again within 3s, " +
+      "drawn once and kept (drawn=1/0: its name added once, never taken away, in 800ms), and ← " +
       'closes it within 3s, its entry gone, the chat still where it was');
 }
 
