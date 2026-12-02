@@ -388,7 +388,7 @@ export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut,
       // a Desk's replies are left bubbles, opposite the user's; a post about its workers without its tag, its heading on top
       if (desk) {
         const { names, summary, body } = splitThread(item.text);
-        const head = summary || names.length > 1 ? <ThreadHead names={names} summary={summary} /> : null;
+        const head = summary || names.length > 1 ? <ThreadHead names={names} summary={summary} whole={!names.length || !body.trim()} /> : null;
         return (
           <Repliable className={`chat-item chat-assistant max-w-[92%] self-start ${sub} ${time || cutOff ? TIME_UNDER : ''}`} of="you" text={body.trim() ? body : summary}
             time={time} cut={cutOff ? cut : undefined} mark={mark}>
@@ -612,12 +612,13 @@ export function Notice({ line }: { line: string }) {
  *  several: each worker's status dot and name (a button that opens it, as a notice's), then the summary on one line, cut
  *  short (all of it on hover): beside the names while 8rem are left there, else on a line of its own, as names that
  *  don't fit go on to the next. A post about one worker without a summary (a small follow-up) has none: it reads as any.
- *  A tag whose names don't read has its words alone (no names), which may be all its post says: they wrap, never cut. */
-function ThreadHead({ names, summary }: { names: string[]; summary: string }) {
+ *  `whole`: the summary may be all its post says (no words under it, or a tag whose names don't read, its words alone): it
+ *  wraps, never cut short, as a phone has no hover. */
+function ThreadHead({ names, summary, whole }: { names: string[]; summary: string; whole: boolean }) {
   return (
     <div className="chat-thread mb-1 flex flex-wrap items-center gap-x-2 text-[13px]" data-thread={names.join(' ')}>
       {names.map((n) => <WorkerName key={n} name={n} />)}
-      {summary && <span className={`min-w-32 flex-1 basis-0 text-(--color-text-dim) ${names.length ? 'truncate' : 'wrap-anywhere'}`} title={summary} dangerouslySetInnerHTML={{ __html: inlineMarkdown(summary) }} />}
+      {summary && <span className={`min-w-32 flex-1 basis-0 text-(--color-text-dim) ${whole ? 'wrap-anywhere' : 'truncate'}`} title={summary} dangerouslySetInnerHTML={{ __html: inlineMarkdown(summary) }} />}
     </div>
   );
 }

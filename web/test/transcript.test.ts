@@ -960,7 +960,9 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     const heads = posts.map((p) => p.querySelector<HTMLElement>('.chat-thread'));
     assert.deepEqual(heads.map((h) => h && [...h.querySelectorAll<HTMLElement>('[data-agent]')].map((b) => b.textContent)), [['w-a'], null, ['w-a', 'w-b'], []]);
     assert.equal(heads[3]!.textContent, 'Bad Name: x', 'names that don\'t read: the tag\'s words, no worker');
-    assert.ok(heads[0]!.querySelector('.truncate') && !heads[3]!.querySelector('.truncate'), 'a summary beside names is cut to its line; the words alone wrap');
+    assert.ok(heads[0]!.querySelector('.truncate') && !heads[3]!.querySelector('.truncate'), 'a summary over words is cut to its line; a tag\'s words alone wrap');
+    const only = chatDom([a('<!-- thread w-a: merged and deployed, nothing left to do -->')], true).querySelector('.chat-thread');
+    assert.ok(only && !only.querySelector('.truncate'), 'a summary that is all its post says wraps');
     assert.equal(heads[0]!.querySelector('code')!.textContent, 'PR #1', 'the summary\'s markdown');
     assert.deepEqual(posts.map((p) => p.querySelector('.chat-md')?.textContent), ['It waits for the event now.', 'CI is running.', 'Both touch render.ts.', 'ok']);
     assert.ok(heads[0]!.querySelector('[data-agent] .status-dot[data-status="stopped"]'), 'not in the State: a ring');
