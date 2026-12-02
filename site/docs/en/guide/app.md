@@ -18,6 +18,15 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   always shows. With a mouse, a row under the pointer (or focused from the keyboard) shows **⋯** (its menu) on its first
   line, just before its time and status, over the end of its name, so nothing moves. On a touch screen, **press and hold**
   a row (half a second, without moving) for the same actions in a sheet from the bottom, as on a to-do item.
+- **A blocked agent's row answers in place** (the one exception to the above). While the row is on screen the app reads
+  the agent's screen, as it turns blocked and then every 5 seconds while the page is in view (no other agent's screen is
+  read); where it finds a menu with its question (Claude Code's questions and permissions), the row shows that question
+  and its first two answers as buttons, in place of its dim line, with **⋯**. A tap presses that answer's number in the
+  agent's pane, only if the same prompt is still on its screen (else the row shows the new one, with a notice); the row
+  then says **You answered …** until the agent moves on. **⋯** opens the row's menu, which then starts with the other
+  answers (one that allows something for good, such as "Yes, and don't ask again", is only there) and **Type an
+  answer…**, which opens the agent. Where no question can be read off its screen, the row is as any other's: open the
+  agent to answer.
 - **An open pane's ⋮** renames, clears (fresh session) or stops its agent, and on a PC has **Open in herdr** (a running
   orchestrator's Desk has a **⋮** of its own: [The Desk](./desk#menu)).
 - **On a PC** a click on an agent's name elsewhere (a notice, a chip) opens it in herdr.

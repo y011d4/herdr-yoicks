@@ -485,7 +485,16 @@ All in `internal/bridge/` (one package):
   no button at rest, in every part of the column: with a mouse ⋯ on its first line, before its time and status, which stay in sight, while hovered,
   focused or its menu open; on a touch screen a long press opens the same actions in `RowSheet`, its status always shown): on a PC Open in herdr first, then Show here, on a phone Open, on a running Desk's rows Ask the orchestrator
   (`askAbout`: `agentQuote`'s name, purpose, pane id and status into the Desk's composer, as a to-do item's Ask), and Stop agent…
-  (`Modals.tsx`'s `stopAgentFlow`, the drawer's: a confirm, then `DELETE /api/panes/:id`, herdr's `pane.close`)): only the panes in its state `agents` (its Claude
+  (`Modals.tsx`'s `stopAgentFlow`, the drawer's: a confirm, then `DELETE /api/panes/:id`, herdr's `pane.close`)). A blocked one answers
+  in place, its one resting button (`blocked-prompts.ts`: while a row shows it, its screen read as it turns blocked and every
+  `READ_EVERY`, 5 s, the page in view, never a pane not blocked, and parsed as pane-view's panel does, `rowPrompt`; one with a question
+  only; a pane the State no longer has blocked dropped, so its next wait starts afresh; a read drawn once the last finger lifts,
+  `drawn`, as the list holds still): in place of its dim line the question and its
+  first two answers (`rowOptions`: none that asks for typing, of a multi-select or past 9; one that allows for good, "don't ask
+  again"/"this session", only in its menu), a tap each (`answer`: `pressOption`, the answer panel's call too, `POST …/input {press,
+  expect_prompt}`; a 409 reads anew and toasts), stopping its click, then ⋯, its menu, the other answers and Type an answer… (its
+  drawer) first; once tapped, "You answered …" until the State moves it, a read shows another prompt, or one `READ_EVERY` on still
+  shows that one. Nothing parsed: the row as any other's. Its rows show only the panes in its state `agents` (its Claude
   account's, each agent pane's via `paneAccount`, cached and re-checked every 60s by `paneAccountCache`). Any route to
   its `hl:<name>` (`#/pane/<id>`: notification clicks, stale links) is replaced by its Desk. herdr's
   `pane.agent_detected` (fires on detect *and* release) is rebuild-triggering, so agent presence and
@@ -882,7 +891,9 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   the rows keyed by pane id (a recreated one snaps `scrollTop` to 0 and cancels an in-progress drag), and opt out of
   scroll anchoring (`[overflow-anchor:none]`: Chrome's scrolls it after a row a push moved). Like the terminal, it
   holds still while a finger is down and shows the latest State on the macrotask after touchend (`useHeldState`,
-  `setTimeout(0)`, so a still tap's click lands first). e2e's P18 checks it on the drawer's column.
+  `setTimeout(0)`, so a still tap's click lands first). e2e's P18 checks it on the drawer's column. A blocked row's screen read
+  (`blocked-prompts.ts`, its question and answers) is held the same way: the rows draw it once the last finger lifts (`drawn`),
+  as a part of the row replaced under the finger would lose the touch's end and turn a tap into a long press.
 - **`pane-view.ts` / `terminal.ts`: one instance per opened pane.** Each opened pane gets its own
   `createPaneView` / `createTerminal`, and the shell destroys it on leaving (`ui/App.tsx`'s
   `handleRoute` → `closePaneView`): `destroy()` stops its timers and listeners, and

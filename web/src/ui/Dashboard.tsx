@@ -7,6 +7,7 @@
  */
 import { ActionIcon, Badge, Button, Menu, NavLink, Text } from '@mantine/core';
 import { Fragment, useCallback, useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type TouchEvent } from 'react';
+import { answer, rowOptions, usePrompt } from '../blocked-prompts.ts';
 import { dashboardCards, modelLabel, shownStatus, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
 import { focusInHerdr, openSettings, showAgent } from '../nav.ts';
@@ -113,7 +114,11 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
  *  where crit can (ui/Review.tsx: its checkout in crit, in a tab of its own), or while it runs (ReviewMark on the row) Open
  *  review and Stop review; and Stop
  *  agent…, the drawer's (a confirm, then the pane closes: Modals.tsx's stopAgentFlow). A long press on a touch screen
- *  (RowTouch.tsx's useRowTouch: no swipes here) opens the same actions in a sheet from the bottom (RowSheet). */
+ *  (RowTouch.tsx's useRowTouch: no swipes here) opens the same actions in a sheet from the bottom (RowSheet).
+ *  Blocked, it shows what it waits on in place of the dim line, always, as its screen has it (blocked-prompts.ts: a menu
+ *  with its question, else the row as it is): the question and its first two answers, a tap each (its digit, pressed into
+ *  that prompt alone), and ⋯, its menu, which has the other answers and Type an answer… (its drawer) first; once one is
+ *  tapped, "You answered …" until the State moves it. */
 export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; ask?: (card: DashboardCard) => void; askOff?: boolean }) {
   const { pane, purpose } = card;
   const { paneId } = pane;
@@ -126,8 +131,12 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
   const touch = useRowTouch({ press: sheet.show });
   const rowRef = useCallback((el: HTMLDivElement | null) => { row.current = el; touch.ref(el); }, [touch.ref]);
   const status = shownStatus(pane, store.seenDone) || 'unknown';
-  // its menu's actions, which its sheet has too: then Stop, apart
-  const groups: RowAction[][] = [[
+  const asks = usePrompt(paneId, status === 'blocked');
+  const [now, more] = asks && !asks.answered ? rowOptions(asks.options) : [[], []];
+  // its menu's actions, which its sheet has too: first the answers not on the row, then Stop, apart
+  const groups: RowAction[][] = [...(asks && !asks.answered ? [[
+    ...more.map((o) => ({ action: `answer-${o.send}`, label: `${o.send}. ${o.label}`, run: () => { void answer(paneId, asks!, o); } })),
+    { action: 'type', label: 'Type an answer…', run: () => showAgent(paneId) }]] : []), [
     ...(wide ? [{ action: 'herdr', label: 'Open in herdr', run: () => focusInHerdr(paneId) }] : []),
     { action: 'show', label: wide ? 'Show here' : 'Open', run: () => showAgent(paneId) },
     ...(review ? [{ action: 'review-open', label: 'Open review', run: () => { void openReview({ paneId }); } },
@@ -153,8 +162,26 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
             {rel ? <span className="shrink-0 text-[12px] text-(--color-text-dim)">{rel}</span> : null}<StatusBadge status={status} small /></span>}
           // spans (a row holds no <p>), each a line of its own; the purpose wraps, under the row's noWrap
           description={<>{purpose ? <Text span className="card-purpose my-0.5 whitespace-normal text-(--color-text)" fz={13} lh={1.3} lineClamp={2} title={purpose}>{purpose}</Text> : null}
-            <span className="flex min-w-0 items-center gap-2"><CardWhere card={card} />
-              <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag>{review && <ReviewMark />}</span></>} />
+            {asks ? (
+              // what it waits on, in place of where it runs: its question and the answers a tap gives (a press each, not the row's click)
+              <span className="mt-1 flex flex-col gap-1.5 rounded-r-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-2 py-1.5 whitespace-normal" data-row-prompt={paneId}>
+                <Text span fz={13} lh={1.35} c="var(--color-text)" lineClamp={3} title={asks.question}>{asks.question}</Text>
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {asks.answered ? <Text span fz={12} c="accent" lineClamp={2} data-answered="">{`You answered ${asks.answered}`}</Text> : <>
+                    {now.map((o) => (
+                      <Button key={`${asks.id}\n${o.send}`} size="compact-sm" variant="default" className="max-w-full border-(--color-blocked)/70 touch:h-9" data-answer={o.send}
+                        title={o.description || undefined} onClick={(e) => { e.stopPropagation(); void answer(paneId, asks, o); }}>{`${o.send} ${o.label}`}</Button>
+                    ))}
+                    {/* the row's own menu (its click): the other answers, Type an answer… */}
+                    <Button size="compact-sm" variant="default" className="touch:h-9" data-action="answer-more" aria-label="More answers">&#8943;</Button>
+                  </>}
+                  {review && <ReviewMark />}
+                </span>
+              </span>
+            ) : (
+              <span className="flex min-w-0 items-center gap-2"><CardWhere card={card} />
+                <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag>{review && <ReviewMark />}</span>
+            )}</>} />
       </Menu.Target>
       <Menu.Dropdown data-agent-more={paneId}><RowMenuItems groups={groups} leave={leave} /></Menu.Dropdown>
     </Menu>

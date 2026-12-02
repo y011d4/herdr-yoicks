@@ -37,6 +37,8 @@ beforeEach(async () => {
   await settle();
   store.seenDone = {};
   fakeMedia(WIDE_QUERY, true); // a PC: ⚙ is the rail's
+  // the column's blocked rows read their screens: none with a prompt (dashboard.test.tsx has those)
+  vi.stubGlobal('fetch', async () => ({ ok: true, status: 200, json: async () => ({}) }));
 });
 afterEach(async () => {
   await unmount?.();
