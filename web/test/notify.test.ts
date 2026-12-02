@@ -48,11 +48,13 @@ describe('notify', () => {
     ]);
   });
 
-  it("an orchestrator_alert while hidden: tagged with its Desk's pane, a failed check's with #/settings (opened there)", async () => {
+  it("an orchestrator_alert while hidden: tagged with its Desk's pane, a to-do reminder with its Desk's route, a failed check's with #/settings (opened there)", async () => {
     notifyOrchestratorAlert({ type: 'orchestrator_alert', name: 'pilot', kind: 'silent', message: 'no event' });
+    notifyOrchestratorAlert({ type: 'orchestrator_alert', name: 'pilot', kind: 'todo', message: 'rotate the key' });
     notifyOrchestratorAlert({ type: 'orchestrator_alert', name: '', kind: 'canary', message: 'interrupt failed' });
     await settle();
-    assert.deepEqual(shown.map((n) => `${n.title}|${n.tag}`), ['pilot: silent|hl:pilot', 'Claude Code check failed|#/settings']);
+    assert.deepEqual(shown.map((n) => `${n.title}|${n.tag}`),
+      ['pilot: silent|hl:pilot', 'pilot: todo|#/desk/pilot', 'Claude Code check failed|#/settings']);
   });
 
   it("without a SW registration, a failed check's page notification opens Settings when clicked", async () => {

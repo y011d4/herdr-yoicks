@@ -76,11 +76,15 @@ export function notifyAgentStatus({ paneId, agent, to, workspaceLabel, tabLabel 
 
 /** An orchestrator_alert push: a headless orchestrator's new warning (once per kind and session), or with
  *  no name a failed Claude Code check. While hidden, an OS notification whose tap opens its Desk (the
- *  check's: Settings, where it is shown). Its Desk shows it as a warning line meanwhile. */
+ *  check's: Settings, where it is shown). Its Desk shows it as a warning line meanwhile. A to-do reminder
+ *  has a tag of its own: it often comes as the Desk's turn that checked the item ends, whose done would
+ *  replace it under the Desk's pane tag. */
 export function notifyOrchestratorAlert({ name, kind, message }: WsOrchestratorAlertMessage): void {
   const o = store.appState?.orchestrators?.find((x) => x.name === name);
   const title = name ? `${o?.label || name}: ${kind}` : 'Claude Code check failed';
-  osNotify(title, message, name ? `hl:${name}` : '#/settings'); // a tag that is a hash opens there (sw.ts)
+  // a tag that is a hash opens there (sw.ts)
+  const tag = !name ? '#/settings' : kind === 'todo' ? `#/desk/${encodeURIComponent(name)}` : `hl:${name}`;
+  osNotify(title, message, tag);
 }
 
 // An OS notification while the page is hidden, notifications are on and permitted.
