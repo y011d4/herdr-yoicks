@@ -2416,13 +2416,14 @@ async function h8(c: Ctx) {
 
 /** H9: the to-do list, each action held on its row with Undo for 5 s (todos.ts's UNDO_WINDOW) before its request. On a PC
  *  (a mouse) an item has no ○: hovered, it shows ✓ Done and ⋯; ✓ Done there, then Undo, sends nothing. Then on a phone, in
- *  its drawer of Desks: Snooze… (its menu) on one item and its first preset (in 1 hour): a PATCH with a due an hour ahead,
- *  sent once the window is over, the item out of the Needs you count, and wc-h1 not woken. A swipe left on another uncovers
- *  its actions, whose Dismiss sends DELETE ?dismiss=1; ○ on a third and a swipe right on a fourth each send a plain
- *  DELETE; each after the window, each item leaves the list, and wc-h1 is woken with a line of its own for each: dismissed
- *  (no next step) or done (H9.swipe: the swipes). On the fifth, a vertical drag is the list's scroll and does nothing to it,
- *  and a long press opens its sheet, whose first tap (Snooze…) is taken (H9.press: the mock lost that tap). The items are
- *  written into its list while the preview is stopped: its orchestrator has no todo tool here. */
+ *  its drawer of Desks: Snooze… (its menu, its choices opening right under it) on one item and its first preset (in 1
+ *  hour): a PATCH with a due an hour ahead, sent once the window is over, the item out of the Needs you count, and wc-h1
+ *  not woken. A swipe left on another uncovers its actions, whose Dismiss sends DELETE ?dismiss=1; ○ on a third and a swipe
+ *  right on a fourth each send a plain DELETE; each after the window, each item leaves the list, and wc-h1 is woken with a
+ *  line of its own for each: dismissed (no next step) or done (H9.swipe: the swipes). On the fifth, a vertical drag is the
+ *  list's scroll and does nothing to it, and a long press opens its sheet, whose first tap (Snooze…) is taken, its choices
+ *  then right under it in the sheet (H9.press: the mock lost that tap). The items are written into its list while the
+ *  preview is stopped: its orchestrator has no todo tool here. */
 async function h9(c: Ctx) {
   const { pg } = c;
   if (!c.preview) throw env('no preview record: H9 restarts the preview to give wc-h1 five to-do items');
@@ -2550,7 +2551,7 @@ async function h9(c: Ctx) {
         '(160px) on the fourth gives its line with Undo within 2s, then one plain DELETE ≥4.5s after the lift, the item off /api/state within 9s ' +
         'and "[yoicks] to-do done by the user: <fourth>" in the transcript within 10s');
     // the fifth: a vertical drag on it (scrollable, as P18's: 1500px more at the column's end) scrolls the column and does
-    // nothing to it; then a long press (700ms still) opens its sheet, whose first tap, Snooze…, shows its panel
+    // nothing to it; then a long press (700ms still) opens its sheet, whose first tap, Snooze…, shows its choices under it, in the sheet
     await pg.ev(`(() => { const st = document.createElement('style'); st.id = 'wc-pad';
       st.textContent = '[data-desk-drawer] #desk-panel::after { content: ""; display: block; height: 1500px; }'; document.head.append(st); })()`);
     const tf = Date.now();
@@ -2571,16 +2572,16 @@ async function h9(c: Ctx) {
     let first: { ms: number; timeout: boolean } = { timeout: true, ms: 0 };
     if (!up.timeout) {
       await tapClear(`${sheet}.querySelector('[data-action="todo-snooze"]')`);
-      first = await pg.until(`!!document.querySelector('[data-desk-drawer] [data-snooze="${ids[4]}"]') && !${sheet}`, 2000);
-      if (!first.timeout) await tapClear(`document.querySelector('[data-snooze="${ids[4]}"] [data-action="snooze-cancel"]')`);
+      first = await pg.until(`!!${sheet}?.querySelector('[data-snooze="${ids[4]}"] [data-snooze-at]')?.checkVisibility()`, 2000);
+      if (!first.timeout) await tapClear(`${sheet}.querySelector('[data-action="sheet-cancel"]')`);
     }
     await sleep(500);
     const sent4 = [...reqs('DELETE', ids[4], tf), ...reqs('PATCH', ids[4], tf)].length;
     result(c, top1 > top0 && calm && !up.timeout && noMenu && !first.timeout && sent4 === 0, 'H9.press',
       `drag=scrollTop:${top0}->${top1}+calm:${calm},press=sheet:${ms(up)}+noMenu:${noMenu},firstTap=${ms(first)},sent=${sent4}`,
       'on the fifth item, a vertical drag (120px up, 20px across, stamped) scrolls the column and leaves the item as it was (no swipe, sheet, menu ' +
-        'or line); a long press (700ms) opens its sheet within 2s and no menu; the first tap after the lift, on the sheet\'s Snooze…, shows the ' +
-        'item\'s Snooze panel within 2s (the sheet gone); nothing is sent for it');
+        'or line); a long press (700ms) opens its sheet within 2s and no menu; the first tap after the lift, on the sheet\'s Snooze…, shows its ' +
+        'presets under it, in the sheet, within 2s (then Cancel); nothing is sent for it');
   } finally {
     await pg.ev(`document.getElementById('wc-pad')?.remove(), 1`).catch(() => {});
     for (const id of ids) await api(c, 'DELETE', `/api/orchestrators/wc-h1/todos/${id}?dismiss=1`).catch(() => {}); // the snoozed one, a failed run's leftovers

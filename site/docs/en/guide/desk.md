@@ -174,7 +174,7 @@ does more:
 - **Swipe right** past about a third of the item: **Done** shows under it as you go, turning solid once letting go ticks
   it off.
 - **Swipe left**: **Snooze**, **Dismiss** and **More** (the sheet below) come out under it, and stay until you tap one,
-  the item, or anywhere else.
+  the item, or anywhere else. **Snooze** shows Snooze's choices (below) right under the item, with ✕ to cancel.
 - **Press and hold** (half a second, without moving): a sheet from the bottom with all of the item's actions, the menu's
   below. Cancel, or a tap above it, closes it.
 - Moving up or down is the list's scroll: a swipe only starts when the finger goes clearly sideways.
@@ -184,9 +184,11 @@ A tap or a click anywhere else on an item opens its menu:
 - **Mark done** ticks it off and tells the Desk, which takes up what follows (a stopped Desk isn't told).
 - **Dismiss** drops it undone: the Desk is told it isn't needed, so it takes no next step from it and doesn't add it
   again unless you ask (a PR's item dismissed is no merge, and that PR isn't watched any more).
-- **Snooze…** puts it off to later (in 1 hour, in 3 hours, this evening at 18:00, tomorrow at 09:00, or a day and time
-  of your own; each preset shows the day and time it comes to, and before 05:00 "tomorrow morning" is that same
-  morning's 09:00, as it is to someone still up): it waits under Later, out of the Needs you count, until then, and
+- **Snooze…** puts it off to later. Its choices open right under it, the menu (or the sheet) staying open: in 1 hour,
+  in 3 hours, this evening at 18:00, tomorrow at 09:00, or **Pick a date & time…**, a day and a time of day of your own,
+  24-hour (`18:30`; `1830` works too). Each preset shows the day and time it comes to, and before 05:00 "tomorrow
+  morning" is that same morning's 09:00, as it is to someone still up. With a keyboard the arrows go on into them, and
+  Escape closes the menu, back on the item. Snoozed, it waits under Later, out of the Needs you count, until then, and
   comes due again (checked as above; the Desk isn't told of the snooze).
 - **Ask the orchestrator**, on a running Desk, quotes it (with its id) in the composer, to ask the orchestrator about it.
 
