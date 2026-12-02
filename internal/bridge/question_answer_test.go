@@ -8,6 +8,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"runtime"
 	"slices"
 	"strings"
 	"testing"
@@ -139,8 +140,10 @@ func (f *fakeAsk) key(k string) {
 		case *cur == next:
 			var picked []string
 			for r, on := range f.checked[i] {
-				if on {
-					picked = append(picked, label(r))
+				if item := label(r); on && strings.Contains(item, ",") { // quoted, as the review shows it
+					picked = append(picked, `"`+strings.ReplaceAll(strings.ReplaceAll(item, `\`, `\\`), `"`, `\"`)+`"`)
+				} else if on {
+					picked = append(picked, item)
 				}
 			}
 			advance(strings.Join(picked, ", "))
@@ -363,7 +366,7 @@ func post(t *testing.T, b *testBridge, body any) (int, map[string]any) {
 
 func TestAnswerThreeQuestions(t *testing.T) {
 	b := askPane(t, []string{askLine("toolu_q1", threeQs)}, fakeScreen(threeQs, -1))
-	answers := []askAnswer{{Text: "docs/x"}, {Pick: []string{"Fields", "Errors"}, Text: "Glossary"}, {Pick: []string{"List"}, Notes: "keep it short"}}
+	answers := []askAnswer{{Text: "docs/x"}, {Pick: []string{"Fields", "Errors"}, Text: `Glossary, "short"`}, {Pick: []string{"List"}, Notes: "keep it short, esc to cancel"}}
 	if status, out := post(t, b, map[string]any{"id": "toolu_q1", "answers": answers}); status != 200 {
 		t.Fatalf("answer: %d %v", status, out)
 	}
@@ -371,8 +374,8 @@ func TestAnswerThreeQuestions(t *testing.T) {
 	paste := func(s string) string { return "\x1b[200~" + s + "\x1b[201~" }
 	want := []string{
 		down, down, down, paste("docs/x"), enter, // Base: down to Type something, typed, Enter
-		down, down, down, paste("Glossary"), up, "1", "3", down, down, enter, // Sections: typed (which ticks it), ticked, Next
-		down, "n", paste("keep it short"), enter, // Layout: List, notes, Enter
+		down, down, down, paste(`Glossary, "short"`), up, "1", "3", down, down, enter, // Sections: typed (which ticks it), ticked, Next
+		down, "n", paste("keep it short, esc to cancel"), enter, // Layout: List, notes, Enter
 		"1", // the review's Submit answers
 	}
 	if got := b.world.Typed("p9"); !slices.Equal(got, want) {
@@ -382,7 +385,7 @@ func TestAnswerThreeQuestions(t *testing.T) {
 	for _, k := range b.world.Typed("p9") {
 		f.feed(k)
 	}
-	if f.done != "submitted" || !slices.Equal(f.answer, []string{"docs/x", "Fields, Errors, Glossary", "List"}) || f.notes[2] != "keep it short" {
+	if f.done != "submitted" || !slices.Equal(f.answer, []string{"docs/x", `Fields, Errors, "Glossary, \"short\""`, "List"}) || f.notes[2] != "keep it short, esc to cancel" {
 		t.Errorf("the dialog: %s %q notes %q", f.done, f.answer, f.notes)
 	}
 }
@@ -470,6 +473,11 @@ func TestAnswerRefusals(t *testing.T) {
 	if status, _, _ := b.do(t, "POST", "/api/panes/p9/input", b.token, []byte(`{"press":"1"}`)); status != 409 {
 		t.Errorf("a press beside an answer: %d", status)
 	}
+	for _, r := range []struct{ path, body string }{{"input", `{"text":"hi","enter":true}`}, {"scroll", `{"direction":"up"}`}} {
+		if status, _, _ := b.do(t, "POST", "/api/panes/p9/"+r.path, b.token, []byte(r.body)); status != 409 {
+			t.Errorf("/%s while an answer types: %d", r.path, status)
+		}
+	}
 	b.srv.answering.Delete("p9")
 	// the question answered meanwhile (its tool_result in the transcript): nothing to answer
 	b = askPane(t, []string{askLine("toolu_q1", threeQs), answerLine("toolu_q1", false)}, fakeScreen(threeQs, -1))
@@ -480,6 +488,7 @@ func TestAnswerRefusals(t *testing.T) {
 
 // Chat about this refuses the questions; once the worker's turn has ended, chat goes to it as a message.
 func TestAnswerChatAboutThis(t *testing.T) {
+	linuxOnly(t)
 	b := askPane(t, []string{askLine("toolu_q1", threeQs)}, fakeScreen(threeQs, -1))
 	b.world.OnPrompt(func(pane, _ string) { b.world.Set(pane, "working"); b.world.Set(pane, "done") })
 	type result struct {
@@ -505,8 +514,7 @@ func TestAnswerChatAboutThis(t *testing.T) {
 		_, busy := b.srv.answering.Load("p9")
 		return !busy
 	})
-	b.world.Set("p9", "working") // it asks what to clarify
-	b.world.Set("p9", "done")
+	turnEnds(t, b, "working", "done") // it asks what to clarify
 	select {
 	case r := <-done:
 		if r.status != 200 {
@@ -526,6 +534,7 @@ func TestAnswerChatAboutThis(t *testing.T) {
 // A permission prompt (read off the screen, as /input's press): its digit once the screen still shows it, then the
 // text as a message once the turn it ended has ended.
 func TestAnswerAPermission(t *testing.T) {
+	linuxOnly(t)
 	screen := dialog(t, "permission.txt")
 	b := askPane(t, nil, func(typed []string) string {
 		if len(typed) > 0 {
@@ -547,7 +556,7 @@ func TestAnswerAPermission(t *testing.T) {
 		done <- status
 	}()
 	waitUntil(t, 5*time.Second, "No is pressed", func() bool { return len(b.world.Typed("p9")) == 1 })
-	b.world.Set("p9", "idle") // "No" ends the turn
+	turnEnds(t, b, "idle") // "No" ends the turn
 	if status := <-done; status != 200 {
 		t.Fatalf("permission: %d", status)
 	}
@@ -561,6 +570,7 @@ func TestAnswerAPermission(t *testing.T) {
 
 // Asked again (the refusal invites a new question) rather than its turn ended: the message isn't told, at once.
 func TestAnswerChatNotToldWhenItAsksAgain(t *testing.T) {
+	linuxOnly(t)
 	b := askPane(t, []string{askLine("toolu_q1", threeQs)}, fakeScreen(threeQs, -1))
 	done := make(chan int, 1)
 	go func() {
@@ -568,8 +578,7 @@ func TestAnswerChatNotToldWhenItAsksAgain(t *testing.T) {
 		done <- status
 	}()
 	waitUntil(t, 5*time.Second, "Chat about this is pressed", func() bool { return len(b.world.Typed("p9")) == 5 })
-	b.world.Set("p9", "working")
-	b.world.Set("p9", "blocked")
+	turnEnds(t, b, "working", "blocked") // another question
 	select {
 	case status := <-done:
 		if status != 502 {
@@ -581,4 +590,22 @@ func TestAnswerChatNotToldWhenItAsksAgain(t *testing.T) {
 	if got := b.world.Prompts(); len(got) != 0 {
 		t.Errorf("told it at a new question: %v", got)
 	}
+}
+
+func linuxOnly(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("a pane's Claude account is read from /proc: Linux only")
+	}
+}
+
+// turnEnds moves p9 through statuses once the bridge's look at its turn has seen it still at the dialog, then lets
+// the look come again.
+func turnEnds(t *testing.T, b *testBridge, statuses ...string) {
+	t.Helper()
+	clk := b.srv.clock.(*fakeherdr.FakeClock)
+	clockWaiting(t, clk, "the look at its turn", askTellPoll)
+	for _, st := range statuses {
+		b.world.Set("p9", st)
+	}
+	clk.Advance(askTellPoll)
 }

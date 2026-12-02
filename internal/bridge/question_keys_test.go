@@ -7,6 +7,7 @@ import (
 	"os"
 	"path/filepath"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -20,7 +21,9 @@ var (
 	qLayout = AskQuestion{Question: "How should the fields be laid out?", Header: "Layout", Options: []AskOption{
 		{Label: "Table", Description: "One row per field", Preview: "| name | type |\n| id   | text |"},
 		{Label: "List", Description: "One bullet per field", Preview: "- name: type\n- id: text"}}}
-	threeQs = []AskQuestion{qBase, qSections, qLayout}
+	threeQs  = []AskQuestion{qBase, qSections, qLayout}
+	quotedQs = []AskQuestion{{Question: "Which branch?", Header: "Base", Options: []AskOption{{Label: "main"}, {Label: "dev"}}},
+		{Question: "Which tags apply?", Header: "Tags", MultiSelect: true, Options: []AskOption{{Label: "bug"}, {Label: "docs"}}}}
 )
 
 func dialog(t *testing.T, name string) string {
@@ -119,6 +122,18 @@ func TestParseAsk(t *testing.T) {
 	if s := parseAsk(dialog(t, "narrow-preview.txt")); !s.shows(format) || s.shows(scope) {
 		t.Errorf("narrow-preview: %+v", s)
 	}
+	// a preview or notes holding the hint's words: still read to Chat about this
+	boxed := strings.Replace(dialog(t, "preview-chat.txt"), "└", "│ Enter to select · Esc to cancel           │\n"+strings.Repeat(" ", 34)+"└", 1)
+	if s := parseAsk(boxed); !s.shows(shape) || s.cursorAt() != s.chatAt() {
+		t.Errorf("a preview with the hint's words: %+v", s)
+	}
+	noted := strings.Replace(dialog(t, "q3-notes.txt"), "keep it short 3", "keep it short, esc to cancel", 1)
+	if s := parseAsk(noted); !s.shows(qLayout) || s.notes != "keep it short, esc to cancel" {
+		t.Errorf("notes with the hint's words: %+v", s)
+	}
+	if s := parseAsk(strings.Replace(dialog(t, "q3.txt"), "  Chat about this", "", 1)); s.shows(qLayout) {
+		t.Error("a dialog without its Chat about this row read as whole")
+	}
 	// not this dialog
 	if s := parseAsk(dialog(t, "permission.txt")); s != nil {
 		t.Errorf("a permission prompt read as a question: %+v", s)
@@ -169,13 +184,17 @@ func TestAskNext(t *testing.T) {
 		{"all answered, a question shows: on to the review", "q3-notes.txt", threeQs, three, 3, false, want{key: keyRight}},
 		{"review: submit", "review.txt", threeQs, three, 3, false, want{key: digitKey(1), advance: true}},
 		{"review: another answer", "review.txt", threeQs, []askAnswer{ans("main"), sections, listNotes}, 3, false, want{err: true}},
+		{"review: a quoted typed text", "review-quoted.txt", quotedQs, []askAnswer{{Text: `ship it, then "tag" it`}, {Pick: []string{"bug"}, Text: `see "docs", later`}}, 2, false, want{key: digitKey(1), advance: true}},
+		{"review: another typed text", "review-quoted.txt", quotedQs, []askAnswer{{Text: `ship it, then "tag" it`}, {Pick: []string{"bug"}, Text: `see "docs" later`}}, 2, false, want{err: true}},
 		{"review: unanswered", "review-unanswered.txt", threeQs, three, 3, false, want{err: true}},
 		{"submitted", "permission.txt", threeQs, three, 4, false, want{done: true}},
 		{"gone", "permission.txt", threeQs, three, 1, false, want{err: true}},
 		{"another question", "one.txt", threeQs, three, 0, false, want{err: true}},
 		{"chat: down to it", "q1.txt", threeQs, nil, 0, true, want{key: keyDown}},
 		{"chat: from the review", "review.txt", threeQs, nil, 0, true, want{key: keyLeft}},
-		{"chat: refused", "q1.txt", threeQs, nil, 1, true, want{done: true}},
+		{"chat: refused", "permission.txt", threeQs, nil, 1, true, want{done: true}},
+		{"chat: still open after its Enter", "q1.txt", threeQs, nil, 1, true, want{err: true}},
+		{"submitted, but a question shows", "q1.txt", threeQs, three, 4, false, want{err: true}},
 	} {
 		key, advance, done, err := askNext(parseAsk(dialog(t, c.screen)), c.qs, c.as, c.qi, c.chat)
 		if (err != nil) != c.want.err || key != c.want.key || advance != c.want.advance || done != c.want.done {

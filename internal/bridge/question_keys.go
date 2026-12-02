@@ -47,6 +47,7 @@ type askScreen struct {
 	preview    bool     // the preview form: a box beside the options, Notes under it
 	notes      string   // its Notes, "" for either placeholder
 	notesOpen  bool     // the Notes field is open and empty (its placeholder says so)
+	notesShown bool     // the Notes line was read
 	answers    []string // the review: each question's answer, in order
 	unanswered bool     // the review: "Some questions are unanswered"
 	submit     int      // the review: the number of Submit answers
@@ -91,13 +92,20 @@ func askLines(screen string) ([]string, int) {
 	return lines, -1
 }
 
-// askRegion is the dialog's part of the screen, "" for none: what a key changes.
+// askRegion is the dialog's part of the screen, "" for none: what a key changes. It ends at the hint under Chat about
+// this, so nothing drawn below it can pass for a key's change.
 func askRegion(screen string) string {
 	lines, top := askLines(screen)
 	if top < 0 {
 		return ""
 	}
-	return strings.Join(lines[top:], "\n")
+	end, chat := len(lines), false
+	for i := top; i < end; i++ {
+		if chat = chat || askChatRow.MatchString(lines[i]); chat && menuHint.MatchString(asciiLower(lines[i])) {
+			end = i + 1
+		}
+	}
+	return strings.Join(lines[top:end], "\n")
 }
 
 // parseAsk reads the dialog off a screen (ANSI or text); nil when it shows none.
@@ -128,8 +136,8 @@ func parseAsk(screen string) *askScreen {
 	for _, l := range rest {
 		t := jsTrim(l)
 		switch {
-		case menuHint.MatchString(asciiLower(l)):
-			return s
+		case s.chat != nil && menuHint.MatchString(asciiLower(l)):
+			return s // the hint: only under Chat about this, as a preview or notes may hold its words
 		case t == "" || askRule.MatchString(l):
 			notesCol = -1
 		case askChatRow.MatchString(l):
@@ -155,7 +163,7 @@ func parseAsk(screen string) *askScreen {
 			s.options = append(s.options, row)
 		case askNotes.MatchString(l):
 			m := askNotes.FindStringSubmatch(l)
-			s.preview, notesCol = true, len([]rune(m[1]))
+			s.preview, s.notesShown, notesCol = true, true, len([]rune(m[1]))
 			switch m[2] {
 			case askNotesOpen:
 				s.notesOpen = true
@@ -226,7 +234,9 @@ func (s *askScreen) shows(q AskQuestion) bool {
 	if !hasPreview(q) {
 		n++ // Type something
 	}
-	if s.review || squash(s.question) != squash(q.Question) || len(s.options) != n || s.boxes != q.MultiSelect || s.preview != hasPreview(q) {
+	// read whole: Chat about this, and with previews the Notes line, are drawn under the options
+	if s.review || s.chat == nil || squash(s.question) != squash(q.Question) || len(s.options) != n || s.boxes != q.MultiSelect ||
+		s.preview != hasPreview(q) || s.notesShown != hasPreview(q) {
 		return false
 	}
 	for i, o := range q.Options {
@@ -325,13 +335,14 @@ func askErr(format string, a ...any) error { return &askError{fmt.Sprintf(format
 func askNext(s *askScreen, qs []AskQuestion, as []askAnswer, qi int, chat bool) (key askKey, advance, done bool, err error) {
 	n := len(qs)
 	switch {
-	case chat && qi > 0, qi > n:
-		return key, false, true, nil
 	case qi == n && s != nil && s.review:
 		key, err = s.reviewKey(qs, as)
 		return key, err == nil, false, err
-	case qi == n && n == 1 && !qs[0].MultiSelect:
-		return key, false, true, nil // one single-select question: its answer submits it
+	case chat && qi > 0, qi > n, qi == n && n == 1 && !qs[0].MultiSelect: // one single-select question: its answer submits it
+		if s != nil { // a key from the PC may have taken the last one's place
+			return key, false, false, askErr("the dialog is still open after the answer")
+		}
+		return key, false, true, nil
 	case s == nil:
 		return key, false, false, askErr("the question is no longer on the screen")
 	case s.review:
@@ -445,22 +456,45 @@ func (s *askScreen) reviewKey(qs []AskQuestion, as []askAnswer) (askKey, error) 
 		if as[i].Text != "" {
 			want = append(want, as[i].Text)
 		}
-		if !sameParts(s.answers[i], strings.Join(want, ",")) {
+		if !sameAnswer(s.answers[i], want, q.MultiSelect) {
 			return askKey{}, askErr("the review lists another answer to %q", q.Header)
 		}
 	}
 	return digitKey(s.submit), nil
 }
 
-// sameParts: a and b have the same comma-separated parts, whatever their order and spacing.
-func sameParts(a, b string) bool {
-	parts := func(s string) []string {
-		p := strings.Split(s, ",")
-		for i := range p {
-			p[i] = squash(p[i])
-		}
-		slices.Sort(p)
-		return p
+// sameAnswer: the review's answer is want's: a single-select question's as typed; a multi-select one's items in any
+// order, ", "-joined, one holding a comma quoted with its quotes and backslashes escaped (`bug, "see \"docs\", later"`).
+// Quotes aside: whether an item holding a quote alone is quoted wasn't seen.
+func sameAnswer(shown string, want []string, multi bool) bool {
+	if !multi {
+		return len(want) == 1 && squash(shown) == squash(want[0])
 	}
-	return slices.Equal(parts(a), parts(b))
+	plain := func(s string) string { return squash(strings.ReplaceAll(s, `"`, "")) }
+	var got []string
+	var item strings.Builder
+	quoted, escaped := false, false
+	for _, r := range shown + "," {
+		switch {
+		case escaped:
+			item.WriteRune(r)
+			escaped = false
+		case quoted && r == '\\':
+			escaped = true
+		case r == '"':
+			quoted = !quoted
+		case r == ',' && !quoted:
+			got = append(got, plain(item.String()))
+			item.Reset()
+		default:
+			item.WriteRune(r)
+		}
+	}
+	exp := make([]string, len(want))
+	for i, w := range want {
+		exp[i] = plain(w)
+	}
+	slices.Sort(got)
+	slices.Sort(exp)
+	return slices.Equal(got, exp)
 }

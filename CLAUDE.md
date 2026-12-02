@@ -31,15 +31,19 @@ All in `internal/bridge/` (one package):
   answers}`, `{id, chat}`, or a screen prompt's `{prompt, press, text?}`) types it into the dialog: `askDrive` reads
   the screen, `askNext` (pure, over `parseAsk`) gives one key for what it shows (an arrow, a digit, n, Enter, or text
   pasted by `pane.send_input`), it goes (`pane.send_text`), and the next is decided once the dialog's part of the
-  screen has changed and held still (`askSettle`). A screen not showing the transcript's question, a tab its keys
-  didn't move to (`expect`: the PC answered), a field holding other text, a review listing other answers, or a key not
-  shown within 2 s stops it: 409 `question_changed` with `step`; ≤ 60 keys, 15 s. One answer per pane at a time
-  (`server.answering`, `/input`'s press too: 409 `answer_in_progress`). Chat about this's text, and a prompt's, go once
-  the agent's turn has ended (`tellAfterTurn`: `HerdrClient.Wait` for its dialog gone, then for idle/done, blocked again being a new
-  question, which takes none; then `promptTaken`, deliverTask's prompt and take-up, only to an agent
-  of the account the pane had as the answer began, `ownAgentPane`). Its log lines have ids and counts, never an
-  answer. Tested on `testdata/ask-dialog` (2.1.332's dialog as captured, its questions made up) and on a fake dialog
-  over fakeherdr's `Pane.Screen` (drawn from the input typed so far, `World.Typed`)
+  screen has changed and held still (`askSettle`). The dialog is read to the hint under Chat about this (a preview
+  or notes may hold the hint's words) and counts only read whole (`shows`: Chat about this, and with previews the
+  Notes line); done is the dialog gone. A screen not showing the transcript's question, a tab its keys didn't move
+  to (`expect`: the PC answered), a field holding other text, a review listing other answers, or a key not shown
+  within 2 s stops it: 409 `question_changed` with `step`; ≤ 60 keys, 15 s. One answer per pane at a time
+  (`server.answering`, `/input`'s press too: 409 `answer_in_progress`; `/input`'s other input and `/scroll` are
+  refused while one types). Chat about this's text, and a prompt's, go once the agent's turn has ended
+  (`tellAfterTurn`: `agent.get` each 250 ms on the server's clock until idle/done, blocked under another
+  `state_change_seq` than before the keys being a new question, which takes none; then `promptTaken`, deliverTask's
+  prompt and take-up, only to an agent of the account the pane had as the answer began, `ownAgentPane`). Its log
+  lines have ids and counts, never an answer. Tested on `testdata/ask-dialog` (2.1.332's dialog as captured, its
+  questions made up) and on a fake dialog over fakeherdr's `Pane.Screen` (drawn from the input typed so far,
+  `World.Typed`)
 - `http.go` — REST routes, static files (embedded web UI); `ws.go` — WS (state pushes,
   per-client pane + transcript watch); `serve.go` — the bridge process
 - `agent_lifecycle.go` — pure start/stop/rename/clear/create-worktree orchestration over an
@@ -824,25 +828,27 @@ Verified live against herdr 0.7.3 / protocol 16:
   without a response** (surfaces as opaque "connection closed"). The bridge
   validates enums in REST routes and returns a clear 400 instead.
 - `recent` reads cap at 1000 lines regardless of the requested count.
-- **AskUserQuestion's dialog** (Claude Code 2.1.332 on haiku, a throwaway tmux session, 2026-12-02; what
-  question_keys.go reads): the tool_use (every question, option, description, preview, multiSelect) is in the
-  transcript before the dialog draws, its tool_result once answered (`toolUseResult.answers` by question text,
-  `annotations` {preview, notes}) or refused (Chat about this: is_error, "The user wants to clarify these
+- **AskUserQuestion's dialog** (Claude Code 2.1.332 on haiku, 2026-12-02: a throwaway tmux session, then answers
+  through a bridge on a private herdr; what question_keys.go reads): the tool_use (every question, option,
+  description, preview, multiSelect) is in the transcript before the dialog draws, though herdr may call the pane
+  blocked a moment before the line is written; its tool_result once answered (`toolUseResult.answers` by question
+  text, `annotations` {preview, notes}) or refused (Chat about this: is_error, "The user wants to clarify these
   questions…"). Drawn: a rule, `←  ☐ Base  ☒ Sections  ✔ Submit  →` (☒ answered; one single-select question has
   ` ☐ Base`, no tabs and no review: its answer submits it), the question (a long one's lines each start `│ `), the
   numbered options with their descriptions under them, `N. Type something.` (typed text in its place), multiSelect's
   `[ ]`/`[✔]` boxes and its `Next` row (`Submit` on the last question), a rule, `N. Chat about this`, the hint. A
   digit picks and moves on, but Type something's only moves the focus there, to type; on a multiSelect a digit ticks
-  or unticks, the focus staying (Type something's ticks it, seen only empty). ↑/↓ move the focus (out of Type
-  something too), ←/→ and Tab the tab, but in Type something ←/→ and digits are its text's; that row takes text
-  typed or bracketed-pasted (on a multiSelect that ticks it: seen through the bridge, no digit needed), then Enter.
-  With previews: no Type something, the preview's box right of the
-  options, `Notes: press n to add notes` under it (n: `Add notes on this design…`; text, then Enter picks the focused
-  option with its notes), Chat about this unnumbered (focused, the option keeps its ❯ too). The Submit tab: `Review
-  your answers`, ` ● <question>` and `→ <answer>` each (the picks in the options' order, then the text, `, `-joined;
-  no notes; `⚠ Some questions are unanswered`), `1. Submit answers`, `2. Cancel`. A permission prompt's tool_use is
-  in the transcript before its dialog too; its **No** (a digit) ends the turn ("Interrupted · What should Claude do
-  instead?"); Tab on it opens "No, and tell Claude what to do differently".
+  or unticks, the focus staying (an empty Type something too; one holding text wasn't tried). ↑/↓ move the focus
+  (out of Type something too), ←/→ and Tab the tab, but in Type something ←/→ and digits are its text's; that row
+  takes text typed or bracketed-pasted (on a multiSelect that ticks it; 900 characters are drawn whole, wrapped),
+  then Enter. With previews: no Type something, the preview's box right of the options, `Notes: press n to add
+  notes` under it (n: `Add notes on this design…`; text, then Enter picks the focused option with its notes), Chat
+  about this unnumbered (focused, the option keeps its ❯ too). The Submit tab: `Review your answers`, ` ● <question>`
+  and `→ <answer>` each (no notes; a single-select's text as typed; a multiSelect's picks in the options' order, then
+  the text, `, `-joined, an item holding a comma quoted, its quotes escaped: `bug, "see \"docs\", later"`; `⚠ Some
+  questions are unanswered`), `1. Submit answers`, `2. Cancel`. A permission prompt's tool_use is in the transcript
+  before its dialog too; its **No** (a digit) ends the turn ("Interrupted · What should Claude do instead?"), herdr
+  then calling it idle or done; Tab on it opens "No, and tell Claude what to do differently".
 - **`visible` is the desktop's viewport, not the live screen** (herdr 0.9.5 source + live): scrolled
   up in herdr (`pane.get` `scroll.offset_from_bottom > 0`), it keeps returning that old text while a
   prompt waits at the bottom — the phone then found no menu at all. `recent` (and `detection`,

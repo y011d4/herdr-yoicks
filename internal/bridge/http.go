@@ -1294,6 +1294,9 @@ func (s *server) inputPane(w http.ResponseWriter, r *http.Request, paneID string
 		jsonOK(w, okWith(struct{}{}))
 		return
 	}
+	if s.answerTyping(w, paneID) {
+		return
+	}
 	if body["enter"] == true { // strict: a string like "false" must not submit
 		keys = append(keys, "enter")
 	}
@@ -1341,6 +1344,9 @@ func (s *server) scrollPane(w http.ResponseWriter, r *http.Request, paneID strin
 		steps = n
 	}
 	steps = max(1, min(30, math.Floor(steps)))
+	if s.answerTyping(w, paneID) {
+		return
+	}
 	if _, err := s.rpc("pane.send_text", map[string]any{"pane_id": paneID, "text": strings.Repeat(wheel, int(steps))}); err != nil {
 		herdrFailure(w, err)
 		return

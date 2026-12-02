@@ -14,23 +14,25 @@ package bridge
 
 import (
 	"bytes"
-	"context"
 	"encoding/json"
 	"errors"
 	"net/http"
 	"slices"
+	"strings"
 	"sync"
 	"time"
+	"unicode"
 )
 
 const (
 	askMaxKeys  = 60
 	askMaxTime  = 15 * time.Second
-	askRespond  = 2 * time.Second       // how long the screen may take to show a key
-	askPoll     = 50 * time.Millisecond // a read while it hasn't
-	askSteady   = 30 * time.Millisecond // a changed screen is read again after this: the same, it is drawn
-	askTellWait = 2 * time.Minute       // the worker's turn ending, before a chat or a permission's text goes
-	askTextMax  = 1000                  // a text or notes typed into the dialog, in characters
+	askRespond  = 2 * time.Second        // how long the screen may take to show a key
+	askPoll     = 50 * time.Millisecond  // a read while it hasn't
+	askSteady   = 30 * time.Millisecond  // a changed screen is read again after this: the same, it is drawn
+	askTellWait = 2 * time.Minute        // the worker's turn ending, before a chat or a permission's text goes
+	askTellPoll = 250 * time.Millisecond // a look at it meanwhile
+	askTextMax  = 1000                   // a text or notes typed into the dialog, in characters
 )
 
 type answerBody struct {
@@ -60,7 +62,7 @@ func (s *server) answerPane(w http.ResponseWriter, r *http.Request, paneID strin
 		jsonError(w, http.StatusBadRequest, "invalid_params", err.Error())
 		return
 	}
-	tell := jsTrim(b.Text) // what goes to the worker as a message once its turn has ended
+	tell := tellText(b.Text) // what goes to the worker as a message once its turn has ended
 	switch {
 	case b.Prompt != nil:
 		if *b.Prompt == "" || len(b.Press) != 1 || b.Press[0] < '1' || b.Press[0] > '9' || b.ID != "" || b.Answers != nil || b.Chat != nil {
@@ -71,7 +73,7 @@ func (s *server) answerPane(w http.ResponseWriter, r *http.Request, paneID strin
 		jsonError(w, http.StatusBadRequest, "invalid_params", "a question's answer: {id, answers} or {id, chat}")
 		return
 	case b.Chat != nil:
-		if tell = jsTrim(*b.Chat); tell == "" {
+		if tell = tellText(*b.Chat); tell == "" {
 			jsonError(w, http.StatusBadRequest, "invalid_params", "chat: what to tell it")
 			return
 		}
@@ -82,15 +84,21 @@ func (s *server) answerPane(w http.ResponseWriter, r *http.Request, paneID strin
 	}
 	unlock := sync.OnceFunc(func() { s.answering.Delete(paneID) }) // once typed: a message goes by agent.prompt
 	defer unlock()
-	account := ""
-	if tell != "" { // checked again before it goes: the pane may run another account's agent by then
+	account, seq := "", 0.0 // what a message is checked against before it goes: the pane may run another agent by then
+	if tell != "" {
 		if account, _ = paneAccount(s.rpc, paneID); account == "" {
 			jsonError(w, http.StatusConflict, "account_unknown", "this pane's Claude account can't be told, so nothing can be told its agent")
 			return
 		}
+		raw, err := s.rpc("agent.get", map[string]any{"target": paneID})
+		if err != nil {
+			herdrFailure(w, err)
+			return
+		}
+		seq = num(agentFromResult(raw)["state_change_seq"])
 	}
 	if b.Prompt != nil {
-		s.answerPrompt(w, paneID, *b.Prompt, b.Press, tell, account, unlock)
+		s.answerPrompt(w, paneID, *b.Prompt, b.Press, tell, account, seq, unlock)
 		return
 	}
 	q, err := s.openQuestion(paneID)
@@ -141,7 +149,7 @@ func (s *server) answerPane(w http.ResponseWriter, r *http.Request, paneID strin
 	}
 	logf("[answer] %s on %s: %d questions, %d keys, chat %v", q.ID, paneID, len(q.Questions), keys, b.Chat != nil)
 	unlock()
-	if b.Chat != nil && !s.tellAfterTurn(paneID, account, tell) {
+	if b.Chat != nil && !s.tellAfterTurn(paneID, account, tell, seq) {
 		jsonError(w, http.StatusBadGateway, "not_delivered", "the questions were refused, but the message didn't reach the agent")
 		return
 	}
@@ -159,7 +167,7 @@ func askConflictBody(step int, msg string) askConflict {
 }
 
 // answerPrompt presses digit on the prompt the screen shows when it is still prompt, then tells the agent text.
-func (s *server) answerPrompt(w http.ResponseWriter, paneID, prompt, digit, text, account string, unlock func()) {
+func (s *server) answerPrompt(w http.ResponseWriter, paneID, prompt, digit, text, account string, seq float64, unlock func()) {
 	live, err := s.promptLive(paneID)
 	if err != nil {
 		herdrFailure(w, err)
@@ -173,42 +181,50 @@ func (s *server) answerPrompt(w http.ResponseWriter, paneID, prompt, digit, text
 		herdrFailure(w, err)
 		return
 	}
-	logf("[answer] a prompt on %s: pressed %s, text %v", paneID, digit, text != "")
+	logf("[answer] a prompt on %s: pressed, text %v", paneID, text != "")
 	unlock()
-	if text != "" && !s.tellAfterTurn(paneID, account, text) {
+	if text != "" && !s.tellAfterTurn(paneID, account, text, seq) {
 		jsonError(w, http.StatusBadGateway, "not_delivered", "the answer was pressed, but the message didn't reach the agent")
 		return
 	}
 	jsonOK(w, okWith(struct{}{}))
 }
 
-// tellAfterTurn gives the agent in pane text once the turn the answer left it in has ended (the questions refused,
-// a permission denied): only to an agent of account, the one it ran as the answer began.
-func (s *server) tellAfterTurn(pane, account, text string) bool {
-	ctx, cancel := context.WithTimeout(context.Background(), askTellWait)
-	defer cancel()
-	status := func(ctx context.Context, until ...string) string {
-		raw, err := s.client.Wait(ctx, "agent.wait", map[string]any{"target": pane, "until": until})
-		st, _ := str(agentFromResult(raw), "agent_status")
+// tellAfterTurn gives the agent in pane text once the turn the answer left it in has ended (the questions refused, a
+// permission denied), looked at each askTellPoll on the server's clock; only to an agent of account, the one it ran as
+// the answer began. Blocked under another state_change_seq than seq, its own then, is a new question (the refusal
+// invites one), which takes no message: not told, at once; nor is it with the dialog still up after askRespond*5, or
+// no end within askTellWait.
+func (s *server) tellAfterTurn(pane, account, text string, seq float64) bool {
+	start := s.clock.Now()
+	for {
+		raw, err := s.rpc("agent.get", map[string]any{"target": pane})
 		if err != nil {
-			return ""
+			return false
 		}
-		return st
+		a, waited := agentFromResult(raw), s.clock.Now().Sub(start)
+		switch st := a["agent_status"]; {
+		case st == "done" || st == "idle":
+			if _, err := ownAgentPane(s.rpc, pane, account); err != nil {
+				return false
+			}
+			return promptTaken(s.rpc, pane, text)
+		case st == "blocked" && (num(a["state_change_seq"]) != seq || waited >= askRespond*5), waited >= askTellWait:
+			return false
+		}
+		<-s.clock.After(askTellPoll)
 	}
-	// first its dialog gone (no longer blocked), then its turn's end; blocked again is a new question (the refusal
-	// invites one), which takes no message: not told, at once
-	closed, stop := context.WithTimeout(ctx, askRespond*5)
-	defer stop()
-	if status(closed, "working", "done", "idle") == "" {
-		return false
-	}
-	if st := status(ctx, "done", "idle", "blocked"); st != "done" && st != "idle" {
-		return false
-	}
-	if _, err := ownAgentPane(s.rpc, pane, account); err != nil {
-		return false
-	}
-	return promptTaken(s.rpc, pane, text)
+}
+
+// tellText is a message for the agent: trimmed, its control characters spaces but its line breaks and tabs (a
+// bracketed paste's end marker can't turn the rest into keys).
+func tellText(s string) string {
+	return jsTrim(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return ' '
+		}
+		return r
+	}, s))
 }
 
 // checkAnswers checks each answer against its question and makes its text and notes one line (the dialog's field
@@ -342,4 +358,14 @@ func (s *server) promptLive(paneID string) (string, error) {
 		return promptIdentity(stripped), nil
 	}
 	return "", nil
+}
+
+// answerTyping answers 409 while an answer is being typed into the pane (true then): other input would go into its
+// dialog.
+func (s *server) answerTyping(w http.ResponseWriter, paneID string) bool {
+	if _, busy := s.answering.Load(paneID); !busy {
+		return false
+	}
+	jsonError(w, http.StatusConflict, "answer_in_progress", "an answer is being typed into this pane")
+	return true
 }

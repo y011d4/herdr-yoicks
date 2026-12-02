@@ -99,8 +99,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 
   A screen that isn't what the answer expects (the PC answered first, another question came, a key the dialog
   didn't show within 2 s) stops it: 409 `question_changed` with `step`, the question it stopped at (the number of
-  questions: the review). 409 `answer_in_progress` while another answer, or `/input`'s `press`, is being typed into
-  the pane; 409 `account_unknown` when a message has to go and the pane's Claude account can't be told (a message
+  questions: the review). 409 `answer_in_progress` while another answer is being typed into the pane (and so
+  are `/input` and `/scroll` then); 409 `account_unknown` when a message has to go and the pane's Claude account can't be told (a message
   goes only to an agent of the account the pane had when the answer began); 502 `not_delivered` when the keys went
   but the message didn't reach the agent (its turn didn't end within 2 minutes, or it asked another question instead)
 - `POST /api/agents/:target/send` `{"text": "continue"}` — submit a prompt to a ready agent (herdr

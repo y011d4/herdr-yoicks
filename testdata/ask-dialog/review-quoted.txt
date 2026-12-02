@@ -1,0 +1,12 @@
+───────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Base  ☒ Tags  ✔ Submit  →
+
+Review your answers
+
+ ● Which branch?
+   → ship it, then "tag" it
+ ● Which tags apply?
+   → bug, "see \"docs\", later"
+
+❯ 1. Submit answers
+  2. Cancel
