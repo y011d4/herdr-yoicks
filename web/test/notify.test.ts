@@ -48,11 +48,13 @@ describe('notify', () => {
     ]);
   });
 
-  it("an orchestrator_alert while hidden: tagged with its Desk's pane, a failed check's with #/settings (opened there)", async () => {
+  it("an orchestrator_alert while hidden: tagged with its Desk's pane, a to-do reminder with its Desk's route, a failed check's with #/settings (opened there)", async () => {
     notifyOrchestratorAlert({ type: 'orchestrator_alert', name: 'pilot', kind: 'silent', message: 'no event' });
+    notifyOrchestratorAlert({ type: 'orchestrator_alert', name: 'pilot', kind: 'todo', message: 'rotate the key' });
     notifyOrchestratorAlert({ type: 'orchestrator_alert', name: '', kind: 'canary', message: 'interrupt failed' });
     await settle();
-    assert.deepEqual(shown.map((n) => `${n.title}|${n.tag}`), ['pilot: silent|hl:pilot', 'Claude Code check failed|#/settings']);
+    assert.deepEqual(shown.map((n) => `${n.title}|${n.tag}`),
+      ['pilot: silent|hl:pilot', 'pilot: todo|#/desk/pilot', 'Claude Code check failed|#/settings']);
   });
 
   it("without a SW registration, a failed check's page notification opens Settings when clicked", async () => {
@@ -115,6 +117,16 @@ describe('notify', () => {
     assert.deepEqual(closed, ['p3']);
   });
 
+  it("a Desk's to-do reminder registered as the page shows that Desk is closed at once", async () => {
+    const reg = { showNotification: async () => { hidden = false; }, getNotifications: async ({ tag }: { tag: string }) => [{ close: () => closed.push(tag) }] };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: async () => reg } });
+    store.view.activePaneId = 'hl:pilot';
+    notifyOrchestratorAlert({ type: 'orchestrator_alert', name: 'pilot', kind: 'todo', message: 'rotate the key' });
+    await settle();
+    await settle();
+    assert.deepEqual(closed, ['#/desk/pilot']);
+  });
+
   it('a notification for the pane Settings covers is shown even when the page shows meanwhile', async () => {
     const shown: string[] = [];
     const reg = { showNotification: async (_t: string, o: NotificationOptions) => { shown.push(o.tag!); }, getNotifications: async () => [] };
@@ -150,9 +162,13 @@ describe('notify', () => {
     hidden = true;
   });
 
-  it("opening a pane closes its OS notifications", async () => {
+  it("opening a pane closes its OS notifications; a Desk's, its to-do reminders' too", async () => {
     dismissNotificationsForPane('p3');
     await settle();
     assert.deepEqual(closed, ['p3']);
+    closed = [];
+    dismissNotificationsForPane('hl:pilot');
+    await settle();
+    assert.deepEqual(closed, ['hl:pilot', '#/desk/pilot']);
   });
 });

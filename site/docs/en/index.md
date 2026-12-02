@@ -14,7 +14,7 @@ parallel:
   result and gives the next task, or tells you what the worker is waiting for (you answer in that worker's pane).
 - **It brings you only what needs you.** The Desk's **Needs you** lists its account's blocked agents and its own
   question. The orchestrator also keeps a [to-do list](./guide/desk#todos) of what only you can do (a PR to
-  merge, a login, a decision), each reminded once when it comes due.
+  merge, a login, a decision), each checked again and reminded once when it comes due.
 - **It goes on after a merge.** With a [schedule](./guide/schedules#pr-merges) that watches its to-do list, the
   orchestrator learns that a PR there was merged, deploys if its own rules allow a deploy there, and cleans up the
   worker.

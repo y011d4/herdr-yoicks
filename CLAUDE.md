@@ -348,7 +348,9 @@ All in `internal/bridge/` (one package):
   `/api/orchestrators/:name/*`, `watch.ts` watches only its transcript, pane-view has no terminal for
   it (the chat, empty until its session's first line) and `PromptPanel.tsx`'s `HeadlessQuestions` answers
   `headless.pending`; its usage and warnings (■, Clear) sit on the status
-  bar. `orchestrator_alert` raises an OS notification while hidden (`notifyOrchestratorAlert`);
+  bar. `orchestrator_alert` raises an OS notification while hidden (`notifyOrchestratorAlert`; a to-do reminder's tag
+  is `#/desk/<name>`, not the Desk's `hl:<name>`, whose done at the end of the turn that checked it would replace it;
+  `dismissNotificationsForPane('hl:<name>')` closes both);
   Settings' Connection shows the last Claude Code check; the `[yoicks] …` lines at either end of a user turn render as dim lines (`splitNotices`; a schedule's instruction, its `[yoicks] | ` lines folded in, as one, `ChatLog.tsx`'s `Instruction`: on one line cut to the chat's width, `oneLine`, until a tap shows it as written), the rest as its bubble; Claude Code's own user turn where a turn was interrupted (`[Request interrupted by user]`, `isInterrupt`) marks what it cut short (`transcript.ts`'s pure `cuts`, drawn by `ChatItem`'s `cut`, in a pane's chat too): the user's last message before it (the one ■ gives back) says `interrupted` after its time, as CSS content in the time's own small dim letters (`08:53 · interrupted`: its `data-mark`, `data-cut` the hook; the word alone where no time shows), the last thing said in reply `cut off`, their bubbles a shade lighter and no badge (it must not draw the eye: the chat reads on past it), and the turn itself is a dim `interrupted` line only where the item right over it carries neither mark (found going back past tools and the lines `conversationItems` makes from a tool's result; a `[yoicks]` wake-up's turn has no message to mark); an `agent_start`, `agent_prompt` (`sent to <name>: <the task's first line, cut short>`, or `not sent to <name>: <why>`) or `worktree_remove` result shows as such a line (`conversationItems`), and a worker's name in one is a button that opens its drawer (`ui/ChatLog.tsx`'s `Notice`; the State's `agent.herdrName`, from `agent.list`, `nav.ts`'s `openAgentNamed`). Its composer
   takes images (+ or paste; `image.ts` scales them to JPEG, the bridge's `imageBlocks` checks them), and beside + the repository its next message is about (`RepoPicker`: Any, its `repos` read from `GET /api/config` as it opens, where its agents are, `agentRepos`; each path a `PathText`, from ~ under the view's `desk`, cut in the middle before its last part, never wider than the menu; its Edit… is `openSettings(desk, 'repos')`: Settings reads it as it opens (`settingsFieldAsked`) and its first form focuses that field, once (a pick of a Desk or of General drops it); kept as `drafts.ts`'s `setRepo`, sent after the quote as `> Repository: <path>`, `transcript.ts`'s `repoLine`/`parseRepo`, which rules.md reads; dropped once sent), and over it what its latest reply suggests sending next (`SuggestionBar`: rules.md has the orchestrator end a reply with a hidden `<!-- suggest` block, `transcript.ts`'s `splitSuggestions`, which `conversationItems` takes off the chat; pane-view's `opts.suggest` folds `latestSuggestions` into Pane.tsx's per-pane `setSuggestions`; a tap sends one as written, its pencil `addToDraft`s it; anything sent clears them; none while a question is open or it works, which would drop ■ by the bar's height as the transcript caught up); a tap on one, attached or sent, opens it full screen (`previewImage`: its own history entry, so Back closes it). `ansi.ts` — pure ANSI→HTML,
   `transcript.ts` — pure: the chat's markdown as escaped HTML and what a Desk's chat keeps, drawn by
@@ -549,8 +551,16 @@ All in `internal/bridge/` (one package):
   <url>)`, or dismisses it (`?dismiss=1`: undone, not needed; `[yoicks] to-do dismissed by the user: …`, after which rules.md has it
   take no next step, take no PR's dismissal for its merge, and not add the item again unless asked), or snoozes it (`PATCH {due}`: a later due, its reminder re-armed; no
   wake-up, as there is nothing for it to do, and the list it reads shows the due) (`tickedOff`: coalesced as a worker's wake-ups; a stopped Desk is never told, its next start neither: the user knows, and
-  the list shows it), unlike the orchestrator's own done; the items come due are reminded once from the bridge's minute tick, in one
-  `orchestrator_alert` of kind `todo` per Desk (the phone tags notifications by Desk), ntfy and `notification.show`; blocked workers and the Desk's question are not
+  the list shows it), unlike the orchestrator's own done; an item come due is checked first, once per due, from the bridge's
+  minute tick (`TakeDue` marks it `checking` until `todoCheckWait`, 5 min, in todos.json; http.go's `checkDue`): a
+  github.com PR's is looked up as `todo-prs` does (`s.prStates`, gh), merged or closed taken off unreminded and the Desk
+  told (`[yoicks] to-do taken off, its PR was merged|closed unmerged: …`); the rest wake a running Desk with `[yoicks]
+  to-do due: <text> (id <id>, <agent>, <url>)`, whose `todo` `edit` (`{id, text?, due?}`: the id alone confirms it, a
+  later due puts it off, unreminded) has the user reminded of it as it then reads, and whose done of it reminds of
+  nothing; a check that runs out has the user reminded of it as it is, never twice, and a Desk that can't be woken
+  (stopped, `takesWakes`) checks nothing: its items are reminded as they are at once (`Remind`), none taken off
+  unseen. The reminders go in one `orchestrator_alert` of kind `todo` per Desk and call (the phone tags
+  notifications by Desk), ntfy and `notification.show` (`todoAlert`, the store's `onRemind`); blocked workers and the Desk's question are not
   items: the web shows those from the State (config `pr_watch`, the bridge's own look at the lists' PRs, is gone: a
   schedule from the PR merges template does it, `yoicks todo-prs`; a file that still has the key is
   logged once, `prWatchTold`); `approve` is the child's
@@ -928,7 +938,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 - Bind stays loopback-only by default; remote access is Tailscale's job
   (`tailscale serve`). No outbound requests unless `notify_url` is set, or a schedule's check command
   reaches out itself (the user's command, run as written), or the user reviews a PR in crit (crit fetches it with the
-  user's gh; its update check and sharing are off).
+  user's gh; its update check and sharing are off), or a to-do item with a github.com PR link comes due (the user's gh
+  asks GitHub that PR's state, as `todo-prs` does).
 - A schedule's check command can be set from the app, as everything of a schedule: the token already types into any
   pane, so it adds no power. What is kept: nothing else of a schedule goes into the command line, 30 s then its group
   killed, its output bounded and marked as data for the Desk (rules.md says so), never logged (nor the command, nor the

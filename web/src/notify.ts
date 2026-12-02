@@ -3,11 +3,12 @@
  * did ("Send failed", "Renamed", …), and the OS notifications: a blocked/done status push raises
  * one while the page is hidden, notifications are on and permitted. Opening a pane clears its
  * notifications (the shell calls dismissNotificationsForPane). A headless orchestrator's warning
- * (orchestrator_alert) is told the same way, as its pane hl:<name>, so opening its Desk clears it too.
+ * (orchestrator_alert) is told the same way, as its pane hl:<name> (a to-do reminder as its Desk's route, #/desk/<name>),
+ * so opening its Desk clears it too.
  * Neither push toasts: a worker's progress shows on the Desk, a warning on its status bar.
  */
 import { go } from './nav.ts';
-import { paneRoute } from './routes.ts';
+import { deskHash, paneRoute } from './routes.ts';
 import { store } from './store.ts';
 import type { WsAgentStatusMessage, WsOrchestratorAlertMessage } from './types.ts';
 
@@ -76,11 +77,15 @@ export function notifyAgentStatus({ paneId, agent, to, workspaceLabel, tabLabel 
 
 /** An orchestrator_alert push: a headless orchestrator's new warning (once per kind and session), or with
  *  no name a failed Claude Code check. While hidden, an OS notification whose tap opens its Desk (the
- *  check's: Settings, where it is shown). Its Desk shows it as a warning line meanwhile. */
+ *  check's: Settings, where it is shown). Its Desk shows it as a warning line meanwhile. A to-do reminder
+ *  has a tag of its own: it often comes as the Desk's turn that checked the item ends, whose done would
+ *  replace it under the Desk's pane tag. */
 export function notifyOrchestratorAlert({ name, kind, message }: WsOrchestratorAlertMessage): void {
   const o = store.appState?.orchestrators?.find((x) => x.name === name);
   const title = name ? `${o?.label || name}: ${kind}` : 'Claude Code check failed';
-  osNotify(title, message, name ? `hl:${name}` : '#/settings'); // a tag that is a hash opens there (sw.ts)
+  // a tag that is a hash opens there (sw.ts)
+  const tag = !name ? '#/settings' : kind === 'todo' ? deskHash(name) : `hl:${name}`;
+  osNotify(title, message, tag);
 }
 
 // An OS notification while the page is hidden, notifications are on and permitted.
@@ -110,7 +115,8 @@ function osNotify(title: string, body: string, paneId: string): void {
 function showSystemNotification(title: string, body: string, paneId: string): void {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   // out of the user's sight: the page hidden, or Settings covering this pane
-  const unseen = () => document.hidden || (store.view.settingsOpen && store.view.activePaneId === paneId);
+  const onShow = () => tagsOf(store.view.activePaneId).includes(paneId);
+  const unseen = () => document.hidden || (store.view.settingsOpen && onShow());
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.getRegistration()
       .then((reg) => {
@@ -125,7 +131,7 @@ function showSystemNotification(title: string, body: string, paneId: string): vo
         // dismiss can run too early and miss it. Once it provably exists, dismiss it
         // if the user is now looking at this very pane.
         return reg.showNotification(title, notificationOptions(body, paneId)).then(() => {
-          if (!unseen() && store.view.activePaneId === paneId) dismissNotificationsForPane(paneId);
+          if (!unseen() && onShow()) dismissNotificationsForPane(paneId);
         });
       })
       .catch(() => { if (unseen()) pageNotification(title, body, paneId); });
@@ -166,17 +172,24 @@ function pageNotification(title: string, body: string, paneId: string): void {
   }
 }
 
-/** Close any OS notifications for a pane once its page is opened. */
+// A pane's notifications' tags: a Desk's, its to-do reminders' too (its route).
+const tagsOf = (paneId: string | null): string[] =>
+  !paneId ? [] : paneId.startsWith('hl:') ? [paneId, deskHash(paneId.slice(3))] : [paneId];
+
+/** Close any OS notifications for a pane once its page is opened (a Desk's: its to-do reminders' too). */
 export function dismissNotificationsForPane(paneId: string): void {
-  // page-constructor fallbacks: closed via the tracked references
-  const tracked = pageNotifications.get(paneId);
-  if (tracked) {
-    for (const n of tracked) n.close();
-    pageNotifications.delete(paneId);
+  const tags = tagsOf(paneId);
+  for (const tag of tags) {
+    // page-constructor fallbacks: closed via the tracked references
+    const tracked = pageNotifications.get(tag);
+    if (tracked) {
+      for (const n of tracked) n.close();
+      pageNotifications.delete(tag);
+    }
   }
   // SW-shown notifications: reachable via the registration
   if (!('serviceWorker' in navigator)) return;
   navigator.serviceWorker.getRegistration()
-    .then((reg) => reg?.getNotifications({ tag: paneId }).then((ns) => ns.forEach((n) => n.close())))
+    .then((reg) => Promise.all(tags.map((tag) => reg?.getNotifications({ tag }).then((ns) => ns.forEach((n) => n.close())))))
     .catch(() => {});
 }

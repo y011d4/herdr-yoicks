@@ -49,7 +49,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   の遷移、それに orchestrator の新しい警告を伝える `{"type":"orchestrator_alert","name","kind","message"}` を送ります
   (セッションと種類ごとに 1 回。`notify_url` があれば ntfy にも送ります。`name` が `""` で
   `kind` が `"canary"` のものは Claude Code の確認の失敗で、1 回だけです。`kind` が `"todo"` のものは期限が来たやることリストの項目で、各項目
-  1 回ずつ、その本文を `message` に入れ、Desk ごとに 1 つの通知にまとめます。`kind` が `"schedule"` のものはスケジュールの確認の失敗で、
+  1 回ずつ、orchestrator が確かめたあと (確かめなければおよそ 5 分後、止まっている Desk ではすぐ) に、その本文を `message` に入れ、Desk ごとに 1 つの通知にまとめます。`kind` が `"schedule"` のものはスケジュールの確認の失敗で、
   失敗ごとに 1 日 1 回、`message` にそのスケジュールと理由が入ります)。
   orchestrator の working → done と → blocked は、`paneId: "hl:<name>"`
   と、そのラベルを `workspaceLabel` に入れた `agent_status` として届きます。`{"type":"watch_transcript","paneId":…}` は transcript の
@@ -186,7 +186,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   が完了にした) 404 になります。
 - `PATCH /api/orchestrators/:name/todos/:id` `{"due": 1795910400000}` — 項目をスヌーズします。`due` をその時刻
   (ms。先の時刻で 1 年以内。そうでなければ 400) にするので、そのときまで Later に移って Needs you の数から外れ、
-  その時刻にもう一度だけ知らせます。orchestrator には伝えません (読むリストに期日が出ます)。その項目が無ければ 404 になります。
+  その時刻にもう一度期日が来ます (orchestrator が確かめてから、1 回だけ知らせます)。orchestrator には伝えません (読むリストに期日が出ます)。その項目が無ければ 404 になります。
 - `POST /api/orchestrators/:name/schedules/:id/run` — スケジュールをいま動かします (アプリの **Run now**)。`config.json` にある形のまま、時刻も 1 時間の上限も待たずに動かし、
   終わってから `{"ok": true, "result": { at, ok, text }}` を返します (したこと: 失敗、確認が何も出力せず何も送らなかった、メッセージを送る途中のどれか。確認の出力は、新しいかどうかにかかわらず、確認の最初の 1 回でも全部送ります)。
   Desk が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、前の回のメッセージが届く途中なら `pending`、
