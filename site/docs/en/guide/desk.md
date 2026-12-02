@@ -228,7 +228,8 @@ with a line on what a Desk is and **Start**.
 - **On a PC** a narrow rail at the far left lists the Desks: each a square with its name's first letter (its
   name under it), what waits on you there as a count on its corner and its status as a dot; a click opens the Desk,
   and **+** after the last adds one. At the rail's bottom are the connection's dot and **⚙**. Beside the rail, the
-  Desk's column: its name, then what needs you there (its question, its blocked agents, its to-do list), then its
+  Desk's column: its name, then what needs you there (its question; its blocked agents, each with its question and
+  answers on its row, see [Agents and panes](./app#menu); its to-do list), then its
   other agents (with their counts: working, done, idle), and last **Other**, the agents no Desk's account has, blocked
   first (a click on one opens its menu, **Open in herdr** first). A Desk's top bar is its own: its status, then its
   usage and model, and, while it runs, **⋮**; its status bar keeps only its warnings.

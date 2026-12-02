@@ -485,7 +485,15 @@ All in `internal/bridge/` (one package):
   no button at rest, in every part of the column: with a mouse ⋯ on its first line, before its time and status, which stay in sight, while hovered,
   focused or its menu open; on a touch screen a long press opens the same actions in `RowSheet`, its status always shown): on a PC Open in herdr first, then Show here, on a phone Open, on a running Desk's rows Ask the orchestrator
   (`askAbout`: `agentQuote`'s name, purpose, pane id and status into the Desk's composer, as a to-do item's Ask), and Stop agent…
-  (`Modals.tsx`'s `stopAgentFlow`, the drawer's: a confirm, then `DELETE /api/panes/:id`, herdr's `pane.close`)): only the panes in its state `agents` (its Claude
+  (`Modals.tsx`'s `stopAgentFlow`, the drawer's: a confirm, then `DELETE /api/panes/:id`, herdr's `pane.close`)). A blocked one answers
+  in place, its one resting button (`blocked-prompts.ts`: while a row shows it, its screen read as it turns blocked and every
+  `READ_EVERY`, 5 s, the page in view, never a pane not blocked, and parsed as pane-view's panel does, `rowPrompt`; one with a question
+  only; a pane the State no longer has blocked dropped, so its next wait starts afresh): in place of its dim line the question and its
+  first two answers (`rowOptions`: none that asks for typing, of a multi-select or past 9; one that allows for good, "don't ask
+  again"/"this session", only in its menu), a tap each (`answer`: `pressOption`, the answer panel's call too, `POST …/input {press,
+  expect_prompt}`; a 409 reads anew and toasts), stopping its click, then ⋯, its menu, the other answers and Type an answer… (its
+  drawer) first; once tapped, "You answered …" until the State moves it, a read shows another prompt, or one `READ_EVERY` on still
+  shows that one. Nothing parsed: the row as any other's. Its rows show only the panes in its state `agents` (its Claude
   account's, each agent pane's via `paneAccount`, cached and re-checked every 60s by `paneAccountCache`). Any route to
   its `hl:<name>` (`#/pane/<id>`: notification clicks, stale links) is replaced by its Desk. herdr's
   `pane.agent_detected` (fires on detect *and* release) is rebuild-triggering, so agent presence and
