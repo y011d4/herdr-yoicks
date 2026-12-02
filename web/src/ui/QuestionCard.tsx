@@ -4,7 +4,8 @@
  *
  * Its AskUserQuestion, read whole from its transcript (questions.ts), is a card closed at first: who, how many questions and
  * their headers, the first one, Answer…, and the way to its screen. Answer… opens it in place, the chat brought to its top
- * and unpinned from its end (pane-view.ts's `unpin` event), so a message coming in doesn't carry it away. Open, it is the
+ * and unpinned from its end (pane-view.ts's `unpin` event), so a message coming in doesn't carry it away; its row's Answer… and its thread's Answer in
+ * the chat (nav.ts's answerAgent) do the same from elsewhere and mark it 2 s. Open, it is the
  * Desk's own question panel's parts (QuestionParts.tsx): a step per question (✓ once answered) and, among several, a last
  * one, Review; every option with its description; a single choice's tap goes on to the next question (as the TUI's digit:
  * from the only one, it sends), a multiSelect's ticks; Type something is a field of one line (the dialog's field takes no
@@ -24,7 +25,7 @@
 import { ActionIcon, Anchor, Button, SegmentedControl, Text } from '@mantine/core';
 import { useLayoutEffect, useRef, useSyncExternalStore, type RefObject } from 'react';
 import { apiPost } from '../api.ts';
-import { read as readPrompt, usePrompt, type RowPrompt } from '../blocked-prompts.ts';
+import { isQuestion, read as readPrompt, usePrompt, type RowPrompt } from '../blocked-prompts.ts';
 import { DESKTOP_QUERY } from '../composer-keys.ts';
 import { focusInHerdr, showAgent } from '../nav.ts';
 import { showToast } from '../notify.ts';
@@ -43,13 +44,30 @@ export function QuestionCard({ paneId, name, at }: { paneId: string; name: strin
   const screen = usePrompt(paneId, blocked && q?.id === '');
   const box = useRef<HTMLDivElement>(null);
   const has = !!(q?.id || screen);
-  // read after its notice was drawn, it grows the log, as an image coming in does: the chat's pin to its end follows it
+  // read after its notice was drawn, it grows the log, as an image coming in does: the chat's pin to its end follows it.
+  // Its row's Answer… (nav.ts's answerAgent, an `answer` event): opened (its own Answer…: its top at the chat's, the chat
+  // unpinned, on a PC the focus on its first option), or open already, the same done here; and marked for HIGHLIGHT_MS
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
     const grown = new ResizeObserver(() => el.dispatchEvent(new Event('load')));
     grown.observe(el);
-    return () => grown.disconnect();
+    let lit: ReturnType<typeof setTimeout> | undefined;
+    const answer = (): void => {
+      const closed = el.querySelector<HTMLElement>('[data-action=question-open]');
+      const log = el.closest('.chat-log');
+      if (closed) closed.click();
+      else if (log) {
+        el.dispatchEvent(new Event('unpin'));
+        log.scrollTop += el.getBoundingClientRect().top - log.getBoundingClientRect().top;
+        if (matchMedia(DESKTOP_QUERY).matches) el.querySelector<HTMLElement>('.ask-opt')?.focus({ preventScroll: true });
+      }
+      el.dataset.highlight = '';
+      clearTimeout(lit);
+      lit = setTimeout(() => { delete el.dataset.highlight; }, HIGHLIGHT_MS);
+    };
+    el.addEventListener('answer', answer);
+    return () => { grown.disconnect(); el.removeEventListener('answer', answer); clearTimeout(lit); };
   }, [has]);
   if (!has || placeOf(paneId, at) !== at) return null;
   return (
@@ -61,7 +79,11 @@ export function QuestionCard({ paneId, name, at }: { paneId: string; name: strin
 
 // the card: as wide as a message at most, the waiting color on its left edge. No overflow of its own (a Mantine Card's
 // `hidden`): its head and foot stick to the chat's edges, which another scroll box between would stop.
-const CARD = 'question-card group/card flex w-full max-w-[600px] flex-col gap-2.5 self-center rounded-[10px] border border-l-3 border-(--color-border) border-l-(--color-blocked) bg-(--color-surface) px-3 pb-3 pt-2.5';
+// Marked (`data-highlight`, its row's Answer… took the user here): its outline, over its edge and its stuck head, for
+// HIGHLIGHT_MS, pulsing twice unless motion is reduced (style.css's card-highlight)
+const CARD = 'question-card group/card flex w-full max-w-[600px] flex-col gap-2.5 self-center rounded-[10px] border border-l-3 border-(--color-border) border-l-(--color-blocked) bg-(--color-surface) px-3 pb-3 pt-2.5 ' +
+  'data-highlight:outline-2 data-highlight:-outline-offset-2 data-highlight:outline-(--color-blocked) motion-safe:data-highlight:animate-[card-highlight_1s_ease-in-out_2]';
+export const HIGHLIGHT_MS = 2000;
 // stuck, flush with the chat's top and bottom (sticky sits inside the chat's padding: 12px over it, 20px under it), over what
 // scrolls under them
 const HEAD = 'sticky top-[-12px] z-2 -mx-3 -mt-2.5 flex flex-col gap-2 rounded-t-[10px] border-b border-(--color-border) bg-(--color-surface) px-3 pb-2 pt-2.5 touch:group-has-[textarea:focus]/card:gap-1';
@@ -311,7 +333,7 @@ function Asked({ paneId, name, asked, box }: { paneId: string; name: string; ask
 /** A prompt read off its screen: always open, every answer a digit gives (none that asks for typing or ticks a box). */
 function OnScreen({ paneId, name, asks }: { paneId: string; name: string; asks: RowPrompt }) {
   const [c, set] = useCard(paneId, asks.id, 0);
-  const ask = asks.options.some((o) => /^Chat about this/i.test(o.label)); // an AskUserQuestion's tab, not a permission
+  const ask = isQuestion(asks); // an AskUserQuestion's tab, not a permission
   const press = asks.options.filter((o) => +o.send >= 1 && +o.send <= 9 && !/^(\[.\] |Type something|Chat about this)/i.test(o.label));
   const tells = (label: string): boolean => !ask && /^No\b/i.test(label); // a permission's No: words for the worker after it
   async function answer(send: string, label: string, text = ''): Promise<void> {
@@ -325,7 +347,7 @@ function OnScreen({ paneId, name, asks }: { paneId: string; name: string; asks: 
       refused(err, name, () => { void readPrompt(paneId); });
     }
   }
-  if (c.sent || asks.answered) return <Sent text={c.sent || asks.answered!} sending={c.sending} />;
+  if (c.sent) return <Sent text={c.sent} sending={c.sending} />;
   const no = press.find((o) => tells(o.label));
   return (
     <>

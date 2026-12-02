@@ -54,6 +54,18 @@ export function openAgent(paneId: string): void {
 /** Opens an agent in this app, its drawer (an orchestrator's pane: its Desk), at every width: a PC's Show here. */
 export const showAgent = (paneId: string): void => go(paneRoute(store.appState, paneId));
 
+/** Takes the user to blocked agent `paneId`'s question (its row's Answer…, its thread's Answer in the chat): its card in the
+ *  Desk's chat on show (ui/QuestionCard.tsx), after `close` (the phone's drawer of Desks it was tapped in, the focus left
+ *  where it is: a phone's keyboard would come up), on the next frame opened, its top at the chat's and marked 2 s (the card's
+ *  own `answer` event). With no card on show (an agent of no Desk, a stopped Desk's, nothing read, an overlay over the
+ *  chat), its drawer (showAgent). */
+export function answerAgent(paneId: string, close?: (focus?: boolean) => void): void {
+  const card = isOverlay(location.hash) ? null : document.querySelector(`#screen [data-question-card="${CSS.escape(paneId)}"]`);
+  if (!card) { showAgent(paneId); return; }
+  close?.(false);
+  requestAnimationFrame(() => card.dispatchEvent(new Event('answer')));
+}
+
 /** herdr's pane.focus: the PC's herdr switches to the pane's workspace, tab and pane; a toast says how it went (the
  *  browser can't bring the terminal to the front). */
 export function focusInHerdr(paneId: string): void {

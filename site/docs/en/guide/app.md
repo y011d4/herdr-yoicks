@@ -28,17 +28,15 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   hold** it (half a second, without moving), for its menu's actions in a sheet from the bottom, as on a to-do item. Ask
   is off while the Desk's own question waits for your answer (the composer is the question's then), and a PC's sidebar
   has none while an agent's drawer covers the composer.
-- **A blocked agent's row answers in place** (the one exception to the above). While the row is on screen the app reads
-  the agent's screen, as it turns blocked and then every 5 seconds while the page is in view (no other agent's screen is
-  read); where it finds a menu with its question (Claude Code's questions and permissions), the row shows that question
-  and its first two answers as buttons, in place of its dim line, with **⋯**. A tap presses that answer's number in the
-  agent's pane, only if the same prompt is still on its screen (else the row shows the new one, with a notice); the row
-  then says **You answered …** until the agent moves on. **⋯** opens the row's menu, which then starts with the other
-  answers (one that allows something for good, such as "Yes, and don't ask again", is only there) and **Type an
-  answer…**, which opens the agent. Where no question can be read off its screen, the row is as any other's: open the
-  agent to answer.
-  A Desk's chat has a card of the whole question under the worker's latest `[yoicks] <worker>: … → blocked` notice, to
-  answer there ([A worker waiting on you](./desk#worker-asks)). Once the worker moves on, only the notice stays.
+- **A blocked agent's row leads to its question** (the one exception to the above: **Answer…**). In place of its dim
+  line it says what the agent waits on: how many questions and their headers (or **Asks for permission**), the first
+  question (or the command), and **Answer…**. While the row is on screen the app reads that from the agent's transcript
+  (Claude Code's questions), else from its screen (a permission, a Codex agent), as it turns blocked and then every few
+  seconds while the page is in view; no other agent's is read. You answer in the question's card in the Desk's chat
+  ([A worker waiting on you](./desk#worker-asks)): **Answer…** takes you there (on a phone the drawer of Desks closes
+  first), the chat brought to the card, opened and outlined for two seconds (with a mouse, its first answer has the
+  focus). Where no card is on show (an agent under Other, a stopped Desk's), it opens the agent instead. Where nothing
+  can be read, the row is as any other's: open the agent to answer. Its menu has no answers.
 - **An open pane's ⋮** renames, clears (fresh session) or stops its agent, and on a PC has **Open in herdr** (a running
   orchestrator's Desk has a **⋮** of its own: [The Desk](./desk#menu)).
 - **On a PC** a click on an agent's name elsewhere (a notice, a chip, a to-do item) opens its thread beside the Desk's

@@ -1,9 +1,11 @@
 // @vitest-environment happy-dom
 // ui/QuestionCard.tsx and questions.ts: a blocked worker's question as a card in its Desk's chat (ChatLog.tsx), where it
-// sits, what it shows closed and open, the answers it sends, and what it does when the screen changed meanwhile.
+// sits, what it shows closed and open, the answers it sends, what it does when the screen changed meanwhile, and its row's
+// Answer… taking the user to it.
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
+import { DESKTOP_QUERY } from '../src/composer-keys.ts';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { promptIdentity } from '../src/prompt.ts';
 import { READ_SOON } from '../src/questions.ts';
@@ -12,6 +14,7 @@ import { WIDE_QUERY } from '../src/theme.ts';
 import type { TimelineItem } from '../src/transcript.ts';
 import type { AppState, QuestionResponse } from '../src/types.ts';
 import { createChatLog } from '../src/ui/ChatLog.tsx';
+import { HIGHLIGHT_MS } from '../src/ui/QuestionCard.tsx';
 import { state as recorded } from './contract.gen.ts';
 import { fakeMedia, fire } from './render.ts';
 
@@ -235,6 +238,32 @@ describe("A blocked worker's card in the Desk's chat", () => {
     await act(async () => { await vi.advanceTimersByTimeAsync(READ_SOON); });
     await flush();
     assert.ok(card(el) === null);
+  });
+
+  it("its row's Answer… (nav.ts's answerAgent, an `answer` event): opened, its top at the chat's, unpinned, marked 2 s; the focus on its first option with a mouse only", async () => {
+    const mouse = fakeMedia(DESKTOP_QUERY, false);
+    questions.p6 = ASK;
+    setAppState(as('blocked'));
+    const el = await chat([line('earlier'), BLOCKED]);
+    let unpins = 0;
+    el.addEventListener('unpin', () => unpins++, true);
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    el.getBoundingClientRect = () => ({ top: 50 }) as DOMRect;
+    card(el)!.getBoundingClientRect = () => ({ top: 350 }) as DOMRect;
+    await fire(() => card(el)!.dispatchEvent(new Event('answer')));
+    assert.ok(card(el)!.querySelector('[data-card-head]'), 'open');
+    assert.deepEqual([unpins, el.scrollTop, card(el)!.dataset.highlight], [1, 300, '']);
+    assert.ok(!card(el)!.contains(document.activeElement), "no focus on a phone: its keyboard would come up");
+    await act(async () => { vi.advanceTimersByTime(HIGHLIGHT_MS - 1); });
+    assert.equal(card(el)!.dataset.highlight, '');
+    await act(async () => { vi.advanceTimersByTime(1); });
+    assert.equal(card(el)!.dataset.highlight, undefined, 'for 2 s');
+    // open already (scrolled away meanwhile), with a mouse: its top at the chat's again, the focus on its first option
+    await mouse(true);
+    el.scrollTop = 0;
+    await fire(() => card(el)!.dispatchEvent(new Event('answer')));
+    assert.deepEqual([unpins, el.scrollTop, card(el)!.dataset.highlight], [2, 300, '']);
+    assert.ok(document.activeElement === card(el)!.querySelector('.ask-opt'));
   });
 
   it("at the chat's end, the Desk's other blocked agents (no notice of theirs); a notice coming later leaves it there", async () => {

@@ -14,7 +14,7 @@
 import { ActionIcon, Badge, Button, CloseButton, Group, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
 import { shownStatus } from '../dashboard-group.ts';
-import { focusInHerdr, paneNamed, showAgent } from '../nav.ts';
+import { answerAgent, focusInHerdr, paneNamed, showAgent } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { undelivered } from '../pane-view.ts';
 import { closeThread, deskThreads, sentThread, store, subscribe, threadName } from '../store.ts';
@@ -107,6 +107,7 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
           {sent.map((e) => <Outgoing key={e.id} entry={e} today={today} act={undelivered(desk)} />)}
         </div>
       </ThreadsOf>
+      {running && pane.agent!.status === 'blocked' && <AnswerInChat paneId={pane.paneId} />}
       {running ? (
         <ThreadComposer key={open.key} desk={desk} label={orchestratorLabel(o)} name={name} paneId={pane.paneId} locked={!!o?.headless?.pending}
           quote={agentQuote({ name, purpose: purpose ?? null, paneId: pane.paneId, status: shownStatus(pane, store.seenDone) || 'unknown' })}
@@ -134,5 +135,17 @@ function ElsewhereRef({ item, today }: { item: TimelineItem; today: number }) {
       <Text fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.04em">{`↗ In the Desk chat${time ? ` · ${time}` : ''} · ${names.join(', ')}`}</Text>
       <Text fz={13} lh={1.4} lineClamp={2} className="wrap-anywhere">{excerpt}</Text>
     </UnstyledButton>
+  );
+}
+
+/** A blocked worker's thread, over its composer: what it waits on is answered in the Desk's chat, its card there (never a
+ *  second one here: what was given and who sends it would be two), so a line that takes the chat to it (nav.ts's answerAgent:
+ *  the card opened, at the chat's top and marked). */
+function AnswerInChat({ paneId }: { paneId: string }) {
+  return (
+    <div className="flex shrink-0 items-center gap-2 border-t border-(--color-border) bg-(--color-blocked)/8 px-4 py-2" data-thread-asks="">
+      <Text fz={13} fw={600} c="blocked" className="min-w-0 flex-1" truncate>Waiting on you</Text>
+      <Button size="compact-sm" color="blocked" className="shrink-0" data-action="thread-answer" onClick={() => answerAgent(paneId)}>Answer in the chat</Button>
+    </div>
   );
 }

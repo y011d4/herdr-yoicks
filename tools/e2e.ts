@@ -2015,7 +2015,8 @@ const cardOf = (paneId: string) => `document.querySelector('#chat-log [data-ques
 
 /** W3: on a PC (1280px), a blocked agent of a running Desk (wc-h1) with no notice of it in its chat and no question in a
  *  transcript, its screen a permission as Claude Code draws one: its card at the chat's end, read off its screen
- *  (ui/QuestionCard.tsx: its /question read, none, then its screen), always open: the prompt and every answer; a click on
+ *  (ui/QuestionCard.tsx: its /question read, none, then its screen), always open: the prompt and every answer; its row's
+ *  Answer… in the Desk's column brings the chat to it, marked, its first answer focused (nav.ts's answerAgent); a click on
  *  Yes sends one POST /api/panes/<it>/answer of its digit and the prompt's identity, which the bridge checks against the
  *  screen (200), and the card says what was answered; reported working, the card goes. */
 async function w3(c: Ctx) {
@@ -2036,6 +2037,17 @@ async function w3(c: Ctx) {
     const labels: string[] = shown.timeout ? [] : await pg.ev(`[...${CARD}.querySelectorAll('.ask-opt-label')].map((e) => e.textContent)`);
     const open = !shown.timeout && !(await pg.ev(`!!${CARD}.querySelector('[data-action=question-open]')`));
     const asked = pg.reqs.some((q) => q.t >= t0 && q.method === 'GET' && q.url.endsWith(`/api/panes/${enc(ask)}/question`));
+    // its row in the Desk's column, the chat scrolled away from the card: Answer… brings the chat to it (its top at the chat's,
+    // or the chat at its end if too short for that), marks it, and on a PC gives its first answer the focus
+    const ROW = `document.querySelector('#desk-panel [data-row-prompt=${js(ask)}] [data-action=answer]')`;
+    const entry = await pg.until(`!!${ROW}`, 15_000);
+    await pg.ev(`document.querySelector('#chat-log').scrollTop = 0`);
+    if (!entry.timeout) await click(ROW);
+    const lit = await pg.until(`!!${CARD}?.hasAttribute('data-highlight')`, 3000);
+    const placed: { off: number; end: number; focus: boolean } = await pg.ev(`(() => { const log = document.querySelector('#chat-log'), c = ${CARD};
+      return { off: Math.round(c.getBoundingClientRect().top - log.getBoundingClientRect().top), end: Math.round(log.scrollHeight - log.clientHeight - log.scrollTop),
+        focus: document.activeElement === c.querySelector('.ask-opt') }; })()`);
+    const reached = Math.abs(placed.off) <= 2 || (placed.end <= 1 && placed.off > 0);
     guard(c.rec, ask);
     const t1 = Date.now();
     if (!shown.timeout) await click(`${CARD}.querySelector('[data-answer="1"]')`);
@@ -2047,9 +2059,10 @@ async function w3(c: Ctx) {
     const status = res.timeout ? 0 : res.v!.status;
     mutate(c.rec, ask, ['pane', 'report-agent', '--source', 'e2e', '--agent', 'claude', '--state', 'working', ask]);
     const gone = await pg.until(`!${CARD}`, 5000);
-    result(c, !shown.timeout && js(labels) === js(['Yes', 'Yes, and always allow ls -l in this project', 'No']) && open && asked && !said.timeout && sent && status === 200 && !gone.timeout, 'W3',
-      `shown=${ms(shown)},answers=${labels.join('|')},open=${open},questionRead=${asked},said=${ms(said)},posts=${js(bodies.map((b) => b.press))},status=${status},gone=${ms(gone)}`,
-      `1280px: wc-ask (wc-h1's account) reported blocked on a permission, no transcript -> its card at the end of wc-h1's chat within 15s (its /question read first), open, answers Yes | Yes, and always allow… | No; a click on Yes -> exactly 1 POST /answer {press:'1', prompt: the prompt's identity}, 200, "✓ You answered Yes" within 5s; reported working -> the card gone within 5s`);
+    result(c, !shown.timeout && js(labels) === js(['Yes', 'Yes, and always allow ls -l in this project', 'No']) && open && asked && !entry.timeout && !lit.timeout && reached && placed.focus
+      && !said.timeout && sent && status === 200 && !gone.timeout, 'W3',
+      `shown=${ms(shown)},answers=${labels.join('|')},open=${open},questionRead=${asked},row=${ms(entry)},lit=${ms(lit)},placed=${js(placed)},said=${ms(said)},posts=${js(bodies.map((b) => b.press))},status=${status},gone=${ms(gone)}`,
+      `1280px: wc-ask (wc-h1's account) reported blocked on a permission, no transcript -> its card at the end of wc-h1's chat within 15s (its /question read first), open, answers Yes | Yes, and always allow… | No; its row's Answer… in the Desk's column (within 15s), the chat at its top -> the card marked within 3s, its top at the chat's (±2px; or the chat at its end, the card below its top), its first answer focused; a click on Yes -> exactly 1 POST /answer {press:'1', prompt: the prompt's identity}, 200, "✓ You answered Yes" within 5s; reported working -> the card gone within 5s`);
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again
@@ -2058,8 +2071,8 @@ async function w3(c: Ctx) {
 }
 
 /** W4: on a phone (390x844), the card of a blocked agent's questions (wc-h1's account; its /question answered here with three
- *  made-up questions, CDP's Fetch: a fake agent has no transcript of its own) at the end of wc-h1's chat: Answer… opens it with
- *  its head at the chat's top; Type something tapped right over the foot (stuck to the chat's bottom) opens its field under
+ *  made-up questions, CDP's Fetch: a fake agent has no transcript of its own) at the end of wc-h1's chat: its row's Answer… in
+ *  the drawer of Desks closes the drawer and opens the card with its head at the chat's top, marked; Type something tapped right over the foot (stuck to the chat's bottom) opens its field under
  *  the foot, which comes up between the two, focused, and stays there as it is typed in; a finger scrolling the card down past
  *  its top, the head stays at the chat's top and the foot in view (at the chat's bottom while the card runs past it). */
 async function w4(c: Ctx) {
@@ -2081,8 +2094,14 @@ async function w4(c: Ctx) {
   try {
     await loadApp(c, '#/desk/wc-h1');
     const shown = await pg.until(`!!${CARD}?.querySelector('[data-action=question-open]')`, 15_000);
-    if (!shown.timeout) await pg.tapEl(`${CARD}.querySelector('[data-action=question-open]')`);
+    // from its row in the drawer of Desks: Answer… closes the drawer, opens the card and marks it
+    const ROW = `document.querySelector('[data-desk-drawer] [data-row-prompt=${js(ask)}] [data-action=answer]')`;
+    if (!shown.timeout) await pg.tapEl(DESKS_BTN);
+    const entry = await pg.until(`!!${ROW}`, 5000);
+    if (!entry.timeout) { await sleep(300); await pg.tapEl(ROW); } // its slide-in: a tap lands where the row ends up
     const opened = await pg.until(`!!${CARD}?.querySelector('[data-card-head]')`, 3000);
+    const lit = !opened.timeout && await pg.ev(`!!${CARD}.hasAttribute('data-highlight')`);
+    const closed = await pg.until(`!document.querySelector('[data-desk-drawer]')`, 3000);
     await sleep(300);
     const first = opened.timeout ? null : await at(`${CARD}.querySelector('.ask-opt')`);
     // Type something right over the foot (stuck to the chat's bottom), tapped where it is: its field opens under the foot
@@ -2105,10 +2124,10 @@ async function w4(c: Ctx) {
       // the head at the chat's top, the foot in view under it (at the chat's bottom, or where it sits once the card's end is in view)
     const stuck = (g: any) => !!g && near(g.head[0], g.log[0]) && g.foot[0] >= g.head[1] && g.foot[1] <= g.log[1] + 1;
     const between = (g: any) => !!g && g.el[0] >= g.head[1] - 1 && g.el[1] <= g.foot[0] + 1;
-    result(c, !shown.timeout && !opened.timeout && !!first && near(first.head[0], first.log[0]) && !!down && down.el[0] < down.log[0] - 100 && stuck(down) && !!own && own.el[1] <= own.foot[0] && near(own.foot[1], own.log[1])
+    result(c, !shown.timeout && !entry.timeout && !opened.timeout && lit && !closed.timeout && !!first && near(first.head[0], first.log[0]) && !!down && down.el[0] < down.log[0] - 100 && stuck(down) && !!own && own.el[1] <= own.foot[0] && near(own.foot[1], own.log[1])
       && !focused.timeout && stuck(field) && between(field) && stuck(typed) && between(typed), 'W4',
-      `shown=${ms(shown)},opened=${ms(opened)},first=${js(first)},own=${js(own)},focused=${ms(focused)},field=${js(field)},typed=${js(typed)},down=${js(down)}`,
-      `390x844: wc-ask4's card (3 questions, faked) at the end of wc-h1's chat within 15s; Answer… -> open within 3s, its head's top at the chat's (±2px); Type something brought to just over the foot (at the chat's bottom) and tapped -> its field (under the foot) focused within 3s, between the head and the foot, the head at the chat's top, and so after typing; then a finger scrolls it down, its top >100px above the chat's: the head at the chat's top (±2px), the foot in view under it`);
+      `shown=${ms(shown)},row=${ms(entry)},opened=${ms(opened)},lit=${lit},drawerClosed=${ms(closed)},first=${js(first)},own=${js(own)},focused=${ms(focused)},field=${js(field)},typed=${js(typed)},down=${js(down)}`,
+      `390x844: wc-ask4's card (3 questions, faked) at the end of wc-h1's chat within 15s; its row's Answer… in the drawer of Desks (within 5s) -> the card open within 3s and marked, the drawer gone within 3s, the head's top at the chat's (±2px); Type something brought to just over the foot (at the chat's bottom) and tapped -> its field (under the foot) focused within 3s, between the head and the foot, the head at the chat's top, and so after typing; then a finger scrolls it down, its top >100px above the chat's: the head at the chat's top (±2px), the foot in view under it`);
   } finally {
     pg.fakes.delete(`/api/panes/${enc(ask)}/question`);
     await loadApp(c, BASE);

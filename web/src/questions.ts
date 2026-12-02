@@ -1,15 +1,18 @@
 /**
- * questions.ts — a blocked worker's question, for its card in the Desk's chat (ui/QuestionCard.tsx). The AskUserQuestion
- * its transcript has open (GET /api/panes/:id/question): read only for a blocked pane a card shows (`useQuestion`), as it
+ * questions.ts — a blocked worker's question, for its card in the Desk's chat (ui/QuestionCard.tsx) and its row
+ * (ui/Dashboard.tsx's AgentRow). The AskUserQuestion its transcript has open (GET /api/panes/:id/question): read only for a
+ * blocked pane a card or a row shows (`useQuestion`), as it
  * turns blocked and every READ_EVERY while it stays so and the page is in view. A first read that finds none is made again
  * READ_SOON on before it counts (herdr may call a pane blocked a moment before Claude Code writes the question's line);
  * none then (a permission, a Codex pane, no transcript on this host, an older bridge) is `{id: ''}`: the card reads the
- * screen instead (blocked-prompts.ts). And each card's own state (`useCard`: open, the question on show, what each was
+ * screen instead (blocked-prompts.ts). A read that lands while a finger is down is drawn once it lifts, as blocked-prompts.ts's
+ * (`drawn`). And each card's own state (`useCard`: open, the question on show, what each was
  * given, Chat about this, an answer on its way), by pane and question, and where its card was first drawn (`placeOf`), in
  * module Maps: a State push, a redraw or the chat drawn anew keeps them. A pane the State no longer has blocked loses them.
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { apiGet } from './api.ts';
+import { held } from './blocked-prompts.ts';
 import { findPane, subscribe } from './store.ts';
 import type { QuestionResponse } from './types.ts';
 import type { Draft } from './ui/QuestionParts.tsx';
@@ -21,7 +24,8 @@ const asked = new Map<string, QuestionResponse>(); // a pane's last read ({id: '
 const shown = new Map<string, number>(); // the cards showing each blocked pane
 const reading = new Set<string>();
 const fns = new Set<() => void>();
-const tell = (): void => fns.forEach((f) => f());
+let drawn = new Map(asked); // the reads the cards and rows draw: none while a finger is down (blocked-prompts.ts's held)
+const tell = (): void => { if (!held(tell)) drawn = new Map(asked); fns.forEach((f) => f()); };
 const listen = (f: () => void): (() => void) => { fns.add(f); return () => fns.delete(f); };
 const blocked = (id: string): boolean => findPane(id)?.pane?.agent?.status === 'blocked';
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -71,7 +75,7 @@ export function useQuestion(paneId: string, isBlocked: boolean): QuestionRespons
       if (!shown.size) { clearInterval(timer); timer = undefined; }
     };
   }, [paneId, isBlocked]);
-  const q = useSyncExternalStore(listen, () => asked.get(paneId) ?? null);
+  const q = useSyncExternalStore(listen, () => drawn.get(paneId) ?? null);
   return isBlocked ? q : null;
 }
 

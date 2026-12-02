@@ -506,7 +506,7 @@ All in `internal/bridge/` (one package):
   `ItemOf`: a name used again opens its own run's thread, and its dot is a ring once a later start took the name) opens the
   thread its item is in (`store.thread`: `{desk, key, at, seq}`), `#thread-pane`, `App.tsx`'s third column (`style.css`:
   the whole height at the right, `--thread-w` 320–440px), its items drawn with `ChatItem` (no `QuestionCard`: what a worker
-  waits on is answered in the central chat and on its row, never there; a post about several workers a line pointing at the
+  waits on is answered in the central chat, never there: a blocked worker's thread has instead a line over its composer, `AnswerInChat`'s Answer in the chat, nav.ts's `answerAgent`; a post about several workers a line pointing at the
   chat, `showInDeskChat`), its head the worker's status (ended: none runs under the name, or a later run took it), purpose,
   Screen and herdr ↗; ✕, Escape (`useSheetEscape`), the row's Thread again or another Desk close it. At its foot, while its
   worker runs, `Pane.tsx`'s `ThreadComposer` (PR 10): a message to the Desk (never the worker: the line over the field says
@@ -544,17 +544,20 @@ All in `internal/bridge/` (one package):
   Stop agent…, the row's only Stop, which turns the row into its confirm (`StopConfirm`: what stopping cuts off, a working or waiting one's turn
   said so; Keep or Escape sends nothing, the Escape its own: `data-own-escape`, which the drawers' Escape leaves alone, sheet.ts's
   `ownEscape`; Stop sends `DELETE /api/panes/:id`, herdr's `pane.close`, its line then a spinner until the State drops
-  the pane, a failure the row again and a toast; no modal: the drawer's ⋮ keeps `Modals.tsx`'s `stopAgentFlow`)). A blocked one answers
-  in place, its one resting button (`blocked-prompts.ts`: while a row shows it, its screen read as it turns blocked and every
-  `READ_EVERY`, 5 s, the page in view, never a pane not blocked, and parsed as pane-view's panel does, `rowPrompt`; one with a question
-  only; a pane the State no longer has blocked dropped, so its next wait starts afresh; a read drawn once the last finger lifts,
-  `drawn`, as the list holds still): in place of its dim line the question and its
-  first two answers (`rowOptions`: none that asks for typing, of a multi-select or past 9; one that allows for good, "don't ask
-  again"/"this session", only in its menu), a tap each (`answer`: `pressOption`, the answer panel's call too, `POST …/input {press,
-  expect_prompt}`; a 409 reads anew and toasts), stopping its click, then ⋯, its menu, the other answers and Type an answer… (its
-  drawer) first; once tapped, "You answered …" until the State moves it, a read shows another prompt, or one `READ_EVERY` on still
-  shows that one. Nothing parsed: the row as any other's (`PromptBox`; the answers not on it, `moreAnswers`). In the Desk's
-  chat a blocked worker has a card instead (`ui/QuestionCard.tsx`): under its last status notice where that says `→ blocked`,
+  the pane, a failure the row again and a toast; no modal: the drawer's ⋮ keeps `Modals.tsx`'s `stopAgentFlow`)). A blocked one is
+  the way to its question, answered in its card in the Desk's chat (below), never on the row: Answer… is its one resting button.
+  In place of its dim line what it waits on (`waitsOn`): its transcript's open AskUserQuestion (`questions.ts`'s `useQuestion`,
+  as the card reads it: how many questions, their headers, the first one), else its screen's prompt (`blocked-prompts.ts`'s
+  `usePrompt`, parsed as pane-view's panel does, `rowPrompt`, one with a question only; `isQuestion` tells a question's tab from
+  a permission, "Asks for permission", its dashed rules line breaks), both read only while a row or a card shows a blocked pane,
+  a pane the State no longer has blocked dropped, so its next wait starts afresh, a read drawn once the last finger lifts
+  (`drawn`, `held`) as the list holds still; nothing read: the row as any other's. Answer… is its own click (not the row's
+  menu, which has no answers): nav.ts's `answerAgent(paneId, close)` finds the pane's card in `#screen` (no overlay over it),
+  calls `close(false)` (DeskPanel's: a phone's drawer of Desks, the focus left where it is) and on the next frame sends the
+  card an `answer` event, which clicks its own Answer… (opened, its top at the chat's, unpinned, the first option focused with
+  a mouse) or, open already, does the same there, and marks it (`data-highlight`, `HIGHLIGHT_MS` 2 s: an outline pulsing twice,
+  style.css's `card-highlight`, unless motion is reduced); no card on show (an agent under Other, a stopped Desk's, nothing
+  read): its drawer (`showAgent`). In the Desk's chat a blocked worker has its card (`ui/QuestionCard.tsx`): under its last status notice where that says `→ blocked`,
   while the State has it blocked still (`transcript.ts`'s `lastBlocked`, `ChatLog.tsx`'s `WorkerAsks`: its pane by
   `agent.herdrName`, nav.ts's `paneNamed`), else, for a blocked agent of the Desk's account that no notice carries, after the
   chat's items (`EndAsks`, before the outbox and the typing bubble); where it was first drawn it stays until the wait is over
@@ -994,8 +997,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   the rows keyed by pane id (a recreated one snaps `scrollTop` to 0 and cancels an in-progress drag), and opt out of
   scroll anchoring (`[overflow-anchor:none]`: Chrome's scrolls it after a row a push moved). Like the terminal, it
   holds still while a finger is down and shows the latest State on the macrotask after touchend (`useHeldState`,
-  `setTimeout(0)`, so a still tap's click lands first). e2e's P18 checks it on the drawer's column. A blocked row's screen read
-  (`blocked-prompts.ts`, its question and answers) is held the same way: the rows draw it once the last finger lifts (`drawn`),
+  `setTimeout(0)`, so a still tap's click lands first). e2e's P18 checks it on the drawer's column. A blocked row's reads
+  (`questions.ts`'s and `blocked-prompts.ts`'s, what it waits on) are held the same way: the rows draw them once the last finger lifts (`drawn`, `held`),
   as a part of the row replaced under the finger would lose the touch's end and turn a tap into a long press.
 - **`pane-view.ts` / `terminal.ts`: one instance per opened pane.** Each opened pane gets its own
   `createPaneView` / `createTerminal`, and the shell destroys it on leaving (`ui/App.tsx`'s

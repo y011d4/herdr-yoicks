@@ -189,6 +189,10 @@ the end of the chat; a card stays where it first showed.
   gives. A permission's **No** opens a field: what you write there goes to the worker after the No.
 - If the screen changed before your answer was typed (you answered on the PC, another question came), the card says so
   and shows the question again, at the one it stopped at. **Screen** (on a PC also **herdr ↗**) answers anything else.
+- **From elsewhere:** the worker's row in the Desk's column (under **Waiting on you**) has its first question and
+  **Answer…** ([its row](./app#menu)), and its [thread](#threads) a line, **Waiting on you · Answer in the chat**, never
+  a second card. Either brings the chat to the card, opens it and outlines it for two seconds (on a phone the drawer of
+  Desks closes first).
 
 ## Waking the orchestrator {#wakes}
 
@@ -304,7 +308,7 @@ with a line on what a Desk is and **Start**.
   name under it), what waits on you there as a count on its corner and its status as a dot; a click opens the Desk,
   and **+** after the last adds one. At the rail's bottom are the connection's dot and **⚙**. Beside the rail, the
   Desk's column: its name, then what needs you there (its question; its blocked agents, each with its question and
-  answers on its row, see [Agents and panes](./app#menu); its to-do list), then its
+  **Answer…** on its row, see [Agents and panes](./app#menu); its to-do list), then its
   other agents (with their counts: working, done, idle), and last **Other**, the agents no Desk's account has, blocked
   first (a click on one opens its menu, **Open in herdr** first). A Desk's top bar is its own: its status, then, while
   it runs, **Collapse threads**, its usage and model, and **⋮**; its status bar keeps only its warnings. A worker's
