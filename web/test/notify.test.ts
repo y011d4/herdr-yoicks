@@ -152,9 +152,13 @@ describe('notify', () => {
     hidden = true;
   });
 
-  it("opening a pane closes its OS notifications", async () => {
+  it("opening a pane closes its OS notifications; a Desk's, its to-do reminders' too", async () => {
     dismissNotificationsForPane('p3');
     await settle();
     assert.deepEqual(closed, ['p3']);
+    closed = [];
+    dismissNotificationsForPane('hl:pilot');
+    await settle();
+    assert.deepEqual(closed, ['hl:pilot', '#/desk/pilot']);
   });
 });
