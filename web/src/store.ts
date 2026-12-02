@@ -2,15 +2,18 @@
  * store.ts — the app's shared state: the last State, the WebSocket link, what is on
  * screen (`view`) and the done panes seen on this phone. Plain module
  * state, mutated in place (`store.view` is never replaced); emit() tells subscribers
- * something changed. Also the lookups over it that more than one screen needs.
+ * something changed. Also the lookups over it that more than one screen needs. And the Desk chat on show as its workers'
+ * threads (deskThreads), the thread open beside it on a PC (ui/Thread.tsx) and whether that chat collapses them.
  */
 import { markSeen } from './dashboard-group.ts';
 import { pruneDrafts } from './drafts.ts';
 import type { SeenDone } from './dashboard-group.ts';
+import { threadItems, threadReplies, type Replies, type Threads, type TimelineItem } from './transcript.ts';
 import type { AgentStatus, AppState, PaneNode, WorkspaceNode } from './types.ts';
 
 const STORAGE_SEEN = 'herdr_seen_done'; // done panes already opened on this phone (SeenDone)
 export const STORAGE_DESK = 'herdr_home'; // the orchestrator whose Desk was opened last
+const STORAGE_COLLAPSED = 'herdr_threads_collapsed'; // '1': this device's Desk chats keep one line per worker event
 
 export interface View {
   /** what #screen shows */
@@ -29,13 +32,19 @@ export interface View {
   settingsOpen: boolean;
 }
 
-export const store: { appState: AppState | null; wsConnected: boolean; view: View; seenDone: SeenDone } = {
+/** A worker's thread open beside its Desk's chat (a PC's: ui/Thread.tsx): its key (transcript.ts's threadItems), the
+ *  item to bring into view and outline (its index in the thread; null: its end), and a count each open bumps. */
+export interface OpenThread { desk: string; key: string; at: number | null; seq: number }
+
+export const store: { appState: AppState | null; wsConnected: boolean; view: View; seenDone: SeenDone; thread: OpenThread | null; threadsCollapsed: boolean } = {
   appState: null,
   wsConnected: false,
   view: { screen: 'loading', activePaneId: null, deskMode: false, paneViewMode: 'terminal', paneBackRoute: '#/desk', paneOverBase: false, settingsOpen: false },
   seenDone: (() => {
     try { return JSON.parse(localStorage.getItem(STORAGE_SEEN) ?? '{}') ?? {}; } catch { return {}; }
   })(),
+  thread: null,
+  threadsCollapsed: (() => { try { return localStorage.getItem(STORAGE_COLLAPSED) === '1'; } catch { return false; } })(),
 };
 
 const listeners = new Set<() => void>();
@@ -89,6 +98,83 @@ export function findPane(paneId: string) {
     }
   }
   return null;
+}
+
+// ── The Desk chat on show, as its workers' threads ───────────────────────────
+
+// its items (conversationItems'), published by its chat log (ui/ChatLog.tsx's createChatLog with `threads`): one at a time
+type DeskChat = { owner: object; desk: string; items: TimelineItem[] };
+let deskChat = null as DeskChat | null;
+
+/** Desk `desk`'s chat (`owner`, its log) shows `items` now; null: it is gone (only its own goes). */
+export function setDeskChat(owner: object, chat: { desk: string; items: TimelineItem[] } | null): void {
+  if (!chat && deskChat?.owner !== owner) return;
+  deskChat = chat && { owner, ...chat };
+  emit();
+}
+
+/** A Desk chat's threads (threadItems over the State's herdr names), and what reads them by worker. */
+export interface DeskThreads extends Threads {
+  desk: string;
+  items: TimelineItem[];
+  /** the threads each item is in */
+  keysOf: Map<TimelineItem, string[]>;
+  /** each worker's latest thread, by its herdr name (a name used again: its newest worker's) */
+  latest: Map<string, string>;
+  /** what went to a thread alone after each of its lines in the chat (threadReplies) */
+  replies: Map<TimelineItem, Replies>;
+}
+
+/** The worker a thread's key is of: its herdr name. */
+export const threadName = (key: string): string => key.replace(/#\d+$/, '');
+
+let names: { state: AppState | null; v: string } = { state: null, v: '' };
+let made: { chat: DeskChat | null; names: string; v: DeskThreads | null } = { chat: null, names: '', v: null };
+/** The Desk chat on show as its threads (null: none on show), the same object while neither it nor the herdr names change. */
+export function deskThreads(): DeskThreads | null {
+  if (names.state !== store.appState) {
+    names = { state: store.appState, v: (store.appState?.workspaces ?? []).flatMap((w) => w.tabs.flatMap((t) => t.panes.flatMap((p) => p.agent?.herdrName ?? []))).join(' ') };
+  }
+  if (made.chat === deskChat && made.names === names.v) return made.v;
+  let v: DeskThreads | null = null;
+  if (deskChat) {
+    const split = threadItems(deskChat.items, names.v ? names.v.split(' ') : []);
+    const keysOf = new Map<TimelineItem, string[]>();
+    const latest = new Map<string, string>();
+    for (const [key, list] of split.threads) {
+      latest.set(threadName(key), key);
+      for (const it of list) keysOf.set(it, [...(keysOf.get(it) ?? []), key]);
+    }
+    v = { ...split, desk: deskChat.desk, items: deskChat.items, keysOf, latest, replies: threadReplies(split) };
+  }
+  made = { chat: deskChat, names: names.v, v };
+  return v;
+}
+
+/** Worker `name`'s thread in Desk `desk`'s chat on show: the one `item` is in, else its latest; null where it has none. */
+export function threadKey(desk: string, name: string, item?: TimelineItem | null): string | null {
+  const t = deskThreads();
+  if (t?.desk !== desk) return null;
+  return (item && t.keysOf.get(item)?.find((k) => threadName(k) === name)) || (t.latest.get(name) ?? null);
+}
+
+/** Opens thread `key` of Desk `desk` beside its chat, at its item `at` (null: its end). */
+export function openThread(desk: string, key: string, at: number | null = null): void {
+  store.thread = { desk, key, at, seq: (store.thread?.seq ?? 0) + 1 };
+  emit();
+}
+
+export function closeThread(): void {
+  if (!store.thread) return;
+  store.thread = null;
+  emit();
+}
+
+/** This device's Desk chats keep one line per worker event (`on`), else show everything. */
+export function setThreadsCollapsed(on: boolean): void {
+  store.threadsCollapsed = on;
+  try { localStorage.setItem(STORAGE_COLLAPSED, on ? '1' : '0'); } catch { /* memory-only */ }
+  emit();
 }
 
 /** Records a done pane as seen on this phone (see SeenDone). */

@@ -1,6 +1,7 @@
 /**
  * nav.ts — the moves more than one screen makes: opening an overlay and closing it. An agent (#/pane/<id>)
- * opens in a drawer (ui/AgentDrawer.tsx; a click on its name on a PC, a notice's or a chip's, opens it in herdr instead: openAgent;
+ * opens in a drawer (ui/AgentDrawer.tsx; a click on its name on a PC, a notice's or a chip's, opens it in herdr instead: openAgent,
+ * or where a Desk's chat has a thread of it, that thread beside the chat: openWorker;
  * an agent row opens its menu, Dashboard.tsx's AgentRow), Settings (#/settings; openSettings) in a sheet (ui/SettingsSheet.tsx), in
  * front of the screen they were opened from (store.view.paneBackRoute), one at a time. Going from one
  * overlay to another replaces the history entry, so the phone's Back still closes it; a close goes back
@@ -10,7 +11,7 @@
 import { apiPost } from './api.ts';
 import { showToast } from './notify.ts';
 import { isOverlay, paneRoute } from './routes.ts';
-import { store } from './store.ts';
+import { openThread, store, threadKey } from './store.ts';
 import { WIDE_QUERY } from './theme.ts';
 
 /** To `hash`: from an overlay to an overlay in place, else as a new history entry. */
@@ -73,6 +74,18 @@ export function openAgentNamed(name: string): void {
   if (pane) openAgent(pane.paneId);
   else if (agents.some((p) => p.agent!.herdrName === null)) showToast('Agent not found', `${name} isn't known yet, or is gone: try again in a moment.`);
   else showToast('Agent not found', `No running agent is named ${name}.`);
+}
+
+/** Whether Desk `desk`'s thread pane can show (ui/Thread.tsx): a PC, that Desk running on screen, nothing over it. */
+export const threadsShown = (desk: string): boolean =>
+  matchMedia(WIDE_QUERY).matches && store.view.deskMode && store.view.activePaneId === `hl:${desk}` && !isOverlay(location.hash);
+
+/** Opens worker `name` as a click on its name does where Desk `desk` names it (its chat, a to-do item): on a PC its
+ *  thread there (`key`: the one the name was in, else its latest), else openAgentNamed. */
+export function openWorker(name: string, desk: string | null, key: string | null = null): void {
+  const k = desk && (key ?? threadKey(desk, name));
+  if (k && threadsShown(desk)) openThread(desk, k);
+  else openAgentNamed(name);
 }
 
 // The URL a close is under way from: a second close before the history moves (a tap on ✕ as an

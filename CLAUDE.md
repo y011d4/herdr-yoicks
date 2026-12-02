@@ -273,7 +273,9 @@ All in `internal/bridge/` (one package):
   `#/settings` likewise opens Settings in `ui/SettingsSheet.tsx`, Mantine's Modal, centered at 1024px and
   up, the whole screen on a phone, a Desk under it running on; one overlay at a time, `isOverlay`),
   `nav.ts` (`openAgent`: a click on an agent's name (a notice's, a chip), its drawer on a phone, on a PC `focusInHerdr`, herdr's
-  `pane.focus` (the PC's herdr switches to it); `showAgent`, a row menu's Show here (a phone's Open), is the drawer; `go`: overlay → overlay replaces the history entry, so Settings from a drawer
+  `pane.focus` (the PC's herdr switches to it); `openWorker`, a worker's name in a Desk's chat or on a to-do item: on a PC
+  (`threadsShown`: that Desk running on screen, nothing over it) its thread beside the chat, `ui/Thread.tsx`, else
+  `openAgentNamed`; `showAgent`, a row menu's Show here (a phone's Open), is the drawer; `go`: overlay → overlay replaces the history entry, so Settings from a drawer
   takes its place; `closeOverlay` (`closeAgent`): back to the entry under it when it was opened on it,
   `view.paneOverBase`, else a replace (opened afresh, a notification's with the app closed or a reload, it has no screen
   under it: `showBase` draws an empty one, never a Desk, whose view would run beside the drawer's, and it closes to `#/desk`,
@@ -473,10 +475,24 @@ All in `internal/bridge/` (one package):
   transcript.test checks rules.md's examples read), names the workers it is about: never shown, its summary or its
   several workers on top of its bubble, `ChatLog.tsx`'s `ThreadHead`, each name with its status now and opening it (one
   whose names don't read names nobody, its words the summary: a tag alone never vanishes; a summary that is all its post
-  says wraps, never cut); `threadItems`, pure and not
-  drawn yet, parts the chat into what stays central and each worker's thread, a name used again by a later start a
-  thread of its own, failing open: untagged, a name no worker has, the user's own words central, a worker's last
-  `→ blocked` notice central too), while its State says `working` a typing
+  says wraps, never cut); `threadItems`, pure,
+  parts the chat into what stays central and each worker's thread, a name used again by a later start a
+  thread of its own (`<name>#2`), failing open: untagged, a name no worker has, the user's own words central, a worker's start and its last
+  `→ blocked` notice central too; on a PC, **threads** (`ui/Thread.tsx`, PR 9 of `.omc/plans/desk-layout`): the Desk's
+  chat log (`createChatLog`'s `threads`, its Desk's name) publishes its items (`store.ts`'s `setDeskChat`, one at a time,
+  emit), `deskThreads` makes them its threads once per items and herdr names (`keysOf`: an item's threads, `latest`: a
+  name's newest, `replies`: `threadReplies`, what a thread has alone after each of its central lines up to the next), so the
+  chat and the pane share one split; a worker's name in the chat (`ChatLog.tsx`'s `useWorker`, by the item it is in,
+  `ItemOf`: a name used again opens its own run's thread, and its dot is a ring once a later start took the name) opens the
+  thread its item is in (`store.thread`: `{desk, key, at, seq}`), `#thread-pane`, `App.tsx`'s third column (`style.css`:
+  the whole height at the right, `--thread-w` 320–440px), its items drawn with `ChatItem` (no `WorkerAsks`: what a worker
+  waits on is answered in the central chat and on its row, never there; a post about several workers a line pointing at the
+  chat, `showInDeskChat`), its head the worker's status (ended: none runs under the name, or a later run took it), purpose,
+  Screen and herdr ↗; ✕, Escape (`useSheetEscape`), the row's Thread again or another Desk close it. The PC topbar's
+  Collapse threads / Show all (`ThreadsToggle`, `store.threadsCollapsed`, localStorage per device, default show all; a
+  phone always shows all) draws `central` only, a worker's start and each single-worker post with a summary as
+  `EventRow` (name, words, time, `RepliesLine`: "N replies" opening the thread at that item, outlined, `data-at`), its
+  blocked notice with its card and `RepliesLine` under it), while its State says `working` a typing
   bubble at the chat's end, after the outbox (`ChatLog.tsx`'s `Typing`, from pane-view's `showTyping`: three dots,
   `motion-safe`, what it does, `compacting…`, else `latestActivity`, its latest tool by its own name, else `thinking…`, and
   at its end ■, `#btn-desk-interrupt`, the turn's only stop (the bubble 18rem wide whatever it says, the label cut short, so ■ never moves sideways: e2e's H4.place), through `createChatLog`'s `interrupt`: on what it stops, away
@@ -957,7 +973,10 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   width, for an overlay that should leave it usable (an agent's drawer, from Show here or a notification: the dimmed part
   starts at `--sidebar-w`, so the sidebar stays usable under it). It holds still while a finger is down
   (`useHeldState`). A click on an agent's name at this width (a blocked chip, a worker's name) opens
-  it in herdr (`openAgent` → `focusInHerdr`); a click on a row opens its menu, Open in herdr first, then Show here, the drawer, and Stop agent… (a Desk's rows: Ask the orchestrator too).
+  it in herdr (`openAgent` → `focusInHerdr`), or a worker's in a running Desk's chat or on its to-do item its thread
+  (`openWorker`, `ui/Thread.tsx`: a third column, `#app:has(> #thread-pane)`); a click on a row opens its menu, Thread
+  first (a running Desk's rows of a herdr-named agent beside its chat: `AgentRow`'s `thread`, also its first hover icon;
+  the column's Ended today names the ended workers' threads), Open in herdr, then Show here, the drawer, and Stop agent… (a Desk's rows: Ask the orchestrator too).
 
 ## Security invariants
 

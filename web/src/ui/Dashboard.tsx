@@ -6,14 +6,14 @@
  * topbar's ⚙ and icon button. (The agents list it was named for is gone: each Desk lists its own.)
  */
 import { ActionIcon, Badge, Button, Loader, Menu, NavLink, Text, UnstyledButton } from '@mantine/core';
-import { Fragment, useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type TouchEvent } from 'react';
+import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type TouchEvent } from 'react';
 import { apiDelete } from '../api.ts';
 import { answer, rowOptions, usePrompt, type RowPrompt } from '../blocked-prompts.ts';
 import { dashboardCards, modelLabel, shownStatus, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
 import { focusInHerdr, openSettings, showAgent } from '../nav.ts';
 import { showToast } from '../notify.ts';
-import { store, subscribe } from '../store.ts';
+import { closeThread, openThread, store, subscribe, threadKey } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { agentQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView } from '../types.ts';
@@ -122,8 +122,11 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
  *  Blocked, it shows what it waits on in place of the dim line, always, as its screen has it (blocked-prompts.ts: a menu
  *  with its question, else the row as it is): the question and its first two answers, a tap each (its digit, pressed into
  *  that prompt alone), and ⋯, its menu, which has the other answers and Type an answer… (its drawer) first; once one is
- *  tapped, "You answered …" until the State moves it. */
-export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; ask?: (card: DashboardCard) => void; askOff?: boolean }) {
+ *  tapped, "You answered …" until the State moves it.
+ *  On a PC, a row of the Desk on show while its chat runs beside it (`thread`: that Desk) has the agent's thread (ui/Thread.tsx,
+ *  its latest: store.ts's threadKey) first in its actions and its menu, Thread, Close thread while it is open (the row
+ *  marked meanwhile). */
+export function AgentRow({ card, ask, askOff = false, thread }: { card: DashboardCard; ask?: (card: DashboardCard) => void; askOff?: boolean; thread?: string }) {
   const { pane, purpose } = card;
   const { paneId } = pane;
   const rel = relativeTime(pane.agent!.sinceUnixMs);
@@ -136,6 +139,10 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
   const [stopping, setStopping] = useState<'ask' | 'sent'>(); // its confirm on show, then its request on its way
   const status = shownStatus(pane, store.seenDone) || 'unknown';
   const asks = usePrompt(paneId, status === 'blocked');
+  const named = pane.agent?.herdrName;
+  const tkey = useSyncExternalStore(subscribe, () => (thread && named ? threadKey(thread, named) ?? named : null));
+  const threadOpen = useSyncExternalStore(subscribe, () => !!tkey && store.thread?.key === tkey && store.thread.desk === thread);
+  const toggleThread = tkey ? (): void => (threadOpen ? closeThread() : openThread(thread!, tkey)) : undefined;
   // the focus, gone with what was picked (Stop agent…, Keep), onto the confirm's Keep and from there back onto the row
   const was = useRef(stopping);
   const keep = useRef<HTMLButtonElement>(null);
@@ -149,6 +156,7 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
   }
   // its menu's actions, which its sheet has too: first the answers not on the row, then Stop, apart
   const groups: RowAction[][] = [...(asks && !asks.answered ? [moreAnswers(paneId, asks)] : []), [
+    ...(toggleThread ? [{ action: 'thread', label: threadOpen ? 'Close thread' : 'Thread', run: toggleThread }] : []),
     ...(wide ? [{ action: 'herdr', label: 'Open in herdr', run: () => focusInHerdr(paneId) }] : []),
     { action: 'show', label: wide ? 'Show here' : 'Open', run: () => showAgent(paneId) },
     ...(review ? [{ action: 'review-open', label: 'Open review', run: () => { void openReview({ paneId }); } },
@@ -170,13 +178,15 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
         </div>
         <Menu.Target>
           <NavLink component="div" {...ROW_TARGET} ref={row}
-            className={`agent-row rounded-lg touch:[-webkit-touch-callout:none] group-data-[swipe]/sw:bg-(--color-surface) ${ROW_CLASS}`} data-pane-id={paneId} data-agent-menu={paneId} noWrap
+            className={`agent-row rounded-lg touch:[-webkit-touch-callout:none] group-data-[swipe]/sw:bg-(--color-surface) ${threadOpen ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''} ${ROW_CLASS}`}
+            data-pane-id={paneId} data-agent-menu={paneId} data-thread-open={threadOpen || undefined} noWrap
             // its actions stand a little past the body's right end, where a to-do item's do: not clipped there
             classNames={{ body: 'min-w-0 overflow-visible' }}
             label={<span className="flex items-center gap-2"><span className="min-w-0 truncate">{cardTitle(card)}</span><span className="ml-auto" />
               <RowActions>
                 <span className="flex items-center gap-2">{rel ? <span className="text-[12px] text-(--color-text-dim)">{rel}</span> : null}<StatusBadge status={status} small /></span>
                 <>
+                  {toggleThread && <RowIcon data-action="agent-thread" label={threadOpen ? 'Close its thread' : 'Its thread'} onClick={own(toggleThread)}>{icon(PANEL, 14)}</RowIcon>}
                   {ask && <RowIcon data-action="agent-ask" label="Ask the orchestrator" title={askOff ? 'Ask the orchestrator: answer its question first' : undefined}
                     disabled={askOff} onClick={own(() => ask(card))}>{icon(BUBBLE, 14)}</RowIcon>}
                   {wide && <RowIcon data-action="agent-herdr" label="Open in herdr" onClick={own(() => focusInHerdr(paneId))}>{icon(OUT, 14)}</RowIcon>}
@@ -282,6 +292,8 @@ export const icon = (paths: ReactNode, size = 16): ReactNode => (
 export const BUBBLE = <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />;
 // Open in herdr: out, up and to the right
 const OUT = <path d="M7 17 17 7M8 7h9v9" />;
+// its thread: a pane at the right
+const PANEL = <><rect width="18" height="18" x="3" y="3" rx="2" /><path d="M15 3v18" /></>;
 /** Mark done: a check. */
 export const CHECK = <path d="M20 6 9 17l-5-5" />;
 /** More: three dots. */
