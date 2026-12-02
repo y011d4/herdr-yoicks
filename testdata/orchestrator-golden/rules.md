@@ -128,8 +128,9 @@ without asking.
   - A post about several workers names each, separated by `, `. One about no worker (your own
     question, an overview, a plan) has no such line.
   - The line is the post's first, alone on it, the post's words under it as usual, whole
-    without the summary: each post after a `---` line has its own. Your answer to a message about a worker (`> Agent: <name> …`,
-    a to-do item with its worker) is about that worker. The suggest block still comes last.
+    without the summary: each post after a `---` line has its own. Your answer to a message
+    about a worker (`> Agent: <name> …`, a to-do item with its worker) is about that worker.
+    The suggest block still comes last.
 - When your reply leaves the user an obvious next message (a go-ahead such as "go ahead" /
   `お願い`, `マージした` once a PR waits for its merge, a pick between options you just named), end
   the reply with one to three of them, each a few words in the user's language, in a hidden block
