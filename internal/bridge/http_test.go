@@ -18,6 +18,7 @@ import (
 	"strconv"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"time"
@@ -175,6 +176,33 @@ func (b *testBridge) dial(t *testing.T, opts *websocket.DialOptions) (*websocket
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.http.URL, "http")+"/ws?token="+b.token, opts)
+}
+
+// server.bg: a test's Wait may overlap a Go from none in flight, as a Desk's status change, which
+// shows a PC notification, comes whenever its turn ends (a sync.WaitGroup has the race detector
+// refuse that); and Wait still waits for what is in flight.
+func TestBgWaitDuringGo(t *testing.T) {
+	var g bgGroup
+	var ran atomic.Bool
+	release := make(chan struct{})
+	g.Go(func() { <-release; ran.Store(true) })
+	go close(release)
+	g.Wait()
+	if !ran.Load() {
+		t.Error("Wait returned while one was in flight")
+	}
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for range 10_000 {
+			g.Go(func() {})
+		}
+	}()
+	for range 1000 {
+		g.Wait()
+	}
+	<-done
+	g.Wait()
 }
 
 var apiRoutes = []struct{ method, path string }{

@@ -108,7 +108,7 @@ type server struct {
 	restart     func()
 	stop        chan struct{}
 	stopOnce    sync.Once
-	bg          sync.WaitGroup // the PC notifications (notification.show) in flight; tests wait for them
+	bg          bgGroup // what it has going on its own (a PC notification, a due to-do's check…); tests wait for it
 	// the time a WS client's pane and transcript watches poll on (tests: a fakeherdr.FakeClock)
 	clock clock
 
@@ -120,6 +120,43 @@ type server struct {
 	agentPanes map[string]bool
 	closeMu    sync.Mutex // closing finished workers' panes
 	leftOpen   sync.Map   // pane id → true: not closed as a finished worker's (agent_start's first task)
+}
+
+// bgGroup is the goroutines a server has going on its own (server.bg). Unlike a sync.WaitGroup's,
+// its Wait may overlap a Go from none in flight: a Desk's status change or the minute's tick starts
+// one whenever it comes, a test's Wait included.
+type bgGroup struct {
+	mu   sync.Mutex
+	n    int
+	idle chan struct{} // closed once n is back to 0
+}
+
+func (g *bgGroup) Go(f func()) {
+	g.mu.Lock()
+	if g.n++; g.n == 1 {
+		g.idle = make(chan struct{})
+	}
+	g.mu.Unlock()
+	go func() {
+		defer func() {
+			g.mu.Lock()
+			if g.n--; g.n == 0 {
+				close(g.idle)
+			}
+			g.mu.Unlock()
+		}()
+		f()
+	}()
+}
+
+// Wait returns once none is in flight.
+func (g *bgGroup) Wait() {
+	g.mu.Lock()
+	idle := g.idle
+	g.mu.Unlock()
+	if idle != nil {
+		<-idle
+	}
 }
 
 func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server {

@@ -1010,7 +1010,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   `Advance`) where real time would pass, and never sleeps for a timer; fakeclaude's `hang` and
   `hold` go on at a SIGUSR1 (`release`). The WS watches' polls (`server.clock`) and the herdr
   client's reconnects, debounces and agent.list retry (`HerdrClient.clock`) take one the same way, and a test waits
-  for the PC notifications in flight with `server.bg`; `startBridge`'s cleanup waits for it too, before the temp dirs
+  for the PC notifications in flight with `server.bg` (a `bgGroup`, not a sync.WaitGroup: a Desk's status change
+  starts one whenever its turn ends, which may overlap that wait); `startBridge`'s cleanup waits for it too, before the temp dirs
   go (a save's look at the schedules writes their records there). Only real-process deadlines (`stopChild`'s
   signals, write deadlines) and herdr's socket deadline (`TestHerdrWaitHasNoDeadline`) stay on
   the real clock, and so does `record-wire`'s bridge, a process of its own: comparing, it waits
