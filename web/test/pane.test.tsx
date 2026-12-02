@@ -210,14 +210,14 @@ describe('composer', () => {
   });
 
   it("drops the drafts (and their quotes) of panes and orchestrators the State no longer has, but not while herdr is out of reach", async () => {
-    for (const k of [draftKey('p2'), draftKey('p99'), draftKey('p4', 'personal'), draftKey('', 'gone'), threadDraftKey('personal', 'w-a'), threadDraftKey('gone', 'w-a')]) setDraft(k, k);
+    for (const k of [draftKey('p2'), draftKey('p99'), draftKey('p4', 'personal'), draftKey('', 'gone'), threadDraftKey('personal', 'p2'), threadDraftKey('personal', 'p99'), threadDraftKey('gone', 'p2')]) setDraft(k, k);
     for (const k of [draftKey('p4', 'personal'), draftKey('', 'gone')]) setQuote(k, k);
     setAppState({ ...fresh(), connected: false, workspaces: [], orchestrators: [] });
-    assert.deepEqual(Object.keys(JSON.parse(localStorage.getItem('herdr_drafts')!)), ['pane:p2', 'pane:p99', 'home:personal', 'home:gone', 'thread:personal:w-a', 'thread:gone:w-a']);
+    assert.deepEqual(Object.keys(JSON.parse(localStorage.getItem('herdr_drafts')!)), ['pane:p2', 'pane:p99', 'home:personal', 'home:gone', 'thread:personal:p2', 'thread:personal:p99', 'thread:gone:p2']);
     assert.deepEqual(Object.keys(JSON.parse(localStorage.getItem('herdr_draft_quotes')!)), ['home:personal', 'home:gone']);
     setAppState(fresh());
-    // a thread's: while its Desk is, whatever its worker (the State may not name it yet)
-    assert.deepEqual(JSON.parse(localStorage.getItem('herdr_drafts')!), { 'pane:p2': 'pane:p2', 'home:personal': 'home:personal', 'thread:personal:w-a': 'thread:personal:w-a' });
+    // a thread's: while its Desk and its worker's pane are
+    assert.deepEqual(JSON.parse(localStorage.getItem('herdr_drafts')!), { 'pane:p2': 'pane:p2', 'home:personal': 'home:personal', 'thread:personal:p2': 'thread:personal:p2' });
     assert.deepEqual(JSON.parse(localStorage.getItem('herdr_draft_quotes')!), { 'home:personal': 'home:personal' });
     await show('p2');
     await key({});
@@ -225,7 +225,7 @@ describe('composer', () => {
     for (const ws of gone.workspaces) for (const t of ws.tabs) t.panes = t.panes.filter((p) => p.paneId !== 'p2');
     setAppState(gone);
     await answer('POST /api/panes/p2/input', { error: { code: 'x', message: 'boom' } }, 500);
-    assert.deepEqual(JSON.parse(localStorage.getItem('herdr_drafts')!), { 'home:personal': 'home:personal', 'thread:personal:w-a': 'thread:personal:w-a' }, 'its failure stores nothing for a reused id');
+    assert.deepEqual(JSON.parse(localStorage.getItem('herdr_drafts')!), { 'home:personal': 'home:personal' }, 'its failure stores nothing for a reused id');
   });
 
   it('keeps the same textarea and what is typed in it across state pushes', async () => {

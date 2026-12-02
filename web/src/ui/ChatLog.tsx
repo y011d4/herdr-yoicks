@@ -161,10 +161,10 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
     return `${at.get(whole)}.${pieces.get(whole)}`;
   };
   // collapsed, a message sent to a thread (a reply in it: ui/Thread.tsx) waits there alone, unless the chat shows it too,
-  // and counts under its thread's last line here as its transcript item will
+  // and counts under its thread's last line here as its transcript item will; one not sent stays in sight, with its Resend
   const owed = new Map<TimelineItem, Replies>();
   const shown = !split ? sent : sent.filter((o) => {
-    const to = sentThread(threads!, o.text);
+    const to = o.state === 'undelivered' ? null : sentThread(threads!, o.text);
     if (!to) return true;
     const line = (split.threads.get(to.key) ?? []).reduce<TimelineItem | null>((l, it) => (split.replies.has(it) ? it : l), null);
     const was = line && (owed.get(line) ?? split.replies.get(line)!);

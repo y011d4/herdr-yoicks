@@ -188,7 +188,7 @@ describe('replying in a thread', () => {
     assert.equal($(pane, '[data-thread-quote]')!.textContent, `Sent to the Desk, not to w-review, as ${QUOTE}`);
     assert.equal(field().placeholder, 'Message Personal about w-review…'); // its label
     await type('Rebase it on main.');
-    assert.equal(getDraft(threadDraftKey('personal', 'w-review')), 'Rebase it on main.');
+    assert.equal(getDraft(threadDraftKey('personal', 'p3')), 'Rebase it on main.');
     assert.equal(getDraft(draftKey('', 'personal')), '', 'the Desk\'s own composer\'s is apart');
     // closed and opened again: its draft
     await fire(closeThread);
@@ -197,7 +197,7 @@ describe('replying in a thread', () => {
     await send();
     assert.deepEqual(posts, [{ url: '/api/orchestrators/personal/send', body: { text: `${QUOTE}\n\nRebase it on main.` } }]);
     assert.equal(field().value, '');
-    assert.equal(getDraft(threadDraftKey('personal', 'w-review')), '');
+    assert.equal(getDraft(threadDraftKey('personal', 'p3')), '');
     // the Desk's chat too: its line after the quote, and the box off again
     await type('Merge it once green.');
     await fire(() => ($(pane, 'input[data-field="thread-also"]') as HTMLInputElement).click());
@@ -220,6 +220,17 @@ describe('replying in a thread', () => {
     await act(async () => log!.append([{ ...u(mine.text, 11), id: mine.id }, { ...u(also.text, 12), id: also.id }]));
     assert.deepEqual(texts(pane, '[data-outbox]'), []);
     assert.deepEqual(texts(chat, '.chat-event .chat-replies'), ['Open thread', '3 replieslast 09:12']);
+  });
+
+  it('keeps a reply in sight in a chat collapsing its threads once it was not sent, with its Resend, uncounted', async () => {
+    const lost = { ...entry(`${QUOTE}\n\nRebase it.`), state: 'undelivered' as const };
+    await desk(CHAT, withOutbox([lost]));
+    await act(async () => { log!.outbox([lost]); setThreadsCollapsed(true); });
+    assert.deepEqual(texts(chat, '[data-outbox="undelivered"] .chat-md'), ['Rebase it.']);
+    assert.equal($(chat, '[data-outbox="undelivered"] [data-note]')!.textContent, 'Not sent'); // its Resend beside it: pane-view's
+    assert.deepEqual(texts(chat, '.chat-event .chat-replies'), ['Open thread', '1 replylast 09:04']);
+    await fire(() => openThread('personal', 'w-review'));
+    assert.ok($(pane, '[data-outbox="undelivered"] [data-action="resend"]'), 'in its thread too');
   });
 
   it('is locked while the Desk\'s question is open; a thread whose worker ended has none', async () => {

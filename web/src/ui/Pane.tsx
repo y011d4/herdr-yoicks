@@ -173,7 +173,7 @@ function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): vo
   const draft = live ? live.value : getDraft(key);
   const q = (held ? held.quote() : getQuote(key)) ? null : parseQuote(m.text); // on show, the one shown: storage may have kept none
   if (q) setQuote(key, q.line);
-  const words = q ? q.body : m.text;
+  const words = q ? (q.also ? `${alsoLine}\n\n${q.body}` : q.body) : m.text; // a thread's reply shown in the chat too: still so
   const r = (held ? held.repo() : getRepo(key)) ? null : parseRepo(words);
   if (r) setRepo(key, r.path);
   addToDraft(key, r ? r.body : words);
@@ -270,14 +270,14 @@ const FIELD = { input: { fontSize: 14, lineHeight: 1.4, maxHeight: 120, backgrou
  * itself (the thread head's Screen is for that): sent as the Desk's composer sends (sendDraft), after the worker's quote
  * (`quote`: transcript.ts's agentQuote, as its row's Ask gives it), which tells the orchestrator what it is about and files
  * it in that thread (threadItems); a line over the field says so, the quote in it as sent. Its draft is its own
- * (drafts.ts's threadDraftKey). With Also show in the Desk chat (off again after each send), alsoLine after the quote: the
+ * (drafts.ts's threadDraftKey, by the worker's pane, `paneId`). With Also show in the Desk chat (off again after each send), alsoLine after the quote: the
  * Desk's chat shows it too. Mid-turn, it waits as any message does (the outbox: the thread shows it waiting). Locked while
  * the Desk's question is open, as the Desk's own; Enter as there. `sent`: once a message went.
  */
-export function ThreadComposer({ desk, label, name, quote, locked, sent }:
-  { desk: string; label: string; name: string; quote: string; locked: boolean; sent: () => void }) {
+export function ThreadComposer({ desk, label, name, paneId, quote, locked, sent }:
+  { desk: string; label: string; name: string; paneId: string; quote: string; locked: boolean; sent: () => void }) {
   const input = useRef<HTMLTextAreaElement>(null);
-  const key = threadDraftKey(desk, name);
+  const key = threadDraftKey(desk, paneId);
   useDraftField(key, input);
   const [also, setAlso] = useState(false);
   const send = async (): Promise<void> => {

@@ -108,9 +108,9 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
         </div>
       </ThreadsOf>
       {running ? (
-        <ThreadComposer key={open.key} desk={desk} label={orchestratorLabel(o)} name={name} locked={!!o?.headless?.pending}
+        <ThreadComposer key={open.key} desk={desk} label={orchestratorLabel(o)} name={name} paneId={pane.paneId} locked={!!o?.headless?.pending}
           quote={agentQuote({ name, purpose: purpose ?? null, paneId: pane.paneId, status: shownStatus(pane, store.seenDone) || 'unknown' })}
-          sent={() => { end.current = true; }} />
+          sent={() => { end.current = true; if (body.current) body.current.scrollTop = body.current.scrollHeight; }} />
       ) : <Text className="shrink-0 border-t border-(--color-border) px-4 py-2.5" fz={12} c="dimmed" data-thread-note="">
         Its worker has ended: write about it in the Desk&apos;s chat.</Text>}
     </aside>

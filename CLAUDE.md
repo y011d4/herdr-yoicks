@@ -286,8 +286,8 @@ All in `internal/bridge/` (one package):
   WS, first `/api/state`, a 401 → the token screen). Under it: `api.ts` (token, REST; a 401 →
   callback), `store.ts` (State, WS link, `view`, seen done, kept tasks; subscribe/emit), `drafts.ts` (the
   composer's unsent text per Desk name or pane id, in localStorage until sent, a Desk's under `home:<name>` as phones
-  have them saved, as the last Desk opened is `herdr_home`, a thread's under `thread:<desk>:<worker>`; a connected State
-  drops those of panes and orchestrators it no longer has, a thread's with its Desk alone), `ws.ts`
+  have them saved, as the last Desk opened is `herdr_home`, a thread's under `thread:<desk>:<the worker's pane>`; a connected State
+  drops those of panes and orchestrators it no longer has), `ws.ts`
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
   toasts). The screens are in `web/src/ui/`: Settings, in two parts (Desks and General: `ui/Settings.tsx`; ⚙ opens it on
@@ -494,9 +494,9 @@ All in `internal/bridge/` (one package):
   `enterToSend`), after the worker's `agentQuote` (as its row's Ask), which files it in the thread (`threadItems` by
   `quotedWorker`), and with Also show in the Desk chat `transcript.ts`'s `alsoLine` after the quote (`parseQuote`'s
   `also`: central too, never drawn; `threadReplies` counts such a message of the user's as a reply, never a line); its draft
-  `drafts.ts`'s `threadDraftKey`; locked while the Desk's question is open; none for an ended thread. A message not in the
+  `drafts.ts`'s `threadDraftKey` (by the worker's pane); locked while the Desk's question is open; none for an ended thread. A message not in the
   transcript yet (the outbox) goes where `store.ts`'s `sentThread` says its item will: the pane draws it (`Outgoing`); a
-  chat collapsing its threads draws it only where it shows in the chat too, counts it in its thread's last line's "N
+  chat collapsing its threads draws it only where it shows in the chat too (or wasn't sent: its Resend), counts it in its thread's last line's "N
   replies", and pane-view doesn't scroll to its end for it. The PC topbar's
   Collapse threads / Show all (`ThreadsToggle`, `store.threadsCollapsed`, localStorage per device, default show all; a
   phone always shows all) draws `central` only, a worker's start and each single-worker post with a summary as

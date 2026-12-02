@@ -258,7 +258,7 @@ const shots: Shot[] = [
     draw: () => thread((list) => list.findIndex((it) => it.kind === 'assistant' && !!splitThread(it.text).summary)), act: () => shown('#thread-pane [data-at]') },
   // replying in it, at its end: a reply sent mid-turn waiting there, another typed, Also show in the Desk chat ticked
   { name: 'thread-reply', sizes: ['pc'], pc: 440, height: 720, state: replying,
-    before: () => setDraft(threadDraftKey('work', 'flaky-test'), 'And tell me which test file it touched.'),
+    before: () => setDraft(threadDraftKey('work', 'p2'), 'And tell me which test file it touched.'),
     draw: () => thread(() => null), act: () => tap('input[data-field="thread-also"]', 'input[data-field="thread-also"]:checked') },
   // a message ■ cut short ("interrupted" after its time), what it had said in reply by then ("cut off")
   { name: 'chat-interrupt', draw: () => deskChat('hl:personal', (items) => { const i = items.findIndex(isInterrupt); return items.slice(i - 2, i + 1); }) },
