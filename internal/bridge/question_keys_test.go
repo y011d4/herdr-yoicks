@@ -138,6 +138,9 @@ func TestParseAsk(t *testing.T) {
 	if s := parseAsk(dialog(t, "permission.txt")); s != nil {
 		t.Errorf("a permission prompt read as a question: %+v", s)
 	}
+	if review := dialog(t, "review.txt"); askRegion(review+"\n\n  a line drawn under it") != askRegion(review) {
+		t.Error("the review's part of the screen runs past its last row")
+	}
 	if parseAsk("") != nil || askRegion(dialog(t, "permission.txt")) != "" {
 		t.Error("a screen without the dialog has one")
 	}
@@ -194,6 +197,7 @@ func TestAskNext(t *testing.T) {
 		{"chat: from the review", "review.txt", threeQs, nil, 0, true, want{key: keyLeft}},
 		{"chat: refused", "permission.txt", threeQs, nil, 1, true, want{done: true}},
 		{"chat: still open after its Enter", "q1.txt", threeQs, nil, 1, true, want{err: true}},
+		{"chat: a review after its Enter", "review.txt", threeQs, nil, 3, true, want{err: true}},
 		{"submitted, but a question shows", "q1.txt", threeQs, three, 4, false, want{err: true}},
 	} {
 		key, advance, done, err := askNext(parseAsk(dialog(t, c.screen)), c.qs, c.as, c.qi, c.chat)

@@ -93,17 +93,23 @@ func askLines(screen string) ([]string, int) {
 }
 
 // askRegion is the dialog's part of the screen, "" for none: what a key changes. It ends at the hint under Chat about
-// this, so nothing drawn below it can pass for a key's change.
+// this (the review: at its last row), so nothing drawn below it can pass for a key's change.
 func askRegion(screen string) string {
 	lines, top := askLines(screen)
 	if top < 0 {
 		return ""
 	}
-	end, chat := len(lines), false
+	end, chat, last := len(lines), false, -1
 	for i := top; i < end; i++ {
+		if askOption.MatchString(lines[i]) {
+			last = i
+		}
 		if chat = chat || askChatRow.MatchString(lines[i]); chat && menuHint.MatchString(asciiLower(lines[i])) {
 			end = i + 1
 		}
+	}
+	if !chat && last >= 0 {
+		end = last + 1 // the review: to its last row
 	}
 	return strings.Join(lines[top:end], "\n")
 }
@@ -335,7 +341,7 @@ func askErr(format string, a ...any) error { return &askError{fmt.Sprintf(format
 func askNext(s *askScreen, qs []AskQuestion, as []askAnswer, qi int, chat bool) (key askKey, advance, done bool, err error) {
 	n := len(qs)
 	switch {
-	case qi == n && s != nil && s.review:
+	case !chat && qi == n && s != nil && s.review:
 		key, err = s.reviewKey(qs, as)
 		return key, err == nil, false, err
 	case chat && qi > 0, qi > n, qi == n && n == 1 && !qs[0].MultiSelect: // one single-select question: its answer submits it
