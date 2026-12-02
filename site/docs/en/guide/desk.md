@@ -152,7 +152,12 @@ What it does when woken comes from `rules.md`, and from your `local.md`.
 The orchestrator keeps a to-do list for you (its `todo` tool), under "Needs you" on its Desk: what only you can do,
 such as a PR to merge, a login or a decision you still owe it, each reminded once when it comes due. A PR's link shows
 its repository and number (`herdr-yoicks#250 ↗`), any other link its host. You can have one added too: **Add to to-do** in the menu of one
-of its messages (above). A tap on an item opens its menu:
+of its messages (above).
+
+With a mouse, an item under the pointer (or focused from the keyboard) shows **✓ Done**, which ticks it off as **Mark
+done** does, and **⋯** (its menu) at its right end. A touch screen has no hover: there each item has a **○** at its left
+instead, and a tap on it ticks the item off. Which one you get follows the pointer, not the screen's width. A tap or a
+click anywhere else on an item opens its menu:
 
 - **Mark done** ticks it off and tells the Desk, which takes up what follows (a stopped Desk isn't told).
 - **Dismiss** drops it undone: the Desk is told it isn't needed, so it takes no next step from it and doesn't add it
@@ -162,6 +167,11 @@ of its messages (above). A tap on an item opens its menu:
   morning's 09:00, as it is to someone still up): it waits under Later, out of the Needs you count, until then, and
   comes back with a reminder (the Desk isn't told).
 - **Ask the orchestrator**, on a running Desk, quotes it (with its id) in the composer, to ask the orchestrator about it.
+
+Done, Dismiss and Snooze don't take effect at once: for 5 seconds the item's row says what you did (`Done: …`,
+`Dismissed: …`, `Snoozed until Sun 11/29 09:00: …`) with **Undo**, and only then does it go to the bridge. Undo puts the
+item back as it was and sends nothing, so the Desk is never told of a done you took back. Closing the drawer or
+switching Desks meanwhile doesn't cancel it; closing the app does.
 
 What decides what about it:
 

@@ -1,11 +1,11 @@
 // @vitest-environment happy-dom
-import type { ReactNode } from 'react';
+import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
-import { dueLabel, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../src/todos.ts';
+import { actionLabel, dueLabel, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel } from '../src/todos.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../src/types.ts';
 import { needsYou, Todos, useMinute } from '../src/ui/Todos.tsx';
 import { state as recorded } from './contract.gen.ts';
@@ -79,6 +79,15 @@ describe('todos.ts', () => {
     assert.deepEqual(todoDue(at('2026-11-30T09:00:00'), at('2026-11-29T05:00:00')), { text: 'tomorrow 09:00', past: false });
     assert.deepEqual(todoDue(at('2026-11-27T18:30:00'), NOW), { text: 'today 18:30', past: false });
   });
+
+  it('an item acted on: what its row says for the undo window (5 s), and the request that goes after it', () => {
+    assert.equal(UNDO_WINDOW, 5_000);
+    const snooze = { kind: 'snooze', due: at('2026-11-29T09:00:00') } as const;
+    assert.deepEqual([{ kind: 'done' } as const, { kind: 'dismiss' } as const, snooze].map(actionLabel), ['Done', 'Dismissed', 'Snoozed until Sun 11/29 09:00']);
+    assert.deepEqual(todoRequest('personal', 'a1b2c3', { kind: 'done' }), { method: 'DELETE', path: '/api/orchestrators/personal/todos/a1b2c3' });
+    assert.deepEqual(todoRequest('personal', 'a1b2c3', { kind: 'dismiss' }), { method: 'DELETE', path: '/api/orchestrators/personal/todos/a1b2c3?dismiss=1' });
+    assert.deepEqual(todoRequest('my desk', 'a/b', snooze), { method: 'PATCH', path: '/api/orchestrators/my%20desk/todos/a%2Fb', body: { due: snooze.due } });
+  });
 });
 
 describe('Todos', () => {
@@ -92,7 +101,15 @@ describe('Todos', () => {
   // its items, each divider between them a "—"
   const items = (): string[] => [...menu()!.querySelectorAll<HTMLElement>('[role="menuitem"], .mantine-Menu-divider')]
     .map((b) => b.getAttribute('role') === 'menuitem' ? b.querySelector('.mantine-Menu-itemLabel')!.textContent! : '—');
-  const rows = (): string[] => [...container.querySelectorAll<HTMLElement>('.desk-todo')].map((r) => `${r.dataset.todo}:${r.textContent}`);
+  // an item as it shows: `<id>:<its text>` (not its buttons'), or once acted on `<id>~<its line>` (not Undo)
+  const rows = (): string[] => [...container.querySelectorAll<HTMLElement>('.desk-todo')].map((r) => {
+    const c = r.cloneNode(true) as HTMLElement;
+    for (const b of c.querySelectorAll(r.dataset.todoUndo != null ? '[data-action], [aria-hidden]' : '[data-action]')) b.remove(); // a line's mark too
+    return r.dataset.todoUndo != null ? `${r.dataset.todoUndo}~${c.textContent}` : `${r.dataset.todo}:${c.textContent}`;
+  });
+  const check = (id: string): HTMLElement => row(id).querySelector<HTMLElement>('[data-action="todo-check"]')!;
+  const undoOf = (id: string): HTMLElement | null => container.querySelector<HTMLElement>(`[data-todo-undo="${id}"] [data-action="todo-undo"]`);
+  const pass = (ms: number): Promise<void> => fire(() => { vi.advanceTimersByTime(ms); });
 
   beforeEach(() => {
     reqs = [];
@@ -184,43 +201,105 @@ describe('Todos', () => {
     }
   });
 
-  it('✓ ticks it off; a gone one is no error, a failure says so', async () => {
+  it('○ ticks it off once the undo window is over: meanwhile its row says Done with Undo and nothing is sent; a gone one is no error, a failure brings it back and says so', async () => {
+    vi.useFakeTimers();
     await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
-    const tick = async (id: string): Promise<void> => {
-      await fire(() => row(id).click());
-      await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-done"]')!.click());
-    };
-    await tick('a1b2c3');
+    await fire(() => check('a1b2c3').click());
+    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in⋮']);
+    assert.equal(menu(), null, 'not its menu');
+    assert.ok(document.activeElement === undoOf('a1b2c3'), 'the focus, gone with ○, on Undo');
+    await pass(UNDO_WINDOW - 1);
+    assert.deepEqual(reqs, [], 'nothing before the window is over');
+    await pass(1);
     assert.deepEqual(reqs.map((r) => `${r.method} ${r.url}`), ['DELETE /api/orchestrators/personal/todos/a1b2c3']);
-    assert.equal(row('a1b2c3').getAttribute('aria-busy'), 'true', 'busy until the State drops it');
-    await fire(() => row('a1b2c3').click());
-    assert.equal(menu(), null, 'no menu meanwhile');
+    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in⋮'], 'until the State push drops it, with no Undo now');
     await fire(() => reqs[0].answer(404, { error: { code: 'not_found', message: 'no item' } }));
     assert.equal(getToasts().length, 0);
-    await tick('d4e5f6');
+    await fire(() => check('d4e5f6').click());
+    await pass(UNDO_WINDOW);
     await fire(() => reqs[1].answer(500, { error: { code: 'error', message: 'could not save the to-do list: disk full' } }));
     assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Could not tick it off: could not save the to-do list: disk full']);
-    assert.equal(row('d4e5f6').hasAttribute('aria-busy'), false, 'tappable again');
+    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in⋮'], 'back, to tick off again');
   });
 
-  it('✕ dismisses it: the same DELETE with ?dismiss=1, never read as done; a failure says so', async () => {
+  it('Undo sends nothing, ever: the item is back as it was, the focus on it', async () => {
+    vi.useFakeTimers();
+    await show(desk([item('a1b2c3', 'merge it')]));
+    await fire(() => check('a1b2c3').click());
+    await pass(UNDO_WINDOW - 1);
+    await fire(() => undoOf('a1b2c3')!.click());
+    assert.deepEqual(rows(), ['a1b2c3:merge it⋮']);
+    assert.ok(document.activeElement === row('a1b2c3'), 'the focus, gone with Undo, on the item');
+    await pass(60_000);
+    assert.deepEqual(reqs, []);
+  });
+
+  it("✓ Done (a mouse's, on hover) ticks it off as ○ (a touch screen's) does; ⋯ opens its menu, whose Mark done is the same", async () => {
+    vi.useFakeTimers();
+    await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in'), item('0a0b0c', 'rotate it')]));
+    await fire(() => row('a1b2c3').querySelector<HTMLElement>('[data-action="todo-row-done"]')!.click());
+    assert.equal(menu(), null, 'not its menu');
+    await fire(() => row('d4e5f6').querySelector<HTMLElement>('[data-action="todo-more"]')!.click());
+    assert.ok(container.querySelector('[data-todo-menu="d4e5f6"]') && menu(), 'its menu');
+    await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-done"]')!.click());
+    assert.equal(menu(), null, 'closed by it');
+    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6~Done: log in', '0a0b0c:rotate it⋮'], 'two at once');
+    await pass(UNDO_WINDOW);
+    assert.deepEqual(reqs.map((r) => `${r.method} ${r.url}`), ['DELETE /api/orchestrators/personal/todos/a1b2c3', 'DELETE /api/orchestrators/personal/todos/d4e5f6']);
+  });
+
+  it('two at once each have their own window and Undo; a State push meanwhile keeps their rows', async () => {
+    vi.useFakeTimers();
+    const o = desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]);
+    let push: (o: OrchestratorView) => void = () => {};
+    const Live = (): ReactNode => { const [now, set] = useState(o); push = set; return <Todos o={now} now={NOW} />; };
+    ({ container, unmount } = await render(<Live />));
+    await fire(() => check('a1b2c3').click());
+    await pass(2_000);
+    await fire(() => check('d4e5f6').click());
+    // a push: the list as the bridge has it now, one more item on it
+    await fire(() => push({ ...structuredClone(o), todos: [...structuredClone(o.todos!), item('0a0b0c', 'rotate it')] }));
+    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6~Done: log in', '0a0b0c:rotate it⋮']);
+    await fire(() => undoOf('d4e5f6')!.click());
+    await pass(UNDO_WINDOW - 2_000);
+    assert.deepEqual(reqs.map((r) => r.url), ['/api/orchestrators/personal/todos/a1b2c3'], "the first's window over, the second undone");
+    await pass(60_000);
+    assert.equal(reqs.length, 1);
+  });
+
+  it('a done goes once its window is over though its list is gone (a drawer closed, another Desk on show)', async () => {
+    vi.useFakeTimers();
+    await show(desk([item('a1b2c3', 'merge it')]));
+    await fire(() => check('a1b2c3').click());
+    await unmount();
+    await pass(UNDO_WINDOW);
+    assert.deepEqual(reqs.map((r) => `${r.method} ${r.url}`), ['DELETE /api/orchestrators/personal/todos/a1b2c3']);
+    await show(desk([item('a1b2c3', 'merge it')])); // shown again before the State push drops it: on its way
+    assert.deepEqual(rows(), ['a1b2c3~Done: merge it']);
+    await fire(() => reqs[0].answer(200, { ok: true }));
+  });
+
+  it('✕ dismisses it after the window: the same DELETE with ?dismiss=1, never read as done; a failure says so', async () => {
+    vi.useFakeTimers();
     await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
     const dismiss = async (id: string): Promise<void> => {
       await fire(() => row(id).click());
       await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-dismiss"]')!.click());
     };
     await dismiss('a1b2c3');
+    assert.deepEqual(rows(), ['a1b2c3~Dismissed: merge it', 'd4e5f6:log in⋮']);
+    await pass(UNDO_WINDOW);
     assert.deepEqual(reqs.map((r) => `${r.method} ${r.url}`), ['DELETE /api/orchestrators/personal/todos/a1b2c3?dismiss=1']);
-    assert.equal(row('a1b2c3').getAttribute('aria-busy'), 'true', 'busy until the State drops it');
     await fire(() => reqs[0].answer(200, { ok: true }));
     await dismiss('d4e5f6');
+    await pass(UNDO_WINDOW);
     await fire(() => reqs[1].answer(500, { error: { code: 'error', message: 'could not save the to-do list: disk full' } }));
     assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Could not dismiss it: could not save the to-do list: disk full']);
-    assert.equal(row('d4e5f6').hasAttribute('aria-busy'), false, 'tappable again');
+    assert.deepEqual(rows().slice(1), ['d4e5f6:log in⋮'], 'back');
   });
 
-  it('Snooze… opens its panel under the item: a preset or a day and time of its own puts it off (PATCH {due}); one not ahead, or a failure, says so', async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+  it('Snooze… opens its panel under the item: a preset or a day and time of its own puts it off (PATCH {due}) after the window; one not ahead, or a failure, says so', async () => {
+    vi.useFakeTimers();
     vi.setSystemTime(at('2026-11-27T12:00:00'));
     await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
     const panel = (): HTMLElement | null => container.querySelector<HTMLElement>('[data-snooze="a1b2c3"]');
@@ -234,11 +313,14 @@ describe('Todos', () => {
     assert.deepEqual(presets.map((b) => b.textContent), ['In 1 hourFri 11/27 13:00', 'In 3 hoursFri 11/27 15:00', 'This eveningFri 11/27 18:00', 'Tomorrow morningSat 11/28 09:00']);
     assert.equal(panel()!.querySelector<HTMLInputElement>('[data-snooze-input]')!.value, '2026-11-28T09:00');
     await fire(() => presets[1].click());
-    assert.deepEqual(reqs.map((r) => `${r.method} ${r.url} ${r.body}`), [`PATCH /api/orchestrators/personal/todos/a1b2c3 {"due":${at('2026-11-27T15:00:00')}}`]);
-    assert.ok(presets[1].disabled, 'busy');
-    await fire(() => reqs[0].answer(200, { ok: true }));
     assert.equal(panel(), null, 'closed');
-    assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Snoozed: Until Fri 11/27 15:00']);
+    assert.deepEqual(rows(), ['a1b2c3~Snoozed until Fri 11/27 15:00: merge it', 'd4e5f6:log in⋮']);
+    assert.ok(document.activeElement === undoOf('a1b2c3'), 'the focus, gone with the panel, on Undo');
+    await pass(UNDO_WINDOW);
+    assert.deepEqual(reqs.map((r) => `${r.method} ${r.url} ${r.body}`), [`PATCH /api/orchestrators/personal/todos/a1b2c3 {"due":${at('2026-11-27T15:00:00')}}`]);
+    await fire(() => reqs[0].answer(200, { ok: true }));
+    assert.deepEqual(rows(), ['a1b2c3:merge it⋮', 'd4e5f6:log in⋮'], 'itself again, until the State push moves it under Later');
+    assert.equal(getToasts().length, 0, 'its row said it');
     // its own day and time; one not ahead is refused here
     await open();
     const input = panel()!.querySelector<HTMLInputElement>('[data-snooze-input]')!;
@@ -248,19 +330,22 @@ describe('Todos', () => {
       await fire(() => at_.click());
       assert.equal(panel()!.querySelector('[data-snooze-error]')?.textContent, 'Pick a time ahead.', v);
     }
-    assert.equal(reqs.length, 1);
     input.value = '2026-11-29T20:30';
     await fire(() => at_.click());
+    await pass(UNDO_WINDOW);
+    assert.equal(reqs.length, 2);
     assert.equal(reqs[1].body, `{"due":${at('2026-11-29T20:30:00')}}`);
     await fire(() => reqs[1].answer(500, { error: { code: 'error', message: 'could not save the to-do list: disk full' } }));
-    assert.equal(panel()!.querySelector('[data-snooze-error]')?.textContent, 'could not save the to-do list: disk full');
-    assert.equal(at_.hasAttribute('disabled'), false, 'tappable again');
+    assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Could not snooze it: could not save the to-do list: disk full']);
+    assert.deepEqual(rows(), ['a1b2c3:merge it⋮', 'd4e5f6:log in⋮'], 'back');
+    // cancelled: nothing
+    await open();
     await fire(() => panel()!.querySelector<HTMLElement>('[data-action="snooze-cancel"]')!.click());
     assert.equal(panel(), null, 'cancelled');
   });
 
   it("at 01:30 Snooze… names each preset's day: tomorrow morning is that same day's 09:00, and it is what is sent", async () => {
-    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.useFakeTimers();
     vi.setSystemTime(at('2026-11-29T01:30:00'));
     await show(desk([item('a1b2c3', 'merge it')]), Date.now());
     await fire(() => row('a1b2c3').click());
@@ -270,9 +355,10 @@ describe('Todos', () => {
     assert.deepEqual(presets.map((b) => b.textContent), ['In 1 hourSun 11/29 02:30', 'In 3 hoursSun 11/29 04:30', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
     assert.equal(panel.querySelector<HTMLInputElement>('[data-snooze-input]')!.value, '2026-11-29T09:00');
     await fire(() => presets[2].click());
+    assert.deepEqual(rows(), ['a1b2c3~Snoozed until Sun 11/29 09:00: merge it']);
+    await pass(UNDO_WINDOW);
     assert.equal(reqs[0].body, `{"due":${at('2026-11-29T09:00:00')}}`);
     await fire(() => reqs[0].answer(200, { ok: true }));
-    assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Snoozed: Until Sun 11/29 09:00']);
   });
 
   it("Snooze…'s presets follow the clock while its panel stays open; a pick is the time shown, and In 1 hour an hour from the tap where that clock is behind", async () => {
@@ -281,31 +367,33 @@ describe('Todos', () => {
     const o = desk([item('a1b2c3', 'merge it')]);
     const Live = (): ReactNode => <Todos o={o} now={useMinute()} />;
     ({ container, unmount } = await render(<Live />));
-    await fire(() => row('a1b2c3').click());
-    await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!.click());
+    const open = async (): Promise<void> => {
+      await fire(() => row('a1b2c3').click());
+      await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!.click());
+    };
     const presets = (): HTMLButtonElement[] => [...container.querySelectorAll<HTMLButtonElement>('[data-snooze-at]')];
     const shown = (): string[] => presets().map((b) => b.textContent!);
-    const refuse = (i: number): Promise<void> => fire(() => reqs[i].answer(500, { error: { code: 'error', message: 'disk full' } })); // the panel stays
+    // what a pick puts it off to, as its row says; then undone, and its panel opened again
+    const picked = async (i: number): Promise<string> => {
+      await fire(() => presets()[i].click());
+      const said = rows()[0];
+      await fire(() => undoOf('a1b2c3')!.click());
+      await open();
+      return said;
+    };
+    await open();
     assert.deepEqual(shown(), ['In 1 hourSun 11/29 02:31', 'In 3 hoursSun 11/29 04:31', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
     vi.setSystemTime(at('2026-11-29T01:31:00') + 5); // the minute just turned, its tick not run yet: the clock is not behind
-    await fire(() => presets()[1].click());
-    assert.equal(reqs[0].body, `{"due":${at('2026-11-29T04:31:00')}}`, 'the time it shows');
-    await refuse(0);
+    assert.equal(await picked(1), 'a1b2c3~Snoozed until Sun 11/29 04:31: merge it', 'the time it shows');
     await fire(() => { vi.advanceTimersByTime(30 * 60_000); }); // left open half an hour: each says what it comes to now
     assert.deepEqual(shown(), ['In 1 hourSun 11/29 03:01', 'In 3 hoursSun 11/29 05:01', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
-    await fire(() => presets()[1].click()); // 02:01:00.005, drawn at the minute's start
-    assert.equal(reqs[1].body, `{"due":${at('2026-11-29T05:01:00')}}`, 'the time it shows');
-    await refuse(1);
+    assert.equal(await picked(1), 'a1b2c3~Snoozed until Sun 11/29 05:01: merge it', 'the time it shows'); // 02:01:00.005, drawn at the minute's start
     vi.setSystemTime(at('2026-11-29T02:02:00') + 5); // a minute on, the tick a moment late: not behind either
-    await fire(() => presets()[1].click());
-    assert.equal(reqs[2].body, `{"due":${at('2026-11-29T05:01:00')}}`, 'the time it shows');
-    await refuse(2);
+    assert.equal(await picked(1), 'a1b2c3~Snoozed until Sun 11/29 05:01: merge it', 'the time it shows');
     vi.setSystemTime(at('2026-11-29T07:00:10')); // the clock moved on with no tick (a phone just woken)
-    await fire(() => presets()[2].click());
-    assert.equal(reqs[3].body, `{"due":${at('2026-11-29T09:00:00')}}`, "a named one: the time it shows, not the next day's");
-    await refuse(3);
-    await fire(() => presets()[0].click());
-    assert.equal(reqs[4].body, `{"due":${at('2026-11-29T08:01:00')}}`, 'an hour from the tap, not from when it was drawn');
+    assert.equal(await picked(2), 'a1b2c3~Snoozed until Sun 11/29 09:00: merge it', "a named one: the time it shows, not the next day's");
+    assert.equal(await picked(0), 'a1b2c3~Snoozed until Sun 11/29 08:01: merge it', 'an hour from the tap, not from when it was drawn');
+    assert.deepEqual(reqs, [], 'each undone');
   });
 
   it('an item put off waits under Later, by its date at night, and is back as due by itself at its minute, with no State push', async () => {

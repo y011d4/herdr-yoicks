@@ -5,23 +5,26 @@
  * drawer. The Desk's column (ui/DeskPanel.tsx, beside the rail) lists it (NeedsList): its account's blocked agents, its
  * orchestrator's own question (answered below the chat) and the to-do list, what its orchestrator wrote down (todos.ts);
  * under Other the blocked agents outside any Desk. An item due later waits
- * under Later until its time. A tap on an item opens its menu, in three parts: closing it, Mark done ticks it off
- * (DELETE …/todos/:id, the State push then drops it; a running headless Desk takes up what follows) and Dismiss drops it
- * undone (…?dismiss=1: its orchestrator is told it isn't needed, so no next step follows, and a PR's item isn't taken for
- * a merge); putting it off, Snooze… opens its panel under it (a preset or a day and time: PATCH …/todos/:id {due}; it
- * waits under Later, out of the needs-you count, and comes back with a reminder then; its orchestrator isn't told); and
- * on a running Desk talking about it, Ask the orchestrator puts its quote into the composer (transcript.ts's todoQuote:
- * its text, id, worker and link). A link shows a GitHub PR's repository and number, any other its host (todos.ts's
- * linkLabel); an agent's name opens it (openAgentNamed).
+ * under Later until its time. With a mouse (app.css's `mouse`: a pointer that hovers, whatever the width) an item hovered
+ * or focused shows ✓ Done and ⋯ (its menu) over its right end; on a touch screen ○ at its left, Mark done at a tap, does
+ * instead (a swipe comes later). A tap on an item opens its menu, in three parts: closing it, Mark done ticks it off (DELETE
+ * …/todos/:id, the State push then drops it; a running headless Desk takes up what follows) and Dismiss drops it undone
+ * (…?dismiss=1: its orchestrator is told it isn't needed, so no next step follows, and a PR's item isn't taken for a
+ * merge); putting it off, Snooze… opens its panel under it (a preset or a day and time: PATCH …/todos/:id {due}; it waits
+ * under Later, out of the needs-you count, and comes back with a reminder then; its orchestrator isn't told); and on a
+ * running Desk talking about it, Ask the orchestrator puts its quote into the composer (transcript.ts's todoQuote: its
+ * text, id, worker and link). Done, Dismiss and Snooze turn the item into a line saying so with Undo for todos.ts's
+ * UNDO_WINDOW (5 s), and only then is the request sent: an Undo sends nothing (`act`). A link shows a GitHub PR's
+ * repository and number, any other its host (todos.ts's linkLabel); an agent's name opens it (openAgentNamed).
  */
-import { Anchor, Badge, Button, CloseButton, Group, Menu, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
-import { useEffect, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
+import { Anchor, Badge, Button, CloseButton, Group, Loader, Menu, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
+import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from 'react';
 import { apiDelete, apiPatch } from '../api.ts';
 import { deskSummary, orchestratorStatus, type DashboardCard, type DeskSummary } from '../dashboard-group.ts';
 import { openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { findPane, store } from '../store.ts';
-import { hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, whenLabel } from '../todos.ts';
+import { actionLabel, hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from '../todos.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
 import { AgentRow, agentCards, orchestratorLabel, MoreMark, ROW_CLASS, ROW_ITEM, ROW_TARGET, useRowMenu } from './Dashboard.tsx';
@@ -107,6 +110,45 @@ export function Todos({ o, now, ask }: { o: OrchestratorView; now: number; ask?:
   );
 }
 
+// What the user did to an item (Done, Dismiss, Snooze), by `<desk>/<id>`, until it is over: on its row with Undo for
+// UNDO_WINDOW, then its request on its way (`sent`). Here, not in its row: one acted on in a drawer that then closes, or
+// under a Desk no longer on show, still goes. An Undo (`setPending(key)`) clears its timer: nothing is sent.
+interface Pending { action: TodoAction; sent: boolean; timer?: ReturnType<typeof setTimeout> }
+const pending = new Map<string, Pending>();
+const listeners = new Set<() => void>();
+function setPending(key: string, p?: Pending): void {
+  if (p) pending.set(key, p);
+  else { clearTimeout(pending.get(key)?.timer); pending.delete(key); }
+  for (const l of listeners) l();
+}
+const subscribe = (l: () => void): (() => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+const usePending = (key: string): Pending | undefined => useSyncExternalStore(subscribe, () => pending.get(key));
+
+const FAILED = { done: 'Could not tick it off', dismiss: 'Could not dismiss it', snooze: 'Could not snooze it' };
+
+/** `action` on item `id` of Desk `desk`: its row says so with Undo, and its request goes once UNDO_WINDOW is over. Done
+ *  and dismissed, its row stays (sent) until the State push drops the item; snoozed, it is itself again until the push
+ *  moves it under Later; a failure puts it back and says so; a 404 is one gone already (its orchestrator ticked it off). */
+function act(desk: string, id: string, action: TodoAction): void {
+  const key = `${desk}/${id}`;
+  setPending(key, { action, sent: false, timer: setTimeout(() => { void send(); }, UNDO_WINDOW) });
+  async function send(): Promise<void> {
+    setPending(key, { action, sent: true });
+    const r = todoRequest(desk, id, action);
+    try {
+      await (r.body ? apiPatch(r.path, r.body) : apiDelete(r.path));
+      if (action.kind === 'snooze') setPending(key);
+    } catch (err) {
+      if ((err as { status?: number }).status === 404) return;
+      setPending(key);
+      showToast(FAILED[action.kind], (err as Error).message);
+    }
+  }
+}
+
+/** The focus went with what it was on (○, a menu's item, a preset, Undo: each gone as its row changed). */
+const focusLost = (): boolean => !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
+
 // the menu's Ask: a speech bubble, drawn as ChatLog.tsx's REPLY_ICON
 const ASK_ICON = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -124,39 +166,61 @@ const SNOOZE_ICON = (
 const REVIEW_ICON = <span className="w-4 text-center" aria-hidden="true">±</span>;
 
 // An item is one target, as an agent row is (Dashboard.tsx's useRowMenu, ROW_TARGET, ROW_CLASS, MoreMark): a tap or a click on
-// it (not on its worker or its link, which are theirs), or Enter/Space on it, opens its menu under it: Mark done and Dismiss, then
-// Snooze…, then for a GitHub PR where the PC has crit Review diff (ui/Review.tsx; while its review runs, ReviewMark on the
-// item and Open review and Stop review), then on a running Desk Ask the orchestrator
-// (off while its question is open), a divider between each; the arrow keys move in it, Escape closes it (just
-// it: a drawer the item is in, ui/DeskDrawer.tsx, leaves an Escape from inside a menu to the menu). The menu stays in the item's
-// DOM, so the drawer of Desks stays open over a Mark done. ⋮ at its right says it has one. Ask's quote focuses the composer: the menu then doesn't put the
-// focus back on the item (`leave`). Snooze…'s panel comes right after the item, so Tab goes on into it; it is in the list,
-// not a modal, which would fight the drawer's focus trap.
+// it (not on ○, its worker, its link or its buttons, which are theirs), or Enter/Space on it, opens its menu under it: Mark
+// done and Dismiss, then Snooze…, then for a GitHub PR where the PC has crit Review diff (ui/Review.tsx; while its review
+// runs, ReviewMark on the item and Open review and Stop review), then on a running Desk Ask the orchestrator (off while its
+// question is open), a divider between each; the arrow keys move in it, Escape closes it (just it: a drawer the item is in,
+// ui/DeskDrawer.tsx, leaves an Escape from inside a menu to the menu). The menu stays in the item's DOM, so the drawer of
+// Desks stays open over a Mark done. ⋮ at its right says it has one. Ask's quote focuses the composer: the menu then doesn't
+// put the focus back on the item (`leave`). Snooze…'s panel comes right after the item, so Tab goes on into it; it is in
+// the list, not a modal, which would fight the drawer's focus trap.
+// With a mouse (app.css's `mouse`: a pointer that hovers, whatever the width), the item hovered, focused from the keyboard
+// (then Tab goes on to them) or with its menu open shows ✓ Done and ⋯ (its menu) over its right end; on a touch screen,
+// which has no hover, ○ at its left ticks it off instead. Done, Dismiss and Snooze turn it
+// into a line that says so with Undo (`act`): the focus, gone with what was pressed, goes onto Undo, and from there back
+// onto the item.
 function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now: number; ask?: () => void; off: boolean }) {
-  const [busy, setBusy] = useState(false);
+  const key = `${desk}/${item.id}`;
+  const p = usePending(key);
   const [menu, leave] = useRowMenu();
   const [snoozing, setSnoozing] = useState(false);
+  const row = useRef<HTMLDivElement>(null);
+  const undo = useRef<HTMLButtonElement>(null);
+  const was = useRef(!!p);
+  useEffect(() => {
+    if (was.current !== !!p && focusLost()) (p ? undo : row).current?.focus();
+    was.current = !!p;
+  }, [p]);
+  // a done or dismiss sent is over once its row goes (the State push dropped the item)
+  useEffect(() => () => { if (pending.get(key)?.sent) setPending(key); }, [key]);
   const link = item.url ? linkLabel(item.url) : null;
   const review = item.url ? runningReview(store.appState, { desk, url: item.url }) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;
-  // done, or dismissed: off the list undone, and its orchestrator told so (no next step follows)
-  const remove = async (dismiss: boolean): Promise<void> => {
-    setBusy(true); // until the State push drops it
-    try {
-      await apiDelete(`/api/orchestrators/${encodeURIComponent(desk)}/todos/${encodeURIComponent(item.id)}${dismiss ? '?dismiss=1' : ''}`);
-    } catch (err) {
-      if ((err as { status?: number }).status === 404) return; // gone already: its orchestrator ticked it off
-      setBusy(false);
-      showToast(dismiss ? 'Could not dismiss it' : 'Could not tick it off', (err as Error).message);
-    }
-  };
+  const take = (a: TodoAction): void => { setSnoozing(false); act(desk, item.id, a); };
   const own = (e: SyntheticEvent): void => e.stopPropagation(); // a link's tap is the link's, not the menu's
+  if (p) {
+    return (
+      <div data-todo-undo={item.id} data-kind={p.action.kind}
+        className={`desk-todo -mx-2 flex min-h-11 items-center gap-2 border-b border-(--color-border) px-2 last:border-b-0 ${p.action.kind === 'done' ? 'bg-[color-mix(in_srgb,var(--color-done)_10%,transparent)]' : 'bg-(--color-surface-2)'}`}>
+        <span className={`grid w-4 shrink-0 place-items-center ${p.action.kind === 'done' ? 'text-(--color-done)' : 'text-(--color-text-dim)'}`} aria-hidden="true">
+          {p.action.kind === 'done' ? <>&#10003;</> : p.action.kind === 'dismiss' ? <>&#10005;</> : SNOOZE_ICON}
+        </span>
+        <Text fz={13} c="dimmed" truncate className="min-w-0 flex-1" title={item.text}>{`${actionLabel(p.action)}: ${item.text}`}</Text>
+        {p.sent ? <Loader size={14} className="mx-3" />
+          : <Button ref={undo} variant="default" data-action="todo-undo" onClick={() => setPending(key)}>Undo</Button>}
+      </div>
+    );
+  }
   return (<>
-    <Menu {...menu} disabled={busy}>
+    <Menu {...menu}>
       <Menu.Target>
         {/* a line under each but the list's last, so items of two or three lines don't run together */}
-        <div {...ROW_TARGET} data-todo={item.id} aria-busy={busy || undefined}
-          className={`desk-todo -mx-2 flex items-center gap-2 border-b border-(--color-border) px-2 last:border-b-0 aria-busy:opacity-50 min-h-11 py-1.5 ${ROW_CLASS}`}>
+        <div {...ROW_TARGET} ref={row} data-todo={item.id}
+          className={`desk-todo relative -mx-2 flex items-center gap-2 border-b border-(--color-border) px-2 last:border-b-0 min-h-11 py-1.5 ${ROW_CLASS}`}>
+          <UnstyledButton data-action="todo-check" aria-label="Mark done" title="Mark done" onClick={(e) => { own(e); take({ kind: 'done' }); }}
+            className="group/ck -my-1.5 -ml-1.5 -mr-1 grid h-11 w-8 shrink-0 place-items-center self-start mouse:hidden">
+            <span className="grid size-[18px] place-items-center rounded-full border-[1.5px] border-(--color-text-dim) text-[11px] leading-none text-transparent group-hover/ck:border-(--color-done) group-hover/ck:text-(--color-done)" aria-hidden="true">&#10003;</span>
+          </UnstyledButton>
           <div className="min-w-0 flex-1">
             <Text fz={14} className="break-words">{item.text}</Text>
             {(item.agent || link || due) && (
@@ -168,14 +232,20 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
               </Group>
             )}
           </div>
-          <MoreMark busy={busy} />
+          <MoreMark />
+          {/* over the row's right end, on what it hovers (its ⋮ too), from the row's color: ⋯ is the row's own tap */}
+          <span className="absolute top-1/2 right-1 hidden -translate-y-1/2 items-center gap-1 bg-[linear-gradient(to_right,transparent,var(--color-border)_12px)] pl-4
+            mouse:group-hover:flex mouse:group-focus-visible:flex mouse:group-has-focus-visible:flex mouse:group-data-expanded:flex">
+            <Button size="compact-sm" color="done" data-action="todo-row-done" onClick={(e) => { own(e); take({ kind: 'done' }); }}>&#10003; Done</Button>
+            <Button size="compact-sm" variant="default" data-action="todo-more" aria-label="More: snooze, dismiss…" title="Snooze, dismiss…">&#8943;</Button>
+          </span>
         </div>
       </Menu.Target>
       <Menu.Dropdown data-todo-menu={item.id}>
         <Menu.Item {...ROW_ITEM} leftSection={<span className="w-4 text-center" aria-hidden="true">&#10003;</span>} data-action="todo-done"
-          onClick={() => { void remove(false); }}>Mark done</Menu.Item>
+          onClick={() => take({ kind: 'done' })}>Mark done</Menu.Item>
         <Menu.Item {...ROW_ITEM} leftSection={<span className="w-4 text-center" aria-hidden="true">&#10005;</span>} data-action="todo-dismiss"
-          onClick={() => { void remove(true); }}>
+          onClick={() => take({ kind: 'dismiss' })}>
           Dismiss
           <Text fz={12} c="dimmed">Not needed: no follow-up</Text>
         </Menu.Item>
@@ -210,15 +280,15 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
         </>)}
       </Menu.Dropdown>
     </Menu>
-    {snoozing && <Snooze desk={desk} item={item} now={now} close={() => setSnoozing(false)} />}
+    {snoozing && <Snooze item={item} now={now} close={() => setSnoozing(false)} snooze={(due) => take({ kind: 'snooze', due })} />}
   </>);
 }
 
 // Snooze…'s panel, under its item: the presets (snoozeChoices, each with the day and time it comes to, whenLabel: at 01:30
 // "tomorrow morning" alone says too little) and a day and time of one's own (tomorrow morning's to start with). A pick
-// puts the item off (PATCH …/todos/:id {due}): the State push moves it under Later. The presets follow the minute's clock
-// (`now`: useMinute's), so a panel left open goes on saying what each comes to.
-function Snooze({ desk, item, now, close }: { desk: string; item: TodoItem; now: number; close: () => void }) {
+// puts the item off (`snooze`: its row says so with Undo, then PATCH …/todos/:id {due}): the State push moves it under
+// Later. The presets follow the minute's clock (`now`: useMinute's), so a panel left open goes on saying what each comes to.
+function Snooze({ item, now, close, snooze }: { item: TodoItem; now: number; close: () => void; snooze: (due: number) => void }) {
   const choices = snoozeChoices(now);
   // A preset as it is picked: the time it shows. Where the panel's clock missed a tick (two minutes or more behind: a phone
   // just woken; a tick a moment late is not that), "In 1 hour" is worked out again, an hour from the tap; a named one stays
@@ -226,21 +296,10 @@ function Snooze({ desk, item, now, close }: { desk: string; item: TodoItem; now:
   const pick = (c: { at: number; hours?: number }): number =>
     c.hours && Date.now() - now >= 2 * 60_000 ? hoursFrom(Date.now(), c.hours) : c.at;
   const input = useRef<HTMLInputElement>(null);
-  const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
-  const snooze = async (due: number): Promise<void> => {
-    if (!(due > Date.now())) { setError('Pick a time ahead.'); return; } // NaN too: an input left empty
-    setBusy(true);
-    setError('');
-    try {
-      await apiPatch(`/api/orchestrators/${encodeURIComponent(desk)}/todos/${encodeURIComponent(item.id)}`, { due });
-      showToast('Snoozed', `Until ${whenLabel(due)}`);
-      close();
-    } catch (err) {
-      if ((err as { status?: number }).status === 404) { close(); return; } // gone already
-      setBusy(false);
-      setError((err as Error).message);
-    }
+  const at = (due: number): void => {
+    if (due > Date.now()) snooze(due);
+    else setError('Pick a time ahead.'); // NaN too: an input left empty
   };
   return (
     <div data-snooze={item.id} className="-mx-2 border-b border-(--color-border) px-2 pb-2.5">
@@ -251,15 +310,15 @@ function Snooze({ desk, item, now, close }: { desk: string; item: TodoItem; now:
       <Stack gap={6}>
         {/* where a label and its day do not fit on one line (a 320px phone), the day goes under it, whole */}
         {choices.map((c) => (
-          <Button key={c.label} variant="default" fullWidth justify="space-between" fw={500} disabled={busy} data-snooze-at={c.at}
+          <Button key={c.label} variant="default" fullWidth justify="space-between" fw={500} data-snooze-at={c.at}
             classNames={{ root: 'h-auto min-h-11 py-1.5', inner: 'flex-wrap gap-x-2.5', label: 'overflow-visible', section: 'ms-0' }}
-            rightSection={<Text span fz={13} c="dimmed">{whenLabel(c.at)}</Text>} onClick={() => { void snooze(pick(c)); }}>{c.label}</Button>
+            rightSection={<Text span fz={13} c="dimmed">{whenLabel(c.at)}</Text>} onClick={() => at(pick(c))}>{c.label}</Button>
         ))}
         {/* the date and time need about 14rem: in a PC's narrow Desk column, Snooze goes under them */}
         <Group gap={6} justify="flex-end">
           <TextInput type="datetime-local" className="min-w-56 flex-1" ref={input} aria-label="Snooze until, a day and time" data-snooze-input=""
-            defaultValue={localInput(nextMorning(now))} min={localInput(now)} disabled={busy} />
-          <Button disabled={busy} data-action="snooze-at" onClick={() => { void snooze(new Date(input.current!.value).getTime()); }}>Snooze</Button>
+            defaultValue={localInput(nextMorning(now))} min={localInput(now)} />
+          <Button data-action="snooze-at" onClick={() => at(new Date(input.current!.value).getTime())}>Snooze</Button>
         </Group>
       </Stack>
       {error && <Text fz={12} c="red" mt={6} data-snooze-error="">{error}</Text>}

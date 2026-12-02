@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { rem, type MantineTheme } from '@mantine/core';
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
+import { DESKTOP_QUERY } from '../src/composer-keys.ts';
 import { WIDE_QUERY, theme } from '../src/theme.ts';
 
 const css = (name: string): string => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
@@ -40,5 +41,9 @@ describe('theme', () => {
   it("has the PC layout's width as style.css's last block and the lg breakpoint", () => {
     assert.equal(css('style.css').match(/@media \(min-width: \d+px\)/g)?.at(-1), `@media ${WIDE_QUERY}`);
     assert.equal(`(min-width: ${parseFloat(theme.breakpoints!.lg!) * 16}px)`, WIDE_QUERY);
+  });
+
+  it("has app.css's mouse variant (a to-do item's hover actions, its ○ hidden) as the composer's mouse, by pointer not width", () => {
+    assert.equal(/@custom-variant mouse \(@media (.+)\);/.exec(css('app.css'))?.[1], DESKTOP_QUERY);
   });
 });

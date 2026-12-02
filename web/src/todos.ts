@@ -76,6 +76,26 @@ export function snoozeChoices(now: number): { label: string; at: number; hours?:
   return [{ label: 'In 1 hour', at: hoursFrom(now, 1), hours: 1 }, { label: 'In 3 hours', at: hoursFrom(now, 3), hours: 3 }, ...named.sort((a, b) => a.at - b.at)];
 }
 
+/** What the user did to an item: ticked it off, dismissed it, put it off to `due`. */
+export type TodoAction = { kind: 'done' | 'dismiss' } | { kind: 'snooze'; due: number };
+
+/** How long an item acted on stays on its row with Undo before the request goes: an undone one sends nothing (so a
+ *  Desk is never woken for a done that was taken back). */
+export const UNDO_WINDOW = 5_000;
+
+/** The row of an item acted on, until its request goes: "Done", "Dismissed", "Snoozed until Sun 11/29 09:00". */
+export function actionLabel(a: TodoAction): string {
+  return a.kind === 'snooze' ? `Snoozed until ${whenLabel(a.due)}` : a.kind === 'done' ? 'Done' : 'Dismissed';
+}
+
+/** The request `a` on item `id` of Desk `desk` is, once its undo window is over: done and dismiss a DELETE
+ *  (?dismiss=1 for the second), snooze a PATCH of its due. */
+export function todoRequest(desk: string, id: string, a: TodoAction): { method: 'DELETE' | 'PATCH'; path: string; body?: { due: number } } {
+  const path = `/api/orchestrators/${encodeURIComponent(desk)}/todos/${encodeURIComponent(id)}`;
+  if (a.kind === 'snooze') return { method: 'PATCH', path, body: { due: a.due } };
+  return { method: 'DELETE', path: a.kind === 'dismiss' ? `${path}?dismiss=1` : path };
+}
+
 /** `t` as an <input type="datetime-local"> takes it: local time, to the minute. */
 export function localInput(t: number): string {
   const d = new Date(t);

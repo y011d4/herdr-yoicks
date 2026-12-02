@@ -24,6 +24,10 @@
   --breakpoint-xl: 80em;
 }
 
+/* a mouse (composer-keys.ts's DESKTOP_QUERY, whatever the width): a to-do item's ○ is a touch screen's alone, its
+   ✓ Done and ⋯ a mouse's, on hover (ui/Todos.tsx) */
+@custom-variant mouse (@media (hover: hover) and (pointer: fine));
+
 /* a Desk's typing dots (ui/ChatLog.tsx's Typing: motion-safe:animate-typing) */
 @theme {
   --animate-typing: typing 1.2s ease-in-out infinite;
