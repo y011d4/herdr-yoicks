@@ -9,9 +9,9 @@ import { DESKTOP_QUERY } from '../src/composer-keys.ts';
 import { shownStatus } from '../src/dashboard-group.ts';
 import { draftKey, getDraft, getQuote, getRepo, setDraft, setQuote, setRepo } from '../src/drafts.ts';
 import { clearToasts, getToasts } from '../src/notify.ts';
-import { settingsFieldAsked, settingsOpened } from '../src/nav.ts';
+import { openAgentNamed, settingsFieldAsked, settingsOpened } from '../src/nav.ts';
 import { orchestratorOfPane, resolveRoute } from '../src/routes.ts';
-import { findPane, markPaneSeen, setAppState, store } from '../src/store.ts';
+import { closeThread, findPane, markPaneSeen, setAppState, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
@@ -242,23 +242,29 @@ describe("a headless orchestrator's Desk", () => {
     assert.ok(container.querySelector('#input-images') === null);
   });
 
-  it("a worker's name in a [yoicks] notice opens its pane (herdr's name, from the State); one gone says so", async () => {
+  it("a worker's name in a [yoicks] notice opens its thread (a phone's too); one its chat has none of opens its pane (herdr's name, from the State), or says why not", async () => {
     await desk(withPilot(idle)); // p3's agent is herdr's w-review (contract.gen.ts)
     location.hash = '#/desk/pilot';
     await answer('/transcript', { ...transcript[0], items: [{ kind: 'user', text: '[yoicks] w-review: working → done\n[yoicks] w-gone: working → done', sidechain: false, ts: null }] });
     const names = [...container.querySelectorAll<HTMLElement>('#chat-log .chat-notice-agent')];
     assert.deepEqual(names.map((b) => b.dataset.agent), ['w-review', 'w-gone']);
     await fire(() => names[0].click());
+    assert.deepEqual([store.thread?.desk, store.thread?.key], ['pilot', 'w-review'], 'its thread (ui/Thread.tsx: thread.test)');
+    await fire(() => names[1].click());
+    assert.equal(store.thread?.key, 'w-gone', 'gone: its thread still, ended');
+    closeThread();
+    // a name no thread has (a to-do item's worker the chat never named): the agent
+    await fire(() => openAgentNamed('w-review'));
     assert.equal(location.hash, '#/pane/p3');
     location.hash = '#/desk/pilot';
-    await fire(() => names[1].click());
+    await fire(() => openAgentNamed('w-gone'));
     assert.equal(location.hash, '#/desk/pilot');
     assert.deepEqual(getToasts().map((t) => t.body), ["w-gone isn't known yet, or is gone: try again in a moment."], 'p1, p6, p7 have no name yet');
     clearToasts();
     const named = withPilot(idle);
     for (const p of named.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes))) if (p.agent) p.agent.herdrName ??= `w-${p.paneId}`;
     await fire(() => setAppState(named));
-    await fire(() => names[1].click());
+    await fire(() => openAgentNamed('w-gone'));
     assert.deepEqual(getToasts().map((t) => t.body), ['No running agent is named w-gone.'], 'every name known');
   });
 

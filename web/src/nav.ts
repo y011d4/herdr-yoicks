@@ -1,7 +1,7 @@
 /**
  * nav.ts — the moves more than one screen makes: opening an overlay and closing it. An agent (#/pane/<id>)
  * opens in a drawer (ui/AgentDrawer.tsx; a click on its name on a PC, a notice's or a chip's, opens it in herdr instead: openAgent,
- * or where a Desk's chat has a thread of it, that thread beside the chat: openWorker;
+ * or where a Desk's chat has a thread of it, that thread, beside the chat on a PC, over it on a phone: openWorker;
  * an agent row opens its menu, Dashboard.tsx's AgentRow), Settings (#/settings; openSettings) in a sheet (ui/SettingsSheet.tsx), in
  * front of the screen they were opened from (store.view.paneBackRoute), one at a time. Going from one
  * overlay to another replaces the history entry, so the phone's Back still closes it; a close goes back
@@ -88,12 +88,12 @@ export function openAgentNamed(name: string): void {
   else showToast('Agent not found', `No running agent is named ${name}.`);
 }
 
-/** Whether Desk `desk`'s thread pane can show (ui/Thread.tsx): a PC, that Desk running on screen, nothing over it. */
+/** Whether Desk `desk`'s thread can show (ui/Thread.tsx): that Desk running on screen, nothing over it. */
 export const threadsShown = (desk: string): boolean =>
-  matchMedia(WIDE_QUERY).matches && store.view.deskMode && store.view.activePaneId === `hl:${desk}` && !isOverlay(location.hash);
+  store.view.deskMode && store.view.activePaneId === `hl:${desk}` && !isOverlay(location.hash);
 
-/** Opens worker `name` as a click on its name does where Desk `desk` names it (its chat, a to-do item): on a PC its
- *  thread there (`key`: the one the name was in, else its latest), else openAgentNamed. */
+/** Opens worker `name` as a click on its name does where Desk `desk` names it (its chat, a to-do item): its thread there
+ *  (`key`: the one the name was in, else its latest), else openAgentNamed. */
 export function openWorker(name: string, desk: string | null, key: string | null = null): void {
   const k = desk && (key ?? threadKey(desk, name));
   if (k && threadsShown(desk)) openThread(desk, k);

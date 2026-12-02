@@ -53,7 +53,7 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
 - A message the orchestrator posts about particular workers starts with a hidden line naming them by their herdr names,
   `<!-- thread <name>[, <name>…][: <summary>] -->`, which the chat never shows. With a summary, or naming several
   workers, the message shows them on top: each worker's name, its dot in its status now (a ring once it is gone; a tap
-  on the name opens, on a PC, the worker's [thread](#threads), on a phone the worker while it runs), then the summary on one line (in full where it is all the message says). A message about one worker without a summary reads as any other.
+  on the name opens the worker's [thread](#threads)), then the summary on one line (in full where it is all the message says). A message about one worker without a summary reads as any other.
   By default nothing leaves the chat: every message shows in full (on a PC the chat can [collapse](#threads) it). Its bundled rules have the orchestrator write the line on
   each message about a worker with a herdr name, with a summary of one short line in your language for what you must know (a result, a
   PR opened, merged or deployed, a worker waiting on you, anything you must decide or do), and without one for a
@@ -84,20 +84,23 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
 
 ### Threads {#threads}
 
-On a PC, what a Desk's chat says about each worker is also that worker's **thread**, which opens in a column at the
-right of the chat. It is drawn from the same chat (nothing more is read), so it has what this session's chat has.
+What a Desk's chat says about each worker is also that worker's **thread**, which opens on a PC in a column at the
+right of the chat, and on a phone as a sheet over the chat, the whole screen. It is drawn from the same chat (nothing more is read), so it has what this session's chat has.
 
 - **Opening one:** a worker's name in the chat (on top of a message, or in a `[yoicks]` line) opens the thread that
   message is in: when a worker's name was used again for a new job, an earlier message opens the earlier worker's
   thread, which says **ended**. A worker's name on a to-do item opens its latest thread. An agent's row in the Desk's
   column has **Thread** first in its menu and as its first action under a mouse pointer (a square with a pane at its
   right); under the Desk's agents, **Ended today ·** names the workers that ended today, each opening its thread.
-  The row's Thread again, ✕ or Escape closes it, and so does showing another Desk.
+  The row's Thread again, ✕ or Escape closes it, and so does showing another Desk. On a phone the drawer's rows have
+  Thread in their menu; its **←** or Back closes the sheet onto the chat as you left it (opened from the drawer of
+  Desks, Back shows the drawer again), and its **Screen** opens the agent, whose close brings the thread back.
 - **What it has:** the messages the orchestrator wrote about that worker alone, the `[yoicks]` lines about it (its
   start, its status changes, a task sent, its worktree removed, a to-do item of its ticked off or dismissed) and your
   messages quoting it (an **Ask** on its row or on a to-do item of its), in the chat's order. A message about several
-  workers is in full in the chat: the thread has a line pointing at it, which brings it into view there. On its top,
-  the worker's name and status (or **ended**), its purpose, and while it runs **Screen** (its drawer) and **herdr ↗**.
+  workers is in full in the chat: the thread has a line pointing at it, which brings it into view there (on a phone, closing the sheet). On
+  its top, the worker's name and status (or **ended**), its purpose, and while it runs **Screen** (its drawer) and, on a
+  PC, **herdr ↗**.
 - **What it doesn't:** what a worker waits on you for. Its card stays in the Desk's chat, under its `→ blocked` line
   ([A worker waiting on you](#worker-asks)), and its question on its row.
 - **Replying in it:** while its worker runs, a thread has a composer of its own at its foot. What you send there goes
@@ -193,7 +196,7 @@ shown at the end stays there until the worker moves on, even if a line about it 
 - **From elsewhere:** the worker's row in the Desk's column (under **Waiting on you**) has its first question and
   **Answer…** ([its row](./app#menu)), and its [thread](#threads) a line, **Waiting on you · Answer in the chat**, never
   a second card. Either brings the chat to the card, opens it and outlines it for two seconds (on a phone the drawer of
-  Desks closes first).
+  Desks, or the thread's sheet, closes first).
 
 ## Waking the orchestrator {#wakes}
 
@@ -321,4 +324,5 @@ with a line on what a Desk is and **Start**.
   on the rail shows under the drawer, which stays open on that Desk's column. A tap on an agent or a to-do item opens
   its menu there; **Open** shows the agent (closing it goes back to the drawer), **Ask the orchestrator** closes the
   drawer and quotes it in the composer. ✕, a tap on the dimmed chat, Escape and Back close the drawer. Under the top
-  bar, the Desk's status bar has its usage and model and, while it runs, **⋮**, then its warnings.
+  bar, the Desk's status bar has its usage and model and, while it runs, **⋮**, then its warnings. A worker's
+  [thread](#threads) opens as a sheet over the chat, the whole screen.

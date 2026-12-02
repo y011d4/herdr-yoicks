@@ -6,12 +6,14 @@ import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
 import { draftKey, getDraft, threadDraftKey } from '../src/drafts.ts';
-import { closeThread, openThread, setAppState, setThreadsCollapsed, store } from '../src/store.ts';
+import { closeThread, emit, openThread, setAppState, setThreadsCollapsed, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import type { TimelineItem } from '../src/transcript.ts';
 import type { AppState, HeadlessOutgoing } from '../src/types.ts';
 import { createChatLog, type ChatLog } from '../src/ui/ChatLog.tsx';
+import { closeDeskDrawer, DeskDrawer, openDeskDrawer } from '../src/ui/DeskDrawer.tsx';
 import { DeskPanel } from '../src/ui/DeskPanel.tsx';
+import { previewImage } from '../src/ui/Modals.tsx';
 import { ThreadPane } from '../src/ui/Thread.tsx';
 import { state as recorded } from './contract.gen.ts';
 import { fakeMedia, fire, render } from './render.ts';
@@ -36,13 +38,13 @@ const unmounts: (() => Promise<void>)[] = [];
 let setWide: (on: boolean) => Promise<void>;
 
 /** Desk personal on show, its chat drawn from `items` (its workers' threads), the thread pane beside it. */
-async function desk(items: TimelineItem[], state: AppState = structuredClone(recorded)): Promise<void> {
+async function desk(items: TimelineItem[], state: AppState = structuredClone(recorded), reply?: (quote: string) => void): Promise<void> {
   setAppState(state);
   location.hash = '#/desk/personal';
   store.view.deskMode = true;
   store.view.activePaneId = 'hl:personal';
   chat = document.body.appendChild(document.createElement('div'));
-  await act(async () => { log = createChatLog(chat, { desk: true, threads: 'personal' }); log.reset(items); });
+  await act(async () => { log = createChatLog(chat, { desk: true, threads: 'personal', reply }); log.reset(items); });
   const r = await render(<ThreadPane desk="personal" covered={false} />);
   pane = r.container;
   unmounts.push(r.unmount);
@@ -163,13 +165,162 @@ describe('a worker\'s thread beside the Desk\'s chat', () => {
     await fire(() => setAppState(structuredClone(recorded)));
     assert.ok($(pane, '[data-thread-asks]') === null, 'moved on: no line');
   });
+});
 
-  it('on a phone a worker\'s name opens the agent, no thread', async () => {
-    await setWide(false);
+describe('a worker\'s thread on a phone', () => {
+  const popped = (): Promise<void> => new Promise((r) => { addEventListener('popstate', () => r(), { once: true }); });
+  /** the phone's Back, or what goes back (`by`), landed */
+  async function back(by: () => void = () => history.back()): Promise<void> {
+    const moved = popped();
+    await fire(by);
+    await act(() => moved);
+  }
+  beforeEach(() => setWide(false));
+
+  it('is a sheet over the chat, on a history entry of its own: the same thread and composer, Screen but no herdr ↗; ← and Back close it', async () => {
+    await desk(CHAT);
+    const seqs: number[] = [];
+    for (const close of [() => $(pane, '#btn-thread-close')!.click(), () => history.back()]) {
+      await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+      seqs.push(store.thread!.seq);
+      assert.equal(store.thread?.key, 'w-review');
+      assert.ok($(pane, '.thread-sheet #thread-pane'), 'a sheet');
+      assert.equal($(pane, '.thread-sheet')!.getAttribute('aria-label'), 'Thread: w-review', 'named by its worker');
+      assert.equal(typeof history.state?.thread, 'number', 'its own entry');
+      assert.equal($(pane, '#thread-name')!.textContent, 'w-review');
+      assert.equal(pane.querySelectorAll('#thread-log > [data-thread-item]').length, 4, 'what the PC shows');
+      assert.ok($(pane, '[data-action="thread-screen"]') && $(pane, '[data-action="thread-herdr"]') === null, "its Screen; herdr ↗ is a PC's");
+      assert.ok($(pane, '#thread-input'), 'its composer');
+      assert.equal($(pane, '#btn-thread-close')!.getAttribute('aria-label'), 'Back to the chat');
+      await back(close);
+      assert.ok(store.thread === null && $(pane, '#thread-pane') === null, 'closed');
+      assert.ok(history.state?.thread === undefined && location.hash === '#/desk/personal', 'its entry taken back off, the Desk under it');
+    }
+    assert.ok(seqs[1] > seqs[0], 'a new seq at each open, a close between too');
+  });
+
+  it('goes as its Screen opens the agent, and comes back as Back closes that', async () => {
     await desk(CHAT);
     await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+    const hashed = new Promise((r) => { addEventListener('hashchange', r, { once: true }); });
+    // a browser's new entry has no state (happy-dom's keeps the one before): taken off in the same task, before its hashchange
+    await fire(() => { $(pane, '[data-action="thread-screen"]')!.click(); history.replaceState(null, ''); });
+    await act(() => hashed);
+    assert.ok(location.hash === '#/pane/p3' && store.thread === null && $(pane, '#thread-pane') === null, "the agent's route: the thread gone");
+    await back();
+    assert.equal(store.thread?.key, 'w-review', 'Back: the thread again');
+    assert.ok($(pane, '.thread-sheet #thread-pane'));
+    await back(() => $(pane, '#btn-thread-close')!.click());
+    assert.ok(store.thread === null && location.hash === '#/desk/personal');
+  });
+
+  it('comes back as the thread it showed last, another having taken the first one\'s place', async () => {
+    await desk(CHAT);
+    await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+    await fire(() => openThread('personal', 'w-docs')); // a name in it opens another
+    const hashed = new Promise((r) => { addEventListener('hashchange', r, { once: true }); });
+    location.hash = '#/pane/p3'; // left for a route
+    history.replaceState(null, '');
+    await act(() => hashed);
     assert.equal(store.thread, null);
-    assert.equal(location.hash, '#/pane/p3');
+    await back();
+    assert.equal(store.thread?.key, 'w-docs', 'Back: the one it showed');
+    await back(() => $(pane, '#btn-thread-close')!.click());
+  });
+
+  it('opened from the drawer of Desks hides it, which Back shows again', async () => {
+    await desk(CHAT);
+    const r = await render(<DeskDrawer desk="personal" dot={null} />);
+    unmounts.push(r.unmount);
+    const drawer = (): HTMLElement | null => $(r.container, '[data-desk-drawer]');
+    await fire(() => openDeskDrawer('personal'));
+    await fire(() => $(r.container, '.agent-row[data-pane-id="p3"]')!.click()); // its menu: Thread first
+    await fire(() => $(r.container, '[data-agent-more="p3"] [data-action="thread"]')!.click());
+    assert.ok(store.thread?.key === 'w-review' && $(pane, '.thread-sheet #thread-pane'), 'the thread');
+    assert.ok(drawer() === null && typeof history.state?.thread === 'number', 'over the drawer, which it hides');
+    await back();
+    assert.ok(store.thread === null && drawer(), 'Back: the drawer again');
+    assert.equal(typeof history.state?.deskDrawer, 'number');
+    await back(() => closeDeskDrawer());
+    assert.ok(drawer() === null && location.hash === '#/desk/personal');
+  });
+
+  /** the Desk's chat on screen, as the app has it (#screen), taken away after the test */
+  function onScreen(): HTMLElement {
+    const screen = document.createElement('main');
+    screen.id = 'screen';
+    chat.replaceWith(screen);
+    screen.append(chat);
+    chat.classList.add('chat-log');
+    unmounts.push(async () => { screen.remove(); });
+    return screen;
+  }
+
+  it("a blocked worker's Answer in the chat closes the sheet, and the drawer of Desks it came from, then opens the chat's card", async () => {
+    const s = structuredClone(recorded);
+    s.workspaces.flatMap((w) => w.tabs).flatMap((t) => t.panes).find((p) => p.paneId === 'p3')!.agent!.status = 'blocked';
+    await desk([...CHAT, u('[yoicks] w-review: working → blocked', 7)], s);
+    const card = onScreen().appendChild(document.createElement('div')); // its card in the chat (ui/QuestionCard.tsx)
+    card.dataset.questionCard = 'p3';
+    let answered = 0;
+    card.addEventListener('answer', () => { answered++; });
+    const r = await render(<DeskDrawer desk="personal" dot={null} />);
+    unmounts.push(r.unmount);
+    await fire(() => openDeskDrawer('personal'));
+    await fire(() => openThread('personal', 'w-review')); // from the drawer, as its row's Thread
+    assert.ok($(r.container, '[data-desk-drawer]') === null && $(pane, '.thread-sheet [data-thread-asks]'));
+    const twice = new Promise<void>((done) => { let n = 0; const on = (): void => { if (++n === 2) { removeEventListener('popstate', on); done(); } }; addEventListener('popstate', on); });
+    await fire(() => $(pane, '[data-action="thread-answer"]')!.click());
+    await act(() => twice);
+    await act(() => new Promise((f) => requestAnimationFrame(() => f(null))));
+    assert.ok(store.thread === null && $(r.container, '[data-desk-drawer]') === null, 'both gone');
+    assert.ok(location.hash === '#/desk/personal' && history.state?.thread === undefined && history.state?.deskDrawer === undefined, "on the chat's entry");
+    assert.equal(answered, 1, 'the card opened');
+  });
+
+  it('brings a post about several workers into view in the chat, the sheet closing over it, and the drawer of Desks it came from', async () => {
+    await desk(CHAT, undefined, () => {}); // its Reply: each post's quote, which finds it
+    onScreen();
+    await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+    Element.prototype.scrollIntoView ??= () => {};
+    await back(() => $(pane, '[data-thread-ref]')!.click());
+    assert.ok(store.thread === null && history.state?.thread === undefined);
+    assert.ok(chat.querySelector('[data-flash]'), 'marked in the chat');
+    // opened from the drawer: onto the chat, not the drawer again
+    const r = await render(<DeskDrawer desk="personal" dot={null} />);
+    unmounts.push(r.unmount);
+    await fire(() => openDeskDrawer('personal'));
+    await fire(() => $(r.container, '.agent-row[data-pane-id="p3"]')!.click());
+    await fire(() => $(r.container, '[data-agent-more="p3"] [data-action="thread"]')!.click());
+    const twice = new Promise<void>((done) => { let n = 0; const on = (): void => { if (++n === 2) { removeEventListener('popstate', on); done(); } }; addEventListener('popstate', on); });
+    await fire(() => $(pane, '[data-thread-ref]')!.click());
+    await act(() => twice);
+    assert.ok(store.thread === null && $(r.container, '[data-desk-drawer]') === null, 'both gone');
+    assert.ok(history.state?.thread === undefined && history.state?.deskDrawer === undefined && location.hash === '#/desk/personal', 'on the chat\'s entry');
+  });
+
+  it('stays under an image previewed from it, Back and Forward over the preview', async () => {
+    await desk(CHAT);
+    await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+    await fire(() => previewImage('data:image/png;base64,x', 'image'));
+    await back(); // the preview closes
+    assert.equal(store.thread?.key, 'w-review');
+    await back(() => history.forward()); // the preview again
+    assert.ok(typeof history.state?.imagePreview === 'number' && store.thread?.key === 'w-review', 'the thread still under it');
+    await back();
+    await back(() => $(pane, '#btn-thread-close')!.click());
+    assert.equal(store.thread, null);
+  });
+
+  it("a PC's open thread closes as the window narrows, with no entry made for it, nor at the next State", async () => {
+    await setWide(true);
+    await desk(CHAT);
+    await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+    assert.ok(store.thread && history.state?.thread === undefined, "a PC's: no entry");
+    await setWide(false);
+    assert.ok(store.thread === null && $(pane, '#thread-pane') === null, 'closed');
+    await fire(() => emit());
+    assert.ok(history.state?.thread === undefined && location.hash === '#/desk/personal', 'no entry, the Desk as it was');
   });
 });
 

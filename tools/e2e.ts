@@ -2911,6 +2911,51 @@ async function h16(c: Ctx) {
   }
 }
 
+/** H17: a worker's thread on a phone: a sheet over the Desk's chat, the whole screen, on a history entry of its own.
+ *  'thread <name>' (H16's fake); a tap on its name on top of its post opens the sheet with both posts; Back closes it onto
+ *  the chat as it was scrolled, the Desk's route unchanged; Forward shows it again, and its ← closes it, the chat still there. */
+async function h17(c: Ctx) {
+  const { pg } = c;
+  const name = `wc-p${Date.now().toString(36)}`; // its own thread, whatever this session had before
+  const first = `PR #1 by ${name} waits for the event now.`, second = `CI is running for ${name}.`;
+  await hlDesk(c, 'wc-h1');
+  await compose(c, `thread ${name}`);
+  const named = `[...document.querySelectorAll('#chat-log .chat-thread [data-agent=${js(name)}]')].at(-1)`;
+  // both posts in, its turn over (no typing bubble to go and move the chat after the look)
+  const head = await pg.until(`!!${named} && ${CHAT}.includes(${js(second)}) && !document.getElementById('btn-desk-interrupt')`, 5000);
+  if (head.timeout) return result(c, false, 'H17', 'head=timeout', `'thread ${name}' on wc-h1: its post's heading within 5s`);
+  const p = await pg.at(named);
+  const scrolled = `document.getElementById('chat-log').scrollTop`;
+  const top = await pg.ev(scrolled);
+  const kept = `Math.abs(${scrolled} - ${top}) <= 1`;
+  await pg.tap(p.x, p.y);
+  const log = `(document.getElementById('thread-log')?.textContent ?? '')`;
+  const open = await pg.until(`document.getElementById('thread-name')?.textContent === ${js(name)} && typeof history.state?.thread === 'number'
+    && ${log}.includes(${js(first)}) && ${log}.includes(${js(second)}) && (() => { const r = document.querySelector('.thread-sheet #thread-pane').getBoundingClientRect();
+      return Math.abs(r.left) < 1 && Math.abs(r.top) < 1 && Math.abs(r.right - innerWidth) < 1 && Math.abs(r.bottom - innerHeight) < 1; })()`, 3000);
+  await pg.ev('history.back()');
+  const back = await pg.until(`!document.querySelector('.thread-sheet') && location.hash === '#/desk/wc-h1' && ${kept}`, 3000);
+  // Forward: the thread drawn once and kept (a sheet shown again once flashed its content, took it away a frame, then slid
+  // it in: a tap could fall in that gap), the times its name is added to and taken from the page counted for 800ms
+  const drawn = await pg.ev(`new Promise((done) => {
+    let added = 0, removed = 0;
+    const has = (nodes) => [...nodes].some((n) => n.nodeType === 1 && (n.id === 'thread-name' || !!n.querySelector('#thread-name')));
+    const mo = new MutationObserver((ms) => { for (const m of ms) { if (has(m.addedNodes)) added++; if (has(m.removedNodes)) removed++; } });
+    mo.observe(document.body, { childList: true, subtree: true });
+    history.forward();
+    setTimeout(() => { mo.disconnect(); done(added + '/' + removed); }, 800);
+  })`);
+  const again = await pg.until(`document.getElementById('thread-name')?.textContent === ${js(name)}`, 3000);
+  if (!again.timeout) await pg.tapEl(`document.getElementById('btn-thread-close')`);
+  const closed = await pg.until(`!document.querySelector('.thread-sheet') && history.state?.thread === undefined && location.hash === '#/desk/wc-h1' && ${kept}`, 3000);
+  result(c, !open.timeout && !back.timeout && drawn === '1/0' && !again.timeout && !closed.timeout, 'H17',
+    `head=${ms(head)},top=${top},open=${ms(open)},back=${ms(back)},drawn=${drawn},again=${ms(again)},closed=${ms(closed)}`,
+    `390px, 'thread <name>' on wc-h1: a tap on its name over its post opens its thread within 3s, both posts in it, a sheet over the whole screen on a ` +
+      "history entry of its own; Back closes it within 3s onto #/desk/wc-h1, the chat's scrollTop as before (±1px); Forward shows it again within 3s, " +
+      "drawn once and kept (drawn=1/0: its name added once, never taken away, in 800ms), and ← " +
+      'closes it within 3s, its entry gone, the chat still where it was');
+}
+
 /** H7: the preview restarts: wc-h1 comes back on the same session, its chat still there. */
 async function h7(c: Ctx) {
   const { pg } = c;
@@ -3477,6 +3522,7 @@ const ITEMS: Item[] = [
   { id: 'H14', tier: 1, needs: ['hl'], run: h14 },
   { id: 'H15', tier: 1, needs: ['hl'], run: h15 },
   { id: 'H16', tier: 1, needs: ['hl'], run: h16 },
+  { id: 'H17', tier: 1, needs: ['hl'], run: h17 },
   { id: 'W3', tier: 1, needs: ['hl', 'rowstop'], run: w3 }, // wc-h1 running, and setup's workspace for its tab
   { id: 'W4', tier: 1, needs: ['hl', 'rowstop'], run: w4 }, // the same
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },

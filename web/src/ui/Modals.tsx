@@ -87,7 +87,7 @@ export function previewImage(src: string, alt: string): void {
   const mark = Math.random(); // this preview's entry, not a stale one a reload or a hash change left behind
   previewed.set(mark, { src, alt });
   if (previewed.size > PREVIEWS_KEPT) previewed.delete(previewed.keys().next().value!);
-  history.pushState({ imagePreview: mark }, '');
+  history.pushState({ ...history.state, imagePreview: mark }, ''); // a sheet's mark under it kept: it stays as Forward comes back onto it
   showPreview(src, alt, mark);
 }
 

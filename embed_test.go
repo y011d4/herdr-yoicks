@@ -21,13 +21,14 @@ import (
 // app fast enough on their phone at 215 KB. If it ever feels slow, the planned way to shrink
 // it is to lazy-load the views that are rarely opened (Settings, the schedule editor, crit's
 // review). The JS's own budget went from 700 KB to 720 KB with the threads' pane (PR 9, 2026-12-02: 700,928 bytes),
-// for the same PRs.
+// for the same PRs, and to 725 KB with the last of them, the phone's thread sheet (PR 11, 2026-12-02: 720,782 bytes,
+// the question card of #326 and #328, merged beside it, having taken the room left: main 719,114).
 const (
 	// what a phone downloads: the bridge sends these files' brotli copies to a browser over
 	// HTTPS (all of them accept br there; internal/bridge/http.go)
 	coldOpenBudget = 230_000
 	// what it parses and compiles, whatever the transfer
-	jsRawBudget = 720_000
+	jsRawBudget = 725_000
 )
 
 // TestWebBuild checks the embedded web/dist (pnpm run build:web): the files the app

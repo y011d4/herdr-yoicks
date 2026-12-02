@@ -2,8 +2,10 @@
  * ui/sheet.ts — a sheet over a screen that is no route: on a history entry of its own at the same URL (no
  * hashchange), so the phone's Back closes it; a close by any other means takes that entry back off, and leaving
  * for another screen closes it. A Desk's Rules (ui/Rules.tsx) and its schedules (ui/Schedules.tsx) are such
- * sheets, one registry each, opened from Settings' Desks (over it) or the Desk's warning line; and a phone's drawer of
- * Desks (ui/DeskDrawer.tsx), which a Desk picked in it takes along to that Desk (`move`).
+ * sheets, one registry each, opened from Settings' Desks (over it) or the Desk's warning line; a phone's drawer of
+ * Desks (ui/DeskDrawer.tsx), which a Desk picked in it takes along to that Desk (`move`); and a phone's thread (ui/Thread.tsx).
+ * A sheet opened over another (a thread from the drawer) hides that one, its entry left under the new one's: Back onto it
+ * shows it again.
  */
 import { useEffect } from 'react';
 import { back } from '../nav.ts';
@@ -47,6 +49,9 @@ export interface OpenSheet { name: string; mark: number; opener: HTMLElement | n
 // screen alone).
 const MARKS_KEPT = 5;
 
+// each registry's sheet hidden, its history entry as it is: another sheet is opening over it
+const hides = new Set<() => void>();
+
 /** A registry of one kind of sheet; `key` names its mark in history.state. */
 export function historySheet(key: string) {
   let current: OpenSheet | null = null;
@@ -55,6 +60,7 @@ export function historySheet(key: string) {
   const set = (next: OpenSheet | null): void => { current = next; for (const fn of listeners) fn(); };
   const onTop = (): unknown => history.state?.[key];
   let moving = false; // move's own navigation: its popstate is no leaving
+  hides.add(() => { if (current) set(null); });
 
   // Off its entry (the phone's Back, another screen's link), the sheet goes; onto one (Forward after a close, Back to
   // one another screen was opened over), it shows again. A hash change comes after its popstate: it leaves the sheet
@@ -74,11 +80,19 @@ export function historySheet(key: string) {
     /** Opens `name`'s sheet. */
     open(name: string): void {
       if (current) return;
+      for (const hide of hides) hide(); // this one's is closed already
       const mark = Math.random(); // this sheet's entry, not one a reload left behind
       marks.set(mark, { name, at: location.href });
       if (marks.size > MARKS_KEPT) marks.delete(marks.keys().next().value!);
       history.pushState({ [key]: mark }, '');
       set({ name, mark, opener: focused(), at: location.href });
+    },
+    /** The sheet on show is of `name` now (another thread in its place): Back or Forward onto its entry shows that. */
+    rename(name: string): void {
+      if (!current) return;
+      current.name = name;
+      const m = marks.get(current.mark);
+      if (m) m.name = name;
     },
     /** Takes the sheet on show along to route `hash`, still on show: its entry becomes that route's (the route before it
      *  stays under it, as a link's would), so Back closes it onto that one. The URL changes at once (a fragment), so the

@@ -293,9 +293,9 @@ All in `internal/bridge/` (one package):
   `#/settings` likewise opens Settings in `ui/SettingsSheet.tsx`, Mantine's Modal, centered at 1024px and
   up, the whole screen on a phone, a Desk under it running on; one overlay at a time, `isOverlay`),
   `nav.ts` (`openAgent`: a click on an agent's name (a notice's, a chip), its drawer on a phone, on a PC `focusInHerdr`, herdr's
-  `pane.focus` (the PC's herdr switches to it); `openWorker`, a worker's name in a Desk's chat or on a to-do item: on a PC
-  (`threadsShown`: that Desk running on screen, nothing over it) its thread beside the chat, `ui/Thread.tsx`, else
-  `openAgentNamed`; `showAgent`, a row menu's Show here (a phone's Open), is the drawer; `go`: overlay → overlay replaces the history entry, so Settings from a drawer
+  `pane.focus` (the PC's herdr switches to it); `openWorker`, a worker's name in a Desk's chat or on a to-do item:
+  (`threadsShown`: that Desk running on screen, nothing over it) its thread, `ui/Thread.tsx` (beside the chat on a PC, over
+  it on a phone), else `openAgentNamed`; `showAgent`, a row menu's Show here (a phone's Open), is the drawer; `go`: overlay → overlay replaces the history entry, so Settings from a drawer
   takes its place; `closeOverlay` (`closeAgent`): back to the entry under it when it was opened on it,
   `view.paneOverBase`, else a replace (opened afresh, a notification's with the app closed or a reload, it has no screen
   under it: `showBase` draws an empty one, never a Desk, whose view would run beside the drawer's, and it closes to `#/desk`,
@@ -465,6 +465,8 @@ All in `internal/bridge/` (one package):
   from). A Desk picked on its rail is `sheet.move`: `location.replace` to it, the entry marked again, the popstate that
   fragment navigation fires at once let by (`moving`), so the drawer stays open over the new Desk; a close after a
   move only takes the mark off (`replaceState`), the entry being the Desk's now, and Back goes to the Desk before.
+  A sheet opened over another (a phone's thread from the drawer's rows) hides it (sheet.ts's `open`: its history entry left
+  under the new one's), so Back from the thread shows the drawer again.
   Settings' Desks → Rules opens `ui/Rules.tsx`'s sheet
   (`openRules`; Mantine's Modal as Settings', drawn beside `Modals`, on a history entry of its own at the same URL, so Back
   closes it and no route changes): two tabs, one per file its CLAUDE.md loads, with a line under them on how the two
@@ -498,7 +500,7 @@ All in `internal/bridge/` (one package):
   says wraps, never cut); `threadItems`, pure,
   parts the chat into what stays central and each worker's thread, a name used again by a later start a
   thread of its own (`<name>#2`), failing open: untagged, a name no worker has, the user's own words central, a worker's start and its last
-  `→ blocked` notice central too; on a PC, **threads** (`ui/Thread.tsx`, PR 9 of `.omc/plans/desk-layout`): the Desk's
+  `→ blocked` notice central too; **threads** (`ui/Thread.tsx`, PRs 9–11 of `.omc/plans/desk-layout`): the Desk's
   chat log (`createChatLog`'s `threads`, its Desk's name) publishes its items (`store.ts`'s `setDeskChat`, one at a time,
   emit), `deskThreads` makes them its threads once per items and herdr names (`keysOf`: an item's threads, `latest`: a
   name's newest, `replies`: `threadReplies`, what a thread has alone after each of its central lines up to the next), so the
@@ -508,13 +510,21 @@ All in `internal/bridge/` (one package):
   the whole height at the right, `--thread-w` 320–440px), its items drawn with `ChatItem` (no `QuestionCard`: what a worker
   waits on is answered in the central chat, never there: a blocked worker's thread has instead a line over its composer, `AnswerInChat`'s Answer in the chat, nav.ts's `answerAgent`; a post about several workers a line pointing at the
   chat, `showInDeskChat`), its head the worker's status (ended: none runs under the name, or a later run took it), purpose,
-  Screen and herdr ↗; ✕, Escape (`useSheetEscape`), the row's Thread again or another Desk close it. At its foot, while its
+  Screen and herdr ↗; ✕, Escape (`useSheetEscape`), the row's Thread again or another Desk close it. On a phone the same
+  thread (`ThreadPane`'s `Thread`) is a sheet over the chat, Mantine's Drawer from the right, the whole screen (`.thread-sheet`,
+  its box `--app-height`), ← in place of ✕, no herdr ↗, on a history entry of its own (sheet.ts's `historySheet('thread')`, kept
+  in step with `store.thread` by Thread.tsx's two subscriptions, made as it opens on a phone: a PC's open one closes as the window narrows): Back and ← close it onto the chat as it was (it stays mounted
+  under it; e2e's H17), leaving for another route (its Screen) hides it and Back onto its entry shows it again; the drawer's
+  rows have Thread too; a post about several workers closes the sheet as the chat brings it into view, and Answer in the chat
+  starts closing it, the chat opening the card on the next frame (`answerAgent`'s `close`, only with the card on show), each by `toChat` (a drawer of
+  Desks it was opened from goes too). At its foot, while its
   worker runs, `Pane.tsx`'s `ThreadComposer` (PR 10): a message to the Desk (never the worker: the line over the field says
   so, with the quote as sent), its one session's `send` as the Desk's composer's (`sendDraft`, shared, and `useDraftField`,
   `enterToSend`), after the worker's `agentQuote` (as its row's Ask), which files it in the thread (`threadItems` by
   `quotedWorker`), and with Also show in the Desk chat `transcript.ts`'s `alsoLine` after the quote (`parseQuote`'s
   `also`: central too, never drawn; `threadReplies` counts such a message of the user's as a reply, never a line); its draft
-  `drafts.ts`'s `threadDraftKey` (by the worker's pane); locked while the Desk's question is open; none for an ended thread. A message not in the
+  `drafts.ts`'s `threadDraftKey` (by the worker's pane); locked while the Desk's question is open; none for an ended thread;
+  its foot clear of a phone's home indicator (`--safe-bottom`). A message not in the
   transcript yet (the outbox) goes where `store.ts`'s `sentThread` says its item will: the pane draws it (`Outgoing`); a
   chat collapsing its threads draws it only where it shows in the chat too (or wasn't sent: its Resend), counts it in its thread's last line's "N
   replies", and pane-view doesn't scroll to its end for it. The PC topbar's

@@ -287,11 +287,13 @@ const shots: Shot[] = [
   // the same on a PC collapsing its workers' threads: a line per worker event (a start, a post's summary) with what its thread
   // has after it; a post about several workers in full
   { name: 'chat-summary', sizes: ['pc'], before: () => setThreadsCollapsed(true), draw: async () => <Chat desk threads="work" items={conversationItems(await transcript('hl:work'))} /> },
-  // a worker's thread beside its Desk's chat (a PC's): work's flaky-test, opened at its post's summary as its "N replies" opens it
-  // (outlined): its start, its notices, the post, and a post about it and another worker pointing at the chat; under them its
-  // composer (work's question put off: nothing locks it), its line saying where a message goes
-  { name: 'thread', sizes: ['pc'], pc: 440, height: 720, state: putOff,
-    draw: () => thread((list) => list.findIndex((it) => it.kind === 'assistant' && !!splitThread(it.text).summary)), act: () => shown('#thread-pane [data-at]') },
+  // a worker's thread beside its Desk's chat (a PC's; a phone's: a sheet over it, the whole screen, ← at its top): work's
+  // flaky-test, opened at its post's summary as its "N replies" opens it (outlined): its start, its notices, the post, and a
+  // post about it and another worker pointing at the chat; under them its composer (work's question put off: nothing locks
+  // it), its line saying where a message goes
+  { name: 'thread', sizes: ['phone', 'pc'], pc: 440, height: 720, state: putOff,
+    draw: () => thread((list) => list.findIndex((it) => it.kind === 'assistant' && !!splitThread(it.text).summary)), act: () => shown('#thread-pane [data-at]'),
+    clip: () => $('.thread-sheet') ?? $('#shot') },
   // replying in it, at its end: a reply sent mid-turn waiting there, another typed, Also show in the Desk chat ticked
   { name: 'thread-reply', sizes: ['pc'], pc: 440, height: 720, state: replying,
     before: () => setDraft(threadDraftKey('work', 'p2'), 'And tell me which test file it touched.'),
