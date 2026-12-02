@@ -158,6 +158,42 @@ const ASKED = '[data-row-prompt="p1"]';
 /** the same under review's notice in personal's chat, and that notice */
 const CHAT_ASKED = '[data-chat-prompt="review"]';
 const blockedNotice = (items: TimelineItem[]): TimelineItem[] => items.filter((it) => it.kind === 'user' && it.text === '[yoicks] review: working → blocked');
+/** `text` typed into the field `sel`, as a keyboard does (React's onChange hears it) */
+function typeIn(sel: string, text: string): void {
+  const t = $<HTMLTextAreaElement>(sel)!;
+  Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')!.set!.call(t, text);
+  t.dispatchEvent(new Event('input', { bubbles: true }));
+}
+const frame = (): Promise<unknown> => new Promise((r) => requestAnimationFrame(r));
+/** review's card (CHAT_ASKED) opened, and taken on to its question `step` (3: its review), each on the way answered: Tests
+ *  Yes; Checks Types and Screens ticked, something typed; Comment's Inline picked, its preview shown, notes on it */
+async function answer(step: number): Promise<void> {
+  const at = (n: number) => until(() => $(`${CHAT_ASKED} [data-card-steps] input[value="${n}"]:checked`), `its step ${n}`);
+  const opt = async (i: number) => { (await shown(`${CHAT_ASKED} .ask-opt`)).parentElement!.querySelectorAll<HTMLElement>('.ask-opt')[i].click(); await frame(); };
+  await tap(`${CHAT_ASKED} [data-action=question-open]`, `${CHAT_ASKED} [data-card-steps]`);
+  blur();
+  if (step < 1) return;
+  await opt(0);
+  await at(1);
+  await opt(0);
+  await opt(1);
+  await tap(`${CHAT_ASKED} [data-action=question-own]`, `${CHAT_ASKED} textarea`);
+  typeIn(`${CHAT_ASKED} textarea`, 'And the empty list');
+  blur();
+  if (step < 2) return;
+  $(`${CHAT_ASKED} [data-action=question-next]`)!.click();
+  await at(2);
+  await opt(1);
+  await shown(`${CHAT_ASKED} [data-preview]`);
+  typeIn(`${CHAT_ASKED} textarea`, 'Only the findings');
+  blur();
+  if (step < 3) return;
+  $(`${CHAT_ASKED} [data-action=question-next]`)!.click();
+  await shown(`${CHAT_ASKED} [data-review]`);
+}
+/** flaky-test (p2) blocked: on a permission, its screen (the fixture's) */
+const permission = (s: AppState): AppState => ({ ...s, workspaces: s.workspaces.map((w) => ({ ...w, tabs: w.tabs.map((t) => ({ ...t,
+  panes: t.panes.map((p) => (p.paneId === 'p2' ? { ...p, agent: { ...p.agent!, status: 'blocked' } } : p)) })) })) });
 const deskActions = { clear: noop, stop: noop, reload: noop };
 /** an orchestrator's message leaving the user a pick (Add to to-do's shots) */
 const OPTIONS = 'Two ways to go:\n\n1. Merge #7 now, and fix the docs in a follow-up\n2. Wait for the review of #8 first';
@@ -313,11 +349,35 @@ const shots: Shot[] = [
     act: async () => { (await shown('[data-chat] .chat-code-copy')).focus(); } },
   { name: 'chat-images', draw: () => deskChat('hl:personal', (items) => items.filter((it) => it.kind === 'user' && !!it.images?.length)),
     act: () => until(() => [...document.images].every((i) => i.complete), 'the images') },
-  // a worker waiting on the user, under its notice in the Desk's chat (the fixture's review, p1, on a question): what it
-  // waits on and the answers a tap gives, as on its row; its ⋯, the other answers and Type an answer…
-  { name: 'chat-worker-ask', sizes: ['phone', 'pc'], draw: () => deskChat('hl:personal', blockedNotice), act: () => shown(CHAT_ASKED) },
-  { name: 'chat-worker-ask-menu', draw: () => deskChat('hl:personal', blockedNotice),
-    act: () => tap(`${CHAT_ASKED} [data-action=answer-more]`, '[data-chat-more="review"] [data-action=type]') },
+  // a worker waiting on the user, under its notice in the Desk's chat (the fixture's review, p1, on its three questions): its
+  // card, closed (who, how many, the first one, Answer…); open, on its first question; on its second, a multiSelect, two
+  // ticked and something typed; on its third, a preview and notes; its review; Chat about this open
+  { name: 'chat-worker-ask', sizes: ['phone', 'pc'], draw: () => deskChat('hl:personal', blockedNotice), act: () => shown(`${CHAT_ASKED} [data-action=question-open]`) },
+  { name: 'chat-worker-ask-open', sizes: ['phone', 'pc'], draw: () => deskChat('hl:personal', blockedNotice), act: () => answer(0) },
+  { name: 'chat-worker-ask-multi', draw: () => deskChat('hl:personal', blockedNotice), act: () => answer(1) },
+  { name: 'chat-worker-ask-preview', draw: () => deskChat('hl:personal', blockedNotice), act: () => answer(2) },
+  { name: 'chat-worker-ask-review', draw: () => deskChat('hl:personal', blockedNotice), act: () => answer(3) },
+  { name: 'chat-worker-ask-chat', draw: () => deskChat('hl:personal', blockedNotice), act: async () => {
+    await answer(0);
+    await tap(`${CHAT_ASKED} [data-action=question-chat]`, `${CHAT_ASKED} textarea`);
+    typeIn(`${CHAT_ASKED} textarea`, 'The Go tests need the fake herdr built first: run them after #110 merges.');
+    blur();
+  } },
+  // the same open in a chat shorter than it, scrolled down past its top: its head stuck to the chat's top, its foot to its bottom
+  { name: 'chat-worker-ask-scrolled', height: 420, draw: () => deskChat('hl:personal', blockedNotice),
+    act: async () => {
+      await answer(1);
+      const log = $('[data-chat]')!;
+      log.scrollTop += $(CHAT_ASKED)!.getBoundingClientRect().top - log.getBoundingClientRect().top + 40; // its top 40px above the chat's
+      await frame();
+    } },
+  // a permission read off its screen (flaky-test, p2, blocked on its command): always open, every answer; its No's field
+  { name: 'chat-worker-ask-command', state: permission, draw: () => <Chat desk items={[{ kind: 'user', text: '[yoicks] flaky-test: working → blocked', sidechain: false, ts: null }]} />,
+    act: async () => {
+      await tap('[data-chat-prompt="flaky-test"] [data-answer="3"]', '[data-chat-prompt="flaky-test"] textarea');
+      typeIn('[data-chat-prompt="flaky-test"] textarea', 'Build only the English pages first: pnpm --dir site build:en');
+      blur();
+    } },
 
   // a Desk's question (work's: three of them), above its composer
   { name: 'question', sizes: ['phone', 'pc'], draw: () => <HeadlessQuestions name="work" pending={desk('work').headless.pending} deferred={[]} keep={noop} />,

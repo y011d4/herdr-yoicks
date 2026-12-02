@@ -416,6 +416,27 @@ describe('pane view: the chat’s ↓', () => {
     assert.equal(log.scrollTop, 1000);
   });
 
+  it("a card opened to be answered (its unpin) holds it, at its end too, until the user's own scroll or the ↓ (QuestionCard.tsx)", async () => {
+    const log = await opened();
+    const card = log.querySelector('.chat-item')!;
+    card.dispatchEvent(new Event('unpin')); // which doesn't bubble: heard on its way down
+    assert.deepEqual(calls.jump, ['away']);
+    scroll(1500); // opening scrolled it (to its end: a short chat)
+    more('one');
+    grown = 200;
+    card.dispatchEvent(new Event('load')); // the card grew
+    assert.equal(log.scrollTop, 1500, 'neither carries it away');
+    log.dispatchEvent(new Event('touchmove')); // the user's finger
+    scroll(1800);
+    more('two');
+    assert.equal(log.scrollTop, 2400, 'at its end by hand: it follows again');
+    card.dispatchEvent(new Event('unpin'));
+    scroll(1900); // at its end: held
+    view.toBottom();
+    more('three');
+    assert.equal(log.scrollTop, 2500, 'the ↓: it follows again');
+  });
+
   it("opening a tool result that runs past the end unpins it (what comes next doesn't yank the reader); closed again, the view is at the end", async () => {
     const log = await opened();
     push({ type: 'transcript_items', paneId: 'p1', available: true, sessionId: transcript[0].sessionId!, cursor: 300, reset: false,

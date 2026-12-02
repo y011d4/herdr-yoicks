@@ -443,6 +443,8 @@ class Page {
   wsSent: Frame[] = []; wsRecv: Frame[] = []; wsCreated: number[] = []; swFails = 0; refused: string[] = [];
   /** GETs whose URL contains `hold` are held unsent in `held` until release(): a bridge that answers late */
   hold: string | null = null; held: any[] = [];
+  /** GETs answered here, not by the bridge: by a path the URL ends with, its JSON (W4: a question no transcript has) */
+  fakes = new Map<string, unknown>();
   /** state frames aren't kept: stateMarkT is when the first one containing stateMark arrived (0: none yet) */
   stateMark = ''; stateMarkT = 0;
   c: Ctx;
@@ -546,6 +548,12 @@ class Page {
   async guardRequest(p: any) {
     if (this.hold && p.request.method === 'GET' && p.request.url.includes(this.hold)) { this.held.push(p); return; }
     const u = new URL(p.request.url);
+    const fake = p.request.method === 'GET' ? this.fakes.get(u.pathname) : undefined;
+    if (fake !== undefined) {
+      await this.S('Fetch.fulfillRequest', { requestId: p.requestId, responseCode: 200, responseHeaders: [{ name: 'content-type', value: 'application/json' }],
+        body: Buffer.from(JSON.stringify(fake)).toString('base64') }).catch(() => {});
+      return;
+    }
     try {
       const id = u.pathname.match(/^\/api\/(?:panes|agents)\/([^/]+)/)?.[1];
       // (the bridge's own restart and config.json are the preview's: the page talks to no other bridge)
@@ -1984,69 +1992,130 @@ async function w2(c: Ctx) {
   }
 }
 
-/** W3: on a PC (1280px) a blocked agent's row in BASE's Desk panel shows what it waits on, read off its screen
- *  (blocked-prompts.ts): its question and its first two answers, and its screen read again 5 s on, while no pane that isn't
- *  blocked is read; a tap on an answer sends one POST /api/panes/<it>/input of its digit and the prompt's identity, which
- *  the bridge checks against the screen (200), opens no menu, and the row says what was answered; reported working, the
- *  row is as any other again. Its agent, wc-ask, is cat in a shell report-agent'ed as claude and blocked, its screen a
- *  menu as Claude Code draws one (a file printed before the cat), opened here and gone by its end. */
-async function w3(c: Ctx) {
-  const { pg } = c;
-  const ask = await newTab(c, c.rec.workspaces[0], 'wc-ask');
+/** A blocked agent for wc-h1's Desk (W3, W4): `label`, cat in a shell under `lines` printed, run in wc-h1's Claude account (so
+ *  its Desk lists it) and report-agent'ed as claude, blocked. No transcript of it: its /question says none. */
+async function askPane(c: Ctx, label: string, lines: string[]): Promise<string> {
+  const ask = await newTab(c, c.rec.workspaces[0], label);
   if ((await waitFn(() => screen(ask).trim(), 15_000, 300)).timeout) throw new Error(`no shell prompt in ${ask}`);
-  const file = path.join(WORK, 'wc-ask.txt');
-  if (/['\\]/.test(file)) throw env(`E2E_ROOT must not contain ' or \\: ${E2E_ROOT}`);
-  fs.writeFileSync(file, ['─'.repeat(40), ' ☐ Fruit', '', 'wc-ask: which fruit?', '', '❯ 1. apple', '     crisp', '  2. banana', '  3. cherry', '',
-    'Enter to select · ↑/↓ to navigate · Esc to cancel', ''].join('\n'));
-  mutate(c.rec, ask, ['pane', 'run', ask, `clear; cat '${file}'; cat`]);
+  const file = path.join(WORK, `${label}.txt`);
+  const account = path.join(E2E_ROOT, 'fake-claude'); // wc-h1's CLAUDE_CONFIG_DIR (setup's preview)
+  if (/['\\]/.test(file + account)) throw env(`E2E_ROOT must not contain ' or \\: ${E2E_ROOT}`);
+  fs.writeFileSync(file, lines.join('\n'));
+  mutate(c.rec, ask, ['pane', 'run', ask, `clear; cat '${file}'; CLAUDE_CONFIG_DIR='${account}' cat`]);
+  const mark = lines.find((l) => l.includes(label))!;
   const fg = await waitFn(() => { const pi = herdr(['pane', 'process-info', '--pane', ask]).process_info;
-    return !!pi?.foreground_process_group_id && pi.foreground_process_group_id !== pi.shell_pid && screen(ask).includes('2. banana'); }, 10_000, 200);
-  if (fg.timeout) throw new Error('wc-ask: cat not in the foreground under its menu');
+    return !!pi?.foreground_process_group_id && pi.foreground_process_group_id !== pi.shell_pid && screen(ask).includes(mark); }, 10_000, 200);
+  if (fg.timeout) throw new Error(`${label}: cat not in the foreground under its screen`);
   c.rec.reported.push(ask);
   save(c.rec);
   mutate(c.rec, ask, ['pane', 'report-agent', '--source', 'e2e', '--agent', 'claude', '--state', 'blocked', ask]);
+  return ask;
+}
+const cardOf = (paneId: string) => `document.querySelector('#chat-log [data-question-card=${js(paneId)}]')`;
+
+/** W3: on a PC (1280px), a blocked agent of a running Desk (wc-h1) with no notice of it in its chat and no question in a
+ *  transcript, its screen a permission as Claude Code draws one: its card at the chat's end, read off its screen
+ *  (ui/QuestionCard.tsx: its /question read, none, then its screen), always open: the prompt and every answer; a click on
+ *  Yes sends one POST /api/panes/<it>/answer of its digit and the prompt's identity, which the bridge checks against the
+ *  screen (200), and the card says what was answered; reported working, the card goes. */
+async function w3(c: Ctx) {
+  const { pg } = c;
+  await hlUp(c, 'wc-h1');
+  const ask = await askPane(c, 'wc-ask', ['─'.repeat(40), ' Bash command', ' wc-ask: list the files', '╌'.repeat(40), ' ls -l', '╌'.repeat(40),
+    ' Do you want to proceed?', ' ❯ 1. Yes', '   2. Yes, and always allow ls -l in this project', '   3. No', '', ' Esc to cancel · Tab to amend', '']);
+  const CARD = cardOf(ask);
   const click = async (sel: string) => {
     const p = await pg.at(sel);
     for (const type of ['mousePressed', 'mouseReleased']) await pg.S('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
   };
-  const ROW = `document.querySelector('#desk-panel [data-agent-menu=${js(ask)}]')`;
-  const ASKED = `${ROW}?.querySelector('[data-row-prompt]')`;
-  const READ = /\/api\/panes\/([^/]+)\/read\?/;
   try {
     await mobile(pg, false);
     const t0 = Date.now();
-    await loadApp(c, BASE); // a new document: a PC's pointer
-    const shown = await pg.until(`!!${ASKED}?.textContent.includes('wc-ask: which fruit?')`, 8000);
-    const labels: string[] = shown.timeout ? [] : await pg.ev(`[...${ASKED}.querySelectorAll('[data-answer]')].map((b) => b.textContent)`);
-    // its second read, 5 s after its first (timed from that one: the page's load before it is no part of the wait)
-    const first = pg.reqs.find((q) => q.t >= t0 && q.method === 'GET' && q.url.includes(`/api/panes/${enc(ask)}/read?`))?.t ?? Date.now();
-    await sleep(Math.max(0, first + 6500 - Date.now()));
-    const blocked = new Set(allPanes(await api(c, 'GET', '/api/state')).filter((p: any) => p.agent?.status === 'blocked').map((p: any) => p.paneId));
-    const reads = pg.reqs.filter((q) => q.t >= t0 && q.method === 'GET' && READ.test(q.url)).map((q) => decodeURIComponent(q.url.match(READ)![1]));
-    const mine = reads.filter((id) => id === ask).length;
-    const others = reads.filter((id) => !blocked.has(id));
+    await loadApp(c, '#/desk/wc-h1'); // a new document: a PC's pointer
+    const shown = await pg.until(`!!${CARD}?.textContent.includes('Do you want to proceed?')`, 15_000);
+    const labels: string[] = shown.timeout ? [] : await pg.ev(`[...${CARD}.querySelectorAll('.ask-opt-label')].map((e) => e.textContent)`);
+    const open = !shown.timeout && !(await pg.ev(`!!${CARD}.querySelector('[data-action=question-open]')`));
+    const asked = pg.reqs.some((q) => q.t >= t0 && q.method === 'GET' && q.url.endsWith(`/api/panes/${enc(ask)}/question`));
     guard(c.rec, ask);
     const t1 = Date.now();
-    if (!shown.timeout) await click(`${ASKED}.querySelector('[data-answer="2"]')`);
-    const answered = await pg.until(`${ASKED}?.querySelector('[data-answered]')?.textContent === 'You answered banana'`, 3000);
-    const res = await waitFn(() => pg.resps.find((r) => r.t >= t1 && r.url.endsWith(`/api/panes/${enc(ask)}/input`)), 3000, 50);
+    if (!shown.timeout) await click(`${CARD}.querySelector('[data-answer="1"]')`);
+    const said = await pg.until(`${CARD}?.querySelector('[data-sent]')?.textContent === '✓ You answered Yes'`, 5000);
+    const res = await waitFn(() => pg.resps.find((r) => r.t >= t1 && r.url.endsWith(`/api/panes/${enc(ask)}/answer`)), 5000, 50);
     await sleep(500);
-    const bodies = pg.posts(t1, `/api/panes/${enc(ask)}/input`).map((q) => q.body);
-    const sent = bodies.length === 1 && bodies[0].press === '2' && typeof bodies[0].expect_prompt === 'string' && bodies[0].expect_prompt.includes('which fruit');
-    const status = res.timeout ? 0 : pg.resps.find((r) => r.t >= t1 && r.url.endsWith(`/api/panes/${enc(ask)}/input`))!.status;
-    const menu = await pg.ev(`!!document.querySelector('[data-agent-more=${js(ask)}]')`);
-    const kept = await pg.ev(`!!${ASKED}?.querySelector('[data-answered]')`);
+    const bodies = pg.posts(t1, `/api/panes/${enc(ask)}/answer`).map((q) => q.body);
+    const sent = bodies.length === 1 && bodies[0].press === '1' && typeof bodies[0].prompt === 'string' && bodies[0].prompt.includes('Do you want to proceed');
+    const status = res.timeout ? 0 : res.v!.status;
     mutate(c.rec, ask, ['pane', 'report-agent', '--source', 'e2e', '--agent', 'claude', '--state', 'working', ask]);
-    const back = await pg.until(`!!${ROW} && !${ASKED} && !!${ROW}.querySelector('.card-location')`, 5000);
-    result(c, !shown.timeout && js(labels) === js(['1 apple', '2 banana']) && mine >= 2 && !others.length && !answered.timeout && sent && status === 200 && !menu && kept && !back.timeout, 'W3',
-      `shown=${ms(shown)},answers=${labels.join('|')},reads=${mine},othersRead=${others.length},answered=${ms(answered)},posts=${js(bodies.map((b) => b.press))},status=${status},menu=${menu},kept=${kept},back=${ms(back)}`,
-      `1280px: wc-ask reported blocked on a menu -> its row in ${BASE}'s panel shows its question and the answers 1 apple, 2 banana within 8s, its screen read >= 2 times within 6.5s of its first read and no pane not blocked read; a tap on 2 banana -> "You answered banana" within 3s, exactly 1 POST /input {press:'2', expect_prompt: the prompt's identity}, answered 200, no menu opened, the line kept 0.5s on; reported working -> the row's location line back, no question, within 5s`);
+    const gone = await pg.until(`!${CARD}`, 5000);
+    result(c, !shown.timeout && js(labels) === js(['Yes', 'Yes, and always allow ls -l in this project', 'No']) && open && asked && !said.timeout && sent && status === 200 && !gone.timeout, 'W3',
+      `shown=${ms(shown)},answers=${labels.join('|')},open=${open},questionRead=${asked},said=${ms(said)},posts=${js(bodies.map((b) => b.press))},status=${status},gone=${ms(gone)}`,
+      `1280px: wc-ask (wc-h1's account) reported blocked on a permission, no transcript -> its card at the end of wc-h1's chat within 15s (its /question read first), open, answers Yes | Yes, and always allow… | No; a click on Yes -> exactly 1 POST /answer {press:'1', prompt: the prompt's identity}, 200, "✓ You answered Yes" within 5s; reported working -> the card gone within 5s`);
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again
     try { mutate(c.rec, ask, ['pane', 'close', ask]); } catch (e) { console.log(`WARN W3: ${(e as Error).message}`); } // teardown retries what is left
   }
 }
+
+/** W4: on a phone (390x844), the card of a blocked agent's questions (wc-h1's account; its /question answered here with three
+ *  made-up questions, CDP's Fetch: a fake agent has no transcript of its own) at the end of wc-h1's chat: Answer… opens it with
+ *  its head at the chat's top; Type something tapped right over the foot (stuck to the chat's bottom) opens its field under
+ *  the foot, which comes up between the two, focused, and stays there as it is typed in; a finger scrolling the card down past
+ *  its top, the head stays at the chat's top and the foot in view (at the chat's bottom while the card runs past it). */
+async function w4(c: Ctx) {
+  const { pg } = c;
+  await hlUp(c, 'wc-h1');
+  const ask = await askPane(c, 'wc-ask4', ['wc-ask4 waits on its questions', '']);
+  // AskUserQuestion's most (four), each said at length: the card is taller than the chat
+  const opts = (n: number) => Array.from({ length: n }, (_, i) => ({ label: `Option ${i + 1}`,
+    description: `What option ${i + 1} would do, said at the length a model often says it: what it changes, what it leaves as it is, and what to look at after it` }));
+  pg.fakes.set(`/api/panes/${enc(ask)}/question`, { id: 'toolu_e2e', questions: [
+    { question: 'wc-ask4: which one first?', header: 'First', multiSelect: false, options: opts(4) },
+    { question: 'wc-ask4: which ones?', header: 'Which', multiSelect: true, options: opts(3) },
+    { question: 'wc-ask4: when?', header: 'When', multiSelect: false, options: opts(2) }] });
+  const CARD = cardOf(ask);
+  // where the chat, the card's head and foot and `el` are on screen (top, bottom)
+  const at = (el: string) => pg.ev(`(() => { const r = (e) => { const b = e.getBoundingClientRect(); return [Math.round(b.top), Math.round(b.bottom)]; };
+    const c = ${CARD}; return { log: r(document.querySelector('#chat-log')), head: r(c.querySelector('[data-card-head]')), foot: r(c.querySelector('[data-card-foot]')), el: r(${el}) }; })()`);
+  const OWN = `${CARD}.querySelector('[data-action=question-own]')`;
+  try {
+    await loadApp(c, '#/desk/wc-h1');
+    const shown = await pg.until(`!!${CARD}?.querySelector('[data-action=question-open]')`, 15_000);
+    if (!shown.timeout) await pg.tapEl(`${CARD}.querySelector('[data-action=question-open]')`);
+    const opened = await pg.until(`!!${CARD}?.querySelector('[data-card-head]')`, 3000);
+    await sleep(300);
+    const first = opened.timeout ? null : await at(`${CARD}.querySelector('.ask-opt')`);
+    // Type something right over the foot (stuck to the chat's bottom), tapped where it is: its field opens under the foot
+    await pg.ev(`(() => { const log = document.querySelector('#chat-log'), c = ${CARD};
+      log.scrollTop += ${OWN}.getBoundingClientRect().bottom - c.querySelector('[data-card-foot]').getBoundingClientRect().top + 4; })()`);
+    await sleep(300);
+    const own = opened.timeout ? null : await at(OWN);
+    if (own) await pg.tap(195, Math.round((own.el[0] + own.el[1]) / 2));
+    const focused = await pg.until(`document.activeElement?.tagName === 'TEXTAREA' && !!${CARD}?.contains(document.activeElement)`, 3000);
+    await sleep(500);
+    const field = focused.timeout ? null : await at('document.activeElement');
+    if (!focused.timeout) await pg.S('Input.insertText', { text: 'something of my own, long enough to take a second line in the field as it is typed' });
+    await sleep(500);
+    const typed = focused.timeout ? null : await at('document.activeElement');
+    // then a finger scrolls it down, past its top, held still at the end (no fling)
+    if (first) await pg.drag(195, 600, -160, 10, 16, 300);
+    await sleep(300);
+    const down = opened.timeout ? null : await at(CARD);
+    const near = (a: number, b: number) => Math.abs(a - b) <= 2;
+      // the head at the chat's top, the foot in view under it (at the chat's bottom, or where it sits once the card's end is in view)
+    const stuck = (g: any) => !!g && near(g.head[0], g.log[0]) && g.foot[0] >= g.head[1] && g.foot[1] <= g.log[1] + 1;
+    const between = (g: any) => !!g && g.el[0] >= g.head[1] - 1 && g.el[1] <= g.foot[0] + 1;
+    result(c, !shown.timeout && !opened.timeout && !!first && near(first.head[0], first.log[0]) && !!down && down.el[0] < down.log[0] - 100 && stuck(down) && !!own && own.el[1] <= own.foot[0] && near(own.foot[1], own.log[1])
+      && !focused.timeout && stuck(field) && between(field) && stuck(typed) && between(typed), 'W4',
+      `shown=${ms(shown)},opened=${ms(opened)},first=${js(first)},own=${js(own)},focused=${ms(focused)},field=${js(field)},typed=${js(typed)},down=${js(down)}`,
+      `390x844: wc-ask4's card (3 questions, faked) at the end of wc-h1's chat within 15s; Answer… -> open within 3s, its head's top at the chat's (±2px); Type something brought to just over the foot (at the chat's bottom) and tapped -> its field (under the foot) focused within 3s, between the head and the foot, the head at the chat's top, and so after typing; then a finger scrolls it down, its top >100px above the chat's: the head at the chat's top (±2px), the foot in view under it`);
+  } finally {
+    pg.fakes.delete(`/api/panes/${enc(ask)}/question`);
+    await loadApp(c, BASE);
+    try { mutate(c.rec, ask, ['pane', 'close', ask]); } catch (e) { console.log(`WARN W4: ${(e as Error).message}`); } // teardown retries what is left
+  }
+}
+
 
 /** P19: wc-shell's quick keys: Esc POSTs exactly {keys:['esc']}, 1 exactly {text:'1'}. */
 async function p19(c: Ctx) {
@@ -3359,7 +3428,6 @@ const ITEMS: Item[] = [
   { id: 'P18', tier: 1, needs: ['less', 'probe'], run: p18 },
   { id: 'W1', tier: 1, needs: ['less'], run: w1 },
   { id: 'W2', tier: 1, needs: ['rowstop'], run: w2 }, // needs: setup's workspace, which it opens its own tab in
-  { id: 'W3', tier: 1, needs: ['rowstop'], run: w3 }, // the same
   { id: 'P20', tier: 1, run: p20 },
   { id: 'M1', tier: 1, needs: ['less'], run: m1 },
   { id: 'M2', tier: 1, needs: ['less'], run: m2 },
@@ -3390,6 +3458,8 @@ const ITEMS: Item[] = [
   { id: 'H14', tier: 1, needs: ['hl'], run: h14 },
   { id: 'H15', tier: 1, needs: ['hl'], run: h15 },
   { id: 'H16', tier: 1, needs: ['hl'], run: h16 },
+  { id: 'W3', tier: 1, needs: ['hl', 'rowstop'], run: w3 }, // wc-h1 running, and setup's workspace for its tab
+  { id: 'W4', tier: 1, needs: ['hl', 'rowstop'], run: w4 }, // the same
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
   { id: 'S2', tier: 1, needs: ['hl'], run: s2 }, // after H7: it restarts the preview too, twice
   { id: 'S3', tier: 1, run: s3 },
@@ -3596,6 +3666,8 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
       const ansi = f.screen(decodeURIComponent(m[1]));
       return json(res, { ansi, text: ansi.replace(/\u001b\[[0-9;]*m/g, ''), appScroll: false });
     }
+    if ((m = p.match(/^\/api\/panes\/([^/]+)\/question$/))) return json(res, f.questions[decodeURIComponent(m[1])] ?? { id: '' }); // none: its screen's
+    if ((m = p.match(/^\/api\/panes\/([^/]+)\/question$/))) return json(res, f.questions[decodeURIComponent(m[1])] ?? { id: '' }); // none: its screen's
     if ((m = p.match(/^\/api\/panes\/([^/]+)\/transcript$/))) {
       const items = f.transcripts[decodeURIComponent(m[1])];
       return json(res, !items ? { available: false } : u.searchParams.has('after') ? { available: true, sessionId: 's1', items: [], cursor: 1 }

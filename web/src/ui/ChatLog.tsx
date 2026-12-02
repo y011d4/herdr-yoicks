@@ -22,17 +22,17 @@ import { ActionIcon, Anchor, Box, Button, Code, Divider, Group, Image, MantinePr
 import { cloneElement, createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type HTMLAttributes, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
-import { usePrompt } from '../blocked-prompts.ts';
 import { DESKTOP_QUERY } from '../composer-keys.ts';
 import { openWorker, paneNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
-import { deskThreads, openThread, sentThread, setDeskChat, store, subscribe, threadKey } from '../store.ts';
+import { placeOf } from '../questions.ts';
+import { deskThreads, findPane, openThread, sentThread, setDeskChat, store, subscribe, threadKey } from '../store.ts';
 import { theme, useWide } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
 import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, lastBlocked, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, splitThread, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type Replies, type TimelineItem, type TodoEntry } from '../transcript.ts';
 import type { HeadlessCompaction, HeadlessOutgoing } from '../types.ts';
-import { moreAnswers, PromptBox, RowMenuItems } from './Dashboard.tsx';
 import { previewImage } from './Modals.tsx';
+import { QuestionCard } from './QuestionCard.tsx';
 import { StatusDot } from './Status.tsx';
 
 export interface ChatLog {
@@ -135,7 +135,10 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
   // an outbox entry the transcript has (an item with its id) is that item: never drawn twice
   const sent = outbox.filter((o) => !had.has(o.id));
   // nothing to show while its orchestrator works (a tail of hidden tool calls, a wake-up's first turn): its bubble alone
-  if (!items.length && !sent.length) return busy ? null : <Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>;
+  if (!items.length && !sent.length) {
+    const ends = desk && threads ? <EndAsks desk={threads} noticed={[]} /> : null;
+    return busy ? ends : <><Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>{ends}</>;
+  }
   const today = new Date().setHours(0, 0, 0, 0); // a new day draws the times again (a memo'd item keeps its own)
   const cut = cuts(items); // an interrupt appended later marks items before it: those are drawn again
   const list = split ? split.central : items;
@@ -149,6 +152,12 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
     return c === 'mark' && list[i - 1] !== items[j! - 1] ? undefined : c;
   };
   const asks = desk ? lastBlocked(list) : null; // where a worker waiting on the user shows what it waits on
+  // the panes those notices carry: the Desk's other blocked agents have theirs at the end
+  const noticed = !asks || !threads ? [] : [...asks].flatMap(([i, at]) => {
+    const it = list[i];
+    const { before, after } = splitNotices(it.kind === 'user' ? it.text : '');
+    return at.flatMap((j) => paneNamed(WORKER_NOTICE.exec([...before, ...after][j])?.[2] ?? '')?.paneId ?? []);
+  });
   // each drawn by its place in `items` (appended only: a place is an item), whichever list (the central one drops a worker's
   // blocked notice as it goes on); a piece of a cut turn by its turn's, then its own count
   const pieces = new Map<TimelineItem, number>();
@@ -178,6 +187,7 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
         const props = { item: it, desk, today, cut: cutOf(it, i), asks: asks?.get(i), compaction: it.kind === 'user' && it.id ? compacted.get(it.id) : undefined };
         return replies ? <WorkerEvent key={keyOf(it, i)} {...props} replies={replies} /> : <ChatItem key={keyOf(it, i)} {...props} />;
       })}
+      {desk && threads && <EndAsks desk={threads} noticed={noticed} />}
       {shown.map((o) => <Outgoing key={o.id} entry={o} today={today} act={undelivered} />)}
     </>
   );
@@ -792,24 +802,23 @@ function WorkerName({ name }: { name: string }) {
 }
 
 /** Under the chat's last status notice of worker `name`, which says it turned blocked (transcript.ts's lastBlocked), while
- *  the State has it blocked still: what it waits on, as its row shows it (Dashboard.tsx's PromptBox, read as the row's are:
- *  blocked-prompts.ts), so it is answered where it is read; its ⋯ has the other answers and Type an answer…, its drawer.
- *  Nothing read (no question on its screen), or the worker moved on: nothing, the notice alone. */
+ *  the State has it blocked still: what it waits on, as a card answered there (QuestionCard.tsx). Nothing read, or the
+ *  worker moved on: nothing, the notice alone. */
 function WorkerAsks({ name }: { name: string }) {
   const paneId = useSyncExternalStore(subscribe, () => { const p = paneNamed(name); return p?.agent?.status === 'blocked' ? p.paneId : ''; });
-  const asks = usePrompt(paneId, !!paneId);
-  const ref = useRef<HTMLSpanElement>(null);
-  // read after the notice was drawn, it grows the log as an image coming in does: the chat's pin to its end follows it (pane-view.ts)
-  useLayoutEffect(() => { ref.current?.dispatchEvent(new Event('load')); }, [asks]);
-  return asks && (
-    <PromptBox ref={ref} paneId={paneId} asks={asks} className="w-full max-w-[460px] self-center" hook={{ 'data-chat-prompt': name }}
-      more={(
-        <Menu position="bottom-end" radius="md">
-          <Menu.Target><Button size="compact-sm" variant="default" className="touch:h-9" data-action="answer-more" aria-label="More answers">&#8943;</Button></Menu.Target>
-          <Menu.Dropdown data-chat-more={name}><RowMenuItems groups={[moreAnswers(paneId, asks)]} leave={() => {}} /></Menu.Dropdown>
-        </Menu>
-      )} />
-  );
+  return paneId ? <QuestionCard paneId={paneId} name={name} at="notice" /> : null;
+}
+
+/** At the end of Desk `desk`'s chat, after its items: the cards of its account's blocked agents no notice in it carries (one
+ *  started by hand, one whose watch ended, one whose notice waits behind the Desk's question), and of those whose card was
+ *  first drawn here (a notice coming in later leaves it). `noticed`: the panes the notices carry. */
+function EndAsks({ desk, noticed }: { desk: string; noticed: string[] }) {
+  const ids = useSyncExternalStore(subscribe, () => (store.appState?.orchestrators.find((o) => o.name === desk)?.agents ?? [])
+    .filter((id) => findPane(id)?.pane?.agent?.status === 'blocked' && (!noticed.includes(id) || placeOf(id) === 'end')).join(' '));
+  return ids ? ids.split(' ').map((id) => {
+    const p = findPane(id);
+    return <QuestionCard key={id} paneId={id} name={p?.pane.agent?.herdrName || p?.tab.label || id} at="end" />;
+  }) : null;
 }
 
 /** Where a compaction cut its conversation (the bridge's line at its transcript's boundary), with what it did to the

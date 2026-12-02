@@ -61,7 +61,7 @@ export async function apiFetch(path: string, options: RequestInit = {}): Promise
 
 // A failed request's body: the bridge's error envelope (types.ts, checked against its
 // recordings), or whatever came back instead ({} when it wasn't JSON).
-type ErrorBody = Partial<ApiErrorResponse> | null;
+type ErrorBody = (Partial<ApiErrorResponse> & { step?: number }) | null;
 
 // T: the response type the caller reads (types.ts's REST responses), unchecked at runtime.
 export async function apiGet<T = unknown>(path: string): Promise<T> {
@@ -73,10 +73,11 @@ export async function apiGet<T = unknown>(path: string): Promise<T> {
   return resp.json() as Promise<T>;
 }
 
-export function apiError(data: ErrorBody, status: number): Error & { code?: string; status?: number } {
-  const e = new Error(data?.error?.message ?? `HTTP ${status}`) as Error & { code?: string; status?: number };
+export function apiError(data: ErrorBody, status: number): Error & { code?: string; status?: number; step?: number } {
+  const e = new Error(data?.error?.message ?? `HTTP ${status}`) as Error & { code?: string; status?: number; step?: number };
   e.code = data?.error?.code; // e.g. 'prompt_changed'/'no_profile' — lets callers branch on the reason
   e.status = status;
+  e.step = data?.step; // a pane answer's 409 question_changed: the question it stopped at (types.ts's AnswerConflict)
   return e;
 }
 
