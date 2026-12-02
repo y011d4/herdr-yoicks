@@ -481,7 +481,7 @@ All in `internal/bridge/` (one package):
   agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Desk and to that Desk, and its routes from
   when Desks were called Homes, `#/home` and `#/home/<name>`, to `#/desk` and `#/desk/<name>`.
   A Desk's agents are its column's rows, blocked first (under Needs you), then working, done, idle (`byUrgency`; `AgentRow`, with the time; a tap
-  anywhere on one opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM`/`RowMenuItems`, in `Dashboard.tsx`; Enter/Space too;
+  anywhere on one (but on its Ask or ↗) opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM`/`RowMenuItems`, in `Dashboard.tsx`; Enter/Space too;
   no button at rest, in every part of the column: with a mouse, while hovered, focused or its menu open, its actions in its time's and status's
   place, at its first line's right end where a to-do item's ✓ Done and ⋯ end (`RowActions`: one grid cell as wide as the wider of the two, so the
   name never moves or runs under them; `RowIcon`s, SVG, as tall as the line): Ask (a running Desk's), Open in herdr (↗, a PC's), ⋯ (the row's own

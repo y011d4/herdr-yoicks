@@ -9,7 +9,7 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   location, its git branch and its kind (a Claude agent's model once it has replied). Its status is live (idle /
   working / **blocked** / done), blocked first; a done agent you open on the phone reads as idle there (herdr's own
   state is left as is).
-- **A tap or a click anywhere on a row** (but on a button it shows) opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's
+- **A tap or a click anywhere on a row** (but on its **Ask** or **↗**, which do their own) opens its menu, as on a to-do item: **Open** (the agent in the app), on a PC's
   browser **Open in herdr** first (herdr on the PC switches to that agent's workspace, tab and pane) and **Show here**
   (the browser instead), and **Stop agent…**; on a running Desk's rows, **Ask the orchestrator** quotes the agent (its
   name, purpose, pane and status) in the Desk's composer, to ask about it, "is it still needed?" say.
