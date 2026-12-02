@@ -195,7 +195,7 @@ the end of the chat; a card stays where it first showed.
 - **From elsewhere:** the worker's row in the Desk's column (under **Waiting on you**) has its first question and
   **Answer…** ([its row](./app#menu)), and its [thread](#threads) a line, **Waiting on you · Answer in the chat**, never
   a second card. Either brings the chat to the card, opens it and outlines it for two seconds (on a phone the drawer of
-  Desks closes first).
+  Desks, or the thread's sheet, closes first).
 
 ## Waking the orchestrator {#wakes}
 

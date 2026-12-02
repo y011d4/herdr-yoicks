@@ -179,7 +179,7 @@ worker (手で起動した worker など) のカードは、チャットの末�
 - **ほかの場所から:** Desk の列 (**Waiting on you** の下) にある worker の行には、最初の質問と **Answer…** があります
   ([エージェントの行](./app#menu))。その worker の[スレッド](#threads)には、2 枚目のカードではなく
   **Waiting on you · Answer in the chat** の 1 行が出ます。どちらを押しても、チャットがカードまでスクロールし、カードが開いて
-  2 秒間枠で示されます (スマホでは先に Desk のドロワーが閉じます)。
+  2 秒間枠で示されます (スマホでは先に Desk のドロワーやスレッドのシートが閉じます)。
 
 ## orchestrator を起こすもの {#wakes}
 
