@@ -6,6 +6,7 @@ import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import { actionLabel, dueLabel, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel } from '../src/todos.ts';
+import { LONG_PRESS } from '../src/swipe.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../src/types.ts';
 import { needsYou, Todos, useMinute } from '../src/ui/Todos.tsx';
 import { state as recorded } from './contract.gen.ts';
@@ -133,7 +134,7 @@ describe('Todos', () => {
       item('d4e5f6', 'delete ~/backup.tgz', { due: at('2026-11-28T09:00:00') }),
       item('0a0b0c', 'run /login in side', { due: at('2026-11-27T09:00:00') }),
     ]));
-    assert.deepEqual(rows(), ['a1b2c3:merge PR #119w-todoherdr-yoicks#119 ↗⋮', '0a0b0c:run /login in sidedue today 09:00⋮']);
+    assert.deepEqual(rows(), ['a1b2c3:merge PR #119w-todoherdr-yoicks#119 ↗', '0a0b0c:run /login in sidedue today 09:00']);
     const link = container.querySelector<HTMLAnchorElement>('[data-link="herdr-yoicks#119"]')!;
     assert.equal(link.getAttribute('href'), 'https://github.com/o/herdr-yoicks/pull/119');
     assert.equal(link.getAttribute('target'), '_blank');
@@ -144,7 +145,7 @@ describe('Todos', () => {
     assert.equal(later.textContent, 'Later (1) ›');
     await fire(() => later.click());
     assert.equal(later.getAttribute('aria-expanded'), 'true');
-    assert.deepEqual(rows().slice(2), ['d4e5f6:delete ~/backup.tgztomorrow 09:00⋮']);
+    assert.deepEqual(rows().slice(2), ['d4e5f6:delete ~/backup.tgztomorrow 09:00']);
   });
 
   it("doesn't link a url that isn't http(s)", async () => {
@@ -205,21 +206,21 @@ describe('Todos', () => {
     vi.useFakeTimers();
     await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
     await fire(() => check('a1b2c3').click());
-    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in⋮']);
+    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in']);
     assert.equal(menu(), null, 'not its menu');
     assert.ok(document.activeElement === undoOf('a1b2c3'), 'the focus, gone with ○, on Undo');
     await pass(UNDO_WINDOW - 1);
     assert.deepEqual(reqs, [], 'nothing before the window is over');
     await pass(1);
     assert.deepEqual(reqs.map((r) => `${r.method} ${r.url}`), ['DELETE /api/orchestrators/personal/todos/a1b2c3']);
-    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in⋮'], 'until the State push drops it, with no Undo now');
+    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in'], 'until the State push drops it, with no Undo now');
     await fire(() => reqs[0].answer(404, { error: { code: 'not_found', message: 'no item' } }));
     assert.equal(getToasts().length, 0);
     await fire(() => check('d4e5f6').click());
     await pass(UNDO_WINDOW);
     await fire(() => reqs[1].answer(500, { error: { code: 'error', message: 'could not save the to-do list: disk full' } }));
     assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Could not tick it off: could not save the to-do list: disk full']);
-    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in⋮'], 'back, to tick off again');
+    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in'], 'back, to tick off again');
   });
 
   it('Undo sends nothing, ever: the item is back as it was, the focus on it', async () => {
@@ -228,7 +229,7 @@ describe('Todos', () => {
     await fire(() => check('a1b2c3').click());
     await pass(UNDO_WINDOW - 1);
     await fire(() => undoOf('a1b2c3')!.click());
-    assert.deepEqual(rows(), ['a1b2c3:merge it⋮']);
+    assert.deepEqual(rows(), ['a1b2c3:merge it']);
     assert.ok(document.activeElement === row('a1b2c3'), 'the focus, gone with Undo, on the item');
     await pass(60_000);
     assert.deepEqual(reqs, []);
@@ -243,7 +244,7 @@ describe('Todos', () => {
     assert.ok(container.querySelector('[data-todo-menu="d4e5f6"]') && menu(), 'its menu');
     await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-done"]')!.click());
     assert.equal(menu(), null, 'closed by it');
-    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6~Done: log in', '0a0b0c:rotate it⋮'], 'two at once');
+    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6~Done: log in', '0a0b0c:rotate it'], 'two at once');
     await pass(UNDO_WINDOW);
     assert.deepEqual(reqs.map((r) => `${r.method} ${r.url}`), ['DELETE /api/orchestrators/personal/todos/a1b2c3', 'DELETE /api/orchestrators/personal/todos/d4e5f6']);
   });
@@ -259,7 +260,7 @@ describe('Todos', () => {
     await fire(() => check('d4e5f6').click());
     // a push: the list as the bridge has it now, one more item on it
     await fire(() => push({ ...structuredClone(o), todos: [...structuredClone(o.todos!), item('0a0b0c', 'rotate it')] }));
-    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6~Done: log in', '0a0b0c:rotate it⋮']);
+    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6~Done: log in', '0a0b0c:rotate it']);
     await fire(() => undoOf('d4e5f6')!.click());
     await pass(UNDO_WINDOW - 2_000);
     assert.deepEqual(reqs.map((r) => r.url), ['/api/orchestrators/personal/todos/a1b2c3'], "the first's window over, the second undone");
@@ -287,7 +288,7 @@ describe('Todos', () => {
       await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-dismiss"]')!.click());
     };
     await dismiss('a1b2c3');
-    assert.deepEqual(rows(), ['a1b2c3~Dismissed: merge it', 'd4e5f6:log in⋮']);
+    assert.deepEqual(rows(), ['a1b2c3~Dismissed: merge it', 'd4e5f6:log in']);
     await pass(UNDO_WINDOW);
     assert.deepEqual(reqs.map((r) => `${r.method} ${r.url}`), ['DELETE /api/orchestrators/personal/todos/a1b2c3?dismiss=1']);
     await fire(() => reqs[0].answer(200, { ok: true }));
@@ -295,7 +296,162 @@ describe('Todos', () => {
     await pass(UNDO_WINDOW);
     await fire(() => reqs[1].answer(500, { error: { code: 'error', message: 'could not save the to-do list: disk full' } }));
     assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Could not dismiss it: could not save the to-do list: disk full']);
-    assert.deepEqual(rows().slice(1), ['d4e5f6:log in⋮'], 'back');
+    assert.deepEqual(rows().slice(1), ['d4e5f6:log in'], 'back');
+  });
+
+  describe('a finger on an item (a touch screen)', () => {
+    // happy-dom lays nothing out: an item 300px wide, the actions a swipe left uncovers 216px
+    beforeEach(() => {
+      vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockImplementation(function (this: HTMLElement) {
+        return this.dataset.todoActs != null ? 216 : 300;
+      });
+    });
+    afterEach(() => { vi.restoreAllMocks(); });
+    const wrap = (id: string): HTMLElement => row(id).parentElement!;
+    const sheet = (): HTMLElement | null => container.querySelector<HTMLElement>('[data-todo-sheet]');
+    const acts = (id: string): HTMLElement => container.querySelector<HTMLElement>(`[data-todo-acts="${id}"]`)!;
+    // a finger on `el` at time 0: each point `[x, y, ms]` a move, the last one where it lifts; returns that touchend
+    const finger = async (el: Element, ...pts: [number, number, number][]): Promise<TouchEvent> => {
+      const send = (type: string, [x, y, t]: [number, number, number]): TouchEvent => {
+        const touch = new Touch({ identifier: 1, target: el, clientX: x, clientY: y });
+        const e = new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [touch], changedTouches: [touch] });
+        Object.defineProperty(e, 'timeStamp', { value: t });
+        el.dispatchEvent(e);
+        return e;
+      };
+      await fire(() => { send('touchstart', [100, 20, 0]); });
+      for (const p of pts.slice(0, -1)) await fire(() => { send('touchmove', p); });
+      let end!: TouchEvent;
+      await fire(() => { end = send('touchend', pts.at(-1)!); });
+      return end;
+    };
+    // a finger held still on `el` past LONG_PRESS, its timer run, then lifted
+    const press = async (el: Element): Promise<TouchEvent> => {
+      const send = (type: string, t: number): TouchEvent => {
+        const touch = new Touch({ identifier: 1, target: el, clientX: 100, clientY: 20 });
+        const e = new TouchEvent(type, { bubbles: true, cancelable: true, touches: type === 'touchend' ? [] : [touch], changedTouches: [touch] });
+        Object.defineProperty(e, 'timeStamp', { value: t });
+        el.dispatchEvent(e);
+        return e;
+      };
+      await fire(() => { send('touchstart', 0); });
+      await pass(LONG_PRESS);
+      let end!: TouchEvent;
+      await fire(() => { end = send('touchend', LONG_PRESS + 100); });
+      return end;
+    };
+
+    it('a swipe right past DONE_AT of its width ticks it off, sent after the undo window; short of it, it goes back', async () => {
+      vi.useFakeTimers();
+      await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
+      const short = await finger(row('d4e5f6'), [130, 22, 20], [160, 22, 40], [200, 22, 60]); // 100px: past it at 105
+      assert.ok(short.defaultPrevented, 'a swipe: no click after it');
+      assert.equal(row('d4e5f6').style.transform, '', 'back');
+      const t = row('a1b2c3');
+      const end = await finger(t, [120, 21, 20], [160, 22, 40], [220, 24, 60]); // 120px
+      assert.ok(end.defaultPrevented);
+      assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in']);
+      assert.ok(!menu(), 'not its menu');
+      await pass(UNDO_WINDOW - 1);
+      assert.deepEqual(reqs, [], 'nothing before the window is over');
+      await pass(1);
+      assert.deepEqual(reqs.map((r) => `${r.method} ${r.url}`), ['DELETE /api/orchestrators/personal/todos/a1b2c3']);
+    });
+
+    it('the face follows the finger across, its done marked once past DONE_AT; a vertical drag is the scroll, and does nothing', async () => {
+      vi.useFakeTimers();
+      await show(desk([item('a1b2c3', 'merge it')]));
+      const t = row('a1b2c3');
+      // each event sent: whether it was cancelled
+      const sent: boolean[] = [];
+      const send = (type: string, x: number, y: number): void => {
+        const touch = new Touch({ identifier: 1, target: t, clientX: x, clientY: y });
+        const e = new TouchEvent(type, { bubbles: true, cancelable: true, touches: [touch], changedTouches: [touch] });
+        t.dispatchEvent(e);
+        sent.push(e.defaultPrevented);
+      };
+      await fire(() => { send('touchstart', 100, 20); send('touchmove', 104, 20); send('touchmove', 150, 20); });
+      assert.deepEqual(sent, [false, false, true], "a swipe's moves are its own (no scroll, no fling: Chrome would take the next tap to stop it), not before it is one");
+      assert.deepEqual([t.style.transform, wrap('a1b2c3').dataset.swipe, wrap('a1b2c3').hasAttribute('data-armed')], ['translateX(50px)', 'right', false]);
+      await fire(() => { send('touchmove', 210, 20); });
+      assert.deepEqual([t.style.transform, wrap('a1b2c3').hasAttribute('data-armed')], ['translateX(110px)', true]);
+      await fire(() => { send('touchmove', 100, 20); });
+      assert.equal(wrap('a1b2c3').hasAttribute('data-armed'), false, 'back under it');
+      await fire(() => { t.dispatchEvent(new TouchEvent('touchcancel', { bubbles: true })); });
+      assert.equal(t.style.transform, '', 'a cancel puts it back');
+      sent.length = 0;
+      await fire(() => { send('touchstart', 100, 20); send('touchmove', 102, 40); send('touchmove', 160, 50); t.dispatchEvent(new TouchEvent('touchend', { bubbles: true, cancelable: true })); });
+      assert.deepEqual(sent, [false, false, false], "a scroll's are the list's");
+      // down, then across: a scroll it stays, held past a long press too
+      const end = await finger(t, [102, 40, 20], [180, 60, 40], [240, 60, LONG_PRESS + 200]);
+      await pass(LONG_PRESS);
+      assert.equal(end.defaultPrevented, false, "the list's");
+      assert.deepEqual([t.style.transform, !!sheet(), !!menu(), rows()], ['', false, false, ['a1b2c3:merge it']]);
+    });
+
+    it('a swipe left uncovers Snooze, Dismiss and More: each does as its menu does; a tap on it or anywhere else puts them away', async () => {
+      vi.useFakeTimers();
+      await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
+      const t = row('a1b2c3');
+      const open = async (): Promise<void> => { await finger(row('a1b2c3'), [80, 20, 20], [20, 21, 40], [-200, 22, 60]); };
+      await open();
+      assert.deepEqual([t.style.transform, wrap('a1b2c3').dataset.swipe], ['translateX(-216px)', 'left'], 'as far as its actions, no further');
+      assert.deepEqual([...acts('a1b2c3').querySelectorAll('button')].map((b) => `${b.dataset.action}:${b.textContent}`),
+        ['swipe-snooze:Snooze', 'swipe-dismiss:Dismiss', 'swipe-more:More']);
+      // a tap on the item: they go, and its menu doesn't open
+      const tap = await finger(t, [100, 20, 50]);
+      assert.ok(tap.defaultPrevented, 'no click');
+      assert.equal(t.style.transform, '');
+      // a tap elsewhere
+      await open();
+      await fire(() => { row('d4e5f6').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
+      assert.equal(t.style.transform, '', 'away');
+      // Snooze: its panel under the item
+      await open();
+      await fire(() => acts('a1b2c3').querySelector<HTMLElement>('[data-action="swipe-snooze"]')!.click());
+      assert.ok(container.querySelector('[data-snooze="a1b2c3"]'), 'its Snooze… panel');
+      assert.equal(t.style.transform, '', 'they went');
+      // More: its sheet
+      await open();
+      await fire(() => acts('a1b2c3').querySelector<HTMLElement>('[data-action="swipe-more"]')!.click());
+      assert.ok(sheet(), 'its sheet');
+      await fire(() => sheet()!.querySelector<HTMLElement>('[data-action="todo-sheet-cancel"]')!.click());
+      // Dismiss: after the window
+      await open();
+      await fire(() => acts('a1b2c3').querySelector<HTMLElement>('[data-action="swipe-dismiss"]')!.click());
+      assert.deepEqual(rows(), ['a1b2c3~Dismissed: merge it', 'd4e5f6:log in']);
+      await pass(UNDO_WINDOW);
+      assert.deepEqual(reqs.map((r) => `${r.method} ${r.url}`), ['DELETE /api/orchestrators/personal/todos/a1b2c3?dismiss=1']);
+    });
+
+    it("a long press opens its sheet over the list, its menu's actions, the pressed item as it was: no click after the lift, and the first tap in it is taken", async () => {
+      vi.useFakeTimers();
+      let asked = 0;
+      ({ container, unmount } = await render(<Todos o={desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')])} now={NOW} ask={() => { asked++; }} />));
+      const t = row('a1b2c3');
+      const end = await press(t);
+      assert.ok(row('a1b2c3') === t && t.isConnected, 'the pressed item, not drawn anew');
+      assert.ok(end.defaultPrevented, "its lift's click cancelled: the sheet under the finger would take it");
+      assert.ok(!menu(), 'not its menu');
+      const s = sheet()!;
+      assert.equal(s.dataset.todoSheet, 'a1b2c3');
+      assert.deepEqual([...s.querySelectorAll<HTMLElement>('[data-action]')].map((b) => b.dataset.action),
+        ['todo-done', 'todo-dismiss', 'todo-snooze', 'todo-ask', 'todo-sheet-cancel'], "its menu's, then Cancel");
+      // its first tap: Mark done
+      await fire(() => s.querySelector<HTMLElement>('[data-action="todo-done"]')!.click());
+      assert.ok(!sheet(), 'closed');
+      assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in']);
+      assert.ok(document.activeElement === undoOf('a1b2c3'), 'the focus on Undo');
+      // Ask closes it too
+      await press(row('d4e5f6'));
+      await fire(() => sheet()!.querySelector<HTMLElement>('[data-action="todo-ask"]')!.click());
+      assert.deepEqual([asked, !!sheet()], [1, false]);
+      // a move before LONG_PRESS: no press
+      await finger(row('d4e5f6'), [100, 40, 100], [100, 40, LONG_PRESS + 100]);
+      await pass(LONG_PRESS);
+      assert.ok(!sheet(), 'a scroll, no sheet');
+      await fire(() => undoOf('a1b2c3')!.click()); // nothing left on its way for the next test
+    });
   });
 
   it('Snooze… opens its panel under the item: a preset or a day and time of its own puts it off (PATCH {due}) after the window; one not ahead, or a failure, says so', async () => {
@@ -314,12 +470,12 @@ describe('Todos', () => {
     assert.equal(panel()!.querySelector<HTMLInputElement>('[data-snooze-input]')!.value, '2026-11-28T09:00');
     await fire(() => presets[1].click());
     assert.equal(panel(), null, 'closed');
-    assert.deepEqual(rows(), ['a1b2c3~Snoozed until Fri 11/27 15:00: merge it', 'd4e5f6:log in⋮']);
+    assert.deepEqual(rows(), ['a1b2c3~Snoozed until Fri 11/27 15:00: merge it', 'd4e5f6:log in']);
     assert.ok(document.activeElement === undoOf('a1b2c3'), 'the focus, gone with the panel, on Undo');
     await pass(UNDO_WINDOW);
     assert.deepEqual(reqs.map((r) => `${r.method} ${r.url} ${r.body}`), [`PATCH /api/orchestrators/personal/todos/a1b2c3 {"due":${at('2026-11-27T15:00:00')}}`]);
     await fire(() => reqs[0].answer(200, { ok: true }));
-    assert.deepEqual(rows(), ['a1b2c3:merge it⋮', 'd4e5f6:log in⋮'], 'itself again, until the State push moves it under Later');
+    assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in'], 'itself again, until the State push moves it under Later');
     assert.equal(getToasts().length, 0, 'its row said it');
     // its own day and time; one not ahead is refused here
     await open();
@@ -337,7 +493,7 @@ describe('Todos', () => {
     assert.equal(reqs[1].body, `{"due":${at('2026-11-29T20:30:00')}}`);
     await fire(() => reqs[1].answer(500, { error: { code: 'error', message: 'could not save the to-do list: disk full' } }));
     assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Could not snooze it: could not save the to-do list: disk full']);
-    assert.deepEqual(rows(), ['a1b2c3:merge it⋮', 'd4e5f6:log in⋮'], 'back');
+    assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in'], 'back');
     // cancelled: nothing
     await open();
     await fire(() => panel()!.querySelector<HTMLElement>('[data-action="snooze-cancel"]')!.click());
@@ -405,11 +561,11 @@ describe('Todos', () => {
     const until = (t: string): Promise<void> => fire(() => { vi.advanceTimersByTime(at(t) - Date.now()); });
     assert.deepEqual(rows(), []);
     await fire(() => container.querySelector<HTMLElement>('[data-action="todo-later"]')!.click());
-    assert.deepEqual(rows(), ['a1b2c3:merge itSun 11/29 09:00⋮']);
+    assert.deepEqual(rows(), ['a1b2c3:merge itSun 11/29 09:00']);
     await until('2026-11-29T08:59:59');
-    assert.deepEqual(rows(), ['a1b2c3:merge ittoday 09:00⋮'], 'the night over: by its day again');
+    assert.deepEqual(rows(), ['a1b2c3:merge ittoday 09:00'], 'the night over: by its day again');
     await until('2026-11-29T09:00:00');
-    assert.deepEqual(rows(), ['a1b2c3:merge itdue today 09:00⋮']);
+    assert.deepEqual(rows(), ['a1b2c3:merge itdue today 09:00']);
     assert.equal(container.querySelector('[data-action="todo-later"]'), null);
   });
 
