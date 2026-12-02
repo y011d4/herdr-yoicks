@@ -49,7 +49,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   の遷移、それに orchestrator の新しい警告を伝える `{"type":"orchestrator_alert","name","kind","message"}` を送ります
   (セッションと種類ごとに 1 回。`notify_url` があれば ntfy にも送ります。`name` が `""` で
   `kind` が `"canary"` のものは Claude Code の確認の失敗で、1 回だけです。`kind` が `"todo"` のものは期限が来たやることリストの項目で、各項目
-  1 回ずつ、orchestrator が確かめたあと (遅くとも 5 分後) に、その本文を `message` に入れ、Desk ごとに 1 つの通知にまとめます。`kind` が `"schedule"` のものはスケジュールの確認の失敗で、
+  1 回ずつ、orchestrator が確かめたあと (確かめなければおよそ 5 分後、止まっている Desk ではすぐ) に、その本文を `message` に入れ、Desk ごとに 1 つの通知にまとめます。`kind` が `"schedule"` のものはスケジュールの確認の失敗で、
   失敗ごとに 1 日 1 回、`message` にそのスケジュールと理由が入ります)。
   orchestrator の working → done と → blocked は、`paneId: "hl:<name>"`
   と、そのラベルを `workspaceLabel` に入れた `agent_status` として届きます。`{"type":"watch_transcript","paneId":…}` は transcript の

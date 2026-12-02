@@ -162,7 +162,8 @@ An item that comes due isn't reminded as it was written days ago. A PR's item ha
 your `gh`: merged or closed, the item is taken off without a reminder, and the orchestrator is told, so it can take
 the next step (a deploy, say). Any other item wakes the orchestrator, which checks it is still current: it leaves it
 as it is, rewords it, puts it off to later, or takes it off. You are then reminded of it as it reads, or not at all
-once it is off. If the orchestrator does neither within 5 minutes, or is stopped, you are reminded of it as it was.
+once it is off. If the orchestrator does none of these within about 5 minutes, you are reminded of it as it was. A
+stopped Desk checks nothing: you are reminded of its items as they are when they come due.
 
 With a mouse, an item under the pointer (or focused from the keyboard) shows **✓ Done**, which ticks it off as **Mark
 done** does, and **⋯** (its menu) at its right end. A touch screen has no hover: there each item has a **○** at its left
@@ -187,7 +188,7 @@ What decides what about it:
 
 - **Built in:** the `todo` tool, the list under **Needs you** on the Desk, keeping it across Stop,
   Clear and restarts ([in its Desk's directory](../reference/files#desk-dirs)), when an item comes due its PR looked up
-  and the orchestrator woken to check it, then one reminder (5 minutes at most after it), and
+  and the orchestrator woken to check it, then one reminder (about 5 minutes after it at the latest), and
   waking the orchestrator when you tick an item off (a stopped one isn't told).
 - **The bundled rules** say what goes on it: what only you can do, such as a PR to merge, a login or
   a decision you owe; never a blocked worker or its own question (open or put off), which the Desk shows anyway. They
