@@ -1088,7 +1088,7 @@ describe("a headless orchestrator's Desk", () => {
         p.headless!.compactions = figures ? [{ id: 'b0', from: 80, to: null }, { id: 'b2', from: 64.2, to: 12.5 }] : [];
       });
     await desk(compact({ state: 'running', from: 64 }, 'working'));
-    assert.equal(bubble()!.textContent, 'compacting…■');
+    assert.equal(bubble()!.textContent, 'compacting…'); assert.ok(bubble()!.querySelector('#btn-desk-interrupt[aria-label="Interrupt"] svg'), '■');
     assert.equal($('#screen-pane > [role="status"]').textContent, 'The orchestrator is compacting its conversation.');
     const line = (text: string, id?: string) => ({ kind: 'user', text, ...(id && { id }), sidechain: false, ts: null });
     await answer('/transcript', { ...transcript[0], items: [line('[yoicks] compaction failed: Not enough messages to compact.', 'b1'), line('hello'),
@@ -1099,7 +1099,7 @@ describe("a headless orchestrator's Desk", () => {
     assert.deepEqual(dividers(), ['failed: Compaction failed: Not enough messages to compact.', 'done: Compacted automatically', 'done: Compacted · context 64% → 13%']);
     assert.ok(container.querySelector('#desk-activity') === null, 'nothing over the composer');
     await fire(() => onState(compact({ from: 64, to: 12.5 }, 'working', true))); // the next turn: its own
-    assert.equal(bubble()!.textContent, 'thinking…■');
+    assert.equal(bubble()!.textContent, 'thinking…'); assert.ok(bubble()!.querySelector('#btn-desk-interrupt[aria-label="Interrupt"] svg'), '■');
     assert.equal(dividers().length, 3);
   });
 

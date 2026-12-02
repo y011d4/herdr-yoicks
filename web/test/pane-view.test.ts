@@ -579,6 +579,8 @@ describe("pane view: a Desk's orchestrator at work", () => {
       view.onState();
     };
     const bubble = () => chatLog().querySelector<HTMLElement>('[data-typing]');
+    // its words, then ■ where it has its button (drawn: no glyph)
+    const shown = (): string => bubble()!.textContent + (bubble()!.querySelector('#btn-desk-interrupt[aria-label="Interrupt"] svg') ? '■' : '');
     const said = (items: TimelineItem[], cursor: number, reset = false): void =>
       push({ type: 'transcript_items', paneId: 'hl:personal', available: true, sessionId: transcript[0].sessionId!, items, cursor, reset });
     const tool: TimelineItem = { kind: 'tool_use', id: 't1', name: 'agent_read', summary: 'wc-shell', todos: null, ask: null, sidechain: false, ts: null };
@@ -586,22 +588,22 @@ describe("pane view: a Desk's orchestrator at work", () => {
     view = createPaneView(container, 'hl:personal', { showToggle() {}, modeChanged() {}, prompt() {}, jump() {}, interrupt: () => stops++ });
     at('working');
     await answer('/transcript', { ...transcript[0], items: [{ kind: 'user', text: 'look at it', sidechain: false, ts: null }] });
-    assert.equal(bubble()!.textContent, 'thinking…■');
+    assert.equal(shown(), 'thinking…■');
     bubble()!.querySelector<HTMLElement>('#btn-desk-interrupt[aria-label="Interrupt"]')!.click();
     assert.equal(stops, 1, 'its ■ interrupts');
     assert.ok(chatLog().lastElementChild === bubble(), 'last');
     assert.ok(bubble()!.previousElementSibling!.matches('[data-outbox="queued"]'), 'after the message queued behind its turn');
     said([tool], 301); // a hidden tool call: no item drawn, the bubble says it
-    assert.equal(bubble()!.textContent, 'agent_read wc-shell■');
+    assert.equal(shown(), 'agent_read wc-shell■');
     said([{ kind: 'assistant', text: 'It is fine.', sidechain: false, ts: null }], 302);
-    assert.equal(bubble()!.textContent, 'thinking…■', 'it spoke: what comes next is its own');
+    assert.equal(shown(), 'thinking…■', 'it spoke: what comes next is its own');
     at('blocked'); // its question: the panel asks, nothing is being written
     assert.ok(bubble() === null);
     at('working', true);
-    assert.equal(bubble()!.textContent, 'compacting…■', 'compacting: its ■ stays at hand');
+    assert.equal(shown(), 'compacting…■', 'compacting: its ■ stays at hand');
     at('working');
     said([tool], 10, true); // a reconnect's re-watch: the log drawn afresh
-    assert.equal(bubble()!.textContent, 'agent_read wc-shell■');
+    assert.equal(shown(), 'agent_read wc-shell■');
     for (const end of ['done', 'idle', 'stopped'] as const) { // a reply, an interrupt, a Stop or a crash
       at('working');
       assert.ok(bubble());

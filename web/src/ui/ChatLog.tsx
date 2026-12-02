@@ -187,11 +187,15 @@ function Typing({ label, interrupt }: { label: string | null; interrupt?: () => 
         </span>
         <Text span ff="monospace" fz={12} c="dimmed" truncate>{label}</Text>
         {/* as high as the label's line (18px), so the bubble is as tall with it as without; on a touch screen it takes taps
-            on 44px around it, past what is drawn (its ::after, out of the box Mantine clips), inside the chat's 10px gaps */}
+            on 44px around it, past what is drawn (its ::after, out of the box Mantine clips), inside the chat's 10px gaps.
+            Its square is drawn, not a glyph (a font's ■ sits on its baseline, off the circle's middle): 8px in the 16px
+            inside the border, so on whole pixels */}
         {interrupt && (
           <ActionIcon id="btn-desk-interrupt" className="ml-auto shrink-0 touch:overflow-visible touch:after:absolute touch:after:-inset-[14px]"
-            variant="default" size="xs" radius="xl" fz={12} c="blocked"
-            aria-label="Interrupt" title="Interrupt: stop this turn (the message just sent comes back to the composer)" onClick={interrupt}>&#9632;</ActionIcon>
+            variant="default" size="xs" radius="xl" c="blocked"
+            aria-label="Interrupt" title="Interrupt: stop this turn (the message just sent comes back to the composer)" onClick={interrupt}>
+            <svg width="8" height="8" viewBox="0 0 8 8" aria-hidden="true"><rect width="8" height="8" rx="1" fill="currentColor" /></svg>
+          </ActionIcon>
         )}
       </Group>
     </Paper>
