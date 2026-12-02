@@ -286,8 +286,8 @@ All in `internal/bridge/` (one package):
   WS, first `/api/state`, a 401 → the token screen). Under it: `api.ts` (token, REST; a 401 →
   callback), `store.ts` (State, WS link, `view`, seen done, kept tasks; subscribe/emit), `drafts.ts` (the
   composer's unsent text per Desk name or pane id, in localStorage until sent, a Desk's under `home:<name>` as phones
-  have them saved, as the last Desk opened is `herdr_home`; a connected State
-  drops those of panes and orchestrators it no longer has), `ws.ts`
+  have them saved, as the last Desk opened is `herdr_home`, a thread's under `thread:<desk>:<worker>`; a connected State
+  drops those of panes and orchestrators it no longer has, a thread's with its Desk alone), `ws.ts`
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
   toasts). The screens are in `web/src/ui/`: Settings, in two parts (Desks and General: `ui/Settings.tsx`; ⚙ opens it on
@@ -488,7 +488,16 @@ All in `internal/bridge/` (one package):
   the whole height at the right, `--thread-w` 320–440px), its items drawn with `ChatItem` (no `WorkerAsks`: what a worker
   waits on is answered in the central chat and on its row, never there; a post about several workers a line pointing at the
   chat, `showInDeskChat`), its head the worker's status (ended: none runs under the name, or a later run took it), purpose,
-  Screen and herdr ↗; ✕, Escape (`useSheetEscape`), the row's Thread again or another Desk close it. The PC topbar's
+  Screen and herdr ↗; ✕, Escape (`useSheetEscape`), the row's Thread again or another Desk close it. At its foot, while its
+  worker runs, `Pane.tsx`'s `ThreadComposer` (PR 10): a message to the Desk (never the worker: the line over the field says
+  so, with the quote as sent), its one session's `send` as the Desk's composer's (`sendDraft`, shared, and `useDraftField`,
+  `enterToSend`), after the worker's `agentQuote` (as its row's Ask), which files it in the thread (`threadItems` by
+  `quotedWorker`), and with Also show in the Desk chat `transcript.ts`'s `alsoLine` after the quote (`parseQuote`'s
+  `also`: central too, never drawn; `threadReplies` counts such a message of the user's as a reply, never a line); its draft
+  `drafts.ts`'s `threadDraftKey`; locked while the Desk's question is open; none for an ended thread. A message not in the
+  transcript yet (the outbox) goes where `store.ts`'s `sentThread` says its item will: the pane draws it (`Outgoing`); a
+  chat collapsing its threads draws it only where it shows in the chat too, counts it in its thread's last line's "N
+  replies", and pane-view doesn't scroll to its end for it. The PC topbar's
   Collapse threads / Show all (`ThreadsToggle`, `store.threadsCollapsed`, localStorage per device, default show all; a
   phone always shows all) draws `central` only, a worker's start and each single-worker post with a summary as
   `EventRow` (name, words, time, `RepliesLine`: "N replies" opening the thread at that item, outlined, `data-at`), its

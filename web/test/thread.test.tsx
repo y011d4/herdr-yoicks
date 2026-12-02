@@ -5,10 +5,11 @@
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { closeThread, setAppState, setThreadsCollapsed, store } from '../src/store.ts';
+import { draftKey, getDraft, threadDraftKey } from '../src/drafts.ts';
+import { closeThread, openThread, setAppState, setThreadsCollapsed, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import type { TimelineItem } from '../src/transcript.ts';
-import type { AppState } from '../src/types.ts';
+import type { AppState, HeadlessOutgoing } from '../src/types.ts';
 import { createChatLog, type ChatLog } from '../src/ui/ChatLog.tsx';
 import { DeskPanel } from '../src/ui/DeskPanel.tsx';
 import { ThreadPane } from '../src/ui/Thread.tsx';
@@ -155,6 +156,81 @@ describe('a worker\'s thread beside the Desk\'s chat', () => {
     await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
     assert.equal(store.thread, null);
     assert.equal(location.hash, '#/pane/p3');
+  });
+});
+
+describe('replying in a thread', () => {
+  const QUOTE = '> Agent: w-review — レビューの指摘を直す (pane p3, done)';
+  let posts: { url: string; body: unknown }[];
+  beforeEach(() => {
+    posts = [];
+    store.seenDone = {};
+    vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => {
+      if (init.method === 'POST') posts.push({ url, body: JSON.parse(String(init.body)) });
+      return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
+    });
+  });
+  afterEach(() => localStorage.clear());
+  const field = (): HTMLTextAreaElement => $(pane, '#thread-input') as HTMLTextAreaElement;
+  const type = (text: string): Promise<void> => fire(() => { field().value = text; field().dispatchEvent(new Event('input', { bubbles: true })); });
+  const send = (): Promise<void> => act(async () => { $(pane, '#btn-thread-send')!.click(); await new Promise((r) => setTimeout(r, 0)); });
+  /** personal's State with `outbox` its messages not in its transcript yet */
+  const withOutbox = (outbox: HeadlessOutgoing[]): AppState => {
+    const s = structuredClone(recorded);
+    s.orchestrators.find((o) => o.name === 'personal')!.headless!.outbox = outbox;
+    return s;
+  };
+  const entry = (text: string): HeadlessOutgoing => ({ id: `id-${text.length}`, text, images: 0, at: today + 10 * 60_000, state: 'queued' });
+
+  it('sends to the Desk after the worker\'s quote, which the line over it shows, from a draft of its own', async () => {
+    await desk(CHAT);
+    await fire(() => openThread('personal', 'w-review'));
+    assert.equal($(pane, '[data-thread-quote]')!.textContent, `Sent to the Desk, not to w-review, as ${QUOTE}`);
+    assert.equal(field().placeholder, 'Message Personal about w-review…'); // its label
+    await type('Rebase it on main.');
+    assert.equal(getDraft(threadDraftKey('personal', 'w-review')), 'Rebase it on main.');
+    assert.equal(getDraft(draftKey('', 'personal')), '', 'the Desk\'s own composer\'s is apart');
+    // closed and opened again: its draft
+    await fire(closeThread);
+    await fire(() => openThread('personal', 'w-review'));
+    assert.equal(field().value, 'Rebase it on main.');
+    await send();
+    assert.deepEqual(posts, [{ url: '/api/orchestrators/personal/send', body: { text: `${QUOTE}\n\nRebase it on main.` } }]);
+    assert.equal(field().value, '');
+    assert.equal(getDraft(threadDraftKey('personal', 'w-review')), '');
+    // the Desk's chat too: its line after the quote, and the box off again
+    await type('Merge it once green.');
+    await fire(() => ($(pane, 'input[data-field="thread-also"]') as HTMLInputElement).click());
+    await send();
+    assert.deepEqual(posts[1].body, { text: `${QUOTE}\n\n> Also in the Desk chat\n\nMerge it once green.` });
+    assert.equal(($(pane, 'input[data-field="thread-also"]') as HTMLInputElement).checked, false);
+  });
+
+  it('shows a reply waiting in its thread; a chat collapsing its threads counts it under the thread\'s line, unless it shows it too', async () => {
+    const mine = entry(`${QUOTE}\n\nRebase it.`);
+    const also = entry(`${QUOTE}\n\n> Also in the Desk chat\n\nAnd merge it.`);
+    const other = entry('Anything else today?');
+    await desk(CHAT, withOutbox([mine, also, other]));
+    await act(async () => { log!.outbox([mine, also, other]); setThreadsCollapsed(true); });
+    await fire(() => openThread('personal', 'w-review'));
+    assert.deepEqual(texts(pane, '[data-outbox="queued"] .chat-md'), ['Rebase it.', 'And merge it.'], 'its own, waiting; not the other');
+    assert.deepEqual(texts(chat, '[data-outbox="queued"] .chat-md'), ['And merge it.', 'Anything else today?'], 'the chat\'s: not the one its thread\'s alone');
+    assert.deepEqual(texts(chat, '.chat-event .chat-replies'), ['Open thread', '3 replieslast 09:10']);
+    // in the transcript now: there as items, counted once
+    await act(async () => log!.append([{ ...u(mine.text, 11), id: mine.id }, { ...u(also.text, 12), id: also.id }]));
+    assert.deepEqual(texts(pane, '[data-outbox]'), []);
+    assert.deepEqual(texts(chat, '.chat-event .chat-replies'), ['Open thread', '3 replieslast 09:12']);
+  });
+
+  it('is locked while the Desk\'s question is open; a thread whose worker ended has none', async () => {
+    const s = structuredClone(recorded);
+    s.orchestrators.find((o) => o.name === 'personal')!.headless!.pending = { id: 'q1', questions: [] };
+    await desk([u(START, 1), a('<!-- thread w-review: done -->\nok', 2), u('[yoicks] started w-review (pane p3) in /src/b; delivered to w-review: go', 3)], s);
+    await fire(() => openThread('personal', 'w-review#2'));
+    assert.ok(field().disabled && ($(pane, '#btn-thread-send') as HTMLButtonElement).disabled);
+    await fire(() => openThread('personal', 'w-review'));
+    assert.ok($(pane, '#thread-input') === null, 'an earlier run: nobody to ask about');
+    assert.equal($(pane, '[data-thread-note]')!.textContent, 'Its worker has ended: write about it in the Desk\'s chat.');
   });
 });
 

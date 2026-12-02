@@ -1,7 +1,8 @@
 /**
  * drafts.ts — the composer's unsent text, kept on this phone per target until it is sent, so
  * switching Desk, leaving a pane or reloading doesn't lose it. A Desk's draft is kept under its
- * orchestrator's name (it outlives a Clear's new pane), any other under its pane. A State drops the
+ * orchestrator's name (it outlives a Clear's new pane), a reply in a worker's thread under the Desk's and the worker's
+ * names, any other under its pane. A State drops the
  * drafts of the panes and orchestrators it no longer has: herdr reuses pane ids. A draft can have a
  * quote too (a Desk's Reply on a message, Ask on a to-do item: transcript.ts's quote line), and a Desk's
  * the repository its next message is about (the composer's picker: transcript.ts's repoLine), kept the
@@ -32,6 +33,10 @@ export const draftKey = (paneId: string, desk?: string): string => (desk ? `home
 
 /** Where a Desk's unsaved rules (its Rules sheet's text) are kept. */
 export const rulesDraftKey = (desk: string): string => `rules:${desk}`;
+
+/** Where a reply in worker `name`'s thread of Desk `desk` is kept (ui/Thread.tsx's composer): as long as the Desk is,
+ *  never by its worker, whose name the State may lack a moment (agent.list fills it in). */
+export const threadDraftKey = (desk: string, name: string): string => `thread:${desk}:${name}`;
 
 export const getDraft = (key: string): string => load()[key] ?? '';
 
@@ -86,7 +91,8 @@ export function pruneDrafts(state: AppState): void {
   ]);
   for (const name of [STORAGE_DRAFTS, STORAGE_QUOTES, STORAGE_REPOS]) {
     const d = load(name);
-    const stale = Object.keys(d).filter((k) => !live.has(k));
+    // a thread's: while its Desk is
+    const stale = Object.keys(d).filter((k) => !live.has(k) && !(k.startsWith('thread:') && live.has(draftKey('', k.split(':')[1]))));
     if (!stale.length) continue;
     for (const k of stale) delete d[k];
     save(d, name);
