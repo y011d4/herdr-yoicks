@@ -210,6 +210,20 @@ describe('a worker\'s thread on a phone', () => {
     assert.ok(store.thread === null && location.hash === '#/desk/personal');
   });
 
+  it('comes back as the thread it showed last, another having taken the first one\'s place', async () => {
+    await desk(CHAT);
+    await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+    await fire(() => openThread('personal', 'w-docs')); // a name in it opens another
+    const hashed = new Promise((r) => { addEventListener('hashchange', r, { once: true }); });
+    location.hash = '#/pane/p3'; // left for a route
+    history.replaceState(null, '');
+    await act(() => hashed);
+    assert.equal(store.thread, null);
+    await back();
+    assert.equal(store.thread?.key, 'w-docs', 'Back: the one it showed');
+    await back(() => $(pane, '#btn-thread-close')!.click());
+  });
+
   it('opened from the drawer of Desks hides it, which Back shows again', async () => {
     await desk(CHAT);
     const r = await render(<DeskDrawer desk="personal" dot={null} />);

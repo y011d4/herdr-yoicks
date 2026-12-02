@@ -49,8 +49,10 @@ subscribe(() => {
   if (t === synced) return;
   const opened = !synced;
   synced = t;
-  if (t && opened && !sheet.get() && !matchMedia(WIDE_QUERY).matches) sheet.open(`${t.desk}\n${t.key}`);
-  else if (!t && sheet.get()) sheet.close(false); // the focus is Mantine's to give back
+  const name = t && `${t.desk}\n${t.key}`;
+  if (name && opened && !sheet.get() && !matchMedia(WIDE_QUERY).matches) sheet.open(name);
+  else if (name) sheet.rename(name); // another thread in its place: what Back onto its entry shows
+  else if (sheet.get()) sheet.close(false); // the focus is Mantine's to give back
 });
 sheet.subscribe(() => {
   const s = sheet.get();

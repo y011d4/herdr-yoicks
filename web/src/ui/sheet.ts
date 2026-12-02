@@ -88,6 +88,13 @@ export function historySheet(key: string) {
       history.pushState({ [key]: mark }, '');
       set({ name, mark, opener: focused(), at: location.href });
     },
+    /** The sheet on show is of `name` now (another thread in its place): Back or Forward onto its entry shows that. */
+    rename(name: string): void {
+      if (!current) return;
+      current.name = name;
+      const m = marks.get(current.mark);
+      if (m) m.name = name;
+    },
     /** Takes the sheet on show along to route `hash`, still on show: its entry becomes that route's (the route before it
      *  stays under it, as a link's would), so Back closes it onto that one. The URL changes at once (a fragment), so the
      *  mark is back on the entry before the hashchange looks for it; the popstate a fragment's navigation fires at once
