@@ -226,6 +226,9 @@ func TestSameAnswer(t *testing.T) {
 		{`bug, "see \"docs\", later"`, []string{"bug", `see "docs", later`}, true, true},
 		{`Fields, Errors, Glossary`, []string{"Errors", "Fields", "Glossary"}, true, true},
 		{`bug, 5" screen`, []string{"bug", `5" screen`}, true, true}, // quotes that don't pair
+		{`5" screen, 6" monitor`, []string{`5" screen`, `6" monitor`}, true, true},
+		{`5" screen, "see \"docs\", later"`, []string{`5" screen`, `see "docs", later`}, true, true},
+		{`"a\\b, c"`, []string{`a\b, c`}, true, true},
 		{`bug, docs`, []string{"bug"}, true, false},
 		{`bug, "see \"docs\", later"`, []string{"bug", `see "docs" later`}, true, false},
 		{`ship it, then "tag" it`, []string{`ship it, then "tag" it`}, false, true},

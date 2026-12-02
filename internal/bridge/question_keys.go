@@ -464,44 +464,20 @@ func (s *askScreen) reviewKey(qs []AskQuestion, as []askAnswer) (askKey, error) 
 }
 
 // sameAnswer: the review's answer is want's: a single-select question's as typed; a multi-select one's items in any
-// order, ", "-joined, one holding a comma quoted with its quotes and backslashes escaped (`bug, "see \"docs\", later"`).
-// Quotes aside: whether an item holding a quote alone is quoted wasn't seen.
+// order, ", "-joined, one holding a comma quoted with its quotes and backslashes escaped (`bug, "see \"docs\", later"`;
+// one holding a quote alone wasn't seen), compared as comma-separated parts with the quoting and quotes left out.
 func sameAnswer(shown string, want []string, multi bool) bool {
 	if !multi {
 		return len(want) == 1 && squash(shown) == squash(want[0])
 	}
-	plain := func(s string) string { return squash(strings.ReplaceAll(s, `"`, "")) }
-	var got []string
-	var item strings.Builder
-	quoted, escaped := false, false
-	for _, r := range shown + "," {
-		switch {
-		case escaped:
-			item.WriteRune(r)
-			escaped = false
-		case quoted && r == '\\':
-			escaped = true
-		case r == '"':
-			quoted = !quoted
-		case r == ',' && !quoted:
-			got = append(got, plain(item.String()))
-			item.Reset()
-		default:
-			item.WriteRune(r)
+	parts := func(s string) []string {
+		p := strings.Split(s, ",")
+		for i := range p {
+			p[i] = squash(p[i])
 		}
+		slices.Sort(p)
+		return p
 	}
-	if quoted { // its quotes don't pair: an item holding a quote alone, unquoted
-		got = strings.Split(strings.ReplaceAll(shown, `"`, ""), ",")
-		want = strings.Split(strings.Join(want, ","), ",")
-		for i := range got {
-			got[i] = plain(got[i])
-		}
-	}
-	exp := make([]string, len(want))
-	for i, w := range want {
-		exp[i] = plain(w)
-	}
-	slices.Sort(got)
-	slices.Sort(exp)
-	return slices.Equal(got, exp)
+	unquoted := strings.NewReplacer(`\\`, `\`, `\"`, "", `"`, "").Replace(shown)
+	return slices.Equal(parts(unquoted), parts(strings.ReplaceAll(strings.Join(want, ","), `"`, "")))
 }
