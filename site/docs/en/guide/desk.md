@@ -169,7 +169,8 @@ session, drops them.
 
 A worker blocked on you has a card in the Desk's chat, under the latest `[yoicks] <worker>: … → blocked` line about it,
 until it moves on. A worker of the Desk's account that no such line names (one you started by hand, say) has its card at
-the end of the chat; a card stays where it first showed.
+the end of the chat, and so does one whose line the chat no longer has (after a **Clear**, in a fresh session). A card
+shown at the end stays there until the worker moves on, even if a line about it comes in later.
 
 - **Its questions** (Claude Code's AskUserQuestion, read from the worker's transcript): closed, the card says who asks,
   how many questions and their headers, and the first one. **Answer…** opens it in place: a step for each question

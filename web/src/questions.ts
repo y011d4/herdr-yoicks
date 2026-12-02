@@ -7,8 +7,8 @@
  * none then (a permission, a Codex pane, no transcript on this host, an older bridge) is `{id: ''}`: the card reads the
  * screen instead (blocked-prompts.ts). A read that lands while a finger is down is drawn once it lifts, as blocked-prompts.ts's
  * (`drawn`). And each card's own state (`useCard`: open, the question on show, what each was
- * given, Chat about this, an answer on its way), by pane and question, and where its card was first drawn (`placeOf`), in
- * module Maps: a State push, a redraw or the chat drawn anew keeps them. A pane the State no longer has blocked loses them.
+ * given, Chat about this, an answer on its way), by pane and question, and whether its card was drawn at the chat's end
+ * (`atChatEnd`), in module Maps: a State push, a redraw or the chat drawn anew keeps them. A pane the State no longer has blocked loses them.
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { apiGet } from './api.ts';
@@ -35,11 +35,11 @@ let timer: ReturnType<typeof setInterval> | undefined;
  *  the State moves the worker on. */
 export interface CardState { open: boolean; step: number; drafts: Draft[]; notes: string[]; chatting: boolean; chat: string; sending: boolean; sent: string }
 const cards = new Map<string, CardState>(); // by `<pane>\n<question id>` (a screen's: its prompt's identity)
-const places = new Map<string, 'notice' | 'end'>();
+const atEnd = new Set<string>(); // the panes whose card was drawn at the end of their Desk's chat
 
 subscribe(() => {
   let gone = false;
-  for (const m of [asked, places]) for (const id of m.keys()) if (!blocked(id)) gone = m.delete(id);
+  for (const m of [asked, atEnd]) for (const id of m.keys()) if (!blocked(id)) gone = m.delete(id);
   for (const k of cards.keys()) if (!blocked(k.slice(0, k.indexOf('\n')))) gone = cards.delete(k);
   if (gone) tell();
 });
@@ -93,9 +93,10 @@ export function useCard(paneId: string, id: string, n: number): [CardState, (pat
   }];
 }
 
-/** Where pane `paneId`'s card was first drawn, from `at` on if nowhere yet: it stays there until the wait is over, so a notice
- *  coming in later doesn't move a card being answered (its focus would go). */
-export function placeOf(paneId: string, at?: 'notice' | 'end'): 'notice' | 'end' | undefined {
-  if (at && !places.has(paneId)) places.set(paneId, at);
-  return places.get(paneId);
+/** Whether pane `paneId`'s card is at the end of its Desk's chat (`drawn`: it is drawn there now). Once there it stays until
+ *  the wait is over, so a notice coming in later doesn't move a card being answered (its focus would go). Under its notice it
+ *  is only while the chat has that notice: one gone (a Clear, a fresh session) leaves the card at the end, never nowhere. */
+export function atChatEnd(paneId: string, drawn = false): boolean {
+  if (drawn) atEnd.add(paneId);
+  return atEnd.has(paneId);
 }
