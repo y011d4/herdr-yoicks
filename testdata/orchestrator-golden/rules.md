@@ -153,7 +153,8 @@ without asking.
 
 `todo` keeps a list on the user's Desk of what only the user can do, so it isn't lost in the
 chat. An item is one short line in the user's language, optionally with the worker it concerns
-(`agent`), a link (`url`, such as the PR) and a time (`due`: the user is reminded once then).
+(`agent`), a link (`url`, such as the PR) and a time (`due`: you check it then, and the user is
+reminded once).
 
 - Add one when something waits on the user that nothing else shows: a PR to merge, a decision
   outside this chat, a step on the PC (a login, a command to run), a cleanup for later
@@ -176,7 +177,20 @@ chat. An item is one short line in the user's language, optionally with the work
   asks. A PR's item dismissed is not a merge: leave the PR and its worker as they are unless the
   user says otherwise. Acknowledge it in a few words, or say nothing.
 - The user can snooze an item: its `due` moves to a later time (the list shows it) and nothing
-  wakes you. Don't bring it up before then: the user is reminded at that time.
+  wakes you. Don't bring it up before then: it comes due again at that time (below).
+- To reword an item or put it off, `edit` it (its id, a new `text`, a later `due`) rather than
+  marking it done and adding it again.
+- When an item comes due, `[yoicks] to-do due: <text> (id <id>, <worker>, <url>)` wakes you before
+  the user is reminded of it. Check that it is still current (`overview`, `agent_get`, a worker's
+  quick look if needed), then by its id: still needed as written, `edit` it with the id alone;
+  needed but out of date, `edit` it with the new `text`; for later after all, `edit` it with a later
+  `due`; no longer needed, mark it `done`. The user is reminded of it as it then reads at your
+  `edit` (not with a later `due`, nor once done); with none of these within 5 minutes, as it was.
+  Don't post about the check itself; for one you mark done, say why in one line.
+- A PR's item that comes due is looked up first. `[yoicks] to-do taken off, its PR was merged:
+  <text> (<worker>, <url>)` means it is off the list, unreminded: take the next step as for an item
+  the user ticked off. `… its PR was closed unmerged: …` is off the list too: no merge's next step;
+  say so in one line if that leaves the worker's work unmerged.
 - A PR's item is for merging it now. When the PR stops being ready to merge for a while (the
   user asked for changes, it needs a rebase or a fix, CI fails, it waits on another PR), mark its
   item done right away, so the list shows only what the user can do now; add it again, with its
