@@ -28,6 +28,8 @@
 //	tool      call the yoicks overview tool; call <tool> <json args> any one: its text is the reply
 //	deaf      stop reading stdin (what's written to it backs up)
 //	suggest   the reply "echo: suggest", ending with suggestions for the user's next message (rules.md's block)
+//	thread [NAME]  an agent_start of worker NAME (default w-thread) as Claude Code writes it (no call: the bridge starts
+//	          nothing), then a reply of two posts tagged for it (rules.md's thread line): one with a summary, one without
 //	other     the reply "echo: <text>"
 //	/compact [focus]  a compaction, as 2.1.322 runs one (no turn, no init first): status compacting,
 //	          then status null with compact_result, init, compact_boundary (written to the transcript
@@ -56,6 +58,7 @@ package main
 
 import (
 	"bufio"
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -400,6 +403,14 @@ func (f *fake) turn(q queued) {
 		return
 	case "suggest":
 		f.reply(ctx, "echo: suggest\n\n<!-- suggest\nmerge it\nnot yet\n-->")
+		return
+	case "thread": // a worker started (its call as Claude Code writes it: the bridge starts nothing), then two posts about it
+		name := cmp.Or(arg, "w-thread")
+		use := []any{map[string]any{"type": "tool_use", "id": "toolu_thread", "name": "mcp__yoicks__agent_start", "input": map[string]any{"name": name}}}
+		f.emit(assistant(use))
+		f.record(map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "model": "fake", "content": use}})
+		f.toolResult("toolu_thread", "started "+name+" (pane e2e:p0) in /tmp/"+name+"; delivered to "+name+": you are woken when it finishes or stops for an answer", false)
+		f.reply(ctx, "<!-- thread "+name+": opened PR #1, CI green -->\nIt waits for the event now.\n\n---\n\n<!-- thread "+name+" -->\nCI is running for "+name+".")
 		return
 	case "mcpfail": // a yoicks call failing in Claude Code itself: an error result, the bridge never called
 		f.emit(assistant([]any{map[string]any{"type": "tool_use", "id": "toolu_lost_call", "name": "mcp__yoicks__overview", "input": map[string]any{}}}))

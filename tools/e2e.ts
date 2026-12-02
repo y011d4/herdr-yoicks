@@ -2771,6 +2771,45 @@ async function h15(c: Ctx) {
   }
 }
 
+/** H16: a worker's thread beside the Desk's chat, on a PC. 'thread <name>' (the fake: <name> started, then two posts tagged
+ *  for it, one with a summary) shows the summary on top of its post; Collapse threads keeps a line of its start and one of
+ *  that post, with "1 reply", and hides the other post; "1 reply" opens the thread in a column at the window's right, beside
+ *  the chat, that post outlined and the reply under it; Escape closes it; Show all shows everything again. */
+async function h16(c: Ctx) {
+  const { pg } = c;
+  const name = `wc-t${Date.now().toString(36)}`; // its own thread, whatever this session had before
+  const toggle = `document.querySelector('#topbar [data-action="threads-toggle"]')`;
+  const ev = `[...document.querySelectorAll('#chat-log .chat-event')].filter((e) => e.querySelector('[data-agent=${js(name)}]'))`;
+  let collapsed = false;
+  await mobile(pg, false);
+  try {
+    await hlDesk(c, 'wc-h1');
+    await compose(c, `thread ${name}`);
+    const head = await pg.until(`!!document.querySelector('#chat-log .chat-thread [data-agent=${js(name)}]') && ${CHAT}.includes(${js(`CI is running for ${name}.`)}) && !${CHAT}.includes('<!--')`, 5000);
+    await pg.tapEl(toggle);
+    collapsed = true;
+    const lines = await pg.until(`${ev}.length === 2 && ${ev}[1].textContent.includes('opened PR #1, CI green') && ${ev}[1].querySelector('[data-action="thread-replies"]').textContent === '1 reply' && !${CHAT}.includes(${js(`CI is running for ${name}.`)})`, 3000);
+    await pg.tapEl(`${ev}[1].querySelector('[data-action="thread-replies"]')`);
+    const open = await pg.until(`document.getElementById('thread-name')?.textContent === ${js(name)} && !!document.querySelector('#thread-log [data-at]')?.textContent.includes('It waits for the event now.') && document.getElementById('thread-log').textContent.includes(${js(`CI is running for ${name}.`)})`, 3000);
+    // a column of its own at the window's right, the chat's beside it
+    const placed = await pg.ev(`(() => { const t = document.getElementById('thread-pane').getBoundingClientRect(), s = document.getElementById('screen').getBoundingClientRect();
+      return Math.abs(t.right - innerWidth) < 1 && t.left >= s.right - 1 && t.width >= 320 && t.width <= 440 && t.top === 0 && s.width >= 320 ? 'ok' : JSON.stringify([t.left, t.right, t.width, t.top, s.right, s.width]); })()`);
+    for (const type of ['keyDown', 'keyUp']) await pg.S('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
+    const closed = await pg.until(`!document.getElementById('thread-pane')`, 2000);
+    await pg.tapEl(toggle);
+    collapsed = false;
+    const all = await pg.until(`!document.querySelector('#chat-log .chat-event') && ${CHAT}.includes(${js(`CI is running for ${name}.`)})`, 3000);
+    result(c, !head.timeout && !lines.timeout && !open.timeout && placed === 'ok' && !closed.timeout && !all.timeout, 'H16',
+      `head=${ms(head)},lines=${ms(lines)},open=${ms(open)},placed=${placed},closed=${ms(closed)},all=${ms(all)}`,
+      `1280px, 'thread <name>' on wc-h1: its summary on top of its post within 5s, no tag; Collapse threads: two lines of it (its start, the post's summary with "1 reply"), ` +
+        'the other post hidden within 3s; "1 reply" opens its thread within 3s, the post outlined and the reply in it, a column at the window\'s right (320-440px, from the top) ' +
+        'beside the chat; Escape closes it within 2s; Show all shows the other post again within 3s');
+  } finally {
+    if (collapsed) await pg.tapEl(toggle); // this device's choice back to show all
+    await mobile(pg, true);
+  }
+}
+
 /** H7: the preview restarts: wc-h1 comes back on the same session, its chat still there. */
 async function h7(c: Ctx) {
   const { pg } = c;
@@ -3337,6 +3376,7 @@ const ITEMS: Item[] = [
   { id: 'H11', tier: 1, needs: ['hl'], run: h11 },
   { id: 'H14', tier: 1, needs: ['hl'], run: h14 },
   { id: 'H15', tier: 1, needs: ['hl'], run: h15 },
+  { id: 'H16', tier: 1, needs: ['hl'], run: h16 },
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
   { id: 'S2', tier: 1, needs: ['hl'], run: s2 }, // after H7: it restarts the preview too, twice
   { id: 'S3', tier: 1, run: s3 },
