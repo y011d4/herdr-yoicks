@@ -150,6 +150,33 @@ describe('Sidebar', () => {
     assert.deepEqual(counts(), ['2', 'Needs you · 2', 'Later (1) ▾'], 'the request failed: counted again');
   });
 
+  it('an item answered for stays out of the counts until the State shows it (a snooze at its new due), its Desk off screen meanwhile too', async () => {
+    vi.useFakeTimers();
+    const s = fresh();
+    s.orchestrators[0].todos = [item('t1', 'Merge the PR'), item('t2', 'Log in')];
+    let c = await show('personal', s);
+    const $ = (sel: string): HTMLElement => c.querySelector<HTMLElement>(sel)!;
+    await fire(() => $('[data-todo="t1"] [data-action="todo-check"]').click());
+    await fire(() => $('[data-todo="t2"]').click());
+    await fire(() => $('[data-todo-menu="t2"] [data-action="todo-snooze"]').click());
+    const preset = $('[data-snooze="t2"] [data-snooze-at]');
+    const due = Number(preset.dataset.snoozeAt);
+    await fire(() => preset.click());
+    await fire(() => { vi.advanceTimersByTime(UNDO_WINDOW); }); // both sent, both answered 200: the link is down, no push yet
+    assert.equal(desks(c)[0][3], '', 'neither counted');
+    await unmount!();
+    c = await show('work', s); // their rows gone with personal's column
+    assert.equal(desks(c)[0][3], '', 'still neither');
+    const pushed = fresh();
+    pushed.orchestrators[0].todos = [{ ...item('t2', 'Log in'), due }];
+    await fire(() => setAppState(pushed));
+    assert.equal(desks(c)[0][3], '', 't1 gone, t2 under Later');
+    await unmount!();
+    c = await show('personal', pushed);
+    await fire(() => $('[data-action="todo-later"]').click());
+    assert.deepEqual([$('[data-action="todo-later"]').textContent, c.querySelector('[data-todo-undo]')], ['Later (1) ▾', null], 'itself again, under Later');
+  });
+
   it('holds still while a finger is down; the latest State shows after the last one lifts, in the same #desk-rail', async () => {
     const c = await show(null, fresh());
     const aside = c.querySelector('#desk-rail')!;

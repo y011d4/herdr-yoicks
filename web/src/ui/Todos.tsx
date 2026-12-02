@@ -27,7 +27,7 @@ import { apiDelete, apiPatch } from '../api.ts';
 import { deskSummary, orchestratorStatus, type DashboardCard, type DeskSummary } from '../dashboard-group.ts';
 import { openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
-import { findPane, store } from '../store.ts';
+import { findPane, store, subscribe as subscribeState } from '../store.ts';
 import { actionLabel, dayAt, hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from '../todos.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
@@ -131,6 +131,17 @@ function setPending(key: string, p?: Pending): void {
 }
 const subscribe = (l: () => void): (() => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 const usePending = (key: string): Pending | undefined => useSyncExternalStore(subscribe, () => pending.get(key));
+// A request is over once the State shows it (its done or dismissed item gone, its snoozed one at its new due), not at its
+// answer, which may come first (the push does, unless the link is down) and would count the item again until the push;
+// nor as its row goes (a drawer closed, another Desk on show, Later folded), which would too, and let it be acted on twice.
+subscribeState(() => {
+  for (const [key, p] of pending) {
+    if (!p.sent) continue;
+    const at = key.lastIndexOf('/');
+    const it = store.appState?.orchestrators.find((o) => o.name === key.slice(0, at))?.todos?.find((t) => t.id === key.slice(at + 1));
+    if (!it || (p.action.kind === 'snooze' && it.due === p.action.due)) setPending(key);
+  }
+});
 /** Re-renders at each item acted on, undone, failed or over: a component that counts items (needsYou, openTodos) calls it,
  *  so its count drops at the tap and comes back at an Undo or a failure. */
 export const useActed = (): number => useSyncExternalStore(subscribe, () => acted);
@@ -140,9 +151,9 @@ export const openTodos = (o: OrchestratorView): TodoItem[] => (o.todos ?? []).fi
 
 const FAILED = { done: 'Could not tick it off', dismiss: 'Could not dismiss it', snooze: 'Could not snooze it' };
 
-/** `action` on item `id` of Desk `desk`: its row says so with Undo, and its request goes once UNDO_WINDOW is over. Done
- *  and dismissed, its row stays (sent) until the State push drops the item; snoozed, it is itself again until the push
- *  moves it under Later; a failure puts it back and says so; a 404 is one gone already (its orchestrator ticked it off). */
+/** `action` on item `id` of Desk `desk`: its row says so with Undo, and its request goes once UNDO_WINDOW is over. Its
+ *  row stays (sent) until the State shows it done (subscribeState above): the item dropped, or under Later at its new
+ *  due; a failure puts it back and says so; a 404 is one gone already (its orchestrator ticked it off). */
 function act(desk: string, id: string, action: TodoAction): void {
   const key = `${desk}/${id}`;
   setPending(key, { action, sent: false, timer: setTimeout(() => { void send(); }, UNDO_WINDOW) });
@@ -151,7 +162,6 @@ function act(desk: string, id: string, action: TodoAction): void {
     const r = todoRequest(desk, id, action);
     try {
       await (r.body ? apiPatch(r.path, r.body) : apiDelete(r.path));
-      if (action.kind === 'snooze') setPending(key);
     } catch (err) {
       if ((err as { status?: number }).status === 404) return;
       setPending(key);
@@ -197,8 +207,6 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
     if (was.current !== !!p && focusLost()) (p ? undo : row).current?.focus();
     was.current = !!p;
   }, [p]);
-  // a done or dismiss sent is over once its row goes (the State push dropped the item)
-  useEffect(() => () => { if (pending.get(key)?.sent) setPending(key); }, [key]);
   const link = item.url ? linkLabel(item.url) : null;
   const review = item.url ? runningReview(store.appState, { desk, url: item.url }) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;

@@ -524,7 +524,11 @@ describe('Todos', () => {
     await pass(UNDO_WINDOW);
     assert.deepEqual(reqs.map((r) => `${r.method} ${r.url} ${r.body}`), [`PATCH /api/orchestrators/personal/todos/a1b2c3 {"due":${at('2026-11-27T15:00:00')}}`]);
     await fire(() => reqs[0].answer(200, { ok: true }));
-    assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in'], 'itself again, until the State push moves it under Later');
+    assert.deepEqual(rows(), ['a1b2c3~Snoozed until Fri 11/27 15:00: merge it', 'd4e5f6:log in'], 'answered: its line until the State has its new due');
+    const pushed = structuredClone(recorded);
+    pushed.orchestrators[0].todos = [item('a1b2c3', 'merge it', { due: at('2026-11-27T15:00:00') }), item('d4e5f6', 'log in')];
+    await fire(() => setAppState(pushed));
+    assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in'], 'itself again (this list drawn from the State before it)');
     assert.equal(getToasts().length, 0, 'its row said it');
     // its own day and time, under Pick a date & time… (tomorrow morning's to start with); one not ahead, or not a day
     // and a time, is refused here
