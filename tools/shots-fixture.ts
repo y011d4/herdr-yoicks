@@ -223,6 +223,8 @@ export const screen = (paneId: string): string => ({
 const items = (scope: string) => `document.querySelectorAll(${JSON.stringify(`${scope} #chat-log .chat-item`)}).length > 0`;
 /** a PC's sidebar showing personal's blocked review (p1) has read its screen: its question on its row (none on a phone, whose drawer is shut) */
 const asked = "(!document.querySelector('#sidebar .agent-row[data-pane-id=\"p1\"]') || !!document.querySelector('#sidebar [data-row-prompt=\"p1\"]'))";
+/** the same under review's notice in personal's chat (not under a pane's drawer, which covers the chat and holds its view back before its transcript is in) */
+const chatAsked = "!!document.querySelector('#screen [data-chat-prompt=\"review\"]')";
 /** A full screen: the app on a route, shot on a phone and on a PC. `ready` is a JS expression, true once the screen has
  *  drawn what it shows (on its way there it may open an overlay, once). */
 export interface Scene { name: string; hash: string; ready: string }
@@ -231,7 +233,7 @@ export interface Scene { name: string; hash: string; ready: string }
  *  each alone, so a change to the layout changes these only. */
 export const scenes: Scene[] = [
   // a running Desk: its topbar, status bar, chat and composer; a PC's rail and panel beside it
-  { name: 'screen-home', hash: '#/desk/personal', ready: `${items('')} && ${asked}` },
+  { name: 'screen-home', hash: '#/desk/personal', ready: `${items('')} && ${asked} && ${chatAsked}` },
   // a Desk with its question open, between its chat and its (locked) composer
   { name: 'screen-question', hash: '#/desk/work', ready: `${items('')} && !!document.querySelector('.ask-opt')` },
   { name: 'screen-stopped', hash: '#/desk/side', ready: "!!document.querySelector('#screen-desk-stopped')" },
@@ -239,5 +241,5 @@ export const scenes: Scene[] = [
   // it, the Desk and its panel dimmed around it
   { name: 'screen-pane', hash: '#/desk/personal', ready: `${items('#screen')} && (${items('.agent-drawer')} || void (location.hash = '#/pane/p5')) && ${asked}` },
   // Settings over the Desk: a phone's whole screen, a PC's dialog
-  { name: 'screen-settings', hash: '#/desk/personal', ready: `${items('#screen')} && (!!document.querySelector('#screen-settings [data-desk-editor]') || void (location.hash = '#/settings')) && ${asked}` },
+  { name: 'screen-settings', hash: '#/desk/personal', ready: `${items('#screen')} && (!!document.querySelector('#screen-settings [data-desk-editor]') || void (location.hash = '#/settings')) && ${asked} && ${chatAsked}` },
 ];

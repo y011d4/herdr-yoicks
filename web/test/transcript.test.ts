@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { askAnswer, cuts, renderMarkdown, conversationItems, splitPosts, splitNotices, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { act, createElement } from 'react';
 import { getToasts } from '../src/notify.ts';
 import { ChatItem, createChatLog, Notice } from '../src/ui/ChatLog.tsx';
@@ -760,6 +760,26 @@ describe("a schedule's wake-up", () => {
     assert.equal(btn.classList.contains('truncate'), false);
     await fire(() => btn.click());
     assert.equal(btn.classList.contains('truncate'), true, 'a second tap folds it again');
+  });
+});
+
+describe('lastBlocked', () => {
+  const u = (text: string): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: null });
+  const a = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });
+  const at = (items: TimelineItem[]): Array<[number, number[]]> => [...lastBlocked(items)].map(([i, ls]) => [i, ls.sort()]);
+
+  it("each worker's last status notice, where it says blocked: the item and the line's place among its notices", () => {
+    assert.deepEqual(at([u('[yoicks] w-a: working → blocked'), a('w-a asks'), u('[yoicks] w-b: working → done')]), [[0, [0]]]);
+    // an earlier wait, or one a later notice moved on: none
+    assert.deepEqual(at([u('[yoicks] w-a: working → blocked'), u('[yoicks] w-a: working → done')]), []);
+    assert.deepEqual(at([u('[yoicks] w-a: working → blocked'), u('[yoicks] w-a: working → done, ready, task not sent'), u('[yoicks] w-a: working → blocked')]), [[2, [0]]]);
+    // one wake-up of several lines: by place, before the user's words then after them
+    assert.deepEqual(at([u('[yoicks] w-a: working → done\n[yoicks] w-b: working → blocked\n\nlook\n\n[yoicks] w-a: done → blocked')]), [[0, [1, 2]]]);
+  });
+
+  it("not another notice naming it, the user's own words, or an assistant's", () => {
+    assert.deepEqual(at([u('[yoicks] w-a: working → blocked'), u('[yoicks] not sent to w-a: agent_blocked'), u('[yoicks] sent to w-a: go')]), [[0, [0]]]);
+    assert.deepEqual(at([u('see:\n[yoicks] w-a: working → blocked\nabove'), a('[yoicks] w-a: working → blocked')]), []);
   });
 });
 
