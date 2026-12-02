@@ -1993,7 +1993,9 @@ async function w3(c: Ctx) {
     await loadApp(c, BASE); // a new document: a PC's pointer
     const shown = await pg.until(`!!${ASKED}?.textContent.includes('wc-ask: which fruit?')`, 8000);
     const labels: string[] = shown.timeout ? [] : await pg.ev(`[...${ASKED}.querySelectorAll('[data-answer]')].map((b) => b.textContent)`);
-    await sleep(Math.max(0, t0 + 7000 - Date.now())); // its second read, 5 s after the first
+    // its second read, 5 s after its first (timed from that one: the page's load before it is no part of the wait)
+    const first = pg.reqs.find((q) => q.t >= t0 && q.method === 'GET' && q.url.includes(`/api/panes/${enc(ask)}/read?`))?.t ?? Date.now();
+    await sleep(Math.max(0, first + 6500 - Date.now()));
     const blocked = new Set(allPanes(await api(c, 'GET', '/api/state')).filter((p: any) => p.agent?.status === 'blocked').map((p: any) => p.paneId));
     const reads = pg.reqs.filter((q) => q.t >= t0 && q.method === 'GET' && READ.test(q.url)).map((q) => decodeURIComponent(q.url.match(READ)![1]));
     const mine = reads.filter((id) => id === ask).length;
@@ -2013,7 +2015,7 @@ async function w3(c: Ctx) {
     const back = await pg.until(`!!${ROW} && !${ASKED} && !!${ROW}.querySelector('.card-location')`, 5000);
     result(c, !shown.timeout && js(labels) === js(['1 apple', '2 banana']) && mine >= 2 && !others.length && !answered.timeout && sent && status === 200 && !menu && kept && !back.timeout, 'W3',
       `shown=${ms(shown)},answers=${labels.join('|')},reads=${mine},othersRead=${others.length},answered=${ms(answered)},posts=${js(bodies.map((b) => b.press))},status=${status},menu=${menu},kept=${kept},back=${ms(back)}`,
-      `1280px: wc-ask reported blocked on a menu -> its row in ${BASE}'s panel shows its question and the answers 1 apple, 2 banana within 8s, its screen read >= 2 times in 7s and no pane not blocked read; a tap on 2 banana -> "You answered banana" within 3s, exactly 1 POST /input {press:'2', expect_prompt: the prompt's identity}, answered 200, no menu opened, the line kept 0.5s on; reported working -> the row's location line back, no question, within 5s`);
+      `1280px: wc-ask reported blocked on a menu -> its row in ${BASE}'s panel shows its question and the answers 1 apple, 2 banana within 8s, its screen read >= 2 times within 6.5s of its first read and no pane not blocked read; a tap on 2 banana -> "You answered banana" within 3s, exactly 1 POST /input {press:'2', expect_prompt: the prompt's identity}, answered 200, no menu opened, the line kept 0.5s on; reported working -> the row's location line back, no question, within 5s`);
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again

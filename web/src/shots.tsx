@@ -371,7 +371,6 @@ const shots: Shot[] = [
     act: async () => { (await shown('[data-agent-menu="p2"]')).focus(); } },
   { name: 'agent-longpress', pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: async () => { await press('[data-agent-menu="p2"]'); await shown('[data-agent-sheet] [data-action=show]'); }, clip: () => $('.row-sheet-content') },
-  // a review in crit running: the agent's row says so, its menu has Open review and Stop review (the to-do item's too)
   // a blocked agent's row (the fixture's p1, its screen a question): what it waits on and the answers a tap gives, always
   // shown; its ⋯, its menu with the answers not on the row and Type an answer… first; and once one is tapped, what was
   { name: 'agent-ask', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />, act: () => shown(ASKED) },
@@ -379,6 +378,7 @@ const shots: Shot[] = [
     act: async () => { await shown(ASKED); await tap(`${ASKED} [data-action=answer-more]`, '[data-agent-more="p1"] [data-action=type]'); } },
   { name: 'agent-answered', pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />,
     act: async () => { await shown(ASKED); await tap(`${ASKED} [data-answer="1"]`, `${ASKED} [data-answered]`); } },
+  // a review in crit running: the agent's row says so, its menu has Open review and Stop review (the to-do item's too)
   { name: 'agent-menu-review', pc: 320, pad: 6, state: reviewing, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
   { name: 'todo-menu-review', pad: 16, state: reviewing, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
