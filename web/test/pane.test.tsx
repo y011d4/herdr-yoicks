@@ -512,6 +512,8 @@ describe('Desk', () => {
     await fire(() => keep.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
     assert.ok(container.querySelector('[data-desk-drawer]'), 'the drawer stays open');
     assert.ok(!container.querySelector('[data-agent-stop="p3"]') && container.querySelector('[data-desk-drawer] .agent-row[data-pane-id="p3"]'), 'the row back');
+    await fire(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, repeat: true })));
+    assert.ok(container.querySelector('[data-desk-drawer]'), 'the key held: its repeats leave the drawer open');
   });
 
   it("a row's Ask leaves the focus in the composer: its menu, closing, doesn't take it back to the row (the Desk column's stays there); closed otherwise, it does", async () => {

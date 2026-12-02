@@ -57,7 +57,7 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.isComposing && !ownEscape(e) && !otherLayer()) closeAgent();
+      if (e.key === 'Escape' && !e.repeat && !e.isComposing && !ownEscape(e) && !otherLayer()) closeAgent();
     };
     // capture, as Mantine's: before a layer over it closes on the same key
     addEventListener('keydown', onKey, true);
