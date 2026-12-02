@@ -114,7 +114,7 @@ function ElsewhereRef({ item, today }: { item: TimelineItem; today: number }) {
   const time = item.ts !== null ? dueLabel(item.ts, today).text.replace(/^today /, '') : '';
   return (
     // a tag alone has no words to find it by in the chat: a line, no button
-    <UnstyledButton component={words.trim() ? 'button' : 'div'} className="chat-item self-stretch rounded-lg bg-(--color-surface) px-2.5 py-1.5 text-left enabled:hover:bg-(--color-surface-2)"
+    <UnstyledButton component={words.trim() ? 'button' : 'div'} className={`chat-item self-stretch rounded-lg bg-(--color-surface) px-2.5 py-1.5 text-left enabled:hover:bg-(--color-surface-2) ${words.trim() ? '' : 'cursor-default'}`}
       data-thread-ref="" onClick={words.trim() ? () => { if (!showInDeskChat(words)) showToast('Not in this chat', "That post isn't in the part of the Desk's chat shown."); } : undefined}>
       <Text fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.04em">{`↗ In the Desk chat${time ? ` · ${time}` : ''} · ${names.join(', ')}`}</Text>
       <Text fz={13} lh={1.4} lineClamp={2} className="wrap-anywhere">{excerpt}</Text>
