@@ -166,8 +166,9 @@ type removeIn struct {
 }
 
 type todoIn struct {
-	Add  []todoAdd `json:"add,omitempty" jsonschema:"items to add"`
-	Done []string  `json:"done,omitempty" jsonschema:"the ids of items that are done"`
+	Add  []todoAdd  `json:"add,omitempty" jsonschema:"items to add"`
+	Edit []todoEdit `json:"edit,omitempty" jsonschema:"items to reword or put off, or, come due, to confirm as they are (the id alone)"`
+	Done []string   `json:"done,omitempty" jsonschema:"the ids of items that are done"`
 }
 
 type approveIn struct {
@@ -370,15 +371,17 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			return textResult(removed, false), nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "todo", Description: "The user's to-do list, shown on their Desk: what only the user can do and nothing else shows them " +
-		"(merge a PR, a decision outside this chat, a step on the PC, a login, a cleanup later on). Add items, mark items done by id, " +
-		"or call it with nothing to read the list; it returns the list. A worker waiting for an approval and your own question, open or deferred, show on their own: never add those; " +
+		"(merge a PR, a decision outside this chat, a step on the PC, a login, a cleanup later on). Add items, edit them (a new text, a later due), mark items done by id, " +
+		"or call it with nothing to read the list; it returns the list. An item come due wakes you first ([yoicks] to-do due): check it is still current, " +
+		"then edit it (its id alone if it is as it should be, a new text if not, a later due if it is for later) or mark it done; the user is reminded of it as it then reads. " +
+		"A worker waiting for an approval and your own question, open or deferred, show on their own: never add those; " +
 		"a decision the user owes that no pending question shows (one you asked in plain text, say) goes on. " +
 		"A PR's item is for merging it now: mark it done while the PR isn't ready to merge (changes asked, a rebase, a fix, CI failing, another PR first) " +
 		"and add it again, with its url, once it is. An item the user dismissed ([yoicks] to-do dismissed by the user) wasn't done and isn't needed: " +
 		"take no step from it (a PR's item dismissed isn't a merge), and don't add it again unless the user asks."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in todoIn) (*mcp.CallToolResult, any, error) {
-			r.log("tool todo +%d -%d", len(in.Add), len(in.Done))
-			items, gone, err := r.todos.Apply(r.def.Name, in.Add, in.Done, nowMs())
+			r.log("tool todo +%d ~%d -%d", len(in.Add), len(in.Edit), len(in.Done))
+			items, gone, err := r.todos.Apply(r.def.Name, in, nowMs())
 			if err != nil {
 				return errResult(err)
 			}
@@ -1103,9 +1106,9 @@ func (r *headlessRunner) tell(w *hlWatch, line, status string, seq int64, end bo
 	return true
 }
 
-// queueSchedule queues a schedule's wake-up (scheduler.go: a whole message, each line [yoicks] …)
-// while it is meant to run: a Desk stopped, or in error, gets none, not even at its next start (the
-// schedule runs again then). false when it isn't. Once written, onWoke gets it.
+// queueSchedule queues a schedule's wake-up (scheduler.go: a whole message, each line [yoicks] …),
+// or a to-do's line, while it is meant to run: a Desk stopped, or in error, gets none, not even at its
+// next start (the schedule runs again then). false when it isn't. Once written, onWoke gets it.
 func (r *headlessRunner) queueSchedule(block string) bool {
 	r.mu.Lock()
 	defer r.mu.Unlock()
@@ -1143,27 +1146,11 @@ func (r *headlessRunner) dropWake(block string) {
 // and the list it reads shows it gone. One between a crash and its restart (wanted, stopped for
 // 2–30 s) is told once it is back, as a worker's wake-ups are: nobody stopped it.
 func (r *headlessRunner) tickedOff(it TodoItem, dismissed bool) {
-	line := "to-do done by the user: " + it.Text
+	how := "done"
 	if dismissed {
-		line = "to-do dismissed by the user: " + it.Text
+		how = "dismissed"
 	}
-	var extra []string
-	if it.Agent != nil {
-		extra = append(extra, *it.Agent)
-	}
-	if it.URL != nil {
-		extra = append(extra, *it.URL)
-	}
-	if len(extra) > 0 {
-		line += " (" + strings.Join(extra, ", ") + ")"
-	}
-	r.mu.Lock()
-	defer r.mu.Unlock()
-	if r.wanted && r.model.Status != "error" {
-		r.wakes = append(r.wakes, "[yoicks] "+line)
-		r.scheduleWakes()
-		r.persist()
-	}
+	r.queueSchedule("[yoicks] to-do " + how + " by the user: " + todoLine(it, false))
 }
 
 // retryWatch: a broken wait is re-armed (herdr restarting, say) unless the watch ended or

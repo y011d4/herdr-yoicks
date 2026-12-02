@@ -3,7 +3,8 @@ package bridge
 // The user's to-do list, one per Desk: what only the user can do and nothing else shows (merge a
 // PR, a login, a step on the PC, a later cleanup). Its orchestrator writes it (the headless child's
 // `todo` tool, mcp.go); the user ticks items off or dismisses them (DELETE /api/orchestrators/:name/todos/:id) and
-// snoozes them (PATCH: a later due). Kept in
+// snoozes them (PATCH: a later due). An item come due is looked at before the user is reminded of it
+// (TakeDue, http.go's checkDue): its Desk checks it is still current, for todoCheckWait at most. Kept in
 // <state>/todos/<name>.json, apart from the session: Stop, Clear and a bridge restart keep it. A
 // blocked worker and the Desk's own question are not items: the web shows those from the State.
 
@@ -30,6 +31,8 @@ const (
 	todoMaxURL   = 500
 	// the furthest the user can put an item off (ms)
 	todoMaxSnooze = 366 * 24 * 60 * 60 * 1000
+	// how long a Desk has to check an item come due before the user is reminded of it as it is (ms)
+	todoCheckWait = 5 * 60 * 1000
 )
 
 var (
@@ -51,10 +54,12 @@ type TodoItem struct {
 	CreatedAt int64  `json:"createdAt"`
 }
 
-// todoEntry is an item as saved: plus whether its due reminder went out.
+// todoEntry is an item as saved: plus whether its due reminder went out, and while its Desk checks
+// it, come due, when the user is reminded of it anyway (ms; 0: not being checked).
 type todoEntry struct {
 	TodoItem
-	Notified bool `json:"notified,omitempty"`
+	Notified bool  `json:"notified,omitempty"`
+	Checking int64 `json:"checking,omitempty"`
 }
 
 // todoAdd is an item to add, as the orchestrator writes it.
@@ -65,15 +70,46 @@ type todoAdd struct {
 	Due   string `json:"due,omitempty" jsonschema:"when it is for, if later: RFC 3339 (2026-11-28T18:00:00+09:00) or a date (2026-11-28, meaning 09:00 local); the user is reminded once then"`
 }
 
+// todoEdit changes an item, as the orchestrator writes it: one come due is checked with it (rules.md).
+type todoEdit struct {
+	ID   string `json:"id" jsonschema:"the item's id"`
+	Text string `json:"text,omitempty" jsonschema:"its new wording, if it changed: one short line, in the user's language"`
+	Due  string `json:"due,omitempty" jsonschema:"a later time for it, as add's due: it comes due again then"`
+}
+
+// todoTextOf is an item's text as written, checked; the error says what to fix.
+func todoTextOf(s string) (string, error) {
+	text := oneLine(s)
+	switch n := len([]rune(text)); {
+	case n == 0:
+		return "", fmt.Errorf("an item needs a text")
+	case n > todoMaxText:
+		return "", fmt.Errorf("text: at most %d characters (%d)", todoMaxText, n)
+	}
+	return text, nil
+}
+
+// parseDue is a due as written (RFC 3339, or a date: 09:00 in loc), in ms.
+func parseDue(due string, loc *time.Location) (int64, error) {
+	var t time.Time
+	var err error
+	if todoDateRe.MatchString(due) {
+		t, err = time.ParseInLocation("2006-01-02 15:04", due+" 09:00", loc)
+	} else {
+		t, err = time.Parse(time.RFC3339, due)
+	}
+	if err != nil {
+		return 0, fmt.Errorf("due %q: RFC 3339 (2026-11-28T18:00:00+09:00) or a date (2026-11-28)", due)
+	}
+	return t.UnixMilli(), nil
+}
+
 // newTodo checks a and makes it an item (id left empty); the error says what to fix.
 func newTodo(a todoAdd, now int64, loc *time.Location) (todoEntry, error) {
 	var e todoEntry
-	e.Text = oneLine(a.Text)
-	switch n := len([]rune(e.Text)); {
-	case n == 0:
-		return e, fmt.Errorf("an item needs a text")
-	case n > todoMaxText:
-		return e, fmt.Errorf("text: at most %d characters (%d)", todoMaxText, n)
+	var err error
+	if e.Text, err = todoTextOf(a.Text); err != nil {
+		return e, err
 	}
 	if a.Agent = strings.TrimSpace(a.Agent); a.Agent != "" {
 		if !todoAgentRe.MatchString(a.Agent) {
@@ -90,17 +126,10 @@ func newTodo(a todoAdd, now int64, loc *time.Location) (todoEntry, error) {
 		e.URL = &a.URL
 	}
 	if a.Due = strings.TrimSpace(a.Due); a.Due != "" {
-		var t time.Time
-		var err error
-		if todoDateRe.MatchString(a.Due) {
-			t, err = time.ParseInLocation("2006-01-02 15:04", a.Due+" 09:00", loc)
-		} else {
-			t, err = time.Parse(time.RFC3339, a.Due)
-		}
+		ms, err := parseDue(a.Due, loc)
 		if err != nil {
-			return e, fmt.Errorf("due %q: RFC 3339 (2026-11-28T18:00:00+09:00) or a date (2026-11-28)", a.Due)
+			return e, err
 		}
-		ms := t.UnixMilli()
 		e.Due = &ms
 		e.Notified = ms <= now // already due: the chat that adds it tells the user
 	}
@@ -116,6 +145,8 @@ type todoStore struct {
 	// the lists whose file is there but couldn't be read: they take no change, which would replace it
 	broken   map[string]error
 	onChange func()
+	// the user is reminded of name's items (the server's alert): their check ended (never under mu)
+	onRemind func(name string, items []TodoItem)
 	loc      *time.Location // a date's due is 09:00 here (tests: a fixed one)
 }
 
@@ -123,7 +154,8 @@ type todoStore struct {
 // read or parsed shows empty and takes no change until the file is fixed or removed and the bridge
 // restarted: a write would replace it.
 func newTodoStore(files map[string]string) *todoStore {
-	s := &todoStore{files: files, lists: map[string][]todoEntry{}, broken: map[string]error{}, onChange: func() {}, loc: time.Local}
+	s := &todoStore{files: files, lists: map[string][]todoEntry{}, broken: map[string]error{}, onChange: func() {},
+		onRemind: func(string, []TodoItem) {}, loc: time.Local}
 	for name, file := range files {
 		var list []todoEntry
 		b, err := os.ReadFile(file)
@@ -158,17 +190,36 @@ func (s *todoStore) items(name string) []TodoItem {
 	return out
 }
 
-// Apply adds and removes items of name's list in one go and returns the list; an invalid item
-// or a full list changes nothing. An item whose text is already there isn't added twice, and an
-// id that isn't there (the user ticked it off already) is reported in gone.
-func (s *todoStore) Apply(name string, add []todoAdd, done []string, now int64) (items []TodoItem, gone []string, err error) {
+// Apply removes, edits and adds items of name's list in one go, in that order, and returns the
+// list; an invalid item or edit, or a full list, changes nothing. An item whose text is already
+// there isn't added twice, and an id that isn't there (the user ticked it off already) is reported
+// in gone. An edit of an item being checked, come due, ends its check: the user is reminded of it as
+// it now reads, unless the edit gave it a later due (it comes due again then).
+func (s *todoStore) Apply(name string, in todoIn, now int64) (items []TodoItem, gone []string, err error) {
 	var added []todoEntry
-	for _, a := range add {
+	for _, a := range in.Add {
 		e, err := newTodo(a, now, s.loc)
 		if err != nil {
 			return nil, nil, err
 		}
 		added = append(added, e)
+	}
+	edits := slices.Clone(in.Edit)
+	dues := make([]int64, len(edits))
+	for i := range edits {
+		if strings.TrimSpace(edits[i].Text) != "" {
+			if edits[i].Text, err = todoTextOf(edits[i].Text); err != nil {
+				return nil, nil, err
+			}
+		}
+		if due := strings.TrimSpace(edits[i].Due); due != "" {
+			if dues[i], err = parseDue(due, s.loc); err != nil {
+				return nil, nil, err
+			}
+			if dues[i] <= now {
+				return nil, nil, fmt.Errorf("due %q: an edit's due is a later time", due)
+			}
+		}
 	}
 	s.mu.Lock()
 	if err := s.broken[name]; err != nil { // a read too: "empty" would be a lie
@@ -177,12 +228,31 @@ func (s *todoStore) Apply(name string, add []todoAdd, done []string, now int64) 
 	}
 	list := slices.Clone(s.lists[name])
 	changed := false
-	for _, id := range done {
+	for _, id := range in.Done {
 		if i := slices.IndexFunc(list, func(e todoEntry) bool { return e.ID == id }); i >= 0 {
 			list, changed = slices.Delete(list, i, i+1), true
 		} else {
 			gone = append(gone, id)
 		}
+	}
+	var remind []string
+	for k, ed := range edits {
+		i := slices.IndexFunc(list, func(e todoEntry) bool { return e.ID == ed.ID })
+		if i < 0 {
+			gone = append(gone, ed.ID)
+			continue
+		}
+		if strings.TrimSpace(ed.Text) != "" {
+			list[i].Text = ed.Text
+		}
+		switch {
+		case dues[k] != 0:
+			list[i].Due, list[i].Notified, list[i].Checking = &dues[k], false, 0
+		case list[i].Checking != 0:
+			list[i].Notified, list[i].Checking = true, 0
+			remind = append(remind, ed.ID)
+		}
+		changed = true
 	}
 	for _, e := range added {
 		if slices.ContainsFunc(list, func(o todoEntry) bool { return o.Text == e.Text }) {
@@ -210,6 +280,9 @@ func (s *todoStore) Apply(name string, add []todoAdd, done []string, now int64) 
 	if changed {
 		s.onChange() // broadcastState reads the lists: never under s.mu
 	}
+	if remind != nil {
+		s.onRemind(name, slices.DeleteFunc(slices.Clone(items), func(it TodoItem) bool { return !slices.Contains(remind, it.ID) }))
+	}
 	return items, gone, nil
 }
 
@@ -220,10 +293,11 @@ func (s *todoStore) Done(name, id string) (*TodoItem, error) {
 }
 
 // Snooze puts name's item id off to due (the user did): due then, and so under Later until then and
-// reminded once again then. It returns the item; nil: there is none.
+// checked and reminded once again then (a check of it now ends unreminded). It returns the item;
+// nil: there is none.
 func (s *todoStore) Snooze(name, id string, due int64) (*TodoItem, error) {
 	return s.change(name, id, func(list []todoEntry, i int) []todoEntry {
-		list[i].Due, list[i].Notified = &due, false
+		list[i].Due, list[i].Notified, list[i].Checking = &due, false, 0
 		return list
 	})
 }
@@ -256,32 +330,71 @@ func (s *todoStore) change(name, id string, f func(list []todoEntry, i int) []to
 	return &item, nil
 }
 
-// TakeDue marks each item due by now and not reminded yet as reminded, and returns them by name
-// (the clients see no change: reminded isn't sent).
+// TakeDue starts the check of each item come due by now, once per due: it is being checked until
+// todoCheckWait from now, and returned by name, for its Desk to check (http.go's checkDue). The user is
+// reminded of each whose check ran out by now, as it reads then. The clients see no change: neither
+// is sent.
 func (s *todoStore) TakeDue(now int64) map[string][]TodoItem {
 	s.mu.Lock()
-	defer s.mu.Unlock()
-	out := map[string][]TodoItem{}
-	for name, list := range s.lists {
-		var next []todoEntry
-		for i, e := range list {
-			if e.Due == nil || e.Notified || *e.Due > now {
-				continue
-			}
-			if next == nil {
-				next = slices.Clone(list)
-			}
-			next[i].Notified = true
-			out[name] = append(out[name], e.TodoItem)
+	check, remind := map[string][]TodoItem{}, map[string][]TodoItem{}
+	for name := range s.lists {
+		if r := s.endCheck(name, func(e todoEntry) bool { return e.Checking <= now }); r != nil {
+			remind[name] = r
 		}
-		if next != nil {
-			// unsaved, it is still reminded once while this bridge runs
-			if s.save(name, next) != nil {
-				s.lists[name] = next
+		if c := s.mark(name, func(e *todoEntry) bool {
+			if e.Due == nil || e.Notified || e.Checking != 0 || *e.Due > now {
+				return false
 			}
+			e.Checking = now + todoCheckWait
+			return true
+		}); c != nil {
+			check[name] = c
 		}
 	}
-	return out
+	s.mu.Unlock()
+	for name, items := range remind {
+		s.onRemind(name, items)
+	}
+	return check
+}
+
+// Remind ends the check of name's items ids still being checked: the user is reminded of them now,
+// as they read (their Desk can't check them: stopped, say).
+func (s *todoStore) Remind(name string, ids []string) {
+	s.mu.Lock()
+	r := s.endCheck(name, func(e todoEntry) bool { return slices.Contains(ids, e.ID) })
+	s.mu.Unlock()
+	if r != nil {
+		s.onRemind(name, r)
+	}
+}
+
+// endCheck ends the check of each item of name's list being checked that f picks, as reminded, and
+// returns them (s.mu held): the caller reminds the user of them.
+func (s *todoStore) endCheck(name string, f func(todoEntry) bool) []TodoItem {
+	return s.mark(name, func(e *todoEntry) bool {
+		if e.Checking == 0 || !f(*e) {
+			return false
+		}
+		e.Checking, e.Notified = 0, true
+		return true
+	})
+}
+
+// mark has f change name's items (s.mu held), returns those it did, as they were, and saves the list
+// if any: unsaved, the change holds while this bridge runs (so each is still reminded once).
+func (s *todoStore) mark(name string, f func(e *todoEntry) bool) []TodoItem {
+	list := slices.Clone(s.lists[name])
+	var marked []TodoItem
+	for i := range list {
+		if f(&list[i]) {
+			marked = append(marked, s.lists[name][i].TodoItem)
+		}
+	}
+	if marked != nil && s.save(name, list) != nil {
+		s.lists[name] = list
+	}
+	return marked
 }
 
 // save writes list as name's and only then makes it name's list (s.mu held): a list that couldn't
@@ -327,4 +440,23 @@ func todoText(items []TodoItem, gone []string, loc *time.Location) string {
 		}
 	}
 	return b.String()
+}
+
+// todoLine is an item as a [yoicks] line names it: its text, then its id (with id), worker and link,
+// as it has them.
+func todoLine(it TodoItem, id bool) string {
+	var extra []string
+	if id {
+		extra = append(extra, "id "+it.ID)
+	}
+	if it.Agent != nil {
+		extra = append(extra, *it.Agent)
+	}
+	if it.URL != nil {
+		extra = append(extra, *it.URL)
+	}
+	if len(extra) == 0 {
+		return it.Text
+	}
+	return it.Text + " (" + strings.Join(extra, ", ") + ")"
 }

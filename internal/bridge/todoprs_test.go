@@ -63,9 +63,9 @@ func TestTodoPRLines(t *testing.T) {
 	}
 	const merged, closed, unread, open = "https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2", "https://github.com/o/r/pull/3", "https://github.com/o/r/pull/4"
 	todos := newTodoStore(map[string]string{"personal": desks[0].stateFile("todos.json")})
-	items, _, err := todos.Apply("personal", []todoAdd{{Text: "merge #1", URL: merged + "/files", Agent: "w-one"}, {Text: "merge #2", URL: closed},
+	items, _, err := todos.Apply("personal", todoIn{Add: []todoAdd{{Text: "merge #1", URL: merged + "/files", Agent: "w-one"}, {Text: "merge #2", URL: closed},
 		{Text: "merge #3", URL: unread}, {Text: "merge #4", URL: open}, {Text: "read the docs", URL: "https://example.com/"}, {Text: "run /login"},
-		{Text: "deploy after #1", URL: merged}}, nil, nowMs())
+		{Text: "deploy after #1", URL: merged}}}, nowMs())
 	if err != nil {
 		t.Fatal(err)
 	}

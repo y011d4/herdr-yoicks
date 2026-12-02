@@ -90,8 +90,10 @@ type server struct {
 	// the orchestrators' runners, by name: one per configured orchestrator
 	headless map[string]*headlessRunner
 	mcp      *mcpHost // their MCP listener (nil: it couldn't open)
-	// every Desk's to-do list for the user (todo.go)
-	todos *todoStore
+	// every Desk's to-do list for the user (todo.go), and how an item come due has its PR looked up
+	// (todoprs.go's ghPRStates; tests: a stand-in)
+	todos    *todoStore
+	prStates func(context.Context, []string) (map[string]string, error)
 	// what each worker is for, as its orchestrator said (purpose.go)
 	purposes *purposeStore
 	// the Desks' schedules: what each did, and the look in progress (scheduler.go)
@@ -138,8 +140,8 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	for _, d := range cfg.Orchestrators {
 		todos[d.Name], records[d.Name] = d.stateFile("todos.json"), d.stateFile("schedules.json")
 	}
-	s.todos = newTodoStore(todos)
-	s.todos.onChange = s.broadcastState
+	s.todos, s.prStates = newTodoStore(todos), ghPRStates
+	s.todos.onChange, s.todos.onRemind = s.broadcastState, s.todoAlert
 	s.purposes = newPurposeStore(path.Join(cfg.StateDir, "agent-purposes.json"))
 	s.purposes.onChange = s.broadcastState
 	s.sched = newScheduler(records)
@@ -781,22 +783,77 @@ func (s *server) broadcastAlert(def OrchestratorDef, kind, message string) {
 	s.showOnPC(def, firstNonEmpty(def.Label, def.Name)+": "+kind, message, "request")
 }
 
-// remindTodos reminds the user once of each to-do item that has come due (checked each minute): to
-// every client (orchestrator_alert, kind todo), ntfy and the PC. One alert per Desk, naming every
-// item come due: a phone's notifications are tagged by Desk, so a second would replace the first.
+// remindTodos looks at the to-do items (each minute): each come due is checked before the user is
+// reminded of it (checkDue), and the user is reminded of each whose check ran out (TakeDue).
 func (s *server) remindTodos(now int64) {
 	for name, items := range s.todos.TakeDue(now) {
-		i := slices.IndexFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return d.Name == name })
-		message := items[0].Text
-		if len(items) > 1 {
-			var texts []string
-			for _, it := range items {
-				texts = append(texts, it.Text)
-			}
-			message = fmt.Sprintf("%d items: %s", len(items), strings.Join(texts, " · "))
-		}
-		s.broadcastAlert(s.cfg.Orchestrators[i], "todo", message)
+		s.bg.Go(func() { s.checkDue(name, items) }) // gh may take seconds: not on the minute's tick
 	}
+}
+
+// checkDue checks name's items come due before the user is reminded of them, once per due. A PR's
+// item whose PR is merged or closed is taken off unreminded, and its Desk told so it can follow up;
+// the others wake the Desk ([yoicks] to-do due, rules.md), which confirms, rewords, puts off or ticks
+// off each within todoCheckWait, else the user is reminded of it as it is. A Desk that can't be
+// woken (stopped) has the user reminded now. gh failing, a PR is looked at as an open one.
+func (s *server) checkDue(name string, items []TodoItem) {
+	pr := func(it TodoItem) string {
+		if it.URL == nil {
+			return ""
+		}
+		return prURL(*it.URL)
+	}
+	var urls []string
+	for _, it := range items {
+		if u := pr(it); u != "" && !slices.Contains(urls, u) {
+			urls = append(urls, u)
+		}
+	}
+	var states map[string]string
+	if len(urls) > 0 {
+		ctx, cancel := context.WithTimeout(context.Background(), todoPRsTimeout)
+		var err error
+		if states, err = s.prStates(ctx, urls); err != nil {
+			logf("[todo] %s: the PRs come due not looked up: %s", name, err)
+		}
+		cancel()
+	}
+	h := s.headless[name]
+	var remind []string
+	for _, it := range items {
+		state := states[pr(it)]
+		if state == "MERGED" || state == "CLOSED" {
+			// (an error saving: it stays, and its check runs out)
+			if gone, err := s.todos.Done(name, it.ID); err == nil && gone != nil && h != nil {
+				how := map[string]string{"MERGED": "merged", "CLOSED": "closed unmerged"}[state]
+				h.queueSchedule("[yoicks] to-do taken off, its PR was " + how + ": " + todoLine(*gone, false))
+			}
+			continue
+		}
+		if h == nil || !h.queueSchedule("[yoicks] to-do due: "+todoLine(it, true)) {
+			remind = append(remind, it.ID)
+		}
+	}
+	s.todos.Remind(name, remind)
+}
+
+// todoAlert reminds the user of name's to-do items: to every client (orchestrator_alert, kind todo),
+// ntfy and the PC. One alert naming them all: a phone's notifications are tagged by Desk, so a second
+// would replace the first.
+func (s *server) todoAlert(name string, items []TodoItem) {
+	i := slices.IndexFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return d.Name == name })
+	if i < 0 || len(items) == 0 {
+		return
+	}
+	message := items[0].Text
+	if len(items) > 1 {
+		var texts []string
+		for _, it := range items {
+			texts = append(texts, it.Text)
+		}
+		message = fmt.Sprintf("%d items: %s", len(items), strings.Join(texts, " · "))
+	}
+	s.broadcastAlert(s.cfg.Orchestrators[i], "todo", message)
 }
 
 // checkClaude reads the last claude check (scripts/claude-canary.sh's <state>/canary.json):
