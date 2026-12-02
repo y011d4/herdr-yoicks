@@ -50,12 +50,15 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   and after it, and the Desk's chat shows each part as a message of its own, with its own Reply, Copy and
   time. A `---` written that way is therefore never a horizontal rule in a Desk's chat; `***` still draws
   one inside a message.)
-- A message the orchestrator posts about particular workers can start with a hidden line naming them,
+- A message the orchestrator posts about particular workers starts with a hidden line naming them by their herdr names,
   `<!-- thread <name>[, <name>…][: <summary>] -->`, which the chat never shows. With a summary, or naming several
   workers, the message shows them on top: each worker's name, its dot in its status now (a ring once it is gone; a tap
-  on the name opens the worker while it runs), then the summary on one line. A message about one worker without a summary reads as any other.
-  Nothing leaves the chat: every message still shows in full. (The bundled rules don't ask the orchestrator for the
-  line yet.)
+  on the name opens the worker while it runs), then the summary on one line (in full where it is all the message says). A message about one worker without a summary reads as any other.
+  Nothing leaves the chat: every message still shows in full. Its bundled rules have the orchestrator write the line on
+  each message about a worker with a herdr name, with a summary of one short line in your language for what you must know (a result, a
+  PR opened, merged or deployed, a worker waiting on you, anything you must decide or do), and without one for a
+  small follow-up; a message about no worker has none. A line whose names can't be herdr names (a space or a
+  capital in one, a full-width `：` after it) names no worker: its words show on top instead, in full.
 - **■** on a Desk (shown while it works) interrupts the turn and brings the message you just sent back into the
   composer, with its reply line, its repository and images, so a slip of Enter or a typo is fixed and sent again. It is your last
   message, when no turn has ended since you sent it (so nothing comes back for a turn a `[yoicks]` line began, unless you wrote into it). A draft already in the

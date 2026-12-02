@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, threadItems, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { act, createElement } from 'react';
 import { getToasts } from '../src/notify.ts';
@@ -844,15 +845,31 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     assert.deepEqual(splitThread('<!-- thread w-a: merged -->'), { names: ['w-a'], summary: 'merged', body: '' });
     assert.deepEqual(splitThread('<!-- thread w-a:  -->\nok'), { names: ['w-a'], summary: '', body: 'ok' });
     assert.deepEqual(splitThread('<!-- thread w-a: done -->\r\nok'), { names: ['w-a'], summary: 'done', body: 'ok' }, 'a CRLF line');
-    // a post that shows nothing is none in the chat: a tag alone without a summary (one with it, or naming several, has a heading)
+    // a post that shows nothing is none in the chat: a tag alone without a summary (one with it, naming several, or whose names don't read, has a heading)
     assert.deepEqual(conversationItems([a('<!-- thread w-a -->\n\n---\n\n<!-- thread w-a: merged -->\n\n---\n\n<!-- thread w-a, w-b -->\n\n---\n\n<!-- thread Bad -->')])
-      .map((i) => (i as { text: string }).text), ['<!-- thread w-a: merged -->', '<!-- thread w-a, w-b -->']);
+      .map((i) => (i as { text: string }).text), ['<!-- thread w-a: merged -->', '<!-- thread w-a, w-b -->', '<!-- thread Bad -->']);
   });
 
-  it('hides a tag whose names don\'t read, naming nobody; anything else is no tag and stays as written', () => {
-    for (const bad of ['<!-- thread -->', '<!-- thread : x -->', '<!-- thread Flaky Test: x -->', '<!-- thread w-a; w-b -->', '<!-- thread w-a,, w-b -->']) {
-      assert.deepEqual(splitThread(`${bad}\nbody`), { names: [], summary: '', body: 'body' }, bad);
+  it('reads each tag rules.md shows the orchestrator as meant: its workers, its summary, the words under it', () => {
+    const rules = readFileSync(decodeURIComponent(new URL('../../orchestrator/rules.md', import.meta.url).pathname).replace(/^\/@fs/, ''), 'utf8'); // as contract.test's
+    const tags = rules.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('<!-- thread'));
+    assert.deepEqual(tags.map((t) => splitThread(`${t}\nwords`)), [
+      { names: ['fix-login-redirect'], summary: 'PR #12 を開いた、CI は緑', body: 'words' },
+      { names: ['fix-login-redirect'], summary: '', body: 'words' },
+      { names: ['fix-login-redirect', 'update-deps'], summary: '#12 を先にマージ', body: 'words' },
+    ]);
+  });
+
+  it('reads a tag whose names don\'t read as naming nobody, its words the summary (nothing lost); anything else is no tag and stays as written', () => {
+    for (const [bad, words] of [['<!-- thread -->', ''], ['<!-- thread : x -->', ': x'], ['<!-- thread Flaky Test: x -->', 'Flaky Test: x'],
+      ['<!-- thread w-a; w-b -->', 'w-a; w-b'], ['<!-- thread w-a,, w-b -->', 'w-a,, w-b'], ['<!-- thread w-a：マージした -->', 'w-a：マージした']]) {
+      assert.deepEqual(splitThread(`${bad}\nbody`), { names: [], summary: words, body: 'body' }, bad);
     }
+    // alone in its post, such a tag is still the chat's: its words on top, central; an empty one has nothing to show
+    const alone = ['<!-- thread w-a：マージした -->', '<!-- thread Flaky Test: merged -->'];
+    const shown = conversationItems([a([...alone, '<!-- thread -->'].join('\n\n---\n\n'))]);
+    assert.deepEqual(texts(shown), alone);
+    assert.deepEqual(texts(threadItems(shown, ['w-a']).central), alone);
     for (const text of ['untagged', 'hi <!-- thread w-a -->', '<!-- thread w-a --> a note <!-- aside -->', 'hi\n<!-- thread w-a -->', '<!-- thread w-a: x\n-->', '<!-- threads w-a -->', '<!-- suggest\na\n-->', '']) {
       assert.deepEqual(splitThread(text), { names: [], summary: '', body: text }, text);
     }
@@ -941,7 +958,11 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     const posts = [...el.querySelectorAll<HTMLElement>('.chat-assistant')];
     assert.ok(!el.textContent!.includes('<!--'), 'no tag shows');
     const heads = posts.map((p) => p.querySelector<HTMLElement>('.chat-thread'));
-    assert.deepEqual(heads.map((h) => h && [...h.querySelectorAll<HTMLElement>('[data-agent]')].map((b) => b.textContent)), [['w-a'], null, ['w-a', 'w-b'], null]);
+    assert.deepEqual(heads.map((h) => h && [...h.querySelectorAll<HTMLElement>('[data-agent]')].map((b) => b.textContent)), [['w-a'], null, ['w-a', 'w-b'], []]);
+    assert.equal(heads[3]!.textContent, 'Bad Name: x', 'names that don\'t read: the tag\'s words, no worker');
+    assert.ok(heads[0]!.querySelector('.truncate') && !heads[3]!.querySelector('.truncate'), 'a summary over words is cut to its line; a tag\'s words alone wrap');
+    const only = chatDom([a('<!-- thread w-a: merged and deployed, nothing left to do -->')], true).querySelector('.chat-thread');
+    assert.ok(only && !only.querySelector('.truncate'), 'a summary that is all its post says wraps');
     assert.equal(heads[0]!.querySelector('code')!.textContent, 'PR #1', 'the summary\'s markdown');
     assert.deepEqual(posts.map((p) => p.querySelector('.chat-md')?.textContent), ['It waits for the event now.', 'CI is running.', 'Both touch render.ts.', 'ok']);
     assert.ok(heads[0]!.querySelector('[data-agent] .status-dot[data-status="stopped"]'), 'not in the State: a ring');
