@@ -150,15 +150,15 @@ describe('A list of rows under state pushes', () => {
 });
 
 describe('SettingsButton', () => {
-  it("⚙ in a topbar on a phone, the sidebar's on a PC", async () => {
+  it("⚙ in a topbar on a phone (no rail there), the rail's always (a PC's sidebar, a phone's drawer of Desks)", async () => {
     const setWide = fakeMedia(WIDE_QUERY, false);
-    const r = await render(<><div id="bar"><SettingsButton /></div><div id="side"><SettingsButton sidebar /></div></>);
+    const r = await render(<><div id="bar"><SettingsButton /></div><div id="side"><SettingsButton rail /></div></>);
     unmounts.push(r.unmount);
     const c = r.container;
     const btns = [...c.querySelectorAll<HTMLElement>('#bar button')];
     assert.deepEqual(btns.map((b) => [b.id, b.classList.contains('mantine-ActionIcon-root'), b.getAttribute('aria-label'), b.textContent]),
       [['btn-settings', true, 'Settings', '⚙']]);
-    assert.equal(c.querySelector('#side')!.innerHTML, '');
+    assert.ok(c.querySelector('#side #btn-settings'), "a phone's drawer: its rail's");
     await fire(() => btns[0].click());
     assert.equal(location.hash, '#/settings');
     await setWide(true);

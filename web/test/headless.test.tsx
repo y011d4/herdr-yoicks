@@ -16,7 +16,8 @@ import { WIDE_QUERY } from '../src/theme.ts';
 import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
 import { quoteLine } from '../src/transcript.ts';
-import { agentRepos, deskTopbar, Pane, paneViewOnState, resetRows, StoppedDesk, untilText, usageParts } from '../src/ui/Pane.tsx';
+import { closeDeskDrawer, DeskDrawer } from '../src/ui/DeskDrawer.tsx';
+import { agentRepos, deskTopbar, Pane, paneViewOnState, resetRows, StoppedDesk, stoppedDeskTopbar, untilText, usageParts } from '../src/ui/Pane.tsx';
 import { claudeCheckText } from '../src/ui/Settings.tsx';
 import { watchMessages } from '../src/watch.ts';
 import { config, messages, state as recorded, transcript } from './contract.gen.ts';
@@ -66,8 +67,13 @@ async function desk(s: AppState, actions?: { clear: () => void; stop: () => void
   store.view.activePaneId = 'hl:pilot';
   store.view.deskMode = true;
   const t = deskTopbar('hl:pilot', 'pilot', actions);
-  ({ container, unmount } = await render(<><div id="tb">{t.title}{t.right}</div><Pane paneId="hl:pilot" desk={true} actions={actions} name="pilot" /><Modals /></>));
-  await act(() => new Promise<void>((r) => { setTimeout(r, 0); })); // happy-dom's hashchange, on a timer: it would close a popover opened before it
+  ({ container, unmount } = await render(<><div id="tb">{t.left}{t.title}{t.right}</div><Pane paneId="hl:pilot" desk={true} actions={actions} name="pilot" />
+    <DeskDrawer desk="pilot" dot={null} /><Modals /></>));
+  await act(() => new Promise<void>((r) => { setTimeout(r, 0); })); // happy-dom's hashchange, on a timer: it would close a drawer opened before it
+}
+/** A stopped Desk as a phone has it: its topbar's Needs you, its screen, its drawer of Desks. */
+async function stoppedDesk(): Promise<void> {
+  ({ container, unmount } = await render(<><div id="tb">{stoppedDeskTopbar('pilot').right}</div><StoppedDesk name="pilot" /><DeskDrawer desk="pilot" dot={null} /></>));
 }
 const $ = <T extends HTMLElement = HTMLElement>(sel: string): T => container.querySelector<T>(sel)!;
 const opts = () => [...container.querySelectorAll<HTMLButtonElement>('#headless-prompt .ask-opt:not(.ask-extra)')];
@@ -91,6 +97,7 @@ beforeEach(() => {
   store.seenDone = {};
 });
 afterEach(async () => {
+  closeDeskDrawer(); // its registry outlives a test
   await unmount();
   vi.unstubAllGlobals();
 });
@@ -136,7 +143,7 @@ describe("a headless orchestrator's Desk", () => {
     await answer('/transcript', { available: false });
     assert.equal($('#chat-log').textContent, 'No messages yet.');
     assert.ok(container.querySelector('#btn-view-toggle') === null && container.querySelector('#quickkey-row') === null, 'no terminal to toggle to, nor its keys');
-    assert.equal($<HTMLElement>('#tb .desk-switch-btn[aria-current="page"]').dataset.orch, 'pilot', 'the topbar: the switcher');
+    assert.ok($('#tb #btn-desks') && $('#tb #desk-title').textContent === 'Pilot', "the topbar: its square (its drawer of Desks), its name");
   });
 
   it("on a PC its header is the topbar: its state, then its usage, model and ⋮; under it only its warnings (its column in the sidebar has the rest)", async () => {
@@ -153,8 +160,8 @@ describe("a headless orchestrator's Desk", () => {
     await desk(withPilot(idle), actions);
     assert.ok(container.querySelector('#desk-status') === null, 'no warnings: no bar');
     await setWide(false);
-    assert.ok($('#desk-status .desk-row #btn-desk-menu') && $('#desk-status #desk-usage') && $('#tb #btn-settings') && container.querySelector('#tb #btn-desk-menu') === null,
-      'a phone: the tools on its bar, ⚙ in the topbar');
+    assert.ok($('#desk-status .desk-row #btn-desk-menu') && $('#desk-status #desk-usage') && container.querySelector('#tb #btn-settings') === null
+      && container.querySelector('#tb #btn-desk-menu') === null, "a phone: the tools on its bar, ⚙ in its drawer of Desks");
   });
 
   it('sends the composer to /api/orchestrators/:name/send', async () => {
@@ -1450,14 +1457,14 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.deepEqual([$('#composer-quote').dataset.quoteOf, input().value, getDraft(key)], ['todo', 'half a thought', 'half a thought']);
   });
 
-  it('Ask on a to-do item closes the popover and quotes the item (text, id, worker, link) in the composer, focused', async () => {
+  it('Ask on a to-do item closes the drawer of Desks and quotes the item (text, id, worker, link) in the composer, focused', async () => {
     await desk(withPilot((p) => { idle(p); p.todos = [todo]; }));
     await fire(() => $('[data-action="needs"]').click());
     await fire(() => $('[data-todo="t1"]').click()); // its menu
     await fire(() => $('[data-action="todo-ask"]').click());
-    assert.ok(container.querySelector('[data-needs-list]') === null, 'closed');
+    assert.ok(container.querySelector('[data-desk-drawer]') === null, 'closed');
     assert.deepEqual([$('#composer-quote').dataset.quoteOf, $('#composer-quote').textContent], ['todo', 'Asking about a to-domerge PR #7']);
-    await act(() => new Promise<void>((r) => { setTimeout(r, 30); })); // past the popover's focus return
+    await act(() => new Promise<void>((r) => { setTimeout(r, 30); })); // past a focus return (the drawer's, Mantine's: none after an Ask)
     assert.ok(document.activeElement === input(), 'in the composer, not back on Needs you');
     await type(input(), 'is CI green?');
     await fire(() => $('#btn-send-enter').click());
@@ -1471,7 +1478,7 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.equal($<HTMLButtonElement>('[data-action="todo-ask"]').disabled, true);
     await unmount();
     setAppState(withPilot((p) => { idle(p); p.paneId = null; p.headless!.status = 'stopped'; p.todos = [todo]; }));
-    ({ container, unmount } = await render(<StoppedDesk name="pilot" />));
+    await stoppedDesk();
     await fire(() => $('[data-action="needs"]').click());
     await fire(() => $('[data-todo="t1"]').click());
     assert.ok(container.querySelector('[data-action="todo-done"]') && container.querySelector('[data-action="todo-ask"]') === null);
@@ -1479,10 +1486,20 @@ describe('replying on a Desk, and asking about a to-do item', () => {
 
   it("counts a stopped Desk's questions put off too, and says they wait for its start", async () => {
     setAppState(withPilot((p) => { const q = p.headless!.pending!; idle(p); p.paneId = null; p.headless!.status = 'stopped'; p.todos = []; p.headless!.deferred = [q, { ...q, id: 'q2' }]; }));
-    ({ container, unmount } = await render(<StoppedDesk name="pilot" />));
+    await stoppedDesk();
     assert.match($('[data-action="needs"]').textContent!, /^Needs you · 2/);
     await fire(() => $('[data-action="needs"]').click());
     assert.equal($('[data-put-off]').textContent, '2 questions wait for your answer later, once it is started.');
+  });
+
+  it("a phone's bar on a stopped Desk never run (no usage, no models), with a warning: the warning alone, no row of tools", async () => {
+    setAppState(withPilot((p) => {
+      idle(p); p.paneId = null; p.headless!.status = 'stopped'; p.headless!.usage = null; p.headless!.models = []; p.schedules = [];
+      p.headless!.warnings = [{ kind: 'canary', message: 'The Claude Code check failed', since: Date.now(), actions: [] }];
+    }));
+    await stoppedDesk();
+    assert.ok(container.querySelector('#desk-status .desk-row') === null, 'no row');
+    assert.match($('#desk-status').textContent!, /^⚠ The Claude Code check failed/, 'the warning first: nothing (a stray 0) before it');
   });
 });
 

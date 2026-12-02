@@ -111,9 +111,9 @@ describe('Sidebar', () => {
     assert.ok(!none.querySelector('#desk-panel-name') && none.querySelector('#desk-panel'), 'the column stays, empty but Other');
   });
 
-  it('holds still while a finger is down; the latest State shows after the last one lifts, in the same #sidebar', async () => {
+  it('holds still while a finger is down; the latest State shows after the last one lifts, in the same #desk-rail', async () => {
     const c = await show(null, fresh());
-    const aside = c.querySelector('#sidebar')!;
+    const aside = c.querySelector('#desk-rail')!;
     const touch = (type: string, fingers = 0) =>
       fire(() => aside.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: Array.from({ length: fingers }, () => ({ clientX: 0 }) as Touch) })));
     const label = (): string => c.querySelector<HTMLAnchorElement>('a[data-desk="personal"]')!.title;
@@ -126,6 +126,6 @@ describe('Sidebar', () => {
     assert.equal(label(), 'Personal'); // not at once: a still tap's click lands first
     await act(async () => { vi.runAllTimers(); });
     assert.equal(label(), 'Pushed');
-    assert.ok(c.querySelector('#sidebar') === aside, '#sidebar is the same element');
+    assert.ok(c.querySelector('#desk-rail') === aside, '#desk-rail is the same element');
   });
 });

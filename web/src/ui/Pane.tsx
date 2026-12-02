@@ -1,9 +1,9 @@
 /**
  * ui/Pane.tsx — an opened pane (#/pane/<id>, in ui/AgentDrawer.tsx's drawer, with the header pieces
- * here: PaneTitle, ViewToggle, AgentMenu) or an orchestrator's Desk (#/desk/<name>): Desk's topbar (with two or more
- * Desks their switcher, DeskSwitcher), Desk's status bar (one row: "Needs you · n" and the counts on a phone, its name on
- * a PC under the switcher, then usage, model and ⋮: Compact, Clear and Stop), its compaction's line, the composer, and a
- * pane's quick keys, around the pane's body. The
+ * here: PaneTitle, ViewToggle, AgentMenu) or an orchestrator's Desk (#/desk/<name>): Desk's topbar (on a phone its square,
+ * its name and state, and Needs you, the two ways to its drawer of Desks: ui/DeskDrawer.tsx; on a PC its state, then
+ * usage, model and ⋮), Desk's status bar (a phone's: usage, model and ⋮, Compact, Clear and Stop; its warnings under
+ * them), the composer, and a pane's quick keys, around the pane's body. The
  * body (terminal, chat) is pane-view.ts, imperative, in #pane-view: created on mount, destroyed on
  * unmount, one at a time. Below it, while the view reports a prompt, the answer panel (PromptPanel.tsx).
  * A pane's chat is read-only: its composer and keys show with its terminal,
@@ -27,24 +27,25 @@ import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, typ
 import { apiGet, apiPost, headlessName, orchestratorPost } from '../api.ts';
 import { DESKTOP_QUERY, enterSends } from '../composer-keys.ts';
 import { draftKey, getDraft, getQuote, getRepo, onQuote, onRepo, pruneDrafts, setDraft, setQuote, setRepo } from '../drafts.ts';
-import { byUrgency, deskSummary, modelLabel, orchestratorStatus, type DashboardCard, type DeskSummary } from '../dashboard-group.ts';
+import { modelLabel } from '../dashboard-group.ts';
 import { fitImages, MAX_IMAGES, toAttachment, type ImageAttachment } from '../image.ts';
 import { showToast } from '../notify.ts';
 import { createPaneView, type PanelPrompt, type PaneView } from '../pane-view.ts';
 import { openSettings } from '../nav.ts';
 import { parseQuote, parseRepo, repoLine, type QuoteOf } from '../transcript.ts';
-import { deskHash, orchestratorOfPane } from '../routes.ts';
+import { orchestratorOfPane } from '../routes.ts';
 import { emit, findPane, store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { dueLabel, linkLabel } from '../todos.ts';
 import type { AppState, ConfigResponse, CritReview, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView, ScheduleView } from '../types.ts';
 import { QuoteText } from './ChatLog.tsx';
-import { AgentRow, SettingsButton, TopbarIcon, agentCards, askAbout, orchestratorLabel, relativeTime, useHeldState } from './Dashboard.tsx';
+import { SettingsButton, TopbarIcon, orchestratorLabel, relativeTime } from './Dashboard.tsx';
 import { StatusDot } from './Status.tsx';
 import { addDesk } from './DeskSettings.tsx';
 import { canReview, openReview, runningReview, stopReview, undelivered } from './Review.tsx';
 import { openSchedules } from './Schedules.tsx';
-import { NeedsBadge, NeedsButton, needsYou, useMinute } from './Todos.tsx';
+import { DesksButton, NeedsOpen } from './DeskDrawer.tsx';
+import { useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
 import { openCompact, previewImage } from './Modals.tsx';
 import { HeadlessQuestions, PromptPanel } from './PromptPanel.tsx';
@@ -307,70 +308,23 @@ export function InputBar({ paneId, desk, name, locked, working = false, hidden =
   );
 }
 
-// On a phone a Desk's topbar is the Desks' switcher (deskTopbar, stoppedDeskTopbar; with a single Desk too, so "+", one
-// more Desk, is always in sight after the last): every
-// Desk, the one on show marked, a stopped one dimmed (its Desk has Start), each with its status and what waits on the user
-// there (Todos.tsx's needsYou). It scrolls sideways, its scrollbar hidden: it keeps the Desk on show in view, clear of the
-// fades (as it mounts: each route render mounts the topbar afresh), and an edge with more past it fades out (`data-fade`,
-// style.css).
-const SWITCH_FADE = 28; // px, style.css's .desk-switch mask
-function DeskSwitcher({ name }: { name: string }) {
-  const state = useAppState();
-  const now = useMinute();
-  const box = useRef<HTMLDivElement>(null);
-  const fade = (): void => {
-    const el = box.current;
-    if (!el) return;
-    const start = el.scrollLeft > 1, end = el.scrollLeft + el.clientWidth < el.scrollWidth - 1;
-    const v = start && end ? 'both' : start ? 'start' : end ? 'end' : '';
-    if (v) el.dataset.fade = v; else delete el.dataset.fade;
-  };
-  useLayoutEffect(() => {
-    const el = box.current, on = el?.querySelector<HTMLElement>('[aria-current="page"]');
-    if (!el || !on) return;
-    const r = el.getBoundingClientRect(), b = on.getBoundingClientRect();
-    if (b.left < r.left + SWITCH_FADE) el.scrollLeft -= r.left + SWITCH_FADE - b.left;
-    else if (b.right > r.right - SWITCH_FADE) el.scrollLeft += b.right - (r.right - SWITCH_FADE);
-  }, [name]);
-  useLayoutEffect(fade); // each render: a Desk or a count may have come or gone
-  useEffect(() => {
-    const el = box.current!;
-    el.addEventListener('scroll', fade, { passive: true });
-    const resized = new ResizeObserver(fade);
-    resized.observe(el);
-    return () => { el.removeEventListener('scroll', fade); resized.disconnect(); };
-  }, []);
+// A Desk's topbar title: on a PC the Desk's own state (the sidebar beside it lists the Desks, and its column has the
+// Desk's name); on a phone its name, then that state (the Desks are in its drawer: ui/DeskDrawer.tsx)
+function DeskTopTitle({ name, own }: { name: string; own: ReactNode }) {
+  const o = useAppState()?.orchestrators?.find((x) => x.name === name);
+  if (useWide()) return own;
   return (
-    <Group ref={box} className="desk-switch min-w-0 overflow-x-auto [scrollbar-width:none]" gap={6} wrap="nowrap">
-      {(state?.orchestrators ?? []).map((o) => {
-        const pane = o.paneId ? findPane(o.paneId)?.pane : undefined;
-        const on = o.name === name;
-        return (
-          <Button key={o.name} className={`desk-switch-btn shrink-0 ${on ? 'border-(--color-accent) text-(--color-text)' : 'bg-transparent text-(--color-text-dim)'}`}
-            variant="default" size="compact-sm" radius="xl" fz={13} fw={600} opacity={o.paneId ? undefined : 0.55}
-            aria-current={on ? 'page' : undefined} data-stopped={o.paneId ? undefined : ''} data-orch={o.name} data-pane-id={o.paneId ?? undefined}
-            leftSection={<StatusDot status={orchestratorStatus(o, pane, store.seenDone)} />} rightSection={<NeedsBadge n={needsYou(o, state!, now)} />}
-            onClick={() => { location.hash = deskHash(o.name); }}>
-            {orchestratorLabel(o)}
-          </Button>
-        );
-      })}
-      {/* one more Desk: after the last, as the PC's rail has it */}
-      <ActionIcon id="btn-desk-add" className="shrink-0 bg-transparent text-(--color-text-dim)" variant="default" radius="xl" size={26} fz={16}
-        aria-label="Add a Desk" onClick={addDesk}>+</ActionIcon>
-    </Group>
+    <span className="flex min-w-0 items-center gap-2.5">
+      <span id="desk-title" className="min-w-0 truncate">{o ? orchestratorLabel(o) : name}</span>
+      <span className="shrink-0">{own}</span>
+    </span>
   );
 }
 
-// A Desk's topbar title: on a phone the Desks' switcher, however many there are; on a PC the Desk's own state (the
-// sidebar beside it lists the Desks, and its column has the Desk's name)
-function DeskTopTitle({ name, own }: { name: string; own: ReactNode }) {
-  return useWide() ? own : <DeskSwitcher name={name} />;
-}
-
-// A Desk's topbar's right: on a PC the Desk's own tools (DeskTools: its status bar has them on a phone), else ⚙
+// A Desk's topbar's right: on a PC the Desk's own tools (DeskTools: its status bar has them on a phone), on a phone
+// "Needs you · n", which opens its drawer of Desks (ui/DeskDrawer.tsx: ⚙ is at its rail's bottom)
 function DeskTopRight({ name, actions }: { name: string; actions?: DeskActions }) {
-  return useWide() ? <DeskTools name={name} actions={actions} /> : <SettingsButton />;
+  return useWide() ? <DeskTools name={name} actions={actions} /> : <NeedsOpen name={name} />;
 }
 
 // A Desk's own tools, in a row: its usage and model, and, while it runs, the orchestrator's ⋮ (DeskMenu: its conversation,
@@ -388,73 +342,24 @@ function DeskTools({ name, actions, className }: { name: string; actions?: DeskA
   );
 }
 
-// Desk status bar, a phone's, one row (wrapping where it must): "Needs you · n" (its account's blocked agents, its own
-// question, its to-do items: Todos.tsx's NeedsButton, a popover), the counts of its agents (AgentsButton, a popover of
-// them), then at the right the Desk's own tools (DeskTools). Under it its warnings (`clear`: their Clear, on a stopped Desk
-// too). On a PC (WIDE_QUERY) the topbar is the Desk's header, its status then its tools, and the Desk's column at the left
-// (ui/DeskPanel.tsx, in the sidebar) has what the two popovers have: only the warnings then, and no bar without any.
+// Desk status bar, a phone's, one row at its right: the Desk's own tools (DeskTools: its usage, its model and, while it
+// runs, ⋮), none where it has none of them (a stopped Desk never run). Under it its warnings (`clear`: their Clear, on a
+// stopped Desk too). What waits on the user and its agents are in its drawer of Desks (ui/DeskDrawer.tsx, from the
+// topbar). On a PC (WIDE_QUERY) the topbar is the Desk's header, its status then its tools, and the Desk's column at the
+// left (ui/DeskPanel.tsx, in the sidebar): only the warnings then. No bar without anything in it.
 export function DeskStatus({ name, state, actions, clear = actions?.clear }:
   { name: string; state: AppState | null; actions?: DeskActions; clear?: () => void }) {
-  const now = useMinute();
   const wide = useWide(); // as the sidebar's (App.tsx)
   const self = state?.orchestrators?.find((o) => o.name === name);
-  const warnings = self && <HeadlessWarnings o={self} reviews={undelivered(state, name)} clear={clear} />;
-  if (wide) return self && (self.headless.warnings.length || failingSchedules(self).length || undelivered(state, name).length) ? <Stack id="desk-status" gap={8} py={8} className={`px-3.5 ${STATUS_BAR}`}>{warnings}</Stack> : null;
-  if (!state) return <Stack id="desk-status" className={STATUS_BAR}></Stack>;
-  const s = deskSummary(agentCards(state, self), store.seenDone);
+  if (!self) return null;
+  const tools = !wide && !!(actions || self.headless.usage || self.headless.models.length);
+  const warned = self.headless.warnings.length || failingSchedules(self).length || undelivered(state, name).length;
+  if (!tools && !warned) return null;
   return (
     <Stack id="desk-status" gap={8} py={8} className={`px-3.5 ${STATUS_BAR}`}>
-      <Group className="desk-row" gap="6px 14px">
-        {self && <NeedsButton o={self} s={s} n={needsYou(self, state, now)} now={now} />}
-        <AgentsButton name={name} s={s} />
-        <DeskTools name={name} actions={actions} className="ml-auto" />
-      </Group>
-      {warnings}
+      {tools && <Group className="desk-row" justify="flex-end" gap="6px 14px"><DeskTools name={name} actions={actions} /></Group>}
+      <HeadlessWarnings o={self} reviews={undelivered(state, name)} clear={clear} />
     </Stack>
-  );
-}
-
-// A Desk's counts of its agents (`s`; the blocked ones are on Needs you), the way to them: an outlined pill, as its other
-// buttons (below sm only the numbers: the words come back with the room). A tap opens the popover under it, as Needs you's
-// does (Todos.tsx's NeedsButton: as wide as a phone allows, no taller than the room below it; Escape, a tap outside, a tap
-// on it again and leaving the screen close it; the focus goes into it and back): its account's agents, blocked first, then
-// working, done and idle (byUrgency): a phone's list of them. A tap on a row opens its menu (Dashboard.tsx's AgentRow): Open
-// (on a PC Open in herdr, then Show here), Ask the orchestrator about it (on a running Desk: the popover closes, the focus
-// stays in the composer), Stop. It holds
-// still while a finger is down (useHeldState), and keeps its scrollTop when a push reorders the rows (no scroll
-// anchoring: Chrome's would scroll it after the row it anchored on).
-function AgentsButton({ name, s }: { name: string; s: DeskSummary }) {
-  const [opened, setOpened] = useState(false);
-  const [asked, setAsked] = useState(false); // closed by an Ask: the focus stays in the composer
-  const [held, hold] = useHeldState();
-  useEffect(() => {
-    if (!opened) return;
-    const close = (): void => setOpened(false);
-    addEventListener('hashchange', close);
-    return () => removeEventListener('hashchange', close);
-  }, [opened]);
-  const o = held?.orchestrators.find((x) => x.name === name);
-  const cards = byUrgency(agentCards(held, o), store.seenDone);
-  // as the Desk column's: its account's agents only (`agents` known), the orchestrator's tools refuse any other
-  const ask = o?.paneId && o.agents ? (c: DashboardCard): void => { askAbout(name, c); setAsked(true); setOpened(false); } : undefined;
-  return (
-    <Popover opened={opened} onChange={setOpened} position="bottom-start" width="min(400px, calc(100vw - 24px))" radius="md" shadow="md"
-      trapFocus returnFocus={!asked} middlewares={{ shift: { padding: 12 }, size: { padding: 12 } }} closeOnEscape={false}>
-      <Popover.Target>
-        <Button {...SMALL} className="desk-counts shrink-0 bg-transparent hover:bg-(--color-surface-2)" classNames={{ label: 'gap-x-3' }} size="compact-sm" fz={13} fw={400}
-          data-action="agents" title="Agents" aria-label={`Agents: ${s.working} working, ${s.done} done, ${s.idle} idle`}
-          rightSection={<span className="text-[10px]" aria-hidden="true">&#9662;</span>} onClick={() => { setAsked(false); setOpened(!opened); }}>
-          <span data-count=""><Dot status="working" />{s.working}<span className="max-sm:hidden"> working</span></span>
-          <span data-count=""><Dot status="done" />{s.done}<span className="max-sm:hidden"> done</span></span>
-          <span data-count=""><Dot status="idle" />{s.idle}<span className="max-sm:hidden"> idle</span></span>
-        </Button>
-      </Popover.Target>
-      {/* Mantine's own Escape (closeOnEscape) would take one meant for a row's menu inside it too, as NeedsButton's */}
-      <Popover.Dropdown className="overflow-y-auto overscroll-contain [overflow-anchor:none]" p={6} data-agents-list="" {...hold}
-        onKeyDownCapture={(e) => { if (e.key === 'Escape' && !(e.target as Element).closest('[role="menu"]')) setOpened(false); }}>
-        {cards.length ? cards.map((c) => <AgentRow key={c.pane.paneId} card={c} ask={ask} askOff={!!o?.headless?.pending} />) : <Text c="dimmed" fz={13} px={12} py={8}>No active agents.</Text>}
-      </Popover.Dropdown>
-    </Popover>
   );
 }
 
@@ -462,8 +367,6 @@ function AgentsButton({ name, s }: { name: string; s: DeskSummary }) {
 const STATUS_BAR = 'shrink-0 border-b border-(--color-border) bg-(--color-surface) lg:px-(--wide-gutter)';
 // Desk's small outlined buttons (■, a warning's): dim text unless given a color
 const SMALL = { variant: 'default', size: 'compact-xs', radius: 'xl', fz: 12, fw: 600, c: 'dimmed', className: 'bg-transparent hover:bg-(--color-surface-2)' } as const;
-// a count's dot, before its number
-const Dot = ({ status }: { status: string }) => <span className="mr-[5px] inline-block align-[1px]"><StatusDot status={status} /></span>;
 
 const STALE_LIMITS_MS = 10 * 60_000;
 const pct = (n: number): string => `${Math.round(n)}%`;
@@ -1146,11 +1049,12 @@ export function AgentMenu({ actions, paneId, wide = false }: { actions: AgentAct
   );
 }
 
-/** A running Desk's topbar. On a phone the switcher between the Desks (two or more), else the orchestrator, and
- *  Settings (its agents' counts, the way to its list, the view toggle and its ⋮ (Compact, Clear, Stop) are on its
+/** A running Desk's topbar. On a phone its square (ui/DeskDrawer.tsx's DesksButton), its name and status, and "Needs
+ *  you · n" (NeedsOpen): both open its drawer of Desks (its usage, model and ⋮, Compact, Clear and Stop, are on its
  *  status bar). On a PC the Desk's header: its status, then its tools (`actions`: its ⋮'s). A pane's header
  *  is its drawer's (ui/AgentDrawer.tsx). */
 export const deskTopbar = (paneId: string, name: string, actions?: DeskActions): Topbar => ({
+  left: <DesksButton name={name} />,
   title: <DeskTopTitle name={name} own={<PaneTitle paneId={paneId} desk />} />,
   right: <DeskTopRight name={name} actions={actions} />,
 });
@@ -1167,6 +1071,7 @@ const DeskState = ({ status, text }: { status: string; text: string }) => (
 const StoppedTitle = () => <DeskState status="stopped" text="stopped" />;
 
 export const stoppedDeskTopbar = (name: string): Topbar => ({
+  left: <DesksButton name={name} />,
   title: <DeskTopTitle name={name} own={<StoppedTitle />} />,
   right: <DeskTopRight name={name} />,
 });

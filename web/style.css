@@ -111,12 +111,6 @@ body { font-size: 15px; }
   gap: 8px;
 }
 
-/* A Desk's switcher, the topbar's title with two or more Desks (ui/Pane.tsx's DeskSwitcher): an edge with more past
-   it fades out, over SWITCH_FADE (28px) */
-.desk-switch[data-fade='end'] { mask-image: linear-gradient(to right, #000 calc(100% - 28px), transparent); }
-.desk-switch[data-fade='start'] { mask-image: linear-gradient(to left, #000 calc(100% - 28px), transparent); }
-.desk-switch[data-fade='both'] { mask-image: linear-gradient(to right, transparent, #000 28px, #000 calc(100% - 28px), transparent); }
-
 /* Connection status dot */
 .conn-dot {
   width: 10px;
@@ -393,6 +387,11 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   flex-shrink: 0;
 }
 .agent-drawer-head:focus { outline: none; } /* the start of the focus (ui/AgentDrawer.tsx), not a control */
+/* A phone's drawer of Desks (ui/DeskDrawer.tsx): from the left, the whole height, the rail and the Desk's column; 88% of
+   the screen wide at most, as wide as a PC's sidebar (368px) where there is more room. Clear of a notch and the home
+   indicator. */
+.desk-drawer { --drawer-size: min(88vw, 368px); }
+.desk-drawer-content { padding: var(--safe-top) 0 var(--safe-bottom); background: var(--color-surface); }
 /* ── Settings sheet (ui/SettingsSheet.tsx: Mantine's Modal) ──
    A phone's: the whole screen, its header below the notch; Settings' own column scrolls in it. */
 .settings-sheet { background: var(--color-bg); }

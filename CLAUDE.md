@@ -318,15 +318,15 @@ All in `internal/bridge/` (one package):
   with the save; Take out of config… after a confirm, off while it runs or is the only one: its dir goes to `removed/`), under Settings' banner, since the bridge reads its Desks at its start. Its saves
   go over the file its fields were filled from (`base`), not the latest read, so a file read in under it meanwhile is a
   conflict; after each the fields are filled again from the file as read (not read yet, it says so: a Desk just added
-  isn't "gone"). Escape is the top sheet's own: Settings', a Rules or Schedules sheet's over it (`sheet.ts`'s
+  isn't "gone"). Escape is the top sheet's own: Settings', a Rules or Schedules sheet's over it, a phone's drawer of Desks (`sheet.ts`'s
   `useSheetEscape`, a stack: only the last one shown takes it; their Modals' `closeOnEscape` off): only with no confirm
   over it, which would else take the sheet and what was typed along, as the agent drawer's. One more Desk is the same
-  form with a name to give (`addDesk`, Settings on `NEW_DESK`): `+` after the rail's Desks, `+` after a
-  phone's switcher's (there with one Desk too, so it is always in sight), the no-Desk screen's Add a Desk, Settings' own `+`),
+  form with a name to give (`addDesk`, Settings on `NEW_DESK`): `+` after the rail's Desks (a PC's sidebar, a phone's
+  drawer of Desks), the no-Desk screen's Add a Desk, Settings' own `+`),
   Token,
   `Pane.tsx` and `PromptPanel.tsx` (`Dashboard.tsx`, named for the agents list there was, has an agent's row, `AgentRow`, and its
   pieces), and on a PC the sidebar beside them, `Sidebar.tsx`: the rail of Desks and the Desk's column
-  `DeskPanel.tsx`; `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Desk's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
+  `DeskPanel.tsx` (a phone has the two in `DeskDrawer.tsx`); `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Desk's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
   Mantine's Notification; only the toasts take taps, the box too while the stack overflows) and `Modals.tsx`
   (Confirm, Rename and the image preview, all on Mantine's Modal) is portalled into `#modal-root`;
   a pane's ⋮ is a Mantine Menu (`Pane.tsx`'s `AgentMenu`, in its drawer's header, its dropdown in `#modal-root`
@@ -420,16 +420,28 @@ All in `internal/bridge/` (one package):
   Start); its account is its env's `CLAUDE_CONFIG_DIR`, else the default (`headlessRunner.account`). A running one's is the
   pane view of `hl:<name>` in `deskMode` (Stop leaves the Desk stopped; a Clear holds it ≤8s through the gap until its new
   child is back under the same `hl:<name>`) — on a phone its
-  topbar (a stopped one's too) is the switcher between the Desks, however many (`DeskSwitcher`, in the title slot; stopped ones dimmed; `+` after the last; each with
-  its "needs you" count, `ui/Todos.tsx`'s `needsYou`: its account's blocked agents, its question, its questions put off, its to-do items due now; the
-  PC rail's Desks have it too; it scrolls sideways, keeps the Desk on show in view, clear of its fades, and fades
-  an edge with more past it, `data-fade`); then a
-  status bar of one row (wrapping only where it must): "Needs you · n" (that count, orange; `To-do · n`, dim, while only items
-  due later wait; none at all otherwise: `NeedsButton`), the counts of its account's agents (`deskSummary`; no orchestrators),
-  and at the right its usage and model and, while it runs, its ⋮ (`DeskMenu`, its conversation alone: Compact, Reload rules
-  while `rulesStale`, Clear, Stop; a stopped Desk has none; ■ is on the chat's typing bubble; those three are `DeskTools`).
+  topbar (a stopped one's too) has at its left the Desk's square (`ui/DeskDrawer.tsx`'s `DesksButton`, the rail's
+  `DeskSquare`: on its corner what waits on the user at the *other* Desks, each Desk's "needs you" count, `ui/Todos.tsx`'s
+  `needsYou`: its account's blocked agents, its question, its questions put off, its to-do items due now), then its name
+  and state (`DeskTopTitle`), and at its right "Needs you · n" (`NeedsOpen`: this Desk's count, orange; `To-do · n`, dim,
+  while only items due later wait; none at all otherwise); either opens its drawer of Desks (below); then a
+  status bar of one row at its right: its usage and model and, while it runs, its ⋮ (`DeskMenu`, its conversation alone: Compact, Reload rules
+  while `rulesStale`, Clear, Stop; a stopped Desk has none; ■ is on the chat's typing bubble; those three are `DeskTools`;
+  none of them, as on a stopped Desk never run, no row).
   Under the bar its warnings (`HeadlessWarnings`: the bridge's, and the web's own line for the schedules whose last run
-  failed, with Open, their sheet). Settings' Desks → Rules opens `ui/Rules.tsx`'s sheet
+  failed, with Open, their sheet); no bar with neither. The drawer of Desks (`ui/DeskDrawer.tsx`, below WIDE_QUERY only:
+  App.tsx draws it while there is no sidebar) is Mantine's Drawer from the left, `min(88vw, 368px)` wide (style.css's
+  `.desk-drawer`), the whole height, the screen dimmed: the PC's two columns, the rail (`Sidebar.tsx`'s `Rail`, its `pick`
+  in place of its links) and the Desk on show's column (`DeskPanel` with `close`: ✕ beside its name, as wide as the
+  drawer, an Ask closing the drawer first so the composer is in sight and keeps the focus, `closeDeskDrawer(false)`:
+  Mantine's `returnFocus` off); `data-desk-drawer`, no `#sidebar` in it. It is a sheet on a history entry of its own
+  (`sheet.ts`'s `historySheet('deskDrawer')`, at the same URL): Back, ✕, a tap on the dimmed screen and Escape
+  (`useSheetEscape`: a row's menu open in it takes it first) close it, and leaving for another screen (an agent's Open,
+  ⚙, `+`) closes it, Back onto its entry showing it again (an agent answered or closed lands on the drawer it was opened
+  from). A Desk picked on its rail is `sheet.move`: `location.replace` to it, the entry marked again, the popstate that
+  fragment navigation fires at once let by (`moving`), so the drawer stays open over the new Desk; a close after a
+  move only takes the mark off (`replaceState`), the entry being the Desk's now, and Back goes to the Desk before.
+  Settings' Desks → Rules opens `ui/Rules.tsx`'s sheet
   (`openRules`; Mantine's Modal as Settings', drawn beside `Modals`, on a history entry of its own at the same URL, so Back
   closes it and no route changes): two tabs, one per file its CLAUDE.md loads, with a line under them on how the two
   combine (Mantine's Tabs with `keepMountedMode="display-none"`: its default, React's Activity, takes the editor's ref
@@ -445,13 +457,12 @@ All in `internal/bridge/` (one package):
   against `rulesNow`, looked at on a start, a save and each minute, so a hand edit shows too) the sheet offers Reload now,
   and the Desk's ⋮ Reload rules (off mid-turn; `onRulesReload` and `DeskActions.reload`: App.tsx's `reloadDeskFlow`, holding
   the Desk through the gap as a Clear). On a PC (`WIDE_QUERY`, as the sidebar: `theme.ts`'s `useWide`) there is
-  no switcher (the rail lists the Desks) and the topbar is the Desk's header, its state alone (`DeskState`: its name is the
-  Desk's column's), then `DeskTools`; the Desk's column in the sidebar (`ui/DeskPanel.tsx`: its needs, the blocked agents
-  as `AgentRow`s, the to-do list, its other agents by urgency) has what Needs you and the counts have, so the bar keeps
-  only its warnings (no bar without any). Needs you opens a Mantine Popover (Escape, a tap outside
-  and leaving the screen close it; as wide as a phone allows, no taller than the room below it): the blocked agents' chips, its
-  question's line, and its to-do list (`ui/Todos.tsx` over the pure `todos.ts`: a tap on an item opens its menu, in three parts with a divider between each (closing it, putting it off, asking about it): Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its panel under the item (presets, `snoozeChoices`, each with the day and time it comes to, `whenLabel`, by the minute's clock while it stays open: a pick is the time shown, a relative one worked out again at the tap where that clock is behind, `pick`; before 05:00 its tomorrow morning is that day's 09:00, `nextMorning`; or a
-  `datetime-local`; `PATCH …/todos/:id {due}`; not a modal, which would fight the popover's focus trap), an item due ahead under
+  no square, no drawer and no Needs you in the topbar (the sidebar has the rail and the column) and the topbar is the
+  Desk's header, its state alone (`DeskState`: its name is the Desk's column's), then `DeskTools`; the bar keeps
+  only its warnings (no bar without any). The Desk's column (`ui/DeskPanel.tsx`, the PC's sidebar's and the phone's
+  drawer's: its needs, `NeedsList`, the blocked agents as `AgentRow`s, its question's line, and its to-do list; then its
+  other agents by urgency) has the to-do list (`ui/Todos.tsx` over the pure `todos.ts`: a tap on an item opens its menu, in three parts with a divider between each (closing it, putting it off, asking about it): Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its panel under the item (presets, `snoozeChoices`, each with the day and time it comes to, `whenLabel`, by the minute's clock while it stays open: a pick is the time shown, a relative one worked out again at the tap where that clock is behind, `pick`; before 05:00 its tomorrow morning is that day's 09:00, `nextMorning`; or a
+  `datetime-local`; `PATCH …/todos/:id {due}`; not a modal, which would fight the drawer's focus trap), an item due ahead under
   Later until its time, a link shown by its host (a GitHub PR's by its repository and number, `linkLabel`), a worker's name opening its drawer; a stopped Desk has them too), dialogue-only chat
   (`conversationItems` hides tools/injected turns, but for questions and worker starts, and shows a message as its posts, `splitPosts`: rules.md has it
   write one per topic, a line of `---` between them with a blank line on both sides, each then a message with its own Reply, Copy and time (and Add to to-do: its line `> Add to to-do: <excerpt>` sent at once, `Pane.tsx`'s `addToTodo`, from which rules.md has the orchestrator add the items); a `---`
@@ -467,8 +478,7 @@ All in `internal/bridge/` (one package):
   rows and `deskSummary`. There is no list of every agent: each Desk lists its own, and the
   agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Desk and to that Desk, and its routes from
   when Desks were called Homes, `#/home` and `#/home/<name>`, to `#/desk` and `#/desk/<name>`.
-  Desk's counts (its status bar's: an outlined pill with a ▾, `Pane.tsx`'s `AgentsButton`) open a popover as Needs you's: those
-  agents, blocked first, then working, done, idle (`byUrgency`), as the Desk panel's rows (`AgentRow`, with the time; a tap
+  A Desk's agents are its column's rows, blocked first (under Needs you), then working, done, idle (`byUrgency`; `AgentRow`, with the time; a tap
   anywhere on one opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM` and the dim ⋮,
   `MoreMark`, in `Dashboard.tsx`; Enter/Space too): on a PC Open in herdr first, then Show here, on a phone Open, on a running Desk's rows Ask the orchestrator
   (`askAbout`: `agentQuote`'s name, purpose, pane id and status into the Desk's composer, as a to-do item's Ask), and Stop agent…
@@ -856,12 +866,12 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   the in-progress scroll gesture. Renders defer via `pendingAnsi` while
   `terminalTouchActive` or scrolled above the bottom, and flush on touchend /
   return-to-bottom.
-- **Lists of agents have the same hazard** (a Desk's agents popover, its column, the PC rail). State pushes
+- **Lists of agents have the same hazard** (a Desk's column, in the PC's sidebar or a phone's drawer of Desks, and the rail). State pushes
   (agent_status_changed etc.) arrive constantly, so the scroll container must stay the **same element**, with
   the rows keyed by pane id (a recreated one snaps `scrollTop` to 0 and cancels an in-progress drag), and opt out of
   scroll anchoring (`[overflow-anchor:none]`: Chrome's scrolls it after a row a push moved). Like the terminal, it
   holds still while a finger is down and shows the latest State on the macrotask after touchend (`useHeldState`,
-  `setTimeout(0)`, so a still tap's click lands first). e2e's P18 checks it on the popover.
+  `setTimeout(0)`, so a still tap's click lands first). e2e's P18 checks it on the drawer's column.
 - **`pane-view.ts` / `terminal.ts`: one instance per opened pane.** Each opened pane gets its own
   `createPaneView` / `createTerminal`, and the shell destroys it on leaving (`ui/App.tsx`'s
   `handleRoute` → `closePaneView`): `destroy()` stops its timers and listeners, and
@@ -888,8 +898,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   also draws the sidebar (`#sidebar`, `ui/Sidebar.tsx`, 368px) on every screen but the token one: the rail of Desks
   (`#desk-rail`, 68px: the app's mark; a square per orchestrator's Desk, `.sidebar-desk`, its first letter, its needs count
   and its dot on its corners, its name under it, a link that opens it; after the last `+`, Settings on the form for one
-  more; at its bottom the connection dot, `#conn-dot`: App.tsx draws it there, else in the topbar, and ⚙, `SettingsButton`:
-  the topbar's on a phone, the rail's on a PC, one `#btn-settings`), then the Desk on show's column (`#desk-panel`,
+  more; at its bottom the connection dot, `#conn-dot`: App.tsx draws it there, else in the topbar (a phone's drawer has one without the id), and ⚙, `SettingsButton`:
+  the rail's, `rail`, one `#btn-settings`: a phone's is in its drawer of Desks, the topbar has one only on the no-Desk screen), then the Desk on show's column (`#desk-panel`,
   `ui/DeskPanel.tsx`, 300px: the Desk's name at the topbar's height, its needs, its agents with their counts,
   `StatusCounts`, then Other: the agents no Desk's account lists, of every status, blocked first, as `AgentRow`s,
   `deskGroups`; no Desk has them, and a phone has only their notifications). The Desk on show is `shown.hash`'s
@@ -1045,8 +1055,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   The file's header lists the rest (`setup --gonogo`, `block`, `teardown`).
   - Tier 1 is deterministic, shell panes only: `wc-shell` (`seq`) and `wc-less` (`less --mouse`,
     `report-agent`ed as claude, so it takes the app-scroll path). The checks start from and come back to
-    `BASE`, `wc-o2`'s stopped Desk, and reach an agent as a phone does: its row in that Desk's agents
-    popover, or `#/pane/<id>` (a notification). On the private herdr `wc-o1`/`wc-o2` get its panes'
+    `BASE`, `wc-o2`'s stopped Desk, and reach an agent as a phone does: its row in that Desk's drawer of
+    Desks (`pg.goto` closes one a check left open), or `#/pane/<id>` (a notification). On the private herdr `wc-o1`/`wc-o2` get its panes'
     account (their HOME is its dir; `herdr start` drops `CLAUDE_CONFIG_DIR`), so those Desks list the run's agents; a reported agent needs a
     process in its foreground (`wc-probe` runs `cat`), or its account is unknown and no Desk lists it. `wc-o1`/`wc-o2` never
     start. Tier 2 (`--tier 2`) drives a real Claude (`wc-claude`, and `wc-h2` below) and refuses to run until
@@ -1059,7 +1069,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
     launch profile) and `wc-o2`'s desk.json and env.json (its Desks: its label and one more env variable) and checks the
     files: the key as the script greps it, the other keys and their order as they were, and that the variable's value is
     nowhere on the page once saved. It puts the files back.
-  - `S4` is one more Desk from a phone: `+` after the switcher's Desks opens Settings on the form for it (nothing is saved), and
+  - `S4` is one more Desk from a phone: `+` after the Desks on its drawer's rail opens Settings on the form for it (nothing is saved), and
     `wc-o2`'s Desk, which never runs, says what a Desk is.
   - `S5` adds a schedule to `wc-o2` from Settings' Desks → Schedules (Run now off: it never runs), turns it off with its switch and
     deletes it, checking its desk.json at each step; it puts the file back.

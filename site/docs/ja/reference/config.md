@@ -214,7 +214,7 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 アプリからの再起動は、アプリが追えない場合と、ブリッジが戻れない場合には断られます。`config.json` が JSON のオブジェクトでないときと、
 `host` か `port` が変わったとき (スマホからの経路は古いほうを通っています) です。これらは PC で再起動してください。
 
-**アプリでの表示:** `config.json` の内容は **Settings** (右上、PC では左のレールの下端の **⚙**) に出ます。2 つの部分があります。
+**アプリでの表示:** `config.json` の内容は **Settings** (Desk のレールの下端の **⚙**。PC では左端、スマホでは Desk の四角で開くドロワーの中) に出ます。2 つの部分があります。
 **General** には、ブリッジ全体のものがあります。定期の確認、public URL、ブリッジが待ち受けているアドレス、起動プロファイルです。
 **Desks** には、Settings を開いたときに画面に出ている Desk の項目が出ます (ほかの Desk は、スマホでは上部のチップで、PC では左の一覧で選びます)。その Desk の **Rules**、**Schedules**、
 そして **Label, account and environment** の下にその項目そのものがあります (止まっている Desk にもあります)。
