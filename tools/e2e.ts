@@ -2772,40 +2772,53 @@ async function h15(c: Ctx) {
 }
 
 /** H16: a worker's thread beside the Desk's chat, on a PC. 'thread <name>' (the fake: <name> started, then two posts tagged
- *  for it, one with a summary) shows the summary on top of its post; Collapse threads keeps a line of its start and one of
- *  that post, with "1 reply", and hides the other post; "1 reply" opens the thread in a column at the window's right, beside
- *  the chat, that post outlined and the reply under it; Escape closes it; Show all shows everything again. */
+ *  for it, one with a summary) shows the summary on top of its post, no tag; Collapse threads keeps a line of its start and
+ *  one of that post, with "1 reply", and hides both posts' words; "1 reply" opens the thread in a column at the window's
+ *  right, beside the chat, that post outlined and the reply under it; Escape closes it; Show all shows everything again.
+ *  It starts from Show all and leaves this device's choice as it found it (a reused profile may have it collapsed). */
 async function h16(c: Ctx) {
   const { pg } = c;
   const name = `wc-t${Date.now().toString(36)}`; // its own thread, whatever this session had before
+  const first = `PR #1 by ${name} waits for the event now.`, second = `CI is running for ${name}.`;
   const toggle = `document.querySelector('#topbar [data-action="threads-toggle"]')`;
+  const collapsed = `(${toggle}?.getAttribute('aria-pressed') === 'true')`;
+  // this run's two posts as the chat shows them in full, by their words
+  const post = (words: string) => `[...document.querySelectorAll('#chat-log .chat-assistant')].find((e) => e.textContent.includes(${js(words)}))`;
   const ev = `[...document.querySelectorAll('#chat-log .chat-event')].filter((e) => e.querySelector('[data-agent=${js(name)}]'))`;
-  let collapsed = false;
+  let was: boolean | null = null;
   await mobile(pg, false);
   try {
     await hlDesk(c, 'wc-h1');
+    if ((await pg.until(`!!${toggle}`, 3000)).timeout) throw env("no Collapse threads in wc-h1's topbar");
+    was = await pg.ev(collapsed);
+    if (was) {
+      await pg.tapEl(toggle);
+      if ((await pg.until(`!${collapsed}`, 2000)).timeout) throw env('Show all not taken');
+    }
     await compose(c, `thread ${name}`);
-    const head = await pg.until(`!!document.querySelector('#chat-log .chat-thread [data-agent=${js(name)}]') && ${CHAT}.includes(${js(`CI is running for ${name}.`)}) && !${CHAT}.includes('<!--')`, 5000);
+    const head = await pg.until(`!!${post(first)}?.querySelector('.chat-thread')?.textContent.includes('opened PR #1, CI green')
+      && !!${post(first)}.querySelector('.chat-thread [data-agent=${js(name)}]') && !!${post(second)} && ![${post(first)}, ${post(second)}].some((e) => e.textContent.includes('<!--'))`, 5000);
     await pg.tapEl(toggle);
-    collapsed = true;
-    const lines = await pg.until(`${ev}.length === 2 && ${ev}[1].textContent.includes('opened PR #1, CI green') && ${ev}[1].querySelector('[data-action="thread-replies"]').textContent === '1 reply' && !${CHAT}.includes(${js(`CI is running for ${name}.`)})`, 3000);
-    await pg.tapEl(`${ev}[1].querySelector('[data-action="thread-replies"]')`);
-    const open = await pg.until(`document.getElementById('thread-name')?.textContent === ${js(name)} && !!document.querySelector('#thread-log [data-at]')?.textContent.includes('It waits for the event now.') && document.getElementById('thread-log').textContent.includes(${js(`CI is running for ${name}.`)})`, 3000);
+    const lines = await pg.until(`${ev}.length === 2 && ${ev}[1].textContent.includes('opened PR #1, CI green')
+      && ${ev}[1].querySelector('[data-action="thread-replies"]').textContent === '1 reply' && !${post(first)} && !${post(second)}`, 3000);
+    if (!lines.timeout) await pg.tapEl(`${ev}[1].querySelector('[data-action="thread-replies"]')`);
+    const open = await pg.until(`document.getElementById('thread-name')?.textContent === ${js(name)} && !!document.querySelector('#thread-log [data-at]')?.textContent.includes(${js(first)})
+      && document.getElementById('thread-log').textContent.includes(${js(second)})`, 3000);
     // a column of its own at the window's right, the chat's beside it
-    const placed = await pg.ev(`(() => { const t = document.getElementById('thread-pane').getBoundingClientRect(), s = document.getElementById('screen').getBoundingClientRect();
+    const placed = open.timeout ? 'not open' : await pg.ev(`(() => { const t = document.getElementById('thread-pane').getBoundingClientRect(), s = document.getElementById('screen').getBoundingClientRect();
       return Math.abs(t.right - innerWidth) < 1 && t.left >= s.right - 1 && t.width >= 320 && t.width <= 440 && t.top === 0 && s.width >= 320 ? 'ok' : JSON.stringify([t.left, t.right, t.width, t.top, s.right, s.width]); })()`);
     for (const type of ['keyDown', 'keyUp']) await pg.S('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
     const closed = await pg.until(`!document.getElementById('thread-pane')`, 2000);
     await pg.tapEl(toggle);
-    collapsed = false;
-    const all = await pg.until(`!document.querySelector('#chat-log .chat-event') && ${CHAT}.includes(${js(`CI is running for ${name}.`)})`, 3000);
+    const all = await pg.until(`!${collapsed} && !document.querySelector('#chat-log .chat-event') && !!${post(first)} && !!${post(second)}`, 3000);
     result(c, !head.timeout && !lines.timeout && !open.timeout && placed === 'ok' && !closed.timeout && !all.timeout, 'H16',
       `head=${ms(head)},lines=${ms(lines)},open=${ms(open)},placed=${placed},closed=${ms(closed)},all=${ms(all)}`,
-      `1280px, 'thread <name>' on wc-h1: its summary on top of its post within 5s, no tag; Collapse threads: two lines of it (its start, the post's summary with "1 reply"), ` +
-        'the other post hidden within 3s; "1 reply" opens its thread within 3s, the post outlined and the reply in it, a column at the window\'s right (320-440px, from the top) ' +
-        'beside the chat; Escape closes it within 2s; Show all shows the other post again within 3s');
+      `1280px, from Show all, 'thread <name>' on wc-h1: its summary on top of its post within 5s, neither post showing its tag; Collapse threads: two lines of it (its start, ` +
+        'the post\'s summary with "1 reply"), both posts\' words hidden within 3s; "1 reply" opens its thread within 3s, the post outlined and the reply in it, a column at the ' +
+        'window\'s right (320-440px, from the top) beside the chat; Escape closes it within 2s; Show all shows both posts again within 3s');
   } finally {
-    if (collapsed) await pg.tapEl(toggle); // this device's choice back to show all
+    // this device's choice as it was
+    if (was !== null && await pg.ev(`!!${toggle} && ${collapsed} !== ${was}`)) await pg.tapEl(toggle);
     await mobile(pg, true);
   }
 }

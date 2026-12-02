@@ -406,11 +406,11 @@ func (f *fake) turn(q queued) {
 		return
 	case "thread": // a worker started (its call as Claude Code writes it: the bridge starts nothing), then two posts about it
 		name := cmp.Or(arg, "w-thread")
-		use := []any{map[string]any{"type": "tool_use", "id": "toolu_thread", "name": "mcp__yoicks__agent_start", "input": map[string]any{"name": name}}}
+		use := []any{map[string]any{"type": "tool_use", "id": "toolu_thread", "name": "mcp__yoicks__agent_start", "input": map[string]any{"name": name, "cwd": "/tmp/" + name, "purpose": "Fix the flaky test", "task": "Fix the flaky test."}}}
 		f.emit(assistant(use))
 		f.record(map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "model": "fake", "content": use}})
 		f.toolResult("toolu_thread", "started "+name+" (pane e2e:p0) in /tmp/"+name+"; delivered to "+name+": you are woken when it finishes or stops for an answer", false)
-		f.reply(ctx, "<!-- thread "+name+": opened PR #1, CI green -->\nIt waits for the event now.\n\n---\n\n<!-- thread "+name+" -->\nCI is running for "+name+".")
+		f.reply(ctx, "<!-- thread "+name+": opened PR #1, CI green -->\nPR #1 by "+name+" waits for the event now.\n\n---\n\n<!-- thread "+name+" -->\nCI is running for "+name+".")
 		return
 	case "mcpfail": // a yoicks call failing in Claude Code itself: an error result, the bridge never called
 		f.emit(assistant([]any{map[string]any{"type": "tool_use", "id": "toolu_lost_call", "name": "mcp__yoicks__overview", "input": map[string]any{}}}))
