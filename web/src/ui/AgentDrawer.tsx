@@ -21,6 +21,7 @@ import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, type ReactNo
 import { closeAgent } from '../nav.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { AgentMenu, agentMenuOpen, Pane, PaneTitle, ViewToggle, type AgentActions } from './Pane.tsx';
+import { ownEscape } from './sheet.ts';
 
 /** The pane on show (ui/App.tsx): `key` is new for each pane route (a fresh view); a closing drawer
  *  keeps its last pane, its view stopped, until it is gone. `opener`: what had the focus as it opened, and
@@ -56,7 +57,7 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.isComposing && !otherLayer()) closeAgent();
+      if (e.key === 'Escape' && !e.repeat && !e.isComposing && !ownEscape(e) && !otherLayer()) closeAgent();
     };
     // capture, as Mantine's: before a layer over it closes on the same key
     addEventListener('keydown', onKey, true);

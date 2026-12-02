@@ -424,6 +424,15 @@ describe('App', () => {
     await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', isComposing: true, bubbles: true })); });
     await settle();
     assert.equal(location.hash, '#/pane/p1', "an IME's Escape doesn't close it");
+    await act(async () => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', repeat: true, bubbles: true })); });
+    await settle();
+    assert.equal(location.hash, '#/pane/p1', "a held key's repeat doesn't close it");
+    const own = document.body.appendChild(document.createElement('button')); // as a row's stop confirm in the sidebar beside it
+    own.dataset.ownEscape = '';
+    await act(async () => { own.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
+    own.remove();
+    await settle();
+    assert.equal(location.hash, '#/pane/p1', "an Escape that is another element's own (data-own-escape) doesn't close it");
     await esc();
     await settle();
     assert.equal(location.hash, BASE);

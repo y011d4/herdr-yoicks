@@ -1429,7 +1429,7 @@ async function p15(c: Ctx) {
  *  wc-less's tab (wc- kept), so its row changes: scrolled to 200px the column keeps its node and scrollTop, also when
  *  wc-probe's change reorders the rows; a finger down (moved 50px) holds every row until it lifts; a still tap on
  *  wc-less's row with a push arriving while the finger is down still opens it; a long press on it opens its sheet, whose
- *  first tap is taken (P18.press). */
+ *  first tap is taken (P18.press); a swipe left on it uncovers More, which, tapped at once, opens that sheet (P18.swipe). */
 async function p18(c: Ctx) {
   const { pg, rec } = c;
   const less = rec.names.less;
@@ -1540,6 +1540,25 @@ async function p18(c: Ctx) {
     result(c, !sheetUp.timeout && noMenu && !opened.timeout, 'P18.press', `sheet=${ms(sheetUp)},noMenu=${noMenu},firstTap=${ms(opened)}(${await pg.hash()})`,
       "a long press (700ms) on wc-less's row in the drawer opens its sheet (Open, Stop agent…) within 2s and no menu; the first tap " +
         "after the lift, on the sheet's Open, opens its drawer (#/pane/<it>) within 2s, the sheet gone");
+
+    // a swipe left (140px, stamped) on wc-less's row: More under it (BASE is stopped: no Ask), tapped as soon as it stands
+    // still, opens its sheet (a fling Chrome left going would take that tap: RowTouch.tsx cancels a swipe's moves)
+    await deskDrawer(c, less);
+    const rs = await pg.at(CARD);
+    await pg.uncovered(CARD, rs);
+    await pg.drag(rs.x + 60, rs.y, 0, 8, 16, 0, true, -140);
+    const acts = `document.querySelector('[data-desk-drawer] [data-agent-acts=${js(less)}]')`;
+    const out = await pg.until(`${acts}?.checkVisibility() && [...${acts}.querySelectorAll('button')].map((b) => b.textContent).join() === 'More'`, 2000);
+    const bare = await pg.ev(`!document.querySelector('[data-agent-more=${js(less)}]') && !${sheet}`); // the swipe's lift: neither
+    let more = { ms: 0, timeout: true };
+    if (!out.timeout) {
+      await pg.tapEl(`${acts}.querySelector('[data-action=swipe-more]')`);
+      more = await pg.until(`!!${sheet}?.querySelector('[data-action=show]')`, 2000);
+    }
+    const noMenu2 = await pg.ev(`!document.querySelector('[data-agent-more=${js(less)}]')`);
+    result(c, !out.timeout && bare && !more.timeout && noMenu2, 'P18.swipe', `out=${ms(out)},bare=${bare},sheet=${ms(more)},noMenu=${noMenu2}`,
+      "a swipe left (140px) on wc-less's row in the drawer uncovers More (no Ask: a stopped Desk) within 2s, no menu or sheet; tapped as " +
+        "soon as it stands still, it opens the row's sheet within 2s, and no menu");
   } finally {
     pg.stateMark = '';
     await pg.ev(`document.getElementById('wc-pad')?.remove(), 1`);
@@ -1894,9 +1913,11 @@ async function w1(c: Ctx) {
   }
 }
 
-/** W2: on a PC (1280px) an agent row shows no ⋯ at rest, and does under the pointer, on its first line; its menu (a click
- *  on its row in BASE's Desk panel: Dashboard.tsx's AgentRow) stops it: Stop agent…
- *  asks first (Cancel sends nothing), Stop sends one DELETE /api/panes/<it> and the pane goes, the Desk staying (no drawer).
+/** W2: on a PC (1280px) an agent row shows no action at rest, and under the pointer its actions (Open in herdr, ⋯) in its
+ *  time's and status's place: on its first line, at its right end (8px in, where a to-do item's ✓ Done and ⋯ end), the time
+ *  and the status hidden meanwhile; its menu (a click on its row in BASE's Desk panel: Dashboard.tsx's AgentRow) stops it:
+ *  Stop agent… turns the row into its confirm (no dialog), whose Keep sends nothing and puts the row back, and whose Stop
+ *  sends one DELETE /api/panes/<it> and the pane goes, the Desk staying (no drawer).
  *  No Ask there: BASE is stopped, no orchestrator to ask. Its agent, wc-rowstop, is its own (cat in a shell report-agent'ed
  *  as claude: a process in its foreground, so its account is known and the Desk lists it), opened here and gone by its
  *  end: a row more during the other items would move theirs. */
@@ -1924,35 +1945,39 @@ async function w2(c: Ctx) {
     const row = await pg.until(`!!${MORE}`, 5000);
     if (row.timeout) throw new Error(`no row of wc-rowstop in ${BASE}'s panel`);
     guard(c.rec, rowStop);
-    // no ⋯ at rest; the pointer over the row shows it (a mouse's), on its first line
+    // no action at rest; the pointer over the row shows them (a mouse's), on its first line at its right end, its status hidden
     const DOTS = `${MORE}.querySelector('[data-action=agent-more]')`;
-    const bare = !(await pg.ev(`!!${DOTS}?.checkVisibility()`));
+    const seen = (el: string) => `!!${el}?.checkVisibility({ visibilityProperty: true })`;
+    const BADGE = `${MORE}.querySelector('.status-badge')`;
+    const bare = !(await pg.ev(seen(DOTS))) && await pg.ev(seen(BADGE));
     const over = await pg.at(MORE);
     await pg.S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: over.x, y: over.y });
-    const hover = await pg.until(`${DOTS}?.checkVisibility() && (() => { const d = ${DOTS}.getBoundingClientRect(), n = ${MORE}.querySelector('.mantine-NavLink-label > span').getBoundingClientRect();
-      return Math.abs((d.top + d.bottom) / 2 - (n.top + n.bottom) / 2) <= 2; })()`, 2000);
+    const hover = await pg.until(`${seen(DOTS)} && !${seen(BADGE)} && (() => { const d = ${DOTS}.getBoundingClientRect(), n = ${MORE}.querySelector('.mantine-NavLink-label > span').getBoundingClientRect(),
+      r = ${MORE}.getBoundingClientRect();
+      return Math.abs((d.top + d.bottom) / 2 - (n.top + n.bottom) / 2) <= 2 && Math.abs(r.right - d.right - 8) <= 1; })()`, 2000);
     const t0 = Date.now();
     await click(MORE);
     const menu = await pg.until(`!!${STOP}`, 2000);
     const ask = await pg.ev(`!!document.querySelector('[data-agent-more=${js(rowStop)}] [data-action=ask]')`);
     await click(STOP);
-    const confirm = await pg.until(`!!document.querySelector('#modal-root #cf-cancel')`, 3000);
-    await click(`document.querySelector('#modal-root #cf-cancel')`);
-    await pg.until(`!document.querySelector('#modal-root #cf-ok')`, 3000);
+    const ASKS = `document.querySelector('#desk-panel [data-agent-stop=${js(rowStop)}]')`;
+    const confirm = await pg.until(`!!${ASKS}?.querySelector('[data-action=stop-keep]') && !${MORE} && !document.getElementById('cf-ok')`, 3000);
+    await click(`${ASKS}.querySelector('[data-action=stop-keep]')`);
+    const kept = await pg.until(`!!${MORE} && !${ASKS}`, 3000);
     await sleep(300);
     const cancelled = dels(t0);
     await click(MORE);
     await pg.until(`!!${STOP}`, 2000);
     await click(STOP);
-    await pg.until(`!!document.querySelector('#modal-root #cf-ok')`, 3000);
+    await pg.until(`!!${ASKS}?.querySelector('[data-action=stop-confirm]')`, 3000);
     const t1 = Date.now();
-    await click(`document.querySelector('#modal-root #cf-ok')`);
+    await click(`${ASKS}.querySelector('[data-action=stop-confirm]')`);
     const del = await waitFn(async () => dels(t1) === 1, 3000, 100);
     const gone = await waitFn(async () => !(await paneOf(c, rowStop)), 5000, 200);
     const stayed = await pg.ev(`location.hash === ${js(BASE)} && !document.querySelector('.agent-drawer-content')`);
-    result(c, bare && !hover.timeout && !menu.timeout && !ask && !confirm.timeout && cancelled === 0 && !del.timeout && !gone.timeout && stayed, 'W2',
-      `bare=${bare},hover=${ms(hover)},menu=${ms(menu)},ask=${ask},confirm=${ms(confirm)},cancelDeletes=${cancelled},delete=${ms(del)},paneGone=${ms(gone)},stayed=${stayed}`,
-      `1280px: wc-rowstop's row in ${BASE}'s panel shows no ⋯ until the pointer is over it, then within 2s, centred on its first line (±2px); it opens its menu, with Stop agent… (no Ask: a stopped Desk); it asks first: Cancel sends no DELETE, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`);
+    result(c, bare && !hover.timeout && !menu.timeout && !ask && !confirm.timeout && !kept.timeout && cancelled === 0 && !del.timeout && !gone.timeout && stayed, 'W2',
+      `bare=${bare},hover=${ms(hover)},menu=${ms(menu)},ask=${ask},confirm=${ms(confirm)},kept=${ms(kept)},cancelDeletes=${cancelled},delete=${ms(del)},paneGone=${ms(gone)},stayed=${stayed}`,
+      `1280px: wc-rowstop's row in ${BASE}'s panel shows no ⋯ until the pointer is over it, its status shown; then within 2s ⋯ centred on its first line (±2px), its right end 8px in from the row's (±1px), the status hidden; it opens its menu, with Stop agent… (no Ask: a stopped Desk); that turns the row into its confirm within 3s, no dialog: Keep sends no DELETE and the row is back within 3s, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`);
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again

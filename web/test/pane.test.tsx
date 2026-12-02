@@ -502,6 +502,20 @@ describe('Desk', () => {
     assert.equal(container.querySelector('#composer-quote'), null);
   });
 
+  it("a row's Stop agent… in its drawer turns the row into its confirm; Escape there is the confirm's Keep, the drawer staying open", async () => {
+    await desk(fresh());
+    await fire(() => $('#btn-desks').click());
+    await fire(() => $('[data-desk-drawer] [data-agent-menu="p3"]').click());
+    await fire(() => $('[data-agent-more="p3"] [data-action="stop"]').click());
+    const keep = $('[data-desk-drawer] [data-agent-stop="p3"] [data-action="stop-keep"]');
+    assert.ok(document.activeElement === keep, 'the focus on Keep');
+    await fire(() => keep.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
+    assert.ok(container.querySelector('[data-desk-drawer]'), 'the drawer stays open');
+    assert.ok(!container.querySelector('[data-agent-stop="p3"]') && container.querySelector('[data-desk-drawer] .agent-row[data-pane-id="p3"]'), 'the row back');
+    await fire(() => document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, repeat: true })));
+    assert.ok(container.querySelector('[data-desk-drawer]'), 'the key held: its repeats leave the drawer open');
+  });
+
   it("a row's Ask leaves the focus in the composer: its menu, closing, doesn't take it back to the row (the Desk column's stays there); closed otherwise, it does", async () => {
     fakeMedia(WIDE_QUERY, true);
     await desk(fresh());

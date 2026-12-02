@@ -30,7 +30,7 @@ import { findPane, store } from '../store.ts';
 import { actionLabel, dayAt, hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from '../todos.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
-import { AgentRow, agentCards, orchestratorLabel, ROW_CLASS, ROW_ITEM, ROW_TARGET, RowMenuItems, useRowMenu } from './Dashboard.tsx';
+import { AgentRow, agentCards, BUBBLE, icon, orchestratorLabel, ROW_CLASS, ROW_ITEM, ROW_TARGET, RowMenuItems, useRowMenu } from './Dashboard.tsx';
 import { focusLost, panelMark, RowSheet, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
 
 /** The time, again at each minute's start: an item due later comes up when its time comes and a usage limit's
@@ -151,13 +151,6 @@ function act(desk: string, id: string, action: TodoAction): void {
 }
 
 
-// the menu's Ask: a speech bubble, drawn as ChatLog.tsx's REPLY_ICON
-const ASK_ICON = (
-  <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-    <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />
-  </svg>
-);
-
 // the menu's Snooze…: a clock
 const SNOOZE_ICON = (
   <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -233,7 +226,7 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
       { action: 'todo-review-stop', icon: <span className="w-4" />, label: 'Stop review', sub: 'Ends it; nothing is sent', run: () => { void stopReview(review.id); } },
     ] : canReviewPR(store.appState, item.url)
       ? [{ action: 'todo-review', icon: REVIEW_ICON, label: 'Review diff', sub: 'The PR in crit, in a tab', run: () => { void openReview({ desk, url: item.url! }); } }] : [],
-    ask ? [{ action: 'todo-ask', icon: ASK_ICON, label: 'Ask the orchestrator', sub: off ? 'Answer its question first' : undefined, disabled: off, away: true, run: ask }] : [],
+    ask ? [{ action: 'todo-ask', icon: icon(BUBBLE), label: 'Ask the orchestrator', sub: off ? 'Answer its question first' : undefined, disabled: off, away: true, run: ask }] : [],
   ].filter((g) => g.length);
   // what a swipe left uncovers: its own colors, white on each (Snooze's blue darkened, for its words)
   const uncovered = 'flex-1 px-1 text-center text-[13px] font-semibold text-white';

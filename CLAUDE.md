@@ -481,11 +481,17 @@ All in `internal/bridge/` (one package):
   agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Desk and to that Desk, and its routes from
   when Desks were called Homes, `#/home` and `#/home/<name>`, to `#/desk` and `#/desk/<name>`.
   A Desk's agents are its column's rows, blocked first (under Needs you), then working, done, idle (`byUrgency`; `AgentRow`, with the time; a tap
-  anywhere on one opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM`/`RowMenuItems`, in `Dashboard.tsx`; Enter/Space too;
-  no button at rest, in every part of the column: with a mouse ⋯ on its first line, before its time and status, which stay in sight, while hovered,
-  focused or its menu open; on a touch screen a long press opens the same actions in `RowSheet`, its status always shown): on a PC Open in herdr first, then Show here, on a phone Open, on a running Desk's rows Ask the orchestrator
-  (`askAbout`: `agentQuote`'s name, purpose, pane id and status into the Desk's composer, as a to-do item's Ask), and Stop agent…
-  (`Modals.tsx`'s `stopAgentFlow`, the drawer's: a confirm, then `DELETE /api/panes/:id`, herdr's `pane.close`)). A blocked one answers
+  anywhere on one (but on its Ask or ↗) opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM`/`RowMenuItems`, in `Dashboard.tsx`; Enter/Space too;
+  no button at rest, in every part of the column: with a mouse, while hovered, focused or its menu open, its actions in its time's and status's
+  place, at its first line's right end where a to-do item's ✓ Done and ⋯ end (`RowActions`: one grid cell as wide as the wider of the two, so the
+  name never moves or runs under them; `RowIcon`s, SVG, as tall as the line): Ask (a running Desk's), Open in herdr (↗, a PC's), ⋯ (the row's own
+  click); on a touch screen a long press opens the same actions in `RowSheet`, and a swipe left uncovers Ask (a running Desk's) and More (that sheet;
+  `useRowTouch`'s `swipe` without `done`: it doesn't go right)): on a PC Open in herdr first, then Show here, on a phone Open, on a running Desk's
+  rows Ask the orchestrator (`askAbout`: `agentQuote`'s name, purpose, pane id and status into the Desk's composer, as a to-do item's Ask), and
+  Stop agent…, the row's only Stop, which turns the row into its confirm (`StopConfirm`: what stopping cuts off, a working or waiting one's turn
+  said so; Keep or Escape sends nothing, the Escape its own: `data-own-escape`, which the drawers' Escape leaves alone, sheet.ts's
+  `ownEscape`; Stop sends `DELETE /api/panes/:id`, herdr's `pane.close`, its line then a spinner until the State drops
+  the pane, a failure the row again and a toast; no modal: the drawer's ⋮ keeps `Modals.tsx`'s `stopAgentFlow`)). A blocked one answers
   in place, its one resting button (`blocked-prompts.ts`: while a row shows it, its screen read as it turns blocked and every
   `READ_EVERY`, 5 s, the page in view, never a pane not blocked, and parsed as pane-view's panel does, `rowPrompt`; one with a question
   only; a pane the State no longer has blocked dropped, so its next wait starts afresh; a read drawn once the last finger lifts,
@@ -911,7 +917,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   keyCode 229), and once per held key (`composer-keys.ts`); on a touch device only Send sends.
 - **`ui/App.tsx`: `#topbar`, `#reconnect-banner` and `#screen` stay the same elements** for the
   app's life (e2e observes `#screen`); a route render swaps what is inside them only.
-- **A row a finger swipes or presses (`ui/RowTouch.tsx`'s `useRowTouch`: a to-do item's, an agent's)**: while the finger is down the row is moved by its
+- **A row a finger swipes or presses (`ui/RowTouch.tsx`'s `useRowTouch`: a to-do item's, an agent's, which goes left only)**: while the finger is down the row is moved by its
   style alone, never drawn anew (a node replaced under the finger loses its touchend, and the tap after it with it); what
   a gesture opens is laid over it (the long press's sheet) or comes at the lift (a swipe's Done), never at a threshold.
   Nothing waits for a click that may not come (no "swallow the next click" flag); a gesture's own touchend is cancelled
