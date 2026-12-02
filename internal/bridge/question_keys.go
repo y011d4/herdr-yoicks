@@ -490,6 +490,13 @@ func sameAnswer(shown string, want []string, multi bool) bool {
 			item.WriteRune(r)
 		}
 	}
+	if quoted { // its quotes don't pair: an item holding a quote alone, unquoted
+		got = strings.Split(strings.ReplaceAll(shown, `"`, ""), ",")
+		want = strings.Split(strings.Join(want, ","), ",")
+		for i := range got {
+			got[i] = plain(got[i])
+		}
+	}
 	exp := make([]string, len(want))
 	for i, w := range want {
 		exp[i] = plain(w)

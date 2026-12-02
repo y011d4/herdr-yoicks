@@ -215,3 +215,24 @@ func TestAskNext(t *testing.T) {
 		t.Errorf("chat with previews: %q %v %v", key, advance, err)
 	}
 }
+
+// The review's answer against the answer sent (testdata/ask-dialog/review-quoted.txt shows the quoting).
+func TestSameAnswer(t *testing.T) {
+	for _, c := range []struct {
+		shown     string
+		want      []string
+		multi, ok bool
+	}{
+		{`bug, "see \"docs\", later"`, []string{"bug", `see "docs", later`}, true, true},
+		{`Fields, Errors, Glossary`, []string{"Errors", "Fields", "Glossary"}, true, true},
+		{`bug, 5" screen`, []string{"bug", `5" screen`}, true, true}, // quotes that don't pair
+		{`bug, docs`, []string{"bug"}, true, false},
+		{`bug, "see \"docs\", later"`, []string{"bug", `see "docs" later`}, true, false},
+		{`ship it, then "tag" it`, []string{`ship it, then "tag" it`}, false, true},
+		{`ship it`, []string{`ship it, then`}, false, false},
+	} {
+		if got := sameAnswer(c.shown, slices.Clone(c.want), c.multi); got != c.ok {
+			t.Errorf("sameAnswer(%q, %q): %v", c.shown, c.want, got)
+		}
+	}
+}
