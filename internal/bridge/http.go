@@ -795,8 +795,18 @@ func (s *server) remindTodos(now int64) {
 // item whose PR is merged or closed is taken off unreminded, and its Desk told so it can follow up;
 // the others wake the Desk ([yoicks] to-do due, rules.md), which confirms, rewords, puts off or ticks
 // off each within todoCheckWait, else the user is reminded of it as it is. A Desk that can't be
-// woken (stopped) has the user reminded now. gh failing, a PR is looked at as an open one.
+// woken (stopped) checks nothing: the user is reminded of them now, as they are, and none is taken
+// off unseen. gh failing, a PR is looked at as an open one.
 func (s *server) checkDue(name string, items []TodoItem) {
+	h := s.headless[name]
+	if h == nil || !h.takesWakes() {
+		var ids []string
+		for _, it := range items {
+			ids = append(ids, it.ID)
+		}
+		s.todos.Remind(name, ids)
+		return
+	}
 	pr := func(it TodoItem) string {
 		if it.URL == nil {
 			return ""
@@ -818,19 +828,18 @@ func (s *server) checkDue(name string, items []TodoItem) {
 		}
 		cancel()
 	}
-	h := s.headless[name]
 	var remind []string
 	for _, it := range items {
 		state := states[pr(it)]
 		if state == "MERGED" || state == "CLOSED" {
-			// (an error saving: it stays, and its check runs out)
-			if gone, err := s.todos.Done(name, it.ID); err == nil && gone != nil && h != nil {
+			// (an error saving: it stays, and its check runs out; a Stop during gh's look: off, untold)
+			if gone, err := s.todos.Done(name, it.ID); err == nil && gone != nil {
 				how := map[string]string{"MERGED": "merged", "CLOSED": "closed unmerged"}[state]
 				h.queueSchedule("[yoicks] to-do taken off, its PR was " + how + ": " + todoLine(*gone, false))
 			}
 			continue
 		}
-		if h == nil || !h.queueSchedule("[yoicks] to-do due: "+todoLine(it, true)) {
+		if !h.queueSchedule("[yoicks] to-do due: " + todoLine(it, true)) {
 			remind = append(remind, it.ID)
 		}
 	}

@@ -627,14 +627,23 @@ func TestHeadlessTodoDue(t *testing.T) {
 		t.Errorf("%q", got)
 	}
 
-	// a stopped Desk can't check: the user is reminded at once
+	// a stopped Desk checks nothing: the user is reminded at once, of a merged PR's item too, which
+	// stays (no one would be told it went), gh unasked
 	b.post(t, "stop", "")
 	b.waitStatus(t, "stopped")
-	if _, _, err := b.srv.todos.Apply(b.name, todoIn{Add: []todoAdd{{Text: "while stopped", Due: later}}}, nowMs()); err != nil {
+	asked = nil
+	b.srv.prStates = func(_ context.Context, urls []string) (map[string]string, error) {
+		asked = append(asked, urls)
+		return map[string]string{pr1: "MERGED"}, nil
+	}
+	if _, _, err := b.srv.todos.Apply(b.name, todoIn{Add: []todoAdd{{Text: "while stopped", Due: later}, {Text: "deploy #1", URL: pr1, Due: later}}}, nowMs()); err != nil {
 		t.Fatal(err)
 	}
 	b.srv.remindTodos(at + 86_400_000 + 60_000)
-	if got := reminded(); len(got) != 3 || got[2] != "while stopped" {
-		t.Errorf("%q", got)
+	if got := reminded(); len(got) != 3 || got[2] != "2 items: while stopped · deploy #1" || asked != nil {
+		t.Errorf("%q, asked %q", got, asked)
+	}
+	if v := b.view(t); !slices.ContainsFunc(v.Todos, func(it TodoItem) bool { return it.Text == "deploy #1" }) {
+		t.Errorf("%+v", v.Todos)
 	}
 }

@@ -1121,6 +1121,13 @@ func (r *headlessRunner) queueSchedule(block string) bool {
 	return true
 }
 
+// takesWakes is whether a wake-up queued now would go to it, as queueSchedule decides.
+func (r *headlessRunner) takesWakes() bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return r.wanted && r.model.Status != "error"
+}
+
 // hasWake is whether block is still queued: not written yet, nor dropped by a Stop or Clear.
 func (r *headlessRunner) hasWake(block string) bool {
 	r.mu.Lock()
