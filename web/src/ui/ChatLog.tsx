@@ -389,7 +389,6 @@ export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut,
       if (desk) {
         const { names, summary, body } = splitThread(item.text);
         const head = summary || names.length > 1 ? <ThreadHead names={names} summary={summary} /> : null;
-        if (!body.trim() && !head) return null;
         return (
           <Repliable className={`chat-item chat-assistant max-w-[92%] self-start ${sub} ${time || cutOff ? TIME_UNDER : ''}`} of="you" text={body.trim() ? body : summary}
             time={time} cut={cutOff ? cut : undefined} mark={mark}>
@@ -611,12 +610,13 @@ export function Notice({ line }: { line: string }) {
 
 /** On top of a Desk's post about its workers (its thread tag: transcript.ts's splitThread) that has a summary or names
  *  several: each worker's status dot and name (a button that opens it, as a notice's), then the summary on one line, cut
- *  short (all of it on hover). A post about one worker without a summary (a small follow-up) has none: it reads as any. */
+ *  short (all of it on hover): beside the names while 8rem are left there, else on a line of its own, as names that
+ *  don't fit go on to the next. A post about one worker without a summary (a small follow-up) has none: it reads as any. */
 function ThreadHead({ names, summary }: { names: string[]; summary: string }) {
   return (
-    <div className="chat-thread mb-1 flex min-w-0 items-center gap-2 overflow-hidden text-[13px]" data-thread={names.join(' ')}>
+    <div className="chat-thread mb-1 flex flex-wrap items-center gap-x-2 text-[13px]" data-thread={names.join(' ')}>
       {names.map((n) => <WorkerName key={n} name={n} />)}
-      {summary && <span className="min-w-0 truncate text-(--color-text-dim)" title={summary} dangerouslySetInnerHTML={{ __html: inlineMarkdown(summary) }} />}
+      {summary && <span className="min-w-32 flex-1 basis-0 truncate text-(--color-text-dim)" title={summary} dangerouslySetInnerHTML={{ __html: inlineMarkdown(summary) }} />}
     </div>
   );
 }

@@ -456,7 +456,8 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
     const call = it.kind === 'tool_result' && it.forId !== null ? calls.get(it.forId) : undefined;
     if (it.kind === 'assistant') {
       const said = splitSuggestions(it.text).text; // its suggestions are the composer's, not the chat's
-      if (said.trim()) for (const text of splitPosts(said)) out.push(text === it.text ? it : { ...it, text });
+      // a post that shows nothing (a tag alone, without a summary): none
+      if (said.trim()) for (const text of splitPosts(said)) if (shows(text)) out.push(text === it.text ? it : { ...it, text });
     }
     else if (it.kind === 'user' && (it.images?.length || !INJECTED_USER_TURN.test(it.text))) out.push(it); // an image's caption is the user's
     else if (it.kind === 'tool_use' && it.name === 'AskUserQuestion' && it.ask?.length) {
@@ -503,7 +504,7 @@ export function splitSuggestions(text: string): { text: string; suggestions: str
 // `,`: the names end at the first `:`). The chat never shows the line. One of that shape whose names don't read (none,
 // one that isn't a herdr name) is hidden too, but names nobody: the post is the chat's, as any untagged one (fail open).
 // Only the first line: a tag further down is the post's text.
-const THREAD_RE = /^[ \t]*<!--[ \t]*thread\b(.*?)-->[ \t]*$/;
+const THREAD_RE = /^[ \t]*<!--[ \t]*thread\b((?:(?!-->).)*)-->[ \t\r]*$/; // up to its first `-->`, nothing after it
 const HERDR_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 
 export interface ThreadTag {
@@ -528,12 +529,15 @@ export function splitThread(text: string): ThreadTag {
   return { names, summary: colon < 0 ? '' : oneLine(m[1].slice(colon + 1)), body };
 }
 
+// whether a post shows anything in a Desk's chat: its words, or its tag's heading (a summary, or several workers: ui/ChatLog.tsx's ThreadHead)
+const shows = (post: string): boolean => { const t = splitThread(post); return !!t.body.trim() || !!t.summary || t.names.length > 1; };
+
 // the bridge's lines that name a worker without WORKER_NOTICE's form: its worktree removed (`removed <dir> …`, the dir its
 // start named: `started <name> (pane <id>) in <dir>; …`), and a to-do item of its ticked off by the user (`… (<name>, <url>)`)
 const STARTED_IN = /^\[yoicks\] started ([a-z][a-z0-9_-]{0,31}) \(pane [^)]*\) in (.+?)(?:; |$)/s;
 const REMOVED = '[yoicks] removed ';
 const TICKED_OFF = /^\[yoicks\] to-do (?:done|dismissed) by the user: .*\(([a-z][a-z0-9_-]{0,31})(?:, [^()]*)?\)$/s;
-const TODO_WORKER = / \(id \S+, worker ([a-z][a-z0-9_-]{0,31})(?:, |\)$)/;
+const TODO_WORKER = / \(id \S+, worker ([a-z][a-z0-9_-]{0,31})(?:, \S+)?\)$/; // its last group, todoQuote's
 
 export interface Threads {
   /** what the Desk's chat keeps: everything but what went to a thread alone */
@@ -571,43 +575,42 @@ export function threadItems(items: TimelineItem[], workers: Iterable<string>): T
   const threads = new Map<string, TimelineItem[]>();
   const run = new Map<string, string>(); // a worker's thread now
   const runs = new Map<string, number>();
-  const dirs = new Map<string, string>(); // the dir a worker was started in → its name
-  const key = (name: string): string => run.get(name) ?? name;
+  const dirs = new Map<string, string>(); // the dir a worker was started in → the thread it was started in
+  const key = (name: string | undefined): string | null => (name && known.has(name) ? run.get(name) ?? name : null);
   const blocked = lastBlocked(items);
-  // a part of an item: the worker whose thread it goes to (null: none), and whether the chat keeps it too
+  // a part of an item: the thread it goes to (null: none), and whether the chat keeps it too
   type Part = { text: string; images: boolean; to: string | null; central: boolean };
   const notice = (l: string, stays: boolean): Part => {
     const started = STARTED_IN.exec(l);
     if (started) {
       const [, name, dir] = started;
-      if (known.has(name) && threads.get(key(name))?.length) { // its name again: a new thread
+      if (threads.get(key(name)!)?.length) { // its name again: a new thread
         const n = (runs.get(name) ?? 1) + 1;
         runs.set(name, n);
         run.set(name, `${name}#${n}`);
       }
-      dirs.set(dir, name);
+      dirs.set(dir, key(name)!);
     }
-    const removed = l.startsWith(REMOVED) ? [...dirs].find(([d]) => l.startsWith(`${REMOVED}${d} `) || l === `${REMOVED}${d}`)?.[1] : undefined;
-    const name = removed ?? WORKER_NOTICE.exec(l)?.[2] ?? TICKED_OFF.exec(l)?.[1];
-    const to = name && known.has(name) ? name : null;
+    // the longest dir it names (one dir may begin another's name)
+    const removed = l.startsWith(REMOVED) ? [...dirs].filter(([d]) => l.startsWith(`${REMOVED}${d} `) || l === `${REMOVED}${d}`).sort(([a], [b]) => b.length - a.length)[0]?.[1] : undefined;
+    const to = removed ?? key(WORKER_NOTICE.exec(l)?.[2] ?? TICKED_OFF.exec(l)?.[1]);
     return { text: l, images: false, to, central: !to || stays };
   };
   const asked = (text: string): string | null => {
     const q = parseQuote(text);
-    const name = q?.of === 'agent' ? q.excerpt.split(' — ')[0] : q?.of === 'todo' ? TODO_WORKER.exec(q.line)?.[1] : undefined;
-    return name && known.has(name) ? name : null;
+    return key(q?.of === 'agent' ? q.excerpt.split(' — ')[0] : q?.of === 'todo' ? TODO_WORKER.exec(q.line)?.[1] : undefined);
   };
   const put = (it: TimelineItem, to: string | null, inCentral: boolean): void => {
     if (inCentral) central.push(it);
     if (!to) return;
-    const k = key(to);
-    threads.set(k, [...(threads.get(k) ?? []), it]);
+    if (!threads.has(to)) threads.set(to, []);
+    threads.get(to)!.push(it);
   };
   items.forEach((it, i) => {
     if (it.kind === 'assistant') {
       const { names, summary } = splitThread(it.text);
-      const ours = names.filter((n) => known.has(n));
-      if (names.length > 1) for (const n of ours) put(it, n, false);
+      const ours = names.flatMap((n) => key(n) ?? []);
+      if (names.length > 1) for (const k of ours) put(it, k, false);
       if (names.length > 1 || !ours.length) central.push(it);
       else put(it, ours[0], !!summary);
       return;
