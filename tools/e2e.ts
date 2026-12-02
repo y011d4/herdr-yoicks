@@ -1959,6 +1959,68 @@ async function w2(c: Ctx) {
   }
 }
 
+/** W3: on a PC (1280px) a blocked agent's row in BASE's Desk panel shows what it waits on, read off its screen
+ *  (blocked-prompts.ts): its question and its first two answers, and its screen read again 5 s on, while no pane that isn't
+ *  blocked is read; a tap on an answer sends one POST /api/panes/<it>/input of its digit and the prompt's identity, which
+ *  the bridge checks against the screen (200), opens no menu, and the row says what was answered; reported working, the
+ *  row is as any other again. Its agent, wc-ask, is cat in a shell report-agent'ed as claude and blocked, its screen a
+ *  menu as Claude Code draws one (a file printed before the cat), opened here and gone by its end. */
+async function w3(c: Ctx) {
+  const { pg } = c;
+  const ask = await newTab(c, c.rec.workspaces[0], 'wc-ask');
+  if ((await waitFn(() => screen(ask).trim(), 15_000, 300)).timeout) throw new Error(`no shell prompt in ${ask}`);
+  const file = path.join(WORK, 'wc-ask.txt');
+  if (/['\\]/.test(file)) throw env(`E2E_ROOT must not contain ' or \\: ${E2E_ROOT}`);
+  fs.writeFileSync(file, ['─'.repeat(40), ' ☐ Fruit', '', 'wc-ask: which fruit?', '', '❯ 1. apple', '     crisp', '  2. banana', '  3. cherry', '',
+    'Enter to select · ↑/↓ to navigate · Esc to cancel', ''].join('\n'));
+  mutate(c.rec, ask, ['pane', 'run', ask, `clear; cat '${file}'; cat`]);
+  const fg = await waitFn(() => { const pi = herdr(['pane', 'process-info', '--pane', ask]).process_info;
+    return !!pi?.foreground_process_group_id && pi.foreground_process_group_id !== pi.shell_pid && screen(ask).includes('2. banana'); }, 10_000, 200);
+  if (fg.timeout) throw new Error('wc-ask: cat not in the foreground under its menu');
+  c.rec.reported.push(ask);
+  save(c.rec);
+  mutate(c.rec, ask, ['pane', 'report-agent', '--source', 'e2e', '--agent', 'claude', '--state', 'blocked', ask]);
+  const click = async (sel: string) => {
+    const p = await pg.at(sel);
+    for (const type of ['mousePressed', 'mouseReleased']) await pg.S('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });
+  };
+  const ROW = `document.querySelector('#desk-panel [data-agent-menu=${js(ask)}]')`;
+  const ASKED = `${ROW}?.querySelector('[data-row-prompt]')`;
+  const READ = /\/api\/panes\/([^/]+)\/read\?/;
+  try {
+    await mobile(pg, false);
+    const t0 = Date.now();
+    await loadApp(c, BASE); // a new document: a PC's pointer
+    const shown = await pg.until(`!!${ASKED}?.textContent.includes('wc-ask: which fruit?')`, 8000);
+    const labels: string[] = shown.timeout ? [] : await pg.ev(`[...${ASKED}.querySelectorAll('[data-answer]')].map((b) => b.textContent)`);
+    await sleep(Math.max(0, t0 + 7000 - Date.now())); // its second read, 5 s after the first
+    const blocked = new Set(allPanes(await api(c, 'GET', '/api/state')).filter((p: any) => p.agent?.status === 'blocked').map((p: any) => p.paneId));
+    const reads = pg.reqs.filter((q) => q.t >= t0 && q.method === 'GET' && READ.test(q.url)).map((q) => decodeURIComponent(q.url.match(READ)![1]));
+    const mine = reads.filter((id) => id === ask).length;
+    const others = reads.filter((id) => !blocked.has(id));
+    guard(c.rec, ask);
+    const t1 = Date.now();
+    if (!shown.timeout) await click(`${ASKED}.querySelector('[data-answer="2"]')`);
+    const answered = await pg.until(`${ASKED}?.querySelector('[data-answered]')?.textContent === 'You answered banana'`, 3000);
+    const res = await waitFn(() => pg.resps.find((r) => r.t >= t1 && r.url.endsWith(`/api/panes/${enc(ask)}/input`)), 3000, 50);
+    await sleep(500);
+    const bodies = pg.posts(t1, `/api/panes/${enc(ask)}/input`).map((q) => q.body);
+    const sent = bodies.length === 1 && bodies[0].press === '2' && typeof bodies[0].expect_prompt === 'string' && bodies[0].expect_prompt.includes('which fruit');
+    const status = res.timeout ? 0 : pg.resps.find((r) => r.t >= t1 && r.url.endsWith(`/api/panes/${enc(ask)}/input`))!.status;
+    const menu = await pg.ev(`!!document.querySelector('[data-agent-more=${js(ask)}]')`);
+    const kept = await pg.ev(`!!${ASKED}?.querySelector('[data-answered]')`);
+    mutate(c.rec, ask, ['pane', 'report-agent', '--source', 'e2e', '--agent', 'claude', '--state', 'working', ask]);
+    const back = await pg.until(`!!${ROW} && !${ASKED} && !!${ROW}.querySelector('.card-location')`, 5000);
+    result(c, !shown.timeout && js(labels) === js(['1 apple', '2 banana']) && mine >= 2 && !others.length && !answered.timeout && sent && status === 200 && !menu && kept && !back.timeout, 'W3',
+      `shown=${ms(shown)},answers=${labels.join('|')},reads=${mine},othersRead=${others.length},answered=${ms(answered)},posts=${js(bodies.map((b) => b.press))},status=${status},menu=${menu},kept=${kept},back=${ms(back)}`,
+      `1280px: wc-ask reported blocked on a menu -> its row in ${BASE}'s panel shows its question and the answers 1 apple, 2 banana within 8s, its screen read >= 2 times in 7s and no pane not blocked read; a tap on 2 banana -> "You answered banana" within 3s, exactly 1 POST /input {press:'2', expect_prompt: the prompt's identity}, answered 200, no menu opened, the line kept 0.5s on; reported working -> the row's location line back, no question, within 5s`);
+  } finally {
+    await mobile(pg, true);
+    await loadApp(c, BASE); // a phone's document again
+    try { mutate(c.rec, ask, ['pane', 'close', ask]); } catch (e) { console.log(`WARN W3: ${(e as Error).message}`); } // teardown retries what is left
+  }
+}
+
 /** P19: wc-shell's quick keys: Esc POSTs exactly {keys:['esc']}, 1 exactly {text:'1'}. */
 async function p19(c: Ctx) {
   const { pg, rec } = c;
@@ -3216,6 +3278,7 @@ const ITEMS: Item[] = [
   { id: 'P18', tier: 1, needs: ['less', 'probe'], run: p18 },
   { id: 'W1', tier: 1, needs: ['less'], run: w1 },
   { id: 'W2', tier: 1, needs: ['rowstop'], run: w2 }, // needs: setup's workspace, which it opens its own tab in
+  { id: 'W3', tier: 1, needs: ['rowstop'], run: w3 }, // the same
   { id: 'P20', tier: 1, run: p20 },
   { id: 'M1', tier: 1, needs: ['less'], run: m1 },
   { id: 'M2', tier: 1, needs: ['less'], run: m2 },
