@@ -850,14 +850,14 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
       .map((i) => (i as { text: string }).text), ['<!-- thread w-a: merged -->', '<!-- thread w-a, w-b -->', '<!-- thread Bad -->']);
   });
 
-  it('reads each tag rules.md shows the orchestrator: its workers, a summary of at most 60 characters', () => {
+  it('reads each tag rules.md shows the orchestrator as meant: its workers, its summary, the words under it', () => {
     const rules = readFileSync(decodeURIComponent(new URL('../../orchestrator/rules.md', import.meta.url).pathname).replace(/^\/@fs/, ''), 'utf8'); // as contract.test's
     const tags = rules.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('<!-- thread'));
-    assert.equal(tags.length, 3);
-    for (const tag of tags) {
-      const { names, summary } = splitThread(`${tag}\nwords`);
-      assert.ok(names.length > 0 && [...summary].length <= 60, tag);
-    }
+    assert.deepEqual(tags.map((t) => splitThread(`${t}\nwords`)), [
+      { names: ['fix-login-redirect'], summary: 'PR #12 を開いた、CI は緑', body: 'words' },
+      { names: ['fix-login-redirect'], summary: '', body: 'words' },
+      { names: ['fix-login-redirect', 'update-deps'], summary: '#12 を先にマージ', body: 'words' },
+    ]);
   });
 
   it('reads a tag whose names don\'t read as naming nobody, its words the summary (nothing lost); anything else is no tag and stays as written', () => {
@@ -960,6 +960,7 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     const heads = posts.map((p) => p.querySelector<HTMLElement>('.chat-thread'));
     assert.deepEqual(heads.map((h) => h && [...h.querySelectorAll<HTMLElement>('[data-agent]')].map((b) => b.textContent)), [['w-a'], null, ['w-a', 'w-b'], []]);
     assert.equal(heads[3]!.textContent, 'Bad Name: x', 'names that don\'t read: the tag\'s words, no worker');
+    assert.ok(heads[0]!.querySelector('.truncate') && !heads[3]!.querySelector('.truncate'), 'a summary beside names is cut to its line; the words alone wrap');
     assert.equal(heads[0]!.querySelector('code')!.textContent, 'PR #1', 'the summary\'s markdown');
     assert.deepEqual(posts.map((p) => p.querySelector('.chat-md')?.textContent), ['It waits for the event now.', 'CI is running.', 'Both touch render.ts.', 'ok']);
     assert.ok(heads[0]!.querySelector('[data-agent] .status-dot[data-status="stopped"]'), 'not in the State: a ring');

@@ -57,8 +57,8 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   Nothing leaves the chat: every message still shows in full. Its bundled rules have the orchestrator write the line on
   each message about a worker, with a summary of one short line in your language for what you must know (a result, a
   PR opened, merged or deployed, a worker waiting on you, anything you must decide or do), and without one for a
-  small follow-up; a message about no worker has none. A line whose names don't read (a typo, a full-width `：`)
-  names no worker: what it says shows on top as written.
+  small follow-up; a message about no worker has none. A line whose names can't be herdr names (a space or a
+  capital in one, a full-width `：` after it) names no worker: its words show on top instead, in full.
 - **■** on a Desk (shown while it works) interrupts the turn and brings the message you just sent back into the
   composer, with its reply line, its repository and images, so a slip of Enter or a typo is fixed and sent again. It is your last
   message, when no turn has ended since you sent it (so nothing comes back for a turn a `[yoicks]` line began, unless you wrote into it). A draft already in the

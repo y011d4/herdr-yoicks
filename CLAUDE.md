@@ -472,7 +472,7 @@ All in `internal/bridge/` (one package):
   <summary>] -->`, `splitThread` (rules.md has it on each post about a worker, its summary for what the user must know;
   transcript.test checks rules.md's examples read), names the workers it is about: never shown, its summary or its
   several workers on top of its bubble, `ChatLog.tsx`'s `ThreadHead`, each name with its status now and opening it (one
-  whose names don't read names nobody, its words the summary: a tag alone never vanishes); `threadItems`, pure and not
+  whose names don't read names nobody, its words the summary, wrapped: a tag alone never vanishes); `threadItems`, pure and not
   drawn yet, parts the chat into what stays central and each worker's thread, a name used again by a later start a
   thread of its own, failing open: untagged, a name no worker has, the user's own words central, a worker's last
   `→ blocked` notice central too), while its State says `working` a typing
