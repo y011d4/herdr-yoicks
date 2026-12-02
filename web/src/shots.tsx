@@ -142,6 +142,8 @@ async function press(sel: string): Promise<void> {
   send('touchend');
 }
 const noop = (): void => {};
+/** a blocked agent's row once its screen is read: the fixture's p1 (review), on a question */
+const ASKED = '[data-row-prompt="p1"]';
 const deskActions = { clear: noop, stop: noop, reload: noop };
 /** an orchestrator's message leaving the user a pick (Add to to-do's shots) */
 const OPTIONS = 'Two ways to go:\n\n1. Merge #7 now, and fix the docs in a follow-up\n2. Wait for the review of #8 first';
@@ -353,7 +355,7 @@ const shots: Shot[] = [
   // a phone's drawer of Desks: the rail (personal on show), then personal's column, as a PC's sidebar
   { name: 'desk-drawer', sizes: ['phone', 'narrow-phone'], before: () => openDeskDrawer('personal'),
     draw: () => <DeskDrawer desk="personal" dot={<div className="conn-dot connected" />} />,
-    act: () => shown('[data-desk-drawer] #desk-panel .agent-row'), clip: () => $('.desk-drawer-content') },
+    act: () => shown(`[data-desk-drawer] #desk-panel ${ASKED}`), clip: () => $('.desk-drawer-content') },
 
   // what a Desk's bar opens: its usage, its ⋮
   { name: 'usage-popover', draw: () => <DeskStatus name="work" state={store.appState} actions={deskActions} />,
@@ -370,6 +372,13 @@ const shots: Shot[] = [
   { name: 'agent-longpress', pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: async () => { await press('[data-agent-menu="p2"]'); await shown('[data-agent-sheet] [data-action=show]'); }, clip: () => $('.row-sheet-content') },
   // a review in crit running: the agent's row says so, its menu has Open review and Stop review (the to-do item's too)
+  // a blocked agent's row (the fixture's p1, its screen a question): what it waits on and the answers a tap gives, always
+  // shown; its ⋯, its menu with the answers not on the row and Type an answer… first; and once one is tapped, what was
+  { name: 'agent-ask', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />, act: () => shown(ASKED) },
+  { name: 'agent-ask-menu', pc: 320, pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />,
+    act: async () => { await shown(ASKED); await tap(`${ASKED} [data-action=answer-more]`, '[data-agent-more="p1"] [data-action=type]'); } },
+  { name: 'agent-answered', pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />,
+    act: async () => { await shown(ASKED); await tap(`${ASKED} [data-answer="1"]`, `${ASKED} [data-answered]`); } },
   { name: 'agent-menu-review', pc: 320, pad: 6, state: reviewing, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
   { name: 'todo-menu-review', pad: 16, state: reviewing, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
@@ -399,10 +408,10 @@ const shots: Shot[] = [
     act: async () => { await press('[data-todo="a1b2c3"]'); await shown('[data-todo-sheet] [data-action=todo-done]'); }, clip: () => $('.row-sheet-content') },
 
   // a PC's: a Desk's panel (what waits there, its agents), one with a question put off, and the rail of Desks
-  { name: 'home-panel', sizes: ['pc'], pc: 300, draw: () => <DeskPanel name="personal" /> },
+  { name: 'home-panel', sizes: ['pc'], pc: 300, draw: () => <DeskPanel name="personal" />, act: () => shown(ASKED) },
   { name: 'home-panel-later', sizes: ['pc'], pc: 300, state: putOff, draw: () => <DeskPanel name="work" /> },
   { name: 'rail', sizes: ['pc'], pc: 368, height: 720, // personal on show: marked, its column beside the rail
-    draw: () => <div style={{ display: 'flex', flex: 1, minHeight: 0 }}><Sidebar dot={<div className="conn-dot connected" />} desk="personal" /></div> },
+    draw: () => <div style={{ display: 'flex', flex: 1, minHeight: 0 }}><Sidebar dot={<div className="conn-dot connected" />} desk="personal" /></div>, act: () => shown(ASKED) },
 
   // a stopped Desk (its Start), one that has never run (what a Desk is), and the screen with no Desk at all
   { name: 'home-stopped', height: 420, draw: () => <StoppedDesk name="side" /> },
