@@ -213,7 +213,11 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
         </span>
         <Text fz={13} c="dimmed" truncate className="min-w-0 flex-1" title={item.text}>{`${actionLabel(p.action)}: ${item.text}`}</Text>
         {p.sent ? <Loader size={14} className="mx-3" />
-          : <Button ref={undo} variant="default" data-action="todo-undo" onClick={() => setPending(key)}>Undo</Button>}
+          // a text button of the line's height; on a touch screen it takes taps over the row's whole height (44px, the
+          // row's least) and to its edge, past what is drawn (its ::after, out of the box Mantine clips: Mantine's ::before
+          // is its loading overlay, which takes no taps)
+          : <Button ref={undo} size="compact-xs" variant="subtle" fz={13} data-action="todo-undo" onClick={() => setPending(key)}
+            className="shrink-0 touch:overflow-visible touch:after:absolute touch:after:-inset-x-2 touch:after:-inset-y-3">Undo</Button>}
       </div>
     );
   }
