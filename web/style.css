@@ -347,6 +347,9 @@ body { font-size: 15px; position: relative; overflow: clip; }
   from { background-color: color-mix(in srgb, var(--color-blocked) 30%, var(--color-surface)); }
 }
 
+/* a worker's card in the Desk's chat its row's Answer… took the user to (ui/QuestionCard.tsx's data-highlight): its outline pulses */
+@keyframes card-highlight { 50% { outline-color: transparent; } }
+
 /* the answer panel (ui/PromptPanel.tsx): its terminal screen, collapsible below the option buttons */
 .chat-prompt-screen {
   font-family: var(--font-mono);

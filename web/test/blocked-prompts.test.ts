@@ -1,13 +1,10 @@
 // @vitest-environment happy-dom
-// blocked-prompts.ts's pure parts: the prompt a blocked agent's row offers from its screen, and which of its options go on
-// the row, which in its menu. The reads and the answers are dashboard.test.tsx's (the row).
+// blocked-prompts.ts's pure part: the prompt a blocked agent's screen shows, for its row and its card. The reads are
+// dashboard.test.tsx's (the row) and question-card.test.tsx's.
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import { rowOptions, rowPrompt } from '../src/blocked-prompts.ts';
-import { promptIdentity, type PromptOption } from '../src/prompt.ts';
-
-const opts = (...labels: string[]): PromptOption[] => labels.map((label, i) => ({ send: String(i + 1), label, description: '' }));
-const labels = ([row, menu]: [PromptOption[], PromptOption[]]): [string[], string[]] => [row.map((o) => o.label), menu.map((o) => o.label)];
+import { isQuestion, rowPrompt } from '../src/blocked-prompts.ts';
+import { promptIdentity } from '../src/prompt.ts';
 
 describe('rowPrompt', () => {
   it("a menu with its question: the question, the options and the screen's prompt identity (the answer's expect_prompt)", () => {
@@ -24,25 +21,10 @@ describe('rowPrompt', () => {
     assert.equal(rowPrompt('$ npm test\n27 passed'), null);
     assert.equal(rowPrompt(''), null);
   });
-});
 
-describe('rowOptions', () => {
-  it('the first two on the row, the rest in the menu', () => {
-    assert.deepEqual(labels(rowOptions(opts('apple', 'banana', 'cherry', 'damson'))), [['apple', 'banana'], ['cherry', 'damson']]);
-    assert.deepEqual(labels(rowOptions(opts('Yes', 'No'))), [['Yes', 'No'], []]);
-  });
-
-  it("a permission's: what allows for good only in the menu", () => {
-    assert.deepEqual(labels(rowOptions(opts('Yes', "Yes, and don't ask again for pnpm commands in /home/u/src/app", 'No, and tell Claude what to do differently (esc)'))),
-      [['Yes', 'No, and tell Claude what to do differently (esc)'], ["Yes, and don't ask again for pnpm commands in /home/u/src/app"]]);
-    assert.deepEqual(labels(rowOptions(opts('Yes', 'Yes, allow all edits during this session (shift+tab)', 'No'))),
-      [['Yes', 'No'], ['Yes, allow all edits during this session (shift+tab)']]);
-  });
-
-  it('none that asks for typing, of a multi-select, or past 9', () => {
-    assert.deepEqual(labels(rowOptions(opts('apple', 'Type something.', 'Chat about this'))), [['apple'], []]);
-    assert.deepEqual(labels(rowOptions(opts('[ ] CI', '[ ] Screenshots', '[ ] Type something'))), [[], []]);
-    const ten = opts(...'abcdefghij'.split(''));
-    assert.deepEqual(labels(rowOptions(ten))[1].at(-1), 'i', 'the tenth would submit on its first digit');
+  it("an AskUserQuestion's tab (its Chat about this) is a question, else a permission", () => {
+    const menu = (...rest: string[]) => rowPrompt(['─'.repeat(40), ' ☐ Fruit', 'Pick a fruit', '', '❯ 1. apple', '  2. banana', ...rest, 'Enter to select · ↑/↓ to navigate · Esc to cancel'].join('\n'))!;
+    assert.equal(isQuestion(menu('  3. Type something.', '─'.repeat(40), '  4. Chat about this')), true);
+    assert.equal(isQuestion(menu()), false);
   });
 });

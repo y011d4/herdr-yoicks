@@ -1,23 +1,21 @@
 /**
- * blocked-prompts.ts — what a blocked agent waits on, for its row (ui/Dashboard.tsx's AgentRow) and its notice in the Desk's
- * chat (ui/ChatLog.tsx's WorkerAsks): the menu on its screen (prompt.ts's parsePrompt, promptIdentity), read only for a
+ * blocked-prompts.ts — what a blocked agent waits on, read off its screen: for its row (ui/Dashboard.tsx's AgentRow) and its
+ * card in the Desk's chat (ui/QuestionCard.tsx) where its transcript has no question (questions.ts: a permission, a Codex
+ * pane, no transcript on this host). The menu on its screen (prompt.ts's parsePrompt, promptIdentity), read only for a
  * blocked pane one of them shows (`usePrompt`), as it turns blocked
  * and every READ_EVERY while it stays so and the page is in view; never another pane's. A pane the State no longer has
  * blocked is dropped, so its next wait starts afresh. A read that lands while a finger is down is drawn once it lifts, as
- * a list of agents holds still (`drawn`). `answer` presses an option as the answer panel does (`pressOption`,
- * ui/PromptPanel.tsx's too): the row then says what was answered until the State moves it, a read shows another prompt
- * (the next question), or one READ_EVERY on still shows that one (the press didn't take: its buttons again).
+ * a list of agents holds still (`drawn`; questions.ts's reads too: `held`).
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { apiGet, apiPost } from './api.ts';
-import { showToast } from './notify.ts';
 import { parsePrompt, promptIdentity, stripAnsi, type PromptOption } from './prompt.ts';
 import { findPane, subscribe } from './store.ts';
 import type { ReadResponse } from './types.ts';
 
 export const READ_EVERY = 5000;
 
-export interface RowPrompt { id: string; question: string; options: PromptOption[]; answered?: string; at?: number }
+export interface RowPrompt { id: string; question: string; options: PromptOption[] }
 
 /** A row's prompt from its pane's screen (ANSI): only one with a question, as bare Yes/No buttons wouldn't say what they
  *  answer (null: the row as it is, its drawer the way to answer). */
@@ -27,14 +25,8 @@ export function rowPrompt(ansi: string): RowPrompt | null {
   return p?.question ? { id: promptIdentity(s), question: p.question, options: p.options } : null;
 }
 
-/** Its options a tap answers, the first two on the row and the rest in its menu: one that allows for good (don't ask
- *  again, this session) only there. None that asks for typing (Type something., Chat about this: Type an answer…, its
- *  drawer), of a multi-select (a digit only ticks one there) or past 9 (a digit answers it: CLAUDE.md). */
-export function rowOptions(options: PromptOption[]): [PromptOption[], PromptOption[]] {
-  const ok = options.filter((o) => +o.send <= 9 && !/^(\[.\] |Type something|Chat about this)/i.test(o.label));
-  const row = ok.filter((o) => !/don.t ask again|this session/i.test(o.label)).slice(0, 2);
-  return [row, ok.filter((o) => !row.includes(o))];
-}
+/** Whether prompt `p` is an AskUserQuestion's tab (its Chat about this), not a permission. */
+export const isQuestion = (p: RowPrompt): boolean => p.options.some((o) => /^Chat about this/i.test(o.label));
 
 /** Presses option `send` of prompt `id` on pane `paneId`'s screen: its digit, one keystroke that picks and submits it
  *  (CLAUDE.md), which the bridge presses only into that prompt (else a 409 prompt_changed). Null for one no digit answers. */
@@ -51,11 +43,24 @@ const fns = new Set<() => void>();
 // the touch's end, as a list's State is held: Dashboard.tsx's useHeldState), then on the macrotask after it lifts.
 let drawn = new Map(prompts);
 let touching = false;
-const tell = (): void => { if (touching) return; drawn = new Map(prompts); fns.forEach((f) => f()); };
-const lift = (e: TouchEvent): void => { if (!e.touches.length) { touching = false; setTimeout(tell, 0); } };
-addEventListener('touchstart', () => { touching = true; }, { capture: true, passive: true });
+let pressed: EventTarget | null = null; // what the touch began on
+const lifted = new Set<() => void>();
+/** Whether a finger is down; if so, `then` runs on the macrotask after the last one lifts. A touch whose element is gone
+ *  (a card or row drawn away under it) never ends here (its touchend goes to the detached node): nothing left to hold. */
+export function held(then: () => void): boolean {
+  if (touching && pressed instanceof Node && !pressed.isConnected) touching = false;
+  if (touching) lifted.add(then);
+  return touching;
+}
+const lift = (e: TouchEvent): void => {
+  if (e.touches.length) return;
+  touching = false;
+  setTimeout(() => { if (touching) return; const fs = [...lifted]; lifted.clear(); fs.forEach((f) => f()); }, 0);
+};
+addEventListener('touchstart', (e) => { touching = true; pressed = e.target; }, { capture: true, passive: true });
 addEventListener('touchend', lift, true);
 addEventListener('touchcancel', lift, true);
+const tell = (): void => { if (held(tell)) return; drawn = new Map(prompts); fns.forEach((f) => f()); };
 const listen = (f: () => void): (() => void) => { fns.add(f); return () => fns.delete(f); };
 const blocked = (id: string): boolean => findPane(id)?.pane?.agent?.status === 'blocked';
 let timer: ReturnType<typeof setInterval> | undefined;
@@ -68,9 +73,7 @@ export async function read(paneId: string): Promise<void> {
   try {
     const d = await apiGet<ReadResponse>(`/api/panes/${encodeURIComponent(paneId)}/read?source=visible&format=ansi`);
     if (!blocked(paneId)) return;
-    const p = rowPrompt(d.ansi ?? d.text ?? '');
-    const was = prompts.get(paneId);
-    prompts.set(paneId, was?.answered && (!p || (p.id === was.id && Date.now() - was.at! < READ_EVERY)) ? was : p);
+    prompts.set(paneId, rowPrompt(d.ansi ?? d.text ?? ''));
     tell();
   } catch { /* the last read stays */ } finally { reading.delete(paneId); }
 }
@@ -91,20 +94,4 @@ export function usePrompt(paneId: string, isBlocked: boolean): RowPrompt | null 
   }, [paneId, isBlocked]);
   const p = useSyncExternalStore(listen, () => drawn.get(paneId) ?? null);
   return isBlocked ? p : null;
-}
-
-/** Answers `p` on pane `paneId` with option `o`; the row says so at once (no second tap), and again offers its buttons
- *  if the press fails (a changed prompt: read anew). */
-export async function answer(paneId: string, p: RowPrompt, o: PromptOption): Promise<void> {
-  if (prompts.get(paneId)?.answered) return;
-  const post = pressOption(paneId, o.send, p.id);
-  if (!post) return;
-  const mine = { ...p, answered: o.label, at: Date.now() };
-  prompts.set(paneId, mine);
-  tell();
-  try { await post; } catch (err) {
-    if (prompts.get(paneId) === mine) { prompts.set(paneId, p); tell(); }
-    if ((err as { code?: string }).code !== 'prompt_changed') showToast('Send failed', (err as Error).message);
-    else { showToast('Prompt changed', 'The prompt updated before your tap was sent — try again.'); void read(paneId); }
-  }
 }

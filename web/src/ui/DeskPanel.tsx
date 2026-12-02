@@ -85,7 +85,7 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
           <section data-panel="needs">
             {heading(n ? `Needs you · ${n}` : 'Needs you')}
             <div className="px-3">
-              {n || o.todos?.length ? <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} thread={thread} /> : <Text fz={13} c="dimmed">Nothing waits on you.</Text>}
+              {n || o.todos?.length ? <NeedsList o={o} s={s} now={now} ask={ask} askAgent={askAgent} thread={thread} close={close} /> : <Text fz={13} c="dimmed">Nothing waits on you.</Text>}
             </div>
           </section>
           <section data-panel="agents">
@@ -105,7 +105,7 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
       {other.length > 0 && (
         <section data-panel="other">
           {heading('Other')}
-          {other.map((c) => <AgentRow key={c.pane.paneId} card={c} />)}
+          {other.map((c) => <AgentRow key={c.pane.paneId} card={c} close={close} />)}
         </section>
       )}
     </aside>

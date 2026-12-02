@@ -296,6 +296,8 @@ const shots: Shot[] = [
   { name: 'thread-reply', sizes: ['pc'], pc: 440, height: 720, state: replying,
     before: () => setDraft(threadDraftKey('work', 'p2'), 'And tell me which test file it touched.'),
     draw: () => thread(() => null), act: () => tap('input[data-field="thread-also"]', 'input[data-field="thread-also"]:checked') },
+  // its worker waiting on the user: no card of its own (the Desk's chat has it), a line over the composer taking the chat there
+  { name: 'thread-asks', sizes: ['pc'], pc: 440, height: 720, state: (s) => permission(putOff(s)), draw: () => thread(() => null), act: () => shown('[data-thread-asks]') },
   // a message ■ cut short ("interrupted" after its time), what it had said in reply by then ("cut off")
   { name: 'chat-interrupt', draw: () => deskChat('hl:personal', (items) => { const i = items.findIndex(isInterrupt); return items.slice(i - 2, i + 1); }) },
   // a reply, what it quotes on top, and its own ↩ (focused, as a keyboard does: on a PC it shows in its bubble's corner)
@@ -354,6 +356,9 @@ const shots: Shot[] = [
   // ticked and something typed; on its third, a preview and notes; its review; Chat about this open
   { name: 'chat-worker-ask', sizes: ['phone', 'pc'], draw: () => deskChat('hl:personal', blockedNotice), act: () => shown(`${CHAT_ASKED} [data-action=question-open]`) },
   { name: 'chat-worker-ask-open', sizes: ['phone', 'pc'], draw: () => deskChat('hl:personal', blockedNotice), act: () => answer(0) },
+  // its row's Answer… took the user there (nav.ts's answerAgent): opened at the chat's top and marked a moment (its outline)
+  { name: 'chat-worker-ask-highlight', draw: () => deskChat('hl:personal', blockedNotice),
+    act: async () => { (await shown(CHAT_ASKED)).dispatchEvent(new Event('answer')); await shown(`${CHAT_ASKED}[data-highlight] [data-card-head]`); } },
   { name: 'chat-worker-ask-multi', draw: () => deskChat('hl:personal', blockedNotice), act: () => answer(1) },
   { name: 'chat-worker-ask-preview', draw: () => deskChat('hl:personal', blockedNotice), act: () => answer(2) },
   { name: 'chat-worker-ask-review', draw: () => deskChat('hl:personal', blockedNotice), act: () => answer(3) },
@@ -473,13 +478,10 @@ const shots: Shot[] = [
   // Stop agent…, from its menu: the row asks first, saying a working agent's turn is cut off
   { name: 'agent-stop-confirm', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: async () => { await tap('[data-agent-menu="p2"]', '[data-agent-more="p2"] [data-action=stop]'); await tap('[data-agent-more="p2"] [data-action=stop]', '[data-agent-stop="p2"]'); blur(); } },
-  // a blocked agent's row (the fixture's p1, its screen a question): what it waits on and the answers a tap gives, always
-  // shown; its ⋯, its menu with the answers not on the row and Type an answer… first; and once one is tapped, what was
+  // a blocked agent's row, the way to its card in the Desk's chat: the fixture's p1 (its transcript's questions: how many,
+  // their headers, the first one, Answer…), and flaky-test (p2) on a permission its screen shows
   { name: 'agent-ask', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />, act: () => shown(ASKED) },
-  { name: 'agent-ask-menu', pc: 320, pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />,
-    act: async () => { await shown(ASKED); await tap(`${ASKED} [data-action=answer-more]`, '[data-agent-more="p1"] [data-action=type]'); } },
-  { name: 'agent-answered', pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />,
-    act: async () => { await shown(ASKED); await tap(`${ASKED} [data-answer="1"]`, `${ASKED} [data-answered]`); } },
+  { name: 'agent-ask-command', pad: 6, state: permission, draw: () => <AgentRow card={card('p2')} ask={noop} />, act: () => shown('[data-row-prompt="p2"]') },
   // a review in crit running: the agent's row says so, its menu has Open review and Stop review (the to-do item's too)
   { name: 'agent-menu-review', pc: 320, pad: 6, state: reviewing, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },

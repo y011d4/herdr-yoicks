@@ -8,15 +8,16 @@
 import { ActionIcon, Badge, Button, Loader, Menu, NavLink, Text, UnstyledButton } from '@mantine/core';
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type TouchEvent } from 'react';
 import { apiDelete } from '../api.ts';
-import { answer, rowOptions, usePrompt, type RowPrompt } from '../blocked-prompts.ts';
+import { isQuestion, usePrompt, type RowPrompt } from '../blocked-prompts.ts';
 import { dashboardCards, modelLabel, shownStatus, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
-import { focusInHerdr, openSettings, showAgent } from '../nav.ts';
+import { answerAgent, focusInHerdr, openSettings, showAgent } from '../nav.ts';
 import { showToast } from '../notify.ts';
+import { useQuestion } from '../questions.ts';
 import { closeThread, openThread, store, subscribe, threadKey } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { agentQuote } from '../transcript.ts';
-import type { AppState, OrchestratorView } from '../types.ts';
+import type { AppState, OrchestratorView, QuestionResponse } from '../types.ts';
 import { canReview, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
 import { focusLost, panelMark, RowSheet, usePanel, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
 import { StatusBadge } from './Status.tsx';
@@ -119,14 +120,16 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
  *  what stopping it cuts off, Stop and Keep), and only Stop sends `DELETE /api/panes/:id` (herdr's pane.close). On a touch
  *  screen (RowTouch.tsx's useRowTouch) a long press opens the same actions in a sheet from the bottom (RowSheet), and a swipe
  *  left uncovers Ask (a running Desk's) and More (that sheet).
- *  Blocked, it shows what it waits on in place of the dim line, always, as its screen has it (blocked-prompts.ts: a menu
- *  with its question, else the row as it is): the question and its first two answers, a tap each (its digit, pressed into
- *  that prompt alone), and ⋯, its menu, which has the other answers and Type an answer… (its drawer) first; once one is
- *  tapped, "You answered …" until the State moves it.
+ *  Blocked, it shows what it waits on in place of the dim line (waitsOn: its transcript's question, questions.ts, else its
+ *  screen's, blocked-prompts.ts; nothing read: the row as it is), not to answer there but as the way to its card in the Desk's
+ *  chat (QuestionCard.tsx): how many questions and their headers (or that it asks for permission), the first one, and
+ *  Answer…, its one button at rest, its own click (nav.ts's answerAgent, after `close`, the phone's drawer of Desks it is in;
+ *  with no card on show, its drawer).
  *  On a PC, a row of the Desk on show while its chat runs beside it (`thread`: that Desk) has the agent's thread (ui/Thread.tsx,
  *  its latest: store.ts's threadKey) first in its actions and its menu, Thread, Close thread while it is open (the row
  *  marked meanwhile). */
-export function AgentRow({ card, ask, askOff = false, thread }: { card: DashboardCard; ask?: (card: DashboardCard) => void; askOff?: boolean; thread?: string }) {
+export function AgentRow({ card, ask, askOff = false, thread, close }:
+  { card: DashboardCard; ask?: (card: DashboardCard) => void; askOff?: boolean; thread?: string; close?: (focus?: boolean) => void }) {
   const { pane, purpose } = card;
   const { paneId } = pane;
   const rel = relativeTime(pane.agent!.sinceUnixMs);
@@ -138,7 +141,8 @@ export function AgentRow({ card, ask, askOff = false, thread }: { card: Dashboar
   const sw = useRowTouch({ press: sheet.show, swipe: { face: row } });
   const [stopping, setStopping] = useState<'ask' | 'sent'>(); // its confirm on show, then its request on its way
   const status = shownStatus(pane, store.seenDone) || 'unknown';
-  const asks = usePrompt(paneId, status === 'blocked');
+  const q = useQuestion(paneId, status === 'blocked');
+  const asks = waitsOn(q, usePrompt(paneId, status === 'blocked' && q?.id === ''));
   const named = pane.agent?.herdrName;
   const tkey = useSyncExternalStore(subscribe, () => (thread && named ? threadKey(thread, named) ?? named : null));
   const threadOpen = useSyncExternalStore(subscribe, () => !!tkey && store.thread?.key === tkey && store.thread.desk === thread);
@@ -154,8 +158,8 @@ export function AgentRow({ card, ask, askOff = false, thread }: { card: Dashboar
     return <StopConfirm name={cardTitle(card)} paneId={paneId} status={status} sent={stopping === 'sent'} keepRef={keep}
       back={() => setStopping(undefined)} send={() => setStopping('sent')} />;
   }
-  // its menu's actions, which its sheet has too: first the answers not on the row, then Stop, apart
-  const groups: RowAction[][] = [...(asks && !asks.answered ? [moreAnswers(paneId, asks)] : []), [
+  // its menu's actions, which its sheet has too: Stop apart
+  const groups: RowAction[][] = [[
     ...(toggleThread ? [{ action: 'thread', label: threadOpen ? 'Close thread' : 'Thread', run: toggleThread }] : []),
     ...(wide ? [{ action: 'herdr', label: 'Open in herdr', run: () => focusInHerdr(paneId) }] : []),
     { action: 'show', label: wide ? 'Show here' : 'Open', run: () => showAgent(paneId) },
@@ -198,12 +202,15 @@ export function AgentRow({ card, ask, askOff = false, thread }: { card: Dashboar
             // spans (a row holds no <p>), each a line of its own; the purpose wraps, under the row's noWrap
             description={<>{purpose ? <Text span className="card-purpose my-0.5 whitespace-normal text-(--color-text)" fz={13} lh={1.3} lineClamp={2} title={purpose}>{purpose}</Text> : null}
               {asks ? (
-                // what it waits on, in place of where it runs: its question and the answers a tap gives (a press each, not the row's click)
-                <PromptBox paneId={paneId} asks={asks} className="mt-1" hook={{ 'data-row-prompt': paneId }}
-                  // the row's own menu (its click): the other answers, Type an answer…
-                  more={<Button size="compact-sm" variant="default" className="touch:h-9" data-action="answer-more" aria-label="More answers">&#8943;</Button>}>
-                  {review && <ReviewMark />}
-                </PromptBox>
+                // what it waits on, in place of where it runs: the way to its card in the Desk's chat (its own click, not the row's)
+                <span className="mt-1 flex flex-col gap-1 rounded-r-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-2 py-1.5 whitespace-normal" data-row-prompt={paneId}>
+                  <Text span fz={12} fw={600} c="blocked" truncate="end" data-asks-what="">{asks.what}</Text>
+                  <Text span fz={13} lh={1.35} c="var(--color-text)" className="whitespace-pre-line" lineClamp={2} title={asks.question} data-asks-question="">{asks.question}</Text>
+                  <span className="flex items-center gap-1.5">
+                    <Button size="compact-sm" color="blocked" className="touch:h-9" data-action="answer" onClick={own(() => answerAgent(paneId, close))}>Answer…</Button>
+                    {review && <ReviewMark />}
+                  </span>
+                </span>
               ) : (
                 <span className="flex min-w-0 items-center gap-2"><CardWhere card={card} />
                   <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag>{review && <ReviewMark />}</span>
@@ -322,35 +329,13 @@ export function RowMenuItems({ groups, leave }: { groups: RowAction[][]; leave: 
   ));
 }
 
-/** What blocked agent `paneId` waits on (blocked-prompts.ts's `asks`), as its row and the Desk's chat (ChatLog.tsx's
- *  WorkerAsks) show it: its question and its first two answers (rowOptions), a tap each (its digit, pressed into that prompt
- *  alone; not a row's click), then `more`, the way to the rest (a row's own menu, the chat's ⋯: moreAnswers); once one is
- *  tapped, "You answered …". `children` after them (a row's review mark); `hook` its data-* attribute. */
-export function PromptBox({ paneId, asks, more, className = '', hook, children, ref }:
-  { paneId: string; asks: RowPrompt; more: ReactNode; className?: string; hook: Record<`data-${string}`, string>; children?: ReactNode; ref?: Ref<HTMLSpanElement> }) {
-  const [now] = rowOptions(asks.options);
-  return (
-    <span ref={ref} className={`flex flex-col gap-1.5 rounded-r-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-2 py-1.5 whitespace-normal ${className}`} {...hook}>
-      <Text span fz={13} lh={1.35} c="var(--color-text)" lineClamp={3} title={asks.question}>{asks.question}</Text>
-      <span className="flex flex-wrap items-center gap-1.5">
-        {asks.answered ? <Text span fz={12} c="accent" lineClamp={2} data-answered="">{`You answered ${asks.answered}`}</Text> : <>
-          {now.map((o) => (
-            <Button key={`${asks.id}\n${o.send}`} size="compact-sm" variant="default" className="max-w-full border-(--color-blocked)/70 touch:h-9" data-answer={o.send}
-              title={o.description || undefined} onClick={(e) => { e.stopPropagation(); void answer(paneId, asks, o); }}>{`${o.send} ${o.label}`}</Button>
-          ))}
-          {more}
-        </>}
-        {children}
-      </span>
-    </span>
-  );
+/** What a blocked agent waits on, as its row says it: its transcript's question (questions.ts: how many, their headers, the
+ *  first one), else what its screen shows (blocked-prompts.ts: a question, a permission); null, nothing read. */
+function waitsOn(q: QuestionResponse | null, screen: RowPrompt | null): { what: string; question: string } | null {
+  const qs = q?.questions ?? [];
+  if (q?.id) return { what: [qs.length > 1 ? `${qs.length} questions` : 'A question', ...qs.map((x) => x.header).filter(Boolean)].join(' · '), question: qs[0]?.question ?? '' };
+  return screen && { what: isQuestion(screen) ? 'A question' : 'Asks for permission', question: screen.question.replace(/\s*[╌┄─-]{8,}\s*/g, '\n') }; // its dashed rules: line breaks, as its card has them
 }
-
-/** The answers of `asks` not on its card (rowOptions' rest: one that allows for good only here), then Type an answer…,
- *  its drawer: first in its row's menu and sheet, all of the chat card's ⋯. */
-export const moreAnswers = (paneId: string, asks: RowPrompt): RowAction[] => [
-  ...rowOptions(asks.options)[1].map((o) => ({ action: `answer-${o.send}`, label: `${o.send}. ${o.label}`, run: () => { void answer(paneId, asks, o); } })),
-  { action: 'type', label: 'Type an answer…', run: () => showAgent(paneId) }];
 
 /** A row that is one target for its menu: an agent row, a to-do item (Todos.tsx). Its Menu (`useRowMenu`'s props) opens under
  *  it, at its end, and stays in the row's DOM (not a portal; fixed, so no scroll box clips it), so a drawer or popover the row sits in

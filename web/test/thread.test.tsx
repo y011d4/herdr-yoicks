@@ -150,6 +150,20 @@ describe('a worker\'s thread beside the Desk\'s chat', () => {
     assert.equal($(pane, '[data-thread-ref]')!.tagName, 'DIV', 'nothing to find it by in the chat: no button');
   });
 
+  it("a blocked worker's: no card of its question (the Desk's chat has it), a line that takes the chat there", async () => {
+    const s = structuredClone(recorded);
+    s.workspaces.flatMap((w) => w.tabs).flatMap((t) => t.panes).find((p) => p.paneId === 'p3')!.agent!.status = 'blocked';
+    await desk([...CHAT, u('[yoicks] w-review: working → blocked', 7)], s);
+    await fire(() => openThread('personal', 'w-review'));
+    assert.deepEqual(texts(pane, '#thread-log > [data-thread-item]').at(-1), '[yoicks] w-review: working → blocked');
+    assert.ok($(pane, '[data-question-card]') === null, 'no second card');
+    assert.equal($(pane, '[data-thread-asks]')!.textContent, 'Waiting on youAnswer in the chat');
+    await fire(() => $(pane, '[data-action="thread-answer"]')!.click());
+    assert.equal(location.hash, '#/pane/p3', 'no card on show here: its drawer (nav.ts\'s answerAgent)');
+    await fire(() => setAppState(structuredClone(recorded)));
+    assert.ok($(pane, '[data-thread-asks]') === null, 'moved on: no line');
+  });
+
   it('on a phone a worker\'s name opens the agent, no thread', async () => {
     await setWide(false);
     await desk(CHAT);
