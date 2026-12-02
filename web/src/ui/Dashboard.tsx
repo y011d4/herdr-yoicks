@@ -5,19 +5,20 @@
  * the agents a Desk lists (agentCards) and the State such a list draws while a finger is down (useHeldState); and the
  * topbar's ⚙ and icon button. (The agents list it was named for is gone: each Desk lists its own.)
  */
-import { ActionIcon, Badge, Button, Menu, NavLink, Text } from '@mantine/core';
-import { Fragment, useCallback, useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type ReactNode, type Ref, type TouchEvent } from 'react';
+import { ActionIcon, Badge, Button, Loader, Menu, NavLink, Text, UnstyledButton } from '@mantine/core';
+import { Fragment, useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type TouchEvent } from 'react';
+import { apiDelete } from '../api.ts';
 import { answer, rowOptions, usePrompt, type RowPrompt } from '../blocked-prompts.ts';
 import { dashboardCards, modelLabel, shownStatus, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
 import { focusInHerdr, openSettings, showAgent } from '../nav.ts';
+import { showToast } from '../notify.ts';
 import { store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { agentQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView } from '../types.ts';
-import { stopAgentFlow } from './Modals.tsx';
 import { canReview, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
-import { panelMark, RowSheet, usePanel, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
+import { focusLost, panelMark, RowSheet, usePanel, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
 import { StatusBadge } from './Status.tsx';
 
 /** A card's tab: its name (the agent kind if a tab somehow has no label), with a per-tab index for
@@ -104,17 +105,20 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
 /** An agent in a Desk's column (ui/DeskPanel.tsx: the PC's sidebar, a phone's drawer of Desks: under Waiting on you, its
  *  agents and Other): the name, then at the line's right end how long ago its status changed and the status;
  *  under it its purpose (two lines at most, all of it on hover), then one dim line: the location and branch (cut short
- *  first), the kind (its model, when known), as a card's. At rest no button: with a mouse (app.css's `mouse`) ⋯ shows while
- *  it is hovered, focused from the keyboard or its menu open, centred on its first line just before the time and the status
- *  (which stay in sight, a waiting agent's too) over the name's end, the row's height as it was. The row is one
+ *  first), the kind (its model, when known), as a card's. At rest no button. With a mouse (app.css's `mouse`) its actions
+ *  show while it is hovered, focused from the keyboard (Tab then goes on to them) or its menu open, in the place of the time
+ *  and the status, at the row's right end as a to-do item's ✓ Done and ⋯ (Todos.tsx): on a running Desk's rows Ask the
+ *  orchestrator (`ask`), on a PC Open in herdr (↗), then ⋯, its menu; each as tall as the line, so the row's height stays,
+ *  and the name as it was (the two share one place, as wide as the wider: `RowActions`). The row is one
  *  target, as a to-do item is: a click, a tap or Enter/Space anywhere on it opens its menu: on a PC Open in herdr (herdr's
  *  pane.focus: the PC's herdr switches to it) first, then Show here, its drawer in this app (the PC's terminal may be out of
  *  sight, or another machine's), on a phone Open, the drawer; on a running Desk's rows Ask the orchestrator (`ask`: its
  *  quote into the Desk's composer, where the focus then stays: `leave`; off while its question is open, `askOff`); Review diff
  *  where crit can (ui/Review.tsx: its checkout in crit, in a tab of its own), or while it runs (ReviewMark on the row) Open
- *  review and Stop review; and Stop
- *  agent…, the drawer's (a confirm, then the pane closes: Modals.tsx's stopAgentFlow). A long press on a touch screen
- *  (RowTouch.tsx's useRowTouch: no swipes here) opens the same actions in a sheet from the bottom (RowSheet).
+ *  review and Stop review; and Stop agent…, apart, the only way to stop it: the row turns into its confirm (`StopConfirm`:
+ *  what stopping it cuts off, Stop and Keep), and only Stop sends `DELETE /api/panes/:id` (herdr's pane.close). On a touch
+ *  screen (RowTouch.tsx's useRowTouch) a long press opens the same actions in a sheet from the bottom (RowSheet), and a swipe
+ *  left uncovers Ask (a running Desk's) and More (that sheet).
  *  Blocked, it shows what it waits on in place of the dim line, always, as its screen has it (blocked-prompts.ts: a menu
  *  with its question, else the row as it is): the question and its first two answers, a tap each (its digit, pressed into
  *  that prompt alone), and ⋯, its menu, which has the other answers and Type an answer… (its drawer) first; once one is
@@ -128,10 +132,21 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
   const review = runningReview(store.appState, { paneId });
   const row = useRef<HTMLDivElement>(null);
   const sheet = useRowSheet(row);
-  const touch = useRowTouch({ press: sheet.show });
-  const rowRef = useCallback((el: HTMLDivElement | null) => { row.current = el; touch.ref(el); }, [touch.ref]);
+  const sw = useRowTouch({ press: sheet.show, swipe: { face: row } });
+  const [stopping, setStopping] = useState<'ask' | 'sent'>(); // its confirm on show, then its request on its way
   const status = shownStatus(pane, store.seenDone) || 'unknown';
   const asks = usePrompt(paneId, status === 'blocked');
+  // the focus, gone with what was picked (Stop agent…, Keep), onto the confirm's Keep and from there back onto the row
+  const was = useRef(stopping);
+  const keep = useRef<HTMLButtonElement>(null);
+  useEffect(() => {
+    if (was.current !== stopping && focusLost()) (stopping ? keep : row).current?.focus({ preventScroll: true });
+    was.current = stopping;
+  }, [stopping]);
+  if (stopping) {
+    return <StopConfirm name={cardTitle(card)} paneId={paneId} status={status} sent={stopping === 'sent'} keepRef={keep}
+      back={() => setStopping(undefined)} send={() => setStopping('sent')} />;
+  }
   // its menu's actions, which its sheet has too: first the answers not on the row, then Stop, apart
   const groups: RowAction[][] = [...(asks && !asks.answered ? [moreAnswers(paneId, asks)] : []), [
     ...(wide ? [{ action: 'herdr', label: 'Open in herdr', run: () => focusInHerdr(paneId) }] : []),
@@ -140,42 +155,126 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
       { action: 'review-stop', label: 'Stop review', run: () => { void stopReview(review.id); } }]
       : canReview(store.appState, paneId) ? [{ action: 'review', label: 'Review diff', run: () => { void openReview({ paneId }); } }] : []),
     ...(ask ? [{ action: 'ask', label: 'Ask the orchestrator', sub: askOff ? 'Answer its question first' : undefined, disabled: askOff, away: true, run: () => ask(card) }] : []),
-  ], [{ action: 'stop', label: 'Stop agent…', color: 'var(--color-blocked)', run: () => { void stopAgentFlow(paneId); } }]];
+  ], [{ action: 'stop', label: 'Stop agent…', sub: status === 'working' || status === 'blocked' ? 'Interrupts its turn' : undefined, color: 'var(--color-blocked)', away: true, run: () => setStopping('ask') }]];
+  const own = (run: () => void) => (e: MouseEvent): void => { e.stopPropagation(); run(); }; // its own click, not the row's (its menu)
+  // what a swipe left uncovers: its own colors, white on each (Ask's blue darkened, for its words)
+  const uncovered = 'w-18 text-center text-[13px] font-semibold text-white disabled:opacity-50';
   return (<>
     <Menu {...menu}>
-      <Menu.Target>
-        <NavLink component="div" {...ROW_TARGET} {...touch.handlers} ref={rowRef}
-          className={`agent-row rounded-lg touch:[-webkit-touch-callout:none] ${ROW_CLASS}`} data-pane-id={paneId} data-agent-menu={paneId} noWrap
-          // its first line's ⋯ may stand over the body's top edge (a button taller than the line): not clipped there
-          classNames={{ body: 'min-w-0 overflow-visible' }}
-          label={<span className="flex items-center gap-2"><span className="min-w-0 truncate">{cardTitle(card)}</span><span className="ml-auto" />
-            {/* where ⋯ shows, its right end here (no width: nothing moves), over the name's end from the row's color */}
-            <span className="relative self-stretch">
-              <span className="absolute top-1/2 right-0 hidden -translate-y-1/2 bg-[linear-gradient(to_right,transparent,var(--color-border)_12px)] pr-1 pl-4
-                mouse:group-hover:flex mouse:group-focus-visible:flex mouse:group-has-focus-visible:flex mouse:group-data-expanded:flex">
-                <Button size="compact-sm" variant="default" data-action="agent-more" aria-label="More: open, stop…" title="Open, stop…">&#8943;</Button>
-              </span>
-            </span>
-            {rel ? <span className="shrink-0 text-[12px] text-(--color-text-dim)">{rel}</span> : null}<StatusBadge status={status} small /></span>}
-          // spans (a row holds no <p>), each a line of its own; the purpose wraps, under the row's noWrap
-          description={<>{purpose ? <Text span className="card-purpose my-0.5 whitespace-normal text-(--color-text)" fz={13} lh={1.3} lineClamp={2} title={purpose}>{purpose}</Text> : null}
-            {asks ? (
-              // what it waits on, in place of where it runs: its question and the answers a tap gives (a press each, not the row's click)
-              <PromptBox paneId={paneId} asks={asks} className="mt-1" hook={{ 'data-row-prompt': paneId }}
-                // the row's own menu (its click): the other answers, Type an answer…
-                more={<Button size="compact-sm" variant="default" className="touch:h-9" data-action="answer-more" aria-label="More answers">&#8943;</Button>}>
-                {review && <ReviewMark />}
-              </PromptBox>
-            ) : (
-              <span className="flex min-w-0 items-center gap-2"><CardWhere card={card} />
-                <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag>{review && <ReviewMark />}</span>
-            )}</>} />
-      </Menu.Target>
+      {/* the vertical is the list's scroll, the horizontal the swipe's (touch-action) */}
+      <div ref={sw.ref} {...sw.handlers} className="group/sw relative touch-pan-y touch-pinch-zoom overflow-hidden rounded-lg">
+        <div ref={sw.acts} data-agent-acts={paneId} className="absolute inset-y-0 right-0 hidden group-data-[swipe=left]/sw:flex">
+          {ask && <UnstyledButton data-action="swipe-ask" disabled={askOff} className={`${uncovered} bg-[color-mix(in_srgb,var(--color-accent)_50%,var(--color-bg))]`}
+            onClick={() => { sw.shut(); ask(card); }}>Ask</UnstyledButton>}
+          <UnstyledButton data-action="swipe-more" className={`${uncovered} bg-(--color-surface-2)`} onClick={() => { sw.shut(); sheet.show(); }}>More</UnstyledButton>
+        </div>
+        <Menu.Target>
+          <NavLink component="div" {...ROW_TARGET} ref={row}
+            className={`agent-row rounded-lg touch:[-webkit-touch-callout:none] group-data-[swipe]/sw:bg-(--color-surface) ${ROW_CLASS}`} data-pane-id={paneId} data-agent-menu={paneId} noWrap
+            // its actions stand a little past the body's right end, where a to-do item's do: not clipped there
+            classNames={{ body: 'min-w-0 overflow-visible' }}
+            label={<span className="flex items-center gap-2"><span className="min-w-0 truncate">{cardTitle(card)}</span><span className="ml-auto" />
+              <RowActions>
+                <span className="flex items-center gap-2">{rel ? <span className="text-[12px] text-(--color-text-dim)">{rel}</span> : null}<StatusBadge status={status} small /></span>
+                <>
+                  {ask && <RowIcon data-action="agent-ask" label="Ask the orchestrator" title={askOff ? 'Ask the orchestrator: answer its question first' : undefined}
+                    disabled={askOff} onClick={own(() => ask(card))}>{icon(BUBBLE, 14)}</RowIcon>}
+                  {wide && <RowIcon data-action="agent-herdr" label="Open in herdr" onClick={own(() => focusInHerdr(paneId))}>{icon(OUT, 14)}</RowIcon>}
+                  {/* the row's own click: its menu */}
+                  <RowIcon data-action="agent-more" label="More: open, stop…" title="Open, stop…">{icon(DOTS, 14)}</RowIcon>
+                </>
+              </RowActions>
+            </span>}
+            // spans (a row holds no <p>), each a line of its own; the purpose wraps, under the row's noWrap
+            description={<>{purpose ? <Text span className="card-purpose my-0.5 whitespace-normal text-(--color-text)" fz={13} lh={1.3} lineClamp={2} title={purpose}>{purpose}</Text> : null}
+              {asks ? (
+                // what it waits on, in place of where it runs: its question and the answers a tap gives (a press each, not the row's click)
+                <PromptBox paneId={paneId} asks={asks} className="mt-1" hook={{ 'data-row-prompt': paneId }}
+                  // the row's own menu (its click): the other answers, Type an answer…
+                  more={<Button size="compact-sm" variant="default" className="touch:h-9" data-action="answer-more" aria-label="More answers">&#8943;</Button>}>
+                  {review && <ReviewMark />}
+                </PromptBox>
+              ) : (
+                <span className="flex min-w-0 items-center gap-2"><CardWhere card={card} />
+                  <Tag title={card.model ?? undefined}>{card.model ? modelLabel(card.model) : agentKind(card)}</Tag>{review && <ReviewMark />}</span>
+              )}</>} />
+        </Menu.Target>
+      </div>
       <Menu.Dropdown data-agent-more={paneId}><RowMenuItems groups={groups} leave={leave} /></Menu.Dropdown>
     </Menu>
     {sheet.open && <RowSheet title={`${cardTitle(card)} · ${status}`} label={`Agent: ${cardTitle(card)}`} hook={{ 'data-agent-sheet': paneId }} groups={groups} close={sheet.close} />}
   </>);
 }
+
+/** A row's first line's end (an agent row's): `children`' first, what it says at rest (the time and the status), and in
+ *  the same place, with a mouse, its second, its actions, while the row is hovered, focused from the keyboard or its menu
+ *  open; that place as wide as the wider of the two, so the name never moves for them nor runs under them. The actions'
+ *  right end is a to-do item's (Todos.tsx: 4px into the row's padding), and they are as tall as the line. */
+function RowActions({ children: [rest, actions] }: { children: [ReactNode, ReactNode] }) {
+  return (
+    <span className="grid shrink-0 items-center justify-items-end">
+      <span className="col-start-1 row-start-1 mouse:group-hover:invisible mouse:group-focus-visible:invisible mouse:group-has-focus-visible:invisible mouse:group-data-expanded:invisible">{rest}</span>
+      <span className="col-start-1 row-start-1 -mr-1 hidden h-[1lh] items-center gap-1 mouse:flex mouse:invisible
+        mouse:group-hover:visible mouse:group-focus-visible:visible mouse:group-has-focus-visible:visible mouse:group-data-expanded:visible">{actions}</span>
+    </span>
+  );
+}
+
+/** One of a row's actions on its first line (RowActions): an icon as tall as the line. A mouse's only, so no touch area. */
+function RowIcon({ label, title = label, children, ...rest }: { label: string; title?: string; children: ReactNode; disabled?: boolean; onClick?: (e: MouseEvent) => void; 'data-action': string }) {
+  return <ActionIcon variant="default" className="aspect-square h-full min-h-0 w-auto min-w-0" aria-label={label} title={title} {...rest}>{children}</ActionIcon>;
+}
+
+/** What stopping an agent of status `status` cuts off (its row's confirm). */
+const STOP_SAYS: Record<string, string> = {
+  done: 'Its turn has ended: its pane closes.',
+  idle: 'Its turn has ended: its pane closes.',
+  working: 'It is working: its turn is cut off and its pane closes.',
+  blocked: 'It is waiting on you: its turn is cut off and its pane closes.',
+};
+
+/** An agent's row, once Stop agent… was picked in its menu or sheet: "Stop <name>?", what that cuts off (a working one's
+ *  turn, said so), Stop, which sends `DELETE /api/panes/:id` (herdr's pane.close; its line then stays, a spinner in place of
+ *  the buttons, until the State push drops the pane; a failure puts the row back and says so), and Keep (Escape too), which
+ *  puts the row back, nothing sent. The two are as tall as a line; on a touch screen each takes taps on 44px, past what is
+ *  drawn (its ::after, out of the box Mantine clips), as a to-do item's Undo. */
+function StopConfirm({ name, paneId, status, sent, keepRef, back, send }:
+  { name: string; paneId: string; status: string; sent: boolean; keepRef: Ref<HTMLButtonElement>; back: () => void; send: () => void }) {
+  const stop = async (): Promise<void> => {
+    send();
+    try {
+      await apiDelete(`/api/panes/${encodeURIComponent(paneId)}`);
+    } catch (err) {
+      back();
+      showToast('Stop failed', (err as Error).message);
+    }
+  };
+  const touch = 'touch:overflow-visible touch:after:absolute touch:after:-inset-x-1 touch:after:-inset-y-[9px]';
+  return (
+    <div data-agent-stop={paneId} role="group" aria-label={`Stop ${name}?`} className="rounded-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-3 py-2"
+      onKeyDown={(e) => { if (e.key === 'Escape' && !sent) { e.stopPropagation(); back(); } }}>
+      <Text fz={14}>Stop <b>{name}</b>?</Text>
+      <Text fz={13} lh={1.35} c="dimmed">{STOP_SAYS[status] ?? 'Its pane closes, and the agent in it with it.'}</Text>
+      <span className="mt-2 flex min-h-[26px] items-center gap-2">
+        {sent ? <Loader size={14} /> : <>
+          <Button size="compact-sm" color="blocked" className={touch} data-action="stop-confirm" onClick={() => { void stop(); }}>Stop</Button>
+          <Button ref={keepRef} size="compact-sm" variant="default" className={touch} data-action="stop-keep" onClick={back}>Keep</Button>
+        </>}
+      </span>
+    </div>
+  );
+}
+
+/** A small line icon (24 by 24, drawn as `size` px): a row's actions, a menu's items. */
+export const icon = (paths: ReactNode, size = 16): ReactNode => (
+  <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths}</svg>
+);
+/** Ask the orchestrator: a speech bubble, as ChatLog.tsx's REPLY_ICON. */
+export const BUBBLE = <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />;
+// Open in herdr: out, up and to the right
+const OUT = <path d="M7 17 17 7M8 7h9v9" />;
+// More: three dots
+const DOTS = <g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></g>;
 
 /** A row's menu items (`groups`, a divider between each part: RowTouch.tsx's RowAction, as its sheet has them), 44px tall
  *  (ROW_ITEM); `leave` first for one that takes the focus away (useRowMenu's). One with a panel opens it right under itself,

@@ -194,7 +194,7 @@ describe("A blocked agent's row", () => {
     await flush();
     await fire(() => row(c).querySelector<HTMLElement>('[data-action="answer-more"]')!.click());
     const menu = (): HTMLElement => c.querySelector<HTMLElement>('[data-agent-more="p6"]')!;
-    assert.deepEqual([...menu().querySelectorAll('[role="menuitem"]')].map((e) => e.textContent), ['3. cherry', 'Type an answer…', 'Open', 'Stop agent…']);
+    assert.deepEqual([...menu().querySelectorAll('[role="menuitem"]')].map((e) => e.textContent), ['3. cherry', 'Type an answer…', 'Open', 'Stop agent…Interrupts its turn'], 'a waiting one\'s Stop says it cuts its turn off');
     await fire(() => menu().querySelector<HTMLElement>('[data-action="type"]')!.click());
     assert.equal(location.hash, '#/pane/p6');
     await fire(() => row(c).querySelector<HTMLElement>('[data-action="answer-more"]')!.click());

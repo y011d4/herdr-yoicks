@@ -373,12 +373,23 @@ const shots: Shot[] = [
   // an agent row's menu: on a phone Open, Ask, Stop; on a PC Open in herdr and Show here first
   { name: 'agent-menu', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
-  // on a PC (a mouse) a row hovered shows ⋯ on its first line before its time and status (here focused from the keyboard,
-  // which shows it too: a shot has no pointer); on a touch screen a long press opens its menu's actions in a sheet
+  // on a PC (a mouse) a row hovered shows its actions in its time's and status's place, at its right end: Ask (a running
+  // Desk's), Open in herdr, ⋯ (here focused from the keyboard, which shows them too: a shot has no pointer); a waiting
+  // agent's, its question and answers as they were; one under Other, no Ask. On a touch screen a long press opens its
+  // menu's actions in a sheet, and a swipe left uncovers Ask and More
   { name: 'agent-hover', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: async () => { (await shown('[data-agent-menu="p2"]')).focus(); } },
+  { name: 'agent-hover-blocked', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />,
+    act: async () => { await shown(ASKED); (await shown('[data-agent-menu="p1"]')).focus(); } },
+  { name: 'agent-hover-other', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p6')} />,
+    act: async () => { (await shown('[data-agent-menu="p6"]')).focus(); } },
   { name: 'agent-longpress', pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: async () => { await press('[data-agent-menu="p2"]'); await shown('[data-agent-sheet] [data-action=show]'); }, clip: () => $('.row-sheet-content') },
+  { name: 'agent-swipe-more', pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
+    act: async () => { await swipe('[data-agent-menu="p2"]', -0.9, true); await shown('[data-swipe=left] [data-agent-acts]'); } },
+  // Stop agent…, from its menu: the row asks first, saying a working agent's turn is cut off
+  { name: 'agent-stop-confirm', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
+    act: async () => { await tap('[data-agent-menu="p2"]', '[data-agent-more="p2"] [data-action=stop]'); await tap('[data-agent-more="p2"] [data-action=stop]', '[data-agent-stop="p2"]'); blur(); } },
   // a blocked agent's row (the fixture's p1, its screen a question): what it waits on and the answers a tap gives, always
   // shown; its ⋯, its menu with the answers not on the row and Type an answer… first; and once one is tapped, what was
   { name: 'agent-ask', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />, act: () => shown(ASKED) },

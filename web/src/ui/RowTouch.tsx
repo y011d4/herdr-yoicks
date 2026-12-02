@@ -1,8 +1,8 @@
 /**
- * ui/RowTouch.tsx — a row of a Desk's column under a finger (a touch screen's): its long press, and a to-do item's swipes
- * (useRowTouch, over swipe.ts's pure reading of the finger), and the sheet a long press opens (RowSheet): the row's menu's
- * actions (RowAction), from the screen's bottom. A to-do item (ui/Todos.tsx) and an agent's row (ui/Dashboard.tsx's AgentRow)
- * have them; a tap on either still opens its menu.
+ * ui/RowTouch.tsx — a row of a Desk's column under a finger (a touch screen's): its long press and its swipes
+ * (useRowTouch, over swipe.ts's pure reading of the finger), and the sheet a long press opens (RowSheet): the row's
+ * menu's actions (RowAction), from the screen's bottom. A to-do item (ui/Todos.tsx) and an agent's row (ui/Dashboard.tsx's
+ * AgentRow) have them; a tap on either still opens its menu.
  */
 import { Drawer, Text, UnstyledButton } from '@mantine/core';
 import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode, type RefObject, type SyntheticEvent, type TouchEvent as ReactTouchEvent } from 'react';
@@ -26,15 +26,15 @@ export const panelMark = (out: boolean): ReactNode => <span className="text-(--c
 
 const at = (t: { clientX: number; clientY: number }, ms: number): Point => ({ x: t.clientX, y: t.clientY, t: ms });
 
-// A finger on a row: a long press calls `press` (its sheet); with `swipe` (a to-do item), a swipe right past swipe.ts's
-// DONE_AT of its width calls `swipe.done`, a swipe left uncovers the actions under it (`acts`: they stay out until a tap
-// anywhere puts them away); without, a move across is the list's, as a vertical one always is, and a still tap is its click
-// (its menu). The face (`swipe.face`: the row itself) follows the finger by its style alone, never drawn anew while the
+// A finger on a row: a long press calls `press` (its sheet); with `swipe`, a swipe right past swipe.ts's DONE_AT of its
+// width calls `swipe.done` (a to-do item's; an agent's row has none: it doesn't go right), a swipe left uncovers the
+// actions under it (`acts`: they stay out until a tap anywhere puts them away); without, a move across is the list's, as
+// a vertical one always is, and a still tap is its click (its menu). The face (`swipe.face`: the row itself) follows the finger by its style alone, never drawn anew while the
 // finger is down: a row replaced under it would lose the touch's end, and the tap after it with it. That end is cancelled
 // after a press or a swipe (no click follows it: the sheet now under the finger would take it). Nothing waits for a click
-// that may never come. `ref` is the element the handlers go on (a to-do item's wrap, holding what a swipe uncovers: its
-// data-swipe, right or left, and data-armed, past DONE_AT; an agent's row itself).
-export function useRowTouch({ press, swipe }: { press: () => void; swipe?: { face: RefObject<HTMLElement | null>; done: () => void } }) {
+// that may never come. `ref` is the element the handlers go on (the row's wrap, holding what a swipe uncovers: its
+// data-swipe, right or left, and data-armed, past DONE_AT).
+export function useRowTouch({ press, swipe }: { press: () => void; swipe?: { face: RefObject<HTMLElement | null>; done?: () => void } }) {
   const wrap = useRef<HTMLElement | null>(null);
   const acts = useRef<HTMLDivElement>(null);
   const [open, setOpen] = useState(false); // its actions out
@@ -59,7 +59,7 @@ export function useRowTouch({ press, swipe }: { press: () => void; swipe?: { fac
   const move = (dx: number): void => {
     const to = touch.current!.base + dx;
     if (to < 0 && wrap.current) wrap.current.dataset.swipe = 'left'; // shown, to be measured
-    place(to < 0 ? Math.max(to, -actsWidth()) : Math.min(to, width()), false);
+    place(to < 0 ? Math.max(to, -actsWidth()) : Math.min(to, swipe!.done ? width() : 0), false);
   };
   const step = (p: Point): void => {
     const s = touch.current;
@@ -126,7 +126,7 @@ export function useRowTouch({ press, swipe }: { press: () => void; swipe?: { fac
       else if (s.g === 'swipe') {
         e.preventDefault();
         const end = swipeEnd(off.current, width());
-        if (end === 'done') { off.current = 0; setOpen(false); swipe!.done(); } // its row is its line with Undo now
+        if (end === 'done') { off.current = 0; setOpen(false); swipe!.done!(); } // its row is its line with Undo now
         else if (end === 'open') { place(-actsWidth(), true); setOpen(true); }
         else shut();
       } else if (s.g === 'still' && s.base) { e.preventDefault(); shut(); } // a tap on it, its actions out: they go, no menu
