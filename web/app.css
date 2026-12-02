@@ -27,6 +27,8 @@
 /* a mouse (composer-keys.ts's DESKTOP_QUERY, whatever the width): a to-do item's ○ is a touch screen's alone, its
    ✓ Done and ⋯ a mouse's, on hover (ui/Todos.tsx) */
 @custom-variant mouse (@media (hover: hover) and (pointer: fine));
+/* anything else (a touch screen, a phone): what `mouse` leaves out, never the width (a to-do item swiped or pressed long) */
+@custom-variant touch (@media not all and (hover: hover) and (pointer: fine));
 
 /* a Desk's typing dots (ui/ChatLog.tsx's Typing: motion-safe:animate-typing) */
 @theme {

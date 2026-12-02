@@ -5,9 +5,11 @@
  * drawer. The Desk's column (ui/DeskPanel.tsx, beside the rail) lists it (NeedsList): its account's blocked agents, its
  * orchestrator's own question (answered below the chat) and the to-do list, what its orchestrator wrote down (todos.ts);
  * under Other the blocked agents outside any Desk. An item due later waits
- * under Later until its time. With a mouse (app.css's `mouse`: a pointer that hovers, whatever the width) an item hovered
- * or focused shows ✓ Done and ⋯ (its menu) over its right end; on a touch screen ○ at its left, Mark done at a tap, does
- * instead (a swipe comes later). A tap on an item opens its menu, in three parts: closing it, Mark done ticks it off (DELETE
+ * under Later until its time. At rest an item has no button but its ○ (a touch screen's). With a mouse (app.css's `mouse`:
+ * a pointer that hovers, whatever the width) an item hovered or focused shows ✓ Done and ⋯ (its menu) on its first line's
+ * right end; on a touch screen ○ at its left, Mark done at a tap, does instead, and a swipe right ticks it off, a swipe left
+ * uncovers Snooze, Dismiss and More, a long press opens its sheet of actions (swipe.ts reads the finger). A tap on an item
+ * opens its menu, in three parts: closing it, Mark done ticks it off (DELETE
  * …/todos/:id, the State push then drops it; a running headless Desk takes up what follows) and Dismiss drops it undone
  * (…?dismiss=1: its orchestrator is told it isn't needed, so no next step follows, and a PR's item isn't taken for a
  * merge); putting it off, Snooze… opens its panel under it (a preset or a day and time: PATCH …/todos/:id {due}; it waits
@@ -27,7 +29,8 @@ import { findPane, store } from '../store.ts';
 import { actionLabel, hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from '../todos.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
-import { AgentRow, agentCards, orchestratorLabel, MoreMark, ROW_CLASS, ROW_ITEM, ROW_TARGET, useRowMenu } from './Dashboard.tsx';
+import { AgentRow, agentCards, orchestratorLabel, ROW_CLASS, ROW_TARGET, RowMenuItems, useRowMenu } from './Dashboard.tsx';
+import { focusLost, RowSheet, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
 
 /** The time, again at each minute's start: an item due later comes up when its time comes and a usage limit's
  *  countdown ticks (both whole minutes), with no State push. Each wait is measured again, so a phone asleep
@@ -146,8 +149,6 @@ function act(desk: string, id: string, action: TodoAction): void {
   }
 }
 
-/** The focus went with what it was on (○, a menu's item, a preset, Undo: each gone as its row changed). */
-const focusLost = (): boolean => !document.activeElement || document.activeElement === document.body || !document.activeElement.isConnected;
 
 // the menu's Ask: a speech bubble, drawn as ChatLog.tsx's REPLY_ICON
 const ASK_ICON = (
@@ -165,20 +166,20 @@ const SNOOZE_ICON = (
 
 const REVIEW_ICON = <span className="w-4 text-center" aria-hidden="true">±</span>;
 
-// An item is one target, as an agent row is (Dashboard.tsx's useRowMenu, ROW_TARGET, ROW_CLASS, MoreMark): a tap or a click on
-// it (not on ○, its worker, its link or its buttons, which are theirs), or Enter/Space on it, opens its menu under it: Mark
-// done and Dismiss, then Snooze…, then for a GitHub PR where the PC has crit Review diff (ui/Review.tsx; while its review
-// runs, ReviewMark on the item and Open review and Stop review), then on a running Desk Ask the orchestrator (off while its
+// An item is one target, as an agent row is (Dashboard.tsx's useRowMenu, ROW_TARGET, ROW_CLASS): a tap or a click on it (not
+// on ○, its worker, its link or its buttons, which are theirs), or Enter/Space on it, opens its menu under it: Mark done and
+// Dismiss, then Snooze…, then for a GitHub PR where the PC has crit Review diff (ui/Review.tsx; while its review runs,
+// ReviewMark on the item and Open review and Stop review), then on a running Desk Ask the orchestrator (off while its
 // question is open), a divider between each; the arrow keys move in it, Escape closes it (just it: a drawer the item is in,
 // ui/DeskDrawer.tsx, leaves an Escape from inside a menu to the menu). The menu stays in the item's DOM, so the drawer of
-// Desks stays open over a Mark done. ⋮ at its right says it has one. Ask's quote focuses the composer: the menu then doesn't
-// put the focus back on the item (`leave`). Snooze…'s panel comes right after the item, so Tab goes on into it; it is in
-// the list, not a modal, which would fight the drawer's focus trap.
+// Desks stays open over a Mark done. At rest an item shows what it is and no button (no ⋮). Ask's quote focuses the
+// composer: the menu then doesn't put the focus back on the item (`leave`). Snooze…'s panel comes right after the item, so
+// Tab goes on into it; it is in the list, not a modal.
 // With a mouse (app.css's `mouse`: a pointer that hovers, whatever the width), the item hovered, focused from the keyboard
-// (then Tab goes on to them) or with its menu open shows ✓ Done and ⋯ (its menu) over its right end; on a touch screen,
-// which has no hover, ○ at its left ticks it off instead. Done, Dismiss and Snooze turn it
-// into a line that says so with Undo (`act`): the focus, gone with what was pressed, goes onto Undo, and from there back
-// onto the item.
+// (then Tab goes on to them) or with its menu open shows ✓ Done and ⋯ (its menu) over its right end, on its first line, the
+// row's height as it was; on a touch screen, which has no hover, ○ at its left ticks it off instead, and a finger swipes it
+// or presses it long (RowTouch.tsx's useRowTouch): its sheet (RowSheet) has its menu's actions. Done, Dismiss and Snooze turn it into a line
+// that says so with Undo (`act`): the focus, gone with what was pressed, goes onto Undo, and from there back onto the item.
 function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now: number; ask?: () => void; off: boolean }) {
   const key = `${desk}/${item.id}`;
   const p = usePending(key);
@@ -197,6 +198,8 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
   const review = item.url ? runningReview(store.appState, { desk, url: item.url }) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;
   const take = (a: TodoAction): void => { setSnoozing(false); act(desk, item.id, a); };
+  const sheet = useRowSheet(row);
+  const sw = useRowTouch({ press: sheet.show, swipe: { face: row, done: () => take({ kind: 'done' }) } });
   const own = (e: SyntheticEvent): void => e.stopPropagation(); // a link's tap is the link's, not the menu's
   if (p) {
     return (
@@ -211,76 +214,67 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
       </div>
     );
   }
+  // its menu's actions, which its sheet has too, in their parts
+  const groups: RowAction[][] = [
+    [{ action: 'todo-done', icon: <span className="w-4 text-center" aria-hidden="true">&#10003;</span>, label: 'Mark done', run: () => take({ kind: 'done' }) },
+      { action: 'todo-dismiss', icon: <span className="w-4 text-center" aria-hidden="true">&#10005;</span>, label: 'Dismiss', sub: 'Not needed: no follow-up',
+        run: () => take({ kind: 'dismiss' }) }],
+    [{ action: 'todo-snooze', icon: SNOOZE_ICON, label: 'Snooze…', sub: 'Remind me later', run: () => setSnoozing(true) }],
+    review ? [
+      { action: 'todo-review-open', icon: REVIEW_ICON, label: 'Open review', sub: 'The PR in crit, in a tab', run: () => { void openReview({ desk, url: item.url! }); } },
+      { action: 'todo-review-stop', icon: <span className="w-4" />, label: 'Stop review', sub: 'Ends it; nothing is sent', run: () => { void stopReview(review.id); } },
+    ] : canReviewPR(store.appState, item.url)
+      ? [{ action: 'todo-review', icon: REVIEW_ICON, label: 'Review diff', sub: 'The PR in crit, in a tab', run: () => { void openReview({ desk, url: item.url! }); } }] : [],
+    ask ? [{ action: 'todo-ask', icon: ASK_ICON, label: 'Ask the orchestrator', sub: off ? 'Answer its question first' : undefined, disabled: off, away: true, run: ask }] : [],
+  ].filter((g) => g.length);
+  // what a swipe left uncovers: its own colors, white on each (Snooze's blue darkened, for its words)
+  const uncovered = 'flex-1 px-1 text-center text-[13px] font-semibold text-white';
   return (<>
     <Menu {...menu}>
-      <Menu.Target>
-        {/* a line under each but the list's last, so items of two or three lines don't run together */}
-        <div {...ROW_TARGET} ref={row} data-todo={item.id}
-          className={`desk-todo relative -mx-2 flex items-center gap-2 border-b border-(--color-border) px-2 last:border-b-0 min-h-11 py-1.5 ${ROW_CLASS}`}>
-          <UnstyledButton data-action="todo-check" aria-label="Mark done" title="Mark done" onClick={(e) => { own(e); take({ kind: 'done' }); }}
-            className="group/ck -my-1.5 -ml-1.5 -mr-1 grid h-11 w-8 shrink-0 place-items-center self-start mouse:hidden">
-            <span className="grid size-[18px] place-items-center rounded-full border-[1.5px] border-(--color-text-dim) text-[11px] leading-none text-transparent group-hover/ck:border-(--color-done) group-hover/ck:text-(--color-done)" aria-hidden="true">&#10003;</span>
-          </UnstyledButton>
-          <div className="min-w-0 flex-1">
-            <Text fz={14} className="break-words">{item.text}</Text>
-            {(item.agent || link || due) && (
-              <Group gap={10} className="text-[12px]">
-                {item.agent && <Anchor component="button" fz={12} data-agent={item.agent} onClick={(e) => { own(e); openAgentNamed(item.agent!); }}>{item.agent}</Anchor>}
-                {link && <Anchor href={item.url!} target="_blank" rel="noopener noreferrer" fz={12} className="wrap-anywhere" data-link={link} onClick={own}>{`${link} ↗`}</Anchor>}
-                {due && <Text span fz={12} fw={due.past ? 600 : undefined} c={due.past ? 'blocked' : 'dimmed'} data-due={due.past ? 'past' : 'later'}>{due.past ? `due ${due.text}` : due.text}</Text>}
-                {review && <ReviewMark />}
-              </Group>
-            )}
-          </div>
-          <MoreMark />
-          {/* over the row's right end, on what it hovers (its ⋮ too), from the row's color: ⋯ is the row's own tap */}
-          <span className="absolute top-1/2 right-1 hidden -translate-y-1/2 items-center gap-1 bg-[linear-gradient(to_right,transparent,var(--color-border)_12px)] pl-4
-            mouse:group-hover:flex mouse:group-focus-visible:flex mouse:group-has-focus-visible:flex mouse:group-data-expanded:flex">
-            <Button size="compact-sm" color="done" data-action="todo-row-done" onClick={(e) => { own(e); take({ kind: 'done' }); }}>&#10003; Done</Button>
-            <Button size="compact-sm" variant="default" data-action="todo-more" aria-label="More: snooze, dismiss…" title="Snooze, dismiss…">&#8943;</Button>
-          </span>
+      {/* a line under each but the list's last, so items of two or three lines don't run together; the vertical is the
+          list's scroll, the horizontal the swipe's (touch-action) */}
+      <div ref={sw.ref} {...sw.handlers} className="group/sw relative -mx-2 touch-pan-y touch-pinch-zoom overflow-hidden border-b border-(--color-border) last:border-b-0
+        touch:select-none touch:[-webkit-touch-callout:none]">
+        <div className="absolute inset-0 hidden items-center gap-2 bg-[color-mix(in_srgb,var(--color-done)_25%,var(--color-surface))] px-4 text-[14px] font-semibold
+          text-(--color-done) group-data-armed/sw:bg-(--color-done) group-data-armed/sw:text-white group-data-[swipe=right]/sw:flex" aria-hidden="true">&#10003; Done</div>
+        <div ref={sw.acts} data-todo-acts={item.id} className="absolute inset-y-0 right-0 hidden w-[min(13.5rem,calc(100%-1.5rem))] group-data-[swipe=left]/sw:flex">
+          <UnstyledButton data-action="swipe-snooze" className={`${uncovered} bg-[color-mix(in_srgb,var(--color-accent)_50%,var(--color-bg))]`}
+            onClick={() => { sw.shut(); setSnoozing(true); }}>Snooze</UnstyledButton>
+          <UnstyledButton data-action="swipe-dismiss" className={`${uncovered} bg-(--color-idle)`} onClick={() => take({ kind: 'dismiss' })}>Dismiss</UnstyledButton>
+          <UnstyledButton data-action="swipe-more" className={`${uncovered} bg-(--color-surface-2)`} onClick={() => { sw.shut(); sheet.show(); }}>More</UnstyledButton>
         </div>
-      </Menu.Target>
-      <Menu.Dropdown data-todo-menu={item.id}>
-        <Menu.Item {...ROW_ITEM} leftSection={<span className="w-4 text-center" aria-hidden="true">&#10003;</span>} data-action="todo-done"
-          onClick={() => take({ kind: 'done' })}>Mark done</Menu.Item>
-        <Menu.Item {...ROW_ITEM} leftSection={<span className="w-4 text-center" aria-hidden="true">&#10005;</span>} data-action="todo-dismiss"
-          onClick={() => take({ kind: 'dismiss' })}>
-          Dismiss
-          <Text fz={12} c="dimmed">Not needed: no follow-up</Text>
-        </Menu.Item>
-        <Menu.Divider />
-        <Menu.Item {...ROW_ITEM} leftSection={SNOOZE_ICON} data-action="todo-snooze" onClick={() => setSnoozing(true)}>
-          Snooze…
-          <Text fz={12} c="dimmed">Remind me later</Text>
-        </Menu.Item>
-        {review ? (<>
-          <Menu.Divider />
-          <Menu.Item {...ROW_ITEM} leftSection={REVIEW_ICON} data-action="todo-review-open" onClick={() => { void openReview({ desk, url: item.url! }); }}>
-            Open review
-            <Text fz={12} c="dimmed">The PR in crit, in a tab</Text>
-          </Menu.Item>
-          <Menu.Item {...ROW_ITEM} leftSection={<span className="w-4" />} data-action="todo-review-stop" onClick={() => { void stopReview(review.id); }}>
-            Stop review
-            <Text fz={12} c="dimmed">Ends it; nothing is sent</Text>
-          </Menu.Item>
-        </>) : canReviewPR(store.appState, item.url) && (<>
-          <Menu.Divider />
-          <Menu.Item {...ROW_ITEM} leftSection={REVIEW_ICON} data-action="todo-review" onClick={() => { void openReview({ desk, url: item.url! }); }}>
-            Review diff
-            <Text fz={12} c="dimmed">The PR in crit, in a tab</Text>
-          </Menu.Item>
-        </>)}
-        {ask && (<>
-          <Menu.Divider />
-          <Menu.Item {...ROW_ITEM} leftSection={ASK_ICON} data-action="todo-ask" disabled={off} onClick={() => { leave(); ask(); }}>
-            Ask the orchestrator
-            {off && <Text fz={12} c="dimmed">Answer its question first</Text>}
-          </Menu.Item>
-        </>)}
-      </Menu.Dropdown>
+        <Menu.Target>
+          <div {...ROW_TARGET} ref={row} data-todo={item.id}
+            className={`desk-todo relative flex min-h-11 items-center gap-2 px-2 py-1.5 group-data-[swipe]/sw:bg-(--color-surface) ${ROW_CLASS}`}>
+            <UnstyledButton data-action="todo-check" aria-label="Mark done" title="Mark done" onClick={(e) => { own(e); take({ kind: 'done' }); }}
+              className="group/ck -my-1.5 -ml-1.5 -mr-1 grid h-11 w-8 shrink-0 place-items-center self-start mouse:hidden">
+              <span className="grid size-[18px] place-items-center rounded-full border-[1.5px] border-(--color-text-dim) text-[11px] leading-none text-transparent group-hover/ck:border-(--color-done) group-hover/ck:text-(--color-done)" aria-hidden="true">&#10003;</span>
+            </UnstyledButton>
+            <div className="relative min-w-0 flex-1">
+              <Text fz={14} className="break-words">{item.text}</Text>
+              {(item.agent || link || due) && (
+                <Group gap={10} className="text-[12px]">
+                  {item.agent && <Anchor component="button" fz={12} data-agent={item.agent} onClick={(e) => { own(e); openAgentNamed(item.agent!); }}>{item.agent}</Anchor>}
+                  {link && <Anchor href={item.url!} target="_blank" rel="noopener noreferrer" fz={12} className="wrap-anywhere" data-link={link} onClick={own}>{`${link} ↗`}</Anchor>}
+                  {due && <Text span fz={12} fw={due.past ? 600 : undefined} c={due.past ? 'blocked' : 'dimmed'} data-due={due.past ? 'past' : 'later'}>{due.past ? `due ${due.text}` : due.text}</Text>}
+                  {review && <ReviewMark />}
+                </Group>
+              )}
+              {/* over the row's right end, centred on its first line (its line's height, 14px text's: a button taller than it
+                  overflows it evenly), on what it hovers, from the row's color: ⋯ is the row's own tap */}
+              <span className="absolute top-0 -right-1 hidden h-[1lh] items-center gap-1 bg-[linear-gradient(to_right,transparent,var(--color-border)_12px)] pl-4 text-[14px]
+                mouse:group-hover:flex mouse:group-focus-visible:flex mouse:group-has-focus-visible:flex mouse:group-data-expanded:flex">
+                <Button size="compact-sm" color="done" data-action="todo-row-done" onClick={(e) => { own(e); take({ kind: 'done' }); }}>&#10003; Done</Button>
+                <Button size="compact-sm" variant="default" data-action="todo-more" aria-label="More: snooze, dismiss…" title="Snooze, dismiss…">&#8943;</Button>
+              </span>
+            </div>
+          </div>
+        </Menu.Target>
+      </div>
+      <Menu.Dropdown data-todo-menu={item.id}><RowMenuItems groups={groups} leave={leave} /></Menu.Dropdown>
     </Menu>
     {snoozing && <Snooze item={item} now={now} close={() => setSnoozing(false)} snooze={(due) => take({ kind: 'snooze', due })} />}
+    {sheet.open && <RowSheet title={item.text} label={`To-do: ${item.text}`} hook={{ 'data-todo-sheet': item.id }} groups={groups} close={sheet.close} />}
   </>);
 }
 

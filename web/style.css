@@ -392,6 +392,13 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
    indicator. */
 .desk-drawer { --drawer-size: min(88vw, 368px); }
 .desk-drawer-content { padding: var(--safe-top) 0 var(--safe-bottom); background: var(--color-surface); }
+/* A row's sheet (ui/RowTouch.tsx's RowSheet: a long press on a to-do item or an agent's row): from the bottom, as tall
+   as its actions, clear of the home indicator; 30rem wide at most, in the middle, where there is more room. */
+.row-sheet { --drawer-size: auto; }
+.row-sheet-content {
+  max-width: 30rem; margin-inline: auto; padding-bottom: calc(var(--safe-bottom) + 8px);
+  border-radius: 16px 16px 0 0; background: var(--color-surface);
+}
 /* ── Settings sheet (ui/SettingsSheet.tsx: Mantine's Modal) ──
    A phone's: the whole screen, its header below the notch; Settings' own column scrolls in it. */
 .settings-sheet { background: var(--color-bg); }

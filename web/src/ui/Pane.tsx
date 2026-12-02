@@ -462,7 +462,7 @@ function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
     <Indicator color="blocked" size={7} offset={3} disabled={!hint} data-hint={hint ? '' : undefined}>
       <Menu id="btn-desk-menu" position="bottom-end" width={240} radius="md">
         <Menu.Target>
-          {/* ⋮ as an agent row's (Dashboard.tsx's MoreMark), but a button of its own (a Desk's bar has no row), in the bar's
+          {/* ⋮, a button of its own (a Desk's bar has no row), in the bar's
               34×22, on the line as a Button sits */}
           <ActionIcon variant="subtle" color="gray" size={22} w={34} className="align-middle text-(--color-text-dim) hover:text-(--color-text)"
             aria-label={hint ? `Orchestrator actions (ctx ${pct(ctx)}: Compact suggested)` : 'Orchestrator actions'}>&#8942;</ActionIcon>

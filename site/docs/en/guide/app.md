@@ -14,6 +14,10 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   (the browser instead), and **Stop agent…**; on a running Desk's rows, **Ask the orchestrator** quotes the agent (its
   name, purpose, pane and status) in the Desk's composer, to ask about it, "is it still needed?" say. Stopping an agent
   closes its pane, which ends what runs in it.
+- **At rest a row has no button**, in every part of a Desk's column (Waiting on you, its agents, Other); its status
+  always shows. With a mouse, a row under the pointer (or focused from the keyboard) shows **⋯** (its menu) on its first
+  line, just before its time and status, over the end of its name, so nothing moves. On a touch screen, **press and hold**
+  a row (half a second, without moving) for the same actions in a sheet from the bottom, as on a to-do item.
 - **An open pane's ⋮** renames, clears (fresh session) or stops its agent, and on a PC has **Open in herdr** (a running
   orchestrator's Desk has a **⋮** of its own: [The Desk](./desk#menu)).
 - **On a PC** a click on an agent's name elsewhere (a notice, a chip) opens it in herdr.

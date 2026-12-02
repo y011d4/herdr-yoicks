@@ -43,7 +43,8 @@ describe('theme', () => {
     assert.equal(`(min-width: ${parseFloat(theme.breakpoints!.lg!) * 16}px)`, WIDE_QUERY);
   });
 
-  it("has app.css's mouse variant (a to-do item's hover actions, its ○ hidden) as the composer's mouse, by pointer not width", () => {
+  it("has app.css's mouse variant (a to-do item's hover actions, its ○ hidden) as the composer's mouse, by pointer not width, and its touch variant as the rest", () => {
     assert.equal(/@custom-variant mouse \(@media (.+)\);/.exec(css('app.css'))?.[1], DESKTOP_QUERY);
+    assert.equal(/@custom-variant touch \(@media (.+)\);/.exec(css('app.css'))?.[1], `not all and ${DESKTOP_QUERY}`, 'its touch variant: the rest');
   });
 });

@@ -481,14 +481,14 @@ class Page {
   /** `at`: the event's own time (ms since the epoch), its timeStamp in the page; else Chrome's when it dispatches it */
   touch = (type: string, pts: Array<[number, number]>, at?: number) =>
     this.S('Input.dispatchTouchEvent', { type, touchPoints: pts.map(([x, y], id) => ({ x, y, id })), ...(at === undefined ? {} : { timestamp: at / 1000 }) });
-  /** `stamped`: each event carries its planned time (stepMs apart, the lift holdMs after the last move), so what the page
+  /** `dx`: px across too, as `dy` (a swipe). `stamped`: each event carries its planned time (stepMs apart, the lift holdMs after the last move), so what the page
    *  measures from their timeStamps (terminal.ts's fling velocity) doesn't hang on how long Chrome takes to deliver each:
    *  CDP waits for the renderer per non-passive touchmove, 12-50ms on an idle machine, hundreds under a CPU's load. */
-  async drag(x: number, y: number, dy: number, steps: number, stepMs: number, holdMs = 0, stamped = false): Promise<number> {
+  async drag(x: number, y: number, dy: number, steps: number, stepMs: number, holdMs = 0, stamped = false, dx = 0): Promise<number> {
     const t0 = Date.now();
     const at = (ms: number): number | undefined => (stamped ? t0 + ms : undefined);
     await this.touch('touchStart', [[x, y]], at(0));
-    for (let i = 1; i <= steps; i++) { await sleep(stepMs); await this.touch('touchMove', [[x, y + (dy * i) / steps]], at(i * stepMs)); }
+    for (let i = 1; i <= steps; i++) { await sleep(stepMs); await this.touch('touchMove', [[x + (dx * i) / steps, y + (dy * i) / steps]], at(i * stepMs)); }
     if (holdMs) await sleep(holdMs);
     await this.touch('touchEnd', [], at(steps * stepMs + holdMs));
     return Date.now();
@@ -1428,7 +1428,8 @@ async function p15(c: Ctx) {
 /** P18: BASE's drawer of Desks (390x400), its column the phone's list of agents, under state pushes, each a rename of
  *  wc-less's tab (wc- kept), so its row changes: scrolled to 200px the column keeps its node and scrollTop, also when
  *  wc-probe's change reorders the rows; a finger down (moved 50px) holds every row until it lifts; a still tap on
- *  wc-less's row with a push arriving while the finger is down still opens it. */
+ *  wc-less's row with a push arriving while the finger is down still opens it; a long press on it opens its sheet, whose
+ *  first tap is taken (P18.press). */
 async function p18(c: Ctx) {
   const { pg, rec } = c;
   const less = rec.names.less;
@@ -1519,6 +1520,26 @@ async function p18(c: Ctx) {
     const whileDown = p3 && pg.stateMarkT >= tDown && pg.stateMarkT < tUp;
     result(c, whileDown && !menu.timeout, 'P18.tap', `push=${p3},pushAt=${pg.stateMarkT - tDown}ms,liftAt=${tUp - tDown}ms,menu=${ms(menu)}`,
       "a push arriving while a finger is down on wc-less's row: lifting it (a still tap) opens its menu within 1s");
+
+    // a long press (700ms still) on wc-less's row: its menu's actions in a sheet, no menu; the first tap after the lift, on
+    // the sheet's Open, is taken (its drawer)
+    await deskDrawer(c, less);
+    const r = await pg.at(CARD);
+    await pg.uncovered(CARD, r);
+    await pg.touch('touchStart', [[r.x, r.y]]);
+    await sleep(700);
+    await pg.touch('touchEnd', []);
+    const sheet = `document.querySelector('[data-agent-sheet=${js(less)}]')`;
+    const sheetUp = await pg.until(`!!${sheet}?.querySelector('[data-action=show]') && !!${sheet}.querySelector('[data-action=stop]')`, 2000);
+    const noMenu = await pg.ev(`!document.querySelector('[data-agent-more=${js(less)}]')`);
+    let opened = { ms: 0, timeout: true };
+    if (!sheetUp.timeout) {
+      await pg.tapEl(`${sheet}.querySelector('[data-action=show]')`);
+      opened = await pg.until(`location.hash === ${js(`#/pane/${enc(less)}`)} && !${sheet}`, 2000);
+    }
+    result(c, !sheetUp.timeout && noMenu && !opened.timeout, 'P18.press', `sheet=${ms(sheetUp)},noMenu=${noMenu},firstTap=${ms(opened)}(${await pg.hash()})`,
+      "a long press (700ms) on wc-less's row in the drawer opens its sheet (Open, Stop agent…) within 2s and no menu; the first tap " +
+        "after the lift, on the sheet's Open, opens its drawer (#/pane/<it>) within 2s, the sheet gone");
   } finally {
     pg.stateMark = '';
     await pg.ev(`document.getElementById('wc-pad')?.remove(), 1`);
@@ -1873,7 +1894,8 @@ async function w1(c: Ctx) {
   }
 }
 
-/** W2: on a PC (1280px) an agent row's menu (a click on its row in BASE's Desk panel: Dashboard.tsx's AgentRow) stops it: Stop agent…
+/** W2: on a PC (1280px) an agent row shows no ⋯ at rest, and does under the pointer, on its first line; its menu (a click
+ *  on its row in BASE's Desk panel: Dashboard.tsx's AgentRow) stops it: Stop agent…
  *  asks first (Cancel sends nothing), Stop sends one DELETE /api/panes/<it> and the pane goes, the Desk staying (no drawer).
  *  No Ask there: BASE is stopped, no orchestrator to ask. Its agent, wc-rowstop, is its own (cat in a shell report-agent'ed
  *  as claude: a process in its foreground, so its account is known and the Desk lists it), opened here and gone by its
@@ -1900,8 +1922,15 @@ async function w2(c: Ctx) {
     await mobile(pg, false);
     await loadApp(c, BASE); // a new document: a PC's pointer
     const row = await pg.until(`!!${MORE}`, 5000);
-    if (row.timeout) throw new Error(`no ⋮ on wc-rowstop's row in ${BASE}'s panel`);
+    if (row.timeout) throw new Error(`no row of wc-rowstop in ${BASE}'s panel`);
     guard(c.rec, rowStop);
+    // no ⋯ at rest; the pointer over the row shows it (a mouse's), on its first line
+    const DOTS = `${MORE}.querySelector('[data-action=agent-more]')`;
+    const bare = !(await pg.ev(`!!${DOTS}?.checkVisibility()`));
+    const over = await pg.at(MORE);
+    await pg.S('Input.dispatchMouseEvent', { type: 'mouseMoved', x: over.x, y: over.y });
+    const hover = await pg.until(`${DOTS}?.checkVisibility() && (() => { const d = ${DOTS}.getBoundingClientRect(), n = ${MORE}.querySelector('.mantine-NavLink-label > span').getBoundingClientRect();
+      return Math.abs((d.top + d.bottom) / 2 - (n.top + n.bottom) / 2) <= 2; })()`, 2000);
     const t0 = Date.now();
     await click(MORE);
     const menu = await pg.until(`!!${STOP}`, 2000);
@@ -1921,9 +1950,9 @@ async function w2(c: Ctx) {
     const del = await waitFn(async () => dels(t1) === 1, 3000, 100);
     const gone = await waitFn(async () => !(await paneOf(c, rowStop)), 5000, 200);
     const stayed = await pg.ev(`location.hash === ${js(BASE)} && !document.querySelector('.agent-drawer-content')`);
-    result(c, !menu.timeout && !ask && !confirm.timeout && cancelled === 0 && !del.timeout && !gone.timeout && stayed, 'W2',
-      `menu=${ms(menu)},ask=${ask},confirm=${ms(confirm)},cancelDeletes=${cancelled},delete=${ms(del)},paneGone=${ms(gone)},stayed=${stayed}`,
-      `1280px: wc-rowstop's row in ${BASE}'s panel opens its menu, with Stop agent… (no Ask: a stopped Desk); it asks first: Cancel sends no DELETE, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`);
+    result(c, bare && !hover.timeout && !menu.timeout && !ask && !confirm.timeout && cancelled === 0 && !del.timeout && !gone.timeout && stayed, 'W2',
+      `bare=${bare},hover=${ms(hover)},menu=${ms(menu)},ask=${ask},confirm=${ms(confirm)},cancelDeletes=${cancelled},delete=${ms(del)},paneGone=${ms(gone)},stayed=${stayed}`,
+      `1280px: wc-rowstop's row in ${BASE}'s panel shows no ⋯ until the pointer is over it, then within 2s, centred on its first line (±2px); it opens its menu, with Stop agent… (no Ask: a stopped Desk); it asks first: Cancel sends no DELETE, Stop sends one DELETE /api/panes/<it> within 3s, /api/state drops the pane within 5s, ${BASE} stays with no drawer`);
   } finally {
     await mobile(pg, true);
     await loadApp(c, BASE); // a phone's document again
@@ -2322,29 +2351,31 @@ async function h8(c: Ctx) {
 }
 
 /** H9: the to-do list, each action held on its row with Undo for 5 s (todos.ts's UNDO_WINDOW) before its request. On a PC
- *  (a mouse) an item has no ○: hovered, it shows ✓ Done and ⋯; ✓ Done there, then Undo, sends nothing. Then on a phone:
- *  Snooze… on one item and its first preset (in 1 hour): a PATCH with a due an hour ahead, sent once the window is over,
- *  the item out of the Needs you count, and wc-h1 not woken. Dismiss (its menu) and ○ (on the row: a touch screen's) on
- *  the other two each send their own DELETE (?dismiss=1 only for Dismiss), each after the window, the item leaves the list,
- *  and wc-h1 is woken with a line of its own for each: dismissed (no next step) or done. The items are written into its
- *  list while the preview is stopped: its orchestrator has no todo tool here. */
+ *  (a mouse) an item has no ○: hovered, it shows ✓ Done and ⋯; ✓ Done there, then Undo, sends nothing. Then on a phone, in
+ *  its drawer of Desks: Snooze… (its menu) on one item and its first preset (in 1 hour): a PATCH with a due an hour ahead,
+ *  sent once the window is over, the item out of the Needs you count, and wc-h1 not woken. A swipe left on another uncovers
+ *  its actions, whose Dismiss sends DELETE ?dismiss=1; ○ on a third and a swipe right on a fourth each send a plain
+ *  DELETE; each after the window, each item leaves the list, and wc-h1 is woken with a line of its own for each: dismissed
+ *  (no next step) or done (H9.swipe: the swipes). On the fifth, a vertical drag is the list's scroll and does nothing to it,
+ *  and a long press opens its sheet, whose first tap (Snooze…) is taken (H9.press: the mock lost that tap). The items are
+ *  written into its list while the preview is stopped: its orchestrator has no todo tool here. */
 async function h9(c: Ctx) {
   const { pg } = c;
-  if (!c.preview) throw env('no preview record: H9 restarts the preview to give wc-h1 three to-do items');
+  if (!c.preview) throw env('no preview record: H9 restarts the preview to give wc-h1 five to-do items');
   const tag = `wc-h9-${Date.now() % 100000}`;
-  const ids = ['e2e901', 'e2e902', 'e2e903'];
+  const ids = ['e2e901', 'e2e902', 'e2e903', 'e2e904', 'e2e905'];
   const todo = (id: string, text: string) => ({ id, text: `${tag} ${text}`, agent: null, url: null, due: null, createdAt: Date.now() });
   await previewCtl(c.preview, 'stop');
   const file = path.join(deskDir(c.preview.port, 'wc-h1'), 'state', 'todos.json');
   fs.mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-  fs.writeFileSync(file, js([todo(ids[0], 'not needed'), todo(ids[1], 'did it'), todo(ids[2], 'later')]), { mode: 0o600 });
+  fs.writeFileSync(file, js([todo(ids[0], 'not needed'), todo(ids[1], 'did it'), todo(ids[2], 'later'), todo(ids[3], 'swiped'), todo(ids[4], 'pressed')]), { mode: 0o600 });
   await previewCtl(c.preview, 'start');
   try {
     await hlDesk(c, 'wc-h1');
     const mark = await hlMark(c, 'wc-h1');
     const needs = `document.querySelector('#topbar [data-action="needs"]')`; // it opens the drawer of Desks, its column the list
     const count = (n: number) => `${needs}?.textContent.startsWith('Needs you · ${n}')`;
-    const listed = await pg.until(`${count(3)} && document.getElementById('conn-dot').classList.contains('connected')`, 20_000, 300);
+    const listed = await pg.until(`${count(5)} && document.getElementById('conn-dot').classList.contains('connected')`, 20_000, 300);
     // On a PC (a new document: a mouse, app.css's `mouse`) in its column: no ○, and the second item under the pointer shows
     // ✓ Done and ⋯; ✓ Done, then Undo (both clicked), sends nothing. Then back to the phone, the same document.
     const pc = { check: '', bare: false, hover: false, undo: false, back: false };
@@ -2390,6 +2421,13 @@ async function h9(c: Ctx) {
       await tapClear(item(id));
       return tapClear(`document.querySelector('[data-todo-menu="${id}"] [data-action="${action}"]')`);
     };
+    // where a finger goes down on item `id`: its middle, nothing over it
+    const on = async (id: string): Promise<{ x: number; y: number }> => {
+      await drawer();
+      const p = await pg.at(item(id));
+      if ((await pg.uncovered(item(id), p)).timeout) throw env(`covered: ${item(id)}`);
+      return p;
+    };
     const reqs = (method: string, id: string, t: number) => pg.reqs.filter((q) => q.t >= t - 1000 && q.method === method && new URL(q.url).pathname.endsWith(`/todos/${id}`));
     // how long after `t` the first request of these went (none: -1)
     const after = (qs: Req[], t: number): number => (qs.length ? qs[0].t - t : -1);
@@ -2400,37 +2438,87 @@ async function h9(c: Ctx) {
       const due = (await hlView(c, 'wc-h1'))?.todos?.find((t: any) => t.id === ids[2])?.due ?? 0;
       return due > tp + 59 * 60_000 && due <= tp + 61 * 60_000;
     }, 9000, 100);
-    const left = await pg.until(count(2), 3000);
+    const left = await pg.until(count(4), 3000);
     const patches = reqs('PATCH', ids[2], ts);
     const patch = patches.map((q) => typeof q.body?.due);
-    const t0 = await pick(ids[0], 'todo-dismiss');
+    // a swipe left on the first (140px, stamped): its actions out, Snooze, Dismiss and More, and its Dismiss tapped at once
+    // (as soon as it stands still: a tap Chrome took to stop the swipe's fling, one 300ms after the lift, did nothing before the fix)
+    const p0 = await on(ids[0]);
+    await pg.drag(p0.x + 60, p0.y, 0, 8, 16, 0, true, -140);
+    const acts = `document.querySelector('[data-desk-drawer] [data-todo-acts="${ids[0]}"]')`;
+    const out = await pg.until(`${acts}?.checkVisibility() && [...${acts}.querySelectorAll('button')].map((b) => b.textContent).join() === 'Snooze,Dismiss,More'`, 2000);
+    const t0 = await tapClear(`${acts}.querySelector('[data-action="swipe-dismiss"]')`);
     const gone0 = await waitFn(async () => !(await hlView(c, 'wc-h1'))?.todos?.some((t: any) => t.id === ids[0]), 9000, 100);
-    // ○ on a phone: one DELETE, the one undone on the PC none
+    // ○ on a phone: one DELETE, the one undone on the PC none; a swipe right on the fourth (160px, past 35% of its row) another
     await drawer();
     const t1 = await tapClear(item(ids[1], ' [data-action="todo-check"]'));
+    const p3 = await on(ids[3]);
+    const t3 = await pg.drag(p3.x - 60, p3.y, 0, 10, 16, 0, true, 160);
+    const lined3 = await pg.until(`!!document.querySelector('[data-desk-drawer] [data-todo-undo="${ids[3]}"] [data-action="todo-undo"]')`, 2000);
     const gone1 = await waitFn(async () => !(await hlView(c, 'wc-h1'))?.todos?.some((t: any) => t.id === ids[1]), 9000, 100);
+    const gone3 = await waitFn(async () => !(await hlView(c, 'wc-h1'))?.todos?.some((t: any) => t.id === ids[3]), 9000, 100);
     const said = (line: string) => async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.text?.includes(line));
     const dismissed = await waitFn(said(`[yoicks] to-do dismissed by the user: ${tag} not needed`), 10_000, 300);
     const done = await waitFn(said(`[yoicks] to-do done by the user: ${tag} did it`), 10_000, 300);
+    const done3 = await waitFn(said(`[yoicks] to-do done by the user: ${tag} swiped`), 10_000, 300);
     const wrong = await said(`[yoicks] to-do done by the user: ${tag} not needed`)();
     const woken = await said(`${tag} later`)(); // the done and dismissed lines are in: a wake-up for the snooze would be too
-    const d0 = reqs('DELETE', ids[0], t0), d1 = reqs('DELETE', ids[1], tu);
-    const q0 = d0.map((q) => new URL(q.url).search), q1 = d1.map((q) => new URL(q.url).search);
-    const waited = [after(patches, tp), after(d0, t0), after(d1, t1)];
+    const d0 = reqs('DELETE', ids[0], t0), d1 = reqs('DELETE', ids[1], tu), d3 = reqs('DELETE', ids[3], t3 - 2000);
+    const q0 = d0.map((q) => new URL(q.url).search), q1 = d1.map((q) => new URL(q.url).search), q3 = d3.map((q) => new URL(q.url).search);
+    const waited = [after(patches, tp), after(d0, t0), after(d1, t1)]; // the fourth's is H9.swipe's
     const pcOk = pc.check === 'none' && pc.bare && pc.hover && pc.undo && pc.back;
     result(c, !listed.timeout && pcOk && !held.timeout && patch.join() === 'number' && !snoozed.timeout && !left.timeout && !woken && q0.join('|') === '?dismiss=1' &&
       q1.length === 1 && q1[0] === '' && waited.every((d) => d >= 4500) && !gone0.timeout && !gone1.timeout && !dismissed.timeout && !done.timeout && !wrong, 'H9',
-      `listed=${ms(listed)},pc=○:${pc.check || '?'}+bare:${pc.bare}+hover:${pc.hover}+undo:${pc.undo}+back:${pc.back},undo=${ms(held)},snooze=${patch.join() || 'none'}:${ms(snoozed)},count2=${ms(left)},snoozeWoke=${woken},dismiss=${q0.join('|') || 'none'},` +
+      `listed=${ms(listed)},pc=○:${pc.check || '?'}+bare:${pc.bare}+hover:${pc.hover}+undo:${pc.undo}+back:${pc.back},undo=${ms(held)},snooze=${patch.join() || 'none'}:${ms(snoozed)},count4=${ms(left)},snoozeWoke=${woken},dismiss=${q0.join('|') || 'none'},` +
         `done=${q1.length ? q1.map((s) => s || 'plain').join('|') : 'none'},sentAfter=${waited.join('/')}ms,gone=${ms(gone0)}/${ms(gone1)},` +
         `woken=${ms(dismissed)}/${ms(done)},doneForDismissed=${wrong}`,
-      'wc-h1 with three to-do items (written while the preview was stopped): Needs you · 3 within 20s; on a PC its column draws no ○ (display: ' +
+      'wc-h1 with five to-do items (written while the preview was stopped): Needs you · 5 within 20s; on a PC its column draws no ○ (display: ' +
         'none) and no ✓ Done until the second item is under the pointer, then ✓ Done and ⋯ within 2s; a click on ✓ Done gives its line with Undo, a ' +
         'click on Undo the item back, within 2s each, and nothing sent; on the phone again, Snooze… on the third, In 1 hour: its ' +
-        "row says so with Undo within 2s, one PATCH {due: a number}, /api/state's due an hour ahead within 9s and Needs you · 2 3s on, no " +
-        'wake-up naming it; Dismiss on the first sends DELETE …/todos/<it>?dismiss=1, ○ on the second one plain DELETE (none for the PC\'s undone one), ' +
+        "row says so with Undo within 2s, one PATCH {due: a number}, /api/state's due an hour ahead within 9s and Needs you · 4 3s on, no " +
+        'wake-up naming it; Dismiss on the first (from its swipe) sends DELETE …/todos/<it>?dismiss=1, ○ on the second one plain DELETE (none for the PC\'s undone one), ' +
         'each request ≥4.5s after its tap (the undo window), each item off /api/state within 9s; its transcript gets ' +
         '"[yoicks] to-do dismissed by the user: <first>" and "[yoicks] to-do done by the user: <second>" within 10s, and never a done line for the first');
+    result(c, !out.timeout && q0.join('|') === '?dismiss=1' && !lined3.timeout && q3.join('|') === '' && after(d3, t3) >= 4500 && !gone3.timeout && !done3.timeout, 'H9.swipe',
+      `left=${ms(out)}+dismiss:${q0.join('|') || 'none'},right=line:${ms(lined3)}+delete:${q3.length ? q3.map((s) => s || 'plain').join('|') : 'none'}+after:${after(d3, t3)}ms+gone:${ms(gone3)}+woken:${ms(done3)}`,
+      'in the drawer, a swipe left (140px) on the first item shows its Snooze, Dismiss and More within 2s, and its Dismiss, tapped ' +
+        'as soon as it stands still, is taken (DELETE ?dismiss=1, as H9 times it); a swipe right ' +
+        '(160px) on the fourth gives its line with Undo within 2s, then one plain DELETE ≥4.5s after the lift, the item off /api/state within 9s ' +
+        'and "[yoicks] to-do done by the user: <fourth>" in the transcript within 10s');
+    // the fifth: a vertical drag on it (scrollable, as P18's: 1500px more at the column's end) scrolls the column and does
+    // nothing to it; then a long press (700ms still) opens its sheet, whose first tap, Snooze…, shows its panel
+    await pg.ev(`(() => { const st = document.createElement('style'); st.id = 'wc-pad';
+      st.textContent = '[data-desk-drawer] #desk-panel::after { content: ""; display: block; height: 1500px; }'; document.head.append(st); })()`);
+    const tf = Date.now();
+    const p4 = await on(ids[4]);
+    const top0 = await pg.ev(`${DRAWER_LIST}.scrollTop`);
+    await pg.drag(p4.x, p4.y, -120, 10, 16, 0, true, 20);
+    await sleep(500);
+    const top1 = await pg.ev(`${DRAWER_LIST}.scrollTop`);
+    const calm = await pg.ev(`(() => { const r = ${item(ids[4])}; return !!r && !r.style.transform && !document.querySelector('[data-todo-sheet], [data-todo-menu], [data-todo-undo="${ids[4]}"]') &&
+      !document.querySelector('[data-todo-acts="${ids[4]}"]')?.checkVisibility(); })()`);
+    const p5 = await on(ids[4]);
+    await pg.touch('touchStart', [[p5.x, p5.y]]);
+    await sleep(700);
+    await pg.touch('touchEnd', []);
+    const sheet = `document.querySelector('[data-todo-sheet="${ids[4]}"]')`;
+    const up = await pg.until(`!!${sheet}?.querySelector('[data-action="todo-snooze"]')`, 2000);
+    const noMenu = await pg.ev(`!document.querySelector('[data-todo-menu="${ids[4]}"]')`);
+    let first: { ms: number; timeout: boolean } = { timeout: true, ms: 0 };
+    if (!up.timeout) {
+      await tapClear(`${sheet}.querySelector('[data-action="todo-snooze"]')`);
+      first = await pg.until(`!!document.querySelector('[data-desk-drawer] [data-snooze="${ids[4]}"]') && !${sheet}`, 2000);
+      if (!first.timeout) await tapClear(`document.querySelector('[data-snooze="${ids[4]}"] [data-action="snooze-cancel"]')`);
+    }
+    await sleep(500);
+    const sent4 = [...reqs('DELETE', ids[4], tf), ...reqs('PATCH', ids[4], tf)].length;
+    result(c, top1 > top0 && calm && !up.timeout && noMenu && !first.timeout && sent4 === 0, 'H9.press',
+      `drag=scrollTop:${top0}->${top1}+calm:${calm},press=sheet:${ms(up)}+noMenu:${noMenu},firstTap=${ms(first)},sent=${sent4}`,
+      'on the fifth item, a vertical drag (120px up, 20px across, stamped) scrolls the column and leaves the item as it was (no swipe, sheet, menu ' +
+        'or line); a long press (700ms) opens its sheet within 2s and no menu; the first tap after the lift, on the sheet\'s Snooze…, shows the ' +
+        'item\'s Snooze panel within 2s (the sheet gone); nothing is sent for it');
   } finally {
+    await pg.ev(`document.getElementById('wc-pad')?.remove(), 1`).catch(() => {});
     for (const id of ids) await api(c, 'DELETE', `/api/orchestrators/wc-h1/todos/${id}?dismiss=1`).catch(() => {}); // the snoozed one, a failed run's leftovers
   }
 }
