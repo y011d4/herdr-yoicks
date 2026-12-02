@@ -323,7 +323,8 @@ func extractAsk(input any) []AskQuestion {
 		opts, _ := jsGet(q, "options").([]any)
 		options := make([]AskOption, 0, len(opts))
 		for _, op := range opts {
-			options = append(options, AskOption{Label: strOr(jsGet(op, "label"), ""), Description: strOr(jsGet(op, "description"), "")})
+			options = append(options, AskOption{Label: strOr(jsGet(op, "label"), ""), Description: strOr(jsGet(op, "description"), ""),
+				Preview: strOr(jsGet(op, "preview"), "")})
 		}
 		out = append(out, AskQuestion{
 			Question:    strOr(jsGet(q, "question"), ""),

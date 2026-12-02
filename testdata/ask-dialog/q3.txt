@@ -1,0 +1,16 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Base  ☒ Sections  ☐ Layout  ✔ Submit  →
+
+How should the fields be laid out?
+
+❯ 1. Table                        ┌──────────────────────────────────────────┐
+  2. List                         │ | name | type |                          │
+                                  │ | id   | text |                          │
+                                  └──────────────────────────────────────────┘
+
+                                  Notes: press n to add notes
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Chat about this
+
+Enter to select · ↑/↓ to navigate · n to add notes · Tab to switch questions · Esc to cancel

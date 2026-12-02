@@ -1,0 +1,15 @@
+────────────────────────────────────────────────────────────────
+←  ☐ Scope  ☐ Format  ✔ Submit  →
+
+│ Should the new page also cover the older endpoints that the
+│ phone app still calls today, or only the new ones?
+
+❯ 1. Only new
+     Smaller page, easier to review
+  2. Both
+     One place for every endpoint the app uses, old and new
+  3. Type something.
+────────────────────────────────────────────────────────────────
+  4. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · Esc to cancel

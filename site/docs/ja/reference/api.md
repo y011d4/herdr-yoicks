@@ -72,6 +72,31 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   — `"clear": true` を加えると、テキストが入る前にペインの入力欄を消します (Ctrl+U を繰り返します)。
   こうすると、ここで書いたメッセージは、ペインに直接打ち込まれていた下書きの後ろにつながらず、
   それだけで送信されます
+- `GET /api/panes/:paneId/question` — 止まっている Claude Code のペインが待っている質問を、transcript から
+  まるごと返します: `{"id", "questions"}`。`id` は AskUserQuestion の tool_use の id です。各問は `question`、
+  `header`、`multiSelect`、`options` (`label`、`description`、あれば `preview`。`preview` はモデルが書いたままの
+  文字列なので、文字として表示します) を持ちます。ペインが止まっていないとき、transcript に答えていない
+  AskUserQuestion がないとき、transcript がこのホストにないときは `{"id": ""}` です (コマンドの許可や
+  Codex のペインでは、画面を読みます)
+- `POST /api/panes/:paneId/answer` — ペインのダイアログに、PC で答えるのと同じキーを打って答えます。
+  キーは 1 つずつ、そのキーを打つ場面だと画面で確かめてから送り、次のキーは画面が変わってから決めます。
+  本体は次のどれかです:
+  - `{"id", "answers": [{"pick": ["main"], "text": "…", "notes": "…"}]}` — 問の順に 1 つずつの答えです。
+    `pick` は選んだ選択肢のラベル (単一選択の問では 1 つ)、`text` は Type something に入れる文、
+    `notes` はプレビュー付きの選択肢に付けるメモです (プレビューのある問だけ)。`text` と `notes` は 1 行にします
+  - `{"id", "chat": "…"}` — Chat about this: 問をすべて断り、エージェントのターンが終わってから、
+    `chat` をメッセージとして送ります
+  - `{"prompt", "press", "text"}` — 画面から読んだ質問 (コマンドの許可) です。画面がまだ `prompt`
+    (Web が計算する質問の識別子) を表示しているときだけ、`press` の数字を押します。`text` (省略可) は、
+    エージェントのターンが終わってから、メッセージとして送ります (Claude Code の **No** はターンを終わらせます)
+
+  画面が答えの想定と違えば (PC で先に答えた、別の質問が来た、打ったキーが 2 秒以内に画面に出ない)、そこで止めて
+  409 `question_changed` を返します。`step` は止まった問の番号です (問の数と同じなら確認の画面)。
+  答えをそのペインに打っている間は、ほかの答えも `/input` と `/scroll` も 409 `answer_in_progress` になります。
+  メッセージを送る必要があるのにペインの Claude アカウントがわからないときは 409 `account_unknown` です
+  (メッセージは、答え始めたときのペインと同じアカウントのエージェントにだけ送ります)。キーは送れたのに
+  メッセージがエージェントに届かなかったとき (2 分以内にターンが終わらなかった、またはターンを終える代わりに別の質問をした) は
+  502 `not_delivered` です
 - `POST /api/agents/:target/send` `{"text": "continue"}` — 入力を受け付けられる状態のエージェントにプロンプトを送ります (herdr の
   `agent.prompt`。`text` は空にできません)
 - `POST /api/panes/:paneId/scroll` `{"direction": "up", "steps": 3}` — フルスクリーンアプリ向けの SGR ホイールイベント

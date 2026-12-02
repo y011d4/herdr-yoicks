@@ -1,0 +1,17 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Base  ☒ Sections  ☐ Layout  ✔ Submit  →
+
+How should the fields be laid out?
+
+  1. Table                        ┌──────────────────────────────────────────┐
+❯ 2. List                         │ - name: type                             │
+                                  │ - id: text                               │
+                                  └──────────────────────────────────────────┘
+
+                                  Notes: keep it short 3
+
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Chat about this
+
+Enter to select · ↑/↓ to navigate · n to add notes · Tab to switch questions · ctrl+g to edit in Vim · Esc to
+cancel

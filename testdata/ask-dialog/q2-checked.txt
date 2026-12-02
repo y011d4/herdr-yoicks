@@ -1,0 +1,17 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Base  ☒ Sections  ☐ Layout  ✔ Submit  →
+
+Which sections should the page have?
+
+❯ 1. [✔] Fields
+         Each field and its type
+  2. [ ] Examples
+         A request and its answer
+  3. [✔] Errors
+         The error codes
+  4. [ ] Type something
+     Next
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · Tab/Arrow keys to navigate · Esc to cancel

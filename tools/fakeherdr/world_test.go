@@ -6,6 +6,7 @@ import (
 	"net"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 	"testing/synctest"
 	"time"
@@ -186,5 +187,36 @@ func testWorldDeadline(t *testing.T) {
 	w.Set("w1", "done")
 	if code, _ := answer(rep); code != "agent_prompt_stalled" {
 		t.Errorf("a working too late: %q", code)
+	}
+}
+
+// A pane's Screen draws what was typed into it: pane.send_text as is, pane.send_input's text pasted (bracketed) and
+// its Enter as \r; pane.get names its Session.
+func TestWorldScreenFollowsTheInput(t *testing.T) {
+	w, _, dial := startWorld(t)
+	w.Add(Pane{ID: "q1", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "blocked", Cwd: "/work", Session: "5e55",
+		Screen: func(typed []string) string { return "typed: " + strings.Join(typed, "|") }})
+	send := func(method string, params map[string]any) json.RawMessage {
+		c := dial()
+		b, _ := json.Marshal(map[string]any{"id": "1", "method": method, "params": params})
+		c.Write(append(b, '\n'))
+		line, _ := bufio.NewReader(c).ReadBytes('\n')
+		var m struct{ Result json.RawMessage }
+		json.Unmarshal(line, &m)
+		return m.Result
+	}
+	send("pane.send_text", map[string]any{"pane_id": "q1", "text": "\x1b[B"})
+	send("pane.send_input", map[string]any{"pane_id": "q1", "text": "docs/x", "keys": []string{"enter"}})
+	want := "typed: \x1b[B|\x1b[200~docs/x\x1b[201~\r"
+	var read struct{ Read struct{ Text string } }
+	json.Unmarshal(send("pane.read", map[string]any{"pane_id": "q1"}), &read)
+	if read.Read.Text != want {
+		t.Errorf("pane.read: %q, want %q", read.Read.Text, want)
+	}
+	if got := w.Typed("q1"); len(got) != 2 {
+		t.Errorf("Typed: %q", got)
+	}
+	if got := string(send("pane.get", map[string]any{"pane_id": "q1"})); !strings.Contains(got, `"agent_session":{"source":"herdr:claude","value":"5e55"}`) {
+		t.Errorf("pane.get: %s", got)
 	}
 }

@@ -9,12 +9,18 @@ import (
 // Pane is one pane of the fake session. Agent "" is a plain shell. For the agent calls:
 // Name (an agent name, also a target), Cwd, Pid (pane.process_info's foreground process,
 // whose /proc the account checks read) and NotReady (agent.prompt answers agent_not_ready).
+// Session is its Claude Code session (pane.get's agent_session, which names its transcript),
+// and Screen what pane.read shows: what the app drew from the input typed into the pane so
+// far (Typed's), a fake TUI.
 type Pane struct {
 	ID, Tab, Workspace string
 	Agent, Status      string
 	Name, Cwd          string
 	Pid                int
 	NotReady           bool
+	ReadyUnknown       bool // agent.get's interactive_ready null, as herdr often has it for an agent that has run a while
+	Session            string
+	Screen             func(typed []string) string
 	completionSeq      int64
 	stateChangeSeq     int64
 }
@@ -40,6 +46,7 @@ type World struct {
 	scripts       int                                // their runs not yet returned
 	stallAfter    time.Duration
 	prompts       []Prompt
+	typed         map[string][]string // pane id → what pane.send_text and pane.send_input wrote into it
 	notifications []map[string]any
 	watchers      map[*watcher]struct{} // the held waits
 	clock         Clock                 // the waits' deadlines (nil: the real time)
@@ -188,6 +195,14 @@ func (w *World) Prompts() []Prompt {
 	return append([]Prompt(nil), w.prompts...)
 }
 
+// Typed is what pane.send_text (as is) and pane.send_input (its text bracketed-pasted, as
+// herdr writes it to an app that turned paste mode on, then Enter as \r) wrote into the pane.
+func (w *World) Typed(paneID string) []string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return append([]string(nil), w.typed[paneID]...)
+}
+
 // Notifications is the notification.show requests' params so far.
 func (w *World) Notifications() []map[string]any {
 	w.mu.Lock()
@@ -208,7 +223,7 @@ func (w *World) find(target string) *Pane {
 // agentInfo is agent.get's agent for p; w.mu held.
 func agentInfo(p *Pane) map[string]any {
 	return map[string]any{"pane_id": p.ID, "name": p.Name, "agent": p.Agent, "agent_status": p.Status, "cwd": p.Cwd,
-		"interactive_ready": !p.NotReady, "state_change_seq": p.stateChangeSeq, "completion_seq": p.completionSeq}
+		"interactive_ready": ready(p), "state_change_seq": p.stateChangeSeq, "completion_seq": p.completionSeq}
 }
 
 // change is one status change of a pane, with its agent then and when it came; to "" is the
@@ -405,8 +420,10 @@ func (w *World) SetSnapshotDelay(d time.Duration, late bool) {
 }
 
 // Handler answers session.snapshot, agent.list, the agent calls (agentCall), pane.process_info
-// (a pane's Pid), pane.read (as agent.read), pane.get (only pane_not_found for a pane it hasn't)
-// and notification.show (recorded) from the world, and everything else with an empty result.
+// (a pane's Pid), pane.read (its Screen, else as agent.read), pane.get (pane_not_found for a pane
+// it hasn't; its agent, cwd and session for one with a Session), pane.send_text and
+// pane.send_input (Typed) and notification.show (recorded) from the world, and everything else
+// with an empty result.
 func (w *World) Handler() Handler {
 	return func(method string, params json.RawMessage) Reply {
 		switch method {
@@ -423,6 +440,27 @@ func (w *World) Handler() Handler {
 			return Reply{Result: w.agentList()}
 		case "agent.get", "agent.read", "agent.prompt", "agent.wait", "agent.send_keys":
 			return w.agentCall(method, params)
+		case "pane.send_text", "pane.send_input":
+			var q struct {
+				PaneID string   `json:"pane_id"`
+				Text   string   `json:"text"`
+				Keys   []string `json:"keys"`
+			}
+			json.Unmarshal(params, &q)
+			if method == "pane.send_input" && q.Text != "" {
+				q.Text = "\x1b[200~" + q.Text + "\x1b[201~"
+			}
+			for _, k := range q.Keys {
+				if k == "enter" {
+					q.Text += "\r"
+				}
+			}
+			w.mu.Lock()
+			if w.typed == nil {
+				w.typed = map[string][]string{}
+			}
+			w.typed[q.PaneID] = append(w.typed[q.PaneID], q.Text)
+			w.mu.Unlock()
 		case "pane.process_info", "pane.read", "pane.get":
 			var q struct {
 				PaneID string `json:"pane_id"`
@@ -432,6 +470,11 @@ func (w *World) Handler() Handler {
 			defer w.mu.Unlock()
 			if p := w.find(q.PaneID); p == nil && method == "pane.get" {
 				return Reply{Code: "pane_not_found", Message: "pane " + q.PaneID + " not found"}
+			} else if p != nil && method == "pane.get" && p.Session != "" {
+				return Reply{Result: map[string]any{"pane": map[string]any{"pane_id": p.ID, "agent": p.Agent, "cwd": p.Cwd,
+					"agent_session": map[string]any{"source": "herdr:claude", "value": p.Session}}}}
+			} else if p != nil && method == "pane.read" && p.Screen != nil {
+				return Reply{Result: map[string]any{"type": "pane_read", "read": map[string]any{"text": p.Screen(append([]string(nil), w.typed[p.ID]...))}}}
 			} else if p != nil && method == "pane.read" {
 				what := "the screen of "
 				if p.Agent == "" {
@@ -499,4 +542,12 @@ func (w *World) agentList() map[string]any {
 		agents = append(agents, a)
 	}
 	return map[string]any{"agents": agents}
+}
+
+// ready is agent.get's interactive_ready for p: nil (null) when ReadyUnknown.
+func ready(p *Pane) any {
+	if p.ReadyUnknown {
+		return nil
+	}
+	return !p.NotReady
 }

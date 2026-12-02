@@ -17,6 +17,8 @@ export interface TodoEntry {
 export interface AskOption {
   label: string;
   description: string;
+  // what the option looks like (code, a layout), as the model wrote it: shown as text, never HTML
+  preview?: string;
 }
 
 export interface AskQuestion {
