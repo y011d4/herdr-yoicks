@@ -165,10 +165,21 @@ as it is, rewords it, puts it off to later, or takes it off. You are then remind
 once it is off. If the orchestrator does none of these within about 5 minutes, you are reminded of it as it was. A
 stopped Desk checks nothing: you are reminded of its items as they are when they come due.
 
-With a mouse, an item under the pointer (or focused from the keyboard) shows **✓ Done**, which ticks it off as **Mark
-done** does, and **⋯** (its menu) at its right end. A touch screen has no hover: there each item has a **○** at its left
-instead, and a tap on it ticks the item off. Which one you get follows the pointer, not the screen's width. A tap or a
-click anywhere else on an item opens its menu:
+At rest an item shows only what it is: no button at its end. With a mouse, an item under the pointer (or focused from the
+keyboard) shows **✓ Done**, which ticks it off as **Mark done** does, and **⋯** (its menu) at the right end of its first
+line, over the text, so nothing moves. A touch screen has no hover: there each item has a **○** at its left instead, and a
+tap on it ticks the item off. Which one you get follows the pointer, not the screen's width. On a touch screen a finger
+does more:
+
+- **Swipe right** past about a third of the item: **Done** shows under it as you go, turning solid once letting go ticks
+  it off.
+- **Swipe left**: **Snooze**, **Dismiss** and **More** (the sheet below) come out under it, and stay until you tap one,
+  the item, or anywhere else.
+- **Press and hold** (half a second, without moving): a sheet from the bottom with all of the item's actions, the menu's
+  below. Cancel, or a tap above it, closes it.
+- Moving up or down is the list's scroll: a swipe only starts when the finger goes clearly sideways.
+
+A tap or a click anywhere else on an item opens its menu:
 
 - **Mark done** ticks it off and tells the Desk, which takes up what follows (a stopped Desk isn't told).
 - **Dismiss** drops it undone: the Desk is told it isn't needed, so it takes no next step from it and doesn't add it
