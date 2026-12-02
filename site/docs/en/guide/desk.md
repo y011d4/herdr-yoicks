@@ -50,7 +50,7 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   and after it, and the Desk's chat shows each part as a message of its own, with its own Reply, Copy and
   time. A `---` written that way is therefore never a horizontal rule in a Desk's chat; `***` still draws
   one inside a message.)
-- A message the orchestrator posts about particular workers starts with a hidden line naming them,
+- A message the orchestrator posts about particular workers starts with a hidden line naming them by their herdr names,
   `<!-- thread <name>[, <name>…][: <summary>] -->`, which the chat never shows. With a summary, or naming several
   workers, the message shows them on top: each worker's name, its dot in its status now (a ring once it is gone; a tap
   on the name opens the worker while it runs), then the summary on one line (in full where it is all the message says). A message about one worker without a summary reads as any other.
