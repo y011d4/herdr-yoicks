@@ -202,7 +202,8 @@ A tap or a click anywhere else on an item opens its menu:
 
 Done, Dismiss and Snooze don't take effect at once: for 5 seconds the item's row says what you did (`Done: …`,
 `Dismissed: …`, `Snoozed until Sun 11/29 09:00: …`) with **Undo**, and only then does it go to the bridge. Undo puts the
-item back as it was and sends nothing, so the Desk is never told of a done you took back. Closing the drawer or
+item back as it was and sends nothing, so the Desk is never told of a done you took back. The counts (Needs you, the
+number on the Desk's square) leave the item out at once, and count it again at Undo or if the request fails. Closing the drawer or
 switching Desks meanwhile doesn't cancel it; closing the app does.
 
 What decides what about it:

@@ -569,6 +569,11 @@ describe('Desk', () => {
     assert.equal($('#btn-desks .desk-needs').textContent, '1', "work's item");
     await fire(() => $('[data-action="needs"]').click());
     assert.deepEqual([...container.querySelectorAll<HTMLElement>('[data-desk-drawer] .desk-todo')].map((r) => r.dataset.todo), ['a1b2c3']);
+    // ticked off: out of the count at once, not once its undo window is over; Undo counts it again
+    await fire(() => $('[data-desk-drawer] [data-todo="a1b2c3"] [data-action="todo-check"]').click());
+    assert.equal($('[data-action="needs"]').textContent, 'To-do · 1');
+    await fire(() => $('[data-desk-drawer] [data-todo-undo="a1b2c3"] [data-action="todo-undo"]').click());
+    assert.equal($('[data-action="needs"]').textContent, 'Needs you · 1');
     // only an item due later: a dim To-do, no count of its own; nothing at work: no badge
     s.orchestrators[0].todos = [todo('d4e5f6', 'later on', Date.now() + 3_600_000)];
     s.orchestrators[1].todos = [];
