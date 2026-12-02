@@ -16,6 +16,7 @@ import { ActionIcon, Badge, Button, CloseButton, Drawer, Group, Text, UnstyledBu
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { shownStatus } from '../dashboard-group.ts';
 import { answerAgent, focusInHerdr, paneNamed, showAgent } from '../nav.ts';
+import { isOverlay } from '../routes.ts';
 import { showToast } from '../notify.ts';
 import { undelivered } from '../pane-view.ts';
 import { closeThread, deskThreads, openThread, sentThread, store, subscribe, threadName, type DeskThreads, type OpenThread } from '../store.ts';
@@ -24,6 +25,7 @@ import { agentQuote, cuts, parseQuote, quoteLine, splitThread, type TimelineItem
 import { dueLabel } from '../todos.ts';
 import { ChatItem, Outgoing, showInDeskChat, ThreadsOf } from './ChatLog.tsx';
 import { icon, orchestratorLabel } from './Dashboard.tsx';
+import { closeDeskDrawer } from './DeskDrawer.tsx';
 import { ThreadComposer } from './Pane.tsx';
 import { StatusBadge } from './Status.tsx';
 import { historySheet, useSheetEscape } from './sheet.ts';
@@ -39,13 +41,17 @@ function escape(): void {
 
 // A phone's thread (below WIDE_QUERY) is a sheet over the chat, on a history entry of its own (sheet.ts), so Back closes it,
 // and Back onto it (from its Screen, the agent's drawer) shows it again. It opens as a PC's does (store.thread); opened from
-// the drawer of Desks, it hides that one, which Back shows again (sheet.ts's open).
+// the drawer of Desks, it hides that one, which Back shows again (sheet.ts's open). A PC's open one gets its entry as the
+// window narrows (a tablet turned), on its Desk's route: never one at an overlay's URL.
 const sheet = historySheet('thread');
-subscribe(() => {
+function sync(): void {
   const t = store.thread;
-  if (t && !sheet.get() && !matchMedia(WIDE_QUERY).matches) sheet.open(`${t.desk}\n${t.key}`);
+  if (t && !sheet.get() && !matchMedia(WIDE_QUERY).matches && !isOverlay(location.hash)) sheet.open(`${t.desk}\n${t.key}`);
   else if (!t && sheet.get()) sheet.close(false); // the focus is Mantine's to give back
-});
+}
+subscribe(sync);
+matchMedia(WIDE_QUERY).addEventListener('change', sync);
+addEventListener('hashchange', sync);
 sheet.subscribe(() => {
   const s = sheet.get();
   if (!s) closeThread();
@@ -182,7 +188,11 @@ function ElsewhereRef({ item, today, phone }: { item: TimelineItem; today: numbe
     <UnstyledButton component={words.trim() ? 'button' : 'div'} className={`chat-item self-stretch rounded-lg bg-(--color-surface) px-2.5 py-1.5 text-left enabled:hover:bg-(--color-surface-2) ${words.trim() ? '' : 'cursor-default'}`}
       data-thread-ref="" onClick={words.trim() ? () => {
         if (!showInDeskChat(words)) showToast('Not in this chat', "That post isn't in the part of the Desk's chat shown.");
-        else if (phone) closeThread();
+        else if (phone) {
+          // onto the chat itself: the drawer of Desks it was opened from, which that Back shows again, goes too
+          addEventListener('popstate', () => closeDeskDrawer(false), { once: true });
+          closeThread();
+        }
       } : undefined}>
       <Text fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.04em">{`↗ In the Desk chat${time ? ` · ${time}` : ''} · ${names.join(', ')}`}</Text>
       <Text fz={13} lh={1.4} lineClamp={2} className="wrap-anywhere">{excerpt}</Text>

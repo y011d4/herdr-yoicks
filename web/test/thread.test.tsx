@@ -6,13 +6,14 @@ import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
 import { draftKey, getDraft, threadDraftKey } from '../src/drafts.ts';
-import { closeThread, openThread, setAppState, setThreadsCollapsed, store } from '../src/store.ts';
+import { closeThread, emit, openThread, setAppState, setThreadsCollapsed, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import type { TimelineItem } from '../src/transcript.ts';
 import type { AppState, HeadlessOutgoing } from '../src/types.ts';
 import { createChatLog, type ChatLog } from '../src/ui/ChatLog.tsx';
 import { closeDeskDrawer, DeskDrawer, openDeskDrawer } from '../src/ui/DeskDrawer.tsx';
 import { DeskPanel } from '../src/ui/DeskPanel.tsx';
+import { previewImage } from '../src/ui/Modals.tsx';
 import { ThreadPane } from '../src/ui/Thread.tsx';
 import { state as recorded } from './contract.gen.ts';
 import { fakeMedia, fire, render } from './render.ts';
@@ -226,7 +227,7 @@ describe('a worker\'s thread on a phone', () => {
     assert.ok(drawer() === null && location.hash === '#/desk/personal');
   });
 
-  it("brings a post about several workers into view in the chat, the sheet closing over it", async () => {
+  it('brings a post about several workers into view in the chat, the sheet closing over it, and the drawer of Desks it came from', async () => {
     await desk(CHAT, undefined, () => {}); // its Reply: each post's quote, which finds it
     // the Desk's chat on screen, as the app has it
     const screen = document.createElement('main');
@@ -239,6 +240,51 @@ describe('a worker\'s thread on a phone', () => {
     await back(() => $(pane, '[data-thread-ref]')!.click());
     assert.ok(store.thread === null && history.state?.thread === undefined);
     assert.ok(chat.querySelector('[data-flash]'), 'marked in the chat');
+    // opened from the drawer: onto the chat, not the drawer again
+    const r = await render(<DeskDrawer desk="personal" dot={null} />);
+    unmounts.push(r.unmount);
+    await fire(() => openDeskDrawer('personal'));
+    await fire(() => $(r.container, '.agent-row[data-pane-id="p3"]')!.click());
+    await fire(() => $(r.container, '[data-agent-more="p3"] [data-action="thread"]')!.click());
+    const twice = new Promise<void>((done) => { let n = 0; const on = (): void => { if (++n === 2) { removeEventListener('popstate', on); done(); } }; addEventListener('popstate', on); });
+    await fire(() => $(pane, '[data-thread-ref]')!.click());
+    await act(() => twice);
+    assert.ok(store.thread === null && $(r.container, '[data-desk-drawer]') === null, 'both gone');
+    assert.ok(history.state?.thread === undefined && history.state?.deskDrawer === undefined && location.hash === '#/desk/personal', 'on the chat\'s entry');
+  });
+
+  it('stays under an image previewed from it, Back and Forward over the preview', async () => {
+    await desk(CHAT);
+    await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+    await fire(() => previewImage('data:image/png;base64,x', 'image'));
+    await back(); // the preview closes
+    assert.equal(store.thread?.key, 'w-review');
+    await back(() => history.forward()); // the preview again
+    assert.ok(typeof history.state?.imagePreview === 'number' && store.thread?.key === 'w-review', 'the thread still under it');
+    await back();
+    await back(() => $(pane, '#btn-thread-close')!.click());
+    assert.equal(store.thread, null);
+  });
+
+  it("a PC's open thread gets its entry as the window narrows, on its Desk's route, never at an overlay's", async () => {
+    await setWide(true);
+    await desk(CHAT);
+    await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+    assert.ok(store.thread && history.state?.thread === undefined, "a PC's: no entry");
+    const hashed = (): Promise<unknown> => new Promise((r) => { addEventListener('hashchange', r, { once: true }); });
+    let moved = hashed();
+    location.hash = '#/pane/p3'; // an agent's drawer over it, the thread covered
+    history.replaceState(null, '');
+    await act(() => moved);
+    await setWide(false);
+    await fire(() => emit());
+    assert.equal(history.state?.thread, undefined, "none at the agent's URL");
+    moved = hashed();
+    await fire(() => history.back());
+    await act(() => moved);
+    assert.ok(location.hash === '#/desk/personal' && typeof history.state?.thread === 'number', 'back on its Desk: its entry');
+    await back(() => $(pane, '#btn-thread-close')!.click());
+    assert.ok(store.thread === null && history.state?.thread === undefined);
   });
 });
 
