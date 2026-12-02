@@ -12,6 +12,7 @@
  * goes onto the to-do list with Add to to-do (createChatLog's `todo`: its Add to to-do line is sent as it is, and the
  * orchestrator works out the items, rules.md); and each message shows when it was sent (its transcript line's time: chatTime). A message an interrupt cut short says so
  * beside its time, as small and dim as it (transcript.ts's cuts): the user's "interrupted", the last words of the reply to it "cut off".
+ * A Desk's post about its workers (its hidden thread tag) has its summary, or its workers' names, on top (ThreadHead).
  */
 import { ActionIcon, Anchor, Box, Button, Code, Divider, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
 import { cloneElement, createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type HTMLAttributes, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from 'react';
@@ -24,10 +25,11 @@ import { showToast } from '../notify.ts';
 import { subscribe } from '../store.ts';
 import { theme } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, lastBlocked, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
+import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, lastBlocked, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, splitThread, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry } from '../transcript.ts';
 import type { HeadlessCompaction, HeadlessOutgoing } from '../types.ts';
 import { moreAnswers, PromptBox, RowMenuItems } from './Dashboard.tsx';
 import { previewImage } from './Modals.tsx';
+import { StatusDot } from './Status.tsx';
 
 export interface ChatLog {
   /** draws `items` in place of the log (none: "No messages yet.") */
@@ -383,14 +385,20 @@ export const ChatItem = memo(function ChatItem({ item, desk = false, today, cut,
       // the last it said before an interrupt: "cut off" after its time
       const cutOff = cut === 'reply';
       const mark = cutOff ? cutMark('cut off', time) : undefined;
-      // a Desk's replies are left bubbles, opposite the user's
-      return desk ? (
-        <Repliable className={`chat-item chat-assistant max-w-[92%] self-start ${sub} ${time || cutOff ? TIME_UNDER : ''}`} of="you" text={item.text}
-          time={time} cut={cutOff ? cut : undefined} mark={mark}>
-          {tag}
-          <Paper className={`rounded-[14px_14px_14px_4px] ${cutOff ? CUT : ''}`} withBorder bg="dark.7" px={12} py={8}><Markdown text={item.text} /></Paper>
-        </Repliable>
-      ) : (
+      // a Desk's replies are left bubbles, opposite the user's; a post about its workers without its tag, its heading on top
+      if (desk) {
+        const { names, summary, body } = splitThread(item.text);
+        const head = summary || names.length > 1 ? <ThreadHead names={names} summary={summary} /> : null;
+        if (!body.trim() && !head) return null;
+        return (
+          <Repliable className={`chat-item chat-assistant max-w-[92%] self-start ${sub} ${time || cutOff ? TIME_UNDER : ''}`} of="you" text={body.trim() ? body : summary}
+            time={time} cut={cutOff ? cut : undefined} mark={mark}>
+            {tag}
+            <Paper className={`rounded-[14px_14px_14px_4px] ${cutOff ? CUT : ''}`} withBorder bg="dark.7" px={12} py={8}>{head}{body.trim() && <Markdown text={body} />}</Paper>
+          </Repliable>
+        );
+      }
+      return (
         <div className={`chat-item chat-assistant self-stretch ${sub} ${cutOff ? TIME_UNDER : ''}`} data-cut={cutOff ? cut : undefined} data-mark={mark}>
           {tag}<Markdown className={cutOff ? CUT : ''} text={item.text} />
         </div>
@@ -598,6 +606,27 @@ export function Notice({ line }: { line: string }) {
   return (
     <>{m[1]}<Anchor component="button" type="button" className="chat-notice-agent py-1 underline-offset-2 hover:text-(--color-text)" underline="always" inherit
       data-agent={m[2]} onClick={() => openAgentNamed(m[2])}>{m[2]}</Anchor>{m[3]}</>
+  );
+}
+
+/** On top of a Desk's post about its workers (its thread tag: transcript.ts's splitThread) that has a summary or names
+ *  several: each worker's status dot and name (a button that opens it, as a notice's), then the summary on one line, cut
+ *  short (all of it on hover). A post about one worker without a summary (a small follow-up) has none: it reads as any. */
+function ThreadHead({ names, summary }: { names: string[]; summary: string }) {
+  return (
+    <div className="chat-thread mb-1 flex min-w-0 items-center gap-2 overflow-hidden text-[13px]" data-thread={names.join(' ')}>
+      {names.map((n) => <WorkerName key={n} name={n} />)}
+      {summary && <span className="min-w-0 truncate text-(--color-text-dim)" title={summary} dangerouslySetInnerHTML={{ __html: inlineMarkdown(summary) }} />}
+    </div>
+  );
+}
+
+/** A worker's name with its status now (none in the State: ended, a ring), opening it. */
+function WorkerName({ name }: { name: string }) {
+  const status = useSyncExternalStore(subscribe, () => paneNamed(name)?.agent?.status ?? 'stopped');
+  return (
+    <UnstyledButton className="inline-flex shrink-0 items-center gap-1.5 font-semibold underline-offset-2 hover:underline" fz="inherit"
+      data-agent={name} onClick={() => openAgentNamed(name)}><StatusDot status={status} />{name}</UnstyledButton>
   );
 }
 

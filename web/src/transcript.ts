@@ -1,7 +1,8 @@
 /**
  * transcript.ts — Claude Code's transcript items (TimelineItem) for the chat view, pure: the markdown
  * of its prose as escaped HTML (renderMarkdown, inlineMarkdown), the [yoicks] notices of a user turn,
- * and what a Desk's chat keeps (conversationItems, latestActivity). ui/ChatLog.tsx draws the items;
+ * what a Desk's chat keeps (conversationItems, latestActivity), and its posts' thread tags and the threads they make
+ * (splitThread, threadItems). ui/ChatLog.tsx draws the items;
  * pane-view.ts owns the container and its live updates.
  *
  * TimelineItem mirrors the Go bridge's (internal/bridge/types.go): the two share
@@ -495,6 +496,135 @@ export function splitSuggestions(text: string): { text: string; suggestions: str
   if (!last) return { text, suggestions: [] };
   const lines = last[1].split('\n').map((l) => l.replace(/^\s*[-*]\s+/, '').trim()).filter((l) => !NOT_A_SUGGESTION.test(l) && [...l].length <= SUGGESTION_MAX);
   return { text: text.replace(SUGGEST_RE, '').trimEnd(), suggestions: [...new Set(lines)].slice(0, 3) };
+}
+
+// What a Desk's post is about (orchestrator/rules.md): a hidden first line, `<!-- thread <name>[, <name>…][: <summary>] -->`,
+// the workers it is about by their herdr names and, for what the user must know, that in one line (it may hold `:` and
+// `,`: the names end at the first `:`). The chat never shows the line. One of that shape whose names don't read (none,
+// one that isn't a herdr name) is hidden too, but names nobody: the post is the chat's, as any untagged one (fail open).
+// Only the first line: a tag further down is the post's text.
+const THREAD_RE = /^[ \t]*<!--[ \t]*thread\b(.*?)-->[ \t]*$/;
+const HERDR_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
+
+export interface ThreadTag {
+  /** the workers it is about ([]: none, or its tag didn't read) */
+  names: string[];
+  /** its one line for the chat ('': none) */
+  summary: string;
+  /** the post without its tag line */
+  body: string;
+}
+
+/** A post's (splitPosts') thread tag, and the post without it. */
+export function splitThread(text: string): ThreadTag {
+  const post = text.trimStart();
+  const nl = post.indexOf('\n');
+  const m = THREAD_RE.exec(nl < 0 ? post : post.slice(0, nl));
+  if (!m) return { names: [], summary: '', body: text };
+  const body = nl < 0 ? '' : post.slice(nl + 1).replace(/^(?:[ \t]*\n)+/, ''); // its blank lines under the tag
+  const colon = m[1].indexOf(':');
+  const names = [...new Set((colon < 0 ? m[1] : m[1].slice(0, colon)).split(',').map((n) => n.trim()))];
+  if (!names.every((n) => HERDR_NAME.test(n))) return { names: [], summary: '', body };
+  return { names, summary: colon < 0 ? '' : oneLine(m[1].slice(colon + 1)), body };
+}
+
+// the bridge's lines that name a worker without WORKER_NOTICE's form: its worktree removed (`removed <dir> …`, the dir its
+// start named: `started <name> (pane <id>) in <dir>; …`), and a to-do item of its ticked off by the user (`… (<name>, <url>)`)
+const STARTED_IN = /^\[yoicks\] started ([a-z][a-z0-9_-]{0,31}) \(pane [^)]*\) in (.+?)(?:; |$)/s;
+const REMOVED = '[yoicks] removed ';
+const TICKED_OFF = /^\[yoicks\] to-do (?:done|dismissed) by the user: .*\(([a-z][a-z0-9_-]{0,31})(?:, [^()]*)?\)$/s;
+const TODO_WORKER = / \(id \S+, worker ([a-z][a-z0-9_-]{0,31})(?:, |\)$)/;
+
+export interface Threads {
+  /** what the Desk's chat keeps: everything but what went to a thread alone */
+  central: TimelineItem[];
+  /** each worker's thread by its key, its herdr name (a name started again: `<name>#2`, `#3`…), in the chat's order */
+  threads: Map<string, TimelineItem[]>;
+}
+
+/**
+ * A Desk's chat (conversationItems') as its central chat and its workers' threads; nothing is lost, and what can't be told
+ * stays central (fail open). A worker is a name in `workers` (the State's agents' herdr names) or one the bridge's notices
+ * tell of (its start, a task sent to it, its status change); any other name is nobody's. What goes where:
+ * - a post tagged for one worker (splitThread): its thread, and central too when it has a summary (the chat's line of it);
+ *   for several: central, in full, and each one's thread (there, a reference to it); untagged, or naming nobody: central;
+ * - the bridge's notices about a worker (a status change, a start, a task sent or not, its worktree removed, a to-do item
+ *   of its done or dismissed by the user): its thread, but a worker's last status notice saying it turned blocked stays
+ *   central too (the chat's card of what it waits on hangs under it: lastBlocked);
+ * - the user's message quoting an agent (Ask: `> Agent: <name> …`) or a to-do item with a worker: that worker's thread;
+ * - everything else (the user's own words, the Desk's questions, a compaction…): central.
+ * A user turn whose parts go apart (a wake-up telling of two workers) is cut into one item per part. A thread starts again
+ * at a start of its name that comes after it has items (a name used again is another worker's job).
+ */
+export function threadItems(items: TimelineItem[], workers: Iterable<string>): Threads {
+  const known = new Set(workers);
+  for (const it of items) {
+    if (it.kind !== 'user') continue;
+    const { before, after } = splitNotices(it.text);
+    for (const l of [...before, ...after]) {
+      // not a task not sent (it may have named nobody), nor another line of that shape (`[yoicks] direnv: …`)
+      const m = WORKER_NOTICE.exec(l);
+      if (m && (m[1] === '[yoicks] started ' || m[1] === '[yoicks] sent to ' || STATUS_NOTICE.test(l))) known.add(m[2]);
+    }
+  }
+  const central: TimelineItem[] = [];
+  const threads = new Map<string, TimelineItem[]>();
+  const run = new Map<string, string>(); // a worker's thread now
+  const runs = new Map<string, number>();
+  const dirs = new Map<string, string>(); // the dir a worker was started in → its name
+  const key = (name: string): string => run.get(name) ?? name;
+  const blocked = lastBlocked(items);
+  // a part of an item: the worker whose thread it goes to (null: none), and whether the chat keeps it too
+  type Part = { text: string; images: boolean; to: string | null; central: boolean };
+  const notice = (l: string, stays: boolean): Part => {
+    const started = STARTED_IN.exec(l);
+    if (started) {
+      const [, name, dir] = started;
+      if (known.has(name) && threads.get(key(name))?.length) { // its name again: a new thread
+        const n = (runs.get(name) ?? 1) + 1;
+        runs.set(name, n);
+        run.set(name, `${name}#${n}`);
+      }
+      dirs.set(dir, name);
+    }
+    const removed = l.startsWith(REMOVED) ? [...dirs].find(([d]) => l.startsWith(`${REMOVED}${d} `) || l === `${REMOVED}${d}`)?.[1] : undefined;
+    const name = removed ?? WORKER_NOTICE.exec(l)?.[2] ?? TICKED_OFF.exec(l)?.[1];
+    const to = name && known.has(name) ? name : null;
+    return { text: l, images: false, to, central: !to || stays };
+  };
+  const asked = (text: string): string | null => {
+    const q = parseQuote(text);
+    const name = q?.of === 'agent' ? q.excerpt.split(' — ')[0] : q?.of === 'todo' ? TODO_WORKER.exec(q.line)?.[1] : undefined;
+    return name && known.has(name) ? name : null;
+  };
+  const put = (it: TimelineItem, to: string | null, inCentral: boolean): void => {
+    if (inCentral) central.push(it);
+    if (!to) return;
+    const k = key(to);
+    threads.set(k, [...(threads.get(k) ?? []), it]);
+  };
+  items.forEach((it, i) => {
+    if (it.kind === 'assistant') {
+      const { names, summary } = splitThread(it.text);
+      const ours = names.filter((n) => known.has(n));
+      if (names.length > 1) for (const n of ours) put(it, n, false);
+      if (names.length > 1 || !ours.length) central.push(it);
+      else put(it, ours[0], !!summary);
+      return;
+    }
+    if (it.kind !== 'user' || isInterrupt(it)) return void central.push(it);
+    const { before, body, after } = splitNotices(it.text);
+    const kept = blocked.get(i) ?? [];
+    const words = body || it.images?.length ? [{ text: body, images: true, to: asked(body), central: !asked(body) }] : [];
+    const parts: Part[] = [...before.map((l, j) => notice(l, kept.includes(j))), ...words, ...after.map((l, j) => notice(l, kept.includes(before.length + j)))];
+    if (parts.every((p) => p.to === parts[0].to && p.central === parts[0].central)) return put(it, parts[0]?.to ?? null, parts[0]?.central ?? true);
+    for (const p of parts) {
+      const piece: TimelineItem = { ...it, text: p.text };
+      if (!p.images) delete piece.images;
+      put(fromTool.has(it) ? made(piece) : piece, p.to, p.central);
+    }
+  });
+  return { central, threads };
 }
 
 /** The suggestions of the latest reply, folded over newly arrived items (`prev`: the previous result): an assistant
