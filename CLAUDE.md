@@ -904,7 +904,8 @@ Verified live against herdr 0.7.3 / protocol 16:
   then Enter. With previews: no Type something, the preview's box right of the options, `Notes: press n to add
   notes` under it (n: `Add notes on this design…`; text, then Enter picks the focused option with its notes), Chat
   about this unnumbered (focused, the option keeps its ❯ too). The Submit tab: `Review your answers`, ` ● <question>`
-  and `→ <answer>` each (no notes; a single-select's text as typed; a multiSelect's picks in the options' order, then
+  and `→ <answer>` each (a long question, as a worker's often are, after a `│` on each of its lines, ` │ ● <question>`
+  then ` │   …`, as on its tab: `review-long.txt`; no notes; a single-select's text as typed; a multiSelect's picks in the options' order, then
   the text, `, `-joined, an item holding a comma quoted, its quotes escaped: `bug, "see \"docs\", later"`; `⚠ Some
   questions are unanswered`), `1. Submit answers`, `2. Cancel`. A permission prompt's tool_use is in the transcript
   before its dialog too; its **No** (a digit) ends the turn ("Interrupted · What should Claude do instead?"), herdr
