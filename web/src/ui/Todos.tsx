@@ -5,8 +5,9 @@
  * drawer. The Desk's column (ui/DeskPanel.tsx, beside the rail) lists it (NeedsList): its account's blocked agents, its
  * orchestrator's own question (answered below the chat) and the to-do list, what its orchestrator wrote down (todos.ts);
  * under Other the blocked agents outside any Desk. An item due later waits
- * under Later until its time. Each item has ○ at its left, Mark done at a tap; on a PC, hovered, ✓ Done and ⋯ (its menu)
- * over its right end. A tap on an item opens its menu, in three parts: closing it, Mark done ticks it off (DELETE
+ * under Later until its time. With a mouse (app.css's `mouse`: a pointer that hovers, whatever the width) an item hovered
+ * or focused shows ✓ Done and ⋯ (its menu) over its right end; on a touch screen ○ at its left, Mark done at a tap, does
+ * instead (a swipe comes later). A tap on an item opens its menu, in three parts: closing it, Mark done ticks it off (DELETE
  * …/todos/:id, the State push then drops it; a running headless Desk takes up what follows) and Dismiss drops it undone
  * (…?dismiss=1: its orchestrator is told it isn't needed, so no next step follows, and a PR's item isn't taken for a
  * merge); putting it off, Snooze… opens its panel under it (a preset or a day and time: PATCH …/todos/:id {due}; it waits
@@ -173,8 +174,9 @@ const REVIEW_ICON = <span className="w-4 text-center" aria-hidden="true">±</spa
 // Desks stays open over a Mark done. ⋮ at its right says it has one. Ask's quote focuses the composer: the menu then doesn't
 // put the focus back on the item (`leave`). Snooze…'s panel comes right after the item, so Tab goes on into it; it is in
 // the list, not a modal, which would fight the drawer's focus trap.
-// ○ at its left ticks it off, as Mark done; where there is a pointer that hovers (a PC), the item hovered, focused from
-// the keyboard or with its menu open shows ✓ Done and ⋯ (its menu) over its right end. Done, Dismiss and Snooze turn it
+// With a mouse (app.css's `mouse`: a pointer that hovers, whatever the width), the item hovered, focused from the keyboard
+// (then Tab goes on to them) or with its menu open shows ✓ Done and ⋯ (its menu) over its right end; on a touch screen,
+// which has no hover, ○ at its left ticks it off instead. Done, Dismiss and Snooze turn it
 // into a line that says so with Undo (`act`): the focus, gone with what was pressed, goes onto Undo, and from there back
 // onto the item.
 function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now: number; ask?: () => void; off: boolean }) {
@@ -216,7 +218,7 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
         <div {...ROW_TARGET} ref={row} data-todo={item.id}
           className={`desk-todo relative -mx-2 flex items-center gap-2 border-b border-(--color-border) px-2 last:border-b-0 min-h-11 py-1.5 ${ROW_CLASS}`}>
           <UnstyledButton data-action="todo-check" aria-label="Mark done" title="Mark done" onClick={(e) => { own(e); take({ kind: 'done' }); }}
-            className="group/ck -my-1.5 -ml-1.5 -mr-1 grid h-11 w-8 shrink-0 place-items-center self-start">
+            className="group/ck -my-1.5 -ml-1.5 -mr-1 grid h-11 w-8 shrink-0 place-items-center self-start mouse:hidden">
             <span className="grid size-[18px] place-items-center rounded-full border-[1.5px] border-(--color-text-dim) text-[11px] leading-none text-transparent group-hover/ck:border-(--color-done) group-hover/ck:text-(--color-done)" aria-hidden="true">&#10003;</span>
           </UnstyledButton>
           <div className="min-w-0 flex-1">
@@ -233,7 +235,7 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
           <MoreMark />
           {/* over the row's right end, on what it hovers (its ⋮ too), from the row's color: ⋯ is the row's own tap */}
           <span className="absolute top-1/2 right-1 hidden -translate-y-1/2 items-center gap-1 bg-[linear-gradient(to_right,transparent,var(--color-border)_12px)] pl-4
-            group-hover:flex group-focus-visible:flex group-has-focus-visible:flex pointer-fine:group-data-expanded:flex">
+            mouse:group-hover:flex mouse:group-focus-visible:flex mouse:group-has-focus-visible:flex mouse:group-data-expanded:flex">
             <Button size="compact-sm" color="done" data-action="todo-row-done" onClick={(e) => { own(e); take({ kind: 'done' }); }}>&#10003; Done</Button>
             <Button size="compact-sm" variant="default" data-action="todo-more" aria-label="More: snooze, dismiss…" title="Snooze, dismiss…">&#8943;</Button>
           </span>

@@ -234,7 +234,7 @@ describe('Todos', () => {
     assert.deepEqual(reqs, []);
   });
 
-  it("on a PC the item hovered shows ✓ Done, as ○, and ⋯, its menu; the menu's Mark done is the same", async () => {
+  it("✓ Done (a mouse's, on hover) ticks it off as ○ (a touch screen's) does; ⋯ opens its menu, whose Mark done is the same", async () => {
     vi.useFakeTimers();
     await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in'), item('0a0b0c', 'rotate it')]));
     await fire(() => row('a1b2c3').querySelector<HTMLElement>('[data-action="todo-row-done"]')!.click());
