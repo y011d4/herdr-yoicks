@@ -180,14 +180,17 @@ const WAITING_BG = 'color-mix(in srgb, var(--color-accent) 50%, var(--color-bg))
  *  screen reader hears that it works from the Desk's live region (Pane.tsx), once, not each tool; ■ is a named button. */
 function Typing({ label, interrupt }: { label: string | null; interrupt?: () => void }) {
   return label === null ? null : (
-    <Paper className="chat-typing w-72 max-w-[92%] self-start rounded-[14px_14px_14px_4px]" withBorder bg="dark.7" pl={12} pr={interrupt ? 4 : 12} py={interrupt ? 3 : 8} data-typing="">
+    <Paper className="chat-typing w-72 max-w-[92%] self-start rounded-[14px_14px_14px_4px]" withBorder bg="dark.7" px={12} py={8} data-typing="">
       <Group gap={8} wrap="nowrap">
         <span aria-hidden className="flex shrink-0 gap-1">
           {[0, 1, 2].map((i) => <span key={i} className={DOT} style={{ animationDelay: `${i * 160}ms` }} />)}
         </span>
         <Text span ff="monospace" fz={12} c="dimmed" truncate>{label}</Text>
+        {/* as high as the label's line (18px), so the bubble is as tall with it as without; on a touch screen it takes taps
+            on 44px around it, past what is drawn (its ::after, out of the box Mantine clips), inside the chat's 10px gaps */}
         {interrupt && (
-          <ActionIcon id="btn-desk-interrupt" className="ml-auto shrink-0" variant="default" size="xl" radius="xl" fz={14} c="blocked"
+          <ActionIcon id="btn-desk-interrupt" className="ml-auto shrink-0 touch:overflow-visible touch:after:absolute touch:after:-inset-[14px]"
+            variant="default" size="xs" radius="xl" fz={12} c="blocked"
             aria-label="Interrupt" title="Interrupt: stop this turn (the message just sent comes back to the composer)" onClick={interrupt}>&#9632;</ActionIcon>
         )}
       </Group>
