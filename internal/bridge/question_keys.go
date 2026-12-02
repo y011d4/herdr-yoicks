@@ -403,6 +403,11 @@ func (s *askScreen) answerKey(q AskQuestion, a askAnswer, cur int) (askKey, bool
 		}
 		return digitKey(pick(a.Pick[0])), true, nil
 	}
+	// typing ticks Type something; its digit was only seen ticking it empty: one holding text whose tick is wrong is
+	// refused before any key
+	if s.typed() != "" && s.options[ts-1].checked != (a.Text != "") {
+		return askKey{}, false, askErr("Type something on %q holds text this answer doesn't tick", q.Header)
+	}
 	for i, r := range s.options {
 		want := a.Text != "" // Type something's
 		if i < len(q.Options) {
@@ -411,9 +416,6 @@ func (s *askScreen) answerKey(q AskQuestion, a askAnswer, cur int) (askKey, bool
 		switch {
 		case r.checked == want:
 			continue
-		case i == ts-1 && s.typed() != "":
-			// typing ticks it; a digit is only known to tick it empty
-			return askKey{}, false, askErr("Type something on %q holds text this answer doesn't tick", q.Header)
 		case cur >= ts:
 			return keyUp, false, nil
 		}

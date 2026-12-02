@@ -154,6 +154,7 @@ func TestAskNext(t *testing.T) {
 		{"multi: to Type something first", "q2.txt", threeQs, three, 1, false, want{key: keyDown}},
 		{"multi: out of the field before a tick", "q2-typed.txt", threeQs, []askAnswer{three[0], {Pick: []string{"Fields"}, Text: "Glossary"}, listNotes}, 1, false, want{key: keyUp}},
 		{"multi: Type something holds text the answer hasn't", "q2-typed.txt", threeQs, []askAnswer{three[0], ans("Fields", "Errors"), listNotes}, 1, false, want{err: true}},
+		{"multi: refused before any tick", "q2-typed.txt", threeQs, []askAnswer{three[0], ans("Examples"), listNotes}, 1, false, want{err: true}},
 		{"multi: untick", "q2-checked.txt", threeQs, []askAnswer{three[0], ans("Fields"), listNotes}, 1, false, want{key: digitKey(3)}},
 		{"multi: all set, down to Next", "q2-typed.txt", threeQs, three, 1, false, want{key: keyDown}},
 		{"multi: Next", "q2-next.txt", threeQs, three, 1, false, want{key: keyEnter, advance: true}},
