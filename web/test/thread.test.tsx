@@ -126,7 +126,8 @@ describe('a worker\'s thread beside the Desk\'s chat', () => {
     // a wake-up telling of it and of a worker nobody knows: a turn cut in two, which the chat shows whole
     const woke = '[yoicks] w-review: working → done\n[yoicks] w-other: working → done';
     await desk([u(START, 1), a('<!-- thread w-review: first job done -->\nok', 2), u(woke, 2), u(again, 3), a('<!-- thread w-review: second job started -->\nok', 4)]);
-    const notice = $(chat, '.chat-notice-agent[data-agent="w-review"]')!;
+    const notice = chat.querySelectorAll<HTMLElement>('.chat-notice-agent[data-agent="w-review"]')[1]; // the wake-up's ([0]: its first start's)
+    assert.ok(notice.closest('.chat-notice')!.textContent!.includes('working → done'), 'the wake-up\'s notice');
     await fire(() => notice.click());
     assert.equal(store.thread?.key, 'w-review', 'a turn cut in pieces: the thread its piece went to');
     const heads = chat.querySelectorAll<HTMLElement>('.chat-thread [data-agent="w-review"]');
@@ -145,6 +146,7 @@ describe('a worker\'s thread beside the Desk\'s chat', () => {
     await desk([u(START, 1), a('<!-- thread w-review, w-docs -->', 2)]);
     await fire(() => $(chat, '.chat-notice-agent[data-agent="w-review"]')!.click());
     assert.deepEqual(texts(pane, '[data-thread-ref] .mantine-Text-root:last-child'), ['w-review, w-docs'], 'no words: its names');
+    assert.equal($(pane, '[data-thread-ref]')!.tagName, 'DIV', 'nothing to find it by in the chat: no button');
   });
 
   it('on a phone a worker\'s name opens the agent, no thread', async () => {
