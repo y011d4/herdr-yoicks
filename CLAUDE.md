@@ -941,7 +941,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   keyCode 229), and once per held key (`composer-keys.ts`); on a touch device only Send sends.
 - **`ui/App.tsx`: `#topbar`, `#reconnect-banner` and `#screen` stay the same elements** for the
   app's life (e2e observes `#screen`); a route render swaps what is inside them only.
-- **The shell never scrolls, not even by script**: `body` is `position: relative; overflow: clip` (style.css). With
+- **The page never scrolls, not even by script**: `body` is `position: relative; overflow: clip` (style.css). With
   `overflow: hidden` a `scrollIntoView` or a focus could still scroll it whenever something placed absolutely with no
   positioned ancestor sat past the window's bottom (an `sr-only` label far down a Desk's long column): opening a thread
   at its item scrolled the whole shell up and left an empty strip under it. The shots' `screen-thread*-pc-short` show it.

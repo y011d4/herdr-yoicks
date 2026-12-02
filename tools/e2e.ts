@@ -3758,6 +3758,9 @@ async function shots(o: Record<string, any>): Promise<number> {
           shoot: () => component(s.name, size) }))),
     ];
     const names = jobs.map((j) => j.name);
+    // a scene's size no SIZES has would drop it from the shots unsaid
+    const size = scenes.flatMap((s) => s.sizes ?? []).find((id) => !SIZES.some((z) => z.id === id));
+    if (size) throw new Error(`shots: no size ${size} (tools/shots-fixture.ts's scenes, e2e.ts's SIZES)`);
     const bad = names.find((n, i) => !/^[a-z0-9-]{1,64}$/.test(n) || names.indexOf(n) !== i);
     if (bad) throw new Error(`shots: ${bad} is twice or not [a-z0-9-] (tools/shots-fixture.ts, web/src/shots.tsx)`);
     /** An expression's value in a blank page of its own. */
