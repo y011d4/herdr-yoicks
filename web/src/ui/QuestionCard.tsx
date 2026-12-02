@@ -1,6 +1,6 @@
 /**
  * ui/QuestionCard.tsx — what a blocked worker waits on, as a card in its Desk's chat (ChatLog.tsx: under the worker's last
- * `→ blocked` notice, else at the chat's end; where it was first drawn it stays: questions.ts's placeOf), answered there.
+ * `→ blocked` notice while the chat has it, else at the chat's end, where it then stays: questions.ts's atChatEnd), answered there.
  *
  * Its AskUserQuestion, read whole from its transcript (questions.ts), is a card closed at first: who, how many questions and
  * their headers, the first one, Answer…, and the way to its screen. Answer… opens it in place, the chat brought to its top
@@ -29,7 +29,7 @@ import { isQuestion, read as readPrompt, usePrompt, type RowPrompt } from '../bl
 import { DESKTOP_QUERY } from '../composer-keys.ts';
 import { focusInHerdr, showAgent } from '../nav.ts';
 import { showToast } from '../notify.ts';
-import { placeOf, readQuestion, useCard, useQuestion } from '../questions.ts';
+import { atChatEnd, readQuestion, useCard, useQuestion } from '../questions.ts';
 import { findPane, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import type { AskQuestion } from '../transcript.ts';
@@ -69,7 +69,9 @@ export function QuestionCard({ paneId, name, at }: { paneId: string; name: strin
     el.addEventListener('answer', answer);
     return () => { grown.disconnect(); el.removeEventListener('answer', answer); clearTimeout(lit); };
   }, [has]);
-  if (!has || placeOf(paneId, at) !== at) return null;
+  if (!has) return null;
+  if (at === 'end') atChatEnd(paneId, true); // drawn at the end: it stays there
+  else if (atChatEnd(paneId)) return null; // under its notice only while it isn't at the end
   return (
     <div ref={box} className={CARD} data-chat-prompt={name} data-question-card={paneId}>
       {q?.id ? <Asked key={q.id} paneId={paneId} name={name} asked={q} box={box} /> : <OnScreen key={screen!.id} paneId={paneId} name={name} asks={screen!} />}

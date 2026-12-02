@@ -560,8 +560,10 @@ All in `internal/bridge/` (one package):
   read): its drawer (`showAgent`). In the Desk's chat a blocked worker has its card (`ui/QuestionCard.tsx`): under its last status notice where that says `→ blocked`,
   while the State has it blocked still (`transcript.ts`'s `lastBlocked`, `ChatLog.tsx`'s `WorkerAsks`: its pane by
   `agent.herdrName`, nav.ts's `paneNamed`), else, for a blocked agent of the Desk's account that no notice carries, after the
-  chat's items (`EndAsks`, before the outbox and the typing bubble); where it was first drawn it stays until the wait is over
-  (`questions.ts`'s `placeOf`), so a notice coming in later doesn't move a card being typed in. What it shows is the pane's
+  chat's items (`EndAsks`, before the outbox and the typing bubble). Drawn at the end, it stays there until the wait is over
+  (`questions.ts`'s `atChatEnd`), so a notice coming in later doesn't move a card being typed in; under its notice it is only
+  while the chat has that notice, so a Clear, a fresh session or a reload without it puts the card at the end: a blocked
+  agent of the Desk's account always has its card in a running Desk's chat, once something of its wait is read. What it shows is the pane's
   open AskUserQuestion (`questions.ts`'s `useQuestion`: `GET /api/panes/:id/question` as it turns blocked and every 10 s while a
   card shows it, a first none read again 1.5 s on before it counts), else its screen's prompt (`blocked-prompts.ts`'s
   `usePrompt`), else nothing. A question's card is closed at first (who, how many and their headers, the first one, Answer…,

@@ -25,7 +25,7 @@ import { createRoot } from 'react-dom/client';
 import { DESKTOP_QUERY } from '../composer-keys.ts';
 import { openWorker, paneNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
-import { placeOf } from '../questions.ts';
+import { atChatEnd } from '../questions.ts';
 import { deskThreads, findPane, openThread, sentThread, setDeskChat, store, subscribe, threadKey } from '../store.ts';
 import { theme, useWide } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
@@ -810,11 +810,11 @@ function WorkerAsks({ name }: { name: string }) {
 }
 
 /** At the end of Desk `desk`'s chat, after its items: the cards of its account's blocked agents no notice in it carries (one
- *  started by hand, one whose watch ended, one whose notice waits behind the Desk's question), and of those whose card was
- *  first drawn here (a notice coming in later leaves it). `noticed`: the panes the notices carry. */
+ *  started by hand, one whose watch ended, one whose notice waits behind the Desk's question, every one after a Clear or in a fresh session), and of those whose
+ *  card was drawn here (a notice coming in later leaves it: questions.ts's atChatEnd). `noticed`: the panes the notices carry. */
 function EndAsks({ desk, noticed }: { desk: string; noticed: string[] }) {
   const ids = useSyncExternalStore(subscribe, () => (store.appState?.orchestrators.find((o) => o.name === desk)?.agents ?? [])
-    .filter((id) => findPane(id)?.pane?.agent?.status === 'blocked' && (!noticed.includes(id) || placeOf(id) === 'end')).join(' '));
+    .filter((id) => findPane(id)?.pane?.agent?.status === 'blocked' && (!noticed.includes(id) || atChatEnd(id))).join(' '));
   return ids ? ids.split(' ').map((id) => {
     const p = findPane(id);
     return <QuestionCard key={id} paneId={id} name={p?.pane.agent?.herdrName || p?.tab.label || id} at="end" />;
