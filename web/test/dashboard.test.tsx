@@ -201,6 +201,22 @@ describe("A blocked agent's row", () => {
     assert.equal(row(c).querySelector('[data-answered]')!.textContent, 'You answered cherry');
   });
 
+  it('a read that lands while a finger is down shows once it lifts, as the list holds still (a part replaced under it loses the touch)', async () => {
+    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+    const c = await show(fresh()); // no menu on its screen yet
+    await flush();
+    const touch = (type: string, fingers: number) =>
+      fire(() => document.body.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: Array.from({ length: fingers }, () => ({ clientX: 0 }) as Touch) })));
+    await touch('touchstart', 1);
+    screens.p6 = ASK;
+    await tick();
+    assert.equal(reads().length, 2);
+    assert.equal(asked(c), null, 'held');
+    await touch('touchend', 0);
+    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+    assert.equal(asked(c), 'Pick a fruit');
+  });
+
   it('with no question on its screen, the row as it is; once not blocked, no read, and its next wait starts afresh', async () => {
     vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
     screens.p6 = '❯ 1. Yes\n  2. No'; // a menu, but nothing says what it asks

@@ -45,12 +45,20 @@ const prompts = new Map<string, RowPrompt | null>(); // a pane's last read (null
 const shown = new Map<string, number>(); // the rows showing each blocked pane
 const reading = new Set<string>();
 const fns = new Set<() => void>();
-const tell = (): void => fns.forEach((f) => f());
+// What the rows draw: the reads as they land, but none while a finger is down (a row's part replaced under it would lose
+// the touch's end, as a list's State is held: Dashboard.tsx's useHeldState), then on the macrotask after it lifts.
+let drawn = new Map(prompts);
+let touching = false;
+const tell = (): void => { if (touching) return; drawn = new Map(prompts); fns.forEach((f) => f()); };
+const lift = (e: TouchEvent): void => { if (!e.touches.length) { touching = false; setTimeout(tell, 0); } };
+addEventListener('touchstart', () => { touching = true; }, { capture: true, passive: true });
+addEventListener('touchend', lift, true);
+addEventListener('touchcancel', lift, true);
 const listen = (f: () => void): (() => void) => { fns.add(f); return () => fns.delete(f); };
 const blocked = (id: string): boolean => findPane(id)?.pane?.agent?.status === 'blocked';
 let timer: ReturnType<typeof setInterval> | undefined;
 
-subscribe(() => { for (const id of prompts.keys()) if (!blocked(id)) prompts.delete(id); });
+subscribe(() => { for (const id of prompts.keys()) if (!blocked(id)) { prompts.delete(id); drawn.delete(id); } });
 
 async function read(paneId: string): Promise<void> {
   if (reading.has(paneId)) return;
@@ -79,7 +87,7 @@ export function usePrompt(paneId: string, isBlocked: boolean): RowPrompt | null 
       if (!shown.size) { clearInterval(timer); timer = undefined; }
     };
   }, [paneId, isBlocked]);
-  const p = useSyncExternalStore(listen, () => prompts.get(paneId) ?? null);
+  const p = useSyncExternalStore(listen, () => drawn.get(paneId) ?? null);
   return isBlocked ? p : null;
 }
 

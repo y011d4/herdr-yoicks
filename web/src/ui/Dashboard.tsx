@@ -166,16 +166,17 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
               // what it waits on, in place of where it runs: its question and the answers a tap gives (a press each, not the row's click)
               <span className="mt-1 flex flex-col gap-1.5 rounded-r-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-2 py-1.5 whitespace-normal" data-row-prompt={paneId}>
                 <Text span fz={13} lh={1.35} c="var(--color-text)" lineClamp={3} title={asks.question}>{asks.question}</Text>
-                {asks.answered ? <Text span fz={12} c="accent" lineClamp={2} data-answered="">{`You answered ${asks.answered}`}</Text> : (
-                  <span className="flex flex-wrap gap-1.5">
+                <span className="flex flex-wrap items-center gap-1.5">
+                  {asks.answered ? <Text span fz={12} c="accent" lineClamp={2} data-answered="">{`You answered ${asks.answered}`}</Text> : <>
                     {now.map((o) => (
                       <Button key={`${asks.id}\n${o.send}`} size="compact-sm" variant="default" className="max-w-full border-(--color-blocked)/70 touch:h-9" data-answer={o.send}
                         title={o.description || undefined} onClick={(e) => { e.stopPropagation(); void answer(paneId, asks, o); }}>{`${o.send} ${o.label}`}</Button>
                     ))}
                     {/* the row's own menu (its click): the other answers, Type an answer… */}
                     <Button size="compact-sm" variant="default" className="touch:h-9" data-action="answer-more" aria-label="More answers">&#8943;</Button>
-                  </span>
-                )}
+                  </>}
+                  {review && <ReviewMark />}
+                </span>
               </span>
             ) : (
               <span className="flex min-w-0 items-center gap-2"><CardWhere card={card} />
