@@ -618,8 +618,9 @@ export function threadItems(items: TimelineItem[], workers: Iterable<string>): T
     if (it.kind !== 'user' || isInterrupt(it)) return void central.push(it);
     const { before, body, after } = splitNotices(it.text);
     const kept = blocked.get(i) ?? [];
-    const words = body || it.images?.length ? [{ text: body, images: true, to: asked(body), central: !asked(body) }] : [];
-    const parts: Part[] = [...before.map((l, j) => notice(l, kept.includes(j))), ...words, ...after.map((l, j) => notice(l, kept.includes(before.length + j)))];
+    const words = (): Part[] => { const to = asked(body); return body || it.images?.length ? [{ text: body, images: true, to, central: !to }] : []; };
+    // in the turn's order: a start among its notices begins the thread the words after it go to
+    const parts: Part[] = [...before.map((l, j) => notice(l, kept.includes(j))), ...words(), ...after.map((l, j) => notice(l, kept.includes(before.length + j)))];
     if (parts.every((p) => p.to === parts[0].to && p.central === parts[0].central)) return put(it, parts[0]?.to ?? null, parts[0]?.central ?? true);
     for (const p of parts) {
       const piece: TimelineItem = { ...it, text: p.text };

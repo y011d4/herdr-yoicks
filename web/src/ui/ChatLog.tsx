@@ -625,8 +625,8 @@ function ThreadHead({ names, summary }: { names: string[]; summary: string }) {
 function WorkerName({ name }: { name: string }) {
   const status = useSyncExternalStore(subscribe, () => paneNamed(name)?.agent?.status ?? 'stopped');
   return (
-    <UnstyledButton className="inline-flex shrink-0 items-center gap-1.5 font-semibold underline-offset-2 hover:underline" fz="inherit"
-      data-agent={name} onClick={() => openAgentNamed(name)}><StatusDot status={status} />{name}</UnstyledButton>
+    <UnstyledButton className="inline-flex min-w-0 max-w-full items-center gap-1.5 font-semibold underline-offset-2 hover:underline" fz="inherit" title={name}
+      data-agent={name} onClick={() => openAgentNamed(name)}><StatusDot status={status} /><span className="truncate">{name}</span></UnstyledButton>
   );
 }
 

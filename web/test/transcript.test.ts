@@ -925,6 +925,9 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     const { threads } = threadItems([a('<!-- thread w-a -->\nfrom before'), start('p1'), a('<!-- thread w-a -->\nfirst job'), start('p2'), a('<!-- thread w-a -->\nsecond job')], []);
     assert.deepEqual([...threads].map(([k, v]) => [k, v.length]), [['w-a', 1], ['w-a#2', 2], ['w-a#3', 2]]);
     assert.deepEqual([...threadItems([start('p1'), a('<!-- thread w-a -->\nits job')], []).threads.keys()], ['w-a'], 'its first start: no new one');
+    // a turn's parts in order: its words after a start among its notices go to the new thread
+    const asks = threadItems([start('p1'), u('[yoicks] started w-a (pane p2) in /src/b; go\n\n> Agent: w-a (pane p2, working)\n\nand this')], []);
+    assert.deepEqual([...asks.threads].map(([k, v]) => [k, v.length]), [['w-a', 1], ['w-a#2', 1]], 'whole: both its parts go there');
     // a worktree removed goes to the thread it was started in, the longest dir its line names
     const at = (pane: string, dir: string): TimelineItem => u(`[yoicks] started w-a (pane ${pane}) in ${dir}; delivered to w-a: go`);
     const moved = threadItems([at('p1', '/src/a'), at('p2', '/src/a b'), u('[yoicks] removed /src/a and branch a'), u('[yoicks] removed /src/a b and branch b')], []);
