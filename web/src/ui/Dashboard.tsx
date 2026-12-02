@@ -5,7 +5,7 @@
  * the agents a Desk lists (agentCards) and the State such a list draws while a finger is down (useHeldState); and the
  * topbar's ⚙ and icon button. (The agents list it was named for is gone: each Desk lists its own.)
  */
-import { ActionIcon, Badge, Loader, Menu, NavLink, Text } from '@mantine/core';
+import { ActionIcon, Badge, Menu, NavLink, Text } from '@mantine/core';
 import { useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type TouchEvent } from 'react';
 import { dashboardCards, modelLabel, shownStatus, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
@@ -175,10 +175,9 @@ export const ROW_CLASS = 'group cursor-pointer hover:bg-(--color-border) active:
 export const ROW_ITEM = { className: 'min-h-11', fz: 'md' } as const;
 
 /** ⋮ at a row's end: a tap anywhere on the row opens its menu. Not a button of its own (the row is one): dim, the text's
- *  color while the row is hovered or its menu open; a spinner while the row is `busy`. */
-export function MoreMark({ busy = false }: { busy?: boolean }) {
-  return busy ? <Loader size={14} />
-    : <span className="row-more shrink-0 text-(--color-text-dim) group-hover:text-(--color-text) group-data-expanded:text-(--color-text)" aria-hidden="true">&#8942;</span>;
+ *  color while the row is hovered or its menu open. */
+export function MoreMark() {
+  return <span className="row-more shrink-0 text-(--color-text-dim) group-hover:text-(--color-text) group-data-expanded:text-(--color-text)" aria-hidden="true">&#8942;</span>;
 }
 
 /** Desk `desk`'s composer now quotes agent `card` (its name, purpose, pane id and status), to ask its orchestrator about

@@ -352,6 +352,12 @@ const shots: Shot[] = [
     act: () => tap('.desk-todo', '[data-todo-menu]') },
   { name: 'todo-snooze', sizes: ['phone', 'narrow-phone'], pad: 16, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
     act: async () => { await tap('.desk-todo', '[data-todo-menu]'); await tap('[data-todo-menu] [data-action=todo-snooze]', '[data-snooze]'); } },
+  // on a PC, in the Desk's column, an item hovered shows ✓ Done and ⋯ over its right end (here focused from the keyboard,
+  // which shows them too: a shot has no pointer); one ticked off with ○ says so, with Undo, until its request goes
+  { name: 'todo-hover', sizes: ['pc'], pc: 300, pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+    act: async () => { (await shown('[data-todo="d4e5f6"]')).focus(); } },
+  { name: 'todo-undo', sizes: ['phone', 'pc'], pc: 300, pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+    act: async () => { await tap('[data-todo="d4e5f6"] [data-action=todo-check]', '[data-todo-undo]'); blur(); } },
 
   // a PC's: a Desk's panel (what waits there, its agents), one with a question put off, and the rail of Desks
   { name: 'home-panel', sizes: ['pc'], pc: 300, draw: () => <DeskPanel name="personal" /> },
