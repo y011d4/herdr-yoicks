@@ -22,7 +22,7 @@ import { SettingsButton, orchestratorLabel, useHeldState } from './Dashboard.tsx
 import { addDesk } from './DeskSettings.tsx';
 import { DeskPanel } from './DeskPanel.tsx';
 import { StatusDot } from './Status.tsx';
-import { NeedsBadge, needsYou, useMinute } from './Todos.tsx';
+import { NeedsBadge, needsYou, useActed, useMinute } from './Todos.tsx';
 
 // a Desk's square, and "+"'s
 const SQUARE = 'relative grid size-10 shrink-0 place-items-center rounded-xl';
@@ -41,6 +41,7 @@ export function Sidebar({ dot, desk }: { dot: ReactNode; desk: string | null }) 
 export function Rail({ dot, desk, pick }: { dot: ReactNode; desk: string | null; pick?: (name: string) => void }) {
   const [state, hold] = useHeldState();
   const now = useMinute();
+  useActed(); // its counts leave out the items acted on
   return (
     <nav id="desk-rail" aria-label="Desks" {...hold}
       className="flex w-[68px] shrink-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain [overflow-anchor:none] border-r border-(--color-border) bg-(--mantine-color-dark-9) pb-3 [scrollbar-width:none]">

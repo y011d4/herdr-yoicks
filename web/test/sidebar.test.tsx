@@ -7,8 +7,10 @@
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
+import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
+import { UNDO_WINDOW } from '../src/todos.ts';
 import type { AppState, TodoItem } from '../src/types.ts';
 import { settingsDesk } from '../src/nav.ts';
 import { Sidebar } from '../src/ui/Sidebar.tsx';
@@ -111,6 +113,41 @@ describe('Sidebar', () => {
     const none = await show(null, fresh());
     assert.deepEqual(marked(none), []);
     assert.ok(!none.querySelector('#desk-panel-name') && none.querySelector('#desk-panel'), 'the column stays, empty but Other');
+  });
+
+  it('an item done, dismissed or snoozed is out of every count at once, its line with Undo in the list; an Undo or a failed request counts it again', async () => {
+    vi.useFakeTimers();
+    clearToasts();
+    const s = fresh();
+    s.orchestrators[0].todos = [item('t1', 'Merge the PR'), item('t2', 'Log in'), { ...item('t3', 'Rotate the key'), due: Date.now() + 3_600_000 }];
+    const c = await show('personal', s);
+    const $ = (sel: string): HTMLElement => c.querySelector<HTMLElement>(sel)!;
+    const undo = (id: string): Promise<void> => fire(() => $(`[data-todo-undo="${id}"] [data-action="todo-undo"]`).click());
+    // the rail's badge, the column's Needs you, its Later
+    const counts = (): string[] => [desks(c)[0][3], $('[data-panel="needs"]').firstElementChild!.textContent!, $('[data-action="todo-later"]').textContent!];
+    assert.deepEqual(counts(), ['2', 'Needs you · 2', 'Later (1) ›']);
+    await fire(() => $('[data-todo="t1"] [data-action="todo-check"]').click());
+    assert.deepEqual(counts(), ['1', 'Needs you · 1', 'Later (1) ›'], 'done: at once, not once the undo window is over');
+    assert.ok($('[data-todo-undo="t1"]'), 'its line, with Undo');
+    await undo('t1');
+    assert.deepEqual(counts(), ['2', 'Needs you · 2', 'Later (1) ›'], 'Undo: counted again');
+    await fire(() => $('[data-todo="t1"]').click());
+    await fire(() => $('[data-todo-menu="t1"] [data-action="todo-snooze"]').click());
+    await fire(() => $('[data-snooze="t1"] [data-snooze-at]').click());
+    assert.deepEqual(counts(), ['1', 'Needs you · 1', 'Later (1) ›'], 'snoozed: neither due now nor later until the State says so');
+    await undo('t1');
+    await fire(() => $('[data-action="todo-later"]').click());
+    await fire(() => $('[data-todo="t3"]').click());
+    await fire(() => $('[data-todo-menu="t3"] [data-action="todo-dismiss"]').click());
+    assert.deepEqual(counts(), ['2', 'Needs you · 2', 'Later (0) ▾'], "dismissed: Later's count too");
+    await undo('t3');
+    assert.deepEqual(counts(), ['2', 'Needs you · 2', 'Later (1) ▾']);
+    vi.stubGlobal('fetch', async () => ({ ok: false, status: 500, json: async () => ({ error: { code: 'error', message: 'disk full' } }) }));
+    await fire(() => $('[data-todo="t2"] [data-action="todo-check"]').click());
+    assert.deepEqual(counts(), ['1', 'Needs you · 1', 'Later (1) ▾']);
+    await fire(() => { vi.advanceTimersByTime(UNDO_WINDOW); });
+    assert.deepEqual(getToasts().map((t) => t.title), ['Could not tick it off']);
+    assert.deepEqual(counts(), ['2', 'Needs you · 2', 'Later (1) ▾'], 'the request failed: counted again');
   });
 
   it('holds still while a finger is down; the latest State shows after the last one lifts, in the same #desk-rail', async () => {

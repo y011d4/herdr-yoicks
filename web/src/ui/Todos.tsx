@@ -17,7 +17,8 @@
  * under Later, out of the needs-you count, and comes back with a reminder then; its orchestrator isn't told); and on a
  * running Desk talking about it, Ask the orchestrator puts its quote into the composer (transcript.ts's todoQuote: its
  * text, id, worker and link). Done, Dismiss and Snooze turn the item into a line saying so with Undo for todos.ts's
- * UNDO_WINDOW (5 s), and only then is the request sent: an Undo sends nothing (`act`). A link shows a GitHub PR's
+ * UNDO_WINDOW (5 s), and only then is the request sent: an Undo sends nothing (`act`). Meanwhile it is out of every count
+ * (openTodos), back in at an Undo or a failure. A link shows a GitHub PR's
  * repository and number, any other its host (todos.ts's linkLabel); an agent's name opens it (openAgentNamed).
  */
 import { Anchor, Badge, Button, CloseButton, Group, Loader, Menu, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
@@ -55,9 +56,9 @@ const asksUser = (o: OrchestratorView): boolean =>
 const putOff = (o: OrchestratorView): number => o.headless?.deferred?.length ?? 0;
 
 /** What waits on the user at Desk `o`: its account's blocked agents, its orchestrator itself when it
- *  waits, the questions put off, its items due now. */
+ *  waits, the questions put off, its items due now but those acted on (openTodos). */
 export function needsYou(o: OrchestratorView, state: AppState, now: number): number {
-  return deskSummary(agentCards(state, o), store.seenDone).blocked.length + (asksUser(o) ? 1 : 0) + putOff(o) + splitTodos(o.todos ?? [], now).now.length;
+  return deskSummary(agentCards(state, o), store.seenDone).blocked.length + (asksUser(o) ? 1 : 0) + putOff(o) + splitTodos(openTodos(o), now).now.length;
 }
 
 /** The count on a Desk's square (the rail's, a phone's topbar's); nothing at 0. */
@@ -98,6 +99,7 @@ export function Blocked({ cards, ask, askOff }: { cards: DashboardCard[]; ask?: 
 export function Todos({ o, now, ask }: { o: OrchestratorView; now: number; ask?: (it: TodoItem) => void }) {
   const off = !!o.headless?.pending;
   const [open, setOpen] = useState(false);
+  useActed(); // Later's count
   const { now: due, later } = splitTodos(o.todos ?? [], now);
   if (!due.length && !later.length) return null;
   return (
@@ -106,7 +108,7 @@ export function Todos({ o, now, ask }: { o: OrchestratorView; now: number; ask?:
       {later.length > 0 && (
         <UnstyledButton className="self-start py-1 text-[12px] font-semibold text-(--color-text-dim) hover:text-(--color-text)" data-action="todo-later"
           aria-expanded={open} onClick={() => setOpen(!open)}>
-          {`Later (${later.length}) ${open ? '▾' : '›'}`}
+          {`Later (${splitTodos(openTodos(o), now).later.length}) ${open ? '▾' : '›'}`}
         </UnstyledButton>
       )}
       {open && later.map((it) => <Todo key={it.id} desk={o.name} item={it} now={now} ask={ask && (() => ask(it))} off={off} />)}
@@ -119,14 +121,22 @@ export function Todos({ o, now, ask }: { o: OrchestratorView; now: number; ask?:
 // under a Desk no longer on show, still goes. An Undo (`setPending(key)`) clears its timer: nothing is sent.
 interface Pending { action: TodoAction; sent: boolean; timer?: ReturnType<typeof setTimeout> }
 const pending = new Map<string, Pending>();
+let acted = 0; // changes so far: what useActed re-renders on
 const listeners = new Set<() => void>();
 function setPending(key: string, p?: Pending): void {
   if (p) pending.set(key, p);
   else { clearTimeout(pending.get(key)?.timer); pending.delete(key); }
+  acted++;
   for (const l of listeners) l();
 }
 const subscribe = (l: () => void): (() => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 const usePending = (key: string): Pending | undefined => useSyncExternalStore(subscribe, () => pending.get(key));
+/** Re-renders at each item acted on, undone, failed or over: a component that counts items (needsYou, openTodos) calls it,
+ *  so its count drops at the tap and comes back at an Undo or a failure. */
+export const useActed = (): number => useSyncExternalStore(subscribe, () => acted);
+/** Desk `o`'s items but those acted on (done, dismissed or snoozed: Undo still shows, or its request is on its way): what
+ *  every count of them counts. Their rows stay in the list, each its line with Undo. */
+export const openTodos = (o: OrchestratorView): TodoItem[] => (o.todos ?? []).filter((it) => !pending.has(`${o.name}/${it.id}`));
 
 const FAILED = { done: 'Could not tick it off', dismiss: 'Could not dismiss it', snooze: 'Could not snooze it' };
 
