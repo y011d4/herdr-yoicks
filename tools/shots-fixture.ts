@@ -7,7 +7,7 @@
  * screen has drawn what it shows; shots waits for it, then for the fonts, the images and two frames. A new component
  * is no screen: one entry in web/src/shots.tsx's `shots`, drawn alone on this same data.
  */
-import type { AppState, ConfigResponse, ConfigSchedule, InterruptResponse, RulesResponse, ScheduleTemplate } from '../web/src/types.ts';
+import type { AppState, ConfigResponse, ConfigSchedule, InterruptResponse, QuestionResponse, RulesResponse, ScheduleTemplate } from '../web/src/types.ts';
 import { quoteLine, type TimelineItem } from '../web/src/transcript.ts';
 
 /** The fixture's "now" (ms); the browser's clock is frozen 30s after it. */
@@ -216,6 +216,9 @@ const SHELL = ['\u001b[32m$\u001b[0m npm test', '', ' \u001b[32m✓\u001b[0m tes
   ' Test Files  27 passed (27)'].join('\n');
 /** A pane's screen as ANSI (GET /api/panes/:id/read and the watch's pushes); the shell's for any other pane. */
 export const screen = (paneId: string): string => ({
+  // a permission (a shot makes flaky-test, p2, blocked on it)
+  p2: ['─'.repeat(60), ' Bash command', ' Build the docs site and check its links', '╌'.repeat(60), ' pnpm --dir site build', '╌'.repeat(60), ' Do you want to proceed?',
+    ' \u001b[36m❯ 1. Yes\u001b[0m', '   2. Yes, and always allow pnpm --dir site build in this project', '   3. No', '', ' Esc to cancel · Tab to amend'].join('\n'),
   p1: ['\u001b[1m●\u001b[0m Bash(npm test)', '  ⎿  Test Files  27 passed (27)', '', '────────────────────────────────────────────────', ' ☐ Tests', '',
     'Run the Go tests now as well?', '', '\u001b[36m❯ 1. Yes\u001b[0m', '     Run go test ./... in the repo', '  2. No', '     Skip them for now',
     '  3. Type something.', '', 'Enter to select · ↑/↓ to navigate · Esc to cancel'].join('\n'),
@@ -256,3 +259,20 @@ export const scenes: Scene[] = [
   { name: 'screen-thread-closed', hash: '#/desk/personal', sizes: ['pc-short'], ready: `${items('#screen')} && ${asked} && ${chatAsked} && ${collapsed} &&
     (window.closedOnce || void (${threadOpen} ? (document.getElementById('btn-thread-close').click(), window.closedOnce = true) : ${openThread})) && !document.querySelector('#thread-pane')` },
 ];
+
+/** A blocked pane's open AskUserQuestion, from its transcript (GET /api/panes/:id/question); none for any other pane (its
+ *  screen is read then). review's (p1): its first question is the one its screen shows, then a multiSelect one and one with
+ *  previews. */
+export const questions: Record<string, QuestionResponse> = {
+  p1: { id: 'toolu_01review', questions: [
+    { question: 'Run the Go tests now as well?', header: 'Tests', multiSelect: false, options: [
+      { label: 'Yes', description: 'Run go test ./... in the repo' }, { label: 'No', description: 'Skip them for now' }] },
+    { question: 'What should the review cover besides the diff?', header: 'Checks', multiSelect: true, options: [
+      { label: 'Types', description: 'pnpm run check:contract' }, { label: 'Screens', description: "The PR's screenshots, phone and PC" },
+      { label: 'Docs', description: 'The pages the change should update' }] },
+    { question: 'How should the review comment look?', header: 'Comment', multiSelect: false, options: [
+      { label: 'A summary', description: '', preview: '## Review of #109\n- 2 findings\n- tests: 282 passed' },
+      { label: 'Inline', description: '', preview: 'web/src/ui/Toasts.tsx:42\n  The toast covers the composer on a phone.\n\nweb/src/notify.ts:18\n  A second toast replaces the first one.' },
+      { label: 'Both', description: '', preview: '## Review of #109\n- 2 findings, inline\n- tests: 282 passed' }] },
+  ] },
+};

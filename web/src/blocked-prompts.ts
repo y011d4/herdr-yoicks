@@ -62,7 +62,7 @@ let timer: ReturnType<typeof setInterval> | undefined;
 
 subscribe(() => { for (const id of prompts.keys()) if (!blocked(id)) { prompts.delete(id); drawn.delete(id); } });
 
-async function read(paneId: string): Promise<void> {
+export async function read(paneId: string): Promise<void> {
   if (reading.has(paneId) || !blocked(paneId)) return; // a row held under a finger may still draw it blocked
   reading.add(paneId);
   try {

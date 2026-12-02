@@ -160,8 +160,14 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     opts.jump(away, unread);
   }
   const toEnd = (): void => { pinned = true; chatEl.scrollTop = chatEl.scrollHeight; };
+  // `held`: a card opened in the chat to be answered there (ui/QuestionCard.tsx's `unpin` event) unpinned it, and the chat
+  // reaching its end doesn't pin it again (opening may scroll it there, a short chat): what comes in meanwhile would carry the
+  // card away. The user's own scroll (a finger moving, a wheel) or the ↓ ends it.
+  let held = false;
+  chatEl.addEventListener('unpin', () => { pinned = false; held = true; reportJump(); }, { signal, capture: true });
+  for (const user of ['touchmove', 'wheel']) chatEl.addEventListener(user, () => { held = false; }, { signal, passive: true });
   chatEl.addEventListener('scroll', () => {
-    if (fromBottom() < NEAR_BOTTOM_PX) pinned = true;
+    if (fromBottom() < NEAR_BOTTOM_PX) pinned ||= !held;
     else if (chatEl.scrollTop < lastTop) pinned = false;
     lastTop = chatEl.scrollTop;
     reportJump();
@@ -714,6 +720,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     toBottom() {
       if (destroyed || mode !== 'chat') return;
       pinned = true; // a scroll up on its way unpins it again
+      held = false;
       chatEl.scrollTo({ top: chatEl.scrollHeight, behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
       reportJump();
     },

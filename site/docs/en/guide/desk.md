@@ -98,8 +98,8 @@ right of the chat. It is drawn from the same chat (nothing more is read), so it 
   messages quoting it (an **Ask** on its row or on a to-do item of its), in the chat's order. A message about several
   workers is in full in the chat: the thread has a line pointing at it, which brings it into view there. On its top,
   the worker's name and status (or **ended**), its purpose, and while it runs **Screen** (its drawer) and **herdr ↗**.
-- **What it doesn't:** what a worker waits on you for. Its question and its answers stay in the Desk's chat, under its
-  `→ blocked` line, and on its row.
+- **What it doesn't:** what a worker waits on you for. Its card stays in the Desk's chat, under its `→ blocked` line
+  ([A worker waiting on you](#worker-asks)), and its question on its row.
 - **Replying in it:** while its worker runs, a thread has a composer of its own at its foot. What you send there goes
   to the **Desk**, never to the worker itself (that is **Screen**): a message to the orchestrator in its one conversation,
   after the worker's quote, as its row's **Ask** gives it (`> Agent: <name> — <purpose> (pane <id>, <status>)`), which
@@ -165,6 +165,31 @@ before the last question has its own.
 Questions put off stay across Stop and a bridge restart, as the session does; **Clear**, a fresh
 session, drops them.
 
+## A worker waiting on you {#worker-asks}
+
+A worker blocked on you has a card in the Desk's chat, under the latest `[yoicks] <worker>: … → blocked` line about it,
+until it moves on. A worker of the Desk's account that no such line names (one you started by hand, say) has its card at
+the end of the chat; a card stays where it first showed.
+
+- **Its questions** (Claude Code's AskUserQuestion, read from the worker's transcript): closed, the card says who asks,
+  how many questions and their headers, and the first one. **Answer…** opens it in place: a step for each question
+  (ticked once it has an answer) and, for several, a last one, **Review**; every option with its description. A tap on
+  an option goes on to the next question (the only one's is sent at once); a question taking several answers has boxes to
+  tick and **Next**. **Type something** is a field of one line (Enter, or a phone's return key, goes on). A question with
+  previews shows the picked option's preview, as text, and a field for notes on it. **Review** lists the answers, each
+  with **Edit**; **Send answers** sends them all, and the bridge types them into the worker's dialog, reading its screen
+  before each key. ▴ closes the card; what you gave stays in it until the worker moves on.
+- **Chat about this** answers none of them: the worker declines the questions, and once its turn has ended it gets what
+  you wrote there (the worker, not the orchestrator).
+- While the card is open, its head (the worker, the steps, the question) stays at the top of the chat and **Back** /
+  **Next** at its bottom as you scroll; on a phone with the keyboard up, the head takes a line each. Opening it stops the
+  chat from following new messages (the ↓ brings that back), so nothing carries the card away while you answer.
+- **A permission** (a command to run, a file to edit), or a question read off the screen alone (a Codex worker, a
+  transcript not on this PC), has its card always open: the prompt as the screen shows it, and each answer one key
+  gives. A permission's **No** opens a field: what you write there goes to the worker after the No.
+- If the screen changed before your answer was typed (you answered on the PC, another question came), the card says so
+  and shows the question again, at the one it stopped at. **Screen** (on a PC also **herdr ↗**) answers anything else.
+
 ## Waking the orchestrator {#wakes}
 
 An orchestrator is woken by the bridge, with messages whose text is built in:
@@ -172,8 +197,8 @@ An orchestrator is woken by the bridge, with messages whose text is built in:
 - `[yoicks] <worker>: <from> → <to>` when a worker it prompted finishes or stops for an answer.
   Several within 3 seconds come as one message. A turn the worker takes up on its own (a
   background task, you in its pane) wakes it once that end has held for 10 seconds.
-  Under the latest one saying a worker is blocked, while it still is, the chat shows its question and answers, as its
-  row does, where a question can be read off its screen (else open the worker to answer: [Agents and panes](./app#menu)).
+  Under the latest one saying a worker is blocked, while it still is, the chat shows a card of what it waits on, to answer
+  there: [A worker waiting on you](#worker-asks).
 - `[yoicks] <worker>: ready, task not sent` once a worker that was stopped at a question when it
   started is ready for its task.
 - `[yoicks] <worker>: it never started on the text …` when a task told delivered turns out not to

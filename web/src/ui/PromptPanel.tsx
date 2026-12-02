@@ -11,17 +11,17 @@
  * typing ("Type something.", "Chat about this") switches the view to the terminal once it lands: the
  * composer is there.
  */
-import { Button, Loader, SegmentedControl, Text, Textarea, UnstyledButton, type TextareaProps } from '@mantine/core';
-import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type Ref } from 'react';
+import { Button, Loader, SegmentedControl, Text, UnstyledButton } from '@mantine/core';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { orchestratorPost } from '../api.ts';
 import { pressOption } from '../blocked-prompts.ts';
-import { DESKTOP_QUERY, enterSends } from '../composer-keys.ts';
 import { showToast } from '../notify.ts';
 import type { PaneView, PanelPrompt } from '../pane-view.ts';
 import type { PromptOption } from '../prompt.ts';
 import type { AskQuestion } from '../transcript.ts';
 import { Disclosure } from './ChatLog.tsx';
 import { confirmModal } from './Modals.tsx';
+import { answerOf, blank, Head, Option, Options, OwnField, Question, steps, STEPS, type Draft } from './QuestionParts.tsx';
 import { BUILD } from './Settings.tsx';
 
 const COOLDOWN_MS = 1500; // the floor of the re-tap block after a sent answer
@@ -149,20 +149,6 @@ export function HeadlessQuestions({ name, pending, deferred, keep }: { name: str
   );
 }
 const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
-
-/** What the panel has of one question: a single choice's tapped option or a multiSelect's checked ones, whether its
- *  "Type something." is open, and what is typed in it. One per question, so going back to it finds it as it was left. */
-interface Draft { picked: string[]; typing: boolean; own: string }
-
-/** A question's answer as it stands ('' = none yet): a multiSelect's checked ones in the options' order, then the typed
- *  one (as the TUI joins them); a single choice's typed one, else the tapped option. */
-function answerOf(q: AskQuestion, d: Draft): string {
-  const typed = d.typing ? d.own.trim() : '';
-  if (!q.multiSelect) return typed || d.picked[0] || '';
-  return [...q.options.map((o) => o.label).filter((l) => d.picked.includes(l)), ...(typed ? [typed] : [])].join(', ');
-}
-
-const blank = (questions: AskQuestion[]): Draft[] => questions.map(() => ({ picked: [], typing: false, own: '' }));
 
 
 /**
@@ -390,11 +376,7 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
       {count > 1 && (
         <SegmentedControl id={id('headless-prompt-steps')} data-action="question-steps" aria-label="Questions" fullWidth size="xs" mb={8} disabled={sending} classNames={STEPS}
           value={String(step)} onChange={(to) => go(Number(to))}
-          data={pending.questions.map((x, i) => ({ value: String(i), disabled: i > reach, label: (
-            <span className="line-clamp-2 wrap-anywhere" title={x.header} data-answered={answers[i] ? '' : undefined}>
-              {answers[i] ? <><span aria-hidden>&#10003; </span><span className="sr-only">answered: </span></> : null}{x.header || i + 1}
-            </span>
-          ) }))} />
+          data={steps(pending.questions, answers, reach)} />
       )}
       <Question>{q.question}</Question>
       <Options>
@@ -452,40 +434,7 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
   );
 }
 
-/** The field an option opens under it (Type something., Chat about this), focused as it comes. Enter in it is the button
- *  beside or under it (`enter`), as the composer's Enter (composer-keys.ts): on a PC only, never an IME's, once per held
- *  key; Escape closes it (`cancel`), never the one that cancels an IME's conversion. While it is typed in, all of it is
- *  in view in its panel (PANEL scrolls), the panel's padding around it: as it opens (the browser's focus shows only the
- *  caret's line) and as the panel's room changes (a phone's keyboard coming up shrinks it). */
-function OwnField({ enter, cancel, ...rest }: { enter: () => void; cancel: () => void } & TextareaProps) {
-  const field = useRef<HTMLTextAreaElement>(null);
-  useLayoutEffect(() => {
-    const t = field.current!;
-    const show = (): void => { if (document.activeElement === t) t.scrollIntoView({ block: 'nearest' }); };
-    show();
-    const resized = new ResizeObserver(show);
-    resized.observe(t.closest('.chat-prompt')!);
-    return () => resized.disconnect();
-  }, []);
-  return (
-    <Textarea ref={field} autoFocus rows={3} classNames={{ input: 'scroll-my-2.5' }} {...rest}
-      onKeyDown={(e) => {
-        const key = e.nativeEvent;
-        if (key.key === 'Escape' && !key.isComposing) { e.preventDefault(); cancel(); return; }
-        if (!enterSends(key, matchMedia(DESKTOP_QUERY).matches)) return;
-        e.preventDefault();
-        if (!key.repeat) enter(); // a held Enter: one question, not the next ones too
-      }} />
-  );
-}
-
 // ── The panels' parts ─────────────────────────────────────────────────────────
-
-// A question's steps, when their headers don't fit the row side by side (four of twelve full-width characters on a phone):
-// each step keeps its share of the row (none pushed out of it: Mantine's keep their label's width), its header on two
-// lines at most, then cut short (line-clamp-2 on the label's text); the labels fill their step, so the one on show is
-// marked as tall as a two-line neighbour. The header on show is in full in the line above, a cut one's in its title.
-const STEPS = { control: 'min-w-0', label: 'flex h-full items-center justify-center whitespace-normal py-1.5', innerLabel: 'min-w-0' };
 
 
 // below the chat, an orange rule on top; past 40% of what the screen shows (the keyboard's room left out:
@@ -495,26 +444,3 @@ const RULE = 'border-t-2 border-(--color-blocked)'; // a question put off has a 
 // a headless question's head: Answer later, Minimize
 const HEAD_BUTTON = { variant: 'default', size: 'compact-xs', radius: 'xl', fz: 12, fw: 600, c: 'dimmed', className: 'shrink-0 bg-transparent hover:bg-(--color-surface-2)' } as const;
 
-const Head = ({ children }: { children: ReactNode }) => <Text className="chat-prompt-head" fz={12} fw={650} c="blocked" mb={8}>{children}</Text>;
-// the question (none: no line)
-const Question = ({ children }: { children: string }) => (
-  <Text className="chat-prompt-q whitespace-pre-wrap wrap-anywhere empty:hidden" fz={14} lh={1.4} mb={8}>{children}</Text>
-);
-const Options = ({ children }: { children: ReactNode }) => <div className="flex flex-col gap-1.5 not-empty:mb-2">{children}</div>;
-
-/** An answer: its number (or a multiSelect's ✓) on orange, its label, its description under it smaller and dimmer.
- *  `marked`: the one tapped, or a multiSelect's checked one. `extra`: not one of the question's own
- *  (a headless question's Type something. and Chat about this: `ask-extra`). */
-function Option({ ref, id, extra, num, label, description, marked, pressed, disabled, onClick, ...hook }:
-  { ref?: Ref<HTMLButtonElement>; id?: string; extra?: boolean; num: string; label: string; description: string; marked: boolean; pressed?: boolean; disabled: boolean; onClick: () => void; 'data-action'?: string }) {
-  return (
-    <UnstyledButton ref={ref} id={id} disabled={disabled} aria-pressed={pressed} onClick={onClick} {...hook}
-      className={`ask-opt${extra ? ' ask-extra' : ''}${marked ? ' ask-opt-sent' : ''} flex min-h-11 items-baseline gap-2 rounded-lg border bg-(--color-surface-2) px-3 py-2.5 text-left text-[14px] text-(--color-text) enabled:hover:bg-(--color-border) active:bg-(--color-border) disabled:opacity-55 ${marked ? 'border-(--color-done) opacity-60' : 'border-(--color-border)'}`}>
-      <span className="ask-opt-num bg-(--color-blocked) text-white">{num}</span>
-      <span className="ask-opt-text flex min-w-0 flex-col gap-0.5 wrap-anywhere">
-        <span className="ask-opt-label">{label}</span>
-        {description ? <span className="ask-opt-desc text-[12px] leading-[1.4]">{description}</span> : null}
-      </span>
-    </UnstyledButton>
-  );
-}
