@@ -266,25 +266,15 @@ describe('a worker\'s thread on a phone', () => {
     assert.equal(store.thread, null);
   });
 
-  it("a PC's open thread gets its entry as the window narrows, on its Desk's route, never at an overlay's", async () => {
+  it("a PC's open thread closes as the window narrows, with no entry made for it, nor at the next State", async () => {
     await setWide(true);
     await desk(CHAT);
     await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
     assert.ok(store.thread && history.state?.thread === undefined, "a PC's: no entry");
-    const hashed = (): Promise<unknown> => new Promise((r) => { addEventListener('hashchange', r, { once: true }); });
-    let moved = hashed();
-    location.hash = '#/pane/p3'; // an agent's drawer over it, the thread covered
-    history.replaceState(null, '');
-    await act(() => moved);
     await setWide(false);
+    assert.ok(store.thread === null && $(pane, '#thread-pane') === null, 'closed');
     await fire(() => emit());
-    assert.equal(history.state?.thread, undefined, "none at the agent's URL");
-    moved = hashed();
-    await fire(() => history.back());
-    await act(() => moved);
-    assert.ok(location.hash === '#/desk/personal' && typeof history.state?.thread === 'number', 'back on its Desk: its entry');
-    await back(() => $(pane, '#btn-thread-close')!.click());
-    assert.ok(store.thread === null && history.state?.thread === undefined);
+    assert.ok(history.state?.thread === undefined && location.hash === '#/desk/personal', 'no entry, the Desk as it was');
   });
 });
 

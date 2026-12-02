@@ -513,7 +513,7 @@ All in `internal/bridge/` (one package):
   Screen and herdr ↗; ✕, Escape (`useSheetEscape`), the row's Thread again or another Desk close it. On a phone the same
   thread (`ThreadPane`'s `Thread`) is a sheet over the chat, Mantine's Drawer from the right, the whole screen (`.thread-sheet`,
   its box `--app-height`), ← in place of ✕, no herdr ↗, on a history entry of its own (sheet.ts's `historySheet('thread')`, kept
-  in step with `store.thread` by Thread.tsx's two subscriptions): Back and ← close it onto the chat as it was (it stays mounted
+  in step with `store.thread` by Thread.tsx's two subscriptions, made as it opens on a phone: a PC's open one closes as the window narrows): Back and ← close it onto the chat as it was (it stays mounted
   under it; e2e's H17), leaving for another route (its Screen) hides it and Back onto its entry shows it again; the drawer's
   rows have Thread too, and a post about several workers closes the sheet as it brings that post into view. At its foot, while its
   worker runs, `Pane.tsx`'s `ThreadComposer` (PR 10): a message to the Desk (never the worker: the line over the field says

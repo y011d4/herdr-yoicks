@@ -16,7 +16,6 @@ import { ActionIcon, Badge, Button, CloseButton, Drawer, Group, Text, UnstyledBu
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { shownStatus } from '../dashboard-group.ts';
 import { answerAgent, focusInHerdr, paneNamed, showAgent } from '../nav.ts';
-import { isOverlay } from '../routes.ts';
 import { showToast } from '../notify.ts';
 import { undelivered } from '../pane-view.ts';
 import { closeThread, deskThreads, openThread, sentThread, store, subscribe, threadName, type DeskThreads, type OpenThread } from '../store.ts';
@@ -41,17 +40,18 @@ function escape(): void {
 
 // A phone's thread (below WIDE_QUERY) is a sheet over the chat, on a history entry of its own (sheet.ts), so Back closes it,
 // and Back onto it (from its Screen, the agent's drawer) shows it again. It opens as a PC's does (store.thread); opened from
-// the drawer of Desks, it hides that one, which Back shows again (sheet.ts's open). A PC's open one gets its entry as the
-// window narrows (a tablet turned), on its Desk's route: never one at an overlay's URL.
+// the drawer of Desks, it hides that one, which Back shows again (sheet.ts's open). Its entry is made as it opens, on a phone
+// only: a PC's open one closes as the window narrows (ThreadPane), never given an entry over whatever is on top by then.
 const sheet = historySheet('thread');
-function sync(): void {
+let synced: OpenThread | null = null; // the thread last seen here
+subscribe(() => {
   const t = store.thread;
-  if (t && !sheet.get() && !matchMedia(WIDE_QUERY).matches && !isOverlay(location.hash)) sheet.open(`${t.desk}\n${t.key}`);
+  if (t === synced) return;
+  const opened = !synced;
+  synced = t;
+  if (t && opened && !sheet.get() && !matchMedia(WIDE_QUERY).matches) sheet.open(`${t.desk}\n${t.key}`);
   else if (!t && sheet.get()) sheet.close(false); // the focus is Mantine's to give back
-}
-subscribe(sync);
-matchMedia(WIDE_QUERY).addEventListener('change', sync);
-addEventListener('hashchange', sync);
+});
 sheet.subscribe(() => {
   const s = sheet.get();
   if (!s) closeThread();
@@ -68,6 +68,8 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
   // another Desk on show: it is that Desk's chat now
   useEffect(() => { if (open && desk && open.desk !== desk) closeThread(); }, [open, desk]);
   const phone = !useWide();
+  // a PC's open thread as the window narrows (a tablet turned): it has no entry to go Back over, so it closes
+  useLayoutEffect(() => { if (phone && store.thread && !sheet.get()) closeThread(); }, [phone]);
   const pane = shown ? <Thread desk={desk} open={open} t={t} covered={covered} phone={phone} /> : null;
   // a closing sheet keeps what it showed, as it goes
   const last = useRef<ReactNode>(null);
