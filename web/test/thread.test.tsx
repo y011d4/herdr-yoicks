@@ -183,6 +183,7 @@ describe('a worker\'s thread on a phone', () => {
       await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
       assert.equal(store.thread?.key, 'w-review');
       assert.ok($(pane, '.thread-sheet #thread-pane'), 'a sheet');
+      assert.equal($(pane, '.thread-sheet')!.getAttribute('aria-label'), 'Thread: w-review', 'named by its worker');
       assert.equal(typeof history.state?.thread, 'number', 'its own entry');
       assert.equal($(pane, '#thread-name')!.textContent, 'w-review');
       assert.equal(pane.querySelectorAll('#thread-log > [data-thread-item]').length, 4, 'what the PC shows');
