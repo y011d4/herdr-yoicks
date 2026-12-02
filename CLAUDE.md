@@ -832,9 +832,11 @@ Verified live against herdr 0.7.3 / protocol 16:
   ` ☐ Base`, no tabs and no review: its answer submits it), the question (a long one's lines each start `│ `), the
   numbered options with their descriptions under them, `N. Type something.` (typed text in its place), multiSelect's
   `[ ]`/`[✔]` boxes and its `Next` row (`Submit` on the last question), a rule, `N. Chat about this`, the hint. A
-  digit picks and moves on (multiSelect: ticks, the focus staying; the Type something row: focus there); ↑/↓ move
-  the focus, ←/→ and Tab the tab, except in Type something, where arrows and digits are its text's; that row takes
-  text typed or bracketed-pasted, then Enter. With previews: no Type something, the preview's box right of the
+  digit picks and moves on, but Type something's only moves the focus there, to type; on a multiSelect a digit ticks
+  or unticks, the focus staying (Type something's ticks it, seen only empty). ↑/↓ move the focus (out of Type
+  something too), ←/→ and Tab the tab, but in Type something ←/→ and digits are its text's; that row takes text
+  typed or bracketed-pasted (on a multiSelect that ticks it: seen through the bridge, no digit needed), then Enter.
+  With previews: no Type something, the preview's box right of the
   options, `Notes: press n to add notes` under it (n: `Add notes on this design…`; text, then Enter picks the focused
   option with its notes), Chat about this unnumbered (focused, the option keeps its ❯ too). The Submit tab: `Review
   your answers`, ` ● <question>` and `→ <answer>` each (the picks in the options' order, then the text, `, `-joined;

@@ -408,10 +408,13 @@ func (s *askScreen) answerKey(q AskQuestion, a askAnswer, cur int) (askKey, bool
 		if i < len(q.Options) {
 			want = slices.Contains(a.Pick, q.Options[i].Label)
 		}
-		if r.checked == want {
+		switch {
+		case r.checked == want:
 			continue
-		}
-		if cur >= ts {
+		case i == ts-1 && s.typed() != "":
+			// typing ticks it; a digit is only known to tick it empty
+			return askKey{}, false, askErr("Type something on %q holds text this answer doesn't tick", q.Header)
+		case cur >= ts:
 			return keyUp, false, nil
 		}
 		return digitKey(i + 1), false, nil // ticks or unticks it; the focus stays

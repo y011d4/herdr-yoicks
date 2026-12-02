@@ -77,6 +77,7 @@ func (f *fakeAsk) paste(t string) {
 	}
 	if _, ts, _, _ := f.rows(f.tab); f.cursor[f.tab] == ts {
 		f.text[f.tab] += t
+		f.checked[f.tab][ts] = f.qs[f.tab].MultiSelect // typing ticks it
 	} else if f.notesOpen {
 		f.notes[f.tab] += t
 	}
@@ -152,6 +153,7 @@ func (f *fakeAsk) key(k string) {
 		}
 	case editing:
 		f.text[i] += k
+		f.checked[i][ts] = q.MultiSelect
 	case f.notesOpen:
 		f.notes[i] += k
 	case k == "n" && hasPreview(q):
@@ -369,7 +371,7 @@ func TestAnswerThreeQuestions(t *testing.T) {
 	paste := func(s string) string { return "\x1b[200~" + s + "\x1b[201~" }
 	want := []string{
 		down, down, down, paste("docs/x"), enter, // Base: down to Type something, typed, Enter
-		down, down, down, paste("Glossary"), up, "1", "3", "4", down, down, enter, // Sections: typed, ticked, Next
+		down, down, down, paste("Glossary"), up, "1", "3", down, down, enter, // Sections: typed (which ticks it), ticked, Next
 		down, "n", paste("keep it short"), enter, // Layout: List, notes, Enter
 		"1", // the review's Submit answers
 	}
