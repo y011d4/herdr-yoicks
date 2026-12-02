@@ -465,19 +465,19 @@ func (s *askScreen) reviewKey(qs []AskQuestion, as []askAnswer) (askKey, error) 
 
 // sameAnswer: the review's answer is want's: a single-select question's as typed; a multi-select one's items in any
 // order, ", "-joined, one holding a comma quoted with its quotes and backslashes escaped (`bug, "see \"docs\", later"`;
-// one holding a quote alone wasn't seen), compared as comma-separated parts with the quoting and quotes left out.
+// one holding a quote alone wasn't seen), compared as comma-separated parts with every quote and backslash left out of
+// both.
 func sameAnswer(shown string, want []string, multi bool) bool {
 	if !multi {
 		return len(want) == 1 && squash(shown) == squash(want[0])
 	}
 	parts := func(s string) []string {
-		p := strings.Split(s, ",")
+		p := strings.Split(strings.NewReplacer(`\`, "", `"`, "").Replace(s), ",")
 		for i := range p {
 			p[i] = squash(p[i])
 		}
 		slices.Sort(p)
 		return p
 	}
-	unquoted := strings.NewReplacer(`\\`, `\`, `\"`, "", `"`, "").Replace(shown)
-	return slices.Equal(parts(unquoted), parts(strings.ReplaceAll(strings.Join(want, ","), `"`, "")))
+	return slices.Equal(parts(shown), parts(strings.Join(want, ",")))
 }

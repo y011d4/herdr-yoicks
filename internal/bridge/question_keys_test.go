@@ -229,6 +229,8 @@ func TestSameAnswer(t *testing.T) {
 		{`5" screen, 6" monitor`, []string{`5" screen`, `6" monitor`}, true, true},
 		{`5" screen, "see \"docs\", later"`, []string{`5" screen`, `see "docs", later`}, true, true},
 		{`"a\\b, c"`, []string{`a\b, c`}, true, true},
+		{`bug, \\server\share`, []string{"bug", `\\server\share`}, true, true}, // unquoted: as typed
+		{`bug, a\"b`, []string{"bug", `a\"b`}, true, true},
 		{`bug, docs`, []string{"bug"}, true, false},
 		{`bug, "see \"docs\", later"`, []string{"bug", `see "docs" later`}, true, false},
 		{`ship it, then "tag" it`, []string{`ship it, then "tag" it`}, false, true},
