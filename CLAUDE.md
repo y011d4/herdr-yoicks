@@ -494,7 +494,10 @@ All in `internal/bridge/` (one package):
   again"/"this session", only in its menu), a tap each (`answer`: `pressOption`, the answer panel's call too, `POST …/input {press,
   expect_prompt}`; a 409 reads anew and toasts), stopping its click, then ⋯, its menu, the other answers and Type an answer… (its
   drawer) first; once tapped, "You answered …" until the State moves it, a read shows another prompt, or one `READ_EVERY` on still
-  shows that one. Nothing parsed: the row as any other's. Its rows show only the panes in its state `agents` (its Claude
+  shows that one. Nothing parsed: the row as any other's. The same card (`PromptBox`; the answers not on it, `moreAnswers`) is in
+  the Desk's chat under a worker's last status notice where that says `→ blocked`, while the State has it blocked still
+  (`transcript.ts`'s `lastBlocked`, `ChatLog.tsx`'s `WorkerAsks`: its pane by `agent.herdrName`, nav.ts's `paneNamed`; its ⋯ a menu
+  of its own; a read coming in after the notice is a `load` event there, so the chat's pin to its end follows it). Its rows show only the panes in its state `agents` (its Claude
   account's, each agent pane's via `paneAccount`, cached and re-checked every 60s by `paneAccountCache`). Any route to
   its `hl:<name>` (`#/pane/<id>`: notification clicks, stale links) is replaced by its Desk. herdr's
   `pane.agent_detected` (fires on detect *and* release) is rebuild-triggering, so agent presence and

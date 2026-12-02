@@ -27,6 +27,9 @@ Agents are started by the orchestrators, not by hand. Each Desk lists its own Cl
   answers (one that allows something for good, such as "Yes, and don't ask again", is only there) and **Type an
   answer…**, which opens the agent. Where no question can be read off its screen, the row is as any other's: open the
   agent to answer.
+  A Desk's chat shows the same question and buttons under the worker's latest `[yoicks] <worker>: … → blocked` notice, so
+  you can answer where you read it; its **⋯** has the other answers and **Type an answer…**. Once the worker moves on,
+  only the notice stays.
 - **An open pane's ⋮** renames, clears (fresh session) or stops its agent, and on a PC has **Open in herdr** (a running
   orchestrator's Desk has a **⋮** of its own: [The Desk](./desk#menu)).
 - **On a PC** a click on an agent's name elsewhere (a notice, a chip) opens it in herdr.

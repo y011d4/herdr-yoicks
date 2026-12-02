@@ -1,6 +1,7 @@
 /**
- * blocked-prompts.ts — what a blocked agent waits on, for its row (ui/Dashboard.tsx's AgentRow): the menu on its screen
- * (prompt.ts's parsePrompt, promptIdentity), read only for a blocked pane a row shows (`usePrompt`), as it turns blocked
+ * blocked-prompts.ts — what a blocked agent waits on, for its row (ui/Dashboard.tsx's AgentRow) and its notice in the Desk's
+ * chat (ui/ChatLog.tsx's WorkerAsks): the menu on its screen (prompt.ts's parsePrompt, promptIdentity), read only for a
+ * blocked pane one of them shows (`usePrompt`), as it turns blocked
  * and every READ_EVERY while it stays so and the page is in view; never another pane's. A pane the State no longer has
  * blocked is dropped, so its next wait starts afresh. A read that lands while a finger is down is drawn once it lifts, as
  * a list of agents holds still (`drawn`). `answer` presses an option as the answer panel does (`pressOption`,
