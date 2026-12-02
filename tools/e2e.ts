@@ -2474,7 +2474,8 @@ async function h9(c: Ctx) {
     try {
       await loadApp(c, '#/desk/wc-h1');
       const row = `document.querySelector('#desk-panel [data-todo="${ids[1]}"]')`;
-      const shown = (sel: string) => `!!${row}?.querySelector('${sel}')?.checkVisibility()`;
+      // its buttons are an agent row's (RowIcons): hidden at rest by visibility, as W2's
+      const shown = (sel: string) => `!!${row}?.querySelector('${sel}')?.checkVisibility({ visibilityProperty: true })`;
       const click = async (el: string): Promise<void> => {
         const p = await pg.at(el);
         for (const type of ['mousePressed', 'mouseReleased']) await pg.S('Input.dispatchMouseEvent', { type, x: p.x, y: p.y, button: 'left', clickCount: 1 });

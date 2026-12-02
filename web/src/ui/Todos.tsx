@@ -6,7 +6,7 @@
  * orchestrator's own question (answered below the chat) and the to-do list, what its orchestrator wrote down (todos.ts);
  * under Other the blocked agents outside any Desk. An item due later waits
  * under Later until its time. At rest an item has no button but its ○ (a touch screen's). With a mouse (app.css's `mouse`:
- * a pointer that hovers, whatever the width) an item hovered or focused shows ✓ Done and ⋯ (its menu) on its first line's
+ * a pointer that hovers, whatever the width) an item hovered or focused shows ✓ (Mark done) and ⋯ (its menu), an agent row's buttons (RowIcons), on its first line's
  * right end; on a touch screen ○ at its left, Mark done at a tap, does instead, and a swipe right ticks it off, a swipe left
  * uncovers Snooze, Dismiss and More, a long press opens its sheet of actions (swipe.ts reads the finger). A tap on an item
  * opens its menu, in three parts: closing it, Mark done ticks it off (DELETE
@@ -30,7 +30,7 @@ import { findPane, store } from '../store.ts';
 import { actionLabel, dayAt, hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from '../todos.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
-import { AgentRow, agentCards, BUBBLE, icon, orchestratorLabel, ROW_CLASS, ROW_ITEM, ROW_TARGET, RowMenuItems, useRowMenu } from './Dashboard.tsx';
+import { AgentRow, agentCards, BUBBLE, CHECK, DOTS, icon, orchestratorLabel, ROW_CLASS, ROW_ITEM, ROW_TARGET, RowIcon, RowIcons, RowMenuItems, useRowMenu } from './Dashboard.tsx';
 import { focusLost, panelMark, RowSheet, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
 
 /** The time, again at each minute's start: an item due later comes up when its time comes and a usage limit's
@@ -171,7 +171,7 @@ const REVIEW_ICON = <span className="w-4 text-center" aria-hidden="true">±</spa
 // under it, in the menu, which stays open (RowAction's `panel`), as its sheet does; a swipe's Snooze, under the item
 // (Snooze), in the list, not a modal.
 // With a mouse (app.css's `mouse`: a pointer that hovers, whatever the width), the item hovered, focused from the keyboard
-// (then Tab goes on to them) or with its menu open shows ✓ Done and ⋯ (its menu) over its right end, on its first line, the
+// (then Tab goes on to them) or with its menu open shows ✓ (Mark done) and ⋯ (its menu), as an agent row does (RowIcons), over its right end, on its first line, the
 // row's height as it was; on a touch screen, which has no hover, ○ at its left ticks it off instead, and a finger swipes it
 // or presses it long (RowTouch.tsx's useRowTouch): its sheet (RowSheet) has its menu's actions. Done, Dismiss and Snooze turn it into a line
 // that says so with Undo (`act`): the focus, gone with what was pressed, goes onto Undo, and from there back onto the item.
@@ -261,13 +261,12 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
                   {review && <ReviewMark />}
                 </Group>
               )}
-              {/* over the row's right end, centred on its first line (its line's height, 14px text's: a button taller than it
-                  overflows it evenly), on what it hovers, from the row's color: ⋯ is the row's own tap */}
-              <span className="absolute top-0 -right-1 hidden h-[1lh] items-center gap-1 bg-[linear-gradient(to_right,transparent,var(--color-border)_12px)] pl-4 text-[14px]
-                mouse:group-hover:flex mouse:group-focus-visible:flex mouse:group-has-focus-visible:flex mouse:group-data-expanded:flex">
-                <Button size="compact-sm" color="done" data-action="todo-row-done" onClick={(e) => { own(e); take({ kind: 'done' }); }}>&#10003; Done</Button>
-                <Button size="compact-sm" variant="default" data-action="todo-more" aria-label="More: snooze, dismiss…" title="Snooze, dismiss…">&#8943;</Button>
-              </span>
+              {/* an agent row's buttons (RowIcons), at its x: over the row's right end, on its first line, on what it hovers,
+                  from the row's color: ⋯ is the row's own tap */}
+              <RowIcons className="absolute top-0 -right-1 bg-[linear-gradient(to_right,transparent,var(--color-border)_12px)] pl-4">
+                <RowIcon data-action="todo-row-done" label="Mark done" onClick={(e) => { own(e); take({ kind: 'done' }); }}>{icon(CHECK, 14)}</RowIcon>
+                <RowIcon data-action="todo-more" label="More: snooze, dismiss…" title="Snooze, dismiss…">{icon(DOTS, 14)}</RowIcon>
+              </RowIcons>
             </div>
           </div>
         </Menu.Target>

@@ -107,7 +107,7 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
  *  under it its purpose (two lines at most, all of it on hover), then one dim line: the location and branch (cut short
  *  first), the kind (its model, when known), as a card's. At rest no button. With a mouse (app.css's `mouse`) its actions
  *  show while it is hovered, focused from the keyboard (Tab then goes on to them) or its menu open, in the place of the time
- *  and the status, at the row's right end as a to-do item's ✓ Done and ⋯ (Todos.tsx): on a running Desk's rows Ask the
+ *  and the status, at the row's right end as a to-do item's ✓ and ⋯ (Todos.tsx; both RowIcons): on a running Desk's rows Ask the
  *  orchestrator (`ask`), on a PC Open in herdr (↗), then ⋯, its menu; each as tall as the line, so the row's height stays,
  *  and the name as it was (the two share one place, as wide as the wider: `RowActions`). The row is one
  *  target, as a to-do item is: a click, a tap or Enter/Space anywhere on it opens its menu: on a PC Open in herdr (herdr's
@@ -214,14 +214,23 @@ function RowActions({ children: [rest, actions] }: { children: [ReactNode, React
   return (
     <span className="grid shrink-0 items-center justify-items-end">
       <span className="col-start-1 row-start-1 mouse:group-hover:invisible mouse:group-focus-visible:invisible mouse:group-has-focus-visible:invisible mouse:group-data-expanded:invisible">{rest}</span>
-      <span className="col-start-1 row-start-1 -mr-1 hidden h-[1lh] items-center gap-1 mouse:flex mouse:invisible
-        mouse:group-hover:visible mouse:group-focus-visible:visible mouse:group-has-focus-visible:visible mouse:group-data-expanded:visible">{actions}</span>
+      <RowIcons className="col-start-1 row-start-1 -mr-1">{actions}</RowIcons>
     </span>
   );
 }
 
-/** One of a row's actions on its first line (RowActions): an icon as tall as the line. A mouse's only, so no touch area. */
-function RowIcon({ label, title = label, children, ...rest }: { label: string; title?: string; children: ReactNode; disabled?: boolean; onClick?: (e: MouseEvent) => void; 'data-action': string }) {
+/** A row's actions (RowIcon each) at its first line's right end, an agent row's (RowActions) and a to-do item's (Todos.tsx)
+ *  alike: with a mouse only, shown while the row (`group`) is hovered, focused from the keyboard or its menu open; as tall
+ *  as a line of 14px text, so the row's height stays. `className` places it in its row. */
+export function RowIcons({ className, children }: { className: string; children: ReactNode }) {
+  return (
+    <span className={`hidden h-[1lh] items-center gap-1 text-[14px] mouse:flex mouse:invisible mouse:group-hover:visible mouse:group-focus-visible:visible
+      mouse:group-has-focus-visible:visible mouse:group-data-expanded:visible ${className}`}>{children}</span>
+  );
+}
+
+/** One of a row's actions on its first line (RowIcons): an icon as tall as the line. A mouse's only, so no touch area. */
+export function RowIcon({ label, title = label, children, ...rest }: { label: string; title?: string; children: ReactNode; disabled?: boolean; onClick?: (e: MouseEvent) => void; 'data-action': string }) {
   return <ActionIcon variant="default" className="aspect-square h-full min-h-0 w-auto min-w-0" aria-label={label} title={title} {...rest}>{children}</ActionIcon>;
 }
 
@@ -273,8 +282,10 @@ export const icon = (paths: ReactNode, size = 16): ReactNode => (
 export const BUBBLE = <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />;
 // Open in herdr: out, up and to the right
 const OUT = <path d="M7 17 17 7M8 7h9v9" />;
-// More: three dots
-const DOTS = <g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></g>;
+/** Mark done: a check. */
+export const CHECK = <path d="M20 6 9 17l-5-5" />;
+/** More: three dots. */
+export const DOTS = <g fill="currentColor" stroke="none"><circle cx="5" cy="12" r="2" /><circle cx="12" cy="12" r="2" /><circle cx="19" cy="12" r="2" /></g>;
 
 /** A row's menu items (`groups`, a divider between each part: RowTouch.tsx's RowAction, as its sheet has them), 44px tall
  *  (ROW_ITEM); `leave` first for one that takes the focus away (useRowMenu's). One with a panel opens it right under itself,

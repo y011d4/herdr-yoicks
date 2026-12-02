@@ -168,10 +168,10 @@ once it is off. If the orchestrator does none of these within about 5 minutes, y
 stopped Desk checks nothing: you are reminded of its items as they are when they come due.
 
 At rest an item shows only what it is: no button at its end. With a mouse, an item under the pointer (or focused from the
-keyboard) shows **✓ Done**, which ticks it off as **Mark done** does, and **⋯** (its menu) at the right end of its first
-line, over the text, so nothing moves. A touch screen has no hover: there each item has a **○** at its left instead, and a
-tap on it ticks the item off. Which one you get follows the pointer, not the screen's width. On a touch screen a finger
-does more:
+keyboard) shows **✓**, which ticks it off as **Mark done** does, and **⋯** (its menu) at the right end of its first
+line, over the text, so nothing moves: the same small buttons, at the same place, as an agent row's. A touch
+screen has no hover: there each item has a **○** at its left instead, and a tap on it ticks the item off. Which one you
+get follows the pointer, not the screen's width. On a touch screen a finger does more:
 
 - **Swipe right** past about a third of the item: **Done** shows under it as you go, turning solid once letting go ticks
   it off.
