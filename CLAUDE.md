@@ -505,7 +505,7 @@ All in `internal/bridge/` (one package):
   chat and the pane share one split; a worker's name in the chat (`ChatLog.tsx`'s `useWorker`, by the item it is in,
   `ItemOf`: a name used again opens its own run's thread, and its dot is a ring once a later start took the name) opens the
   thread its item is in (`store.thread`: `{desk, key, at, seq}`), `#thread-pane`, `App.tsx`'s third column (`style.css`:
-  the whole height at the right, `--thread-w` 320–440px), its items drawn with `ChatItem` (no `WorkerAsks`: what a worker
+  the whole height at the right, `--thread-w` 320–440px), its items drawn with `ChatItem` (no `QuestionCard`: what a worker
   waits on is answered in the central chat and on its row, never there; a post about several workers a line pointing at the
   chat, `showInDeskChat`), its head the worker's status (ended: none runs under the name, or a later run took it), purpose,
   Screen and herdr ↗; ✕, Escape (`useSheetEscape`), the row's Thread again or another Desk close it. At its foot, while its
@@ -553,10 +553,30 @@ All in `internal/bridge/` (one package):
   again"/"this session", only in its menu), a tap each (`answer`: `pressOption`, the answer panel's call too, `POST …/input {press,
   expect_prompt}`; a 409 reads anew and toasts), stopping its click, then ⋯, its menu, the other answers and Type an answer… (its
   drawer) first; once tapped, "You answered …" until the State moves it, a read shows another prompt, or one `READ_EVERY` on still
-  shows that one. Nothing parsed: the row as any other's. The same card (`PromptBox`; the answers not on it, `moreAnswers`) is in
-  the Desk's chat under a worker's last status notice where that says `→ blocked`, while the State has it blocked still
-  (`transcript.ts`'s `lastBlocked`, `ChatLog.tsx`'s `WorkerAsks`: its pane by `agent.herdrName`, nav.ts's `paneNamed`; its ⋯ a menu
-  of its own; a read coming in after the notice is a `load` event there, so the chat's pin to its end follows it). Its rows show only the panes in its state `agents` (its Claude
+  shows that one. Nothing parsed: the row as any other's (`PromptBox`; the answers not on it, `moreAnswers`). In the Desk's
+  chat a blocked worker has a card instead (`ui/QuestionCard.tsx`): under its last status notice where that says `→ blocked`,
+  while the State has it blocked still (`transcript.ts`'s `lastBlocked`, `ChatLog.tsx`'s `WorkerAsks`: its pane by
+  `agent.herdrName`, nav.ts's `paneNamed`), else, for a blocked agent of the Desk's account that no notice carries, after the
+  chat's items (`EndAsks`, before the outbox and the typing bubble); where it was first drawn it stays until the wait is over
+  (`questions.ts`'s `placeOf`), so a notice coming in later doesn't move a card being typed in. What it shows is the pane's
+  open AskUserQuestion (`questions.ts`'s `useQuestion`: `GET /api/panes/:id/question` as it turns blocked and every 10 s while a
+  card shows it, a first none read again 1.5 s on before it counts), else its screen's prompt (`blocked-prompts.ts`'s
+  `usePrompt`), else nothing. A question's card is closed at first (who, how many and their headers, the first one, Answer…,
+  Screen); Answer… opens it in place, the chat brought to its top and held (pane-view's `unpin` event: `held`, so reaching the
+  end doesn't pin it again until the user's own scroll or the ↓). Open: `QuestionParts.tsx`'s parts, as the Desk's own panel
+  (`HeadlessPrompt`): `steps` (and Review among several), every `Option`, a single choice's tap going on (the only question's
+  sending), a multiSelect's ticks and Next, Type something an `OwnField` of one `line` (Enter goes on, a phone's too, a newline
+  a space), a preview's text in a `<pre>` and its notes field (no Type something there, as the TUI), Review with Edit, Send
+  answers: `POST …/answer {id, answers: [{pick, text?, notes?}]}`; Chat about this `{id, chat}`. Its head (`data-card-head`) and
+  foot (`data-card-foot`) are `sticky` at the chat's edges (`top-[-12px]`, `bottom-[-20px]`: sticky sits inside the chat's
+  padding), no scroll box between them and `#chat-log` (no Mantine Card: its overflow), a field's scroll margins their heights
+  (`--card-head`, `--card-foot`, a ResizeObserver), and a field focused on a touch screen shrinks the head
+  (`touch:group-has-[textarea:focus]/card:`). A screen's prompt is always open (a permission's No opens a field: `{prompt,
+  press, text}`). What a card was given (`questions.ts`'s `useCard`, by pane and question) outlives a close, a redraw and the
+  chat drawn anew, until the pane isn't blocked. Sending, "Sending…"; sent, "✓ You answered …" until the State moves it; a 409
+  `question_changed`/`prompt_changed` toasts, reads it again and opens it at the step it stopped at. Its growing is a `load`
+  event (a ResizeObserver), which the chat's pin to its end follows. Its rows show only the panes in its state `agents` (its Claude
+
   account's, each agent pane's via `paneAccount`, cached and re-checked every 60s by `paneAccountCache`). Any route to
   its `hl:<name>` (`#/pane/<id>`: notification clicks, stale links) is replaced by its Desk. herdr's
   `pane.agent_detected` (fires on detect *and* release) is rebuild-triggering, so agent presence and
