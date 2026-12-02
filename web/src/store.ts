@@ -117,7 +117,7 @@ export function setDeskChat(owner: object, chat: { desk: string; items: Timeline
 export interface DeskThreads extends Threads {
   desk: string;
   items: TimelineItem[];
-  /** the threads each item is in */
+  /** the threads each item is in (a turn cut into pieces: its pieces') */
   keysOf: Map<TimelineItem, string[]>;
   /** each worker's latest thread, by its herdr name (a name used again: its newest worker's) */
   latest: Map<string, string>;
@@ -141,9 +141,11 @@ export function deskThreads(): DeskThreads | null {
     const split = threadItems(deskChat.items, names.v ? names.v.split(' ') : []);
     const keysOf = new Map<TimelineItem, string[]>();
     const latest = new Map<string, string>();
+    const add = (it: TimelineItem, key: string): void => { if (!keysOf.get(it)?.includes(key)) keysOf.set(it, [...(keysOf.get(it) ?? []), key]); };
     for (const [key, list] of split.threads) {
       latest.set(threadName(key), key);
-      for (const it of list) keysOf.set(it, [...(keysOf.get(it) ?? []), key]);
+      // a piece cut from a turn: the turn too, as a chat showing everything draws it whole
+      for (const it of list) { add(it, key); const whole = split.cutFrom.get(it); if (whole) add(whole, key); }
     }
     v = { ...split, desk: deskChat.desk, items: deskChat.items, keysOf, latest, replies: threadReplies(split) };
   }

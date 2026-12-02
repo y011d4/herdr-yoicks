@@ -545,6 +545,8 @@ export interface Threads {
   central: TimelineItem[];
   /** each worker's thread by its key, its herdr name (a name started again: `<name>#2`, `#3`…), in the chat's order */
   threads: Map<string, TimelineItem[]>;
+  /** each piece of a user turn cut where its parts go apart: the item it was cut from (the one the chat shows whole) */
+  cutFrom: Map<TimelineItem, TimelineItem>;
 }
 
 /**
@@ -575,6 +577,7 @@ export function threadItems(items: TimelineItem[], workers: Iterable<string>): T
   }
   const central: TimelineItem[] = [];
   const threads = new Map<string, TimelineItem[]>();
+  const cutFrom = new Map<TimelineItem, TimelineItem>();
   const run = new Map<string, string>(); // a worker's thread now
   const runs = new Map<string, number>();
   const dirs = new Map<string, string>(); // the dir a worker was started in → the thread it was started in
@@ -628,10 +631,12 @@ export function threadItems(items: TimelineItem[], workers: Iterable<string>): T
     for (const p of parts) {
       const piece: TimelineItem = { ...it, text: p.text };
       if (!p.images) delete piece.images;
-      put(fromTool.has(it) ? made(piece) : piece, p.to, p.central);
+      const cut = fromTool.has(it) ? made(piece) : piece;
+      cutFrom.set(cut, it);
+      put(cut, p.to, p.central);
     }
   });
-  return { central, threads };
+  return { central, threads, cutFrom };
 }
 
 /** What went to a thread alone after one of its lines in the chat: how many items, and the last one's time. */

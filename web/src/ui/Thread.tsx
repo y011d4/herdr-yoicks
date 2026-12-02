@@ -23,6 +23,13 @@ import { useSheetEscape } from './sheet.ts';
 
 const NEAR_END_PX = 60; // scrolled this close to its end, it follows what comes
 
+// Escape closes it, but one typed in a field outside it is that field's (the composer, a question's Type something)
+function escape(): void {
+  const at = document.activeElement;
+  if (at instanceof HTMLElement && !at.closest('#thread-pane') && (at.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(at.tagName))) return;
+  closeThread();
+}
+
 /** The thread open for Desk `desk` (the one on show), beside its chat, while that chat is on show; `covered`: an overlay is
  *  over it (an agent's drawer, Settings), which takes the keyboard and Escape. */
 export function ThreadPane({ desk, covered }: { desk: string | null; covered: boolean }) {
@@ -30,7 +37,7 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
   const t = useSyncExternalStore(subscribe, deskThreads);
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const shown = !!open && !!desk && open.desk === desk && t?.desk === desk;
-  useSheetEscape(shown && !covered ? closeThread : null);
+  useSheetEscape(shown && !covered ? escape : null);
   // another Desk on show: it is that Desk's chat now
   useEffect(() => { if (open && desk && open.desk !== desk) closeThread(); }, [open, desk]);
   const body = useRef<HTMLDivElement>(null);
@@ -50,7 +57,8 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
   if (!shown) return null;
   const name = threadName(open.key);
   const pane = paneNamed(name);
-  const running = !!pane && t.latest.get(name) === open.key; // a name used again: this thread's worker is gone
+  // a name used again: this thread's worker is gone; none in the chat yet (its row's Thread): the one running
+  const running = !!pane && (t.latest.get(name) ?? name) === open.key;
   const purpose = running ? state?.purposes?.[pane.paneId] : undefined;
   const o = state?.orchestrators.find((x) => x.name === desk);
   const today = new Date().setHours(0, 0, 0, 0);
@@ -101,13 +109,14 @@ const isSeveral = (it: TimelineItem): boolean => it.kind === 'assistant' && spli
  *  full, its words cut short; a click brings it into view there. */
 function ElsewhereRef({ item, today }: { item: TimelineItem; today: number }) {
   const { names, summary, body } = splitThread((item as { text: string }).text);
-  const words = body.trim() ? body : summary;
+  const words = body.trim() ? body : summary; // as its message in the chat quotes itself; none: a tag alone, its names
+  const excerpt = (words.trim() && parseQuote(quoteLine('you', words))?.excerpt) || names.join(', ');
   const time = item.ts !== null ? dueLabel(item.ts, today).text.replace(/^today /, '') : '';
   return (
     <UnstyledButton className="chat-item self-stretch rounded-lg bg-(--color-surface) px-2.5 py-1.5 text-left hover:bg-(--color-surface-2)" data-thread-ref=""
       onClick={() => { if (!showInDeskChat(words)) showToast('Not in this chat', "That post isn't in the part of the Desk's chat shown."); }}>
       <Text fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.04em">{`↗ In the Desk chat${time ? ` · ${time}` : ''} · ${names.join(', ')}`}</Text>
-      <Text fz={13} lh={1.4} lineClamp={2} className="wrap-anywhere">{parseQuote(quoteLine('you', words))!.excerpt}</Text>
+      <Text fz={13} lh={1.4} lineClamp={2} className="wrap-anywhere">{excerpt}</Text>
     </UnstyledButton>
   );
 }

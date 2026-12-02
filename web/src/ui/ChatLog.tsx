@@ -149,13 +149,24 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
     return c === 'mark' && list[i - 1] !== items[j! - 1] ? undefined : c;
   };
   const asks = desk ? lastBlocked(list) : null; // where a worker waiting on the user shows what it waits on
+  // each drawn by its place in `items` (appended only: a place is an item), whichever list (the central one drops a worker's
+  // blocked notice as it goes on); a piece of a cut turn by its turn's, then its own count
+  const pieces = new Map<TimelineItem, number>();
+  const keyOf = (it: TimelineItem, i: number): string | number => {
+    if (!at) return i;
+    const j = at.get(it);
+    if (j !== undefined) return j;
+    const whole = split!.cutFrom.get(it)!;
+    pieces.set(whole, (pieces.get(whole) ?? 0) + 1);
+    return `${at.get(whole)}.${pieces.get(whole)}`;
+  };
   return (
     <>
       {list.map((it, i) => {
         const replies = split?.replies.get(it);
         const props = { item: it, desk, today, cut: cutOf(it, i), asks: asks?.get(i), compaction: it.kind === 'user' && it.id ? compacted.get(it.id) : undefined };
-        return replies ? <WorkerEvent key={i} {...props} replies={replies} /> : <ChatItem key={i} {...props} />;
-      })/* appended only: a position is an item */}
+        return replies ? <WorkerEvent key={keyOf(it, i)} {...props} replies={replies} /> : <ChatItem key={keyOf(it, i)} {...props} />;
+      })}
       {sent.map((o) => <Outgoing key={o.id} entry={o} today={today} act={undelivered} />)}
     </>
   );
@@ -210,7 +221,8 @@ function RepliesLine({ item, name, replies, today, className = '' }: { item: Tim
   const desk = useContext(ThreadsOf)!;
   const go = (): void => {
     const key = threadKey(desk, name, item);
-    if (key) openThread(desk, key, deskThreads()?.threads.get(key)?.indexOf(item) ?? null);
+    const at = key ? deskThreads()?.threads.get(key)?.indexOf(item) ?? -1 : -1;
+    if (key) openThread(desk, key, at < 0 ? null : at);
   };
   const { n, last } = replies;
   return (

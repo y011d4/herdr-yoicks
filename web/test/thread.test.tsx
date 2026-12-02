@@ -69,7 +69,7 @@ afterEach(async () => {
 describe('a worker\'s thread beside the Desk\'s chat', () => {
   it('opens from a worker\'s name in the chat: its posts and notices, a post about several as a line pointing at the chat; ✕ closes it', async () => {
     await desk(CHAT);
-    assert.equal($(pane, '#thread-pane'), null, 'none open');
+    assert.ok($(pane, '#thread-pane') === null, 'none open');
     // show all (the default): everything in the chat, the summary on top of its post
     assert.equal(chat.querySelectorAll('.chat-assistant').length, 4);
     await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
@@ -82,7 +82,7 @@ describe('a worker\'s thread beside the Desk\'s chat', () => {
     assert.ok($(pane, '[data-thread-ref]')!.textContent!.includes('Both touch render.ts.'));
     await fire(() => $(pane, '#btn-thread-close')!.click());
     assert.equal(store.thread, null);
-    assert.equal($(pane, '#thread-pane'), null);
+    assert.ok($(pane, '#thread-pane') === null);
   });
 
   it('collapses the chat\'s threads: a line per worker event with what its thread has after it, which opens it there', async () => {
@@ -112,23 +112,39 @@ describe('a worker\'s thread beside the Desk\'s chat', () => {
     await fire(esc);
     assert.ok(store.thread, 'a menu open: its Escape');
     menu.remove();
+    const field = document.body.appendChild(document.createElement('textarea')); // the composer, a question's Type something
+    field.focus();
+    await fire(esc);
+    assert.ok(store.thread, 'typed in a field outside it: the field\'s');
+    field.remove();
     await fire(esc);
     assert.equal(store.thread, null);
   });
 
   it('opens a name used again in the thread its post is in: an earlier one ended', async () => {
     const again = '[yoicks] started w-review (pane p3) in /src/b; delivered to w-review: go';
-    await desk([u(START, 1), a('<!-- thread w-review: first job done -->\nok', 2), u(again, 3), a('<!-- thread w-review: second job started -->\nok', 4)]);
+    // a wake-up telling of it and of a worker nobody knows: a turn cut in two, which the chat shows whole
+    const woke = '[yoicks] w-review: working → done\n[yoicks] w-other: working → done';
+    await desk([u(START, 1), a('<!-- thread w-review: first job done -->\nok', 2), u(woke, 2), u(again, 3), a('<!-- thread w-review: second job started -->\nok', 4)]);
+    const notice = $(chat, '.chat-notice-agent[data-agent="w-review"]')!;
+    await fire(() => notice.click());
+    assert.equal(store.thread?.key, 'w-review', 'a turn cut in pieces: the thread its piece went to');
     const heads = chat.querySelectorAll<HTMLElement>('.chat-thread [data-agent="w-review"]');
     assert.equal(heads[0].querySelector('.status-dot')!.getAttribute('data-status'), 'stopped', 'its worker is gone');
     assert.equal(heads[1].querySelector('.status-dot')!.getAttribute('data-status'), 'done', 'the State\'s');
     await fire(() => heads[0].click());
     assert.equal(store.thread?.key, 'w-review');
     assert.ok($(pane, '[data-ended]'), 'ended');
-    assert.equal($(pane, '[data-action="thread-screen"]'), null, 'nothing to show of it');
+    assert.ok($(pane, '[data-action="thread-screen"]') === null, 'nothing to show of it');
     await fire(() => heads[1].click());
     assert.equal(store.thread?.key, 'w-review#2');
-    assert.equal($(pane, '[data-ended]'), null);
+    assert.ok($(pane, '[data-ended]') === null);
+  });
+
+  it('points at a post about several workers in the chat, even one that is its tag alone', async () => {
+    await desk([u(START, 1), a('<!-- thread w-review, w-docs -->', 2)]);
+    await fire(() => $(chat, '.chat-notice-agent[data-agent="w-review"]')!.click());
+    assert.deepEqual(texts(pane, '[data-thread-ref] .mantine-Text-root:last-child'), ['w-review, w-docs'], 'no words: its names');
   });
 
   it('on a phone a worker\'s name opens the agent, no thread', async () => {
@@ -148,7 +164,7 @@ describe('the Desk column\'s threads', () => {
     const row = $(r.container, '.agent-row[data-pane-id="p3"]')!;
     const icon = (): HTMLElement => $(r.container, '.agent-row[data-pane-id="p3"] [data-action="agent-thread"]')!;
     assert.ok(icon(), 'its action on the row');
-    assert.equal($(r.container, '.agent-row[data-pane-id="p1"] [data-action="agent-thread"]'), null, 'no herdr name: none');
+    assert.ok($(r.container, '.agent-row[data-pane-id="p1"] [data-action="agent-thread"]') === null, 'no herdr name: none');
     await fire(() => icon().click());
     assert.equal(store.thread?.key, 'w-review');
     assert.ok(row.hasAttribute('data-thread-open'));
@@ -159,5 +175,15 @@ describe('the Desk column\'s threads', () => {
     assert.deepEqual(texts(r.container, '[data-thread-ended]'), ['w-gone ›']);
     await fire(() => $(r.container, '[data-thread-ended="w-gone"]')!.click());
     assert.equal(store.thread?.key, 'w-gone');
+  });
+
+  it('opens a running agent\'s thread before the chat has anything of it: running, nothing in it yet', async () => {
+    await desk([u('Hello.', 1)]);
+    const r = await render(<DeskPanel name="personal" />);
+    unmounts.push(r.unmount);
+    await fire(() => $(r.container, '.agent-row[data-pane-id="p3"] [data-action="agent-thread"]')!.click());
+    assert.equal(store.thread?.key, 'w-review');
+    assert.ok($(pane, '[data-action="thread-screen"]') && $(pane, '[data-ended]') === null, 'running, not ended');
+    assert.equal($(pane, '#thread-log .chat-empty')!.textContent, 'Nothing about w-review in this chat yet.');
   });
 });
