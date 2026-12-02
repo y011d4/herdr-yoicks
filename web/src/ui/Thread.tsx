@@ -166,7 +166,7 @@ function Thread({ desk, open, t, covered, phone }: { desk: string; open: OpenThr
           {sent.map((e) => <Outgoing key={e.id} entry={e} today={today} act={undelivered(desk)} />)}
         </div>
       </ThreadsOf>
-      {running && pane.agent!.status === 'blocked' && <AnswerInChat paneId={pane.paneId} />}
+      {running && pane.agent!.status === 'blocked' && <AnswerInChat paneId={pane.paneId} close={phone ? toChat : undefined} />}
       {running ? (
         <ThreadComposer key={open.key} desk={desk} label={orchestratorLabel(o)} name={name} paneId={pane.paneId} locked={!!o?.headless?.pending}
           quote={agentQuote({ name, purpose: purpose ?? null, paneId: pane.paneId, status: shownStatus(pane, store.seenDone) || 'unknown' })}
@@ -175,6 +175,13 @@ function Thread({ desk, open, t, covered, phone }: { desk: string; open: OpenThr
         Its worker has ended: write about it in the Desk&apos;s chat.</Text>}
     </aside>
   );
+}
+
+/** A phone's sheet closing onto the chat under it, for what it takes the user to there (a post about several workers, a
+ *  blocked worker's card): the drawer of Desks it was opened from, which that Back shows again, goes too. */
+function toChat(): void {
+  addEventListener('popstate', () => closeDeskDrawer(false), { once: true });
+  closeThread();
 }
 
 // a post about several workers: in full in the Desk's chat
@@ -192,11 +199,7 @@ function ElsewhereRef({ item, today, phone }: { item: TimelineItem; today: numbe
     <UnstyledButton component={words.trim() ? 'button' : 'div'} className={`chat-item self-stretch rounded-lg bg-(--color-surface) px-2.5 py-1.5 text-left enabled:hover:bg-(--color-surface-2) ${words.trim() ? '' : 'cursor-default'}`}
       data-thread-ref="" onClick={words.trim() ? () => {
         if (!showInDeskChat(words)) showToast('Not in this chat', "That post isn't in the part of the Desk's chat shown.");
-        else if (phone) {
-          // onto the chat itself: the drawer of Desks it was opened from, which that Back shows again, goes too
-          addEventListener('popstate', () => closeDeskDrawer(false), { once: true });
-          closeThread();
-        }
+        else if (phone) toChat();
       } : undefined}>
       <Text fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.04em">{`↗ In the Desk chat${time ? ` · ${time}` : ''} · ${names.join(', ')}`}</Text>
       <Text fz={13} lh={1.4} lineClamp={2} className="wrap-anywhere">{excerpt}</Text>
@@ -206,12 +209,13 @@ function ElsewhereRef({ item, today, phone }: { item: TimelineItem; today: numbe
 
 /** A blocked worker's thread, over its composer: what it waits on is answered in the Desk's chat, its card there (never a
  *  second one here: what was given and who sends it would be two), so a line that takes the chat to it (nav.ts's answerAgent:
- *  the card opened, at the chat's top and marked). */
-function AnswerInChat({ paneId }: { paneId: string }) {
+ *  the card opened, at the chat's top and marked). On a phone the sheet goes first, as the card is in the chat under it
+ *  (`close`: called only when the card is on show; without one, the agent's drawer takes the sheet's place). */
+function AnswerInChat({ paneId, close }: { paneId: string; close?: () => void }) {
   return (
     <div className="flex shrink-0 items-center gap-2 border-t border-(--color-border) bg-(--color-blocked)/8 px-4 py-2" data-thread-asks="">
       <Text fz={13} fw={600} c="blocked" className="min-w-0 flex-1" truncate>Waiting on you</Text>
-      <Button size="compact-sm" color="blocked" className="shrink-0" data-action="thread-answer" onClick={() => answerAgent(paneId)}>Answer in the chat</Button>
+      <Button size="compact-sm" color="blocked" className="shrink-0" data-action="thread-answer" onClick={() => answerAgent(paneId, close)}>Answer in the chat</Button>
     </div>
   );
 }

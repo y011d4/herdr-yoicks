@@ -245,14 +245,42 @@ describe('a worker\'s thread on a phone', () => {
     assert.ok(drawer() === null && location.hash === '#/desk/personal');
   });
 
-  it('brings a post about several workers into view in the chat, the sheet closing over it, and the drawer of Desks it came from', async () => {
-    await desk(CHAT, undefined, () => {}); // its Reply: each post's quote, which finds it
-    // the Desk's chat on screen, as the app has it
+  /** the Desk's chat on screen, as the app has it (#screen), taken away after the test */
+  function onScreen(): HTMLElement {
     const screen = document.createElement('main');
     screen.id = 'screen';
     chat.replaceWith(screen);
     screen.append(chat);
     chat.classList.add('chat-log');
+    unmounts.push(async () => { screen.remove(); });
+    return screen;
+  }
+
+  it("a blocked worker's Answer in the chat closes the sheet, and the drawer of Desks it came from, then opens the chat's card", async () => {
+    const s = structuredClone(recorded);
+    s.workspaces.flatMap((w) => w.tabs).flatMap((t) => t.panes).find((p) => p.paneId === 'p3')!.agent!.status = 'blocked';
+    await desk([...CHAT, u('[yoicks] w-review: working â blocked', 7)], s);
+    const card = onScreen().appendChild(document.createElement('div')); // its card in the chat (ui/QuestionCard.tsx)
+    card.dataset.questionCard = 'p3';
+    let answered = 0;
+    card.addEventListener('answer', () => { answered++; });
+    const r = await render(<DeskDrawer desk="personal" dot={null} />);
+    unmounts.push(r.unmount);
+    await fire(() => openDeskDrawer('personal'));
+    await fire(() => openThread('personal', 'w-review')); // from the drawer, as its row's Thread
+    assert.ok($(r.container, '[data-desk-drawer]') === null && $(pane, '.thread-sheet [data-thread-asks]'));
+    const twice = new Promise<void>((done) => { let n = 0; const on = (): void => { if (++n === 2) { removeEventListener('popstate', on); done(); } }; addEventListener('popstate', on); });
+    await fire(() => $(pane, '[data-action="thread-answer"]')!.click());
+    await act(() => twice);
+    await act(() => new Promise((f) => requestAnimationFrame(() => f(null))));
+    assert.ok(store.thread === null && $(r.container, '[data-desk-drawer]') === null, 'both gone');
+    assert.ok(location.hash === '#/desk/personal' && history.state?.thread === undefined && history.state?.deskDrawer === undefined, "on the chat's entry");
+    assert.equal(answered, 1, 'the card opened');
+  });
+
+  it('brings a post about several workers into view in the chat, the sheet closing over it, and the drawer of Desks it came from', async () => {
+    await desk(CHAT, undefined, () => {}); // its Reply: each post's quote, which finds it
+    onScreen();
     await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
     Element.prototype.scrollIntoView ??= () => {};
     await back(() => $(pane, '[data-thread-ref]')!.click());
