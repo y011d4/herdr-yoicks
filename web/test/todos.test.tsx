@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { setAppState } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
-import { actionLabel, dueLabel, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel } from '../src/todos.ts';
+import { actionLabel, dayAt, dueLabel, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel } from '../src/todos.ts';
 import { LONG_PRESS } from '../src/swipe.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../src/types.ts';
 import { needsYou, Todos, useMinute } from '../src/ui/Todos.tsx';
@@ -61,6 +61,14 @@ describe('todos.ts', () => {
   it('writes a day and time out in full', () => {
     assert.equal(whenLabel(at('2026-11-29T09:00:00')), 'Sun 11/29 09:00');
     assert.equal(whenLabel(at('2026-12-01T00:05:00')), 'Tue 12/1 00:05');
+  });
+
+  it('reads a day and a time of day typed 24-hour; NaN for anything else', () => {
+    for (const t of ['18:30', '18.30', '1830', ' 18:30 ', '１８：３０', '１８３０']) assert.equal(localInput(dayAt('2026-11-29', t)), '2026-11-29T18:30', t);
+    for (const [t, want] of [['9:05', '09:05'], ['905', '09:05'], ['09:05', '09:05'], ['9', '09:00'], ['0', '00:00'], ['23:59', '23:59']])
+      assert.equal(localInput(dayAt('2026-11-29', t)), `2026-11-29T${want}`, t);
+    for (const t of ['24:00', '18:60', '183', '6pm', '18:3', '', '1:2:3']) assert.ok(Number.isNaN(dayAt('2026-11-29', t)), t);
+    for (const d of ['', '11/29/2026', '2026-11-29T09:00']) assert.ok(Number.isNaN(dayAt(d, '09:00')), d);
   });
 
   it('names the day of a due', () => {
@@ -406,11 +414,16 @@ describe('Todos', () => {
       await open();
       await fire(() => { row('d4e5f6').dispatchEvent(new PointerEvent('pointerdown', { bubbles: true })); });
       assert.equal(t.style.transform, '', 'away');
-      // Snooze: its panel under the item
+      // Snooze: its choices right under the item, where the finger was; ✕ puts them away
       await open();
       await fire(() => acts('a1b2c3').querySelector<HTMLElement>('[data-action="swipe-snooze"]')!.click());
-      assert.ok(container.querySelector('[data-snooze="a1b2c3"]'), 'its Snooze… panel');
+      const panel = container.querySelector<HTMLElement>('[data-snooze-panel="a1b2c3"]');
+      assert.ok(panel !== null && wrap('a1b2c3').nextElementSibling === panel, 'its panel, next to the item');
+      assert.deepEqual([...panel!.querySelectorAll<HTMLElement>('[data-snooze-at], [data-action="snooze-own"]')].map((b) => b.textContent),
+        ['In 1 hourFri 11/27 13:00', 'In 3 hoursFri 11/27 15:00', 'This eveningFri 11/27 18:00', 'Tomorrow morningSat 11/28 09:00', 'Pick a date & time…›']);
       assert.equal(t.style.transform, '', 'they went');
+      await fire(() => panel!.querySelector<HTMLElement>('[data-action="snooze-cancel"]')!.click());
+      assert.ok(container.querySelector('[data-snooze-panel]') === null, 'cancelled');
       // More: its sheet
       await open();
       await fire(() => acts('a1b2c3').querySelector<HTMLElement>('[data-action="swipe-more"]')!.click());
@@ -439,6 +452,7 @@ describe('Todos', () => {
 
     it("a long press opens its sheet over the list, its menu's actions, the pressed item as it was: no click after the lift, and the first tap in it is taken", async () => {
       vi.useFakeTimers();
+      vi.setSystemTime(NOW);
       let asked = 0;
       ({ container, unmount } = await render(<Todos o={desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')])} now={NOW} ask={() => { asked++; }} />));
       const t = row('a1b2c3');
@@ -459,6 +473,19 @@ describe('Todos', () => {
       await press(row('d4e5f6'));
       await fire(() => sheet()!.querySelector<HTMLElement>('[data-action="todo-ask"]')!.click());
       assert.deepEqual([asked, !!sheet()], [1, false]);
+      // Snooze… opens its choices right under it, in the sheet, which stays; a preset closes it, its line with Undo in its place
+      await press(row('d4e5f6'));
+      const sn = sheet()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!;
+      await fire(() => sn.click());
+      const choices = sheet()!.querySelector<HTMLElement>('[data-snooze="d4e5f6"]');
+      assert.ok(choices !== null && sn.nextElementSibling?.firstElementChild === choices, 'right under Snooze…, in the sheet');
+      assert.deepEqual([sn.getAttribute('aria-expanded'), sn.textContent], ['true', 'Snooze…Remind me later▾']);
+      assert.deepEqual([...sheet()!.querySelectorAll<HTMLElement>('[data-action]')].map((b) => b.dataset.action),
+        ['todo-done', 'todo-dismiss', 'todo-snooze', 'snooze-own', 'todo-ask', 'sheet-cancel'], 'the presets (no data-action) and Pick a date & time… under it');
+      await fire(() => [...choices!.querySelectorAll<HTMLElement>('[data-snooze-at]')].at(-1)!.click()); // tomorrow morning
+      assert.ok(!sheet(), 'closed');
+      assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6~Snoozed until Sat 11/28 09:00: log in']);
+      await fire(() => undoOf('d4e5f6')!.click());
       // a move before LONG_PRESS: no press
       await finger(row('d4e5f6'), [100, 40, 100], [100, 40, LONG_PRESS + 100]);
       await pass(LONG_PRESS);
@@ -467,50 +494,105 @@ describe('Todos', () => {
     });
   });
 
-  it('Snooze… opens its panel under the item: a preset or a day and time of its own puts it off (PATCH {due}) after the window; one not ahead, or a failure, says so', async () => {
+  it('Snooze… opens its choices right under it, the menu staying open: a preset or a day and time of its own (24-hour) puts it off (PATCH {due}) after the window; one not ahead or unreadable, or a failure, says so', async () => {
     vi.useFakeTimers();
     vi.setSystemTime(at('2026-11-27T12:00:00'));
     await show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
-    const panel = (): HTMLElement | null => container.querySelector<HTMLElement>('[data-snooze="a1b2c3"]');
+    const choices = (): HTMLElement | null => container.querySelector<HTMLElement>('[data-snooze="a1b2c3"]');
+    const snoozeItem = (): HTMLElement => menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!;
     const open = async (): Promise<void> => {
       await fire(() => row('a1b2c3').click());
-      await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!.click());
+      await fire(() => snoozeItem().click());
     };
     await open();
-    assert.equal(menu(), null, 'the menu closes');
-    const presets = [...panel()!.querySelectorAll<HTMLButtonElement>('[data-snooze-at]')];
+    assert.ok(menu() !== null, 'the menu stays open');
+    assert.ok(snoozeItem().nextElementSibling === choices(), 'right under Snooze…, in the menu');
+    assert.equal(snoozeItem().getAttribute('aria-expanded'), 'true');
+    assert.deepEqual(items(), ['Mark done', 'DismissNot needed: no follow-up', '—', 'Snooze…Remind me later',
+      'In 1 hour', 'In 3 hours', 'This evening', 'Tomorrow morning', 'Pick a date & time…'], 'its menu items, so the arrows go through them');
+    const presets = [...choices()!.querySelectorAll<HTMLButtonElement>('[data-snooze-at]')];
     assert.deepEqual(presets.map((b) => b.textContent), ['In 1 hourFri 11/27 13:00', 'In 3 hoursFri 11/27 15:00', 'This eveningFri 11/27 18:00', 'Tomorrow morningSat 11/28 09:00']);
-    assert.equal(panel()!.querySelector<HTMLInputElement>('[data-snooze-input]')!.value, '2026-11-28T09:00');
-    await fire(() => presets[1].click());
-    assert.equal(panel(), null, 'closed');
+    // Snooze… again: they go, the menu still open
+    await fire(() => snoozeItem().click());
+    assert.ok(choices() === null && menu() !== null, 'folded');
+    assert.equal(snoozeItem().getAttribute('aria-expanded'), 'false');
+    await fire(() => snoozeItem().click());
+    await fire(() => choices()!.querySelectorAll<HTMLButtonElement>('[data-snooze-at]')[1].click());
+    assert.ok(choices() === null && menu() === null, 'closed');
     assert.deepEqual(rows(), ['a1b2c3~Snoozed until Fri 11/27 15:00: merge it', 'd4e5f6:log in']);
-    assert.ok(document.activeElement === undoOf('a1b2c3'), 'the focus, gone with the panel, on Undo');
+    assert.ok(document.activeElement === undoOf('a1b2c3'), 'the focus, gone with the menu, on Undo');
     await pass(UNDO_WINDOW);
     assert.deepEqual(reqs.map((r) => `${r.method} ${r.url} ${r.body}`), [`PATCH /api/orchestrators/personal/todos/a1b2c3 {"due":${at('2026-11-27T15:00:00')}}`]);
     await fire(() => reqs[0].answer(200, { ok: true }));
     assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in'], 'itself again, until the State push moves it under Later');
     assert.equal(getToasts().length, 0, 'its row said it');
-    // its own day and time; one not ahead is refused here
+    // its own day and time, under Pick a date & time… (tomorrow morning's to start with); one not ahead, or not a day
+    // and a time, is refused here
     await open();
-    const input = panel()!.querySelector<HTMLInputElement>('[data-snooze-input]')!;
-    const at_ = panel()!.querySelector<HTMLElement>('[data-action="snooze-at"]')!;
-    for (const v of ['2026-11-27T11:00', '']) {
-      input.value = v;
-      await fire(() => at_.click());
-      assert.equal(panel()!.querySelector('[data-snooze-error]')?.textContent, 'Pick a time ahead.', v);
+    assert.equal(choices()!.querySelector('[data-snooze-form]'), null, 'not until asked');
+    await fire(() => choices()!.querySelector<HTMLElement>('[data-action="snooze-own"]')!.click());
+    assert.ok(menu() !== null, 'the menu stays open');
+    const day = choices()!.querySelector<HTMLInputElement>('[data-snooze-day]')!;
+    const time = choices()!.querySelector<HTMLInputElement>('[data-snooze-time]')!;
+    assert.deepEqual([day.type, day.value, day.min, time.value], ['date', '2026-11-28', '2026-11-27', '09:00']);
+    const go = choices()!.querySelector<HTMLElement>('[data-action="snooze-at"]')!;
+    for (const [d, t, said] of [['2026-11-27', '11:00', 'Pick a time ahead.'], ['2026-11-27', '25:00', 'Pick a day, and a time as 18:30.'], ['', '20:30', 'Pick a day, and a time as 18:30.']]) {
+      day.value = d;
+      time.value = t;
+      await fire(() => go.click());
+      assert.equal(choices()!.querySelector('[data-snooze-error]')?.textContent, said, `${d} ${t}`);
     }
-    input.value = '2026-11-29T20:30';
-    await fire(() => at_.click());
+    day.value = '2026-11-29';
+    time.value = '2030';
+    await fire(() => go.click());
     await pass(UNDO_WINDOW);
     assert.equal(reqs.length, 2);
     assert.equal(reqs[1].body, `{"due":${at('2026-11-29T20:30:00')}}`);
     await fire(() => reqs[1].answer(500, { error: { code: 'error', message: 'could not save the to-do list: disk full' } }));
     assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Could not snooze it: could not save the to-do list: disk full']);
     assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in'], 'back');
-    // cancelled: nothing
-    await open();
-    await fire(() => panel()!.querySelector<HTMLElement>('[data-action="snooze-cancel"]')!.click());
-    assert.equal(panel(), null, 'cancelled');
+  });
+
+  it("a preset refused (the clock moved on past it with no tick: a phone just woken) says so under the choices, the menu staying open", async () => {
+    vi.useFakeTimers();
+    vi.setSystemTime(at('2026-11-28T10:00:00')); // drawn at NOW, the day before: its tomorrow morning is past
+    await show(desk([item('a1b2c3', 'merge it')]));
+    await fire(() => row('a1b2c3').click());
+    await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!.click());
+    await fire(() => [...menu()!.querySelectorAll<HTMLElement>('[data-snooze-at]')].at(-1)!.click()); // tomorrow morning, 11/28 09:00
+    assert.ok(menu() !== null, 'still open');
+    assert.equal(menu()!.querySelector('[data-snooze-error]')?.textContent, 'Pick a time ahead.');
+    assert.deepEqual(rows(), ['a1b2c3:merge it']);
+    await pass(UNDO_WINDOW);
+    assert.deepEqual(reqs, []);
+  });
+
+  it('the keyboard: Snooze… (Enter) opens its choices under it, the arrows go on into them, a field keeps its own; Escape closes the menu and puts the focus back on the item', async () => {
+    await show(desk([item('a1b2c3', 'merge it')]));
+    const r = row('a1b2c3');
+    const key = (k: string, on = document.activeElement!): Promise<void> => fire(() => { on.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); });
+    r.focus();
+    await key('Enter');
+    await key('ArrowDown', menu()!); // Mark done
+    await key('ArrowDown');
+    await key('ArrowDown');
+    const snoozeItem = menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!;
+    assert.ok(document.activeElement === snoozeItem, 'on Snooze…');
+    await fire(() => snoozeItem.click()); // its Enter: a button's click
+    await key('ArrowDown');
+    assert.ok(document.activeElement === menu()!.querySelector('[data-snooze-at]'), 'on In 1 hour, right under it');
+    for (let i = 0; i < 4; i++) await key('ArrowDown');
+    const own = menu()!.querySelector<HTMLElement>('[data-action="snooze-own"]')!;
+    assert.ok(document.activeElement === own, 'on Pick a date & time…');
+    await fire(() => own.click());
+    const day = menu()!.querySelector<HTMLInputElement>('[data-snooze-day]')!;
+    day.focus();
+    await key('ArrowDown');
+    assert.ok(document.activeElement === day, "the arrows in a field are the field's (its day's parts)");
+    await key('Escape');
+    assert.ok(menu() === null, 'Escape');
+    await fire(() => new Promise<void>((res) => { setTimeout(res, 30); })); // Mantine puts the focus back after 10 ms
+    assert.ok(document.activeElement === r, 'back on the item');
   });
 
   it("at 01:30 Snooze… names each preset's day: tomorrow morning is that same day's 09:00, and it is what is sent", async () => {
@@ -522,7 +604,8 @@ describe('Todos', () => {
     const panel = container.querySelector<HTMLElement>('[data-snooze="a1b2c3"]')!;
     const presets = [...panel.querySelectorAll<HTMLButtonElement>('[data-snooze-at]')];
     assert.deepEqual(presets.map((b) => b.textContent), ['In 1 hourSun 11/29 02:30', 'In 3 hoursSun 11/29 04:30', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
-    assert.equal(panel.querySelector<HTMLInputElement>('[data-snooze-input]')!.value, '2026-11-29T09:00');
+    await fire(() => panel.querySelector<HTMLElement>('[data-action="snooze-own"]')!.click());
+    assert.equal(panel.querySelector<HTMLInputElement>('[data-snooze-day]')!.value, '2026-11-29', 'its own day: that same morning');
     await fire(() => presets[2].click());
     assert.deepEqual(rows(), ['a1b2c3~Snoozed until Sun 11/29 09:00: merge it']);
     await pass(UNDO_WINDOW);

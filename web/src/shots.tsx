@@ -386,11 +386,18 @@ const shots: Shot[] = [
   // a finished review no one could take (its agent gone): on its Desk, to copy, show or dismiss
   { name: 'review-undelivered', state: reviewing, draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} />,
     act: () => tap('[data-kind=review] [data-action=review-show]', '[data-review-text]'), clip: () => $('#desk-warnings') },
-  // a to-do item's menu, and its Snooze… panel under it (at 320px too: a label and its day on two lines)
+  // a to-do item's menu, and Snooze…'s choices right under Snooze… in it (at 320px too: a label and its day on two lines; on
+  // a PC in the Desk's column), and under them Pick a date & time…'s day and time of day, 24-hour
   { name: 'todo-menu', pad: 16, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
     act: () => tap('.desk-todo', '[data-todo-menu]') },
-  { name: 'todo-snooze', sizes: ['phone', 'narrow-phone'], pad: 16, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+  { name: 'todo-snooze', sizes: ['phone', 'narrow-phone', 'pc'], pc: 300, pad: 16, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
     act: async () => { await tap('.desk-todo', '[data-todo-menu]'); await tap('[data-todo-menu] [data-action=todo-snooze]', '[data-snooze]'); } },
+  { name: 'todo-snooze-own', sizes: ['phone', 'pc'], pc: 300, pad: 16, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+    act: async () => {
+      await tap('.desk-todo', '[data-todo-menu]');
+      await tap('[data-todo-menu] [data-action=todo-snooze]', '[data-snooze]');
+      await tap('[data-todo-menu] [data-action=snooze-own]', '[data-snooze-time]');
+    } },
   // on a PC (a mouse: no ○), in the Desk's column, an item hovered shows ✓ Done and ⋯ over its right end (here focused from
   // the keyboard, which shows them too: a shot has no pointer); one ticked off (a phone's ○) says so, with Undo, until its
   // request goes
@@ -406,6 +413,12 @@ const shots: Shot[] = [
     act: async () => { await swipe('[data-todo="d4e5f6"]', -0.9, true); await shown('[data-swipe=left] [data-todo-acts]'); } },
   { name: 'todo-longpress', pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
     act: async () => { await press('[data-todo="a1b2c3"]'); await shown('[data-todo-sheet] [data-action=todo-done]'); }, clip: () => $('.row-sheet-content') },
+  // Snooze's choices where it was tapped: under Snooze… in the sheet, and for a swipe's Snooze under the item
+  { name: 'todo-longpress-snooze', pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+    act: async () => { await press('[data-todo="a1b2c3"]'); await tap('[data-todo-sheet] [data-action=todo-snooze]', '[data-todo-sheet] [data-snooze-at]'); blur(); },
+    clip: () => $('.row-sheet-content') },
+  { name: 'todo-swipe-snooze', pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+    act: async () => { await swipe('[data-todo="d4e5f6"]', -0.9, true); await tap('[data-todo-acts="d4e5f6"] [data-action=swipe-snooze]', '[data-snooze-panel]'); blur(); } },
 
   // a PC's: a Desk's panel (what waits there, its agents), one with a question put off, and the rail of Desks
   { name: 'home-panel', sizes: ['pc'], pc: 300, draw: () => <DeskPanel name="personal" />, act: () => shown(ASKED) },

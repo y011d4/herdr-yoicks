@@ -12,7 +12,8 @@
  * opens its menu, in three parts: closing it, Mark done ticks it off (DELETE
  * …/todos/:id, the State push then drops it; a running headless Desk takes up what follows) and Dismiss drops it undone
  * (…?dismiss=1: its orchestrator is told it isn't needed, so no next step follows, and a PR's item isn't taken for a
- * merge); putting it off, Snooze… opens its panel under it (a preset or a day and time: PATCH …/todos/:id {due}; it waits
+ * merge); putting it off, Snooze… opens its choices right under it, the menu staying open (a preset or a day and time of
+ * one's own; a swipe's Snooze, under the item: PATCH …/todos/:id {due}; it waits
  * under Later, out of the needs-you count, and comes back with a reminder then; its orchestrator isn't told); and on a
  * running Desk talking about it, Ask the orchestrator puts its quote into the composer (transcript.ts's todoQuote: its
  * text, id, worker and link). Done, Dismiss and Snooze turn the item into a line saying so with Undo for todos.ts's
@@ -26,11 +27,11 @@ import { deskSummary, orchestratorStatus, type DashboardCard, type DeskSummary }
 import { openAgentNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { findPane, store } from '../store.ts';
-import { actionLabel, hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from '../todos.ts';
+import { actionLabel, dayAt, hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from '../todos.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
-import { AgentRow, agentCards, orchestratorLabel, ROW_CLASS, ROW_TARGET, RowMenuItems, useRowMenu } from './Dashboard.tsx';
-import { focusLost, RowSheet, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
+import { AgentRow, agentCards, orchestratorLabel, ROW_CLASS, ROW_ITEM, ROW_TARGET, RowMenuItems, useRowMenu } from './Dashboard.tsx';
+import { focusLost, panelMark, RowSheet, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
 
 /** The time, again at each minute's start: an item due later comes up when its time comes and a usage limit's
  *  countdown ticks (both whole minutes), with no State push. Each wait is measured again, so a phone asleep
@@ -173,8 +174,9 @@ const REVIEW_ICON = <span className="w-4 text-center" aria-hidden="true">±</spa
 // question is open), a divider between each; the arrow keys move in it, Escape closes it (just it: a drawer the item is in,
 // ui/DeskDrawer.tsx, leaves an Escape from inside a menu to the menu). The menu stays in the item's DOM, so the drawer of
 // Desks stays open over a Mark done. At rest an item shows what it is and no button (no ⋮). Ask's quote focuses the
-// composer: the menu then doesn't put the focus back on the item (`leave`). Snooze…'s panel comes right after the item, so
-// Tab goes on into it; it is in the list, not a modal.
+// composer: the menu then doesn't put the focus back on the item (`leave`). Snooze… opens its choices (SnoozeChoices) right
+// under it, in the menu, which stays open (RowAction's `panel`), as its sheet does; a swipe's Snooze, under the item
+// (Snooze), in the list, not a modal.
 // With a mouse (app.css's `mouse`: a pointer that hovers, whatever the width), the item hovered, focused from the keyboard
 // (then Tab goes on to them) or with its menu open shows ✓ Done and ⋯ (its menu) over its right end, on its first line, the
 // row's height as it was; on a touch screen, which has no hover, ○ at its left ticks it off instead, and a finger swipes it
@@ -197,8 +199,9 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
   const link = item.url ? linkLabel(item.url) : null;
   const review = item.url ? runningReview(store.appState, { desk, url: item.url }) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;
-  const take = (a: TodoAction): void => { setSnoozing(false); act(desk, item.id, a); };
   const sheet = useRowSheet(row);
+  // its sheet too, where Snooze…'s choices were picked (an action of the sheet's own closes it): back with Undo, it stays shut
+  const take = (a: TodoAction): void => { setSnoozing(false); sheet.close(false); act(desk, item.id, a); };
   const sw = useRowTouch({ press: sheet.show, swipe: { face: row, done: () => take({ kind: 'done' }) } });
   const own = (e: SyntheticEvent): void => e.stopPropagation(); // a link's tap is the link's, not the menu's
   if (p) {
@@ -219,7 +222,8 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
     [{ action: 'todo-done', icon: <span className="w-4 text-center" aria-hidden="true">&#10003;</span>, label: 'Mark done', run: () => take({ kind: 'done' }) },
       { action: 'todo-dismiss', icon: <span className="w-4 text-center" aria-hidden="true">&#10005;</span>, label: 'Dismiss', sub: 'Not needed: no follow-up',
         run: () => take({ kind: 'dismiss' }) }],
-    [{ action: 'todo-snooze', icon: SNOOZE_ICON, label: 'Snooze…', sub: 'Remind me later', run: () => setSnoozing(true) }],
+    [{ action: 'todo-snooze', icon: SNOOZE_ICON, label: 'Snooze…', sub: 'Remind me later',
+      panel: (inMenu: boolean) => <SnoozeChoices item={item} now={now} menu={inMenu} snooze={(due) => take({ kind: 'snooze', due })} /> }],
     review ? [
       { action: 'todo-review-open', icon: REVIEW_ICON, label: 'Open review', sub: 'The PR in crit, in a tab', run: () => { void openReview({ desk, url: item.url! }); } },
       { action: 'todo-review-stop', icon: <span className="w-4" />, label: 'Stop review', sub: 'Ends it; nothing is sent', run: () => { void stopReview(review.id); } },
@@ -230,7 +234,7 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
   // what a swipe left uncovers: its own colors, white on each (Snooze's blue darkened, for its words)
   const uncovered = 'flex-1 px-1 text-center text-[13px] font-semibold text-white';
   return (<>
-    <Menu {...menu}>
+    <Menu {...menu} width={312} middlewares={{ size: true }}>
       {/* a line under each but the list's last, so items of two or three lines don't run together; the vertical is the
           list's scroll, the horizontal the swipe's (touch-action) */}
       <div ref={sw.ref} {...sw.handlers} className="group/sw relative -mx-2 touch-pan-y touch-pinch-zoom overflow-hidden border-b border-(--color-border) last:border-b-0
@@ -271,51 +275,77 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
           </div>
         </Menu.Target>
       </div>
-      <Menu.Dropdown data-todo-menu={item.id}><RowMenuItems groups={groups} leave={leave} /></Menu.Dropdown>
+      {/* the Menu's width: Snooze…'s choices', open or not, so Snooze… stays where it was tapped as they open under it; no
+          wider or taller than the room it has (its size middleware): with them out, it scrolls */}
+      <Menu.Dropdown data-todo-menu={item.id} className="overflow-y-auto"><RowMenuItems groups={groups} leave={leave} /></Menu.Dropdown>
     </Menu>
     {snoozing && <Snooze item={item} now={now} close={() => setSnoozing(false)} snooze={(due) => take({ kind: 'snooze', due })} />}
     {sheet.open && <RowSheet title={item.text} label={`To-do: ${item.text}`} hook={{ 'data-todo-sheet': item.id }} groups={groups} close={sheet.close} />}
   </>);
 }
 
-// Snooze…'s panel, under its item: the presets (snoozeChoices, each with the day and time it comes to, whenLabel: at 01:30
-// "tomorrow morning" alone says too little) and a day and time of one's own (tomorrow morning's to start with). A pick
-// puts the item off (`snooze`: its row says so with Undo, then PATCH …/todos/:id {due}): the State push moves it under
-// Later. The presets follow the minute's clock (`now`: useMinute's), so a panel left open goes on saying what each comes to.
+// A swipe's Snooze: its choices under the item, where the finger was, with ✕.
 function Snooze({ item, now, close, snooze }: { item: TodoItem; now: number; close: () => void; snooze: (due: number) => void }) {
-  const choices = snoozeChoices(now);
-  // A preset as it is picked: the time it shows. Where the panel's clock missed a tick (two minutes or more behind: a phone
-  // just woken; a tick a moment late is not that), "In 1 hour" is worked out again, an hour from the tap; a named one stays
-  // the time it shows.
-  const pick = (c: { at: number; hours?: number }): number =>
-    c.hours && Date.now() - now >= 2 * 60_000 ? hoursFrom(Date.now(), c.hours) : c.at;
-  const input = useRef<HTMLInputElement>(null);
-  const [error, setError] = useState('');
-  const at = (due: number): void => {
-    if (due > Date.now()) snooze(due);
-    else setError('Pick a time ahead.'); // NaN too: an input left empty
-  };
   return (
-    <div data-snooze={item.id} className="-mx-2 border-b border-(--color-border) px-2 pb-2.5">
+    <div data-snooze-panel={item.id} className="-mx-2 border-b border-(--color-border) px-2 pb-2.5">
       <Group justify="space-between" wrap="nowrap">
         <Text fz={12} fw={600} c="dimmed">Snooze until</Text>
         <CloseButton aria-label="Cancel snooze" data-action="snooze-cancel" onClick={close} />
       </Group>
-      <Stack gap={6}>
-        {/* where a label and its day do not fit on one line (a 320px phone), the day goes under it, whole */}
-        {choices.map((c) => (
-          <Button key={c.label} variant="default" fullWidth justify="space-between" fw={500} data-snooze-at={c.at}
-            classNames={{ root: 'h-auto min-h-11 py-1.5', inner: 'flex-wrap gap-x-2.5', label: 'overflow-visible', section: 'ms-0' }}
-            rightSection={<Text span fz={13} c="dimmed">{whenLabel(c.at)}</Text>} onClick={() => at(pick(c))}>{c.label}</Button>
-        ))}
-        {/* the date and time need about 14rem: in a PC's narrow Desk column, Snooze goes under them */}
-        <Group gap={6} justify="flex-end">
-          <TextInput type="datetime-local" className="min-w-56 flex-1" ref={input} aria-label="Snooze until, a day and time" data-snooze-input=""
-            defaultValue={localInput(nextMorning(now))} min={localInput(now)} />
-          <Button data-action="snooze-at" onClick={() => at(new Date(input.current!.value).getTime())}>Snooze</Button>
-        </Group>
-      </Stack>
-      {error && <Text fz={12} c="red" mt={6} data-snooze-error="">{error}</Text>}
+      <SnoozeChoices item={item} now={now} menu={false} snooze={snooze} />
+    </div>
+  );
+}
+
+// Snooze's choices, where Snooze was picked: in the item's menu right under Snooze… (`menu`: Menu.Items, so the arrows go
+// through them as through the rest, and Escape closes the menu, the focus back on the item), in its sheet under Snooze…, or
+// under the item for a swipe's Snooze. The presets (snoozeChoices, each with the day and time it comes to, whenLabel: at
+// 01:30 "tomorrow morning" alone says too little), then Pick a date & time…, which opens a day (the browser's date field)
+// and a time of day, 24-hour as the app writes it (a text field: the browser's own time field is 12-hour in some
+// languages), tomorrow morning's to start with; Enter in either or Snooze takes it. A pick puts the item off (`snooze`:
+// its row says so with Undo, then PATCH …/todos/:id {due}): the State push moves it under Later. The presets follow the
+// minute's clock (`now`: useMinute's), so choices left open go on saying what each comes to.
+function SnoozeChoices({ item, now, menu, snooze }: { item: TodoItem; now: number; menu: boolean; snooze: (due: number) => void }) {
+  const choices = snoozeChoices(now);
+  // A preset as it is picked: the time it shows. Where the clock missed a tick (two minutes or more behind: a phone just
+  // woken; a tick a moment late is not that), "In 1 hour" is worked out again, an hour from the tap; a named one stays the
+  // time it shows.
+  const pick = (c: { at: number; hours?: number }): number =>
+    c.hours && Date.now() - now >= 2 * 60_000 ? hoursFrom(Date.now(), c.hours) : c.at;
+  const [own, setOwn] = useState(false);
+  const day = useRef<HTMLInputElement>(null);
+  const time = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState('');
+  const at = (due: number): void => {
+    if (Number.isNaN(due)) setError('Pick a day, and a time as 18:30.');
+    else if (due > Date.now()) snooze(due);
+    else setError('Pick a time ahead.');
+  };
+  const morning = localInput(nextMorning(now));
+  // one choice: in the menu a Menu.Item that leaves the menu open (a pick turns the item into its line with Undo, the menu
+  // gone with it; one refused says why under them), else a button; where a label and its day do not fit on one line (a
+  // 320px phone), the day goes under it, whole
+  const choice = (label: string, right: ReactNode, onClick: () => void, hook: Record<string, unknown>): ReactNode => menu
+    ? <Menu.Item key={label} {...ROW_ITEM} closeMenuOnClick={false} leftSection={<span className="w-4" />} rightSection={right} onClick={onClick} {...hook}>{label}</Menu.Item>
+    : <Button key={label} variant="default" fullWidth justify="space-between" fw={500} onClick={onClick} {...hook}
+      classNames={{ root: 'h-auto min-h-11 py-1.5', inner: 'flex-wrap gap-x-2.5', label: 'overflow-visible', section: 'ms-0' }} rightSection={right}>{label}</Button>;
+  return (
+    <div data-snooze={item.id} className={menu ? 'border-l-2 border-(--color-border) ms-4' : 'flex flex-col gap-1.5'}>
+      {choices.map((c) => choice(c.label, <Text span fz={13} c="dimmed">{whenLabel(c.at)}</Text>, () => at(pick(c)), { 'data-snooze-at': c.at }))}
+      {choice('Pick a date & time…', panelMark(own), () => setOwn(!own), { 'data-action': 'snooze-own', 'aria-expanded': own })}
+      {own && (
+        // the arrows in a field are the field's (a day's parts), not the menu's
+        <form data-snooze-form="" className={`flex flex-wrap justify-end gap-1.5 ${menu ? 'px-3 py-1.5' : ''}`}
+          onSubmit={(e) => { e.preventDefault(); at(dayAt(day.current!.value, time.current!.value)); }}
+          onKeyDown={(e) => { if (e.target instanceof HTMLInputElement && (e.key === 'ArrowUp' || e.key === 'ArrowDown')) e.stopPropagation(); }}>
+          <TextInput type="date" ref={day} className="min-w-36 flex-1" aria-label="Snooze until: the day" data-snooze-day=""
+            defaultValue={morning.slice(0, 10)} min={localInput(now).slice(0, 10)} />
+          <TextInput ref={time} className="w-20" aria-label="Snooze until: the time, 24-hour" data-snooze-time="" inputMode="numeric"
+            placeholder="18:30" defaultValue={morning.slice(11)} />
+          <Button type="submit" data-action="snooze-at">Snooze</Button>
+        </form>
+      )}
+      {error && <Text fz={12} c="red" mt={6} px={menu ? 12 : 0} data-snooze-error="">{error}</Text>}
     </div>
   );
 }

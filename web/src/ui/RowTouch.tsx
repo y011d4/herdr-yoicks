@@ -9,8 +9,20 @@ import { Fragment, useCallback, useEffect, useRef, useState, type ReactNode, typ
 import { gesture, LONG_PRESS, swipeEnd, type Gesture, type Point } from '../swipe.ts';
 
 /** One of a row's actions, as its menu and its sheet show them: `away`, it takes the focus elsewhere (Ask: the composer);
- *  `color`, its words' (Stop's). */
-export interface RowAction { action: string; label: string; icon?: ReactNode; sub?: string; disabled?: boolean; away?: boolean; color?: string; run: () => void }
+ *  `color`, its words' (Stop's). With `panel` (a to-do item's Snooze…: its choices), picking it opens that right under it,
+ *  in the menu or the sheet as it is (`menu` true in the menu: its items are Menu.Items), and picking it again closes it,
+ *  in place of `run`. */
+export interface RowAction { action: string; label: string; icon?: ReactNode; sub?: string; disabled?: boolean; away?: boolean; color?: string; run?: () => void; panel?: (menu: boolean) => ReactNode }
+
+/** Which of a row's actions has its panel out (RowAction's `panel`, one at a time; none again as the menu or sheet closes,
+ *  which unmounts it), and the pick of an action: its panel in or out, else `run` (after `before`). */
+export function usePanel(): [string | undefined, (a: RowAction, before: () => void) => void] {
+  const [out, setOut] = useState<string>();
+  return [out, (a, before) => { if (a.panel) setOut(out === a.action ? undefined : a.action); else { before(); a.run?.(); } }];
+}
+
+/** The mark at the end of an action with a panel: whether it is out. */
+export const panelMark = (out: boolean): ReactNode => <span className="text-(--color-text-dim)" aria-hidden="true">{out ? '▾' : '›'}</span>;
 
 const at = (t: { clientX: number; clientY: number }, ms: number): Point => ({ x: t.clientX, y: t.clientY, t: ms });
 
@@ -132,8 +144,10 @@ const Plain = ({ children }: { children?: ReactNode }) => <>{children}</>;
 // the list and the screen dimmed, `title` over them (the item's text, the agent's name and status); `hook` its data-*
 // attribute. Cancel, a tap on the dimmed screen or Escape closes it (Mantine's: data-modal-backdrop keeps a drawer under
 // it, ui/DeskDrawer.tsx's or an agent's, from closing on the same Escape), as an action does, the focus then back on the
-// row (`close`'s true) unless the action took it (an Ask: the composer).
+// row (`close`'s true) unless the action took it (an Ask: the composer). An action with a panel opens it under itself, in
+// the sheet (usePanel).
 export function RowSheet({ title, label, hook, groups, close }: { title: string; label: string; hook: Record<`data-${string}`, string>; groups: RowAction[][]; close: (focus: boolean) => void }) {
+  const [out, pick] = usePanel();
   return (
     <Drawer.Root opened onClose={() => close(true)} position="bottom" lockScroll={false} returnFocus={false} scrollAreaComponent={Plain}
       classNames={{ root: 'row-sheet', content: 'row-sheet-content' }}>
@@ -145,11 +159,16 @@ export function RowSheet({ title, label, hook, groups, close }: { title: string;
           <Fragment key={g[0].action}>
             {i > 0 && <div className="my-1 border-t border-(--color-border)" />}
             {g.map((a) => (
-              <UnstyledButton key={a.action} data-action={a.action} disabled={a.disabled} onClick={() => { close(!a.away); a.run(); }} c={a.color}
-                className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-[16px] hover:bg-(--color-border) active:bg-(--color-border) disabled:cursor-not-allowed disabled:opacity-50">
-                {a.icon}
-                <span>{a.label}{a.sub && <Text fz={12} c="dimmed">{a.sub}</Text>}</span>
-              </UnstyledButton>
+              <Fragment key={a.action}>
+                <UnstyledButton data-action={a.action} disabled={a.disabled} onClick={() => pick(a, () => close(!a.away))} c={a.color}
+                  aria-expanded={a.panel ? out === a.action : undefined}
+                  className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-[16px] hover:bg-(--color-border) active:bg-(--color-border) disabled:cursor-not-allowed disabled:opacity-50">
+                  {a.icon}
+                  <span className="flex-1">{a.label}{a.sub && <Text fz={12} c="dimmed">{a.sub}</Text>}</span>
+                  {a.panel && panelMark(out === a.action)}
+                </UnstyledButton>
+                {out === a.action && <div className="px-4 pb-2">{a.panel!(false)}</div>}
+              </Fragment>
             ))}
           </Fragment>
         ))}

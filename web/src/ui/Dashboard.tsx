@@ -17,7 +17,7 @@ import { agentQuote } from '../transcript.ts';
 import type { AppState, OrchestratorView } from '../types.ts';
 import { stopAgentFlow } from './Modals.tsx';
 import { canReview, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
-import { RowSheet, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
+import { panelMark, RowSheet, usePanel, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
 import { StatusBadge } from './Status.tsx';
 
 /** A card's tab: its name (the agent kind if a tab somehow has no label), with a per-tab index for
@@ -190,16 +190,23 @@ export function AgentRow({ card, ask, askOff = false }: { card: DashboardCard; a
 }
 
 /** A row's menu items (`groups`, a divider between each part: RowTouch.tsx's RowAction, as its sheet has them), 44px tall
- *  (ROW_ITEM); `leave` first for one that takes the focus away (useRowMenu's). */
+ *  (ROW_ITEM); `leave` first for one that takes the focus away (useRowMenu's). One with a panel opens it right under itself,
+ *  the menu staying open (usePanel). */
 export function RowMenuItems({ groups, leave }: { groups: RowAction[][]; leave: () => void }) {
+  const [out, pick] = usePanel();
   return groups.map((g, i) => (
     <Fragment key={g[0].action}>
       {i > 0 && <Menu.Divider />}
       {g.map((a) => (
-        <Menu.Item key={a.action} {...ROW_ITEM} leftSection={a.icon} color={a.color} data-action={a.action} disabled={a.disabled} onClick={() => { if (a.away) leave(); a.run(); }}>
-          {a.label}
-          {a.sub && <Text fz={12} c="dimmed">{a.sub}</Text>}
-        </Menu.Item>
+        <Fragment key={a.action}>
+          <Menu.Item {...ROW_ITEM} leftSection={a.icon} color={a.color} data-action={a.action} disabled={a.disabled}
+            closeMenuOnClick={a.panel ? false : undefined} aria-expanded={a.panel ? out === a.action : undefined}
+            rightSection={a.panel && panelMark(out === a.action)} onClick={() => pick(a, () => { if (a.away) leave(); })}>
+            {a.label}
+            {a.sub && <Text fz={12} c="dimmed">{a.sub}</Text>}
+          </Menu.Item>
+          {out === a.action && a.panel!(true)}
+        </Fragment>
       ))}
     </Fragment>
   ));
