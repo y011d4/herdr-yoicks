@@ -502,7 +502,8 @@ export function splitSuggestions(text: string): { text: string; suggestions: str
 // What a Desk's post is about (orchestrator/rules.md): a hidden first line, `<!-- thread <name>[, <name>…][: <summary>] -->`,
 // the workers it is about by their herdr names and, for what the user must know, that in one line (it may hold `:` and
 // `,`: the names end at the first `:`). The chat never shows the line. One of that shape whose names don't read (none,
-// one that isn't a herdr name) is hidden too, but names nobody: the post is the chat's, as any untagged one (fail open).
+// one that isn't a herdr name, a full-width `：`) names nobody: the post is the chat's, as any untagged one, and the tag's
+// words are its summary, so a post that was the tag alone still shows them (fail open: a wrong tag loses nothing).
 // Only the first line: a tag further down is the post's text.
 const THREAD_RE = /^[ \t]*<!--[ \t]*thread\b((?:(?!-->).)*)-->[ \t\r]*$/; // up to its first `-->`, nothing after it
 const HERDR_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
@@ -525,7 +526,7 @@ export function splitThread(text: string): ThreadTag {
   const body = nl < 0 ? '' : post.slice(nl + 1).replace(/^(?:[ \t]*\n)+/, ''); // its blank lines under the tag
   const colon = m[1].indexOf(':');
   const names = [...new Set((colon < 0 ? m[1] : m[1].slice(0, colon)).split(',').map((n) => n.trim()))];
-  if (!names.every((n) => HERDR_NAME.test(n))) return { names: [], summary: '', body };
+  if (!names.every((n) => HERDR_NAME.test(n))) return { names: [], summary: oneLine(m[1]), body };
   return { names, summary: colon < 0 ? '' : oneLine(m[1].slice(colon + 1)), body };
 }
 
