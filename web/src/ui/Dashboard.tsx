@@ -251,7 +251,7 @@ function StopConfirm({ name, paneId, status, sent, keepRef, back, send }:
   };
   const touch = 'touch:overflow-visible touch:after:absolute touch:after:-inset-x-1 touch:after:-inset-y-[9px]';
   return (
-    <div data-agent-stop={paneId} role="group" aria-label={`Stop ${name}?`} className="rounded-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-3 py-2"
+    <div data-agent-stop={paneId} data-own-escape="" role="group" aria-label={`Stop ${name}?`} className="rounded-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-3 py-2"
       onKeyDown={(e) => { if (e.key === 'Escape' && !sent) { e.stopPropagation(); back(); } }}>
       <Text fz={14}>Stop <b>{name}</b>?</Text>
       <Text fz={13} lh={1.35} c="dimmed">{STOP_SAYS[status] ?? 'Its pane closes, and the agent in it with it.'}</Text>

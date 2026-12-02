@@ -9,6 +9,10 @@ import { useEffect } from 'react';
 import { back } from '../nav.ts';
 import { focused } from './Modals.tsx';
 
+/** Whether Escape `e` is the element it came from's own (`data-own-escape`: an agent row's stop confirm, which Escape
+ *  answers Keep), not a sheet's or a drawer's around it, whose capture listeners hear it first. */
+export const ownEscape = (e: KeyboardEvent): boolean => e.target instanceof Element && !!e.target.closest('[data-own-escape]');
+
 // the sheets on show that take Escape, the top one last: Settings, then a Rules or Schedules sheet over it
 const escapes: (() => void)[] = [];
 
@@ -22,7 +26,7 @@ export function useSheetEscape(close: (() => void) | null): void {
     if (!close) return;
     escapes.push(close);
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.isComposing && escapes.at(-1) === close && !document.querySelector('[data-modal-backdrop], [role="menu"]')) close();
+      if (e.key === 'Escape' && !e.isComposing && escapes.at(-1) === close && !ownEscape(e) && !document.querySelector('[data-modal-backdrop], [role="menu"]')) close();
     };
     // capture, as Mantine's: before a layer over it closes on the same key
     addEventListener('keydown', onKey, true);
