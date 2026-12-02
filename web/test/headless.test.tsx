@@ -15,7 +15,7 @@ import { findPane, markPaneSeen, setAppState, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
-import { quoteLine } from '../src/transcript.ts';
+import { alsoLine, quoteLine } from '../src/transcript.ts';
 import { closeDeskDrawer, DeskDrawer } from '../src/ui/DeskDrawer.tsx';
 import { agentRepos, deskTopbar, Pane, paneViewOnState, resetRows, StoppedDesk, stoppedDeskTopbar, untilText, usageParts } from '../src/ui/Pane.tsx';
 import { claudeCheckText } from '../src/ui/Settings.tsx';
@@ -912,6 +912,15 @@ describe("a headless orchestrator's Desk", () => {
       assert.deepEqual(getToasts(), [], 'the field shows it: no toast');
       await interrupt(); // a turn yoicks began, or one that had ended
       assert.deepEqual([input().value, getDraft(key)], ['deploy it', 'deploy it']);
+    });
+
+    it("a thread's reply shown in the chat too: its worker's quote, and its Also line kept, so sent again it goes as it went", async () => {
+      await desk(withPilot(working));
+      const quote = '> Agent: w-a — fix it (pane p3, done)';
+      await interrupt({ text: `${quote}\n\n${alsoLine}\n\nmerge it` });
+      assert.deepEqual([getQuote(key), input().value], [quote, `${alsoLine}\n\nmerge it`]);
+      await fire(() => $('#btn-send-enter').click());
+      assert.deepEqual(posts('send'), [{ text: `${quote}\n\n${alsoLine}\n\nmerge it` }]);
     });
 
     it('after a draft, never in its place, and says so', async () => {

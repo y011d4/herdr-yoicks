@@ -26,7 +26,7 @@ import { usePrompt } from '../blocked-prompts.ts';
 import { DESKTOP_QUERY } from '../composer-keys.ts';
 import { openWorker, paneNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
-import { deskThreads, openThread, setDeskChat, store, subscribe, threadKey } from '../store.ts';
+import { deskThreads, openThread, sentThread, setDeskChat, store, subscribe, threadKey } from '../store.ts';
 import { theme, useWide } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
 import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, lastBlocked, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, splitThread, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type Replies, type TimelineItem, type TodoEntry } from '../transcript.ts';
@@ -160,14 +160,25 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
     pieces.set(whole, (pieces.get(whole) ?? 0) + 1);
     return `${at.get(whole)}.${pieces.get(whole)}`;
   };
+  // collapsed, a message sent to a thread (a reply in it: ui/Thread.tsx) waits there alone, unless the chat shows it too,
+  // and counts under its thread's last line here as its transcript item will; one not sent stays in sight, with its Resend
+  const owed = new Map<TimelineItem, Replies>();
+  const shown = !split ? sent : sent.filter((o) => {
+    const to = o.state === 'undelivered' ? null : sentThread(threads!, o.text);
+    if (!to) return true;
+    const line = (split.threads.get(to.key) ?? []).reduce<TimelineItem | null>((l, it) => (split.replies.has(it) ? it : l), null);
+    const was = line && (owed.get(line) ?? split.replies.get(line)!);
+    if (line && was) owed.set(line, { n: was.n + 1, last: Math.max(was.last ?? 0, o.at) });
+    return to.central;
+  });
   return (
     <>
       {list.map((it, i) => {
-        const replies = split?.replies.get(it);
+        const replies = owed.get(it) ?? split?.replies.get(it);
         const props = { item: it, desk, today, cut: cutOf(it, i), asks: asks?.get(i), compaction: it.kind === 'user' && it.id ? compacted.get(it.id) : undefined };
         return replies ? <WorkerEvent key={keyOf(it, i)} {...props} replies={replies} /> : <ChatItem key={keyOf(it, i)} {...props} />;
       })}
-      {sent.map((o) => <Outgoing key={o.id} entry={o} today={today} act={undelivered} />)}
+      {shown.map((o) => <Outgoing key={o.id} entry={o} today={today} act={undelivered} />)}
     </>
   );
 }
@@ -242,7 +253,7 @@ const plural = (n: number, word: string): string => `${n} ${word}${n === 1 ? '' 
  *  its bubble a darker blue and no time yet (it comes with the transcript's item); where its child ended before taking it
  *  in, "Not sent" in the blocked color, with Resend, Copy and Dismiss beside it. Taken in: neither, a bubble as any other.
  *  A screen reader hears the change once, from createChatLog's live region. */
-function Outgoing({ entry, today, act }: { entry: HeadlessOutgoing; today: number; act?: (id: string, resend: boolean) => void }) {
+export function Outgoing({ entry, today, act }: { entry: HeadlessOutgoing; today: number; act?: (id: string, resend: boolean) => void }) {
   const waiting = entry.state === 'queued';
   const lost = entry.state === 'undelivered';
   const images = entry.images ? plural(entry.images, 'image') : '';

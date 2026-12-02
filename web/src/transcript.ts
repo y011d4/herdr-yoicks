@@ -559,7 +559,8 @@ export interface Threads {
  *   of its done or dismissed by the user): its thread, but its start stays central too (where its thread begins, in a
  *   chat that collapses its threads), and so does a worker's last status notice saying it turned blocked (the chat's card
  *   of what it waits on hangs under it: lastBlocked);
- * - the user's message quoting an agent (Ask: `> Agent: <name> …`) or a to-do item with a worker: that worker's thread;
+ * - the user's message quoting an agent (Ask, a reply in its thread: `> Agent: <name> …`) or a to-do item with a worker:
+ *   that worker's thread, and central too where it says so (parseQuote's `also`);
  * - everything else (the user's own words, the Desk's questions, a compaction…): central.
  * A user turn whose parts go apart (a wake-up telling of two workers) is cut into one item per part. A thread starts again
  * at a start of its name that comes after it has items (a name used again is another worker's job).
@@ -602,10 +603,6 @@ export function threadItems(items: TimelineItem[], workers: Iterable<string>): T
     const to = removed ?? key(named?.[2] ?? TICKED_OFF.exec(l)?.[1]);
     return { text: l, images: false, to, central: !to || stays || named?.[1] === '[yoicks] started ' };
   };
-  const asked = (text: string): string | null => {
-    const q = parseQuote(text);
-    return key(q?.of === 'agent' ? q.excerpt.split(' — ')[0] : q?.of === 'todo' ? TODO_WORKER.exec(q.line)?.[1] : undefined);
-  };
   const put = (it: TimelineItem, to: string | null, inCentral: boolean): void => {
     if (inCentral) central.push(it);
     if (!to) return;
@@ -624,7 +621,10 @@ export function threadItems(items: TimelineItem[], workers: Iterable<string>): T
     if (it.kind !== 'user' || isInterrupt(it)) return void central.push(it);
     const { before, body, after } = splitNotices(it.text);
     const kept = blocked.get(i) ?? [];
-    const words = (): Part[] => { const to = asked(body); return body || it.images?.length ? [{ text: body, images: true, to, central: !to }] : []; };
+    const words = (): Part[] => {
+      const q = parseQuote(body), to = key(quotedWorker(q));
+      return body || it.images?.length ? [{ text: body, images: true, to, central: !to || !!q?.also }] : [];
+    };
     // in the turn's order: a start among its notices begins the thread the words after it go to
     const parts: Part[] = [...before.map((l, j) => notice(l, kept.includes(j))), ...words(), ...after.map((l, j) => notice(l, kept.includes(before.length + j)))];
     if (parts.every((p) => p.to === parts[0].to && p.central === parts[0].central)) return put(it, parts[0]?.to ?? null, parts[0]?.central ?? true);
@@ -639,12 +639,13 @@ export function threadItems(items: TimelineItem[], workers: Iterable<string>): T
   return { central, threads, cutFrom };
 }
 
-/** What went to a thread alone after one of its lines in the chat: how many items, and the last one's time. */
+/** What went to a thread after one of its lines in the chat: how many items, and the last one's time. */
 export interface Replies { n: number; last: number | null }
 
 /**
  * A chat that collapses its threads keeps of each the lines `central` has (a post's summary, a start, a wait on the user):
- * by each such line, what its thread has after it alone, up to its next one. A post about several workers is in full in
+ * by each such line, what its thread has after it alone, up to its next one, and the user's messages there that the chat
+ * shows too (`> Also in the Desk chat`: replies all the same, never a line). A post about several workers is in full in
  * the chat, no line of one: neither counted nor counting.
  */
 export function threadReplies({ central, threads }: Threads): Map<TimelineItem, Replies> {
@@ -653,7 +654,7 @@ export function threadReplies({ central, threads }: Threads): Map<TimelineItem, 
   for (const list of threads.values()) {
     let at: Replies | null = null;
     for (const it of list) {
-      if (!shown.has(it)) {
+      if (!shown.has(it) || (it.kind === 'user' && !YOICKS_NOTICE.test(it.text))) {
         if (at) { at.n++; at.last = it.ts ?? at.last; }
       } else if (it.kind !== 'assistant' || splitThread(it.text).names.length < 2) out.set(it, at = { n: 0, last: null });
     }
@@ -743,8 +744,10 @@ export interface Quote {
   line: string;
   /** what it shows of the original: its excerpt (a to-do item's text, without its id; an agent's name and purpose) */
   excerpt: string;
-  /** the user's words after it */
+  /** the user's words after it (and after alsoLine) */
   body: string;
+  /** an agent's: a reply in its thread the user asked the Desk's chat to show too (alsoLine, right after the quote) */
+  also?: boolean;
 }
 
 // The repository a Desk's message is about (the composer's picker): one line after its quote line (if any), before the
@@ -760,13 +763,25 @@ export function parseRepo(text: string): { path: string; body: string } | null {
   return m ? { path: m[1], body: text.slice(m[0].length) } : null;
 }
 
+// A reply in a worker's thread (ui/Thread.tsx) that the Desk's chat shows too (threadItems keeps it central): one line
+// after its agent quote, which the orchestrator reads as it is and the chat never shows.
+export const alsoLine = '> Also in the Desk chat';
+const ALSO_RE = /^> Also in the Desk chat(?:\n\n|\n?$)/;
+
 /** The quote a message starts with, or null. */
 export function parseQuote(text: string): Quote | null {
   const m = QUOTE_RE.exec(text);
   if (!m) return null;
   const of = QUOTE_OF.get(m[1])!;
   const excerpt = of === 'todo' ? m[2].replace(/ \(id [^)]*\)$/, '') : of === 'agent' ? m[2].replace(/ \(pane [^)]*\)$/, '') : m[2];
-  return { of, line: `> ${m[1]}: ${m[2]}`, excerpt, body: text.slice(m[0].length) };
+  const body = text.slice(m[0].length);
+  const also = of === 'agent' ? ALSO_RE.exec(body) : null;
+  return { of, line: `> ${m[1]}: ${m[2]}`, excerpt, body: also ? body.slice(also[0].length) : body, ...(also ? { also: true } : {}) };
+}
+
+/** The worker a message's quote names (an agent's, a to-do item's that has one), if any: the thread it goes to (threadItems). */
+export function quotedWorker(q: Quote | null): string | undefined {
+  return q?.of === 'agent' ? q.excerpt.split(' — ')[0] : q?.of === 'todo' ? TODO_WORKER.exec(q.line)?.[1] : undefined;
 }
 
 /** The data-quote of the message `q` quotes (ui/ChatLog.tsx): its line, but an Add to to-do's is its orchestrator's message's Reply line. */

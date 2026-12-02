@@ -8,7 +8,7 @@
 import { markSeen } from './dashboard-group.ts';
 import { pruneDrafts } from './drafts.ts';
 import type { SeenDone } from './dashboard-group.ts';
-import { threadItems, threadReplies, type Replies, type Threads, type TimelineItem } from './transcript.ts';
+import { parseQuote, quotedWorker, threadItems, threadReplies, type Replies, type Threads, type TimelineItem } from './transcript.ts';
 import type { AgentStatus, AppState, PaneNode, WorkspaceNode } from './types.ts';
 
 const STORAGE_SEEN = 'herdr_seen_done'; // done panes already opened on this phone (SeenDone)
@@ -158,6 +158,17 @@ export function threadKey(desk: string, name: string, item?: TimelineItem | null
   const t = deskThreads();
   if (t?.desk !== desk) return null;
   return (item && t.keysOf.get(item)?.find((k) => threadName(k) === name)) || (t.latest.get(name) ?? null);
+}
+
+/** The thread a message sent to Desk `desk` (an outbox entry's text: not in its transcript yet) will be in in its chat on
+ *  show, as threadItems will put it there (by its quote: its worker's latest thread, or a new one of a worker the State has),
+ *  and whether the chat keeps it too; null: the chat's alone. */
+export function sentThread(desk: string, text: string): { key: string; central: boolean } | null {
+  const t = deskThreads();
+  const q = parseQuote(text);
+  const name = quotedWorker(q);
+  const key = t?.desk === desk && name ? t.latest.get(name) ?? (names.v.split(' ').includes(name) ? name : null) : null;
+  return key ? { key, central: !!q!.also } : null;
 }
 
 /** Opens thread `key` of Desk `desk` beside its chat, at its item `at` (null: its end). */

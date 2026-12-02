@@ -7,17 +7,22 @@
  * on show (a drawer or Settings over its Desk only cover it). Its head: the Desk, the
  * worker's name and status (ended: no longer running, or a name used again since), its purpose, and while it runs Screen
  * (its drawer) and herdr ↗. What a worker waits on is answered in the Desk's chat, never here (no card under a notice); a
- * post about several workers is a line pointing at it there. Read only (replying here is to come).
+ * post about several workers is a line pointing at it there. Under it, while its worker runs, a composer of its own
+ * (Pane.tsx's ThreadComposer): a message to the Desk about the worker, which lands here (its quote files it here), waiting
+ * until the Desk takes it in (its outbox entry, drawn as the chat draws it: sentThread tells which are this thread's).
  */
 import { ActionIcon, Badge, Button, CloseButton, Group, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore } from 'react';
+import { shownStatus } from '../dashboard-group.ts';
 import { focusInHerdr, paneNamed, showAgent } from '../nav.ts';
 import { showToast } from '../notify.ts';
-import { closeThread, deskThreads, store, subscribe, threadName } from '../store.ts';
-import { cuts, parseQuote, quoteLine, splitThread, type TimelineItem } from '../transcript.ts';
+import { undelivered } from '../pane-view.ts';
+import { closeThread, deskThreads, sentThread, store, subscribe, threadName } from '../store.ts';
+import { agentQuote, cuts, parseQuote, quoteLine, splitThread, type TimelineItem } from '../transcript.ts';
 import { dueLabel } from '../todos.ts';
-import { ChatItem, showInDeskChat, ThreadsOf } from './ChatLog.tsx';
+import { ChatItem, Outgoing, showInDeskChat, ThreadsOf } from './ChatLog.tsx';
 import { icon, orchestratorLabel } from './Dashboard.tsx';
+import { ThreadComposer } from './Pane.tsx';
 import { StatusBadge } from './Status.tsx';
 import { useSheetEscape } from './sheet.ts';
 
@@ -52,15 +57,18 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
     else el.scrollTop = el.scrollHeight;
     end.current = !at;
   }, [open?.seq, shown]);
+  const o = state?.orchestrators.find((x) => x.name === desk);
+  // its messages the transcript doesn't have yet
+  const had = new Set(shown ? t!.items.flatMap((it) => (it.kind === 'user' && it.id ? [it.id] : [])) : []);
+  const sent = shown ? (o?.headless?.outbox ?? []).filter((e) => !had.has(e.id) && sentThread(desk!, e.text)?.key === open!.key) : [];
   // what comes while it is at its end
-  useLayoutEffect(() => { if (end.current && body.current) body.current.scrollTop = body.current.scrollHeight; }, [list.length]);
+  useLayoutEffect(() => { if (end.current && body.current) body.current.scrollTop = body.current.scrollHeight; }, [list.length, sent.length]);
   if (!shown) return null;
   const name = threadName(open.key);
   const pane = paneNamed(name);
   // a name used again: this thread's worker is gone; none in the chat yet (its row's Thread): the one running
   const running = !!pane && (t.latest.get(name) ?? name) === open.key;
   const purpose = running ? state?.purposes?.[pane.paneId] : undefined;
-  const o = state?.orchestrators.find((x) => x.name === desk);
   const today = new Date().setHours(0, 0, 0, 0);
   const at = new Map(t.items.map((it, i) => [it, i]));
   const cut = cuts(t.items);
@@ -84,7 +92,7 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
       </header>
       <ThreadsOf value={desk}>
         <div ref={body} id="thread-log" className="chat-log" onScroll={(e) => { const el = e.currentTarget; end.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX; }}>
-          {list.length ? list.map((it, i) => {
+          {list.length || sent.length ? list.map((it, i) => {
             const j = at.get(it);
             const c = j === undefined ? undefined : cut.get(j);
             return (
@@ -96,8 +104,15 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
               </div>
             );
           }) : <Text className="chat-empty" m="auto" fz={13} c="dimmed">{`Nothing about ${name} in this chat yet.`}</Text>}
+          {sent.map((e) => <Outgoing key={e.id} entry={e} today={today} act={undelivered(desk)} />)}
         </div>
       </ThreadsOf>
+      {running ? (
+        <ThreadComposer key={open.key} desk={desk} label={orchestratorLabel(o)} name={name} paneId={pane.paneId} locked={!!o?.headless?.pending}
+          quote={agentQuote({ name, purpose: purpose ?? null, paneId: pane.paneId, status: shownStatus(pane, store.seenDone) || 'unknown' })}
+          sent={() => { end.current = true; if (body.current) body.current.scrollTop = body.current.scrollHeight; }} />
+      ) : <Text className="shrink-0 border-t border-(--color-border) px-4 py-2.5" fz={12} c="dimmed" data-thread-note="">
+        Its worker has ended: write about it in the Desk&apos;s chat.</Text>}
     </aside>
   );
 }

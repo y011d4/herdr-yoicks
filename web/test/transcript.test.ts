@@ -2,7 +2,7 @@
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, threadItems, threadReplies, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, threadItems, threadReplies, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, alsoLine, quotedWorker, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { act, createElement } from 'react';
 import { getToasts } from '../src/notify.ts';
 import { ChatItem, createChatLog, Notice } from '../src/ui/ChatLog.tsx';
@@ -708,6 +708,19 @@ describe('quotes (a Reply on a message, Ask on a to-do item)', () => {
     assert.deepEqual(parseQuote(`${line}\n\nstill needed?`), { of: 'agent', line, excerpt: 'w-a — fix the review (#7)', body: 'still needed?' });
   });
 
+  it("reads a thread's reply the Desk's chat shows too: the line after an agent's quote, never in its words", () => {
+    const line = agentQuote({ name: 'w-a', purpose: 'fix it', paneId: 'p3', status: 'done' });
+    assert.deepEqual(parseQuote(`${line}\n\n${alsoLine}\n\nstill needed?`), { of: 'agent', line, excerpt: 'w-a — fix it', body: 'still needed?', also: true });
+    assert.deepEqual(parseQuote(`${line}\n\n${alsoLine}`), { of: 'agent', line, excerpt: 'w-a — fix it', body: '', also: true });
+    const other = `${quoteLine('you', 'hi')}\n\n${alsoLine}\n\nok`;
+    assert.equal(parseQuote(other)!.body, `${alsoLine}\n\nok`, "after any other quote: the user's words");
+    assert.equal(parseQuote(`${line}\n\n${alsoLine} please\n\nok`)!.also, undefined, 'only the line itself');
+    assert.equal(quotedWorker(parseQuote(`${line}\n\nok`)), 'w-a');
+    assert.equal(quotedWorker(parseQuote(todoQuote({ id: 't1', text: 'merge', agent: 'w-b', url: null }))), 'w-b');
+    assert.equal(quotedWorker(parseQuote(todoQuote({ id: 't1', text: 'merge', agent: null, url: null }))), undefined);
+    assert.equal(quotedWorker(parseQuote(other)), undefined);
+  });
+
   it('reads no quote from anything else: a plain quote, one not on its own line, one not at the start', () => {
     for (const t of ['> just a quote\n\nhi', '> Replying to your message: x\nhi', 'hi\n\n> Replying to your message: x', '> Replying to your message: ', '> To-do:x']) {
       assert.equal(parseQuote(t), null, t);
@@ -947,6 +960,20 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
       ['<!-- thread w-a: opened ', { n: 3, last: 6 }],
       ['[yoicks] w-b: working → ', { n: 0, last: null }],
     ]);
+  });
+
+  it("keeps a thread's reply the Desk's chat shows too in both, a reply all the same", () => {
+    const at = (it: TimelineItem, ts: number): TimelineItem => ({ ...it, ts });
+    const quote = agentQuote({ name: 'w-a', purpose: null, paneId: 'p2', status: 'done' });
+    const chat = [
+      at(a('<!-- thread w-a: opened PR #1 -->\nIt waits.'), 1),
+      at(u(`${quote}\n\nRebase it.`), 2), // its thread's alone
+      at(u(`${quote}\n\n${alsoLine}\n\nAnd merge it once green.`), 3), // the chat's too
+    ];
+    const split = threadItems(chat, ['w-a']);
+    assert.ok(split.central.length === 2 && split.central[1] === chat[2], 'the post\'s summary line, and the reply shown in the chat');
+    assert.equal(split.threads.get('w-a')!.length, 3);
+    assert.deepEqual([...threadReplies(split).values()], [{ n: 2, last: 3 }], 'both replies under the line, the one in the chat no line of its own');
   });
 
   it('cuts a user turn only where its parts go apart, its images with its words', () => {

@@ -99,13 +99,23 @@ right of the chat. It is drawn from the same chat (nothing more is read), so it 
   workers is in full in the chat: the thread has a line pointing at it, which brings it into view there. On its top,
   the worker's name and status (or **ended**), its purpose, and while it runs **Screen** (its drawer) and **herdr ↗**.
 - **What it doesn't:** what a worker waits on you for. Its question and its answers stay in the Desk's chat, under its
-  `→ blocked` line, and on its row. For now a thread is for reading: answer and ask in the Desk's composer.
+  `→ blocked` line, and on its row.
+- **Replying in it:** while its worker runs, a thread has a composer of its own at its foot. What you send there goes
+  to the **Desk**, never to the worker itself (that is **Screen**): a message to the orchestrator in its one conversation,
+  after the worker's quote, as its row's **Ask** gives it (`> Agent: <name> — <purpose> (pane <id>, <status>)`), which
+  the line over the field shows as it will be sent. The quote files your message in the thread, and the orchestrator's
+  rules have its answer about that worker, so that goes there too. Sent while the orchestrator works, it waits as any
+  message does (**Waiting**, in the thread). A chat collapsing its threads counts it as one more of **N replies**;
+  **Also show in the Desk chat** has the chat show it in full too (a line after the quote, which the chat never shows).
+  Its draft is the thread's own, apart from the Desk's composer's. While the Desk's question is open it is locked, as
+  the Desk's composer is; a thread whose worker has ended has none: write about it in the Desk's chat.
 - **Collapse threads**, at the right of the Desk's top bar, makes the chat keep one line per event of a worker's: its
   start (with its purpose) and each message with a summary, each line with the worker's name and status and its time,
   and under it **N replies**, what its thread has after it up to the next such line, with the time of the last one.
   **N replies** (or **Open thread** with nothing after it) opens the thread there, that message outlined; the open
-  thread's lines in the chat are marked at their left. Your own messages, the orchestrator's about no worker or
-  about several, its questions, and a worker waiting on you (its question with it) stay in full. **Show all** (the
+  thread's lines in the chat are marked at their left. Your own messages (but those quoting a worker, an Ask or a reply
+  in its thread, unless you asked for the chat too), the orchestrator's about no worker or about several, its
+  questions, and a worker waiting on you (its question with it) stay in full. **Show all** (the
   default) brings everything back; this device keeps the choice. A phone always shows everything.
 
 ## Its status bar and ⋮ {#menu}

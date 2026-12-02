@@ -20,13 +20,13 @@ import { createRoot } from 'react-dom/client';
 import { ansiToHtml } from './ansi.ts';
 import { apiGet, loadToken, setToken } from './api.ts';
 import { DESKTOP_QUERY } from './composer-keys.ts';
-import { draftKey, setDraft, setQuote, setRepo } from './drafts.ts';
+import { draftKey, setDraft, setQuote, setRepo, threadDraftKey } from './drafts.ts';
 import { parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
 import { deskThreads, openThread, setAppState, setDeskChat, setThreadsCollapsed, STORAGE_DESK, store } from './store.ts';
 import { LONG_PRESS } from './swipe.ts';
 import { createTerminal } from './terminal.ts';
 import { theme, WIDE_QUERY } from './theme.ts';
-import { COMPACTION, conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, splitThread, type TimelineItem } from './transcript.ts';
+import { agentQuote, COMPACTION, conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, splitThread, type TimelineItem } from './transcript.ts';
 import type { AppState, HeadlessCompaction, HeadlessOutgoing, OrchestratorView, ReadResponse, TranscriptResponse } from './types.ts';
 import { AgentDrawer } from './ui/AgentDrawer.tsx';
 import { createChatLog } from './ui/ChatLog.tsx';
@@ -97,6 +97,16 @@ const choice = (question: string, header: string, a: string, b: string, multiSel
 const long = (s: AppState): AppState => withDesk(s, 'work', (o) => ({ ...o, headless: { ...o.headless, pending: { id: 'q2', questions: [
   choice('どの PR を先にマージしますか?', LONG[0], '#112', 'PR3'), choice('マージの前に何を通しますか?', LONG[1], 'CI', 'スクリーンショット', true),
   choice('いつデプロイしますか?', LONG[2], 'すぐに', 'あとで'), choice('リリースノートに何を書きますか?', LONG[3], '変更点のみ', '背景も')] } } }));
+/** work's question put off, its orchestrator at work, and a reply in flaky-test's thread waiting for it (its outbox's) */
+const replying = (s: AppState): AppState => withDesk(putOff(s), 'work', (o) => ({ ...o, headless: { ...o.headless, status: 'working', outbox: [{
+  id: '1e2d3c4b-5a69-4877-8665-5443322110ff', images: 0, at: Date.now(), state: 'queued',
+  text: `${agentQuote({ name: 'flaky-test', purpose: s.purposes?.p2 ?? null, paneId: 'p2', status: 'working' })}\n\nOnce the fix is in, run the reconnect test 50 times.` }] } }));
+/** work's chat on show, its flaky-test's thread open beside it at its item `at` (null: its end) */
+async function thread(at: (list: TimelineItem[]) => number | null): Promise<ReactNode> {
+  setDeskChat({}, { desk: 'work', items: conversationItems(await transcript('hl:work')) });
+  openThread('work', 'flaky-test', at(deskThreads()!.threads.get('flaky-test')!));
+  return <ThreadPane desk="work" covered={false} />;
+}
 /** a first open of the app: nothing configured, so the bridge's one Desk, `default`, which has never run; no agents yet */
 const firstRun = (s: AppState): AppState => ({ ...s, workspaces: [], purposes: {}, models: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [], schedules: [],
   headless: { ...s.orchestrators.find((o) => o.name === 'side')!.headless, completionSeq: 0 } }] });
@@ -242,12 +252,14 @@ const shots: Shot[] = [
   // has after it; a post about several workers in full
   { name: 'chat-summary', sizes: ['pc'], before: () => setThreadsCollapsed(true), draw: async () => <Chat desk threads="work" items={conversationItems(await transcript('hl:work'))} /> },
   // a worker's thread beside its Desk's chat (a PC's): work's flaky-test, opened at its post's summary as its "N replies" opens it
-  // (outlined): its start, its notices, the post, and a post about it and another worker pointing at the chat
-  { name: 'thread', sizes: ['pc'], pc: 440, height: 720, draw: async () => {
-    setDeskChat({}, { desk: 'work', items: conversationItems(await transcript('hl:work')) });
-    openThread('work', 'flaky-test', deskThreads()!.threads.get('flaky-test')!.findIndex((it) => it.kind === 'assistant' && !!splitThread(it.text).summary));
-    return <ThreadPane desk="work" covered={false} />;
-  }, act: () => shown('#thread-pane [data-at]') },
+  // (outlined): its start, its notices, the post, and a post about it and another worker pointing at the chat; under them its
+  // composer (work's question put off: nothing locks it), its line saying where a message goes
+  { name: 'thread', sizes: ['pc'], pc: 440, height: 720, state: putOff,
+    draw: () => thread((list) => list.findIndex((it) => it.kind === 'assistant' && !!splitThread(it.text).summary)), act: () => shown('#thread-pane [data-at]') },
+  // replying in it, at its end: a reply sent mid-turn waiting there, another typed, Also show in the Desk chat ticked
+  { name: 'thread-reply', sizes: ['pc'], pc: 440, height: 720, state: replying,
+    before: () => setDraft(threadDraftKey('work', 'p2'), 'And tell me which test file it touched.'),
+    draw: () => thread(() => null), act: () => tap('input[data-field="thread-also"]', 'input[data-field="thread-also"]:checked') },
   // a message ■ cut short ("interrupted" after its time), what it had said in reply by then ("cut off")
   { name: 'chat-interrupt', draw: () => deskChat('hl:personal', (items) => { const i = items.findIndex(isInterrupt); return items.slice(i - 2, i + 1); }) },
   // a reply, what it quotes on top, and its own ↩ (focused, as a keyboard does: on a PC it shows in its bubble's corner)
