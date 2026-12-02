@@ -115,7 +115,8 @@ function osNotify(title: string, body: string, paneId: string): void {
 function showSystemNotification(title: string, body: string, paneId: string): void {
   if (typeof Notification === 'undefined' || Notification.permission !== 'granted') return;
   // out of the user's sight: the page hidden, or Settings covering this pane
-  const unseen = () => document.hidden || (store.view.settingsOpen && store.view.activePaneId === paneId);
+  const onShow = () => tagsOf(store.view.activePaneId).includes(paneId);
+  const unseen = () => document.hidden || (store.view.settingsOpen && onShow());
   if ('serviceWorker' in navigator) {
     navigator.serviceWorker.getRegistration()
       .then((reg) => {
@@ -130,7 +131,7 @@ function showSystemNotification(title: string, body: string, paneId: string): vo
         // dismiss can run too early and miss it. Once it provably exists, dismiss it
         // if the user is now looking at this very pane.
         return reg.showNotification(title, notificationOptions(body, paneId)).then(() => {
-          if (!unseen() && store.view.activePaneId === paneId) dismissNotificationsForPane(paneId);
+          if (!unseen() && onShow()) dismissNotificationsForPane(paneId);
         });
       })
       .catch(() => { if (unseen()) pageNotification(title, body, paneId); });
@@ -171,9 +172,13 @@ function pageNotification(title: string, body: string, paneId: string): void {
   }
 }
 
+// A pane's notifications' tags: a Desk's, its to-do reminders' too (its route).
+const tagsOf = (paneId: string | null): string[] =>
+  !paneId ? [] : paneId.startsWith('hl:') ? [paneId, deskHash(paneId.slice(3))] : [paneId];
+
 /** Close any OS notifications for a pane once its page is opened (a Desk's: its to-do reminders' too). */
 export function dismissNotificationsForPane(paneId: string): void {
-  const tags = paneId.startsWith('hl:') ? [paneId, deskHash(paneId.slice(3))] : [paneId];
+  const tags = tagsOf(paneId);
   for (const tag of tags) {
     // page-constructor fallbacks: closed via the tracked references
     const tracked = pageNotifications.get(tag);

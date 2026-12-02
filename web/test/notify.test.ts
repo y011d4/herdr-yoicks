@@ -117,6 +117,16 @@ describe('notify', () => {
     assert.deepEqual(closed, ['p3']);
   });
 
+  it("a Desk's to-do reminder registered as the page shows that Desk is closed at once", async () => {
+    const reg = { showNotification: async () => { hidden = false; }, getNotifications: async ({ tag }: { tag: string }) => [{ close: () => closed.push(tag) }] };
+    Object.defineProperty(navigator, 'serviceWorker', { configurable: true, value: { getRegistration: async () => reg } });
+    store.view.activePaneId = 'hl:pilot';
+    notifyOrchestratorAlert({ type: 'orchestrator_alert', name: 'pilot', kind: 'todo', message: 'rotate the key' });
+    await settle();
+    await settle();
+    assert.deepEqual(closed, ['#/desk/pilot']);
+  });
+
   it('a notification for the pane Settings covers is shown even when the page shows meanwhile', async () => {
     const shown: string[] = [];
     const reg = { showNotification: async (_t: string, o: NotificationOptions) => { shown.push(o.tag!); }, getNotifications: async () => [] };
