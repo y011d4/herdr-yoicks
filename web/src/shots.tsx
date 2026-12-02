@@ -417,7 +417,7 @@ const shots: Shot[] = [
       await tap('[data-todo-menu] [data-action=todo-snooze]', '[data-snooze]');
       await tap('[data-todo-menu] [data-action=snooze-own]', '[data-snooze-time]');
     } },
-  // on a PC (a mouse: no ○), in the Desk's column, an item hovered shows ✓ Done and ⋯ over its right end (here focused from
+  // on a PC (a mouse: no ○), in the Desk's column, an item hovered shows ✓ and ⋯ over its right end, as an agent row its own (here focused from
   // the keyboard, which shows them too: a shot has no pointer); one ticked off (a phone's ○) says so, with Undo, until its
   // request goes
   { name: 'todo-hover', sizes: ['pc'], pc: 300, pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
