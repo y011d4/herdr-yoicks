@@ -52,12 +52,12 @@ subscribe(() => {
   const name = t && `${t.desk}\n${t.key}`;
   if (name && opened && !sheet.get() && !matchMedia(WIDE_QUERY).matches) sheet.open(name);
   else if (name) sheet.rename(name); // another thread in its place: what Back onto its entry shows
-  else if (sheet.get()) sheet.close(false); // the focus is Mantine's to give back
+  else sheet.close(false); // none open: nothing; the focus is Mantine's to give back
 });
 sheet.subscribe(() => {
   const s = sheet.get();
   if (!s) closeThread();
-  else if (!store.thread) { const [desk, key] = s.name.split('\n'); openThread(desk!, key!); }
+  else if (!store.thread) openThread(...(s.name.split('\n') as [string, string]));
 });
 
 /** The thread open for Desk `desk` (the one on show), while that chat is on show: on a PC beside it, on a phone a sheet over
@@ -80,10 +80,10 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
   return (
     <Drawer.Root opened={shown} onClose={closeThread} position="right" size="100%" closeOnEscape={false} lockScroll={false}
       transitionProps={{ duration: 200 }} scrollAreaComponent={Fill} classNames={{ inner: 'thread-sheet-inner', content: 'thread-sheet' }}>
-      <Drawer.Content aria-label={`Thread: ${open ? threadName(open.key) : ''}`}>
+      <Drawer.Content aria-label="Thread">
         {/* where the focus starts: not ← (its ring would show), nor the composer (the keyboard would come up) */}
         <div className="absolute size-0 outline-none" tabIndex={-1} data-autofocus />
-        {pane ?? last.current}
+        {last.current}
       </Drawer.Content>
     </Drawer.Root>
   );
@@ -141,14 +141,13 @@ function Thread({ desk, open, t, covered, phone }: { desk: string; open: OpenThr
   return (
     <aside id="thread-pane" aria-label={`Thread: ${name}`} inert={covered} data-thread={open.key}
       className={`flex h-full min-h-0 flex-col bg-(--color-bg) ${phone ? '' : 'border-l border-(--color-border)'}`}>
-      {phone ? (
-        // a phone's sheet: ← at its left (Back, as the phone's), below the notch
-        <header className="flex shrink-0 items-center gap-1 border-b border-(--color-border) bg-(--color-surface) pt-[calc(var(--safe-top)+8px)] pr-4 pb-2.5 pl-1">
-          <ActionIcon id="btn-thread-close" variant="subtle" color="gray" size={44} aria-label="Back to the chat" onClick={closeThread}>
-            {icon(<path d="M19 12H5m7 7-7-7 7-7" />, 20)}</ActionIcon>
+      {/* a phone's sheet: ← at its left (Back, as the phone's), below the notch */}
+      <header className={`shrink-0 border-b border-(--color-border) bg-(--color-surface) pb-2.5 ${phone ? 'flex items-center gap-1 pt-[calc(var(--safe-top)+8px)] pr-4 pl-1' : 'px-4 pt-2'}`}>
+        {phone ? <>
+          <CloseButton id="btn-thread-close" size={44} icon={icon(<path d="M19 12H5m7 7-7-7 7-7" />, 20)} aria-label="Back to the chat" onClick={closeThread} />
           <div className="min-w-0 flex-1">{head}</div>
-        </header>
-      ) : <header className="shrink-0 border-b border-(--color-border) bg-(--color-surface) px-4 pt-2 pb-2.5">{head}</header>}
+        </> : head}
+      </header>
       <ThreadsOf value={desk}>
         <div ref={body} id="thread-log" className="chat-log" onScroll={(e) => { const el = e.currentTarget; end.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX; }}>
           {list.length || sent.length ? list.map((it, i) => {

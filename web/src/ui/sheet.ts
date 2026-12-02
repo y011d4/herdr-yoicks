@@ -60,8 +60,7 @@ export function historySheet(key: string) {
   const set = (next: OpenSheet | null): void => { current = next; for (const fn of listeners) fn(); };
   const onTop = (): unknown => history.state?.[key];
   let moving = false; // move's own navigation: its popstate is no leaving
-  const hide = (): void => { if (current) set(null); };
-  hides.add(hide);
+  hides.add(() => { if (current) set(null); });
 
   // Off its entry (the phone's Back, another screen's link), the sheet goes; onto one (Forward after a close, Back to
   // one another screen was opened over), it shows again. A hash change comes after its popstate: it leaves the sheet
@@ -81,7 +80,7 @@ export function historySheet(key: string) {
     /** Opens `name`'s sheet. */
     open(name: string): void {
       if (current) return;
-      for (const other of hides) if (other !== hide) other();
+      for (const hide of hides) hide(); // this one's is closed already
       const mark = Math.random(); // this sheet's entry, not one a reload left behind
       marks.set(mark, { name, at: location.href });
       if (marks.size > MARKS_KEPT) marks.delete(marks.keys().next().value!);
