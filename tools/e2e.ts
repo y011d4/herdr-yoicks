@@ -2413,7 +2413,7 @@ async function h9(c: Ctx) {
     const patches = reqs('PATCH', ids[2], ts);
     const patch = patches.map((q) => typeof q.body?.due);
     // a swipe left on the first (140px, stamped): its actions out, Snooze, Dismiss and More, and its Dismiss tapped at once
-    // (as soon as it stands still: a tap Chrome took to stop the swipe's fling, within ~300ms, did nothing before the fix)
+    // (as soon as it stands still: a tap Chrome took to stop the swipe's fling, one 300ms after the lift, did nothing before the fix)
     const p0 = await on(ids[0]);
     await pg.drag(p0.x + 60, p0.y, 0, 8, 16, 0, true, -140);
     const acts = `document.querySelector('[data-desk-drawer] [data-todo-acts="${ids[0]}"]')`;
@@ -2436,7 +2436,7 @@ async function h9(c: Ctx) {
     const woken = await said(`${tag} later`)(); // the done and dismissed lines are in: a wake-up for the snooze would be too
     const d0 = reqs('DELETE', ids[0], t0), d1 = reqs('DELETE', ids[1], tu), d3 = reqs('DELETE', ids[3], t3 - 2000);
     const q0 = d0.map((q) => new URL(q.url).search), q1 = d1.map((q) => new URL(q.url).search), q3 = d3.map((q) => new URL(q.url).search);
-    const waited = [after(patches, tp), after(d0, t0), after(d1, t1), after(d3, t3)];
+    const waited = [after(patches, tp), after(d0, t0), after(d1, t1)]; // the fourth's is H9.swipe's
     const pcOk = pc.check === 'none' && pc.bare && pc.hover && pc.undo && pc.back;
     result(c, !listed.timeout && pcOk && !held.timeout && patch.join() === 'number' && !snoozed.timeout && !left.timeout && !woken && q0.join('|') === '?dismiss=1' &&
       q1.length === 1 && q1[0] === '' && waited.every((d) => d >= 4500) && !gone0.timeout && !gone1.timeout && !dismissed.timeout && !done.timeout && !wrong, 'H9',
