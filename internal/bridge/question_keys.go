@@ -1,0 +1,461 @@
+package bridge
+
+// Pure: Claude Code's AskUserQuestion dialog as a screen read shows it, and the next key that moves it toward an
+// answer. question_answer.go reads the screen, asks askNext, sends that one key, and reads again. The dialog's
+// shape was read live on Claude Code 2.1.332 (2026-12-02), CLAUDE.md's "AskUserQuestion's dialog":
+//
+//	──────────────────────────────────────────          (its top rule)
+//	←  ☒ Base  ☐ Sections  ☐ Layout  ✔ Submit  →        (its tabs; one single-select question: " ☐ Base")
+//	Which sections should the page have?                 (a long one wraps, each line "│ …")
+//	❯ 1. [✔] Fields                                      (multiSelect: [ ] boxes; an answered single: "label ✔")
+//	         Each field and its type
+//	  2. [ ] Type something                              (typed text in its place; no row with previews)
+//	     Next                                            (multiSelect: Next, or Submit on the last question)
+//	──────────────────────────────────────────
+//	  3. Chat about this                                 (unnumbered with previews)
+//	Enter to select · Tab/Arrow keys to navigate · Esc to cancel
+//
+// With previews, each option row has the preview's box at its right and "Notes: press n to add notes" under the
+// box. The Submit tab is "Review your answers": "● <question>" and "→ <answer>" for each, then "1. Submit answers".
+
+import (
+	"fmt"
+	"regexp"
+	"slices"
+	"strconv"
+	"strings"
+	"unicode"
+)
+
+// askRow is a row of a question's list: a numbered option (the options, then Type something), Next, or Chat about this.
+type askRow struct {
+	label   string // as drawn, without its [ ] box, its ✔ (answered) or the preview box beside it
+	more    string // the lines under it, joined: its description, or the rest of a typed text
+	checked bool   // multiSelect: [✔]
+	cursor  bool   // ❯
+}
+
+// askScreen is the dialog as drawn.
+type askScreen struct {
+	review     bool     // the Submit tab: Review your answers
+	question   string   // the question's lines, joined
+	options    []askRow // the numbered rows: the options, then Type something (none in the preview form)
+	next       *askRow  // multiSelect: Next (Submit on the last question)
+	chat       *askRow  // Chat about this
+	chatNum    int      // its number, 0 when unnumbered
+	boxes      bool     // the options have [ ] boxes (multiSelect)
+	preview    bool     // the preview form: a box beside the options, Notes under it
+	notes      string   // its Notes, "" for either placeholder
+	notesOpen  bool     // the Notes field is open and empty (its placeholder says so)
+	answers    []string // the review: each question's answer, in order
+	unanswered bool     // the review: "Some questions are unanswered"
+	submit     int      // the review: the number of Submit answers
+}
+
+var (
+	askTabs    = regexp.MustCompile(`^\s*←.*[☐☒].*→\s*$`)
+	askHeader  = regexp.MustCompile(`^\s*[☐☒]\s+\S`)
+	askRule    = regexp.MustCompile(`^\s*[─━]{4,}\s*$`)
+	askOption  = regexp.MustCompile(`^\s*(❯)?\s*(\d+)\.\s+(.*)$`)
+	askNextRow = regexp.MustCompile(`^\s*(❯)?\s*(Next|Submit)\s*$`)
+	askChatRow = regexp.MustCompile(`^\s*(❯)?\s*(?:(\d+)\.\s+)?Chat about this\s*$`)
+	askBox     = regexp.MustCompile(`\s+[┌│└].*$`)
+	askCheck   = regexp.MustCompile(`^\[(.)\]\s+(.*)$`)
+	askNotes   = regexp.MustCompile(`^(\s*)Notes:\s*(.*)$`)
+)
+
+const (
+	askNotesIdle = "press n to add notes"      // Notes, closed and empty
+	askNotesOpen = "Add notes on this design…" // Notes, open and empty
+)
+
+// askLines is the screen's lines (no ANSI) and the dialog's first: the bottom-most tab line (or one question's
+// header) right under a rule; -1 for none.
+func askLines(screen string) ([]string, int) {
+	lines := strings.Split(stripAnsi(screen), "\n")
+	for i, l := range lines {
+		lines[i] = jsTrimEnd(l)
+	}
+	for i := len(lines) - 1; i > 0; i-- {
+		if !askTabs.MatchString(lines[i]) && !askHeader.MatchString(lines[i]) {
+			continue
+		}
+		j := i - 1
+		for j >= 0 && jsTrim(lines[j]) == "" {
+			j--
+		}
+		if j >= 0 && askRule.MatchString(lines[j]) {
+			return lines, i
+		}
+	}
+	return lines, -1
+}
+
+// askRegion is the dialog's part of the screen, "" for none: what a key changes.
+func askRegion(screen string) string {
+	lines, top := askLines(screen)
+	if top < 0 {
+		return ""
+	}
+	return strings.Join(lines[top:], "\n")
+}
+
+// parseAsk reads the dialog off a screen (ANSI or text); nil when it shows none.
+func parseAsk(screen string) *askScreen {
+	lines, top := askLines(screen)
+	if top < 0 {
+		return nil
+	}
+	s := &askScreen{}
+	rest := lines[top+1:]
+	for len(rest) > 0 && jsTrim(rest[0]) == "" {
+		rest = rest[1:]
+	}
+	if len(rest) > 0 && jsTrim(rest[0]) == "Review your answers" {
+		s.review = true
+		s.parseReview(rest[1:])
+		return s
+	}
+	var question []string
+	for len(rest) > 0 && !askOption.MatchString(rest[0]) && !askChatRow.MatchString(rest[0]) {
+		if t := jsTrim(strings.TrimLeft(jsTrim(rest[0]), "│")); t != "" {
+			question = append(question, t)
+		}
+		rest = rest[1:]
+	}
+	s.question = strings.Join(question, " ")
+	notesCol := -1 // the Notes line's column: lines under it at that column go on with its text
+	for _, l := range rest {
+		t := jsTrim(l)
+		switch {
+		case menuHint.MatchString(asciiLower(l)):
+			return s
+		case t == "" || askRule.MatchString(l):
+			notesCol = -1
+		case askChatRow.MatchString(l):
+			m := askChatRow.FindStringSubmatch(l)
+			s.chat = &askRow{label: "Chat about this", cursor: m[1] != ""}
+			s.chatNum, _ = strconv.Atoi(m[2])
+		case askNextRow.MatchString(l):
+			m := askNextRow.FindStringSubmatch(l)
+			s.next = &askRow{label: m[2], cursor: m[1] != ""}
+		case askOption.MatchString(l):
+			m := askOption.FindStringSubmatch(l)
+			if n, _ := strconv.Atoi(m[2]); n != len(s.options)+1 {
+				return nil // not a list this reads
+			}
+			row := askRow{label: m[3], cursor: m[1] != ""}
+			if cut := askBox.ReplaceAllLiteralString(row.label, ""); cut != row.label {
+				row.label, s.preview = cut, true
+			}
+			if c := askCheck.FindStringSubmatch(row.label); c != nil {
+				row.label, row.checked, s.boxes = c[2], c[1] != " ", true
+			}
+			row.label = jsTrim(strings.TrimSuffix(row.label, " ✔"))
+			s.options = append(s.options, row)
+		case askNotes.MatchString(l):
+			m := askNotes.FindStringSubmatch(l)
+			s.preview, notesCol = true, len([]rune(m[1]))
+			switch m[2] {
+			case askNotesOpen:
+				s.notesOpen = true
+			case askNotesIdle:
+			default:
+				s.notes = m[2]
+			}
+		case strings.IndexAny(t, "┌│└") == 0:
+			// a line of the preview's box
+		case notesCol >= 0 && len([]rune(l))-len([]rune(strings.TrimLeft(l, " "))) >= notesCol:
+			s.notes += " " + t // its notes, wrapped
+		case len(s.options) > 0 && s.next == nil && s.chat == nil:
+			last := &s.options[len(s.options)-1]
+			last.more = jsTrim(last.more + " " + t)
+		}
+	}
+	return s
+}
+
+// parseReview reads the Submit tab's answers and its Submit answers.
+func (s *askScreen) parseReview(lines []string) {
+	inAnswer := false
+	for _, l := range lines {
+		t := jsTrim(l)
+		switch {
+		case strings.HasPrefix(t, "●"):
+			s.answers, inAnswer = append(s.answers, ""), false
+		case strings.HasPrefix(t, "→") && len(s.answers) > 0:
+			s.answers[len(s.answers)-1], inAnswer = jsTrim(strings.TrimPrefix(t, "→")), true
+		case strings.HasPrefix(t, "⚠") && strings.Contains(t, "unanswered"):
+			s.unanswered = true
+		case askOption.MatchString(l):
+			m := askOption.FindStringSubmatch(l)
+			if jsTrim(m[3]) == "Submit answers" {
+				s.submit, _ = strconv.Atoi(m[2])
+			}
+			inAnswer = false
+		case inAnswer && t != "":
+			s.answers[len(s.answers)-1] += " " + t
+		}
+	}
+}
+
+// squash is s without its whitespace or the │ a long question's lines start with: what a wrap at any width keeps.
+func squash(s string) string {
+	return strings.Map(func(r rune) rune {
+		if unicode.IsSpace(r) || r == '│' {
+			return -1
+		}
+		return r
+	}, s)
+}
+
+// labelShows: the label drawn is want's (its start: a long one wraps, and the preview form cuts one short with …).
+func labelShows(drawn, want string) bool {
+	d := squash(strings.TrimSuffix(jsTrim(drawn), "…"))
+	return d != "" && strings.HasPrefix(squash(want), d)
+}
+
+// hasPreview: the question is drawn in the preview form.
+func hasPreview(q AskQuestion) bool {
+	return slices.ContainsFunc(q.Options, func(o AskOption) bool { return o.Preview != "" })
+}
+
+// shows: s draws q (its text, and its options by number).
+func (s *askScreen) shows(q AskQuestion) bool {
+	n := len(q.Options)
+	if !hasPreview(q) {
+		n++ // Type something
+	}
+	if s.review || squash(s.question) != squash(q.Question) || len(s.options) != n || s.boxes != q.MultiSelect || s.preview != hasPreview(q) {
+		return false
+	}
+	for i, o := range q.Options {
+		if !labelShows(s.options[i].label, o.Label) {
+			return false
+		}
+	}
+	return true
+}
+
+// askTab is the tab s shows: a question's index, len(qs) for the review, -1 for none (or a question not of qs).
+func askTab(s *askScreen, qs []AskQuestion) int {
+	switch {
+	case s == nil:
+		return -1
+	case s.review:
+		return len(qs)
+	}
+	return slices.IndexFunc(qs, s.shows)
+}
+
+// cursorAt is the focused row: 1… an option (Type something last), then Next, then Chat about this; 0 none. With
+// previews the option keeps its ❯ while Chat about this has the focus.
+func (s *askScreen) cursorAt() int {
+	if s.chat != nil && s.chat.cursor {
+		return s.chatAt()
+	}
+	for i, r := range s.options {
+		if r.cursor {
+			return i + 1
+		}
+	}
+	if s.next != nil && s.next.cursor {
+		return len(s.options) + 1
+	}
+	return 0
+}
+
+func (s *askScreen) chatAt() int {
+	if s.next != nil {
+		return len(s.options) + 2
+	}
+	return len(s.options) + 1
+}
+
+// typed is what the Type something row holds ("" for its placeholder).
+func (s *askScreen) typed() string {
+	r := s.options[len(s.options)-1]
+	t := jsTrim(r.label + " " + r.more)
+	if t == "Type something." || t == "Type something" {
+		return ""
+	}
+	return t
+}
+
+// askKey is one input: a raw keystroke (pane.send_text) or text pasted into an open field (pane.send_input:
+// bracketed, so none of it reads as a key).
+type askKey struct{ raw, paste string }
+
+var (
+	keyUp    = askKey{raw: "\u001b[A"}
+	keyDown  = askKey{raw: "\u001b[B"}
+	keyRight = askKey{raw: "\u001b[C"}
+	keyLeft  = askKey{raw: "\u001b[D"}
+	keyEnter = askKey{raw: "\r"}
+)
+
+func digitKey(n int) askKey { return askKey{raw: strconv.Itoa(n)} }
+
+// toward is the arrow from row at to row to.
+func toward(at, to int) askKey {
+	if to < at {
+		return keyUp
+	}
+	return keyDown
+}
+
+// askAnswer is one question's answer: the options picked (their labels), the text for Type something, the notes on
+// a preview's choice.
+type askAnswer struct {
+	Pick  []string `json:"pick"`
+	Text  string   `json:"text"`
+	Notes string   `json:"notes"`
+}
+
+// askError: the screen isn't what the next key is for. No key goes then.
+type askError struct{ msg string }
+
+func (e *askError) Error() string { return e.msg }
+
+func askErr(format string, a ...any) error { return &askError{fmt.Sprintf(format, a...)} }
+
+// askNext is the next key for the dialog s shows, having sent the keys of questions before qi (qi == len(qs): all,
+// so the review's submit is next; past it, done). chat: refuse them all with Chat about this (done once qi > 0).
+// advance: the key finishes question qi (it moves the dialog on).
+func askNext(s *askScreen, qs []AskQuestion, as []askAnswer, qi int, chat bool) (key askKey, advance, done bool, err error) {
+	n := len(qs)
+	switch {
+	case chat && qi > 0, qi > n:
+		return key, false, true, nil
+	case qi == n && s != nil && s.review:
+		key, err = s.reviewKey(qs, as)
+		return key, err == nil, false, err
+	case qi == n && n == 1 && !qs[0].MultiSelect:
+		return key, false, true, nil // one single-select question: its answer submits it
+	case s == nil:
+		return key, false, false, askErr("the question is no longer on the screen")
+	case s.review:
+		return keyLeft, false, false, nil // back to a question
+	}
+	k := slices.IndexFunc(qs, s.shows)
+	if k < 0 {
+		return key, false, false, askErr("the screen shows a question this answer isn't for")
+	}
+	cur := s.cursorAt()
+	if cur == 0 {
+		return key, false, false, askErr("no row of %q is focused", qs[k].Header)
+	}
+	if chat {
+		if cur == s.chatAt() {
+			return keyEnter, true, false, nil
+		}
+		return keyDown, false, false, nil
+	}
+	if k != qi {
+		if !s.preview && cur == len(s.options) {
+			return keyUp, false, false, nil // out of Type something first: there an arrow moves in its text
+		}
+		if k < qi {
+			return keyRight, false, false, nil
+		}
+		return keyLeft, false, false, nil
+	}
+	key, advance, err = s.answerKey(qs[qi], as[qi], cur)
+	return key, advance, false, err
+}
+
+// answerKey is the next key toward answer a of question q, which s shows with row cur focused.
+func (s *askScreen) answerKey(q AskQuestion, a askAnswer, cur int) (askKey, bool, error) {
+	pick := func(label string) int {
+		return slices.IndexFunc(q.Options, func(o AskOption) bool { return o.Label == label }) + 1
+	}
+	ts := len(s.options) // Type something's row
+	switch {
+	case s.preview:
+		p := pick(a.Pick[0])
+		switch {
+		case cur != p:
+			return toward(cur, p), false, nil
+		case squash(s.notes) == squash(a.Notes):
+			return keyEnter, true, nil // picks it, its notes with it, and moves on
+		case s.notes != "":
+			return askKey{}, false, askErr("the notes on %q hold other text", q.Header)
+		case s.notesOpen:
+			return askKey{paste: a.Notes}, false, nil
+		}
+		return askKey{raw: "n"}, false, nil
+	case a.Text != "" && squash(s.typed()) != squash(a.Text):
+		switch {
+		case cur != ts:
+			return toward(cur, ts), false, nil
+		case s.typed() != "":
+			return askKey{}, false, askErr("Type something on %q holds other text", q.Header)
+		}
+		return askKey{paste: a.Text}, false, nil
+	case !q.MultiSelect && a.Text != "":
+		if cur != ts {
+			return toward(cur, ts), false, nil
+		}
+		return keyEnter, true, nil
+	case !q.MultiSelect:
+		if cur >= ts {
+			return keyUp, false, nil // a digit there would go into the text
+		}
+		return digitKey(pick(a.Pick[0])), true, nil
+	}
+	for i, r := range s.options {
+		want := a.Text != "" // Type something's
+		if i < len(q.Options) {
+			want = slices.Contains(a.Pick, q.Options[i].Label)
+		}
+		if r.checked == want {
+			continue
+		}
+		if cur >= ts {
+			return keyUp, false, nil
+		}
+		return digitKey(i + 1), false, nil // ticks or unticks it; the focus stays
+	}
+	switch at := ts + 1; {
+	case s.next == nil:
+		return askKey{}, false, askErr("%q has no Next row", q.Header)
+	case cur != at:
+		return toward(cur, at), false, nil
+	}
+	return keyEnter, true, nil
+}
+
+// reviewKey checks the review lists each question with its answer, then submits.
+func (s *askScreen) reviewKey(qs []AskQuestion, as []askAnswer) (askKey, error) {
+	if s.unanswered || len(s.answers) != len(qs) || s.submit == 0 {
+		return askKey{}, askErr("the review doesn't list every question answered")
+	}
+	for i, q := range qs {
+		var want []string
+		for _, o := range q.Options { // in the options' order, the text last
+			if slices.Contains(as[i].Pick, o.Label) {
+				want = append(want, o.Label)
+			}
+		}
+		if as[i].Text != "" {
+			want = append(want, as[i].Text)
+		}
+		if !sameParts(s.answers[i], strings.Join(want, ",")) {
+			return askKey{}, askErr("the review lists another answer to %q", q.Header)
+		}
+	}
+	return digitKey(s.submit), nil
+}
+
+// sameParts: a and b have the same comma-separated parts, whatever their order and spacing.
+func sameParts(a, b string) bool {
+	parts := func(s string) []string {
+		p := strings.Split(s, ",")
+		for i := range p {
+			p[i] = squash(p[i])
+		}
+		slices.Sort(p)
+		return p
+	}
+	return slices.Equal(parts(a), parts(b))
+}

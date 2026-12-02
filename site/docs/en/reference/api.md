@@ -80,6 +80,29 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   — add `"clear": true` to wipe the pane's composer (repeated Ctrl+U) before the
   text lands, so a message composed here submits alone instead of being appended
   to a draft already typed straight into the pane
+- `GET /api/panes/:paneId/question` — the question a blocked Claude Code pane waits on, whole, from its
+  transcript: `{"id", "questions"}`, `id` its AskUserQuestion's tool_use id, each question with its `question`,
+  `header`, `multiSelect` and `options` (`label`, `description`, and `preview` when it has one: text as the model
+  wrote it, to show as text). `{"id": ""}` while the pane isn't blocked, or when its transcript has no unanswered
+  AskUserQuestion or isn't on this host (a permission prompt, a Codex pane: read its screen instead)
+- `POST /api/panes/:paneId/answer` — answers the pane's dialog with its keys, as you would on the PC: each key goes
+  only after a read of the screen shows what it is for, and the next only once the screen has moved on. The body is
+  one of:
+  - `{"id", "answers": [{"pick": ["main"], "text": "…", "notes": "…"}]}` — one answer per question, in order: `pick`
+    the options' labels (one on a single-select question), `text` what goes into Type something, `notes` the notes
+    on a choice with a preview (only on a question with previews); `text` and `notes` are made one line
+  - `{"id", "chat": "…"}` — Chat about this: the questions are refused, and once the agent's turn has ended `chat`
+    is sent to it as a message
+  - `{"prompt", "press", "text"}` — a prompt read off the screen (a permission): `press` its digit, sent only while
+    the screen still shows `prompt` (the prompt's identity, as the web computes it); `text`, optional, is sent as a
+    message once the agent's turn has ended (Claude Code's **No** ends it)
+
+  A screen that isn't what the answer expects (the PC answered first, another question came, a key the dialog
+  didn't show within 2 s) stops it: 409 `question_changed` with `step`, the question it stopped at (the number of
+  questions: the review). 409 `answer_in_progress` while another answer, or `/input`'s `press`, is being typed into
+  the pane; 409 `account_unknown` when a message has to go and the pane's Claude account can't be told (a message
+  goes only to an agent of the account the pane had when the answer began); 502 `not_delivered` when the keys went
+  but the message didn't reach the agent (its turn didn't end within 2 minutes, or it asked another question instead)
 - `POST /api/agents/:target/send` `{"text": "continue"}` — submit a prompt to a ready agent (herdr
   `agent.prompt`; `text` must be non-empty)
 - `POST /api/panes/:paneId/scroll` `{"direction": "up", "steps": 3}` — SGR wheel events for full-screen apps

@@ -235,6 +235,12 @@ func deliverTask(rpc Rpc, paneID, text string) bool {
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
+	return promptTaken(rpc, paneID, text)
+}
+
+// promptTaken gives the agent in paneID text (agent.prompt): true once it works on it (takeUp when it doesn't). For an
+// agent that has run a while, herdr's interactive_ready is often null: deliverTask's wait is a new one's alone.
+func promptTaken(rpc Rpc, paneID, text string) bool {
 	_, err := rpc("agent.prompt", map[string]any{"target": paneID, "text": text,
 		"wait": map[string]any{"until": untilSettled, "timeout_ms": deliverWait.Milliseconds()}})
 	switch code := herdrCode(err); {

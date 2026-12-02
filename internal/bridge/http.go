@@ -120,6 +120,7 @@ type server struct {
 	agentPanes map[string]bool
 	closeMu    sync.Mutex // closing finished workers' panes
 	leftOpen   sync.Map   // pane id → true: not closed as a finished worker's (agent_start's first task)
+	answering  sync.Map   // pane id → true: an answer is being typed into it (question_answer.go, /input's press)
 }
 
 // bgGroup is the goroutines a server has going on its own (server.bg). Unlike a sync.WaitGroup's,
@@ -1049,6 +1050,10 @@ func (s *server) paneRoute(w http.ResponseWriter, r *http.Request, paneID, actio
 		s.scrollPane(w, r, paneID)
 	case action == "transcript" && method == "GET":
 		s.paneTranscript(w, r, paneID)
+	case action == "question" && method == "GET":
+		s.paneQuestion(w, paneID)
+	case action == "answer" && method == "POST":
+		s.answerPane(w, r, paneID)
 	case action == "rename" && method == "POST":
 		// rename the agent running in this pane (herdr agent.rename; target = pane id)
 		body := readBody(w, r)
@@ -1261,33 +1266,21 @@ func (s *server) inputPane(w http.ResponseWriter, r *http.Request, paneID string
 			jsonError(w, http.StatusBadRequest, "invalid_params", "expect_prompt must be a string")
 			return
 		}
+		if _, busy := s.answering.LoadOrStore(paneID, true); busy {
+			jsonError(w, http.StatusConflict, "answer_in_progress", "another answer is being typed into this pane")
+			return
+		}
+		defer s.answering.Delete(paneID)
 		// Verify-and-send: read the live screen and confirm its prompt identity still
 		// matches what the client last rendered, THEN press, back to back. herdr has no
 		// conditional input (and is never modified), so this is a pane.get (to find the
 		// live screen), then the read and the press back to back; the window left is
 		// the local compute between those two.
 		if hasExpect {
-			// Unlike the display reads, no best-effort here: without the screen's size
-			// it would read visible, which can be a stale menu on a scrolled-up desktop.
-			info, err := s.paneInfo(paneID)
+			live, err := s.promptLive(paneID)
 			if err != nil {
 				herdrFailure(w, err)
 				return
-			}
-			params := map[string]any{"pane_id": paneID, "source": "visible", "format": "ansi"}
-			screenRead(params, info)
-			raw, err := s.rpc("pane.read", params)
-			if err != nil {
-				herdrFailure(w, err)
-				return
-			}
-			screen, _ := paneReadText(raw).(string)
-			stripped := stripAnsi(screen)
-			// gated on parsePrompt like the client: a screen it would no longer treat as
-			// an answerable menu yields "", which never matches a non-empty expect_prompt
-			live := ""
-			if parsePrompt(stripped) != nil {
-				live = promptIdentity(stripped)
 			}
 			if live != expected {
 				jsonError(w, http.StatusConflict, "prompt_changed", "the prompt changed before the answer was sent")

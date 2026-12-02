@@ -225,6 +225,7 @@ func TestHerdrSchemaHeadlessRequests(t *testing.T) {
 		"agent.wait":        {"target", "until", "timeout_ms"},
 		"agent.send_keys":   {"target", "keys"},
 		"pane.send_text":    {"pane_id", "text"},
+		"pane.send_input":   {"pane_id", "text"},             // an answer's text, pasted into the dialog's field (question_answer.go)
 		"pane.read":         {"pane_id", "source", "format"}, // a failed start's screen (screenTail)
 		"pane.get":          {"pane_id"},                     // and whether its pane is still there
 		"notification.show": {"title", "body", "sound"},

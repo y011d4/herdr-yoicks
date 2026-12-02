@@ -445,6 +445,19 @@ export interface TranscriptResponse {
   truncated?: boolean;
 }
 
+/** GET /api/panes/:id/question: a blocked Claude pane's open AskUserQuestion, from its transcript (its
+ *  tool_use id and every question); id "" for none (or no transcript of it on this host: read its screen) */
+export interface QuestionResponse {
+  id: string;
+  questions?: AskQuestion[];
+}
+
+/** POST /api/panes/:id/answer's 409 `question_changed`: the screen wasn't what the answer expected; step is the
+ *  question it stopped at (questions.length: the review) */
+export interface AnswerConflict extends ApiErrorResponse {
+  step: number;
+}
+
 /** Every /api error */
 export interface ApiErrorResponse {
   error: { code: string; message: string };

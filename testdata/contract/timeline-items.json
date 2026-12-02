@@ -71,7 +71,8 @@
     "options": [
      {
       "label": "apple",
-      "description": "red"
+      "description": "red",
+      "preview": "<apple> & \"core\"\n  seeds"
      },
      {
       "label": "cherry",

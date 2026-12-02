@@ -1,0 +1,17 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Tags  ✔ Submit  →
+
+Which tags apply?
+
+  1. [ ] bug
+         Broken
+  2. [✔] docs
+         Words
+  3. [ ] ui
+         Screens
+  4. [ ] Type something
+❯    Submit
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  5. Chat about this
+
+Enter to select · ↑/↓ to navigate · ctrl+g to edit in Vim · Esc to cancel

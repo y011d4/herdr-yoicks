@@ -1,0 +1,14 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+←  ☒ Base  ☒ Sections  ☒ Layout  ✔ Submit  →
+
+Review your answers
+
+ ● Which branch should the page go on?
+   → docs/x
+ ● Which sections should the page have?
+   → Fields, Errors, Glossary
+ ● How should the fields be laid out?
+   → List
+
+❯ 1. Submit answers
+  2. Cancel

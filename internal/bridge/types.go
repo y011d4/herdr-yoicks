@@ -536,6 +536,7 @@ type TodoEntry struct {
 type AskOption struct {
 	Label       string `json:"label"`
 	Description string `json:"description"`
+	Preview     string `json:"preview,omitempty"` // what the option looks like (code, a layout), as the model wrote it: shown as text
 }
 
 type AskQuestion struct {
