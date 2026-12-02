@@ -515,8 +515,9 @@ All in `internal/bridge/` (one package):
   its box `--app-height`), ← in place of ✕, no herdr ↗, on a history entry of its own (sheet.ts's `historySheet('thread')`, kept
   in step with `store.thread` by Thread.tsx's two subscriptions, made as it opens on a phone: a PC's open one closes as the window narrows): Back and ← close it onto the chat as it was (it stays mounted
   under it; e2e's H17), leaving for another route (its Screen) hides it and Back onto its entry shows it again; the drawer's
-  rows have Thread too, and a post about several workers or Answer in the chat closes the sheet before the chat shows what it
-  takes the user to (`toChat`: a drawer of Desks it was opened from too; `answerAgent`'s `close`, only with the card on show). At its foot, while its
+  rows have Thread too; a post about several workers closes the sheet as the chat brings it into view, and Answer in the chat
+  closes it before the chat opens the card (`answerAgent`'s `close`, only with the card on show), each by `toChat` (a drawer of
+  Desks it was opened from goes too). At its foot, while its
   worker runs, `Pane.tsx`'s `ThreadComposer` (PR 10): a message to the Desk (never the worker: the line over the field says
   so, with the quote as sent), its one session's `send` as the Desk's composer's (`sendDraft`, shared, and `useDraftField`,
   `enterToSend`), after the worker's `agentQuote` (as its row's Ask), which files it in the thread (`threadItems` by

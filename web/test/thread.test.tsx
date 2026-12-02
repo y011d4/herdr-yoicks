@@ -259,7 +259,7 @@ describe('a worker\'s thread on a phone', () => {
   it("a blocked worker's Answer in the chat closes the sheet, and the drawer of Desks it came from, then opens the chat's card", async () => {
     const s = structuredClone(recorded);
     s.workspaces.flatMap((w) => w.tabs).flatMap((t) => t.panes).find((p) => p.paneId === 'p3')!.agent!.status = 'blocked';
-    await desk([...CHAT, u('[yoicks] w-review: working â blocked', 7)], s);
+    await desk([...CHAT, u('[yoicks] w-review: working → blocked', 7)], s);
     const card = onScreen().appendChild(document.createElement('div')); // its card in the chat (ui/QuestionCard.tsx)
     card.dataset.questionCard = 'p3';
     let answered = 0;
