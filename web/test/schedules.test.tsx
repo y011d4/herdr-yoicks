@@ -326,20 +326,20 @@ describe('a Desk’s schedules', () => {
     assert.equal(ed('[data-template]'), null);
     await tap('[data-action=schedule-back]');
     await tap('[data-action=schedule-from-template]');
-    assert.match(text('[data-template=pr-merges]')!, /^PR merges.*merged or closed/);
+    assert.match(text('[data-template=todo-watch]')!, /^To-do watch.*merged, closed or no longer ready/);
     // Escape with the menu up is the menu's: the sheet stays
     await fire(() => { document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })); });
     assert.ok($('#screen-schedules'), 'the sheet stays');
-    if (!$('[data-template=pr-merges]')) await tap('[data-action=schedule-from-template]');
-    await tap('[data-template=pr-merges]');
+    if (!$('[data-template=todo-watch]')) await tap('[data-action=schedule-from-template]');
+    await tap('[data-template=todo-watch]');
     assert.equal(text('.settings-section-title'), 'New schedule');
     assert.equal(ed('[data-template]'), null);
-    assert.equal(field('label').value, 'PR merges');
+    assert.equal(field('label').value, 'To-do watch');
     assert.ok((ed('[data-field=mode] input[value=every]') as HTMLInputElement).checked);
-    assert.equal(field('every').value, '1');
-    assert.equal(field<HTMLTextAreaElement>('command').value, '"$YOICKS_BIN" todo-prs personal');
+    assert.equal(field('every').value, '60');
+    assert.equal(field<HTMLTextAreaElement>('command').value, '"$YOICKS_BIN" todo-status personal');
     assert.ok((ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).checked);
-    assert.match(field<HTMLTextAreaElement>('prompt').value, /^Each line the check found is a PR on your to-do list/);
+    assert.match(field<HTMLTextAreaElement>('prompt').value, /^Each line the check found is an item on your to-do list/);
     await type(field('every'), '2');
     await tap('[data-action=schedule-save]');
     const [p] = patches();
@@ -358,7 +358,7 @@ describe('a Desk’s schedules', () => {
     c.orchestrators[0].templates[0].fields.id = '';
     await open(c);
     await tap('[data-action=schedule-from-template]');
-    await tap('[data-template=pr-merges]');
+    await tap('[data-template=todo-watch]');
     await tap('[data-action=schedule-save]');
     assert.match(patches()[0].schedules.list.at(-1).id, /^[0-9a-f]{8}$/);
   });

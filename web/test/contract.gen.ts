@@ -1324,21 +1324,21 @@ export const config: ConfigResponse = {
    ],
    "templates": [
     {
-     "key": "pr-merges",
-     "label": "PR merges",
-     "about": "Each minute, a check asks GitHub about the PRs on this Desk's to-do list; one merged or closed wakes it (gh on the PC, logged in)",
+     "key": "todo-watch",
+     "label": "To-do watch",
+     "about": "Each hour, a check looks at this Desk's to-do list; a PR merged, closed or no longer ready to merge, or a worker that ended, wakes it (gh on the PC, logged in)",
      "fields": {
-      "id": "pr-merges",
-      "label": "PR merges",
+      "id": "todo-watch",
+      "label": "To-do watch",
       "enabled": true,
       "at": "",
-      "every": 1,
+      "every": 60,
       "days": [],
       "between": null,
       "tz": "",
-      "command": "\"$YOICKS_BIN\" todo-prs personal",
+      "command": "\"$YOICKS_BIN\" todo-status personal",
       "wakeOn": "new_lines",
-      "prompt": "Each line the check found is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+      "prompt": "Each line the check found is an item on your to-do list that may be out of date: what changed, then the item's id and its worker. A line whose item is no longer on your list was dealt with already: skip it. MERGED: mark its item done and take the next step as for an item I ticked off (a deploy only where your local rules allow one), then clean up its worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. OPEN, then why it can't be merged now (draft, changes requested, conflicts, CI failing): handle its item as your to-do rules say for a PR that stopped being ready to merge. UNREADABLE: tell me in one line that its PR can't be looked up. ENDED: its worker no longer runs; check the item is still current, and edit it or mark it done by your to-do rules. Say nothing about an item that needs no change, and nothing at all when nothing needs me."
      }
     }
    ]
@@ -1356,21 +1356,21 @@ export const config: ConfigResponse = {
    "repos": [],
    "templates": [
     {
-     "key": "pr-merges",
-     "label": "PR merges",
-     "about": "Each minute, a check asks GitHub about the PRs on this Desk's to-do list; one merged or closed wakes it (gh on the PC, logged in)",
+     "key": "todo-watch",
+     "label": "To-do watch",
+     "about": "Each hour, a check looks at this Desk's to-do list; a PR merged, closed or no longer ready to merge, or a worker that ended, wakes it (gh on the PC, logged in)",
      "fields": {
-      "id": "pr-merges",
-      "label": "PR merges",
+      "id": "todo-watch",
+      "label": "To-do watch",
       "enabled": true,
       "at": "",
-      "every": 1,
+      "every": 60,
       "days": [],
       "between": null,
       "tz": "",
-      "command": "\"$YOICKS_BIN\" todo-prs work",
+      "command": "\"$YOICKS_BIN\" todo-status work",
       "wakeOn": "new_lines",
-      "prompt": "Each line the check found is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+      "prompt": "Each line the check found is an item on your to-do list that may be out of date: what changed, then the item's id and its worker. A line whose item is no longer on your list was dealt with already: skip it. MERGED: mark its item done and take the next step as for an item I ticked off (a deploy only where your local rules allow one), then clean up its worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. OPEN, then why it can't be merged now (draft, changes requested, conflicts, CI failing): handle its item as your to-do rules say for a PR that stopped being ready to merge. UNREADABLE: tell me in one line that its PR can't be looked up. ENDED: its worker no longer runs; check the item is still current, and edit it or mark it done by your to-do rules. Say nothing about an item that needs no change, and nothing at all when nothing needs me."
      }
     }
    ]

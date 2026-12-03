@@ -15,9 +15,9 @@ parallel:
 - **It brings you only what needs you.** The Desk's **Needs you** lists its account's blocked agents and its own
   question. The orchestrator also keeps a [to-do list](./guide/desk#todos) of what only you can do (a PR to
   merge, a login, a decision), each checked again and reminded once when it comes due.
-- **It goes on after a merge.** With a [schedule](./guide/schedules#pr-merges) that watches its to-do list, the
+- **It goes on after a merge.** With a [schedule](./guide/schedules#todo-watch) that watches its to-do list, the
   orchestrator learns that a PR there was merged, deploys if its own rules allow a deploy there, and cleans up the
-  worker.
+  worker; an item gone out of date (a PR no longer ready to merge, a worker that ended) it updates or takes off.
 - **It stays in its account.** An orchestrator sees and drives only the agents of its own Claude account, so a
   work Desk and a personal one stay apart ([Orchestrators](./guide/orchestrators)).
 

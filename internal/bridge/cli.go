@@ -71,8 +71,10 @@ func CLI(args []string, web fs.FS, rules string) int {
 		return c.worktree()
 	case "todo-prs":
 		return c.todoPRs()
+	case "todo-status":
+		return c.todoStatus()
 	}
-	fmt.Fprintln(os.Stderr, "usage: yoicks <run|start|stop|status|qr|overview|agent|worktree|todo-prs>")
+	fmt.Fprintln(os.Stderr, "usage: yoicks <run|start|stop|status|qr|overview|agent|worktree|todo-status|todo-prs>")
 	return 2
 }
 
@@ -119,7 +121,7 @@ func readConfig() map[string]any {
 	if b, err := os.ReadFile(filepath.Join(configDir(), "config.json")); err == nil {
 		json.Unmarshal(b, &cfg)
 	}
-	// with the Desks as its orchestrators, as the bridge reads them (todo-prs' Desks); withDesks makes the map
+	// with the Desks as its orchestrators, as the bridge reads them (the to-do checks' Desks); withDesks makes the map
 	return withDesks(cfg, readDesks(dataDir(osHomedir()), deskOrder(cfg)))
 }
 

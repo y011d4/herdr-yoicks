@@ -530,9 +530,9 @@ func TestHeadlessTodoDue(t *testing.T) {
 	b.waitStatus(t, "idle")
 	const pr1, pr2, pr3, pr4 = "https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2", "https://github.com/o/r/pull/3", "https://github.com/o/r/pull/4"
 	var asked [][]string
-	b.srv.prStates = func(_ context.Context, urls []string) (map[string]string, error) {
+	b.srv.prStates = func(_ context.Context, urls []string) (map[string]prInfo, error) {
 		asked = append(asked, urls)
-		return map[string]string{pr1: "MERGED", pr2: "CLOSED", pr3: "OPEN"}, nil
+		return map[string]prInfo{pr1: {State: "MERGED"}, pr2: {State: "CLOSED"}, pr3: {State: "OPEN"}}, nil
 	}
 	reminded := func() (bodies []string) {
 		b.srv.bg.Wait()
@@ -616,7 +616,7 @@ func TestHeadlessTodoDue(t *testing.T) {
 	}
 
 	// at the backup's later due, gh failing: it and a PR's item come due then are checked
-	b.srv.prStates = func(context.Context, []string) (map[string]string, error) { return nil, errors.New("gh is not logged in") }
+	b.srv.prStates = func(context.Context, []string) (map[string]prInfo, error) { return nil, errors.New("gh is not logged in") }
 	pr, _, err := b.srv.todos.Apply(b.name, todoIn{Add: []todoAdd{{Text: "merge #4", URL: pr4, Due: later}}}, nowMs())
 	if err != nil {
 		t.Fatal(err)
@@ -632,9 +632,9 @@ func TestHeadlessTodoDue(t *testing.T) {
 	b.post(t, "stop", "")
 	b.waitStatus(t, "stopped")
 	asked = nil
-	b.srv.prStates = func(_ context.Context, urls []string) (map[string]string, error) {
+	b.srv.prStates = func(_ context.Context, urls []string) (map[string]prInfo, error) {
 		asked = append(asked, urls)
-		return map[string]string{pr1: "MERGED"}, nil
+		return map[string]prInfo{pr1: {State: "MERGED"}}, nil
 	}
 	if _, _, err := b.srv.todos.Apply(b.name, todoIn{Add: []todoAdd{{Text: "while stopped", Due: later}, {Text: "deploy #1", URL: pr1, Due: later}}}, nowMs()); err != nil {
 		t.Fatal(err)

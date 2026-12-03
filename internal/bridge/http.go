@@ -93,7 +93,7 @@ type server struct {
 	// every Desk's to-do list for the user (todo.go), and how an item come due has its PR looked up
 	// (todoprs.go's ghPRStates; tests: a stand-in)
 	todos    *todoStore
-	prStates func(context.Context, []string) (map[string]string, error)
+	prStates func(context.Context, []string) (map[string]prInfo, error)
 	// what each worker is for, as its orchestrator said (purpose.go)
 	purposes *purposeStore
 	// the Desks' schedules: what each did, and the look in progress (scheduler.go)
@@ -855,19 +855,13 @@ func (s *server) checkDue(name string, items []TodoItem) {
 		s.todos.Remind(name, ids)
 		return
 	}
-	pr := func(it TodoItem) string {
-		if it.URL == nil {
-			return ""
-		}
-		return prURL(*it.URL)
-	}
 	var urls []string
 	for _, it := range items {
-		if u := pr(it); u != "" && !slices.Contains(urls, u) {
+		if u := itemPR(it); u != "" && !slices.Contains(urls, u) {
 			urls = append(urls, u)
 		}
 	}
-	var states map[string]string
+	var states map[string]prInfo
 	if len(urls) > 0 {
 		ctx, cancel := context.WithTimeout(context.Background(), todoPRsTimeout)
 		var err error
@@ -878,7 +872,7 @@ func (s *server) checkDue(name string, items []TodoItem) {
 	}
 	var remind []string
 	for _, it := range items {
-		state := states[pr(it)]
+		state := states[itemPR(it)].State
 		if state == "MERGED" || state == "CLOSED" {
 			// (an error saving: it stays, and its check runs out; a Stop during gh's look: off, untold)
 			if gone, err := s.todos.Done(name, it.ID); err == nil && gone != nil {

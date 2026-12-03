@@ -16,7 +16,7 @@
 それぞれがいつ動くか、最後に何をしたかと、その場でオン・オフを切り替えるスイッチです。
 タップするとその編集画面が、**+ Add a schedule** で新しいものの編集画面が開きます。
 その隣の **Add from template…** を押すと、出発点になる組み込みのスケジュールが、それぞれ何をするかと一緒に並びます。選ぶと同じ編集画面が、
-その Desk 向けに埋まった状態で開き、**Add** の前に変えられます (**PR merges**、[下](#pr-merges))。編集画面の項目は次のとおりです。
+その Desk 向けに埋まった状態で開き、**Add** の前に変えられます (**To-do watch**、[下](#todo-watch))。編集画面の項目は次のとおりです。
 
 - **Name**: アプリとメッセージでの表示名です。
 - **When**: **At a time** (1 日 1 回の時刻) か **Every…** (何分ごと。**Only between two times** で時間帯を絞れます)。
@@ -170,35 +170,50 @@ Clear のあとは、それより前のターンを覚えていません。
 - `select(...)` は、リポジトリの外の人の PR を除きます (除かないと、PR を出すだけで誰でもあなたにレビューを頼め、書いた文を reviewer に読ませられます)。Desk に渡すのはリンクだけで、PR を読むのは reviewer です。
 - そのリポジトリが PC のどこにあるかは、Desk が決めます (`overview`、ローカルの rules)。ローカルの rules に場所を書いておくと確実です。
 
-### PR のマージ (GitHub) {#pr-merges}
+### やることリストの見張り (GitHub) {#todo-watch}
 
-Desk のやることリストには、あなたのマージを待つ PR が入っています (PR のリンクが付いた項目)。その Desk の **Schedules** で
-**Add from template… → PR merges** を選んで (編集画面は **Only when a check finds something new**、新しい行を数える設定で開きます) **Add** します。1 分ごとに確認がそれらの PR を GitHub に問い合わせ、
-その後マージかクローズされたものが Desk を起こします。マージされたものなら、Desk は項目を done にし、rules が許すところではデプロイさせ、ワーカーを片付けます。クローズされたものなら、項目を done にし、ワーカーを片付ける前にあなたに聞きます。
+Desk のやることリストは、物事が進むにつれて古くなります。マージを待つ PR がマージされたり、クローズされたり、マージできる状態でなくなったり
+(変更の要求、CI の失敗)、項目のワーカーが終わったりします。その Desk の **Schedules** で **Add from template… → To-do watch** を選んで
+(編集画面は **Only when a check finds something new**、新しい行を数える設定で開きます) **Add** します。1 時間ごとに確認がリストを見て、
+前回から変わった項目があるときだけ Desk を起こします。Desk は、マージかクローズされた PR の項目を done にし (マージのあとは、あなたが
+済ませた項目と同じ次の一歩: rules が許すところではデプロイ)、マージできる状態でなくなった PR の項目を (rules のとおり) 外し、
+ワーカーが終わった項目を確かめます。何も変わらなかった 1 時間に、Desk のターンは使いません。
 テンプレートが埋めるのは次の内容です (`personal` という Desk の場合)。**Add** の前に、どこでも変えられます。
 
 ```json
 {
-  "id": "pr-merges",
-  "label": "PR merges",
-  "every": 1,
-  "command": "\"$YOICKS_BIN\" todo-prs personal",
+  "id": "todo-watch",
+  "label": "To-do watch",
+  "every": 60,
+  "command": "\"$YOICKS_BIN\" todo-status personal",
   "wake_on": "new_lines",
-  "prompt": "Each line the check found is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+  "prompt": "Each line the check found is an item on your to-do list that may be out of date: what changed, then the item's id and its worker. A line whose item is no longer on your list was dealt with already: skip it. MERGED: mark its item done and take the next step as for an item I ticked off (a deploy only where your local rules allow one), then clean up its worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. OPEN, then why it can't be merged now (draft, changes requested, conflicts, CI failing): handle its item as your to-do rules say for a PR that stopped being ready to merge. UNREADABLE: tell me in one line that its PR can't be looked up. ENDED: its worker no longer runs; check the item is still current, and edit it or mark it done by your to-do rules. Say nothing about an item that needs no change, and nothing at all when nothing needs me."
 }
 ```
 
 指示 (`prompt`) は英語ですが、Desk はいつもどおりあなたの言葉で答えます。日本語に書き換えてもかまいません。
 
-- 確認は [`yoicks todo-prs <desk>`](../reference/cli) で、ブリッジ自身のバイナリ (`$YOICKS_BIN`) として走ります。その Desk の
-  やることリストを読み、もう open でない github.com の PR を 1 行ずつ出力します。`MERGED`、`CLOSED`、`UNREADABLE` (その PR が
-  無いか、あなたの `gh` のログインでは読めない) のどれかに、PR のリンク、項目の id とワーカーが続きます。全部を `gh` 経由の
-  GraphQL 1 回で問い合わせ (ログインごとに 1 時間 5000 ポイントのうち 1 ポイント)、何も変えません。
-- ブリッジの PATH に、ログイン済みの `gh` が必要です (PC で `gh auth status`)。`gh` の失敗 (ログアウト、ネットワーク無し) や、
-  リストが読めないときは確認の失敗になり、あなたに知らせます。
-- マージに気づかせたい Desk ごとに 1 つずつ足します。テンプレートは、足した Desk の名前を入れます。
-- 見るのはそのリストにある PR だけです。あなたが終わらせた項目や却下した項目は、もう見ません。マージされた PR の項目は、Desk が
-  done にするまでリストに残ります。止まっている Desk の分は、その Start まで待ちます。
-- 項目には PR のリンクが `url` として要ります。ローカルの rules に書いておくと確実です: 「マージする PR は、そのリンクを `url`、
+- 確認は [`yoicks todo-status <desk>`](../reference/cli) で、ブリッジ自身のバイナリ (`$YOICKS_BIN`) として走ります。その Desk の
+  やることリストを読み、古くなったかもしれない項目だけを 1 行ずつ出力します。問題の無い項目は、足したばかりでも何も起こしません
+  (足した時点で古くなっている項目は、ほかの変化と同じく 1 回起こします)。
+  - github.com の PR のリンクが付いた項目: `MERGED`、`CLOSED`、`UNREADABLE` (その PR が無いか、あなたの `gh` のログインでは読めない)、
+    または `OPEN` と、いまマージできない理由: `draft`、`changes requested`、`conflicts`、`CI failing` (最新コミットのチェック。
+    実行中や、GitHub がコンフリクトをまだ調べ終えていないあいだは出ません)。
+  - ワーカーがあり PR のリンクが無い項目: その名前のエージェントが Desk の Claude アカウントで動いていなければ `ENDED`。
+
+  どの行も項目の id とワーカーで終わり、項目の文は入りません。Desk が項目を言い換えても、また起こすことはありません。
+  PR は全部を `gh` 経由の GraphQL 1 回で問い合わせ (ログインごとに 1 時間 5000 ポイントのうち 1 ポイント、リストの上限 30 項目でも)、
+  ワーカーは herdr に聞き、何も変えません。
+- リストに PR があるときは、ブリッジの PATH に、ログイン済みの `gh` が必要です (PC で `gh auth status`)。`gh` や herdr の失敗
+  (ログアウト、ネットワーク無し) や、リストが読めないときは確認の失敗になり、あなたに知らせます。
+- 1 時間ごとはテンプレートの選択です。マージに 1 分以内に気づかせたい (マージのすぐあとにデプロイしたい) なら、**Every** を `1` に
+  します。それでも GitHub への問い合わせは 1 回に 1 つです。
+- 見張りたい Desk ごとに 1 つずつ足します。テンプレートは、足した Desk の名前を入れます。
+- 見るのはそのリストにある項目だけです。あなたが終わらせた項目や却下した項目は、もう見ません。項目は Desk が done にするまで
+  リストに残ります。止まっている Desk の分は、その Start まで待ちます。
+- PR の項目には PR のリンクが `url` として要ります。ローカルの rules に書いておくと確実です: 「マージする PR は、そのリンクを `url`、
   開いたワーカーを `agent` にしてやることリストに入れる。PR のリンクは、それをマージする項目にだけ付ける。」
-- 足した時点ですでにマージされているものは、伝え済みとして扱われます (どの確認の最初の 1 回とも同じ)。それは **Run now** で渡せます。
+- 足した時点ですでに古くなっているものは、伝え済みとして扱われます (どの確認の最初の 1 回とも同じ)。それは **Run now** で渡せます。
+- 以前の **PR merges** テンプレートから作ったスケジュールは、そのまま動きます。その確認 [`yoicks todo-prs <desk>`](../reference/cli) は
+  1 分ごとに、マージかクローズされたか読めない PR だけを出力します。To-do watch と並べると、同じマージを Desk に 2 回伝えることが
+  ありますが、その指示は、もうリストに無い項目を飛ばすよう Desk に言います。

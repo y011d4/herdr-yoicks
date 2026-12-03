@@ -187,7 +187,7 @@ Desk の並び順 (名前の並び) です。ここに無い Desk は、その�
 
 もう読まれません。やることリストの PR を GitHub に問い合わせていたブリッジの機能は無くなりました
 (このキーが残っているファイルでは、ブリッジのログに 1 回そう出ます)。いまは Desk のスケジュールで同じことができます
-([PR のマージ](../guide/schedules#pr-merges) のテンプレートから)。
+([To-do watch](../guide/schedules#todo-watch) のテンプレートから)。
 
 ## Desk の環境変数: その `env.json` {#env-json}
 

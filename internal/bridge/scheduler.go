@@ -701,7 +701,7 @@ func runCheck(ctx context.Context, command string) ([]byte, error) {
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
 	cmd.Dir = osHomedir()
-	cmd.Env = append(cmd.Environ(), "YOICKS_BIN="+selfExe) // Environ: with PWD, as Dir; YOICKS_BIN: `"$YOICKS_BIN" todo-prs <desk>`
+	cmd.Env = append(cmd.Environ(), "YOICKS_BIN="+selfExe) // Environ: with PWD, as Dir; YOICKS_BIN: `"$YOICKS_BIN" todo-status <desk>`
 	cmd.SysProcAttr = childSysProcAttr()
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }
 	cmd.WaitDelay = time.Second

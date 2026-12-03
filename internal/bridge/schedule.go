@@ -75,22 +75,26 @@ type ScheduleTemplate struct {
 	Fields ScheduleFields `json:"fields"`
 }
 
-const prMergesPrompt = "Each line the check found is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. " +
-	"MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one " +
-	"there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is " +
-	"merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. " +
-	"UNREADABLE: tell me in one line that its merge won't be noticed."
+const todoWatchPrompt = "Each line the check found is an item on your to-do list that may be out of date: what changed, then the " +
+	"item's id and its worker. A line whose item is no longer on your list was dealt with already: skip it. " +
+	"MERGED: mark its item done and take the next step as for an item I ticked off (a deploy only where your local rules " +
+	"allow one), then clean up its worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its " +
+	"worker. OPEN, then why it can't be merged now (draft, changes requested, conflicts, CI failing): handle its item as " +
+	"your to-do rules say for a PR that stopped being ready to merge. UNREADABLE: tell me in one line that its PR can't be " +
+	"looked up. ENDED: its worker no longer runs; check the item is still current, and edit it or mark it done by your " +
+	"to-do rules. Say nothing about an item that needs no change, and nothing at all when nothing needs me."
 
-// scheduleTemplates is the templates for desk (list: its schedules). PR merges' check runs the bridge's own
+// scheduleTemplates is the templates for desk (list: its schedules). To-do watch's check runs the bridge's own
 // binary (runCheck's YOICKS_BIN) on this Desk's to-do list (todoprs.go); a Desk's name needs no quoting.
 func scheduleTemplates(desk string, list []ConfigSchedule) []ScheduleTemplate {
-	id := "pr-merges"
+	id := "todo-watch"
 	if slices.ContainsFunc(list, func(c ConfigSchedule) bool { return c.ID == id }) {
 		id = ""
 	}
-	return []ScheduleTemplate{{Key: "pr-merges", Label: "PR merges", About: "Each minute, a check asks GitHub about the PRs on this Desk's to-do list; one merged or closed wakes it (gh on the PC, logged in)",
-		Fields: ScheduleFields{ID: id, Label: "PR merges", Enabled: true, Every: 1, Days: []string{}, Command: `"$YOICKS_BIN" todo-prs ` + desk,
-			WakeOn: "new_lines", Prompt: prMergesPrompt}}}
+	return []ScheduleTemplate{{Key: "todo-watch", Label: "To-do watch",
+		About: "Each hour, a check looks at this Desk's to-do list; a PR merged, closed or no longer ready to merge, or a worker that ended, wakes it (gh on the PC, logged in)",
+		Fields: ScheduleFields{ID: id, Label: "To-do watch", Enabled: true, Every: 60, Days: []string{}, Command: `"$YOICKS_BIN" todo-status ` + desk,
+			WakeOn: "new_lines", Prompt: todoWatchPrompt}}}
 }
 
 // ConfigSchedule is a schedule as config.json has it, and why it doesn't run ("" = it does).
