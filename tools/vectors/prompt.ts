@@ -16,6 +16,9 @@ const screens: Array<[string, string]> = [
   ['stale menu above a hint-less boxed prompt', ['❯ 1. Yes', '  2. No', '', ' ────── ', ' ☐ Provide input', '   Enter a value:'].join('\n')],
   ['no menu', ['just some output', 'nothing to answer'].join('\n')],
   ['a description line that reads like an option', ['● Pick', '❯ 1. Red', '     2. is not an option', '  2. Green', '  3. Blue', H].join('\n')],
+  // A box framed by side borders: its rule between the two counts as its top (its title, after a │, is its question's).
+  ['a box framed by side borders', ['some earlier output', '', '│ ──────────────────────────── │', '│ ☐ Confirm                    │', '│ Are you absolutely sure?     │',
+    '│ ❯ 1. Yes really              │', '│   2. Back                    │', 'Enter to select · ↑/↓ to navigate · Esc to cancel'].join('\n')],
   // A ✓ line far above a bare menu is output, not its box: no question.
   ['a title-like line far above a bare menu', ['✓ Build passed', ...Array.from({ length: 13 }, (_, i) => `made-up log line ${i + 1}`), 'Continue?', '❯ 1. Yes', '  2. No'].join('\n')],
   ['a label wrapped in the middle of a path', ['─'.repeat(40), ' ❯ 1. Yes', '   2. Yes, allow /home/me/projects/a-ver',

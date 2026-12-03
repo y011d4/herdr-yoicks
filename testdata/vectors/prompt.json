@@ -92,6 +92,27 @@
     "id": "● Pick\n  1. Red\n     2. is not an option\n  2. Green\n  3. Blue\nEnter to select · ↑/↓ to navigate · Esc to cancel"
   },
   {
+    "name": "a box framed by side borders",
+    "input": "some earlier output\n\n│ ──────────────────────────── │\n│ ☐ Confirm                    │\n│ Are you absolutely sure?     │\n│ ❯ 1. Yes really              │\n│   2. Back                    │\nEnter to select · ↑/↓ to navigate · Esc to cancel",
+    "want": {
+      "question": "☐ Confirm Are you absolutely sure?",
+      "options": [
+        {
+          "send": "1",
+          "label": "Yes really",
+          "description": ""
+        },
+        {
+          "send": "2",
+          "label": "Back",
+          "description": ""
+        }
+      ],
+      "selected": 1
+    },
+    "id": "☐ Confirm\n  Are you absolutely sure?\n    1. Yes really\n    2. Back\nEnter to select · ↑/↓ to navigate · Esc to cancel"
+  },
+  {
     "name": "a title-like line far above a bare menu",
     "input": "✓ Build passed\nmade-up log line 1\nmade-up log line 2\nmade-up log line 3\nmade-up log line 4\nmade-up log line 5\nmade-up log line 6\nmade-up log line 7\nmade-up log line 8\nmade-up log line 9\nmade-up log line 10\nmade-up log line 11\nmade-up log line 12\nmade-up log line 13\nContinue?\n❯ 1. Yes\n  2. No",
     "want": {
