@@ -540,10 +540,11 @@ export function splitSuggestions(text: string): { text: string; suggestions: str
 const THREAD_RE = /^[ \t]*<!--[ \t]*thread\b((?:(?!-->).)*)-->[ \t\r]*$/; // up to its first `-->`, nothing after it
 const HERDR_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 // a line that is an HTML comment alone, outside a code block: markdown's, never shown (a tag further down, a stray
-// `<!-- suggest … -->`); one a line shares with text, or over several lines, stays as written (fail open)
+// `<!-- suggest … -->`); one a line shares with text, or over several lines, stays as written (fail open). A blank line
+// takes its place, so the block it ends (a paragraph, a quote) still ends there, as in CommonMark
 const COMMENT_LINE = /^[ \t]*<!--(?:(?!-->).)*-->[ \t\r]*$/;
 const uncommented = (text: string): string =>
-  fenceRuns(text).flatMap(({ open, lines }) => (open ? lines : lines.filter((l) => !COMMENT_LINE.test(l)))).join('\n');
+  fenceRuns(text).flatMap(({ open, lines }) => (open ? lines : lines.map((l) => (COMMENT_LINE.test(l) ? '' : l)))).join('\n');
 
 export interface ThreadTag {
   /** the workers it is about ([]: none, or its tag didn't read) */

@@ -932,12 +932,13 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
   it('hides a line that is an HTML comment alone anywhere in a post, a tag further down too (naming nobody); in a code block it is the code\'s', () => {
     const tag = '<!-- thread w-a: the author proposed wording, waiting -->';
     const mid = `Here is the summary of the reply.\n\n${tag}\n**o/r #12**: the author proposed wording at 17:58.`;
-    assert.deepEqual(splitThread(mid), { names: [], summary: '', body: 'Here is the summary of the reply.\n\n**o/r #12**: the author proposed wording at 17:58.' });
+    assert.deepEqual(splitThread(mid), { names: [], summary: '', body: 'Here is the summary of the reply.\n\n\n**o/r #12**: the author proposed wording at 17:58.' });
     assert.deepEqual(splitThread(`${tag}\n**o/r #12**: wording.`), { names: ['w-a'], summary: 'the author proposed wording, waiting', body: '**o/r #12**: wording.' }, 'on its first line: as before');
-    assert.deepEqual(splitThread('<!-- thread w-a -->\n<!-- aside -->\n\nok\n  <!-- suggest a --> \r\nmore'), { names: ['w-a'], summary: '', body: 'ok\nmore' });
-    assert.deepEqual(conversationItems([a('<!-- threads w-a -->\n\n---\n\nhi\n<!-- thread w-a -->')]).map((i) => splitThread((i as { text: string }).text).body), ['hi'], 'one with nothing else shows nothing');
+    assert.deepEqual(splitThread('<!-- thread w-a -->\n<!-- aside -->\n\nok\n  <!-- suggest a --> \r\nmore'), { names: ['w-a'], summary: '', body: 'ok\n\nmore' });
+    assert.equal((renderMarkdown(splitThread('> ~~~sh\n> a\n<!-- c -->\n> b').body).match(/<blockquote/g) ?? []).length, 2, 'the block it ends still ends there');
+    assert.deepEqual(conversationItems([a('<!-- threads w-a -->\n\n---\n\nhi\n<!-- thread w-a -->')]).map((i) => splitThread((i as { text: string }).text).body.trim()), ['hi'], 'one with nothing else shows nothing');
     const fenced = `Write it so:\n\n\`\`\`\n${tag}\n\`\`\`\n<!-- after -->`;
-    assert.equal(splitThread(fenced).body, `Write it so:\n\n\`\`\`\n${tag}\n\`\`\``);
+    assert.equal(splitThread(fenced).body, `Write it so:\n\n\`\`\`\n${tag}\n\`\`\`\n`);
     const el = chatDom([a(mid), a(fenced)], true);
     assert.ok(!el.querySelector('.chat-thread'), 'no heading');
     assert.deepEqual([...el.querySelectorAll('.chat-md')].map((m) => m.textContent), [
