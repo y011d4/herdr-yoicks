@@ -167,21 +167,24 @@ function menu(text: string): { prompt: ParsedPrompt; top: number } | null {
   // the box's top edge (a ─/━ rule or the ☐/☑ category line). Only accept the text
   // if that edge was actually reached: unrelated terminal output above a bare menu
   // has no such boundary, so it is left out instead of shown as a bogus question.
-  // However far up: a permission's box holds the whole command, wrapped over as many
-  // lines as it takes.
-  const isRule = (i: number): boolean => /[─━]{4,}/.test(raw[i] ?? '');
-  const qLines: string[] = [];
+  // The rule is a line of its own (one in a command or a diff has text beside it), and
+  // however far up: a permission's box holds the whole command, wrapped over as many
+  // lines as it takes. A title line is one as drawn (a box's content line starts with its
+  // │ or a diff's line number), and an edge only within 12 lines (a ✓ further up is
+  // output, not a box).
+  const isRule = (i: number): boolean => /^\s*[╭┌]?[─━]{4,}[╮┐]?\s*$/.test(raw[i] ?? '');
+  const qLines: string[] = []; // bottom up
   let boxed = false;
   let top = 0;
   for (let i = best.first - 1; i >= 0; i--) {
     const t = lines[i].trim();
     if (isRule(i)) { boxed = true; top = i; break; } // box top rule — edge reached
-    if (/^[←☐☑✓]/.test(t)) { boxed = true; top = i; break; } // category/title line, or the tab bar of several questions — edge reached
+    if (i >= best.first - 12 && /^\s*[←☐☑✓]/.test(raw[i] ?? '')) { boxed = true; top = i; break; } // category/title line, or the tab bar of several questions — edge reached
     if (!t) continue; // padding blank — keep looking for the box edge
     if (/^(Enter to select|Press|Type something|Chat about this|↑|↓|Esc|Tab)/i.test(t)) continue;
-    qLines.unshift(t.replace(/^[•·]+\s*/, ''));
+    qLines.push(t.replace(/^[•·]+\s*/, ''));
   }
-  const question = boxed && qLines.length ? qLines.join(' ') : null;
+  const question = boxed && qLines.length ? qLines.reverse().join(' ') : null;
   return { prompt: { question, options: best.options, selected: best.selected }, top };
 }
 

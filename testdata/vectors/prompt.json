@@ -92,6 +92,27 @@
     "id": "● Pick\n  1. Red\n     2. is not an option\n  2. Green\n  3. Blue\nEnter to select · ↑/↓ to navigate · Esc to cancel"
   },
   {
+    "name": "a title-like line far above a bare menu",
+    "input": "✓ Build passed\nmade-up log line 1\nmade-up log line 2\nmade-up log line 3\nmade-up log line 4\nmade-up log line 5\nmade-up log line 6\nmade-up log line 7\nmade-up log line 8\nmade-up log line 9\nmade-up log line 10\nmade-up log line 11\nmade-up log line 12\nmade-up log line 13\nContinue?\n❯ 1. Yes\n  2. No",
+    "want": {
+      "question": null,
+      "options": [
+        {
+          "send": "1",
+          "label": "Yes",
+          "description": ""
+        },
+        {
+          "send": "2",
+          "label": "No",
+          "description": ""
+        }
+      ],
+      "selected": 1
+    },
+    "id": "✓ Build passed\nmade-up log line 1\nmade-up log line 2\nmade-up log line 3\nmade-up log line 4\nmade-up log line 5\nmade-up log line 6\nmade-up log line 7\nmade-up log line 8\nmade-up log line 9\nmade-up log line 10\nmade-up log line 11\nmade-up log line 12\nmade-up log line 13\nContinue?\n  1. Yes\n  2. No"
+  },
+  {
     "name": "a label wrapped in the middle of a path",
     "input": "────────────────────────────────────────\n ❯ 1. Yes\n   2. Yes, allow /home/me/projects/a-ver\n      y-long-repository-name/src\n   3. No\n\n Esc to cancel",
     "want": {

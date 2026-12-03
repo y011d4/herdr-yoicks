@@ -18,6 +18,7 @@ package bridge
 
 import (
 	"regexp"
+	"slices"
 	"strconv"
 	"strings"
 	"unicode/utf8"
@@ -50,9 +51,10 @@ var (
 	identityOption   = regexp.MustCompile(`^` + reSpace + `*\d+[.)]` + reSpace + `+` + reNonSpace)
 	menuOption       = regexp.MustCompile(`^` + reSpace + `*([❯➤▶►])?` + reSpace + `*(\d+)[.)]` + reSpace + `+(` + reNonSpace + `[^\n\r\x{2028}\x{2029}]*)$`)
 	boxRule          = regexp.MustCompile(`[─━]{4,}`)
+	boxTop           = regexp.MustCompile(`^` + reSpace + `*[╭┌]?[─━]{4,}[╮┐]?` + reSpace + `*$`)
 	indentedLine     = regexp.MustCompile(`^` + reSpace + `+` + reNonSpace)
 	checkbox         = regexp.MustCompile(`^\[[^\n\r\x{2028}\x{2029}]\] `) // a multi-select option's box
-	boxTitle         = regexp.MustCompile(`^[←☐☑✓]`)
+	boxTitle         = regexp.MustCompile(`^` + reSpace + `*[←☐☑✓]`)
 	questionNoise    = regexp.MustCompile(`^(enter to select|press|type something|chat about this|↑|↓|esc|tab)`) // matched against asciiLower(line)
 	questionBullet   = regexp.MustCompile(`^[•·]+` + reSpace + `*`)
 	blankLines       = regexp.MustCompile(`\n{2,}`)
@@ -185,22 +187,26 @@ func parseMenu(text string) (*ParsedPrompt, int) {
 	if sawForeign {
 		return nil, 0 // a different prompt sits below this block → it is stale, hint or not
 	}
-	var qLines []string
+	// The rule is a line of its own (one in a command or a diff has text beside it), and however far up: a permission's
+	// box holds the whole command. A title line is one as drawn (a box's content line starts with its │ or a diff's line
+	// number), and an edge only within 12 lines (a ✓ further up is output, not a box).
+	var qLines []string // bottom up
 	boxed := false
 	top := 0
-	for i := best.first - 1; i >= 0; i-- { // however far up: a permission's box holds the whole command
+	for i := best.first - 1; i >= 0; i-- {
 		t := jsTrim(lines[i])
-		if boxRule.MatchString(raw[i]) || boxTitle.MatchString(t) {
+		if boxTop.MatchString(raw[i]) || i >= best.first-12 && boxTitle.MatchString(raw[i]) {
 			boxed, top = true, i // box top rule or category/title line — edge reached
 			break
 		}
 		if t == "" || questionNoise.MatchString(asciiLower(t)) {
 			continue // padding blank — keep looking for the box edge
 		}
-		qLines = append([]string{questionBullet.ReplaceAllLiteralString(t, "")}, qLines...)
+		qLines = append(qLines, questionBullet.ReplaceAllLiteralString(t, ""))
 	}
 	var question *string
 	if boxed && len(qLines) > 0 {
+		slices.Reverse(qLines)
 		question = new(strings.Join(qLines, " "))
 	}
 	return &ParsedPrompt{Question: question, Options: best.options, Selected: best.selected}, top

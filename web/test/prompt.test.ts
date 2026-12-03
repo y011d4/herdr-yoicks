@@ -345,3 +345,22 @@ describe('a permission dialog', () => {
     });
   }
 });
+
+// As TestPromptIdentityTakesEdgesInTheContentForContent: a line in a box's content that looks like an edge (a rule in a
+// diff's line or a command's, a command's line starting with ✓) is no box top, or two prompts that differ above it would
+// share an identity.
+describe('an edge-like line inside a dialog', () => {
+  const tall = 'base-1 /home/me/.cache/made-up/base-2 /home/me/.cache/made-up\n';
+  for (const [file, after, line, changed, to] of [
+    ['permission-edit.txt', ' 2 -beta\n', ' 3 +// ──────── made-up section ────────\n', ' 1  alpha\n', ' 1  alpha-changed\n'],
+    ['permission-tall.txt', tall, ' │ echo "────────────────"\n', 'Remove stale', 'Remove other'],
+    ['permission-tall.txt', tall, ' │ ✓ made-up line of a heredoc\n', 'Remove stale', 'Remove other'],
+  ]) {
+    const one = readFileSync(new URL(`../../testdata/ask-dialog/${file}`, import.meta.url), 'utf8').replace(after, after + line);
+    it(`${line.trim()}: leaves what is above it in the identity and the question`, () => {
+      assert.ok(one.includes(line));
+      assert.notEqual(promptIdentity(one.replace(changed, to)), promptIdentity(one));
+      assert.ok(parsePrompt(one)?.question?.includes(changed.trim()));
+    });
+  }
+});
