@@ -140,6 +140,8 @@ jobs:
           mkdir -p "$pub"
           cd "$RUNNER_TEMP/shots"
           if [[ -L manifest.json ]]; then echo "manifest.json is a link"; exit 1; fi
+          # 200 entries take 40 KB at most: a bigger one is refused before jq reads it all into memory
+          if (( $(stat -c %s manifest.json) > 1000000 )); then echo "manifest.json is over 1 MB"; exit 1; fi
           # one JSON document (jq reads each of several: their entries would add up past the bound), of 200 shots at most
           jq -s -e 'length == 1 and (.[0].shots | type) == "array" and (.[0].shots | length) <= 200' manifest.json > /dev/null
           parts=() screens=() same=() notready=() late=() lines=()
