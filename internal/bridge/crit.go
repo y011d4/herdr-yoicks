@@ -90,6 +90,23 @@ const critShim = `<script>(function(){var P=location.pathname.match(/^\/crit\/[^
 	`var X=XMLHttpRequest.prototype.open;XMLHttpRequest.prototype.open=function(m,u){arguments[1]=f(u);return X.apply(this,arguments)};` +
 	`var E=window.EventSource;window.EventSource=function(u,c){return new E(f(u),c)};window.EventSource.prototype=E.prototype})()</script>`
 
+// critHeadBar, after critShim in crit's <head>: for a PR's review in a worktree of the bridge's, a small bar at the page's
+// bottom left with the commit the page shows (crit's names the branch, never its commit) and, once the PR's branch has a
+// later one, that it is older, with a button that moves the worktree there (moveReview) and reloads the page, as crit
+// redraws a page's code only at a round or a load. It reads /crit/<id>/.yoicks/head (critProxy's, heads) every 10 s.
+const critHeadBar = `<script>(function(){var P=location.pathname.match(/^\/crit\/[^\/]+/)[0],b;` +
+	`function show(h){if(!h||!h.shown){if(b){b.remove();b=null}return}` +
+	`if(!b){b=document.createElement("div");b.setAttribute("data-yoicks-head","");b.style.cssText="position:fixed;left:8px;bottom:8px;` +
+	`z-index:2147483647;display:flex;gap:8px;align-items:center;max-width:calc(100vw - 16px);font:12px/1.5 system-ui,sans-serif;` +
+	`padding:4px 8px;border-radius:6px;color:#fff;box-shadow:0 1px 4px rgba(0,0,0,.3)";document.body.appendChild(b)}` +
+	`var old=h.latest&&h.latest!==h.shown;b.style.background=old?"#b45309":"rgba(32,32,32,.9)";` +
+	`b.textContent=old?"Older than the PR: showing "+h.shown.slice(0,7)+", the PR is at "+h.latest.slice(0,7):"PR at "+h.shown.slice(0,7);` +
+	`if(old){var k=document.createElement("button");k.textContent="Show the latest";k.style.cssText="font:inherit;cursor:pointer;padding:0 6px;white-space:nowrap";` +
+	`k.addEventListener("click",function(){k.disabled=true;fetch(P+"/.yoicks/refresh",{method:"POST"}).then(function(r){if(!r.ok)throw r;location.reload()})` +
+	`.catch(function(){k.disabled=false})});b.appendChild(k)}}` +
+	`function look(){fetch(P+"/.yoicks/head").then(function(r){return r.json()}).then(show,function(){})}` +
+	`addEventListener("DOMContentLoaded",look);setInterval(look,10000)})()</script>`
+
 // an inline script of crit's page (its attributes, its text), and a script tag's src
 var (
 	inlineScriptRe = regexp.MustCompile(`(?is)<script\b([^>]*)>(.*?)</script>`)
@@ -146,6 +163,10 @@ type critReview struct {
 	done   chan struct{} // closed once the review has ended
 	// one moveReview at a time
 	moveMu sync.Mutex
+	// its PR branch's latest commit as last looked up, and when, and the commit crit last read (served): its page's bar
+	headMu       sync.Mutex
+	head, served string
+	headAt       time.Time
 	// one-time codes for a tab (code → until, ms)
 	codesMu sync.Mutex
 	codes   map[string]int64
@@ -168,6 +189,7 @@ type critReviews struct {
 	idle         time.Duration // critIdle (tests shorten it)
 	startTimeout time.Duration // critStartTimeout (tests shorten it)
 	settle       time.Duration // how long a review worktree's comments hold still before a moveReview (tests shorten it)
+	look         time.Duration // how often a review worktree's page has its branch's latest commit looked up (tests shorten it)
 	mu           sync.Mutex
 	byID         map[string]*critReview
 	// by what it reviews (dir, args)
@@ -187,7 +209,7 @@ type critReviews struct {
 
 func newCritReviews(stateDir string) *critReviews {
 	bin, _ := exec.LookPath("crit")
-	c := &critReviews{bin: bin, idle: critIdle, startTimeout: critStartTimeout, settle: time.Second, byID: map[string]*critReview{}, byKey: map[string]*critReview{}, onChange: func() {}}
+	c := &critReviews{bin: bin, idle: critIdle, startTimeout: critStartTimeout, settle: time.Second, look: time.Minute, byID: map[string]*critReview{}, byKey: map[string]*critReview{}, onChange: func() {}}
 	sum := sha256.Sum256([]byte(stateDir))
 	c.wtBusy, c.owner = map[string]bool{}, "yoicks review "+hex.EncodeToString(sum[:6])
 	if stateDir != "" {
@@ -458,6 +480,7 @@ func (c *critReviews) start(rv *critReview) {
 		<-rv.ready // what start found (the port, the daemon it started) is set before a round's end reads it
 		for round, out := cmd, stderr; c.nextRound(rv, round, out); {
 			c.moveReview(rv) // a review worktree: on its branch's latest, which the round re-reads and moves the comments onto
+			rv.noteServed()  // what the round reads
 			// ponytail: a daemon gone since nextRound looked has this client start another, on a port the page doesn't
 			// reach; idle then stops the review (its SIGTERM stops that daemon too)
 			round, out = c.client(rv, "--session", rv.session, "--no-open")
@@ -567,7 +590,7 @@ func (c *critReviews) start(rv *critReview) {
 			if err != nil {
 				return err
 			}
-			b = bytes.Replace(b, []byte("<head>"), []byte("<head>"+critShim), 1)
+			b = bytes.Replace(b, []byte("<head>"), []byte("<head>"+critShim+critHeadBar), 1)
 			resp.Header.Set("Content-Security-Policy", critPagePolicy(b))
 			resp.Body = io.NopCloser(bytes.NewReader(b))
 			resp.ContentLength = int64(len(b))
@@ -586,6 +609,7 @@ func (c *critReviews) start(rv *critReview) {
 		daemon = "daemon pid " + strconv.Itoa(rv.daemonPid)
 	}
 	critLogf("review %s started in %s: session %s, port %d, %s", rv.id, rv.dir, rv.session, rv.port, daemon)
+	rv.noteServed()
 	c.onChange()
 	go c.watchIdle(rv)
 	if rv.wtRepo != "" && rv.daemonPid != 0 { // not a daemon it joined: another's review
@@ -655,6 +679,7 @@ func (c *critReviews) moveReview(rv *critReview) {
 		critLogf("review %s: its branch's latest commit can't be read: %s", rv.id, err)
 		return
 	}
+	rv.noteHead(tip)
 	head, err := gitIn(rv.ctx, rv.dir, "rev-parse", "HEAD")
 	if err != nil || head == tip || rv.ctx.Err() != nil {
 		return
@@ -664,6 +689,44 @@ func (c *critReviews) moveReview(rv *critReview) {
 		return
 	}
 	critLogf("review %s: now at %s (was %s)", rv.id, tip, head)
+}
+
+// noteHead keeps a review worktree's branch's latest commit as last looked up, for its page's bar.
+func (rv *critReview) noteHead(tip string) {
+	rv.headMu.Lock()
+	rv.head, rv.headAt = tip, time.Now()
+	rv.headMu.Unlock()
+}
+
+// noteServed keeps the commit a review worktree is at as the one crit reads now (its start, a round, its page loading),
+// for its page's bar: what the page shows.
+func (rv *critReview) noteServed() {
+	if rv.wtRepo == "" {
+		return
+	}
+	head, _ := gitIn(rv.ctx, rv.dir, "rev-parse", "HEAD")
+	rv.headMu.Lock()
+	rv.served = head
+	rv.headMu.Unlock()
+}
+
+// heads is the commit a review worktree's page shows (the one crit last read, noteServed) and its branch's latest
+// (reviewTip), looked up again once c.look old: its page's bar, critHeadBar. Both "" for a review of an agent's own
+// checkout (it shows its working tree).
+func (c *critReviews) heads(rv *critReview) (shown, latest string) {
+	if rv.wtRepo == "" {
+		return "", ""
+	}
+	rv.headMu.Lock()
+	stale := time.Since(rv.headAt) >= c.look
+	rv.headMu.Unlock()
+	if stale {
+		tip, _ := reviewTip(rv.ctx, rv.critJob)
+		rv.noteHead(tip)
+	}
+	rv.headMu.Lock()
+	defer rv.headMu.Unlock()
+	return rv.served, rv.head
 }
 
 // reviewWorktreeDir is where a PR's review worktree goes: next to the checkout it is of (as every new worktree is,
@@ -1465,7 +1528,23 @@ func (s *server) critProxy(w http.ResponseWriter, r *http.Request, pathname stri
 		return
 	}
 	// the path as crit routes it: decoded (an %73hare is a share), cleaned
-	if p := path.Clean("/" + strings.TrimPrefix(r.URL.Path, "/crit/"+id)); strings.HasPrefix(p, "/api/share") || strings.HasPrefix(p, "/api/auth") || p == "/api/shutdown" {
+	p := path.Clean("/" + strings.TrimPrefix(r.URL.Path, "/crit/"+id))
+	// critHeadBar's, the bridge's own: not a request of crit's page (no activity, for watchIdle)
+	if p == "/.yoicks/head" || p == "/.yoicks/refresh" && r.Method == http.MethodPost {
+		if p == "/.yoicks/refresh" {
+			s.crits.moveReview(rv)
+		}
+		shown, latest := s.crits.heads(rv)
+		jsonOK(w, okWith(struct {
+			Shown  string `json:"shown"`
+			Latest string `json:"latest"`
+		}{shown, latest}))
+		return
+	}
+	if p == "/" && r.Method == http.MethodGet { // the page loads: crit reads the worktree as it is now
+		rv.noteServed()
+	}
+	if strings.HasPrefix(p, "/api/share") || strings.HasPrefix(p, "/api/auth") || p == "/api/shutdown" {
 		http.Error(w, "not through yoicks: crit's sharing and sign-in are off here", http.StatusForbidden)
 		return
 	}

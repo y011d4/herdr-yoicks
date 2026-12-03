@@ -204,7 +204,11 @@ All in `internal/bridge/` (one package):
   branch's latest commit (its checkout never cut short) before each next round and once a `comments-changed` on crit's
   event stream has settled (`followComments`, `settle`: a worker's `crit comment` reply, from any dir, or the user's own
   comment; never for a daemon it joined), and crit, which re-reads a checkout at each round and as its page loads (it
-  redraws a page's code only then: its `comments-changed` refetches comments alone), moves the comments by its diff. Not `crit --pr`: its
+  redraws a page's code only then: its `comments-changed` refetches comments alone), moves the comments by its diff. Its page
+  shows the commit it shows, `critHeadBar` after the shim, from the proxy's own `/crit/<id>/.yoicks/head` (`heads`: the
+  commit crit last read, `noteServed`, at its start, each round and its page's GET /, and `reviewTip`, looked up once a
+  minute, `look`), orange while the branch has a later one, with Show the latest, `POST …/.yoicks/refresh` (`moveReview`,
+  then a reload); neither counts as the page's activity for the idle stop. Not `crit --pr`: its
   daemon resolves the PR once, its next round only connects, `POST /api/focus` (its stack picker's) moves it but leaves the
   comments where they were but for a search of their text, and `--range` keys the comments by both commits (all hidden
   once moved); all checked live on 0.23.2, `crit_live_test.go`, `-tags critlive`. The round's message says to commit on
@@ -1116,7 +1120,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   (`tailscale serve`). No outbound requests unless `notify_url` is set, or a schedule's check command
   reaches out itself (the user's command, run as written), or the user reviews a PR in crit (gh asked its branches; with no checkout on
   its branch, `git fetch origin` of it and its base in that repository, no FETCH_HEAD, at its start, at comment changes
-  and before each round, a fork's with `git ls-remote origin`; crit's update check and sharing are off), or a to-do item with a github.com PR link comes due (the user's gh
+  and before each round and once a minute while its page is open, a fork's with `git ls-remote origin`; crit's update check and sharing are off), or a to-do item with a github.com PR link comes due (the user's gh
   asks GitHub that PR's state, as `todo-status` does), or a worktree removal is asked for (once no agent runs in it,
   `git fetch origin` in its repository and, for a branch not upstream, the user's gh asked whether a PR of it was
   merged; removed or not).
@@ -1211,7 +1215,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   with a bare origin of its own, two stacked PRs worked on in one worktree, a stub `gh` and a throwaway HOME (crit's
   `~/.crit`), the worker being the test inside the handover, and prints `PASS|FAIL <item> <detail>`: a review worktree
   moved to the worker's unpushed commit at its reply and the comments moved by crit's diff, kept so at the next round,
-  origin's commit when ahead, the worktree gone at the end, a checkout's commit at its next round, each stacked PR its
+  origin's commit when ahead, the page bar's `heads` and its button on a push mid-round, the worktree gone at the end, a checkout's commit at its next round, each stacked PR its
   own diff. Run it when crit changes.
 - The `mcp_call` warning doesn't read Claude Code's error text: the MCP middleware notes the
   `_meta["claudecode/toolUseId"]` of each `tools/call` (`served`), the stream model reports each yoicks

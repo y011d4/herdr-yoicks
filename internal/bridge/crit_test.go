@@ -355,7 +355,7 @@ func TestCritReview(t *testing.T) {
 			t.Errorf("the page with cookie %q: %d", c, code)
 		}
 	}
-	if code, page := critGet(t, b, "GET", path, ck); code != 200 || !strings.Contains(page, "<head>"+critShim+"<title>") {
+	if code, page := critGet(t, b, "GET", path, ck); code != 200 || !strings.Contains(page, "<head>"+critShim+critHeadBar+"<title>") {
 		t.Errorf("the page: %d %s", code, page)
 	}
 	// its policy: only crit's own scripts run (its files; its inline ones and the shim, by hash)
@@ -366,6 +366,7 @@ func TestCritReview(t *testing.T) {
 	}
 	csp := h.Get("Content-Security-Policy")
 	for _, want := range []string{"script-src 'self' 'wasm-unsafe-eval' " + sum(strings.TrimSuffix(strings.TrimPrefix(critShim, "<script>"), "</script>")) +
+		" " + sum(strings.TrimSuffix(strings.TrimPrefix(critHeadBar, "<script>"), "</script>")) +
 		" " + sum("var boot = 1;") + ";", "object-src 'none'", "base-uri 'none'", "frame-ancestors 'self'"} {
 		if !strings.Contains(csp, want) {
 			t.Errorf("the page's policy %q lacks %q", csp, want)
@@ -382,6 +383,10 @@ func TestCritReview(t *testing.T) {
 		if got := [2]string{h.Get("Content-Type"), h.Get("Content-Security-Policy")}; got != want || h.Get("X-Content-Type-Options") != "nosniff" {
 			t.Errorf("%s: %q (nosniff %q), want %q", p, got, h.Get("X-Content-Type-Options"), want)
 		}
+	}
+	// an agent's own checkout: no commit for the page's bar (it shows the working tree)
+	if code, out := critGet(t, b, "GET", path+".yoicks/head", ck); code != 200 || out != `{"ok":true,"shown":"","latest":""}` {
+		t.Errorf("its head: %d %s", code, out)
 	}
 	code, out := critGet(t, b, "GET", path+"api/echo?x=1", ck)
 	var echo map[string]string
@@ -792,7 +797,7 @@ func TestCritPRCheckout(t *testing.T) {
 // next round, and goes with the review. A dir in its place that isn't one is never touched; a fork's PR's is origin's
 // refs/pull/<n>/head.
 func TestCritReviewWorktree(t *testing.T) {
-	b, dir, repo := critBridge(t, func(c *critReviews) { c.settle = 10 * time.Millisecond })
+	b, dir, repo := critBridge(t, func(c *critReviews) { c.settle, c.look = 10*time.Millisecond, 0 })
 	tmp, _ := filepath.EvalSymlinks(t.TempDir())
 	origin := filepath.Join(tmp, "o", "r.git") // its last two parts name o/r, as a github.com url's do
 	git := func(dir string, args ...string) string {
@@ -824,10 +829,12 @@ func TestCritReviewWorktree(t *testing.T) {
 	b.world.Add(fakeherdr.Pane{ID: "p21", Tab: "t21", Workspace: "w3", Cwd: repo}) // the checkout, on main, now that it has a commit
 	b.fake.Emit("pane.created", map[string]any{"pane_id": "p21"})
 	waitUntil(t, 5*time.Second, "the checkout is known", func() bool { return len(checkoutsOf(b.srv.client.State(), "o", "r")) == 1 })
+	var opened string // the last one's link for its tab
 	post := func(n string) (int, string) {
 		code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"desk":"h1","url":"https://github.com/o/r/pull/`+n+`"}`))
-		var res struct{ ID string }
+		var res struct{ ID, Open string }
 		json.Unmarshal([]byte(out), &res)
+		opened = res.Open
 		if code != 200 {
 			return code, out
 		}
@@ -880,6 +887,43 @@ func TestCritReviewWorktree(t *testing.T) {
 	if v := critViews(b); len(v) != 2 || v[1].Undelivered == nil || !strings.Contains(*v[1].Undelivered, "Commit your fixes on the branch feat before you answer") {
 		t.Errorf("the State's reviews: %+v", v)
 	}
+	// its page's bar: the commit it shows and its branch's latest; pushed past it mid-round, it says so, and its button
+	// moves it there
+	tab, err := noRedirect.Get(b.http.URL + opened)
+	if err != nil || len(tab.Cookies()) != 1 {
+		t.Fatalf("the tab's code: %v", err)
+	}
+	tab.Body.Close()
+	ck, page := tab.Cookies()[0].Value, "/crit/"+id+"/"
+	bar := func(method, p string) string {
+		t.Helper()
+		_, out := critGet(t, b, method, page+p, ck)
+		return out
+	}
+	if got := bar("GET", ".yoicks/head"); got != `{"ok":true,"shown":"`+c3+`","latest":"`+c3+`"}` {
+		t.Errorf("on its branch's latest: %s", got)
+	}
+	c4 := commit(c3, "pushed mid-round")
+	git(repo, "push", "-q", "origin", c4+":refs/heads/feat")
+	if got := bar("GET", ".yoicks/head"); got != `{"ok":true,"shown":"`+c3+`","latest":"`+c4+`"}` {
+		t.Errorf("pushed past it: %s", got)
+	}
+	bar("GET", ".yoicks/refresh") // not a GET: crit's, which moves nothing
+	if got := at(); got != c3 {
+		t.Errorf("moved by a GET: at %s", got)
+	}
+	// the button: the worktree moved; the page shows it once reloaded (crit redraws its code only at a round or a load)
+	if got := bar("POST", ".yoicks/refresh"); got != `{"ok":true,"shown":"`+c3+`","latest":"`+c4+`"}` || at() != c4 {
+		t.Errorf("its button: %s, at %s", got, at())
+	}
+	critGet(t, b, "GET", page, ck) // its reload
+	if got := bar("GET", ".yoicks/head"); got != `{"ok":true,"shown":"`+c4+`","latest":"`+c4+`"}` {
+		t.Errorf("reloaded: %s", got)
+	}
+	if code, _ := critGet(t, b, "GET", page+".yoicks/head", ""); code != 404 {
+		t.Errorf("without its cookie: %d", code)
+	}
+
 	// it goes with the review
 	b.do(t, "DELETE", "/api/crit/"+id, b.token, nil)
 	waitUntil(t, 5*time.Second, "its worktree is gone", func() bool { _, err := os.Stat(wt); return os.IsNotExist(err) })

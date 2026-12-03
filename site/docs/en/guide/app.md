@@ -99,7 +99,11 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
   next round. crit shows the new code from the next round (or when you reload its page: crit redraws a page's code only
   then) and moves the comments with it, by its diff: one on a line that moved follows it, one on a line rewritten in
   place stays on it. The worktree is removed when the review ends. A directory of that name that isn't such a worktree
-  of this bridge's (yours, a symlink, another bridge's) is never touched: the review is refused instead.
+  of this bridge's (yours, a symlink, another bridge's) is never touched: the review is refused instead. Such a
+  review's page has a small bar at its bottom left with the commit it shows (**PR at** `abc1234`). When the branch has a
+  later commit than the page shows (one a worker's reply moved the worktree to, or one pushed meanwhile: looked up once a
+  minute while the page is open), the bar turns orange and says the page is older than the PR; **Show the latest** moves
+  the worktree there and reloads the page.
 - While it runs, the agent's row (the to-do item) says **review open**, and its menu has **Open review** (the same
   review, in a new tab) and **Stop review** (it ends, between rounds too; nothing is sent). The bridge also stops a review no page has
   looked at for 15 minutes, and all of them when it stops. A checkout has one review at a time: another agent's in it

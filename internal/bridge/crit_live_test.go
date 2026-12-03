@@ -16,6 +16,8 @@ package bridge
 //	                 replies in crit; the page then shows the new code, the comments moved by its diff, the round the same
 //	pr_round         the next round keeps them there (one on a line that moved, one on a line rewritten), with the replies
 //	pr_origin_ahead  pushed past the local branch by someone else: the next round is on origin's commit
+//	pr_head          pushed again mid-round: its page's bar (heads) says it is older; its button (moveReview) moves it, the
+//	                 page's next read shows the new code with the comments moved
 //	pr_removed       the review worktree goes with the review
 //	dir_round        an agent's own checkout's review shows its commit at the next round
 //	stacked_*        each stacked PR shows only its own diff: in review worktrees, and the upper one's checkout against its base
@@ -243,6 +245,21 @@ func TestCritLive(t *testing.T) {
 	roundOK = waitFor(30*time.Second, func() bool { return sess(pr).Round == 3 })
 	item("pr_origin_ahead", roundOK && at(pr.dir) == pushed && strings.Contains(content(pr, "a.txt"), "golf seven"),
 		"round %d, worktree at %.7s (pushed %.7s)", sess(pr).Round, at(pr.dir), pushed)
+	// pushed again mid-round, answered by no one: its page's bar says it is older; its button moves it, and the page's
+	// next read shows the new code, the comments moved with it
+	write(filepath.Join(other, "a.txt"), "top line\nzero added\nalpha one\nbravo two renamed\ncharlie three\ndelta four\necho five\nfoxtrot six\ngolf seven\n")
+	run(other, "git", "commit", "-qam", "pushed mid-round")
+	run(other, "git", "push", "-q", "origin", "feat")
+	before, newest := at(pr.dir), at(other)
+	c.look = 0
+	shown, latest := c.heads(pr)
+	c.moveReview(pr)
+	pr.noteServed() // the page reloads (through the proxy: its GET /)
+	moved, _ := c.heads(pr)
+	look(pr)
+	cs = comments(pr, "a.txt")
+	item("pr_head", shown == before && latest == newest && moved == newest && cs[c1].Line == 4 && cs[c2].Line == 6,
+		"shown %.7s, the PR %.7s; after the button %.7s, comments at lines %d and %d", shown, latest, moved, cs[c1].Line, cs[c2].Line)
 	stop(pr)
 	_, statErr := os.Stat(pr.dir)
 	item("pr_removed", os.IsNotExist(statErr) && !strings.Contains(run(repo, "git", "worktree", "list"), pr.dir), "%s: %v", pr.dir, statErr)
