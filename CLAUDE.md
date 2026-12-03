@@ -183,7 +183,7 @@ All in `internal/bridge/` (one package):
   read at; Add from template…, beside + Add a schedule, is a menu of its templates, each opening a new one's editor
   filled for that Desk (a menu up takes Escape, not the sheet: sheet.ts): the bridge's,
   `schedule.go`'s `scheduleTemplates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
-  cold open's budget; built in: To-do watch, `"$YOICKS_BIN" todo-status <desk>` every 60 minutes, waking on new lines;
+  cold open's budget; built in: To-do watch, a `#!/bin/sh` script whose comments say what `"$YOICKS_BIN" todo-status <desk>`, its last line, does, every 60 minutes, waking on new lines;
   it took the place of PR merges, `todo-prs` each minute, whose schedules run on).
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or

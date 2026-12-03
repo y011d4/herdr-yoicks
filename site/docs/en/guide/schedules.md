@@ -221,13 +221,14 @@ all of it yours to change before **Add**:
   "id": "todo-watch",
   "label": "To-do watch",
   "every": 60,
-  "command": "\"$YOICKS_BIN\" todo-status personal",
+  "command": "#!/bin/sh\n# yoicks todo-status <desk>, the bridge's own binary:\n#  - reads only this Desk's to-do list (its todos.json); writes nothing\n#  - asks GitHub once (gh api graphql) about the items' PRs: state, draft,\n#    review decision, mergeable, CI of the latest commit\n#  - asks herdr whether an item's worker still runs\n#  - prints one line only for an item that may be out of date: MERGED,\n#    CLOSED or UNREADABLE <PR>, OPEN <PR>: <why>, or ENDED (its worker no\n#    longer runs), each ending with the item's id and worker\n\"$YOICKS_BIN\" todo-status personal",
   "wake_on": "new_lines",
   "prompt": "Each line the check found is an item on your to-do list that may be out of date: what changed, then the item's id and its worker. A line whose item is no longer on your list was dealt with already: skip it. MERGED: mark its item done and take the next step as for an item I ticked off (a deploy only where your local rules allow one), then clean up its worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. OPEN, then why it can't be merged now (draft, changes requested, conflicts, CI failing): handle its item as your to-do rules say for a PR that stopped being ready to merge. UNREADABLE: tell me in one line that its PR can't be looked up. ENDED: its worker no longer runs; check the item is still current, and edit it or mark it done by your to-do rules. Say nothing about an item that needs no change, and nothing at all when nothing needs me."
 }
 ```
 
-- The check is [`yoicks todo-status <desk>`](../reference/cli), run as the bridge's own binary (`$YOICKS_BIN`). It reads
+- The check is a short `#!/bin/sh` script whose comments say, in a few lines, what it does; it runs
+  [`yoicks todo-status <desk>`](../reference/cli) as the bridge's own binary (`$YOICKS_BIN`), as it is. That reads
   that Desk's to-do list and prints a line only for an item that may be out of date: one fine as it is, just added
   or not, wakes nothing (one added already out of date wakes it once, as any change):
   - an item with a github.com PR link: `MERGED`, `CLOSED` or `UNREADABLE` (no such PR, or none your `gh` login can

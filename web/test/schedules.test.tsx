@@ -337,7 +337,7 @@ describe('a Desk’s schedules', () => {
     assert.equal(field('label').value, 'To-do watch');
     assert.ok((ed('[data-field=mode] input[value=every]') as HTMLInputElement).checked);
     assert.equal(field('every').value, '60');
-    assert.equal(field<HTMLTextAreaElement>('command').value, '"$YOICKS_BIN" todo-status personal');
+    assert.match(field<HTMLTextAreaElement>('command').value, /^#!\/bin\/sh\n# yoicks todo-status <desk>.*\n"\$YOICKS_BIN" todo-status personal$/s);
     assert.ok((ed('[data-field=wake-on] input[value=new_lines]') as HTMLInputElement).checked);
     assert.match(field<HTMLTextAreaElement>('prompt').value, /^Each line the check found is an item on your to-do list/);
     await type(field('every'), '2');

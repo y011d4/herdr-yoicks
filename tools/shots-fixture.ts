@@ -99,8 +99,17 @@ const schedules = [
 
 /** The bridge's built-in template (schedule.go's scheduleTemplates), as it fills it for a Desk. */
 const todoWatch = (desk: string): ScheduleTemplate[] => [{ key: 'todo-watch', label: 'To-do watch',
-  about: "Each hour, a check looks at this Desk's to-do list; a PR merged, closed or no longer ready to merge, or a worker that ended, wakes it (gh on the PC, logged in)",
-  fields: { id: 'todo-watch', label: 'To-do watch', enabled: true, at: '', every: 60, days: [], between: null, tz: '', command: `"$YOICKS_BIN" todo-status ${desk}`,
+  about: "Each hour, a check looks at this Desk's to-do list; a PR merged, closed or no longer ready to merge, or a worker that ended, wakes it (gh on the PC, logged in). The check only reads the list and asks GitHub and herdr; it writes nothing",
+  fields: { id: 'todo-watch', label: 'To-do watch', enabled: true, at: '', every: 60, days: [], between: null, tz: '', command: `#!/bin/sh
+# yoicks todo-status <desk>, the bridge's own binary:
+#  - reads only this Desk's to-do list (its todos.json); writes nothing
+#  - asks GitHub once (gh api graphql) about the items' PRs: state, draft,
+#    review decision, mergeable, CI of the latest commit
+#  - asks herdr whether an item's worker still runs
+#  - prints one line only for an item that may be out of date: MERGED,
+#    CLOSED or UNREADABLE <PR>, OPEN <PR>: <why>, or ENDED (its worker no
+#    longer runs), each ending with the item's id and worker
+"$YOICKS_BIN" todo-status ${desk}`,
     wakeOn: 'new_lines', prompt: 'Each line the check found is an item on your to-do list that may be out of date: what changed, then the '
       + 'item\'s id and its worker. A line whose item is no longer on your list was dealt with already: skip it. '
       + 'MERGED: mark its item done and take the next step as for an item I ticked off (a deploy only where your local rules '

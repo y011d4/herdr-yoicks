@@ -1,7 +1,10 @@
 package bridge
 
 import (
+	"context"
 	"encoding/json"
+	"os"
+	"path/filepath"
 	"regexp"
 	"slices"
 	"strings"
@@ -298,12 +301,27 @@ func TestNewLinesOverCap(t *testing.T) {
 // The templates are schedules the bridge runs as they are, filled for their Desk; one whose id the Desk has leaves it to the app.
 func TestScheduleTemplates(t *testing.T) {
 	ts := scheduleTemplates("side", []ConfigSchedule{{ScheduleFields: ScheduleFields{ID: "summary"}}})
-	if len(ts) != 1 || ts[0].Key != "todo-watch" || ts[0].Fields.ID != "todo-watch" || ts[0].Fields.Command != `"$YOICKS_BIN" todo-status side` ||
+	if len(ts) != 1 || ts[0].Key != "todo-watch" || ts[0].Fields.ID != "todo-watch" || !strings.HasPrefix(ts[0].Fields.Command, "#!/bin/sh\n#") ||
+		!strings.HasSuffix(ts[0].Fields.Command, "\n\"$YOICKS_BIN\" todo-status side") ||
 		ts[0].Fields.WakeOn != "new_lines" || ts[0].Fields.Every != 60 {
 		t.Fatalf("%+v", ts)
 	}
 	if _, problem := ts[0].Fields.check(); problem != "" {
 		t.Errorf("it wouldn't run: %s", problem)
+	}
+	// its script is todo-status as it was, its output and exit as todo-status's
+	exe, stub := selfExe, filepath.Join(t.TempDir(), "yoicks")
+	defer func() { selfExe = exe }()
+	selfExe = stub
+	for _, exit := range []string{"0", "3"} {
+		if err := os.WriteFile(stub, []byte("#!/bin/sh\necho \"$@\"\necho \"$@\" >&2\nexit "+exit+"\n"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		out, err := runCheck(context.Background(), ts[0].Fields.Command)
+		if exit == "0" && (string(out) != "todo-status side\n" || err != nil) ||
+			exit == "3" && err != (checkError{"it exited with 3", "todo-status side"}) {
+			t.Errorf("exit %s: ran %q, %v", exit, out, err)
+		}
 	}
 	if ts = scheduleTemplates("side", []ConfigSchedule{{ScheduleFields: ScheduleFields{ID: "todo-watch"}}}); ts[0].Fields.ID != "" {
 		t.Errorf("the Desk has one already: %q", ts[0].Fields.ID)

@@ -69,7 +69,8 @@ orchestrator は同じものをツールとして持っています。
   `conflicts`、`CI failing`)。ワーカーがあり PR のリンクが無い項目は、その名前のエージェントが Desk の Claude アカウントで動いていなければ
   `ENDED (to-do <id>, worker <name>)`。PR は全部を `gh` 経由で GitHub に 1 回で、ワーカーは herdr に問い合わせ、何も変えません。
   `gh` や herdr の失敗、読めないリスト、`config.json` に無い Desk は終了コード 1 です。
-  [To-do watch](../guide/schedules#todo-watch) テンプレートの確認がこれを動かします。
+  [To-do watch](../guide/schedules#todo-watch) テンプレートの確認がこれを動かします。確認は短い `#!/bin/sh` のスクリプトで、
+  ここに書いたことをコメントで述べています。
 - `todo-prs <desk>` — その Desk のやることリストにある github.com の PR のうち、もう open でないものを、`todo-status` と同じ形
   (`MERGED|CLOSED|UNREADABLE …`) で出力し、ほかは出しません。To-do watch の前にあった PR merges テンプレートから作ったスケジュールの確認です。
   `gh` の失敗、読めないリスト、`config.json` に無い Desk は終了コード 1 です。

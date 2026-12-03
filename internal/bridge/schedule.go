@@ -84,16 +84,30 @@ const todoWatchPrompt = "Each line the check found is an item on your to-do list
 	"looked up. ENDED: its worker no longer runs; check the item is still current, and edit it or mark it done by your " +
 	"to-do rules. Say nothing about an item that needs no change, and nothing at all when nothing needs me."
 
-// scheduleTemplates is the templates for desk (list: its schedules). To-do watch's check runs the bridge's own
-// binary (runCheck's YOICKS_BIN) on this Desk's to-do list (todoprs.go); a Desk's name needs no quoting.
+// todoWatchCheck is To-do watch's check for desk: the bridge's own binary (runCheck's YOICKS_BIN) on its to-do list
+// (todoprs.go), its comments saying what that does, as the editor shows the command alone. A Desk's name needs no quoting.
+func todoWatchCheck(desk string) string {
+	return `#!/bin/sh
+# yoicks todo-status <desk>, the bridge's own binary:
+#  - reads only this Desk's to-do list (its todos.json); writes nothing
+#  - asks GitHub once (gh api graphql) about the items' PRs: state, draft,
+#    review decision, mergeable, CI of the latest commit
+#  - asks herdr whether an item's worker still runs
+#  - prints one line only for an item that may be out of date: MERGED,
+#    CLOSED or UNREADABLE <PR>, OPEN <PR>: <why>, or ENDED (its worker no
+#    longer runs), each ending with the item's id and worker
+"$YOICKS_BIN" todo-status ` + desk
+}
+
+// scheduleTemplates is the templates for desk (list: its schedules).
 func scheduleTemplates(desk string, list []ConfigSchedule) []ScheduleTemplate {
 	id := "todo-watch"
 	if slices.ContainsFunc(list, func(c ConfigSchedule) bool { return c.ID == id }) {
 		id = ""
 	}
 	return []ScheduleTemplate{{Key: "todo-watch", Label: "To-do watch",
-		About: "Each hour, a check looks at this Desk's to-do list; a PR merged, closed or no longer ready to merge, or a worker that ended, wakes it (gh on the PC, logged in)",
-		Fields: ScheduleFields{ID: id, Label: "To-do watch", Enabled: true, Every: 60, Days: []string{}, Command: `"$YOICKS_BIN" todo-status ` + desk,
+		About: "Each hour, a check looks at this Desk's to-do list; a PR merged, closed or no longer ready to merge, or a worker that ended, wakes it (gh on the PC, logged in). The check only reads the list and asks GitHub and herdr; it writes nothing",
+		Fields: ScheduleFields{ID: id, Label: "To-do watch", Enabled: true, Every: 60, Days: []string{}, Command: todoWatchCheck(desk),
 			WakeOn: "new_lines", Prompt: todoWatchPrompt}}}
 }
 
