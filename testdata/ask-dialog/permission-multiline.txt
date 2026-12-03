@@ -1,0 +1,26 @@
+❯ Write the made-up file, copy it and count its lines, in one Bash call.
+
+● Bash(mkdir -p made-up-output && printf "%s\n" one two three >
+      made-up-output/first-file-with-a-rather-long-made-up-name.txt
+      cp made-up-output/first-file-with-a-rathe…)
+  ⎿  Waiting…
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode" below
+ Create the output dir, write and copy a file, then count lines
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ mkdir -p made-up-output && printf "%s\n" one two three >
+ │ made-up-output/first-file-with-a-rather-long-made-up-name.txt
+ │ cp made-up-output/first-file-with-a-rather-long-made-up-name.txt made-up-output/second-copy.txt
+ │ wc -l made-up-output/*.txt && echo finished-the-made-up-multi-line-command
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for mkdir -p made-up-output, printf "%s\n" one two three, and cp
+      made-up-output/first-file-with-a-rather-long-made-up-name.txt made-up-output/second-copy.txt
+      commands in /home/me/projects/app
+   3. Yes, and switch to auto mode · auto mode handles these prompts for you
+   4. No
+
+ Esc to cancel · Tab to amend

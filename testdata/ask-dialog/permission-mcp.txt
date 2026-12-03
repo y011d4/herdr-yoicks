@@ -1,0 +1,18 @@
+❯ Call the notes server's lookup tool once with no arguments, nothing else.
+
+● Calling notes… (ctrl+o to expand)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Tool use
+ notes — Lookup Items Tool: (MCP)
+
+ About the notes — Lookup Items Tool:
+ │ List the open items with their owners and due dates. Shows which ones are overdue and how to
+ │ close the finished ones.
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and don't ask again for notes — Lookup Items commands in /home/me/projects/app
+   3. No
+
+ Esc to cancel · Tab to amend

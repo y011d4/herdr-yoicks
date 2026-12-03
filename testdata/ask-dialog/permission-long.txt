@@ -1,0 +1,24 @@
+❯ Count the made-up names once, nothing else.
+
+● Bash(for f in alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi
+      rho sigma tau upsilon phi chi psi omega; do printf '%s-%s\n' "$f"…)
+  ⎿  Waiting…
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Tip: auto mode handles these prompts for you — choose "switch to auto mode" below
+ Run the made-up pipeline once, unchanged
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ for f in alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi
+ │ rho sigma tau upsilon phi chi psi omega; do printf '%s-%s\n' "$f" "$(echo $f | tr a-z A-Z |
+ │ rev)"; done | sort | uniq -c | sort -rn | head -n 30 | awk '{print $2}' | tr '\n' ' ' && echo
+ │ done-with-the-made-up-command
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ A variable in this command can't be checked before it runs
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. Yes, and switch to auto mode · auto mode handles these prompts for you
+   3. No
+
+ Esc to cancel · Tab to amend

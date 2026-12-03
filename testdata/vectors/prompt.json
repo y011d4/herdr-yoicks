@@ -17,17 +17,20 @@
         }
       ],
       "selected": 1
-    }
+    },
+    "id": "● Pick\n  1. Red\n  2. Green\nEnter to select · ↑/↓ to navigate · Esc to cancel"
   },
   {
     "name": "unhighlighted prose",
     "input": "1. step one\n2. step two\ndone",
-    "want": null
+    "want": null,
+    "id": "1. step one\n2. step two"
   },
   {
     "name": "stale menu above boxed text prompt",
     "input": "❯ 1. Yes\n  2. No\n\n ──────── \n ☐ Confirm\n   Type a reason:\nEnter to select · ↑/↓ to navigate · Esc to cancel",
-    "want": null
+    "want": null,
+    "id": "1. Yes\n  2. No\n ☐ Confirm\n   Type a reason:\nEnter to select · ↑/↓ to navigate · Esc to cancel"
   },
   {
     "name": "menu with an indented ✓ description on its last option",
@@ -47,17 +50,20 @@
         }
       ],
       "selected": 1
-    }
+    },
+    "id": "● Pick one\n  1. Keep\n  2. Replace\n     ✓ recommended\nEnter to select · ↑/↓ to navigate · Esc to cancel"
   },
   {
     "name": "stale menu above a hint-less boxed prompt",
     "input": "❯ 1. Yes\n  2. No\n\n ────── \n ☐ Provide input\n   Enter a value:",
-    "want": null
+    "want": null,
+    "id": "1. Yes\n  2. No"
   },
   {
     "name": "no menu",
     "input": "just some output\nnothing to answer",
-    "want": null
+    "want": null,
+    "id": "just some output\nnothing to answer"
   },
   {
     "name": "a description line that reads like an option",
@@ -82,7 +88,29 @@
         }
       ],
       "selected": 1
-    }
+    },
+    "id": "● Pick\n  1. Red\n     2. is not an option\n  2. Green\n  3. Blue\nEnter to select · ↑/↓ to navigate · Esc to cancel"
+  },
+  {
+    "name": "a title-like line far above a bare menu",
+    "input": "✓ Build passed\nmade-up log line 1\nmade-up log line 2\nmade-up log line 3\nmade-up log line 4\nmade-up log line 5\nmade-up log line 6\nmade-up log line 7\nmade-up log line 8\nmade-up log line 9\nmade-up log line 10\nmade-up log line 11\nmade-up log line 12\nmade-up log line 13\nContinue?\n❯ 1. Yes\n  2. No",
+    "want": {
+      "question": null,
+      "options": [
+        {
+          "send": "1",
+          "label": "Yes",
+          "description": ""
+        },
+        {
+          "send": "2",
+          "label": "No",
+          "description": ""
+        }
+      ],
+      "selected": 1
+    },
+    "id": "✓ Build passed\nmade-up log line 1\nmade-up log line 2\nmade-up log line 3\nmade-up log line 4\nmade-up log line 5\nmade-up log line 6\nmade-up log line 7\nmade-up log line 8\nmade-up log line 9\nmade-up log line 10\nmade-up log line 11\nmade-up log line 12\nmade-up log line 13\nContinue?\n  1. Yes\n  2. No"
   },
   {
     "name": "a label wrapped in the middle of a path",
@@ -107,7 +135,8 @@
         }
       ],
       "selected": 1
-    }
+    },
+    "id": "1. Yes\n   2. Yes, allow /home/me/projects/a-ver\n      y-long-repository-name/src\n   3. No\n Esc to cancel"
   },
   {
     "name": "AskUserQuestion whose description wraps over six lines",
@@ -142,7 +171,8 @@
         }
       ],
       "selected": 1
-    }
+    },
+    "id": "←  ☐ Color  ☐ Size  ✔ Submit  →\nWhich color should the button use?\n  1. Red\n     A warm, high-contrast color that draws attention.\n  2. Blue\n     落ち着いた印象の色です。説明がとても長い場合にどう折り返されるかを確\n     かめるため、この説明文はわざと長くしてあります。スマートフォンの狭い\n     画面でも読みやすく表示されるかどうか、ボタンの押しやすさが損なわれな\n     いかどうかを確認します。さらにもう少し文章を足して、端末の幅を超えて\n     二行以上に折り返されるようにします。ここまで書けば十分な長さになるは\n     ずです。\n  3. Green\n     Short.\n  4. Type something.\n  5. Chat about this\nEnter to select · Tab/Arrow keys to navigate · Esc to cancel"
   },
   {
     "name": "permission prompt whose option label wraps",
@@ -172,7 +202,8 @@
         }
       ],
       "selected": 1
-    }
+    },
+    "id": "Bash command\n Tip: auto mode handles these prompts for you — choose \"switch to auto\n mode\" below\n Create a deeply nested test directory\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n   mkdir -p some/really/long/directory/name/that/keeps/going/and/going/fo\n   r/a/while/so/the/permission/prompt/wraps && echo done\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?\n   1. Yes\n   2. Yes, and don’t ask again for: mkdir *\n   3. Yes, and switch to auto mode · auto mode handles these prompts for\n      you\n   4. No\n Esc to cancel · Tab to amend"
   },
   {
     "name": "multi-select AskUserQuestion with its Submit row",
@@ -207,6 +238,194 @@
         }
       ],
       "selected": 1
-    }
+    },
+    "id": "←  ☐ Toppings  ✔ Submit  →\nWhich toppings?\n  1. [ ] Cheese\n         Melted mozzarella on top, added generously across the whole pizza\n         so every slice gets some of it\n  2. [ ] Olives\n         黒オリーブ\n  3. [ ] Basil\n         Fresh leaves\n  4. [ ] Type something\n     Submit\n  5. Chat about this\nEnter to select · ↑/↓ to navigate · Esc to cancel"
+  },
+  {
+    "name": "Claude Code 2.1.332: permission-edit.txt",
+    "input": "❯ In notes.txt, replace the line beta with three made-up lines. Nothing else.\n\n  Read 1 file (ctrl+o to expand)\n\n● Update(notes.txt)\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n Edit file\n notes.txt\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n 1  alpha\n 2 -beta\n 2 +beta-made-up-one\n 3 +beta-made-up-two\n 4 +beta-made-up-three\n 5  gamma\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to make this edit to notes.txt?\n ❯ 1. Yes\n   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this\n      session (shift+tab)\n   3. No\n\n Esc to cancel · Tab to amend\n",
+    "want": {
+      "question": "Edit file notes.txt ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ 1  alpha 2 -beta 2 +beta-made-up-one 3 +beta-made-up-two 4 +beta-made-up-three 5  gamma ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ Do you want to make this edit to notes.txt?",
+      "options": [
+        {
+          "send": "1",
+          "label": "Yes",
+          "description": ""
+        },
+        {
+          "send": "2",
+          "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session (shift+tab)",
+          "description": ""
+        },
+        {
+          "send": "3",
+          "label": "No",
+          "description": ""
+        }
+      ],
+      "selected": 1
+    },
+    "id": "Edit file\n notes.txt\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n 1  alpha\n 2 -beta\n 2 +beta-made-up-one\n 3 +beta-made-up-two\n 4 +beta-made-up-three\n 5  gamma\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to make this edit to notes.txt?\n   1. Yes\n   2. Yes, and switch to accept edits (auto-approve file edits and common file commands) for this\n      session (shift+tab)\n   3. No\n Esc to cancel · Tab to amend"
+  },
+  {
+    "name": "Claude Code 2.1.332: permission-fetch.txt",
+    "input": "❯ Fetch https://example.com/docs/page?section=a-made-up-value-long-enough-to-wrap-across-the-width\n  and say its title. Nothing else.\n\n● The fetch goes through the web-fetch agent, with the same URL and prompt.\n\n● Fetch(https://example.com/docs/page?section=a-made-up-value-long-enough-to-wrap-across-the-width-o\n       f-the-dialog)\n  ⎿  Fetching…\n     (ctrl+b to run in background)\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n Fetch · from the web-fetch agent\n Claude wants to fetch content from example.com\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n │ url: https://example.com/docs/page?section=a-made-up-value-long-enough-to-wrap-across-the-widt\n │ h-of-the-dialog\n prompt: What is the page title? Reply with the title only.\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to allow Claude to fetch this content?\n ❯ 1. Yes\n   2. Yes, and don't ask again for example.com\n   3. No, and tell Claude what to do differently (esc)\n",
+    "want": {
+      "question": "Fetch · from the web-fetch agent Claude wants to fetch content from example.com ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ url: https://example.com/docs/page?section=a-made-up-value-long-enough-to-wrap-across-the-widt h-of-the-dialog prompt: What is the page title? Reply with the title only. ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ Do you want to allow Claude to fetch this content?",
+      "options": [
+        {
+          "send": "1",
+          "label": "Yes",
+          "description": ""
+        },
+        {
+          "send": "2",
+          "label": "Yes, and don't ask again for example.com",
+          "description": ""
+        },
+        {
+          "send": "3",
+          "label": "No, and tell Claude what to do differently (esc)",
+          "description": ""
+        }
+      ],
+      "selected": 1
+    },
+    "id": "Fetch · from the web-fetch agent\n Claude wants to fetch content from example.com\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n   url: https://example.com/docs/page?section=a-made-up-value-long-enough-to-wrap-across-the-widt\n   h-of-the-dialog\n prompt: What is the page title? Reply with the title only.\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to allow Claude to fetch this content?\n   1. Yes\n   2. Yes, and don't ask again for example.com\n   3. No, and tell Claude what to do differently (esc)"
+  },
+  {
+    "name": "Claude Code 2.1.332: permission-long.txt",
+    "input": "❯ Count the made-up names once, nothing else.\n\n● Bash(for f in alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi\n      rho sigma tau upsilon phi chi psi omega; do printf '%s-%s\\n' \"$f\"…)\n  ⎿  Waiting…\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n Tip: auto mode handles these prompts for you — choose \"switch to auto mode\" below\n Run the made-up pipeline once, unchanged\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n │ for f in alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi\n │ rho sigma tau upsilon phi chi psi omega; do printf '%s-%s\\n' \"$f\" \"$(echo $f | tr a-z A-Z |\n │ rev)\"; done | sort | uniq -c | sort -rn | head -n 30 | awk '{print $2}' | tr '\\n' ' ' && echo\n │ done-with-the-made-up-command\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n A variable in this command can't be checked before it runs\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and switch to auto mode · auto mode handles these prompts for you\n   3. No\n\n Esc to cancel · Tab to amend\n",
+    "want": {
+      "question": "Bash command Tip: auto mode handles these prompts for you — choose \"switch to auto mode\" below Run the made-up pipeline once, unchanged ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ for f in alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi rho sigma tau upsilon phi chi psi omega; do printf '%s-%s\\n' \"$f\" \"$(echo $f | tr a-z A-Z | rev)\"; done | sort | uniq -c | sort -rn | head -n 30 | awk '{print $2}' | tr '\\n' ' ' && echo done-with-the-made-up-command ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ A variable in this command can't be checked before it runs Do you want to proceed?",
+      "options": [
+        {
+          "send": "1",
+          "label": "Yes",
+          "description": ""
+        },
+        {
+          "send": "2",
+          "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+          "description": ""
+        },
+        {
+          "send": "3",
+          "label": "No",
+          "description": ""
+        }
+      ],
+      "selected": 1
+    },
+    "id": "Bash command\n Tip: auto mode handles these prompts for you — choose \"switch to auto mode\" below\n Run the made-up pipeline once, unchanged\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n   for f in alpha beta gamma delta epsilon zeta eta theta iota kappa lambda mu nu xi omicron pi\n   rho sigma tau upsilon phi chi psi omega; do printf '%s-%s\\n' \"$f\" \"$(echo $f | tr a-z A-Z |\n   rev)\"; done | sort | uniq -c | sort -rn | head -n 30 | awk '{print $2}' | tr '\\n' ' ' && echo\n   done-with-the-made-up-command\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n A variable in this command can't be checked before it runs\n Do you want to proceed?\n   1. Yes\n   2. Yes, and switch to auto mode · auto mode handles these prompts for you\n   3. No\n Esc to cancel · Tab to amend"
+  },
+  {
+    "name": "Claude Code 2.1.332: permission-mcp.txt",
+    "input": "❯ Call the notes server's lookup tool once with no arguments, nothing else.\n\n● Calling notes… (ctrl+o to expand)\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n Tool use\n notes — Lookup Items Tool: (MCP)\n\n About the notes — Lookup Items Tool:\n │ List the open items with their owners and due dates. Shows which ones are overdue and how to\n │ close the finished ones.\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for notes — Lookup Items commands in /home/me/projects/app\n   3. No\n\n Esc to cancel · Tab to amend\n",
+    "want": {
+      "question": "Tool use notes — Lookup Items Tool: (MCP) About the notes — Lookup Items Tool: List the open items with their owners and due dates. Shows which ones are overdue and how to close the finished ones. Do you want to proceed?",
+      "options": [
+        {
+          "send": "1",
+          "label": "Yes",
+          "description": ""
+        },
+        {
+          "send": "2",
+          "label": "Yes, and don't ask again for notes — Lookup Items commands in /home/me/projects/app",
+          "description": ""
+        },
+        {
+          "send": "3",
+          "label": "No",
+          "description": ""
+        }
+      ],
+      "selected": 1
+    },
+    "id": "Tool use\n notes — Lookup Items Tool: (MCP)\n About the notes — Lookup Items Tool:\n   List the open items with their owners and due dates. Shows which ones are overdue and how to\n   close the finished ones.\n Do you want to proceed?\n   1. Yes\n   2. Yes, and don't ask again for notes — Lookup Items commands in /home/me/projects/app\n   3. No\n Esc to cancel · Tab to amend"
+  },
+  {
+    "name": "Claude Code 2.1.332: permission-multiline.txt",
+    "input": "❯ Write the made-up file, copy it and count its lines, in one Bash call.\n\n● Bash(mkdir -p made-up-output && printf \"%s\\n\" one two three >\n      made-up-output/first-file-with-a-rather-long-made-up-name.txt\n      cp made-up-output/first-file-with-a-rathe…)\n  ⎿  Waiting…\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n Tip: auto mode handles these prompts for you — choose \"switch to auto mode\" below\n Create the output dir, write and copy a file, then count lines\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n │ mkdir -p made-up-output && printf \"%s\\n\" one two three >\n │ made-up-output/first-file-with-a-rather-long-made-up-name.txt\n │ cp made-up-output/first-file-with-a-rather-long-made-up-name.txt made-up-output/second-copy.txt\n │ wc -l made-up-output/*.txt && echo finished-the-made-up-multi-line-command\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and don't ask again for mkdir -p made-up-output, printf \"%s\\n\" one two three, and cp\n      made-up-output/first-file-with-a-rather-long-made-up-name.txt made-up-output/second-copy.txt\n      commands in /home/me/projects/app\n   3. Yes, and switch to auto mode · auto mode handles these prompts for you\n   4. No\n\n Esc to cancel · Tab to amend\n",
+    "want": {
+      "question": "Bash command Tip: auto mode handles these prompts for you — choose \"switch to auto mode\" below Create the output dir, write and copy a file, then count lines ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ mkdir -p made-up-output && printf \"%s\\n\" one two three > made-up-output/first-file-with-a-rather-long-made-up-name.txt cp made-up-output/first-file-with-a-rather-long-made-up-name.txt made-up-output/second-copy.txt wc -l made-up-output/*.txt && echo finished-the-made-up-multi-line-command ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ Do you want to proceed?",
+      "options": [
+        {
+          "send": "1",
+          "label": "Yes",
+          "description": ""
+        },
+        {
+          "send": "2",
+          "label": "Yes, and don't ask again for mkdir -p made-up-output, printf \"%s\\n\" one two three, and cp made-up-output/first-file-with-a-rather-long-made-up-name.txt made-up-output/second-copy.txt commands in /home/me/projects/app",
+          "description": ""
+        },
+        {
+          "send": "3",
+          "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+          "description": ""
+        },
+        {
+          "send": "4",
+          "label": "No",
+          "description": ""
+        }
+      ],
+      "selected": 1
+    },
+    "id": "Bash command\n Tip: auto mode handles these prompts for you — choose \"switch to auto mode\" below\n Create the output dir, write and copy a file, then count lines\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n   mkdir -p made-up-output && printf \"%s\\n\" one two three >\n   made-up-output/first-file-with-a-rather-long-made-up-name.txt\n   cp made-up-output/first-file-with-a-rather-long-made-up-name.txt made-up-output/second-copy.txt\n   wc -l made-up-output/*.txt && echo finished-the-made-up-multi-line-command\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?\n   1. Yes\n   2. Yes, and don't ask again for mkdir -p made-up-output, printf \"%s\\n\" one two three, and cp\n      made-up-output/first-file-with-a-rather-long-made-up-name.txt made-up-output/second-copy.txt\n      commands in /home/me/projects/app\n   3. Yes, and switch to auto mode · auto mode handles these prompts for you\n   4. No\n Esc to cancel · Tab to amend"
+  },
+  {
+    "name": "Claude Code 2.1.332: permission-tall.txt",
+    "input": "❯ Clear the stale made-up output bases under the cache.\n\n● Bash(for d in /home/me/.cache/made-up/base-1 /home/me/.cache/made-up/base-2\n      /home/me/.cache/made-up/base-3; do if [ -d \"$d/stale\" ]; then echo \"removing…)\n  ⎿  Waiting…\n\n────────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n Remove stale made-up output bases and list the cache directory\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n │ for d in /home/me/.cache/made-up/base-1 /home/me/.cache/made-up/base-2 /home/me/.cache/made-up\n │ /base-3; do if [ -d \"$d/stale\" ]; then echo \"removing made-up stale output base $d\"; rm -rf\n │ \"$d\"; fi; done && ls -la /home/me/.cache/made-up && echo made-up-cleanup-finished\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n A variable in this command can't be checked before it runs\n Rule Bash(rm:*) from command line arguments overrides auto mode.\n /permissions to let auto mode decide\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend\n",
+    "want": {
+      "question": "Bash command Remove stale made-up output bases and list the cache directory ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ for d in /home/me/.cache/made-up/base-1 /home/me/.cache/made-up/base-2 /home/me/.cache/made-up /base-3; do if [ -d \"$d/stale\" ]; then echo \"removing made-up stale output base $d\"; rm -rf \"$d\"; fi; done && ls -la /home/me/.cache/made-up && echo made-up-cleanup-finished ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ A variable in this command can't be checked before it runs Rule Bash(rm:*) from command line arguments overrides auto mode. /permissions to let auto mode decide Do you want to proceed?",
+      "options": [
+        {
+          "send": "1",
+          "label": "Yes",
+          "description": ""
+        },
+        {
+          "send": "2",
+          "label": "No",
+          "description": ""
+        }
+      ],
+      "selected": 1
+    },
+    "id": "Bash command\n Remove stale made-up output bases and list the cache directory\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n   for d in /home/me/.cache/made-up/base-1 /home/me/.cache/made-up/base-2 /home/me/.cache/made-up\n   /base-3; do if [ -d \"$d/stale\" ]; then echo \"removing made-up stale output base $d\"; rm -rf\n   \"$d\"; fi; done && ls -la /home/me/.cache/made-up && echo made-up-cleanup-finished\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n A variable in this command can't be checked before it runs\n Rule Bash(rm:*) from command line arguments overrides auto mode.\n /permissions to let auto mode decide\n Do you want to proceed?\n   1. Yes\n   2. No\n Esc to cancel · Tab to amend"
+  },
+  {
+    "name": "Claude Code 2.1.332: permission.txt",
+    "input": "──────────────────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n Tip: auto mode handles these prompts for you — choose \"switch to auto mode\" below\n Create empty file made-by-test.txt and confirm it exists\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch made-by-test.txt && ls -l made-by-test.txt\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and always allow access to /tmp/demo from this project\n   3. Yes, and switch to auto mode · auto mode handles these prompts for you\n   4. No\n\n Esc to cancel · Tab to amend\n",
+    "want": {
+      "question": "Bash command Tip: auto mode handles these prompts for you — choose \"switch to auto mode\" below Create empty file made-by-test.txt and confirm it exists ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ touch made-by-test.txt && ls -l made-by-test.txt ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ Do you want to proceed?",
+      "options": [
+        {
+          "send": "1",
+          "label": "Yes",
+          "description": ""
+        },
+        {
+          "send": "2",
+          "label": "Yes, and always allow access to /tmp/demo from this project",
+          "description": ""
+        },
+        {
+          "send": "3",
+          "label": "Yes, and switch to auto mode · auto mode handles these prompts for you",
+          "description": ""
+        },
+        {
+          "send": "4",
+          "label": "No",
+          "description": ""
+        }
+      ],
+      "selected": 1
+    },
+    "id": "Bash command\n Tip: auto mode handles these prompts for you — choose \"switch to auto mode\" below\n Create empty file made-by-test.txt and confirm it exists\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n touch made-by-test.txt && ls -l made-by-test.txt\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?\n   1. Yes\n   2. Yes, and always allow access to /tmp/demo from this project\n   3. Yes, and switch to auto mode · auto mode handles these prompts for you\n   4. No\n Esc to cancel · Tab to amend"
   }
 ]

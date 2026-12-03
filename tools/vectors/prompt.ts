@@ -1,10 +1,11 @@
 // Writes testdata/vectors/prompt.json: web/src/prompt.ts's parsePrompt on the screens
-// below, null where it finds no prompt. The Go bridge's parsePrompt is tested against it
+// below and testdata/ask-dialog's permission dialogs, null where it finds no prompt, and
+// each one's promptIdentity. The Go bridge's parsePrompt and promptIdentity are tested against it
 // (internal/bridge/prompt_identity_test.go), and web/test/prompt-vectors.test.ts keeps the
 // web copy producing it, so changing either side alone fails a test.
 // Usage: node tools/vectors/prompt.ts
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { parsePrompt } from '../../web/src/prompt.ts';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { parsePrompt, promptIdentity } from '../../web/src/prompt.ts';
 
 const H = 'Enter to select · ↑/↓ to navigate · Esc to cancel';
 const screens: Array<[string, string]> = [
@@ -15,6 +16,8 @@ const screens: Array<[string, string]> = [
   ['stale menu above a hint-less boxed prompt', ['❯ 1. Yes', '  2. No', '', ' ────── ', ' ☐ Provide input', '   Enter a value:'].join('\n')],
   ['no menu', ['just some output', 'nothing to answer'].join('\n')],
   ['a description line that reads like an option', ['● Pick', '❯ 1. Red', '     2. is not an option', '  2. Green', '  3. Blue', H].join('\n')],
+  // A ✓ line far above a bare menu is output, not its box: no question.
+  ['a title-like line far above a bare menu', ['✓ Build passed', ...Array.from({ length: 13 }, (_, i) => `made-up log line ${i + 1}`), 'Continue?', '❯ 1. Yes', '  2. No'].join('\n')],
   ['a label wrapped in the middle of a path', ['─'.repeat(40), ' ❯ 1. Yes', '   2. Yes, allow /home/me/projects/a-ver',
     '      y-long-repository-name/src', '   3. No', '', ' Esc to cancel'].join('\n')],
   // Real Claude Code screens (v2.1.322, a 74-column pane):
@@ -82,7 +85,12 @@ const screens: Array<[string, string]> = [
   ].join('\n')],
 ];
 
+const dialogs = new URL('../../testdata/ask-dialog/', import.meta.url);
+for (const name of readdirSync(dialogs).filter((n) => /^permission.*\.txt$/.test(n)).sort()) {
+  screens.push([`Claude Code 2.1.332: ${name}`, readFileSync(new URL(name, dialogs), 'utf8')]);
+}
+
 const dir = new URL('../../testdata/vectors/', import.meta.url);
 mkdirSync(dir, { recursive: true });
-const vectors = screens.map(([name, input]) => ({ name, input, want: parsePrompt(input) }));
+const vectors = screens.map(([name, input]) => ({ name, input, want: parsePrompt(input), id: promptIdentity(input) }));
 writeFileSync(new URL('prompt.json', dir), JSON.stringify(vectors, null, 2) + '\n');

@@ -126,6 +126,7 @@ func TestPromptIdentity(t *testing.T) {
 			Name  string        `json:"name"`
 			Input string        `json:"input"`
 			Want  *ParsedPrompt `json:"want"`
+			ID    string        `json:"id"`
 		}
 		if err := json.Unmarshal(b, &vectors); err != nil || len(vectors) == 0 {
 			t.Fatalf("no vectors: %v", err)
@@ -133,7 +134,11 @@ func TestPromptIdentity(t *testing.T) {
 		for _, v := range vectors {
 			t.Run("agrees with the client on: "+v.Name, func(t *testing.T) {
 				// The bridge gates the verify identity on this parsePrompt; if it disagreed with
-				// the client's, a real answer would 409 or a stale one could slip through.
+				// the client's, a real answer would 409 or a stale one could slip through. And the identity the
+				// answer names must be the one the bridge computes from the same screen, byte for byte.
+				if got := promptIdentity(v.Input); got != v.ID {
+					t.Errorf("identity %q, the client's %q", got, v.ID)
+				}
 				// Labels are the web's display text (it joins wrapped ones), so they're left out.
 				got := parsePrompt(v.Input)
 				for _, p := range []*ParsedPrompt{got, v.Want} {
@@ -185,5 +190,63 @@ func TestParsePromptReadsTheBoxedQuestion(t *testing.T) {
 	}
 	if got := parsePrompt(screen); !reflect.DeepEqual(got, want) {
 		t.Errorf("got %+v", got)
+	}
+}
+
+// Claude Code 2.1.332's permission dialogs (testdata/ask-dialog/permission*.txt: the shapes as captured, made-up
+// content). Above a dialog's top rule is the conversation, which moves on its own while the dialog waits (the ● of a
+// running MCP call or subagent tool blinks), so the identity is the dialog's alone; and a dialog however tall (a long
+// command wraps over many lines) has its question.
+func TestPermissionDialogs(t *testing.T) {
+	names, _ := filepath.Glob(filepath.Join("..", "..", "testdata", "ask-dialog", "permission*.txt"))
+	if len(names) < 7 {
+		t.Fatalf("%d screens", len(names))
+	}
+	for _, name := range names {
+		t.Run(filepath.Base(name), func(t *testing.T) {
+			b, err := os.ReadFile(name)
+			if err != nil {
+				t.Fatal(err)
+			}
+			screen := string(b)
+			if p := parsePrompt(screen); p == nil || p.Question == nil || !strings.Contains(*p.Question, "Do you want") {
+				t.Fatalf("got %+v", p)
+			}
+			top := strings.Index(screen, "────")
+			above, dialog := screen[:top], screen[top:]
+			moved := strings.ReplaceAll(above, "●", " ") + "● Some more output\n\n" + dialog
+			if a, b := promptIdentity(screen), promptIdentity(moved); a != b {
+				t.Errorf("the conversation above moved it:\n%s\n---\n%s", a, b)
+			}
+			if promptIdentity(screen) == promptIdentity(above+strings.Replace(dialog, " Do you want", " Do you still want", 1)) {
+				t.Error("a change in the dialog left it as it was")
+			}
+		})
+	}
+}
+
+// A line in a box's content that looks like an edge (a rule in a diff's line or a command's, a command's line starting
+// with ✓, a command's line that is a rule ending in │) is no box top: the top is a rule on a line of its own, or a
+// title line as drawn, not after a │. Else two prompts that differ above that line would share an identity, and an
+// answer meant for one could press into the other.
+func TestPromptIdentityTakesEdgesInTheContentForContent(t *testing.T) {
+	for _, c := range []struct{ file, after, line, changed, to string }{
+		{"permission-edit.txt", " 2 -beta\n", " 3 +// ──────── made-up section ────────\n", " 1  alpha\n", " 1  alpha-changed\n"},
+		{"permission-tall.txt", "base-1 /home/me/.cache/made-up/base-2 /home/me/.cache/made-up\n", " │ echo \"────────────────\"\n", "Remove stale", "Remove other"},
+		{"permission-tall.txt", "base-1 /home/me/.cache/made-up/base-2 /home/me/.cache/made-up\n", " │ ✓ made-up line of a heredoc\n", "Remove stale", "Remove other"},
+		{"permission-tall.txt", "base-1 /home/me/.cache/made-up/base-2 /home/me/.cache/made-up\n", " │ ──────────────── │\n", "Remove stale", "Remove other"},
+	} {
+		t.Run(c.line, func(t *testing.T) {
+			one := strings.Replace(dialog(t, c.file), c.after, c.after+c.line, 1)
+			if !strings.Contains(one, c.line) {
+				t.Fatal("not inserted")
+			}
+			if promptIdentity(one) == promptIdentity(strings.Replace(one, c.changed, c.to, 1)) {
+				t.Error("identities are equal")
+			}
+			if p := parsePrompt(one); p == nil || p.Question == nil || !strings.Contains(*p.Question, strings.TrimSpace(c.changed)) {
+				t.Errorf("got %+v", p)
+			}
+		})
 	}
 }
