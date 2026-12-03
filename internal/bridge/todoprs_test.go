@@ -217,7 +217,8 @@ func TestTodoStatusLines(t *testing.T) {
 }
 
 // A worker runs while herdr lists an agent of that name in a pane of the Desk's account: another account's of the same
-// name isn't it, nor one whose shell is back in the foreground; herdr failing is an error, never an ended worker.
+// name isn't it; one whose account can't be told (its shell in the foreground, no /proc) counts as running, and herdr
+// failing is an error: never an ended worker for what wasn't seen.
 func TestRunningAgents(t *testing.T) {
 	needsAccounts(t)
 	ours, theirs := standIn(t, "CLAUDE_CONFIG_DIR=/c/claude/work"), standIn(t, "CLAUDE_CONFIG_DIR=/c/claude/side")
@@ -233,7 +234,7 @@ func TestRunningAgents(t *testing.T) {
 		return panes[params["pane_id"].(string)], nil
 	}
 	up, err := runningAgents(rpc, "/c/claude/work/projects", []string{"w-one", "w-shell", "w-two"})
-	if err != nil || !up["w-one"] || up["w-shell"] || up["w-two"] || !slices.Equal(asked, []string{"p1", "p2", "p4"}) {
+	if err != nil || !up["w-one"] || !up["w-shell"] || up["w-two"] || !slices.Equal(asked, []string{"p1", "p2", "p4"}) {
 		t.Errorf("%v %v, asked %q", up, err, asked)
 	}
 	for _, failing := range []string{"agent.list", "pane.process_info"} {

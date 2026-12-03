@@ -228,8 +228,8 @@ all of it yours to change before **Add**:
 ```
 
 - The check is [`yoicks todo-status <desk>`](../reference/cli), run as the bridge's own binary (`$YOICKS_BIN`). It reads
-  that Desk's to-do list and prints a line only for an item that may be out of date, so an item just added, or one
-  still as it was, wakes nothing:
+  that Desk's to-do list and prints a line only for an item that may be out of date: one fine as it is, just added
+  or not, wakes nothing (one added already out of date wakes it once, as any change):
   - an item with a github.com PR link: `MERGED`, `CLOSED` or `UNREADABLE` (no such PR, or none your `gh` login can
     read), or `OPEN` with why it can't be merged now: `draft`, `changes requested`, `conflicts`, `CI failing` (its
     head commit's checks; none while they run or GitHub is still working out the conflicts);

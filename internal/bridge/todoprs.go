@@ -162,7 +162,7 @@ func prLines(items []TodoItem, prs map[string]prInfo) []string {
 // statusLines is what todo-status prints of items, in the list's order: a PR's item as todo-prs prints it, or, open
 // but not ready to merge, `OPEN <url>: <why> (to-do <id>, …)`; an item with a worker and no PR, `ENDED (to-do <id>,
 // worker <name>)` once no agent of that name runs (running: those that do). An item fine as it is prints nothing,
-// so one just added wakes nobody.
+// so adding one wakes nobody unless it is out of date already.
 func statusLines(items []TodoItem, prs map[string]prInfo, running map[string]bool) []string {
 	var lines []string
 	for _, it := range items {
@@ -183,7 +183,8 @@ func statusLines(items []TodoItem, prs map[string]prInfo, running map[string]boo
 }
 
 // runningAgents is which of names an agent of account runs under now (herdr's agent.list, and the account of each
-// pane so named: another account's agent of the same name isn't the item's worker).
+// pane so named: another account's agent of the same name isn't the item's worker). One whose account can't be told (its
+// shell in the foreground for a moment, no /proc on macOS) counts as running: never ENDED for what wasn't seen.
 func runningAgents(rpc Rpc, account string, names []string) (map[string]bool, error) {
 	raw, err := rpc("agent.list", nil)
 	if err != nil {
@@ -202,7 +203,7 @@ func runningAgents(rpc Rpc, account string, names []string) (map[string]bool, er
 		if err != nil { // never ENDED for an agent herdr couldn't tell about
 			return nil, errors.New("herdr unreachable: " + err.Error())
 		}
-		running[a.Name] = theirs == account
+		running[a.Name] = theirs == account || theirs == ""
 	}
 	return running, nil
 }

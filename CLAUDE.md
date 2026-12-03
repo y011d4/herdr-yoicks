@@ -267,7 +267,7 @@ All in `internal/bridge/` (one package):
   the items that may be out of date (`statusLines`), by id and worker, never the text the Desk may reword:
   `MERGED|CLOSED|UNREADABLE <url>`, `OPEN <url>: <why>` (`prInfo.NotReady`: draft, changes requested, conflicts, CI
   failing; nothing while unknown or pending), and for an item with a worker and no PR `ENDED` once no agent of that name
-  runs under the Desk's account (`runningAgents`: herdr's agent.list, `paneAccount`; herdr failing fails the check);
+  runs under the Desk's account (`runningAgents`: herdr's agent.list, `paneAccount`, an account it can't tell counting as running; herdr failing fails the check);
   `todo-prs` (the older PR merges template's) the first kind alone (`prLines`). `agent
   start` gives the new tab the caller's account as env (`accountEnv`), so workers need no direnv;
   it refuses only where direnv positively reports another account, and a `--cwd` outside a git checkout (`gitTop`)
