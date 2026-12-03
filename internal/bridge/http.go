@@ -251,7 +251,12 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 func (s *server) close() {
 	s.stopOnce.Do(func() {
 		close(s.stop)
-		<-s.ticked // a tick under way ends first: none runs once close is back (its look at the schedules writes files)
+		// a tick under way ends first, none running once close is back (its look at the schedules writes files); one stuck
+		// (a read of a config.json made a pipe) holds the stop no longer than this: yoicks stop waits 5 s in all
+		select {
+		case <-s.ticked:
+		case <-time.After(time.Second):
+		}
 		if s.mcp != nil {
 			s.mcp.Close()
 		}
