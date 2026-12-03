@@ -265,7 +265,9 @@ All in `internal/bridge/` (one package):
   one `gh api graphql` call, the URLs as variables; for the PR merges template's check, so not account-confined: the
   list is the user's file). `agent
   start` gives the new tab the caller's account as env (`accountEnv`), so workers need no direnv;
-  it refuses only where direnv positively reports another account. It also marks that tab's shell
+  it refuses only where direnv positively reports another account, and a `--cwd` outside a git checkout (`gitTop`)
+  unless `--outside-repo <why>` says why (the `agent_start` tool's `outside_repo`): a worker's work is in a repository,
+  where its diff and its PR are reviewed (crit), never a folder above repositories. It also marks that tab's shell
   `YOICKS_WORKER=1`: once a marked pane's agent exits and its shell is back in the foreground, the
   bridge closes it (`worker_exit.go`, from `broadcastState`; never an unmarked pane, nor the only pane
   of a linked worktree's workspace, which `worktree remove` closes with the worktree, nor one whose agent

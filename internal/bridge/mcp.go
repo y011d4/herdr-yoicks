@@ -154,11 +154,12 @@ type promptIn struct {
 type startIn struct {
 	Name     string `json:"name" jsonschema:"the new worker's name: a short english description (fix-login-redirect)"`
 	Purpose  string `json:"purpose,omitempty" jsonschema:"what it is for, in the user's language: one short line (at most 60 characters) the user's agents list shows over its name"`
-	Cwd      string `json:"cwd" jsonschema:"the directory (repository) it works in"`
+	Cwd      string `json:"cwd" jsonschema:"the repository its work is in (its checkout): refused outside a git checkout unless outside_repo says why"`
 	Profile  string `json:"profile,omitempty" jsonschema:"a launch profile (default claude)"`
 	Worktree string `json:"worktree,omitempty" jsonschema:"a branch: start it in a new worktree of the repository at cwd"`
 	Base     string `json:"base,omitempty" jsonschema:"the worktree's base (e.g. origin/main)"`
 	Task     string `json:"task,omitempty" jsonschema:"its first task, sent as agent_prompt does"`
+	Outside  string `json:"outside_repo,omitempty" jsonschema:"only for work tied to no repository (a quick lookup, say): why, which lets cwd be outside a git checkout"`
 }
 
 type removeIn struct {
@@ -307,7 +308,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 				return errResult(err)
 			}
 			opt := map[string]string{"cwd": in.Cwd}
-			for k, v := range map[string]string{"profile": in.Profile, "worktree": in.Worktree, "base": in.Base} {
+			for k, v := range map[string]string{"profile": in.Profile, "worktree": in.Worktree, "base": in.Base, "outside-repo": in.Outside} {
 				if v != "" {
 					opt[k] = v
 				}

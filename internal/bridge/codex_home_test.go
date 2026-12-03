@@ -281,7 +281,7 @@ func TestStartOwnAgentCodexHome(t *testing.T) {
 			wantEnv: map[string]string{workerMark: "1", "CLAUDE_CONFIG_DIR": work, "CODEX_HOME": codexWork}, started: true},
 	} {
 		t.Run(c.name, func(t *testing.T) {
-			dir := t.TempDir()
+			dir := gitRepo(t)
 			envrc := "" // a dir with no CLAUDE_CONFIG_DIR is the default account's
 			if c.own == workAccount {
 				envrc = "export CLAUDE_CONFIG_DIR=" + work + "\n"
@@ -366,7 +366,7 @@ func TestHeadlessStartsCodexOnItsHome(t *testing.T) {
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
 	start := func() (string, bool) {
-		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w-x", "cwd": t.TempDir(), "profile": "codex"}})
+		res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w-x", "cwd": gitRepo(t), "profile": "codex"}})
 		if err != nil {
 			t.Fatal(err)
 		}

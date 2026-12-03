@@ -44,10 +44,12 @@ last, is for a schedule's check: it reads a Desk's to-do list, a file of yours.
 - `agent get|read|prompt|wait <target> [flags]` — `herdr agent …` on that agent, refused for
   another account's. Output and flags are herdr's (`read` shows a greyed prompt suggestion as if typed;
   the `agent_read` tool leaves it out).
-- `agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>]]` —
+- `agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>] | --outside-repo <why>]` —
   starts a `launch_profiles` agent with the caller's account, in a new tab of the workspace
-  already at `dir` (else a new workspace). It is refused where a direnv `.envrc` sets another
-  account. With `--worktree`, it starts in a new worktree of the repo there, created next to the
+  already at `dir` (else a new workspace). `dir` must be in a git checkout, the repository the work is in, so
+  its diff and its PR can be reviewed there: a folder above repositories is refused. Work tied to no repository
+  (a quick lookup) says why with `--outside-repo` (the `agent_start` tool's `outside_repo`). It is refused where a
+  direnv `.envrc` sets another account. With `--worktree`, it starts in a new worktree of the repo there, created next to the
   repo (`<repo>-wt-<branch>`). herdr can't hand a worktree an environment, so the worktree's account
   must come from the directory: an `.envrc` above the repo (one per org dir, say) covers it. The
   started agent's account is checked; a mismatch stops it again. A new worktree is then kept,
