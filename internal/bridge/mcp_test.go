@@ -1307,8 +1307,9 @@ func TestHeadlessStartEndsOnItsFirstTask(t *testing.T) {
 			err error
 		}
 		got := make(chan answer, 1)
+		repo := gitRepo(t)
 		go func() {
-			res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w1", "cwd": gitRepo(t), "task": "do the thing"}})
+			res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w1", "cwd": repo, "task": "do the thing"}})
 			got <- answer{res, err}
 		}()
 		if drive != nil {

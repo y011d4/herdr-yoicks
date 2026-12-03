@@ -15,7 +15,7 @@
   (see [Exposing the bridge to your phone](./phone)).
   Tailscale is one easy option, not a requirement. On the PC, its browser reaches the bridge as it is.
 - Optional commands, used when present:
-  - `git` >= 2.31 — branch names on the cards, worktrees
+  - `git` >= 2.31 — branch names on the cards, worktrees, a worker started only in a checkout
   - `qrencode` — the connect QR code (without it, the connect pane prints the URL)
   - `tailscale` — the connect URL is detected when the bridge is behind `tailscale serve`
   - `direnv` — per-directory Claude accounts for workers, a new worktree's included ([The `yoicks` commands](../reference/cli))

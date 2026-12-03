@@ -828,7 +828,8 @@ func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCo
 	}
 	// A worker's work is in a repository (a new worktree's was checked above): one started in a folder
 	// above them has no checkout for its diff's review, nor a PR's. Only a stated reason lets it out.
-	if in.Worktree == nil && strings.TrimSpace(opt["outside-repo"]) == "" && gitTop(dir) == "" {
+	// Without git (optional) nothing can tell, nor review it: not checked.
+	if _, err := exec.LookPath("git"); err == nil && in.Worktree == nil && strings.TrimSpace(opt["outside-repo"]) == "" && gitTop(dir) == "" {
 		return "", "", fmt.Errorf("refused: %s is not in a git checkout: start the worker in the repository its work is in "+
 			"(its checkout, or a new worktree of it); for work tied to no repository, say why (outside_repo, the CLI's --outside-repo)", dir)
 	}
