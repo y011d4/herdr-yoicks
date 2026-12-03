@@ -1,6 +1,6 @@
 # Yoicks とは
 
-*Yoicks! And away.*
+<i lang="en">Yoicks! And away.</i>
 
 Yoicks は、たくさんのコーディングエージェントを、そのうちの 1 つを通して同時に動かすための
 [herdr](https://herdr.dev) プラグインです。仕事は **orchestrator** に渡します。**Desk** で話しかける Claude Code の

@@ -41,8 +41,8 @@
     :root { --bg: #111318; --fg: #e2e4ea; --dim: #9aa0b2; --card: #1c1f26; --line: #2e3140;
       --accent: #4f8ef7; --on-accent: #0b0d12; --tan: #d98f4e; }
   }
-  /* one language at a time once the script has picked it (the switch keeps both); both without JS */
-  html[data-lang="en"] [lang="ja"]:not(.switch a), html[data-lang="ja"] [lang="en"]:not(html, .switch a) { display: none !important; }
+  /* one language at a time once the script has picked it (the switch and the tagline, in English for both, stay); both without JS */
+  html[data-lang="en"] [lang="ja"]:not(.switch a), html[data-lang="ja"] [lang="en"]:not(html, .switch a, .tagline) { display: none !important; }
   html:not([data-lang]) .switch { display: none; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); }
@@ -214,7 +214,7 @@
 </main>
 
 <footer class="wrap">
-  <p><i>Yoicks! And away.</i></p>
+  <p class="tagline" lang="en"><i>Yoicks! And away.</i></p>
   <p lang="en">Yoicks is a <a href="https://herdr.dev">herdr</a> plugin, released under the
     <a href="https://github.com/y011d4/herdr-yoicks/blob/main/LICENSE">MIT License</a>.</p>
   <p lang="ja">Yoicks は <a href="https://herdr.dev">herdr</a> のプラグインです。
