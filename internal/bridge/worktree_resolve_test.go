@@ -68,6 +68,14 @@ func gitT(t *testing.T, args ...string) string {
 	return string(out)
 }
 
+// gitRepo is a new git checkout (no commit), where agent_start may start a worker.
+func gitRepo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	gitT(t, "init", "-q", dir)
+	return dir
+}
+
 func wantInvalidParams(t *testing.T, err error, re string) {
 	t.Helper()
 	var le *LifecycleError

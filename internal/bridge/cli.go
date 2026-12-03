@@ -685,7 +685,7 @@ func overviewText(rpc Rpc, own, self string, now int64) (string, error) {
 // --wait behave exactly like `herdr agent …`.
 
 const agentUsage = `usage: yoicks agent get|read|prompt|wait <target> [herdr agent flags]
-       yoicks agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>]]`
+       yoicks agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>] | --outside-repo <why>]`
 
 func (c cli) agent() int {
 	sub := c.arg(0)
@@ -747,7 +747,8 @@ func exitCode(err error) int {
 
 // agentStart starts an agent from a launch profile (config launch_profiles; never a
 // raw command) in a dir of the caller's account: a new tab in the workspace already at
-// that dir (else a new workspace), or a new worktree of the repo there. The dir's
+// that dir (else a new workspace), or a new worktree of the repo there; a dir outside a git
+// checkout only with --outside-repo <why>. The dir's
 // account is checked before anything is created, the started agent's after; a
 // mismatch closes it.
 func (c cli) agentStart(args []string) int {
@@ -758,7 +759,7 @@ func (c cli) agentStart(args []string) int {
 	name, flags := args[0], args[1:]
 	opt := map[string]string{}
 	for i := 0; i < len(flags); i += 2 {
-		if !slices.Contains([]string{"--cwd", "--profile", "--worktree", "--base"}, flags[i]) || i+1 >= len(flags) {
+		if !slices.Contains([]string{"--cwd", "--profile", "--worktree", "--base", "--outside-repo"}, flags[i]) || i+1 >= len(flags) {
 			return usage()
 		}
 		opt[flags[i][2:]] = flags[i+1]
@@ -780,6 +781,7 @@ func (c cli) agentStart(args []string) int {
 // startOwnAgent starts agent name from launch profile opt["profile"] (default claude) in
 // dir opt["cwd"], or in a new worktree opt["worktree"] (from opt["base"] when set) of the
 // repo there, when that place is under account own (see agentStart): its pane, and where it started.
+// A dir outside a git checkout is refused unless opt["outside-repo"] says why.
 // profiles is read only once the checks pass (the CLI reads config.json for it). A Codex one
 // runs on the account's Codex home (ownCodex: the caller's CODEX_HOME; codex_home.go).
 func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCodex, name string, opt map[string]string) (paneID, started string, err error) {
@@ -823,6 +825,12 @@ func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCo
 			}
 			return "", "", fmt.Errorf("refused: %s is not under this Claude account (its direnv CLAUDE_CONFIG_DIR differs%s)", p, why)
 		}
+	}
+	// A worker's work is in a repository (a new worktree's was checked above): one started in a folder
+	// above them has no checkout for its diff's review, nor a PR's. Only a stated reason lets it out.
+	if in.Worktree == nil && strings.TrimSpace(opt["outside-repo"]) == "" && gitTop(dir) == "" {
+		return "", "", fmt.Errorf("refused: %s is not in a git checkout: start the worker in the repository its work is in "+
+			"(its checkout, or a new worktree of it); for work tied to no repository, say why (outside_repo, the CLI's --outside-repo)", dir)
 	}
 	launch := profiles()
 	codexHome := "" // the Codex home a Codex worker must come up on

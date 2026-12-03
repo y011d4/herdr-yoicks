@@ -1308,7 +1308,7 @@ func TestHeadlessStartEndsOnItsFirstTask(t *testing.T) {
 		}
 		got := make(chan answer, 1)
 		go func() {
-			res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w1", "cwd": t.TempDir(), "task": "do the thing"}})
+			res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w1", "cwd": gitRepo(t), "task": "do the thing"}})
 			got <- answer{res, err}
 		}()
 		if drive != nil {
@@ -1422,7 +1422,13 @@ func TestHeadlessStartWithABlankTask(t *testing.T) {
 	if err != nil || !res.IsError || len(calls) != 0 {
 		t.Fatalf("%v %+v %v", err, res, calls)
 	}
-	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w-x", "cwd": t.TempDir(), "task": "  \n", "purpose": " ログインを直す "}})
+	// so is a dir outside a git checkout (an organisation's folder above its repositories, say)
+	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w-x", "cwd": t.TempDir(), "outside_repo": " "}})
+	if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "is not in a git checkout") || len(calls) != 0 {
+		t.Fatalf("%v %+v %v", err, res, calls)
+	}
+	// unless outside_repo says why
+	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w-x", "cwd": t.TempDir(), "outside_repo": "a quick lookup", "task": "  \n", "purpose": " ログインを直す "}})
 	if err != nil || res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "started w-x") || strings.Contains(res.Content[0].(*mcp.TextContent).Text, "deliver") {
 		t.Fatalf("%v %+v", err, res)
 	}

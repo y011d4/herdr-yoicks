@@ -40,9 +40,13 @@ orchestrator は同じものをツールとして持っています。
 - `agent get|read|prompt|wait <target> [flags]` — そのエージェントに対して `herdr agent …` を実行します。
   ほかのアカウントのエージェントには断ります。
   出力とフラグは herdr のものです。`read` は薄い色の次の入力の候補も入力済みのように見せます (`agent_read` のツールは除きます)。
-- `agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>]]` —
+- `agent start <name> --cwd <dir> [--profile <launch profile>] [--worktree <branch> [--base <ref>] | --outside-repo <why>]` —
   `launch_profiles` のエージェントを呼び出し元のアカウントで起動します。
   起動先は、すでに `dir` にあるワークスペースの新しいタブです (無ければ新しいワークスペース)。
+  `dir` は git のチェックアウトの中、つまり作業するリポジトリでなければなりません。
+  差分や PR をそこでレビューできるようにするためです。
+  リポジトリより上のフォルダーでは断ります。
+  どのリポジトリにも結びつかない作業 (ちょっとした調べもの) は、`--outside-repo` に理由を書きます (`agent_start` ツールでは `outside_repo`)。
   direnv の `.envrc` がほかのアカウントを指定している場所では断ります。
   `--worktree` を付けると、そこにあるリポジトリの新しい worktree で起動します。worktree はリポジトリの隣に作られます (`<repo>-wt-<branch>`)。
   herdr は worktree に環境変数を渡せないので、worktree のアカウントはディレクトリから決まる必要があります。
