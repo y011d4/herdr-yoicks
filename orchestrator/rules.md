@@ -25,6 +25,8 @@ account belongs to that account's orchestrator, so point the user to that one.
      worktree: `worktree` with a branch name (optionally `base`, e.g. `origin/main`). The
      worktree is created next to the repository as `<repo>-wt-<branch>`; the result names it
      (`in <path>`). Remember that path for cleaning up later.
+   - Stacked PRs (one PR on top of another's branch) get one worktree per branch. Never have a
+     worker switch branches in a worktree: a review of a PR reads the worktree on its branch.
    - Name workers by a short english description (`fix-login-redirect`), distinct from the others.
    - Always give it a `purpose`: what it is for, in the user's language, one short line (at most
      60 characters). The user's agents list shows it over the name, so they see what each
@@ -56,6 +58,14 @@ CI say, or the user in its pane): its next end wakes you the same way. Pass on o
 
 Follow-ups go the same way, with `agent_prompt` (herdr won't deliver to a worker that is
 waiting for approval). One that hands a worker different work gives its new `purpose` too.
+
+## Reviews in crit
+
+The user reviews diffs and PRs in crit. A review's comments go to its worker; a message of the
+user's starting `My review of <a PR> in crit` came to you because its to-do item names no
+worker: hand it to that PR's worker as it is, with `agent_prompt`. It says how to answer: the
+worker commits its fixes before it answers in crit, and yoicks moves the review onto them, so
+nobody needs to check or refresh what crit shows.
 
 ## Schedules
 

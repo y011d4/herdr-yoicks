@@ -172,11 +172,36 @@ func fakeCritDaemon() {
 		json.NewEncoder(w).Encode(map[string]string{"host": r.Host, "path": r.URL.Path, "query": r.URL.RawQuery, "method": r.Method,
 			"cookie": r.Header.Get("Cookie"), "auth": r.Header.Get("Authorization")})
 	})
+	// its event stream: a comments-changed to each listener at each POST /api/fake-reply (a reply from `crit comment`),
+	// which answers how many it reached
+	var subsMu sync.Mutex
+	subs := map[chan struct{}]bool{}
 	mux.HandleFunc("/api/events", func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Content-Type", "text/event-stream")
 		fmt.Fprint(w, "data: hi\n\n")
 		w.(http.Flusher).Flush()
-		<-r.Context().Done()
+		ch := make(chan struct{}, 8)
+		subsMu.Lock()
+		subs[ch] = true
+		subsMu.Unlock()
+		defer func() { subsMu.Lock(); delete(subs, ch); subsMu.Unlock() }()
+		for {
+			select {
+			case <-r.Context().Done():
+				return
+			case <-ch:
+				fmt.Fprint(w, "event: comments-changed\ndata: {\"type\":\"comments-changed\"}\n\n")
+				w.(http.Flusher).Flush()
+			}
+		}
+	})
+	mux.HandleFunc("/api/fake-reply", func(w http.ResponseWriter, r *http.Request) {
+		subsMu.Lock()
+		defer subsMu.Unlock()
+		for ch := range subs {
+			ch <- struct{}{}
+		}
+		fmt.Fprint(w, len(subs))
 	})
 	// each round's client waits for the next Finish Review
 	var mu sync.Mutex
@@ -691,8 +716,8 @@ func TestCritOneReviewPerCheckout(t *testing.T) {
 }
 
 // A PR's review runs in the checkout on its branch (its worker's), as an agent's does, so a next round shows what was
-// changed there (a stacked one's against its base); with none, `crit --pr` in a checkout of its repo. One running is
-// given back wherever it runs.
+// changed there (a stacked one's against its base); one running is given back wherever it runs. With none on its branch:
+// TestCritReviewWorktree.
 func TestCritPRCheckout(t *testing.T) {
 	b, dir, repo := critBridge(t, nil)
 	git := func(args ...string) {
@@ -709,8 +734,8 @@ func TestCritPRCheckout(t *testing.T) {
 	bin := t.TempDir()
 	os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\necho \"$*\" >> \""+dir+"/gh-runs\"\ncat \""+dir+"/gh-branch\" 2>/dev/null\n"), 0o755)
 	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
-	os.WriteFile(filepath.Join(dir, "gh-branch"), []byte("feat main\n"), 0o600)    // its head and base
-	b.world.Add(fakeherdr.Pane{ID: "p21", Tab: "t21", Workspace: "w3", Cwd: repo}) // the main checkout's workspace
+	os.WriteFile(filepath.Join(dir, "gh-branch"), []byte("feat main false\n"), 0o600) // its head and base, not a fork's
+	b.world.Add(fakeherdr.Pane{ID: "p21", Tab: "t21", Workspace: "w3", Cwd: repo})    // the main checkout's workspace
 	b.world.Add(fakeherdr.Pane{ID: "p20", Tab: "t20", Workspace: "w2", Agent: "claude", Status: "idle", Name: "w1", Cwd: wt, Pid: defaultAgent(t)})
 	b.fake.Emit("pane.created", map[string]any{"pane_id": "p20"})
 	waitUntil(t, 5*time.Second, "both checkouts are known", func() bool {
@@ -750,18 +775,169 @@ func TestCritPRCheckout(t *testing.T) {
 	}
 	stop(id)
 	// a stacked PR's: against its base
-	os.WriteFile(filepath.Join(dir, "gh-branch"), []byte("feat parent\n"), 0o600)
+	os.WriteFile(filepath.Join(dir, "gh-branch"), []byte("feat parent false\n"), 0o600)
 	id = post()
 	ranIn(wt, "[--no-open --base-branch parent]")
 	stop(id)
+	// gh can't say its branches: which checkout, which commits? None
 	os.Remove(filepath.Join(dir, "gh-branch"))
-	post()
-	ranIn(repo, "[--no-open --pr 7]")
+	if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"desk":"h1","url":"https://github.com/o/r/pull/7"}`)); code != 502 || !strings.Contains(out, "gh_failed") {
+		t.Errorf("gh failing: %d %s", code, out)
+	}
+}
+
+// A PR with no checkout on its branch (two stacked PRs in one worktree, say) is reviewed in a worktree of the bridge's,
+// next to its repo's checkout, detached at the branch's latest commit: the local one (a worker's commits, unpushed) unless
+// origin's is ahead; against the PR's base. It moves there again as comments change (a worker's reply) and before each
+// next round, and goes with the review. A dir in its place that isn't one is never touched; a fork's PR's is origin's
+// refs/pull/<n>/head.
+func TestCritReviewWorktree(t *testing.T) {
+	b, dir, repo := critBridge(t, func(c *critReviews) { c.settle = 10 * time.Millisecond })
+	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	origin := filepath.Join(tmp, "o", "r.git") // its last two parts name o/r, as a github.com url's do
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).Output()
+		if err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	os.MkdirAll(origin, 0o700)
+	git(origin, "init", "-q", "--bare")
+	git(repo, "remote", "add", "origin", origin)
+	git(repo, "commit", "-q", "--allow-empty", "-m", "base")
+	main := git(repo, "symbolic-ref", "--short", "HEAD")
+	base := git(repo, "rev-parse", "HEAD")
+	commit := func(parent, msg string) string {
+		return git(repo, "commit-tree", "-p", parent, "-m", msg, parent+"^{tree}")
+	}
+	c1 := commit(base, "feat")
+	git(repo, "update-ref", "refs/heads/feat", c1)
+	git(repo, "push", "-q", "origin", main, "feat")
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\ncase \"$*\" in\n"+
+		"\"pr view https://github.com/o/r/pull/7 \"*) echo \"feat "+main+" false\";;\n"+
+		"\"pr view https://github.com/o/r/pull/8 \"*) echo \"feat2 feat false\";;\n"+
+		"\"pr view https://github.com/o/r/pull/9 \"*) echo \"theirs "+main+" true\";;\nesac\n"), 0o755)
+	t.Setenv("PATH", bin+string(os.PathListSeparator)+os.Getenv("PATH"))
+	b.world.Add(fakeherdr.Pane{ID: "p21", Tab: "t21", Workspace: "w3", Cwd: repo}) // the checkout, on main, now that it has a commit
+	b.fake.Emit("pane.created", map[string]any{"pane_id": "p21"})
+	waitUntil(t, 5*time.Second, "the checkout is known", func() bool { return len(checkoutsOf(b.srv.client.State(), "o", "r")) == 1 })
+	post := func(n string) (int, string) {
+		code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"desk":"h1","url":"https://github.com/o/r/pull/`+n+`"}`))
+		var res struct{ ID string }
+		json.Unmarshal([]byte(out), &res)
+		if code != 200 {
+			return code, out
+		}
+		return code, res.ID
+	}
+	wt := reviewWorktreeDir(repo, "7")
+	code, id := post("7")
+	if code != 200 {
+		t.Fatalf("POST: %d %s", code, id)
+	}
+	var seen map[string]any
+	b0, _ := os.ReadFile(filepath.Join(dir, "seen.json"))
+	json.Unmarshal(b0, &seen)
+	if seen["cwd"] != wt || fmt.Sprint(seen["args"]) != "[--no-open --base-branch "+main+"]" {
+		t.Fatalf("crit ran in %v as %v", seen["cwd"], seen["args"])
+	}
+	at := func() string {
+		out, _ := exec.Command("git", "-C", wt, "rev-parse", "HEAD").Output()
+		return strings.TrimSpace(string(out))
+	}
+	if got := at(); got != c1 || git(wt, "status", "--short", "--branch") != "## HEAD (no branch)" {
+		t.Errorf("its worktree is at %s (%s), want %s detached", got, git(wt, "status", "--short", "--branch"), c1)
+	}
+	daemon, _ := os.ReadFile(filepath.Join(dir, "daemon"))
+	port, _, _ := strings.Cut(string(daemon), " ")
+	reply := func() int { // a worker's `crit comment`: its event to whom listens
+		resp, err := http.Post("http://127.0.0.1:"+port+"/api/fake-reply", "", nil)
+		if err != nil {
+			return 0
+		}
+		defer resp.Body.Close()
+		n, _ := io.ReadAll(resp.Body)
+		i, _ := strconv.Atoi(string(n))
+		return i
+	}
+	// the worker commits its fix on the branch, unpushed, and answers: the worktree moves there
+	c2 := commit(c1, "fix")
+	git(repo, "update-ref", "refs/heads/feat", c2)
+	waitUntil(t, 5*time.Second, "the bridge listens to its comments", func() bool { return reply() > 0 })
+	waitUntil(t, 5*time.Second, "it moves to the commit", func() bool { return at() == c2 })
+	// someone pushed past it: the next round is on origin's, before it starts
+	c3 := commit(c2, "pushed by someone")
+	git(repo, "push", "-q", "origin", c3+":refs/heads/feat")
+	http.Post("http://127.0.0.1:"+port+"/api/finish", "", nil)
+	waitUntil(t, 5*time.Second, "the next round waits for Finish Review", func() bool { return critCycles(dir) == 2 })
+	if got := at(); got != c3 {
+		t.Errorf("the next round's: at %s, want origin's %s", got, c3)
+	}
+	// no one took its comments (the Desk is stopped): kept, telling to commit on the branch, not to push
+	if v := critViews(b); len(v) != 2 || v[1].Undelivered == nil || !strings.Contains(*v[1].Undelivered, "Commit your fixes on the branch feat before you answer") {
+		t.Errorf("the State's reviews: %+v", v)
+	}
+	// it goes with the review
+	b.do(t, "DELETE", "/api/crit/"+id, b.token, nil)
+	waitUntil(t, 5*time.Second, "its worktree is gone", func() bool { _, err := os.Stat(wt); return os.IsNotExist(err) })
+	if list := git(repo, "worktree", "list"); strings.Contains(list, wt) {
+		t.Errorf("still listed: %s", list)
+	}
+
+	// a dir in its place that isn't one of its worktrees: no review, the dir as it was
+	git(repo, "update-ref", "refs/heads/feat2", commit(c3, "upper"))
+	in := reviewWorktreeDir(repo, "8")
+	os.Mkdir(in, 0o700)
+	os.WriteFile(filepath.Join(in, "mine"), []byte("x"), 0o600)
+	if code, out := post("8"); code != 502 || !strings.Contains(out, "in the way") {
+		t.Errorf("a dir in the way: %d %s", code, out)
+	}
+	if b, err := os.ReadFile(filepath.Join(in, "mine")); err != nil || string(b) != "x" {
+		t.Errorf("the dir in the way was touched: %v", err)
+	}
+	// nor the user's own clean, detached worktree there, nor a symlink to one: never checked out over, nor removed
+	os.RemoveAll(in)
+	mine := filepath.Join(tmp, "mine")
+	git(repo, "worktree", "add", "-q", "--detach", mine, base)
+	os.WriteFile(filepath.Join(mine, ".env"), []byte("x"), 0o600) // untracked: what a removal would take
+	os.WriteFile(filepath.Join(repo, ".git", "info", "exclude"), []byte(".env\n"), 0o600)
+	for _, place := range []func(){
+		func() { os.Symlink(mine, in) },
+		func() { os.Remove(in); git(repo, "worktree", "move", mine, in); mine = in },
+	} {
+		place()
+		if code, out := post("8"); code != 502 || !strings.Contains(out, "in the way") {
+			t.Errorf("the user's worktree in the way: %d %s", code, out)
+		}
+		if got := git(mine, "rev-parse", "HEAD"); got != base {
+			t.Errorf("the user's worktree was moved to %s", got)
+		}
+		if _, err := os.Stat(filepath.Join(mine, ".env")); err != nil {
+			t.Errorf("the user's worktree was removed: %v", err)
+		}
+	}
+	// a fork's PR: origin's refs/pull/<n>/head, in a worktree a review of this bridge left (its lock's reason: taken, moved
+	// there)
+	git(repo, "push", "-q", "origin", c1+":refs/pull/9/head")
+	left := reviewWorktreeDir(repo, "9")
+	git(repo, "worktree", "add", "-q", "--lock", "--reason", b.srv.crits.owner, "--detach", left, base)
+	code, id = post("9")
+	if code != 200 {
+		t.Fatalf("a fork's: %d %s", code, id)
+	}
+	if got, _ := exec.Command("git", "-C", left, "rev-parse", "HEAD").Output(); strings.TrimSpace(string(got)) != c1 {
+		t.Errorf("a fork's PR at %s, want %s", got, c1)
+	}
+	b.do(t, "DELETE", "/api/crit/"+id, b.token, nil)
+	waitUntil(t, 5*time.Second, "its worktree is gone", func() bool { _, err := os.Stat(left); return os.IsNotExist(err) })
 }
 
 // A round's message says where the next round looks: the checkout as it is then (on a branch its Approve pushes, its
-// fixes committed first and not pushed till then; elsewhere committed or not, as crit's page opens on All there), or the
-// PR as crit fetched it.
+// fixes committed first and not pushed till then; elsewhere committed or not, as crit's page opens on All there), or a
+// review worktree's branch as committed (a fork's PR's as pushed).
 func TestCritNext(t *testing.T) {
 	checkout := critJob{dir: "/r", args: []string{"--no-open"}}
 	if got := critNext(checkout, "feat"); got != "Make your changes in /r and commit them before you answer, with the commit's hash in "+
@@ -771,8 +947,16 @@ func TestCritNext(t *testing.T) {
 	if got := critNext(checkout, ""); got != "Make your changes in /r: the next round shows it as it is then, committed or not. Don't push." {
 		t.Errorf("a checkout's with no branch to push: %q", got)
 	}
-	if got := critNext(critJob{dir: "/r", args: []string{"--no-open", "--pr", "7"}}, ""); got != "The next round shows the PR as crit fetched it at the start, not what is pushed since." {
-		t.Errorf("a PR's: %q", got)
+	pr := critJob{dir: "/r-wt-review-7", args: []string{"--no-open"}, wtRepo: "/r", prNum: "7", branch: "feat"}
+	if got := critNext(pr, "feat"); got != "Commit your fixes on the branch feat before you answer, with the commit's hash in your answer: the "+
+		"review shows that branch's latest commit (in this repository, or origin's if newer), and moves to it as you answer. "+
+		"Don't push: my Approve is the go-ahead." {
+		t.Errorf("a PR's in a review worktree: %q", got)
+	}
+	pr.branch = ""
+	if got := critNext(pr, ""); got != "Push your fixes to the PR's branch before you answer, with the commit's hash in your answer: the "+
+		"review shows the PR as pushed, and moves to it as you answer." {
+		t.Errorf("a fork's PR: %q", got)
 	}
 }
 
@@ -792,10 +976,16 @@ func TestCritApproved(t *testing.T) {
 	if got := critApproved(j, "it's+$(x)"); !strings.Contains(got, "`git push origin 'it'\\''s+$(x)'`") {
 		t.Errorf("a name to quote: %q", got)
 	}
+	// a review worktree's (the bridge's): the branch, wherever the agent works on it
+	if got := critApproved(critJob{dir: "/r-wt-review-7", wtRepo: "/r", of: "x"}, "feat"); got != head+" That is your go-ahead, don't ask: "+
+		"commit anything left on feat, push it with `git push origin feat`, and tell me the hash you pushed. Nothing more: no merge, "+
+		"no force push, no other branch or remote." {
+		t.Errorf("a review worktree's: %q", got)
+	}
 }
 
 // What an Approve pushes: the checkout's branch, never origin's default (main or master while origin/HEAD isn't set), a
-// detached HEAD, a name git push would read as a forced refspec, or a PR crit fetched.
+// detached HEAD or a name git push would read as a forced refspec; a review worktree's: its PR's branch.
 func TestPushBranch(t *testing.T) {
 	repo := t.TempDir()
 	git := func(args ...string) {
@@ -822,12 +1012,15 @@ func TestPushBranch(t *testing.T) {
 			t.Errorf("on %s with origin's default trunk: %q, want %q", branch, got, want)
 		}
 	}
-	if got := pushBranch(critJob{dir: repo, args: []string{"--no-open", "--pr", "7"}}); got != "" {
-		t.Errorf("a PR crit fetched: %q", got)
-	}
 	git("checkout", "-q", "--detach")
 	if got := pushBranch(critJob{dir: repo, args: []string{"--no-open"}}); got != "" {
 		t.Errorf("a detached HEAD: %q", got)
+	}
+	// a review worktree of the bridge's (detached): its PR's branch; none for a fork's, nor one git push would misread
+	for branch, want := range map[string]string{"feat": "feat", "": "", "+x": "", "-x": ""} {
+		if got := pushBranch(critJob{dir: repo, args: []string{"--no-open"}, wtRepo: repo, branch: branch}); got != want {
+			t.Errorf("a review worktree's on %q: %q, want %q", branch, got, want)
+		}
 	}
 }
 
@@ -1020,5 +1213,54 @@ func TestCritFailedStartHandsNothingOver(t *testing.T) {
 	}
 	if v := critViews(b); len(v) != 0 {
 		t.Errorf("kept: %+v", v)
+	}
+}
+
+// The ref a review worktree takes of a branch: the local one where it has origin's, else origin's (behind, apart, or
+// none here); origin's fetched whatever the clone's refspec (a single-branch clone tracks no other), no FETCH_HEAD written.
+func TestNewerRef(t *testing.T) {
+	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).Output()
+		if err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	origin, full, single := filepath.Join(tmp, "o.git"), filepath.Join(tmp, "full"), filepath.Join(tmp, "single")
+	git(tmp, "init", "-q", "--bare", origin)
+	git(tmp, "clone", "-q", origin, full)
+	git(full, "commit", "-q", "--allow-empty", "-m", "base")
+	main := git(full, "symbolic-ref", "--short", "HEAD")
+	commit := func(dir, parent, msg string) string {
+		return git(dir, "commit-tree", "-p", parent, "-m", msg, parent+"^{tree}")
+	}
+	c1 := commit(full, "HEAD", "c1")
+	git(full, "push", "-q", "origin", "HEAD:refs/heads/"+main, c1+":refs/heads/b")
+	git(tmp, "clone", "-q", "--single-branch", "-b", main, origin, single)
+	want := func(name, ref, commit string) {
+		t.Helper()
+		gotRef, gotCommit, err := newerRef(context.Background(), single, "b")
+		if err != nil || gotRef != ref || gotCommit != commit {
+			t.Errorf("%s: %s %s %v, want %s %s", name, gotRef, gotCommit, err, ref, commit)
+		}
+	}
+	want("only on origin, a single-branch clone", "origin/b", c1)
+	if _, err := os.Stat(filepath.Join(single, ".git", "FETCH_HEAD")); err == nil {
+		t.Error("FETCH_HEAD written")
+	}
+	git(single, "branch", "b", c1)
+	want("the same", "b", c1)
+	c2 := commit(full, c1, "c2")
+	git(full, "push", "-q", "origin", c2+":refs/heads/b")
+	want("the local one behind", "origin/b", c2)
+	c3 := commit(single, c2, "c3")
+	git(single, "branch", "-f", "b", c3)
+	want("the local one ahead (work here, unpushed)", "b", c3)
+	git(single, "branch", "-f", "b", commit(single, c1, "elsewhere"))
+	want("apart (a stale branch of that name)", "origin/b", c2)
+	if _, _, err := newerRef(context.Background(), single, "none"); err == nil {
+		t.Error("a branch nowhere: no error")
 	}
 }

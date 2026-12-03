@@ -34,7 +34,9 @@
 - No telemetry, no external requests of Yoicks's own (unless you opt into `notify_url`). The Desks' `claude -p`,
   which the bridge runs, talks to Anthropic as any Claude Code does. A Desk's [schedules](../guide/schedules) run the commands you
   give them, in the bridge, as you: what those reach is up to them. A [crit review](../guide/app#crit) of a PR asks your
-  `gh` for its branch and fetches it with your `gh`; crit's page, in your browser, loads its fonts from Google Fonts. A
+  `gh` for its branches; with no checkout on its branch, the bridge runs `git fetch origin` of that branch and its base
+  in that repository (writing no `FETCH_HEAD`; a fork's PR: `git ls-remote origin`) at its start, when its comments
+  change and before each next round. crit's page, in your browser, loads its fonts from Google Fonts. A
   to-do item with a github.com PR link has its PR's state asked of GitHub with your `gh` when it comes due. A worktree
   removal (`worktree remove`, the orchestrators' `worktree_remove`) of a linked worktree of yours with no agent in it
   runs `git fetch origin` in its repository and, for a branch not in `origin/HEAD`, asks your `gh` whether a PR of it

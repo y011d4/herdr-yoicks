@@ -128,6 +128,10 @@ jobs:
       - name: Vet the claudelive test
         run: go vet -tags claudelive ./internal/bridge
 
+      # the live test against the real crit: compiled so it can't rot, never run here
+      - name: Vet the critlive test
+        run: go vet -tags critlive ./internal/bridge
+
       - name: Test (race detector)
         run: go test -race ./...
 

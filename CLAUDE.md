@@ -188,10 +188,27 @@ All in `internal/bridge/` (one package):
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
   `{desk, url}` (`home` for `desk` too, as for schedules; a to-do's github.com PR: in a checkout of its repo among herdr's
-  workspaces, `checkoutsOf`, by its origin's last two parts, the one on the PR's branch first, `prRefs` (gh; never a
-  fork's), with `crit --no-open` as an agent's (a stacked PR's with `--base-branch` its base, `critJob.base`, not in its key), else `crit --pr <n>`: crit's next round reads a checkout again but keeps
-  a PR at the head it fetched at the start, checked live on 0.23.2, so only the first shows what the worker changed, and
-  the round's message says which, `critNext`), or the one running for the same (`byKey`, a PR's by its url, `running`; one of that checkout for another pane or item is a 409 `review_open`: one
+  workspaces, `checkoutsOf`, by its origin's last two parts, the one on the PR's branch first, `prRefs` (gh: its two
+  branches, a fork's never on one here), with `crit --no-open` as an agent's (a stacked PR's with `--base-branch` its base,
+  `critJob.base`, not in its key); with none on it (two stacked PRs in one worktree), a worktree of the bridge's,
+  `reviewWorktree`: `<checkout>-wt-review-<n>` next to the first checkout (`reviewWorktreeDir`), made at the start with
+  `git worktree add --lock --reason <owner>` (`critReviews.owner`, of its state dir: a preview bridge's isn't
+  production's), or one a review of this bridge left taken (`ownWorktree`: that lock, clean, detached, at its top, of that
+  repository; anything else there, a symlink, the user's, another bridge's, refuses it untouched); one PR's at a time
+  (`wtBusy`: one still ending refuses a new start); detached at the branch's latest commit, `reviewTip`: `newerRef`, after
+  `git fetch --no-write-fetch-head origin +refs/heads/<b>:refs/remotes/origin/<b>` (a single-branch clone's too), the
+  local branch where it has origin's (a worker's unpushed commits), else origin's (behind or apart: a stale branch of that
+  name, a PR rebased elsewhere); a fork's `refs/pull/<n>/head`; reviewed against the PR's base as `newerRef` gives it;
+  released at its end (`releaseWorktree`, after a move on its way: unlocked and removed, never with changes nor where the
+  review only joined a daemon). git is cut short with a SIGTERM (`gitIn`), on which it removes its locks. `moveReview` moves it to the
+  branch's latest commit (its checkout never cut short) before each next round and once a `comments-changed` on crit's
+  event stream has settled (`followComments`, `settle`: a worker's `crit comment` reply, from any dir, or the user's own
+  comment; never for a daemon it joined), and crit, which re-reads a checkout at each round and as its page loads (it
+  redraws a page's code only then: its `comments-changed` refetches comments alone), moves the comments by its diff. Not `crit --pr`: its
+  daemon resolves the PR once, its next round only connects, `POST /api/focus` (its stack picker's) moves it but leaves the
+  comments where they were but for a search of their text, and `--range` keys the comments by both commits (all hidden
+  once moved); all checked live on 0.23.2, `crit_live_test.go`, `-tags critlive`. The round's message says to commit on
+  the branch, unpushed (a fork's: push), `critNext`; its Approve pushes that branch), or the one running for the same (`byKey`, a PR's by its url, `running`; one of that checkout for another pane or item is a 409 `review_open`: one
   review per checkout, as a second crit there would only join it; one whose pane has no agent or whose PR left its Desk's
   to-do list, `critOrphaned`, is stopped for the new one instead). It runs under the pane's
   (the Desk's) account (`accountEnv`), refused where `dirAccount` says another, with none of crit's own `CRIT_*`
@@ -230,7 +247,8 @@ All in `internal/bridge/` (one package):
   `undelivered` (an id of its own: the review runs on, its next round at once), in the State and
   `<state>/crit-undelivered.json`, an older bridge's `home` read as its `desk`, until `DELETE /api/crit/<id>` dismisses
   it. It ends at an Approve (`approved: true`: crit's client stops its daemon itself; the agent is told, `critApproved`,
-  and where `pushBranch` gives the checkout's branch, not origin's default, a detached HEAD or a `--pr` review, that is
+  and where `pushBranch` gives the checkout's branch (a review worktree's: its PR's, not a fork's), not origin's default or
+  a detached HEAD, that is
   the go-ahead, unasked: commit what is left, `git push origin <branch>` (quoted where a shell wouldn't take it as it is: `shellWord`), report the hash; no merge, force push or other
   branch or remote), at Stop
   (`DELETE /api/crit/<id>` on one running: its `ctx` cancelled, between rounds too, nothing sent), after `critIdle` (15
@@ -1096,8 +1114,9 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   (record-wire) checks the actions' output, bridge.log and the run pane for it.
 - Bind stays loopback-only by default; remote access is Tailscale's job
   (`tailscale serve`). No outbound requests unless `notify_url` is set, or a schedule's check command
-  reaches out itself (the user's command, run as written), or the user reviews a PR in crit (crit fetches it with the
-  user's gh; its update check and sharing are off), or a to-do item with a github.com PR link comes due (the user's gh
+  reaches out itself (the user's command, run as written), or the user reviews a PR in crit (gh asked its branches; with no checkout on
+  its branch, `git fetch origin` of it and its base in that repository, no FETCH_HEAD, at its start, at comment changes
+  and before each round, a fork's with `git ls-remote origin`; crit's update check and sharing are off), or a to-do item with a github.com PR link comes due (the user's gh
   asks GitHub that PR's state, as `todo-status` does), or a worktree removal is asked for (once no agent runs in it,
   `git fetch origin` in its repository and, for a branch not upstream, the user's gh asked whether a PR of it was
   merged; removed or not).
@@ -1187,6 +1206,13 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   state `claudeCheck`, a `canary` warning on the Desks while it failed, the version warning
   tells it, and a failed check alerts once (`orchestrator_alert` with no name, ntfy,
   `notification.show`).
+- **The real crit** only in `crit_live_test.go` (`//go:build critlive`; CI only vets it): `go test -tags critlive
+  -count=1 -run TestCritLive -v ./internal/bridge` runs the `crit` on PATH through `critReviews` on a throwaway repository
+  with a bare origin of its own, two stacked PRs worked on in one worktree, a stub `gh` and a throwaway HOME (crit's
+  `~/.crit`), the worker being the test inside the handover, and prints `PASS|FAIL <item> <detail>`: a review worktree
+  moved to the worker's unpushed commit at its reply and the comments moved by crit's diff, kept so at the next round,
+  origin's commit when ahead, the worktree gone at the end, a checkout's commit at its next round, each stacked PR its
+  own diff. Run it when crit changes.
 - The `mcp_call` warning doesn't read Claude Code's error text: the MCP middleware notes the
   `_meta["claudecode/toolUseId"]` of each `tools/call` (`served`), the stream model reports each yoicks
   tool's result, and an `is_error` one for an id never served failed before reaching the bridge.
