@@ -935,10 +935,12 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     assert.deepEqual(splitThread(mid), { names: [], summary: '', body: 'Here is the summary of the reply.\n\n\n**o/r #12**: the author proposed wording at 17:58.' });
     assert.deepEqual(splitThread(`${tag}\n**o/r #12**: wording.`), { names: ['w-a'], summary: 'the author proposed wording, waiting', body: '**o/r #12**: wording.' }, 'on its first line: as before');
     assert.deepEqual(splitThread('<!-- thread w-a -->\n<!-- aside -->\n\nok\n  <!-- suggest a --> \r\nmore'), { names: ['w-a'], summary: '', body: 'ok\n\nmore' });
-    for (const c of ['<!-- c -->', '  <!-- c -->']) {
-      assert.equal((renderMarkdown(splitThread(`> ~~~sh\n> a\n${c}\n> b`).body).match(/<blockquote/g) ?? []).length, 2, `the block it ends still ends there: ${c}`);
+    for (const md of ['> ~~~sh\n> a\n<!-- c -->\n> b', '> ~~~sh\n> a\n  <!-- c -->\n> b', '* * *\n  > ~~~sh\n  > a\n  <!-- c -->\n  > b']) {
+      assert.equal((renderMarkdown(splitThread(md).body).match(/<blockquote/g) ?? []).length, 2, `the block it ends still ends there: ${md}`);
     }
-    assert.equal(renderMarkdown(splitThread('1. Prepare\n   <!-- note -->\n2. Deploy').body), '<ol class="chat-ol"><li>Prepare</li><li>Deploy</li></ol>', 'a list item\'s: its list goes on');
+    for (const more of ['', '\n \u3000more']) {
+      assert.match(renderMarkdown(splitThread(`1. Prepare${more}\n   <!-- note -->\n2. Deploy`).body), /^<ol class="chat-ol"><li>Prepare[^<]*<\/li><li>Deploy<\/li><\/ol>$/, 'a list item\'s: its list goes on');
+    }
     assert.deepEqual(conversationItems([a('<!-- threads w-a -->\n\n---\n\nhi\n<!-- thread w-a -->')]).map((i) => splitThread((i as { text: string }).text).body.trim()), ['hi'], 'one with nothing else shows nothing');
     const fenced = `Write it so:\n\n\`\`\`\n${tag}\n\`\`\`\n<!-- after -->`;
     assert.equal(splitThread(fenced).body, `Write it so:\n\n\`\`\`\n${tag}\n\`\`\`\n`);

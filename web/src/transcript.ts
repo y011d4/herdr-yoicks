@@ -549,7 +549,7 @@ const uncommented = (text: string): string => fenceRuns(text).flatMap(({ open, l
   let item = false; // the line over it is a list item's: its marker's, or one indented under it (renderBlocks' list)
   return lines.flatMap((l) => {
     if (!COMMENT_LINE.test(l)) {
-      item = LIST_RE.test(l) || (item && /^[ \t]+\S/.test(l));
+      item = (LIST_RE.test(l) && !HR_RE.test(l)) || (item && /^\s+\S/.test(l));
       return [l];
     }
     if (item && /^[ \t]/.test(l)) return [];
