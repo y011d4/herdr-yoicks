@@ -355,6 +355,7 @@ describe('an edge-like line inside a dialog', () => {
     ['permission-edit.txt', ' 2 -beta\n', ' 3 +// ──────── made-up section ────────\n', ' 1  alpha\n', ' 1  alpha-changed\n'],
     ['permission-tall.txt', tall, ' │ echo "────────────────"\n', 'Remove stale', 'Remove other'],
     ['permission-tall.txt', tall, ' │ ✓ made-up line of a heredoc\n', 'Remove stale', 'Remove other'],
+    ['permission-tall.txt', tall, ' │ ──────────────── │\n', 'Remove stale', 'Remove other'],
   ]) {
     const one = readFileSync(new URL(`../../testdata/ask-dialog/${file}`, import.meta.url), 'utf8').replace(after, after + line);
     it(`${line.trim()}: leaves what is above it in the identity and the question`, () => {

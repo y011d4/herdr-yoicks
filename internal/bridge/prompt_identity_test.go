@@ -226,13 +226,15 @@ func TestPermissionDialogs(t *testing.T) {
 }
 
 // A line in a box's content that looks like an edge (a rule in a diff's line or a command's, a command's line starting
-// with ✓) is no box top: the top is a rule on a line of its own, or a title line as drawn, not after a │. Else two
-// prompts that differ above that line would share an identity, and an answer meant for one could press into the other.
+// with ✓, a command's line that is a rule ending in │) is no box top: the top is a rule on a line of its own, or a
+// title line as drawn, not after a │. Else two prompts that differ above that line would share an identity, and an
+// answer meant for one could press into the other.
 func TestPromptIdentityTakesEdgesInTheContentForContent(t *testing.T) {
 	for _, c := range []struct{ file, after, line, changed, to string }{
 		{"permission-edit.txt", " 2 -beta\n", " 3 +// ──────── made-up section ────────\n", " 1  alpha\n", " 1  alpha-changed\n"},
 		{"permission-tall.txt", "base-1 /home/me/.cache/made-up/base-2 /home/me/.cache/made-up\n", " │ echo \"────────────────\"\n", "Remove stale", "Remove other"},
 		{"permission-tall.txt", "base-1 /home/me/.cache/made-up/base-2 /home/me/.cache/made-up\n", " │ ✓ made-up line of a heredoc\n", "Remove stale", "Remove other"},
+		{"permission-tall.txt", "base-1 /home/me/.cache/made-up/base-2 /home/me/.cache/made-up\n", " │ ──────────────── │\n", "Remove stale", "Remove other"},
 	} {
 		t.Run(c.line, func(t *testing.T) {
 			one := strings.Replace(dialog(t, c.file), c.after, c.after+c.line, 1)

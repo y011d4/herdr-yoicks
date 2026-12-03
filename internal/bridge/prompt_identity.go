@@ -51,7 +51,7 @@ var (
 	identityOption   = regexp.MustCompile(`^` + reSpace + `*\d+[.)]` + reSpace + `+` + reNonSpace)
 	menuOption       = regexp.MustCompile(`^` + reSpace + `*([❯➤▶►])?` + reSpace + `*(\d+)[.)]` + reSpace + `+(` + reNonSpace + `[^\n\r\x{2028}\x{2029}]*)$`)
 	boxRule          = regexp.MustCompile(`[─━]{4,}`)
-	boxTop           = regexp.MustCompile(`^` + reSpace + `*(?:[╭┌]?[─━]{4,}[╮┐]?|[│┃]` + reSpace + `*[─━]{4,}` + reSpace + `*[│┃])` + reSpace + `*$`)
+	boxTop           = regexp.MustCompile(`^` + reSpace + `*[╭┌]?[─━]{4,}[╮┐]?` + reSpace + `*$`)
 	indentedLine     = regexp.MustCompile(`^` + reSpace + `+` + reNonSpace)
 	checkbox         = regexp.MustCompile(`^\[[^\n\r\x{2028}\x{2029}]\] `) // a multi-select option's box
 	boxTitle         = regexp.MustCompile(`^` + reSpace + `*[←☐☑✓]`)
@@ -187,10 +187,9 @@ func parseMenu(text string) (*ParsedPrompt, int) {
 	if sawForeign {
 		return nil, 0 // a different prompt sits below this block → it is stale, hint or not
 	}
-	// The rule is a line of its own, or between a framed box's two borders (one in a command or a diff has text beside
-	// it, or a │ on its left alone), and however far up: a permission's box holds the whole command. A title line is one
-	// as drawn (a box's content line starts with its │ or a diff's line number), and an edge only within 12 lines (a ✓
-	// further up is output, not a box).
+	// The rule is a line of its own (one in a command or a diff has text beside it), and however far up: a permission's
+	// box holds the whole command. A title line is one as drawn (a box's content line starts with its │ or a diff's line
+	// number), and an edge only within 12 lines (a ✓ further up is output, not a box).
 	var qLines []string // bottom up
 	boxed := false
 	top := 0
