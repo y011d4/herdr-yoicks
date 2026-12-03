@@ -378,13 +378,14 @@ func TestHeadlessReload(t *testing.T) {
 	gen, session := h.gen, h.sessionID
 	h.mu.Unlock()
 	// right at a turn's end a message queued behind it may be starting its own: the reload waits that long first
-	reload := func() chan string {
+	// (wait: what is left of its quiet time as it is asked for)
+	reload := func(wait time.Duration) chan string {
 		answered := make(chan string, 1)
 		go func() {
 			status, body := b.post(t, "reload", "")
 			answered <- fmt.Sprint(status, " ", body)
 		}()
-		b.waiting(t, "the reload's wait for quiet", reloadQuiet)
+		b.waiting(t, "the reload's wait for quiet", wait)
 		return answered
 	}
 	oneRun := func(when string) {
@@ -394,7 +395,7 @@ func TestHeadlessReload(t *testing.T) {
 		}
 	}
 	// a turn that begins during the wait is looked at again once it is over: refused, the child left alone
-	answered := reload()
+	answered := reload(reloadQuiet)
 	b.send(t, "hang")
 	b.waitStatus(t, "working")
 	b.clock.Advance(reloadQuiet)
@@ -405,9 +406,22 @@ func TestHeadlessReload(t *testing.T) {
 	b.release(t)
 	b.waitStatus(t, "done")
 
-	answered = reload()
+	// a turn that begins and ends during the wait (a message queued behind the last, a short one): it spoke too late for
+	// the reload to end its child now
+	seq := b.view(t).Headless.CompletionSeq
+	answered = reload(reloadQuiet)
+	b.clock.Advance(reloadQuiet / 2)
+	b.send(t, "hi")
+	b.waitFor(t, "hi's turn", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == seq+1 && v.Headless.Status == "done" })
+	b.clock.Advance(reloadQuiet / 2)
+	if got := <-answered; !strings.HasPrefix(got, "409 ") || !strings.Contains(got, "only just ended") {
+		t.Fatalf("a turn begun and ended during the wait: %s", got)
+	}
+	oneRun("right after a turn ended during the wait")
+
+	answered = reload(reloadQuiet / 2) // that turn ended half its quiet time ago
 	oneRun("before the wait was over")
-	b.clock.Advance(reloadQuiet)
+	b.clock.Advance(reloadQuiet / 2)
 	if got := <-answered; got != `200 {"ok":true}` {
 		t.Fatalf("reload: %s", got)
 	}
