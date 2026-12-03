@@ -5,7 +5,8 @@
  * has: no watch of its own), drawn with the chat's own items (ChatLog.tsx's ChatItem). Opened by a worker's name in the chat
  * or on a to-do item, a summary line's "N replies" (that line brought into view and outlined), its row's Thread
  * (Dashboard.tsx's AgentRow), the column's Ended today; the same row again, ✕ or Escape closes it, and so does another Desk
- * on show (a drawer or Settings over its Desk only cover it). Its head: the Desk, the
+ * on show (a drawer or Settings over its Desk only cover it). A PC's has a handle on its left edge that resizes it
+ * (ui/Resize.tsx). Its head: the Desk, the
  * worker's name and status (ended: no longer running, or a name used again since), its purpose, and while it runs Screen
  * (its drawer) and on a PC herdr ↗. What a worker waits on is answered in the Desk's chat, never here (no card under a notice); a
  * post about several workers is a line pointing at it there. Under it, while its worker runs, a composer of its own
@@ -26,6 +27,7 @@ import { ChatItem, Outgoing, showInDeskChat, ThreadsOf } from './ChatLog.tsx';
 import { icon, orchestratorLabel } from './Dashboard.tsx';
 import { closeDeskDrawer } from './DeskDrawer.tsx';
 import { ThreadComposer } from './Pane.tsx';
+import { PANELS, ResizeHandle } from './Resize.tsx';
 import { StatusBadge } from './Status.tsx';
 import { historySheet, useSheetEscape } from './sheet.ts';
 
@@ -97,6 +99,7 @@ function Thread({ desk, open, t, covered, phone }: { desk: string; open: OpenThr
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const body = useRef<HTMLDivElement>(null);
   const end = useRef(true);
+  const top = useRef(0); // its last scrollTop: only a scroll up leaves the end (its lines wrapping anew as it narrows never do)
   const list = t.threads.get(open.key) ?? [];
   // opened (again): at its item, else its end
   useLayoutEffect(() => {
@@ -113,6 +116,13 @@ function Thread({ desk, open, t, covered, phone }: { desk: string; open: OpenThr
   const sent = (o?.headless?.outbox ?? []).filter((e) => !had.has(e.id) && sentThread(desk, e.text)?.key === open.key);
   // what comes while it is at its end
   useLayoutEffect(() => { if (end.current && body.current) body.current.scrollTop = body.current.scrollHeight; }, [list.length, sent.length]);
+  // and as it is resized (its handle, the window), its lines wrapping anew
+  useEffect(() => {
+    const el = body.current!;
+    const seen = new ResizeObserver(() => { if (end.current) el.scrollTop = el.scrollHeight; });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
   const name = threadName(open.key);
   const pane = paneNamed(name);
   // a name used again: this thread's worker is gone; none in the chat yet (its row's Thread): the one running
@@ -141,7 +151,8 @@ function Thread({ desk, open, t, covered, phone }: { desk: string; open: OpenThr
   );
   return (
     <aside id="thread-pane" aria-label={`Thread: ${name}`} inert={covered} data-thread={open.key}
-      className={`flex h-full min-h-0 flex-col bg-(--color-bg) ${phone ? '' : 'border-l border-(--color-border)'}`}>
+      className={`flex h-full min-h-0 flex-col bg-(--color-bg) ${phone ? '' : 'relative border-l border-(--color-border)'}`}>
+      {!phone && <ResizeHandle panel={PANELS.thread} className="-left-1" />}
       {/* a phone's sheet: ← at its left (Back, as the phone's), below the notch */}
       <header className={`shrink-0 border-b border-(--color-border) bg-(--color-surface) pb-2.5 ${phone ? 'flex items-center gap-1 pt-[calc(var(--safe-top)+8px)] pr-4 pl-1' : 'px-4 pt-2'}`}>
         {phone ? <>
@@ -150,7 +161,12 @@ function Thread({ desk, open, t, covered, phone }: { desk: string; open: OpenThr
         </> : head}
       </header>
       <ThreadsOf value={desk}>
-        <div ref={body} id="thread-log" className="chat-log" onScroll={(e) => { const el = e.currentTarget; end.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX; }}>
+        <div ref={body} id="thread-log" className="chat-log" onScroll={(e) => {
+          const el = e.currentTarget;
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX) end.current = true;
+          else if (el.scrollTop < top.current) end.current = false;
+          top.current = el.scrollTop;
+        }}>
           {list.length || sent.length ? list.map((it, i) => {
             const j = at.get(it);
             const c = j === undefined ? undefined : cut.get(j);
