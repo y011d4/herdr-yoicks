@@ -1295,7 +1295,8 @@ async function p13(c: Ctx) {
   await settingsGeneral(pg);
   await pg.until(`!!document.getElementById('btn-clear-token')`, 5000);
   // the config, read in after the sheet opens, comes in above it: once it is there, the button stays where it is tapped
-  await pg.until(`[...document.querySelectorAll('#settings-general .settings-section-title')].some((t) => t.textContent === 'Bridge')`, 5000);
+  const config = await pg.until(`[...document.querySelectorAll('#settings-general .settings-section-title')].some((t) => t.textContent === 'Bridge')`, 5000);
+  if (config.timeout) throw env('Settings showed no config (its Bridge section) within 5s');
   const t0 = await pg.tapEl(`document.getElementById('btn-clear-token')`);
   const gone = await pg.until(`localStorage.getItem('herdr_token') === null`, 1000);
   await sleep(5000);
@@ -2449,7 +2450,7 @@ async function h12(c: Ctx) {
   await hlDesk(c, 'wc-h1');
   const INPUT = `document.getElementById('pane-input')`, LATER = `document.querySelector('[data-deferred]')`;
   const mark = await hlMark(c, 'wc-h1');
-  const ask = `ask wc-h12-${Date.now() % 100000}`; // (the fake asks one question for any "ask …") its own words in the chat: what follows them is this turn's
+  const ask = `ask wc-h12-${crypto.randomUUID()}`; // (the fake asks one question for any "ask …") its own words in the chat, no earlier run's a prefix of them: what follows them is this turn's
   await compose(c, ask);
   const panel = await pg.until(`!!document.getElementById('headless-prompt-later') && ${INPUT}.disabled`, 5000);
   await pg.tapEl(`document.getElementById('headless-prompt-later')`);
