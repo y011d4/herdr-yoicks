@@ -112,6 +112,14 @@ describe('resizable columns', () => {
     await pointer(h, 'pointermove', 280);
     await pointer(h, 'lostpointercapture', 280);
     assert.equal(localStorage.getItem('herdr_desk_w'), '280');
+    // a press that never moves keeps nothing, though its column moved under it; no arrow key while it drags
+    await pointer(h, 'pointerdown', 280);
+    setWidth(PANELS.desk, 250);
+    await key(h, 'ArrowRight');
+    assert.equal(pref(PANELS.desk), '250px', 'no key while it drags');
+    await pointer(h, 'lostpointercapture', 280);
+    assert.equal(pref(PANELS.desk), '280px');
+    setWidth(PANELS.desk, 280);
     // gone mid-drag (a thread closed under it): the kept width again
     await pointer(h, 'pointerdown', 280);
     await pointer(h, 'pointermove', 400);

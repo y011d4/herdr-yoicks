@@ -57,7 +57,7 @@ const restore = (p: Panel, v: string): void => {
 };
 
 /** After column p was shown at a new width: kept as drawn where its drawn width moved off `from`, else the variable as it
- *  was (`before`): a click, a drag back to where it began, or a nudge the window has no room for keeps nothing. */
+ *  was (`before`): a nudge the window has no room for keeps nothing. */
 function settle(p: Panel, from: number, before: string): void {
   const w = width(p);
   if (Math.round(w) !== Math.round(from)) setWidth(p, w);
@@ -67,7 +67,7 @@ function settle(p: Panel, from: number, before: string): void {
 /** Column p's handle, on its inner edge: `className` places it there. */
 export function ResizeHandle({ panel: p, className }: { panel: Panel; className: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ id: number; x: number; w: number; before: string } | null>(null);
+  const drag = useRef<{ id: number; x: number; at: number; w: number; before: string } | null>(null);
   const sync = (): void => ref.current?.setAttribute('aria-valuenow', String(Math.round(width(p))));
   // its value follows the column, whatever resizes it (the handle, the window, a thread opening)
   useLayoutEffect(() => {
@@ -92,23 +92,26 @@ export function ResizeHandle({ panel: p, className }: { panel: Panel; className:
         e.preventDefault(); // no text selected on the way
         e.currentTarget.setPointerCapture(e.pointerId);
         e.currentTarget.dataset.drag = '';
-        drag.current = { id: e.pointerId, x: e.clientX, w: width(p), before: document.documentElement.style.getPropertyValue(p.prop) };
+        drag.current = { id: e.pointerId, x: e.clientX, at: e.clientX, w: width(p), before: document.documentElement.style.getPropertyValue(p.prop) };
       }}
       onPointerMove={(e: PointerEvent<HTMLDivElement>) => {
         const d = drag.current;
-        if (d?.id === e.pointerId) show(p, d.w + p.grow * (e.clientX - d.x));
+        if (d?.id !== e.pointerId) return;
+        d.at = e.clientX;
+        show(p, d.w + p.grow * (e.clientX - d.x));
       }}
       onLostPointerCapture={(e: PointerEvent<HTMLDivElement>) => { // after a pointerup or a pointercancel
         const d = drag.current;
         if (d?.id !== e.pointerId) return;
         drag.current = null;
         delete e.currentTarget.dataset.drag;
-        settle(p, d.w, d.before);
+        if (d.at === d.x) restore(p, d.before); // a click, or back where it began (its column may have moved under it)
+        else settle(p, d.w, d.before);
       }}
       onDoubleClick={() => setWidth(p, null)}
       onKeyDown={(e: KeyboardEvent) => {
         const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
-        if (!dir) return;
+        if (!dir || drag.current) return; // not while it drags
         e.preventDefault();
         const from = width(p), before = document.documentElement.style.getPropertyValue(p.prop);
         show(p, from + dir * p.grow * STEP);
