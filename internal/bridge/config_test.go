@@ -4,6 +4,7 @@ package bridge
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -149,6 +150,29 @@ func TestTightenConfig(t *testing.T) {
 	}
 	if strings.Count(logged.String(), "\n") != 4 {
 		t.Errorf("log after the symlink: %q", logged.String())
+	}
+
+	// a chmod that fails (a file of another user's) is told once, not each minute; again once it fails another way,
+	// or after the file was made tight
+	refuse := errors.New("operation not permitted")
+	chmod = func(string, os.FileMode) error { return refuse }
+	defer func() { chmod = os.Chmod }()
+	os.Chmod(path, 0o644)
+	cantLines := func() int { return strings.Count(logged.String(), path+" is readable by others (0644), and could not") }
+	tightenConfig(path, data)
+	tightenConfig(path, data)
+	if n := cantLines(); n != 1 {
+		t.Errorf("a failing chmod, each minute: told %d times, want once", n)
+	}
+	refuse = errors.New("read-only file system")
+	tightenConfig(path, data)
+	chmod = os.Chmod
+	tightenConfig(path, data)
+	chmod = func(string, os.FileMode) error { return refuse }
+	os.Chmod(path, 0o644)
+	tightenConfig(path, data)
+	if n := cantLines(); n != 3 {
+		t.Errorf("another error, then once it was tight: told %d times in all, want 3", n)
 	}
 }
 

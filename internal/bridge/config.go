@@ -48,26 +48,42 @@ func envFilePath(configFile string) string {
 // tightenConfig takes group's and others' access to config.json and to each Desk's dir, desk.json and env.json away,
 // with a log line: env.json holds the Desk's secrets, and one made by hand, or replaced by a script, is 0644 under the
 // usual umask. A save from the app writes 0600 already (saveText); this is the bridge's start and each minute. Only a
-// regular file or dir: a symlink's target is the user's own, as for a save.
+// regular file or dir: a symlink's target is the user's own, as for a save. A chmod that fails (a file of another
+// user's, a filesystem that refuses it) is told once, not each minute: again only once it fails another way, or after
+// the file was tight.
 func tightenConfig(configFile, data string) {
 	paths := []string{configFile}
 	for _, d := range readDesks(data, nil) {
 		dir := filepath.Join(data, "desks", d.name)
 		paths = append(paths, dir, filepath.Join(dir, "desk.json"), filepath.Join(dir, "env.json"))
 	}
+	chmodMu.Lock()
+	defer chmodMu.Unlock()
 	for _, path := range paths {
 		info, err := os.Lstat(path)
 		if err != nil || !(info.Mode().IsRegular() || info.IsDir()) || info.Mode().Perm()&0o077 == 0 {
+			delete(chmodTold, path)
 			continue
 		}
 		mode := info.Mode().Perm() &^ 0o077
-		if err := os.Chmod(path, mode); err != nil {
-			logf("[config] %s is readable by others (%04o), and could not be made %04o: %s", path, info.Mode().Perm(), mode, err)
+		if err := chmod(path, mode); err != nil {
+			if chmodTold[path] != err.Error() {
+				chmodTold[path] = err.Error()
+				logf("[config] %s is readable by others (%04o), and could not be made %04o: %s", path, info.Mode().Perm(), mode, err)
+			}
 			continue
 		}
+		delete(chmodTold, path)
 		logf("[config] %s was %04o: now %04o (it may hold a Desk's secrets)", path, info.Mode().Perm(), mode)
 	}
 }
+
+// chmodTold: each path whose failed chmod the log has, by its error (tightenConfig). chmod is os.Chmod but in tests.
+var (
+	chmodMu   sync.Mutex
+	chmodTold = map[string]string{}
+	chmod     = os.Chmod
+)
 
 // readFileConfig is the file at path as a JSON object: nil without one, and (ok false) for one
 // that can't be read or isn't a JSON object.
