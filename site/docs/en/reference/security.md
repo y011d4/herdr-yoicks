@@ -38,7 +38,7 @@
   to-do item with a github.com PR link has its PR's state asked of GitHub with your `gh` when it comes due. A worktree
   removal (`worktree remove`, the orchestrators' `worktree_remove`) of a linked worktree of yours with no agent in it
   runs `git fetch origin` in its repository and, for a branch not in `origin/HEAD`, asks your `gh` whether a PR of it
-  was merged, before its last checks (no uncommitted files, a merged branch) decide whether it is removed.
+  was merged, before its checks of the checkout ([`worktree remove`](./cli)) decide whether it is removed.
 
 ## What the app shows and writes {#app}
 
