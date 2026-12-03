@@ -140,7 +140,8 @@ jobs:
           mkdir -p "$pub"
           cd "$RUNNER_TEMP/shots"
           if [[ -L manifest.json ]]; then echo "manifest.json is a link"; exit 1; fi
-          jq -e '(.shots | type) == "array" and (.shots | length) <= 200' manifest.json > /dev/null
+          # one JSON document (jq reads each of several: their entries would add up past the bound), of 200 shots at most
+          jq -s -e 'length == 1 and (.[0].shots | type) == "array" and (.[0].shots | length) <= 200' manifest.json > /dev/null
           parts=() screens=() same=() notready=() late=() lines=()
           declare -A px
           # read first, so that jq failing on an entry fails here rather than leave a shorter list (or none)
@@ -250,6 +251,7 @@ jobs:
           # GitHub refuses a comment over 65,536 characters: past that the rows lose their own links (the summary keeps
           # them). The manifest's bounds (200 entries, names of 64, 8 digits of pixels) keep it under 50 KB then.
           if (( $(wc -c < "$body") > 65000 )); then sed -i 's/: \[open comparison\](.*)$//' "$body"; fi
+          if (( $(wc -c < "$body") > 65000 )); then echo "the comment is over 65,000 bytes without its rows' links"; exit 1; fi
 
           # one comment per PR, updated in place only when what it says changes (an edit by this token starts no run);
           # none is made just to say that nothing changed and all is well
