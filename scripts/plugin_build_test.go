@@ -103,7 +103,7 @@ func TestPluginBuildWithoutPnpm(t *testing.T) {
 	root := t.TempDir()
 	files := map[string]string{
 		"scripts/plugin-build.sh": string(script),
-		"package.json":            "{\n  \"packageManager\": \"pnpm@1.2.3\",\n  \"engines\": {}\n}\n",
+		"package.json":            "{\n  \"engines\": {\"packageManager\": \"x\"},\n  \"packageManager\" :\n    \"pnpm@1.2.3\"\n}\n", // read as JSON: its spacing, a nested key of that name
 		"stubs/npx":               "#!/bin/sh\necho npx \"$@\" >>\"$LOG\"\n",
 		"stubs/go":                "#!/bin/sh\nprintf source-binary >\"$3\"\n",
 	}
@@ -114,10 +114,17 @@ func TestPluginBuildWithoutPnpm(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	// a PATH with no pnpm: the stubs and the few tools the script uses
-	for _, tool := range []string{"dirname", "sed", "mkdir"} {
+	// a PATH with no pnpm: the stubs and the few tools the script uses (node: npx comes with it, and reads package.json)
+	for _, tool := range []string{"dirname", "sed", "mkdir", "node"} {
 		p, err := exec.LookPath(tool)
-		if err != nil {
+		if tool == "node" && err == nil { // the binary itself, not a version manager's shim, which needs more on PATH
+			var out []byte
+			out, err = exec.Command(p, "-p", "process.execPath").Output()
+			p = strings.TrimSpace(string(out))
+		}
+		if err != nil && tool == "node" {
+			t.Skip("needs node (CI's Go jobs have none)")
+		} else if err != nil {
 			t.Fatal(err)
 		}
 		if err := os.Symlink(p, filepath.Join(root, "stubs", tool)); err != nil {
@@ -133,5 +140,22 @@ func TestPluginBuildWithoutPnpm(t *testing.T) {
 	log, _ := os.ReadFile(filepath.Join(root, "log"))
 	if want := "npx --yes pnpm@1.2.3 install --frozen-lockfile"; !strings.HasPrefix(string(log), want) {
 		t.Errorf("log = %q, want it to start with %q", log, want)
+	}
+
+	// no packageManager it can read (none, or not a string): its error, never npx on registry packages named install
+	// and run
+	for _, pkg := range []string{"{\n  \"engines\": {}\n}\n", "{\n  \"packageManager\": [\"pnpm@1.2.3\"]\n}\n"} {
+		os.Remove(filepath.Join(root, "log"))
+		if err := os.WriteFile(filepath.Join(root, "package.json"), []byte(pkg), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		again := exec.Command("sh", "scripts/plugin-build.sh")
+		again.Dir, again.Env = root, cmd.Env
+		if out, err := again.CombinedOutput(); err == nil || !strings.Contains(string(out), "needs go and pnpm") {
+			t.Errorf("%s: %v: %s", pkg, err, out)
+		}
+		if log, _ := os.ReadFile(filepath.Join(root, "log")); len(log) > 0 {
+			t.Errorf("%s: npx ran: %q", pkg, log)
+		}
 	}
 }

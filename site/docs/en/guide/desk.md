@@ -6,7 +6,8 @@ back, and it brings you what needs you.
 Every Desk's orchestrator runs as the bridge's own `claude -p`, never as an agent in a herdr pane, and only on
 your Claude subscription: the bridge refuses API-key billing. **Start** on its Desk starts it, resuming its
 session; then it runs until **Stop**, a bridge restart resumes it, and a crash restarts it (after a fourth within
-ten minutes it stays stopped, with a warning, until **Start** again).
+ten minutes it stays stopped, with a warning, until **Start**, which resumes its session,
+**Clear**, which begins a fresh one, or a bridge restart, which resumes it as it would a running one).
 
 It has no herdr pane and no terminal: on the PC, open the same Desk in a browser.
 

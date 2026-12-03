@@ -50,8 +50,8 @@ A Desk's env can't set what would bill an API key or move its home (`ANTHROPIC_*
 
 ### A Desk stopped by itself, with a warning {#crashed}
 
-A crash restarts it, but after a fourth within ten minutes it stays stopped, with a warning, until you press **Start**
-([The Desk](../guide/desk)). `bridge.log` says why it ended.
+A crash restarts it, but after a fourth within ten minutes it stays stopped, with a warning, until **Start**
+(its session resumed), **Clear** (a fresh one) or a bridge restart (resumed, as a running one is) ([The Desk](../guide/desk)). `bridge.log` says why it ended.
 
 ### A Desk lists none of my agents, or misses one {#agents-missing}
 

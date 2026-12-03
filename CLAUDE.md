@@ -1086,7 +1086,9 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   (`tailscale serve`). No outbound requests unless `notify_url` is set, or a schedule's check command
   reaches out itself (the user's command, run as written), or the user reviews a PR in crit (crit fetches it with the
   user's gh; its update check and sharing are off), or a to-do item with a github.com PR link comes due (the user's gh
-  asks GitHub that PR's state, as `todo-prs` does).
+  asks GitHub that PR's state, as `todo-prs` does), or a worktree removal is asked for (once no agent runs in it,
+  `git fetch origin` in its repository and, for a branch not upstream, the user's gh asked whether a PR of it was
+  merged; removed or not).
 - A schedule's check command can be set from the app, as everything of a schedule: the token already types into any
   pane, so it adds no power. What is kept: nothing else of a schedule goes into the command line, 30 s then its group
   killed, its output bounded and marked as data for the Desk (rules.md says so), never logged (nor the command, nor the

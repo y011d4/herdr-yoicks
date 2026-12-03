@@ -623,6 +623,19 @@ function Catalog() {
   );
 }
 
+/** A Storage that lives as long as the page. */
+function memoryStorage(): Storage {
+  const m = new Map<string, string>();
+  return {
+    get length() { return m.size; },
+    key: (i) => [...m.keys()][i] ?? null,
+    getItem: (k) => m.get(k) ?? null,
+    setItem: (k, v) => { m.set(k, String(v)); },
+    removeItem: (k) => { m.delete(k); },
+    clear: () => m.clear(),
+  };
+}
+
 /** Draws #/shot/<name> (main.tsx; the stand-in's ?token= gives the api its token). */
 export async function mount(): Promise<void> {
   const say = (v: string): void => { document.body.dataset.shot = v; };
@@ -633,12 +646,14 @@ export async function mount(): Promise<void> {
   const root = createRoot(host);
   const name = location.hash.replace(/^#\/shot\/?/, '');
   try {
-    // each shot from scratch, as e2e.ts's own browser context has it: no draft, quote or seen-done another one left (the
-    // stand-in's origin, looked through by hand: its data is the fixture's, nothing to keep)
+    // each shot from scratch, as e2e.ts's own browser context has it: no draft, quote or seen-done another one left. In
+    // a storage of its own, in memory: the origin's (the app opened on it, its unsent drafts) is never touched, but for
+    // the token, which loadToken keeps there for the next shot's page
     const token = loadToken();
-    localStorage.clear();
+    Object.defineProperty(window, 'localStorage', { value: memoryStorage(), configurable: true });
     if (token) setToken(token);
     store.seenDone = {}; // read from storage as store.ts loaded
+    store.threadsCollapsed = false;
     if (!name) {
       (window as { shotList?: unknown }).shotList = shots.map((s) => ({ name: s.name, sizes: s.sizes ?? ['phone'] }));
       root.render(<MantineProvider theme={theme} forceColorScheme="dark"><Catalog /></MantineProvider>);

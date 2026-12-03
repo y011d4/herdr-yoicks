@@ -27,7 +27,12 @@ if [ "${1:-}" != release ]; then
 	if command -v pnpm >/dev/null 2>&1; then
 		pnpm=pnpm
 	elif command -v npx >/dev/null 2>&1; then
-		pnpm="npx --yes $(sed -n 's/.*"packageManager": *"\(pnpm@[^"]*\)".*/\1/p' package.json)"
+		# the version package.json pins, read by node (npx comes with it); none (the key gone, or no pnpm@…): no pnpm, so
+		# the error below, never npx running registry packages named install and run
+		spec=$(node -p 'const m = require("./package.json").packageManager; typeof m === "string" && /^pnpm@\S+$/.test(m) ? m : ""' 2>/dev/null || true)
+		if [ -n "$spec" ]; then
+			pnpm="npx --yes $spec"
+		fi
 	fi
 	if ! command -v go >/dev/null 2>&1 || [ -z "$pnpm" ]; then
 		echo "plugin-build: building from source needs go and pnpm (or Node.js, whose npx runs it); or download this version's release binary: sh scripts/plugin-build.sh release" >&2

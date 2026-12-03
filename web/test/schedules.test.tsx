@@ -368,6 +368,7 @@ describe('a Desk’s schedules', () => {
     await tap('[data-schedule=reviews] [data-action=schedule-open]');
     assert.equal(container.querySelector('input[type=time]'), null, 'no native picker: it follows the locale, AM/PM in some');
     assert.equal(field('from').inputMode, 'numeric', 'a phone’s number pad');
+    assert.equal(field('from').maxLength, -1, 'no length limit: "06:00 PM" pasted and cut to "06:00" would save the morning');
     await type(field('from'), '24:00');
     await tap('[data-action=schedule-save]');
     assert.equal(patches().length, 0);

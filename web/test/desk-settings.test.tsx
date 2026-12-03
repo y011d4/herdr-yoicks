@@ -123,7 +123,9 @@ describe('a Desk\'s settings', () => {
       assert.ok(!field('env-name') && field('env-value').value === '', 'its old value is not there to edit: the bridge never sent it');
       // hidden as it is typed, as a password; the eye shows it, and hides it again
       const eye = $<HTMLButtonElement>('[data-env-editor] [aria-label="Toggle password visibility"]');
-      assert.ok(field('env-value').type === 'password' && field('env-value').autocomplete === 'off');
+      // new-password: a browser fills in no saved password (the token, say), which off doesn't stop on a password field
+      assert.ok(field('env-value').type === 'password' && field('env-value').autocomplete === 'new-password');
+      assert.ok(eye.tabIndex !== -1, 'the eye is reached from the keyboard, as the token screen’s');
       const press = () => fire(() => eye.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))); // Mantine toggles on the press
       await press();
       assert.ok(field('env-value').type === 'text', 'shown');

@@ -103,6 +103,11 @@ describe('AgentRow', () => {
     p6.launchCwd = p6.cwd = null;
     await act(async () => setAppState(structuredClone(s)));
     assert.equal(c.querySelector<HTMLElement>('.agent-row[data-pane-id="p6"] .card-location')!.title, 'repo-wt-feat', 'no directory: the label');
+    // beside a long branch a location keeps 2em to hover, and one of about 2em is never cut (nor padded to it)
+    const fit = (id: string): string[] => [...c.querySelector('.agent-row[data-pane-id="' + id + '"] .card-location')!.classList]
+      .filter((k) => /^(shrink|min-w)/.test(k));
+    assert.deepEqual(fit('p6'), ['min-w-[2em]', 'shrink-[4]']);
+    assert.deepEqual(fit('p1'), ['shrink-0'], '"repo"');
   });
 
   it("shows its model in place of its kind once known (Claude Code's id on hover)", async () => {
