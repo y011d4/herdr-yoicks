@@ -99,6 +99,7 @@ function Thread({ desk, open, t, covered, phone }: { desk: string; open: OpenThr
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const body = useRef<HTMLDivElement>(null);
   const end = useRef(true);
+  const top = useRef(0); // its last scrollTop: only a scroll up leaves the end (its lines wrapping anew as it narrows never do)
   const list = t.threads.get(open.key) ?? [];
   // opened (again): at its item, else its end
   useLayoutEffect(() => {
@@ -115,6 +116,13 @@ function Thread({ desk, open, t, covered, phone }: { desk: string; open: OpenThr
   const sent = (o?.headless?.outbox ?? []).filter((e) => !had.has(e.id) && sentThread(desk, e.text)?.key === open.key);
   // what comes while it is at its end
   useLayoutEffect(() => { if (end.current && body.current) body.current.scrollTop = body.current.scrollHeight; }, [list.length, sent.length]);
+  // and as it is resized (its handle, the window), its lines wrapping anew
+  useEffect(() => {
+    const el = body.current!;
+    const seen = new ResizeObserver(() => { if (end.current) el.scrollTop = el.scrollHeight; });
+    seen.observe(el);
+    return () => seen.disconnect();
+  }, []);
   const name = threadName(open.key);
   const pane = paneNamed(name);
   // a name used again: this thread's worker is gone; none in the chat yet (its row's Thread): the one running
@@ -153,7 +161,12 @@ function Thread({ desk, open, t, covered, phone }: { desk: string; open: OpenThr
         </> : head}
       </header>
       <ThreadsOf value={desk}>
-        <div ref={body} id="thread-log" className="chat-log" onScroll={(e) => { const el = e.currentTarget; end.current = el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX; }}>
+        <div ref={body} id="thread-log" className="chat-log" onScroll={(e) => {
+          const el = e.currentTarget;
+          if (el.scrollHeight - el.scrollTop - el.clientHeight < NEAR_END_PX) end.current = true;
+          else if (el.scrollTop < top.current) end.current = false;
+          top.current = el.scrollTop;
+        }}>
           {list.length || sent.length ? list.map((it, i) => {
             const j = at.get(it);
             const c = j === undefined ? undefined : cut.get(j);

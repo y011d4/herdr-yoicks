@@ -51,50 +51,68 @@ loadWidths();
 // the column as drawn (style.css may have narrowed it for the window)
 const width = (p: Panel): number => document.getElementById(p.id)?.getBoundingClientRect().width ?? 0;
 
+const restore = (p: Panel, v: string): void => {
+  if (v) document.documentElement.style.setProperty(p.prop, v);
+  else document.documentElement.style.removeProperty(p.prop);
+};
+
+/** After column p was shown at a new width: kept as drawn where its drawn width moved off `from`, else the variable as it
+ *  was (`before`): a click, a drag back to where it began, or a nudge the window has no room for keeps nothing. */
+function settle(p: Panel, from: number, before: string): void {
+  const w = width(p);
+  if (Math.round(w) !== Math.round(from)) setWidth(p, w);
+  else restore(p, before);
+}
+
 /** Column p's handle, on its inner edge: `className` places it there. */
 export function ResizeHandle({ panel: p, className }: { panel: Panel; className: string }) {
   const ref = useRef<HTMLDivElement>(null);
-  const drag = useRef<{ x: number; w: number; moved: boolean } | null>(null);
+  const drag = useRef<{ id: number; x: number; w: number; before: string } | null>(null);
   const sync = (): void => ref.current?.setAttribute('aria-valuenow', String(Math.round(width(p))));
   // its value follows the column, whatever resizes it (the handle, the window, a thread opening)
   useLayoutEffect(() => {
     const el = document.getElementById(p.id);
     sync();
-    if (!el) return;
     const seen = new ResizeObserver(sync);
-    seen.observe(el);
-    return () => seen.disconnect();
+    if (el) seen.observe(el);
+    return () => {
+      seen.disconnect();
+      // gone mid-drag (its thread closed): what was kept
+      if (drag.current) restore(p, drag.current.before);
+      drag.current = null;
+    };
   }, [p]);
-  const end = (e: PointerEvent<HTMLDivElement>): void => {
-    if (drag.current?.moved) setWidth(p, width(p)); // as drawn: what the window left of it (a click alone keeps nothing)
-    drag.current = null;
-    delete e.currentTarget.dataset.drag;
-  };
   return (
     <div ref={ref} role="separator" aria-orientation="vertical" aria-label={p.label} aria-controls={p.id}
       aria-valuemin={p.min} aria-valuemax={p.max} tabIndex={0} data-resize={p.id} title="Drag to resize, double-click to reset"
       className={`${className} absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0
         after:left-[3px] after:w-0.5 hover:after:bg-(--color-accent) focus-visible:after:bg-(--color-accent) data-drag:after:bg-(--color-accent)`}
       onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
-        if (e.button !== 0) return;
+        if (e.button !== 0 || drag.current) return; // one pointer drags it
         e.preventDefault(); // no text selected on the way
         e.currentTarget.setPointerCapture(e.pointerId);
         e.currentTarget.dataset.drag = '';
-        drag.current = { x: e.clientX, w: width(p), moved: false };
+        drag.current = { id: e.pointerId, x: e.clientX, w: width(p), before: document.documentElement.style.getPropertyValue(p.prop) };
       }}
       onPointerMove={(e: PointerEvent<HTMLDivElement>) => {
         const d = drag.current;
-        if (!d || e.clientX === d.x) return;
-        d.moved = true;
-        show(p, d.w + p.grow * (e.clientX - d.x));
+        if (d?.id === e.pointerId) show(p, d.w + p.grow * (e.clientX - d.x));
       }}
-      onLostPointerCapture={end} // after a pointerup or a pointercancel
+      onLostPointerCapture={(e: PointerEvent<HTMLDivElement>) => { // after a pointerup or a pointercancel
+        const d = drag.current;
+        if (d?.id !== e.pointerId) return;
+        drag.current = null;
+        delete e.currentTarget.dataset.drag;
+        settle(p, d.w, d.before);
+      }}
       onDoubleClick={() => setWidth(p, null)}
       onKeyDown={(e: KeyboardEvent) => {
         const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
         if (!dir) return;
         e.preventDefault();
-        setWidth(p, width(p) + dir * p.grow * STEP);
+        const from = width(p), before = document.documentElement.style.getPropertyValue(p.prop);
+        show(p, from + dir * p.grow * STEP);
+        settle(p, from, before);
         sync();
       }} />
   );

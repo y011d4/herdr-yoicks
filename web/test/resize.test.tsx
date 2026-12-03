@@ -12,6 +12,16 @@ import { fire, render } from './render.ts';
 const root = document.documentElement.style;
 const pref = (p: Panel): string => root.getPropertyValue(p.prop);
 
+// a fake layout: column p as wide as its variable says, else its default, at most `room` (what the window leaves it)
+function column(p: Panel, def: number, room = Infinity): void {
+  const el = document.body.appendChild(document.createElement('div'));
+  el.id = p.id;
+  el.getBoundingClientRect = () => ({ width: Math.min(room, parseFloat(pref(p)) || def) }) as DOMRect;
+}
+const key = (el: HTMLElement, k: string) => fire(() => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })));
+const pointer = (el: HTMLElement, type: string, clientX: number, pointerId = 1) =>
+  fire(() => el.dispatchEvent(new PointerEvent(type, { clientX, pointerId, button: 0, bubbles: true })));
+
 afterEach(() => {
   for (const p of Object.values(PANELS)) setWidth(p, null);
   document.body.replaceChildren();
@@ -44,20 +54,12 @@ describe('resizable columns', () => {
   });
 
   it('resizes with the arrow keys the way its edge moves, keeps it, and resets on a double click', async () => {
-    // a fake layout: each column as wide as its variable says, else its default
-    const column = (p: Panel, def: number): HTMLElement => {
-      const el = document.body.appendChild(document.createElement('div'));
-      el.id = p.id;
-      el.getBoundingClientRect = () => ({ width: parseFloat(pref(p)) || def }) as DOMRect;
-      return el;
-    };
     column(PANELS.desk, 300);
     column(PANELS.thread, 440);
     const { container } = await render(<><ResizeHandle panel={PANELS.desk} className="" /><ResizeHandle panel={PANELS.thread} className="" /></>);
     const [desk, thread] = container.querySelectorAll<HTMLElement>('[role="separator"]');
     assert.deepEqual(['aria-orientation', 'aria-controls', 'aria-valuemin', 'aria-valuemax', 'aria-valuenow', 'tabindex'].map((a) => desk.getAttribute(a)),
       ['vertical', 'desk-panel', '220', '560', '300', '0']);
-    const key = (el: HTMLElement, k: string) => fire(() => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })));
 
     await key(desk, 'ArrowRight'); // the Desk's right edge: → widens it
     assert.equal(pref(PANELS.desk), `${300 + STEP}px`);
@@ -74,6 +76,48 @@ describe('resizable columns', () => {
     await fire(() => desk.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     assert.equal(pref(PANELS.desk), '');
     assert.equal(localStorage.getItem('herdr_desk_w'), null);
+  });
+
+  it("keeps a width only where the drawn one moved: a nudge the window has no room for leaves the kept one", async () => {
+    setWidth(PANELS.thread, 440);
+    column(PANELS.thread, 440, 320); // a narrow window: drawn at its floor
+    const { container } = await render(<ResizeHandle panel={PANELS.thread} className="" />);
+    const h = container.querySelector<HTMLElement>('[role="separator"]')!;
+    assert.equal(h.getAttribute('aria-valuenow'), '320');
+    await key(h, 'ArrowRight'); // narrower than its floor: nothing moves
+    await key(h, 'ArrowLeft'); // wider than the room: nothing moves
+    assert.equal(localStorage.getItem('herdr_thread_w'), '440');
+    assert.equal(pref(PANELS.thread), '440px');
+  });
+
+  it('drags with one pointer, keeps the width it ends on, and none for a drag back to where it began', async () => {
+    column(PANELS.desk, 300);
+    const { container, unmount } = await render(<ResizeHandle panel={PANELS.desk} className="" />);
+    const h = container.querySelector<HTMLElement>('[role="separator"]')!;
+    h.setPointerCapture = () => {};
+    await pointer(h, 'pointerdown', 300);
+    await pointer(h, 'pointermove', 340);
+    assert.equal(pref(PANELS.desk), '340px', 'shown as it drags');
+    assert.equal(localStorage.getItem('herdr_desk_w'), null, 'kept only as it ends');
+    await pointer(h, 'pointerdown', 500, 2); // another finger: not its drag
+    await pointer(h, 'pointermove', 500, 2);
+    await pointer(h, 'lostpointercapture', 500, 2);
+    assert.equal(pref(PANELS.desk), '340px');
+    await pointer(h, 'pointermove', 300); // back where it began
+    await pointer(h, 'lostpointercapture', 300);
+    assert.equal(pref(PANELS.desk), '');
+    assert.equal(localStorage.getItem('herdr_desk_w'), null);
+
+    await pointer(h, 'pointerdown', 300);
+    await pointer(h, 'pointermove', 280);
+    await pointer(h, 'lostpointercapture', 280);
+    assert.equal(localStorage.getItem('herdr_desk_w'), '280');
+    // gone mid-drag (a thread closed under it): the kept width again
+    await pointer(h, 'pointerdown', 280);
+    await pointer(h, 'pointermove', 400);
+    await unmount();
+    assert.equal(pref(PANELS.desk), '280px');
+    assert.equal(localStorage.getItem('herdr_desk_w'), '280');
   });
 
   it("has style.css's limits: its floors and its defaults", () => {
