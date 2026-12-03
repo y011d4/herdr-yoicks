@@ -222,7 +222,8 @@ All in `internal/bridge/` (one package):
   by herdr's agent.prompt (which refuses an agent at a dialog) to the pane the
   review was started on; a PR's to its to-do item's worker by name, else its running Desk's `Send`; an agent only of the
   review's account (`ownAgentPane`). An agent's comes back once its turn on it has ended (`promptTurn`: agent.prompt's
-  edge wait until done/idle on `HerdrClient.Wait`; a stall, `takeUp`), a Desk's at once (no shell: a worker answers);
+  edge wait until done/idle on `HerdrClient.Wait`; a stall, `takeUp`; no answer after it went out, `errNoAnswer`, as herdr
+  restarts: the agent looked at, taken if working, at a question or past the completion read before), a Desk's at once (no shell: a worker answers);
   then the bridge runs crit's next_command, `crit --session <it> --no-open` (round-complete: the page shows the new
   round, threads carried forward with their replies), on the same locked thread (Pdeathsig). One no one takes is
   `undelivered` (an id of its own: the review runs on, its next round at once), in the State and

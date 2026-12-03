@@ -108,7 +108,8 @@ type server struct {
 	restart     func()
 	stop        chan struct{}
 	stopOnce    sync.Once
-	bg          bgGroup // what it has going on its own (a PC notification, a due to-do's check…); tests wait for it
+	ticked      chan struct{} // closed once the minute's tick has stopped: close waits for it
+	bg          bgGroup       // what it has going on its own (a PC notification, a due to-do's check…); tests wait for it
 	// the time a WS client's pane and transcript watches poll on (tests: a fakeherdr.FakeClock)
 	clock clock
 
@@ -169,6 +170,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		// entries are dropped on stop/clear.
 		profiles: createPaneProfileStore(path.Join(cfg.StateDir, "pane-profiles.json")),
 		stop:     make(chan struct{}),
+		ticked:   make(chan struct{}),
 		clock:    realClock{},
 		clients:  map[*wsClient]struct{}{},
 		headless: map[string]*headlessRunner{},
@@ -221,6 +223,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	s.models = newPaneAccountCache(s.paneModel, s.broadcastState, accountRefreshInterval, time.Now)
 	s.checkClaude()
 	go func() {
+		defer close(s.ticked)
 		t := time.NewTicker(accountRefreshInterval)
 		defer t.Stop()
 		for {
@@ -244,9 +247,16 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	return s
 }
 
+// close ends the server's own work: the minute's tick (a tick under way is waited for), the MCP listener, the reviews.
 func (s *server) close() {
 	s.stopOnce.Do(func() {
 		close(s.stop)
+		// a tick under way ends first, none running once close is back (its look at the schedules writes files); one stuck
+		// (a read of a config.json made a pipe) holds the stop no longer than this: yoicks stop waits 5 s in all
+		select {
+		case <-s.ticked:
+		case <-time.After(time.Second):
+		}
 		if s.mcp != nil {
 			s.mcp.Close()
 		}

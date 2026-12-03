@@ -4,6 +4,7 @@ package bridge
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"reflect"
@@ -59,11 +60,21 @@ func TestConfig(t *testing.T) {
 					{Name: "t", Label: "t", Desk: data + "/desks/t", Dir: data + "/desks/t/orchestrator", Env: map[string]string{}},
 					{Name: "n", Label: "n", Desk: data + "/desks/n", Dir: data + "/desks/n/orchestrator", Env: map[string]string{}},
 				})
-			told1 := `[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Desk does` + "\n"
-			eq(t, logged.String(), told1)
+			// its lines alone: the capture is the process's log, where a test before this one may still write a line
+			modeLines := func() []string {
+				var out []string
+				for _, l := range strings.Split(logged.String(), "\n") {
+					if strings.HasPrefix(l, "[config] orchestrator ") && strings.Contains(l, `: "mode": `) {
+						out = append(out, l)
+					}
+				}
+				return out
+			}
+			told1 := []string{`[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Desk does`}
+			eq(t, modeLines(), told1)
 			// read again (the bridge reads the file each minute): told once per bridge
 			parseOrchestrators(fromJSON(t, `[{"name": "t", "mode": "tui"}]`), home, data)
-			eq(t, logged.String(), told1)
+			eq(t, modeLines(), told1)
 		})
 
 		t.Run("drops malformed entries and repeated names", func(t *testing.T) {
@@ -149,6 +160,48 @@ func TestTightenConfig(t *testing.T) {
 	}
 	if strings.Count(logged.String(), "\n") != 4 {
 		t.Errorf("log after the symlink: %q", logged.String())
+	}
+
+	// a chmod that fails (a file of another user's) is told once, not each minute; again once it fails another way,
+	// or after the file was made tight
+	refuse := errors.New("operation not permitted")
+	chmod = func(string, os.FileMode) error { return refuse }
+	defer func() { chmod = os.Chmod }()
+	os.Chmod(path, 0o644)
+	cantLines := func() int { return strings.Count(logged.String(), path+" is readable by others (0644), and could not") }
+	tightenConfig(path, data)
+	tightenConfig(path, data)
+	if n := cantLines(); n != 1 {
+		t.Errorf("a failing chmod, each minute: told %d times, want once", n)
+	}
+	refuse = errors.New("read-only file system")
+	tightenConfig(path, data)
+	chmod = os.Chmod
+	tightenConfig(path, data)
+	chmod = func(string, os.FileMode) error { return refuse }
+	os.Chmod(path, 0o644)
+	tightenConfig(path, data)
+	if n := cantLines(); n != 3 {
+		t.Errorf("another error, then once it was tight: told %d times in all, want 3", n)
+	}
+	// another file put in its place (a script's), failing the same way: told too
+	os.WriteFile(path+".new", []byte("{}\n"), 0o644) // made while the old one is there: never its inode
+	os.Chmod(path+".new", 0o644)
+	os.Rename(path+".new", path)
+	tightenConfig(path, data)
+	tightenConfig(path, data)
+	if n := cantLines(); n != 4 {
+		t.Errorf("another file in its place: told %d times in all, want 4", n)
+	}
+	// a stat that fails but for a missing file (its dir unreadable a moment) forgets nothing: the same file, not told
+	if os.Getuid() != 0 { // root reads it all the same
+		os.Chmod(dir, 0)
+		tightenConfig(path, data)
+		os.Chmod(dir, 0o700)
+		tightenConfig(path, data)
+		if n := cantLines(); n != 4 {
+			t.Errorf("after a stat that failed: told %d times in all, want 4", n)
+		}
 	}
 }
 

@@ -518,16 +518,15 @@ func TestHeadlessInterruptGivesBack(t *testing.T) {
 		t.Fatalf("defer: %d %s", status, out)
 	}
 	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
-	b.send(t, "slow 30")
-	b.waitStatus(t, "working")
+	b.send(t, "slow 300") // the bridge says working as it writes it: its turn is under way once the transcript has it, and stays
+	waitUntil(t, 5*time.Second, "the turn begins", func() bool {
+		_, tr, _ := b.do(t, "GET", "/api/panes/hl:"+b.name+"/transcript", b.token, nil)
+		return strings.Contains(tr, `"text":"slow 300"`)
+	})
 	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry"}}`); status != 200 {
 		t.Fatalf("answer: %d %s", status, out)
 	}
-	status, out := b.post(t, "interrupt", "")
-	var got struct{ Restore *SentMessage }
-	if json.Unmarshal([]byte(out), &got); status != 200 || got.Restore == nil || got.Restore.Text != "> Question: Which fruit?\n\ncherry" {
-		t.Errorf("a deferred question's answer: %d %s", status, out)
-	}
+	interrupt("a deferred question's answer", `{"ok":true,"restore":{"text":"> Question: Which fruit?\n\ncherry"}}`)
 }
 
 func TestHeadlessCompact(t *testing.T) {

@@ -866,21 +866,53 @@ func (s *server) deliverReview(ctx context.Context, rv *critReview, text string,
 
 // promptTurn gives the agent in pane text, back once the turn it starts has ended (herdr's edge wait, on a connection
 // with no deadline; or once ctx has ended): false when it never got it (refused; or submitted and never taken up, its
-// input box then cleared: takeUp).
+// input box then cleared: takeUp; or herdr went away, a restart, with the agent not on it).
 func (s *server) promptTurn(ctx context.Context, pane, text string) bool {
 	settled := []string{"done", "idle"}
+	look := func() (status string, completions float64, err error) {
+		raw, err := s.rpc("agent.get", map[string]any{"target": pane})
+		a := agentFromResult(raw)
+		status, _ = a["agent_status"].(string)
+		return status, num(a["completion_seq"]), err
+	}
+	st, before, lookErr := look() // its last turn's end so far: one on this text ends later
+	idleBefore := lookErr == nil && (st == "idle" || st == "done")
 	_, err := s.client.Wait(ctx, "agent.prompt", map[string]any{"target": pane, "text": text, "wait": map[string]any{"until": settled}})
-	switch herdrCode(err) {
-	case "agent_prompt_stalled": // submitted, its Enter dropped: Enter again, then its turn's end
+	if err == nil || ctx.Err() != nil {
+		return true
+	}
+	switch code := herdrCode(err); {
+	case code == "agent_prompt_stalled": // submitted, its Enter dropped: Enter again, then its turn's end
 		if err := takeUp(s.rpc, pane); err != nil && err != errEnded {
 			return false
 		}
-		s.client.Wait(ctx, "agent.wait", map[string]any{"target": pane, "until": settled})
+	case code == "agent_not_running": // it ended on it
 		return true
-	case "agent_not_running": // it ended on it
-		return true
+	case errors.Is(err, errNoAnswer): // it went out, and herdr went away before answering (a restart mid-turn): the
+		// agent tells, once herdr is back (5 s at most)
+		status, after, err := look()
+		for end := time.Now().Add(5 * time.Second); err != nil && ctx.Err() == nil && time.Now().Before(end); {
+			select {
+			case <-ctx.Done():
+				continue
+			case <-time.After(500 * time.Millisecond):
+			}
+			status, after, err = look()
+		}
+		switch {
+		case ctx.Err() != nil: // stopped meanwhile: as above, nothing to hand over
+			return true
+		// its turn on it ended while herdr was away; not one it was on already (a completion of that one says nothing)
+		case err == nil && idleBefore && after > before:
+			return true
+		case err != nil || (status != "working" && status != "blocked"):
+			return false
+		}
+	default: // refused, or herdr unreachable before it went out
+		return false
 	}
-	return err == nil || ctx.Err() != nil
+	s.client.Wait(ctx, "agent.wait", map[string]any{"target": pane, "until": settled})
+	return true
 }
 
 // stopAll stops every review; the wait (≤ 2.5 s) is the func it returns.

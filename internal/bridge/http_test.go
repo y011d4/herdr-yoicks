@@ -106,6 +106,7 @@ func startBridge(t *testing.T, cfg Config, over override, tweak func(*server)) *
 		b.http.Close()
 		client.Destroy()
 		srv.close()
+		<-srv.ticked // close waits a second at most: a test waits for the tick in full
 		// what it still has going (a save's look at the schedules, which writes their records into
 		// the state dir; a PC notification): done before the fake herdr and the temp dirs go, or
 		// their RemoveAll races a write ("schedules: directory not empty"). Nothing above can start
@@ -692,6 +693,33 @@ func TestAStuckWSClientIsDroppedAndOthersAreNot(t *testing.T) {
 	}
 	if live.ctx.Err() != nil || got < wsSendQueue+10 {
 		t.Errorf("the reading client: cancelled %v, got %d of %d", live.ctx.Err(), got, wsSendQueue+10)
+	}
+}
+
+// A Desk's alert is logged with the number of clients whose queue took it: one whose queue is full isn't counted.
+func TestAlertLogCountsTheQueuesThatTookIt(t *testing.T) {
+	b := startBridge(t, Config{}, nil, nil)
+	logged := captureLog(t)
+	full := &wsClient{srv: b.srv, queue: make(chan []byte, 1)}
+	full.ctx, full.cancel = context.WithCancel(context.Background())
+	full.queue <- []byte("{}")
+	room := &wsClient{srv: b.srv, queue: make(chan []byte, 10)} // room for a state push the bridge may send meanwhile too
+	room.ctx, room.cancel = context.WithCancel(context.Background())
+	b.srv.bmu.Lock()
+	b.srv.clients[full], b.srv.clients[room] = struct{}{}, struct{}{}
+	b.srv.bmu.Unlock()
+	b.srv.broadcastAlert(OrchestratorDef{Name: "h1"}, "exited", "Claude Code exited")
+	if got := logged.String(); !strings.Contains(got, "[alert] h1 exited: queued for 1 client(s)") {
+		t.Errorf("log: %q", got)
+	}
+	alerted := false
+	for len(room.queue) > 0 {
+		if m := <-room.queue; strings.Contains(string(m), `"orchestrator_alert"`) {
+			alerted = true
+		}
+	}
+	if !alerted || full.ctx.Err() == nil {
+		t.Errorf("the alert in room's queue: %v, the full one dropped: %v", alerted, full.ctx.Err() != nil)
 	}
 }
 

@@ -582,6 +582,91 @@ func TestCritDeliverPR(t *testing.T) {
 	}
 }
 
+// A round's comments go to the agent once it works on them: after herdr's stall, Enter again (takeUp); after herdr went
+// away mid-turn (a restart: no answer on the wait), a look at the agent. Not taken up: false, so they are kept as
+// undelivered and the next round starts.
+func TestCritRoundTakenUp(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("a pane's Claude account is read from /proc: Linux only")
+	}
+	setup := func(t *testing.T) (b *testBridge, clk *fakeherdr.FakeClock, deliver func() <-chan bool) {
+		b = startBridge(t, Config{}, nil, nil)
+		clk = fakeherdr.NewFakeClock()
+		b.world.SetClock(clk)
+		b.world.Add(fakeherdr.Pane{ID: "w1p", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Name: "w1", Pid: defaultAgent(t)})
+		rv := &critReview{critJob: critJob{paneID: "w1p", account: accountForConfigDir("", "")}}
+		return b, clk, func() <-chan bool {
+			back := make(chan bool, 1)
+			go func() { back <- b.srv.deliverReview(context.Background(), rv, "round 2", true) }()
+			return back
+		}
+	}
+	endsWithTurn := func(t *testing.T, b *testBridge, back <-chan bool) {
+		t.Helper()
+		select {
+		case <-back:
+			t.Fatal("back before its turn ended")
+		case <-time.After(100 * time.Millisecond):
+		}
+		b.world.Set("w1p", "done")
+		if !<-back {
+			t.Error("not taken")
+		}
+	}
+
+	t.Run("stalled, then taken up on Enter again: back once its turn ends", func(t *testing.T) {
+		b, clk, deliver := setup(t)
+		b.world.OnKeys(func(pane string, keys []string) { b.world.Set(pane, "working") })
+		back := deliver()
+		pass(t, clk, "herdr's stall", 5*time.Second)
+		endsWithTurn(t, b, back)
+	})
+	t.Run("stalled, never taken up: not delivered", func(t *testing.T) {
+		_, clk, deliver := setup(t)
+		back := deliver()
+		pass(t, clk, "herdr's stall", 5*time.Second)
+		for range takeUpTries {
+			pass(t, clk, "a press's wait", takeUpWait)
+		}
+		if <-back {
+			t.Error("taken, though it never started on it")
+		}
+	})
+	// herdr gone while it holds the prompt's wait (its clock never reaches the stall): the worker's script for the text
+	// has run, then the connection drops
+	gone := func(t *testing.T, script func(w *fakeherdr.World, pane string)) (*testBridge, <-chan bool) {
+		b, _, deliver := setup(t)
+		ran := make(chan struct{})
+		b.world.OnPrompt(func(pane, _ string) { script(b.world, pane); close(ran) })
+		back := deliver()
+		select {
+		case <-ran:
+		case ok := <-back:
+			t.Fatalf("back (%v) before the worker was told", ok)
+		case <-time.After(5 * time.Second):
+			t.Fatal("the worker was never told")
+		}
+		waitUntil(t, 5*time.Second, "the wait dropped", func() bool { return b.fake.DropRequests() > 0 })
+		return b, back
+	}
+	t.Run("herdr gone mid-turn, the agent on it: back once its turn ends", func(t *testing.T) {
+		b, back := gone(t, func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
+		endsWithTurn(t, b, back)
+	})
+	t.Run("herdr gone, the agent's turn on it over by then: taken", func(t *testing.T) {
+		_, back := gone(t, func(w *fakeherdr.World, pane string) { w.Set(pane, "done") }) // a completion, no working seen
+		if !<-back {
+			t.Error("not taken, though its completion went up")
+		}
+	})
+	t.Run("herdr gone, the agent not on it: not taken", func(t *testing.T) {
+		_, back := gone(t, func(*fakeherdr.World, string) {})
+		if <-back {
+			t.Error("taken by an agent that isn't on it")
+		}
+	})
+}
+
 // One review per checkout: another agent's in it, or another item's of its PR, is refused rather than given the
 // running one (whose comments would go to the other).
 func TestCritOneReviewPerCheckout(t *testing.T) {
