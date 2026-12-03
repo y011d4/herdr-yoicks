@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // ui/Sidebar.tsx, the PC's left column: the rail of Desks (the app's mark; a square per Desk in config order, its first
 // letter, what waits there as a count, its dot, its name under it, the one on show marked; + Add a Desk; at its bottom
-// the dot it is given and ⚙), then the Desk on show's column (ui/DeskPanel.tsx); holding still while a finger is down.
+// the dot it is given and ⚙), then the Desk on show's column (ui/DeskPanel.tsx) and its handle; holding still while a finger is down.
 // The recorded State: personal (p4, running; its account p1 p3 p4) and work (stopped, its account unknown: every
 // agent); agents p1 (working) p7 (unknown) p6 (blocked, its account no Desk's) p3 (done).
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
@@ -54,7 +54,7 @@ describe('Sidebar', () => {
   it("is the rail, then the Desk on show's column; the rail has the app's mark at its top, the dot it is given and ⚙ at its bottom", async () => {
     const c = await show('personal', fresh());
     const side = c.querySelector('#sidebar')!;
-    assert.deepEqual([...side.children].map((e) => e.id), ['desk-rail', 'desk-panel']);
+    assert.deepEqual([...side.children].map((e) => e.id || e.getAttribute('role')), ['desk-rail', 'desk-panel', 'separator']); // its handle (ui/Resize.tsx)
     const rail = side.firstElementChild!;
     assert.equal(rail.getAttribute('aria-label'), 'Desks');
     assert.equal(rail.firstElementChild!.querySelector('img')!.getAttribute('alt'), 'Yoicks');

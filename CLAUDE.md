@@ -515,7 +515,7 @@ All in `internal/bridge/` (one package):
   chat and the pane share one split; a worker's name in the chat (`ChatLog.tsx`'s `useWorker`, by the item it is in,
   `ItemOf`: a name used again opens its own run's thread, and its dot is a ring once a later start took the name) opens the
   thread its item is in (`store.thread`: `{desk, key, at, seq}`), `#thread-pane`, `App.tsx`'s third column (`style.css`:
-  the whole height at the right, `--thread-w` 320–440px), its items drawn with `ChatItem` (no `QuestionCard`: what a worker
+  the whole height at the right, `--thread-w`: 440px or its handle's, 320–720px, below), its items drawn with `ChatItem` (no `QuestionCard`: what a worker
   waits on is answered in the central chat, never there: a blocked worker's thread has instead a line over its composer, `AnswerInChat`'s Answer in the chat, nav.ts's `answerAgent`; a post about several workers a line pointing at the
   chat, `showInDeskChat`), its head the worker's status (ended: none runs under the name, or a later run took it), purpose,
   Screen and herdr ↗; ✕, Escape (`useSheetEscape`), the row's Thread again or another Desk close it. On a phone the same
@@ -1061,12 +1061,12 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   as it is. It keeps the scroll containers full width and makes the readable column with their padding
   (`--wide-gutter`; the bars and the composer around the chat take it as a `lg:px-(--wide-gutter)` class).
   At that width (`WIDE_QUERY`, `theme.ts`; theme.test checks it against style.css and `lg`) the shell
-  also draws the sidebar (`#sidebar`, `ui/Sidebar.tsx`, 368px) on every screen but the token one: the rail of Desks
+  also draws the sidebar (`#sidebar`, `ui/Sidebar.tsx`, 368px by default) on every screen but the token one: the rail of Desks
   (`#desk-rail`, 68px: the app's mark; a square per orchestrator's Desk, `.sidebar-desk`, its first letter, its needs count
   and its dot on its corners, its name under it, a link that opens it; after the last `+`, Settings on the form for one
   more; at its bottom the connection dot, `#conn-dot`: App.tsx draws it there, else in the topbar (a phone's drawer has one without the id), and ⚙, `SettingsButton`:
   the rail's, `rail`, one `#btn-settings`: a phone's is in its drawer of Desks, the topbar has one only on the no-Desk screen), then the Desk on show's column (`#desk-panel`,
-  `ui/DeskPanel.tsx`, 300px: the Desk's name at the topbar's height, its needs, its agents with their counts,
+  `ui/DeskPanel.tsx`, `--desk-w`, 300px by default; its right edge and a thread's left edge are `ui/Resize.tsx`'s handles: a drag, ←/→ while focused, a double click its default again; the width this browser's, localStorage, set on the root as `--desk-pref`/`--thread-pref` as the module loads, which style.css clamps against the window, the chat keeping its room: 220–560px, `--sidebar-w` registered by `@property` so it reads as a length; the Desk's name at the topbar's height, its needs, its agents with their counts,
   `StatusCounts`, then Other: the agents no Desk's account lists, of every status, blocked first, as `AgentRow`s,
   `deskGroups`; no Desk has them, and a phone has only their notifications). The Desk on show is `shown.hash`'s
   (App.tsx), so a drawer or Settings in front of a Desk leaves it marked and its column as it is (its rows have no Ask

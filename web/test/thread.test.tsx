@@ -79,6 +79,7 @@ describe('a worker\'s thread beside the Desk\'s chat', () => {
     assert.deepEqual({ ...store.thread, seq: 0 }, { desk: 'personal', key: 'w-review', at: null, seq: 0 });
     assert.equal($(pane, '#thread-name')!.textContent, 'w-review');
     assert.ok($(pane, '#thread-pane [data-action="thread-screen"]'), 'running: its screen in reach');
+    assert.equal($(pane, '#thread-pane > [role="separator"]')?.getAttribute('aria-controls'), 'thread-pane', 'its handle on its edge (ui/Resize.tsx)');
     assert.deepEqual(texts(pane, '#thread-log > [data-thread-item]').map((t) => t.slice(0, 22)),
       [START.slice(0, 22), 'w-reviewopened PR #1, ', 'CI is running.', '↗ In the Desk chat · 0'], 'in its order, no tag');
     assert.ok(!pane.textContent!.includes('<!--'));
@@ -190,6 +191,7 @@ describe('a worker\'s thread on a phone', () => {
       assert.equal($(pane, '#thread-name')!.textContent, 'w-review');
       assert.equal(pane.querySelectorAll('#thread-log > [data-thread-item]').length, 4, 'what the PC shows');
       assert.ok($(pane, '[data-action="thread-screen"]') && $(pane, '[data-action="thread-herdr"]') === null, "its Screen; herdr ↗ is a PC's");
+      assert.ok($(pane, '[role="separator"]') === null, "no handle: a PC's");
       assert.ok($(pane, '#thread-input'), 'its composer');
       assert.equal($(pane, '#btn-thread-close')!.getAttribute('aria-label'), 'Back to the chat');
       await back(close);

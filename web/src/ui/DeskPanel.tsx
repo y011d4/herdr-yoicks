@@ -73,7 +73,7 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
   const ended = thread ? endedToday(threads!, new Date(now).setHours(0, 0, 0, 0)) : [];
   return (
     <aside id="desk-panel" aria-label={o ? `${orchestratorLabel(o)}: what needs you, and its agents` : 'Agents'} {...hold}
-      className={`${close ? 'min-w-0 flex-1' : 'w-[300px] shrink-0 border-r border-(--color-border)'} overflow-y-auto overscroll-contain [overflow-anchor:none] bg-(--color-surface) px-2 pb-4`}>
+      className={`${close ? 'min-w-0 flex-1' : 'w-[var(--desk-w,300px)] shrink-0 border-r border-(--color-border)'} overflow-y-auto overscroll-contain [overflow-anchor:none] bg-(--color-surface) px-2 pb-4`}>
       {/* the topbar's height, kept in view over the list */}
       <div className="sticky top-0 z-1 -mx-2 flex h-[52px] items-center border-b border-(--color-border) bg-(--color-surface) px-4">
         {o && <Text id="desk-panel-name" fw={700} fz={17} truncate>{orchestratorLabel(o)}</Text>}

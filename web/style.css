@@ -375,6 +375,8 @@ body { font-size: 15px; position: relative; overflow: clip; }
 body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3rem + 56px); }
 .agent-drawer-inner { bottom: auto; height: var(--app-height, 100%); }
 .agent-drawer-overlay { left: var(--sidebar-w, 0px); }
+/* the PC block's --sidebar-w is a calc over the window: registered, it reads as a length (0 without a sidebar) */
+@property --sidebar-w { syntax: '<length>'; inherits: true; initial-value: 0px; }
 .agent-drawer-content {
   display: flex;
   flex-direction: column;
@@ -442,8 +444,13 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
      this width on every screen but the token one: while it is there the shell is two columns, the sidebar beside the
      topbar, the banner and #screen (their rows set, so a hidden banner can't pull #screen into its row). --sidebar-w is
      its width, for whatever covers the rest of the screen (an agent's drawer) and should leave it usable: 368px, so
-     at 1024px the chat's column is still 656px. */
-  :root:has(#sidebar) { --sidebar-w: 368px; }
+     at 1024px the chat's column is still 656px. The Desk's column is --desk-w wide: 300px, or what its handle set
+     (ui/Resize.tsx's --desk-pref, 220–560px) as long as the chat keeps 336px beside it and an open thread's 320px. */
+  :root:has(#sidebar) {
+    --desk-w: max(220px, min(var(--desk-pref, 300px), 100vw - 68px - 336px - var(--thread-room, 0px)));
+    --sidebar-w: calc(68px + var(--desk-w));
+  }
+  :root:has(#app > #thread-pane) { --thread-room: 320px; }
   #app:has(> #sidebar) {
     display: grid;
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
@@ -453,9 +460,10 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   #app:has(> #sidebar) > #reconnect-banner { grid-area: 2 / 2; }
   #app:has(> #sidebar) > #screen { grid-area: 3 / 2; min-height: 0; }
   /* a worker's thread (ui/Thread.tsx), while one is open: a third column, the whole height, at the right of the chat's
-     (topbar, banner, #screen), up to 440px, the chat's column keeping 520px down to 320px of its own (at 1024px: 336px) */
+     (topbar, banner, #screen), 440px or what its handle set (--thread-pref, 320–720px), the chat's column keeping 520px
+     down to 320px of its own (at 1024px: 336px) */
   #app:has(> #thread-pane) {
-    --thread-w: clamp(320px, calc(100vw - var(--sidebar-w) - 520px), 440px);
+    --thread-w: max(320px, min(var(--thread-pref, 440px), 100vw - var(--sidebar-w) - 520px));
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--thread-w);
   }
   #app > #thread-pane { grid-area: 1 / 3 / -1 / 4; }
@@ -465,6 +473,7 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
     grid-area: 1 / 1 / -1 / 2;
     display: flex;
     min-height: 0;
+    position: relative; /* its handle (ui/Resize.tsx) on its right edge */
   }
   /* an agent's drawer in the middle of the main column (right of the sidebar, if any), as Settings' dialog is in the
      screen's: the phone's bottom sheet placed there, up to 1200px wide, --sheet-gap of the dimmed screen around it

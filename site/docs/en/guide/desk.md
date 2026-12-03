@@ -318,7 +318,9 @@ with a line on what a Desk is and **Start**.
   other agents (with their counts: working, done, idle), and last **Other**, the agents no Desk's account has, blocked
   first (a click on one opens its menu, **Open in herdr** first). A Desk's top bar is its own: its status, then, while
   it runs, **Collapse threads**, its usage and model, and **⋮**; its status bar keeps only its warnings. A worker's
-  [thread](#threads) opens in a third column at the right of the chat.
+  [thread](#threads) opens in a third column at the right of the chat. Drag the edge between the Desk's column and the
+  chat, or between the chat and a thread, to make either wider or narrower (or focus that edge with Tab and press ← or
+  →); a double click puts its width back. This browser keeps the widths, the same for every Desk.
 - **On a phone** the top bar has the Desk's square at its left (on its corner, what waits on you at the other Desks),
   then its name and status, and at its right **Needs you · n**, what waits on you at this Desk (**To-do · n**, dim,
   while only items due later wait). Either opens a drawer from the left with a PC's two columns: the rail of Desks

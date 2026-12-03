@@ -7,7 +7,8 @@
  * (Todos.tsx's needsYou: its account's blocked agents, its question, its items due now), at its other corner its
  * orchestrator's dot (a ring while stopped); after the last "+", one more Desk (ui/DeskSettings.tsx's sheet); at its
  * bottom the connection's dot and ⚙ (Settings). The Desk on show (`desk`) is the one under an overlay too: a drawer or
- * Settings in front of it leaves it marked and its column as it is.
+ * Settings in front of it leaves it marked and its column as it is. The column's right edge is a handle that resizes it
+ * (ui/Resize.tsx).
  *
  * It gets every State push: it holds still while a finger is down (useHeldState), and its items are keyed by
  * orchestrator, so #desk-rail stays the same element.
@@ -21,6 +22,7 @@ import type { AppState, OrchestratorView } from '../types.ts';
 import { SettingsButton, orchestratorLabel, useHeldState } from './Dashboard.tsx';
 import { addDesk } from './DeskSettings.tsx';
 import { DeskPanel } from './DeskPanel.tsx';
+import { PANELS, ResizeHandle } from './Resize.tsx';
 import { StatusDot } from './Status.tsx';
 import { NeedsBadge, needsYou, useActed, useMinute } from './Todos.tsx';
 
@@ -32,6 +34,7 @@ export function Sidebar({ dot, desk }: { dot: ReactNode; desk: string | null }) 
     <div id="sidebar">
       <Rail dot={dot} desk={desk} />
       <DeskPanel name={desk} />
+      <ResizeHandle panel={PANELS.desk} className="-right-1" />
     </div>
   );
 }
