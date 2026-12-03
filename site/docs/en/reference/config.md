@@ -172,8 +172,8 @@ start, then copy what it leaves of it over the file the link points to.
 
 Optional [ntfy](https://ntfy.sh) topic URL for background push
 notifications, e.g. `https://ntfy.example.internal/herdr` for a **self-hosted**
-ntfy instance. When unset (default) the bridge performs no outbound requests at
-all. If you want pushes while the app is closed: self-host ntfy, bind it to
+ntfy instance. When unset (default) the bridge pushes nothing out (what else
+reaches the network: [Security](./security#network)). If you want pushes while the app is closed: self-host ntfy, bind it to
 your tailnet, point the ntfy Android app at the same topic.
 
 ### `canary` {#canary}

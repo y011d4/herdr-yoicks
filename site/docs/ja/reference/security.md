@@ -37,6 +37,8 @@
   PR の [crit レビュー](../guide/app#crit)では、あなたの `gh` に PR のブランチを聞き、crit があなたの `gh` で PR を取ってきます。ブラウザで開く crit の画面は、
   フォントを Google Fonts から読み込みます。
   github.com の PR へのリンクを持つやることリストの項目は、期日が来たときに、あなたの `gh` で GitHub にその PR の状態を聞きます。
+  終わったワーカーの worktree を片付けるとき (`worktree remove`、orchestrator の `worktree_remove`) は、そのリポジトリで `git fetch origin` を
+  走らせ、ブランチが `origin/HEAD` に入っていなければ、あなたの `gh` でそのブランチの PR がマージされたかを聞きます。
 
 ## アプリが見せるもの、書くもの {#app}
 
