@@ -866,21 +866,31 @@ func (s *server) deliverReview(ctx context.Context, rv *critReview, text string,
 
 // promptTurn gives the agent in pane text, back once the turn it starts has ended (herdr's edge wait, on a connection
 // with no deadline; or once ctx has ended): false when it never got it (refused; or submitted and never taken up, its
-// input box then cleared: takeUp).
+// input box then cleared: takeUp; or herdr went away, a restart, and the agent isn't on it).
 func (s *server) promptTurn(ctx context.Context, pane, text string) bool {
 	settled := []string{"done", "idle"}
 	_, err := s.client.Wait(ctx, "agent.prompt", map[string]any{"target": pane, "text": text, "wait": map[string]any{"until": settled}})
+	if err == nil || ctx.Err() != nil {
+		return true
+	}
 	switch herdrCode(err) {
 	case "agent_prompt_stalled": // submitted, its Enter dropped: Enter again, then its turn's end
 		if err := takeUp(s.rpc, pane); err != nil && err != errEnded {
 			return false
 		}
-		s.client.Wait(ctx, "agent.wait", map[string]any{"target": pane, "until": settled})
-		return true
 	case "agent_not_running": // it ended on it
 		return true
+	case "": // no answer (the connection lost: herdr restarting mid-turn), the prompt maybe gone out: the agent tells
+		// ponytail: a turn that ended while herdr was away reads as never taken; telling needs completion_seq from before
+		raw, err := s.rpc("agent.get", map[string]any{"target": pane})
+		if st := agentFromResult(raw)["agent_status"]; err != nil || (st != "working" && st != "blocked") {
+			return false
+		}
+	default: // herdr refused it
+		return false
 	}
-	return err == nil || ctx.Err() != nil
+	s.client.Wait(ctx, "agent.wait", map[string]any{"target": pane, "until": settled})
+	return true
 }
 
 // stopAll stops every review; the wait (≤ 2.5 s) is the func it returns.

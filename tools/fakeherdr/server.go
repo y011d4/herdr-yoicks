@@ -132,6 +132,27 @@ func (s *Server) DropSubscriptions() int {
 	return len(subs)
 }
 
+// DropRequests closes every open connection but the acked subscriptions' (a held wait's, say), as herdr going away
+// does (a restart), and returns how many it closed.
+func (s *Server) DropRequests() int {
+	s.mu.Lock()
+	subs := map[net.Conn]bool{}
+	for x := range s.subs {
+		subs[x.conn] = true
+	}
+	var conns []net.Conn
+	for c := range s.conns {
+		if !subs[c] {
+			conns = append(conns, c)
+		}
+	}
+	s.mu.Unlock()
+	for _, c := range conns {
+		c.Close()
+	}
+	return len(conns)
+}
+
 // Subscribed reports how many acked subscriptions are open.
 func (s *Server) Subscribed() int {
 	s.mu.Lock()
