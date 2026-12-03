@@ -64,7 +64,7 @@ func TestConfig(t *testing.T) {
 			modeLines := func() []string {
 				var out []string
 				for _, l := range strings.Split(logged.String(), "\n") {
-					if strings.Contains(l, `"mode"`) {
+					if strings.HasPrefix(l, "[config] orchestrator ") && strings.Contains(l, `: "mode": `) {
 						out = append(out, l)
 					}
 				}
@@ -183,6 +183,15 @@ func TestTightenConfig(t *testing.T) {
 	tightenConfig(path, data)
 	if n := cantLines(); n != 3 {
 		t.Errorf("another error, then once it was tight: told %d times in all, want 3", n)
+	}
+	// another file put in its place (a script's), failing the same way: told too
+	os.WriteFile(path+".new", []byte("{}\n"), 0o644) // made while the old one is there: never its inode
+	os.Chmod(path+".new", 0o644)
+	os.Rename(path+".new", path)
+	tightenConfig(path, data)
+	tightenConfig(path, data)
+	if n := cantLines(); n != 4 {
+		t.Errorf("another file in its place: told %d times in all, want 4", n)
 	}
 }
 

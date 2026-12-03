@@ -49,8 +49,8 @@ func envFilePath(configFile string) string {
 // with a log line: env.json holds the Desk's secrets, and one made by hand, or replaced by a script, is 0644 under the
 // usual umask. A save from the app writes 0600 already (saveText); this is the bridge's start and each minute. Only a
 // regular file or dir: a symlink's target is the user's own, as for a save. A chmod that fails (a file of another
-// user's, a filesystem that refuses it) is told once, not each minute: again only once it fails another way, or after
-// the file was tight.
+// user's, a filesystem that refuses it) is told once, not each minute: again only for another error or another file
+// in its place, or after the file was tight.
 func tightenConfig(configFile, data string) {
 	paths := []string{configFile}
 	for _, d := range readDesks(data, nil) {
@@ -61,14 +61,20 @@ func tightenConfig(configFile, data string) {
 	defer chmodMu.Unlock()
 	for _, path := range paths {
 		info, err := os.Lstat(path)
-		if err != nil || !(info.Mode().IsRegular() || info.IsDir()) || info.Mode().Perm()&0o077 == 0 {
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				delete(chmodTold, path)
+			}
+			continue
+		}
+		if !(info.Mode().IsRegular() || info.IsDir()) || info.Mode().Perm()&0o077 == 0 {
 			delete(chmodTold, path)
 			continue
 		}
 		mode := info.Mode().Perm() &^ 0o077
 		if err := chmod(path, mode); err != nil {
-			if chmodTold[path] != err.Error() {
-				chmodTold[path] = err.Error()
+			if t, ok := chmodTold[path]; !ok || t.err != err.Error() || !os.SameFile(t.file, info) {
+				chmodTold[path] = chmodFail{info, err.Error()}
 				logf("[config] %s is readable by others (%04o), and could not be made %04o: %s", path, info.Mode().Perm(), mode, err)
 			}
 			continue
@@ -78,10 +84,16 @@ func tightenConfig(configFile, data string) {
 	}
 }
 
-// chmodTold: each path whose failed chmod the log has, by its error (tightenConfig). chmod is os.Chmod but in tests.
+// chmodTold: each path whose failed chmod the log has, the file and the error (tightenConfig): a file put in its place,
+// or another error, is told again. chmod is os.Chmod but in tests.
+type chmodFail struct {
+	file os.FileInfo
+	err  string
+}
+
 var (
 	chmodMu   sync.Mutex
-	chmodTold = map[string]string{}
+	chmodTold = map[string]chmodFail{}
 	chmod     = os.Chmod
 )
 
