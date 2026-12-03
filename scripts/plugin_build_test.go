@@ -134,4 +134,16 @@ func TestPluginBuildWithoutPnpm(t *testing.T) {
 	if want := "npx --yes pnpm@1.2.3 install --frozen-lockfile"; !strings.HasPrefix(string(log), want) {
 		t.Errorf("log = %q, want it to start with %q", log, want)
 	}
+
+	// no packageManager it can read: its error, never npx on registry packages named install and run
+	os.Remove(filepath.Join(root, "log"))
+	os.WriteFile(filepath.Join(root, "package.json"), []byte("{\n  \"engines\": {}\n}\n"), 0o644)
+	again := exec.Command("sh", "scripts/plugin-build.sh")
+	again.Dir, again.Env = root, cmd.Env
+	if out, err := again.CombinedOutput(); err == nil || !strings.Contains(string(out), "needs go and pnpm") {
+		t.Errorf("without packageManager: %v: %s", err, out)
+	}
+	if log, _ := os.ReadFile(filepath.Join(root, "log")); len(log) > 0 {
+		t.Errorf("without packageManager, npx ran: %q", log)
+	}
 }
