@@ -90,10 +90,14 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
 - An agent's review is `crit --no-open` in its checkout: its uncommitted changes and its branch against its base. A
   PR's is the same in the checkout of the PR's branch, when a herdr workspace has it (its worker's worktree; your `gh`
   says which branch; a stacked PR's against its base), so each round shows what was changed there.
-  Without one, it is `crit --pr <n>`
-  in a checkout of the PR's repository that is open in a herdr workspace (none open: the app says so): crit fetches the
-  PR's commits there with your `gh` and changes nothing in the working tree, and every round shows the PR as fetched
-  then (crit doesn't fetch it again: a review started anew shows what was pushed since).
+  Without one (two stacked PRs worked on in one worktree, say), the bridge makes a worktree of its own next to a
+  checkout of the PR's repository that is open in a herdr workspace (none open: the app says so), named
+  `<repo>-wt-review-<n>`, detached at the branch's latest commit (the local branch's, so a worker's commits show before
+  they are pushed, unless origin's is ahead; a fork's PR's as pushed), and reviews it the same way, against the PR's
+  base. It moves that worktree to the branch's latest commit whenever the review's comments change (an agent's replies)
+  and before each next round, so crit shows the new code and moves the comments with it, by its diff: one on a line
+  that moved follows it, one on a line rewritten in place stays on it. It removes the worktree when the review ends,
+  and never touches a directory of that name that isn't such a worktree (the review is refused instead).
 - While it runs, the agent's row (the to-do item) says **review open**, and its menu has **Open review** (the same
   review, in a new tab) and **Stop review** (it ends, between rounds too; nothing is sent). The bridge also stops a review no page has
   looked at for 15 minutes, and all of them when it stops. A checkout has one review at a time: another agent's in it
@@ -106,12 +110,13 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
   origin's default branch, nor a detached HEAD), it also asks the agent to commit its fixes before it answers, with the
   commit's hash in its answer, and not to push until your **Approve**: crit's page opens on the branch's commits (its
   **Branch** scope) unless you pick another, so a fix left uncommitted wouldn't show there. Elsewhere crit has no
-  Branch scope and opens on **All**, which shows uncommitted changes too. The review goes on in the same tab: crit shows
-  it waiting for the agent, its replies as they come, and once the agent's turn has ended the bridge starts crit's next
-  round there (a Desk's: at once, as a worker of it answers), where you reply, resolve, comment again and **Finish
+  Branch scope and opens on **All**, which shows uncommitted changes too. In the bridge's own worktree it asks the agent
+  to commit its fixes on the PR's branch, unpushed (a fork's PR's: pushed), before it answers. The review goes on in
+  the same tab: crit shows it waiting for the agent, its replies as they come, and once the agent's turn has ended the
+  bridge starts crit's next round there (a Desk's: at once, as a worker of it answers), where you reply, resolve, comment again and **Finish
   Review** again. **Approve** (no comment open) ends the review; the agent is told it was approved. In a checkout on a
-  branch of its own (not origin's default branch, nor a detached HEAD; not a `crit --pr` review), that is also the
-  go-ahead to push, without asking you first: the agent commits anything left, runs `git push origin <that branch>` and
+  branch of its own (not origin's default branch, nor a detached HEAD; in the bridge's worktree, the PR's branch unless it
+  is a fork's), that is also the go-ahead to push, without asking you first: the agent commits anything left, runs `git push origin <that branch>` and
   tells you the hash it pushed. It is told not to merge, force-push, or push any other branch or remote.
 - If no one can take a round's comments (the agent has gone, the Desk is stopped or waiting on a question), they stay
   on the Desk (the first one, for an agent no Desk has), under its status bar, to **Copy**, **Show** or **Dismiss**,

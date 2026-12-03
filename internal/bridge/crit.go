@@ -3,8 +3,10 @@ package bridge
 // A diff review in crit (github.com/tomasz-tomczyk/crit), when it is on PATH. `POST /api/crit` starts `crit
 // --no-open` in an agent's checkout ({paneId}: its uncommitted changes and its branch against its base), or, for a Desk's
 // to-do PR ({desk, url}), the same in a checkout on the PR's branch (its worker's: each round shows what was changed
-// there, as crit's next round reads a checkout again) or else `crit --pr <n>` in a checkout of its repo (each round the
-// PR as crit fetched it at the start: crit never fetches it again), or gives back the one running for the same, and
+// there, as crit's next round reads a checkout again) or else the same in a worktree of the bridge's own next to its repo,
+// detached at the branch's latest commit and moved there again before each round and as comments change (a worker's
+// replies): crit re-reads it and moves the comments by its diff, which `crit --pr` never does (it keeps the head it
+// fetched at its start). It gives back the one running for the same, and
 // its page is served under /crit/<id>/ (critProxy). The app opens it in a tab of its own; the State's `critReviews`
 // says which run (an agent's row and a to-do item show it, with Open and Stop: `DELETE /api/crit/<id>`).
 //
@@ -35,6 +37,7 @@ package bridge
 // to `crit share` or `crit push`, and the bridge pushes nothing to GitHub (an agent told to at an Approve does, itself).
 
 import (
+	"bufio"
 	"bytes"
 	"cmp"
 	"context"
@@ -120,6 +123,9 @@ type critJob struct {
 	// a stacked PR's base, for its branch's checkout: crit's --base-branch, not in what the review is keyed by (one per
 	// checkout, as crit's daemon is, whatever it diffs against)
 	base string
+	// a PR's review in a worktree of the bridge's (reviewWorktree, dir): the checkout whose repository it is of, the PR's
+	// number, and its branch ("": a fork's PR); base is then the PR's base branch, which its start makes a ref
+	wtRepo, prNum, branch string
 }
 
 // critReview is one running review.
@@ -138,6 +144,8 @@ type critReview struct {
 	last   atomic.Int64               // when the last one ended (ms)
 	proxy  *httputil.ReverseProxy
 	done   chan struct{} // closed once the review has ended
+	// one moveReview at a time
+	moveMu sync.Mutex
 	// one-time codes for a tab (code → until, ms)
 	codesMu sync.Mutex
 	codes   map[string]int64
@@ -159,6 +167,7 @@ type critReviews struct {
 	bin          string        // crit's path ("": not installed)
 	idle         time.Duration // critIdle (tests shorten it)
 	startTimeout time.Duration // critStartTimeout (tests shorten it)
+	settle       time.Duration // how long a review worktree's comments hold still before a moveReview (tests shorten it)
 	mu           sync.Mutex
 	byID         map[string]*critReview
 	// by what it reviews (dir, args)
@@ -173,7 +182,7 @@ type critReviews struct {
 
 func newCritReviews(stateDir string) *critReviews {
 	bin, _ := exec.LookPath("crit")
-	c := &critReviews{bin: bin, idle: critIdle, startTimeout: critStartTimeout, byID: map[string]*critReview{}, byKey: map[string]*critReview{}, onChange: func() {}}
+	c := &critReviews{bin: bin, idle: critIdle, startTimeout: critStartTimeout, settle: time.Second, byID: map[string]*critReview{}, byKey: map[string]*critReview{}, onChange: func() {}}
 	if stateDir != "" {
 		c.file = filepath.Join(stateDir, "crit-undelivered.json")
 		if b, err := os.ReadFile(c.file); err == nil {
@@ -391,6 +400,21 @@ func (c *critReviews) client(rv *critReview, args ...string) (*exec.Cmd, *critSt
 
 // start runs crit for rv and closes rv.ready once it listens, or failed to; then its rounds, until it has ended.
 func (c *critReviews) start(rv *critReview) {
+	fail := func(err error) {
+		rv.err = err
+		c.mu.Lock()
+		delete(c.byKey, rv.key)
+		delete(c.byID, rv.id)
+		c.mu.Unlock()
+		close(rv.ready)
+	}
+	if rv.wtRepo != "" { // a PR's worktree of the bridge's: made, or moved, to its branch's latest commit first
+		if err := reviewWorktree(rv.ctx, &rv.critJob); err != nil {
+			close(rv.done)
+			fail(err)
+			return
+		}
+	}
 	args := rv.args
 	if rv.base != "" {
 		args = append(slices.Clip(args), "--base-branch", rv.base)
@@ -413,6 +437,7 @@ func (c *critReviews) start(rv *critReview) {
 		close(exited)
 		<-rv.ready // what start found (the port, the daemon it started) is set before a round's end reads it
 		for round, out := cmd, stderr; c.nextRound(rv, round, out); {
+			c.moveReview(rv) // a review worktree: on its branch's latest, which the round re-reads and moves the comments onto
 			// ponytail: a daemon gone since nextRound looked has this client start another, on a port the page doesn't
 			// reach; idle then stops the review (its SIGTERM stops that daemon too)
 			round, out = c.client(rv, "--session", rv.session, "--no-open")
@@ -430,15 +455,8 @@ func (c *critReviews) start(rv *critReview) {
 		}
 		c.ended(rv)
 	}()
-	fail := func(err error) {
-		rv.err = err
-		c.mu.Lock()
-		delete(c.byKey, rv.key)
-		delete(c.byID, rv.id)
-		c.mu.Unlock()
-		close(rv.ready)
-	}
 	if err := <-started; err != nil {
+		removeReviewWorktree(rv.critJob)
 		close(rv.done)
 		fail(fmt.Errorf("crit could not start: %w", err))
 		return
@@ -550,6 +568,190 @@ func (c *critReviews) start(rv *critReview) {
 	critLogf("review %s started in %s: session %s, port %d, %s", rv.id, rv.dir, rv.session, rv.port, daemon)
 	c.onChange()
 	go c.watchIdle(rv)
+	if rv.wtRepo != "" && rv.daemonPid != 0 { // not a daemon it joined: another's review
+		go c.followComments(rv)
+	}
+}
+
+// followComments moves a review worktree (moveReview) once a change to its review's comments has settled for c.settle:
+// above all an agent's replies in crit, which come once its fixes are committed (critNext), so they show over the code
+// they answer and not at the next round. crit's event stream says when (a reply from any dir is one, checked live on
+// 0.23.2); it ends with the review.
+func (c *critReviews) followComments(rv *critReview) {
+	changed := make(chan struct{}, 1)
+	go func() {
+		req, _ := http.NewRequestWithContext(rv.ctx, http.MethodGet, fmt.Sprintf("http://127.0.0.1:%d/api/events", rv.port), nil)
+		resp, err := http.DefaultClient.Do(req)
+		if err != nil {
+			return
+		}
+		defer resp.Body.Close()
+		sc := bufio.NewScanner(resp.Body)
+		sc.Buffer(nil, 16<<20) // an event's data can be long (a Finish's comments)
+		for sc.Scan() {
+			if sc.Text() == "event: comments-changed" {
+				select {
+				case changed <- struct{}{}:
+				default:
+				}
+			}
+		}
+	}()
+	for {
+		select {
+		case <-rv.ctx.Done():
+			return
+		case <-changed:
+		}
+		select { // several replies at once: one look
+		case <-rv.ctx.Done():
+			return
+		case <-time.After(c.settle):
+		}
+		select {
+		case <-changed:
+		default:
+		}
+		c.moveReview(rv)
+	}
+}
+
+// moveReview moves a review worktree of the bridge's to its PR branch's latest commit (reviewTip). crit re-reads a
+// checkout as its page reads it and at each round, and moves the comments with the change, by its diff (checked live on
+// 0.23.2: one on a line that moved follows it, one on a line rewritten in place too), which a `crit --pr` review never
+// does. Nothing for a review of an agent's own checkout, nor once the review has ended.
+func (c *critReviews) moveReview(rv *critReview) {
+	if rv.wtRepo == "" {
+		return
+	}
+	rv.moveMu.Lock()
+	defer rv.moveMu.Unlock()
+	if rv.ctx.Err() != nil {
+		return
+	}
+	tip, err := reviewTip(rv.ctx, rv.critJob)
+	if err != nil {
+		critLogf("review %s: its branch's latest commit can't be read: %s", rv.id, err)
+		return
+	}
+	head, err := gitIn(rv.ctx, rv.dir, "rev-parse", "HEAD")
+	if err != nil || head == tip {
+		return
+	}
+	if _, err := gitIn(rv.ctx, rv.dir, "checkout", "--quiet", "--detach", tip); err != nil {
+		critLogf("review %s: its worktree can't move to %s: %s", rv.id, tip, err)
+		return
+	}
+	critLogf("review %s: now at %s (was %s)", rv.id, tip, head)
+}
+
+// reviewWorktreeDir is where a PR's review worktree goes: next to the checkout it is of (as every new worktree is,
+// placeWorktreeNextToRepo, so a parent dir's .envrc covers it), `<repo>-wt-review-<n>`.
+func reviewWorktreeDir(checkout, prNum string) string {
+	return filepath.Join(filepath.Dir(checkout), filepath.Base(checkout)+"-wt-review-"+prNum)
+}
+
+// reviewWorktree makes j's worktree (j.dir) of j.wtRepo's repository, detached at the PR branch's latest commit, or moves
+// the one there (a review's before, left by a bridge that died) to it; and sets j.base to the PR's base branch as a ref,
+// the newer of the local one and origin's (newerRef). A dir there that isn't one of its worktrees is never touched.
+func reviewWorktree(ctx context.Context, j *critJob) error {
+	tip, err := reviewTip(ctx, *j)
+	if err != nil {
+		return fmt.Errorf("the PR's latest commit can't be read: %w", err)
+	}
+	if j.base != "" {
+		if j.base, _, err = newerRef(ctx, j.wtRepo, j.base); err != nil {
+			return fmt.Errorf("the PR's base branch can't be read: %w", err)
+		}
+	}
+	if _, err := os.Lstat(j.dir); err != nil {
+		_, err = gitIn(ctx, j.wtRepo, "worktree", "add", "--quiet", "--detach", j.dir, tip)
+		return err
+	}
+	// one there: only a clean, detached worktree of this repository at its top (one a review left) is taken
+	common := func(dir string) string {
+		s, _ := gitIn(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+		return s
+	}
+	top, _ := gitIn(ctx, j.dir, "rev-parse", "--show-toplevel")
+	_, onBranch := gitIn(ctx, j.dir, "symbolic-ref", "-q", "HEAD")
+	dirty, err := gitIn(ctx, j.dir, "status", "--porcelain")
+	if real, _ := filepath.EvalSymlinks(j.dir); err != nil || dirty != "" || onBranch == nil || top != real || common(j.dir) != common(j.wtRepo) {
+		return fmt.Errorf("%s is in the way: it isn't a review worktree of %s", j.dir, j.wtRepo)
+	}
+	_, err = gitIn(ctx, j.dir, "checkout", "--quiet", "--detach", tip)
+	return err
+}
+
+// removeReviewWorktree removes j's review worktree, which only the bridge made and uses (nothing for an agent's own
+// checkout); never with changes in it.
+func removeReviewWorktree(j critJob) {
+	if j.wtRepo == "" {
+		return
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	if _, err := gitIn(ctx, j.wtRepo, "worktree", "remove", j.dir); err != nil {
+		critLogf("the review worktree %s can't be removed: %s", j.dir, err)
+	}
+}
+
+// reviewTip is the commit a PR's review worktree shows: its branch's latest (newerRef: a worker's commits, pushed or not,
+// unless origin is ahead of them); a fork's PR's as origin has it, refs/pull/<n>/head.
+func reviewTip(ctx context.Context, j critJob) (string, error) {
+	if j.branch == "" {
+		ref := "refs/pull/" + j.prNum + "/head"
+		out, err := gitIn(ctx, j.wtRepo, "ls-remote", "origin", ref)
+		tip, _, _ := strings.Cut(out, "\t")
+		if err != nil || !oidRe.MatchString(tip) {
+			return "", fmt.Errorf("origin has no %s", ref)
+		}
+		if _, err := gitIn(ctx, j.wtRepo, "cat-file", "-e", tip+"^{commit}"); err != nil {
+			if _, err := gitIn(ctx, j.wtRepo, "fetch", "--quiet", "--no-tags", "origin", tip); err != nil {
+				return "", err
+			}
+		}
+		return tip, nil
+	}
+	_, tip, err := newerRef(ctx, j.wtRepo, j.branch)
+	return tip, err
+}
+
+// a commit's id, as git gives it (sha1 or sha256)
+var oidRe = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
+
+// newerRef is the newer of a branch's two refs in repo, once origin's has been fetched: the local one (work done here) but
+// where it is behind origin's, or missing; its name as crit takes it (`b` or `origin/b`), and its commit.
+func newerRef(ctx context.Context, repo, branch string) (ref, commit string, err error) {
+	gitIn(ctx, repo, "fetch", "--quiet", "--no-tags", "origin", "refs/heads/"+branch) // origin/<branch> made current; none: the local one
+	local, _ := gitIn(ctx, repo, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch+"^{commit}")
+	remote, _ := gitIn(ctx, repo, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch+"^{commit}")
+	switch {
+	case local == "" && remote == "":
+		return "", "", fmt.Errorf("no branch %s, here or on origin", branch)
+	case local == "":
+		return "origin/" + branch, remote, nil
+	case remote == "":
+		return branch, local, nil
+	}
+	if _, err := gitIn(ctx, repo, "merge-base", "--is-ancestor", local, remote); err == nil && local != remote {
+		return "origin/" + branch, remote, nil
+	}
+	return branch, local, nil
+}
+
+// gitIn runs git in dir, no prompt: its output, trimmed. Its error is git's exit, never its words (a remote's url may
+// carry a credential).
+func gitIn(ctx context.Context, dir string, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
+	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
+	out, err := cmd.Output()
+	if err != nil {
+		return "", fmt.Errorf("git %s: %w", args[0], err)
+	}
+	return strings.TrimSpace(string(out)), nil
 }
 
 // watchIdle stops rv once no request has been in flight for c.idle.
@@ -628,6 +830,7 @@ func (c *critReviews) ended(rv *critReview) {
 			resp.Body.Close()
 		}
 	}
+	removeReviewWorktree(rv.critJob)
 	close(rv.done)
 	if rv.port != 0 {
 		critLogf("review %s ended", rv.id)
@@ -686,10 +889,17 @@ func (c *critReviews) finished(rv *critReview) string {
 // branch its Approve pushes (push: pushBranch's), its fixes committed before they are answered and not pushed until
 // then, as crit's page opens on the branch's commits (its Branch scope) and would not show one left uncommitted.
 // Elsewhere (origin's default branch, a detached HEAD) crit has no Branch scope, its page opens on All, and a commit
-// would never be pushed: committed or not. Or a PR as crit fetched it at the start (it never fetches it again).
+// would never be pushed: committed or not. A review worktree of the bridge's (reviewWorktree) shows its branch's latest
+// commit, the local one or origin's (moveReview): the fixes committed, unpushed; a fork's PR's as pushed.
 func critNext(j critJob, push string) string {
-	if slices.Contains(j.args, "--pr") {
-		return "The next round shows the PR as crit fetched it at the start, not what is pushed since."
+	if j.wtRepo != "" && j.branch == "" {
+		return "Push your fixes to the PR's branch before you answer, with the commit's hash in your answer: the review shows " +
+			"the PR as pushed, and moves to it as you answer."
+	}
+	if j.wtRepo != "" {
+		return "Commit your fixes on the branch " + j.branch + " before you answer, with the commit's hash in your answer: the " +
+			"review shows that branch's latest commit (in this repository, or origin's if newer), and moves to it as you answer. " +
+			"Don't push: my Approve is the go-ahead."
 	}
 	if push == "" {
 		return "Make your changes in " + j.dir + ": the next round shows it as it is then, committed or not. Don't push."
@@ -705,7 +915,11 @@ func critApproved(j critJob, push string) string {
 	if push == "" {
 		return s
 	}
-	return s + " That is your go-ahead, don't ask: commit anything left in " + j.dir + ", push it with `git push origin " + shellWord(push) +
+	where := "in " + j.dir
+	if j.wtRepo != "" { // the review's worktree is the bridge's: the branch is the agent's
+		where = "on " + shellWord(push)
+	}
+	return s + " That is your go-ahead, don't ask: commit anything left " + where + ", push it with `git push origin " + shellWord(push) +
 		"`, and tell me the hash you pushed. Nothing more: no merge, no force push, no other branch or remote."
 }
 
@@ -720,17 +934,17 @@ func shellWord(s string) string {
 	return "'" + strings.ReplaceAll(s, "'", `'\''`) + "'"
 }
 
-// pushBranch is the branch an Approve has the agent push to origin: the reviewed checkout's own (not a PR crit fetched),
+// pushBranch is the branch an Approve has the agent push to origin: the reviewed checkout's own (a review worktree's: its PR's),
 // when it is on a branch, not origin's default (main or master, where origin/HEAD isn't set); "" for none (a detached
 // HEAD too, and a name git push would take for an option or a forced refspec: a leading - or +).
 func pushBranch(j critJob) string {
-	if slices.Contains(j.args, "--pr") {
-		return ""
-	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "git", "-C", j.dir, "symbolic-ref", "--short", "-q", "HEAD").Output()
 	b := strings.TrimSpace(string(out))
+	if j.wtRepo != "" { // a review worktree of the bridge's (detached): the PR's branch (none: a fork's)
+		b, err = j.branch, nil
+	}
 	if err != nil || b == "" || strings.ContainsAny(b[:1], "-+") { // an option, a forced refspec
 		return ""
 	}
@@ -1075,29 +1289,39 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 		}
 	}
 	cs := checkoutsOf(st, parts[0], parts[1])
-	branch, base := "", ""
+	var branch, base string
+	var fork, told bool
 	if len(cs) > 0 {
-		branch, base = prRefs(pr)
+		branch, base, fork, told = prRefs(pr)
 	}
 	mismatch := false
-	// the checkout on its branch (its worker's) first, reviewed as it is, as an agent's: crit's next round re-reads a
-	// checkout, but keeps a PR at the head it fetched at the start
+	// the checkout on its branch (its worker's) first, reviewed as it is, as an agent's; else a worktree of the bridge's
+	// (reviewWorktree) next to the first checkout of its repo, on the branch's latest commit: crit re-reads a checkout each
+	// round, where `crit --pr` keeps the head it fetched at its start
 	for _, local := range []bool{true, false} {
 		for _, w := range cs {
-			if (branch != "" && w.Branch != nil && *w.Branch == branch) != local {
+			if (!fork && branch != "" && w.Branch != nil && *w.Branch == branch) != local {
 				continue
 			}
 			if a := dirAccount(w.CheckoutPath); a != "" && a != j.account {
 				mismatch = true
 				continue
 			}
-			j.dir, j.args = w.CheckoutPath, []string{"--no-open", "--pr", parts[3]}
-			if local {
-				j.args = []string{"--no-open"}
-				// against the PR's base where crit would take another (origin's default branch, else main): a stacked PR's
-				if base != cmp.Or(originDefault(w.CheckoutPath), "main") {
-					j.base = base
+			if !told {
+				return j, http.StatusBadGateway, "gh_failed", "gh can't say the branches of " + pr
+			}
+			j.args = []string{"--no-open"}
+			if !local {
+				j.dir, j.wtRepo, j.prNum, j.base = reviewWorktreeDir(w.CheckoutPath, parts[3]), w.CheckoutPath, parts[3], base
+				if !fork {
+					j.branch = branch
 				}
+				return j, 0, "", ""
+			}
+			j.dir = w.CheckoutPath
+			// against the PR's base where crit would take another (origin's default branch, else main): a stacked PR's
+			if base != cmp.Or(originDefault(w.CheckoutPath), "main") {
+				j.base = base
 			}
 			return j, 0, "", ""
 		}
@@ -1119,18 +1343,18 @@ func gitTop(dir string) string {
 	return strings.TrimSpace(string(out))
 }
 
-// prRefs is a PR's head and base branches, as the user's gh says ("": gh can't say, or the PR is from a fork, whose
-// branch no checkout here is on).
-func prRefs(pr string) (head, base string) {
+// prRefs is a PR's head and base branches as the user's gh says, and whether it is a fork's (whose branch no checkout here
+// is on); told: gh said, branch names git can't take for an option.
+func prRefs(pr string) (head, base string, fork, told bool) {
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	out, err := exec.CommandContext(ctx, "gh", "pr", "view", pr, "--json", "headRefName,baseRefName,isCrossRepository",
-		"--jq", `select(.isCrossRepository | not) | .headRefName + " " + .baseRefName`).Output()
-	if err != nil {
-		return "", ""
+		"--jq", `.headRefName + " " + .baseRefName + " " + (.isCrossRepository | tostring)`).Output()
+	f := strings.Fields(string(out)) // a branch's name has no space
+	if err != nil || len(f) != 3 || strings.HasPrefix(f[0], "-") || strings.HasPrefix(f[1], "-") {
+		return "", "", false, false
 	}
-	head, base, _ = strings.Cut(strings.TrimSpace(string(out)), " ") // a branch's name has no space
-	return head, base
+	return f[0], f[1], f[2] == "true", true
 }
 
 // checkoutsOf is the checkouts of owner/repo among herdr's workspaces (by their origin's last two parts: an ssh
