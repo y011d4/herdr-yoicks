@@ -2450,7 +2450,9 @@ async function h12(c: Ctx) {
   await hlDesk(c, 'wc-h1');
   const INPUT = `document.getElementById('pane-input')`, LATER = `document.querySelector('[data-deferred]')`;
   const mark = await hlMark(c, 'wc-h1');
-  const ask = `ask wc-h12-${crypto.randomUUID()}`; // (the fake asks one question for any "ask …") its own words in the chat, no earlier run's a prefix of them: what follows them is this turn's
+  // this run's words in the chat, which no earlier run's (a resumed session's) are a prefix of
+  const run = crypto.randomUUID();
+  const ask = `ask wc-h12-${run}`; // (the fake asks one question for any "ask …") what follows it is this turn's
   await compose(c, ask);
   const panel = await pg.until(`!!document.getElementById('headless-prompt-later') && ${INPUT}.disabled`, 5000);
   await pg.tapEl(`document.getElementById('headless-prompt-later')`);
@@ -2458,7 +2460,7 @@ async function h12(c: Ctx) {
   const told = await waitFn(async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'tool_result' && i.isError && i.text.startsWith('This question is deferred: ')), 5000, 200);
   // after this turn's message and question (a resumed session's chat may hold an earlier notice); the chat's own pace, as the echo below
   const notice = await pg.until(`(() => { const t = ${CHAT}, a = t.indexOf(${js(ask)}), q = a < 0 ? -1 : t.indexOf('Which fruit?', a); return q > 0 && t.indexOf('[yoicks] Answer later', q) > q; })()`, 8000);
-  const word = `meanwhile ${Date.now() % 100000}`;
+  const word = `meanwhile ${run}`;
   await compose(c, word);
   const went = await pg.until(`${CHAT}.includes(${js(`echo: ${word}`)})`, 8000);
   await pg.tapEl(`${LATER}.querySelector('[data-action=question-expand]')`);
