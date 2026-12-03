@@ -146,7 +146,9 @@ func TestPluginBuildWithoutPnpm(t *testing.T) {
 	// and run
 	for _, pkg := range []string{"{\n  \"engines\": {}\n}\n", "{\n  \"packageManager\": [\"pnpm@1.2.3\"]\n}\n"} {
 		os.Remove(filepath.Join(root, "log"))
-		os.WriteFile(filepath.Join(root, "package.json"), []byte(pkg), 0o644)
+		if err := os.WriteFile(filepath.Join(root, "package.json"), []byte(pkg), 0o644); err != nil {
+			t.Fatal(err)
+		}
 		again := exec.Command("sh", "scripts/plugin-build.sh")
 		again.Dir, again.Env = root, cmd.Env
 		if out, err := again.CombinedOutput(); err == nil || !strings.Contains(string(out), "needs go and pnpm") {
