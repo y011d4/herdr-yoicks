@@ -74,7 +74,7 @@ and `todo-prs`, last, are for a schedule's check: they read a Desk's to-do list,
   `ENDED (to-do <id>, worker <name>)` once no agent of that name runs under the Desk's Claude account. All the PRs are
   asked of GitHub in one request through your `gh`, the workers of herdr; it changes nothing. A `gh` or herdr failure, a
   list it can't read or a Desk `config.json` doesn't have exits 1. The check of the
-  [To-do watch](../guide/schedules#todo-watch) template runs it.
+  [To-do watch](../guide/schedules#todo-watch) template runs it, a short `#!/bin/sh` script whose comments say this.
 - `todo-prs <desk>` — the github.com PRs on that Desk's to-do list that are no longer open, as `todo-status` prints
   them (`MERGED|CLOSED|UNREADABLE …`), and nothing else: the check of schedules made from the PR merges template there
   was before To-do watch. A `gh` failure, a list it can't read or a Desk `config.json` doesn't have exits 1.
