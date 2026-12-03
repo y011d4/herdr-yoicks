@@ -149,6 +149,23 @@ describe('renderMarkdown — blocks', () => {
     assert.equal(code('say ```a b``` now'), 'a b', 'an inline one: as written');
   });
 
+  it('closes a fence only with a line of its own character, at least as many and nothing else (CommonMark)', () => {
+    const codes = (md: string): string[] => [...renderMarkdown(md).matchAll(/<code>([^]*?)<\/code>/g)].map((m) => m[1]);
+    const inner = 'before\n```python\nx = 1\n```\nafter';
+    const repro = `\`\`\`\`\n${inner}\n\`\`\`\``;
+    assert.deepEqual(codes(repro), [inner], 'one block, the fences in it as text');
+    assert.doesNotMatch(renderMarkdown(repro), /chat-p/, 'nothing outside it');
+    assert.deepEqual(codes('~~~python\nbefore\n```\nx\n```\n~~~'), ['before\n```\nx\n```'], 'tildes around backticks');
+    assert.match(renderMarkdown('~~~python\nx\n~~~'), /data-lang="python"/);
+    assert.deepEqual(codes('```\na\n~~~\nb\n```'), ['a\n~~~\nb'], 'backticks around tildes');
+    assert.deepEqual(codes('```sh\na\n```sh\nb\n```'), ['a\n```sh\nb'], 'a fence with an info string closes nothing');
+    assert.deepEqual(codes('````\na\n```\nb\n`````\nc'), ['a\n```\nb'], 'a longer one closes it');
+    assert.deepEqual(codes('```\na\n---'), ['a\n---'], 'never closed: to the end');
+    assert.match(renderMarkdown('> ```\n> a\n> ```'), /<blockquote class="chat-quote"><div class="chat-code-box[^"]*"><pre class="chat-code"><code>a<\/code>/, 'in a quote');
+    assert.match(renderMarkdown('a `b` ``c`d`` e'), /a <code>b<\/code> <code>c`d<\/code> e/, 'inline code as before, a longer run around a backtick');
+    assert.match(renderMarkdown('| A | B |\n|---|---|\n| `x` | 2 |'), /<table class="chat-table"><thead><tr><th>A<\/th><th>B<\/th><\/tr><\/thead><tbody><tr><td><code>x<\/code><\/td><td>2<\/td><\/tr><\/tbody><\/table>/, 'a table as before');
+  });
+
   it('renders GFM tables with alignment', () => {
     const h = renderMarkdown('| A | B |\n|:--|--:|\n| 1 | 2 |');
     assert.match(h, /<table class="chat-table">/);
@@ -245,6 +262,17 @@ describe('the chat log (ui/ChatLog.tsx): assistant + user turns use the markdown
       await fire(() => copies(container)[1].click());
       assert.deepEqual(getToasts().slice(toasts).map((t) => t.title), ['Not copied']);
       assert.equal(copies(container)[1].getAttribute('aria-label'), 'Copy code');
+      await unmount();
+    });
+
+    it('copies a block holding a shorter fence as written, that fence included', async () => {
+      const copied: string[] = [];
+      vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
+      const inner = 'before\n```python\nx = 1\n```\nafter';
+      const { container, unmount } = await render(createElement(ChatItem, { item: { kind: 'assistant', text: `\`\`\`\`\n${inner}\n\`\`\`\``, sidechain: false, ts: null }, desk: true, today: 0 }));
+      assert.equal(copies(container).length, 1);
+      await fire(() => copies(container)[0].click());
+      assert.deepEqual(copied, [inner]);
       await unmount();
     });
   });
@@ -541,7 +569,9 @@ describe('conversationItems / latestActivity (desk chat)', () => {
     // never cut, the message as it was sent: Markdown's other rules, a heading's underline, a `---` with text right
     // after it, front matter, one in a quote, a table, a list or a code block (fenced, indented), a line with more on it
     for (const whole of ['a\n\n***\n\nb', 'a\n\n___\n\nb', 'a\n\n- - -\n\nb', 'a\n\n===\n\nb', 'Title\n---\n\nb', 'a\n\n---\nb', '---\ntitle: x\n---\n\nbody',
-      'a\n\n> ---\n\nb', '| a |\n|---|\n| b |', '- a\n\n    ---\n\n- b', 'a\n```\n\n---\n\n```\nb', 'a -- b\n\n--- b\n\nc', ' padded \n']) {
+      'a\n\n> ---\n\nb', '| a |\n|---|\n| b |', '- a\n\n    ---\n\n- b', 'a\n```\n\n---\n\n```\nb', 'a -- b\n\n--- b\n\nc', ' padded \n',
+      // a fence inside a longer one, or of the other character, is the code's: neither a cut nor a hidden tag line under it
+      '````\n```\n\n---\n\n<!-- thread w-a: s -->\nx\n```\n````', '~~~\n```\n\n---\n\n```\n~~~', '```\n~~~\n\n---\n\n~~~\n```']) {
       const one = at(whole);
       assert.ok(conversationItems([one])[0] === one, whole);
     }
@@ -826,6 +856,11 @@ describe('splitSuggestions / latestSuggestions', () => {
     assert.deepEqual(conversationItems([said(split)]).map((i) => i.kind === 'assistant' && i.text), ['…first post…', '…second post…']);
     const between = 'one\n<!-- suggest\na\n-->\n---\n\ntwo'; // the block was the blank line over the ---
     assert.deepEqual(conversationItems([said(between)]).map((i) => i.kind === 'assistant' && i.text), ['one', 'two']);
+  });
+  it('leaves a block inside a code block as the code\'s', () => {
+    const quoted = '````md\n```\n<!-- suggest\na\n-->\n```\n````';
+    assert.deepEqual(splitSuggestions(quoted), { text: quoted, suggestions: [] });
+    assert.deepEqual(splitSuggestions('```\n<!-- suggest\n```\nok\n<!-- suggest\nyes\n-->'), { text: '```\n<!-- suggest\n```\nok', suggestions: ['yes'] }, 'one never ended there takes no block after it');
   });
   it('never offers markup: a rule, an arrow, a blank line, a comment\'s opening', () => {
     assert.deepEqual(splitSuggestions('x\n<!-- suggest\nok\n---\n\n- \n->\n<!-- suggest\n--->').suggestions, ['ok']);

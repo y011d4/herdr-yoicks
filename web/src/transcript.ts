@@ -91,7 +91,7 @@ function renderInline(raw: string): string {
   const link = (href: string, html: string): string =>
     put(`<a class="chat-link" href="${href}" target="_blank" rel="noopener noreferrer">${html}</a>`);
   const s = escapeHtml(raw.replace(/\\u0000/g, '')) // strip the placeholder sentinel from input
-    .replace(/`([^`\n]+)`/g, (_m, c) => put(`<code>${c}</code>`))
+    .replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_m, _run, c) => put(`<code>${c}</code>`)) // closed by a run as long (CommonMark)
     .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (m, text, url) => {
       const href = safeUrl(url);
       return href ? link(href, emphasis(text)) : m;
@@ -197,7 +197,7 @@ function renderBlocks(text: string): string {
         quote.push(lines[i].replace(/^ {0,3}>[ \t]?/, ''));
         i++;
       }
-      html += `<blockquote class="chat-quote">${renderBlocks(quote.join('\n'))}</blockquote>`;
+      html += `<blockquote class="chat-quote">${renderMarkdown(quote.join('\n'))}</blockquote>`;
       continue;
     }
 
@@ -244,27 +244,46 @@ function renderBlocks(text: string): string {
   return html;
 }
 
+// A fenced code block's opening line, as CommonMark's: three or more backticks or tildes (indented any amount: a list
+// item's), a backtick one's info string without a backtick. [1] its indent, [2] the fence, [3] the info string
+const FENCE = /^([ \t]*)(`{3,}(?!.*`)|~{3,})(.*)$/s;
+// only a line of the fence's own character, at least as many and nothing else, closes it
+const closes = (open: RegExpExecArray, line: string): boolean => {
+  const t = line.trim();
+  return t.length >= open[2].length && t === open[2][0].repeat(t.length);
+};
+
+/** `text`'s lines in runs: each fenced code block's, its fences included (`open`: its opening line's FENCE match; one
+ *  never closed runs to the end), and those between them (`open` null). What reads a message's markup reads only the
+ *  latter (renderMarkdown, splitPosts, splitSuggestions); joined with '\n', the lines are `text` again. */
+function fenceRuns(text: string): { open: RegExpExecArray | null; lines: string[] }[] {
+  const runs: { open: RegExpExecArray | null; lines: string[] }[] = [];
+  let open: RegExpExecArray | null = null;
+  for (const line of text.split('\n')) {
+    const block: RegExpExecArray | null = open ?? FENCE.exec(line);
+    open = block && (block !== open || !closes(block, line)) ? block : null;
+    const run = runs.at(-1);
+    if (run && run.open === block) run.lines.push(line);
+    else runs.push({ open: block, lines: [line] });
+  }
+  return runs;
+}
+
 // Full-ish markdown for chat prose: fenced code blocks are kept verbatim in
 // <pre>, in a box of their own (the chat puts their Copy in it, shown on its hover: group/code); every other region is block-parsed. Dependency-free and XSS-safe (all
 // text is escaped before formatting; only http(s) links become anchors).
 export function renderMarkdown(src: string): string {
-  const parts = src.replace(/\\u0000/g, '').split('```');
   let html = '';
-  for (let i = 0; i < parts.length; i++) {
-    if (i % 2 === 1) {
-      const seg = parts[i];
-      const nl = seg.indexOf('\n');
-      const first = nl >= 0 ? seg.slice(0, nl).trim() : '';
-      // drop the ```lang line, and the closing fence's line (its indent, under a list item, is no line of the code)
-      let body = (nl >= 0 ? seg.slice(nl + 1) : seg).replace(/\n[ \t]*$/, '');
-      // a fence indented on its line (a list item's) is indented that much in each line: as CommonMark, that much off
-      const indent = /(?:^|\n)( +)$/.exec(parts[i - 1])?.[1].length;
-      if (indent) body = body.replace(new RegExp(`^ {1,${indent}}`, 'gm'), '');
-      const lang = /^[\w+.-]+$/.test(first) ? ` data-lang="${escapeHtml(first)}"` : '';
-      html += `<div class="chat-code-box group/code"><pre class="chat-code"${lang}><code>${escapeHtml(body)}</code></pre></div>`;
-    } else {
-      html += renderBlocks(parts[i]);
-    }
+  for (const { open, lines } of fenceRuns(src.replace(/\\u0000/g, ''))) {
+    if (!open) { html += renderBlocks(lines.join('\n')); continue; }
+    // without its fences' lines (one never closed has no closing one)
+    let body = lines.slice(1, lines.length > 1 && closes(open, lines.at(-1)!) ? -1 : undefined).join('\n');
+    // a fence indented on its line (a list item's) is indented that much in each line: as CommonMark, that much off
+    const indent = open[1].length;
+    if (indent) body = body.replace(new RegExp(`^[ \\t]{1,${indent}}`, 'gm'), '');
+    const first = open[3].trim();
+    const lang = /^[\w+.-]+$/.test(first) ? ` data-lang="${escapeHtml(first)}"` : '';
+    html += `<div class="chat-code-box group/code"><pre class="chat-code"${lang}><code>${escapeHtml(body)}</code></pre></div>`;
   }
   return html;
 }
@@ -430,12 +449,12 @@ const blank = (line: string | undefined): boolean => !line?.trim();
  */
 export function splitPosts(text: string): string[] {
   const posts: string[][] = [[]];
-  let fenced = false; // as renderMarkdown reads them: every ``` opens or closes a block
-  const lines = text.split('\n');
+  const runs = fenceRuns(text);
+  const fenced = runs.flatMap((r) => r.lines.map(() => !!r.open)); // each line's: as renderMarkdown reads them
+  const lines = runs.flatMap((r) => r.lines);
   for (const [i, line] of lines.entries()) {
-    if (!fenced && POST_BREAK.test(line) && blank(lines[i - 1]) && blank(lines[i + 1])) posts.push([]);
+    if (!fenced[i] && POST_BREAK.test(line) && blank(lines[i - 1]) && blank(lines[i + 1])) posts.push([]);
     else posts.at(-1)!.push(line);
-    if (line.split('```').length % 2 === 0) fenced = !fenced;
   }
   return posts.length === 1 ? [text] : posts.map((p) => p.join('\n').trim()).filter(Boolean);
 }
@@ -488,17 +507,23 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
 // Desk offers them over its composer. At most 3, each one line of at most SUGGESTION_MAX characters. Forgiving where a
 // reply has more than one (a block under each of its posts): each ends at its own first `-->`, every one is hidden, and
 // the last one's are offered, as rules.md has the block come last (a union cut at 3 could halve the pick it ends on).
-// ponytail: a block inside a code fence is hidden too; fence-aware parsing if an orchestrator ever quotes the format.
+// One inside a code block is the code's (fenceRuns).
 const SUGGEST_RE = /[ \t]*<!--[ \t]*suggest[ \t]*\n([\s\S]*?)-->[ \t]*/g;
 const NOT_A_SUGGESTION = /^(?:<!--|[-*_=<>!\s]*$)/; // a blank line, a rule (`---`), an arrow, a comment's opening
 const SUGGESTION_MAX = 60;
 
 /** A message's text without its suggestions' blocks, and the last block's suggestions ([]: none). */
 export function splitSuggestions(text: string): { text: string; suggestions: string[] } {
-  const last = [...text.matchAll(SUGGEST_RE)].at(-1);
+  let last: RegExpExecArray | undefined;
+  const rest = fenceRuns(text).map(({ open, lines }) => {
+    const run = lines.join('\n');
+    if (open) return run;
+    last = [...run.matchAll(SUGGEST_RE)].at(-1) ?? last;
+    return run.replace(SUGGEST_RE, '');
+  }).join('\n');
   if (!last) return { text, suggestions: [] };
   const lines = last[1].split('\n').map((l) => l.replace(/^\s*[-*]\s+/, '').trim()).filter((l) => !NOT_A_SUGGESTION.test(l) && [...l].length <= SUGGESTION_MAX);
-  return { text: text.replace(SUGGEST_RE, '').trimEnd(), suggestions: [...new Set(lines)].slice(0, 3) };
+  return { text: rest.trimEnd(), suggestions: [...new Set(lines)].slice(0, 3) };
 }
 
 // What a Desk's post is about (orchestrator/rules.md): a hidden first line, `<!-- thread <name>[, <name>…][: <summary>] -->`,
