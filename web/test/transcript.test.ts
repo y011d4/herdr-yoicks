@@ -161,8 +161,14 @@ describe('renderMarkdown — blocks', () => {
     assert.deepEqual(codes('```sh\na\n```sh\nb\n```'), ['a\n```sh\nb'], 'a fence with an info string closes nothing');
     assert.deepEqual(codes('````\na\n```\nb\n`````\nc'), ['a\n```\nb'], 'a longer one closes it');
     assert.deepEqual(codes('```\na\n---'), ['a\n---'], 'never closed: to the end');
+    assert.deepEqual(codes('~~~\na\n    ~~~\nb\n~~~'), ['a\n    ~~~\nb'], 'one indented 4 more is the code\'s');
+    const item = renderMarkdown('- ```sh\n  x\n  ```\n- next');
+    assert.deepEqual(codes('- ```sh\n  x\n  ```\n- next'), ['x'], 'one on a list item\'s line: its indent off');
+    assert.match(item, /^<ul class="chat-ul"><li><\/li><\/ul><div class="chat-code-box[^"]*"><pre class="chat-code" data-lang="sh">.*<li>next<\/li>/, 'its bullet, as before');
+    assert.match(renderMarkdown('1. a\n2. ```\n   x\n   ```'), /^<ol class="chat-ol"><li>a<\/li><li><\/li><\/ol><div/, 'in its list');
     assert.match(renderMarkdown('> ```\n> a\n> ```'), /<blockquote class="chat-quote"><div class="chat-code-box[^"]*"><pre class="chat-code"><code>a<\/code>/, 'in a quote');
     assert.match(renderMarkdown('a `b` ``c`d`` e'), /a <code>b<\/code> <code>c`d<\/code> e/, 'inline code as before, a longer run around a backtick');
+    assert.match(renderMarkdown('`a\u2028b`'), /<code>a\u2028b<\/code>/, 'a line separator in it, as before');
     assert.match(renderMarkdown('| A | B |\n|---|---|\n| `x` | 2 |'), /<table class="chat-table"><thead><tr><th>A<\/th><th>B<\/th><\/tr><\/thead><tbody><tr><td><code>x<\/code><\/td><td>2<\/td><\/tr><\/tbody><\/table>/, 'a table as before');
   });
 

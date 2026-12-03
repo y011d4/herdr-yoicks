@@ -91,7 +91,7 @@ function renderInline(raw: string): string {
   const link = (href: string, html: string): string =>
     put(`<a class="chat-link" href="${href}" target="_blank" rel="noopener noreferrer">${html}</a>`);
   const s = escapeHtml(raw.replace(/\\u0000/g, '')) // strip the placeholder sentinel from input
-    .replace(/(?<!`)(`+)(?!`)(.+?)(?<!`)\1(?!`)/g, (_m, _run, c) => put(`<code>${c}</code>`)) // closed by a run as long (CommonMark)
+    .replace(/(?<!`)(`+)(?!`)([^\n]+?)(?<!`)\1(?!`)/g, (_m, _run, c) => put(`<code>${c}</code>`)) // closed by a run as long (CommonMark)
     .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (m, text, url) => {
       const href = safeUrl(url);
       return href ? link(href, emphasis(text)) : m;
@@ -244,13 +244,14 @@ function renderBlocks(text: string): string {
   return html;
 }
 
-// A fenced code block's opening line, as CommonMark's: three or more backticks or tildes (indented any amount: a list
-// item's), a backtick one's info string without a backtick. [1] its indent, [2] the fence, [3] the info string
-const FENCE = /^([ \t]*)(`{3,}(?!.*`)|~{3,})(.*)$/s;
-// only a line of the fence's own character, at least as many and nothing else, closes it
+// A fenced code block's opening line, as CommonMark's: three or more backticks or tildes (indented any amount, or after
+// a list item's marker: in a list item), a backtick one's info string without a backtick. [1] what comes before it (its
+// indent: the list item's), [2] the fence, [3] the info string
+const FENCE = /^([ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?)(`{3,}(?!.*`)|~{3,})(.*)$/s;
+// only a line of the fence's own character, at least as many and nothing else, closes it, indented at most 3 more
 const closes = (open: RegExpExecArray, line: string): boolean => {
   const t = line.trim();
-  return t.length >= open[2].length && t === open[2][0].repeat(t.length);
+  return t.length >= open[2].length && t === open[2][0].repeat(t.length) && line.search(/\S/) <= open[1].length + 3;
 };
 
 /** `text`'s lines in runs: each fenced code block's, its fences included (`open`: its opening line's FENCE match; one
@@ -274,8 +275,12 @@ function fenceRuns(text: string): { open: RegExpExecArray | null; lines: string[
 // text is escaped before formatting; only http(s) links become anchors).
 export function renderMarkdown(src: string): string {
   let html = '';
+  let text = ''; // what comes before the next code block
   for (const { open, lines } of fenceRuns(src.replace(/\\u0000/g, ''))) {
-    if (!open) { html += renderBlocks(lines.join('\n')); continue; }
+    if (!open) { text += lines.join('\n'); continue; }
+    // a list item's marker before it is its bullet, in that list (as before)
+    html += renderBlocks(text + (open[1].trim() ? `\n${open[1]}` : ''));
+    text = '';
     // without its fences' lines (one never closed has no closing one)
     let body = lines.slice(1, lines.length > 1 && closes(open, lines.at(-1)!) ? -1 : undefined).join('\n');
     // a fence indented on its line (a list item's) is indented that much in each line: as CommonMark, that much off
@@ -285,7 +290,7 @@ export function renderMarkdown(src: string): string {
     const lang = /^[\w+.-]+$/.test(first) ? ` data-lang="${escapeHtml(first)}"` : '';
     html += `<div class="chat-code-box group/code"><pre class="chat-code"${lang}><code>${escapeHtml(body)}</code></pre></div>`;
   }
-  return html;
+  return html + renderBlocks(text);
 }
 
 // the bridge writes each of its lines at a line's start: an indented one is the user's (a list item's, a quote's)
