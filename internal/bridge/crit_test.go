@@ -632,18 +632,29 @@ func TestCritRoundTakenUp(t *testing.T) {
 			t.Error("taken, though it never started on it")
 		}
 	})
-	t.Run("herdr gone mid-turn: taken if the agent works on it", func(t *testing.T) {
+	// herdr gone while it holds the prompt's wait (its clock never reaches the stall): the worker's script for the text
+	// has run, then the connection drops
+	gone := func(t *testing.T, script func(w *fakeherdr.World, pane string)) (*testBridge, <-chan bool) {
 		b, _, deliver := setup(t)
-		b.world.OnPrompt(func(pane, _ string) { b.world.Set(pane, "working") })
+		ran := make(chan struct{})
+		b.world.OnPrompt(func(pane, _ string) { script(b.world, pane); close(ran) })
 		back := deliver()
-		waitUntil(t, 5*time.Second, "the prompt", func() bool { return len(b.world.Prompts()) == 1 })
+		<-ran
 		waitUntil(t, 5*time.Second, "the wait dropped", func() bool { return b.fake.DropRequests() > 0 })
+		return b, back
+	}
+	t.Run("herdr gone mid-turn, the agent on it: back once its turn ends", func(t *testing.T) {
+		b, back := gone(t, func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
 		endsWithTurn(t, b, back)
-
-		b.world.OnPrompt(func(string, string) {}) // this one it never starts on
-		back = deliver()
-		waitUntil(t, 5*time.Second, "the prompt", func() bool { return len(b.world.Prompts()) == 2 })
-		waitUntil(t, 5*time.Second, "the wait dropped", func() bool { return b.fake.DropRequests() > 0 })
+	})
+	t.Run("herdr gone, the agent's turn on it over by then: taken", func(t *testing.T) {
+		_, back := gone(t, func(w *fakeherdr.World, pane string) { w.Set(pane, "done") }) // a completion, no working seen
+		if !<-back {
+			t.Error("not taken, though its completion went up")
+		}
+	})
+	t.Run("herdr gone, the agent not on it: not taken", func(t *testing.T) {
+		_, back := gone(t, func(*fakeherdr.World, string) {})
 		if <-back {
 			t.Error("taken by an agent that isn't on it")
 		}

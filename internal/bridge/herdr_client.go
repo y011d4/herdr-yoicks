@@ -68,6 +68,10 @@ func herdrRPC(socketPath, method string, params map[string]any) (json.RawMessage
 	return herdrCall(context.Background(), socketPath, method, params, requestTimeout())
 }
 
+// errNoAnswer: the request went out whole and herdr closed its connection without an answer (herdr going away, a
+// restart): it may have done what was asked.
+var errNoAnswer = errors.New("connection closed")
+
 // herdrCall is herdrRPC with a deadline of timeout (0: none, for herdr's waits, which have
 // none of their own); ctx's end closes the connection, so a wait can be given up.
 func herdrCall(ctx context.Context, socketPath, method string, params map[string]any, timeout time.Duration) (json.RawMessage, error) {
@@ -121,7 +125,7 @@ func herdrCall(ctx context.Context, socketPath, method string, params map[string
 				return nil, ctx.Err()
 			}
 			logf("[herdr-client] rpc %s closed without response %s", method, safeParamsForLog(params))
-			return nil, errors.New("connection closed")
+			return nil, errNoAnswer
 		}
 		var msg struct {
 			ID     string          `json:"id"`
