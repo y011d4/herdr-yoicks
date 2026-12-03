@@ -2,6 +2,7 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
+import './render.ts'; // React's act environment, as the other tests have it
 
 // The PR screenshots' build (shots.tsx) draws a component alone at #/shot/<name>, on the origin an app may be open on.
 describe('a shot', () => {
