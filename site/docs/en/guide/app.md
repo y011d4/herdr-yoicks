@@ -92,12 +92,14 @@ in a tab of its own, so the app stays as it was: comment on lines, then **Finish
   says which branch; a stacked PR's against its base), so each round shows what was changed there.
   Without one (two stacked PRs worked on in one worktree, say), the bridge makes a worktree of its own next to a
   checkout of the PR's repository that is open in a herdr workspace (none open: the app says so), named
-  `<repo>-wt-review-<n>`, detached at the branch's latest commit (the local branch's, so a worker's commits show before
-  they are pushed, unless origin's is ahead; a fork's PR's as pushed), and reviews it the same way, against the PR's
-  base. It moves that worktree to the branch's latest commit whenever the review's comments change (an agent's replies)
-  and before each next round, so crit shows the new code and moves the comments with it, by its diff: one on a line
-  that moved follows it, one on a line rewritten in place stays on it. It removes the worktree when the review ends,
-  and never touches a directory of that name that isn't such a worktree (the review is refused instead).
+  `<repo>-wt-review-<n>` and locked by git as the bridge's, detached at the branch's latest commit (the local branch's,
+  so a worker's commits show before they are pushed, where it has origin's; else origin's: a local branch behind it or
+  apart from it is not the PR; a fork's PR's as pushed), and reviews it the same way, against the PR's base. It moves
+  that worktree to the branch's latest commit whenever the review's comments change (an agent's replies) and before each
+  next round. crit shows the new code from the next round (or when you reload its page: crit redraws a page's code only
+  then) and moves the comments with it, by its diff: one on a line that moved follows it, one on a line rewritten in
+  place stays on it. The worktree is removed when the review ends. A directory of that name that isn't such a worktree
+  of this bridge's (yours, a symlink, another bridge's) is never touched: the review is refused instead.
 - While it runs, the agent's row (the to-do item) says **review open**, and its menu has **Open review** (the same
   review, in a new tab) and **Stop review** (it ends, between rounds too; nothing is sent). The bridge also stops a review no page has
   looked at for 15 minutes, and all of them when it stops. A checkout has one review at a time: another agent's in it

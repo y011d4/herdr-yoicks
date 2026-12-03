@@ -898,10 +898,32 @@ func TestCritReviewWorktree(t *testing.T) {
 	if b, err := os.ReadFile(filepath.Join(in, "mine")); err != nil || string(b) != "x" {
 		t.Errorf("the dir in the way was touched: %v", err)
 	}
-	// a fork's PR: origin's refs/pull/<n>/head, in a worktree a review left (taken, moved there)
+	// nor the user's own clean, detached worktree there, nor a symlink to one: never checked out over, nor removed
+	os.RemoveAll(in)
+	mine := filepath.Join(tmp, "mine")
+	git(repo, "worktree", "add", "-q", "--detach", mine, base)
+	os.WriteFile(filepath.Join(mine, ".env"), []byte("x"), 0o600) // untracked: what a removal would take
+	os.WriteFile(filepath.Join(repo, ".git", "info", "exclude"), []byte(".env\n"), 0o600)
+	for _, place := range []func(){
+		func() { os.Symlink(mine, in) },
+		func() { os.Remove(in); git(repo, "worktree", "move", mine, in); mine = in },
+	} {
+		place()
+		if code, out := post("8"); code != 502 || !strings.Contains(out, "in the way") {
+			t.Errorf("the user's worktree in the way: %d %s", code, out)
+		}
+		if got := git(mine, "rev-parse", "HEAD"); got != base {
+			t.Errorf("the user's worktree was moved to %s", got)
+		}
+		if _, err := os.Stat(filepath.Join(mine, ".env")); err != nil {
+			t.Errorf("the user's worktree was removed: %v", err)
+		}
+	}
+	// a fork's PR: origin's refs/pull/<n>/head, in a worktree a review of this bridge left (its lock's reason: taken, moved
+	// there)
 	git(repo, "push", "-q", "origin", c1+":refs/pull/9/head")
 	left := reviewWorktreeDir(repo, "9")
-	git(repo, "worktree", "add", "-q", "--detach", left, base)
+	git(repo, "worktree", "add", "-q", "--lock", "--reason", b.srv.crits.owner, "--detach", left, base)
 	code, id = post("9")
 	if code != 200 {
 		t.Fatalf("a fork's: %d %s", code, id)
@@ -1191,5 +1213,54 @@ func TestCritFailedStartHandsNothingOver(t *testing.T) {
 	}
 	if v := critViews(b); len(v) != 0 {
 		t.Errorf("kept: %+v", v)
+	}
+}
+
+// The ref a review worktree takes of a branch: the local one where it has origin's, else origin's (behind, apart, or
+// none here); origin's fetched whatever the clone's refspec (a single-branch clone tracks no other), no FETCH_HEAD written.
+func TestNewerRef(t *testing.T) {
+	tmp, _ := filepath.EvalSymlinks(t.TempDir())
+	git := func(dir string, args ...string) string {
+		t.Helper()
+		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).Output()
+		if err != nil {
+			t.Fatalf("git %v: %v", args, err)
+		}
+		return strings.TrimSpace(string(out))
+	}
+	origin, full, single := filepath.Join(tmp, "o.git"), filepath.Join(tmp, "full"), filepath.Join(tmp, "single")
+	git(tmp, "init", "-q", "--bare", origin)
+	git(tmp, "clone", "-q", origin, full)
+	git(full, "commit", "-q", "--allow-empty", "-m", "base")
+	main := git(full, "symbolic-ref", "--short", "HEAD")
+	commit := func(dir, parent, msg string) string {
+		return git(dir, "commit-tree", "-p", parent, "-m", msg, parent+"^{tree}")
+	}
+	c1 := commit(full, "HEAD", "c1")
+	git(full, "push", "-q", "origin", "HEAD:refs/heads/"+main, c1+":refs/heads/b")
+	git(tmp, "clone", "-q", "--single-branch", "-b", main, origin, single)
+	want := func(name, ref, commit string) {
+		t.Helper()
+		gotRef, gotCommit, err := newerRef(context.Background(), single, "b")
+		if err != nil || gotRef != ref || gotCommit != commit {
+			t.Errorf("%s: %s %s %v, want %s %s", name, gotRef, gotCommit, err, ref, commit)
+		}
+	}
+	want("only on origin, a single-branch clone", "origin/b", c1)
+	if _, err := os.Stat(filepath.Join(single, ".git", "FETCH_HEAD")); err == nil {
+		t.Error("FETCH_HEAD written")
+	}
+	git(single, "branch", "b", c1)
+	want("the same", "b", c1)
+	c2 := commit(full, c1, "c2")
+	git(full, "push", "-q", "origin", c2+":refs/heads/b")
+	want("the local one behind", "origin/b", c2)
+	c3 := commit(single, c2, "c3")
+	git(single, "branch", "-f", "b", c3)
+	want("the local one ahead (work here, unpushed)", "b", c3)
+	git(single, "branch", "-f", "b", commit(single, c1, "elsewhere"))
+	want("apart (a stale branch of that name)", "origin/b", c2)
+	if _, _, err := newerRef(context.Background(), single, "none"); err == nil {
+		t.Error("a branch nowhere: no error")
 	}
 }

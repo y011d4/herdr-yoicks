@@ -191,14 +191,20 @@ All in `internal/bridge/` (one package):
   workspaces, `checkoutsOf`, by its origin's last two parts, the one on the PR's branch first, `prRefs` (gh: its two
   branches, a fork's never on one here), with `crit --no-open` as an agent's (a stacked PR's with `--base-branch` its base,
   `critJob.base`, not in its key); with none on it (two stacked PRs in one worktree), a worktree of the bridge's,
-  `reviewWorktree`: `<checkout>-wt-review-<n>` next to the first checkout (`reviewWorktreeDir`), made at the start (or one a
-  review left taken: clean, detached, of that repository; anything else there refuses it, untouched), detached at the
-  branch's latest commit, `reviewTip`: the newer of the local branch and origin's (`newerRef`: local unless strictly behind
-  origin, after a fetch; so a worker's unpushed commits show), a fork's `refs/pull/<n>/head`; reviewed against the PR's
-  base as the newer ref too; removed at its end (`removeReviewWorktree`, never with changes). `moveReview` moves it to the
-  branch's latest commit before each next round and once a `comments-changed` on crit's event stream has settled
-  (`followComments`, `settle`: a worker's `crit comment` reply, from any dir; never for a daemon it joined), and crit,
-  which re-reads a checkout as its page reads it and at each round, moves the comments by its diff. Not `crit --pr`: its
+  `reviewWorktree`: `<checkout>-wt-review-<n>` next to the first checkout (`reviewWorktreeDir`), made at the start with
+  `git worktree add --lock --reason <owner>` (`critReviews.owner`, of its state dir: a preview bridge's isn't
+  production's), or one a review of this bridge left taken (`ownWorktree`: that lock, clean, detached, at its top, of that
+  repository; anything else there, a symlink, the user's, another bridge's, refuses it untouched); one PR's at a time
+  (`wtBusy`: one still ending refuses a new start); detached at the branch's latest commit, `reviewTip`: `newerRef`, after
+  `git fetch --no-write-fetch-head origin +refs/heads/<b>:refs/remotes/origin/<b>` (a single-branch clone's too), the
+  local branch where it has origin's (a worker's unpushed commits), else origin's (behind or apart: a stale branch of that
+  name, a PR rebased elsewhere); a fork's `refs/pull/<n>/head`; reviewed against the PR's base as `newerRef` gives it;
+  released at its end (`releaseWorktree`, after a move on its way: unlocked and removed, never with changes nor where the
+  review only joined a daemon). git is cut short with a SIGTERM (`gitIn`), on which it removes its locks. `moveReview` moves it to the
+  branch's latest commit (its checkout never cut short) before each next round and once a `comments-changed` on crit's
+  event stream has settled (`followComments`, `settle`: a worker's `crit comment` reply, from any dir, or the user's own
+  comment; never for a daemon it joined), and crit, which re-reads a checkout at each round and as its page loads (it
+  redraws a page's code only then: its `comments-changed` refetches comments alone), moves the comments by its diff. Not `crit --pr`: its
   daemon resolves the PR once, its next round only connects, `POST /api/focus` (its stack picker's) moves it but leaves the
   comments where they were but for a search of their text, and `--range` keys the comments by both commits (all hidden
   once moved); all checked live on 0.23.2, `crit_live_test.go`, `-tags critlive`. The round's message says to commit on
@@ -1109,8 +1115,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 - Bind stays loopback-only by default; remote access is Tailscale's job
   (`tailscale serve`). No outbound requests unless `notify_url` is set, or a schedule's check command
   reaches out itself (the user's command, run as written), or the user reviews a PR in crit (gh asked its branches; with no checkout on
-  its branch, `git fetch origin` in the bridge's review worktree at its start, at comment changes and before each round,
-  a fork's with `git ls-remote origin`; crit's update check and sharing are off), or a to-do item with a github.com PR link comes due (the user's gh
+  its branch, `git fetch origin` of it and its base in that repository, no FETCH_HEAD, at its start, at comment changes
+  and before each round, a fork's with `git ls-remote origin`; crit's update check and sharing are off), or a to-do item with a github.com PR link comes due (the user's gh
   asks GitHub that PR's state, as `todo-status` does), or a worktree removal is asked for (once no agent runs in it,
   `git fetch origin` in its repository and, for a branch not upstream, the user's gh asked whether a PR of it was
   merged; removed or not).
