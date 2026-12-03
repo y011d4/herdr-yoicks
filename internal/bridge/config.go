@@ -73,7 +73,7 @@ func tightenConfig(configFile, data string) {
 		}
 		mode := info.Mode().Perm() &^ 0o077
 		if err := chmod(path, mode); err != nil {
-			if t, ok := chmodTold[path]; !ok || t.err != err.Error() || !os.SameFile(t.file, info) {
+			if t, ok := chmodTold[path]; !ok || t.err != err.Error() || !os.SameFile(t.file, info) || !t.file.ModTime().Equal(info.ModTime()) {
 				chmodTold[path] = chmodFail{info, err.Error()}
 				logf("[config] %s is readable by others (%04o), and could not be made %04o: %s", path, info.Mode().Perm(), mode, err)
 			}
@@ -84,8 +84,9 @@ func tightenConfig(configFile, data string) {
 	}
 }
 
-// chmodTold: each path whose failed chmod the log has, the file and the error (tightenConfig): a file put in its place,
-// or another error, is told again. chmod is os.Chmod but in tests.
+// chmodTold: each path whose failed chmod the log has, the file (its inode and time, which a file put in its place under
+// a freed inode doesn't share) and the error (tightenConfig): another file or another error is told again. chmod is
+// os.Chmod but in tests.
 type chmodFail struct {
 	file os.FileInfo
 	err  string

@@ -193,6 +193,16 @@ func TestTightenConfig(t *testing.T) {
 	if n := cantLines(); n != 4 {
 		t.Errorf("another file in its place: told %d times in all, want 4", n)
 	}
+	// a stat that fails but for a missing file (its dir unreadable a moment) forgets nothing: the same file, not told
+	if os.Getuid() != 0 { // root reads it all the same
+		os.Chmod(dir, 0)
+		tightenConfig(path, data)
+		os.Chmod(dir, 0o700)
+		tightenConfig(path, data)
+		if n := cantLines(); n != 4 {
+			t.Errorf("after a stat that failed: told %d times in all, want 4", n)
+		}
+	}
 }
 
 // The bridge starts on config.json with the Desks as its orchestrators: each dir of desks/ with a desk.json, in desk_order and
