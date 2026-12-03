@@ -60,11 +60,21 @@ func TestConfig(t *testing.T) {
 					{Name: "t", Label: "t", Desk: data + "/desks/t", Dir: data + "/desks/t/orchestrator", Env: map[string]string{}},
 					{Name: "n", Label: "n", Desk: data + "/desks/n", Dir: data + "/desks/n/orchestrator", Env: map[string]string{}},
 				})
-			told1 := `[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Desk does` + "\n"
-			eq(t, logged.String(), told1)
+			// its lines alone: the capture is the process's log, where a test before this one may still write a line
+			modeLines := func() []string {
+				var out []string
+				for _, l := range strings.Split(logged.String(), "\n") {
+					if strings.Contains(l, `"mode"`) {
+						out = append(out, l)
+					}
+				}
+				return out
+			}
+			told1 := []string{`[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Desk does`}
+			eq(t, modeLines(), told1)
 			// read again (the bridge reads the file each minute): told once per bridge
 			parseOrchestrators(fromJSON(t, `[{"name": "t", "mode": "tui"}]`), home, data)
-			eq(t, logged.String(), told1)
+			eq(t, modeLines(), told1)
 		})
 
 		t.Run("drops malformed entries and repeated names", func(t *testing.T) {
