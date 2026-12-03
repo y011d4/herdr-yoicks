@@ -695,6 +695,27 @@ func TestAStuckWSClientIsDroppedAndOthersAreNot(t *testing.T) {
 	}
 }
 
+// A Desk's alert is logged with the number of clients whose queue took it: one whose queue is full isn't counted.
+func TestAlertLogCountsTheQueuesThatTookIt(t *testing.T) {
+	b := startBridge(t, Config{}, nil, nil)
+	logged := captureLog(t)
+	full := &wsClient{srv: b.srv, queue: make(chan []byte, 1)}
+	full.ctx, full.cancel = context.WithCancel(context.Background())
+	full.queue <- []byte("{}")
+	room := &wsClient{srv: b.srv, queue: make(chan []byte, 1)}
+	room.ctx, room.cancel = context.WithCancel(context.Background())
+	b.srv.bmu.Lock()
+	b.srv.clients[full], b.srv.clients[room] = struct{}{}, struct{}{}
+	b.srv.bmu.Unlock()
+	b.srv.broadcastAlert(OrchestratorDef{Name: "h1"}, "exited", "Claude Code exited")
+	if got := logged.String(); !strings.Contains(got, "[alert] h1 exited: queued for 1 client(s)") {
+		t.Errorf("log: %q", got)
+	}
+	if len(room.queue) != 1 || full.ctx.Err() == nil {
+		t.Errorf("room's queue %d, the full one dropped: %v", len(room.queue), full.ctx.Err() != nil)
+	}
+}
+
 // Broadcasts racing each other (an event push, the minute timer, an account answer)
 // still leave the newest state as the last one sent.
 func TestConcurrentBroadcastsEndWithTheLatestState(t *testing.T) {
