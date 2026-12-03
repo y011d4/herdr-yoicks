@@ -639,7 +639,13 @@ func TestCritRoundTakenUp(t *testing.T) {
 		ran := make(chan struct{})
 		b.world.OnPrompt(func(pane, _ string) { script(b.world, pane); close(ran) })
 		back := deliver()
-		<-ran
+		select {
+		case <-ran:
+		case ok := <-back:
+			t.Fatalf("back (%v) before the worker was told", ok)
+		case <-time.After(5 * time.Second):
+			t.Fatal("the worker was never told")
+		}
 		waitUntil(t, 5*time.Second, "the wait dropped", func() bool { return b.fake.DropRequests() > 0 })
 		return b, back
 	}

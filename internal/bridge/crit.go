@@ -875,7 +875,8 @@ func (s *server) promptTurn(ctx context.Context, pane, text string) bool {
 		status, _ = a["agent_status"].(string)
 		return status, num(a["completion_seq"]), err
 	}
-	_, before, beforeErr := look() // its last turn's end so far: one on this text ends later
+	st, before, lookErr := look() // its last turn's end so far: one on this text ends later
+	idleBefore := lookErr == nil && (st == "idle" || st == "done")
 	_, err := s.client.Wait(ctx, "agent.prompt", map[string]any{"target": pane, "text": text, "wait": map[string]any{"until": settled}})
 	if err == nil || ctx.Err() != nil {
 		return true
@@ -890,9 +891,10 @@ func (s *server) promptTurn(ctx context.Context, pane, text string) bool {
 	case errors.Is(err, errNoAnswer): // it went out, and herdr went away before answering (a restart mid-turn): the
 		// agent tells, once herdr is back (5 s at most)
 		status, after, err := look()
-		for try := 0; err != nil && try < 10 && ctx.Err() == nil; try++ {
+		for end := time.Now().Add(5 * time.Second); err != nil && ctx.Err() == nil && time.Now().Before(end); {
 			select {
 			case <-ctx.Done():
+				continue
 			case <-time.After(500 * time.Millisecond):
 			}
 			status, after, err = look()
@@ -900,7 +902,8 @@ func (s *server) promptTurn(ctx context.Context, pane, text string) bool {
 		switch {
 		case ctx.Err() != nil: // stopped meanwhile: as above, nothing to hand over
 			return true
-		case err == nil && beforeErr == nil && after > before: // its turn on it ended while herdr was away
+		// its turn on it ended while herdr was away; not one it was on already (a completion of that one says nothing)
+		case err == nil && idleBefore && after > before:
 			return true
 		case err != nil || (status != "working" && status != "blocked"):
 			return false
