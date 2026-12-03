@@ -518,10 +518,10 @@ func TestHeadlessInterruptGivesBack(t *testing.T) {
 		t.Fatalf("defer: %d %s", status, out)
 	}
 	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
-	b.send(t, "slow 31") // the bridge says working as it writes it: its turn is under way once the transcript has it
+	b.send(t, "slow 300") // the bridge says working as it writes it: its turn is under way once the transcript has it, and stays
 	waitUntil(t, 5*time.Second, "the turn begins", func() bool {
 		_, tr, _ := b.do(t, "GET", "/api/panes/hl:"+b.name+"/transcript", b.token, nil)
-		return strings.Contains(tr, `"text":"slow 31"`)
+		return strings.Contains(tr, `"text":"slow 300"`)
 	})
 	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry"}}`); status != 200 {
 		t.Fatalf("answer: %d %s", status, out)

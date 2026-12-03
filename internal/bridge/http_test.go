@@ -702,7 +702,7 @@ func TestAlertLogCountsTheQueuesThatTookIt(t *testing.T) {
 	full := &wsClient{srv: b.srv, queue: make(chan []byte, 1)}
 	full.ctx, full.cancel = context.WithCancel(context.Background())
 	full.queue <- []byte("{}")
-	room := &wsClient{srv: b.srv, queue: make(chan []byte, 1)}
+	room := &wsClient{srv: b.srv, queue: make(chan []byte, 10)} // room for a state push the bridge may send meanwhile too
 	room.ctx, room.cancel = context.WithCancel(context.Background())
 	b.srv.bmu.Lock()
 	b.srv.clients[full], b.srv.clients[room] = struct{}{}, struct{}{}
@@ -711,8 +711,12 @@ func TestAlertLogCountsTheQueuesThatTookIt(t *testing.T) {
 	if got := logged.String(); !strings.Contains(got, "[alert] h1 exited: queued for 1 client(s)") {
 		t.Errorf("log: %q", got)
 	}
-	if len(room.queue) != 1 || full.ctx.Err() == nil {
-		t.Errorf("room's queue %d, the full one dropped: %v", len(room.queue), full.ctx.Err() != nil)
+	alerted := false
+	for len(room.queue) > 0 {
+		alerted = alerted || strings.Contains(string(<-room.queue), `"orchestrator_alert"`)
+	}
+	if !alerted || full.ctx.Err() == nil {
+		t.Errorf("the alert in room's queue: %v, the full one dropped: %v", alerted, full.ctx.Err() != nil)
 	}
 }
 

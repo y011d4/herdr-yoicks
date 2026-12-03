@@ -406,22 +406,9 @@ func TestHeadlessReload(t *testing.T) {
 	b.release(t)
 	b.waitStatus(t, "done")
 
-	// a turn that begins and ends during the wait (a message queued behind the last, a short one): it spoke too late for
-	// the reload to end its child now
-	seq := b.view(t).Headless.CompletionSeq
 	answered = reload(reloadQuiet)
-	b.clock.Advance(reloadQuiet / 2)
-	b.send(t, "hi")
-	b.waitFor(t, "hi's turn", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == seq+1 && v.Headless.Status == "done" })
-	b.clock.Advance(reloadQuiet / 2)
-	if got := <-answered; !strings.HasPrefix(got, "409 ") || !strings.Contains(got, "only just ended") {
-		t.Fatalf("a turn begun and ended during the wait: %s", got)
-	}
-	oneRun("right after a turn ended during the wait")
-
-	answered = reload(reloadQuiet / 2) // that turn ended half its quiet time ago
 	oneRun("before the wait was over")
-	b.clock.Advance(reloadQuiet / 2)
+	b.clock.Advance(reloadQuiet)
 	if got := <-answered; got != `200 {"ok":true}` {
 		t.Fatalf("reload: %s", got)
 	}
@@ -448,6 +435,22 @@ func TestHeadlessReload(t *testing.T) {
 	h.noteRules()
 	if !stale(b.view(t)) {
 		t.Error("not stale after a look")
+	}
+	// a turn that begins and ends during the wait (a message queued behind the last, a short one): it spoke too late for
+	// the reload to end its child now. Last of the reloads: what that turn still says after the clock moves (its
+	// command's end, the usage it asks for) only makes it later, and no reload after it waits on it
+	runs, _ = b.runs(t)
+	seq := b.view(t).Headless.CompletionSeq
+	answered = reload(reloadQuiet)
+	b.clock.Advance(reloadQuiet / 2)
+	b.send(t, "hi")
+	b.waitFor(t, "hi's turn", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == seq+1 && v.Headless.Status == "done" })
+	b.clock.Advance(reloadQuiet / 2)
+	if got := <-answered; !strings.HasPrefix(got, "409 ") || !strings.Contains(got, "only just ended") {
+		t.Fatalf("a turn begun and ended during the wait: %s", got)
+	}
+	if again, _ := b.runs(t); len(again) != len(runs) || !alive(again[len(again)-1].pid) {
+		t.Errorf("its child was ended right after a turn: %v", again)
 	}
 	// a stopped one has nothing unread
 	if status, body := b.post(t, "stop", ""); status != 200 {
