@@ -130,7 +130,7 @@ function DeskEditor({ desk, taken, locked, place, env, repos = [], saved, onSave
               <div className="mt-2" data-env-editor={setting}>
                 {setting === '' && <TextInput ref={envName} label="Name" placeholder="GH_HOST" error={errors.envName} data-field="env-name" {...field} />}
                 <PasswordInput ref={envValue} label={setting ? `New value of ${setting}` : 'Value'} description="Hidden as you type (the eye shows it); once saved, never shown again"
-                  error={errors.envValue} autoComplete="off" data-field="env-value" {...field} />
+                  error={errors.envValue} autoComplete="new-password" visibilityToggleFocusable data-field="env-value" {...field} />
                 <Group gap={10}>
                   <Button h={36} px={18} fz={13} disabled={off} onClick={setEnv} data-action="env-set">{setting ? 'Set' : 'Add'}</Button>
                   <Button h={36} px={18} fz={13} variant="default" onClick={() => { setErrors({}); setSetting(null); }} data-action="env-cancel">Cancel</Button>
