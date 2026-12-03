@@ -191,7 +191,7 @@ bridge starts only from the start action or the `server` pane. Its output is in
 ### `pr_watch` {#pr-watch}
 
 No longer read: the bridge that watched GitHub for the to-do lists' PRs is gone (a file that still
-has it says so once in the bridge's log). A Desk's schedule does it now, from the [PR merges](../guide/schedules#pr-merges) template.
+has it says so once in the bridge's log). A Desk's schedule does it now, from the [To-do watch](../guide/schedules#todo-watch) template.
 
 ## A Desk's env: its `env.json` {#env-json}
 

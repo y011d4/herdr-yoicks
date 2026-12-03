@@ -98,14 +98,17 @@ const schedules = [
 ];
 
 /** The bridge's built-in template (schedule.go's scheduleTemplates), as it fills it for a Desk. */
-const prMerges = (desk: string): ScheduleTemplate[] => [{ key: 'pr-merges', label: 'PR merges',
-  about: "Each minute, a check asks GitHub about the PRs on this Desk's to-do list; one merged or closed wakes it (gh on the PC, logged in)",
-  fields: { id: 'pr-merges', label: 'PR merges', enabled: true, at: '', every: 1, days: [], between: null, tz: '', command: `"$YOICKS_BIN" todo-prs ${desk}`,
-    wakeOn: 'new_lines', prompt: 'Each line the check found is a PR on your to-do list that is no longer open, with its to-do item\'s id and its worker. MERGED: '
-      + 'mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or '
-      + 'a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else '
-      + 'tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one '
-      + 'line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won\'t be noticed.' } }];
+const todoWatch = (desk: string): ScheduleTemplate[] => [{ key: 'todo-watch', label: 'To-do watch',
+  about: "Each hour, a check looks at this Desk's to-do list; a PR merged, closed or no longer ready to merge, or a worker that ended, wakes it (gh on the PC, logged in)",
+  fields: { id: 'todo-watch', label: 'To-do watch', enabled: true, at: '', every: 60, days: [], between: null, tz: '', command: `"$YOICKS_BIN" todo-status ${desk}`,
+    wakeOn: 'new_lines', prompt: 'Each line the check found is an item on your to-do list that may be out of date: what changed, then the '
+      + 'item\'s id and its worker. A line whose item is no longer on your list was dealt with already: skip it. '
+      + 'MERGED: mark its item done and take the next step as for an item I ticked off (a deploy only where your local rules '
+      + 'allow one), then clean up its worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its '
+      + 'worker. OPEN, then why it can\'t be merged now (draft, changes requested, conflicts, CI failing): handle its item as '
+      + 'your to-do rules say for a PR that stopped being ready to merge. UNREADABLE: tell me in one line that its PR can\'t be '
+      + 'looked up. ENDED: its worker no longer runs; check the item is still current, and edit it or mark it done by your '
+      + 'to-do rules. Say nothing about an item that needs no change, and nothing at all when nothing needs me.' } }];
 
 /** GET /api/config: config.json as Settings shows it. */
 export const config: ConfigResponse = {
@@ -113,9 +116,9 @@ export const config: ConfigResponse = {
   listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' },
   publicUrl: 'https://pc.example.ts.net', notifyUrl: { origin: 'https://ntfy.example.net' }, canary: true,
   orchestrators: [
-    { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: schedules, repos: ['/home/u/src/app', '/home/u/src/site', '/home/u/work/clients/o/projects/a-repository-with-a-rather-long-name'], templates: prMerges('personal') },
-    { name: 'work', label: 'Work', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '', schedules: [], repos: [], templates: prMerges('work') },
-    { name: 'side', label: 'side', claudeConfigDir: '~/.config/claude/side', codexHome: '', otherEnv: ['GH_HOST'], problem: 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)', schedules: [], repos: [], templates: prMerges('side') },
+    { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: schedules, repos: ['/home/u/src/app', '/home/u/src/site', '/home/u/work/clients/o/projects/a-repository-with-a-rather-long-name'], templates: todoWatch('personal') },
+    { name: 'work', label: 'Work', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '', schedules: [], repos: [], templates: todoWatch('work') },
+    { name: 'side', label: 'side', claudeConfigDir: '~/.config/claude/side', codexHome: '', otherEnv: ['GH_HOST'], problem: 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)', schedules: [], repos: [], templates: todoWatch('side') },
   ],
   launchProfiles: [{ name: 'claude', argv: ['claude'], builtin: true }, { name: 'codex', argv: ['codex'], builtin: true }, { name: 'opencode', argv: ['opencode'], builtin: true },
     { name: 'claude-sonnet', argv: ['claude', '--model', 'sonnet'], builtin: false }],

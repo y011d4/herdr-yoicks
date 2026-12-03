@@ -17,8 +17,8 @@ A schedule is three things:
 Schedules belong to a Desk. In the app, **Schedules** in Settings (⚙) → **Desks**, on that Desk (a stopped Desk has it too; its row says how many are on of all, `2 of 3`, and while some fail how many, `2 of 3 / 1 failing`), lists them: when each
 runs, what it did last, and a switch that turns it on or off at once. A tap opens one's editor, and **+ Add a
 schedule** a new one's. Beside it, **Add from template…** lists the built-in schedules to start from, each with what
-it does: one opens the same editor, already filled in for this Desk, for you to change before **Add** (**PR merges**,
-[below](#pr-merges)). The editor has:
+it does: one opens the same editor, already filled in for this Desk, for you to change before **Add** (**To-do watch**,
+[below](#todo-watch)). The editor has:
 
 - **Name**: its title in the app and in the message.
 - **When**: **At a time**, or **Every…** so many minutes (**Only between two times** narrows it); the days (all
@@ -205,38 +205,50 @@ and the instruction has it start a reviewer.
 - How the Desk finds the repository on the PC is up to it (`overview`, its local rules): writing the paths down in
   its local rules makes it sure.
 
-### PR merges (GitHub) {#pr-merges}
+### To-do watch (GitHub) {#todo-watch}
 
-A Desk's to-do list holds the PRs waiting for you to merge them (an item with the PR's link). On that Desk's
-**Schedules**, pick **Add from template… → PR merges** (its editor opens on **Only when a check finds something new**,
-counting new lines), then **Add**. Each minute its check asks GitHub
-about those PRs, and one merged or closed since wakes the Desk. A merged one: it marks the item done, has the change
-deployed where its rules allow it, and cleans up the worker. A closed one: it marks the item done and asks you before
-cleaning up the worker. The template fills in this (on a Desk named `personal`), all of it
-yours to change before **Add**:
+A Desk's to-do list goes out of date as things move on: a PR waiting for you to merge it gets merged, closed, or stops
+being ready (changes requested, CI failing), and a worker an item is about ends. On that Desk's **Schedules**, pick
+**Add from template… → To-do watch** (its editor opens on **Only when a check finds something new**, counting new
+lines), then **Add**. Each hour its check looks at the list, and wakes the Desk only when an item has changed since:
+it marks merged and closed PRs' items done (after a merge, the next step as for an item you tick off: a deploy where
+its rules allow one), takes off the item of a PR no longer ready to merge (as its rules say), and checks an item whose
+worker ended. An hour where nothing changed costs no turn. The template fills in this (on a Desk named `personal`),
+all of it yours to change before **Add**:
 
 ```json
 {
-  "id": "pr-merges",
-  "label": "PR merges",
-  "every": 1,
-  "command": "\"$YOICKS_BIN\" todo-prs personal",
+  "id": "todo-watch",
+  "label": "To-do watch",
+  "every": 60,
+  "command": "\"$YOICKS_BIN\" todo-status personal",
   "wake_on": "new_lines",
-  "prompt": "Each line the check found is a PR on your to-do list that is no longer open, with its to-do item's id and its worker. MERGED: mark its item done; if your local rules allow a deploy after a merge in that repository, have that worker (or a new one there) deploy it as they say, with the checks they name, and tell me the result in one line, else tell me in one line that it is merged; then clean up the worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. UNREADABLE: tell me in one line that its merge won't be noticed."
+  "prompt": "Each line the check found is an item on your to-do list that may be out of date: what changed, then the item's id and its worker. A line whose item is no longer on your list was dealt with already: skip it. MERGED: mark its item done and take the next step as for an item I ticked off (a deploy only where your local rules allow one), then clean up its worker. CLOSED: mark its item done, tell me in one line, and ask before cleaning up its worker. OPEN, then why it can't be merged now (draft, changes requested, conflicts, CI failing): handle its item as your to-do rules say for a PR that stopped being ready to merge. UNREADABLE: tell me in one line that its PR can't be looked up. ENDED: its worker no longer runs; check the item is still current, and edit it or mark it done by your to-do rules. Say nothing about an item that needs no change, and nothing at all when nothing needs me."
 }
 ```
 
-- The check is [`yoicks todo-prs <desk>`](../reference/cli), run as the bridge's own binary (`$YOICKS_BIN`). It reads
-  that Desk's to-do list and prints its github.com PRs that are no longer open, one line each: `MERGED`, `CLOSED` or
-  `UNREADABLE` (no such PR, or none your `gh` login can read), the PR's link, then the item's id and its worker. It
-  asks about all of them in one GraphQL request through your `gh` (one point of the 5000 an hour a login has), and
-  changes nothing.
-- It needs `gh` on the bridge's PATH, logged in (`gh auth status` at the PC). `gh` failing (logged out, no network)
-  or a list it can't read fails the check, which alerts you.
-- Each Desk that should notice merges gets its own: the template names the Desk it is added on.
-- Only the PRs on that list are looked at: an item you tick off or dismiss is no longer watched. A merged PR's item
-  stays on the list until the Desk marks it done, and a stopped Desk's waits for its Start.
-- The item needs the PR's link as its `url`. Your local rules can make sure of that: "A PR to merge goes on the to-do
+- The check is [`yoicks todo-status <desk>`](../reference/cli), run as the bridge's own binary (`$YOICKS_BIN`). It reads
+  that Desk's to-do list and prints a line only for an item that may be out of date, so an item just added, or one
+  still as it was, wakes nothing:
+  - an item with a github.com PR link: `MERGED`, `CLOSED` or `UNREADABLE` (no such PR, or none your `gh` login can
+    read), or `OPEN` with why it can't be merged now: `draft`, `changes requested`, `conflicts`, `CI failing` (its
+    head commit's checks; none while they run or GitHub is still working out the conflicts);
+  - an item with a worker and no PR link: `ENDED` once no agent of that name runs under the Desk's Claude account.
+
+  Each line ends with the item's id and its worker, never its text, so the Desk rewording an item doesn't wake it
+  again. It asks about all the PRs in one GraphQL request through your `gh` (one point of the 5000 an hour a login has,
+  for the list's 30 items at most) and herdr about the workers, and changes nothing.
+- It needs `gh` on the bridge's PATH, logged in (`gh auth status` at the PC), when the list has a PR. `gh` or herdr
+  failing (logged out, no network) or a list it can't read fails the check, which alerts you.
+- Each hour is the template's choice: for a merge noticed within the minute (a deploy right after it), set **Every** to
+  `1`. Each look is still one request to GitHub.
+- Each Desk that should be watched gets its own: the template names the Desk it is added on.
+- Only the items on that list are looked at: one you tick off or dismiss is no longer watched. An item stays on the list
+  until the Desk marks it done, and a stopped Desk's waits for its Start.
+- A PR's item needs the PR's link as its `url`. Your local rules can make sure of that: "A PR to merge goes on the to-do
   list with its link as `url` and the worker that opened it as `agent`; give a PR's link only to the item for merging
   it."
-- What is merged already when you add it is taken as told (as any check's first look): **Run now** sends it.
+- What is out of date already when you add it is taken as told (as any check's first look): **Run now** sends it.
+- A schedule made from the **PR merges** template there was before runs on: its check, [`yoicks todo-prs <desk>`](../reference/cli),
+  each minute, prints only the PRs merged, closed or unreadable. Next to it, a To-do watch may tell the Desk of the same
+  merge: its instruction has the Desk skip an item already off its list.

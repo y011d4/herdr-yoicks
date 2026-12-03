@@ -113,7 +113,7 @@ Yoicks 自身のリポジトリで作業するときだけのものです。イ�
 | main へのマージに必要なチェック | Yoicks の外 | GitHub のブランチ保護 (リポジトリの設定。ここでは `web`、`bridge`、`e2e`、`screenshots`) |
 | 動いているブリッジへのデプロイ | リポジトリ | `sh scripts/redeploy.sh main`。そのコミットの CI の実行が通るまで (`gh` で) 待ちます |
 | Claude Code で確認なしにそのデプロイを実行できること | Claude Code の設定 | [チェックアウトの `.claude/settings.json`](./reference/files#checkout) がそのコマンドだけを許可しています。ロールバックは確認します |
-| orchestrator がマージのあとにデプロイすること | あなた | スケジュールの指示か、その `local.md` ([PR のマージ](./guide/desk#pr-merges)) |
+| orchestrator がマージのあとにデプロイすること | あなた | スケジュールの指示か、その `local.md` ([やることリストの見張り](./guide/desk#todo-watch)) |
 | git のフック | Yoicks の外 | [クローンの `.git/hooks`](./reference/files#checkout) にあるものはあなた自身のものです。リポジトリには含まれません |
 | リリース | リポジトリ | `scripts/release.sh` ([リリース](#releasing)) |
 

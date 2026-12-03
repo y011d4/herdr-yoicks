@@ -229,7 +229,7 @@ func configFrom(file map[string]any) Config {
 	orchestrators := parseOrchestrators(file["orchestrators"], home, data)
 	if _, set := file["pr_watch"]; set { // the PR watch is gone: a Desk's schedule does it
 		prWatchTold.Do(func() {
-			logf(`[config] "pr_watch" is no longer read: a schedule from the PR merges template (a Desk's Schedules, + Add a schedule) watches the PRs on its to-do list`)
+			logf(`[config] "pr_watch" is no longer read: a schedule from the To-do watch template (a Desk's Schedules, Add from template…) watches the PRs on its to-do list`)
 		})
 	}
 

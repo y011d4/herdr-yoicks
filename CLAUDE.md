@@ -183,7 +183,8 @@ All in `internal/bridge/` (one package):
   read at; Add from template…, beside + Add a schedule, is a menu of its templates, each opening a new one's editor
   filled for that Desk (a menu up takes Escape, not the sheet: sheet.ts): the bridge's,
   `schedule.go`'s `scheduleTemplates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
-  cold open's budget; built in: PR merges, `"$YOICKS_BIN" todo-prs <desk>` waking on new lines).
+  cold open's budget; built in: To-do watch, `"$YOICKS_BIN" todo-status <desk>` every 60 minutes, waking on new lines;
+  it took the place of PR merges, `todo-prs` each minute, whose schedules run on).
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
   `{desk, url}` (`home` for `desk` too, as for schedules; a to-do's github.com PR: in a checkout of its repo among herdr's
@@ -260,10 +261,14 @@ All in `internal/bridge/` (one package):
 - `cli.go` (`cmd/yoicks` is its main) — plugin entrypoints: serve (the bridge) | run |
   start | stop | status | qr, plus the agent commands, for any agent in a pane (a Desk has the same
   as its MCP tools): `overview` (read-only text summary of the other agents; pure part in
-  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`; and `todo-prs <desk>` (`todoprs.go`: a
-  Desk's to-do list's github.com PRs that aren't open, `MERGED|CLOSED|UNREADABLE <url> (to-do <id>, worker <name>)`, all in
-  one `gh api graphql` call, the URLs as variables; for the PR merges template's check, so not account-confined: the
-  list is the user's file). `agent
+  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`; and `todo-status <desk>` / `todo-prs <desk>` (`todoprs.go`, a
+  schedule's checks of a Desk's to-do list, so not account-confined: the list is the user's file; its github.com PRs in
+  one `gh api graphql` call, the URLs as variables, 1 point for 30). `todo-status` (the To-do watch template's) prints only
+  the items that may be out of date (`statusLines`), by id and worker, never the text the Desk may reword:
+  `MERGED|CLOSED|UNREADABLE <url>`, `OPEN <url>: <why>` (`prInfo.NotReady`: draft, changes requested, conflicts, CI
+  failing; nothing while unknown or pending), and for an item with a worker and no PR `ENDED` once no agent of that name
+  runs under the Desk's account (`runningAgents`: herdr's agent.list, `paneAccount`; herdr failing fails the check);
+  `todo-prs` (the older PR merges template's) the first kind alone (`prLines`). `agent
   start` gives the new tab the caller's account as env (`accountEnv`), so workers need no direnv;
   it refuses only where direnv positively reports another account, and a `--cwd` outside a git checkout (`gitTop`)
   unless `--outside-repo <why>` says why (the `agent_start` tool's `outside_repo`): a worker's work is in a repository,
@@ -671,7 +676,7 @@ All in `internal/bridge/` (one package):
   unseen. The reminders go in one `orchestrator_alert` of kind `todo` per Desk and call (the phone tags
   notifications by Desk), ntfy and `notification.show` (`todoAlert`, the store's `onRemind`); blocked workers and the Desk's question are not
   items: the web shows those from the State (config `pr_watch`, the bridge's own look at the lists' PRs, is gone: a
-  schedule from the PR merges template does it, `yoicks todo-prs`; a file that still has the key is
+  schedule from the To-do watch template does it, `yoicks todo-status`; a file that still has the key is
   logged once, `prWatchTold`); `approve` is the child's
   `--permission-prompt-tool`: AskUserQuestion becomes state `headless.pending` (answered by
   `POST …/answer`: several questions show one at a time, a step each above them (`#headless-prompt-steps`, a radio group: its header, on two lines at most and then cut short, the one on show in full in the line above, ✓ once it has an answer, none past the first without one) and Back/Next under the options, each keeping what it was given until the last one is answered, so an earlier one can be changed; the panel's "Type something." is a question's own answer (Enter on a PC: its Next/Send, as the composer's), its "Chat about this" opens a field of its own under it (Enter on a PC: its Send; Escape, or the option again, closes either field), whose `/send` names it (`question`): written, then the question refused with Claude Code's words; the composer is locked while a question is open, its draft, quote and images as they are (nothing but a sent message empties it: a Reply or an Ask is a quote beside the draft, and what was written about a question that went unsent goes after it, `addToDraft`); `/send` without it while a question is open or on its way is a 409 `question_pending`, unwritten; `…/answer {chat}` refuses it alone), held open with progress, anything
@@ -1086,7 +1091,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   (`tailscale serve`). No outbound requests unless `notify_url` is set, or a schedule's check command
   reaches out itself (the user's command, run as written), or the user reviews a PR in crit (crit fetches it with the
   user's gh; its update check and sharing are off), or a to-do item with a github.com PR link comes due (the user's gh
-  asks GitHub that PR's state, as `todo-prs` does), or a worktree removal is asked for (once no agent runs in it,
+  asks GitHub that PR's state, as `todo-status` does), or a worktree removal is asked for (once no agent runs in it,
   `git fetch origin` in its repository and, for a branch not upstream, the user's gh asked whether a PR of it was
   merged; removed or not).
 - A schedule's check command can be set from the app, as everything of a schedule: the token already types into any
