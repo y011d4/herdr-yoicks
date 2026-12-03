@@ -924,9 +924,30 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     const shown = conversationItems([a([...alone, '<!-- thread -->'].join('\n\n---\n\n'))]);
     assert.deepEqual(texts(shown), alone);
     assert.deepEqual(texts(threadItems(shown, ['w-a']).central), alone);
-    for (const text of ['untagged', 'hi <!-- thread w-a -->', '<!-- thread w-a --> a note <!-- aside -->', 'hi\n<!-- thread w-a -->', '<!-- thread w-a: x\n-->', '<!-- threads w-a -->', '<!-- suggest\na\n-->', '']) {
+    for (const text of ['untagged', 'hi <!-- thread w-a -->', '<!-- thread w-a --> a note <!-- aside -->', '<!-- thread w-a: x\n-->', '<!-- suggest\na\n-->', '']) {
       assert.deepEqual(splitThread(text), { names: [], summary: '', body: text }, text);
     }
+  });
+
+  it('hides a line that is an HTML comment alone anywhere in a post, a tag further down too (naming nobody); in a code block it is the code\'s', () => {
+    const tag = '<!-- thread w-a: the author proposed wording, waiting -->';
+    const mid = `Here is the summary of the reply.\n\n${tag}\n**o/r #12**: the author proposed wording at 17:58.`;
+    assert.deepEqual(splitThread(mid), { names: [], summary: '', body: 'Here is the summary of the reply.\n\n\n**o/r #12**: the author proposed wording at 17:58.' });
+    assert.deepEqual(splitThread(`${tag}\n**o/r #12**: wording.`), { names: ['w-a'], summary: 'the author proposed wording, waiting', body: '**o/r #12**: wording.' }, 'on its first line: as before');
+    assert.deepEqual(splitThread('<!-- thread w-a -->\n<!-- aside -->\n\nok\n  <!-- suggest a --> \r\nmore'), { names: ['w-a'], summary: '', body: 'ok\n\nmore' });
+    for (const md of ['> ~~~sh\n> a\n<!-- c -->\n> b', '> ~~~sh\n> a\n  <!-- c -->\n> b', '* * *\n  > ~~~sh\n  > a\n  <!-- c -->\n  > b']) {
+      assert.equal((renderMarkdown(splitThread(md).body).match(/<blockquote/g) ?? []).length, 2, `the block it ends still ends there: ${md}`);
+    }
+    for (const more of ['', '\n \u3000more']) {
+      assert.match(renderMarkdown(splitThread(`1. Prepare${more}\n   <!-- note -->\n2. Deploy`).body), /^<ol class="chat-ol"><li>Prepare[^<]*<\/li><li>Deploy<\/li><\/ol>$/, 'a list item\'s: its list goes on');
+    }
+    assert.deepEqual(conversationItems([a('<!-- threads w-a -->\n\n---\n\nhi\n<!-- thread w-a -->')]).map((i) => splitThread((i as { text: string }).text).body.trim()), ['hi'], 'one with nothing else shows nothing');
+    const fenced = `Write it so:\n\n\`\`\`\n${tag}\n\`\`\`\n<!-- after -->`;
+    assert.equal(splitThread(fenced).body, `Write it so:\n\n\`\`\`\n${tag}\n\`\`\`\n`);
+    const el = chatDom([a(mid), a(fenced)], true);
+    assert.ok(!el.querySelector('.chat-thread'), 'no heading');
+    assert.deepEqual([...el.querySelectorAll('.chat-md')].map((m) => m.textContent), [
+      'Here is the summary of the reply.o/r #12: the author proposed wording at 17:58.', `Write it so:${tag}`]);
   });
 
   it('routes each post and notice to its worker\'s thread; what names nobody, and the user\'s own words, stay central', () => {
