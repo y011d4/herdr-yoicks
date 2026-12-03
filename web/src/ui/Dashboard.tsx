@@ -47,14 +47,15 @@ export const cardDir = ({ pane }: DashboardCard): string | null => pane.launchCw
 
 /** The start of a card's (or an agent row's) dim last line: the location, then the branch; short of room,
  *  the location is cut short faster (the branch says more), but never under 2em, which a branch however long leaves
- *  it: something to hover. A location of 4 characters or fewer (about 2em) is never cut. On hover each in full, the
+ *  it: something to hover. A location of 4 characters or fewer (about 2em) is never cut. Narrower than that floor (a
+ *  long badge beside it), the line is clipped at its end rather than run under the badge. On hover each in full, the
  *  location with its directory's whole path in the workspace's place. */
 export function CardWhere({ card }: { card: DashboardCard }) {
   const where = cardLocation(card);
   // ponytail: "about 2em" by its count of characters, not its drawn width; a 2em floor on a shorter one would pad it
   const fit = [...where].length <= 4 ? 'shrink-0' : 'min-w-[2em] shrink-[4]';
   return (
-    <span className="flex min-w-0">
+    <span className="flex min-w-0 overflow-hidden">
       <span className={`card-location truncate ${fit}`} title={cardLocation(card, cardDir(card) ?? undefined)}>{where}</span>
       {card.branch ? <span className="card-branch min-w-0 truncate before:px-1 before:content-['·']" title={card.branch}>{card.branch}</span> : null}
     </span>
