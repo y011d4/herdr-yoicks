@@ -541,12 +541,22 @@ const THREAD_RE = /^[ \t]*<!--[ \t]*thread\b((?:(?!-->).)*)-->[ \t\r]*$/; // up 
 const HERDR_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 // a line that is an HTML comment alone, outside a code block: markdown's, never shown (a tag further down, a stray
 // `<!-- suggest … -->`); one a line shares with text, or over several lines, stays as written (fail open). A blank line
-// takes its place, so the block it ends (a paragraph, a quote) still ends there, as in CommonMark; an indented one is a
-// list item's, whose list goes on past it: no line
+// takes its place, so the block it ends (a paragraph, a quote) still ends there, as in CommonMark; one indented under a
+// list item is the item's, whose list goes on past it: no line
 const COMMENT_LINE = /^[ \t]*<!--(?:(?!-->).)*-->[ \t\r]*$/;
-const uncommented = (text: string): string => fenceRuns(text)
-  .flatMap(({ open, lines }) => (open ? lines : lines.flatMap((l) => (!COMMENT_LINE.test(l) ? [l] : /^[ \t]/.test(l) ? [] : ['']))))
-  .join('\n');
+const uncommented = (text: string): string => fenceRuns(text).flatMap(({ open, lines }) => {
+  if (open) return lines;
+  let item = false; // the line over it is a list item's: its marker's, or one indented under it (renderBlocks' list)
+  return lines.flatMap((l) => {
+    if (!COMMENT_LINE.test(l)) {
+      item = LIST_RE.test(l) || (item && /^[ \t]+\S/.test(l));
+      return [l];
+    }
+    if (item && /^[ \t]/.test(l)) return [];
+    item = false;
+    return [''];
+  });
+}).join('\n');
 
 export interface ThreadTag {
   /** the workers it is about ([]: none, or its tag didn't read) */
