@@ -1,7 +1,8 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 // The live-prompt parser is DOM-free, so it runs under node --test.
-import { parsePrompt, stripAnsi, answerOutcome } from '../src/prompt.ts';
+import { readdirSync, readFileSync } from 'node:fs';
+import { parsePrompt, promptIdentity, stripAnsi, answerOutcome } from '../src/prompt.ts';
 
 const HINT = 'Enter to select · ↑/↓ to navigate · Esc to cancel';
 
@@ -320,4 +321,27 @@ describe('answerOutcome — going back after a tapped answer', () => {
     assert.equal(answerOutcome(true, false, 'done'), 'stay');
     assert.equal(answerOutcome(true, false, 'idle'), 'stay');
   });
+});
+
+// Claude Code 2.1.332's permission dialogs (testdata/ask-dialog/permission*.txt: the shapes as captured, made-up
+// content), as internal/bridge/prompt_identity_test.go's TestPermissionDialogs. Above a dialog's top rule is the
+// conversation, which moves on its own while the dialog waits (the ● of a running MCP call or subagent tool blinks).
+describe('a permission dialog', () => {
+  const dir = new URL('../../testdata/ask-dialog/', import.meta.url);
+  const names = readdirSync(dir).filter((n) => /^permission.*\.txt$/.test(n));
+  it('has screens', () => assert.ok(names.length >= 7));
+  for (const name of names) {
+    const screen = readFileSync(new URL(name, dir), 'utf8');
+    const top = screen.indexOf('────');
+    const [above, dialog] = [screen.slice(0, top), screen.slice(top)];
+    it(`${name}: has its question, however tall`, () => {
+      assert.match(parsePrompt(screen)?.question ?? '', /Do you want/);
+    });
+    it(`${name}: keeps its identity while the conversation above it moves`, () => {
+      assert.equal(promptIdentity(above.replaceAll('●', ' ') + '● Some more output\n\n' + dialog), promptIdentity(screen));
+    });
+    it(`${name}: gets another identity when the dialog changes`, () => {
+      assert.notEqual(promptIdentity(above + dialog.replace(' Do you want', ' Do you still want')), promptIdentity(screen));
+    });
+  }
 });

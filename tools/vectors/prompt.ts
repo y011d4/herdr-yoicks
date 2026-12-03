@@ -1,10 +1,11 @@
 // Writes testdata/vectors/prompt.json: web/src/prompt.ts's parsePrompt on the screens
-// below, null where it finds no prompt. The Go bridge's parsePrompt is tested against it
+// below and testdata/ask-dialog's permission dialogs, null where it finds no prompt, and
+// each one's promptIdentity. The Go bridge's parsePrompt and promptIdentity are tested against it
 // (internal/bridge/prompt_identity_test.go), and web/test/prompt-vectors.test.ts keeps the
 // web copy producing it, so changing either side alone fails a test.
 // Usage: node tools/vectors/prompt.ts
-import { mkdirSync, writeFileSync } from 'node:fs';
-import { parsePrompt } from '../../web/src/prompt.ts';
+import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { parsePrompt, promptIdentity } from '../../web/src/prompt.ts';
 
 const H = 'Enter to select · ↑/↓ to navigate · Esc to cancel';
 const screens: Array<[string, string]> = [
@@ -82,7 +83,12 @@ const screens: Array<[string, string]> = [
   ].join('\n')],
 ];
 
+const dialogs = new URL('../../testdata/ask-dialog/', import.meta.url);
+for (const name of readdirSync(dialogs).filter((n) => /^permission.*\.txt$/.test(n)).sort()) {
+  screens.push([`Claude Code 2.1.332: ${name}`, readFileSync(new URL(name, dialogs), 'utf8')]);
+}
+
 const dir = new URL('../../testdata/vectors/', import.meta.url);
 mkdirSync(dir, { recursive: true });
-const vectors = screens.map(([name, input]) => ({ name, input, want: parsePrompt(input) }));
+const vectors = screens.map(([name, input]) => ({ name, input, want: parsePrompt(input), id: promptIdentity(input) }));
 writeFileSync(new URL('prompt.json', dir), JSON.stringify(vectors, null, 2) + '\n');

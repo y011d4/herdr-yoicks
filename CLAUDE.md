@@ -912,6 +912,12 @@ Verified live against herdr 0.7.3 / protocol 16:
   questions are unanswered`), `1. Submit answers`, `2. Cancel`. A permission prompt's tool_use is in the transcript
   before its dialog too; its **No** (a digit) ends the turn ("Interrupted · What should Claude do instead?"), herdr
   then calling it idle or done; Tab on it opens "No, and tell Claude what to do differently".
+- **A permission dialog's screen moves above its box** (Claude Code 2.1.332 on haiku, 2026-12-03, a private herdr):
+  the `●` of a running tool blinks (`● Calling …` of an MCP call, `● Fetch(…` of a subagent's), about every 0.7 s,
+  while the dialog waits; a Bash or Edit waiting on its dialog doesn't. So a prompt's identity is its box's alone
+  (`promptIdentity` from parsePrompt's top rule), or a read a second old 409s. The box holds the whole command,
+  wrapped (each line after `│ `), so its top rule can be far above the options (14 lines for a five-line command).
+  Shapes in `testdata/ask-dialog/permission*.txt`, made-up content.
 - **`visible` is the desktop's viewport, not the live screen** (herdr 0.9.5 source + live): scrolled
   up in herdr (`pane.get` `scroll.offset_from_bottom > 0`), it keeps returning that old text while a
   prompt waits at the bottom — the phone then found no menu at all. `recent` (and `detection`,

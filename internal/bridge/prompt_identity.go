@@ -61,10 +61,13 @@ var (
 // stripAnsi strips ANSI escapes (CSI + OSC) to plain text.
 func stripAnsi(s string) string { return ansiEscape.ReplaceAllLiteralString(s, "") }
 
-// promptIdentity is the identity of the visible prompt region: the context and menu
+// promptIdentity is the identity of the visible prompt region: the menu's box (from
+// parseMenu's top: its rule or title line, the screen's top for a menu with no box)
 // down through the last navigation hint or last numbered option (a ❯-only menu has no
-// hint), with box-drawing and ❯ selection markers stripped and the volatile status bar
-// below the menu excluded. Captures the literal on-screen question text (even when
+// hint), with box-drawing and ❯ selection markers stripped. What is above the box, the
+// conversation, moves on its own while the dialog waits (Claude Code blinks the ● of a
+// running tool: an MCP call's, a subagent's), and the status bar below it ticks, so
+// both stay out. Captures the literal on-screen question text (even when
 // parsing yields no question), so two distinct prompts that share a parsed signature
 // still get different identities, while cursor moves and status-bar ticks don't churn it.
 func promptIdentity(text string) string {
@@ -78,7 +81,8 @@ func promptIdentity(text string) string {
 			end = i + 1
 		}
 	}
-	return jsTrim(blankLines.ReplaceAllLiteralString(strings.Join(lines[:end], "\n"), "\n"))
+	_, top := parseMenu(text)
+	return jsTrim(blankLines.ReplaceAllLiteralString(strings.Join(lines[top:end], "\n"), "\n"))
 }
 
 // parsePrompt is parsePrompt() of web/src/prompt.ts (keep in sync). The bridge gates
@@ -86,6 +90,12 @@ func promptIdentity(text string) string {
 // answerable menu (e.g. a stale menu above a different active prompt) yields an empty
 // id that won't match the client's expect_prompt → the answer is refused. nil = null.
 func parsePrompt(text string) *ParsedPrompt {
+	p, _ := parseMenu(text)
+	return p
+}
+
+// parseMenu is parsePrompt, and the line its box begins on (its top rule or title line), 0 when it has none.
+func parseMenu(text string) (*ParsedPrompt, int) {
 	raw := strings.Split(text, "\n") // kept un-stripped so the menu box border (│) is visible
 	lines := make([]string, len(raw))
 	for i, l := range raw {
@@ -155,7 +165,7 @@ func parsePrompt(text string) *ParsedPrompt {
 	}
 	commit()
 	if best == nil || best.selected == 0 {
-		return nil
+		return nil, 0
 	}
 	sawForeign := false
 	for i := best.last + 1; i < len(lines); i++ {
@@ -173,14 +183,15 @@ func parsePrompt(text string) *ParsedPrompt {
 		sawForeign = true // left-aligned content below the options → a different prompt
 	}
 	if sawForeign {
-		return nil // a different prompt sits below this block → it is stale, hint or not
+		return nil, 0 // a different prompt sits below this block → it is stale, hint or not
 	}
 	var qLines []string
 	boxed := false
-	for i := best.first - 1; i >= 0 && i >= best.first-12; i-- {
+	top := 0
+	for i := best.first - 1; i >= 0; i-- { // however far up: a permission's box holds the whole command
 		t := jsTrim(lines[i])
 		if boxRule.MatchString(raw[i]) || boxTitle.MatchString(t) {
-			boxed = true // box top rule or category/title line — edge reached
+			boxed, top = true, i // box top rule or category/title line — edge reached
 			break
 		}
 		if t == "" || questionNoise.MatchString(asciiLower(t)) {
@@ -192,5 +203,5 @@ func parsePrompt(text string) *ParsedPrompt {
 	if boxed && len(qLines) > 0 {
 		question = new(strings.Join(qLines, " "))
 	}
-	return &ParsedPrompt{Question: question, Options: best.options, Selected: best.selected}
+	return &ParsedPrompt{Question: question, Options: best.options, Selected: best.selected}, top
 }

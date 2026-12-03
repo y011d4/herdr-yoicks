@@ -1,0 +1,23 @@
+❯ Clear the stale made-up output bases under the cache.
+
+● Bash(for d in /home/me/.cache/made-up/base-1 /home/me/.cache/made-up/base-2
+      /home/me/.cache/made-up/base-3; do if [ -d "$d/stale" ]; then echo "removing…)
+  ⎿  Waiting…
+
+────────────────────────────────────────────────────────────────────────────────────────────────────
+ Bash command
+ Remove stale made-up output bases and list the cache directory
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ │ for d in /home/me/.cache/made-up/base-1 /home/me/.cache/made-up/base-2 /home/me/.cache/made-up
+ │ /base-3; do if [ -d "$d/stale" ]; then echo "removing made-up stale output base $d"; rm -rf
+ │ "$d"; fi; done && ls -la /home/me/.cache/made-up && echo made-up-cleanup-finished
+╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌
+ A variable in this command can't be checked before it runs
+ Rule Bash(rm:*) from command line arguments overrides auto mode.
+ /permissions to let auto mode decide
+
+ Do you want to proceed?
+ ❯ 1. Yes
+   2. No
+
+ Esc to cancel · Tab to amend

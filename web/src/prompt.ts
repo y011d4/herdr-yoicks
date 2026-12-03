@@ -75,6 +75,11 @@ export function stripAnsi(s: string): string {
 // Y") does not, so the marker is what tells a real, answerable menu from plain output.
 // (Verified against a real captured AskUserQuestion screen.)
 export function parsePrompt(text: string): ParsedPrompt | null {
+  return menu(text)?.prompt ?? null;
+}
+
+// parsePrompt's work, and `top`: the line its box begins on (its top rule or title line), 0 when it has none.
+function menu(text: string): { prompt: ParsedPrompt; top: number } | null {
   const raw = text.split('\n'); // kept un-stripped so the menu box border (│) is visible
   const lines = raw.map((l) => l.replace(/[│┃╭╮╰╯─━┌┐└┘├┤┬┴┼]/g, ' ').replace(/\s+$/, ''));
   const width = Math.max(...raw.map((l) => displayCols(l.replace(/\s+$/, '')))); // the full-width ─ rule
@@ -162,19 +167,22 @@ export function parsePrompt(text: string): ParsedPrompt | null {
   // the box's top edge (a ─/━ rule or the ☐/☑ category line). Only accept the text
   // if that edge was actually reached: unrelated terminal output above a bare menu
   // has no such boundary, so it is left out instead of shown as a bogus question.
+  // However far up: a permission's box holds the whole command, wrapped over as many
+  // lines as it takes.
   const isRule = (i: number): boolean => /[─━]{4,}/.test(raw[i] ?? '');
   const qLines: string[] = [];
   let boxed = false;
-  for (let i = best.first - 1; i >= 0 && i >= best.first - 12; i--) {
+  let top = 0;
+  for (let i = best.first - 1; i >= 0; i--) {
     const t = lines[i].trim();
-    if (isRule(i)) { boxed = true; break; } // box top rule — edge reached
-    if (/^[←☐☑✓]/.test(t)) { boxed = true; break; } // category/title line, or the tab bar of several questions — edge reached
+    if (isRule(i)) { boxed = true; top = i; break; } // box top rule — edge reached
+    if (/^[←☐☑✓]/.test(t)) { boxed = true; top = i; break; } // category/title line, or the tab bar of several questions — edge reached
     if (!t) continue; // padding blank — keep looking for the box edge
     if (/^(Enter to select|Press|Type something|Chat about this|↑|↓|Esc|Tab)/i.test(t)) continue;
     qLines.unshift(t.replace(/^[•·]+\s*/, ''));
   }
   const question = boxed && qLines.length ? qLines.join(' ') : null;
-  return { question, options: best.options, selected: best.selected };
+  return { prompt: { question, options: best.options, selected: best.selected }, top };
 }
 
 // Where a tapped answer stands, from its pane's status (pane-view.ts's settlePendingAnswer):
@@ -196,8 +204,11 @@ export function answerOutcome(sent: boolean, sawWorking: boolean, status: string
 // the same parsed signature (e.g. a null question with Yes/No) still get different
 // ids. The active prompt's bottom edge is the LAST of its navigation hint or its last
 // numbered option (a ❯-only menu has no hint); everything below is the volatile status
-// bar and must be excluded or the identity churns and every tap 409s. Box-drawing and
-// ❯ selection markers are stripped so cursor movement and borders don't churn it.
+// bar and must be excluded or the identity churns and every tap 409s. Its top edge is
+// the menu's box (parsePrompt's: its top rule or title line), as what is above it, the
+// conversation, moves on its own while the dialog waits (Claude Code blinks the ● of
+// a running tool: an MCP call's, a subagent's); a menu with no box has the screen's top.
+// Box-drawing and ❯ selection markers are stripped so cursor movement and borders don't churn it.
 export function promptIdentity(text: string): string {
   const lines = text.split('\n').map((l) => l.replace(/[│┃╭╮╰╯─━┌┐└┘├┤┬┴┼❯➤▶►]/g, ' ').replace(/\s+$/, ''));
   const OPTION = /^\s*\d+[.)]\s+\S/;
@@ -205,5 +216,5 @@ export function promptIdentity(text: string): string {
   for (let i = 0; i < lines.length; i++) {
     if (MENU_HINT.test(lines[i]) || OPTION.test(lines[i])) end = i + 1;
   }
-  return lines.slice(0, end).join('\n').replace(/\n{2,}/g, '\n').trim();
+  return lines.slice(menu(text)?.top ?? 0, end).join('\n').replace(/\n{2,}/g, '\n').trim();
 }
