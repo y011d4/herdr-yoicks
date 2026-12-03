@@ -216,8 +216,10 @@ jobs:
             )
             sha=$(git -C "$pub" rev-parse HEAD)
             # the viewer (site/static/vrt/index.html, on the Pages site): this commit's changed shots, in this order, by
-            # slider, blink, diff or side by side
-            target="https://yoicks.y011d4.com/vrt/?sha=$sha&pr=$PR&s=$(IFS=,; echo "${changed[*]}")"
+            # slider, blink, diff or side by side; a row's link opens its shot alone, as one URL naming every shot per row
+            # would take the comment past GitHub's 65,536 characters (200 shots: over a megabyte)
+            viewer="https://yoicks.y011d4.com/vrt/?sha=$sha&pr=$PR"
+            target="$viewer&s=$(IFS=,; echo "${changed[*]}")"
           fi
 
           {
@@ -235,7 +237,7 @@ jobs:
               echo "Changed:"
               for c in "${changed[@]}"; do
                 k=screen; if [[ " ${parts[*]} " == *" $c "* ]]; then k=component; fi
-                echo "- \`$c\` ($k, ${px[$c]} px differ): [open comparison]($target#$c)"
+                echo "- \`$c\` ($k, ${px[$c]} px differ): [open comparison]($viewer&s=$c)"
               done
             elif (( total )); then
               echo "**UI screenshots**: no screen changed ($total shots, ${HEAD_SHA:0:7})."
