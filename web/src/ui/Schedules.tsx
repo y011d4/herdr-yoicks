@@ -191,9 +191,10 @@ function Schedules({ name }: { name: string }) {
 type Errors = Partial<Record<Field, string>>;
 
 // A time is typed, 24-hour, never picked: a native time input follows the browser's locale (AM/PM in some), and nothing
-// makes it 24-hour. A phone gets its number pad (1800 is 18:00, clockTime); a blur tidies what was typed into HH:MM.
+// makes it 24-hour. A phone gets its number pad (1800 is 18:00, clockTime); a blur tidies what was typed into HH:MM. No
+// length limit: a paste of "06:00 PM" cut to its first five characters would read as the morning's 06:00.
 const HHMM = 'as HH:MM, 24-hour (18:00)';
-const timeField = { placeholder: 'HH:MM', inputMode: 'numeric', maxLength: 5, autoComplete: 'off',
+const timeField = { placeholder: 'HH:MM', inputMode: 'numeric', autoComplete: 'off',
   onBlur: (e: FocusEvent<HTMLInputElement>) => { const t = clockTime(e.currentTarget.value); if (t) e.currentTarget.value = t; } } as const;
 
 /** One schedule's fields: uncontrolled text inputs (read on Save; a State push never resets what is typed), what is
