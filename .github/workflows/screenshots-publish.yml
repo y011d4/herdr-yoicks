@@ -247,6 +247,9 @@ jobs:
             if (( ${#late[@]} )); then printf '\nNot ready within 10 s (shot anyway): %s\n' "${late[*]}"; fi
           } > "$body"
           cat "$body" >> "$GITHUB_STEP_SUMMARY"
+          # GitHub refuses a comment over 65,536 characters: past that the rows lose their own links (the summary keeps
+          # them). The manifest's bounds (200 entries, names of 64, 8 digits of pixels) keep it under 50 KB then.
+          if (( $(wc -c < "$body") > 65000 )); then sed -i 's/: \[open comparison\](.*)$//' "$body"; fi
 
           # one comment per PR, updated in place only when what it says changes (an edit by this token starts no run);
           # none is made just to say that nothing changed and all is well
