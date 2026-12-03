@@ -12,11 +12,13 @@ import { fire, render } from './render.ts';
 const root = document.documentElement.style;
 const pref = (p: Panel): string => root.getPropertyValue(p.prop);
 
-// a fake layout: column p as wide as its variable says, else its default, at most `room` (what the window leaves it)
-function column(p: Panel, def: number, room = Infinity): void {
+// a fake layout: column p as wide as its variable says, else its default, at most `room` (what the window leaves it, which
+// the function it returns changes)
+function column(p: Panel, def: number, room = Infinity): (r: number) => void {
   const el = document.body.appendChild(document.createElement('div'));
   el.id = p.id;
   el.getBoundingClientRect = () => ({ width: Math.min(room, parseFloat(pref(p)) || def) }) as DOMRect;
+  return (r) => { room = r; }; // the window resized
 }
 const key = (el: HTMLElement, k: string) => fire(() => el.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true })));
 const pointer = (el: HTMLElement, type: string, clientX: number, pointerId = 1) =>
@@ -91,7 +93,7 @@ describe('resizable columns', () => {
   });
 
   it('drags with one pointer, keeps the width it ends on, and none for a drag back to where it began', async () => {
-    column(PANELS.desk, 300);
+    const room = column(PANELS.desk, 300);
     const { container, unmount } = await render(<ResizeHandle panel={PANELS.desk} className="" />);
     const h = container.querySelector<HTMLElement>('[role="separator"]')!;
     h.setPointerCapture = () => {};
@@ -112,14 +114,16 @@ describe('resizable columns', () => {
     await pointer(h, 'pointermove', 280);
     await pointer(h, 'lostpointercapture', 280);
     assert.equal(localStorage.getItem('herdr_desk_w'), '280');
-    // a press that never moves keeps nothing, though its column moved under it; no arrow key while it drags
+    // the column moved under the pointer (a thread opening), a pixel's move and no arrow key while it drags: nothing kept
     await pointer(h, 'pointerdown', 280);
-    setWidth(PANELS.desk, 250);
     await key(h, 'ArrowRight');
-    assert.equal(pref(PANELS.desk), '250px', 'no key while it drags');
-    await pointer(h, 'lostpointercapture', 280);
+    assert.equal(pref(PANELS.desk), '280px', 'no key while it drags');
+    room(250);
+    await pointer(h, 'pointermove', 281);
+    await pointer(h, 'lostpointercapture', 281);
+    assert.equal(localStorage.getItem('herdr_desk_w'), '280');
     assert.equal(pref(PANELS.desk), '280px');
-    setWidth(PANELS.desk, 280);
+    room(Infinity);
     // gone mid-drag (a thread closed under it): the kept width again
     await pointer(h, 'pointerdown', 280);
     await pointer(h, 'pointermove', 400);
