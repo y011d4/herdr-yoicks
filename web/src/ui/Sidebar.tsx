@@ -2,8 +2,9 @@
  * ui/Sidebar.tsx — the PC's left column, beside every screen but the token one on a wide screen (WIDE_QUERY: ui/App.tsx
  * draws it only then): the rail of Desks, then the Desk on show's own column (ui/DeskPanel.tsx: what waits on the user
  * there, its agents, and Other's). A phone has the same two in its drawer of Desks (ui/DeskDrawer.tsx). The rail (Rail),
- * 68px: the app's mark at the topbar's height; each orchestrator's Desk in config order, a square with its name's first
- * letter (its name under it, cut short) that opens it, the one on show marked: on its corner what waits on the user there
+ * 68px: the app's mark at the topbar's height, over a line as the column's header is (so it reads as no Desk); under it
+ * each orchestrator's Desk in config order, a square with its name's first letter (its name under it, cut short) that
+ * opens it, the one on show marked: on its corner what waits on the user there
  * (Todos.tsx's needsYou: its account's blocked agents, its question, its items due now), at its other corner its
  * orchestrator's dot (a ring while stopped); after the last "+", one more Desk (ui/DeskSettings.tsx's sheet); at its
  * bottom the connection's dot and ⚙ (Settings). The Desk on show (`desk`) is the one under an overlay too: a drawer or
@@ -48,7 +49,7 @@ export function Rail({ dot, desk, pick }: { dot: ReactNode; desk: string | null;
   return (
     <nav id="desk-rail" aria-label="Desks" {...hold}
       className="flex w-[68px] shrink-0 flex-col items-center gap-2 overflow-y-auto overscroll-contain [overflow-anchor:none] border-r border-(--color-border) bg-(--mantine-color-dark-9) pb-3 [scrollbar-width:none]">
-      <div className="grid h-[52px] shrink-0 place-items-center"><img src="/favicon.svg" alt="Yoicks" className="size-9 rounded-[10px]" /></div>
+      <div className="mb-1 grid h-[52px] shrink-0 place-items-center self-stretch border-b border-(--color-border)"><img src="/favicon.svg" alt="Yoicks" className="size-9 rounded-[10px]" /></div>
       {state?.orchestrators.map((o) => <RailDesk key={o.name} o={o} state={state} now={now} on={o.name === desk} pick={pick} />)}
       {state && <ActionIcon id="btn-desk-add" className={`${SQUARE} border-dashed bg-transparent text-(--color-text-dim)`} variant="default"
         size={40} radius={12} fz={20} aria-label="Add a Desk" title="Add a Desk" onClick={addDesk}>+</ActionIcon>}
