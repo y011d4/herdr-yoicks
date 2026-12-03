@@ -536,16 +536,21 @@ export function splitSuggestions(text: string): { text: string; suggestions: str
 // `,`: the names end at the first `:`). The chat never shows the line. One of that shape whose names don't read (none,
 // one that isn't a herdr name, a full-width `：`) names nobody: the post is the chat's, as any untagged one, and the tag's
 // words are its summary, so a post that was the tag alone still shows them (fail open: a wrong tag loses nothing).
-// Only the first line: a tag further down is the post's text.
+// Only the first line: a tag further down is a comment line as any other (COMMENT_LINE), naming nobody.
 const THREAD_RE = /^[ \t]*<!--[ \t]*thread\b((?:(?!-->).)*)-->[ \t\r]*$/; // up to its first `-->`, nothing after it
 const HERDR_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
+// a line that is an HTML comment alone, outside a code block: markdown's, never shown (a tag further down, a stray
+// `<!-- suggest … -->`); one a line shares with text, or over several lines, stays as written (fail open)
+const COMMENT_LINE = /^[ \t]*<!--(?:(?!-->).)*-->[ \t\r]*$/;
+const uncommented = (text: string): string =>
+  fenceRuns(text).flatMap(({ open, lines }) => (open ? lines : lines.filter((l) => !COMMENT_LINE.test(l)))).join('\n');
 
 export interface ThreadTag {
   /** the workers it is about ([]: none, or its tag didn't read) */
   names: string[];
   /** its one line for the chat ('': none) */
   summary: string;
-  /** the post without its tag line */
+  /** the post without its tag line and its other comment lines (COMMENT_LINE) */
   body: string;
 }
 
@@ -554,8 +559,8 @@ export function splitThread(text: string): ThreadTag {
   const post = text.trimStart();
   const nl = post.indexOf('\n');
   const m = THREAD_RE.exec(nl < 0 ? post : post.slice(0, nl));
-  if (!m) return { names: [], summary: '', body: text };
-  const body = nl < 0 ? '' : post.slice(nl + 1).replace(/^(?:[ \t]*\n)+/, ''); // its blank lines under the tag
+  if (!m) return { names: [], summary: '', body: uncommented(text) };
+  const body = nl < 0 ? '' : uncommented(post.slice(nl + 1)).replace(/^(?:[ \t]*\n)+/, ''); // its blank lines under the tag
   const colon = m[1].indexOf(':');
   const names = [...new Set((colon < 0 ? m[1] : m[1].slice(0, colon)).split(',').map((n) => n.trim()))];
   if (!names.every((n) => HERDR_NAME.test(n))) return { names: [], summary: oneLine(m[1]), body };
