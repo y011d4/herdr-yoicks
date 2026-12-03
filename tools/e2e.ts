@@ -987,7 +987,12 @@ async function p2Round(c: Ctx, id: string) {
   let build = '';
   if (id === 'P2.downgrade') {
     await c.pg.goto('#/settings');
-    build = (await c.pg.until(`[...document.querySelectorAll('.settings-row')].find((r) => /App version/.test(r.textContent))?.textContent.match(/\\(([^)]+)\\)/)?.[1]`, 3000)).v ?? '';
+    // App version is in General, a part of its own since Settings has two (an older build's has none: the row is there)
+    const row = `[...document.querySelectorAll('.settings-row')].find((r) => /App version/.test(r.textContent))`;
+    const general = `document.querySelector('#screen-settings [data-part=general]')`;
+    await c.pg.until(`!!${row} || !!${general}`, 3000);
+    if (!(await c.pg.ev(`!!${row}`)) && (await c.pg.ev(`!!${general}`))) await settingsGeneral(c.pg);
+    build = (await c.pg.until(`${row}?.textContent.match(/\\(([^)]+)\\)/)?.[1]`, 3000)).v ?? '';
   }
   // the served BUILD: a Vite build's JS hash, a legacy build's app.js constant
   const appBuild = c.build.vite ? c.build.hash : (await (await fetch(`${c.base}/app.js`)).text()).match(/BUILD\s*=\s*['"]([^'"]+)['"]/)?.[1];
@@ -1289,6 +1294,8 @@ async function p13(c: Ctx) {
   await loadApp(c, '#/settings');
   await settingsGeneral(pg);
   await pg.until(`!!document.getElementById('btn-clear-token')`, 5000);
+  // the config, read in after the sheet opens, comes in above it: once it is there, the button stays where it is tapped
+  await pg.until(`[...document.querySelectorAll('#settings-general .settings-section-title')].some((t) => t.textContent === 'Bridge')`, 5000);
   const t0 = await pg.tapEl(`document.getElementById('btn-clear-token')`);
   const gone = await pg.until(`localStorage.getItem('herdr_token') === null`, 1000);
   await sleep(5000);
@@ -2449,7 +2456,7 @@ async function h12(c: Ctx) {
   const line = await pg.until(`!document.getElementById('headless-prompt') && !!${LATER}?.hasAttribute('data-minimized') && ${LATER}.textContent.includes('Later: Which fruit?') && !${INPUT}.disabled`, 5000);
   const told = await waitFn(async () => (await hlItemsSince(c, 'wc-h1', mark)).some((i: any) => i.kind === 'tool_result' && i.isError && i.text.startsWith('This question is deferred: ')), 5000, 200);
   // after this turn's message and question (a resumed session's chat may hold an earlier notice); the chat's own pace, as the echo below
-  const notice = await pg.until(`(() => { const t = ${CHAT}, q = t.indexOf('Which fruit?', t.indexOf(${js(ask)}) + 1); return q > 0 && t.indexOf('[yoicks] Answer later', q) > q; })()`, 8000);
+  const notice = await pg.until(`(() => { const t = ${CHAT}, a = t.indexOf(${js(ask)}), q = a < 0 ? -1 : t.indexOf('Which fruit?', a); return q > 0 && t.indexOf('[yoicks] Answer later', q) > q; })()`, 8000);
   const word = `meanwhile ${Date.now() % 100000}`;
   await compose(c, word);
   const went = await pg.until(`${CHAT}.includes(${js(`echo: ${word}`)})`, 8000);
