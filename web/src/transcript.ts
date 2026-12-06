@@ -427,6 +427,8 @@ const TASK_SHOWN = 50; // characters of a sent task's first line
 // the orchestrator's to-do list: the items a call adds keep its tool_use id (their `source`), and the post after it is theirs
 const TODO_TOOL = 'mcp__yoicks__todo';
 const todoPosts = new WeakMap<TimelineItem, string[]>();
+// the bridge's line for an agent_start or a worktree_remove (its result, as a notice): that call's tool_use id
+const noticeCall = new WeakMap<TimelineItem, string>();
 
 export type ToolUse = Extract<TimelineItem, { kind: 'tool_use' }>;
 
@@ -495,7 +497,9 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
     } else if (it.kind === 'tool_use' && NOTICE_TOOLS.has(it.name)) calls.set(it.id, it);
     else if (it.kind === 'tool_use' && it.name === TODO_TOOL) calls.set(`todo:${it.id}`, it); // apart: its result shows nothing
     else if (it.kind === 'tool_result' && call && NOTICE_TOOLS.has(call.name)) {
-      out.push(made({ kind: 'user', text: toolNotice(call, it.text), sidechain: false, ts: it.ts }));
+      const notice = made({ kind: 'user', text: toolNotice(call, it.text), sidechain: false, ts: it.ts });
+      noticeCall.set(notice, call.id);
+      out.push(notice);
     } else if (it.kind === 'tool_result' && call && it.isError && CHAT_ABOUT_IT.test(it.text)) {
       // the answers given before it stay in the chat, `question: answer` a line (cut short: the entries before the cut)
       const given = it.text.split('\n- "').slice(1, it.truncated ? -1 : undefined).flatMap((e) => CHAT_ANSWER.exec(e)?.slice(1, 3).join(': ') ?? []).join('\n');
@@ -521,10 +525,12 @@ function afterTodo(post: TimelineItem, calls: Map<string, ToolUse>): TimelineIte
 
 /** Where the to-do items a `todo` call added came from in a Desk's chat (todoSource). */
 export interface TodoSource {
-  /** the quote lines (ui/ChatLog.tsx's data-quote) of the posts to show, the best first */
+  /** the quote lines (ui/ChatLog.tsx's data-quote) of the posts to show, the best first (a question card: its call's id, its data-call) */
   lines: string[];
   /** the post after the call, the last of `lines` (a chat collapsing its threads finds it in its thread) */
   post: TimelineItem;
+  /** the worker it is about, whose thread that is where the post is about several (an activity event's) */
+  agent?: string | null;
 }
 
 /**
@@ -546,6 +552,57 @@ export function todoSource(items: TimelineItem[], source: string): TodoSource | 
     return { lines: q?.of === 'add' ? [originalLine(q), line] : [line], post };
   }
   return { lines: [line], post };
+}
+
+/** What of an activity event (the bridge's log of a Desk, types.ts's ActivityEvent) its chat may have. */
+export interface ActivityRef { kind: string; text: string; agent: string | null; notice: string | null; toolUse: string | null }
+
+// a Desk chat's items by what an event names: its [yoicks] lines, its calls (a question's, a start's), its posts' summaries
+const postIndex = new WeakMap<TimelineItem[], { notices: Map<string, TimelineItem>; calls: Map<string, TimelineItem>; reports: Map<string, TimelineItem> }>();
+
+/**
+ * Where activity event `ev` is in its Desk's chat (`items`, conversationItems'), as todoSource gives a to-do item's: the
+ * [yoicks] line the Desk was woken with for it (its notice), the post after its `todo` call, its question's card, the
+ * bridge's line for its agent_start or worktree_remove, or the post whose thread line it reports (its worker and summary),
+ * the latest where several are alike (ponytail: by their words, so of two alike the later; a line's own id in the event
+ * would tell them apart). Null where the chat doesn't have it: nothing of it is there (a snooze, a schedule that
+ * found nothing, a deploy), or not in the part shown.
+ */
+export function activityPost(items: TimelineItem[], ev: ActivityRef): TodoSource | null {
+  if (ev.toolUse) {
+    const todo = todoSource(items, ev.toolUse);
+    if (todo) return todo;
+  }
+  let ix = postIndex.get(items);
+  if (!ix) {
+    ix = { notices: new Map(), calls: new Map(), reports: new Map() };
+    for (const it of items) {
+      if (it.kind === 'user') {
+        const { before, after } = splitNotices(it.text);
+        for (const l of [...before, ...after]) ix.notices.set(oneLine(l), it);
+        const call = noticeCall.get(it);
+        if (call) ix.calls.set(call, it);
+      } else if (it.kind === 'tool_use' && it.ask?.length) ix.calls.set(it.id, it);
+      else if (it.kind === 'assistant') {
+        const { names, summary } = splitThread(it.text);
+        if (summary && names[0]) ix.reports.set(`${names[0]}\n${summary}`, it);
+      }
+    }
+    postIndex.set(items, ix);
+  }
+  const { agent } = ev;
+  const notice = ev.notice ? oneLine(ev.notice) : '';
+  if (notice && ix.notices.has(notice)) return { lines: [quoteLine('notice', notice)], post: ix.notices.get(notice)!, agent };
+  const call = ev.toolUse ? ix.calls.get(ev.toolUse) : undefined;
+  if (call?.kind === 'tool_use') return { lines: [call.id], post: call, agent };
+  if (call?.kind === 'user') {
+    const { before, after } = splitNotices(call.text);
+    return { lines: [...before, ...after].map((l) => quoteLine('notice', l)), post: call, agent };
+  }
+  const report = ev.kind === 'report' && ev.agent ? ix.reports.get(`${ev.agent}\n${oneLine(ev.text)}`) : undefined;
+  if (!report) return null;
+  const { summary, body } = splitThread((report as { text: string }).text);
+  return { lines: [quoteLine('you', body.trim() ? body : summary)], post: report, agent };
 }
 
 // What the orchestrator suggests the user send next (rules.md): a hidden block at the very end of its message,

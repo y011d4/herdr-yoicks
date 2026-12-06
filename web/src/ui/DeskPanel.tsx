@@ -10,18 +10,22 @@
  * Desks (ui/DeskDrawer.tsx, `close`): as wide as the drawer, with ✕ beside its name, and an Ask closes the drawer first,
  * the composer then in sight. Beside (or, a phone's, over) a running Desk's chat, its rows have their agent's thread
  * (ui/Thread.tsx) too, and under its agents "Ended today ·" names the workers that ended today, each opening its thread (a
- * phone's over the drawer, which Back shows again).
+ * phone's over the drawer, which Back shows again). A phone's has two tabs under its name, Desk (all of the above) and
+ * Activity (the Desk's Recent activity, ui/Activity.tsx; a PC has it in its right pane), which says how many came since
+ * the user last looked.
  * It holds still while a finger is down (useHeldState), and keeps its scrollTop when a push reorders the rows (no
  * scroll anchoring).
  */
-import { Anchor, CloseButton, Group, Text } from '@mantine/core';
-import { useSyncExternalStore, type ReactNode } from 'react';
+import { Anchor, CloseButton, Group, SegmentedControl, Text } from '@mantine/core';
+import { useState, useSyncExternalStore, type ReactNode } from 'react';
+import { newSince, useActivity } from '../activity.ts';
 import { byUrgency, deskGroups, deskSummary, type DashboardCard } from '../dashboard-group.ts';
 import { draftKey, setQuote } from '../drafts.ts';
 import { deskThreads, openThread, store, subscribe, threadName, type DeskThreads } from '../store.ts';
 import { paneNamed } from '../nav.ts';
 import { todoQuote } from '../transcript.ts';
 import type { TodoItem } from '../types.ts';
+import { ActivityList, useLook } from './Activity.tsx';
 import { AgentRow, agentCards, askAbout, orchestratorLabel, useHeldState } from './Dashboard.tsx';
 import { StatusCounts } from './Status.tsx';
 import { NeedsList, needsYou, useActed, useMinute } from './Todos.tsx';
@@ -71,6 +75,13 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
   const threads = useSyncExternalStore(subscribe, deskThreads);
   const thread = o?.paneId && !covered && threads?.desk === o.name ? o.name : undefined;
   const ended = thread ? endedToday(threads!, new Date(now).setHours(0, 0, 0, 0)) : [];
+  // a phone's: Desk | Activity, its Recent activity (ui/Activity.tsx) a tab of its own (a PC's is the right pane)
+  const [tab, setTab] = useState<'desk' | 'activity'>('desk');
+  const desk = close && o ? o.name : null;
+  const act = useActivity(desk, tab === 'activity', state);
+  const from = useLook(desk, act, tab === 'activity');
+  const activity = !!desk && tab === 'activity';
+  const fresh = newSince(act, from.id);
   return (
     <aside id="desk-panel" aria-label={o ? `${orchestratorLabel(o)}: what needs you, and its agents` : 'Agents'} {...hold}
       className={`${close ? 'min-w-0 flex-1' : 'w-[var(--desk-w,300px)] shrink-0 border-r border-(--color-border)'} overflow-y-auto overscroll-contain [overflow-anchor:none] bg-(--color-surface) px-2 pb-4`}>
@@ -79,7 +90,17 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
         {o && <Text id="desk-panel-name" fw={700} fz={17} truncate>{orchestratorLabel(o)}</Text>}
         {close && <CloseButton id="btn-desk-drawer-close" aria-label="Close" size="xl" iconSize={18} className="-mr-2 ml-auto shrink-0 text-(--color-text-dim) hover:text-(--color-text)" onClick={() => close()} />}
       </div>
-      {o && (
+      {desk && (
+        <div className="sticky top-[52px] z-1 -mx-2 border-b border-(--color-border) bg-(--color-surface) px-3 py-2">
+          <SegmentedControl fullWidth value={tab} onChange={(v) => setTab(v as 'desk' | 'activity')} data-desk-tabs=""
+            data={[{ value: 'desk', label: 'Desk' }, { value: 'activity', label: (
+              <span className="inline-flex items-center gap-1.5">Activity{fresh && (
+                <span className="rounded-full bg-(--color-accent)/16 px-1.5 text-[11px] font-bold text-(--color-accent)" data-activity-new={fresh}>{fresh}</span>)}</span>
+            ) }]} />
+        </div>
+      )}
+      {activity && <div className="-mx-2"><ActivityList desk={desk} act={act} from={from} close={close} /></div>}
+      {o && !activity && (
         <>
           <section data-panel="needs">
             {heading(n ? `Needs you · ${n}` : 'Needs you')}
@@ -101,7 +122,7 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
           </section>
         </>
       )}
-      {other.length > 0 && (
+      {other.length > 0 && !activity && (
         <section data-panel="other">
           {heading('Other')}
           {other.map((c) => <AgentRow key={c.pane.paneId} card={c} close={close} />)}

@@ -27,7 +27,7 @@ import { openWorker, paneNamed, threadsShown } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { atChatEnd } from '../questions.ts';
 import { isOverlay } from '../routes.ts';
-import { deskThreads, findPane, openThread, sentThread, setDeskChat, store, subscribe, threadKey } from '../store.ts';
+import { deskThreads, findPane, openThread, sentThread, setDeskChat, store, subscribe, threadKey, threadName } from '../store.ts';
 import { theme, useWide } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
 import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, lastBlocked, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, splitThread, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type Replies, type TimelineItem, type TodoEntry, type TodoSource } from '../transcript.ts';
@@ -432,8 +432,9 @@ const SIDECHAIN = 'chat-sidechain border-l-2 border-(--color-border) pl-2 opacit
 const SubTag = () => <Text span className="chat-sub-tag" display="inline-block" fz={10} c="dimmed" tt="uppercase" lts="0.04em" mb={3}>subagent</Text>;
 
 // a tool call's card: the surface, its left edge in the tool's color (a question's: blocked)
-const Card = ({ className, edge, children }: { className: string; edge: string; children: ReactNode }) => (
-  <Paper className={`chat-item ${className} border-l-3 ${edge}`} withBorder radius={8} px={10} py={7} bg="dark.7">{children}</Paper>
+// `call`: its tool_use id (data-call), which a jump to it finds it by (a question's: transcript.ts's activityPost), and marks it a moment (data-flash)
+const Card = ({ className, edge, call, children }: { className: string; edge: string; call?: string; children: ReactNode }) => (
+  <Paper className={`chat-item ${className} border-l-3 ${edge} data-flash:outline-2 data-flash:outline-offset-2 data-flash:outline-(--color-accent)`} data-call={call} withBorder radius={8} px={10} py={7} bg="dark.7">{children}</Paper>
 );
 const ToolName = ({ children }: { children: string }) => <Text span className="chat-tool-name" ff="monospace" fz={12} fw={650} c="working">{children}</Text>;
 
@@ -550,7 +551,7 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
       // AskUserQuestion is a question card (read-only here; the answer panel, ui/PromptPanel.tsx, answers it)
       if (item.name === 'AskUserQuestion' && item.ask?.length) {
         return (
-          <Card className={`chat-tool chat-ask ${sub}`} edge="border-l-(--color-blocked)">
+          <Card className={`chat-tool chat-ask ${sub}`} edge="border-l-(--color-blocked)" call={item.id}>
             <Group className={time ? `${TIME} after:ml-auto` : undefined} gap={8} align="baseline" data-time={time}><ToolName>Question</ToolName></Group>
             <AskQuestions ask={item.ask} />
           </Card>
@@ -747,15 +748,16 @@ export function showInDeskChat(text: string): boolean {
   return !!el;
 }
 
-// the Desk's chat on show's last message with quote line `line`
+// the Desk's chat on show's last message with quote line `line` (or the question card of call `line`: TodoSource's lines)
 const inDeskChat = (line: string): HTMLElement | undefined =>
-  [...document.querySelectorAll<HTMLElement>('#screen .chat-log [data-quote]')].filter((m) => m.dataset.quote === line).at(-1);
+  [...document.querySelectorAll<HTMLElement>('#screen .chat-log [data-quote], #screen .chat-log [data-call]')].filter((m) => (m.dataset.quote ?? m.dataset.call) === line).at(-1);
 
 /** Takes the user to the post a to-do item of Desk `desk` came from (its row's Show in chat; `from`: transcript.ts's
  *  todoSource), as nav.ts's answerAgent does to a card: after `close` (the phone's drawer of Desks it was tapped in, the
  *  focus left where it is), on the next frame, the first of its lines the chat shows scrolled into the middle of the chat
  *  and marked a moment. A PC's chat collapsing its threads draws a worker's post as a line, or in its thread alone: its
- *  thread then, opened at it (as the line's replies open it). */
+ *  thread then, opened at it (as the line's replies open it; a turn cut there into pieces, at its piece). Recent activity's
+ *  rows take the chat to theirs the same way (ui/Activity.tsx, transcript.ts's activityPost). */
 export function showTodoSource(desk: string, from: TodoSource, close?: (focus?: boolean) => void): void {
   const el = isOverlay(location.hash) ? undefined : from.lines.map(inDeskChat).find(Boolean);
   if (el) {
@@ -764,8 +766,10 @@ export function showTodoSource(desk: string, from: TodoSource, close?: (focus?: 
     return;
   }
   const t = threadsShown(desk) ? deskThreads() : null;
-  const key = t?.desk === desk ? t.keysOf.get(from.post)?.[0] : undefined;
-  if (key) openThread(desk, key, t!.threads.get(key)!.indexOf(from.post));
+  // a turn about several workers (a wake-up's notices): the thread of the one it is about (`agent`)
+  const keys = t?.desk === desk ? t.keysOf.get(from.post) ?? [] : [];
+  const key = keys.find((k) => threadName(k) === from.agent) ?? keys[0];
+  if (key) openThread(desk, key, t!.threads.get(key)!.findIndex((it) => it === from.post || t!.cutFrom.get(it) === from.post));
   else showToast('Not in this chat', "The post it came from isn't in the part of the Desk's chat shown.");
 }
 

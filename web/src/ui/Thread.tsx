@@ -4,9 +4,10 @@
  * close it, the chat as it was under it): what the Desk's chat has about that worker (store.ts's deskThreads, over the items the chat on show
  * has: no watch of its own), drawn with the chat's own items (ChatLog.tsx's ChatItem). Opened by a worker's name in the chat
  * or on a to-do item, a summary line's "N replies" (that line brought into view and outlined), its row's Thread
- * (Dashboard.tsx's AgentRow), the column's Ended today; the same row again, ✕ or Escape closes it, and so does another Desk
- * on show (a drawer or Settings over its Desk only cover it). A PC's has a handle on its left edge that resizes it
- * (ui/Resize.tsx). Its head: the Desk, the
+ * (Dashboard.tsx's AgentRow), the column's Ended today, a worker's name in Recent activity; the same row again, its ←
+ * or Escape closes it, and so does another Desk on show (a drawer or Settings over its Desk only cover it). On a PC it
+ * takes the place of the right pane's Recent activity (ui/Activity.tsx), which its ← Activity goes back to and its ⇥ folds
+ * to a strip, and has a handle on its left edge that resizes it (ui/Resize.tsx; the pane's one width). Its head: the Desk, the
  * worker's name and status (ended: no longer running, or a name used again since), its purpose, and while it runs Screen
  * (its drawer) and on a PC herdr ↗. What a worker waits on is answered in the Desk's chat, never here (no card under a notice); a
  * post about several workers is a line pointing at it there. Under it, while its worker runs, a composer of its own
@@ -14,7 +15,9 @@
  * until the Desk takes it in (its outbox entry, drawn as the chat draws it: sentThread tells which are this thread's).
  */
 import { ActionIcon, Badge, Button, CloseButton, Drawer, Group, Text, UnstyledButton } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { useEffect, useLayoutEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { FOLD_QUERY, newSince, setFolded, useActivity, useFolded } from '../activity.ts';
 import { shownStatus } from '../dashboard-group.ts';
 import { answerAgent, focusInHerdr, paneNamed, showAgent } from '../nav.ts';
 import { showToast } from '../notify.ts';
@@ -23,6 +26,7 @@ import { closeThread, deskThreads, openThread, sentThread, store, subscribe, thr
 import { useWide, WIDE_QUERY } from '../theme.ts';
 import { agentQuote, cuts, parseQuote, quoteLine, splitThread, type TimelineItem } from '../transcript.ts';
 import { dueLabel } from '../todos.ts';
+import { ActivityPane, ActivityStrip, BackToActivity, FoldButton, useLook } from './Activity.tsx';
 import { ChatItem, Outgoing, showInDeskChat, ThreadsOf } from './ChatLog.tsx';
 import { icon, orchestratorLabel } from './Dashboard.tsx';
 import { closeDeskDrawer } from './DeskDrawer.tsx';
@@ -74,10 +78,23 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
   const phone = !useWide();
   // a PC's open thread as the window narrows (a tablet turned): it has no entry to go Back over, so it closes
   useLayoutEffect(() => { if (phone && store.thread && !sheet.get()) closeThread(); }, [phone]);
-  const pane = shown ? <Thread desk={desk} open={open} t={t} covered={covered} phone={phone} /> : null;
+  // a PC's right pane where no thread is open: the Desk's Recent activity (ui/Activity.tsx), or its strip, folded (this
+  // device's choice; none made: a window too narrow for it beside the chat). A thread opened while it is folded opens it.
+  const roomy = useMediaQuery(FOLD_QUERY, true, { getInitialValueInEffect: false });
+  const fold = useFolded() ?? !roomy;
+  useEffect(() => { if (shown && !phone && fold) setFolded(false); }, [shown, phone, fold]);
+  const listed = !phone && !shown && !fold && !covered; // its list in view
+  const state = useSyncExternalStore(subscribe, () => store.appState);
+  const act = useActivity(phone ? null : desk, listed, state);
+  const from = useLook(desk, act, listed);
+  const n = newSince(act, act.mark?.seen ?? 0); // what came since the user last looked, for the strip and a thread's way back
+  const pane = shown ? <Thread desk={desk} open={open} t={t} covered={covered} phone={phone} n={n} /> : null;
   // a closing sheet keeps what it showed, as it goes, inert
   const last = useRef<ReactNode>(null);
-  if (!phone) return pane;
+  if (!phone) {
+    if (pane || !desk) return pane;
+    return fold ? <ActivityStrip n={n} /> : <ActivityPane desk={desk} act={act} from={from} covered={covered} />;
+  }
   if (pane) last.current = pane;
   return (
     <Drawer.Root opened={shown} onClose={closeThread} position="right" size="100%" closeOnEscape={false} lockScroll={false}
@@ -95,7 +112,8 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
 // the sheet's one child, in place of Mantine's scroll area (100vh tall): the thread fills it
 const Fill = ({ children }: { children?: ReactNode }) => <div className="flex h-full min-h-0 flex-col">{children}</div>;
 
-function Thread({ desk, open, t, covered, phone }: { desk: string; open: OpenThread; t: DeskThreads; covered: boolean; phone: boolean }) {
+// `n`: what came on the Desk since the user last looked at its Recent activity (a PC's way back to it says so)
+function Thread({ desk, open, t, covered, phone, n }: { desk: string; open: OpenThread; t: DeskThreads; covered: boolean; phone: boolean; n: string }) {
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const body = useRef<HTMLDivElement>(null);
   const end = useRef(true);
@@ -134,12 +152,14 @@ function Thread({ desk, open, t, covered, phone }: { desk: string; open: OpenThr
   const head = (
     <>
       <Group gap={8} wrap="nowrap">
-        <Text fz={11} c="dimmed" truncate className="min-w-0 flex-1">{`Thread · ${orchestratorLabel(o)}`}</Text>
+        {/* a PC's: back to Recent activity, the pane's own view, which it took the place of */}
+        {!phone && <BackToActivity n={n} />}
+        <Text fz={11} c="dimmed" truncate className="min-w-0 flex-1">{phone ? `Thread · ${orchestratorLabel(o)}` : '· Thread'}</Text>
         {running && <Button size="compact-xs" variant="default" data-action="thread-screen" onClick={() => showAgent(pane.paneId)}>Screen</Button>}
         {/* a PC's: on a phone it would switch the PC's herdr out of sight */}
         {running && !phone && <ActionIcon variant="default" size={22} data-action="thread-herdr" aria-label="Open in herdr" title="Open in herdr"
           onClick={() => focusInHerdr(pane.paneId)}>{icon(<path d="M7 17 17 7M8 7h9v9" />, 13)}</ActionIcon>}
-        {!phone && <CloseButton id="btn-thread-close" aria-label="Close the thread" className="-mr-1.5" onClick={closeThread} />}
+        {!phone && <FoldButton />}
       </Group>
       <Group gap={8} wrap="nowrap" mt={2}>
         <Text fw={700} fz={17} truncate id="thread-name">{name}</Text>
