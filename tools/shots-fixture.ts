@@ -7,7 +7,7 @@
  * screen has drawn what it shows; shots waits for it, then for the fonts, the images and two frames. A new component
  * is no screen: one entry in web/src/shots.tsx's `shots`, drawn alone on this same data.
  */
-import type { AppState, ConfigResponse, ConfigSchedule, InterruptResponse, QuestionResponse, RulesResponse, ScheduleTemplate } from '../web/src/types.ts';
+import type { ActivityEvent, ActivityResponse, AppState, ConfigResponse, ConfigSchedule, InterruptResponse, QuestionResponse, RulesResponse, ScheduleTemplate } from '../web/src/types.ts';
 import { quoteLine, type TimelineItem } from '../web/src/transcript.ts';
 
 /** The fixture's "now" (ms); the browser's clock is frozen 30s after it. */
@@ -60,7 +60,7 @@ export const state: AppState = {
       { id: 'summary', enabled: true, nextAt: at(0, 18), last: { at: at(-1, 18), ok: true, text: 'woke its Desk: its instruction' } },
       { id: 'reviews', enabled: true, nextAt: T0 + 60_000, last: { at: T0 - 60_000, ok: false, text: 'its check failed: it exited with 1: gh: not logged in' } },
       { id: 'backup', enabled: false, nextAt: null, last: null },
-    ], activity: { last: 0, seen: 0, seenAt: null } },
+    ], activity: { last: 14, seen: 9, seenAt: at(0, 8, 35) } }, // its Recent activity: `activity` below
     { name: 'work', label: 'work', paneId: 'hl:work', agents: [], todos: [todo('1a2b3c', 'Approve the deploy of #123 at the PC')], headless: {
       status: 'blocked', completionSeq: 4, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, compactions: [], rulesStale: false, queued: 0,
       pending: { id: 'q1', questions: [{ question: 'Which PR should go first?', header: 'Order', multiSelect: false,
@@ -287,5 +287,29 @@ export const questions: Record<string, QuestionResponse> = {
       { label: 'A summary', description: '', preview: '## Review of #109\n- 2 findings\n- tests: 282 passed' },
       { label: 'Inline', description: '', preview: 'web/src/ui/Toasts.tsx:42\n  The toast covers the composer on a phone.\n\nweb/src/notify.ts:18\n  A second toast replaces the first one.' },
       { label: 'Both', description: '', preview: '## Review of #109\n- 2 findings, inline\n- tests: 282 passed' }] },
+  ] },
+};
+
+const ev = (id: number, when: number, kind: ActivityEvent['kind'], text: string, rest: Partial<ActivityEvent> = {}): ActivityEvent =>
+  ({ id, at: when, kind, text, agent: null, url: null, detail: null, due: null, count: 1, since: null, notice: null, toolUse: null, ...rest });
+const PR119 = 'https://github.com/o/herdr-yoicks/pull/119';
+/** A Desk's Recent activity (GET /api/orchestrators/:name/activity), newest first: personal's day, its last look at 08:35
+ *  (its State's mark: seen 9); a row whose notice its chat has takes it there. The other Desks have none yet. */
+export const activity: Record<string, ActivityResponse> = {
+  personal: { more: false, events: [
+    ev(14, at(0, 8, 58), 'worker_status', 'blocked', { agent: 'review', notice: '[yoicks] review: working → blocked' }),
+    ev(13, at(0, 8, 55), 'schedule_quiet', 'Review requests', { count: 3, since: at(0, 8, 25) }),
+    ev(12, at(0, 8, 50), 'todo_added', 'Merge PR #119 once its CI is green', { agent: 'review', url: PR119 }),
+    ev(11, at(0, 8, 49), 'report', 'opened PR #119: the to-do list, bridge side', { agent: 'review', url: PR119 }),
+    ev(10, at(0, 8, 40), 'worker_status', 'done', { agent: 'flaky-test', notice: '[yoicks] flaky-test: working → done' }),
+    ev(9, at(0, 8, 31), 'deployed', 'Cq7xT0bA', { detail: 'v0.4.0' }),
+    ev(8, at(0, 8, 20), 'schedule_woke', 'Review requests', { detail: 'its check found 1 new line' }),
+    ev(7, at(0, 8, 5), 'todo_done', 'Rotate the ntfy token on the PC'),
+    ev(6, at(0, 7, 55), 'todo_snoozed', 'Delete ~/backup.tgz', { due: at(1, 9) }),
+    ev(5, at(0, 7, 40), 'question_answered', 'Which PR goes first?', { detail: '#119' }),
+    ev(4, at(0, 7, 35), 'question_asked', 'Which PR goes first?'),
+    ev(3, at(0, 7, 30), 'worker_started', 'Find why the sidebar test flakes on CI', { agent: 'flaky-test' }),
+    ev(2, at(-1, 18), 'schedule_woke', 'Evening summary', { detail: 'its instruction' }),
+    ev(1, at(-1, 17, 23), 'deployed', 'B4kQ9x2a', { detail: 'v0.3.9' }),
   ] },
 };

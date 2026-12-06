@@ -3749,6 +3749,7 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
         : { available: true, sessionId: 's1', items, cursor: 1, reset: true });
     }
     if (/^\/api\/orchestrators\/[^/]+\/rules$/.test(p) && req.method === 'GET') return json(res, f.rules);
+    if ((m = p.match(/^\/api\/orchestrators\/([^/]+)\/activity$/)) && req.method === 'GET') return json(res, f.activity[decodeURIComponent(m[1])] ?? { events: [], more: false });
     if (/^\/api\/orchestrators\/[^/]+\/interrupt$/.test(p)) return json(res, { ok: true, restore: f.restore }); // ■: the message just sent, back
     if (p === '/api/config' && req.method === 'GET') return json(res, f.config);
     if (p.startsWith('/api/')) return req.method === 'GET' ? send(res, 404, 'application/json', js({ error: { code: 'not_found', message: p } })) : json(res, { ok: true });

@@ -17,6 +17,7 @@
 import { MantineProvider } from '@mantine/core';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
+import { setFolded } from './activity.ts';
 import { ansiToHtml } from './ansi.ts';
 import { apiGet, loadToken, setToken } from './api.ts';
 import { DESKTOP_QUERY } from './composer-keys.ts';
@@ -106,6 +107,13 @@ async function thread(at: (list: TimelineItem[]) => number | null): Promise<Reac
   setDeskChat({}, { desk: 'work', items: conversationItems(await transcript('hl:work')) });
   openThread('work', 'flaky-test', at(deskThreads()!.threads.get('flaky-test')!));
   return <ThreadPane desk="work" covered={false} />;
+}
+/** personal's chat on show: its Recent activity's rows take it to their posts */
+const personalChat = async (): Promise<void> => setDeskChat({}, { desk: 'personal', items: conversationItems(await transcript('hl:personal')) });
+/** beside it, its right pane where no thread is open */
+async function activity(): Promise<ReactNode> {
+  await personalChat();
+  return <ThreadPane desk="personal" covered={false} />;
 }
 /** a first open of the app: nothing configured, so the bridge's one Desk, `default`, which has never run; no agents yet */
 const firstRun = (s: AppState): AppState => ({ ...s, workspaces: [], purposes: {}, models: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [], schedules: [], activity: { last: 0, seen: 0, seenAt: null },
@@ -300,6 +308,10 @@ const shots: Shot[] = [
     draw: () => thread(() => null), act: () => tap('input[data-field="thread-also"]', 'input[data-field="thread-also"]:checked') },
   // its worker waiting on the user: no card of its own (the Desk's chat has it), a line over the composer taking the chat there
   { name: 'thread-asks', sizes: ['pc'], pc: 440, height: 720, state: (s) => permission(putOff(s)), draw: () => thread(() => null), act: () => shown('[data-thread-asks]') },
+  // a PC's right pane where no thread is open: personal's Recent activity, by day, the line where the user last looked,
+  // the rows its chat has a post for (a pointer) and the others; folded, a strip at the window's edge
+  { name: 'activity', sizes: ['pc'], pc: 392, height: 720, draw: activity, act: () => shown('#activity-pane [data-activity-seen]') },
+  { name: 'activity-strip', sizes: ['pc'], pc: 44, height: 320, before: () => setFolded(true), draw: activity, act: () => shown('#activity-pane[data-folded] [data-activity-new]') },
   // a message ■ cut short ("interrupted" after its time), what it had said in reply by then ("cut off")
   { name: 'chat-interrupt', draw: () => deskChat('hl:personal', (items) => { const i = items.findIndex(isInterrupt); return items.slice(i - 2, i + 1); }) },
   // a reply, what it quotes on top, and its own ↩ (focused, as a keyboard does: on a PC it shows in its bubble's corner)
@@ -454,6 +466,10 @@ const shots: Shot[] = [
   { name: 'desk-drawer', sizes: ['phone', 'narrow-phone'], before: () => openDeskDrawer('personal'),
     draw: () => <DeskDrawer desk="personal" dot={<div className="conn-dot connected" />} />,
     act: () => shown(`[data-desk-drawer] #desk-panel ${ASKED}`), clip: () => $('.desk-drawer-content') },
+  // its Activity tab: personal's Recent activity in place of its column, two lines a row at most, a PR's link under its words
+  { name: 'desk-drawer-activity', sizes: ['phone', 'narrow-phone'], before: () => openDeskDrawer('personal'),
+    draw: async () => { await personalChat(); return <DeskDrawer desk="personal" dot={<div className="conn-dot connected" />} />; },
+    act: () => tap('[data-desk-drawer] [data-desk-tabs] input[value="activity"]', '[data-desk-drawer] [data-activity-seen]'), clip: () => $('.desk-drawer-content') },
 
   // what a Desk's bar opens: its usage, its ⋮
   { name: 'usage-popover', draw: () => <DeskStatus name="work" state={store.appState} actions={deskActions} />,

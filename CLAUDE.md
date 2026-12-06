@@ -193,7 +193,15 @@ All in `internal/bridge/` (one package):
   to-do list's changes, a schedule's runs (those finding nothing, in a row, one event, counted in place: `count`), the Desk's question, and
   its posts' thread summaries (`postReports`, read off its stream: the PRs a worker opened, say). `GET
   /api/orchestrators/:name/activity` (`?before=<id>`), `POST …/activity/seen {id}`; the State's `orchestrators[].activity`
-  is `{last, seen, seenAt}`
+  is `{last, seen, seenAt}`. The web: `activity.ts` (the Desk on show's events, read as it shows and again whenever
+  `last` changes, one read at a time; a row's words, `activityParts`, pure; a PC's pane folded, this device's choice, else
+  by `FOLD_QUERY`) and `ui/Activity.tsx`: on a PC the right pane where no thread is open (Thread.tsx's `ThreadPane`:
+  `#activity-pane`, the thread's column, width and handle, `PANELS.activity`; a thread in its place has ← Activity,
+  `#btn-thread-close`, and ⇥ folds it to a strip, `data-folded`), on a phone the drawer of Desks' Activity tab
+  (DeskPanel.tsx). A row goes to its post as a to-do item's Show in chat (`showTodoSource`, over transcript.ts's
+  `activityPost`: its notice, its call's post or card, `noticeCall`, `askLine`, or the post it reports); `useLook` posts
+  the seen mark once the list has been in view, the window focused, for `SEEN_AFTER`, and keeps the line still while
+  the user looks
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
   `{desk, url}` (`home` for `desk` too, as for schedules; a to-do's github.com PR: in a checkout of its repo among herdr's

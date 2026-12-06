@@ -1,6 +1,6 @@
 /**
- * ui/Resize.tsx — a PC's handle on the inner edge of a side column, the Desk's (ui/Sidebar.tsx) and a worker's thread
- * (ui/Thread.tsx): dragged (a mouse, a pen) or, focused, ←/→, it sets the column's width; a double click puts its default
+ * ui/Resize.tsx — a PC's handle on the inner edge of a side column, the Desk's (ui/Sidebar.tsx) and the right pane, a
+ * worker's thread (ui/Thread.tsx) or Recent activity (ui/Activity.tsx): dragged (a mouse, a pen) or, focused, ←/→, it sets the column's width; a double click puts its default
  * back. The width is this browser's (localStorage), every Desk's, and goes on the root as a CSS variable (--desk-pref,
  * --thread-pref), which style.css's PC block clamps against the window, the chat keeping its room: a window resized
  * needs no script, and a drag re-renders nothing. The kept ones are set as this module loads, before the columns are drawn.
@@ -20,6 +20,8 @@ export interface Panel {
 export const PANELS = {
   desk: { id: 'desk-panel', key: 'herdr_desk_w', prop: '--desk-pref', min: 220, max: 560, grow: 1, label: "Resize the Desk's column" },
   thread: { id: 'thread-pane', key: 'herdr_thread_w', prop: '--thread-pref', min: 320, max: 720, grow: -1, label: 'Resize the thread' },
+  // Recent activity (ui/Activity.tsx), in the thread's column when none is open: the same width
+  activity: { id: 'activity-pane', key: 'herdr_thread_w', prop: '--thread-pref', min: 320, max: 720, grow: -1, label: 'Resize the pane' },
 } satisfies Record<string, Panel>;
 
 export const STEP = 16; // px, an arrow key's

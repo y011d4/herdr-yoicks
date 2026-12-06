@@ -94,7 +94,8 @@ right of the chat, and on a phone as a sheet over the chat, the whole screen. It
   thread, which says **ended**. A worker's name on a to-do item opens its latest thread. An agent's row in the Desk's
   column has **Thread** first in its menu and as its first action under a mouse pointer (a square with a pane at its
   right); under the Desk's agents, **Ended today ·** names the workers that ended today, each opening its thread.
-  The row's Thread again, ✕ or Escape closes it, and so does showing another Desk. On a phone the drawer's rows have
+  On a PC it opens in the right pane in place of [Recent activity](#activity): the row's Thread again, its
+  **← Activity** or Escape goes back to that, and showing another Desk closes it. On a phone the drawer's rows have
   Thread in their menu; its **←** or Back closes the sheet onto the chat as you left it (opened from the drawer of
   Desks, Back shows the drawer again), and its **Screen** opens the agent, whose close brings the thread back.
 - **What it has:** the messages the orchestrator wrote about that worker alone, the `[yoicks]` lines about it (its
@@ -122,6 +123,31 @@ right of the chat, and on a phone as a sheet over the chat, the whole screen. It
   in its thread, unless you asked for the chat too), the orchestrator's about no worker or about several, its
   questions, and a worker waiting on you (its question with it) stay in full. **Show all** (the
   default) brings everything back; this device keeps the choice. A phone always shows everything.
+
+### Recent activity {#activity}
+
+What happened on the Desk, as the bridge noted it, much of it nothing the chat shows (a deploy or a restart, a
+worker's end, a snooze, a question you answered in the app, a schedule's run that found nothing). On a PC it is the
+right pane beside the chat; on a phone the **Activity** tab of the drawer of Desks, beside **Desk**.
+
+- **What it shows:** newest first, by day, one line an event: its time, an icon in a status's color (green for what
+  finished, orange for what waits on you, blue for what began or went out: a start, a PR, a deploy, a schedule that
+  woke the Desk; dim otherwise), what happened (a worker's name in bold) and a PR's link (`repo#n ↗`). A schedule's
+  runs that found nothing, one after another, are one dim line (`ran 3× since 08:25: nothing new`). A phone's lines
+  wrap to two, the link under them. **Earlier ›** at its end reads older ones (the bridge keeps a week, 500 at most).
+- **New since you looked:** a line marks where you last looked, and its top says how many came since (on a PC the
+  folded strip and a thread's **← Activity** too, on a phone the tab). You have looked once the list has been on
+  screen for 2 seconds with the window focused; the bridge keeps that, one for every device. While you look the line
+  stays where it was; it moves the next time you come to it.
+- **A click on a line** takes the chat to the message it is about and marks it a moment, as a to-do item's **Show in
+  chat** does: the `[yoicks]` line the Desk was woken with, the message after a to-do item was added, its question, the
+  message a worker's report is in (on a phone the drawer closes first). A line the chat on show has no message for (a
+  snooze, a deploy, a schedule that found nothing, one older than the part of the chat shown) does nothing. A worker's
+  name opens its [thread](#threads); a PR's link opens the PR.
+- **On a PC** a thread opens in its place, and **← Activity** at its top or Escape goes back. **⇥** at its top folds
+  the pane to a strip at the window's edge (with the count), which opens it again; this device keeps the choice. Until
+  you choose, a window narrower than 1210px starts folded (beside it the chat would keep less than 520px). A thread
+  opened while it is folded opens it. The pane is the thread's width, and its edge resizes both.
 
 ## Its status bar and ⋮ {#menu}
 
@@ -327,14 +353,16 @@ with a line on what a Desk is and **Start**.
   **Answer…** on its row, see [Agents and panes](./app#menu); its to-do list), then its
   other agents (with their counts: working, done, idle), and last **Other**, the agents no Desk's account has, blocked
   first (a click on one opens its menu, **Open in herdr** first). A Desk's top bar is its own: its status, then, while
-  it runs, **Collapse threads**, its usage and model, and **⋮**; its status bar keeps only its warnings. A worker's
-  [thread](#threads) opens in a third column at the right of the chat. Drag the edge between the Desk's column and the
-  chat, or between the chat and a thread, to make either wider or narrower (or focus that edge with Tab and press ← or
-  →); a double click puts its width back. This browser keeps the widths, the same for every Desk.
+  it runs, **Collapse threads**, its usage and model, and **⋮**; its status bar keeps only its warnings. A third column
+  at the right of the chat has the Desk's [Recent activity](#activity), or a worker's [thread](#threads) in its place.
+  Drag the edge between the Desk's column and the chat, or between the chat and that column, to make either wider or
+  narrower (or focus that edge with Tab and press ← or →); a double click puts its width back. This browser keeps the
+  widths, the same for every Desk.
 - **On a phone** the top bar has the Desk's square at its left (on its corner, what waits on you at the other Desks),
   then its name and status, and at its right **Needs you · n**, what waits on you at this Desk (**To-do · n**, dim,
   while only items due later wait). Either opens a drawer from the left with a PC's two columns: the rail of Desks
-  (**+** and **⚙** on it too) and the Desk's column; Other's agents a phone has as their notifications. A Desk picked
+  (**+** and **⚙** on it too) and the Desk's column, whose **Activity** tab has its [Recent activity](#activity);
+  Other's agents a phone has as their notifications. A Desk picked
   on the rail shows under the drawer, which stays open on that Desk's column. A tap on an agent or a to-do item opens
   its menu there; **Open** shows the agent (closing it goes back to the drawer), **Ask the orchestrator** closes the
   drawer and quotes it in the composer. ✕, a tap on the dimmed chat, Escape and Back close the drawer. Under the top
