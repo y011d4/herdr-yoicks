@@ -696,6 +696,15 @@ func TestHeadlessWakeUps(t *testing.T) {
 		b.watching(t, "working")
 		w.Set("w1p", "done")
 		b.waitWakes(t, "[yoicks] w1: working → done", "[yoicks] w1: working → blocked", "[yoicks] w1: working → done")
+		var told []string // its Desk's activity: each change told, once (a watched worker's blocked isn't noted again)
+		for _, e := range b.srv.activity.Page(b.name, 0).Events {
+			if e.Kind == "worker_status" {
+				told = append(told, *e.Agent+" "+e.Text+" "+*e.Notice)
+			}
+		}
+		if want := []string{"w1 done [yoicks] w1: working → done", "w1 blocked [yoicks] w1: working → blocked", "w1 done [yoicks] w1: working → done"}; !slices.Equal(told, want) {
+			t.Errorf("activity %q", told)
+		}
 		if b.watches() != 1 {
 			t.Errorf("%d watches", b.watches())
 		}

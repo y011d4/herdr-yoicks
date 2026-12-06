@@ -108,7 +108,7 @@ async function thread(at: (list: TimelineItem[]) => number | null): Promise<Reac
   return <ThreadPane desk="work" covered={false} />;
 }
 /** a first open of the app: nothing configured, so the bridge's one Desk, `default`, which has never run; no agents yet */
-const firstRun = (s: AppState): AppState => ({ ...s, workspaces: [], purposes: {}, models: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [], schedules: [],
+const firstRun = (s: AppState): AppState => ({ ...s, workspaces: [], purposes: {}, models: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [], schedules: [], activity: { last: 0, seen: 0, seenAt: null },
   headless: { ...s.orchestrators.find((o) => o.name === 'side')!.headless, completionSeq: 0 } }] });
 
 // ── what a shot does once drawn ──

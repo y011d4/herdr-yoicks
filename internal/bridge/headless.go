@@ -256,6 +256,7 @@ type headlessRunner struct {
 	profiles     map[string]LaunchProfile   // agent_start's
 	todos        *todoStore                 // the to-do lists: its todo tool writes its own
 	purposes     *purposeStore              // what each worker is for: agent_start and agent_prompt set it
+	activity     *activityLog               // its Desk's activity log: what it learns of is noted there
 	leftOpen     *sync.Map                  // the server's: panes the auto-close leaves (agent_start's first task)
 	onChange     func()                     // its view changed
 	onAlert      func(kind, message string) // a new warning: once per kind and session
@@ -1055,6 +1056,7 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	if step.Ask != "" {
 		r.watchAsk(step.Ask)
 	}
+	r.activity.Add(r.def.Name, step.Reports...)
 	if cu := step.CanUse; cu != nil {
 		r.canUse(c, cu, epoch)
 	}

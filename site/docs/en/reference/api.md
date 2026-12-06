@@ -9,7 +9,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 ## State {#state}
 
 - `GET /api/state` — normalized workspaces/tabs/panes/agents tree, plus `orchestrators`
-  (`[{ name, label, paneId, agents, headless, todos, schedules }]` in config order; `paneId` is `"hl:<name>"` while the
+  (`[{ name, label, paneId, agents, headless, todos, schedules, activity }]` in config order; `paneId` is `"hl:<name>"` while the
   bridge's `claude -p` for it runs, else `null`; `agents` the agent panes of the Claude account it runs under, never
   `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
@@ -34,7 +34,9 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   `null` for an item from before it was kept: the chat finds the post it came from by it), `schedules` its [schedules](../guide/schedules)' state, in `config.json`'s order (`[{ id, enabled, nextAt, last }]`, never
   `null`: `enabled` is `config.json`'s, `nextAt` is when it runs next, in ms, in the past while it is due and waits (its Desk stopped, the hourly
   limit), `null` when it doesn't (off, a problem, a wake-up on its way); `last` what it did last, `{ at, ok, text }`, `ok`
-  `false` for a failure, `null` before its first look; what each schedule is comes from `GET /api/config`)
+  `false` for a failure, `null` before its first look; what each schedule is comes from `GET /api/config`), `activity` where
+  its [activity log](#desk-lists) is (`{ last, seen, seenAt }`: `last` its newest event's id, `0` before the first, which the
+  app reads the log again by; `seen` the newest the user has seen, on any device, and `seenAt` when, in ms, `null` for never))
   and `claudeCheck`, the last Claude Code check
   (`{ at (ms), version, ok, failed: [items] }`, `null` when none has run), and `purposes` (`{ <paneId>: <one line> }`,
   never `null`: what each worker is for, as an orchestrator's `agent_start` or `agent_prompt` gave it; the
@@ -201,7 +203,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   of `headless.outbox` that is `undelivered`: resend it (as a send, its images too: refused as one is, and then it
   stays; once written it is a new message of the outbox) or drop it. 404 for an id that isn't an undelivered one.
 
-## A Desk's rules, to-do list and schedules {#desk-lists}
+## A Desk's rules, to-do list, schedules and activity {#desk-lists}
 
 - `GET /api/orchestrators/:name/rules` — an orchestrator's rules, `{ local, rev, editable, builtin }`: `local` its
   `local.md` (`""` with `rev: ""` when there is none), `rev` the name of that content, for a save, `builtin` the bundled
@@ -230,6 +232,35 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   Desk isn't running, `off` for one turned off, `problem` for one the bridge can't run, `pending` while its last run's
   wake-up is on its way, `busy` while its last run is still going (its check runs), `config_unreadable` for a file that
   isn't a JSON object; 404 for no such Desk or schedule.
+- `GET /api/orchestrators/:name/activity` — the Desk's activity log, what its Recent activity shows: `{ events: [{ id, at, kind,
+  text, agent, url, detail, due, count, since, notice, toolUse }], more }`, newest first, 100 at most (`more`: older ones are
+  there, which `?before=<the last one's id>` reads; a `before` that isn't a number is a 400). The bridge notes each where it
+  happens, much of it nothing the chat shows, and keeps them in its Desk's `state/activity.json`, the last 500 within 7
+  days. `id` is the Desk's own count (a later event has a higher one), `at` ms; `agent` is the worker it is about (its
+  herdr name), `url` its link, `notice` the `[yoicks]` line the Desk was woken with for it (its chat shows it), `toolUse`
+  the tool_use id of the Desk's call it came from (its chat's post after that call), each `null` where it has none, as
+  `detail`, `due` and `since`; `count` is 1 but for `schedule_quiet`. By `kind`:
+  - `deployed`, `restarted`: the bridge started, on another build than the last start or on the same one; `text` the web's
+    BUILD (Settings → App version's, `dev` for none), `detail` the bridge's version and, for a source build, its commit.
+  - `worker_started` (its `agent_start`; `text` its purpose, else its task's first line), `worker_status` (`text` `done`,
+    `idle` or `blocked`: a worker the Desk watches, with `notice`, `detail` `task not sent` for one whose first task never
+    went; or another agent of its account gone `blocked`, without), `worker_ended` (a named agent of its account whose agent
+    or pane went), `worker_answered` (the user answered its question or prompt from the app: `text` the question, `detail`
+    the answer), `worktree_removed` (`text` its path, `agent` a worker the Desk watched in it), `report` (a post of the Desk's
+    about a worker whose thread line has a summary: `text` the summary, `detail` the workers it names when several, `url`
+    the post's first github.com PR).
+  - `todo_added`, `todo_cleared` (the Desk added an item, or marked it done; `toolUse`), `todo_done`, `todo_dismissed` (the
+    user did, with `notice` once the Desk was told), `todo_snoozed` (`due` its new due), `pr_merged`, `pr_closed` (an item
+    come due taken off as its PR was merged or closed); `text`, `agent` and `url` the item's.
+  - `schedule_woke` (`detail` what it found, `notice` its wake-up's first line), `schedule_quiet` (a run that found
+    nothing: such runs of one schedule with only such runs between them are one event, `count` of them since `since`,
+    counted on it in place, its `id` kept and `last` left as it is),
+    `schedule_failed` (`detail` why; once a day per failure, as its alert); `text` the schedule's label.
+  - `question_asked`, `question_answered` (`detail` the answers), `question_deferred`, `question_dismissed`: the Desk's own
+    question (AskUserQuestion); `text` its questions, `toolUse` its call's.
+- `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — the user has seen the Desk's events up to that one: the
+  State's `activity.seen` becomes it (never an earlier one, never past `last`) and `seenAt` now. 400 for an `id` that
+  isn't a whole number from 1.
 
 ## Configuration and the bridge {#config}
 

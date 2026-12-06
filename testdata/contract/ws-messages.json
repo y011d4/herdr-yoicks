@@ -220,7 +220,12 @@
         "text": "its check failed: it exited with 1: gh: not logged in"
        }
       }
-     ]
+     ],
+     "activity": {
+      "last": 0,
+      "seen": 0,
+      "seenAt": null
+     }
     },
     {
      "name": "work",
@@ -244,7 +249,12 @@
       "outbox": []
      },
      "todos": [],
-     "schedules": []
+     "schedules": [],
+     "activity": {
+      "last": 0,
+      "seen": 0,
+      "seenAt": null
+     }
     }
    ],
    "claudeCheck": null,
@@ -481,7 +491,12 @@
         "text": "its check failed: it exited with 1: gh: not logged in"
        }
       }
-     ]
+     ],
+     "activity": {
+      "last": 0,
+      "seen": 0,
+      "seenAt": null
+     }
     },
     {
      "name": "work",
@@ -505,7 +520,12 @@
       "outbox": []
      },
      "todos": [],
-     "schedules": []
+     "schedules": [],
+     "activity": {
+      "last": 0,
+      "seen": 0,
+      "seenAt": null
+     }
     },
     {
      "name": "pilot",
@@ -643,7 +663,12 @@
        "source": null
       }
      ],
-     "schedules": []
+     "schedules": [],
+     "activity": {
+      "last": 0,
+      "seen": 0,
+      "seenAt": null
+     }
     }
    ],
    "claudeCheck": {

@@ -9,7 +9,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 ## State {#state}
 
 - `GET /api/state` — 正規化したワークスペース / タブ / ペイン / エージェントのツリーと、`orchestrators`
-  (`[{ name, label, paneId, agents, headless, todos, schedules }]`、config の順) を返します。`paneId` は、その orchestrator の
+  (`[{ name, label, paneId, agents, headless, todos, schedules, activity }]`、config の順) を返します。`paneId` は、その orchestrator の
   ためにブリッジが動かす `claude -p` が動いている間は `"hl:<name>"` で、それ以外は `null` です。`agents` はその orchestrator が
   動く Claude アカウントのエージェントのペインで、`null` にはなりません。`headless` はその状態で、`null` にはなりません (止まっているときも):
   `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
@@ -26,7 +26,9 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   指定が無ければ `null` です。`source` はその項目を載せた `todo` 呼び出しの tool_use id で、チャットはこれで元の投稿を見つけます。これを残すようになる前の項目では `null` です)。`schedules` はその Desk の[スケジュール](../guide/schedules)の状態です (`[{ id, enabled, nextAt, last }]`、`config.json` の順、`null` にはなりません。
   `enabled` は `config.json` のもの、`nextAt` は次に動く時刻 (ms) で、時刻が来て待っている間 (Desk が止まっている、1 時間の上限) は過去の時刻、動かないとき (止めてある、問題がある、
   送ったメッセージが届く途中) は `null` です。`last` は最後にしたことで `{ at, ok, text }`、失敗なら `ok` が `false`、まだ一度も見ていなければ `null` です。
-  スケジュールそのものの中身は `GET /api/config` にあります)。
+  スケジュールそのものの中身は `GET /api/config` にあります)。`activity` はその Desk の[出来事のログ](#desk-lists)の位置です
+  (`{ last, seen, seenAt }`。`last` はいちばん新しい出来事の id で、まだ無ければ `0`。アプリはこれが変わるとログを読み直します。
+  `seen` は利用者が見たいちばん新しいもの (どの端末で見たものでも)、`seenAt` はそのときの時刻 (ms) で、まだ一度も見ていなければ `null` です)。
   ほかに `claudeCheck` (最後の Claude Code の確認。
   `{ at (ms), version, ok, failed: [items] }`、一度も実行されていなければ `null`)、`purposes` (`{ <paneId>: <one line> }`、
   `null` にはなりません。各ワーカーの目的で、orchestrator の `agent_start` か `agent_prompt` が渡したものです。
@@ -190,7 +192,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `headless.outbox` の `undelivered` のメッセージを再送するか (send と同じく画像も送ります。send と同じ条件で断り、そのときは残ります。
   書き込めたら outbox の新しいメッセージになります)、消します。`undelivered` でない id は 404 です。
 
-## Desk の規則、やることリスト、スケジュール {#desk-lists}
+## Desk の規則、やることリスト、スケジュール、出来事 {#desk-lists}
 
 - `GET /api/orchestrators/:name/rules` — orchestrator の規則 `{ local, rev, editable, builtin }` を返します。`local` はその
   `local.md` (無ければ `""` で、`rev` も `""`)、`rev` は保存のときにその内容を指す名前、`builtin` はその orchestrator が受け取る
@@ -216,6 +218,32 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   終わってから `{"ok": true, "result": { at, ok, text }}` を返します (したこと: 失敗、確認が何も出力せず何も送らなかった、メッセージを送る途中のどれか。確認の出力は、新しいかどうかにかかわらず、確認の最初の 1 回でも全部送ります)。
   Desk が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、前の回のメッセージが届く途中なら `pending`、
   前の回がまだ動いていれば (確認の途中なら) `busy`、ファイルが JSON のオブジェクトでなければ `config_unreadable` です。Desk かスケジュールが無ければ 404 です。
+- `GET /api/orchestrators/:name/activity` — その Desk の出来事のログ (Recent activity に出すもの) を返します: `{ events: [{ id, at, kind,
+  text, agent, url, detail, due, count, since, notice, toolUse }], more }`。新しいものが先で、多くて 100 件です (`more` は、もっと古いものが
+  あることを示します。それは `?before=<最後のものの id>` で読めます。`before` が数でなければ 400 です)。ブリッジが、それぞれ起きたところで
+  書き留めます (多くはチャットに出ないものです)。Desk の `state/activity.json` に、7 日以内の新しい 500 件まで残します。`id` はその Desk の中の
+  通し番号 (後の出来事ほど大きい)、`at` は ms です。`agent` はそれが関わる worker (herdr の名前)、`url` はそのリンク、`notice` はそのことで
+  Desk を起こした `[yoicks]` の行 (チャットに出ます)、`toolUse` はそのもとになった Desk の呼び出しの tool_use id (チャットではその呼び出しの後の投稿)
+  で、無いものは `detail`、`due`、`since` と同じく `null` です。`count` は `schedule_quiet` 以外では 1 です。`kind` ごとに:
+  - `deployed`、`restarted`: ブリッジが起動しました。前の起動と違うビルドなら `deployed`、同じなら `restarted` です。`text` は web の BUILD
+    (Settings → App version に出るもの。無ければ `dev`)、`detail` はブリッジの版と、ソースからのビルドならそのコミットです。
+  - `worker_started` (`agent_start`。`text` はその目的、無ければタスクの 1 行目)、`worker_status` (`text` は `done`、`idle`、`blocked`。
+    Desk が見張っている worker なら `notice` 付きで、最初のタスクが送られなかったものは `detail` が `task not sent`。そのアカウントのほかの
+    エージェントが `blocked` になったものは `notice` 無し)、`worker_ended` (そのアカウントの名前のあるエージェントのうち、エージェントか
+    ペインが無くなったもの)、`worker_answered` (利用者がアプリからその質問かプロンプトに答えました。`text` は質問、`detail` は答え)、
+    `worktree_removed` (`text` はそのパス、`agent` はそこで Desk が見張っていた worker)、`report` (worker についての Desk の投稿のうち、
+    スレッドの行に要約があるもの。`text` は要約、`detail` は複数の worker を挙げていればその全部、`url` は投稿の最初の github.com の PR)。
+  - `todo_added`、`todo_cleared` (Desk が項目を足した、または済みにした。`toolUse` 付き)、`todo_done`、`todo_dismissed` (利用者がした。
+    Desk に伝えたときは `notice` 付き)、`todo_snoozed` (`due` は新しい期日)、`pr_merged`、`pr_closed` (期日が来た項目の PR が merge か close
+    されていて外したもの)。`text`、`agent`、`url` は項目のものです。
+  - `schedule_woke` (`detail` は見つけたもの、`notice` はそのメッセージの 1 行目)、`schedule_quiet` (何も見つけなかった回。同じスケジュールの
+    そういう回は、間にそういう回しか無ければ 1 つにまとめ、`since` からの回数を `count` にします。まとめるときはその出来事を
+    そのまま数え直すので、`id` は変わらず、`last` も動きません)、`schedule_failed` (`detail` はその理由。
+    通知と同じく、同じ失敗は 1 日 1 回)。`text` はスケジュールの名前です。
+  - `question_asked`、`question_answered` (`detail` は答え)、`question_deferred`、`question_dismissed`: Desk 自身の質問 (AskUserQuestion)
+    です。`text` はその質問、`toolUse` はその呼び出しのものです。
+- `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — 利用者がその Desk の出来事をそこまで見たことにします。State の
+  `activity.seen` をそれにし (前より古くはせず、`last` は越えません)、`seenAt` を今にします。`id` が 1 以上の整数でなければ 400 です。
 
 ## 設定とブリッジ {#config}
 

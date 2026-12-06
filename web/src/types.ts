@@ -236,6 +236,8 @@ export interface OrchestratorView {
   todos: TodoItem[];
   /** its schedules' state, in config.json's order (what each is: GET /api/config's orchestrators[].schedules) */
   schedules: ScheduleView[];
+  /** where its activity log is (GET /api/orchestrators/:name/activity reads it again when `last` changes) */
+  activity: ActivityMark;
 }
 
 /** A schedule's state: when it runs next and what it did last. */
@@ -254,6 +256,57 @@ export interface ScheduleResult {
   /** false: it failed (text says why) */
   ok: boolean;
   text: string;
+}
+
+/** Where a Desk's activity log is. */
+export interface ActivityMark {
+  /** its newest event's id; 0 before the first */
+  last: number;
+  /** the newest the user has seen (POST …/activity/seen {id}), on any device */
+  seen: number;
+  /** and when (ms); null: never */
+  seenAt: number | null;
+}
+
+/** What an activity event is (the docs' API page says what each has). */
+export type ActivityKind = 'deployed' | 'restarted' | 'worker_started' | 'worker_status' | 'worker_ended' | 'worker_answered'
+  | 'worktree_removed' | 'report' | 'todo_added' | 'todo_done' | 'todo_dismissed' | 'todo_snoozed' | 'todo_cleared'
+  | 'pr_merged' | 'pr_closed' | 'schedule_woke' | 'schedule_quiet' | 'schedule_failed' | 'question_asked'
+  | 'question_answered' | 'question_deferred' | 'question_dismissed';
+
+/** One thing that happened on a Desk, as its activity log has it. */
+export interface ActivityEvent {
+  /** its Desk's own count: a later event has a higher one */
+  id: number;
+  /** ms */
+  at: number;
+  kind: ActivityKind;
+  /** what it is about: a to-do item's text, a schedule's label, a question, a worker's purpose… */
+  text: string;
+  /** the worker it is about, its herdr name */
+  agent: string | null;
+  /** its link (a PR) */
+  url: string | null;
+  /** more of it: a worker's status, the answer given, a schedule's find or failure, the bridge's version */
+  detail: string | null;
+  /** todo_snoozed: the new due (ms) */
+  due: number | null;
+  /** how many times: past 1 only for schedule_quiet, its runs in a row */
+  count: number;
+  /** schedule_quiet: the first of them (ms) */
+  since: number | null;
+  /** the [yoicks] line its Desk was woken with for it, as its chat shows it */
+  notice: string | null;
+  /** the tool_use id of the Desk's call it came from: its chat's post after that call */
+  toolUse: string | null;
+}
+
+/** GET /api/orchestrators/:name/activity[?before=<id>] */
+export interface ActivityResponse {
+  /** newest first, at most 100 */
+  events: ActivityEvent[];
+  /** there are older ones: ?before=<the last one's id> */
+  more: boolean;
 }
 
 /** One thing for the user to do, as its orchestrator wrote it down. */

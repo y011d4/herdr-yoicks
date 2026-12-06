@@ -60,7 +60,7 @@ export const state: AppState = {
       { id: 'summary', enabled: true, nextAt: at(0, 18), last: { at: at(-1, 18), ok: true, text: 'woke its Desk: its instruction' } },
       { id: 'reviews', enabled: true, nextAt: T0 + 60_000, last: { at: T0 - 60_000, ok: false, text: 'its check failed: it exited with 1: gh: not logged in' } },
       { id: 'backup', enabled: false, nextAt: null, last: null },
-    ] },
+    ], activity: { last: 0, seen: 0, seenAt: null } },
     { name: 'work', label: 'work', paneId: 'hl:work', agents: [], todos: [todo('1a2b3c', 'Approve the deploy of #123 at the PC')], headless: {
       status: 'blocked', completionSeq: 4, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, compactions: [], rulesStale: false, queued: 0,
       pending: { id: 'q1', questions: [{ question: 'Which PR should go first?', header: 'Order', multiSelect: false,
@@ -71,10 +71,10 @@ export const state: AppState = {
         options: [{ label: 'Yes', description: "once main's run is green" }, { label: 'Later', description: 'with the next one' }] }] },
       deferred: [],
       usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, scoped: null, contextPct: 23, at: T0 - 60_000 },
-      warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }], outbox: [] }, schedules: [] },
+      warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }], outbox: [] }, schedules: [], activity: { last: 0, seen: 0, seenAt: null } },
     { name: 'side', label: 'side', paneId: null, agents: [], headless: {
       status: 'stopped', completionSeq: 2, model: '', activeModel: '', models: [], compact: null, compactions: [], rulesStale: false, queued: 0, pending: null, deferred: [], usage: null, warnings: [], outbox: [] },
-      todos: [todo('4d5e6f', "Run /login in side's pane")], schedules: [] },
+      todos: [todo('4d5e6f', "Run /login in side's pane")], schedules: [], activity: { last: 0, seen: 0, seenAt: null } },
   ],
   claudeCheck: { at: T0 - 3_600_000, version: '2.1.322', ok: true, failed: [] },
   // the workers' (p3, an agent the user runs, has none: its name shows)

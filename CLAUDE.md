@@ -185,6 +185,15 @@ All in `internal/bridge/` (one package):
   `schedule.go`'s `scheduleTemplates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
   cold open's budget; built in: To-do watch, a `#!/bin/sh` script whose comments say what `"$YOICKS_BIN" todo-status <desk>`, its last line, does, every 60 minutes, waking on new lines;
   it took the place of PR merges, `todo-prs` each minute, whose schedules run on).
+- `activity.go` — a Desk's activity log, what the app's Recent activity shows: its Desk's `state/activity.json`, the newest
+  500 within 7 days, with the user's last look (`seen`: one for every device). Noted where each thing happens
+  (`activityLog.Add`: its lock taken last, the State it changes sent on its own): the bridge's start (`deployed` or
+  `restarted`, `buildOf`), a watched worker's change (`tell`, with its `[yoicks]` line), another agent of the account gone
+  blocked (`noteBlocked`) or ended (`noteEnded`, from `broadcastState`), an answer typed from the app (`noteAnswer`), the
+  to-do list's changes, a schedule's runs (those finding nothing, in a row, one event, counted in place: `count`), the Desk's question, and
+  its posts' thread summaries (`postReports`, read off its stream: the PRs a worker opened, say). `GET
+  /api/orchestrators/:name/activity` (`?before=<id>`), `POST …/activity/seen {id}`; the State's `orchestrators[].activity`
+  is `{last, seen, seenAt}`
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
   `{desk, url}` (`home` for `desk` too, as for schedules; a to-do's github.com PR: in a checkout of its repo among herdr's

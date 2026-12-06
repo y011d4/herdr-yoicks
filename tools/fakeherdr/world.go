@@ -539,6 +539,9 @@ func (w *World) agentList() map[string]any {
 		if p.stateChangeSeq > 0 {
 			a["state_change_seq"] = p.stateChangeSeq
 		}
+		if p.Name != "" { // herdr's name, as agent.list gives it
+			a["name"] = p.Name
+		}
 		agents = append(agents, a)
 	}
 	return map[string]any{"agents": agents}

@@ -161,6 +161,8 @@ type OrchestratorView struct {
 	Todos []TodoItem `json:"todos"`
 	// its schedules' state, in config.json's order (scheduler.go; never null)
 	Schedules []ScheduleView `json:"schedules"`
+	// where its activity log is (activity.go): GET …/activity reads it
+	Activity ActivityMark `json:"activity"`
 }
 
 // HeadlessView is a headless orchestrator's state (headless.go, headless_state.go).

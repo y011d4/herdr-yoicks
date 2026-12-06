@@ -125,6 +125,8 @@ type hlStep struct {
 	Results  []hlToolResult // the yoicks tools' results it carries
 	Command  *hlCommand     // a command_lifecycle: what Claude Code did with a message written with a uuid
 	Persist  bool           // the model's saved part changed (Compactions): save it
+	// what its message says of its workers (postReports), for its Desk's activity log
+	Reports []ActivityEvent
 }
 
 // hlToolResult is a yoicks tool's result in the stream: its tool_use id, the tool, whether it
@@ -222,6 +224,14 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			name, _ := b["name"].(string)
 			id, _ := b["id"].(string)
 			switch {
+			case b["type"] == "text":
+				text, _ := b["text"].(string)
+				st.Reports = append(st.Reports, postReports(text)...)
+			case b["type"] == "thinking":
+				if sig, _ := b["signature"].(string); narration(sig) { // said to the user: the chat shows it as its posts
+					text, _ := b["thinking"].(string)
+					st.Reports = append(st.Reports, postReports(text)...)
+				}
 			case b["type"] != "tool_use":
 			case name == "AskUserQuestion":
 				st.Ask = id
