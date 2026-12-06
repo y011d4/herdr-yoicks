@@ -24,8 +24,8 @@ import (
 // for the same PRs, and to 725 KB with the last of them, the phone's thread sheet (PR 11, 2026-12-02: 720,782 bytes,
 // the question card of #326 and #328, merged beside it, having taken the room left: main 719,114), and to 730 KB with
 // the to-do list's notes and Show in chat (2026-12-06: 726,382 bytes, main 724,732), and to 745 KB with Recent activity
-// (the right pane and the phone's tab, 2026-12-06: 742,198 bytes, main 726,382), which also took the cold open past 230 KB
-// (231,956, main 227,412): 235 KB, the user's to approve in its PR.
+// (the right pane and the phone's tab, 2026-12-06: 742,478 bytes, main 726,382), which also took the cold open past 230 KB
+// (232,073, main 227,412): 235 KB, the user's to approve in its PR.
 const (
 	// what a phone downloads: the bridge sends these files' brotli copies to a browser over
 	// HTTPS (all of them accept br there; internal/bridge/http.go)

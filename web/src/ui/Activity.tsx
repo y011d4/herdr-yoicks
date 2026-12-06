@@ -11,7 +11,7 @@
  */
 import { ActionIcon, Anchor, Group, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { activityLook, activityParts, clock, newSince, readOlder, SEEN_AFTER, setFolded, type ActivityIcon, type useActivity } from '../activity.ts';
+import { activityLook, activityParts, clock, newSince, readActivity, readOlder, SEEN_AFTER, setFolded, type ActivityIcon, type useActivity } from '../activity.ts';
 import { apiPost } from '../api.ts';
 import { openWorker } from '../nav.ts';
 import { closeThread, deskThreads, store, subscribe, threadKey } from '../store.ts';
@@ -145,7 +145,13 @@ export function ActivityList({ desk, act, from, close }: { desk: string; act: Ac
   const [picked, setPicked] = useState<number | null>(null);
   const [older, setOlder] = useState(false);
   const today = dayOf(Date.now());
-  const yesterday = new Date(today).setDate(new Date(today).getDate() - 1); // a calendar day back (a DST day isn't 24 h)
+  const yesterday = dayOf(new Date(today).setDate(new Date(today).getDate() - 1)); // a calendar day back (a DST day isn't 24 h)
+  if (act.failed) {
+    return (
+      <Text fz={13} c="dimmed" px={16} py={12} data-activity-failed="">{"Couldn't read it. "}
+        <Anchor component="button" type="button" fz={13} onClick={() => void readActivity(desk)}>Try again</Anchor></Text>
+    );
+  }
   if (!act.events.length) return <Text fz={13} c="dimmed" px={16} py={12}>Nothing has happened on this Desk yet.</Text>;
   const rows: ReactNode[] = [];
   let day = Infinity;

@@ -16,7 +16,7 @@ export const SEEN_AFTER = 2000;
 /** Below this width a PC's pane starts folded: the chat beside it would keep less than 520px (the Desk's column at 300px). */
 export const FOLD_QUERY = '(min-width: 1210px)';
 
-interface Log { desk: string; last: number; events: ActivityEvent[]; more: boolean }
+interface Log { desk: string; last: number; events: ActivityEvent[]; more: boolean; failed: boolean }
 let log: Log | null = null;
 let wanted = ''; // the Desk last asked for
 let again = false; // asked for while a read was on its way: read once more
@@ -30,7 +30,7 @@ const url = (desk: string): string => `/api/orchestrators/${encodeURIComponent(d
 
 /** Reads Desk `desk`'s newest events, the older ones read before kept below them where they follow on; a read that
  *  fails keeps what there was (the next change of `last`, the list shown again or the link back reads again). */
-async function read(desk: string): Promise<void> {
+export async function readActivity(desk: string): Promise<void> {
   wanted = desk;
   again = true;
   if (busy) return;
@@ -42,14 +42,14 @@ async function read(desk: string): Promise<void> {
     const page = await apiGet<ActivityResponse>(url(d)).catch(() => null);
     if (again && wanted !== d) continue; // another Desk asked for meanwhile
     const old = log?.desk === d ? log : null;
-    if (!page) log = { desk: d, last, events: old?.events ?? [], more: !!old?.more };
+    if (!page) log = { desk: d, last, events: old?.events ?? [], more: !!old?.more, failed: !old || old.failed }; // (failed: nothing read yet)
     else {
       const events = page.events ?? [];
       const oldest = events.at(-1)?.id ?? 0;
       // the older ones read before, where there are older ones still (a page that is all of it has none: the bridge
       // dropped them) and none is missing between them and this page (no more than a page came since)
       const kept = page.more && old?.events.some((e) => e.id === oldest - 1) ? old.events.filter((e) => e.id < oldest) : [];
-      log = { desk: d, last, events: [...events, ...kept], more: kept.length ? old!.more : !!page.more };
+      log = { desk: d, last, events: [...events, ...kept], more: kept.length ? old!.more : !!page.more, failed: false };
     }
     changed();
   }
@@ -69,15 +69,15 @@ export async function readOlder(desk: string): Promise<void> {
 /** Desk `desk`'s events (newest first) and where its log is (the State's mark); null: none on show. Read as it mounts,
  *  whenever its `last` changes or the link comes back, and as its list comes into view (`shown`: a schedule's quiet runs
  *  are counted in place, `last` as it was). */
-export function useActivity(desk: string | null, shown: boolean): { events: ActivityEvent[]; more: boolean; mark: ActivityMark | null } {
+export function useActivity(desk: string | null, shown: boolean): { events: ActivityEvent[]; more: boolean; failed: boolean; mark: ActivityMark | null } {
   const mark = useSyncExternalStore(subscribeStore, () => (desk ? markOf(desk) : null));
   const last = mark?.last ?? 0;
   const up = useSyncExternalStore(subscribeStore, () => store.wsConnected);
-  useEffect(() => { if (desk) void read(desk); }, [desk, last, up]);
+  useEffect(() => { if (desk) void readActivity(desk); }, [desk, last, up]);
   const was = useRef(shown);
-  useEffect(() => { if (desk && shown && !was.current) void read(desk); was.current = shown; }, [desk, shown]);
+  useEffect(() => { if (desk && shown && !was.current) void readActivity(desk); was.current = shown; }, [desk, shown]);
   const l = useSyncExternalStore(subscribeLog, () => log);
-  return l?.desk === desk ? { events: l.events, more: l.more, mark } : { events: [], more: false, mark };
+  return l?.desk === desk ? { events: l.events, more: l.more, failed: l.failed, mark } : { events: [], more: false, failed: false, mark };
 }
 
 /** How many of a Desk's events came after the user's look at `seen` (an event's id), a schedule's quiet runs not

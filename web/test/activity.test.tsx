@@ -286,6 +286,33 @@ describe('a PC\'s right pane', () => {
     assert.deepEqual(ids(), ['107', '106', '105', '104']);
   });
 
+  it('marks the question card of its own call, of two alike', async () => {
+    const ask = (id: string, min: number): TimelineItem => ({ kind: 'tool_use', id, name: 'AskUserQuestion', summary: '', todos: null, sidechain: false, ts: today + min * 60_000,
+      ask: [{ question: 'Merge now?', header: 'Merge', multiSelect: false, options: [{ label: 'Yes', description: '' }] }] });
+    events = [ev(2, 'question_asked', { text: 'Merge now?', toolUse: 'toolu_b' }), ev(1, 'question_asked', { text: 'Merge now?', toolUse: 'toolu_a' })];
+    await desk([u('Go', 1), ask('toolu_a', 2), u('Ask again', 3), ask('toolu_b', 4)]);
+    const p = await pane();
+    await fire(() => $(p, '[data-activity="1"]')!.click());
+    await frame();
+    const cards = chat.querySelectorAll<HTMLElement>('.chat-ask');
+    assert.ok(cards.length === 2 && cards[0].hasAttribute('data-flash') && !cards[1].hasAttribute('data-flash'), 'the older one');
+  });
+
+  it('says when it couldn\'t read the log, with a way to try again', async () => {
+    let fail = true;
+    vi.stubGlobal('fetch', (url: string) => Promise.resolve(!/\/orchestrators\/work\/activity$/.test(url) ? { ok: true, status: 200, json: async () => ({ ok: true }) }
+      : fail ? { ok: false, status: 500, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ events: EVENTS, more: false }) }));
+    setAppState(stateWith({ last: 5, seen: 0, seenAt: null }));
+    const r = await render(<ThreadPane desk="work" covered={false} />);
+    unmounts.push(r.unmount);
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    assert.ok($(r.container, '[data-activity-failed]') && !r.container.textContent!.includes('Nothing has happened'), 'not an empty log');
+    fail = false;
+    await fire(() => $(r.container, '[data-activity-failed] button')!.click());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    assert.ok($(r.container, '[data-activity="5"]') && !$(r.container, '[data-activity-failed]'));
+  });
+
   it('keeps its days in order where a schedule\'s quiet runs moved on in place', async () => {
     events = [ev(3, 'todo_added', { text: 'x' }), ev(2, 'todo_added', { at: today - 86_400_000, text: 'y' }),
       ev(1, 'schedule_quiet', { at: today + 60_000, text: 'Reviews', count: 4, since: today - 2 * 86_400_000 })];
