@@ -363,4 +363,27 @@ describe('a phone\'s drawer of Desks', () => {
     assert.ok(!drawer() && history.state?.deskDrawer === undefined, 'the drawer closed');
     assert.ok(chat.querySelector('[data-flash]')?.textContent!.includes('It waits for the event now.'), 'its post, marked');
   });
+
+  it('holds its tab still while a finger is down, as the rest of its column', async () => {
+    await setWide(false);
+    await desk(CHAT);
+    const r = await render(<DeskDrawer desk="personal" dot={null} />);
+    unmounts.push(r.unmount);
+    await fire(() => openDeskDrawer('personal'));
+    await act(async () => { await Promise.resolve(); });
+    const column = $(r.container, '[data-desk-drawer] #desk-panel')!;
+    const badge = (): string | null => $(column, '[data-desk-tabs] [data-activity-new]')?.textContent ?? null;
+    assert.equal(badge(), '2');
+    const touch = (type: string, fingers = 0): Promise<void> => fire(() => column.dispatchEvent(new TouchEvent(type, { bubbles: true,
+      touches: Array.from({ length: fingers }, () => ({ clientX: 0 }) as Touch) })));
+    await touch('touchstart', 1);
+    const read = reads;
+    events = [ev(6, 'worker_ended', { agent: 'w-review' }), ...EVENTS];
+    await fire(() => setAppState(stateWith({ last: 6, seen: 3, seenAt: today })));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    assert.ok(reads === read && badge() === '2', 'nothing read or drawn under the finger');
+    await touch('touchend');
+    await act(async () => { await new Promise((f) => setTimeout(f, 0)); await Promise.resolve(); await Promise.resolve(); });
+    assert.ok(reads === read + 1 && badge() === '3', 'once it lifts');
+  });
 });

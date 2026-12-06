@@ -78,7 +78,7 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
   // a phone's: Desk | Activity, its Recent activity (ui/Activity.tsx) a tab of its own (a PC's is the right pane)
   const [tab, setTab] = useState<'desk' | 'activity'>('desk');
   const desk = close && o ? o.name : null;
-  const act = useActivity(desk, tab === 'activity');
+  const act = useActivity(desk, tab === 'activity', state);
   const from = useLook(desk, act, tab === 'activity');
   const activity = !!desk && tab === 'activity';
   const fresh = newSince(act, from.id);

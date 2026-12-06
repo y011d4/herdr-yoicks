@@ -9,7 +9,7 @@ import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { apiGet } from './api.ts';
 import { store, subscribe as subscribeStore } from './store.ts';
 import { whenLabel } from './todos.ts';
-import type { ActivityEvent, ActivityMark, ActivityResponse } from './types.ts';
+import type { ActivityEvent, ActivityMark, ActivityResponse, AppState } from './types.ts';
 
 /** The user has looked at a Desk's list once it has been in view this long, the window focused (POST …/activity/seen). */
 export const SEEN_AFTER = 2000;
@@ -66,11 +66,11 @@ export async function readOlder(desk: string): Promise<void> {
   changed();
 }
 
-/** Desk `desk`'s events (newest first) and where its log is (the State's mark); null: none on show. Read as it mounts,
- *  whenever its `last` changes or the link comes back, and as its list comes into view (`shown`: a schedule's quiet runs
- *  are counted in place, `last` as it was). */
-export function useActivity(desk: string | null, shown: boolean): { events: ActivityEvent[]; more: boolean; failed: boolean; mark: ActivityMark | null } {
-  const mark = useSyncExternalStore(subscribeStore, () => (desk ? markOf(desk) : null));
+/** Desk `desk`'s events (newest first) and where its log is (`state`'s mark: the State its caller draws, a phone's column
+ *  the one it holds while a finger is down); null: none on show. Read as it mounts, whenever its `last` changes or the link
+ *  comes back, and as its list comes into view (`shown`: a schedule's quiet runs are counted in place, `last` as it was). */
+export function useActivity(desk: string | null, shown: boolean, state: AppState | null): { events: ActivityEvent[]; more: boolean; failed: boolean; mark: ActivityMark | null } {
+  const mark = (desk && state?.orchestrators.find((o) => o.name === desk)?.activity) || null;
   const last = mark?.last ?? 0;
   const up = useSyncExternalStore(subscribeStore, () => store.wsConnected);
   useEffect(() => { if (desk) void readActivity(desk); }, [desk, last, up]);

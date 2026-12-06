@@ -84,7 +84,8 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
   const fold = useFolded() ?? !roomy;
   useEffect(() => { if (shown && !phone && fold) setFolded(false); }, [shown, phone, fold]);
   const listed = !phone && !shown && !fold && !covered; // its list in view
-  const act = useActivity(phone ? null : desk, listed);
+  const state = useSyncExternalStore(subscribe, () => store.appState);
+  const act = useActivity(phone ? null : desk, listed, state);
   const from = useLook(desk, act, listed);
   const n = newSince(act, act.mark?.seen ?? 0); // what came since the user last looked, for the strip and a thread's way back
   const pane = shown ? <Thread desk={desk} open={open} t={t} covered={covered} phone={phone} n={n} /> : null;
