@@ -3,10 +3,11 @@ import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { clearToasts, getToasts } from '../src/notify.ts';
-import { setAppState } from '../src/store.ts';
+import { closeThread, setAppState, setDeskChat, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import { actionLabel, dayAt, dueLabel, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel } from '../src/todos.ts';
 import { LONG_PRESS } from '../src/swipe.ts';
+import { conversationItems, quoteLine, type TimelineItem } from '../src/transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../src/types.ts';
 import { needsYou, Todos, useMinute } from '../src/ui/Todos.tsx';
 import { state as recorded } from './contract.gen.ts';
@@ -15,7 +16,7 @@ import { fakeMedia, fire, render } from './render.ts';
 const at = (d: string): number => new Date(d).getTime(); // local time, as the labels are
 const NOW = at('2026-11-27T12:00:00');
 const item = (id: string, text: string, rest: Partial<TodoItem> = {}): TodoItem =>
-  ({ id, text, agent: null, url: null, due: null, createdAt: NOW - 60_000, ...rest });
+  ({ id, text, agent: null, url: null, due: null, createdAt: NOW - 60_000, note: null, source: null, ...rest });
 
 describe('todos.ts', () => {
   it('splits the items to do now (oldest first) from the ones due later (soonest first)', () => {
@@ -160,6 +161,62 @@ describe('Todos', () => {
     await fire(() => later.click());
     assert.equal(later.getAttribute('aria-expanded'), 'true');
     assert.deepEqual(rows().slice(2), ['d4e5f6:delete ~/backup.tgztomorrow 09:00']);
+  });
+
+  it('a note: a dim line under its text, cut at two lines (all of it on hover); an item without one has none', async () => {
+    await show(desk([item('a1b2c3', 'merge it', { note: 'the release waits on it' }), item('d4e5f6', 'log in')]));
+    const note = row('a1b2c3').querySelector<HTMLElement>('[data-todo-note]')!;
+    assert.deepEqual([note.textContent, note.title, note.dataset.lineClamp], ['the release waits on it', 'the release waits on it', 'true']);
+    assert.ok(note.previousElementSibling?.textContent === 'merge it', 'under its text');
+    assert.equal(row('d4e5f6').querySelector('[data-todo-note]'), null);
+  });
+
+  it("Show in chat, where the Desk's chat on show has the post it came from: after `close`, that post scrolled to and marked; none for an item from before or one the chat doesn't have; a PC's chat collapsing its threads: its thread, at it", async () => {
+    const o = desk([item('a1b2c3', 'merge it', { source: 'toolu_1' }), item('d4e5f6', 'log in'), item('0a0b0c', 'older', { source: 'toolu_9' })]);
+    const call: TimelineItem = { kind: 'tool_use', id: 'toolu_1', name: 'mcp__yoicks__todo', summary: '', todos: null, ask: null, sidechain: false, ts: null };
+    const owner = {};
+    setDeskChat(owner, { desk: o.name, items: conversationItems([{ kind: 'user', text: 'what is left?', sidechain: false, ts: null }, call,
+      { kind: 'assistant', text: '<!-- thread w-review: PR #1 -->\nPR #1 is ready to merge.', sidechain: false, ts: null }], new Map()) }); // w-review: p3's herdr name
+    const screen = document.body.appendChild(document.createElement('div'));
+    screen.id = 'screen';
+    const post = screen.appendChild(document.createElement('div')).appendChild(document.createElement('div'));
+    post.parentElement!.className = 'chat-log';
+    post.dataset.quote = quoteLine('you', 'PR #1 is ready to merge.');
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    location.hash = '#/desk/personal';
+    try {
+      const closed: (boolean | undefined)[] = [];
+      setAppState({ ...structuredClone(recorded), orchestrators: [o] });
+      ({ container, unmount } = await render(<Todos o={o} now={NOW} close={(f) => closed.push(f)} />));
+      await fire(() => row('a1b2c3').click());
+      assert.deepEqual(items(), ['Mark done', 'DismissNot needed: no follow-up', '—', 'Snooze…Remind me later', '—', 'Show in chatThe post it came from']);
+      await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-show"]')!.click());
+      assert.deepEqual(closed, [false], "the drawer of Desks it is in closed first, the focus left where it is");
+      await fire(() => new Promise((r) => requestAnimationFrame(r)));
+      assert.ok(scrolled.mock.instances[0] === post && post.dataset.flash === '', 'on the next frame: scrolled to and marked');
+      for (const id of ['d4e5f6', '0a0b0c']) {
+        await fire(() => row(id).click());
+        const m = container.querySelector(`[data-todo-menu="${id}"]`);
+        assert.ok(m && !m.querySelector('[data-action="todo-show"]'), id);
+        await fire(() => document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })));
+      }
+      // its post gone from the chat on show (a reload's shorter tail): it says so, the drawer left open
+      post.remove();
+      await fire(() => row('a1b2c3').click());
+      await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-show"]')!.click());
+      assert.deepEqual([closed.length, getToasts().at(-1)?.title], [1, 'Not in this chat']);
+      // not drawn as itself: a PC's chat collapsing its threads draws a worker's post as a line, or in its thread alone
+      Object.assign(store.view, { deskMode: true, activePaneId: `hl:${o.name}` });
+      await fire(() => row('a1b2c3').click());
+      await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-show"]')!.click());
+      assert.deepEqual([store.thread?.desk, store.thread?.key, store.thread?.at], [o.name, 'w-review', 0]);
+    } finally {
+      setDeskChat(owner, null);
+      screen.remove();
+      Object.assign(store.view, { deskMode: false, activePaneId: null });
+      closeThread();
+    }
   });
 
   it("doesn't link a url that isn't http(s)", async () => {
@@ -354,6 +411,24 @@ describe('Todos', () => {
       await fire(() => { end = send('touchend', LONG_PRESS + 100); });
       return end;
     };
+
+    it("its sheet has its note in full, under its text, and Show in chat where its menu has it", async () => {
+      vi.useFakeTimers();
+      const note = 'the release waits on it, and the phone screens are the last thing to look at before the merge';
+      const o = desk([item('a1b2c3', 'merge it', { note, source: 'toolu_1' })]);
+      const owner = {};
+      setDeskChat(owner, { desk: o.name, items: conversationItems([{ kind: 'tool_use', id: 'toolu_1', name: 'mcp__yoicks__todo', summary: '', todos: null, ask: null, sidechain: false, ts: null },
+        { kind: 'assistant', text: 'PR #1 is ready to merge.', sidechain: false, ts: null }], new Map()) });
+      try {
+        ({ container, unmount } = await render(<Todos o={o} now={NOW} />));
+        await press(row('a1b2c3'));
+        assert.equal(sheet()!.querySelector('[data-sheet-note]')!.textContent, note);
+        assert.deepEqual([...sheet()!.querySelectorAll<HTMLElement>('[data-action]')].map((b) => b.dataset.action),
+          ['todo-done', 'todo-dismiss', 'todo-snooze', 'todo-show', 'sheet-cancel']);
+      } finally {
+        setDeskChat(owner, null);
+      }
+    });
 
     it('a swipe right past DONE_AT of its width ticks it off, sent after the undo window; short of it, it goes back', async () => {
       vi.useFakeTimers();

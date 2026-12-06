@@ -21,9 +21,9 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `error` は失敗した理由で、失敗していなければ `""` です。`compactions` は、そのセッションの compact がコンテキストをどう変えたかで、古い順に最新の 20 件です。セッションと一緒に保存され、Clear で空になります。`id` はその compact を示すトランスクリプトの行 (compact boundary) の uuid で、そこに出る `user` の項目 `[yoicks] compacted` が同じ `id` を持ちます。`from` と `to` は `compact` と同じで、Claude Code が残ったコンテキストを報告してから入ります。`models` は Claude Code の `/model` の一覧から `default` を除いたものです (`default` のモデルは、ほかのどの項目にも
   無ければ、その id のまま残ります)。このブリッジの子プロセスが返すまでは `[]` です。`model` はここで選んだモデルで、選んでいなければ `""` です。`activeModel` は実際に使われているモデル (Claude Code の id) で、
   わかるまでは `""` です。何も選んでいなければ、再開したセッションは最後に動いたときのモデルのままです。`rulesStale` は、子プロセスが読んだ後に `local.md` が変わっている間 `true` です (`reload` か次の起動まで)。`queued` は、動いている子プロセスにまだ渡していない、Desk を起こす知らせの数です (ワーカーの状態の変化、スケジュール、ユーザーがチェックを付けたやること)。子プロセスが動いていなければ `0` です。知らせは最初のものが来てから 3 秒後にまとめて渡すため、`scripts/redeploy.sh` はこれが 0 の間だけブリッジを止めます。`outbox` は、トランスクリプトにまだ出ていないかもしれないユーザーのメッセージで、送った順に並びます。書き込んだときから、Claude Code が扱い終えて 10 秒後まで載ります (`id` は書き込んだときの uuid、`images` は付いている画像の数、`at` は ms)。`state` は、Claude Code が動いているターンの後ろで待たせている間は `queued`、取り込んだら `taken` (トランスクリプトの `user` の項目がその `id` を持ちます)、取り込む前に子プロセスが終わったとき、またはターンが始まる前に中断で取り消され、その中断で戻されなかったときは `undelivered` です。`undelivered` は `undelivered` で再送するか消すまで残ります。`todos` はその Desk にあるユーザーの
-  やることリストです (`[{ id, text, agent, url, due, createdAt }]`、古い順、`null` にはなりません。その
-  orchestrator が、ユーザーがやることとして書き留めたものです。`agent` はワーカーの herdr での名前、`url` は http(s) のリンク、`due` は ms で、どれも
-  指定が無ければ `null` です)。`schedules` はその Desk の[スケジュール](../guide/schedules)の状態です (`[{ id, enabled, nextAt, last }]`、`config.json` の順、`null` にはなりません。
+  やることリストです (`[{ id, text, agent, url, due, createdAt, note, source }]`、古い順、`null` にはなりません。その
+  orchestrator が、ユーザーがやることとして書き留めたものです。`agent` はワーカーの herdr での名前、`url` は http(s) のリンク、`due` は ms、`note` は載せた理由 (1、2 行) で、どれも
+  指定が無ければ `null` です。`source` はその項目を載せた `todo` 呼び出しの tool_use id で、チャットはこれで元の投稿を見つけます。これを残すようになる前の項目では `null` です)。`schedules` はその Desk の[スケジュール](../guide/schedules)の状態です (`[{ id, enabled, nextAt, last }]`、`config.json` の順、`null` にはなりません。
   `enabled` は `config.json` のもの、`nextAt` は次に動く時刻 (ms) で、時刻が来て待っている間 (Desk が止まっている、1 時間の上限) は過去の時刻、動かないとき (止めてある、問題がある、
   送ったメッセージが届く途中) は `null` です。`last` は最後にしたことで `{ at, ok, text }`、失敗なら `ok` が `false`、まだ一度も見ていなければ `null` です。
   スケジュールそのものの中身は `GET /api/config` にあります)。

@@ -192,6 +192,10 @@ reminded once).
 - Add one when something waits on the user that nothing else shows: a PR to merge, a decision
   outside this chat, a step on the PC (a login, a command to run), a cleanup for later
   ("delete ~/backup.tgz", due tomorrow). Tell the user in your message too.
+- Give each item a `note`: a line or two in the user's language on why it is needed or what is
+  to be decided ("the release waits on it", "A is faster, B keeps the old API"). The user often
+  reads only the list, and its one line alone rarely tells them later what it was about. `edit` an
+  item with no note, or whose note is out of date, to give it one.
 - Never add a worker waiting for an approval or an answer, nor your own question, open or
   deferred: the Desk shows those itself.
 - A decision the user owes that no pending question shows goes on too: a question they closed to
@@ -211,8 +215,8 @@ reminded once).
   user says otherwise. Acknowledge it in a few words, or say nothing.
 - The user can snooze an item: its `due` moves to a later time (the list shows it) and nothing
   wakes you. Don't bring it up before then: it comes due again at that time (below).
-- To reword an item or put it off, `edit` it (its id, a new `text`, a later `due`) rather than
-  marking it done and adding it again.
+- To reword an item or put it off, `edit` it (its id, a new `text` or `note`, a later `due`) rather
+  than marking it done and adding it again.
 - When an item comes due, `[yoicks] to-do due: <text> (id <id>, <worker>, <url>)` wakes you before
   the user is reminded of it. Check that it is still current (`overview`, `agent_get`, a worker's
   quick look if needed), then by its id: still needed as written, `edit` it with the id alone;

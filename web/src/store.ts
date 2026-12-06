@@ -113,6 +113,9 @@ export function setDeskChat(owner: object, chat: { desk: string; items: Timeline
   emit();
 }
 
+/** Desk `desk`'s chat items on show (conversationItems'), or null: its chat isn't on show. */
+export const deskChatItems = (desk: string): TimelineItem[] | null => (deskChat?.desk === desk ? deskChat.items : null);
+
 /** A Desk chat's threads (threadItems over the State's herdr names), and what reads them by worker. */
 export interface DeskThreads extends Threads {
   desk: string;

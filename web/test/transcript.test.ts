@@ -2,7 +2,7 @@
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, threadItems, threadReplies, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, alsoLine, quotedWorker, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, threadItems, threadReplies, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, alsoLine, quotedWorker, todoSource, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { act, createElement } from 'react';
 import { getToasts } from '../src/notify.ts';
 import { ChatItem, createChatLog, Notice } from '../src/ui/ChatLog.tsx';
@@ -585,6 +585,27 @@ describe('conversationItems / latestActivity (desk chat)', () => {
     assert.deepEqual(splitPosts('---\n\n ---\n'), []);
     // the user's own message is never cut
     assert.deepEqual(conversationItems([u('a\n\n---\n\nb')]).map((i) => (i as { text: string }).text), ['a\n\n---\n\nb']);
+  });
+
+  it("finds where a to-do item came from: the post after its todo call (across appends), or for an Add to to-do the post it quoted first; the call and its result stay hidden", () => {
+    const todo = (id: string): TimelineItem => ({ ...tool('mcp__yoicks__todo', ''), id } as TimelineItem);
+    const done = (forId: string): TimelineItem => ({ ...result, forId, text: "the user's to-do list (1):\n- a1b2c3: merge it" });
+    const calls = new Map();
+    const first = conversationItems([u('what is left?'), a('Looking.'), todo('toolu_1'), done('toolu_1')], calls);
+    assert.deepEqual(first.map((i) => (i as { text: string }).text), ['what is left?', 'Looking.'], 'no tool, no result');
+    const chat = [...first, ...conversationItems([a('PR #1 is ready.\n\n---\n\nAlso: CI is green.'), a('later words')], calls)];
+    assert.deepEqual(todoSource(chat, 'toolu_1'), { lines: [quoteLine('you', 'PR #1 is ready.')], post: chat[2] }, 'the first post after it, a later append');
+    assert.equal(todoSource(chat, 'toolu_9'), null, 'not in this chat');
+    // a post about a worker: its line as the chat quotes it, without its thread tag
+    const tagged = conversationItems([todo('toolu_3'), a('<!-- thread w-a: PR #2 is ready -->\nIts CI is green.')], new Map());
+    assert.deepEqual(todoSource(tagged, 'toolu_3')!.lines, [quoteLine('you', 'Its CI is green.')]);
+    // the user's Add to to-do on a post: that post, then the one after the call (should it be out of the chat)
+    const quoted = 'Pick **A** or B';
+    const add = conversationItems([a(quoted), u(quoteLine('add', quoted)), todo('toolu_2'), done('toolu_2'),
+      tool('mcp__yoicks__agent_start', 'w-a'), { ...result, forId: 'mcp__yoicks__agent_start', text: 'started w-a (pane p1)' }, a('Added it.')], new Map());
+    assert.deepEqual(todoSource(add, 'toolu_2')!.lines, [originalLine(parseQuote(quoteLine('add', quoted))!), quoteLine('you', 'Added it.')],
+      "past a line made from a tool's result, to the message the turn began with");
+    assert.equal(todoSource(add, 'toolu_2')!.lines[0], quoteLine('you', quoted), "the quoted post's own quote line");
   });
 
   it("keeps a question (AskUserQuestion) and shows its answer as the user's, across appends", () => {

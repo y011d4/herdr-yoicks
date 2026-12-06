@@ -16,21 +16,25 @@
  * one's own; a swipe's Snooze, under the item: PATCH …/todos/:id {due}; it waits
  * under Later, out of the needs-you count, and comes back with a reminder then; its orchestrator isn't told); and on a
  * running Desk talking about it, Ask the orchestrator puts its quote into the composer (transcript.ts's todoQuote: its
- * text, id, worker and link). Done, Dismiss and Snooze turn the item into a line saying so with Undo for todos.ts's
+ * text, id, worker and link), and Show in chat, where the Desk's chat on show has the post it came from,
+ * takes the chat there (ChatLog.tsx's showTodoSource). Its note, why it is there, is a dim line under its text, two lines
+ * at most (all of it on hover and in its sheet). Done, Dismiss and Snooze turn the item into a line saying so with Undo for todos.ts's
  * UNDO_WINDOW (5 s), and only then is the request sent: an Undo sends nothing (`act`). Meanwhile it is out of every count
  * (openTodos), back in at an Undo or a failure. A link shows a GitHub PR's
  * repository and number, any other its host (todos.ts's linkLabel); an agent's name opens it (nav.ts's openWorker: on a PC
  * its thread beside the Desk's chat, where that chat has one).
  */
 import { Anchor, Badge, Button, CloseButton, Group, Loader, Menu, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
-import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from 'react';
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from 'react';
 import { apiDelete, apiPatch } from '../api.ts';
 import { deskSummary, orchestratorStatus, type DashboardCard, type DeskSummary } from '../dashboard-group.ts';
 import { openWorker } from '../nav.ts';
 import { showToast } from '../notify.ts';
-import { findPane, store, subscribe as subscribeState } from '../store.ts';
+import { deskChatItems, findPane, store, subscribe as subscribeState } from '../store.ts';
 import { actionLabel, dayAt, hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from '../todos.ts';
+import { todoSource } from '../transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
+import { showTodoSource } from './ChatLog.tsx';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
 import { AgentRow, agentCards, BUBBLE, CHECK, DOTS, icon, orchestratorLabel, ROW_CLASS, ROW_ITEM, ROW_TARGET, RowIcon, RowIcons, RowMenuItems, useRowMenu } from './Dashboard.tsx';
 import { focusLost, panelMark, RowSheet, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
@@ -84,7 +88,7 @@ export function NeedsList({ o, s, now, ask, askAgent, thread, close }:
         </Text>
       )}
       <Blocked cards={s.blocked} ask={askAgent} askOff={!!o.headless?.pending} thread={thread} close={close} />
-      {(o.todos?.length ?? 0) > 0 && <Stack gap={4}>{head('To-do')}<Todos o={o} now={now} ask={ask} /></Stack>}
+      {(o.todos?.length ?? 0) > 0 && <Stack gap={4}>{head('To-do')}<Todos o={o} now={now} ask={ask} close={close} /></Stack>}
     </Stack>
   );
 }
@@ -99,7 +103,7 @@ export function Blocked({ cards, ask, askOff, thread, close }:
 
 /** Desk `o`'s items: the ones to do now, then Later (n), closed until tapped. Nothing without items. `ask`:
  *  each menu has Ask the orchestrator, off while its question is open (the composer is the question's then). */
-export function Todos({ o, now, ask }: { o: OrchestratorView; now: number; ask?: (it: TodoItem) => void }) {
+export function Todos({ o, now, ask, close }: { o: OrchestratorView; now: number; ask?: (it: TodoItem) => void; close?: (focus?: boolean) => void }) {
   const off = !!o.headless?.pending;
   const [open, setOpen] = useState(false);
   useActed(); // Later's count
@@ -107,14 +111,14 @@ export function Todos({ o, now, ask }: { o: OrchestratorView; now: number; ask?:
   if (!due.length && !later.length) return null;
   return (
     <Stack className="desk-todos" gap={0}>
-      {due.map((it) => <Todo key={it.id} desk={o.name} item={it} now={now} ask={ask && (() => ask(it))} off={off} />)}
+      {due.map((it) => <Todo key={it.id} desk={o.name} item={it} now={now} ask={ask && (() => ask(it))} off={off} close={close} />)}
       {later.length > 0 && (
         <UnstyledButton className="self-start py-1 text-[12px] font-semibold text-(--color-text-dim) hover:text-(--color-text)" data-action="todo-later"
           aria-expanded={open} onClick={() => setOpen(!open)}>
           {`Later (${splitTodos(openTodos(o), now).later.length}) ${open ? '▾' : '›'}`}
         </UnstyledButton>
       )}
-      {open && later.map((it) => <Todo key={it.id} desk={o.name} item={it} now={now} ask={ask && (() => ask(it))} off={off} />)}
+      {open && later.map((it) => <Todo key={it.id} desk={o.name} item={it} now={now} ask={ask && (() => ask(it))} off={off} close={close} />)}
     </Stack>
   );
 }
@@ -192,6 +196,8 @@ const SNOOZE_ICON = (
 );
 
 const REVIEW_ICON = <span className="w-4 text-center" aria-hidden="true">±</span>;
+// the menu's Show in chat: a message with its lines
+const SHOW = <><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M7 8h10M7 12h6" /></>;
 
 // An item is one target, as an agent row is (Dashboard.tsx's useRowMenu, ROW_TARGET, ROW_CLASS): a tap or a click on it (not
 // on ○, its worker, its link or its buttons, which are theirs), or Enter/Space on it, opens its menu under it: Mark done and
@@ -208,7 +214,7 @@ const REVIEW_ICON = <span className="w-4 text-center" aria-hidden="true">±</spa
 // row's height as it was; on a touch screen, which has no hover, ○ at its left ticks it off instead, and a finger swipes it
 // or presses it long (RowTouch.tsx's useRowTouch): its sheet (RowSheet) has its menu's actions. Done, Dismiss and Snooze turn it into a line
 // that says so with Undo (`act`): the focus, gone with what was pressed, goes onto Undo, and from there back onto the item.
-function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now: number; ask?: () => void; off: boolean }) {
+function Todo({ desk, item, now, ask, off, close }: { desk: string; item: TodoItem; now: number; ask?: () => void; off: boolean; close?: (focus?: boolean) => void }) {
   const key = `${desk}/${item.id}`;
   const p = usePending(key);
   const [menu, leave] = useRowMenu();
@@ -233,6 +239,9 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
   const link = item.url ? linkLabel(item.url) : null;
   const review = item.url ? runningReview(store.appState, { desk, url: item.url }) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;
+  // the post it came from, where the Desk's chat on show has it (transcript.ts's todoSource): its Show in chat
+  const chat = useSyncExternalStore(subscribeState, () => (item.source ? deskChatItems(desk) : null));
+  const from = useMemo(() => (chat && item.source ? todoSource(chat, item.source) : null), [chat, item.source]);
   const sheet = useRowSheet(row);
   // its sheet too, where Snooze…'s choices were picked (an action of the sheet's own closes it): back with Undo, it stays shut
   const take = (a: TodoAction): void => { setSnoozing(false); sheet.close(false); act(desk, item.id, a, item.due); };
@@ -267,7 +276,8 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
       { action: 'todo-review-stop', icon: <span className="w-4" />, label: 'Stop review', sub: 'Ends it; nothing is sent', run: () => { void stopReview(review.id); } },
     ] : canReviewPR(store.appState, item.url)
       ? [{ action: 'todo-review', icon: REVIEW_ICON, label: 'Review diff', sub: 'The PR in crit, in a tab', run: () => { void openReview({ desk, url: item.url! }); } }] : [],
-    ask ? [{ action: 'todo-ask', icon: icon(BUBBLE), label: 'Ask the orchestrator', sub: off ? 'Answer its question first' : undefined, disabled: off, away: true, run: ask }] : [],
+    [...from ? [{ action: 'todo-show', icon: icon(SHOW), label: 'Show in chat', sub: 'The post it came from', run: () => showTodoSource(desk, from, close) }] : [],
+      ...ask ? [{ action: 'todo-ask', icon: icon(BUBBLE), label: 'Ask the orchestrator', sub: off ? 'Answer its question first' : undefined, disabled: off, away: true, run: ask }] : []],
   ].filter((g) => g.length);
   // what a swipe left uncovers: its own colors, white on each (Snooze's blue darkened, for its words)
   const uncovered = 'flex-1 px-1 text-center text-[13px] font-semibold text-white';
@@ -294,6 +304,7 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
             </UnstyledButton>
             <div className="relative min-w-0 flex-1">
               <Text fz={14} className="break-words">{item.text}</Text>
+              {item.note && <Text fz={12} c="dimmed" lineClamp={2} className="wrap-anywhere" title={item.note} data-todo-note="">{item.note}</Text>}
               {(item.agent || link || due) && (
                 <Group gap={10} className="text-[12px]">
                   {item.agent && <Anchor component="button" fz={12} data-agent={item.agent} onClick={(e) => { own(e); openWorker(item.agent!, desk); }}>{item.agent}</Anchor>}
@@ -317,7 +328,7 @@ function Todo({ desk, item, now, ask, off }: { desk: string; item: TodoItem; now
       <Menu.Dropdown data-todo-menu={item.id} className="overflow-y-auto"><RowMenuItems groups={groups} leave={leave} /></Menu.Dropdown>
     </Menu>
     {snoozing && <Snooze item={item} now={now} close={() => setSnoozing(false)} snooze={(due) => take({ kind: 'snooze', due })} />}
-    {sheet.open && <RowSheet title={item.text} label={`To-do: ${item.text}`} hook={{ 'data-todo-sheet': item.id }} groups={groups} close={sheet.close} />}
+    {sheet.open && <RowSheet title={item.text} note={item.note} label={`To-do: ${item.text}`} hook={{ 'data-todo-sheet': item.id }} groups={groups} close={sheet.close} />}
   </>);
 }
 

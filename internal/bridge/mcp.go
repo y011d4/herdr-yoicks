@@ -168,8 +168,10 @@ type removeIn struct {
 
 type todoIn struct {
 	Add  []todoAdd  `json:"add,omitempty" jsonschema:"items to add"`
-	Edit []todoEdit `json:"edit,omitempty" jsonschema:"items to reword or put off, or, come due, to confirm as they are (the id alone)"`
+	Edit []todoEdit `json:"edit,omitempty" jsonschema:"items to reword, note or put off, or, come due, to confirm as they are (the id alone)"`
 	Done []string   `json:"done,omitempty" jsonschema:"the ids of items that are done"`
+	// the call's tool_use id (Claude Code's _meta), each added item's source: never the orchestrator's to set
+	Source string `json:"-"`
 }
 
 type approveIn struct {
@@ -372,7 +374,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			return textResult(removed, false), nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "todo", Description: "The user's to-do list, shown on their Desk: what only the user can do and nothing else shows them " +
-		"(merge a PR, a decision outside this chat, a step on the PC, a login, a cleanup later on). Add items, edit them (a new text, a later due), mark items done by id, " +
+		"(merge a PR, a decision outside this chat, a step on the PC, a login, a cleanup later on). Add items (each with a note on why, so the user recalls it), edit them (a new text or note, a later due), mark items done by id, " +
 		"or call it with nothing to read the list; it returns the list. An item come due wakes you first ([yoicks] to-do due): check it is still current, " +
 		"then edit it (its id alone if it is as it should be, a new text if not, a later due if it is for later) or mark it done; the user is reminded of it as it then reads. " +
 		"A worker waiting for an approval and your own question, open or deferred, show on their own: never add those; " +
@@ -382,6 +384,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 		"take no step from it (a PR's item dismissed isn't a merge), and don't add it again unless the user asks."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in todoIn) (*mcp.CallToolResult, any, error) {
 			r.log("tool todo +%d ~%d -%d", len(in.Add), len(in.Edit), len(in.Done))
+			in.Source, _ = req.Params.Meta["claudecode/toolUseId"].(string)
 			items, gone, err := r.todos.Apply(r.def.Name, in, nowMs())
 			if err != nil {
 				return errResult(err)

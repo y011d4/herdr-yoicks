@@ -23,13 +23,14 @@ import { cloneElement, createContext, Fragment, memo, useContext, useEffect, use
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { DESKTOP_QUERY } from '../composer-keys.ts';
-import { openWorker, paneNamed } from '../nav.ts';
+import { openWorker, paneNamed, threadsShown } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { atChatEnd } from '../questions.ts';
+import { isOverlay } from '../routes.ts';
 import { deskThreads, findPane, openThread, sentThread, setDeskChat, store, subscribe, threadKey } from '../store.ts';
 import { theme, useWide } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, lastBlocked, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, splitThread, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type Replies, type TimelineItem, type TodoEntry } from '../transcript.ts';
+import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, lastBlocked, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, splitThread, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type Replies, type TimelineItem, type TodoEntry, type TodoSource } from '../transcript.ts';
 import type { HeadlessCompaction, HeadlessOutgoing } from '../types.ts';
 import { previewImage } from './Modals.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
@@ -741,10 +742,31 @@ function reveal(el: HTMLElement): void {
 /** The Desk's chat on screen shows its orchestrator's message `text` (a post's words) and marks it a moment: a thread's
  *  reference to a post about several workers (ui/Thread.tsx). False: not in the part of the chat shown. */
 export function showInDeskChat(text: string): boolean {
-  const line = quoteLine('you', text);
-  const el = [...document.querySelectorAll<HTMLElement>('#screen .chat-log [data-quote]')].filter((m) => m.dataset.quote === line).at(-1);
+  const el = inDeskChat(quoteLine('you', text));
   if (el) reveal(el);
   return !!el;
+}
+
+// the Desk's chat on show's last message with quote line `line`
+const inDeskChat = (line: string): HTMLElement | undefined =>
+  [...document.querySelectorAll<HTMLElement>('#screen .chat-log [data-quote]')].filter((m) => m.dataset.quote === line).at(-1);
+
+/** Takes the user to the post a to-do item of Desk `desk` came from (its row's Show in chat; `from`: transcript.ts's
+ *  todoSource), as nav.ts's answerAgent does to a card: after `close` (the phone's drawer of Desks it was tapped in, the
+ *  focus left where it is), on the next frame, the first of its lines the chat shows scrolled into the middle of the chat
+ *  and marked a moment. A PC's chat collapsing its threads draws a worker's post as a line, or in its thread alone: its
+ *  thread then, opened at it (as the line's replies open it). */
+export function showTodoSource(desk: string, from: TodoSource, close?: (focus?: boolean) => void): void {
+  const el = isOverlay(location.hash) ? undefined : from.lines.map(inDeskChat).find(Boolean);
+  if (el) {
+    close?.(false);
+    requestAnimationFrame(() => reveal(el));
+    return;
+  }
+  const t = threadsShown(desk) ? deskThreads() : null;
+  const key = t?.desk === desk ? t.keysOf.get(from.post)?.[0] : undefined;
+  if (key) openThread(desk, key, t!.threads.get(key)!.indexOf(from.post));
+  else showToast('Not in this chat', "The post it came from isn't in the part of the Desk's chat shown.");
 }
 
 /** A native <details> whose summary has a ▸ (▾ while open) before it, and no marker of the browser's:

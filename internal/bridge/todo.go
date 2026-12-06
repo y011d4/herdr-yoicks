@@ -29,6 +29,7 @@ const (
 	todoMaxItems = 30
 	todoMaxText  = 200 // characters
 	todoMaxURL   = 500
+	todoMaxNote  = 300 // characters
 	// the furthest the user can put an item off (ms)
 	todoMaxSnooze = 366 * 24 * 60 * 60 * 1000
 	// how long a Desk has to check an item come due before the user is reminded of it as it is (ms)
@@ -52,6 +53,11 @@ type TodoItem struct {
 	// when it is for (ms): the user is reminded once then; null: now
 	Due       *int64 `json:"due"`
 	CreatedAt int64  `json:"createdAt"`
+	// why it is there, or what is to be decided: a line or two, the row's second line; null: none
+	Note *string `json:"note"`
+	// the tool_use id of the `todo` call that added it (the chat finds the post it came from by it); null: none, an
+	// item from before
+	Source *string `json:"source"`
 }
 
 // todoEntry is an item as saved: plus whether its due reminder went out, and while its Desk checks
@@ -68,6 +74,7 @@ type todoAdd struct {
 	Agent string `json:"agent,omitempty" jsonschema:"the worker it concerns (its name), if any"`
 	URL   string `json:"url,omitempty" jsonschema:"a link for it (http or https), e.g. the PR"`
 	Due   string `json:"due,omitempty" jsonschema:"when it is for, if later: RFC 3339 (2026-11-28T18:00:00+09:00) or a date (2026-11-28, meaning 09:00 local); the user is reminded once then"`
+	Note  string `json:"note,omitempty" jsonschema:"why it is needed or what is to be decided, so the user recalls what it is about: a line or two, in the user's language"`
 }
 
 // todoEdit changes an item, as the orchestrator writes it: one come due is checked with it (rules.md).
@@ -75,6 +82,16 @@ type todoEdit struct {
 	ID   string `json:"id" jsonschema:"the item's id"`
 	Text string `json:"text,omitempty" jsonschema:"its new wording, if it changed: one short line, in the user's language"`
 	Due  string `json:"due,omitempty" jsonschema:"a later time for it, as add's due: it comes due again then"`
+	Note string `json:"note,omitempty" jsonschema:"its new note, if it has none or it changed (as add's)"`
+}
+
+// todoNoteOf is an item's note as written, checked (empty: none); the error says what to fix.
+func todoNoteOf(s string) (string, error) {
+	note := oneLine(s)
+	if n := len([]rune(note)); n > todoMaxNote {
+		return "", fmt.Errorf("note: at most %d characters (%d)", todoMaxNote, n)
+	}
+	return note, nil
 }
 
 // todoTextOf is an item's text as written, checked; the error says what to fix.
@@ -132,6 +149,11 @@ func newTodo(a todoAdd, now int64, loc *time.Location) (todoEntry, error) {
 		}
 		e.Due = &ms
 		e.Notified = ms <= now // already due: the chat that adds it tells the user
+	}
+	if note, err := todoNoteOf(a.Note); err != nil {
+		return e, err
+	} else if note != "" {
+		e.Note = &note
 	}
 	e.CreatedAt = now
 	return e, nil
@@ -202,6 +224,9 @@ func (s *todoStore) Apply(name string, in todoIn, now int64) (items []TodoItem, 
 		if err != nil {
 			return nil, nil, err
 		}
+		if in.Source != "" {
+			e.Source = &in.Source
+		}
 		added = append(added, e)
 	}
 	edits := slices.Clone(in.Edit)
@@ -211,6 +236,9 @@ func (s *todoStore) Apply(name string, in todoIn, now int64) (items []TodoItem, 
 			if edits[i].Text, err = todoTextOf(edits[i].Text); err != nil {
 				return nil, nil, err
 			}
+		}
+		if edits[i].Note, err = todoNoteOf(edits[i].Note); err != nil {
+			return nil, nil, err
 		}
 		if due := strings.TrimSpace(edits[i].Due); due != "" {
 			if dues[i], err = parseDue(due, s.loc); err != nil {
@@ -244,6 +272,9 @@ func (s *todoStore) Apply(name string, in todoIn, now int64) (items []TodoItem, 
 		}
 		if strings.TrimSpace(ed.Text) != "" {
 			list[i].Text = ed.Text
+		}
+		if ed.Note != "" {
+			list[i].Note = &ed.Note
 		}
 		switch {
 		case dues[k] != 0:
@@ -437,6 +468,9 @@ func todoText(items []TodoItem, gone []string, loc *time.Location) string {
 		fmt.Fprintf(&b, "\n- %s: %s", it.ID, it.Text)
 		if len(extra) > 0 {
 			fmt.Fprintf(&b, " (%s)", strings.Join(extra, ", "))
+		}
+		if it.Note != nil {
+			fmt.Fprintf(&b, "\n  note: %s", *it.Note)
 		}
 	}
 	return b.String()
