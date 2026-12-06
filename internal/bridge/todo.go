@@ -169,6 +169,8 @@ type todoStore struct {
 	onChange func()
 	// the user is reminded of name's items (the server's alert): their check ended (never under mu)
 	onRemind func(name string, items []TodoItem)
+	// where an item added, or done by its Desk, is noted
+	activity *activityLog
 	loc      *time.Location // a date's due is 09:00 here (tests: a fixed one)
 }
 
@@ -256,8 +258,10 @@ func (s *todoStore) Apply(name string, in todoIn, now int64) (items []TodoItem, 
 	}
 	list := slices.Clone(s.lists[name])
 	changed := false
+	var noted []ActivityEvent // what the user's Recent activity gets of it, once saved
 	for _, id := range in.Done {
 		if i := slices.IndexFunc(list, func(e todoEntry) bool { return e.ID == id }); i >= 0 {
+			noted = append(noted, todoEvent("todo_cleared", list[i].TodoItem, in.Source))
 			list, changed = slices.Delete(list, i, i+1), true
 		} else {
 			gone = append(gone, id)
@@ -299,12 +303,14 @@ func (s *todoStore) Apply(name string, in todoIn, now int64) (items []TodoItem, 
 			e.ID = hex.EncodeToString(b)
 		}
 		list, changed = append(list, e), true
+		noted = append(noted, todoEvent("todo_added", e.TodoItem, in.Source))
 	}
 	if changed {
 		if err := s.save(name, list); err != nil {
 			s.mu.Unlock()
 			return nil, nil, err
 		}
+		s.activity.Add(name, noted...)
 	}
 	items = s.items(name)
 	s.mu.Unlock()

@@ -551,6 +551,7 @@ func (s *server) execute(j schedJob, now time.Time, manual bool) (res *ScheduleR
 			text = "nothing sent: its check gave no output"
 		} else {
 			rec.Last = now.UnixMilli()
+			s.activity.Add(desk, ActivityEvent{Kind: "schedule_quiet", Text: firstNonEmpty(c.Label, c.ID)})
 		}
 		rec.note(now, true, text, false)
 		return rec.Result
@@ -567,6 +568,9 @@ func (s *server) execute(j schedJob, now time.Time, manual bool) (res *ScheduleR
 	if !queuedOK && rec.Pending == block {
 		rec.unqueue()
 		rec.note(now, true, "not sent: its Desk stopped meanwhile", false)
+	} else if queuedOK {
+		first, _, _ := strings.Cut(block, "\n")
+		s.activity.Add(desk, ActivityEvent{Kind: "schedule_woke", Text: firstNonEmpty(c.Label, c.ID), Detail: &told, Notice: &first})
 	}
 	logf("[schedule] %s/%s: wake-up queued", desk, c.ID)
 	result := *rec.Result
@@ -580,6 +584,7 @@ func (s *server) failed(j schedJob, rec *schedRun, now time.Time, text, key stri
 	rec.Retry = now.Add(scheduleRetry[min(rec.Fails, len(scheduleRetry))-1]).UnixMilli()
 	rec.note(now, false, text, false)
 	if rec.alert(key, now) {
+		s.activity.Add(j.d.Name, ActivityEvent{Kind: "schedule_failed", Text: firstNonEmpty(j.c.Label, j.c.ID), Detail: &text})
 		msg := fmt.Sprintf("schedule %q: %s", firstNonEmpty(j.c.Label, j.c.ID), text)
 		s.bg.Go(func() { s.broadcastAlert(j.d, "schedule", msg) })
 	}

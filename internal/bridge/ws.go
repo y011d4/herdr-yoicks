@@ -112,6 +112,7 @@ func (s *server) broadcastState() {
 			agentPanes = append(agentPanes, id)
 		}
 	}
+	accounts := s.accounts.Accounts() // before Refresh drops a pane whose agent is gone: an ended worker's Desk
 	s.accounts.Refresh(agentPanes)
 	var modelPanes []string
 	for _, id := range agentPanes {
@@ -138,6 +139,7 @@ func (s *server) broadcastState() {
 			}
 		})
 	}
+	s.noteEnded(st, accounts)
 	for _, h := range s.headless { // a worker gone ends its watch
 		h.dropGone(st)
 	}
@@ -153,6 +155,7 @@ func (s *server) broadcastState() {
 }
 
 func (s *server) broadcastAgentStatus(change StatusChange, st *State) {
+	s.noteBlocked(change, st)
 	s.bmu.Lock()
 	defer s.bmu.Unlock()
 	if len(s.clients) == 0 {

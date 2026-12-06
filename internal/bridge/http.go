@@ -73,6 +73,7 @@ var (
 	orchRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/(start|send|answer|interrupt|clear|stop|model|compact|reload|undelivered)$`)
 	schedRoute  = regexp.MustCompile(`^/api/orchestrators/([^/]+)/schedules/([^/]+)/run$`) // POST = Run now
 	todoRoute   = regexp.MustCompile(`^/api/orchestrators/([^/]+)/todos/([^/]+)$`)         // DELETE = the user did it (?dismiss=1: dropped it); PATCH = put it off
+	actRoute    = regexp.MustCompile(`^/api/orchestrators/([^/]+)/activity(/seen)?$`)      // GET = its events; POST …/seen = the user saw them
 	critIDRoute = regexp.MustCompile(`^/api/crit/([0-9a-f]{16})$`)                         // DELETE = Stop a review, or Dismiss one no one took
 )
 
@@ -94,6 +95,8 @@ type server struct {
 	// (todoprs.go's ghPRStates; tests: a stand-in)
 	todos    *todoStore
 	prStates func(context.Context, []string) (map[string]prInfo, error)
+	// every Desk's activity log (activity.go)
+	activity *activityLog
 	// what each worker is for, as its orchestrator said (purpose.go)
 	purposes *purposeStore
 	// the Desks' schedules: what each did, and the look in progress (scheduler.go)
@@ -117,8 +120,9 @@ type server struct {
 	bmu       sync.Mutex
 	clients   map[*wsClient]struct{}
 	lastState []byte
-	// the panes with an agent at the last push (agentsGone)
+	// the panes with an agent at the last push (agentsGone), and the named ones' names (noteEnded)
 	agentPanes map[string]bool
+	agentNames map[string]string
 	closeMu    sync.Mutex // closing finished workers' panes
 	leftOpen   sync.Map   // pane id → true: not closed as a finished worker's (agent_start's first task)
 	answering  sync.Map   // pane id → true: an answer is being typed into it (question_answer.go, /input's press)
@@ -176,12 +180,15 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		headless: map[string]*headlessRunner{},
 		crits:    newCritReviews(cfg.StateDir),
 	}
-	todos, records := map[string]string{}, map[string]string{} // each Desk's files, in its dir (desks.go)
+	todos, records, activity := map[string]string{}, map[string]string{}, map[string]string{} // each Desk's files, in its dir (desks.go)
 	for _, d := range cfg.Orchestrators {
-		todos[d.Name], records[d.Name] = d.stateFile("todos.json"), d.stateFile("schedules.json")
+		todos[d.Name], records[d.Name], activity[d.Name] = d.stateFile("todos.json"), d.stateFile("schedules.json"), d.stateFile("activity.json")
 	}
+	s.activity = newActivityLog(activity)
+	s.activity.onChange = func() { s.bg.Go(s.broadcastState) } // a note can come from under a lock the State takes
 	s.todos, s.prStates = newTodoStore(todos), ghPRStates
 	s.todos.onChange, s.todos.onRemind = s.broadcastState, s.todoAlert
+	s.todos.activity = s.activity
 	s.purposes = newPurposeStore(path.Join(cfg.StateDir, "agent-purposes.json"))
 	s.purposes.onChange = s.broadcastState
 	s.sched = newScheduler(records)
@@ -189,6 +196,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	for _, d := range cfg.Orchestrators {
 		h := newHeadlessRunner(d, cfg.StateDir, rules)
 		h.rpc, h.waitRPC, h.profiles, h.todos, h.purposes, h.leftOpen = s.rpc, client.Wait, cfg.LaunchProfiles, s.todos, s.purposes, &s.leftOpen
+		h.activity = s.activity
 		h.slowRPC = func(method string, params map[string]any) (json.RawMessage, error) {
 			return herdrCall(context.Background(), cfg.SocketPath, method, params, 60*time.Second)
 		}
@@ -274,7 +282,7 @@ func (s *server) clientState(st *State) ClientState {
 		r := s.headless[d.Name]
 		v, running := r.view()
 		views[i] = OrchestratorView{Name: d.Name, Label: d.Label, Headless: &v, Todos: s.todos.Items(d.Name),
-			Agents: agentsOfAccount(st, accounts, r.account()), Schedules: s.sched.views(d.Name)}
+			Agents: agentsOfAccount(st, accounts, r.account()), Schedules: s.sched.views(d.Name), Activity: s.activity.Mark(d.Name)}
 		if running {
 			views[i].PaneID = new("hl:" + d.Name)
 		}
@@ -529,6 +537,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 			} else if item == nil {
 				jsonError(w, http.StatusNotFound, "not_found", "no item "+id+" on "+name+"'s list")
 			} else {
+				s.activity.Add(name, ActivityEvent{Kind: "todo_snoozed", Text: item.Text, Agent: item.Agent, URL: item.URL, Due: item.Due})
 				jsonOK(w, okWith(struct{}{}))
 			}
 			return
@@ -552,6 +561,36 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 			h.tickedOff(*item, dismiss)
 		}
 		jsonOK(w, okWith(struct{}{}))
+		return
+	}
+
+	// A Desk's activity log (activity.go): GET its events, newest first (?before=<id>: those older than that one); POST
+	// …/seen {id}: the user has seen them up to that one.
+	if m := actRoute.FindStringSubmatch(pathname); m != nil && (method == "GET") == (m[2] == "") && (method == "GET" || method == "POST") {
+		name, ok := decodePathSegment(m[1])
+		if !ok || !slices.ContainsFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return d.Name == name }) {
+			jsonError(w, http.StatusNotFound, "not_found", "no such orchestrator")
+			return
+		}
+		if method == "GET" {
+			before, err := strconv.ParseInt(firstNonEmpty(r.URL.Query().Get("before"), "0"), 10, 64)
+			if err != nil || before < 0 {
+				jsonError(w, http.StatusBadRequest, "invalid_params", "before: an event's id")
+				return
+			}
+			jsonOK(w, s.activity.Page(name, before))
+			return
+		}
+		body := readBody(w, r)
+		if body == nil {
+			return
+		}
+		if id, ok := body["id"].(float64); !ok || id != math.Trunc(id) || id < 1 || id > 1<<53 {
+			jsonError(w, http.StatusBadRequest, "invalid_params", "id: an event's id")
+		} else {
+			s.activity.See(name, int64(id))
+			jsonOK(w, okWith(struct{}{}))
+		}
 		return
 	}
 
@@ -877,7 +916,12 @@ func (s *server) checkDue(name string, items []TodoItem) {
 			// (an error saving: it stays, and its check runs out; a Stop during gh's look: off, untold)
 			if gone, err := s.todos.Done(name, it.ID); err == nil && gone != nil {
 				how := map[string]string{"MERGED": "merged", "CLOSED": "closed unmerged"}[state]
-				h.queueSchedule("[yoicks] to-do taken off, its PR was " + how + ": " + todoLine(*gone, false))
+				line := "[yoicks] to-do taken off, its PR was " + how + ": " + todoLine(*gone, false)
+				ev := ActivityEvent{Kind: "pr_" + strings.ToLower(state), Text: gone.Text, Agent: gone.Agent, URL: gone.URL}
+				if h.queueSchedule(line) {
+					ev.Notice = &line
+				}
+				s.activity.Add(name, ev)
 			}
 			continue
 		}
@@ -1280,8 +1324,9 @@ func (s *server) inputPane(w http.ResponseWriter, r *http.Request, paneID string
 		// conditional input (and is never modified), so this is a pane.get (to find the
 		// live screen), then the read and the press back to back; the window left is
 		// the local compute between those two.
+		var shown *ParsedPrompt
 		if hasExpect {
-			live, err := s.promptLive(paneID)
+			live, p, err := s.promptLive(paneID)
 			if err != nil {
 				herdrFailure(w, err)
 				return
@@ -1290,11 +1335,13 @@ func (s *server) inputPane(w http.ResponseWriter, r *http.Request, paneID string
 				jsonError(w, http.StatusConflict, "prompt_changed", "the prompt changed before the answer was sent")
 				return
 			}
+			shown = p
 		}
 		if _, err := s.rpc("pane.send_text", map[string]any{"pane_id": paneID, "text": digit}); err != nil {
 			herdrFailure(w, err)
 			return
 		}
+		s.notePrompt(paneID, shown, digit) // (none without the prompt it answers)
 		jsonOK(w, okWith(struct{}{}))
 		return
 	}

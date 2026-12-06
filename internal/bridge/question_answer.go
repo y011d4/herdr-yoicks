@@ -148,6 +148,9 @@ func (s *server) answerPane(w http.ResponseWriter, r *http.Request, paneID strin
 		return
 	}
 	logf("[answer] %s on %s: %d questions, %d keys, chat %v", q.ID, paneID, len(q.Questions), keys, b.Chat != nil)
+	if b.Answers != nil {
+		s.noteAnswer(paneID, askedText(q.Questions), askAnswers(b.Answers))
+	}
 	unlock()
 	if b.Chat != nil && !s.tellAfterTurn(paneID, account, tell, seq) {
 		jsonError(w, http.StatusBadGateway, "not_delivered", "the questions were refused, but the message didn't reach the agent")
@@ -168,7 +171,7 @@ func askConflictBody(step int, msg string) askConflict {
 
 // answerPrompt presses digit on the prompt the screen shows when it is still prompt, then tells the agent text.
 func (s *server) answerPrompt(w http.ResponseWriter, paneID, prompt, digit, text, account string, seq float64, unlock func()) {
-	live, err := s.promptLive(paneID)
+	live, shown, err := s.promptLive(paneID)
 	if err != nil {
 		herdrFailure(w, err)
 		return
@@ -182,6 +185,7 @@ func (s *server) answerPrompt(w http.ResponseWriter, paneID, prompt, digit, text
 		return
 	}
 	logf("[answer] a prompt on %s: pressed, text %v", paneID, text != "")
+	s.notePrompt(paneID, shown, digit)
 	unlock()
 	if text != "" && !s.tellAfterTurn(paneID, account, text, seq) {
 		jsonError(w, http.StatusBadGateway, "not_delivered", "the answer was pressed, but the message didn't reach the agent")
@@ -340,24 +344,24 @@ func askSettle(c clock, read func() (string, error), before string) (string, err
 
 // promptLive is the identity of the prompt on the pane's live screen, "" when none is answerable (parsePrompt, as the
 // client gates it).
-func (s *server) promptLive(paneID string) (string, error) {
+func (s *server) promptLive(paneID string) (string, *ParsedPrompt, error) {
 	// no best effort: without the screen's size it would read visible, which can be a stale menu on a
 	// scrolled-up desktop
 	info, err := s.paneInfo(paneID)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	params := map[string]any{"pane_id": paneID, "source": "visible", "format": "ansi"}
 	screenRead(params, info)
 	raw, err := s.rpc("pane.read", params)
 	if err != nil {
-		return "", err
+		return "", nil, err
 	}
 	screen, _ := paneReadText(raw).(string)
 	if stripped := stripAnsi(screen); parsePrompt(stripped) != nil {
-		return promptIdentity(stripped), nil
+		return promptIdentity(stripped), parsePrompt(stripped), nil
 	}
-	return "", nil
+	return "", nil, nil
 }
 
 // answerTyping answers 409 while an answer is being typed into the pane (true then): other input would go into its

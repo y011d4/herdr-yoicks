@@ -322,6 +322,9 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			if err != nil {
 				return errResult(err)
 			}
+			task, _, _ := strings.Cut(strings.TrimSpace(in.Task), "\n")
+			what, _ := truncateUnits(firstNonEmpty(purpose, oneLine(task)), 200)
+			r.activity.Add(r.def.Name, ActivityEvent{Kind: "worker_started", Text: what, Agent: new(in.Name), ToolUse: toolUseOf(req)})
 			first := strings.TrimSpace(in.Task) != ""
 			if first {
 				// An agent that ends on its first task (a startup dialog herdr knows no rule for took
@@ -370,7 +373,15 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 				return errResult(err)
 			}
 			dir, _ := filepath.Abs(in.Path)
-			r.unwatch(func(w *hlWatch) bool { return w.Cwd == dir || strings.HasPrefix(w.Cwd, dir+"/") })
+			ev := ActivityEvent{Kind: "worktree_removed", Text: dir, ToolUse: toolUseOf(req)}
+			r.unwatch(func(w *hlWatch) bool {
+				in := w.Cwd == dir || strings.HasPrefix(w.Cwd, dir+"/")
+				if in && ev.Agent == nil {
+					ev.Agent = new(w.Name)
+				}
+				return in
+			})
+			r.activity.Add(r.def.Name, ev)
 			return textResult(removed, false), nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "todo", Description: "The user's to-do list, shown on their Desk: what only the user can do and nothing else shows them " +
@@ -399,6 +410,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 // hlPending is a question waiting for the user (AskUserQuestion), answered once.
 type hlPending struct {
 	id        string
+	toolUse   string // its AskUserQuestion's tool_use id
 	questions []AskQuestion
 	input     map[string]any
 	at        time.Time           // when it was asked (the runner's clock)
@@ -469,7 +481,7 @@ func (r *headlessRunner) keepAlive(ctx context.Context, req *mcp.CallToolRequest
 func (r *headlessRunner) ask(input map[string]any, toolUseID string, epoch int) *hlPending {
 	b, _ := json.Marshal(input)
 	o, _ := jsonParse(string(b))
-	p := &hlPending{id: newUUID()[:8], questions: extractAsk(o), input: input, at: r.clock.Now(), reply: make(chan map[string]any, 1)}
+	p := &hlPending{id: newUUID()[:8], toolUse: toolUseID, questions: extractAsk(o), input: input, at: r.clock.Now(), reply: make(chan map[string]any, 1)}
 	r.mu.Lock()
 	if r.epoch != epoch {
 		r.mu.Unlock()
@@ -483,6 +495,7 @@ func (r *headlessRunner) ask(input map[string]any, toolUseID string, epoch int) 
 	from := r.model.Status
 	r.model.Status = "blocked"
 	r.mu.Unlock()
+	r.activity.Add(r.def.Name, ActivityEvent{Kind: "question_asked", Text: askedText(p.questions), ToolUse: strp(toolUseID)})
 	r.log("question %s pending", p.id)
 	r.statusChanged(from, "blocked")
 	r.onChange()
@@ -533,6 +546,7 @@ func (r *headlessRunner) Answer(id string, answers map[string]any, deny string) 
 		in["answers"] = answers
 		p.reply <- map[string]any{"behavior": "allow", "updatedInput": in}
 		r.undefer(p.questions)
+		r.activity.Add(r.def.Name, ActivityEvent{Kind: "question_answered", Text: askedText(p.questions), Detail: strp(answersText(p.questions, answers)), ToolUse: strp(p.toolUse)})
 	}
 	r.log("question %s answered", id)
 	r.onChange()
@@ -624,6 +638,7 @@ func (r *headlessRunner) deferLocked(p *hlPending) {
 	r.deferred = append(slices.DeleteFunc(r.deferred, func(d HeadlessPending) bool { return reflect.DeepEqual(d.Questions, p.questions) }),
 		HeadlessPending{ID: p.id, Questions: p.questions})
 	r.persist()
+	r.activity.Add(r.def.Name, ActivityEvent{Kind: "question_deferred", Text: askedText(p.questions), ToolUse: strp(p.toolUse)})
 	p.reply <- map[string]any{"behavior": "deny", "message": deferredMessage}
 }
 
@@ -643,6 +658,7 @@ func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error
 		return errStaleQuestion
 	}
 	text := deferredAnswer(r.deferred[i].Questions, answers)
+	asked := r.deferred[i].Questions
 	c, err := r.running()
 	switch {
 	case text == "":
@@ -667,6 +683,7 @@ func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error
 	r.mu.Unlock()
 	if err == nil {
 		r.log("deferred question %s answered", id)
+		r.activity.Add(r.def.Name, ActivityEvent{Kind: "question_answered", Text: askedText(asked), Detail: strp(answersText(asked, answers))})
 		r.onChange()
 	}
 	return err
@@ -701,6 +718,7 @@ func (r *headlessRunner) Dismiss(id string) error {
 	}
 	r.deferred = slices.Delete(r.deferred, i, i+1)
 	r.wakes = append(r.wakes, "[yoicks] deferred question dismissed by the user, no answer will come: "+strings.Join(asked, " / "))
+	r.activity.Add(r.def.Name, ActivityEvent{Kind: "question_dismissed", Text: strings.Join(asked, " / ")})
 	r.scheduleWakes()
 	r.persist() // gone and its notice queued, in one save
 	r.mu.Unlock()
@@ -869,6 +887,14 @@ func (r *headlessRunner) watch(w *hlWatch, text string, first chan<- error, epoc
 	return true
 }
 
+// watching is whether it watches pane (its worker).
+func (r *headlessRunner) watching(pane string) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	_, ok := r.watches[pane]
+	return ok
+}
+
 // unwatch ends the watches match picks (closing their held connections); match runs with r.mu held.
 func (r *headlessRunner) unwatch(match func(*hlWatch) bool) {
 	r.mu.Lock()
@@ -968,7 +994,9 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 				continue
 			}
 			if status, _, _ := agentState(raw); status != "working" {
-				r.tell(w, w.Name+": ready, task not sent", w.Status, w.Seq, true)
+				if line := w.Name + ": ready, task not sent"; r.tell(w, line, w.Status, w.Seq, true) {
+					r.noteStatus(w, status, line, true)
+				}
 				return
 			}
 			// answered, it works on (a question in the middle of a task of its own): followed from
@@ -1085,7 +1113,11 @@ func (r *headlessRunner) settle(w *hlWatch, raw json.RawMessage, until *[]string
 	if status != "blocked" && w.Unsent { // the end of a task of its own, not of the orchestrator's
 		line += ", ready, task not sent"
 	}
-	return r.tell(w, line, status, seq, false)
+	if !r.tell(w, line, status, seq, false) {
+		return false
+	}
+	r.noteStatus(w, status, line, status != "blocked" && w.Unsent)
+	return true
 }
 
 // tell is a watch's change, in one save: line (when not "") queued as a wake-up, its status
@@ -1108,6 +1140,16 @@ func (r *headlessRunner) tell(w *hlWatch, line, status string, seq int64, end bo
 	}
 	r.persist()
 	return true
+}
+
+// noteStatus notes on its Desk's activity log a change of worker w's to status, told it with line (unsent: its task never
+// went).
+func (r *headlessRunner) noteStatus(w *hlWatch, status, line string, unsent bool) {
+	ev := ActivityEvent{Kind: "worker_status", Text: status, Agent: new(w.Name), Notice: new("[yoicks] " + line)}
+	if unsent {
+		ev.Detail = new("task not sent")
+	}
+	r.activity.Add(r.def.Name, ev)
 }
 
 // queueSchedule queues a schedule's wake-up (scheduler.go: a whole message, each line [yoicks] …),
@@ -1161,7 +1203,12 @@ func (r *headlessRunner) tickedOff(it TodoItem, dismissed bool) {
 	if dismissed {
 		how = "dismissed"
 	}
-	r.queueSchedule("[yoicks] to-do " + how + " by the user: " + todoLine(it, false))
+	line := "[yoicks] to-do " + how + " by the user: " + todoLine(it, false)
+	ev := todoEvent("todo_"+how, it, "")
+	if r.queueSchedule(line) {
+		ev.Notice = &line
+	}
+	r.activity.Add(r.def.Name, ev)
 }
 
 // retryWatch: a broken wait is re-armed (herdr restarting, say) unless the watch ended or
