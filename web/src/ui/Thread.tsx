@@ -80,17 +80,19 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
   useLayoutEffect(() => { if (phone && store.thread && !sheet.get()) closeThread(); }, [phone]);
   // a PC's right pane where no thread is open: the Desk's Recent activity (ui/Activity.tsx), or its strip, folded (this
   // device's choice; none made: a window too narrow for it beside the chat). A thread opened while it is folded opens it.
-  const act = useActivity(phone ? null : desk);
   const roomy = useMediaQuery(FOLD_QUERY, true, { getInitialValueInEffect: false });
   const fold = useFolded() ?? !roomy;
   useEffect(() => { if (shown && !phone && fold) setFolded(false); }, [shown, phone, fold]);
-  const from = useLook(desk, act, !phone && !shown && !fold && !covered);
-  const pane = shown ? <Thread desk={desk} open={open} t={t} covered={covered} phone={phone} n={newSince(act.events, act.mark?.seen ?? 0)} /> : null;
+  const listed = !phone && !shown && !fold && !covered; // its list in view
+  const act = useActivity(phone ? null : desk, listed);
+  const from = useLook(desk, act, listed);
+  const n = newSince(act, act.mark?.seen ?? 0); // what came since the user last looked, for the strip and a thread's way back
+  const pane = shown ? <Thread desk={desk} open={open} t={t} covered={covered} phone={phone} n={n} /> : null;
   // a closing sheet keeps what it showed, as it goes, inert
   const last = useRef<ReactNode>(null);
   if (!phone) {
     if (pane || !desk) return pane;
-    return fold ? <ActivityStrip n={newSince(act.events, act.mark?.seen ?? 0)} /> : <ActivityPane desk={desk} act={act} from={from} covered={covered} />;
+    return fold ? <ActivityStrip n={n} /> : <ActivityPane desk={desk} act={act} from={from} covered={covered} />;
   }
   if (pane) last.current = pane;
   return (
@@ -110,7 +112,7 @@ export function ThreadPane({ desk, covered }: { desk: string | null; covered: bo
 const Fill = ({ children }: { children?: ReactNode }) => <div className="flex h-full min-h-0 flex-col">{children}</div>;
 
 // `n`: what came on the Desk since the user last looked at its Recent activity (a PC's way back to it says so)
-function Thread({ desk, open, t, covered, phone, n }: { desk: string; open: OpenThread; t: DeskThreads; covered: boolean; phone: boolean; n: number }) {
+function Thread({ desk, open, t, covered, phone, n }: { desk: string; open: OpenThread; t: DeskThreads; covered: boolean; phone: boolean; n: string }) {
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const body = useRef<HTMLDivElement>(null);
   const end = useRef(true);

@@ -14,7 +14,7 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { activityLook, activityParts, clock, newSince, readOlder, SEEN_AFTER, setFolded, type ActivityIcon, type useActivity } from '../activity.ts';
 import { apiPost } from '../api.ts';
 import { openWorker } from '../nav.ts';
-import { closeThread, deskThreads, store, subscribe } from '../store.ts';
+import { closeThread, deskThreads, store, subscribe, threadKey } from '../store.ts';
 import { linkLabel } from '../todos.ts';
 import { activityPost } from '../transcript.ts';
 import type { ActivityEvent } from '../types.ts';
@@ -80,7 +80,7 @@ export function useLook(desk: string | null, act: Activity, shown: boolean): Loo
   return shown && look.current.desk === desk ? look.current.from : live;
 }
 
-const New = ({ n, short = false }: { n: number; short?: boolean }) => n > 0 && (
+const New = ({ n, short = false }: { n: string; short?: boolean }) => !!n && (
   <span className="shrink-0 rounded-full bg-(--color-accent)/16 px-2 py-px text-[11px] font-bold whitespace-nowrap text-(--color-accent)" data-activity-new={n}>
     {short ? n : `${n} new`}</span>
 );
@@ -92,7 +92,7 @@ export const FoldButton = () => (
 );
 
 /** A thread's way back to Recent activity, in its head on a PC (`n`: what came since the user last looked). */
-export const BackToActivity = ({ n }: { n: number }) => (
+export const BackToActivity = ({ n }: { n: string }) => (
   <UnstyledButton id="btn-thread-close" className="-ml-1 flex shrink-0 items-center gap-1 rounded-md py-0.5 pr-1.5 pl-0.5 text-[12px] font-semibold text-(--color-accent) hover:bg-(--color-surface-2)"
     aria-label={n ? `Back to Recent activity, ${n} new` : 'Back to Recent activity'} title="Back to Recent activity (Esc)" onClick={closeThread}>
     {svg('back', 13)}Activity<New n={n} />
@@ -100,7 +100,7 @@ export const BackToActivity = ({ n }: { n: number }) => (
 );
 
 /** A PC's right pane folded: a strip at the window's edge, which opens it again (`n`: what came since the user last looked). */
-export const ActivityStrip = ({ n }: { n: number }) => (
+export const ActivityStrip = ({ n }: { n: string }) => (
   <aside id="activity-pane" data-folded="" aria-label="Recent activity" className="h-full">
     <UnstyledButton className="flex h-full w-full flex-col items-center gap-2.5 border-l border-(--color-border) bg-(--color-surface) pt-3 text-(--color-text-dim) hover:bg-(--color-surface-2) hover:text-(--color-text)"
       data-action="activity-unfold" aria-label={n ? `Show Recent activity, ${n} new` : 'Show Recent activity'} title="Show Recent activity" onClick={() => setFolded(false)}>
@@ -124,7 +124,7 @@ export function ActivityPane({ desk, act, from, covered }: { desk: string; act: 
         </Group>
         <Group gap={8} wrap="nowrap" mt={2}>
           <Text fw={700} fz={17} truncate>Recent activity</Text>
-          <New n={newSince(act.events, from.id)} />
+          <New n={newSince(act, from.id)} />
         </Group>
       </header>
       <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pb-4">
@@ -134,7 +134,6 @@ export function ActivityPane({ desk, act, from, covered }: { desk: string; act: 
   );
 }
 
-const DAY = 86_400_000;
 const dayOf = (t: number): number => new Date(t).setHours(0, 0, 0, 0);
 const dateLabel = (t: number): string => new Date(t).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
 
@@ -146,15 +145,17 @@ export function ActivityList({ desk, act, from, close }: { desk: string; act: Ac
   const [picked, setPicked] = useState<number | null>(null);
   const [older, setOlder] = useState(false);
   const today = dayOf(Date.now());
+  const yesterday = new Date(today).setDate(new Date(today).getDate() - 1); // a calendar day back (a DST day isn't 24 h)
   if (!act.events.length) return <Text fz={13} c="dimmed" px={16} py={12}>Nothing has happened on this Desk yet.</Text>;
   const rows: ReactNode[] = [];
-  let day = NaN;
+  let day = Infinity;
   let line = !from.id || act.events[0].id <= from.id; // drawn already (nothing new, or no look yet: no line)
   for (const ev of act.events) {
-    const d = dayOf(ev.at);
+    // in their order (by id), never back to a later day: a schedule's quiet runs move their `at` in place
+    const d = Math.min(dayOf(ev.at), day);
     if (d !== day) {
       day = d;
-      const named = d === today ? 'Today' : d === today - DAY ? 'Yesterday' : '';
+      const named = d === today ? 'Today' : d === yesterday ? 'Yesterday' : '';
       rows.push(
         <div key={`d${d}`} className={`z-1 flex items-baseline gap-1.5 px-4 pt-3 pb-1 text-[11px] text-(--color-text-dim) ${close ? 'bg-(--color-surface)' : 'sticky top-0 bg-(--color-bg)'}`} data-activity-day="">
           {named && <span className="font-bold tracking-[0.06em] uppercase">{named}</span>}<span className={named ? '' : 'font-bold'}>{named ? `· ${dateLabel(d)}` : dateLabel(d)}</span>
@@ -171,7 +172,9 @@ export function ActivityList({ desk, act, from, close }: { desk: string; act: Ac
       );
     }
     const post = items && activityPost(items, ev);
-    rows.push(<Row key={ev.id} desk={desk} ev={ev} jump={post ? () => { setPicked(ev.id); showTodoSource(desk, post, close); } : undefined} picked={picked === ev.id} phone={!!close} />);
+    rows.push(<Row key={ev.id} ev={ev} jump={post ? () => { setPicked(ev.id); showTodoSource(desk, post, close); } : undefined} picked={picked === ev.id} phone={!!close}
+      // a worker's name: the thread its post here is in (a name used again since: the earlier one's), else its latest
+      worker={(name) => openWorker(name, desk, post ? threadKey(desk, name, post.post) : null)} />);
   }
   return (
     <div role="list" aria-label="Recent activity" className="text-[13px]">
@@ -185,7 +188,7 @@ export function ActivityList({ desk, act, from, close }: { desk: string; act: Ac
 }
 
 /** One event: its time, icon and words, its link; `jump` (where the chat on show has its post) takes the chat there. */
-function Row({ desk, ev, jump, picked, phone }: { desk: string; ev: ActivityEvent; jump?: () => void; picked: boolean; phone: boolean }) {
+function Row({ ev, jump, worker, picked, phone }: { ev: ActivityEvent; jump?: () => void; worker: (name: string) => void; picked: boolean; phone: boolean }) {
   const parts = activityParts(ev);
   const [glyph, color] = activityLook(ev);
   const words = parts.map((p) => p.text).join('');
@@ -201,12 +204,12 @@ function Row({ desk, ev, jump, picked, phone }: { desk: string; ev: ActivityEven
       <span className={`min-w-0 ${phone ? 'line-clamp-2 leading-[1.45]' : 'truncate'} ${ev.kind === 'schedule_quiet' ? 'text-(--color-text-dim)' : ''}`}>
         {parts.map((p, i) => (p.worker
           ? <UnstyledButton key={i} className="font-[650] underline-offset-2 hover:underline" fz="inherit" data-agent={p.text}
-              onClick={(e) => { e.stopPropagation(); openWorker(p.text, desk); }}>{p.text}</UnstyledButton>
+              onClick={(e) => { e.stopPropagation(); worker(p.text); }}>{p.text}</UnstyledButton>
           : <span key={i} className={p.strong ? 'font-[650]' : p.dim ? 'text-(--color-text-dim)' : undefined}>{p.text}</span>))}
       </span>
       {link ? (
-        <Anchor href={ev.url!} target="_blank" rel="noopener noreferrer" fz={12} underline="never" data-activity-link=""
-          className={`rounded-md px-1.5 py-0.5 whitespace-nowrap hover:bg-(--color-accent)/14 ${phone ? 'col-start-3 -ml-1.5 justify-self-start' : ''}`}
+        <Anchor href={ev.url!} target="_blank" rel="noopener noreferrer" fz={12} underline="never" data-activity-link="" title={ev.url!}
+          className={`truncate rounded-md px-1.5 py-0.5 hover:bg-(--color-accent)/14 ${phone ? 'col-start-3 -ml-1.5 max-w-full justify-self-start' : 'max-w-40'}`}
           onClick={(e) => e.stopPropagation()}>{`${link} ↗`}</Anchor>
       ) : !phone && <span />}
     </div>

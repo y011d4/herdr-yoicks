@@ -6,8 +6,8 @@
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { activityParts, FOLD_QUERY, SEEN_AFTER, setFolded } from '../src/activity.ts';
-import { closeThread, setAppState, store } from '../src/store.ts';
+import { activityParts, FOLD_QUERY, newSince, SEEN_AFTER, setFolded } from '../src/activity.ts';
+import { closeThread, setAppState, setThreadsCollapsed, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import { activityPost, conversationItems, type TimelineItem } from '../src/transcript.ts';
 import type { ActivityEvent, AppState } from '../src/types.ts';
@@ -40,16 +40,19 @@ const EVENTS = [
 ];
 
 let events = EVENTS;
+// GET …/activity's answer (`before`: its ?before=, 0 for none)
+let answer = (before: number): { events: ActivityEvent[]; more: boolean } => ({ events: before ? [] : events, more: false });
 let reads = 0;
 let seenPosts: unknown[] = [];
 let log: ChatLog | null = null;
 let chat: HTMLElement;
 const unmounts: (() => Promise<void>)[] = [];
 
-/** the recorded State, personal's activity mark as given */
+/** the recorded State, personal's activity mark as given; its p6 named w-docs, a second worker of its account */
 function stateWith(mark: { last: number; seen: number; seenAt: number | null }): AppState {
   const s = structuredClone(recorded);
   s.orchestrators.find((o) => o.name === 'personal')!.activity = mark;
+  s.workspaces.flatMap((w) => w.tabs).flatMap((t) => t.panes).find((p) => p.paneId === 'p6')!.agent!.herdrName = 'w-docs';
   return s;
 }
 
@@ -82,15 +85,18 @@ beforeEach(() => {
   setWide = fakeMedia(WIDE_QUERY, true);
   setRoomy = fakeMedia(FOLD_QUERY, true);
   events = EVENTS;
+  answer = (before) => ({ events: before ? [] : events, more: false });
   reads = 0;
   seenPosts = [];
   setFolded(false);
   vi.spyOn(document, 'hasFocus').mockReturnValue(true);
   Element.prototype.scrollIntoView ??= () => {};
   vi.stubGlobal('fetch', (url: string, init?: RequestInit) => {
-    if (/\/api\/orchestrators\/personal\/activity$/.test(url)) {
+    const m = /\/api\/orchestrators\/personal\/activity(?:\?before=(\d+))?$/.exec(url);
+    if (m) {
       reads++;
-      return Promise.resolve({ ok: true, status: 200, json: async () => ({ events, more: false }) });
+      const page = answer(Number(m[1] ?? 0));
+      return Promise.resolve({ ok: true, status: 200, json: async () => page });
     }
     if (url.endsWith('/activity/seen')) seenPosts.push(JSON.parse(String(init?.body)));
     return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) });
@@ -101,6 +107,7 @@ afterEach(async () => {
   await act(async () => { log?.destroy(); await Promise.resolve(); });
   log = null;
   closeThread();
+  setThreadsCollapsed(false);
   setAppState(null);
   store.view.deskMode = false;
   store.view.activePaneId = null;
@@ -121,7 +128,7 @@ describe('where an event is in the Desk\'s chat (activityPost)', () => {
     assert.deepEqual(activityPost(items, EVENTS[1])?.lines, ['> Replying to this notice: [yoicks] w-review: working → done']);
     assert.deepEqual(activityPost(items, ev(9, 'todo_added', { toolUse: 'toolu_todo' }))?.lines, ['> Replying to your message: I added it to your list.']);
     const q = activityPost(items, ev(9, 'question_asked', { toolUse: 'toolu_ask' }));
-    assert.ok(q && q.post.kind === 'tool_use' && q.lines[0] === '> Replying to your message: Which PR first?', 'its card');
+    assert.ok(q && q.post.kind === 'tool_use' && q.lines[0] === 'toolu_ask', 'its card, by its call (two alike: the right one)');
     assert.deepEqual(activityPost(items, ev(9, 'worker_started', { agent: 'w-docs', toolUse: 'toolu_start' }))?.lines,
       ['> Replying to this notice: [yoicks] started w-docs (pane p9) in /src/b; delivered to w-docs: go']);
     assert.deepEqual(activityPost(items, EVENTS[2])?.lines, ['> Replying to your message: It waits for the event now.']);
@@ -248,6 +255,64 @@ describe('a PC\'s right pane', () => {
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     assert.equal(reads, 2);
     assert.ok($(p, '[data-activity="6"]')?.textContent!.includes('w-review ended'));
+    // folded and shown again: read again (a schedule's quiet runs are counted in place, `last` as it was)
+    await fire(() => $(p, '[data-action="activity-fold"]')!.click());
+    await fire(() => $(p, '[data-action="activity-unfold"]')!.click());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    assert.equal(reads, 3);
+  });
+
+  it('keeps the older pages read while they follow on, never ones the bridge no longer has', async () => {
+    // ids of their own: the log of an earlier test (the module's) has nothing that follows on to them
+    const t = (id: number): ActivityEvent => ev(id, 'todo_added', { at: today, text: `t${id}` });
+    answer = (before) => (before ? { events: [t(103), t(102), t(101)], more: false } : { events: [t(105), t(104)], more: true });
+    await desk(CHAT, { last: 105, seen: 101, seenAt: today });
+    const p = await pane();
+    const ids = (): string[] => [...p.querySelectorAll<HTMLElement>('[data-activity]')].map((e) => e.dataset.activity!);
+    assert.deepEqual(ids(), ['105', '104']);
+    assert.equal($(p, '#activity-pane header [data-activity-new]')!.textContent, '2+ new', 'older ones not read yet may be new too');
+    await fire(() => $(p, '[data-action="activity-older"]')!.click());
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    assert.deepEqual(ids(), ['105', '104', '103', '102', '101']);
+    // one more, on a first page that follows on from them: kept
+    answer = () => ({ events: [t(106), t(105), t(104)], more: true });
+    await fire(() => setAppState(stateWith({ last: 106, seen: 101, seenAt: today })));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    assert.deepEqual(ids(), ['106', '105', '104', '103', '102', '101']);
+    // a first page that is all of it: what it doesn't have the bridge dropped
+    answer = () => ({ events: [t(107), t(106), t(105), t(104)], more: false });
+    await fire(() => setAppState(stateWith({ last: 107, seen: 101, seenAt: today })));
+    await act(async () => { await Promise.resolve(); await Promise.resolve(); });
+    assert.deepEqual(ids(), ['107', '106', '105', '104']);
+  });
+
+  it('keeps its days in order where a schedule\'s quiet runs moved on in place', async () => {
+    events = [ev(3, 'todo_added', { text: 'x' }), ev(2, 'todo_added', { at: today - 86_400_000, text: 'y' }),
+      ev(1, 'schedule_quiet', { at: today + 60_000, text: 'Reviews', count: 4, since: today - 2 * 86_400_000 })];
+    await desk(CHAT);
+    const p = await pane();
+    assert.deepEqual(texts(p, '[data-activity-day]').map((t) => t.replace(/\s*·.*/, '')), ['Today', 'Yesterday'], 'no day twice');
+  });
+
+  it('opens the thread of the worker a row is about, from a wake-up about two', async () => {
+    events = [ev(5, 'worker_status', { text: 'done', agent: 'w-docs', notice: '[yoicks] w-docs: working → done' })];
+    const woke = u('[yoicks] w-review: working → done\n[yoicks] w-docs: working → done', 6);
+    await desk([u(START, 1), u('[yoicks] started w-docs (pane p6) in /src/b; delivered to w-docs: go', 2), woke]);
+    await fire(() => setThreadsCollapsed(true)); // a PC's chat keeping a line per worker event: the notices in their threads
+    const p = await pane();
+    assert.ok(!chat.textContent!.includes('w-docs: working → done'), 'in its thread alone');
+    await fire(() => $(p, '[data-activity="5"]')!.click());
+    assert.equal(store.thread?.key, 'w-docs');
+    assert.ok($(p, '#thread-log [data-at]')?.textContent!.includes('w-docs: working → done'), 'at its notice');
+  });
+});
+
+describe('newSince', () => {
+  it('counts what came since a look, a schedule\'s quiet runs not, and says where older ones may be new too', () => {
+    assert.equal(newSince({ events: EVENTS, more: false }, 3), '2');
+    assert.equal(newSince({ events: EVENTS, more: false }, 0), '', 'no look yet: no count');
+    assert.equal(newSince({ events: [ev(9, 'schedule_quiet'), ev(8, 'todo_added')], more: true }, 7), '1');
+    assert.equal(newSince({ events: [ev(9, 'todo_added'), ev(8, 'todo_added')], more: true }, 3), '2+');
   });
 });
 

@@ -5,7 +5,7 @@
  * (`readOlder`); and what a row says (`activityParts`, pure) and shows (`activityLook`). Also whether a PC's right pane is
  * folded to its strip (this device's choice; none made yet: by the window's width, FOLD_QUERY).
  */
-import { useEffect, useSyncExternalStore } from 'react';
+import { useEffect, useRef, useSyncExternalStore } from 'react';
 import { apiGet } from './api.ts';
 import { store, subscribe as subscribeStore } from './store.ts';
 import { whenLabel } from './todos.ts';
@@ -29,7 +29,7 @@ const markOf = (desk: string): ActivityMark | null => store.appState?.orchestrat
 const url = (desk: string): string => `/api/orchestrators/${encodeURIComponent(desk)}/activity`;
 
 /** Reads Desk `desk`'s newest events, the older ones read before kept below them where they follow on; a read that
- *  fails keeps what there was (the next change of `last` reads again). */
+ *  fails keeps what there was (the next change of `last`, the list shown again or the link back reads again). */
 async function read(desk: string): Promise<void> {
   wanted = desk;
   again = true;
@@ -46,8 +46,9 @@ async function read(desk: string): Promise<void> {
     else {
       const events = page.events ?? [];
       const oldest = events.at(-1)?.id ?? 0;
-      // the older ones read before, where none is missing between them and this page (no more than a page came since)
-      const kept = old?.events.some((e) => e.id === oldest - 1) ? old.events.filter((e) => e.id < oldest) : [];
+      // the older ones read before, where there are older ones still (a page that is all of it has none: the bridge
+      // dropped them) and none is missing between them and this page (no more than a page came since)
+      const kept = page.more && old?.events.some((e) => e.id === oldest - 1) ? old.events.filter((e) => e.id < oldest) : [];
       log = { desk: d, last, events: [...events, ...kept], more: kept.length ? old!.more : !!page.more };
     }
     changed();
@@ -65,18 +66,26 @@ export async function readOlder(desk: string): Promise<void> {
   changed();
 }
 
-/** Desk `desk`'s events (newest first) and where its log is (the State's mark); null: none on show. Read as it mounts and
- *  whenever its `last` changes. */
-export function useActivity(desk: string | null): { events: ActivityEvent[]; more: boolean; mark: ActivityMark | null } {
+/** Desk `desk`'s events (newest first) and where its log is (the State's mark); null: none on show. Read as it mounts,
+ *  whenever its `last` changes or the link comes back, and as its list comes into view (`shown`: a schedule's quiet runs
+ *  are counted in place, `last` as it was). */
+export function useActivity(desk: string | null, shown: boolean): { events: ActivityEvent[]; more: boolean; mark: ActivityMark | null } {
   const mark = useSyncExternalStore(subscribeStore, () => (desk ? markOf(desk) : null));
   const last = mark?.last ?? 0;
-  useEffect(() => { if (desk) void read(desk); }, [desk, last]);
+  const up = useSyncExternalStore(subscribeStore, () => store.wsConnected);
+  useEffect(() => { if (desk) void read(desk); }, [desk, last, up]);
+  const was = useRef(shown);
+  useEffect(() => { if (desk && shown && !was.current) void read(desk); was.current = shown; }, [desk, shown]);
   const l = useSyncExternalStore(subscribeLog, () => log);
   return l?.desk === desk ? { events: l.events, more: l.more, mark } : { events: [], more: false, mark };
 }
 
-/** How many of `events` came after the user's look at `seen` (an event's id), the quiet runs of a schedule not counted. */
-export const newSince = (events: ActivityEvent[], seen: number): number => (seen ? events.filter((e) => e.id > seen && e.kind !== 'schedule_quiet').length : 0);
+/** How many of a Desk's events came after the user's look at `seen` (an event's id), a schedule's quiet runs not
+ *  counted: "" for none, "N+" where older ones not read yet may be new too. */
+export function newSince(act: { events: ActivityEvent[]; more: boolean }, seen: number): string {
+  const n = seen ? act.events.filter((e) => e.id > seen && e.kind !== 'schedule_quiet').length : 0;
+  return n ? `${n}${act.more && act.events.at(-1)!.id > seen + 1 ? '+' : ''}` : '';
+}
 
 // ── a PC's right pane folded to its strip ──
 

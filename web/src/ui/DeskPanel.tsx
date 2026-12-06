@@ -78,10 +78,10 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
   // a phone's: Desk | Activity, its Recent activity (ui/Activity.tsx) a tab of its own (a PC's is the right pane)
   const [tab, setTab] = useState<'desk' | 'activity'>('desk');
   const desk = close && o ? o.name : null;
-  const act = useActivity(desk);
+  const act = useActivity(desk, tab === 'activity');
   const from = useLook(desk, act, tab === 'activity');
   const activity = !!desk && tab === 'activity';
-  const fresh = newSince(act.events, from.id);
+  const fresh = newSince(act, from.id);
   return (
     <aside id="desk-panel" aria-label={o ? `${orchestratorLabel(o)}: what needs you, and its agents` : 'Agents'} {...hold}
       className={`${close ? 'min-w-0 flex-1' : 'w-[var(--desk-w,300px)] shrink-0 border-r border-(--color-border)'} overflow-y-auto overscroll-contain [overflow-anchor:none] bg-(--color-surface) px-2 pb-4`}>
@@ -94,7 +94,7 @@ export function DeskPanel({ name, close }: { name: string | null; close?: (focus
         <div className="sticky top-[52px] z-1 -mx-2 border-b border-(--color-border) bg-(--color-surface) px-3 py-2">
           <SegmentedControl fullWidth value={tab} onChange={(v) => setTab(v as 'desk' | 'activity')} data-desk-tabs=""
             data={[{ value: 'desk', label: 'Desk' }, { value: 'activity', label: (
-              <span className="inline-flex items-center gap-1.5">Activity{fresh > 0 && (
+              <span className="inline-flex items-center gap-1.5">Activity{fresh && (
                 <span className="rounded-full bg-(--color-accent)/16 px-1.5 text-[11px] font-bold text-(--color-accent)" data-activity-new={fresh}>{fresh}</span>)}</span>
             ) }]} />
         </div>

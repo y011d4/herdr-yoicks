@@ -199,7 +199,8 @@ All in `internal/bridge/` (one package):
   `#activity-pane`, the thread's column, width and handle, `PANELS.activity`; a thread in its place has ← Activity,
   `#btn-thread-close`, and ⇥ folds it to a strip, `data-folded`), on a phone the drawer of Desks' Activity tab
   (DeskPanel.tsx). A row goes to its post as a to-do item's Show in chat (`showTodoSource`, over transcript.ts's
-  `activityPost`: its notice, its call's post or card, `noticeCall`, `askLine`, or the post it reports); `useLook` posts
+  `activityPost`: its notice, its call's post or card, `noticeCall`, a question card by its `data-call`, or the post it
+  reports, a turn about several workers opening the thread of the one it is about); `useLook` posts
   the seen mark once the list has been in view, the window focused, for `SEEN_AFTER`, and keeps the line still while
   the user looks
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
