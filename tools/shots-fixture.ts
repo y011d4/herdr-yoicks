@@ -25,8 +25,8 @@ const wt = (checkoutPath: string, branch: string, linked: boolean) =>
   ({ repoKey: `${repo}/.git`, repoName: 'herdr-yoicks', repoRoot: repo, checkoutPath, isLinkedWorktree: linked, branch });
 /** T0's day + `days`, at h:m UTC (the browser runs in UTC) */
 const at = (days: number, h: number, m = 0) => T0 - (T0 % 86_400_000) + days * 86_400_000 + (h * 60 + m) * 60_000;
-const todo = (id: string, text: string, rest: { agent?: string; url?: string; due?: number } = {}) =>
-  ({ id, text, agent: rest.agent ?? null, url: rest.url ?? null, due: rest.due ?? null, createdAt: T0 - 3_600_000 });
+const todo = (id: string, text: string, rest: { agent?: string; url?: string; due?: number; note?: string } = {}) =>
+  ({ id, text, agent: rest.agent ?? null, url: rest.url ?? null, due: rest.due ?? null, createdAt: T0 - 3_600_000, note: rest.note ?? null, source: null });
 
 export const state: AppState = {
   connected: true,
@@ -52,7 +52,8 @@ export const state: AppState = {
       status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, compactions: [{ id: COMPACTED, from: 76, to: 4 }], rulesStale: true, queued: 0, pending: null, deferred: [], usage: null, warnings: [],
       // a message sent mid-turn, queued behind the turn running (its transcript doesn't have it yet)
       outbox: [{ id: '0f1e2d3c-4b5a-4968-8776-655443322110', text: 'And add a test for the reconnect race too.', images: 0, at: T0 - 20_000, state: 'queued' }] }, todos: [
-      todo('a1b2c3', 'Merge PR #119 (the to-do list, bridge side) once its CI is green and the screens look right on the phone', { agent: 'review', url: 'https://github.com/o/herdr-yoicks/pull/119' }),
+      todo('a1b2c3', 'Merge PR #119 (the to-do list, bridge side) once its CI is green and the screens look right on the phone', { agent: 'review', url: 'https://github.com/o/herdr-yoicks/pull/119',
+        note: 'The next release waits on it. The review found nothing to fix; only the phone screens are left to look at.' }),
       todo('d4e5f6', 'Rotate the ntfy token on the PC', { due: at(0, 8) }),
       todo('0a0b0c', 'Delete ~/backup.tgz', { due: at(1, 9) }),
     ], schedules: [

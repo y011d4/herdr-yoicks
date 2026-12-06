@@ -60,6 +60,16 @@ func TestNewTodo(t *testing.T) {
 	if _, err := newTodo(todoAdd{Text: strings.Repeat("あ", todoMaxText)}, now, tokyo); err != nil {
 		t.Error(err)
 	}
+	// a note: on one line, none when blank, at most todoMaxNote characters
+	if e := ok(todoAdd{Text: "x", Note: " why:\n  the\tdeploy waits "}); e.Note == nil || *e.Note != "why: the deploy waits" {
+		t.Errorf("%+v", e)
+	}
+	if e := ok(todoAdd{Text: "x", Note: " \n "}); e.Note != nil {
+		t.Errorf("%+v", e)
+	}
+	if _, err := newTodo(todoAdd{Text: "x", Note: strings.Repeat("あ", todoMaxNote+1)}, now, tokyo); err == nil || !strings.Contains(err.Error(), "note") {
+		t.Error(err)
+	}
 }
 
 func TestTodoStore(t *testing.T) {
@@ -243,11 +253,42 @@ func TestTodoDueCheck(t *testing.T) {
 	}
 }
 
+// An item keeps the tool_use id of the call that added it (its source, never the orchestrator's to set) and its note; an
+// edit gives it a note or a new one, and one without a note keeps the one it has.
+func TestTodoSourceAndNote(t *testing.T) {
+	state := t.TempDir()
+	def := deskDef(OrchestratorDef{Name: "a"}, state)
+	os.MkdirAll(def.Desk, 0o700)
+	files := map[string]string{"a": def.stateFile("todos.json")}
+	s := newTodoStore(maps.Clone(files))
+	now := time.Now().UnixMilli()
+	items, _, err := s.Apply("a", todoIn{Add: []todoAdd{{Text: "merge PR #1", Note: "the release waits on it"}, {Text: "run /login"}}, Source: "toolu_01"}, now)
+	if err != nil || len(items) != 2 || *items[0].Source != "toolu_01" || *items[1].Source != "toolu_01" ||
+		*items[0].Note != "the release waits on it" || items[1].Note != nil {
+		t.Fatalf("%+v %v", items, err)
+	}
+	if more, _, _ := s.Apply("a", todoIn{Add: []todoAdd{{Text: "from before"}}}, now); more[2].Source != nil {
+		t.Errorf("%+v", more[2])
+	}
+	edited, _, err := s.Apply("a", todoIn{Edit: []todoEdit{{ID: items[0].ID, Text: "merge PR #1 now"}, {ID: items[1].ID, Note: "  pick\nthe work account "}}, Source: "toolu_02"}, now)
+	if err != nil || *edited[0].Note != "the release waits on it" || *edited[1].Note != "pick the work account" ||
+		*edited[0].Source != "toolu_01" || *edited[1].Source != "toolu_01" {
+		t.Fatalf("%+v %v", edited, err)
+	}
+	if _, _, err := s.Apply("a", todoIn{Edit: []todoEdit{{ID: items[0].ID, Note: strings.Repeat("x", todoMaxNote+1)}}}, now); err == nil {
+		t.Error("a long note edited in")
+	}
+	// saved: a restart reads them back
+	if got := newTodoStore(maps.Clone(files)).Items("a"); !reflect.DeepEqual(got, s.Items("a")) {
+		t.Errorf("%+v", got)
+	}
+}
+
 func TestTodoText(t *testing.T) {
 	due := time.Date(2026, 11, 28, 9, 0, 0, 0, tokyo).UnixMilli()
-	items := []TodoItem{{ID: "a1b2c3", Text: "merge PR #108", Agent: new("w-foo"), URL: new("https://github.com/o/r/pull/108"), Due: &due}, {ID: "d4e5f6", Text: "run /login"}}
+	items := []TodoItem{{ID: "a1b2c3", Text: "merge PR #108", Agent: new("w-foo"), URL: new("https://github.com/o/r/pull/108"), Due: &due, Note: new("the release waits on it")}, {ID: "d4e5f6", Text: "run /login"}}
 	want := "already gone (the user ticked them off or dismissed them): 0a0b0c\nthe user's to-do list (2):\n" +
-		"- a1b2c3: merge PR #108 (agent w-foo, https://github.com/o/r/pull/108, due 2026-11-28 09:00)\n- d4e5f6: run /login"
+		"- a1b2c3: merge PR #108 (agent w-foo, https://github.com/o/r/pull/108, due 2026-11-28 09:00)\n  note: the release waits on it\n- d4e5f6: run /login"
 	if got := todoText(items, []string{"0a0b0c"}, tokyo); got != want {
 		t.Errorf("%q", got)
 	}
@@ -269,7 +310,7 @@ func TestHeadlessTodo(t *testing.T) {
 	}
 	call := func(args map[string]any) (string, bool) {
 		t.Helper()
-		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "todo", Arguments: args})
+		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "todo", Arguments: args, Meta: mcp.Meta{"claudecode/toolUseId": "toolu_add"}})
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -277,7 +318,7 @@ func TestHeadlessTodo(t *testing.T) {
 	}
 	due := time.Now().Add(time.Hour).Format(time.RFC3339)
 	text, isErr := call(map[string]any{"add": []any{
-		map[string]any{"text": "merge PR #108", "url": "https://github.com/o/r/pull/108", "agent": "w-foo"},
+		map[string]any{"text": "merge PR #108", "url": "https://github.com/o/r/pull/108", "agent": "w-foo", "note": "the release waits on it"},
 		map[string]any{"text": "delete ~/backup.tgz", "due": due},
 		map[string]any{"text": "rotate the key", "due": due}}})
 	ids := regexp.MustCompile(`(?m)^- ([0-9a-f]{6}): `).FindAllStringSubmatch(text, -1)
@@ -288,8 +329,13 @@ func TestHeadlessTodo(t *testing.T) {
 		t.Errorf("%v %q", isErr, text)
 	}
 	v := b.waitFor(t, "the items", func(v OrchestratorView) bool { return len(v.Todos) == 3 })
-	if v.Todos[0].ID != ids[0][1] || v.Todos[0].Agent == nil || *v.Todos[0].Agent != "w-foo" || v.Todos[1].Due == nil {
+	if v.Todos[0].ID != ids[0][1] || v.Todos[0].Agent == nil || *v.Todos[0].Agent != "w-foo" || v.Todos[1].Due == nil ||
+		v.Todos[0].Note == nil || *v.Todos[0].Note != "the release waits on it" || v.Todos[1].Note != nil ||
+		v.Todos[0].Source == nil || *v.Todos[0].Source != "toolu_add" {
 		t.Errorf("%+v", v.Todos)
+	}
+	if !strings.Contains(text, "\n  note: the release waits on it\n") {
+		t.Errorf("%q", text)
 	}
 
 	// the user ticks the first off; again, or another Desk's, is a 404

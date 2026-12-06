@@ -424,6 +424,9 @@ const DEFERRED = /^This question is deferred: /;
 const PROMPT_TOOL = 'mcp__yoicks__agent_prompt';
 const NOTICE_TOOLS = new Set(['mcp__yoicks__agent_start', PROMPT_TOOL, 'mcp__yoicks__worktree_remove']);
 const TASK_SHOWN = 50; // characters of a sent task's first line
+// the orchestrator's to-do list: the items a call adds keep its tool_use id (their `source`), and the post after it is theirs
+const TODO_TOOL = 'mcp__yoicks__todo';
+const todoPosts = new WeakMap<TimelineItem, string[]>();
 
 export type ToolUse = Extract<TimelineItem, { kind: 'tool_use' }>;
 
@@ -473,7 +476,7 @@ export function splitPosts(text: string): string[] {
  * as [yoicks] notices. Other tool
  * calls/results, thinking, subagent traffic and injected user turns are hidden.
  * `calls` (kept across appends: a call and its result arrive apart) maps those
- * calls' tool_use ids to their call.
+ * calls' tool_use ids to their call; a post after `todo` calls is where their items came from (todoSource).
  */
 export function conversationItems(items: TimelineItem[], calls = new Map<string, ToolUse>()): TimelineItem[] {
   const out: TimelineItem[] = [];
@@ -483,13 +486,14 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
     if (it.kind === 'assistant') {
       const said = splitSuggestions(it.text).text; // its suggestions are the composer's, not the chat's
       // a post that shows nothing (a tag alone, without a summary): none
-      if (said.trim()) for (const text of splitPosts(said)) if (shows(text)) out.push(text === it.text ? it : { ...it, text });
+      if (said.trim()) for (const text of splitPosts(said)) if (shows(text)) out.push(afterTodo(text === it.text ? it : { ...it, text }, calls));
     }
     else if (it.kind === 'user' && (it.images?.length || !INJECTED_USER_TURN.test(it.text))) out.push(it); // an image's caption is the user's
     else if (it.kind === 'tool_use' && it.name === 'AskUserQuestion' && it.ask?.length) {
       calls.set(it.id, it);
       out.push(it);
     } else if (it.kind === 'tool_use' && NOTICE_TOOLS.has(it.name)) calls.set(it.id, it);
+    else if (it.kind === 'tool_use' && it.name === TODO_TOOL) calls.set(`todo:${it.id}`, it); // apart: its result shows nothing
     else if (it.kind === 'tool_result' && call && NOTICE_TOOLS.has(call.name)) {
       out.push(made({ kind: 'user', text: toolNotice(call, it.text), sidechain: false, ts: it.ts }));
     } else if (it.kind === 'tool_result' && call && it.isError && CHAT_ABOUT_IT.test(it.text)) {
@@ -505,6 +509,43 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
     }
   }
   return out;
+}
+
+// `post`, the first post after `todo` calls (in `calls`, across appends): theirs, and the calls placed
+function afterTodo(post: TimelineItem, calls: Map<string, ToolUse>): TimelineItem {
+  const ids = [...calls.values()].flatMap((c) => (c.name === TODO_TOOL ? c.id : []));
+  for (const id of ids) calls.delete(`todo:${id}`);
+  if (ids.length) todoPosts.set(post, ids);
+  return post;
+}
+
+/** Where the to-do items a `todo` call added came from in a Desk's chat (todoSource). */
+export interface TodoSource {
+  /** the quote lines (ui/ChatLog.tsx's data-quote) of the posts to show, the best first */
+  lines: string[];
+  /** the post after the call, the last of `lines` (a chat collapsing its threads finds it in its thread) */
+  post: TimelineItem;
+}
+
+/**
+ * Where the to-do items a `todo` call added (`source`: its tool_use id, theirs) came from in a Desk's chat (`items`,
+ * conversationItems'): the post after the call, but where its turn began with the user's Add to to-do, the post that
+ * quoted first. Null where the chat doesn't have the call (a session before a Clear, a tail too short).
+ * ponytail: a turn that ends on its call, with nothing said after it, gives it the next turn's post
+ */
+export function todoSource(items: TimelineItem[], source: string): TodoSource | null {
+  const i = items.findIndex((it) => todoPosts.get(it)?.includes(source));
+  const post = items[i];
+  if (post?.kind !== 'assistant') return null;
+  const { summary, body } = splitThread(post.text);
+  const line = quoteLine('you', body.trim() ? body : summary); // as the chat quotes it: without its thread tag
+  for (let j = i - 1; j >= 0; j--) { // the user's message its turn began with
+    const it = items[j];
+    if (it.kind !== 'user' || fromTool.has(it)) continue;
+    const q = parseQuote(it.text);
+    return { lines: q?.of === 'add' ? [originalLine(q), line] : [line], post };
+  }
+  return { lines: [line], post };
 }
 
 // What the orchestrator suggests the user send next (rules.md): a hidden block at the very end of its message,

@@ -141,12 +141,13 @@ export function useRowTouch({ press, swipe }: { press: () => void; swipe?: { fac
 const Plain = ({ children }: { children?: ReactNode }) => <>{children}</>;
 
 // A row's sheet (a long press's; a to-do item's swipe's More): its menu's actions (`groups`) from the screen's bottom, over
-// the list and the screen dimmed, `title` over them (the item's text, the agent's name and status); `hook` its data-*
-// attribute. Cancel, a tap on the dimmed screen or Escape closes it (Mantine's: data-modal-backdrop keeps a drawer under
+// the list and the screen dimmed, `title` over them (the item's text, the agent's name and status), then `note` in full (a
+// to-do item's, which its row cuts at two lines); `hook` its data-* attribute. Cancel, a tap on the dimmed screen or Escape closes it (Mantine's: data-modal-backdrop keeps a drawer under
 // it, ui/DeskDrawer.tsx's or an agent's, from closing on the same Escape), as an action does, the focus then back on the
 // row (`close`'s true) unless the action took it (an Ask: the composer). An action with a panel opens it under itself, in
 // the sheet (usePanel).
-export function RowSheet({ title, label, hook, groups, close }: { title: string; label: string; hook: Record<`data-${string}`, string>; groups: RowAction[][]; close: (focus: boolean) => void }) {
+export function RowSheet({ title, note, label, hook, groups, close }:
+  { title: string; note?: string | null; label: string; hook: Record<`data-${string}`, string>; groups: RowAction[][]; close: (focus: boolean) => void }) {
   const [out, pick] = usePanel();
   return (
     <Drawer.Root opened onClose={() => close(true)} position="bottom" lockScroll={false} returnFocus={false} scrollAreaComponent={Plain}
@@ -155,6 +156,7 @@ export function RowSheet({ title, label, hook, groups, close }: { title: string;
       <Drawer.Content aria-label={label} {...hook}>
         {/* where the focus starts: not an action (its ring would show) */}
         <Text fz={13} c="dimmed" truncate px={16} pt={14} pb={6} tabIndex={-1} data-autofocus className="outline-none">{title}</Text>
+        {note && <Text fz={12} c="dimmed" px={16} pb={6} className="wrap-anywhere" data-sheet-note="">{note}</Text>}
         {groups.map((g, i) => (
           <Fragment key={g[0].action}>
             {i > 0 && <div className="my-1 border-t border-(--color-border)" />}

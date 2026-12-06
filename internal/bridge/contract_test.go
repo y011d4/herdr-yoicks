@@ -98,7 +98,8 @@ func withHeadless(state ClientState) ClientState {
 		Outbox: []HeadlessOutgoing{{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", Text: "and the tests too", At: now, State: "queued"},
 			{ID: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", Text: "look at this", Images: 1, At: now, State: "undelivered"}}}
 	due := int64(now + 86_400_000)
-	v.Todos = []TodoItem{{ID: "a1b2c3", Text: "merge PR #108", Agent: new("w-review"), URL: new("https://github.com/o/r/pull/108"), CreatedAt: now},
+	v.Todos = []TodoItem{{ID: "a1b2c3", Text: "merge PR #108", Agent: new("w-review"), URL: new("https://github.com/o/r/pull/108"), CreatedAt: now,
+		Note: new("the release waits on it"), Source: new("toolu_01")},
 		{ID: "d4e5f6", Text: "delete ~/backup.tgz", Due: &due, CreatedAt: now}}
 	state.Orchestrators = append(slices.Clone(state.Orchestrators), v)
 	state.ClaudeCheck = &ClaudeCheck{At: now, Version: "2.1.330", OK: false, Failed: []string{"interrupt", "resume"}}

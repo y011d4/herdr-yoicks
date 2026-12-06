@@ -240,6 +240,10 @@ such as a PR to merge, a login or a decision you still owe it, each checked and 
 its repository and number (`herdr-yoicks#250 ↗`), any other link its host. You can have one added too: **Add to to-do** in the menu of one
 of its messages (above).
 
+Under its text an item has a short note, dim: why it is there or what is to be decided, so the list alone tells you what
+it was about. The row shows two lines of it (all of it on hover, and in the sheet a long press opens); an item without
+one, such as one added before notes, shows its text alone.
+
 An item that comes due isn't reminded as it was written days ago. A PR's item has its PR looked up first, with
 your `gh`: merged or closed, the item is taken off without a reminder, and the orchestrator is told, so it can take
 the next step (a deploy, say). Any other item wakes the orchestrator, which checks it is still current: it leaves it
@@ -272,6 +276,11 @@ A tap or a click anywhere else on an item opens its menu:
   morning" is that same morning's 09:00, as it is to someone still up. With a keyboard the arrows go on into them, and
   Escape closes the menu, back on the item. Snoozed, it waits under Later, out of the Needs you count, until then, and
   comes due again (checked as above; the Desk isn't told of the snooze).
+- **Show in chat**, on a running Desk, takes the chat to the post the item came from and marks it a moment: the
+  orchestrator's post of the turn that added it, or, for one you added with **Add to to-do**, the post you added it from
+  (closing the drawer of Desks on a phone; on a PC whose chat collapses its threads, the post's thread opens at it). It
+  is there only while the chat has that post, so not for an item older than
+  the chat's start (a Clear's new session) or added before items kept where they came from.
 - **Ask the orchestrator**, on a running Desk, quotes it (with its id) in the composer, to ask the orchestrator about it.
 
 Done, Dismiss and Snooze don't take effect at once: for 5 seconds the item's row says what you did (`Done: …`,
@@ -288,7 +297,7 @@ What decides what about it:
   waking the orchestrator when you tick an item off (a stopped one isn't told).
 - **The bundled rules** say what goes on it: what only you can do, such as a PR to merge, a login or
   a decision you owe; never a blocked worker or its own question (open or put off), which the Desk shows anyway. They
-  also say what an **Add to to-do** adds.
+  also say what an **Add to to-do** adds, and that each item gets a note.
 - **Your `local.md`** can add to that.
 - **You** tick items off on the Desk.
 
