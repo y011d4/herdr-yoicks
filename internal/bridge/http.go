@@ -989,6 +989,26 @@ func (s *server) checkClaude() {
 	})
 }
 
+// deployFailed takes the line scripts/redeploy.sh leaves in <state>/deploy-failed when a deploy fails after it stopped
+// the bridge (it then starts the previous build again: this one) and wakes the first Desk meant to run with it, once:
+// the file goes either way.
+func (s *server) deployFailed() {
+	file := filepath.Join(s.cfg.StateDir, "deploy-failed")
+	b, err := os.ReadFile(file)
+	if err != nil {
+		return
+	}
+	os.Remove(file)
+	line := "[yoicks] " + clip(string(b), 400)
+	for _, d := range s.cfg.Orchestrators {
+		if s.headless[d.Name].queueSchedule(line) {
+			logf("[yoicks] a failed deploy told to %s", d.Name)
+			return
+		}
+	}
+	logf("[yoicks] a failed deploy told to no Desk: none runs")
+}
+
 // headlessStatus tells a headless orchestrator's change to done or blocked like an agent's
 // (WS agent_status, ntfy), and on the PC.
 func (s *server) headlessStatus(def OrchestratorDef, from, to string) {

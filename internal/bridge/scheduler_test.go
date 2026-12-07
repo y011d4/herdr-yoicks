@@ -651,6 +651,71 @@ func TestScheduleOffUnreadableAndAlerts(t *testing.T) {
 	}
 }
 
+// A check that keeps failing wakes its Desk once, at its scheduleFailsTold-th failure in a row (the failure a data
+// line), and once more as it answers again.
+func TestScheduleKeepsFailing(t *testing.T) {
+	b := startSchedules(t, `[{"id": "prs", "label": "PR watch", "every": 60, "tz": "UTC", "command": "list", "prompt": "Look."}]`)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	told := func(n int) []string {
+		t.Helper()
+		var got []string
+		waitUntil(t, 10*time.Second, "the wake-ups", func() bool {
+			b.clock.Advance(wakeCoalesce)
+			got = append(b.wakesWith(t, `[yoicks] schedule "PR watch"`), b.wakesWith(t, "[yoicks] > ")...)
+			return len(got) >= n
+		})
+		return got
+	}
+	b.look("2026-11-30 09:00:30") // its baseline
+	b.fail = checkError{"it exited with 1", "gh: not logged in"}
+	tick := utcAt("2026-11-30 10:00:30")
+	for i := range scheduleFailsTold + 1 { // its retries, then one more failure: told once
+		b.lookAt(tick)
+		tick = tick.Add(scheduleRetry[i] + time.Second)
+	}
+	want := []string{`[yoicks] schedule "PR watch" keeps failing (3 runs in a row); its last failure:`,
+		"[yoicks] > its check failed: it exited with 1: gh: not logged in"}
+	if got := told(2); !slices.Equal(got, want) || len(b.ran) != 5 {
+		t.Fatalf("%q, %d runs", got, len(b.ran))
+	}
+	b.fail = nil
+	b.lookAt(tick)
+	b.lookAt(tick.Add(time.Hour)) // answering on: nothing more
+	want = append(want[:1], `[yoicks] schedule "PR watch" works again`, want[1])
+	if got := told(3); !slices.Equal(got, want) || len(b.ran) != 7 {
+		t.Errorf("%q, %d runs", got, len(b.ran))
+	}
+}
+
+// A deploy that failed after redeploy.sh stopped the bridge left a line in its state dir: the bridge, started on its
+// previous build, wakes its first running Desk with it, once (none running: nobody, the line taken all the same).
+func TestDeployFailedWakesADesk(t *testing.T) {
+	state := t.TempDir()
+	b := startHeadless(t, state, nil, nil)
+	file := filepath.Join(state, "deploy-failed")
+	line := "deploy of abc1234 (main) failed after the bridge was stopped: no healthz; the bridge was started on its previous build again"
+	os.WriteFile(file, []byte(line+"\n"), 0o600)
+	b.srv.deployFailed() // its Desk stopped
+	if _, err := os.Stat(file); err == nil || b.queuedWakes() != 0 {
+		t.Fatalf("a stopped Desk: file kept %v, %d queued", err == nil, b.queuedWakes())
+	}
+	os.WriteFile(file, []byte(line+"\n"), 0o600)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	b.srv.deployFailed()
+	b.srv.deployFailed() // taken already
+	var got []string
+	waitUntil(t, 10*time.Second, "the wake-up", func() bool {
+		b.clock.Advance(wakeCoalesce)
+		got = b.wakesWith(t, "[yoicks] deploy of ")
+		return len(got) > 0
+	})
+	if _, err := os.Stat(file); err == nil || !slices.Equal(got, []string{"[yoicks] " + line}) || b.queuedWakes() != 0 {
+		t.Errorf("file kept %v, %q, %d queued", err == nil, got, b.queuedWakes())
+	}
+}
+
 // PATCH /api/config's schedules: one Desk's, all of them, by id (what the app doesn't know of one
 // stays); never all of them by leaving the list out; a Desk not in the file has none.
 func TestSchedulesPatch(t *testing.T) {

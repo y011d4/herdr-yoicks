@@ -942,6 +942,58 @@ func TestHeadlessWakeUps(t *testing.T) {
 			t.Errorf("%d watches", b.watches())
 		}
 	})
+	// past its first turn, herdr's level waits tell it (agent_not_running), or the State first (its pane gone): once
+	blocked := func(t *testing.T) (*hlBridge, *fakeherdr.World) {
+		b := startHeadless(t, t.TempDir(), nil, nil)
+		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) {
+			w.Set(pane, "working")
+			w.Set(pane, "blocked")
+		})
+		b.start(t)
+		b.waitStatus(t, "idle")
+		b.prompt(t)
+		b.waitWakes(t, "[yoicks] w1: working → blocked")
+		return b, w
+	}
+	t.Run("a worker gone at a question: woken once", func(t *testing.T) {
+		b, w := blocked(t)
+		w.Remove("w1p") // its pane closed while it waited on the user
+		b.waitWakes(t, "[yoicks] w1: working → blocked", "[yoicks] w1: no longer running")
+		if b.watches() != 0 {
+			t.Errorf("%d watches", b.watches())
+		}
+	})
+	t.Run("a worker gone in a later turn: woken once", func(t *testing.T) {
+		b, w := blocked(t)
+		w.Set("w1p", "working") // answered in its pane
+		b.watching(t, "working")
+		w.Exit("w1p") // its agent crashed, its pane left a shell
+		b.waitWakes(t, "[yoicks] w1: working → blocked", "[yoicks] w1: no longer running")
+		if b.watches() != 0 {
+			t.Errorf("%d watches", b.watches())
+		}
+	})
+	t.Run("a worker gone from the State first: woken once", func(t *testing.T) {
+		b, w := blocked(t)
+		b.srv.broadcastState() // a State with its pane: seen
+		b.srv.headless["h1"].dropGone(&State{})
+		w.Remove("w1p") // herdr's answer to a wait that is gone
+		b.waitWakes(t, "[yoicks] w1: working → blocked", "[yoicks] w1: no longer running")
+	})
+	t.Run("a worker gone after its end: nothing", func(t *testing.T) {
+		b := startHeadless(t, t.TempDir(), nil, nil)
+		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) {
+			w.Set(pane, "working")
+			w.Set(pane, "done")
+		})
+		b.start(t)
+		b.waitStatus(t, "idle")
+		b.prompt(t)
+		b.waitWakes(t, "[yoicks] w1: working → done")
+		w.Remove("w1p") // it ended (an /exit typed in its pane)
+		waitUntil(t, 10*time.Second, "the watch ended", func() bool { return b.watches() == 0 })
+		b.waitWakes(t, "[yoicks] w1: working → done")
+	})
 	t.Run("re-armed after a bridge restart: a change meanwhile wakes once", func(t *testing.T) {
 		state := t.TempDir()
 		b := startHeadless(t, state, nil, nil)

@@ -207,7 +207,12 @@ orchestrator はブリッジが起こします。メッセージの文面は組�
 - `[yoicks] <worker>: ready, task not sent` — 起動時に質問で止まっていたワーカーが、仕事を受けられるようになったとき。
 - `[yoicks] <worker>: it never started on the text …` — 届いたと伝えた仕事に実は取りかかっておらず (herdr からの知らせが遅れたとき)、
   Enter を押し直しても動かなかったとき。入力欄は空にしてあるので、オーケストレーターはもう一度送れます。
-- `[yoicks] <worker>: no longer running` — 仕事を送ったワーカーが、ターンの途中でいなくなったとき (落ちたとき、ペインが閉じられたとき)。
+- `[yoicks] <worker>: no longer running` — 仕事を送ったワーカーが、ターンの途中か答えを待っている間にいなくなったとき (落ちたとき、ペインが閉じられたとき)。
+  ワーカーごとに一度だけで、ターンを終えたあとにいなくなったワーカーでは起こしません。
+- `[yoicks] schedule "<name>" keeps failing (3 runs in a row); its last failure:` と、その下の `[yoicks] > ` の行の失敗の内容 — [スケジュール](./schedules)の確認が 3 回続けて失敗したとき。
+  また答えるようになると `[yoicks] schedule "<name>" works again` が届きます。
+- `[yoicks] deploy of <commit> (<ref>) failed after the bridge was stopped: <why>; …` — `scripts/redeploy.sh` がブリッジを止めたあとで失敗し、前のビルドを起動し直したとき
+  (ブリッジは起動するときに残された行を読み、動いている最初の Desk に伝えます)。
 - `[yoicks] to-do done by the user: <text> (<worker>, <url>)` — あなたがやることリストの項目を済ませたとき (動いている間だけ)。
 - `[yoicks] to-do due: <text> (id <id>, <worker>, <url>)` — やることリストの項目の期日が来て、あなたに知らせる前に orchestrator が確かめるとき ([やることリスト](#todos))。
 - `[yoicks] to-do taken off, its PR was merged: <text> (<worker>, <url>)` (または `closed unmerged`) — 期日が来た PR の項目の PR が、もう開いていないとき。
@@ -217,6 +222,7 @@ orchestrator はブリッジが起こします。メッセージの文面は組�
 orchestrator 自身の質問が開いている間、これらはブリッジの中で待ちます。質問が出てから 1 分たつと、ブリッジは Desk の **Answer later** と同じように質問を後回しにして、知らせを届けます ([質問](#questions))。どちらの時間も設定できません。
 
 起きたあとに何をするかは、`rules.md` と、あなたの `local.md` が決めます。
+上の 3 つの失敗 (ワーカーがいなくなった、スケジュールが失敗し続ける、デプロイが失敗した) は、`rules.md` に従って orchestrator がまだ続いているかを確かめ、やることリストに載せます。通知ではなく "Needs you" に残るので、見逃しません。
 
 ## やることリスト {#todos}
 

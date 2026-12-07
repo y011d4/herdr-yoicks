@@ -44,6 +44,9 @@ const (
 	// mistaken schedule can't spend the account's turns); the user's Run now isn't held
 	scheduleWakesPerHour = 6
 	scheduleRetell       = 24 * time.Hour // the same failure is alerted again this much later at the soonest
+	// failed runs in a row (retried 1, then 2 minutes on: about 3 minutes) that wake its Desk, once, so the failure
+	// reaches the user's to-do list; its next run that works wakes it again
+	scheduleFailsTold = 3
 )
 
 // after a failed check, the next try waits this long (the last one from then on)
@@ -492,6 +495,10 @@ func (s *server) execute(j schedJob, now time.Time, manual bool) (res *ScheduleR
 		logf("[schedule] %s/%s: %s", desk, c.ID, what)
 		return s.failed(j, rec, now, "its check failed: "+err.Error(), err.Error())
 	}
+	if rec.Fails >= scheduleFailsTold { // told it kept failing
+		line := fmt.Sprintf(`[yoicks] schedule "%s" works again`, firstNonEmpty(c.Label, c.ID))
+		s.bg.Go(func() { h.queueSchedule(line) }) // (never under sc.mu)
+	}
 	rec.Fails, rec.Retry = 0, 0
 	lines := checkLines(out)
 	if rec.Check != c.target() { // its check's first look; a Run now's goes on to send what is there
@@ -577,12 +584,18 @@ func (s *server) execute(j schedJob, now time.Time, manual bool) (res *ScheduleR
 	return &result
 }
 
-// failed is a run that failed: tried again after scheduleRetry, the same failure (key) alerted once a day;
-// sc.mu held.
+// failed is a run that failed: tried again after scheduleRetry, the same failure (key) alerted once a day, and its
+// Desk woken once it has failed scheduleFailsTold times in a row (the failure a data line: its words may be the
+// command's); sc.mu held.
 func (s *server) failed(j schedJob, rec *schedRun, now time.Time, text, key string) *ScheduleResult {
 	rec.Fails++
 	rec.Retry = now.Add(scheduleRetry[min(rec.Fails, len(scheduleRetry))-1]).UnixMilli()
 	rec.note(now, false, text, false)
+	if rec.Fails == scheduleFailsTold {
+		block := fmt.Sprintf("[yoicks] schedule \"%s\" keeps failing (%d runs in a row); its last failure:\n[yoicks] > %s",
+			firstNonEmpty(j.c.Label, j.c.ID), rec.Fails, clip(text, 300))
+		s.bg.Go(func() { s.headless[j.d.Name].queueSchedule(block) }) // (never under sc.mu)
+	}
 	if rec.alert(key, now) {
 		s.activity.Add(j.d.Name, ActivityEvent{Kind: "schedule_failed", Text: firstNonEmpty(j.c.Label, j.c.ID), Detail: &text})
 		msg := fmt.Sprintf("schedule %q: %s", firstNonEmpty(j.c.Label, j.c.ID), text)

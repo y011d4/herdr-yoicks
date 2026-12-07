@@ -233,8 +233,15 @@ An orchestrator is woken by the bridge, with messages whose text is built in:
 - `[yoicks] <worker>: it never started on the text …` when a task told delivered turns out not to
   have been taken up (herdr said so late) and Enter pressed again didn't start it either: its input
   box is cleared, so the orchestrator can send it again.
-- `[yoicks] <worker>: no longer running` when a worker it prompted is gone in the middle of its
-  turn (it crashed, or its pane was closed).
+- `[yoicks] <worker>: no longer running` when a worker it prompted is gone in the middle of a
+  turn or while it waits on an answer (it crashed, or its pane was closed). Once per worker, and
+  never for one that ended after its turn did.
+- `[yoicks] schedule "<name>" keeps failing (3 runs in a row); its last failure:`, with the failure
+  on a `[yoicks] > ` line under it, when a [schedule](./schedules)'s check fails 3 times in a row;
+  `[yoicks] schedule "<name>" works again` once it answers again.
+- `[yoicks] deploy of <commit> (<ref>) failed after the bridge was stopped: <why>; …` when
+  `scripts/redeploy.sh` failed past its stop and started the previous build again (the bridge reads
+  the line it left as it starts, and tells the first Desk that runs).
 - `[yoicks] to-do done by the user: <text> (<worker>, <url>)` when you tick an item off its to-do
   list (only while it runs).
 - `[yoicks] to-do due: <text> (id <id>, <worker>, <url>)` when an item of its to-do list comes due, for it to check
@@ -250,7 +257,9 @@ While the orchestrator's own question is open, these wait in the bridge. Once th
 open for a minute, the bridge puts it off, as **Answer later** on the Desk does, and delivers them
 ([Questions](#questions)). Neither time can be configured.
 
-What it does when woken comes from `rules.md`, and from your `local.md`.
+What it does when woken comes from `rules.md`, and from your `local.md`. For the three failures above (a worker gone, a
+schedule failing, a deploy), `rules.md` has it check whether they still hold and put them on its to-do list, so they
+wait for you under "Needs you" rather than in a notification.
 
 ## The to-do list {#todos}
 
