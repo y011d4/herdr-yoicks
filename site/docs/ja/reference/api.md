@@ -218,7 +218,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   終わってから `{"ok": true, "result": { at, ok, text }}` を返します (したこと: 失敗、確認が何も出力せず何も送らなかった、メッセージを送る途中のどれか。確認の出力は、新しいかどうかにかかわらず、確認の最初の 1 回でも全部送ります)。
   Desk が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、前の回のメッセージが届く途中なら `pending`、
   前の回がまだ動いていれば (確認の途中なら) `busy`、ファイルが JSON のオブジェクトでなければ `config_unreadable` です。Desk かスケジュールが無ければ 404 です。
-- `GET /api/orchestrators/:name/activity` — その Desk の出来事のログ (Recent activity に出すもの) を返します: `{ events: [{ id, at, kind,
+- `GET /api/orchestrators/:name/activity` — その Desk の出来事のログ (話題の一覧が、最後に見た後に動いた話題を知るために読みます) を返します: `{ events: [{ id, at, kind,
   text, agent, url, detail, due, count, since, notice, toolUse, topic }], more }`。新しいものが先で、多くて 100 件です (`more` は、もっと古いものが
   あることを示します。それは `?before=<最後のものの id>` で読めます。`before` が数でなければ 400 です)。ブリッジが、それぞれ起きたところで
   書き留めます (多くはチャットに出ないものです)。Desk の `state/activity.json` に、7 日以内の新しい 500 件まで残します。`id` はその Desk の中の

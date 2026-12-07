@@ -1294,14 +1294,14 @@ describe('App', () => {
     assert.ok($('#screen-desk-stopped') === desk, 'the screen on show stays');
   });
 
-  it("on a PC a running Desk's Recent activity is a column after #screen; a worker's name in its chat filters it to its topic, Escape shows all", async () => {
+  it("on a PC a running Desk's chat takes the width (no right pane); a worker's name in its chat filters it to its topic, Escape shows all", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
     await go('#/desk/personal');
     await answer('/api/panes/hl%3Apersonal/transcript', { ...transcript[0], items: [{ kind: 'user', text: '[yoicks] w-review: working → done', sidechain: false, ts: null }] });
     const shell = ['#topbar', '#reconnect-banner', '#screen'].map($);
     const name = (): HTMLElement | null => $('#screen #chat-log .chat-notice-agent[data-agent="w-review"]');
     const sent = reqs.length;
-    assert.ok($('#app > #screen')!.nextElementSibling === $('#activity-pane'), 'beside the chat, after #screen');
+    assert.ok(!$('#activity-pane'), 'no right pane');
     await click(name());
     assert.deepEqual(store.topic, { desk: 'personal', slug: 'w-review' }, 'its topic');
     assert.ok(reqs.slice(sent).every((q) => !q.url.endsWith('/focus')), 'not herdr');

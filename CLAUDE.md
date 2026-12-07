@@ -185,7 +185,7 @@ All in `internal/bridge/` (one package):
   `schedule.go`'s `scheduleTemplates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
   cold open's budget; built in: To-do watch, a `#!/bin/sh` script whose comments say what `"$YOICKS_BIN" todo-status <desk>`, its last line, does, every 60 minutes, waking on new lines;
   it took the place of PR merges, `todo-prs` each minute, whose schedules run on).
-- `activity.go` — a Desk's activity log, what the app's Recent activity shows: its Desk's `state/activity.json`, the newest
+- `activity.go` — a Desk's activity log, which the app's topics list reads (what moved since the user looked): its Desk's `state/activity.json`, the newest
   500 within 7 days, with the user's last look (`seen`: one for every device). Noted where each thing happens
   (`activityLog.Add`: its lock taken last, the State it changes sent on its own): the bridge's start (`deployed` or
   `restarted`, `buildOf`), a watched worker's change (`tell`, with its `[yoicks]` line), another agent of the account gone
@@ -193,15 +193,11 @@ All in `internal/bridge/` (one package):
   to-do list's changes, a schedule's runs (those finding nothing, in a row, one event, counted in place: `count`), the Desk's question, and
   its posts' topic summaries (`postReports`, read off its stream: the PRs a worker opened, say; `topic` the post's slug, an older thread line's read too). `GET
   /api/orchestrators/:name/activity` (`?before=<id>`), `POST …/activity/seen {id}`; the State's `orchestrators[].activity`
-  is `{last, seen, seenAt}`. The web: `activity.ts` (the Desk on show's events, read as it shows and again whenever
-  `last` changes, one read at a time; a row's words, `activityParts`, pure; a PC's pane folded, this device's choice, else
-  by `FOLD_QUERY`) and `ui/Activity.tsx`: on a PC the right pane (`ActivityColumn`, App.tsx's third column:
-  `#activity-pane`, its handle `PANELS.activity`; ⇥ folds it to a strip, `data-folded`), on a phone the drawer of Desks' Activity tab
-  (DeskPanel.tsx). A row goes to its post as a to-do item's Show in chat (`showTodoSource`, over transcript.ts's
-  `activityPost`: its notice, its call's post or card, `noticeCall`, a question card by its `data-call`, or the post it
-  reports; a worker's name filters the chat to the row's topic, nav.ts's `openWorker`); `useLook` posts
-  the seen mark once the list has been in view, the window focused, for `SEEN_AFTER`, and keeps the line still while
-  the user looks
+  is `{last, seen, seenAt}`. The web: `activity.ts` (the Desk on show's newest page of events, read as it mounts and again
+  whenever `last` changes, one read at a time; `topicNews`, pure: each topic's newest event, by its `topic`, else its
+  worker's, the user's own answers and to-do ticks left out; `markSeen`), which `ui/Topics.tsx` reads (below: its dots).
+  The Recent activity view (a PC's right pane, a phone's Activity tab) was taken out on 2026-12-07; the log and its API
+  stay
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
   `{desk, url}` (`home` for `desk` too, as for schedules; a to-do's github.com PR: in a checkout of its repo among herdr's
@@ -340,7 +336,7 @@ All in `internal/bridge/` (one package):
   `#/settings` likewise opens Settings in `ui/SettingsSheet.tsx`, Mantine's Modal, centered at 1024px and
   up, the whole screen on a phone, a Desk under it running on; one overlay at a time, `isOverlay`),
   `nav.ts` (`openAgent`: a click on an agent's name (a notice's, a chip), its drawer on a phone, on a PC `focusInHerdr`, herdr's
-  `pane.focus` (the PC's herdr switches to it); `openWorker`, a worker's name in a Desk's chat, on a to-do item or a Recent activity row:
+  `pane.focus` (the PC's herdr switches to it); `openWorker`, a worker's name in a Desk's chat or on a to-do item:
   (`deskChatShown`: that Desk running on screen, nothing over it) the chat filtered to its topic, else (none, or filtered to it
   already) `openAgentNamed`; `showAgent`, a row menu's Show here (a phone's Open), is the drawer; `go`: overlay → overlay replaces the history entry, so Settings from a drawer
   takes its place; `closeOverlay` (`closeAgent`): back to the entry under it when it was opened on it,
@@ -555,9 +551,12 @@ All in `internal/bridge/` (one package):
   it, `> Topic: <slug> — <summary>` after the quote, `topicLine`/`parseTopic`, its `#composer-topic` × leaving the next
   message out); a chip on a tagged post (`TopicChip`) filters the chat in place (`Items`: a `Gap` line per run of the rest),
   and so does a worker's name (`ChatLog.tsx`'s `useWorker`: the topic of it its item is in, `ItemOf`; nav.ts's `openWorker`,
-  a to-do item's and a Recent activity row's too: its latest; filtered to it already, or none, the agent itself,
+  a to-do item's too: its latest; filtered to it already, or none, the agent itself,
   `openAgentNamed`), `TopicBar` over it (Show all, Escape; its workers open the agent), Topics ▾ on a PC, ⋮'s Topics… (a
-  `RowSheet`) on a phone, and a PC's Recent activity row its topic on hover (its event's, `ev.topic`, else its worker's);
+  `RowSheet`) on a phone, each list last updated first (`useNews`: a topic's newest event in the Desk's activity log or its
+  latest item, whichever is later) with a dot (`NewDot`, `data-topic-new`) on each updated since the user's last look (an
+  event after the State's `activity.seen`; none before a first look), and one on Topics ▾ and ⋮'s Topics… while any is;
+  closing the list is that look (`markSeen`: the menu's `onClose`, the sheet's close), so the dots stay while it is open;
   while its State says `working` a typing
   bubble at the chat's end, after the outbox (`ChatLog.tsx`'s `Typing`, from pane-view's `showTyping`: three dots,
   `motion-safe`, what it does, `compacting…`, else `latestActivity`, its latest tool by its own name, else `thinking…`, and
@@ -1086,7 +1085,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   and its dot on its corners, its name under it, a link that opens it; after the last `+`, Settings on the form for one
   more; at its bottom the connection dot, `#conn-dot`: App.tsx draws it there, else in the topbar (a phone's drawer has one without the id), and ⚙, `SettingsButton`:
   the rail's, `rail`, one `#btn-settings`: a phone's is in its drawer of Desks, the topbar has one only on the no-Desk screen), then the Desk on show's column (`#desk-panel`,
-  `ui/DeskPanel.tsx`, `--desk-w`, 300px by default; its right edge and the right pane's left edge are `ui/Resize.tsx`'s handles: a drag, ←/→ while focused, a double click its default again; the width this browser's, localStorage, set on the root as `--desk-pref`/`--activity-pref` as the module loads, which style.css clamps against the window, the chat keeping its room: 220–560px, `--sidebar-w` registered by `@property` so it reads as a length; the Desk's name at the topbar's height, its needs, its agents with their counts,
+  `ui/DeskPanel.tsx`, `--desk-w`, 300px by default; its right edge is `ui/Resize.tsx`'s handle: a drag, ←/→ while focused, a double click its default again; the width this browser's, localStorage, set on the root as `--desk-pref` as the module loads, which style.css clamps against the window, the chat keeping its room: 220–560px, `--sidebar-w` registered by `@property` so it reads as a length; the Desk's name at the topbar's height, its needs, its agents with their counts,
   `StatusCounts`, then Other: the agents no Desk's account lists, of every status, blocked first, as `AgentRow`s,
   `deskGroups`; no Desk has them, and a phone has only their notifications). The Desk on show is `shown.hash`'s
   (App.tsx), so a drawer or Settings in front of a Desk leaves it marked and its column as it is (its rows have no Ask
@@ -1097,9 +1096,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   width, for an overlay that should leave it usable (an agent's drawer, from Show here or a notification: the dimmed part
   starts at `--sidebar-w`, so the sidebar stays usable under it). It holds still while a finger is down
   (`useHeldState`). A click on an agent's name at this width (a blocked chip, a worker's name) opens
-  it in herdr (`openAgent` → `focusInHerdr`), but a worker's in a running Desk's chat, on its to-do item or in Recent
-  activity filters the chat to its topic (`openWorker`); the right pane is Recent activity (`ActivityColumn`, a third
-  column, `#app:has(> #activity-pane)`); a click on a row opens its menu, Open in herdr, then Show here, the drawer, and Stop agent… (a Desk's rows: Ask the orchestrator too).
+  it in herdr (`openAgent` → `focusInHerdr`), but a worker's in a running Desk's chat or on its to-do item filters the
+  chat to its topic (`openWorker`); the chat takes the rest of the width; a click on a row opens its menu, Open in herdr, then Show here, the drawer, and Stop agent… (a Desk's rows: Ask the orchestrator too).
 
 ## Security invariants
 

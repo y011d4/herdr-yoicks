@@ -92,7 +92,7 @@ export function openAgentNamed(name: string): void {
 const deskChatShown = (desk: string): boolean =>
   store.view.deskMode && store.view.activePaneId === `hl:${desk}` && !isOverlay(location.hash);
 
-/** Opens worker `name` as a click on its name does where Desk `desk` names it (its chat, a to-do item, Recent activity):
+/** Opens worker `name` as a click on its name does where Desk `desk` names it (its chat, a to-do item):
  *  that Desk's chat on show filtered to the worker's topic (`slug`: the one the name was in, else its latest), after
  *  `close` (a phone's drawer of Desks it was tapped in); filtered to it already, or none: the agent itself (openAgentNamed). */
 export function openWorker(name: string, desk: string | null, slug?: string | null, close?: (focus?: boolean) => void): void {

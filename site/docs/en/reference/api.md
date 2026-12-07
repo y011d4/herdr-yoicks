@@ -232,7 +232,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   Desk isn't running, `off` for one turned off, `problem` for one the bridge can't run, `pending` while its last run's
   wake-up is on its way, `busy` while its last run is still going (its check runs), `config_unreadable` for a file that
   isn't a JSON object; 404 for no such Desk or schedule.
-- `GET /api/orchestrators/:name/activity` — the Desk's activity log, what its Recent activity shows: `{ events: [{ id, at, kind,
+- `GET /api/orchestrators/:name/activity` — the Desk's activity log, which its topics list reads (what moved since the user last looked): `{ events: [{ id, at, kind,
   text, agent, url, detail, due, count, since, notice, toolUse, topic }], more }`, newest first, 100 at most (`more`: older ones are
   there, which `?before=<the last one's id>` reads; a `before` that isn't a number is a 400). The bridge notes each where it
   happens, much of it nothing the chat shows, and keeps them in its Desk's `state/activity.json`, the last 500 within 7
