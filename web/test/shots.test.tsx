@@ -13,18 +13,16 @@ describe('a shot', () => {
     origin.setItem('herdr_token', 'tok');
     // what the app saved there, which store.ts reads as it loads (the imports below): a shot draws without it
     origin.setItem('herdr_seen_done', '{"p3":7}');
-    origin.setItem('herdr_threads_collapsed', '1');
     document.body.innerHTML = '<div id="app"></div>';
     location.hash = '#/shot';
     const { mount } = await import('../src/shots.tsx');
     const { store } = await import('../src/store.ts');
-    assert.ok(store.seenDone.p3 === 7 && store.threadsCollapsed, 'store.ts read the origin’s');
+    assert.ok(store.seenDone.p3 === 7, 'store.ts read the origin’s');
     await act(() => mount());
     assert.equal(document.body.dataset.shot, 'index');
     assert.equal(origin.getItem('herdr_drafts'), '{"home:personal":"unsent"}');
     assert.equal(localStorage.getItem('herdr_drafts'), null, 'the shot’s own storage has no draft');
     assert.equal(localStorage.getItem('herdr_token'), 'tok', 'and the token, for the api');
     assert.deepEqual(store.seenDone, {});
-    assert.equal(store.threadsCollapsed, false);
   });
 });

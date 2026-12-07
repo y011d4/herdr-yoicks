@@ -73,11 +73,11 @@ afterEach(async () => {
   vi.unstubAllGlobals();
 });
 
-/** A Desk's chat of `items` (`threads`: personal's, so its other blocked agents' cards come at its end), its questions read. */
-async function chat(items: TimelineItem[], { desk = true, threads }: { desk?: boolean; threads?: string } = {}): Promise<HTMLElement> {
+/** A Desk's chat of `items` (`deskName`: personal's, so its other blocked agents' cards come at its end), its questions read. */
+async function chat(items: TimelineItem[], { desk = true, deskName }: { desk?: boolean; deskName?: string } = {}): Promise<HTMLElement> {
   const el = document.body.appendChild(document.createElement('div'));
   el.className = 'chat-log';
-  const log = lastLog = createChatLog(el, { desk, threads });
+  const log = lastLog = createChatLog(el, { desk, deskName });
   logs.push(() => { log.destroy(); el.remove(); });
   await act(async () => log.reset(items));
   await flush();
@@ -270,10 +270,10 @@ describe("A blocked worker's card in the Desk's chat", () => {
   it("at the chat's end, the Desk's other blocked agents (no notice of theirs); a notice coming later leaves it there", async () => {
     questions.p6 = ASK;
     setAppState(as('blocked', true));
-    const el = await chat([line('hello')], { threads: 'personal' });
+    const el = await chat([line('hello')], { deskName: 'personal' });
     assert.ok(el.lastElementChild === card(el), 'after the items');
     assert.equal(card(el)!.dataset.chatPrompt, 'w-6');
-    const later = await chat([line('hello'), BLOCKED, line('more')], { threads: 'personal' });
+    const later = await chat([line('hello'), BLOCKED, line('more')], { deskName: 'personal' });
     assert.ok(later.lastElementChild === card(later), 'where it was first drawn');
     assert.equal(later.querySelectorAll('[data-question-card]').length, 1);
     assert.ok(card(await chat([line('hello')])) === null, "no Desk's name: no end");
@@ -282,14 +282,14 @@ describe("A blocked worker's card in the Desk's chat", () => {
   it("blocked again before its notice came in (its last one says it went on): at the chat's end, not under the earlier wait's", async () => {
     questions.p6 = ASK;
     setAppState(as('blocked', true));
-    const el = await chat([BLOCKED, line('[yoicks] w-6: blocked → working')], { threads: 'personal' });
+    const el = await chat([BLOCKED, line('[yoicks] w-6: blocked → working')], { deskName: 'personal' });
     assert.ok(card(el) !== null && el.lastElementChild === card(el));
   });
 
   it("under its notice while the chat has it; a Clear (a fresh session, the notice gone) leaves it at the chat's end, as it was, and there it stays", async () => {
     questions.p6 = ASK;
     setAppState(as('blocked', true));
-    const el = await chat([line('hello'), BLOCKED], { threads: 'personal' });
+    const el = await chat([line('hello'), BLOCKED], { deskName: 'personal' });
     assert.equal(card(el)!.previousElementSibling!.textContent, '[yoicks] w-6: working → blocked', 'under its notice');
     await click(el, '[data-action=question-open]');
     await act(async () => lastLog.reset([])); // a Clear: the new session's transcript, empty

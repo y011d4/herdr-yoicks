@@ -29,7 +29,8 @@
 //	deaf      stop reading stdin (what's written to it backs up)
 //	suggest   the reply "echo: suggest", ending with suggestions for the user's next message (rules.md's block)
 //	thread [NAME]  an agent_start of worker NAME (default w-thread) as Claude Code writes it (no call: the bridge starts
-//	          nothing), then a reply of two posts tagged for it (rules.md's thread line): one with a summary, one without
+//	          nothing), then a reply of two posts tagged for it (an older rules.md's thread line, still read): one with
+//	          a summary, one without
 //	other     the reply "echo: <text>"
 //	/compact [focus]  a compaction, as 2.1.322 runs one (no turn, no init first): status compacting,
 //	          then status null with compact_result, init, compact_boundary (written to the transcript

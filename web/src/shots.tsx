@@ -21,15 +21,15 @@ import { setFolded } from './activity.ts';
 import { ansiToHtml } from './ansi.ts';
 import { apiGet, loadToken, setToken } from './api.ts';
 import { DESKTOP_QUERY } from './composer-keys.ts';
-import { draftKey, setDraft, setQuote, setRepo, threadDraftKey } from './drafts.ts';
+import { draftKey, setDraft, setQuote, setRepo } from './drafts.ts';
 import { parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
-import { deskThreads, openThread, setAppState, setDeskChat, setThreadsCollapsed, setTopic, STORAGE_DESK, store } from './store.ts';
+import { setAppState, setDeskChat, setTopic, STORAGE_DESK, store } from './store.ts';
 import { LONG_PRESS } from './swipe.ts';
 import { createTerminal } from './terminal.ts';
 import { theme, WIDE_QUERY } from './theme.ts';
-import { agentQuote, COMPACTION, conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, splitThread, type TimelineItem } from './transcript.ts';
+import { COMPACTION, conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, type TimelineItem } from './transcript.ts';
 import type { AppState, HeadlessCompaction, HeadlessOutgoing, OrchestratorView, ReadResponse, TranscriptResponse } from './types.ts';
-import { ActivityList } from './ui/Activity.tsx';
+import { ActivityColumn, ActivityList } from './ui/Activity.tsx';
 import { AgentDrawer } from './ui/AgentDrawer.tsx';
 import { createChatLog } from './ui/ChatLog.tsx';
 import { AgentRow, agentCards } from './ui/Dashboard.tsx';
@@ -43,7 +43,6 @@ import { showTopicList, TopicBar, TopicSheet, TopicsMenu } from './ui/Topics.tsx
 import { Settings } from './ui/Settings.tsx';
 import { SettingsSheet } from './ui/SettingsSheet.tsx';
 import { Sidebar } from './ui/Sidebar.tsx';
-import { ThreadPane } from './ui/Thread.tsx';
 import { Todos } from './ui/Todos.tsx';
 import { Token } from './ui/Token.tsx';
 import type { Topbar } from './ui/App.tsx';
@@ -100,16 +99,6 @@ const choice = (question: string, header: string, a: string, b: string, multiSel
 const long = (s: AppState): AppState => withDesk(s, 'work', (o) => ({ ...o, headless: { ...o.headless, pending: { id: 'q2', questions: [
   choice('どの PR を先にマージしますか?', LONG[0], '#112', 'PR3'), choice('マージの前に何を通しますか?', LONG[1], 'CI', 'スクリーンショット', true),
   choice('いつデプロイしますか?', LONG[2], 'すぐに', 'あとで'), choice('リリースノートに何を書きますか?', LONG[3], '変更点のみ', '背景も')] } } }));
-/** work's question put off, its orchestrator at work, and a reply in flaky-test's thread waiting for it (its outbox's) */
-const replying = (s: AppState): AppState => withDesk(putOff(s), 'work', (o) => ({ ...o, headless: { ...o.headless, status: 'working', outbox: [{
-  id: '1e2d3c4b-5a69-4877-8665-5443322110ff', images: 0, at: Date.now(), state: 'queued',
-  text: `${agentQuote({ name: 'flaky-test', purpose: s.purposes?.p2 ?? null, paneId: 'p2', status: 'working' })}\n\nOnce the fix is in, run the reconnect test 50 times.` }] } }));
-/** work's chat on show, its flaky-test's thread open beside it at its item `at` (null: its end) */
-async function thread(at: (list: TimelineItem[]) => number | null): Promise<ReactNode> {
-  setDeskChat({}, { desk: 'work', items: conversationItems(await transcript('hl:work')) });
-  openThread('work', 'flaky-test', at(deskThreads()!.threads.get('flaky-test')!));
-  return <ThreadPane desk="work" covered={false} />;
-}
 /** work's chat on show with topics at their longest (the fixture's long-topics), LONG_TOPIC its first */
 const longTopics = async (): Promise<void> => setDeskChat({}, { desk: 'work', items: conversationItems(await transcript('long-topics')) });
 const LONG_TOPIC = 'config-loader-rewrite-with-every-old-format-test';
@@ -119,10 +108,10 @@ const LONG_ACTIVITY = { more: false, failed: false, mark: null, events: [{ id: 1
   topic: LONG_TOPIC, url: null, detail: null, due: null, count: 1, since: null, notice: null, toolUse: null }] };
 /** personal's chat on show: its Recent activity's rows take it to their posts */
 const personalChat = async (): Promise<void> => setDeskChat({}, { desk: 'personal', items: conversationItems(await transcript('hl:personal')) });
-/** beside it, its right pane where no thread is open */
+/** beside it, its right pane */
 async function activity(): Promise<ReactNode> {
   await personalChat();
-  return <ThreadPane desk="personal" covered={false} />;
+  return <ActivityColumn desk="personal" covered={false} />;
 }
 /** a first open of the app: nothing configured, so the bridge's one Desk, `default`, which has never run; no agents yet */
 const firstRun = (s: AppState): AppState => ({ ...s, workspaces: [], purposes: {}, models: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [], schedules: [], activity: { last: 0, seen: 0, seenAt: null },
@@ -227,11 +216,11 @@ const asks = (header: string): boolean => !!$('#headless-prompt .chat-prompt-hea
 
 /** a chat log's items, as pane-view.ts has its engine draw them (`desk`: a Desk's, with its Reply and times; `typing`: its
  *  orchestrator at work) */
-function Chat({ items, desk: isDesk = false, outbox = [], typing = null, compactions = [], threads }:
-  { items: TimelineItem[]; desk?: boolean; outbox?: HeadlessOutgoing[]; typing?: string | null; compactions?: HeadlessCompaction[]; threads?: string }) {
+function Chat({ items, desk: isDesk = false, outbox = [], typing = null, compactions = [], deskName }:
+  { items: TimelineItem[]; desk?: boolean; outbox?: HeadlessOutgoing[]; typing?: string | null; compactions?: HeadlessCompaction[]; deskName?: string }) {
   const el = useRef<HTMLDivElement>(null);
   useEffect(() => {
-    const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined, todo: isDesk ? noop : undefined, undelivered: isDesk ? noop : undefined, interrupt: isDesk ? noop : undefined, threads });
+    const log = createChatLog(el.current!, { desk: isDesk, reply: isDesk ? noop : undefined, todo: isDesk ? noop : undefined, undelivered: isDesk ? noop : undefined, interrupt: isDesk ? noop : undefined, deskName });
     log.reset(items);
     log.outbox(outbox);
     log.compactions(compactions);
@@ -301,40 +290,24 @@ const shots: Shot[] = [
   { name: 'chat-sidechain', draw: () => chat('p5', kind('assistant', (it) => it.sidechain)) },
   // a Desk's chat: a conversation (its bubbles and times, [yoicks] notices with a worker's name, a message of two posts)
   { name: 'chat-home', draw: () => deskChat('hl:work') },
-  // the same on a PC collapsing its workers' threads: a line per worker event (a start, a post's summary) with what its thread
-  // has after it; a post about several workers in full
-  { name: 'chat-summary', sizes: ['pc'], before: () => setThreadsCollapsed(true), draw: async () => <Chat desk threads="work" items={conversationItems(await transcript('hl:work'))} /> },
   // the same filtered to a topic (a post's chip: work's flaky-test, its thread tags' worker): the bar over it, the topic's items, a
   // line for each run of the rest; and a PC's Topics ▾ open on its topics
   { name: 'chat-topic', sizes: ['phone', 'pc'], before: () => setTopic('work', 'flaky-test'), act: () => shown('[data-topic-bar]'),
-    draw: async () => <><TopicBar desk="work" /><Chat desk threads="work" items={conversationItems(await transcript('hl:work'))} /></> },
+    draw: async () => <><TopicBar desk="work" /><Chat desk deskName="work" items={conversationItems(await transcript('hl:work'))} /></> },
   { name: 'topics-menu', sizes: ['pc'], pc: 420, act: () => tap('[data-action=topics]', '[data-topics]'),
-    draw: async () => <><TopicsMenu desk="work" /><div style={{ display: 'none' }}><Chat desk threads="work" items={conversationItems(await transcript('hl:work'))} /></div></> },
+    draw: async () => <><TopicsMenu desk="work" /><div style={{ display: 'none' }}><Chat desk deskName="work" items={conversationItems(await transcript('hl:work'))} /></div></> },
   // the same at their longest (the fixture's long-topics): each cut short or wrapped within its box, never past it: the bar
   // and a post's head (a PC's in the chat's narrowest column, both panels beside it widened: style.css), the menu, a phone's
   // sheet, and a Recent activity row's chip (shown as on hover)
   { name: 'topic-long', sizes: ['narrow-phone', 'phone', 'pc'], pc: 336, before: () => setTopic('work', LONG_TOPIC), act: () => shown('[data-topic-bar]'),
-    draw: async () => <><TopicBar desk="work" /><Chat desk threads="work" items={conversationItems(await transcript('long-topics'))} /></> },
+    draw: async () => <><TopicBar desk="work" /><Chat desk deskName="work" items={conversationItems(await transcript('long-topics'))} /></> },
   { name: 'topics-menu-long', sizes: ['pc'], pc: 420, act: () => tap('[data-action=topics]', '[data-topics]'),
     draw: async () => { await longTopics(); return <TopicsMenu desk="work" />; } },
   { name: 'topics-sheet-long', sizes: ['narrow-phone', 'phone'], before: () => { setTopic('work', LONG_TOPIC); showTopicList(true); },
     draw: async () => { await longTopics(); return <TopicSheet desk="work" />; }, act: () => shown('[data-topic-sheet]'), clip: () => $('.row-sheet-content') },
   { name: 'activity-topic-long', sizes: ['pc'], pc: 392, act: async () => { (await shown('[data-activity="1"]')).focus(); await frame(); },
     draw: async () => { await longTopics(); return <ActivityList desk="work" act={LONG_ACTIVITY} from={{ id: 0, at: null }} />; } },
-  // a worker's thread beside its Desk's chat (a PC's; a phone's: a sheet over it, the whole screen, ← at its top): work's
-  // flaky-test, opened at its post's summary as its "N replies" opens it (outlined): its start, its notices, the post, and a
-  // post about it and another worker pointing at the chat; under them its composer (work's question put off: nothing locks
-  // it), its line saying where a message goes
-  { name: 'thread', sizes: ['phone', 'pc'], pc: 440, height: 720, state: putOff,
-    draw: () => thread((list) => list.findIndex((it) => it.kind === 'assistant' && !!splitThread(it.text).summary)), act: () => shown('#thread-pane [data-at]'),
-    clip: () => $('.thread-sheet') ?? $('#shot') },
-  // replying in it, at its end: a reply sent mid-turn waiting there, another typed, Also show in the Desk chat ticked
-  { name: 'thread-reply', sizes: ['pc'], pc: 440, height: 720, state: replying,
-    before: () => setDraft(threadDraftKey('work', 'p2'), 'And tell me which test file it touched.'),
-    draw: () => thread(() => null), act: () => tap('input[data-field="thread-also"]', 'input[data-field="thread-also"]:checked') },
-  // its worker waiting on the user: no card of its own (the Desk's chat has it), a line over the composer taking the chat there
-  { name: 'thread-asks', sizes: ['pc'], pc: 440, height: 720, state: (s) => permission(putOff(s)), draw: () => thread(() => null), act: () => shown('[data-thread-asks]') },
-  // a PC's right pane where no thread is open: personal's Recent activity, by day, the line where the user last looked,
+  // a PC's right pane: personal's Recent activity, by day, the line where the user last looked,
   // the rows its chat has a post for (a pointer) and the others; folded, a strip at the window's edge
   { name: 'activity', sizes: ['pc'], pc: 392, height: 720, draw: activity, act: () => shown('#activity-pane [data-activity-seen]') },
   { name: 'activity-strip', sizes: ['pc'], pc: 44, height: 320, before: () => setFolded(true), draw: activity, act: () => shown('#activity-pane[data-folded] [data-activity-new]') },
@@ -509,7 +482,7 @@ const shots: Shot[] = [
   // Desk's), Open in herdr, ⋯ (here focused from the keyboard, which shows them too: a shot has no pointer); a waiting
   // agent's, its question and answers as they were; one under Other, no Ask. On a touch screen a long press opens its
   // menu's actions in a sheet, and a swipe left uncovers Ask and More
-  { name: 'agent-hover', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} thread="personal" />,
+  { name: 'agent-hover', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: async () => { (await shown('[data-agent-menu="p2"]')).focus(); } },
   { name: 'agent-hover-blocked', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />,
     act: async () => { await shown(ASKED); (await shown('[data-agent-menu="p1"]')).focus(); } },
@@ -695,7 +668,6 @@ export async function mount(): Promise<void> {
     Object.defineProperty(window, 'localStorage', { value: memoryStorage(), configurable: true });
     if (token) setToken(token);
     store.seenDone = {}; // read from storage as store.ts loaded
-    store.threadsCollapsed = false;
     if (!name) {
       (window as { shotList?: unknown }).shotList = shots.map((s) => ({ name: s.name, sizes: s.sizes ?? ['phone'] }));
       root.render(<MantineProvider theme={theme} forceColorScheme="dark"><Catalog /></MantineProvider>);

@@ -195,12 +195,11 @@ All in `internal/bridge/` (one package):
   /api/orchestrators/:name/activity` (`?before=<id>`), `POST …/activity/seen {id}`; the State's `orchestrators[].activity`
   is `{last, seen, seenAt}`. The web: `activity.ts` (the Desk on show's events, read as it shows and again whenever
   `last` changes, one read at a time; a row's words, `activityParts`, pure; a PC's pane folded, this device's choice, else
-  by `FOLD_QUERY`) and `ui/Activity.tsx`: on a PC the right pane where no thread is open (Thread.tsx's `ThreadPane`:
-  `#activity-pane`, the thread's column, width and handle, `PANELS.activity`; a thread in its place has ← Activity,
-  `#btn-thread-close`, and ⇥ folds it to a strip, `data-folded`), on a phone the drawer of Desks' Activity tab
+  by `FOLD_QUERY`) and `ui/Activity.tsx`: on a PC the right pane (`ActivityColumn`, App.tsx's third column:
+  `#activity-pane`, its handle `PANELS.activity`; ⇥ folds it to a strip, `data-folded`), on a phone the drawer of Desks' Activity tab
   (DeskPanel.tsx). A row goes to its post as a to-do item's Show in chat (`showTodoSource`, over transcript.ts's
   `activityPost`: its notice, its call's post or card, `noticeCall`, a question card by its `data-call`, or the post it
-  reports, a turn about several workers opening the thread of the one it is about); `useLook` posts
+  reports; a worker's name filters the chat to the row's topic, nav.ts's `openWorker`); `useLook` posts
   the seen mark once the list has been in view, the window focused, for `SEEN_AFTER`, and keeps the line still while
   the user looks
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
@@ -341,9 +340,9 @@ All in `internal/bridge/` (one package):
   `#/settings` likewise opens Settings in `ui/SettingsSheet.tsx`, Mantine's Modal, centered at 1024px and
   up, the whole screen on a phone, a Desk under it running on; one overlay at a time, `isOverlay`),
   `nav.ts` (`openAgent`: a click on an agent's name (a notice's, a chip), its drawer on a phone, on a PC `focusInHerdr`, herdr's
-  `pane.focus` (the PC's herdr switches to it); `openWorker`, a worker's name in a Desk's chat or on a to-do item:
-  (`threadsShown`: that Desk running on screen, nothing over it) its thread, `ui/Thread.tsx` (beside the chat on a PC, over
-  it on a phone), else `openAgentNamed`; `showAgent`, a row menu's Show here (a phone's Open), is the drawer; `go`: overlay → overlay replaces the history entry, so Settings from a drawer
+  `pane.focus` (the PC's herdr switches to it); `openWorker`, a worker's name in a Desk's chat, on a to-do item or a Recent activity row:
+  (`deskChatShown`: that Desk running on screen, nothing over it) the chat filtered to its topic, else (none, or filtered to it
+  already) `openAgentNamed`; `showAgent`, a row menu's Show here (a phone's Open), is the drawer; `go`: overlay → overlay replaces the history entry, so Settings from a drawer
   takes its place; `closeOverlay` (`closeAgent`): back to the entry under it when it was opened on it,
   `view.paneOverBase`, else a replace (opened afresh, a notification's with the app closed or a reload, it has no screen
   under it: `showBase` draws an empty one, never a Desk, whose view would run beside the drawer's, and it closes to `#/desk`,
@@ -354,7 +353,7 @@ All in `internal/bridge/` (one package):
   WS, first `/api/state`, a 401 → the token screen). Under it: `api.ts` (token, REST; a 401 →
   callback), `store.ts` (State, WS link, `view`, seen done, kept tasks; subscribe/emit), `drafts.ts` (the
   composer's unsent text per Desk name or pane id, in localStorage until sent, a Desk's under `home:<name>` as phones
-  have them saved, as the last Desk opened is `herdr_home`, a thread's under `thread:<desk>:<the worker's pane>`; a connected State
+  have them saved, as the last Desk opened is `herdr_home`; a connected State
   drops those of panes and orchestrators it no longer has), `ws.ts`
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
@@ -513,8 +512,6 @@ All in `internal/bridge/` (one package):
   from). A Desk picked on its rail is `sheet.move`: `location.replace` to it, the entry marked again, the popstate that
   fragment navigation fires at once let by (`moving`), so the drawer stays open over the new Desk; a close after a
   move only takes the mark off (`replaceState`), the entry being the Desk's now, and Back goes to the Desk before.
-  A sheet opened over another (a phone's thread from the drawer's rows) hides it (sheet.ts's `open`: its history entry left
-  under the new one's), so Back from the thread shows the drawer again.
   Settings' Desks → Rules opens `ui/Rules.tsx`'s sheet
   (`openRules`; Mantine's Modal as Settings', drawn beside `Modals`, on a history entry of its own at the same URL, so Back
   closes it and no route changes): two tabs, one per file its CLAUDE.md loads, with a line under them on how the two
@@ -537,60 +534,31 @@ All in `internal/bridge/` (one package):
   drawer's: its needs, `NeedsList`, the blocked agents as `AgentRow`s, its question's line, and its to-do list; then its
   other agents by urgency) has the to-do list (`ui/Todos.tsx` over the pure `todos.ts`: with a mouse (app.css's `mouse` variant, `(hover: hover) and (pointer: fine)` as composer-keys.ts's `DESKTOP_QUERY`, never the width; theme.test checks the two agree) at rest an item has no button (no ⋮); hovered, focused from the keyboard or with its menu open it shows ✓ and ⋯ over its first line's right end (an agent row's `RowIcons` and `RowIcon`s, Dashboard.tsx's, at its x: a box of that line's height, `h-[1lh]`: the row's height stays), and on a touch screen ○ at its left ticks it off instead (`mouse:hidden`), and a finger (the `touch` variant, the rest; `swipe.ts`, pure: `gesture` decides a touch once, a swipe past `SLOP` 10px when at least twice as far across as down, else the list's scroll, `press` still for `LONG_PRESS` 500ms; `swipeEnd`) swipes it right past `DONE_AT` 35% of its width = Done, left = Snooze, Dismiss and More uncovered under it (`ui/RowTouch.tsx`'s `useRowTouch`, an agent row's long press too: the face moved by its style alone, never drawn anew under the finger, which would lose the touch's end and the next tap; a swipe's or a press's touchmoves cancelled by a non-passive listener of its own, so Chrome starts no fling, which would take the next tap (one 300ms after the lift, not one 600ms after) to stop it; its touchend cancelled, no click), or a long press opens `RowSheet` (Mantine's Drawer from the bottom, `data-modal-backdrop`, the menu's actions: both from one `RowAction[][]`, the menu's drawn by Dashboard.tsx's `RowMenuItems`); a tap anywhere else on it opens its menu, in three parts with a divider between each (closing it, putting it off, asking about it): Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its choices right under it, the menu (or the sheet) staying open (`SnoozeChoices`, a RowAction `panel`, Menu.Items in the menu so the arrows go through them; a swipe's Snooze shows them under the item: presets, `snoozeChoices`, each with the day and time it comes to, `whenLabel`, by the minute's clock while it stays open: a pick is the time shown, a relative one worked out again at the tap where that clock is behind, `pick`; before 05:00 its tomorrow morning is that day's 09:00, `nextMorning`; or Pick a date & time…, a date field and a time of day typed 24-hour, `dayAt`;
   `PATCH …/todos/:id {due}`; not a modal, which would fight the drawer's focus trap); Done, Dismiss and Snooze turn the item into a line saying so (`actionLabel`) with Undo, and the request (`todoRequest`) goes only once `UNDO_WINDOW` (5 s) is over (meanwhile out of every count: `openTodos`, which `needsYou` reads, and the counting components' `useActed`), so an undone done never wakes the Desk: held in the module, not the row (`act`, `usePending`), so a drawer closed or a Desk switched meanwhile still sends it; a sent one keeps its line until the State shows it (`settle`: the item dropped, a snoozed one at its new due or another due set since; not at its answer, nor as its row goes; a drawn row ends it as it draws that State, so not under a finger), a failure puts the item back with a toast; the focus, gone with what was pressed, goes onto Undo and back onto the item), an item due ahead under
-  Later until its time, a link shown by its host (a GitHub PR's by its repository and number, `linkLabel`), a worker's name opening its drawer; its note a dim
+  Later until its time, a link shown by its host (a GitHub PR's by its repository and number, `linkLabel`), a worker's name filtering the chat to its topic; its note a dim
   line under its text, cut at two lines, whole on hover and in its sheet; its menu's Show in chat, where the Desk's chat on
   show has the post it came from (`transcript.ts`'s `todoSource`: the post after its `todo` call, which `conversationItems`
   ties to the call, an Add to to-do turn's quoted post first; `ChatLog.tsx`'s `showTodoSource`: after `close`, as `answerAgent`,
-  the chat's `reveal`, or where a PC's chat collapses its threads the post's thread opened at it); a stopped Desk has them too), dialogue-only chat
+  the chat's `reveal`, a chat filtered to a topic shown whole first); a stopped Desk has them too), dialogue-only chat
   (`conversationItems` hides tools/injected turns, but for questions and worker starts, and shows a message as its posts, `splitPosts`: rules.md has it
   write one per topic, a line of `---` between them with a blank line on both sides, each then a message with its own Reply, Copy and time (and Add to to-do: its line `> Add to to-do: <excerpt>` sent at once, `Pane.tsx`'s `addToTodo`, from which rules.md has the orchestrator add the items); a `---`
-  right under text (a heading's underline), `***` and `___` are never a cut; a post's hidden first line `<!-- thread <name>[, <name>…][:
-  <summary>] -->`, `splitThread` (rules.md now has a topic line, `<!-- topic <slug> [(<name>, …)][: <summary>] -->`, on each
-  post about a piece of work, its summary for what the user must know; TestPostReports checks the bridge reads its examples), names the workers it is about: never shown, its summary or its
-  several workers on top of its bubble, `ChatLog.tsx`'s `ThreadHead`, each name with its status now and opening it (one
-  whose names don't read names nobody, its words the summary: a tag alone never vanishes; a summary that is all its post
-  says wraps, never cut); `threadItems`, pure,
-  parts the chat into what stays central and each worker's thread, a name used again by a later start a
-  thread of its own (`<name>#2`), failing open: untagged, a name no worker has, the user's own words central, a worker's start and its last
-  `→ blocked` notice central too; **threads** (`ui/Thread.tsx`, PRs 9–11 of `.omc/plans/desk-layout`): the Desk's
-  chat log (`createChatLog`'s `threads`, its Desk's name) publishes its items (`store.ts`'s `setDeskChat`, one at a time,
-  emit), `deskThreads` makes them its threads once per items and herdr names (`keysOf`: an item's threads, `latest`: a
-  name's newest, `replies`: `threadReplies`, what a thread has alone after each of its central lines up to the next), so the
-  chat and the pane share one split; a worker's name in the chat (`ChatLog.tsx`'s `useWorker`, by the item it is in,
-  `ItemOf`: a name used again opens its own run's thread, and its dot is a ring once a later start took the name) opens the
-  thread its item is in (`store.thread`: `{desk, key, at, seq}`), `#thread-pane`, `App.tsx`'s third column (`style.css`:
-  the whole height at the right, `--thread-w`: 440px or its handle's, 320–720px, below), its items drawn with `ChatItem` (no `QuestionCard`: what a worker
-  waits on is answered in the central chat, never there: a blocked worker's thread has instead a line over its composer, `AnswerInChat`'s Answer in the chat, nav.ts's `answerAgent`; a post about several workers a line pointing at the
-  chat, `showInDeskChat`), its head the worker's status (ended: none runs under the name, or a later run took it), purpose,
-  Screen and herdr ↗; ✕, Escape (`useSheetEscape`), the row's Thread again or another Desk close it. On a phone the same
-  thread (`ThreadPane`'s `Thread`) is a sheet over the chat, Mantine's Drawer from the right, the whole screen (`.thread-sheet`,
-  its box `--app-height`), ← in place of ✕, no herdr ↗, on a history entry of its own (sheet.ts's `historySheet('thread')`, kept
-  in step with `store.thread` by Thread.tsx's two subscriptions, made as it opens on a phone: a PC's open one closes as the window narrows): Back and ← close it onto the chat as it was (it stays mounted
-  under it; e2e's H17), leaving for another route (its Screen) hides it and Back onto its entry shows it again; the drawer's
-  rows have Thread too; a post about several workers closes the sheet as the chat brings it into view, and Answer in the chat
-  starts closing it, the chat opening the card on the next frame (`answerAgent`'s `close`, only with the card on show), each by `toChat` (a drawer of
-  Desks it was opened from goes too). At its foot, while its
-  worker runs, `Pane.tsx`'s `ThreadComposer` (PR 10): a message to the Desk (never the worker: the line over the field says
-  so, with the quote as sent), its one session's `send` as the Desk's composer's (`sendDraft`, shared, and `useDraftField`,
-  `enterToSend`), after the worker's `agentQuote` (as its row's Ask), which files it in the thread (`threadItems` by
-  `quotedWorker`), and with Also show in the Desk chat `transcript.ts`'s `alsoLine` after the quote (`parseQuote`'s
-  `also`: central too, never drawn; `threadReplies` counts such a message of the user's as a reply, never a line); its draft
-  `drafts.ts`'s `threadDraftKey` (by the worker's pane); locked while the Desk's question is open; none for an ended thread;
-  its foot clear of a phone's home indicator (`--safe-bottom`). A message not in the
-  transcript yet (the outbox) goes where `store.ts`'s `sentThread` says its item will: the pane draws it (`Outgoing`); a
-  chat collapsing its threads draws it only where it shows in the chat too (or wasn't sent: its Resend), counts it in its thread's last line's "N
-  replies", and pane-view doesn't scroll to its end for it. **Topics** (`ui/Topics.tsx`; the threads stay for now): a
-  post's first line may be `<!-- topic <slug> [(<name>, …)][: <summary>] -->` (`splitThread`'s `topic`; a thread tag's
-  workers are topics too, `tagWorkers` routes a slug alone to its worker's thread), `transcript.ts`'s pure `topicItems`
-  files every item (the user's messages by their quote, else by what answers them; `pending`: unanswered), `store.ts`'s
-  `deskTopics` once per items, `store.topic` the filter (in memory; the Desk's composer sends under it, `> Topic: <slug> — <summary>` after the quote, `topicLine`/`parseTopic`, its `#composer-topic` × leaving the next message out); a chip on a tagged post (`ChatLog.tsx`'s
-  `TopicChip`, in a chat log only, not a thread) filters the chat in place (`Items`: a `Gap` line per run of the rest,
-  collapsing ignored), `TopicBar` over it (Show all, Escape), Topics ▾ beside the toggle on a PC, ⋮'s Topics… (a
-  `RowSheet`) on a phone, and a PC's Recent activity row its topic on hover (its event's, `ev.topic`, else its worker's). The
-  PC topbar's Collapse threads / Show all (`ThreadsToggle`, `store.threadsCollapsed`, localStorage per device, default show all; a
-  phone always shows all) draws `central` only, a worker's start and each single-worker post with a summary as
-  `EventRow` (name, words, time, `RepliesLine`: "N replies" opening the thread at that item, outlined, `data-at`), its
-  blocked notice with its card and `RepliesLine` under it), while its State says `working` a typing
+  right under text (a heading's underline), `***` and `___` are never a cut; a post's hidden first line, `<!-- topic <slug>
+  [(<name>, …)][: <summary>] -->` (rules.md's, on each post about a piece of work, its summary for what the user must know;
+  TestPostReports checks the bridge reads its examples) or an older rules.md's `<!-- thread <name>[, <name>…][: <summary>] -->`,
+  `splitThread`, names its topic and the workers it is about: never shown, its topic chips, its workers and its summary on top
+  of its bubble, `ChatLog.tsx`'s `ThreadHead`, each name with its status now (one whose names don't read names nobody, its
+  words the summary: a tag alone never vanishes; a summary that is all its post says wraps, never cut); **topics**
+  (`ui/Topics.tsx`; a worker's thread, beside the chat or over it, is gone since 2026-12-07: the topic filter took its
+  place): the Desk's chat log (`createChatLog`'s `deskName`) publishes its items (`store.ts`'s `setDeskChat`, one at a time,
+  emit), `transcript.ts`'s pure `topicItems` files every item (a thread tag's workers are topics too: each the one a topic tag
+  last put it under, else its own name; the user's messages by their quote, else by what answers them; `pending`:
+  unanswered), `store.ts`'s `deskTopics` once per items, `store.topic` the filter (in memory; the Desk's composer sends under
+  it, `> Topic: <slug> — <summary>` after the quote, `topicLine`/`parseTopic`, its `#composer-topic` × leaving the next
+  message out); a chip on a tagged post (`TopicChip`) filters the chat in place (`Items`: a `Gap` line per run of the rest),
+  and so does a worker's name (`ChatLog.tsx`'s `useWorker`: the topic of it its item is in, `ItemOf`; nav.ts's `openWorker`,
+  a to-do item's and a Recent activity row's too: its latest; filtered to it already, or none, the agent itself,
+  `openAgentNamed`), `TopicBar` over it (Show all, Escape; its workers open the agent), Topics ▾ on a PC, ⋮'s Topics… (a
+  `RowSheet`) on a phone, and a PC's Recent activity row its topic on hover (its event's, `ev.topic`, else its worker's);
+  while its State says `working` a typing
   bubble at the chat's end, after the outbox (`ChatLog.tsx`'s `Typing`, from pane-view's `showTyping`: three dots,
   `motion-safe`, what it does, `compacting…`, else `latestActivity`, its latest tool by its own name, else `thinking…`, and
   at its end ■, `#btn-desk-interrupt`, the turn's only stop (the bubble 18rem wide whatever it says, the label cut short, so ■ never moves sideways: e2e's H4.place), through `createChatLog`'s `interrupt`: on what it stops, away
@@ -1095,8 +1063,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   app's life (e2e observes `#screen`); a route render swaps what is inside them only.
 - **The page never scrolls, not even by script**: `body` is `position: relative; overflow: clip` (style.css). With
   `overflow: hidden` a `scrollIntoView` or a focus could still scroll it whenever something placed absolutely with no
-  positioned ancestor sat past the window's bottom (an `sr-only` label far down a Desk's long column): opening a thread
-  at its item scrolled the whole shell up and left an empty strip under it. The shots' `screen-thread*-pc-short` show it.
+  positioned ancestor sat past the window's bottom (an `sr-only` label far down a Desk's long column): bringing an item into
+  view (a worker's thread opened at it, as there was) scrolled the whole shell up and left an empty strip under it.
 - **A row a finger swipes or presses (`ui/RowTouch.tsx`'s `useRowTouch`: a to-do item's, an agent's, which goes left only)**: while the finger is down the row is moved by its
   style alone, never drawn anew (a node replaced under the finger loses its touchend, and the tap after it with it); what
   a gesture opens is laid over it (the long press's sheet) or comes at the lift (a swipe's Done), never at a threshold.
@@ -1118,7 +1086,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   and its dot on its corners, its name under it, a link that opens it; after the last `+`, Settings on the form for one
   more; at its bottom the connection dot, `#conn-dot`: App.tsx draws it there, else in the topbar (a phone's drawer has one without the id), and ⚙, `SettingsButton`:
   the rail's, `rail`, one `#btn-settings`: a phone's is in its drawer of Desks, the topbar has one only on the no-Desk screen), then the Desk on show's column (`#desk-panel`,
-  `ui/DeskPanel.tsx`, `--desk-w`, 300px by default; its right edge and a thread's left edge are `ui/Resize.tsx`'s handles: a drag, ←/→ while focused, a double click its default again; the width this browser's, localStorage, set on the root as `--desk-pref`/`--thread-pref` as the module loads, which style.css clamps against the window, the chat keeping its room: 220–560px, `--sidebar-w` registered by `@property` so it reads as a length; the Desk's name at the topbar's height, its needs, its agents with their counts,
+  `ui/DeskPanel.tsx`, `--desk-w`, 300px by default; its right edge and the right pane's left edge are `ui/Resize.tsx`'s handles: a drag, ←/→ while focused, a double click its default again; the width this browser's, localStorage, set on the root as `--desk-pref`/`--activity-pref` as the module loads, which style.css clamps against the window, the chat keeping its room: 220–560px, `--sidebar-w` registered by `@property` so it reads as a length; the Desk's name at the topbar's height, its needs, its agents with their counts,
   `StatusCounts`, then Other: the agents no Desk's account lists, of every status, blocked first, as `AgentRow`s,
   `deskGroups`; no Desk has them, and a phone has only their notifications). The Desk on show is `shown.hash`'s
   (App.tsx), so a drawer or Settings in front of a Desk leaves it marked and its column as it is (its rows have no Ask
@@ -1129,10 +1097,9 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   width, for an overlay that should leave it usable (an agent's drawer, from Show here or a notification: the dimmed part
   starts at `--sidebar-w`, so the sidebar stays usable under it). It holds still while a finger is down
   (`useHeldState`). A click on an agent's name at this width (a blocked chip, a worker's name) opens
-  it in herdr (`openAgent` → `focusInHerdr`), or a worker's in a running Desk's chat or on its to-do item its thread
-  (`openWorker`, `ui/Thread.tsx`: a third column, `#app:has(> #thread-pane)`); a click on a row opens its menu, Thread
-  first (a running Desk's rows of a herdr-named agent beside its chat: `AgentRow`'s `thread`, also its first hover icon;
-  the column's Ended today names the ended workers' threads), Open in herdr, then Show here, the drawer, and Stop agent… (a Desk's rows: Ask the orchestrator too).
+  it in herdr (`openAgent` → `focusInHerdr`), but a worker's in a running Desk's chat, on its to-do item or in Recent
+  activity filters the chat to its topic (`openWorker`); the right pane is Recent activity (`ActivityColumn`, a third
+  column, `#app:has(> #activity-pane)`); a click on a row opens its menu, Open in herdr, then Show here, the drawer, and Stop agent… (a Desk's rows: Ask the orchestrator too).
 
 ## Security invariants
 
@@ -1332,8 +1299,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   No herdr, no bridge: a stand-in serves `tools/shots-fixture.ts` (made-up data, typed as the web's
   `State`, so `pnpm run check:contract` fails when it goes stale; the shots are public, so never real
   data in it). Two kinds of shot. A few full screens, `screen-*` (the fixture's `scenes`: a running Desk, one with its
-  question open, a stopped one, a pane over a Desk, Settings; a worker's thread beside a Desk's chat, open and closed
-  again, only on a short PC window, `pc-short`, under the Desk's column taller than it), on a phone and a PC (or the
+  question open, a stopped one, a pane over a Desk, Settings), on a phone and a PC (or the
   sizes a scene names): how the components sit together.
   And each component drawn alone (`web/src/shots.tsx`, the comment lists them first): only a `vite build --mode shots`
   has it (main.tsx's branch, dead code in any other build; app.css leaves the file out of Tailwind's sources, so the CSS

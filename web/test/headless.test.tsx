@@ -11,11 +11,11 @@ import { draftKey, getDraft, getQuote, getRepo, setDraft, setQuote, setRepo } fr
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { openAgentNamed, settingsFieldAsked, settingsOpened } from '../src/nav.ts';
 import { orchestratorOfPane, resolveRoute } from '../src/routes.ts';
-import { closeThread, findPane, markPaneSeen, setAppState, setTopic, store } from '../src/store.ts';
+import { findPane, markPaneSeen, setAppState, setTopic, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
-import { alsoLine, quoteLine } from '../src/transcript.ts';
+import { quoteLine } from '../src/transcript.ts';
 import { closeDeskDrawer, DeskDrawer } from '../src/ui/DeskDrawer.tsx';
 import { agentRepos, deskTopbar, Pane, paneViewOnState, resetRows, StoppedDesk, stoppedDeskTopbar, untilText, usageParts } from '../src/ui/Pane.tsx';
 import { claudeCheckText } from '../src/ui/Settings.tsx';
@@ -242,18 +242,18 @@ describe("a headless orchestrator's Desk", () => {
     assert.ok(container.querySelector('#input-images') === null);
   });
 
-  it("a worker's name in a [yoicks] notice opens its thread (a phone's too); one its chat has none of opens its pane (herdr's name, from the State), or says why not", async () => {
+  it("a worker's name in a [yoicks] notice filters the chat to its topic; the agent, opened by its herdr name (from the State), or why not", async () => {
     await desk(withPilot(idle)); // p3's agent is herdr's w-review (contract.gen.ts)
     location.hash = '#/desk/pilot';
     await answer('/transcript', { ...transcript[0], items: [{ kind: 'user', text: '[yoicks] w-review: working → done\n[yoicks] w-gone: working → done', sidechain: false, ts: null }] });
     const names = [...container.querySelectorAll<HTMLElement>('#chat-log .chat-notice-agent')];
     assert.deepEqual(names.map((b) => b.dataset.agent), ['w-review', 'w-gone']);
     await fire(() => names[0].click());
-    assert.deepEqual([store.thread?.desk, store.thread?.key], ['pilot', 'w-review'], 'its thread (ui/Thread.tsx: thread.test)');
-    await fire(() => names[1].click());
-    assert.equal(store.thread?.key, 'w-gone', 'gone: its thread still, ended');
-    closeThread();
-    // a name no thread has (a to-do item's worker the chat never named): the agent
+    assert.deepEqual(store.topic, { desk: 'pilot', slug: 'w-review' }, 'its topic: its own name, no tag naming another');
+    await fire(() => container.querySelector<HTMLElement>('#chat-log .chat-notice-agent[data-agent="w-gone"]')!.click());
+    assert.deepEqual(store.topic, { desk: 'pilot', slug: 'w-gone' }, 'gone: its topic still');
+    await fire(() => setTopic('pilot', null));
+    // a name the chat has no topic of (a to-do item's worker the chat never named), or one filtered to already: the agent
     await fire(() => openAgentNamed('w-review'));
     assert.equal(location.hash, '#/pane/p3');
     location.hash = '#/desk/pilot';
@@ -918,15 +918,6 @@ describe("a headless orchestrator's Desk", () => {
       assert.deepEqual(getToasts(), [], 'the field shows it: no toast');
       await interrupt(); // a turn yoicks began, or one that had ended
       assert.deepEqual([input().value, getDraft(key)], ['deploy it', 'deploy it']);
-    });
-
-    it("a thread's reply shown in the chat too: its worker's quote, and its Also line kept, so sent again it goes as it went", async () => {
-      await desk(withPilot(working));
-      const quote = '> Agent: w-a — fix it (pane p3, done)';
-      await interrupt({ text: `${quote}\n\n${alsoLine}\n\nmerge it` });
-      assert.deepEqual([getQuote(key), input().value], [quote, `${alsoLine}\n\nmerge it`]);
-      await fire(() => $('#btn-send-enter').click());
-      assert.deepEqual(posts('send'), [{ text: `${quote}\n\n${alsoLine}\n\nmerge it` }]);
     });
 
     it('after a draft, never in its place, and says so', async () => {

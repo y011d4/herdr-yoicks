@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { clearToasts, getToasts } from '../src/notify.ts';
-import { closeThread, setAppState, setDeskChat, store } from '../src/store.ts';
+import { setAppState, setDeskChat, setTopic, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import { actionLabel, dayAt, dueLabel, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel } from '../src/todos.ts';
 import { LONG_PRESS } from '../src/swipe.ts';
@@ -171,7 +171,7 @@ describe('Todos', () => {
     assert.equal(row('d4e5f6').querySelector('[data-todo-note]'), null);
   });
 
-  it("Show in chat, where the Desk's chat on show has the post it came from: after `close`, that post scrolled to and marked; none for an item from before or one the chat doesn't have; a PC's chat collapsing its threads: its thread, at it", async () => {
+  it("Show in chat, where the Desk's chat on show has the post it came from: after `close`, that post scrolled to and marked; none for an item from before or one the chat doesn't have", async () => {
     const o = desk([item('a1b2c3', 'merge it', { source: 'toolu_1' }), item('d4e5f6', 'log in'), item('0a0b0c', 'older', { source: 'toolu_9' })]);
     const call: TimelineItem = { kind: 'tool_use', id: 'toolu_1', name: 'mcp__yoicks__todo', summary: '', todos: null, ask: null, sidechain: false, ts: null };
     const owner = {};
@@ -206,16 +206,30 @@ describe('Todos', () => {
       await fire(() => row('a1b2c3').click());
       await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-show"]')!.click());
       assert.deepEqual([closed.length, getToasts().at(-1)?.title], [1, 'Not in this chat']);
-      // not drawn as itself: a PC's chat collapsing its threads draws a worker's post as a line, or in its thread alone
-      Object.assign(store.view, { deskMode: true, activePaneId: `hl:${o.name}` });
-      await fire(() => row('a1b2c3').click());
-      await fire(() => menu()!.querySelector<HTMLElement>('[data-action="todo-show"]')!.click());
-      assert.deepEqual([store.thread?.desk, store.thread?.key, store.thread?.at], [o.name, 'w-review', 0]);
     } finally {
       setDeskChat(owner, null);
       screen.remove();
+    }
+  });
+
+  it("filters the Desk's chat on show to its worker's topic from the worker's name, after `close` (a phone's drawer of Desks)", async () => {
+    const o = desk([item('a1b2c3', 'merge it', { agent: 'w-review' })]);
+    const owner = {};
+    setDeskChat(owner, { desk: o.name, items: conversationItems([{ kind: 'assistant', text: '<!-- topic img (w-review): PR #1 -->\nPR #1 is open.', sidechain: false, ts: null }], new Map()) });
+    Object.assign(store.view, { deskMode: true, activePaneId: `hl:${o.name}` });
+    location.hash = `#/desk/${o.name}`;
+    try {
+      const closed: (boolean | undefined)[] = [];
+      setAppState({ ...structuredClone(recorded), orchestrators: [o] });
+      ({ container, unmount } = await render(<Todos o={o} now={NOW} close={(f) => closed.push(f)} />));
+      await fire(() => row('a1b2c3').querySelector<HTMLElement>('[data-agent="w-review"]')!.click());
+      assert.deepEqual(closed, [false], 'the drawer closed first, the focus left where it is');
+      assert.deepEqual(store.topic, { desk: o.name, slug: 'img' });
+      assert.ok(container.querySelector('[role="menu"]') === null, 'its own click, not the row\'s menu');
+    } finally {
+      setDeskChat(owner, null);
+      setTopic(o.name, null);
       Object.assign(store.view, { deskMode: false, activePaneId: null });
-      closeThread();
     }
   });
 

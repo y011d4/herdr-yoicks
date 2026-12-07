@@ -16,7 +16,7 @@
  *
  * shots needs no herdr and no bridge: it serves tools/shots-fixture.ts's made-up data and a web build for the shots
  * (DIR = a `pnpm exec vite build --mode shots` web/dist), and shoots, before and after: each full screen (the fixture's
- * `scenes`) on a phone and a PC (or the sizes it names: a short PC window), <scene>-<phone|pc|pc-short>.<side>.png, and
+ * `scenes`) on a phone and a PC (or the sizes it names), <scene>-<phone|pc>.<side>.png, and
  * each component drawn alone at its sizes (web/src/shots.tsx: #/shot/<name>, whose list the after side's #/shot gives; a build without it, from before them,
  * gets a 1x1 PNG for each), <name>-<size>.<side>.png: its box with any dropdown it opened. It writes for each changed
  * one <name>.diff.png (where its pixels differ), and manifest.json (screen, or part: a component; which changed: the
@@ -2869,101 +2869,33 @@ async function h15(c: Ctx) {
   }
 }
 
-/** H16: a worker's thread beside the Desk's chat, on a PC. 'thread <name>' (the fake: <name> started, then two posts tagged
- *  for it, one with a summary) shows the summary on top of its post, no tag; Collapse threads keeps a line of its start and
- *  one of that post, with "1 reply", and hides both posts' words; "1 reply" opens the thread in a column at the window's
- *  right, beside the chat, that post outlined and the reply under it; Escape closes it; Show all shows everything again.
- *  It starts from Show all and leaves this device's choice as it found it (a reused profile may have it collapsed). */
+/** H16: a worker's topic in the Desk's chat, on a PC. 'thread <name>' (the fake: <name> started, then two posts tagged
+ *  for it, one with a summary) shows the summary on top of its post, no tag; a tap on the worker's name there filters the
+ *  chat to its topic (the bar over it, both posts in view); Escape shows the whole chat again. */
 async function h16(c: Ctx) {
   const { pg } = c;
-  const name = `wc-t${Date.now().toString(36)}`; // its own thread, whatever this session had before
+  const name = `wc-t${Date.now().toString(36)}`; // its own topic, whatever this session had before
   const first = `PR #1 by ${name} waits for the event now.`, second = `CI is running for ${name}.`;
-  const toggle = `document.querySelector('#topbar [data-action="threads-toggle"]')`;
-  const collapsed = `(${toggle}?.getAttribute('aria-pressed') === 'true')`;
-  // this run's two posts as the chat shows them in full, by their words
+  // this run's two posts as the chat shows them, by their words
   const post = (words: string) => `[...document.querySelectorAll('#chat-log .chat-assistant')].find((e) => e.textContent.includes(${js(words)}))`;
-  const ev = `[...document.querySelectorAll('#chat-log .chat-event')].filter((e) => e.querySelector('[data-agent=${js(name)}]'))`;
-  let was: boolean | null = null;
+  const bar = `document.querySelector('[data-topic-bar=${js(name)}]')`;
   await mobile(pg, false);
   try {
     await hlDesk(c, 'wc-h1');
-    if ((await pg.until(`!!${toggle}`, 3000)).timeout) throw env("no Collapse threads in wc-h1's topbar");
-    was = await pg.ev(collapsed);
-    if (was) {
-      await pg.tapEl(toggle);
-      if ((await pg.until(`!${collapsed}`, 2000)).timeout) throw env('Show all not taken');
-    }
     await compose(c, `thread ${name}`);
     const head = await pg.until(`!!${post(first)}?.querySelector('.chat-thread')?.textContent.includes('opened PR #1, CI green')
       && !!${post(first)}.querySelector('.chat-thread [data-agent=${js(name)}]') && !!${post(second)} && ![${post(first)}, ${post(second)}].some((e) => e.textContent.includes('<!--'))`, 5000);
-    await pg.tapEl(toggle);
-    const lines = await pg.until(`${ev}.length === 2 && ${ev}[1].textContent.includes('opened PR #1, CI green')
-      && ${ev}[1].querySelector('[data-action="thread-replies"]').textContent === '1 reply' && !${post(first)} && !${post(second)}`, 3000);
-    if (!lines.timeout) await pg.tapEl(`${ev}[1].querySelector('[data-action="thread-replies"]')`);
-    const open = await pg.until(`document.getElementById('thread-name')?.textContent === ${js(name)} && !!document.querySelector('#thread-log [data-at]')?.textContent.includes(${js(first)})
-      && document.getElementById('thread-log').textContent.includes(${js(second)})`, 3000);
-    // a column of its own at the window's right, the chat's beside it
-    const placed = open.timeout ? 'not open' : await pg.ev(`(() => { const t = document.getElementById('thread-pane').getBoundingClientRect(), s = document.getElementById('screen').getBoundingClientRect();
-      return Math.abs(t.right - innerWidth) < 1 && t.left >= s.right - 1 && t.width >= 320 && t.width <= 440 && t.top === 0 && s.width >= 320 ? 'ok' : JSON.stringify([t.left, t.right, t.width, t.top, s.right, s.width]); })()`);
+    if (!head.timeout) await pg.tapEl(`${post(first)}.querySelector('.chat-thread [data-agent=${js(name)}]')`);
+    const filtered = await pg.until(`!!${bar} && !!${post(first)} && !!${post(second)}`, 3000);
     for (const type of ['keyDown', 'keyUp']) await pg.S('Input.dispatchKeyEvent', { type, key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-    const closed = await pg.until(`!document.getElementById('thread-pane')`, 2000);
-    await pg.tapEl(toggle);
-    const all = await pg.until(`!${collapsed} && !document.querySelector('#chat-log .chat-event') && !!${post(first)} && !!${post(second)}`, 3000);
-    result(c, !head.timeout && !lines.timeout && !open.timeout && placed === 'ok' && !closed.timeout && !all.timeout, 'H16',
-      `head=${ms(head)},lines=${ms(lines)},open=${ms(open)},placed=${placed},closed=${ms(closed)},all=${ms(all)}`,
-      `1280px, from Show all, 'thread <name>' on wc-h1: its summary on top of its post within 5s, neither post showing its tag; Collapse threads: two lines of it (its start, ` +
-        'the post\'s summary with "1 reply"), both posts\' words hidden within 3s; "1 reply" opens its thread within 3s, the post outlined and the reply in it, a column at the ' +
-        'window\'s right (320-440px, from the top) beside the chat; Escape closes it within 2s; Show all shows both posts again within 3s');
+    const all = await pg.until(`!document.querySelector('[data-topic-bar]') && !document.querySelector('#chat-log .chat-gap')`, 2000);
+    result(c, !head.timeout && !filtered.timeout && !all.timeout, 'H16', `head=${ms(head)},filtered=${ms(filtered)},all=${ms(all)}`,
+      `1280px, 'thread <name>' on wc-h1: its summary on top of its post within 5s, neither post showing its tag; a tap on its name there filters ` +
+        'the chat to its topic within 3s (the bar over it, both posts in view); Escape shows the whole chat again within 2s');
   } finally {
-    // this device's choice as it was
-    if (was !== null && await pg.ev(`!!${toggle} && ${collapsed} !== ${was}`)) await pg.tapEl(toggle);
+    if (await pg.ev(`!!document.querySelector('[data-action="topic-clear"]')`)) await pg.tapEl(`document.querySelector('[data-action="topic-clear"]')`);
     await mobile(pg, true);
   }
-}
-
-/** H17: a worker's thread on a phone: a sheet over the Desk's chat, the whole screen, on a history entry of its own.
- *  'thread <name>' (H16's fake); a tap on its name on top of its post opens the sheet with both posts; Back closes it onto
- *  the chat as it was scrolled, the Desk's route unchanged; Forward shows it again, and its ← closes it, the chat still there. */
-async function h17(c: Ctx) {
-  const { pg } = c;
-  const name = `wc-p${Date.now().toString(36)}`; // its own thread, whatever this session had before
-  const first = `PR #1 by ${name} waits for the event now.`, second = `CI is running for ${name}.`;
-  await hlDesk(c, 'wc-h1');
-  await compose(c, `thread ${name}`);
-  const named = `[...document.querySelectorAll('#chat-log .chat-thread [data-agent=${js(name)}]')].at(-1)`;
-  // both posts in, its turn over (no typing bubble to go and move the chat after the look)
-  const head = await pg.until(`!!${named} && ${CHAT}.includes(${js(second)}) && !document.getElementById('btn-desk-interrupt')`, 5000);
-  if (head.timeout) return result(c, false, 'H17', 'head=timeout', `'thread ${name}' on wc-h1: its post's heading within 5s`);
-  const p = await pg.at(named);
-  const scrolled = `document.getElementById('chat-log').scrollTop`;
-  const top = await pg.ev(scrolled);
-  const kept = `Math.abs(${scrolled} - ${top}) <= 1`;
-  await pg.tap(p.x, p.y);
-  const log = `(document.getElementById('thread-log')?.textContent ?? '')`;
-  const open = await pg.until(`document.getElementById('thread-name')?.textContent === ${js(name)} && typeof history.state?.thread === 'number'
-    && ${log}.includes(${js(first)}) && ${log}.includes(${js(second)}) && (() => { const r = document.querySelector('.thread-sheet #thread-pane').getBoundingClientRect();
-      return Math.abs(r.left) < 1 && Math.abs(r.top) < 1 && Math.abs(r.right - innerWidth) < 1 && Math.abs(r.bottom - innerHeight) < 1; })()`, 3000);
-  await pg.ev('history.back()');
-  const back = await pg.until(`!document.querySelector('.thread-sheet') && location.hash === '#/desk/wc-h1' && ${kept}`, 3000);
-  // Forward: the thread drawn once and kept (a sheet shown again once flashed its content, took it away a frame, then slid
-  // it in: a tap could fall in that gap), the times its name is added to and taken from the page counted for 800ms
-  const drawn = await pg.ev(`new Promise((done) => {
-    let added = 0, removed = 0;
-    const has = (nodes) => [...nodes].some((n) => n.nodeType === 1 && (n.id === 'thread-name' || !!n.querySelector('#thread-name')));
-    const mo = new MutationObserver((ms) => { for (const m of ms) { if (has(m.addedNodes)) added++; if (has(m.removedNodes)) removed++; } });
-    mo.observe(document.body, { childList: true, subtree: true });
-    history.forward();
-    setTimeout(() => { mo.disconnect(); done(added + '/' + removed); }, 800);
-  })`);
-  const again = await pg.until(`document.getElementById('thread-name')?.textContent === ${js(name)}`, 3000);
-  if (!again.timeout) await pg.tapEl(`document.getElementById('btn-thread-close')`);
-  const closed = await pg.until(`!document.querySelector('.thread-sheet') && history.state?.thread === undefined && location.hash === '#/desk/wc-h1' && ${kept}`, 3000);
-  result(c, !open.timeout && !back.timeout && drawn === '1/0' && !again.timeout && !closed.timeout, 'H17',
-    `head=${ms(head)},top=${top},open=${ms(open)},back=${ms(back)},drawn=${drawn},again=${ms(again)},closed=${ms(closed)}`,
-    `390px, 'thread <name>' on wc-h1: a tap on its name over its post opens its thread within 3s, both posts in it, a sheet over the whole screen on a ` +
-      "history entry of its own; Back closes it within 3s onto #/desk/wc-h1, the chat's scrollTop as before (±1px); Forward shows it again within 3s, " +
-      "drawn once and kept (drawn=1/0: its name added once, never taken away, in 800ms), and ← " +
-      'closes it within 3s, its entry gone, the chat still where it was');
 }
 
 /** H7: the preview restarts: wc-h1 comes back on the same session, its chat still there. */
@@ -3532,7 +3464,6 @@ const ITEMS: Item[] = [
   { id: 'H14', tier: 1, needs: ['hl'], run: h14 },
   { id: 'H15', tier: 1, needs: ['hl'], run: h15 },
   { id: 'H16', tier: 1, needs: ['hl'], run: h16 },
-  { id: 'H17', tier: 1, needs: ['hl'], run: h17 },
   { id: 'W3', tier: 1, needs: ['hl', 'rowstop'], run: w3 }, // wc-h1 running, and setup's workspace for its tab
   { id: 'W4', tier: 1, needs: ['hl', 'rowstop'], run: w4 }, // the same
   { id: 'H7', tier: 1, needs: ['hl'], run: h7 },
@@ -3711,9 +3642,6 @@ const SIZES = [
   // the narrowest phone, for the components that ask for it (shots.tsx's sizes); its name ends as a phone's: the viewer
   // shows those at 2x
   { id: 'narrow-phone', metrics: { width: 320, height: 640, deviceScaleFactor: 2, mobile: true } },
-  // a short PC window (one snapped to the top half of a 1080p screen, under the browser's bars), for the full screens
-  // that ask for it (shots-fixture.ts's scenes' sizes): a Desk's column runs past its bottom
-  { id: 'pc-short', metrics: { width: 1280, height: 420, deviceScaleFactor: 1, mobile: false } },
 ];
 
 /** A bridge's stand-in over the fixture, loopback only: its reads, a /ws that sends the State once, and the web build

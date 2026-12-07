@@ -3,18 +3,19 @@
  * event (its time, an icon in a status's color, its words, its PR's link), a line where the user last looked ("new since
  * you looked", the bridge's mark, one for every device). A row the Desk's chat on show has a post for (transcript.ts's
  * activityPost) takes the chat there and marks it (ChatLog.tsx's showTodoSource, as a to-do item's Show in chat); a
- * worker's name opens its thread (nav.ts's openWorker), a PR's link the PR. On a PC it is the right pane's default
- * (ActivityPane: ui/Thread.tsx's ThreadPane draws it where no thread is open, in the thread's column, of the thread's width
- * and handle), which folds to a strip at the window's edge (ActivityStrip; FOLD_QUERY); on a phone a tab of the drawer of
+ * worker's name filters the chat to its topic (nav.ts's openWorker), a PR's link opens the PR. On a PC it is the right pane
+ * (ActivityColumn: ActivityPane, with a handle that resizes it), which folds to a strip at the window's edge (ActivityStrip;
+ * FOLD_QUERY); on a phone a tab of the drawer of
  * Desks (ui/DeskPanel.tsx). The user has looked at it once it has been in view, the window focused, for SEEN_AFTER
  * (useLook: POST …/activity/seen); the line stays where it was while they look, and moves the next time they come to it.
  */
 import { ActionIcon, Anchor, Group, Text, UnstyledButton } from '@mantine/core';
+import { useMediaQuery } from '@mantine/hooks';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { activityLook, activityParts, clock, newSince, readActivity, readOlder, SEEN_AFTER, setFolded, type ActivityIcon, type useActivity } from '../activity.ts';
+import { activityLook, activityParts, clock, FOLD_QUERY, newSince, readActivity, readOlder, SEEN_AFTER, setFolded, useActivity, useFolded, type ActivityIcon } from '../activity.ts';
 import { apiPost } from '../api.ts';
 import { openWorker } from '../nav.ts';
-import { closeThread, deskThreads, deskTopics, store, subscribe, threadKey } from '../store.ts';
+import { deskChatItems, deskTopics, store, subscribe } from '../store.ts';
 import { linkLabel } from '../todos.ts';
 import { activityPost } from '../transcript.ts';
 import type { ActivityEvent } from '../types.ts';
@@ -30,7 +31,7 @@ export interface Look { id: number; at: number | null }
 const C = (x: number, y: number, r: number): string => `M${x - r} ${y}a${r} ${r} 0 1 0 ${2 * r} 0a${r} ${r} 0 1 0 ${-2 * r} 0`;
 const RING = C(12, 12, 9);
 const SQUARE = 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z';
-const ICONS: Record<ActivityIcon | 'fold' | 'unfold' | 'back', string> = {
+const ICONS: Record<ActivityIcon | 'fold' | 'unfold', string> = {
   pr: `${C(18, 18, 3)}${C(6, 6, 3)}M13 6h3a2 2 0 0 1 2 2v7M6 9v12`,
   merged: `${C(18, 18, 3)}${C(6, 6, 3)}M6 21V9a9 9 0 0 0 9 9`,
   deploy: 'M4.5 16.5c-1.5 1.26-2 5-2 5s3.74-.5 5-2c.71-.84.7-2.13-.09-2.91a2.18 2.18 0 0 0-2.91-.09zM12 15l-3-3a22 22 0 0 1 2-3.95A12.88 12.88 0 0 1 22 2c0 2.72-.78 7.5-6 11a22.35 22.35 0 0 1-4 2zM9 12H4s.55-3.03 2-4c1.62-1.08 5 0 5 0M12 15v5s3.03-.55 4-2c1.08-1.62 0-5 0-5',
@@ -47,7 +48,6 @@ const ICONS: Record<ActivityIcon | 'fold' | 'unfold' | 'back', string> = {
   answered: 'M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2zM8.5 10l2 2 4-4',
   fold: `${SQUARE}M15 3v18M8 9l3 3-3 3`,
   unfold: `${SQUARE}M15 3v18M10 15l-3-3 3-3`,
-  back: 'M19 12H5m7 7-7-7 7-7',
 };
 const svg = (name: keyof typeof ICONS, size: number): ReactNode => icon(<path d={ICONS[name]} />, size);
 const COLOR = { done: 'var(--color-done)', blocked: 'var(--color-blocked)', idle: 'var(--color-idle)', accent: 'var(--color-accent)', dim: 'var(--color-text-dim)' };
@@ -85,22 +85,14 @@ const New = ({ n, short = false }: { n: string; short?: boolean }) => !!n && (
     {short ? n : `${n} new`}</span>
 );
 
-/** Folds a PC's right pane to its strip (a thread open in it closes). */
-export const FoldButton = () => (
+/** Folds a PC's right pane to its strip. */
+const FoldButton = () => (
   <ActionIcon variant="default" size={22} className="shrink-0" data-action="activity-fold" aria-label="Hide the pane" title="Hide the pane (the chat takes its room)"
-    onClick={() => { closeThread(); setFolded(true); }}>{svg('fold', 13)}</ActionIcon>
-);
-
-/** A thread's way back to Recent activity, in its head on a PC (`n`: what came since the user last looked). */
-export const BackToActivity = ({ n }: { n: string }) => (
-  <UnstyledButton id="btn-thread-close" className="-ml-1 flex shrink-0 items-center gap-1 rounded-md py-0.5 pr-1.5 pl-0.5 text-[12px] font-semibold text-(--color-accent) hover:bg-(--color-surface-2)"
-    aria-label={n ? `Back to Recent activity, ${n} new` : 'Back to Recent activity'} title="Back to Recent activity (Esc)" onClick={closeThread}>
-    {svg('back', 13)}Activity<New n={n} />
-  </UnstyledButton>
+    onClick={() => setFolded(true)}>{svg('fold', 13)}</ActionIcon>
 );
 
 /** A PC's right pane folded: a strip at the window's edge, which opens it again (`n`: what came since the user last looked). */
-export const ActivityStrip = ({ n }: { n: string }) => (
+const ActivityStrip = ({ n }: { n: string }) => (
   <aside id="activity-pane" data-folded="" aria-label="Recent activity" className="h-full">
     <UnstyledButton className="flex h-full w-full flex-col items-center gap-2.5 border-l border-(--color-border) bg-(--color-surface) pt-3 text-(--color-text-dim) hover:bg-(--color-surface-2) hover:text-(--color-text)"
       data-action="activity-unfold" aria-label={n ? `Show Recent activity, ${n} new` : 'Show Recent activity'} title="Show Recent activity" onClick={() => setFolded(false)}>
@@ -110,9 +102,20 @@ export const ActivityStrip = ({ n }: { n: string }) => (
   </aside>
 );
 
-/** A PC's right pane on Recent activity: its head (the Desk, how many came since the user last looked, ⇥ to fold it), the
- *  list, the thread's handle on its left edge (one width for both). `covered`: an overlay is over it. */
-export function ActivityPane({ desk, act, from, covered }: { desk: string; act: Activity; from: Look; covered: boolean }) {
+/** A PC's right pane, Desk `desk`'s Recent activity, or its strip, folded (this device's choice; none made: a window too
+ *  narrow for it beside the chat). `covered`: an overlay is over it. */
+export function ActivityColumn({ desk, covered }: { desk: string; covered: boolean }) {
+  const roomy = useMediaQuery(FOLD_QUERY, true, { getInitialValueInEffect: false });
+  const fold = useFolded() ?? !roomy;
+  const state = useSyncExternalStore(subscribe, () => store.appState);
+  const act = useActivity(desk, !fold && !covered, state);
+  const from = useLook(desk, act, !fold && !covered);
+  return fold ? <ActivityStrip n={newSince(act, act.mark?.seen ?? 0)} /> : <ActivityPane desk={desk} act={act} from={from} covered={covered} />;
+}
+
+/** The pane unfolded: its head (the Desk, how many came since the user last looked, ⇥ to fold it), the list, a handle on
+ *  its left edge. */
+function ActivityPane({ desk, act, from, covered }: { desk: string; act: Activity; from: Look; covered: boolean }) {
   const o = useSyncExternalStore(subscribe, () => store.appState?.orchestrators.find((x) => x.name === desk));
   return (
     <aside id="activity-pane" aria-label="Recent activity" inert={covered} className="relative flex h-full min-h-0 flex-col border-l border-(--color-border) bg-(--color-bg)">
@@ -140,8 +143,7 @@ const dateLabel = (t: number): string => new Date(t).toLocaleDateString('en-US',
 /** Desk `desk`'s events (`act`), by day, the line at `from`. `close`: a phone's drawer of Desks it is in, which a jump to
  *  the chat closes first (its rows then wrap to two lines, the link under them). */
 export function ActivityList({ desk, act, from, close }: { desk: string; act: Activity; from: Look; close?: (focus?: boolean) => void }) {
-  const threads = useSyncExternalStore(subscribe, deskThreads);
-  const items = threads?.desk === desk ? threads.items : null; // its chat on show, where its rows take it
+  const items = useSyncExternalStore(subscribe, () => deskChatItems(desk)); // its chat on show, where its rows take it
   // a row's topic in that chat: its event's (a report's topic line), else, for an event without one (an older
   // bridge's), its worker's (its latest one)
   const topics = useSyncExternalStore(subscribe, deskTopics);
@@ -184,8 +186,8 @@ export function ActivityList({ desk, act, from, close }: { desk: string; act: Ac
     }
     const post = items && activityPost(items, ev);
     rows.push(<Row key={ev.id} ev={ev} jump={post ? () => { setPicked(ev.id); showTodoSource(desk, post, close); } : undefined} picked={picked === ev.id} phone={!!close} desk={desk} topic={close ? undefined : topicOf(ev)}
-      // a worker's name: the thread its post here is in (a name used again since: the earlier one's), else its latest
-      worker={(name) => openWorker(name, desk, post ? threadKey(desk, name, post.post) : null)} />);
+      // a worker's name: the chat filtered to the row's topic, else that worker's latest (a report about several names each)
+      worker={(name) => openWorker(name, desk, topicOf({ ...ev, agent: name }), close)} />);
   }
   return (
     <div role="list" aria-label="Recent activity" className="text-[13px]">

@@ -7,7 +7,7 @@
  */
 import { Button, Menu, Text, UnstyledButton } from '@mantine/core';
 import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from 'react';
-import { openWorker, paneNamed } from '../nav.ts';
+import { openAgentNamed, paneNamed } from '../nav.ts';
 import { isOverlay } from '../routes.ts';
 import { deskTopics, emit, setTopic, store, subscribe, type TopicInfo } from '../store.ts';
 import { useWide } from '../theme.ts';
@@ -28,13 +28,14 @@ let listShown = false;
 /** Opens (or closes) a phone's list of topics. */
 export const showTopicList = (on: boolean): void => { listShown = on; emit(); };
 
-/** Over Desk `desk`'s chat while it is filtered to a topic: "Showing # topic", its workers (each opening it, as a notice's
- *  name does), how many of the chat's items it shows, and Show all (× on a phone, where the topic opens the list). */
+/** Over Desk `desk`'s chat while it is filtered to a topic: "Showing # topic", its workers (each opening the agent
+ *  itself: its drawer, on a PC herdr), how many of the chat's items it shows, and Show all (× on a phone, where the topic
+ *  opens the list). */
 export function TopicBar({ desk }: { desk: string }) {
   const slug = useShown(desk);
   const t = useTopics(desk);
   const wide = useWide();
-  // Escape shows the whole chat again: the top sheet's (a thread or Settings opened after it closes first), never one
+  // Escape shows the whole chat again: the top sheet's (Settings opened after it closes first), never one
   // typed in a field (the composer, a card's Type something), nor under a drawer
   const all = useCallback(() => {
     const at = document.activeElement;
@@ -57,7 +58,7 @@ export function TopicBar({ desk }: { desk: string }) {
       <span className="order-last flex min-w-0 basis-full items-center gap-2.5 overflow-hidden text-[12.5px] text-(--color-text-dim) lg:order-none lg:basis-auto">
         {x?.workers.map((w) => (
           <UnstyledButton key={w} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap underline-offset-2 hover:text-(--color-text) hover:underline" fz="inherit"
-            title={w} data-agent={w} onClick={() => openWorker(w, desk)}><StatusDot status={status(w)} /><span className="truncate">{w}</span></UnstyledButton>
+            title={w} data-agent={w} onClick={() => openAgentNamed(w)}><StatusDot status={status(w)} /><span className="truncate">{w}</span></UnstyledButton>
         ))}
       </span>
       <span className="ml-auto text-[12px] whitespace-nowrap text-(--color-text-dim) tabular-nums">{`${shown} of ${t.items.length}`}</span>

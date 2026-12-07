@@ -21,8 +21,8 @@
  * at most (all of it on hover and in its sheet). Done, Dismiss and Snooze turn the item into a line saying so with Undo for todos.ts's
  * UNDO_WINDOW (5 s), and only then is the request sent: an Undo sends nothing (`act`). Meanwhile it is out of every count
  * (openTodos), back in at an Undo or a failure. A link shows a GitHub PR's
- * repository and number, any other its host (todos.ts's linkLabel); an agent's name opens it (nav.ts's openWorker: on a PC
- * its thread beside the Desk's chat, where that chat has one).
+ * repository and number, any other its host (todos.ts's linkLabel); an agent's name filters the Desk's chat on show to its topic
+ * (nav.ts's openWorker; filtered to it already, or none: the agent itself).
  */
 import { Anchor, Badge, Button, CloseButton, Group, Loader, Menu, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from 'react';
@@ -76,8 +76,8 @@ const head = (text: string): ReactNode => <Text fz={11} fw={700} c="dimmed" tt="
 /** What waits on the user at Desk `o` (`s`: its agents' summary): its orchestrator's question, its blocked agents
  *  and its to-do list. A Desk's column's (ui/DeskPanel.tsx: its blocked agents as rows, whose menu asks about one with
  *  `askAgent`). */
-export function NeedsList({ o, s, now, ask, askAgent, thread, close }:
-  { o: OrchestratorView; s: DeskSummary; now: number; ask?: (it: TodoItem) => void; askAgent?: (c: DashboardCard) => void; thread?: string; close?: (focus?: boolean) => void }) {
+export function NeedsList({ o, s, now, ask, askAgent, close }:
+  { o: OrchestratorView; s: DeskSummary; now: number; ask?: (it: TodoItem) => void; askAgent?: (c: DashboardCard) => void; close?: (focus?: boolean) => void }) {
   return (
     <Stack gap={12}>
       {asksUser(o) && <Text data-asks="" fz={13} c="blocked" fw={600}>{`${orchestratorLabel(o)} is waiting for your answer, below the chat.`}</Text>}
@@ -87,18 +87,18 @@ export function NeedsList({ o, s, now, ask, askAgent, thread, close }:
           {`${putOff(o) > 1 ? `${putOff(o)} questions wait` : 'A question waits'} for your answer later, ${o.paneId ? 'below the chat' : 'once it is started'}.`}
         </Text>
       )}
-      <Blocked cards={s.blocked} ask={askAgent} askOff={!!o.headless?.pending} thread={thread} close={close} />
+      <Blocked cards={s.blocked} ask={askAgent} askOff={!!o.headless?.pending} close={close} />
       {(o.todos?.length ?? 0) > 0 && <Stack gap={4}>{head('To-do')}<Todos o={o} now={now} ask={ask} close={close} /></Stack>}
     </Stack>
   );
 }
 
-/** Agents waiting on the user, under "Waiting on you", as rows (AgentRow: its menu, with its Ask, `ask`/`askOff`, and its thread, `thread`;
+/** Agents waiting on the user, under "Waiting on you", as rows (AgentRow: its menu, with its Ask, `ask`/`askOff`;
  *  its Answer…, after `close`, the drawer of Desks it is in). Nothing without any. */
-export function Blocked({ cards, ask, askOff, thread, close }:
-  { cards: DashboardCard[]; ask?: (c: DashboardCard) => void; askOff?: boolean; thread?: string; close?: (focus?: boolean) => void }) {
+export function Blocked({ cards, ask, askOff, close }:
+  { cards: DashboardCard[]; ask?: (c: DashboardCard) => void; askOff?: boolean; close?: (focus?: boolean) => void }) {
   if (!cards.length) return null;
-  return <Stack gap={0} className="-mx-3"><div className="px-3 pb-1">{head('Waiting on you')}</div>{cards.map((c) => <AgentRow key={c.pane.paneId} card={c} ask={ask} askOff={askOff} thread={thread} close={close} />)}</Stack>;
+  return <Stack gap={0} className="-mx-3"><div className="px-3 pb-1">{head('Waiting on you')}</div>{cards.map((c) => <AgentRow key={c.pane.paneId} card={c} ask={ask} askOff={askOff} close={close} />)}</Stack>;
 }
 
 /** Desk `o`'s items: the ones to do now, then Later (n), closed until tapped. Nothing without items. `ask`:
@@ -307,7 +307,7 @@ function Todo({ desk, item, now, ask, off, close }: { desk: string; item: TodoIt
               {item.note && <Text fz={12} c="dimmed" lineClamp={2} className="wrap-anywhere" title={item.note} data-todo-note="">{item.note}</Text>}
               {(item.agent || link || due) && (
                 <Group gap={10} className="text-[12px]">
-                  {item.agent && <Anchor component="button" fz={12} data-agent={item.agent} onClick={(e) => { own(e); openWorker(item.agent!, desk); }}>{item.agent}</Anchor>}
+                  {item.agent && <Anchor component="button" fz={12} data-agent={item.agent} onClick={(e) => { own(e); openWorker(item.agent!, desk, null, close); }}>{item.agent}</Anchor>}
                   {link && <Anchor href={item.url!} target="_blank" rel="noopener noreferrer" fz={12} className="wrap-anywhere" data-link={link} onClick={own}>{`${link} ↗`}</Anchor>}
                   {due && <Text span fz={12} fw={due.past ? 600 : undefined} c={due.past ? 'blocked' : 'dimmed'} data-due={due.past ? 'past' : 'later'}>{due.past ? `due ${due.text}` : due.text}</Text>}
                   {review && <ReviewMark />}

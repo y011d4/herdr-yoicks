@@ -5,7 +5,7 @@
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
-import { setAppState, setThreadsCollapsed, setTopic, store } from '../src/store.ts';
+import { setAppState, setTopic, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import { quoteLine, type TimelineItem } from '../src/transcript.ts';
 import { createChatLog, showTodoSource, type ChatLog } from '../src/ui/ChatLog.tsx';
@@ -38,14 +38,15 @@ beforeEach(async () => {
   fakeMedia(WIDE_QUERY, true);
   setAppState(structuredClone(recorded));
   chat = document.body.appendChild(document.createElement('div'));
-  await act(async () => { log = createChatLog(chat, { desk: true, threads: 'personal' }); log.reset(CHAT); });
+  await act(async () => { log = createChatLog(chat, { desk: true, deskName: 'personal' }); log.reset(CHAT); });
 });
 afterEach(async () => {
   for (const un of unmounts.splice(0)) await un();
   await act(async () => { log?.destroy(); await Promise.resolve(); });
   chat.remove();
   setTopic('personal', null);
-  setThreadsCollapsed(false);
+  store.view.deskMode = false;
+  store.view.activePaneId = null;
   setAppState(null);
   vi.unstubAllGlobals();
 });
@@ -53,7 +54,7 @@ afterEach(async () => {
 describe('a Desk\'s chat by topic', () => {
   it('filters the chat in place from a post\'s chip: its items, a line per run of the rest, the unanswered message at its end', async () => {
     assert.deepEqual(texts(chat, '.chat-thread [data-topic]'), ['#img', '#img', '#w-docs'], 'a chip on each tagged post');
-    assert.ok($(chat, '.chat-thread [data-agent="w-review"]'), 'its workers still open their threads');
+    assert.ok($(chat, '.chat-thread [data-agent="w-review"]'), 'its workers by name');
     const bar = await render(<TopicBar desk="personal" />);
     unmounts.push(bar.unmount);
     assert.equal(bar.container.textContent, '', 'no bar while it shows all');
@@ -93,12 +94,21 @@ describe('a Desk\'s chat by topic', () => {
     assert.equal(store.topic, null);
   });
 
-  it('files a message by its answer once one comes, and shows everything while collapsed threads would hide it', async () => {
+  it('files a message by its answer once one comes', async () => {
     await fire(() => setTopic('personal', 'w-docs'));
     await act(async () => log!.append([a('<!-- thread w-docs: and its test -->\nAdded.')]));
     assert.deepEqual(shown(), ['— 4 messages in other topics —', 'Fix the flaky test.', 'A race.', 'one more thing', 'Added.'], 'answered in the topic: in it');
-    await fire(() => setThreadsCollapsed(true));
-    assert.ok(!$(chat, '.chat-event'), 'filtered: no collapsed lines');
+  });
+
+  it("filters the Desk's chat on show to a worker's topic from its name; filtered to it already, opens the agent itself", async () => {
+    store.view.deskMode = true;
+    store.view.activePaneId = 'hl:personal';
+    const focused: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => { focused.push(url); return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) }); });
+    await fire(() => $(chat, '.chat-notice [data-agent="w-review"]')!.click());
+    assert.deepEqual(store.topic, { desk: 'personal', slug: 'img' }, 'its notice: the topic a tag puts it under');
+    await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
+    assert.deepEqual(focused, ['/api/panes/p3/focus'], 'filtered to it already: the agent, in herdr (a PC)');
   });
 
   it('shows a message sent under the topic in it at once, before any answer, with its label', async () => {

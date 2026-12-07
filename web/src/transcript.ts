@@ -1,8 +1,8 @@
 /**
  * transcript.ts — Claude Code's transcript items (TimelineItem) for the chat view, pure: the markdown
  * of its prose as escaped HTML (renderMarkdown, inlineMarkdown), the [yoicks] notices of a user turn,
- * what a Desk's chat keeps (conversationItems, latestActivity), and its posts' thread tags and the threads they make
- * (splitThread, threadItems, threadReplies). ui/ChatLog.tsx draws the items;
+ * what a Desk's chat keeps (conversationItems, latestActivity), and its posts' topic (or older thread) tags and the topics
+ * they make (splitThread, topicItems). ui/ChatLog.tsx draws the items;
  * pane-view.ts owns the container and its live updates.
  *
  * TimelineItem mirrors the Go bridge's (internal/bridge/types.go): the two share
@@ -527,10 +527,8 @@ function afterTodo(post: TimelineItem, calls: Map<string, ToolUse>): TimelineIte
 export interface TodoSource {
   /** the quote lines (ui/ChatLog.tsx's data-quote) of the posts to show, the best first (a question card: its call's id, its data-call) */
   lines: string[];
-  /** the post after the call, the last of `lines` (a chat collapsing its threads finds it in its thread) */
+  /** the post after the call, the last of `lines` */
   post: TimelineItem;
-  /** the worker it is about, whose thread that is where the post is about several (an activity event's) */
-  agent?: string | null;
 }
 
 /**
@@ -590,19 +588,18 @@ export function activityPost(items: TimelineItem[], ev: ActivityRef): TodoSource
     }
     postIndex.set(items, ix);
   }
-  const { agent } = ev;
   const notice = ev.notice ? oneLine(ev.notice) : '';
-  if (notice && ix.notices.has(notice)) return { lines: [quoteLine('notice', notice)], post: ix.notices.get(notice)!, agent };
+  if (notice && ix.notices.has(notice)) return { lines: [quoteLine('notice', notice)], post: ix.notices.get(notice)! };
   const call = ev.toolUse ? ix.calls.get(ev.toolUse) : undefined;
-  if (call?.kind === 'tool_use') return { lines: [call.id], post: call, agent };
+  if (call?.kind === 'tool_use') return { lines: [call.id], post: call };
   if (call?.kind === 'user') {
     const { before, after } = splitNotices(call.text);
-    return { lines: [...before, ...after].map((l) => quoteLine('notice', l)), post: call, agent };
+    return { lines: [...before, ...after].map((l) => quoteLine('notice', l)), post: call };
   }
   const report = ev.kind === 'report' ? ix.reports.get(`${ev.topic ?? ''}\n${ev.agent ?? ''}\n${oneLine(ev.text)}`) : undefined;
   if (!report) return null;
   const { summary, body } = splitThread((report as { text: string }).text);
-  return { lines: [quoteLine('you', body.trim() ? body : summary)], post: report, agent };
+  return { lines: [quoteLine('you', body.trim() ? body : summary)], post: report };
 }
 
 // What the orchestrator suggests the user send next (rules.md): a hidden block at the very end of its message,
@@ -687,142 +684,13 @@ export function splitThread(text: string): ThreadTag {
   return { names, summary: colon < 0 ? '' : oneLine(m[2].slice(colon + 1)), body, ...(topic ? { topic: topic[1] } : {}) };
 }
 
-/** The workers a tag routes its post to (threadItems): its names; a topic tag naming none, its slug (a one-worker job's
- *  topic may be that worker's name: one the chat knows no worker by is nobody's). */
-export const tagWorkers = (t: ThreadTag): string[] => (t.names.length || !t.topic ? t.names : [t.topic]);
-
 // whether a post shows anything in a Desk's chat: its words, or its tag's heading (a summary, or several workers: ui/ChatLog.tsx's ThreadHead)
 const shows = (post: string): boolean => { const t = splitThread(post); return !!t.body.trim() || !!t.summary || t.names.length > 1; };
 
-// the bridge's lines that name a worker without WORKER_NOTICE's form: its worktree removed (`removed <dir> …`, the dir its
-// start named: `started <name> (pane <id>) in <dir>; …`), and a to-do item of its ticked off by the user (`… (<name>, <url>)`)
-const STARTED_IN = /^\[yoicks\] started ([a-z][a-z0-9_-]{0,31}) \(pane [^)]*\) in (.+?)(?:; |$)/s;
-const REMOVED = '[yoicks] removed ';
+// the bridge's line that names a worker without WORKER_NOTICE's form: a to-do item of its ticked off by the user
+// (`… (<name>, <url>)`)
 const TICKED_OFF = /^\[yoicks\] to-do (?:done|dismissed) by the user: .*\(([a-z][a-z0-9_-]{0,31})(?:, [^()]*)?\)$/s;
 const TODO_WORKER = / \(id \S+, worker ([a-z][a-z0-9_-]{0,31})(?:, \S+)?\)$/; // its last group, todoQuote's
-
-export interface Threads {
-  /** what the Desk's chat keeps: everything but what went to a thread alone */
-  central: TimelineItem[];
-  /** each worker's thread by its key, its herdr name (a name started again: `<name>#2`, `#3`…), in the chat's order */
-  threads: Map<string, TimelineItem[]>;
-  /** each piece of a user turn cut where its parts go apart: the item it was cut from (the one the chat shows whole) */
-  cutFrom: Map<TimelineItem, TimelineItem>;
-}
-
-/**
- * A Desk's chat (conversationItems') as its central chat and its workers' threads; nothing is lost, and what can't be told
- * stays central (fail open). A worker is a name in `workers` (the State's agents' herdr names) or one the bridge's notices
- * tell of (its start, a task sent to it, its status change); any other name is nobody's. What goes where:
- * - a post tagged for one worker (splitThread): its thread, and central too when it has a summary (the chat's line of it);
- *   for several: central, in full, and each one's thread (there, a reference to it); untagged, or naming nobody: central;
- * - the bridge's notices about a worker (a status change, a start, a task sent or not, its worktree removed, a to-do item
- *   of its done or dismissed by the user): its thread, but its start stays central too (where its thread begins, in a
- *   chat that collapses its threads), and so does a worker's last status notice saying it turned blocked (the chat's card
- *   of what it waits on hangs under it: lastBlocked);
- * - the user's message quoting an agent (Ask, a reply in its thread: `> Agent: <name> …`) or a to-do item with a worker:
- *   that worker's thread, and central too where it says so (parseQuote's `also`);
- * - everything else (the user's own words, the Desk's questions, a compaction…): central.
- * A user turn whose parts go apart (a wake-up telling of two workers) is cut into one item per part. A thread starts again
- * at a start of its name that comes after it has items (a name used again is another worker's job).
- */
-export function threadItems(items: TimelineItem[], workers: Iterable<string>): Threads {
-  const known = new Set(workers);
-  for (const it of items) {
-    if (it.kind !== 'user') continue;
-    const { before, after } = splitNotices(it.text);
-    for (const l of [...before, ...after]) {
-      // not a task not sent (it may have named nobody), nor another line of that shape (`[yoicks] direnv: …`)
-      const m = WORKER_NOTICE.exec(l);
-      if (m && (m[1] === '[yoicks] started ' || m[1] === '[yoicks] sent to ' || STATUS_NOTICE.test(l))) known.add(m[2]);
-    }
-  }
-  const central: TimelineItem[] = [];
-  const threads = new Map<string, TimelineItem[]>();
-  const cutFrom = new Map<TimelineItem, TimelineItem>();
-  const run = new Map<string, string>(); // a worker's thread now
-  const runs = new Map<string, number>();
-  const dirs = new Map<string, string>(); // the dir a worker was started in → the thread it was started in
-  const key = (name: string | undefined): string | null => (name && known.has(name) ? run.get(name) ?? name : null);
-  const blocked = lastBlocked(items);
-  // a part of an item: the thread it goes to (null: none), and whether the chat keeps it too
-  type Part = { text: string; images: boolean; to: string | null; central: boolean };
-  const notice = (l: string, stays: boolean): Part => {
-    const started = STARTED_IN.exec(l);
-    if (started) {
-      const [, name, dir] = started;
-      if (threads.get(key(name)!)?.length) { // its name again: a new thread
-        const n = (runs.get(name) ?? 1) + 1;
-        runs.set(name, n);
-        run.set(name, `${name}#${n}`);
-      }
-      dirs.set(dir, key(name)!);
-    }
-    // the longest dir it names (one dir may begin another's name)
-    const removed = l.startsWith(REMOVED) ? [...dirs].filter(([d]) => l.startsWith(`${REMOVED}${d} `) || l === `${REMOVED}${d}`).sort(([a], [b]) => b.length - a.length)[0]?.[1] : undefined;
-    const named = WORKER_NOTICE.exec(l);
-    const to = removed ?? key(named?.[2] ?? TICKED_OFF.exec(l)?.[1]);
-    return { text: l, images: false, to, central: !to || stays || named?.[1] === '[yoicks] started ' };
-  };
-  const put = (it: TimelineItem, to: string | null, inCentral: boolean): void => {
-    if (inCentral) central.push(it);
-    if (!to) return;
-    if (!threads.has(to)) threads.set(to, []);
-    threads.get(to)!.push(it);
-  };
-  items.forEach((it, i) => {
-    if (it.kind === 'assistant') {
-      const tag = splitThread(it.text);
-      const names = tagWorkers(tag), { summary } = tag;
-      const ours = names.flatMap((n) => key(n) ?? []);
-      if (names.length > 1) for (const k of ours) put(it, k, false);
-      if (names.length > 1 || !ours.length) central.push(it);
-      else put(it, ours[0], !!summary);
-      return;
-    }
-    if (it.kind !== 'user' || isInterrupt(it)) return void central.push(it);
-    const { before, body, after } = splitNotices(it.text);
-    const kept = blocked.get(i) ?? [];
-    const words = (): Part[] => {
-      const q = parseQuote(body), to = key(quotedWorker(q));
-      return body || it.images?.length ? [{ text: body, images: true, to, central: !to || !!q?.also }] : [];
-    };
-    // in the turn's order: a start among its notices begins the thread the words after it go to
-    const parts: Part[] = [...before.map((l, j) => notice(l, kept.includes(j))), ...words(), ...after.map((l, j) => notice(l, kept.includes(before.length + j)))];
-    if (parts.every((p) => p.to === parts[0].to && p.central === parts[0].central)) return put(it, parts[0]?.to ?? null, parts[0]?.central ?? true);
-    for (const p of parts) {
-      const piece: TimelineItem = { ...it, text: p.text };
-      if (!p.images) delete piece.images;
-      const cut = fromTool.has(it) ? made(piece) : piece;
-      cutFrom.set(cut, it);
-      put(cut, p.to, p.central);
-    }
-  });
-  return { central, threads, cutFrom };
-}
-
-/** What went to a thread after one of its lines in the chat: how many items, and the last one's time. */
-export interface Replies { n: number; last: number | null }
-
-/**
- * A chat that collapses its threads keeps of each the lines `central` has (a post's summary, a start, a wait on the user):
- * by each such line, what its thread has after it alone, up to its next one, and the user's messages there that the chat
- * shows too (`> Also in the Desk chat`: replies all the same, never a line). A post about several workers is in full in
- * the chat, no line of one: neither counted nor counting.
- */
-export function threadReplies({ central, threads }: Threads): Map<TimelineItem, Replies> {
-  const shown = new Set(central);
-  const out = new Map<TimelineItem, Replies>();
-  for (const list of threads.values()) {
-    let at: Replies | null = null;
-    for (const it of list) {
-      if (!shown.has(it) || (it.kind === 'user' && !YOICKS_NOTICE.test(it.text))) {
-        if (at) { at.n++; at.last = it.ts ?? at.last; }
-      } else if (it.kind !== 'assistant' || splitThread(it.text).names.length < 2) out.set(it, at = { n: 0, last: null });
-    }
-  }
-  return out;
-}
 
 // the Desk's own calls as notices (agent_start, agent_prompt): part of its turn, never one
 const CALL_NOTICE = /^\[yoicks\] (?:started |(?:not )?sent to |removed )/;
@@ -998,10 +866,8 @@ export interface Quote {
   line: string;
   /** what it shows of the original: its excerpt (a to-do item's text, without its id; an agent's name and purpose) */
   excerpt: string;
-  /** the user's words after it (and after alsoLine) */
+  /** the user's words after it */
   body: string;
-  /** an agent's: a reply in its thread the user asked the Desk's chat to show too (alsoLine, right after the quote) */
-  also?: boolean;
 }
 
 // The repository a Desk's message is about (the composer's picker): one line after its quote line (if any), before the
@@ -1033,9 +899,7 @@ export function parseTopic(text: string): { slug: string; body: string } | null 
   return m ? { slug: m[1], body: text.slice(m[0].length) } : null;
 }
 
-// A reply in a worker's thread (ui/Thread.tsx) that the Desk's chat shows too (threadItems keeps it central): one line
-// after its agent quote, which the orchestrator reads as it is and the chat never shows.
-export const alsoLine = '> Also in the Desk chat';
+// An older app's reply in a worker's thread that its Desk's chat showed too: one line after its agent quote, never shown
 const ALSO_RE = /^> Also in the Desk chat(?:\n\n|\n?$)/;
 
 /** The quote a message starts with, or null. */
@@ -1045,11 +909,10 @@ export function parseQuote(text: string): Quote | null {
   const of = QUOTE_OF.get(m[1])!;
   const excerpt = of === 'todo' ? m[2].replace(/ \(id [^)]*\)$/, '') : of === 'agent' ? m[2].replace(/ \(pane [^)]*\)$/, '') : m[2];
   const body = text.slice(m[0].length);
-  const also = of === 'agent' ? ALSO_RE.exec(body) : null;
-  return { of, line: `> ${m[1]}: ${m[2]}`, excerpt, body: also ? body.slice(also[0].length) : body, ...(also ? { also: true } : {}) };
+  return { of, line: `> ${m[1]}: ${m[2]}`, excerpt, body: of === 'agent' ? body.replace(ALSO_RE, '') : body };
 }
 
-/** The worker a message's quote names (an agent's, a to-do item's that has one), if any: the thread it goes to (threadItems). */
+/** The worker a message's quote names (an agent's, a to-do item's that has one), if any: the topic it goes to (topicItems). */
 export function quotedWorker(q: Quote | null): string | undefined {
   return q?.of === 'agent' ? q.excerpt.split(' — ')[0] : q?.of === 'todo' ? TODO_WORKER.exec(q.line)?.[1] : undefined;
 }

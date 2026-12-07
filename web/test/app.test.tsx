@@ -1294,26 +1294,19 @@ describe('App', () => {
     assert.ok($('#screen-desk-stopped') === desk, 'the screen on show stays');
   });
 
-  it("on a PC a worker's name in a running Desk's chat opens its thread, a column after #screen; Escape closes it, and another Desk's does", async () => {
+  it("on a PC a running Desk's Recent activity is a column after #screen; a worker's name in its chat filters it to its topic, Escape shows all", async () => {
     await act(async () => push!({ type: 'state', state: fresh() }));
     await go('#/desk/personal');
     await answer('/api/panes/hl%3Apersonal/transcript', { ...transcript[0], items: [{ kind: 'user', text: '[yoicks] w-review: working → done', sidechain: false, ts: null }] });
     const shell = ['#topbar', '#reconnect-banner', '#screen'].map($);
     const name = (): HTMLElement | null => $('#screen #chat-log .chat-notice-agent[data-agent="w-review"]');
     const sent = reqs.length;
+    assert.ok($('#app > #screen')!.nextElementSibling === $('#activity-pane'), 'beside the chat, after #screen');
     await click(name());
-    assert.ok($('#app > #screen')!.nextElementSibling === $('#thread-pane'), 'beside the chat, after #screen');
-    assert.equal($('#thread-pane #thread-name')!.textContent, 'w-review');
-    assert.equal($('#thread-log .chat-notice')!.textContent, '[yoicks] w-review: working → done');
+    assert.deepEqual(store.topic, { desk: 'personal', slug: 'w-review' }, 'its topic');
     assert.ok(reqs.slice(sent).every((q) => !q.url.endsWith('/focus')), 'not herdr');
     await act(async () => { window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' })); });
-    assert.ok(!$('#thread-pane'), 'Escape closes it');
-    await click(name());
-    assert.ok($('#thread-pane'));
-    await go(BASE); // a stopped Desk: none
-    await go('#/desk/personal');
-    await answer('/api/panes/hl%3Apersonal/transcript', transcript[0]);
-    assert.ok(!$('#thread-pane'), 'closed with its Desk');
+    assert.equal(store.topic, null, 'Escape shows all of it');
     assert.ok(['#topbar', '#reconnect-banner', '#screen'].map($).every((el, i) => el === shell[i]), 'the shell\'s elements stay');
     await go(BASE);
   });
