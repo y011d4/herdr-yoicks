@@ -1459,7 +1459,8 @@ export const activity: ActivityResponse = {
    "count": 1,
    "since": null,
    "notice": "[yoicks] w-review: working → done",
-   "toolUse": null
+   "toolUse": null,
+   "topic": null
   },
   {
    "id": 11,
@@ -1473,7 +1474,8 @@ export const activity: ActivityResponse = {
    "count": 1,
    "since": null,
    "notice": null,
-   "toolUse": null
+   "toolUse": null,
+   "topic": "review-fix"
   },
   {
    "id": 10,
@@ -1487,7 +1489,8 @@ export const activity: ActivityResponse = {
    "count": 1,
    "since": null,
    "notice": null,
-   "toolUse": null
+   "toolUse": null,
+   "topic": null
   },
   {
    "id": 9,
@@ -1501,7 +1504,8 @@ export const activity: ActivityResponse = {
    "count": 4,
    "since": 1795477320000,
    "notice": null,
-   "toolUse": null
+   "toolUse": null,
+   "topic": null
   },
   {
    "id": 8,
@@ -1515,7 +1519,8 @@ export const activity: ActivityResponse = {
    "count": 1,
    "since": null,
    "notice": null,
-   "toolUse": "toolu_01"
+   "toolUse": "toolu_01",
+   "topic": null
   },
   {
    "id": 7,
@@ -1529,7 +1534,8 @@ export const activity: ActivityResponse = {
    "count": 1,
    "since": null,
    "notice": null,
-   "toolUse": null
+   "toolUse": null,
+   "topic": null
   }
  ],
  "more": true

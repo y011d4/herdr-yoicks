@@ -1,7 +1,9 @@
 package bridge
 
 import (
+	"cmp"
 	"encoding/json"
+	"fmt"
 	"os"
 	"path/filepath"
 	"slices"
@@ -146,6 +148,40 @@ func TestPostReports(t *testing.T) {
 	}
 	if got := postReports("plain words, no posts"); got != nil {
 		t.Errorf("%+v", got)
+	}
+	// a topic line: its slug, its workers in ( ) or none (a plan)
+	got = postReports("<!-- topic img-paste: mock, then API, then UI -->\nplan\n\n---\n\n" +
+		"<!-- topic img-paste (w-api, w-ui): UI waits for #14 -->\nboth\n\n---\n\n" +
+		"<!-- topic img-paste (w-api) -->\nno summary\n\n---\n\n" +
+		"<!-- topic Img Paste: x -->\nno\n\n---\n\n<!-- topic img-paste (Not A Name): x -->\nno\n\n---\n\n<!-- topics img: x -->\nno")
+	if len(got) != 2 || *got[0].Topic != "img-paste" || got[0].Agent != nil || got[0].Text != "mock, then API, then UI" {
+		t.Fatalf("%+v", got)
+	}
+	if e := got[1]; *e.Topic != "img-paste" || *e.Agent != "w-api" || *e.Detail != "w-api, w-ui" || e.Text != "UI waits for #14" {
+		t.Errorf("%+v", e)
+	}
+	if postReports("<!-- thread w-a: x -->")[0].Topic != nil {
+		t.Error("a thread line has no topic")
+	}
+	// each topic line rules.md shows the orchestrator, as meant: topic, first worker, all of them, summary ("-": no report)
+	rules, err := os.ReadFile("../../orchestrator/rules.md")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var read []string
+	for l := range strings.SplitSeq(string(rules), "\n") {
+		if l = strings.TrimSpace(l); strings.HasPrefix(l, "<!-- topic") {
+			r := "-"
+			if e := postReports(l + "\nwords"); len(e) == 1 {
+				r = fmt.Sprintf("%s %s %s %s", *e[0].Topic, *cmp.Or(e[0].Agent, new("")), *cmp.Or(e[0].Detail, new("")), e[0].Text)
+			}
+			read = append(read, r)
+		}
+	}
+	want := []string{"login-redirect   mock を作り、API、UI の順に進める", "login-redirect login-api  PR #12 を開いた、CI は緑", "-",
+		"login-redirect login-api login-api, login-ui #12 を先にマージ", "update-deps   PR #13 を開いた"}
+	if !slices.Equal(read, want) {
+		t.Errorf("%q", read)
 	}
 	// read off the stream: a text block, and a thinking block its signature tags as narration (transcript_normalize_test's)
 	var m hlModel

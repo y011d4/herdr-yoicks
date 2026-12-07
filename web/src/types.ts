@@ -299,6 +299,8 @@ export interface ActivityEvent {
   notice: string | null;
   /** the tool_use id of the Desk's call it came from: its chat's post after that call */
   toolUse: string | null;
+  /** report: its post's topic (rules.md's topic line), null for a thread line */
+  topic: string | null;
 }
 
 /** GET /api/orchestrators/:name/activity[?before=<id>] */

@@ -219,7 +219,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   Desk が動いていなければ 409 `not_running`、止めてあれば `off`、ブリッジが動かせなければ `problem`、前の回のメッセージが届く途中なら `pending`、
   前の回がまだ動いていれば (確認の途中なら) `busy`、ファイルが JSON のオブジェクトでなければ `config_unreadable` です。Desk かスケジュールが無ければ 404 です。
 - `GET /api/orchestrators/:name/activity` — その Desk の出来事のログ (Recent activity に出すもの) を返します: `{ events: [{ id, at, kind,
-  text, agent, url, detail, due, count, since, notice, toolUse }], more }`。新しいものが先で、多くて 100 件です (`more` は、もっと古いものが
+  text, agent, url, detail, due, count, since, notice, toolUse, topic }], more }`。新しいものが先で、多くて 100 件です (`more` は、もっと古いものが
   あることを示します。それは `?before=<最後のものの id>` で読めます。`before` が数でなければ 400 です)。ブリッジが、それぞれ起きたところで
   書き留めます (多くはチャットに出ないものです)。Desk の `state/activity.json` に、7 日以内の新しい 500 件まで残します。`id` はその Desk の中の
   通し番号 (後の出来事ほど大きい)、`at` は ms です。`agent` はそれが関わる worker (herdr の名前)、`url` はそのリンク、`notice` はそのことで
@@ -231,8 +231,9 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
     Desk が見張っている worker なら `notice` 付きで、最初のタスクが送られなかったものは `detail` が `task not sent`。そのアカウントのほかの
     エージェントが `blocked` になったものは `notice` 無し)、`worker_ended` (そのアカウントの名前のあるエージェントのうち、エージェントか
     ペインが無くなったもの)、`worker_answered` (利用者がアプリからその質問かプロンプトに答えました。`text` は質問、`detail` は答え)、
-    `worktree_removed` (`text` はそのパス、`agent` はそこで Desk が見張っていた worker)、`report` (worker についての Desk の投稿のうち、
-    スレッドの行に要約があるもの。`text` は要約、`detail` は複数の worker を挙げていればその全部、`url` は投稿の最初の github.com の PR)。
+    `worktree_removed` (`text` はそのパス、`agent` はそこで Desk が見張っていた worker)、`report` (Desk の投稿のうち、
+    話題の行に要約があるもの。`text` は要約、`topic` はその話題、`agent` は最初の worker (計画なら無し)、`detail` は複数の worker を
+    挙げていればその全部、`url` は投稿の最初の github.com の PR。古いスレッドの行なら `topic` は無し)。
   - `todo_added`、`todo_cleared` (Desk が項目を足した、または済みにした。`toolUse` 付き)、`todo_done`、`todo_dismissed` (利用者がした。
     Desk に伝えたときは `notice` 付き)、`todo_snoozed` (`due` は新しい期日)、`pr_merged`、`pr_closed` (期日が来た項目の PR が merge か close
     されていて外したもの)。`text`、`agent`、`url` は項目のものです。

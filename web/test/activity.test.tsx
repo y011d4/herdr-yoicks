@@ -21,7 +21,7 @@ const today = new Date().setHours(9, 0, 0, 0);
 const u = (text: string, min: number): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: today + min * 60_000 });
 const a = (text: string, min: number): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: today + min * 60_000 });
 const ev = (id: number, kind: ActivityEvent['kind'], rest: Partial<ActivityEvent> = {}): ActivityEvent => ({ id, at: today + id * 60_000, kind, text: '', agent: null, url: null,
-  detail: null, due: null, count: 1, since: null, notice: null, toolUse: null, ...rest });
+  detail: null, due: null, count: 1, since: null, notice: null, toolUse: null, topic: null, ...rest });
 
 const START = '[yoicks] started w-review (pane p3) in /src/a; delivered to w-review: go';
 const CHAT = [

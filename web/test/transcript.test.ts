@@ -925,14 +925,11 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
       .map((i) => (i as { text: string }).text), ['<!-- thread w-a: merged -->', '<!-- thread w-a, w-b -->', '<!-- thread Bad -->']);
   });
 
-  it('reads each tag rules.md shows the orchestrator as meant: its workers, its summary, the words under it', () => {
+  it('hides each tag rules.md shows the orchestrator, the words under it as they are', () => {
     const rules = readFileSync(decodeURIComponent(new URL('../../orchestrator/rules.md', import.meta.url).pathname).replace(/^\/@fs/, ''), 'utf8'); // as contract.test's
-    const tags = rules.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('<!-- thread'));
-    assert.deepEqual(tags.map((t) => splitThread(`${t}\nwords`)), [
-      { names: ['fix-login-redirect'], summary: 'PR #12 を開いた、CI は緑', body: 'words' },
-      { names: ['fix-login-redirect'], summary: '', body: 'words' },
-      { names: ['fix-login-redirect', 'update-deps'], summary: '#12 を先にマージ', body: 'words' },
-    ]);
+    const tags = rules.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('<!-- topic'));
+    assert.equal(tags.length, 5);
+    for (const t of tags) assert.equal(splitThread(`${t}\nwords`).body.trim(), 'words', t);
   });
 
   it('reads a tag whose names don\'t read as naming nobody, its words the summary (nothing lost); anything else is no tag and stays as written', () => {

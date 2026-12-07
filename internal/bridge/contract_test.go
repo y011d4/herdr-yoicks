@@ -134,7 +134,7 @@ func contractActivity() ActivityPage {
 	line := "[yoicks] w-review: working → done"
 	return ActivityPage{More: true, Events: []ActivityEvent{
 		{ID: 12, At: now, Kind: "worker_status", Text: "done", Agent: new("w-review"), Count: 1, Notice: &line},
-		{ID: 11, At: now - 60_000, Kind: "report", Text: "opened PR #108, CI green", Agent: new("w-review"), URL: new("https://github.com/o/r/pull/108"), Count: 1},
+		{ID: 11, At: now - 60_000, Kind: "report", Text: "opened PR #108, CI green", Agent: new("w-review"), URL: new("https://github.com/o/r/pull/108"), Count: 1, Topic: new("review-fix")},
 		{ID: 10, At: now - 120_000, Kind: "todo_snoozed", Text: "delete ~/backup.tgz", Due: new(int64(now + 86_400_000)), Count: 1},
 		{ID: 9, At: now - 180_000, Kind: "schedule_quiet", Text: "Review requests", Count: 4, Since: new(int64(now - 1_080_000))},
 		{ID: 8, At: now - 240_000, Kind: "todo_added", Text: "merge PR #108", Agent: new("w-review"), URL: new("https://github.com/o/r/pull/108"), Count: 1, ToolUse: new("toolu_01")},

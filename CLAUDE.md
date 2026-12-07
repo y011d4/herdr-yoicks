@@ -191,7 +191,7 @@ All in `internal/bridge/` (one package):
   `restarted`, `buildOf`), a watched worker's change (`tell`, with its `[yoicks]` line), another agent of the account gone
   blocked (`noteBlocked`) or ended (`noteEnded`, from `broadcastState`), an answer typed from the app (`noteAnswer`), the
   to-do list's changes, a schedule's runs (those finding nothing, in a row, one event, counted in place: `count`), the Desk's question, and
-  its posts' thread summaries (`postReports`, read off its stream: the PRs a worker opened, say). `GET
+  its posts' topic summaries (`postReports`, read off its stream: the PRs a worker opened, say; `topic` the post's slug, an older thread line's read too). `GET
   /api/orchestrators/:name/activity` (`?before=<id>`), `POST …/activity/seen {id}`; the State's `orchestrators[].activity`
   is `{last, seen, seenAt}`. The web: `activity.ts` (the Desk on show's events, read as it shows and again whenever
   `last` changes, one read at a time; a row's words, `activityParts`, pure; a PC's pane folded, this device's choice, else
