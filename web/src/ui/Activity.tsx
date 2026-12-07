@@ -142,9 +142,11 @@ const dateLabel = (t: number): string => new Date(t).toLocaleDateString('en-US',
 export function ActivityList({ desk, act, from, close }: { desk: string; act: Activity; from: Look; close?: (focus?: boolean) => void }) {
   const threads = useSyncExternalStore(subscribe, deskThreads);
   const items = threads?.desk === desk ? threads.items : null; // its chat on show, where its rows take it
-  // a worker's topic in that chat (its latest one): the events carry no topic, so a row's is its worker's
+  // a row's topic in that chat: its event's (a report's topic line), else, for an event without one (an older
+  // bridge's), its worker's (its latest one)
   const topics = useSyncExternalStore(subscribe, deskTopics);
-  const topicOf = (w: string | null): string | undefined => (w && topics?.desk === desk ? topics.list.find((x) => x.workers.includes(w))?.slug : undefined);
+  const topicOf = ({ topic, agent }: ActivityEvent): string | undefined => (topics?.desk !== desk ? undefined
+    : topic ? topics.list.find((x) => x.slug === topic)?.slug : agent ? topics.list.find((x) => x.workers.includes(agent))?.slug : undefined);
   const [picked, setPicked] = useState<number | null>(null);
   const [older, setOlder] = useState(false);
   const today = dayOf(Date.now());
@@ -181,7 +183,7 @@ export function ActivityList({ desk, act, from, close }: { desk: string; act: Ac
       );
     }
     const post = items && activityPost(items, ev);
-    rows.push(<Row key={ev.id} ev={ev} jump={post ? () => { setPicked(ev.id); showTodoSource(desk, post, close); } : undefined} picked={picked === ev.id} phone={!!close} desk={desk} topic={close ? undefined : topicOf(ev.agent)}
+    rows.push(<Row key={ev.id} ev={ev} jump={post ? () => { setPicked(ev.id); showTodoSource(desk, post, close); } : undefined} picked={picked === ev.id} phone={!!close} desk={desk} topic={close ? undefined : topicOf(ev)}
       // a worker's name: the thread its post here is in (a name used again since: the earlier one's), else its latest
       worker={(name) => openWorker(name, desk, post ? threadKey(desk, name, post.post) : null)} />);
   }
