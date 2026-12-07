@@ -14,11 +14,11 @@ import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } fro
 import { activityLook, activityParts, clock, newSince, readActivity, readOlder, SEEN_AFTER, setFolded, type ActivityIcon, type useActivity } from '../activity.ts';
 import { apiPost } from '../api.ts';
 import { openWorker } from '../nav.ts';
-import { closeThread, deskThreads, store, subscribe, threadKey } from '../store.ts';
+import { closeThread, deskThreads, deskTopics, store, subscribe, threadKey } from '../store.ts';
 import { linkLabel } from '../todos.ts';
 import { activityPost } from '../transcript.ts';
 import type { ActivityEvent } from '../types.ts';
-import { showTodoSource } from './ChatLog.tsx';
+import { showTodoSource, TopicChip } from './ChatLog.tsx';
 import { icon, orchestratorLabel, ROW_CLASS, ROW_TARGET } from './Dashboard.tsx';
 import { PANELS, ResizeHandle } from './Resize.tsx';
 
@@ -142,6 +142,9 @@ const dateLabel = (t: number): string => new Date(t).toLocaleDateString('en-US',
 export function ActivityList({ desk, act, from, close }: { desk: string; act: Activity; from: Look; close?: (focus?: boolean) => void }) {
   const threads = useSyncExternalStore(subscribe, deskThreads);
   const items = threads?.desk === desk ? threads.items : null; // its chat on show, where its rows take it
+  // a worker's topic in that chat (its latest one): the events carry no topic, so a row's is its worker's
+  const topics = useSyncExternalStore(subscribe, deskTopics);
+  const topicOf = (w: string | null): string | undefined => (w && topics?.desk === desk ? topics.list.find((x) => x.workers.includes(w))?.slug : undefined);
   const [picked, setPicked] = useState<number | null>(null);
   const [older, setOlder] = useState(false);
   const today = dayOf(Date.now());
@@ -178,7 +181,7 @@ export function ActivityList({ desk, act, from, close }: { desk: string; act: Ac
       );
     }
     const post = items && activityPost(items, ev);
-    rows.push(<Row key={ev.id} ev={ev} jump={post ? () => { setPicked(ev.id); showTodoSource(desk, post, close); } : undefined} picked={picked === ev.id} phone={!!close}
+    rows.push(<Row key={ev.id} ev={ev} jump={post ? () => { setPicked(ev.id); showTodoSource(desk, post, close); } : undefined} picked={picked === ev.id} phone={!!close} desk={desk} topic={close ? undefined : topicOf(ev.agent)}
       // a worker's name: the thread its post here is in (a name used again since: the earlier one's), else its latest
       worker={(name) => openWorker(name, desk, post ? threadKey(desk, name, post.post) : null)} />);
   }
@@ -194,16 +197,22 @@ export function ActivityList({ desk, act, from, close }: { desk: string; act: Ac
 }
 
 /** One event: its time, icon and words, its link; `jump` (where the chat on show has its post) takes the chat there. */
-function Row({ ev, jump, worker, picked, phone }: { ev: ActivityEvent; jump?: () => void; worker: (name: string) => void; picked: boolean; phone: boolean }) {
+function Row({ ev, jump, worker, picked, phone, desk, topic }:
+  { ev: ActivityEvent; jump?: () => void; worker: (name: string) => void; picked: boolean; phone: boolean; desk: string; topic?: string }) {
   const parts = activityParts(ev);
   const [glyph, color] = activityLook(ev);
   const words = parts.map((p) => p.text).join('');
   const link = ev.url && linkLabel(ev.url);
+  const anchor = link ? (
+    <Anchor href={ev.url!} target="_blank" rel="noopener noreferrer" fz={12} underline="never" data-activity-link="" title={ev.url!}
+      className={`truncate rounded-md px-1.5 py-0.5 hover:bg-(--color-accent)/14 ${phone ? 'col-start-3 -ml-1.5 max-w-full justify-self-start' : 'max-w-40'}`}
+      onClick={(e) => e.stopPropagation()}>{`${link} ↗`}</Anchor>
+  ) : null;
   return (
     <div role="listitem" data-activity={ev.id} data-kind={ev.kind} data-picked={picked || undefined}
       {...(jump ? { ...ROW_TARGET, onClick: jump, 'aria-label': `${clock(ev.at)} ${words}: show it in the chat` } : {})}
       title={`${clock(ev.at)} ${words}${jump ? ' (show it in the chat)' : ''}`}
-      className={`relative grid gap-x-2 pr-3 pl-4 ${phone ? 'min-h-10 grid-cols-[40px_16px_minmax(0,1fr)] items-start py-[7px] text-[14px]' : 'min-h-[30px] grid-cols-[38px_16px_minmax(0,1fr)_auto] items-center'}
+      className={`group/act relative grid gap-x-2 pr-3 pl-4 ${phone ? 'min-h-10 grid-cols-[40px_16px_minmax(0,1fr)] items-start py-[7px] text-[14px]' : 'min-h-[30px] grid-cols-[38px_16px_minmax(0,1fr)_auto] items-center'}
         ${jump ? ROW_CLASS : 'cursor-default'} data-picked:bg-(--color-surface-2) data-picked:before:absolute data-picked:before:inset-y-1 data-picked:before:left-0 data-picked:before:w-[3px] data-picked:before:rounded-r data-picked:before:bg-(--color-accent)`}>
       <span className={`text-[11px] whitespace-nowrap text-(--color-text-dim) tabular-nums ${phone ? 'leading-[21px]' : ''}`}>{clock(ev.at)}</span>
       <span className={`grid place-items-center ${phone ? 'h-[21px]' : ''}`} style={{ color: COLOR[color] }}>{svg(glyph, 14)}</span>
@@ -213,11 +222,13 @@ function Row({ ev, jump, worker, picked, phone }: { ev: ActivityEvent; jump?: ()
               onClick={(e) => { e.stopPropagation(); worker(p.text); }}>{p.text}</UnstyledButton>
           : <span key={i} className={p.strong ? 'font-[650]' : p.dim ? 'text-(--color-text-dim)' : undefined}>{p.text}</span>))}
       </span>
-      {link ? (
-        <Anchor href={ev.url!} target="_blank" rel="noopener noreferrer" fz={12} underline="never" data-activity-link="" title={ev.url!}
-          className={`truncate rounded-md px-1.5 py-0.5 hover:bg-(--color-accent)/14 ${phone ? 'col-start-3 -ml-1.5 max-w-full justify-self-start' : 'max-w-40'}`}
-          onClick={(e) => e.stopPropagation()}>{`${link} ↗`}</Anchor>
-      ) : !phone && <span />}
+      {topic ? (
+        <span className="flex min-w-0 items-center justify-end gap-1.5">
+          {/* its topic, on hover (a PC's): filters the chat to it */}
+          <span className="hidden group-hover/act:inline-flex group-focus-within/act:inline-flex" onClick={(e) => e.stopPropagation()}><TopicChip desk={desk} slug={topic} /></span>
+          {anchor}
+        </span>
+      ) : anchor ?? (!phone && <span />)}
     </div>
   );
 }

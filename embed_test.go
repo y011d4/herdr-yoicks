@@ -25,13 +25,14 @@ import (
 // the question card of #326 and #328, merged beside it, having taken the room left: main 719,114), and to 730 KB with
 // the to-do list's notes and Show in chat (2026-12-06: 726,382 bytes, main 724,732), and to 745 KB with Recent activity
 // (the right pane and the phone's tab, 2026-12-06: 742,540 bytes, main 726,382), which also took the cold open past 230 KB
-// (232,036, main 227,412): 235 KB, the user's to approve in its PR.
+// (232,036, main 227,412): 235 KB, the user's to approve in its PR. And to 755 KB with the Desk chat's topic filter (2026-12-07:
+// 752,447 bytes, main 742,540; its cold open 234,542).
 const (
 	// what a phone downloads: the bridge sends these files' brotli copies to a browser over
 	// HTTPS (all of them accept br there; internal/bridge/http.go)
 	coldOpenBudget = 235_000
 	// what it parses and compiles, whatever the transfer
-	jsRawBudget = 745_000
+	jsRawBudget = 755_000
 )
 
 // TestWebBuild checks the embedded web/dist (pnpm run build:web): the files the app
