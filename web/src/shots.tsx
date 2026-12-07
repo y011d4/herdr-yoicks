@@ -29,6 +29,7 @@ import { createTerminal } from './terminal.ts';
 import { theme, WIDE_QUERY } from './theme.ts';
 import { agentQuote, COMPACTION, conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, splitThread, type TimelineItem } from './transcript.ts';
 import type { AppState, HeadlessCompaction, HeadlessOutgoing, OrchestratorView, ReadResponse, TranscriptResponse } from './types.ts';
+import { ActivityList } from './ui/Activity.tsx';
 import { AgentDrawer } from './ui/AgentDrawer.tsx';
 import { createChatLog } from './ui/ChatLog.tsx';
 import { AgentRow, agentCards } from './ui/Dashboard.tsx';
@@ -38,7 +39,7 @@ import { DeskStatus, deskTopbar, InputBar, NoDesks, setSuggestions, StoppedDesk,
 import { HeadlessQuestions, PromptPanel } from './ui/PromptPanel.tsx';
 import { openRules, RulesSheet } from './ui/Rules.tsx';
 import { openSchedules, SchedulesSheet } from './ui/Schedules.tsx';
-import { TopicBar, TopicsMenu } from './ui/Topics.tsx';
+import { showTopicList, TopicBar, TopicSheet, TopicsMenu } from './ui/Topics.tsx';
 import { Settings } from './ui/Settings.tsx';
 import { SettingsSheet } from './ui/SettingsSheet.tsx';
 import { Sidebar } from './ui/Sidebar.tsx';
@@ -109,6 +110,13 @@ async function thread(at: (list: TimelineItem[]) => number | null): Promise<Reac
   openThread('work', 'flaky-test', at(deskThreads()!.threads.get('flaky-test')!));
   return <ThreadPane desk="work" covered={false} />;
 }
+/** work's chat on show with topics at their longest (the fixture's long-topics), LONG_TOPIC its first */
+const longTopics = async (): Promise<void> => setDeskChat({}, { desk: 'work', items: conversationItems(await transcript('long-topics')) });
+const LONG_TOPIC = 'config-loader-rewrite-with-every-old-format-test';
+/** a Recent activity row reporting that post (its chip, LONG_TOPIC, on hover) */
+const LONG_ACTIVITY = { more: false, failed: false, mark: null, events: [{ id: 1, at: Date.now() - 29 * 60_000, kind: 'report' as const, agent: 'loader-migration-for-formats-1-4',
+  text: 'PR #412 moves /home/u/src/app/internal/config/loader_migration_compatibility_layer_for_every_older_format.go behind a flag, the tests of every older format pass, and the docs page waits for a review',
+  topic: LONG_TOPIC, url: null, detail: null, due: null, count: 1, since: null, notice: null, toolUse: null }] };
 /** personal's chat on show: its Recent activity's rows take it to their posts */
 const personalChat = async (): Promise<void> => setDeskChat({}, { desk: 'personal', items: conversationItems(await transcript('hl:personal')) });
 /** beside it, its right pane where no thread is open */
@@ -302,6 +310,17 @@ const shots: Shot[] = [
     draw: async () => <><TopicBar desk="work" /><Chat desk threads="work" items={conversationItems(await transcript('hl:work'))} /></> },
   { name: 'topics-menu', sizes: ['pc'], pc: 420, act: () => tap('[data-action=topics]', '[data-topics]'),
     draw: async () => <><TopicsMenu desk="work" /><div style={{ display: 'none' }}><Chat desk threads="work" items={conversationItems(await transcript('hl:work'))} /></div></> },
+  // the same at their longest (the fixture's long-topics): each cut short or wrapped within its box, never past it: the bar
+  // and a post's head (a PC's in the chat's narrowest column, both panels beside it widened: style.css), the menu, a phone's
+  // sheet, and a Recent activity row's chip (shown as on hover)
+  { name: 'topic-long', sizes: ['narrow-phone', 'phone', 'pc'], pc: 336, before: () => setTopic('work', LONG_TOPIC), act: () => shown('[data-topic-bar]'),
+    draw: async () => <><TopicBar desk="work" /><Chat desk threads="work" items={conversationItems(await transcript('long-topics'))} /></> },
+  { name: 'topics-menu-long', sizes: ['pc'], pc: 420, act: () => tap('[data-action=topics]', '[data-topics]'),
+    draw: async () => { await longTopics(); return <TopicsMenu desk="work" />; } },
+  { name: 'topics-sheet-long', sizes: ['narrow-phone', 'phone'], before: () => { setTopic('work', LONG_TOPIC); showTopicList(true); },
+    draw: async () => { await longTopics(); return <TopicSheet desk="work" />; }, act: () => shown('[data-topic-sheet]'), clip: () => $('.row-sheet-content') },
+  { name: 'activity-topic-long', sizes: ['pc'], pc: 392, act: async () => { (await shown('[data-activity="1"]')).focus(); await frame(); },
+    draw: async () => { await longTopics(); return <ActivityList desk="work" act={LONG_ACTIVITY} from={{ id: 0, at: null }} />; } },
   // a worker's thread beside its Desk's chat (a PC's; a phone's: a sheet over it, the whole screen, ← at its top): work's
   // flaky-test, opened at its post's summary as its "N replies" opens it (outlined): its start, its notices, the post, and a
   // post about it and another worker pointing at the chat; under them its composer (work's question put off: nothing locks

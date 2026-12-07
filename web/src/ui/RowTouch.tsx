@@ -166,7 +166,7 @@ export function RowSheet({ title, note, label, hook, groups, close }:
                   aria-expanded={a.panel ? out === a.action : undefined}
                   className="flex min-h-12 w-full items-center gap-3 px-4 text-left text-[16px] hover:bg-(--color-border) active:bg-(--color-border) disabled:cursor-not-allowed disabled:opacity-50">
                   {a.icon}
-                  <span className="flex-1">{a.label}{a.sub && <Text fz={12} c="dimmed">{a.sub}</Text>}</span>
+                  <span className="min-w-0 flex-1"><span className="block truncate">{a.label}</span>{a.sub && <Text fz={12} c="dimmed" lineClamp={2} className="wrap-anywhere">{a.sub}</Text>}</span>
                   {a.panel && panelMark(out === a.action)}
                 </UnstyledButton>
                 {out === a.action && <div className="px-4 pb-2">{a.panel!(false)}</div>}

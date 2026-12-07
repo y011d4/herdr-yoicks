@@ -223,6 +223,16 @@ export const transcripts: Record<string, Item[]> = {
     said('<!-- thread flaky-test: opened PR #131 with the fix and its test -->\n**flaky-test**: PR #131 is open with the fix and its test; the worker and its worktree are gone.\n\n---\n\n' +
       '<!-- thread flaky-test, review: which PR goes first? -->\n**review**: no agent has that name any more, so nothing looked at the PR again. Which PR should go first?'),
   ],
+  // topics at their longest (a slug of 48 characters, workers' names of 32, a summary with a path no line can break), for
+  // the shots that check nothing of them goes past its box (shots.tsx's topic-long…)
+  'long-topics': [
+    ago(30, user('Rewrite the config loader, and redo the settings form.')),
+    ago(29, said('<!-- topic config-loader-rewrite-with-every-old-format-test (loader-migration-for-formats-1-4, settings-form-layout-redesign-v2): ' +
+      'PR #412 moves /home/u/src/app/internal/config/loader_migration_compatibility_layer_for_every_older_format.go behind a flag, ' +
+      'the tests of every older format pass, and the docs page waits for a review -->\nBoth workers are on it.')),
+    ago(10, said('<!-- topic settings-form-redesign-and-its-new-screenshots (settings-form-layout-redesign-v2): the new layout is in PR #415 -->\n' +
+      'Its screenshots wait for your look.')),
+  ],
 };
 
 const SHELL = ['\u001b[32m$\u001b[0m npm test', '', ' \u001b[32m✓\u001b[0m test/theme.test.ts (4 tests)', ' \u001b[32m✓\u001b[0m test/token.test.tsx (3 tests)', '',

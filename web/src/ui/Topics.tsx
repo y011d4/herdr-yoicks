@@ -20,8 +20,8 @@ const useTopics = (desk: string) => { const t = useSyncExternalStore(subscribe, 
 const useShown = (desk: string): string => useSyncExternalStore(subscribe, () => (store.topic?.desk === desk ? store.topic.slug : ''));
 const status = (name: string): string => paneNamed(name)?.agent?.status ?? 'stopped';
 const time = (ts: number | null): string => (ts === null ? '' : dueLabel(ts, Date.now()).text.replace(/^today /, ''));
-const Slug = ({ slug }: { slug: string }) => <span className="font-semibold"><span className="text-(--color-accent)" aria-hidden="true"># </span>{slug}</span>;
-const Dots = ({ x }: { x: TopicInfo }) => <span className="inline-flex gap-1">{x.workers.map((w) => <StatusDot key={w} status={status(w)} />)}</span>;
+const Slug = ({ slug }: { slug: string }) => <span className="min-w-0 truncate font-semibold" title={slug}><span className="text-(--color-accent)" aria-hidden="true"># </span>{slug}</span>;
+const Dots = ({ x }: { x: TopicInfo }) => <span className="inline-flex shrink-0 gap-1">{x.workers.map((w) => <StatusDot key={w} status={status(w)} />)}</span>;
 
 // a phone's list, open (TopicSheet)
 let listShown = false;
@@ -46,8 +46,8 @@ export function TopicBar({ desk }: { desk: string }) {
   const x = t.list.find((i) => i.slug === slug);
   const shown = t.items.filter((it) => t.of.get(it)!.includes(slug) || t.pending.includes(it)).length;
   const topic = wide ? <Slug slug={slug} /> : (
-    <UnstyledButton className="rounded-md px-1.5 py-0.5 hover:bg-(--color-surface-2)" fz={13} aria-label={`Topic ${slug}: pick another`} onClick={() => showTopicList(true)}>
-      <Slug slug={slug} /> ▾</UnstyledButton>
+    <UnstyledButton className="inline-flex min-w-0 max-w-full items-center gap-1 rounded-md px-1.5 py-0.5 hover:bg-(--color-surface-2)" fz={13} aria-label={`Topic ${slug}: pick another`} onClick={() => showTopicList(true)}>
+      <Slug slug={slug} />▾</UnstyledButton>
   );
   return (
     <div className="flex shrink-0 flex-wrap items-center gap-x-2.5 gap-y-1 border-b border-(--color-accent)/35 bg-(--color-accent)/9 px-3.5 py-1.5 text-[13px] lg:flex-nowrap lg:px-(--wide-gutter)"
@@ -56,12 +56,12 @@ export function TopicBar({ desk }: { desk: string }) {
       {topic}
       <span className="order-last flex min-w-0 basis-full items-center gap-2.5 overflow-hidden text-[12.5px] text-(--color-text-dim) lg:order-none lg:basis-auto">
         {x?.workers.map((w) => (
-          <UnstyledButton key={w} className="inline-flex items-center gap-1.5 whitespace-nowrap underline-offset-2 hover:text-(--color-text) hover:underline" fz="inherit"
-            data-agent={w} onClick={() => openWorker(w, desk)}><StatusDot status={status(w)} />{w}</UnstyledButton>
+          <UnstyledButton key={w} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap underline-offset-2 hover:text-(--color-text) hover:underline" fz="inherit"
+            title={w} data-agent={w} onClick={() => openWorker(w, desk)}><StatusDot status={status(w)} /><span className="truncate">{w}</span></UnstyledButton>
         ))}
       </span>
       <span className="ml-auto text-[12px] whitespace-nowrap text-(--color-text-dim) tabular-nums">{`${shown} of ${t.items.length}`}</span>
-      <Button variant="default" size="compact-sm" fz={12.5} data-action="topic-clear" title="Show the whole chat (Esc)" aria-label="Show all"
+      <Button variant="default" size="compact-sm" fz={12.5} className="shrink-0" data-action="topic-clear" title="Show the whole chat (Esc)" aria-label="Show all"
         onClick={() => setTopic(desk, null)}>{wide ? 'Show all ×' : '×'}</Button>
     </div>
   );
@@ -74,7 +74,7 @@ export function TopicsMenu({ desk }: { desk: string }) {
   const slug = useShown(desk);
   if (!t?.list.length) return null;
   return (
-    <Menu position="bottom-end" width={380} radius="md">
+    <Menu position="bottom-end" width={380} radius="md" classNames={{ itemLabel: 'min-w-0' }}>
       <Menu.Target>
         <Button variant="default" size="compact-xs" radius="xl" fz={12} fw={600} c="dimmed" className="bg-transparent hover:bg-(--color-surface-2)"
           data-action="topics" title="Show only one topic">Topics ▾</Button>
@@ -85,7 +85,7 @@ export function TopicsMenu({ desk }: { desk: string }) {
           <Menu.Item key={x.slug} data-pick={x.slug} bg={x.slug === slug ? 'dark.5' : undefined} onClick={() => setTopic(desk, x.slug)}
             rightSection={<Text span fz={11} c="dimmed">{time(x.last)}</Text>}>
             <span className="flex items-center gap-2.5"><Slug slug={x.slug} /><Dots x={x} /></span>
-            {x.summary && <Text fz={12.5} c="dimmed" truncate>{x.summary}</Text>}
+            {x.summary && <Text fz={12.5} c="dimmed" lineClamp={2} className="wrap-anywhere" title={x.summary}>{x.summary}</Text>}
           </Menu.Item>
         ))}
         <Menu.Divider />
