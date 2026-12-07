@@ -50,7 +50,7 @@ import { useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
 import { openCompact, previewImage } from './Modals.tsx';
 import { HeadlessQuestions, PromptPanel } from './PromptPanel.tsx';
-import { showTopicList, TopicBar, TopicSheet, TopicsMenu } from './Topics.tsx';
+import { NewDot, showTopicList, TopicBar, TopicSheet, TopicsMenu, useTopicsFresh } from './Topics.tsx';
 
 type Mode = 'terminal' | 'chat';
 
@@ -535,6 +535,7 @@ function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
   const hint = ctx != null && ctx >= COMPACT_HINT_PCT;
   const busy = h?.status === 'working' || h?.status === 'blocked';
   const item = { className: 'min-h-11', fz: 'md' } as const;
+  const fresh = useTopicsFresh(name);
   if (!actions) return null;
   return (
     <Indicator color="blocked" size={7} offset={3} disabled={!hint} data-hint={hint ? '' : undefined}>
@@ -546,7 +547,7 @@ function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
             aria-label={hint ? `Orchestrator actions (ctx ${pct(ctx)}: Compact suggested)` : 'Orchestrator actions'}>&#8942;</ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
-          {!wide && <><Menu.Item id="hm-topics" {...item} onClick={() => showTopicList(true)}>Topics…</Menu.Item><Menu.Divider /></>}
+          {!wide && <><Menu.Item id="hm-topics" {...item} onClick={() => showTopicList(true)} rightSection={<NewDot on={fresh} />}>Topics…</Menu.Item><Menu.Divider /></>}
           <Menu.Label>Conversation</Menu.Label>
           <Menu.Item id="hm-compact" {...item} disabled={busy} onClick={() => openCompact(name)}
             rightSection={busy ? <Text span fz={12} c="dimmed">after this turn</Text> : hint ? <Text span fz={12} c="blocked">ctx {pct(ctx)}</Text> : null}>

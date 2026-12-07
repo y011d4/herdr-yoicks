@@ -17,7 +17,6 @@
 import { MantineProvider } from '@mantine/core';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { createRoot } from 'react-dom/client';
-import { setFolded } from './activity.ts';
 import { ansiToHtml } from './ansi.ts';
 import { apiGet, loadToken, setToken } from './api.ts';
 import { DESKTOP_QUERY } from './composer-keys.ts';
@@ -29,7 +28,6 @@ import { createTerminal } from './terminal.ts';
 import { theme, WIDE_QUERY } from './theme.ts';
 import { COMPACTION, conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, type TimelineItem } from './transcript.ts';
 import type { AppState, HeadlessCompaction, HeadlessOutgoing, OrchestratorView, ReadResponse, TranscriptResponse } from './types.ts';
-import { ActivityColumn, ActivityList } from './ui/Activity.tsx';
 import { AgentDrawer } from './ui/AgentDrawer.tsx';
 import { createChatLog } from './ui/ChatLog.tsx';
 import { AgentRow, agentCards } from './ui/Dashboard.tsx';
@@ -102,17 +100,6 @@ const long = (s: AppState): AppState => withDesk(s, 'work', (o) => ({ ...o, head
 /** work's chat on show with topics at their longest (the fixture's long-topics), LONG_TOPIC its first */
 const longTopics = async (): Promise<void> => setDeskChat({}, { desk: 'work', items: conversationItems(await transcript('long-topics')) });
 const LONG_TOPIC = 'config-loader-rewrite-with-every-old-format-test';
-/** a Recent activity row reporting that post (its chip, LONG_TOPIC, on hover) */
-const LONG_ACTIVITY = { more: false, failed: false, mark: null, events: [{ id: 1, at: Date.now() - 29 * 60_000, kind: 'report' as const, agent: 'loader-migration-for-formats-1-4',
-  text: 'PR #412 moves /home/u/src/app/internal/config/loader_migration_compatibility_layer_for_every_older_format.go behind a flag, the tests of every older format pass, and the docs page waits for a review',
-  topic: LONG_TOPIC, url: null, detail: null, due: null, count: 1, since: null, notice: null, toolUse: null }] };
-/** personal's chat on show: its Recent activity's rows take it to their posts */
-const personalChat = async (): Promise<void> => setDeskChat({}, { desk: 'personal', items: conversationItems(await transcript('hl:personal')) });
-/** beside it, its right pane */
-async function activity(): Promise<ReactNode> {
-  await personalChat();
-  return <ActivityColumn desk="personal" covered={false} />;
-}
 /** a first open of the app: nothing configured, so the bridge's one Desk, `default`, which has never run; no agents yet */
 const firstRun = (s: AppState): AppState => ({ ...s, workspaces: [], purposes: {}, models: {}, configStale: [], orchestrators: [{ name: 'default', label: '', paneId: null, agents: [], todos: [], schedules: [], activity: { last: 0, seen: 0, seenAt: null },
   headless: { ...s.orchestrators.find((o) => o.name === 'side')!.headless, completionSeq: 0 } }] });
@@ -291,26 +278,21 @@ const shots: Shot[] = [
   // a Desk's chat: a conversation (its bubbles and times, [yoicks] notices with a worker's name, a message of two posts)
   { name: 'chat-home', draw: () => deskChat('hl:work') },
   // the same filtered to a topic (a post's chip: work's flaky-test, its thread tags' worker): the bar over it, the topic's items, a
-  // line for each run of the rest; and a PC's Topics ▾ open on its topics
+  // line for each run of the rest; and a PC's Topics ▾ open on its topics, last updated first, a dot on review's (its event
+  // after the Desk's mark: the fixture's activity)
   { name: 'chat-topic', sizes: ['phone', 'pc'], before: () => setTopic('work', 'flaky-test'), act: () => shown('[data-topic-bar]'),
     draw: async () => <><TopicBar desk="work" /><Chat desk deskName="work" items={conversationItems(await transcript('hl:work'))} /></> },
-  { name: 'topics-menu', sizes: ['pc'], pc: 420, act: () => tap('[data-action=topics]', '[data-topics]'),
+  { name: 'topics-menu', sizes: ['pc'], pc: 420, act: () => tap('[data-action=topics]', '[data-topics] [data-topic-new]'),
     draw: async () => <><TopicsMenu desk="work" /><div style={{ display: 'none' }}><Chat desk deskName="work" items={conversationItems(await transcript('hl:work'))} /></div></> },
   // the same at their longest (the fixture's long-topics): each cut short or wrapped within its box, never past it: the bar
-  // and a post's head (a PC's in the chat's narrowest column, both panels beside it widened: style.css), the menu, a phone's
-  // sheet, and a Recent activity row's chip (shown as on hover)
+  // and a post's head (a PC's in the chat's narrowest column, the Desk's beside it widened: style.css), the menu, a phone's
+  // sheet
   { name: 'topic-long', sizes: ['narrow-phone', 'phone', 'pc'], pc: 336, before: () => setTopic('work', LONG_TOPIC), act: () => shown('[data-topic-bar]'),
     draw: async () => <><TopicBar desk="work" /><Chat desk deskName="work" items={conversationItems(await transcript('long-topics'))} /></> },
   { name: 'topics-menu-long', sizes: ['pc'], pc: 420, act: () => tap('[data-action=topics]', '[data-topics]'),
     draw: async () => { await longTopics(); return <TopicsMenu desk="work" />; } },
   { name: 'topics-sheet-long', sizes: ['narrow-phone', 'phone'], before: () => { setTopic('work', LONG_TOPIC); showTopicList(true); },
     draw: async () => { await longTopics(); return <TopicSheet desk="work" />; }, act: () => shown('[data-topic-sheet]'), clip: () => $('.row-sheet-content') },
-  { name: 'activity-topic-long', sizes: ['pc'], pc: 392, act: async () => { (await shown('[data-activity="1"]')).focus(); await frame(); },
-    draw: async () => { await longTopics(); return <ActivityList desk="work" act={LONG_ACTIVITY} from={{ id: 0, at: null }} />; } },
-  // a PC's right pane: personal's Recent activity, by day, the line where the user last looked,
-  // the rows its chat has a post for (a pointer) and the others; folded, a strip at the window's edge
-  { name: 'activity', sizes: ['pc'], pc: 392, height: 720, draw: activity, act: () => shown('#activity-pane [data-activity-seen]') },
-  { name: 'activity-strip', sizes: ['pc'], pc: 44, height: 320, before: () => setFolded(true), draw: activity, act: () => shown('#activity-pane[data-folded] [data-activity-new]') },
   // a message ■ cut short ("interrupted" after its time), what it had said in reply by then ("cut off")
   { name: 'chat-interrupt', draw: () => deskChat('hl:personal', (items) => { const i = items.findIndex(isInterrupt); return items.slice(i - 2, i + 1); }) },
   // a reply, what it quotes on top, and its own ↩ (focused, as a keyboard does: on a PC it shows in its bubble's corner)
@@ -465,10 +447,6 @@ const shots: Shot[] = [
   { name: 'desk-drawer', sizes: ['phone', 'narrow-phone'], before: () => openDeskDrawer('personal'),
     draw: () => <DeskDrawer desk="personal" dot={<div className="conn-dot connected" />} />,
     act: () => shown(`[data-desk-drawer] #desk-panel ${ASKED}`), clip: () => $('.desk-drawer-content') },
-  // its Activity tab: personal's Recent activity in place of its column, two lines a row at most, a PR's link under its words
-  { name: 'desk-drawer-activity', sizes: ['phone', 'narrow-phone'], before: () => openDeskDrawer('personal'),
-    draw: async () => { await personalChat(); return <DeskDrawer desk="personal" dot={<div className="conn-dot connected" />} />; },
-    act: () => tap('[data-desk-drawer] [data-desk-tabs] input[value="activity"]', '[data-desk-drawer] [data-activity-seen]'), clip: () => $('.desk-drawer-content') },
 
   // what a Desk's bar opens: its usage, its ⋮
   { name: 'usage-popover', draw: () => <DeskStatus name="work" state={store.appState} actions={deskActions} />,

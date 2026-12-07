@@ -106,42 +106,21 @@ orchestrator, the composer as ever.
   answers, when that has one. A message no answer has come to yet stays at the end while the chat is filtered (**Not in
   a topic until the Desk replies**) and goes to its topic once the answer comes. Nothing is lost: whatever is filed
   wrong is in the whole chat still.
-- A worker's name (on top of a message, in a `[yoicks]` line, on a to-do item, in [Recent activity](#activity)) filters
+- A worker's name (on top of a message, in a `[yoicks]` line, on a to-do item) filters
   the chat to that worker's topic: the one the message is in, else its latest. With the chat filtered to it already, it
   opens the agent itself (in herdr on a PC, its drawer on a phone).
 - While filtered, a bar over the chat says **Showing** `# <slug>`, its workers (a tap opens one: in herdr on a PC, its
   drawer on a phone) and how many of the chat's messages it shows; in the chat a line, **N messages in other
   topics**, stands for each run of the rest, and a tap on it shows them, dimmed. A worker waiting on you keeps its card in view,
-  and a jump to a message filtered out (Show in chat, a row of Recent activity, a reply's quote) shows everything first.
+  and a jump to a message filtered out (Show in chat, a reply's quote) shows everything first.
 - **Topics ▾** at the right of the top bar on a PC, and on a phone **Topics…** in **⋮** or a tap on the topic in the
-  bar, list the chat's topics, newest first, each with its workers and its latest summary.
-- On a PC a row of [Recent activity](#activity) shows its topic on hover (the post's it reports, else its worker's); a
-  tap on it filters the chat to it.
+  bar, list the chat's topics, last updated first, each with its workers and its latest summary. A topic's last update
+  is its latest message, or what the bridge noted of it since (a worker of it started, finished, blocked or ended, a
+  report of it), whichever is later.
+- A dot marks each topic updated since you last looked at that list, and **Topics ▾** (on a phone **Topics…** in **⋮**)
+  has one while any is. Closing the list is that look, so the dots stay while it is open; the bridge keeps it, one for
+  every device. What you did yourself (an answer, a to-do item ticked off or snoozed) is no update.
 - The filter is the screen's: a reload shows everything again.
-
-### Recent activity {#activity}
-
-What happened on the Desk, as the bridge noted it, much of it nothing the chat shows (a deploy or a restart, a
-worker's end, a snooze, a question you answered in the app, a schedule's run that found nothing). On a PC it is the
-right pane beside the chat; on a phone the **Activity** tab of the drawer of Desks, beside **Desk**.
-
-- **What it shows:** newest first, by day, one line an event: its time, an icon in a status's color (green for what
-  finished, orange for what waits on you, blue for what began or went out: a start, a PR, a deploy, a schedule that
-  woke the Desk; dim otherwise), what happened (a worker's name in bold) and a PR's link (`repo#n ↗`). A schedule's
-  runs that found nothing, one after another, are one dim line (`ran 3× since 08:25: nothing new`). A phone's lines
-  wrap to two, the link under them. **Earlier ›** at its end reads older ones (the bridge keeps a week, 500 at most).
-- **New since you looked:** a line marks where you last looked, and its top says how many came since (on a PC the
-  folded strip too, on a phone the tab). You have looked once the list has been on
-  screen for 2 seconds with the window focused; the bridge keeps that, one for every device. While you look the line
-  stays where it was; it moves the next time you come to it.
-- **A click on a line** takes the chat to the message it is about and marks it a moment, as a to-do item's **Show in
-  chat** does: the `[yoicks]` line the Desk was woken with, the message after a to-do item was added, its question, the
-  message a report is in, a plan's too (on a phone the drawer closes first). A line the chat on show has no message for (a
-  snooze, a deploy, a schedule that found nothing, one older than the part of the chat shown) does nothing. A worker's
-  name filters the chat to its [topic](#topics) (on a phone the drawer closes first); a PR's link opens the PR.
-- **On a PC** **⇥** at its top folds the pane to a strip at the window's edge (with the count), which opens it again;
-  this device keeps the choice. Until you choose, a window narrower than 1210px starts folded (beside it the chat would
-  keep less than 520px). Its left edge resizes it.
 
 ## Its status bar and ⋮ {#menu}
 
@@ -346,16 +325,13 @@ with a line on what a Desk is and **Start**.
   **Answer…** on its row, see [Agents and panes](./app#menu); its to-do list), then its
   other agents (with their counts: working, done, idle), and last **Other**, the agents no Desk's account has, blocked
   first (a click on one opens its menu, **Open in herdr** first). A Desk's top bar is its own: its status, then, while
-  it runs, **Topics ▾**, its usage and model, and **⋮**; its status bar keeps only its warnings. A third column
-  at the right of the chat has the Desk's [Recent activity](#activity).
-  Drag the edge between the Desk's column and the chat, or between the chat and that column, to make either wider or
-  narrower (or focus that edge with Tab and press ← or →); a double click puts its width back. This browser keeps the
-  widths, the same for every Desk.
+  it runs, **Topics ▾**, its usage and model, and **⋮**; its status bar keeps only its warnings.
+  Drag the edge between the Desk's column and the chat to make the column wider or narrower (or focus that edge with Tab
+  and press ← or →); a double click puts its width back. This browser keeps the width, the same for every Desk.
 - **On a phone** the top bar has the Desk's square at its left (on its corner, what waits on you at the other Desks),
   then its name and status, and at its right **Needs you · n**, what waits on you at this Desk (**To-do · n**, dim,
   while only items due later wait). Either opens a drawer from the left with a PC's two columns: the rail of Desks
-  (**+** and **⚙** on it too) and the Desk's column, whose **Activity** tab has its [Recent activity](#activity);
-  Other's agents a phone has as their notifications. A Desk picked
+  (**+** and **⚙** on it too) and the Desk's column; Other's agents a phone has as their notifications. A Desk picked
   on the rail shows under the drawer, which stays open on that Desk's column. A tap on an agent or a to-do item opens
   its menu there; **Open** shows the agent (closing it goes back to the drawer), **Ask the orchestrator** closes the
   drawer and quotes it in the composer. ✕, a tap on the dimmed chat, Escape and Back close the drawer. Under the top

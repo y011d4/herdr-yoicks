@@ -1,7 +1,7 @@
 /**
  * ui/App.tsx — the app shell, drawn into #app: on a wide screen the PC sidebar, the rail of Desks (ui/Sidebar.tsx;
  * a phone has them in a drawer, ui/DeskDrawer.tsx), the topbar (the screen on show fills its three slots), the connection dot and the reconnect
- * banner, #screen, a PC's right pane beside it (the Desk's Recent activity: ui/Activity.tsx), the toasts, the agent drawer and the
+ * banner, #screen, the toasts, the agent drawer and the
  * modals (portalled into #modal-root). Hash routing:
  *   #/desk/:name    — an orchestrator's Desk; #/desk opens the last one used
  *   #/pane/:id      — a pane, in a drawer (ui/AgentDrawer.tsx; its body: ui/Pane.tsx, pane-view.ts)
@@ -27,7 +27,6 @@ import { STORAGE_DESK, findPane, lastDesk, markPaneSeen, setAppState, store, sub
 import type { AppState, ClearResponse, WsMessage } from '../types.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { onWsMessage, wsConnect, wsSendWatch } from '../ws.ts';
-import { ActivityColumn } from './Activity.tsx';
 import { AgentDrawer, type Sheet } from './AgentDrawer.tsx';
 import { DeskDrawer } from './DeskDrawer.tsx';
 import { Modals, confirmModal, openRename, stopAgentFlow } from './Modals.tsx';
@@ -127,8 +126,6 @@ export function App() {
         Reconnecting&hellip;
       </div>
       <main id="screen" inert={under}>{slot(node)}</main>
-      {/* a PC's right pane: the Desk on show's Recent activity, a third column */}
-      {side && desk && <ActivityColumn desk={desk} covered={!!under} />}
       <div id="toast-container" aria-live="assertive" aria-atomic="false"><Toasts /></div>
       {/* a phone's drawer of Desks: its rail has the connection's dot too (the topbar's keeps the id) */}
       {createPortal(<>{!side && kind !== 'token' && <DeskDrawer desk={desk} dot={<div {...dotProps}></div>} />}<AgentDrawer sheet={kind === 'token' ? null : drawer} actions={agentActions} />

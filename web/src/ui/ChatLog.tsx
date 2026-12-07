@@ -385,7 +385,7 @@ const SIDECHAIN = 'chat-sidechain border-l-2 border-(--color-border) pl-2 opacit
 const SubTag = () => <Text span className="chat-sub-tag" display="inline-block" fz={10} c="dimmed" tt="uppercase" lts="0.04em" mb={3}>subagent</Text>;
 
 // a tool call's card: the surface, its left edge in the tool's color (a question's: blocked)
-// `call`: its tool_use id (data-call), which a jump to it finds it by (a question's: transcript.ts's activityPost), and marks it a moment (data-flash)
+// `call`: its tool_use id (data-call), which a jump to it finds it by, and marks it a moment (data-flash)
 const Card = ({ className, edge, call, children }: { className: string; edge: string; call?: string; children: ReactNode }) => (
   <Paper className={`chat-item ${className} border-l-3 ${edge} data-flash:outline-2 data-flash:outline-offset-2 data-flash:outline-(--color-accent)`} data-call={call} withBorder radius={8} px={10} py={7} bg="dark.7">{children}</Paper>
 );
@@ -705,7 +705,7 @@ const inDeskChat = (line: string): HTMLElement | undefined =>
 /** Takes the user to the post a to-do item of Desk `desk` came from (its row's Show in chat; `from`: transcript.ts's
  *  todoSource), as nav.ts's answerAgent does to a card: after `close` (the phone's drawer of Desks it was tapped in, the
  *  focus left where it is), on the next frame, the first of its lines the chat shows scrolled into the middle of the chat
- *  and marked a moment (a chat filtered to a topic shows all of it first). Recent activity's rows take the chat to theirs the same way (ui/Activity.tsx, transcript.ts's activityPost). */
+ *  and marked a moment (a chat filtered to a topic shows all of it first). */
 export function showTodoSource(desk: string, from: TodoSource, close?: (focus?: boolean) => void): void {
   const el = isOverlay(location.hash) ? undefined : from.lines.map(inDeskChat).find(Boolean);
   if (el) {

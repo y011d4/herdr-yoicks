@@ -71,7 +71,8 @@ export const state: AppState = {
         options: [{ label: 'Yes', description: "once main's run is green" }, { label: 'Later', description: 'with the next one' }] }] },
       deferred: [],
       usage: { fiveHour: { utilization: 0.42, resetsAt: T0 + (2 * 60 + 13) * 60_000 }, sevenDay: { utilization: 0.18, resetsAt: T0 + (3 * 24 + 4) * 3_600_000 }, scoped: null, contextPct: 23, at: T0 - 60_000 },
-      warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }], outbox: [] }, schedules: [], activity: { last: 0, seen: 0, seenAt: null } },
+      warnings: [{ kind: 'canary', message: 'The last Claude Code check failed (mcp_failure)', since: T0 - 3_600_000, actions: [] }], outbox: [] }, schedules: [],
+      activity: { last: 2, seen: 1, seenAt: T0 - 20 * 60_000 } }, // `activity` below: review's news is new
     { name: 'side', label: 'side', paneId: null, agents: [], headless: {
       status: 'stopped', completionSeq: 2, model: '', activeModel: '', models: [], compact: null, compactions: [], rulesStale: false, queued: 0, pending: null, deferred: [], usage: null, warnings: [], outbox: [] },
       todos: [todo('4d5e6f', "Run /login in side's pane")], schedules: [], activity: { last: 0, seen: 0, seenAt: null } },
@@ -291,8 +292,8 @@ export const questions: Record<string, QuestionResponse> = {
 const ev = (id: number, when: number, kind: ActivityEvent['kind'], text: string, rest: Partial<ActivityEvent> = {}): ActivityEvent =>
   ({ id, at: when, kind, text, agent: null, url: null, detail: null, due: null, count: 1, since: null, notice: null, toolUse: null, topic: null, ...rest });
 const PR119 = 'https://github.com/o/herdr-yoicks/pull/119';
-/** A Desk's Recent activity (GET /api/orchestrators/:name/activity), newest first: personal's day, its last look at 08:35
- *  (its State's mark: seen 9); a row whose notice its chat has takes it there. The other Desks have none yet. */
+/** A Desk's activity log (GET /api/orchestrators/:name/activity), newest first: personal's day, its last look at 08:35 (its
+ *  State's mark: seen 9); work's, its topics' news (review's since its last look). The other Desk has none yet. */
 export const activity: Record<string, ActivityResponse> = {
   personal: { more: false, events: [
     ev(14, at(0, 8, 58), 'worker_status', 'blocked', { agent: 'review', notice: '[yoicks] review: working → blocked' }),
@@ -309,5 +310,9 @@ export const activity: Record<string, ActivityResponse> = {
     ev(3, at(0, 7, 30), 'worker_started', 'Find why the sidebar test flakes on CI', { agent: 'flaky-test' }),
     ev(2, at(-1, 18), 'schedule_woke', 'Evening summary', { detail: 'its instruction' }),
     ev(1, at(-1, 17, 23), 'deployed', 'B4kQ9x2a', { detail: 'v0.3.9' }),
+  ] },
+  work: { more: false, events: [
+    ev(2, T0 - 3 * 60_000, 'worker_status', 'blocked', { agent: 'review', notice: '[yoicks] review: working → blocked' }),
+    ev(1, T0 - 23 * 60_000, 'report', 'opened PR #131 with the fix and its test', { agent: 'flaky-test' }),
   ] },
 };

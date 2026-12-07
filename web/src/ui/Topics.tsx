@@ -4,9 +4,13 @@
  * Escape too), and the list of its topics to pick one from: on a PC the topbar's Topics ▾ (TopicsMenu), on a phone a sheet
  * from the bottom (TopicSheet: ⋮'s Topics…, or the bar's topic). A post's own topic is a chip on top of it
  * (ChatLog.tsx's TopicChip). What the Desk's composer sends while filtered goes under that topic (Pane.tsx's Composer).
+ * The list is by last update, newest first, a dot on each topic updated since the user last looked (useNews, over the
+ * Desk's activity log: activity.ts), and on Topics ▾ while one is; closing the list is that look (markSeen), so the dots
+ * stay while it is open.
  */
-import { Button, Menu, Text, UnstyledButton } from '@mantine/core';
-import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from 'react';
+import { Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
+import { useCallback, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { markSeen, topicNews, useActivity } from '../activity.ts';
 import { openAgentNamed, paneNamed } from '../nav.ts';
 import { isOverlay } from '../routes.ts';
 import { deskTopics, emit, setTopic, store, subscribe, type TopicInfo } from '../store.ts';
@@ -22,6 +26,26 @@ const status = (name: string): string => paneNamed(name)?.agent?.status ?? 'stop
 const time = (ts: number | null): string => (ts === null ? '' : dueLabel(ts, Date.now()).text.replace(/^today /, ''));
 const Slug = ({ slug }: { slug: string }) => <span className="min-w-0 truncate font-semibold" title={slug}><span className="text-(--color-accent)" aria-hidden="true"># </span>{slug}</span>;
 const Dots = ({ x }: { x: TopicInfo }) => <span className="inline-flex shrink-0 gap-1">{x.workers.map((w) => <StatusDot key={w} status={status(w)} />)}</span>;
+/** A topic updated since the user last looked: a dot (its slot kept, so the rows line up). */
+export const NewDot = ({ on }: { on: boolean }) => (
+  <span className="inline-flex w-2 shrink-0">{on && <span className="size-2 rounded-full bg-(--color-accent)" role="img" aria-label="Updated since you last looked" title="Updated since you last looked" data-topic-new="" />}</span>
+);
+
+/** Desk `desk`'s topics by their last update, newest first: their newest event in its activity log (activity.ts) or their
+ *  latest item in its chat, whichever is later (`last`); `fresh` when that event came after the user's last look (none
+ *  before a first one). */
+function useNews(desk: string): (TopicInfo & { fresh: boolean })[] {
+  const t = useTopics(desk);
+  const { events, seen } = useActivity(desk);
+  return useMemo(() => {
+    const list = t?.list ?? [];
+    const news = topicNews(events, list);
+    return list.map((x) => {
+      const ev = news.get(x.slug);
+      return { ...x, last: Math.max(ev?.at ?? 0, x.last ?? 0) || null, fresh: !!seen && !!ev && ev.id > seen };
+    }).sort((a, b) => (b.last ?? 0) - (a.last ?? 0)); // stable: those without a time keep the chat's order
+  }, [t, events, seen]);
+}
 
 // a phone's list, open (TopicSheet)
 let listShown = false;
@@ -68,47 +92,57 @@ export function TopicBar({ desk }: { desk: string }) {
   );
 }
 
-/** A PC's topbar: Desk `desk`'s topics, newest first, each with its workers' dots, last time and latest summary; a pick filters
- *  the chat to it. None while its chat has none. */
+/** A PC's topbar: Desk `desk`'s topics, last updated first, each with its workers' dots, last time and latest summary; a pick
+ *  filters the chat to it. None while its chat has none. */
 export function TopicsMenu({ desk }: { desk: string }) {
   const t = useTopics(desk);
   const slug = useShown(desk);
-  if (!t?.list.length) return null;
+  const list = useNews(desk);
+  if (!t || !list.length) return null;
+  const fresh = list.some((x) => x.fresh);
   return (
-    <Menu position="bottom-end" width={380} radius="md" classNames={{ itemLabel: 'min-w-0' }}>
-      <Menu.Target>
-        <Button variant="default" size="compact-xs" radius="xl" fz={12} fw={600} c="dimmed" className="bg-transparent hover:bg-(--color-surface-2)"
-          data-action="topics" title="Show only one topic">Topics ▾</Button>
-      </Menu.Target>
-      <Menu.Dropdown data-topics="">
-        <Menu.Label>Topics</Menu.Label>
-        {t.list.map((x) => (
-          <Menu.Item key={x.slug} data-pick={x.slug} bg={x.slug === slug ? 'dark.5' : undefined} onClick={() => setTopic(desk, x.slug)}
-            rightSection={<Text span fz={11} c="dimmed">{time(x.last)}</Text>}>
-            <span className="flex items-center gap-2.5"><Slug slug={x.slug} /><Dots x={x} /></span>
-            {x.summary && <Text fz={12.5} c="dimmed" lineClamp={2} className="wrap-anywhere" title={x.summary}>{x.summary}</Text>}
-          </Menu.Item>
-        ))}
-        <Menu.Divider />
-        {slug && <Menu.Item data-pick="" onClick={() => setTopic(desk, null)} rightSection={<Text span fz={11} c="dimmed">Esc</Text>}>Show everything</Menu.Item>}
-        <Menu.Item disabled rightSection={<Text span fz={11} c="dimmed">{`${t.none} ${t.none === 1 ? 'item' : 'items'}`}</Text>}>Not in a topic</Menu.Item>
-      </Menu.Dropdown>
-    </Menu>
+    <Indicator inline color="accent" size={7} offset={3} disabled={!fresh}>
+      <Menu position="bottom-end" width={380} radius="md" classNames={{ itemLabel: 'min-w-0' }} onClose={() => markSeen(desk)}>
+        <Menu.Target>
+          <Button variant="default" size="compact-xs" radius="xl" fz={12} fw={600} c="dimmed" className="bg-transparent hover:bg-(--color-surface-2)"
+            data-action="topics" title={fresh ? 'Show only one topic (some were updated since you last looked)' : 'Show only one topic'}>Topics ▾</Button>
+        </Menu.Target>
+        <Menu.Dropdown data-topics="">
+          <Menu.Label>Topics</Menu.Label>
+          {list.map((x) => (
+            <Menu.Item key={x.slug} data-pick={x.slug} bg={x.slug === slug ? 'dark.5' : undefined} onClick={() => setTopic(desk, x.slug)}
+              leftSection={<NewDot on={x.fresh} />} rightSection={<Text span fz={11} c="dimmed">{time(x.last)}</Text>}>
+              <span className="flex items-center gap-2.5"><Slug slug={x.slug} /><Dots x={x} /></span>
+              {x.summary && <Text fz={12.5} c="dimmed" lineClamp={2} className="wrap-anywhere" title={x.summary}>{x.summary}</Text>}
+            </Menu.Item>
+          ))}
+          <Menu.Divider />
+          {slug && <Menu.Item data-pick="" onClick={() => setTopic(desk, null)} rightSection={<Text span fz={11} c="dimmed">Esc</Text>}>Show everything</Menu.Item>}
+          <Menu.Item disabled rightSection={<Text span fz={11} c="dimmed">{`${t.none} ${t.none === 1 ? 'item' : 'items'}`}</Text>}>Not in a topic</Menu.Item>
+        </Menu.Dropdown>
+      </Menu>
+    </Indicator>
   );
 }
 
-/** A phone's list of Desk `desk`'s topics (showTopicList), a sheet from the bottom: a pick filters the chat to it. */
+/** A phone's list of Desk `desk`'s topics (showTopicList), a sheet from the bottom, last updated first: a pick filters the
+ *  chat to it. */
 export function TopicSheet({ desk }: { desk: string }) {
   const open = useSyncExternalStore(subscribe, () => listShown);
   useEffect(() => () => { listShown = false; }, []); // gone with its Desk: not open again on the next one
   const t = useTopics(desk);
   const slug = useShown(desk);
+  const list = useNews(desk);
+  useEffect(() => { if (open) return () => markSeen(desk); }, [open, desk]); // closed: looked at
   if (!open || !t) return null;
-  const rows = t.list.map((x) => ({ action: `topic-${x.slug}`, label: `# ${x.slug}`, sub: x.summary || undefined,
-    icon: <Dots x={x} /> as ReactNode, run: () => setTopic(desk, x.slug) }));
+  const rows = list.map((x) => ({ action: `topic-${x.slug}`, label: `# ${x.slug}`, sub: x.summary || undefined,
+    icon: <><NewDot on={x.fresh} /><Dots x={x} /></> as ReactNode, run: () => setTopic(desk, x.slug) }));
   const all = slug ? [{ action: 'show-all', label: 'Show everything', run: () => setTopic(desk, null) }] : [];
   return (
     <RowSheet title="Topics" note={t.list.length ? `${t.none} ${t.none === 1 ? 'item is' : 'items are'} in no topic.` : 'No topics yet: the Desk tags its posts with them.'}
       label="Topics" hook={{ 'data-topic-sheet': '' }} groups={[rows, all].filter((g) => g.length)} close={() => showTopicList(false)} />
   );
 }
+
+/** Whether a topic of Desk `desk`'s was updated since the user last looked (a phone's ⋮ marks its Topics… then). */
+export const useTopicsFresh = (desk: string): boolean => useNews(desk).some((x) => x.fresh);
