@@ -925,13 +925,15 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
       .map((i) => (i as { text: string }).text), ['<!-- thread w-a: merged -->', '<!-- thread w-a, w-b -->', '<!-- thread Bad -->']);
   });
 
-  it('reads each tag rules.md shows the orchestrator as meant: its workers, its summary, the words under it', () => {
+  it('reads each tag rules.md shows the orchestrator as meant: its topic, its workers, its summary, the words under it', () => {
     const rules = readFileSync(decodeURIComponent(new URL('../../orchestrator/rules.md', import.meta.url).pathname).replace(/^\/@fs/, ''), 'utf8'); // as contract.test's
-    const tags = rules.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('<!-- thread'));
+    const tags = rules.split('\n').map((l) => l.trim()).filter((l) => l.startsWith('<!-- topic'));
     assert.deepEqual(tags.map((t) => splitThread(`${t}\nwords`)), [
-      { names: ['fix-login-redirect'], summary: 'PR #12 を開いた、CI は緑', body: 'words' },
-      { names: ['fix-login-redirect'], summary: '', body: 'words' },
-      { names: ['fix-login-redirect', 'update-deps'], summary: '#12 を先にマージ', body: 'words' },
+      { names: [], summary: 'mock を作り、API、UI の順に進める', body: 'words', topic: 'login-redirect' },
+      { names: ['login-api'], summary: 'PR #12 を開いた、CI は緑', body: 'words', topic: 'login-redirect' },
+      { names: ['login-api'], summary: '', body: 'words', topic: 'login-redirect' },
+      { names: ['login-api', 'login-ui'], summary: '#12 を先にマージ', body: 'words', topic: 'login-redirect' },
+      { names: [], summary: 'PR #13 を開いた', body: 'words', topic: 'update-deps' },
     ]);
   });
 

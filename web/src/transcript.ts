@@ -555,7 +555,7 @@ export function todoSource(items: TimelineItem[], source: string): TodoSource | 
 }
 
 /** What of an activity event (the bridge's log of a Desk, types.ts's ActivityEvent) its chat may have. */
-export interface ActivityRef { kind: string; text: string; agent: string | null; notice: string | null; toolUse: string | null }
+export interface ActivityRef { kind: string; text: string; agent: string | null; notice: string | null; toolUse: string | null; topic: string | null }
 
 // a Desk chat's items by what an event names: its [yoicks] lines, its calls (a question's, a start's), its posts' summaries
 const postIndex = new WeakMap<TimelineItem[], { notices: Map<string, TimelineItem>; calls: Map<string, TimelineItem>; reports: Map<string, TimelineItem> }>();
@@ -563,7 +563,7 @@ const postIndex = new WeakMap<TimelineItem[], { notices: Map<string, TimelineIte
 /**
  * Where activity event `ev` is in its Desk's chat (`items`, conversationItems'), as todoSource gives a to-do item's: the
  * [yoicks] line the Desk was woken with for it (its notice), the post after its `todo` call, its question's card, the
- * bridge's line for its agent_start or worktree_remove, or the post whose thread line it reports (its worker and summary),
+ * bridge's line for its agent_start or worktree_remove, or the post whose tag it reports (its topic, worker and summary),
  * the latest where several are alike (ponytail: by their words, so of two alike the later; a line's own id in the event
  * would tell them apart). Null where the chat doesn't have it: nothing of it is there (a snooze, a schedule that
  * found nothing, a deploy), or not in the part shown.
@@ -584,8 +584,8 @@ export function activityPost(items: TimelineItem[], ev: ActivityRef): TodoSource
         if (call) ix.calls.set(call, it);
       } else if (it.kind === 'tool_use' && it.ask?.length) ix.calls.set(it.id, it);
       else if (it.kind === 'assistant') {
-        const { names, summary } = splitThread(it.text);
-        if (summary && names[0]) ix.reports.set(`${names[0]}\n${summary}`, it);
+        const { names, summary, topic } = splitThread(it.text);
+        if (summary && (names[0] || topic)) ix.reports.set(`${topic ?? ''}\n${names[0] ?? ''}\n${summary}`, it);
       }
     }
     postIndex.set(items, ix);
@@ -599,7 +599,7 @@ export function activityPost(items: TimelineItem[], ev: ActivityRef): TodoSource
     const { before, after } = splitNotices(call.text);
     return { lines: [...before, ...after].map((l) => quoteLine('notice', l)), post: call, agent };
   }
-  const report = ev.kind === 'report' && ev.agent ? ix.reports.get(`${ev.agent}\n${oneLine(ev.text)}`) : undefined;
+  const report = ev.kind === 'report' ? ix.reports.get(`${ev.topic ?? ''}\n${ev.agent ?? ''}\n${oneLine(ev.text)}`) : undefined;
   if (!report) return null;
   const { summary, body } = splitThread((report as { text: string }).text);
   return { lines: [quoteLine('you', body.trim() ? body : summary)], post: report, agent };

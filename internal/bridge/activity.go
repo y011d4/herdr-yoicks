@@ -48,6 +48,7 @@ type ActivityEvent struct {
 	Notice *string `json:"notice"`
 	// the tool_use id of the Desk's call it came from: its chat's post after that call
 	ToolUse *string `json:"toolUse"`
+	Topic   *string `json:"topic"` // report: its post's topic (rules.md's topic line), null for a thread line
 }
 
 // ActivityMark is where a Desk's activity log is, for the State.
@@ -243,14 +244,16 @@ func buildOf(web fs.FS) (build, detail string) {
 var (
 	postBreakRe  = regexp.MustCompile(`^ {0,3}-{3,}[ \t]*$`)                                                      // the web's POST_BREAK
 	fenceRe      = regexp.MustCompile("^([ \t]*(?:(?:[-*+]|\\d+[.)])[ \t]+)?)(`{3,}|~{3,})(.*)$")                 // the web's FENCE (its lookahead in postReports)
-	threadOpenRe = regexp.MustCompile(`^[ \t]*<!--[ \t]*thread\b`)                                                // a post's thread line, up to its first -->
+	threadOpenRe = regexp.MustCompile(`^[ \t]*<!--[ \t]*(thread|topic)\b`)                                        // a post's thread or topic line, up to its first -->
+	topicHeadRe  = regexp.MustCompile(`^([a-z][a-z0-9_-]{0,47})(?:\s*\(([^)]*)\))?$`)                             // a topic line's `<slug>` or `<slug> (<worker>, …)`
 	postPRRe     = regexp.MustCompile(`https://github\.com/[A-Za-z0-9-]+/[A-Za-z0-9._-]+/pull/[1-9][0-9]{0,9}\b`) // todoprs.go's prURLRe, in a text
 )
 
-// postReports is what an orchestrator's message says of its workers (rules.md): each of its posts whose thread line has a
-// summary, as a report (agent its first worker, detail all of them when several, url the post's first github.com PR).
+// postReports is what an orchestrator's message says of its work (rules.md): each of its posts whose topic line (or an
+// older bridge's rules' thread line) has a summary, as a report (topic its slug, agent its first worker, detail all of
+// them when several, url the post's first github.com PR).
 // Posts are split as the web's splitPosts splits them: at a `---` line with a blank line on both sides, outside a code
-// fence; a thread line is the post's first, as splitThread reads it.
+// fence; a topic or thread line is the post's first, as splitThread reads it.
 func postReports(text string) []ActivityEvent {
 	lines := strings.Split(text, "\n")
 	blank := func(i int) bool { return i < 0 || i >= len(lines) || strings.TrimSpace(lines[i]) == "" }
@@ -275,15 +278,23 @@ func postReports(text string) []ActivityEvent {
 	for _, p := range append(posts, post) {
 		body := strings.TrimLeft(strings.Join(p, "\n"), " \t\r\n")
 		first, _, _ := strings.Cut(body, "\n")
-		loc := threadOpenRe.FindStringIndex(first)
+		loc := threadOpenRe.FindStringSubmatchIndex(first)
 		if loc == nil {
 			continue
 		}
 		inner, after, closed := strings.Cut(first[loc[1]:], "-->")
 		list, summary, _ := strings.Cut(inner, ":")
+		var topic *string // a topic line's slug, its workers in ( ), none at all for a plan
+		if first[loc[2]:loc[3]] == "topic" {
+			m := topicHeadRe.FindStringSubmatch(strings.TrimSpace(list))
+			if m == nil {
+				continue
+			}
+			topic, list = &m[1], m[2]
+		}
 		var names []string
 		for n := range strings.SplitSeq(list, ",") {
-			if n = strings.TrimSpace(n); !slices.Contains(names, n) {
+			if n = strings.TrimSpace(n); (n != "" || topic == nil) && !slices.Contains(names, n) {
 				names = append(names, n)
 			}
 		}
@@ -291,7 +302,10 @@ func postReports(text string) []ActivityEvent {
 			slices.ContainsFunc(names, func(n string) bool { return !todoAgentRe.MatchString(n) }) {
 			continue
 		}
-		ev := ActivityEvent{Kind: "report", Text: summary, Agent: &names[0]}
+		ev := ActivityEvent{Kind: "report", Text: summary, Topic: topic}
+		if len(names) > 0 {
+			ev.Agent = &names[0]
+		}
 		if len(names) > 1 {
 			ev.Detail = new(strings.Join(names, ", "))
 		}

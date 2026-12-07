@@ -56,10 +56,12 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   any other line that is an HTML comment alone, outside a code block) is hidden too, and names no one. With a summary, or naming several
   workers, the message shows them on top: each worker's name, its dot in its status now (a ring once it is gone; a tap
   on the name opens the worker's [thread](#threads)), then the summary on one line (in full where it is all the message says). A message about one worker without a summary reads as any other.
-  By default nothing leaves the chat: every message shows in full (on a PC the chat can [collapse](#threads) it). Its bundled rules have the orchestrator write the line on
-  each message about a worker with a herdr name, with a summary of one short line in your language for what you must know (a result, a
-  PR opened, merged or deployed, a worker waiting on you, anything you must decide or do), and without one for a
-  small follow-up; a message about no worker has none. A line whose names can't be herdr names (a space or a
+  By default nothing leaves the chat: every message shows in full (on a PC the chat can [collapse](#threads) it). Its bundled rules have the orchestrator write, in its place,
+  a topic line on each message about a piece of work, `<!-- topic <slug>[ (<name>, …)][: <summary>] -->`: a short English
+  slug it keeps for that work while its workers change (a mock's worker, then the backend's, then the frontend's), the workers
+  it is about by their herdr names (none for its plan), and a summary of one short line in your language for what you must
+  know (a result, a PR opened, merged or deployed, a worker waiting on you, anything you must decide or do), without one
+  for a small follow-up; a message about no work in particular has none. A thread line, as older rules wrote, still reads. A line whose names can't be herdr names (a space or a
   capital in one, a full-width `：` after it) names no worker: its words show on top instead, in full.
 - **■** on a Desk (shown while it works) interrupts the turn and brings the message you just sent back into the
   composer, with its reply line, its repository and images, so a slip of Enter or a typo is fixed and sent again. It is your last
@@ -168,7 +170,7 @@ right pane beside the chat; on a phone the **Activity** tab of the drawer of Des
   stays where it was; it moves the next time you come to it.
 - **A click on a line** takes the chat to the message it is about and marks it a moment, as a to-do item's **Show in
   chat** does: the `[yoicks]` line the Desk was woken with, the message after a to-do item was added, its question, the
-  message a worker's report is in (on a phone the drawer closes first). A line the chat on show has no message for (a
+  message a report is in, a plan's too (on a phone the drawer closes first). A line the chat on show has no message for (a
   snooze, a deploy, a schedule that found nothing, one older than the part of the chat shown) does nothing. A worker's
   name opens its [thread](#threads); a PR's link opens the PR.
 - **On a PC** a thread opens in its place, and **← Activity** at its top or Escape goes back. **⇥** at its top folds

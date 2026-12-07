@@ -21,7 +21,7 @@ const today = new Date().setHours(9, 0, 0, 0);
 const u = (text: string, min: number): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: today + min * 60_000 });
 const a = (text: string, min: number): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: today + min * 60_000 });
 const ev = (id: number, kind: ActivityEvent['kind'], rest: Partial<ActivityEvent> = {}): ActivityEvent => ({ id, at: today + id * 60_000, kind, text: '', agent: null, url: null,
-  detail: null, due: null, count: 1, since: null, notice: null, toolUse: null, ...rest });
+  detail: null, due: null, count: 1, since: null, notice: null, toolUse: null, topic: null, ...rest });
 
 const START = '[yoicks] started w-review (pane p3) in /src/a; delivered to w-review: go';
 const CHAT = [
@@ -132,6 +132,13 @@ describe('where an event is in the Desk\'s chat (activityPost)', () => {
     assert.deepEqual(activityPost(items, ev(9, 'worker_started', { agent: 'w-docs', toolUse: 'toolu_start' }))?.lines,
       ['> Replying to this notice: [yoicks] started w-docs (pane p9) in /src/b; delivered to w-docs: go']);
     assert.deepEqual(activityPost(items, EVENTS[2])?.lines, ['> Replying to your message: It waits for the event now.']);
+    // a topic line's report, by its topic too: one naming no worker (a plan, a topic named as its worker) as well
+    const topics = conversationItems([a('<!-- topic img-paste: mock, then API -->\nThe plan.', 6), a('<!-- topic w-solo: opened PR #2 -->\nIt is up.', 7),
+      a('<!-- topic img-paste (w-api): opened PR #2 -->\nThe API.', 8)]);
+    for (const [e, line] of [[ev(9, 'report', { text: 'mock, then API', topic: 'img-paste' }), 'The plan.'], [ev(9, 'report', { text: 'opened PR #2', topic: 'w-solo' }), 'It is up.'],
+      [ev(9, 'report', { text: 'opened PR #2', topic: 'img-paste', agent: 'w-api' }), 'The API.']] as const) {
+      assert.deepEqual(activityPost(topics, e)?.lines, [`> Replying to your message: ${line}`], line);
+    }
   });
 
   it('has none where the chat has nothing of it', () => {

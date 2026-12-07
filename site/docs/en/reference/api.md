@@ -233,7 +233,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   wake-up is on its way, `busy` while its last run is still going (its check runs), `config_unreadable` for a file that
   isn't a JSON object; 404 for no such Desk or schedule.
 - `GET /api/orchestrators/:name/activity` — the Desk's activity log, what its Recent activity shows: `{ events: [{ id, at, kind,
-  text, agent, url, detail, due, count, since, notice, toolUse }], more }`, newest first, 100 at most (`more`: older ones are
+  text, agent, url, detail, due, count, since, notice, toolUse, topic }], more }`, newest first, 100 at most (`more`: older ones are
   there, which `?before=<the last one's id>` reads; a `before` that isn't a number is a 400). The bridge notes each where it
   happens, much of it nothing the chat shows, and keeps them in its Desk's `state/activity.json`, the last 500 within 7
   days. `id` is the Desk's own count (a later event has a higher one), `at` ms; `agent` is the worker it is about (its
@@ -247,8 +247,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
     went; or another agent of its account gone `blocked`, without), `worker_ended` (a named agent of its account whose agent
     or pane went), `worker_answered` (the user answered its question or prompt from the app: `text` the question, `detail`
     the answer), `worktree_removed` (`text` its path, `agent` a worker the Desk watched in it), `report` (a post of the Desk's
-    about a worker whose thread line has a summary: `text` the summary, `detail` the workers it names when several, `url`
-    the post's first github.com PR).
+    whose topic line has a summary: `text` the summary, `topic` its topic, `agent` its first worker (none for a plan),
+    `detail` the workers it names when several, `url` the post's first github.com PR; an older thread line gives no `topic`).
   - `todo_added`, `todo_cleared` (the Desk added an item, or marked it done; `toolUse`), `todo_done`, `todo_dismissed` (the
     user did, with `notice` once the Desk was told), `todo_snoozed` (`due` its new due), `pr_merged`, `pr_closed` (an item
     come due taken off as its PR was merged or closed); `text`, `agent` and `url` the item's.

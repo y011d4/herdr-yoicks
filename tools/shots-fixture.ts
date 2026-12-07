@@ -291,7 +291,7 @@ export const questions: Record<string, QuestionResponse> = {
 };
 
 const ev = (id: number, when: number, kind: ActivityEvent['kind'], text: string, rest: Partial<ActivityEvent> = {}): ActivityEvent =>
-  ({ id, at: when, kind, text, agent: null, url: null, detail: null, due: null, count: 1, since: null, notice: null, toolUse: null, ...rest });
+  ({ id, at: when, kind, text, agent: null, url: null, detail: null, due: null, count: 1, since: null, notice: null, toolUse: null, topic: null, ...rest });
 const PR119 = 'https://github.com/o/herdr-yoicks/pull/119';
 /** A Desk's Recent activity (GET /api/orchestrators/:name/activity), newest first: personal's day, its last look at 08:35
  *  (its State's mark: seen 9); a row whose notice its chat has takes it there. The other Desks have none yet. */
