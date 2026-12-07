@@ -583,7 +583,7 @@ All in `internal/bridge/` (one package):
   post's first line may be `<!-- topic <slug> [(<name>, …)][: <summary>] -->` (`splitThread`'s `topic`; a thread tag's
   workers are topics too, `tagWorkers` routes a slug alone to its worker's thread), `transcript.ts`'s pure `topicItems`
   files every item (the user's messages by their quote, else by what answers them; `pending`: unanswered), `store.ts`'s
-  `deskTopics` once per items, `store.topic` the filter (in memory); a chip on a tagged post (`ChatLog.tsx`'s
+  `deskTopics` once per items, `store.topic` the filter (in memory; the Desk's composer sends under it, `> Topic: <slug> — <summary>` after the quote, `topicLine`/`parseTopic`, its `#composer-topic` × leaving the next message out); a chip on a tagged post (`ChatLog.tsx`'s
   `TopicChip`, in a chat log only, not a thread) filters the chat in place (`Items`: a `Gap` line per run of the rest,
   collapsing ignored), `TopicBar` over it (Show all, Escape), Topics ▾ beside the toggle on a PC, ⋮'s Topics… (a
   `RowSheet`) on a phone, and a PC's Recent activity row its topic on hover (its event's, `ev.topic`, else its worker's). The

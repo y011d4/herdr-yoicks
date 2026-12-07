@@ -2,7 +2,7 @@
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, tagWorkers, threadItems, threadReplies, topicItems, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, alsoLine, quotedWorker, todoSource, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, tagWorkers, threadItems, threadReplies, topicItems, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, parseTopic, quoteLine, repoLine, topicLine, splitSuggestions, todoQuote, agentQuote, alsoLine, quotedWorker, todoSource, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { act, createElement } from 'react';
 import { getToasts } from '../src/notify.ts';
 import { ChatItem, createChatLog, Notice } from '../src/ui/ChatLog.tsx';
@@ -864,6 +864,23 @@ describe('repoLine / parseRepo', () => {
   });
 });
 
+describe('topicLine / parseTopic', () => {
+  it('names a topic and its summary on a line of its own, before the words; read back by its slug', () => {
+    assert.equal(topicLine('img', 'PR #1\nis open'), '> Topic: img — PR #1 is open');
+    assert.equal(topicLine('img', ''), '> Topic: img');
+    assert.deepEqual(parseTopic('> Topic: img — PR #1 is open\n\n> Repository: /srv/x\n\nok'), { slug: 'img', body: '> Repository: /srv/x\n\nok' });
+    assert.deepEqual(parseTopic('> Topic: img'), { slug: 'img', body: '' });
+    for (const no of ['> Topic: Bad Slug\n\nok', 'ok\n\n> Topic: img', '> Topic: img: x']) assert.equal(parseTopic(no), null, no);
+  });
+
+  it('reads the line rules.md shows the orchestrator as the composer sends it', () => {
+    const rules = readFileSync(decodeURIComponent(new URL('../../orchestrator/rules.md', import.meta.url).pathname).replace(/^\/@fs/, ''), 'utf8'); // as contract.test's
+    const line = /`(> Topic: [^`<]+)`/.exec(rules)![1];
+    assert.equal(line, topicLine('login-redirect', 'PR #12 を開いた、CI は緑'));
+    assert.deepEqual(parseTopic(`${line}\n\nmerge it`), { slug: 'login-redirect', body: 'merge it' });
+  });
+});
+
 describe('splitSuggestions / latestSuggestions', () => {
   const said = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });
   const block = 'PR #7 is ready.\n\n<!-- suggest\nマージした\n- not yet\n-->\n';
@@ -1152,5 +1169,14 @@ describe('topicItems (a Desk\'s chat by topic)', () => {
     const docs = u('now the docs'), sent = u('[yoicks] sent to api: write the docs'), dpost = a('<!-- topic docs (api): on it -->\nOn it.');
     const later = topicItems([ask, plan, start, pr, docs, sent, dpost, done]);
     assert.deepEqual([later.of.get(start), later.of.get(docs), later.of.get(sent), later.of.get(done)], [['img'], ['docs'], ['docs'], ['docs']]);
+  });
+
+  it('files a message sent under a topic there at once, its quote or its answers aside; its untagged answer follows', () => {
+    const plan = a('<!-- topic img: plan -->\nplan'), fpost = a('<!-- thread flaky: PR #2 -->\nPR');
+    const sent = u(`${quoteLine('you', 'PR')}\n\n> Topic: img — plan\n\nand the docs?`), ok = a('Yes.');
+    const t = topicItems([plan, fpost, sent]);
+    assert.deepEqual([t.of.get(sent), t.pending], [['img'], []], 'not the quoted post\'s, and not pending');
+    assert.deepEqual(topicItems([plan, fpost, sent, ok, fpost]).of.get(sent), ['img'], 'nor its answers\'');
+    assert.deepEqual(topicItems([plan, sent, ok]).of.get(ok), ['img']);
   });
 });

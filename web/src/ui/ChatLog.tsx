@@ -33,7 +33,7 @@ import { isOverlay } from '../routes.ts';
 import { deskThreads, deskTopics, findPane, openThread, sentThread, setDeskChat, setTopic, store, subscribe, threadKey, threadName } from '../store.ts';
 import { theme, useWide } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, lastBlocked, oneLine, originalLine, parseQuote, parseRepo, quoteLine, renderMarkdown, splitNotices, splitThread, tagWorkers, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type Replies, type TimelineItem, type TodoEntry, type TodoSource } from '../transcript.ts';
+import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, lastBlocked, oneLine, originalLine, parseQuote, parseRepo, parseTopic, quoteLine, renderMarkdown, splitNotices, splitThread, tagWorkers, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type Replies, type TimelineItem, type TodoEntry, type TodoSource } from '../transcript.ts';
 import type { HeadlessCompaction, HeadlessOutgoing } from '../types.ts';
 import { previewImage } from './Modals.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
@@ -545,14 +545,16 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
       const [own, ownMark] = images ? [] : [time, mark];
       const bubble = (t: string): ReactNode => {
         const q = parseQuote(t); // a reply: what it quotes on top, then its words
-        const r = parseRepo(q ? q.body : t); // the repository it is about: a dim line over its words
-        const words = r ? r.body : q ? q.body : t;
+        const tp = parseTopic(q ? q.body : t); // the topic it was sent under, and the repository it is about: dim lines over its words
+        const r = parseRepo(tp ? tp.body : q ? q.body : t);
+        const words = r ? r.body : tp ? tp.body : q ? q.body : t;
         return (
           <Repliable className={`chat-item chat-user max-w-[88%] self-end ${sub} ${own || ownMark ? `${TIME_UNDER} after:text-right` : ''}`} of="me" text={words}
             time={own} cut={ownMark ? cut : undefined} mark={ownMark}>
             {tag}
             <Paper className={`chat-bubble rounded-[14px_14px_4px_14px] ${sent ? CUT : ''}`} bg={waiting ? WAITING_BG : 'accent'} c="white" px={12} py={8}>
               {q && <QuoteRef q={q} />}
+              {tp && <Text fz={11} opacity={0.8} mb={2} fw={600} data-sent-topic={tp.slug}>{`# ${tp.slug}`}</Text>}
               {r && <Text fz={11} opacity={0.8} mb={2} className="chat-repo wrap-anywhere" data-repo={r.path}>{`In ${r.path}`}</Text>}
               {words ? <Markdown text={words} /> : null}
             </Paper>

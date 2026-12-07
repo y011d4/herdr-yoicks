@@ -96,7 +96,11 @@ orchestrator, the composer as ever.
   `thread` line's workers are topics too: each the topic a `topic` line last put that worker under, else its own name.
 - In the chat, such a message shows its topic first on top, a chip, `# <slug>`. A tap on it shows only that topic; a tap
   on it again, **Show all ×** over the chat or Escape shows everything.
-- Your own messages are never tagged: the chat files them. One quoting an agent or a to-do item of a worker goes to that
+- What you send while the chat is filtered goes under its topic: `→ # <slug>` shows above the composer (its × sends
+  that one message without it), the message carries it as a line, `> Topic: <slug> — <its latest summary>`, after any
+  reply line, and the orchestrator answers under that topic. The chat files it there at once and shows `# <slug>` as a
+  small line over your words.
+- Your other messages are not tagged: the chat files them. One quoting an agent or a to-do item of a worker goes to that
   worker's topic, a reply to the topic of the message it quotes, and any other (a wake-up too) to the topics of what
   answers it, each of them where they are several. An answer with no line of its own goes to the topic of the message it
   answers, when that has one. A message no answer has come to yet stays at the end while the chat is filtered (**Not in

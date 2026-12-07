@@ -34,9 +34,9 @@ import { fitImages, MAX_IMAGES, toAttachment, type ImageAttachment } from '../im
 import { showToast } from '../notify.ts';
 import { createPaneView, type PanelPrompt, type PaneView } from '../pane-view.ts';
 import { openSettings } from '../nav.ts';
-import { alsoLine, parseQuote, parseRepo, repoLine, type QuoteOf } from '../transcript.ts';
+import { alsoLine, isTopicSlug, parseQuote, parseRepo, parseTopic, repoLine, topicLine, type QuoteOf } from '../transcript.ts';
 import { orchestratorOfPane } from '../routes.ts';
-import { emit, findPane, setThreadsCollapsed, store, subscribe } from '../store.ts';
+import { deskTopics, emit, findPane, setThreadsCollapsed, store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { dueLabel, linkLabel } from '../todos.ts';
 import type { AppState, ConfigResponse, CritReview, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView, ScheduleView } from '../types.ts';
@@ -174,7 +174,8 @@ function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): vo
   const draft = live ? live.value : getDraft(key);
   const q = (held ? held.quote() : getQuote(key)) ? null : parseQuote(m.text); // on show, the one shown: storage may have kept none
   if (q) setQuote(key, q.line);
-  const words = q ? (q.also ? `${alsoLine}\n\n${q.body}` : q.body) : m.text; // a thread's reply shown in the chat too: still so
+  const quoted = q ? (q.also ? `${alsoLine}\n\n${q.body}` : q.body) : m.text; // a thread's reply shown in the chat too: still so
+  const words = parseTopic(quoted)?.body ?? quoted; // its topic is the chat's filter's again, if any
   const r = (held ? held.repo() : getRepo(key)) ? null : parseRepo(words);
   if (r) setRepo(key, r.path);
   addToDraft(key, r ? r.body : words);
@@ -763,7 +764,9 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
 // message sends it first. Nothing but a sent message empties the field: a quote is set beside the draft,
 // and text handed over from elsewhere goes after it (addToDraft). A Desk's message can also name the
 // repository it is about (RepoPicker, beside +): shown above it as a quote is, sent after the quote, then
-// dropped; none, the orchestrator chooses. Over it, what the Desk's latest reply suggests sending next (SuggestionBar):
+// dropped; none, the orchestrator chooses. While its chat is filtered to a topic, a message goes under it (topicLine,
+// after the quote; → # topic over the field, whose × sends the next one without it). Over it, what the Desk's latest
+// reply suggests sending next (SuggestionBar):
 // a tap sends one as written, its pencil puts it into the field; anything sent takes them away. None while it works
 // (`working`): the turn has no settled reply yet, and the bar, gone a moment later as the transcript catches up,
 // would drop the chat's ■ by its height as the thumb reaches for it.
@@ -795,6 +798,14 @@ function Composer({ paneId, desk, name, locked = false, working = false }:
   }, [key]);
   const shownRepo = useRef(repo);
   shownRepo.current = repo;
+  // the topic its chat is filtered to (store.topic), a slug: what is sent goes under it, its line after the quote, but
+  // where × left it off (`skip`, until the next send or another filter)
+  const filtered = useSyncExternalStore(subscribe, () => (hl && store.topic?.desk === hl && isTopicSlug(store.topic.slug) ? store.topic.slug : ''));
+  const [skip, setSkip] = useState('');
+  useEffect(() => setSkip(''), [filtered]);
+  const sentSkip = (was: string): void => setSkip((s) => (s === was ? '' : s)); // a × tapped mid-send is the next one's
+  const topic = filtered !== skip ? filtered : '';
+  const topicText = (): string => (topic ? topicLine(topic, deskTopics()?.list.find((x) => x.slug === topic)?.summary ?? '') : '');
   const [images, setImages] = useState<ImageAttachment[]>([]);
   const shown = useRef(images);
   shown.current = images;
@@ -836,8 +847,9 @@ function Composer({ paneId, desk, name, locked = false, working = false }:
     const sent = shown.current;
     if ((!text && !sent.length && q?.of !== 'add') || sendingImages.current || preparing || locked) return; // an Add to to-do ■ gave back: its line alone
     sendingImages.current = sent.length > 0; // an upload takes a while: a second tap mustn't send them twice
-    const line = q?.line ?? ''; // its quote, first, then its repository
-    const full = [line, repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n');
+    const line = q?.line ?? ''; // its quote, first, then its topic and its repository
+    const was = skip;
+    const full = [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n');
     // clear:true wipes the pane's composer first so this message submits on its own — never
     // merged with a half-typed draft the user left in the pane that yoicks can't see. Scope it
     // to Claude Code panes: Ctrl+U safely clears Claude's input box, but to another app it's a
@@ -851,6 +863,7 @@ function Composer({ paneId, desk, name, locked = false, working = false }:
       if (line && (t.isConnected ? shownQuote.current : getQuote(key)) === line) setQuote(key, '');
       if (repo && (t.isConnected ? shownRepo.current : getRepo(key)) === repo) setRepo(key, '');
       if (sent.length) setShown(shown.current.filter((i) => !sent.includes(i))); // and images added mid-send
+      sentSkip(was);
     } finally {
       sendingImages.current = false;
     }
@@ -862,13 +875,14 @@ function Composer({ paneId, desk, name, locked = false, working = false }:
   const [suggesting, setSuggesting] = useState(false);
   const sendSuggestion = async (text: string): Promise<void> => {
     if (!hl || suggesting || locked) return;
-    const line = q?.line ?? '';
+    const line = q?.line ?? '', was = skip;
     setSuggesting(true);
     try {
-      await orchestratorPost(hl, 'send', { text: [line, repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n') });
+      await orchestratorPost(hl, 'send', { text: [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n') });
       setSuggestions(paneId, []);
       if (line && shownQuote.current === line) setQuote(key, '');
       if (repo && shownRepo.current === repo) setRepo(key, '');
+      sentSkip(was);
       paneView?.echo();
     } catch (err) {
       if ((err as { code?: string }).code === 'question_pending') showToast('Not sent: a question came first', 'Answer it first.');
@@ -913,6 +927,12 @@ function Composer({ paneId, desk, name, locked = false, working = false }:
         <Group id="composer-quote" data-quote-of={q.of} gap={8} wrap="nowrap" pt={8} className="px-3 lg:px-(--wide-gutter)">
           <div className="min-w-0 flex-1 border-l-3 border-(--color-accent) pl-2 text-(--color-text-dim)"><QuoteText q={q} head={QUOTING[q.of]} /></div>
           <CloseButton size={28} aria-label={q.of === 'todo' ? 'Cancel the question about the to-do' : q.of === 'agent' ? 'Cancel the question about the agent' : 'Cancel the reply'} onClick={() => setQuote(key, '')} />
+        </Group>
+      )}
+      {topic && (
+        <Group id="composer-topic" data-topic-of={topic} gap={4} wrap="nowrap" pt={4} className="px-3 lg:px-(--wide-gutter)">
+          <Text span fz={12} c="dimmed" truncate>→ <span className="font-semibold"><span className="text-(--color-accent)" aria-hidden="true"># </span>{topic}</span></Text>
+          <CloseButton size={28} aria-label="Send this one without the topic" onClick={() => setSkip(topic)} />
         </Group>
       )}
       {repo && (

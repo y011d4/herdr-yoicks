@@ -840,8 +840,8 @@ const quotesOf = (it: TimelineItem): string[] => {
   if (it.kind === 'assistant') { const { body, summary } = splitThread(it.text); return [quoteLine('you', body.trim() ? body : summary)]; }
   if (it.kind !== 'user') return [];
   const { before, body, after } = splitNotices(it.text);
-  const q = parseQuote(body), r = parseRepo(q ? q.body : body);
-  const words = r ? r.body : q ? q.body : body;
+  const q = parseQuote(body), t = parseTopic(q ? q.body : body), r = parseRepo(t ? t.body : q ? q.body : body);
+  const words = r ? r.body : t ? t.body : q ? q.body : body;
   return [...(words.trim() ? [quoteLine('me', words)] : []), ...[...before, ...after].map((l) => quoteLine('notice', l))];
 };
 
@@ -850,11 +850,13 @@ const quotesOf = (it: TimelineItem): string[] => {
 export interface Topics { of: Map<TimelineItem, string[]>; workers: Map<string, string[]>; pending: TimelineItem[] }
 
 /**
- * Which topics each item of a Desk's chat (conversationItems') is in, from the transcript alone (the Desk tags its posts,
- * never the user's messages). A worker's topic is the one a topic tag last put it under before that item (none yet: the
- * first one after it), else its own name, so a thread tag's workers are topics as they are. In order:
- * 1. what an item says itself: a tagged post its topic (a thread tag: its workers'); a notice of a worker's its worker's;
- *    the user's message what its quote names (an agent, a to-do item's worker);
+ * Which topics each item of a Desk's chat (conversationItems') is in, from the transcript alone (the Desk tags its posts;
+ * the user's messages name one only as sent under it). A worker's topic is the one a topic tag last put it under before
+ * that item (none yet: the first one after it), else its own name, so a thread tag's workers are topics as they are. In
+ * order:
+ * 1. what an item says itself: a tagged post its topic (a thread tag: its workers'); the user's message sent under a topic
+ *    (its `> Topic:` line) that one; a notice of a worker's its worker's; the user's message what its quote names (an
+ *    agent, a to-do item's worker);
  * 2. a turn that says nothing (the user's message, a wake-up): what it quotes (a post or message replied to, a post added
  *    to the to-do list), else what answers it, the items after it up to the next turn (posts, the Desk's call notices):
  *    several, each; none yet, none (`pending` while nothing came after it at all);
@@ -885,7 +887,8 @@ export function topicItems(items: TimelineItem[]): Topics {
       const m = WORKER_NOTICE.exec(l);
       return m && (m[1] !== '[yoicks] ' || STATUS_NOTICE.test(l)) ? m[2] : TICKED_OFF.exec(l)?.[1] ?? [];
     });
-    const w = quotedWorker(parseQuote(body));
+    const q = parseQuote(body), w = quotedWorker(q), topic = parseTopic(q ? q.body : body)?.slug; // sent under a topic: that one
+    if (topic) return set(it, [topic]);
     // a call's notice (a start, a task sent): the topic the Desk's tag after it in the same turn puts its worker under, if
     // any (a worker given new work comes before the post that names its new topic)
     const next = (n: string): string | undefined => {
@@ -909,7 +912,7 @@ export function topicItems(items: TimelineItem[]): Topics {
     set(it, ts);
   });
   const pending: TimelineItem[] = [];
-  for (let i = items.length - 1; i >= 0 && isTurn(items[i]) && !of.get(items[i])!.length; i--) pending.unshift(items[i]);
+  for (let i = items.length - 1; i >= 0 && isTurn(items[i]); i--) if (!of.get(items[i])!.length) pending.unshift(items[i]); // unanswered, and no topic of its own
   return { of, workers: new Map([...workers].map(([t, ws]) => [t, [...ws]])), pending };
 }
 
@@ -1012,6 +1015,22 @@ export const repoLine = (path: string): string => `> Repository: ${path}`;
 export function parseRepo(text: string): { path: string; body: string } | null {
   const m = REPO_RE.exec(text);
   return m ? { path: m[1], body: text.slice(m[0].length) } : null;
+}
+
+// The topic a Desk's message is about (sent while its chat was filtered to one: the composer's chip): one line after its
+// quote line (if any), before its repository's, which rules.md has the orchestrator answer under and topicItems files by.
+const TOPIC_RE = /^> Topic: ([a-z][a-z0-9_-]{0,47})(?: — .*)?(?:\n\n|\n?$)/;
+
+/** A topic a message can name: a slug, as a tag writes it (a worker's own topic is its name, which may be a tab's title). */
+export const isTopicSlug = (s: string): boolean => /^[a-z][a-z0-9_-]{0,47}$/.test(s);
+
+/** The line that names topic `slug`, with its latest summary. */
+export const topicLine = (slug: string, summary: string): string => `> Topic: ${slug}${summary ? ` — ${oneLine(summary)}` : ''}`;
+
+/** The topic `text` (a message's words, after its quote) names first, and the words after it; or null. */
+export function parseTopic(text: string): { slug: string; body: string } | null {
+  const m = TOPIC_RE.exec(text);
+  return m ? { slug: m[1], body: text.slice(m[0].length) } : null;
 }
 
 // A reply in a worker's thread (ui/Thread.tsx) that the Desk's chat shows too (threadItems keeps it central): one line
