@@ -227,7 +227,7 @@ function Row({ ev, jump, worker, picked, phone, desk, topic }:
       {topic ? (
         <span className="flex min-w-0 items-center justify-end gap-1.5">
           {/* its topic, on hover (a PC's): filters the chat to it */}
-          <span className="hidden group-hover/act:inline-flex group-focus-within/act:inline-flex" onClick={(e) => e.stopPropagation()}><TopicChip desk={desk} slug={topic} /></span>
+          <span className="hidden max-w-40 group-hover/act:inline-flex group-focus-within/act:inline-flex" onClick={(e) => e.stopPropagation()}><TopicChip desk={desk} slug={topic} /></span>
           {anchor}
         </span>
       ) : anchor ?? (!phone && <span />)}
