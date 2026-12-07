@@ -170,7 +170,7 @@ right pane beside the chat; on a phone the **Activity** tab of the drawer of Des
   stays where it was; it moves the next time you come to it.
 - **A click on a line** takes the chat to the message it is about and marks it a moment, as a to-do item's **Show in
   chat** does: the `[yoicks]` line the Desk was woken with, the message after a to-do item was added, its question, the
-  message a worker's report is in (on a phone the drawer closes first). A line the chat on show has no message for (a
+  message a report is in, a plan's too (on a phone the drawer closes first). A line the chat on show has no message for (a
   snooze, a deploy, a schedule that found nothing, one older than the part of the chat shown) does nothing. A worker's
   name opens its [thread](#threads); a PR's link opens the PR.
 - **On a PC** a thread opens in its place, and **← Activity** at its top or Escape goes back. **⇥** at its top folds
