@@ -34,7 +34,7 @@ import { fitImages, MAX_IMAGES, toAttachment, type ImageAttachment } from '../im
 import { showToast } from '../notify.ts';
 import { createPaneView, type PanelPrompt, type PaneView } from '../pane-view.ts';
 import { openSettings } from '../nav.ts';
-import { alsoLine, parseQuote, parseRepo, parseTopic, repoLine, topicLine, type QuoteOf } from '../transcript.ts';
+import { alsoLine, isTopicSlug, parseQuote, parseRepo, parseTopic, repoLine, topicLine, type QuoteOf } from '../transcript.ts';
 import { orchestratorOfPane } from '../routes.ts';
 import { deskTopics, emit, findPane, setThreadsCollapsed, store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
@@ -798,10 +798,12 @@ function Composer({ paneId, desk, name, locked = false, working = false }:
   }, [key]);
   const shownRepo = useRef(repo);
   shownRepo.current = repo;
-  // the topic its chat is filtered to (store.topic): what is sent goes under it, its line after the quote, but where ×
-  // left it off (`skip`, until the next send)
-  const filtered = useSyncExternalStore(subscribe, () => (hl && store.topic?.desk === hl ? store.topic.slug : ''));
+  // the topic its chat is filtered to (store.topic), a slug: what is sent goes under it, its line after the quote, but
+  // where × left it off (`skip`, until the next send or another filter)
+  const filtered = useSyncExternalStore(subscribe, () => (hl && store.topic?.desk === hl && isTopicSlug(store.topic.slug) ? store.topic.slug : ''));
   const [skip, setSkip] = useState('');
+  useEffect(() => setSkip(''), [filtered]);
+  const sentSkip = (was: string): void => setSkip((s) => (s === was ? '' : s)); // a × tapped mid-send is the next one's
   const topic = filtered !== skip ? filtered : '';
   const topicText = (): string => (topic ? topicLine(topic, deskTopics()?.list.find((x) => x.slug === topic)?.summary ?? '') : '');
   const [images, setImages] = useState<ImageAttachment[]>([]);
@@ -846,6 +848,7 @@ function Composer({ paneId, desk, name, locked = false, working = false }:
     if ((!text && !sent.length && q?.of !== 'add') || sendingImages.current || preparing || locked) return; // an Add to to-do ■ gave back: its line alone
     sendingImages.current = sent.length > 0; // an upload takes a while: a second tap mustn't send them twice
     const line = q?.line ?? ''; // its quote, first, then its topic and its repository
+    const was = skip;
     const full = [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n');
     // clear:true wipes the pane's composer first so this message submits on its own — never
     // merged with a half-typed draft the user left in the pane that yoicks can't see. Scope it
@@ -860,7 +863,7 @@ function Composer({ paneId, desk, name, locked = false, working = false }:
       if (line && (t.isConnected ? shownQuote.current : getQuote(key)) === line) setQuote(key, '');
       if (repo && (t.isConnected ? shownRepo.current : getRepo(key)) === repo) setRepo(key, '');
       if (sent.length) setShown(shown.current.filter((i) => !sent.includes(i))); // and images added mid-send
-      setSkip('');
+      sentSkip(was);
     } finally {
       sendingImages.current = false;
     }
@@ -872,14 +875,14 @@ function Composer({ paneId, desk, name, locked = false, working = false }:
   const [suggesting, setSuggesting] = useState(false);
   const sendSuggestion = async (text: string): Promise<void> => {
     if (!hl || suggesting || locked) return;
-    const line = q?.line ?? '';
+    const line = q?.line ?? '', was = skip;
     setSuggesting(true);
     try {
       await orchestratorPost(hl, 'send', { text: [line, topicText(), repo ? repoLine(repo) : '', text].filter(Boolean).join('\n\n') });
       setSuggestions(paneId, []);
       if (line && shownQuote.current === line) setQuote(key, '');
       if (repo && shownRepo.current === repo) setRepo(key, '');
-      setSkip('');
+      sentSkip(was);
       paneView?.echo();
     } catch (err) {
       if ((err as { code?: string }).code === 'question_pending') showToast('Not sent: a question came first', 'Answer it first.');

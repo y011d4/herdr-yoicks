@@ -1629,7 +1629,7 @@ describe('the topic a Desk\'s message goes under while its chat is filtered to o
   afterEach(() => { setTopic('pilot', null); });
 
   it('not filtered: no chip, the message as ever; the chat shows the topic one was sent under over its words', async () => {
-    assert.equal(container.querySelector('#composer-topic'), null);
+    assert.ok(container.querySelector('#composer-topic') === null);
     await send('hi');
     assert.deepEqual(posts('send'), [{ text: 'hi' }]);
     const bubble = $('#chat-log .chat-user');
@@ -1647,16 +1647,40 @@ describe('the topic a Desk\'s message goes under while its chat is filtered to o
       { text: '> Topic: img — PR #1 is open\n\nthanks' }]);
   });
 
-  it('× sends the next one without it, then it is back; Show all takes it away', async () => {
+  it('× sends the next one without it, then it is back, or once the filter changes; Show all takes it away', async () => {
+    const x = () => fire(() => $('#composer-topic [aria-label="Send this one without the topic"]').click());
     await fire(() => setTopic('pilot', 'img'));
-    await fire(() => $('#composer-topic [aria-label="Send this one without the topic"]').click());
-    assert.equal(container.querySelector('#composer-topic'), null);
+    await x();
+    assert.ok(container.querySelector('#composer-topic') === null);
     await send('unrelated');
     assert.equal($('#composer-topic').dataset.topicOf, 'img');
+    await x();
     await fire(() => setTopic('pilot', null));
-    assert.equal(container.querySelector('#composer-topic'), null);
+    assert.ok(container.querySelector('#composer-topic') === null);
+    await fire(() => setTopic('pilot', 'img'));
+    assert.equal($('#composer-topic').dataset.topicOf, 'img', 'filtered again: under it again');
+    await fire(() => setTopic('pilot', null));
     await send('hi');
-    assert.deepEqual(posts('send'), [{ text: 'unrelated' }, { text: 'hi' }]);
+    await fire(() => setTopic('pilot', 'img'));
+    // a × tapped while a send is on its way is the next message's
+    await type(input(), 'slow');
+    await fire(() => $('#btn-send-enter').click());
+    await x();
+    await answer('POST /api/orchestrators/pilot/send', { ok: true });
+    assert.ok(container.querySelector('#composer-topic') === null);
+    assert.deepEqual(posts('send'), [{ text: 'unrelated' }, { text: 'hi' }, { text: '> Topic: img — PR #1 is open\n\nslow' }]);
+  });
+
+  it('a topic that is no slug (a worker\'s tab title) is never sent; ■ gives a message back without its topic line', async () => {
+    await fire(() => setTopic('pilot', 'Tab 1'));
+    assert.ok(container.querySelector('#composer-topic') === null);
+    await send('hi');
+    assert.deepEqual(posts('send'), [{ text: 'hi' }]);
+    await unmount();
+    await desk(withPilot((p) => { idle(p); p.headless!.status = 'working'; }));
+    await fire(() => $('#btn-desk-interrupt').click());
+    await answer('POST /api/orchestrators/pilot/interrupt', { ok: true, restore: { text: said.text } });
+    assert.deepEqual([getRepo(key), input().value], ['/home/u/site', 'and the docs?']);
   });
 });
 

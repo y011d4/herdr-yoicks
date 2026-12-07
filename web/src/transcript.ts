@@ -1021,6 +1021,9 @@ export function parseRepo(text: string): { path: string; body: string } | null {
 // quote line (if any), before its repository's, which rules.md has the orchestrator answer under and topicItems files by.
 const TOPIC_RE = /^> Topic: ([a-z][a-z0-9_-]{0,47})(?: — .*)?(?:\n\n|\n?$)/;
 
+/** A topic a message can name: a slug, as a tag writes it (a worker's own topic is its name, which may be a tab's title). */
+export const isTopicSlug = (s: string): boolean => /^[a-z][a-z0-9_-]{0,47}$/.test(s);
+
 /** The line that names topic `slug`, with its latest summary. */
 export const topicLine = (slug: string, summary: string): string => `> Topic: ${slug}${summary ? ` — ${oneLine(summary)}` : ''}`;
 
