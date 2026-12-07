@@ -52,7 +52,7 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   time. A `---` written that way is therefore never a horizontal rule in a Desk's chat; `***` still draws
   one inside a message.)
 - A message the orchestrator posts about particular workers starts with a hidden line naming them by their herdr names,
-  `<!-- thread <name>[, <name>…][: <summary>] -->`, which the chat never shows. Further down a message, such a line (or
+  `<!-- thread <name>[, <name>…][: <summary>] -->` (or its [topic](#topics) first: `<!-- topic <slug> (<name>, …): … -->`), which the chat never shows. Further down a message, such a line (or
   any other line that is an HTML comment alone, outside a code block) is hidden too, and names no one. With a summary, or naming several
   workers, the message shows them on top: each worker's name, its dot in its status now (a ring once it is gone; a tap
   on the name opens the worker's [thread](#threads)), then the summary on one line (in full where it is all the message says). A message about one worker without a summary reads as any other.
@@ -83,6 +83,33 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   you tap the block (that tap opens no menu; a touch elsewhere hides it again). Otherwise it covers none of the code. It copies
   the block's text as written, without the language name after its opening ```` ``` ````, and shows a check for a
   moment. It works over plain HTTP too, where the browser has no clipboard API.
+
+### Topics {#topics}
+
+A Desk's chat can show one topic at a time, in place: what was said about one piece of work, by you and by the
+orchestrator, the composer as ever.
+
+- A message about a piece of work may start with a hidden line naming its topic, a short slug, then the workers on it,
+  `<!-- topic <slug> [(<name>, …)][: <summary>] -->`, read as a `thread` line is (its workers and summary on top). A
+  `thread` line's workers are topics too: each the topic a `topic` line last put that worker under, else its own name.
+- In the chat, such a message shows its topic first on top, a chip, `# <slug>`. A tap on it shows only that topic; a tap
+  on it again, **Show all ×** over the chat or Escape shows everything.
+- Your own messages are never tagged: the chat files them. One quoting an agent or a to-do item of a worker goes to that
+  worker's topic, a reply to the topic of the message it quotes, and any other (a wake-up too) to the topics of what
+  answers it, each of them where they are several. An answer with no line of its own goes to the topic of the message it
+  answers, when that has one. A message no answer has come to yet stays at the end while the chat is filtered (**Not in
+  a topic until the Desk replies**) and goes to its topic once the answer comes. Nothing is lost: whatever is filed
+  wrong is in the whole chat still.
+- While filtered, a bar over the chat says **Showing** `# <slug>`, its workers (a tap opens one, as its name in a
+  `[yoicks]` line does) and how many of the chat's messages it shows; in the chat a line, **N messages in other
+  topics**, stands for each run of the rest, and a tap on it shows them, dimmed. A worker waiting on you keeps its card in view,
+  and a jump to a message filtered out (Show in chat, a row of Recent activity, a reply's quote) shows everything first.
+- **Topics ▾** at the right of the top bar on a PC (beside **Collapse threads**, which a filtered chat leaves aside),
+  and on a phone **Topics…** in **⋮** or a tap on the topic in the bar, list the chat's topics, newest first, each with
+  its workers and its latest summary.
+- On a PC a row of [Recent activity](#activity) about a worker shows that worker's topic on hover; a tap on it filters
+  the chat to it.
+- The filter is the screen's: a reload shows everything again.
 
 ### Threads {#threads}
 
@@ -353,7 +380,7 @@ with a line on what a Desk is and **Start**.
   **Answer…** on its row, see [Agents and panes](./app#menu); its to-do list), then its
   other agents (with their counts: working, done, idle), and last **Other**, the agents no Desk's account has, blocked
   first (a click on one opens its menu, **Open in herdr** first). A Desk's top bar is its own: its status, then, while
-  it runs, **Collapse threads**, its usage and model, and **⋮**; its status bar keeps only its warnings. A third column
+  it runs, **Topics ▾**, **Collapse threads**, its usage and model, and **⋮**; its status bar keeps only its warnings. A third column
   at the right of the chat has the Desk's [Recent activity](#activity), or a worker's [thread](#threads) in its place.
   Drag the edge between the Desk's column and the chat, or between the chat and that column, to make either wider or
   narrower (or focus that edge with Tab and press ← or →); a double click puts its width back. This browser keeps the

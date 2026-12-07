@@ -635,7 +635,11 @@ export function splitSuggestions(text: string): { text: string; suggestions: str
 // one that isn't a herdr name, a full-width `：`) names nobody: the post is the chat's, as any untagged one, and the tag's
 // words are its summary, so a post that was the tag alone still shows them (fail open: a wrong tag loses nothing).
 // Only the first line: a tag further down is a comment line as any other (COMMENT_LINE), naming nobody.
-const THREAD_RE = /^[ \t]*<!--[ \t]*thread\b((?:(?!-->).)*)-->[ \t\r]*$/; // up to its first `-->`, nothing after it
+// The topic tag, `<!-- topic <slug> [(<name>, …)][: <summary>] -->`, names the work it is about first (a short slug, kept
+// across the workers that take it on), then those workers, if any; the thread tag is read as before (its workers'
+// topics: topicItems).
+const THREAD_RE = /^[ \t]*<!--[ \t]*(thread|topic)\b((?:(?!-->).)*)-->[ \t\r]*$/; // up to its first `-->`, nothing after it
+const TOPIC_HEAD = /^([a-z][a-z0-9_-]{0,47})(?:[ \t]*\(([^)]*)\))?$/; // `<slug>` or `<slug> (<name>, …)`
 const HERDR_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
 // a line that is an HTML comment alone, outside a code block: markdown's, never shown (a tag further down, a stray
 // `<!-- suggest … -->`); one a line shares with text, or over several lines, stays as written (fail open). A blank line
@@ -663,20 +667,29 @@ export interface ThreadTag {
   summary: string;
   /** the post without its tag line and its other comment lines (COMMENT_LINE) */
   body: string;
+  /** a topic tag's slug (a thread tag has none) */
+  topic?: string;
 }
 
-/** A post's (splitPosts') thread tag, and the post without it. */
+/** A post's (splitPosts') thread or topic tag, and the post without it. */
 export function splitThread(text: string): ThreadTag {
   const post = text.trimStart();
   const nl = post.indexOf('\n');
   const m = THREAD_RE.exec(nl < 0 ? post : post.slice(0, nl));
   if (!m) return { names: [], summary: '', body: uncommented(text) };
   const body = nl < 0 ? '' : uncommented(post.slice(nl + 1)).replace(/^(?:[ \t]*\n)+/, ''); // its blank lines under the tag
-  const colon = m[1].indexOf(':');
-  const names = [...new Set((colon < 0 ? m[1] : m[1].slice(0, colon)).split(',').map((n) => n.trim()))];
-  if (!names.every((n) => HERDR_NAME.test(n))) return { names: [], summary: oneLine(m[1]), body };
-  return { names, summary: colon < 0 ? '' : oneLine(m[1].slice(colon + 1)), body };
+  const colon = m[2].indexOf(':');
+  const head = colon < 0 ? m[2] : m[2].slice(0, colon);
+  const topic = m[1] === 'topic' ? TOPIC_HEAD.exec(head.trim()) : null;
+  const listed = m[1] === 'thread' ? head : topic?.[2];
+  const names = listed === undefined ? [] : [...new Set(listed.split(',').map((n) => n.trim()))];
+  if ((m[1] === 'topic' && !topic) || !names.every((n) => HERDR_NAME.test(n))) return { names: [], summary: oneLine(m[2]), body };
+  return { names, summary: colon < 0 ? '' : oneLine(m[2].slice(colon + 1)), body, ...(topic ? { topic: topic[1] } : {}) };
 }
+
+/** The workers a tag routes its post to (threadItems): its names; a topic tag naming none, its slug (a one-worker job's
+ *  topic may be that worker's name: one the chat knows no worker by is nobody's). */
+export const tagWorkers = (t: ThreadTag): string[] => (t.names.length || !t.topic ? t.names : [t.topic]);
 
 // whether a post shows anything in a Desk's chat: its words, or its tag's heading (a summary, or several workers: ui/ChatLog.tsx's ThreadHead)
 const shows = (post: string): boolean => { const t = splitThread(post); return !!t.body.trim() || !!t.summary || t.names.length > 1; };
@@ -759,7 +772,8 @@ export function threadItems(items: TimelineItem[], workers: Iterable<string>): T
   };
   items.forEach((it, i) => {
     if (it.kind === 'assistant') {
-      const { names, summary } = splitThread(it.text);
+      const tag = splitThread(it.text);
+      const names = tagWorkers(tag), { summary } = tag;
       const ours = names.flatMap((n) => key(n) ?? []);
       if (names.length > 1) for (const k of ours) put(it, k, false);
       if (names.length > 1 || !ours.length) central.push(it);
@@ -808,6 +822,95 @@ export function threadReplies({ central, threads }: Threads): Map<TimelineItem, 
     }
   }
   return out;
+}
+
+// the Desk's own calls as notices (agent_start, agent_prompt): part of its turn, never one
+const CALL_NOTICE = /^\[yoicks\] (?:started |(?:not )?sent to |removed )/;
+// a user item that begins a turn: the user's message, a wake-up (not a notice of the Desk's calls, a line made from a
+// tool's result, an interrupt's or a compaction's line, which come within a turn)
+const isTurn = (it: TimelineItem): it is Extract<TimelineItem, { kind: 'user' }> =>
+  it.kind === 'user' && !fromTool.has(it) && !isInterrupt(it) && !CALL_NOTICE.test(it.text) && !COMPACTION.test(it.text);
+// the quote lines an item can be replied to with, as the chat's Reply makes them (ui/ChatLog.tsx's Repliable); each item's once
+const replies = new WeakMap<TimelineItem, string[]>();
+const replyLines = (it: TimelineItem): string[] => {
+  if (!replies.has(it)) replies.set(it, quotesOf(it));
+  return replies.get(it)!;
+};
+const quotesOf = (it: TimelineItem): string[] => {
+  if (it.kind === 'assistant') { const { body, summary } = splitThread(it.text); return [quoteLine('you', body.trim() ? body : summary)]; }
+  if (it.kind !== 'user') return [];
+  const { before, body, after } = splitNotices(it.text);
+  const q = parseQuote(body), r = parseRepo(q ? q.body : body);
+  const words = r ? r.body : q ? q.body : body;
+  return [...(words.trim() ? [quoteLine('me', words)] : []), ...[...before, ...after].map((l) => quoteLine('notice', l))];
+};
+
+/** A Desk chat's topics (topicItems): each item's ([]: none, the whole chat's only), the workers each topic has (its tags',
+ *  its notices'), and the user's messages no answer has come to yet (`pending`: a filtered chat shows them at its end). */
+export interface Topics { of: Map<TimelineItem, string[]>; workers: Map<string, string[]>; pending: TimelineItem[] }
+
+/**
+ * Which topics each item of a Desk's chat (conversationItems') is in, from the transcript alone (the Desk tags its posts,
+ * never the user's messages). A worker's topic is the one a topic tag last put it under before that item (none yet: the
+ * first one after it), else its own name, so a thread tag's workers are topics as they are. In order:
+ * 1. what an item says itself: a tagged post its topic (a thread tag: its workers'); a notice of a worker's its worker's;
+ *    the user's message what its quote names (an agent, a to-do item's worker);
+ * 2. a turn that says nothing (the user's message, a wake-up): what it quotes (a post or message replied to, a post added
+ *    to the to-do list), else what answers it, the items after it up to the next turn (posts, the Desk's call notices):
+ *    several, each; none yet, none (`pending` while nothing came after it at all);
+ * 3. an untagged item within a turn (a post, a question): that turn's topic, when it has exactly one.
+ * Wrong, it loses nothing: an item in no topic, or in an extra one, is in the whole chat as ever.
+ */
+export function topicItems(items: TimelineItem[]): Topics {
+  const tags = items.map((it) => (it.kind === 'assistant' ? splitThread(it.text) : null));
+  const first = new Map<string, string>();
+  for (const t of tags) for (const w of t?.topic ? t.names : []) if (!first.has(w)) first.set(w, t!.topic!);
+  const now = new Map<string, string>();
+  const workers = new Map<string, Set<string>>();
+  const own = (w: string, next?: string): string => { // worker `w`'s topic here (`next`: the one a tag later in the turn gives it), which has it
+    const t = next ?? now.get(w) ?? first.get(w) ?? w;
+    workers.set(t, (workers.get(t) ?? new Set()).add(w));
+    return t;
+  };
+  const of = new Map<TimelineItem, string[]>();
+  const set = (it: TimelineItem, ts: string[]): void => { of.set(it, [...new Set(ts)]); };
+  items.forEach((it, i) => {
+    const t = tags[i];
+    if (t?.topic) for (const w of t.names) now.set(w, t.topic);
+    if (t?.topic && !workers.has(t.topic)) workers.set(t.topic, new Set());
+    if (t) return set(it, t.topic ? (t.names.forEach((n) => own(n)), [t.topic]) : t.names.map((n) => own(n)));
+    if (it.kind !== 'user') return set(it, []);
+    const { before, body, after } = splitNotices(it.text);
+    const named = [...before, ...after].flatMap((l) => {
+      const m = WORKER_NOTICE.exec(l);
+      return m && (m[1] !== '[yoicks] ' || STATUS_NOTICE.test(l)) ? m[2] : TICKED_OFF.exec(l)?.[1] ?? [];
+    });
+    const w = quotedWorker(parseQuote(body));
+    // a call's notice (a start, a task sent): the topic the Desk's tag after it in the same turn puts its worker under, if
+    // any (a worker given new work comes before the post that names its new topic)
+    const next = (n: string): string | undefined => {
+      for (let j = i + 1; !isTurn(it) && j < items.length && !isTurn(items[j]); j++) if (tags[j]?.topic && tags[j]!.names.includes(n)) return tags[j]!.topic;
+    };
+    set(it, named.length ? named.map((n) => own(n, next(n))) : w ? [own(w)] : []);
+  });
+  let turn: TimelineItem | null = null;
+  items.forEach((it, i) => {
+    if (!isTurn(it)) {
+      if (turn && !of.get(it)!.length && of.get(turn)!.length === 1) set(it, of.get(turn)!);
+      return;
+    }
+    turn = it;
+    if (of.get(it)!.length) return;
+    const q = parseQuote(splitNotices(it.text).body);
+    const line = q && q.of !== 'todo' && q.of !== 'agent' ? originalLine(q) : null;
+    let ts: string[] = [];
+    for (let j = i - 1; line && j >= 0; j--) if (replyLines(items[j]).includes(line)) { ts = of.get(items[j])!; break; }
+    if (!ts.length) for (let j = i + 1; j < items.length && !isTurn(items[j]); j++) ts = [...ts, ...of.get(items[j])!];
+    set(it, ts);
+  });
+  const pending: TimelineItem[] = [];
+  for (let i = items.length - 1; i >= 0 && isTurn(items[i]) && !of.get(items[i])!.length; i--) pending.unshift(items[i]);
+  return { of, workers: new Map([...workers].map(([t, ws]) => [t, [...ws]])), pending };
 }
 
 /** The suggestions of the latest reply, folded over newly arrived items (`prev`: the previous result): an assistant

@@ -1040,9 +1040,10 @@ describe("a headless orchestrator's Desk", () => {
     const menu = () => fire(() => $('#btn-desk-menu').click());
     const item = (id: string) => document.querySelector<HTMLButtonElement>(`#hm-${id}`)!;
     await menu();
-    // its conversation alone (its settings are in Settings); the recorded one runs on rules from before a save: Reload rules
+    // its conversation alone (its settings are in Settings), after a phone's Topics…; the recorded one runs on rules from
+    // before a save: Reload rules
     assert.equal(document.querySelector('.mantine-Menu-label')!.textContent, 'Conversation');
-    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Compact…', 'Reload rulesrules changed', 'Clear (fresh session)…', 'Stop…']);
+    assert.deepEqual([...document.querySelectorAll('[id^=hm-]')].map((e) => e.textContent), ['Topics…', 'Compact…', 'Reload rulesrules changed', 'Clear (fresh session)…', 'Stop…']);
     await fire(() => item('reload').click());
     assert.equal(reloaded, 1);
     await menu();

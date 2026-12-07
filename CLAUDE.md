@@ -579,7 +579,14 @@ All in `internal/bridge/` (one package):
   its foot clear of a phone's home indicator (`--safe-bottom`). A message not in the
   transcript yet (the outbox) goes where `store.ts`'s `sentThread` says its item will: the pane draws it (`Outgoing`); a
   chat collapsing its threads draws it only where it shows in the chat too (or wasn't sent: its Resend), counts it in its thread's last line's "N
-  replies", and pane-view doesn't scroll to its end for it. The PC topbar's
+  replies", and pane-view doesn't scroll to its end for it. **Topics** (`ui/Topics.tsx`; the threads stay for now): a
+  post's first line may be `<!-- topic <slug> [(<name>, …)][: <summary>] -->` (`splitThread`'s `topic`; a thread tag's
+  workers are topics too, `tagWorkers` routes a slug alone to its worker's thread), `transcript.ts`'s pure `topicItems`
+  files every item (the user's messages by their quote, else by what answers them; `pending`: unanswered), `store.ts`'s
+  `deskTopics` once per items, `store.topic` the filter (in memory); a chip on a tagged post (`ChatLog.tsx`'s
+  `TopicChip`, in a chat log only, not a thread) filters the chat in place (`Items`: a `Gap` line per run of the rest,
+  collapsing ignored), `TopicBar` over it (Show all, Escape), Topics ▾ beside the toggle on a PC, ⋮'s Topics… (a
+  `RowSheet`) on a phone, and a PC's Recent activity row its worker's topic on hover. The PC topbar's
   Collapse threads / Show all (`ThreadsToggle`, `store.threadsCollapsed`, localStorage per device, default show all; a
   phone always shows all) draws `central` only, a worker's start and each single-worker post with a summary as
   `EventRow` (name, words, time, `RepliesLine`: "N replies" opening the thread at that item, outlined, `data-at`), its

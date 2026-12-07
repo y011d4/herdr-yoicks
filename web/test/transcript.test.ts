@@ -2,7 +2,7 @@
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, threadItems, threadReplies, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, alsoLine, quotedWorker, todoSource, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, tagWorkers, threadItems, threadReplies, topicItems, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, quoteLine, repoLine, splitSuggestions, todoQuote, agentQuote, alsoLine, quotedWorker, todoSource, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { act, createElement } from 'react';
 import { getToasts } from '../src/notify.ts';
 import { ChatItem, createChatLog, Notice } from '../src/ui/ChatLog.tsx';
@@ -1099,5 +1099,56 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     assert.deepEqual(posts.map((p) => p.querySelector('.chat-md')?.textContent), ['It waits for the event now.', 'CI is running.', 'Both touch render.ts.', 'ok']);
     assert.ok(heads[0]!.querySelector('[data-agent] .status-dot[data-status="stopped"]'), 'not in the State: a ring');
     assert.ok(chatDom([a('<!-- thread w-a: x -->\nhi')]).textContent!.includes('<!-- thread w-a: x -->'), "a pane's chat: as written");
+  });
+});
+
+describe('topicItems (a Desk\'s chat by topic)', () => {
+  const u = (text: string): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: null });
+  const a = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });
+  const texts = (items: TimelineItem[] | undefined): string[] => (items ?? []).map((i) => (i as { text: string }).text);
+
+  it('reads a topic tag: its slug, its workers, its summary; a slug that doesn\'t read is no topic (its words the summary)', () => {
+    assert.deepEqual(splitThread('<!-- topic img (api, ui): PR #1: CI green -->\nx'), { names: ['api', 'ui'], summary: 'PR #1: CI green', body: 'x', topic: 'img' });
+    assert.deepEqual(splitThread('<!-- topic img: plan -->'), { names: [], summary: 'plan', body: '', topic: 'img' });
+    assert.deepEqual(splitThread('<!--topic img (api)-->\nx'), { names: ['api'], summary: '', body: 'x', topic: 'img' });
+    for (const bad of ['<!-- topic Bad Slug: x -->', '<!-- topic img (Api): x -->', '<!-- topic img (api,, ui) -->', '<!-- topic -->']) {
+      assert.equal(splitThread(`${bad}\nbody`).topic, undefined, bad);
+      assert.deepEqual(splitThread(`${bad}\nbody`).names, [], bad);
+    }
+    assert.deepEqual(splitThread('```\n<!-- topic img: x -->\n```').names, [], 'in a code block: the code\'s');
+    assert.deepEqual(tagWorkers(splitThread('<!-- topic flaky: PR -->')), ['flaky'], 'a one-worker job\'s topic: its worker\'s thread');
+    assert.deepEqual(texts(threadItems([a('<!-- topic flaky: PR #2 -->\nPR'), a('<!-- topic img: plan -->\nplan')], ['flaky']).threads.get('flaky')), ['<!-- topic flaky: PR #2 -->\nPR']);
+  });
+
+  it('puts each item in the topics its tags, notices, quotes and answers give it', () => {
+    // a message answered by a tagged post; a worker named later under a topic; an old tag's worker = its own topic
+    const ask = u('add image paste'), plan = a('<!-- topic img: plan -->\nplan'), start = u('[yoicks] started api (pane p1) in /r; delivered');
+    const done = u('[yoicks] api: working → done'), pr = a('<!-- topic img (api): PR #1 -->\nPR #1 is open');
+    const flaky = u('fix the flaky test'), fstart = u('[yoicks] started flaky (pane p2) in /r; delivered'), fpost = a('<!-- thread flaky: PR #2 -->\nPR');
+    // answered on two topics, plus an untagged post; a quote; an untagged answer to it; a reply to a post; no answer yet
+    const status = u('how is it going?'), s1 = a('<!-- topic img (api): ok -->\nok'), s2 = a('<!-- thread flaky: ci -->\nci'), s3 = a('nothing else');
+    const askApi = u('> Agent: api — the API (pane p1, idle)\n\nuse 1600px'), okApi = a('Told api.');
+    const dismissed = u('[yoicks] to-do dismissed by the user: Look at the cache'), okCache = a("I'll leave it.");
+    const reply = u(`${quoteLine('you', 'PR #1 is open')}\n\nmerge it`), merged = a('Merged.');
+    const other = u('[yoicks] direnv: not found'), pending = u('one more thing');
+    const all = [ask, plan, start, done, pr, flaky, fstart, fpost, status, s1, s2, s3, askApi, okApi, other, dismissed, okCache, reply, merged, pending];
+    const t = topicItems(all);
+    const of = (it: TimelineItem): string[] | undefined => t.of.get(it);
+    assert.deepEqual(of(ask), ['img'], 'a message: its answer\'s');
+    assert.deepEqual([of(start), of(done)], [['img'], ['img']], 'a worker named later under a topic: its notices before too');
+    assert.deepEqual([of(flaky), of(fpost)], [['flaky'], ['flaky']], 'a thread tag: the worker is the topic');
+    assert.deepEqual(of(status), ['img', 'flaky'], 'answered on two topics: both');
+    assert.deepEqual(of(s3), [], 'an untagged post of a two-topic turn: none');
+    assert.deepEqual([of(askApi), of(okApi)], [['img'], ['img']], 'a quote of an agent: its topic; its untagged answer follows');
+    assert.deepEqual([of(dismissed), of(okCache)], [[], []], 'no worker, an untagged answer: none');
+    assert.deepEqual([of(reply), of(merged)], [['img'], ['img']], 'a reply: the post it quotes (the latest alike)');
+    assert.deepEqual(of(other), [], 'a notice of that shape naming no worker\'s change: none');
+    assert.deepEqual([of(pending), t.pending], [[], [pending]], 'no answer yet: none, and pending');
+    assert.deepEqual(Object.fromEntries(t.workers), { img: ['api'], flaky: ['flaky'] });
+    assert.deepEqual(topicItems([ask, plan]).pending, [], 'answered: no longer pending');
+    // a worker given new work: the task sent before the post that names its new topic is that topic's, and so is the turn
+    const docs = u('now the docs'), sent = u('[yoicks] sent to api: write the docs'), dpost = a('<!-- topic docs (api): on it -->\nOn it.');
+    const later = topicItems([ask, plan, start, pr, docs, sent, dpost, done]);
+    assert.deepEqual([later.of.get(start), later.of.get(docs), later.of.get(sent), later.of.get(done)], [['img'], ['docs'], ['docs'], ['docs']]);
   });
 });

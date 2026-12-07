@@ -3,12 +3,13 @@
  * screen (`view`) and the done panes seen on this phone. Plain module
  * state, mutated in place (`store.view` is never replaced); emit() tells subscribers
  * something changed. Also the lookups over it that more than one screen needs. And the Desk chat on show as its workers'
- * threads (deskThreads), the thread open beside it on a PC (ui/Thread.tsx) and whether that chat collapses them.
+ * threads (deskThreads), the thread open beside it on a PC (ui/Thread.tsx) and whether that chat collapses them; and as
+ * its topics (deskTopics), the one it is filtered to (store.topic: in memory, the whole chat again after a reload).
  */
 import { markSeen } from './dashboard-group.ts';
 import { pruneDrafts } from './drafts.ts';
 import type { SeenDone } from './dashboard-group.ts';
-import { parseQuote, quotedWorker, threadItems, threadReplies, type Replies, type Threads, type TimelineItem } from './transcript.ts';
+import { parseQuote, quotedWorker, splitThread, threadItems, threadReplies, topicItems, type Replies, type Threads, type TimelineItem, type Topics } from './transcript.ts';
 import type { AgentStatus, AppState, PaneNode, WorkspaceNode } from './types.ts';
 
 const STORAGE_SEEN = 'herdr_seen_done'; // done panes already opened on this phone (SeenDone)
@@ -32,11 +33,15 @@ export interface View {
   settingsOpen: boolean;
 }
 
+/** The topic a Desk's chat is filtered to (ui/ChatLog.tsx; null: none, the whole chat). */
+export interface ShownTopic { desk: string; slug: string }
+
 /** A worker's thread open beside its Desk's chat (a PC's: ui/Thread.tsx): its key (transcript.ts's threadItems), the
  *  item to bring into view and outline (its index in the thread; null: its end), and a count each open bumps. */
 export interface OpenThread { desk: string; key: string; at: number | null; seq: number }
 
-export const store: { appState: AppState | null; wsConnected: boolean; view: View; seenDone: SeenDone; thread: OpenThread | null; threadsCollapsed: boolean } = {
+export const store: { appState: AppState | null; wsConnected: boolean; view: View; seenDone: SeenDone; thread: OpenThread | null; threadsCollapsed: boolean;
+  topic: ShownTopic | null } = {
   appState: null,
   wsConnected: false,
   view: { screen: 'loading', activePaneId: null, deskMode: false, paneViewMode: 'terminal', paneBackRoute: '#/desk', paneOverBase: false, settingsOpen: false },
@@ -45,6 +50,7 @@ export const store: { appState: AppState | null; wsConnected: boolean; view: Vie
   })(),
   thread: null,
   threadsCollapsed: (() => { try { return localStorage.getItem(STORAGE_COLLAPSED) === '1'; } catch { return false; } })(),
+  topic: null,
 };
 
 const listeners = new Set<() => void>();
@@ -184,6 +190,42 @@ export function openThread(desk: string, key: string, at: number | null = null):
 export function closeThread(): void {
   if (!store.thread) return;
   store.thread = null;
+  emit();
+}
+
+/** A topic of the Desk chat on show, for its list (ui/Pane.tsx's Topics): its slug, workers, latest summary, how many items
+ *  it has and the last one's time (null: none known). */
+export interface TopicInfo { slug: string; workers: string[]; summary: string; n: number; last: number | null }
+
+/** The Desk chat on show's topics (transcript.ts's topicItems), its list newest first (`list`) and how many items are in
+ *  none (`none`); null: no chat on show. The same object while the chat doesn't change. */
+export interface DeskTopics extends Topics { desk: string; items: TimelineItem[]; list: TopicInfo[]; none: number }
+
+let topics: { chat: DeskChat | null; v: DeskTopics | null } = { chat: null, v: null };
+export function deskTopics(): DeskTopics | null {
+  if (topics.chat === deskChat) return topics.v;
+  let v: DeskTopics | null = null;
+  if (deskChat) {
+    const t = topicItems(deskChat.items);
+    const by = new Map<string, TopicInfo & { at: number }>();
+    let none = 0;
+    deskChat.items.forEach((it, at) => {
+      const ts = t.of.get(it)!;
+      if (!ts.length) none++;
+      for (const slug of ts) {
+        const x = by.get(slug) ?? { slug, workers: t.workers.get(slug) ?? [], summary: '', n: 0, last: null, at };
+        by.set(slug, { ...x, n: x.n + 1, last: it.ts ?? x.last, at, summary: (it.kind === 'assistant' && splitThread(it.text).summary) || x.summary });
+      }
+    });
+    v = { ...t, desk: deskChat.desk, items: deskChat.items, list: [...by.values()].sort((a, b) => b.at - a.at), none };
+  }
+  topics = { chat: deskChat, v };
+  return v;
+}
+
+/** Filters Desk `desk`'s chat to topic `slug` (null: shows all of it again). */
+export function setTopic(desk: string, slug: string | null): void {
+  store.topic = slug ? { desk, slug } : null;
   emit();
 }
 

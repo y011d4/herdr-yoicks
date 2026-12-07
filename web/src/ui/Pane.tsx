@@ -2,7 +2,7 @@
  * ui/Pane.tsx — an opened pane (#/pane/<id>, in ui/AgentDrawer.tsx's drawer, with the header pieces
  * here: PaneTitle, ViewToggle, AgentMenu) or an orchestrator's Desk (#/desk/<name>): Desk's topbar (on a phone its square,
  * its name and state, and Needs you, the two ways to its drawer of Desks: ui/DeskDrawer.tsx; on a PC its state, then, running,
- * Collapse threads (ThreadsToggle),
+ * Topics ▾ (ui/Topics.tsx) and Collapse threads (ThreadsToggle),
  * usage, model and ⋮), Desk's status bar (a phone's: usage, model and ⋮, Compact, Clear and Stop; its warnings under
  * them), the composer, and a pane's quick keys, around the pane's body. The
  * body (terminal, chat) is pane-view.ts, imperative, in #pane-view: created on mount, destroyed on
@@ -51,6 +51,7 @@ import { useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
 import { openCompact, previewImage } from './Modals.tsx';
 import { HeadlessQuestions, PromptPanel } from './PromptPanel.tsx';
+import { showTopicList, TopicBar, TopicSheet, TopicsMenu } from './Topics.tsx';
 
 type Mode = 'terminal' | 'chat';
 
@@ -375,6 +376,7 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
   return (<>
     <div id="screen-pane" className={desk ? 'screen-desk' : undefined} style={{ display: 'flex', flexDirection: 'column', flex: 1, overflow: 'hidden' }}>
       {desk && <DeskStatus name={name} state={state} actions={actions} />}
+      {desk && <TopicBar desk={name} />}
       {/* the engine's (pane-view.ts): the terminal and the chat (its images and workers' names: ui/ChatLog.tsx) */}
       <div id="pane-view" ref={body} style={{ display: 'contents' }}></div>
       {/* over the chat's bottom-right corner, above whatever is under it; with nothing under it (a pane's chat
@@ -401,6 +403,7 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
       )}
       {/* hidden, not unmounted: what is typed stays, as across a terminal ⇄ chat switch */}
       <InputBar paneId={paneId} desk={desk} name={name} locked={!!pending} working={working} hidden={readOnly} />
+      {desk && <TopicSheet desk={name} />}
     </div>
   </>);
 }
@@ -440,7 +443,7 @@ function DeskTopTitle({ name, own }: { name: string; own: ReactNode }) {
 // after its chat's threads collapsed or not (ThreadsToggle), on a phone "Needs you · n", which opens its drawer of Desks
 // (ui/DeskDrawer.tsx: ⚙ is at its rail's bottom)
 function DeskTopRight({ name, actions }: { name: string; actions?: DeskActions }) {
-  return useWide() ? <Group gap={10} wrap="nowrap">{actions && <ThreadsToggle />}<DeskTools name={name} actions={actions} /></Group> : <NeedsOpen name={name} />;
+  return useWide() ? <Group gap={10} wrap="nowrap">{actions && <><TopicsMenu desk={name} /><ThreadsToggle /></>}<DeskTools name={name} actions={actions} /></Group> : <NeedsOpen name={name} />;
 }
 
 // A PC's Desk chat shows everything (by default), or collapses its workers' threads: a line per worker event (ChatLog.tsx's
@@ -580,6 +583,7 @@ export const COMPACT_HINT_PCT = 70;
 // chat's typing bubble: it only ends the turn. Once the context is COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context
 // on Compact… suggest it.
 function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; actions?: DeskActions }) {
+  const wide = useWide();
   const h = o?.headless;
   const ctx = h?.usage?.contextPct;
   const hint = ctx != null && ctx >= COMPACT_HINT_PCT;
@@ -596,6 +600,7 @@ function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
             aria-label={hint ? `Orchestrator actions (ctx ${pct(ctx)}: Compact suggested)` : 'Orchestrator actions'}>&#8942;</ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
+          {!wide && <><Menu.Item id="hm-topics" {...item} onClick={() => showTopicList(true)}>Topics…</Menu.Item><Menu.Divider /></>}
           <Menu.Label>Conversation</Menu.Label>
           <Menu.Item id="hm-compact" {...item} disabled={busy} onClick={() => openCompact(name)}
             rightSection={busy ? <Text span fz={12} c="dimmed">after this turn</Text> : hint ? <Text span fz={12} c="blocked">ctx {pct(ctx)}</Text> : null}>

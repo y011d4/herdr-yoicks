@@ -23,7 +23,7 @@ import { apiGet, loadToken, setToken } from './api.ts';
 import { DESKTOP_QUERY } from './composer-keys.ts';
 import { draftKey, setDraft, setQuote, setRepo, threadDraftKey } from './drafts.ts';
 import { parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
-import { deskThreads, openThread, setAppState, setDeskChat, setThreadsCollapsed, STORAGE_DESK, store } from './store.ts';
+import { deskThreads, openThread, setAppState, setDeskChat, setThreadsCollapsed, setTopic, STORAGE_DESK, store } from './store.ts';
 import { LONG_PRESS } from './swipe.ts';
 import { createTerminal } from './terminal.ts';
 import { theme, WIDE_QUERY } from './theme.ts';
@@ -38,6 +38,7 @@ import { DeskStatus, deskTopbar, InputBar, NoDesks, setSuggestions, StoppedDesk,
 import { HeadlessQuestions, PromptPanel } from './ui/PromptPanel.tsx';
 import { openRules, RulesSheet } from './ui/Rules.tsx';
 import { openSchedules, SchedulesSheet } from './ui/Schedules.tsx';
+import { TopicBar, TopicsMenu } from './ui/Topics.tsx';
 import { Settings } from './ui/Settings.tsx';
 import { SettingsSheet } from './ui/SettingsSheet.tsx';
 import { Sidebar } from './ui/Sidebar.tsx';
@@ -295,6 +296,12 @@ const shots: Shot[] = [
   // the same on a PC collapsing its workers' threads: a line per worker event (a start, a post's summary) with what its thread
   // has after it; a post about several workers in full
   { name: 'chat-summary', sizes: ['pc'], before: () => setThreadsCollapsed(true), draw: async () => <Chat desk threads="work" items={conversationItems(await transcript('hl:work'))} /> },
+  // the same filtered to a topic (a post's chip: work's flaky-test, its thread tags' worker): the bar over it, the topic's items, a
+  // line for each run of the rest; and a PC's Topics ▾ open on its topics
+  { name: 'chat-topic', sizes: ['phone', 'pc'], before: () => setTopic('work', 'flaky-test'), act: () => shown('[data-topic-bar]'),
+    draw: async () => <><TopicBar desk="work" /><Chat desk threads="work" items={conversationItems(await transcript('hl:work'))} /></> },
+  { name: 'topics-menu', sizes: ['pc'], pc: 420, act: () => tap('[data-action=topics]', '[data-topics]'),
+    draw: async () => <><TopicsMenu desk="work" /><div style={{ display: 'none' }}><Chat desk threads="work" items={conversationItems(await transcript('hl:work'))} /></div></> },
   // a worker's thread beside its Desk's chat (a PC's; a phone's: a sheet over it, the whole screen, ← at its top): work's
   // flaky-test, opened at its post's summary as its "N replies" opens it (outlined): its start, its notices, the post, and a
   // post about it and another worker pointing at the chat; under them its composer (work's question put off: nothing locks
