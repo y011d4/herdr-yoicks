@@ -109,8 +109,8 @@ orchestrator, the composer as ever.
 - **Topics ▾** at the right of the top bar on a PC (beside **Collapse threads**, which a filtered chat leaves aside),
   and on a phone **Topics…** in **⋮** or a tap on the topic in the bar, list the chat's topics, newest first, each with
   its workers and its latest summary.
-- On a PC a row of [Recent activity](#activity) about a worker shows that worker's topic on hover; a tap on it filters
-  the chat to it.
+- On a PC a row of [Recent activity](#activity) shows its topic on hover (the post's it reports, else its worker's); a
+  tap on it filters the chat to it.
 - The filter is the screen's: a reload shows everything again.
 
 ### Threads {#threads}

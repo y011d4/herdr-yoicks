@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
 import { activityParts, FOLD_QUERY, newSince, SEEN_AFTER, setFolded } from '../src/activity.ts';
-import { closeThread, setAppState, setThreadsCollapsed, store } from '../src/store.ts';
+import { closeThread, setAppState, setThreadsCollapsed, setTopic, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import { activityPost, conversationItems, type TimelineItem } from '../src/transcript.ts';
 import type { ActivityEvent, AppState } from '../src/types.ts';
@@ -338,6 +338,21 @@ describe('a PC\'s right pane', () => {
     await fire(() => $(p, '[data-activity="5"]')!.click());
     assert.equal(store.thread?.key, 'w-docs');
     assert.ok($(p, '#thread-log [data-at]')?.textContent!.includes('w-docs: working → done'), 'at its notice');
+  });
+
+  it('has a row\'s topic as its chip, the event\'s own, else (an older bridge\'s event) its worker\'s; a tap filters the chat to it', async () => {
+    events = [ev(8, 'report', { text: 'mock, then API', topic: 'img-paste' }), // a plan: no worker
+      ev(7, 'report', { text: 'opened PR #2', agent: 'w-api', topic: 'img-paste' }), // its worker's latest topic is another
+      // no topic (an older bridge's): their worker's latest, none without one
+      ev(6, 'worker_status', { text: 'done', agent: 'w-api' }), ev(5, 'report', { text: 'opened PR #1, CI green', agent: 'w-review' }), ev(4, 'todo_added', { text: 'x' })];
+    await desk([...CHAT, a('<!-- topic img-paste: mock, then API -->\nThe plan.', 5), a('<!-- topic img-paste (w-api): opened PR #2 -->\nThe API.', 6),
+      a('<!-- topic docs (w-api): and the docs -->\nThe docs.', 7)]);
+    const p = await pane();
+    const chip = (id: number): string | undefined => $(p, `[data-activity="${id}"] [data-topic]`)?.dataset.topic;
+    assert.deepEqual([8, 7, 6, 5, 4].map(chip), ['img-paste', 'img-paste', 'docs', 'w-review', undefined]);
+    await fire(() => $(p, '[data-activity="8"] [data-topic]')!.click());
+    assert.deepEqual(store.topic, { desk: 'personal', slug: 'img-paste' });
+    await fire(() => setTopic('personal', null));
   });
 });
 

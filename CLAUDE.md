@@ -586,8 +586,8 @@ All in `internal/bridge/` (one package):
   `deskTopics` once per items, `store.topic` the filter (in memory); a chip on a tagged post (`ChatLog.tsx`'s
   `TopicChip`, in a chat log only, not a thread) filters the chat in place (`Items`: a `Gap` line per run of the rest,
   collapsing ignored), `TopicBar` over it (Show all, Escape), Topics ▾ beside the toggle on a PC, ⋮'s Topics… (a
-  `RowSheet`) on a phone, and a PC's Recent activity row its worker's topic on hover. The PC topbar's
-  Collapse threads / Show all (`ThreadsToggle`, `store.threadsCollapsed`, localStorage per device, default show all; a
+  `RowSheet`) on a phone, and a PC's Recent activity row its topic on hover (its event's, `ev.topic`, else its worker's). The
+  PC topbar's Collapse threads / Show all (`ThreadsToggle`, `store.threadsCollapsed`, localStorage per device, default show all; a
   phone always shows all) draws `central` only, a worker's start and each single-worker post with a summary as
   `EventRow` (name, words, time, `RepliesLine`: "N replies" opening the thread at that item, outlined, `data-at`), its
   blocked notice with its card and `RepliesLine` under it), while its State says `working` a typing
