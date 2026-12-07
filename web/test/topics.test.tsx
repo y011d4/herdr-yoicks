@@ -101,6 +101,13 @@ describe('a Desk\'s chat by topic', () => {
     assert.ok(!$(chat, '.chat-event'), 'filtered: no collapsed lines');
   });
 
+  it('shows a message sent under the topic in it at once, before any answer, with its label', async () => {
+    await fire(() => setTopic('personal', 'img'));
+    await act(async () => log!.append([u('> Topic: img — PR #1 is open\n\nand the docs?')]));
+    assert.deepEqual(shown().slice(-3), ['one more thing', '(pending)', 'and the docs?'], 'in the topic, not pending (the one before still is)');
+    assert.equal($(chat, '.chat-user:last-child [data-sent-topic]')!.textContent, '# img');
+  });
+
   it('lists the topics on a PC\'s Topics ▾, newest first, each with its summary; a pick filters', async () => {
     const r = await render(<TopicsMenu desk="personal" />);
     unmounts.push(r.unmount);

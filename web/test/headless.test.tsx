@@ -11,7 +11,7 @@ import { draftKey, getDraft, getQuote, getRepo, setDraft, setQuote, setRepo } fr
 import { clearToasts, getToasts } from '../src/notify.ts';
 import { openAgentNamed, settingsFieldAsked, settingsOpened } from '../src/nav.ts';
 import { orchestratorOfPane, resolveRoute } from '../src/routes.ts';
-import { closeThread, findPane, markPaneSeen, setAppState, store } from '../src/store.ts';
+import { closeThread, findPane, markPaneSeen, setAppState, setTopic, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import type { AppState, OrchestratorView, WsMessage, WsStateMessage } from '../src/types.ts';
 import { Modals } from '../src/ui/Modals.tsx';
@@ -1609,6 +1609,54 @@ describe('the repository a Desk\'s message is about', () => {
     assert.equal(bubble.querySelector<HTMLElement>('.chat-repo')!.textContent, 'In /home/u/site');
     assert.equal(bubble.querySelector('.chat-md')!.textContent, 'merge it');
     assert.equal(bubble.dataset.quote, '> Replying to my message: merge it', 'a Reply quotes its words');
+  });
+});
+
+describe('the topic a Desk\'s message goes under while its chat is filtered to one', () => {
+  const input = () => $<HTMLTextAreaElement>('#pane-input');
+  const key = draftKey('hl:pilot', 'pilot');
+  const post = { kind: 'assistant' as const, text: '<!-- topic img (w-review): PR #1 is open -->\nIt waits for CI.', sidechain: false, ts: null };
+  const said = { kind: 'user' as const, text: '> Topic: img — PR #1 is open\n\n> Repository: /home/u/site\n\nand the docs?', sidechain: false, ts: null };
+  const send = async (text: string): Promise<void> => {
+    await type(input(), text);
+    await fire(() => $('#btn-send-enter').click());
+    await answer('POST /api/orchestrators/pilot/send', { ok: true });
+  };
+  beforeEach(async () => {
+    await desk(withPilot(idle));
+    await answer('/transcript', { ...transcript[0], items: [post, said] });
+  });
+  afterEach(() => { setTopic('pilot', null); });
+
+  it('not filtered: no chip, the message as ever; the chat shows the topic one was sent under over its words', async () => {
+    assert.equal(container.querySelector('#composer-topic'), null);
+    await send('hi');
+    assert.deepEqual(posts('send'), [{ text: 'hi' }]);
+    const bubble = $('#chat-log .chat-user');
+    assert.deepEqual([bubble.querySelector('[data-sent-topic]')!.textContent, bubble.querySelector('.chat-repo')!.textContent, bubble.querySelector('.chat-md')!.textContent],
+      ['# img', 'In /home/u/site', 'and the docs?']);
+  });
+
+  it('filtered: → # topic over the field, its line (with its summary) after the quote, before the repository, for each message', async () => {
+    await fire(() => setTopic('pilot', 'img'));
+    assert.deepEqual([$('#composer-topic').dataset.topicOf, $('#composer-topic').textContent], ['img', '→ # img']);
+    await fire(() => { setQuote(key, quoteLine('you', 'It waits for CI.')); setRepo(key, '/home/u/site'); });
+    await send('and the docs?');
+    await send('thanks');
+    assert.deepEqual(posts('send'), [{ text: '> Replying to your message: It waits for CI.\n\n> Topic: img — PR #1 is open\n\n> Repository: /home/u/site\n\nand the docs?' },
+      { text: '> Topic: img — PR #1 is open\n\nthanks' }]);
+  });
+
+  it('× sends the next one without it, then it is back; Show all takes it away', async () => {
+    await fire(() => setTopic('pilot', 'img'));
+    await fire(() => $('#composer-topic [aria-label="Send this one without the topic"]').click());
+    assert.equal(container.querySelector('#composer-topic'), null);
+    await send('unrelated');
+    assert.equal($('#composer-topic').dataset.topicOf, 'img');
+    await fire(() => setTopic('pilot', null));
+    assert.equal(container.querySelector('#composer-topic'), null);
+    await send('hi');
+    assert.deepEqual(posts('send'), [{ text: 'unrelated' }, { text: 'hi' }]);
   });
 });
 

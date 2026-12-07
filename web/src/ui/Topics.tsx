@@ -3,7 +3,7 @@
  * chat while it is filtered to one (TopicBar: the topic, its workers, how many of the chat's items it shows, Show all;
  * Escape too), and the list of its topics to pick one from: on a PC the topbar's Topics ▾ (TopicsMenu), on a phone a sheet
  * from the bottom (TopicSheet: ⋮'s Topics…, or the bar's topic). A post's own topic is a chip on top of it
- * (ChatLog.tsx's TopicChip). The composer is the Desk's as ever: what is sent while filtered is filed by its answer.
+ * (ChatLog.tsx's TopicChip). What the Desk's composer sends while filtered goes under that topic (Pane.tsx's Composer).
  */
 import { Button, Menu, Text, UnstyledButton } from '@mantine/core';
 import { useCallback, useEffect, useSyncExternalStore, type ReactNode } from 'react';
