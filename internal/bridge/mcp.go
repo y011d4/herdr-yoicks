@@ -769,6 +769,7 @@ type hlWatch struct {
 	cancel  context.CancelFunc
 	seen    bool // its pane was in a state (a new worker's may not be yet)
 	held    bool // quiet holds an end of a turn of its own: gone meanwhile, it ended after that end (r.mu)
+	sent    bool // its text told delivered, its first status not told yet: gone meanwhile, it was in its turn (r.mu)
 }
 
 // agentState is agent.get/agent.wait's agent: status, state_change_seq, cwd.
@@ -926,15 +927,16 @@ func (r *headlessRunner) dropGone(st *State) {
 }
 
 // gone ends w, its worker gone (its pane closed, its agent no longer running); r.mu held. One gone in a turn or at a
-// question (told working or blocked last, and no end of its own held by quiet), whose end won't come, wakes the
-// orchestrator as the send's own wait does, `<name>: no longer running`, once: the watch goes with it.
+// question (told working or blocked last, or its text told delivered since, and no end of its own held by quiet), whose
+// end won't come, wakes the orchestrator as the send's own wait does, `<name>: no longer running`, once: the watch goes
+// with it.
 func (r *headlessRunner) gone(w *hlWatch) {
 	if r.watches[w.Pane] != w {
 		return
 	}
 	w.cancel()
 	delete(r.watches, w.Pane)
-	if (w.Status == "working" || w.Status == "blocked") && !w.held {
+	if (w.Status == "working" || w.Status == "blocked" || w.sent) && !w.held {
 		r.wakes = append(r.wakes, "[yoicks] "+w.Name+": no longer running")
 		r.scheduleWakes()
 	}
@@ -952,6 +954,11 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 	var reported sync.Once
 	once := func(err error) { // the delivery, told once (first is buffered)
 		reported.Do(func() {
+			if err == nil {
+				r.mu.Lock()
+				w.sent = true
+				r.mu.Unlock()
+			}
 			if first != nil {
 				first <- err
 			}
@@ -1157,6 +1164,7 @@ func (r *headlessRunner) tell(w *hlWatch, line, status string, seq int64, end bo
 		r.scheduleWakes()
 	}
 	w.Status, w.Seq = status, seq
+	w.sent = false
 	if end {
 		w.cancel()
 		delete(r.watches, w.Pane)

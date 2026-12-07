@@ -942,6 +942,17 @@ func TestHeadlessWakeUps(t *testing.T) {
 			t.Errorf("%d watches", b.watches())
 		}
 	})
+	t.Run("a worker gone from the State first in its turn, after the window: woken once", func(t *testing.T) {
+		b := startHeadless(t, t.TempDir(), nil, nil)
+		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
+		b.start(t)
+		b.waitStatus(t, "idle")
+		b.prompt(t)            // told delivered as the window ends, herdr's wait still held
+		b.srv.broadcastState() // a State with its pane: seen
+		b.srv.headless["h1"].dropGone(&State{})
+		w.Remove("w1p") // herdr's answer to a wait that is gone
+		b.waitWakes(t, "[yoicks] w1: no longer running")
+	})
 	// past its first turn, herdr's level waits tell it (agent_not_running), or the State first (its pane gone): once
 	blocked := func(t *testing.T) (*hlBridge, *fakeherdr.World) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
