@@ -62,7 +62,8 @@ before stopping anything on a dirty tree, while another one runs, when `herdr-pl
 change (herdr caches a linked manifest: it prints the steps by hand, `herdr plugin link`
 included), or, for `main`, until the CI run (GitHub Actions, through `gh`) of the commit it deploys
 has passed: it waits for one still going. After any failure past the stop it starts the old
-binary again.
+binary again, and leaves a line in the state directory (`deploy-failed`) that the bridge, as it starts,
+gives the first Desk that runs, for its to-do list.
 
 Logs for the detached daemon go to `<state dir>/bridge.log`
 (`~/.local/state/herdr/plugins/y011d4.yoicks`, or `$HERDR_PLUGIN_STATE_DIR` inside plugin

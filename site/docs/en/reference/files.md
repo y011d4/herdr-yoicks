@@ -87,6 +87,7 @@ its Desks with no rules and no session.
 ├── bridge.pid, bridge-run.pid  yoicks: the bridge's process ids
 ├── pane-profiles.json          yoicks: agents' launch profiles
 ├── agent-purposes.json         yoicks: the workers' purpose lines
+├── deploy-failed               redeploy.sh: a deploy that failed past its stop, until the bridge reads it
 ├── backups/config.json/        yoicks: config.json before a save
 ├── backups/pre-desks-<time>/   yoicks: what it moved into the Desks
 └── canary.json                 claude-canary.sh: the last check

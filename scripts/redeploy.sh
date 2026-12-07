@@ -43,9 +43,11 @@ poll=${REDEPLOY_POLL:-1}
 say() { echo "redeploy: $*" >&2; }
 die() {
 	say "$*"
+	why=$* # what on_exit leaves for the bridge, after the stop
 	exit 1
 }
 
+why=
 lock=    # this run's lock dir, once taken; the build's worktree is in it
 stopped= # set once the stop is invoked: from then on, a failure restarts the old binary
 backup=  # the old bin/yoicks, kept until the new one is healthy
@@ -55,6 +57,9 @@ on_exit() {
 	trap - EXIT
 	if [ -n "$stopped" ]; then
 		say "failed after stopping the bridge: starting the old binary again"
+		# the bridge reads it as it starts and wakes a Desk with it, so the failure reaches the to-do list
+		printf "deploy of %s (%s) failed after the bridge was stopped: %s; the bridge was started on its previous build again\n" \
+			"$(git rev-parse --short "$target")" "$ref" "${why:-it exited with $code}" >"$state/deploy-failed" || true
 		# the new binary may be up but unhealthy: stop it before putting the old one back
 		action stop || true
 		if [ -n "$backup" ] && [ -f "$backup" ]; then mv -f "$backup" bin/yoicks; fi
@@ -89,6 +94,7 @@ root=$(git rev-parse --show-toplevel 2>/dev/null) || die "run it in the plugin's
 cd "$root"
 id=$(awk -F'"' '/^\[/ { exit } /^id = / { print $2 }' herdr-plugin.toml) # the top-level id
 [ -n "$id" ] || die "no plugin id in herdr-plugin.toml"
+state=${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugins/$id # the bridge's state dir
 
 # Only the checkout herdr links: a worktree or another clone has no bridge to redeploy.
 linked=$("$herdr" plugin list --json --plugin "$id" |
@@ -221,7 +227,7 @@ cp -p bin/yoicks "$backup"
 # at this look means none starts before the stop; one that comes after it is saved and goes after
 # the restart. A bridge not answering has no Desk running. The token comes from its state dir
 # and goes to curl on stdin, never on a command line (printf is a builtin).
-token_file=${XDG_STATE_HOME:-$HOME/.local/state}/herdr/plugins/$id/token
+token_file=$state/token
 busy() {
 	curl -fsS --max-time 2 "$healthz" >/dev/null 2>&1 || return 0
 	if [ ! -r "$token_file" ]; then

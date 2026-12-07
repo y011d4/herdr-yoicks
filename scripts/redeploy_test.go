@@ -146,6 +146,9 @@ func TestRedeploy(t *testing.T) {
 		if wt := must(t, w.prod, "git", "worktree", "list"); strings.Count(wt, "\n") > 0 {
 			got = append(got, wt)
 		}
+		if failed := filepath.Join(w.fake, "state", "herdr", "plugins", "t.yoicks", "deploy-failed"); read(failed) != "" {
+			got = append(got, failed) // only a failure after the stop leaves one
+		}
 		if len(got) > 0 {
 			t.Errorf("left %v", got)
 		}
@@ -183,6 +186,11 @@ func TestRedeploy(t *testing.T) {
 		}
 		if _, err := os.Stat(filepath.Join(w.fake, "healthz")); err != nil {
 			t.Error("the bridge is left down")
+		}
+		// the line the bridge wakes a Desk with as it starts
+		if got := read(filepath.Join(w.fake, "state", "herdr", "plugins", "t.yoicks", "deploy-failed")); !strings.HasPrefix(got, "deploy of ") ||
+			!strings.Contains(got, " (main) failed after the bridge was stopped: ") || !strings.HasSuffix(got, "; the bridge was started on its previous build again\n") {
+			t.Errorf("deploy-failed = %q", got)
 		}
 	}
 

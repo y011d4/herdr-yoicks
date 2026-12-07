@@ -768,6 +768,8 @@ type hlWatch struct {
 	Unsent  bool   `json:"unsent,omitempty"` // followed on after that question with the task still unsent: its end says so
 	cancel  context.CancelFunc
 	seen    bool // its pane was in a state (a new worker's may not be yet)
+	held    bool // quiet holds an end of a turn of its own: gone meanwhile, it ended after that end (r.mu)
+	sent    bool // its text told delivered, its first status not told yet: gone meanwhile, it was in its turn (r.mu)
 }
 
 // agentState is agent.get/agent.wait's agent: status, state_change_seq, cwd.
@@ -913,12 +915,32 @@ func (r *headlessRunner) unwatch(match func(*hlWatch) bool) {
 
 // dropGone ends the watches of panes gone from the state (the agent ended, the pane closed).
 func (r *headlessRunner) dropGone(st *State) {
-	r.unwatch(func(w *hlWatch) bool {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	for _, w := range r.watches {
 		if st.Pane(w.Pane) != nil {
 			w.seen = true
+		} else if w.seen {
+			r.gone(w)
 		}
-		return w.seen && st.Pane(w.Pane) == nil
-	})
+	}
+}
+
+// gone ends w, its worker gone (its pane closed, its agent no longer running); r.mu held. One gone in a turn or at a
+// question (told working or blocked last, or its text told delivered since, and no end of its own held by quiet), whose
+// end won't come, wakes the orchestrator as the send's own wait does, `<name>: no longer running`, once: the watch goes
+// with it.
+func (r *headlessRunner) gone(w *hlWatch) {
+	if r.watches[w.Pane] != w {
+		return
+	}
+	w.cancel()
+	delete(r.watches, w.Pane)
+	if (w.Status == "working" || w.Status == "blocked" || w.sent) && !w.held {
+		r.wakes = append(r.wakes, "[yoicks] "+w.Name+": no longer running")
+		r.scheduleWakes()
+	}
+	r.persist()
 }
 
 // runWatch follows one worker, telling each change: its end, and after it each turn it takes
@@ -932,6 +954,11 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 	var reported sync.Once
 	once := func(err error) { // the delivery, told once (first is buffered)
 		reported.Do(func() {
+			if err == nil {
+				r.mu.Lock()
+				w.sent = true
+				r.mu.Unlock()
+			}
 			if first != nil {
 				first <- err
 			}
@@ -1078,6 +1105,9 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 func (r *headlessRunner) quiet(ctx context.Context, w *hlWatch, raw json.RawMessage) (json.RawMessage, error) {
 	for {
 		status, _, _ := agentState(raw)
+		r.mu.Lock()
+		w.held = status == "done" || status == "idle"
+		r.mu.Unlock()
 		if status == "working" {
 			return raw, nil
 		}
@@ -1134,6 +1164,7 @@ func (r *headlessRunner) tell(w *hlWatch, line, status string, seq int64, end bo
 		r.scheduleWakes()
 	}
 	w.Status, w.Seq = status, seq
+	w.sent = false
 	if end {
 		w.cancel()
 		delete(r.watches, w.Pane)
@@ -1218,7 +1249,9 @@ func (r *headlessRunner) retryWatch(ctx context.Context, w *hlWatch, err error) 
 		return false
 	}
 	if code := herdrCode(err); code == "not_found" || code == "agent_not_found" || code == "agent_not_running" {
-		r.unwatch(func(o *hlWatch) bool { return o == w })
+		r.mu.Lock()
+		r.gone(w)
+		r.mu.Unlock()
 		return false
 	}
 	select {

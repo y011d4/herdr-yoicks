@@ -78,6 +78,7 @@ Desk を外すと (Settings → **Desks** の **Take out…**)、そのディレ
 ├── bridge.pid, bridge-run.pid  yoicks: ブリッジのプロセス ID
 ├── pane-profiles.json          yoicks: エージェントの起動プロファイル
 ├── agent-purposes.json         yoicks: ワーカーの目的の行
+├── deploy-failed               redeploy.sh: stop の後に失敗したデプロイ (ブリッジが読むまで)
 ├── backups/config.json/        yoicks: 保存の前の config.json
 ├── backups/pre-desks-<時刻>/   yoicks: Desk のディレクトリに移したもの
 └── canary.json                 claude-canary.sh: 最後の確認

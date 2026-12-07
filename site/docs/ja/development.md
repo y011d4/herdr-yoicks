@@ -57,7 +57,7 @@ compact 中、起こされる直前の Desk がなくなるまで待ちます。
 Settings → App version に出るはずの `BUILD` と `CACHE` を表示します。変更の残ったツリー、ほかの redeploy の実行中、
 `herdr-plugin.toml` が変わる切り替えは、何も止めずに断ります (herdr は link した manifest をキャッシュするため。
 `herdr plugin link` を含む手作業の手順を表示します)。`main` では、出すコミットの CI (GitHub Actions、`gh` で確認) が
-通るまで出しません。実行中ならその終わりを待ちます。stop の後に失敗したときは、元のバイナリを起動し直します。
+通るまで出しません。実行中ならその終わりを待ちます。stop の後に失敗したときは、元のバイナリを起動し直します。そのとき状態のディレクトリに行を残し (`deploy-failed`)、ブリッジは起動するときにそれを読んで、動いている最初の Desk のやることリストに載せてもらいます。
 
 デタッチしたデーモンのログは `<state dir>/bridge.log` に出力されます
 (`~/.local/state/herdr/plugins/y011d4.yoicks`、プラグインコマンド内では `$HERDR_PLUGIN_STATE_DIR`)。
