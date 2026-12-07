@@ -2,7 +2,7 @@
  * ui/Pane.tsx — an opened pane (#/pane/<id>, in ui/AgentDrawer.tsx's drawer, with the header pieces
  * here: PaneTitle, ViewToggle, AgentMenu) or an orchestrator's Desk (#/desk/<name>): Desk's topbar (on a phone its square,
  * its name and state, and Needs you, the two ways to its drawer of Desks: ui/DeskDrawer.tsx; on a PC its state, then, running,
- * Topics ▾ (ui/Topics.tsx) and Collapse threads (ThreadsToggle),
+ * Topics ▾ (ui/Topics.tsx),
  * usage, model and ⋮), Desk's status bar (a phone's: usage, model and ⋮, Compact, Clear and Stop; its warnings under
  * them), the composer, and a pane's quick keys, around the pane's body. The
  * body (terminal, chat) is pane-view.ts, imperative, in #pane-view: created on mount, destroyed on
@@ -19,24 +19,23 @@
  * sent before its text, and the repository a message is about; over it are the replies its orchestrator suggests
  * sending next (a tap sends one).
  * ■ on a Desk also brings the message just sent back into the composer (takeBack), to edit and send again.
- * A worker's thread (ui/Thread.tsx) has a composer of its own here too, ThreadComposer, which sends as the Desk's does.
  *
  * State pushes re-render it constantly. The composer's textarea is uncontrolled (React never sets its
  * value), so a push never resets what is being typed, an IME composition included.
  */
-import { ActionIcon, Button, Checkbox, CloseButton, Code, FileButton, Group, Image, Indicator, Menu, NativeSelect, Popover, SegmentedControl, Stack, Text, Textarea, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Button, CloseButton, FileButton, Group, Image, Indicator, Menu, NativeSelect, Popover, SegmentedControl, Stack, Text, Textarea, UnstyledButton } from '@mantine/core';
 import { useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ClipboardEvent, type KeyboardEvent, type ReactNode, type RefObject } from 'react';
 import { apiGet, apiPost, headlessName, orchestratorPost } from '../api.ts';
 import { DESKTOP_QUERY, enterSends } from '../composer-keys.ts';
-import { draftKey, getDraft, getQuote, getRepo, onQuote, onRepo, pruneDrafts, setDraft, setQuote, setRepo, threadDraftKey } from '../drafts.ts';
+import { draftKey, getDraft, getQuote, getRepo, onQuote, onRepo, pruneDrafts, setDraft, setQuote, setRepo } from '../drafts.ts';
 import { modelLabel } from '../dashboard-group.ts';
 import { fitImages, MAX_IMAGES, toAttachment, type ImageAttachment } from '../image.ts';
 import { showToast } from '../notify.ts';
 import { createPaneView, type PanelPrompt, type PaneView } from '../pane-view.ts';
 import { openSettings } from '../nav.ts';
-import { alsoLine, isTopicSlug, parseQuote, parseRepo, parseTopic, repoLine, topicLine, type QuoteOf } from '../transcript.ts';
+import { isTopicSlug, parseQuote, parseRepo, parseTopic, repoLine, topicLine, type QuoteOf } from '../transcript.ts';
 import { orchestratorOfPane } from '../routes.ts';
-import { deskTopics, emit, findPane, setThreadsCollapsed, store, subscribe } from '../store.ts';
+import { deskTopics, emit, findPane, store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { dueLabel, linkLabel } from '../todos.ts';
 import type { AppState, ConfigResponse, CritReview, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView, ScheduleView } from '../types.ts';
@@ -174,7 +173,7 @@ function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): vo
   const draft = live ? live.value : getDraft(key);
   const q = (held ? held.quote() : getQuote(key)) ? null : parseQuote(m.text); // on show, the one shown: storage may have kept none
   if (q) setQuote(key, q.line);
-  const quoted = q ? (q.also ? `${alsoLine}\n\n${q.body}` : q.body) : m.text; // a thread's reply shown in the chat too: still so
+  const quoted = q ? q.body : m.text;
   const words = parseTopic(quoted)?.body ?? quoted; // its topic is the chat's filter's again, if any
   const r = (held ? held.repo() : getRepo(key)) ? null : parseRepo(words);
   if (r) setRepo(key, r.path);
@@ -196,7 +195,7 @@ function takeBack(key: string, m: NonNullable<InterruptResponse['restore']>): vo
 const afterSend = (value: string, text: string, latest: boolean): string | null =>
   value === text ? '' : latest && text && value.startsWith(`${text}\n\n`) ? value.slice(text.length + 2) : null;
 
-/** A composer's send (the Desk's or a pane's, a thread's): `text`, what its field `t` under draft `key` holds, goes by
+/** A composer's send (the Desk's or a pane's): `text`, what its field `t` under draft `key` holds, goes by
  *  `post`. Sent, it is out of the field and the draft, but text typed mid-send is kept (afterSend); cut from the front, so
  *  the caret stays where it is in what is left; a composer opened again meanwhile has a field of its own: that one too;
  *  and what Desk `paneId`'s last reply suggested is spent. Failed, it is kept and said. True: it went. */
@@ -266,48 +265,6 @@ const enterToSend = (send: () => Promise<void>) => (e: KeyboardEvent<HTMLTextAre
 
 // the composers' field: 14px text (iOS zooms in on focus, as before), at most 120px tall (autoGrow)
 const FIELD = { input: { fontSize: 14, lineHeight: 1.4, maxHeight: 120, background: 'var(--color-bg)', paddingTop: 10, paddingBottom: 10 } };
-
-/**
- * Under a worker's thread (ui/Thread.tsx), a message about it to Desk `desk` (labelled `label`), never to the worker
- * itself (the thread head's Screen is for that): sent as the Desk's composer sends (sendDraft), after the worker's quote
- * (`quote`: transcript.ts's agentQuote, as its row's Ask gives it), which tells the orchestrator what it is about and files
- * it in that thread (threadItems); a line over the field says so, the quote in it as sent. Its draft is its own
- * (drafts.ts's threadDraftKey, by the worker's pane, `paneId`). With Also show in the Desk chat (off again after each send), alsoLine after the quote: the
- * Desk's chat shows it too. Mid-turn, it waits as any message does (the outbox: the thread shows it waiting). Locked while
- * the Desk's question is open, as the Desk's own; Enter as there. `sent`: once a message went.
- */
-export function ThreadComposer({ desk, label, name, paneId, quote, locked, sent }:
-  { desk: string; label: string; name: string; paneId: string; quote: string; locked: boolean; sent: () => void }) {
-  const input = useRef<HTMLTextAreaElement>(null);
-  const key = threadDraftKey(desk, paneId);
-  useDraftField(key, input);
-  const [also, setAlso] = useState(false);
-  const send = async (): Promise<void> => {
-    const t = input.current!;
-    const text = t.value;
-    if (!text.trim() || locked) return;
-    const full = [quote, also ? alsoLine : '', text].filter(Boolean).join('\n\n');
-    if (!await sendDraft(`hl:${desk}`, key, t, text, () => orchestratorPost(desk, 'send', { text: full }))) return;
-    setAlso(false);
-    sent();
-  };
-  return (
-    <footer className="shrink-0 border-t border-(--color-border) bg-(--color-surface) px-3 pt-2 pb-[calc(var(--safe-bottom)+10px)]" data-thread-composer={name}>
-      <Text fz={11} c="dimmed" truncate title={quote} data-thread-quote="">
-        {`Sent to the Desk, not to ${name}, as `}<Code fz={11} bg="transparent" c="dimmed" p={0}>{quote}</Code>
-      </Text>
-      {locked && <Text fz={12} c="blocked" mt={4}>Answer the Desk&apos;s question in its chat first.</Text>}
-      <Group gap={6} wrap="nowrap" align="flex-end" mt={6}>
-        <Textarea id="thread-input" ref={input} rows={1} placeholder={`Message ${label} about ${name}…`} disabled={locked} autoCorrect="off" autoCapitalize="off"
-          spellCheck={false} aria-label={`Message ${label} about ${name}`} className="flex-1" styles={FIELD}
-          onKeyDown={enterToSend(send)} onInput={(e) => { autoGrow(e.currentTarget); setDraft(key, e.currentTarget.value); }} />
-        <Button id="btn-thread-send" miw={64} px={12} fz={13} disabled={locked} onClick={() => { void send(); }}>Send</Button>
-      </Group>
-      <Checkbox size="xs" mt={8} label="Also show in the Desk chat" checked={also} disabled={locked} data-field="thread-also"
-        onChange={(e) => setAlso(e.currentTarget.checked)} />
-    </footer>
-  );
-}
 
 /** A Desk's ■. The bridge gives back the user's last message when no turn had ended since it was sent (most often
  *  sent a moment ago by mistake, or with a typo): it goes back into the composer (takeBack). */
@@ -441,22 +398,10 @@ function DeskTopTitle({ name, own }: { name: string; own: ReactNode }) {
 }
 
 // A Desk's topbar's right: on a PC the Desk's own tools (DeskTools: its status bar has them on a phone), a running one's
-// after its chat's threads collapsed or not (ThreadsToggle), on a phone "Needs you · n", which opens its drawer of Desks
+// after its Topics ▾ (ui/Topics.tsx), on a phone "Needs you · n", which opens its drawer of Desks
 // (ui/DeskDrawer.tsx: ⚙ is at its rail's bottom)
 function DeskTopRight({ name, actions }: { name: string; actions?: DeskActions }) {
-  return useWide() ? <Group gap={10} wrap="nowrap">{actions && <><TopicsMenu desk={name} /><ThreadsToggle /></>}<DeskTools name={name} actions={actions} /></Group> : <NeedsOpen name={name} />;
-}
-
-// A PC's Desk chat shows everything (by default), or collapses its workers' threads: a line per worker event (ChatLog.tsx's
-// EventRow), each opening its thread beside it (ui/Thread.tsx). This device keeps the choice (store.ts's setThreadsCollapsed).
-function ThreadsToggle() {
-  const collapsed = useSyncExternalStore(subscribe, () => store.threadsCollapsed);
-  return (
-    <Button {...SMALL} data-action="threads-toggle" aria-pressed={collapsed} onClick={() => setThreadsCollapsed(!collapsed)}
-      title={collapsed ? "Show everything in the chat, each worker's posts too" : "Keep one line per worker event in the chat; the rest in each worker's thread"}>
-      {collapsed ? 'Show all' : 'Collapse threads'}
-    </Button>
-  );
+  return useWide() ? <Group gap={10} wrap="nowrap">{actions && <TopicsMenu desk={name} />}<DeskTools name={name} actions={actions} /></Group> : <NeedsOpen name={name} />;
 }
 
 // A Desk's own tools, in a row: its usage and model, and, while it runs, the orchestrator's ⋮ (DeskMenu: its conversation,

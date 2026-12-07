@@ -1,19 +1,19 @@
 // @vitest-environment happy-dom
-// A Desk's Recent activity (activity.ts, ui/Activity.tsx): a PC's right pane where no thread is open (ui/Thread.tsx's
-// ThreadPane), folded to a strip, a thread in its place with its way back; a phone's tab in the drawer of Desks
+// A Desk's Recent activity (activity.ts, ui/Activity.tsx): a PC's right pane (ActivityColumn), folded to a strip; a
+// worker's name filtering the chat to its topic; a phone's tab in the drawer of Desks
 // (ui/DeskPanel.tsx); its rows taking the chat to their posts (transcript.ts's activityPost), the line of the user's last
 // look and the look itself (POST …/activity/seen), read again as the State's activity.last changes.
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
 import { activityParts, FOLD_QUERY, newSince, SEEN_AFTER, setFolded } from '../src/activity.ts';
-import { closeThread, setAppState, setThreadsCollapsed, setTopic, store } from '../src/store.ts';
+import { setAppState, setTopic, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import { activityPost, conversationItems, type TimelineItem } from '../src/transcript.ts';
 import type { ActivityEvent, AppState } from '../src/types.ts';
+import { ActivityColumn } from '../src/ui/Activity.tsx';
 import { createChatLog, type ChatLog } from '../src/ui/ChatLog.tsx';
 import { DeskDrawer, openDeskDrawer } from '../src/ui/DeskDrawer.tsx';
-import { ThreadPane } from '../src/ui/Thread.tsx';
 import { state as recorded } from './contract.gen.ts';
 import { fakeMedia, fire, render } from './render.ts';
 
@@ -67,10 +67,10 @@ async function desk(items: TimelineItem[], mark = { last: 5, seen: 3, seenAt: to
   chat = screen.appendChild(document.createElement('div'));
   chat.className = 'chat-log';
   unmounts.push(async () => { screen.remove(); });
-  await act(async () => { log = createChatLog(chat, { desk: true, threads: 'personal', reply: () => {} }); log.reset(items); });
+  await act(async () => { log = createChatLog(chat, { desk: true, deskName: 'personal', reply: () => {} }); log.reset(items); });
 }
 async function pane(): Promise<HTMLElement> {
-  const r = await render(<ThreadPane desk="personal" covered={false} />);
+  const r = await render(<ActivityColumn desk="personal" covered={false} />);
   unmounts.push(r.unmount);
   await act(async () => { await Promise.resolve(); });
   return r.container;
@@ -106,8 +106,7 @@ afterEach(async () => {
   for (const un of unmounts.splice(0)) await un();
   await act(async () => { log?.destroy(); await Promise.resolve(); });
   log = null;
-  closeThread();
-  setThreadsCollapsed(false);
+  store.topic = null;
   setAppState(null);
   store.view.deskMode = false;
   store.view.activePaneId = null;
@@ -159,10 +158,10 @@ describe('where an event is in the Desk\'s chat (activityPost)', () => {
 });
 
 describe('a PC\'s right pane', () => {
-  it('shows the Desk\'s Recent activity where no thread is open: by day, newest first, the line where the user last looked', async () => {
+  it('shows the Desk\'s Recent activity: by day, newest first, the line where the user last looked', async () => {
     await desk(CHAT);
     const p = await pane();
-    assert.ok($(p, '#activity-pane') && !$(p, '#thread-pane'));
+    assert.ok($(p, '#activity-pane'));
     assert.equal(reads, 1, 'read as it shows');
     assert.deepEqual(texts(p, '[data-activity-day]').map((t) => t.replace(/\s*·.*/, '')), ['Today', 'Yesterday']);
     assert.deepEqual([...p.querySelectorAll<HTMLElement>('[data-activity], [data-activity-seen]')].map((e) => e.dataset.activity ?? 'seen'), ['5', '4', 'seen', '3', '2', '1']);
@@ -171,7 +170,7 @@ describe('a PC\'s right pane', () => {
     assert.equal($(p, '[data-activity="3"] [data-activity-link]')!.textContent, 'r#1 ↗');
     assert.equal($(p, '[data-activity="5"]')!.getAttribute('role'), 'listitem', 'nothing of it in the chat: no button');
     assert.equal($(p, '[data-activity="4"]')!.getAttribute('tabindex'), '0', 'its notice in the chat: a button');
-    assert.equal($(p, '#activity-pane > [role="separator"]')?.getAttribute('aria-controls'), 'activity-pane', 'the thread\'s handle (ui/Resize.tsx)');
+    assert.equal($(p, '#activity-pane > [role="separator"]')?.getAttribute('aria-controls'), 'activity-pane', 'its handle (ui/Resize.tsx)');
   });
 
   it('takes the chat to a row\'s post and marks it; a PR\'s link is the PR\'s alone', async () => {
@@ -189,21 +188,19 @@ describe('a PC\'s right pane', () => {
     assert.ok(!chat.querySelector('[data-flash]'), 'the link: no jump');
   });
 
-  it('opens a worker\'s thread from its name, in the pane\'s place; ← Activity and Escape go back', async () => {
+  it('filters the chat to a worker\'s topic from its name; filtered to it already, opens the agent itself', async () => {
     await desk(CHAT);
     const p = await pane();
+    const focused: string[] = [];
+    vi.stubGlobal('fetch', (url: string) => { focused.push(url); return Promise.resolve({ ok: true, status: 200, json: async () => ({ ok: true }) }); });
     await fire(() => $(p, '[data-activity="4"] [data-agent="w-review"]')!.click());
-    assert.equal(store.thread?.key, 'w-review');
-    assert.ok($(p, '#thread-pane') && !$(p, '#activity-pane'), 'the thread in its place');
-    assert.equal($(p, '#btn-thread-close')!.getAttribute('aria-label'), 'Back to Recent activity, 2 new');
-    await fire(() => $(p, '#btn-thread-close')!.click());
-    assert.ok(store.thread === null && $(p, '#activity-pane'));
+    assert.deepEqual(store.topic, { desk: 'personal', slug: 'w-review' }, 'its topic: an older thread tag\'s worker');
+    assert.ok($(p, '#activity-pane'), 'the pane stays');
     await fire(() => $(p, '[data-activity="4"] [data-agent="w-review"]')!.click());
-    await fire(() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })));
-    assert.ok(store.thread === null && $(p, '#activity-pane'), 'Escape');
+    assert.deepEqual(focused, ['/api/panes/p3/focus'], 'again: the agent, in herdr (a PC)');
   });
 
-  it('folds to a strip and opens again, the choice kept; a narrow window starts folded; a thread opens it', async () => {
+  it('folds to a strip and opens again, the choice kept; a narrow window starts folded', async () => {
     await desk(CHAT);
     const p = await pane();
     await fire(() => $(p, '[data-action="activity-fold"]')!.click());
@@ -216,10 +213,6 @@ describe('a PC\'s right pane', () => {
     assert.ok($(p, '#activity-pane:not([data-folded])'), 'room for it');
     await setRoomy(false);
     assert.ok($(p, '#activity-pane[data-folded]'), 'too narrow: folded');
-    await fire(() => $(chat, '.chat-thread [data-agent="w-review"]')!.click());
-    assert.ok($(p, '#thread-pane') && localStorage.getItem('herdr_activity_folded') === '0', 'a thread opened while folded: the pane open');
-    await fire(() => $(p, '[data-action="activity-fold"]')!.click());
-    assert.ok(store.thread === null && $(p, '#activity-pane[data-folded]'), 'folded from a thread: closed with it');
   });
 
   it('marks what the user looked at, once in view for a while with the window focused; the line stays while they look', async () => {
@@ -310,7 +303,7 @@ describe('a PC\'s right pane', () => {
     vi.stubGlobal('fetch', (url: string) => Promise.resolve(!/\/orchestrators\/work\/activity$/.test(url) ? { ok: true, status: 200, json: async () => ({ ok: true }) }
       : fail ? { ok: false, status: 500, json: async () => ({}) } : { ok: true, status: 200, json: async () => ({ events: EVENTS, more: false }) }));
     setAppState(stateWith({ last: 5, seen: 0, seenAt: null }));
-    const r = await render(<ThreadPane desk="work" covered={false} />);
+    const r = await render(<ActivityColumn desk="work" covered={false} />);
     unmounts.push(r.unmount);
     await act(async () => { await Promise.resolve(); await Promise.resolve(); });
     assert.ok($(r.container, '[data-activity-failed]') && !r.container.textContent!.includes('Nothing has happened'), 'not an empty log');
@@ -326,18 +319,6 @@ describe('a PC\'s right pane', () => {
     await desk(CHAT);
     const p = await pane();
     assert.deepEqual(texts(p, '[data-activity-day]').map((t) => t.replace(/\s*·.*/, '')), ['Today', 'Yesterday'], 'no day twice');
-  });
-
-  it('opens the thread of the worker a row is about, from a wake-up about two', async () => {
-    events = [ev(5, 'worker_status', { text: 'done', agent: 'w-docs', notice: '[yoicks] w-docs: working → done' })];
-    const woke = u('[yoicks] w-review: working → done\n[yoicks] w-docs: working → done', 6);
-    await desk([u(START, 1), u('[yoicks] started w-docs (pane p6) in /src/b; delivered to w-docs: go', 2), woke]);
-    await fire(() => setThreadsCollapsed(true)); // a PC's chat keeping a line per worker event: the notices in their threads
-    const p = await pane();
-    assert.ok(!chat.textContent!.includes('w-docs: working → done'), 'in its thread alone');
-    await fire(() => $(p, '[data-activity="5"]')!.click());
-    assert.equal(store.thread?.key, 'w-docs');
-    assert.ok($(p, '#thread-log [data-at]')?.textContent!.includes('w-docs: working → done'), 'at its notice');
   });
 
   it('has a row\'s topic as its chip, the event\'s own, else (an older bridge\'s event) its worker\'s; a tap filters the chat to it', async () => {

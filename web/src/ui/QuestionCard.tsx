@@ -4,8 +4,8 @@
  *
  * Its AskUserQuestion, read whole from its transcript (questions.ts), is a card closed at first: who, how many questions and
  * their headers, the first one, Answer…, and the way to its screen. Answer… opens it in place, the chat brought to its top
- * and unpinned from its end (pane-view.ts's `unpin` event), so a message coming in doesn't carry it away; its row's Answer… and its thread's Answer in
- * the chat (nav.ts's answerAgent) do the same from elsewhere and mark it 2 s. Open, it is the
+ * and unpinned from its end (pane-view.ts's `unpin` event), so a message coming in doesn't carry it away; its row's Answer…
+ * (nav.ts's answerAgent) does the same from elsewhere and marks it 2 s. Open, it is the
  * Desk's own question panel's parts (QuestionParts.tsx): a step per question (✓ once answered) and, among several, a last
  * one, Review; every option with its description; a single choice's tap goes on to the next question (as the TUI's digit:
  * from the only one, it sends), a multiSelect's ticks; Type something is a field of one line (the dialog's field takes no

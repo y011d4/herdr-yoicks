@@ -67,8 +67,8 @@ html, body {
 /* 15px text, on the body: the root stays 16px, for Mantine's and Tailwind's rem (theme.ts).
    The body holds what is placed absolutely (position: relative) and clips it without scrolling (overflow: clip, not
    hidden), so the shell can't be scrolled even by script. Without it, an absolute element with no positioned ancestor
-   (an sr-only label far down the Desk's column) made the page taller than the window, and a scrollIntoView (a thread
-   opened at an item, a reply's original) scrolled the whole shell up, leaving an empty strip under it. */
+   (an sr-only label far down the Desk's column) made the page taller than the window, and a scrollIntoView (a reply's
+   original) scrolled the whole shell up, leaving an empty strip under it. */
 body { font-size: 15px; position: relative; overflow: clip; }
 
 /* A disabled control takes no click: not the pointer (theme.ts's cursorType, reset.css's) but Mantine's
@@ -401,10 +401,6 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
    indicator. */
 .desk-drawer { --drawer-size: min(88vw, 368px); }
 .desk-drawer-content { padding: var(--safe-top) 0 var(--safe-bottom); background: var(--color-surface); }
-/* A phone's thread (ui/Thread.tsx): a sheet over the Desk's chat from the right, the whole screen. Its box is the visual
-   viewport (--app-height), as #app's, so the soft keyboard never covers its composer. */
-.thread-sheet-inner { bottom: auto; height: var(--app-height, 100%); }
-.thread-sheet { background: var(--color-bg); }
 /* A row's sheet (ui/RowTouch.tsx's RowSheet: a long press on a to-do item or an agent's row): from the bottom, as tall
    as its actions, clear of the home indicator; 30rem wide at most, in the middle, where there is more room. */
 .row-sheet { --drawer-size: auto; }
@@ -445,13 +441,13 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
      topbar, the banner and #screen (their rows set, so a hidden banner can't pull #screen into its row). --sidebar-w is
      its width, for whatever covers the rest of the screen (an agent's drawer) and should leave it usable: 368px, so
      at 1024px the chat's column is still 656px. The Desk's column is --desk-w wide: 300px, or what its handle set
-     (ui/Resize.tsx's --desk-pref, 220–560px) as long as the chat keeps 336px beside it and an open thread's 320px. */
+     (ui/Resize.tsx's --desk-pref, 220–560px) as long as the chat keeps 336px beside it and the right pane its 320px. */
   :root:has(#sidebar) {
-    --desk-w: max(220px, min(var(--desk-pref, 300px), 100vw - 68px - 336px - var(--thread-room, 0px)));
+    --desk-w: max(220px, min(var(--desk-pref, 300px), 100vw - 68px - 336px - var(--activity-room, 0px)));
     --sidebar-w: calc(68px + var(--desk-w));
   }
-  :root:has(#app > #thread-pane, #app > #activity-pane) { --thread-room: 320px; }
-  :root:has(#app > #activity-pane[data-folded]) { --thread-room: 44px; }
+  :root:has(#app > #activity-pane) { --activity-room: 320px; }
+  :root:has(#app > #activity-pane[data-folded]) { --activity-room: 44px; }
   #app:has(> #sidebar) {
     display: grid;
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
@@ -460,16 +456,16 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   #app:has(> #sidebar) > #topbar { grid-area: 1 / 2; }
   #app:has(> #sidebar) > #reconnect-banner { grid-area: 2 / 2; }
   #app:has(> #sidebar) > #screen { grid-area: 3 / 2; min-height: 0; }
-  /* the right pane: a worker's thread (ui/Thread.tsx) while one is open, else a Desk's Recent activity (ui/Activity.tsx):
+  /* the right pane, a Desk's Recent activity (ui/Activity.tsx):
      a third column, the whole height, at the right of the chat's (topbar, banner, #screen), 440px or what its handle set
-     (--thread-pref, 320–720px), the chat's column keeping 520px down to 320px of its own (at 1024px: 336px); Recent
+     (--activity-pref, 320–720px), the chat's column keeping 520px down to 320px of its own (at 1024px: 336px); Recent
      activity folded, a strip of 44px */
-  #app:has(> #thread-pane, > #activity-pane) {
-    --thread-w: max(320px, min(var(--thread-pref, 440px), 100vw - var(--sidebar-w) - 520px));
-    grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--thread-w);
+  #app:has(> #activity-pane) {
+    --activity-w: max(320px, min(var(--activity-pref, 440px), 100vw - var(--sidebar-w) - 520px));
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--activity-w);
   }
   #app:has(> #activity-pane[data-folded]) { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 44px; }
-  #app > :is(#thread-pane, #activity-pane) { grid-area: 1 / 3 / -1 / 4; }
+  #app > #activity-pane { grid-area: 1 / 3 / -1 / 4; }
   /* the rail and the Desk's column side by side, each scrolling on its own (their rows reorder with each status change:
      no scroll anchoring, ui/Sidebar.tsx and ui/DeskPanel.tsx) */
   #sidebar {

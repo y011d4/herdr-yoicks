@@ -1,7 +1,7 @@
 /**
  * nav.ts — the moves more than one screen makes: opening an overlay and closing it. An agent (#/pane/<id>)
  * opens in a drawer (ui/AgentDrawer.tsx; a click on its name on a PC, a notice's or a chip's, opens it in herdr instead: openAgent,
- * or where a Desk's chat has a thread of it, that thread, beside the chat on a PC, over it on a phone: openWorker;
+ * or where a running Desk's chat on show has a topic of it, that chat filtered to it: openWorker;
  * an agent row opens its menu, Dashboard.tsx's AgentRow), Settings (#/settings; openSettings) in a sheet (ui/SettingsSheet.tsx), in
  * front of the screen they were opened from (store.view.paneBackRoute), one at a time. Going from one
  * overlay to another replaces the history entry, so the phone's Back still closes it; a close goes back
@@ -11,7 +11,7 @@
 import { apiPost } from './api.ts';
 import { showToast } from './notify.ts';
 import { isOverlay, paneRoute } from './routes.ts';
-import { openThread, store, threadKey } from './store.ts';
+import { deskTopics, setTopic, store } from './store.ts';
 import { WIDE_QUERY } from './theme.ts';
 
 /** To `hash`: from an overlay to an overlay in place, else as a new history entry. */
@@ -54,7 +54,7 @@ export function openAgent(paneId: string): void {
 /** Opens an agent in this app, its drawer (an orchestrator's pane: its Desk), at every width: a PC's Show here. */
 export const showAgent = (paneId: string): void => go(paneRoute(store.appState, paneId));
 
-/** Takes the user to blocked agent `paneId`'s question (its row's Answer…, its thread's Answer in the chat): its card in the
+/** Takes the user to blocked agent `paneId`'s question (its row's Answer…): its card in the
  *  Desk's chat on show (ui/QuestionCard.tsx), after `close` (the phone's drawer of Desks it was tapped in, the focus left
  *  where it is: a phone's keyboard would come up), on the next frame opened, its top at the chat's and marked 2 s (the card's
  *  own `answer` event). With no card on show (an agent of no Desk, a stopped Desk's, nothing read, an overlay over the
@@ -88,16 +88,19 @@ export function openAgentNamed(name: string): void {
   else showToast('Agent not found', `No running agent is named ${name}.`);
 }
 
-/** Whether Desk `desk`'s thread can show (ui/Thread.tsx): that Desk running on screen, nothing over it. */
-export const threadsShown = (desk: string): boolean =>
+/** Whether Desk `desk`'s chat is on show: that Desk running on screen, nothing over it. */
+const deskChatShown = (desk: string): boolean =>
   store.view.deskMode && store.view.activePaneId === `hl:${desk}` && !isOverlay(location.hash);
 
-/** Opens worker `name` as a click on its name does where Desk `desk` names it (its chat, a to-do item): its thread there
- *  (`key`: the one the name was in, else its latest), else openAgentNamed. */
-export function openWorker(name: string, desk: string | null, key: string | null = null): void {
-  const k = desk && (key ?? threadKey(desk, name));
-  if (k && threadsShown(desk)) openThread(desk, k);
-  else openAgentNamed(name);
+/** Opens worker `name` as a click on its name does where Desk `desk` names it (its chat, a to-do item, Recent activity):
+ *  that Desk's chat on show filtered to the worker's topic (`slug`: the one the name was in, else its latest), after
+ *  `close` (a phone's drawer of Desks it was tapped in); filtered to it already, or none: the agent itself (openAgentNamed). */
+export function openWorker(name: string, desk: string | null, slug?: string | null, close?: (focus?: boolean) => void): void {
+  const t = desk && deskChatShown(desk) ? deskTopics() : null;
+  const s = t?.desk === desk ? slug ?? t.list.find((x) => x.workers.includes(name))?.slug : undefined;
+  if (!s || (store.topic?.desk === desk && store.topic.slug === s)) return openAgentNamed(name);
+  close?.(false);
+  setTopic(desk!, s);
 }
 
 // The URL a close is under way from: a second close before the history moves (a tap on ✕ as an

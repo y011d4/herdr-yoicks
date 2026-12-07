@@ -55,8 +55,8 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   `<!-- thread <name>[, <name>…][: <summary>] -->` (or its [topic](#topics) first: `<!-- topic <slug> (<name>, …): … -->`), which the chat never shows. Further down a message, such a line (or
   any other line that is an HTML comment alone, outside a code block) is hidden too, and names no one. With a summary, or naming several
   workers, the message shows them on top: each worker's name, its dot in its status now (a ring once it is gone; a tap
-  on the name opens the worker's [thread](#threads)), then the summary on one line (in full where it is all the message says). A message about one worker without a summary reads as any other.
-  By default nothing leaves the chat: every message shows in full (on a PC the chat can [collapse](#threads) it). Its bundled rules have the orchestrator write, in its place,
+  on the name filters the chat to the worker's [topic](#topics)), then the summary on one line (in full where it is all the message says). A message about one worker without a summary reads as any other.
+  Every message shows in full. Its bundled rules have the orchestrator write, in its place,
   a topic line on each message about a piece of work, `<!-- topic <slug>[ (<name>, …)][: <summary>] -->`: a short English
   slug it keeps for that work while its workers change (a mock's worker, then the backend's, then the frontend's), the workers
   it is about by their herdr names (none for its plan), and a summary of one short line in your language for what you must
@@ -106,56 +106,18 @@ orchestrator, the composer as ever.
   answers, when that has one. A message no answer has come to yet stays at the end while the chat is filtered (**Not in
   a topic until the Desk replies**) and goes to its topic once the answer comes. Nothing is lost: whatever is filed
   wrong is in the whole chat still.
-- While filtered, a bar over the chat says **Showing** `# <slug>`, its workers (a tap opens one, as its name in a
-  `[yoicks]` line does) and how many of the chat's messages it shows; in the chat a line, **N messages in other
+- A worker's name (on top of a message, in a `[yoicks]` line, on a to-do item, in [Recent activity](#activity)) filters
+  the chat to that worker's topic: the one the message is in, else its latest. With the chat filtered to it already, it
+  opens the agent itself (in herdr on a PC, its drawer on a phone).
+- While filtered, a bar over the chat says **Showing** `# <slug>`, its workers (a tap opens one: in herdr on a PC, its
+  drawer on a phone) and how many of the chat's messages it shows; in the chat a line, **N messages in other
   topics**, stands for each run of the rest, and a tap on it shows them, dimmed. A worker waiting on you keeps its card in view,
   and a jump to a message filtered out (Show in chat, a row of Recent activity, a reply's quote) shows everything first.
-- **Topics ▾** at the right of the top bar on a PC (beside **Collapse threads**, which a filtered chat leaves aside),
-  and on a phone **Topics…** in **⋮** or a tap on the topic in the bar, list the chat's topics, newest first, each with
-  its workers and its latest summary.
+- **Topics ▾** at the right of the top bar on a PC, and on a phone **Topics…** in **⋮** or a tap on the topic in the
+  bar, list the chat's topics, newest first, each with its workers and its latest summary.
 - On a PC a row of [Recent activity](#activity) shows its topic on hover (the post's it reports, else its worker's); a
   tap on it filters the chat to it.
 - The filter is the screen's: a reload shows everything again.
-
-### Threads {#threads}
-
-What a Desk's chat says about each worker is also that worker's **thread**, which opens on a PC in a column at the
-right of the chat, and on a phone as a sheet over the chat, the whole screen. It is drawn from the same chat (nothing more is read), so it has what this session's chat has.
-
-- **Opening one:** a worker's name in the chat (on top of a message, or in a `[yoicks]` line) opens the thread that
-  message is in: when a worker's name was used again for a new job, an earlier message opens the earlier worker's
-  thread, which says **ended**. A worker's name on a to-do item opens its latest thread. An agent's row in the Desk's
-  column has **Thread** first in its menu and as its first action under a mouse pointer (a square with a pane at its
-  right); under the Desk's agents, **Ended today ·** names the workers that ended today, each opening its thread.
-  On a PC it opens in the right pane in place of [Recent activity](#activity): the row's Thread again, its
-  **← Activity** or Escape goes back to that, and showing another Desk closes it. On a phone the drawer's rows have
-  Thread in their menu; its **←** or Back closes the sheet onto the chat as you left it (opened from the drawer of
-  Desks, Back shows the drawer again), and its **Screen** opens the agent, whose close brings the thread back.
-- **What it has:** the messages the orchestrator wrote about that worker alone, the `[yoicks]` lines about it (its
-  start, its status changes, a task sent, its worktree removed, a to-do item of its ticked off or dismissed) and your
-  messages quoting it (an **Ask** on its row or on a to-do item of its), in the chat's order. A message about several
-  workers is in full in the chat: the thread has a line pointing at it, which brings it into view there (on a phone, closing the sheet). On
-  its top, the worker's name and status (or **ended**), its purpose, and while it runs **Screen** (its drawer) and, on a
-  PC, **herdr ↗**.
-- **What it doesn't:** what a worker waits on you for. Its card stays in the Desk's chat, under its `→ blocked` line
-  ([A worker waiting on you](#worker-asks)), and its question on its row.
-- **Replying in it:** while its worker runs, a thread has a composer of its own at its foot. What you send there goes
-  to the **Desk**, never to the worker itself (that is **Screen**): a message to the orchestrator in its one conversation,
-  after the worker's quote, as its row's **Ask** gives it (`> Agent: <name> — <purpose> (pane <id>, <status>)`), which
-  the line over the field shows as it will be sent. The quote files your message in the thread, and the orchestrator's
-  rules have its answer about that worker, so that goes there too. Sent while the orchestrator works, it waits as any
-  message does (**Waiting**, in the thread). A chat collapsing its threads counts it as one more of **N replies**;
-  **Also show in the Desk chat** has the chat show it in full too (a line after the quote, which the chat never shows).
-  Its draft is the thread's own, apart from the Desk's composer's. While the Desk's question is open it is locked, as
-  the Desk's composer is; a thread whose worker has ended has none: write about it in the Desk's chat.
-- **Collapse threads**, at the right of the Desk's top bar, makes the chat keep one line per event of a worker's: its
-  start (with its purpose) and each message with a summary, each line with the worker's name and status and its time,
-  and under it **N replies**, what its thread has after it up to the next such line, with the time of the last one.
-  **N replies** (or **Open thread** with nothing after it) opens the thread there, that message outlined; the open
-  thread's lines in the chat are marked at their left. Your own messages (but those quoting a worker, an Ask or a reply
-  in its thread, unless you asked for the chat too), the orchestrator's about no worker or about several, its
-  questions, and a worker waiting on you (its question with it) stay in full. **Show all** (the
-  default) brings everything back; this device keeps the choice. A phone always shows everything.
 
 ### Recent activity {#activity}
 
@@ -169,18 +131,17 @@ right pane beside the chat; on a phone the **Activity** tab of the drawer of Des
   runs that found nothing, one after another, are one dim line (`ran 3× since 08:25: nothing new`). A phone's lines
   wrap to two, the link under them. **Earlier ›** at its end reads older ones (the bridge keeps a week, 500 at most).
 - **New since you looked:** a line marks where you last looked, and its top says how many came since (on a PC the
-  folded strip and a thread's **← Activity** too, on a phone the tab). You have looked once the list has been on
+  folded strip too, on a phone the tab). You have looked once the list has been on
   screen for 2 seconds with the window focused; the bridge keeps that, one for every device. While you look the line
   stays where it was; it moves the next time you come to it.
 - **A click on a line** takes the chat to the message it is about and marks it a moment, as a to-do item's **Show in
   chat** does: the `[yoicks]` line the Desk was woken with, the message after a to-do item was added, its question, the
   message a report is in, a plan's too (on a phone the drawer closes first). A line the chat on show has no message for (a
   snooze, a deploy, a schedule that found nothing, one older than the part of the chat shown) does nothing. A worker's
-  name opens its [thread](#threads); a PR's link opens the PR.
-- **On a PC** a thread opens in its place, and **← Activity** at its top or Escape goes back. **⇥** at its top folds
-  the pane to a strip at the window's edge (with the count), which opens it again; this device keeps the choice. Until
-  you choose, a window narrower than 1210px starts folded (beside it the chat would keep less than 520px). A thread
-  opened while it is folded opens it. The pane is the thread's width, and its edge resizes both.
+  name filters the chat to its [topic](#topics) (on a phone the drawer closes first); a PR's link opens the PR.
+- **On a PC** **⇥** at its top folds the pane to a strip at the window's edge (with the count), which opens it again;
+  this device keeps the choice. Until you choose, a window narrower than 1210px starts folded (beside it the chat would
+  keep less than 520px). Its left edge resizes it.
 
 ## Its status bar and ⋮ {#menu}
 
@@ -255,9 +216,8 @@ shown at the end stays there until the worker moves on, even if a line about it 
 - If the screen changed before your answer was typed (you answered on the PC, another question came), the card says so
   and shows the question again, at the one it stopped at. **Screen** (on a PC also **herdr ↗**) answers anything else.
 - **From elsewhere:** the worker's row in the Desk's column (under **Waiting on you**) has its first question and
-  **Answer…** ([its row](./app#menu)), and its [thread](#threads) a line, **Waiting on you · Answer in the chat**, never
-  a second card. Either brings the chat to the card, opens it and outlines it for two seconds (on a phone the drawer of
-  Desks, or the thread's sheet, closes first).
+  **Answer…** ([its row](./app#menu)), which brings the chat to the card, opens it and outlines it for two seconds (on
+  a phone the drawer of Desks closes first).
 
 ## Waking the orchestrator {#wakes}
 
@@ -337,7 +297,7 @@ A tap or a click anywhere else on an item opens its menu:
   comes due again (checked as above; the Desk isn't told of the snooze).
 - **Show in chat**, on a running Desk, takes the chat to the post the item came from and marks it a moment: the
   orchestrator's post of the turn that added it, or, for one you added with **Add to to-do**, the post you added it from
-  (closing the drawer of Desks on a phone; on a PC whose chat collapses its threads, the post's thread opens at it). It
+  (closing the drawer of Desks on a phone; a chat filtered to a topic shows everything first). It
   is there only while the chat has that post, so not for an item older than
   the chat's start (a Clear's new session) or added before items kept where they came from.
 - **Ask the orchestrator**, on a running Desk, quotes it (with its id) in the composer, to ask the orchestrator about it.
@@ -386,8 +346,8 @@ with a line on what a Desk is and **Start**.
   **Answer…** on its row, see [Agents and panes](./app#menu); its to-do list), then its
   other agents (with their counts: working, done, idle), and last **Other**, the agents no Desk's account has, blocked
   first (a click on one opens its menu, **Open in herdr** first). A Desk's top bar is its own: its status, then, while
-  it runs, **Topics ▾**, **Collapse threads**, its usage and model, and **⋮**; its status bar keeps only its warnings. A third column
-  at the right of the chat has the Desk's [Recent activity](#activity), or a worker's [thread](#threads) in its place.
+  it runs, **Topics ▾**, its usage and model, and **⋮**; its status bar keeps only its warnings. A third column
+  at the right of the chat has the Desk's [Recent activity](#activity).
   Drag the edge between the Desk's column and the chat, or between the chat and that column, to make either wider or
   narrower (or focus that edge with Tab and press ← or →); a double click puts its width back. This browser keeps the
   widths, the same for every Desk.
@@ -399,5 +359,4 @@ with a line on what a Desk is and **Start**.
   on the rail shows under the drawer, which stays open on that Desk's column. A tap on an agent or a to-do item opens
   its menu there; **Open** shows the agent (closing it goes back to the drawer), **Ask the orchestrator** closes the
   drawer and quotes it in the composer. ✕, a tap on the dimmed chat, Escape and Back close the drawer. Under the top
-  bar, the Desk's status bar has its usage and model and, while it runs, **⋮**, then its warnings. A worker's
-  [thread](#threads) opens as a sheet over the chat, the whole screen.
+  bar, the Desk's status bar has its usage and model and, while it runs, **⋮**, then its warnings.

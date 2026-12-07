@@ -20,9 +20,8 @@ import { showToast } from './notify.ts';
 import { answerOutcome, parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
 import type { ParsedPrompt } from './prompt.ts';
 import { orchestratorOfPane } from './routes.ts';
-import { findPane, sentThread, store } from './store.ts';
+import { findPane, store } from './store.ts';
 import { createTerminal } from './terminal.ts';
-import { WIDE_QUERY } from './theme.ts';
 import { conversationItems, latestActivity, latestSuggestions } from './transcript.ts';
 import { createChatLog } from './ui/ChatLog.tsx';
 import type { TimelineItem, ToolUse } from './transcript.ts';
@@ -114,8 +113,8 @@ export function openingMode(paneId: string): 'terminal' | 'chat' {
   return paneIsClaude(paneId) && (preferredView(paneId) === 'chat' || orchestratorOfPane(store.appState, paneId)) ? 'chat' : 'terminal';
 }
 
-/** Desk `desk`'s undelivered message's Resend (`resend`) and Dismiss (its chat's, a thread's): the State shows what came of it. */
-export const undelivered = (desk: string) => (id: string, resend: boolean): void => {
+/** Desk `desk`'s undelivered message's Resend (`resend`) and Dismiss (its chat's): the State shows what came of it. */
+const undelivered = (desk: string) => (id: string, resend: boolean): void => {
   orchestratorPost(desk, 'undelivered', resend ? { id, resend } : { id, dismiss: true })
     .catch((err: Error) => showToast(resend ? 'Not resent' : 'Not dismissed', err.message));
 };
@@ -193,20 +192,17 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   let epoch = 0; // bumped by each suspend: a response to a request from before it never applies
   let wanted: { mode: 'terminal' | 'chat'; persist: boolean } | null = null; // a setMode while suspended, for the resume
   const desk = view.deskMode; // a Desk's view (the global changes under a drawer)
-  // draws the items (React) into chatEl; this keeps the scroll. A Desk's are its chat on show, its workers' threads too
-  // (ui/Thread.tsx draws one beside it from them: no watch of its own)
+  // draws the items (React) into chatEl; this keeps the scroll. A Desk's are its chat on show, by topic too
   const chat = createChatLog(chatEl, { desk, reply: desk ? opts.reply : undefined, todo: desk ? opts.todo : undefined, undelivered: headless ? undelivered(headlessName(paneId)!) : undefined,
-    interrupt: headless ? opts.interrupt : undefined, threads: desk ? headlessName(paneId) ?? undefined : undefined });
+    interrupt: headless ? opts.interrupt : undefined, deskName: desk ? headlessName(paneId) ?? undefined : undefined });
   // A Desk's messages its transcript doesn't show yet (its State's headless.outbox), drawn after the chat's items: one
-  // just sent brings the chat to its end, as the user is looking for it there; not one in a thread its chat collapses
-  // (ui/Thread.tsx shows it waiting there: a reply's)
+  // just sent brings the chat to its end, as the user is looking for it there
   let outbox: string[] = [];
   function showOutbox(): void {
     const list = headless ? orchestratorOfPane(store.appState, paneId)?.headless.outbox ?? [] : [];
     const ids = list.map((o) => `${o.id} ${o.state}`);
     if (ids.join() === outbox.join()) return;
-    const aside = (text: string): boolean => store.threadsCollapsed && matchMedia(WIDE_QUERY).matches && sentThread(headlessName(paneId)!, text)?.central === false;
-    const added = list.some((o) => !outbox.some((was) => was.startsWith(`${o.id} `)) && !aside(o.text));
+    const added = list.some((o) => !outbox.some((was) => was.startsWith(`${o.id} `)));
     outbox = ids;
     chat.outbox(list);
     if (added || pinned) toEnd();

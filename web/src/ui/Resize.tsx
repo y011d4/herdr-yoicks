@@ -1,8 +1,8 @@
 /**
- * ui/Resize.tsx — a PC's handle on the inner edge of a side column, the Desk's (ui/Sidebar.tsx) and the right pane, a
- * worker's thread (ui/Thread.tsx) or Recent activity (ui/Activity.tsx): dragged (a mouse, a pen) or, focused, ←/→, it sets the column's width; a double click puts its default
+ * ui/Resize.tsx — a PC's handle on the inner edge of a side column, the Desk's (ui/Sidebar.tsx) and the right pane,
+ * Recent activity (ui/Activity.tsx): dragged (a mouse, a pen) or, focused, ←/→, it sets the column's width; a double click puts its default
  * back. The width is this browser's (localStorage), every Desk's, and goes on the root as a CSS variable (--desk-pref,
- * --thread-pref), which style.css's PC block clamps against the window, the chat keeping its room: a window resized
+ * --activity-pref), which style.css's PC block clamps against the window, the chat keeping its room: a window resized
  * needs no script, and a drag re-renders nothing. The kept ones are set as this module loads, before the columns are drawn.
  */
 import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
@@ -13,15 +13,14 @@ export interface Panel {
   prop: string; // the root's CSS variable, which style.css reads
   min: number; // px, as style.css's
   max: number;
-  grow: 1 | -1; // which way the handle moves to widen it: the Desk's right edge →, the thread's left edge ←
+  grow: 1 | -1; // which way the handle moves to widen it: the Desk's right edge →, the right pane's left edge ←
   label: string;
 }
 
 export const PANELS = {
   desk: { id: 'desk-panel', key: 'herdr_desk_w', prop: '--desk-pref', min: 220, max: 560, grow: 1, label: "Resize the Desk's column" },
-  thread: { id: 'thread-pane', key: 'herdr_thread_w', prop: '--thread-pref', min: 320, max: 720, grow: -1, label: 'Resize the thread' },
-  // Recent activity (ui/Activity.tsx), in the thread's column when none is open: the same width
-  activity: { id: 'activity-pane', key: 'herdr_thread_w', prop: '--thread-pref', min: 320, max: 720, grow: -1, label: 'Resize the pane' },
+  // Recent activity (ui/Activity.tsx): its width kept under the key the thread it shared a column with had
+  activity: { id: 'activity-pane', key: 'herdr_thread_w', prop: '--activity-pref', min: 320, max: 720, grow: -1, label: 'Resize the pane' },
 } satisfies Record<string, Panel>;
 
 export const STEP = 16; // px, an arrow key's
@@ -60,7 +59,7 @@ const restore = (p: Panel, v: string): void => {
 
 /** After column p was shown at a new width: the variable as it was (`before`) again, and the new width kept, as drawn, only
  *  where that one draws it otherwise now: a click, a drag back where it began, a nudge the window has no room for, or a
- *  column the layout moved under the pointer (a thread opening) keep nothing. */
+ *  column the layout moved under the pointer keep nothing. */
 function settle(p: Panel, before: string): void {
   const w = width(p);
   restore(p, before);
@@ -72,7 +71,7 @@ export function ResizeHandle({ panel: p, className }: { panel: Panel; className:
   const ref = useRef<HTMLDivElement>(null);
   const drag = useRef<{ id: number; x: number; w: number; before: string } | null>(null);
   const sync = (): void => ref.current?.setAttribute('aria-valuenow', String(Math.round(width(p))));
-  // its value follows the column, whatever resizes it (the handle, the window, a thread opening)
+  // its value follows the column, whatever resizes it (the handle, the window)
   useLayoutEffect(() => {
     const el = document.getElementById(p.id);
     sync();
@@ -80,7 +79,7 @@ export function ResizeHandle({ panel: p, className }: { panel: Panel; className:
     if (el) seen.observe(el);
     return () => {
       seen.disconnect();
-      // gone mid-drag (its thread closed): what was kept
+      // gone mid-drag (its pane folded): what was kept
       if (drag.current) restore(p, drag.current.before);
       drag.current = null;
     };

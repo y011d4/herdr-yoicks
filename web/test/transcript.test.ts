@@ -2,7 +2,7 @@
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, tagWorkers, threadItems, threadReplies, topicItems, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, parseTopic, quoteLine, repoLine, topicLine, splitSuggestions, todoQuote, agentQuote, alsoLine, quotedWorker, todoSource, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, topicItems, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, parseTopic, quoteLine, repoLine, topicLine, splitSuggestions, todoQuote, agentQuote, quotedWorker, todoSource, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { act, createElement } from 'react';
 import { getToasts } from '../src/notify.ts';
 import { ChatItem, createChatLog, Notice } from '../src/ui/ChatLog.tsx';
@@ -765,13 +765,12 @@ describe('quotes (a Reply on a message, Ask on a to-do item)', () => {
     assert.deepEqual(parseQuote(`${line}\n\nstill needed?`), { of: 'agent', line, excerpt: 'w-a — fix the review (#7)', body: 'still needed?' });
   });
 
-  it("reads a thread's reply the Desk's chat shows too: the line after an agent's quote, never in its words", () => {
+  it("hides an older app's thread reply line after an agent's quote, and reads the worker a quote names", () => {
     const line = agentQuote({ name: 'w-a', purpose: 'fix it', paneId: 'p3', status: 'done' });
-    assert.deepEqual(parseQuote(`${line}\n\n${alsoLine}\n\nstill needed?`), { of: 'agent', line, excerpt: 'w-a — fix it', body: 'still needed?', also: true });
-    assert.deepEqual(parseQuote(`${line}\n\n${alsoLine}`), { of: 'agent', line, excerpt: 'w-a — fix it', body: '', also: true });
-    const other = `${quoteLine('you', 'hi')}\n\n${alsoLine}\n\nok`;
-    assert.equal(parseQuote(other)!.body, `${alsoLine}\n\nok`, "after any other quote: the user's words");
-    assert.equal(parseQuote(`${line}\n\n${alsoLine} please\n\nok`)!.also, undefined, 'only the line itself');
+    const also = '> Also in the Desk chat';
+    assert.deepEqual(parseQuote(`${line}\n\n${also}\n\nstill needed?`), { of: 'agent', line, excerpt: 'w-a — fix it', body: 'still needed?' });
+    const other = `${quoteLine('you', 'hi')}\n\n${also}\n\nok`;
+    assert.equal(parseQuote(other)!.body, `${also}\n\nok`, "after any other quote: the user's words");
     assert.equal(quotedWorker(parseQuote(`${line}\n\nok`)), 'w-a');
     assert.equal(quotedWorker(parseQuote(todoQuote({ id: 't1', text: 'merge', agent: 'w-b', url: null }))), 'w-b');
     assert.equal(quotedWorker(parseQuote(todoQuote({ id: 't1', text: 'merge', agent: null, url: null }))), undefined);
@@ -925,7 +924,7 @@ describe('splitSuggestions / latestSuggestions', () => {
   });
 });
 
-describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
+describe('splitThread (a Desk\'s posts\' tags)', () => {
   const u = (text: string): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: null });
   const a = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });
   const texts = (items: TimelineItem[] | undefined): string[] => (items ?? []).map((i) => (i as { text: string }).text);
@@ -963,7 +962,6 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     const alone = ['<!-- thread w-a：マージした -->', '<!-- thread Flaky Test: merged -->'];
     const shown = conversationItems([a([...alone, '<!-- thread -->'].join('\n\n---\n\n'))]);
     assert.deepEqual(texts(shown), alone);
-    assert.deepEqual(texts(threadItems(shown, ['w-a']).central), alone);
     for (const text of ['untagged', 'hi <!-- thread w-a -->', '<!-- thread w-a --> a note <!-- aside -->', '<!-- thread w-a: x\n-->', '<!-- suggest\na\n-->', '']) {
       assert.deepEqual(splitThread(text), { names: [], summary: '', body: text }, text);
     }
@@ -988,119 +986,6 @@ describe('splitThread / threadItems (a Desk\'s posts by worker)', () => {
     assert.ok(!el.querySelector('.chat-thread'), 'no heading');
     assert.deepEqual([...el.querySelectorAll('.chat-md')].map((m) => m.textContent), [
       'Here is the summary of the reply.o/r #12: the author proposed wording at 17:58.', `Write it so:${tag}`]);
-  });
-
-  it('routes each post and notice to its worker\'s thread; what names nobody, and the user\'s own words, stay central', () => {
-    const chat = [
-      u('Fix the flaky test, and look at the docs links.'),
-      u('[yoicks] started w-a (pane p2) in /src/app-wt-a; delivered to w-a: you are woken when it finishes'),
-      a('<!-- thread w-a: opened PR #1, CI green -->\nIt waits for the event now.'),
-      a('<!-- thread w-a -->\nCI is running.'),
-      a('<!-- thread w-a, w-b: merge #1 first -->\nBoth touch render.ts.'),
-      a('<!-- thread nobody: x -->\nA name no worker has.'),
-      a('<!-- thread Bad Name -->\nA tag that doesn\'t read.'),
-      a('Today\'s limits are fine.'),
-      u('> Agent: w-a — Fix the flaky test (pane p2, done)\n\nCheck settings.test too.'),
-      u('> To-do: Merge PR #1 (id t1, worker w-a, https://github.com/o/r/pull/1)\n\nmerged'),
-      u('> To-do: Rotate the token (id t2)\n\ndone'),
-      u('> To-do: Ask (id x, worker w-a, y) about it (id t3)\n\nok'), // its own text: no worker
-      u('[yoicks] to-do done by the user: Merge PR #1 (w-a, https://github.com/o/r/pull/1)'),
-      u('[yoicks] w-a: working → done\n[yoicks] w-b: working → blocked'),
-      u('[yoicks] not sent to ghost: agent_not_found: no agent named ghost'),
-      u('[yoicks] direnv: not found'),
-      u('[yoicks] removed /src/app-wt-a and branch a'),
-      u('[Request interrupted by user]'),
-    ];
-    const { central, threads } = threadItems(chat, ['w-b']); // w-a: known by its start
-    assert.deepEqual(texts(central), [
-      'Fix the flaky test, and look at the docs links.',
-      '[yoicks] started w-a (pane p2) in /src/app-wt-a; delivered to w-a: you are woken when it finishes', // where its thread begins
-      '<!-- thread w-a: opened PR #1, CI green -->\nIt waits for the event now.', // its summary is the chat's
-      '<!-- thread w-a, w-b: merge #1 first -->\nBoth touch render.ts.',
-      '<!-- thread nobody: x -->\nA name no worker has.',
-      '<!-- thread Bad Name -->\nA tag that doesn\'t read.',
-      'Today\'s limits are fine.',
-      '> To-do: Rotate the token (id t2)\n\ndone',
-      '> To-do: Ask (id x, worker w-a, y) about it (id t3)\n\nok',
-      '[yoicks] w-b: working → blocked', // its question hangs under it
-      '[yoicks] not sent to ghost: agent_not_found: no agent named ghost',
-      '[yoicks] direnv: not found',
-      '[Request interrupted by user]',
-    ]);
-    assert.deepEqual([...threads.keys()], ['w-a', 'w-b']);
-    assert.deepEqual(texts(threads.get('w-a')), [
-      '[yoicks] started w-a (pane p2) in /src/app-wt-a; delivered to w-a: you are woken when it finishes',
-      '<!-- thread w-a: opened PR #1, CI green -->\nIt waits for the event now.',
-      '<!-- thread w-a -->\nCI is running.',
-      '<!-- thread w-a, w-b: merge #1 first -->\nBoth touch render.ts.',
-      '> Agent: w-a — Fix the flaky test (pane p2, done)\n\nCheck settings.test too.',
-      '> To-do: Merge PR #1 (id t1, worker w-a, https://github.com/o/r/pull/1)\n\nmerged',
-      '[yoicks] to-do done by the user: Merge PR #1 (w-a, https://github.com/o/r/pull/1)',
-      '[yoicks] w-a: working → done',
-      '[yoicks] removed /src/app-wt-a and branch a',
-    ]);
-    assert.deepEqual(texts(threads.get('w-b')), ['<!-- thread w-a, w-b: merge #1 first -->\nBoth touch render.ts.', '[yoicks] w-b: working → blocked']);
-    // an item that goes whole is itself, in the chat and in its thread alike
-    assert.ok(central[2] === chat[2] && threads.get('w-a')![1] === chat[2], 'the same item');
-  });
-
-  it('counts what each thread has alone after each of its lines in the chat, up to the next one (a chat collapsing them)', () => {
-    const at = (it: TimelineItem, ts: number): TimelineItem => ({ ...it, ts });
-    const chat = [
-      at(u('[yoicks] started w-a (pane p2) in /src/a; delivered to w-a: go'), 1),
-      at(u('[yoicks] w-a: working → done'), 2),
-      at(a('<!-- thread w-a: opened PR #1 -->\nIt waits for the event now.'), 3),
-      at(a('<!-- thread w-a -->\nCI is running.'), 4),
-      at(a('<!-- thread w-a, w-b -->\nBoth touch render.ts.'), 5), // several workers': in full in the chat, neither a line nor a reply
-      at(a('<!-- thread w-a -->\nCI is green.'), 6),
-      at(u('[yoicks] w-b: working → blocked'), 7), // its last: in the chat too, nothing after it
-      a('<!-- thread w-a -->\nno time'), // no time of its own: the last one's stays
-    ];
-    const replies = threadReplies(threadItems(chat, ['w-b']));
-    assert.deepEqual([...replies].map(([it, r]) => [(it as { text: string }).text.slice(0, 24), r]), [
-      ['[yoicks] started w-a (pa', { n: 1, last: 2 }],
-      ['<!-- thread w-a: opened ', { n: 3, last: 6 }],
-      ['[yoicks] w-b: working → ', { n: 0, last: null }],
-    ]);
-  });
-
-  it("keeps a thread's reply the Desk's chat shows too in both, a reply all the same", () => {
-    const at = (it: TimelineItem, ts: number): TimelineItem => ({ ...it, ts });
-    const quote = agentQuote({ name: 'w-a', purpose: null, paneId: 'p2', status: 'done' });
-    const chat = [
-      at(a('<!-- thread w-a: opened PR #1 -->\nIt waits.'), 1),
-      at(u(`${quote}\n\nRebase it.`), 2), // its thread's alone
-      at(u(`${quote}\n\n${alsoLine}\n\nAnd merge it once green.`), 3), // the chat's too
-    ];
-    const split = threadItems(chat, ['w-a']);
-    assert.ok(split.central.length === 2 && split.central[1] === chat[2], 'the post\'s summary line, and the reply shown in the chat');
-    assert.equal(split.threads.get('w-a')!.length, 3);
-    assert.deepEqual([...threadReplies(split).values()], [{ n: 2, last: 3 }], 'both replies under the line, the one in the chat no line of its own');
-  });
-
-  it('cuts a user turn only where its parts go apart, its images with its words', () => {
-    const pic: TimelineItem = { kind: 'user', text: '[yoicks] w-a: working → done\n\nthis one', images: ['data:image/png;base64,AA'], sidechain: false, ts: 7 };
-    const { central, threads } = threadItems([pic], ['w-a']);
-    assert.deepEqual(central, [{ kind: 'user', text: 'this one', images: ['data:image/png;base64,AA'], sidechain: false, ts: 7 }]);
-    assert.deepEqual(threads.get('w-a'), [{ kind: 'user', text: '[yoicks] w-a: working → done', sidechain: false, ts: 7 }]);
-    const both = u('[yoicks] w-a: working → done\n[yoicks] w-a: done → working');
-    assert.ok(threadItems([both], []).threads.get('w-a')![0] === both, 'one worker\'s two lines: the turn as it is');
-  });
-
-  it('starts a worker\'s thread again at a start of its name once it has items: a name used again is another job', () => {
-    const start = (pane: string): TimelineItem => u(`[yoicks] started w-a (pane ${pane}) in /src/app; delivered to w-a: go`);
-    const { threads } = threadItems([a('<!-- thread w-a -->\nfrom before'), start('p1'), a('<!-- thread w-a -->\nfirst job'), start('p2'), a('<!-- thread w-a -->\nsecond job')], []);
-    assert.deepEqual([...threads].map(([k, v]) => [k, v.length]), [['w-a', 1], ['w-a#2', 2], ['w-a#3', 2]]);
-    assert.deepEqual([...threadItems([start('p1'), a('<!-- thread w-a -->\nits job')], []).threads.keys()], ['w-a'], 'its first start: no new one');
-    // a turn's parts in order: its words after a start among its notices go to the new thread
-    const asks = threadItems([start('p1'), u('[yoicks] started w-a (pane p2) in /src/b; go\n\n> Agent: w-a (pane p2, working)\n\nand this')], []);
-    assert.deepEqual([...asks.threads].map(([k, v]) => [k, v.length]), [['w-a', 1], ['w-a#2', 2]], 'both its parts go there, its start the chat\'s too');
-    assert.deepEqual(texts(asks.central), ['[yoicks] started w-a (pane p1) in /src/app; delivered to w-a: go', '[yoicks] started w-a (pane p2) in /src/b; go']);
-    // a worktree removed goes to the thread it was started in, the longest dir its line names
-    const at = (pane: string, dir: string): TimelineItem => u(`[yoicks] started w-a (pane ${pane}) in ${dir}; delivered to w-a: go`);
-    const moved = threadItems([at('p1', '/src/a'), at('p2', '/src/a b'), u('[yoicks] removed /src/a and branch a'), u('[yoicks] removed /src/a b and branch b')], []);
-    assert.deepEqual([...moved.threads].map(([k, v]) => [k, texts(v).map((t) => t.slice(9, 25))]),
-      [['w-a', ['started w-a (pan', 'removed /src/a a']], ['w-a#2', ['started w-a (pan', 'removed /src/a b']]]);
   });
 
   it("draws a Desk's post without its tag, its summary or several workers on top; a pane's chat as written", () => {
@@ -1135,8 +1020,6 @@ describe('topicItems (a Desk\'s chat by topic)', () => {
       assert.deepEqual(splitThread(`${bad}\nbody`).names, [], bad);
     }
     assert.deepEqual(splitThread('```\n<!-- topic img: x -->\n```').names, [], 'in a code block: the code\'s');
-    assert.deepEqual(tagWorkers(splitThread('<!-- topic flaky: PR -->')), ['flaky'], 'a one-worker job\'s topic: its worker\'s thread');
-    assert.deepEqual(texts(threadItems([a('<!-- topic flaky: PR #2 -->\nPR'), a('<!-- topic img: plan -->\nplan')], ['flaky']).threads.get('flaky')), ['<!-- topic flaky: PR #2 -->\nPR']);
   });
 
   it('puts each item in the topics its tags, notices, quotes and answers give it', () => {

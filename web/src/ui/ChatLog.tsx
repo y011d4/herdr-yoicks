@@ -12,28 +12,24 @@
  * goes onto the to-do list with Add to to-do (createChatLog's `todo`: its Add to to-do line is sent as it is, and the
  * orchestrator works out the items, rules.md); and each message shows when it was sent (its transcript line's time: chatTime). A message an interrupt cut short says so
  * beside its time, as small and dim as it (transcript.ts's cuts): the user's "interrupted", the last words of the reply to it "cut off".
- * A Desk's post about its workers (its hidden thread tag) has its summary, or its workers' names, on top (ThreadHead).
- * A Desk's chat (createChatLog's `threads`) is its workers' threads too (store.ts's deskThreads): a worker's name in it opens,
- * on a PC, the thread that item is in (ui/Thread.tsx, beside it); and on a PC it can collapse them (store.threadsCollapsed):
- * then it keeps what threadItems leaves central, a line of a worker's event in place of each (EventRow: a post's summary,
- * a start) with what its thread has after it (RepliesLine).
- * It is its topics too (store.ts's deskTopics): a chip on top of a tagged post (TopicChip) filters it to one (store.topic):
- * then it shows that topic's items, a line in place of each run of the rest (Gap), and the user's messages no answer has come
- * to yet at its end.
+ * A Desk's post about a piece of work (its hidden topic or thread tag) has its topic, workers and summary on top (ThreadHead).
+ * A Desk's chat (createChatLog's `deskName`) is its topics too (store.ts's deskTopics): a chip on top of a tagged post
+ * (TopicChip), or a worker's name in it, filters it to one (store.topic): then it shows that topic's items, a line in place
+ * of each run of the rest (Gap), and the user's messages no answer has come to yet at its end.
  */
 import { ActionIcon, Anchor, Box, Button, Code, Divider, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
 import { cloneElement, createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type HTMLAttributes, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from 'react';
 import { createPortal, flushSync } from 'react-dom';
 import { createRoot } from 'react-dom/client';
 import { DESKTOP_QUERY } from '../composer-keys.ts';
-import { openWorker, paneNamed, threadsShown } from '../nav.ts';
+import { openWorker, paneNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { atChatEnd } from '../questions.ts';
 import { isOverlay } from '../routes.ts';
-import { deskThreads, deskTopics, findPane, openThread, sentThread, setDeskChat, setTopic, store, subscribe, threadKey, threadName } from '../store.ts';
-import { theme, useWide } from '../theme.ts';
+import { deskTopics, findPane, setDeskChat, setTopic, store, subscribe } from '../store.ts';
+import { theme } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, lastBlocked, oneLine, originalLine, parseQuote, parseRepo, parseTopic, quoteLine, renderMarkdown, splitNotices, splitThread, tagWorkers, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type Replies, type TimelineItem, type TodoEntry, type TodoSource } from '../transcript.ts';
+import { COMPACTION, cuts, inlineMarkdown, INSTRUCTION, isInterrupt, lastBlocked, oneLine, originalLine, parseQuote, parseRepo, parseTopic, quoteLine, renderMarkdown, splitNotices, splitThread, WORKER_NOTICE, type AskQuestion, type Cut, type Quote, type QuoteOf, type TimelineItem, type TodoEntry, type TodoSource } from '../transcript.ts';
 import type { HeadlessCompaction, HeadlessOutgoing } from '../types.ts';
 import { previewImage } from './Modals.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
@@ -59,14 +55,14 @@ export interface ChatLog {
 /** `desk`: an orchestrator's Desk, where its replies are bubbles too (the left ones); `reply`: its messages'
  *  Reply, which gets the message's quote line (transcript.ts's quoteLine); `todo`: an orchestrator message's Add to to-do,
  *  which gets its Add to to-do line; `undelivered`: an undelivered outbox entry's Resend (resend) and Dismiss;
- *  `interrupt`: the typing bubble's ■; `threads`: the Desk's name, whose chat this is: its items are that Desk's chat on
- *  show (store.ts's setDeskChat), its workers' threads. */
-export function createChatLog(el: HTMLElement, { desk = false, reply, todo, undelivered, interrupt, threads }:
-  { desk?: boolean; reply?: (quote: string) => void; todo?: (line: string) => void; undelivered?: (id: string, resend: boolean) => void; interrupt?: () => void; threads?: string } = {}): ChatLog {
+ *  `interrupt`: the typing bubble's ■; `deskName`: the Desk's name, whose chat this is: its items are that Desk's chat on
+ *  show (store.ts's setDeskChat), by topic. */
+export function createChatLog(el: HTMLElement, { desk = false, reply, todo, undelivered, interrupt, deskName }:
+  { desk?: boolean; reply?: (quote: string) => void; todo?: (line: string) => void; undelivered?: (id: string, resend: boolean) => void; interrupt?: () => void; deskName?: string } = {}): ChatLog {
   const root = createRoot(el);
   const self = {};
   let items: TimelineItem[] = [];
-  const show = (next: TimelineItem[]): void => { items = next; if (threads) setDeskChat(self, { desk: threads, items }); };
+  const show = (next: TimelineItem[]): void => { items = next; if (deskName) setDeskChat(self, { desk: deskName, items }); };
   let outbox: HeadlessOutgoing[] = [];
   let compacted = new Map<string, HeadlessCompaction>();
   let typing: string | null = null;
@@ -96,12 +92,12 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
     hear(); // a Desk's alone has an outbox
     flushSync(() => root.render(
       <MantineProvider theme={theme} forceColorScheme="dark" withCssVariables={false} withGlobalClasses={false}>
-        <ReplyTo value={reply ?? null}><AddTodo value={todo ?? null}><ThreadsOf value={threads ?? null}><InChat value>
+        <ReplyTo value={reply ?? null}><AddTodo value={todo ?? null}><DeskOf value={deskName ?? null}>
           {/* first, so the log's last child stays its last item (or Typing); always there, so a change is heard */}
           {desk && <div className="sr-only" role="status"><span key={told}>{said}</span></div>}
           <Items key={drawn} log={el} items={items} outbox={outbox} had={had} compacted={compacted} desk={desk} undelivered={undelivered} busy={typing !== null} />
           {desk && <Typing label={typing} interrupt={interrupt} />}
-        </InChat></ThreadsOf></AddTodo></ReplyTo>
+        </DeskOf></AddTodo></ReplyTo>
       </MantineProvider>,
     ));
     // a Desk's times name the day once it isn't today: drawn again at midnight (a phone asleep then: as it wakes)
@@ -123,23 +119,18 @@ export function createChatLog(el: HTMLElement, { desk = false, reply, todo, unde
 
 function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
   { log: HTMLElement; items: TimelineItem[]; outbox: HeadlessOutgoing[]; had: Set<string>; compacted: Map<string, HeadlessCompaction>; desk: boolean; undelivered?: (id: string, resend: boolean) => void; busy: boolean }) {
-  // a Desk's chat on a PC collapsing its threads: what threadItems leaves central (its own items: drawn with them)
-  const threads = useContext(ThreadsOf);
-  const collapsed = useSyncExternalStore(subscribe, () => store.threadsCollapsed);
-  const wide = useWide();
-  const t = useSyncExternalStore(subscribe, deskThreads);
+  const deskName = useContext(DeskOf);
   // filtered to a topic (store.topic): its items, the rest a line per run (Gap), the whole chat's otherwise
   const picked = useSyncExternalStore(subscribe, () => store.topic);
   const tp = useSyncExternalStore(subscribe, deskTopics);
-  const topic = picked && threads && picked.desk === threads && tp?.items === items ? picked.slug : null;
-  const split = !topic && collapsed && wide && threads && t?.desk === threads && t.items === items ? t : null;
-  // collapsed or not, the log changes under a chat pinned to its end: the pin follows it, as for an image coming in
+  const topic = picked && deskName && picked.desk === deskName && tp?.items === items ? picked.slug : null;
+  // filtered or not, the log changes under a chat pinned to its end: the pin follows it, as for an image coming in
   // (pane-view.ts); a topic picked or left, the chat goes to its end (pinned there again)
-  const mode = topic ? `#${topic}` : split ? 'split' : '';
+  const mode = topic ?? '';
   const was = useRef(mode);
   useLayoutEffect(() => {
     if (was.current === mode) return;
-    if (was.current.startsWith('#') || mode.startsWith('#')) log.scrollTop = log.scrollHeight;
+    log.scrollTop = log.scrollHeight;
     was.current = mode;
     log.dispatchEvent(new Event('load'));
   }, [log, mode]);
@@ -147,62 +138,28 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
   const sent = outbox.filter((o) => !had.has(o.id));
   // nothing to show while its orchestrator works (a tail of hidden tool calls, a wake-up's first turn): its bubble alone
   if (!items.length && !sent.length) {
-    const ends = desk && threads ? <EndAsks desk={threads} noticed={[]} /> : null;
+    const ends = desk && deskName ? <EndAsks desk={deskName} noticed={[]} /> : null;
     return busy ? ends : <><Text className="chat-empty" m="auto" fz={13} c="dimmed">No messages yet.</Text>{ends}</>;
   }
   const today = new Date().setHours(0, 0, 0, 0); // a new day draws the times again (a memo'd item keeps its own)
   const cut = cuts(items); // an interrupt appended later marks items before it: those are drawn again
-  const list = split ? split.central : items;
-  // an item's place in `items`: what an interrupt did to it is told there, but an interrupt's own line hides only under the
-  // item that says so, and in the central list that may be in a thread now
-  const at = split ? new Map(items.map((it, i) => [it, i])) : null;
-  const cutOf = (it: TimelineItem, i: number): Cut | undefined => {
-    if (!at) return cut.get(i);
-    const j = at.get(it);
-    const c = j === undefined ? undefined : cut.get(j);
-    return c === 'mark' && list[i - 1] !== items[j! - 1] ? undefined : c;
-  };
-  const asks = desk ? lastBlocked(list) : null; // where a worker waiting on the user shows what it waits on
+  const asks = desk ? lastBlocked(items) : null; // where a worker waiting on the user shows what it waits on
   // the panes those notices carry: the Desk's other blocked agents have theirs at the end
-  const noticed = !asks || !threads ? [] : [...asks].flatMap(([i, at]) => {
-    const it = list[i];
+  const noticed = !asks || !deskName ? [] : [...asks].flatMap(([i, at]) => {
+    const it = items[i];
     const { before, after } = splitNotices(it.kind === 'user' ? it.text : '');
     return at.flatMap((j) => paneNamed(WORKER_NOTICE.exec([...before, ...after][j])?.[2] ?? '')?.paneId ?? []);
   });
-  // each drawn by its place in `items` (appended only: a place is an item), whichever list (the central one drops a worker's
-  // blocked notice as it goes on); a piece of a cut turn by its turn's, then its own count
-  const pieces = new Map<TimelineItem, number>();
-  const keyOf = (it: TimelineItem, i: number): string | number => {
-    if (!at) return i;
-    const j = at.get(it);
-    if (j !== undefined) return j;
-    const whole = split!.cutFrom.get(it)!;
-    pieces.set(whole, (pieces.get(whole) ?? 0) + 1);
-    return `${at.get(whole)}.${pieces.get(whole)}`;
-  };
-  // collapsed, a message sent to a thread (a reply in it: ui/Thread.tsx) waits there alone, unless the chat shows it too,
-  // and counts under its thread's last line here as its transcript item will; one not sent stays in sight, with its Resend
-  const owed = new Map<TimelineItem, Replies>();
-  const shown = !split ? sent : sent.filter((o) => {
-    const to = o.state === 'undelivered' ? null : sentThread(threads!, o.text);
-    if (!to) return true;
-    const line = (split.threads.get(to.key) ?? []).reduce<TimelineItem | null>((l, it) => (split.replies.has(it) ? it : l), null);
-    const was = line && (owed.get(line) ?? split.replies.get(line)!);
-    if (line && was) owed.set(line, { n: was.n + 1, last: Math.max(was.last ?? 0, o.at) });
-    return to.central;
-  });
-  const draw = (it: TimelineItem, i: number): ReactNode => {
-    const replies = owed.get(it) ?? split?.replies.get(it);
-    const props = { item: it, desk, today, cut: cutOf(it, i), asks: asks?.get(i), compaction: it.kind === 'user' && it.id ? compacted.get(it.id) : undefined };
-    return replies ? <WorkerEvent key={keyOf(it, i)} {...props} replies={replies} /> : <ChatItem key={keyOf(it, i)} {...props} />;
-  };
-  let rows: ReactNode[] = list.map(draw);
+  // each drawn by its place in `items` (appended only: a place is an item)
+  const draw = (it: TimelineItem, i: number): ReactNode =>
+    <ChatItem key={i} item={it} desk={desk} today={today} cut={cut.get(i)} asks={asks?.get(i)} compaction={it.kind === 'user' && it.id ? compacted.get(it.id) : undefined} />;
+  let rows: ReactNode[] = items.map(draw);
   if (topic) { // a run of items in other topics: a line; the user's messages no answer has come to yet stay in view, and
     // a worker's notice with its card of what it waits on
     rows = [];
     let out: ReactNode[] = [], from = 0;
     const gap = (): void => { if (out.length) rows.push(<Gap key={`gap${from}`} n={out.length}>{out}</Gap>); out = []; };
-    list.forEach((it, i) => {
+    items.forEach((it, i) => {
       const waits = tp!.pending.includes(it);
       if (!waits && !asks?.get(i)?.length && !tp!.of.get(it)!.includes(topic)) {
         if (!out.length) from = i;
@@ -218,72 +175,9 @@ function Items({ log, items, outbox, had, compacted, desk, undelivered, busy }:
   return (
     <>
       {rows}
-      {desk && threads && <EndAsks desk={threads} noticed={noticed} />}
-      {shown.map((o) => <Outgoing key={o.id} entry={o} today={today} act={undelivered} />)}
+      {desk && deskName && <EndAsks desk={deskName} noticed={noticed} />}
+      {sent.map((o) => <Outgoing key={o.id} entry={o} today={today} act={undelivered} />)}
     </>
-  );
-}
-
-/** A Desk's chat collapsing its threads: a worker's event, in its thread too (`replies`: what its thread has after it). A post
- *  with a summary or a start is one line (EventRow); a line that stays as it is (a wait on the user, its card under it) has
- *  that under it (RepliesLine). */
-function WorkerEvent({ replies, ...props }: ItemProps & { replies: Replies }) {
-  const { item, today } = props;
-  const tag = item.kind === 'assistant' ? splitThread(item.text) : null;
-  const names = tag ? tagWorkers(tag) : [], summary = tag?.summary ?? '';
-  const started = item.kind === 'user' ? WORKER_NOTICE.exec(item.text) : null;
-  if (names.length === 1) return <ItemOf value={item}><EventRow item={item} name={names[0]} words={{ __html: inlineMarkdown(summary) }} replies={replies} today={today} /></ItemOf>;
-  if (started?.[1] === '[yoicks] started ') {
-    return <ItemOf value={item}><EventRow item={item} name={started[2]} started={/\(pane ([^)]+)\)/.exec(started[3])?.[1]} replies={replies} today={today} /></ItemOf>;
-  }
-  const name = item.kind === 'user' ? WORKER_NOTICE.exec(splitNotices(item.text).before[0] ?? '')?.[2] : undefined;
-  return <><ChatItem {...props} />{name && <RepliesLine item={item} name={name} replies={replies} today={today} className="self-center" />}</>;
-}
-
-/** One line of a worker's event in a Desk's chat collapsing its threads: its status dot (its worker's now; ended: a ring) and
- *  name (opening its thread at its end), what happened (a post's summary, `words`; a start, `started` its pane: with its
- *  purpose), its time, and under it what its thread has after it (RepliesLine). Marked while its thread is open beside the
- *  chat. */
-function EventRow({ item, name, words, started, replies, today }:
-  { item: TimelineItem; name: string; words?: { __html: string }; started?: string; replies: Replies; today: number }) {
-  const desk = useContext(ThreadsOf)!;
-  const { status, key, open } = useWorker(name);
-  const shown = useSyncExternalStore(subscribe, () => !!key && store.thread?.desk === desk && store.thread.key === key);
-  const purpose = useSyncExternalStore(subscribe, () => (started && store.appState?.purposes?.[started]) || '');
-  const time = item.ts !== null ? chatTime(item.ts, today) : undefined;
-  return (
-    <div className={`chat-item chat-event -my-1 flex items-start gap-2.5 self-stretch rounded-lg px-2.5 py-1.5 hover:bg-(--color-surface) ${shown ? 'shadow-[inset_3px_0_0_var(--color-accent)]' : ''}`}
-      data-event={key ?? name} data-open={shown || undefined}>
-      <span className="mt-[7px]"><StatusDot status={status} /></span>
-      <div className="min-w-0 flex-1">
-        <div className="truncate text-[14px] leading-[1.45]">
-          <UnstyledButton className="font-semibold underline-offset-2 hover:underline" fz="inherit" data-agent={name} onClick={open}>{name}</UnstyledButton>{' '}
-          {words ? <span className="text-(--color-text-dim)" dangerouslySetInnerHTML={words} />
-            : <span className="text-(--color-text-dim)">{`started${purpose ? ` — ${purpose}` : ''}`}</span>}
-        </div>
-        <RepliesLine item={item} name={name} replies={replies} today={today} />
-      </div>
-      {time && <span className="mt-0.5 shrink-0 text-[11px] text-(--color-text-dim)">{time}</span>}
-    </div>
-  );
-}
-
-/** Under a worker's event in a Desk's chat collapsing its threads: what its thread has after it, "N replies" (opening the
- *  thread there, the event outlined), and when the last one came; with nothing after it, "Open thread". */
-function RepliesLine({ item, name, replies, today, className = '' }: { item: TimelineItem; name: string; replies: Replies; today: number; className?: string }) {
-  const desk = useContext(ThreadsOf)!;
-  const go = (): void => {
-    const key = threadKey(desk, name, item);
-    const at = key ? deskThreads()?.threads.get(key)?.indexOf(item) ?? -1 : -1;
-    if (key) openThread(desk, key, at < 0 ? null : at);
-  };
-  const { n, last } = replies;
-  return (
-    <Group className={`chat-replies ${className}`} gap={8} wrap="nowrap" fz={12.5} c="dimmed">
-      <Anchor component="button" type="button" fz="inherit" fw={650} data-action="thread-replies" onClick={go}>
-        {n ? `${n} ${n === 1 ? 'reply' : 'replies'}` : 'Open thread'}</Anchor>
-      {last !== null && <span>{`last ${chatTime(last, today)}`}</span>}
-    </Group>
   );
 }
 
@@ -323,7 +217,7 @@ export function TopicChip({ desk, slug }: { desk: string; slug: string }) {
  *  its bubble a darker blue and no time yet (it comes with the transcript's item); where its child ended before taking it
  *  in, "Not sent" in the blocked color, with Resend, Copy and Dismiss beside it. Taken in: neither, a bubble as any other.
  *  A screen reader hears the change once, from createChatLog's live region. */
-export function Outgoing({ entry, today, act }: { entry: HeadlessOutgoing; today: number; act?: (id: string, resend: boolean) => void }) {
+function Outgoing({ entry, today, act }: { entry: HeadlessOutgoing; today: number; act?: (id: string, resend: boolean) => void }) {
   const waiting = entry.state === 'queued';
   const lost = entry.state === 'undelivered';
   const images = entry.images ? plural(entry.images, 'image') : '';
@@ -502,7 +396,7 @@ const ToolName = ({ children }: { children: string }) => <Text span className="c
  *  bubble too), a thinking block, a tool call (a question, a to-do list) or its result. `waiting`: an outbox entry Claude Code
  *  holds yet (Outgoing), its bubble darker. `compaction`: what the compaction this item marks did to the context. `asks`:
  *  its notices (by position: splitNotices' before, then after) a worker's card of what it waits on goes under (WorkerAsks).
- *  The workers it names open the threads it is in (ItemOf). */
+ *  A worker's name in it filters the chat to the topic it is in here (ItemOf). */
 export const ChatItem = memo(function ChatItem(props: ItemProps) {
   return <ItemOf value={props.item}><ItemBody {...props} /></ItemOf>;
 });
@@ -645,23 +539,22 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
 const ReplyTo = createContext<((quote: string) => void) | null>(null);
 // a Desk's Add to to-do (createChatLog's `todo`)
 const AddTodo = createContext<((line: string) => void) | null>(null);
-/** The Desk whose chat (or one of its threads: ui/Thread.tsx) the items are of (createChatLog's `threads`); none: a pane's. */
-export const ThreadsOf = createContext<string | null>(null);
-// the item drawn (ChatItem): the threads it is in
+// the Desk whose chat the items are of (createChatLog's `deskName`); none: a pane's
+const DeskOf = createContext<string | null>(null);
+// the item drawn (ChatItem): the topics it is in
 const ItemOf = createContext<TimelineItem | null>(null);
-// drawn in a chat log (createChatLog), not a worker's thread (ui/Thread.tsx): a post's topics show there (ThreadHead)
-const InChat = createContext(false);
 
-/** Worker `name` as an item of a Desk's chat names it: its thread there (the one the item is in, else its latest; null: none
- *  or a pane's chat); its status now, a ring for one ended (a name used again: its earlier thread's worker is gone); and
- *  what a click on its name does (nav.ts's openWorker: on a PC that thread, else the agent). */
-function useWorker(name: string): { status: string; key: string | null; open: () => void } {
-  const desk = useContext(ThreadsOf);
+/** Worker `name` as an item of a Desk's chat names it: its status now, and what a click on its name does (nav.ts's
+ *  openWorker: the chat filtered to the topic of it the item is in, else its latest; filtered to it already, the agent). */
+function useWorker(name: string): { status: string; open: () => void } {
+  const desk = useContext(DeskOf);
   const item = useContext(ItemOf);
-  const key = useSyncExternalStore(subscribe, () => (desk ? threadKey(desk, name, item) : null));
-  const status = useSyncExternalStore(subscribe, () =>
-    (key && deskThreads()?.latest.get(name) !== key ? 'stopped' : paneNamed(name)?.agent?.status ?? 'stopped'));
-  return { status, key, open: () => openWorker(name, desk, key) };
+  const status = useSyncExternalStore(subscribe, () => paneNamed(name)?.agent?.status ?? 'stopped');
+  const open = (): void => {
+    const t = deskTopics();
+    openWorker(name, desk, (t?.desk === desk && item && t.of.get(item)?.find((s) => t.workers.get(s)?.includes(name))) || null);
+  };
+  return { status, open };
 }
 
 const COPY_ICON = (
@@ -805,14 +698,6 @@ function reveal(el: HTMLElement): void {
   setTimeout(() => { delete el.dataset.flash; }, 1600);
 }
 
-/** The Desk's chat on screen shows its orchestrator's message `text` (a post's words) and marks it a moment: a thread's
- *  reference to a post about several workers (ui/Thread.tsx). False: not in the part of the chat shown. */
-export function showInDeskChat(text: string): boolean {
-  const el = inDeskChat(quoteLine('you', text));
-  if (el) reveal(el);
-  return !!el;
-}
-
 // the Desk's chat on show's last message with quote line `line` (or the question card of call `line`: TodoSource's lines)
 const inDeskChat = (line: string): HTMLElement | undefined =>
   [...document.querySelectorAll<HTMLElement>('#screen .chat-log [data-quote], #screen .chat-log [data-call]')].filter((m) => (m.dataset.quote ?? m.dataset.call) === line).at(-1);
@@ -820,9 +705,7 @@ const inDeskChat = (line: string): HTMLElement | undefined =>
 /** Takes the user to the post a to-do item of Desk `desk` came from (its row's Show in chat; `from`: transcript.ts's
  *  todoSource), as nav.ts's answerAgent does to a card: after `close` (the phone's drawer of Desks it was tapped in, the
  *  focus left where it is), on the next frame, the first of its lines the chat shows scrolled into the middle of the chat
- *  and marked a moment. A PC's chat collapsing its threads draws a worker's post as a line, or in its thread alone: its
- *  thread then, opened at it (as the line's replies open it; a turn cut there into pieces, at its piece). Recent activity's
- *  rows take the chat to theirs the same way (ui/Activity.tsx, transcript.ts's activityPost). */
+ *  and marked a moment (a chat filtered to a topic shows all of it first). Recent activity's rows take the chat to theirs the same way (ui/Activity.tsx, transcript.ts's activityPost). */
 export function showTodoSource(desk: string, from: TodoSource, close?: (focus?: boolean) => void): void {
   const el = isOverlay(location.hash) ? undefined : from.lines.map(inDeskChat).find(Boolean);
   if (el) {
@@ -835,12 +718,7 @@ export function showTodoSource(desk: string, from: TodoSource, close?: (focus?: 
     requestAnimationFrame(() => showTodoSource(desk, from, close));
     return;
   }
-  const t = threadsShown(desk) ? deskThreads() : null;
-  // a turn about several workers (a wake-up's notices): the thread of the one it is about (`agent`)
-  const keys = t?.desk === desk ? t.keysOf.get(from.post) ?? [] : [];
-  const key = keys.find((k) => threadName(k) === from.agent) ?? keys[0];
-  if (key) openThread(desk, key, t!.threads.get(key)!.findIndex((it) => it === from.post || t!.cutFrom.get(it) === from.post));
-  else showToast('Not in this chat', "The post it came from isn't in the part of the Desk's chat shown.");
+  showToast('Not in this chat', "The post it came from isn't in the part of the Desk's chat shown.");
 }
 
 /** A native <details> whose summary has a ▸ (▾ while open) before it, and no marker of the browser's:
@@ -857,8 +735,7 @@ export function Disclosure({ className, summary, children, ref }: { className: s
   );
 }
 
-/** A notice line: a worker's name in it is a link-like button that opens that worker (useWorker: on a PC, in a Desk's chat,
- *  its thread). */
+/** A notice line: a worker's name in it is a link-like button (useWorker: in a Desk's chat, its topic there). */
 export function Notice({ line }: { line: string }) {
   const m = WORKER_NOTICE.exec(line);
   return m ? <>{m[1]}<NoticeName name={m[2]} />{m[3]}</> : <>{line}</>;
@@ -880,13 +757,12 @@ function NoticeName({ name }: { name: string }) {
  *  `whole`: the summary may be all its post says (no words under it, or a tag whose names don't read, its words alone): it
  *  wraps, never cut short, as a phone has no hover. */
 function ThreadHead({ names, summary, topic, whole }: { names: string[]; summary: string; topic?: string; whole: boolean }) {
-  const chat = useContext(InChat);
-  const desk = useContext(ThreadsOf);
+  const desk = useContext(DeskOf);
   const item = useContext(ItemOf);
   // its topics in the Desk's chat on show (a worker's is known there), else its tag's
   const slugs = useSyncExternalStore(subscribe, () => {
     const t = deskTopics();
-    return desk && chat && (names.length || topic) ? ((t?.desk === desk && item && t.of.get(item)) || (topic ? [topic] : names)).join(' ') : '';
+    return desk && (names.length || topic) ? ((t?.desk === desk && item && t.of.get(item)) || (topic ? [topic] : names)).join(' ') : '';
   });
   if (!summary && names.length < 2 && !slugs) return null;
   return (
@@ -898,8 +774,8 @@ function ThreadHead({ names, summary, topic, whole }: { names: string[]; summary
   );
 }
 
-/** A worker's name with its status now (none in the State, or its thread's worker gone: ended, a ring), opening it
- *  (useWorker); one wider than the heading wraps. */
+/** A worker's name with its status now (none in the State: ended, a ring), opening it (useWorker); one wider than the
+ *  heading wraps. */
 function WorkerName({ name }: { name: string }) {
   const { status, open } = useWorker(name);
   return (

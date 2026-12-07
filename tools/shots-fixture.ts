@@ -252,12 +252,6 @@ const items = (scope: string) => `document.querySelectorAll(${JSON.stringify(`${
 const asked = "(!document.querySelector('#sidebar .agent-row[data-pane-id=\"p1\"]') || !!document.querySelector('#sidebar [data-row-prompt=\"p1\"]'))";
 /** the same under review's notice in personal's chat (not under a pane's drawer, which covers the chat and holds its view back before its transcript is in) */
 const chatAsked = "!!document.querySelector('#screen [data-chat-prompt=\"review\"]')";
-/** a PC's Desk chat collapsing its workers' threads (the topbar's toggle; a page's localStorage starts empty) */
-const collapsed = "(localStorage.getItem('herdr_threads_collapsed') === '1' || void document.querySelector('[data-action=\"threads-toggle\"]').click())";
-/** its first worker's thread opened beside it from that worker's line, as its "N replies" (or "Open thread") opens it: at
- *  that item (the thread pane's scrollIntoView) */
-const threadOpen = "!!document.querySelector('#thread-pane [data-at]')";
-const openThread = "void document.querySelector('#screen [data-action=\"thread-replies\"]').click()";
 /** A full screen: the app on a route, shot on a phone and on a PC (or at `sizes`, e2e.ts's SIZES ids). `ready` is a JS
  *  expression, true once the screen has drawn what it shows (on its way there it may open an overlay, once). */
 export interface Scene { name: string; hash: string; ready: string; sizes?: string[] }
@@ -275,12 +269,6 @@ export const scenes: Scene[] = [
   { name: 'screen-pane', hash: '#/desk/personal', ready: `${items('#screen')} && (${items('.agent-drawer')} || void (location.hash = '#/pane/p5')) && ${asked}` },
   // Settings over the Desk: a phone's whole screen, a PC's dialog
   { name: 'screen-settings', hash: '#/desk/personal', ready: `${items('#screen')} && (!!document.querySelector('#screen-settings [data-desk-editor]') || void (location.hash = '#/settings')) && ${asked} && ${chatAsked}` },
-  // a PC's, in a short window, under the Desk's column taller than it: a worker's thread open beside the collapsed chat,
-  // the shell still the window's height (opening one at its item once scrolled the whole shell up)
-  { name: 'screen-thread', hash: '#/desk/personal', sizes: ['pc-short'], ready: `${items('#screen')} && ${asked} && ${chatAsked} && ${collapsed} && (${threadOpen} || ${openThread})` },
-  // the same thread closed again: no thread open, the chat the whole width, and nothing under the composer
-  { name: 'screen-thread-closed', hash: '#/desk/personal', sizes: ['pc-short'], ready: `${items('#screen')} && ${asked} && ${chatAsked} && ${collapsed} &&
-    (window.closedOnce || void (${threadOpen} ? (document.getElementById('btn-thread-close').click(), window.closedOnce = true) : ${openThread})) && !document.querySelector('#thread-pane')` },
 ];
 
 /** A blocked pane's open AskUserQuestion, from its transcript (GET /api/panes/:id/question); none for any other pane (its
