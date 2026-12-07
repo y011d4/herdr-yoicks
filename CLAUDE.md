@@ -545,8 +545,8 @@ All in `internal/bridge/` (one package):
   (`conversationItems` hides tools/injected turns, but for questions and worker starts, and shows a message as its posts, `splitPosts`: rules.md has it
   write one per topic, a line of `---` between them with a blank line on both sides, each then a message with its own Reply, Copy and time (and Add to to-do: its line `> Add to to-do: <excerpt>` sent at once, `Pane.tsx`'s `addToTodo`, from which rules.md has the orchestrator add the items); a `---`
   right under text (a heading's underline), `***` and `___` are never a cut; a post's hidden first line `<!-- thread <name>[, <name>…][:
-  <summary>] -->`, `splitThread` (rules.md has it on each post about a worker, its summary for what the user must know;
-  transcript.test checks rules.md's examples read), names the workers it is about: never shown, its summary or its
+  <summary>] -->`, `splitThread` (rules.md now has a topic line, `<!-- topic <slug> [(<name>, …)][: <summary>] -->`, on each
+  post about a piece of work, its summary for what the user must know; TestPostReports checks the bridge reads its examples), names the workers it is about: never shown, its summary or its
   several workers on top of its bubble, `ChatLog.tsx`'s `ThreadHead`, each name with its status now and opening it (one
   whose names don't read names nobody, its words the summary: a tag alone never vanishes; a summary that is all its post
   says wraps, never cut); `threadItems`, pure,

@@ -123,16 +123,16 @@ without asking.
 - Report results and what needs the user (an approval, an answer, a decision). Don't
   narrate progress such as having started, running, or cleaned up a worker.
 - With several workers active, name the worker each message is about.
-- One topic per post: each worker's report, and each question or decision that stands on its
+- One subject per post: each worker's report, and each question or decision that stands on its
   own, is a post of its own, so the user can reply to exactly one. To send several posts in one
   turn, put a line with only `---` between them, with a blank line before and after it: the
-  user's chat shows each part as a separate message. Each post names its worker and reads on its
-  own, without the others. One topic stays one post, however long, so no `---` line inside it.
+  user's chat shows each part as a separate message. Each post names what it is about and reads on
+  its own, without the others. One subject stays one post, however long, so no `---` line inside it.
 - Start each post about a piece of work with a hidden line naming its topic: a short English
-  slug (lowercase letters, digits, `-`, `_`, like a branch name), then in `( )` the workers it
-  is about by their herdr names (as `agent_start` named them; an agent without one is left
-  out), and, after a `:`, a summary. The Desk shows the summary over the post and lets the user
-  read one topic alone:
+  slug (at most 48 lowercase letters, digits, `-`, `_`, a letter first, like a branch name),
+  then in `( )` the workers it is about by their herdr names (as `agent_start` named them; an
+  agent without one is left out), and, after a `:`, a summary. The Desk shows the summary over
+  the post and lets the user read one topic alone:
   ```
   <!-- topic login-redirect: mock を作り、API、UI の順に進める -->
   <!-- topic login-redirect (login-api): PR #12 を開いた、CI は緑 -->
