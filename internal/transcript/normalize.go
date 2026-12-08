@@ -95,10 +95,14 @@ type jsObject struct {
 	vals map[string]any
 }
 
-// jsGet is `v.k` on a decoded value: nil (undefined) unless v is an object.
+// jsGet is `v.k` on a decoded value: nil (undefined) unless v is an object, jsonParse's or encoding/json's (the stream
+// model's, which ToolResultText reads).
 func jsGet(v any, k string) any {
-	if o, ok := v.(*jsObject); ok {
+	switch o := v.(type) {
+	case *jsObject:
 		return o.vals[k]
+	case map[string]any:
+		return o[k]
 	}
 	return nil
 }
