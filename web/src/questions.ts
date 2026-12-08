@@ -4,7 +4,7 @@
  * blocked pane a card or a row shows (`useQuestion`), as it
  * turns blocked and every READ_EVERY while it stays so and the page is in view. A first read that finds none is made again
  * READ_SOON on before it counts (herdr may call a pane blocked a moment before Claude Code writes the question's line);
- * none then (a permission, a Codex pane, no transcript on this host, an older bridge) is `{id: ''}`: the card reads the
+ * none then (a permission, a Codex pane, no transcript on this host) is `{id: ''}`: the card reads the
  * screen instead (blocked-prompts.ts). A read that lands while a finger is down is drawn once it lifts, as blocked-prompts.ts's
  * (`drawn`). And each card's own state (`useCard`: open, the question on show, what each was
  * given, Chat about this, an answer on its way), by pane and question, and whether its card was drawn at the chat's end
@@ -55,7 +55,7 @@ export async function readQuestion(paneId: string, again = false): Promise<void>
     const was = asked.get(paneId);
     soon = !q.id && !was && !again;
     if (!soon && (was?.id !== q.id || again)) { asked.set(paneId, q.id ? q : { id: '' }); tell(); }
-  } catch { // an older bridge, a failed read: the screen's, unless a question was read
+  } catch { // a failed read: the screen's, unless a question was read
     if (!asked.has(paneId)) { asked.set(paneId, { id: '' }); tell(); }
   } finally { reading.delete(paneId); }
   if (soon) setTimeout(() => { if (!asked.has(paneId)) void readQuestion(paneId, true); }, READ_SOON);

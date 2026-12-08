@@ -453,7 +453,7 @@ func printEnvironment() {
 	fmt.Printf("optional commands: found [%s], missing [%s]\n", strings.Join(found, " "), strings.Join(missing, " "))
 }
 
-// run serves in the foreground, in this process (the TS ran node in a child).
+// run serves in the foreground, in this process.
 func (c cli) run() int {
 	if pid, _ := runningPid(); pid != 0 {
 		fmt.Fprintf(os.Stderr, "bridge already running (pid %d); stop it first\n", pid)
@@ -732,8 +732,8 @@ func ownAgentPane(rpc Rpc, target, own string) (string, error) {
 	return paneID, nil
 }
 
-// exitCode is a finished command's exit status as spawnSync reports it: 1 when it
-// couldn't run or was killed by a signal.
+// exitCode is a finished command's exit status: 1 when it couldn't run or was killed
+// by a signal.
 func exitCode(err error) int {
 	var ee *exec.ExitError
 	switch {

@@ -5,7 +5,7 @@ package bridge
 // first), send, interrupt, stop, clear, restarts after a crash, and the bridge's shutdown.
 // What the stream says is headless_state.go's.
 //
-// The child's argv carries --mcp-config <state>/headless/<name>.mcp.json, which only the
+// The child's argv carries --mcp-config <its Desk>/state/mcp.json, which only the
 // bridge writes: the marker that tells its own (orphaned) child from a `claude --resume`
 // the user runs on the same session. Its environment is an allowlist (never HERDR_*, which
 // would make herdr's hooks report it as a pane, nor any billing variable).
@@ -63,7 +63,7 @@ func headlessArgv(sessionID string, resume bool, mcpConfig string, tools bool) [
 }
 
 // headlessTools is the exact tool set a child reports at init: AskUserQuestion, then the
-// bridge's (approve is hidden by Claude Code itself, S0 row 19).
+// bridge's (approve is hidden by Claude Code itself).
 func headlessTools(tools bool) []string {
 	out := []string{"AskUserQuestion"}
 	if tools {
@@ -108,7 +108,7 @@ func headlessEnv(parent []string, entry map[string]string) []string {
 
 // settingsBilling is what in a Claude Code settings file could bill an API key ("" = nothing):
 // an env billing variable or an apiKeyHelper. claude auth status doesn't see a settings
-// file's env (S0). A file that isn't JSON counts too (fail closed).
+// file's env. A file that isn't JSON counts too (fail closed).
 func settingsBilling(content []byte) string {
 	var s struct {
 		Env          map[string]any `json:"env"`
@@ -332,7 +332,7 @@ type hlChild struct {
 	lifecycle bool
 }
 
-// headlessState is the persisted part (<state>/headless/<name>.json).
+// headlessState is the persisted part (its Desk's state/session.json).
 type headlessState struct {
 	SessionID   string    `json:"sessionId"`
 	Wanted      bool      `json:"wanted"`
@@ -1507,7 +1507,7 @@ func (r *headlessRunner) Undelivered(id string, resend bool) error {
 // by mistake or with a typo. Once: Claude Code keeps the message in the session either way.
 // ponytail: a message written mid-turn that Claude Code runs as the next turn isn't given back once the
 // turn it was written in has ended (the stream doesn't say which turn took it in); interrupted before
-// that, it is given back and still runs next (S0: an interrupt leaves the queue).
+// that, it is given back and still runs next (an interrupt leaves the queue).
 func (r *headlessRunner) Interrupt() (*SentMessage, error) {
 	r.mu.Lock()
 	c, err := r.running()

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { isOverlay, nextOverlayBase, nextOverlayOverBase, paneRoute, resolveRoute } from '../src/routes.ts';
 import type { AppState, OrchestratorView } from '../src/types.ts';
 
-/** An orchestrator, running (its pane hl:<name>) when `pane` is given (the tests' old pane ids say which ran), else stopped. */
+/** An orchestrator, running (its pane hl:<name>) when `pane` is given, else stopped. */
 const orch = (name: string, pane: string | null): OrchestratorView => ({ name, label: '', paneId: pane && `hl:${name}`, agents: [], todos: [],
   headless: { status: pane ? 'idle' : 'stopped', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } });
 const state = (...orchestrators: OrchestratorView[]): AppState => ({

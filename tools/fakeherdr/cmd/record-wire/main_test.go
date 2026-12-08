@@ -18,7 +18,7 @@ import (
 const repoRoot = "../../../.."
 
 // The Go yoicks (its bridge, `serve`, and its CLI commands), driven through every
-// operation recorded in testdata/wire (first from the TypeScript bridge), must send
+// operation recorded in testdata/wire, must send
 // herdr the same requests and answer, print and exit the same (compared as in
 // testdata/README.md).
 func TestGoMatchesWireRecordings(t *testing.T) {

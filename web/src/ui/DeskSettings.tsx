@@ -3,7 +3,7 @@
  * Desk's Rules and Schedules): its label, the two directories of its env (its Claude account, its Codex home), its
  * repositories (its composer's picker offers them), its env's other variables (by name alone: a value is set anew or taken out, never shown), its place among the Desks, and
  * taking it out. One more Desk is the same form with a name to give (NEW_DESK: the "+" after the Desks, in Settings,
- * the PC's rail and a phone's switcher: addDesk).
+ * the PC's rail and a phone's drawer of Desks: addDesk).
  *
  * The form saves over the files its fields were filled from (useConfig's save with that rev): a file changed meanwhile,
  * on the PC or by another device, is shown again instead, the change not made. The bridge reads its Desks at its start,

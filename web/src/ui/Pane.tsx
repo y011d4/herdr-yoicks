@@ -264,7 +264,7 @@ const enterToSend = (send: () => Promise<void>) => (e: KeyboardEvent<HTMLTextAre
   if (!key.repeat) void send();
 };
 
-// the composers' field: 14px text (iOS zooms in on focus, as before), at most 120px tall (autoGrow)
+// the composers' field: 14px text (iOS zooms in on focus), at most 120px tall (autoGrow)
 const FIELD = { input: { fontSize: 14, lineHeight: 1.4, maxHeight: 120, background: 'var(--color-bg)', paddingTop: 10, paddingBottom: 10 } };
 
 /** A Desk's ■. The bridge gives back the user's last message when no turn had ended since it was sent (most often

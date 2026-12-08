@@ -10,7 +10,7 @@ import (
 	"time"
 )
 
-// waitFor polls cond (lookups run on goroutines, where the TS awaited a macrotask).
+// waitFor polls cond (lookups run on goroutines).
 func waitFor(t *testing.T, cond func() bool) {
 	t.Helper()
 	for end := time.Now().Add(5 * time.Second); !cond(); time.Sleep(time.Millisecond) {
@@ -139,7 +139,7 @@ func TestAccountForConfigDir(t *testing.T) {
 		t.Run("is CLAUDE_CONFIG_DIR/projects, else ~/.claude/projects, normalized", func(t *testing.T) {
 			for _, c := range [][3]string{
 				{"/home/u/.config/claude/work/", "/home/u", "/home/u/.config/claude/work/projects"},
-				{"", "/home/u", "/home/u/.claude/projects"}, // TS: undefined and '' alike
+				{"", "/home/u", "/home/u/.claude/projects"},
 			} {
 				if got := accountForConfigDir(c[0], c[1]); got != c[2] {
 					t.Errorf("accountForConfigDir(%q, %q) = %q, want %q", c[0], c[1], got, c[2])

@@ -9,7 +9,7 @@ package bridge
 // workerMark in herdr's tab.create/workspace.create env. Once a pane that had an agent
 // has none, the bridge closes it when its shell carries the mark and is back in the
 // foreground: the agent's process is gone, not just its hooks' report. Nothing else is
-// marked: panes the user opens, the phone's New agent, and a new worktree's root pane
+// marked: panes the user opens, POST /api/agents' agents, and a new worktree's root pane
 // (worktree.create takes no env), which worktree_remove closes with its workspace. The last pane of a linked worktree's
 // workspace stays too: closing it would close the workspace, and worktree_remove needs
 // that open.

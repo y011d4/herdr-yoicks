@@ -44,7 +44,7 @@
 // A control_request interrupt ends the turn running, or with none running the one message it
 // overtook, whose turn hasn't begun (result error_during_execution, terminal_reason aborted_*),
 // then is answered, the transcript getting Claude Code's `[Request interrupted by user]` user line; messages queued
-// behind it stay and run next (as S0 measured). A message written with a uuid gets command_lifecycle events (queued as
+// behind it stay and run next. A message written with a uuid gets command_lifecycle events (queued as
 // read, started as its turn begins, completed or cancelled after its result) and its transcript line that uuid. An initialize
 // control_request is answered with fakeModels (as Claude Code lists its /model choices), a
 // set_model one switches to one of them (no model: the default; another: an error; fake-held: its

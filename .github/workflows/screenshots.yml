@@ -87,7 +87,7 @@ jobs:
         run: |
           git worktree add "$RUNNER_TEMP/before" HEAD^1
           cd "$RUNNER_TEMP/before"
-          # a main from before pnpm (the PR that switched to it) has only npm's lockfile
+          # a main from before pnpm has only npm's lockfile
           if [ -f pnpm-lock.yaml ]; then
             pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks && pnpm exec vite build --mode shots
           else

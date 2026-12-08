@@ -91,7 +91,7 @@ func TestPaneProfileStore(t *testing.T) {
 		}
 		store := createPaneProfileStore(file)
 		expect(t, store, "w1:p1", "claude")
-		expect(t, store, "__proto__", "") // not loaded, as in the TypeScript
+		expect(t, store, "__proto__", "") // not loaded
 		expect(t, store, "polluted", "")
 	})
 }

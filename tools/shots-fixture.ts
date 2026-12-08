@@ -60,7 +60,7 @@ export const state: AppState = {
       { id: 'summary', enabled: true, nextAt: at(0, 18), last: { at: at(-1, 18), ok: true, text: 'woke its Desk: its instruction' } },
       { id: 'reviews', enabled: true, nextAt: T0 + 60_000, last: { at: T0 - 60_000, ok: false, text: 'its check failed: it exited with 1: gh: not logged in' } },
       { id: 'backup', enabled: false, nextAt: null, last: null },
-    ], activity: { last: 14, seen: 9, seenAt: at(0, 8, 35) } }, // its Recent activity: `activity` below
+    ], activity: { last: 14, seen: 9, seenAt: at(0, 8, 35) } }, // its activity log: `activity` below
     { name: 'work', label: 'work', paneId: 'hl:work', agents: [], todos: [todo('1a2b3c', 'Approve the deploy of #123 at the PC')], headless: {
       status: 'blocked', completionSeq: 4, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, compactions: [], rulesStale: false, queued: 0,
       pending: { id: 'q1', questions: [{ question: 'Which PR should go first?', header: 'Order', multiSelect: false,

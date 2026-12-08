@@ -82,13 +82,13 @@ const card = (paneId: string) => agentCards(store.appState).find((c) => c.pane.p
 /** `s` with orchestrator `name` changed by `f` */
 const withDesk = (s: AppState, name: string, f: (o: OrchestratorView) => OrchestratorView): AppState =>
   ({ ...s, orchestrators: s.orchestrators.map((o) => (o.name === name ? f(o) : o)) });
-/** the work Desk's question put off (its Answer later): nothing open */
 /** a review in crit running on p2 and on personal's PR to-do item, and one of personal's finished that no one could take */
 const reviewing = (s: AppState): AppState => ({ ...s, critReviews: [
   { id: '0a1b2c3d4e5f6071', paneId: 'p2', url: null, desk: 'personal', undelivered: null },
   { id: '1b2c3d4e5f607182', paneId: null, url: 'https://github.com/o/herdr-yoicks/pull/119', desk: 'personal', undelivered: null },
   { id: '2c3d4e5f60718293', paneId: 'p9', url: null, desk: 'personal',
     undelivered: 'My review of the changes in /home/u/src/app-wt-fix in crit (yoicks sent it at Finish Review): 2 comments.\n- (overall): Looks good once the test covers the empty case.\n- src/parse.ts:42-45: This returns early before the cache is set.' }] });
+/** the work Desk's question put off (its Answer later): nothing open */
 const putOff = (s: AppState): AppState => withDesk(s, 'work', (o) => ({ ...o, headless: { ...o.headless, status: 'idle', pending: null, deferred: [o.headless.pending!] } }));
 /** the most a question's steps get: AskUserQuestion's four questions, each header at its twelve characters, full-width */
 const LONG = ['マージする順番を決めたい', 'マージの前に通すチェック', 'デプロイを行うタイミング', 'リリースノートに書く内容'];

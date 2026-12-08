@@ -1,7 +1,5 @@
 package bridge
 
-// A port of server/pane-profile-store.ts.
-
 import (
 	"encoding/json"
 	"os"
@@ -26,8 +24,7 @@ type PaneProfileStore struct {
 }
 
 // createPaneProfileStore loads filePath; no file yet, unreadable or malformed = empty.
-// A "__proto__" key is skipped as in the TypeScript (where it could have hit the
-// prototype); a Go map has none, but the same file loads the same entries.
+// A "__proto__" key is skipped (a prototype-chain name is never a pane id).
 func createPaneProfileStore(filePath string) *PaneProfileStore {
 	s := &PaneProfileStore{path: filePath, m: map[string]string{}}
 	var parsed map[string]any

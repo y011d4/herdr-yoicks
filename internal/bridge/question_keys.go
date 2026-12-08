@@ -2,7 +2,7 @@ package bridge
 
 // Pure: Claude Code's AskUserQuestion dialog as a screen read shows it, and the next key that moves it toward an
 // answer. question_answer.go reads the screen, asks askNext, sends that one key, and reads again. The dialog's
-// shape was read live on Claude Code 2.1.332 (2026-12-02), CLAUDE.md's "AskUserQuestion's dialog":
+// shape was read live on Claude Code 2.1.332, CLAUDE.md's "AskUserQuestion's dialog":
 //
 //	──────────────────────────────────────────          (its top rule)
 //	←  ☒ Base  ☐ Sections  ☐ Layout  ✔ Submit  →        (its tabs; one single-select question: " ☐ Base")

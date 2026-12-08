@@ -80,7 +80,7 @@ export function nextOverlayOverBase(fromHash: string | null, base: string, prev:
 export function resolveRoute(hash: string, state: AppState | null, lastDesk: string | null): Route {
   // Opening the app without a route (the PWA's start_url) lands on the default Desk (a stopped
   // one shows Start), replaced so the empty-hash entry stays out of history; before a State, the first one routes it.
-  // #/desk (older links) too. No Desk in the State: the screen that says what one is, not a spinner that never ends.
+  // #/desk too. No Desk in the State: the screen that says what one is, not a spinner that never ends.
   if ((!hash || hash === '#/desk') && state) {
     const desk = defaultDesk(state, lastDesk);
     return desk ? { kind: 'redirect', hash: deskHash(desk.name), replace: true } : { kind: 'none' };

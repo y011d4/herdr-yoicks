@@ -1,10 +1,9 @@
 package bridge
 
 // The herdr client: one-shot RPCs plus a persistent event subscription that keeps a
-// normalized State current, with reconnect. A port of server/herdr-client.ts.
+// normalized State current, with reconnect.
 //
-// Concurrency: one goroutine (the actor) owns every piece of mutable client state and
-// runs the same steps, in the same order, as the single-threaded TypeScript client.
+// Concurrency: one goroutine (the actor) owns every piece of mutable client state.
 // Nothing else touches that state: socket reads, RPCs and timers run on their own
 // goroutines and post a closure back to the actor. The actor never blocks on I/O.
 // The State last handed to a callback is also published through an atomic pointer
@@ -330,8 +329,8 @@ func (c *HerdrClient) setConnected(v bool) {
 
 // ── debounced timers ─────────────────────────────────────────────────────────
 
-// debounce is a restartable timer like setTimeout/clearTimeout: a fire that was
-// already queued when the timer was restarted or cancelled is ignored.
+// debounce is a restartable timer: a fire that was already queued when the timer was
+// restarted or cancelled is ignored.
 type debounce struct {
 	gen int
 	t   interface{ Stop() bool }
@@ -483,8 +482,8 @@ func (c *HerdrClient) dispatchEvent(name string, data map[string]any) {
 // changes is first reset to its status from before the hold, without emitting, so
 // replaying its events emits every real transition once and lands on the final
 // status, even when the snapshot already shows it. Panes the snapshot's own replay
-// emitted for stay as the snapshot left them. Same accepted limitation as the
-// TypeScript client: 2+ changes of one pane within one snapshot window can overlap.
+// emitted for stay as the snapshot left them. Accepted limitation: 2+ changes of one
+// pane within one snapshot window can overlap.
 func (c *HerdrClient) drainEvents() {
 	buffered := c.eventBuffer
 	c.eventBuffer = nil
@@ -542,7 +541,7 @@ type subscription struct {
 	destroyed  bool
 	acked      bool     // actor-owned
 	closed     bool     // actor-owned
-	closeHooks []func() // actor-owned; like conn.once('close')
+	closeHooks []func() // actor-owned
 }
 
 func (s *subscription) destroy() {

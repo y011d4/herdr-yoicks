@@ -1,7 +1,5 @@
 package bridge
 
-// A port of server/test/config.test.ts.
-
 import (
 	"encoding/json"
 	"errors"

@@ -1,7 +1,7 @@
 package bridge
 
-// Orchestrators the plugin manages (config `orchestrators`). Each gets a dir,
-// <data>/orchestrators/<name>/, which the plugin writes when the bridge starts and again
+// Orchestrators the plugin manages (config `orchestrators`). Each gets a dir, its Desk's
+// <data>/desks/<name>/orchestrator/, which the plugin writes when the bridge starts and again
 // before each start of it:
 //
 //	CLAUDE.md              imports rules.md, then local.md
@@ -11,10 +11,9 @@ package bridge
 //	local.md               this orchestrator's own rules — created once, never overwritten
 //
 // It runs as the bridge's own child (headless.go), its tools given on its command line, so the
-// settings carry no permissions (the TUI orchestrators' yoicks allowlist went with them; the
-// file is rewritten, so theirs goes too). (.claude/settings.local.json, which Claude Code also
-// reads, is the user's.) It is started with its configured env (e.g. CLAUDE_CONFIG_DIR,
-// picking its Claude account).
+// settings carry no permissions: the file is written with disableAgentView alone.
+// (.claude/settings.local.json, which Claude Code also reads, is the user's.) It is started
+// with its configured env (e.g. CLAUDE_CONFIG_DIR, picking its Claude account).
 
 import (
 	"encoding/json"

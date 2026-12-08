@@ -1,7 +1,5 @@
 package bridge
 
-// A port of server/test/agent-lifecycle.test.ts.
-
 import (
 	"encoding/json"
 	"errors"
@@ -127,8 +125,6 @@ func TestAgentLifecycle(t *testing.T) {
 	herdrError := func(code string) error { return &HerdrError{Code: code, Message: code} }
 	profiles := defaultLaunchProfiles
 
-	// ── parseLaunchProfiles ──────────────────────────────────────────────────
-
 	t.Run("parseLaunchProfiles: undefined/invalid returns the defaults", func(t *testing.T) {
 		// undefined and null are both nil here
 		for _, raw := range []any{nil, "nope", []any{1.0, 2.0}} {
@@ -178,8 +174,6 @@ func TestAgentLifecycle(t *testing.T) {
 			t.Error("defaults still present")
 		}
 	})
-
-	// ── startAgent ───────────────────────────────────────────────────────────
 
 	// herdr >= 0.8: tab.create opens the shell pane, agent.start launches into it.
 	startResponse := func(paneID, agent string) obj {
@@ -578,8 +572,6 @@ func TestAgentLifecycle(t *testing.T) {
 		eq(t, ok.count("pane.close"), 0)
 	})
 
-	// ── stopAgent ────────────────────────────────────────────────────────────
-
 	t.Run("stopAgent: closes the pane", func(t *testing.T) {
 		f := fake()
 		out, err := stopAgent(f.rpc, "w:t:p")
@@ -589,8 +581,6 @@ func TestAgentLifecycle(t *testing.T) {
 		eq(t, f.calls, []lifecycleCall{{"pane.close", obj{"pane_id": "w:t:p"}}})
 		jsonEq(t, out, `{"paneId":"w:t:p"}`)
 	})
-
-	// ── renameAgent ──────────────────────────────────────────────────────────
 
 	t.Run("renameAgent: renames via agent.rename with target + a herdr-valid name", func(t *testing.T) {
 		f := fake()
@@ -610,8 +600,6 @@ func TestAgentLifecycle(t *testing.T) {
 		}
 		eq(t, len(f.calls), 0)
 	})
-
-	// ── clearAgent ───────────────────────────────────────────────────────────
 
 	agentGetResponse := func(agent, paneID, cwd, wsID string) obj {
 		return obj{"agent.get": obj{"agent": obj{"pane_id": paneID, "name": "orig", "agent": agent, "cwd": cwd, "foreground_cwd": cwd, "workspace_id": wsID}}}
@@ -785,8 +773,6 @@ func TestAgentLifecycle(t *testing.T) {
 		eq(t, f.find("agent.start")["args"], []any{"--danger"})
 		eq(t, f.find("pane.close"), obj{"pane_id": "resolved:pane"})
 	})
-
-	// ── createWorktree ───────────────────────────────────────────────────────
 
 	t.Run("createWorktree: requires a repo (cwd) or workspace, else 400", func(t *testing.T) {
 		f := fake(worktreeCreateResponse("/home/u/.herdr/wt/x", "w9", "feat/x", "w9:p1"))

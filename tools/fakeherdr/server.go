@@ -1,5 +1,5 @@
 // Package fakeherdr is a scriptable stand-in for the herdr server socket, for
-// recording what the TypeScript bridge does and checking the Go port does the same.
+// testing the bridge against.
 //
 // Like herdr (protocol 22): one NDJSON request per connection, answered and closed,
 // except events.subscribe, which acks and then streams the events its subscriptions

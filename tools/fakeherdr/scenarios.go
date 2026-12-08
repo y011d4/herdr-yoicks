@@ -84,8 +84,8 @@ func newPane(id, status string) Pane {
 	return Pane{ID: id, Tab: "t" + id[1:], Workspace: "w1", Agent: "claude", Status: status}
 }
 
-// Scenarios are the situations recorded from the TypeScript client (P0) and replayed
-// against the Go one. Each targets a path of the client.
+// Scenarios are the situations replayed against the client. Each targets a path
+// of the client.
 var Scenarios = []Scenario{
 	{
 		// plain live events, and agent.list's completion/state-change seqs after each

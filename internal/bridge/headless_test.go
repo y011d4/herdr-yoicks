@@ -1456,7 +1456,7 @@ func TestHeadlessReapsOrphansBeforeARefusal(t *testing.T) {
 }
 
 // A message queued behind an interrupted turn runs next; with no turn running, an interrupt
-// ends only the message it overtook (as Claude Code does, S0 row 2).
+// ends only the message it overtook (as Claude Code does).
 func TestHeadlessInterruptKeepsQueuedMessages(t *testing.T) {
 	transcript := func(b *hlBridge) string {
 		_, body, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)

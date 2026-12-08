@@ -3,7 +3,7 @@ package bridge
 // The MCP server a headless orchestrator's child talks to (go-sdk, streamable HTTP): its
 // tools (the CLI's orchestrator commands, as functions, and the user's to-do list), the permission tool approve
 // (AskUserQuestion becomes the Desk's question; anything else is denied unasked), and the
-// wake-ups: each worker it prompts is watched through herdr's waits (S0 row 15: agent.prompt's
+// wake-ups: each worker it prompts is watched through herdr's waits (agent.prompt's
 // wait is edge, agent.wait level), and a change to done, idle or blocked comes back to it as a
 // `[yoicks] <worker>: <from> → <to>` message.
 //
@@ -36,7 +36,7 @@ var yoicksTools = []string{"overview", "agent_get", "agent_read", "agent_prompt"
 
 const (
 	// how often a held call (approve, keepAlive's) tells the client it waits: under MCP's 60 s
-	// call timeout and the 300 s HTTP idle limit (S0 row 5)
+	// call timeout and the 300 s HTTP idle limit
 	approveProgress = 20 * time.Second
 	askReachWait    = 10 * time.Second // how soon an AskUserQuestion in the stream must reach approve
 	// how long a question may be open before a wake-up waiting behind it puts it off (Defer): the
@@ -204,7 +204,7 @@ func (r *headlessRunner) boundCalls(next mcp.MethodHandler) mcp.MethodHandler {
 		if method != "tools/call" {
 			return next(ctx, method, req)
 		}
-		// Claude Code names the tool_use each call is for (S0's mcp.log): the stream's result for
+		// Claude Code names the tool_use each call is for: the stream's result for
 		// one never named here failed before reaching the bridge (onLine's mcp_call)
 		if p, ok := req.GetParams().(*mcp.CallToolParamsRaw); ok && p.Name != "approve" {
 			if id, _ := p.Meta["claudecode/toolUseId"].(string); id != "" {
@@ -418,7 +418,7 @@ type hlPending struct {
 }
 
 // approve is the child's --permission-prompt-tool: AskUserQuestion waits for the Desk's
-// answer, held open with progress notifications; anything else is denied unasked (N2).
+// answer, held open with progress notifications; anything else is denied unasked.
 func (r *headlessRunner) approve(ctx context.Context, req *mcp.CallToolRequest, in approveIn) (*mcp.CallToolResult, any, error) {
 	if in.ToolName != "AskUserQuestion" {
 		r.log("approve %s: denied", in.ToolName)

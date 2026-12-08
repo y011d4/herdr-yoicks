@@ -1,6 +1,6 @@
 package bridge
 
-// The CLI (cli.go) beyond what the wire recordings compare with the TypeScript
+// The CLI (cli.go) beyond what the wire recordings compare
 // (tools/fakeherdr/cmd/record-wire): its own choices: the state dir outside herdr and the bridge check.
 
 import (
@@ -34,7 +34,7 @@ func TestServeNeedsTheWebUI(t *testing.T) {
 
 // Only a bridge gets a SIGTERM through a pidfile: yoicks serve|run wherever it is
 // installed; never another yoicks command, such as an orchestrator's background
-// `agent wait`, nor the deleted TypeScript bridge (node …/server/main.js).
+// `agent wait`.
 func TestIsBridgeArgv(t *testing.T) {
 	for argv, want := range map[string]bool{
 		"./bin/yoicks serve": true,

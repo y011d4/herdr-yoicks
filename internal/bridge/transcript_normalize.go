@@ -1,6 +1,6 @@
 package bridge
 
-// Pure transcript normalizer, a port of server/transcript-normalize.ts. No I/O.
+// Pure transcript normalizer. No I/O.
 //
 // Turns one line of a Claude Code JSONL session transcript
 // (~/.claude/projects/<slug>/<sessionId>.jsonl) into zero or more display-ready
@@ -9,8 +9,8 @@ package bridge
 // The JSONL format is Claude Code's own, private and undocumented: tolerate
 // unknown line/block types by skipping them (forward compatibility) rather than
 // failing. Only the fields we render are read. Lines are decoded into plain JSON
-// values (jsObject, []any, string, json.Number, bool, nil) and inspected the way
-// the TypeScript does at runtime (typeof, === true, truthiness).
+// values (jsObject, []any, string, json.Number, bool, nil) and inspected
+// JavaScript-style (typeof, === true, truthiness).
 
 import (
 	"encoding/base64"

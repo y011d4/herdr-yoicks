@@ -1,12 +1,11 @@
 package bridge
 
-// Agent lifecycle orchestration (start / stop / rename / clear / create a worktree),
-// a port of server/agent-lifecycle.ts: pure orchestration over an injected herdr
-// Rpc, so it is unit-testable with a fake one.
+// Agent lifecycle orchestration (start / stop / rename / clear / create a worktree):
+// pure orchestration over an injected herdr Rpc, so it is unit-testable with a fake one.
 //
-// Since herdr 0.8, agent.start no longer spawns a pane: it launches an agent kind
-// into an existing idle shell pane, so we open that pane first (tab.create /
-// pane.split / worktree.create's root pane):
+// herdr's agent.start spawns no pane: it launches an agent kind into an existing idle
+// shell pane, so we open that pane first (tab.create / pane.split / worktree.create's
+// root pane):
 //   - tab.create  { cwd?, workspace_id?, label?, focus } → { root_pane: { pane_id } }
 //   - pane.split  { target_pane_id, direction, cwd?, focus } → { pane: { pane_id } }
 //   - agent.start { name, kind, pane_id, args? } → { agent: { pane_id, ... } }
@@ -23,8 +22,7 @@ package bridge
 // cwd is not a new privilege, but arbitrary argv would let a caller pick the program.)
 //
 // Inputs that arrive as decoded JSON are `any`, nil meaning absent (undefined) and
-// jsNull a JSON null (read them with jsField), and are type-checked like the
-// TypeScript does at runtime.
+// jsNull a JSON null (read them with jsField), and are type-checked at runtime.
 
 import (
 	"encoding/json"
@@ -43,7 +41,7 @@ var defaultLaunchProfiles = map[string]LaunchProfile{
 	"opencode": {Argv: []string{"opencode"}},
 }
 
-// the order of defaultLaunchProfiles in the TypeScript object
+// the order of defaultLaunchProfiles
 var defaultProfileOrder = []string{"claude", "codex", "opencode"}
 
 const (
@@ -74,7 +72,7 @@ func badRequest(message string) *LifecycleError {
 func jsLower(s string) string { return strings.ToLower(strings.ReplaceAll(s, "\u0130", "i\u0307")) }
 
 // jsNull is a JSON null in a loosely typed input field, where nil means a missing
-// field (undefined): the TS checks reject null where they accept undefined.
+// field (undefined): the checks reject null where they accept undefined.
 type jsNullValue struct{}
 
 var jsNull jsNullValue
@@ -121,7 +119,7 @@ var (
 
 // agentName fits a name to herdr's agent-name rule (^[a-z][a-z0-9_-]{0,31}$):
 // lowercase it, join words with "-", drop leading non-letters, cap at 32. It
-// returns "" (TS: null) when nothing usable is left (e.g. no a-z at all).
+// returns "" when nothing usable is left (e.g. no a-z at all).
 func agentName(value any) string {
 	s, ok := value.(string)
 	if !ok {
@@ -257,7 +255,7 @@ func promptTaken(rpc Rpc, paneID, text string) bool {
 // up (agent_prompt_stalled: no working or blocked within 5 s). A Claude Code still starting
 // up takes the pasted text into its input box and drops the Enter, and herdr can call it
 // interactive_ready by then: its screen looked idle 3 s after its launch, while its
-// SessionStart came 6–11 s after the submission (two workers started at once, 2026-11-29).
+// SessionStart came 6–11 s after the submission (two workers started at once).
 // nil once it works, or stops for an answer, or has ended a turn since the first look
 // (completion_seq: one too quick for the wait to see); errEnded when the agent is gone after an
 // Enter (it took /exit up). Enter goes only to an idle agent, never into a dialog (blocked, or
@@ -349,8 +347,7 @@ func parseLaunchProfiles(raw any) map[string]LaunchProfile {
 	}
 	entries, _ := raw.(map[string]any)
 	for key, value := range entries {
-		// prototype-chain names: TS skips them so they can't corrupt its object; skipped
-		// here too so the same profiles exist
+		// prototype-chain names are never profiles
 		if key == "__proto__" || key == "constructor" || key == "prototype" {
 			continue
 		}
@@ -364,7 +361,7 @@ func parseLaunchProfiles(raw any) map[string]LaunchProfile {
 // ── start ────────────────────────────────────────────────────────────────────
 
 // StartAgentInput is what to start. Profile, Cwd, Name, Workspace and Task are
-// decoded JSON (nil = absent), checked like the TypeScript does.
+// decoded JSON (nil = absent).
 type StartAgentInput struct {
 	Profile, Cwd, Name, Workspace, Task any
 	// create a worktree first and launch the agent inside it (rolled back if the agent
@@ -467,8 +464,7 @@ func startAgent(rpc Rpc, profiles map[string]LaunchProfile, in StartAgentInput, 
 			raw, err = rpc("tab.create", params)
 		} else {
 			raw, err = rpc("tab.create", params)
-			// herdr has no workspace to put the tab in (all closed): open a workspace
-			// instead, as agent.start itself did before herdr 0.8
+			// herdr has no workspace to put the tab in (all closed): open a workspace instead
 			if herdrCode(err) == "workspace_not_found" {
 				raw, err = rpc("workspace.create", params)
 			}
@@ -581,9 +577,8 @@ type ClearAgentOptions struct {
 }
 
 // profileForAgentType finds the profile whose command matches a herdr-detected agent
-// type ("" = none). The fallback scan takes the first match in the TS object's key
-// order, which a Go map doesn't keep: the defaults first, then the rest sorted (TS:
-// in config.json order).
+// type ("" = none). The fallback scan takes the first match: the defaults first, then
+// the rest sorted.
 func profileForAgentType(profiles map[string]LaunchProfile, detected string) string {
 	if detected == "" {
 		return ""
@@ -718,7 +713,7 @@ func clearAgent(rpc Rpc, profiles map[string]LaunchProfile, target string, looku
 // ── create a git worktree (herdr worktree.create) ─────────────────────────────
 
 // CreateWorktreeInput is a worktree to create; every field is decoded JSON (nil =
-// absent), checked like the TypeScript does.
+// absent).
 type CreateWorktreeInput struct {
 	// the repo to branch from: a cwd inside it (herdr resolves the repo root)
 	Repo any

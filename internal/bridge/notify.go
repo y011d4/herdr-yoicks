@@ -1,6 +1,6 @@
 package bridge
 
-// A port of server/notify.ts: the WS agent_status message and the optional ntfy POST.
+// The WS agent_status message and the optional ntfy POST.
 
 import (
 	"errors"
@@ -14,7 +14,6 @@ import (
 
 var ntfyErrorLogged atomic.Bool
 
-// Node's fetch (undici) gives up waiting for response headers after 300 s.
 var ntfyClient = &http.Client{Timeout: 300 * time.Second}
 
 // buildAgentStatusMessage is the WS agent_status message for a status transition.
@@ -55,8 +54,7 @@ outer:
 
 // sendNtfyNotification posts an ntfy-style notification if notifyURL is set, for a
 // change to blocked or done. Failures are logged once (until a success) and never
-// crash the server. It waits for the POST, so run it in a goroutine (main.ts doesn't
-// await it either).
+// crash the server. It waits for the POST, so run it in a goroutine.
 func sendNtfyNotification(change StatusChange, state *State, notifyURL *string) {
 	if notifyURL == nil || *notifyURL == "" {
 		return
@@ -73,7 +71,7 @@ func sendNtfyNotification(change StatusChange, state *State, notifyURL *string) 
 		rawName = *a.Name
 	}
 	// HTTP header values must be ISO-8859-1: replace what isn't printable ASCII, one
-	// ? per UTF-16 unit like the TypeScript regexp (an emoji is two).
+	// ? per UTF-16 unit (an emoji is two).
 	var agentName strings.Builder
 	for _, r := range rawName {
 		switch {
@@ -123,7 +121,7 @@ func postNtfy(notifyURL, title, body string) {
 		ntfyErrorLogged.Store(false)
 		return
 	}
-	// like fetch's message, leave the URL out: an ntfy topic in it is a secret
+	// leave the URL out: an ntfy topic in it is a secret
 	var ue *url.Error
 	if errors.As(err, &ue) {
 		err = ue.Err

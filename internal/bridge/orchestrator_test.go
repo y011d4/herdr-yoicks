@@ -33,7 +33,7 @@ func TestOrchestratorFiles(t *testing.T) {
 }
 
 // The dir holds CLAUDE.md, rules.md, .claude/settings.json and local.md (created once, never
-// overwritten); the settings.json a TUI orchestrator's dir had (its yoicks allowlist) is replaced.
+// overwritten); a settings.json already there (with permissions, say) is replaced.
 func TestEnsureOrchestratorDir(t *testing.T) {
 	rules, err := os.ReadFile("../../orchestrator/rules.md")
 	if err != nil {

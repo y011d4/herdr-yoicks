@@ -65,7 +65,7 @@ func (f ScheduleFields) target() string {
 	return shortHash(firstNonEmpty(f.WakeOn, "change") + "\x00" + f.Command)
 }
 
-// ScheduleTemplate is a built-in schedule a Desk's new one can start from (the app's Schedules → Templates), its
+// ScheduleTemplate is a built-in schedule a Desk's new one can start from (the app's Schedules → Add from template…), its
 // fields filled for that Desk, edited before they are added like any other's. Built in: no config.json key.
 type ScheduleTemplate struct {
 	Key   string `json:"key"`

@@ -8,7 +8,7 @@ const known = (status: string): string => (STATUSES.has(status) ? status : 'unkn
 // the text on a badge: white but on idle's and unknown's grays
 const TEXT: Record<string, string> = { idle: 'dark.1', unknown: 'dark.2' };
 
-/** The status's word on its color; `small` for the agent rows (a Desk column's, the agents popover's). */
+/** The status's word on its color; `small` for the agent rows (a Desk column's). */
 export function StatusBadge({ status, small = false }: { status: string; small?: boolean }) {
   const s = known(status);
   return (
@@ -21,8 +21,8 @@ export function StatusBadge({ status, small = false }: { status: string; small?:
 
 const COUNTED = ['working', 'done', 'idle'] as const;
 
-/** A Desk's agents as counts, each after its status's dot (the rail's rows, the panel's heading): working, done, idle.
- *  Every one, a zero dimmed, so the rows' counts line up and a Desk without agents reads 0 0 0. */
+/** A Desk's agents as counts, each after its status's dot (the panel's heading): working, done, idle.
+ *  Every one, a zero dimmed, so a Desk without agents reads 0 0 0. */
 export function StatusCounts({ n }: { n: Record<(typeof COUNTED)[number], number> }) {
   return (
     <span className="status-counts flex items-center gap-2.5 text-[12px] tabular-nums text-(--color-text-dim)">

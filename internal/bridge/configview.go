@@ -79,7 +79,7 @@ type ConfigProfile struct {
 	Builtin bool     `json:"builtin"` // one of the built-in three that config.json doesn't set
 }
 
-// configKeys are the keys the bridge holds from its start, in the docs' order: a change to one
+// restartKeys are the keys the bridge holds from its start, in the docs' order: a change to one
 // needs a restart. (public_url and canary are read by what uses them, each time.)
 func restartKeys(running, disk Config) []string {
 	keys := []string{}

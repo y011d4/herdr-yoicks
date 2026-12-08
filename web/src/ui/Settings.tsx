@@ -374,7 +374,7 @@ export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
   );
 }
 
-/** A Desk to pick in Settings: a chip as the switcher's on a phone, a row of the list on a PC; its status as the rail has it
+/** A Desk to pick in Settings: a chip on a phone, a row of the list on a PC; its status as the rail has it
  *  (none for a Desk the bridge hasn't taken up yet). */
 function DeskPick({ name, on, pick }: { name: string; on: boolean; pick: (name: string) => void }) {
   const o = useSyncExternalStore(subscribe, () => store.appState)?.orchestrators?.find((x) => x.name === name);

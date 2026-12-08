@@ -789,13 +789,13 @@ describe('Todos', () => {
   it('counts what waits at a Desk: its blocked agents, its orchestrator waiting itself, its items due now', () => {
     const s: AppState = structuredClone(recorded);
     s.orchestrators[0].agents!.push('p6'); // blocked
-    const o = s.orchestrators[0]; // personal, a TUI one in p4 (idle)
+    const o = s.orchestrators[0]; // personal: its agents p1, p3, p4 (idle)
     setAppState(s);
     assert.equal(needsYou(o, s, NOW), 1);
     o.todos = [item('a', 'now'), item('b', 'later', { due: NOW + 1 })];
     assert.equal(needsYou(o, s, NOW), 2);
     assert.equal(needsYou(o, s, NOW + 1), 3, 'come due');
-    // a TUI orchestrator at a prompt in its pane
+    // an agent of its account at a prompt
     s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes)).find((p) => p.paneId === 'p4')!.agent!.status = 'blocked';
     setAppState(s);
     assert.equal(needsYou(o, s, NOW), 3);

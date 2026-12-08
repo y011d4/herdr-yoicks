@@ -9,7 +9,7 @@ import (
 	"testing"
 )
 
-// Lines in the shapes Claude Code 2.1.322 sent in S0 (.omc/headless/s0/logs), scrubbed:
+// Lines in the shapes Claude Code 2.1.322 sent, scrubbed:
 // ids, paths, plugin lists and rate values replaced, the init's version the verified one, the rest of each event cut.
 const (
 	lineInit      = `{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000001","cwd":"/home/u/orch","tools":["AskUserQuestion"],"mcp_servers":[],"model":"claude-haiku-5-5","permissionMode":"default","apiKeySource":"none","claude_code_version":"2.1.332","capabilities":["interrupt_receipt_v1"],"uuid":"u1"}`

@@ -386,7 +386,7 @@ func TestTranscript(t *testing.T) {
 	})
 }
 
-// Go-only (no TS test): only CLAUDE_CONFIG_DIR / HOME come back. Reads the environ
+// Only CLAUDE_CONFIG_DIR / HOME come back. Reads the environ
 // of this test's own child, never another process.
 func TestProjectsRootForPid(t *testing.T) {
 	if runtime.GOOS != "linux" {

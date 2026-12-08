@@ -82,7 +82,7 @@ func TestMCPListener(t *testing.T) {
 		}
 	}
 	// its six tools and approve; a second session (Claude Code initializes again every ~18
-	// min, S0 row 20) is served the same
+	// min) is served the same
 	for range 2 {
 		cs, err := mcpClient(t, h.mcpURL, bearer(h))
 		if err != nil {
@@ -711,7 +711,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	for _, ready := range []bool{false, true} {
 		// herdr answers agent_not_ready while a startup question holds it, agent_blocked at a dialog
-		// (the folder-trust one of a worker in a new dir, as the pilot met)
+		// (the folder-trust one of a worker in a new dir)
 		t.Run(fmt.Sprintf("blocked at its start (interactive %v): the task isn't sent, a wake-up once it is ready", ready), func(t *testing.T) {
 			blockedAtStart(t, ready)
 		})
@@ -1117,7 +1117,7 @@ func TestHeadlessNotifications(t *testing.T) {
 	}
 }
 
-// An AskUserQuestion that never reaches approve: the Desk is told (r6).
+// An AskUserQuestion that never reaches approve: the Desk is told.
 func TestHeadlessQuestionNotReachingTheDesk(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)
@@ -1341,7 +1341,7 @@ func TestHeadlessClearForgetsWorkers(t *testing.T) {
 }
 
 // agent_start's first task to a worker that exits on it (a startup dialog herdr knows no rule
-// for took its Enter: Codex's "incompatible feature settings", 2026-11-29) is a failure with the
+// for took its Enter: Codex's "incompatible feature settings") is a failure with the
 // screen from before the send, and its pane is left open; a task it takes up is delivered as
 // before, with its pane closed again once it ends.
 func TestHeadlessStartEndsOnItsFirstTask(t *testing.T) {

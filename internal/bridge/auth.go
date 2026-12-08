@@ -1,6 +1,6 @@
 package bridge
 
-// A port of server/auth.ts: the bearer token every /api and /ws request needs.
+// The bearer token every /api and /ws request needs.
 
 import (
 	"crypto/rand"
@@ -33,7 +33,7 @@ func initAuth(stateDir string) (string, error) {
 		rand.Read(buf) // never fails (crypto/rand)
 		tok = hex.EncodeToString(buf)
 		// a new 0600 file renamed over the old one: an existing (invalid) file's looser
-		// mode never applies to the new token, even for a moment (d10)
+		// mode never applies to the new token, even for a moment
 		if err := writeFile0600(tokenPath, []byte(tok)); err != nil {
 			return "", err
 		}
@@ -64,7 +64,7 @@ func verifyToken(candidate *string) bool {
 // extractToken is the token of `Authorization: Bearer …`, else the token query
 // parameter, else nil.
 func extractToken(r *http.Request) *string {
-	// Node reads header values as latin1, so trim() below also drops a 0xA0 (no-break space)
+	// the header value read as latin1, so the trim below also drops a 0xA0 (no-break space)
 	h := r.Header.Get("Authorization")
 	var auth strings.Builder
 	for i := 0; i < len(h); i++ {

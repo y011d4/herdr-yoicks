@@ -50,7 +50,7 @@ describe('resizable columns', () => {
 
   it('sets the kept widths at load, clamped; junk is no width', () => {
     localStorage.setItem('herdr_desk_w', '100');
-    localStorage.setItem('herdr_thread_w', '720'); // the right pane's, as Recent activity left it
+    localStorage.setItem('herdr_thread_w', '720'); // the topics pane's
     loadWidths();
     assert.equal(pref(PANELS.desk), '220px');
     assert.equal(pref(PANELS.topics), '560px');
