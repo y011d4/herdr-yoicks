@@ -132,8 +132,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 
 ## crit reviews {#crit}
 
-- `POST /api/crit` `{"paneId": "…"}` or `{"desk": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` (`home` in place of `desk`, as an app
-  from before Homes were called Desks sends it, is read the same) — a
+- `POST /api/crit` `{"paneId": "…"}` or `{"desk": "<name>", "url": "https://github.com/<owner>/<repo>/pull/<n>"}` — a
   [diff review in crit](../guide/app#crit), when it is on the bridge's `PATH` (else 404 `crit_missing`): `crit --no-open`
   in the agent's checkout, or for a PR the same in a checkout of its branch open in herdr (gh says which), else
   `crit --pr <n>` in a checkout of the PR's repository open in herdr (404 `no_checkout` without one), or the review
@@ -281,7 +280,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   as `~/…`.
 - `PATCH /api/config` `{"baseRev": "<rev>", "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
   [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}, "repos"?: ["<path>", …]}], "launchProfiles"?: {"<name>": ["<argv>", …] | null}}`
-  — save into `config.json` (their order as `desk_order`) and each Desk's directory: its `desk.json`, its env into its `env.json` (an env its `desk.json` still has moves there at a save of `orchestrators`)
+  — save into `config.json` (their order as `desk_order`) and each Desk's directory: its `desk.json`, its env into its `env.json`
   and return `{"ok": true, "rev": "<the new rev>", "restartNeeded": [...]}`. A key left out stays as it is, and no other
   key can be set (400): not `host`, `port` or `notify_url`. `publicUrl` is an http(s) address with no
   user, `?` or `#` in it (`""`: none). `orchestrators` is every Desk, in order: an entry of that name keeps what else it
@@ -298,10 +297,10 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   the first one word (the agent kind herdr starts: `claude`, `codex`…); a name is one line (the app asks
   letters, digits, `.`, `-` and `_` of a new one). 400 `invalid_params` names what is wrong (`orchestrators[1].name: …`). Only while the file still has
   `baseRev`, which covers each Desk's `desk.json` and `env.json` too, a Desk added or gone included (409 `conflict` otherwise: read the config again), and never for a file that is a symbolic link or isn't a
-  JSON object (409 `not_editable`), nor while `config.json` still has `orchestrators` (the bridge moves them into the Desks' directories at its start). What it replaces is kept under `backups/config.json/` in the state dir and a Desk's own `backups/` (0600), the log gets
+  JSON object (409 `not_editable`). What it replaces is kept under `backups/config.json/` in the state dir and a Desk's own `backups/` (0600), the log gets
   the keys (and the `env` variables and launch profiles by name, never a value), and herdr shows a notification naming
   them on the PC.
-  `"schedules": {"desk": "<name>", "list": [ … ]}` is one Desk's schedules (`home` in place of `desk` too, as for crit), all of them in order, each as `GET` has it
+  `"schedules": {"desk": "<name>", "list": [ … ]}` is one Desk's schedules, all of them in order, each as `GET` has it
   without `problem` (one not in the list is taken out; a key of one the app doesn't know stays): a schedule the bridge
   couldn't run is a 400 (`schedules.list[0].at: …`), a Desk not in the file a 409 `not_found` (with no Desk in the file,
   `default` gets its entry). A save is effective from the next minute, no restart; the log and the PC's notification

@@ -90,7 +90,7 @@ func TestHeadlessBillingChecks(t *testing.T) {
 }
 
 func TestHeadlessOrphans(t *testing.T) {
-	marker := "/st/headless/h.mcp.json"
+	marker := "/data/desks/h/state/mcp.json"
 	procs := []procArgs{
 		{1, []string{"claude", "-p", "--resume", "sid", "--mcp-config", marker}}, // ours, orphaned
 		{2, []string{"claude", "--resume", "sid"}},                               // the user's own
@@ -103,13 +103,6 @@ func TestHeadlessOrphans(t *testing.T) {
 	}
 	if ours, others := heldSession(procs, "", marker); len(ours) != 2 || len(others) != 0 {
 		t.Errorf("no session: ours %v, others %v", ours, others)
-	}
-	// a child of a bridge from before the Desk dirs carries the old path: ours too
-	if ours, _ := heldSession(procs, "sid", "/data/homes/h/state/mcp.json", marker); len(ours) != 2 {
-		t.Errorf("the old marker: ours %v", ours)
-	}
-	if legacyMCPConfig("/st", "h") != marker {
-		t.Errorf("the old marker: %s", legacyMCPConfig("/st", "h"))
 	}
 	if orphanTarget(10, 10) != -10 || orphanTarget(10, 4) != 10 {
 		t.Error("the group is killed only when the orphan leads it")
@@ -919,7 +912,7 @@ func TestHeadlessModelCarriedByTheSession(t *testing.T) {
 // set_model's answer keeps the choice whenever it comes (after SetModel gave up waiting too); a
 // refusal keeps nothing.
 func TestHeadlessModelAnswer(t *testing.T) {
-	r := newHeadlessRunner(OrchestratorDef{Name: "h1", Dir: t.TempDir()}, t.TempDir(), "")
+	r := newHeadlessRunner(OrchestratorDef{Name: "h1", Dir: t.TempDir()}, "")
 	c := &hlChild{}
 	r.child, r.switches["yoicks-model-1"], r.switches["yoicks-model-2"] = c, "fake-big", "other"
 	r.model.models = []HeadlessModel{{Value: "fake-big"}}
@@ -1640,7 +1633,7 @@ func TestHeadlessHasTranscript(t *testing.T) {
 	def := func(dir, cfg string) OrchestratorDef {
 		return OrchestratorDef{Name: "h1", Dir: dir, Env: map[string]string{"CLAUDE_CONFIG_DIR": cfg}}
 	}
-	r := newHeadlessRunner(def(filepath.Join(t.TempDir(), "moved"), cfg), t.TempDir(), "")
+	r := newHeadlessRunner(def(filepath.Join(t.TempDir(), "moved"), cfg), "")
 	r.sessionID = newUUID()
 	if r.hasTranscript() {
 		t.Fatal("a transcript before any")
@@ -1651,7 +1644,7 @@ func TestHeadlessHasTranscript(t *testing.T) {
 	if !r.hasTranscript() {
 		t.Error("the transcript in another, linked project dir of the account")
 	}
-	other := newHeadlessRunner(def(r.def.Dir, t.TempDir()), t.TempDir(), "")
+	other := newHeadlessRunner(def(r.def.Dir, t.TempDir()), "")
 	other.sessionID = r.sessionID
 	if other.hasTranscript() {
 		t.Error("a transcript of another account")
@@ -1663,7 +1656,7 @@ func TestHeadlessHasTranscript(t *testing.T) {
 	os.WriteFile(filepath.Join(own, slugForCwd(dir), r.sessionID+".jsonl"), []byte("{}\n"), 0o600)
 	os.Chmod(own, 0o311)
 	t.Cleanup(func() { os.Chmod(own, 0o700) })
-	here := newHeadlessRunner(def(dir, filepath.Dir(own)), t.TempDir(), "")
+	here := newHeadlessRunner(def(dir, filepath.Dir(own)), "")
 	here.sessionID = r.sessionID
 	if !here.hasTranscript() {
 		t.Error("the transcript under its cwd's slug, in a projects dir that can't be listed")

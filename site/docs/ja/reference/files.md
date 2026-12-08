@@ -62,13 +62,6 @@ Desk を外すと (Settings → **Desks** の **Take out…**)、そのディレ
 `local.md` は Yoicks が一度だけ (コメントだけを書いて) 作り、そのあと自分からは書きません。Settings (⚙) → **Desks** で、その Desk の **Rules** からアプリで編集でき、そこで保存したときだけ書きます ([Desk から `local.md` を編集する](../guide/orchestrators#rules))。
 それぞれの orchestrator は自分の `orchestrator/` ディレクトリで動きます。会話は、ほかのディレクトリと同じく、Claude Code が[アカウント](#claude-accounts)の `projects/` に残します。
 
-古い Yoicks は、これらをほかの場所に置いていました。`homes/` の下のディレクトリ、`config.json` の `orchestrators` の項目と隣の `env.json` の環境変数、さらに前は `~/.local/share/herdr-yoicks/orchestrators/<name>/` と[状態のディレクトリ](#state-dir) (`headless/`、`todos/`、`schedules/`、`backups/local-<name>.md/`) です。
-ブリッジは最初の起動でこれらをそれぞれの Desk のディレクトリに移します。`homes/` は `desks/` になり、各項目はその `desk.json` に (`env` は `env.json` に) なり、`config.json` には並び順が `desk_order` として残ります。
-移すものや書き直すものは、先に元のまま状態のディレクトリの `backups/pre-desks-<時刻>/` に写します。`env.json` と、両方のファイルのバックアップ (Desk の環境変数が入っています) もそこに移します。Desk が動くのを確かめたら消してかまいません。
-どの Desk のものでもないファイルは元の場所に残し、ブリッジのログにその名前を書きます。
-会話は、orchestrator の古いディレクトリのプロジェクトディレクトリに残ります。Claude Code はそこで会話を見つけ、続きを書きます。
-古い Yoicks に戻すときは、ブリッジを止めてから、先にファイルをその写しと新しい場所から元に戻します (`config.json`、`env.json`、`desks/` を `homes/` に、など)。古い Yoicks はそこしか読まないので、戻さないと Desk が規則もセッションも無い状態で始まります。
-
 ## プラグインの状態 {#state-dir}
 
 ```text
@@ -80,7 +73,6 @@ Desk を外すと (Settings → **Desks** の **Take out…**)、そのディレ
 ├── agent-purposes.json         yoicks: ワーカーの目的の行
 ├── deploy-failed               redeploy.sh: stop の後に失敗したデプロイ (ブリッジが読むまで)
 ├── backups/config.json/        yoicks: 保存の前の config.json
-├── backups/pre-desks-<時刻>/   yoicks: Desk のディレクトリに移したもの
 └── canary.json                 claude-canary.sh: 最後の確認
 ```
 

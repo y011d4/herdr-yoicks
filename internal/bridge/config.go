@@ -36,15 +36,6 @@ func configFilePath() string {
 	return ""
 }
 
-// envFilePath is where the Desks' env was before each Desk had its own (env.json beside config.json, by Desk name;
-// "" without a config dir): prepareDesks moves it into the Desks.
-func envFilePath(configFile string) string {
-	if configFile == "" {
-		return ""
-	}
-	return filepath.Join(filepath.Dir(configFile), "env.json")
-}
-
 // tightenConfig takes group's and others' access to config.json and to each Desk's dir, desk.json and env.json away,
 // with a log line: env.json holds the Desk's secrets, and one made by hand, or replaced by a script, is 0644 under the
 // usual umask. A save from the app writes 0600 already (saveText); this is the bridge's start and each minute. Only a
@@ -140,13 +131,8 @@ func expandHome(v, home string) string {
 	return v
 }
 
-// modeTold: the orchestrators whose "mode" the log already has (parseOrchestrators); prWatchTold:
-// the log has the obsolete "pr_watch" (configFrom). Once per bridge: the file is read each minute.
-var (
-	modeMu      sync.Mutex
-	modeTold    = map[string]bool{}
-	prWatchTold sync.Once
-)
+// prWatchTold: the log has the obsolete "pr_watch" (configFrom). Once per bridge: the file is read each minute.
+var prWatchTold sync.Once
 
 var (
 	orchestratorNameRE = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
@@ -157,12 +143,8 @@ var (
 // puts them there (desks.go). Each has its own dir, <data>/desks/<name>, and runs as the bridge's own child
 // process (headless.go) with its env (string values; a leading ~ is expanded, so
 // "CLAUDE_CONFIG_DIR": "~/.config/claude/work" works). Malformed entries and repeated names
-// are dropped. With none left, there is one orchestrator named default. An entry's "mode" is
-// no longer read (every one runs headless; "tui" is gone): one other than "headless" is told
-// once, in the bridge's log, and runs headless all the same.
+// are dropped. With none left, there is one orchestrator named default.
 func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
-	modeMu.Lock()
-	defer modeMu.Unlock()
 	var out []OrchestratorDef
 	entries, _ := raw.([]any)
 	for _, e := range entries {
@@ -192,12 +174,6 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 					repos = append(repos, p)
 				}
 			}
-		}
-		// once per bridge: the file is read again each minute (configview.go)
-		if mode, set := entry["mode"]; set && mode != "headless" && !modeTold[name] {
-			modeTold[name] = true
-			shown, _ := json.Marshal(mode)
-			logf("[config] orchestrator %s: \"mode\": %s is no longer read: it runs headless, as every Desk does", name, shown)
 		}
 		out = append(out, deskDef(OrchestratorDef{Name: name, Label: label, Env: vars, Repos: repos, Problem: string(problem)}, data))
 	}

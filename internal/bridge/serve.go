@@ -45,9 +45,8 @@ func Serve(web fs.FS, rules string) error {
 		return errors.New("this binary has no web UI: build it first (pnpm run build:web), then go build ./cmd/yoicks; or set YOICKS_WEB_DIR")
 	}
 	log.SetFlags(0) // the lines go to bridge.log as they are, like console.error's
-	// each Desk's dir, with what an older bridge kept elsewhere moved in (config.json's orchestrators and env.json among
-	// it), before anything reads one; an env it can't read stops the start: never a Desk without its account
-	if err := prepareDesks(configFilePath(), dataDir(osHomedir()), firstNonEmpty(os.Getenv("HERDR_PLUGIN_STATE_DIR"), defaultStateDir()), time.Now()); err != nil {
+	// the default Desk, where there is none, before anything reads one
+	if err := prepareDesks(dataDir(osHomedir())); err != nil {
 		return err
 	}
 	cfg := loadConfig()

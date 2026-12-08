@@ -548,11 +548,6 @@ func TestCritNoOneTakesIt(t *testing.T) {
 	if got := critViews(b); len(got) != 1 || got[0].ID != running || len(newCritReviews(b.srv.cfg.StateDir).views()) != 0 {
 		t.Errorf("after Dismiss: %+v (the review runs on)", got)
 	}
-	// a file a bridge from before Homes were Desks wrote names the Desk `home`
-	os.WriteFile(filepath.Join(b.srv.cfg.StateDir, "crit-undelivered.json"), []byte(`[{"id":"old","paneId":"","home":"h1","url":"","text":"t"}]`), 0o600)
-	if got := newCritReviews(b.srv.cfg.StateDir).views(); len(got) != 1 || got[0].Desk != "h1" {
-		t.Errorf("an older file: %+v", got)
-	}
 }
 
 // defaultAgent is a process of the default Claude account (no CLAUDE_CONFIG_DIR), as paneAccount reads it: its pid.
@@ -1168,7 +1163,6 @@ func TestCritRefusals(t *testing.T) {
 		{`{"desk":"nope","url":"https://github.com/o/r/pull/1"}`, 404, "not_found"},
 		{`{"desk":"h1","url":"https://example.com/o/r/pull/1"}`, 400, "invalid_params"},
 		{`{"desk":"h1","url":"https://github.com/o/r/pull/1"}`, 404, "no_checkout"},
-		{`{"home":"h1","url":"https://github.com/o/r/pull/1"}`, 404, "no_checkout"}, // an app from before Homes were Desks
 	} {
 		if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(c.body)); code != c.code || !strings.Contains(out, c.what) {
 			t.Errorf("%s: %d %s", c.body, code, out)

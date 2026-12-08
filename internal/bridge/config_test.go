@@ -46,37 +46,6 @@ func TestConfig(t *testing.T) {
 				[]OrchestratorDef{{Name: "w", Label: "w", Desk: data + "/desks/w", Dir: data + "/desks/w/orchestrator", Env: map[string]string{"OK": "y"}}})
 		})
 
-		t.Run(`"mode" is no longer read: every entry runs headless, one other than "headless" told once in the log`, func(t *testing.T) {
-			logged := captureLog(t)
-			// what this bridge already told (another run of this test, in one process)
-			modeMu.Lock()
-			told := modeTold
-			modeTold = map[string]bool{}
-			modeMu.Unlock()
-			defer func() { modeMu.Lock(); modeTold = told; modeMu.Unlock() }()
-			eq(t, parseOrchestrators(fromJSON(t, `[{"name": "h", "mode": "headless"}, {"name": "t", "mode": "tui"}, {"name": "n"}]`), home, data),
-				[]OrchestratorDef{
-					{Name: "h", Label: "h", Desk: data + "/desks/h", Dir: data + "/desks/h/orchestrator", Env: map[string]string{}},
-					{Name: "t", Label: "t", Desk: data + "/desks/t", Dir: data + "/desks/t/orchestrator", Env: map[string]string{}},
-					{Name: "n", Label: "n", Desk: data + "/desks/n", Dir: data + "/desks/n/orchestrator", Env: map[string]string{}},
-				})
-			// its lines alone: the capture is the process's log, where a test before this one may still write a line
-			modeLines := func() []string {
-				var out []string
-				for _, l := range strings.Split(logged.String(), "\n") {
-					if strings.HasPrefix(l, "[config] orchestrator ") && strings.Contains(l, `: "mode": `) {
-						out = append(out, l)
-					}
-				}
-				return out
-			}
-			told1 := []string{`[config] orchestrator t: "mode": "tui" is no longer read: it runs headless, as every Desk does`}
-			eq(t, modeLines(), told1)
-			// read again (the bridge reads the file each minute): told once per bridge
-			parseOrchestrators(fromJSON(t, `[{"name": "t", "mode": "tui"}]`), home, data)
-			eq(t, modeLines(), told1)
-		})
-
 		t.Run("drops malformed entries and repeated names", func(t *testing.T) {
 			out := parseOrchestrators(fromJSON(t, `[null, "x", {"label": "no name"}, {"name": "../up"}, {"name": "a b"}, {"name": "ok"}, {"name": "ok", "label": "again"}]`),
 				home, data)
@@ -206,9 +175,8 @@ func TestTightenConfig(t *testing.T) {
 }
 
 // The bridge starts on config.json with the Desks as its orchestrators: each dir of desks/ with a desk.json, in desk_order and
-// the rest by name, its env env.json's (over one its desk.json may still have); a dir without desk.json, or under a name
-// that can't be one, is no Desk; one whose env.json doesn't parse is refused, never run without its env; and an
-// orchestrators config.json still has (the start moves it into the Desks) isn't read.
+// the rest by name, its env env.json's; a dir without desk.json, or under a name that can't be one, is no Desk; one whose
+// env.json doesn't parse is refused, never run without its env; and an orchestrators config.json has itself isn't read.
 func TestLoadConfigDesks(t *testing.T) {
 	dir, data := t.TempDir(), t.TempDir()
 	t.Setenv("HERDR_PLUGIN_CONFIG_DIR", dir)
@@ -224,7 +192,7 @@ func TestLoadConfigDesks(t *testing.T) {
 			os.WriteFile(filepath.Join(d, "env.json"), []byte(envJSON), 0o600)
 		}
 	}
-	desk("a", `{"label": "A", "env": {"CLAUDE_CONFIG_DIR": "/c/a", "TOKEN": "old"}}`, `{"TOKEN": "new"}`)
+	desk("a", `{"label": "A"}`, `{"CLAUDE_CONFIG_DIR": "/c/a", "TOKEN": "new"}`)
 	desk("b", `{}`, `{"CODEX_HOME": "/x/b", "N": 5}`)
 	desk("c", `{"label": "C"}`, `{`)
 	desk("d", "", `{"X": "1"}`)

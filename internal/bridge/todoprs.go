@@ -1,14 +1,11 @@
 package bridge
 
-// The checks of a Desk's to-do list, for a schedule (the app's To-do watch template runs `"$YOICKS_BIN" todo-status
-// <desk>`, waking the Desk on new lines). Each reads the list as the bridge keeps it (desks/<desk>/state/todos.json)
+// The check of a Desk's to-do list, for a schedule (the app's To-do watch template runs `"$YOICKS_BIN" todo-status
+// <desk>`, waking the Desk on new lines). It reads the list as the bridge keeps it (desks/<desk>/state/todos.json)
 // and asks the user's gh about all of its PRs in one `gh api graphql` call (one point of the 5000 an hour, the urls
-// as GraphQL variables, never in the query's text). Neither changes anything: the Desk, once woken, edits the items.
-//
-//   - todo-status <desk>: each item that may be out of date (statusLines): a PR merged, closed, unreadable or no
-//     longer ready to merge, or a worker that no longer runs (herdr's agent.list, the Desk's account).
-//   - todo-prs <desk>: its PRs that aren't open (prLines), the check of the PR merges template there was before To-do
-//     watch, kept for the schedules made from it.
+// as GraphQL variables, never in the query's text), and prints each item that may be out of date (statusLines): a PR
+// merged, closed, unreadable or no longer ready to merge, or a worker that no longer runs (herdr's agent.list, the
+// Desk's account). It changes nothing: the Desk, once woken, edits the items.
 
 import (
 	"context"
@@ -144,25 +141,11 @@ func itemRef(it TodoItem) string {
 	return ref + ")"
 }
 
-// prLines is what todo-prs prints of items, given each PR: the merged, closed and unreadable ones, in the list's
-// order, as `MERGED <url> (to-do <id>, worker <agent>)`.
-func prLines(items []TodoItem, prs map[string]prInfo) []string {
-	var lines []string
-	for _, it := range items {
-		u := itemPR(it)
-		state := firstNonEmpty(prs[u].State, "UNREADABLE")
-		if u == "" || state == "OPEN" {
-			continue
-		}
-		lines = append(lines, state+" "+u+itemRef(it))
-	}
-	return lines
-}
-
-// statusLines is what todo-status prints of items, in the list's order: a PR's item as todo-prs prints it, or, open
-// but not ready to merge, `OPEN <url>: <why> (to-do <id>, …)`; an item with a worker and no PR, `ENDED (to-do <id>,
-// worker <name>)` once no agent of that name runs (running: those that do). An item fine as it is prints nothing,
-// so adding one wakes nobody unless it is out of date already.
+// statusLines is what todo-status prints of items, in the list's order: a PR's item that isn't open as
+// `MERGED|CLOSED|UNREADABLE <url> (to-do <id>, worker <agent>)`, or, open but not ready to merge, `OPEN <url>: <why>
+// (to-do <id>, …)`; an item with a worker and no PR, `ENDED (to-do <id>, worker <name>)` once no agent of that name runs
+// (running: those that do). An item fine as it is prints nothing, so adding one wakes nobody unless it is out of date
+// already.
 func statusLines(items []TodoItem, prs map[string]prInfo, running map[string]bool) []string {
 	var lines []string
 	for _, it := range items {
@@ -238,19 +221,6 @@ func askPRs(urls []string, ask func(context.Context, []string) (map[string]prInf
 	return ask(ctx, urls)
 }
 
-// todoPRLines is todo-prs' answer for desk (one of desks, config.json's) from its list.
-func todoPRLines(desk string, desks []OrchestratorDef, ask func(context.Context, []string) (map[string]prInfo, error)) ([]string, error) {
-	_, items, urls, err := deskTodos(desk, desks)
-	if err != nil || len(urls) == 0 {
-		return nil, err
-	}
-	prs, err := askPRs(urls, ask)
-	if err != nil {
-		return nil, err
-	}
-	return prLines(items, prs), nil
-}
-
 // todoStatusLines is todo-status' answer for desk from its list: ask is gh's lookup, running herdr's (by the Desk's
 // account, its env's CLAUDE_CONFIG_DIR as its child runs under), each called only for an item it is about.
 func todoStatusLines(desk string, desks []OrchestratorDef, ask func(context.Context, []string) (map[string]prInfo, error),
@@ -293,12 +263,6 @@ func (c cli) deskCheck(name string, lines func(string, []OrchestratorDef) ([]str
 		fmt.Println(l)
 	}
 	return 0
-}
-
-func (c cli) todoPRs() int {
-	return c.deskCheck("todo-prs", func(desk string, desks []OrchestratorDef) ([]string, error) {
-		return todoPRLines(desk, desks, ghPRStates)
-	})
 }
 
 func (c cli) todoStatus() int {

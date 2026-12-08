@@ -66,18 +66,6 @@ from the app, when you save there ([Editing `local.md` from the Desk](../guide/o
 runs in its `orchestrator/` directory; Claude Code keeps its conversation in the [account's](#claude-accounts)
 `projects/`, as for any directory.
 
-An older Yoicks kept these elsewhere: the directories in `homes/`, a Desk's entry in `config.json`'s `orchestrators`
-and its env in `env.json` beside it, and before that its files in `~/.local/share/herdr-yoicks/orchestrators/<name>/`
-and in the [state directory](#state-dir) (`headless/`, `todos/`, `schedules/`, `backups/local-<name>.md/`). The bridge
-moves them into each Desk's directory at its first start: `homes/` becomes `desks/`, each entry its `desk.json` (its
-`env` its `env.json`), and `config.json` keeps their order as `desk_order`. What it moves or rewrites is copied first,
-as it was, to `backups/pre-desks-<time>/` in the state directory, with `env.json` and the backups of both files (they
-hold the Desks' env); delete it once the Desks work. What no Desk has stays where it was, named in the bridge's log.
-The conversation stays in the project directory of the orchestrator's old directory, where Claude Code finds it and
-goes on with it. To go back to an older Yoicks, stop the bridge and put the files back first, from that copy and
-their new places (`config.json`, `env.json`, `desks/` to `homes/`, …): the older one reads only those, and would start
-its Desks with no rules and no session.
-
 ## The plugin's state {#state-dir}
 
 ```text
@@ -89,7 +77,6 @@ its Desks with no rules and no session.
 ├── agent-purposes.json         yoicks: the workers' purpose lines
 ├── deploy-failed               redeploy.sh: a deploy that failed past its stop, until the bridge reads it
 ├── backups/config.json/        yoicks: config.json before a save
-├── backups/pre-desks-<time>/   yoicks: what it moved into the Desks
 └── canary.json                 claude-canary.sh: the last check
 ```
 

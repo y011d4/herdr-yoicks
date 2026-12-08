@@ -279,11 +279,20 @@ func setup(tmp string) error {
 	if err := os.WriteFile(filepath.Join(tdir, sessionID+".jsonl"), []byte(transcript), 0o644); err != nil {
 		return err
 	}
-	cfg := map[string]any{"orchestrators": []any{map[string]any{"name": "test", "label": "Test",
-		"env": map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(tmp, "claude-b")}}}}
-	b, _ := json.Marshal(cfg)
-	if err := os.WriteFile(filepath.Join(tmp, "config", "config.json"), b, 0o644); err != nil {
+	// one Desk, test, in its dir (desks.go), under the other account
+	desk := filepath.Join(tmp, "data", "herdr-yoicks", "desks", "test")
+	if err := os.MkdirAll(desk, 0o700); err != nil {
 		return err
+	}
+	env, _ := json.Marshal(map[string]string{"CLAUDE_CONFIG_DIR": filepath.Join(tmp, "claude-b")})
+	for file, text := range map[string]string{
+		filepath.Join(desk, "desk.json"):            `{"label": "Test"}`,
+		filepath.Join(desk, "env.json"):             string(env),
+		filepath.Join(tmp, "config", "config.json"): `{"desk_order": ["test"]}`,
+	} {
+		if err := os.WriteFile(file, []byte(text), 0o600); err != nil {
+			return err
+		}
 	}
 	// fake herdr / gh CLIs: log their argv, do nothing
 	log := filepath.Join(tmp, "cli.log")

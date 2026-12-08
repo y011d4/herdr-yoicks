@@ -116,9 +116,6 @@ func diskConfig(path, data string) (file map[string]any, rev, problem string, re
 	}
 	file, rev, problem, readable = diskJSON(path, "config.json", "the bridge would start on its defaults")
 	desks := readDesks(data, deskOrder(file))
-	if _, there := file["orchestrators"]; there { // an older bridge's, or written by hand: the start moves it into the Desks
-		problem = firstNonEmpty(problem, `config.json has "orchestrators", which the bridge moves into its Desks' directories (desks/) when it starts: restart it`)
-	}
 	for _, d := range desks {
 		problem = firstNonEmpty(problem, d.problem)
 	}

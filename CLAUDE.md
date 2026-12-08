@@ -86,22 +86,14 @@ All in `internal/bridge/` (one package):
   `env.json/`, `local.md/`) and `orchestrator/`, its orchestrator's cwd (`Dir`). The dirs of `desks/` with a `desk.json`
   are the Desks (`readDesks`, a name `orchestratorNameRE` takes; in config.json's `desk_order`, the rest by name); what
   reads a config sees them as config.json's `orchestrators` were (`withDesks`: desk.json's keys, the dir's name, env.json
-  over desk.json's env), so `configFrom`, `fileSchedules` and the view read them unchanged, and a Desk whose files can't
+  for its env), so `configFrom`, `fileSchedules` and the view read them unchanged, and a Desk whose files can't
   be read gets `deskProblem` for its env: `OrchestratorDef.Problem`, its Start refused (`refusedEnv`), its schedules run
   none and keep their records. What goes in a Desk makes only a dir in one that is there (`mkdirIn`: `writeDeskFile`, the
   orchestrator's cwd, the rules' save), so a Desk taken out (`removeDesk`: its dir moved to `<data>/removed/<name>-<time>/`
   by the `PATCH /api/config` that takes it out, once stopped) isn't made again before the restart, and a Start or a rules
   save of it is 409 `gone`; one deleted by hand has its child stopped at the minute's look (`stopGoneDesks`).
-  `prepareDesks` (Serve, before `loadConfig`) moves an older bridge's layout in, each step only while there is something
-  to move: `homes/` renamed `desks/`; config.json's `orchestrators` into each Desk's desk.json and env.json (env.json
-  beside config.json over the entry's env), then config.json written without them, with `desk_order` (that write ends
-  the step; until then a start does it again, its entries winning); config.json as it was, env.json and the old backups
-  of both set aside in `<state>/backups/pre-desks-<time>/`; a dir no entry names that is no Desk to removed/; the files
-  of before the Desk dirs (`<data>/orchestrators/<name>`, `<state>/{headless,todos,schedules}/<name>.json`,
-  `<state>/backups/local-<name>.md/`: `moveLegacyFiles`, file by file, never over one there, what no Desk has left and
-  logged); with no Desk at all, the bridge's default made one. An env.json it can't read stops `Serve`. The
-  orchestrator's Claude Code project dir stays under its old cwd's slug: `--resume` goes on in it (`hasTranscript`). An
-  orphan of an older bridge carries the old MCP config path, also taken as the marker (`legacyMCPConfig`)
+  `prepareDesks` (Serve, before `loadConfig`) makes the bridge's default a Desk where data has none. The orchestrator's
+  Claude Code project dir may be under an older cwd's slug: `--resume` goes on in it (`hasTranscript`)
 - `auth.go` / `notify.go` / `config.go` — token, agent-status fanout + optional ntfy, config
   (config also parses `launch_profiles`, merged over built-in defaults)
 - `configview.go` — config.json and the Desks for the app's Settings. `GET /api/config` (`configView`): the files' values (not the
@@ -115,11 +107,9 @@ All in `internal/bridge/` (one package):
   on a SIGTERM (the orchestrators stopped, their `wanted` kept), then `syscall.Exec`s `selfExe serve`, so the pid (the
   pid file's), the log and the environment (herdr's plugin dirs) stay, and the Desks that ran are resumed (a stop asked
   for while it ends wins: no exec then, or `yoicks stop` would have signalled an image that is gone). An answer is built
-  from one read of the files (`diskConfig`: config.json and each Desk's two, the rev over them all, `revOf`; a
-  config.json that still has `orchestrators` is a problem until the start moves them), so its rev, its values and its keys speak of the same content. Refused
+  from one read of the files (`diskConfig`: config.json and each Desk's two, the rev over them all, `revOf`), so its rev, its values and its keys speak of the same content. Refused
   where the app couldn't follow or the bridge couldn't come back: a file that isn't a JSON object (it would start on
-  its defaults), a changed host or port, a binary that is gone. `parseOrchestrators` tells an entry's obsolete
-  `"mode"` once per bridge (`modeTold`), as the file is now read each minute.
+  its defaults), a changed host or port, a binary that is gone.
 - `configedit.go` — `PATCH /api/config {baseRev, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}`: the only
   keys the app can set (`DisallowUnknownFields`: never `host`, `port` or `notify_url`). `publicUrl` is where the connect
   QR sends the token (`publicURLError`: http(s), no user, no `?` or `#`; stored as the bridge reads it), and its save is
@@ -128,8 +118,7 @@ All in `internal/bridge/` (one package):
   `apply` edits them, and `splitDesks` takes them back out, each entry its Desk's desk.json, its env its env.json (one
   taken empty is written `{}`: a save never deletes), their order config.json's `desk_order`; each through `saveText`
   with its own rev and its Desk's `backups/`, a new Desk's dir made first (one there that is no Desk: 409), env.json
-  before desk.json, config.json last. An env a desk.json still has moves into env.json at a save of `orchestrators`
-  (`apply`'s `moved`, a note in the log and on the PC). A Desk entry's `env` is the changes to its other variables, by name (`envEditError`:
+  before desk.json, config.json last. A Desk entry's `env` is the changes to its other variables, by name (`envEditError`:
   a value sets one, null takes one out, one not named stays; setting what a Start refuses, `refusedEnv`, or what never
   reaches the child, `TERM` and `HERDR_*`, is refused, taking one out never; nothing else, `PATH` and a proxy neither:
   the token is the boundary, and it already reaches a shell): a value goes in and no answer, log line or notification
@@ -169,8 +158,7 @@ All in `internal/bridge/` (one package):
   run again; a schedule turned off takes its own back, `dropWake`). A stopped Desk is never started: an `at` waits
   for its Start (12 h, the latest day only), an `every` skips (one whose window closed meanwhile waits for it to open);
   6 wake-ups an hour per Desk on their own (Run now isn't held, and sends all its check gives now, a first look's too, new or not, a new_lines one's each line once); past 20 new lines, the rest come at the next run. Records in its Desk's `state/schedules.json`; state `orchestrators[].schedules` (`{id, enabled, nextAt, last}`),
-  `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {desk, list}}` (`home` for
-  `desk` read too, as an app from before Homes were called Desks sends it)
+  `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {desk, list}}`
   (`SchedulesEdit.apply`: by id, keys it doesn't know kept; the PC is told which got a new command), and
   `POST /api/orchestrators/:name/schedules/:id/run`, Run now (while the Desk runs; it answers with the result). The app's
   sheet is `ui/Schedules.tsx` (Settings' Desks → Schedules, and the Desk's warning line's Open while one's last run failed;
@@ -183,8 +171,7 @@ All in `internal/bridge/` (one package):
   read at; Add from template…, beside + Add a schedule, is a menu of its templates, each opening a new one's editor
   filled for that Desk (a menu up takes Escape, not the sheet: sheet.ts): the bridge's,
   `schedule.go`'s `scheduleTemplates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
-  cold open's budget; built in: To-do watch, a `#!/bin/sh` script whose comments say what `"$YOICKS_BIN" todo-status <desk>`, its last line, does, every 60 minutes, waking on new lines;
-  it took the place of PR merges, `todo-prs` each minute, whose schedules run on).
+  cold open's budget; built in: To-do watch, a `#!/bin/sh` script whose comments say what `"$YOICKS_BIN" todo-status <desk>`, its last line, does, every 60 minutes, waking on new lines).
 - `activity.go` — a Desk's activity log, which the app's topics list reads (what moved since the user looked): its Desk's `state/activity.json`, the newest
   500 within 7 days, with the user's last look (`seen`: one for every device). Noted where each thing happens
   (`activityLog.Add`: its lock taken last, the State it changes sent on its own): the bridge's start (`deployed` or
@@ -200,7 +187,7 @@ All in `internal/bridge/` (one package):
   stay
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
-  `{desk, url}` (`home` for `desk` too, as for schedules; a to-do's github.com PR: in a checkout of its repo among herdr's
+  `{desk, url}` (a to-do's github.com PR: in a checkout of its repo among herdr's
   workspaces, `checkoutsOf`, by its origin's last two parts, the one on the PR's branch first, `prRefs` (gh: its two
   branches, a fork's never on one here), with `crit --no-open` as an agent's (a stacked PR's with `--base-branch` its base,
   `critJob.base`, not in its key); with none on it (two stacked PRs in one worktree), a worktree of the bridge's,
@@ -262,7 +249,7 @@ All in `internal/bridge/` (one package):
   then the bridge runs crit's next_command, `crit --session <it> --no-open` (round-complete: the page shows the new
   round, threads carried forward with their replies), on the same locked thread (Pdeathsig). One no one takes is
   `undelivered` (an id of its own: the review runs on, its next round at once), in the State and
-  `<state>/crit-undelivered.json`, an older bridge's `home` read as its `desk`, until `DELETE /api/crit/<id>` dismisses
+  `<state>/crit-undelivered.json`, until `DELETE /api/crit/<id>` dismisses
   it. It ends at an Approve (`approved: true`: crit's client stops its daemon itself; the agent is told, `critApproved`,
   and where `pushBranch` gives the checkout's branch (a review worktree's: its PR's, not a fork's), not origin's default or
   a detached HEAD, that is
@@ -297,15 +284,14 @@ All in `internal/bridge/` (one package):
 - `cli.go` (`cmd/yoicks` is its main) — plugin entrypoints: serve (the bridge) | run |
   start | stop | status | qr, plus the agent commands, for any agent in a pane (a Desk has the same
   as its MCP tools): `overview` (read-only text summary of the other agents; pure part in
-  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`; and `todo-status <desk>` / `todo-prs <desk>` (`todoprs.go`, a
-  schedule's checks of a Desk's to-do list, so not account-confined: the list is the user's file; its github.com PRs in
+  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`; and `todo-status <desk>` (`todoprs.go`, a
+  schedule's check of a Desk's to-do list, so not account-confined: the list is the user's file; its github.com PRs in
   one `gh api graphql` call, the URLs as variables, 1 point for 30). `todo-status` (the To-do watch template's) prints only
   the items that may be out of date (`statusLines`), by id and worker, never the text the Desk may reword:
   `MERGED|CLOSED|UNREADABLE <url>`, `OPEN <url>: <why>` (`prInfo.NotReady`: draft, changes requested, conflicts, CI
   failing; nothing while unknown or pending), and for an item with a worker and no PR `ENDED` once no agent of that name
-  runs under the Desk's account (`runningAgents`: herdr's agent.list, `paneAccount`, an account it can't tell counting as running; herdr failing fails the check);
-  `todo-prs` (the older PR merges template's) the first kind alone (`prLines`). `agent
-  start` gives the new tab the caller's account as env (`accountEnv`), so workers need no direnv;
+  runs under the Desk's account (`runningAgents`: herdr's agent.list, `paneAccount`, an account it can't tell counting as running; herdr failing fails the check).
+  `agent start` gives the new tab the caller's account as env (`accountEnv`), so workers need no direnv;
   it refuses only where direnv positively reports another account, and a `--cwd` outside a git checkout (`gitTop`)
   unless `--outside-repo <why>` says why (the `agent_start` tool's `outside_repo`): a worker's work is in a repository,
   where its diff and its PR are reviewed (crit), never a folder above repositories. It also marks that tab's shell
@@ -473,8 +459,7 @@ All in `internal/bridge/` (one package):
   (imports rules.md, then the user's local.md, which is created once and never overwritten),
   and rules.md (the bundled `orchestrator/rules.md`); a `.claude/settings.json` the TUI orchestrators had there (their
   yoicks allowlist) is removed. Each runs as the bridge's own child (**Headless orchestrators**, below), with the entry's
-  `env`, from its Desk's Start (`POST /api/orchestrators/:name/start`); the TUI mode (an agent in a herdr pane) is gone,
-  and an entry's `"mode"` is no longer read (one other than `"headless"` is logged once at start). Without
+  `env`, from its Desk's Start (`POST /api/orchestrators/:name/start`); the TUI mode (an agent in a herdr pane) is gone. Without
   any Desk, there is one named `default` (`prepareDesks` makes its dir). Typically one per Claude account. The state's `orchestrators[]` is built
   from the runners (`clientState`): `paneId` `hl:<name>` while its child runs, `agents` its account's agent panes.
   A fresh app open (empty hash) lands on a **Desk** (`#/desk/<name>`; bare `#/desk` = the one used
@@ -573,9 +558,7 @@ All in `internal/bridge/` (one package):
   `Compacted · context 64% → 12%`, the figures by its item's id from state `headless.compactions`, set once Claude Code has said
   them; `Compaction failed: …` in orange), nothing over the composer, and a
   composer (a Desk has no terminal: ■ on the typing bubble interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Pane.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`ui/Dashboard.tsx`) feeds the
-  rows and `deskSummary`. There is no list of every agent: each Desk lists its own, and the
-  agents list's old routes (`#/agents`, `#/agents/<name>`) go to the default Desk and to that Desk, and its routes from
-  when Desks were called Homes, `#/home` and `#/home/<name>`, to `#/desk` and `#/desk/<name>`.
+  rows and `deskSummary`. There is no list of every agent: each Desk lists its own.
   A Desk's agents are its column's rows, blocked first (under Needs you), then working, done, idle (`byUrgency`; `AgentRow`, with the time; a tap
   anywhere on one (but on its Ask or ↗) opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM`/`RowMenuItems`, in `Dashboard.tsx`; Enter/Space too;
   no button at rest, in every part of the column: with a mouse, while hovered, focused or its menu open, its actions in its time's and status's
@@ -694,7 +677,7 @@ All in `internal/bridge/` (one package):
   wake-up, as there is nothing for it to do, and the list it reads shows the due) (`tickedOff`: coalesced as a worker's wake-ups; a stopped Desk is never told, its next start neither: the user knows, and
   the list shows it), unlike the orchestrator's own done; an item come due is checked first, once per due, from the bridge's
   minute tick (`TakeDue` marks it `checking` until `todoCheckWait`, 5 min, in todos.json; http.go's `checkDue`): a
-  github.com PR's is looked up as `todo-prs` does (`s.prStates`, gh), merged or closed taken off unreminded and the Desk
+  github.com PR's is looked up as `todo-status` does (`s.prStates`, gh), merged or closed taken off unreminded and the Desk
   told (`[yoicks] to-do taken off, its PR was merged|closed unmerged: …`); the rest wake a running Desk with `[yoicks]
   to-do due: <text> (id <id>, <agent>, <url>)`, whose `todo` `edit` (`{id, text?, due?}`: the id alone confirms it, a
   later due puts it off, unreminded) has the user reminded of it as it then reads, and whose done of it reminds of

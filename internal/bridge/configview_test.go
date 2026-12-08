@@ -7,12 +7,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
-	"time"
 )
 
 // configBridge runs a bridge whose config.json is `text` ("" = none), in a config dir of its own
-// (HERDR_PLUGIN_CONFIG_DIR), with a fresh HOME, as Serve starts one: its orchestrators (and an env.json the test wrote
-// beside it before) moved into the Desks' dirs (prepareDesks), each then the Desk of its desk.json and env.json.
+// (HERDR_PLUGIN_CONFIG_DIR), with a fresh HOME, as Serve starts one: text's orchestrators, for brevity, are written as
+// the Desks they stand for (writeDesks).
 func configBridge(t *testing.T, text string) (b *testBridge, file string) {
 	t.Helper()
 	dir, home, state := t.TempDir(), t.TempDir(), t.TempDir()
@@ -23,16 +22,57 @@ func configBridge(t *testing.T, text string) (b *testBridge, file string) {
 	t.Setenv("HERDR_YOICKS_PORT", "")
 	file = filepath.Join(dir, "config.json")
 	if text != "" {
-		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
+		writeDesks(t, file, text, dataDir(home))
 	}
-	if err := prepareDesks(file, dataDir(home), state, time.Now()); err != nil {
+	if err := prepareDesks(dataDir(home)); err != nil {
 		t.Fatal(err)
 	}
 	cfg := loadConfig()
 	cfg.StateDir = state
 	return startBridge(t, cfg, nil, nil), file
+}
+
+// writeDesks writes text as config.json, but its orchestrators: each entry with a usable name (the first of each) is a
+// Desk in data, its keys but name and env its desk.json, its env its env.json, and config.json gets desk_order for them.
+func writeDesks(t *testing.T, file, text, data string) {
+	t.Helper()
+	top, err := parseObject([]byte(text))
+	raw, ok := top.get("orchestrators")
+	if err != nil || !ok {
+		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		return
+	}
+	var raws []json.RawMessage
+	json.Unmarshal(raw, &raws)
+	names := []string{}
+	for _, r := range raws {
+		obj, err := parseObject(r)
+		var name string
+		if n, ok := obj.get("name"); err == nil && ok {
+			json.Unmarshal(n, &name)
+		}
+		if err != nil || !orchestratorNameRE.MatchString(name) || slices.Contains(names, name) {
+			continue
+		}
+		dir := filepath.Join(data, "desks", name)
+		os.MkdirAll(dir, 0o700)
+		if r, ok := obj.get("env"); ok {
+			if env, err := parseObject(r); err == nil && len(env) > 0 {
+				os.WriteFile(filepath.Join(dir, "env.json"), indented(env), 0o600)
+			}
+		}
+		obj.del("name")
+		obj.del("env")
+		os.WriteFile(filepath.Join(dir, "desk.json"), indented(obj), 0o600)
+		names = append(names, name)
+	}
+	top.del("orchestrators")
+	top.set("desk_order", names)
+	if err := os.WriteFile(file, indented(top), 0o644); err != nil {
+		t.Fatal(err)
+	}
 }
 
 // deskFile is one of a configBridge's Desk's files, as it is now ("" = none).

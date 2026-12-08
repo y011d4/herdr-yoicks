@@ -4,10 +4,8 @@
  *   #/pane/<id>      a pane, in a drawer over the screen it came from (an orchestrator's pane opens as its Desk)
  *   #/settings       Settings, in front of the screen it came from
  * An empty hash (a fresh open) goes to the default Desk once a State exists, and so does a hash that names nothing
- * (#/desk: the default Desk; an overlay opened with no screen under it closes to it). The agents list's old routes
- * (#/agents, #/agents/<name>) go to the default Desk and to that Desk. Its routes from when Desks were Homes, #/home and
- * #/home/<name>, go to #/desk and #/desk/<name>. A State with no Desk at all shows what one is
- * and Add a Desk (`none`); today's bridge never sends one (with none configured it runs one named `default`).
+ * (#/desk: the default Desk; an overlay opened with no screen under it closes to it). A State with no Desk at all shows
+ * what one is and Add a Desk (`none`); today's bridge never sends one (with none configured it runs one named `default`).
  */
 import type { AppState, OrchestratorView } from './types.ts';
 
@@ -38,11 +36,11 @@ export function deskName(hash: string): string | null {
   }
 }
 
-/** The orchestrator a #/desk/<name> route names (or the agents list's old #/agents/<name>). */
+/** The orchestrator a #/desk/<name> route names. */
 export function deskOf(hash: string, state: AppState | null): OrchestratorView | undefined {
   let name: string;
   try {
-    name = decodeURIComponent(hash.replace(/^#\/(?:desk|agents)\//, ''));
+    name = decodeURIComponent(hash.replace(/^#\/desk\//, ''));
   } catch {
     return undefined;
   }
@@ -92,14 +90,6 @@ export function resolveRoute(hash: string, state: AppState | null, lastDesk: str
     if (!state) return { kind: 'loading' };
     const o = deskOf(hash, state);
     return o ? { kind: 'desk', name: o.name, paneId: o.paneId } : { kind: 'redirect', hash: '#/desk', replace: true }; // gone: the default one
-  }
-  // a Desk's route from when Desks were Homes (a notification, a bookmark, an open tab): #/home/<name> is #/desk/<name>
-  if (hash === '#/home' || hash.startsWith('#/home/')) return { kind: 'redirect', hash: `#/desk${hash.slice(6)}`, replace: true };
-  // the agents list's old routes: #/agents/<name> its Desk, #/agents the default one
-  if (hash === '#/agents' || hash.startsWith('#/agents/')) {
-    if (!state) return { kind: 'loading' };
-    const o = deskOf(hash, state);
-    return { kind: 'redirect', hash: o ? deskHash(o.name) : '#/desk', replace: true };
   }
   if (hash.startsWith('#/pane/')) {
     let paneId: string;
