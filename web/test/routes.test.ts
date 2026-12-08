@@ -33,7 +33,7 @@ describe('resolveRoute — the default Desk (a fresh open, and #/desk)', () => {
 
   it('a Desk that isn’t there goes to #/desk, also with no Desk at all (one hop, then the screen for none)', () => {
     assert.deepEqual(resolveRoute('#/desk/gone', state(), null), replace('#/desk'));
-    assert.deepEqual(resolveRoute('#/agents', state(), null), replace('#/desk'));
+    assert.deepEqual(resolveRoute('#/nope', state(), null), replace('#/desk'));
     assert.deepEqual(resolveRoute('#/settings', state(), null), { kind: 'settings' }); // Settings is in reach without one
   });
 
@@ -83,19 +83,6 @@ describe('resolveRoute — the rest', () => {
 
   it('a broken or unknown hash goes to the default Desk, in its place', () => {
     for (const hash of ['#/pane/%E0%A4%A', '#/nope', '#/agentsx', '#settings', '#/']) assert.deepEqual(resolveRoute(hash, s, null), replace('#/desk'), hash);
-  });
-
-  it("the agents list's old routes: #/agents/<name> its Desk, else the default Desk, in their place", () => {
-    assert.deepEqual(resolveRoute('#/agents/a', s, null), replace('#/desk/a'));
-    for (const hash of ['#/agents', '#/agents/nope', '#/agents/%E0%A4%A']) assert.deepEqual(resolveRoute(hash, s, null), replace('#/desk'), hash);
-    assert.deepEqual(resolveRoute('#/agents/a', null, null), { kind: 'loading' }, 'its Desk once the State says which');
-  });
-
-  it('a route from when Desks were Homes: #/home/<name> is #/desk/<name>, #/home is #/desk, in their place', () => {
-    assert.deepEqual(resolveRoute('#/home/a', s, null), replace('#/desk/a'));
-    assert.deepEqual(resolveRoute('#/home/a', null, null), replace('#/desk/a'), 'before any State too');
-    assert.deepEqual(resolveRoute('#/home', s, null), replace('#/desk'));
-    assert.deepEqual(resolveRoute('#/homes', s, null), replace('#/desk'), 'nothing else: the default Desk');
   });
 
   it('settings', () => {

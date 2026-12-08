@@ -252,6 +252,3 @@ all of it yours to change before **Add**:
   list with its link as `url` and the worker that opened it as `agent`; give a PR's link only to the item for merging
   it."
 - What is out of date already when you add it is taken as told (as any check's first look): **Run now** sends it.
-- A schedule made from the **PR merges** template there was before runs on: its check, [`yoicks todo-prs <desk>`](../reference/cli),
-  each minute, prints only the PRs merged, closed or unreadable. Next to it, a To-do watch may tell the Desk of the same
-  merge: its instruction has the Desk skip an item already off its list.

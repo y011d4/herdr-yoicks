@@ -535,7 +535,7 @@ func (b *schedBridge) restart() {
 // A new_lines check that gave nothing saves no lines (an empty map isn't written); read back after a restart, its
 // first line wakes the Desk (it once wrote into a nil map: the bridge died, and again at each start).
 func TestScheduleNewLinesAfterAnEmptyRestart(t *testing.T) {
-	b := startSchedules(t, `[{"id": "prs", "every": 1, "tz": "UTC", "command": "todo-prs", "wake_on": "new_lines", "prompt": "Each."}]`)
+	b := startSchedules(t, `[{"id": "prs", "every": 1, "tz": "UTC", "command": "todo-status", "wake_on": "new_lines", "prompt": "Each."}]`)
 	b.start(t)
 	b.waitStatus(t, "idle")
 	b.look("2026-11-30 09:00:30") // baseline: nothing
@@ -795,8 +795,8 @@ func TestSchedulesPatch(t *testing.T) {
 	if s := v.Orchestrators[0].Schedules; len(s) != 2 || s[1].Command != "gh search prs" || s[1].WakeOn != "new_lines" || s[0].Enabled {
 		t.Errorf("%+v", s)
 	}
-	// none: the list empty (named `home`, as an app from before Homes were Desks sends it)
-	if status, out := patch(`{"baseRev": "REV", "schedules": {"home": "personal", "list": []}}`); status != 200 {
+	// none: the list empty
+	if status, out := patch(`{"baseRev": "REV", "schedules": {"desk": "personal", "list": []}}`); status != 200 {
 		t.Fatalf("%d %s", status, out)
 	}
 	if got := b.deskFile(t, "personal", "desk.json"); strings.Contains(got, "schedules") {

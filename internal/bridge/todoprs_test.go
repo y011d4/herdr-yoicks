@@ -71,54 +71,6 @@ func TestPRArgsAndStates(t *testing.T) {
 	}
 }
 
-// todo-prs reads a Desk's list as the bridge keeps it and prints its PRs that aren't open, all looked up
-// at once; nothing is asked without a PR; another Desk's name, an unreadable list and gh's failure are errors.
-func TestTodoPRLines(t *testing.T) {
-	data := t.TempDir()
-	desks := []OrchestratorDef{deskDef(OrchestratorDef{Name: "personal"}, data), deskDef(OrchestratorDef{Name: "side"}, data)}
-	for _, h := range desks {
-		os.MkdirAll(filepath.Join(h.Desk, "state"), 0o700)
-	}
-	const merged, closed, unread, open = "https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2", "https://github.com/o/r/pull/3", "https://github.com/o/r/pull/4"
-	todos := newTodoStore(map[string]string{"personal": desks[0].stateFile("todos.json")})
-	items, _, err := todos.Apply("personal", todoIn{Add: []todoAdd{{Text: "merge #1", URL: merged + "/files", Agent: "w-one"}, {Text: "merge #2", URL: closed},
-		{Text: "merge #3", URL: unread}, {Text: "merge #4", URL: open}, {Text: "read the docs", URL: "https://example.com/"}, {Text: "run /login"},
-		{Text: "deploy after #1", URL: merged}}}, nowMs())
-	if err != nil {
-		t.Fatal(err)
-	}
-	var asked [][]string
-	ask := func(_ context.Context, urls []string) (map[string]prInfo, error) {
-		asked = append(asked, urls)
-		return map[string]prInfo{merged: {State: "MERGED"}, closed: {State: "CLOSED"}, unread: {}, open: {State: "OPEN", NotReady: []string{"CI failing"}}}, nil
-	}
-	lines, err := todoPRLines("personal", desks, ask)
-	want := []string{"MERGED " + merged + " (to-do " + items[0].ID + ", worker w-one)", "CLOSED " + closed + " (to-do " + items[1].ID + ")",
-		"UNREADABLE " + unread + " (to-do " + items[2].ID + ")", "MERGED " + merged + " (to-do " + items[6].ID + ")"}
-	if err != nil || !slices.Equal(lines, want) || len(asked) != 1 || !slices.Equal(asked[0], []string{merged, closed, unread, open}) {
-		t.Errorf("%q %v, asked %q", lines, err, asked)
-	}
-	// a list with no PR (side's: none at all) asks nothing
-	if lines, err := todoPRLines("side", desks, ask); err != nil || lines != nil || len(asked) != 1 {
-		t.Errorf("no PR: %q %v, asked %d", lines, err, len(asked))
-	}
-	if _, err := todoPRLines("work", desks, ask); err == nil || err.Error() != "no Desk named work (no desk.json in its desks/ dir)" {
-		t.Errorf("a Desk not configured: %v", err)
-	}
-	if _, err := todoPRLines("personal", desks, func(context.Context, []string) (map[string]prInfo, error) {
-		return nil, errors.New("gh is not logged in")
-	}); err == nil || err.Error() != "gh is not logged in" {
-		t.Errorf("gh failing: %v", err)
-	}
-	os.WriteFile(desks[1].stateFile("todos.json"), []byte(`[{"id":`), 0o600)
-	if _, err := todoPRLines("side", desks, ask); err == nil {
-		t.Error("a list that can't be read: no error")
-	}
-	if code := CLI([]string{"todo-prs"}, nil, ""); code != 2 {
-		t.Errorf("no Desk: exit %d", code)
-	}
-}
-
 // gh's answer is read even when it exits non-zero; its failures are told as the schedule's alert shows them.
 func TestGHPRStates(t *testing.T) {
 	bin := t.TempDir()
@@ -210,6 +162,10 @@ func TestTodoStatusLines(t *testing.T) {
 	}
 	if _, err := todoStatusLines("side", desks, ask, running); err == nil {
 		t.Error("a Desk not configured: no error")
+	}
+	os.WriteFile(desks[0].stateFile("todos.json"), []byte(`[{"id":`), 0o600)
+	if _, err := todoStatusLines("personal", desks, ask, running); err == nil {
+		t.Error("a list that can't be read: no error")
 	}
 	if code := CLI([]string{"todo-status"}, nil, ""); code != 2 {
 		t.Errorf("no Desk: exit %d", code)

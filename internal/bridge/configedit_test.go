@@ -50,7 +50,7 @@ func TestConfigPatch(t *testing.T) {
   "pr_watch": false,
   "future_key": {"kept": [1, 2]},
   "orchestrators": [
-    {"name": "personal", "label": "Personal", "mode": "headless"},
+    {"name": "personal", "label": "Personal"},
     "not an entry",
     {"name": "work", "env": {"GH_TOKEN": "ghp_kept", "CLAUDE_CONFIG_DIR": "/home/u/.config/claude/work"}, "label": "Work"},
     {"name": "bad name", "label": "ignored by the bridge"}
@@ -73,8 +73,7 @@ func TestConfigPatch(t *testing.T) {
 		}
 		return order
 	}
-	// as the start left it (prepareDesks): the Desks in their dirs (a mode is no longer read; what the bridge read no
-	// Desk of stays in the backup), the rest of config.json as it was, desk_order last
+	// as the start found it: the Desks in their dirs, the rest of config.json as it was, desk_order last
 	migrated := read()
 	if got := keys(migrated); !slices.Equal(got, []string{"port", "notify_url", "pr_watch", "future_key", "launch_profiles", "desk_order"}) ||
 		!strings.Contains(migrated, "\"desk_order\": [\n    \"personal\",\n    \"work\"\n  ]") {
@@ -605,10 +604,8 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 }
 
 // A Desk's env.json: an edit by hand waits for a restart as config.json's does, and counts in the rev; a value never
-// reaches an answer, the log or a notification; an env its desk.json still has (written by hand, as config.json's entry
-// once had) moves into env.json at the next save of the Desks, env.json's value winning one both have, as the bridge
-// reads them; a Desk taken out takes its env.json along (to removed/); one that isn't a JSON object is saved over by
-// nothing and refuses its Desk's start.
+// reaches an answer, the log or a notification; a Desk taken out takes its env.json along (to removed/); one that isn't
+// a JSON object is saved over by nothing and refuses its Desk's start.
 func TestConfigDeskEnv(t *testing.T) {
 	logs := captureLog(t)
 	b, file := configBridge(t, `{"orchestrators": [{"name": "personal", "env": {"CLAUDE_CONFIG_DIR": "/c/personal", "GH_TOKEN": "from-config", "EDITOR": "vi"}}, {"name": "work"}]}`)
@@ -618,32 +615,31 @@ func TestConfigDeskEnv(t *testing.T) {
 		t.Fatalf("after the start: %+v", v)
 	}
 
-	// by hand: work's env, and an env in personal's desk.json
+	// by hand: work's env
 	os.WriteFile(desk("work", "env.json"), []byte(`{"CLAUDE_CONFIG_DIR": "/c/work"}`), 0o644)
-	os.WriteFile(desk("personal", "desk.json"), []byte(`{"env": {"GH_TOKEN": "from-desk", "OLD": "1"}}`), 0o644)
 	byHand, body := b.configOf(t)
 	if byHand.Rev == v.Rev || !slices.Equal(byHand.RestartNeeded, []string{"orchestrators"}) || byHand.Orchestrators[1].ClaudeConfigDir != "/c/work" ||
-		!slices.Equal(byHand.Orchestrators[0].OtherEnv, []string{"EDITOR", "GH_TOKEN", "OLD"}) || strings.Contains(body, "from-") {
+		!slices.Equal(byHand.Orchestrators[0].OtherEnv, []string{"EDITOR", "GH_TOKEN"}) || strings.Contains(body, "from-") {
 		t.Fatalf("by hand: %+v", byHand)
 	}
 	disk, _, _, _ := diskConfig(file, b.srv.cfg.DataDir)
-	if got := configFrom(disk).Orchestrators[0].Env; !maps.Equal(got, map[string]string{"CLAUDE_CONFIG_DIR": "/c/personal", "GH_TOKEN": "from-config", "EDITOR": "vi", "OLD": "1"}) {
+	if got := configFrom(disk).Orchestrators[0].Env; !maps.Equal(got, map[string]string{"CLAUDE_CONFIG_DIR": "/c/personal", "GH_TOKEN": "from-config", "EDITOR": "vi"}) {
 		t.Errorf("as the bridge reads them: %v", got)
 	}
 	if status, out := b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "canary": false}`); status != 409 || !strings.Contains(out, `"conflict"`) {
 		t.Errorf("a save over the rev from before: %d %s", status, out)
 	}
 
-	// a save of the Desks (work's label): personal's desk.json env is in its env.json now, env.json's value kept
+	// a save of the Desks (work's label): work's files written as the bridge writes them, personal's left as they are
 	status, out := b.patchConfig(t, `{"baseRev": "`+byHand.Rev+`", "orchestrators": [{"name": "personal", "claudeConfigDir": "/c/personal"}, {"name": "work", "label": "Work", "claudeConfigDir": "/c/work"}]}`)
 	if status != 200 {
-		t.Fatalf("the move: %d %s", status, out)
+		t.Fatalf("the save: %d %s", status, out)
 	}
-	if got := b.deskFile(t, "personal", "desk.json"); got != "{}\n" {
-		t.Errorf("personal's desk.json after the move:\n%s", got)
+	if got := b.deskFile(t, "work", "desk.json") + b.deskFile(t, "work", "env.json"); got != "{\n  \"label\": \"Work\"\n}\n{\n  \"CLAUDE_CONFIG_DIR\": \"/c/work\"\n}\n" {
+		t.Errorf("work's files after the save:\n%s", got)
 	}
-	if got := b.deskFile(t, "personal", "env.json"); got != "{\n  \"CLAUDE_CONFIG_DIR\": \"/c/personal\",\n  \"GH_TOKEN\": \"from-config\",\n  \"EDITOR\": \"vi\",\n  \"OLD\": \"1\"\n}\n" {
-		t.Errorf("personal's env.json after the move:\n%s", got)
+	if got := b.deskFile(t, "personal", "env.json"); got != "{\n  \"CLAUDE_CONFIG_DIR\": \"/c/personal\",\n  \"GH_TOKEN\": \"from-config\",\n  \"EDITOR\": \"vi\"\n}\n" {
+		t.Errorf("personal's env.json after the save:\n%s", got)
 	}
 	var saved configSaved
 	json.Unmarshal([]byte(out), &saved)
@@ -651,17 +647,17 @@ func TestConfigDeskEnv(t *testing.T) {
 		t.Errorf("read back: %s, %+v", out, v)
 	}
 	// what it replaced is kept in the Desk's backups, private, as the files are
-	backups, _ := os.ReadDir(desk("personal", filepath.Join("backups", "env.json")))
+	backups, _ := os.ReadDir(desk("work", filepath.Join("backups", "env.json")))
 	if len(backups) != 1 {
 		t.Fatalf("backups: %v", backups)
 	}
-	for _, f := range []string{desk("personal", "env.json"), desk("personal", "desk.json"), desk("personal", filepath.Join("backups", "env.json", backups[0].Name()))} {
+	for _, f := range []string{desk("work", "env.json"), desk("work", "desk.json"), desk("work", filepath.Join("backups", "env.json", backups[0].Name()))} {
 		if info, err := os.Stat(f); err != nil || info.Mode().Perm() != 0o600 {
 			t.Errorf("%s: %v %v, want mode 0600", f, info, err)
 		}
 	}
 	b.srv.bg.Wait()
-	if !strings.Contains(logs.String(), "[config] saved from the web UI: orchestrators (the env of personal moved from desk.json to env.json)") {
+	if !strings.Contains(logs.String(), "[config] saved from the web UI: orchestrators") {
 		t.Errorf("the log:\n%s", logs.String())
 	}
 	for where, text := range map[string]string{"the answer": out, "the log": logs.String(), "the PC": fmt.Sprint(b.world.Notifications())} {

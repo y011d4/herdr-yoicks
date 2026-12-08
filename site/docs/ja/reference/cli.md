@@ -34,7 +34,7 @@ description = "yoicks bridge status"
 herdr のペインの Claude Code のセッションは、これでほかのエージェントを動かせます。
 どのコマンドも、呼び出し元の Claude アカウントの外には触れません ([orchestrator](../guide/orchestrators#what-it-can-reach) を参照)。
 orchestrator は同じものをツールとして持っています。
-最後の `todo-status` と `todo-prs` は、スケジュールの確認のためのものです。Desk のやることリスト (あなたのファイル) を読みます。
+最後の `todo-status` は、スケジュールの確認のためのものです。Desk のやることリスト (あなたのファイル) を読みます。
 
 - `overview` — このアカウントのほかのエージェントを、読み取り専用のテキストでまとめます (場所、起動ディレクトリ、ステータス、最後の依頼、最後の返答、実行中のツール呼び出し)。画面を見せるときは、Claude Code の薄い色の[次の入力の候補](../guide/orchestrators#prompt-suggestions)を除きます。
 - `agent get|read|prompt|wait <target> [flags]` — そのエージェントに対して `herdr agent …` を実行します。
@@ -71,6 +71,3 @@ orchestrator は同じものをツールとして持っています。
   `gh` や herdr の失敗、読めないリスト、`config.json` に無い Desk は終了コード 1 です。
   [To-do watch](../guide/schedules#todo-watch) テンプレートの確認がこれを動かします。確認は短い `#!/bin/sh` のスクリプトで、
   ここに書いたことをコメントで述べています。
-- `todo-prs <desk>` — その Desk のやることリストにある github.com の PR のうち、もう open でないものを、`todo-status` と同じ形
-  (`MERGED|CLOSED|UNREADABLE …`) で出力し、ほかは出しません。To-do watch の前にあった PR merges テンプレートから作ったスケジュールの確認です。
-  `gh` の失敗、読めないリスト、`config.json` に無い Desk は終了コード 1 です。

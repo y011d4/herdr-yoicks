@@ -126,8 +126,6 @@ type ConfigEdit struct {
 type SchedulesEdit struct {
 	Desk string           `json:"desk"`
 	List []ScheduleFields `json:"list"`
-	// the Desk as an app from before Homes were Desks names it (its open tab, until it reloads): read as Desk
-	Home string `json:"home,omitempty"`
 }
 
 type DeskEdit struct {
@@ -313,11 +311,8 @@ func (e ConfigEdit) check() string {
 	return ""
 }
 
-// apply writes the edit into config.json's object (top) and env.json's (envs), and says which Desks' env it
-// moved out of config.json (home: the user's, for comparing paths). Every Desk's env goes into env.json: an edit
-// of the Desks takes the env config.json still has for each (from before env.json) over, env.json's value
-// winning a variable both have, as the bridge reads them (mergeEnvFile), so the move changes nothing it runs.
-func (e ConfigEdit) apply(top, envs *jsonObject, home string) (moved []string) {
+// apply writes the edit into config.json's object (top) and env.json's (envs) (home: the user's, for comparing paths).
+func (e ConfigEdit) apply(top, envs *jsonObject, home string) {
 	if e.Canary != nil {
 		if *e.Canary { // on is the key's absence: the script looks for `"canary": false`
 			top.del("canary")
@@ -361,7 +356,7 @@ func (e ConfigEdit) apply(top, envs *jsonObject, home string) (moved []string) {
 		}
 	}
 	if e.Orchestrators == nil {
-		return nil
+		return
 	}
 	// the file's entries: the ones the bridge reads, by name, and the rest (what it ignores: not an
 	// object, no usable name, a name used before), which stay after them as they are
@@ -399,17 +394,6 @@ func (e ConfigEdit) apply(top, envs *jsonObject, home string) (moved []string) {
 			if parsed, err := parseObject(raw); err == nil { // not an object: the bridge reads none of it either
 				env = parsed
 			}
-		}
-		if raw, ok := obj.get("env"); ok {
-			if parsed, err := parseObject(raw); err == nil && len(parsed) > 0 {
-				for _, m := range parsed {
-					if _, there := env.get(m.Key); !there {
-						env.setRaw(m.Key, m.Value)
-					}
-				}
-				moved = append(moved, h.Name)
-			}
-			obj.del("env")
 		}
 		// in this order: two new ones are written the same way each time
 		for _, p := range [][2]string{{"CLAUDE_CONFIG_DIR", h.ClaudeConfigDir}, {"CODEX_HOME", h.CodexHome}} {
@@ -468,7 +452,6 @@ func (e ConfigEdit) apply(top, envs *jsonObject, home string) (moved []string) {
 			envs.del(name)
 		}
 	}
-	return moved
 }
 
 func must[T any](v T, _ error) T { return v }
@@ -649,9 +632,6 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	edit := body.ConfigEdit
-	if edit.Schedules != nil && edit.Schedules.Desk == "" {
-		edit.Schedules.Desk, edit.Schedules.Home = edit.Schedules.Home, ""
-	}
 	if edit.Schedules != nil { // as the bridge reads a command (schedule.go)
 		for i := range edit.Schedules.List {
 			edit.Schedules.List[i].Command = strings.TrimSpace(edit.Schedules.List[i].Command)
@@ -721,7 +701,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	moved := edit.apply(&top, &envs, osHomedir())
+	edit.apply(&top, &envs, osHomedir())
 	var scheduleNote string
 	if edit.Schedules != nil {
 		var problem string
@@ -835,9 +815,6 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	keys := strings.Join(edit.keys(), ", ")
 	notes = append(edit.notes(), notes...)
-	if len(moved) > 0 {
-		notes = append(notes, "the env of "+strings.Join(moved, ", ")+" moved from desk.json to env.json")
-	}
 	if scheduleNote != "" {
 		notes = append(notes, scheduleNote)
 	}

@@ -134,13 +134,12 @@ func settingsBilling(content []byte) string {
 	return ""
 }
 
-// heldSession sorts the claudes that matter to a start: ours (with the bridge's marker, one of markers, the paths of
-// its MCP config: an earlier bridge's child, whatever its session) and anyone else's holding sessionID (a user's
-// `claude --resume`).
-func heldSession(procs []procArgs, sessionID string, markers ...string) (ours, others []procArgs) {
+// heldSession sorts the claudes that matter to a start: ours (with the bridge's marker, the path of its MCP config: an
+// earlier bridge's child, whatever its session) and anyone else's holding sessionID (a user's `claude --resume`).
+func heldSession(procs []procArgs, sessionID, marker string) (ours, others []procArgs) {
 	for _, p := range procs {
 		switch {
-		case slices.ContainsFunc(markers, func(m string) bool { return hasMarker(p.argv, m) }):
+		case hasMarker(p.argv, marker):
 			ours = append(ours, p)
 		case sessionID != "" && slices.Contains(p.argv, sessionID):
 			others = append(others, p)
@@ -188,12 +187,6 @@ func claudeProcs() []procArgs {
 		}
 	}
 	return out
-}
-
-// legacyMCPConfig is where a bridge from before the Desk dirs wrote a Desk's MCP config: the marker its child still
-// carries. ponytail: an orphan from such a bridge is told by it too; drop it once no bridge of that kind runs anywhere.
-func legacyMCPConfig(stateDir, name string) string {
-	return filepath.Join(stateDir, "headless", name+".mcp.json")
 }
 
 func newUUID() string {
@@ -247,9 +240,8 @@ func (realClock) AfterFunc(d time.Duration, f func()) interface{ Stop() bool } {
 }
 
 type headlessRunner struct {
-	def      OrchestratorDef
-	stateDir string // the bridge's: only for the marker of a child from before the Desk dirs (legacyMCPConfig)
-	rules    string
+	def   OrchestratorDef
+	rules string
 	// herdr: requests, ones allowing git and an agent's start time, and waits (no deadline)
 	rpc, slowRPC Rpc
 	waitRPC      func(ctx context.Context, method string, params map[string]any) (json.RawMessage, error)
@@ -407,8 +399,8 @@ type hlUndelivered struct {
 
 // newHeadlessRunner is def's runner; the server fills in its herdr calls, profiles and
 // callbacks, the MCP host its server.
-func newHeadlessRunner(def OrchestratorDef, stateDir, rules string) *headlessRunner {
-	r := &headlessRunner{def: def, stateDir: stateDir, rules: rules,
+func newHeadlessRunner(def OrchestratorDef, rules string) *headlessRunner {
+	r := &headlessRunner{def: def, rules: rules,
 		onChange: func() {}, onAlert: func(string, string) {}, onStatus: func(string, string) {},
 		log:           func(f string, a ...any) { logf("[headless "+def.Name+"] "+f, a...) },
 		tools:         os.Getenv("YOICKS_HEADLESS_NO_TOOLS") != "1",
@@ -815,7 +807,7 @@ func (r *headlessRunner) reapOrphans() []procArgs {
 	if runtime.GOOS != "linux" {
 		return nil
 	}
-	ours, others := heldSession(claudeProcs(), r.session(), r.def.stateFile("mcp.json"), legacyMCPConfig(r.stateDir, r.def.Name))
+	ours, others := heldSession(claudeProcs(), r.session(), r.def.stateFile("mcp.json"))
 	for _, p := range ours {
 		r.killOrphan(p.pid)
 	}

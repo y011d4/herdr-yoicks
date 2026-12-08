@@ -35,8 +35,8 @@ description = "yoicks bridge status"
 
 These commands (the plugin's `bin/yoicks`) are for any agent: a Claude Code session in a herdr pane can
 run them to drive other agents. None of them touches anything outside the caller's Claude account
-(see [Orchestrators](../guide/orchestrators#what-it-can-reach)). An orchestrator has the same as its tools. `todo-status`
-and `todo-prs`, last, are for a schedule's check: they read a Desk's to-do list, a file of yours.
+(see [Orchestrators](../guide/orchestrators#what-it-can-reach)). An orchestrator has the same as its tools. `todo-status`,
+last, is for a schedule's check: it reads a Desk's to-do list, a file of yours.
 
 - `overview` — a read-only text summary of the other agents of this account (location, launch dir,
   status, last request, last reply, current tool call). A screen it shows leaves out Claude Code's greyed
@@ -75,6 +75,3 @@ and `todo-prs`, last, are for a schedule's check: they read a Desk's to-do list,
   asked of GitHub in one request through your `gh`, the workers of herdr; it changes nothing. A `gh` or herdr failure, a
   list it can't read or a Desk `config.json` doesn't have exits 1. The check of the
   [To-do watch](../guide/schedules#todo-watch) template runs it, a short `#!/bin/sh` script whose comments say this.
-- `todo-prs <desk>` — the github.com PRs on that Desk's to-do list that are no longer open, as `todo-status` prints
-  them (`MERGED|CLOSED|UNREADABLE …`), and nothing else: the check of schedules made from the PR merges template there
-  was before To-do watch. A `gh` failure, a list it can't read or a Desk `config.json` doesn't have exits 1.

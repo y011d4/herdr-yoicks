@@ -158,15 +158,8 @@ minute, they need no restart. Its
 `repos` are the repositories you usually work in (directories, `~` expanded): its composer offers them, to say which one a
 message is about ([The Desk](../guide/desk)); the app reads them as they are, so they need no restart either. The
 plugin sets up each one's directory itself (see [Orchestrators](../guide/orchestrators)), and you start it from
-its Desk (**Start**; the Desk opens even while it is stopped). A `"mode"` key is no longer read: `"headless"`
-changes nothing, and any other value (`"tui"`, say) is logged once in `bridge.log` at the bridge's start, while
-that Desk runs as every other does.
-
-An `orchestrators` key in `config.json` (an older Yoicks's, or written by hand) is moved into those directories at the
-bridge's next start: each entry's keys into its `desk.json`, its `env` into its `env.json` (with `env.json`'s beside
-`config.json` over it), their order into `desk_order`. The app saves nothing until then. A `config.json` that is a
-symbolic link isn't replaced, so with `orchestrators` in it the bridge doesn't start: make it a regular file for that
-start, then copy what it leaves of it over the file the link points to.
+its Desk (**Start**; the Desk opens even while it is stopped). An `orchestrators` key in `config.json` itself isn't
+read: the Desks are their directories.
 
 ### `notify_url` {#notify-url}
 
@@ -207,11 +200,8 @@ from the app writes them, and their backups, with mode 0600 (the directory 0700)
 by hand: 0644 under the usual umask) is made so at the bridge's start and by its look at the files each minute, with a
 line in `bridge.log`. A symbolic link and its target are left as they are.
 
-An `env` in a Desk's `desk.json` (written there by hand) is read too. Where both set a variable, `env.json`'s value is
-used, and the app's next save of the Desks moves it into `env.json`. An `env.json` beside `config.json`, from an older
-Yoicks, is moved into the Desks' directories at the bridge's start, then set aside. An `env.json` that can't be read or
-isn't a JSON object keeps its Desk from starting (rather than start it without its account); the others run, and the
-app can't save over it.
+An `env` in a Desk's `desk.json` isn't read. An `env.json` that can't be read or isn't a JSON object keeps its Desk from
+starting (rather than start it without its account); the others run, and the app can't save over it.
 
 **Applying changes:** the bridge reads the config (and the Desks' files) once, at its start, so it has to restart after an edit
 (`public_url`, `canary` and the Desks' `schedules` are read each time they are used, and need none). Within a minute of the edit,

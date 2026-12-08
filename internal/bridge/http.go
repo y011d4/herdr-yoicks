@@ -194,7 +194,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 	s.sched = newScheduler(records)
 	s.crits.deliver, s.crits.onChange = s.deliverReview, s.broadcastState
 	for _, d := range cfg.Orchestrators {
-		h := newHeadlessRunner(d, cfg.StateDir, rules)
+		h := newHeadlessRunner(d, rules)
 		h.rpc, h.waitRPC, h.profiles, h.todos, h.purposes, h.leftOpen = s.rpc, client.Wait, cfg.LaunchProfiles, s.todos, s.purposes, &s.leftOpen
 		h.activity = s.activity
 		h.slowRPC = func(method string, params map[string]any) (json.RawMessage, error) {
