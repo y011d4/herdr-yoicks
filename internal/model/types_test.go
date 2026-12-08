@@ -1,0 +1,84 @@
+package model
+
+import (
+	"encoding/json"
+	"errors"
+	"regexp"
+	"testing"
+	"time"
+)
+
+func TestJSStrings(t *testing.T) {
+	for _, c := range []struct {
+		s    string
+		n    int
+		want string
+	}{
+		{"hello", 3, "hel"},
+		{"日本語です", 2, "日本"},
+		{"a😀b", 2, "a"}, // the emoji is two units: never split
+		{"a😀b", 3, "a😀"},
+		{"short", 10, "short"},
+	} {
+		if got := JSSlice(c.s, c.n); got != c.want {
+			t.Errorf("JSSlice(%q, %d) = %q, want %q", c.s, c.n, got, c.want)
+		}
+	}
+	checkEq(t, JSLen("a😀日"), 4)
+	if !regexp.MustCompile(`^[` + JSSpace + `]+$`).MatchString("\u3000\u00a0 \t\ufeff") {
+		t.Error("JSSpace should match ideographic, no-break and BOM spaces")
+	}
+	checkEq(t, JSTrim("\ufeff\u3000 a b\u00a0\n"), "a b")
+	checkEq(t, JSTrim("\u0085a\u0085"), "\u0085a\u0085") // NEL isn't JavaScript white space
+	checkEq(t, JSTrimEnd(" a \u2028"), " a")
+	checkEq(t, ASCIILower("ÄBc"), "Äbc")
+}
+
+func TestSmallHelpers(t *testing.T) {
+	checkEq(t, Strp(""), nil)
+	checkEq(t, *Strp("x"), "x")
+	checkEq(t, FirstNonEmpty("", "a", "b"), "a")
+	checkEq(t, FirstNonEmpty(), "")
+	checkEq(t, HerdrCode(&HerdrError{Code: "agent_pane_busy", Message: "busy"}), "agent_pane_busy")
+	checkEq(t, HerdrCode(errors.New("agent_pane_busy")), "")
+	checkEq(t, (&HerdrError{Code: "c", Message: "busy"}).Error(), "busy")
+	checkEq(t, (&LifecycleError{Status: 400, Code: "c", Message: "bad"}).Error(), "bad")
+	checkEq(t, StatusOf(nil), "unknown")
+	checkEq(t, StatusOf(&AgentInfo{}), "unknown")
+	if ms := NowMs(); ms < time.Now().Add(-time.Minute).UnixMilli() || ms > time.Now().UnixMilli() {
+		t.Errorf("NowMs = %d", ms)
+	}
+	s := CreateState(RawSnapshot{}, 0, nil)
+	checkEq(t, s.WithConnected(false).Connected, false)
+	checkEq(t, s.Connected, true)
+	b, _ := MarshalRaw("<a&b>")
+	checkEq(t, string(b), `"<a&b>"`) // as JSON.stringify writes it
+}
+
+func TestLabelOr(t *testing.T) {
+	for raw, want := range map[string]string{``: "def", `null`: "def", `"x"`: "x", `3`: "3", `1.5`: "1.5", `{}`: "{}"} {
+		checkEq(t, RawTab{Label: json.RawMessage(raw)}.LabelOr("def"), want)
+	}
+}
+
+// A timeline item marshals to exactly the fields of its kind.
+func TestTimelineItemJSON(t *testing.T) {
+	ts, id := int64(5), "tu1"
+	for _, c := range []struct {
+		item TimelineItem
+		want string
+	}{
+		{TimelineItem{Kind: "thinking", Text: "t", Truncated: true, ID: "x"},
+			`{"kind":"thinking","text":"t","truncated":true,"sidechain":false,"ts":null}`},
+		{TimelineItem{Kind: "tool_use", ID: id, Name: "Bash", Summary: "ls", Text: "x", TS: &ts},
+			`{"kind":"tool_use","id":"tu1","name":"Bash","summary":"ls","todos":null,"ask":null,"sidechain":false,"ts":5}`},
+		{TimelineItem{Kind: "tool_result", ForID: &id, Text: "<out>", IsError: true},
+			`{"kind":"tool_result","forId":"tu1","text":"<out>","truncated":false,"isError":true,"sidechain":false,"ts":null}`},
+		{TimelineItem{Kind: "user", Text: "hi", Images: []string{"data:x"}, ID: "u1", Sidechain: true},
+			`{"kind":"user","text":"hi","images":["data:x"],"id":"u1","sidechain":true,"ts":null}`},
+		{TimelineItem{Kind: "assistant", Text: "a", Name: "x"}, `{"kind":"assistant","text":"a","sidechain":false,"ts":null}`},
+	} {
+		b, _ := MarshalRaw(c.item)
+		checkEq(t, string(b), c.want)
+	}
+}

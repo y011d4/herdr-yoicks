@@ -15,13 +15,15 @@ bridge (Go: cmd/yoicks + internal/bridge, web/dist embedded; binds 127.0.0.1:839
 herdr server
 ```
 
-All in `internal/bridge/` (one package):
+`internal/model/` is the shared kernel, standard library only and no I/O: `types.go`, the State, the client state and
+the WS messages, `Rpc`, the JS-string helpers; `state.go`, pure snapshot/event → normalized State (unit-tested). The
+bridge reads them under its old names through the aliases in `internal/bridge/model.go`, until its files move to packages
+of their own. The rest is in `internal/bridge/` (one package):
 
 - `herdr_client.go` — socket RPC + persistent event subscription + reconnect (one actor goroutine)
-- `state.go` — pure snapshot/event → normalized State (unit-tested; keep it I/O-free)
 - `worktree_resolve.go` — git context herdr omits (esp. the branch), resolved
   from a workspace's cwd via `git rev-parse` (I/O + TTL cache; runs in herdr_client
-  after createState so state.go stays pure)
+  after createState so model's state.go stays pure)
 - `transcript_normalize.go` — pure JSONL line → chat TimelineItem[] (unit-tested; I/O-free)
 - `transcript.go` — resolve + tail a claude pane's transcript file (I/O)
 - `question.go` / `question_keys.go` / `question_answer.go` — a blocked worker's question, and its answer by keys.
@@ -687,9 +689,8 @@ All in `internal/bridge/` (one package):
   (stopped, `takesWakes`) checks nothing: its items are reminded as they are at once (`Remind`), none taken off
   unseen. The reminders go in one `orchestrator_alert` of kind `todo` per Desk and call (the phone tags
   notifications by Desk), ntfy and `notification.show` (`todoAlert`, the store's `onRemind`); blocked workers and the Desk's question are not
-  items: the web shows those from the State (config `pr_watch`, the bridge's own look at the lists' PRs, is gone: a
-  schedule from the To-do watch template does it, `yoicks todo-status`; a file that still has the key is
-  logged once, `prWatchTold`); `approve` is the child's
+  items: the web shows those from the State (a schedule from the To-do watch template looks at the lists' PRs,
+  `yoicks todo-status`); `approve` is the child's
   `--permission-prompt-tool`: AskUserQuestion becomes state `headless.pending` (answered by
   `POST …/answer`: several questions show one at a time, a step each above them (`#headless-prompt-steps`, a radio group: its header, on two lines at most and then cut short, the one on show in full in the line above, ✓ once it has an answer, none past the first without one) and Back/Next under the options, each keeping what it was given until the last one is answered, so an earlier one can be changed; the panel's "Type something." is a question's own answer (Enter on a PC: its Next/Send, as the composer's), its "Chat about this" opens a field of its own under it (Enter on a PC: its Send; Escape, or the option again, closes either field), whose `/send` names it (`question`): written, then the question refused with Claude Code's words; the composer is locked while a question is open, its draft, quote and images as they are (nothing but a sent message empties it: a Reply or an Ask is a quote beside the draft, and what was written about a question that went unsent goes after it, `addToDraft`); `/send` without it while a question is open or on its way is a 409 `question_pending`, unwritten; `…/answer {chat}` refuses it alone), held open with progress, anything
   else is denied unasked. A question can be put off (`…/answer {defer}`, the panel's Answer later: `Defer`): its AskUserQuestion is refused with
@@ -1156,9 +1157,9 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 
 ## Testing
 
-- Unit tests: `internal/bridge/*_test.go` (state normalization/event routing/
-  immutability, auth, notify shapes, HTTP/WS, CLI) and `web/test/*.test.ts`. The
-  routing-table test (`state_test.go`) asserts every subscribed lifecycle event is either
+- Unit tests: `internal/model/*_test.go` (state normalization, event routing, immutability),
+  `internal/bridge/*_test.go` (auth, notify shapes, HTTP/WS, CLI) and `web/test/*.test.ts`. The
+  routing-table test (herdr_client_test.go's `TestSubscribedEventsAreRouted`) asserts every subscribed lifecycle event is either
   rebuild-triggering or applied — keep it in sync with `buildSubscriptions`.
 - Against recordings (`testdata/README.md`): the herdr client replays `testdata/scenarios`, and
   the bridge + CLI are driven through `testdata/wire` (`tools/fakeherdr`, a fake herdr socket).

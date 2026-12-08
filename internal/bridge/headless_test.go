@@ -713,7 +713,7 @@ func TestHeadlessUsageScoped(t *testing.T) {
 	b.waitFor(t, "the limits at the start", func(v OrchestratorView) bool {
 		u := v.Headless.Usage
 		return u != nil && u.At > 0 && u.SevenDay != nil && u.SevenDay.Utilization == 0.33 &&
-			slices.Equal(u.Scoped, []ScopedWindow{{"Fable", UsageWindow{0.47, reset.UnixMilli()}}})
+			slices.Equal(u.Scoped, []ScopedWindow{{Name: "Fable", UsageWindow: UsageWindow{Utilization: 0.47, ResetsAt: reset.UnixMilli()}}})
 	})
 	b.waitStatus(t, "idle")
 	asks := func() int {
@@ -806,7 +806,7 @@ func TestHeadlessModel(t *testing.T) {
 	}
 	b.start(t)
 	v := b.waitFor(t, "the models", func(v OrchestratorView) bool { return len(v.Headless.Models) == 3 }) // the fake's default left out
-	if v.Headless.Model != "" || v.Headless.Models[1] != (HeadlessModel{"fake-big", "Fake Big", "For hard work", "fake-big-1"}) {
+	if v.Headless.Model != "" || v.Headless.Models[1] != (HeadlessModel{Value: "fake-big", DisplayName: "Fake Big", Description: "For hard work", ResolvedModel: "fake-big-1"}) {
 		t.Fatalf("%+v", v.Headless)
 	}
 	b.waitFor(t, "the model in effect", func(v OrchestratorView) bool { return v.Headless.ActiveModel == "fake" })

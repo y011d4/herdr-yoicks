@@ -106,8 +106,8 @@ func (s *server) broadcastState() {
 		return
 	}
 	var agentPanes []string
-	for _, id := range st.paneOrder {
-		if st.paneByID[id].Agent != nil {
+	for _, id := range st.PaneIDs() {
+		if st.Pane(id).Agent != nil {
 			agentPanes = append(agentPanes, id)
 		}
 	}
@@ -116,7 +116,7 @@ func (s *server) broadcastState() {
 	var modelPanes []string
 	for _, id := range agentPanes {
 		// a Claude session (its transcript has the model; none yet: looked up once it comes) or Codex
-		if a := st.paneByID[id].Agent; a.session != "" || isCodex(a) {
+		if a := st.Pane(id).Agent; a.Session != "" || isCodex(a) {
 			modelPanes = append(modelPanes, id)
 		}
 	}

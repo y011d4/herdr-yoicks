@@ -16,6 +16,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -174,8 +175,10 @@ func summarize(s *State) fakeherdr.Output {
 		m[id] = &fakeherdr.PaneAgent{Status: a.Status, Seq: a.CompletionSeq, ChangeSeq: a.StateChangeSeq}
 	}
 	tabs := map[string]string{}
-	for id, t := range s.tabByID {
-		tabs[id] = t.Label
+	for _, ws := range s.Workspaces {
+		for _, t := range ws.Tabs {
+			tabs[t.TabID] = t.Label
+		}
 	}
 	val := func(p *string) string {
 		if p == nil {
@@ -187,6 +190,16 @@ func summarize(s *State) fakeherdr.Output {
 	conn := s.Connected
 	return fakeherdr.Output{Kind: "state", Connected: &conn, Panes: m, Tabs: tabs,
 		Focused: val(f.WorkspaceID) + "/" + val(f.TabID) + "/" + val(f.PaneID)}
+}
+
+// Every lifecycle event subscribed to is rebuild-triggering or applied: anything else would be dropped silently and
+// the phone view drift.
+func TestSubscribedEventsAreRouted(t *testing.T) {
+	for _, sub := range buildSubscriptions(nil) {
+		if ev := strings.ReplaceAll(sub["type"], ".", "_"); !model.PaneSetChangingEvents[ev] && !model.AppliedEvents[ev] {
+			t.Errorf("subscribed event %s would be dropped", ev)
+		}
+	}
 }
 
 func TestHerdrRPCReturnsHerdrErrorCode(t *testing.T) {

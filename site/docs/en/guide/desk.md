@@ -324,7 +324,7 @@ What decides what about it:
 
 - **Built in:** the **To-do watch** template a new schedule can start from, and `yoicks todo-status`, which its check
   runs: it wakes the Desk when a PR on its to-do list is merged, closed or no longer ready to merge, or an item's worker
-  ended. Nothing watches GitHub until you add one (`pr_watch` is no longer read).
+  ended. Nothing watches GitHub until you add one.
 - **You:** that schedule, on each Desk that should be watched, and its instruction, which says what the Desk does
   then, after a merge too ([Schedules: To-do watch](./schedules#todo-watch)).
 - **After a merge:** a deploy is always your rule (that instruction, or the Desk's `local.md`), never Yoicks's.

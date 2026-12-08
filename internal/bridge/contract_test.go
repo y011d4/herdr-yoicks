@@ -88,11 +88,11 @@ func withHeadless(state ClientState) ClientState {
 		Question: "Which fruit?", Header: "Fruit", Options: []AskOption{{Label: "apple", Description: "red"}, {Label: "cherry"}}}}},
 		Deferred: []HeadlessPending{},
 		Usage: &HeadlessUsage{
-			FiveHour: &UsageWindow{Utilization: 0.35, ResetsAt: 1795665000000}, SevenDay: nil, Scoped: []ScopedWindow{{"Fable", UsageWindow{Utilization: 0.47, ResetsAt: 1795928400000}}}, ContextPct: new(12.5), At: now},
+			FiveHour: &UsageWindow{Utilization: 0.35, ResetsAt: 1795665000000}, SevenDay: nil, Scoped: []ScopedWindow{{Name: "Fable", UsageWindow: UsageWindow{Utilization: 0.47, ResetsAt: 1795928400000}}}, ContextPct: new(12.5), At: now},
 		Warnings: []HeadlessWarning{{Kind: "silent", Message: "no event for 3m0s while working", Since: now, Actions: []string{"interrupt", "clear"}},
 			{Kind: "unknown_event", Message: "Claude Code sent an event yoicks doesn't know (mystery)", Since: now, Actions: []string{}}},
-		Model: "sonnet", ActiveModel: "claude-sonnet-5-5", Models: []HeadlessModel{{"opus", "Opus 5.5", "For complex work and everyday tasks", "claude-opus-5-5"},
-			{"sonnet", "Sonnet 5.5", "Most efficient for simpler tasks", "claude-sonnet-5-5"}},
+		Model: "sonnet", ActiveModel: "claude-sonnet-5-5", Models: []HeadlessModel{{Value: "opus", DisplayName: "Opus 5.5", Description: "For complex work and everyday tasks", ResolvedModel: "claude-opus-5-5"},
+			{Value: "sonnet", DisplayName: "Sonnet 5.5", Description: "Most efficient for simpler tasks", ResolvedModel: "claude-sonnet-5-5"}},
 		Compact: &HeadlessCompact{State: "done", From: new(64.0), To: new(12.5)}, RulesStale: true,
 		Compactions: []HeadlessCompaction{{ID: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", From: new(64.0), To: new(12.5)}},
 		Outbox: []HeadlessOutgoing{{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", Text: "and the tests too", At: now, State: "queued"},
@@ -279,7 +279,7 @@ import type { TimelineItem } from '../src/transcript.ts';
 		{"noQuestion", "QuestionResponse", contractJSON(t, PaneQuestion{})},
 		{"answerConflict", "AnswerConflict", contractJSON(t, askConflictBody(2, "the dialog moved on without this answer (answered on the PC?)"))},
 		{"interrupt", "InterruptResponse", contractJSON(t, okWith(interrupted{&SentMessage{Text: "> Replying to your message: The PR is ready\n\nmerge it",
-			Images: []SentImage{{"image/png", "iVBORw0KGgo="}}}}))}} {
+			Images: []SentImage{{MediaType: "image/png", Data: "iVBORw0KGgo="}}}}))}} {
 		ts.WriteString("export const " + c.name + ": " + c.typ + " = " + string(bytes.TrimSpace(c.json)) + ";\n\n")
 	}
 	root := filepath.Join("..", "..")

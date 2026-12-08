@@ -363,7 +363,7 @@ func placeWorktreeNextToRepo(spec map[string]any, workspaces []*WorkspaceNode, r
 				}
 			}
 			if repo == "" {
-				return nil, &LifecycleError{400, "invalid_params", "workspace " + wsID + ": its directory is not known yet"}
+				return nil, &LifecycleError{Status: 400, Code: "invalid_params", Message: "workspace " + wsID + ": its directory is not known yet"}
 			}
 			spec = maps.Clone(spec)
 			spec["repo"] = repo
@@ -381,7 +381,7 @@ func placeWorktreeNextToRepo(spec map[string]any, workspaces []*WorkspaceNode, r
 	}
 	root := repoOf(repo)
 	if root == "" {
-		return nil, &LifecycleError{400, "invalid_params", repo + ": not the main checkout of a git repository (new worktrees start from the repo itself)"}
+		return nil, &LifecycleError{Status: 400, Code: "invalid_params", Message: repo + ": not the main checkout of a git repository (new worktrees start from the repo itself)"}
 	}
 	if branch = jsTrim(branch); branch == "" {
 		branch = "worktree/" + strconv.FormatInt(time.Now().UnixMilli(), 36)

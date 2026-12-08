@@ -52,23 +52,6 @@ const (
 // after a failed check, the next try waits this long (the last one from then on)
 var scheduleRetry = []time.Duration{time.Minute, 2 * time.Minute, 4 * time.Minute, 8 * time.Minute, 15 * time.Minute, 30 * time.Minute}
 
-// ScheduleResult is what a schedule did last, as the app shows it.
-type ScheduleResult struct {
-	At   int64  `json:"at"` // ms
-	OK   bool   `json:"ok"` // false: it failed (Text says why)
-	Text string `json:"text"`
-}
-
-// ScheduleView is a schedule's state for clients (orchestrators[].schedules); what config.json says
-// of it is GET /api/config's.
-type ScheduleView struct {
-	ID      string `json:"id"`
-	Enabled bool   `json:"enabled"` // config.json's: one off has neither a next time nor a last run (its record is dropped)
-	// when it runs next (ms; in the past: due, and waiting); null: it doesn't (off, a problem, a wake-up on its way)
-	NextAt *int64          `json:"nextAt"`
-	Last   *ScheduleResult `json:"last"`
-}
-
 // schedRun is what a schedule did, as saved.
 type schedRun struct {
 	When string `json:"when"` // its times as when.key() gave them: changed, they count from then

@@ -103,7 +103,6 @@ with defaults, is:
 | [`launch_profiles`](#launch-profiles) | `claude`, `codex`, `opencode` | at the bridge's restart | Settings → **General** |
 | [`canary`](#canary) | on | at the check's next run | Settings → **General** |
 | [`autostart`](#autostart) | on | at the herdr server's next start | not shown |
-| [`pr_watch`](#pr-watch) | no longer read | | |
 
 ### `host` {#host}
 
@@ -180,11 +179,6 @@ the Desks (see [Checking Claude Code](../development#checking-claude-code)).
 plugin's startup hook runs `start`, which does nothing while a bridge runs; with `false` it does nothing at all, and the
 bridge starts only from the start action or the `server` pane. Its output is in
 `herdr plugin log list --plugin y011d4.yoicks` (`"event": "startup"`).
-
-### `pr_watch` {#pr-watch}
-
-No longer read: the bridge that watched GitHub for the to-do lists' PRs is gone (a file that still
-has it says so once in the bridge's log). A Desk's schedule does it now, from the [To-do watch](../guide/schedules#todo-watch) template.
 
 ## A Desk's env: its `env.json` {#env-json}
 

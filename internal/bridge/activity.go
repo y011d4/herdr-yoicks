@@ -51,13 +51,6 @@ type ActivityEvent struct {
 	Topic   *string `json:"topic"` // report: its post's topic (rules.md's topic line), null for a thread line
 }
 
-// ActivityMark is where a Desk's activity log is, for the State.
-type ActivityMark struct {
-	Last   int64  `json:"last"`   // its newest event's id, 0 before the first: the app reads it again when it changes
-	Seen   int64  `json:"seen"`   // the newest the user has seen (POST …/activity/seen)
-	SeenAt *int64 `json:"seenAt"` // and when (ms); null: never
-}
-
 // ActivityPage is GET /api/orchestrators/:name/activity's answer.
 type ActivityPage struct {
 	Events []ActivityEvent `json:"events"` // newest first
@@ -363,8 +356,8 @@ func (s *server) noteEnded(st *State, accounts map[string]*string) {
 		return
 	}
 	names := map[string]string{}
-	for _, id := range st.paneOrder {
-		if a := st.paneByID[id].Agent; a != nil && a.HerdrName != nil {
+	for _, id := range st.PaneIDs() {
+		if a := st.Pane(id).Agent; a != nil && a.HerdrName != nil {
 			names[id] = *a.HerdrName
 		} else if old, ok := s.agentNames[id]; ok && a != nil { // a name not fetched again yet
 			names[id] = old

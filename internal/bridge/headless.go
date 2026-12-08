@@ -416,7 +416,7 @@ func newHeadlessRunner(def OrchestratorDef, rules string) *headlessRunner {
 		r.deferred = saved.Deferred
 		r.model.CompletionSeq, r.model.Usage, r.model.Compactions = saved.CompletionSeq, saved.Usage, saved.Compactions
 		for _, u := range saved.Undelivered {
-			r.outbox = append(r.outbox, &hlOutgoing{HeadlessOutgoing: HeadlessOutgoing{u.ID, u.Text, len(u.Images), u.At, "undelivered"}, msg: u.SentMessage})
+			r.outbox = append(r.outbox, &hlOutgoing{HeadlessOutgoing: HeadlessOutgoing{ID: u.ID, Text: u.Text, Images: len(u.Images), At: u.At, State: "undelivered"}, msg: u.SentMessage})
 		}
 		if modelRe.MatchString(saved.Model) {
 			r.modelChoice = saved.Model
@@ -613,7 +613,7 @@ func (r *headlessRunner) syncCheckLocked() bool {
 	c, changed := r.model.check, false
 	i := slices.IndexFunc(r.warnings, func(w HeadlessWarning) bool { return w.Kind == "canary" })
 	if c != nil && !c.OK {
-		msg := "the last Claude Code check " + c.describe() + ": the Desks may not work until a check passes"
+		msg := "the last Claude Code check " + describeCheck(c) + ": the Desks may not work until a check passes"
 		if changed = i < 0 || r.warnings[i].Message != msg; changed {
 			r.warn("canary", msg)
 		}
@@ -1346,7 +1346,7 @@ func sentImages(blocks []any) []SentImage {
 		src, _ := b.(map[string]any)["source"].(map[string]any)
 		mt, _ := src["media_type"].(string)
 		data, _ := src["data"].(string)
-		out = append(out, SentImage{mt, data})
+		out = append(out, SentImage{MediaType: mt, Data: data})
 	}
 	return out
 }
@@ -1378,7 +1378,7 @@ func (r *headlessRunner) writeTo(c *hlChild, content any, sent *SentMessage) err
 	if sent != nil {
 		c.sent = sent
 		// in the outbox before it is written: Claude Code says it queued it, and may start it, at once
-		out = &hlOutgoing{HeadlessOutgoing: HeadlessOutgoing{newUUID(), sent.Text, len(sent.Images), nowMs(), "queued"}, msg: *sent, sent: sent, child: c}
+		out = &hlOutgoing{HeadlessOutgoing: HeadlessOutgoing{ID: newUUID(), Text: sent.Text, Images: len(sent.Images), At: nowMs(), State: "queued"}, msg: *sent, sent: sent, child: c}
 		r.outbox = append(r.outbox, out)
 		line["uuid"] = out.ID
 	}
