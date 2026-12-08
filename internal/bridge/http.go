@@ -32,6 +32,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -1351,7 +1352,7 @@ func (s *server) inputPane(w http.ResponseWriter, r *http.Request, paneID string
 		// conditional input (and is never modified), so this is a pane.get (to find the
 		// live screen), then the read and the press back to back; the window left is
 		// the local compute between those two.
-		var shown *ParsedPrompt
+		var shown *question.ParsedPrompt
 		if hasExpect {
 			live, p, err := s.promptLive(paneID)
 			if err != nil {

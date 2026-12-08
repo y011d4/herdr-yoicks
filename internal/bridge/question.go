@@ -3,12 +3,13 @@ package bridge
 // GET /api/panes/:id/question: the question a blocked Claude Code pane waits on, whole, from its transcript. Claude
 // Code writes AskUserQuestion's tool_use (every question, option, description, preview and multiSelect) before it
 // draws the dialog, and its tool_result once answered (or refused: Chat about this, Esc), checked live on 2.1.332.
-// A screen read shows only the tab on show, so the web reads this; it reads the screen (parsePrompt) where this has
+// A screen read shows only the tab on show, so the web reads this; it reads the screen (question.ParsePrompt) where this has
 // nothing: a permission prompt, a Codex pane, a transcript not on this host. question_answer.go answers it.
 
 import (
 	"net/http"
 
+	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -18,25 +19,16 @@ type PaneQuestion struct {
 	Questions []AskQuestion `json:"questions,omitempty"`
 }
 
-// openQuestion is the last AskUserQuestion of the pane's transcript while no tool_result answers it; nil for none (or
-// no transcript of it on this host). The transcript is the pane's own session's (herdr's agent_session, under its
-// account's config dir: resolvePaneTranscript), never one guessed.
+// openQuestion is the pane's open AskUserQuestion (question.Open); nil for none (or no transcript of it on this host).
+// The transcript is the pane's own session's (herdr's agent_session, under its account's config dir:
+// resolvePaneTranscript), never one guessed.
 func (s *server) openQuestion(paneID string) (*PaneQuestion, error) {
 	_, file, err := s.resolvePaneTranscript(paneID)
 	if err != nil || file == "" {
 		return nil, err
 	}
-	var open *TimelineItem
-	items := transcript.ReadTail(file, transcriptInitialItems).Items
-	for i := range items {
-		switch it := &items[i]; {
-		case it.Kind == "tool_use" && it.Name == "AskUserQuestion":
-			open = it
-		case it.Kind == "tool_result" && open != nil && it.ForID != nil && *it.ForID == open.ID:
-			open = nil
-		}
-	}
-	if open == nil || open.ID == "" || len(open.Ask) == 0 {
+	open := question.Open(transcript.ReadTail(file, transcriptInitialItems).Items)
+	if open == nil {
 		return nil, nil
 	}
 	return &PaneQuestion{ID: open.ID, Questions: open.Ask}, nil

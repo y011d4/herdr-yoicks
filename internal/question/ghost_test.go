@@ -1,10 +1,6 @@
-package bridge
+package question
 
-import (
-	"encoding/json"
-	"reflect"
-	"testing"
-)
+import "testing"
 
 // The lines as herdr 0.9.5 reads Claude Code 2.1.322's screen (ANSI: \r\n line ends, an NBSP
 // after ❯; text: the same, its blanks trimmed).
@@ -62,25 +58,8 @@ func TestDropPromptGhost(t *testing.T) {
 			rule + "❯\u00a0\x1b[2mfix it\x1b[0m\r\n" + status,
 			"● Done.\n\n❯\u00a0fix it\n\n● Fixed."},
 	} {
-		if got := dropPromptGhost(c.text, c.ansi); got != c.want {
+		if got := DropPromptGhost(c.text, c.ansi); got != c.want {
 			t.Errorf("%s:\n got %q\nwant %q", c.name, got, c.want)
 		}
-	}
-}
-
-func TestGhostFree(t *testing.T) {
-	var asked []map[string]any
-	rpc := func(method string, params map[string]any) (json.RawMessage, error) {
-		asked = append(asked, params)
-		return json.RawMessage(`{"type":"pane_read","read":{"text":"\u001b[0m\u001b[38;2;136;136;136m────\r\n❯ \u001b[2mfix it\u001b[0m\r\n"}}`), nil
-	}
-	if got := ghostFree(rpc, "p1", "no prompt here"); got != "no prompt here" || len(asked) != 0 {
-		t.Errorf("a screen without ❯ needs no ANSI read: %q, %v", got, asked)
-	}
-	if got := ghostFree(rpc, "p1", "────\n❯ fix it"); got != "────\n❯" {
-		t.Errorf("got %q", got)
-	}
-	if want := []map[string]any{{"pane_id": "p1", "source": "recent", "lines": ghostReadLines, "format": "ansi"}}; !reflect.DeepEqual(asked, want) {
-		t.Errorf("asked %v, want %v", asked, want)
 	}
 }

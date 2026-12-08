@@ -679,6 +679,16 @@ func JSTrimEnd(s string) string { return strings.TrimRightFunc(s, IsJSSpace) }
 // JSTrim is s.trim().
 func JSTrim(s string) string { return strings.TrimFunc(s, IsJSSpace) }
 
+// OneLine is s with control characters as spaces and every run of spaces as one, trimmed.
+func OneLine(s string) string {
+	return strings.Join(strings.FieldsFunc(strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) {
+			return ' '
+		}
+		return r
+	}, s), IsJSSpace), " ")
+}
+
 // TruncateUnits is s cut to max UTF-16 units (JSSlice), and whether it was cut.
 func TruncateUnits(s string, max int) (string, bool) {
 	if JSLen(s) <= max {

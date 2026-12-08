@@ -1,8 +1,10 @@
-package bridge
+// Package question answers a Claude Code pane's dialog by its keys, as the user would on the PC: the AskUserQuestion
+// dialog read off a screen and the next key toward an answer (keys.go, pure), the drive that sends each key only once
+// a read shows what it is for (answer.go), a permission prompt's identity (prompt.go, pure, kept in step with
+// web/src/prompt.ts) and the prompt suggestion's ghost text taken out of a screen read (ghost.go, pure).
+package question
 
-// Pure: Claude Code's AskUserQuestion dialog as a screen read shows it, and the next key that moves it toward an
-// answer. question_answer.go reads the screen, asks askNext, sends that one key, and reads again. The dialog's
-// shape was read live on Claude Code 2.1.332, CLAUDE.md's "AskUserQuestion's dialog":
+// The AskUserQuestion dialog as Claude Code 2.1.332 draws it (CLAUDE.md's "AskUserQuestion's dialog"):
 //
 //	──────────────────────────────────────────          (its top rule)
 //	←  ☒ Base  ☐ Sections  ☐ Layout  ✔ Submit  →        (its tabs; one single-select question: " ☐ Base")
@@ -26,6 +28,8 @@ import (
 	"strconv"
 	"strings"
 	"unicode"
+
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 // askRow is a row of a question's list: a numbered option (the options, then Type something), Next, or Chat about this.
@@ -74,16 +78,16 @@ const (
 // askLines is the screen's lines (no ANSI) and the dialog's first: the bottom-most tab line (or one question's
 // header) right under a rule; -1 for none.
 func askLines(screen string) ([]string, int) {
-	lines := strings.Split(stripAnsi(screen), "\n")
+	lines := strings.Split(model.StripANSI(screen), "\n")
 	for i, l := range lines {
-		lines[i] = jsTrimEnd(l)
+		lines[i] = model.JSTrimEnd(l)
 	}
 	for i := len(lines) - 1; i > 0; i-- {
 		if !askTabs.MatchString(lines[i]) && !askHeader.MatchString(lines[i]) {
 			continue
 		}
 		j := i - 1
-		for j >= 0 && jsTrim(lines[j]) == "" {
+		for j >= 0 && model.JSTrim(lines[j]) == "" {
 			j--
 		}
 		if j >= 0 && askRule.MatchString(lines[j]) {
@@ -105,7 +109,7 @@ func askRegion(screen string) string {
 		if askOption.MatchString(lines[i]) {
 			last = i
 		}
-		if chat = chat || askChatRow.MatchString(lines[i]); chat && menuHint.MatchString(asciiLower(lines[i])) {
+		if chat = chat || askChatRow.MatchString(lines[i]); chat && menuHint.MatchString(model.ASCIILower(lines[i])) {
 			end = i + 1
 		}
 	}
@@ -123,17 +127,17 @@ func parseAsk(screen string) *askScreen {
 	}
 	s := &askScreen{}
 	rest := lines[top+1:]
-	for len(rest) > 0 && jsTrim(rest[0]) == "" {
+	for len(rest) > 0 && model.JSTrim(rest[0]) == "" {
 		rest = rest[1:]
 	}
-	if len(rest) > 0 && jsTrim(rest[0]) == "Review your answers" {
+	if len(rest) > 0 && model.JSTrim(rest[0]) == "Review your answers" {
 		s.review = true
 		s.parseReview(rest[1:])
 		return s
 	}
 	var question []string
 	for len(rest) > 0 && !askOption.MatchString(rest[0]) && !askChatRow.MatchString(rest[0]) {
-		if t := jsTrim(strings.TrimLeft(jsTrim(rest[0]), "│")); t != "" {
+		if t := model.JSTrim(strings.TrimLeft(model.JSTrim(rest[0]), "│")); t != "" {
 			question = append(question, t)
 		}
 		rest = rest[1:]
@@ -141,9 +145,9 @@ func parseAsk(screen string) *askScreen {
 	s.question = strings.Join(question, " ")
 	notesCol := -1 // the Notes line's column: lines under it at that column go on with its text
 	for _, l := range rest {
-		t := jsTrim(l)
+		t := model.JSTrim(l)
 		switch {
-		case s.chat != nil && menuHint.MatchString(asciiLower(l)):
+		case s.chat != nil && menuHint.MatchString(model.ASCIILower(l)):
 			return s // the hint: only under Chat about this, as a preview or notes may hold its words
 		case t == "" || askRule.MatchString(l):
 			notesCol = -1
@@ -166,7 +170,7 @@ func parseAsk(screen string) *askScreen {
 			if c := askCheck.FindStringSubmatch(row.label); c != nil {
 				row.label, row.checked, s.boxes = c[2], c[1] != " ", true
 			}
-			row.label = jsTrim(strings.TrimSuffix(row.label, " ✔"))
+			row.label = model.JSTrim(strings.TrimSuffix(row.label, " ✔"))
 			s.options = append(s.options, row)
 		case askNotes.MatchString(l):
 			m := askNotes.FindStringSubmatch(l)
@@ -184,7 +188,7 @@ func parseAsk(screen string) *askScreen {
 			s.notes += " " + t // its notes, wrapped
 		case len(s.options) > 0 && s.next == nil && s.chat == nil:
 			last := &s.options[len(s.options)-1]
-			last.more = jsTrim(last.more + " " + t)
+			last.more = model.JSTrim(last.more + " " + t)
 		}
 	}
 	return s
@@ -195,17 +199,17 @@ func parseAsk(screen string) *askScreen {
 func (s *askScreen) parseReview(lines []string) {
 	inAnswer := false
 	for _, l := range lines {
-		t := jsTrim(strings.TrimLeft(jsTrim(l), "│"))
+		t := model.JSTrim(strings.TrimLeft(model.JSTrim(l), "│"))
 		switch {
 		case strings.HasPrefix(t, "●"):
 			s.answers, inAnswer = append(s.answers, ""), false
 		case strings.HasPrefix(t, "→") && len(s.answers) > 0:
-			s.answers[len(s.answers)-1], inAnswer = jsTrim(strings.TrimPrefix(t, "→")), true
+			s.answers[len(s.answers)-1], inAnswer = model.JSTrim(strings.TrimPrefix(t, "→")), true
 		case strings.HasPrefix(t, "⚠") && strings.Contains(t, "unanswered"):
 			s.unanswered = true
 		case askOption.MatchString(l):
 			m := askOption.FindStringSubmatch(l)
-			if jsTrim(m[3]) == "Submit answers" {
+			if model.JSTrim(m[3]) == "Submit answers" {
 				s.submit, _ = strconv.Atoi(m[2])
 			}
 			inAnswer = false
@@ -227,17 +231,17 @@ func squash(s string) string {
 
 // labelShows: the label drawn is want's (its start: a long one wraps, and the preview form cuts one short with …).
 func labelShows(drawn, want string) bool {
-	d := squash(strings.TrimSuffix(jsTrim(drawn), "…"))
+	d := squash(strings.TrimSuffix(model.JSTrim(drawn), "…"))
 	return d != "" && strings.HasPrefix(squash(want), d)
 }
 
 // hasPreview: the question is drawn in the preview form.
-func hasPreview(q AskQuestion) bool {
-	return slices.ContainsFunc(q.Options, func(o AskOption) bool { return o.Preview != "" })
+func hasPreview(q model.AskQuestion) bool {
+	return slices.ContainsFunc(q.Options, func(o model.AskOption) bool { return o.Preview != "" })
 }
 
 // shows: s draws q (its text, and its options by number).
-func (s *askScreen) shows(q AskQuestion) bool {
+func (s *askScreen) shows(q model.AskQuestion) bool {
 	n := len(q.Options)
 	if !hasPreview(q) {
 		n++ // Type something
@@ -256,7 +260,7 @@ func (s *askScreen) shows(q AskQuestion) bool {
 }
 
 // askTab is the tab s shows: a question's index, len(qs) for the review, -1 for none (or a question not of qs).
-func askTab(s *askScreen, qs []AskQuestion) int {
+func askTab(s *askScreen, qs []model.AskQuestion) int {
 	switch {
 	case s == nil:
 		return -1
@@ -293,54 +297,54 @@ func (s *askScreen) chatAt() int {
 // typed is what the Type something row holds ("" for its placeholder).
 func (s *askScreen) typed() string {
 	r := s.options[len(s.options)-1]
-	t := jsTrim(r.label + " " + r.more)
+	t := model.JSTrim(r.label + " " + r.more)
 	if t == "Type something." || t == "Type something" {
 		return ""
 	}
 	return t
 }
 
-// askKey is one input: a raw keystroke (pane.send_text) or text pasted into an open field (pane.send_input:
-// bracketed, so none of it reads as a key).
-type askKey struct{ raw, paste string }
+// Key is one input: a raw keystroke (pane.send_text) or text pasted into an open field (pane.send_input: bracketed,
+// so none of it reads as a key).
+type Key struct{ Raw, Paste string }
 
 var (
-	keyUp    = askKey{raw: "\u001b[A"}
-	keyDown  = askKey{raw: "\u001b[B"}
-	keyRight = askKey{raw: "\u001b[C"}
-	keyLeft  = askKey{raw: "\u001b[D"}
-	keyEnter = askKey{raw: "\r"}
+	keyUp    = Key{Raw: "\u001b[A"}
+	keyDown  = Key{Raw: "\u001b[B"}
+	keyRight = Key{Raw: "\u001b[C"}
+	keyLeft  = Key{Raw: "\u001b[D"}
+	keyEnter = Key{Raw: "\r"}
 )
 
-func digitKey(n int) askKey { return askKey{raw: strconv.Itoa(n)} }
+func digitKey(n int) Key { return Key{Raw: strconv.Itoa(n)} }
 
 // toward is the arrow from row at to row to.
-func toward(at, to int) askKey {
+func toward(at, to int) Key {
 	if to < at {
 		return keyUp
 	}
 	return keyDown
 }
 
-// askAnswer is one question's answer: the options picked (their labels), the text for Type something, the notes on
-// a preview's choice.
-type askAnswer struct {
+// Answer is one question's answer: the options picked (their labels), the text for Type something, the notes on a
+// preview's choice.
+type Answer struct {
 	Pick  []string `json:"pick"`
 	Text  string   `json:"text"`
 	Notes string   `json:"notes"`
 }
 
-// askError: the screen isn't what the next key is for. No key goes then.
-type askError struct{ msg string }
+// Error: the screen isn't what the next key is for. No key goes then.
+type Error struct{ msg string }
 
-func (e *askError) Error() string { return e.msg }
+func (e *Error) Error() string { return e.msg }
 
-func askErr(format string, a ...any) error { return &askError{fmt.Sprintf(format, a...)} }
+func askErr(format string, a ...any) error { return &Error{fmt.Sprintf(format, a...)} }
 
 // askNext is the next key for the dialog s shows, having sent the keys of questions before qi (qi == len(qs): all,
 // so the review's submit is next; past it, done). chat: refuse them all with Chat about this (done once qi > 0).
 // advance: the key finishes question qi (it moves the dialog on).
-func askNext(s *askScreen, qs []AskQuestion, as []askAnswer, qi int, chat bool) (key askKey, advance, done bool, err error) {
+func askNext(s *askScreen, qs []model.AskQuestion, as []Answer, qi int, chat bool) (key Key, advance, done bool, err error) {
 	n := len(qs)
 	switch {
 	case !chat && qi == n && s != nil && s.review:
@@ -384,9 +388,9 @@ func askNext(s *askScreen, qs []AskQuestion, as []askAnswer, qi int, chat bool) 
 }
 
 // answerKey is the next key toward answer a of question q, which s shows with row cur focused.
-func (s *askScreen) answerKey(q AskQuestion, a askAnswer, cur int) (askKey, bool, error) {
+func (s *askScreen) answerKey(q model.AskQuestion, a Answer, cur int) (Key, bool, error) {
 	pick := func(label string) int {
-		return slices.IndexFunc(q.Options, func(o AskOption) bool { return o.Label == label }) + 1
+		return slices.IndexFunc(q.Options, func(o model.AskOption) bool { return o.Label == label }) + 1
 	}
 	ts := len(s.options) // Type something's row
 	switch {
@@ -398,19 +402,19 @@ func (s *askScreen) answerKey(q AskQuestion, a askAnswer, cur int) (askKey, bool
 		case squash(s.notes) == squash(a.Notes):
 			return keyEnter, true, nil // picks it, its notes with it, and moves on
 		case s.notes != "":
-			return askKey{}, false, askErr("the notes on %q hold other text", q.Header)
+			return Key{}, false, askErr("the notes on %q hold other text", q.Header)
 		case s.notesOpen:
-			return askKey{paste: a.Notes}, false, nil
+			return Key{Paste: a.Notes}, false, nil
 		}
-		return askKey{raw: "n"}, false, nil
+		return Key{Raw: "n"}, false, nil
 	case a.Text != "" && squash(s.typed()) != squash(a.Text):
 		switch {
 		case cur != ts:
 			return toward(cur, ts), false, nil
 		case s.typed() != "":
-			return askKey{}, false, askErr("Type something on %q holds other text", q.Header)
+			return Key{}, false, askErr("Type something on %q holds other text", q.Header)
 		}
-		return askKey{paste: a.Text}, false, nil
+		return Key{Paste: a.Text}, false, nil
 	case !q.MultiSelect && a.Text != "":
 		if cur != ts {
 			return toward(cur, ts), false, nil
@@ -425,7 +429,7 @@ func (s *askScreen) answerKey(q AskQuestion, a askAnswer, cur int) (askKey, bool
 	// typing ticks Type something; its digit was only seen ticking it empty: one holding text whose tick is wrong is
 	// refused before any key
 	if s.typed() != "" && s.options[ts-1].checked != (a.Text != "") {
-		return askKey{}, false, askErr("Type something on %q holds text this answer doesn't tick", q.Header)
+		return Key{}, false, askErr("Type something on %q holds text this answer doesn't tick", q.Header)
 	}
 	for i, r := range s.options {
 		want := a.Text != "" // Type something's
@@ -442,7 +446,7 @@ func (s *askScreen) answerKey(q AskQuestion, a askAnswer, cur int) (askKey, bool
 	}
 	switch at := ts + 1; {
 	case s.next == nil:
-		return askKey{}, false, askErr("%q has no Next row", q.Header)
+		return Key{}, false, askErr("%q has no Next row", q.Header)
 	case cur != at:
 		return toward(cur, at), false, nil
 	}
@@ -450,9 +454,9 @@ func (s *askScreen) answerKey(q AskQuestion, a askAnswer, cur int) (askKey, bool
 }
 
 // reviewKey checks the review lists each question with its answer, then submits.
-func (s *askScreen) reviewKey(qs []AskQuestion, as []askAnswer) (askKey, error) {
+func (s *askScreen) reviewKey(qs []model.AskQuestion, as []Answer) (Key, error) {
 	if s.unanswered || len(s.answers) != len(qs) || s.submit == 0 {
-		return askKey{}, askErr("the review doesn't list every question answered")
+		return Key{}, askErr("the review doesn't list every question answered")
 	}
 	for i, q := range qs {
 		var want []string
@@ -465,7 +469,7 @@ func (s *askScreen) reviewKey(qs []AskQuestion, as []askAnswer) (askKey, error) 
 			want = append(want, as[i].Text)
 		}
 		if !sameAnswer(s.answers[i], want, q.MultiSelect) {
-			return askKey{}, askErr("the review lists another answer to %q", q.Header)
+			return Key{}, askErr("the review lists another answer to %q", q.Header)
 		}
 	}
 	return digitKey(s.submit), nil
