@@ -2,10 +2,10 @@
  * ui/Topics.tsx — a running Desk's chat by topic (store.ts's deskTopics, over transcript.ts's topicItems): the bar over the
  * chat while it is filtered to one (TopicBar: the topic, its workers, how many of the chat's items it shows, Show all;
  * Escape too), and the list of its topics to pick one from: on a PC the right pane (TopicsPane), or, while it is folded, the
- * topbar's Topics ▾ (TopicsMenu), on a phone a sheet from the bottom (TopicSheet: ⋮'s Topics…, or the bar's topic). A
+ * topbar's Topics ▾ (TopicsMenu), on a phone a sheet from the bottom (TopicSheet: the topbar's Topics, TopicsButton, or the bar's topic). A
  * post's own topic is a chip on top of it (ChatLog.tsx's TopicChip). What the Desk's composer sends while filtered goes under that topic (Pane.tsx's Composer).
  * The list is by last update, newest first, a dot on each topic updated since the user last looked (useNews, over the
- * Desk's activity log: activity.ts), and on Topics ▾ while one is; closing the list is that look (markSeen), so the dots
+ * Desk's activity log: activity.ts), and on Topics ▾ while one is (a phone's Topics counts them); closing the list is that look (markSeen), so the dots
  * stay while it is open. The pane is never closed: the topic on show there is looked at, on this device (lookAt), and its
  * head's "n updated" is the look at all of them (markSeen).
  */
@@ -282,5 +282,22 @@ export function TopicSheet({ desk }: { desk: string }) {
   );
 }
 
-/** Whether a topic of Desk `desk`'s was updated since the user last looked (a phone's ⋮ marks its Topics… then). */
-export const useTopicsFresh = (desk: string): boolean => useNews(desk).some((x) => x.fresh);
+/** A phone's topbar, where a PC has its pane (or Topics ▾): Topics, on its corner how many were updated since the user last
+ *  looked (as the Desk's square has its count); it opens the list (TopicSheet). Small, beside the Desk's name and Needs you.
+ *  None until the Desk's chat on show has given its topics. */
+export function TopicsButton({ desk }: { desk: string }) {
+  const t = useTopics(desk);
+  const list = useNews(desk);
+  const open = useSyncExternalStore(subscribe, () => listShown);
+  const wide = useWide();
+  if (wide || !t) return null;
+  const fresh = list.filter((x) => x.fresh).length;
+  return (
+    <Indicator inline color="accent" size={16} offset={3} disabled={!fresh} className="shrink-0"
+      label={<span className="px-0.5 text-[11px] font-bold" data-topics-new={fresh}>{fresh}</span>}>
+      <Button variant="subtle" color="gray" size="compact-sm" px={6} fz={13} fw={700} c="dimmed" data-action="topics-sheet"
+        aria-haspopup="dialog" aria-expanded={open} aria-label={fresh ? `Topics, ${fresh} updated since you last looked` : 'Topics'}
+        onClick={() => showTopicList(true)}>Topics</Button>
+    </Indicator>
+  );
+}

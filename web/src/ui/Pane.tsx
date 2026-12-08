@@ -1,7 +1,8 @@
 /**
  * ui/Pane.tsx — an opened pane (#/pane/<id>, in ui/AgentDrawer.tsx's drawer, with the header pieces
  * here: PaneTitle, ViewToggle, AgentMenu) or an orchestrator's Desk (#/desk/<name>): Desk's topbar (on a phone its square,
- * its name and state, and Needs you, the two ways to its drawer of Desks: ui/DeskDrawer.tsx; on a PC its state, then, running,
+ * its name and state, a running one's Topics (ui/Topics.tsx), and Needs you, the two ways to its drawer of Desks:
+ * ui/DeskDrawer.tsx; on a PC its state, then, running,
  * Topics ▾ (ui/Topics.tsx),
  * usage, model and ⋮), Desk's status bar (a phone's: usage, model and ⋮, Compact, Clear and Stop; its warnings under
  * them), the composer, and a pane's quick keys, around the pane's body. The
@@ -50,7 +51,7 @@ import { useMinute } from './Todos.tsx';
 import type { Topbar } from './App.tsx';
 import { openCompact, previewImage } from './Modals.tsx';
 import { HeadlessQuestions, PromptPanel } from './PromptPanel.tsx';
-import { NewDot, showTopicList, TopicBar, TopicSheet, TopicsMenu, useTopicsFresh } from './Topics.tsx';
+import { TopicBar, TopicsButton, TopicSheet, TopicsMenu } from './Topics.tsx';
 
 type Mode = 'terminal' | 'chat';
 
@@ -398,10 +399,11 @@ function DeskTopTitle({ name, own }: { name: string; own: ReactNode }) {
 }
 
 // A Desk's topbar's right: on a PC the Desk's own tools (DeskTools: its status bar has them on a phone), a running one's
-// after its Topics ▾ (ui/Topics.tsx), on a phone "Needs you · n", which opens its drawer of Desks
-// (ui/DeskDrawer.tsx: ⚙ is at its rail's bottom)
+// after its Topics ▾ (ui/Topics.tsx), on a phone a running one's Topics (its list of topics), then "Needs you · n", which
+// opens its drawer of Desks (ui/DeskDrawer.tsx: ⚙ is at its rail's bottom)
 function DeskTopRight({ name, actions }: { name: string; actions?: DeskActions }) {
-  return useWide() ? <Group gap={10} wrap="nowrap">{actions && <TopicsMenu desk={name} />}<DeskTools name={name} actions={actions} /></Group> : <NeedsOpen name={name} />;
+  return useWide() ? <Group gap={10} wrap="nowrap">{actions && <TopicsMenu desk={name} />}<DeskTools name={name} actions={actions} /></Group>
+    : <>{actions && <TopicsButton desk={name} />}<NeedsOpen name={name} /></>;
 }
 
 // A Desk's own tools, in a row: its usage and model, and, while it runs, the orchestrator's ⋮ (DeskMenu: its conversation,
@@ -529,13 +531,11 @@ export const COMPACT_HINT_PCT = 70;
 // chat's typing bubble: it only ends the turn. Once the context is COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context
 // on Compact… suggest it.
 function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; actions?: DeskActions }) {
-  const wide = useWide();
   const h = o?.headless;
   const ctx = h?.usage?.contextPct;
   const hint = ctx != null && ctx >= COMPACT_HINT_PCT;
   const busy = h?.status === 'working' || h?.status === 'blocked';
   const item = { className: 'min-h-11', fz: 'md' } as const;
-  const fresh = useTopicsFresh(name);
   if (!actions) return null;
   return (
     <Indicator color="blocked" size={7} offset={3} disabled={!hint} data-hint={hint ? '' : undefined}>
@@ -547,7 +547,6 @@ function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; ac
             aria-label={hint ? `Orchestrator actions (ctx ${pct(ctx)}: Compact suggested)` : 'Orchestrator actions'}>&#8942;</ActionIcon>
         </Menu.Target>
         <Menu.Dropdown>
-          {!wide && <><Menu.Item id="hm-topics" {...item} onClick={() => showTopicList(true)} rightSection={<NewDot on={fresh} />}>Topics…</Menu.Item><Menu.Divider /></>}
           <Menu.Label>Conversation</Menu.Label>
           <Menu.Item id="hm-compact" {...item} disabled={busy} onClick={() => openCompact(name)}
             rightSection={busy ? <Text span fz={12} c="dimmed">after this turn</Text> : hint ? <Text span fz={12} c="blocked">ctx {pct(ctx)}</Text> : null}>
@@ -1102,8 +1101,8 @@ export function AgentMenu({ actions, paneId, wide = false }: { actions: AgentAct
   );
 }
 
-/** A running Desk's topbar. On a phone its square (ui/DeskDrawer.tsx's DesksButton), its name and status, and "Needs
- *  you · n" (NeedsOpen): both open its drawer of Desks (its usage, model and ⋮, Compact, Clear and Stop, are on its
+/** A running Desk's topbar. On a phone its square (ui/DeskDrawer.tsx's DesksButton), its name and status, its Topics
+ *  (ui/Topics.tsx's TopicsButton: its list of topics), and "Needs you · n" (NeedsOpen): the square and that open its drawer of Desks (its usage, model and ⋮, Compact, Clear and Stop, are on its
  *  status bar). On a PC the Desk's header: its status, then its tools (`actions`: its ⋮'s). A pane's header
  *  is its drawer's (ui/AgentDrawer.tsx). */
 export const deskTopbar = (paneId: string, name: string, actions?: DeskActions): Topbar => ({

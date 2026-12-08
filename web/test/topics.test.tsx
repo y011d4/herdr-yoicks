@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // A Desk's chat by topic (ui/Topics.tsx, ui/ChatLog.tsx): a tagged post's chips, the chat filtered to one in place (the
 // rest a line per run, the user's message no answer has come to yet at its end), the bar over it, Show all and Escape,
-// a PC's right pane (Topics ▾ while it is folded) and a phone's sheet, last updated first, a dot on those updated since the
+// a PC's right pane (Topics ▾ while it is folded) and a phone's sheet (its topbar's Topics), last updated first, a dot on those updated since the
 // user last looked (the Desk's activity log; in the pane, a topic picked on this device). The recorded State: personal runs
 // (hl:personal), its account's p3 is w-review (done).
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
@@ -13,7 +13,7 @@ import { WIDE_QUERY } from '../src/theme.ts';
 import { quoteLine, type TimelineItem } from '../src/transcript.ts';
 import { createChatLog, showTodoSource, type ChatLog } from '../src/ui/ChatLog.tsx';
 import type { ActivityEvent, AppState } from '../src/types.ts';
-import { setTopicsFolded, showTopicList, TopicBar, TopicSheet, TopicsMenu, TopicsPane } from '../src/ui/Topics.tsx';
+import { setTopicsFolded, showTopicList, TopicBar, TopicsButton, TopicSheet, TopicsMenu, TopicsPane } from '../src/ui/Topics.tsx';
 import { state as recorded } from './contract.gen.ts';
 import { fakeMedia, fire, render } from './render.ts';
 
@@ -195,6 +195,28 @@ describe('a Desk\'s chat by topic', () => {
     await fire(() => showTopicList(false));
     await settle();
     assert.deepEqual(seenPosts, [{ id: 3 }]);
+  });
+
+  it("has a phone's topbar Topics count those updated since the last look and open the sheet; none on a PC, whose pane has them", async () => {
+    const setWide = fakeMedia(WIDE_QUERY, false);
+    events = EVENTS;
+    const r = await render(<><TopicsButton desk="personal" /><TopicSheet desk="personal" /></>);
+    unmounts.push(r.unmount);
+    await settle();
+    const button = (): HTMLElement | null => $(r.container, '[data-action="topics-sheet"]');
+    assert.equal($(r.container, '[data-topics-new]')!.textContent, '1', 'img moved since the look: on its corner');
+    assert.equal(button()!.getAttribute('aria-label'), 'Topics, 1 updated since you last looked');
+    await fire(() => button()!.click());
+    assert.deepEqual([...document.querySelectorAll<HTMLElement>('[data-topic-sheet] [data-action^="topic-"]')].map((e) => e.dataset.action), ['topic-img', 'topic-w-docs'], 'its sheet');
+    assert.equal(button()!.getAttribute('aria-expanded'), 'true');
+    await fire(() => document.querySelector<HTMLElement>('[data-topic-sheet] [data-action="topic-img"]')!.click());
+    await settle();
+    assert.deepEqual(store.topic, { desk: 'personal', slug: 'img' }, 'a pick filters');
+    assert.deepEqual(seenPosts, [{ id: 3 }], 'closed: looked at');
+    await fire(() => setAppState(withSeen(3)));
+    assert.ok($(r.container, '[data-topics-new]') === null && button()!.getAttribute('aria-label') === 'Topics', 'nothing new: no count');
+    await setWide(true);
+    assert.ok(button() === null, 'a PC: none');
   });
 
   it("marks nothing before the user's first look", async () => {
