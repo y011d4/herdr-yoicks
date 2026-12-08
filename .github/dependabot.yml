@@ -33,6 +33,11 @@ updates:
       mantine:
         patterns:
           - "@mantine/*"
+      # @vitest/coverage-v8 peers vitest's exact version, the same way.
+      vitest:
+        patterns:
+          - "vitest"
+          - "@vitest/*"
 
   # Go module updates (coder/websocket). Same 7-day cooldown as above.
   - package-ecosystem: gomod

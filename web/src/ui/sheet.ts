@@ -7,7 +7,13 @@
  */
 import { useEffect } from 'react';
 import { back } from '../nav.ts';
-import { focused } from './Modals.tsx';
+
+/** What has the focus, but for a Mantine menu's item (gone once picked): that menu's button. */
+export function focused(): HTMLElement | null {
+  const active = document.activeElement as HTMLElement | null;
+  const menu = active?.closest('[data-menu-dropdown]');
+  return menu ? document.getElementById(menu.getAttribute('aria-labelledby') ?? '') : active;
+}
 
 /** Whether Escape `e` is the element it came from's own (`data-own-escape`: an agent row's stop confirm, which Escape
  *  answers Keep), not a sheet's or a drawer's around it, whose capture listeners hear it first. Those take no repeat

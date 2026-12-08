@@ -40,7 +40,7 @@ import { deskTopics, emit, findPane, store, subscribe } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { dueLabel, linkLabel } from '../todos.ts';
 import type { AppState, ConfigResponse, CritReview, HeadlessModel, HeadlessUsage, InterruptResponse, OrchestratorView, ScheduleView } from '../types.ts';
-import { QuoteText } from './ChatLog.tsx';
+import { createChatLog, QuoteText } from './ChatLog.tsx';
 import { SettingsButton, TopbarIcon, orchestratorLabel, relativeTime } from './Dashboard.tsx';
 import { StatusDot } from './Status.tsx';
 import { addDesk } from './DeskSettings.tsx';
@@ -308,6 +308,7 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
       todo: (line) => { void addToTodo(paneId, line); },
       suggest: (list) => setSuggestions(paneId, list),
       interrupt: () => { const hl = headlessName(paneId); if (hl) void interrupt(hl); },
+      chatLog: createChatLog,
     });
     paneView = own.current = view;
     paneViewPane = paneId;

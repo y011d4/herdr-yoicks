@@ -18,10 +18,11 @@ import { pressOption } from '../blocked-prompts.ts';
 import { showToast } from '../notify.ts';
 import type { PaneView, PanelPrompt } from '../pane-view.ts';
 import type { PromptOption } from '../prompt.ts';
+import type { Draft } from '../questions.ts';
 import type { AskQuestion } from '../transcript.ts';
 import { Disclosure } from './ChatLog.tsx';
 import { confirmModal } from './Modals.tsx';
-import { answerOf, blank, Head, Option, Options, OwnField, Question, steps, STEPS, type Draft } from './QuestionParts.tsx';
+import { answerOf, blank, Head, Option, Options, OwnField, Question, steps, STEPS } from './QuestionParts.tsx';
 import { BUILD } from './Settings.tsx';
 
 const COOLDOWN_MS = 1500; // the floor of the re-tap block after a sent answer

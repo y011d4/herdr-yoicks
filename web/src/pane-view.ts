@@ -23,9 +23,8 @@ import { orchestratorOfPane } from './routes.ts';
 import { findPane, store } from './store.ts';
 import { createTerminal } from './terminal.ts';
 import { conversationItems, latestActivity, latestSuggestions } from './transcript.ts';
-import { createChatLog } from './ui/ChatLog.tsx';
 import type { TimelineItem, ToolUse } from './transcript.ts';
-import type { ReadResponse, TranscriptResponse, WsMessage, WsTranscriptItemsMessage } from './types.ts';
+import type { HeadlessCompaction, HeadlessOutgoing, ReadResponse, TranscriptResponse, WsMessage, WsTranscriptItemsMessage } from './types.ts';
 import { onWsMessage, wsSendWatch } from './ws.ts';
 
 const PANE_REFRESH_INTERVAL_MS = 3_000; // polling while pane detail is visible
@@ -50,6 +49,36 @@ interface PaneViewOpts {
   suggest?(list: string[]): void;
   /** a Desk's ■, on its typing bubble: interrupts its turn */
   interrupt?(): void;
+  /** draws the chat's items into its element: ui/ChatLog.tsx's createChatLog, passed in so this module imports no UI */
+  chatLog(el: HTMLElement, opts: ChatLogOpts): ChatLog;
+}
+
+/** The chat's items as drawn, in the element they were given (ui/ChatLog.tsx). This view keeps the element and the scroll. */
+export interface ChatLog {
+  /** draws `items` in place of the log (none: "No messages yet.") */
+  reset(items: TimelineItem[]): void;
+  /** adds `items` at the end */
+  append(items: TimelineItem[]): void;
+  /** draws a Desk's outbox (its State's headless.outbox) after the items: each entry until the log has had an item with
+   *  its id (drawn, or told by taken), across resets */
+  outbox(entries: HeadlessOutgoing[]): void;
+  /** what a Desk's compactions did to its context (its State's headless.compactions): its dividers say it */
+  compactions(list: HeadlessCompaction[]): void;
+  /** the transcript's items, the ones a Desk's chat hides too (a local command's line): their ids are had */
+  taken(items: TimelineItem[]): void;
+  /** a Desk's: its orchestrator at work, after everything else (Typing): what it is doing; null: none */
+  typing(label: string | null): void;
+  destroy(): void;
+}
+
+/** `desk`: an orchestrator's Desk, where its replies are bubbles too (the left ones); `reply`: its messages'
+ *  Reply, which gets the message's quote line (transcript.ts's quoteLine); `todo`: an orchestrator message's Add to to-do,
+ *  which gets its Add to to-do line; `undelivered`: an undelivered outbox entry's Resend (resend) and Dismiss;
+ *  `interrupt`: the typing bubble's ■; `deskName`: the Desk's name, whose chat this is: its items are that Desk's chat on
+ *  show (store.ts's setDeskChat), by topic. */
+export interface ChatLogOpts {
+  desk?: boolean; reply?: (quote: string) => void; todo?: (line: string) => void; undelivered?: (id: string, resend: boolean) => void;
+  interrupt?: () => void; deskName?: string;
 }
 
 /** What the answer panel (ui/PromptPanel.tsx) shows. */
@@ -193,7 +222,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   let wanted: { mode: 'terminal' | 'chat'; persist: boolean } | null = null; // a setMode while suspended, for the resume
   const desk = view.deskMode; // a Desk's view (the global changes under a drawer)
   // draws the items (React) into chatEl; this keeps the scroll. A Desk's are its chat on show, by topic too
-  const chat = createChatLog(chatEl, { desk, reply: desk ? opts.reply : undefined, todo: desk ? opts.todo : undefined, undelivered: headless ? undelivered(headlessName(paneId)!) : undefined,
+  const chat = opts.chatLog(chatEl, { desk, reply: desk ? opts.reply : undefined, todo: desk ? opts.todo : undefined, undelivered: headless ? undelivered(headlessName(paneId)!) : undefined,
     interrupt: headless ? opts.interrupt : undefined, deskName: desk ? headlessName(paneId) ?? undefined : undefined });
   // A Desk's messages its transcript doesn't show yet (its State's headless.outbox), drawn after the chat's items: one
   // just sent brings the chat to its end, as the user is looking for it there

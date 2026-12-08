@@ -25,6 +25,7 @@ bridge と CLI は Go (`cmd/yoicks`、`internal/bridge`) です。PWA は `web/s
 sh scripts/plugin-build.sh          # 変更後に再ビルド。web の変更も (バイナリが web UI を埋め込むため)
 go test ./...                       # Go のテスト
 pnpm test                           # web UI のテスト (Vitest)
+pnpm test --coverage                # 同じテストを、ソースファイルごとのカバレッジ付きで (web/coverage/)
 ./bin/yoicks run                    # ライブの herdr に対しフォアグラウンドで実行 (config は「設定 (config)」のページを参照)
 YOICKS_DEV_BRIDGE=http://127.0.0.1:8390 pnpm run dev  # ソースの web UI を :5174 で (ホットリロード)。
                                     # /api と /ws は動いているブリッジへ中継。?token=<そのトークン> で開く

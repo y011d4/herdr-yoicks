@@ -28,7 +28,8 @@ export default defineConfig(({ command, mode }) => ({
     // Vitest reads this config as command=serve, mode=test: no bridge needed there.
     proxy: command === 'serve' && mode !== 'test' ? bridgeProxy() : undefined,
   },
-  test: { include: ['test/**/*.test.{ts,tsx}'] },
+  // `pnpm test --coverage`: every source file, read or not by a test
+  test: { include: ['src/**/*.test.{ts,tsx}', 'test/**/*.test.{ts,tsx}'], coverage: { include: ['src/**/*.{ts,tsx}'] } },
 }));
 
 // pnpm run dev talks to a running bridge: /api and /ws go to YOICKS_DEV_BRIDGE.

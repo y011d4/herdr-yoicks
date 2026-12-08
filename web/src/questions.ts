@@ -15,7 +15,6 @@ import { apiGet } from './api.ts';
 import { held } from './blocked-prompts.ts';
 import { findPane, subscribe } from './store.ts';
 import type { QuestionResponse } from './types.ts';
-import type { Draft } from './ui/QuestionParts.tsx';
 
 export const READ_EVERY = 10_000;
 export const READ_SOON = 1500;
@@ -30,6 +29,9 @@ const listen = (f: () => void): (() => void) => { fns.add(f); return () => fns.d
 const blocked = (id: string): boolean => findPane(id)?.pane?.agent?.status === 'blocked';
 let timer: ReturnType<typeof setInterval> | undefined;
 
+/** What a panel has of one question: a single choice's tapped option or a multiSelect's checked ones, whether its
+ *  "Type something." is open, and what is typed in it. One per question, so going back to it finds it as it was left. */
+export interface Draft { picked: string[]; typing: boolean; own: string }
 /** A card's own state. `drafts`/`notes`: what each question was given (notes: a preview's); `chatting`/`chat`: its Chat about
  *  this (a permission's: its No's field and what it says); `sending`: an answer on its way; `sent`: what was answered, said until
  *  the State moves the worker on. */

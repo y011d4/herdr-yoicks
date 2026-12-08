@@ -18,9 +18,9 @@ import { isOverlay } from '../routes.ts';
 import { deskTopics, emit, setTopic, store, subscribe, type TopicInfo } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
-import { icon } from './Dashboard.tsx';
 import { PANELS, ResizeHandle } from './Resize.tsx';
 import { RowSheet } from './RowTouch.tsx';
+import { icon } from './rows.tsx';
 import { useSheetEscape } from './sheet.ts';
 import { StatusDot } from './Status.tsx';
 
