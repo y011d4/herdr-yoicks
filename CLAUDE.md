@@ -1090,7 +1090,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   also draws the sidebar (`#sidebar`, `ui/Sidebar.tsx`, 368px by default) on every screen but the token one: the rail of Desks
   (`#desk-rail`, 68px: the app's mark; a square per orchestrator's Desk, `.sidebar-desk`, its first letter, its needs count
   and its dot on its corners, its name under it, a link that opens it; after the last `+`, Settings on the form for one
-  more; at its bottom the connection dot, `#conn-dot`: App.tsx draws it there, else in the topbar (a phone's drawer has one without the id), and ⚙, `SettingsButton`:
+  more; at its bottom the connection dot, `#conn-dot`: App.tsx draws it there, else in the topbar (a phone's drawer has one without the id), shown only while the link is down (style.css hides `.connected`: green, it read as a Desk's status dot), and ⚙, `SettingsButton`:
   the rail's, `rail`, one `#btn-settings`: a phone's is in its drawer of Desks, the topbar has one only on the no-Desk screen), then the Desk on show's column (`#desk-panel`,
   `ui/DeskPanel.tsx`, `--desk-w`, 300px by default; its right edge is `ui/Resize.tsx`'s handle: a drag, ←/→ while focused, a double click its default again; the width this browser's, localStorage, set on the root as `--desk-pref` as the module loads, which style.css clamps against the window, the chat keeping its room: 220–560px, `--sidebar-w` registered by `@property` so it reads as a length; the Desk's name at the topbar's height, its needs, its agents with their counts,
   `StatusCounts`, then Other: the agents no Desk's account lists, of every status, blocked first, as `AgentRow`s,
