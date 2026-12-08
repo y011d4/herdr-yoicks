@@ -1230,6 +1230,7 @@ describe('App', () => {
     await act(async () => setAppState({ ...fresh(), connected: false }));
     assert.equal($('#conn-dot')!.className, 'conn-dot');
     assert.equal($('#conn-dot')!.title, 'Reconnecting…');
+    assert.equal($('#conn-dot')!.getAttribute('aria-label'), 'Reconnecting…', 'shown (style.css hides .connected): named as the connection');
     assert.equal($('#reconnect-banner')!.classList.contains('visible'), true);
     await act(async () => setAppState(fresh()));
     assert.equal($('#conn-dot')!.className, 'conn-dot connected');

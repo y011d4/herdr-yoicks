@@ -16,8 +16,7 @@
   --color-blocked:     #f47c2a;
   --color-done:        #3daf72;
 
-  /* Connection dot */
-  --color-connected:   #3daf72;
+  /* Connection dot (shown only while the link is down) */
   --color-disconnected:#f47c2a;
 
   /* Safe area */
@@ -115,17 +114,17 @@ body { font-size: 15px; position: relative; overflow: clip; }
   gap: 8px;
 }
 
-/* Connection status dot */
+/* Connection status dot: only while the link is down (connected, a green dot read as a Desk's status dot or as part of
+   the control beside it) */
 .conn-dot {
   width: 10px;
   height: 10px;
   border-radius: 50%;
   background: var(--color-disconnected);
   flex-shrink: 0;
-  transition: background 0.3s;
 }
 .conn-dot.connected {
-  background: var(--color-connected);
+  display: none;
 }
 
 /* ── Reconnecting banner ── */

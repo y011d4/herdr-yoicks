@@ -335,7 +335,7 @@ with a line on what a Desk is and **Start**.
   (orchestrators aren't listed among them).
 - **On a PC** a narrow rail at the far left lists the Desks: each a square with its name's first letter (its
   name under it), what waits on you there as a count on its corner and its status as a dot; a click opens the Desk,
-  and **+** after the last adds one. At the rail's bottom are the connection's dot and **⚙**. Beside the rail, the
+  and **+** after the last adds one. At the rail's bottom is **⚙**, and over it, while the app has lost its connection to the bridge, an orange dot (on a phone, in the top bar). Beside the rail, the
   Desk's column: its name, then what needs you there (its question; its blocked agents, each with its question and
   **Answer…** on its row, see [Agents and panes](./app#menu); its to-do list), then its
   other agents (with their counts: working, done, idle), and last **Other**, the agents no Desk's account has, blocked

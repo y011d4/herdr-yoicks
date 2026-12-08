@@ -222,7 +222,7 @@ const deskChat = async (paneId: string, pick: (items: TimelineItem[]) => Timelin
   <Chat desk items={pick(conversationItems(await transcript(paneId)))} />;
 const kind = (k: TimelineItem['kind'], f: (it: TimelineItem) => boolean = () => true) => (items: TimelineItem[]) => items.filter((it) => it.kind === k && f(it)).slice(0, 1);
 
-/** a topbar's content (a screen's Topbar) in the shell's bar, as App.tsx draws it; a phone's has the connection's dot */
+/** a topbar's content (a screen's Topbar) in the shell's bar, as App.tsx draws it; a phone's has the connection's dot (hidden: connected) */
 const bar = (t: Topbar): ReactNode => (
   <header className="topbar">
     <div>{t.left}</div>
