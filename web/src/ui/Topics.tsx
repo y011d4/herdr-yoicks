@@ -10,7 +10,7 @@
  * head's "n updated" is the look at all of them (markSeen).
  */
 import { ActionIcon, Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
-import { useCallback, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
 import { flushSync } from 'react-dom';
 import { markSeen, topicNews, useActivity } from '../activity.ts';
 import { openAgentNamed, paneNamed } from '../nav.ts';
@@ -202,7 +202,10 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
   const fold = useFolded();
   const { events, seen } = useActivity(desk);
   const running = useSyncExternalStore(subscribe, () => !!store.appState?.orchestrators.find((o) => o.name === desk)?.paneId);
-  useEffect(() => { if (running && !fold && !seen && events.length) markSeen(desk); }, [running, fold, seen, events, desk]);
+  const first = useRef(''); // the Desk it made the first look at: once, not again as each read comes before the State
+  useEffect(() => {
+    if (running && !fold && !seen && events.length && first.current !== desk) { first.current = desk; markSeen(desk); }
+  }, [running, fold, seen, events, desk]);
   const on = list.find((x) => x.slug === slug);
   useEffect(() => { if (on?.fresh) lookAt(desk, on.slug, on.news); }, [on, desk]);
   if (!running) return null;

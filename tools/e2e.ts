@@ -558,7 +558,7 @@ class Page {
       const id = u.pathname.match(/^\/api\/(?:panes|agents)\/([^/]+)/)?.[1];
       // (the bridge's own restart and config.json are the preview's: the page talks to no other bridge)
       if (p.request.method !== 'GET' && u.pathname !== '/api/bridge/restart' && u.pathname !== '/api/config'
-        && !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|reload|rules|todos\/[0-9a-f]{6}))$/.test(u.pathname)) {
+        && !/^\/api\/orchestrators\/(?:wc-h[12]\/(?:start|send|answer|interrupt|clear|stop|reload|rules|activity\/seen|todos\/[0-9a-f]{6}))$/.test(u.pathname)) {
         if (!id) throw new Error(`REFUSED ${p.request.method} ${u.pathname}`);
         guard(this.c.rec, decodeURIComponent(id));
       }

@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
+import { readActivity } from '../src/activity.ts';
 import { setAppState, setTopic, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
 import { quoteLine, type TimelineItem } from '../src/transcript.ts';
@@ -269,8 +270,12 @@ describe("a PC's right pane of topics", () => {
   it("is a Desk's first look as it first shows one never looked at, its dots counting from then", async () => {
     setAppState(withSeen(0));
     events = EVENTS;
+    await act(async () => { await readActivity('personal'); }); // its log as read (not an earlier test's)
     await pane();
-    assert.deepEqual(seenPosts.at(-1), { id: 3 }, 'up to its newest event (as read: the log an earlier test read may go first)');
+    events = [...EVENTS];
+    await fire(() => { const s = withSeen(0); s.orchestrators.find((o) => o.name === 'personal')!.activity!.last = 4; setAppState(s); });
+    await settle(); // read again, the State's mark not moved yet
+    assert.deepEqual(seenPosts, [{ id: 3 }], 'up to its newest event, once');
   });
 
   it("hides Topics ▾ while it shows; folded, a strip at the window's edge and Topics ▾ again, the choice kept, the focus on", async () => {
