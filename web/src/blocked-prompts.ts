@@ -13,7 +13,7 @@ import { parsePrompt, promptIdentity, stripAnsi, type PromptOption } from './pro
 import { findPane, subscribe } from './store.ts';
 import type { ReadResponse } from './types.ts';
 
-export const READ_EVERY = 5000;
+const READ_EVERY = 5000;
 
 export interface RowPrompt { id: string; question: string; options: PromptOption[] }
 

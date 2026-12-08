@@ -304,7 +304,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
 
 /** A row: its label at the left, its value (or what is given) at the right; a rule between rows. The class names
  *  are the hooks e2e reads the rows by. */
-export function Row({ label, hint, value, valueId, children }: { label?: string; hint?: string; value?: string; valueId?: string; children?: ReactNode }) {
+function Row({ label, hint, value, valueId, children }: { label?: string; hint?: string; value?: string; valueId?: string; children?: ReactNode }) {
   return (
     <Group className="settings-row min-h-11 border-b border-(--color-border) px-4 py-3.5 last:border-b-0" gap={12} wrap="nowrap">
       {label ? <Text className="settings-row-label" flex={1} fz={15}>{label}{hint ? <Text span display="block" fz={12} c="dimmed" data-hint>{hint}</Text> : null}</Text> : null}

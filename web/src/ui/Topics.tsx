@@ -31,7 +31,7 @@ const time = (ts: number | null): string => (ts === null ? '' : dueLabel(ts, Dat
 const Slug = ({ slug }: { slug: string }) => <span className="min-w-0 truncate font-semibold" title={slug}><span className="text-(--color-accent)" aria-hidden="true"># </span>{slug}</span>;
 const Dots = ({ x }: { x: TopicInfo }) => <span className="inline-flex shrink-0 gap-1">{x.workers.map((w) => <StatusDot key={w} status={status(w)} />)}</span>;
 /** A topic updated since the user last looked: a dot (its slot kept, so the rows line up). */
-export const NewDot = ({ on }: { on: boolean }) => (
+const NewDot = ({ on }: { on: boolean }) => (
   <span className="inline-flex w-2 shrink-0">{on && <span className="size-2 rounded-full bg-(--color-accent)" role="img" aria-label="Updated since you last looked" title="Updated since you last looked" data-topic-new="" />}</span>
 );
 

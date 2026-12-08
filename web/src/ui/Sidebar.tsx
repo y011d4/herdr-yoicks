@@ -61,7 +61,7 @@ export function Rail({ dot, desk, pick }: { dot: ReactNode; desk: string | null;
 }
 
 /** Desk `o`'s orchestrator's status, as its dot shows it. */
-export const deskStatus = (o: OrchestratorView): string => orchestratorStatus(o, o.paneId ? findPane(o.paneId)?.pane : undefined, store.seenDone);
+const deskStatus = (o: OrchestratorView): string => orchestratorStatus(o, o.paneId ? findPane(o.paneId)?.pane : undefined, store.seenDone);
 
 /** A Desk's square: its name's first letter, `n` (what waits on the user) on its corner, its dot (`status`) at the other
  *  corner, marked while `on` (on show), dimmed while stopped. The rail's, and a phone's topbar's (ui/DeskDrawer.tsx). */

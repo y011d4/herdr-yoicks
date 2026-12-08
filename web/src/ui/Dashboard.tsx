@@ -32,25 +32,25 @@ function tabTitle({ pane, tabLabel, tabAgentIndex, tabAgentCount }: DashboardCar
 /** A card's label, its first line: herdr's name for the agent (the one `[yoicks]` notices use), else
  *  its tab (an agent the user runs directly has no name). Its purpose, when its orchestrator gave one,
  *  is the line under it. */
-export function cardTitle(card: DashboardCard): string {
+function cardTitle(card: DashboardCard): string {
   return card.pane.agent?.herdrName || tabTitle(card);
 }
 
 /** Where a card's agent runs, as far as its name doesn't say: the workspace (or `where`) › the tab. */
-export function cardLocation(card: DashboardCard, where = card.workspaceLabel): string {
+function cardLocation(card: DashboardCard, where = card.workspaceLabel): string {
   const tab = tabTitle(card);
   return tab === cardTitle(card) ? where : `${where} › ${tab}`;
 }
 
 /** The directory a card's agent was launched in, in full; null where herdr gave none. */
-export const cardDir = ({ pane }: DashboardCard): string | null => pane.launchCwd || pane.cwd;
+const cardDir = ({ pane }: DashboardCard): string | null => pane.launchCwd || pane.cwd;
 
 /** The start of a card's (or an agent row's) dim last line: the location, then the branch; short of room,
  *  the location is cut short faster (the branch says more), but never under 2em, which a branch however long leaves
  *  it: something to hover. A location of 4 characters or fewer (about 2em) is never cut. Narrower than that floor (a
  *  long badge beside it), the line is clipped at its end rather than run under the badge. On hover each in full, the
  *  location with its directory's whole path in the workspace's place. */
-export function CardWhere({ card }: { card: DashboardCard }) {
+function CardWhere({ card }: { card: DashboardCard }) {
   const where = cardLocation(card);
   // ponytail: "about 2em" by its count of characters, not its drawn width; a 2em floor on a shorter one would pad it
   const fit = [...where].length <= 4 ? 'shrink-0' : 'min-w-[2em] shrink-[4]';

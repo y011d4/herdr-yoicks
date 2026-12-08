@@ -40,7 +40,7 @@ export function useSheetEscape(close: (() => void) | null): void {
 
 /** The sheet on show: what it is of (a Desk's name), its history entry's mark, what had the focus (it gets it back), and
  *  the URL it was opened at (`at`: moved on from it, its entry is no longer one of its own). */
-export interface OpenSheet { name: string; mark: number; opener: HTMLElement | null; at: string }
+interface OpenSheet { name: string; mark: number; opener: HTMLElement | null; at: string }
 
 // The last few sheets' names (and the URLs they were opened at) by their history entries, so Back or Forward onto one
 // shows it again as it was, a moved one known as moved (after a reload the map is empty and such an entry shows its

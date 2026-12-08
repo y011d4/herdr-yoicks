@@ -44,7 +44,7 @@ export function onUnauthorized(fn: () => void): void {
   unauthorized = fn;
 }
 
-export async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
+async function apiFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const headers: Record<string, string> = {
     'Authorization': `Bearer ${token}`,
     'Content-Type': 'application/json',
@@ -73,7 +73,7 @@ export async function apiGet<T = unknown>(path: string): Promise<T> {
   return resp.json() as Promise<T>;
 }
 
-export function apiError(data: ErrorBody, status: number): Error & { code?: string; status?: number; step?: number } {
+function apiError(data: ErrorBody, status: number): Error & { code?: string; status?: number; step?: number } {
   const e = new Error(data?.error?.message ?? `HTTP ${status}`) as Error & { code?: string; status?: number; step?: number };
   e.code = data?.error?.code; // e.g. 'prompt_changed'/'no_profile' — lets callers branch on the reason
   e.status = status;

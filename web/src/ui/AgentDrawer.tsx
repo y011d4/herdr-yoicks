@@ -4,7 +4,7 @@
  * middle of the main column, as Settings' dialog, on a wide screen (lg, 1024px: the PC layout's
  * breakpoint; the same Drawer, placed there by style.css). Its header: ✕, the agent, the
  * terminal ⇄ chat toggle and ⋮; under it the pane (ui/Pane.tsx). ✕, a tap on the dimmed screen, Escape
- * and the phone's Back close it (nav.ts's closeAgent; Back is the hash change itself).
+ * and the phone's Back close it (nav.ts's closeOverlay; Back is the hash change itself).
  *
  * The focus starts on its header (not on ✕, whose ring would show). A phone's sheet traps it; a wide
  * screen's drawer doesn't, so Tab reaches the sidebar, while the screen under it is inert (ui/App.tsx).
@@ -18,7 +18,7 @@
 import { CloseButton, Drawer } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
-import { closeAgent } from '../nav.ts';
+import { closeOverlay } from '../nav.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { AgentMenu, agentMenuOpen, Pane, PaneTitle, ViewToggle, type AgentActions } from './Pane.tsx';
 import { ownEscape } from './sheet.ts';
@@ -57,7 +57,7 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
   useEffect(() => {
     if (!open) return;
     const onKey = (e: KeyboardEvent): void => {
-      if (e.key === 'Escape' && !e.repeat && !e.isComposing && !ownEscape(e) && !otherLayer()) closeAgent();
+      if (e.key === 'Escape' && !e.repeat && !e.isComposing && !ownEscape(e) && !otherLayer()) closeOverlay();
     };
     // capture, as Mantine's: before a layer over it closes on the same key
     addEventListener('keydown', onKey, true);
@@ -67,7 +67,7 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
   return (
     // its size and, on a wide screen, its place in the middle are style.css's (--drawer-size is its height: a CSS
     // calc() is no size prop Mantine reads as such); there it fades in, as Settings' dialog
-    <Drawer.Root opened={open} onClose={closeAgent} position="bottom" closeOnEscape={false} lockScroll={false} scrollAreaComponent={Fill}
+    <Drawer.Root opened={open} onClose={closeOverlay} position="bottom" closeOnEscape={false} lockScroll={false} scrollAreaComponent={Fill}
       trapFocus={!wide} transitionProps={wide ? { transition: 'fade' } : undefined}
       classNames={{ root: 'agent-drawer', inner: 'agent-drawer-inner', content: 'agent-drawer-content' }}>
       <Drawer.Overlay color="#000" backgroundOpacity={0.55} className="agent-drawer-overlay" />
@@ -78,7 +78,7 @@ export function AgentDrawer({ sheet, actions }: { sheet: Sheet | null; actions: 
         <Fragment key={sheet.key}>
         {/* the focus starts here, not on ✕: opened by no tap (a notification), ✕ would show its focus ring */}
         <div className="agent-drawer-head" ref={focusHead} tabIndex={-1} data-autofocus>
-          <CloseButton id="btn-drawer-close" aria-label="Close" size="xl" iconSize={18} className="shrink-0 text-(--color-text-dim) hover:text-(--color-text)" onClick={closeAgent} />
+          <CloseButton id="btn-drawer-close" aria-label="Close" size="xl" iconSize={18} className="shrink-0 text-(--color-text-dim) hover:text-(--color-text)" onClick={closeOverlay} />
           <div className="topbar-title"><PaneTitle paneId={sheet.paneId} desk={false} /></div>
           <ViewToggle paneId={sheet.paneId} />
           <AgentMenu actions={actions(sheet.paneId)} paneId={sheet.paneId} wide={wide} />

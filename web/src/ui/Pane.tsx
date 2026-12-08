@@ -279,7 +279,7 @@ async function interrupt(name: string): Promise<void> {
 }
 
 /** A running Desk's Clear and Stop (App.tsx's confirm flows) and its Reload, in its status bar's ⋮ (DeskMenu). */
-export type DeskActions = { clear: () => void; stop: () => void; reload: () => void };
+type DeskActions = { clear: () => void; stop: () => void; reload: () => void };
 
 /** A pane, or (with `desk`: the orchestrator `name`) a running orchestrator's Desk. */
 export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; desk: boolean; actions?: DeskActions; name?: string }) {
@@ -521,7 +521,7 @@ function Usage({ usage, now }: { usage: HeadlessUsage; now: number }) {
 }
 
 /** From this much of its context in use, the Desk suggests a Compact (the ctx and the button in orange); it never runs one. */
-export const COMPACT_HINT_PCT = 70;
+const COMPACT_HINT_PCT = 70;
 
 // A running Desk's ⋮ (`actions`; a stopped one has none: its Start is all it does), at its status bar's end (as a pane's is in
 // its drawer's header: AgentMenu): what is done to its conversation. Compact… (Modals.tsx's dialog: its focus, then /compact;
@@ -950,7 +950,7 @@ const baseName = (path: string): string => path.replace(/\/+$/, '').split('/').p
 
 /** A directory's path on one line, never wider than its box: from ~ under `home` (the bridge's; '' while unknown), and where it
  *  doesn't fit, cut in the middle (…) before its last part, which always shows (a repository's name). All of it on hover. */
-export function PathText({ path, home }: { path: string; home: string }) {
+function PathText({ path, home }: { path: string; home: string }) {
   const shown = home && (path === home || path.startsWith(`${home}/`)) ? `~${path.slice(home.length)}` : path;
   const last = shown.lastIndexOf('/') + 1;
   return (

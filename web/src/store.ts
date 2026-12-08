@@ -32,7 +32,7 @@ export interface View {
 }
 
 /** The topic a Desk's chat is filtered to (ui/ChatLog.tsx; null: none, the whole chat). */
-export interface ShownTopic { desk: string; slug: string }
+interface ShownTopic { desk: string; slug: string }
 
 export const store: { appState: AppState | null; wsConnected: boolean; view: View; seenDone: SeenDone; topic: ShownTopic | null } = {
   appState: null,
@@ -119,7 +119,7 @@ export interface TopicInfo { slug: string; workers: string[]; summary: string; n
 
 /** The Desk chat on show's topics (transcript.ts's topicItems), its list newest first (`list`) and how many items are in
  *  none (`none`); null: no chat on show. The same object while the chat doesn't change. */
-export interface DeskTopics extends Topics { desk: string; items: TimelineItem[]; list: TopicInfo[]; none: number }
+interface DeskTopics extends Topics { desk: string; items: TimelineItem[]; list: TopicInfo[]; none: number }
 
 let topics: { chat: DeskChat | null; v: DeskTopics | null } = { chat: null, v: null };
 export function deskTopics(): DeskTopics | null {

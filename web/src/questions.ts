@@ -33,7 +33,7 @@ let timer: ReturnType<typeof setInterval> | undefined;
 /** A card's own state. `drafts`/`notes`: what each question was given (notes: a preview's); `chatting`/`chat`: its Chat about
  *  this (a permission's: its No's field and what it says); `sending`: an answer on its way; `sent`: what was answered, said until
  *  the State moves the worker on. */
-export interface CardState { open: boolean; step: number; drafts: Draft[]; notes: string[]; chatting: boolean; chat: string; sending: boolean; sent: string }
+interface CardState { open: boolean; step: number; drafts: Draft[]; notes: string[]; chatting: boolean; chat: string; sending: boolean; sent: string }
 const cards = new Map<string, CardState>(); // by `<pane>\n<question id>` (a screen's: its prompt's identity)
 const atEnd = new Set<string>(); // the panes whose card was drawn at the end of their Desk's chat
 

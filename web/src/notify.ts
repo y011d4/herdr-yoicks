@@ -24,7 +24,7 @@ export interface Toast {
   fading: boolean;
 }
 
-export const TOAST_MAX = 10;
+const TOAST_MAX = 10;
 const FADE_MS = 300;
 
 let toasts: readonly Toast[] = [];

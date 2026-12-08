@@ -7,7 +7,7 @@
 import { Button, CloseButton, Group, Modal, Text, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { apiDelete, apiPost, headlessName, orchestratorPost } from '../api.ts';
-import { back, closeAgent, drawerShows } from '../nav.ts';
+import { back, closeOverlay, drawerShows } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { store } from '../store.ts';
 import type { RenameResponse } from '../types.ts';
@@ -157,7 +157,7 @@ export async function stopAgentFlow(paneId: string): Promise<void> {
   try {
     await (hl ? orchestratorPost(hl, 'stop') : apiDelete(`/api/panes/${encodeURIComponent(paneId)}`));
     showToast('Stopped', hl ? 'The orchestrator stopped' : 'Agent pane closed');
-    if (!store.view.deskMode && drawerShows(paneId)) closeAgent(); // a Desk stays: the State shows it stopped; another pane opened meanwhile too
+    if (!store.view.deskMode && drawerShows(paneId)) closeOverlay(); // a Desk stays: the State shows it stopped; another pane opened meanwhile too
   } catch (err) {
     showToast('Stop failed', (err as Error).message);
   }

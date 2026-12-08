@@ -20,7 +20,7 @@ import { Fragment, useSyncExternalStore, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
 import { apiGet, apiPost, getToken, headlessName, loadToken, onUnauthorized, orchestratorPost, setToken } from '../api.ts';
 import { dismissNotificationsForPane, notifyAgentStatus, notifyOrchestratorAlert, showToast } from '../notify.ts';
-import { closeAgent, drawerShows, focusInHerdr, go, showAgent } from '../nav.ts';
+import { closeOverlay, drawerShows, focusInHerdr, go, showAgent } from '../nav.ts';
 import { openingMode } from '../pane-view.ts';
 import { deskHash, deskName, deskOf, nextOverlayBase, nextOverlayOverBase, resolveRoute } from '../routes.ts';
 import { STORAGE_DESK, findPane, lastDesk, markPaneSeen, setAppState, store, subscribe, type View } from '../store.ts';
@@ -193,7 +193,7 @@ function leaveClosedPane(): void {
   showToast('Pane closed', 'This pane no longer exists.');
   closePaneView();
   view.activePaneId = null;
-  closeAgent();
+  closeOverlay();
 }
 
 /** herdr closed a pane (pane_gone): the open one leaves; a Desk's orchestrator going is the State's to show. */
@@ -495,7 +495,7 @@ async function clearAgentFlow(paneId: string): Promise<void> {
     if (view.deskMode) { if (deskClearing) holdHomeForReplacement(); return; }
     if (!drawerShows(paneId)) return; // another pane (or none) opened meanwhile: it stays
     if (res.paneId) showAgent(res.paneId); // the replacement, in the drawer the Clear came from
-    else closeAgent();
+    else closeOverlay();
   } catch (err) {
     stopHoldingDesk();
     showToast('Clear failed', (err as Error).message);
