@@ -1,7 +1,8 @@
 /**
- * ui/Resize.tsx — a PC's handle on the inner edge of a side column, the Desk's (ui/Sidebar.tsx): dragged (a mouse, a pen)
- * or, focused, ←/→, it sets the column's width; a double click puts its default back. The width is this browser's
- * (localStorage), every Desk's, and goes on the root as a CSS variable (--desk-pref), which style.css's PC block clamps
+ * ui/Resize.tsx — a PC's handle on the inner edge of a side column, the Desk's (ui/Sidebar.tsx) and the right pane, its
+ * topics (ui/Topics.tsx's TopicsPane): dragged (a mouse, a pen) or, focused, ←/→, it sets the column's width; a double
+ * click puts its default back. The width is this browser's (localStorage), every Desk's, and goes on the root as a CSS
+ * variable (--desk-pref, --topics-pref), which style.css's PC block clamps
  * against the window, the chat keeping its room: a window resized needs no script, and a drag re-renders nothing. The
  * kept ones are set as this module loads, before the columns are drawn.
  */
@@ -13,11 +14,14 @@ export interface Panel {
   prop: string; // the root's CSS variable, which style.css reads
   min: number; // px, as style.css's
   max: number;
+  grow: 1 | -1; // which way the handle moves to widen it: the Desk's right edge →, the right pane's left edge ←
   label: string;
 }
 
 export const PANELS = {
-  desk: { id: 'desk-panel', key: 'herdr_desk_w', prop: '--desk-pref', min: 220, max: 560, label: "Resize the Desk's column" },
+  desk: { id: 'desk-panel', key: 'herdr_desk_w', prop: '--desk-pref', min: 220, max: 560, grow: 1, label: "Resize the Desk's column" },
+  // the topics (ui/Topics.tsx): its width kept under the key the right pane had before (the thread's, then Recent activity's)
+  topics: { id: 'topics-pane', key: 'herdr_thread_w', prop: '--topics-pref', min: 280, max: 560, grow: -1, label: 'Resize the topics' },
 } satisfies Record<string, Panel>;
 
 export const STEP = 16; // px, an arrow key's
@@ -76,7 +80,7 @@ export function ResizeHandle({ panel: p, className }: { panel: Panel; className:
     if (el) seen.observe(el);
     return () => {
       seen.disconnect();
-      // gone mid-drag: what was kept
+      // gone mid-drag (its pane folded): what was kept
       if (drag.current) restore(p, drag.current.before);
       drag.current = null;
     };
@@ -96,7 +100,7 @@ export function ResizeHandle({ panel: p, className }: { panel: Panel; className:
       onPointerMove={(e: PointerEvent<HTMLDivElement>) => {
         const d = drag.current;
         if (d?.id !== e.pointerId) return;
-        show(p, d.w + e.clientX - d.x);
+        show(p, d.w + p.grow * (e.clientX - d.x));
       }}
       onLostPointerCapture={(e: PointerEvent<HTMLDivElement>) => { // after a pointerup or a pointercancel
         const d = drag.current;
@@ -111,7 +115,7 @@ export function ResizeHandle({ panel: p, className }: { panel: Panel; className:
         if (!dir || drag.current) return; // not while it drags
         e.preventDefault();
         const from = width(p), before = document.documentElement.style.getPropertyValue(p.prop);
-        show(p, from + dir * STEP);
+        show(p, from + dir * p.grow * STEP);
         settle(p, before);
         sync();
       }} />

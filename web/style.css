@@ -441,11 +441,13 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
      topbar, the banner and #screen (their rows set, so a hidden banner can't pull #screen into its row). --sidebar-w is
      its width, for whatever covers the rest of the screen (an agent's drawer) and should leave it usable: 368px, so
      at 1024px the chat's column is still 656px. The Desk's column is --desk-w wide: 300px, or what its handle set
-     (ui/Resize.tsx's --desk-pref, 220–560px) as long as the chat keeps 336px beside it. */
+     (ui/Resize.tsx's --desk-pref, 220–560px) as long as the chat keeps 336px beside it and the right pane its 280px. */
   :root:has(#sidebar) {
-    --desk-w: max(220px, min(var(--desk-pref, 300px), 100vw - 68px - 336px));
+    --desk-w: max(220px, min(var(--desk-pref, 300px), 100vw - 68px - 336px - var(--topics-room, 0px)));
     --sidebar-w: calc(68px + var(--desk-w));
   }
+  :root:has(#app > #topics-pane) { --topics-room: 280px; }
+  :root:has(#app > #topics-pane[data-folded]) { --topics-room: 44px; }
   #app:has(> #sidebar) {
     display: grid;
     grid-template-columns: var(--sidebar-w) minmax(0, 1fr);
@@ -454,6 +456,18 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   #app:has(> #sidebar) > #topbar { grid-area: 1 / 2; }
   #app:has(> #sidebar) > #reconnect-banner { grid-area: 2 / 2; }
   #app:has(> #sidebar) > #screen { grid-area: 3 / 2; min-height: 0; }
+  /* the right pane, the Desk's topics (ui/Topics.tsx's TopicsPane): a third column, the whole height, at the right of the
+     chat's (topbar, banner, #screen), 360px or what its handle set (--topics-pref, 280–560px), the chat's column keeping
+     480px until the pane is down to its 280px (at 1024px the chat has 376px); folded, a strip of 44px */
+  #app:has(> #topics-pane) {
+    --topics-w: max(280px, min(var(--topics-pref, 360px), 100vw - var(--sidebar-w) - 480px));
+    grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--topics-w);
+  }
+  #app:has(> #topics-pane[data-folded]) { grid-template-columns: var(--sidebar-w) minmax(0, 1fr) 44px; }
+  #app > #topics-pane { grid-area: 1 / 3 / -1 / 4; }
+  /* the toasts at the chat's top right, as without it */
+  #app:has(> #topics-pane) > #toast-container { right: calc(var(--safe-right) + var(--topics-w) + 12px); }
+  #app:has(> #topics-pane[data-folded]) > #toast-container { right: calc(var(--safe-right) + 44px + 12px); }
   /* the rail and the Desk's column side by side, each scrolling on its own (their rows reorder with each status change:
      no scroll anchoring, ui/Sidebar.tsx and ui/DeskPanel.tsx) */
   #sidebar {

@@ -798,11 +798,13 @@ describe('App', () => {
     s.orchestrators[0].schedules = []; // none failing: no warning line
     await act(async () => push!({ type: 'state', state: s }));
     await go('#/desk/personal');
+    await answer('/api/panes/hl%3Apersonal/transcript', transcript[0]); // its chat on show: its topics
     const bar = (): string => ['#sidebar', '#topbar-left #btn-desks', '#topbar-right [data-action="needs"]',
       '#desk-status #btn-desk-menu', '#topbar-right #btn-desk-menu', '#topbar #btn-settings', '#topbar #conn-dot', '#sidebar #btn-settings', '#sidebar #conn-dot']
       .map((sel) => ($(sel) ? 1 : 0)).join('');
     const marked = (): string | undefined => $<HTMLElement>('#desk-rail [aria-current="page"]')?.dataset.desk;
     assert.equal(bar(), '011100100', 'a phone: no sidebar; its square and Needs you in the topbar, ⋮ on its bar; the dot in the topbar, ⚙ in its drawer');
+    assert.ok(!$('#topics-pane'), 'a phone: no right pane (its topics are in ⋮\'s Topics…)');
     await click($('#topbar-right [data-action="needs"]'));
     assert.ok($('[data-desk-drawer] #desk-rail #btn-settings') && $('[data-desk-drawer] #desk-rail .conn-dot') && !$('[data-desk-drawer] #conn-dot'),
       "its drawer: the rail, ⚙ and the connection's dot at its bottom (the topbar's keeps the id)");
@@ -817,12 +819,14 @@ describe('App', () => {
     assert.ok($('#sidebar > #desk-panel #desk-panel-name')?.textContent === 'Personal' && marked() === 'personal', "the sidebar's column: the Desk on show");
     assert.ok($('#sidebar #desk-panel .desk-todo[data-todo="t1"]'), "it has the Desk's to-do item");
     assert.ok(!$('#screen #desk-panel'), 'nothing beside the Desk in #screen');
+    assert.ok($('#app > #topics-pane') && !$('#topbar [data-action="topics"]'), 'its topics in the right pane, no Topics ▾');
     // in front of it, Settings or an agent's drawer: the Desk under them stays the sidebar's
     await go('#/settings');
     assert.ok(marked() === 'personal' && $('#desk-panel-name')?.textContent === 'Personal', 'under Settings');
     await go('#/desk/personal');
     await go('#/pane/p3');
     assert.ok(marked() === 'personal' && $('#desk-panel-name')?.textContent === 'Personal', 'under a drawer');
+    assert.ok($('#app > #topics-pane')?.inert, 'its topics under the drawer too, out of reach');
     const actions = async (): Promise<string[]> => {
       await click($('#desk-panel .agent-row[data-pane-id="p1"]'));
       const got = [...document.querySelectorAll<HTMLElement>('#desk-panel [data-agent-more="p1"] [role="menuitem"]')].map((e) => e.dataset.action!);
@@ -835,6 +839,7 @@ describe('App', () => {
     assert.ok((await actions()).includes('ask'), 'the drawer closed: Ask again');
     await setWide(false);
     assert.equal(bar(), '011100100', 'a phone again');
+    assert.ok(!$('#topics-pane'), 'no right pane');
     // a stopped Desk, the only one: on a PC its bar has nothing to show, so none; its column in the sidebar
     const one = fresh();
     one.orchestrators = [one.orchestrators[1]];

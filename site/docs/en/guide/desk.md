@@ -113,13 +113,19 @@ orchestrator, the composer as ever.
   drawer on a phone) and how many of the chat's messages it shows; in the chat a line, **N messages in other
   topics**, stands for each run of the rest, and a tap on it shows them, dimmed. A worker waiting on you keeps its card in view,
   and a jump to a message filtered out (Show in chat, a reply's quote) shows everything first.
-- **Topics ▾** at the right of the top bar on a PC, and on a phone **Topics…** in **⋮** or a tap on the topic in the
-  bar, list the chat's topics, last updated first, each with its workers and its latest summary. A topic's last update
-  is its latest message, or what the bridge noted of it since (a worker of it started, finished, blocked or ended, a
-  report of it), whichever is later.
+- On a PC the chat's topics are a pane at the right of it, **Topics**, and on a phone **Topics…** in **⋮** or a tap on
+  the topic in the bar lists them: last updated first, each with its workers and its latest summary. In the pane,
+  **Everything** at the top shows the whole chat and a click on a topic shows only it (on it again: everything), the
+  one on show marked. Drag its left edge to make it wider or narrower (or focus that edge with Tab and press ← or →; a
+  double click puts its width back), and **⇥** at its top folds it to a strip at the window's edge, a click on which
+  opens it again: while it is folded, **Topics ▾** at the right of the top bar lists the topics instead. This browser
+  keeps both. A topic's last update is its latest message, or what the bridge noted of it since (a worker of it started,
+  finished, blocked or ended, a report of it), whichever is later.
 - A dot marks each topic updated since you last looked at that list, and **Topics ▾** (on a phone **Topics…** in **⋮**)
   has one while any is. Closing the list is that look, so the dots stay while it is open; the bridge keeps it, one for
-  every device. What you did yourself (an answer, a to-do item ticked off or snoozed) is no update.
+  every device. The pane stays open, so its head counts them (**2 updated**), a click on that count is the look at all
+  of them, and a click on a topic the look at that one, on this device alone. Folded, the strip shows the count. What
+  you did yourself (an answer, a to-do item ticked off or snoozed) is no update.
 - The filter is the screen's: a reload shows everything again.
 
 ## Its status bar and ⋮ {#menu}
@@ -334,7 +340,8 @@ with a line on what a Desk is and **Start**.
   **Answer…** on its row, see [Agents and panes](./app#menu); its to-do list), then its
   other agents (with their counts: working, done, idle), and last **Other**, the agents no Desk's account has, blocked
   first (a click on one opens its menu, **Open in herdr** first). A Desk's top bar is its own: its status, then, while
-  it runs, **Topics ▾**, its usage and model, and **⋮**; its status bar keeps only its warnings.
+  it runs, its usage and model, and **⋮** (and **Topics ▾** while its [topics](#topics) pane is folded); its status bar
+  keeps only its warnings. At the right of a running Desk's chat, the pane of its [topics](#topics).
   Drag the edge between the Desk's column and the chat to make the column wider or narrower (or focus that edge with Tab
   and press ← or →); a double click puts its width back. This browser keeps the width, the same for every Desk.
 - **On a phone** the top bar has the Desk's square at its left (on its corner, what waits on you at the other Desks),

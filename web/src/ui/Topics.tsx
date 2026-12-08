@@ -1,21 +1,25 @@
 /**
  * ui/Topics.tsx — a running Desk's chat by topic (store.ts's deskTopics, over transcript.ts's topicItems): the bar over the
  * chat while it is filtered to one (TopicBar: the topic, its workers, how many of the chat's items it shows, Show all;
- * Escape too), and the list of its topics to pick one from: on a PC the topbar's Topics ▾ (TopicsMenu), on a phone a sheet
- * from the bottom (TopicSheet: ⋮'s Topics…, or the bar's topic). A post's own topic is a chip on top of it
- * (ChatLog.tsx's TopicChip). What the Desk's composer sends while filtered goes under that topic (Pane.tsx's Composer).
+ * Escape too), and the list of its topics to pick one from: on a PC the right pane (TopicsPane), or, while it is folded, the
+ * topbar's Topics ▾ (TopicsMenu), on a phone a sheet from the bottom (TopicSheet: ⋮'s Topics…, or the bar's topic). A
+ * post's own topic is a chip on top of it (ChatLog.tsx's TopicChip). What the Desk's composer sends while filtered goes under that topic (Pane.tsx's Composer).
  * The list is by last update, newest first, a dot on each topic updated since the user last looked (useNews, over the
  * Desk's activity log: activity.ts), and on Topics ▾ while one is; closing the list is that look (markSeen), so the dots
- * stay while it is open.
+ * stay while it is open. The pane is never closed: the topic on show there is looked at, on this device (lookAt), and its
+ * head's "n updated" is the look at all of them (markSeen).
  */
-import { Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
+import { ActionIcon, Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
 import { useCallback, useEffect, useMemo, useSyncExternalStore, type ReactNode } from 'react';
+import { flushSync } from 'react-dom';
 import { markSeen, topicNews, useActivity } from '../activity.ts';
 import { openAgentNamed, paneNamed } from '../nav.ts';
 import { isOverlay } from '../routes.ts';
 import { deskTopics, emit, setTopic, store, subscribe, type TopicInfo } from '../store.ts';
 import { useWide } from '../theme.ts';
 import { dueLabel } from '../todos.ts';
+import { icon } from './Dashboard.tsx';
+import { PANELS, ResizeHandle } from './Resize.tsx';
 import { RowSheet } from './RowTouch.tsx';
 import { useSheetEscape } from './sheet.ts';
 import { StatusDot } from './Status.tsx';
@@ -31,20 +35,60 @@ export const NewDot = ({ on }: { on: boolean }) => (
   <span className="inline-flex w-2 shrink-0">{on && <span className="size-2 rounded-full bg-(--color-accent)" role="img" aria-label="Updated since you last looked" title="Updated since you last looked" data-topic-new="" />}</span>
 );
 
+// the topics picked in a PC's pane (TopicsPane), by Desk: each looked at up to its newest event then, on this device (the
+// Desk's own mark, activity.seen, is one for all its topics)
+const STORAGE_LOOKED = 'herdr_topics_looked';
+type Looked = Record<string, Record<string, number> | undefined>;
+let looked: { raw: string | null; v: Looked } = { raw: null, v: {} };
+const lookedNow = (): Looked => {
+  let raw: string | null = null;
+  try { raw = localStorage.getItem(STORAGE_LOOKED); } catch { /* none */ }
+  if (raw !== looked.raw) {
+    let v: Looked = {};
+    try { v = JSON.parse(raw ?? '{}') ?? {}; } catch { /* junk: none */ }
+    looked = { raw, v };
+  }
+  return looked.v;
+};
+
+/** The user has looked at Desk `desk`'s topic `slug` up to its event `id`, on this device. */
+function lookAt(desk: string, slug: string, id: number): void {
+  const all = lookedNow();
+  if (id <= (all[desk]?.[slug] ?? 0)) return;
+  const seen = store.appState?.orchestrators.find((o) => o.name === desk)?.activity?.seen ?? 0;
+  // what the Desk's mark has passed needs none
+  const mine = Object.fromEntries(Object.entries({ ...all[desk], [slug]: id }).filter(([, v]) => v > seen));
+  try { localStorage.setItem(STORAGE_LOOKED, JSON.stringify({ ...all, [desk]: mine })); } catch { /* not kept */ }
+  emit();
+}
+
 /** Desk `desk`'s topics by their last update, newest first: their newest event in its activity log (activity.ts) or their
- *  latest item in its chat, whichever is later (`last`); `fresh` when that event came after the user's last look (none
- *  before a first one). */
-function useNews(desk: string): (TopicInfo & { fresh: boolean })[] {
+ *  latest item in its chat, whichever is later (`last`); `fresh` when that event (`news`, its id) came after the user's
+ *  last look (none before a first one), the Desk's or, on this device, at that topic (lookAt). */
+function useNews(desk: string): (TopicInfo & { fresh: boolean; news: number })[] {
   const t = useTopics(desk);
   const { events, seen } = useActivity(desk);
+  const mine = useSyncExternalStore(subscribe, () => lookedNow()[desk]);
   return useMemo(() => {
     const list = t?.list ?? [];
     const news = topicNews(events, list);
     return list.map((x) => {
       const ev = news.get(x.slug);
-      return { ...x, last: Math.max(ev?.at ?? 0, x.last ?? 0) || null, fresh: !!seen && !!ev && ev.id > seen };
+      return { ...x, last: Math.max(ev?.at ?? 0, x.last ?? 0) || null, news: ev?.id ?? 0,
+        fresh: !!seen && !!ev && ev.id > Math.max(seen, mine?.[x.slug] ?? 0) };
     }).sort((a, b) => (b.last ?? 0) - (a.last ?? 0)); // stable: those without a time keep the chat's order
-  }, [t, events, seen]);
+  }, [t, events, seen, mine]);
+}
+
+// a PC's pane folded to a strip (TopicsPane): this device's choice, open by default
+const STORAGE_FOLDED = 'herdr_topics_folded';
+let folded = (() => { try { return localStorage.getItem(STORAGE_FOLDED) === '1'; } catch { return false; } })();
+const useFolded = (): boolean => useSyncExternalStore(subscribe, () => folded);
+/** Folds a PC's pane of topics to its strip (`on`), Topics ▾ back in the topbar, or opens it again. */
+export function setTopicsFolded(on: boolean): void {
+  folded = on;
+  try { if (on) localStorage.setItem(STORAGE_FOLDED, '1'); else localStorage.removeItem(STORAGE_FOLDED); } catch { /* this page's only */ }
+  emit();
 }
 
 // a phone's list, open (TopicSheet)
@@ -92,13 +136,15 @@ export function TopicBar({ desk }: { desk: string }) {
   );
 }
 
-/** A PC's topbar: Desk `desk`'s topics, last updated first, each with its workers' dots, last time and latest summary; a pick
- *  filters the chat to it. None while its chat has none. */
+/** A PC's topbar while its pane of topics is folded (TopicsPane has them otherwise): Desk `desk`'s topics, last updated
+ *  first, each with its workers' dots, last time and latest summary; a pick filters the chat to it. None while its chat has
+ *  none. */
 export function TopicsMenu({ desk }: { desk: string }) {
   const t = useTopics(desk);
   const slug = useShown(desk);
   const list = useNews(desk);
-  if (!t || !list.length) return null;
+  const fold = useFolded();
+  if (!t || !list.length || !fold) return null;
   const fresh = list.some((x) => x.fresh);
   return (
     <Indicator inline color="accent" size={7} offset={3} disabled={!fresh}>
@@ -122,6 +168,95 @@ export function TopicsMenu({ desk }: { desk: string }) {
         </Menu.Dropdown>
       </Menu>
     </Indicator>
+  );
+}
+
+// ⇥ and its way back: a panel's edge and an arrow (lucide's)
+const PANEL = 'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2zM15 3v18';
+const FOLD = icon(<path d={`${PANEL}M8 9l3 3-3 3`} />, 15);
+const UNFOLD = icon(<path d={`${PANEL}M10 15l-3-3 3-3`} />, 16);
+const Updated = ({ n, children }: { n: number; children: ReactNode }) => !!n && (
+  <span className="shrink-0 rounded-full bg-(--color-accent)/16 px-2 py-px text-[11px] font-bold whitespace-nowrap text-(--color-accent)" data-topics-new={n}>{children}</span>
+);
+// a row of the pane: the one picked with a bar at its left edge
+const ROW = `relative block w-full py-2 pr-3.5 pl-4 text-left hover:bg-(--color-surface-2)/55 aria-[current=true]:bg-(--color-surface-2)
+  aria-[current=true]:before:absolute aria-[current=true]:before:inset-y-1.5 aria-[current=true]:before:left-0 aria-[current=true]:before:w-[3px]
+  aria-[current=true]:before:rounded-r-[3px] aria-[current=true]:before:bg-(--color-accent) aria-[current=true]:before:content-['']`;
+
+/** Folds the pane (`on`) or opens it, the focus going on to the button that takes the clicked one's place. */
+function foldPane(on: boolean): void {
+  flushSync(() => setTopicsFolded(on));
+  document.querySelector<HTMLElement>(`#topics-pane [data-action="topics-${on ? 'unfold' : 'fold'}"]`)?.focus();
+}
+
+/** A PC's right pane (App.tsx: a third column while the Desk on show runs, its list once its chat is on show): Desk
+ *  `desk`'s topics as Topics ▾ lists them, which it takes the place of, each with its whole latest summary (two lines) and
+ *  its workers by name; Everything at the top shows the whole chat, a topic only it (picked again: all of it). Its head
+ *  counts those updated since the user last looked, which marks them all looked at; the topic on show is looked at, on this
+ *  device (lookAt), and a Desk never looked at is as the pane first shows it. A handle on its left edge resizes it; ⇥ folds
+ *  it to a strip at the window's edge (Topics ▾ back then). `covered`: an overlay is over it. */
+export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }) {
+  const t = useTopics(desk);
+  const slug = useShown(desk);
+  const list = useNews(desk);
+  const fold = useFolded();
+  const { events, seen } = useActivity(desk);
+  const running = useSyncExternalStore(subscribe, () => !!store.appState?.orchestrators.find((o) => o.name === desk)?.paneId);
+  useEffect(() => { if (running && !fold && !seen && events.length) markSeen(desk); }, [running, fold, seen, events, desk]);
+  const on = list.find((x) => x.slug === slug);
+  useEffect(() => { if (on?.fresh) lookAt(desk, on.slug, on.news); }, [on, desk]);
+  if (!running) return null;
+  const fresh = list.filter((x) => x.fresh).length;
+  if (fold) {
+    return (
+      <aside id="topics-pane" data-folded="" aria-label="Topics" inert={covered} className="h-full">
+        <UnstyledButton className="flex h-full w-full flex-col items-center gap-2.5 border-l border-(--color-border) bg-(--color-surface) pt-3.5 text-(--color-text-dim) hover:bg-(--color-surface-2) hover:text-(--color-text)"
+          data-action="topics-unfold" aria-label={fresh ? `Show the topics, ${fresh} updated` : 'Show the topics'} title="Show the topics" onClick={() => foldPane(false)}>
+          {UNFOLD}<Updated n={fresh}>{fresh}</Updated>
+          <span className="text-[12px] font-semibold tracking-[0.04em] [writing-mode:vertical-rl]">Topics</span>
+        </UnstyledButton>
+      </aside>
+    );
+  }
+  return (
+    <aside id="topics-pane" aria-label="Topics" inert={covered} className="relative flex h-full min-h-0 flex-col border-l border-(--color-border) bg-(--color-bg)">
+      <ResizeHandle panel={PANELS.topics} className="-left-1" />
+      <header className="flex h-[52px] shrink-0 items-center gap-2 border-b border-(--color-border) pr-3 pl-4">
+        <Text fw={700} fz={15}>Topics</Text>
+        <Text span fz={12} c="dimmed" className="tabular-nums">{t?.list.length}</Text>
+        {!!fresh && (
+          <UnstyledButton data-action="topics-seen" title="Updated since you last looked: mark them all as looked at" onClick={() => markSeen(desk)}>
+            <Updated n={fresh}>{`${fresh} updated`}</Updated></UnstyledButton>
+        )}
+        <ActionIcon variant="subtle" color="gray" size={26} className="ml-auto" data-action="topics-fold" aria-label="Hide the topics" title="Hide the topics (the chat takes their room)"
+          onClick={() => foldPane(true)}>{FOLD}</ActionIcon>
+      </header>
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pt-1.5 pb-5">
+        <UnstyledButton className={ROW} aria-current={!slug} data-pick="" title="Show the whole chat (Esc)" onClick={() => setTopic(desk, null)}>
+          <span className="flex items-center gap-2"><span className="min-w-0 flex-1 truncate text-[13.5px] font-semibold">Everything</span>
+            <Text span fz={11} c="dimmed" className="shrink-0 tabular-nums">{t && `${t.items.length} ${t.items.length === 1 ? 'item' : 'items'}`}</Text></span>
+        </UnstyledButton>
+        <div className="mx-4 my-1 h-px bg-(--color-border)" />
+        {list.map((x) => (
+          <UnstyledButton key={x.slug} className={ROW} aria-current={x.slug === slug} data-pick={x.slug} title={`Show only # ${x.slug} in the chat`}
+            onClick={() => setTopic(desk, x.slug === slug ? null : x.slug)}>
+            <span className="flex items-center gap-1.5 text-[13.5px]"><NewDot on={x.fresh} /><Slug slug={x.slug} />
+              <Text span fz={11} c="dimmed" className="ml-auto shrink-0 pl-1 tabular-nums">{time(x.last)}</Text></span>
+            {x.summary && <Text fz={13} lh={1.45} mt={2} ml={14} lineClamp={2} className={`wrap-anywhere ${x.fresh || x.slug === slug ? '' : 'text-(--color-text-dim)'}`}>{x.summary}</Text>}
+            {!!x.workers.length && (
+              <span className="mt-1 ml-3.5 flex min-w-0 gap-2.5 overflow-hidden text-[12px] text-(--color-text-dim)">
+                {x.workers.map((w) => <span key={w} className="inline-flex min-w-0 items-center gap-1.5 whitespace-nowrap" title={w}><StatusDot status={status(w)} /><span className="truncate">{w}</span></span>)}
+              </span>
+            )}
+          </UnstyledButton>
+        ))}
+        {t && (
+          <Text fz={12} c="dimmed" px={16} pt={10}>
+            {t.list.length ? `${t.none} ${t.none === 1 ? 'item is' : 'items are'} in no topic.` : 'No topics yet: the Desk tags its posts with them.'}
+          </Text>
+        )}
+      </div>
+    </aside>
   );
 }
 
