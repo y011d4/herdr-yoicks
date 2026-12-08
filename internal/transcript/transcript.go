@@ -191,6 +191,16 @@ func readAt(f *os.File, buf []byte, off int64) (int, error) {
 	return n, err
 }
 
+// atLineStart is whether off begins a line of f: the file's start, or right after a newline.
+func atLineStart(f *os.File, off int64) bool {
+	if off == 0 {
+		return true
+	}
+	b := []byte{0}
+	_, err := f.ReadAt(b, off-1)
+	return err == nil && b[0] == '\n'
+}
+
 // ReadFrom is the complete lines from byteOffset to EOF, normalized. A trailing partial line (mid-append) is left for
 // the next read: Cursor only moves past complete lines, so it always lands on a newline and can't split a multi-byte
 // character.
@@ -296,9 +306,9 @@ func tailUnsafe(file string, maxItems int) (tailResult, error) {
 	if hadCompleteLine {
 		cursor = start + int64(lastNl) + 1
 	}
-	// begun mid-file: the leading partial line isn't parsed
+	// begun mid-line: the leading partial line isn't parsed
 	bodyStart := 0
-	if start > 0 {
+	if !atLineStart(f, start) {
 		if firstNl := bytes.IndexByte(data, '\n'); firstNl == -1 {
 			bodyStart = read
 		} else {
@@ -386,7 +396,8 @@ func scanLinesBack(file string, maxBytes int64, hit func(line string) bool) {
 	}
 	pos := st.Size()
 	floor := max(0, pos-maxBytes)
-	var carry []byte // the partial first line of the chunk after this one
+	whole := atLineStart(f, floor) // the line at the floor is complete
+	var carry []byte               // the partial first line of the chunk after this one
 	for pos > floor {
 		start := max(floor, pos-chunk)
 		buf := make([]byte, pos-start)
@@ -402,7 +413,7 @@ func scanLinesBack(file string, maxBytes int64, hit func(line string) bool) {
 		}
 		body := ""
 		switch {
-		case start == 0:
+		case start == floor && whole:
 			body = string(data)
 			carry = nil
 		case firstNl == -1:

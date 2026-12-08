@@ -108,6 +108,8 @@ func TestReadTail(t *testing.T) {
 	for i := range 10 {
 		ten = append(ten, userLine("m"+strconv.Itoa(i)))
 	}
+	// the window's first byte starts a line: that line is whole
+	atCap := userLine("before") + "\n" + userLine("w-"+strings.Repeat("x", TailMaxBytes-1-len(userLine("w-")))) + "\n"
 	for i, c := range []struct {
 		name, content string
 		max           int
@@ -121,6 +123,7 @@ func TestReadTail(t *testing.T) {
 		{"a cut multi-byte char left for later, the cursor byte-exact", done + "\xe2\x98", 300, "done", false, len(done)},
 		{"the last max items", strings.Join(ten, "\n") + "\n", 3, "m7|m8|m9", true, -1},
 		{"past the byte cap, the newest lines", numberedLines(2400), 300, numbers(2100, 2400), true, -1},
+		{"past the byte cap, the window starting on a line", atCap, 300, "w", true, -1},
 	} {
 		tail := ReadTail(write(t, filepath.Join(dir, strconv.Itoa(i)), c.content), c.max)
 		if c.cursor < 0 {
@@ -182,6 +185,7 @@ func TestFindLastItem(t *testing.T) {
 	isUser := func(i model.TimelineItem) bool { return i.Kind == "user" }
 	// as Claude Code writes it: no "user" anywhere in the raw line
 	queued := `{"type":"attachment","isSidechain":false,"attachment":{"type":"queued_command","prompt":"also do this","commandMode":"prompt","origin":{"kind":"human"}}}`
+	atLimit := userLine("at the limit") + "\n" + filler(10)
 	for i, c := range []struct {
 		name, content string
 		pred          func(model.TimelineItem) bool
@@ -191,6 +195,7 @@ func TestFindLastItem(t *testing.T) {
 		{"the newest, across 1 MiB chunks, multi-byte", userLine("older") + "\n" + userLine("本当の依頼 ✓") + "\n" + filler(5000), isUser, FindLastItemMaxBytes, "本当の依頼 ✓"},
 		{"a message sent mid-turn", userLine("first request") + "\n" + queued + "\n" + filler(5000), isUser, FindLastItemMaxBytes, "also do this"},
 		{"past maxBytes", userLine("far back") + "\n" + filler(3000), isUser, 512 * 1024, ""},
+		{"a line starting right at maxBytes", userLine("before") + "\n" + atLimit, isUser, int64(len(atLimit)), "at the limit"},
 		{"no match", userLine("u") + "\n", func(i model.TimelineItem) bool { return i.Kind == "thinking" }, FindLastItemMaxBytes, ""},
 	} {
 		got := ""
