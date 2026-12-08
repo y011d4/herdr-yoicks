@@ -106,8 +106,8 @@ func (s *server) broadcastState() {
 		return
 	}
 	var agentPanes []string
-	for _, id := range st.PaneIDs() {
-		if st.Pane(id).Agent != nil {
+	for id, p := range st.Panes() {
+		if p.Agent != nil {
 			agentPanes = append(agentPanes, id)
 		}
 	}

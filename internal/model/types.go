@@ -8,6 +8,7 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"iter"
 	"strconv"
 	"strings"
 	"unicode"
@@ -109,6 +110,17 @@ func (s *State) Pane(id string) *PaneNode { return s.paneByID[id] }
 
 // PaneIDs returns every pane id, in snapshot order.
 func (s *State) PaneIDs() []string { return append([]string(nil), s.paneOrder...) }
+
+// Panes yields every pane with its id, in snapshot order, without copying anything.
+func (s *State) Panes() iter.Seq2[string, *PaneNode] {
+	return func(yield func(string, *PaneNode) bool) {
+		for _, id := range s.paneOrder {
+			if !yield(id, s.paneByID[id]) {
+				return
+			}
+		}
+	}
+}
 
 // WithConnected returns a copy of s with Connected set.
 func (s *State) WithConnected(v bool) *State {

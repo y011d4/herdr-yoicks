@@ -38,8 +38,8 @@ func agentsGone(had map[string]bool, st *State) (now map[string]bool, gone []str
 	if st.Connected {
 		now = map[string]bool{}
 	}
-	for _, id := range st.PaneIDs() {
-		if st.Pane(id).Agent != nil {
+	for id, p := range st.Panes() {
+		if p.Agent != nil {
 			if now != nil {
 				now[id] = true
 			}

@@ -92,7 +92,16 @@ func TestCreateState(t *testing.T) {
 		`{"paneId":"w0:p2","focused":false,"cwd":"/home/user/proj","launchCwd":"/home/user/proj","title":null,"agent":null}]}]}]}`)
 	checkEq(t, jsonOf(t, CreateState(RawSnapshot{}, 1000, nil)),
 		`{"connected":true,"herdr":{"version":null,"protocol":null},"focused":{"workspaceId":null,"tabId":null,"paneId":null},"workspaces":[]}`)
-	checkEq(t, fmt.Sprint(CreateState(makeSnapshot(), 1000, nil).PaneIDs()), "[w0:p1 w0:p2]")
+	s := CreateState(makeSnapshot(), 1000, nil)
+	checkEq(t, fmt.Sprint(s.PaneIDs()), "[w0:p1 w0:p2]")
+	var panes []string
+	for id, p := range s.Panes() {
+		panes = append(panes, id+"="+p.PaneID)
+	}
+	checkEq(t, fmt.Sprint(panes), "[w0:p1=w0:p1 w0:p2=w0:p2]")
+	for range s.Panes() {
+		break // an early stop ends the iteration
+	}
 }
 
 func TestCreateStateWorktree(t *testing.T) {

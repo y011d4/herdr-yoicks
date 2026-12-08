@@ -373,8 +373,8 @@ func (c *HerdrClient) fetchSnapshot(replay bool, coverage map[string]bool, done 
 		if c.cur != nil {
 			// a baseline for every pane (agentless as unknown), so a pane that gains
 			// an agent while events are held replays its real transition
-			for _, id := range c.cur.PaneIDs() {
-				c.preBufferStatus[id] = statusOf(c.cur.Pane(id).Agent)
+			for id, p := range c.cur.Panes() {
+				c.preBufferStatus[id] = statusOf(p.Agent)
 			}
 		}
 	}
@@ -419,8 +419,8 @@ func (c *HerdrClient) applySnapshot(res json.RawMessage, replay bool, coverage m
 	next := enrichStateWorktrees(createState(raw, nowMs(), prev), nil)
 	c.setState(next)
 	if replay && prev != nil {
-		for _, id := range next.PaneIDs() {
-			a := next.Pane(id).Agent
+		for id, p := range next.Panes() {
+			a := p.Agent
 			if a == nil || coverage[id] {
 				continue
 			}

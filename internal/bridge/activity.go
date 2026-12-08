@@ -356,8 +356,8 @@ func (s *server) noteEnded(st *State, accounts map[string]*string) {
 		return
 	}
 	names := map[string]string{}
-	for _, id := range st.PaneIDs() {
-		if a := st.Pane(id).Agent; a != nil && a.HerdrName != nil {
+	for id, p := range st.Panes() {
+		if a := p.Agent; a != nil && a.HerdrName != nil {
 			names[id] = *a.HerdrName
 		} else if old, ok := s.agentNames[id]; ok && a != nil { // a name not fetched again yet
 			names[id] = old
