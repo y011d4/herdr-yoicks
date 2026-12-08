@@ -45,6 +45,12 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   them at the end of its reply in a hidden block (`<!-- suggest` …), which the chat never shows: one block for the
   whole reply, even one shown as several messages (should it write more, the last block's show). It adds none when the
   next step isn't obvious, nor with a question (that one has its answer panel).
+- A reply with suggestions waits for you: when the orchestrator added no to-do and asked no question in that turn, it
+  stays under **Needs you** as `<Desk> is waiting for your reply: <its summary, else its first line>`, one per topic (its
+  latest post), newest first. A tap there takes the chat to it; **×** drops it on this device. It goes once you answer
+  it: one of its suggestions, a reply to it (or its Add to to-do), a message under its topic, or, for a post in no
+  topic, any message that names no topic and quotes nothing. A later post on its topic takes its place. It is read
+  from the Desk's chat on show, so it lasts across restarts, and only that Desk's counts have it.
 - An orchestrator posts one message per topic: two workers' reports, or two questions that have nothing to do
   with each other, arrive as two messages even when it writes them in one turn, so a **Reply** quotes just the
   one you answer. (Its bundled rules have it write a line of `---` between the topics, a blank line before

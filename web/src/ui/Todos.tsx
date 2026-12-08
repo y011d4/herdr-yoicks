@@ -30,9 +30,9 @@ import { apiDelete, apiPatch } from '../api.ts';
 import { deskSummary, orchestratorStatus, type DashboardCard, type DeskSummary } from '../dashboard-group.ts';
 import { openWorker } from '../nav.ts';
 import { showToast } from '../notify.ts';
-import { deskChatItems, findPane, store, subscribe as subscribeState } from '../store.ts';
+import { awaiting, deskChatItems, dismissAwaiting, findPane, store, subscribe as subscribeState } from '../store.ts';
 import { actionLabel, dayAt, hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from '../todos.ts';
-import { todoSource } from '../transcript.ts';
+import { todoSource, type Awaiting } from '../transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { showTodoSource } from './ChatLog.tsx';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
@@ -61,10 +61,15 @@ const asksUser = (o: OrchestratorView): boolean =>
 const putOff = (o: OrchestratorView): number => o.headless?.deferred?.length ?? 0;
 
 /** What waits on the user at Desk `o`: its account's blocked agents, its orchestrator itself when it
- *  waits, the questions put off, its items due now but those acted on (openTodos). */
+ *  waits, the questions put off, its posts waiting on a reply (store.ts's awaiting: a component counting them calls
+ *  useAwaiting), its items due now but those acted on (openTodos). */
 export function needsYou(o: OrchestratorView, state: AppState, now: number): number {
-  return deskSummary(agentCards(state, o), store.seenDone).blocked.length + (asksUser(o) ? 1 : 0) + putOff(o) + splitTodos(openTodos(o), now).now.length;
+  return deskSummary(agentCards(state, o), store.seenDone).blocked.length + (asksUser(o) ? 1 : 0) + putOff(o) + awaiting(o.name).length
+    + splitTodos(openTodos(o), now).now.length;
 }
+
+/** Desk `desk`'s posts waiting on the user's reply (store.ts's awaiting), drawn again as they change. */
+export const useAwaiting = (desk: string): Awaiting[] => useSyncExternalStore(subscribeState, () => awaiting(desk));
 
 /** The count on a Desk's square (the rail's, a phone's topbar's); nothing at 0. */
 export function NeedsBadge({ n }: { n: number }) {
@@ -73,11 +78,13 @@ export function NeedsBadge({ n }: { n: number }) {
 
 const head = (text: string): ReactNode => <Text fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.06em">{text}</Text>;
 
-/** What waits on the user at Desk `o` (`s`: its agents' summary): its orchestrator's question, its blocked agents
- *  and its to-do list. A Desk's column's (ui/DeskPanel.tsx: its blocked agents as rows, whose menu asks about one with
- *  `askAgent`). */
+/** What waits on the user at Desk `o` (`s`: its agents' summary): its orchestrator's question, its posts waiting on a
+ *  reply, its blocked agents and its to-do list. A Desk's column's (ui/DeskPanel.tsx: its blocked agents as rows, whose
+ *  menu asks about one with `askAgent`). A post waiting: a tap takes the chat to it (as a to-do item's Show in chat), its
+ *  × drops it on this device. */
 export function NeedsList({ o, s, now, ask, askAgent, close }:
   { o: OrchestratorView; s: DeskSummary; now: number; ask?: (it: TodoItem) => void; askAgent?: (c: DashboardCard) => void; close?: (focus?: boolean) => void }) {
+  const waits = useAwaiting(o.name);
   return (
     <Stack gap={12}>
       {asksUser(o) && <Text data-asks="" fz={13} c="blocked" fw={600}>{`${orchestratorLabel(o)} is waiting for your answer, below the chat.`}</Text>}
@@ -87,6 +94,18 @@ export function NeedsList({ o, s, now, ask, askAgent, close }:
           {`${putOff(o) > 1 ? `${putOff(o)} questions wait` : 'A question waits'} for your answer later, ${o.paneId ? 'below the chat' : 'once it is started'}.`}
         </Text>
       )}
+      {waits.map((w) => {
+        const said = `${orchestratorLabel(o)} is waiting for your reply: ${w.text}`;
+        return (
+          <Group key={`${w.post.ts}${w.line}`} gap={4} wrap="nowrap" align="flex-start" data-awaiting="">
+            <UnstyledButton className="min-w-0 flex-1 text-left hover:underline" title={said} data-action="awaiting-show"
+              onClick={() => showTodoSource(o.name, { lines: [w.line], post: w.post }, close)}>
+              <Text span fz={13} c="blocked" fw={600} lineClamp={2} className="wrap-anywhere">{said}</Text>
+            </UnstyledButton>
+            <CloseButton size="sm" aria-label={`Dismiss: ${w.text}`} data-action="awaiting-dismiss" onClick={() => dismissAwaiting(o.name, w)} />
+          </Group>
+        );
+      })}
       <Blocked cards={s.blocked} ask={askAgent} askOff={!!o.headless?.pending} close={close} />
       {(o.todos?.length ?? 0) > 0 && <Stack gap={4}>{head('To-do')}<Todos o={o} now={now} ask={ask} close={close} /></Stack>}
     </Stack>

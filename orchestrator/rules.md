@@ -186,6 +186,8 @@ without asking.
   its last post, not one under each.
   The Desk shows them as buttons over the composer, and a tap sends one as written. Leave the
   block out when no next message is obvious, and with a question you ask through AskUserQuestion.
+  A reply with the block, in a turn where you add no to-do, stays on the Desk as waiting for the
+  user's reply until they answer it: it needs no to-do of its own. A choice still goes through AskUserQuestion.
 - Asked "what's going on?", check `overview` and answer briefly, things that need the user
   first.
 - To ask the user to choose, use AskUserQuestion: it reaches their Desk as a question.
@@ -229,7 +231,8 @@ reminded once).
 - Never add a worker waiting for an approval or an answer, nor your own question, open or
   deferred: the Desk shows those itself.
 - A decision the user owes that no pending question shows goes on too: a question they closed to
-  talk it over first, a worker's plan waiting for their pick, something you asked in plain text.
+  talk it over first, a worker's plan waiting for their pick, something you asked in plain text
+  without a suggest block.
   Mark it done once they decide.
 - Mark an item done (`done` with its id) once you learn it is done, for example when a worker
   reports its PR merged.

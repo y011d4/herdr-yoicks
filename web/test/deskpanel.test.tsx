@@ -10,9 +10,9 @@ import { act } from 'react';
 import { modelLabel } from '../src/dashboard-group.ts';
 import { draftKey, getQuote, setQuote } from '../src/drafts.ts';
 import { clearToasts, getToasts } from '../src/notify.ts';
-import { setAppState, store } from '../src/store.ts';
+import { setAppState, setDeskChat, store } from '../src/store.ts';
 import { WIDE_QUERY } from '../src/theme.ts';
-import { agentQuote, todoQuote } from '../src/transcript.ts';
+import { agentQuote, conversationItems, quoteLine, todoQuote } from '../src/transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../src/types.ts';
 import { DeskPanel } from '../src/ui/DeskPanel.tsx';
 import { state as recorded } from './contract.gen.ts';
@@ -112,6 +112,37 @@ describe('DeskPanel', () => {
     assert.equal(head('needs'), 'Needs you');
     assert.equal(c.querySelector('[data-panel="needs"]')!.textContent, 'Needs youNothing waits on you.');
     assert.match(c.querySelector('[data-panel="agents"]')!.textContent!, /^Agents0 working0 done0 idleNo agents\.$/);
+  });
+
+  it("lists its chat's posts waiting on your reply, counted: a tap takes the chat to the post, × drops it on this device", async () => {
+    const owner = {};
+    setDeskChat(owner, { desk: 'personal', items: conversationItems([{ kind: 'user', text: 'ship it?', sidechain: false, ts: 1 },
+      { kind: 'assistant', text: '<!-- topic deploy: staging waits on your go-ahead -->\nDeploy now?\n\n<!-- suggest\ngo ahead\n-->', sidechain: false, ts: 2 }], new Map()) });
+    const screen = document.body.appendChild(document.createElement('div')); // the post, as the chat on show draws it
+    screen.id = 'screen';
+    const post = screen.appendChild(document.createElement('div')).appendChild(document.createElement('div'));
+    post.parentElement!.className = 'chat-log';
+    post.dataset.quote = quoteLine('you', 'Deploy now?');
+    const scrolled = vi.fn();
+    Element.prototype.scrollIntoView = scrolled;
+    try {
+      const s = fresh();
+      s.orchestrators[0].agents = [];
+      await show('personal', s);
+      assert.equal(head('needs'), 'Needs you · 1');
+      const open = (): HTMLElement | null => c.querySelector<HTMLElement>('[data-awaiting] [data-action="awaiting-show"]');
+      assert.equal(open()!.textContent, 'Personal is waiting for your reply: staging waits on your go-ahead');
+      await fire(() => open()!.click());
+      await fire(() => new Promise((r) => requestAnimationFrame(r)));
+      assert.ok(scrolled.mock.instances[0] === post && post.dataset.flash === '', 'the post scrolled to and marked');
+      await fire(() => c.querySelector<HTMLElement>('[data-action="awaiting-dismiss"]')!.click());
+      assert.equal(head('needs'), 'Needs you');
+      assert.equal(open(), null);
+      assert.match(localStorage.getItem('herdr_awaiting_dismissed')!, /Replying to your message: Deploy now\?/, 'kept on this device');
+    } finally {
+      setDeskChat(owner, null);
+      screen.remove();
+    }
   });
 
   it("lists a stopped Desk's agents (its account's); its items without Ask", async () => {
