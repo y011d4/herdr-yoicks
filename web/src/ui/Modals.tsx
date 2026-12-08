@@ -11,6 +11,7 @@ import { back, closeOverlay, drawerShows } from '../nav.ts';
 import { showToast } from '../notify.ts';
 import { store } from '../store.ts';
 import type { RenameResponse } from '../types.ts';
+import { focused } from './sheet.ts';
 
 // preview: the image preview's full-screen look. opener: where the focus goes back on close.
 interface Open { id: number; render: (close: () => void) => ReactNode; close: () => void; preview: boolean; opener: HTMLElement | null }
@@ -20,13 +21,6 @@ let seq = 0;
 const listeners = new Set<() => void>();
 const changed = (): void => { for (const fn of listeners) fn(); };
 const subscribe = (fn: () => void): (() => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; };
-
-/** What has the focus, but for a Mantine menu's item (gone once picked): that menu's button. */
-export function focused(): HTMLElement | null {
-  const active = document.activeElement as HTMLElement | null;
-  const menu = active?.closest('[data-menu-dropdown]');
-  return menu ? document.getElementById(menu.getAttribute('aria-labelledby') ?? '') : active;
-}
 
 /** Shows a modal (closing the one on show); returns its close(). On close the focus goes back to what
  *  had it on open; a modal that takes another's place takes over that one's opener instead (the one

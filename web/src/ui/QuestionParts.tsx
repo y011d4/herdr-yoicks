@@ -1,16 +1,13 @@
 /**
  * ui/QuestionParts.tsx — what a question's panels share: the Desk's own (PromptPanel.tsx's HeadlessPrompt, above its
  * composer) and a blocked worker's card in the Desk's chat (QuestionCard.tsx). An answer (Option), the field an option
- * opens under it (OwnField), the steps' look (STEPS), what one question has been given so far (Draft, answerOf).
+ * opens under it (OwnField), the steps' look (STEPS), what one question has been given so far (answerOf).
  */
 import { Text, Textarea, UnstyledButton, type TextareaProps } from '@mantine/core';
 import { useLayoutEffect, useRef, type ReactNode, type Ref } from 'react';
 import { DESKTOP_QUERY, enterSends } from '../composer-keys.ts';
+import type { Draft } from '../questions.ts';
 import type { AskQuestion } from '../transcript.ts';
-
-/** What a panel has of one question: a single choice's tapped option or a multiSelect's checked ones, whether its
- *  "Type something." is open, and what is typed in it. One per question, so going back to it finds it as it was left. */
-export interface Draft { picked: string[]; typing: boolean; own: string }
 
 /** A question's answer as it stands ('' = none yet): a multiSelect's checked ones in the options' order, then the typed
  *  one (as the TUI joins them); a single choice's typed one, else the tapped option. */

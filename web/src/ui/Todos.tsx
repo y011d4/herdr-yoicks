@@ -36,8 +36,9 @@ import { todoSource, type Awaiting } from '../transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { showTodoSource } from './ChatLog.tsx';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from './Review.tsx';
-import { AgentRow, agentCards, BUBBLE, CHECK, DOTS, icon, orchestratorLabel, ROW_CLASS, ROW_ITEM, ROW_TARGET, RowIcon, RowIcons, RowMenuItems, useRowMenu } from './Dashboard.tsx';
+import { AgentRow, agentCards, orchestratorLabel } from './Dashboard.tsx';
 import { focusLost, panelMark, RowSheet, useRowSheet, useRowTouch, type RowAction } from './RowTouch.tsx';
+import { BUBBLE, CHECK, DOTS, icon, ROW_CLASS, ROW_ITEM, ROW_TARGET, RowIcon, RowIcons, RowMenuItems, useRowMenu } from './rows.tsx';
 
 /** The time, again at each minute's start: an item due later comes up when its time comes and a usage limit's
  *  countdown ticks (both whole minutes), with no State push. Each wait is measured again, so a phone asleep
@@ -218,7 +219,7 @@ const REVIEW_ICON = <span className="w-4 text-center" aria-hidden="true">±</spa
 // the menu's Show in chat: a message with its lines
 const SHOW = <><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M7 8h10M7 12h6" /></>;
 
-// An item is one target, as an agent row is (Dashboard.tsx's useRowMenu, ROW_TARGET, ROW_CLASS): a tap or a click on it (not
+// An item is one target, as an agent row is (rows.tsx's useRowMenu, ROW_TARGET, ROW_CLASS): a tap or a click on it (not
 // on ○, its worker, its link or its buttons, which are theirs), or Enter/Space on it, opens its menu under it: Mark done and
 // Dismiss, then Snooze…, then for a GitHub PR where the PC has crit Review diff (ui/Review.tsx; while its review runs,
 // ReviewMark on the item and Open review and Stop review), then on a running Desk Ask the orchestrator (off while its

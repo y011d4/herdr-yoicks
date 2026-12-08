@@ -24,6 +24,7 @@ import { createRoot } from 'react-dom/client';
 import { DESKTOP_QUERY } from '../composer-keys.ts';
 import { openWorker, paneNamed } from '../nav.ts';
 import { showToast } from '../notify.ts';
+import type { ChatLog, ChatLogOpts } from '../pane-view.ts';
 import { atChatEnd } from '../questions.ts';
 import { isOverlay } from '../routes.ts';
 import { deskTopics, findPane, setDeskChat, setTopic, store, subscribe } from '../store.ts';
@@ -35,30 +36,8 @@ import { previewImage } from './Modals.tsx';
 import { QuestionCard } from './QuestionCard.tsx';
 import { StatusDot } from './Status.tsx';
 
-export interface ChatLog {
-  /** draws `items` in place of the log (none: "No messages yet.") */
-  reset(items: TimelineItem[]): void;
-  /** adds `items` at the end */
-  append(items: TimelineItem[]): void;
-  /** draws a Desk's outbox (its State's headless.outbox) after the items: each entry until the log has had an item with
-   *  its id (drawn, or told by taken), across resets */
-  outbox(entries: HeadlessOutgoing[]): void;
-  /** what a Desk's compactions did to its context (its State's headless.compactions): its dividers say it */
-  compactions(list: HeadlessCompaction[]): void;
-  /** the transcript's items, the ones a Desk's chat hides too (a local command's line): their ids are had */
-  taken(items: TimelineItem[]): void;
-  /** a Desk's: its orchestrator at work, after everything else (Typing): what it is doing; null: none */
-  typing(label: string | null): void;
-  destroy(): void;
-}
-
-/** `desk`: an orchestrator's Desk, where its replies are bubbles too (the left ones); `reply`: its messages'
- *  Reply, which gets the message's quote line (transcript.ts's quoteLine); `todo`: an orchestrator message's Add to to-do,
- *  which gets its Add to to-do line; `undelivered`: an undelivered outbox entry's Resend (resend) and Dismiss;
- *  `interrupt`: the typing bubble's ■; `deskName`: the Desk's name, whose chat this is: its items are that Desk's chat on
- *  show (store.ts's setDeskChat), by topic. */
-export function createChatLog(el: HTMLElement, { desk = false, reply, todo, undelivered, interrupt, deskName }:
-  { desk?: boolean; reply?: (quote: string) => void; todo?: (line: string) => void; undelivered?: (id: string, resend: boolean) => void; interrupt?: () => void; deskName?: string } = {}): ChatLog {
+/** A chat log drawn into `el`: pane-view.ts's, which gets it passed in (its `chatLog` option). */
+export function createChatLog(el: HTMLElement, { desk = false, reply, todo, undelivered, interrupt, deskName }: ChatLogOpts = {}): ChatLog {
   const root = createRoot(el);
   const self = {};
   let items: TimelineItem[] = [];
