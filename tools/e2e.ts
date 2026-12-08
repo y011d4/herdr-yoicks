@@ -334,8 +334,14 @@ async function previewCmd(sub: string, o: Record<string, any>): Promise<number> 
     fs.rmSync(previewDir(port), { recursive: true, force: true });
     for (const d of ['state', 'config']) fs.mkdirSync(path.join(previewDir(port), d), { recursive: true });
     p.orch = orchConfig(account, p.fakeClaude ?? null, !!p.herdr);
-    fs.writeFileSync(path.join(previewDir(port), 'config', 'config.json'), p.orch);
-    // the start moves those Desks into their dirs (desk.json, env.json), as it would a config.json from before them
+    // each Desk its dir (desk.json, env.json), their order config.json's desk_order (desks.go)
+    const desks: { name: string; label: string; env?: Record<string, string> }[] = JSON.parse(p.orch).orchestrators;
+    for (const { name, label, env } of desks) {
+      fs.mkdirSync(deskDir(port, name), { recursive: true, mode: 0o700 });
+      fs.writeFileSync(path.join(deskDir(port, name), 'desk.json'), JSON.stringify({ label }, null, 2) + '\n', { mode: 0o600 });
+      if (env) fs.writeFileSync(path.join(deskDir(port, name), 'env.json'), JSON.stringify(env, null, 2) + '\n', { mode: 0o600 });
+    }
+    fs.writeFileSync(path.join(previewDir(port), 'config', 'config.json'), JSON.stringify({ desk_order: desks.map((d) => d.name) }, null, 2) + '\n');
     fs.writeFileSync(path.join(previewDir(port), 'preview.json'), js(p));
     await previewCtl(p, 'start');
     console.log(`preview ${port} up: http://127.0.0.1:${port} (token ${path.join(previewDir(port), 'state', 'token')}, account ${account === null ? 'none: Tier 1 only' : accountName(account)}, ` +
