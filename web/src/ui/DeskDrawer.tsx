@@ -22,7 +22,7 @@ import { agentCards } from './Dashboard.tsx';
 import { DeskPanel } from './DeskPanel.tsx';
 import { historySheet, useSheetEscape } from './sheet.ts';
 import { DeskSquare, Rail } from './Sidebar.tsx';
-import { needsYou, openTodos, useActed, useMinute } from './Todos.tsx';
+import { needsYou, openTodos, useActed, useAwaiting, useMinute } from './Todos.tsx';
 
 // the drawer on show (the Desk it was opened on), on its own history entry: ui/sheet.ts
 const sheet = historySheet('deskDrawer');
@@ -93,6 +93,7 @@ export function NeedsOpen({ name }: { name: string }) {
   const state = useAppState();
   const now = useMinute();
   useActed(); // its count leaves out the items acted on
+  useAwaiting(name); // and counts the posts waiting on a reply
   const wide = useWide();
   const o = state?.orchestrators.find((x) => x.name === name);
   if (wide || !o || !state) return null;

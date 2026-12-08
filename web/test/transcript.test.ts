@@ -2,7 +2,7 @@
 import { afterEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { askAnswer, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, topicItems, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, parseTopic, quoteLine, repoLine, topicLine, splitSuggestions, todoQuote, agentQuote, quotedWorker, todoSource, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
+import { askAnswer, awaitingReply, cuts, lastBlocked, renderMarkdown, conversationItems, splitPosts, splitNotices, splitThread, topicItems, latestActivity, latestSuggestions, originalLine, parseQuote, parseRepo, parseTopic, quoteLine, repoLine, topicLine, splitSuggestions, todoQuote, agentQuote, quotedWorker, todoSource, WORKER_NOTICE, type TimelineItem } from '../src/transcript.ts';
 import { act, createElement } from 'react';
 import { getToasts } from '../src/notify.ts';
 import { ChatItem, createChatLog, Notice } from '../src/ui/ChatLog.tsx';
@@ -1061,5 +1061,73 @@ describe('topicItems (a Desk\'s chat by topic)', () => {
     assert.deepEqual([t.of.get(sent), t.pending], [['img'], []], 'not the quoted post\'s, and not pending');
     assert.deepEqual(topicItems([plan, fpost, sent, ok, fpost]).of.get(sent), ['img'], 'nor its answers\'');
     assert.deepEqual(topicItems([plan, sent, ok]).of.get(ok), ['img']);
+  });
+});
+
+describe("awaitingReply (a Desk's posts waiting on the user's reply)", () => {
+  const u = (text: string): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: null });
+  const a = (text: string, ...suggestions: string[]): TimelineItem =>
+    ({ kind: 'assistant', text: suggestions.length ? `${text}\n\n<!-- suggest\n${suggestions.join('\n')}\n-->` : text, sidechain: false, ts: null });
+  const todo = (id: string, summary: string): TimelineItem => ({ kind: 'tool_use', id, name: 'mcp__yoicks__todo', summary, todos: null, ask: null, sidechain: false, ts: null });
+  const ask: TimelineItem = { kind: 'tool_use', id: 'q1', name: 'AskUserQuestion', summary: '', todos: null,
+    ask: [{ question: 'A or B?', header: 'Pick', multiSelect: false, options: [{ label: 'A', description: '' }] }], sidechain: false, ts: null };
+  const wake = u('[yoicks] the bridge restarted'); // a turn that isn't the user's words
+  // what Needs you lists for a transcript: its chat's items (conversationItems'), by their topics
+  const waiting = (raw: TimelineItem[]): string[] => {
+    const items = conversationItems(raw, new Map());
+    return awaitingReply(items, topicItems(items).of).map((w) => w.text);
+  };
+
+  it('a post its suggestions came under, in a turn with no to-do added and no question; its summary, else its first line', () => {
+    assert.deepEqual(waiting([u('ship it?'), a('**Deploy** to staging now?\nIt takes a minute.', 'go ahead', 'not yet')]), ['Deploy to staging now?']);
+    assert.deepEqual(waiting([u('x'), a('<!-- topic deploy: staging waits on your go-ahead -->\nDeploy now?', 'go ahead')]), ['staging waits on your go-ahead']);
+    assert.deepEqual(waiting([u('x'), a('One.\n\n---\n\nTwo?', 'yes')]), ['Two?'], "a reply of several posts: its last, the block's");
+    assert.deepEqual(waiting([u('x'), a('Deploy now?')]), [], 'no suggestions');
+    assert.deepEqual(waiting([u('x'), todo('t1', 'add'), a('Added it. Deploy now?', 'yes')]), [], 'a to-do added in its turn');
+    assert.deepEqual(waiting([u('x'), todo('t1', 'add, done'), a('Deploy now?', 'yes')]), [], 'added among others');
+    assert.deepEqual(waiting([u('x'), ask, a('Deploy now?', 'yes')]), [], 'a question asked in its turn');
+    assert.deepEqual(waiting([u('x'), todo('t1', 'done'), a('Done. Deploy now?', 'yes')]), ['Done. Deploy now?'], 'a to-do ticked off adds none');
+    assert.deepEqual(waiting([u('x'), todo('t1', 'add'), a('Added.'), u('y'), ask, a('ok'), wake, a('Deploy now?', 'yes')]), ['Deploy now?'], "an earlier turn's");
+    const items = conversationItems([u('x'), a('<!-- topic deploy -->\nDeploy now?', 'yes')], new Map());
+    assert.equal(awaitingReply(items, topicItems(items).of)[0].line, quoteLine('you', 'Deploy now?'), "its quote line, where the chat shows it");
+  });
+
+  it('one per topic, its latest post: newest first; a later post on its topic replaces it (without suggestions: none)', () => {
+    const t = (slug: string, words: string, ...s: string[]): TimelineItem => a(`<!-- topic ${slug} -->\n${words}`, ...s);
+    assert.deepEqual(waiting([wake, t('t-a', 'A ready?', 'yes'), wake, t('t-b', 'B ready?', 'yes')]), ['B ready?', 'A ready?']);
+    assert.deepEqual(waiting([wake, t('t-a', 'A ready?', 'yes'), wake, t('t-a', 'Merged.')]), []);
+    assert.deepEqual(waiting([wake, t('t-a', 'A ready?', 'yes'), wake, t('t-a', 'Deploy A too?', 'yes')]), ['Deploy A too?']);
+    assert.deepEqual(waiting([wake, a('Clean up?', 'yes'), wake, a('Noted.'), wake, t('t-b', 'B?', 'yes')]), ['B?', 'Clean up?'], 'untagged: its latest with suggestions');
+    assert.deepEqual(waiting([wake, a('Clean up?', 'yes'), wake, a('Clean up the logs too?', 'yes')]), ['Clean up the logs too?']);
+  });
+
+  it("the user's message answers it: a suggestion of its as sent, a reply to it, its Add to to-do, one under its topic", () => {
+    const post = a('<!-- topic t-a -->\nDeploy A?', 'go ahead');
+    assert.deepEqual(waiting([wake, post, u('go ahead')]), [], 'its suggestion tapped');
+    assert.deepEqual(waiting([wake, post, u(`${repoLine('/src/r')}\n\ngo ahead`)]), [], 'with the lines a message carries before it');
+    assert.deepEqual(waiting([wake, post, u('something else')]), ['Deploy A?'], 'a message in no topic yet');
+    assert.deepEqual(waiting([wake, post, wake, a('<!-- topic t-b -->\nDeploy B?', 'go ahead'), u('go ahead')]), ['Deploy A?'],
+      "the tap was the later post's suggestion, not its");
+    assert.deepEqual(waiting([wake, post, u(`${topicLine('t-a', '')}\n\nlater`)]), [], 'sent under its topic');
+    assert.deepEqual(waiting([wake, post, u(`${topicLine('t-b', '')}\n\nlater`)]), ['Deploy A?'], 'under another');
+    assert.deepEqual(waiting([wake, post, u('which build?'), a('<!-- topic t-a -->\nThe latest.')]), [], 'answered in its topic, which replaces it too');
+    // an untagged one: a reply to it, its Add to to-do, any message naming no topic and quoting nothing
+    const plain = a('Clean up?', 'yes');
+    assert.deepEqual(waiting([wake, plain, u(`${quoteLine('you', 'Clean up?')}\n\nwhich ones?`)]), []);
+    assert.deepEqual(waiting([wake, plain, u(quoteLine('add', 'Clean up?'))]), []);
+    assert.deepEqual(waiting([wake, plain, u('later')]), []);
+    assert.deepEqual(waiting([wake, plain, u(`${quoteLine('you', 'Other.')}\n\nok`)]), ['Clean up?'], 'a reply to another post');
+    assert.deepEqual(waiting([wake, plain, u(`${topicLine('t-b', '')}\n\nok`)]), ['Clean up?'], 'under a topic');
+    assert.deepEqual(waiting([wake, plain, wake]), ['Clean up?'], 'a wake-up: not the user');
+  });
+
+  it('is the transcript\'s alone: the chat appended live and read afresh (a bridge restarted, its Desk resumed) give the same', () => {
+    const raw = [u('x'), a('<!-- topic t-a -->\nA?', 'yes'), wake, todo('t1', 'add'), a('<!-- topic t-b -->\nAdded. B?', 'yes'), wake, a('C?', 'ok')];
+    const calls = new Map();
+    const live = [2, 4, 7].reduce<TimelineItem[]>((out, end, i, ends) => [...out, ...conversationItems(raw.slice(ends[i - 1] ?? 0, end), calls)], []);
+    const fresh = conversationItems(structuredClone(raw), new Map());
+    const texts = (items: TimelineItem[]): string[] => awaitingReply(items, topicItems(items).of).map((w) => w.text);
+    assert.deepEqual(texts(live), ['C?', 'A?'], 'the to-do added across appends still counts');
+    assert.deepEqual(texts(fresh), texts(live));
   });
 });
