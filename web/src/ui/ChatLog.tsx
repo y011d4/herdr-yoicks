@@ -200,7 +200,7 @@ function Gap({ n, children }: { n: number; children: ReactNode }) {
 
 /** A topic of Desk `desk`'s chat, `# slug`: a tap filters the chat to it (store.ts's setTopic), or, filtered to it already,
   *  shows the whole chat again. */
-export function TopicChip({ desk, slug }: { desk: string; slug: string }) {
+function TopicChip({ desk, slug }: { desk: string; slug: string }) {
   const on = useSyncExternalStore(subscribe, () => store.topic?.desk === desk && store.topic.slug === slug);
   return (
     <UnstyledButton className={`inline-flex h-5 max-w-full shrink-0 items-center gap-1 rounded-md border px-1.5 text-[12px] leading-none font-semibold whitespace-nowrap ${

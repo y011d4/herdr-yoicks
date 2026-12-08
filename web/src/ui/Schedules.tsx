@@ -32,7 +32,7 @@ const sheet = historySheet('schedulesSheet');
 /** Opens `name`'s schedules. */
 export const openSchedules = (name: string): void => sheet.open(name);
 /** Closes the sheet (its history entry taken back off, the focus given back). */
-export const closeSchedules = (): void => sheet.close();
+const closeSchedules = (): void => sheet.close();
 
 export function SchedulesSheet() {
   const open = useSyncExternalStore(sheet.subscribe, sheet.get);

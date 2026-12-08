@@ -124,7 +124,7 @@ export function shownStatus(pane: PaneNode, seen: SeenDone): AgentStatus {
 }
 
 /** An orchestrator's agents: `desk` null is Other. */
-export interface DeskGroup { desk: OrchestratorView | null; cards: DashboardCard[] }
+interface DeskGroup { desk: OrchestratorView | null; cards: DashboardCard[] }
 
 /**
  * The agents by orchestrator (a PC's Desk column, ui/DeskPanel.tsx, lists Other's): each orchestrator, in config order, with its account's

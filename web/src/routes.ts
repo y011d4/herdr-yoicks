@@ -11,7 +11,7 @@
  */
 import type { AppState, OrchestratorView } from './types.ts';
 
-export type Route =
+type Route =
   | { kind: 'redirect'; hash: string; replace: boolean }
   | { kind: 'loading' } // a Desk before the first State: the first State re-routes
   | { kind: 'none' } // the State has no Desk: each State re-routes, so the first one opens once it is there

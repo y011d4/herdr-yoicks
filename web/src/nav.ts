@@ -114,7 +114,7 @@ addEventListener('hashchange', moved);
 addEventListener('popstate', moved); // first: before a close waiting on the same popstate
 
 /** Whether a close of the overlay on show is under way (its Back not landed yet). */
-export const closingDrawer = (): boolean => closing === location.href;
+const closingDrawer = (): boolean => closing === location.href;
 
 /** Whether `paneId` is the drawer's pane now, not closing. The hash, not view.activePaneId: it changes at
  *  once; a close going Back changes it only once that lands (closingDrawer). */
@@ -140,6 +140,3 @@ export function closeOverlay(): void {
   if (store.view.paneOverBase) back();
   else location.replace(store.view.paneBackRoute);
 }
-
-/** The drawer's word for closeOverlay. */
-export const closeAgent = closeOverlay;

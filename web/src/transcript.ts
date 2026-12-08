@@ -603,7 +603,7 @@ const uncommented = (text: string): string => fenceRuns(text).flatMap(({ open, l
   });
 }).join('\n');
 
-export interface ThreadTag {
+interface ThreadTag {
   /** the workers it is about ([]: none, or its tag didn't read) */
   names: string[];
   /** its one line for the chat ('': none) */

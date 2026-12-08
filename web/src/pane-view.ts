@@ -15,7 +15,7 @@
  */
 import { ansiToHtml } from './ansi.ts';
 import { apiGet, headlessName, orchestratorPost } from './api.ts';
-import { closeAgent } from './nav.ts';
+import { closeOverlay } from './nav.ts';
 import { showToast } from './notify.ts';
 import { answerOutcome, parsePrompt, promptIdentity, stripAnsi } from './prompt.ts';
 import type { ParsedPrompt } from './prompt.ts';
@@ -32,7 +32,7 @@ const PANE_REFRESH_INTERVAL_MS = 3_000; // polling while pane detail is visible
 const PROMPT_SCREEN_INTERVAL_MS = 1200;
 const ANSWER_CONFIRM_MS = 10_000; // still on the same prompt this long after the press → say so
 
-export interface PaneViewOpts {
+interface PaneViewOpts {
   /** the terminal ⇄ chat toggle: shown once the pane has a transcript */
   showToggle(visible: boolean): void;
   /** store.view.paneViewMode was set (the toggle's label; Desk's terminal keys) */
@@ -570,7 +570,7 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     const outcome = answerOutcome(a.sent, a.resumed, status);
     if (outcome === 'wait') return;
     dropPendingAnswer();
-    if (outcome === 'back' && a.back) closeAgent();
+    if (outcome === 'back' && a.back) closeOverlay();
   }
 
   // ── Server messages, polling, visibility ────────────────────────────────────

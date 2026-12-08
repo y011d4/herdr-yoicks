@@ -339,7 +339,7 @@ All in `internal/bridge/` (one package):
   `pane.focus` (the PC's herdr switches to it); `openWorker`, a worker's name in a Desk's chat or on a to-do item:
   (`deskChatShown`: that Desk running on screen, nothing over it) the chat filtered to its topic, else (none, or filtered to it
   already) `openAgentNamed`; `showAgent`, a row menu's Show here (a phone's Open), is the drawer; `go`: overlay → overlay replaces the history entry, so Settings from a drawer
-  takes its place; `closeOverlay` (`closeAgent`): back to the entry under it when it was opened on it,
+  takes its place; `closeOverlay`: back to the entry under it when it was opened on it,
   `view.paneOverBase`, else a replace (opened afresh, a notification's with the app closed or a reload, it has no screen
   under it: `showBase` draws an empty one, never a Desk, whose view would run beside the drawer's, and it closes to `#/desk`,
   the default Desk); ✕, the dimmed screen, Escape with no other layer over it and the
@@ -1172,7 +1172,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 ## Testing
 
 - Unit tests: `internal/bridge/*_test.go` (state normalization/event routing/
-  immutability, auth, ndjson, notify shapes, HTTP/WS, CLI) and `web/test/*.test.ts`. The
+  immutability, auth, notify shapes, HTTP/WS, CLI) and `web/test/*.test.ts`. The
   routing-table test (`state_test.go`) asserts every subscribed lifecycle event is either
   rebuild-triggering or applied — keep it in sync with `buildSubscriptions`.
 - Against recordings (`testdata/README.md`): the herdr client replays `testdata/scenarios`, and

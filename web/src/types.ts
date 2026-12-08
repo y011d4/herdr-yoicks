@@ -380,7 +380,7 @@ export interface HeadlessOutgoing {
   state: 'queued' | 'taken' | 'undelivered';
 }
 
-export interface HeadlessCompact {
+interface HeadlessCompact {
   state: 'running' | 'done' | 'failed';
   /** the context before, percent of the window; null: unknown */
   from: number | null;
@@ -424,7 +424,7 @@ export interface HeadlessUsage {
   at: number;
 }
 
-export interface HeadlessWarning {
+interface HeadlessWarning {
   kind: string;
   message: string;
   /** ms */

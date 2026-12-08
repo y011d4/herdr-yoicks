@@ -105,8 +105,8 @@ func TestRedeploy(t *testing.T) {
 			"herdr-plugin.toml":       "id = \"t.yoicks\"\nversion = \"1.0.0\"\n\n[[actions]]\nid = \"start\"\n",
 			"scripts/redeploy.sh":     string(script),
 			"scripts/plugin-build.sh": stubBuild,
-			".gitignore":              "bin/\nweb/dist/\nweb/app.js\n", // tsc output by name, as before Vite
-			"web/src/app.ts":          "",
+			".gitignore":              "bin/\nweb/dist/\n",
+			"web/src/main.tsx":        "", // web/ tracked: git status names its untracked files one by one
 		} {
 			write(t, filepath.Join(w.seed, path), body)
 		}
@@ -197,7 +197,7 @@ func TestRedeploy(t *testing.T) {
 	t.Run("deploys main", func(t *testing.T) {
 		w := setup(t)
 		head := push(t, w, "README", "x")
-		write(t, filepath.Join(w.prod, "web/app.js"), "") // ignored build output: removed
+		write(t, filepath.Join(w.prod, "web/dist/stale.js"), "") // ignored build output: removed
 		out, err := redeploy(t, w, "main")
 		if err != nil || !strings.Contains(out, "BUILD AbCd1234\nCACHE herdr-yoicks-0123abcd") {
 			t.Fatalf("err %v, want BUILD and CACHE:\n%s", err, out)
@@ -205,8 +205,8 @@ func TestRedeploy(t *testing.T) {
 		if got := read(filepath.Join(w.prod, "bin/yoicks")); got != "built "+head {
 			t.Errorf("bin/yoicks = %q, want built %s", got, head)
 		}
-		if _, err := os.Stat(filepath.Join(w.prod, "web/app.js")); err == nil {
-			t.Error("the ignored web/app.js was left")
+		if _, err := os.Stat(filepath.Join(w.prod, "web/dist/stale.js")); err == nil {
+			t.Error("the ignored web/dist/stale.js was left")
 		}
 		calls := read(filepath.Join(w.fake, "calls"))
 		if !strings.Contains(calls, "t.yoicks.stop") || !strings.Contains(calls, "start built "+head) {
@@ -417,9 +417,7 @@ func TestRedeploy(t *testing.T) {
 	})
 	t.Run("refuses a dirty tree", func(t *testing.T) {
 		w := setup(t)
-		push(t, w, ".gitignore", "bin/\nweb/dist/\n") // a commit since Vite: web/app.js isn't ignored
-		must(t, w.prod, "git", "pull", "-q", "--ff-only")
-		write(t, filepath.Join(w.prod, "web/app.js"), "mine") // beside web/src/app.ts, yet not build output
+		write(t, filepath.Join(w.prod, "web/app.js"), "mine") // not build output
 		out, err := redeploy(t, w, "main")
 		refused(t, w, out, err, "?? web/app.js")
 		if read(filepath.Join(w.prod, "web/app.js")) != "mine" {
@@ -428,7 +426,7 @@ func TestRedeploy(t *testing.T) {
 	})
 	t.Run("refuses an ignore file changed locally", func(t *testing.T) {
 		for change, ignore := range map[string]struct{ path, body string }{
-			"M .gitignore":      {".gitignore", "bin/\nweb/dist/\nweb/app.js\nweb/mine.js\n"},
+			"M .gitignore":      {".gitignore", "bin/\nweb/dist/\nweb/mine.js\n"},
 			"?? web/.gitignore": {"web/.gitignore", "*.js\n"},
 			"web/.gitignore":    {"web/.gitignore", "*\n"}, // ignores itself: git status shows nothing
 		} {

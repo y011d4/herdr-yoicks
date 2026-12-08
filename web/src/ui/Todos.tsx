@@ -95,7 +95,7 @@ export function NeedsList({ o, s, now, ask, askAgent, close }:
 
 /** Agents waiting on the user, under "Waiting on you", as rows (AgentRow: its menu, with its Ask, `ask`/`askOff`;
  *  its Answer…, after `close`, the drawer of Desks it is in). Nothing without any. */
-export function Blocked({ cards, ask, askOff, close }:
+function Blocked({ cards, ask, askOff, close }:
   { cards: DashboardCard[]; ask?: (c: DashboardCard) => void; askOff?: boolean; close?: (focus?: boolean) => void }) {
   if (!cards.length) return null;
   return <Stack gap={0} className="-mx-3"><div className="px-3 pb-1">{head('Waiting on you')}</div>{cards.map((c) => <AgentRow key={c.pane.paneId} card={c} ask={ask} askOff={askOff} close={close} />)}</Stack>;

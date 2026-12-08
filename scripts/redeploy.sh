@@ -146,10 +146,9 @@ dirty() { git status --porcelain && git ls-files --others -- ':(glob)**/.gitigno
 changes=$(dirty)
 [ -z "$changes" ] || die "the checkout has uncommitted or untracked files (a .gitignore too): commit or remove them first
 $changes"
-# Then the build output goes: what the .gitignore files ignore among web/*.js (tsc's
-# output, before Vite) and web/dist (since); not a personal ignore (core.excludesFile,
-# .git/info/exclude).
-git ls-files -z --others --ignored --exclude-per-directory=.gitignore --directory -- ':(glob)web/*.js' web/dist |
+# Then the build output goes: web/dist, where the .gitignore files ignore it; not a personal
+# ignore (core.excludesFile, .git/info/exclude).
+git ls-files -z --others --ignored --exclude-per-directory=.gitignore --directory -- web/dist |
 	xargs -0 rm -rf --
 
 if ! git diff --quiet HEAD "$target" -- herdr-plugin.toml; then
@@ -210,15 +209,11 @@ git worktree add -q --detach "$work" "$target"
 say "building $ref ($(git rev-parse --short "$target"))"
 (cd "$work" && sh scripts/plugin-build.sh source) || die "the build failed: nothing was stopped"
 [ -x "$work/bin/yoicks" ] || die "the build made no bin/yoicks: nothing was stopped"
+[ -f "$work/web/dist/sw.js" ] || die "the build made no web/dist: nothing was stopped"
 # what Settings → App version shows with it, from this build (not whatever web/dist the checkout has then)
-if [ -f "$work/web/dist/sw.js" ]; then
-	build=$(basename "$work"/web/dist/assets/index-*.js .js)
-	build=${build#index-}
-	cache=$(sed -n 's/^const CACHE_VERSION = "\([^"]*\)";$/\1/p' "$work/web/dist/sw.js")
-else # before the Vite build: hand-bumped constants
-	build=$(sed -n "s/^const BUILD = '\([^']*\)';$/\1/p" "$work/web/src/app.ts")
-	cache=$(sed -n "s/^const CACHE_VERSION = '\([^']*\)';$/\1/p" "$work/web/src/sw.ts")
-fi
+build=$(basename "$work"/web/dist/assets/index-*.js .js)
+build=${build#index-}
+cache=$(sed -n 's/^const CACHE_VERSION = "\([^"]*\)";$/\1/p' "$work/web/dist/sw.js")
 backup=$(mktemp bin/.yoicks.old.XXXXXX)
 cp -p bin/yoicks "$backup"
 
@@ -279,7 +274,7 @@ sh -c "$switch" >/dev/null
 [ "$(git rev-parse HEAD)" = "$target" ] && [ -z "$(dirty)" ] ||
 	die "the checkout isn't a clean $(git rev-parse --short "$target") (at $(git rev-parse --short HEAD)): something moved it"
 mv -f "$work/bin/yoicks" bin/yoicks
-[ -e web/dist ] || [ ! -d "$work/web/dist" ] || mv "$work/web/dist" web/dist # the build's, as before
+[ -e web/dist ] || mv "$work/web/dist" web/dist # the build's, as before
 say "starting $id"
 action start
 healthy || die "$healthz not ok within ${healthz_wait}s"

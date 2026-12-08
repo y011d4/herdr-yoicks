@@ -92,15 +92,12 @@ func buildThenRun() error {
 
 // session is the fake herdr's world for the wire recordings.
 type session struct {
-	tmp              string
-	pidDefault       int // a process under the default account (HOME/.claude/projects)
-	pidOther         int // one under another CLAUDE_CONFIG_DIR
-	mu               sync.Mutex
-	calls            map[string]int // per-operation call counts, by method+target
-	newPanesAccount  int            // the pid new panes (p10…) report
-	snapshotExtraWS  []map[string]any
-	snapshotExtraTab []map[string]any
-	snapshotExtra    []map[string]any
+	tmp             string
+	pidDefault      int // a process under the default account (HOME/.claude/projects)
+	pidOther        int // one under another CLAUDE_CONFIG_DIR
+	mu              sync.Mutex
+	calls           map[string]int // per-operation call counts, by method+target
+	newPanesAccount int            // the pid new panes (p10…) report
 }
 
 const sessionID = "0b9f3c1e-2d4a-4e8b-9c7d-5f6a7b8c9d0e"

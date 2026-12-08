@@ -13,7 +13,7 @@ import { showToast } from '../notify.ts';
 import type { AppState, CritReview } from '../types.ts';
 
 /** What a review is of: an agent's pane, or a PR on a Desk's to-do list. */
-export type ReviewTarget = { paneId: string } | { desk: string; url: string };
+type ReviewTarget = { paneId: string } | { desk: string; url: string };
 
 /** A github.com PR's own url (no /files, ?…, #…), as the bridge keeps it; null for any other link. */
 export const prUrl = (url: string | null): string | null =>
