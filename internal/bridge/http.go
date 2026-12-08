@@ -363,6 +363,11 @@ func sendError(w http.ResponseWriter, err error) {
 	herdrFailure(w, err)
 }
 
+// interrupted is POST …/interrupt's answer: the user's last message, back for the composer (Interrupt), when there is one.
+type interrupted struct {
+	Restore *SentMessage `json:"restore,omitempty"`
+}
+
 // okWith is {ok: true, ...out}, out being a struct.
 func okWith(out any) json.Marshaler { return okResponse{out} }
 
@@ -973,7 +978,7 @@ func (s *server) checkClaude() {
 	if c == nil || c.OK || old != nil && old.At == c.At {
 		return
 	}
-	message := "the Claude Code check " + c.describe() + ": a headless orchestrator may not work"
+	message := "the Claude Code check " + describeCheck(c) + ": a headless orchestrator may not work"
 	if msg, err := marshalRaw(WsOrchestratorAlertMessage{Type: "orchestrator_alert", Kind: "canary", Message: message}); err == nil {
 		s.bmu.Lock()
 		for cl := range s.clients {
@@ -1749,7 +1754,7 @@ func (s *server) paneModel(paneID string) (string, error) {
 	if isCodex(p.Agent) {
 		return paneCodexModel(s.rpc, paneID)
 	}
-	if p.Agent.session == "" {
+	if p.Agent.Session == "" {
 		return "", nil
 	}
 	var roots []string
@@ -1760,7 +1765,7 @@ func (s *server) paneModel(paneID string) (string, error) {
 	if p.Cwd != nil {
 		cwd = *p.Cwd
 	}
-	if file := resolveTranscriptPath(p.Agent.session, cwd, roots); file != "" {
+	if file := resolveTranscriptPath(p.Agent.Session, cwd, roots); file != "" {
 		return lastModel(file), nil
 	}
 	return "", nil

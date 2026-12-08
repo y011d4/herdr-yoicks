@@ -102,7 +102,6 @@ herdr plugin config-dir y011d4.yoicks
 | [`launch_profiles`](#launch-profiles) | `claude`、`codex`、`opencode` | ブリッジの再起動で | Settings → **General** |
 | [`canary`](#canary) | 有効 | 確認の次の実行で | Settings → **General** |
 | [`autostart`](#autostart) | 有効 | herdr のサーバーの次の起動で | 表示しない |
-| [`pr_watch`](#pr-watch) | もう読まれません | | |
 
 ### `host` {#host}
 
@@ -177,12 +176,6 @@ Desk はそれぞれのディレクトリです。
 にプラグインの起動フックが `start` を実行し、ブリッジが動いていれば何もしません。`false` のときは何もせず、
 ブリッジは start アクションか `server` ペインからだけ起動します。その出力は
 `herdr plugin log list --plugin y011d4.yoicks` に載ります (`"event": "startup"`)。
-
-### `pr_watch` {#pr-watch}
-
-もう読まれません。やることリストの PR を GitHub に問い合わせていたブリッジの機能は無くなりました
-(このキーが残っているファイルでは、ブリッジのログに 1 回そう出ます)。いまは Desk のスケジュールで同じことができます
-([To-do watch](../guide/schedules#todo-watch) のテンプレートから)。
 
 ## Desk の環境変数: その `env.json` {#env-json}
 

@@ -230,19 +230,6 @@ func (c *critReviews) saveUndelivered() {
 	}
 }
 
-// CritReviewView is a review as the State has it: one running, or one finished that no one took.
-type CritReviewView struct {
-	ID string `json:"id"`
-	// an agent's review: its pane; a PR's: its url (the other null)
-	PaneID *string `json:"paneId"`
-	URL    *string `json:"url"`
-	// its Desk: the to-do list's for a PR, the Desk of the agent's account for an agent, else the first one (where the app
-	// shows it when no one takes it)
-	Desk string `json:"desk"`
-	// its Finish Review's message, when no one could take it; null while it runs
-	Undelivered *string `json:"undelivered"`
-}
-
 // defNames is the configured Desks' names, in order.
 func defNames(defs []OrchestratorDef) []string {
 	var names []string

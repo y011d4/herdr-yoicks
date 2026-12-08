@@ -1,20 +1,18 @@
-package bridge
+package model
 
-// Pure state module: no I/O. Builds the normalized State
-// from a herdr snapshot and applies events to it. Nothing here modifies its input:
-// applyEvent and applyCompletionSeqs return new states that share the unchanged
-// nodes (copy-on-write).
+// The State from a herdr snapshot and its events. Nothing here modifies its input: ApplyEvent and ApplyCompletionSeqs
+// return new states that share the unchanged nodes (copy-on-write).
 
 import (
 	"strings"
 	"time"
 )
 
-// paneSetChangingEvents change the workspace/tab/pane structure: the client
+// PaneSetChangingEvents change the workspace/tab/pane structure: the client
 // re-fetches the snapshot and re-subscribes (per-pane status subscriptions must
 // track the pane set). Every subscribed lifecycle event is either here or in
-// appliedEvents (the routing test checks it).
-var paneSetChangingEvents = map[string]bool{
+// AppliedEvents (the routing test checks it).
+var PaneSetChangingEvents = map[string]bool{
 	"pane_created": true, "pane_closed": true, "pane_moved": true, "pane_exited": true,
 	// an agent appeared in / left an existing pane: status events carry no cwd, and a
 	// shell may have cd-ed before launching, so re-snapshot (cwd, launchCwd, presence)
@@ -24,17 +22,17 @@ var paneSetChangingEvents = map[string]bool{
 	"worktree_created": true, "worktree_opened": true, "worktree_removed": true,
 }
 
-// appliedEvents are applied in place by applyEvent (no re-snapshot).
-var appliedEvents = map[string]bool{
+// AppliedEvents are applied in place by ApplyEvent (no re-snapshot).
+var AppliedEvents = map[string]bool{
 	"pane_agent_status_changed": true,
 	"workspace_focused":         true, "tab_focused": true, "pane_focused": true,
 	"workspace_renamed": true, "tab_renamed": true,
 }
 
-func nowMs() int64 { return time.Now().UnixMilli() }
+func NowMs() int64 { return time.Now().UnixMilli() }
 
-// statusOf is an agent's status, "unknown" for none.
-func statusOf(a *AgentInfo) string {
+// StatusOf is an agent's status, "unknown" for none.
+func StatusOf(a *AgentInfo) string {
 	if a == nil || a.Status == "" {
 		return "unknown"
 	}
@@ -46,12 +44,12 @@ func normalizeAgent(p RawPane, now int64) *AgentInfo {
 		return nil
 	}
 	return &AgentInfo{
-		Name:        strp(p.Agent),
-		DisplayName: strp(firstNonEmpty(p.DisplayAgent, p.Agent)),
-		Status:      firstNonEmpty(p.AgentStatus, "unknown"),
+		Name:        Strp(p.Agent),
+		DisplayName: Strp(FirstNonEmpty(p.DisplayAgent, p.Agent)),
+		Status:      FirstNonEmpty(p.AgentStatus, "unknown"),
 		SinceUnixMs: now,
-		// completionSeq and stateChangeSeq are not in snapshots: applyCompletionSeqs
-		session: claudeSession(p.AgentSession),
+		// no completionSeq and stateChangeSeq: snapshots don't have them (ApplyCompletionSeqs)
+		Session: claudeSession(p.AgentSession),
 	}
 }
 
@@ -84,17 +82,17 @@ func normalizePane(p RawPane, now int64) *PaneNode {
 	return &PaneNode{
 		PaneID:    p.PaneID,
 		Focused:   p.Focused,
-		Cwd:       strp(firstNonEmpty(p.ForegroundCwd, p.Cwd)),
-		LaunchCwd: strp(p.Cwd),
-		Title:     strp(p.Title),
+		Cwd:       Strp(FirstNonEmpty(p.ForegroundCwd, p.Cwd)),
+		LaunchCwd: Strp(p.Cwd),
+		Title:     Strp(p.Title),
 		Agent:     normalizeAgent(p, now),
 	}
 }
 
-// createState builds the State from a snapshot (result.snapshot of session.snapshot).
+// CreateState builds the State from a snapshot (result.snapshot of session.snapshot).
 // An agent whose status is unchanged since prev keeps its sinceUnixMs and seqs, so
 // re-snapshots (pane-set rebuilds) don't reset transition times.
-func createState(snap RawSnapshot, now int64, prev *State) *State {
+func CreateState(snap RawSnapshot, now int64, prev *State) *State {
 	s := &State{paneByID: map[string]*PaneNode{}, tabByID: map[string]*TabNode{}}
 	for _, p := range snap.Panes {
 		pane := normalizePane(p, now)
@@ -116,7 +114,6 @@ func createState(snap RawSnapshot, now int64, prev *State) *State {
 	for _, t := range snap.Tabs {
 		s.tabByID[t.TabID] = &TabNode{TabID: t.TabID, Label: t.LabelOr(t.TabID), Panes: []*PaneNode{}}
 	}
-	// panes into their tabs, in snapshot order
 	for _, p := range snap.Panes {
 		if tab := s.tabByID[p.TabID]; tab != nil {
 			if pane := s.paneByID[p.PaneID]; pane != nil {
@@ -155,34 +152,34 @@ func createState(snap RawSnapshot, now int64, prev *State) *State {
 		}
 		s.Workspaces = append(s.Workspaces, &WorkspaceNode{
 			WorkspaceID: ws.WorkspaceID,
-			Label:       firstNonEmpty(ws.Label, ws.WorkspaceID),
+			Label:       FirstNonEmpty(ws.Label, ws.WorkspaceID),
 			Cwd:         cwd,
 			Worktree:    normalizeWorktree(ws),
 			Tabs:        tabs,
 		})
 	}
 	s.Connected = true
-	s.Herdr = HerdrInfo{Version: strp(snap.Version)}
+	s.Herdr = HerdrInfo{Version: Strp(snap.Version)}
 	if snap.Protocol != 0 {
 		v := snap.Protocol
 		s.Herdr.Protocol = &v
 	}
 	s.Focused = Focus{
-		WorkspaceID: strp(snap.FocusedWorkspaceID),
-		TabID:       strp(snap.FocusedTabID),
-		PaneID:      strp(snap.FocusedPaneID),
+		WorkspaceID: Strp(snap.FocusedWorkspaceID),
+		TabID:       Strp(snap.FocusedTabID),
+		PaneID:      Strp(snap.FocusedPaneID),
 	}
 	return s
 }
 
-func str(data map[string]any, key string) (string, bool) {
+func Str(data map[string]any, key string) (string, bool) {
 	v, ok := data[key].(string)
 	return v, ok
 }
 
-// applyEvent applies a herdr event (dot or underscore name) and returns the new
+// ApplyEvent applies a herdr event (dot or underscore name) and returns the new
 // state and any agent status changes. s is not modified.
-func applyEvent(s *State, name string, data map[string]any, now int64) (*State, []StatusChange) {
+func ApplyEvent(s *State, name string, data map[string]any, now int64) (*State, []StatusChange) {
 	var changes []StatusChange
 	paneByID := make(map[string]*PaneNode, len(s.paneByID))
 	for k, v := range s.paneByID {
@@ -211,13 +208,13 @@ func applyEvent(s *State, name string, data map[string]any, now int64) (*State, 
 
 	switch strings.ReplaceAll(name, ".", "_") {
 	case "pane_agent_status_changed":
-		paneID, _ := str(data, "pane_id")
+		paneID, _ := Str(data, "pane_id")
 		pane := paneByID[paneID]
 		if pane == nil {
 			break
 		}
-		from := statusOf(pane.Agent)
-		to, _ := str(data, "agent_status")
+		from := StatusOf(pane.Agent)
+		to, _ := Str(data, "agent_status")
 		if to == "" {
 			to = "unknown"
 		}
@@ -232,16 +229,16 @@ func applyEvent(s *State, name string, data map[string]any, now int64) (*State, 
 		}
 		agent.Status, agent.SinceUnixMs = to, now
 		agent.CompletionSeq, agent.StateChangeSeq = nil, nil // a new status; agent.list fills them in
-		if v, ok := str(data, "agent"); ok {
+		if v, ok := Str(data, "agent"); ok {
 			agent.Name = &v
 		}
-		if da, ok := str(data, "display_agent"); ok {
+		if da, ok := Str(data, "display_agent"); ok {
 			agent.DisplayName = &da
-		} else if v, ok := str(data, "agent"); ok {
+		} else if v, ok := Str(data, "agent"); ok {
 			agent.DisplayName = &v
 		}
 		updated := *pane
-		if v, ok := str(data, "title"); ok {
+		if v, ok := Str(data, "title"); ok {
 			updated.Title = &v
 		}
 		updated.Agent = agent
@@ -250,17 +247,17 @@ func applyEvent(s *State, name string, data map[string]any, now int64) (*State, 
 		changes = append(changes, StatusChange{PaneID: paneID, From: from, To: to, Agent: agent})
 
 	case "workspace_focused":
-		if v, _ := str(data, "workspace_id"); v != "" {
+		if v, _ := Str(data, "workspace_id"); v != "" {
 			focused.WorkspaceID = &v
 		}
 
 	case "tab_focused":
-		if v, _ := str(data, "tab_id"); v != "" {
+		if v, _ := Str(data, "tab_id"); v != "" {
 			focused.TabID = &v
 		}
 
 	case "pane_focused":
-		newID, _ := str(data, "pane_id")
+		newID, _ := Str(data, "pane_id")
 		for id, p := range paneByID {
 			if should := id == newID; p.Focused != should {
 				u := *p
@@ -269,11 +266,11 @@ func applyEvent(s *State, name string, data map[string]any, now int64) (*State, 
 				replacePaneInTab(&u)
 			}
 		}
-		focused.PaneID = strp(newID)
+		focused.PaneID = Strp(newID)
 
 	case "workspace_renamed":
-		wsID, _ := str(data, "workspace_id")
-		label, _ := str(data, "label")
+		wsID, _ := Str(data, "workspace_id")
+		label, _ := Str(data, "label")
 		next := make([]*WorkspaceNode, len(workspaces))
 		for i, ws := range workspaces {
 			next[i] = ws
@@ -286,9 +283,9 @@ func applyEvent(s *State, name string, data map[string]any, now int64) (*State, 
 		workspaces = next
 
 	case "tab_renamed":
-		tabID, _ := str(data, "tab_id")
+		tabID, _ := Str(data, "tab_id")
 		if tab := tabByID[tabID]; tab != nil {
-			if label, _ := str(data, "label"); label != "" {
+			if label, _ := Str(data, "label"); label != "" {
 				tab.Label = label // tab is already this event's own copy
 			}
 		}
@@ -319,13 +316,13 @@ func rebuildWorkspaces(workspaces []*WorkspaceNode, tabByID map[string]*TabNode)
 	return out
 }
 
-// applyCompletionSeqs fills in each agent's completionSeq and stateChangeSeq, and its herdr
+// ApplyCompletionSeqs fills in each agent's completionSeq and stateChangeSeq, and its herdr
 // name, from herdr's agent.list (the only place herdr reports them). The seqs only where the
 // pane's status matches the reply and hasn't changed since the request went out
 // (requestedAt): after done -> working -> done mid-request the reply would carry
-// the previous completion's seq. The name and the Claude session (a /clear starts a new one) whatever the status. Returns s itself when
-// nothing changed.
-func applyCompletionSeqs(s *State, agents []RawAgentSeqs, requestedAt int64) *State {
+// the previous completion's seq. The name and the Claude session (a /clear starts a
+// new one) whatever the status. Returns s itself when nothing changed.
+func ApplyCompletionSeqs(s *State, agents []RawAgentSeqs, requestedAt int64) *State {
 	paneByID := make(map[string]*PaneNode, len(s.paneByID))
 	for k, v := range s.paneByID {
 		paneByID[k] = v
@@ -340,7 +337,7 @@ func applyCompletionSeqs(s *State, agents []RawAgentSeqs, requestedAt int64) *St
 		seqs := ag.Status == a.AgentStatus && ag.SinceUnixMs < requestedAt &&
 			!(eqSeq(ag.CompletionSeq, a.CompletionSeq) && eqSeq(ag.StateChangeSeq, a.StateChangeSeq))
 		name := a.Name != "" && (ag.HerdrName == nil || *ag.HerdrName != a.Name)
-		session := a.AgentSession != nil && claudeSession(a.AgentSession) != ag.session
+		session := a.AgentSession != nil && claudeSession(a.AgentSession) != ag.Session
 		if !seqs && !name && !session {
 			continue
 		}
@@ -350,10 +347,10 @@ func applyCompletionSeqs(s *State, agents []RawAgentSeqs, requestedAt int64) *St
 			na.CompletionSeq, na.StateChangeSeq = copySeq(a.CompletionSeq), copySeq(a.StateChangeSeq) // not the reply's own pointers
 		}
 		if name {
-			na.HerdrName = strp(a.Name)
+			na.HerdrName = Strp(a.Name)
 		}
 		if session {
-			na.session = claudeSession(a.AgentSession)
+			na.Session = claudeSession(a.AgentSession)
 		}
 		u.Agent = &na
 		paneByID[a.PaneID] = &u
@@ -397,8 +394,8 @@ func eqSeq(a, b *int64) bool {
 	return *a == *b
 }
 
-// agentsOfAccount lists the agent panes of account (never null), in pane order.
-func agentsOfAccount(s *State, accounts map[string]*string, account string) []string {
+// AgentsOfAccount lists the agent panes of account (never null), in pane order.
+func AgentsOfAccount(s *State, accounts map[string]*string, account string) []string {
 	agents := []string{}
 	for _, id := range s.paneOrder {
 		if a := accounts[id]; s.paneByID[id].Agent != nil && a != nil && *a == account {

@@ -373,8 +373,8 @@ func (c *HerdrClient) fetchSnapshot(replay bool, coverage map[string]bool, done 
 		if c.cur != nil {
 			// a baseline for every pane (agentless as unknown), so a pane that gains
 			// an agent while events are held replays its real transition
-			for _, id := range c.cur.paneOrder {
-				c.preBufferStatus[id] = statusOf(c.cur.paneByID[id].Agent)
+			for id, p := range c.cur.Panes() {
+				c.preBufferStatus[id] = statusOf(p.Agent)
 			}
 		}
 	}
@@ -419,13 +419,13 @@ func (c *HerdrClient) applySnapshot(res json.RawMessage, replay bool, coverage m
 	next := enrichStateWorktrees(createState(raw, nowMs(), prev), nil)
 	c.setState(next)
 	if replay && prev != nil {
-		for _, id := range next.paneOrder {
-			a := next.paneByID[id].Agent
+		for id, p := range next.Panes() {
+			a := p.Agent
 			if a == nil || coverage[id] {
 				continue
 			}
 			from := "unknown"
-			if pp := prev.paneByID[id]; pp != nil {
+			if pp := prev.Pane(id); pp != nil {
 				from = statusOf(pp.Agent)
 			}
 			if from != a.Status {
@@ -690,7 +690,7 @@ func (c *HerdrClient) onSubClose(s *subscription) {
 		c.setConnected(false)
 		// stop showing stale data as connected; the next snapshot restores it
 		if c.cur != nil {
-			c.setState(c.cur.withConnected(false))
+			c.setState(c.cur.WithConnected(false))
 			c.emitState(c.cur)
 		}
 		c.scheduleReconnect()

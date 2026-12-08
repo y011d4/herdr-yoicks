@@ -47,7 +47,6 @@ func TestConfigPatch(t *testing.T) {
 	const before = `{
   "port": 8399,
   "notify_url": "https://ntfy.example.net/s3cret",
-  "pr_watch": false,
   "future_key": {"kept": [1, 2]},
   "orchestrators": [
     {"name": "personal", "label": "Personal"},
@@ -75,7 +74,7 @@ func TestConfigPatch(t *testing.T) {
 	}
 	// as the start found it: the Desks in their dirs, the rest of config.json as it was, desk_order last
 	migrated := read()
-	if got := keys(migrated); !slices.Equal(got, []string{"port", "notify_url", "pr_watch", "future_key", "launch_profiles", "desk_order"}) ||
+	if got := keys(migrated); !slices.Equal(got, []string{"port", "notify_url", "future_key", "launch_profiles", "desk_order"}) ||
 		!strings.Contains(migrated, "\"desk_order\": [\n    \"personal\",\n    \"work\"\n  ]") {
 		t.Fatalf("config.json after the start: %s", migrated)
 	}
@@ -93,7 +92,6 @@ func TestConfigPatch(t *testing.T) {
 		`{"baseRev": "x", "notifyUrl": "https://evil.example"}`:                                          "no other key",
 		`{"baseRev": "x", "launchProfiles": {}}`:                                                         "nothing to change",
 		`{"baseRev": "x", "canary": "yes"}`:                                                              "baseRev",
-		`{"baseRev": "x", "prWatch": true}`:                                                              "no other key",
 		`{"baseRev": "x", "orchestrators": []}`:                                                          "between 1 and",
 		`{"baseRev": "x", "orchestrators": [{"name": "a b"}]}`:                                           "orchestrators[0].name",
 		`{"baseRev": "x", "orchestrators": [{"name": "../up"}]}`:                                         "orchestrators[0].name",
@@ -119,7 +117,7 @@ func TestConfigPatch(t *testing.T) {
 		t.Fatalf("an old rev: %d %s", status, out)
 	}
 
-	// the switch: its key, the rest of the file as it was (canary off is the script's `"canary": false`; an old pr_watch stays)
+	// the switch: its key, the rest of the file as it was (canary off is the script's `"canary": false`; an unknown key stays)
 	status, out := b.patchConfig(t, `{"baseRev": "`+rev()+`", "canary": false}`)
 	var saved configSaved
 	json.Unmarshal([]byte(out), &saved)
@@ -127,13 +125,13 @@ func TestConfigPatch(t *testing.T) {
 	if status != 200 || saved.Rev != rev() || len(saved.RestartNeeded) != 0 {
 		t.Fatalf("the switch: %d %s", status, out)
 	}
-	for _, kept := range []string{`"notify_url": "https://ntfy.example.net/s3cret"`, `"pr_watch": false`, `"canary": false`, `"kept"`, `"label": "kept too"`, `"port": 8399`} {
+	for _, kept := range []string{`"notify_url": "https://ntfy.example.net/s3cret"`, `"canary": false`, `"kept"`, `"label": "kept too"`, `"port": 8399`} {
 		if !strings.Contains(got, kept) {
 			t.Errorf("the file lost %s:\n%s", kept, got)
 		}
 	}
 	// the keys keep their order, the new one last
-	if order := keys(got); !slices.Equal(order, []string{"port", "notify_url", "pr_watch", "future_key", "launch_profiles", "desk_order", "canary"}) {
+	if order := keys(got); !slices.Equal(order, []string{"port", "notify_url", "future_key", "launch_profiles", "desk_order", "canary"}) {
 		t.Errorf("the keys' order: %v", order)
 	}
 	// what it replaced is kept, private, and the PC is told which keys (never a value)

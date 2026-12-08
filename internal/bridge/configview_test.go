@@ -137,7 +137,6 @@ func TestConfigView(t *testing.T) {
   "port": 8399,
   "public_url": "https://pc.example.ts.net/",
   "notify_url": "https://user:hunter2@ntfy.example.net:8443/`+secret+`?auth=tok123",
-  "pr_watch": true,
   "orchestrators": [
     {"name": "personal", "label": "Personal"},
     {"name": "work", "env": {"CLAUDE_CONFIG_DIR": "~/.config/claude/work", "CODEX_HOME": "~/.config/codex/work", "GH_TOKEN": "ghp_neverShown"}},
@@ -157,8 +156,7 @@ func TestConfigView(t *testing.T) {
 	if v.HomeDir != os.Getenv("HOME") || v.HomeDir == "" { // the picker shows a path under it from ~
 		t.Errorf("home: %q", v.HomeDir)
 	}
-	// the obsolete pr_watch: no key of the view, nothing to restart for
-	if v.PublicURL != "https://pc.example.ts.net" || !v.Canary || strings.Contains(body, "rWatch") {
+	if v.PublicURL != "https://pc.example.ts.net" || !v.Canary {
 		t.Errorf("%+v", v)
 	}
 	// never the ntfy URL, nor a value of an env name the form doesn't know: in no field of the answer
@@ -197,7 +195,7 @@ func TestConfigView(t *testing.T) {
 	if got := b.stale(t); len(got) != 0 {
 		t.Fatalf("stale before an edit: %v", got)
 	}
-	os.WriteFile(file, []byte(`{"port": 8399, "pr_watch": false, "canary": false, "desk_order": ["personal", "work", "billed"]}`), 0o644)
+	os.WriteFile(file, []byte(`{"port": 8399, "canary": false, "desk_order": ["personal", "work", "billed"]}`), 0o644)
 	os.WriteFile(filepath.Join(b.srv.cfg.DataDir, "desks", "personal", "desk.json"), []byte(`{"label": "Me"}`), 0o600)
 	v, _ = b.configOf(t)
 	if !slices.Equal(v.RestartNeeded, []string{"notify_url", "orchestrators", "launch_profiles"}) || v.Canary || v.NotifyURL != nil || v.PublicURL != "" {

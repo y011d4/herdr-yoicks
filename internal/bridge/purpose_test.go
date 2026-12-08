@@ -39,7 +39,7 @@ func TestPurposeStore(t *testing.T) {
 	changes := 0
 	s.onChange = func() { changes++ }
 	state := func(connected bool, panes ...RawPane) *State {
-		return createState(RawSnapshot{Workspaces: []RawWorkspace{{WorkspaceID: "w1"}}, Tabs: []RawTab{{TabID: "t1", WorkspaceID: "w1"}}, Panes: panes}, 0, nil).withConnected(connected)
+		return createState(RawSnapshot{Workspaces: []RawWorkspace{{WorkspaceID: "w1"}}, Tabs: []RawTab{{TabID: "t1", WorkspaceID: "w1"}}, Panes: panes}, 0, nil).WithConnected(connected)
 	}
 	agent := func(id string) RawPane {
 		return RawPane{PaneID: id, TabID: "t1", WorkspaceID: "w1", Agent: "claude", AgentStatus: "idle"}

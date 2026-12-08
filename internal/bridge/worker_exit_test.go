@@ -11,7 +11,9 @@ import (
 // workerSnap is w1 (a plain checkout: tab t1 with p1 and p2), w2 (a linked worktree
 // with one pane, p3) and w3 (a linked worktree with two, p4 and p5); agents in the
 // panes named.
-func workerSnap(withAgent ...string) *State {
+func workerSnap(withAgent ...string) *State { return createState(workerRaw(withAgent...), 0, nil) }
+
+func workerRaw(withAgent ...string) RawSnapshot {
 	linked := true
 	wt := &RawWorktree{RepoKey: "/r/.git", RepoRoot: "/r", IsLinkedWorktree: &linked}
 	snap := RawSnapshot{
@@ -25,7 +27,7 @@ func workerSnap(withAgent ...string) *State {
 		}
 		snap.Panes = append(snap.Panes, pane)
 	}
-	return createState(snap, 0, nil)
+	return snap
 }
 
 func TestAgentsGone(t *testing.T) {
@@ -34,14 +36,14 @@ func TestAgentsGone(t *testing.T) {
 		t.Fatalf("the first state: %v %v", had, gone)
 	}
 	// p1's agent exited, p2's pane closed (gone from the state: nothing to close)
-	st := workerSnap("p4")
-	st.paneOrder = slices.DeleteFunc(st.paneOrder, func(id string) bool { return id == "p2" })
-	delete(st.paneByID, "p2")
+	raw := workerRaw("p4")
+	raw.Panes = slices.DeleteFunc(raw.Panes, func(p RawPane) bool { return p.PaneID == "p2" })
+	st := createState(raw, 0, nil)
 	if now, gone := agentsGone(had, st); !slices.Equal(gone, []string{"p1"}) || !now["p4"] || len(now) != 1 {
 		t.Errorf("%v %v", now, gone)
 	}
 	// disconnected: nothing is known to have ended, and a reconnect starts afresh
-	if now, gone := agentsGone(had, workerSnap().withConnected(false)); now != nil || len(gone) != 0 {
+	if now, gone := agentsGone(had, workerSnap().WithConnected(false)); now != nil || len(gone) != 0 {
 		t.Errorf("disconnected: %v %v", now, gone)
 	}
 }

@@ -382,7 +382,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 				it, _ := it.(map[string]any)
 				if name, _ := it["display_name"].(string); name != "" {
 					if w := window(it); w != nil {
-						u.Scoped = append(u.Scoped, ScopedWindow{name, *w})
+						u.Scoped = append(u.Scoped, ScopedWindow{Name: name, UsageWindow: *w})
 					}
 				}
 			}
@@ -393,7 +393,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			for _, it := range list {
 				it, _ := it.(map[string]any)
 				str := func(k string) string { s, _ := it[k].(string); return s }
-				model := HeadlessModel{str("value"), str("displayName"), str("description"), str("resolvedModel")}
+				model := HeadlessModel{Value: str("value"), DisplayName: str("displayName"), Description: str("description"), ResolvedModel: str("resolvedModel")}
 				switch {
 				case model.Value == "default": // not offered as such: the Desk offers the models themselves
 					def = &model
@@ -406,7 +406,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			if def != nil && modelRe.MatchString(def.ResolvedModel) &&
 				!slices.ContainsFunc(m.models, func(x HeadlessModel) bool { return x.ResolvedModel == def.ResolvedModel }) {
 				name, _, _ := strings.Cut(def.Description, " · ")
-				m.models = append([]HeadlessModel{{def.ResolvedModel, firstNonEmpty(name, def.ResolvedModel), def.Description, def.ResolvedModel}}, m.models...)
+				m.models = append([]HeadlessModel{{Value: def.ResolvedModel, DisplayName: firstNonEmpty(name, def.ResolvedModel), Description: def.Description, ResolvedModel: def.ResolvedModel}}, m.models...)
 			}
 		}
 	}
@@ -531,13 +531,13 @@ func controlResponse(id any, response map[string]any) map[string]any {
 func versionWarning(version string, check *ClaudeCheck) string {
 	last := "no check has run (scripts/claude-canary.sh)"
 	if check != nil {
-		last = "the last check " + check.describe()
+		last = "the last check " + describeCheck(check)
 	}
 	return "Claude Code " + version + " is not verified (verified: " + verifiedClaudeVersion + "); it keeps running; " + last
 }
 
-// describe is how the check went, when, and on which version.
-func (c *ClaudeCheck) describe() string {
+// describeCheck is how the check went, when, and on which version.
+func describeCheck(c *ClaudeCheck) string {
 	when := time.UnixMilli(c.At).Format("2006-01-02 15:04")
 	if c.OK {
 		return "passed on " + when + " (" + c.Version + ")"

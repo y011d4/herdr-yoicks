@@ -17,6 +17,47 @@ import (
 	"sync"
 )
 
+// LaunchProfile is a named, fixed way to start an agent.
+type LaunchProfile struct {
+	// the agent kind + fixed flags, e.g. ["claude", "--dangerously-skip-permissions"]
+	Argv []string `json:"argv"`
+}
+
+// Config is the bridge's configuration.
+type Config struct {
+	// config.json's path ("" = the bridge runs without a config dir)
+	File      string
+	Host      string
+	Port      int
+	NotifyURL *string
+	PublicURL *string // externally reachable base URL (config public_url)
+	StateDir  string
+	// where the Desks' dirs are, desks/ in it (dataDir; "" = no Desk is read from a disk: a test's Config)
+	DataDir        string
+	SocketPath     string
+	LaunchProfiles map[string]LaunchProfile
+	Orchestrators  []OrchestratorDef
+}
+
+// OrchestratorDef is a configured orchestrator.
+type OrchestratorDef struct {
+	// stable id, used in the app's #/desk/<name> route
+	Name string
+	// shown as the Desk title; "" = fall back to the workspace label
+	Label string
+	// its own dir, desks/<name>/ in the data dir: everything of it is in there, its configuration too (desks.go)
+	Desk string
+	// its orchestrator's cwd, <Desk>/orchestrator: absolute, no trailing slash
+	Dir string
+	// environment it is started with (e.g. CLAUDE_CONFIG_DIR, which picks its account)
+	Env map[string]string
+	// why its Desk can't run: its desk.json or env.json can't be read ("" = it can). Its Start is refused
+	Problem string
+	// its usual repositories (config repos: absolute, a leading ~ expanded), which its composer offers. Only the
+	// app reads them, through GET /api/config (the file as it is now): the bridge itself never does, so no restart
+	Repos []string
+}
+
 // osHomedir is $HOME when set (even empty), else the passwd entry.
 func osHomedir() string {
 	if home, ok := os.LookupEnv("HOME"); ok {
@@ -131,9 +172,6 @@ func expandHome(v, home string) string {
 	return v
 }
 
-// prWatchTold: the log has the obsolete "pr_watch" (configFrom). Once per bridge: the file is read each minute.
-var prWatchTold sync.Once
-
 var (
 	orchestratorNameRE = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
 	envNameRE          = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
@@ -231,11 +269,6 @@ func configFrom(file map[string]any) Config {
 	}
 	data := dataDir(home)
 	orchestrators := parseOrchestrators(file["orchestrators"], home, data)
-	if _, set := file["pr_watch"]; set { // the PR watch is gone: a Desk's schedule does it
-		prWatchTold.Do(func() {
-			logf(`[config] "pr_watch" is no longer read: a schedule from the To-do watch template (a Desk's Schedules, Add from template…) watches the PRs on its to-do list`)
-		})
-	}
 
 	return Config{
 		File:           configFilePath(),

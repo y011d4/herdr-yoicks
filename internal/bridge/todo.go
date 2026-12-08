@@ -42,23 +42,6 @@ var (
 	todoDateRe  = regexp.MustCompile(`^\d{4}-\d{2}-\d{2}$`)
 )
 
-// TodoItem is one thing for the user to do, as sent to clients.
-type TodoItem struct {
-	ID   string `json:"id"`
-	Text string `json:"text"`
-	// the worker it concerns (its herdr name); null: none
-	Agent *string `json:"agent"`
-	// an http(s) link for it (a PR, say); null: none
-	URL *string `json:"url"`
-	// when it is for (ms): the user is reminded once then; null: now
-	Due       *int64 `json:"due"`
-	CreatedAt int64  `json:"createdAt"`
-	// why it is there, or what is to be decided: a line or two, the row's second line; null: none
-	Note *string `json:"note"`
-	// the tool_use id of the `todo` call that added it (the chat finds the post it came from by it); null: none
-	Source *string `json:"source"`
-}
-
 // todoEntry is an item as saved: plus whether its due reminder went out, and while its Desk checks
 // it, come due, when the user is reminded of it anyway (ms; 0: not being checked).
 type todoEntry struct {

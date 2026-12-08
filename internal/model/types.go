@@ -1,12 +1,14 @@
-package bridge
-
-// Shared types. JSON field names and null-vs-absent follow web/src/types.ts
-// exactly, the other side of this contract.
-// A TS `T | null` field is a pointer (or a nil slice) with no omitempty.
+// Package model is the shared kernel: the State normalized from herdr, the client state and WS messages the app reads,
+// and the small helpers every package uses. It imports the standard library only and does no I/O.
+//
+// JSON field names and null-vs-absent follow web/src/types.ts exactly, the other side of this contract: a TS
+// `T | null` field is a pointer (or a nil slice) with no omitempty.
+package model
 
 import (
 	"bytes"
 	"encoding/json"
+	"iter"
 	"strconv"
 	"strings"
 	"unicode"
@@ -31,7 +33,7 @@ type AgentInfo struct {
 	HerdrName *string `json:"herdrName"`
 	// the Claude Code session it runs (herdr's agent_session from herdr:claude: the snapshot's, then
 	// agent.list's), which names its transcript; "" for none. Not sent.
-	session string
+	Session string `json:"-"`
 }
 
 // PaneNode is a pane. Nodes reachable from a published State are never modified:
@@ -90,8 +92,8 @@ type Focus struct {
 }
 
 // State is the normalized herdr session. Treat it as immutable.
-// Its JSON is the client state minus what http.go adds (orchestrators): the
-// internal indexes are unexported and never serialized.
+// Its JSON is ClientState without what that adds: the internal indexes are
+// unexported and never serialized.
 type State struct {
 	Connected  bool             `json:"connected"`
 	Herdr      HerdrInfo        `json:"herdr"`
@@ -109,8 +111,19 @@ func (s *State) Pane(id string) *PaneNode { return s.paneByID[id] }
 // PaneIDs returns every pane id, in snapshot order.
 func (s *State) PaneIDs() []string { return append([]string(nil), s.paneOrder...) }
 
-// withConnected returns a copy of s with Connected set.
-func (s *State) withConnected(v bool) *State {
+// Panes yields every pane with its id, in snapshot order, without copying anything.
+func (s *State) Panes() iter.Seq2[string, *PaneNode] {
+	return func(yield func(string, *PaneNode) bool) {
+		for _, id := range s.paneOrder {
+			if !yield(id, s.paneByID[id]) {
+				return
+			}
+		}
+	}
+}
+
+// WithConnected returns a copy of s with Connected set.
+func (s *State) WithConnected(v bool) *State {
 	n := *s
 	n.Connected = v
 	return &n
@@ -124,26 +137,7 @@ type StatusChange struct {
 	Agent  *AgentInfo
 }
 
-// ── orchestrators and config ─────────────────────────────────────────────────
-
-// OrchestratorDef is a configured orchestrator.
-type OrchestratorDef struct {
-	// stable id, used in the app's #/desk/<name> route
-	Name string
-	// shown as the Desk title; "" = fall back to the workspace label
-	Label string
-	// its own dir, desks/<name>/ in the data dir: everything of it is in there, its configuration too (desks.go)
-	Desk string
-	// its orchestrator's cwd, <Desk>/orchestrator: absolute, no trailing slash
-	Dir string
-	// environment it is started with (e.g. CLAUDE_CONFIG_DIR, which picks its account)
-	Env map[string]string
-	// why its Desk can't run: its desk.json or env.json can't be read ("" = it can). Its Start is refused
-	Problem string
-	// its usual repositories (config repos: absolute, a leading ~ expanded), which its composer offers. Only the
-	// app reads them, through GET /api/config (the file as it is now): the bridge itself never does, so no restart
-	Repos []string
-}
+// ── orchestrators ────────────────────────────────────────────────────────────
 
 // OrchestratorView is an orchestrator as sent to clients.
 type OrchestratorView struct {
@@ -284,31 +278,45 @@ type SentImage struct {
 	Data      string `json:"data"` // base64
 }
 
-// interrupted is POST …/interrupt's answer: the user's last message, back for the composer (Interrupt), when there is one.
-type interrupted struct {
-	Restore *SentMessage `json:"restore,omitempty"`
+// TodoItem is one thing for the user to do, as sent to clients.
+type TodoItem struct {
+	ID   string `json:"id"`
+	Text string `json:"text"`
+	// the worker it concerns (its herdr name); null: none
+	Agent *string `json:"agent"`
+	// an http(s) link for it (a PR, say); null: none
+	URL *string `json:"url"`
+	// when it is for (ms): the user is reminded once then; null: now
+	Due       *int64 `json:"due"`
+	CreatedAt int64  `json:"createdAt"`
+	// why it is there, or what is to be decided: a line or two, the row's second line; null: none
+	Note *string `json:"note"`
+	// the tool_use id of the `todo` call that added it (the chat finds the post it came from by it); null: none
+	Source *string `json:"source"`
 }
 
-// LaunchProfile is a named, fixed way to start an agent.
-type LaunchProfile struct {
-	// the agent kind + fixed flags, e.g. ["claude", "--dangerously-skip-permissions"]
-	Argv []string `json:"argv"`
+// ScheduleResult is what a schedule did last, as the app shows it.
+type ScheduleResult struct {
+	At   int64  `json:"at"` // ms
+	OK   bool   `json:"ok"` // false: it failed (Text says why)
+	Text string `json:"text"`
 }
 
-// Config is the bridge's configuration.
-type Config struct {
-	// config.json's path ("" = the bridge runs without a config dir)
-	File      string
-	Host      string
-	Port      int
-	NotifyURL *string
-	PublicURL *string // externally reachable base URL (config public_url)
-	StateDir  string
-	// where the Desks' dirs are, desks/ in it (dataDir; "" = no Desk is read from a disk: a test's Config)
-	DataDir        string
-	SocketPath     string
-	LaunchProfiles map[string]LaunchProfile
-	Orchestrators  []OrchestratorDef
+// ScheduleView is a schedule's state for clients (orchestrators[].schedules); what config.json says
+// of it is GET /api/config's.
+type ScheduleView struct {
+	ID      string `json:"id"`
+	Enabled bool   `json:"enabled"` // config.json's: one off has neither a next time nor a last run (its record is dropped)
+	// when it runs next (ms; in the past: due, and waiting); null: it doesn't (off, a problem, a wake-up on its way)
+	NextAt *int64          `json:"nextAt"`
+	Last   *ScheduleResult `json:"last"`
+}
+
+// ActivityMark is where a Desk's activity log is, for the State.
+type ActivityMark struct {
+	Last   int64  `json:"last"`   // its newest event's id, 0 before the first: the app reads it again when it changes
+	Seen   int64  `json:"seen"`   // the newest the user has seen (POST …/activity/seen)
+	SeenAt *int64 `json:"seenAt"` // and when (ms); null: never
 }
 
 // ── errors and rpc ───────────────────────────────────────────────────────────
@@ -318,8 +326,8 @@ type HerdrError struct{ Code, Message string }
 
 func (e *HerdrError) Error() string { return e.Message }
 
-// herdrCode is err's herdr error code, or "".
-func herdrCode(err error) string {
+// HerdrCode is err's herdr error code, or "".
+func HerdrCode(err error) string {
 	if he, ok := err.(*HerdrError); ok {
 		return he.Code
 	}
@@ -411,7 +419,7 @@ type RawSnapshot struct {
 	Panes              []RawPane      `json:"panes"`
 }
 
-// RawAgentSeqs is the part of an agent.list entry applyCompletionSeqs reads.
+// RawAgentSeqs is the part of an agent.list entry ApplyCompletionSeqs reads.
 type RawAgentSeqs struct {
 	PaneID         string           `json:"pane_id"`
 	Name           string           `json:"name"` // the agent's herdr name (agent.start's)
@@ -453,6 +461,19 @@ type ClaudeCheck struct {
 	Version string   `json:"version"`
 	OK      bool     `json:"ok"`
 	Failed  []string `json:"failed"` // the live test's items that failed
+}
+
+// CritReviewView is a review as the State has it: one running, or one finished that no one took.
+type CritReviewView struct {
+	ID string `json:"id"`
+	// an agent's review: its pane; a PR's: its url (the other null)
+	PaneID *string `json:"paneId"`
+	URL    *string `json:"url"`
+	// its Desk: the to-do list's for a PR, the Desk of the agent's account for an agent, else the first one (where the app
+	// shows it when no one takes it)
+	Desk string `json:"desk"`
+	// its Finish Review's message, when no one could take it; null while it runs
+	Undelivered *string `json:"undelivered"`
 }
 
 type WsStateMessage struct {
@@ -548,7 +569,7 @@ type AskQuestion struct {
 func (t TimelineItem) MarshalJSON() ([]byte, error) {
 	switch t.Kind {
 	case "thinking":
-		return marshalRaw(struct {
+		return MarshalRaw(struct {
 			Kind      string `json:"kind"`
 			Text      string `json:"text"`
 			Truncated bool   `json:"truncated"`
@@ -556,7 +577,7 @@ func (t TimelineItem) MarshalJSON() ([]byte, error) {
 			TS        *int64 `json:"ts"`
 		}{t.Kind, t.Text, t.Truncated, t.Sidechain, t.TS})
 	case "tool_use":
-		return marshalRaw(struct {
+		return MarshalRaw(struct {
 			Kind      string        `json:"kind"`
 			ID        string        `json:"id"`
 			Name      string        `json:"name"`
@@ -567,7 +588,7 @@ func (t TimelineItem) MarshalJSON() ([]byte, error) {
 			TS        *int64        `json:"ts"`
 		}{t.Kind, t.ID, t.Name, t.Summary, t.Todos, t.Ask, t.Sidechain, t.TS})
 	case "tool_result":
-		return marshalRaw(struct {
+		return MarshalRaw(struct {
 			Kind      string  `json:"kind"`
 			ForID     *string `json:"forId"`
 			Text      string  `json:"text"`
@@ -577,7 +598,7 @@ func (t TimelineItem) MarshalJSON() ([]byte, error) {
 			TS        *int64  `json:"ts"`
 		}{t.Kind, t.ForID, t.Text, t.Truncated, t.IsError, t.Sidechain, t.TS})
 	default: // user, assistant
-		return marshalRaw(struct {
+		return MarshalRaw(struct {
 			Kind      string   `json:"kind"`
 			Text      string   `json:"text"`
 			Images    []string `json:"images,omitempty"`
@@ -591,15 +612,15 @@ func (t TimelineItem) MarshalJSON() ([]byte, error) {
 // ── small helpers ────────────────────────────────────────────────────────────
 
 // strp is &s, or nil for "".
-func strp(s string) *string {
+func Strp(s string) *string {
 	if s == "" {
 		return nil
 	}
 	return &s
 }
 
-// firstNonEmpty is the first non-empty string.
-func firstNonEmpty(ss ...string) string {
+// FirstNonEmpty is the first non-empty string.
+func FirstNonEmpty(ss ...string) string {
 	for _, s := range ss {
 		if s != "" {
 			return s
@@ -612,8 +633,8 @@ func firstNonEmpty(ss ...string) string {
 // JavaScript measures and slices strings in UTF-16 code units, and its regexps' \s
 // matches Unicode spaces. Code that must agree with it on either uses these.
 
-// jsLen is s.length: its length in UTF-16 code units.
-func jsLen(s string) int {
+// JSLen is s.length: its length in UTF-16 code units.
+func JSLen(s string) int {
 	n := 0
 	for _, r := range s {
 		if r >= 0x10000 {
@@ -625,10 +646,10 @@ func jsLen(s string) int {
 	return n
 }
 
-// jsSlice is s.slice(0, n) for n >= 0, except that it never splits a surrogate
+// JSSlice is s.slice(0, n) for n >= 0, except that it never splits a surrogate
 // pair: a character that would be cut in half is left out (JavaScript keeps a lone
 // surrogate, which JSON then can't carry intact).
-func jsSlice(s string, n int) string {
+func JSSlice(s string, n int) string {
 	units := 0
 	for i, r := range s {
 		w := 1
@@ -643,23 +664,23 @@ func jsSlice(s string, n int) string {
 	return s
 }
 
-// jsSpace is a regexp class body matching what JavaScript's \s matches (RE2's \s
-// is ASCII only). Use it as `[` + jsSpace + `]`.
-const jsSpace = `\t\n\v\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}`
+// JSSpace is a regexp class body matching what JavaScript's \s matches (RE2's \s
+// is ASCII only). Use it as `[` + JSSpace + `]`.
+const JSSpace = `\t\n\v\f\r \x{a0}\x{1680}\x{2000}-\x{200a}\x{2028}\x{2029}\x{202f}\x{205f}\x{3000}\x{feff}`
 
-// isJSSpace is what JavaScript's \s, trim() and parseInt count as white space, the
-// same set as jsSpace: unicode.IsSpace plus U+FEFF, minus U+0085.
-func isJSSpace(r rune) bool { return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r) }
+// IsJSSpace is what JavaScript's \s, trim() and parseInt count as white space, the
+// same set as JSSpace: unicode.IsSpace plus U+FEFF, minus U+0085.
+func IsJSSpace(r rune) bool { return r == '\ufeff' || r != '\u0085' && unicode.IsSpace(r) }
 
-// jsTrimEnd is s.trimEnd() (s.replace(/\s+$/, "")).
-func jsTrimEnd(s string) string { return strings.TrimRightFunc(s, isJSSpace) }
+// JSTrimEnd is s.trimEnd() (s.replace(/\s+$/, "")).
+func JSTrimEnd(s string) string { return strings.TrimRightFunc(s, IsJSSpace) }
 
-// jsTrim is s.trim().
-func jsTrim(s string) string { return strings.TrimFunc(s, isJSSpace) }
+// JSTrim is s.trim().
+func JSTrim(s string) string { return strings.TrimFunc(s, IsJSSpace) }
 
-// asciiLower lowercases A-Z only, which is all JavaScript's non-unicode /i folds onto
+// ASCIILower lowercases A-Z only, which is all JavaScript's non-unicode /i folds onto
 // an ASCII pattern.
-func asciiLower(s string) string {
+func ASCIILower(s string) string {
 	return strings.Map(func(r rune) rune {
 		if 'A' <= r && r <= 'Z' {
 			return r + 'a' - 'A'
@@ -668,10 +689,10 @@ func asciiLower(s string) string {
 	}, s)
 }
 
-// marshalRaw is json.Marshal without HTML escaping, as JSON.stringify writes <, >
+// MarshalRaw is json.Marshal without HTML escaping, as JSON.stringify writes <, >
 // and &. A MarshalJSON method must use it: an encoder's SetEscapeHTML(false) does
 // not undo escaping already done inside a Marshaler's output.
-func marshalRaw(v any) ([]byte, error) {
+func MarshalRaw(v any) ([]byte, error) {
 	var b bytes.Buffer
 	enc := json.NewEncoder(&b)
 	enc.SetEscapeHTML(false)
