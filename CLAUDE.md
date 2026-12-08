@@ -490,7 +490,7 @@ All in `internal/bridge/` (one package):
   topbar (a stopped one's too) has at its left the Desk's square (`ui/DeskDrawer.tsx`'s `DesksButton`, the rail's
   `DeskSquare`: on its corner what waits on the user at the *other* Desks, each Desk's "needs you" count, `ui/Todos.tsx`'s
   `needsYou`: its account's blocked agents, its question, its questions put off, its to-do items due now), then its name
-  and state (`DeskTopTitle`), and at its right "Needs you · n" (`NeedsOpen`: this Desk's count, orange; `To-do · n`, dim,
+  and state (`DeskTopTitle`), and at its right a running one's Topics (`TopicsButton`, its topics' sheet, with how many were updated since the last look), then "Needs you · n" (`NeedsOpen`: this Desk's count, orange; `To-do · n`, dim,
   while only items due later wait; none at all otherwise); either opens its drawer of Desks (below); then a
   status bar of one row at its right: its usage and model and, while it runs, its ⋮ (`DeskMenu`, its conversation alone: Compact, Reload rules
   while `rulesStale`, Clear, Stop; a stopped Desk has none; ■ is on the chat's typing bubble; those three are `DeskTools`;
@@ -557,9 +557,9 @@ All in `internal/bridge/` (one package):
   (no column coming and going as a Desk loads), `inert` under an overlay, toasts left of it;
   Everything on top, a pick filters, again shows all, the one on show `aria-current`; its left edge `ui/Resize.tsx`'s
   handle, `PANELS.topics`, 280–560px, 360 by default, under the right pane's old key `herdr_thread_w`; ⇥ folds it to a 44px
-  strip, `herdr_topics_folded`, and only then is Topics ▾ in the topbar), ⋮'s Topics… (a `RowSheet`) on a phone, each list last updated first (`useNews`: a topic's newest event in the Desk's activity log or its
+  strip, `herdr_topics_folded`, and only then is Topics ▾ in the topbar), on a phone a sheet (a `RowSheet`) from the topbar's Topics (`TopicsButton`, a running Desk's, beside Needs you; a phone's ⋮ has no Topics… since 2026-12-08), each list last updated first (`useNews`: a topic's newest event in the Desk's activity log or its
   latest item, whichever is later) with a dot (`NewDot`, `data-topic-new`) on each updated since the user's last look (an
-  event after the State's `activity.seen`; none before a first look), and one on Topics ▾ and ⋮'s Topics… while any is;
+  event after the State's `activity.seen`; none before a first look), and one on Topics ▾ while any is (a phone's Topics counts them);
   closing the list is that look (`markSeen`: the menu's `onClose`, the sheet's close), so the dots stay while it is open;
   the pane, never closed, has its head's `n updated` for that look (and is it, a Desk's first, as it first shows one never
   looked at), and the topic on show is looked at, on this device alone (`lookAt`, `herdr_topics_looked`: each topic's

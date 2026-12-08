@@ -113,16 +113,16 @@ orchestrator, the composer as ever.
   drawer on a phone) and how many of the chat's messages it shows; in the chat a line, **N messages in other
   topics**, stands for each run of the rest, and a tap on it shows them, dimmed. A worker waiting on you keeps its card in view,
   and a jump to a message filtered out (Show in chat, a reply's quote) shows everything first.
-- On a PC the chat's topics are a pane at the right of it, **Topics**, and on a phone **Topics…** in **⋮** or a tap on
-  the topic in the bar lists them: last updated first, each with its workers and its latest summary. In the pane,
+- On a PC the chat's topics are a pane at the right of it, **Topics**, and on a phone **Topics** at the right of the top bar
+  or a tap on the topic in the bar lists them: last updated first, each with its workers and its latest summary. In the pane,
   **Everything** at the top shows the whole chat and a click on a topic shows only it (on it again: everything), the
   one on show marked. Drag its left edge to make it wider or narrower (or focus that edge with Tab and press ← or →; a
   double click puts its width back), and **⇥** at its top folds it to a strip at the window's edge, a click on which
   opens it again: while it is folded, **Topics ▾** at the right of the top bar lists the topics instead. This browser
   keeps both. A topic's last update is its latest message, or what the bridge noted of it since (a worker of it started,
   finished, blocked or ended, a report of it), whichever is later.
-- A dot marks each topic updated since you last looked at that list, and **Topics ▾** (on a phone **Topics…** in **⋮**)
-  has one while any is. Closing the list is that look, so the dots stay while it is open; the bridge keeps it, one for
+- A dot marks each topic updated since you last looked at that list, and **Topics ▾** has one while any is (on a phone,
+  **Topics** says how many). Closing the list is that look, so the dots stay while it is open; the bridge keeps it, one for
   every device. The pane stays open, so its head counts them (**2 updated**), a click on that count is the look at all
   of them, and a click on a topic the look at that one, on this device alone. Folded, the strip shows the count. What
   you did yourself (an answer, a to-do item ticked off or snoozed) is no update.

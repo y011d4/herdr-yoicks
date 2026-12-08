@@ -447,6 +447,10 @@ const shots: Shot[] = [
   // ways to its drawer of Desks (narrow: the name cut short first); on a PC its header (status, usage, model, ⋮) as wide
   // as the screen beside the rail
   { name: 'home-topbar', sizes: ['phone', 'narrow-phone'], draw: () => bar(deskTopbar('hl:personal', 'personal', deskActions)) },
+  // the same once its chat has given its topics: Topics, with how many were updated since the last look (review's, as the
+  // pane's dot), which opens its sheet
+  { name: 'home-topbar-topics', sizes: ['phone', 'narrow-phone'], act: () => shown('#topbar-right [data-topics-new]'),
+    draw: async () => { setDeskChat({}, { desk: 'work', items: conversationItems(await transcript('hl:work')) }); return bar(deskTopbar('hl:work', 'work', deskActions)); } },
   { name: 'home-topbar-stopped', draw: () => bar(stoppedDeskTopbar('side')) },
   { name: 'home-header', sizes: ['pc'], pc: 1032, draw: () => bar(deskTopbar('hl:work', 'work', deskActions)) },
   // a phone's drawer of Desks: the rail (personal on show), then personal's column, as a PC's sidebar

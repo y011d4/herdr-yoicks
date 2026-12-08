@@ -804,7 +804,7 @@ describe('App', () => {
       .map((sel) => ($(sel) ? 1 : 0)).join('');
     const marked = (): string | undefined => $<HTMLElement>('#desk-rail [aria-current="page"]')?.dataset.desk;
     assert.equal(bar(), '011100100', 'a phone: no sidebar; its square and Needs you in the topbar, ⋮ on its bar; the dot in the topbar, ⚙ in its drawer');
-    assert.ok(!$('#topics-pane'), 'a phone: no right pane (its topics are in ⋮\'s Topics…)');
+    assert.ok(!$('#topics-pane') && $('#topbar-right [data-action="topics-sheet"]'), 'a phone: no right pane, its topbar\'s Topics in its place');
     await click($('#topbar-right [data-action="needs"]'));
     assert.ok($('[data-desk-drawer] #desk-rail #btn-settings') && $('[data-desk-drawer] #desk-rail .conn-dot') && !$('[data-desk-drawer] #conn-dot'),
       "its drawer: the rail, ⚙ and the connection's dot at its bottom (the topbar's keeps the id)");
@@ -819,7 +819,7 @@ describe('App', () => {
     assert.ok($('#sidebar > #desk-panel #desk-panel-name')?.textContent === 'Personal' && marked() === 'personal', "the sidebar's column: the Desk on show");
     assert.ok($('#sidebar #desk-panel .desk-todo[data-todo="t1"]'), "it has the Desk's to-do item");
     assert.ok(!$('#screen #desk-panel'), 'nothing beside the Desk in #screen');
-    assert.ok($('#app > #topics-pane') && !$('#topbar [data-action="topics"]'), 'its topics in the right pane, no Topics ▾');
+    assert.ok($('#app > #topics-pane') && !$('#topbar [data-action="topics"]') && !$('#topbar [data-action="topics-sheet"]'), 'its topics in the right pane, no Topics ▾ nor a phone\'s Topics');
     // in front of it, Settings or an agent's drawer: the Desk under them stays the sidebar's
     await go('#/settings');
     assert.ok(marked() === 'personal' && $('#desk-panel-name')?.textContent === 'Personal', 'under Settings');
