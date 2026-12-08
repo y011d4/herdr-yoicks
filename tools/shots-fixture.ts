@@ -5,7 +5,7 @@
  *
  * A new kind of screen: one line in `scenes` (and the data it needs here). `ready` is a JS expression, true once the
  * screen has drawn what it shows; shots waits for it, then for the fonts, the images and two frames. A new component
- * is no screen: one entry in web/src/shots.tsx's `shots`, drawn alone on this same data.
+ * is no screen: one entry in web/src/shots/index.tsx's `shots`, drawn alone on this same data.
  */
 import type { ActivityEvent, ActivityResponse, AppState, ConfigResponse, ConfigSchedule, InterruptResponse, QuestionResponse, RulesResponse, ScheduleTemplate } from '../web/src/types.ts';
 import { quoteLine, type TimelineItem } from '../web/src/transcript.ts';
@@ -257,7 +257,7 @@ const chatAsked = "!!document.querySelector('#screen [data-chat-prompt=\"review\
  *  expression, true once the screen has drawn what it shows (on its way there it may open an overlay, once). */
 export interface Scene { name: string; hash: string; ready: string; sizes?: string[] }
 
-/** The few full screens, each kind once: how the components sit together. Named screen-*, so no component's name is one of theirs. The components themselves are web/src/shots.tsx's,
+/** The few full screens, each kind once: how the components sit together. Named screen-*, so no component's name is one of theirs. The components themselves are web/src/shots/index.tsx's,
  *  each alone, so a change to the layout changes these only. */
 export const scenes: Scene[] = [
   // a running Desk: its topbar, status bar, chat and composer; a PC's rail and panel beside it

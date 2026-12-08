@@ -349,7 +349,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   drops those of panes and orchestrators it no longer has), `ws.ts`
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
-  toasts). The screens are in `web/src/ui/`: Settings, in two parts (Desks and General: `settings/Settings.tsx`; ⚙ opens it on
+  toasts). Those are `shared/`, with what more than one feature uses; each screen is in its feature's dir (`app/` the shell and its overlays, `desk/`, `chat/`, `questions/`, `todos/`, `topics/`, `schedules/`, `settings/`, `review/`; `types.ts` and `transcript.ts` stay in `web/src/`, where the contract generator imports them): Settings, in two parts (Desks and General: `settings/Settings.tsx`; ⚙ opens it on
   the Desk on screen, `openSettings(desk)` on another or, `+`, the form for one more: `nav.ts`'s `settingsDesk`; another
   Desk is picked with chips on a phone, a list at its left on a PC, `DeskPick`; the parts' hooks `data-part`,
   `data-settings-desk`). Desks: a Desk's Rules and Schedules (`LinkRow`s opening their sheets over Settings; Rules "not
@@ -385,8 +385,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   form with a name to give (`addDesk`, Settings on `NEW_DESK`): `+` after the rail's Desks (a PC's sidebar, a phone's
   drawer of Desks), the no-Desk screen's Add a Desk, Settings' own `+`),
   Token,
-  `Pane.tsx` and `PromptPanel.tsx` (`AgentRow.tsx`, named for the agents list there was, has an agent's row, `AgentRow`, and its
-  pieces), and on a PC the sidebar beside them, `Sidebar.tsx`: the rail of Desks and the Desk's column
+  `Pane.tsx` and `PromptPanel.tsx` (`desk/AgentRow.tsx` has an agent's row, `AgentRow`, and its pieces), and on a PC the sidebar beside them, `Sidebar.tsx`: the rail of Desks and the Desk's column
   `DeskPanel.tsx` (a phone has the two in `DeskDrawer.tsx`); `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Desk's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
   Mantine's Notification; only the toasts take taps, the box too while the stack overflows) and `Modals.tsx`
   (Confirm, Rename and the image preview, all on Mantine's Modal) is portalled into `#modal-root`;
@@ -1171,8 +1170,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 
 - Unit tests: `internal/model/*_test.go` (state normalization, event routing, immutability),
   `internal/bridge/*_test.go` (auth, notify shapes, HTTP/WS, CLI) and the web's: beside their source
-  (`web/src/**/*.test.ts`, where they go as they are reworked; app.css and tsconfig.web.json leave them out), else
-  `web/test/*.test.ts`. The
+  (`web/src/**/*.test.ts`; app.css and tsconfig.web.json leave them out); `web/test/` keeps the contract fixtures, the
+  render helper and the PR screenshots viewer's test. The
   routing-table test (`internal/herdr/client_test.go`'s `TestSubscribedEventsAreRouted`) asserts every subscribed lifecycle event is either
   rebuild-triggering or applied — keep it in sync with `buildSubscriptions`.
 - Against recordings (`testdata/README.md`): the herdr client replays `testdata/scenarios`, and
