@@ -6,7 +6,7 @@ import (
 	"testing"
 )
 
-// Go-only checks of state.go (state_test.go holds the ported TypeScript tests).
+// Go-only checks of state.go.
 
 func TestStateGoOnly(t *testing.T) {
 	snap := RawSnapshot{

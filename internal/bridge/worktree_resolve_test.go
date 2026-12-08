@@ -1,7 +1,5 @@
 package bridge
 
-// Port of server/test/worktree-resolve.test.ts.
-
 import (
 	"encoding/json"
 	"errors"
@@ -30,7 +28,7 @@ func wtWs(id string, cwd *string, worktree *WorktreeInfo) *WorkspaceNode {
 	return &WorkspaceNode{WorkspaceID: id, Label: id, Cwd: cwd, Worktree: worktree, Tabs: []*TabNode{}}
 }
 
-// derived is a fresh copy of the TS test's DERIVED.
+// derived is a fresh WorktreeInfo of a plain checkout.
 func derived() *WorktreeInfo {
 	return &WorktreeInfo{
 		RepoKey:          "/home/u/repo/.git",
@@ -138,7 +136,7 @@ func TestEnrichStateWorktrees(t *testing.T) {
 		})
 
 		t.Run("keeps a herdr-tagged worktree when git can no longer resolve it (identity is authoritative)", func(t *testing.T) {
-			// finding-1 guard: an agent cd-ing the pane out of the checkout (git → null)
+			// an agent cd-ing the pane out of the checkout (git → null)
 			// must NOT drop herdr's repo identity/grouping — only the branch comes from git.
 			next := enrichStateWorktrees(mkWtState(wtWs("w1", strp("/home/u/repo"), derived())), found(nil))
 			if !reflect.DeepEqual(next.Workspaces[0].Worktree, derived()) {
@@ -155,7 +153,7 @@ func TestEnrichStateWorktrees(t *testing.T) {
 		})
 
 		t.Run("resolves a tagged workspace from its checkout path, not the moved pane cwd", func(t *testing.T) {
-			// finding-1: the pane cwd has wandered into another repo. Resolution must use the
+			// the pane cwd has wandered into another repo. Resolution must use the
 			// stable checkoutPath so the branch comes from the real worktree and the other
 			// repo cannot repoint this workspace's grouping.
 			herdrWt := derived()
@@ -217,7 +215,6 @@ func TestResolveOutcome(t *testing.T) {
 	t.Run("resolveOutcome (what to cache from a git outcome)", func(t *testing.T) {
 		a, b := derived(), derived()
 		a.Branch, b.Branch = strp("a"), strp("b")
-		// Go's (info, known): known false is TS's undefined.
 		check := func(t *testing.T, gotInfo *WorktreeInfo, gotKnown bool, wantInfo *WorktreeInfo, wantKnown bool) {
 			t.Helper()
 			if gotInfo != wantInfo || gotKnown != wantKnown {
@@ -315,7 +312,7 @@ func TestIsNotARepo(t *testing.T) {
 		})
 
 		t.Run("treats a missing git, a timeout, or any other failure as transient", func(t *testing.T) {
-			// Go has no string codes ('ENOENT') or undefined: the runner reports both as -1.
+			// the runner reports a missing git and a timeout both as -1.
 			if isNotARepo(-1, "") || isNotARepo(1, "some error") {
 				t.Error("want false")
 			}
@@ -367,7 +364,7 @@ func TestGitConcurrencyLimit(t *testing.T) {
 
 func TestRefreshWorktreesRealGit(t *testing.T) {
 	t.Run("refreshWorktrees + worktreeForCwd (real git)", func(t *testing.T) {
-		// A fresh repo rather than this one (TS used its own checkout): the same shape,
+		// A fresh repo rather than this one: the same shape,
 		// with fresh cache keys on every run.
 		repoRoot := filepath.Join(t.TempDir(), "repo")
 		gitT(t, "init", "-q", repoRoot)
@@ -388,7 +385,7 @@ func TestRefreshWorktreesRealGit(t *testing.T) {
 			if info == nil {
 				t.Fatal("expected cached worktree info after refresh")
 			}
-			// Expectations from git rather than hard-coded, as in TS.
+			// Expectations from git rather than hard-coded.
 			out := strings.Split(strings.TrimSpace(gitT(t, "-C", repoRoot, "rev-parse", "--path-format=absolute",
 				"--git-common-dir", "--git-dir", "--abbrev-ref", "HEAD")), "\n")
 			commonDir, gitDir, rawBranch := out[0], out[1], strings.TrimSpace(out[2])
@@ -528,7 +525,6 @@ func TestPlaceWorktreeNextToRepo(t *testing.T) {
 				{WorkspaceID: "w2", Cwd: strp("/moved"), Worktree: &WorktreeInfo{CheckoutPath: "/src/org/other"}},
 			}
 			spec, err := placeWorktreeNextToRepo(map[string]any{"workspace": "w1", "branch": "b"}, ws, top("/src/org/repo"))
-			// TS's `workspace: undefined` is an absent key here.
 			want := map[string]any{"repo": "/src/org/repo/sub", "branch": "b", "path": "/src/org/repo-wt-b"}
 			if err != nil || !reflect.DeepEqual(spec, want) {
 				t.Errorf("got %v, %v", spec, err)

@@ -572,7 +572,7 @@ export function splitSuggestions(text: string): { text: string; suggestions: str
   return { text: rest.trimEnd(), suggestions: [...new Set(lines)].slice(0, 3) };
 }
 
-// What a Desk's post is about (orchestrator/rules.md): a hidden first line, `<!-- thread <name>[, <name>…][: <summary>] -->`,
+// What a Desk's post is about (an older orchestrator/rules.md's tag): a hidden first line, `<!-- thread <name>[, <name>…][: <summary>] -->`,
 // the workers it is about by their herdr names and, for what the user must know, that in one line (it may hold `:` and
 // `,`: the names end at the first `:`). The chat never shows the line. One of that shape whose names don't read (none,
 // one that isn't a herdr name, a full-width `：`) names nobody: the post is the chat's, as any untagged one, and the tag's

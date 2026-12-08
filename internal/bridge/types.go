@@ -1,9 +1,7 @@
 package bridge
 
-// Shared types: a port of server/types.ts, plus the types other modules share
-// (LaunchProfile, LifecycleError, Rpc from agent-lifecycle.ts; TimelineItem from
-// transcript-normalize.ts). JSON field names and null-vs-absent follow the
-// TypeScript bridge exactly: web/src/types.ts is the other side of this contract.
+// Shared types. JSON field names and null-vs-absent follow web/src/types.ts
+// exactly, the other side of this contract.
 // A TS `T | null` field is a pointer (or a nil slice) with no omitempty.
 
 import (
@@ -37,7 +35,7 @@ type AgentInfo struct {
 }
 
 // PaneNode is a pane. Nodes reachable from a published State are never modified:
-// every change builds new ones (copy-on-write), like the TypeScript state.
+// every change builds new ones (copy-on-write).
 type PaneNode struct {
 	PaneID  string `json:"paneId"`
 	Focused bool   `json:"focused"`
@@ -91,8 +89,8 @@ type Focus struct {
 	PaneID      *string `json:"paneId"`
 }
 
-// State is the normalized herdr session (NormalizedState). Treat it as immutable.
-// Its JSON is the client state minus what http.ts adds (orchestrators): the
+// State is the normalized herdr session. Treat it as immutable.
+// Its JSON is the client state minus what http.go adds (orchestrators): the
 // internal indexes are unexported and never serialized.
 type State struct {
 	Connected  bool             `json:"connected"`
@@ -101,14 +99,14 @@ type State struct {
 	Workspaces []*WorkspaceNode `json:"workspaces"`
 
 	paneByID  map[string]*PaneNode
-	paneOrder []string // pane ids in snapshot order (Map insertion order in TS)
+	paneOrder []string // pane ids in snapshot order
 	tabByID   map[string]*TabNode
 }
 
 // Pane returns a pane by id, or nil.
 func (s *State) Pane(id string) *PaneNode { return s.paneByID[id] }
 
-// PaneIDs returns every pane id, in snapshot order (getPaneIds).
+// PaneIDs returns every pane id, in snapshot order.
 func (s *State) PaneIDs() []string { return append([]string(nil), s.paneOrder...) }
 
 // withConnected returns a copy of s with Connected set.
@@ -342,8 +340,7 @@ func (e *LifecycleError) Error() string { return e.Message }
 type Rpc func(method string, params map[string]any) (json.RawMessage, error)
 
 // ── raw herdr payloads ───────────────────────────────────────────────────────
-// Only the fields the bridge reads. An absent string reads as "", which the
-// TypeScript code treats like undefined (falsy) everywhere it matters.
+// Only the fields the bridge reads. An absent string reads as "".
 
 type RawPane struct {
 	PaneID        string           `json:"pane_id"`
@@ -372,7 +369,7 @@ type RawTab struct {
 }
 
 // LabelOr is the tab's label as a string (a number label as its digits), or def
-// when it has none: `t.label != null ? String(t.label) : def`.
+// when it has none.
 func (t RawTab) LabelOr(def string) string {
 	if len(t.Label) == 0 || string(t.Label) == "null" {
 		return def
@@ -427,7 +424,7 @@ type RawAgentSeqs struct {
 // ── websocket messages (outbound) ────────────────────────────────────────────
 
 // ClientState is the state as sent to clients: State plus the orchestrators
-// (http.ts clientState).
+// (http.go's clientState).
 type ClientState struct {
 	*State
 	Orchestrators []OrchestratorView `json:"orchestrators"`
@@ -513,7 +510,7 @@ type WsTranscriptItemsMessage struct {
 
 // TimelineItem is one entry of the chat view, a union keyed by Kind (user |
 // assistant | thinking | tool_use | tool_result). It marshals to exactly the
-// fields of its kind, in the TypeScript order.
+// fields of its kind.
 type TimelineItem struct {
 	Kind      string
 	Text      string
@@ -593,7 +590,7 @@ func (t TimelineItem) MarshalJSON() ([]byte, error) {
 
 // ── small helpers ────────────────────────────────────────────────────────────
 
-// strp is &s, or nil for "" (the TypeScript `x || null`).
+// strp is &s, or nil for "".
 func strp(s string) *string {
 	if s == "" {
 		return nil
@@ -601,7 +598,7 @@ func strp(s string) *string {
 	return &s
 }
 
-// firstNonEmpty is the first non-empty string (the TypeScript `a || b || …`).
+// firstNonEmpty is the first non-empty string.
 func firstNonEmpty(ss ...string) string {
 	for _, s := range ss {
 		if s != "" {
@@ -612,8 +609,8 @@ func firstNonEmpty(ss ...string) string {
 }
 
 // ── JavaScript string semantics ──────────────────────────────────────────────
-// The TypeScript bridge measures and slices strings in UTF-16 code units, and its
-// regexps' \s matches Unicode spaces. Ports that depend on either use these.
+// JavaScript measures and slices strings in UTF-16 code units, and its regexps' \s
+// matches Unicode spaces. Code that must agree with it on either uses these.
 
 // jsLen is s.length: its length in UTF-16 code units.
 func jsLen(s string) int {

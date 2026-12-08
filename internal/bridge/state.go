@@ -1,6 +1,6 @@
 package bridge
 
-// Pure state module, a port of server/state.ts: no I/O. Builds the normalized State
+// Pure state module: no I/O. Builds the normalized State
 // from a herdr snapshot and applies events to it. Nothing here modifies its input:
 // applyEvent and applyCompletionSeqs return new states that share the unchanged
 // nodes (copy-on-write).
@@ -33,7 +33,7 @@ var appliedEvents = map[string]bool{
 
 func nowMs() int64 { return time.Now().UnixMilli() }
 
-// statusOf is an agent's status, "unknown" for none (`agent?.status ?? 'unknown'`).
+// statusOf is an agent's status, "unknown" for none.
 func statusOf(a *AgentInfo) string {
 	if a == nil || a.Status == "" {
 		return "unknown"

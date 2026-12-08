@@ -357,7 +357,7 @@ func TestTranscriptNormalize(t *testing.T) {
 	})
 }
 
-// Go-only: the JavaScript semantics the port reproduces by hand.
+// The JavaScript semantics reproduced by hand.
 func TestTranscriptNormalizeJSSemantics(t *testing.T) {
 	for _, c := range []struct{ name, input, want string }{
 		// Object.values order: the line's key order, array-index keys first

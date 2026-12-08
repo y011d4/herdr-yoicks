@@ -1,13 +1,13 @@
 package bridge
 
 // Schedules, the part that runs them (schedule.go is the pure part). Each minute the bridge reads
-// the Desks' schedules from config.json (no restart: a save, from the app or by hand, counts from
+// the Desks' schedules from their desk.json (no restart: a save, from the app or by hand, counts from
 // the next minute) and runs what is due: its check, a command line the bridge runs itself (no turn
 // of the Desk's), and, when that finds what its Desk wasn't told yet or there is no check, a
 // wake-up through the Desk's own queue, as a worker's: behind an open question, written mid-turn,
 // kept across a crash. A Desk that isn't meant to run (stopped, or in error) is never started and
 // gets nothing: an `at` waits for its start (scheduleCatchUp at most), an `every` goes on to its
-// next time. What each schedule did is kept in <state>/schedules/<desk>.json: its last run, the
+// next time. What each schedule did is kept in its Desk's state/schedules.json: its last run, the
 // lines it told, the wake-up on its way.
 //
 // A look decides every due run first, under sc.mu (the soonest due first, so the hour's room goes to

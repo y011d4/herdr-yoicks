@@ -51,8 +51,7 @@ func TestGoLifecycleCommands(t *testing.T) {
 		os.MkdirAll(filepath.Join(dir, d), 0o755)
 	}
 	os.WriteFile(filepath.Join(dir, "web", "index.html"), nil, 0o644) // a web UI, so the bridge starts
-	// herdr's own state dir for the plugin (HOME is ours): the old plugin's bridge is
-	// looked for only from there
+	// herdr's own state dir for the plugin (HOME is ours)
 	state, port := filepath.Join(dir, "home", ".local", "state", "herdr", "plugins", "y011d4.yoicks"), freePort(t)
 	env := []string{"PATH=" + os.Getenv("PATH"), "HOME=" + filepath.Join(dir, "home"),
 		"HERDR_PLUGIN_STATE_DIR=" + state, "HERDR_PLUGIN_CONFIG_DIR=" + filepath.Join(dir, "config"),

@@ -458,7 +458,6 @@ export interface ClearResponse {
   oldPaneId: string;
 }
 
-/** POST /api/panes/:id/scroll (and the other bare acknowledgements) */
 /** GET /api/orchestrators/:name/rules: an orchestrator's own rules (local.md) and the bundled ones. */
 export interface RulesResponse {
   local: string;
@@ -482,6 +481,7 @@ export interface RulesConflict extends ApiErrorResponse {
   rev: string;
 }
 
+/** POST /api/panes/:id/scroll (and the other bare acknowledgements) */
 export interface OkResponse {
   ok: true;
 }

@@ -650,7 +650,7 @@ describe('conversationItems / latestActivity (desk chat)', () => {
     const res = (forId: string, text: string, isError = false): TimelineItem => ({ kind: 'tool_result', forId, text, truncated: false, isError, sidechain: false, ts: 7 });
     const calls = new Map();
     assert.deepEqual(conversationItems([u('頼んで'), start], calls).map((i) => i.kind), ['user']);
-    // the bridge's answer, as on 11-26's personal session: one line, a dim notice
+    // the bridge's answer: one line, a dim notice
     const shown = conversationItems([res('s1', 'started w-a (pane w8H:p1) in /r; delivered to w-a: you are woken when it finishes or stops for an answer'), result], calls);
     assert.deepEqual(shown, [{ kind: 'user', text: '[yoicks] started w-a (pane w8H:p1) in /r; delivered to w-a: you are woken when it finishes or stops for an answer', sidechain: false, ts: 7 }]);
     assert.ok(item(shown[0]).querySelector('.chat-item.chat-notice'));

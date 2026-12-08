@@ -1,9 +1,8 @@
 // Command record-wire drives the bridge (yoicks serve) and its CLI through one
 // operation at a time against a fake herdr and writes, per operation, what herdr
 // received plus the HTTP answer or the CLI output to testdata/wire/<op>.json, which
-// TestGoMatchesWireRecordings compares the current build with. The recordings were
-// taken from the TypeScript bridge the Go one was ported from (since deleted):
-// re-record only for an intended change of behavior, and review the diff.
+// TestGoMatchesWireRecordings compares the current build with. Re-record only for an
+// intended change of behavior, and review the diff.
 //
 // Everything lives in a fresh temp dir (state, config, data, HOME, a scratch git repo
 // with an origin) and the bridge listens on 127.0.0.1:8392 (the WS watches run on bridges
@@ -759,7 +758,7 @@ func recordAll(r *recorder, pick func(op string) bool) error {
 		{"cli-worktree-remove-not-linked", func(rec *record) error {
 			return r.cli(rec, nil, "worktree", "remove", r.s.repo())
 		}},
-		// the rest of the CLI (P3): herdr's own CLI gets the checked pane and the flags as
+		// the rest of the CLI: herdr's own CLI gets the checked pane and the flags as
 		// given; usage errors; the other refusals; the lifecycle commands without a bridge
 		// of their own; the connect link
 		{"cli-agent-read", func(rec *record) error { return r.cli(rec, nil, "agent", "read", "p1", "--lines", "5") }},

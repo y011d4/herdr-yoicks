@@ -1,8 +1,8 @@
 package bridge
 
 // What each worker is for: one short line in the user's language that its orchestrator gives at
-// agent_start (or agent_prompt, re-tasking it), which the agents list, the PC sidebar and the
-// drawer show over the worker's name (state `purposes`, by pane id). Kept in
+// agent_start (or agent_prompt, re-tasking it), which the agent rows and the drawer show under
+// the worker's name (state `purposes`, by pane id). Kept in
 // <state>/agent-purposes.json, so a bridge restart keeps them; an entry goes once its pane has no
 // agent (the agent exited, or the pane is gone).
 

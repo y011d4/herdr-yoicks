@@ -1,8 +1,8 @@
 /**
- * Pure flattening + ordering for the agents dashboard, kept out of ui/Dashboard.tsx
+ * Pure flattening + ordering for the lists of agents, kept out of ui/Dashboard.tsx
  * so the logic is unit-testable on its own. Every agent pane across
  * all workspaces becomes one card in a single list, most recent status change
- * (sinceUnixMs) first. Each card carries its own workspace label and git context
+ * first. Each card carries its own workspace label and git context
  * since there are no per-workspace group headers.
  */
 import type { AgentStatus, OrchestratorView, PaneNode, WorkspaceNode } from './types.ts';
@@ -60,7 +60,7 @@ export interface DeskSummary {
   idle: number;
 }
 
-/** The desk status bar over a Desk's agents (dashboardCards): the ones that need the user, and counts of the rest. */
+/** A Desk's agents (dashboardCards): the ones that need the user, and counts of the rest. */
 export function deskSummary(cards: DashboardCard[], seen: SeenDone = {}): DeskSummary {
   const s: DeskSummary = { blocked: [], working: 0, done: 0, idle: 0 };
   for (const c of cards) {
@@ -140,7 +140,7 @@ export function deskGroups(cards: DashboardCard[], orchestrators: OrchestratorVi
   return other.length ? [...groups, { desk: null, cards: other }] : groups;
 }
 
-/** An orchestrator's dot (a Desk's switcher, the PC rail): stopped without a pane, unknown while its
+/** An orchestrator's dot (the rail): stopped without a pane, unknown while its
  *  pane (`pane`: findPane's) has no agent yet, else its agent's shown status. */
 export function orchestratorStatus(o: OrchestratorView, pane: PaneNode | undefined, seen: SeenDone): AgentStatus | 'stopped' {
   return !o.paneId ? 'stopped' : pane?.agent ? shownStatus(pane, seen) : 'unknown';

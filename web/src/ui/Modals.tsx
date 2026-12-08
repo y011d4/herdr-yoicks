@@ -197,7 +197,7 @@ function Rename({ paneId, current, close }: { paneId: string; current: string; c
   );
 }
 
-// ── Compact (a headless Desk's, ui/Pane.tsx's CompactButton) ──────────────────
+// ── Compact (a headless Desk's, ui/Pane.tsx's DeskMenu) ──────────────────────
 
 /** Compact…: the orchestrator's conversation summarized in place (its session kept), with what the summary
  *  should keep, if anything; the Desk's typing bubble, then its compaction's line, follow it. */

@@ -5,7 +5,7 @@ package bridge
 // `todo` tool, mcp.go); the user ticks items off or dismisses them (DELETE /api/orchestrators/:name/todos/:id) and
 // snoozes them (PATCH: a later due). An item come due is looked at before the user is reminded of it
 // (TakeDue, http.go's checkDue): its Desk checks it is still current, for todoCheckWait at most. Kept in
-// <state>/todos/<name>.json, apart from the session: Stop, Clear and a bridge restart keep it. A
+// its Desk's state/todos.json, apart from the session: Stop, Clear and a bridge restart keep it. A
 // blocked worker and the Desk's own question are not items: the web shows those from the State.
 
 import (
@@ -55,8 +55,7 @@ type TodoItem struct {
 	CreatedAt int64  `json:"createdAt"`
 	// why it is there, or what is to be decided: a line or two, the row's second line; null: none
 	Note *string `json:"note"`
-	// the tool_use id of the `todo` call that added it (the chat finds the post it came from by it); null: none, an
-	// item from before
+	// the tool_use id of the `todo` call that added it (the chat finds the post it came from by it); null: none
 	Source *string `json:"source"`
 }
 
@@ -258,7 +257,7 @@ func (s *todoStore) Apply(name string, in todoIn, now int64) (items []TodoItem, 
 	}
 	list := slices.Clone(s.lists[name])
 	changed := false
-	var noted []ActivityEvent // what the user's Recent activity gets of it, once saved
+	var noted []ActivityEvent // what the Desk's activity log gets of it, once saved
 	for _, id := range in.Done {
 		if i := slices.IndexFunc(list, func(e todoEntry) bool { return e.ID == id }); i >= 0 {
 			noted = append(noted, todoEvent("todo_cleared", list[i].TodoItem, in.Source))

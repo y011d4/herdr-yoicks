@@ -1,6 +1,6 @@
 package bridge
 
-// A Desk's activity log, for the app's Recent activity: what happened on it, noted by the bridge where it happens, much
+// A Desk's activity log, for the app's topics list: what happened on it, noted by the bridge where it happens, much
 // of it nothing its chat shows (a deploy, a snooze, a worker's end, a question answered in the app, a schedule's run
 // that found nothing). Kept in its Desk's state/activity.json with the user's last look at it (seen: one for every
 // device), the newest activityMaxEvents within activityMaxAge; a schedule's runs that found nothing, one after another

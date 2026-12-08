@@ -1,6 +1,6 @@
 package bridge
 
-// A port of server/test/state.test.ts: subtest paths are its describe › it names.
+// Subtest paths are describe › it names.
 
 import (
 	"encoding/json"
@@ -11,7 +11,7 @@ import (
 )
 
 // makeSnapshot is a minimal snapshot matching the real herdr API shape observed in
-// live testing. Tests change fields on the copy it returns (the TS overrides).
+// live testing. Tests change fields on the copy it returns.
 func makeSnapshot() RawSnapshot {
 	return RawSnapshot{
 		Version:            "0.7.3",
@@ -135,7 +135,7 @@ func TestCreateState(t *testing.T) {
 			checkEq(t, state.Connected, true)
 			checkEq(t, len(state.Workspaces), 0)
 			if state.Workspaces == nil {
-				t.Error("workspaces is null, want []") // TS's .length needs an array
+				t.Error("workspaces is null, want []")
 			}
 		})
 
@@ -353,7 +353,7 @@ func TestToClientState(t *testing.T) {
 				}
 			}
 			checkEq(t, client["connected"], any(true))
-			// beyond the TS test: the whole JSON, as server/state.ts serializes this state
+			// the whole JSON
 			checkEq(t, got, `{"connected":true,"herdr":{"version":"0.7.3","protocol":16},`+
 				`"focused":{"workspaceId":"w0","tabId":"w0:t1","paneId":"w0:p1"},`+
 				`"workspaces":[{"workspaceId":"w0","label":"herdr","cwd":"/home/user/proj","worktree":null,`+
@@ -434,7 +434,6 @@ func TestEventRoutingTable(t *testing.T) {
 		// rebuild-triggering or applied by applyEvent: anything else is silently
 		// dropped and the phone view drifts.
 		t.Run("every subscribed lifecycle event is rebuild-triggering or applied", func(t *testing.T) {
-			// The TS test lists the events by hand; this reads what buildSubscriptions subscribes to.
 			subs := buildSubscriptions(nil) // no panes: the lifecycle events only
 			if len(subs) == 0 {
 				t.Fatal("no subscriptions")

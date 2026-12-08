@@ -1,6 +1,6 @@
 package bridge
 
-// The bridge's configuration, a port of server/config.ts: config.json in
+// The bridge's configuration: config.json in
 // $HERDR_PLUGIN_CONFIG_DIR, overridden by environment variables.
 
 import (
@@ -17,7 +17,7 @@ import (
 	"sync"
 )
 
-// osHomedir is Node's os.homedir(): $HOME when set (even empty), else the passwd entry.
+// osHomedir is $HOME when set (even empty), else the passwd entry.
 func osHomedir() string {
 	if home, ok := os.LookupEnv("HOME"); ok {
 		return home
@@ -183,8 +183,7 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 	return []OrchestratorDef{deskDef(OrchestratorDef{Name: "default", Env: map[string]string{}}, data)}
 }
 
-// jsParseInt is parseInt(s, 10), or -1 for NaN and for a number too big for an int:
-// as a port, Node refuses to listen on those too.
+// jsParseInt is parseInt(s, 10), or -1 for NaN and for a number too big for an int.
 func jsParseInt(s string) int {
 	s = strings.TrimLeftFunc(s, isJSSpace)
 	neg := strings.HasPrefix(s, "-")
@@ -217,7 +216,7 @@ func configFrom(file map[string]any) Config {
 	if v := os.Getenv("HERDR_YOICKS_PORT"); v != "" {
 		port = jsParseInt(v)
 	} else if f, ok := file["port"].(float64); ok {
-		// a fraction stays unusable, as it is for Node: -1
+		// a fraction stays unusable: -1
 		if port = int(f); float64(port) != f {
 			port = -1
 		}

@@ -9,7 +9,7 @@ import (
 
 // An orchestrator's files must not change by a byte unless meant to: a changed rules.md changes
 // what the running orchestrators get on their next start. rules.md is the bundled one, as every
-// Desk gets it, settings.json the TUI mode's disableAgentView without its permissions; rewrite them (go test -run TestOrchestratorGolden
+// Desk gets it, settings.json: disableAgentView; rewrite them (go test -run TestOrchestratorGolden
 // -update) only for an intended change.
 func TestOrchestratorGolden(t *testing.T) {
 	root := filepath.Join("..", "..")

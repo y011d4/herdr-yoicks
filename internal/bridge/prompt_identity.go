@@ -1,6 +1,6 @@
 package bridge
 
-// A port of server/prompt-identity.ts: the identity of an on-screen TUI prompt region.
+// The identity of an on-screen TUI prompt region.
 //
 // It MUST behave exactly like stripAnsi()/parsePrompt()/promptIdentity() in
 // web/src/prompt.ts. The client sends the identity it computed as `expect_prompt`,

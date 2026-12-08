@@ -1,8 +1,7 @@
 /**
  * ansi.ts — ANSI SGR escape sequence renderer
  *
- * Pure ES module, no browser globals at import time (safe for node --check and
- * future node unit tests).
+ * Pure ES module, no browser globals at import time (safe for node --check).
  *
  * Exported function: ansiToHtml(str) → safe HTML string
  *
@@ -57,7 +56,6 @@ function xterm256Color(n: number): string {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
-// Named fg colors for the 16-color set (class names used in CSS)
 // We use inline styles throughout for simplicity and correctness with 256/truecolor.
 function fgColor(idx: number): string | null {
   return ANSI_PALETTE_16[idx] ?? null;
@@ -91,7 +89,7 @@ function escapeHtml(text: string): string {
 }
 
 /**
- * Build inline style + class string for a span from current SGR state.
+ * Build inline style string for a span from current SGR state.
  */
 function buildSpanStyle(state: SgrState): string {
   const parts: string[] = [];
@@ -231,7 +229,6 @@ export function ansiToHtml(str: string): string {
   const state = makeState();
   let i = 0;
 
-  // We track whether we have an open span
   let spanOpen = false;
 
   const flushSpan = () => {
@@ -260,7 +257,6 @@ export function ansiToHtml(str: string): string {
         let j = i + 2;
         // collect param + intermediate bytes
         while (j < str.length && str.charCodeAt(j) >= 0x20 && str.charCodeAt(j) <= 0x3f) j++;
-        // final byte
         const finalByte = str[j];
         const seqInner = str.slice(i + 2, j);
         if (finalByte === 'm') {
@@ -299,7 +295,6 @@ export function ansiToHtml(str: string): string {
       // other control characters — strip
       i++;
     } else {
-      // Regular text character
       ensureSpan();
       html += escapeHtml(ch);
       i++;

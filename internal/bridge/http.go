@@ -1,6 +1,6 @@
 package bridge
 
-// The bridge's HTTP server, a port of server/http.ts: the REST routes under /api,
+// The bridge's HTTP server: the REST routes under /api,
 // /healthz and the web UI's static files. The /ws push channel is in ws.go.
 //
 // Concurrency: handlers run on their own goroutines. What they share is either
@@ -35,7 +35,7 @@ import (
 
 const (
 	bodyLimit = 64 * 1024
-	// Node's requestTimeout: the whole request must arrive within 5 minutes
+	// the whole request must arrive within 5 minutes
 	requestTimeout5m = 5 * time.Minute
 	// how often the agents' accounts are looked at again even when nothing changes
 	accountRefreshInterval = 60 * time.Second
@@ -50,7 +50,7 @@ const (
 var composerClearSeq = strings.Repeat("\u0015", composerClearKills)
 
 // An explicit table (not mime.TypeByExtension, which reads the host's
-// /etc/mime.types): the same answer on every host, the same as http.ts.
+// /etc/mime.types): the same answer on every host.
 var mimeTypes = map[string]string{
 	".html":        "text/html; charset=utf-8",
 	".js":          "application/javascript; charset=utf-8",
@@ -347,7 +347,7 @@ func mapHerdrError(err error) int {
 	return http.StatusBadGateway
 }
 
-// herdrFailure answers a herdr RPC error (or a transport one) as http.ts does.
+// herdrFailure answers a herdr RPC error (or a transport one).
 func herdrFailure(w http.ResponseWriter, err error) {
 	jsonError(w, mapHerdrError(err), firstNonEmpty(herdrCode(err), "error"), err.Error())
 }
@@ -380,7 +380,7 @@ func (o okResponse) MarshalJSON() ([]byte, error) {
 }
 
 // decodePathSegment is decodeURIComponent: false on a malformed escape or one that
-// isn't UTF-8 (a URIError in JavaScript), so the route answers a clean 400.
+// isn't UTF-8, so the route answers a clean 400.
 func decodePathSegment(seg string) (string, bool) {
 	s, err := url.PathUnescape(seg)
 	if err != nil || !utf8.ValidString(s) {
@@ -438,8 +438,8 @@ func readBodyMax(w http.ResponseWriter, r *http.Request, limit int64) map[string
 
 // ── routing ──────────────────────────────────────────────────────────────────
 
-// isUpgrade is whether Node would hand the request to the server's 'upgrade'
-// handler: an Upgrade header with a Connection header that lists it.
+// isUpgrade is whether the request asks for an upgrade: an Upgrade header with a
+// Connection header that lists it.
 func isUpgrade(r *http.Request) bool {
 	if r.Header.Get("Upgrade") == "" {
 		return false
@@ -1210,7 +1210,7 @@ func (s *server) readPane(w http.ResponseWriter, r *http.Request, paneID string)
 }
 
 // rawPaneInfo is what the bridge reads of a pane.get answer. Decoding keeps the
-// fields that have the expected type (the TS checks each with typeof).
+// fields that have the expected type.
 type rawPaneInfo struct {
 	Agent  string `json:"agent"`
 	Scroll *struct {
@@ -1583,9 +1583,7 @@ func (s *server) agentRoute(w http.ResponseWriter, r *http.Request, target, acti
 //
 // The replacement keeps the old agent's Claude account, which a plain new pane
 // wouldn't have. Accounts are read from /proc (Linux): unknown, the clear is refused;
-// not what came up, the old agent is kept. An orchestrator with a configured env
-// restarts with it, so it keeps its account without /proc (macOS) too; other agents
-// there go on as before this check existed.
+// not what came up, the old agent is kept.
 func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 	readable := runtime.GOOS == "linux"
 	account := ""
@@ -1640,8 +1638,8 @@ func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 
 // ── static files ─────────────────────────────────────────────────────────────
 
-// serveStatic serves the web UI (no auth). urlPath is still percent-encoded, as in
-// http.ts, which looks files up by the encoded name. A file with an encoded copy (the
+// serveStatic serves the web UI (no auth). urlPath is still percent-encoded: files
+// are looked up by the encoded name. A file with an encoded copy (the
 // build's .br and .gz) goes in the best one the client accepts, under its own ETag;
 // http.ServeContent does HEAD, ranges and If-None-Match on whichever body is sent.
 func (s *server) serveStatic(w http.ResponseWriter, r *http.Request, urlPath string) {

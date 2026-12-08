@@ -3,7 +3,7 @@
  * drawer of Desks, and its Other): AgentRow and its menu, the pieces of its lines (cardTitle, cardLocation, CardWhere, the chips), what a row that is
  * one target for its menu shares with a to-do item's (useRowMenu, ROW_TARGET, ROW_CLASS, ROW_ITEM, RowMenuItems),
  * the agents a Desk lists (agentCards) and the State such a list draws while a finger is down (useHeldState); and the
- * topbar's ⚙ and icon button. (The agents list it was named for is gone: each Desk lists its own.)
+ * topbar's ⚙ and icon button.
  */
 import { ActionIcon, Badge, Button, Loader, Menu, NavLink, Text, UnstyledButton } from '@mantine/core';
 import { Fragment, useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttributes, type KeyboardEvent, type MouseEvent, type ReactNode, type Ref, type TouchEvent } from 'react';

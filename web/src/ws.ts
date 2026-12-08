@@ -49,7 +49,6 @@ export function wsConnect(): void {
     stopStatePoll();
     wsSendWatch(); // re-establish pane watch after reconnect
 
-    // Ping keepalive
     if (wsPingTimer) clearInterval(wsPingTimer);
     wsPingTimer = setInterval(() => {
       if (ws.readyState === WebSocket.OPEN) {

@@ -9,8 +9,7 @@ import (
 	"testing"
 )
 
-// initAuth sets package state, where the TypeScript tests re-import the module per
-// init; the tests run in order, so each verify sees the init just before it.
+// initAuth sets package state; the tests run in order, so each verify sees the init just before it.
 func TestAuth(t *testing.T) {
 	readToken := func(t *testing.T, dir string) string {
 		b, err := os.ReadFile(filepath.Join(dir, "token"))
@@ -150,7 +149,7 @@ func TestAuth(t *testing.T) {
 	})
 }
 
-// Not in the TypeScript suite: the parts of URLSearchParams and Node's latin1 header
+// The parts of URLSearchParams and Node's latin1 header
 // values that decide which token reaches verifyToken.
 func TestExtractTokenReadsLikeNode(t *testing.T) {
 	for _, c := range []struct{ header, url, want string }{
@@ -171,7 +170,7 @@ func TestExtractTokenReadsLikeNode(t *testing.T) {
 	}
 }
 
-// Go-only (d10): a new token never sits in a file other users can read, even when
+// A new token never sits in a file other users can read, even when
 // an invalid old token file had a loose mode: it is written to a fresh 0600 file
 // that replaces the old one.
 func TestInitAuthReplacesALooseInvalidTokenFile(t *testing.T) {

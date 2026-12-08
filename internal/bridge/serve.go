@@ -1,6 +1,6 @@
 package bridge
 
-// The bridge process, a port of server/main.ts.
+// The bridge process.
 
 import (
 	"context"
@@ -44,7 +44,7 @@ func Serve(web fs.FS, rules string) error {
 		}
 		return errors.New("this binary has no web UI: build it first (pnpm run build:web), then go build ./cmd/yoicks; or set YOICKS_WEB_DIR")
 	}
-	log.SetFlags(0) // the lines go to bridge.log as they are, like console.error's
+	log.SetFlags(0) // the lines go to bridge.log as they are
 	// the default Desk, where there is none, before anything reads one
 	if err := prepareDesks(dataDir(osHomedir())); err != nil {
 		return err
@@ -90,7 +90,7 @@ func Serve(web fs.FS, rules string) error {
 	})
 	srv = newServer(cfg, client, web, rules)
 	defer srv.close()
-	srv.activity.started(buildOf(web)) // each Desk's Recent activity: deployed, or restarted
+	srv.activity.started(buildOf(web)) // each Desk's activity log: deployed, or restarted
 	srv.deployFailed()
 	// asked from the app (POST /api/bridge/restart): it ends as on a SIGTERM, then runs itself again
 	restart := make(chan struct{}, 1)
@@ -121,9 +121,8 @@ func Serve(web fs.FS, rules string) error {
 
 	hs := &http.Server{
 		Handler: srv,
-		// Node's defaults (headersTimeout 60 s, keepAliveTimeout 5 s; its 5 min
-		// requestTimeout is set per request in ServeHTTP). WS connections are hijacked,
-		// so none of these apply to them.
+		// The 5 min request timeout is set per request in ServeHTTP. WS connections are
+		// hijacked, so none of these apply to them.
 		ReadHeaderTimeout: 60 * time.Second,
 		IdleTimeout:       5 * time.Second,
 	}

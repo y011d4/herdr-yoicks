@@ -1,8 +1,8 @@
 package bridge
 
-// Port of server/worktree-resolve.ts. Fills in git context herdr's session.snapshot
-// omits — most importantly the current branch, which the snapshot never carries — by
-// resolving a workspace's path with `git rev-parse`. A herdr-tagged worktree is
+// Fills in git context herdr's session.snapshot omits — most importantly the current
+// branch, which the snapshot never carries — by resolving a workspace's path with
+// `git rev-parse`. A herdr-tagged worktree is
 // resolved from its stable checkout path (not the mutable pane cwd) and only has its
 // branch layered in; an untagged checkout derives its full worktree info from the
 // pane cwd. repoKey uses git's shared `--git-common-dir`, matching herdr's own
@@ -131,7 +131,7 @@ func resolveOutcome(prev *WorktreeInfo, prevKnown, failed bool, parsed *Worktree
 }
 
 // gitResult is one git run: code 0 on success, the exit code on a failure, -1 when
-// git is missing or was killed by the timeout (Node's `err.code ?? -1`).
+// git is missing or was killed by the timeout.
 type gitResult struct {
 	code           int
 	stdout, stderr string
@@ -157,7 +157,7 @@ func defaultRunGit(cwd string) gitResult {
 }
 
 // runGit is the one-cwd git call, a seam so tests can drive resolution (e.g. to
-// assert the concurrency cap) without spawning real git (TS _setGitRunForTest).
+// assert the concurrency cap) without spawning real git.
 var runGit = defaultRunGit
 
 // resolveCwd resolves one cwd (already reserved in worktreeInflight by the caller)
@@ -269,7 +269,7 @@ func enrichStateWorktrees(s *State, lookup func(cwd string) (*WorktreeInfo, bool
 // their TTL, in the background with bounded concurrency, updating the cache. It
 // reserves the cwds before returning, and calls onChange once (on a background
 // goroutine) if any cached entry changed, so the caller can re-enrich and
-// re-broadcast. The returned channel closes when it is done (the TS promise).
+// re-broadcast. The returned channel closes when it is done.
 func refreshWorktrees(cwds []string, onChange func()) <-chan struct{} {
 	done := make(chan struct{})
 	now := time.Now()

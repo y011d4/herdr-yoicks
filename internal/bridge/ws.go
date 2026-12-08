@@ -1,12 +1,11 @@
 package bridge
 
-// The /ws push channel, the WebSocket half of server/http.ts: state and agent_status
-// pushes to every client, plus per-client pane and transcript watches.
+// The /ws push channel: state and agent_status pushes to every client, plus per-client
+// pane and transcript watches.
 //
 // Each connection has its own sender goroutine behind a bounded queue (coder/websocket
-// writes block until written, where Node's ws.send just queues). A client that stops
-// reading until its queue fills is dropped (Node's ws queued without limit); the phone reconnects
-// and gets the latest state.
+// writes block until written). A client that stops reading until its queue fills is
+// dropped; the phone reconnects and gets the latest state.
 //
 // broadcastState reads the client's latest published State, builds the message,
 // dedupes it and queues it to every client under one lock (bmu), so an older state
@@ -44,14 +43,14 @@ func (s *server) serveUpgrade(w http.ResponseWriter, r *http.Request, pathname s
 		return
 	}
 	conn, err := websocket.Accept(w, r, &websocket.AcceptOptions{
-		// The Origin isn't checked, as the ws library didn't: /ws needs the token, which
+		// The Origin isn't checked: /ws needs the token, which
 		// another site's page doesn't have, and a check would break a reverse proxy
 		// that rewrites Host (config's public_url). Despite the name this has nothing
 		// to do with TLS.
 		InsecureSkipVerify: true,
 		// permessage-deflate: pane_output resends the whole screen (~9 KB) on every
 		// change and consecutive screens are near-identical, so context takeover cuts
-		// a busy pane view ~40x. 1 KB is the ws library's threshold.
+		// a busy pane view ~40x.
 		CompressionMode:      websocket.CompressionContextTakeover,
 		CompressionThreshold: 1024,
 	})
@@ -180,7 +179,7 @@ type wsClient struct {
 	queue  chan []byte
 
 	// mu guards the watches: a poll queues its result only while its watch is still
-	// the current one (its generation), as the TS checks its watched id after each await
+	// the current one (its generation)
 	mu            sync.Mutex
 	paneGen       int
 	paneStop      context.CancelFunc
@@ -248,7 +247,7 @@ func (c *wsClient) handle(data []byte) {
 }
 
 // every runs poll now, then again interval after each look ends, until ctx ends or poll
-// returns false: a slow look never piles up (the TS in-flight guard).
+// returns false: a slow look never piles up.
 func every(ctx context.Context, clock clock, interval time.Duration, poll func() bool) {
 	for poll() {
 		select {

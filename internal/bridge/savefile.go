@@ -74,7 +74,7 @@ func readText(path string) (content []byte, rev string, err error) {
 
 // saveText makes content path's content, while the file still has baseRev ("" = it doesn't exist):
 // otherwise errChanged, with what is there now. What it replaces is kept in backupDir under now's
-// time (the newest keptBackups stay). The file is 0600 after it, whatever it was: a config.json holds
+// time (the newest keptBackups stay). The file is 0600 after it, whatever it was: an env.json holds
 // what the UI masks (a Desk's env), and a 0644 one made by hand is tightened by its first save.
 func saveText(path, backupDir, baseRev string, content []byte, now time.Time) (current []byte, err error) {
 	saveMu.Lock()

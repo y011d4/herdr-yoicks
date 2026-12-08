@@ -226,7 +226,7 @@ async function lock(): Promise<() => void> {
 // ── preview bridge ───────────────────────────────────────────────────────────
 
 /** herdr: the private herdr's socket it was started on (absent: the desktop's); a run refuses a preview on the other one */
-/** orch: the config.json preview start wrote, its Desks with their account (the bridge moves them into their dirs at its start) */
+/** orch: the Desks preview start wrote (orchConfig's JSON), each with its account */
 interface Preview { bin: string; port: string; webDir?: string; fakeClaude?: string; herdr?: string; orch?: string }
 const previewDir = (port: string) => path.join(E2E_ROOT, `preview-${port}`);
 /** a Desk's own dir in a preview's data dir: its desk.json, env.json, state/ and orchestrator/ (desks.go) */
@@ -798,7 +798,7 @@ async function setup(c: Ctx, needs: Set<string>): Promise<void> {
   const fake = c.preview?.fakeClaude ?? null;
   if (needs.has('claude') || needs.has('hl2')) {
     account = pinnedAccount();
-    // preview start gave the orchestrators that account as env (its record has the config.json it wrote); one from before the .envrc has none
+    // preview start gave the orchestrators that account as env (its record has the Desks it wrote); one from before the .envrc has none
     if (c.preview?.orch !== orchConfig(account, fake, !!c.preview?.herdr)) throw env(`the preview's orchestrators are not pinned to ${accountName(account)} (restart it with preview start)`);
   }
   if (!needs.size) return;
@@ -975,7 +975,7 @@ async function p2(c: Ctx) {
     'P2.headers', `sw.js=${sws},/=${root},assets=${vite ? js1 : 'legacy:no-/assets'}`, 'Cache-Control: /sw.js and / no-cache; /assets/*.js immutable (Vite build only)');
 }
 
-// The old build (P2.old, P2.downgrade) is a legacy one from before S0 or an earlier Vite build; the
+// The old build (P2.old, P2.downgrade) is a legacy one or an earlier Vite build; the
 // new one (P2.upgrade) a Vite build. P2.old records what it was served in the reused --profile, and
 // the next two compare against that record: the upgrade must be served another cache and BUILD, the
 // downgrade the recorded ones again. Without a record they fail.
@@ -1394,7 +1394,7 @@ async function p4t1(c: Ctx) {
     other = await pg.cdp.send('Target.createTarget', { url: 'about:blank' });
     await pg.cdp.send('Target.activateTarget', { targetId: other!.targetId });
     if ((await pg.until('document.hidden', 3000)).timeout) throw env('could not hide the page');
-    // The evidence for a miss (it came once in 7 runs, then not in 40): wc-less before the report (already blocked:
+    // The evidence for a miss: wc-less before the report (already blocked:
     // herdr sends no event), the pushes that reached the page, the page notifications the app fell back to (not in
     // getNotifications), the service worker's state, and the WebSockets opened meanwhile (a reconnect drops a push).
     const before = (await paneOf(c, less))?.agent?.status;
@@ -1505,7 +1505,7 @@ async function p18(c: Ctx) {
     // a finger down and moved 50px: a push changes nothing in the column until it lifts, then what it carried (the new
     // tab label) shows within 100ms, RAIL's response budget, so it reads as part of the lift; a list still held would
     // wait for the next push, minutes away on a quiet system. The app's part is ~2ms (~5ms at 4x CPU throttling); the
-    // rest is the renderer waiting for a CPU, up to 51ms on CI's runner, which the 50ms this had sat inside.
+    // rest is the renderer waiting for a CPU, up to 51ms on CI's runner.
     const p = await pg.at(CARD);
     await pg.uncovered(CARD, p);
     await pg.ev(`(() => { const s = ${SC}; window.__wcTE = 0; window.__wcShown = 0; window.__wcLabel = ''; window.__wcMut = []; window.__wcMo?.disconnect();
@@ -2551,7 +2551,7 @@ async function h8(c: Ctx) {
  *  right on a fourth each send a plain DELETE; each after the window, each item leaves the list, and wc-h1 is woken with a
  *  line of its own for each: dismissed (no next step) or done (H9.swipe: the swipes). On the fifth, a vertical drag is the
  *  list's scroll and does nothing to it, and a long press opens its sheet, whose first tap (Snooze…) is taken, its choices
- *  then right under it in the sheet (H9.press: the mock lost that tap). The items are written into its list while the
+ *  then right under it in the sheet (H9.press). The items are written into its list while the
  *  preview is stopped: its orchestrator has no todo tool here. */
 async function h9(c: Ctx) {
   const { pg } = c;
@@ -3405,7 +3405,6 @@ async function p15t2(c: Ctx) {
   const cl = c.rec.names.claude;
   await pg.goto(`#/pane/${enc(cl)}`);
   // rename through the UI (⋮ → Rename…): the POST answers ok, a "Renamed" toast shows, herdr has the new name.
-  // (The topbar shows the agent kind, not herdr's agent name, on legacy and S0 alike.)
   guard(c.rec, cl);
   await pg.tapEl(`document.getElementById('btn-agent-menu')`);
   await pg.tapEl(`document.getElementById('am-rename')`);

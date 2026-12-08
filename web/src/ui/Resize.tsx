@@ -20,7 +20,7 @@ export interface Panel {
 
 export const PANELS = {
   desk: { id: 'desk-panel', key: 'herdr_desk_w', prop: '--desk-pref', min: 220, max: 560, grow: 1, label: "Resize the Desk's column" },
-  // the topics (ui/Topics.tsx): its width kept under the key the right pane had before (the thread's, then Recent activity's)
+  // the topics (ui/Topics.tsx): its width kept under the key the right pane had before
   topics: { id: 'topics-pane', key: 'herdr_thread_w', prop: '--topics-pref', min: 280, max: 560, grow: -1, label: 'Resize the topics' },
 } satisfies Record<string, Panel>;
 

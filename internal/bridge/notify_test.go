@@ -43,7 +43,7 @@ func TestNotify(t *testing.T) {
 	})
 }
 
-// Not in the TypeScript suite: the ntfy POST, against a local httptest server.
+// The ntfy POST, against a local httptest server.
 func TestSendNtfyNotification(t *testing.T) {
 	type post struct{ title, contentType, body string }
 	posts := make(chan post, 8)

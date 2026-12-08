@@ -6,7 +6,7 @@
  * polling and the pane's part of visibilitychange. For a blocked pane in chat it reads the
  * prompt off the screen (opts.prompt: ui/PromptPanel.tsx draws it and sends the answers) and
  * closes its drawer once a tapped answer lands. ui/Pane.tsx draws the rest (header, toggle button,
- * composer, Desk's status bar and compaction's line) and hears back through opts.
+ * composer and Desk's status bar) and hears back through opts.
  * store.view.paneViewMode is the mode of the view on show (wsSendWatch reads it). One per opened pane (a
  * Desk under a drawer waits suspended, resumed as the drawer closes):
  * destroy() stops every timer and listener, and its late responses do nothing.
@@ -88,7 +88,7 @@ export interface PaneView {
 const NEAR_BOTTOM_PX = 60; // a chat scrolled this close to its end is on its newest item: it follows again, no ↓
 
 // The view a pane was switched to here, for the app's life (not stored): a pane opens on its chat, but for
-// one whose terminal was chosen. (One terminal choice once made every pane open on its terminal.)
+// one whose terminal was chosen.
 const chosenView = new Map<string, 'terminal' | 'chat'>();
 const preferredView = (paneId: string): 'terminal' | 'chat' => chosenView.get(paneId) ?? 'chat';
 

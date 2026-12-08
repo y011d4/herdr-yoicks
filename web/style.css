@@ -33,7 +33,7 @@
 
 /* The element resets are reset.css, under Mantine's layer (app.css). Mantine's baseline sets
    `font: inherit` on every control; the app's own (the ones without Mantine's mantine-* classes)
-   keep the browser's font settings but the family and size, as before Mantine. No specificity, so
+   keep the browser's font settings but the family and size. No specificity, so
    any rule below still wins. */
 :where(button, input, textarea, select):where(:not([class*='mantine-'])) {
   font: revert;

@@ -1,6 +1,6 @@
 package bridge
 
-// Transcript file I/O, a port of server/transcript.ts: locate a Claude Code
+// Transcript file I/O: locate a Claude Code
 // session's JSONL transcript on disk and read it incrementally. The pure
 // line→TimelineItem mapping lives in transcript_normalize.go.
 //
@@ -26,7 +26,7 @@ import (
 )
 
 // claudeHome is the home dir the projects roots hang off, read once at startup
-// like the TS module's homedir() (HOME, else the passwd entry). Tests repoint it.
+// (HOME, else the passwd entry). Tests repoint it.
 var claudeHome = func() string {
 	if h, err := os.UserHomeDir(); err == nil {
 		return h
@@ -44,7 +44,7 @@ const tailMaxBytes = 2 * 1024 * 1024
 // findLastItemMaxBytes is findLastItem's default scan bound.
 const findLastItemMaxBytes = 64 * 1024 * 1024
 
-// absPath is path.resolve: absolute and cleaned.
+// absPath is p, absolute and cleaned.
 func absPath(p string) string {
 	if a, err := filepath.Abs(p); err == nil {
 		return a
@@ -68,7 +68,7 @@ func projectsRoots() []string {
 	return roots
 }
 
-// cappedBuffer fails a write that would take it past max bytes (execFile's maxBuffer).
+// cappedBuffer fails a write that would take it past max bytes.
 type cappedBuffer struct {
 	bytes.Buffer
 	max int
@@ -255,8 +255,7 @@ func normalizeLines(text string) []TimelineItem {
 	return items
 }
 
-// readAt reads len(buf) bytes at off like a single readSync: a short read at EOF
-// is not an error.
+// readAt reads len(buf) bytes at off: a short read at EOF is not an error.
 func readAt(f *os.File, buf []byte, off int64) (int, error) {
 	n, err := f.ReadAt(buf, off)
 	if err == io.EOF {

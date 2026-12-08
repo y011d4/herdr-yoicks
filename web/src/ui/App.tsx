@@ -274,7 +274,7 @@ function openDefaultDesk(): boolean {
 let routeRendered = false;
 
 // Desk (#/desk) is the orchestrator's chat as the app's main screen: the pane view
-// (view.deskMode) with its own chrome — a status bar of its account's agents,
+// (view.deskMode) with its own chrome — a status bar,
 // dialogue-only chat (no tool calls or injected notifications), a typing bubble with ■
 // while it works, and a plain messenger composer without terminal keys (ui/Pane.tsx).
 
@@ -431,7 +431,6 @@ function openPaneRoute(paneId: string, from: string | null): void {
   // A pane view mounts after the route's watch goes out (handleRoute's wsSendWatch): set the mode it
   // opens on now, or that watch follows the last pane's view.
   view.paneViewMode = openingMode(paneId);
-  // opening a pane clears its pending OS notifications
   dismissNotificationsForPane(paneId);
   markActivePaneSeen();
   openSheet(paneId);
@@ -582,14 +581,12 @@ export function start(): void {
   // Load token from URL or storage
   const token = loadToken();
 
-  // Route on hash change
   window.addEventListener('hashchange', handleRoute);
 
   // Initial route
   if (!token) {
     renderTokenScreen();
   } else {
-    // Connect WS and load initial state
     wsConnect();
     apiGet('/api/state').then((state) => {
       if (store.appState) return; // a WS push landed first: it is newer and has routed already
@@ -613,7 +610,7 @@ export function start(): void {
   // Pause the pane watch while hidden, resume it when visible (the open pane's view
   // re-reads its screen or transcript from its own listener, pane-view.ts)
   document.addEventListener('visibilitychange', () => {
-    if (view.paneViewMode !== 'chat') wsSendWatch(); // pause/resume the pane watch
+    if (view.paneViewMode !== 'chat') wsSendWatch();
     if (document.hidden || !view.activePaneId || view.settingsOpen) return; // a Desk under Settings: as it closes
     // Returning to a pane that's already open (app switch, no route change) won't
     // fire handleRoute, so clear any OS notification raised for it while hidden.

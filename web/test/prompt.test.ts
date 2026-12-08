@@ -204,8 +204,8 @@ describe('parsePrompt — rejects non-menus', () => {
     assert.equal(parsePrompt('❯ 1. only one option here\nsome text'), null);
   });
 
-  // The regression the branch review asked for: numbered prose sitting just above a
-  // DIFFERENT, non-numbered prompt whose navigation hint would otherwise be borrowed.
+  // Numbered prose sitting just above a DIFFERENT, non-numbered prompt whose navigation hint
+  // would otherwise be borrowed.
   it('does not turn numbered prose above a separate hinted prompt into buttons', () => {
     const screen = [
       'Here is the plan:',

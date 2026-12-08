@@ -1,5 +1,5 @@
 // Command yoicks is the yoicks bridge and its CLI (internal/bridge/cli.go):
-// run | start | stop | status | qr | overview | agent | worktree | orchestrator, and
+// run | start | stop | status | qr | overview | agent | worktree | todo-status, and
 // serve, the bridge itself.
 package main
 

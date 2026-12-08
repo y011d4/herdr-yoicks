@@ -1,7 +1,7 @@
 package main
 
 // The MCP side, as Claude Code does it: the server from --mcp-config (its headers), its tools
-// listed at start (the --permission-prompt-tool one hidden, S0 row 19), calls with a
+// listed at start (the --permission-prompt-tool one hidden), calls with a
 // progressToken, and an interrupt cancelling a call.
 
 import (

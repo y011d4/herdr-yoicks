@@ -1,7 +1,7 @@
 name: Pages
 
-# The public site, https://yoicks.y011d4.com/: the landing (/), the docs (/docs/en/, /docs/ja/), later the VRT viewer
-# (/vrt/) and a demo (/demo/). One build makes all of it (site/: `pnpm run build` → site/dist), and this is the only
+# The public site, https://yoicks.y011d4.com/: the landing (/), the docs (/docs/en/, /docs/ja/), the VRT viewer
+# (/vrt/), later a demo (/demo/). One build makes all of it (site/: `pnpm run build` → site/dist), and this is the only
 # workflow that deploys it: a Pages deploy replaces the whole site.
 #
 # Only from main (a push, or by hand): no pull_request trigger, so a PR's code never deploys and never holds the

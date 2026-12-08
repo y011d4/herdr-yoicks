@@ -7,7 +7,7 @@
  * off at once; a tap opens its editor, as does + Add a schedule, and Add from template…, a menu of the bridge's built-in
  * ones (GET /api/config's, filled for this Desk). Nothing else is built in: a schedule is what is typed here.
  *
- * A sheet as Desk settings' (ui/sheet.ts: a history entry of its own, so Back closes it), the whole screen on a phone,
+ * A sheet as Rules' (ui/sheet.ts: a history entry of its own, so Back closes it), the whole screen on a phone,
  * centered on a PC. Its saves go over the file the form was filled from (useConfig's save with that rev, as Desk
  * settings'), and the bridge reads them each minute: no restart. A save, a Run now and their failures are said in the
  * sheet, never by a toast (one would lie over the button).

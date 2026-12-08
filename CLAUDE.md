@@ -457,8 +457,8 @@ All in `internal/bridge/` (one package):
   `orchestrator.go` writes its orchestrator's cwd, `<data>/desks/<name>/orchestrator/` (data = `$XDG_DATA_HOME` or
   `~/.local/share`, + `herdr-yoicks`: `dataDir`) at bridge start and before each start: CLAUDE.md
   (imports rules.md, then the user's local.md, which is created once and never overwritten),
-  and rules.md (the bundled `orchestrator/rules.md`); a `.claude/settings.json` the TUI orchestrators had there (their
-  yoicks allowlist) is removed. Each runs as the bridge's own child (**Headless orchestrators**, below), with the entry's
+  rules.md (the bundled `orchestrator/rules.md`) and `.claude/settings.json` (agent view off, `disableAgentView`; no
+  permissions: its tools are on its command line). Each runs as the bridge's own child (**Headless orchestrators**, below), with the entry's
   `env`, from its Desk's Start (`POST /api/orchestrators/:name/start`); the TUI mode (an agent in a herdr pane) is gone. Without
   any Desk, there is one named `default` (`prepareDesks` makes its dir). Typically one per Claude account. The state's `orchestrators[]` is built
   from the runners (`clientState`): `paneId` `hl:<name>` while its child runs, `agents` its account's agent panes.

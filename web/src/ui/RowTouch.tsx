@@ -90,7 +90,7 @@ export function useRowTouch({ press, swipe }: { press: () => void; swipe?: { fac
   // Its moves, on the element itself (React's touchmove is passive): once a swipe's or a press's, cancelled, so the
   // browser starts no scroll, nor the fling a fast swipe would leave going: Chrome takes the next tap (one 300ms after the
   // lift, not one 600ms after, over CDP) to stop a fling, and a Dismiss tapped right after the swipe that uncovered it did
-  // nothing (H9.swipe).
+  // nothing.
   const moved = useRef(step);
   moved.current = step;
   const [own] = useState(() => (e: TouchEvent): void => {

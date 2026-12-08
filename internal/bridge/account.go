@@ -1,11 +1,10 @@
 package bridge
 
-// Which Claude account a process / pane / directory belongs to, a port of
-// server/account.ts, so an orchestrator only sees and drives agents of its own
-// account (yoicks overview + `agent` commands). An account is its transcript
-// projects root — CLAUDE_CONFIG_DIR/projects, default ~/.claude/projects — the same
-// key projectsRootForPid derives from a process. Every lookup answers "" (TS: null)
-// when it can't tell, and callers treat that as "not yours" (fail closed).
+// Which Claude account a process / pane / directory belongs to, so an orchestrator
+// only sees and drives agents of its own account (yoicks overview + `agent` commands).
+// An account is its transcript projects root — CLAUDE_CONFIG_DIR/projects, default
+// ~/.claude/projects — the same key projectsRootForPid derives from a process. Every
+// lookup answers "" when it can't tell, and callers treat that as "not yours" (fail closed).
 //
 // Accounts come from the environment: per-dir direnv `.envrc`s export
 // CLAUDE_CONFIG_DIR. Like projectsRootForPid, nothing here holds or prints any
@@ -26,7 +25,7 @@ import (
 )
 
 // accountForConfigDir is CLAUDE_CONFIG_DIR/projects, else <home>/.claude/projects,
-// resolved. home "" = Node's os.homedir() (the TS default, process.env.HOME || homedir()).
+// resolved. home "" = osHomedir().
 func accountForConfigDir(configDir, home string) string {
 	if configDir != "" {
 		return absPath(filepath.Join(configDir, "projects"))
@@ -64,7 +63,7 @@ func parseProcStat(stat string) (comm string, ppid int, ok bool) {
 	if len(fields) < 2 {
 		return "", 0, false
 	}
-	// Number(): an empty field is 0
+	// an empty field is 0
 	if f := jsTrim(fields[1]); f != "" {
 		n, err := strconv.Atoi(f)
 		if err != nil {
@@ -180,7 +179,6 @@ type PaneAccountCache struct {
 	dropped   map[string]bool // pending lookups whose pane lost its agent meanwhile
 }
 
-// newPaneAccountCache is paneAccountCache (TS defaults: ttl 60 s, now time.Now).
 func newPaneAccountCache(lookup func(paneID string) (string, error), onChange func(), ttl time.Duration, now func() time.Time) *PaneAccountCache {
 	return &PaneAccountCache{
 		lookup: lookup, onChange: onChange, ttl: ttl, now: now,
@@ -231,7 +229,7 @@ func (c *PaneAccountCache) Refresh(agentPanes []string) {
 	}
 }
 
-// check is one lookup, in the TS's two steps: its answer (.then), then the cleanup (.finally).
+// check is one lookup, in two steps: its answer, then the cleanup.
 func (c *PaneAccountCache) check(id string) {
 	account, err := c.lookup(id)
 	c.mu.Lock()
@@ -288,8 +286,8 @@ func direnvVar(dir, name string) (string, bool) {
 	cmd.Env = env
 	stdout := &cappedBuffer{max: 64 * 1024}
 	cmd.Stdout = stdout
-	cmd.Stderr = &cappedBuffer{max: 64 * 1024} // execFile's maxBuffer caps stderr too
-	cmd.WaitDelay = time.Second                // something the .envrc left running can't hold the pipes past the timeout
+	cmd.Stderr = &cappedBuffer{max: 64 * 1024}
+	cmd.WaitDelay = time.Second // something the .envrc left running can't hold the pipes past the timeout
 	if cmd.Run() != nil {
 		return "", false
 	}

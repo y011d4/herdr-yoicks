@@ -55,7 +55,7 @@ const band = ([x0, y0, x1, y1, x2, y2, x3, y3], half, t0 = 0, t1 = 1, off = () =
   }
   return [...a, ...b.reverse()].map((p) => p.map(f).join(' ')).join(' L');
 };
-// The left ear's line, from inside the head out to its end: it leaves the head where the old stalk did, at 45°, and
+// The left ear's line, from inside the head out to its end: it leaves the head at 45°, and
 // bends out toward its end. 5 on each side of it where it leaves the head, 6.6 from 0.85 on, its end round (a circle
 // as wide as the band's end, so the two meet without a step). g: grown by that much all round (the line in the tile's
 // blue around the lead).

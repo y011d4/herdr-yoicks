@@ -1,7 +1,7 @@
 package bridge
 
-// Pure text overview of every herdr agent, a port of server/overview.ts, for an
-// orchestrator agent to read via `yoicks overview`. No I/O: the CLI fetches
+// Pure text overview of every herdr agent, for an orchestrator agent to read via
+// `yoicks overview`. No I/O: the CLI fetches
 // agent.list / session.snapshot, each agent's transcript items or screen text,
 // and passes them in. Output is plain, compact, ANSI-free text.
 
@@ -13,7 +13,7 @@ import (
 	"strings"
 )
 
-// OverviewAgent is an agent.list entry (RawAgent in overview.ts).
+// OverviewAgent is an agent.list entry.
 type OverviewAgent struct {
 	Name          string           `json:"name"`
 	PaneID        string           `json:"pane_id"`
@@ -26,8 +26,7 @@ type OverviewAgent struct {
 	AgentSession  *RawAgentSession `json:"agent_session"`
 }
 
-// OverviewSnapshot is the part of session.snapshot the overview reads (RawSnapshot
-// in overview.ts).
+// OverviewSnapshot is the part of session.snapshot the overview reads.
 type OverviewSnapshot struct {
 	Workspaces []RawWorkspace `json:"workspaces"`
 	Tabs       []RawTab       `json:"tabs"`

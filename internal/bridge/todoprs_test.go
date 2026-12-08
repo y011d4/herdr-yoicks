@@ -43,7 +43,7 @@ func TestPRArgsAndStates(t *testing.T) {
 	if !slices.Equal(args, want) {
 		t.Errorf("%q", args)
 	}
-	// GitHub's answer (as seen 2026-12-03): a merged PR (its failing CI and conflicts don't count), none, an issue, an open
+	// GitHub's answer: a merged PR (its failing CI and conflicts don't count), none, an issue, an open
 	// one ready to merge as far as is known (checks pending, mergeable unknown), one that isn't (all four reasons)
 	urls = append(urls, "https://github.com/o/r/pull/5")
 	head := func(ci string) string { return `"commits":{"nodes":[{"commit":{"statusCheckRollup":` + ci + `}}]}` }

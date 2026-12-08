@@ -61,8 +61,7 @@ func TestMain(m *testing.M) {
 	os.Exit(code)
 }
 
-// Every fakeherdr scenario, run against this client, must report what the
-// TypeScript client it was ported from (since deleted) reported in testdata/scenarios.
+// Every fakeherdr scenario, run against this client, must report what testdata/scenarios holds.
 func TestHerdrClientMatchesTypeScriptRecordings(t *testing.T) {
 	for _, sc := range fakeherdr.Scenarios {
 		t.Run(sc.Name, func(t *testing.T) {

@@ -141,8 +141,8 @@ function showSystemNotification(title: string, body: string, paneId: string): vo
 }
 
 // One notification per pane (tag), and renotify: a new one replacing the pane's older one still in
-// the notification center alerts again; without it the replacement is silent (the "first one never
-// arrives" report). TypeScript's DOM lib dropped renotify, browsers didn't.
+// the notification center alerts again; without it the replacement is silent.
+// TypeScript's DOM lib dropped renotify, browsers didn't.
 const notificationOptions = (body: string, paneId: string): NotificationOptions =>
   ({ body, tag: paneId, renotify: true }) as NotificationOptions;
 
