@@ -47,7 +47,9 @@ func numbers(from, to int) string {
 
 func write(t *testing.T, path, data string) string {
 	t.Helper()
-	os.MkdirAll(filepath.Dir(path), 0o755)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		t.Fatal(err)
+	}
 	if err := os.WriteFile(path, []byte(data), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -68,12 +70,18 @@ func TestResolve(t *testing.T) {
 	root, outside := t.TempDir(), t.TempDir()
 	proj := filepath.Join(root, Slug("/w/proj"))
 	real := write(t, filepath.Join(proj, "sessone.jsonl"), "{}\n")
-	os.Symlink(real, filepath.Join(proj, "sessin.jsonl"))
-	os.Symlink(write(t, filepath.Join(outside, "secret.jsonl"), "{}\n"), filepath.Join(proj, "sessout.jsonl"))
-	os.MkdirAll(filepath.Join(proj, "sessdir.jsonl"), 0o755)
 	moved := write(t, filepath.Join(root, "-w-launched", "sessmoved.jsonl"), "{}\n")
 	other := write(t, filepath.Join(Home, ".config", "claude", "acct", "projects", Slug("/w/proj"), "sessacct.jsonl"), "{}\n")
-	os.MkdirAll(filepath.Join(Home, ".config", "claude", "noprojects"), 0o755)
+	for _, err := range []error{
+		os.Symlink(real, filepath.Join(proj, "sessin.jsonl")),
+		os.Symlink(write(t, filepath.Join(outside, "secret.jsonl"), "{}\n"), filepath.Join(proj, "sessout.jsonl")),
+		os.MkdirAll(filepath.Join(proj, "sessdir.jsonl"), 0o755),
+		os.MkdirAll(filepath.Join(Home, ".config", "claude", "noprojects"), 0o755),
+	} {
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
 	realOf := func(p string) string { r, _ := filepath.EvalSymlinks(p); return r }
 	for _, c := range []struct{ name, session, cwd, want string }{
 		{"a file under the cwd's slug", "sessone", "/w/proj", realOf(real)},
