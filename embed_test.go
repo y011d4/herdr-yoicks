@@ -29,12 +29,14 @@ import (
 // 752,447 bytes, main 742,540; its cold open 234,542). Then down to 740 KB with the threads taken out (2026-12-07:
 // 736,092 bytes, main 754,067); its cold open, 230,330 (main 234,878), is still over 230 KB, so that budget stays.
 // Down to 725 KB and 230 KB with Recent activity taken out (2026-12-07: 722,122 bytes, main 736,092; its cold open 226,353).
+// Up to 730 KB with the topics in a PC's right pane (2026-12-08: 727,188 bytes, main 721,534; its cold open 227,621), the
+// user's to approve in its PR.
 const (
 	// what a phone downloads: the bridge sends these files' brotli copies to a browser over
 	// HTTPS (all of them accept br there; internal/bridge/http.go)
 	coldOpenBudget = 230_000
 	// what it parses and compiles, whatever the transfer
-	jsRawBudget = 725_000
+	jsRawBudget = 730_000
 )
 
 // TestWebBuild checks the embedded web/dist (pnpm run build:web): the files the app

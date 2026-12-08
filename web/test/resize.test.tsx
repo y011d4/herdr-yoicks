@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
-// ui/Resize.tsx, a PC's handle on the Desk's column: the width clamped to its column's limits, kept in
-// localStorage and on the root's CSS variable (null: the default again), ←/→ on a focused handle, a double click.
+// ui/Resize.tsx, a PC's handles on the Desk's column and the right pane (its topics): the width clamped to its column's
+// limits, kept in localStorage and on the root's CSS variable (null: the default again), ←/→ on a focused handle, a double
+// click.
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -34,6 +35,8 @@ describe('resizable columns', () => {
     assert.equal(clampWidth(PANELS.desk, 100), 220);
     assert.equal(clampWidth(PANELS.desk, 9999), 560);
     assert.equal(clampWidth(PANELS.desk, 333.6), 334);
+    assert.equal(clampWidth(PANELS.topics, 0), 280);
+    assert.equal(clampWidth(PANELS.topics, 800), 560);
   });
 
   it("keeps a width in this browser and on the root's variable; null puts the default back", () => {
@@ -47,8 +50,10 @@ describe('resizable columns', () => {
 
   it('sets the kept widths at load, clamped; junk is no width', () => {
     localStorage.setItem('herdr_desk_w', '100');
+    localStorage.setItem('herdr_thread_w', '720'); // the right pane's, as Recent activity left it
     loadWidths();
     assert.equal(pref(PANELS.desk), '220px');
+    assert.equal(pref(PANELS.topics), '560px');
     setWidth(PANELS.desk, null);
     localStorage.setItem('herdr_desk_w', 'wide');
     loadWidths();
@@ -71,6 +76,19 @@ describe('resizable columns', () => {
     assert.equal(localStorage.getItem('herdr_desk_w'), String(300 - STEP));
     await key(desk, 'Enter'); // only the arrows
     assert.equal(pref(PANELS.desk), `${300 - STEP}px`);
+    // the right pane's left edge: ← widens it
+    column(PANELS.topics, 360);
+    const side = (await render(<ResizeHandle panel={PANELS.topics} className="" />)).container.querySelector<HTMLElement>('[role="separator"]')!;
+    await key(side, 'ArrowLeft');
+    assert.equal(pref(PANELS.topics), `${360 + STEP}px`);
+    await key(side, 'ArrowRight');
+    await key(side, 'ArrowRight');
+    assert.equal(localStorage.getItem('herdr_thread_w'), String(360 - STEP));
+    side.setPointerCapture = () => {};
+    await pointer(side, 'pointerdown', 500); // dragged left: wider
+    await pointer(side, 'pointermove', 400);
+    await pointer(side, 'lostpointercapture', 400);
+    assert.equal(localStorage.getItem('herdr_thread_w'), String(360 - STEP + 100));
 
     await fire(() => desk.dispatchEvent(new MouseEvent('dblclick', { bubbles: true })));
     assert.equal(pref(PANELS.desk), '');
@@ -132,6 +150,10 @@ describe('resizable columns', () => {
   it("has style.css's limits: its floors and its defaults", () => {
     const css = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../style.css'), 'utf8');
     assert.match(css, /--desk-w: max\(220px, min\(var\(--desk-pref, 300px\)/);
+    assert.match(css, /--topics-w: max\(280px, min\(var\(--topics-pref, 360px\)/);
+    assert.match(css, /100vw - 68px - 336px - var\(--topics-room, 0px\)/, "the Desk's column leaves the pane its room");
+    assert.match(css, /--topics-room: 280px/);
+    assert.equal(PANELS.topics.min, 280);
     assert.equal(PANELS.desk.min, 220);
   });
 });

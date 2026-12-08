@@ -1,8 +1,8 @@
 /**
  * ui/App.tsx — the app shell, drawn into #app: on a wide screen the PC sidebar, the rail of Desks (ui/Sidebar.tsx;
  * a phone has them in a drawer, ui/DeskDrawer.tsx), the topbar (the screen on show fills its three slots), the connection dot and the reconnect
- * banner, #screen, the toasts, the agent drawer and the
- * modals (portalled into #modal-root). Hash routing:
+ * banner, #screen, a PC's right pane beside it (the Desk's topics: ui/Topics.tsx's TopicsPane), the toasts, the agent
+ * drawer and the modals (portalled into #modal-root). Hash routing:
  *   #/desk/:name    — an orchestrator's Desk; #/desk opens the last one used
  *   #/pane/:id      — a pane, in a drawer (ui/AgentDrawer.tsx; its body: ui/Pane.tsx, pane-view.ts)
  *                     over the screen it was opened from (view.paneBackRoute), which stays as it is
@@ -37,6 +37,7 @@ import { Settings } from './Settings.tsx';
 import { SettingsSheet } from './SettingsSheet.tsx';
 import { Sidebar } from './Sidebar.tsx';
 import { Toasts } from './Toasts.tsx';
+import { TopicsPane } from './Topics.tsx';
 import { Token } from './Token.tsx';
 
 export interface Topbar { title?: ReactNode; left?: ReactNode; right?: ReactNode }
@@ -126,6 +127,8 @@ export function App() {
         Reconnecting&hellip;
       </div>
       <main id="screen" inert={under}>{slot(node)}</main>
+      {/* a PC's right pane: the topics of the Desk on show, a third column while it runs */}
+      {side && desk && <TopicsPane desk={desk} covered={!!under} />}
       <div id="toast-container" aria-live="assertive" aria-atomic="false"><Toasts /></div>
       {/* a phone's drawer of Desks: its rail has the connection's dot too (the topbar's keeps the id) */}
       {createPortal(<>{!side && kind !== 'token' && <DeskDrawer desk={desk} dot={<div {...dotProps}></div>} />}<AgentDrawer sheet={kind === 'token' ? null : drawer} actions={agentActions} />
