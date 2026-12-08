@@ -214,3 +214,14 @@ func TestAskQuestions(t *testing.T) {
 		t.Errorf("not JSON: %+v", q)
 	}
 }
+
+// The stream model passes encoding/json's values, not jsonParse's.
+func TestToolResultText(t *testing.T) {
+	var content any
+	if err := json.Unmarshal([]byte(`[{"type":"text","text":"boom"},{"type":"image"}]`), &content); err != nil {
+		t.Fatal(err)
+	}
+	if got := ToolResultText(content); got != "boom[image]" {
+		t.Errorf("got %q", got)
+	}
+}

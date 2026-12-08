@@ -1082,8 +1082,8 @@ func (r *headlessRunner) inTranscript(id string) bool {
 		return false
 	}
 	defer f.Close()
-	if end, err := f.Seek(0, io.SeekEnd); err == nil && end > transcript.TailMaxBytes {
-		f.Seek(end-transcript.TailMaxBytes, io.SeekStart)
+	if end, err := f.Seek(0, io.SeekEnd); err == nil {
+		f.Seek(max(0, end-transcript.TailMaxBytes), io.SeekStart)
 	}
 	b, _ := io.ReadAll(io.LimitReader(f, transcript.TailMaxBytes))
 	return bytes.Contains(b, []byte(`"`+id+`"`))

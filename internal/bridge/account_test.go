@@ -251,3 +251,13 @@ func TestProjectsRootForPid(t *testing.T) {
 		t.Errorf("pid 0: got %q", got)
 	}
 }
+
+// exec.Cmd copies a pipe with io.Copy, which takes a writer's ReadFrom over its Write: the cap must hold there too.
+func TestCappedBuffer(t *testing.T) {
+	out := &cappedBuffer{max: 4}
+	cmd := exec.Command("echo", "12345")
+	cmd.Stdout = out
+	if err := cmd.Run(); err == nil || out.Len() > 4 {
+		t.Fatalf("err %v, kept %q", err, out.String())
+	}
+}

@@ -1705,6 +1705,22 @@ func TestHeadlessImageBlocks(t *testing.T) {
 	}
 }
 
+// A message an interrupt cancelled after Claude Code wrote its line is in the transcript, whatever its size.
+func TestInTranscript(t *testing.T) {
+	cfg, dir := t.TempDir(), t.TempDir()
+	r := &headlessRunner{def: OrchestratorDef{Dir: dir, Env: map[string]string{"CLAUDE_CONFIG_DIR": cfg}}, sessionID: "s1"}
+	file := filepath.Join(cfg, "projects", transcript.Slug(dir), "s1.jsonl")
+	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(file, []byte(`{"type":"user","uuid":"u1"}`+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if !r.inTranscript("u1") || r.inTranscript("u2") {
+		t.Errorf("u1 %v, u2 %v: want true, false", r.inTranscript("u1"), r.inTranscript("u2"))
+	}
+}
+
 // The user's messages are in the state from their write (the outbox), so the chat shows a second one sent mid-turn at
 // once, not only once Claude Code takes it in; one a child never took in is undelivered, kept until resent or dismissed.
 func TestHeadlessOutbox(t *testing.T) {

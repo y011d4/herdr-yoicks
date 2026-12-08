@@ -15,6 +15,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"os"
 	"os/exec"
@@ -56,6 +57,11 @@ func (b *cappedBuffer) Write(p []byte) (int, error) {
 		return 0, errors.New("maxBuffer exceeded")
 	}
 	return b.Buffer.Write(p)
+}
+
+// ReadFrom hides bytes.Buffer's, which io.Copy (exec.Cmd's copy of a pipe) would take over Write, and so past max.
+func (b *cappedBuffer) ReadFrom(r io.Reader) (int64, error) {
+	return io.Copy(struct{ io.Writer }{b}, r)
 }
 
 // projectsRootForPid is a claude process's account, from its own environment via Linux /proc:
