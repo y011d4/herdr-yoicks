@@ -5,7 +5,7 @@
  * they make (splitThread, topicItems). chat/ChatLog.tsx draws the items;
  * pane-view.ts owns the container and its live updates.
  *
- * TimelineItem mirrors the Go bridge's (internal/bridge/types.go): the two share
+ * TimelineItem mirrors the Go bridge's (internal/model/types.go): the two share
  * only the wire contract (same rule as types.ts). Keep the two in sync.
  */
 
@@ -520,7 +520,7 @@ export function conversationItems(items: TimelineItem[], calls = new Map<string,
 // `post`, the first post after `todo` calls (in `calls`, across appends): theirs, and the calls placed
 function afterTodo(post: TimelineItem, calls: Map<string, ToolUse>): TimelineItem {
   const ids = [...calls.values()].flatMap((c) => (c.name === TODO_TOOL ? c.id : []));
-  // a call that adds items: its summary is its input's keys (transcript_normalize.go's generic one), `add` among them
+  // a call that adds items: its summary is its input's keys (internal/transcript/normalize.go's generic one), `add` among them
   if (ids.some((id) => calls.get(`todo:${id}`)?.summary.split(', ').includes('add'))) todoAdded.add(post);
   for (const id of ids) calls.delete(`todo:${id}`);
   if (ids.length) todoPosts.set(post, ids);
