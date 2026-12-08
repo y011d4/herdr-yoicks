@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -972,7 +973,7 @@ func TestHeadlessResumesFromAnotherProjectDir(t *testing.T) {
 	}
 	projects := filepath.Join(cfg, "projects")
 	dir, _ := filepath.EvalSymlinks(b.srv.headless[b.name].def.Dir) // the cwd as the child sees it (macOS: /private/var)
-	slug := slugForCwd(dir)
+	slug := transcript.Slug(dir)
 	if err := os.Rename(filepath.Join(projects, slug), filepath.Join(projects, slug+"-old")); err != nil {
 		t.Fatal(err)
 	}
@@ -1652,8 +1653,8 @@ func TestHeadlessHasTranscript(t *testing.T) {
 	// under its own cwd's slug it needs no listing: a projects dir it may only traverse still counts
 	dir, _ := filepath.EvalSymlinks(t.TempDir())
 	own := filepath.Join(t.TempDir(), "projects")
-	os.MkdirAll(filepath.Join(own, slugForCwd(dir)), 0o700)
-	os.WriteFile(filepath.Join(own, slugForCwd(dir), r.sessionID+".jsonl"), []byte("{}\n"), 0o600)
+	os.MkdirAll(filepath.Join(own, transcript.Slug(dir)), 0o700)
+	os.WriteFile(filepath.Join(own, transcript.Slug(dir), r.sessionID+".jsonl"), []byte("{}\n"), 0o600)
 	os.Chmod(own, 0o311)
 	t.Cleanup(func() { os.Chmod(own, 0o700) })
 	here := newHeadlessRunner(def(dir, filepath.Dir(own)), "")

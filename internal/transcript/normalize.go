@@ -1,16 +1,10 @@
-package bridge
+package transcript
 
-// Pure transcript normalizer. No I/O.
+// The pure part: one line of a Claude Code JSONL session transcript → the chat's TimelineItems. No I/O.
 //
-// Turns one line of a Claude Code JSONL session transcript
-// (~/.claude/projects/<slug>/<sessionId>.jsonl) into zero or more display-ready
-// TimelineItems for the PWA's chat view.
-//
-// The JSONL format is Claude Code's own, private and undocumented: tolerate
-// unknown line/block types by skipping them (forward compatibility) rather than
-// failing. Only the fields we render are read. Lines are decoded into plain JSON
-// values (jsObject, []any, string, json.Number, bool, nil) and inspected
-// JavaScript-style (typeof, === true, truthiness).
+// The JSONL format is Claude Code's own, private and undocumented: unknown line and block types are skipped (forward
+// compatibility), never an error. Lines are decoded into plain JSON values (*jsObject, []any, string, json.Number,
+// bool, nil) and read JavaScript-style (typeof, === true, truthiness).
 
 import (
 	"encoding/base64"
@@ -24,22 +18,23 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
-// Cap oversized fields so a single line can't bloat a WS frame. Conversational
-// text (user/assistant) is the content itself and kept whole; thinking and tool
-// results are previews and truncated. Lengths are in UTF-16 code units, like JS.
+// Caps so a single line can't bloat a WS frame. Conversational text (user/assistant) is kept whole; thinking and tool
+// results are previews. Lengths are in UTF-16 code units, like JS.
 const (
 	thinkingMax = 8_000
 	resultMax   = 4_000
 	summaryMax  = 200
 )
 
-// narration: whether a thinking block is the words the model says to the user between its tool
-// calls (an explanation before a question, say), which Claude Code shows as its reply. The API
-// tags it in the signature (base64 protobuf): the string at field 2 → 1 → 8 is "narration", where
-// thinking has "thinking" (Claude Code 2.1.322's classifier; the transcript has no other mark).
-func narration(signature string) bool {
+// Narration is whether a thinking block is the words the model says to the user between its tool calls (an
+// explanation before a question, say), which Claude Code shows as its reply. The API tags it in the signature (base64
+// protobuf): the string at field 2 → 1 → 8 is "narration", where thinking has "thinking" (Claude Code 2.1.322's
+// classifier; the transcript has no other mark).
+func Narration(signature string) bool {
 	b, err := base64.RawStdEncoding.DecodeString(strings.TrimRight(signature, "="))
 	for _, field := range []uint64{2, 1, 8} {
 		if err != nil || b == nil {
@@ -50,8 +45,8 @@ func narration(signature string) bool {
 	return string(b) == "narration"
 }
 
-// protoBytes is the last length-delimited value of field n in the protobuf message b; nil when it
-// has none or doesn't parse whole.
+// protoBytes is the last length-delimited value of field n in the protobuf message b; nil when it has none or doesn't
+// parse whole.
 func protoBytes(b []byte, n uint64) []byte {
 	var found []byte
 	for len(b) > 0 {
@@ -93,8 +88,8 @@ func protoBytes(b []byte, n uint64) []byte {
 
 // ── JSON.parse, JavaScript-style ─────────────────────────────────────────────
 
-// jsObject is a decoded JSON object that keeps JavaScript's key order, which
-// summarizeToolInput's fallback depends on (Object.values / Object.keys).
+// jsObject is a decoded JSON object that keeps JavaScript's key order, which summarizeToolInput's fallback depends on
+// (Object.values / Object.keys).
 type jsObject struct {
 	keys []string // first-occurrence order; a duplicate key keeps its place, last value wins
 	vals map[string]any
@@ -108,8 +103,8 @@ func jsGet(v any, k string) any {
 	return nil
 }
 
-// jsEntries is Object.keys and Object.values: array-index keys first in numeric
-// order, then the rest in insertion order. For an array, its indices and elements.
+// jsEntries is Object.keys and Object.values: array-index keys first in numeric order, then the rest in insertion
+// order. For an array, its indices and elements.
 func jsEntries(v any) (keys []string, vals []any) {
 	switch x := v.(type) {
 	case *jsObject:
@@ -137,24 +132,6 @@ func jsArrayIndex(k string) (uint64, bool) {
 	}
 	n, err := strconv.ParseUint(k, 10, 32)
 	return n, err == nil && n < 1<<32-1
-}
-
-// jsTruthy is JavaScript truthiness for a decoded JSON value.
-func jsTruthy(v any) bool {
-	switch x := v.(type) {
-	case nil:
-		return false
-	case bool:
-		return x
-	case string:
-		return x != ""
-	case json.Number:
-		f, _ := strconv.ParseFloat(string(x), 64) // out of range: ±Inf (truthy) or 0
-		return f != 0
-	case float64: // encoding/json's numbers (config.json)
-		return x != 0 && x == x
-	}
-	return true // objects and arrays
 }
 
 // jsonParse is JSON.parse: ok=false for anything JSON.parse would throw on.
@@ -218,15 +195,8 @@ func jsonValue(d *json.Decoder, depth int) (any, error) {
 
 // ── normalizer ───────────────────────────────────────────────────────────────
 
-func truncateUnits(s string, max int) (string, bool) {
-	if jsLen(s) <= max {
-		return s, false
-	}
-	return jsSlice(s, max), true
-}
-
-// toMs is Date.parse of a transcript timestamp, or nil. Claude Code writes
-// toISOString() (RFC 3339 in UTC); the other forms Date.parse accepts aren't read.
+// toMs is Date.parse of a transcript timestamp, or nil. Claude Code writes toISOString() (RFC 3339 in UTC); the other
+// forms Date.parse accepts aren't read.
 func toMs(timestamp any) *int64 {
 	s, ok := timestamp.(string)
 	if !ok {
@@ -247,8 +217,7 @@ func strOr(v any, def string) string {
 	return def
 }
 
-// summarizeToolInput is a short one-line summary of a tool call, tuned per
-// well-known tool.
+// summarizeToolInput is a tool call's one-line summary, by the well-known tools' key fields.
 func summarizeToolInput(name string, input any) string {
 	switch input.(type) {
 	case *jsObject, []any:
@@ -264,7 +233,7 @@ func summarizeToolInput(name string, input any) string {
 		s = str("file_path")
 	case "Glob", "Grep":
 		s = str("pattern")
-		if jsTruthy(jsGet(input, "path")) {
+		if model.JSTruthy(jsGet(input, "path")) {
 			s += " in " + str("path")
 		}
 	case "Task":
@@ -278,14 +247,14 @@ func summarizeToolInput(name string, input any) string {
 		if qs, ok := jsGet(input, "questions").([]any); ok && len(qs) > 0 {
 			q0 = qs[0]
 		}
-		s = firstNonEmpty(strOr(jsGet(q0, "question"), ""), strOr(jsGet(q0, "header"), ""))
+		s = model.FirstNonEmpty(strOr(jsGet(q0, "question"), ""), strOr(jsGet(q0, "header"), ""))
 	case "WebFetch", "WebSearch":
-		s = firstNonEmpty(str("url"), str("query"))
+		s = model.FirstNonEmpty(str("url"), str("query"))
 	case "mcp__yoicks__agent_prompt": // the Desk's notice of it parses `<name>: ` (transcript.ts's conversationItems)
-		line, _, _ := strings.Cut(jsTrim(str("text")), "\n")
+		line, _, _ := strings.Cut(model.JSTrim(str("text")), "\n")
 		s = str("name") + ": " + line
 	default:
-		// generic: first string-valued field, else compact key list
+		// the first string-valued field, else the keys
 		keys, vals := jsEntries(input)
 		s = strings.Join(keys, ", ")
 		for _, v := range vals {
@@ -295,38 +264,44 @@ func summarizeToolInput(name string, input any) string {
 			}
 		}
 	}
-	if jsLen(s) > summaryMax {
-		return jsSlice(s, summaryMax) + "…"
+	if model.JSLen(s) > summaryMax {
+		return model.JSSlice(s, summaryMax) + "…"
 	}
 	return s
 }
 
-func extractTodos(input any) []TodoEntry {
+func extractTodos(input any) []model.TodoEntry {
 	todos, ok := jsGet(input, "todos").([]any)
 	if !ok {
 		return nil
 	}
-	out := make([]TodoEntry, 0, len(todos))
+	out := make([]model.TodoEntry, 0, len(todos))
 	for _, t := range todos {
-		out = append(out, TodoEntry{Content: strOr(jsGet(t, "content"), ""), Status: strOr(jsGet(t, "status"), "")})
+		out = append(out, model.TodoEntry{Content: strOr(jsGet(t, "content"), ""), Status: strOr(jsGet(t, "status"), "")})
 	}
 	return out
 }
 
-func extractAsk(input any) []AskQuestion {
+// AskQuestions is an AskUserQuestion's questions, from its input as JSON; nil when it has none.
+func AskQuestions(inputJSON string) []model.AskQuestion {
+	input, _ := jsonParse(inputJSON)
+	return extractAsk(input)
+}
+
+func extractAsk(input any) []model.AskQuestion {
 	questions, ok := jsGet(input, "questions").([]any)
 	if !ok {
 		return nil
 	}
-	out := make([]AskQuestion, 0, len(questions))
+	out := make([]model.AskQuestion, 0, len(questions))
 	for _, q := range questions {
 		opts, _ := jsGet(q, "options").([]any)
-		options := make([]AskOption, 0, len(opts))
+		options := make([]model.AskOption, 0, len(opts))
 		for _, op := range opts {
-			options = append(options, AskOption{Label: strOr(jsGet(op, "label"), ""), Description: strOr(jsGet(op, "description"), ""),
+			options = append(options, model.AskOption{Label: strOr(jsGet(op, "label"), ""), Description: strOr(jsGet(op, "description"), ""),
 				Preview: strOr(jsGet(op, "preview"), "")})
 		}
-		out = append(out, AskQuestion{
+		out = append(out, model.AskQuestion{
 			Question:    strOr(jsGet(q, "question"), ""),
 			Header:      strOr(jsGet(q, "header"), ""),
 			MultiSelect: jsGet(q, "multiSelect") == true,
@@ -336,9 +311,8 @@ func extractAsk(input any) []AskQuestion {
 	return out
 }
 
-// toolResultText flattens a tool_result content field (string, or array of
-// text/blocks) to text.
-func toolResultText(content any) string {
+// ToolResultText is a tool_result's content (a string, or text and image blocks) as text.
+func ToolResultText(content any) string {
 	switch c := content.(type) {
 	case string:
 		return c
@@ -358,8 +332,7 @@ func toolResultText(content any) string {
 
 var base64Data = regexp.MustCompile(`^[A-Za-z0-9+/]+={0,2}$`)
 
-// imageURL is a user's image block as a data: URL, or "" for any other source or type: it goes
-// into an <img src>.
+// imageURL is a user's image block as a data: URL, or "" for any other source or type: it goes into an <img src>.
 func imageURL(block any) string {
 	src := jsGet(block, "source")
 	mt, _ := jsGet(src, "media_type").(string)
@@ -372,7 +345,7 @@ func imageURL(block any) string {
 
 // withID gives a line's user items id: the line's uuid (a queued_command's source_uuid), which is the one a
 // headless orchestrator's message was written with (its outbox's), so the chat drops that entry once it has the item.
-func withID(items []TimelineItem, id any) []TimelineItem {
+func withID(items []model.TimelineItem, id any) []model.TimelineItem {
 	s, _ := id.(string)
 	for i := range items {
 		if items[i].Kind == "user" {
@@ -382,14 +355,14 @@ func withID(items []TimelineItem, id any) []TimelineItem {
 	return items
 }
 
-// userItems is a user turn's content (a string, or text / image / tool_result blocks) as
-// TimelineItems. Its images go with its last words, or alone.
-func userItems(content any, sidechain bool, ts *int64) []TimelineItem {
-	var out []TimelineItem
+// userItems is a user turn's content (a string, or text / image / tool_result blocks) as TimelineItems. Its images go
+// with its last words, or alone.
+func userItems(content any, sidechain bool, ts *int64) []model.TimelineItem {
+	var out []model.TimelineItem
 	switch c := content.(type) {
 	case string:
-		if text := jsTrim(c); text != "" {
-			out = append(out, TimelineItem{Kind: "user", Text: text, Sidechain: sidechain, TS: ts})
+		if text := model.JSTrim(c); text != "" {
+			out = append(out, model.TimelineItem{Kind: "user", Text: text, Sidechain: sidechain, TS: ts})
 		}
 	case []any:
 		var images []string
@@ -400,16 +373,16 @@ func userItems(content any, sidechain bool, ts *int64) []TimelineItem {
 					images = append(images, url)
 				}
 			case "text":
-				if t, ok := jsGet(b, "text").(string); ok && jsTrim(t) != "" {
-					out = append(out, TimelineItem{Kind: "user", Text: t, Sidechain: sidechain, TS: ts})
+				if t, ok := jsGet(b, "text").(string); ok && model.JSTrim(t) != "" {
+					out = append(out, model.TimelineItem{Kind: "user", Text: t, Sidechain: sidechain, TS: ts})
 				}
 			case "tool_result":
-				text, truncated := truncateUnits(toolResultText(jsGet(b, "content")), resultMax)
+				text, truncated := model.TruncateUnits(ToolResultText(jsGet(b, "content")), resultMax)
 				var forID *string
 				if id, ok := jsGet(b, "tool_use_id").(string); ok {
 					forID = &id
 				}
-				out = append(out, TimelineItem{
+				out = append(out, model.TimelineItem{
 					Kind: "tool_result", ForID: forID, Text: text, Truncated: truncated,
 					IsError: jsGet(b, "is_error") == true, Sidechain: sidechain, TS: ts,
 				})
@@ -418,7 +391,7 @@ func userItems(content any, sidechain bool, ts *int64) []TimelineItem {
 		if n := len(out); len(images) > 0 && n > 0 && out[n-1].Kind == "user" {
 			out[n-1].Images = images
 		} else if len(images) > 0 {
-			out = append(out, TimelineItem{Kind: "user", Images: images, Sidechain: sidechain, TS: ts})
+			out = append(out, model.TimelineItem{Kind: "user", Images: images, Sidechain: sidechain, TS: ts})
 		}
 	}
 	return out
@@ -440,7 +413,7 @@ func compactFailure(o any) (string, bool) {
 		return "", false
 	}
 	content, _ := jsGet(o, "content").(string)
-	why := strings.TrimSpace(stripAnsi(localOutputTag.ReplaceAllString(content, "")))
+	why := strings.TrimSpace(model.StripANSI(localOutputTag.ReplaceAllString(content, "")))
 	switch run := jsGet(o, "commandRun"); {
 	case strings.HasPrefix(why, "Compacted"): // a success's words, should a version write them here
 		return "", false
@@ -451,16 +424,15 @@ func compactFailure(o any) (string, bool) {
 	}
 }
 
-// normalizeLine maps one raw JSONL line to zero or more TimelineItems: none for
-// lines we don't render (meta, system, snapshots, unparseable).
-func normalizeLine(rawLine string) []TimelineItem {
+// NormalizeLine is one raw JSONL line's TimelineItems: none for a line the chat doesn't show (meta, system, snapshots,
+// unparseable).
+func NormalizeLine(rawLine string) []model.TimelineItem {
 	o, _ := jsonParse(rawLine)
-	// A valid-but-non-object line (null, array, number, string) has no fields to read.
 	if _, ok := o.(*jsObject); !ok {
 		return nil
 	}
-	// Injected context / bookkeeping lines are not conversation, nor the summary a compaction
-	// leaves for the model (Claude Code shows it only on request).
+	// Injected context and bookkeeping are not conversation, nor the summary a compaction leaves for the model (Claude
+	// Code shows it only on request).
 	if jsGet(o, "isMeta") == true || jsGet(o, "isCompactSummary") == true {
 		return nil
 	}
@@ -474,24 +446,23 @@ func normalizeLine(rawLine string) []TimelineItem {
 		if jsGet(jsGet(o, "compactMetadata"), "trigger") == "auto" {
 			text += " automatically"
 		}
-		return withID([]TimelineItem{{Kind: "user", Text: text, Sidechain: sidechain, TS: ts}}, jsGet(o, "uuid"))
+		return withID([]model.TimelineItem{{Kind: "user", Text: text, Sidechain: sidechain, TS: ts}}, jsGet(o, "uuid"))
 	}
 	if why, ok := compactFailure(o); ok {
 		text := "[yoicks] compaction failed"
 		if why != "" {
 			text += ": " + why
 		}
-		return withID([]TimelineItem{{Kind: "user", Text: text, Sidechain: sidechain, TS: ts}}, jsGet(o, "uuid"))
+		return withID([]model.TimelineItem{{Kind: "user", Text: text, Sidechain: sidechain, TS: ts}}, jsGet(o, "uuid"))
 	}
 	if typ == "system" || typ == "summary" || typ == "file-history-snapshot" {
 		return nil
 	}
 
-	// A message the user sent while the agent was working, taken in mid-turn (at a tool
-	// boundary): Claude Code records it only as this attachment, never as a `user` line.
-	// Other queued commands (task notifications, messages from peer agents) aren't the
-	// user's words and stay hidden. Under claude -p (a headless orchestrator) the user's has
-	// no origin at all; the others always have one.
+	// A message the user sent while the agent was working, taken in mid-turn (at a tool boundary): Claude Code records
+	// it only as this attachment, never as a `user` line. Other queued commands (task notifications, messages from peer
+	// agents) aren't the user's words and stay hidden. Under claude -p (a headless orchestrator) the user's has no
+	// origin at all; the others always have one.
 	if typ == "attachment" {
 		a := jsGet(o, "attachment")
 		if origin := jsGet(a, "origin"); jsGet(a, "type") != "queued_command" || origin != nil && jsGet(origin, "kind") != "human" {
@@ -506,33 +477,33 @@ func normalizeLine(rawLine string) []TimelineItem {
 		return withID(userItems(jsGet(message, "content"), sidechain, ts), jsGet(o, "uuid"))
 	case "assistant":
 		content, _ := jsGet(message, "content").([]any)
-		// the filler a --resume after a kill adds (Claude Code's other synthetic lines, API
-		// errors and limits, are for the user to read)
+		// the filler a --resume after a kill adds (Claude Code's other synthetic lines, API errors and limits, are for
+		// the user to read)
 		if jsGet(message, "model") == "<synthetic>" && len(content) == 1 && jsGet(content[0], "text") == "No response requested." {
 			return nil
 		}
-		var out []TimelineItem
+		var out []model.TimelineItem
 		for _, b := range content {
 			switch jsGet(b, "type") {
 			case "thinking":
 				t, ok := jsGet(b, "thinking").(string)
-				if !ok || jsTrim(t) == "" {
+				if !ok || model.JSTrim(t) == "" {
 					break
 				}
-				if narration(strOr(jsGet(b, "signature"), "")) { // said to the user: its reply, kept whole
-					out = append(out, TimelineItem{Kind: "assistant", Text: t, Sidechain: sidechain, TS: ts})
+				if Narration(strOr(jsGet(b, "signature"), "")) { // said to the user: its reply, kept whole
+					out = append(out, model.TimelineItem{Kind: "assistant", Text: t, Sidechain: sidechain, TS: ts})
 				} else {
-					text, truncated := truncateUnits(t, thinkingMax)
-					out = append(out, TimelineItem{Kind: "thinking", Text: text, Truncated: truncated, Sidechain: sidechain, TS: ts})
+					text, truncated := model.TruncateUnits(t, thinkingMax)
+					out = append(out, model.TimelineItem{Kind: "thinking", Text: text, Truncated: truncated, Sidechain: sidechain, TS: ts})
 				}
 			case "text":
-				if t, ok := jsGet(b, "text").(string); ok && jsTrim(t) != "" {
-					out = append(out, TimelineItem{Kind: "assistant", Text: t, Sidechain: sidechain, TS: ts})
+				if t, ok := jsGet(b, "text").(string); ok && model.JSTrim(t) != "" {
+					out = append(out, model.TimelineItem{Kind: "assistant", Text: t, Sidechain: sidechain, TS: ts})
 				}
 			case "tool_use":
 				name := strOr(jsGet(b, "name"), "tool")
 				input := jsGet(b, "input")
-				item := TimelineItem{
+				item := model.TimelineItem{
 					Kind: "tool_use", ID: strOr(jsGet(b, "id"), ""), Name: name,
 					Summary: summarizeToolInput(name, input), Sidechain: sidechain, TS: ts,
 				}

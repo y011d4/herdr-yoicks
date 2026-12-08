@@ -26,6 +26,8 @@ import (
 	"strings"
 	"syscall"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
 const pluginID = "y011d4.yoicks"
@@ -651,11 +653,11 @@ func overviewText(rpc Rpc, own, self string, now int64) (string, error) {
 		var d AgentDetail
 		if s := a.AgentSession; s != nil && strings.HasPrefix(s.Source, "herdr:claude") && s.Value != "" {
 			// own: every listed agent runs under it, wherever its CLAUDE_CONFIG_DIR lives
-			if file := resolveTranscriptPath(s.Value, firstNonEmpty(a.ForegroundCwd, a.Cwd), []string{own}); file != "" {
-				d.Items = readTranscriptTail(file, 1000).Items
+			if file := transcript.Resolve(s.Value, firstNonEmpty(a.ForegroundCwd, a.Cwd), []string{own}); file != "" {
+				d.Items = transcript.ReadTail(file, 1000).Items
 				// the request scrolled out of the tail window: look further back for it
 				if !slices.ContainsFunc(d.Items, isTaskTurn) {
-					if older := findLastItem(file, isTaskTurn, findLastItemMaxBytes); older != nil && older.Kind == "user" {
+					if older := transcript.FindLastItem(file, isTaskTurn, transcript.FindLastItemMaxBytes); older != nil && older.Kind == "user" {
 						d.OlderTask = older.Text
 					}
 				}

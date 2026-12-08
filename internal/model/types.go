@@ -9,6 +9,7 @@ import (
 	"bytes"
 	"encoding/json"
 	"iter"
+	"regexp"
 	"strconv"
 	"strings"
 	"unicode"
@@ -677,6 +678,38 @@ func JSTrimEnd(s string) string { return strings.TrimRightFunc(s, IsJSSpace) }
 
 // JSTrim is s.trim().
 func JSTrim(s string) string { return strings.TrimFunc(s, IsJSSpace) }
+
+// TruncateUnits is s cut to max UTF-16 units (JSSlice), and whether it was cut.
+func TruncateUnits(s string, max int) (string, bool) {
+	if JSLen(s) <= max {
+		return s, false
+	}
+	return JSSlice(s, max), true
+}
+
+// JSTruthy is JavaScript truthiness for a decoded JSON value: any object or array is truthy.
+func JSTruthy(v any) bool {
+	switch x := v.(type) {
+	case nil:
+		return false
+	case bool:
+		return x
+	case string:
+		return x != ""
+	case json.Number:
+		f, _ := strconv.ParseFloat(string(x), 64) // out of range: ±Inf (truthy) or 0
+		return f != 0
+	case float64: // encoding/json's numbers (config.json)
+		return x != 0 && x == x
+	}
+	return true
+}
+
+// ANSIEscape matches an ANSI escape sequence: CSI or OSC.
+var ANSIEscape = regexp.MustCompile(`\x1b\[[0-9;:?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?`)
+
+// StripANSI is s as plain text, its ANSI escapes taken out.
+func StripANSI(s string) string { return ANSIEscape.ReplaceAllLiteralString(s, "") }
 
 // ASCIILower lowercases A-Z only, which is all JavaScript's non-unicode /i folds onto
 // an ASCII pattern.

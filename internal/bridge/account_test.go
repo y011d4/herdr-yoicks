@@ -1,9 +1,13 @@
 package bridge
 
 import (
+	"bufio"
 	"encoding/json"
 	"errors"
+	"os/exec"
+	"path/filepath"
 	"reflect"
+	"runtime"
 	"slices"
 	"sync"
 	"testing"
@@ -211,4 +215,39 @@ func TestPaneAccount(t *testing.T) {
 			}
 		})
 	})
+}
+
+// Only CLAUDE_CONFIG_DIR / HOME come back. Reads the environ of this test's own child, never another process.
+func TestProjectsRootForPid(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("reads /proc/<pid>/environ (Linux); elsewhere it is always \"\"")
+	}
+	cfg := t.TempDir()
+	for _, c := range []struct {
+		env  []string
+		want string
+	}{
+		{[]string{"HOME=/h", "CLAUDE_CONFIG_DIR=" + cfg, "SECRET=x"}, filepath.Join(cfg, "projects")},
+		{[]string{"SECRET=x", "HOME=/h/"}, "/h/.claude/projects"},
+		{[]string{"SECRET=x"}, ""},
+	} {
+		cmd := exec.Command("sh", "-c", "echo; read x")
+		cmd.Env = c.env
+		stdin, _ := cmd.StdinPipe()
+		stdout, _ := cmd.StdoutPipe()
+		if err := cmd.Start(); err != nil {
+			t.Fatal(err)
+		}
+		// Start returns before the kernel has filled in the new environ: wait until the child runs its own code.
+		bufio.NewReader(stdout).ReadString('\n')
+		got := projectsRootForPid(cmd.Process.Pid)
+		stdin.Close()
+		cmd.Wait()
+		if got != c.want {
+			t.Errorf("%q: got %q, want %q", c.env, got, c.want)
+		}
+	}
+	if got := projectsRootForPid(0); got != "" {
+		t.Errorf("pid 0: got %q", got)
+	}
 }

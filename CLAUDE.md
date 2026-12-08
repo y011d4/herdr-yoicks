@@ -18,14 +18,15 @@ herdr server
 `internal/model/` is the shared kernel, standard library only and no I/O: `types.go`, the State, the client state and
 the WS messages, `Rpc`, the JS-string helpers; `state.go`, pure snapshot/event → normalized State (unit-tested). The
 bridge reads them under its old names through the aliases in `internal/bridge/model.go`, until its files move to packages
-of their own. The rest is in `internal/bridge/` (one package):
+of their own. `internal/transcript/` reads Claude Code's JSONL session transcripts for the chat, over model alone:
+`normalize.go`, pure JSONL line → TimelineItem[] (`NormalizeLine`; unit-tested, I/O-free), and `transcript.go`, a
+session's file resolved (`Resolve`, confined to the projects roots) and tailed (`ReadTail`, `ReadFrom`). The rest is in
+`internal/bridge/` (one package):
 
 - `herdr_client.go` — socket RPC + persistent event subscription + reconnect (one actor goroutine)
 - `worktree_resolve.go` — git context herdr omits (esp. the branch), resolved
   from a workspace's cwd via `git rev-parse` (I/O + TTL cache; runs in herdr_client
   after createState so model's state.go stays pure)
-- `transcript_normalize.go` — pure JSONL line → chat TimelineItem[] (unit-tested; I/O-free)
-- `transcript.go` — resolve + tail a claude pane's transcript file (I/O)
 - `question.go` / `question_keys.go` / `question_answer.go` — a blocked worker's question, and its answer by keys.
   `GET /api/panes/:id/question`: the last AskUserQuestion of the pane's own transcript (`resolvePaneTranscript`'s)
   while no tool_result answers it (`openQuestion`), only while the State has the pane blocked; `{id: ""}` otherwise
@@ -958,7 +959,7 @@ Verified live against herdr 0.7.3 / protocol 16:
   shared `--git-common-dir`, matching herdr's own repoKey. In the UI each card (and agent
   row) shows the agent's herdr name (`herdrName`, else its tab name), under it its purpose
   (state `purposes`, when given: two lines at most, all of it on hover), then one dim line,
-  its location and git branch (each in full on hover, the location with its launch dir's whole path; a phone has neither), its kind (a Claude pane's model in its place once it has replied: state `models`, its transcript's last reply's, `lastModel`, found by the session herdr's snapshot and `agent.list` give, `AgentInfo.session`, so no herdr call, through a `PaneAccountCache` of its own; a Codex pane's from the start, `paneCodexModel`: its process's `-m`/`--model`, else its Codex home's `config.toml` `model`, none with a profile or `-c model=…`, as Codex 0.172's TUI runs its session in the shared app-server daemon, which runs herdr's session hook without the pane's env, so herdr ties the pane to no session and so to no rollout); the drawer title is the name, the model and the location, the purpose a small
+  its location and git branch (each in full on hover, the location with its launch dir's whole path; a phone has neither), its kind (a Claude pane's model in its place once it has replied: state `models`, its transcript's last reply's, `transcript.LastModel`, found by the session herdr's snapshot and `agent.list` give, `AgentInfo.session`, so no herdr call, through a `PaneAccountCache` of its own; a Codex pane's from the start, `paneCodexModel`: its process's `-m`/`--model`, else its Codex home's `config.toml` `model`, none with a profile or `-c model=…`, as Codex 0.172's TUI runs its session in the shared app-server daemon, which runs herdr's session hook without the pane's env, so herdr ties the pane to no session and so to no rollout); the drawer title is the name, the model and the location, the purpose a small
   line under them. Rows of one status are most recent status change first, each naming its own location (`cardLocation`).
   The order is herdr's `stateChangeSeq` (a change
   not fetched yet counts as newest), then `sinceUnixMs`: that one lives only in bridge memory,
@@ -1004,18 +1005,18 @@ vendor-neutrality is preserved.
   tool boundary (`remove`, `reason: "absorbed_mid_turn"`), the only record is
   `{type:"attachment", attachment:{type:"queued_command", origin:{kind:"human"}, prompt}}`
   (`prompt`: string or content blocks); if it waits for the turn to end (`dequeue`) it
-  becomes a normal `user` line. `normalizeLine` maps the human `queued_command` to a
+  becomes a normal `user` line. `transcript.NormalizeLine` maps the human `queued_command` to a
   user item; `task-notification` / `peer` queued commands stay hidden (verified live).
   Until then the transcript has only its `enqueue` line (no content for one with images), so a Desk's chat draws the
   bridge's **outbox** instead (below). Verified on 2.1.332 (`claude -p`, stream-json): a message written with a `uuid`
   gets `command_lifecycle` events (`queued` as read, `started` as taken in, at its turn or a tool boundary, then
   `completed`; `cancelled` after `started` where an interrupt overtook it before its turn began, with no line: the
   interrupt gives it back), and its line keeps that uuid (a turn's `user` line as `uuid`, a `queued_command` as
-  `attachment.source_uuid`; `normalizeLine` puts it in the user item's `id`). Without a uuid, none.
+  `attachment.source_uuid`; `NormalizeLine` puts it in the user item's `id`). Without a uuid, none.
 - **What the model says between tool calls can be a `thinking` block** (narration: the
   explanation before a question, say). Only its `signature` tells it from thinking: base64
   protobuf whose string at field 2 → 1 → 8 is `"narration"` (`"thinking"` otherwise; Claude Code
-  2.1.322's classifier, seen in a real session 11-27). `normalizeLine` makes it an assistant
+  2.1.322's classifier, seen in a real session 11-27). `NormalizeLine` makes it an assistant
   item (`narration`), so the Desk shows it; as thinking it was hidden.
 - The tailer reads new bytes from a byte cursor that always sits on a newline
   boundary (safe for multi-byte UTF-8); a trailing partial line is left for the

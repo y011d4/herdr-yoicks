@@ -25,6 +25,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -585,10 +586,10 @@ func TestPressRefusedWithoutScrollState(t *testing.T) {
 
 func TestWSTranscriptWatch(t *testing.T) {
 	clock := fakeherdr.NewFakeClock()
-	defer func(h string) { claudeHome = h }(claudeHome)
-	claudeHome = t.TempDir()
+	defer func(h string) { transcript.Home = h }(transcript.Home)
+	transcript.Home = t.TempDir()
 	cwd := "/work/repo"
-	dir := filepath.Join(claudeHome, ".claude", "projects", slugForCwd(cwd))
+	dir := filepath.Join(transcript.Home, ".claude", "projects", transcript.Slug(cwd))
 	os.MkdirAll(dir, 0o755)
 	line := func(text string) string {
 		return `{"type":"user","timestamp":"2026-11-24T00:00:00.000Z","message":{"role":"user","content":"` + text + `"}}` + "\n"

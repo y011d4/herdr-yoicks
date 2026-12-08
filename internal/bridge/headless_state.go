@@ -14,6 +14,8 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
 // verifiedClaudeVersion is the Claude Code version headless mode was checked against. Another
@@ -228,7 +230,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 				text, _ := b["text"].(string)
 				st.Reports = append(st.Reports, postReports(text)...)
 			case b["type"] == "thinking":
-				if sig, _ := b["signature"].(string); narration(sig) { // said to the user: the chat shows it as its posts
+				if sig, _ := b["signature"].(string); transcript.Narration(sig) { // said to the user: the chat shows it as its posts
 					text, _ := b["thinking"].(string)
 					st.Reports = append(st.Reports, postReports(text)...)
 				}
@@ -254,7 +256,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			delete(m.yoicksUses, id)
 			res := hlToolResult{ID: id, Tool: tool, IsError: b["is_error"] == true}
 			if res.IsError {
-				text := strings.NewReplacer("<tool_use_error>", "", "</tool_use_error>", "").Replace(toolResultText(b["content"]))
+				text := strings.NewReplacer("<tool_use_error>", "", "</tool_use_error>", "").Replace(transcript.ToolResultText(b["content"]))
 				first, _, _ := strings.Cut(strings.TrimSpace(text), "\n")
 				res.Error, _ = truncateUnits(firstNonEmpty(strings.TrimSpace(first), "no error text"), 200)
 			}

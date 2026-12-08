@@ -26,6 +26,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
 // liveGet is v[k] for a JSON object v (nil otherwise).
@@ -304,7 +306,7 @@ func TestClaudeLive(t *testing.T) {
 	if late("transcript") {
 		return
 	}
-	// the transcript: written, and read by normalizeLine (the message sent mid-turn a user item)
+	// the transcript: written, and read by transcript.NormalizeLine (the message sent mid-turn a user item)
 	_, body, _ := b.do(t, "GET", "/api/panes/hl:live/transcript", b.token, nil)
 	var tr struct {
 		Available bool             `json:"available"`
@@ -326,7 +328,7 @@ func TestClaudeLive(t *testing.T) {
 		data, _ := os.ReadFile(files[0])
 		for _, l := range strings.Split(strings.TrimSpace(string(data)), "\n") {
 			raw++
-			normalized += len(normalizeLine(l))
+			normalized += len(transcript.NormalizeLine(l))
 		}
 	}
 	item("mid_turn_message", t1ok && userKumquat && resultWith("KUMQUAT"), "a user item for it: %v, a reply to it: %v", userKumquat, resultWith("KUMQUAT"))
@@ -392,7 +394,7 @@ func TestClaudeLive(t *testing.T) {
 		content, _ := liveGet(ev["message"], "content").([]any)
 		for _, c := range content {
 			if c, _ := c.(map[string]any); ev["type"] == "user" && c["is_error"] == true {
-				errText, _ = truncateUnits(strings.ReplaceAll(toolResultText(c["content"]), "\n", " | "), 400)
+				errText, _ = truncateUnits(strings.ReplaceAll(transcript.ToolResultText(c["content"]), "\n", " | "), 400)
 			}
 		}
 	}

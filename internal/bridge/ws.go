@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
 const (
@@ -400,7 +401,7 @@ func (c *wsClient) pollTranscript(gen int, paneID string, tw *transcriptWatch) b
 		if tw.sessionID == nil || *tw.sessionID != sessionID || tw.file != file {
 			// the first resolve for this session (or a mid-session switch): the tail
 			tw.sessionID, tw.file = &sessionID, file
-			t := readTranscriptTail(file, transcriptInitialItems)
+			t := transcript.ReadTail(file, transcriptInitialItems)
 			tw.cursor = t.Cursor
 			c.send(WsTranscriptItemsMessage{Type: "transcript_items", PaneID: paneID, Available: true,
 				SessionID: &sessionID, Items: t.Items, Cursor: t.Cursor, Reset: true})
@@ -421,7 +422,7 @@ func (c *wsClient) tailTranscript(paneID string, tw *transcriptWatch) bool {
 	if tw.file == "" || tw.sessionID == nil || *tw.sessionID == "" {
 		return true
 	}
-	ch := readTranscriptFrom(tw.file, tw.cursor, transcriptInitialItems)
+	ch := transcript.ReadFrom(tw.file, tw.cursor, transcriptInitialItems)
 	tw.cursor = ch.Cursor
 	if ch.Reset || len(ch.Items) > 0 {
 		c.send(WsTranscriptItemsMessage{Type: "transcript_items", PaneID: paneID, Available: true,
