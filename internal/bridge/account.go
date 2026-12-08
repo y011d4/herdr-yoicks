@@ -11,8 +11,10 @@ package bridge
 // other variable (an .envrc may carry secrets).
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"math"
 	"os"
 	"os/exec"
@@ -34,6 +36,72 @@ func accountForConfigDir(configDir, home string) string {
 		home = osHomedir()
 	}
 	return absPath(filepath.Join(home, ".claude", "projects"))
+}
+
+func absPath(p string) string {
+	if a, err := filepath.Abs(p); err == nil {
+		return a
+	}
+	return filepath.Clean(p)
+}
+
+// cappedBuffer fails a write that would take it past max bytes.
+type cappedBuffer struct {
+	bytes.Buffer
+	max int
+}
+
+func (b *cappedBuffer) Write(p []byte) (int, error) {
+	if b.Len()+len(p) > b.max {
+		return 0, errors.New("maxBuffer exceeded")
+	}
+	return b.Buffer.Write(p)
+}
+
+// projectsRootForPid is a claude process's account, from its own environment via Linux /proc:
+// CLAUDE_CONFIG_DIR/projects, else HOME/.claude/projects. "" if the process is gone, unreadable, or off-host (an ssh
+// client: its remote claude's env isn't in local /proc).
+//
+// Least privilege: the read and filter are a `grep` subprocess's, so only the named variables ever reach this
+// network-facing process; the rest of the environ (unrelated secrets) passes through grep's short-lived memory and is
+// never held, logged or returned here. pid comes from herdr (not the client) and goes as an exec arg (no shell), so it
+// can't inject.
+func projectsRootForPid(pid int) string {
+	return projectsRootOf(pidEnv(pid, "CLAUDE_CONFIG_DIR", "HOME"))
+}
+
+// projectsRootOf is projectsRootForPid's answer from that process's environment (pidEnv).
+func projectsRootOf(env map[string]string) string {
+	if configDir := env["CLAUDE_CONFIG_DIR"]; configDir != "" {
+		return absPath(filepath.Join(configDir, "projects"))
+	}
+	if home := env["HOME"]; home != "" {
+		return absPath(filepath.Join(home, ".claude", "projects"))
+	}
+	return ""
+}
+
+// pidEnv is the named variables (plain names, ours) of a process's environment, read as projectsRootForPid says: grep
+// hands over only those. nil when none is set or it can't be read.
+func pidEnv(pid int, names ...string) map[string]string {
+	if pid <= 0 {
+		return nil
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+	cmd := exec.CommandContext(ctx, "grep", "-z", "-a", "-E", "^("+strings.Join(names, "|")+")=", "/proc/"+strconv.Itoa(pid)+"/environ")
+	out := &cappedBuffer{max: 64 * 1024}
+	cmd.Stdout = out
+	if err := cmd.Run(); err != nil || out.Len() == 0 {
+		return nil // no match / unreadable / grep absent / too big / timed out
+	}
+	env := map[string]string{}
+	for _, rec := range strings.Split(out.String(), "\x00") {
+		if k, v, ok := strings.Cut(rec, "="); ok {
+			env[k] = v
+		}
+	}
+	return env
 }
 
 // accountEnv is the environment that starts a claude under account: CLAUDE_CONFIG_DIR

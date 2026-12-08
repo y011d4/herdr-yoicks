@@ -31,6 +31,8 @@ import (
 	"sync/atomic"
 	"time"
 	"unicode/utf8"
+
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
 const (
@@ -1463,7 +1465,7 @@ func (s *server) resolvePaneTranscript(paneID string) (sessionID, file string, e
 	cwd := firstNonEmpty(p.ForegroundCwd, p.Cwd)
 	// the safe filesystem roots first (default + ~/.config/claude/*): no process
 	// environment read in the common case
-	file = resolveTranscriptPath(sessionID, cwd, nil)
+	file = transcript.Resolve(sessionID, cwd, nil)
 	// last resort: follow the pane's claude to a non-standard CLAUDE_CONFIG_DIR via /proc
 	if file == "" {
 		roots, err := s.claudeConfigRoots(paneID)
@@ -1471,7 +1473,7 @@ func (s *server) resolvePaneTranscript(paneID string) (sessionID, file string, e
 			return "", "", err
 		}
 		if len(roots) > 0 {
-			file = resolveTranscriptPath(sessionID, cwd, roots)
+			file = transcript.Resolve(sessionID, cwd, roots)
 		}
 	}
 	return sessionID, file, nil
@@ -1535,7 +1537,7 @@ func (s *server) paneTranscript(w http.ResponseWriter, r *http.Request, paneID s
 	}
 	if queryParam(q, "session") == sessionID && after >= 0 {
 		// reset when `after` is too far behind: a rebuilt tail the client replaces
-		c := readTranscriptFrom(file, after, transcriptInitialItems)
+		c := transcript.ReadFrom(file, after, transcriptInitialItems)
 		jsonOK(w, struct {
 			Available bool           `json:"available"`
 			SessionID string         `json:"sessionId"`
@@ -1545,7 +1547,7 @@ func (s *server) paneTranscript(w http.ResponseWriter, r *http.Request, paneID s
 		}{true, sessionID, c.Items, c.Cursor, c.Reset})
 		return
 	}
-	t := readTranscriptTail(file, transcriptInitialItems)
+	t := transcript.ReadTail(file, transcriptInitialItems)
 	jsonOK(w, struct {
 		Available bool           `json:"available"`
 		SessionID string         `json:"sessionId"`
@@ -1765,8 +1767,8 @@ func (s *server) paneModel(paneID string) (string, error) {
 	if p.Cwd != nil {
 		cwd = *p.Cwd
 	}
-	if file := resolveTranscriptPath(p.Agent.Session, cwd, roots); file != "" {
-		return lastModel(file), nil
+	if file := transcript.Resolve(p.Agent.Session, cwd, roots); file != "" {
+		return transcript.LastModel(file), nil
 	}
 	return "", nil
 }

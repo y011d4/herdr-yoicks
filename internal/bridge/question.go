@@ -6,7 +6,11 @@ package bridge
 // A screen read shows only the tab on show, so the web reads this; it reads the screen (parsePrompt) where this has
 // nothing: a permission prompt, a Codex pane, a transcript not on this host. question_answer.go answers it.
 
-import "net/http"
+import (
+	"net/http"
+
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
+)
 
 // PaneQuestion is the pane's open AskUserQuestion: its tool_use id and its questions; id "" for none.
 type PaneQuestion struct {
@@ -23,7 +27,7 @@ func (s *server) openQuestion(paneID string) (*PaneQuestion, error) {
 		return nil, err
 	}
 	var open *TimelineItem
-	items := readTranscriptTail(file, transcriptInitialItems).Items
+	items := transcript.ReadTail(file, transcriptInitialItems).Items
 	for i := range items {
 		switch it := &items[i]; {
 		case it.Kind == "tool_use" && it.Name == "AskUserQuestion":

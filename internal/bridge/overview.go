@@ -11,6 +11,8 @@ import (
 	"slices"
 	"sort"
 	"strings"
+
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
 // OverviewAgent is an agent.list entry.
@@ -110,15 +112,6 @@ func joinTruthy(sep string, parts ...string) string {
 	return strings.Join(slices.DeleteFunc(parts, func(p string) bool { return p == "" }), sep)
 }
 
-func lastMatch(items []TimelineItem, pred func(TimelineItem) bool) *TimelineItem {
-	for i := len(items) - 1; i >= 0; i-- {
-		if pred(items[i]) {
-			return &items[i]
-		}
-	}
-	return nil
-}
-
 func formatOverview(agents []OverviewAgent, snapshot OverviewSnapshot, details map[string]AgentDetail, selfPaneID string, now int64) string {
 	ordered := orderAgents(agents, selfPaneID)
 	if len(ordered) == 0 {
@@ -147,7 +140,7 @@ func formatOverview(agents []OverviewAgent, snapshot OverviewSnapshot, details m
 				main = append(main, i)
 			}
 		}
-		newest := lastMatch(items, func(i TimelineItem) bool { return i.TS != nil })
+		newest := transcript.LastMatch(items, func(i TimelineItem) bool { return i.TS != nil })
 		where := joinTruthy(" › ", wsLabel[a.WorkspaceID], tabLabel[a.TabID])
 		// the launch dir tells the orchestrator where to start more work on the same repo
 		meta := "pane " + a.PaneID
@@ -160,13 +153,13 @@ func formatOverview(agents []OverviewAgent, snapshot OverviewSnapshot, details m
 		lines := []string{joinTruthy("  ", firstNonEmpty(a.Name, a.PaneID), status, where, "("+meta+")")}
 
 		taskText := detail.OlderTask
-		if task := lastMatch(main, isTaskTurn); task != nil {
+		if task := transcript.LastMatch(main, isTaskTurn); task != nil {
 			taskText = task.Text
 		}
 		if taskText != "" {
 			lines = append(lines, "  task: "+clip(taskText, 160))
 		}
-		if last := lastMatch(main, func(i TimelineItem) bool { return i.Kind == "assistant" }); last != nil {
+		if last := transcript.LastMatch(main, func(i TimelineItem) bool { return i.Kind == "assistant" }); last != nil {
 			lines = append(lines, "  last: "+clip(last.Text, 300))
 		}
 		// The call still open in the current turn — the newest tool_use since the last
@@ -186,7 +179,7 @@ func formatOverview(agents []OverviewAgent, snapshot OverviewSnapshot, details m
 				resolved[*i.ForID] = true
 			}
 		}
-		open := lastMatch(turn, func(i TimelineItem) bool { return i.Kind == "tool_use" && !resolved[i.ID] })
+		open := transcript.LastMatch(turn, func(i TimelineItem) bool { return i.Kind == "tool_use" && !resolved[i.ID] })
 		if open != nil && (status == "working" || status == "blocked") {
 			verb := "doing"
 			if status == "blocked" {

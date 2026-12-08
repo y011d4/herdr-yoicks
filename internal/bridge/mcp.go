@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
 // the tools a headless child may use without asking (approve is the permission tool itself)
@@ -480,8 +481,7 @@ func (r *headlessRunner) keepAlive(ctx context.Context, req *mcp.CallToolRequest
 // child (epoch) has been replaced since.
 func (r *headlessRunner) ask(input map[string]any, toolUseID string, epoch int) *hlPending {
 	b, _ := json.Marshal(input)
-	o, _ := jsonParse(string(b))
-	p := &hlPending{id: newUUID()[:8], toolUse: toolUseID, questions: extractAsk(o), input: input, at: r.clock.Now(), reply: make(chan map[string]any, 1)}
+	p := &hlPending{id: newUUID()[:8], toolUse: toolUseID, questions: transcript.AskQuestions(string(b)), input: input, at: r.clock.Now(), reply: make(chan map[string]any, 1)}
 	r.mu.Lock()
 	if r.epoch != epoch {
 		r.mu.Unlock()

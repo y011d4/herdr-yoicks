@@ -14,6 +14,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -316,11 +317,11 @@ func answerLine(id string, isError bool) string {
 // from what was typed into it; its clock moves on whenever the answer waits on it.
 func askPane(t *testing.T, lines []string, screen func(typed []string) string) *testBridge {
 	t.Helper()
-	old := claudeHome
-	claudeHome = t.TempDir()
-	t.Cleanup(func() { claudeHome = old }) // after the bridge's own cleanup
+	old := transcript.Home
+	transcript.Home = t.TempDir()
+	t.Cleanup(func() { transcript.Home = old }) // after the bridge's own cleanup
 	cwd := "/work/docs"
-	dir := filepath.Join(claudeHome, ".claude", "projects", slugForCwd(cwd))
+	dir := filepath.Join(transcript.Home, ".claude", "projects", transcript.Slug(cwd))
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, "5e55-1.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 	clk := fakeherdr.NewFakeClock()

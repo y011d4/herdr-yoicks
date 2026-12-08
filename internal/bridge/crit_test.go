@@ -835,6 +835,14 @@ func TestCritReviewWorktree(t *testing.T) {
 		}
 		return code, res.ID
 	}
+	// gone: `git worktree remove` deletes the dir first, then its entry in .git/worktrees, so the dir alone can be gone
+	// while `git worktree list` still has it
+	gone := func(dir string) func() bool {
+		return func() bool {
+			_, err := os.Stat(dir)
+			return os.IsNotExist(err) && !strings.Contains(git(repo, "worktree", "list"), dir)
+		}
+	}
 	wt := reviewWorktreeDir(repo, "7")
 	code, id := post("7")
 	if code != 200 {
@@ -921,10 +929,7 @@ func TestCritReviewWorktree(t *testing.T) {
 
 	// it goes with the review
 	b.do(t, "DELETE", "/api/crit/"+id, b.token, nil)
-	waitUntil(t, 5*time.Second, "its worktree is gone", func() bool { _, err := os.Stat(wt); return os.IsNotExist(err) })
-	if list := git(repo, "worktree", "list"); strings.Contains(list, wt) {
-		t.Errorf("still listed: %s", list)
-	}
+	waitUntil(t, 5*time.Second, "its worktree is gone and unlisted", gone(wt))
 
 	// a dir in its place that isn't one of its worktrees: no review, the dir as it was
 	git(repo, "update-ref", "refs/heads/feat2", commit(c3, "upper"))
@@ -971,7 +976,7 @@ func TestCritReviewWorktree(t *testing.T) {
 		t.Errorf("a fork's PR at %s, want %s", got, c1)
 	}
 	b.do(t, "DELETE", "/api/crit/"+id, b.token, nil)
-	waitUntil(t, 5*time.Second, "its worktree is gone", func() bool { _, err := os.Stat(left); return os.IsNotExist(err) })
+	waitUntil(t, 5*time.Second, "its worktree is gone and unlisted", gone(left))
 }
 
 // A round's message says where the next round looks: the checkout as it is then (on a branch its Approve pushes, its

@@ -79,4 +79,8 @@ var (
 	jsTrim                = model.JSTrim
 	asciiLower            = model.ASCIILower
 	marshalRaw            = model.MarshalRaw
+	jsTruthy              = model.JSTruthy
+	truncateUnits         = model.TruncateUnits
+	ansiEscape            = model.ANSIEscape
+	stripAnsi             = model.StripANSI
 )

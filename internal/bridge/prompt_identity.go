@@ -41,7 +41,6 @@ const (
 )
 
 var (
-	ansiEscape = regexp.MustCompile(`\x1b\[[0-9;:?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?`)
 	// A menu's navigation hint line. Menu-specific on purpose — NOT "Tab to"/"Space to",
 	// which appear in the composer/status bar ("shift+tab to cycle") and would sweep the
 	// volatile status bar into the identity. Matched against asciiLower(line).
@@ -59,9 +58,6 @@ var (
 	questionBullet   = regexp.MustCompile(`^[•·]+` + reSpace + `*`)
 	blankLines       = regexp.MustCompile(`\n{2,}`)
 )
-
-// stripAnsi strips ANSI escapes (CSI + OSC) to plain text.
-func stripAnsi(s string) string { return ansiEscape.ReplaceAllLiteralString(s, "") }
 
 // promptIdentity is the identity of the visible prompt region: the menu's box (from
 // parseMenu's top: its rule or title line, the screen's top for a menu with no box)

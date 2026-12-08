@@ -183,7 +183,7 @@ func TestPostReports(t *testing.T) {
 	if !slices.Equal(read, want) {
 		t.Errorf("%q", read)
 	}
-	// read off the stream: a text block, and a thinking block its signature tags as narration (transcript_normalize_test's)
+	// read off the stream: a text block, and a thinking block its signature tags as narration (internal/transcript's tests)
 	var m hlModel
 	for b, want := range map[string]int{`{"type":"text","text":"T"}`: 1, `{"type":"thinking","thinking":"T","signature":"CAQSIQoRCBQYAjgBQgluYXJyYXRpb24SDAABAgMEBQYHCAkKCxoC//8="}`: 1,
 		`{"type":"thinking","thinking":"T","signature":"CAQSIAoQCBQYAjgBQgh0aGlua2luZxIMAAECAwQFBgcICQoLGgL//w=="}`: 0} {

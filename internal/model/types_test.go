@@ -3,7 +3,9 @@ package model
 import (
 	"encoding/json"
 	"errors"
+	"math"
 	"regexp"
+	"strconv"
 	"testing"
 	"time"
 )
@@ -32,6 +34,27 @@ func TestJSStrings(t *testing.T) {
 	checkEq(t, JSTrim("\u0085a\u0085"), "\u0085a\u0085") // NEL isn't JavaScript white space
 	checkEq(t, JSTrimEnd(" a \u2028"), " a")
 	checkEq(t, ASCIILower("ÄBc"), "Äbc")
+	cut, ok := TruncateUnits("a😀b", 2)
+	checkEq(t, cut+" "+strconv.FormatBool(ok), "a true")
+	cut, ok = TruncateUnits("ab", 2)
+	checkEq(t, cut+" "+strconv.FormatBool(ok), "ab false")
+	checkEq(t, StripANSI("\x1b[2mdim\x1b[22m \x1b]8;;https://a.b\x07link\x1b]8;;\x1b\\"), "dim link")
+}
+
+// JavaScript truthiness of what JSON.parse (json.Number) and encoding/json (float64) decode.
+func TestJSTruthy(t *testing.T) {
+	for _, c := range []struct {
+		v    any
+		want bool
+	}{
+		{nil, false}, {false, false}, {true, true}, {"", false}, {"0", true},
+		{json.Number("0"), false}, {json.Number("-0.0"), false}, {json.Number("1e400"), true},
+		{0.0, false}, {math.NaN(), false}, {2.0, true}, {[]any{}, true}, {map[string]any{}, true},
+	} {
+		if got := JSTruthy(c.v); got != c.want {
+			t.Errorf("JSTruthy(%#v) = %v", c.v, got)
+		}
+	}
 }
 
 func TestSmallHelpers(t *testing.T) {

@@ -34,6 +34,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
 // managedSettingsPath is Claude Code's managed (system-wide) settings file.
@@ -411,7 +413,7 @@ func newHeadlessRunner(def OrchestratorDef, rules string) *headlessRunner {
 		watches: map[string]*hlWatch{}}
 	r.model.Status = "stopped"
 	var saved headlessState
-	if b, err := os.ReadFile(def.stateFile("session.json")); err == nil && json.Unmarshal(b, &saved) == nil && (saved.SessionID == "" || sessionIDRe.MatchString(saved.SessionID)) {
+	if b, err := os.ReadFile(def.stateFile("session.json")); err == nil && json.Unmarshal(b, &saved) == nil && (saved.SessionID == "" || transcript.IsSessionID(saved.SessionID)) {
 		r.sessionID, r.wanted, r.interrupted, r.saved, r.wakes = saved.SessionID, saved.Wanted, saved.Interrupted, saved.Watches, saved.Wakes
 		r.deferred = saved.Deferred
 		r.model.CompletionSeq, r.model.Usage, r.model.Compactions = saved.CompletionSeq, saved.Usage, saved.Compactions
@@ -517,7 +519,7 @@ func (r *headlessRunner) transcriptFile() string {
 	if sid == "" {
 		return ""
 	}
-	return resolveTranscriptPath(sid, r.def.Dir, []string{accountForConfigDir(r.def.Env["CLAUDE_CONFIG_DIR"], "")})
+	return transcript.Resolve(sid, r.def.Dir, []string{accountForConfigDir(r.def.Env["CLAUDE_CONFIG_DIR"], "")})
 }
 
 // hasTranscript is whether Claude Code has its session's transcript where it looks for one: its
@@ -529,7 +531,7 @@ func (r *headlessRunner) transcriptFile() string {
 // glob characters.
 func (r *headlessRunner) hasTranscript() bool {
 	sid := r.session()
-	if sid == "" || !sessionIDRe.MatchString(sid) {
+	if sid == "" || !transcript.IsSessionID(sid) {
 		return false
 	}
 	dir := r.def.Dir
@@ -537,7 +539,7 @@ func (r *headlessRunner) hasTranscript() bool {
 		dir = real
 	}
 	projects := accountForConfigDir(r.def.Env["CLAUDE_CONFIG_DIR"], "")
-	if _, err := os.Stat(filepath.Join(projects, slugForCwd(dir), sid+".jsonl")); err == nil {
+	if _, err := os.Stat(filepath.Join(projects, transcript.Slug(dir), sid+".jsonl")); err == nil {
 		return true // without listing projects, which may be unreadable
 	}
 	entries, _ := os.ReadDir(projects)
@@ -1071,18 +1073,19 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 	r.onChange()
 }
 
-// inTranscript is whether its session's transcript has id, the uuid a message was written with, in its last tailMaxBytes:
-// the message's line (a turn's user line, or a queued_command's source_uuid) is there once Claude Code took it in.
+// inTranscript is whether its session's transcript has id, the uuid a message was written with, in its last
+// transcript.TailMaxBytes: the message's line (a turn's user line, or a queued_command's source_uuid) is there once Claude
+// Code took it in.
 func (r *headlessRunner) inTranscript(id string) bool {
 	f, err := os.Open(r.transcriptFile())
 	if err != nil {
 		return false
 	}
 	defer f.Close()
-	if end, err := f.Seek(0, io.SeekEnd); err == nil && end > tailMaxBytes {
-		f.Seek(end-tailMaxBytes, io.SeekStart)
+	if end, err := f.Seek(0, io.SeekEnd); err == nil && end > transcript.TailMaxBytes {
+		f.Seek(end-transcript.TailMaxBytes, io.SeekStart)
 	}
-	b, _ := io.ReadAll(io.LimitReader(f, tailMaxBytes))
+	b, _ := io.ReadAll(io.LimitReader(f, transcript.TailMaxBytes))
 	return bytes.Contains(b, []byte(`"`+id+`"`))
 }
 
@@ -1286,7 +1289,7 @@ func (r *headlessRunner) asking(question string) bool {
 // The images a message may carry: JPEG, PNG or GIF that decode whole (a broken one in the
 // session would fail every later turn), at most 2000 px a side (the API's limit once a request
 // holds over 20 images) and 1 MiB in all, so the transcript line stays within a chat read
-// (tailMaxBytes). The web UI scales and recompresses to fit.
+// (transcript.TailMaxBytes). The web UI scales and recompresses to fit.
 const (
 	maxImages     = 4
 	maxImageBytes = 1 << 20
