@@ -1,0 +1,52 @@
+/** A Desk's column and rail, the phone's drawer of Desks, an agent's row. */
+import { AgentRow } from '../desk/AgentRow.tsx';
+import { DeskDrawer, openDeskDrawer } from '../desk/DeskDrawer.tsx';
+import { DeskPanel } from '../desk/DeskPanel.tsx';
+import { Rail } from '../desk/Sidebar.tsx';
+import type { AppState } from '../types.ts';
+import { $, blur, card, noop, permission, press, type Shot, shown, swipe, tap, withDesk } from './kit.tsx';
+
+/** a Desk with nothing in it (side, its to-do item gone), and no agents anywhere: a frame around it shows itself alone */
+const emptyDesk = (s: AppState): AppState => ({ ...withDesk(s, 'side', (o) => ({ ...o, todos: [] })), workspaces: [] });
+/** the work Desk's question put off (its Answer later): nothing open */
+const putOff = (s: AppState): AppState => withDesk(s, 'work', (o) => ({ ...o, headless: { ...o.headless, status: 'idle', pending: null, deferred: [o.headless.pending!] } }));
+/** a blocked agent's row once its screen is read: the fixture's p1 (review), on a question */
+const ASKED = '[data-row-prompt="p1"]';
+
+export const deskShots: Shot[] = [
+  // a phone's drawer of Desks: the rail (side on show), then side's column, as a PC's sidebar; side empty, so this is the
+  // drawer itself (its column's rows and to-do items are home-panel's and todo-list's)
+  { name: 'desk-drawer', sizes: ['phone', 'narrow-phone'], state: emptyDesk, before: () => openDeskDrawer('side'),
+    draw: () => <DeskDrawer desk="side" dot={<div className="conn-dot connected" />} />,
+    act: () => shown('[data-desk-drawer] #desk-panel [data-panel=agents]'), clip: () => $('.desk-drawer-content') },
+  // an agent row's menu: on a phone Open, Ask, Stop; on a PC Open in herdr and Show here first
+  { name: 'agent-menu', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
+    act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
+  // on a PC (a mouse) a row hovered shows its actions in its time's and status's place, at its right end: Ask (a running
+  // Desk's), Open in herdr, ⋯ (here focused from the keyboard, which shows them too: a shot has no pointer); a waiting
+  // agent's, its question and answers as they were; one under Other, no Ask. On a touch screen a long press opens its
+  // menu's actions in a sheet, and a swipe left uncovers Ask and More
+  { name: 'agent-hover', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
+    act: async () => { (await shown('[data-agent-menu="p2"]')).focus(); } },
+  { name: 'agent-hover-blocked', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />,
+    act: async () => { await shown(ASKED); (await shown('[data-agent-menu="p1"]')).focus(); } },
+  { name: 'agent-hover-other', sizes: ['pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p6')} />,
+    act: async () => { (await shown('[data-agent-menu="p6"]')).focus(); } },
+  { name: 'agent-longpress', pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
+    act: async () => { await press('[data-agent-menu="p2"]'); await shown('[data-agent-sheet] [data-action=show]'); }, clip: () => $('.row-sheet-content') },
+  { name: 'agent-swipe-more', pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
+    act: async () => { await swipe('[data-agent-menu="p2"]', -0.9, true); await shown('[data-swipe=left] [data-agent-acts]'); } },
+  // Stop agent…, from its menu: the row asks first, saying a working agent's turn is cut off
+  { name: 'agent-stop-confirm', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p2')} ask={noop} />,
+    act: async () => { await tap('[data-agent-menu="p2"]', '[data-agent-more="p2"] [data-action=stop]'); await tap('[data-agent-more="p2"] [data-action=stop]', '[data-agent-stop="p2"]'); blur(); } },
+  // a blocked agent's row, the way to its card in the Desk's chat: the fixture's p1 (its transcript's questions: how many,
+  // their headers, the first one, Answer…), and flaky-test (p2) on a permission its screen shows
+  { name: 'agent-ask', sizes: ['phone', 'pc'], pc: 320, pad: 6, draw: () => <AgentRow card={card('p1')} ask={noop} />, act: () => shown(ASKED) },
+  { name: 'agent-ask-command', pad: 6, state: permission, draw: () => <AgentRow card={card('p2')} ask={noop} />, act: () => shown('[data-row-prompt="p2"]') },
+
+  // a PC's: a Desk's panel (what waits there, its agents), one with a question put off, and the rail of Desks
+  { name: 'home-panel', sizes: ['pc'], pc: 300, draw: () => <DeskPanel name="personal" />, act: () => shown(ASKED) },
+  { name: 'home-panel-later', sizes: ['pc'], pc: 300, state: putOff, draw: () => <DeskPanel name="work" /> },
+  { name: 'rail', sizes: ['pc'], pc: 68, height: 720, // personal on show: marked
+    draw: () => <div style={{ display: 'flex', flex: 1, minHeight: 0 }}><Rail dot={<div className="conn-dot connected" />} desk="personal" /></div> },
+];

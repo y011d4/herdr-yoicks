@@ -32,7 +32,7 @@ describe('theme', () => {
 
   const touch = (): string => rem(css('style.css').match(/--touch-min:\s*([\d.]+px);/)![1]);
   const sized = (name: 'Button' | 'Input', size?: string): unknown =>
-    theme.components![name].vars!(theme as MantineTheme, { size } as never, {} as never);
+    theme.components![name]!.vars!(theme as MantineTheme, { size } as never, {} as never);
 
   it("makes a button given no size style.css's touch target tall", () => {
     assert.deepEqual(sized('Button'), { root: { '--button-height': touch(), '--button-fz': 'var(--mantine-font-size-md)' } });

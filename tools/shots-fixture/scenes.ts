@@ -1,5 +1,5 @@
-/** The full screens `node tools/e2e.ts shots` shoots: how the components sit together, shown on the PR but outside the
- *  approval (screenshots-publish.yml). The components themselves are web/src/shots/index.tsx's, each alone, so a change to
+/** The full screens `node tools/e2e/main.ts shots` shoots: how the components sit together, shown on the PR but outside the
+ *  approval (screenshots-publish.yml). The components themselves are web/src/shots/'s, each alone, so a change to
  *  the layout changes these only. */
 
 /** the chat in `scope` has drawn its transcript: an item not of the outbox, which the State draws before the transcript is read */
@@ -10,7 +10,7 @@ const topics = "!!document.querySelector('[data-action=\"topics-sheet\"], #topic
 const asked = "(!document.querySelector('#sidebar .agent-row[data-pane-id=\"p1\"]') || !!document.querySelector('#sidebar [data-row-prompt=\"p1\"]'))";
 /** the same under review's notice in personal's chat (not under a pane's drawer, which covers the chat and holds its view back before its transcript is in) */
 const chatAsked = "!!document.querySelector('#screen [data-chat-prompt=\"review\"]')";
-/** A full screen: the app on a route, shot on a phone and on a PC (or at `sizes`, e2e.ts's SIZES ids). `ready` is a JS
+/** A full screen: the app on a route, shot on a phone and on a PC (or at `sizes`, tools/e2e/shots.ts's SIZES ids). `ready` is a JS
  *  expression, true once the screen has drawn what it shows (on its way there it may open an overlay, once). `extra`: shot
  *  only when `--only` names it (site/screens.sh's), never on a PR. */
 export interface Scene { name: string; hash: string; ready: string; sizes?: string[]; extra?: boolean }

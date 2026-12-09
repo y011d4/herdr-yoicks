@@ -26,6 +26,7 @@ sh scripts/plugin-build.sh          # 変更後に再ビルド。web の変更�
 go test ./...                       # Go のテスト
 pnpm test                           # web UI のテスト (Vitest)
 pnpm test --coverage                # 同じテストを、ソースファイルごとのカバレッジ付きで (web/coverage/)
+pnpm run check:tests                # テストの型チェック (Vitest は型を見ずに実行します)
 ./bin/yoicks run                    # ライブの herdr に対しフォアグラウンドで実行 (config は「設定 (config)」のページを参照)
 YOICKS_DEV_BRIDGE=http://127.0.0.1:8390 pnpm run dev  # ソースの web UI を :5174 で (ホットリロード)。
                                     # /api と /ws は動いているブリッジへ中継。?token=<そのトークン> で開く
@@ -108,7 +109,7 @@ Yoicks 自身のリポジトリで作業するときだけのものです。イ�
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | CI | リポジトリ | `.github/workflows/ci.yml` |
-| e2e のチェック | リポジトリ | `tools/e2e.ts`。CI は Tier 1 を PR ごとと main への push ごとに実行します |
+| e2e のチェック | リポジトリ | `tools/e2e/`。CI は Tier 1 を PR ごとと main への push ごとに実行します |
 | PR のスクリーンショット | リポジトリ | `screenshots.yml` が main と PR の画面を撮り、`screenshots-publish.yml` が比べて `screenshots` のステータスを付けます |
 | 変わったスクリーンショットの承認 | メンテナー | PR のボットのコメントのチェックボックスに印を付けること。承認するのは変わったコンポーネントのショットで、数枚の全画面ショットは表示されるだけで承認の対象ではありません。ほかに承認する方法はありません |
 | main へのマージに必要なチェック | Yoicks の外 | GitHub のブランチ保護 (リポジトリの設定。ここでは `web`、`bridge`、`e2e`、`screenshots`) |

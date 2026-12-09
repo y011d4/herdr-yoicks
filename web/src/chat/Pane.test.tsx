@@ -18,6 +18,7 @@ import { paneViewOnState } from './pane-state.ts';
 import { read, state as recorded, transcript } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
 import { holdBridge, type Req } from '../../test/bridge.ts';
+import { item } from '../../test/rows.ts';
 
 // The socket: pane-view.ts subscribes itself; the test delivers messages to whoever listens.
 const wsListeners = new Set<(msg: WsMessage) => void>();
@@ -44,7 +45,7 @@ let desktop: boolean;
 let unmount: () => Promise<void>;
 let container: HTMLElement;
 
-const noActions = () => ({ rename: () => {}, clear: () => {}, stop: () => {} });
+const noActions = () => ({ rename: () => {}, clear: () => {}, stop: () => {}, openInHerdr: () => {} });
 /** A pane as mounted, in its drawer over `back`; a Desk with its topbar's slots, then the screen, and (a phone's) its drawer of Desks. */
 async function show(paneId: string, desk = false, back = '#/desk/work', name = desk ? orchestratorOfPane(store.appState, paneId)?.name : undefined): Promise<void> {
   store.view.activePaneId = paneId;
@@ -482,7 +483,7 @@ describe('the chat’s ↓', () => {
   const scroll = (top: number): Promise<void> => fire(() => { log().scrollTop = top; log().dispatchEvent(new Event('scroll')); });
   const more = (): Promise<void> => fire(() => {
     for (const fn of wsListeners) fn({ type: 'transcript_items', paneId: 'p1', available: true, sessionId: transcript[0].sessionId!,
-      items: [{ kind: 'assistant', text: 'more', sidechain: false }], cursor: 300, reset: false });
+      items: [{ kind: 'assistant', text: 'more', sidechain: false, ts: null }], cursor: 300, reset: false });
   });
   /** p1's chat (or the Desk's) on show, at its newest message, as a browser tells its jump there. */
   async function atEnd(desk = false): Promise<void> {
@@ -674,19 +675,18 @@ describe('Desk', () => {
     s.orchestrators[1].agents = ['p6', 'p7'];
     return s;
   };
-  const todo = (id: string, text: string, due: number | null = null) => ({ id, text, agent: null, url: null, due, createdAt: 0 });
   /** personal: one item due now and one later; work: one due now, and no agents, so its count is its item alone. */
   const withTodos = (): AppState => {
     const s = fresh();
-    s.orchestrators[0].todos = [todo('a1b2c3', 'merge PR #119'), todo('d4e5f6', 'later on', Date.now() + 3_600_000)];
+    s.orchestrators[0].todos = [item('a1b2c3', 'merge PR #119'), item('d4e5f6', 'later on', Date.now() + 3_600_000)];
     s.orchestrators[1].agents = [];
-    s.orchestrators[1].todos = [todo('0a0b0c', 'log in')];
+    s.orchestrators[1].todos = [item('0a0b0c', 'log in')];
     return s;
   };
   /** personal with one item due later alone, work with none. */
   const onlyLater = (): AppState => {
     const s = withTodos();
-    s.orchestrators[0].todos = [todo('d4e5f6', 'later on', Date.now() + 3_600_000)];
+    s.orchestrators[0].todos = [item('d4e5f6', 'later on', Date.now() + 3_600_000)];
     s.orchestrators[1].todos = [];
     return s;
   };

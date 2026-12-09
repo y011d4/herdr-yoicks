@@ -2,7 +2,7 @@
  *  static first paint, under Mantine's provider (theme.ts; dark only); registers the service
  *  worker (only a build has a sw.js). A build for the PR screenshots (`vite build --mode shots`) draws
  *  one component alone at #/shot/<name> instead (shots/index.tsx); any other build has neither that route
- *  nor shots/index.tsx: the branch is dead code there, and left out. */
+ *  nor shots/: the branch is dead code there, and left out. */
 import { MantineProvider } from '@mantine/core';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';

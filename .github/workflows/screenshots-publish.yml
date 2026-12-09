@@ -209,7 +209,7 @@ jobs:
           if (( n == 1 )); then s= these="this visual change"; fi
           state=pending
           if (( ${#notready[@]} )); then
-            state=failure reason="not ready on the PR's side within 10 s: ${notready[*]} (a broken component, or its act in web/src/shots/index.tsx)"
+            state=failure reason="not ready on the PR's side within 10 s: ${notready[*]} (a broken component, or its act in web/src/shots/)"
           elif (( n == 0 )); then
             state=success reason="no component shot changed"
             if (( m == 0 )); then reason="no shot changed"; fi

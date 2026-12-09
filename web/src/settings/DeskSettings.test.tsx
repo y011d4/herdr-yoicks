@@ -500,7 +500,7 @@ describe('Escape over a Desk’s settings', () => {
 
 describe('one more Desk', () => {
   const side = { name: 'side', label: '', claudeConfigDir: '~/.config/claude/side', codexHome: '', repos: [] };
-  const withSide = { ...recorded, rev: 'r2', orchestrators: [...recorded.orchestrators, { ...side, label: 'side', otherEnv: [], problem: '' }] };
+  const withSide = { ...recorded, rev: 'r2', orchestrators: [...recorded.orchestrators, { ...side, label: 'side', otherEnv: [], problem: '', schedules: [], templates: [] }] };
   beforeEach(() => open(NEW_DESK));
 
   it('is a form titled New Desk, with no rules, schedules, place or Take out', () => {

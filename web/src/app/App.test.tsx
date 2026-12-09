@@ -14,7 +14,7 @@ import { apiGet } from '../shared/api.ts';
 import { openAgent, openAgentNamed } from './nav.ts';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, store } from '../shared/store.ts';
-import type { AppState, WsMessage } from '../types.ts';
+import type { AppState, OrchestratorView, WsMessage } from '../types.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { App, start } from './App.tsx';
 import { closeDeskDrawer } from '../desk/DeskDrawer.tsx';
@@ -22,6 +22,7 @@ import { previewImage } from './Modals.tsx';
 import { holdBridge } from '../../test/bridge.ts';
 import { config, read, state as recorded, transcript } from '../../test/contract.gen.ts';
 import { fakeMedia, mantine, settle } from '../../test/render.ts'; // and the act environment (settle: on the fake timers)
+import { item } from '../../test/rows.ts';
 import { answerAll } from '../../test/shell.ts';
 
 // The socket: the shell's message handler (the first to subscribe; pane views come later), and each
@@ -42,6 +43,8 @@ const answer = (match: string, body: unknown, status?: number): Promise<void> =>
 const transcripts = (paneId: string): number => reqs.filter((q) => q.url === `/api/panes/${encodeURIComponent(paneId)}/transcript`).length;
 
 const go = async (hash: string): Promise<void> => { location.hash = hash; await settle(); };
+// read afresh: an assert on location.hash narrows it for TS, which a navigation since then changed
+const hash = (): string => location.hash;
 // A screen to open panes over: a stopped Desk (the recorded State's work), with no view of its own
 const BASE = '#/desk/work';
 /** `hash` opened from no screen of the app (a link, a notification with the app closed): a hashchange from no hash.
@@ -214,10 +217,10 @@ describe('App', () => {
     assert.ok(!$('[data-desk-drawer]') && $('#modal-root .agent-drawer #screen-pane'), 'the drawer of Desks closed, the pane in the drawer');
     history.back();
     await settle();
-    assert.ok(location.hash === BASE && !$('.agent-drawer #screen-pane'));
+    assert.ok(hash() === BASE && !$('.agent-drawer #screen-pane'));
     assert.ok($('[data-desk-drawer]') && $('#screen #screen-desk-stopped') === desk, 'Back onto its entry: the drawer of Desks it was opened from, over the same Desk');
     await click($('#btn-desk-drawer-close'));
-    assert.ok(!$('[data-desk-drawer]') && location.hash === BASE);
+    assert.ok(!$('[data-desk-drawer]') && hash() === BASE);
     // opened over it (a sidebar row, a notification): in the entry the one before left ahead
     await go('#/pane/p1');
     const opened = history.length;
@@ -239,7 +242,7 @@ describe('App', () => {
   it("titles a drawer by herdr's name for its agent, else by the agent kind, with the location beside and its purpose under them", async () => {
     await overBase('p3');
     assert.equal($('.agent-drawer-head .topbar-title')!.textContent, 'w-review· repo-wt-feat / featレビューの指摘を直す');
-    assert.equal($<HTMLElement>('.agent-drawer-head .title-purpose')!.title, 'レビューの指摘を直す', 'all of it on hover');
+    assert.equal($('.agent-drawer-head .title-purpose')!.title, 'レビューの指摘を直す', 'all of it on hover');
     const was = store.appState!;
     const s = structuredClone(was);
     s.workspaces.flatMap((w) => w.tabs).find((t) => t.panes.some((p) => p.paneId === 'p3'))!.label = 'w-review';
@@ -403,7 +406,7 @@ describe('App', () => {
     assert.ok(location.hash === '#/settings' && !$('.agent-drawer #screen-pane') && $('#modal-root [data-settings-desk="+"][data-active]'),
       'Settings on one more Desk, in the drawer’s place');
     await esc(document.body);
-    assert.ok(location.hash === BASE && !$('#screen-settings'), 'back to the screen the drawer was over');
+    assert.ok(hash() === BASE && !$('#screen-settings'), 'back to the screen the drawer was over');
     await setWide(false);
   });
 
@@ -514,7 +517,7 @@ describe('App', () => {
     assert.equal(location.hash, '#/settings');
     assert.ok($('#modal-root #screen-settings'));
     await click($('#modal-root #btn-settings-close'));
-    assert.ok($('#screen #screen-no-desks') && location.hash === '#/desk');
+    assert.ok($('#screen #screen-no-desks') && hash() === '#/desk');
     await setWide(true);
     assert.ok($('#sidebar #btn-desk-add') && $('#sidebar #btn-settings') && $('#screen #screen-no-desks'));
     await setWide(false);
@@ -538,9 +541,9 @@ describe('App', () => {
     await answer('GET /api/config', config);
     await click($('#modal-root [data-action=schedules]'));
     await answer('GET /api/config', config);
-    assert.ok($('.schedules-sheet') && location.hash === '#/settings');
+    assert.ok($('.schedules-sheet') && hash() === '#/settings');
     await esc(document.body);
-    assert.ok(!$('.schedules-sheet') && $('#modal-root #screen-settings') && location.hash === '#/settings', 'Settings stays under it');
+    assert.ok(!$('.schedules-sheet') && $('#modal-root #screen-settings') && hash() === '#/settings', 'Settings stays under it');
     await esc(document.body);
     assert.ok(!$('#screen-settings') && location.hash === '#/desk/personal', 'then Escape is Settings\'');
   });
@@ -645,14 +648,14 @@ describe('App', () => {
 
   it("a phone's Desk has its square and Needs you in its topbar, both its drawer of Desks; on a PC its column in the sidebar has them, and the topbar is the Desk's header", async () => {
     const s = fresh();
-    s.orchestrators[0].todos = [{ id: 't1', text: 'Review the PR', agent: null, url: null, due: null, createdAt: 0 }];
+    s.orchestrators[0].todos = [item('t1', 'Review the PR')];
     s.orchestrators[0].schedules = []; // none failing: no warning line
     await showDesk('personal', s);
     await answer('/api/panes/hl%3Apersonal/transcript', transcript[0]); // its chat on show: its topics
     const bar = (): string => ['#sidebar', '#topbar-left #btn-desks', '#topbar-right [data-action="needs"]',
       '#desk-status #btn-desk-menu', '#topbar-right #btn-desk-menu', '#topbar #btn-settings', '#topbar #conn-dot', '#sidebar #btn-settings', '#sidebar #conn-dot']
       .map((sel) => ($(sel) ? 1 : 0)).join('');
-    const marked = (): string | undefined => $<HTMLElement>('#desk-rail [aria-current="page"]')?.dataset.desk;
+    const marked = (): string | undefined => $('#desk-rail [aria-current="page"]')?.dataset.desk;
     assert.equal(bar(), '011100100', 'a phone: no sidebar; its square and Needs you in the topbar, ⋮ on its bar; the dot in the topbar, ⚙ in its drawer');
     assert.ok(!$('#topics-pane') && $('#topbar-right [data-action="topics-sheet"]'), 'a phone: no right pane, its topbar\'s Topics in its place');
     await click($('#topbar-right [data-action="needs"]'));
@@ -747,17 +750,17 @@ describe('App', () => {
     await click($('#btn-desks'));
     const open = history.length;
     await click($('[data-desk-drawer] #desk-rail a[data-desk="work"]'));
-    assert.ok(drawer() && location.hash === '#/desk/work' && typeof history.state?.deskDrawer === 'number' && history.length === open, 'still open, on its entry, now the Desk\'s');
+    assert.ok(drawer() && hash() === '#/desk/work' && typeof history.state?.deskDrawer === 'number' && history.length === open, 'still open, on its entry, now the Desk\'s');
     assert.ok($('#screen #screen-desk-stopped') && $('[data-desk-drawer] #desk-panel-name')?.textContent === 'work', "work's screen under it, its column in it");
     // an agent opened from it and closed again: the drawer back on its entry, still known as moved
     await click($('[data-desk-drawer] .agent-row[data-pane-id="p1"]'));
     await click($('[data-agent-more="p1"] [data-action="show"]'));
-    assert.ok(location.hash === '#/pane/p1' && !drawer(), "the agent's drawer in its place");
+    assert.ok(hash() === '#/pane/p1' && !drawer(), "the agent's drawer in its place");
     await click($('#btn-drawer-close'));
-    assert.ok(drawer() && location.hash === '#/desk/work', 'closed: the drawer of Desks again, over work');
+    assert.ok(drawer() && hash() === '#/desk/work', 'closed: the drawer of Desks again, over work');
     const back = vi.spyOn(history, 'back');
     await click($('#btn-desk-drawer-close'));
-    assert.ok(!drawer() && location.hash === '#/desk/work' && history.state?.deskDrawer === undefined && back.mock.calls.length === 0,
+    assert.ok(!drawer() && hash() === '#/desk/work' && history.state?.deskDrawer === undefined && back.mock.calls.length === 0,
       '✕: closed there, its entry the Desk\'s own (no Back, which would leave it)');
     history.back();
     await settle();
@@ -921,8 +924,9 @@ describe('App', () => {
 
   it('shows an empty chat for a Desk whose State has none of its lists yet, until its transcript has a line', async () => {
     const s = fresh();
+    // its lists (schedules, activity, the headless deferred, compactions, outbox…) left out on purpose: the web reads them `?? []`
     s.orchestrators.push({ name: 'pilot', label: 'Pilot', paneId: 'hl:pilot', agents: [], todos: [],
-      headless: { status: 'idle', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } });
+      headless: { status: 'idle', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } } as unknown as OrchestratorView);
     await showDesk('pilot', s);
     await answer('GET /api/panes/hl%3Apilot/transcript', { available: false });
     assert.equal($('#chat-log')!.textContent, 'No messages yet.');

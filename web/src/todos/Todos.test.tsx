@@ -345,7 +345,7 @@ describe('Todos', () => {
 
     it('sends its request once the undo window is over, nothing before', async () => {
       await pass(UNDO_WINDOW - 1);
-      assert.deepEqual(reqs, []);
+      assert.deepEqual(sent(reqs), []);
       await pass(1);
       assert.deepEqual(reqs.map((r) => [`${r.method} ${r.url}`, r.body]), [[request, body]]);
     });
