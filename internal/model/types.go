@@ -14,6 +14,7 @@ import (
 	"regexp"
 	"strconv"
 	"strings"
+	"sync"
 	"unicode"
 )
 
@@ -152,11 +153,11 @@ type OrchestratorView struct {
 	Agents []string `json:"agents"`
 	// its state (never null)
 	Headless *HeadlessView `json:"headless"`
-	// the user's to-do list on its Desk, oldest first (todo.go; never null)
+	// the user's to-do list on its Desk, oldest first (internal/todo; never null)
 	Todos []TodoItem `json:"todos"`
-	// its schedules' state, in config.json's order (scheduler.go; never null)
+	// its schedules' state, in config.json's order (internal/schedule; never null)
 	Schedules []ScheduleView `json:"schedules"`
-	// where its activity log is (activity.go): GET …/activity reads it
+	// where its activity log is (internal/activity): GET …/activity reads it
 	Activity ActivityMark `json:"activity"`
 }
 
@@ -691,6 +692,19 @@ func OneLine(s string) string {
 	}, s), IsJSSpace), " ")
 }
 
+// clipSpace is what Clip makes a space: every JS \s, and the control characters (ESC too).
+var clipSpace = regexp.MustCompile(`[` + JSSpace + `\x00-\x1f\x7f]+`)
+
+// Clip is s on one line, cut to max code points (a surrogate pair is never split), "…" ending one cut.
+func Clip(s string, max int) string {
+	flat := strings.Trim(clipSpace.ReplaceAllString(s, " "), " ")
+	cps := []rune(flat)
+	if len(cps) > max {
+		return string(cps[:max-1]) + "…"
+	}
+	return flat
+}
+
 // TruncateUnits is s cut to max UTF-16 units (JSSlice), and whether it was cut.
 func TruncateUnits(s string, max int) (string, bool) {
 	if JSLen(s) <= max {
@@ -716,6 +730,9 @@ func JSTruthy(v any) bool {
 	}
 	return true
 }
+
+// AgentName is herdr's rule for an agent's name.
+var AgentName = regexp.MustCompile(`^[a-z][a-z0-9_-]{0,31}$`)
 
 // ANSIEscape matches an ANSI escape sequence: CSI or OSC.
 var ANSIEscape = regexp.MustCompile(`\x1b\[[0-9;:?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?`)
@@ -763,4 +780,26 @@ func (b *CappedBuffer) Write(p []byte) (int, error) {
 // ReadFrom hides bytes.Buffer's, which io.Copy (exec.Cmd's copy of a pipe) would take over Write, and so past Max.
 func (b *CappedBuffer) ReadFrom(r io.Reader) (int64, error) {
 	return io.Copy(struct{ io.Writer }{b}, r)
+}
+
+// TailWriter keeps the last bytes written (a child's stderr), never failing a write.
+type TailWriter struct {
+	mu  sync.Mutex
+	buf []byte
+}
+
+func (w *TailWriter) Write(p []byte) (int, error) {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	w.buf = append(w.buf, p...)
+	if over := len(w.buf) - 2048; over > 0 {
+		w.buf = w.buf[over:]
+	}
+	return len(p), nil
+}
+
+func (w *TailWriter) String() string {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return strings.TrimSpace(strings.ToValidUTF8(string(w.buf), ""))
 }

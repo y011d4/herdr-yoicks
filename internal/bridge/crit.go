@@ -68,9 +68,11 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/fsx"
 	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
 	"github.com/y011d4/herdr-yoicks/internal/model"
+	"github.com/y011d4/herdr-yoicks/internal/todo"
 )
 
 const critCookie = "yoicks_crit"
@@ -230,7 +232,7 @@ func (c *critReviews) saveUndelivered() {
 		return
 	}
 	b, _ := json.Marshal(c.undelivered)
-	if err := writeFile0600(c.file, b); err != nil {
+	if err := fsx.WritePrivate(c.file, b); err != nil {
 		critLogf("could not save the reviews no one took: %s", err)
 	}
 }
@@ -1262,7 +1264,7 @@ func (s *server) critOrphaned(rv *critReview) bool {
 		}
 		return p == nil || p.Agent == nil
 	}
-	return !slices.ContainsFunc(s.todos.Items(rv.desk), func(it TodoItem) bool { return it.URL != nil && prURL(*it.URL) == rv.url })
+	return !slices.ContainsFunc(s.todos.Items(rv.desk), func(it TodoItem) bool { return it.URL != nil && todo.PRURL(*it.URL) == rv.url })
 }
 
 // critDeleteRoute is DELETE /api/crit/<id>: Stop on a review running (nothing is handed over), Dismiss on one no one took.
@@ -1317,7 +1319,7 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 	if h == nil {
 		return j, http.StatusNotFound, "not_found", "no Desk named " + desk
 	}
-	pr := prURL(link)
+	pr := todo.PRURL(link)
 	if pr == "" {
 		return j, http.StatusBadRequest, "invalid_params", "paneId, or desk and a github.com PR url"
 	}
@@ -1327,7 +1329,7 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 	parts := strings.Split(strings.TrimPrefix(pr, "https://github.com/"), "/") // owner, repo, pull, n
 	j.account, j.desk, j.url, j.of = h.account(), desk, pr, pr
 	for _, it := range s.todos.Items(desk) { // its worker: the one its to-do item names
-		if it.URL != nil && prURL(*it.URL) == pr && it.Agent != nil {
+		if it.URL != nil && todo.PRURL(*it.URL) == pr && it.Agent != nil {
 			j.worker = *it.Agent
 		}
 	}

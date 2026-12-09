@@ -11,10 +11,13 @@ import (
 	"testing"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
+	"github.com/y011d4/herdr-yoicks/internal/schedule"
+	"github.com/y011d4/herdr-yoicks/internal/todo"
 )
 
-// testLog is where logf and herdr.Logf go in tests (one log, as in production), and neither is assigned again
+// testLog is where logf and the packages' Logf go in tests (one log, as in production), and none is assigned again
 // after TestMain: a goroutine still logging as a test ends (an agent.list in flight when the fake herdr closes)
 // would race the swap and its restore. A test reads the log with captureLog, whose SetOutput is synchronized
 // with the logging.
@@ -49,7 +52,7 @@ func captureLog(t *testing.T) *logCapture {
 
 func TestMain(m *testing.M) {
 	logf = testLog.Printf
-	herdr.Logf = testLog.Printf
+	herdr.Logf, activity.Logf, schedule.Logf, todo.Logf = testLog.Printf, testLog.Printf, testLog.Printf, testLog.Printf
 	code := m.Run()
 	if fakeClaudeDir != "" {
 		os.RemoveAll(fakeClaudeDir)

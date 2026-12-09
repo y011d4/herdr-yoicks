@@ -177,15 +177,4 @@ func TestOverview(t *testing.T) {
 			noMatch(t, last, `[\n\t]| {2}`)
 		})
 	})
-
-	t.Run("clip", func(t *testing.T) {
-		t.Run("strips control chars and never splits a surrogate pair", func(t *testing.T) {
-			if got := clip("a\u001b[31mb", 10); got != "a [31mb" {
-				t.Errorf("got %q", got)
-			}
-			if got := clip("😀😀😀", 2); got != "😀…" {
-				t.Errorf("got %q", got)
-			}
-		})
-	})
 }

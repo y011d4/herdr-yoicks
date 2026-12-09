@@ -3,6 +3,7 @@ package model
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"math"
 	"regexp"
@@ -87,6 +88,13 @@ func TestSmallHelpers(t *testing.T) {
 	if _, err := io.Copy(out, struct{ io.Reader }{strings.NewReader("345")}); err == nil || out.Len() > 4 {
 		t.Errorf("err %v, kept %q", err, out.String())
 	}
+	checkEq(t, Clip("a\u001b[31mb", 10), "a [31mb") // a control character is a space
+	checkEq(t, Clip("😀😀😀", 2), "😀…")                // never half a surrogate pair
+	checkEq(t, AgentName.MatchString("w-a_1") && !AgentName.MatchString("W-a"), true)
+	checkEq(t, ChildSysProcAttr().Setpgid, true)
+	tail := &TailWriter{}
+	fmt.Fprintf(tail, "%s\xff end \n", strings.Repeat("x", 3000))
+	checkEq(t, tail.String(), strings.Repeat("x", 2041)+" end") // the last 2048 bytes, valid UTF-8, trimmed
 }
 
 func TestLabelOr(t *testing.T) {

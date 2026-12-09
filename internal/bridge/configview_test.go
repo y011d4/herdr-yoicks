@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
+	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
 // configBridge runs a bridge whose config.json is `text` ("" = none), in a config dir of its own
@@ -178,8 +179,8 @@ func TestConfigView(t *testing.T) {
 			Problem: "its env sets ANTHROPIC_API_KEY: a headless orchestrator never runs with billing or auth variables"},
 	}
 	for i := range want {
-		want[i].Schedules, want[i].Repos = []ConfigSchedule{}, []string{}
-		want[i].Templates = scheduleTemplates(want[i].Name, nil)
+		want[i].Schedules, want[i].Repos = []schedule.Config{}, []string{}
+		want[i].Templates = schedule.Templates(want[i].Name, nil)
 	}
 	if got, _ := json.Marshal(v.Orchestrators); string(got) != string(mustJSON(t, want)) {
 		t.Errorf("orchestrators:\n%s\nwant\n%s", got, mustJSON(t, want))

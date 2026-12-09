@@ -20,6 +20,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
+	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
 // ConfigView is GET /api/config. Its values are config.json's (what a save would edit), not the
@@ -68,12 +69,12 @@ type ConfigDesk struct {
 	OtherEnv []string `json:"otherEnv"`
 	// what its Start would refuse, or what looks wrong ("" = nothing)
 	Problem string `json:"problem"`
-	// its schedules, in the file's order (schedule.go; never null)
-	Schedules []ConfigSchedule `json:"schedules"`
+	// its schedules, in the file's order (internal/schedule; never null)
+	Schedules []schedule.Config `json:"schedules"`
 	// its usual repositories, in order: absolute, a leading ~ expanded (never null). Its composer offers them
 	Repos []string `json:"repos"`
-	// the built-in schedules its Schedules sheet offers to start from, filled for it (scheduleTemplates)
-	Templates []ScheduleTemplate `json:"templates"`
+	// the built-in schedules its Schedules sheet offers to start from, filled for it (schedule.Templates)
+	Templates []schedule.Template `json:"templates"`
 }
 
 type ConfigProfile struct {
@@ -221,12 +222,12 @@ func (s *server) configView() ConfigView {
 		h := ConfigDesk{Name: d.Name, Label: d.Label, ClaudeConfigDir: abbrevHome(d.Env["CLAUDE_CONFIG_DIR"], home),
 			CodexHome: abbrevHome(d.Env["CODEX_HOME"], home), OtherEnv: []string{}, Schedules: schedules[d.Name], Repos: d.Repos}
 		if h.Schedules == nil {
-			h.Schedules = []ConfigSchedule{}
+			h.Schedules = []schedule.Config{}
 		}
 		if h.Repos == nil {
 			h.Repos = []string{}
 		}
-		h.Templates = scheduleTemplates(d.Name, h.Schedules)
+		h.Templates = schedule.Templates(d.Name, h.Schedules)
 		for _, k := range slices.Sorted(maps.Keys(d.Env)) {
 			if k != "CLAUDE_CONFIG_DIR" && k != "CODEX_HOME" {
 				h.OtherEnv = append(h.OtherEnv, k)

@@ -10,7 +10,7 @@ package bridge
 //	│                       its name (the dir's) and its env
 //	├── env.json            0600: its env ({"CLAUDE_CONFIG_DIR": "~/.config/claude/work", "GH_TOKEN": "…"})
 //	├── state/              0700, each file 0600: its session (session.json: headless.go), its child's MCP config
-//	│                       (mcp.json), its to-dos (todos.json: todo.go) and its schedules' runs (schedules.json)
+//	│                       (mcp.json), its to-dos (todos.json: internal/todo) and its schedules' runs (schedules.json)
 //	├── backups/            desk.json/, env.json/ and local.md/: each before a save from the app
 //	└── orchestrator/       its orchestrator's cwd (orchestrator.go): CLAUDE.md, rules.md, local.md, .claude/
 //
@@ -40,18 +40,6 @@ func deskDef(def OrchestratorDef, data string) OrchestratorDef {
 
 // stateFile is one of the files yoicks keeps for d, in its Desk's state/.
 func (d OrchestratorDef) stateFile(name string) string { return filepath.Join(d.Desk, "state", name) }
-
-// writeDeskFile writes one of a Desk's files (0600), making the dir it goes in (0700) only under one that is there: a
-// Desk taken out meanwhile (moved to removed/, its runner left until the restart) is never made again by a write.
-func writeDeskFile(path string, b []byte) error {
-	if !filepath.IsAbs(path) { // a def with no Desk (a test's): never a file in the cwd
-		return errors.New("no Desk dir for " + path)
-	}
-	if err := fsx.MkdirIn(filepath.Dir(path), 0o700); err != nil {
-		return err
-	}
-	return writeFile0600(path, b)
-}
 
 // diskDesk is one Desk as its dir has it.
 type diskDesk struct {
@@ -148,7 +136,7 @@ func prepareDesks(data string) error {
 	def := deskDef(OrchestratorDef{Name: "default"}, data)
 	err := os.MkdirAll(def.Desk, 0o700)
 	if err == nil {
-		err = writeFile0600(filepath.Join(def.Desk, "desk.json"), []byte("{}\n"))
+		err = fsx.WritePrivate(filepath.Join(def.Desk, "desk.json"), []byte("{}\n"))
 	}
 	if err != nil {
 		return fmt.Errorf("could not make the default Desk in %s: %w", def.Desk, err)

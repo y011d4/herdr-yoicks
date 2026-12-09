@@ -193,3 +193,36 @@ func MkdirIn(dir string, perm fs.FileMode) error {
 	}
 	return nil
 }
+
+// WritePrivate replaces path with data through a fresh 0600 temp file in the same dir and a rename, so the content is
+// never readable under another mode.
+func WritePrivate(path string, data []byte) error {
+	f, err := os.CreateTemp(filepath.Dir(path), ".token-*") // created 0600
+	if err != nil {
+		return err
+	}
+	_, werr := f.Write(data)
+	cerr := f.Close()
+	if werr == nil && cerr == nil {
+		werr = os.Rename(f.Name(), path)
+	}
+	if werr == nil {
+		werr = cerr
+	}
+	if werr != nil {
+		os.Remove(f.Name())
+	}
+	return werr
+}
+
+// WriteIn writes one of a Desk's files (0600), making the dir it goes in (0700) only under one that is there: a Desk
+// taken out meanwhile (moved to removed/, its runner left until the restart) is never made again by a write.
+func WriteIn(path string, b []byte) error {
+	if !filepath.IsAbs(path) { // a def with no Desk (a test's): never a file in the cwd
+		return errors.New("no Desk dir for " + path)
+	}
+	if err := MkdirIn(filepath.Dir(path), 0o700); err != nil {
+		return err
+	}
+	return WritePrivate(path, b)
+}

@@ -189,3 +189,34 @@ func TestMkdirIn(t *testing.T) {
 		t.Error("made its parent too")
 	}
 }
+
+// WriteIn writes a 0600 file through a temp file, its dir made (0700) only in one that is there; a relative path, or a
+// dir it can't write in, is an error and leaves nothing.
+func TestWriteIn(t *testing.T) {
+	desk := t.TempDir()
+	file := filepath.Join(desk, "state", "todos.json")
+	for _, content := range []string{"[]", "[1]"} {
+		if err := WriteIn(file, []byte(content)); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if b, _ := os.ReadFile(file); string(b) != "[1]" {
+		t.Errorf("%q", b)
+	}
+	for path, perm := range map[string]os.FileMode{file: 0o600, filepath.Dir(file): 0o700} {
+		if info, _ := os.Stat(path); info == nil || info.Mode().Perm() != perm {
+			t.Errorf("%s: %v", path, info)
+		}
+	}
+	for _, path := range []string{filepath.Join("state", "todos.json"), filepath.Join(desk, "gone", "state", "todos.json"), filepath.Join(file, "x")} {
+		if err := WriteIn(path, nil); err == nil {
+			t.Errorf("%s written", path)
+		}
+	}
+	if err := WritePrivate(filepath.Join(desk, "nope", "x"), nil); err == nil {
+		t.Error("written in no dir")
+	}
+	if entries, _ := os.ReadDir(filepath.Dir(file)); len(entries) != 1 {
+		t.Errorf("a temporary file is left: %v", entries)
+	}
+}

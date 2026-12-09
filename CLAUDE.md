@@ -38,8 +38,12 @@ answer cache re-checked each ttl, the State's accounts and its panes' models), a
 resolved from a workspace's path via `git rev-parse` into a TTL cache (`Refresh`; `Enrich` reads it, so model's state.go
 stays pure; bridge's `withWorktrees`, serve.go, gives both to the herdr client) and a new worktree's place
 (`PlaceWorktree`); `git.go`, `Run`, `Top`, `OriginDefault` and `NewerRef`, the review's. `internal/fsx/` is the files the
-web UI edits, over model alone: `save.go`, `SaveText` (below) and `MkdirIn`; `object.go`, `Object`, a JSON object edited
-as written. The rest is in `internal/bridge/` (one package):
+web UI edits, over model alone: `save.go`, `SaveText` (below), `MkdirIn`, and `WriteIn` (a Desk's file: 0600, its dir made only in
+one that is there; `WritePrivate`, any file 0600 through a temp file); `object.go`, `Object`, a JSON object edited as
+written. The domains a Desk keeps state of are packages of their own, each its own `Logf`: `internal/schedule/` (a Desk's
+schedules, below; the `Runner` asks the bridge through func fields: `Up`, `Queued`, `Queue`, `Drop`, `Alert`, `Go`),
+`internal/todo/` (the to-do list, `Store`, and its PRs, `prs.go`) and `internal/activity/` (the activity log, `Log`),
+over model, fsx and, for todo's notes, activity. The rest is in `internal/bridge/` (one package):
 
 - `question.go` / `question_answer.go` — a blocked worker's question, and its answer by keys (`internal/question`).
   `GET /api/panes/:id/question`: the last AskUserQuestion of the pane's own transcript (`resolvePaneTranscript`'s)
@@ -105,7 +109,7 @@ as written. The rest is in `internal/bridge/` (one package):
   reads a config sees them as config.json's `orchestrators` were (`withDesks`: desk.json's keys, the dir's name, env.json
   for its env), so `configFrom`, `fileSchedules` and the view read them unchanged, and a Desk whose files can't
   be read gets `deskProblem` for its env: `OrchestratorDef.Problem`, its Start refused (`refusedEnv`), its schedules run
-  none and keep their records. What goes in a Desk makes only a dir in one that is there (`fsx.MkdirIn`: `writeDeskFile`, the
+  none and keep their records. What goes in a Desk makes only a dir in one that is there (`fsx.MkdirIn`: `fsx.WriteIn`, the
   orchestrator's cwd, the rules' save), so a Desk taken out (`removeDesk`: its dir moved to `<data>/removed/<name>-<time>/`
   by the `PATCH /api/config` that takes it out, once stopped) isn't made again before the restart, and a Start or a rules
   save of it is 409 `gone`; one deleted by hand has its child stopped at the minute's look (`stopGoneDesks`).
@@ -154,25 +158,26 @@ as written. The rest is in `internal/bridge/` (one package):
   read by the app alone, through `GET /api/config` (absolute, `OrchestratorDef.Repos`), so no restart key); `canary` on is the key's absence, off `"canary": false`, as the script
   greps it. A save is logged by its keys, told on the PC (`notification.show`, never for a preview's `wc-` Desks), and
   followed by `checkConfig`, so the State's `configStale` and Settings' banner say what needs the restart.
-- `schedule.go` / `scheduler.go` — a Desk's schedules (its config entry's `schedules`, read each minute: no restart; the
-  guide page is `site/docs/*/guide/schedules.md`). `schedule.go` is pure: the fields and their rules
-  (`ScheduleFields.check`, for the file and the app alike), the times (`when.next`: `at` HH:MM, or `every` n minutes from
+- `internal/schedule` (and bridge's `scheduler.go`) — a Desk's schedules (its config entry's `schedules`, read each minute: no restart; the
+  guide page is `site/docs/*/guide/schedules.md`). Its `schedule.go` is pure: the fields and their rules
+  (`Fields.Check`, for the file and the app alike; `Parse`, a Desk's list as written), the times (`when.next`: `at` HH:MM, or `every` n minutes from
   midnight or `between`'s start, on `days`, in `tz`, else the PC's), a check's lines (`checkLines`), what is new
   (`newLines`: what the last look that answered didn't have, and what an earlier run held back; a line gone from a look is forgotten), what the Desk gets (`dataLines`: 20 lines,
-  4 KB, each `[yoicks] > `, data) and the wake-up (`scheduleMessage`: never `[yoicks] <word>: …`, the chat's worker
-  notice). `scheduler.go` runs them from the minute's tick (`lookSchedules`: every due run decided first under `sched.mu`,
+  4 KB, each `[yoicks] > `, data) and the wake-up (`message`: never `[yoicks] <word>: …`, the chat's worker
+  notice). Its `runner.go` runs them from the minute's tick (bridge's `lookSchedules` reads the files, `fileSchedules`, and
+  `Runner.Look` runs them: every due run decided first under its `mu`,
   the soonest due first, then each on its own goroutine, `checkSlots` commands at a time, one run per schedule,
   `inflight`; `lookSoon` after a save; a file that doesn't parse runs none and keeps the records; the State's list,
-  `views`, is the last look's, so `newServer` takes the files' (`takeDefs`, nothing run) before the first) on its own time (`sched.now`; tests set it): the check is the schedule's `command`, alone,
+  `Views`, is the last look's, so `newServer` takes the files' (`TakeDefs`, nothing run) before the first) on its own time (`Runner.Now`): the check is the schedule's `command`, alone,
   one line or a script (8000 bytes), through `/bin/sh -c`, or, starting with `#!`, from a 0600 temp file on that line's
-  interpreter as Linux splits it, its path in a failure's line read `script` (one alert) (`runCheck`: home dir, the bridge's env plus `YOICKS_BIN`, its own binary, its own process group, killed at 30 s and once it is
+  interpreter as Linux splits it, its path in a failure's line read `script` (one alert) (`check.go`'s `runCheck`: home dir, the bridge's env plus `YOICKS_BIN`, its own binary, its own process group, killed at 30 s and once it is
   done, 64 KB read; exit 0
   is the answer, anything else a failure, retried 1…30 min and alerted once per error a day, as is a run that panics: `execute` recovers, the bridge goes on); the app sets it too
   (the token already types into panes: it is the boundary). A check's first look (a new `command` or `wake_on`:
   `target`) takes what is there as told. The wake-up goes into the runner's queue only while the Desk is meant to run
-  (`queueSchedule`), is marked told once written (`onWoke`, under the runner's lock, so a look, which never holds
-  `sched.mu` across a runner call, finds it either queued, `hasWake`, or marked; neither: a Stop or Clear dropped it,
-  run again; a schedule turned off takes its own back, `dropWake`). A stopped Desk is never started: an `at` waits
+  (`queueSchedule`, its `Queue`), is marked told once written (`onWoke`, `Written`, under the runner's lock, so a look, which
+  never holds its `mu` across a hook, finds it either queued, `hasWake` (`Queued`), or marked; neither: a Stop or Clear dropped it,
+  run again; a schedule turned off takes its own back, `dropWake` (`Drop`)). A stopped Desk is never started: an `at` waits
   for its Start (12 h, the latest day only), an `every` skips (one whose window closed meanwhile waits for it to open);
   6 wake-ups an hour per Desk on their own (Run now isn't held, and sends all its check gives now, a first look's too, new or not, a new_lines one's each line once); past 20 new lines, the rest come at the next run. Records in its Desk's `state/schedules.json`; state `orchestrators[].schedules` (`{id, enabled, nextAt, last}`),
   `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {desk, list}}`
@@ -187,15 +192,15 @@ as written. The rest is in `internal/bridge/` (one package):
   hidden; under the instruction, an example of the wake-up as typed, `wakeExample`), each save the Desk's whole list over the rev it was
   read at; Add from template…, beside + Add a schedule, is a menu of its templates, each opening a new one's editor
   filled for that Desk (a menu up takes Escape, not the sheet: sheet.ts): the bridge's,
-  `schedule.go`'s `scheduleTemplates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
+  `schedule.Templates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
   cold open's budget; built in: To-do watch, a `#!/bin/sh` script whose comments say what `"$YOICKS_BIN" todo-status <desk>`, its last line, does, every 60 minutes, waking on new lines).
-- `activity.go` — a Desk's activity log, which the app's topics list reads (what moved since the user looked): its Desk's `state/activity.json`, the newest
+- `internal/activity` (and bridge's `activity.go`, what the server notes) — a Desk's activity log, which the app's topics list reads (what moved since the user looked): its Desk's `state/activity.json`, the newest
   500 within 7 days, with the user's last look (`seen`: one for every device). Noted where each thing happens
-  (`activityLog.Add`: its lock taken last, the State it changes sent on its own): the bridge's start (`deployed` or
+  (`activity.Log.Add`: its lock taken last, the State it changes sent on its own): the bridge's start (`deployed` or
   `restarted`, `buildOf`), a watched worker's change (`tell`, with its `[yoicks]` line), another agent of the account gone
   blocked (`noteBlocked`) or ended (`noteEnded`, from `broadcastState`), an answer typed from the app (`noteAnswer`), the
   to-do list's changes, a schedule's runs (those finding nothing, in a row, one event, counted in place: `count`), the Desk's question, and
-  its posts' topic summaries (`postReports`, read off its stream: the PRs a worker opened, say; `topic` the post's slug, an older thread line's read too). `GET
+  its posts' topic summaries (`activity.Reports`, read off its stream: the PRs a worker opened, say; `topic` the post's slug, an older thread line's read too). `GET
   /api/orchestrators/:name/activity` (`?before=<id>`), `POST …/activity/seen {id}`; the State's `orchestrators[].activity`
   is `{last, seen, seenAt}`. The web: `activity.ts` (the Desk on show's newest page of events, read as it mounts and again
   whenever `last` changes, one read at a time; `topicNews`, pure: each topic's newest event, by its `topic`, else its
@@ -301,11 +306,11 @@ as written. The rest is in `internal/bridge/` (one package):
 - `cli.go` (`cmd/yoicks` is its main) — plugin entrypoints: serve (the bridge) | run |
   start | stop | status | qr, plus the agent commands, for any agent in a pane (a Desk has the same
   as its MCP tools): `overview` (read-only text summary of the other agents; pure part in
-  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`; and `todo-status <desk>` (`todoprs.go`, a
+  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`; and `todo-status <desk>` (`todoprs.go`, over internal/todo's `prs.go`, a
   schedule's check of a Desk's to-do list, so not account-confined: the list is the user's file; its github.com PRs in
   one `gh api graphql` call, the URLs as variables, 1 point for 30). `todo-status` (the To-do watch template's) prints only
   the items that may be out of date (`statusLines`), by id and worker, never the text the Desk may reword:
-  `MERGED|CLOSED|UNREADABLE <url>`, `OPEN <url>: <why>` (`prInfo.NotReady`: draft, changes requested, conflicts, CI
+  `MERGED|CLOSED|UNREADABLE <url>`, `OPEN <url>: <why>` (`todo.PRInfo.NotReady`: draft, changes requested, conflicts, CI
   failing; nothing while unknown or pending), and for an item with a worker and no PR `ENDED` once no agent of that name
   runs under the Desk's account (`runningAgents`: herdr's agent.list, `account.OfPane`, an account it can't tell counting as running; herdr failing fails the check).
   `agent start` gives the new tab the caller's account as env (`account.Env`), so workers need no direnv;
@@ -686,15 +691,15 @@ as written. The rest is in `internal/bridge/` (one package):
   also take a `purpose`: one line in the user's language, `purpose.go`, by pane id in `<state>/agent-purposes.json`, sent as
   state `purposes`, dropped once its pane has no agent, after it was seen with one or a minute on; the CLI has none, as it can't reach the
   bridge), and `todo`, its Desk's to-do list for the user
-  (`todo.go`: one list per orchestrator in its Desk's `state/todos.json`, kept across Stop, Clear and restarts; an item
+  (`internal/todo`: one list per orchestrator in its Desk's `state/todos.json`, kept across Stop, Clear and restarts; an item
   `{id, text, agent, url (http(s) only), due, createdAt, note, source}` (`note`: why it is there, a line or two, `add`'s
-  and `edit`'s; `source`: the tool_use id of the call that added it, its `_meta`'s, `todoIn.Source`), sent as state `orchestrators[].todos`; the user ticks one off with
+  and `edit`'s; `source`: the tool_use id of the call that added it, its `_meta`'s, `todo.Change.Source`), sent as state `orchestrators[].todos`; the user ticks one off with
   `DELETE /api/orchestrators/:name/todos/:id`, which wakes a running Desk with `[yoicks] to-do done by the user: <text> (<agent>,
   <url>)`, or dismisses it (`?dismiss=1`: undone, not needed; `[yoicks] to-do dismissed by the user: …`, after which rules.md has it
   take no next step, take no PR's dismissal for its merge, and not add the item again unless asked), or snoozes it (`PATCH {due}`: a later due, its reminder re-armed; no
   wake-up, as there is nothing for it to do, and the list it reads shows the due) (`tickedOff`: coalesced as a worker's wake-ups; a stopped Desk is never told, its next start neither: the user knows, and
   the list shows it), unlike the orchestrator's own done; an item come due is checked first, once per due, from the bridge's
-  minute tick (`TakeDue` marks it `checking` until `todoCheckWait`, 5 min, in todos.json; http.go's `checkDue`): a
+  minute tick (`TakeDue` marks it `checking` until `todo.CheckWait`, 5 min, in todos.json; http.go's `checkDue`): a
   github.com PR's is looked up as `todo-status` does (`s.prStates`, gh), merged or closed taken off unreminded and the Desk
   told (`[yoicks] to-do taken off, its PR was merged|closed unmerged: …`); the rest wake a running Desk with `[yoicks]
   to-do due: <text> (id <id>, <agent>, <url>)`, whose `todo` `edit` (`{id, text?, due?}`: the id alone confirms it, a

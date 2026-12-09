@@ -1,7 +1,5 @@
-package bridge
-
-// Schedules, the pure part: what config.json says (each Desk's `schedules`), when one runs next,
-// what of a check's output is new, and the wake-up its Desk gets. No I/O: scheduler.go runs them.
+// Package schedule is a Desk's schedules: what its desk.json says of them, when one runs next, what of a check's
+// output is new, and the wake-up its Desk gets (this file, pure), and the runner that runs them (runner.go, check.go).
 //
 // A schedule = when (`at` HH:MM, or `every` n minutes within `between`; on `days`; in `tz`) + an
 // optional check (`command`, a shell command or script the bridge runs itself, and `wake_on`) + the
@@ -9,6 +7,7 @@ package bridge
 // one, only when the check's output has something the Desk wasn't told yet. The app edits all of it:
 // whoever has the token can run a command through any pane already, so the command adds no power.
 // Nothing else of a schedule ever goes into the command line.
+package schedule
 
 import (
 	"crypto/sha256"
@@ -20,13 +19,15 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 const (
-	maxSchedules       = 10 // per Desk
-	maxScheduleLabel   = 40 // characters
-	maxSchedulePrompt  = 1000
-	maxScheduleCommand = 8000 // bytes: a script, comments and all
+	MaxPerDesk = 10 // schedules
+	MaxLabel   = 40 // characters
+	MaxPrompt  = 1000
+	MaxCommand = 8000 // bytes: a script, comments and all
 	// what of a check's output reaches the Desk: lines, bytes, and the characters of one line
 	maxDataLines    = 20
 	maxDataBytes    = 4096
@@ -34,13 +35,13 @@ const (
 )
 
 var (
-	scheduleIDRe = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
-	hhmmRe       = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
-	weekdays     = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"} // by time.Weekday
+	idRe     = regexp.MustCompile(`^[a-z0-9][a-z0-9-]{0,31}$`)
+	hhmmRe   = regexp.MustCompile(`^([01][0-9]|2[0-3]):[0-5][0-9]$`)
+	weekdays = []string{"sun", "mon", "tue", "wed", "thu", "fri", "sat"} // by time.Weekday
 )
 
-// ScheduleFields is a schedule as the app edits it (PATCH /api/config) and reads it (GET).
-type ScheduleFields struct {
+// Fields is a schedule as the app edits it (PATCH /api/config) and reads it (GET).
+type Fields struct {
 	ID      string `json:"id"`
 	Label   string `json:"label"` // "" = its id
 	Enabled bool   `json:"enabled"`
@@ -58,21 +59,21 @@ type ScheduleFields struct {
 }
 
 // target is what a check's baseline is of: its command and how it wakes ("" = no check).
-func (f ScheduleFields) target() string {
+func (f Fields) target() string {
 	if f.Command == "" {
 		return ""
 	}
-	return shortHash(firstNonEmpty(f.WakeOn, "change") + "\x00" + f.Command)
+	return shortHash(model.FirstNonEmpty(f.WakeOn, "change") + "\x00" + f.Command)
 }
 
-// ScheduleTemplate is a built-in schedule a Desk's new one can start from (the app's Schedules → Add from template…), its
+// Template is a built-in schedule a Desk's new one can start from (the app's Schedules → Add from template…), its
 // fields filled for that Desk, edited before they are added like any other's. Built in: no config.json key.
-type ScheduleTemplate struct {
+type Template struct {
 	Key   string `json:"key"`
 	Label string `json:"label"`
 	About string `json:"about"` // what it does, in a line
 	// its id is "" where the Desk has a schedule of the template's id already (the app gives it a new one)
-	Fields ScheduleFields `json:"fields"`
+	Fields Fields `json:"fields"`
 }
 
 const todoWatchPrompt = "Each line the check found is an item on your to-do list that may be out of date: what changed, then the " +
@@ -85,7 +86,7 @@ const todoWatchPrompt = "Each line the check found is an item on your to-do list
 	"to-do rules. Say nothing about an item that needs no change, and nothing at all when nothing needs me."
 
 // todoWatchCheck is To-do watch's check for desk: the bridge's own binary (runCheck's YOICKS_BIN) on its to-do list
-// (todoprs.go), its comments saying what that does, as the editor shows the command alone. A Desk's name needs no quoting.
+// (internal/todo's StatusLines), its comments saying what that does, as the editor shows the command alone. A Desk's name needs no quoting.
 func todoWatchCheck(desk string) string {
 	return `#!/bin/sh
 # yoicks todo-status <desk>, the bridge's own binary:
@@ -99,30 +100,30 @@ func todoWatchCheck(desk string) string {
 "$YOICKS_BIN" todo-status ` + desk
 }
 
-// scheduleTemplates is the templates for desk (list: its schedules).
-func scheduleTemplates(desk string, list []ConfigSchedule) []ScheduleTemplate {
+// Templates is the templates for desk (list: its schedules).
+func Templates(desk string, list []Config) []Template {
 	id := "todo-watch"
-	if slices.ContainsFunc(list, func(c ConfigSchedule) bool { return c.ID == id }) {
+	if slices.ContainsFunc(list, func(c Config) bool { return c.ID == id }) {
 		id = ""
 	}
-	return []ScheduleTemplate{{Key: "todo-watch", Label: "To-do watch",
+	return []Template{{Key: "todo-watch", Label: "To-do watch",
 		About: "Each hour, a check looks at this Desk's to-do list; a PR merged, closed or no longer ready to merge, or a worker that ended, wakes it (gh on the PC, logged in). The check only reads the list and asks GitHub and herdr; it writes nothing",
-		Fields: ScheduleFields{ID: id, Label: "To-do watch", Enabled: true, Every: 60, Days: []string{}, Command: todoWatchCheck(desk),
+		Fields: Fields{ID: id, Label: "To-do watch", Enabled: true, Every: 60, Days: []string{}, Command: todoWatchCheck(desk),
 			WakeOn: "new_lines", Prompt: todoWatchPrompt}}}
 }
 
-// ConfigSchedule is a schedule as config.json has it, and why it doesn't run ("" = it does).
-type ConfigSchedule struct {
-	ScheduleFields
+// Config is a schedule as its desk.json has it, and why it doesn't run ("" = it does).
+type Config struct {
+	Fields
 	Problem string `json:"problem"`
 	when    when
 }
 
-// scheduleFromFile reads an entry of a Desk's schedules as written: a key of the wrong type is the
+// fromFile reads an entry of a Desk's schedules as written: a key of the wrong type is the
 // entry's problem.
-func scheduleFromFile(raw any) (ScheduleFields, string) {
+func fromFile(raw any) (Fields, string) {
 	m, ok := raw.(map[string]any)
-	f := ScheduleFields{Enabled: true, Days: []string{}}
+	f := Fields{Enabled: true, Days: []string{}}
 	if !ok {
 		return f, "not an object"
 	}
@@ -176,14 +177,20 @@ func scheduleFromFile(raw any) (ScheduleFields, string) {
 	return f, ""
 }
 
-// check is why f can't run ("" = it can), and when it runs: the same rules for the file and the app.
-func (f ScheduleFields) check() (when, string) {
+// Check is why f can't run ("" = it can): the same rules for the file and the app.
+func (f Fields) Check() string {
+	_, why := f.check()
+	return why
+}
+
+// check is Check, and when f runs.
+func (f Fields) check() (when, string) {
 	var w when
 	switch {
-	case !scheduleIDRe.MatchString(f.ID):
+	case !idRe.MatchString(f.ID):
 		return w, "id: lowercase letters, digits and - (at most 32)"
-	case utf8.RuneCountInString(f.Label) > maxScheduleLabel || !printable(f.Label):
-		return w, fmt.Sprintf("label: at most %d characters, on one line", maxScheduleLabel)
+	case utf8.RuneCountInString(f.Label) > MaxLabel || strings.ContainsFunc(f.Label, unicode.IsControl):
+		return w, fmt.Sprintf("label: at most %d characters, on one line", MaxLabel)
 	case (f.At == "") == (f.Every == 0):
 		return w, "at (HH:MM) or every (minutes): one of the two"
 	case f.At != "" && !hhmmRe.MatchString(f.At):
@@ -194,14 +201,14 @@ func (f ScheduleFields) check() (when, string) {
 		return w, "between: only with every (at is a time already)"
 	case f.Between != nil && (len(f.Between) != 2 || !hhmmRe.MatchString(f.Between[0]) || !hhmmRe.MatchString(f.Between[1]) || f.Between[0] == f.Between[1]):
 		return w, "between: two different times, as [\"09:00\", \"19:00\"]"
-	case len(f.Command) > maxScheduleCommand || !utf8.ValidString(f.Command) || strings.ContainsFunc(f.Command, textControl) || f.Command != strings.TrimSpace(f.Command):
-		return w, fmt.Sprintf("command: a command or script for sh (or one starting with #!), at most %d bytes", maxScheduleCommand)
+	case len(f.Command) > MaxCommand || !utf8.ValidString(f.Command) || strings.ContainsFunc(f.Command, textControl) || f.Command != strings.TrimSpace(f.Command):
+		return w, fmt.Sprintf("command: a command or script for sh (or one starting with #!), at most %d bytes", MaxCommand)
 	case f.WakeOn != "" && f.WakeOn != "change" && f.WakeOn != "new_lines":
 		return w, "wake_on: change or new_lines"
 	case f.WakeOn != "" && f.Command == "":
 		return w, "wake_on: only with a command"
-	case strings.TrimSpace(f.Prompt) == "" || utf8.RuneCountInString(f.Prompt) > maxSchedulePrompt || strings.ContainsFunc(f.Prompt, textControl):
-		return w, fmt.Sprintf("prompt: what its Desk is to do, at most %d characters", maxSchedulePrompt)
+	case strings.TrimSpace(f.Prompt) == "" || utf8.RuneCountInString(f.Prompt) > MaxPrompt || strings.ContainsFunc(f.Prompt, textControl):
+		return w, fmt.Sprintf("prompt: what its Desk is to do, at most %d characters", MaxPrompt)
 	}
 	w.loc = time.Local
 	if f.TZ != "" {
@@ -236,37 +243,23 @@ func (f ScheduleFields) check() (when, string) {
 	return w, ""
 }
 
-// fileSchedules is each Desk's schedules in a config.json, by name (an entry as parseOrchestrators
-// picks it: the first of each usable name). Past maxSchedules, or with an id used before, one has
-// a problem.
-func fileSchedules(file map[string]any) map[string][]ConfigSchedule {
-	out := map[string][]ConfigSchedule{}
-	entries, _ := file["orchestrators"].([]any)
-	for _, e := range entries {
-		entry, _ := e.(map[string]any)
-		name, ok := nonEmpty(entry["name"])
-		if _, seen := out[name]; !ok || !orchestratorNameRE.MatchString(name) || seen {
-			continue
+// Parse is a Desk's schedules as its desk.json lists them (never nil): past MaxPerDesk, or with an id used before, one
+// has a problem.
+func Parse(list []any) []Config {
+	out := []Config{}
+	for i, raw := range list {
+		f, problem := fromFile(raw)
+		sc := Config{Fields: f, Problem: problem}
+		if sc.Problem == "" {
+			sc.when, sc.Problem = f.check()
 		}
-		if _, broken := entry["env"].(deskProblem); broken { // its Desk's files can't be read: none runs, its records kept
-			continue
+		if sc.Problem == "" && slices.ContainsFunc(out, func(o Config) bool { return o.ID == f.ID }) {
+			sc.Problem = "id: " + f.ID + " is there twice"
 		}
-		list, _ := entry["schedules"].([]any)
-		out[name] = []ConfigSchedule{}
-		for i, raw := range list {
-			f, problem := scheduleFromFile(raw)
-			sc := ConfigSchedule{ScheduleFields: f, Problem: problem}
-			if sc.Problem == "" {
-				sc.when, sc.Problem = f.check()
-			}
-			if sc.Problem == "" && slices.ContainsFunc(out[name], func(o ConfigSchedule) bool { return o.ID == f.ID }) {
-				sc.Problem = "id: " + f.ID + " is there twice"
-			}
-			if i >= maxSchedules {
-				sc.Problem = fmt.Sprintf("at most %d schedules per Desk", maxSchedules)
-			}
-			out[name] = append(out[name], sc)
+		if i >= MaxPerDesk {
+			sc.Problem = fmt.Sprintf("at most %d schedules per Desk", MaxPerDesk)
 		}
+		out = append(out, sc)
 	}
 	return out
 }
@@ -437,13 +430,13 @@ func dataLines(lines []string) (out []string, more int) {
 	return out, 0
 }
 
-// scheduleMessage is the wake-up of a schedule's run at now: its first line names it (never as
+// message is the wake-up of a schedule's run at now: its first line names it (never as
 // `[yoicks] <word>: …`, which the chat draws as a worker's name), then what its check found (data),
 // then the user's instruction. found: what the check found ("" = no check); more: what of it isn't
 // in data ("" = nothing); woke: when it last woke its Desk (zero: never); manual: the user's Run now.
-func scheduleMessage(sc ConfigSchedule, now, woke time.Time, found string, data []string, more string, manual bool) string {
+func message(sc Config, now, woke time.Time, found string, data []string, more string, manual bool) string {
 	stamp := func(t time.Time) string { return t.In(sc.when.loc).Format("2006-01-02 15:04 MST") }
-	head := fmt.Sprintf(`[yoicks] schedule "%s" at %s`, firstNonEmpty(sc.Label, sc.ID), stamp(now))
+	head := fmt.Sprintf(`[yoicks] schedule "%s" at %s`, model.FirstNonEmpty(sc.Label, sc.ID), stamp(now))
 	if manual {
 		head += ", run now by the user"
 	}

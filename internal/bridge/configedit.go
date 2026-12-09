@@ -26,6 +26,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
+	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
 // ConfigEdit is PATCH /api/config's body: baseRev (the file the form read), then the keys it
@@ -44,8 +45,8 @@ type ConfigEdit struct {
 }
 
 type SchedulesEdit struct {
-	Desk string           `json:"desk"`
-	List []ScheduleFields `json:"list"`
+	Desk string            `json:"desk"`
+	List []schedule.Fields `json:"list"`
 }
 
 type DeskEdit struct {
@@ -175,12 +176,12 @@ func (e ConfigEdit) check() string {
 		if e.Schedules.List == nil { // left out, or null: never a way to take every schedule out
 			return "schedules.list: the Desk's schedules, all of them ([] for none)"
 		}
-		if len(e.Schedules.List) > maxSchedules {
-			return fmt.Sprintf("schedules.list: at most %d schedules per Desk", maxSchedules)
+		if len(e.Schedules.List) > schedule.MaxPerDesk {
+			return fmt.Sprintf("schedules.list: at most %d schedules per Desk", schedule.MaxPerDesk)
 		}
 		ids := map[string]bool{}
 		for i, f := range e.Schedules.List {
-			if _, why := f.check(); why != "" {
+			if why := f.Check(); why != "" {
 				return fmt.Sprintf("schedules.list[%d].%s", i, why)
 			}
 			if ids[f.ID] {
@@ -552,7 +553,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	edit := body.ConfigEdit
-	if edit.Schedules != nil { // as the bridge reads a command (schedule.go)
+	if edit.Schedules != nil { // as the bridge reads a command (internal/schedule)
 		for i := range edit.Schedules.List {
 			edit.Schedules.List[i].Command = strings.TrimSpace(edit.Schedules.List[i].Command)
 		}

@@ -1,19 +1,18 @@
 package bridge
 
 import (
-	"cmp"
 	"encoding/json"
-	"fmt"
-	"os"
-	"path/filepath"
 	"slices"
 	"strconv"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/todo"
 )
 
-func eventKinds(evs []ActivityEvent) []string {
+func eventKinds(evs []activity.Event) []string {
 	var out []string
 	for _, e := range evs {
 		out = append(out, e.Kind)
@@ -21,169 +20,9 @@ func eventKinds(evs []ActivityEvent) []string {
 	return out
 }
 
-// The log: ids that only grow, a schedule's quiet runs as one while nothing else comes between, pages newest first,
-// seen never going back nor past the newest, what is past its age or count dropped, the file read again, and a start
-// noted as deployed only when it runs another build.
-func TestActivityLog(t *testing.T) {
-	file := filepath.Join(t.TempDir(), "activity.json")
-	now := int64(1795478400000)
-	l := newActivityLog(map[string]string{"d": file})
-	l.now = func() int64 { return now }
-	changed := 0
-	l.onChange = func() { changed++ }
-
-	quiet := func(label string) ActivityEvent { return ActivityEvent{Kind: "schedule_quiet", Text: label} }
-	l.Add("d", quiet("a"))
-	now += 60_000
-	l.Add("d", quiet("b"), quiet("a")) // b between: still only quiet runs since a's last
-	now += 60_000
-	l.Add("d", quiet("a"))
-	p := l.Page("d", 0)
-	if got := eventKinds(p.Events); !slices.Equal(got, []string{"schedule_quiet", "schedule_quiet"}) || p.More {
-		t.Fatalf("%v %v", got, p.More)
-	}
-	if a := p.Events[1]; a.Text != "a" || a.Count != 3 || *a.Since != now-120_000 || a.At != now || a.ID != 1 || l.Mark("d").Last != 2 { // in place: no new id
-		t.Errorf("a: %+v", a)
-	}
-	l.Add("d", ActivityEvent{Kind: "todo_added", Text: "x"})
-	l.Add("d", quiet("a")) // something else came between: a run of its own
-	if p := l.Page("d", 0); len(p.Events) != 4 || p.Events[0].Count != 1 || p.Events[0].ID != 4 {
-		t.Errorf("%+v", p.Events)
-	}
-	l.Add("d")                 // nothing: no save, no change told
-	l.Add("other", quiet("a")) // a Desk it has no file for
-	if changed != 5 {
-		t.Errorf("told %d changes", changed)
-	}
-
-	// seen: up to the newest, never back
-	l.See("d", 3)
-	l.See("d", 2)
-	if m := l.Mark("d"); m.Last != 4 || m.Seen != 3 || *m.SeenAt != now {
-		t.Errorf("%+v", m)
-	}
-	l.See("d", 99)
-	if m := l.Mark("d"); m.Seen != 4 {
-		t.Errorf("%+v", m)
-	}
-
-	// read again from its file
-	l = newActivityLog(map[string]string{"d": file})
-	l.now = func() int64 { return now }
-	if m := l.Mark("d"); m.Last != 4 || m.Seen != 4 || len(l.Page("d", 0).Events) != 4 {
-		t.Errorf("reread: %+v %+v", m, l.Page("d", 0))
-	}
-	if fi, err := os.Stat(file); err != nil || fi.Mode().Perm() != 0o600 {
-		t.Errorf("%v %v", fi.Mode(), err)
-	}
-
-	// pages: activityPage at most, then ?before
-	for i := range activityPage + 10 {
-		l.Add("d", ActivityEvent{Kind: "todo_added", Text: strconv.Itoa(i)})
-	}
-	p = l.Page("d", 0)
-	if len(p.Events) != activityPage || !p.More || p.Events[0].Text != strconv.Itoa(activityPage+9) {
-		t.Fatalf("%d %v %s", len(p.Events), p.More, p.Events[0].Text)
-	}
-	if q := l.Page("d", p.Events[len(p.Events)-1].ID); len(q.Events) != 14 || q.More || q.Events[0].ID != p.Events[len(p.Events)-1].ID-1 {
-		t.Errorf("%d %v", len(q.Events), q.More)
-	}
-
-	// past its age, then past its count: dropped (the ids go on)
-	now += activityMaxAge + 1
-	l.Add("d", ActivityEvent{Kind: "todo_done", Text: "y"})
-	if p := l.Page("d", 0); len(p.Events) != 1 || p.Events[0].ID != 4+activityPage+10+1 {
-		t.Errorf("%+v", p.Events)
-	}
-	for range activityMaxEvents {
-		l.Add("d", ActivityEvent{Kind: "todo_done", Text: "z"})
-	}
-	var f activityFile
-	b, _ := os.ReadFile(file)
-	if json.Unmarshal(b, &f); len(f.Events) != activityMaxEvents || f.Events[0].Text != "z" {
-		t.Errorf("%d %s", len(f.Events), f.Events[0].Text)
-	}
-
-	// a start: deployed with another build or detail than the last start's, else restarted
-	for _, c := range []struct{ build, detail, want string }{
-		{"Aa", "dev 0123", "deployed"}, {"Aa", "dev 0123", "restarted"}, {"Aa", "dev 4567", "deployed"}, {"Bb", "dev 4567", "deployed"},
-	} {
-		l.started(c.build, c.detail)
-		if e := l.Page("d", 0).Events[0]; e.Kind != c.want || e.Text != c.build || *e.Detail != c.detail {
-			t.Errorf("%v: %+v", c, e)
-		}
-	}
-	now += activityMaxAge + 1 // the last start's event gone: still known
-	if l.started("Bb", "dev 4567"); l.Page("d", 0).Events[0].Kind != "restarted" {
-		t.Errorf("%+v", l.Page("d", 0).Events)
-	}
-
-	// a file that can't be read starts afresh
-	os.WriteFile(file, []byte("{"), 0o600)
-	if l := newActivityLog(map[string]string{"d": file}); l.Mark("d").Last != 0 {
-		t.Errorf("%+v", l.Mark("d"))
-	}
-}
-
-// What an orchestrator's message says of its workers: each post whose thread line has a summary.
-func TestPostReports(t *testing.T) {
-	text := "<!-- thread w-a: opened PR #12, CI green -->\nSee https://github.com/o/r/pull/12/files for it.\n\n---\n\n" +
-		"<!-- thread w-a -->\nA follow-up without a summary.\n\n---\n\n" +
-		"  <!-- thread w-a, w-b: merge #12 first -->\nboth\n\n---\n\n" +
-		"<!-- thread Not A Name: x -->\nno\n\n---\n\n" +
-		"<!-- thread w-c: a --> trailing -->\nno\n\n---\n\n" +
-		"no tag here\n<!-- thread w-d: not the first line -->\n\n---\n\n" +
-		"<!-- thread w-f: did X -->\n1. ```sh\n   make\n   ```\n\n---\n\n<!-- thread w-g: did Y -->\n\n---\n\n" + // a list item's fence
-		"````\n```\n\n---\n\n<!-- thread w-h: still in the fence -->\n````\n\n---\n\n" +
-		"```\n\n---\n\n<!-- thread w-e: in a fence -->\n```\n"
-	got := postReports(text)
-	if len(got) != 4 || *got[2].Agent != "w-f" || *got[3].Agent != "w-g" {
-		t.Fatalf("%+v", got)
-	}
-	if e := got[0]; e.Kind != "report" || e.Text != "opened PR #12, CI green" || *e.Agent != "w-a" || e.Detail != nil || *e.URL != "https://github.com/o/r/pull/12" {
-		t.Errorf("%+v", e)
-	}
-	if e := got[1]; e.Text != "merge #12 first" || *e.Agent != "w-a" || *e.Detail != "w-a, w-b" || e.URL != nil {
-		t.Errorf("%+v", e)
-	}
-	if got := postReports("plain words, no posts"); got != nil {
-		t.Errorf("%+v", got)
-	}
-	// a topic line: its slug, its workers in ( ) or none (a plan)
-	got = postReports("<!-- topic img-paste: mock, then API, then UI -->\nplan\n\n---\n\n" +
-		"<!-- topic img-paste (w-api, w-ui): UI waits for #14 -->\nboth\n\n---\n\n" +
-		"<!-- topic img-paste (w-api) -->\nno summary\n\n---\n\n" +
-		"<!-- topic Img Paste: x -->\nno\n\n---\n\n<!-- topic img-paste (Not A Name): x -->\nno\n\n---\n\n<!-- topics img: x -->\nno")
-	if len(got) != 2 || *got[0].Topic != "img-paste" || got[0].Agent != nil || got[0].Text != "mock, then API, then UI" {
-		t.Fatalf("%+v", got)
-	}
-	if e := got[1]; *e.Topic != "img-paste" || *e.Agent != "w-api" || *e.Detail != "w-api, w-ui" || e.Text != "UI waits for #14" {
-		t.Errorf("%+v", e)
-	}
-	if postReports("<!-- thread w-a: x -->")[0].Topic != nil {
-		t.Error("a thread line has no topic")
-	}
-	// each topic line rules.md shows the orchestrator, as meant: topic, first worker, all of them, summary ("-": no report)
-	rules, err := os.ReadFile("../../orchestrator/rules.md")
-	if err != nil {
-		t.Fatal(err)
-	}
-	var read []string
-	for l := range strings.SplitSeq(string(rules), "\n") {
-		if l = strings.TrimSpace(l); strings.HasPrefix(l, "<!-- topic") {
-			r := "-"
-			if e := postReports(l + "\nwords"); len(e) == 1 {
-				r = fmt.Sprintf("%s %s %s %s", *e[0].Topic, *cmp.Or(e[0].Agent, new("")), *cmp.Or(e[0].Detail, new("")), e[0].Text)
-			}
-			read = append(read, r)
-		}
-	}
-	want := []string{"login-redirect   mock を作り、API、UI の順に進める", "login-redirect login-api  PR #12 を開いた、CI は緑", "-",
-		"login-redirect login-api login-api, login-ui #12 を先にマージ", "update-deps   PR #13 を開いた"}
-	if !slices.Equal(read, want) {
-		t.Errorf("%q", read)
-	}
-	// read off the stream: a text block, and a thinking block its signature tags as narration (internal/transcript's tests)
+// A Desk's reports are read off its stream: a text block, and a thinking block its signature tags as narration
+// (internal/transcript's tests).
+func TestStreamReports(t *testing.T) {
 	var m hlModel
 	for b, want := range map[string]int{`{"type":"text","text":"T"}`: 1, `{"type":"thinking","thinking":"T","signature":"CAQSIQoRCBQYAjgBQgluYXJyYXRpb24SDAABAgMEBQYHCAkKCxoC//8="}`: 1,
 		`{"type":"thinking","thinking":"T","signature":"CAQSIAoQCBQYAjgBQgh0aGlua2luZxIMAAECAwQFBgcICQoLGgL//w=="}`: 0} {
@@ -200,18 +39,18 @@ func TestHeadlessActivity(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)
 	b.waitStatus(t, "idle")
-	page := func(query string) ActivityPage {
+	page := func(query string) activity.Page {
 		t.Helper()
 		status, body, _ := b.do(t, "GET", "/api/orchestrators/"+b.name+"/activity"+query, b.token, nil)
-		var p ActivityPage
+		var p activity.Page
 		if status != 200 || json.Unmarshal([]byte(body), &p) != nil {
 			t.Fatalf("%d %s", status, body)
 		}
 		return p
 	}
-	waitKinds := func(n int) []ActivityEvent {
+	waitKinds := func(n int) []activity.Event {
 		t.Helper()
-		var evs []ActivityEvent
+		var evs []activity.Event
 		waitUntil(t, 10*time.Second, strconv.Itoa(n)+" events", func() bool { evs = page("").Events; return len(evs) >= n })
 		return evs
 	}
@@ -235,7 +74,7 @@ func TestHeadlessActivity(t *testing.T) {
 		t.Errorf("%+v", e)
 	}
 
-	items, _, err := b.srv.todos.Apply(b.name, todoIn{Add: []todoAdd{{Text: "merge #12", Agent: "w-a", URL: "https://github.com/o/r/pull/12"},
+	items, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{{Text: "merge #12", Agent: "w-a", URL: "https://github.com/o/r/pull/12"},
 		{Text: "rotate the key"}, {Text: "look at the cache"}}, Source: "toolu_todo"}, nowMs())
 	if err != nil {
 		t.Fatal(err)

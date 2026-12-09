@@ -33,9 +33,12 @@ import (
 	"unicode/utf8"
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
 	"github.com/y011d4/herdr-yoicks/internal/question"
+	"github.com/y011d4/herdr-yoicks/internal/schedule"
+	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -98,16 +101,16 @@ type server struct {
 	// the orchestrators' runners, by name: one per configured orchestrator
 	headless map[string]*headlessRunner
 	mcp      *mcpHost // their MCP listener (nil: it couldn't open)
-	// every Desk's to-do list for the user (todo.go), and how an item come due has its PR looked up
-	// (todoprs.go's ghPRStates; tests: a stand-in)
-	todos    *todoStore
-	prStates func(context.Context, []string) (map[string]prInfo, error)
-	// every Desk's activity log (activity.go)
-	activity *activityLog
+	// every Desk's to-do list for the user (internal/todo), and how an item come due has its PR looked up
+	// (todo.GHPRStates; tests: a stand-in)
+	todos    *todo.Store
+	prStates func(context.Context, []string) (map[string]todo.PRInfo, error)
+	// every Desk's activity log (internal/activity)
+	activity *activity.Log
 	// what each worker is for, as its orchestrator said (purpose.go)
 	purposes *purposeStore
-	// the Desks' schedules: what each did, and the look in progress (scheduler.go)
-	sched *scheduler
+	// the Desks' schedules: what each did, and the look in progress (internal/schedule)
+	sched *schedule.Runner
 	// the diff reviews in crit running (crit.go)
 	crits *critReviews
 	// the last claude check (<state>/canary.json; nil: none), read at the start and each minute
@@ -187,18 +190,25 @@ func newServer(cfg Config, client *herdr.Client, web fs.FS, rules string) *serve
 		headless: map[string]*headlessRunner{},
 		crits:    newCritReviews(cfg.StateDir),
 	}
-	todos, records, activity := map[string]string{}, map[string]string{}, map[string]string{} // each Desk's files, in its dir (desks.go)
+	todos, records, logs, desks := map[string]string{}, map[string]string{}, map[string]string{}, []string{} // each Desk's files, in its dir (desks.go)
 	for _, d := range cfg.Orchestrators {
-		todos[d.Name], records[d.Name], activity[d.Name] = d.stateFile("todos.json"), d.stateFile("schedules.json"), d.stateFile("activity.json")
+		desks = append(desks, d.Name)
+		todos[d.Name], records[d.Name], logs[d.Name] = d.stateFile("todos.json"), d.stateFile("schedules.json"), d.stateFile("activity.json")
 	}
-	s.activity = newActivityLog(activity)
-	s.activity.onChange = func() { s.bg.Go(s.broadcastState) } // a note can come from under a lock the State takes
-	s.todos, s.prStates = newTodoStore(todos), ghPRStates
-	s.todos.onChange, s.todos.onRemind = s.broadcastState, s.todoAlert
-	s.todos.activity = s.activity
+	s.activity = activity.NewLog(logs)
+	s.activity.OnChange = func() { s.bg.Go(s.broadcastState) } // a note can come from under a lock the State takes
+	s.todos, s.prStates = todo.NewStore(todos), todo.GHPRStates
+	s.todos.OnChange, s.todos.OnRemind = s.broadcastState, s.todoAlert
+	s.todos.Activity = s.activity
 	s.purposes = newPurposeStore(path.Join(cfg.StateDir, "agent-purposes.json"))
 	s.purposes.onChange = s.broadcastState
-	s.sched = newScheduler(records)
+	s.sched = schedule.New(desks, records)
+	s.sched.Up = func(desk string) bool { return s.headless[desk].wantsToRun() }
+	s.sched.Queued = func(desk, block string) bool { return s.headless[desk].hasWake(block) }
+	s.sched.Queue = func(desk, block string) bool { return s.headless[desk].queueSchedule(block) }
+	s.sched.Drop = func(desk, block string) { s.headless[desk].dropWake(block) }
+	s.sched.Alert = func(desk, message string) { s.broadcastAlert(s.headless[desk].def, "schedule", message) }
+	s.sched.Go, s.sched.Activity = s.bg.Go, s.activity
 	s.crits.deliver, s.crits.onChange = s.deliverReview, s.broadcastState
 	for _, d := range cfg.Orchestrators {
 		h := newHeadlessRunner(d, rules)
@@ -211,7 +221,7 @@ func newServer(cfg Config, client *herdr.Client, web fs.FS, rules string) *serve
 		h.onAlert = func(kind, message string) { s.broadcastAlert(d, kind, message) }
 		h.onStatus = func(from, to string) { s.headlessStatus(d, from, to) }
 		h.onWoke = func(written []string) {
-			if s.sched.written(d.Name, written, s.sched.now()) {
+			if s.sched.Written(d.Name, written, s.sched.Now()) {
 				go s.broadcastState() // not here: under the runner's lock, which the State takes
 			}
 		}
@@ -220,7 +230,7 @@ func newServer(cfg Config, client *herdr.Client, web fs.FS, rules string) *serve
 	// the files' schedules from the start (no check runs: the minute's looks do), so the State has them before the first
 	// look, a minute on
 	if file, _, _, readable := diskConfig(cfg.File, cfg.DataDir); readable {
-		s.takeDefs(fileSchedules(file))
+		s.sched.TakeDefs(fileSchedules(file))
 	}
 	if len(s.headless) > 0 { // its MCP listener (there is always a Desk: the default one at least)
 		if m, err := startMCPHost(s.headless); err != nil {
@@ -289,7 +299,7 @@ func (s *server) clientState(st *State) ClientState {
 		r := s.headless[d.Name]
 		v, running := r.view()
 		views[i] = OrchestratorView{Name: d.Name, Label: d.Label, Headless: &v, Todos: s.todos.Items(d.Name),
-			Agents: agentsOfAccount(st, accounts, r.account()), Schedules: s.sched.views(d.Name), Activity: s.activity.Mark(d.Name)}
+			Agents: agentsOfAccount(st, accounts, r.account()), Schedules: s.sched.Views(d.Name), Activity: s.activity.Mark(d.Name)}
 		if running {
 			views[i].PaneID = new("hl:" + d.Name)
 		}
@@ -540,7 +550,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 			}
 			due, ok := body["due"].(float64)
 			now := nowMs()
-			if !ok || due != math.Trunc(due) || due <= float64(now) || due > float64(now+todoMaxSnooze) {
+			if !ok || due != math.Trunc(due) || due <= float64(now) || due > float64(now+todo.MaxSnooze) {
 				jsonError(w, http.StatusBadRequest, "invalid_params", "due: a time ahead, in ms, at most a year away")
 				return
 			}
@@ -549,7 +559,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 			} else if item == nil {
 				jsonError(w, http.StatusNotFound, "not_found", "no item "+id+" on "+name+"'s list")
 			} else {
-				s.activity.Add(name, ActivityEvent{Kind: "todo_snoozed", Text: item.Text, Agent: item.Agent, URL: item.URL, Due: item.Due})
+				s.activity.Add(name, activity.Event{Kind: "todo_snoozed", Text: item.Text, Agent: item.Agent, URL: item.URL, Due: item.Due})
 				jsonOK(w, okWith(struct{}{}))
 			}
 			return
@@ -576,7 +586,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 		return
 	}
 
-	// A Desk's activity log (activity.go): GET its events, newest first (?before=<id>: those older than that one); POST
+	// A Desk's activity log (internal/activity): GET its events, newest first (?before=<id>: those older than that one); POST
 	// …/seen {id}: the user has seen them up to that one.
 	if m := actRoute.FindStringSubmatch(pathname); m != nil && (method == "GET") == (m[2] == "") && (method == "GET" || method == "POST") {
 		name, ok := decodePathSegment(m[1])
@@ -893,7 +903,7 @@ func (s *server) remindTodos(now int64) {
 // checkDue checks name's items come due before the user is reminded of them, once per due. A PR's
 // item whose PR is merged or closed is taken off unreminded, and its Desk told so it can follow up;
 // the others wake the Desk ([yoicks] to-do due, rules.md), which confirms, rewords, puts off or ticks
-// off each within todoCheckWait, else the user is reminded of it as it is. A Desk that can't be
+// off each within todo.CheckWait, else the user is reminded of it as it is. A Desk that can't be
 // woken (stopped) checks nothing: the user is reminded of them now, as they are, and none is taken
 // off unseen. gh failing, a PR is looked at as an open one.
 func (s *server) checkDue(name string, items []TodoItem) {
@@ -908,13 +918,13 @@ func (s *server) checkDue(name string, items []TodoItem) {
 	}
 	var urls []string
 	for _, it := range items {
-		if u := itemPR(it); u != "" && !slices.Contains(urls, u) {
+		if u := todo.ItemPR(it); u != "" && !slices.Contains(urls, u) {
 			urls = append(urls, u)
 		}
 	}
-	var states map[string]prInfo
+	var states map[string]todo.PRInfo
 	if len(urls) > 0 {
-		ctx, cancel := context.WithTimeout(context.Background(), todoPRsTimeout)
+		ctx, cancel := context.WithTimeout(context.Background(), todo.PRsTimeout)
 		var err error
 		if states, err = s.prStates(ctx, urls); err != nil {
 			logf("[todo] %s: the PRs come due not looked up: %s", name, err)
@@ -923,13 +933,13 @@ func (s *server) checkDue(name string, items []TodoItem) {
 	}
 	var remind []string
 	for _, it := range items {
-		state := states[itemPR(it)].State
+		state := states[todo.ItemPR(it)].State
 		if state == "MERGED" || state == "CLOSED" {
 			// (an error saving: it stays, and its check runs out; a Stop during gh's look: off, untold)
 			if gone, err := s.todos.Done(name, it.ID); err == nil && gone != nil {
 				how := map[string]string{"MERGED": "merged", "CLOSED": "closed unmerged"}[state]
-				line := "[yoicks] to-do taken off, its PR was " + how + ": " + todoLine(*gone, false)
-				ev := ActivityEvent{Kind: "pr_" + strings.ToLower(state), Text: gone.Text, Agent: gone.Agent, URL: gone.URL}
+				line := "[yoicks] to-do taken off, its PR was " + how + ": " + todo.Line(*gone, false)
+				ev := activity.Event{Kind: "pr_" + strings.ToLower(state), Text: gone.Text, Agent: gone.Agent, URL: gone.URL}
 				if h.queueSchedule(line) {
 					ev.Notice = &line
 				}
@@ -937,7 +947,7 @@ func (s *server) checkDue(name string, items []TodoItem) {
 			}
 			continue
 		}
-		if !h.queueSchedule("[yoicks] to-do due: " + todoLine(it, true)) {
+		if !h.queueSchedule("[yoicks] to-do due: " + todo.Line(it, true)) {
 			remind = append(remind, it.ID)
 		}
 	}
