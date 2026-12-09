@@ -64,7 +64,7 @@ type headlessRunner struct {
 	onWoke       func(written []string)        // queued wake-ups just written to its child (r.mu held)
 	log          func(format string, a ...any)
 
-	// its MCP server (mcp.go): its URL, its current child's bearer ("": none, r.mu); tools
+	// its MCP server (headless_tools.go): its URL, its current child's bearer ("": none, r.mu); tools
 	// false: approve only (YOICKS_HEADLESS_NO_TOOLS, tests)
 	mcpURL, mcpBearer string
 	tools             bool
@@ -171,9 +171,7 @@ func newHeadlessRunner(def desk.OrchestratorDef, rules string) *headlessRunner {
 		r.sessionID, r.wanted, r.interrupted, r.saved, r.wakes = saved.SessionID, saved.Wanted, saved.Interrupted, saved.Watches, saved.Wakes
 		r.deferred = saved.Deferred
 		r.model.CompletionSeq, r.model.Usage, r.model.Compactions = saved.CompletionSeq, saved.Usage, saved.Compactions
-		for _, u := range saved.Undelivered {
-			r.outbox = append(r.outbox, &hlOutgoing{HeadlessOutgoing: HeadlessOutgoing{ID: u.ID, Text: u.Text, Images: len(u.Images), At: u.At, State: "undelivered"}, msg: u.SentMessage})
-		}
+		r.outbox = outboxFrom(saved.Undelivered)
 		if modelRe.MatchString(saved.Model) {
 			r.modelChoice = saved.Model
 		}
@@ -273,13 +271,7 @@ func (r *headlessRunner) persist() {
 		}
 	}
 	slices.SortFunc(watches, func(a, b hlWatch) int { return strings.Compare(a.Pane, b.Pane) })
-	var lost []hlUndelivered
-	for _, o := range r.outbox {
-		if o.State == "undelivered" {
-			lost = append(lost, hlUndelivered{o.ID, o.At, o.msg})
-		}
-	}
-	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, lost, r.model.Compactions})
+	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, savedOutbox(r.outbox), r.model.Compactions})
 	fsx.WriteIn(r.def.StateFile("session.json"), b)
 }
 
@@ -663,7 +655,7 @@ func (r *headlessRunner) Reload() error {
 	r.gate.Lock() // no message goes out between the check and its end: it would go to the child that ends
 	r.mu.Lock()
 	c, err := idle()
-	if err == nil && r.clock.Now().Sub(r.lastEvent) < reloadQuiet { // it spoke during the wait
+	if err == nil && r.clock.Now().Sub(r.lastEvent) < reloadQuiet {
 		err = &LifecycleError{Status: 409, Code: "busy", Message: "its turn has only just ended: reload its rules in a moment"}
 	}
 	r.mu.Unlock()

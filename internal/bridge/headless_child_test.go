@@ -18,6 +18,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
+	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
 func TestHeadlessArgv(t *testing.T) {
@@ -206,7 +207,7 @@ func TestHeadlessReapsOrphansBeforeARefusal(t *testing.T) {
 }
 
 func TestHeadlessRefusesBilling(t *testing.T) {
-	t.Run("an env billing variable: error before any start", func(t *testing.T) {
+	t.Run("an env billing variable is an error before any start", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), map[string]string{"ANTHROPIC_API_KEY": "sk"}, nil)
 		if v := b.view(t); v.Headless.Status != "error" || !hasWarning(v, "billing") {
 			t.Fatalf("%+v", v.Headless)
@@ -278,9 +279,7 @@ func TestHeadlessRefusesBilling(t *testing.T) {
 	t.Run("an init that would bill an API key stops it", func(t *testing.T) {
 		fakeClaudeEnv(t)
 		t.Setenv("FAKECLAUDE_APIKEYSOURCE", "ANTHROPIC_API_KEY")
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
+		b := runningHeadless(t)
 		b.send(t, "hello")
 		v := b.waitStatus(t, "error")
 		if !hasWarning(v, "init") {
@@ -352,12 +351,8 @@ func TestHeadlessHasTranscript(t *testing.T) {
 // A session that never got a message has no transcript, and Claude Code (as the fake) can't resume
 // it: a Stop and Start, or a restart, begins it again under the same id instead of crash-looping.
 func TestHeadlessRestartsASessionWithNoMessage(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
-	if status, body := b.post(t, "stop", ""); status != 200 {
-		t.Fatalf("stop: %d %s", status, body)
-	}
+	b := runningHeadless(t)
+	b.ok(t, "stop", "")
 	b.start(t)
 	b.waitStatus(t, "idle")
 	var runs []procArgs
@@ -367,9 +362,7 @@ func TestHeadlessRestartsASessionWithNoMessage(t *testing.T) {
 	}
 	b.send(t, "hello")
 	b.waitStatus(t, "done")
-	if status, body := b.post(t, "stop", ""); status != 200 {
-		t.Fatalf("stop: %d %s", status, body)
-	}
+	b.ok(t, "stop", "")
 	b.start(t) // now it has a transcript: resumed
 	waitUntil(t, 5*time.Second, "the third run", func() bool { runs, _ = b.runs(t); return len(runs) == 3 })
 	if runs[2].argv[6] != "--resume" || runs[2].argv[7] != runs[0].argv[7] {
@@ -387,9 +380,7 @@ func TestHeadlessResumesFromAnotherProjectDir(t *testing.T) {
 	b.waitStatus(t, "idle")
 	b.send(t, "hello")
 	b.waitStatus(t, "done")
-	if status, body := b.post(t, "stop", ""); status != 200 {
-		t.Fatalf("stop: %d %s", status, body)
-	}
+	b.ok(t, "stop", "")
 	projects := filepath.Join(cfg, "projects")
 	dir, _ := filepath.EvalSymlinks(b.srv.headless[b.name].def.Dir) // the cwd as the child sees it (macOS: /private/var)
 	slug := transcript.Slug(dir)
@@ -534,9 +525,7 @@ func TestHeadlessDetectors(t *testing.T) {
 }
 
 func TestHeadlessCrashes(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	for i := 1; i <= 4; i++ {
 		b.send(t, "crash")
 		if i < 4 { // restarted, and its notice answered
@@ -568,9 +557,7 @@ func TestHeadlessCrashes(t *testing.T) {
 
 // A child that stopped reading stdin, with a send stuck on it, still stops within the budget.
 func TestHeadlessShutdownPastAStuckWrite(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	b.send(t, "deaf")
 	b.waitStdin(t, `"content":"deaf"`) // read: it reads nothing more
 	h := b.srv.headless["h1"]
@@ -612,9 +599,7 @@ func TestHeadlessShutdownPastAStuckWrite(t *testing.T) {
 
 // A stop overlapping a write that finishes at once still interrupts the turn first.
 func TestHeadlessStopWaitsForAWriteInProgress(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	b.send(t, "slow 30")
 	b.waitStatus(t, "working")
 	h := b.srv.headless["h1"]
@@ -625,4 +610,18 @@ func TestHeadlessStopWaitsForAWriteInProgress(t *testing.T) {
 	go func() { time.Sleep(50 * time.Millisecond); <-c.wlock }()
 	b.srv.shutdownHeadless()
 	b.waitStdin(t, `"request_id":"yoicks-stop"`)
+}
+
+// A shutdown between a crash and its restart: the restart never comes.
+func TestHeadlessShutdownStopsARestart(t *testing.T) {
+	r, clock := newHeadlessRunner(desk.OrchestratorDef{Name: "h1"}.In(t.TempDir()), ""), fakeherdr.NewFakeClock()
+	restarted := make(chan struct{})
+	r.restartTimer = clock.AfterFunc(time.Second, func() { close(restarted) })
+	r.Shutdown()
+	clock.Advance(time.Second)
+	select {
+	case <-restarted:
+		t.Error("restarted after the shutdown")
+	default:
+	}
 }

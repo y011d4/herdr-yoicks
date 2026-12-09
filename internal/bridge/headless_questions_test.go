@@ -31,9 +31,7 @@ func deferredIDs(v OrchestratorView) []string {
 }
 
 func TestHeadlessAskAndAnswer(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	b.send(t, "ask")
 	v := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
 	p := v.Headless.Pending
@@ -43,9 +41,7 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 	if status, body := b.post(t, "answer", `{"id":"stale","answers":{"Which fruit?":"apple"}}`); status != 409 {
 		t.Errorf("a stale id: %d %s", status, body)
 	}
-	if status, body := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry, apple"}}`); status != 200 {
-		t.Fatalf("answer: %d %s", status, body)
-	}
+	b.ok(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry, apple"}}`)
 	b.waitFor(t, "the turn's end", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
 	_, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
 	if !strings.Contains(tr, `\"behavior\":\"allow\"`) || !strings.Contains(tr, `\"answers\":{\"Which fruit?\":\"cherry, apple\"}`) {
@@ -74,9 +70,7 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 			t.Errorf("%s: %d %s", body, status, out)
 		}
 	}
-	if status, body := b.post(t, "answer", `{"id":"`+v.Headless.Pending.ID+`","chat":true,"answers":{"Which fruit?":"apple"}}`); status != 200 {
-		t.Fatalf("chat: %d %s", status, body)
-	}
+	b.ok(t, "answer", `{"id":"`+v.Headless.Pending.ID+`","chat":true,"answers":{"Which fruit?":"apple"}}`)
 	b.waitFor(t, "the turn's end", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
 	_, tr, _ = b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
 	chat.Items = nil
@@ -117,9 +111,7 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 			t.Errorf("%s: %d %s", body, status, out)
 		}
 	}
-	if status, body := b.post(t, "answer", `{"id":"`+v.Headless.Pending.ID+`","answers":{"Which fruit?":"apple"}}`); status != 200 {
-		t.Fatalf("answer: %d %s", status, body)
-	}
+	b.ok(t, "answer", `{"id":"`+v.Headless.Pending.ID+`","answers":{"Which fruit?":"apple"}}`)
 	b.waitStatus(t, "done")
 	b.send(t, "after it") // answered: a message goes as any
 	b.waitStdin(t, `"content":"after it"`)
@@ -144,9 +136,7 @@ func TestHeadlessAskAndAnswer(t *testing.T) {
 // so no one has seen it), is refused unwritten, as one while it is pending: the web keeps it as its
 // draft. The question reaches the Desk and waits for the user.
 func TestHeadlessSendBehindAQuestion(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	h := b.srv.headless[b.name]
 	b.send(t, "askhold")
 	waitUntil(t, 5*time.Second, "the question in the stream", func() bool {
@@ -164,9 +154,7 @@ func TestHeadlessSendBehindAQuestion(t *testing.T) {
 	if status, out := b.post(t, "send", `{"text":"and this?"}`); status != 409 {
 		t.Fatalf("send, the question pending: %d %s", status, out)
 	}
-	if status, body := b.post(t, "answer", `{"id":"`+v.Headless.Pending.ID+`","answers":{"Which fruit?":"apple"}}`); status != 200 {
-		t.Fatalf("answer: %d %s", status, body)
-	}
+	b.ok(t, "answer", `{"id":"`+v.Headless.Pending.ID+`","answers":{"Which fruit?":"apple"}}`)
 	b.waitStatus(t, "done")
 	if _, stdin := b.runs(t); strings.Contains(strings.Join(stdin, "\n"), "and this?") {
 		t.Errorf("a refused message was written: %q", stdin)
@@ -189,9 +177,7 @@ func TestClarifyIsClaudeCodes(t *testing.T) {
 
 // The approve call stays open past Claude Code's 60 s with progress.
 func TestHeadlessApproveSendsProgress(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	b.send(t, "ask")
 	v := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
 	for n := 1; n <= 5; n++ {
@@ -207,9 +193,7 @@ func TestHeadlessApproveSendsProgress(t *testing.T) {
 
 // An AskUserQuestion that never reaches approve: the Desk is told.
 func TestHeadlessQuestionNotReachingTheDesk(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	b.send(t, "ask") // through approve: no warning
 	v := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
 	b.pass(t, "the question check", askReachWait) // it runs before Advance returns
@@ -257,9 +241,7 @@ func TestHeadlessQuestionFromAReplacedChild(t *testing.T) {
 	if v := b.view(t); v.Headless.Pending == nil || v.Headless.Pending.ID != p.ID || v.Headless.Status != "blocked" {
 		t.Fatalf("the pending question touched: %+v", v.Headless)
 	}
-	if status, body := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`); status != 200 {
-		t.Fatalf("answer: %d %s", status, body)
-	}
+	b.ok(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`)
 	b.waitFor(t, "the turn's end", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
 }
 
@@ -290,9 +272,7 @@ func TestHeadlessQuestionBeforeItsInit(t *testing.T) {
 	if v := b.view(t); v.Headless.Pending == nil || v.Headless.Pending.ID != p.ID || v.Headless.Status != "blocked" {
 		t.Fatalf("after the late init: %+v", v.Headless)
 	}
-	if status, body := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`); status != 200 {
-		t.Fatalf("answer: %d %s", status, body)
-	}
+	b.ok(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`)
 	b.waitFor(t, "the turn's end", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
 }
 
@@ -333,9 +313,7 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 			t.Errorf("%s: %d %s", body, status, out)
 		}
 	}
-	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`); status != 200 {
-		t.Fatalf("defer: %d %s", status, out)
-	}
+	b.ok(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
 	v := b.waitFor(t, "the turn's end", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
 	if d := v.Headless.Deferred; len(d) != 1 || d[0].ID != p.ID || len(d[0].Questions) != 2 || d[0].Questions[1].Question != "Size?" {
 		t.Fatalf("deferred %+v", d)
@@ -377,9 +355,7 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"nothing it asked":"x"}}`); status != 400 {
 		t.Errorf("answers to none of its questions: %d %s", status, out)
 	}
-	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry, apple","Size?":"a big\none"}}`); status != 200 {
-		t.Fatalf("answer: %d %s", status, out)
-	}
+	b.ok(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry, apple","Size?":"a big\none"}}`)
 	b.waitStdin(t, stdinContent("> Question: Which fruit?\n\ncherry, apple\n\n> Question: Size?\n\na big\none"))
 	if v := b.waitStatus(t, "done"); len(v.Headless.Deferred) != 0 {
 		t.Errorf("deferred %+v, want none", v.Headless.Deferred)
@@ -392,9 +368,7 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	p = b.ask(t, "ask")
 	b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
 	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
-	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","dismiss":true}`); status != 200 {
-		t.Fatalf("dismiss: %d %s", status, out)
-	}
+	b.ok(t, "answer", `{"id":"`+p.ID+`","dismiss":true}`)
 	if got := deferredIDs(b.view(t)); len(got) != 0 {
 		t.Errorf("deferred %v, want none", got)
 	}
@@ -402,40 +376,48 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	b.waitStdin(t, `"content":"[yoicks] deferred question dismissed by the user, no answer will come: Which fruit?"`)
 	b.waitStatus(t, "done")
 
-	// asked again against its rules: the one kept stays while that is open, and is kept once when that
-	// is put off too (or interrupted); answered this time, the decision is made
-	putOff := func(what string, id string, want ...string) {
-		t.Helper()
-		b.post(t, "answer", `{"id":"`+id+`","defer":true}`)
-		v := b.waitFor(t, what, func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
-		if got := deferredIDs(v); !slices.Equal(got, want) {
-			t.Fatalf("%s: deferred %v, want %v", what, got, want)
-		}
-	}
+	// asked again against its rules and answered this time, the decision is made (which ones: TestUndeferred)
 	p = b.ask(t, "ask")
-	putOff("it put off", p.ID, p.ID)
+	b.ok(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
+	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
 	again := b.ask(t, "ask")
-	if got := deferredIDs(b.view(t)); !slices.Equal(got, []string{p.ID}) || again.ID == p.ID {
-		t.Errorf("asked again: deferred %v, pending %s (the one kept: %s)", got, again.ID, p.ID)
-	}
-	putOff("put off again", again.ID, again.ID) // kept once, as the one whose panel is open
-	if status, _ := b.post(t, "answer", `{"id":"`+again.ID+`","defer":true}`); status != 200 {
-		t.Errorf("put off by a wake-up as the user reached for it: %d", status)
-	}
-	other := b.ask(t, "ask 2") // not the same questions: its own
-	putOff("another put off", other.ID, again.ID, other.ID)
-	again = b.ask(t, "ask")
-	if status, out := b.post(t, "answer", `{"id":"`+again.ID+`","answers":{"Which fruit?":"apple"}}`); status != 200 {
-		t.Fatalf("answer: %d %s", status, out)
-	}
-	if v := b.waitStatus(t, "done"); !slices.Equal(deferredIDs(v), []string{other.ID}) {
-		t.Errorf("asked again and answered: deferred %v, want only %s", deferredIDs(v), other.ID)
+	b.ok(t, "answer", `{"id":"`+again.ID+`","answers":{"Which fruit?":"apple"}}`)
+	if v := b.waitStatus(t, "done"); len(v.Headless.Deferred) != 0 {
+		t.Errorf("asked again and answered: deferred %v", deferredIDs(v))
 	}
 	// a Clear's fresh session never asked any
-	if status, out := b.post(t, "clear", ""); status != 200 {
-		t.Fatalf("clear: %d %s", status, out)
-	}
+	b.ok(t, "clear", "")
 	if v := b.waitStatus(t, "idle"); len(v.Headless.Deferred) != 0 {
 		t.Errorf("after Clear: deferred %+v", v.Headless.Deferred)
+	}
+}
+
+func TestAsking(t *testing.T) {
+	p := &hlPending{id: "q1"}
+	for _, c := range []struct {
+		p        *hlPending
+		asks     map[string]bool
+		question string
+		want     bool
+	}{
+		{nil, map[string]bool{"t1": true}, "", false},
+		{p, nil, "", true},
+		{p, nil, "q1", false},
+		{p, nil, "q0", true},
+		{nil, map[string]bool{"t2": false}, "q1", true}, // on its way: no one has seen it to name it
+		{p, map[string]bool{"t2": false}, "q1", false},
+	} {
+		if got := asking(c.p, c.asks, c.question); got != c.want {
+			t.Errorf("%+v %v naming %q: %v", c.p, c.asks, c.question, got)
+		}
+	}
+}
+
+func TestUndeferred(t *testing.T) {
+	fruit := []AskQuestion{{Question: "Which fruit?", Options: []AskOption{{Label: "apple"}}}}
+	other := []AskQuestion{{Question: "Which fruit?", Options: []AskOption{{Label: "cherry"}}}}
+	got := undeferred([]HeadlessPending{{ID: "a", Questions: fruit}, {ID: "b", Questions: other}, {ID: "c", Questions: fruit}}, slices.Clone(fruit))
+	if len(got) != 1 || got[0].ID != "b" {
+		t.Errorf("%+v", got)
 	}
 }

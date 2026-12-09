@@ -299,7 +299,7 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 				until, resumed = worker.UntilSettled, true
 				params["until"] = until
 			} else {
-				params["timeout_ms"] = resumeRecheck.Milliseconds() // then looked at again
+				params["timeout_ms"] = resumeRecheck.Milliseconds()
 			}
 		}
 		raw, err := r.waitRPC(ctx, "agent.wait", params)
@@ -371,22 +371,30 @@ func (r *headlessRunner) quiet(ctx context.Context, w *hlWatch, raw json.RawMess
 	}
 }
 
-// settle tells a change the wait answered; false once the watch is over (ended meanwhile).
-// After an end it is followed on: a turn it takes up on its own is told too.
+// watchStep is what worker w's new status tells its orchestrator, and what to wait for next. Working (answered, or a
+// turn of its own) tells nothing until its end. Blocked or ended is `<name>: <from> → <to>`; an end of a task of its own
+// (w.Unsent: the orchestrator's not sent) says so. After an end it is followed on: a turn it takes up on its own is told
+// too.
+func watchStep(w *hlWatch, status string) (line string, until []string) {
+	if status == "working" {
+		return "", worker.UntilSettled
+	}
+	line, until = fmt.Sprintf("%s: %s → %s", w.Name, w.Status, status), untilResumed
+	if status == "blocked" {
+		until = untilMoved
+	} else if w.Unsent {
+		line += ", ready, task not sent"
+	}
+	return line, until
+}
+
+// settle tells a change the wait answered (watchStep); false once the watch is over (ended meanwhile).
 func (r *headlessRunner) settle(w *hlWatch, raw json.RawMessage, until *[]string) bool {
 	status, seq, _ := agentState(raw)
-	if status == "working" { // answered, or a turn of its own: back to waiting for its end
-		*until = worker.UntilSettled
+	line, next := watchStep(w, status) // w.Status is only ever changed here, in its own goroutine
+	*until = next
+	if line == "" {
 		return r.tell(w, "", "working", seq, false)
-	}
-	*until = untilResumed
-	if status == "blocked" {
-		*until = untilMoved
-	}
-	// w.Status is only ever changed here, in its own goroutine
-	line := fmt.Sprintf("%s: %s → %s", w.Name, w.Status, status)
-	if status != "blocked" && w.Unsent { // the end of a task of its own, not of the orchestrator's
-		line += ", ready, task not sent"
 	}
 	if !r.tell(w, line, status, seq, false) {
 		return false
@@ -537,16 +545,32 @@ func (r *headlessRunner) tickedOff(it TodoItem, dismissed bool) {
 	r.activity.Add(r.def.Name, ev)
 }
 
-// scheduleWakes writes the queued wake-ups in wakeCoalesce, as one message, to the child of
-// the moment; r.mu held. They stay queued (and saved) until a write succeeds, so a child down
-// gets them once it (re)starts. The timer carries the generation: after a Stop or Clear
-// (which drop the queue) it does nothing; once the bridge is shutting down, neither (they are
-// written after its restart, rather than start a turn the shutdown would cut short).
-//
-// Behind an open question (or one on its way) they wait here (written, Claude Code would hold them
-// unseen until its answer), looked at again each wakeCoalesce: answered, they go; open for deferAfter, it is put
-// off as the Desk's Answer later does (deferLocked), so news never stands behind a question the
-// user isn't at. Not sooner: someone answering is spared a turn that went on without them.
+// wakeHold is whether due wake-ups wait behind a question (held: one open, p, or on its way): written, Claude Code
+// would hold them unseen until its answer. They wait while it is on its way (written now, they would be behind it with
+// none left here to put it off) or open less than deferAfter, looked at again each wakeCoalesce: answered, they go. Open
+// that long, it is put off (putOff) as the Desk's Answer later does, so news never stands behind a question the user
+// isn't at; not sooner, so someone answering is spared a turn that went on without them.
+func wakeHold(held bool, p *hlPending, now time.Time) (wait, putOff bool) {
+	if !held {
+		return false, false
+	}
+	if p == nil || now.Sub(p.at) < deferAfter {
+		return true, false
+	}
+	return false, true
+}
+
+// wakeText is the one message queued wake-ups go in: theirs, a line each (a schedule's, its block), but the blanks
+// dropWake leaves.
+func wakeText(lines []string) string {
+	return strings.Join(slices.DeleteFunc(slices.Clone(lines), func(l string) bool { return l == "" }), "\n")
+}
+
+// scheduleWakes writes the queued wake-ups in wakeCoalesce, as one message (wakeText), to the child of the moment,
+// unless a question holds them (wakeHold); r.mu held. They stay queued (and saved) until a write succeeds, so a child
+// down gets them once it (re)starts. The timer carries the generation: after a Stop or Clear (which drop the queue) it
+// does nothing; once the bridge is shutting down, neither (they are written after its restart, rather than start a turn
+// the shutdown would cut short).
 func (r *headlessRunner) scheduleWakes() {
 	if r.wakeTimer != nil || len(r.wakes) == 0 {
 		return
@@ -559,14 +583,13 @@ func (r *headlessRunner) scheduleWakes() {
 			r.mu.Unlock()
 			return
 		}
-		// (one on its way too: written now, they would be behind it with none left here to put it off)
-		if p := r.pending; r.child != nil && r.asking("") {
-			if p == nil || r.clock.Now().Sub(p.at) < deferAfter {
-				r.wakeTimer = nil
-				r.scheduleWakes()
-				r.mu.Unlock()
-				return
-			}
+		if wait, putOff := wakeHold(r.child != nil && asking(r.pending, r.asks, ""), r.pending, r.clock.Now()); wait {
+			r.wakeTimer = nil
+			r.scheduleWakes()
+			r.mu.Unlock()
+			return
+		} else if putOff {
+			p := r.pending
 			r.deferLocked(p)
 			r.log("question %s deferred: %d wake-up line(s) waited behind it", p.id, len(r.wakes))
 			defer r.onChange()
@@ -574,7 +597,7 @@ func (r *headlessRunner) scheduleWakes() {
 		lines, c := slices.Clone(r.wakes), r.child
 		r.mu.Unlock()
 		err := errors.New("no child")
-		text := strings.Join(slices.DeleteFunc(slices.Clone(lines), func(l string) bool { return l == "" }), "\n") // a blank: dropWake's
+		text := wakeText(lines)
 		switch {
 		case c != nil && text != "":
 			err = r.writeTo(c, text, nil)

@@ -36,12 +36,13 @@ type hlPending struct {
 
 var errQuestionPending = &LifecycleError{Status: 409, Code: "question_pending", Message: "a question waits for its answer: answer it, or send naming it (Chat about this)"}
 
-// asking is whether a question holds what is written to its child now: the pending one, unless it is
-// the one named, or one on its way (no one has seen it to name it); r.mu held.
-func (r *headlessRunner) asking(question string) bool {
-	named := r.pending != nil && r.pending.id == question
-	waits := r.pending != nil && !named
-	for _, reached := range r.asks {
+// asking is whether a question holds what is written to a child now: the pending one (p), unless it is the one
+// named (question), or one on its way (asks: the stream's AskUserQuestions by tool_use id, false until one reaches
+// approve: no one has seen it to name it).
+func asking(p *hlPending, asks map[string]bool, question string) bool {
+	named := p != nil && p.id == question
+	waits := p != nil && !named
+	for _, reached := range asks {
 		waits = waits || !reached && !named
 	}
 	return waits
@@ -253,15 +254,20 @@ const deferredMessage = "This question is deferred: the user hasn't answered it 
 	"Until then don't ask it again, don't assume an answer and don't wait for it: go on with whatever doesn't depend on it, " +
 	"tell the user in one line what waits on their answer, and end your turn."
 
-// undefer drops the ones put off that ask exactly questions (wording and options): asked again
-// against its rules and answered this time, that decision is made. Only then: asked again and
-// interrupted, the one kept stays; put off once more, one is kept (deferLocked).
+// undeferred is deferred without the ones asking exactly questions (wording and options), in place: asked again
+// against its rules and answered this time, that decision is made (undefer); put off again, it is kept once, as the one
+// whose panel is open (deferLocked).
+func undeferred(deferred []HeadlessPending, questions []AskQuestion) []HeadlessPending {
+	return slices.DeleteFunc(deferred, func(d HeadlessPending) bool { return reflect.DeepEqual(d.Questions, questions) })
+}
+
+// undefer drops the ones put off that ask exactly questions, now answered. Only then: asked again and interrupted, the
+// one kept stays.
 func (r *headlessRunner) undefer(questions []AskQuestion) {
 	r.mu.Lock()
 	defer r.mu.Unlock()
 	n := len(r.deferred)
-	r.deferred = slices.DeleteFunc(r.deferred, func(d HeadlessPending) bool { return reflect.DeepEqual(d.Questions, questions) })
-	if len(r.deferred) != n {
+	if r.deferred = undeferred(r.deferred, questions); len(r.deferred) != n {
 		r.persist()
 	}
 }
@@ -291,9 +297,7 @@ func (r *headlessRunner) Defer(id string) error {
 func (r *headlessRunner) deferLocked(p *hlPending) {
 	r.pending = nil
 	r.model.Status = "working"
-	// (asked again against its rules, and put off again: kept once, as this one, whose panel is the one open)
-	r.deferred = append(slices.DeleteFunc(r.deferred, func(d HeadlessPending) bool { return reflect.DeepEqual(d.Questions, p.questions) }),
-		HeadlessPending{ID: p.id, Questions: p.questions})
+	r.deferred = append(undeferred(r.deferred, p.questions), HeadlessPending{ID: p.id, Questions: p.questions})
 	r.persist()
 	r.activity.Add(r.def.Name, activity.Event{Kind: "question_deferred", Text: askedText(p.questions), ToolUse: strp(p.toolUse)})
 	p.reply <- map[string]any{"behavior": "deny", "message": deferredMessage}
@@ -320,7 +324,7 @@ func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error
 	switch {
 	case text == "":
 		err = &LifecycleError{Status: 400, Code: "invalid_params", Message: "answers names none of its questions"}
-	case err == nil && r.asking(""):
+	case err == nil && asking(r.pending, r.asks, ""):
 		err = errQuestionPending
 	}
 	if err != nil {

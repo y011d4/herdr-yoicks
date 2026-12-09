@@ -173,10 +173,27 @@ func (b *hlBridge) restartDue() bool {
 	return d > 0
 }
 
+// runningHeadless is startHeadless's bridge in a dir of its own, its orchestrator started and idle.
+func runningHeadless(t *testing.T) *hlBridge {
+	t.Helper()
+	b := startHeadless(t, t.TempDir(), nil, nil)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	return b
+}
+
 func (b *hlBridge) post(t *testing.T, action, body string) (int, string) {
 	t.Helper()
 	status, out, _ := b.do(t, "POST", "/api/orchestrators/"+b.name+"/"+action, b.token, []byte(body))
 	return status, out
+}
+
+// ok posts body to the orchestrator's action, which must answer 200.
+func (b *hlBridge) ok(t *testing.T, action, body string) {
+	t.Helper()
+	if status, out := b.post(t, action, body); status != 200 {
+		t.Fatalf("%s %s: %d %s", action, body, status, out)
+	}
 }
 
 func (b *hlBridge) view(t *testing.T) OrchestratorView {
@@ -211,9 +228,7 @@ func (b *hlBridge) start(t *testing.T) {
 func (b *hlBridge) send(t *testing.T, text string) {
 	t.Helper()
 	body, _ := json.Marshal(map[string]string{"text": text})
-	if status, out := b.post(t, "send", string(body)); status != 200 {
-		t.Fatalf("send %q: %d %s", text, status, out)
-	}
+	b.ok(t, "send", string(body))
 }
 
 // runs is fakeclaude's -p runs (pid, argv), in order; stdin its stdin lines.
@@ -350,9 +365,7 @@ func TestHeadlessTurn(t *testing.T) {
 }
 
 func TestHeadlessInterruptAndStop(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	b.send(t, "slow 30")
 	b.waitStatus(t, "working")
 	began := time.Now()
@@ -367,9 +380,7 @@ func TestHeadlessInterruptAndStop(t *testing.T) {
 	b.send(t, "slow 30")
 	b.waitStatus(t, "working")
 	began = time.Now()
-	if status, body := b.post(t, "stop", ""); status != 200 {
-		t.Fatalf("stop: %d %s", status, body)
-	}
+	b.ok(t, "stop", "")
 	if d := time.Since(began); d > 2500*time.Millisecond {
 		t.Errorf("stop took %s", d)
 	}
@@ -390,9 +401,7 @@ func TestHeadlessInterruptAndStop(t *testing.T) {
 // ■ gives back the user's last message while no turn has ended since it was sent: the one that began
 // the turn (its images too) or one written into it, once; never a turn yoicks began, nor an ended one's.
 func TestHeadlessInterruptGivesBack(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	interrupt := func(what, want string) {
 		t.Helper()
 		if status, body := b.post(t, "interrupt", ""); status != 200 || body != want {
@@ -401,9 +410,7 @@ func TestHeadlessInterruptGivesBack(t *testing.T) {
 	}
 	small := b64Image(t, png.Encode, 8, 8)
 	body, _ := json.Marshal(map[string]any{"text": "slow 30", "images": []any{map[string]any{"mediaType": "image/png", "data": small}}})
-	if status, out := b.post(t, "send", string(body)); status != 200 {
-		t.Fatalf("send: %d %s", status, out)
-	}
+	b.ok(t, "send", string(body))
 	b.waitStatus(t, "working")
 	interrupt("the turn's own message", `{"ok":true,"restore":{"text":"slow 30","images":[{"mediaType":"image/png","data":"`+small+`"}]}}`)
 	b.waitStatus(t, "idle")
@@ -442,18 +449,14 @@ func TestHeadlessInterruptGivesBack(t *testing.T) {
 
 	// a deferred question's answer goes as the user's message: it is the last, not the send before it
 	p := b.ask(t, "ask")
-	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`); status != 200 {
-		t.Fatalf("defer: %d %s", status, out)
-	}
+	b.ok(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
 	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
 	b.send(t, "slow 300") // the bridge says working as it writes it: its turn is under way once the transcript has it, and stays
 	waitUntil(t, 5*time.Second, "the turn begins", func() bool {
 		_, tr, _ := b.do(t, "GET", "/api/panes/hl:"+b.name+"/transcript", b.token, nil)
 		return strings.Contains(tr, `"text":"slow 300"`)
 	})
-	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry"}}`); status != 200 {
-		t.Fatalf("answer: %d %s", status, out)
-	}
+	b.ok(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry"}}`)
 	interrupt("a deferred question's answer", `{"ok":true,"restore":{"text":"> Question: Which fruit?\n\ncherry"}}`)
 }
 
@@ -464,14 +467,10 @@ func TestHeadlessInterruptKeepsQueuedMessages(t *testing.T) {
 		_, body, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
 		return body
 	}
-	t.Run("the message an interrupt overtook ends; the one after it runs", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
+	t.Run("the message an interrupt overtook ends and the one after it runs", func(t *testing.T) {
+		b := runningHeadless(t)
 		b.send(t, "hold") // its turn begins only once released
-		if status, body := b.post(t, "interrupt", ""); status != 200 {
-			t.Fatalf("interrupt: %d %s", status, body)
-		}
+		b.ok(t, "interrupt", "")
 		b.send(t, "after")
 		b.release(t)
 		b.waitFor(t, "after answered", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done" })
@@ -480,32 +479,24 @@ func TestHeadlessInterruptKeepsQueuedMessages(t *testing.T) {
 		}
 	})
 	t.Run("a message queued behind a turn survives its interrupt", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
+		b := runningHeadless(t)
 		b.send(t, "slow 30")
 		waitUntil(t, 5*time.Second, "the turn begins", func() bool { return strings.Contains(transcript(b), `"text":"slow 30"`) })
 		b.send(t, "queued")
 		b.waitStdin(t, "queued")
-		if status, body := b.post(t, "interrupt", ""); status != 200 {
-			t.Fatalf("interrupt: %d %s", status, body)
-		}
+		b.ok(t, "interrupt", "")
 		b.waitFor(t, "queued answered", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done" })
 		if tr := transcript(b); !strings.Contains(tr, "echo: queued") || strings.Contains(tr, "echo: slow 30") {
 			t.Errorf("transcript %s", tr)
 		}
 	})
-	t.Run("an interrupt between a reply and its result ends that turn; the queued one still runs", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
+	t.Run("an interrupt between a reply and its result leaves the queued message to run", func(t *testing.T) {
+		b := runningHeadless(t)
 		b.send(t, "replyhold") // replies, then waits 2 s before its result
 		waitUntil(t, 5*time.Second, "the reply is out", func() bool { return strings.Contains(transcript(b), "echo: replyhold") })
 		b.send(t, "queued")
 		b.waitStdin(t, "queued")
-		if status, body := b.post(t, "interrupt", ""); status != 200 {
-			t.Fatalf("interrupt: %d %s", status, body)
-		}
+		b.ok(t, "interrupt", "")
 		// the interrupted turn ends aborted (no completion); the queued message is the one that completes
 		b.waitFor(t, "queued answered", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done" })
 		if tr := transcript(b); !strings.Contains(tr, "echo: queued") {
@@ -602,9 +593,7 @@ func TestHeadlessCompact(t *testing.T) {
 	// ■ while it compacts fails it, as Claude Code's interrupt does
 	compact(`{"focus":"hold"}`)
 	b.waitFor(t, "compacting again", func(v OrchestratorView) bool { return compactOf(v) != nil && compactOf(v).State == "running" })
-	if status, body := b.post(t, "interrupt", ""); status != 200 {
-		t.Fatalf("interrupt: %d %s", status, body)
-	}
+	b.ok(t, "interrupt", "")
 	v = b.waitFor(t, "the interrupt", func(v OrchestratorView) bool { return compactOf(v).State == "failed" })
 	if compactOf(v).Error != "API Error: Request was aborted." {
 		t.Errorf("%+v", compactOf(v))
@@ -652,9 +641,7 @@ func TestHeadlessResumesAcrossBridgeRestarts(t *testing.T) {
 	b2.waitStdin(t, "restarted while you were working")
 
 	// Clear: a fresh session
-	if status, body := b2.post(t, "clear", ""); status != 200 {
-		t.Fatalf("clear: %d %s", status, body)
-	}
+	b2.ok(t, "clear", "")
 	waitUntil(t, 5*time.Second, "the fresh run", func() bool { runs, _ = b2.runs(t); return len(runs) == 3 })
 	if len(runs) != 3 || runs[2].argv[6] != "--session-id" || runs[2].argv[7] == runs[0].argv[7] {
 		t.Fatalf("after clear %v", runs)
@@ -724,9 +711,7 @@ func TestHeadlessUsageKept(t *testing.T) {
 	b3.start(t)
 	b3.waitStatus(t, "idle")
 	// a compaction's context comes with no turn's end: saved at the shutdown, idle as it is
-	if status, body := b3.post(t, "compact", ""); status != 200 {
-		t.Fatalf("compact: %d %s", status, body)
-	}
+	b3.ok(t, "compact", "")
 	b3.waitFor(t, "the compacted context", func(v OrchestratorView) bool {
 		return v.Headless.Status == "idle" && v.Headless.Usage.ContextPct != nil && *v.Headless.Usage.ContextPct == 0.5
 	})
@@ -738,15 +723,11 @@ func TestHeadlessUsageKept(t *testing.T) {
 	}
 	b4.start(t)
 	b4.waitStatus(t, "idle")
-	if status, body := b4.post(t, "clear", ""); status != 200 {
-		t.Fatalf("clear: %d %s", status, body)
-	}
+	b4.ok(t, "clear", "")
 	if v := b4.view(t).Headless; !same(v.Usage) || v.Usage.ContextPct != nil || len(v.Compactions) != 0 {
 		t.Fatalf("after clear: %+v %+v", v.Usage, v.Compactions)
 	}
-	if status, body := b4.post(t, "stop", ""); status != 200 {
-		t.Fatalf("stop: %d %s", status, body)
-	}
+	b4.ok(t, "stop", "")
 	b4.clock.Advance(2 * time.Hour) // the 5h window (2 h ahead in fakeclaude) has reset; the 7d one hasn't
 	if v := b4.view(t).Headless; v.Usage == nil || v.Usage.FiveHour != nil || v.Usage.SevenDay == nil || *v.Usage.SevenDay != *u.SevenDay {
 		t.Fatalf("past the 5h reset: %+v", v.Usage)
@@ -817,9 +798,7 @@ func TestHeadlessModel(t *testing.T) {
 	}
 
 	// Clear: the fresh session starts on it; then the bridge restarts
-	if status, body := b.post(t, "clear", ""); status != 200 {
-		t.Fatalf("clear: %d %s", status, body)
-	}
+	b.ok(t, "clear", "")
 	var runs []procArgs
 	waitUntil(t, 5*time.Second, "the fresh run", func() bool { runs, _ = b.runs(t); return len(runs) == 2 })
 	if slices.Contains(runs[0].argv, "--model") || !slices.Equal(runs[1].argv[len(runs[1].argv)-2:], []string{"--model", "fake-big"}) {
@@ -833,9 +812,7 @@ func TestHeadlessModel(t *testing.T) {
 	}
 	b2.srv.startHeadless()
 	b2.waitStatus(t, "idle")
-	if status, body := b2.post(t, "stop", ""); status != 200 {
-		t.Fatalf("stop: %d %s", status, body)
-	}
+	b2.ok(t, "stop", "")
 	// stopped: kept for its next start; the selector shows the pick until that child says
 	if status, body := b2.post(t, "model", `{"model":"fake"}`); status != 200 || b2.view(t).Headless.ActiveModel != "" {
 		t.Fatalf("stopped: %d %s, %+v", status, body, b2.view(t).Headless)
@@ -961,9 +938,7 @@ func TestHeadlessPanicStopsOnlyThatOrchestrator(t *testing.T) {
 }
 
 func TestHeadlessHasNoPane(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	n := len(b.fake.Requests())
 	for _, r := range []struct{ method, path string }{
 		{"POST", "/api/panes/hl:h1/input"}, {"GET", "/api/panes/hl:h1/read"}, {"POST", "/api/panes/hl%3Ah1/focus"},

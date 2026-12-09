@@ -36,6 +36,22 @@ func addWorker(t *testing.T, b *hlBridge, status string, script func(w *fakeherd
 	return w
 }
 
+// finishes is a worker's script: it takes the task up and ends its turn.
+func finishes(w *fakeherdr.World, pane string) {
+	w.Set(pane, "working")
+	w.Set(pane, "done")
+}
+
+// workerBridge is a running orchestrator (startHeadless's) and its worker w1 (addWorker's).
+func workerBridge(t *testing.T, status string, script func(w *fakeherdr.World, pane string)) (*hlBridge, *fakeherdr.World) {
+	t.Helper()
+	b := startHeadless(t, t.TempDir(), nil, nil)
+	w := addWorker(t, b, status, script)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	return b, w
+}
+
 // wakes is the [yoicks] lines about w1 the orchestrator got.
 func (b *hlBridge) wakes(t *testing.T) []string { return b.wakesWith(t, "[yoicks] w1") }
 
@@ -137,11 +153,8 @@ func (b *hlBridge) queuedWakes() int {
 // blockedAtStart: a worker blocked at its start takes no task; the orchestrator is told so and woken
 // once the user has answered in its pane.
 func blockedAtStart(t *testing.T, ready bool) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	w := addWorker(t, b, "blocked", nil)
+	b, w := workerBridge(t, "blocked", nil)
 	w.SetReady("w1p", ready)
-	b.start(t)
-	b.waitStatus(t, "idle")
 	b.send(t, `call agent_prompt {"name":"w1","text":"do the thing"}`)
 	b.waitStatus(t, "done")
 	_, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
@@ -159,11 +172,8 @@ func blockedAtStart(t *testing.T, ready bool) {
 func TestHeadlessWakeUps(t *testing.T) {
 	needsAccounts(t)
 	// (that herdr's wait outlasts the request timeout: internal/herdr's TestCall)
-	t.Run("a worker that finishes after 10 s: one wake-up, one task", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
-		b.start(t)
-		b.waitStatus(t, "idle")
+	t.Run("a worker that finishes after 10 s wakes it once", func(t *testing.T) {
+		b, w := workerBridge(t, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
 		b.prompt(t) // it takes the task up: delivered as the window ends
 		b.clock.Advance(10 * time.Second)
 		w.Set("w1p", "done")
@@ -173,13 +183,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 		}
 	})
 	t.Run("at once, and blocked then done", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
-			w.Set(pane, "working")
-			w.Set(pane, "done")
-		})
-		b.start(t)
-		b.waitStatus(t, "idle")
+		b, w := workerBridge(t, "idle", finishes)
 		b.prompt(t)
 		b.waitWakes(t, "[yoicks] w1: working → done")
 
@@ -209,15 +213,12 @@ func TestHeadlessWakeUps(t *testing.T) {
 	for _, ready := range []bool{false, true} {
 		// herdr answers agent_not_ready while a startup question holds it, agent_blocked at a dialog
 		// (the folder-trust one of a worker in a new dir)
-		t.Run(fmt.Sprintf("blocked at its start (interactive %v): the task isn't sent, a wake-up once it is ready", ready), func(t *testing.T) {
+		t.Run(fmt.Sprintf("a worker blocked at its start (interactive %v) wakes it once ready", ready), func(t *testing.T) {
 			blockedAtStart(t, ready)
 		})
 	}
-	t.Run("blocked in a task of its own: once answered it is followed, its next question wakes too", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := addWorker(t, b, "blocked", nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
+	t.Run("a worker blocked in a task of its own is followed once answered", func(t *testing.T) {
+		b, w := workerBridge(t, "blocked", nil)
 		b.send(t, `call agent_prompt {"name":"w1","text":"do the thing"}`)
 		b.waitStatus(t, "done")
 		w.Set("w1p", "working") // the user answered its permission question: it works on
@@ -233,14 +234,8 @@ func TestHeadlessWakeUps(t *testing.T) {
 			t.Errorf("%d prompts, %d watches", n, b.watches())
 		}
 	})
-	t.Run("a turn of its own after its end wakes too, once it holds: a flap wakes once, a look not at all", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
-			w.Set(pane, "working")
-			w.Set(pane, "done")
-		})
-		b.start(t)
-		b.waitStatus(t, "idle")
+	t.Run("a turn of its own after its end wakes it once it holds", func(t *testing.T) {
+		b, w := workerBridge(t, "idle", finishes)
 		b.prompt(t)
 		b.waitWakes(t, "[yoicks] w1: working → done") // its turn ends, a background task (CI) still running
 		w.Set("w1p", "idle")                          // the user looks at its pane: no turn
@@ -257,14 +252,8 @@ func TestHeadlessWakeUps(t *testing.T) {
 			t.Errorf("%d prompts, %d watches", n, b.watches())
 		}
 	})
-	t.Run("re-armed at its end: a turn of its own that ended meanwhile wakes, a worker gone in the quiet time doesn't", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
-			w.Set(pane, "working")
-			w.Set(pane, "done")
-		})
-		b.start(t)
-		b.waitStatus(t, "idle")
+	t.Run("a watch re-armed at its end tells a turn that ended meanwhile", func(t *testing.T) {
+		b, w := workerBridge(t, "idle", finishes)
 		b.prompt(t)
 		b.waitWakes(t, "[yoicks] w1: working → done")
 		raw, _ := b.srv.rpc("agent.get", map[string]any{"target": "w1p"})
@@ -288,7 +277,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 		waitUntil(t, 10*time.Second, "the watch ended", func() bool { return b.watches() == 0 })
 		b.waitWakes(t, "[yoicks] w1: working → done", "[yoicks] w1: working → done")
 	})
-	t.Run("after its end, a turn between a look and its wait, or seen by a look after a failed one, is told", func(t *testing.T) {
+	t.Run("a turn between a look and its wait is told", func(t *testing.T) {
 		var mu sync.Mutex
 		atLook := map[string]func() error{} // by pane: runs once, at its next agent.get, after herdr has answered it
 		b := startHeadless(t, t.TempDir(), nil, func(h *headlessRunner) {
@@ -343,17 +332,14 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	// a Claude Code still starting up takes the text into its input box and drops the Enter:
 	// herdr answers agent_prompt_stalled, and yoicks presses Enter again
-	t.Run("a stalled prompt gets Enter again: taken up then, it is delivered and followed", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := addWorker(t, b, "idle", nil)
+	t.Run("a stalled prompt taken up at Enter again is delivered", func(t *testing.T) {
+		b, w := workerBridge(t, "idle", nil)
 		var enters atomic.Int32
 		w.OnKeys(func(pane string, keys []string) { // the second Enter takes
 			if slices.Equal(keys, []string{"enter"}) && enters.Add(1) == 2 {
 				w.Set(pane, "working")
 			}
 		})
-		b.start(t)
-		b.waitStatus(t, "idle")
 		b.send(t, `call agent_prompt {"name":"w1","text":"do the thing"}`)
 		b.pass(t, "herdr's stall", 5*time.Second)
 		b.pass(t, "a press's wait", worker.TakeUpWait)
@@ -367,11 +353,8 @@ func TestHeadlessWakeUps(t *testing.T) {
 			t.Errorf("%d Enters, %d prompts", n, len(w.Prompts()))
 		}
 	})
-	t.Run("a stalled prompt it never starts on: not delivered, its input box cleared", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		addWorker(t, b, "idle", nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
+	t.Run("a stalled prompt it never starts on is not delivered", func(t *testing.T) {
+		b, _ := workerBridge(t, "idle", nil)
 		n := len(b.fake.Requests())
 		b.send(t, `call agent_prompt {"name":"w1","text":"do the thing"}`)
 		b.pass(t, "herdr's stall", 5*time.Second)
@@ -397,13 +380,10 @@ func TestHeadlessWakeUps(t *testing.T) {
 			t.Error("no progress sent")
 		}
 	})
-	t.Run("a stall after the window: told delivered, then woken when it never starts on it", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := addWorker(t, b, "idle", nil)
+	t.Run("a stall after the window wakes it", func(t *testing.T) {
+		b, w := workerBridge(t, "idle", nil)
 		w.StallAfter(deliveryWindow + time.Second) // herdr slower than the window allows for
-		b.start(t)
-		b.waitStatus(t, "idle")
-		b.prompt(t) // delivered as the window ends
+		b.prompt(t)                                // delivered as the window ends
 		b.clock.Advance(time.Second)
 		for range worker.TakeUpTries {
 			b.pass(t, "a press's wait", worker.TakeUpWait)
@@ -413,11 +393,8 @@ func TestHeadlessWakeUps(t *testing.T) {
 			t.Errorf("%d watches", b.watches())
 		}
 	})
-	t.Run("a prompt it ends on (/exit): delivered, nothing left to follow", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Remove(pane) })
-		b.start(t)
-		b.waitStatus(t, "idle")
+	t.Run("a prompt it ends on is delivered", func(t *testing.T) {
+		b, _ := workerBridge(t, "idle", func(w *fakeherdr.World, pane string) { w.Remove(pane) })
 		b.send(t, `call agent_prompt {"name":"w1","text":"/exit"}`)
 		b.waitStatus(t, "done")
 		if _, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil); !strings.Contains(tr, "delivered to w1: it is no longer running") {
@@ -427,11 +404,8 @@ func TestHeadlessWakeUps(t *testing.T) {
 			t.Errorf("%d watches", b.watches())
 		}
 	})
-	t.Run("a worker gone in its turn, after the window: woken, not left waiting", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
-		b.start(t)
-		b.waitStatus(t, "idle")
+	t.Run("a worker gone in its turn wakes it", func(t *testing.T) {
+		b, w := workerBridge(t, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
 		b.prompt(t)
 		w.Remove("w1p") // it crashed, or its pane was closed
 		b.waitWakes(t, "[yoicks] w1: no longer running")
@@ -439,11 +413,8 @@ func TestHeadlessWakeUps(t *testing.T) {
 			t.Errorf("%d watches", b.watches())
 		}
 	})
-	t.Run("a worker gone from the State first in its turn, after the window: woken once", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
-		b.start(t)
-		b.waitStatus(t, "idle")
+	t.Run("a worker gone from the State first in its turn wakes it once", func(t *testing.T) {
+		b, w := workerBridge(t, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
 		b.prompt(t)            // told delivered as the window ends, herdr's wait still held
 		b.srv.broadcastState() // a State with its pane: seen
 		b.srv.headless["h1"].dropGone(&State{})
@@ -452,18 +423,15 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	// past its first turn, herdr's level waits tell it (agent_not_running), or the State first (its pane gone): once
 	blocked := func(t *testing.T) (*hlBridge, *fakeherdr.World) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
+		b, w := workerBridge(t, "idle", func(w *fakeherdr.World, pane string) {
 			w.Set(pane, "working")
 			w.Set(pane, "blocked")
 		})
-		b.start(t)
-		b.waitStatus(t, "idle")
 		b.prompt(t)
 		b.waitWakes(t, "[yoicks] w1: working → blocked")
 		return b, w
 	}
-	t.Run("a worker gone at a question: woken once", func(t *testing.T) {
+	t.Run("a worker gone at a question wakes it once", func(t *testing.T) {
 		b, w := blocked(t)
 		w.Remove("w1p") // its pane closed while it waited on the user
 		b.waitWakes(t, "[yoicks] w1: working → blocked", "[yoicks] w1: no longer running")
@@ -471,7 +439,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 			t.Errorf("%d watches", b.watches())
 		}
 	})
-	t.Run("a worker gone in a later turn: woken once", func(t *testing.T) {
+	t.Run("a worker gone in a later turn wakes it once", func(t *testing.T) {
 		b, w := blocked(t)
 		w.Set("w1p", "working") // answered in its pane
 		b.watching(t, "working")
@@ -481,28 +449,22 @@ func TestHeadlessWakeUps(t *testing.T) {
 			t.Errorf("%d watches", b.watches())
 		}
 	})
-	t.Run("a worker gone from the State first: woken once", func(t *testing.T) {
+	t.Run("a worker gone from the State first at a question wakes it once", func(t *testing.T) {
 		b, w := blocked(t)
 		b.srv.broadcastState() // a State with its pane: seen
 		b.srv.headless["h1"].dropGone(&State{})
 		w.Remove("w1p") // herdr's answer to a wait that is gone
 		b.waitWakes(t, "[yoicks] w1: working → blocked", "[yoicks] w1: no longer running")
 	})
-	t.Run("a worker gone after its end: nothing", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
-			w.Set(pane, "working")
-			w.Set(pane, "done")
-		})
-		b.start(t)
-		b.waitStatus(t, "idle")
+	t.Run("a worker gone after its end wakes nothing", func(t *testing.T) {
+		b, w := workerBridge(t, "idle", finishes)
 		b.prompt(t)
 		b.waitWakes(t, "[yoicks] w1: working → done")
 		w.Remove("w1p") // it ended (an /exit typed in its pane)
 		waitUntil(t, 10*time.Second, "the watch ended", func() bool { return b.watches() == 0 })
 		b.waitWakes(t, "[yoicks] w1: working → done")
 	})
-	t.Run("re-armed after a bridge restart: a change meanwhile wakes once", func(t *testing.T) {
+	t.Run("a watch re-armed after a bridge restart tells a change meanwhile", func(t *testing.T) {
 		state := t.TempDir()
 		b := startHeadless(t, state, nil, nil)
 		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
@@ -527,13 +489,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 		b2.waitWakes(t, "[yoicks] w1: working → done")
 	})
 	t.Run("no wake-up for a replay of the state already told (a reconnect, a re-arm)", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
-			w.Set(pane, "working")
-			w.Set(pane, "done")
-		})
-		b.start(t)
-		b.waitStatus(t, "idle")
+		b, w := workerBridge(t, "idle", finishes)
 		b.prompt(t)
 		b.waitWakes(t, "[yoicks] w1: working → done")
 		// a watch saved at that done, re-armed: it waits, quiet, for a turn of its own
@@ -568,13 +524,9 @@ func TestHeadlessWakeUps(t *testing.T) {
 // write) waits, saved, for its next start.
 func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 	needsAccounts(t)
-	script := func(w *fakeherdr.World, pane string) {
-		w.Set(pane, "working")
-		w.Set(pane, "done")
-	}
 	t.Run("a child down when the timer fires gets it once restarted", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, func(h *headlessRunner) { h.restartDelays = []time.Duration{6 * time.Second} })
-		addWorker(t, b, "idle", script)
+		addWorker(t, b, "idle", finishes)
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.prompt(t)
@@ -594,11 +546,8 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 		b.restartDue()
 		b.waitWakes(t, "[yoicks] w1: working → done")
 	})
-	t.Run("a Stop drops the queue with the watches; the timer then writes nothing", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		addWorker(t, b, "idle", script)
-		b.start(t)
-		b.waitStatus(t, "idle")
+	t.Run("a Stop drops the queue", func(t *testing.T) {
+		b, _ := workerBridge(t, "idle", finishes)
 		b.prompt(t)
 		b.queued(t)
 		b.post(t, "stop", "")
@@ -613,10 +562,7 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 		}
 	})
 	t.Run("one coming due as the bridge shuts down isn't written to the child it stops", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		addWorker(t, b, "idle", script)
-		b.start(t)
-		b.waitStatus(t, "idle")
+		b, _ := workerBridge(t, "idle", finishes)
 		b.prompt(t)
 		b.queued(t)
 		h := b.srv.headless[b.name]
@@ -634,7 +580,7 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 	t.Run("across a bridge restart", func(t *testing.T) {
 		state := t.TempDir()
 		b := startHeadless(t, state, nil, nil)
-		addWorker(t, b, "idle", script)
+		addWorker(t, b, "idle", finishes)
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.prompt(t)
@@ -657,9 +603,7 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 // question is young (answered meanwhile, it goes after the answer), and once the question has been
 // open deferAfter it is put off, as Answer later does, and the wake-up written.
 func TestHeadlessWakeDefersAQuestion(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	h := b.srv.headless[b.name]
 	written := func() int { return len(b.wakesWith(t, "[yoicks] news")) }
 
@@ -669,9 +613,7 @@ func TestHeadlessWakeDefersAQuestion(t *testing.T) {
 	if v := b.view(t); v.Headless.Pending == nil || len(v.Headless.Deferred) != 0 || b.queuedWakes() != 1 || written() != 0 {
 		t.Fatalf("within the grace: pending %v, deferred %v, %d held, %d written", v.Headless.Pending, v.Headless.Deferred, b.queuedWakes(), written())
 	}
-	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`); status != 200 {
-		t.Fatalf("answer: %d %s", status, out)
-	}
+	b.ok(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`)
 	b.waitStatus(t, "done")
 	b.clock.Advance(wakeCoalesce) // the next look: answered, so it goes
 	b.waitStdin(t, `"content":"[yoicks] news 1"`)
@@ -698,35 +640,10 @@ func TestHeadlessWakeDefersAQuestion(t *testing.T) {
 		t.Errorf("the transcript: %s", tr)
 	}
 	// its answer still reaches it
-	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry"}}`); status != 200 {
-		t.Fatalf("answer: %d %s", status, out)
-	}
+	b.ok(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry"}}`)
 	b.waitStdin(t, stdinContent("> Question: Which fruit?\n\ncherry"))
 	b.waitStatus(t, "done")
 
-	// a question still on its way (in the stream, not at the permission route yet) holds them too:
-	// written now, they would sit behind it with none left here to put it off
-	b.send(t, "askhold")
-	waitUntil(t, 5*time.Second, "the question in the stream", func() bool {
-		h.mu.Lock()
-		defer h.mu.Unlock()
-		return len(h.asks) == 1
-	})
-	h.queueSchedule("[yoicks] news 3")
-	b.clock.Advance(2 * wakeCoalesce)
-	if held, n := b.queuedWakes(), len(b.wakesWith(t, "[yoicks] news 3")); held != 1 || n != 0 {
-		t.Fatalf("behind a question on its way: %d held, %d written", held, n)
-	}
-	b.release(t)
-	p = b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending
-	b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`)
-	b.waitStatus(t, "done")
-	b.clock.Advance(wakeCoalesce)
-	b.waitStdin(t, `"content":"[yoicks] news 3"`)
-	b.waitStatus(t, "done")
-	if held, n := b.queuedWakes(), len(b.wakesWith(t, "[yoicks] news 3")); held != 0 || n != 1 {
-		t.Errorf("after its answer: %d held, written %d times", held, n)
-	}
 }
 
 // The saved watches stay saved until the child has started and each is re-armed: a start
@@ -790,10 +707,7 @@ func TestHeadlessClearForgetsWorkers(t *testing.T) {
 	needsAccounts(t)
 	state := t.TempDir()
 	b := startHeadless(t, state, nil, nil)
-	addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
-		w.Set(pane, "working")
-		w.Set(pane, "done")
-	})
+	addWorker(t, b, "idle", finishes)
 	b.start(t)
 	b.waitStatus(t, "idle")
 	b.prompt(t)
@@ -828,5 +742,51 @@ func TestHeadlessClearForgetsWorkers(t *testing.T) {
 	waitUntil(t, 5*time.Second, "the second run", func() bool { runs, _ = b.runs(t); return len(runs) == 2 })
 	if last := runs[len(runs)-1].argv; last[6] != "--session-id" || last[7] == runs[0].argv[7] {
 		t.Errorf("not a fresh session: %v", last)
+	}
+}
+
+func TestWakeHold(t *testing.T) {
+	now := time.Unix(1000, 0)
+	young, old := &hlPending{at: now.Add(time.Second - deferAfter)}, &hlPending{at: now.Add(-deferAfter)}
+	for _, c := range []struct {
+		held         bool
+		p            *hlPending
+		wait, putOff bool
+	}{
+		{false, old, false, false},
+		{true, nil, true, false}, // one on its way
+		{true, young, true, false},
+		{true, old, false, true},
+	} {
+		if wait, putOff := wakeHold(c.held, c.p, now); wait != c.wait || putOff != c.putOff {
+			t.Errorf("held %v, %+v: wait %v, put off %v", c.held, c.p, wait, putOff)
+		}
+	}
+}
+
+func TestWakeText(t *testing.T) {
+	if got := wakeText([]string{"[yoicks] a", "", "[yoicks] b\n[yoicks] | c"}); got != "[yoicks] a\n[yoicks] b\n[yoicks] | c" {
+		t.Errorf("%q", got)
+	}
+	if got := wakeText([]string{""}); got != "" { // all taken back
+		t.Errorf("%q", got)
+	}
+}
+
+func TestWatchStep(t *testing.T) {
+	for _, c := range []struct {
+		from, to string
+		unsent   bool
+		line     string
+		until    []string
+	}{
+		{"done", "working", true, "", worker.UntilSettled},
+		{"working", "blocked", true, "w1: working → blocked", untilMoved},
+		{"working", "done", false, "w1: working → done", untilResumed},
+		{"blocked", "idle", true, "w1: blocked → idle, ready, task not sent", untilResumed},
+	} {
+		if line, until := watchStep(&hlWatch{Name: "w1", Status: c.from, Unsent: c.unsent}, c.to); line != c.line || !slices.Equal(until, c.until) {
+			t.Errorf("%s → %s (unsent %v): %q %v", c.from, c.to, c.unsent, line, until)
+		}
 	}
 }

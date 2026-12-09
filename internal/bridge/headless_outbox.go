@@ -32,7 +32,7 @@ import (
 // Code would hold it, unseen, until the question is answered.
 func (r *headlessRunner) Send(text string, images []any, answers map[string]any, question string) error {
 	r.mu.Lock()
-	waits := r.asking(question)
+	waits := asking(r.pending, r.asks, question)
 	r.mu.Unlock()
 	if waits {
 		return errQuestionPending
@@ -214,11 +214,40 @@ func atLeast(v, min string) bool {
 // not have its line yet (a fresh session's file is looked for every 5 s), and drops the entry once it has.
 const outboxLinger = 10 * time.Second
 
-// lifecycle follows what Claude Code says of a message of the outbox (checked live on 2.1.332): queued as it reads it,
-// started as it takes it in (its turn's, or mid-turn at a tool boundary: the transcript has its line from then), then
-// completed (a local command's too: its hidden line has the uuid). Cancelled: after started, where an interrupt cut its
-// turn short (its line is there) or overtook it before its turn began (no line): returned for its transcript to tell,
-// unless the interrupt gave it back; unstarted, it never will be. r.mu held.
+// outboxAct is what Claude Code's word on a message of the outbox asks of the runner (outboxStep).
+type outboxAct int
+
+const (
+	outboxKept outboxAct = iota // nothing more
+	outboxDone                  // Claude Code is done with it: it lingers, then goes
+	outboxCut                   // cancelled once taken in: its transcript tells whether it ever was
+	outboxLost                  // cancelled before it began: undelivered
+)
+
+// outboxStep is a message of the outbox in state after command_lifecycle's event (checked live on 2.1.332): queued as
+// Claude Code reads it, started as it takes it in (its turn's, or mid-turn at a tool boundary: the transcript has its
+// line from then), then completed (a local command's too: its hidden line has the uuid). Cancelled after started is where
+// an interrupt cut its turn short (its line is there) or overtook it before its turn began (no line); unstarted, it never
+// will be. One the interrupt gave back (given) is done with either way.
+func outboxStep(state, event string, given bool) (string, outboxAct) {
+	switch {
+	case event == "queued":
+		return state, outboxKept
+	case event == "started":
+		return "taken", outboxKept
+	case event == "completed" || given:
+		if state == "undelivered" { // (taken in after all)
+			state = "taken"
+		}
+		return state, outboxDone
+	case state == "taken":
+		return state, outboxCut
+	}
+	return "undelivered", outboxLost
+}
+
+// lifecycle follows what Claude Code says of a message of the outbox (outboxStep): one cancelled once taken in is
+// returned for its transcript to tell. r.mu held.
 func (r *headlessRunner) lifecycle(cmd *hlCommand) (cancelled *hlOutgoing) {
 	i := slices.IndexFunc(r.outbox, func(o *hlOutgoing) bool { return o.ID == cmd.ID })
 	if i < 0 {
@@ -226,16 +255,14 @@ func (r *headlessRunner) lifecycle(cmd *hlCommand) (cancelled *hlOutgoing) {
 	}
 	o := r.outbox[i]
 	was := o.State
-	switch {
-	case cmd.State == "queued":
-	case cmd.State == "started":
-		o.State = "taken"
-	case cmd.State == "completed" || o.given:
+	var act outboxAct
+	o.State, act = outboxStep(was, cmd.State, o.given)
+	switch act {
+	case outboxDone:
 		r.linger(o)
-	case was == "taken":
+	case outboxCut:
 		return o
-	default:
-		o.State = "undelivered"
+	case outboxLost:
 		r.log("message %s %s before it began", o.ID, cmd.State)
 	}
 	if was == "undelivered" || o.State == "undelivered" {
@@ -247,9 +274,6 @@ func (r *headlessRunner) lifecycle(cmd *hlCommand) (cancelled *hlOutgoing) {
 // linger takes o out of the outbox once outboxLinger has passed (the chat has its line by then): until then it stays as
 // it was, which the chat draws only while its transcript hasn't the line. r.mu held.
 func (r *headlessRunner) linger(o *hlOutgoing) {
-	if o.State == "undelivered" { // (taken in after all)
-		o.State = "taken"
-	}
 	r.clock.AfterFunc(outboxLinger, func() {
 		defer r.recoverAt("the outbox")
 		r.mu.Lock()
@@ -279,12 +303,13 @@ func (r *headlessRunner) inTranscript(id string) bool {
 	return bytes.Contains(b, []byte(`"`+id+`"`))
 }
 
-// outboxEnded settles child c's messages as it ends: those it holds unstarted are undelivered (its queue ends with it;
-// a resumed session never takes them), unless an interrupt gave them back; the rest done. One whose Claude Code never
-// says what it does with them (before lifecycleSince) took them in or not: not told. r.mu held.
-func (r *headlessRunner) outboxEnded(c *hlChild) {
+// outboxEnd is out once child c has ended, and how many of its messages it lost: those it held unstarted are
+// undelivered (its queue ends with it; a resumed session never takes them), unless an interrupt gave them back; its
+// others are done with. One whose Claude Code never says what it does with them (before lifecycleSince) took them in
+// or not: none told.
+func outboxEnd(out []*hlOutgoing, c *hlChild) ([]*hlOutgoing, int) {
 	lost := 0
-	r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool {
+	out = slices.DeleteFunc(out, func(o *hlOutgoing) bool {
 		switch {
 		case o.child != c || o.State == "undelivered":
 			return false
@@ -295,7 +320,32 @@ func (r *headlessRunner) outboxEnded(c *hlChild) {
 		}
 		return true
 	})
-	if lost > 0 {
+	return out, lost
+}
+
+// savedOutbox is the messages of out no child took in, as session.json keeps them; outboxFrom makes them an outbox again.
+func savedOutbox(out []*hlOutgoing) []hlUndelivered {
+	var lost []hlUndelivered
+	for _, o := range out {
+		if o.State == "undelivered" {
+			lost = append(lost, hlUndelivered{o.ID, o.At, o.msg})
+		}
+	}
+	return lost
+}
+
+func outboxFrom(saved []hlUndelivered) []*hlOutgoing {
+	var out []*hlOutgoing
+	for _, u := range saved {
+		out = append(out, &hlOutgoing{HeadlessOutgoing: HeadlessOutgoing{ID: u.ID, Text: u.Text, Images: len(u.Images), At: u.At, State: "undelivered"}, msg: u.SentMessage})
+	}
+	return out
+}
+
+// outboxEnded settles child c's messages as it ends (outboxEnd). r.mu held.
+func (r *headlessRunner) outboxEnded(c *hlChild) {
+	var lost int
+	if r.outbox, lost = outboxEnd(r.outbox, c); lost > 0 {
 		r.persist()
 		r.log("%d message(s) not taken in before it ended", lost)
 	}
@@ -316,7 +366,7 @@ func (r *headlessRunner) Undelivered(id string, resend bool) error {
 	var err error
 	if resend {
 		var images []any
-		for _, im := range o.msg.Images { // sentImages' blocks again
+		for _, im := range o.msg.Images {
 			images = append(images, map[string]any{"type": "image", "source": map[string]any{"type": "base64", "media_type": im.MediaType, "data": im.Data}})
 		}
 		err = r.Send(o.msg.Text, images, nil, "")

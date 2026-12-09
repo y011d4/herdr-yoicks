@@ -62,7 +62,7 @@ func TestHeadlessCompactStream(t *testing.T) {
 		}
 		return *p
 	}
-	t.Run("a compaction: running, done, then the context Claude Code reports; no completion", func(t *testing.T) {
+	t.Run("a compaction reports its context and counts no completion", func(t *testing.T) {
 		m := hlModel{}
 		applyAll(&m, lineInit, lineAssistant, lineResult) // ctx 2.8%
 		m.Status = "working"                              // as Compact's write makes it
@@ -94,7 +94,7 @@ func TestHeadlessCompactStream(t *testing.T) {
 		}
 	})
 
-	t.Run("an answer late for its compaction sets nothing: a turn begun meanwhile reports its own context", func(t *testing.T) {
+	t.Run("an answer late for its compaction sets nothing", func(t *testing.T) {
 		m := hlModel{Status: "working"}
 		applyAll(&m, lineCompacting, lineCompacted, lineInit, lineBoundary, lineCompactEnd, lineInit, lineAssistant)
 		applyAll(&m, lineContext) // mid-turn: the compaction's context, until the turn ends
@@ -132,7 +132,7 @@ func TestHeadlessCompactStream(t *testing.T) {
 		}
 	})
 
-	t.Run("each one's context is kept by its boundary's uuid (the chat's divider there), the last maxCompactions, and saved", func(t *testing.T) {
+	t.Run("the last maxCompactions are kept by their boundary's uuid", func(t *testing.T) {
 		m := hlModel{Status: "working"}
 		if steps := applyAll(&m, lineCompacting, lineCompactBad, lineInit, lineSynthetic, lineCompactEnd); m.Compactions != nil || slices.ContainsFunc(steps, func(s hlStep) bool { return s.Persist }) {
 			t.Fatalf("a failed one has no context to keep: %+v", m.Compactions)
@@ -168,7 +168,7 @@ func TestHeadlessCompactStream(t *testing.T) {
 }
 
 func TestHeadlessStream(t *testing.T) {
-	t.Run("a turn: init makes it working, the result done and counts a completion", func(t *testing.T) {
+	t.Run("a turn's result counts a completion", func(t *testing.T) {
 		m := hlModel{Status: "idle"}
 		steps := applyAll(&m, lineInit, lineHook, lineThinking, lineAssistant, lineProgress)
 		if m.Status != "working" || m.CompletionSeq != 0 || steps[0].Fatal != "" || !strings.Contains(steps[0].Init, "apiKeySource=none") {
@@ -195,7 +195,7 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 
-	t.Run("usage: the rate limits, and the context of the last message", func(t *testing.T) {
+	t.Run("the usage is the rate limits and the last message's context", func(t *testing.T) {
 		m := hlModel{}
 		applyAll(&m, lineInit, lineAssistant, lineRateLimit, lineResult)
 		u := m.Usage
@@ -209,7 +209,7 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 
-	t.Run("usage: the per-model limits from get_usage, asked at each turn's end", func(t *testing.T) {
+	t.Run("the per-model limits come from get_usage", func(t *testing.T) {
 		m := hlModel{}
 		if st := applyAll(&m, lineInit, lineAssistant, lineResult)[2]; !reflect.DeepEqual(st.Reply, usageAsk) {
 			t.Fatalf("a turn's end asks get_usage: %v", st.Reply)
@@ -237,7 +237,7 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 
-	t.Run("the first init must be unbilled and have exactly its tools; a newer version only warns", func(t *testing.T) {
+	t.Run("the first init must be unbilled and have exactly its tools", func(t *testing.T) {
 		for _, c := range []struct{ name, from, to, fatal string }{
 			{"api key", `"apiKeySource":"none"`, `"apiKeySource":"ANTHROPIC_API_KEY"`, "apiKeySource is ANTHROPIC_API_KEY"},
 			{"more tools", `"tools":["AskUserQuestion"]`, `"tools":["AskUserQuestion","Bash"]`, "tools [AskUserQuestion Bash]"},
@@ -285,7 +285,7 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 
-	t.Run("a can_use_tool over stdio goes to the supervisor, warned about; another request gets an error", func(t *testing.T) {
+	t.Run("a can_use_tool over stdio goes to the supervisor", func(t *testing.T) {
 		m := hlModel{}
 		st := m.apply([]byte(lineCanUse), 0)
 		if cu := st.CanUse; cu == nil || cu.RequestID != "c1" || cu.Tool != "AskUserQuestion" || cu.ToolUseID != "toolu_2" || cu.Input == nil ||
@@ -307,7 +307,7 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 
-	t.Run("with the bridge's tools: init must list them and have yoicks connected", func(t *testing.T) {
+	t.Run("an init must list the bridge's tools and have yoicks connected", func(t *testing.T) {
 		tools := headlessTools(true)
 		good := strings.Replace(strings.Replace(lineInit, `"tools":["AskUserQuestion"]`, `"tools":["mcp__yoicks__overview","mcp__yoicks__agent_get","mcp__yoicks__agent_read","mcp__yoicks__agent_prompt","mcp__yoicks__agent_start","mcp__yoicks__worktree_remove","mcp__yoicks__todo","AskUserQuestion"]`, 1),
 			`"mcp_servers":[]`, `"mcp_servers":[{"name":"yoicks","source":"dynamic","status":"connected"}]`, 1)
@@ -335,7 +335,7 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 
-	t.Run("the initialize answer lists the models (values fit for --model only; default only as its model, when nothing else offers it); no other answer does", func(t *testing.T) {
+	t.Run("the initialize answer lists the models fit for --model", func(t *testing.T) {
 		m := hlModel{}
 		models := `"models":[{"value":"default","resolvedModel":"claude-opus-5-5","displayName":"Default (recommended)","description":"Opus 5.5 · Best for everyday, complex tasks","supportsEffort":true},` +
 			`{"value":"--dangerously-skip-permissions","displayName":"x"},{"value":"claude-haiku-4-5-20251001","resolvedModel":"claude-haiku-4-5-20251001","displayName":"Haiku 4.5","description":"Fastest"}]`
@@ -357,7 +357,7 @@ func TestHeadlessStream(t *testing.T) {
 		}
 	})
 
-	t.Run("the model in effect: get_settings' answer, set_model's, each init; not a refusal or a synthetic message", func(t *testing.T) {
+	t.Run("the model in effect comes from Claude Code's answers and inits", func(t *testing.T) {
 		m := hlModel{}
 		active := func(line, want string) {
 			t.Helper()

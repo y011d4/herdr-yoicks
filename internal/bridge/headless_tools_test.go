@@ -110,9 +110,7 @@ func TestMCPListener(t *testing.T) {
 }
 
 func TestHeadlessToolOverview(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	b.send(t, "tool")
 	b.waitStatus(t, "done")
 	_, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
@@ -124,9 +122,7 @@ func TestHeadlessToolOverview(t *testing.T) {
 // Without tools (YOICKS_HEADLESS_NO_TOOLS), only approve: its init has only AskUserQuestion.
 func TestHeadlessNoTools(t *testing.T) {
 	t.Setenv("YOICKS_HEADLESS_NO_TOOLS", "1")
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	b.send(t, "hello")
 	b.waitStatus(t, "done")
 	runs, _ := b.runs(t)
@@ -137,9 +133,7 @@ func TestHeadlessNoTools(t *testing.T) {
 
 // agent_prompt with nothing to send answers an error at once (and watches nothing).
 func TestHeadlessPromptNeedsText(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	cs, err := mcpClient(t, b.srv.headless["h1"].mcpURL, bearer(b.srv.headless["h1"]))
 	if err != nil {
 		t.Fatal(err)
@@ -164,10 +158,7 @@ func TestHeadlessPromptNeedsText(t *testing.T) {
 // and the state carries it.
 func TestHeadlessPromptPurpose(t *testing.T) {
 	needsAccounts(t)
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") }) // it takes each one up
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b, _ := workerBridge(t, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") }) // it takes each one up
 	h := b.srv.headless["h1"]
 	cs, err := mcpClient(t, h.mcpURL, bearer(h))
 	if err != nil {
@@ -292,7 +283,7 @@ func TestHeadlessStartEndsOnItsFirstTask(t *testing.T) {
 		})
 		failed(t, b, res, text)
 	})
-	t.Run("it goes as Enter is pressed again: the error doesn't say so, herdr does", func(t *testing.T) {
+	t.Run("it goes as Enter is pressed again", func(t *testing.T) {
 		b, res, text := start(t, nil, func(b *hlBridge) {
 			h := b.srv.headless["h1"]
 			rpc := h.rpc
@@ -306,17 +297,14 @@ func TestHeadlessStartEndsOnItsFirstTask(t *testing.T) {
 		}, func(b *hlBridge) { b.pass(t, "herdr's stall", 5*time.Second) })
 		failed(t, b, res, text)
 	})
-	t.Run("its pane is closed on it: nothing to leave open", func(t *testing.T) {
+	t.Run("its pane is closed on it", func(t *testing.T) {
 		b, res, text := start(t, func(w *fakeherdr.World, pane string) { w.Remove(pane) }, nil, nil)
 		if !res.IsError || !strings.HasSuffix(text, "; not delivered to w1: its pane was closed as its first task was sent. Its screen just before the task was sent:\nthe screen of w1p") || left(b) {
 			t.Errorf("the result: %v %q, left open %v", res.IsError, text, left(b))
 		}
 	})
 	t.Run("it takes it up", func(t *testing.T) {
-		b, res, text := start(t, func(w *fakeherdr.World, pane string) {
-			w.Set(pane, "working")
-			w.Set(pane, "done")
-		}, nil, nil)
+		b, res, text := start(t, finishes, nil, nil)
 		if res.IsError || !strings.Contains(text, "; delivered to w1: ") || strings.Contains(text, "screen") || left(b) {
 			t.Errorf("the result: %v %q, left open %v", res.IsError, text, left(b))
 		}
@@ -421,9 +409,7 @@ func TestHeadlessCallAcrossAClear(t *testing.T) {
 		result <- res
 	}()
 	<-entered
-	if status, body := b.post(t, "clear", ""); status != 200 {
-		t.Fatalf("clear: %d %s", status, body)
-	}
+	b.ok(t, "clear", "")
 	b.waitStatus(t, "idle")
 	close(release)
 	res := <-result
@@ -510,9 +496,7 @@ func TestHeadlessCallAcrossARestart(t *testing.T) {
 // its MCP session, the bearer, the transport) warns mcp_call; a call the bridge served and
 // answered with an error doesn't.
 func TestHeadlessMCPCallFailure(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	b.send(t, `call agent_get {"name":"nobody"}`)
 	b.waitStatus(t, "done")
 	if _, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil); !strings.Contains(tr, `"isError":true`) {
