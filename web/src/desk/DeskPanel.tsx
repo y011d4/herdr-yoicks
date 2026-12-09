@@ -1,14 +1,8 @@
 /**
- * desk/DeskPanel.tsx — a PC's Desk column, in the left column beside the rail of Desks (desk/Sidebar.tsx, from WIDE_QUERY's
- * 1024px): the Desk on show (`name`; none before a State or with no Desk) running or stopped. At the topbar's height its
- * name; then what that Desk has for the user: Needs you (its count: Todos.tsx's needsYou), its orchestrator's question,
- * its account's blocked agents (as rows) and its to-do list (Ask the orchestrator quotes an item in the composer beside
- * it); then its other agents, working, done and idle (byUrgency); last Other, the agents no Desk's account lists, blocked
- * first (no Desk has them, whichever is on show). A click on an agent's row opens its menu (AgentRow.tsx):
- * Open in herdr, Show here, Ask a running Desk's orchestrator about it (into the composer beside it; none while an agent's
- * drawer covers that composer: the sidebar stays usable beside the drawer), Stop. A phone has the same in its drawer of
- * Desks (desk/DeskDrawer.tsx, `close`): as wide as the drawer, with ✕ beside its name, and an Ask closes the drawer first,
- * the composer then in sight.
+ * desk/DeskPanel.tsx — the Desk on show's column (`name`; none before a State or with no Desk): beside the rail on a PC
+ * (desk/Sidebar.tsx), in the drawer of Desks on a phone (desk/DeskDrawer.tsx, `close`: ✕ beside its name, and an Ask
+ * closes the drawer first, the composer then in sight). Its name, then Needs you (its question, its account's blocked
+ * agents, its to-do list), its other agents by urgency, and last Other: the agents no Desk's account lists.
  * It holds still while a finger is down (useHeldState), and keeps its scrollTop when a push reorders the rows (no
  * scroll anchoring).
  */

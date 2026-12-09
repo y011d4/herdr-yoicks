@@ -1,16 +1,10 @@
 /**
- * desk/DeskDrawer.tsx — a phone's drawer of Desks (below WIDE_QUERY's 1024px; a PC has the same beside every screen, its
- * sidebar, desk/Sidebar.tsx): the rail of Desks and the Desk on show's column (desk/DeskPanel.tsx: what waits on the user
- * there, its agents, Other), in Mantine's Drawer from the left, the whole height, 88vw wide at most (the PC's 368px), the
- * screen dimmed behind it. Two buttons in a Desk's topbar open it: at its left the Desk's square (DesksButton: on its
- * corner what waits on the user at the other Desks) and at its right "Needs you · n" (NeedsOpen: this Desk's).
- *
- * A Desk picked on its rail is shown under it and it stays open, on that Desk's column (sheet.ts's `move`: the drawer's
- * history entry becomes that Desk's). An agent's row and a to-do item act in place, by their menus: Open (the agent's
- * drawer) and ⚙ leave it for their screen (back from there, it shows again, as a sheet does), an Ask closes it first and
- * leaves the focus in the composer. ✕, a tap on the dimmed screen, Escape (its own: sheet.ts's useSheetEscape, so a menu
- * open in it takes the first) and Back close it: it is on a history entry of its own (sheet.ts's historySheet), at the
- * same URL, so no route changes. The focus starts in it and goes back to what opened it, unless an Ask took it.
+ * desk/DeskDrawer.tsx — a phone's drawer of Desks (below WIDE_QUERY; a PC has the same in its sidebar, desk/Sidebar.tsx):
+ * the rail and the Desk on show's column in Mantine's Drawer from the left. A Desk's topbar opens it from the Desk's
+ * square (DesksButton) or its "Needs you · n" (NeedsOpen). It is on a history entry of its own at the same URL
+ * (app/sheet.ts's historySheet), so Back closes it and no route changes; a Desk picked on its rail is shown under it and
+ * it stays open (sheet.ts's `move`). Its Escape is its own (useSheetEscape), so a menu open in it takes the first. The
+ * focus goes back to what opened it, unless an Ask took it into the composer.
  */
 import { Button, Drawer, UnstyledButton } from '@mantine/core';
 import { useSyncExternalStore, type ReactNode } from 'react';
@@ -24,12 +18,10 @@ import { historySheet, useSheetEscape } from '../app/sheet.ts';
 import { DeskSquare, Rail } from './Sidebar.tsx';
 import { needsYou, openTodos, useActed, useAwaiting, useMinute } from '../todos/Todos.tsx';
 
-// the drawer on show (the Desk it was opened on), on its own history entry: app/sheet.ts
 const sheet = historySheet('deskDrawer');
 // whether its close gives the focus back to its opener (Mantine's returnFocus): not after an Ask, which took it
 let giveBack = true;
 
-/** Opens the drawer over Desk `name`. */
 export function openDeskDrawer(name: string): void {
   giveBack = true;
   sheet.open(name);
@@ -67,8 +59,8 @@ export function DeskDrawer({ desk, dot }: { desk: string | null; dot: ReactNode 
 // the content's one child, in place of Mantine's scroll area (100vh tall): the two columns side by side, each scrolling
 const Fill = ({ children }: { children?: ReactNode }) => <div className="flex h-full min-h-0">{children}</div>;
 
-/** A phone's Desk topbar's left: the Desk's square (as the rail's, desk/Sidebar.tsx), on its corner what waits on the user
- *  at the other Desks (Todos.tsx's needsYou); it opens the drawer. None on a PC, whose sidebar has the rail. */
+/** A phone's Desk topbar's left: the Desk's square, on its corner what waits on the user at the other Desks; it opens
+ *  the drawer. None on a PC, whose sidebar has the rail. */
 export function DesksButton({ name }: { name: string }) {
   const state = useAppState();
   const now = useMinute();
@@ -86,9 +78,8 @@ export function DesksButton({ name }: { name: string }) {
   );
 }
 
-/** A phone's Desk topbar's right: "Needs you · n" (Todos.tsx's needsYou, orange) while something waits on the user at
- *  this Desk; "To-do · n" (dim) while only items due later wait; nothing while nothing does. It opens the drawer, whose
- *  Desk column has them at its top. None on a PC, whose sidebar has them. */
+/** A phone's Desk topbar's right: "Needs you · n" while something waits on the user at this Desk, "To-do · n" (dim)
+ *  while only items due later wait, else nothing. It opens the drawer. None on a PC, whose sidebar has them. */
 export function NeedsOpen({ name }: { name: string }) {
   const state = useAppState();
   const now = useMinute();

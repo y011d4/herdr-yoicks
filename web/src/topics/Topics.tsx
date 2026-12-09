@@ -1,13 +1,10 @@
 /**
- * topics/Topics.tsx — a running Desk's chat by topic (store.ts's deskTopics, over transcript.ts's topicItems): the bar over the
- * chat while it is filtered to one (TopicBar: the topic, its workers, how many of the chat's items it shows, Show all;
- * Escape too), and the list of its topics to pick one from: on a PC the right pane (TopicsPane), or, while it is folded, the
- * topbar's Topics ▾ (TopicsMenu), on a phone a sheet from the bottom (TopicSheet: the topbar's Topics, TopicsButton, or the bar's topic). A
- * post's own topic is a chip on top of it (ChatLog.tsx's TopicChip). What the Desk's composer sends while filtered goes under that topic (Pane.tsx's Composer).
- * The list is by last update, newest first, a dot on each topic updated since the user last looked (useNews, over the
- * Desk's activity log: activity.ts), and on Topics ▾ while one is (a phone's Topics counts them); closing the list is that look (markSeen), so the dots
- * stay while it is open. The pane is never closed: the topic on show there is looked at, on this device (lookAt), and its
- * head's "n updated" is the look at all of them (markSeen).
+ * topics/Topics.tsx — a running Desk's chat by topic (store.ts's deskTopics): the bar over the chat while it is filtered
+ * to one (TopicBar), and the list to pick one from: a PC's right pane (TopicsPane), or the topbar's Topics ▾ while that is
+ * folded (TopicsMenu); a phone's sheet (TopicSheet), from its topbar's Topics (TopicsButton). The list is newest update
+ * first, a dot on each topic updated since the user last looked (useNews, over activity.ts). Closing a list is that look
+ * (markSeen), so the dots stay while it is open; the pane is never closed: the topic on show there is looked at on this
+ * device (lookAt), and its head's "n updated" is the look at all of them.
  */
 import { ActionIcon, Button, Indicator, Menu, Text, UnstyledButton } from '@mantine/core';
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type ReactNode } from 'react';
@@ -93,12 +90,10 @@ export function setTopicsFolded(on: boolean): void {
 
 // a phone's list, open (TopicSheet)
 let listShown = false;
-/** Opens (or closes) a phone's list of topics. */
 export const showTopicList = (on: boolean): void => { listShown = on; emit(); };
 
-/** Over Desk `desk`'s chat while it is filtered to a topic: "Showing # topic", its workers (each opening the agent
- *  itself: its drawer, on a PC herdr), how many of the chat's items it shows, and Show all (× on a phone, where the topic
- *  opens the list). */
+/** Over Desk `desk`'s chat while it is filtered to a topic: the topic (on a phone it opens the list), its workers (each
+ *  opening the agent itself), how many of the chat's items it shows, and Show all. */
 export function TopicBar({ desk }: { desk: string }) {
   const slug = useShown(desk);
   const t = useTopics(desk);
@@ -136,9 +131,8 @@ export function TopicBar({ desk }: { desk: string }) {
   );
 }
 
-/** A PC's topbar while its pane of topics is folded (TopicsPane has them otherwise): Desk `desk`'s topics, last updated
- *  first, each with its workers' dots, last time and latest summary; a pick filters the chat to it. None while its chat has
- *  none. */
+/** Topics ▾, a PC's topbar's while its pane of topics is folded: Desk `desk`'s topics, each with its workers' dots, last
+ *  time and latest summary; a pick filters the chat to it. None while its chat has none. */
 export function TopicsMenu({ desk }: { desk: string }) {
   const t = useTopics(desk);
   const slug = useShown(desk);
@@ -189,12 +183,11 @@ function foldPane(on: boolean): void {
   document.querySelector<HTMLElement>(`#topics-pane [data-action="topics-${on ? 'unfold' : 'fold'}"]`)?.focus();
 }
 
-/** A PC's right pane (App.tsx: a third column while the Desk on show runs, its list once its chat is on show): Desk
- *  `desk`'s topics as Topics ▾ lists them, which it takes the place of, each with its whole latest summary (two lines) and
- *  its workers by name; Everything at the top shows the whole chat, a topic only it (picked again: all of it). Its head
- *  counts those updated since the user last looked, which marks them all looked at; the topic on show is looked at, on this
- *  device (lookAt), and a Desk never looked at is as the pane first shows it. A handle on its left edge resizes it; ⇥ folds
- *  it to a strip at the window's edge (Topics ▾ back then). `covered`: an overlay is over it. */
+/** A PC's right pane (app/App.tsx: a column while the Desk on show runs, its list once its chat is on show): Desk
+ *  `desk`'s topics as Topics ▾ lists them, plus their workers by name; Everything at the top shows the whole chat, a
+ *  topic only it (picked again: all of it). Its head's count of those updated marks them all looked at; a Desk never
+ *  looked at is looked at as the pane first shows it. ⇥ folds it to a strip (Topics ▾ back then). `covered`: an overlay
+ *  is over it. */
 export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }) {
   const t = useTopics(desk);
   const slug = useShown(desk);
@@ -263,8 +256,7 @@ export function TopicsPane({ desk, covered }: { desk: string; covered: boolean }
   );
 }
 
-/** A phone's list of Desk `desk`'s topics (showTopicList), a sheet from the bottom, last updated first: a pick filters the
- *  chat to it. */
+/** A phone's list of Desk `desk`'s topics (showTopicList), a sheet from the bottom: a pick filters the chat to it. */
 export function TopicSheet({ desk }: { desk: string }) {
   const open = useSyncExternalStore(subscribe, () => listShown);
   useEffect(() => () => { listShown = false; }, []); // gone with its Desk: not open again on the next one
@@ -282,9 +274,8 @@ export function TopicSheet({ desk }: { desk: string }) {
   );
 }
 
-/** A phone's topbar, where a PC has its pane (or Topics ▾): Topics, on its corner how many were updated since the user last
- *  looked (as the Desk's square has its count); it opens the list (TopicSheet). Small, beside the Desk's name and Needs you.
- *  None until the Desk's chat on show has given its topics. */
+/** A phone's topbar's Topics, on its corner how many were updated since the user last looked; it opens the list
+ *  (TopicSheet). None until the Desk's chat on show has given its topics. */
 export function TopicsButton({ desk }: { desk: string }) {
   const t = useTopics(desk);
   const list = useNews(desk);

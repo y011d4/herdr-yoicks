@@ -1,28 +1,13 @@
 /**
- * todos/Todos.tsx — what waits on the user at a Desk, and its to-do list. Each Desk's "needs you" count (needsYou): the
- * badge on its square on the rail of Desks (desk/Sidebar.tsx: the PC's sidebar, a phone's drawer), and on a phone the
- * topbar's "Needs you · n" (desk/DeskDrawer.tsx's NeedsOpen, on a running Desk and a stopped one alike), which opens that
- * drawer. The Desk's column (desk/DeskPanel.tsx, beside the rail) lists it (NeedsList): its account's blocked agents, its
- * orchestrator's own question (answered below the chat) and the to-do list, what its orchestrator wrote down (todos.ts);
- * under Other the blocked agents outside any Desk. An item due later waits
- * under Later until its time. At rest an item has no button but its ○ (a touch screen's). With a mouse (app.css's `mouse`:
- * a pointer that hovers, whatever the width) an item hovered or focused shows ✓ (Mark done) and ⋯ (its menu), an agent row's buttons (RowIcons), on its first line's
- * right end; on a touch screen ○ at its left, Mark done at a tap, does instead, and a swipe right ticks it off, a swipe left
- * uncovers Snooze, Dismiss and More, a long press opens its sheet of actions (swipe.ts reads the finger). A tap on an item
- * opens its menu, in three parts: closing it, Mark done ticks it off (DELETE
- * …/todos/:id, the State push then drops it; a running headless Desk takes up what follows) and Dismiss drops it undone
- * (…?dismiss=1: its orchestrator is told it isn't needed, so no next step follows, and a PR's item isn't taken for a
- * merge); putting it off, Snooze… opens its choices right under it, the menu staying open (a preset or a day and time of
- * one's own; a swipe's Snooze, under the item: PATCH …/todos/:id {due}; it waits
- * under Later, out of the needs-you count, and comes back with a reminder then; its orchestrator isn't told); and on a
- * running Desk talking about it, Ask the orchestrator puts its quote into the composer (transcript.ts's todoQuote: its
- * text, id, worker and link), and Show in chat, where the Desk's chat on show has the post it came from,
- * takes the chat there (ChatLog.tsx's showTodoSource). Its note, why it is there, is a dim line under its text, two lines
- * at most (all of it on hover and in its sheet). Done, Dismiss and Snooze turn the item into a line saying so with Undo for todos.ts's
- * UNDO_WINDOW (5 s), and only then is the request sent: an Undo sends nothing (`act`). Meanwhile it is out of every count
- * (openTodos), back in at an Undo or a failure. A link shows a GitHub PR's
- * repository and number, any other its host (todos.ts's linkLabel); an agent's name filters the Desk's chat on show to its topic
- * (nav.ts's openWorker; filtered to it already, or none: the agent itself).
+ * todos/Todos.tsx — what waits on the user at a Desk: its count (needsYou: on its square, and a phone's "Needs you · n")
+ * and its list in the Desk's column (NeedsList: its question, its posts waiting on a reply, its blocked agents, its to-do
+ * list). A to-do item (todos.ts) due later waits under Later until its time. A tap on an item opens its menu: Mark done
+ * and Dismiss (undone, not needed: its orchestrator takes no next step), Snooze… (under Later until then, its
+ * orchestrator not told), then Review diff, Show in chat and Ask the orchestrator where they apply. With a mouse it shows
+ * ✓ and ⋯ on hover or focus; on a touch screen ○ ticks it off, a swipe right is Done, a swipe left uncovers Snooze,
+ * Dismiss and More, a long press opens its sheet. Done, Dismiss and Snooze turn the item into a line with Undo, and the
+ * request goes only once todos.ts's UNDO_WINDOW is over (`act`): an Undo sends nothing, so an undone done never wakes the
+ * Desk. Meanwhile the item is out of every count (openTodos), back in at an Undo or a failure.
  */
 import { Anchor, Badge, Button, CloseButton, Group, Loader, Menu, Stack, Text, TextInput, UnstyledButton } from '@mantine/core';
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode, type SyntheticEvent } from 'react';
@@ -80,9 +65,8 @@ export function NeedsBadge({ n }: { n: number }) {
 const head = (text: string): ReactNode => <Text fz={11} fw={700} c="dimmed" tt="uppercase" lts="0.06em">{text}</Text>;
 
 /** What waits on the user at Desk `o` (`s`: its agents' summary): its orchestrator's question, its posts waiting on a
- *  reply, its blocked agents and its to-do list. A Desk's column's (desk/DeskPanel.tsx: its blocked agents as rows, whose
- *  menu asks about one with `askAgent`). A post waiting: a tap takes the chat to it (as a to-do item's Show in chat), its
- *  × drops it on this device. */
+ *  reply, its blocked agents (whose menu asks about one with `askAgent`) and its to-do list. A post waiting: a tap takes
+ *  the chat to it, its × drops it on this device. */
 export function NeedsList({ o, s, now, ask, askAgent, close }:
   { o: OrchestratorView; s: DeskSummary; now: number; ask?: (it: TodoItem) => void; askAgent?: (c: DashboardCard) => void; close?: (focus?: boolean) => void }) {
   const waits = useAwaiting(o.name);
@@ -113,8 +97,7 @@ export function NeedsList({ o, s, now, ask, askAgent, close }:
   );
 }
 
-/** Agents waiting on the user, under "Waiting on you", as rows (AgentRow: its menu, with its Ask, `ask`/`askOff`;
- *  its Answer…, after `close`, the drawer of Desks it is in). Nothing without any. */
+/** Agents waiting on the user, under "Waiting on you", as rows. Nothing without any. */
 function Blocked({ cards, ask, askOff, close }:
   { cards: DashboardCard[]; ask?: (c: DashboardCard) => void; askOff?: boolean; close?: (focus?: boolean) => void }) {
   if (!cards.length) return null;
@@ -185,9 +168,8 @@ export const openTodos = (o: OrchestratorView): TodoItem[] => (o.todos ?? []).fi
 const FAILED = { done: 'Could not tick it off', dismiss: 'Could not dismiss it', snooze: 'Could not snooze it' };
 
 /** `action` on item `id` of Desk `desk`: its row says so with Undo, and its request goes once UNDO_WINDOW is over. Its
- *  row stays (sent) until the State shows it done (`settle` above): the item dropped, or under Later at its new
- *  due; a failure puts it back and says so; a 404 is one gone already (its orchestrator ticked it off). `from`: the due
- *  it was acted on at, as the user saw it. */
+ *  row stays (sent) until the State shows it done (`settle`); a failure puts it back and says so; a 404 is one gone
+ *  already (its orchestrator ticked it off). `from`: the due it was acted on at, as the user saw it. */
 function act(desk: string, id: string, action: TodoAction, from: number | null): void {
   const key = `${desk}/${id}`;
   setPending(key, { action, from, sent: false, timer: setTimeout(() => { void send(); }, UNDO_WINDOW) });
@@ -219,21 +201,13 @@ const REVIEW_ICON = <span className="w-4 text-center" aria-hidden="true">±</spa
 // the menu's Show in chat: a message with its lines
 const SHOW = <><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" /><path d="M7 8h10M7 12h6" /></>;
 
-// An item is one target, as an agent row is (rows.tsx's useRowMenu, ROW_TARGET, ROW_CLASS): a tap or a click on it (not
-// on ○, its worker, its link or its buttons, which are theirs), or Enter/Space on it, opens its menu under it: Mark done and
-// Dismiss, then Snooze…, then for a GitHub PR where the PC has crit Review diff (review/Review.tsx; while its review runs,
-// ReviewMark on the item and Open review and Stop review), then on a running Desk Ask the orchestrator (off while its
-// question is open), a divider between each; the arrow keys move in it, Escape closes it (just it: a drawer the item is in,
-// desk/DeskDrawer.tsx, leaves an Escape from inside a menu to the menu). The menu stays in the item's DOM, so the drawer of
-// Desks stays open over a Mark done. At rest an item shows what it is and no button (no ⋮). Ask's quote focuses the
-// composer: the menu then doesn't put the focus back on the item (`leave`). Snooze… opens its choices (SnoozeChoices) right
-// under it, in the menu, which stays open (RowAction's `panel`), as its sheet does; a swipe's Snooze, under the item
-// (Snooze), in the list, not a modal.
-// With a mouse (app.css's `mouse`: a pointer that hovers, whatever the width), the item hovered, focused from the keyboard
-// (then Tab goes on to them) or with its menu open shows ✓ (Mark done) and ⋯ (its menu), as an agent row does (RowIcons), over its right end, on its first line, the
-// row's height as it was; on a touch screen, which has no hover, ○ at its left ticks it off instead, and a finger swipes it
-// or presses it long (RowTouch.tsx's useRowTouch): its sheet (RowSheet) has its menu's actions. Done, Dismiss and Snooze turn it into a line
-// that says so with Undo (`act`): the focus, gone with what was pressed, goes onto Undo, and from there back onto the item.
+// An item is one target, as an agent row is (shared/rows.tsx): a tap, a click or Enter/Space on it (not on ○, its worker,
+// its link or its buttons, which are theirs) opens its menu under it. Escape closes just the menu: a drawer the item is
+// in leaves an Escape from inside a menu to the menu. The menu stays in the item's DOM, so the drawer of Desks stays open
+// over a Mark done. Ask's quote focuses the composer: the menu then doesn't put the focus back on the item (`leave`).
+// Snooze… opens its choices right under it, in the menu, which stays open (RowAction's `panel`); a swipe's Snooze opens
+// them under the item, in the list, not a modal. Done, Dismiss and Snooze turn it into a line that says so with Undo
+// (`act`): the focus, gone with what was pressed, goes onto Undo, and from there back onto the item.
 function Todo({ desk, item, now, ask, off, close }: { desk: string; item: TodoItem; now: number; ask?: () => void; off: boolean; close?: (focus?: boolean) => void }) {
   const key = `${desk}/${item.id}`;
   const p = usePending(key);
@@ -365,14 +339,11 @@ function Snooze({ item, now, close, snooze }: { item: TodoItem; now: number; clo
   );
 }
 
-// Snooze's choices, where Snooze was picked: in the item's menu right under Snooze… (`menu`: Menu.Items, so the arrows go
-// through them as through the rest, and Escape closes the menu, the focus back on the item), in its sheet under Snooze…, or
-// under the item for a swipe's Snooze. The presets (snoozeChoices, each with the day and time it comes to, whenLabel: at
-// 01:30 "tomorrow morning" alone says too little), then Pick a date & time…, which opens a day (the browser's date field)
-// and a time of day, 24-hour as the app writes it (a text field: the browser's own time field is 12-hour in some
-// languages), tomorrow morning's to start with; Enter in either or Snooze takes it. A pick puts the item off (`snooze`:
-// its row says so with Undo, then PATCH …/todos/:id {due}): the State push moves it under Later. The presets follow the
-// minute's clock (`now`: useMinute's), so choices left open go on saying what each comes to.
+// Snooze's choices, where Snooze was picked: in the item's menu (`menu`: Menu.Items, so the arrows go through them as
+// through the rest), in its sheet, or under the item for a swipe's Snooze. Each preset shows the day and time it comes
+// to (whenLabel: at 01:30 "tomorrow morning" alone says too little); Pick a date & time… opens a day and a time of day,
+// 24-hour as the app writes it (a text field: the browser's own time field is 12-hour in some languages). The presets
+// follow the minute's clock (`now`: useMinute's), so choices left open go on saying what each comes to.
 function SnoozeChoices({ item, now, menu, snooze }: { item: TodoItem; now: number; menu: boolean; snooze: (due: number) => void }) {
   const choices = snoozeChoices(now);
   // A preset as it is picked: the time it shows. Where the clock missed a tick (two minutes or more behind: a phone just

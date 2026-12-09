@@ -1,8 +1,7 @@
 /**
- * desk/AgentRow.tsx — an agent as the app lists it, wherever it does (a Desk's column: in the PC sidebar or a phone's
- * drawer of Desks, and its Other): AgentRow and its menu, the pieces of its lines (cardTitle, cardLocation, CardWhere, the
- * chips), the agents a Desk lists (agentCards) and the State such a list draws while a finger is down (useHeldState); and
- * the topbar's ⚙ and icon button. The parts its row shares with a to-do item's are rows.tsx's.
+ * desk/AgentRow.tsx — an agent's row wherever the app lists agents (a Desk's column, its Other) and the pieces of its
+ * lines; the agents a Desk lists (agentCards) and the State a list draws while a finger is down (useHeldState); the
+ * topbar's ⚙ and icon button. What its row shares with a to-do item's is shared/rows.tsx's.
  */
 import { ActionIcon, Badge, Button, Loader, Menu, NavLink, Text, UnstyledButton } from '@mantine/core';
 import { useEffect, useRef, useState, type ComponentPropsWithRef, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref, type TouchEvent } from 'react';
@@ -29,9 +28,8 @@ function tabTitle({ pane, tabLabel, tabAgentIndex, tabAgentCount }: DashboardCar
   return tabAgentCount > 1 ? `${base} #${tabAgentIndex}` : base;
 }
 
-/** A card's label, its first line: herdr's name for the agent (the one `[yoicks]` notices use), else
- *  its tab (an agent the user runs directly has no name). Its purpose, when its orchestrator gave one,
- *  is the line under it. */
+/** A card's first line: herdr's name for the agent (the one `[yoicks]` notices use), else its tab (an agent the
+ *  user runs directly has no name). */
 function cardTitle(card: DashboardCard): string {
   return card.pane.agent?.herdrName || tabTitle(card);
 }
@@ -45,11 +43,10 @@ function cardLocation(card: DashboardCard, where = card.workspaceLabel): string 
 /** The directory a card's agent was launched in, in full; null where herdr gave none. */
 const cardDir = ({ pane }: DashboardCard): string | null => pane.launchCwd || pane.cwd;
 
-/** The start of a card's (or an agent row's) dim last line: the location, then the branch; short of room,
- *  the location is cut short faster (the branch says more), but never under 2em, which a branch however long leaves
- *  it: something to hover. A location of 4 characters or fewer (about 2em) is never cut. Narrower than that floor (a
- *  long badge beside it), the line is clipped at its end rather than run under the badge. On hover each in full, the
- *  location with its directory's whole path in the workspace's place. */
+/** The start of a row's dim last line: the location, then the branch. Short of room the location is cut faster (the
+ *  branch says more), but never under 2em, so there is something to hover; one of 4 characters or fewer (about 2em) is
+ *  never cut. Narrower than that floor (a long badge beside it), the line is clipped at its end rather than run under
+ *  the badge. On hover each in full, the location with its directory's whole path. */
 function CardWhere({ card }: { card: DashboardCard }) {
   const where = cardLocation(card);
   // ponytail: "about 2em" by its count of characters, not its drawn width; a 2em floor on a shorter one would pad it
@@ -62,12 +59,10 @@ function CardWhere({ card }: { card: DashboardCard }) {
   );
 }
 
-/** A card's (or a row's) chip of the agent's kind: the stable one, raw pane.agent's `name` (e.g. "claude"/"codex"), over
- *  displayName, which can be a richer label. */
+/** The agent's kind: pane.agent's stable `name` ("claude", "codex") over displayName, which can be a richer label. */
 const agentKind = ({ pane }: DashboardCard): string => pane.agent?.name || pane.agent?.displayName || 'agent';
 
-/** The agents a list or a Desk shows, most recent status change first: for an orchestrator (`scope`)
- *  only its account's agents. */
+/** The agents a list shows, most recent status change first; for an orchestrator (`scope`) only its account's. */
 export function agentCards(state: AppState | null, scope?: OrchestratorView): DashboardCard[] {
   return dashboardCards(state?.workspaces ?? [], scope?.agents ?? null, state?.purposes, state?.models);
 }
@@ -87,10 +82,9 @@ export function relativeTime(ms: number): string {
 }
 
 /**
- * The State a list of agents draws (a Desk's column, the rail of Desks) and the touch handlers for its scroll
- * container. While a finger is down the list doesn't change at all (a rewrite mid-drag can cancel the
- * scroll); the latest State shows on the macrotask after the last finger lifts, so a still tap's
- * click lands first, on the card it pressed.
+ * The State a list of agents draws and the touch handlers for its scroll container. While a finger is down the list
+ * doesn't change at all (a rewrite mid-drag can cancel the scroll); the latest State shows on the macrotask after the
+ * last finger lifts, so a still tap's click lands first, on the row it pressed.
  */
 export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElement>, 'onTouchStart' | 'onTouchEnd' | 'onTouchCancel'>] {
   const [state, setState] = useState(store.appState);
@@ -108,28 +102,15 @@ export function useHeldState(): [AppState | null, Pick<HTMLAttributes<HTMLElemen
   return [state, { onTouchStart: () => { touching.current = true; }, onTouchEnd: lift, onTouchCancel: lift }];
 }
 
-/** An agent in a Desk's column (desk/DeskPanel.tsx: the PC's sidebar, a phone's drawer of Desks: under Waiting on you, its
- *  agents and Other): the name, then at the line's right end how long ago its status changed and the status;
- *  under it its purpose (two lines at most, all of it on hover), then one dim line: the location and branch (cut short
- *  first), the kind (its model, when known), as a card's. At rest no button. With a mouse (app.css's `mouse`) its actions
- *  show while it is hovered, focused from the keyboard (Tab then goes on to them) or its menu open, in the place of the time
- *  and the status, at the row's right end as a to-do item's ✓ and ⋯ (Todos.tsx; both RowIcons): on a running Desk's rows Ask the
- *  orchestrator (`ask`), on a PC Open in herdr (↗), then ⋯, its menu; each as tall as the line, so the row's height stays,
- *  and the name as it was (the two share one place, as wide as the wider: `RowActions`). The row is one
- *  target, as a to-do item is: a click, a tap or Enter/Space anywhere on it opens its menu: on a PC Open in herdr (herdr's
- *  pane.focus: the PC's herdr switches to it) first, then Show here, its drawer in this app (the PC's terminal may be out of
- *  sight, or another machine's), on a phone Open, the drawer; on a running Desk's rows Ask the orchestrator (`ask`: its
- *  quote into the Desk's composer, where the focus then stays: `leave`; off while its question is open, `askOff`); Review diff
- *  where crit can (review/Review.tsx: its checkout in crit, in a tab of its own), or while it runs (ReviewMark on the row) Open
- *  review and Stop review; and Stop agent…, apart, the only way to stop it: the row turns into its confirm (`StopConfirm`:
- *  what stopping it cuts off, Stop and Keep), and only Stop sends `DELETE /api/panes/:id` (herdr's pane.close). On a touch
- *  screen (RowTouch.tsx's useRowTouch) a long press opens the same actions in a sheet from the bottom (RowSheet), and a swipe
- *  left uncovers Ask (a running Desk's) and More (that sheet).
- *  Blocked, it shows what it waits on in place of the dim line (waitsOn: its transcript's question, questions.ts, else its
- *  screen's, blocked-prompts.ts; nothing read: the row as it is), not to answer there but as the way to its card in the Desk's
- *  chat (QuestionCard.tsx): how many questions and their headers (or that it asks for permission), the first one, and
- *  Answer…, its one button at rest, its own click (nav.ts's answerAgent, after `close`, the phone's drawer of Desks it is in;
- *  with no card on show, its drawer). */
+/** An agent in a Desk's column (desk/DeskPanel.tsx): its name, the time and status at its first line's end, its purpose,
+ *  then one dim line (location, branch, kind or model). The row is one target, as a to-do item is: a click, a tap or
+ *  Enter/Space opens its menu. With a mouse its actions (Ask, Open in herdr, ⋯) take the time's and status's place while
+ *  it is hovered, focused or its menu open, each as tall as the line, so the row's height and the name stay put. On a
+ *  touch screen a long press opens the menu's actions in a sheet, a swipe left uncovers Ask and More. Stop agent… only
+ *  turns the row into its confirm (StopConfirm): its Stop alone sends. Ask quotes the agent into the Desk's composer,
+ *  where the focus then stays (`leave`); off while the Desk's question is open (`askOff`).
+ *  Blocked, it shows what it waits on in place of the dim line, not to answer there but as the way to its card in the
+ *  Desk's chat: Answer…, its own click (nav.ts's answerAgent, after `close`, the drawer of Desks it is in). */
 export function AgentRow({ card, ask, askOff = false, close }:
   { card: DashboardCard; ask?: (card: DashboardCard) => void; askOff?: boolean; close?: (focus?: boolean) => void }) {
   const { pane, purpose } = card;
@@ -198,7 +179,7 @@ export function AgentRow({ card, ask, askOff = false, close }:
             // spans (a row holds no <p>), each a line of its own; the purpose wraps, under the row's noWrap
             description={<>{purpose ? <Text span className="card-purpose my-0.5 whitespace-normal text-(--color-text)" fz={13} lh={1.3} lineClamp={2} title={purpose}>{purpose}</Text> : null}
               {asks ? (
-                // what it waits on, in place of where it runs: the way to its card in the Desk's chat (its own click, not the row's)
+                // the way to its card in the Desk's chat: Answer… is its own click, not the row's
                 <span className="mt-1 flex flex-col gap-1 rounded-r-lg border-l-3 border-(--color-blocked) bg-(--color-blocked)/8 px-2 py-1.5 whitespace-normal" data-row-prompt={paneId}>
                   <Text span fz={12} fw={600} c="blocked" truncate="end" data-asks-what="">{asks.what}</Text>
                   <Text span fz={13} lh={1.35} c="var(--color-text)" className="whitespace-pre-line" lineClamp={2} title={asks.question} data-asks-question="">{asks.question}</Text>
@@ -219,10 +200,9 @@ export function AgentRow({ card, ask, askOff = false, close }:
   </>);
 }
 
-/** A row's first line's end (an agent row's): `children`' first, what it says at rest (the time and the status), and in
- *  the same place, with a mouse, its second, its actions, while the row is hovered, focused from the keyboard or its menu
- *  open; that place as wide as the wider of the two, so the name never moves for them nor runs under them. The actions'
- *  right end is a to-do item's (Todos.tsx: 4px into the row's padding), and they are as tall as the line. */
+/** A row's first line's end: what it says at rest (`children`' first) and, in the same place with a mouse, its actions
+ *  (the second) while the row is hovered, focused or its menu open. One grid cell as wide as the wider of the two, so the
+ *  name never moves for them nor runs under them. The actions' right end is a to-do item's (4px into the row's padding). */
 function RowActions({ children: [rest, actions] }: { children: [ReactNode, ReactNode] }) {
   return (
     <span className="grid shrink-0 items-center justify-items-end">
@@ -240,11 +220,10 @@ const STOP_SAYS: Record<string, string> = {
   blocked: 'It is waiting on you: its turn is cut off and its pane closes.',
 };
 
-/** An agent's row, once Stop agent… was picked in its menu or sheet: "Stop <name>?", what that cuts off (a working one's
- *  turn, said so), Stop, which sends `DELETE /api/panes/:id` (herdr's pane.close; its line then stays, a spinner in place of
- *  the buttons, until the State push drops the pane; a failure puts the row back and says so), and Keep (Escape too), which
- *  puts the row back, nothing sent. The two are as tall as a line; on a touch screen each takes taps on 44px, past what is
- *  drawn (its ::after, out of the box Mantine clips), as a to-do item's Undo. */
+/** An agent's row once Stop agent… was picked: what stopping cuts off, Stop (`DELETE /api/panes/:id`, herdr's
+ *  pane.close; its line then stays, a spinner in place of the buttons, until the State push drops the pane; a failure
+ *  puts the row back) and Keep (Escape too), nothing sent. The two are as tall as a line; on a touch screen each takes
+ *  taps on 44px, past what is drawn (its ::after, out of the box Mantine clips), as a to-do item's Undo. */
 function StopConfirm({ name, paneId, status, sent, keepRef, back, send }:
   { name: string; paneId: string; status: string; sent: boolean; keepRef: Ref<HTMLButtonElement>; back: () => void; send: () => void }) {
   const stop = async (): Promise<void> => {
@@ -283,8 +262,7 @@ function waitsOn(q: QuestionResponse | null, screen: RowPrompt | null): { what: 
   return screen && { what: isQuestion(screen) ? 'A question' : 'Asks for permission', question: screen.question.replace(/\s*[╌┄─-]{8,}\s*/g, '\n') }; // its dashed rules: line breaks, as its card has them
 }
 
-/** Desk `desk`'s composer now quotes agent `card` (its name, purpose, pane id and status), to ask its orchestrator about
- *  it: an agent row's Ask the orchestrator, as a to-do item's (Todos.tsx). */
+/** Quotes agent `card` (its name, purpose, pane id and status) into Desk `desk`'s composer: an agent row's Ask. */
 export function askAbout(desk: string, card: DashboardCard): void {
   const { pane, purpose } = card;
   setQuote(draftKey('', desk), agentQuote({ name: cardTitle(card), purpose, paneId: pane.paneId, status: shownStatus(pane, store.seenDone) || 'unknown' }));
@@ -295,16 +273,14 @@ const Tag = ({ title, children }: { title?: string; children: string }) => (
   <Badge size="sm" radius="xl" bg="dark.6" c="dimmed" fw={600} tt="none" className="shrink-0" title={title}>{children}</Badge>
 );
 
-/** ⚙, Settings: at the rail's bottom (`rail`: the PC's sidebar, a phone's drawer of Desks); a topbar's on a phone where
- *  there is no rail (the screen with no Desk), none in a PC's. The PC rail's is in reach under an agent's drawer: Settings
- *  then takes the drawer's place (nav.ts's go), as any overlay over one. */
+/** ⚙, Settings: the rail's (`rail`), else a topbar's on a phone, where there may be no rail (the screen with no Desk);
+ *  none in a PC's topbar. */
 export function SettingsButton({ rail = false }: { rail?: boolean }) {
   const wide = useWide();
   return rail || !wide ? <TopbarIcon id="btn-settings" label="Settings" onClick={() => openSettings()}>&#9881;</TopbarIcon> : null;
 }
 
-/** A topbar's (or a drawer's) icon button: 44px, dim, the text's color under the
- *  pointer. A button's props pass on (a menu's target gets its handlers and ref). */
+/** A topbar's (or a drawer's) icon button, 44px. A button's props pass on (a menu's target gets its handlers and ref). */
 export function TopbarIcon({ label, children, ...rest }: { label: string; children: string; 'data-action'?: string } & Omit<ComponentPropsWithRef<'button'>, 'children'>) {
   return <ActionIcon variant="subtle" color="gray" size="xl" fz={20} className="text-(--color-text-dim) hover:text-(--color-text)" aria-label={label} {...rest}>{children}</ActionIcon>;
 }

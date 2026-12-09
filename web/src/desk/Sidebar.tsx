@@ -1,16 +1,10 @@
 /**
- * desk/Sidebar.tsx — the PC's left column, beside every screen but the token one on a wide screen (WIDE_QUERY: app/App.tsx
- * draws it only then): the rail of Desks, then the Desk on show's own column (desk/DeskPanel.tsx: what waits on the user
- * there, its agents, and Other's). A phone has the same two in its drawer of Desks (desk/DeskDrawer.tsx). The rail (Rail),
- * 68px: the app's mark at the topbar's height, over a line as the column's header is (so it reads as no Desk); under it
- * each orchestrator's Desk in config order, a square with its name's first letter (its name under it, cut short) that
- * opens it, the one on show marked: on its corner what waits on the user there
- * (Todos.tsx's needsYou: its account's blocked agents, its question, its items due now), at its other corner its
- * orchestrator's dot (a ring while stopped); after the last "+", one more Desk (settings/DeskSettings.tsx's sheet); at its
- * bottom the connection's dot and ⚙ (Settings). The Desk on show (`desk`) is the one under an overlay too: a drawer or
- * Settings in front of it leaves it marked and its column as it is. The column's right edge is a handle that resizes it
- * (shared/Resize.tsx).
- *
+ * desk/Sidebar.tsx — a PC's left column, beside every screen but the token one (app/App.tsx draws it from WIDE_QUERY on):
+ * the rail of Desks, then the Desk on show's column (desk/DeskPanel.tsx) with its resize handle. A phone has the two in
+ * its drawer of Desks (desk/DeskDrawer.tsx). The rail: the app's mark at the topbar's height, over a line as the column's
+ * header is (so it reads as no Desk); a square per Desk in config order, what waits on the user there and its
+ * orchestrator's dot on its corners; "+", one more Desk; the connection's dot and ⚙ at its bottom. The Desk on show
+ * (`desk`) stays marked under an overlay.
  * It gets every State push: it holds still while a finger is down (useHeldState), and its items are keyed by
  * orchestrator, so #desk-rail stays the same element.
  */
@@ -64,7 +58,7 @@ export function Rail({ dot, desk, pick }: { dot: ReactNode; desk: string | null;
 const deskStatus = (o: OrchestratorView): string => orchestratorStatus(o, o.paneId ? findPane(o.paneId)?.pane : undefined, store.seenDone);
 
 /** A Desk's square: its name's first letter, `n` (what waits on the user) on its corner, its dot (`status`) at the other
- *  corner, marked while `on` (on show), dimmed while stopped. The rail's, and a phone's topbar's (desk/DeskDrawer.tsx). */
+ *  corner, marked while `on` (on show), dimmed while stopped. The rail's, and a phone's topbar's. */
 export function DeskSquare({ o, n, on, status }: { o: OrchestratorView; n: number; on: boolean; status?: string }) {
   return (
     <span className={`${SQUARE} text-[17px] font-bold ${on ? 'bg-[#2c4f8f] shadow-[0_0_0_2px_var(--color-accent)]'
@@ -76,7 +70,7 @@ export function DeskSquare({ o, n, on, status }: { o: OrchestratorView; n: numbe
   );
 }
 
-// A Desk on the rail: its square (its first letter; what waits there, its dot), its name under it; a link that opens it
+// A Desk on the rail: its square, its name under it; a link that opens it
 function RailDesk({ o, state, now, on, pick }: { o: OrchestratorView; state: AppState; now: number; on: boolean; pick?: (name: string) => void }) {
   const label = orchestratorLabel(o);
   useAwaiting(o.name); // its count: its posts waiting on a reply too

@@ -10,7 +10,7 @@ export function splitTodos(items: TodoItem[], now: number): { now: TodoItem[]; l
   return { now: items.filter((i) => !later.includes(i)), later };
 }
 
-/** A link as its item shows it: a GitHub PR as its repository and number ("herdr-yoicks#250"), any other by its
+/** A link as its item shows it: a GitHub PR as its repository and number ("r#250"), any other by its
  *  host (the orchestrator wrote the link: the host says where it goes); null for anything but an http(s) URL,
  *  which is then not a link. */
 export function linkLabel(url: string): string | null {
@@ -104,7 +104,7 @@ export function localInput(t: number): string {
 }
 
 /** Day `day`, as an <input type="date"> gives it ("2026-11-29"), at time `time` as typed, 24-hour ("18:30", "18.30",
- *  "1830", "9:05", "905", or "9" for 09:00; full-width as an IME types them too), local time; NaN where either can't be read. */
+ *  "1830", "9:05", "905", or "9" for 09:00), local time; NaN where either can't be read. */
 export function dayAt(day: string, time: string): number {
   const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(day);
   const t = /^(\d{1,2})(?:[:.]?(\d{2}))?$/.exec(time.normalize('NFKC').trim()); // NFKC: full-width digits, as an IME types them

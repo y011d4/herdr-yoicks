@@ -1,7 +1,6 @@
 // @vitest-environment happy-dom
-// desk/AgentRow.tsx: an agent as the app lists it (AgentRow: a Desk's agents popover, its panel, the PC rail's Other), the
-// State such a list draws while a finger is down (useHeldState), a blocked agent's row, the way to its card in the Desk's
-// chat (the card: question-card.test.tsx), and the topbar's ⚙.
+// desk/AgentRow.tsx: an agent's row (its lines, its menu, a blocked one's way to its card in the Desk's chat), the State a
+// list of rows draws while a finger is down (useHeldState), and the topbar's ⚙.
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
@@ -17,6 +16,7 @@ import { fakeMedia, fire, render } from '../../test/render.ts';
 const fresh = (): AppState => structuredClone(recorded);
 /** Runs the (fake) timers due and lets React settle. */
 const settle = (): Promise<void> => act(async () => { vi.runAllTimers(); });
+const flush = (): Promise<void> => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
 
 /** Every agent's row, as a list of them draws it: the held State, keyed by pane. */
 function Rows() {
@@ -32,6 +32,10 @@ async function show(state: AppState | null): Promise<HTMLElement> {
   return r.container;
 }
 const ids = (c: HTMLElement): string[] => [...c.querySelectorAll<HTMLElement>('.agent-row')].map((e) => e.dataset.paneId!);
+const row = (c: HTMLElement, id: string): HTMLElement => c.querySelector<HTMLElement>(`.agent-row[data-pane-id="${id}"]`)!;
+const menuItems = (c: HTMLElement, id: string): string[] => [...c.querySelectorAll(`[data-agent-more="${id}"] [role="menuitem"]`)].map((e) => e.textContent!);
+const fingers = (n: number): Touch[] => Array.from({ length: n }, () => ({ clientX: 0 }) as Touch);
+const touch = (el: Element, type: string, n = 0): Promise<void> => fire(() => el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: fingers(n) })));
 
 // The bridge: a pane's question and its screen for its reads (none: no question, no prompt on it), and every request.
 let questions: Record<string, QuestionResponse>;
@@ -66,62 +70,91 @@ afterEach(async () => {
 });
 
 describe('AgentRow', () => {
-  it("opens its menu on a click; a phone's: Open (its drawer) and Stop, no Open in herdr", async () => {
+  it("opens its menu at a click, a phone's Open and Stop agent… (no Open in herdr), opening nothing yet", async () => {
     const c = await show(fresh());
-    await fire(() => c.querySelector<HTMLElement>('.agent-row[data-pane-id="p7"]')!.click());
-    const menu = c.querySelector<HTMLElement>('[data-agent-more="p7"]')!;
-    assert.deepEqual([...menu.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent), ['Open', 'Stop agent…']);
-    assert.equal(location.hash, '#/desk/personal', 'nothing opened yet');
-    await fire(() => menu.querySelector<HTMLElement>('[data-action="show"]')!.click());
+    await fire(() => row(c, 'p7').click());
+    assert.deepEqual(menuItems(c, 'p7'), ['Open', 'Stop agent…']);
+    assert.equal(location.hash, '#/desk/personal');
+  });
+
+  it("opens the agent's drawer at its menu's Open", async () => {
+    const c = await show(fresh());
+    await fire(() => row(c, 'p7').click());
+    await fire(() => c.querySelector<HTMLElement>('[data-agent-more="p7"] [data-action="show"]')!.click());
     assert.equal(location.hash, '#/pane/p7');
   });
 
-  it("names its agent by herdr's name, else by its tab; under it its purpose; last, the location its name doesn't say and the branch", async () => {
-    const s = fresh();
-    const tab = s.workspaces[0].tabs.find((t) => t.panes.some((p) => p.paneId === 'p7'))!;
-    tab.label = 'fix-auth';
-    tab.panes.find((p) => p.paneId === 'p7')!.agent!.herdrName = 'fix-auth'; // agent start's tab is labelled by the name
-    s.purposes.p7 = 'ログインを直す';
-    const c = await show(s);
-    const row = (id: string): Array<string | undefined> => ['.mantine-NavLink-label .truncate', '.card-purpose', '.card-location', '.card-branch']
-      .map((sel) => c.querySelector(`.agent-row[data-pane-id="${id}"] ${sel}`)?.textContent ?? undefined);
-    assert.deepEqual(row('p3'), ['w-review', 'レビューの指摘を直す', 'repo-wt-feat › feat #1', undefined]); // detached: no branch
-    assert.deepEqual(row('p7'), ['fix-auth', 'ログインを直す', 'repo', 'main']);
-    assert.equal(c.querySelector<HTMLElement>('.agent-row[data-pane-id="p7"] .card-purpose')!.title, 'ログインを直す', 'all of it on hover');
-    const hover = (id: string): Array<string | undefined> => ['.card-location', '.card-branch']
-      .map((sel) => c.querySelector<HTMLElement>(`.agent-row[data-pane-id="${id}"] ${sel}`)?.title);
-    assert.deepEqual(hover('p3'), ['/home/u/repo-wt-feat › feat #1', undefined], 'the directory in full on hover');
-    assert.deepEqual(hover('p1'), ['/home/u/repo', 'main'], 'where it was launched, not where it cd-ed');
-    delete s.purposes.p3;
-    delete s.purposes.p7;
-    await act(async () => setAppState(structuredClone(s)));
-    assert.deepEqual(row('p3'), ['w-review', undefined, 'repo-wt-feat › feat #1', undefined]);
-    assert.deepEqual(row('p7'), ['fix-auth', undefined, 'repo', 'main']);
-    assert.deepEqual(row('p6'), ['feat #2', undefined, 'repo-wt-feat', undefined]); // no name: the tab
-    assert.deepEqual(row('p1'), ['one #1', undefined, 'repo', 'main']);
-    const p6 = s.workspaces[1].tabs[0].panes.find((p) => p.paneId === 'p6')!;
-    p6.launchCwd = p6.cwd = null;
-    await act(async () => setAppState(structuredClone(s)));
-    assert.equal(c.querySelector<HTMLElement>('.agent-row[data-pane-id="p6"] .card-location')!.title, 'repo-wt-feat', 'no directory: the label');
+  describe('its lines', () => {
+    // p7 started by an orchestrator: its tab labelled by its name, a purpose given
+    const named = (): AppState => {
+      const s = fresh();
+      s.workspaces[0].tabs.find((t) => t.panes.some((p) => p.paneId === 'p7'))!.label = 'fix-auth';
+      s.workspaces[0].tabs.flatMap((t) => t.panes).find((p) => p.paneId === 'p7')!.agent!.herdrName = 'fix-auth';
+      s.purposes.p7 = 'ログインを直す';
+      return s;
+    };
+    const line = (c: HTMLElement, id: string, sel: string): HTMLElement | null => row(c, id).querySelector<HTMLElement>(sel);
+
+    it.each([['p7', 'fix-auth'], ['p3', 'w-review'], ['p6', 'feat #2'], ['p1', 'one #1']])("names %s by herdr's name, else by its tab: %s", async (id, want) => {
+      const c = await show(named());
+      assert.equal(line(c, id, '.mantine-NavLink-label .truncate')!.textContent, want);
+    });
+
+    it('shows its purpose under its name, all of it on hover', async () => {
+      const c = await show(named());
+      assert.deepEqual(['p7', 'p3'].map((id) => [line(c, id, '.card-purpose')!.textContent, line(c, id, '.card-purpose')!.title]),
+        [['ログインを直す', 'ログインを直す'], ['レビューの指摘を直す', 'レビューの指摘を直す']]);
+    });
+
+    it('has no purpose line without a purpose', async () => {
+      const s = named();
+      s.purposes = {};
+      const c = await show(s);
+      assert.deepEqual(['p7', 'p3', 'p6', 'p1'].map((id) => line(c, id, '.card-purpose')), [null, null, null, null]);
+    });
+
+    it.each([['p3', 'repo-wt-feat › feat #1', undefined], ['p7', 'repo', 'main'], ['p6', 'repo-wt-feat', undefined], ['p1', 'repo', 'main']])(
+      "says where %s runs as far as its name doesn't (%s), then its branch (%s; none detached)", async (id, where, branch) => {
+        const c = await show(named());
+        assert.deepEqual([line(c, id, '.card-location')!.textContent, line(c, id, '.card-branch')?.textContent], [where, branch]);
+      });
+
+    it.each([['p3', '/home/u/repo-wt-feat › feat #1', undefined], ['p1', '/home/u/repo', 'main']])(
+      'shows on hover the directory %s was launched in, in full, not where it cd-ed (%s), and its branch', async (id, where, branch) => {
+        const c = await show(named());
+        assert.deepEqual([line(c, id, '.card-location')!.title, line(c, id, '.card-branch')?.title], [where, branch]);
+      });
+
+    it('shows on hover its location as it is where herdr gave no directory', async () => {
+      const s = fresh();
+      const p6 = s.workspaces[1].tabs[0].panes.find((p) => p.paneId === 'p6')!;
+      p6.launchCwd = p6.cwd = null;
+      const c = await show(s);
+      assert.equal(line(c, 'p6', '.card-location')!.title, 'repo-wt-feat');
+    });
+
     // beside a long branch a location keeps 2em to hover, and one of about 2em is never cut (nor padded to it)
-    const fit = (id: string): string[] => [...c.querySelector('.agent-row[data-pane-id="' + id + '"] .card-location')!.classList]
-      .filter((k) => /^(shrink|min-w)/.test(k));
-    assert.deepEqual(fit('p6'), ['min-w-[2em]', 'shrink-[4]']);
-    assert.deepEqual(fit('p1'), ['shrink-0'], '"repo"');
-  });
+    it.each([['p6', ['min-w-[2em]', 'shrink-[4]']], ['p1', ['shrink-0']]])('cuts the location of %s short with %j', async (id, want) => {
+      const c = await show(fresh());
+      assert.deepEqual([...line(c, id, '.card-location')!.classList].filter((k) => /^(shrink|min-w)/.test(k)), want);
+    });
 
-  it("shows its model in place of its kind once known (Claude Code's id on hover)", async () => {
-    const c = await show(fresh()); // the State's models: p1's alone
-    const tag = (id: string): HTMLElement => c.querySelector<HTMLElement>(`.agent-row[data-pane-id="${id}"] .mantine-NavLink-description .mantine-Badge-root`)!;
-    assert.deepEqual([tag('p1').textContent, tag('p1').title], ['Opus 5.5', 'claude-opus-5-5']);
-    assert.deepEqual([tag('p4').textContent, tag('p4').title], ['claude', '']);
+    it("shows its model in place of its kind once known, Claude Code's id on hover", async () => {
+      const c = await show(fresh()); // the State's models: p1's alone
+      const tag = (id: string): HTMLElement => line(c, id, '.mantine-NavLink-description .mantine-Badge-root')!;
+      assert.deepEqual([tag('p1').textContent, tag('p1').title, tag('p4').textContent, tag('p4').title], ['Opus 5.5', 'claude-opus-5-5', 'claude', '']);
+    });
   });
+});
 
-  it('lists every agent; for an orchestrator, only its account\'s', async () => {
+describe('agentCards', () => {
+  it('lists every agent with no orchestrator, each drawn as a row', async () => {
     assert.deepEqual(ids(await show(fresh())).sort(), ['p1', 'p3', 'p4', 'p6', 'p7']);
-    const s = fresh();
-    assert.deepEqual(agentCards(s, s.orchestrators[0]).map((c) => c.pane.paneId).sort(), ['p1', 'p3', 'p4']);
-    assert.deepEqual(agentCards(s, s.orchestrators[1]).map((c) => c.pane.paneId), []); // work's account runs none
+  });
+
+  it.each([[0, ['p1', 'p3', 'p4']], [1, []]])("lists for orchestrator %i only its account's agents", (i, want) => {
+    const s = fresh(); // work's account runs none
+    assert.deepEqual(agentCards(s, s.orchestrators[i]).map((c) => c.pane.paneId).sort(), want);
   });
 });
 
@@ -134,12 +167,11 @@ describe("A blocked agent's row", () => {
     '  4. Chat about this', 'Enter to select · ↑/↓ to navigate · Esc to cancel'].join('\n');
   const PERMISSION = ['─'.repeat(40), ' Bash command', ' pnpm test', '╌'.repeat(40), ' Do you want to proceed?', ' ❯ 1. Yes', '   2. Yes, and always allow pnpm test', '   3. No', '',
     ' Esc to cancel · Tab to amend'].join('\n');
-  const flush = (): Promise<void> => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
   // the transcript's none counts once read again READ_SOON on (questions.ts), then its screen is read
   const soon = (): Promise<void> => act(async () => { await vi.advanceTimersByTimeAsync(READ_SOON); for (let i = 0; i < 20; i++) await Promise.resolve(); });
-  const row = (c: HTMLElement, id = 'p6') => c.querySelector<HTMLElement>(`.agent-row[data-pane-id="${id}"]`)!;
+  const every = (): Promise<void> => act(async () => { vi.advanceTimersByTime(QUESTION_EVERY); });
   const entry = (c: HTMLElement): string[] | null => {
-    const e = row(c).querySelector('[data-row-prompt]');
+    const e = row(c, 'p6').querySelector('[data-row-prompt]');
     return e && [...e.querySelectorAll('[data-asks-what], [data-asks-question], button')].map((x) => x.textContent!);
   };
   const as = (status: 'working' | 'blocked'): AppState => {
@@ -151,191 +183,256 @@ describe("A blocked agent's row", () => {
   Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
   afterEach(() => { hidden = false; document.getElementById('screen')?.remove(); });
 
-  it('reads only a blocked pane, its transcript first, as it shows and every 10 s while in view: how many questions, their headers, the first, Answer…', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    questions.p6 = QUESTION;
-    const c = await show(fresh());
-    await flush();
-    assert.deepEqual(asked(), ['p6']);
-    assert.deepEqual(reads(), [], 'its transcript had it: no screen read');
-    assert.deepEqual(entry(c), ['2 questions · Base · Sections', 'Which branch should the docs go to?', 'Answer…']);
-    assert.ok(row(c).querySelector('[data-answer]') === null, 'no answer on the row');
-    assert.equal(row(c).querySelector('.card-location'), null);
-    assert.ok(row(c, 'p7').querySelector('.card-location') && !row(c, 'p7').querySelector('[data-row-prompt]'), 'the others as they are');
-    await act(async () => { vi.advanceTimersByTime(QUESTION_EVERY); });
-    await flush();
-    assert.deepEqual(asked(), ['p6', 'p6']);
-    hidden = true;
-    await act(async () => { vi.advanceTimersByTime(QUESTION_EVERY); });
-    assert.deepEqual(asked(), ['p6', 'p6'], 'none while out of view');
+  describe('with a question in its transcript', () => {
+    let c: HTMLElement;
+    beforeEach(async () => {
+      vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
+      questions.p6 = QUESTION;
+      c = await show(fresh());
+      await flush();
+    });
+
+    it('shows in place of its dim line how many questions, their headers and the first, with Answer… and no answer', () => {
+      assert.deepEqual(entry(c), ['2 questions · Base · Sections', 'Which branch should the docs go to?', 'Answer…']);
+      assert.ok(row(c, 'p6').querySelector('[data-answer]') === null);
+      assert.equal(row(c, 'p6').querySelector('.card-location'), null);
+    });
+
+    it('leaves the other rows as they are', () => {
+      assert.ok(row(c, 'p7').querySelector('.card-location') && !row(c, 'p7').querySelector('[data-row-prompt]'));
+    });
+
+    it("reads only the blocked pane's transcript, and no screen", () => {
+      assert.deepEqual([asked(), reads()], [['p6'], []]);
+    });
+
+    it('reads it again every 10 s while in view, not while hidden', async () => {
+      await every();
+      await flush();
+      assert.deepEqual(asked(), ['p6', 'p6']);
+      hidden = true;
+      await every();
+      assert.deepEqual(asked(), ['p6', 'p6']);
+    });
+
+    it('has a menu with no answers, its Stop saying it interrupts the turn', async () => {
+      await fire(() => row(c, 'p6').click());
+      assert.deepEqual(menuItems(c, 'p6'), ['Open', 'Stop agent…Interrupts its turn']);
+    });
   });
 
-  it("none in its transcript: what its screen shows, a question or a permission; nothing there, the row as it is", async () => {
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    screens.p6 = ASK;
-    const c = await show(fresh());
-    await flush();
-    assert.equal(entry(c), null, 'nothing before its transcript has had a second look');
-    await soon();
-    assert.deepEqual([asked().length, reads()], [2, ['p6']]);
-    assert.deepEqual(entry(c), ['A question', 'Pick a fruit', 'Answer…']);
-    await fire(() => setAppState(as('working')));
-    screens.p6 = PERMISSION;
-    await fire(() => setAppState(as('blocked')));
-    await soon();
-    assert.deepEqual(entry(c), ['Asks for permission', 'Bash command pnpm test\nDo you want to proceed?', 'Answer…'], 'its dashed rules: line breaks');
-    await fire(() => setAppState(as('working')));
-    screens.p6 = '❯ 1. Yes\n  2. No'; // a menu, but nothing says what it asks
-    await fire(() => setAppState(as('blocked')));
-    await soon();
-    assert.equal(entry(c), null);
-    assert.ok(row(c).querySelector('.card-location'));
-  });
+  describe('with none in its transcript', () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
+    const shown = async (screen: string): Promise<HTMLElement> => {
+      screens.p6 = screen;
+      const c = await show(fresh());
+      await flush();
+      await soon();
+      return c;
+    };
 
-  it("Answer… takes the user to its card in the Desk's chat (its own click, not the row's menu): the drawer it is in closed first, the card told on the next frame", async () => {
-    questions.p6 = QUESTION;
-    setAppState(fresh());
-    const told: string[] = [];
-    const r = await render(<AgentRow card={agentCards(store.appState).find((x) => x.pane.paneId === 'p6')!} close={(focus) => told.push(`close ${focus}`)} />);
-    unmounts.push(r.unmount);
-    await flush();
-    const screen = document.body.appendChild(Object.assign(document.createElement('main'), { id: 'screen' }));
-    const card = screen.appendChild(document.createElement('div'));
-    card.dataset.questionCard = 'p6';
-    card.addEventListener('answer', () => told.push('answer'));
-    await fire(() => r.container.querySelector<HTMLElement>('[data-action=answer]')!.click());
-    assert.ok(r.container.querySelector('[data-agent-more="p6"]') === null, 'no menu');
-    await act(async () => { await new Promise((f) => requestAnimationFrame(f)); });
-    assert.deepEqual([told, location.hash], [['close false', 'answer'], '#/desk/personal']);
-    // no card on show (an agent of no Desk, a stopped Desk's): its drawer, the drawer of Desks left to that
-    card.remove();
-    await fire(() => r.container.querySelector<HTMLElement>('[data-action=answer]')!.click());
-    assert.deepEqual([told.length, location.hash], [2, '#/pane/p6']);
-  });
+    it("reads its screen only once its transcript's none had a second look", async () => {
+      screens.p6 = ASK;
+      const c = await show(fresh());
+      await flush();
+      assert.equal(entry(c), null);
+      await soon();
+      assert.deepEqual([asked().length, reads()], [2, ['p6']]);
+    });
 
-  it('its menu has no answers: Open, Stop', async () => {
-    questions.p6 = QUESTION;
-    const c = await show(fresh());
-    await flush();
-    await fire(() => row(c).click());
-    const menu = c.querySelector<HTMLElement>('[data-agent-more="p6"]')!;
-    assert.deepEqual([...menu.querySelectorAll('[role="menuitem"]')].map((e) => e.textContent), ['Open', 'Stop agent…Interrupts its turn'], 'a waiting one\'s Stop says it cuts its turn off');
-  });
+    it.each([
+      ['a question', ASK, ['A question', 'Pick a fruit', 'Answer…']],
+      ['a permission, its dashed rules as line breaks', PERMISSION, ['Asks for permission', 'Bash command pnpm test\nDo you want to proceed?', 'Answer…']],
+    ])('shows what its screen asks, %s', async (_, screen, want) => {
+      assert.deepEqual(entry(await shown(screen)), want);
+    });
 
-  it('a read that lands while a finger is down shows once it lifts, as the list holds still (a part replaced under it loses the touch)', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    questions.p6 = { ...QUESTION, id: '' }; // none yet: its screen is read meanwhile (nothing on it)
-    const c = await show(fresh());
-    await flush();
-    const touch = (type: string, fingers: number) =>
-      fire(() => document.body.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: Array.from({ length: fingers }, () => ({ clientX: 0 }) as Touch) })));
-    await touch('touchstart', 1);
-    questions.p6 = QUESTION;
-    await act(async () => { vi.advanceTimersByTime(QUESTION_EVERY); });
-    await flush();
-    assert.ok(asked().length >= 2);
-    assert.equal(entry(c), null, 'held');
-    await touch('touchend', 0);
-    await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
-    assert.deepEqual(entry(c)?.[0], '2 questions · Base · Sections');
-  });
+    it("stays as it is where its screen's menu says not what it asks", async () => {
+      const c = await shown('❯ 1. Yes\n  2. No');
+      assert.equal(entry(c), null);
+      assert.ok(row(c, 'p6').querySelector('.card-location'));
+    });
 
-  it('a touch whose element went away under it holds nothing (its touchend never comes)', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    questions.p6 = { ...QUESTION, id: '' };
-    const c = await show(fresh());
-    await flush();
-    const gone = document.body.appendChild(document.createElement('div'));
-    await fire(() => gone.dispatchEvent(new TouchEvent('touchstart', { bubbles: true, touches: [{ clientX: 0 } as Touch] })));
-    gone.remove(); // drawn away under the finger: its touchend goes to the detached node
-    questions.p6 = QUESTION;
-    await act(async () => { vi.advanceTimersByTime(QUESTION_EVERY); });
-    await flush();
-    assert.deepEqual(entry(c)?.[0], '2 questions · Base · Sections');
-  });
-
-  it('no read of a pane the State has working, though its row, held under a finger, still draws it blocked', async () => {
-    vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] });
-    questions.p6 = QUESTION;
-    const c = await show(fresh());
-    await flush();
-    const list = c.querySelector('#rows')!;
-    const touch = (type: string, fingers: number) =>
-      fire(() => list.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: Array.from({ length: fingers }, () => ({ clientX: 0 }) as Touch) })));
-    await touch('touchstart', 1);
-    try {
+    it('reads its screen afresh at its next wait', async () => {
+      const c = await shown(ASK);
       await fire(() => setAppState(as('working')));
-      assert.equal(entry(c)?.[1], 'Which branch should the docs go to?', 'the list holds still');
-      await act(async () => { vi.advanceTimersByTime(QUESTION_EVERY); });
-      assert.deepEqual(asked(), ['p6']);
-    } finally {
-      await touch('touchend', 0);
-    }
+      screens.p6 = PERMISSION;
+      await fire(() => setAppState(as('blocked')));
+      await soon();
+      assert.equal(entry(c)![0], 'Asks for permission');
+    });
+  });
+
+  describe('Answer…', () => {
+    let told: string[];
+    let rc: HTMLElement;
+    let card: HTMLElement;
+    beforeEach(async () => {
+      questions.p6 = QUESTION;
+      setAppState(fresh());
+      told = [];
+      const r = await render(<AgentRow card={agentCards(store.appState).find((x) => x.pane.paneId === 'p6')!} close={(focus) => told.push(`close ${focus}`)} />);
+      unmounts.push(r.unmount);
+      rc = r.container;
+      await flush();
+      const screen = document.body.appendChild(Object.assign(document.createElement('main'), { id: 'screen' }));
+      card = screen.appendChild(document.createElement('div'));
+      card.dataset.questionCard = 'p6';
+      card.addEventListener('answer', () => told.push('answer'));
+    });
+    const answer = (): Promise<void> => fire(() => rc.querySelector<HTMLElement>('[data-action=answer]')!.click());
+
+    it("closes the drawer it is in first, then tells its card in the Desk's chat on the next frame, not opening the row's menu", async () => {
+      await answer();
+      assert.ok(rc.querySelector('[data-agent-more="p6"]') === null);
+      await act(async () => { await new Promise((f) => requestAnimationFrame(f)); });
+      assert.deepEqual([told, location.hash], [['close false', 'answer'], '#/desk/personal']);
+    });
+
+    // an agent of no Desk, a stopped Desk's: the drawer of Desks left as it is
+    it('opens its drawer with no card on show', async () => {
+      card.remove();
+      await answer();
+      assert.deepEqual([told, location.hash], [[], '#/pane/p6']);
+    });
+  });
+
+  describe('under a finger', () => {
+    beforeEach(() => { vi.useFakeTimers({ toFake: ['setInterval', 'clearInterval'] }); });
+
+    it('shows a read that lands while a finger is down once it lifts, as the list holds still (a part replaced under it loses the touch)', async () => {
+      questions.p6 = { ...QUESTION, id: '' }; // none yet: its screen is read meanwhile (nothing on it)
+      const c = await show(fresh());
+      await flush();
+      await touch(document.body, 'touchstart', 1);
+      questions.p6 = QUESTION;
+      await every();
+      await flush();
+      assert.ok(asked().length >= 2);
+      assert.equal(entry(c), null, 'held');
+      await touch(document.body, 'touchend');
+      await act(async () => { await new Promise((r) => setTimeout(r, 10)); });
+      assert.deepEqual(entry(c)?.[0], '2 questions · Base · Sections');
+    });
+
+    it('holds nothing for a touch whose element went away under it (its touchend never comes)', async () => {
+      questions.p6 = { ...QUESTION, id: '' };
+      const c = await show(fresh());
+      await flush();
+      const gone = document.body.appendChild(document.createElement('div'));
+      await touch(gone, 'touchstart', 1);
+      gone.remove(); // drawn away under the finger: its touchend goes to the detached node
+      questions.p6 = QUESTION;
+      await every();
+      await flush();
+      assert.deepEqual(entry(c)?.[0], '2 questions · Base · Sections');
+    });
+
+    it('reads no pane the State has working, though its row, held under a finger, still draws it blocked', async () => {
+      questions.p6 = QUESTION;
+      const c = await show(fresh());
+      await flush();
+      const list = c.querySelector('#rows')!;
+      await touch(list, 'touchstart', 1);
+      try {
+        await fire(() => setAppState(as('working')));
+        assert.equal(entry(c)?.[1], 'Which branch should the docs go to?', 'the list holds still');
+        await every();
+        assert.deepEqual(asked(), ['p6']);
+      } finally {
+        await touch(list, 'touchend');
+      }
+    });
   });
 });
 
 describe('A list of rows under state pushes', () => {
-  const touch = (el: Element, type: string, fingers = 0) =>
-    fire(() => el.dispatchEvent(new TouchEvent(type, { bubbles: true, touches: Array.from({ length: fingers }, () => ({ clientX: 0 }) as Touch) })));
   const renamed = (label: string): AppState => { const s = fresh(); s.workspaces[0].tabs[0].label = label; return s; };
-  const name = (c: HTMLElement) => c.querySelector('.agent-row[data-pane-id="p1"] .mantine-NavLink-label .truncate')!.textContent;
+  const name = (c: HTMLElement) => row(c, 'p1').querySelector('.mantine-NavLink-label .truncate')!.textContent;
 
-  it('updates in place: each row (keyed by pane) stays the same node, also when the order changes', async () => {
+  it('updates in place, each row (keyed by pane) the same node, also when the order changes', async () => {
     const c = await show(fresh());
-    const row = c.querySelector('.agent-row[data-pane-id="p1"]');
+    const p1 = row(c, 'p1');
     assert.equal(ids(c)[0], 'p1');
     const s = renamed('pushed');
     s.workspaces[0].tabs[0].panes[0].agent!.stateChangeSeq = 1; // now the oldest change: last
     await fire(() => setAppState(s));
     assert.equal(ids(c).at(-1), 'p1');
-    assert.ok(c.querySelector('.agent-row[data-pane-id="p1"]') === row, 'the p1 row is the same element');
+    assert.ok(row(c, 'p1') === p1, 'the p1 row is the same element');
     assert.equal(name(c), 'pushed #1'); // the tab's 2nd agent is the orchestrator
   });
 
-  it('holds while a finger is down; the latest State shows on the macrotask after the last one lifts', async () => {
-    const c = await show(fresh());
-    const list = c.querySelector('#rows')!;
-    // Fake, so lift's setTimeout runs only in settle(): `await fire()` (React's act) itself waits a
-    // macrotask (setImmediate), which a real setTimeout(0) can beat under load.
-    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
-    await touch(list, 'touchstart', 1);
-    await fire(() => setAppState(renamed('pushed')));
-    assert.equal(name(c), 'one #1');
-    await touch(list, 'touchend', 1); // another finger is still down
-    await settle();
-    assert.equal(name(c), 'one #1');
-    await touch(list, 'touchend');
-    assert.equal(name(c), 'one #1'); // not at once: a still tap's click lands first
-    await settle();
-    assert.equal(name(c), 'pushed #1');
+  describe('a push while a finger is down', () => {
+    let c: HTMLElement;
+    let list: Element;
+    beforeEach(async () => {
+      c = await show(fresh());
+      list = c.querySelector('#rows')!;
+      // Fake, so lift's setTimeout runs only in settle(): `await fire()` (React's act) itself waits a
+      // macrotask (setImmediate), which a real setTimeout(0) can beat under load.
+      vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+      await touch(list, 'touchstart', 1);
+      await fire(() => setAppState(renamed('pushed')));
+    });
 
-    // a new touch before that macrotask keeps holding; touchcancel lifts too
-    await touch(list, 'touchstart', 1);
-    await fire(() => setAppState(renamed('again')));
-    await touch(list, 'touchend');
-    await touch(list, 'touchstart', 1);
-    await settle();
-    assert.equal(name(c), 'pushed #1');
-    await touch(list, 'touchcancel');
-    await settle();
-    assert.equal(name(c), 'again #1');
+    it("isn't drawn", () => {
+      assert.equal(name(c), 'one #1');
+    });
+
+    it("isn't drawn while another finger is still down", async () => {
+      await touch(list, 'touchend', 1);
+      await settle();
+      assert.equal(name(c), 'one #1');
+    });
+
+    it('is drawn on the macrotask after the last finger lifts, not at once (a still tap\'s click lands first)', async () => {
+      await touch(list, 'touchend');
+      assert.equal(name(c), 'one #1');
+      await settle();
+      assert.equal(name(c), 'pushed #1');
+    });
+
+    it("isn't drawn at a new touch before that macrotask", async () => {
+      await touch(list, 'touchend');
+      await touch(list, 'touchstart', 1);
+      await settle();
+      assert.equal(name(c), 'one #1');
+    });
+
+    it('is drawn after a touchcancel too', async () => {
+      await touch(list, 'touchcancel');
+      await settle();
+      assert.equal(name(c), 'pushed #1');
+    });
   });
 });
 
 describe('SettingsButton', () => {
-  it("⚙ in a topbar on a phone (no rail there), the rail's always (a PC's sidebar, a phone's drawer of Desks)", async () => {
-    const setWide = fakeMedia(WIDE_QUERY, false);
+  let c: HTMLElement;
+  let setWide: (on: boolean) => Promise<void>;
+  beforeEach(async () => {
+    setWide = fakeMedia(WIDE_QUERY, false);
     const r = await render(<><div id="bar"><SettingsButton /></div><div id="side"><SettingsButton rail /></div></>);
     unmounts.push(r.unmount);
-    const c = r.container;
+    c = r.container;
+  });
+
+  it("is a phone's topbar's ⚙ (no rail there), which opens Settings", async () => {
     const btns = [...c.querySelectorAll<HTMLElement>('#bar button')];
     assert.deepEqual(btns.map((b) => [b.id, b.classList.contains('mantine-ActionIcon-root'), b.getAttribute('aria-label'), b.textContent]),
       [['btn-settings', true, 'Settings', '⚙']]);
-    assert.ok(c.querySelector('#side #btn-settings'), "a phone's drawer: its rail's");
     await fire(() => btns[0].click());
     assert.equal(location.hash, '#/settings');
+  });
+
+  it("is the rail's always (a PC's sidebar, a phone's drawer of Desks)", async () => {
+    assert.ok(c.querySelector('#side #btn-settings'));
+    await setWide(true);
+    assert.ok(c.querySelector('#side #btn-settings'));
+  });
+
+  it("isn't in a PC's topbar", async () => {
     await setWide(true);
     assert.equal(c.querySelector('#bar')!.innerHTML, '');
-    assert.ok(c.querySelector('#side #btn-settings'));
   });
 });
