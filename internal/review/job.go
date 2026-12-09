@@ -33,11 +33,11 @@ type Job struct {
 // a remote's owner/repo, whatever its host (an ssh alias of github.com too)
 var remoteRepoRe = regexp.MustCompile(`[:/]([^/:]+)/([^/]+?)(?:\.git)?/?$`)
 
-// PRJob is j, a review of the github.com PR j.URL for j.Desk and j.Account: the one running (wherever it was started),
-// else one in a checkout of its repository among st's workspaces: the one on its branch (its worker's) first, reviewed
-// as it is, as an agent's; else a worktree of the bridge's (reviewWorktree) next to the first checkout of its repo, on
-// the branch's latest commit: crit re-reads a checkout each round, where `crit --pr` keeps the head it fetched at its
-// start. Its refusals are *model.LifecycleErrors.
+// PRJob is j, a review of the github.com PR j.URL (as todo.PRURL gives it) for j.Desk and j.Account: the one running
+// (wherever it was started), else one in a checkout of its repository among st's workspaces: the one on its branch (its
+// worker's) first, reviewed as it is, as an agent's; else a worktree of the bridge's (reviewWorktree) next to the first
+// checkout of its repo, on the branch's latest commit: crit re-reads a checkout each round, where `crit --pr` keeps the
+// head it fetched at its start. Its refusals are *model.LifecycleErrors.
 func (c *Reviews) PRJob(st *model.State, j Job) (Job, error) {
 	if rv := c.running(j.Desk, j.URL); rv != nil {
 		return rv.Job, nil

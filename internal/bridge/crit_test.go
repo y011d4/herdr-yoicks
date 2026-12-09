@@ -125,6 +125,7 @@ func TestCritRoutes(t *testing.T) {
 	b.world.OnPrompt(func(pane, _ string) { b.world.Set(pane, "working"); b.world.Set(pane, "done") })
 	daemon, _ := os.ReadFile(filepath.Join(dir, "daemon"))
 	port, _, _ := strings.Cut(string(daemon), " ")
+	waitUntil(t, 5*time.Second, "the round waits for Finish Review", func() bool { b, _ := os.ReadFile(filepath.Join(dir, "cycles")); return len(b) == 1 })
 	http.Post("http://127.0.0.1:"+port+"/api/finish", "", nil)
 	waitUntil(t, 5*time.Second, "the agent is told", func() bool { return len(b.world.Prompts()) == 1 })
 	if p := b.world.Prompts()[0]; p.Pane != "p9" || !strings.HasPrefix(p.Text, "My review of the changes in "+repo+" in crit") {

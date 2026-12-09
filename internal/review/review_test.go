@@ -3,6 +3,7 @@ package review
 import (
 	"bufio"
 	"bytes"
+	"cmp"
 	"context"
 	"crypto/sha256"
 	"encoding/base64"
@@ -283,6 +284,7 @@ func TestReview(t *testing.T) {
 
 	// Finish Review with comments open: they go to the agent (read while its daemon has them), and once its turn on them
 	// has ended the next round's client runs (crit's next_command) in the same page: its daemon is never stopped
+	waitUntil(t, "the round waits for Finish Review", func() bool { return critCycles(dir) == 1 })
 	get(t, "POST", srv+path+"api/finish", ck)
 	want := "My review of the changes in " + r + " in crit (yoicks sent it at Finish Review): 3 comments.\n" +
 		"- overall [r_1]: overall: fine\n- f.txt:2-3 [c_1]: why B?\n  second line\n  ↳ agent: it marks\n    the header\n  ↳ reply: still?\n" +
@@ -361,6 +363,7 @@ func TestStop(t *testing.T) {
 	c, srv, dir = fake(t, nil)
 	got = deliverTo(c, func(ctx context.Context) bool { <-ctx.Done(); return true }) // a turn that doesn't end
 	rv, path, ck := opened(t, c, srv, agentJob(repo(t)))
+	waitUntil(t, "the round waits for Finish Review", func() bool { return critCycles(dir) == 1 })
 	get(t, "POST", srv+path+"api/finish", ck)
 	recv(t, got)
 	c.Dismiss(rv.ID)
@@ -385,6 +388,7 @@ func TestNoOneTakesIt(t *testing.T) {
 	c, srv, dir := fake(t, nil)
 	deliverTo(c, func(context.Context) bool { return false })
 	rv, path, ck := opened(t, c, srv, agentJob(repo(t)))
+	waitUntil(t, "the round waits for Finish Review", func() bool { return critCycles(dir) == 1 })
 	get(t, "POST", srv+path+"api/finish", ck)
 	waitUntil(t, "it is kept for the app", func() bool { v := c.Views(); return len(v) == 2 && v[1].Undelivered != nil })
 	v := c.Views()[1]
@@ -425,21 +429,24 @@ func TestWaitsForItsReview(t *testing.T) {
 // over and stops the daemon it started.
 func TestStartFails(t *testing.T) {
 	for _, k := range []struct {
-		env  []string
-		err  string
-		left bool // a daemon it started and left running: stopped by its shutdown
+		env      []string
+		deadline time.Duration // 0: the usual
+		err      string
+		left     bool // a daemon it started and left running: stopped by its shutdown
 	}{
-		{[]string{"FAKE_CRIT_FAIL"}, "crit ended: Error: not in a version-controlled repository and no files specified", false},
-		{[]string{"FAKE_CRIT_FAIL_AFTER_START"}, "crit ended: Error: could not fetch the pull request", true},
+		{[]string{"FAKE_CRIT_FAIL"}, 0, "crit ended: Error: not in a version-controlled repository and no files specified", false},
+		{[]string{"FAKE_CRIT_FAIL_AFTER_START"}, 0, "crit ended: Error: could not fetch the pull request", true},
 		// the deadline's SIGTERM, on which a crit may end with 0
-		{[]string{"FAKE_CRIT_NEVER_READY", "FAKE_CRIT_TERM_EXIT0"}, "crit didn't start within 500ms", false},
+		{[]string{"FAKE_CRIT_NEVER_READY", "FAKE_CRIT_TERM_EXIT0"}, 500 * time.Millisecond, "crit didn't start within 500ms", false},
 	} {
 		t.Run(k.env[0], func(t *testing.T) {
 			for _, e := range k.env {
 				t.Setenv(e, "1")
 			}
 			var ended atomic.Int32 // ended's last step (after any hand-over): a failed start has no other change
-			c, _, dir := fake(t, func(c *Reviews) { c.StartTimeout, c.OnChange = 500*time.Millisecond, func() { ended.Add(1) } })
+			c, _, dir := fake(t, func(c *Reviews) {
+				c.StartTimeout, c.OnChange = cmp.Or(k.deadline, c.StartTimeout), func() { ended.Add(1) }
+			})
 			got := deliverTo(c, taken)
 			if _, err := c.Open(context.Background(), agentJob(repo(t))); err == nil || err.Error() != k.err {
 				t.Errorf("Open: %v", err)
@@ -557,6 +564,7 @@ func TestReviewWorktree(t *testing.T) {
 	// someone pushed past it: the next round is on origin's, before it starts
 	c3 := commit(c2, "pushed by someone")
 	git(t, r, "push", "-q", "origin", c3+":refs/heads/feat")
+	waitUntil(t, "the round waits for Finish Review", func() bool { return critCycles(dir) == 1 })
 	http.Post("http://127.0.0.1:"+port+"/api/finish", "", nil)
 	waitUntil(t, "the next round waits for Finish Review", func() bool { return critCycles(dir) == 2 })
 	if got := at(); got != c3 {

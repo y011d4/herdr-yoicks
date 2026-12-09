@@ -2,6 +2,7 @@ package review
 
 import (
 	"errors"
+	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -61,13 +62,13 @@ func TestPRJob(t *testing.T) {
 		os.WriteFile(said, []byte(k.gh+"\n"), 0o600)
 		got, err := New("").PRJob(st, in)
 		var le *model.LifecycleError
-		if errors.As(err, &le) && le.Code != k.code || err == nil && k.code != "" || err == nil && !reflect.DeepEqual(got, k.want) {
+		if k.code == "" && (err != nil || !reflect.DeepEqual(got, k.want)) || k.code != "" && (!errors.As(err, &le) || le.Code != k.code) {
 			t.Errorf("gh says %q: %+v %v, want %+v %s", k.gh, got, err, k.want, k.code)
 		}
 	}
 	other := in
 	other.URL = "https://github.com/o/x/pull/1"
-	if _, err := New("").PRJob(st, other); err == nil || err.(*model.LifecycleError).Code != "no_checkout" || err.Error() != "no checkout of o/x is open in herdr" {
+	if _, err := New("").PRJob(st, other); err == nil || err.(*model.LifecycleError).Code != "no_checkout" || err.(*model.LifecycleError).Status != http.StatusNotFound || err.Error() != "no checkout of o/x is open in herdr" {
 		t.Errorf("no checkout: %v", err)
 	}
 }

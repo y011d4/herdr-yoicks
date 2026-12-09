@@ -132,7 +132,7 @@ func daemon() {
 	if os.Getenv("FAKE_CRIT_SLOW") != "" {
 		readyAt = readyAt.Add(700 * time.Millisecond)
 	}
-	if os.Getenv("FAKE_CRIT_NEVER_READY") != "" { // a PR whose fetch never ends
+	if os.Getenv("FAKE_CRIT_NEVER_READY") != "" || os.Getenv("FAKE_CRIT_FAIL_AFTER_START") != "" { // a PR whose fetch never ends, or failed
 		readyAt = readyAt.Add(time.Hour)
 	}
 	mux.HandleFunc("/api/session", func(w http.ResponseWriter, r *http.Request) {
