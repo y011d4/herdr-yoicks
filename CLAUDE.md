@@ -1211,7 +1211,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   the bridge + CLI are driven through `testdata/wire` (`tools/fakeherdr`, a fake herdr socket).
   Both were first recorded from the TypeScript bridge the Go one was ported from; `record-wire`
   re-records the wire ones from the current build (only for an intended change; review the diff).
-- Headless orchestrators (`headless*_test.go`) run on `tools/fakeclaude` (stream-json,
+- Headless orchestrators' flows (`headless*_test.go`, beside their pure tables; the live test is below) run on `tools/fakeclaude` (stream-json,
   scripts by message text, MCP calls through go-sdk's client as Claude Code makes them) and
   fakeherdr's World, which answers the agent calls (`agent.get/read/prompt/wait`, a worker's script
   via `OnPrompt`, `StallAfter`) and records `notification.show`; never a real Claude. Their time

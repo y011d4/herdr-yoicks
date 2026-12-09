@@ -154,7 +154,7 @@ func TestHeadlessOutbox(t *testing.T) {
 		}
 	})
 	// Claude Code (2.1.332): one an interrupt overtook before its turn began is started then cancelled, with no line
-	t.Run("a message an interrupt overtook is undelivered", func(t *testing.T) {
+	t.Run("a message an interrupt overtook is given back or undelivered", func(t *testing.T) {
 		b := runningHeadless(t)
 		b.send(t, "hold") // its turn begins only once released: the interrupt overtakes it
 		b.send(t, "after")
@@ -170,6 +170,15 @@ func TestHeadlessOutbox(t *testing.T) {
 			t.Fatalf("the transcript has it: %s", tr)
 		}
 		b.waitFor(t, "after gone", func(v OrchestratorView) bool { b.clock.Advance(outboxLinger); return outbox(v) == "hold:undelivered" })
+		b.send(t, "hold") // one given back: in the composer again, never undelivered
+		if status, body := b.post(t, "interrupt", ""); status != 200 || !strings.Contains(body, `"restore":{"text":"hold"}`) {
+			t.Fatalf("interrupt: %d %s", status, body)
+		}
+		b.release(t)
+		b.waitFor(t, "its turn ended", func(v OrchestratorView) bool {
+			b.clock.Advance(outboxLinger)
+			return v.Headless.Status == "idle" && outbox(v) == "hold:undelivered"
+		})
 	})
 	t.Run("a message a crash lost is resent or dismissed", func(t *testing.T) {
 		state := t.TempDir()
@@ -207,6 +216,9 @@ func TestHeadlessOutbox(t *testing.T) {
 		saved, _ := os.ReadFile(hlFile(state, b.name, "session.json"))
 		if !strings.Contains(string(saved), `"undelivered":[{"id":"`+third+`"`) || strings.Contains(string(saved), second) {
 			t.Fatalf("saved %s", saved)
+		}
+		if r := newHeadlessRunner(desk.OrchestratorDef{Name: b.name}.In(state), ""); len(r.outbox) != 1 || r.outbox[0].ID != third || r.outbox[0].Text != "third" { // a bridge's restart
+			t.Fatalf("restored %+v", r.outbox)
 		}
 
 		b.ok(t, "undelivered", `{"id":"`+third+`","dismiss":true}`)

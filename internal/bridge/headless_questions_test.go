@@ -149,12 +149,19 @@ func TestHeadlessSendBehindAQuestion(t *testing.T) {
 			t.Fatalf("send %s: %d %s", body, status, out)
 		}
 	}
+	h.queueSchedule("[yoicks] news") // a wake-up waits behind it too
+	if b.clock.Advance(2 * wakeCoalesce); b.queuedWakes() != 1 {
+		t.Fatal("a wake-up written behind a question on its way")
+	}
 	b.release(t)
 	v := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
 	if status, out := b.post(t, "send", `{"text":"and this?"}`); status != 409 {
 		t.Fatalf("send, the question pending: %d %s", status, out)
 	}
 	b.ok(t, "answer", `{"id":"`+v.Headless.Pending.ID+`","answers":{"Which fruit?":"apple"}}`)
+	b.waitStatus(t, "done")
+	b.clock.Advance(wakeCoalesce)
+	b.waitStdin(t, `"content":"[yoicks] news"`)
 	b.waitStatus(t, "done")
 	if _, stdin := b.runs(t); strings.Contains(strings.Join(stdin, "\n"), "and this?") {
 		t.Errorf("a refused message was written: %q", stdin)
@@ -376,14 +383,22 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	b.waitStdin(t, `"content":"[yoicks] deferred question dismissed by the user, no answer will come: Which fruit?"`)
 	b.waitStatus(t, "done")
 
-	// asked again against its rules and answered this time, the decision is made (which ones: TestUndeferred)
+	// asked again against its rules: put off again, it is kept once, as the latest; answered, the decision is made
+	putOff := func(script string) string {
+		p := b.ask(t, script)
+		b.ok(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
+		b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && v.Headless.Pending == nil })
+		return p.ID
+	}
+	putOff("ask")
+	again, other := putOff("ask"), putOff("ask 2")
+	if got := deferredIDs(b.view(t)); !slices.Equal(got, []string{again, other}) {
+		t.Errorf("put off again: deferred %v, want %s %s", got, again, other)
+	}
 	p = b.ask(t, "ask")
-	b.ok(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
-	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
-	again := b.ask(t, "ask")
-	b.ok(t, "answer", `{"id":"`+again.ID+`","answers":{"Which fruit?":"apple"}}`)
-	if v := b.waitStatus(t, "done"); len(v.Headless.Deferred) != 0 {
-		t.Errorf("asked again and answered: deferred %v", deferredIDs(v))
+	b.ok(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"apple"}}`)
+	if v := b.waitStatus(t, "done"); !slices.Equal(deferredIDs(v), []string{other}) {
+		t.Errorf("asked again and answered: deferred %v, want %s", deferredIDs(v), other)
 	}
 	// a Clear's fresh session never asked any
 	b.ok(t, "clear", "")
