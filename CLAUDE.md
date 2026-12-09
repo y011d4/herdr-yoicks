@@ -922,7 +922,9 @@ Verified live against herdr 0.7.3 / protocol 16:
   text, `annotations` {preview, notes}) or refused (Chat about this: is_error, "The user wants to clarify these
   questions…"). Drawn: a rule, `←  ☐ Base  ☒ Sections  ✔ Submit  →` (☒ answered; one single-select question has
   ` ☐ Base`, no tabs and no review: its answer submits it), the question (a long one's lines each start `│ `), the
-  numbered options with their descriptions under them, `N. Type something.` (typed text in its place), multiSelect's
+  numbered options with their descriptions under them (at the label's column), `N. Type something.` (typed text in its
+  place; the placeholder grey as the row's number, dim while focused, typed text plain: only an ANSI read tells text
+  with its words from it, `placeholder*.ansi`), multiSelect's
   `[ ]`/`[✔]` boxes and its `Next` row (`Submit` on the last question), a rule, `N. Chat about this`, the hint. A
   digit picks and moves on, but Type something's only moves the focus there, to type; on a multiSelect a digit ticks
   or unticks, the focus staying (an empty Type something too; one holding text wasn't tried). ↑/↓ move the focus

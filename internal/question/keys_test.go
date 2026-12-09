@@ -81,7 +81,7 @@ func TestParseAsk(t *testing.T) {
 	}{
 		{"q1.txt", dialog(t, "q1.txt"), &qBase, func(s *askScreen) bool {
 			return s.cursorAt() == 1 && s.chatNum == 5 && !s.boxes && !s.preview && s.typed() == "" &&
-				slices.Equal(labels(s), []string{"main", "docs/api", "A new branch", "Type something."})
+				slices.Equal(labels(s), []string{"main", "docs/api", "A new branch", ""})
 		}},
 		{"q1-typed.txt", dialog(t, "q1-typed.txt"), &qBase, func(s *askScreen) bool { return s.cursorAt() == 4 && s.typed() == "docs/x" }},
 		{"q1-again.txt: its answer ✔", dialog(t, "q1-again.txt"), &qBase, func(s *askScreen) bool { return s.typed() == "docs/x" }},
@@ -89,7 +89,23 @@ func TestParseAsk(t *testing.T) {
 			return s.next != nil && s.next.label == "Next" && slices.Equal(checked(s), []bool{false, false, false, false})
 		}},
 		{"q2-fresh.ansi", dialog(t, "q2-fresh.ansi"), &qSections, func(s *askScreen) bool {
-			return s.next.label == "Next" && slices.Equal(checked(s), []bool{false, false, false, false})
+			return s.next.label == "Next" && slices.Equal(checked(s), []bool{false, false, false, false}) && s.typed() == ""
+		}},
+		{"placeholder.ansi: focused, dim", dialog(t, "placeholder.ansi"), &fruit, func(s *askScreen) bool { return s.cursorAt() == 3 && s.typed() == "" }},
+		{"placeholder-typed.ansi: its words typed, plain", dialog(t, "placeholder-typed.ansi"), &fruit, func(s *askScreen) bool {
+			return s.cursorAt() == 3 && s.typed() == "Type something."
+		}},
+		{"placeholder-multi.ansi: focused, dim", dialog(t, "placeholder-multi.ansi"), &quotedQs[1], func(s *askScreen) bool {
+			return s.typed() == "" && slices.Equal(checked(s), []bool{false, false, false})
+		}},
+		{"placeholder-typed-multi.ansi", dialog(t, "placeholder-typed-multi.ansi"), &quotedQs[1], func(s *askScreen) bool {
+			return s.typed() == "Type something" && slices.Equal(checked(s), []bool{false, false, true})
+		}},
+		{"a description reading as an option", strings.Replace(dialog(t, "q1.txt"), "     Keep it", "     2. Keep it", 1), &qBase, func(s *askScreen) bool {
+			return len(s.options) == 4 && s.options[1].more == "2. Keep it on its own branch"
+		}},
+		{"a description reading as the Notes line", strings.Replace(dialog(t, "q1.txt"), "     Keep it", "     Notes: keep it", 1), &qBase, func(s *askScreen) bool {
+			return !s.preview && s.options[1].more == "Notes: keep it on its own branch"
 		}},
 		{"q2-checked.txt", dialog(t, "q2-checked.txt"), &qSections, func(s *askScreen) bool {
 			return slices.Equal(checked(s), []bool{true, false, true, false}) && s.cursorAt() == 1
@@ -141,6 +157,9 @@ func TestAskRegion(t *testing.T) {
 	if q1 := dialog(t, "q1.txt"); askRegion(q1+"\n  status bar") != askRegion(q1) || !strings.HasSuffix(askRegion(q1), "Esc to cancel") {
 		t.Error("a question's part of the screen isn't to its hint")
 	}
+	if askRegion(dialog(t, "placeholder.ansi")) == askRegion(dialog(t, "placeholder-typed.ansi")) {
+		t.Error("typing the placeholder's words doesn't change the dialog's part of the screen")
+	}
 	if askRegion(dialog(t, "permission.txt")) != "" {
 		t.Error("a screen without the dialog has a part of it")
 	}
@@ -156,6 +175,7 @@ func TestAskNext(t *testing.T) {
 	sections := Answer{Pick: []string{"Fields", "Errors"}, Text: "Glossary"}
 	listNotes := Answer{Pick: []string{"List"}, Notes: "keep it short 3"}
 	three := []Answer{{Text: "docs/x"}, sections, listNotes}
+	fruitTags, placeholderAs := []ask{fruit, quotedQs[1]}, []Answer{{Text: "Type something."}, {Text: "Type something"}}
 	for _, c := range []struct {
 		name, screen string
 		qs           []ask
@@ -176,6 +196,9 @@ func TestAskNext(t *testing.T) {
 		{"multi: untick", "q2-checked.txt", threeQs, []Answer{three[0], ans("Fields"), listNotes}, 1, false, want{key: digitKey(3)}},
 		{"multi: all set, down to Next", "q2-typed.txt", threeQs, three, 1, false, want{key: keyDown}},
 		{"multi: Next", "q2-next.txt", threeQs, three, 1, false, want{key: keyEnter, advance: true}},
+		{"text: the placeholder's words, into the empty field", "placeholder.ansi", fruitTags, placeholderAs, 0, false, want{key: Key{Paste: "Type something."}}},
+		{"text: the placeholder's words typed, Enter", "placeholder-typed.ansi", fruitTags, placeholderAs, 0, false, want{key: keyEnter, advance: true}},
+		{"multi: the placeholder's words typed, down to Submit", "placeholder-typed-multi.ansi", fruitTags, placeholderAs, 1, false, want{key: keyDown}},
 		{"preview: to its option", "q3.txt", threeQs, three, 2, false, want{key: keyDown}},
 		{"preview: open the notes", "q3-list.txt", threeQs, three, 2, false, want{key: Key{Raw: "n"}}},
 		{"preview: type the notes", "q3-notes-open.txt", threeQs, three, 2, false, want{key: Key{Paste: "keep it short 3"}}},

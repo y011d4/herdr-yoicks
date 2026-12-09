@@ -75,13 +75,13 @@ const (
 	askNotesOpen = "Add notes on this design…" // Notes, open and empty
 )
 
+// askPlaceholder is a row showing Type something's words: its number, its box, then the words.
+var askPlaceholder = regexp.MustCompile(`^(\s*(?:❯)?\s*\d+\.\s+(?:\[.\]\s+)?)Type something\.?$`)
+
 // askLines is the screen's lines (no ANSI) and the dialog's first: the bottom-most tab line (or one question's
 // header) right under a rule; -1 for none.
 func askLines(screen string) ([]string, int) {
-	lines := strings.Split(model.StripANSI(screen), "\n")
-	for i, l := range lines {
-		lines[i] = model.JSTrimEnd(l)
-	}
+	lines := askText(screen)
 	for i := len(lines) - 1; i > 0; i-- {
 		if !askTabs.MatchString(lines[i]) && !askHeader.MatchString(lines[i]) {
 			continue
@@ -95,6 +95,80 @@ func askLines(screen string) ([]string, int) {
 		}
 	}
 	return lines, -1
+}
+
+// askText is the screen's lines without their escapes, trimmed at the end, with an empty Type something's placeholder
+// left out of its row (the row then ends at its number and box: an empty field). Claude Code 2.1.332 draws the
+// placeholder grey as the row's number, or dim while focused, and what is typed there plain, so an ANSI read tells
+// text typed with the same words from it; a text read can't, so there the words are the placeholder.
+func askText(screen string) []string {
+	ansi := strings.Contains(screen, "\x1b[")
+	var lines []string
+	var line strings.Builder
+	fg, dim, inverse := false, false, false
+	from := -1 // where the styled run ending the line begins, spaces aside
+	end := func() {
+		t := model.JSTrimEnd(line.String())
+		if m := askPlaceholder.FindStringSubmatch(t); m != nil && (!ansi || from >= 0 && from <= len(m[1])) {
+			t = m[1]
+		}
+		lines = append(lines, t)
+		line.Reset()
+		from = -1
+	}
+	text := func(s string) {
+		for _, r := range s {
+			switch {
+			case r == '\n':
+				end()
+				continue
+			case unicode.IsSpace(r):
+			case !fg && !dim && !inverse:
+				from = -1
+			case from < 0:
+				from = line.Len()
+			}
+			line.WriteRune(r)
+		}
+	}
+	at := 0
+	for _, m := range model.ANSIEscape.FindAllStringIndex(screen, -1) {
+		text(screen[at:m[0]])
+		if seq := screen[m[0]:m[1]]; strings.HasPrefix(seq, "\x1b[") && strings.HasSuffix(seq, "m") {
+			params := strings.Split(seq[2:len(seq)-1], ";")
+			for k := 0; k < len(params); k++ {
+				n, err := strconv.Atoi(params[k])
+				switch {
+				case strings.HasPrefix(params[k], "38:"): // 38:5:n, 38:2::r:g:b
+					fg = true
+				case err != nil && params[k] != "": // "" is 0, a reset
+				case n == 0:
+					fg, dim, inverse = false, false, false
+				case n == 2, n == 22:
+					dim = n == 2
+				case n == 7, n == 27:
+					inverse = n == 7
+				case n >= 30 && n <= 37, n >= 90 && n <= 97:
+					fg = true
+				case n == 38, n == 48, n == 58: // a color's own numbers follow: 5;n or 2;r;g;b
+					if n == 38 {
+						fg = true
+					}
+					if k+1 < len(params) && params[k+1] == "5" {
+						k += 2
+					} else if k+1 < len(params) && params[k+1] == "2" {
+						k += 4
+					}
+				case n == 39:
+					fg = false
+				}
+			}
+		}
+		at = m[1]
+	}
+	text(screen[at:])
+	end()
+	return lines
 }
 
 // askRegion is the dialog's part of the screen, "" for none: what a key changes. It ends at the hint under Chat about
@@ -144,8 +218,10 @@ func parseAsk(screen string) *askScreen {
 	}
 	s.question = strings.Join(question, " ")
 	notesCol := -1 // the Notes line's column: lines under it at that column go on with its text
+	optCol := -1   // the last option's text column: a line indented to it goes on with it, even one reading "2. …"
 	for _, l := range rest {
 		t := model.JSTrim(l)
+		indent := len([]rune(l)) - len([]rune(strings.TrimLeft(l, " ")))
 		switch {
 		case s.chat != nil && menuHint.MatchString(model.ASCIILower(l)):
 			return s // the hint: only under Chat about this, as a preview or notes may hold its words
@@ -158,11 +234,12 @@ func parseAsk(screen string) *askScreen {
 		case askNextRow.MatchString(l):
 			m := askNextRow.FindStringSubmatch(l)
 			s.next = &askRow{label: m[2], cursor: m[1] != ""}
-		case askOption.MatchString(l):
+		case askOption.MatchString(l) && (optCol < 0 || indent < optCol):
 			m := askOption.FindStringSubmatch(l)
 			if n, _ := strconv.Atoi(m[2]); n != len(s.options)+1 {
 				return nil // not a list this reads
 			}
+			optCol = len([]rune(l)) - len([]rune(m[3]))
 			row := askRow{label: m[3], cursor: m[1] != ""}
 			if cut := askBox.ReplaceAllLiteralString(row.label, ""); cut != row.label {
 				row.label, s.preview = cut, true
@@ -172,7 +249,7 @@ func parseAsk(screen string) *askScreen {
 			}
 			row.label = model.JSTrim(strings.TrimSuffix(row.label, " ✔"))
 			s.options = append(s.options, row)
-		case askNotes.MatchString(l):
+		case s.preview && askNotes.MatchString(l): // under the preview's box: without one, a description's words
 			m := askNotes.FindStringSubmatch(l)
 			s.preview, s.notesShown, notesCol = true, true, len([]rune(m[1]))
 			switch m[2] {
@@ -184,7 +261,7 @@ func parseAsk(screen string) *askScreen {
 			}
 		case strings.IndexAny(t, "┌│└") == 0:
 			// a line of the preview's box
-		case notesCol >= 0 && len([]rune(l))-len([]rune(strings.TrimLeft(l, " "))) >= notesCol:
+		case notesCol >= 0 && indent >= notesCol:
 			s.notes += " " + t // its notes, wrapped
 		case len(s.options) > 0 && s.next == nil && s.chat == nil:
 			last := &s.options[len(s.options)-1]
@@ -294,14 +371,10 @@ func (s *askScreen) chatAt() int {
 	return len(s.options) + 1
 }
 
-// typed is what the Type something row holds ("" for its placeholder).
+// typed is what the Type something row holds ("" for its placeholder, which askText leaves out).
 func (s *askScreen) typed() string {
 	r := s.options[len(s.options)-1]
-	t := model.JSTrim(r.label + " " + r.more)
-	if t == "Type something." || t == "Type something" {
-		return ""
-	}
-	return t
+	return model.JSTrim(r.label + " " + r.more)
 }
 
 // Key is one input: a raw keystroke (pane.send_text) or text pasted into an open field (pane.send_input: bracketed,
