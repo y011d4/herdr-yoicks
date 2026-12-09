@@ -329,7 +329,11 @@ func OfDir(dir string) string {
 	if !ok {
 		return ""
 	}
-	if configDir != "" && !filepath.IsAbs(configDir) { // from dir, where that shell's claude starts
+	if configDir != "" && !filepath.IsAbs(configDir) {
+		// from dir, where that shell's claude starts, as its /proc cwd will say it (OfPid): symlinks resolved
+		if d, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = d
+		}
 		configDir = filepath.Join(dir, configDir)
 	}
 	return ForConfigDir(configDir, "")
