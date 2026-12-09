@@ -124,7 +124,9 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if what == "" { // a Save with nothing changed: nothing to log or tell
-		jsonOK(w, okWith(configSaved{Rev: rev, RestartNeeded: s.checkConfig()}))
+		stale := s.checkConfig()
+		s.broadcastState() // the look may have found keys to take up (a hand edit), as GET /api/config's
+		jsonOK(w, okWith(configSaved{Rev: rev, RestartNeeded: stale}))
 		return
 	}
 	logf("[config] saved from the web UI: %s", what) // the keys, the env variables' and the profiles' names, never a value

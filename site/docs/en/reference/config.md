@@ -247,7 +247,7 @@ says so, in a banner at its top over both parts, and has **Restart the bridge…
 The rest is changed at the PC, in the file: `host` and `port` (a change from the phone could leave it outside), and
 `notify_url`. A save from the app
 leaves all of those, and anything else in the file, as it was, in the order it was (the file is re-indented with two
-spaces the first time). It replaces the file only
+spaces the first time a save changes it). It replaces the file only
 when it still is what the app read: when it changed meanwhile, the app shows it again and the change is yours
 to make again. What a save replaces is kept (`config.json`'s in the state directory's `backups/config.json/`, a Desk's files in its directory's `backups/`, the newest 20 of each, 0600), and
 herdr shows a notification on the PC naming the keys that changed (and the `env` variables and launch profiles, by name). A `config.json` that is a symbolic link, or

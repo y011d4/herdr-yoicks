@@ -3,11 +3,14 @@ package bridge
 import (
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 )
 
 func (b *testBridge) patchConfig(t *testing.T, body string) (int, string) {
@@ -90,6 +93,28 @@ func TestConfigPatch(t *testing.T) {
 	if after, _ := os.ReadFile(file); status != 200 || out != `{"ok":true,"rev":"`+rev()+`","restartNeeded":["orchestrators"]}` || string(after) != string(before) ||
 		len(b.world.Notifications()) != n || strings.Count(logs.String(), "\n") != lines {
 		t.Errorf("a save of nothing: %d %s", status, out)
+	}
+}
+
+// A save of nothing pushes the State too: its look at the files may have found keys to take up (an edit by hand at the
+// PC), which every device's banner shows.
+func TestConfigPatchNothingPushesTheState(t *testing.T) {
+	b, file := configBridge(t, "{\n  \"port\": 8399\n}\n", "personal|{}\n|")
+	c, _, err := b.dial(t, nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer c.CloseNow()
+	readUntil(t, c, "state") // registered: Dial returns before the server adds the client
+	os.WriteFile(file, []byte("{\n  \"port\": 8400\n}\n"), 0o600)
+	_, rev, _, _ := desk.DiskConfig(file, b.srv.cfg.DataDir) // not GET /api/config, which pushes the State itself
+	if status, out := b.patchConfig(t, `{"baseRev": "`+rev+`", "orchestrators": [{"name": "personal"}]}`); status != 200 || !strings.Contains(out, `"restartNeeded":["port"]`) {
+		t.Fatalf("a save of nothing: %d %s", status, out)
+	}
+	for { // none: readMsg fails the test
+		if st, _ := readUntil(t, c, "state")["state"].(map[string]any); fmt.Sprint(st["configStale"]) == "[port]" {
+			break
+		}
 	}
 }
 
