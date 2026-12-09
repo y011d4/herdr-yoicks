@@ -76,6 +76,10 @@ jobs:
       - name: Check the JSON contract with the Go bridge
         run: pnpm run check:contract
 
+      # the tests (web/src/**/*.test.*, web/test/), which build:web leaves out and Vitest runs untyped
+      - name: Type-check the web tests
+        run: pnpm run check:tests
+
       - name: Test the web UI
         run: pnpm test
 

@@ -775,6 +775,7 @@ and the TypeScript web share only this contract — change both sides together
 pnpm install --frozen-lockfile --filter herdr-yoicks && pnpm run build:web   # tsc type checks (web, sw), then vite build → web/dist (embedded)
 pnpm test                     # web tests (Vitest; Node per package.json engines, pnpm per its packageManager)
 pnpm test --coverage          # the same, with every web/src file's coverage (web/coverage/)
+pnpm run check:tests          # the web tests type-checked (tsconfig.test.json; Vitest strips their types unchecked)
 go test ./...                 # bridge + CLI (CI: go test -race ./...); no web build needed
 go build -o bin/yoicks ./cmd/yoicks   # after build:web: without it, the bridge refuses to start
 S=$(mktemp -d) && HERDR_PLUGIN_STATE_DIR=$S XDG_DATA_HOME=$S HERDR_YOICKS_PORT=8392 ./bin/yoicks run   # dev run (its own Desks)
@@ -1190,7 +1191,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 
 - Unit tests: `internal/model/*_test.go` (state normalization, event routing, immutability),
   `internal/bridge/*_test.go` (auth, notify shapes, HTTP/WS, CLI) and the web's: beside their source
-  (`web/src/**/*.test.ts`; app.css and tsconfig.web.json leave them out); `web/test/` keeps the contract fixtures, the
+  (`web/src/**/*.test.ts`; app.css and tsconfig.web.json leave them out, tsconfig.test.json type-checks them:
+  `pnpm run check:tests`, in CI); `web/test/` keeps the contract fixtures, the
   render helper and the PR screenshots viewer's test. The
   routing-table test (`internal/herdr/client_test.go`'s `TestSubscribedEventsAreRouted`) asserts every subscribed lifecycle event is either
   rebuild-triggering or applied — keep it in sync with `buildSubscriptions`.

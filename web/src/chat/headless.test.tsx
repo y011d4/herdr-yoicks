@@ -19,7 +19,7 @@ import { quoteLine } from '../transcript/quotes.ts';
 import type { AskQuestion } from '../transcript.ts';
 import { closeDeskDrawer, DeskDrawer } from '../desk/DeskDrawer.tsx';
 import { agentRepos } from './RepoPicker.tsx';
-import { deskTopbar, resetRows, stoppedDeskTopbar, untilText, usageParts } from './DeskBar.tsx';
+import { deskTopbar, resetRows, stoppedDeskTopbar, untilText, usageParts, type DeskActions } from './DeskBar.tsx';
 import { Pane } from './Pane.tsx';
 import { paneViewOnState } from './pane-state.ts';
 import { StoppedDesk } from './StoppedDesk.tsx';
@@ -29,6 +29,7 @@ import { config, messages, state as recorded, transcript } from '../../test/cont
 import { fakeMedia, fire, render, settle } from '../../test/render.ts';
 import { holdBridge, sent, type Req } from '../../test/bridge.ts';
 import { posted, respond } from '../../test/headless.ts';
+import { item } from '../../test/rows.ts';
 
 vi.mock('../shared/ws.ts', () => ({
   onWsMessage: (_fn: (msg: WsMessage) => void) => () => {},
@@ -52,7 +53,7 @@ function withPilot(edit: (p: OrchestratorView) => void = () => {}): AppState {
 }
 /** A storage that keeps nothing (full, or a private window), until the test ends. A stub, not a spy on Storage's setItem:
  *  happy-dom's localStorage no longer goes through one once it has been used. */
-const noStorage = (): void => vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => {}, clear: () => {} });
+const noStorage = (): void => { vi.stubGlobal('localStorage', { getItem: () => null, setItem: () => { throw new Error('QuotaExceededError'); }, removeItem: () => {}, clear: () => {} }); };
 const idle = (p: OrchestratorView): void => { p.headless!.status = 'idle'; p.headless!.pending = null; p.headless!.warnings = []; p.headless!.compact = null; };
 const working = (p: OrchestratorView): void => { idle(p); p.headless!.status = 'working'; };
 const stopped = (p: OrchestratorView): void => { idle(p); p.paneId = null; p.headless!.status = 'stopped'; };
@@ -79,7 +80,7 @@ async function interrupt(restore?: unknown): Promise<void> {
 let unmount: () => Promise<void>;
 let container: HTMLElement;
 /** The Desk on screen, in place of one drawn before. */
-async function desk(s: AppState, actions?: { clear: () => void; stop: () => void }): Promise<void> {
+async function desk(s: AppState, actions?: DeskActions): Promise<void> {
   await unmount();
   setAppState(s);
   location.hash = '#/desk/pilot';
@@ -301,7 +302,7 @@ describe("a headless orchestrator's Desk", () => {
   });
 
   it("Needs you's popover says where its own question is answered, until it is", async () => {
-    const logIn = (p: OrchestratorView): void => { p.todos = [{ id: 't1', text: 'log in', agent: null, url: null, due: null, createdAt: 0 }]; };
+    const logIn = (p: OrchestratorView): void => { p.todos = [item('t1', 'log in')]; };
     await desk(withPilot(logIn));
     await fire(() => $('[data-action="needs"]').click());
     assert.equal($('[data-asks]').textContent, 'Pilot is waiting for your answer, below the chat.');
@@ -1074,7 +1075,7 @@ describe("a headless orchestrator's Desk", () => {
     let cleared = 0;
     await desk(withPilot((p) => {
       p.headless!.warnings.push({ kind: 'version', message: 'Claude Code 9.9.9 is not verified', since: Date.now(), actions: [] });
-    }), { clear: () => { cleared++; }, stop: () => {} });
+    }), { ...ACTIONS, clear: () => { cleared++; } });
     assert.deepEqual([...container.querySelectorAll('#desk-usage span')].map((e) => `${e.textContent}|${e.classList.contains('stale') ? 'stale' : ''}`), ['5h 35%|stale', ' · fable 47%|stale', ' · ctx 13%|']);
     const rows = [...container.querySelectorAll<HTMLElement>('.desk-warning')];
     assert.deepEqual(rows.map((r) => `${r.dataset.kind}:${[...r.querySelectorAll<HTMLElement>('button')].map((b) => b.dataset.action).join(',')}`),
@@ -1145,7 +1146,7 @@ describe('replying on a Desk, and asking about a to-do item', () => {
   const menu = (el: Element): Promise<void> => fire(() => { el.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, clientX: 5, clientY: 5 })); });
   const choose = (action: string): Promise<void> => fire(() => document.querySelector<HTMLElement>(`#modal-root [data-action="${action}"]`)!.click());
   const items = () => [...document.querySelectorAll<HTMLElement>('#modal-root [data-action]')].map((e) => e.dataset.action);
-  const todo = { id: 't1', text: 'merge PR #7', agent: 'w-review', url: 'https://github.com/o/r/pull/7', due: null, createdAt: 0 };
+  const todo = { ...item('t1', 'merge PR #7'), agent: 'w-review', url: 'https://github.com/o/r/pull/7' };
   const todoMenu = async (): Promise<void> => {
     await fire(() => $('[data-action="needs"]').click());
     await fire(() => $('[data-todo="t1"]').click());

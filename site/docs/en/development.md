@@ -27,6 +27,7 @@ sh scripts/plugin-build.sh          # rebuild after changes, web ones too (the b
 go test ./...                       # Go tests
 pnpm test                           # web UI tests (Vitest)
 pnpm test --coverage                # the same, with each source file's coverage (web/coverage/)
+pnpm run check:tests                # the tests type-checked (Vitest runs them untyped)
 ./bin/yoicks run                    # run against your live herdr in the foreground (config: see Configuration)
 YOICKS_DEV_BRIDGE=http://127.0.0.1:8390 pnpm run dev  # the web UI from source on :5174 (hot reload),
                                     # /api and /ws proxied to a running bridge; open ?token=<its token>

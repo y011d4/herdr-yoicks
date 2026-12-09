@@ -160,7 +160,7 @@ describe("a message's time", () => {
 });
 
 describe("a Desk's outbox", () => {
-  const mine = (text: string, id: string): TimelineItem => ({ ...user(text, undefined, T), id });
+  const mine = (text: string, id: string): TimelineItem => ({ kind: 'user', text, id, sidechain: false, ts: T });
   const q = (id: string, text: string, state: HeadlessOutgoing['state'] = 'queued', images = 0): HeadlessOutgoing => ({ id, text, images, at: T, state });
   const WAITING = 'Waiting — the Desk reads it after its current step';
   let el: HTMLElement;

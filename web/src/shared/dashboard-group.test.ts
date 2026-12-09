@@ -6,7 +6,7 @@ import type { AgentStatus, OrchestratorView, PaneNode, WorkspaceNode, WorktreeIn
 function agentPane(id: string, sinceUnixMs: number, status: AgentStatus = 'idle', completionSeq: number | null = null, stateChangeSeq: number | null = null): PaneNode {
   return {
     paneId: id, focused: false, cwd: null, launchCwd: null, title: null,
-    agent: { name: 'claude', displayName: null, status, sinceUnixMs, completionSeq, stateChangeSeq },
+    agent: { name: 'claude', displayName: null, status, sinceUnixMs, completionSeq, stateChangeSeq, herdrName: null },
   };
 }
 const shell = (id: string): PaneNode => ({ paneId: id, focused: false, cwd: null, launchCwd: null, title: null, agent: null });
@@ -15,7 +15,8 @@ function wsNode(id: string, panes: PaneNode[], worktree: WorktreeInfo | null = n
   return { workspaceId: id, label: `${id}-label`, cwd: null, worktree, tabs: [{ tabId: `${id}:t1`, label: 't', panes }] };
 }
 const orch = (name: string, agents: string[], paneId: string | null = null): OrchestratorView => ({ name, label: '', paneId, agents, todos: [],
-  headless: { status: paneId ? 'idle' : 'stopped', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } });
+  headless: { status: paneId ? 'idle' : 'stopped', completionSeq: 0, pending: null, deferred: [], usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null,
+    compactions: [], rulesStale: false, queued: 0, outbox: [] }, schedules: [], activity: { last: 0, seen: 0, seenAt: null } });
 const ids = (cards: { pane: PaneNode }[]): string[] => cards.map((c) => c.pane.paneId);
 
 describe('dashboardCards', () => {

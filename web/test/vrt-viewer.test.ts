@@ -3,7 +3,7 @@
 import { afterEach, describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { Window } from 'happy-dom';
+import { Window, type HTMLImageElement as Img } from 'happy-dom';
 
 const HTML = readFileSync(new URL('../../site/static/vrt/index.html', import.meta.url), 'utf8');
 const SHA = '0123456789abcdef0123456789abcdef01234567';
@@ -29,7 +29,7 @@ describe('vrt viewer', () => {
     it(`${why}: a hint, no controls, no image`, async () => {
       const w = await open(query);
       assert.match(text(w, 'msg') ?? '', /open it from the screenshots comment/);
-      assert.ok(w.document.getElementById('nav')?.hidden && w.document.getElementById('modes')?.hidden);
+      assert.ok(w.document.getElementById('nav')?.hasAttribute('hidden') && w.document.getElementById('modes')?.hasAttribute('hidden'));
       assert.equal(w.document.querySelectorAll('img').length, 0);
     });
   }
@@ -44,12 +44,12 @@ describe('vrt viewer', () => {
     // each image only on its side of the bar, so a smaller after never shows the before's pixels around it
     assert.deepEqual([...w.document.querySelectorAll('#view img')].map((i) => (i as unknown as HTMLElement).style.clipPath !== ''), [true, true]);
     const pr = w.document.getElementById('pr');
-    assert.ok(!pr?.hidden && pr?.getAttribute('href') === 'https://github.com/y011d4/herdr-yoicks/pull/170' && pr.textContent === '#170');
+    assert.ok(!pr?.hasAttribute('hidden') && pr?.getAttribute('href') === 'https://github.com/y011d4/herdr-yoicks/pull/170' && pr.textContent === '#170');
   });
 
   it('a PR number that is not one: no link; an unknown hash: the first shot', async () => {
     const w = await open(`?sha=${SHA}&s=a-pc,b-pc&pr=1x#nope`);
-    assert.ok(w.document.getElementById('pr')?.hidden);
+    assert.ok(w.document.getElementById('pr')?.hasAttribute('hidden'));
     assert.equal(text(w, 'count'), '1 / 2');
     assert.deepEqual(srcs(w), ['a-pc.before.png', 'a-pc.after.png']);
   });
@@ -74,7 +74,7 @@ describe('vrt viewer', () => {
   // happy-dom lays nothing out and loads no image: the sizes are given, the loads dispatched
   const size = (o: object, k: string, v: unknown) => Object.defineProperty(o, k, { configurable: true, get: () => v });
   const loaded = (w: Window, widths: number[]) => {
-    const imgs = [...w.document.querySelectorAll('#view img')] as unknown as HTMLImageElement[];
+    const imgs = [...w.document.querySelectorAll('#view img')] as Img[];
     imgs.forEach((i, k) => { size(i, 'naturalWidth', widths[k]); size(i, 'complete', true); });
     imgs.forEach((i) => i.dispatchEvent(new w.Event('load')));
     return imgs;

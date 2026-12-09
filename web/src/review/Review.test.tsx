@@ -6,7 +6,7 @@ import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, store } from '../shared/store.ts';
-import type { AppState, CritReview, TodoItem } from '../types.ts';
+import type { AppState, CritReview } from '../types.ts';
 import { AgentRow, agentCards } from '../desk/AgentRow.tsx';
 import { DeskStatus } from '../chat/DeskBar.tsx';
 import { canReview, canReviewPR, prUrl, runningReview, undelivered } from './Review.tsx';
@@ -15,6 +15,7 @@ import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
 import { holdBridge, sent, type Req } from '../../test/bridge.ts';
 import { respond } from '../../test/headless.ts';
+import { item } from '../../test/rows.ts';
 
 const PR = 'https://github.com/o/r/pull/12';
 const ID = '0123456789abcdef';
@@ -25,9 +26,9 @@ const withCrit = (crit: boolean, reviews: CritReview[] = []): AppState => {
   s.crit = crit;
   s.critReviews = reviews;
   s.orchestrators[0].todos = [
-    { id: 't1', text: 'Review the PR', agent: null, url: `${PR}/files`, due: null, createdAt: 1 },
-    { id: 't2', text: 'Read the page', agent: null, url: 'https://example.com/x', due: null, createdAt: 2 },
-  ] satisfies TodoItem[];
+    { ...item('t1', 'Review the PR'), url: `${PR}/files` },
+    { ...item('t2', 'Read the page'), url: 'https://example.com/x' },
+  ];
   return s;
 };
 

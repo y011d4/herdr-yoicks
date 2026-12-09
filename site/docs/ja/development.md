@@ -26,6 +26,7 @@ sh scripts/plugin-build.sh          # 変更後に再ビルド。web の変更�
 go test ./...                       # Go のテスト
 pnpm test                           # web UI のテスト (Vitest)
 pnpm test --coverage                # 同じテストを、ソースファイルごとのカバレッジ付きで (web/coverage/)
+pnpm run check:tests                # テストの型チェック (Vitest は型を見ずに実行します)
 ./bin/yoicks run                    # ライブの herdr に対しフォアグラウンドで実行 (config は「設定 (config)」のページを参照)
 YOICKS_DEV_BRIDGE=http://127.0.0.1:8390 pnpm run dev  # ソースの web UI を :5174 で (ホットリロード)。
                                     # /api と /ws は動いているブリッジへ中継。?token=<そのトークン> で開く

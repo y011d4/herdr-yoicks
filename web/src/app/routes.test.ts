@@ -5,10 +5,11 @@ import type { AppState, OrchestratorView } from '../types.ts';
 
 /** An orchestrator, running (its pane hl:<name>) when `pane` is given, else stopped. */
 const orch = (name: string, pane: string | null): OrchestratorView => ({ name, label: '', paneId: pane && `hl:${name}`, agents: [], todos: [],
-  headless: { status: pane ? 'idle' : 'stopped', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } });
+  headless: { status: pane ? 'idle' : 'stopped', completionSeq: 0, pending: null, deferred: [], usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null,
+    compactions: [], rulesStale: false, queued: 0, outbox: [] }, schedules: [], activity: { last: 0, seen: 0, seenAt: null } });
 const state = (...orchestrators: OrchestratorView[]): AppState => ({
   connected: true, herdr: { version: null, protocol: null }, focused: { workspaceId: null, tabId: null, paneId: null },
-  workspaces: [], orchestrators, claudeCheck: null, purposes: {}, models: {}, version: 'dev',
+  workspaces: [], orchestrators, claudeCheck: null, purposes: {}, models: {}, version: 'dev', configStale: [], crit: false, critReviews: [],
 });
 const replace = (hash: string) => ({ kind: 'redirect', hash, replace: true });
 

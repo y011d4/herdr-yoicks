@@ -11,7 +11,8 @@
     "build:web": "tsc -p tsconfig.web.json && tsc -p tsconfig.sw.json && vite build",
     "dev": "vite",
     "test": "vitest run",
-    "check:contract": "tsc -p tsconfig.contract.json"
+    "check:contract": "tsc -p tsconfig.contract.json",
+    "check:tests": "tsc -p tsconfig.test.json"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
