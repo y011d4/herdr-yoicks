@@ -225,7 +225,8 @@ and `worktree.go` (a PR's review worktree). The rest is in `internal/bridge/` (o
   `reviewWorktree`: `<checkout>-wt-review-<n>` next to the first checkout (`reviewWorktreeDir`), made at the start with
   `git worktree add --lock --reason <owner>` (`Reviews.owner`, of its state dir: a preview bridge's isn't
   production's), or one a review of this bridge left taken (`ownWorktree`: that lock, clean, detached, at its top, of that
-  repository; anything else there, a symlink, the user's, another bridge's, refuses it untouched); one PR's at a time
+  repository; anything else there, a symlink, the user's, another bridge's, refuses it untouched; one whose dir was
+  deleted by hand, still in git's list under that lock, has its entry removed first); one PR's at a time
   (`wtBusy`: one still ending refuses a new start); detached at the branch's latest commit, `reviewTip`: `gitx.NewerRef`, after
   `git fetch --no-write-fetch-head origin +refs/heads/<b>:refs/remotes/origin/<b>` (a single-branch clone's too), the
   local branch where it has origin's (a worker's unpushed commits), else origin's (behind or apart: a stale branch of that
