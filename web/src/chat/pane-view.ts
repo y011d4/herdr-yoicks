@@ -211,10 +211,8 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
   signal.addEventListener('abort', () => resized.disconnect());
 
   // ── Chat view (Claude Code transcript) ──────────────────────────────────────
-  // A claude pane can be shown as its structured transcript instead of the raw
-  // terminal (view.paneViewMode). Availability is probed per pane; the terminal stays the fallback.
-  // set as it opens (openingMode): a Claude pane on its chat but where its terminal was chosen, any other
-  // pane on its terminal, probed for a transcript once its screen is in
+  // Availability is probed per pane; the terminal stays the fallback. The opening mode (openingMode)
+  // is set at the end of this function.
   view.paneViewMode = 'terminal';
   let mode: 'terminal' | 'chat' = 'terminal'; // this view's (view.paneViewMode is the one on show's)
   let suspended = false; // under a drawer (suspend/resume)
@@ -299,9 +297,9 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
       opts.showToggle(chatAvailable);
       // the orchestrator is someone to talk to: always open it as chat
       if (chatAvailable && (preferredView(paneId) === 'chat' || orchestratorOfPane(store.appState, paneId))) switchToChat(data, false);
-      else opts.modeChanged(); // staying on the terminal: Desk reveals its keys
+      else opts.modeChanged(); // staying on the terminal: Pane.tsx shows its keys
     } catch {
-      // leave the terminal view; toggle stays hidden (Desk reveals the keys)
+      // leave the terminal view; toggle stays hidden (Pane.tsx shows the keys)
       if (!destroyed && !suspended && reqEpoch === epoch) opts.modeChanged();
     } finally {
       chatProbing = false;
@@ -495,10 +493,6 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
 
   // ── Pending-prompt panel (answer UI when the pane is blocked) ────────────────
 
-  // When a claude pane is blocked (waiting for input) and chat is active, show an
-  // answer panel above the input bar (questions/PromptPanel.tsx): the question and tappable
-  // option buttons parsed from the live prompt, with the raw terminal screen as
-  // collapsible context. The composer and quick-keys remain available.
   function showPrompt(p: PanelPrompt | null): void {
     prompt = p;
     opts.prompt(p);
@@ -652,10 +646,8 @@ export function createPaneView(container: HTMLElement, paneId: string, opts: Pan
     else void term.refresh();
   }, { signal });
 
-  // Current screen first (small, fast), then the scrollback above it so the
-  // view is continuously scrollable from the very first swipe; then polling, and
-  // the probe for a Claude transcript (it reveals the toggle and switches to chat
-  // when that's the preferred view).
+  // Current screen first (small, fast), then the scrollback above it; then polling, and the probe for a
+  // Claude transcript (it reveals the toggle and switches to chat when that's the preferred view).
   if (openingMode(paneId) === 'chat') {
     // straight to the chat: a headless orchestrator has no terminal; a Claude pane opens on its chat, not
     // its terminal first (its transcript's GET and watch tell; none: the terminal, then its first look)

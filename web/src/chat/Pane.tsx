@@ -1,25 +1,13 @@
 /**
  * chat/Pane.tsx — an opened pane (#/pane/<id>, in app/AgentDrawer.tsx's drawer, with the header pieces
- * here: PaneTitle, ViewToggle, AgentMenu) or an orchestrator's Desk (#/desk/<name>): Desk's topbar (on a phone its square,
- * its name and state, a running one's Topics (topics/Topics.tsx), and Needs you, the two ways to its drawer of Desks:
- * desk/DeskDrawer.tsx; on a PC its state, then, running,
- * Topics ▾ (topics/Topics.tsx),
- * usage, model and ⋮), Desk's status bar (a phone's: usage, model and ⋮, Compact, Clear and Stop; its warnings under
- * them), the composer, and a pane's quick keys, around the pane's body. The
- * body (terminal, chat) is pane-view.ts, imperative, in #pane-view: created on mount, destroyed on
- * unmount, one at a time. Below it, while the view reports a prompt, the answer panel (PromptPanel.tsx).
- * A pane's chat is read-only: its composer and keys show with its terminal,
- * and while it works ■ Interrupt sends Esc.
- * An orchestrator's Desk (hl:<name>: no herdr pane, no terminal) sends through /api/orchestrators/:name/*,
- * has ■ on its chat's typing bubble (ChatLog.tsx's Typing), its usage, model and warnings on the status bar and its question (the
- * State's headless.pending) in HeadlessQuestions; no terminal and no keys. While the question is open the
- * composer is locked, its draft as it is (Composer's `locked`): the panel's Chat about this has a field of its own.
- * A question put off (the panel's Answer later, or the bridge's own: the State's headless.deferred) locks nothing: it
- * waits as a line above the composer, the same panel once tapped.
- * A Desk's composer also takes a quote (a Reply on a message in its chat, an Ask on a to-do item), shown above it and
- * sent before its text, and the repository a message is about; over it are the replies its orchestrator suggests
- * sending next (a tap sends one).
- * ■ on a Desk also brings the message just sent back into the composer (takeBack), to edit and send again.
+ * here: PaneTitle, ViewToggle, AgentMenu) or an orchestrator's Desk (#/desk/<name>): its topbar and status bar,
+ * the composer, and a pane's quick keys, around the pane's body. The body (terminal, chat) is pane-view.ts,
+ * imperative, in #pane-view: created on mount, destroyed on unmount, one at a time. Below it, while the view
+ * reports a prompt, the answer panel (PromptPanel.tsx).
+ * A pane's chat is read-only: its composer and keys show with its terminal.
+ * An orchestrator's Desk (hl:<name>: no herdr pane, no terminal, no keys) sends through /api/orchestrators/:name/*,
+ * and its question (the State's headless.pending) is HeadlessQuestions'. While the question is open the composer is
+ * locked, its draft as it is: the panel's Chat about this has a field of its own.
  *
  * State pushes re-render it constantly. The composer's textarea is uncontrolled (React never sets its
  * value), so a push never resets what is being typed, an IME composition included.
@@ -289,7 +277,6 @@ export function Pane({ paneId, desk, actions, name = '' }: { paneId: string; des
   const [jump, setJump] = useState<{ unread: boolean } | null>(null); // the chat's ↓, while scrolled up from its end
   const body = useRef<HTMLDivElement>(null);
   const own = useRef<PaneView | null>(null); // this screen's view (paneView: the one on show, a drawer's over a Desk)
-  // Reads the screen first, then the scrollback, then polls and probes for a transcript.
   useEffect(() => {
     const view = createPaneView(body.current!, paneId, {
       showToggle: (shown) => setToggle(paneId, { shown }),
@@ -399,16 +386,14 @@ function DeskTopTitle({ name, own }: { name: string; own: ReactNode }) {
   );
 }
 
-// A Desk's topbar's right: on a PC the Desk's own tools (DeskTools: its status bar has them on a phone), a running one's
-// after its Topics ▾ (topics/Topics.tsx), on a phone a running one's Topics (its list of topics), then "Needs you · n", which
-// opens its drawer of Desks (desk/DeskDrawer.tsx: ⚙ is at its rail's bottom)
+// A Desk's topbar's right: on a PC its own tools (a phone has them on its status bar), on a phone its Topics and
+// "Needs you · n", which opens its drawer of Desks (desk/DeskDrawer.tsx)
 function DeskTopRight({ name, actions }: { name: string; actions?: DeskActions }) {
   return useWide() ? <Group gap={10} wrap="nowrap">{actions && <TopicsMenu desk={name} />}<DeskTools name={name} actions={actions} /></Group>
     : <>{actions && <TopicsButton desk={name} />}<NeedsOpen name={name} /></>;
 }
 
-// A Desk's own tools, in a row: its usage and model, and, while it runs, the orchestrator's ⋮ (DeskMenu: its conversation,
-// `actions`, Compact, Clear, Stop).
+// A Desk's own tools: its usage, its model and, while it runs, its ⋮ (DeskMenu)
 function DeskTools({ name, actions, className }: { name: string; actions?: DeskActions; className?: string }) {
   const now = useMinute();
   const self = useAppState()?.orchestrators?.find((o) => o.name === name);
@@ -422,11 +407,9 @@ function DeskTools({ name, actions, className }: { name: string; actions?: DeskA
   );
 }
 
-// Desk status bar, a phone's, one row at its right: the Desk's own tools (DeskTools: its usage, its model and, while it
-// runs, ⋮), none where it has none of them (a stopped Desk never run). Under it its warnings (`clear`: their Clear, on a
-// stopped Desk too). What waits on the user and its agents are in its drawer of Desks (desk/DeskDrawer.tsx, from the
-// topbar). On a PC (WIDE_QUERY) the topbar is the Desk's header, its status then its tools, and the Desk's column at the
-// left (desk/DeskPanel.tsx, in the sidebar): only the warnings then. No bar without anything in it.
+// Desk status bar: on a phone the Desk's own tools (DeskTools), none where it has none of them (a stopped Desk never
+// run); under them its warnings (`clear`: their Clear, on a stopped Desk too). On a PC (WIDE_QUERY) the tools are in the
+// topbar: only the warnings then. No bar without anything in it.
 export function DeskStatus({ name, state, actions, clear = actions?.clear }:
   { name: string; state: AppState | null; actions?: DeskActions; clear?: () => void }) {
   const wide = useWide(); // as the sidebar's (App.tsx)
@@ -524,13 +507,10 @@ function Usage({ usage, now }: { usage: HeadlessUsage; now: number }) {
 /** From this much of its context in use, the Desk suggests a Compact (the ctx and the button in orange); it never runs one. */
 const COMPACT_HINT_PCT = 70;
 
-// A running Desk's ⋮ (`actions`; a stopped one has none: its Start is all it does), at its status bar's end (as a pane's is in
-// its drawer's header: AgentMenu): what is done to its conversation. Compact… (Modals.tsx's dialog: its focus, then /compact;
-// between turns only, as the bridge allows), Reload rules while its child runs on rules from before the file changed (the
-// same session started again: App.tsx's flow, as the Rules sheet's Reload now), Clear and Stop, each through its
-// confirmation. Its settings (Rules, Schedules, its entry of config.json) are in Settings' Desks. ■ stays one tap away on the
-// chat's typing bubble: it only ends the turn. Once the context is COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context
-// on Compact… suggest it.
+// A running Desk's ⋮ (`actions`; a stopped one has none): what is done to its conversation, each through its
+// confirmation. Compact… and Reload rules between turns only, as the bridge allows. ■ is on the chat's typing bubble
+// instead: it only ends the turn. Once the context is COMPACT_HINT_PCT full, a small orange dot on ⋮ and the context on
+// Compact… suggest it.
 function DeskMenu({ name, o, actions }: { name: string; o?: OrchestratorView; actions?: DeskActions }) {
   const h = o?.headless;
   const ctx = h?.usage?.contextPct;
@@ -602,9 +582,8 @@ function ModelPicker({ o }: { o: OrchestratorView }) {
 const failingSchedules = (o: OrchestratorView): ScheduleView[] =>
   (o.schedules ?? []).filter((v) => v.last?.ok === false).sort((a, b) => a.last!.at - b.last!.at);
 
-// An orchestrator's warnings, one line each (what went wrong, since when) with what it offers: ■ (interrupt) and Clear. And
-// its schedules that failed last (the web's own line: their sheet says why), with Open, their sheet (schedules/Schedules.tsx). And
-// its reviews in crit that finished with no one to take them (review/Review.tsx): Copy, Show (the message), Dismiss.
+// An orchestrator's warnings, one line each: the bridge's, the web's own line for its schedules whose last run failed
+// (their sheet says why), and its reviews in crit no one could take (UndeliveredReview).
 function HeadlessWarnings({ o, reviews, clear }: { o: OrchestratorView; reviews: CritReview[]; clear?: () => void }) {
   const warnings = o.headless.warnings;
   const failing = failingSchedules(o);
@@ -663,7 +642,6 @@ function UndeliveredReview({ review }: { review: CritReview }) {
 
 // the bottom bars: the composer's and a read-only chat's ■
 const BAR = 'shrink-0 border-t border-(--color-border) bg-(--color-surface)';
-// a quick key: dim, the accent while pressed
 const QKEY = 'qkey shrink-0 text-(--color-text-dim) active:border-(--color-accent) active:bg-(--color-accent) active:text-white';
 
 // what the composer says it sends a quote of
@@ -701,21 +679,14 @@ const autoGrow = (t: HTMLTextAreaElement): void => {
 // The one composer: an agent's pane and an orchestrator's Desk alike. On a touch device Enter
 // inserts a newline and only the Send button sends, so the phone keyboard can't fire off half-typed
 // commands; on a PC Enter sends and Shift+Enter inserts a newline (composer-keys.ts). What is typed is
-// kept as the Desk's (`name`) or the pane's draft (drafts.ts) until it is sent. A headless
-// orchestrator's also takes images (+, or pasted), shown above it until sent (not kept as a draft).
-// While its question is open (`locked`) it takes nothing, its draft, quote and images as they are, Enter
-// and Send doing nothing: what is written about the question goes from the panel's own field
-// (PromptPanel.tsx's Chat about this), never from here.
-// A draft's quote (drafts.ts: a Desk's Reply, Ask on a to-do item) shows above it, ✕ drops it, and the
-// message sends it first. Nothing but a sent message empties the field: a quote is set beside the draft,
-// and text handed over from elsewhere goes after it (addToDraft). A Desk's message can also name the
-// repository it is about (RepoPicker, beside +): shown above it as a quote is, sent after the quote, then
-// dropped; none, the orchestrator chooses. While its chat is filtered to a topic, a message goes under it (topicLine,
-// after the quote; → # topic over the field, whose × sends the next one without it). Over it, what the Desk's latest
-// reply suggests sending next (SuggestionBar):
-// a tap sends one as written, its pencil puts it into the field; anything sent takes them away. None while it works
-// (`working`): the turn has no settled reply yet, and the bar, gone a moment later as the transcript catches up,
-// would drop the chat's ■ by its height as the thumb reaches for it.
+// kept as the Desk's (`name`) or the pane's draft (drafts.ts) until it is sent; a Desk's images are not.
+// While its question is open (`locked`) it takes nothing, its draft, quote and images as they are: what
+// is written about the question goes from the panel's own field (PromptPanel.tsx's Chat about this).
+// Nothing but a sent message empties the field: a quote is set beside the draft, and text handed over
+// from elsewhere goes after it (addToDraft). A message is its quote, its topic (topicLine), its repository
+// (repoLine), then its text. No suggestions while it works (`working`): the turn has no settled reply yet, and
+// the bar, gone a moment later as the transcript catches up, would drop the chat's ■ by its height as the thumb
+// reaches for it.
 function Composer({ paneId, desk, name, locked = false, working = false }:
   { paneId: string; desk: boolean; name: string; locked?: boolean; working?: boolean }) {
   const input = useRef<HTMLTextAreaElement>(null);
@@ -1102,10 +1073,7 @@ export function AgentMenu({ actions, paneId, wide = false }: { actions: AgentAct
   );
 }
 
-/** A running Desk's topbar. On a phone its square (desk/DeskDrawer.tsx's DesksButton), its name and status, its Topics
- *  (topics/Topics.tsx's TopicsButton: its list of topics), and "Needs you · n" (NeedsOpen): the square and that open its drawer of Desks (its usage, model and ⋮, Compact, Clear and Stop, are on its
- *  status bar). On a PC the Desk's header: its status, then its tools (`actions`: its ⋮'s). A pane's header
- *  is its drawer's (app/AgentDrawer.tsx). */
+/** A running Desk's topbar (DeskTopTitle, DeskTopRight). A pane's header is its drawer's (app/AgentDrawer.tsx). */
 export const deskTopbar = (paneId: string, name: string, actions?: DeskActions): Topbar => ({
   left: <DesksButton name={name} />,
   title: <DeskTopTitle name={name} own={<PaneTitle paneId={paneId} desk />} />,

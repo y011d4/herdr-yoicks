@@ -61,10 +61,9 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
   const listeners = new AbortController();
   const { signal } = listeners;
   let destroyed = false;
-  let held = false; // setHeld
+  let held = false;
   let holds = 0; // each hold: a scrollback read from before it never applies
 
-  // each pane opens fitted to width, scrolled to the bottom
   // null = auto-fit the pane width; a number = font px set by the pinch gesture
   let paneFontPx: number | null = null;
   // Bumped whenever a newer screen is rendered (WS push or HTTP read), so an
@@ -130,7 +129,7 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
   let wheelAccum = 0;
   let touchVelocity = 0; // px/ms, positive = finger moving down (scroll up)
   // when the finger last moved, by the event's own time (timeStamp), not when the page got to it: a page busy
-  // drawing handles a swipe's events late, and the lift then looked like a pause (no fling)
+  // drawing handles a swipe's events late, and the lift would look like a pause (no fling)
   let lastMoveAt = 0;
   const inputAt = (e: Event): number => e.timeStamp || performance.now();
   // Forward app-scroll wheel steps only for a gesture that began as a single
@@ -290,14 +289,11 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
   }
 
   // ── Continuous terminal buffer ──────────────────────────────────────────────
-  // #term-history holds the scrollback prefix (fetched from source=recent,
-  // refreshed at most every 10s while the user reads it) and #term-live holds the
-  // current screen (updated by WS pushes). The view is scrollable from the very
-  // first swipe — no modes.
+  // #term-history holds the scrollback prefix (source=recent, refreshed at most every 10s while
+  // the user reads it) and #term-live the current screen (WS pushes).
 
-  // Fetch the scrollback and place everything ABOVE the current screen into
-  // #term-history. source=recent ends with the lines currently on screen, so
-  // the live section's line count is dropped from its tail to avoid the overlap.
+  // source=recent ends with the lines currently on screen, so the live section's line count is
+  // dropped from its tail to avoid the overlap.
   async function loadHistoryPrefix(): Promise<boolean> {
     // Requires a live screen: source=recent ends with the current screen, and
     // without lastLiveAnsi we can't trim it off, so we'd duplicate it into history.
@@ -319,10 +315,7 @@ export function createTerminal(outputEl: HTMLElement, { paneId }: { paneId: stri
       const recentLines = (data.ansi ?? data.text ?? '').split('\n');
       const liveLineCount = lastLiveAnsi ? lastLiveAnsi.split('\n').length : 0;
       const prefix = recentLines.slice(0, Math.max(0, recentLines.length - liveLineCount)).join('\n');
-      // appScrollPane is driven by the WS pane_output push (server-computed from
-      // fresh herdr scroll metadata) — nothing to recompute here. It only affects
-      // the history-start marker below; an empty prefix on a full-screen app shows
-      // no marker.
+      // an empty prefix on a full-screen app (appScrollPane) shows no history-start marker
       // anchor by distance from the bottom: content only changes above the fold
       const fromBottom = outputEl.scrollHeight - outputEl.scrollTop - outputEl.clientHeight;
       if (prefix) historyEl.innerHTML = ansiToHtml(prefix);

@@ -5,17 +5,8 @@
  * MantineProvider, the app's theme), and synchronously (flushSync), so the engine measures and scrolls
  * the new DOM at once. A reset draws the log afresh (no <details> stays open across it); an append adds
  * to its end and leaves what is on show as it is (an open tool result stays open). The prose is
- * renderMarkdown's HTML, escaped (transcript.ts), in Mantine's Typography, each code block with a Copy over its top
- * right (CodeCopy); everything else is React's text. The class names the tests and e2e read (chat-item, chat-user, chat-assistant,
- * chat-result…) stay on their elements. On a Desk (createChatLog's `reply`) a message can be replied to
- * (Repliable): its quote goes into the composer, and a reply shows what it quotes on top (QuoteRef); an orchestrator's message
- * goes onto the to-do list with Add to to-do (createChatLog's `todo`: its Add to to-do line is sent as it is, and the
- * orchestrator works out the items, rules.md); and each message shows when it was sent (its transcript line's time: chatTime). A message an interrupt cut short says so
- * beside its time, as small and dim as it (transcript.ts's cuts): the user's "interrupted", the last words of the reply to it "cut off".
- * A Desk's post about a piece of work (its hidden topic or thread tag) has its topic, workers and summary on top (ThreadHead).
- * A Desk's chat (createChatLog's `deskName`) is its topics too (store.ts's deskTopics): a chip on top of a tagged post
- * (TopicChip), or a worker's name in it, filters it to one (store.topic): then it shows that topic's items, a line in place
- * of each run of the rest (Gap), and the user's messages no answer has come to yet at its end.
+ * renderMarkdown's HTML, escaped (transcript.ts); everything else is React's text. The class names the
+ * tests and e2e read (chat-item, chat-user, chat-assistant, chat-result…) stay on their elements.
  */
 import { ActionIcon, Anchor, Box, Button, Code, Divider, Group, Image, MantineProvider, Menu, Paper, Text, Typography, UnstyledButton, useMenuContext, usePopoverContext } from '@mantine/core';
 import { cloneElement, createContext, Fragment, memo, useContext, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type HTMLAttributes, type ReactElement, type ReactNode, type Ref, type SyntheticEvent } from 'react';
@@ -191,11 +182,10 @@ function TopicChip({ desk, slug }: { desk: string; slug: string }) {
 }
 
 /** A message of a Desk's outbox: sent, and not in its transcript yet. The user's bubble as the transcript's item will draw
- *  it, after the items (it is the latest), its images by their count after its time (their data stays in the bridge).
- *  Under it, in words, what became of it: while Claude Code holds it behind the turn running, a clock and what it waits for,
- *  its bubble a darker blue and no time yet (it comes with the transcript's item); where its child ended before taking it
- *  in, "Not sent" in the blocked color, with Resend, Copy and Dismiss beside it. Taken in: neither, a bubble as any other.
- *  A screen reader hears the change once, from createChatLog's live region. */
+ *  it, after the items, its images by their count (their data stays in the bridge). While Claude Code holds it behind
+ *  the turn running: a darker bubble, no time yet, and a clock with what it waits for; where its child ended before
+ *  taking it in: "Not sent", with Resend, Copy and Dismiss. A screen reader hears the change once, from createChatLog's
+ *  live region. */
 function Outgoing({ entry, today, act }: { entry: HeadlessOutgoing; today: number; act?: (id: string, resend: boolean) => void }) {
   const waiting = entry.state === 'queued';
   const lost = entry.state === 'undelivered';
@@ -237,13 +227,11 @@ const CLOCK_ICON = (
 const WAITING_BG = 'color-mix(in srgb, var(--color-accent) 50%, var(--color-bg))';
 
 /** A Desk's orchestrator at work (pane-view.ts: while its State says working), where its reply will come: a left bubble
- *  as its replies are, after the outbox (a message queued waits behind this turn), with three dots, what it is doing
- *  in its own words (`label`: its tool, "thinking…", "compacting…"), dim, and at its end ■ (`interrupt`), the turn's
- *  stop: on what it stops, just above the composer while the chat follows its end (a send brings it there), and away
- *  from Send, which a message written meanwhile still takes. Its width is its own, not its label's (cut short with an
- *  ellipsis), so ■ stays where the thumb found it as the label changes: 18rem, short of the chat's ↓ on a 390px phone,
- *  room for a tool and its argument. The dots pulse unless the user asks for less motion. A
- *  screen reader hears that it works from the Desk's live region (Pane.tsx), once, not each tool; ■ is a named button. */
+ *  after the outbox (a message queued waits behind this turn), with what it is doing (`label`: its tool, "thinking…",
+ *  "compacting…") and at its end ■ (`interrupt`), the turn's stop: on what it stops, and away from Send, which a message
+ *  written meanwhile still takes. Its width is its own, not its label's (cut short with an ellipsis), so ■ stays where
+ *  the thumb found it as the label changes: 18rem, short of the chat's ↓ on a 390px phone. A screen reader hears that it
+ *  works from the Desk's live region (Pane.tsx), once, not each tool. */
 function Typing({ label, interrupt }: { label: string | null; interrupt?: () => void }) {
   return label === null ? null : (
     <Paper className="chat-typing w-72 max-w-[92%] self-start rounded-[14px_14px_14px_4px]" withBorder bg="dark.7" px={12} py={8} data-typing="">
