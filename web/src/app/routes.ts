@@ -1,5 +1,5 @@
 /**
- * routes.ts — what a hash shows, decided from the State alone (pure; app/App.tsx renders it):
+ * routes.ts — what a hash shows, decided from the State alone (pure; app/routing.tsx renders it):
  *   #/desk/<name>    an orchestrator's Desk, running or stopped (Start); #/desk opens the default one
  *   #/pane/<id>      a pane, in a drawer over the screen it came from (an orchestrator's pane opens as its Desk)
  *   #/settings       Settings, in front of the screen it came from

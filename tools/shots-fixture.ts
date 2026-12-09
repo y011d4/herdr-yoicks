@@ -8,7 +8,8 @@
  * is no screen: one entry in web/src/shots/index.tsx's `shots`, drawn alone on this same data.
  */
 import type { ActivityEvent, ActivityResponse, AppState, ConfigResponse, ConfigSchedule, InterruptResponse, QuestionResponse, RulesResponse, ScheduleTemplate } from '../web/src/types.ts';
-import { quoteLine, type TimelineItem } from '../web/src/transcript.ts';
+import { quoteLine } from '../web/src/transcript/quotes.ts';
+import type { TimelineItem } from '../web/src/transcript.ts';
 
 /** The fixture's "now" (ms); the browser's clock is frozen 30s after it. */
 export const T0 = Date.UTC(2026, 0, 15, 9, 0, 0);

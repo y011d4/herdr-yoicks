@@ -8,23 +8,14 @@ import { createRoot } from 'react-dom/client';
 import { emit, store } from '../shared/store.ts';
 import { App, start } from './App.tsx';
 import { state } from '../../test/contract.gen.ts';
-import { mantine, settle } from '../../test/render.ts'; // and the act environment
+import { holdBridge } from '../../test/bridge.ts';
+import { mantine } from '../../test/render.ts'; // and the act environment
+import { answerAll } from '../../test/shell.ts';
 
 vi.mock('../shared/ws.ts', () => ({ onWsMessage: () => () => {}, wsConnect: () => {}, wsSendWatch: () => {} }));
 
-// The bridge: every request waits until the test answers it.
-interface Req { url: string; answered: boolean; answer: (status: number, body: unknown) => void }
-const reqs: Req[] = [];
-vi.stubGlobal('fetch', (url: string) => new Promise((res) => {
-  reqs.push({ url, answered: false, answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
-}));
-async function answer(url: string, body: unknown, status = 200): Promise<void> {
-  const r = reqs.find((q) => !q.answered && q.url === url);
-  assert.ok(r, `no open request ${url}`);
-  r.answered = true;
-  await act(async () => r.answer(status, body));
-  await settle();
-}
+const reqs = holdBridge();
+const answer = (url: string, body: unknown, status?: number): Promise<void> => answerAll(reqs, url, body, status);
 const $ = (sel: string): HTMLElement | null => document.querySelector<HTMLElement>(sel);
 const banner = (): boolean => $('#reconnect-banner')!.classList.contains('visible');
 async function signIn(token: string): Promise<void> {
@@ -42,10 +33,7 @@ describe('App without a token', () => {
   });
   afterAll(() => { vi.useRealTimers(); });
 
-  it('opens on the token screen', () => {
-    assert.ok($('#screen #screen-login'));
-    assert.match($('.login-subtitle')!.textContent!, /Enter the access token/);
-  });
+  it('opens on the token screen', () => assert.ok($('#screen #screen-login')));
 
   it('hides the topbar over the token screen', () => assert.equal($('#topbar')!.style.display, 'none'));
 

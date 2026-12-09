@@ -1,5 +1,5 @@
 /**
- * questions/QuestionCard.tsx — what a blocked worker waits on, as a card in its Desk's chat (ChatLog.tsx: under the worker's last
+ * questions/QuestionCard.tsx — what a blocked worker waits on, as a card in its Desk's chat (chat/Workers.tsx: under the worker's last
  * `→ blocked` notice while the chat has it, else at the chat's end, where it then stays: questions.ts's atChatEnd), answered there.
  *
  * Its AskUserQuestion, read whole from its transcript (questions.ts), is a card closed at first: who, how many questions and

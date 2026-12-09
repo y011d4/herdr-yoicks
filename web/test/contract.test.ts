@@ -2,7 +2,8 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { conversationItems, type TimelineItem } from '../src/transcript.ts';
+import { conversationItems } from '../src/transcript/conversation.ts';
+import type { TimelineItem } from '../src/transcript.ts';
 import { chatDom } from './render.ts';
 import { dashboardCards } from '../src/shared/dashboard-group.ts';
 import type { AppState } from '../src/types.ts';

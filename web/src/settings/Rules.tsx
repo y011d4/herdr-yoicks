@@ -19,7 +19,7 @@ import { getDraft, rulesDraftKey, setDraft } from '../shared/drafts.ts';
 
 import { store, subscribe as subscribeStore } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
-import { renderMarkdown } from '../transcript.ts';
+import { renderMarkdown } from '../transcript/markdown.ts';
 import type { RulesConflict, RulesResponse, RulesSaved } from '../types.ts';
 import { orchestratorLabel } from '../desk/AgentRow.tsx';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';

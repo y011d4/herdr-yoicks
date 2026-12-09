@@ -25,7 +25,7 @@ export function RowIcon({ label, title = label, children, ...rest }: { label: st
 export const icon = (paths: ReactNode, size = 16): ReactNode => (
   <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths}</svg>
 );
-/** Ask the orchestrator: a speech bubble, as ChatLog.tsx's REPLY_ICON. */
+/** Ask the orchestrator: a speech bubble, as chat/Message.tsx's REPLY_ICON. */
 export const BUBBLE = <path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z" />;
 /** Mark done. */
 export const CHECK = <path d="M20 6 9 17l-5-5" />;

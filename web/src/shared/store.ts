@@ -7,7 +7,9 @@ import { markSeen } from './dashboard-group.ts';
 import { pruneDrafts } from './drafts.ts';
 import { stored } from './storage.ts';
 import type { SeenDone } from './dashboard-group.ts';
-import { awaitingReply, splitThread, topicItems, type Awaiting, type TimelineItem, type Topics } from '../transcript.ts';
+import { awaitingReply, topicItems, type Awaiting, type Topics } from '../transcript/topics.ts';
+import { splitThread } from '../transcript/posts.ts';
+import type { TimelineItem } from '../transcript.ts';
 import type { AgentStatus, AppState, PaneNode, WorkspaceNode } from '../types.ts';
 
 const STORAGE_SEEN = 'herdr_seen_done'; // done panes already opened on this phone (SeenDone)
@@ -52,7 +54,7 @@ export function emit(): void {
   for (const fn of listeners) fn();
 }
 
-/** A new State (null: signed out), with an emit(); the shell's onStateUpdate (app/App.tsx) stays its caller's job. */
+/** A new State (null: signed out), with an emit(); the shell's onStateUpdate (app/routing.tsx) stays its caller's job. */
 export function setAppState(state: AppState | null): void {
   store.appState = state;
   if (state) pruneDrafts(state);
@@ -145,7 +147,7 @@ const dismissKey = (desk: string, w: Awaiting): string => `${desk}\n${w.post.ts}
 const NONE: Awaiting[] = [];
 let waits = { v: null as DeskTopics | null, dismissed, list: NONE };
 
-/** Desk `desk`'s posts waiting on the user's reply (transcript.ts's awaitingReply) but those dismissed here: [] while its
+/** Desk `desk`'s posts waiting on the user's reply (transcript/topics.ts's awaitingReply) but those dismissed here: [] while its
  *  chat isn't on show. The same array while neither changes.
  *  ponytail: from the chat on show alone, so another Desk's count leaves them out; the bridge reading its transcript
  *  would count them everywhere */

@@ -3,16 +3,9 @@ import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { createTerminal, type Terminal } from './terminal.ts';
 import { read } from '../../test/contract.gen.ts';
+import { holdBridge, type Req } from '../../test/bridge.ts';
 
-// The bridge: every request waits until the test answers it.
-interface Req { method: string; url: string; body?: string; answer: (status: number, body: unknown) => void }
 let reqs: Req[];
-beforeEach(() => {
-  reqs = [];
-  vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => new Promise((res) => {
-    reqs.push({ method: init.method ?? 'GET', url, body: init.body as string | undefined, answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
-  }));
-});
 const reads = () => reqs.filter((r) => r.url.includes('/read?source=visible'));
 const recent = () => reqs.filter((r) => r.url.includes('source=recent'));
 const scrolls = () => reqs.filter((r) => r.url.endsWith('/scroll'));
@@ -30,6 +23,7 @@ const tap = (el: HTMLElement, moveBy = 0) => {
 let el: HTMLElement;
 let term: Terminal;
 beforeEach(() => {
+  reqs = holdBridge();
   el = document.body.appendChild(document.createElement('div'));
   term = createTerminal(el, { paneId: 'p1' });
 });
@@ -100,19 +94,14 @@ describe('terminal', () => {
     assert.match(live().textContent!, /hello 日本語/);
   });
 
-  it('writes nothing for a read that lands after destroy()', async () => {
+  it.each([
+    ['writes nothing for a read that lands after destroy()', 200, read[1]],
+    ['writes no error for a read that fails after destroy()', 500, { error: { code: 'x', message: 'boom' } }],
+  ])('%s', async (_, status, body) => {
     const refreshed = term.refresh();
     term.destroy();
-    reads()[0].answer(200, read[1]);
+    reads()[0].answer(status, body);
     await refreshed;
-    assert.ok(live().querySelector('.loading-spinner'), 'still the spinner');
-  });
-
-  it('writes no error for a read that fails after destroy()', async () => {
-    const failed = term.refresh();
-    term.destroy();
-    reads()[0].answer(500, { error: { code: 'x', message: 'boom' } });
-    await failed;
     await flush();
     assert.ok(live().querySelector('.loading-spinner'), 'still the spinner');
   });
@@ -243,7 +232,7 @@ describe('terminal', () => {
     vi.advanceTimersByTime(300); // the page busy (a render, say): the lift comes to the handler 300 ms late
     at('touchend', [], t0 + 72);
     for (let i = 0; i < 20; i++) { await vi.advanceTimersByTimeAsync(80); for (const r of scrolls()) r.answer(200, { ok: true }); }
-    const steps = scrolls().reduce((n, r) => n + JSON.parse(r.body!).steps, 0);
+    const steps = scrolls().reduce((n, r) => n + r.body.steps, 0);
     // the swipe itself forwards 160 px / 12 px = 13 steps; a fling goes on past them
     assert.ok(steps > 13, `a fling after the lift (steps sent: ${steps})`);
   });

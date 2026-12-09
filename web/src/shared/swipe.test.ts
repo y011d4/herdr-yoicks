@@ -26,9 +26,7 @@ describe('gesture', () => {
     ['a press that moves after stays a press', [at(2, 2, LONG_PRESS), at(60, 0, LONG_PRESS + 50)], 'press'],
     ['a scroll before LONG_PRESS is no press', [at(0, SLOP, LONG_PRESS - 100), at(0, SLOP, LONG_PRESS + 100)], 'scroll'],
     ['a swipe before LONG_PRESS is no press', [at(SLOP, 0, 200), at(SLOP, 0, LONG_PRESS + 100)], 'swipe'],
-  ])('%s', (_, pts, want) => {
-    assert.equal(read(...pts), want);
-  });
+  ])('%s', (_, pts, want) => assert.equal(read(...pts), want));
 });
 
 describe('swipeEnd', () => {
@@ -39,7 +37,5 @@ describe('swipeEnd', () => {
     ['left short of OPEN_AT goes back', -OPEN_AT + 1, 300, 'back'],
     ['no move goes back', 0, 300, 'back'],
     ['a row of no width is never done', 0, 0, 'back'],
-  ])('a swipe let go %s', (_, off, width, want) => {
-    assert.equal(swipeEnd(off, width), want);
-  });
+  ])('a swipe let go %s', (_, off, width, want) => assert.equal(swipeEnd(off, width), want));
 });

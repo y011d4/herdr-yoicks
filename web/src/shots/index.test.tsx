@@ -22,7 +22,6 @@ describe('a shot', () => {
   });
 
   it('draws the catalog at #/shot', () => assert.equal(document.body.dataset.shot, 'index'));
-
   it('leaves the origin’s storage as it was', () => assert.equal(origin.getItem('herdr_drafts'), '{"home:personal":"unsent"}'));
 
   it('starts from a storage of its own holding the token alone', () => {

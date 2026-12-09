@@ -1,5 +1,5 @@
 /**
- * Settings (#/settings) over the screen it was opened from (app/App.tsx keeps that screen under it, a Desk running).
+ * Settings (#/settings) over the screen it was opened from (app/routing.tsx keeps that screen under it, a Desk running).
  * Escape closes it only with no confirm over it (sheet.ts's useSheetEscape). The focus starts at its top, not on ✕,
  * whose ring would show when it opens by no tap (a notification's). No scroll lock: nothing under it scrolls the page.
  *

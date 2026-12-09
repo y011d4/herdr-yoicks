@@ -29,7 +29,5 @@ describe('isQuestion', () => {
   it("takes an AskUserQuestion's tab (its Chat about this) for a question", () => {
     assert.equal(isQuestion(menu('  3. Type something.', '─'.repeat(40), '  4. Chat about this')), true);
   });
-  it('takes any other menu for a permission', () => {
-    assert.equal(isQuestion(menu()), false);
-  });
+  it('takes any other menu for a permission', () => assert.equal(isQuestion(menu()), false));
 });

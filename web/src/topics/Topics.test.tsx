@@ -9,9 +9,11 @@ import { act, type ReactNode } from 'react';
 import { readActivity } from './activity.ts';
 import { setAppState, setTopic, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
-import { quoteLine, type TimelineItem } from '../transcript.ts';
+import { quoteLine } from '../transcript/quotes.ts';
+import type { TimelineItem } from '../transcript.ts';
 import type { ChatLog } from '../chat/pane-view.ts';
-import { createChatLog, showTodoSource } from '../chat/ChatLog.tsx';
+import { createChatLog } from '../chat/ChatLog.tsx';
+import { showTodoSource } from '../chat/Message.tsx';
 import type { ActivityEvent, AppState } from '../types.ts';
 import { setTopicsFolded, showTopicList, TopicBar, TopicsButton, TopicSheet, TopicsMenu, TopicsPane } from './Topics.tsx';
 import { state as recorded } from '../../test/contract.gen.ts';
@@ -94,11 +96,26 @@ describe("a Desk's chat by topic", () => {
     assert.ok($(chat, '.chat-thread [data-agent="w-review"]'));
   });
 
-  it("filters the chat in place from a post's chip: its items, a line per run of the rest, the unanswered message at its end", async () => {
-    await fire(() => $(chat, '[data-topic="img"]')!.click());
-    assert.deepEqual(store.topic, IMG);
-    assert.deepEqual(shown(), ['Add image paste.', 'Plan.', '[yoicks] started w-review (pane p3) in /src/a; delivered to w-review: go', 'It waits for CI.',
-      '— 2 messages in other topics —', 'one more thing', '(pending)']);
+  describe("filtered in place from a post's chip", () => {
+    beforeEach(() => fire(() => $(chat, '[data-topic="img"]')!.click()));
+
+    it('is on its topic', () => assert.deepEqual(store.topic, IMG));
+
+    it('shows its items, a line per run of the rest, the unanswered message at its end', () =>
+      assert.deepEqual(shown(), ['Add image paste.', 'Plan.', '[yoicks] started w-review (pane p3) in /src/a; delivered to w-review: go', 'It waits for CI.',
+        '— 2 messages in other topics —', 'one more thing', '(pending)']));
+
+    it('shows the rest of a run dimmed at its line, and hides it again', async () => {
+      await fire(() => $(chat, '[data-action="topic-gap"]')!.click());
+      assert.deepEqual(texts(chat, '[data-topic-peek] .chat-md'), ['Fix the flaky test.', 'A race.']);
+      await fire(() => $(chat, '[data-action="topic-gap"]')!.click());
+      assert.ok($(chat, '[data-topic-peek]') === null);
+    });
+
+    it('shows the whole chat again at the chip picked again', async () => {
+      await fire(() => $(chat, '[data-topic="img"]')!.click());
+      assert.equal(store.topic, null);
+    });
   });
 
   it("files an older thread tag's posts under its topic", async () => {
@@ -106,53 +123,36 @@ describe("a Desk's chat by topic", () => {
     assert.deepEqual(shown(), ['— 4 messages in other topics —', 'Fix the flaky test.', 'A race.', 'one more thing', '(pending)']);
   });
 
-  it('shows the rest of a run dimmed at its line, and hides it again', async () => {
-    await fire(() => $(chat, '[data-topic="img"]')!.click());
-    await fire(() => $(chat, '[data-action="topic-gap"]')!.click());
-    assert.deepEqual(texts(chat, '[data-topic-peek] .chat-md'), ['Fix the flaky test.', 'A race.']);
-    await fire(() => $(chat, '[data-action="topic-gap"]')!.click());
-    assert.ok($(chat, '[data-topic-peek]') === null);
-  });
-
-  it('shows the whole chat again at the chip picked again', async () => {
-    await fire(() => $(chat, '[data-topic="img"]')!.click());
-    await fire(() => $(chat, '[data-topic="img"]')!.click());
-    assert.equal(store.topic, null);
-  });
-
   describe('the bar over it', () => {
     let bar: HTMLElement;
     beforeEach(async () => { bar = await draw(<TopicBar desk="personal" />); });
 
-    it("isn't there while the chat shows all", () => {
-      assert.equal(bar.textContent, '');
-    });
+    it("isn't there while the chat shows all", () => assert.equal(bar.textContent, ''));
 
-    it('says its topic, its workers and how many of the chat\'s items it shows', async () => {
-      await fire(() => setTopic('personal', 'img'));
-      assert.equal($(bar, '[data-topic-bar]')!.textContent, 'Showing# imgw-review5 of 7Show all ×');
-    });
+    describe('filtered to a topic', () => {
+      beforeEach(() => fire(() => setTopic('personal', 'img')));
 
-    it('shows the whole chat again at Show all', async () => {
-      await fire(() => setTopic('personal', 'w-docs'));
-      await fire(() => $(bar, '[data-action="topic-clear"]')!.click());
-      assert.equal(store.topic, null);
-    });
+      it("says its topic, its workers and how many of the chat's items it shows", () =>
+        assert.equal($(bar, '[data-topic-bar]')!.textContent, 'Showing# imgw-review5 of 7Show all ×'));
 
-    it('shows the whole chat again at Escape', async () => {
-      await fire(() => setTopic('personal', 'img'));
-      await escape();
-      assert.equal(store.topic, null);
-      assert.equal(chat.querySelectorAll('.chat-item').length, CHAT.length);
-    });
+      it('shows the whole chat again at Show all', async () => {
+        await fire(() => $(bar, '[data-action="topic-clear"]')!.click());
+        assert.equal(store.topic, null);
+      });
 
-    it('leaves an Escape typed in a field to the field', async () => {
-      await fire(() => setTopic('personal', 'img'));
-      const field = document.body.appendChild(document.createElement('textarea'));
-      field.focus();
-      await escape(field);
-      field.remove();
-      assert.deepEqual(store.topic, IMG);
+      it('shows the whole chat again at Escape', async () => {
+        await escape();
+        assert.equal(store.topic, null);
+        assert.equal(chat.querySelectorAll('.chat-item').length, CHAT.length);
+      });
+
+      it('leaves an Escape typed in a field to the field', async () => {
+        const field = document.body.appendChild(document.createElement('textarea'));
+        field.focus();
+        await escape(field);
+        field.remove();
+        assert.deepEqual(store.topic, IMG);
+      });
     });
   });
 
@@ -235,9 +235,7 @@ describe("a PC's Topics ▾ (its pane folded)", () => {
       await show();
     });
 
-    it('says one moved on Topics ▾', () => {
-      assert.ok($(menu, '.mantine-Indicator-indicator'));
-    });
+    it('says one moved on Topics ▾', () => assert.ok($(menu, '.mantine-Indicator-indicator')));
 
     it('lists them last updated first, a dot only on what came after the look', async () => {
       await open();
@@ -270,55 +268,45 @@ describe("a PC's Topics ▾ (its pane folded)", () => {
   });
 });
 
-describe("a phone's topics", () => {
+describe("a phone's topbar Topics and its sheet", () => {
+  let bar: HTMLElement;
+  let setWide: (on: boolean) => Promise<void>;
   const rows = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('[data-topic-sheet] [data-action^="topic-"]')];
-
-  it('marks them on its sheet as Topics ▾ does, its close being the look', async () => {
+  const button = (): HTMLElement | null => $(bar, '[data-action="topics-sheet"]');
+  beforeEach(async () => {
+    setWide = fakeMedia(WIDE_QUERY, false);
     events = EVENTS;
-    await draw(<TopicSheet desk="personal" />);
+    bar = await draw(<><TopicsButton desk="personal" /><TopicSheet desk="personal" /></>);
     await settle();
-    await fire(() => showTopicList(true));
-    assert.deepEqual(rows().map((e) => e.dataset.action), ['topic-img', 'topic-w-docs']);
-    assert.deepEqual(rows().filter((e) => $(e, '[data-topic-new]')).map((e) => e.dataset.action), ['topic-img']);
-    await fire(() => showTopicList(false));
-    await settle();
-    assert.deepEqual(seenPosts, [{ id: 3 }]);
   });
 
-  describe("its topbar's Topics", () => {
-    let bar: HTMLElement;
-    let setWide: (on: boolean) => Promise<void>;
-    const button = (): HTMLElement | null => $(bar, '[data-action="topics-sheet"]');
-    beforeEach(async () => {
-      setWide = fakeMedia(WIDE_QUERY, false);
-      events = EVENTS;
-      bar = await draw(<><TopicsButton desk="personal" /><TopicSheet desk="personal" /></>);
-      await settle();
-    });
+  it('counts on its corner those updated since the last look', () => {
+    assert.equal($(bar, '[data-topics-new]')!.textContent, '1');
+    assert.equal(button()!.getAttribute('aria-label'), 'Topics, 1 updated since you last looked');
+  });
 
-    it('counts on its corner those updated since the last look', () => {
-      assert.equal($(bar, '[data-topics-new]')!.textContent, '1');
-      assert.equal(button()!.getAttribute('aria-label'), 'Topics, 1 updated since you last looked');
-    });
+  it('dots on its sheet those updated since the last look', async () => {
+    await fire(() => showTopicList(true));
+    assert.deepEqual(rows().filter((e) => $(e, '[data-topic-new]')).map((e) => e.dataset.action), ['topic-img']);
+  });
 
-    it('opens the sheet, a pick filtering the chat and the close being the look', async () => {
-      await fire(() => button()!.click());
-      assert.deepEqual(rows().map((e) => e.dataset.action), ['topic-img', 'topic-w-docs']);
-      assert.equal(button()!.getAttribute('aria-expanded'), 'true');
-      await fire(() => document.querySelector<HTMLElement>('[data-topic-sheet] [data-action="topic-img"]')!.click());
-      await settle();
-      assert.deepEqual([store.topic, seenPosts], [IMG, [{ id: 3 }]]);
-    });
+  it('opens the sheet, a pick filtering the chat and the close being the look', async () => {
+    await fire(() => button()!.click());
+    assert.deepEqual(rows().map((e) => e.dataset.action), ['topic-img', 'topic-w-docs']);
+    assert.equal(button()!.getAttribute('aria-expanded'), 'true');
+    await fire(() => document.querySelector<HTMLElement>('[data-topic-sheet] [data-action="topic-img"]')!.click());
+    await settle();
+    assert.deepEqual([store.topic, seenPosts], [IMG, [{ id: 3 }]]);
+  });
 
-    it('counts nothing once nothing is new', async () => {
-      await fire(() => setAppState(withSeen(3)));
-      assert.ok($(bar, '[data-topics-new]') === null && button()!.getAttribute('aria-label') === 'Topics');
-    });
+  it('counts nothing once nothing is new', async () => {
+    await fire(() => setAppState(withSeen(3)));
+    assert.ok($(bar, '[data-topics-new]') === null && button()!.getAttribute('aria-label') === 'Topics');
+  });
 
-    it("isn't there on a PC, whose pane has them", async () => {
-      await setWide(true);
-      assert.ok(button() === null);
-    });
+  it("isn't there on a PC, whose pane has them", async () => {
+    await setWide(true);
+    assert.ok(button() === null);
   });
 });
 
@@ -339,25 +327,21 @@ describe("a PC's right pane of topics", () => {
     await settle();
   };
 
-  describe('its list', () => {
+  describe('with its log read', () => {
     beforeEach(async () => {
       events = EVENTS;
       await pane();
     });
 
-    it('is Everything, then the topics last updated first', () => {
-      assert.deepEqual(picks(), ['', 'img', 'w-docs'], 'img: its worker moved last');
-    });
+    it('lists Everything, then the topics last updated first', () => assert.deepEqual(picks(), ['', 'img', 'w-docs'], 'img: its worker moved last'));
 
     it("has Everything current while the chat shows all, with the chat's count of items", () => {
       assert.deepEqual(current(), ['']);
       assert.ok($(p, '[data-pick=""]')!.textContent!.includes('7 items'));
     });
 
-    it('shows each topic with its latest summary and its workers by name', () => {
-      const img = $(p, '[data-pick="img"]')!;
-      assert.ok(img.textContent!.includes('PR #1 is open') && img.textContent!.includes('w-review'));
-    });
+    it('shows each topic with its latest summary and its workers by name', () =>
+      assert.ok(['PR #1 is open', 'w-review'].every((w) => $(p, '[data-pick="img"]')!.textContent!.includes(w))));
 
     it('filters the chat at a pick, marking it current', async () => {
       await pick('img');
@@ -377,34 +361,27 @@ describe("a PC's right pane of topics", () => {
       await pick('');
       assert.deepEqual([store.topic, current()], [null, ['']]);
     });
-  });
 
-  describe('its dots', () => {
-    beforeEach(async () => {
-      events = EVENTS;
-      await pane();
-    });
-
-    it('are on those updated since the last look, its head counting them', () => {
+    it('dots those updated since the last look, its head counting them', () => {
       assert.deepEqual(dots(), ['img']);
       assert.equal($(p, '[data-topics-new]')!.textContent, '1 updated');
     });
 
-    it("are off the topic on show, looked at on this device alone, the Desk's mark staying", async () => {
+    it("dots nothing on the topic on show, looked at on this device alone, the Desk's mark staying", async () => {
       await pick('img');
       await settle();
       assert.deepEqual([dots(), $(p, '[data-topics-new]'), seenPosts], [[], null, []]);
       assert.deepEqual(JSON.parse(localStorage.getItem('herdr_topics_looked')!), { personal: { img: 3 } });
     });
 
-    it("stay off news of the topic on show, looked at as it comes", async () => {
+    it('dots no news of the topic on show, looked at as it comes', async () => {
       await pick('img');
       await settle();
       await news(4);
       assert.deepEqual(dots(), []);
     });
 
-    it('come back on news of a topic looked at once it is no longer on show', async () => {
+    it('dots news of a topic looked at once it is no longer on show', async () => {
       await pick('img');
       await settle();
       await pick('');
@@ -412,27 +389,9 @@ describe("a PC's right pane of topics", () => {
       assert.deepEqual(dots(), ['img']);
     });
 
-    it("are marked all looked at by its head's count, up to the newest", async () => {
+    it("marks them all looked at by its head's count, up to the newest", async () => {
       await fire(() => $(p, '[data-action="topics-seen"]')!.click());
       assert.deepEqual(seenPosts, [{ id: 3 }]);
-    });
-  });
-
-  it("is a Desk's first look as it first shows one never looked at, once", async () => {
-    setAppState(withSeen(0));
-    events = EVENTS;
-    await act(async () => { await readActivity('personal'); }); // its log as read (not an earlier test's)
-    await pane();
-    events = [...EVENTS];
-    await fire(() => setAppState(withSeen(0, 4)));
-    await settle(); // read again, the State's mark not moved yet
-    assert.deepEqual(seenPosts, [{ id: 3 }]);
-  });
-
-  describe('folded', () => {
-    beforeEach(async () => {
-      events = EVENTS;
-      await pane();
     });
 
     it('hides Topics ▾ while it shows, its handle on its left edge', () => {
@@ -456,6 +415,17 @@ describe("a PC's right pane of topics", () => {
       assert.equal(localStorage.getItem('herdr_topics_folded'), null);
       assert.ok(document.activeElement === $(p, '[data-action="topics-fold"]'));
     });
+  });
+
+  it("is a Desk's first look as it first shows one never looked at, once", async () => {
+    setAppState(withSeen(0));
+    events = EVENTS;
+    await act(async () => { await readActivity('personal'); }); // its log as read (not an earlier test's)
+    await pane();
+    events = [...EVENTS];
+    await fire(() => setAppState(withSeen(0, 4)));
+    await settle(); // read again, the State's mark not moved yet
+    assert.deepEqual(seenPosts, [{ id: 3 }]);
   });
 
   it('shows Everything alone while the chat has no topic', async () => {

@@ -106,26 +106,19 @@ describe('notify', () => {
     assert.deepEqual(getToasts(), []);
   });
 
-  it.each<[string, string, () => void, string]>([
-    ["a pane's", 'p3', () => notifyAgentStatus(done), 'p3'],
-    ["a Desk's to-do reminder", 'hl:pilot', () => notifyOrchestratorAlert(alert('pilot', 'todo', 'rotate the key')), '#/desk/pilot'],
-  ])('closes %s notification registered as the page shows it', async (_, pane, notify, tag) => {
+  it.each<[string, string, boolean, () => void, string[]]>([
+    ["closes a pane's notification registered as the page shows it", 'p3', false, () => notifyAgentStatus(done), ['p3']],
+    ["closes a Desk's to-do reminder notification registered as the page shows it", 'hl:pilot', false,
+      () => notifyOrchestratorAlert(alert('pilot', 'todo', 'rotate the key')), ['#/desk/pilot']],
+    ['keeps a notification registered as the page shows the pane Settings covers', 'p3', true, () => notifyAgentStatus(done), []],
+  ])('%s', async (_, pane, covered, notify, tags) => {
     worker(async () => ({ showNotification: async () => { hidden = false; }, ...closing }));
     store.view.activePaneId = pane;
+    store.view.settingsOpen = covered;
     notify();
     await settle();
     await settle();
-    assert.deepEqual(closed, [tag]);
-  });
-
-  it('keeps a notification registered as the page shows the pane Settings covers', async () => {
-    worker(async () => ({ showNotification: async () => { hidden = false; }, ...closing }));
-    store.view.activePaneId = 'p3';
-    store.view.settingsOpen = true;
-    notifyAgentStatus(done);
-    await settle();
-    await settle();
-    assert.deepEqual(closed, []);
+    assert.deepEqual(closed, tags);
   });
 
   it('shows a notification for the pane Settings covers when the page shows as the registration resolves', async () => {

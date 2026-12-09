@@ -2,6 +2,8 @@
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { read, state, transcript } from '../../test/contract.gen.ts';
+import { holdBridge, sent, type Req } from '../../test/bridge.ts';
+import { said, user } from '../../test/chat.ts';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { createPaneView, type PanelPrompt, type PaneView } from './pane-view.ts';
 import { promptIdentity } from '../questions/prompt.ts';
@@ -20,11 +22,8 @@ const push = (msg: WsMessage) => { for (const fn of wsListeners) fn(msg); };
 const SESSION = transcript[0].sessionId!;
 const items = (paneId: string, list: TimelineItem[], cursor: number, reset = false, sessionId = SESSION): void =>
   push({ type: 'transcript_items', paneId, available: true, sessionId, items: list, cursor, reset });
-const said = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });
 const lines = (word: string) => ({ ansi: Array.from({ length: 40 }, (_, i) => `${word}-${i}`).join('\n') });
 
-// The bridge: every request waits until the test answers it.
-interface Req { method: string; url: string; body: any; answered: boolean; answer: (status: number, body: unknown) => void }
 let reqs: Req[];
 const flush = async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); };
 /** Answers the first open request whose "METHOD url" contains `match`, and lets the app go on. */
@@ -65,17 +64,12 @@ function openOnTerminal(paneId: string): void {
   open(paneId);
   view.setMode('terminal', true);
   view.destroy();
-  reqs = [];
+  reqs.length = 0;
   open(paneId);
 }
 
 beforeEach(() => {
-  reqs = [];
-  vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => new Promise((res) => {
-    const q: Req = { method: init.method ?? 'GET', url, body: init.body === undefined ? undefined : JSON.parse(String(init.body)), answered: false,
-      answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) };
-    reqs.push(q);
-  }));
+  reqs = holdBridge();
   localStorage.clear();
   clearToasts();
   setAppState(structuredClone(state)); // p1: claude working; p6: claude blocked
@@ -92,13 +86,9 @@ afterEach(() => {
 describe('pane view: chat', () => {
   it('opens a Claude pane on its chat, reading its transcript before any screen', async () => {
     open('p1');
-    assert.equal(store.view.paneViewMode, 'chat');
-    assert.equal(terminal().style.display, 'none');
-    assert.deepEqual(reqs.map((q) => q.url), ['/api/panes/p1/transcript']);
+    assert.deepEqual([store.view.paneViewMode, terminal().style.display, sent(reqs)], ['chat', 'none', ['GET /api/panes/p1/transcript']]);
     await answer('/transcript', transcript[0]);
-    assert.deepEqual(calls.toggle, [true]);
-    assert.equal(chatLog().style.display, '');
-    assert.equal(drawn(), 2);
+    assert.deepEqual([calls.toggle, chatLog().style.display, drawn()], [[true], '', 2]);
   });
 
   it('appends its own items to those drawn', async () => {
@@ -106,8 +96,7 @@ describe('pane view: chat', () => {
     const first = chatLog().firstElementChild;
     items('p2', [said('not ours')], 400);
     items('p1', [said('and more')], 300);
-    assert.equal(drawn(), 3);
-    assert.ok(chatLog().firstElementChild === first);
+    assert.deepEqual([drawn(), chatLog().firstElementChild === first], [3, true]);
   });
 
   it('draws a new session afresh', async () => {
@@ -151,12 +140,11 @@ describe('pane view: chat', () => {
     view.destroy();
     assert.equal(wsListeners.size, 0, 'off the socket');
     await answer('/transcript', transcript[0]);
-    assert.deepEqual(calls.toggle, []);
-    assert.equal(chatLog().innerHTML, '');
+    assert.deepEqual([calls.toggle, chatLog().innerHTML], [[], '']);
     store.view.paneViewMode = 'chat';
     view.setMode('terminal', true); // an answer landing after the pane was left
     assert.equal(store.view.paneViewMode, 'chat', "the next pane's mode untouched");
-    reqs = [];
+    reqs.length = 0;
     open('p1');
     assert.deepEqual(reqs.map((q) => q.url), ['/api/panes/p1/transcript'], 'no terminal choice kept');
   });
@@ -213,8 +201,7 @@ describe('pane view: suspended (a Desk under a drawer)', () => {
     store.view.paneViewMode = 'terminal'; // the drawer's
     calls.toggle = [];
     view.resume();
-    assert.equal(store.view.paneViewMode, 'chat');
-    assert.deepEqual(calls.toggle, [true]);
+    assert.deepEqual([store.view.paneViewMode, calls.toggle], ['chat', [true]]);
     items('p1', transcript[0].items!, transcript[0].cursor!, true); // the re-sent watch's tail, as shown
     assert.ok(chatLog().firstElementChild === first, 'not redrawn');
     items('p1', [said('after')], 999);
@@ -261,8 +248,7 @@ describe('pane view: suspended (a Desk under a drawer)', () => {
     view.setMode('terminal', false);
     assert.equal(terminal().style.display, 'none', 'not under the drawer');
     view.resume();
-    assert.equal(store.view.paneViewMode, 'terminal');
-    assert.equal(terminal().style.display, '');
+    assert.deepEqual([store.view.paneViewMode, terminal().style.display], ['terminal', '']);
   });
 
   it("leaves the scrollback of a terminal look from before it to the resume's", async () => {
@@ -334,8 +320,7 @@ describe('pane view: the chat’s ↓', () => {
     scroll(1200);
     more('one');
     more('two');
-    assert.equal(log.scrollTop, 1200);
-    assert.deepEqual(calls.jump, ['away', 'away+new']);
+    assert.deepEqual([log.scrollTop, calls.jump], [1200, ['away', 'away+new']]);
   });
 
   it('goes once the chat is back at its end by hand, which follows appends again', async () => {
@@ -363,8 +348,7 @@ describe('pane view: the chat’s ↓', () => {
     const log = await opened();
     more('one');
     tail(transcript[0].items!, 1000);
-    assert.equal(log.scrollTop, log.scrollHeight);
-    assert.deepEqual(calls.jump, []);
+    assert.deepEqual([log.scrollTop, calls.jump], [log.scrollHeight, []]);
   });
 
   describe('tapped', () => {
@@ -381,8 +365,7 @@ describe('pane view: the chat’s ↓', () => {
       await away();
       more('one');
       view.toBottom();
-      assert.deepEqual(to, [{ top: 2100, behavior: 'smooth' }]);
-      assert.deepEqual(calls.jump, ['away', 'away+new', 'end']);
+      assert.deepEqual([to, calls.jump], [[{ top: 2100, behavior: 'smooth' }], ['away', 'away+new', 'end']]);
     });
 
     it('follows an append on the way down', async () => {
@@ -390,8 +373,7 @@ describe('pane view: the chat’s ↓', () => {
       view.toBottom();
       scroll(900);
       more('one');
-      assert.equal(log.scrollTop, 2100);
-      assert.deepEqual(calls.jump.at(-1), 'end');
+      assert.deepEqual([log.scrollTop, calls.jump.at(-1)], [2100, 'end']);
     });
 
     it("gives the scroll back to the user's own scroll up on the way down", async () => {
@@ -410,8 +392,7 @@ describe('pane view: the chat’s ↓', () => {
     const log = await opened();
     scroll(100);
     view.toBottom();
-    assert.equal(log.scrollTop, 2000);
-    assert.deepEqual(calls.jump, ['away', 'end']);
+    assert.deepEqual([log.scrollTop, calls.jump], [2000, ['away', 'end']]);
   });
 
   it('is never there over the terminal, where a late tap does nothing', async () => {
@@ -433,8 +414,7 @@ describe('pane view: the chat’s ↓', () => {
     log.querySelector('img')!.dispatchEvent(new Event('load')); // which doesn't bubble: heard on its way down
     tall = 300;
     resized();
-    assert.equal(log.scrollTop, top);
-    assert.deepEqual(calls.jump, atEnd ? [] : ['away']);
+    assert.deepEqual([log.scrollTop, calls.jump], [top, atEnd ? [] : ['away']]);
   });
 
   describe('a card opened to be answered (its unpin, QuestionCard.tsx)', () => {
@@ -498,9 +478,8 @@ describe('pane view: answer panel', () => {
 
   it('feeds the prompt read off the screen, its identity and the screen', async () => {
     await blocked();
-    assert.deepEqual(shown()!.parsed!.options.map((o) => o.label), ['apple', 'banana', 'cherry']);
-    assert.equal(shown()!.parsed!.question, 'Pick a fruit');
-    assert.equal(shown()!.id, promptIdentity(ASK));
+    const { parsed, id } = shown()!;
+    assert.deepEqual([parsed!.options.map((o) => o.label), parsed!.question, id], [['apple', 'banana', 'cherry'], 'Pick a fruit', promptIdentity(ASK)]);
     assert.match(shown()!.screen!, /banana/);
   });
 
@@ -514,8 +493,7 @@ describe('pane view: answer panel', () => {
     assert.match(shown()!.screen!, /status bar/);
     await vi.advanceTimersByTimeAsync(1200);
     await answer(PROMPT, { ansi: ASK.replace('Pick a fruit', 'Pick another') });
-    assert.equal(shown()!.parsed!.question, 'Pick another');
-    assert.notEqual(shown()!.id, first.id);
+    assert.deepEqual([shown()!.parsed!.question, shown()!.id !== first.id], ['Pick another', true]);
   });
 
   it('feeds none once the pane is no longer blocked', async () => {
@@ -572,7 +550,6 @@ describe("pane view: a Desk's suggestions", () => {
     await answer('/transcript', { ...transcript[0], items: [said('Ready.\n\n<!-- suggest\nお願い\n-->')] });
   }
   const turn = (list: TimelineItem[], cursor: number) => items('hl:pilot', list, cursor);
-  const user = (text: string): TimelineItem => ({ kind: 'user', text, sidechain: false, ts: null });
 
   it("tells its latest reply's once they change", async () => {
     await replied();
@@ -632,7 +609,7 @@ describe("pane view: a Desk's orchestrator at work", () => {
   const shown = (): string => bubble()!.textContent + (stop()?.querySelector('svg') ? '■' : '');
   const turn = (list: TimelineItem[], cursor: number, reset = false): void => items('hl:personal', list, cursor, reset);
   const tool: TimelineItem = { kind: 'tool_use', id: 't1', name: 'agent_read', summary: 'wc-shell', todos: null, ask: null, sidechain: false, ts: null };
-  async function working(list: TimelineItem[] = [{ kind: 'user', text: 'look at it', sidechain: false, ts: null }]): Promise<void> {
+  async function working(list: TimelineItem[] = [user('look at it')]): Promise<void> {
     store.view.deskMode = true;
     stops = 0;
     open('hl:personal', { interrupt: () => stops++ });
