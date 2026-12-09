@@ -15,6 +15,8 @@ import (
 	"testing/fstest"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -151,7 +153,7 @@ func TestRemoveOwnWorktree(t *testing.T) {
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	t.Setenv("GIT_CONFIG_GLOBAL", "/dev/null")
 	t.Setenv("GIT_CONFIG_NOSYSTEM", "1")
-	own := accountForConfigDir("", "")
+	own := account.ForConfigDir("", "")
 	eq := func(t *testing.T, got, want any) {
 		t.Helper()
 		if got != want {
@@ -173,7 +175,7 @@ func TestRemoveOwnWorktree(t *testing.T) {
 		gitT(t, "-C", repo, "remote", "add", "origin", filepath.Join(dir, "origin.git"))
 		gitT(t, "-C", repo, "push", "-q", "origin", "main")
 		gitT(t, "-C", repo, "remote", "set-head", "origin", "main")
-		wt = repo + "-wt-" + unsafePathChars.ReplaceAllString(branch, "-")
+		wt = repo + "-wt-" + gitx.UnsafePathChars.ReplaceAllString(branch, "-")
 		gitT(t, "-C", repo, "worktree", "add", "-q", "-b", branch, wt)
 		gitT(t, "-C", wt, "commit", "-q", "--allow-empty", "-m", "work")
 		os.MkdirAll(filepath.Join(wt, "bin"), 0o755)

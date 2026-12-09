@@ -27,6 +27,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -85,7 +86,7 @@ func TestClaudeLive(t *testing.T) {
 			os.WriteFile(out, data, 0o600)
 		}
 		// its own transcripts only: the dir must be its temp dir's slug
-		files, _ := filepath.Glob(filepath.Join(osHomedir(), ".claude", "projects", "*", h.session()+".jsonl"))
+		files, _ := filepath.Glob(filepath.Join(account.Home(), ".claude", "projects", "*", h.session()+".jsonl"))
 		for _, file := range files {
 			project := filepath.Dir(file)
 			if slug := strings.NewReplacer("/", "-", ".", "-", "_", "-").Replace(dir); filepath.Base(project) == slug && strings.Contains(slug, "TestClaudeLive") {
@@ -322,7 +323,7 @@ func TestClaudeLive(t *testing.T) {
 		kinds[kind]++
 		userKumquat = userKumquat || kind == "user" && strings.Contains(text, "KUMQUAT")
 	}
-	files, _ := filepath.Glob(filepath.Join(osHomedir(), ".claude", "projects", "*", h.session()+".jsonl"))
+	files, _ := filepath.Glob(filepath.Join(account.Home(), ".claude", "projects", "*", h.session()+".jsonl"))
 	raw, normalized := 0, 0
 	if len(files) == 1 {
 		data, _ := os.ReadFile(files[0])

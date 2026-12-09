@@ -4,7 +4,7 @@ package bridge
 // file as it is, so that what they don't name stays where it was: other keys, an entry's other env
 // variables, an entry the bridge ignores, and the order of everything. An env variable's value
 // never leaves the bridge: the app names the ones it sets anew or takes out, and the rest stay.
-// The file is replaced through saveText (savefile.go).
+// The file is replaced through fsx.SaveText.
 
 import (
 	"bytes"
@@ -23,90 +23,10 @@ import (
 	"time"
 	"unicode"
 	"unicode/utf8"
+
+	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/fsx"
 )
-
-// jsonObject is a JSON object with its members in the order they were written.
-type jsonObject []jsonMember
-
-type jsonMember struct {
-	Key   string
-	Value json.RawMessage
-}
-
-// parseObject reads a JSON object (not null, not another value), keeping each member's value as
-// written. A key written twice keeps its last value at its first place, as a JSON parser reads it.
-func parseObject(raw []byte) (jsonObject, error) {
-	dec := json.NewDecoder(bytes.NewReader(raw))
-	if t, err := dec.Token(); err != nil {
-		return nil, err
-	} else if t != json.Delim('{') {
-		return nil, errors.New("not a JSON object")
-	}
-	obj := jsonObject{}
-	for dec.More() {
-		t, err := dec.Token()
-		if err != nil {
-			return nil, err
-		}
-		var value json.RawMessage
-		if err := dec.Decode(&value); err != nil {
-			return nil, err
-		}
-		obj.setRaw(t.(string), value)
-	}
-	if _, err := dec.Token(); err != nil { // the closing brace
-		return nil, err
-	}
-	if dec.More() {
-		return nil, errors.New("more than one JSON value")
-	}
-	return obj, nil
-}
-
-func (o jsonObject) get(key string) (json.RawMessage, bool) {
-	for _, m := range o {
-		if m.Key == key {
-			return m.Value, true
-		}
-	}
-	return nil, false
-}
-
-func (o *jsonObject) setRaw(key string, value json.RawMessage) {
-	for i := range *o {
-		if (*o)[i].Key == key {
-			(*o)[i].Value = value
-			return
-		}
-	}
-	*o = append(*o, jsonMember{key, value})
-}
-
-// set gives key the value v, where it stands or, new, at the end.
-func (o *jsonObject) set(key string, v any) {
-	raw, _ := marshalRaw(v)
-	o.setRaw(key, raw)
-}
-
-func (o *jsonObject) del(key string) {
-	*o = slices.DeleteFunc(*o, func(m jsonMember) bool { return m.Key == key })
-}
-
-func (o jsonObject) MarshalJSON() ([]byte, error) {
-	var b bytes.Buffer
-	b.WriteByte('{')
-	for i, m := range o {
-		if i > 0 {
-			b.WriteByte(',')
-		}
-		key, _ := marshalRaw(m.Key)
-		b.Write(key)
-		b.WriteByte(':')
-		b.Write(m.Value)
-	}
-	b.WriteByte('}')
-	return b.Bytes(), nil
-}
 
 // ConfigEdit is PATCH /api/config's body: baseRev (the file the form read), then the keys it
 // changes; one left out stays as it is.
@@ -312,47 +232,47 @@ func (e ConfigEdit) check() string {
 }
 
 // apply writes the edit into config.json's object (top) and env.json's (envs) (home: the user's, for comparing paths).
-func (e ConfigEdit) apply(top, envs *jsonObject, home string) {
+func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 	if e.Canary != nil {
 		if *e.Canary { // on is the key's absence: the script looks for `"canary": false`
-			top.del("canary")
+			top.Del("canary")
 		} else {
-			top.set("canary", false)
+			top.Set("canary", false)
 		}
 	}
 	if e.PublicURL != nil {
 		if u := strings.TrimRight(jsTrim(*e.PublicURL), "/"); u == "" { // as the bridge reads it
-			top.del("public_url")
+			top.Del("public_url")
 		} else {
-			top.set("public_url", u)
+			top.Set("public_url", u)
 		}
 	}
 	if len(e.LaunchProfiles) > 0 {
-		profiles := jsonObject{}
-		if raw, ok := top.get("launch_profiles"); ok {
-			if parsed, err := parseObject(raw); err == nil { // not an object: the bridge reads none of it either
+		profiles := fsx.Object{}
+		if raw, ok := top.Get("launch_profiles"); ok {
+			if parsed, err := fsx.ParseObject(raw); err == nil { // not an object: the bridge reads none of it either
 				profiles = parsed
 			}
 		}
 		for _, name := range slices.Sorted(maps.Keys(e.LaunchProfiles)) { // a new one last, in the same order each time
 			argv := e.LaunchProfiles[name]
 			if argv == nil {
-				profiles.del(name)
+				profiles.Del(name)
 				continue
 			}
-			entry := jsonObject{}
-			if raw, ok := profiles.get(name); ok {
-				if parsed, err := parseObject(raw); err == nil { // its other keys (a "label") stay
+			entry := fsx.Object{}
+			if raw, ok := profiles.Get(name); ok {
+				if parsed, err := fsx.ParseObject(raw); err == nil { // its other keys (a "label") stay
 					entry = parsed
 				}
 			}
-			entry.set("argv", *argv)
-			profiles.set(name, entry)
+			entry.Set("argv", *argv)
+			profiles.Set(name, entry)
 		}
 		if len(profiles) == 0 {
-			top.del("launch_profiles")
+			top.Del("launch_profiles")
 		} else {
-			top.set("launch_profiles", profiles)
+			top.Set("launch_profiles", profiles)
 		}
 	}
 	if e.Orchestrators == nil {
@@ -361,14 +281,14 @@ func (e ConfigEdit) apply(top, envs *jsonObject, home string) {
 	// the file's entries: the ones the bridge reads, by name, and the rest (what it ignores: not an
 	// object, no usable name, a name used before), which stay after them as they are
 	var raws []json.RawMessage
-	if raw, ok := top.get("orchestrators"); ok {
+	if raw, ok := top.Get("orchestrators"); ok {
 		json.Unmarshal(raw, &raws) // not an array: the bridge reads none either
 	}
-	byName, ignored := map[string]jsonObject{}, []json.RawMessage{}
+	byName, ignored := map[string]fsx.Object{}, []json.RawMessage{}
 	for _, raw := range raws {
-		obj, err := parseObject(raw)
+		obj, err := fsx.ParseObject(raw)
 		var name string
-		if nameRaw, ok := obj.get("name"); err == nil && ok {
+		if nameRaw, ok := obj.Get("name"); err == nil && ok {
 			json.Unmarshal(nameRaw, &name)
 		}
 		if _, dup := byName[name]; err != nil || !orchestratorNameRE.MatchString(name) || dup {
@@ -381,17 +301,17 @@ func (e ConfigEdit) apply(top, envs *jsonObject, home string) {
 	for _, h := range *e.Orchestrators {
 		obj, known := byName[h.Name]
 		if !known {
-			obj = jsonObject{}
-			obj.set("name", h.Name)
+			obj = fsx.Object{}
+			obj.Set("name", h.Name)
 		}
 		if label := jsTrim(h.Label); label == "" {
-			obj.del("label")
-		} else if old, _ := obj.get("label"); string(old) != string(must(marshalRaw(label))) {
-			obj.set("label", label)
+			obj.Del("label")
+		} else if old, _ := obj.Get("label"); string(old) != string(must(marshalRaw(label))) {
+			obj.Set("label", label)
 		}
-		env := jsonObject{}
-		if raw, ok := envs.get(h.Name); ok {
-			if parsed, err := parseObject(raw); err == nil { // not an object: the bridge reads none of it either
+		env := fsx.Object{}
+		if raw, ok := envs.Get(h.Name); ok {
+			if parsed, err := fsx.ParseObject(raw); err == nil { // not an object: the bridge reads none of it either
 				env = parsed
 			}
 		}
@@ -399,35 +319,35 @@ func (e ConfigEdit) apply(top, envs *jsonObject, home string) {
 		for _, p := range [][2]string{{"CLAUDE_CONFIG_DIR", h.ClaudeConfigDir}, {"CODEX_HOME", h.CodexHome}} {
 			key, path := p[0], p[1]
 			var old string
-			if raw, ok := env.get(key); ok {
+			if raw, ok := env.Get(key); ok {
 				json.Unmarshal(raw, &old)
 			}
 			switch {
 			case path == "":
-				env.del(key)
+				env.Del(key)
 			case expandHome(path, home) != expandHome(old, home): // the same directory stays as it was written
-				env.set(key, path)
+				env.Set(key, path)
 			}
 		}
 		for _, name := range slices.Sorted(maps.Keys(h.Env)) { // a new one after what is there, in the same order each time
 			if value := h.Env[name]; value == nil {
-				env.del(name)
+				env.Del(name)
 			} else {
-				env.set(name, *value)
+				env.Set(name, *value)
 			}
 		}
 		if len(env) == 0 {
-			envs.del(h.Name)
+			envs.Del(h.Name)
 		} else {
-			envs.set(h.Name, env)
+			envs.Set(h.Name, env)
 		}
 		switch {
 		case h.Repos == nil: // as they are
 		case len(*h.Repos) == 0:
-			obj.del("repos")
+			obj.Del("repos")
 		default: // one already naming the same directory stays as written (the app shows them absolute)
 			var old []string
-			if raw, ok := obj.get("repos"); ok {
+			if raw, ok := obj.Get("repos"); ok {
 				json.Unmarshal(raw, &old) // what isn't a string: skipped
 			}
 			same := func(a, b string) bool {
@@ -439,17 +359,17 @@ func (e ConfigEdit) apply(top, envs *jsonObject, home string) {
 					repos[i] = old[j]
 				}
 			}
-			obj.set("repos", repos)
+			obj.Set("repos", repos)
 		}
 		entries = append(entries, obj)
 	}
 	for _, raw := range ignored {
 		entries = append(entries, raw)
 	}
-	top.set("orchestrators", entries)
+	top.Set("orchestrators", entries)
 	for name := range byName { // a Desk taken out takes its env along, as its entry's did
 		if !slices.ContainsFunc(*e.Orchestrators, func(h DeskEdit) bool { return h.Name == name }) {
-			envs.del(name)
+			envs.Del(name)
 		}
 	}
 }
@@ -459,17 +379,17 @@ func must[T any](v T, _ error) T { return v }
 // applySchedules writes a Desk's schedules into the file's object, each where the file has it by id, with
 // what the app doesn't set left as written; what it did, by id, for the log and the PC (never a command
 // or a prompt: workers read the log), or why it can't (the Desk isn't in the file).
-func (se SchedulesEdit) apply(top *jsonObject) (note, problem string) {
+func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 	var raws []json.RawMessage
-	if raw, ok := top.get("orchestrators"); ok {
+	if raw, ok := top.Get("orchestrators"); ok {
 		json.Unmarshal(raw, &raws)
 	}
 	at, usable := -1, false
-	var entry jsonObject
+	var entry fsx.Object
 	for i, raw := range raws { // as parseOrchestrators picks an entry: the first of a usable name
-		obj, err := parseObject(raw)
+		obj, err := fsx.ParseObject(raw)
 		var name string
-		if nameRaw, ok := obj.get("name"); err == nil && ok {
+		if nameRaw, ok := obj.Get("name"); err == nil && ok {
 			json.Unmarshal(nameRaw, &name)
 		}
 		if err != nil || !orchestratorNameRE.MatchString(name) {
@@ -484,19 +404,19 @@ func (se SchedulesEdit) apply(top *jsonObject) (note, problem string) {
 		if usable || se.Desk != "default" { // with no Desk in the file, the bridge's is default: its entry is made
 			return "", se.Desk + " isn't a Desk (no desk.json in desks/" + se.Desk + ")"
 		}
-		entry = jsonObject{}
-		entry.set("name", "default")
+		entry = fsx.Object{}
+		entry.Set("name", "default")
 		raws = append(raws, nil)
 		at = len(raws) - 1
 	}
-	old := map[string]jsonObject{}
-	if raw, ok := entry.get("schedules"); ok {
+	old := map[string]fsx.Object{}
+	if raw, ok := entry.Get("schedules"); ok {
 		var list []json.RawMessage
 		json.Unmarshal(raw, &list)
 		for _, raw := range list {
-			obj, err := parseObject(raw)
+			obj, err := fsx.ParseObject(raw)
 			var id string
-			if idRaw, ok := obj.get("id"); err == nil && ok && json.Unmarshal(idRaw, &id) == nil && old[id] == nil {
+			if idRaw, ok := obj.Get("id"); err == nil && ok && json.Unmarshal(idRaw, &id) == nil && old[id] == nil {
 				old[id] = obj
 			}
 		}
@@ -505,18 +425,18 @@ func (se SchedulesEdit) apply(top *jsonObject) (note, problem string) {
 	for _, f := range se.List {
 		obj, known := old[f.ID]
 		var wasCommand string
-		if raw, ok := obj.get("command"); ok {
+		if raw, ok := obj.Get("command"); ok {
 			json.Unmarshal(raw, &wasCommand)
 		}
 		if !known {
-			obj = jsonObject{}
-			obj.set("id", f.ID)
+			obj = fsx.Object{}
+			obj.Set("id", f.ID)
 		}
 		put := func(key string, keep bool, v any) {
 			if keep {
-				obj.set(key, v)
+				obj.Set(key, v)
 			} else {
-				obj.del(key)
+				obj.Del(key)
 			}
 		}
 		put("label", f.Label != "", f.Label)
@@ -528,7 +448,7 @@ func (se SchedulesEdit) apply(top *jsonObject) (note, problem string) {
 		put("tz", f.TZ != "", f.TZ)
 		put("command", f.Command != "", f.Command)
 		put("wake_on", f.WakeOn != "", f.WakeOn)
-		obj.set("prompt", f.Prompt)
+		obj.Set("prompt", f.Prompt)
 		id := f.ID
 		if f.Command != strings.TrimSpace(wasCommand) && f.Command != "" {
 			id += " (its command set)" // said at the PC: the bridge runs it from the next minute
@@ -536,12 +456,12 @@ func (se SchedulesEdit) apply(top *jsonObject) (note, problem string) {
 		list, ids = append(list, obj), append(ids, id)
 	}
 	if len(list) == 0 {
-		entry.del("schedules")
+		entry.Del("schedules")
 	} else {
-		entry.set("schedules", list)
+		entry.Set("schedules", list)
 	}
 	raws[at] = must(entry.MarshalJSON())
-	top.set("orchestrators", raws)
+	top.Set("orchestrators", raws)
 	return se.Desk + "'s schedules: " + firstNonEmpty(strings.Join(ids, ", "), "none"), ""
 }
 
@@ -649,14 +569,14 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusConflict, "not_editable", problem)
 		return
 	}
-	content, rev, err := readText(s.cfg.File)
+	content, rev, err := fsx.ReadText(s.cfg.File)
 	if err != nil {
 		jsonError(w, http.StatusInternalServerError, "error", "could not read config.json: "+err.Error())
 		return
 	}
-	top := jsonObject{}
+	top := fsx.Object{}
 	if rev != "" {
-		if top, err = parseObject(content); err != nil {
+		if top, err = fsx.ParseObject(content); err != nil {
 			jsonError(w, http.StatusConflict, "not_editable", "config.json isn't a JSON object: fix it at the PC")
 			return
 		}
@@ -674,21 +594,21 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	}
 	// the Desks as config.json had its orchestrators before them (apply edits them so): an entry each, desk.json's keys under the
 	// dir's name, and their env by name, env.json's; split back below
-	entries, envs := []any{}, jsonObject{}
+	entries, envs := []any{}, fsx.Object{}
 	for _, d := range desks {
-		entry := jsonObject{}
-		entry.set("name", d.name)
+		entry := fsx.Object{}
+		entry.Set("name", d.name)
 		for _, m := range d.deskObj {
 			if m.Key != "name" {
-				entry.setRaw(m.Key, m.Value)
+				entry.SetRaw(m.Key, m.Value)
 			}
 		}
 		entries = append(entries, entry)
 		if d.envObj != nil {
-			envs.set(d.name, d.envObj)
+			envs.Set(d.name, d.envObj)
 		}
 	}
-	top.set("orchestrators", entries)
+	top.Set("orchestrators", entries)
 	// the Desks this save takes out (not one deleted by hand): one that runs would run on until the restart, then be
 	// gone unstopped; one stopped goes to removed/ below
 	takesOut := func(name string) bool {
@@ -701,7 +621,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	edit.apply(&top, &envs, osHomedir())
+	edit.apply(&top, &envs, account.Home())
 	var scheduleNote string
 	if edit.Schedules != nil {
 		var problem string
@@ -713,7 +633,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	outs := splitDesks(&top, envs, desks)
 	// desk_order only when their order changes (not when config.json just has none: they were in name order)
 	if names := deskNames(outs); edit.Orchestrators != nil && !slices.Equal(names, desks.names()) {
-		top.set("desk_order", names)
+		top.Set("desk_order", names)
 	}
 	out := indented(top)
 	configSame := bytes.Equal(out, content) || rev == "" && len(top) == 0
@@ -737,7 +657,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		// a dir there that is no Desk (no desk.json) is the user's, never taken over: said before anything moves
 		if dir := filepath.Join(s.cfg.DataDir, "desks", o.name); o.new {
 			if _, err := os.Lstat(dir); err == nil {
-				jsonError(w, http.StatusConflict, "exists", abbrevHome(dir, osHomedir())+" is there already, and isn't a Desk's: move it away at the PC")
+				jsonError(w, http.StatusConflict, "exists", abbrevHome(dir, account.Home())+" is there already, and isn't a Desk's: move it away at the PC")
 				return
 			}
 		}
@@ -759,12 +679,12 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		}
 		to, err := removeDesk(def, now)
 		if err != nil {
-			jsonError(w, http.StatusInternalServerError, "error", "could not move "+abbrevHome(def.Desk, osHomedir())+" to removed/: "+err.Error())
+			jsonError(w, http.StatusInternalServerError, "error", "could not move "+abbrevHome(def.Desk, account.Home())+" to removed/: "+err.Error())
 			return
 		}
 		if to != "" { // in the log at once: a write after it may still fail the save
-			logf("[config] %s taken out from the web UI: its files moved to %s", d.name, abbrevHome(to, osHomedir()))
-			notes = append(notes, d.name+"'s files moved to "+abbrevHome(to, osHomedir()))
+			logf("[config] %s taken out from the web UI: its files moved to %s", d.name, abbrevHome(to, account.Home()))
+			notes = append(notes, d.name+"'s files moved to "+abbrevHome(to, account.Home()))
 		}
 	}
 	// each Desk's env.json, then its desk.json (a new one's dir is a Desk once that is there), then config.json.
@@ -781,7 +701,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 				err = os.Mkdir(dir, 0o700)
 			}
 			if errors.Is(err, fs.ErrExist) {
-				jsonError(w, http.StatusConflict, "exists", abbrevHome(dir, osHomedir())+" is there already, and isn't a Desk's: move it away at the PC")
+				jsonError(w, http.StatusConflict, "exists", abbrevHome(dir, account.Home())+" is there already, and isn't a Desk's: move it away at the PC")
 				return
 			} else if err != nil {
 				jsonError(w, http.StatusInternalServerError, "error", "could not make "+dir+": "+err.Error())
@@ -789,13 +709,13 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		if !o.envSame {
-			_, err := saveText(filepath.Join(dir, "env.json"), filepath.Join(dir, "backups", "env.json"), o.envRev, o.env, now)
+			_, err := fsx.SaveText(filepath.Join(dir, "env.json"), filepath.Join(dir, "backups", "env.json"), o.envRev, o.env, now)
 			if saveFailed(w, o.name+"'s env.json", err) {
 				return
 			}
 		}
 		if !o.deskSame {
-			_, err := saveText(filepath.Join(dir, "desk.json"), filepath.Join(dir, "backups", "desk.json"), o.deskRev, o.desk, now)
+			_, err := fsx.SaveText(filepath.Join(dir, "desk.json"), filepath.Join(dir, "backups", "desk.json"), o.deskRev, o.desk, now)
 			if saveFailed(w, o.name+"'s desk.json", err) {
 				return
 			}
@@ -808,7 +728,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		_, err := saveText(s.cfg.File, filepath.Join(s.cfg.StateDir, "backups", "config.json"), rev, out, now)
+		_, err := fsx.SaveText(s.cfg.File, filepath.Join(s.cfg.StateDir, "backups", "config.json"), rev, out, now)
 		if saveFailed(w, "config.json", err) {
 			return
 		}
@@ -849,13 +769,13 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	jsonOK(w, okWith(configSaved{Rev: saved, RestartNeeded: stale}))
 }
 
-// deskText is a Desk's two files as a save edits them: their text and rev (readText's), and their objects (envObj nil:
+// deskText is a Desk's two files as a save edits them: their text and rev (fsx.ReadText's), and their objects (envObj nil:
 // no env.json).
 type deskText struct {
 	name              string
 	deskText, envText []byte
 	deskRev, envRev   string
-	deskObj, envObj   jsonObject
+	deskObj, envObj   fsx.Object
 }
 
 type deskTexts []deskText
@@ -886,14 +806,14 @@ func readDeskTexts(data string, order []string) (deskTexts, error) {
 		t := deskText{name: d.name}
 		dir := filepath.Join(data, "desks", d.name)
 		var err error
-		if t.deskText, t.deskRev, err = readText(filepath.Join(dir, "desk.json")); err == nil {
-			t.deskObj, err = parseObject(t.deskText)
+		if t.deskText, t.deskRev, err = fsx.ReadText(filepath.Join(dir, "desk.json")); err == nil {
+			t.deskObj, err = fsx.ParseObject(t.deskText)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s's desk.json can't be edited from the app (%s): fix it at the PC", d.name, err)
 		}
-		if t.envText, t.envRev, err = readText(filepath.Join(dir, "env.json")); err == nil && t.envRev != "" {
-			t.envObj, err = parseObject(t.envText)
+		if t.envText, t.envRev, err = fsx.ReadText(filepath.Join(dir, "env.json")); err == nil && t.envRev != "" {
+			t.envObj, err = fsx.ParseObject(t.envText)
 		}
 		if err != nil {
 			return nil, fmt.Errorf("%s's env.json can't be edited from the app (%s): fix it at the PC", d.name, err)
@@ -915,26 +835,26 @@ type deskOut struct {
 // splitDesks takes the edited orchestrators out of top: each entry is its Desk's desk.json (but its name), its env in
 // envs its env.json. An env.json taken empty is written {} (a save never deletes a file); none, there being none, stays
 // none.
-func splitDesks(top *jsonObject, envs jsonObject, was deskTexts) []deskOut {
+func splitDesks(top *fsx.Object, envs fsx.Object, was deskTexts) []deskOut {
 	var raws []json.RawMessage
-	if raw, ok := top.get("orchestrators"); ok {
+	if raw, ok := top.Get("orchestrators"); ok {
 		json.Unmarshal(raw, &raws)
 	}
-	top.del("orchestrators")
+	top.Del("orchestrators")
 	var outs []deskOut
 	for _, raw := range raws {
-		obj, err := parseObject(raw)
+		obj, err := fsx.ParseObject(raw)
 		var name string
-		if n, ok := obj.get("name"); err == nil && ok {
+		if n, ok := obj.Get("name"); err == nil && ok {
 			json.Unmarshal(n, &name)
 		}
 		if err != nil || !orchestratorNameRE.MatchString(name) || slices.ContainsFunc(outs, func(o deskOut) bool { return o.name == name }) {
 			continue // the app names usable ones only
 		}
-		obj.del("name")
+		obj.Del("name")
 		o := deskOut{name: name, desk: indented(obj), new: true}
-		if e, ok := envs.get(name); ok {
-			if eo, err := parseObject(e); err == nil {
+		if e, ok := envs.Get(name); ok {
+			if eo, err := fsx.ParseObject(e); err == nil {
 				o.env = indented(eo)
 			}
 		}
@@ -962,7 +882,7 @@ func deskNames(outs []deskOut) []string {
 }
 
 // indented is obj as config.json and env.json are written: two spaces, a final newline.
-func indented(obj jsonObject) []byte {
+func indented(obj fsx.Object) []byte {
 	var out bytes.Buffer
 	raw, _ := obj.MarshalJSON()
 	json.Indent(&out, raw, "", "  ") // its own output: valid JSON
@@ -975,9 +895,9 @@ func saveFailed(w http.ResponseWriter, name string, err error) bool {
 	switch {
 	case err == nil:
 		return false
-	case errors.Is(err, errChanged):
+	case errors.Is(err, fsx.ErrChanged):
 		jsonError(w, http.StatusConflict, "conflict", name+" changed on disk since it was read")
-	case errors.Is(err, errNotRegular):
+	case errors.Is(err, fsx.ErrNotRegular):
 		jsonError(w, http.StatusConflict, "not_editable", name+" isn't a regular file (a symlink?): edit it where it lives")
 	default:
 		jsonError(w, http.StatusInternalServerError, "error", "could not save "+name+": "+err.Error())

@@ -17,6 +17,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
 )
 
@@ -50,7 +52,7 @@ func Serve(web fs.FS, rules string) error {
 	}
 	log.SetFlags(0) // the lines go to bridge.log as they are
 	// the default Desk, where there is none, before anything reads one
-	if err := prepareDesks(dataDir(osHomedir())); err != nil {
+	if err := prepareDesks(dataDir(account.Home())); err != nil {
 		return err
 	}
 	cfg := loadConfig()
@@ -114,7 +116,7 @@ func Serve(web fs.FS, rules string) error {
 	fmt.Printf("yoicks %s listening on %s\n", Version, base)
 	// never the token: this goes to the run pane and bridge.log, which workers read
 	fmt.Printf("connect: %s (the link with its token: %s)\n", base, connectHint)
-	// direnv picks the accounts of dirs (dirAccount): without it, a dir's account is unknown
+	// direnv picks the accounts of dirs (account.OfDir): without it, a dir's account is unknown
 	if p, err := exec.LookPath("direnv"); err == nil {
 		fmt.Println("[yoicks] direnv: " + p)
 	} else {
@@ -172,3 +174,19 @@ func Serve(web fs.FS, rules string) error {
 // selfExe is this binary's path as the process began: what a restart runs again (by then the
 // file there may be a newer build, as for a stop and a start).
 var selfExe, _ = os.Executable()
+
+// withWorktrees gives the herdr client's states the git context its snapshots lack: gitx.Enrich on each, gitx.Refresh
+// for its workspaces' paths.
+func withWorktrees(cb herdr.Callbacks) herdr.Callbacks {
+	cb.Enrich = func(s *State) *State { return gitx.Enrich(s, nil) }
+	cb.Resolve = func(s *State, changed func()) {
+		var cwds []string
+		for _, ws := range s.Workspaces {
+			if cwd := gitx.CwdFor(ws); cwd != "" {
+				cwds = append(cwds, cwd)
+			}
+		}
+		gitx.Refresh(cwds, changed)
+	}
+	return cb
+}

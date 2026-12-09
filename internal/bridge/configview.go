@@ -17,6 +17,9 @@ import (
 	"slices"
 	"strings"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/fsx"
 )
 
 // ConfigView is GET /api/config. Its values are config.json's (what a save would edit), not the
@@ -132,7 +135,7 @@ func revOf(configRev string, desks []diskDesk) string {
 	for _, d := range desks {
 		parts = append(parts, d.name, d.deskRev, d.envRev)
 	}
-	return textRev([]byte(strings.Join(parts, " ")))
+	return fsx.Rev([]byte(strings.Join(parts, " ")))
 }
 
 // diskJSON is one of diskConfig's files (name: as the app names it; broken: what the bridge does with one that
@@ -155,7 +158,7 @@ func diskJSON(path, name, broken string) (obj map[string]any, rev, problem strin
 	if info, err := os.Lstat(path); err != nil || !info.Mode().IsRegular() {
 		return obj, "", notRegular, true
 	}
-	return obj, textRev(b), "", true
+	return obj, fsx.Rev(b), "", true
 }
 
 // stale notes the keys the running bridge hasn't taken up of a config.json as read (none while the
@@ -185,7 +188,7 @@ func abbrevHome(path, home string) string {
 
 // configView reads config.json for the app.
 func (s *server) configView() ConfigView {
-	home := osHomedir()
+	home := account.Home()
 	file, rev, problem, readable := diskConfig(s.cfg.File, s.cfg.DataDir)
 	disk := configFrom(file)
 	v := ConfigView{Rev: rev, Problem: problem, RestartNeeded: s.stale(file, readable),

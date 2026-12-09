@@ -27,6 +27,8 @@ import (
 	"path/filepath"
 	"slices"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/fsx"
 )
 
 // deskDef is def with its dirs in data: its Desk and its orchestrator's cwd.
@@ -45,19 +47,10 @@ func writeDeskFile(path string, b []byte) error {
 	if !filepath.IsAbs(path) { // a def with no Desk (a test's): never a file in the cwd
 		return errors.New("no Desk dir for " + path)
 	}
-	if err := mkdirIn(filepath.Dir(path), 0o700); err != nil {
+	if err := fsx.MkdirIn(filepath.Dir(path), 0o700); err != nil {
 		return err
 	}
 	return writeFile0600(path, b)
-}
-
-// mkdirIn makes dir in a dir that is there, never its parents: what goes in a Desk (its state/, its orchestrator's
-// cwd) never makes the Desk again once it was taken out.
-func mkdirIn(dir string, perm fs.FileMode) error {
-	if err := os.Mkdir(dir, perm); err != nil && !errors.Is(err, fs.ErrExist) {
-		return err
-	}
-	return nil
 }
 
 // diskDesk is one Desk as its dir has it.

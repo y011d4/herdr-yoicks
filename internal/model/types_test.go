@@ -3,9 +3,11 @@ package model
 import (
 	"encoding/json"
 	"errors"
+	"io"
 	"math"
 	"regexp"
 	"strconv"
+	"strings"
 	"testing"
 	"time"
 )
@@ -77,6 +79,14 @@ func TestSmallHelpers(t *testing.T) {
 	checkEq(t, s.Connected, true)
 	b, _ := MarshalRaw("<a&b>")
 	checkEq(t, string(b), `"<a&b>"`) // as JSON.stringify writes it
+	// io.Copy takes a writer's ReadFrom over its Write (exec.Cmd's copy of a pipe): the cap holds there too
+	out := &CappedBuffer{Max: 4}
+	if n, err := out.Write([]byte("12")); n != 2 || err != nil {
+		t.Errorf("within the cap: %d %v", n, err)
+	}
+	if _, err := io.Copy(out, struct{ io.Reader }{strings.NewReader("345")}); err == nil || out.Len() > 4 {
+		t.Errorf("err %v, kept %q", err, out.String())
+	}
 }
 
 func TestLabelOr(t *testing.T) {

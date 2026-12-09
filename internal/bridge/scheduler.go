@@ -31,6 +31,8 @@ import (
 	"sync"
 	"syscall"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/account"
 )
 
 const (
@@ -663,7 +665,7 @@ func (e checkError) Error() string {
 	return e.what + ": " + e.detail
 }
 
-// headBuffer keeps the first max bytes written, taking the rest without keeping it (cappedBuffer's
+// headBuffer keeps the first max bytes written, taking the rest without keeping it (model.CappedBuffer's
 // failed write would end the command early).
 type headBuffer struct {
 	b   []byte
@@ -701,7 +703,7 @@ func runCheck(ctx context.Context, command string) ([]byte, error) {
 		}
 	}
 	cmd := exec.CommandContext(ctx, argv[0], argv[1:]...)
-	cmd.Dir = osHomedir()
+	cmd.Dir = account.Home()
 	cmd.Env = append(cmd.Environ(), "YOICKS_BIN="+selfExe) // Environ: with PWD, as Dir; YOICKS_BIN: `"$YOICKS_BIN" todo-status <desk>`
 	cmd.SysProcAttr = childSysProcAttr()
 	cmd.Cancel = func() error { return syscall.Kill(-cmd.Process.Pid, syscall.SIGKILL) }

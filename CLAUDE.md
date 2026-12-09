@@ -29,11 +29,18 @@ open question among a transcript's items (`Open`), an answer checked against it 
 herdr's socket API, over model alone: `client.go`, one request per connection (`Call`; `ErrNoAnswer` once it went out
 and herdr closed without an answer) and the `Client`, a persistent event subscription that keeps a State current, with
 reconnect, on one actor goroutine (`Wait`: a request with no deadline, for herdr's waits); the git context it lacks
-comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/` (one package):
+comes from its caller's `Enrich` and `Resolve`. `internal/account/` is whose a process, a pane or a dir is, over model
+alone: `account.go`, an account = a claude process's `CLAUDE_CONFIG_DIR`/projects (`OfPid`, read from /proc through a
+`grep` of the named variables only; `OfPane`, the pane's foreground process group leader's; `OfDir`, what `direnv exec`
+exports there, `DirenvVar`; `Own`, the nearest `claude` ancestor's; `Env`, the env that starts one; `PaneCache`, a pane →
+answer cache re-checked each ttl, the State's accounts and its panes' models), and `codex.go`, the Codex home a worker runs on
+(below). `internal/gitx/` is git, over model alone: `worktree.go`, the git context herdr omits (esp. the branch),
+resolved from a workspace's path via `git rev-parse` into a TTL cache (`Refresh`; `Enrich` reads it, so model's state.go
+stays pure; bridge's `withWorktrees`, serve.go, gives both to the herdr client) and a new worktree's place
+(`PlaceWorktree`); `git.go`, `Run`, `Top`, `OriginDefault` and `NewerRef`, the review's. `internal/fsx/` is the files the
+web UI edits, over model alone: `save.go`, `SaveText` (below) and `MkdirIn`; `object.go`, `Object`, a JSON object edited
+as written. The rest is in `internal/bridge/` (one package):
 
-- `worktree_resolve.go` — git context herdr omits (esp. the branch), resolved
-  from a workspace's cwd via `git rev-parse` (I/O + TTL cache), the herdr client's
-  `Enrich` and `Resolve` (`withWorktrees`), so model's state.go stays pure
 - `question.go` / `question_answer.go` — a blocked worker's question, and its answer by keys (`internal/question`).
   `GET /api/panes/:id/question`: the last AskUserQuestion of the pane's own transcript (`resolvePaneTranscript`'s)
   while no tool_result answers it (`openQuestion`, `question.Open`), only while the State has the pane blocked; `{id:
@@ -65,7 +72,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   (`POST /api/agents`, `DELETE /api/panes/:id`, `POST /api/panes/:id/rename`, `POST /api/agents/:target/clear`).
   The web UI starts no agents (orchestrators do); `POST /api/agents` stays for scripts and e2e's
   Tier 2 setup. Every new worktree (API, `yoicks agent start --worktree`) goes
-  next to its repo as `<repo>-wt-<branch>` (`placeWorktreeNextToRepo` in worktree_resolve.go), so a
+  next to its repo as `<repo>-wt-<branch>` (`gitx.PlaceWorktree`), so a
   parent-dir `.envrc` (e.g. the Claude account per org dir) covers it; herdr's own default dir wouldn't.
   Every shell it opens for an agent (tab, workspace, a Clear's split) has Claude Code's prompt suggestions off
   (`suggestionsOff`, prompt_suggestion.go).
@@ -79,15 +86,15 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   `ghostFree` (mcp.go) makes that one `ghostReadLines` (20) ANSI read, only where the text has a `❯`, for what
   an orchestrator reads of a screen: `agent_read`, `overview`'s `screen:`, a failed start's `screenTail`. The CLI's
   `agent read` is herdr's output as is.
-- `codex_home.go` — the Codex home (`CODEX_HOME`, default `~/.codex`: Codex's login) a worker of the `codex` kind
-  (a launch profile's `argv[0]`) runs on, one per Claude account: the caller's `CODEX_HOME` (a Desk's config `env`;
-  the CLI: its nearest `claude` ancestor's environ, as `ownAccount`), else what direnv exports in the dir
-  (`codexHomeFor`, pure). With neither, only the default Claude account starts Codex (on `~/.codex`); any other is
+- `internal/account/codex.go` — the Codex home (`CODEX_HOME`, default `~/.codex`: Codex's login) a worker of the `codex` kind
+  (a launch profile's `argv[0]`) runs on, one per Claude account: the caller's `CODEX_HOME` (a Desk's `env`;
+  the CLI: its nearest `claude` ancestor's environ, as `account.Own`), else what direnv exports in the dir
+  (`account.CodexHomeFor`, pure). With neither, only the default Claude account starts Codex (on `~/.codex`); any other is
   refused rather than left on that login. Refused too where direnv sets another one, and for a new worktree whose
   direnv doesn't set it (herdr gives a worktree no env). `startOwnAgent` passes it as the new tab's env and, once the
-  agent is up, compares the process's (`paneHomes`: account and Codex home from one `pane.process_info`); a worker
+  agent is up, compares the process's (`account.PaneHomes`: account and Codex home from one `pane.process_info`); a worker
   of another kind gets the caller's in its new tab too, unchecked (for a `codex` it runs itself); Clear
-  carries the old agent's over (`withCodexHome`). A pane's account stays its `CLAUDE_CONFIG_DIR`'s, whatever agent
+  carries the old agent's over (`account.WithCodexHome`). A pane's account stays its `CLAUDE_CONFIG_DIR`'s, whatever agent
   runs in it. Checked live on Codex 0.160/0.172: a missing `CODEX_HOME` dir is an error (never a fall back to
   `~/.codex`), Codex's app-server daemon and herdr's hooks (`herdr integration install codex`) are per Codex home.
 - `desks.go` — a Desk's own dir, `<data>/desks/<name>/` (`OrchestratorDef.Desk`,
@@ -98,7 +105,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   reads a config sees them as config.json's `orchestrators` were (`withDesks`: desk.json's keys, the dir's name, env.json
   for its env), so `configFrom`, `fileSchedules` and the view read them unchanged, and a Desk whose files can't
   be read gets `deskProblem` for its env: `OrchestratorDef.Problem`, its Start refused (`refusedEnv`), its schedules run
-  none and keep their records. What goes in a Desk makes only a dir in one that is there (`mkdirIn`: `writeDeskFile`, the
+  none and keep their records. What goes in a Desk makes only a dir in one that is there (`fsx.MkdirIn`: `writeDeskFile`, the
   orchestrator's cwd, the rules' save), so a Desk taken out (`removeDesk`: its dir moved to `<data>/removed/<name>-<time>/`
   by the `PATCH /api/config` that takes it out, once stopped) isn't made again before the restart, and a Start or a rules
   save of it is 409 `gone`; one deleted by hand has its child stopped at the minute's look (`stopGoneDesks`).
@@ -126,7 +133,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   told on the PC with the address. The Desks are edited as config.json's `orchestrators` once were: `readDeskTexts`
   lays them into the file's object as entries (desk.json's members under the dir's name) and their env by name,
   `apply` edits them, and `splitDesks` takes them back out, each entry its Desk's desk.json, its env its env.json (one
-  taken empty is written `{}`: a save never deletes), their order config.json's `desk_order`; each through `saveText`
+  taken empty is written `{}`: a save never deletes), their order config.json's `desk_order`; each through `fsx.SaveText`
   with its own rev and its Desk's `backups/`, a new Desk's dir made first (one there that is no Desk: 409), env.json
   before desk.json, config.json last. A Desk entry's `env` is the changes to its other variables, by name (`envEditError`:
   a value sets one, null takes one out, one not named stays; setting what a Start refuses, `refusedEnv`, or what never
@@ -136,9 +143,9 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   sets one, its entry's other keys kept; null takes it out, a built-in one its own again): no program is refused
   (`profileEditError` keeps only an entry the bridge reads, under any name the file may have: argv[0] one word, one
   line per argument, none empty; `builtin` in the view is a built-in one the file doesn't set).
-  The file is edited as it is (`jsonObject`: an object's members in their written order, each value kept as written), so
+  The file is edited as it is (`fsx.Object`: an object's members in their written order, each value kept as written), so
   what the form doesn't know stays where it was: other keys, an entry's other env (whose values never leave the bridge),
-  entries the bridge ignores (after the Desks), the order of everything; then re-indented and saved through `saveText`
+  entries the bridge ignores (after the Desks), the order of everything; then re-indented and saved through `fsx.SaveText`
   (the file's rev, a backup in `<state>/backups/config.json/`, never a symlink). `orchestrators` is every Desk in order
   (`check` says what the bridge would otherwise drop silently, a label counted in characters; the two paths are set in a
   fixed order; a path already naming the same directory stays as written; a save that changes nothing writes, logs and
@@ -196,7 +203,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   The Recent activity view (a PC's right pane, a phone's Activity tab) was taken out on 2026-12-07; the log and its API
   stay
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
-  (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitTop` of its launch cwd) or
+  (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitx.Top` of its launch cwd) or
   `{desk, url}` (a to-do's github.com PR: in a checkout of its repo among herdr's
   workspaces, `checkoutsOf`, by its origin's last two parts, the one on the PR's branch first, `prRefs` (gh: its two
   branches, a fork's never on one here), with `crit --no-open` as an agent's (a stacked PR's with `--base-branch` its base,
@@ -205,12 +212,12 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   `git worktree add --lock --reason <owner>` (`critReviews.owner`, of its state dir: a preview bridge's isn't
   production's), or one a review of this bridge left taken (`ownWorktree`: that lock, clean, detached, at its top, of that
   repository; anything else there, a symlink, the user's, another bridge's, refuses it untouched); one PR's at a time
-  (`wtBusy`: one still ending refuses a new start); detached at the branch's latest commit, `reviewTip`: `newerRef`, after
+  (`wtBusy`: one still ending refuses a new start); detached at the branch's latest commit, `reviewTip`: `gitx.NewerRef`, after
   `git fetch --no-write-fetch-head origin +refs/heads/<b>:refs/remotes/origin/<b>` (a single-branch clone's too), the
   local branch where it has origin's (a worker's unpushed commits), else origin's (behind or apart: a stale branch of that
-  name, a PR rebased elsewhere); a fork's `refs/pull/<n>/head`; reviewed against the PR's base as `newerRef` gives it;
+  name, a PR rebased elsewhere); a fork's `refs/pull/<n>/head`; reviewed against the PR's base as `gitx.NewerRef` gives it;
   released at its end (`releaseWorktree`, after a move on its way: unlocked and removed, never with changes nor where the
-  review only joined a daemon). git is cut short with a SIGTERM (`gitIn`), on which it removes its locks. `moveReview` moves it to the
+  review only joined a daemon). git is cut short with a SIGTERM (`gitx.Run`), on which it removes its locks. `moveReview` moves it to the
   branch's latest commit (its checkout never cut short) before each next round and once a `comments-changed` on crit's
   event stream has settled (`followComments`, `settle`: a worker's `crit comment` reply, from any dir, or the user's own
   comment; never for a daemon it joined), and crit, which re-reads a checkout at each round and as its page loads (it
@@ -225,7 +232,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   the branch, unpushed (a fork's: push), `critNext`; its Approve pushes that branch), or the one running for the same (`byKey`, a PR's by its url, `running`; one of that checkout for another pane or item is a 409 `review_open`: one
   review per checkout, as a second crit there would only join it; one whose pane has no agent or whose PR left its Desk's
   to-do list, `critOrphaned`, is stopped for the new one instead). It runs under the pane's
-  (the Desk's) account (`accountEnv`), refused where `dirAccount` says another, with none of crit's own `CRIT_*`
+  (the Desk's) account (`account.Env`), refused where `account.OfDir` says another, with none of crit's own `CRIT_*`
   (loopback, no public or share url, no update or integration check). crit's first stderr line says where it listens
   and whether it `Started` a daemon (its pid) or joined one (`critStartRe`). Its page is proxied under `/crit/<id>/`
   (`critProxy`, before the static files): Host rewritten to crit's (its DNS-rebinding check), our cookie and the
@@ -276,15 +283,15 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   row's menu, a pane's ⋮ (`AgentMenu`'s `paneId`) and a PR to-do item's menu, which while one runs show `ReviewMark` and
   Open review / Stop review; one no one took is on its Desk's warnings (Pane.tsx's `UndeliveredReview`: Copy, Show,
   Dismiss); `sw.ts` passes `/crit/` through. Tests run the test binary as a fake crit (`crit_test.go`'s `init`).
-- `savefile.go` / `rules.go` — the files the web UI edits. `savefile.go` is the save every one of them goes through
-  (`saveText`): the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
-  SHA-256; `errChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (a Desk's local.md: `<Desk>/backups/local.md/`; 0600, named
+- `rules.go`, over `internal/fsx/save.go` — the files the web UI edits. `fsx.SaveText` is the save every one of them
+  goes through: the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
+  SHA-256; `fsx.ErrChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (a Desk's local.md: `<Desk>/backups/local.md/`; 0600, named
   by the time and its own rev, the newest 20), the file itself 0600 after it, whatever it was (a Desk's env is in
   its Desk's env.json; `tightenConfig` also makes a looser config.json, Desk dir (0700), desk.json or env.json private at the bridge's start and each minute, logged). The new text is written and synced to a temporary file
   first, then the file is looked at, backed up and renamed over, so only that one small write stands between the look and
   the replacement (an edit by another program in that instant is lost: closing it needs that program's part); a file that
   wasn't there is made with a link, never over one made meanwhile. What isn't a regular file is neither read nor
-  replaced (`errNotRegular`): a symlink would lead the read to whatever it points at, a pipe would wait for its writer. `ensureOrchestratorDir` makes a missing
+  replaced (`fsx.ErrNotRegular`): a symlink would lead the read to whatever it points at, a pipe would wait for its writer. `ensureOrchestratorDir` makes a missing
   `local.md` with an exclusive create, so it never writes over a save.
   `rules.go`: a Desk's rules, `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and
   the bundled rules.md, which every Desk gets as it is) and `PUT` `{text, baseRev}` (UTF-8, 64 KB, LF, a final newline; 409
@@ -300,9 +307,9 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   the items that may be out of date (`statusLines`), by id and worker, never the text the Desk may reword:
   `MERGED|CLOSED|UNREADABLE <url>`, `OPEN <url>: <why>` (`prInfo.NotReady`: draft, changes requested, conflicts, CI
   failing; nothing while unknown or pending), and for an item with a worker and no PR `ENDED` once no agent of that name
-  runs under the Desk's account (`runningAgents`: herdr's agent.list, `paneAccount`, an account it can't tell counting as running; herdr failing fails the check).
-  `agent start` gives the new tab the caller's account as env (`accountEnv`), so workers need no direnv;
-  it refuses only where direnv positively reports another account, and a `--cwd` outside a git checkout (`gitTop`)
+  runs under the Desk's account (`runningAgents`: herdr's agent.list, `account.OfPane`, an account it can't tell counting as running; herdr failing fails the check).
+  `agent start` gives the new tab the caller's account as env (`account.Env`), so workers need no direnv;
+  it refuses only where direnv positively reports another account, and a `--cwd` outside a git checkout (`gitx.Top`)
   unless `--outside-repo <why>` says why (the `agent_start` tool's `outside_repo`): a worker's work is in a repository,
   where its diff and its PR are reviewed (crit), never a folder above repositories. It also marks that tab's shell
   `YOICKS_WORKER=1`: once a marked pane's agent exits and its shell is back in the foreground, the
@@ -310,14 +317,14 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   of a linked worktree's workspace, which `worktree remove` closes with the worktree, nor one whose agent
   ended as the `agent_start` tool sent its first task: `leftOpen`, a failed start, told with the end of
   the screen from before the send, `screenTail`). All of them are
-  confined to the caller's Claude account (`account.go`: an account = the agent process's
+  confined to the caller's Claude account (`internal/account`: an account = the agent process's
   `CLAUDE_CONFIG_DIR`/projects, read from /proc of the pane's foreground process group leader; the
   caller's = its nearest `claude` ancestor's; a dir's = `direnv exec` with our own account/direnv
   vars stripped; unknown = refused). get/read/prompt/wait shell out to the herdr CLI on the resolved
   pane id after the check. Talks to the herdr socket + transcripts directly, never the token.
   The commands' bodies take the account (and the rpc) as arguments — `overviewText`,
   `ownAgentPane`, `startOwnAgent`, `removeOwnWorktree` — so a caller inside the bridge can use them;
-  the CLI passes `ownAccount()` and prints.
+  the CLI passes `account.Own()` and prints.
   herdr's `agent.start` RPC answers before the agent's process exists (the shell is still in the
   foreground), so `agent start` waits for `agent.get` to report the detected agent before
   checking the started agent's account.
@@ -619,7 +626,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   `question_changed`/`prompt_changed` toasts, reads it again and opens it at the step it stopped at. Its growing is a `load`
   event (a ResizeObserver), which the chat's pin to its end follows. Its rows show only the panes in its state `agents` (its Claude
 
-  account's, each agent pane's via `paneAccount`, cached and re-checked every 60s by `paneAccountCache`). Any route to
+  account's, each agent pane's via `account.OfPane`, cached and re-checked every 60s by `account.PaneCache`). Any route to
   its `hl:<name>` (`#/pane/<id>`: notification clicks, stale links) is replaced by its Desk. herdr's
   `pane.agent_detected` (fires on detect *and* release) is rebuild-triggering, so agent presence and
   `launchCwd` stay current across exit/`cd`/relaunch in one shell. Its behavior lives in the bundled `orchestrator/rules.md`
@@ -960,7 +967,7 @@ Verified live against herdr 0.7.3 / protocol 16:
   to workspaces it opened via its worktree flow — including linked worktrees — but
   plain checkouts often arrive with no `worktree` field, and it **never carries the
   branch** (verified live: `worktree` has repo_key/paths/is_linked_worktree only). So
-  `internal/bridge/worktree_resolve.go` resolves git with `git rev-parse` to fill in the branch.
+  `internal/gitx/worktree.go` resolves git with `git rev-parse` to fill in the branch.
   For a herdr-tagged worktree it resolves the **stable `checkout_path`** (not the pane's
   mutable `foreground_cwd`, which an agent `cd` can move) and layers only the branch onto
   herdr's authoritative identity — so a wandering pane can't repoint or clear the repo; an
@@ -969,7 +976,7 @@ Verified live against herdr 0.7.3 / protocol 16:
   shared `--git-common-dir`, matching herdr's own repoKey. In the UI each card (and agent
   row) shows the agent's herdr name (`herdrName`, else its tab name), under it its purpose
   (state `purposes`, when given: two lines at most, all of it on hover), then one dim line,
-  its location and git branch (each in full on hover, the location with its launch dir's whole path; a phone has neither), its kind (a Claude pane's model in its place once it has replied: state `models`, its transcript's last reply's, `transcript.LastModel`, found by the session herdr's snapshot and `agent.list` give, `AgentInfo.session`, so no herdr call, through a `PaneAccountCache` of its own; a Codex pane's from the start, `paneCodexModel`: its process's `-m`/`--model`, else its Codex home's `config.toml` `model`, none with a profile or `-c model=…`, as Codex 0.172's TUI runs its session in the shared app-server daemon, which runs herdr's session hook without the pane's env, so herdr ties the pane to no session and so to no rollout); the drawer title is the name, the model and the location, the purpose a small
+  its location and git branch (each in full on hover, the location with its launch dir's whole path; a phone has neither), its kind (a Claude pane's model in its place once it has replied: state `models`, its transcript's last reply's, `transcript.LastModel`, found by the session herdr's snapshot and `agent.list` give, `AgentInfo.session`, so no herdr call, through a `account.PaneCache` of its own; a Codex pane's from the start, `account.PaneCodexModel`: its process's `-m`/`--model`, else its Codex home's `config.toml` `model`, none with a profile or `-c model=…`, as Codex 0.172's TUI runs its session in the shared app-server daemon, which runs herdr's session hook without the pane's env, so herdr ties the pane to no session and so to no rollout); the drawer title is the name, the model and the location, the purpose a small
   line under them. Rows of one status are most recent status change first, each naming its own location (`cardLocation`).
   The order is herdr's `stateChangeSeq` (a change
   not fetched yet counts as newest), then `sinceUnixMs`: that one lives only in bridge memory,
@@ -1130,7 +1137,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   their own, and each save told on the PC with the schedules that got a new command.
 - Static file serving keeps the resolve+prefix path-traversal guard.
 - The web UI edits files only through routes that name what they edit (an orchestrator's `local.md`; a Desk's desk.json
-  and env.json, their `schedules`; config.json's `canary`, `public_url`, `launch_profiles` and `desk_order`), never a path, and only whole, through `saveText` (above), and
+  and env.json, their `schedules`; config.json's `canary`, `public_url`, `launch_profiles` and `desk_order`), never a path, and only whole, through `fsx.SaveText` (above), and
   only regular files: a symlink in such a file's place is neither followed nor replaced. In config.json it can set no
   other key: not where the bridge listens (a mistake there leaves the phone outside), not `notify_url`. `public_url` is
   where the connect link sends the token: only an http(s) address, and its save is told on the PC with the address. A

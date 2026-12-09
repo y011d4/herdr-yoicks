@@ -27,6 +27,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -96,7 +98,7 @@ func (c cli) arg(i int) string {
 // defaultStateDir is where herdr keeps this plugin's state (what it passes as
 // HERDR_PLUGIN_STATE_DIR), also when yoicks runs outside herdr.
 func defaultStateDir() string {
-	return filepath.Join(firstNonEmpty(os.Getenv("XDG_STATE_HOME"), filepath.Join(osHomedir(), ".local", "state")), "herdr", "plugins", pluginID)
+	return filepath.Join(firstNonEmpty(os.Getenv("XDG_STATE_HOME"), filepath.Join(account.Home(), ".local", "state")), "herdr", "plugins", pluginID)
 }
 
 func stateDir() string {
@@ -122,7 +124,7 @@ func readConfig() map[string]any {
 		json.Unmarshal(b, &cfg)
 	}
 	// with the Desks as its orchestrators, as the bridge reads them (the to-do checks' Desks); withDesks makes the map
-	return withDesks(cfg, readDesks(dataDir(osHomedir()), deskOrder(cfg)))
+	return withDesks(cfg, readDesks(dataDir(account.Home()), deskOrder(cfg)))
 }
 
 // The detached daemon (start/stop) and the foreground pane (run) own separate pidfiles
@@ -558,7 +560,7 @@ func cliRPC(method string, params map[string]any, timeout time.Duration) (json.R
 	if params == nil {
 		params = map[string]any{}
 	}
-	socket := firstNonEmpty(os.Getenv("HERDR_SOCKET_PATH"), filepath.Join(osHomedir(), ".config", "herdr", "herdr.sock"))
+	socket := firstNonEmpty(os.Getenv("HERDR_SOCKET_PATH"), filepath.Join(account.Home(), ".config", "herdr", "herdr.sock"))
 	conn, err := net.DialTimeout("unix", socket, timeout)
 	if err != nil {
 		return nil, err
@@ -611,7 +613,7 @@ var rpc5s = rpcWithin(5 * time.Second)
 // whose account can't be told, are left out). It touches only the herdr socket and
 // the claude transcripts, never the state dir or the bridge token.
 func (c cli) overview() int {
-	text, err := overviewText(rpc5s, ownAccount(), os.Getenv("HERDR_PANE_ID"), nowMs())
+	text, err := overviewText(rpc5s, account.Own(), os.Getenv("HERDR_PANE_ID"), nowMs())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -644,7 +646,7 @@ func overviewText(rpc Rpc, own, self string, now int64) (string, error) {
 		if own == "" {
 			continue
 		}
-		if theirs, err := paneAccount(rpc, a.PaneID); err == nil && theirs == own {
+		if theirs, err := account.OfPane(rpc, a.PaneID); err == nil && theirs == own {
 			agents = append(agents, a)
 		}
 	}
@@ -681,7 +683,7 @@ func overviewText(rpc Rpc, own, self string, now int64) (string, error) {
 
 // ── orchestrator agent commands ──────────────────────────────────────────────
 // The herdr agent commands an orchestrator needs, refused for any agent or place
-// outside its own Claude account (account.go), so an orchestrator allowed only these
+// outside its own Claude account (internal/account), so an orchestrator allowed only these
 // (not the herdr CLI) can't see or drive another account's agents. Once checked,
 // get/read/prompt/wait run herdr's own CLI on the resolved pane, so output, flags and
 // --wait behave exactly like `herdr agent …`.
@@ -699,7 +701,7 @@ func (c cli) agent() int {
 		fmt.Fprintln(os.Stderr, agentUsage)
 		return 2
 	}
-	paneID, err := ownAgentPane(rpc5s, target, ownAccount())
+	paneID, err := ownAgentPane(rpc5s, target, account.Own())
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -726,7 +728,7 @@ func ownAgentPane(rpc Rpc, target, own string) (string, error) {
 	paneID, theirs := "", ""
 	if got.Agent != nil && got.Agent.PaneID != "" {
 		paneID = got.Agent.PaneID
-		theirs, _ = paneAccount(rpc, paneID)
+		theirs, _ = account.OfPane(rpc, paneID)
 	}
 	if own == "" || theirs != own {
 		return "", fmt.Errorf("refused: %s is not an agent of this Claude account (or its account can't be told)", target)
@@ -771,7 +773,7 @@ func (c cli) agentStart(args []string) int {
 	}
 	// agent.start waits for the agent to come up, and worktree.create runs git: allow time
 	profiles := func() map[string]LaunchProfile { return parseLaunchProfiles(readConfig()["launch_profiles"]) }
-	_, started, err := startOwnAgent(rpcWithin(60*time.Second), profiles, ownAccount(), ownCodexHome(), name, opt)
+	_, started, err := startOwnAgent(rpcWithin(60*time.Second), profiles, account.Own(), account.OwnCodexHome(), name, opt)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -785,7 +787,7 @@ func (c cli) agentStart(args []string) int {
 // repo there, when that place is under account own (see agentStart): its pane, and where it started.
 // A dir outside a git checkout is refused unless opt["outside-repo"] says why.
 // profiles is read only once the checks pass (the CLI reads config.json for it). A Codex one
-// runs on the account's Codex home (ownCodex: the caller's CODEX_HOME; codex_home.go).
+// runs on the account's Codex home (ownCodex: the caller's CODEX_HOME; internal/account).
 func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCodex, name string, opt map[string]string) (paneID, started string, err error) {
 	dir, _ := filepath.Abs(opt["cwd"])
 	profile, ok := opt["profile"]
@@ -801,7 +803,7 @@ func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCo
 		if base, ok := opt["base"]; ok {
 			spec["base"] = base
 		}
-		placed, err := placeWorktreeNextToRepo(spec, nil, nil)
+		placed, err := gitx.PlaceWorktree(spec, nil, nil)
 		if err != nil {
 			return "", "", err
 		}
@@ -816,10 +818,10 @@ func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCo
 	// workerMark lets the bridge close the pane once the agent exits (worker_exit.go).
 	if in.Worktree == nil {
 		in.Env = map[string]string{workerMark: "1"}
-		maps.Copy(in.Env, accountEnv(own, ""))
+		maps.Copy(in.Env, account.Env(own, ""))
 	}
 	for _, p := range places {
-		theirs := dirAccount(p)
+		theirs := account.OfDir(p)
 		if own == "" || theirs != own && (theirs != "" || in.Worktree != nil) {
 			why := ""
 			if in.Worktree != nil {
@@ -831,7 +833,7 @@ func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCo
 	// A worker's work is in a repository (a new worktree's was checked above): one started in a folder
 	// above them has no checkout for its diff's review, nor a PR's. Only a stated reason lets it out.
 	// Without git (optional) nothing can tell, nor review it: not checked.
-	if _, err := exec.LookPath("git"); err == nil && in.Worktree == nil && strings.TrimSpace(opt["outside-repo"]) == "" && gitTop(dir) == "" {
+	if _, err := exec.LookPath("git"); err == nil && in.Worktree == nil && strings.TrimSpace(opt["outside-repo"]) == "" && gitx.Top(dir) == "" {
 		return "", "", fmt.Errorf("refused: %s is not in a git checkout: start the worker in the repository its work is in "+
 			"(its checkout, or a new worktree of it); for work tied to no repository, say why (outside_repo, the CLI's --outside-repo)", dir)
 	}
@@ -839,11 +841,11 @@ func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCo
 	codexHome := "" // the Codex home a Codex worker must come up on
 	if argv := launch[profile].Argv; len(argv) > 0 && argv[0] == "codex" {
 		place := places[len(places)-1] // where its shell opens: the dir, or the one a new checkout goes into
-		set, read := direnvVar(place, "CODEX_HOME")
-		if ownCodex, err = codexHomeFor(ownCodex, own == accountForConfigDir("", ""), place, set, read, in.Worktree != nil); err != nil {
+		set, read := account.DirenvVar(place, "CODEX_HOME")
+		if ownCodex, err = account.CodexHomeFor(ownCodex, own == account.ForConfigDir("", ""), place, set, read, in.Worktree != nil); err != nil {
 			return "", "", err
 		}
-		codexHome = codexHomeDir(ownCodex, "")
+		codexHome = account.CodexHomeDir(ownCodex, "")
 	}
 	// any worker's new tab gets it: a codex it runs itself (a review tool's, say) is on that login too
 	if ownCodex != "" && in.Worktree == nil {
@@ -883,7 +885,7 @@ func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCo
 			if err := waitForDetectedAgent(rpc, paneID); err != nil {
 				return err
 			}
-			theirs, onCodex, err := paneHomes(rpc, paneID)
+			theirs, onCodex, err := account.PaneHomes(rpc, paneID)
 			if err != nil {
 				return err
 			}
@@ -914,7 +916,7 @@ func (c cli) worktree() int {
 		fmt.Fprintln(os.Stderr, "usage: yoicks worktree remove <checkout path>")
 		return 2
 	}
-	removed, err := removeOwnWorktree(rpc5s, rpcWithin(60*time.Second), ownAccount(), c.arg(1))
+	removed, err := removeOwnWorktree(rpc5s, rpcWithin(60*time.Second), account.Own(), c.arg(1))
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		return 1
@@ -948,7 +950,7 @@ func removeOwnWorktree(rpc, slow Rpc, own, path string) (string, error) {
 	if ws == nil || ws.Worktree.RepoRoot == "" {
 		return refuse("not a linked worktree open in herdr")
 	}
-	if own == "" || dirAccount(dir) != own {
+	if own == "" || account.OfDir(dir) != own {
 		return refuse("it is not under this Claude account")
 	}
 	if checkoutInUse(snap.Snapshot.Panes, ws.WorkspaceID, dir) {
@@ -1016,7 +1018,7 @@ func removeOwnWorktree(rpc, slow Rpc, own, path string) (string, error) {
 		name, named := strings.CutPrefix(filepath.Base(dir), filepath.Base(ws.Worktree.RepoRoot)+"-wt-")
 		btip, isBranch := git("rev-parse", "-q", "--verify", "refs/heads/"+first)
 		switch {
-		case first == "" || !isBranch || !named || unsafePathChars.ReplaceAllString(first, "-") != name:
+		case first == "" || !isBranch || !named || gitx.UnsafePathChars.ReplaceAllString(first, "-") != name:
 			kept = "no branch deleted: its reflog and name show no local branch it was made for"
 		case !merged(first, jsTrim(btip)):
 			kept = "branch " + first + " kept: git can't tell it is merged into " + upstream + " (nor gh that it is a merged PR's head)"

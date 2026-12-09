@@ -20,6 +20,8 @@ import (
 	"os/exec"
 	"strconv"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/account"
 )
 
 const workerMark = "YOICKS_WORKER"
@@ -74,7 +76,7 @@ func closeFinishedWorker(rpc Rpc, st *State, paneID string, marked func(pid int)
 	var fg, shell int
 	var err error
 	for i := 0; ; i++ {
-		if fg, shell, err = paneProcessInfo(rpc, paneID); err == nil && shell != 0 {
+		if fg, shell, err = account.ProcessInfo(rpc, paneID); err == nil && shell != 0 {
 			if !marked(shell) {
 				return false, nil
 			}
@@ -110,7 +112,7 @@ func closeFinishedWorker(rpc Rpc, st *State, paneID string, marked func(pid int)
 }
 
 // isWorker is whether process pid started with workerMark set, read by grep like
-// projectsRootForPid, so no other variable is held.
+// account.OfPid, so no other variable is held.
 func isWorker(pid int) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()

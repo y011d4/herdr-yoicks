@@ -8,6 +8,8 @@ package model
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
+	"io"
 	"iter"
 	"regexp"
 	"strconv"
@@ -743,4 +745,22 @@ func MarshalRaw(v any) ([]byte, error) {
 		return nil, err
 	}
 	return bytes.TrimSuffix(b.Bytes(), []byte("\n")), nil
+}
+
+// CappedBuffer fails a write that would take it past Max bytes.
+type CappedBuffer struct {
+	bytes.Buffer
+	Max int
+}
+
+func (b *CappedBuffer) Write(p []byte) (int, error) {
+	if b.Len()+len(p) > b.Max {
+		return 0, errors.New("maxBuffer exceeded")
+	}
+	return b.Buffer.Write(p)
+}
+
+// ReadFrom hides bytes.Buffer's, which io.Copy (exec.Cmd's copy of a pipe) would take over Write, and so past Max.
+func (b *CappedBuffer) ReadFrom(r io.Reader) (int64, error) {
+	return io.Copy(struct{ io.Writer }{b}, r)
 }

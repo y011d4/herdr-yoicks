@@ -115,7 +115,7 @@ func TestSchemaResponses(t *testing.T) {
 		checkFields(t, c.goType.String(), jsonFields(c.goType), schemaDef(t, s, "success_response", c.def))
 	}
 	for def, fields := range map[string][]string{
-		"PaneProcessInfo":        {"foreground_process_group_id", "shell_pid", "foreground_processes"}, // account.go, http.go
+		"PaneProcessInfo":        {"foreground_process_group_id", "shell_pid", "foreground_processes"}, // internal/account, http.go
 		"PaneProcessInfoProcess": {"pid", "name", "argv"},
 		"AgentInfo":              {"agent_status", "state_change_seq", "completion_seq", "cwd", "pane_id"}, // agent.get, agent.wait
 		"WorkspaceInfo":          {"pane_count", "worktree"},                                               // workspace.get

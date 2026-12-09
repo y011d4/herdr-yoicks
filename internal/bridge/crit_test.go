@@ -25,6 +25,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -550,7 +551,7 @@ func TestCritNoOneTakesIt(t *testing.T) {
 	}
 }
 
-// defaultAgent is a process of the default Claude account (no CLAUDE_CONFIG_DIR), as paneAccount reads it: its pid.
+// defaultAgent is a process of the default Claude account (no CLAUDE_CONFIG_DIR), as account.OfPane reads it: its pid.
 func defaultAgent(t *testing.T) int {
 	agent := exec.Command("sleep", "60")
 	for _, kv := range os.Environ() {
@@ -573,7 +574,7 @@ func TestCritDeliverPR(t *testing.T) {
 	}
 	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{deskDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, nil)
 	b.world.Add(fakeherdr.Pane{ID: "w1p", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Name: "w1", Pid: defaultAgent(t)})
-	rv := &critReview{critJob: critJob{desk: "h1", url: "https://github.com/o/r/pull/7", worker: "w1", account: accountForConfigDir("", "")}}
+	rv := &critReview{critJob: critJob{desk: "h1", url: "https://github.com/o/r/pull/7", worker: "w1", account: account.ForConfigDir("", "")}}
 	if !b.srv.deliverReview(context.Background(), rv, "my review", false) {
 		t.Fatal("the worker didn't take it")
 	}
@@ -619,7 +620,7 @@ func TestCritRoundTakenUp(t *testing.T) {
 		clk = fakeherdr.NewFakeClock()
 		b.world.SetClock(clk)
 		b.world.Add(fakeherdr.Pane{ID: "w1p", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Name: "w1", Pid: defaultAgent(t)})
-		rv := &critReview{critJob: critJob{paneID: "w1p", account: accountForConfigDir("", "")}}
+		rv := &critReview{critJob: critJob{paneID: "w1p", account: account.ForConfigDir("", "")}}
 		return b, clk, func() <-chan bool {
 			back := make(chan bool, 1)
 			go func() { back <- b.srv.deliverReview(context.Background(), rv, "round 2", true) }()
@@ -1256,54 +1257,5 @@ func TestCritFailedStartHandsNothingOver(t *testing.T) {
 	}
 	if v := critViews(b); len(v) != 0 {
 		t.Errorf("kept: %+v", v)
-	}
-}
-
-// The ref a review worktree takes of a branch: the local one where it has origin's, else origin's (behind, apart, or
-// none here); origin's fetched whatever the clone's refspec (a single-branch clone tracks no other), no FETCH_HEAD written.
-func TestNewerRef(t *testing.T) {
-	tmp, _ := filepath.EvalSymlinks(t.TempDir())
-	git := func(dir string, args ...string) string {
-		t.Helper()
-		out, err := exec.Command("git", append([]string{"-C", dir, "-c", "user.name=t", "-c", "user.email=t@example.com"}, args...)...).Output()
-		if err != nil {
-			t.Fatalf("git %v: %v", args, err)
-		}
-		return strings.TrimSpace(string(out))
-	}
-	origin, full, single := filepath.Join(tmp, "o.git"), filepath.Join(tmp, "full"), filepath.Join(tmp, "single")
-	git(tmp, "init", "-q", "--bare", origin)
-	git(tmp, "clone", "-q", origin, full)
-	git(full, "commit", "-q", "--allow-empty", "-m", "base")
-	main := git(full, "symbolic-ref", "--short", "HEAD")
-	commit := func(dir, parent, msg string) string {
-		return git(dir, "commit-tree", "-p", parent, "-m", msg, parent+"^{tree}")
-	}
-	c1 := commit(full, "HEAD", "c1")
-	git(full, "push", "-q", "origin", "HEAD:refs/heads/"+main, c1+":refs/heads/b")
-	git(tmp, "clone", "-q", "--single-branch", "-b", main, origin, single)
-	want := func(name, ref, commit string) {
-		t.Helper()
-		gotRef, gotCommit, err := newerRef(context.Background(), single, "b")
-		if err != nil || gotRef != ref || gotCommit != commit {
-			t.Errorf("%s: %s %s %v, want %s %s", name, gotRef, gotCommit, err, ref, commit)
-		}
-	}
-	want("only on origin, a single-branch clone", "origin/b", c1)
-	if _, err := os.Stat(filepath.Join(single, ".git", "FETCH_HEAD")); err == nil {
-		t.Error("FETCH_HEAD written")
-	}
-	git(single, "branch", "b", c1)
-	want("the same", "b", c1)
-	c2 := commit(full, c1, "c2")
-	git(full, "push", "-q", "origin", c2+":refs/heads/b")
-	want("the local one behind", "origin/b", c2)
-	c3 := commit(single, c2, "c3")
-	git(single, "branch", "-f", "b", c3)
-	want("the local one ahead (work here, unpushed)", "b", c3)
-	git(single, "branch", "-f", "b", commit(single, c1, "elsewhere"))
-	want("apart (a stale branch of that name)", "origin/b", c2)
-	if _, _, err := newerRef(context.Background(), single, "none"); err == nil {
-		t.Error("a branch nowhere: no error")
 	}
 }

@@ -35,6 +35,8 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -519,7 +521,7 @@ func (r *headlessRunner) transcriptFile() string {
 	if sid == "" {
 		return ""
 	}
-	return transcript.Resolve(sid, r.def.Dir, []string{accountForConfigDir(r.def.Env["CLAUDE_CONFIG_DIR"], "")})
+	return transcript.Resolve(sid, r.def.Dir, []string{account.ForConfigDir(r.def.Env["CLAUDE_CONFIG_DIR"], "")})
 }
 
 // hasTranscript is whether Claude Code has its session's transcript where it looks for one: its
@@ -538,7 +540,7 @@ func (r *headlessRunner) hasTranscript() bool {
 	if real, err := filepath.EvalSymlinks(dir); err == nil {
 		dir = real
 	}
-	projects := accountForConfigDir(r.def.Env["CLAUDE_CONFIG_DIR"], "")
+	projects := account.ForConfigDir(r.def.Env["CLAUDE_CONFIG_DIR"], "")
 	if _, err := os.Stat(filepath.Join(projects, transcript.Slug(dir), sid+".jsonl")); err == nil {
 		return true // without listing projects, which may be unreadable
 	}
@@ -835,15 +837,15 @@ func (r *headlessRunner) check(env []string, args ...string) ([]byte, error) {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, claudeBin(), args...)
 	cmd.Dir, cmd.Env = r.def.Dir, env
-	cmd.Stdout = &cappedBuffer{max: 64 * 1024}
+	cmd.Stdout = &model.CappedBuffer{Max: 64 * 1024}
 	cmd.WaitDelay = time.Second
 	err := cmd.Run()
-	return cmd.Stdout.(*cappedBuffer).Bytes(), err
+	return cmd.Stdout.(*model.CappedBuffer).Bytes(), err
 }
 
 // scanSettings is the first settings file that could bill an API key ("" = none).
 func (r *headlessRunner) scanSettings() string {
-	user := firstNonEmpty(r.def.Env["CLAUDE_CONFIG_DIR"], filepath.Join(osHomedir(), ".claude"))
+	user := firstNonEmpty(r.def.Env["CLAUDE_CONFIG_DIR"], filepath.Join(account.Home(), ".claude"))
 	for _, p := range []string{filepath.Join(user, "settings.json"), filepath.Join(r.def.Dir, ".claude", "settings.json"),
 		filepath.Join(r.def.Dir, ".claude", "settings.local.json"), managedSettingsPath} {
 		if b, err := os.ReadFile(p); err == nil {

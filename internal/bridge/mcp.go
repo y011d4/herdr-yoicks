@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
@@ -192,7 +193,7 @@ func errResult(err error) (*mcp.CallToolResult, any, error) {
 
 // account is the Claude account its child runs under (its env's, never direnv's).
 func (r *headlessRunner) account() string {
-	return accountForConfigDir(r.def.Env["CLAUDE_CONFIG_DIR"], "")
+	return account.ForConfigDir(r.def.Env["CLAUDE_CONFIG_DIR"], "")
 }
 
 type epochKey struct{}

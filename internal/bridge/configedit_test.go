@@ -11,31 +11,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
-)
 
-func TestJSONObjectKeepsWhatItDoesNotTouch(t *testing.T) {
-	const src = `{"b": 1, "a": {"y": [1, 2], "x": "é<>"}, "c": null, "b": 2}`
-	obj, err := parseObject([]byte(src))
-	if err != nil {
-		t.Fatal(err)
-	}
-	// a key written twice: its last value, at its first place
-	if got, _ := obj.MarshalJSON(); string(got) != `{"b":2,"a":{"y": [1, 2], "x": "é<>"},"c":null}` {
-		t.Errorf("as read: %s", got)
-	}
-	obj.set("a", "new")
-	obj.set("d", []string{"<"})
-	obj.del("c")
-	obj.del("nope")
-	if got, _ := obj.MarshalJSON(); string(got) != `{"b":2,"a":"new","d":["<"]}` {
-		t.Errorf("edited: %s", got)
-	}
-	for _, bad := range []string{``, `null`, `[]`, `"x"`, `{"a": 1`, `{"a": 1} {"b": 2}`, `{"a": 1} x`} {
-		if _, err := parseObject([]byte(bad)); err == nil {
-			t.Errorf("%q parsed", bad)
-		}
-	}
-}
+	"github.com/y011d4/herdr-yoicks/internal/fsx"
+)
 
 func (b *testBridge) patchConfig(t *testing.T, body string) (int, string) {
 	t.Helper()
@@ -66,7 +44,7 @@ func TestConfigPatch(t *testing.T) {
 	rev := func() string { v, _ := b.configOf(t); return v.Rev }
 	keys := func(text string) []string {
 		var order []string
-		obj, _ := parseObject([]byte(text))
+		obj, _ := fsx.ParseObject([]byte(text))
 		for _, m := range obj {
 			order = append(order, m.Key)
 		}
@@ -210,7 +188,7 @@ func TestConfigPatch(t *testing.T) {
 	// one that isn't JSON: nothing to edit into
 	os.Remove(file)
 	os.WriteFile(file, []byte(`{"port": 8399,`), 0o644)
-	if status, out = b.patchConfig(t, `{"baseRev": "`+textRev([]byte(`{"port": 8399,`))+`", "canary": false}`); status != 409 || !strings.Contains(out, "not_editable") {
+	if status, out = b.patchConfig(t, `{"baseRev": "`+fsx.Rev([]byte(`{"port": 8399,`))+`", "canary": false}`); status != 409 || !strings.Contains(out, "not_editable") {
 		t.Errorf("a broken file: %d %s", status, out)
 	}
 	// a Desk's file that isn't JSON: the same, and its Desk is refused (never run without its env)
@@ -560,15 +538,15 @@ func TestConfigPatchLaunchProfiles(t *testing.T) {
 	if status != 200 {
 		t.Fatalf("the profiles: %d %s", status, out)
 	}
-	top, _ := parseObject([]byte(read()))
-	raw, _ := top.get("launch_profiles")
-	profiles, _ := parseObject(raw)
+	top, _ := fsx.ParseObject([]byte(read()))
+	raw, _ := top.Get("launch_profiles")
+	profiles, _ := fsx.ParseObject(raw)
 	var names, members []string
 	for _, m := range profiles {
 		names = append(names, m.Key)
 	}
-	sonnet, _ := profiles.get("claude-sonnet")
-	entry, _ := parseObject(sonnet)
+	sonnet, _ := profiles.Get("claude-sonnet")
+	entry, _ := fsx.ParseObject(sonnet)
 	for _, m := range entry {
 		members = append(members, m.Key+"="+string(must(json.Marshal(json.RawMessage(m.Value)))))
 	}
