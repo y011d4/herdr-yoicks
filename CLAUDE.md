@@ -33,7 +33,7 @@ comes from its caller's `Enrich` and `Resolve`. `internal/account/` is whose a p
 alone: `account.go`, an account = a claude process's `CLAUDE_CONFIG_DIR`/projects (`OfPid`, read from /proc through a
 `grep` of the named variables only; `OfPane`, the pane's foreground process group leader's; `OfDir`, what `direnv exec`
 exports there, `DirenvVar`; `Own`, the nearest `claude` ancestor's; `Env`, the env that starts one; `PaneCache`, a pane →
-answer cache re-checked each ttl, the State's accounts and Codex models), and `codex.go`, the Codex home a worker runs on
+answer cache re-checked each ttl, the State's accounts and its panes' models), and `codex.go`, the Codex home a worker runs on
 (below). `internal/gitx/` is git, over model alone: `worktree.go`, the git context herdr omits (esp. the branch),
 resolved from a workspace's path via `git rev-parse` into a TTL cache (`Refresh`; `Enrich` reads it, so model's state.go
 stays pure; bridge's `withWorktrees`, serve.go, gives both to the herdr client) and a new worktree's place

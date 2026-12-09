@@ -140,6 +140,7 @@ func TestIsNotARepo(t *testing.T) {
 		{128, "fatal: not a git repository (or any parent up to /)", true},
 		{128, "fatal: cannot open '/tmp/not a git repository/x'", false}, // mid-line, in a path
 		{128, "fatal: detected dubious ownership in repository at ...", false},
+		{128, "fatal: could not read Permission denied", false},
 		{-1, "", false}, // a missing git, a timeout
 		{1, "some error", false},
 	} {
