@@ -4,8 +4,8 @@
  *   #/pane/<id>      a pane, in a drawer over the screen it came from (an orchestrator's pane opens as its Desk)
  *   #/settings       Settings, in front of the screen it came from
  * An empty hash (a fresh open) goes to the default Desk once a State exists, and so does a hash that names nothing
- * (#/desk: the default Desk; an overlay opened with no screen under it closes to it). A State with no Desk at all shows
- * what one is and Add a Desk (`none`); today's bridge never sends one (with none configured it runs one named `default`).
+ * (an overlay opened with no screen under it closes to #/desk too). A State with no Desk at all shows what one is and
+ * Add a Desk (`none`); the bridge never sends one (with none configured it runs one named `default`).
  */
 import type { AppState, OrchestratorView } from '../types.ts';
 
@@ -78,9 +78,8 @@ export function nextOverlayOverBase(fromHash: string | null, base: string, prev:
 }
 
 export function resolveRoute(hash: string, state: AppState | null, lastDesk: string | null): Route {
-  // Opening the app without a route (the PWA's start_url) lands on the default Desk (a stopped
-  // one shows Start), replaced so the empty-hash entry stays out of history; before a State, the first one routes it.
-  // #/desk too. No Desk in the State: the screen that says what one is, not a spinner that never ends.
+  // An empty hash (the PWA's start_url) and #/desk: the default Desk, replaced so the empty-hash entry stays out of
+  // history. No Desk in the State: the screen that says what one is, not a spinner that never ends.
   if ((!hash || hash === '#/desk') && state) {
     const desk = defaultDesk(state, lastDesk);
     return desk ? { kind: 'redirect', hash: deskHash(desk.name), replace: true } : { kind: 'none' };

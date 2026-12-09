@@ -9,6 +9,7 @@ const toasts = (): HTMLElement[] => [...document.querySelectorAll<HTMLElement>('
 const titles = (): string[] => toasts().map((t) => t.querySelector('.mantine-Notification-title')!.textContent!);
 const fading = (): boolean[] => toasts().map((t) => t.classList.contains('fading'));
 const tick = (ms: number): Promise<void> => fire(() => { vi.advanceTimersByTime(ms); });
+const dismiss = (el: ParentNode): Promise<void> => fire(() => el.querySelector<HTMLElement>('button[aria-label="Dismiss"]')!.click());
 
 /** A finger from x=100 to 100+dx, then lifted. */
 async function swipe(el: HTMLElement, dx: number): Promise<void> {
@@ -21,28 +22,43 @@ async function swipe(el: HTMLElement, dx: number): Promise<void> {
   });
 }
 
+let unmount: () => Promise<void>;
+beforeEach(() => {
+  vi.useFakeTimers();
+  clearToasts();
+});
+afterEach(async () => {
+  await unmount();
+  vi.useRealTimers();
+});
+
 describe('Toasts', () => {
-  let unmount: () => Promise<void>;
-  beforeEach(async () => {
-    vi.useFakeTimers();
-    clearToasts();
-    ({ unmount } = await render(<Toasts />));
-  });
-  afterEach(async () => {
-    await unmount();
-    vi.useRealTimers();
+  beforeEach(async () => { ({ unmount } = await render(<Toasts />)); });
+  /** The one toast shown for `title` and `body`. */
+  async function one(title = 't', body = ''): Promise<HTMLElement> {
+    await fire(() => showToast(title, body));
+    const [t] = toasts();
+    assert.equal(t.parentElement!.children.length, 1);
+    return t;
+  }
+
+  it("draws a toast as Mantine's Notification", async () => {
+    assert.ok((await one()).classList.contains('mantine-Notification-root'));
   });
 
-  it("draws each toast as Mantine's Notification: the title, the body as text, ✕ (Dismiss), no alert role", async () => {
-    await fire(() => showToast('A <b>', 'x & y'));
-    const [a] = toasts();
-    assert.equal(a.parentElement!.children.length, 1);
-    assert.ok(a.classList.contains('mantine-Notification-root'));
+  it('draws its title and its body as text', async () => {
+    const t = await one('A <b>', 'x & y');
     assert.equal(titles()[0], 'A <b>');
-    assert.equal(a.querySelector('.mantine-Notification-description')!.innerHTML, 'x &amp; y');
-    assert.ok(a.querySelector('button[aria-label="Dismiss"]'));
-    // the container is the live region: an alert role would have it read out twice
-    assert.equal(a.getAttribute('role'), 'none');
+    assert.equal(t.querySelector('.mantine-Notification-description')!.innerHTML, 'x &amp; y');
+  });
+
+  it('gives it a ✕ named Dismiss', async () => {
+    assert.ok((await one()).querySelector('button[aria-label="Dismiss"]'));
+  });
+
+  // #toast-container is the live region: an alert role would have a toast read out twice
+  it('gives it no alert role', async () => {
+    assert.equal((await one()).getAttribute('role'), 'none');
   });
 
   it('keeps the newest 10', async () => {
@@ -50,77 +66,90 @@ describe('Toasts', () => {
     assert.deepEqual(titles(), Array.from({ length: 10 }, (_, i) => `t${i + 3}`));
   });
 
-  it('fades out after 4s, then goes', async () => {
-    await fire(() => showToast('brief', ''));
+  it('fades a toast out after 4s', async () => {
+    await one();
     await tick(3999);
     assert.deepEqual(fading(), [false]);
     await tick(1);
     assert.deepEqual(fading(), [true]);
-    await tick(299);
+  });
+
+  it('takes a toast away 300ms after it began to fade', async () => {
+    await one();
+    await tick(4000 + 299);
     assert.equal(toasts().length, 1);
     await tick(1);
     assert.equal(toasts().length, 0);
   });
 
-  it('a right swipe past 72px dismisses: 73px does, 71px does not', async () => {
-    await fire(() => showToast('far', ''));
-    await fire(() => showToast('near', ''));
-    const [far, near] = toasts();
-    await swipe(far, 73);
-    assert.equal(far.style.transform, 'translateX(120%)');
-    await swipe(near, 71);
-    assert.equal(near.style.transform, '');
-    await tick(150);
-    assert.deepEqual(titles(), ['near']);
-  });
-
-  it('✕ fades it out at once', async () => {
-    await fire(() => showToast('t', ''));
-    const [t] = toasts();
-    await fire(() => t.querySelector<HTMLElement>('button[aria-label="Dismiss"]')!.click());
+  it('fades a toast out at once on its ✕', async () => {
+    const t = await one();
+    await dismiss(t);
     assert.deepEqual(fading(), [true]);
     await tick(300);
     assert.equal(toasts().length, 0);
   });
+
+  for (const [dx, gone] of [[73, true], [71, false]] as const) {
+    it(`${gone ? 'dismisses' : 'keeps'} a toast on a right swipe of ${dx}px, the edge at 72px`, async () => {
+      const t = await one();
+      await swipe(t, dx);
+      assert.equal(t.style.transform, gone ? 'translateX(120%)' : '');
+      await tick(150);
+      assert.equal(toasts().length, gone ? 0 : 1);
+    });
+  }
 });
 
-describe('Toasts in #toast-container', () => {
-  it('mark it while the stack overflows (its scrollbar then takes the mouse: style.css)', async () => {
-    vi.useFakeTimers();
-    clearToasts();
-    const { unmount } = await render(<div id="toast-container"><Toasts /></div>);
-    const box = document.getElementById('toast-container')!;
-    // happy-dom has no layout: a toast is 100px, the box at most 250px (its max-height), and the
-    // newest toast's entry slide (8px down) overflows it even when it isn't full
-    box.style.maxHeight = '250px';
-    Object.defineProperty(box, 'clientHeight', { get: () => Math.min(100 * box.children.length, 250) });
-    Object.defineProperty(box, 'scrollHeight', { get: () => 100 * box.children.length + 8 });
-    await fire(() => { showToast('a', ''); showToast('b', ''); });
-    assert.equal(box.hasAttribute('data-overflow'), false, 'not full: the slide is no overflow');
-    await fire(() => showToast('c', ''));
-    assert.equal(box.hasAttribute('data-overflow'), true);
-    await fire(() => box.querySelector<HTMLElement>('button[aria-label="Dismiss"]')!.click());
-    await fire(() => { vi.advanceTimersByTime(300); });
-    assert.equal(box.hasAttribute('data-overflow'), false);
-    await unmount();
-    vi.useRealTimers();
+// happy-dom has no layout: a toast's height and the box's cap are set by the test, and the newest
+// toast's entry slide (its transform) adds to the box's scrollHeight until its animation ends.
+describe('#toast-container', () => {
+  let box: HTMLElement;
+  let slide: number;
+  /** The box capped at `cap` (its max-height), each toast `per` px tall. */
+  async function draw(cap: string, per: number): Promise<void> {
+    ({ unmount } = await render(<div id="toast-container"><Toasts /></div>));
+    box = document.getElementById('toast-container')!;
+    slide = 8;
+    box.style.maxHeight = cap;
+    Object.defineProperty(box, 'clientHeight', { get: () => Math.min(per * box.children.length, Math.floor(parseFloat(cap))) });
+    Object.defineProperty(box, 'scrollHeight', { get: () => per * box.children.length + slide });
+  }
+  const overflow = (): boolean => box.hasAttribute('data-overflow');
+  const show = (n: number): Promise<void> => fire(() => { for (let i = 0; i < n; i++) showToast(`t${i}`, ''); });
+
+  // marked, its scrollbar takes the mouse (style.css)
+  it('is marked while the stack overflows', async () => {
+    await draw('250px', 100);
+    await show(3);
+    assert.equal(overflow(), true);
   });
 
-  it('a box just full, its newest toast still sliding in, is no overflow once the slide ends; a fractional cap is full', async () => {
-    clearToasts();
-    const { unmount } = await render(<div id="toast-container"><Toasts /></div>);
-    const box = document.getElementById('toast-container')!;
-    let slide = 8; // the entry's transform, until its animation ends
-    box.style.maxHeight = '250.4px'; // clientHeight rounds it down
-    Object.defineProperty(box, 'clientHeight', { get: () => Math.min(125 * box.children.length, 250) });
-    Object.defineProperty(box, 'scrollHeight', { get: () => 125 * box.children.length + slide });
-    await fire(() => { showToast('a', ''); showToast('b', ''); });
-    assert.equal(box.hasAttribute('data-overflow'), true, 'full, and the slide overflows it');
+  it('is not marked while not full, though the newest toast’s slide overflows it', async () => {
+    await draw('250px', 100);
+    await show(2);
+    assert.equal(overflow(), false);
+  });
+
+  it('is unmarked as a toast goes', async () => {
+    await draw('250px', 100);
+    await show(3);
+    await dismiss(box);
+    await tick(300);
+    assert.equal(overflow(), false);
+  });
+
+  it('counts a fractional cap as full at its rounded-down clientHeight', async () => {
+    await draw('250.4px', 125);
+    await show(2);
+    assert.equal(overflow(), true);
+  });
+
+  it('is unmarked once the newest toast’s slide ends in a box just full', async () => {
+    await draw('250.4px', 125);
+    await show(2);
     slide = 0;
     await fire(() => box.lastElementChild!.dispatchEvent(new Event('animationend', { bubbles: true })));
-    assert.equal(box.hasAttribute('data-overflow'), false, 'the slide is over: no overflow');
-    await fire(() => showToast('c', ''));
-    assert.equal(box.hasAttribute('data-overflow'), true, 'a third toast overflows the 250.4px cap at clientHeight 250');
-    await unmount();
+    assert.equal(overflow(), false);
   });
 });

@@ -33,34 +33,45 @@ async function signIn(token: string): Promise<void> {
 }
 
 describe('App without a token', () => {
-  beforeAll(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); }); // the app's timers are the test's
-  afterAll(() => { vi.useRealTimers(); });
-  it('shows the token screen without the topbar, and no banner over it while the link is down', async () => {
+  beforeAll(async () => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); // the app's timers are the test's
     document.body.innerHTML = '<div id="app"></div><div id="modal-root"></div>';
     location.hash = '#/desk/work'; // stopped
     start();
     await act(async () => { createRoot(document.getElementById('app')!).render(<StrictMode>{mantine(<App />)}</StrictMode>); });
+  });
+  afterAll(() => { vi.useRealTimers(); });
+
+  it('opens on the token screen', () => {
     assert.ok($('#screen #screen-login'));
     assert.match($('.login-subtitle')!.textContent!, /Enter the access token/);
-    assert.equal($('#topbar')!.style.display, 'none');
-    await act(async () => emit()); // the link is down
+  });
+
+  it('hides the topbar over the token screen', () => assert.equal($('#topbar')!.style.display, 'none'));
+
+  it('shows no banner over the token screen while the link is down', async () => {
+    await act(async () => emit());
     assert.equal(banner(), false);
   });
 
-  it('a sign-in that fails, not with a 401, says so on the token screen', async () => {
+  it('says why on the token screen when a sign-in fails with other than a 401', async () => {
     await signIn('tok-0');
     await answer('/api/state', {}, 500);
     assert.equal($('.login-subtitle')!.textContent, 'Could not connect. Check the token and try again.');
     assert.equal(banner(), false);
   });
 
-  it('signing in routes off the token screen, and the banner shows there while the link is down', async () => {
+  it('stores the token signed in with', async () => {
     await signIn('tok-1');
     assert.equal(localStorage.getItem('herdr_token'), 'tok-1');
+  });
+
+  it('routes off the token screen, its topbar back, once the first State comes', async () => {
     await answer('/api/state', state);
     assert.ok($('#screen #screen-desk-stopped'));
     assert.equal($('#topbar')!.style.display, '');
     assert.equal(store.view.screen, 'pane');
-    assert.equal(banner(), true);
   });
+
+  it('shows the banner off the token screen while the link is down', () => assert.equal(banner(), true));
 });

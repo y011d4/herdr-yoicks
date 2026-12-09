@@ -139,7 +139,7 @@ export function confirmModal(title: string, message: string, confirmLabel: strin
   });
 }
 
-// ── Rename (from a pane's ⋮, chat/Pane.tsx's AgentMenu) ────────────────────────
+// ── Stop and Rename (a pane's ⋮, chat/Pane.tsx's AgentMenu) ─────────────────────
 
 /** Stop agent…, after a confirm: a pane's ⋮ (in its drawer, on a Desk) and an agent row's menu (AgentRow.tsx). A
  *  pane is closed (herdr's pane.close: SIGHUP, then SIGTERM, then SIGKILL to what runs in it); a headless orchestrator

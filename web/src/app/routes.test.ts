@@ -12,113 +12,103 @@ const state = (...orchestrators: OrchestratorView[]): AppState => ({
 });
 const replace = (hash: string) => ({ kind: 'redirect', hash, replace: true });
 
-describe('resolveRoute — the default Desk (a fresh open, and #/desk)', () => {
-  const two = state(orch('a', 'p1'), orch('stopped', null), orch('b', 'p2'));
-
+describe('resolveRoute', () => {
+  const three = state(orch('a', 'p1'), orch('stopped', null), orch('b', 'p2'));
+  const defaults: Array<[string, AppState, string | null, unknown]> = [
+    ['the Desk used last', three, 'b', replace('#/desk/b')],
+    ['the Desk used last, stopped', three, 'stopped', replace('#/desk/stopped')],
+    ['the first running Desk with none used last', three, null, replace('#/desk/a')],
+    ['the first running Desk once the one used last is gone', three, 'gone', replace('#/desk/a')],
+    ['the Desk by its encoded name', state(orch('wc o1', 'p1')), null, replace('#/desk/wc%20o1')],
+    ['the first configured Desk with none running', state(orch('x', null), orch('y', null)), null, replace('#/desk/x')],
+    ['the screen for no Desk, not a spinner that never ends', state(), null, { kind: 'none' }],
+    ['the screen for no Desk with one used last gone', state(), 'gone', { kind: 'none' }],
+  ];
   for (const hash of ['', '#/desk']) {
-    it(`${hash || '(empty)'}: the Desk used last, running or not, else the first running one`, () => {
-      assert.deepEqual(resolveRoute(hash, two, 'b'), replace('#/desk/b'));
-      assert.deepEqual(resolveRoute(hash, two, null), replace('#/desk/a'));
-      assert.deepEqual(resolveRoute(hash, two, 'stopped'), replace('#/desk/stopped'));
-      assert.deepEqual(resolveRoute(hash, two, 'gone'), replace('#/desk/a'));
-      assert.deepEqual(resolveRoute(hash, state(orch('wc o1', 'p1')), null), replace('#/desk/wc%20o1'));
-    });
-
-    it(`${hash || '(empty)'}: none running, the first configured (stopped); without any Desk, the screen that says so (no spinner that never ends)`, () => {
-      assert.deepEqual(resolveRoute(hash, state(orch('x', null), orch('y', null)), null), replace('#/desk/x'));
-      assert.deepEqual(resolveRoute(hash, state(), null), { kind: 'none' });
-      assert.deepEqual(resolveRoute(hash, state(), 'gone'), { kind: 'none' });
-    });
+    for (const [what, s, last, want] of defaults) {
+      it(`${hash || '(empty)'} opens ${what}`, () => assert.deepEqual(resolveRoute(hash, s, last), want));
+    }
   }
 
-  it('a Desk that isn’t there goes to #/desk, also with no Desk at all (one hop, then the screen for none)', () => {
-    assert.deepEqual(resolveRoute('#/desk/gone', state(), null), replace('#/desk'));
-    assert.deepEqual(resolveRoute('#/nope', state(), null), replace('#/desk'));
-    assert.deepEqual(resolveRoute('#/settings', state(), null), { kind: 'settings' }); // Settings is in reach without one
-  });
+  for (const hash of ['', '#/desk', '#/desk/a']) {
+    it(`${hash || '(empty)'} waits for the first State`, () => assert.deepEqual(resolveRoute(hash, null, 'a'), { kind: 'loading' }));
+  }
 
-  it('waits for the first state: an empty hash and #/desk show a spinner', () => {
-    assert.deepEqual(resolveRoute('', null, 'a'), { kind: 'loading' });
-    assert.deepEqual(resolveRoute('#/desk', null, 'a'), { kind: 'loading' });
-  });
-});
-
-describe('resolveRoute — #/desk/<name>', () => {
   const s = state(orch('a', 'p1'), orch('stopped', null), orch('wc o1', 'p3'));
+  for (const [what, hash, want] of [
+    ["a running orchestrator's Desk on its pane", '#/desk/a', { kind: 'desk', name: 'a', paneId: 'hl:a' }],
+    ['a Desk by its decoded name', '#/desk/wc%20o1', { kind: 'desk', name: 'wc o1', paneId: 'hl:wc o1' }],
+    ["a stopped orchestrator's Desk without a pane", '#/desk/stopped', { kind: 'desk', name: 'stopped', paneId: null }],
+    ["an orchestrator's pane (hl:<name>) as its Desk, in its place", '#/pane/hl%3Aa', replace('#/desk/a')],
+    ['any other pane', '#/pane/p2', { kind: 'pane', paneId: 'p2' }],
+    ['a pane by its decoded id', '#/pane/w%3A1%2F2', { kind: 'pane', paneId: 'w:1/2' }],
+  ] as const) {
+    it(`opens ${what}`, () => assert.deepEqual(resolveRoute(hash, s, null), want));
+  }
 
-  it('a running orchestrator opens its Desk on its pane', () => {
-    assert.deepEqual(resolveRoute('#/desk/a', s, null), { kind: 'desk', name: 'a', paneId: 'hl:a' });
-    assert.deepEqual(resolveRoute('#/desk/wc%20o1', s, null), { kind: 'desk', name: 'wc o1', paneId: 'hl:wc o1' });
+  it('opens a pane before the first State', () => {
+    assert.deepEqual(resolveRoute('#/pane/p1', null, null), { kind: 'pane', paneId: 'p1' });
   });
 
-  it('a stopped orchestrator opens its Desk too, without a pane', () => {
-    assert.deepEqual(resolveRoute('#/desk/stopped', s, null), { kind: 'desk', name: 'stopped', paneId: null });
+  it('opens Settings with or without a State or a Desk', () => {
+    for (const st of [s, null, state()]) assert.deepEqual(resolveRoute('#/settings', st, null), { kind: 'settings' });
   });
 
-  it('an unknown or broken name goes to the default Desk, in its place (Back past it)', () => {
-    for (const hash of ['#/desk/nope', '#/desk/%E0%A4%A']) assert.deepEqual(resolveRoute(hash, s, null), replace('#/desk'), hash);
-  });
-
-  it('waits for the first state', () => {
-    assert.deepEqual(resolveRoute('#/desk/a', null, null), { kind: 'loading' });
-  });
+  for (const [hash, st] of [
+    ['#/desk/nope', s], ['#/desk/%E0%A4%A', s], ['#/pane/%E0%A4%A', s], ['#/nope', s], ['#/agentsx', s], ['#settings', s], ['#/', s],
+    ['#/desk/gone', state()], ['#/nope', state()],
+  ] as const) {
+    it(`sends ${hash}${st.orchestrators.length ? '' : ' with no Desk'} to the default Desk, in its place`, () => {
+      assert.deepEqual(resolveRoute(hash, st, null), replace('#/desk'));
+    });
+  }
 });
 
-describe('resolveRoute — #/pane/<id>', () => {
-  const s = state(orch('a', 'p1'));
-
-  it("an orchestrator's pane (hl:<name>) is replaced by its Desk", () => {
-    assert.deepEqual(resolveRoute('#/pane/hl%3Aa', s, null), replace('#/desk/a'));
-  });
-
-  it('any other pane opens, its id decoded', () => {
-    assert.deepEqual(resolveRoute('#/pane/p2', s, null), { kind: 'pane', paneId: 'p2' });
-    assert.deepEqual(resolveRoute('#/pane/w%3A1%2F2', s, null), { kind: 'pane', paneId: 'w:1/2' });
-    assert.deepEqual(resolveRoute('#/pane/p1', null, null), { kind: 'pane', paneId: 'p1' }); // no state: can't tell
-  });
+describe('paneRoute', () => {
+  const s = state(orch('a', 'p1'), orch('wc o2', 'p2'));
+  for (const [what, st, paneId, want] of [
+    ["an orchestrator's pane its Desk", s, 'hl:wc o2', '#/desk/wc%20o2'],
+    ['any other pane its own route, its id encoded', s, 'w:1/2', '#/pane/w%3A1%2F2'],
+    ['a pane its own route before the first State', null, 'p1', '#/pane/p1'],
+  ] as const) {
+    it(`gives ${what}`, () => assert.equal(paneRoute(st, paneId), want));
+  }
 });
 
-describe('resolveRoute — the rest', () => {
-  const s = state(orch('a', 'p1'));
-
-  it('a broken or unknown hash goes to the default Desk, in its place', () => {
-    for (const hash of ['#/pane/%E0%A4%A', '#/nope', '#/agentsx', '#settings', '#/']) assert.deepEqual(resolveRoute(hash, s, null), replace('#/desk'), hash);
-  });
-
-  it('settings', () => {
-    assert.deepEqual(resolveRoute('#/settings', s, null), { kind: 'settings' });
-    assert.deepEqual(resolveRoute('#/settings', null, null), { kind: 'settings' });
-  });
-});
-
-describe('route helpers', () => {
-  const a = orch('a', 'p1');
-  const s = state(a, orch('wc o2', 'p2'));
-
-  it("paneRoute: an orchestrator's pane is its Desk", () => {
-    assert.equal(paneRoute(s, 'hl:wc o2'), '#/desk/wc%20o2');
-    assert.equal(paneRoute(s, 'w:1/2'), '#/pane/w%3A1%2F2');
-    assert.equal(paneRoute(null, 'p1'), '#/pane/p1');
-  });
-
-  it('isOverlay: a pane (its drawer) and Settings', () => {
+describe('isOverlay', () => {
+  it('is true for a pane (its drawer) and Settings alone', () => {
     for (const h of ['#/pane/p1', '#/settings']) assert.ok(isOverlay(h), h);
     for (const h of ['#/desk/a', '#/settings/x', '']) assert.ok(!isOverlay(h), h);
   });
+});
 
-  it("nextOverlayBase: a Desk it came from; from an overlay (it replaced) the same; else #/desk, the default Desk", () => {
+describe('nextOverlayBase', () => {
+  it('is the Desk the overlay was opened from', () => {
     assert.equal(nextOverlayBase('#/desk/a', '#/desk'), '#/desk/a');
-    assert.equal(nextOverlayBase('#/pane/p9', '#/desk/b'), '#/desk/b');
-    assert.equal(nextOverlayBase('#/settings', '#/desk/a'), '#/desk/a');
-    for (const from of ['#/', '#/nope', '', null]) assert.equal(nextOverlayBase(from, '#/desk/a'), '#/desk', String(from));
   });
 
-  it('nextOverlayOverBase: opened from the screen under it; from an overlay the same; a fresh open or another screen not', () => {
+  it('keeps the base of the overlay it replaced', () => {
+    assert.equal(nextOverlayBase('#/pane/p9', '#/desk/b'), '#/desk/b');
+    assert.equal(nextOverlayBase('#/settings', '#/desk/a'), '#/desk/a');
+  });
+
+  it('is #/desk, the default Desk, after a fresh open or from another screen', () => {
+    for (const from of ['#/', '#/nope', '', null]) assert.equal(nextOverlayBase(from, '#/desk/a'), '#/desk', String(from));
+  });
+});
+
+describe('nextOverlayOverBase', () => {
+  it('is true for an overlay opened from the screen under it', () => {
     assert.equal(nextOverlayOverBase('#/desk/a', '#/desk/a', false), true);
+  });
+
+  it('keeps the value of the overlay it replaced', () => {
     for (const from of ['#/pane/p9', '#/settings']) {
-      assert.equal(nextOverlayOverBase(from, '#/desk/a', true), true, from);
-      assert.equal(nextOverlayOverBase(from, '#/desk/a', false), false, from);
+      for (const prev of [true, false]) assert.equal(nextOverlayOverBase(from, '#/desk/a', prev), prev, `${from} ${prev}`);
     }
+  });
+
+  it('is false after a fresh open or from another screen', () => {
     for (const from of ['#/', '', null]) assert.equal(nextOverlayOverBase(from, '#/desk/a', true), false, String(from));
   });
 });

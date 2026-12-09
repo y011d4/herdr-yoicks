@@ -1,8 +1,6 @@
 /**
  * nav.ts — the moves more than one screen makes: opening an overlay and closing it. An agent (#/pane/<id>)
- * opens in a drawer (app/AgentDrawer.tsx; a click on its name on a PC, a notice's or a chip's, opens it in herdr instead: openAgent,
- * or where a running Desk's chat on show has a topic of it, that chat filtered to it: openWorker;
- * an agent row opens its menu, AgentRow.tsx), Settings (#/settings; openSettings) in a sheet (settings/SettingsSheet.tsx), in
+ * opens in a drawer (app/AgentDrawer.tsx), Settings (#/settings) in a sheet (settings/SettingsSheet.tsx), in
  * front of the screen they were opened from (store.view.paneBackRoute), one at a time. Going from one
  * overlay to another replaces the history entry, so the phone's Back still closes it; a close goes back
  * to the entry under it when the overlay was opened on top of it here, else replaces itself with that
@@ -54,11 +52,10 @@ export function openAgent(paneId: string): void {
 /** Opens an agent in this app, its drawer (an orchestrator's pane: its Desk), at every width: a PC's Show here. */
 export const showAgent = (paneId: string): void => go(paneRoute(store.appState, paneId));
 
-/** Takes the user to blocked agent `paneId`'s question (its row's Answer…): its card in the
- *  Desk's chat on show (questions/QuestionCard.tsx), after `close` (the phone's drawer of Desks it was tapped in, the focus left
- *  where it is: a phone's keyboard would come up), on the next frame opened, its top at the chat's and marked 2 s (the card's
- *  own `answer` event). With no card on show (an agent of no Desk, a stopped Desk's, nothing read, an overlay over the
- *  chat), its drawer (showAgent). */
+/** Takes the user to blocked agent `paneId`'s question (its row's Answer…): its card in the Desk's chat on show
+ *  (questions/QuestionCard.tsx), which opens itself on its `answer` event the next frame, after `close` (the phone's
+ *  drawer of Desks it was tapped in; the focus left where it is, or a phone's keyboard would come up). With no card on
+ *  show (an agent of no Desk, a stopped Desk's, nothing read, an overlay over the chat), its drawer (showAgent). */
 export function answerAgent(paneId: string, close?: (focus?: boolean) => void): void {
   const card = isOverlay(location.hash) ? null : document.querySelector(`#screen [data-question-card="${CSS.escape(paneId)}"]`);
   if (!card) { showAgent(paneId); return; }

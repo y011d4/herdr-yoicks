@@ -1,28 +1,34 @@
 // @vitest-environment happy-dom
-import { describe, it } from 'vitest';
+import { beforeAll, describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true; // as render.ts, not imported: it loads store.ts
 
-// The PR screenshots' build (shots/index.tsx) draws a component alone at #/shot/<name>, on the origin an app may be open on.
+// A shot is drawn on the origin an app may be open on: its own storage must leave the app's alone.
 describe('a shot', () => {
-  it('starts from a storage of its own: the origin’s (an app’s unsent draft on it) is left as it was', async () => {
-    const origin = window.localStorage;
+  const origin = window.localStorage;
+  let store: typeof import('../shared/store.ts').store;
+  beforeAll(async () => {
     origin.setItem('herdr_drafts', '{"home:personal":"unsent"}');
     origin.setItem('herdr_token', 'tok');
-    // what the app saved there, which store.ts reads as it loads (the imports below): a shot draws without it
-    origin.setItem('herdr_seen_done', '{"p3":7}');
+    origin.setItem('herdr_seen_done', '{"p3":7}'); // read by store.ts as it loads (the imports below)
     document.body.innerHTML = '<div id="app"></div>';
     location.hash = '#/shot';
     const { mount } = await import('./index.tsx');
-    const { store } = await import('../shared/store.ts');
+    ({ store } = await import('../shared/store.ts'));
     assert.ok(store.seenDone.p3 === 7, 'store.ts read the origin’s');
     await act(() => mount());
-    assert.equal(document.body.dataset.shot, 'index');
-    assert.equal(origin.getItem('herdr_drafts'), '{"home:personal":"unsent"}');
-    assert.equal(localStorage.getItem('herdr_drafts'), null, 'the shot’s own storage has no draft');
-    assert.equal(localStorage.getItem('herdr_token'), 'tok', 'and the token, for the api');
-    assert.deepEqual(store.seenDone, {});
   });
+
+  it('draws the catalog at #/shot', () => assert.equal(document.body.dataset.shot, 'index'));
+
+  it('leaves the origin’s storage as it was', () => assert.equal(origin.getItem('herdr_drafts'), '{"home:personal":"unsent"}'));
+
+  it('starts from a storage of its own holding the token alone', () => {
+    assert.equal(localStorage.getItem('herdr_drafts'), null);
+    assert.equal(localStorage.getItem('herdr_token'), 'tok');
+  });
+
+  it('starts with no seen-done', () => assert.deepEqual(store.seenDone, {}));
 });

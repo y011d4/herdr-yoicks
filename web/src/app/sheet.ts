@@ -1,9 +1,8 @@
 /**
  * app/sheet.ts — a sheet over a screen that is no route: on a history entry of its own at the same URL (no
  * hashchange), so the phone's Back closes it; a close by any other means takes that entry back off, and leaving
- * for another screen closes it. A Desk's Rules (settings/Rules.tsx) and its schedules (schedules/Schedules.tsx) are such
- * sheets, one registry each, opened from Settings' Desks (over it) or the Desk's warning line; a phone's drawer of
- * Desks (desk/DeskDrawer.tsx), which a Desk picked in it takes along to that Desk (`move`).
+ * for another screen closes it. A registry per kind: a Desk's Rules (settings/Rules.tsx), its schedules
+ * (schedules/Schedules.tsx), a phone's drawer of Desks (desk/DeskDrawer.tsx, which a Desk picked in it takes along: `move`).
  */
 import { useEffect } from 'react';
 import { back } from './nav.ts';
@@ -77,7 +76,6 @@ export function historySheet(key: string) {
   return {
     subscribe: (fn: () => void): (() => void) => { listeners.add(fn); return () => { listeners.delete(fn); }; },
     get: (): OpenSheet | null => current,
-    /** Opens `name`'s sheet. */
     open(name: string): void {
       if (current) return;
       const mark = Math.random(); // this sheet's entry, not one a reload left behind

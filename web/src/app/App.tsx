@@ -2,17 +2,12 @@
  * app/App.tsx — the app shell, drawn into #app: on a wide screen the PC sidebar, the rail of Desks (desk/Sidebar.tsx;
  * a phone has them in a drawer, desk/DeskDrawer.tsx), the topbar (the screen on show fills its three slots), the connection dot and the reconnect
  * banner, #screen, a PC's right pane beside it (the Desk's topics: topics/Topics.tsx's TopicsPane), the toasts, the agent
- * drawer and the modals (portalled into #modal-root). Hash routing:
- *   #/desk/:name    — an orchestrator's Desk; #/desk opens the last one used
- *   #/pane/:id      — a pane, in a drawer (app/AgentDrawer.tsx; its body: chat/Pane.tsx, pane-view.ts)
- *                     over the screen it was opened from (view.paneBackRoute), which stays as it is
- *   #/settings      — Settings, in a sheet (settings/SettingsSheet.tsx) in front of the screen it was opened
- *                     from, which stays as it is (a Desk running on); one overlay at a time
+ * drawer and the modals (portalled into #modal-root).
  * What a hash shows is decided in routes.ts (resolveRoute); handleRoute renders it. Each render
  * of a route replaces the screen and its topbar with fresh instances (a new key), so a screen's
- * effects always start over; only a Desk under an overlay, and back from it, stays as it is.
- * start() (main.tsx) loads the token, connects, fetches the first
- * State and listens: hashchange, the SW's navigate message, visibilitychange, the viewport.
+ * effects always start over; only a Desk under an overlay (a pane's drawer, Settings), and back from
+ * it, stays as it is. start() (main.tsx) loads the token, connects, fetches the first State and
+ * listens: hashchange, the SW's navigate message, visibilitychange, the viewport.
  */
 import { Center, Loader } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
@@ -80,7 +75,6 @@ function openSheet(paneId: string): void {
   changed();
 }
 
-/** Shows or hides Settings in front of #screen. */
 function setSettingsOpen(open: boolean): void {
   if (open === view.settingsOpen) return;
   view.settingsOpen = open;
@@ -143,12 +137,11 @@ export function App() {
 // is a Desk, its terminal/chat mode and the screen under the drawer. Mutated in place.
 const { view } = store;
 
-// Opening a done pane (or watching it finish) with the page visible counts as
-// seeing it, like viewing it in herdr. Kept on the phone only: herdr can only mark
-// a pane seen by focusing it, which would switch the PC's screen. Recorded against
-// herdr's completionSeq, which follows the done status by a moment; until then each
-// state push while the pane is open retries. Not while the bridge is cut off from
-// herdr: the pane state shown may be stale.
+// Opening a done pane (or watching it finish) with the page visible counts as seeing it. Kept on the
+// phone only: herdr can only mark a pane seen by focusing it, which would switch the PC's screen.
+// Recorded against herdr's completionSeq, which follows the done status by a moment; until then each
+// state push while the pane is open retries. Not while the bridge is cut off from herdr: the pane
+// state shown may be stale.
 function markActivePaneSeen(): void {
   // not a Desk under Settings either: out of sight (seen as Settings closes)
   if (!view.activePaneId || document.hidden || view.settingsOpen || !store.appState?.connected) return;
@@ -272,11 +265,6 @@ function openDefaultDesk(): boolean {
 // Set once a route has been rendered: until then, the first state (WS push or
 // fetch, whichever lands first) renders it (onStateUpdate).
 let routeRendered = false;
-
-// Desk (#/desk) is the orchestrator's chat as the app's main screen: the pane view
-// (view.deskMode) with its own chrome — a status bar,
-// dialogue-only chat (no tool calls or injected notifications), a typing bubble with ■
-// while it works, and a plain messenger composer without terminal keys (chat/Pane.tsx).
 
 // A cleared orchestrator leaves a gap: its old pane is gone before the replacement is
 // detected as an agent. Its Desk holds through that gap instead of showing the stopped
@@ -464,15 +452,13 @@ function signIn(token: string): void {
 
 // ── Agent lifecycle UI (rename / clear / stop) ────────────────────────────────
 
-// A pane's ⋮ (chat/Pane.tsx's AgentMenu): on a PC Open in herdr, then Rename… (the header follows the store), Clear, Stop. A Desk's
-// ⋮ is on its status bar (chat/Pane.tsx's DeskMenu: Compact, Reload rules, Clear, Stop), through the same
-// confirm flows. A headless orchestrator's (hl:<name>) go to /api/orchestrators/:name/*: it has no herdr pane.
+// A pane's ⋮ (chat/Pane.tsx's AgentMenu); a Desk's (its DeskMenu) goes through the same confirm flows. A
+// headless orchestrator's (hl:<name>) go to /api/orchestrators/:name/*: it has no herdr pane.
 function agentActions(paneId: string): AgentActions {
   return {
     rename: () => { const agent = findPane(paneId)?.pane.agent; openRename(paneId, agent?.displayName || agent?.name || ''); },
     clear: () => { void clearAgentFlow(paneId); },
     stop: () => { void stopAgentFlow(paneId); },
-    // herdr's pane.focus: the PC's herdr switches to its workspace, tab and pane
     openInHerdr: () => focusInHerdr(paneId),
   };
 }
@@ -549,16 +535,12 @@ function showDesk(name: string, paneId: string | null, hash: string): void {
 
 // ── Startup ───────────────────────────────────────────────────────────────────
 
-// Keep the app shell exactly as tall as the *visible* area. When the soft
-// keyboard opens the visual viewport shrinks; without this the body would stay
-// full-height, be taller than the visible area, and the browser would keep
-// re-scrolling it to keep the caret in view — the "screen jitters up and down
-// while typing" bug. Pinning #app to visualViewport.height means nothing
-// overflows, so there's nothing for the browser to scroll. Android also gets
-// interactive-widget=resizes-content (index.html); this covers iOS, where that
-// hint is ignored, and is the fallback everywhere visualViewport exists.
-// A pinch zoom shrinks visualViewport.height too (the same screen shows fewer CSS px), but not
-// the screen above the keyboard: × scale undoes it, else zooming in left the space below #app empty.
+// Keep the app shell exactly as tall as the *visible* area. When the soft keyboard opens the visual
+// viewport shrinks; a full-height body would then be taller than it, and the browser would keep
+// re-scrolling it to keep the caret in view (the screen jitters up and down while typing). Android
+// also gets interactive-widget=resizes-content (index.html); this covers iOS, which ignores that hint.
+// A pinch zoom shrinks visualViewport.height too (the same screen shows fewer CSS px), but not the
+// screen above the keyboard: × scale undoes it, else zooming in leaves the space below #app empty.
 function bindViewportHeight(): void {
   const vv = window.visualViewport;
   if (!vv) return; // older browsers keep the height:100% fallback
@@ -578,12 +560,10 @@ export function start(): void {
   onWsMessage(handleWsMessage);
   subscribe(updateConnBadge); // the socket's link (ws.ts)
 
-  // Load token from URL or storage
   const token = loadToken();
 
   window.addEventListener('hashchange', handleRoute);
 
-  // Initial route
   if (!token) {
     renderTokenScreen();
   } else {

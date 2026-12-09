@@ -1,13 +1,12 @@
 /**
  * app/AgentDrawer.tsx — an agent's pane (#/pane/<id>) in Mantine's Drawer over the screen it was opened
  * from (app/App.tsx keeps that screen as it is under it): a sheet from the bottom on a phone, in the
- * middle of the main column, as Settings' dialog, on a wide screen (lg, 1024px: the PC layout's
- * breakpoint; the same Drawer, placed there by style.css). Its header: ✕, the agent, the
+ * middle of the main column on a wide screen (lg; placed there by style.css). Its header: ✕, the agent, the
  * terminal ⇄ chat toggle and ⋮; under it the pane (chat/Pane.tsx). ✕, a tap on the dimmed screen, Escape
  * and the phone's Back close it (nav.ts's closeOverlay; Back is the hash change itself).
  *
- * The focus starts on its header (not on ✕, whose ring would show). A phone's sheet traps it; a wide
- * screen's drawer doesn't, so Tab reaches the sidebar, while the screen under it is inert (app/App.tsx).
+ * A phone's sheet traps the focus; a wide screen's drawer doesn't, so Tab reaches the sidebar, while the
+ * screen under it is inert (app/App.tsx).
  *
  * Escape is its own: Mantine's modals each close on any Escape outside a shared stack, so the drawer
  * would close with the confirm or the ⋮ menu over it. It closes only with no other layer open. No scroll
