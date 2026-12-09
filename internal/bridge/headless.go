@@ -649,7 +649,6 @@ func (r *headlessRunner) resetLocked() {
 	}
 }
 
-// start runs the checks, then the child; r.op held.
 // agentInDir is the pane of a herdr agent running in dir or below ("" = none).
 func agentInDir(rpc Rpc, dir string) (string, error) {
 	raw, err := rpc("agent.list", nil)
@@ -671,6 +670,7 @@ func agentInDir(rpc Rpc, dir string) (string, error) {
 	return "", nil
 }
 
+// start runs the checks, then the child; r.op held.
 func (r *headlessRunner) start(resume bool) error {
 	if _, err := os.Stat(r.def.Desk); err != nil { // taken out, its dir moved to removed/ (internal/desk), or deleted
 		return &LifecycleError{Status: 409, Code: "gone", Message: "its directory " + r.def.Desk + " is gone: restart the bridge"}

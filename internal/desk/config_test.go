@@ -159,6 +159,9 @@ func TestLoad(t *testing.T) {
 	c := Load()
 	for _, d := range c.Orchestrators {
 		all = append(all, got{d.Name, d.Label, d.Problem, d.Env})
+		if d.Desk != filepath.Join(data, "desks", d.Name) {
+			t.Errorf("%s's Desk: %s", d.Name, d.Desk)
+		}
 	}
 	want := []got{{"b", "b", "", map[string]string{"CODEX_HOME": "/x/b"}}, {"a", "A", "", map[string]string{"CLAUDE_CONFIG_DIR": "/c/a", "TOKEN": "new"}},
 		{"c", "C", "c's env.json isn't a JSON object: it won't start. Fix it at the PC", map[string]string{}}}
@@ -219,6 +222,9 @@ func TestTighten(t *testing.T) {
 	os.Chmod(path, 0o644)
 	Tighten(path, data)
 	Tighten(path, data)
+	if cant() != 1 {
+		t.Errorf("a failing chmod, each minute: told %d times", cant())
+	}
 	refuse = errors.New("read-only file system")
 	Tighten(path, data)
 	chmod = os.Chmod
@@ -226,6 +232,9 @@ func TestTighten(t *testing.T) {
 	chmod = func(string, os.FileMode) error { return refuse }
 	os.Chmod(path, 0o644)
 	Tighten(path, data)
+	if cant() != 3 {
+		t.Errorf("another error, then once it was tight: told %d times", cant())
+	}
 	os.WriteFile(path+".new", []byte("{}\n"), 0o644) // made while the old one is there: never its inode
 	os.Chmod(path+".new", 0o644)
 	os.Rename(path+".new", path)

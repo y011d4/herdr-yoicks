@@ -27,6 +27,7 @@ func TestRestartKeys(t *testing.T) {
 		"ntfy":                {func(c *Config) { c.NotifyURL = new("https://ntfy.example/t") }, []string{"notify_url"}},
 		"a label":             {func(c *Config) { c.Orchestrators[0].Label = "Other" }, []string{"orchestrators"}},
 		"a label as its name": {func(c *Config) { c.Orchestrators[1].Label = "b" }, []string{}},
+		"its repos":           {func(c *Config) { c.Orchestrators[0].Repos = []string{"/r"} }, []string{}},
 		"an env":              {func(c *Config) { c.Orchestrators[0].Env = map[string]string{"CLAUDE_CONFIG_DIR": "/d"} }, []string{"orchestrators"}},
 		"the order":           {func(c *Config) { slices.Reverse(c.Orchestrators) }, []string{"orchestrators"}},
 		"one more":            {func(c *Config) { c.Orchestrators = append(c.Orchestrators, OrchestratorDef{Name: "c"}) }, []string{"orchestrators"}},
@@ -169,6 +170,19 @@ func TestDiskConfig(t *testing.T) {
 		}
 		os.RemoveAll(file)
 		writeDesk(t, data, "b", `{}`, `{"X": "1"}`)
+	}
+	// a link is read through, as the bridge reads it; one to nothing reads as no file; a broken env.json's Desk is refused
+	target := filepath.Join(t.TempDir(), "dotfiles.json")
+	os.WriteFile(target, []byte(`{"canary": false}`), 0o600)
+	os.Symlink(target, file)
+	if read, _, _, _ := DiskConfig(file, data); read["canary"] != false {
+		t.Errorf("through a link: %v", read)
+	}
+	os.Remove(target)
+	writeDesk(t, data, "b", `{}`, `{`)
+	read, _, problem, _ = DiskConfig(file, data)
+	if v := View(Config{}, read, "", problem, nil); read["canary"] != nil || !strings.HasSuffix(v.Orchestrators[1].Problem, "it won't start. Fix it at the PC") {
+		t.Errorf("a link to nothing, a broken env.json: %v %+v", read, v.Orchestrators)
 	}
 	if _, _, problem, readable := DiskConfig("", data); !strings.Contains(problem, "without a config dir") || !readable {
 		t.Errorf("no config dir: %q", problem)

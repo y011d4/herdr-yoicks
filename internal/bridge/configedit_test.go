@@ -22,6 +22,7 @@ func (b *testBridge) patchConfig(t *testing.T, body string) (int, string) {
 func TestConfigPatch(t *testing.T) {
 	logs := captureLog(t)
 	b, file := configBridge(t, `{"port": 8399}`, `personal|{}|`, `work|{}|{"GH_TOKEN": "ghp_old"}`)
+	before, _ := os.ReadFile(file)
 	rev := func() string { v, _ := b.configOf(t); return v.Rev }
 	for body, want := range map[string]struct {
 		status int
@@ -29,9 +30,11 @@ func TestConfigPatch(t *testing.T) {
 	}{
 		`{}`:                                  {400, "baseRev"},
 		`{"baseRev": "x", "host": "0.0.0.0"}`: {400, "no other key"},
-		`{"baseRev": "x", "notifyUrl": "https://evil.example"}`:                 {400, "no other key"},
-		`{"baseRev": "x", "canary": "yes"}`:                                     {400, "baseRev"},
-		`{"baseRev": "x", "orchestrators": [{"name": "a", "env": {"FOO": 5}}]}`: {400, "baseRev"},
+		`{"baseRev": "x", "notifyUrl": "https://evil.example"}`: {400, "no other key"},
+		`{"baseRev": "x", "canary": "yes"}`:                     {400, "baseRev"},
+		`{"baseRev": "x", "publicUrl": 5}`:                      {400, "baseRev"},
+		`{"baseRev": "x", "schedules": {"desk": "personal", "list": [{"id": "x", "at": "09:00", "prompt": "x", "argv": ["sh"]}]}}`: {400, "baseRev"},
+		`{"baseRev": "x", "orchestrators": [{"name": "a", "env": {"FOO": 5}}]}`:                                                    {400, "baseRev"},
 		`{"baseRev": "x"}`: {400, "nothing to change"},
 		`{"baseRev": "x", "orchestrators": [{"name": "a b"}]}`: {400, "orchestrators[0].name"},
 		`{"baseRev": "x", "canary": false}`:                    {409, `"conflict"`},
@@ -43,6 +46,9 @@ func TestConfigPatch(t *testing.T) {
 	if status, _, _ := b.do(t, "PATCH", "/api/config", "", []byte(`{}`)); status != 401 {
 		t.Errorf("without the token: %d", status)
 	}
+	if after, _ := os.ReadFile(file); string(after) != string(before) {
+		t.Fatal("a refused edit wrote the file")
+	}
 	if b.srv.bg.Wait(); len(b.world.Notifications()) != 0 || strings.Contains(logs.String(), "saved from the web UI") {
 		t.Fatalf("a refused save told: %v %s", b.world.Notifications(), logs)
 	}
@@ -53,7 +59,9 @@ func TestConfigPatch(t *testing.T) {
 	if status != 200 || saved.Rev != rev() || len(saved.RestartNeeded) != 0 || !strings.HasPrefix(out, `{"ok":true,`) {
 		t.Fatalf("the public URL: %d %s", status, out)
 	}
+	b.srv.bg.Wait() // each save's word at the PC goes on its own: in order only one by one
 	b.patchConfig(t, `{"baseRev": "`+rev()+`", "publicUrl": ""}`)
+	b.srv.bg.Wait()
 	b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal"}, {"name": "work", "env": {"GH_TOKEN": "ghp_new"}}]}`)
 	b.srv.bg.Wait()
 	var told []string
@@ -75,7 +83,7 @@ func TestConfigPatch(t *testing.T) {
 	}
 
 	// the same again: the files' rev, nothing written, logged or told
-	before, _ := os.ReadFile(file)
+	before, _ = os.ReadFile(file)
 	n, lines := len(b.world.Notifications()), strings.Count(logs.String(), "\n")
 	status, out = b.patchConfig(t, `{"baseRev": "`+rev()+`", "orchestrators": [{"name": "personal"}, {"name": "work", "env": {"GH_TOKEN": "ghp_new"}}]}`)
 	b.srv.bg.Wait()

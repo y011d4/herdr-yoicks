@@ -218,6 +218,17 @@ func TestSave(t *testing.T) {
 			t.Errorf("%s's %s:\n%s", c.name, c.file, got)
 		}
 	}
+	for _, name := range []string{"env.json", "desk.json"} { // what it replaced, in its Desk's backups/, private as the files are
+		kept, _ := filepath.Glob(filepath.Join(f.cfg.DataDir, "desks", "work", "backups", name, "*"))
+		if len(kept) == 0 {
+			t.Errorf("no backup of work's %s", name)
+		}
+		for _, k := range kept {
+			if info, _ := os.Stat(k); info.Mode().Perm() != 0o600 {
+				t.Errorf("%s: %v", k, info.Mode())
+			}
+		}
+	}
 	side := filepath.Join(f.cfg.DataDir, "desks", "side")
 	for p, want := range map[string]os.FileMode{side: 0o700, filepath.Join(side, "env.json"): 0o600, filepath.Join(side, "desk.json"): 0o600} {
 		if info, err := os.Stat(p); err != nil || info.Mode().Perm() != want {
@@ -280,6 +291,10 @@ func TestSaveEnv(t *testing.T) {
 		strings.Contains(f.file("")+f.file("work/desk.json"), `"env"`) {
 		t.Errorf("work's env:\n%s", got)
 	}
+	read, _, _, _ := DiskConfig(f.cfg.File, f.cfg.DataDir)
+	if work := View(Config{}, read, "", "", nil).Orchestrators[1]; !slices.Equal(work.OtherEnv, []string{"GH_TOKEN", "NEW_ONE"}) || strings.Contains(work.Problem, "its env sets") {
+		t.Errorf("as read back: %+v", work)
+	}
 	// what changes what the orchestrator runs or where its traffic goes is no more than the token already reaches
 	os.WriteFile(filepath.Join(f.cfg.DataDir, "desks", "personal", "env.json"), []byte(`{"KEPT": "1"}`), 0o600)
 	os.Remove(filepath.Join(f.cfg.DataDir, "desks", "work", "env.json"))
@@ -315,6 +330,11 @@ func TestSaveProfiles(t *testing.T) {
 	read, _, _, _ := DiskConfig(f.cfg.File, f.cfg.DataDir)
 	if p := ConfigFrom(read).LaunchProfiles; !slices.Equal(p["codex"].Argv, []string{"codex"}) || !slices.Equal(p["my-tool"].Argv, []string{"gemini", "--yolo"}) {
 		t.Errorf("as read back: %v", p)
+	}
+	for _, p := range View(Config{}, read, "", "", nil).LaunchProfiles { // built in: one the file doesn't set
+		if want := p.Name == "codex" || p.Name == "opencode"; p.Builtin != want {
+			t.Errorf("%s builtin %v", p.Name, p.Builtin)
+		}
 	}
 	if f.save(t, `{"launchProfiles": {"claude-sonnet": null, "my-tool": null, "claude": null, "a long name with spaces, as a file may have": null}}`); strings.Contains(f.file(""), "launch_profiles") {
 		t.Errorf("the last ones out:\n%s", f.file(""))
@@ -438,7 +458,8 @@ func TestSaveTakesOut(t *testing.T) {
 	if what, code := f.at(t, f.rev(), `{"orchestrators": [{"name": "h2"}]}`); code != "running" || !strings.Contains(what, "h1 is running") {
 		t.Errorf("a running Desk: %s %s", code, what)
 	}
-	f.cfg.Orchestrators = nil // started since the look: the second look refuses it too
+	f.save(t, `{"orchestrators": [{"name": "h1"}, {"name": "h2", "label": "H2"}]}`) // another Desk's save goes through while it runs
+	f.cfg.Orchestrators = nil                                                       // started since the look: the second look refuses it too
 	if what, code := f.at(t, f.rev(), `{"orchestrators": [{"name": "h2"}]}`); code != "running" {
 		t.Errorf("one started meanwhile: %s %s", code, what)
 	}
@@ -453,11 +474,14 @@ func TestSaveTakesOut(t *testing.T) {
 	if what, code := f.at(t, f.rev(), `{"orchestrators": [{"name": "h2"}, {"name": "h1"}]}`); code != "restart_first" {
 		t.Errorf("added again: %s %s", code, what)
 	}
-	os.MkdirAll(filepath.Join(f.cfg.DataDir, "desks", "odd"), 0o700)
-	if what, code := f.at(t, f.rev(), `{"orchestrators": [{"name": "h2"}, {"name": "odd"}]}`); code != "exists" {
+	f.save(t, `{"orchestrators": [{"name": "h2"}, {"name": "h3"}]}`)
+	if again, _ := filepath.Glob(filepath.Join(f.cfg.DataDir, "removed", "*")); len(again) != 1 {
+		t.Errorf("a save after a take-out moved %v", again)
+	}
+	os.MkdirAll(filepath.Join(f.cfg.DataDir, "desks", "odd"), 0o700) // refused before h3 would move
+	if what, code := f.at(t, f.rev(), `{"orchestrators": [{"name": "h2"}, {"name": "odd"}]}`); code != "exists" || f.file("h3/desk.json") == "" {
 		t.Errorf("a dir that is no Desk's: %s %s", code, what)
 	}
-	f.save(t, `{"orchestrators": [{"name": "h2"}, {"name": "h3"}]}`)
 	// removed/ can't be made (a file in its place)
 	os.Rename(filepath.Join(f.cfg.DataDir, "removed"), filepath.Join(f.cfg.DataDir, "removed.was"))
 	os.WriteFile(filepath.Join(f.cfg.DataDir, "removed"), nil, 0o600)
