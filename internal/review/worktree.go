@@ -8,6 +8,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -36,6 +37,14 @@ func reviewWorktree(ctx context.Context, j Job, owner string) (baseRef string, e
 	}
 	fi, err := os.Lstat(j.Dir)
 	if err != nil {
+		// a review's worktree whose dir was deleted by hand: git still has it, locked with owner, and refuses an add there
+		// until its entry is cleared (never one locked for another reason: the user's)
+		list, _ := gitx.Run(ctx, j.WtRepo, "worktree", "list", "--porcelain", "-z")
+		for _, wt := range strings.Split(list, "\x00\x00") {
+			if f := strings.Split(wt, "\x00"); slices.Contains(f, "worktree "+j.Dir) && slices.Contains(f, "locked "+owner) {
+				gitx.Run(ctx, j.WtRepo, "worktree", "remove", "-f", "-f", j.Dir)
+			}
+		}
 		_, err = gitx.Run(ctx, j.WtRepo, "worktree", "add", "--quiet", "--lock", "--reason", owner, "--detach", j.Dir, tip)
 		return baseRef, err
 	}

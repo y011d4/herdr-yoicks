@@ -650,6 +650,22 @@ func TestReviewWorktree(t *testing.T) {
 	}
 	c.Dismiss(rv.ID)
 	waitUntil(t, "its worktree is gone and unlisted", gone(left))
+	// one left so, its dir since deleted by hand: git still has it, locked, and would refuse a new one there. Its entry is
+	// cleared, the user's own (locked for another reason) never: that review is refused, the entry as it was
+	git(t, r, "worktree", "add", "-q", "--lock", "--reason", "mine", "--detach", left, base)
+	os.RemoveAll(left)
+	if _, err := c.Open(context.Background(), job("9")); err == nil || !strings.Contains(git(t, r, "worktree", "list"), left+" "+base[:7]+" (detached HEAD) locked") {
+		t.Errorf("the user's missing worktree: %v, %s", err, git(t, r, "worktree", "list"))
+	}
+	git(t, r, "worktree", "remove", "-f", "-f", left)
+	git(t, r, "worktree", "add", "-q", "--lock", "--reason", c.owner, "--detach", left, base)
+	os.RemoveAll(left)
+	rv, _, _ = opened(t, c, srv, job("9"))
+	if got := git(t, left, "rev-parse", "HEAD"); got != c1 {
+		t.Errorf("a fork's PR at %s, want %s", got, c1)
+	}
+	c.Dismiss(rv.ID)
+	waitUntil(t, "its worktree is gone and unlisted", gone(left))
 }
 
 // A review of no Desk configured (an agent no Desk's account has, a Desk since taken out) shows on the first one.
