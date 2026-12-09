@@ -860,7 +860,11 @@ func (c *Client) connect() {
 			return
 		}
 		if c.subConn != nil {
+			// still up (a failed rebuild's reconnect): its coverage ends here, and its close, no longer subConn's,
+			// won't say so, so the new one's reconcile replays every pane, as after a drop
 			c.subConn.destroy()
+			c.subscribed = map[string]bool{}
+			c.coverageEpoch++
 		}
 		c.subConn = c.openSubscription(c.cur.PaneIDs(), nil)
 	})
