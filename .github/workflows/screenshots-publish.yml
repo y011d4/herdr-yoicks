@@ -9,15 +9,19 @@ name: Screenshots publish
 # must be a PNG of bounded size, the PNGs are compared here (not the manifest's word for it), and the comment and the
 # status are built from those checked names only.
 #
-# The status: `pending` while shots changed and the user hasn't approved exactly those pixels, `success` when none
-# changed or the user approved them, `failure` only when something is broken (the shots didn't render, a screen
-# wasn't ready on the PR's side), `error` when this job fails. Its link goes to the viewer
+# What is gated is the component shots (`part`s). The few full screens (`screen`s) are shown in the comment with their
+# own links, outside the approval: one change to the layout moves all of them, and the components already show what
+# each part looks like.
+#
+# The status: `pending` while component shots changed and the user hasn't approved exactly those pixels, `success`
+# when none changed or the user approved them, `failure` only when something is broken (the shots didn't render, a
+# component wasn't ready on the PR's side), `error` when this job fails. Its link goes to the viewer
 # (https://yoicks.y011d4.com/vrt/) on the changed shots, else to the Screenshots run. Pending is no failure: it
 # blocks the merge as a failure would, without a failed run (GitHub notifies of failed runs, not of statuses).
 #
 # The user approves by ticking "Approve these N visual changes" in the comment after looking (only the user:
 # CLAUDE.md). The box, as the comment has it now, is the approval: it approves what the comment shows (its first
-# line's `shown=`, a digest of the changed shots' before and after PNGs), and only while that is the digest of the
+# line's `shown=`, a digest of the changed components' before and after PNGs), and only while that is the digest of the
 # head's shots. Only someone who may write to the repository ticks it: GitHub lets no one else edit the bot's comment,
 # and a tick from a sender the API doesn't say may write is put back (the API, never the comment's text); this job
 # ticks it only on an approval. A tick on an outdated comment approves nothing (the comment is drawn again, unticked,
@@ -155,7 +159,8 @@ jobs:
               echo "bad manifest entry"; exit 1
             fi
             if [[ -n $nr ]]; then late+=("$n ($nr)"); fi
-            if [[ $nr == *after* ]]; then notready+=("$n"); fi
+            # a screen not ready is only said (late): it is outside the gate
+            if [[ $nr == *after* && $k == part ]]; then notready+=("$n"); fi
             ok=()
             for side in before after diff; do
               f="$n.$side.png"
@@ -168,13 +173,19 @@ jobs:
               ok+=("$f")
             done
             if cmp -s "$n.before.png" "$n.after.png"; then same+=("$n"); continue; fi
-            lines+=("$n $(sha256sum < "$n.before.png" | cut -c1-64) $(sha256sum < "$n.after.png" | cut -c1-64)")
             px[$n]=$p
             cp "${ok[@]}" "$pub/" # the checked files only
-            if [[ $k == part ]]; then parts+=("$n"); else screens+=("$n"); fi
+            # the approval's digest is the components' alone
+            if [[ $k == part ]]; then
+              parts+=("$n")
+              lines+=("$n $(sha256sum < "$n.before.png" | cut -c1-64) $(sha256sum < "$n.after.png" | cut -c1-64)")
+            else
+              screens+=("$n")
+            fi
           done <<< "$entries"
           changed=("${parts[@]}" "${screens[@]}")
-          n=${#changed[@]} total=$(( ${#changed[@]} + ${#same[@]} ))
+          # n: the components changed (gated), m: the screens (shown)
+          n=${#parts[@]} m=${#screens[@]} total=$(( ${#changed[@]} + ${#same[@]} ))
           digest=-
           if (( n )); then digest=$(printf '%s\n' "${lines[@]}" | sort | sha256sum | cut -c1-16); fi
 
@@ -195,18 +206,21 @@ jobs:
           if (( n == 1 )); then s= these="this visual change"; fi
           state=pending
           if (( ${#notready[@]} )); then
-            state=failure reason="not ready on the PR's side within 10 s: ${notready[*]} (a broken screen or component, or its ready/el in tools/shots-fixture.ts)"
+            state=failure reason="not ready on the PR's side within 10 s: ${notready[*]} (a broken component, or its act in web/src/shots/index.tsx)"
           elif (( n == 0 )); then
-            state=success reason="no shot changed"
+            state=success reason="no component shot changed"
+            if (( m == 0 )); then reason="no shot changed"; fi
           elif [[ -n $approved ]]; then
-            state=success reason="the user approved the $n changed shot$s"
+            state=success reason="the user approved the $n changed component shot$s"
           else
-            reason="$n shot$s changed: tick the box in the PR's screenshots comment to approve"
+            reason="$n component shot$s changed: tick the box in the PR's screenshots comment to approve"
           fi
+          ms=s; if (( m == 1 )); then ms=; fi
+          if (( m )); then reason+=" ($m full screen shot$ms changed: shown, not gated)"; fi
           echo "**screenshots**: $state: $reason" >> "$GITHUB_STEP_SUMMARY"
 
           target=$RUN_URL
-          if (( n )); then
+          if (( ${#changed[@]} )); then
             # the same PNGs make the same commit (a fixed date), so a run that changes nothing leaves the comment as it was
             (
               cd "$pub"
@@ -222,26 +236,32 @@ jobs:
             # slider, blink, diff or side by side; a row's link opens its shot alone, as one URL naming every shot per row
             # would take the comment past GitHub's 65,536 characters (200 shots: over a megabyte)
             viewer="https://yoicks.y011d4.com/vrt/?sha=$sha&pr=$PR"
-            target="$viewer&s=$(IFS=,; echo "${changed[*]}")"
+            onparts="$viewer&s=$(IFS=,; echo "${parts[*]}")" onscreens="$viewer&s=$(IFS=,; echo "${screens[*]}")"
+            target=$onparts; if (( n == 0 )); then target=$onscreens; fi
           fi
 
           {
             echo "$marker shown=$digest -->"
             echo "**screenshots $state**: $reason."
             echo
-            if (( n )); then
-              echo "**UI screenshots**: $n of $total shots changed, ${#same[@]} unchanged (${HEAD_SHA:0:7}). Made-up data: \`tools/shots-fixture.ts\`."
-              echo
-              echo "[Look at the $n changed shot$s in the viewer]($target), then tick the box to approve them:"
-              echo
-              box=' '; if [[ -n $approved ]]; then box=x; fi
-              echo "- [$box] Approve $these"
-              echo
-              echo "Changed:"
-              for c in "${changed[@]}"; do
-                k=screen; if [[ " ${parts[*]} " == *" $c "* ]]; then k=component; fi
-                echo "- \`$c\` ($k, ${px[$c]} px differ): [open comparison]($viewer&s=$c)"
-              done
+            if (( ${#changed[@]} )); then
+              echo "**UI screenshots**: ${#changed[@]} of $total shots changed, ${#same[@]} unchanged (${HEAD_SHA:0:7}). Made-up data: \`tools/shots-fixture/\`."
+              if (( n )); then
+                echo
+                echo "[Look at the $n changed component shot$s in the viewer]($onparts), then tick the box to approve them:"
+                echo
+                box=' '; if [[ -n $approved ]]; then box=x; fi
+                echo "- [$box] Approve $these"
+                echo
+                echo "Changed:"
+                for c in "${parts[@]}"; do echo "- \`$c\` (component, ${px[$c]} px differ): [open comparison]($viewer&s=$c)"; done
+              fi
+              if (( m )); then
+                echo
+                echo "Full screens, shown and not part of the approval ([look at them in the viewer]($onscreens)):"
+                echo
+                for c in "${screens[@]}"; do echo "- \`$c\` (screen, ${px[$c]} px differ): [open comparison]($viewer&s=$c)"; done
+              fi
             elif (( total )); then
               echo "**UI screenshots**: no screen changed ($total shots, ${HEAD_SHA:0:7})."
             else
@@ -263,7 +283,7 @@ jobs:
             # box then shows the state it was drawn with.
             if [[ $(gh api "repos/$REPO/issues/comments/$id" --jq .body) != "$old" ]]; then echo "the comment was edited meanwhile"; exit 0; fi
             if [[ $old != "$(cat "$body")" ]]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$body" > /dev/null; fi
-          elif (( n )) || [[ $state != success ]]; then
+          elif (( ${#changed[@]} )) || [[ $state != success ]]; then
             gh api "repos/$REPO/issues/$PR/comments" -F "body=@$body" > /dev/null
           fi
 

@@ -1,5 +1,5 @@
 /**
- * topics/activity.ts — a Desk's activity log (the bridge's activity.go), as the topics list reads it: its newest events,
+ * topics/activity.ts — a Desk's activity log (internal/activity/activity.go), as the topics list reads it: its newest events,
  * read again whenever the State's `activity.last` changes (one read at a time: a change meanwhile reads once more after
  * it, so a burst of events is no burst of reads); each topic's newest event (`topicNews`, pure); and the user's look at
  * them (`markSeen`: the bridge's one mark per Desk, for every device).

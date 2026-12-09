@@ -456,7 +456,7 @@ describe('a reply', () => {
 });
 
 describe("a schedule's instruction", () => {
-  // a wake-up as the bridge writes one (schedule.go's scheduleMessage), and an instruction line indented as written
+  // a wake-up as the bridge writes one (internal/schedule/schedule.go's message), and an instruction line indented as written
   const lines = [
     '[yoicks] schedule "Review requests" at 2026-11-30 09:05 JST (it last woke you 2026-11-29 09:05 JST): its check found 5 new lines',
     '[yoicks] > https://github.com/o/r/pull/12',
