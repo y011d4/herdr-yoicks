@@ -69,30 +69,61 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** Connects, opens and drops the link: the app is now reconnecting and polling. */
+function dropped(): void {
+  ws.wsConnect();
+  last().open();
+  last().drop();
+}
+
+/** Lets each attempt come at its delay (and none a millisecond before) and fail. */
+async function failAttempts(delays: number[]): Promise<void> {
+  for (const delay of delays) {
+    const n = sockets().length;
+    await vi.advanceTimersByTimeAsync(delay - 1);
+    assert.equal(sockets().length, n, `not before ${delay}ms`);
+    await vi.advanceTimersByTimeAsync(1);
+    assert.equal(sockets().length, n + 1, `at ${delay}ms`);
+    last().drop();
+  }
+}
+
 describe('ws — open and close', () => {
-  it('connects with the token, reports the link, sends the watches and passes messages on', () => {
-    store.store.view.activePaneId = 'p1';
+  it('connects once, with the token in its URL', () => {
     ws.wsConnect();
-    ws.wsConnect(); // already connecting: no second socket
+    ws.wsConnect();
     assert.equal(sockets().length, 1);
     assert.equal(last().url, 'ws://bridge:8390/ws?token=tok%20en');
+  });
+
+  it('reports the link up as it opens and down as it drops, with an emit each', () => {
+    ws.wsConnect();
     assert.equal(store.store.wsConnected, false);
     last().open();
     assert.equal(store.store.wsConnected, true);
     assert.equal(emits, 1);
-    assert.deepEqual(last().sent, [{ type: 'unwatch_transcript' }, { type: 'watch_pane', paneId: 'p1' }]);
-    last().receive('{"type":"pong"}');
-    last().receive('not json');
-    assert.deepEqual(received, [{ type: 'pong' }]);
     last().drop();
     assert.equal(store.store.wsConnected, false);
     assert.equal(emits, 2);
   });
 
-  it('polls /api/state every 10s while down, as state messages, until it is back', async () => {
+  it("sends the pane on screen's watches as it opens", () => {
+    store.store.view.activePaneId = 'p1';
     ws.wsConnect();
     last().open();
-    last().drop();
+    assert.deepEqual(last().sent, [{ type: 'unwatch_transcript' }, { type: 'watch_pane', paneId: 'p1' }]);
+  });
+
+  it('passes its JSON messages on and drops the rest', () => {
+    ws.wsConnect();
+    last().open();
+    last().receive('{"type":"pong"}');
+    last().receive('not json');
+    assert.deepEqual(received, [{ type: 'pong' }]);
+  });
+
+  it('polls /api/state with the token every 10s while down, as state messages', async () => {
+    dropped();
     await vi.advanceTimersByTimeAsync(10_000); // the reconnect attempt (at 1s) is still connecting
     assert.equal(sockets().length, 2);
     assert.deepEqual(fetchMock.mock.calls.map((c) => c[0]), ['/api/state']);
@@ -100,31 +131,30 @@ describe('ws — open and close', () => {
     assert.deepEqual(received, [{ type: 'state', state: { polled: true } }]);
     await vi.advanceTimersByTimeAsync(10_000);
     assert.equal(fetchMock.mock.calls.length, 2);
+  });
+
+  it('stops polling once it is back', async () => {
+    dropped();
+    await vi.advanceTimersByTimeAsync(10_000);
     last().open();
     await vi.advanceTimersByTimeAsync(60_000);
-    assert.equal(fetchMock.mock.calls.length, 2);
+    assert.equal(fetchMock.mock.calls.length, 1);
   });
 });
 
 describe('ws — reconnecting', () => {
-  it('backs off 1, 2, 4, 8, 15, 15s, and back to 1s after a connect', async () => {
-    ws.wsConnect();
+  it('backs off 1, 2, 4, 8, 15, 15s', async () => {
+    dropped();
+    await failAttempts([1_000, 2_000, 4_000, 8_000, 15_000, 15_000]);
+  });
+
+  it('backs off from 1s again after a connect', async () => {
+    dropped();
+    await failAttempts([1_000, 2_000, 4_000]);
+    await vi.advanceTimersByTimeAsync(8_000);
     last().open();
     last().drop();
-    for (const delay of [1_000, 2_000, 4_000, 8_000, 15_000, 15_000]) {
-      const n = sockets().length;
-      await vi.advanceTimersByTimeAsync(delay - 1);
-      assert.equal(sockets().length, n, `not before ${delay}ms`);
-      await vi.advanceTimersByTimeAsync(1);
-      assert.equal(sockets().length, n + 1, `at ${delay}ms`);
-      last().drop(); // the attempt fails
-    }
-    await vi.advanceTimersByTimeAsync(15_000);
-    last().open();
-    last().drop();
-    const n = sockets().length;
-    await vi.advanceTimersByTimeAsync(1_000);
-    assert.equal(sockets().length, n + 1);
+    await failAttempts([1_000]);
   });
 
   it('ignores the late close of a socket it has replaced', async () => {

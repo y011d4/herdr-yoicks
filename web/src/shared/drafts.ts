@@ -1,11 +1,8 @@
 /**
- * drafts.ts — the composer's unsent text, kept on this phone per target until it is sent, so
- * switching Desk, leaving a pane or reloading doesn't lose it. A Desk's draft is kept under its
- * orchestrator's name (it outlives a Clear's new pane), any other under its pane. A State drops the
- * drafts of the panes and orchestrators it no longer has: herdr reuses pane ids. A draft can have a
- * quote too (a Desk's Reply on a message, Ask on a to-do item: transcript.ts's quote line), and a Desk's
- * the repository its next message is about (the composer's picker: transcript.ts's repoLine), kept the
- * same way and sent before its text.
+ * drafts.ts — the composer's unsent text, kept on this phone per target until it is sent, so switching Desk, leaving a
+ * pane or reloading doesn't lose it. A Desk's draft is kept under its orchestrator's name (it outlives a Clear's new
+ * pane), any other under its pane. A State drops the drafts of the panes and orchestrators it no longer has: herdr
+ * reuses pane ids. A draft's quote and a Desk's repository (sent before its text) are kept the same way.
  */
 import type { AppState } from '../types.ts';
 

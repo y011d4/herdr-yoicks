@@ -2,9 +2,9 @@
  * shared/Resize.tsx — a PC's handle on the inner edge of a side column, the Desk's (desk/Sidebar.tsx) and the right pane, its
  * topics (topics/Topics.tsx's TopicsPane): dragged (a mouse, a pen) or, focused, ←/→, it sets the column's width; a double
  * click puts its default back. The width is this browser's (localStorage), every Desk's, and goes on the root as a CSS
- * variable (--desk-pref, --topics-pref), which style.css's PC block clamps
- * against the window, the chat keeping its room: a window resized needs no script, and a drag re-renders nothing. The
- * kept ones are set as this module loads, before the columns are drawn.
+ * variable (--desk-pref, --topics-pref), which style.css's PC block clamps against the window, the chat keeping its
+ * room: a window resized needs no script, and a drag re-renders nothing. The kept ones are set as this module loads,
+ * before the columns are drawn.
  */
 import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 
@@ -20,7 +20,7 @@ export interface Panel {
 
 export const PANELS = {
   desk: { id: 'desk-panel', key: 'herdr_desk_w', prop: '--desk-pref', min: 220, max: 560, grow: 1, label: "Resize the Desk's column" },
-  // the topics (topics/Topics.tsx): its width kept under the key the right pane had before
+  // under the right pane's earlier key, so a width kept there carries over
   topics: { id: 'topics-pane', key: 'herdr_thread_w', prop: '--topics-pref', min: 280, max: 560, grow: -1, label: 'Resize the topics' },
 } satisfies Record<string, Panel>;
 

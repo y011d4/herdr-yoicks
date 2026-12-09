@@ -1,9 +1,7 @@
 /**
- * store.ts — the app's shared state: the last State, the WebSocket link, what is on
- * screen (`view`) and the done panes seen on this phone. Plain module
- * state, mutated in place (`store.view` is never replaced); emit() tells subscribers
- * something changed. Also the lookups over it that more than one screen needs. And the Desk chat on show (deskChatItems)
- * as its topics (deskTopics), the one it is filtered to (store.topic: in memory, the whole chat again after a reload).
+ * store.ts — the app's shared state: the last State, the WebSocket link, what is on screen (`view`), the done panes seen
+ * on this phone, and the Desk chat on show with its topics. Plain module state, mutated in place (`store.view` is never
+ * replaced); emit() tells subscribers something changed.
  */
 import { markSeen } from './dashboard-group.ts';
 import { pruneDrafts } from './drafts.ts';
@@ -31,7 +29,7 @@ export interface View {
   settingsOpen: boolean;
 }
 
-/** The topic a Desk's chat is filtered to (chat/ChatLog.tsx; null: none, the whole chat). */
+/** The topic a Desk's chat is filtered to (null: the whole chat); in memory only, so a reload shows it all again. */
 interface ShownTopic { desk: string; slug: string }
 
 export const store: { appState: AppState | null; wsConnected: boolean; view: View; seenDone: SeenDone; topic: ShownTopic | null } = {
@@ -67,9 +65,8 @@ export function lastDesk(): string | null {
   try { return localStorage.getItem(STORAGE_DESK); } catch { return null; }
 }
 
-/** A running headless orchestrator (its paneId is hl:<name>) as a pane, the only place one is made:
- *  it has no herdr pane, but the views of a pane (findPane, markPaneSeen) take it like one. Never in
- *  appState.workspaces: the lists of agents (agentCards) go by those, and a Desk is no agent of one. */
+/** A running Desk (paneId hl:<name>) as a pane, the only place one is made: it has no herdr pane, but findPane and
+ *  markPaneSeen take it like one. Never in appState.workspaces: the lists of agents go by those, and a Desk is no agent. */
 function headlessWorkspaces(state: AppState): WorkspaceNode[] {
   return (state.orchestrators ?? []).flatMap((o) => {
     const h = o.headless;
@@ -99,7 +96,7 @@ export function findPane(paneId: string) {
 
 // ── The Desk chat on show, by topic ────────────────────────────────────────────────────────────────────
 
-// its items (conversationItems'), published by its chat log (chat/ChatLog.tsx's createChatLog with `deskName`): one at a time
+// its items (conversationItems'), published by its chat log (createChatLog with `deskName`): one Desk at a time
 type DeskChat = { owner: object; desk: string; items: TimelineItem[] };
 let deskChat = null as DeskChat | null;
 
@@ -113,12 +110,11 @@ export function setDeskChat(owner: object, chat: { desk: string; items: Timeline
 /** Desk `desk`'s chat items on show (conversationItems'), or null: its chat isn't on show. */
 export const deskChatItems = (desk: string): TimelineItem[] | null => (deskChat?.desk === desk ? deskChat.items : null);
 
-/** A topic of the Desk chat on show, for its list (chat/Pane.tsx's Topics): its slug, workers, latest summary, how many items
- *  it has and the last one's time (null: none known). */
+/** A topic of the Desk chat on show, for its list: `n` items, `last` the last one's time (null: none known). */
 export interface TopicInfo { slug: string; workers: string[]; summary: string; n: number; last: number | null }
 
-/** The Desk chat on show's topics (transcript.ts's topicItems), its list newest first (`list`) and how many items are in
- *  none (`none`); null: no chat on show. The same object while the chat doesn't change. */
+/** The Desk chat on show's topics (topicItems), `list` newest first, `none` the items in no topic; null: no chat on show.
+ *  The same object while the chat doesn't change. */
 interface DeskTopics extends Topics { desk: string; items: TimelineItem[]; list: TopicInfo[]; none: number; awaiting: Awaiting[] }
 
 let topics: { chat: DeskChat | null; v: DeskTopics | null } = { chat: null, v: null };

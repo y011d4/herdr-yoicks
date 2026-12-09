@@ -1,6 +1,6 @@
 import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
-import { byUrgency, dashboardCards, deskGroups, deskSummary, markSeen, modelLabel, orchestratorStatus, shownStatus } from './dashboard-group.ts';
+import { byUrgency, dashboardCards, deskGroups, deskSummary, markSeen, modelLabel, orchestratorStatus, shownStatus, type SeenDone } from './dashboard-group.ts';
 import type { AgentStatus, OrchestratorView, PaneNode, WorkspaceNode, WorktreeInfo } from '../types.ts';
 
 function agentPane(id: string, sinceUnixMs: number, status: AgentStatus = 'idle', completionSeq: number | null = null, stateChangeSeq: number | null = null): PaneNode {
@@ -14,38 +14,45 @@ const shell = (id: string): PaneNode => ({ paneId: id, focused: false, cwd: null
 function wsNode(id: string, panes: PaneNode[], worktree: WorktreeInfo | null = null): WorkspaceNode {
   return { workspaceId: id, label: `${id}-label`, cwd: null, worktree, tabs: [{ tabId: `${id}:t1`, label: 't', panes }] };
 }
+const orch = (name: string, agents: string[], paneId: string | null = null): OrchestratorView => ({ name, label: '', paneId, agents, todos: [],
+  headless: { status: paneId ? 'idle' : 'stopped', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } });
+const ids = (cards: { pane: PaneNode }[]): string[] => cards.map((c) => c.pane.paneId);
 
 describe('dashboardCards', () => {
+  const ab = [wsNode('A', [agentPane('a1', 100), agentPane('a2', 300)]), wsNode('B', [agentPane('b1', 200)])];
+
   it('lists agents from every workspace in one list, most recent change first', () => {
-    const cards = dashboardCards([
-      wsNode('A', [agentPane('a1', 100), agentPane('a2', 300)]),
-      wsNode('B', [agentPane('b1', 200)]),
-    ]);
-    assert.deepEqual(cards.map((c) => c.pane.paneId), ['a2', 'b1', 'a1']);
+    const cards = dashboardCards(ab);
+    assert.deepEqual(ids(cards), ['a2', 'b1', 'a1']);
     assert.deepEqual(cards.map((c) => c.workspaceLabel), ['A-label', 'B-label', 'A-label']);
   });
 
-  it('with a scope keeps only its panes', () => {
-    const ws = [wsNode('A', [agentPane('a1', 100), agentPane('a2', 300)]), wsNode('B', [agentPane('b1', 200)])];
-    assert.deepEqual(dashboardCards(ws, ['a1', 'b1']).map((c) => c.pane.paneId), ['b1', 'a1']);
-    assert.deepEqual(dashboardCards(ws, ['gone']).map((c) => c.pane.paneId), []);
-    assert.deepEqual(dashboardCards(ws, []).map((c) => c.pane.paneId), []);
-    assert.deepEqual(dashboardCards(ws, null).map((c) => c.pane.paneId), ['a2', 'b1', 'a1']);
+  it.each([
+    [['a1', 'b1'], ['b1', 'a1']],
+    [['gone'], []],
+    [[], []],
+    [null, ['a2', 'b1', 'a1']],
+  ])('with scope %j keeps only its panes', (scope, want) => {
+    assert.deepEqual(ids(dashboardCards(ab, scope)), want);
   });
 
-  it("orders by herdr's state_change_seq, not the bridge's clock; a change not fetched yet first", () => {
-    // right after a bridge restart every sinceUnixMs is the restart time; w1 has been working
-    // since before it (seq 30), i1/i2 went idle earlier (10, 20), n1 just changed (null, newer time)
+  it("orders by herdr's state_change_seq before the bridge's clock", () => {
+    // sinceUnixMs is the bridge's clock, reset by a restart (i1's the latest): w1 has been working since before it (seq 30),
+    // i1/i2 went idle earlier (10, 20)
     const cards = dashboardCards([
-      wsNode('A', [agentPane('i1', 5, 'idle', 10, 10), agentPane('i2', 5, 'idle', 20, 20)]),
-      wsNode('B', [agentPane('w1', 5, 'working', null, 30), agentPane('n1', 9, 'idle', null, null)]),
+      wsNode('A', [agentPane('i1', 9, 'idle', 10, 10), agentPane('i2', 5, 'idle', 20, 20)]),
+      wsNode('B', [agentPane('w1', 5, 'working', null, 30)]),
     ]);
-    assert.deepEqual(cards.map((c) => c.pane.paneId), ['n1', 'w1', 'i2', 'i1']);
+    assert.deepEqual(ids(cards), ['w1', 'i2', 'i1']);
   });
 
-  it('keeps workspace order for equal times (e.g. right after a bridge restart)', () => {
-    const cards = dashboardCards([wsNode('A', [agentPane('a1', 5)]), wsNode('B', [agentPane('b1', 5)])]);
-    assert.deepEqual(cards.map((c) => c.pane.paneId), ['a1', 'b1']);
+  it('puts a change whose seq is not fetched yet first', () => {
+    const cards = dashboardCards([wsNode('A', [agentPane('w1', 5, 'working', null, 30), agentPane('n1', 1, 'idle', null, null)])]);
+    assert.deepEqual(ids(cards), ['n1', 'w1']);
+  });
+
+  it('keeps workspace order for equal times', () => {
+    assert.deepEqual(ids(dashboardCards([wsNode('A', [agentPane('a1', 5)]), wsNode('B', [agentPane('b1', 5)])])), ['a1', 'b1']);
   });
 
   it('skips non-agent panes and numbers agents within their tab', () => {
@@ -58,6 +65,11 @@ describe('dashboardCards', () => {
     const [card] = dashboardCards([wsNode('W', [agentPane('w1', 1)], wt)]);
     assert.equal(card.branch, 'feat/x');
   });
+
+  it('carries each card its model, by pane id', () => {
+    const cards = dashboardCards([wsNode('A', [agentPane('a1', 1), agentPane('a2', 2)])], null, {}, { a1: 'claude-opus-5-5' });
+    assert.deepEqual(cards.map((c) => [c.pane.paneId, c.model]), [['a2', null], ['a1', 'claude-opus-5-5']]);
+  });
 });
 
 describe('deskSummary', () => {
@@ -68,7 +80,7 @@ describe('deskSummary', () => {
       agentPane('w1', 1, 'working'), agentPane('d1', 1, 'done'), agentPane('i1', 1, 'idle'), agentPane('u1', 1, 'unknown'),
     ])];
     const s = deskSummary(dashboardCards(ws, ['b1', 'b2', 'w1', 'd1', 'i1', 'u1']));
-    assert.deepEqual(s.blocked.map((c) => c.pane.paneId), ['b2', 'b1']);
+    assert.deepEqual(ids(s.blocked), ['b2', 'b1']);
     assert.deepEqual([s.working, s.done, s.idle], [1, 1, 2]);
   });
 
@@ -80,13 +92,17 @@ describe('deskSummary', () => {
 });
 
 describe('byUrgency', () => {
-  it('puts blocked, then working, done, idle and unknown, each newest first; a done the phone has opened is idle', () => {
-    const ws = [wsNode('A', [
-      agentPane('i1', 900, 'idle'), agentPane('d1', 800, 'done', 5), agentPane('w1', 700, 'working'), agentPane('u1', 600, 'unknown'),
-      agentPane('b1', 500, 'blocked'), agentPane('w2', 400, 'working'), agentPane('d2', 300, 'done', 6), agentPane('b2', 200, 'blocked'),
-    ])];
-    assert.deepEqual(byUrgency(dashboardCards(ws)).map((c) => c.pane.paneId), ['b1', 'b2', 'w1', 'w2', 'd1', 'd2', 'i1', 'u1']);
-    assert.deepEqual(byUrgency(dashboardCards(ws), markSeen({}, ws, 'd1')).map((c) => c.pane.paneId), ['b1', 'b2', 'w1', 'w2', 'd2', 'i1', 'd1', 'u1']);
+  const ws = [wsNode('A', [
+    agentPane('i1', 900, 'idle'), agentPane('d1', 800, 'done', 5), agentPane('w1', 700, 'working'), agentPane('u1', 600, 'unknown'),
+    agentPane('b1', 500, 'blocked'), agentPane('w2', 400, 'working'), agentPane('d2', 300, 'done', 6), agentPane('b2', 200, 'blocked'),
+  ])];
+
+  it('puts blocked, then working, done, idle and unknown, each newest first', () => {
+    assert.deepEqual(ids(byUrgency(dashboardCards(ws))), ['b1', 'b2', 'w1', 'w2', 'd1', 'd2', 'i1', 'u1']);
+  });
+
+  it('ranks a done the phone has opened as idle', () => {
+    assert.deepEqual(ids(byUrgency(dashboardCards(ws), markSeen({}, ws, 'd1'))), ['b1', 'b2', 'w1', 'w2', 'd2', 'i1', 'd1', 'u1']);
   });
 });
 
@@ -94,22 +110,29 @@ describe('phone-seen done', () => {
   // completionSeq is herdr's completion_seq: which completion this is (stable across bridge restarts)
   const done = (id: string, seq: number | null, since = 1): PaneNode => agentPane(id, since, 'done', seq);
   const ws1 = (...panes: PaneNode[]) => [wsNode('A', panes)];
+  const seen = markSeen({}, ws1(done('a1', 10)), 'a1');
 
-  it('shows a done pane the phone has opened as idle, until its next completion', () => {
-    const seen = markSeen({}, ws1(done('a1', 10)), 'a1');
-    assert.equal(shownStatus(done('a1', 10), seen), 'idle');
-    assert.equal(shownStatus(done('a1', 10, 999), seen), 'idle'); // bridge restart: new sinceUnixMs, same completion
-    assert.equal(shownStatus(done('a1', 20), seen), 'done'); // a new completion
-    assert.equal(shownStatus(done('b1', 10), seen), 'done'); // another pane
+  it.each<[string, PaneNode, AgentStatus]>([
+    ['the same completion as idle', done('a1', 10), 'idle'],
+    ['the same completion after a bridge restart (a new sinceUnixMs) as idle', done('a1', 10, 999), 'idle'],
+    ['its next completion as done', done('a1', 20), 'done'],
+    ['another pane as done', done('b1', 10), 'done'],
+  ])('shows a done pane the phone has opened, then %s', (_, pane, want) => {
+    assert.equal(shownStatus(pane, seen), want);
   });
 
-  it('only records a done pane whose completion is known, and drops entries that went stale', () => {
-    assert.deepEqual(markSeen({}, ws1(agentPane('w', 1, 'idle', 3)), 'w'), {}); // not done
-    // seq not fetched yet: nothing to tie the view to (it would have to guess which completion)
-    assert.deepEqual(markSeen({}, ws1(done('n', null)), 'n'), {});
-    let seen = markSeen({}, ws1(done('a1', 10), done('a2', 11)), 'a1');
-    seen = markSeen(seen, ws1(done('a1', 30), done('a2', 11)), 'a2');
-    assert.deepEqual(seen, { a2: 11 }); // a1 completed again since it was seen
+  it.each<[string, PaneNode[]]>([
+    ['a pane not done', [agentPane('w', 1, 'idle', 3)]],
+    // nothing to tie the view to: it would have to guess which completion
+    ['a done pane whose seq is not fetched yet', [done('n', null)]],
+  ])('records nothing for %s', (_, panes) => {
+    assert.deepEqual(markSeen({}, ws1(...panes), panes[0].paneId), {});
+  });
+
+  it('drops the record of a pane that completed again since it was seen', () => {
+    let s: SeenDone = markSeen({}, ws1(done('a1', 10), done('a2', 11)), 'a1');
+    s = markSeen(s, ws1(done('a1', 30), done('a2', 11)), 'a2');
+    assert.deepEqual(s, { a2: 11 });
   });
 
   it("keeps a done pane's record while its completionSeq is being refetched (bridge restart)", () => {
@@ -119,48 +142,52 @@ describe('phone-seen done', () => {
 
 describe('deskGroups', () => {
   const ws = [wsNode('A', [agentPane('a1', 100), agentPane('a2', 300)]), wsNode('B', [agentPane('b1', 200), agentPane('b2', 50)])];
-  const orch = (name: string, agents: string[], paneId: string | null = null): OrchestratorView => ({ name, label: '', paneId, agents, todos: [],
-    headless: { status: 'stopped', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } });
-  const ids = (groups: ReturnType<typeof deskGroups>): Array<[string | null, string[]]> =>
-    groups.map((g) => [g.desk?.name ?? null, g.cards.map((c) => c.pane.paneId)]);
+  const groups = (o: OrchestratorView[], cards = dashboardCards(ws)): Array<[string | null, string[]]> =>
+    deskGroups(cards, o).map((g) => [g.desk?.name ?? null, ids(g.cards)]);
 
   it("puts each orchestrator's account's agents under it, in config order, the list's order within", () => {
-    const groups = deskGroups(dashboardCards(ws), [orch('work', ['b1', 'b2']), orch('personal', ['a1', 'a2'])]);
-    assert.deepEqual(ids(groups), [['work', ['b1', 'b2']], ['personal', ['a2', 'a1']]]);
+    assert.deepEqual(groups([orch('work', ['b1', 'b2']), orch('personal', ['a1', 'a2'])]), [['work', ['b1', 'b2']], ['personal', ['a2', 'a1']]]);
   });
 
-  it('ends with Other (desk null): the agents no orchestrator lists, left out when there are none', () => {
-    assert.deepEqual(ids(deskGroups(dashboardCards(ws), [orch('personal', ['a1', 'a2'])])), [['personal', ['a2', 'a1']], [null, ['b1', 'b2']]]);
-    assert.deepEqual(ids(deskGroups(dashboardCards(ws), [])), [[null, ['a2', 'b1', 'a1', 'b2']]]);
-    assert.deepEqual(ids(deskGroups([], [orch('personal', [])])), [['personal', []]]);
+  it.each<[string, OrchestratorView[], Array<[string | null, string[]]>]>([
+    ['one orchestrator', [orch('personal', ['a1', 'a2'])], [['personal', ['a2', 'a1']], [null, ['b1', 'b2']]]],
+    ['none', [], [[null, ['a2', 'b1', 'a1', 'b2']]]],
+  ])('ends with Other (desk null), the agents no orchestrator lists, under %s', (_, o, want) => {
+    assert.deepEqual(groups(o), want);
+  });
+
+  it('leaves Other out when every agent is listed', () => {
+    assert.deepEqual(groups([orch('personal', [])], []), [['personal', []]]);
   });
 
   it('lists an agent under every orchestrator of its account, as each Desk counts it', () => {
-    assert.deepEqual(ids(deskGroups(dashboardCards(ws), [orch('o1', ['a1', 'b1', 'a2', 'b2']), orch('o2', ['a1', 'b1', 'a2', 'b2'])])),
-      [['o1', ['a2', 'b1', 'a1', 'b2']], ['o2', ['a2', 'b1', 'a1', 'b2']]]);
+    const all = ['a1', 'b1', 'a2', 'b2'];
+    assert.deepEqual(groups([orch('o1', all), orch('o2', all)]), [['o1', ['a2', 'b1', 'a1', 'b2']], ['o2', ['a2', 'b1', 'a1', 'b2']]]);
   });
 });
 
 describe('orchestratorStatus', () => {
-  const o = (paneId: string | null): OrchestratorView => ({ name: 'p', label: '', paneId, agents: [], todos: [],
-    headless: { status: paneId ? 'idle' : 'stopped', completionSeq: 0, pending: null, usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null } });
-  it('is stopped without a pane, unknown while its pane has no agent, else its shown status', () => {
-    assert.equal(orchestratorStatus(o(null), undefined, {}), 'stopped');
-    assert.equal(orchestratorStatus(o('x'), shell('x'), {}), 'unknown');
-    assert.equal(orchestratorStatus(o('x'), undefined, {}), 'unknown');
-    assert.equal(orchestratorStatus(o('x'), agentPane('x', 1, 'working'), {}), 'working');
-    assert.equal(orchestratorStatus(o('x'), agentPane('x', 1, 'done', 4), { x: 4 }), 'idle'); // a seen done
+  const o = (paneId: string | null) => orch('p', [], paneId);
+  it.each<[string, OrchestratorView, PaneNode | undefined, SeenDone, string]>([
+    ['stopped without a pane', o(null), undefined, {}, 'stopped'],
+    ['unknown while its pane has no agent', o('x'), shell('x'), {}, 'unknown'],
+    ['unknown while its pane is not found', o('x'), undefined, {}, 'unknown'],
+    ["its agent's status", o('x'), agentPane('x', 1, 'working'), {}, 'working'],
+    ['idle for a done seen', o('x'), agentPane('x', 1, 'done', 4), { x: 4 }, 'idle'],
+  ])('is %s', (_, orchestrator, pane, seen, want) => {
+    assert.equal(orchestratorStatus(orchestrator, pane, seen), want);
   });
 });
 
 describe('modelLabel', () => {
-  it("names Claude Code's model ids shortly, any other id as it is", () => {
-    assert.deepEqual(['claude-opus-5-5', 'claude-fable-5', 'claude-sonnet-4-20250514', 'claude-3-5-sonnet-20241022', 'gpt-6.2-sol', 'claude-'].map(modelLabel),
-      ['Opus 5.5', 'Fable 5', 'Sonnet 4', 'Sonnet 3.5', 'gpt-6.2-sol', 'claude-']);
-  });
-
-  it('is carried on its card, by pane id', () => {
-    const cards = dashboardCards([wsNode('A', [agentPane('a1', 1), agentPane('a2', 2)])], null, {}, { a1: 'claude-opus-5-5' });
-    assert.deepEqual(cards.map((c) => [c.pane.paneId, c.model]), [['a2', null], ['a1', 'claude-opus-5-5']]);
+  it.each([
+    ['claude-opus-5-5', 'Opus 5.5'],
+    ['claude-fable-5', 'Fable 5'],
+    ['claude-sonnet-4-20250514', 'Sonnet 4'],
+    ['claude-3-5-sonnet-20241022', 'Sonnet 3.5'],
+    ['gpt-6.2-sol', 'gpt-6.2-sol'],
+    ['claude-', 'claude-'],
+  ])('labels %s as %s', (id, want) => {
+    assert.equal(modelLabel(id), want);
   });
 });

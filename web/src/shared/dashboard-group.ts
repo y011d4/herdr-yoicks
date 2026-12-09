@@ -1,9 +1,6 @@
 /**
- * Pure flattening + ordering for the lists of agents, kept out of desk/AgentRow.tsx
- * so the logic is unit-testable on its own. Every agent pane across
- * all workspaces becomes one card in a single list, most recent status change
- * first. Each card carries its own workspace label and git context
- * since there are no per-workspace group headers.
+ * The lists of agents, pure: every agent pane across all workspaces as one card in a single list, most recent status
+ * change first, each card with its own workspace label and git context (no per-workspace group headers).
  */
 import type { AgentStatus, OrchestratorView, PaneNode, WorkspaceNode } from '../types.ts';
 
@@ -41,10 +38,9 @@ export function dashboardCards(workspaces: WorkspaceNode[], scope: string[] | nu
       }));
     });
   });
-  // Most recent status change first, in herdr's own order (stateChangeSeq): sinceUnixMs is
-  // the bridge's clock and resets on a bridge restart, so alone it would sink an agent that has
-  // been working since before it. A change not fetched yet (null) is the newest. Stable sort:
-  // full ties (no seqs, e.g. an older herdr, and equal times) keep workspace order.
+  // Most recent status change first, in herdr's own order (stateChangeSeq): sinceUnixMs is the bridge's clock and resets
+  // on a bridge restart, so alone it would sink an agent working since before it. A change not fetched yet (null) is the
+  // newest. Stable sort: full ties keep workspace order.
   const changed = (c: DashboardCard): number => c.pane.agent!.stateChangeSeq ?? Infinity;
   return cards
     .filter((c) => !scope || scope.includes(c.pane.paneId))
@@ -83,21 +79,17 @@ export function byUrgency(cards: DashboardCard[], seen: SeenDone = {}): Dashboar
 }
 
 /**
- * Done panes this phone has already looked at: paneId -> herdr's completion_seq of
- * the done it saw. herdr's server-side "seen" flag (what turns done into idle) can
- * only be set by focusing the pane, which would switch the PC's screen, so the
- * phone keeps its own record, the way each herdr TUI client tracks the completions
- * it has viewed. completion_seq identifies the completion (unlike sinceUnixMs it
- * survives a bridge restart), so the next completion shows as done again.
+ * Done panes this phone has already looked at: paneId -> herdr's completion_seq of the done it saw. herdr's "seen" flag
+ * (what turns done into idle) is set only by focusing the pane, which would switch the PC's screen, so the phone keeps
+ * its own record, as each herdr TUI client does. completion_seq survives a bridge restart (sinceUnixMs doesn't), and
+ * the next completion shows as done again.
  */
 export type SeenDone = Record<string, number>;
 
 /**
- * Record `paneId`'s current done as seen and prune entries whose pane has moved on
- * to another completion. A view is recorded only against a known completionSeq —
- * before it arrives there is nothing reliable to tie the view to, so the caller
- * retries on later states while the pane is still open. A done pane whose seq is
- * being (re)fetched (e.g. right after a bridge restart) keeps its existing record.
+ * Records `paneId`'s current done as seen and prunes entries whose pane has moved on to another completion. Only
+ * against a known completionSeq: before it arrives nothing ties the view to a completion, so the caller retries on
+ * later states while the pane is open. A done pane whose seq is being refetched keeps its record.
  */
 export function markSeen(seen: SeenDone, workspaces: WorkspaceNode[], paneId: string): SeenDone {
   const next: SeenDone = {};
@@ -127,11 +119,10 @@ export function shownStatus(pane: PaneNode, seen: SeenDone): AgentStatus {
 interface DeskGroup { desk: OrchestratorView | null; cards: DashboardCard[] }
 
 /**
- * The agents by orchestrator (a PC's Desk column, desk/DeskPanel.tsx, lists Other's): each orchestrator, in config order, with its account's
- * agents in `cards`' order, then Other: the agents no orchestrator's account lists (left out when
- * empty). An agent is under every orchestrator of its account, as each Desk counts it. One whose
- * account isn't known (`agents` null) gets none: its Desk counts every agent, and listing them all
- * under it would repeat the other groups.
+ * The agents by orchestrator, in config order, each with its account's agents in `cards`' order, then Other: the agents
+ * no orchestrator's account lists (left out when empty). An agent is under every orchestrator of its account, as each
+ * Desk counts it. One whose account isn't known (`agents` null) gets none: its Desk counts every agent, and listing
+ * them all under it would repeat the other groups.
  */
 export function deskGroups(cards: DashboardCard[], orchestrators: OrchestratorView[]): DeskGroup[] {
   const groups: DeskGroup[] = orchestrators.map((o) => ({ desk: o, cards: cards.filter((c) => o.agents?.includes(c.pane.paneId)) }));

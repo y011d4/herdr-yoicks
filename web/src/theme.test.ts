@@ -23,28 +23,44 @@ describe('theme', () => {
       [dark[0], dark[2], dark[4], dark[6], dark[7], dark[8], theme.colors!.accent![0]],
       [color.text, color['text-dim'], color.border, color['surface-2'], color.surface, color.bg, color.accent],
     );
-    // the statuses' (shared/Status.tsx; unknown is the theme's alone)
-    for (const st of ['idle', 'working', 'blocked', 'done']) assert.equal(theme.colors![st]![6], color[st], st);
   });
 
-  it("makes a button given no size, and an input at its default (sm), style.css's touch target tall", () => {
-    const touch = rem(css('style.css').match(/--touch-min:\s*([\d.]+px);/)![1]);
-    const vars = (name: 'Button' | 'Input', size?: string): unknown =>
-      theme.components![name].vars!(theme as MantineTheme, { size } as never, {} as never);
-    assert.deepEqual(vars('Button'), { root: { '--button-height': touch, '--button-fz': 'var(--mantine-font-size-md)' } });
-    assert.deepEqual(vars('Input', 'sm'), { wrapper: { '--input-height': touch, '--input-fz': rem(16) } });
-    // any other size is Mantine's own
-    assert.deepEqual(vars('Button', 'compact-sm'), { root: {} });
-    assert.deepEqual(vars('Input', 'xs'), { wrapper: {} });
+  // unknown's is the theme's alone
+  it.each(['idle', 'working', 'blocked', 'done'])("has style.css's %s status color", (st) => {
+    assert.equal(theme.colors![st]![6], vars(css('style.css'), 'color')[st]);
   });
 
-  it("has the PC layout's width as style.css's last block and the lg breakpoint", () => {
+  const touch = (): string => rem(css('style.css').match(/--touch-min:\s*([\d.]+px);/)![1]);
+  const sized = (name: 'Button' | 'Input', size?: string): unknown =>
+    theme.components![name].vars!(theme as MantineTheme, { size } as never, {} as never);
+
+  it("makes a button given no size style.css's touch target tall", () => {
+    assert.deepEqual(sized('Button'), { root: { '--button-height': touch(), '--button-fz': 'var(--mantine-font-size-md)' } });
+  });
+
+  it("makes an input at its default size (sm) the touch target tall, its text 16px", () => {
+    assert.deepEqual(sized('Input', 'sm'), { wrapper: { '--input-height': touch(), '--input-fz': rem(16) } });
+  });
+
+  it.each([['Button', 'compact-sm', { root: {} }], ['Input', 'xs', { wrapper: {} }]] as const)(
+    'leaves a %s of size %s to Mantine', (name, size, want) => {
+      assert.deepEqual(sized(name, size), want);
+    });
+
+  it("has the PC layout's width as style.css's last media block", () => {
     assert.equal(css('style.css').match(/@media \(min-width: \d+px\)/g)?.at(-1), `@media ${WIDE_QUERY}`);
+  });
+
+  it("has the PC layout's width as the lg breakpoint", () => {
     assert.equal(`(min-width: ${parseFloat(theme.breakpoints!.lg!) * 16}px)`, WIDE_QUERY);
   });
 
-  it("has app.css's mouse variant (a to-do item's hover actions, its ○ hidden) as the composer's mouse, by pointer not width, and its touch variant as the rest", () => {
+  // a to-do item's hover actions and its hidden ○: by pointer, not width
+  it("has app.css's mouse variant as the composer's mouse", () => {
     assert.equal(/@custom-variant mouse \(@media (.+)\);/.exec(css('app.css'))?.[1], DESKTOP_QUERY);
-    assert.equal(/@custom-variant touch \(@media (.+)\);/.exec(css('app.css'))?.[1], `not all and ${DESKTOP_QUERY}`, 'its touch variant: the rest');
+  });
+
+  it("has app.css's touch variant as the rest", () => {
+    assert.equal(/@custom-variant touch \(@media (.+)\);/.exec(css('app.css'))?.[1], `not all and ${DESKTOP_QUERY}`);
   });
 });

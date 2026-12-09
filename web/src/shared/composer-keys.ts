@@ -1,16 +1,14 @@
 /**
  * Enter in a composer: on a PC it sends (Shift+Enter inserts a newline), on a touch
  * device it inserts a newline and only the Send button sends, so a phone keyboard's
- * return key can't fire off a half-typed message. Pure, so it is unit-testable.
+ * return key can't fire off a half-typed message.
  */
 
 /**
- * A PC: the primary pointer is a mouse or trackpad (fine, can hover). It asks what the
- * device is rather than what the UA string claims: phones and tablets answer
- * `hover: none` / `pointer: coarse` whatever browser they run (and a UA string can be
- * desktop-mode spoofed), while a touchscreen laptop answers for its trackpad and has a
- * keyboard. The primary pointer, not `any-pointer`: that would turn a phone with a
- * stylus or a mouse paired once into a PC. Read on each keydown, so it follows changes.
+ * A PC: the primary pointer is a mouse or trackpad (fine, can hover). The device, not the UA string: phones and
+ * tablets answer `hover: none` / `pointer: coarse` whatever browser they run (a UA string can be desktop-mode
+ * spoofed), while a touchscreen laptop answers for its trackpad. The primary pointer, not `any-pointer`: that would
+ * turn a phone with a stylus or a mouse paired once into a PC. Read on each keydown, so it follows changes.
  */
 export const DESKTOP_QUERY = '(hover: hover) and (pointer: fine)';
 

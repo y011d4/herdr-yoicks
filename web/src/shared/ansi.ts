@@ -1,33 +1,9 @@
 /**
- * ansi.ts — ANSI SGR escape sequence renderer
- *
- * Pure ES module, no browser globals at import time (safe for node --check).
- *
- * Exported function: ansiToHtml(str) → safe HTML string
- *
- * Supported SGR codes:
- *   0        reset
- *   1        bold
- *   2        dim
- *   3        italic
- *   4        underline
- *   7        inverse (swap fg/bg)
- *   30-37    fg standard (dark)
- *   39       fg default
- *   40-47    bg standard (dark)
- *   49       bg default
- *   90-97    fg bright
- *   100-107  bg bright
- *   38;5;n   fg 256-color xterm palette
- *   48;5;n   bg 256-color xterm palette
- *   38;2;r;g;b  fg truecolor
- *   48;2;r;g;b  bg truecolor
- *
- * All other CSI/OSC/control sequences are stripped.
+ * ansi.ts — pure ANSI→HTML: SGR styles (16, 256 and truecolor) as inline-styled spans, every other CSI/OSC/control
+ * sequence stripped.
  */
 
-// Standard 16-color palette (index 0-15)
-// Indices 0-7: standard; 8-15: bright/high-intensity
+// 0-7 standard, 8-15 bright
 const ANSI_PALETTE_16 = [
   '#000000', '#aa0000', '#00aa00', '#aa5500',
   '#0000aa', '#aa00aa', '#00aaaa', '#aaaaaa',
@@ -35,12 +11,7 @@ const ANSI_PALETTE_16 = [
   '#5555ff', '#ff55ff', '#55ffff', '#ffffff',
 ];
 
-/**
- * Compute the color string for an xterm-256 palette index.
- * 0-15: standard 16 colors
- * 16-231: 6x6x6 color cube
- * 232-255: grayscale ramp
- */
+/** An xterm-256 palette index's color: 0-15 the 16 colors, 16-231 a 6x6x6 cube, 232-255 a grayscale ramp. */
 function xterm256Color(n: number): string {
   if (n < 16) return ANSI_PALETTE_16[n];
   if (n >= 232) {
@@ -56,7 +27,6 @@ function xterm256Color(n: number): string {
   return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
 }
 
-// We use inline styles throughout for simplicity and correctness with 256/truecolor.
 function fgColor(idx: number): string | null {
   return ANSI_PALETTE_16[idx] ?? null;
 }
@@ -77,9 +47,7 @@ interface SgrState {
   inverse: boolean;
 }
 
-/**
- * HTML-escape text content (must be called on raw text, not on spans).
- */
+/** HTML-escapes raw text (never the spans). */
 function escapeHtml(text: string): string {
   return text
     .replace(/&/g, '&amp;')
@@ -88,15 +56,13 @@ function escapeHtml(text: string): string {
     .replace(/"/g, '&quot;');
 }
 
-/**
- * Build inline style string for a span from current SGR state.
- */
+// Inline styles, as 256 and truecolor have no class to name.
 function buildSpanStyle(state: SgrState): string {
   const parts: string[] = [];
   let fg = state.fg;
   let bg = state.bg;
   if (state.inverse) {
-    // swap; use defaults when null
+    // swapped, a default (null) taken as gray on black
     const tmpFg = fg ?? '#aaaaaa';
     fg = bg ?? '#000000';
     bg = tmpFg;
@@ -124,10 +90,6 @@ function resetState(s: SgrState): void {
   s.inverse = false;
 }
 
-/**
- * Apply a list of numeric SGR params to the current state object.
- * Handles compound sequences like 38;5;n and 38;2;r;g;b.
- */
 function applySgr(params: number[], state: SgrState): void {
   let i = 0;
   while (i < params.length) {
@@ -194,9 +156,6 @@ function applySgr(params: number[], state: SgrState): void {
   }
 }
 
-/**
- * Returns true if the SGR state has any active styling.
- */
 function isStyled(state: SgrState): boolean {
   return (
     state.fg !== null ||
@@ -209,20 +168,8 @@ function isStyled(state: SgrState): boolean {
   );
 }
 
-/**
- * Convert an ANSI-escaped string to an HTML string.
- * Text nodes are HTML-escaped. ANSI SGR sequences produce <span style="..."> wrappers.
- * All other control sequences (cursor movement, OSC, etc.) are stripped silently.
- *
- * @param str - Input string potentially containing ANSI escape sequences
- * @returns HTML string safe for innerHTML assignment
- */
+/** `str`'s text as escaped HTML, safe for innerHTML, its SGR styles as spans. */
 export function ansiToHtml(str: string): string {
-  // Matches:
-  //   ESC [ <params> <final>   — CSI sequence
-  //   ESC ] <text> (BEL | ST) — OSC sequence
-  //   ESC <char>               — other two-character ESC sequences
-  //   raw control chars we want to strip (except \n, \r which become literal)
   const ESC = '\x1b';
 
   let html = '';
@@ -252,24 +199,20 @@ export function ansiToHtml(str: string): string {
     if (ch === ESC) {
       const next = str[i + 1];
       if (next === '[') {
-        // CSI sequence: ESC [ <param bytes> <intermediate bytes> <final byte>
-        // param bytes: 0x30-0x3f, intermediate: 0x20-0x2f, final: 0x40-0x7e
+        // CSI: ESC [ <param bytes 0x30-0x3f> <intermediate bytes 0x20-0x2f> <final byte 0x40-0x7e>
         let j = i + 2;
-        // collect param + intermediate bytes
         while (j < str.length && str.charCodeAt(j) >= 0x20 && str.charCodeAt(j) <= 0x3f) j++;
         const finalByte = str[j];
         const seqInner = str.slice(i + 2, j);
         if (finalByte === 'm') {
-          // SGR — parse and apply
           flushSpan();
           const paramStr = seqInner;
           const params = paramStr === '' ? [0] : paramStr.split(';').map((s) => (s === '' ? 0 : parseInt(s, 10)));
           applySgr(params, state);
         }
-        // Skip the whole sequence (including final byte if present)
         i = finalByte !== undefined ? j + 1 : j;
       } else if (next === ']') {
-        // OSC sequence: ESC ] ... BEL or ESC \
+        // OSC: ESC ] ... BEL or ESC \
         let j = i + 2;
         while (j < str.length) {
           if (str[j] === '\x07') { j++; break; }
@@ -278,21 +221,20 @@ export function ansiToHtml(str: string): string {
         }
         i = j;
       } else if (next !== undefined) {
-        // Other two-char ESC sequences — strip both
+        // another two-char ESC sequence
         i += 2;
       } else {
-        // Lone ESC at end — skip
+        // a lone ESC at the end
         i++;
       }
     } else if (ch === '\r') {
-      // carriage return — skip (terminals handle this by overwriting; we just drop it)
+      // a terminal overwrites the line from its start; here it is dropped
       i++;
     } else if (ch === '\n') {
       flushSpan();
       html += '\n';
       i++;
     } else if (ch.charCodeAt(0) < 0x20 && ch !== '\t') {
-      // other control characters — strip
       i++;
     } else {
       ensureSpan();

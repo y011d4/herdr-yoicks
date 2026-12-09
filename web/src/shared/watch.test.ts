@@ -21,25 +21,20 @@ describe('watchMessages — terminal view', () => {
   it('pauses the pane watch while hidden and resumes it when shown', () => {
     const w = apply(fresh(), watchMessages('p1', 'terminal', false));
     assert.deepEqual(w, { pane: 'p1', transcript: null });
-    apply(w, watchMessages('p1', 'terminal', true)); // visibilitychange → hidden
+    apply(w, watchMessages('p1', 'terminal', true));
     assert.deepEqual(w, { pane: null, transcript: null });
-    apply(w, watchMessages('p1', 'terminal', false)); // visibilitychange → visible
+    apply(w, watchMessages('p1', 'terminal', false));
     assert.deepEqual(w, { pane: 'p1', transcript: null });
   });
 
-  it('a reconnect while hidden does not restart the pane watch; showing does', () => {
-    const w = apply(fresh(), watchMessages('p1', 'terminal', true)); // ws open while hidden
-    assert.equal(w.pane, null);
-    apply(w, watchMessages('p1', 'terminal', false));
-    assert.equal(w.pane, 'p1');
+  it('starts no pane watch on a reconnect while hidden', () => {
+    assert.equal(apply(fresh(), watchMessages('p1', 'terminal', true)).pane, null);
   });
 });
 
 describe('watchMessages — chat view', () => {
-  it('keeps the transcript watch while hidden (no tail resend on return)', () => {
-    for (const hidden of [false, true]) {
-      assert.deepEqual(apply(fresh(), watchMessages('p1', 'chat', hidden)), { pane: null, transcript: 'p1' });
-    }
+  it.each([false, true])('keeps the transcript watch, so no tail is resent on return (hidden %s)', (hidden) => {
+    assert.deepEqual(apply(fresh(), watchMessages('p1', 'chat', hidden)), { pane: null, transcript: 'p1' });
   });
 });
 

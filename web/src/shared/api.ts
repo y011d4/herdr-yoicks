@@ -1,7 +1,4 @@
-/**
- * api.ts — the bearer token and the REST calls. A 401 drops the token and is reported
- * through onUnauthorized (the shell shows the token screen).
- */
+/** api.ts — the bearer token and the REST calls; a 401 drops the token and calls onUnauthorized (the token screen). */
 
 import type { ApiErrorResponse } from '../types.ts';
 
@@ -59,8 +56,7 @@ async function apiFetch(path: string, options: RequestInit = {}): Promise<Respon
   return resp;
 }
 
-// A failed request's body: the bridge's error envelope (types.ts, checked against its
-// recordings), or whatever came back instead ({} when it wasn't JSON).
+// A failed request's body: the bridge's error envelope, or whatever came back instead ({} when it wasn't JSON).
 type ErrorBody = (Partial<ApiErrorResponse> & { step?: number }) | null;
 
 // T: the response type the caller reads (types.ts's REST responses), unchecked at runtime.
@@ -75,7 +71,7 @@ export async function apiGet<T = unknown>(path: string): Promise<T> {
 
 function apiError(data: ErrorBody, status: number): Error & { code?: string; status?: number; step?: number } {
   const e = new Error(data?.error?.message ?? `HTTP ${status}`) as Error & { code?: string; status?: number; step?: number };
-  e.code = data?.error?.code; // e.g. 'prompt_changed'/'no_profile' — lets callers branch on the reason
+  e.code = data?.error?.code; // callers branch on it ('prompt_changed', 'no_profile'…)
   e.status = status;
   e.step = data?.step; // a pane answer's 409 question_changed: the question it stopped at (types.ts's AnswerConflict)
   return e;
@@ -93,8 +89,7 @@ export async function apiPost<T = unknown>(path: string, body: Record<string, un
 /** A headless orchestrator's name from its pane id (hl:<name>); null for a herdr pane. */
 export const headlessName = (paneId: string): string | null => (paneId.startsWith('hl:') ? paneId.slice(3) : null);
 
-/** A headless orchestrator's action: it has no herdr pane, so its send, answer, interrupt, Clear and
- *  Stop go to POST /api/orchestrators/:name/<action> (start too, as for any orchestrator; reload: its rules read again). */
+/** A Desk's action: it has no herdr pane, so its actions go to POST /api/orchestrators/:name/<action>. */
 export const orchestratorPost = <T = unknown>(name: string, action: 'start' | 'send' | 'answer' | 'interrupt' | 'clear' | 'stop' | 'model' | 'compact' | 'reload' | 'undelivered', body: Record<string, unknown> = {}): Promise<T> =>
   apiPost<T>(`/api/orchestrators/${encodeURIComponent(name)}/${action}`, body);
 

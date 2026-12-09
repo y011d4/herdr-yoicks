@@ -1,7 +1,6 @@
 /**
- * image.ts — the images attached to a headless orchestrator's message: scaled to what Claude reads
- * anyway (1568 px on the long side, about 1.15 megapixels) and re-encoded as JPEG, so a phone photo
- * fits the bridge's limits (internal/bridge/headless.go's imageBlocks: 4 images, 1 MiB in all).
+ * image.ts — the images attached to a Desk's message: scaled to what Claude reads anyway (1568 px on the long side,
+ * about 1.15 megapixels) and re-encoded as JPEG, so a phone photo fits the bridge's limits (headless.go's imageBlocks).
  */
 
 export const MAX_IMAGES = 4;
@@ -40,7 +39,7 @@ export async function toAttachment(file: Blob): Promise<ImageAttachment> {
   try {
     const img = new Image();
     img.src = url;
-    await img.decode(); // turned as an <img> shows it (EXIF orientation)
+    await img.decode(); // decoded as an <img> shows it: EXIF orientation applied
     const { w, h } = fitSize(img.naturalWidth, img.naturalHeight);
     const canvas = document.createElement('canvas');
     canvas.width = w;

@@ -1,9 +1,6 @@
 /**
- * ws.ts — the bridge WebSocket: connect with the token, ping every 30s, reconnect with
- * backoff (1→2→4→8→15s), poll /api/state every 10s while it is down, and keep the
- * server-side watches in step with the pane on screen. Every message reaches the
- * onWsMessage listeners, a polled state as a `state` message. store.wsConnected
- * follows the socket (with an emit()).
+ * ws.ts — the bridge WebSocket: pings, reconnects with backoff, polls /api/state while it is down (as `state`
+ * messages to the onWsMessage listeners) and keeps the server-side watches in step with the pane on screen.
  */
 import { apiGet, getToken } from './api.ts';
 import { emit, store } from './store.ts';
@@ -66,11 +63,10 @@ export function wsConnect(): void {
   ws.addEventListener('close', () => {
     // A delayed close from a socket we've already replaced isn't ours to act on.
     if (wsSocket !== ws) return;
-    // Always clean up this socket's connection state...
     store.wsConnected = false;
     emit();
     if (wsPingTimer) clearInterval(wsPingTimer);
-    // ...but don't revive polling/reconnect once signed out (e.g. after a 401).
+    // signed out (a 401 too): no polling, no reconnect
     if (!getToken()) return;
     startStatePoll();
     scheduleWsReconnect();
@@ -89,9 +85,7 @@ function scheduleWsReconnect(): void {
   }, wsReconnectDelay);
 }
 
-// Tell the server what to watch for the active pane: its transcript in chat
-// mode, its terminal output otherwise. The two watches are mutually exclusive,
-// so the unused one is always cancelled. Re-sent on reconnect and mode switches.
+// The server's watches for the active pane (watch.ts decides); re-sent on reconnect and mode switches.
 export function wsSendWatch(): void {
   if (!wsSocket || wsSocket.readyState !== WebSocket.OPEN) return;
   const { activePaneId, paneViewMode } = store.view;
@@ -108,7 +102,7 @@ function startStatePoll(): void {
       const state = await apiGet('/api/state') as AppState;
       dispatch({ type: 'state', state });
     } catch {
-      // ignore
+      // the next poll tries again
     }
   }, STATE_POLL_INTERVAL_MS);
 }
