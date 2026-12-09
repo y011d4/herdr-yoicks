@@ -14,6 +14,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
+	"github.com/y011d4/herdr-yoicks/internal/review"
 	"github.com/y011d4/herdr-yoicks/internal/schedule"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 )
@@ -53,7 +54,7 @@ func captureLog(t *testing.T) *logCapture {
 
 func TestMain(m *testing.M) {
 	logf = testLog.Printf
-	herdr.Logf, activity.Logf, schedule.Logf, todo.Logf, desk.Logf = testLog.Printf, testLog.Printf, testLog.Printf, testLog.Printf, testLog.Printf
+	herdr.Logf, activity.Logf, schedule.Logf, todo.Logf, desk.Logf, review.Logf = testLog.Printf, testLog.Printf, testLog.Printf, testLog.Printf, testLog.Printf, testLog.Printf
 	code := m.Run()
 	if fakeClaudeDir != "" {
 		os.RemoveAll(fakeClaudeDir)
