@@ -10,8 +10,11 @@ import (
 // on a missing or malformed file, and never loads a "__proto__" entry.
 func TestPaneProfileStore(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "pane-profiles.json")
-	if err := os.WriteFile(file, []byte(`{"__proto__":"evil","w9:p9":"claude"}`), 0o644); err != nil || os.Chmod(file, 0o644) != nil {
-		t.Fatal("the fixture", err) // looser than 0600 whatever the umask
+	if err := os.WriteFile(file, []byte(`{"__proto__":"evil","w9:p9":"claude"}`), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chmod(file, 0o644); err != nil { // looser than 0600 whatever the umask
+		t.Fatal(err)
 	}
 	get := func(s *PaneProfileStore, pane string) string { p, _ := s.Get(pane); return p }
 	a := NewPaneProfileStore(file)
