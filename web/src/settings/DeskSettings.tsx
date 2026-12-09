@@ -23,8 +23,8 @@ export const addDesk = (): void => openSettings(NEW_DESK);
 
 type DeskFields = NonNullable<ConfigEdit['orchestrators']>[number];
 
-const DESK_NAME = /^[A-Za-z0-9_-]{1,32}$/; // config.go's orchestratorNameRE: a directory's name, and the Desk's route
-const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/; // config.go's envNameRE, configedit.go's maxEnvName
+const DESK_NAME = /^[A-Za-z0-9_-]{1,32}$/; // internal/desk's nameRE, at most 32: a directory's name, and the Desk's route
+const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/; // internal/desk's envNameRE and maxEnvName
 /** Why a directory's path can't be saved ('' = it can; empty is "none"). */
 const pathError = (path: string): string => (path === '' || path.startsWith('/') || path.startsWith('~/') ? '' : 'A path starting with / or ~/');
 // an entry as the form has it: a label that is only the name's stand-in is none

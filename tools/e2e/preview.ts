@@ -8,7 +8,7 @@ import { E2E_ROOT, env, js, previewDir, PRIV, PRIV_SOCK, PROD_PORT, waitFn, WORK
 /** herdr: the private herdr's socket it was started on (absent: the desktop's); a run refuses a preview on the other one */
 /** orch: the Desks preview start wrote (orchConfig's JSON), each with its account */
 export interface Preview { bin: string; port: string; webDir?: string; fakeClaude?: string; herdr?: string; orch?: string }
-/** a Desk's own dir in a preview's data dir: its desk.json, env.json, state/ and orchestrator/ (desks.go) */
+/** a Desk's own dir in a preview's data dir: its desk.json, env.json, state/ and orchestrator/ (internal/desk's desk.go) */
 export const deskDir = (port: string, name: string) => path.join(previewDir(port), 'data', 'herdr-yoicks', 'desks', name);
 
 function previewEnv(p: Preview): NodeJS.ProcessEnv {
@@ -113,7 +113,7 @@ export async function previewCmd(sub: string, o: Record<string, any>): Promise<n
     fs.rmSync(previewDir(port), { recursive: true, force: true });
     for (const d of ['state', 'config']) fs.mkdirSync(path.join(previewDir(port), d), { recursive: true });
     p.orch = orchConfig(account, p.fakeClaude ?? null, !!p.herdr);
-    // each Desk its dir (desk.json, env.json), their order config.json's desk_order (desks.go)
+    // each Desk its dir (desk.json, env.json), their order config.json's desk_order (internal/desk's desk.go)
     const desks: { name: string; label: string; env?: Record<string, string> }[] = JSON.parse(p.orch).orchestrators;
     for (const { name, label, env } of desks) {
       fs.mkdirSync(deskDir(port, name), { recursive: true, mode: 0o700 });

@@ -278,7 +278,7 @@ func setup(tmp string) error {
 	if err := os.WriteFile(filepath.Join(tdir, sessionID+".jsonl"), []byte(transcript), 0o644); err != nil {
 		return err
 	}
-	// one Desk, test, in its dir (desks.go), under the other account
+	// one Desk, test, in its dir (internal/desk's desk.go), under the other account
 	desk := filepath.Join(tmp, "data", "herdr-yoicks", "desks", "test")
 	if err := os.MkdirAll(desk, 0o700); err != nil {
 		return err
