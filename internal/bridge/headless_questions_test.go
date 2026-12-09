@@ -163,6 +163,9 @@ func TestHeadlessSendBehindAQuestion(t *testing.T) {
 	b.clock.Advance(wakeCoalesce)
 	b.waitStdin(t, `"content":"[yoicks] news"`)
 	b.waitStatus(t, "done")
+	if held, n := b.queuedWakes(), len(b.wakesWith(t, "[yoicks] news")); held != 0 || n != 1 {
+		t.Errorf("after its answer: %d held, written %d times", held, n)
+	}
 	if _, stdin := b.runs(t); strings.Contains(strings.Join(stdin, "\n"), "and this?") {
 		t.Errorf("a refused message was written: %q", stdin)
 	}
