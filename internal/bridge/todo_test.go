@@ -68,6 +68,9 @@ func TestHeadlessTodo(t *testing.T) {
 			t.Errorf("%s: %d", p, status)
 		}
 	}
+	if text, _ := call(map[string]any{"done": []any{ids[0][1]}}); !strings.HasPrefix(text, "already gone (the user ticked them off or dismissed them): "+ids[0][1]+"\n") {
+		t.Errorf("%q", text)
+	}
 
 	// come due: its Desk checks them first; left as they are, the user is reminded of them once that
 	// check runs out, in one alert, to the clients and the PC

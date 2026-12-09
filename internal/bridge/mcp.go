@@ -1179,7 +1179,7 @@ func (r *headlessRunner) noteStatus(w *hlWatch, status, line string, unsent bool
 	r.activity.Add(r.def.Name, ev)
 }
 
-// queueSchedule queues a schedule's wake-up (scheduler.go: a whole message, each line [yoicks] …),
+// queueSchedule queues a schedule's wake-up (internal/schedule: a whole message, each line [yoicks] …),
 // or a to-do's line, while it is meant to run: a Desk stopped, or in error, gets none, not even at its
 // next start (the schedule runs again then). false when it isn't. Once written, onWoke gets it.
 func (r *headlessRunner) queueSchedule(block string) bool {

@@ -61,7 +61,7 @@ func TestFileSchedules(t *testing.T) {
 
 // The runner on a real Desk: a check (a command run) finds a new line, its wake-up waits in the Desk's queue and reaches
 // its child, marked told once written; turned off, one still queued is taken back; a failing check is alerted on the
-// PC; a config.json that doesn't parse runs none.
+// PC; a config.json or its desk.json that doesn't parse runs none.
 func TestSchedulesThroughTheDesk(t *testing.T) {
 	out := filepath.Join(t.TempDir(), "out")
 	on := `[{"id": "list", "every": 1, "tz": "UTC", "command": "cat ` + out + `", "wake_on": "new_lines", "prompt": "Each."}]`
@@ -107,9 +107,12 @@ func TestSchedulesThroughTheDesk(t *testing.T) {
 	}) {
 		t.Errorf("%v", b.world.Notifications())
 	}
-	os.WriteFile(b.srv.cfg.File, []byte(`{"orchestrators": [`), 0o600)
-	if look(7, "a\n"); len(b.srv.sched.Views("h1")) != 0 {
-		t.Errorf("%+v", b.srv.sched.Views("h1"))
+	for i, broken := range []string{b.srv.cfg.File, filepath.Join(b.srv.headless["h1"].def.Desk, "desk.json")} {
+		os.Remove(b.srv.cfg.File)
+		os.WriteFile(broken, []byte(`{"schedules": [`), 0o600)
+		if look(7+i, "a\n"); len(b.srv.sched.Views("h1")) != 0 {
+			t.Errorf("%s: %+v", broken, b.srv.sched.Views("h1"))
+		}
 	}
 }
 

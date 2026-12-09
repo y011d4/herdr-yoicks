@@ -126,11 +126,13 @@ func TestApply(t *testing.T) {
 	}
 }
 
-// Done and Snooze change one item, nil for one not there; a list that can't be saved stays as it was (a restart would
+// Done and Snooze change one item and tell it, nil for one not there; a list that can't be saved stays as it was (a restart would
 // bring the old one back); a file that can't be parsed shows an empty list that takes no change, which would replace it.
 func TestChange(t *testing.T) {
 	files := deskFiles(t, "a", "b")
 	s := NewStore(maps.Clone(files))
+	changes := 0
+	s.OnChange = func() { changes++ }
 	items, _, _ := s.Apply("a", Change{Add: []NewItem{{Text: "one"}, {Text: "two"}}}, model.NowMs())
 	if item, err := s.Snooze("a", items[0].ID, 5); err != nil || *item.Due != 5 {
 		t.Errorf("%+v %v", item, err)
@@ -151,6 +153,9 @@ func TestChange(t *testing.T) {
 	if item, err := s.Done("a", before[0].ID); item != nil || err == nil || !reflect.DeepEqual(s.Items("a"), before) {
 		t.Errorf("%v %v %v", item, err, s.Items("a"))
 	}
+	if changes != 3 { // the add, the snooze and the done: never a miss or a failed save
+		t.Errorf("%d changes told", changes)
+	}
 	os.WriteFile(files["a"], []byte("{"), 0o600)
 	s = NewStore(maps.Clone(files))
 	for _, done := range [][]string{nil, {"0a0b0c"}} { // a read or a done-only call names the file, rather than "empty"
@@ -168,7 +173,8 @@ func TestChange(t *testing.T) {
 
 // An item come due is checked once (TakeDue) until CheckWait is over, then the user is reminded of it as it reads, once,
 // a restart meanwhile included; Remind does so at once for the ones still checked; an edit ends a check, reminded unless
-// it puts the item off; the user's snooze ends one unreminded; an invalid edit changes nothing.
+// it puts the item off (an item done, or one whose check is over, reminds nothing); the user's snooze ends one
+// unreminded; an invalid edit changes nothing.
 func TestTakeDue(t *testing.T) {
 	files := deskFiles(t, "a")
 	var reminded []string
@@ -184,12 +190,12 @@ func TestTakeDue(t *testing.T) {
 	s := open()
 	now := time.Date(2026, 11, 27, 12, 0, 0, 0, tokyo).UnixMilli()
 	items, _, _ := s.Apply("a", Change{Add: []NewItem{{Text: "one", Due: "2026-11-28"}, {Text: "two", Due: "2026-11-28"},
-		{Text: "three", Due: "2026-11-28"}, {Text: "four", Due: "2026-11-28"}, {Text: "five", Due: "2026-11-28"}}}, now)
+		{Text: "three", Due: "2026-11-28"}, {Text: "four", Due: "2026-11-28"}, {Text: "five", Due: "2026-11-28"}, {Text: "six", Due: "2026-11-28"}}}, now)
 	due, day := *items[0].Due, int64(86_400_000)
 	if got := s.TakeDue(due - 1); len(got) != 0 {
 		t.Errorf("early: %v", got)
 	}
-	if got := s.TakeDue(due); len(got["a"]) != 5 || got["a"][0].ID != items[0].ID {
+	if got := s.TakeDue(due); len(got["a"]) != 6 || got["a"][0].ID != items[0].ID {
 		t.Errorf("%v", got)
 	}
 	if got := s.TakeDue(due + 1); len(got) != 0 || reminded != nil {
@@ -200,9 +206,11 @@ func TestTakeDue(t *testing.T) {
 			t.Errorf("%+v: %v %q", ed, err, reminded)
 		}
 	}
-	s.Apply("a", Change{Edit: []ItemEdit{{ID: items[3].ID, Text: "four, reworded"}, {ID: items[4].ID, Due: "2026-11-29"}}}, due)
+	s.Apply("a", Change{Edit: []ItemEdit{{ID: items[3].ID, Text: "four, reworded"}, {ID: items[4].ID, Due: "2026-11-29"}}, Done: []string{items[5].ID}}, due)
 	s.Snooze("a", items[2].ID, due+day)
-	s.Remind("a", []string{items[1].ID, items[2].ID}) // two's Desk can't check it (stopped): reminded now; three is snoozed
+	// two's Desk can't check it (stopped): reminded now; three is snoozed; two's check is over then: an edit reminds nothing
+	s.Remind("a", []string{items[1].ID, items[2].ID})
+	s.Apply("a", Change{Edit: []ItemEdit{{ID: items[1].ID, Text: "two, again"}}}, due)
 	if !slices.Equal(reminded, []string{"a: four, reworded", "a: two"}) {
 		t.Errorf("%q", reminded)
 	}

@@ -128,7 +128,7 @@ type hlStep struct {
 	Results  []hlToolResult // the yoicks tools' results it carries
 	Command  *hlCommand     // a command_lifecycle: what Claude Code did with a message written with a uuid
 	Persist  bool           // the model's saved part changed (Compactions): save it
-	// what its message says of its workers (postReports), for its Desk's activity log
+	// what its message says of its workers (activity.Reports), for its Desk's activity log
 	Reports []activity.Event
 }
 

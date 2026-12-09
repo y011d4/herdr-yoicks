@@ -77,7 +77,8 @@ func TestUpdate(t *testing.T) {
 	if fi, err := os.Stat(file); err != nil || fi.Mode().Perm() != 0o600 {
 		t.Errorf("%v %v", fi.Mode(), err)
 	}
-	if m := NewLog(map[string]string{"d": file}).Mark("d"); m.Last != maxEvents+2 {
+	l.See("d", 3)
+	if m := NewLog(map[string]string{"d": file}).Mark("d"); m.Last != maxEvents+2 || m.Seen != 3 {
 		t.Errorf("reread: %+v", m)
 	}
 	l.files["d"] = filepath.Join(file, "x") // unsaved, it holds while this bridge runs

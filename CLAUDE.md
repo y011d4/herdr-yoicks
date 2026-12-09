@@ -547,7 +547,7 @@ over model, fsx and, for todo's notes, activity. The rest is in `internal/bridge
   write one per topic, a line of `---` between them with a blank line on both sides, each then a message with its own Reply, Copy and time (and Add to to-do: its line `> Add to to-do: <excerpt>` sent at once, `Pane.tsx`'s `addToTodo`, from which rules.md has the orchestrator add the items); a `---`
   right under text (a heading's underline), `***` and `___` are never a cut; a post's hidden first line, `<!-- topic <slug>
   [(<name>, …)][: <summary>] -->` (rules.md's, on each post about a piece of work, its summary for what the user must know;
-  TestPostReports checks the bridge reads its examples) or an older rules.md's `<!-- thread <name>[, <name>…][: <summary>] -->`,
+  internal/activity's TestReports checks the bridge reads its examples) or an older rules.md's `<!-- thread <name>[, <name>…][: <summary>] -->`,
   `splitThread`, names its topic and the workers it is about: never shown, its topic chips, its workers and its summary on top
   of its bubble, `ChatLog.tsx`'s `ThreadHead`, each name with its status now (one whose names don't read names nobody, its
   words the summary: a tag alone never vanishes; a summary that is all its post says wraps, never cut); **topics**
