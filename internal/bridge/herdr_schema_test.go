@@ -19,7 +19,7 @@ func TestHerdrSchemaBridgeTypes(t *testing.T) {
 	}
 	type defs map[string]struct {
 		Properties map[string]any `json:"properties"`
-		Enum       []string       `json:"enum"`
+		Enum       []any          `json:"enum"`
 	}
 	var s struct {
 		Schemas struct {
@@ -56,7 +56,7 @@ func TestHerdrSchemaBridgeTypes(t *testing.T) {
 	}
 	statuses := s.Schemas.Request.Defs["AgentStatus"].Enum
 	for _, st := range slices.Concat(untilSettled, untilMoved) {
-		if !slices.Contains(statuses, st) {
+		if !slices.Contains(statuses, any(st)) {
 			t.Errorf("status %s isn't herdr's", st)
 		}
 	}

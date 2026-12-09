@@ -37,7 +37,7 @@ func (s *server) openQuestion(paneID string) (*PaneQuestion, error) {
 // paneQuestion answers the open question while the State has the pane blocked; {id: ""} otherwise.
 func (s *server) paneQuestion(w http.ResponseWriter, paneID string) {
 	var p *PaneNode
-	if st := s.client.State(); st != nil {
+	if st := s.state(); st != nil {
 		p = st.Pane(paneID)
 	}
 	if p == nil || p.Agent == nil || p.Agent.Status != "blocked" {

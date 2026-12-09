@@ -729,23 +729,31 @@ func TestAlertLogCountsTheQueuesThatTookIt(t *testing.T) {
 // Broadcasts racing each other (an event push, the minute timer, an account answer)
 // still leave the newest state as the last one sent.
 func TestConcurrentBroadcastsEndWithTheLatestState(t *testing.T) {
-	b := startBridge(t, Config{}, nil, nil)
+	var latest atomic.Pointer[State] // the States the server reads, the test's own
+	b := startBridge(t, Config{}, nil, func(s *server) { s.state = latest.Load })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	c := &wsClient{srv: b.srv, ctx: ctx, cancel: cancel, queue: make(chan []byte, 1000)}
 	b.srv.bmu.Lock()
 	b.srv.clients[c] = struct{}{}
 	b.srv.bmu.Unlock()
+	base := b.srv.client.State()
 	var wg sync.WaitGroup
-	for i := range 50 { // each a new State message, broadcast (purposes.onChange)
-		wg.Go(func() { b.srv.purposes.Set("p1", strings.Repeat("x", i+1), nowMs()) })
+	for i := range 50 {
+		wg.Go(func() {
+			label := strings.Repeat("x", i+1)
+			n := *base
+			n.Workspaces = []*WorkspaceNode{{WorkspaceID: "w1", Label: label, Tabs: []*TabNode{}}}
+			latest.Store(&n)
+			b.srv.broadcastState()
+		})
 	}
 	wg.Wait()
 	var last []byte
 	for len(c.queue) > 0 {
 		last = <-c.queue
 	}
-	want, _ := marshalRaw(WsStateMessage{Type: "state", State: b.srv.clientState(b.srv.client.State())})
+	want, _ := marshalRaw(WsStateMessage{Type: "state", State: b.srv.clientState(latest.Load())})
 	if !bytes.Equal(last, want) {
 		t.Errorf("the last state sent isn't the latest:\n%s\nwant\n%s", last, want)
 	}

@@ -662,7 +662,7 @@ func (b *hlBridge) queued(t *testing.T) {
 
 func TestHeadlessWakeUps(t *testing.T) {
 	needsAccounts(t)
-	// (that herdr's wait outlasts the request timeout: TestHerdrWaitHasNoDeadline)
+	// (that herdr's wait outlasts the request timeout: internal/herdr's TestCall)
 	t.Run("a worker that finishes after 10 s: one wake-up, one task", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
 		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })

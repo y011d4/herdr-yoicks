@@ -19,7 +19,7 @@ import (
 )
 
 func TestMain(m *testing.M) {
-	logf = func(string, ...any) {}
+	Logf = func(string, ...any) {}
 	os.Exit(m.Run())
 }
 
@@ -234,12 +234,9 @@ func TestSubscribedEventsAreRouted(t *testing.T) {
 }
 
 // A request's answer (Client.RPC, Call with the request timeout): herdr's result or error, none, or the deadline,
-// which a wait (Client.Wait, Call with none) hasn't. Socket deadlines run on the real time: the request timeout is
-// shortened, and herdr answers late in real time.
+// which a wait (Client.Wait, Call with none) hasn't. Socket deadlines run on the real time: for the late answers the
+// request timeout is shortened, and herdr answers late in real time.
 func TestCall(t *testing.T) {
-	old := requestTimeoutNs.Load()
-	requestTimeoutNs.Store(int64(100 * time.Millisecond))
-	t.Cleanup(func() { requestTimeoutNs.Store(old) })
 	late := fakeherdr.Reply{Wait: func(gone <-chan struct{}) fakeherdr.Reply {
 		select {
 		case <-time.After(300 * time.Millisecond):
@@ -261,6 +258,11 @@ func TestCall(t *testing.T) {
 		{"a wait's late answer", late, true, `{"type":"agent_info"}`},
 	} {
 		t.Run(c.name, func(t *testing.T) {
+			if c.reply.Wait != nil { // late: past a request timeout of 100 ms
+				old := requestTimeoutNs.Load()
+				requestTimeoutNs.Store(int64(100 * time.Millisecond))
+				t.Cleanup(func() { requestTimeoutNs.Store(old) })
+			}
 			srv := startFake(t, func(string, json.RawMessage) fakeherdr.Reply { return c.reply })
 			client := NewClient(srv.Path, Callbacks{})
 			t.Cleanup(client.Destroy)
@@ -273,9 +275,9 @@ func TestCall(t *testing.T) {
 				res, err = client.RPC("agent.wait", params)
 			}
 			got := string(res)
-			var he *model.HerdrError
+			he, isHerdr := err.(*model.HerdrError) // as it is: model.HerdrCode reads no wrapped one
 			switch {
-			case errors.As(err, &he):
+			case isHerdr:
 				got = "herdr " + he.Code + ": " + he.Message
 			case errors.Is(err, ErrNoAnswer):
 				got = "no answer"
@@ -536,6 +538,13 @@ func TestAgentListDropsStaleAnswers(t *testing.T) {
 			if got := herdrName(c); got != tc.want {
 				t.Errorf("after the stale answer: %q, want %q", got, tc.want)
 			}
+			if tc.drop { // the reconnect's own list still applies
+				pass(t, clock, "the reconnect's agent.list debounce", completionSeqDebounce)
+				handled("the reconnect's answer")
+				if got := herdrName(c); got != "w-new" {
+					t.Errorf("after the reconnect's answer: %q, want w-new", got)
+				}
+			}
 		})
 	}
 }
@@ -606,7 +615,7 @@ func TestEnrichAndResolve(t *testing.T) {
 
 	srv := startFake(t, fakeherdr.NewWorld().Handler())
 	var mu sync.Mutex
-	mark, resolves := "one", 0
+	mark, resolves, seen := "one", 0, "" // seen: the mark of the state Resolve last got
 	var changed func()
 	pushed := make(chan string, 64)
 	c := NewClient(srv.Path, Callbacks{
@@ -618,10 +627,11 @@ func TestEnrichAndResolve(t *testing.T) {
 			n.Herdr.Version = model.Strp(mark)
 			return &n
 		},
-		Resolve: func(_ *model.State, ch func()) {
+		Resolve: func(s *model.State, ch func()) {
 			mu.Lock()
 			defer mu.Unlock()
 			resolves++
+			seen = *s.Herdr.Version
 			changed = ch
 		},
 	})
@@ -646,16 +656,22 @@ func TestEnrichAndResolve(t *testing.T) {
 		next("one")
 	}
 	mu.Lock()
-	n, ch := resolves, changed
+	n, ch, first := resolves, changed, seen
 	mark = "two"
 	mu.Unlock()
-	if n == 0 {
-		t.Fatal("Resolve never ran")
+	if n == 0 || first != "one" {
+		t.Fatalf("Resolve ran %d times, last on a state marked %q: want an enriched one", n, first)
 	}
 	ch()
 	next("two")
 	pass(t, clock, "the resolve ticker", resolveInterval)
 	waitUntil(t, 5*time.Second, "Resolve again", func() bool { mu.Lock(); defer mu.Unlock(); return resolves > n })
+	mu.Lock()
+	last := seen
+	mu.Unlock()
+	if last != "two" {
+		t.Errorf("Resolve on the tick got a state marked %q, want the latest, two", last)
+	}
 }
 
 // drainEvents replays the status changes held during a snapshot from each pane's status before the hold, each

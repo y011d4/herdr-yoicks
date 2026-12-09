@@ -13,6 +13,8 @@ import (
 	"sync/atomic"
 	"testing"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/herdr"
 )
 
 func mkWtState(workspaces ...*WorkspaceNode) *State {
@@ -432,6 +434,31 @@ func TestRefreshWorktreesRealGit(t *testing.T) {
 			}
 		})
 	})
+}
+
+// withWorktrees' Resolve looks up each workspace's path (a herdr-tagged one's checkout path, not its cwd) and calls
+// changed once the cache has it; its Enrich then gives the state the branch.
+func TestWithWorktrees(t *testing.T) {
+	dir := t.TempDir()
+	for _, r := range []string{"a", "b"} {
+		gitT(t, "init", "-q", "-b", "topic", filepath.Join(dir, r))
+		gitT(t, "-C", filepath.Join(dir, r), "commit", "-q", "--allow-empty", "-m", "i")
+	}
+	tagged := &WorktreeInfo{RepoKey: "k", RepoName: "b", RepoRoot: "/b", CheckoutPath: filepath.Join(dir, "b")}
+	st := mkWtState(wtWs("w1", strp(filepath.Join(dir, "a")), nil), wtWs("w2", strp(filepath.Join(dir, "gone")), tagged))
+	cb := withWorktrees(herdr.Callbacks{})
+	changed := make(chan struct{}, 1)
+	cb.Resolve(st, func() { changed <- struct{}{} })
+	select {
+	case <-changed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("changed never called")
+	}
+	for _, ws := range cb.Enrich(st).Workspaces {
+		if ws.Worktree == nil || branchOf(ws.Worktree) != "topic" {
+			t.Errorf("%s: worktree %+v, want branch topic", ws.WorkspaceID, ws.Worktree)
+		}
+	}
 }
 
 func TestPlaceWorktreeNextToRepo(t *testing.T) {

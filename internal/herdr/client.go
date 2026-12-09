@@ -37,7 +37,8 @@ const (
 	resolveInterval       = 30 * time.Second
 )
 
-var logf = log.Printf
+// Logf is where the package's log lines go: never a request's text, keys or prompts (safeParamsForLog).
+var Logf = log.Printf
 
 var rpcSeq atomic.Int64
 
@@ -97,7 +98,7 @@ func Call(ctx context.Context, socketPath, method string, params map[string]any,
 		if ctx.Err() != nil {
 			return nil, ctx.Err()
 		}
-		logf("[herdr-client] rpc %s error: %s %s", method, err, safeParamsForLog(params))
+		Logf("[herdr-client] rpc %s error: %s %s", method, err, safeParamsForLog(params))
 		return nil, err
 	}
 	defer conn.Close()
@@ -121,7 +122,7 @@ func Call(ctx context.Context, socketPath, method string, params map[string]any,
 		return nil, ctx.Err()
 	}
 	if err != nil {
-		logf("[herdr-client] rpc %s error: %s %s", method, err, safeParamsForLog(params))
+		Logf("[herdr-client] rpc %s error: %s %s", method, err, safeParamsForLog(params))
 		return nil, err
 	}
 	// whole lines only: a multi-byte character split across reads stays intact
@@ -135,7 +136,7 @@ func Call(ctx context.Context, socketPath, method string, params map[string]any,
 			if ctx.Err() != nil {
 				return nil, ctx.Err()
 			}
-			logf("[herdr-client] rpc %s closed without response %s", method, safeParamsForLog(params))
+			Logf("[herdr-client] rpc %s closed without response %s", method, safeParamsForLog(params))
 			return nil, ErrNoAnswer
 		}
 		var msg struct {
@@ -166,9 +167,10 @@ type Callbacks struct {
 	OnState            func(*model.State)
 	OnAgentStatus      func(model.StatusChange, *model.State)
 	OnConnectionChange func(bool)
-	// Enrich adds what a snapshot lacks (the git branch) to each new state, from a cache only. Resolve fills that
-	// cache for a state off the actor, after each snapshot and every 30 s (a `git checkout` makes no snapshot), and
-	// calls changed once what Enrich adds changed. Both run on the actor too.
+	// Enrich adds what a snapshot lacks (the git branch) to each new state, from a cache only. Resolve is given the
+	// state after each snapshot and every 30 s (a `git checkout` makes no snapshot) to fill that cache: it returns at
+	// once, the work on a goroutine of its own, which calls changed once what Enrich adds changed. Both run on the
+	// actor too.
 	Enrich  func(*model.State) *model.State
 	Resolve func(s *model.State, changed func())
 }
@@ -661,7 +663,7 @@ func (c *Client) onSubLine(s *subscription, line []byte, paneIDs []string, onRea
 				c.refreshCompletionSeqsSoon()
 				return
 			}
-			logf("[herdr-client] subscription reconcile failed: %s", err)
+			Logf("[herdr-client] subscription reconcile failed: %s", err)
 			if s == c.subConn && !c.destroyed {
 				s.destroy()
 			}
@@ -719,7 +721,7 @@ func (c *Client) schedulePaneRebuild() {
 		// replay status for panes the acknowledged subscription doesn't cover yet
 		c.fetchSnapshot(true, c.subscribed, func(err error) {
 			if err != nil {
-				logf("[herdr-client] rebuild failed: %s", err)
+				Logf("[herdr-client] rebuild failed: %s", err)
 				c.scheduleReconnect()
 				return
 			}
@@ -841,7 +843,7 @@ func (c *Client) connect() {
 	// against on the very first connect)
 	c.fetchSnapshot(true, c.subscribed, func(err error) {
 		if err != nil {
-			logf("[herdr-client] connect failed: %s", err)
+			Logf("[herdr-client] connect failed: %s", err)
 			c.scheduleReconnect()
 			return
 		}

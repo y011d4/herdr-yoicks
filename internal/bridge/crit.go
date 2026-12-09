@@ -1298,7 +1298,7 @@ func (s *server) critOrphaned(rv *critReview) bool {
 		return false
 	}
 	if rv.paneID != "" {
-		st := s.client.State()
+		st := s.state()
 		p := (*PaneNode)(nil)
 		if st != nil {
 			p = st.Pane(rv.paneID)
@@ -1319,7 +1319,7 @@ func (s *server) critDeleteRoute(w http.ResponseWriter, id string) {
 
 // critTarget is what a review request is of and for, or why there is none (status ≠ 0).
 func (s *server) critTarget(body map[string]any) (j critJob, status int, code, msg string) {
-	st := s.client.State()
+	st := s.state()
 	if st == nil {
 		return j, http.StatusBadGateway, "unavailable", "herdr not connected"
 	}
