@@ -36,7 +36,7 @@ interface Frame { t: number; payload: string; msg?: any }
 export class Page {
   cdp!: Cdp; sid = ''; targetId = ''; proc!: ReturnType<typeof spawn>;
   reqs: Req[] = []; resps: Array<{ t: number; id: string; url: string; status: number; type: string; sw: boolean }> = [];
-  wsSent: Frame[] = []; wsRecv: Frame[] = []; wsCreated: number[] = []; swFails = 0; refused: string[] = [];
+  wsSent: Frame[] = []; wsRecv: Frame[] = []; wsCreated: number[] = []; wsClosed: number[] = []; swFails = 0; refused: string[] = [];
   /** GETs whose URL contains `hold` are held unsent in `held` until release(): a bridge that answers late */
   hold: string | null = null; held: any[] = [];
   /** GETs answered here, not by the bridge: by a path the URL ends with, its JSON (W4: a question no transcript has) */
@@ -231,6 +231,7 @@ export async function openPage(c: Ctx, profile?: string): Promise<Page> {
     } else if (m.method === 'Network.responseReceived') {
       pg.resps.push({ t, id: p.requestId, url: p.response.url, status: p.response.status, type: p.type, sw: !!p.response.fromServiceWorker });
     } else if (m.method === 'Network.webSocketCreated') pg.wsCreated.push(t);
+    else if (m.method === 'Network.webSocketClosed') pg.wsClosed.push(t);
     else if (m.method === 'Network.webSocketFrameSent') pg.wsSent.push({ t, payload: p.response.payloadData });
     else if (m.method === 'Network.webSocketFrameReceived') {
       const payload: string = p.response.payloadData;
