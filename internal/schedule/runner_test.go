@@ -164,7 +164,11 @@ func TestLook(t *testing.T) {
 	d.want("digest", "woke its Desk: its instruction", "12-01 09:00")
 
 	d.look("2026-11-30 09:05:30")
-	d.look("2026-11-30 09:06:30") // not due
+	saved, _ := os.Stat(d.files["h1"])
+	d.look("2026-11-30 09:06:30") // not due: nothing changed, nothing written
+	if now, _ := os.Stat(d.files["h1"]); !os.SameFile(saved, now) {
+		t.Error("its records written again, unchanged")
+	}
 	d.want("reviews", "nothing new (3 lines, none untold)", "11-30 09:10")
 
 	d.fail = checkError{"it exited with 1", "gh: not logged in"}
@@ -420,6 +424,37 @@ func TestRunAfterAnEmptyRestart(t *testing.T) {
 	}
 }
 
+// A Desk's queue that panics as a wake-up goes in (r.mu released around it) fails that run as any bug in a run does:
+// the bridge goes on.
+func TestQueuePanics(t *testing.T) {
+	d := newDesk(t, `[{"id": "tick", "every": 1, "tz": "UTC", "prompt": "Tick."}]`)
+	d.up = true
+	d.look("2026-11-30 09:00:30")
+	d.Queue = func(string, string) bool { panic("a bug in the Desk's queue") }
+	d.look("2026-11-30 09:01:30")
+	if d.want("tick", "its run failed: an error in the bridge (bridge.log has it)", ""); len(d.alerts) != 1 {
+		t.Errorf("%q", d.alerts)
+	}
+}
+
+// A schedule turned off in the instant its wake-up is being queued (a look's TakeDefs between the two, its Drop finding
+// nothing yet) takes it back all the same.
+func TestOffWhileQueued(t *testing.T) {
+	d := newDesk(t, `[{"id": "tick", "every": 1, "tz": "UTC", "prompt": "Tick."}]`)
+	d.up = true
+	d.look("2026-11-30 09:00:30")
+	queue := d.Queue
+	d.Queue = func(desk, b string) bool {
+		d.set(`[{"id": "tick", "enabled": false, "every": 1, "tz": "UTC", "prompt": "Tick."}]`)
+		d.TakeDefs(d.defs)
+		return queue(desk, b)
+	}
+	d.look("2026-11-30 09:01:30")
+	if d.want("tick", "", "-"); len(d.queue) != 0 {
+		t.Errorf("turned off, yet queued: %q", d.queue)
+	}
+}
+
 // A schedule turned off takes its wake-up back from the queue; while config.json doesn't parse (nil defs), or a Desk's
 // file can't be read (none of its), the looks run none and the records stay.
 func TestTakeDefs(t *testing.T) {
@@ -447,22 +482,23 @@ func TestTakeDefs(t *testing.T) {
 	d.want("list", "on its way to its Desk: 1 new line", "") // the records kept: no new baseline
 }
 
-// A failure alerts once a day, each of two in turn too; a check that keeps failing wakes its Desk once, at its
-// failsTold-th failure in a row (the failure a data line), and once more as it answers again.
+// A failure alerts once a day, each of two in turn too, whatever its last stderr line says (a time, an id); a check
+// that keeps failing wakes its Desk once, at its failsTold-th failure in a row (the failure a data line), and once more
+// as it answers again.
 func TestFailures(t *testing.T) {
 	d := newDesk(t, `[{"id": "prs", "label": "PR watch", "every": 60, "tz": "UTC", "command": "list", "prompt": "Look."}]`)
 	d.up = true
 	d.look("2026-11-30 09:00:30") // its baseline
 	tick := utcAt("2026-11-30 10:00:30")
 	for i, fail := range []error{checkError{"it exited with 1", "gh: not logged in"}, checkError{"no answer within 30s", ""},
-		checkError{"it exited with 1", "gh: not logged in"}, checkError{"no answer within 30s", ""}} {
+		checkError{"it exited with 1", "gh: not logged in (request 3)"}, checkError{"no answer within 30s", ""}} {
 		d.fail = fail
 		d.lookAt(tick)
 		tick = tick.Add(retry[i] + time.Second)
 	}
 	d.write()
 	want := []string{`[yoicks] schedule "PR watch" keeps failing (3 runs in a row); its last failure:`,
-		"[yoicks] > its check failed: it exited with 1: gh: not logged in"}
+		"[yoicks] > its check failed: it exited with 1: gh: not logged in (request 3)"}
 	if got := append(d.lines(`[yoicks] schedule "`), d.lines("[yoicks] > ")...); !slices.Equal(got, want) || len(d.alerts) != 2 || len(d.ran) != 5 {
 		t.Fatalf("%q, alerts %q, %d runs", got, d.alerts, len(d.ran))
 	}
