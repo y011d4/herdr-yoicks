@@ -51,7 +51,12 @@ model, account, fsx and schedule, its own `Logf`: `config.go` (`Config`, `Orches
 `*model.LifecycleError`s, which bridge's thin routes (`desks.go`) answer as they are. `internal/review/` is a diff review in
 crit, over model, account, fsx and gitx, its own `Logf` (below): `review.go` (`Reviews`: `New`, `Open`, `Views`, `Dismiss`,
 `StopAll`; its rounds), `job.go` (`Job`, `PRJob`), `messages.go` (pure: a round's message), `proxy.go` (`Serve`: its page)
-and `worktree.go` (a PR's review worktree). The rest is in `internal/bridge/` (one package):
+and `worktree.go` (a PR's review worktree). `internal/worker/` is the agents in herdr's panes, over model, account, desk,
+gitx, question and transcript: `lifecycle.go` (`Start`, `Stop`, `Rename`, `Clear`, `CreateWorktree`), `deliver.go` (a
+task delivered: `PromptTaken`, `TakeUp`), `own.go` (the agent commands confined to one Claude account: `OwnPane`,
+`StartOwn`, `RemoveWorktree`), `overview.go` (`Overview`), `exit.go` (`CloseFinished`), `purpose.go` (`PurposeStore`),
+`profiles.go` (`PaneProfileStore`) and `suggestions.go` (`GhostFree`), below. The rest is in `internal/bridge/` (one
+package):
 
 - `question.go` / `question_answer.go` — a blocked worker's question, and its answer by keys (`internal/question`).
   `GET /api/panes/:id/question`: the last AskUserQuestion of the pane's own transcript (`resolvePaneTranscript`'s)
@@ -68,14 +73,14 @@ and `worktree.go` (a PR's review worktree). The rest is in `internal/bridge/` (o
   per pane at a time (`server.answering`, `/input`'s press too: 409 `answer_in_progress`; `/input`'s other input and
   `/scroll` are refused while one types). Chat about this's text, and a prompt's, go once the agent's turn has ended
   (`tellAfterTurn`: `agent.get` each 250 ms on the server's clock until idle/done, blocked under another
-  `state_change_seq` than before the keys being a new question, which takes none; then `promptTaken`, deliverTask's
-  prompt and take-up, only to an agent of the account the pane had as the answer began, `ownAgentPane`). Its log
+  `state_change_seq` than before the keys being a new question, which takes none; then `worker.PromptTaken`, deliverTask's
+  prompt and take-up, only to an agent of the account the pane had as the answer began, `worker.OwnPane`). Its log
   lines have ids and counts, never an answer. `internal/question` is tested on `testdata/ask-dialog` (2.1.332's dialog
   as captured, its questions made up; the web's prompt tests read its permission screens too) and on a model of the
   dialog drawn from the keys typed so far (`fakeAsk`); the routes on fakeherdr's `Pane.Screen` (`World.Typed`)
 - `http.go` — REST routes, static files (embedded web UI); `ws.go` — WS (state pushes,
   per-client pane + transcript watch); `serve.go` — the bridge process
-- `agent_lifecycle.go` — pure start/stop/rename/clear/create-worktree orchestration over an
+- `internal/worker`'s `lifecycle.go` — pure start/stop/rename/clear/create-worktree orchestration over an
   injected herdr `rpc` (unit-tested, I/O-free like worktree-resolve's injectable git). Uses herdr's own
   `tab.create`/`pane.split`/`agent.start`/`agent.prompt`/`pane.close`/`agent.rename`/`agent.get`/`worktree.create`;
   agents launch only from a
@@ -87,15 +92,15 @@ and `worktree.go` (a PR's review worktree). The rest is in `internal/bridge/` (o
   next to its repo as `<repo>-wt-<branch>` (`gitx.PlaceWorktree`), so a
   parent-dir `.envrc` (e.g. the Claude account per org dir) covers it; herdr's own default dir wouldn't.
   Every shell it opens for an agent (tab, workspace, a Clear's split) has Claude Code's prompt suggestions off
-  (`suggestionsOff`, prompt_suggestion.go).
-- `prompt_suggestion.go` — Claude Code's prompt suggestions: a greyed next prompt in an empty input line, which a text
+  (`suggestionsOff`, suggestions.go).
+- `internal/worker`'s `suggestions.go` — Claude Code's prompt suggestions: a greyed next prompt in an empty input line, which a text
   read shows as typed. `suggestionsOff` puts `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`
   (`promptSuggestionVar`: Claude Code's own variable, over its `promptSuggestionEnabled` setting) under the caller's
   env; a new worktree's pane gets none (herdr's `worktree.create` takes no env), so its agent has them until a Clear.
   `question.DropPromptGhost` takes one out of a screen read: the dim run ending its input line (the last `❯` line
   right under a `──` rule), found in an ANSI read of the screen's bottom; the last line of the text read equal to that
   line, under a rule too, loses it (a past message with the same words stays), all else stays.
-  `ghostFree` (mcp.go) makes that one `ghostReadLines` (20) ANSI read, only where the text has a `❯`, for what
+  `GhostFree` makes that one `ghostReadLines` (20) ANSI read, only where the text has a `❯`, for what
   an orchestrator reads of a screen: `agent_read`, `overview`'s `screen:`, a failed start's `screenTail`. The CLI's
   `agent read` is herdr's output as is.
 - `internal/account/codex.go` — the Codex home (`CODEX_HOME`, default `~/.codex`: Codex's login) a worker of the `codex` kind
@@ -103,7 +108,7 @@ and `worktree.go` (a PR's review worktree). The rest is in `internal/bridge/` (o
   the CLI: its nearest `claude` ancestor's environ, as `account.Own`), else what direnv exports in the dir
   (`account.CodexHomeFor`, pure). With neither, only the default Claude account starts Codex (on `~/.codex`); any other is
   refused rather than left on that login. Refused too where direnv sets another one, and for a new worktree whose
-  direnv doesn't set it (herdr gives a worktree no env). `startOwnAgent` passes it as the new tab's env and, once the
+  direnv doesn't set it (herdr gives a worktree no env). `worker.StartOwn` passes it as the new tab's env and, once the
   agent is up, compares the process's (`account.PaneHomes`: account and Codex home from one `pane.process_info`); a worker
   of another kind gets the caller's in its new tab too, unchecked (for a `codex` it runs itself); Clear
   carries the old agent's over (`account.WithCodexHome`). A pane's account stays its `CLAUDE_CONFIG_DIR`'s, whatever agent
@@ -275,8 +280,8 @@ and `worktree.go` (a PR's review worktree). The rest is in `internal/bridge/` (o
   on All, so committed or not, and no push, checked live on crit 0.23.2),
   by herdr's agent.prompt (which refuses an agent at a dialog) to the pane the
   review was started on; a PR's to its to-do item's worker by name, else its running Desk's `Send`; an agent only of the
-  review's account (`ownAgentPane`). An agent's comes back once its turn on it has ended (`promptTurn`: agent.prompt's
-  edge wait until done/idle on `herdr.Client.Wait`; a stall, `takeUp`; no answer after it went out, `herdr.ErrNoAnswer`, as herdr
+  review's account (`worker.OwnPane`). An agent's comes back once its turn on it has ended (`promptTurn`: agent.prompt's
+  edge wait until done/idle on `herdr.Client.Wait`; a stall, `worker.TakeUp`; no answer after it went out, `herdr.ErrNoAnswer`, as herdr
   restarts: the agent looked at, taken if working, at a question or past the completion read before), a Desk's at once (no shell: a worker answers);
   then the bridge runs crit's next_command, `crit --session <it> --no-open` (round-complete: the page shows the new
   round, threads carried forward with their replies), on the same locked thread (Pdeathsig). One no one takes is
@@ -315,7 +320,7 @@ and `worktree.go` (a PR's review worktree). The rest is in `internal/bridge/` (o
   symlink reads as not editable, empty: its target is never read).
 - `cli.go` (`cmd/yoicks` is its main) — plugin entrypoints: serve (the bridge) | run |
   start | stop | status | qr, plus the agent commands, for any agent in a pane (a Desk has the same
-  as its MCP tools): `overview` (read-only text summary of the other agents; pure part in
+  as its MCP tools): `overview` (read-only text summary of the other agents; internal/worker's
   `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`; and `todo-status <desk>` (`todoprs.go`, over internal/todo's `prs.go`, a
   schedule's check of a Desk's to-do list, so not account-confined: the list is the user's file; its github.com PRs in
   one `gh api graphql` call, the URLs as variables, 1 point for 30). `todo-status` (the To-do watch template's) prints only
@@ -328,7 +333,7 @@ and `worktree.go` (a PR's review worktree). The rest is in `internal/bridge/` (o
   unless `--outside-repo <why>` says why (the `agent_start` tool's `outside_repo`): a worker's work is in a repository,
   where its diff and its PR are reviewed (crit), never a folder above repositories. It also marks that tab's shell
   `YOICKS_WORKER=1`: once a marked pane's agent exits and its shell is back in the foreground, the
-  bridge closes it (`worker_exit.go`, from `broadcastState`; never an unmarked pane, nor the only pane
+  bridge closes it (internal/worker's `exit.go`, from `broadcastState`; never an unmarked pane, nor the only pane
   of a linked worktree's workspace, which `worktree remove` closes with the worktree, nor one whose agent
   ended as the `agent_start` tool sent its first task: `leftOpen`, a failed start, told with the end of
   the screen from before the send, `screenTail`). All of them are
@@ -337,8 +342,8 @@ and `worktree.go` (a PR's review worktree). The rest is in `internal/bridge/` (o
   caller's = its nearest `claude` ancestor's; a dir's = `direnv exec` with our own account/direnv
   vars stripped; unknown = refused). get/read/prompt/wait shell out to the herdr CLI on the resolved
   pane id after the check. Talks to the herdr socket + transcripts directly, never the token.
-  The commands' bodies take the account (and the rpc) as arguments — `overviewText`,
-  `ownAgentPane`, `startOwnAgent`, `removeOwnWorktree` — so a caller inside the bridge can use them;
+  The commands' bodies are internal/worker's and take the account (and the rpc) as arguments — `worker.Overview`,
+  `worker.OwnPane`, `worker.StartOwn`, `worker.RemoveWorktree` — so an orchestrator's MCP tools use them too;
   the CLI passes `account.Own()` and prints.
   herdr's `agent.start` RPC answers before the agent's process exists (the shell is still in the
   foreground), so `agent start` waits for `agent.get` to report the detected agent before
@@ -700,7 +705,7 @@ and `worktree.go` (a PR's review worktree). The rest is in `internal/bridge/` (o
   refused; the workers' generation, which a restart keeps, is separate). Its tools
   are the CLI's orchestrator commands as functions (`overview`, `agent_get`, `agent_read`, `agent_prompt`, `agent_start`,
   `worktree_remove`), confined to the account its child runs under (`agent_start`, and `agent_prompt` re-tasking a worker,
-  also take a `purpose`: one line in the user's language, `purpose.go`, by pane id in `<state>/agent-purposes.json`, sent as
+  also take a `purpose`: one line in the user's language, internal/worker's `purpose.go`, by pane id in `<state>/agent-purposes.json`, sent as
   state `purposes`, dropped once its pane has no agent, after it was seen with one or a minute on; the CLI has none, as it can't reach the
   bridge), and `todo`, its Desk's to-do list for the user
   (`internal/todo`: one list per orchestrator in its Desk's `state/todos.json`, kept across Stop, Clear and restarts; an item
@@ -910,11 +915,11 @@ Verified live against herdr 0.7.3 / protocol 16:
   after `agent.start` once its screen looks idle; `agent.prompt` (bracketed-paste text, then Enter
   300 ms on) then landed 6–11 s before Claude Code's SessionStart: the text stayed in its input
   box, the Enter was dropped, and herdr answered `agent_prompt_stalled`. Only that stall tells,
-  so "delivered" waits it out (`deliveryWindow`, 7 s; `deliverTask`: `wait.timeout_ms` 8 s, over
-  the 5 s gate, so `timeout` means working) and a stall gets Enter again (`takeUp`:
+  so "delivered" waits it out (`deliveryWindow`, 7 s; worker's `deliverTask`: `wait.timeout_ms` 8 s, over
+  the 5 s gate, so `timeout` means working) and a stall gets Enter again (`worker.TakeUp`:
   `agent.send_keys ["enter"]`, only at idle/done, never at a dialog; given up, Ctrl+U clears the
   box). `agent_not_running` only comes after the submission: the agent ended on it (`/exit`, a
-  crash, its pane closed): delivered, nothing to follow (`errEnded`; past the window, a wake-up).
+  crash, its pane closed): delivered, nothing to follow (`worker.ErrEnded`; past the window, a wake-up).
   Each start's and delivery's MCP call is kept past the 60 s with progress, as approve's is.
 - **Only an ANSI read tells Claude Code's greyed prompt suggestion from typed text** (0.9.5, Claude Code 2.1.322,
   2026-11-30): its input line, right under the box's `─` rule, reads `❯`, an NBSP, then `ESC[0m ESC[2m<suggestion>ESC[0m`

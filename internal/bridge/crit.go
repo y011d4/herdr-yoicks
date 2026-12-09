@@ -16,6 +16,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
 	"github.com/y011d4/herdr-yoicks/internal/review"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
 
 // defNames is the configured Desks' names, in order.
@@ -35,7 +36,7 @@ func defNames(defs []desk.OrchestratorDef) []string {
 func (s *server) deliverReview(ctx context.Context, j review.Job, text string, turn bool) bool {
 	// only to an agent of the review's account (the pane may run another's by now; a name may be another's worker)
 	prompt := func(target string) bool {
-		pane, err := ownAgentPane(s.rpc, target, j.Account)
+		pane, err := worker.OwnPane(s.rpc, target, j.Account)
 		if err != nil {
 			return false
 		}
@@ -61,7 +62,7 @@ func (s *server) deliverReview(ctx context.Context, j review.Job, text string, t
 
 // promptTurn gives the agent in pane text, back once the turn it starts has ended (herdr's edge wait, on a connection
 // with no deadline; or once ctx has ended): false when it never got it (refused; or submitted and never taken up, its
-// input box then cleared: takeUp; or herdr went away, a restart, with the agent not on it).
+// input box then cleared: worker.TakeUp; or herdr went away, a restart, with the agent not on it).
 func (s *server) promptTurn(ctx context.Context, pane, text string) bool {
 	settled := []string{"done", "idle"}
 	look := func() (status string, completions float64, err error) {
@@ -78,7 +79,7 @@ func (s *server) promptTurn(ctx context.Context, pane, text string) bool {
 	}
 	switch code := herdrCode(err); {
 	case code == "agent_prompt_stalled": // submitted, its Enter dropped: Enter again, then its turn's end
-		if err := takeUp(s.rpc, pane); err != nil && err != errEnded {
+		if err := worker.TakeUp(s.rpc, pane); err != nil && err != worker.ErrEnded {
 			return false
 		}
 	case code == "agent_not_running": // it ended on it

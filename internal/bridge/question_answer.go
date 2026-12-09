@@ -23,6 +23,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/question"
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
 
 const (
@@ -204,10 +205,10 @@ func (s *server) tellAfterTurn(pane, account, text string, seq float64) bool {
 		a, waited := agentFromResult(raw), s.clock.Now().Sub(start)
 		switch st := a["agent_status"]; {
 		case st == "done" || st == "idle":
-			if _, err := ownAgentPane(s.rpc, pane, account); err != nil {
+			if _, err := worker.OwnPane(s.rpc, pane, account); err != nil {
 				return false
 			}
-			return promptTaken(s.rpc, pane, text)
+			return worker.PromptTaken(s.rpc, pane, text)
 		case st == "blocked" && (num(a["state_change_seq"]) != seq || waited >= question.Respond*5), waited >= askTellWait:
 			return false
 		}

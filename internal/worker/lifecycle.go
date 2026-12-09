@@ -1,11 +1,11 @@
-package bridge
-
-// Agent lifecycle orchestration (start / stop / rename / clear / create a worktree):
-// pure orchestration over an injected herdr Rpc, so it is unit-testable with a fake one.
+// Package worker is the agents in herdr's panes, over an injected herdr Rpc: an agent started, renamed, cleared or
+// stopped, a worktree created for it (lifecycle.go), a task delivered to it (deliver.go), the same confined to one
+// Claude account for an orchestrator and the CLI (own.go), the overview of an account's agents (overview.go), what
+// each worker is for (PurposeStore), the profile a pane was started with (PaneProfileStore), a finished worker's pane
+// closed (exit.go), and Claude Code's prompt suggestions kept out of both (suggestions.go).
 //
-// herdr's agent.start spawns no pane: it launches an agent kind into an existing idle
-// shell pane, so we open that pane first (tab.create / pane.split / worktree.create's
-// root pane):
+// herdr's agent.start spawns no pane: it launches an agent kind into an existing idle shell pane, so that pane is
+// opened first (tab.create / pane.split / worktree.create's root pane):
 //   - tab.create  { cwd?, workspace_id?, label?, focus } → { root_pane: { pane_id } }
 //   - pane.split  { target_pane_id, direction, cwd?, focus } → { pane: { pane_id } }
 //   - agent.start { name, kind, pane_id, args? } → { agent: { pane_id, ... } }
@@ -17,16 +17,16 @@ package bridge
 //
 // Agent names must match herdr's ^[a-z][a-z0-9_-]{0,31}$.
 //
-// Security: agents are launched only from a fixed profile allowlist; a caller never
-// supplies raw argv. (The bearer token already grants full pane input ≈ a shell, so
-// cwd is not a new privilege, but arbitrary argv would let a caller pick the program.)
+// Security: agents are launched only from a fixed profile allowlist; a caller never supplies raw argv. (The bearer
+// token already grants full pane input ≈ a shell, so cwd is not a new privilege, but arbitrary argv would let a
+// caller pick the program.)
 //
-// Inputs that arrive as decoded JSON are `any`, nil meaning absent (undefined) and
-// jsNull a JSON null (read them with jsField), and are type-checked at runtime.
+// Inputs that arrive as decoded JSON are `any`, nil meaning absent (undefined) and a JSON null model.JSField's, and
+// are type-checked at runtime.
+package worker
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"regexp"
 	"sort"
@@ -35,73 +35,21 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
-const (
-	// how long to retry agent.start while a just-opened pane's shell is still starting
-	shellReadyTimeout = 10 * time.Second
-	// how long to wait for a new agent to become interactive (herdr's own `agent
-	// start` default timeout)
-	agentReadyTimeout = 30 * time.Second
-	// a prompt herdr submitted that the agent never took up gets Enter again, up to
-	// takeUpTries times, each followed by a wait of takeUpWait for it to work
-	takeUpTries = 4
-	takeUpWait  = 5 * time.Second
-	// deliverTask's wait for a turn's end: past herdr's 5 s (after the submission) for the
-	// prompt to show working, so a stall is told apart from a turn going on
-	deliverWait = 8 * time.Second
-)
+// how long to retry agent.start while a just-opened pane's shell is still starting
+const shellReadyTimeout = 10 * time.Second
 
 const nameRule = "name must contain a letter a-z (agent names use a-z, 0-9, - and _)"
 
-func badRequest(message string) *LifecycleError {
-	return &LifecycleError{Status: 400, Code: "invalid_params", Message: message}
+func badRequest(message string) *model.LifecycleError {
+	return &model.LifecycleError{Status: 400, Code: "invalid_params", Message: message}
 }
-
-// ── JavaScript semantics ─────────────────────────────────────────────────────
 
 // jsLower is s.toLowerCase(): Go lowercases İ to a plain i, JavaScript to i plus a
 // combining dot.
 func jsLower(s string) string { return strings.ToLower(strings.ReplaceAll(s, "\u0130", "i\u0307")) }
-
-// jsNull is a JSON null in a loosely typed input field, where nil means a missing
-// field (undefined): the checks reject null where they accept undefined.
-type jsNullValue struct{}
-
-var jsNull jsNullValue
-
-// jsField is obj[key] for such a field: a present null is jsNull, a missing key nil.
-func jsField(obj map[string]any, key string) any {
-	if v, ok := obj[key]; ok && v == nil {
-		return jsNull
-	}
-	return obj[key]
-}
-
-// jsString is String(v) for a decoded JSON value, nil being undefined.
-func jsString(v any) string {
-	switch v := v.(type) {
-	case nil:
-		return "undefined"
-	case jsNullValue:
-		return "null"
-	case string:
-		return v
-	case bool:
-		return strconv.FormatBool(v)
-	case float64:
-		return strconv.FormatFloat(v, 'f', -1, 64)
-	case []any:
-		parts := make([]string, len(v))
-		for i, e := range v {
-			if e != nil { // null and undefined elements join as ""
-				parts[i] = jsString(e)
-			}
-		}
-		return strings.Join(parts, ",")
-	}
-	return "[object Object]"
-}
 
 // ── names ────────────────────────────────────────────────────────────────────
 
@@ -142,29 +90,17 @@ func autoName(profile string) string {
 
 // ── herdr calls ──────────────────────────────────────────────────────────────
 
-// agentFromResult is result.agent when it is an object, else nil.
-func agentFromResult(raw json.RawMessage) map[string]any {
-	var r struct {
-		Agent any `json:"agent"`
-	}
-	if json.Unmarshal(raw, &r) != nil {
-		return nil
-	}
-	a, _ := r.Agent.(map[string]any)
-	return a
-}
-
 // launchInPane launches profile into the idle shell pane paneID (agent.start). A
 // pane we just opened reports agent_pane_busy until its shell is up, so retry that
 // briefly, as `herdr agent start` does.
-func launchInPane(rpc Rpc, paneID string, profile desk.LaunchProfile, name string) (map[string]any, error) {
+func launchInPane(rpc model.Rpc, paneID string, profile desk.LaunchProfile, name string) (map[string]any, error) {
 	deadline := time.Now().Add(shellReadyTimeout)
 	for {
 		raw, err := rpc("agent.start", map[string]any{"name": name, "kind": profile.Argv[0], "pane_id": paneID, "args": profile.Argv[1:]})
 		if err == nil {
-			return agentFromResult(raw), nil
+			return model.AgentFromResult(raw), nil
 		}
-		if herdrCode(err) != "agent_pane_busy" || !time.Now().Before(deadline) {
+		if model.HerdrCode(err) != "agent_pane_busy" || !time.Now().Before(deadline) {
 			return nil, err
 		}
 		time.Sleep(100 * time.Millisecond)
@@ -173,26 +109,26 @@ func launchInPane(rpc Rpc, paneID string, profile desk.LaunchProfile, name strin
 
 // stopStarted stops a launched agent by closing its pane, and says how that went: a
 // failed close must be told, since the agent may then still be running.
-func stopStarted(rpc Rpc, paneID string) string {
+func stopStarted(rpc model.Rpc, paneID string) string {
 	if _, err := rpc("pane.close", map[string]any{"pane_id": paneID}); err != nil {
 		return fmt.Sprintf("its pane %s could not be closed (%s), so it may still be running", paneID, err.Error())
 	}
 	return "it was stopped"
 }
 
-// waitForDetectedAgent waits until herdr detects the agent in paneID. agent.start
+// WaitForDetected waits until herdr detects the agent in paneID. agent.start
 // answers once the command is typed into the shell, so until then the pane's
 // foreground is still the shell (or its fork) and its environment not yet the agent's.
-func waitForDetectedAgent(rpc Rpc, paneID string) error {
-	end := time.Now().Add(agentReadyTimeout)
+func WaitForDetected(rpc model.Rpc, paneID string) error {
+	end := time.Now().Add(ReadyTimeout)
 	for {
 		raw, err := rpc("agent.get", map[string]any{"target": paneID})
-		if detected, _ := str(agentFromResult(raw), "agent"); err == nil && detected != "" {
+		if detected, _ := model.Str(model.AgentFromResult(raw), "agent"); err == nil && detected != "" {
 			return nil
 		}
 		if time.Now().After(end) {
-			return &LifecycleError{Status: 504, Code: "not_detected",
-				Message: fmt.Sprintf("the agent did not come up within %vs", agentReadyTimeout.Seconds())}
+			return &model.LifecycleError{Status: 504, Code: "not_detected",
+				Message: fmt.Sprintf("the agent did not come up within %vs", ReadyTimeout.Seconds())}
 		}
 		time.Sleep(250 * time.Millisecond)
 	}
@@ -200,120 +136,17 @@ func waitForDetectedAgent(rpc Rpc, paneID string) error {
 
 // closeQuietly closes a pane we opened (rollback); it never fails, so it can't mask
 // the error the caller is about to see.
-func closeQuietly(rpc Rpc, paneID string) {
+func closeQuietly(rpc model.Rpc, paneID string) {
 	if paneID != "" {
 		rpc("pane.close", map[string]any{"pane_id": paneID})
 	}
 }
 
-// deliverTask sends a new agent its first prompt. agent.prompt refuses an agent that
-// is still launching (agent_not_ready), so wait until herdr reports it interactive;
-// delivered once it works on it (takeUp when it doesn't).
-func deliverTask(rpc Rpc, paneID, text string) bool {
-	deadline := time.Now().Add(agentReadyTimeout)
-	for {
-		raw, err := rpc("agent.get", map[string]any{"target": paneID})
-		if err != nil {
-			return false
-		}
-		agent := agentFromResult(raw)
-		if agent["interactive_ready"] == true {
-			break
-		}
-		// blocked on a startup dialog: it won't become ready without the user
-		if agent["agent_status"] == "blocked" || !time.Now().Before(deadline) {
-			return false
-		}
-		time.Sleep(250 * time.Millisecond)
-	}
-	return promptTaken(rpc, paneID, text)
-}
-
-// promptTaken gives the agent in paneID text (agent.prompt): true once it works on it (takeUp when it doesn't). For an
-// agent that has run a while, herdr's interactive_ready is often null: deliverTask's wait is a new one's alone.
-func promptTaken(rpc Rpc, paneID, text string) bool {
-	_, err := rpc("agent.prompt", map[string]any{"target": paneID, "text": text,
-		"wait": map[string]any{"until": untilSettled, "timeout_ms": deliverWait.Milliseconds()}})
-	switch code := herdrCode(err); {
-	case err == nil, code == "timeout", code == "agent_not_running": // its turn ended, goes on past the wait, or it ended on it
-		return true
-	case code == "agent_prompt_stalled":
-		err := takeUp(rpc, paneID)
-		return err == nil || err == errEnded
-	}
-	return false // refused, or herdr unreachable
-}
-
-// takeUp presses Enter again on a prompt herdr submitted that the agent in pane never took
-// up (agent_prompt_stalled: no working or blocked within 5 s). A Claude Code still starting
-// up takes the pasted text into its input box and drops the Enter, and herdr can call it
-// interactive_ready by then: its screen looked idle 3 s after its launch, while its
-// SessionStart came 6–11 s after the submission (two workers started at once).
-// nil once it works, or stops for an answer, or has ended a turn since the first look
-// (completion_seq: one too quick for the wait to see); errEnded when the agent is gone after an
-// Enter (it took /exit up). Enter goes only to an idle agent, never into a dialog (blocked, or
-// unknown: a menu herdr knows no rule for). Given up, its input box is cleared (Ctrl+U, as
-// before a phone's message), so the text doesn't join the next prompt, and the error says so.
-func takeUp(rpc Rpc, pane string) error {
-	completions, presses := -1.0, 0
-	for try := 0; ; try++ {
-		raw, err := rpc("agent.get", map[string]any{"target": pane})
-		if try > 0 && agentGone(err) {
-			return errEnded
-		}
-		if err != nil {
-			return fmt.Errorf("it never started on the text (%s)", err)
-		}
-		a := agentFromResult(raw)
-		if completions < 0 {
-			completions = num(a["completion_seq"])
-		}
-		if a["agent_status"] == "working" || a["agent_status"] == "blocked" || num(a["completion_seq"]) != completions {
-			return nil
-		}
-		if try == takeUpTries {
-			break
-		}
-		if st := a["agent_status"]; st == "idle" || st == "done" {
-			if _, err := rpc("agent.send_keys", map[string]any{"target": pane, "keys": []string{"enter"}}); err != nil {
-				return fmt.Errorf("it never started on the text (%s)", err)
-			}
-			presses++
-		}
-		_, err = rpc("agent.wait", map[string]any{"target": pane, "until": []string{"working", "blocked"}, "timeout_ms": takeUpWait.Milliseconds()})
-		if err == nil {
-			return nil
-		}
-		if agentGone(err) {
-			return errEnded
-		}
-		if herdrCode(err) != "timeout" {
-			return fmt.Errorf("it never started on the text (%s)", err)
-		}
-	}
-	left := "its input box is cleared, so send it again"
-	if _, err := rpc("pane.send_text", map[string]any{"pane_id": pane, "text": composerClearSeq}); err != nil {
-		left = "its input box may still hold the text (" + err.Error() + ")"
-	}
-	return fmt.Errorf("it never started on the text (Enter pressed again %d times); %s", presses, left)
-}
-
-// errEnded: the agent is no longer running after the prompt's submission (it took /exit up, or
-// its pane closed). Delivered, with nothing to follow.
-var errEnded = errors.New("no longer running")
-
-// agentGone is whether err is herdr saying the agent isn't there (any more): it ended, or
-// its pane closed.
-func agentGone(err error) bool {
-	code := herdrCode(err)
-	return code == "agent_not_running" || code == "agent_not_found" || code == "not_found"
-}
-
 // ── start ────────────────────────────────────────────────────────────────────
 
-// StartAgentInput is what to start. Profile, Cwd, Name, Workspace and Task are
+// StartInput is what to start. Profile, Cwd, Name, Workspace and Task are
 // decoded JSON (nil = absent).
-type StartAgentInput struct {
+type StartInput struct {
 	Profile, Cwd, Name, Workspace, Task any
 	// create a worktree first and launch the agent inside it (rolled back if the agent
 	// fails to start, so the client never sees a dangling worktree)
@@ -325,13 +158,13 @@ type StartAgentInput struct {
 	Env map[string]string
 }
 
-type StartAgentOptions struct {
+type StartOptions struct {
 	// runs once the agent is up; an error stops it (closes its pane) and is returned.
 	// A new worktree is kept then: the agent may already have written to it.
 	Verify func(paneID string) error
 }
 
-type StartAgentResult struct {
+type StartResult struct {
 	PaneID string  `json:"paneId"`
 	Name   string  `json:"name"`
 	Agent  *string `json:"agent"`
@@ -339,48 +172,46 @@ type StartAgentResult struct {
 	TaskDelivered *bool `json:"taskDelivered,omitempty"`
 }
 
-func startAgent(rpc Rpc, profiles map[string]desk.LaunchProfile, in StartAgentInput, opts StartAgentOptions) (StartAgentResult, error) {
+func Start(rpc model.Rpc, profiles map[string]desk.LaunchProfile, in StartInput, opts StartOptions) (StartResult, error) {
 	key, isString := in.Profile.(string)
 	profile, known := profiles[key]
 	if !isString || !known {
-		return StartAgentResult{}, badRequest("unknown profile: " + jsString(in.Profile))
+		return StartResult{}, badRequest("unknown profile: " + model.JSString(in.Profile))
 	}
 	if _, ok := in.Name.(string); in.Name != nil && !ok {
-		return StartAgentResult{}, badRequest("name must be a string")
+		return StartResult{}, badRequest("name must be a string")
 	}
 	if s, ok := in.Cwd.(string); in.Cwd != nil && (!ok || s == "") {
-		return StartAgentResult{}, badRequest("cwd must be a non-empty string")
+		return StartResult{}, badRequest("cwd must be a non-empty string")
 	}
 	if _, ok := in.Workspace.(string); in.Workspace != nil && !ok {
-		return StartAgentResult{}, badRequest("workspace must be a string")
+		return StartResult{}, badRequest("workspace must be a string")
 	}
 	if _, ok := in.Task.(string); in.Task != nil && !ok {
-		return StartAgentResult{}, badRequest("task must be a string")
+		return StartResult{}, badRequest("task must be a string")
 	}
 
 	name := ""
-	if s, _ := in.Name.(string); jsTrim(s) != "" {
+	if s, _ := in.Name.(string); model.JSTrim(s) != "" {
 		if name = agentName(s); name == "" {
-			return StartAgentResult{}, badRequest(nameRule)
+			return StartResult{}, badRequest(nameRule)
 		}
 	}
 	if name == "" {
 		name = autoName(key)
 	}
 
-	// Open the shell pane the agent launches into: a worktree spec creates a fresh
-	// worktree and uses its root pane; otherwise a new tab (labelled with the agent
-	// name) at cwd, in the requested workspace. If the agent then fails to start we
-	// undo that (best-effort), so the caller never has to clean up a dangling tab or
-	// worktree, or hit "branch already exists" on retry.
+	// If the agent then fails to start what was opened for it is undone (best-effort), so
+	// the caller never has to clean up a dangling tab or worktree, or hit "branch already
+	// exists" on retry.
 	var paneID string
 	// undoes what was opened; once the agent was launched (a failed verify) it says
 	// what became of the agent and what was left behind, for the error ("" = nothing)
 	var rollback func(launched bool) string
 	if in.Worktree != nil {
-		wt, err := createWorktree(rpc, *in.Worktree)
+		wt, err := CreateWorktree(rpc, *in.Worktree)
 		if err != nil {
-			return StartAgentResult{}, err
+			return StartResult{}, err
 		}
 		if wt.PaneID != nil {
 			paneID = *wt.PaneID
@@ -416,12 +247,12 @@ func startAgent(rpc Rpc, profiles map[string]desk.LaunchProfile, in StartAgentIn
 		} else {
 			raw, err = rpc("tab.create", params)
 			// herdr has no workspace to put the tab in (all closed): open a workspace instead
-			if herdrCode(err) == "workspace_not_found" {
+			if model.HerdrCode(err) == "workspace_not_found" {
 				raw, err = rpc("workspace.create", params)
 			}
 		}
 		if err != nil {
-			return StartAgentResult{}, err
+			return StartResult{}, err
 		}
 		var opened struct {
 			RootPane struct {
@@ -443,7 +274,7 @@ func startAgent(rpc Rpc, profiles map[string]desk.LaunchProfile, in StartAgentIn
 	launched := false
 	err := func() (err error) {
 		if paneID == "" {
-			return &LifecycleError{Status: 502, Code: "error", Message: "herdr returned no pane to start the agent in"}
+			return &model.LifecycleError{Status: 502, Code: "error", Message: "herdr returned no pane to start the agent in"}
 		}
 		if started, err = launchInPane(rpc, paneID, profile, name); err != nil {
 			return err
@@ -456,20 +287,20 @@ func startAgent(rpc Rpc, profiles map[string]desk.LaunchProfile, in StartAgentIn
 	}()
 	if err != nil {
 		if undone := rollback(launched); undone != "" {
-			return StartAgentResult{}, &LifecycleError{Status: 409, Code: "start_undone", Message: err.Error() + ": " + undone}
+			return StartResult{}, &model.LifecycleError{Status: 409, Code: "start_undone", Message: err.Error() + ": " + undone}
 		}
-		return StartAgentResult{}, err
+		return StartResult{}, err
 	}
 
-	result := StartAgentResult{PaneID: paneID, Name: name}
-	if agent, ok := str(started, "agent"); ok {
+	result := StartResult{PaneID: paneID, Name: name}
+	if agent, ok := model.Str(started, "agent"); ok {
 		result.Agent = &agent
 	}
 
-	// Best-effort initial task, to the pane id (unambiguous) rather than the name. A
-	// failed delivery must not fail the (successful) start. When a task field was
-	// supplied, TaskDelivered always reports the outcome (false for an empty task that
-	// was skipped), so the client can tell it apart from "no task".
+	// Sent to the pane id (unambiguous) rather than the name. A failed delivery must not
+	// fail the (successful) start. When a task field was supplied, TaskDelivered always
+	// reports the outcome (false for an empty task that was skipped), so the client can
+	// tell it apart from "no task".
 	if task, ok := in.Task.(string); ok {
 		delivered := task != "" && deliverTask(rpc, paneID, task)
 		result.TaskDelivered = &delivered
@@ -479,37 +310,37 @@ func startAgent(rpc Rpc, profiles map[string]desk.LaunchProfile, in StartAgentIn
 
 // ── stop ─────────────────────────────────────────────────────────────────────
 
-type StopAgentResult struct {
+type StopResult struct {
 	PaneID string `json:"paneId"`
 }
 
-func stopAgent(rpc Rpc, paneID string) (StopAgentResult, error) {
+func Stop(rpc model.Rpc, paneID string) (StopResult, error) {
 	if _, err := rpc("pane.close", map[string]any{"pane_id": paneID}); err != nil {
-		return StopAgentResult{}, err
+		return StopResult{}, err
 	}
-	return StopAgentResult{PaneID: paneID}, nil
+	return StopResult{PaneID: paneID}, nil
 }
 
 // ── rename ───────────────────────────────────────────────────────────────────
 
-type RenameAgentResult struct {
+type RenameResult struct {
 	Name string `json:"name"`
 }
 
-func renameAgent(rpc Rpc, target string, name any) (RenameAgentResult, error) {
+func Rename(rpc model.Rpc, target string, name any) (RenameResult, error) {
 	clean := agentName(name)
 	if clean == "" {
-		return RenameAgentResult{}, badRequest(nameRule)
+		return RenameResult{}, badRequest(nameRule)
 	}
 	if _, err := rpc("agent.rename", map[string]any{"target": target, "name": clean}); err != nil {
-		return RenameAgentResult{}, err
+		return RenameResult{}, err
 	}
-	return RenameAgentResult{Name: clean}, nil
+	return RenameResult{Name: clean}, nil
 }
 
 // ── clear (fresh session = launch a replacement, then close the old pane) ─────
 
-type ClearAgentResult struct {
+type ClearResult struct {
 	PaneID    string `json:"paneId"`
 	Name      string `json:"name"`
 	ClosedOld bool   `json:"closedOld"`
@@ -519,7 +350,7 @@ type ClearAgentResult struct {
 	OldPaneID string `json:"oldPaneId"`
 }
 
-type ClearAgentOptions struct {
+type ClearOptions struct {
 	// the environment the replacement needs to stay what the old agent was (its
 	// Claude account, say); an error refuses the clear before anything is opened
 	EnvFor func(oldPaneID string) (map[string]string, error)
@@ -559,24 +390,24 @@ func profileForAgentType(profiles map[string]desk.LaunchProfile, detected string
 	return ""
 }
 
-// clearAgent replaces the agent target with a fresh one of the same profile, in the
+// Clear replaces the agent target with a fresh one of the same profile, in the
 // same place. lookupProfile (may be nil) gives the profile the bridge started a pane
 // with ("" = unknown).
-func clearAgent(rpc Rpc, profiles map[string]desk.LaunchProfile, target string, lookupProfile func(paneID string) string, opts ClearAgentOptions) (ClearAgentResult, error) {
+func Clear(rpc model.Rpc, profiles map[string]desk.LaunchProfile, target string, lookupProfile func(paneID string) string, opts ClearOptions) (ClearResult, error) {
 	raw, err := rpc("agent.get", map[string]any{"target": target})
 	if err != nil {
-		return ClearAgentResult{}, err
+		return ClearResult{}, err
 	}
-	agent := agentFromResult(raw)
+	agent := model.AgentFromResult(raw)
 	if agent == nil {
-		return ClearAgentResult{}, &LifecycleError{Status: 404, Code: "not_found", Message: "agent not found"}
+		return ClearResult{}, &model.LifecycleError{Status: 404, Code: "not_found", Message: "agent not found"}
 	}
 
 	// target may be an agent name, not a pane id: resolve to the pane id herdr reports
 	// so the profile lookup and later store cleanup key by the right thing
-	oldPaneID, _ := str(agent, "pane_id")
+	oldPaneID, _ := model.Str(agent, "pane_id")
 	if oldPaneID == "" {
-		return ClearAgentResult{}, &LifecycleError{Status: 502, Code: "error", Message: "agent has no pane id"}
+		return ClearResult{}, &model.LifecycleError{Status: 502, Code: "error", Message: "agent has no pane id"}
 	}
 
 	// Prefer the profile this agent was actually started with: inferring from herdr's
@@ -588,26 +419,26 @@ func clearAgent(rpc Rpc, profiles map[string]desk.LaunchProfile, target string, 
 		key = lookupProfile(oldPaneID)
 	}
 	if _, ok := profiles[key]; key == "" || !ok {
-		detected, _ := str(agent, "agent")
+		detected, _ := model.Str(agent, "agent")
 		if key = profileForAgentType(profiles, detected); key == "" {
 			v, present := agent["agent"]
-			desc := jsString(v)
+			desc := model.JSString(v)
 			if present && v == nil {
 				desc = "null"
 			}
-			return ClearAgentResult{}, &LifecycleError{Status: 422, Code: "no_profile", Message: "no launch profile matches agent type: " + desc}
+			return ClearResult{}, &model.LifecycleError{Status: 422, Code: "no_profile", Message: "no launch profile matches agent type: " + desc}
 		}
 	}
 
 	// Relaunch where the agent was launched (the shell's cwd), not where its
 	// foreground process wandered: the same dir keeps its identity (e.g. the
 	// orchestrator, recognized by its launch dir) and its project context.
-	launchCwd, _ := str(agent, "cwd")
-	foregroundCwd, _ := str(agent, "foreground_cwd")
-	cwd := firstNonEmpty(launchCwd, foregroundCwd)
+	launchCwd, _ := model.Str(agent, "cwd")
+	foregroundCwd, _ := model.Str(agent, "foreground_cwd")
+	cwd := model.FirstNonEmpty(launchCwd, foregroundCwd)
 
-	// Open the replacement's shell as a split of the old pane, so it stays in the old
-	// agent's tab/workspace and takes over its slot once the old pane closes.
+	// a split of the old pane, so the replacement stays in the old agent's tab/workspace
+	// and takes over its slot once the old pane closes
 	splitParams := map[string]any{"target_pane_id": oldPaneID, "direction": "right", "focus": false}
 	if cwd != "" {
 		splitParams["cwd"] = cwd
@@ -615,13 +446,13 @@ func clearAgent(rpc Rpc, profiles map[string]desk.LaunchProfile, target string, 
 	var env map[string]string
 	if opts.EnvFor != nil {
 		if env, err = opts.EnvFor(oldPaneID); err != nil {
-			return ClearAgentResult{}, err
+			return ClearResult{}, err
 		}
 	}
 	splitParams["env"] = suggestionsOff(env)
 	raw, err = rpc("pane.split", splitParams)
 	if err != nil {
-		return ClearAgentResult{}, err
+		return ClearResult{}, err
 	}
 	var split struct {
 		Pane struct {
@@ -634,7 +465,7 @@ func clearAgent(rpc Rpc, profiles map[string]desk.LaunchProfile, target string, 
 	launched := false
 	err = func() error {
 		if paneID == "" {
-			return &LifecycleError{Status: 502, Code: "error", Message: "herdr returned no pane to start the replacement in"}
+			return &model.LifecycleError{Status: 502, Code: "error", Message: "herdr returned no pane to start the replacement in"}
 		}
 		if _, err := launchInPane(rpc, paneID, profiles[key], name); err != nil {
 			return err
@@ -648,17 +479,17 @@ func clearAgent(rpc Rpc, profiles map[string]desk.LaunchProfile, target string, 
 	if err != nil {
 		if !launched {
 			closeQuietly(rpc, paneID)
-			return ClearAgentResult{}, err
+			return ClearResult{}, err
 		}
 		// a failed verify: say whether the replacement could be stopped (it may still run)
-		return ClearAgentResult{}, &LifecycleError{Status: 409, Code: "start_undone",
+		return ClearResult{}, &model.LifecycleError{Status: 409, Code: "start_undone",
 			Message: err.Error() + "; the old agent was kept (the new one: " + stopStarted(rpc, paneID) + ")"}
 	}
 
-	// The replacement is up; retire the old pane. A close failure just leaves the old
-	// pane around (reported), rather than failing an otherwise-successful clear.
+	// A close failure just leaves the old pane around (reported), rather than failing an
+	// otherwise-successful clear.
 	_, err = rpc("pane.close", map[string]any{"pane_id": oldPaneID})
-	return ClearAgentResult{PaneID: paneID, Name: name, ClosedOld: err == nil, Profile: key, OldPaneID: oldPaneID}, nil
+	return ClearResult{PaneID: paneID, Name: name, ClosedOld: err == nil, Profile: key, OldPaneID: oldPaneID}, nil
 }
 
 // ── create a git worktree (herdr worktree.create) ─────────────────────────────
@@ -678,6 +509,12 @@ type CreateWorktreeInput struct {
 	Path any
 }
 
+// WorktreeInput is a placed worktree spec (decoded JSON, gitx.PlaceWorktree's) as CreateWorktree's input.
+func WorktreeInput(m map[string]any) CreateWorktreeInput {
+	return CreateWorktreeInput{Repo: model.JSField(m, "repo"), Workspace: model.JSField(m, "workspace"),
+		Branch: model.JSField(m, "branch"), Base: model.JSField(m, "base"), Path: model.JSField(m, "path")}
+}
+
 type CreateWorktreeResult struct {
 	WorkspaceID  *string `json:"workspaceId"`
 	CheckoutPath string  `json:"checkoutPath"`
@@ -686,7 +523,7 @@ type CreateWorktreeResult struct {
 	PaneID *string `json:"paneId"`
 }
 
-func createWorktree(rpc Rpc, in CreateWorktreeInput) (CreateWorktreeResult, error) {
+func CreateWorktree(rpc model.Rpc, in CreateWorktreeInput) (CreateWorktreeResult, error) {
 	for _, f := range []struct {
 		name string
 		v    any
@@ -712,11 +549,11 @@ func createWorktree(rpc Rpc, in CreateWorktreeInput) (CreateWorktreeResult, erro
 		params["workspace_id"] = workspace
 	}
 	branch, _ := in.Branch.(string)
-	if branch = jsTrim(branch); branch != "" {
+	if branch = model.JSTrim(branch); branch != "" {
 		params["branch"] = branch
 	}
 	base, _ := in.Base.(string)
-	if base = jsTrim(base); base != "" {
+	if base = model.JSTrim(base); base != "" {
 		params["base"] = base
 	}
 	if path, ok := in.Path.(string); ok {
@@ -747,16 +584,16 @@ func createWorktree(rpc Rpc, in CreateWorktreeInput) (CreateWorktreeResult, erro
 		} `json:"root_pane"`
 	}
 	json.Unmarshal(raw, &res)
-	checkoutPath := firstNonEmpty(res.Worktree.Path, res.Workspace.Worktree.CheckoutPath)
+	checkoutPath := model.FirstNonEmpty(res.Worktree.Path, res.Workspace.Worktree.CheckoutPath)
 	if checkoutPath == "" {
-		return CreateWorktreeResult{}, &LifecycleError{Status: 502, Code: "error", Message: "worktree created but herdr returned no checkout path"}
+		return CreateWorktreeResult{}, &model.LifecycleError{Status: 502, Code: "error", Message: "worktree created but herdr returned no checkout path"}
 	}
 	out := CreateWorktreeResult{WorkspaceID: res.Workspace.WorkspaceID, CheckoutPath: checkoutPath, Branch: res.Worktree.Branch, PaneID: res.RootPane.PaneID}
 	if out.WorkspaceID == nil {
 		out.WorkspaceID = res.Worktree.OpenWorkspaceID
 	}
 	if out.Branch == nil {
-		out.Branch = strp(branch)
+		out.Branch = model.Strp(branch)
 	}
 	return out, nil
 }
@@ -764,7 +601,7 @@ func createWorktree(rpc Rpc, in CreateWorktreeInput) (CreateWorktreeResult, erro
 // rollbackWorktree removes a worktree we just created (rollback). It never fails: a
 // failed rollback leaves a worktree behind, but must not mask the original
 // agent-start error the caller is about to see.
-func rollbackWorktree(rpc Rpc, workspaceID *string) {
+func rollbackWorktree(rpc model.Rpc, workspaceID *string) {
 	if workspaceID != nil && *workspaceID != "" {
 		rpc("worktree.remove", map[string]any{"workspace_id": *workspaceID, "force": true})
 	}
@@ -773,7 +610,7 @@ func rollbackWorktree(rpc Rpc, workspaceID *string) {
 // checkoutInUse is whether an agent works in a checkout: one in its workspace, or
 // one launched in or moved into dir from any other workspace. Removing the checkout
 // would pull its working directory away.
-func checkoutInUse(panes []RawPane, workspaceID, dir string) bool {
+func checkoutInUse(panes []model.RawPane, workspaceID, dir string) bool {
 	inDir := func(c string) bool { return c != "" && (c == dir || strings.HasPrefix(c, dir+"/")) }
 	for _, p := range panes {
 		if p.Agent != "" && (p.WorkspaceID == workspaceID || inDir(p.Cwd) || inDir(p.ForegroundCwd)) {

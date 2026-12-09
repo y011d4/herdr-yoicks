@@ -85,4 +85,8 @@ var (
 	stripAnsi           = model.StripANSI
 	clip                = model.Clip
 	childSysProcAttr    = model.ChildSysProcAttr
+	jsField             = model.JSField
+	jsString            = model.JSString
+	agentFromResult     = model.AgentFromResult
+	paneReadText        = model.PaneReadText
 )

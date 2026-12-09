@@ -42,6 +42,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
 
 // managedSettingsPath is Claude Code's managed (system-wide) settings file.
@@ -227,7 +228,7 @@ type headlessRunner struct {
 	waitRPC      func(ctx context.Context, method string, params map[string]any) (json.RawMessage, error)
 	profiles     map[string]desk.LaunchProfile // agent_start's
 	todos        *todo.Store                   // the to-do lists: its todo tool writes its own
-	purposes     *purposeStore                 // what each worker is for: agent_start and agent_prompt set it
+	purposes     *worker.PurposeStore          // what each worker is for: agent_start and agent_prompt set it
 	activity     *activity.Log                 // its Desk's activity log: what it learns of is noted there
 	leftOpen     *sync.Map                     // the server's: panes the auto-close leaves (agent_start's first task)
 	onChange     func()                        // its view changed

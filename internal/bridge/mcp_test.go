@@ -7,11 +7,11 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"net/http"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -23,6 +23,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
@@ -539,9 +540,9 @@ func TestHeadlessNoTools(t *testing.T) {
 
 // ── wake-ups ─────────────────────────────────────────────────────────────────
 
-// worker adds w1 to the fake herdr, of the orchestrator's account (a stand-in process with
+// addWorker adds w1 to the fake herdr, of the orchestrator's account (a stand-in process with
 // its HOME), and returns the world.
-func worker(t *testing.T, b *hlBridge, status string, script func(w *fakeherdr.World, pane string)) *fakeherdr.World {
+func addWorker(t *testing.T, b *hlBridge, status string, script func(w *fakeherdr.World, pane string)) *fakeherdr.World {
 	t.Helper()
 	standIn := exec.Command("sleep", "600")
 	standIn.Env = []string{"HOME=" + b.home, "PATH=" + os.Getenv("PATH")}
@@ -652,7 +653,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	// (that herdr's wait outlasts the request timeout: internal/herdr's TestCall)
 	t.Run("a worker that finishes after 10 s: one wake-up, one task", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
+		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.prompt(t) // it takes the task up: delivered as the window ends
@@ -665,7 +666,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	t.Run("at once, and blocked then done", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) {
+		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
 			w.Set(pane, "working")
 			w.Set(pane, "done")
 		})
@@ -706,7 +707,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	}
 	t.Run("blocked in a task of its own: once answered it is followed, its next question wakes too", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := worker(t, b, "blocked", nil)
+		w := addWorker(t, b, "blocked", nil)
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.send(t, `call agent_prompt {"name":"w1","text":"do the thing"}`)
@@ -726,7 +727,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	t.Run("a turn of its own after its end wakes too, once it holds: a flap wakes once, a look not at all", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) {
+		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
 			w.Set(pane, "working")
 			w.Set(pane, "done")
 		})
@@ -750,7 +751,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	t.Run("re-armed at its end: a turn of its own that ended meanwhile wakes, a worker gone in the quiet time doesn't", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) {
+		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
 			w.Set(pane, "working")
 			w.Set(pane, "done")
 		})
@@ -836,7 +837,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	// herdr answers agent_prompt_stalled, and yoicks presses Enter again
 	t.Run("a stalled prompt gets Enter again: taken up then, it is delivered and followed", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := worker(t, b, "idle", nil)
+		w := addWorker(t, b, "idle", nil)
 		var enters atomic.Int32
 		w.OnKeys(func(pane string, keys []string) { // the second Enter takes
 			if slices.Equal(keys, []string{"enter"}) && enters.Add(1) == 2 {
@@ -847,7 +848,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 		b.waitStatus(t, "idle")
 		b.send(t, `call agent_prompt {"name":"w1","text":"do the thing"}`)
 		b.pass(t, "herdr's stall", 5*time.Second)
-		b.pass(t, "a press's wait", takeUpWait)
+		b.pass(t, "a press's wait", worker.TakeUpWait)
 		b.waitStatus(t, "done")
 		if _, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil); !strings.Contains(tr, "delivered to w1") || strings.Contains(tr, "not delivered") {
 			t.Fatalf("the tool's result: %s", tr)
@@ -860,14 +861,14 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	t.Run("a stalled prompt it never starts on: not delivered, its input box cleared", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		worker(t, b, "idle", nil)
+		addWorker(t, b, "idle", nil)
 		b.start(t)
 		b.waitStatus(t, "idle")
 		n := len(b.fake.Requests())
 		b.send(t, `call agent_prompt {"name":"w1","text":"do the thing"}`)
 		b.pass(t, "herdr's stall", 5*time.Second)
-		for range takeUpTries {
-			b.pass(t, "a press's wait", takeUpWait)
+		for range worker.TakeUpTries {
+			b.pass(t, "a press's wait", worker.TakeUpWait)
 		}
 		b.waitStatus(t, "done")
 		if _, tr, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil); !strings.Contains(tr, "not delivered to w1: it never started on the text") {
@@ -876,11 +877,11 @@ func TestHeadlessWakeUps(t *testing.T) {
 		var keys, cleared int
 		for _, r := range b.fake.Requests()[n:] {
 			keys += strings.Count(r.Method, "agent.send_keys")
-			if r.Method == "pane.send_text" && strings.Contains(string(r.Params), `"text":"`+strings.Repeat(`\u0015`, composerClearKills)+`"`) {
+			if r.Method == "pane.send_text" && strings.Contains(string(r.Params), `"text":"`+strings.Repeat(`\u0015`, len(worker.ComposerClear))+`"`) {
 				cleared++
 			}
 		}
-		if keys != takeUpTries || cleared != 1 || b.watches() != 0 {
+		if keys != worker.TakeUpTries || cleared != 1 || b.watches() != 0 {
 			t.Errorf("%d Enters, cleared %d times, %d watches", keys, cleared, b.watches())
 		}
 		// the call lasted 25 s of its clock: kept alive past MCP's 60 s as approve is
@@ -890,14 +891,14 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	t.Run("a stall after the window: told delivered, then woken when it never starts on it", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := worker(t, b, "idle", nil)
+		w := addWorker(t, b, "idle", nil)
 		w.StallAfter(deliveryWindow + time.Second) // herdr slower than the window allows for
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.prompt(t) // delivered as the window ends
 		b.clock.Advance(time.Second)
-		for range takeUpTries {
-			b.pass(t, "a press's wait", takeUpWait)
+		for range worker.TakeUpTries {
+			b.pass(t, "a press's wait", worker.TakeUpWait)
 		}
 		b.waitWakes(t, "[yoicks] w1: it never started on the text (Enter pressed again 4 times); its input box is cleared, so send it again")
 		if b.watches() != 0 {
@@ -906,7 +907,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	t.Run("a prompt it ends on (/exit): delivered, nothing left to follow", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		worker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Remove(pane) })
+		addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Remove(pane) })
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.send(t, `call agent_prompt {"name":"w1","text":"/exit"}`)
@@ -920,7 +921,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	t.Run("a worker gone in its turn, after the window: woken, not left waiting", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
+		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.prompt(t)
@@ -932,7 +933,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	t.Run("a worker gone from the State first in its turn, after the window: woken once", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
+		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.prompt(t)            // told delivered as the window ends, herdr's wait still held
@@ -944,7 +945,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	// past its first turn, herdr's level waits tell it (agent_not_running), or the State first (its pane gone): once
 	blocked := func(t *testing.T) (*hlBridge, *fakeherdr.World) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) {
+		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
 			w.Set(pane, "working")
 			w.Set(pane, "blocked")
 		})
@@ -981,7 +982,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	t.Run("a worker gone after its end: nothing", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) {
+		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
 			w.Set(pane, "working")
 			w.Set(pane, "done")
 		})
@@ -996,7 +997,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	t.Run("re-armed after a bridge restart: a change meanwhile wakes once", func(t *testing.T) {
 		state := t.TempDir()
 		b := startHeadless(t, state, nil, nil)
-		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
+		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.prompt(t)
@@ -1019,7 +1020,7 @@ func TestHeadlessWakeUps(t *testing.T) {
 	})
 	t.Run("no wake-up for a replay of the state already told (a reconnect, a re-arm)", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) {
+		w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
 			w.Set(pane, "working")
 			w.Set(pane, "done")
 		})
@@ -1170,7 +1171,7 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 	}
 	t.Run("a child down when the timer fires gets it once restarted", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, func(h *headlessRunner) { h.restartDelays = []time.Duration{6 * time.Second} })
-		worker(t, b, "idle", script)
+		addWorker(t, b, "idle", script)
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.prompt(t)
@@ -1192,7 +1193,7 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 	})
 	t.Run("a Stop drops the queue with the watches; the timer then writes nothing", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		worker(t, b, "idle", script)
+		addWorker(t, b, "idle", script)
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.prompt(t)
@@ -1210,7 +1211,7 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 	})
 	t.Run("one coming due as the bridge shuts down isn't written to the child it stops", func(t *testing.T) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		worker(t, b, "idle", script)
+		addWorker(t, b, "idle", script)
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.prompt(t)
@@ -1230,7 +1231,7 @@ func TestHeadlessWakeWaitsForTheChild(t *testing.T) {
 	t.Run("across a bridge restart", func(t *testing.T) {
 		state := t.TempDir()
 		b := startHeadless(t, state, nil, nil)
-		worker(t, b, "idle", script)
+		addWorker(t, b, "idle", script)
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.prompt(t)
@@ -1287,7 +1288,7 @@ func TestHeadlessClearForgetsWorkers(t *testing.T) {
 	needsAccounts(t)
 	state := t.TempDir()
 	b := startHeadless(t, state, nil, nil)
-	worker(t, b, "idle", func(w *fakeherdr.World, pane string) {
+	addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) {
 		w.Set(pane, "working")
 		w.Set(pane, "done")
 	})
@@ -1338,7 +1339,7 @@ func TestHeadlessStartEndsOnItsFirstTask(t *testing.T) {
 	// child starts, drive (may be nil) runs while the call is held
 	start := func(t *testing.T, script func(w *fakeherdr.World, pane string), set, drive func(b *hlBridge)) (*hlBridge, *mcp.CallToolResult, string) {
 		b := startHeadless(t, t.TempDir(), nil, nil)
-		worker(t, b, "idle", script)
+		addWorker(t, b, "idle", script)
 		h := b.srv.headless["h1"]
 		h.slowRPC = func(method string, params map[string]any) (json.RawMessage, error) { // herdr for the start
 			switch method {
@@ -1514,7 +1515,7 @@ func TestHeadlessCallAcrossAClear(t *testing.T) {
 	needsAccounts(t)
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	h := b.srv.headless["h1"]
-	worker(t, b, "idle", nil)
+	addWorker(t, b, "idle", nil)
 	entered, release := make(chan struct{}), make(chan struct{})
 	var gate sync.Once
 	rpc := h.rpc
@@ -1602,7 +1603,7 @@ func TestHeadlessCallAcrossARestart(t *testing.T) {
 	needsAccounts(t)
 	b := startHeadless(t, t.TempDir(), nil, func(h *headlessRunner) { h.restartDelays = []time.Duration{100 * time.Millisecond} })
 	h := b.srv.headless["h1"]
-	w := worker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
+	w := addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") })
 	var armed atomic.Bool
 	entered, release := make(chan struct{}), make(chan struct{})
 	var gate sync.Once
@@ -1771,7 +1772,7 @@ func TestHeadlessMCPCallFailure(t *testing.T) {
 // once the user has answered in its pane.
 func blockedAtStart(t *testing.T, ready bool) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
-	w := worker(t, b, "blocked", nil)
+	w := addWorker(t, b, "blocked", nil)
 	w.SetReady("w1p", ready)
 	b.start(t)
 	b.waitStatus(t, "idle")
@@ -1789,19 +1790,52 @@ func blockedAtStart(t *testing.T, ready bool) {
 	}
 }
 
-func TestGhostFree(t *testing.T) {
-	var asked []map[string]any
-	rpc := func(method string, params map[string]any) (json.RawMessage, error) {
-		asked = append(asked, params)
-		return json.RawMessage(`{"type":"pane_read","read":{"text":"\u001b[0m\u001b[38;2;136;136;136m────\r\n❯ \u001b[2mfix it\u001b[0m\r\n"}}`), nil
+// agent_prompt sets a re-tasked worker's purpose (a bad one is refused before anything is sent),
+// and the state carries it.
+func TestHeadlessPromptPurpose(t *testing.T) {
+	needsAccounts(t)
+	b := startHeadless(t, t.TempDir(), nil, nil)
+	addWorker(t, b, "idle", func(w *fakeherdr.World, pane string) { w.Set(pane, "working") }) // it takes each one up
+	b.start(t)
+	b.waitStatus(t, "idle")
+	h := b.srv.headless["h1"]
+	cs, err := mcpClient(t, h.mcpURL, bearer(h))
+	if err != nil {
+		t.Fatal(err)
 	}
-	if got := ghostFree(rpc, "p1", "no prompt here"); got != "no prompt here" || len(asked) != 0 {
-		t.Errorf("a screen without ❯ needs no ANSI read: %q, %v", got, asked)
+	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
+	defer cancel()
+	call := func(args map[string]any) *mcp.CallToolResult { // its answer waits for the delivery window
+		n := len(b.world.Prompts())
+		done := make(chan *mcp.CallToolResult, 1)
+		go func() {
+			res, _ := cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_prompt", Arguments: args})
+			done <- res
+		}()
+		for {
+			select {
+			case res := <-done:
+				if res == nil {
+					t.Fatal("no answer")
+				}
+				return res
+			case <-time.After(10 * time.Millisecond):
+				if len(b.world.Prompts()) > n && b.world.Scripts() == 0 { // it took it up
+					b.clock.Advance(deliveryWindow)
+				}
+			}
+		}
 	}
-	if got := ghostFree(rpc, "p1", "────\n❯ fix it"); got != "────\n❯" {
-		t.Errorf("got %q", got)
+	if res := call(map[string]any{"name": "w1", "text": "do it", "purpose": strings.Repeat("x", 61)}); !res.IsError || len(b.world.Prompts()) != 0 {
+		t.Fatalf("a long purpose: %+v, %d prompts", res, len(b.world.Prompts()))
 	}
-	if want := []map[string]any{{"pane_id": "p1", "source": "recent", "lines": ghostReadLines, "format": "ansi"}}; !reflect.DeepEqual(asked, want) {
-		t.Errorf("asked %v, want %v", asked, want)
+	call(map[string]any{"name": "w1", "text": "do it", "purpose": "READMEを\n直す"})
+	call(map[string]any{"name": "w1", "text": "and this"}) // none: it keeps its purpose
+	b.world.Set("w1p", "blocked")
+	if res := call(map[string]any{"name": "w1", "text": "other work", "purpose": "別の仕事"}); !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "task not sent") {
+		t.Fatalf("a blocked worker: %+v", res)
+	} // not taken: it keeps the work it has
+	if got := b.srv.clientState(b.srv.client.State()).Purposes; !maps.Equal(got, map[string]string{"w1p": "READMEを 直す"}) {
+		t.Errorf("purposes %v", got)
 	}
 }

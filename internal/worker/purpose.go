@@ -1,4 +1,4 @@
-package bridge
+package worker
 
 // What each worker is for: one short line in the user's language that its orchestrator gives at
 // agent_start (or agent_prompt, re-tasking it), which the agent rows and the drawer show under
@@ -14,6 +14,7 @@ import (
 	"sync"
 
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 const (
@@ -28,16 +29,17 @@ type purposeEntry struct {
 	Seen    bool   `json:"seen,omitempty"` // its pane has been seen with an agent since
 }
 
-type purposeStore struct {
+// PurposeStore is each worker's purpose, by pane id.
+type PurposeStore struct {
 	path     string
 	mu       sync.Mutex
 	m        map[string]purposeEntry // by pane id
-	onChange func()
+	OnChange func()                  // after each Set
 }
 
-// newPurposeStore loads path; no file yet, unreadable or malformed = empty.
-func newPurposeStore(path string) *purposeStore {
-	s := &purposeStore{path: path, m: map[string]purposeEntry{}, onChange: func() {}}
+// NewPurposeStore loads path; no file yet, unreadable or malformed = empty.
+func NewPurposeStore(path string) *PurposeStore {
+	s := &PurposeStore{path: path, m: map[string]purposeEntry{}, OnChange: func() {}}
 	var m map[string]purposeEntry
 	if b, err := os.ReadFile(path); err == nil && json.Unmarshal(b, &m) == nil && m != nil {
 		s.m = m
@@ -45,17 +47,17 @@ func newPurposeStore(path string) *purposeStore {
 	return s
 }
 
-// checkPurpose is p as one line ("": none); the error says what to fix.
-func checkPurpose(p string) (string, error) {
-	p = oneLine(p)
+// CheckPurpose is p as one line ("": none); the error says what to fix.
+func CheckPurpose(p string) (string, error) {
+	p = model.OneLine(p)
 	if n := len([]rune(p)); n > purposeMax {
 		return "", fmt.Errorf("purpose: one short line, at most %d characters (%d)", purposeMax, n)
 	}
 	return p, nil
 }
 
-// Set makes purpose (checkPurpose's) the agent in paneID's, as of now; "" removes it.
-func (s *purposeStore) Set(paneID, purpose string, now int64) {
+// Set makes purpose (CheckPurpose's) the agent in paneID's, as of now; "" removes it.
+func (s *PurposeStore) Set(paneID, purpose string, now int64) {
 	s.mu.Lock()
 	if purpose == "" {
 		delete(s.m, paneID)
@@ -64,11 +66,11 @@ func (s *purposeStore) Set(paneID, purpose string, now int64) {
 	}
 	s.persist()
 	s.mu.Unlock()
-	s.onChange()
+	s.OnChange()
 }
 
 // Purposes is each agent's purpose, by pane id (a copy).
-func (s *purposeStore) Purposes() map[string]string {
+func (s *PurposeStore) Purposes() map[string]string {
 	s.mu.Lock()
 	defer s.mu.Unlock()
 	out := make(map[string]string, len(s.m))
@@ -84,7 +86,7 @@ func (s *purposeStore) Purposes() map[string]string {
 // is never seen).
 // ponytail: an agent replaced in its pane while the bridge was down keeps the old purpose; compare
 // herdr names if that shows up.
-func (s *purposeStore) Prune(st *State, now int64) {
+func (s *PurposeStore) Prune(st *model.State, now int64) {
 	if !st.Connected {
 		return
 	}
@@ -109,7 +111,7 @@ func (s *purposeStore) Prune(st *State, now int64) {
 }
 
 // persist writes the map (s.mu held); best-effort: a failed write costs only durability.
-func (s *purposeStore) persist() {
+func (s *PurposeStore) persist() {
 	b, _ := json.Marshal(s.m)
 	if os.MkdirAll(filepath.Dir(s.path), 0o700) == nil {
 		fsx.WritePrivate(s.path, b)

@@ -1,12 +1,12 @@
-package bridge
+package worker
 
 // Closing the panes of finished workers. herdr can't close a pane when its agent
 // exits (agent.start types the agent's command into an idle shell, and no API takes a
 // close-on-exit), so a worker that ended (an orchestrator's /exit, or one that exited
 // on its own) left its tab behind with an idle shell.
 //
-// startOwnAgent marks the shell of each tab or workspace it opens for a worker with
-// workerMark in herdr's tab.create/workspace.create env. Once a pane that had an agent
+// StartOwn marks the shell of each tab or workspace it opens for a worker with
+// Mark in herdr's tab.create/workspace.create env. Once a pane that had an agent
 // has none, the bridge closes it when its shell carries the mark and is back in the
 // foreground: the agent's process is gone, not just its hooks' report. Nothing else is
 // marked: panes the user opens, POST /api/agents' agents, and a new worktree's root pane
@@ -22,21 +22,22 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
-const workerMark = "YOICKS_WORKER"
+const Mark = "YOICKS_WORKER"
 
-// how many times a finished worker's shell is looked at, waitAfterExit apart, before
+// how many times a finished worker's shell is looked at, WaitAfterExit apart, before
 // it is left as it is: an agent's hooks can report its end before its process is gone
 const (
 	exitChecks    = 10
-	waitAfterExit = 500 * time.Millisecond
+	WaitAfterExit = 500 * time.Millisecond
 )
 
-// agentsGone is the panes of st with an agent (nil when st isn't connected, so a
+// AgentsGone is the panes of st with an agent (nil when st isn't connected, so a
 // reconnect starts afresh: what changed meanwhile is unknown), and those of had that
 // st still has, without an agent. had nil = nothing seen yet.
-func agentsGone(had map[string]bool, st *State) (now map[string]bool, gone []string) {
+func AgentsGone(had map[string]bool, st *model.State) (now map[string]bool, gone []string) {
 	if st.Connected {
 		now = map[string]bool{}
 	}
@@ -52,14 +53,14 @@ func agentsGone(had map[string]bool, st *State) (now map[string]bool, gone []str
 	return now, gone
 }
 
-// closeFinishedWorker closes paneID (in st, without its agent) when it is a worker's
-// pane (marked: its shell's environment has workerMark) whose shell is back in the
+// CloseFinished closes paneID (in st, without its agent) when it is a worker's
+// pane (marked: its shell's environment has Mark) whose shell is back in the
 // foreground within exitChecks looks (wait between them), unless it is its linked
 // worktree workspace's last pane, or left open (left: agent_start sends its first task, or
 // its agent ended on that one, and what it said there is why; asked last, right before the
 // close, so a mark made or dropped during the looks counts); true when it closed it. Callers
 // run one at a time, so two closing in one workspace can't both see the other's pane.
-func closeFinishedWorker(rpc Rpc, st *State, paneID string, marked func(pid int) bool, left func(paneID string) bool, wait func()) (bool, error) {
+func CloseFinished(rpc model.Rpc, st *model.State, paneID string, marked func(pid int) bool, left func(paneID string) bool, wait func()) (bool, error) {
 	ws := ""
 	for _, w := range st.Workspaces {
 		for _, t := range w.Tabs {
@@ -84,7 +85,7 @@ func closeFinishedWorker(rpc Rpc, st *State, paneID string, marked func(pid int)
 				break
 			}
 		}
-		if herdrCode(err) == "pane_not_found" || i == exitChecks-1 {
+		if model.HerdrCode(err) == "pane_not_found" || i == exitChecks-1 {
 			return false, err
 		}
 		wait()
@@ -111,10 +112,10 @@ func closeFinishedWorker(rpc Rpc, st *State, paneID string, marked func(pid int)
 	return true, nil
 }
 
-// isWorker is whether process pid started with workerMark set, read by grep like
+// IsWorker is whether process pid started with Mark set, read by grep like
 // account.OfPid, so no other variable is held.
-func isWorker(pid int) bool {
+func IsWorker(pid int) bool {
 	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
 	defer cancel()
-	return exec.CommandContext(ctx, "grep", "-qzxF", workerMark+"=1", "/proc/"+strconv.Itoa(pid)+"/environ").Run() == nil
+	return exec.CommandContext(ctx, "grep", "-qzxF", Mark+"=1", "/proc/"+strconv.Itoa(pid)+"/environ").Run() == nil
 }

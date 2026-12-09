@@ -8,9 +8,11 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
 
-// What this package itself decodes from herdr and waits for, against herdr's schema (internal/herdr's
+// What this package and internal/worker decode from herdr and wait for, against herdr's schema (internal/herdr's
 // schema_test.go has the rest and says how to check another herdr).
 func TestHerdrSchemaBridgeTypes(t *testing.T) {
 	b, err := os.ReadFile(filepath.Join("..", "..", "testdata", "herdr-schema", "protocol-22.json"))
@@ -38,8 +40,8 @@ func TestHerdrSchemaBridgeTypes(t *testing.T) {
 		typ reflect.Type
 		def string
 	}{
-		{reflect.TypeFor[OverviewAgent](), "AgentInfo"},
-		{reflect.TypeFor[OverviewSnapshot](), "SessionSnapshot"},
+		{reflect.TypeFor[worker.OverviewAgent](), "AgentInfo"},
+		{reflect.TypeFor[worker.OverviewSnapshot](), "SessionSnapshot"},
 		{reflect.TypeFor[rawPaneInfo](), "PaneInfo"},
 		{reflect.TypeFor[rawPaneInfo]().Field(1).Type.Elem(), "PaneScrollInfo"}, // Scroll
 	} {
@@ -55,7 +57,7 @@ func TestHerdrSchemaBridgeTypes(t *testing.T) {
 		}
 	}
 	statuses := s.Schemas.Request.Defs["AgentStatus"].Enum
-	for _, st := range slices.Concat(untilSettled, untilMoved) {
+	for _, st := range slices.Concat(worker.UntilSettled, untilMoved) {
 		if !slices.Contains(statuses, any(st)) {
 			t.Errorf("status %s isn't herdr's", st)
 		}

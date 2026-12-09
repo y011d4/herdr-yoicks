@@ -25,6 +25,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
 
 const (
@@ -124,16 +125,16 @@ func (s *server) broadcastState() {
 	}
 	s.models.Refresh(modelPanes)
 	var gone []string
-	s.agentPanes, gone = agentsGone(s.agentPanes, st)
+	s.agentPanes, gone = worker.AgentsGone(s.agentPanes, st)
 	for _, id := range gone { // a worker's agent exited: close its idle shell
 		s.bg.Go(func() {
-			s.closeMu.Lock() // one at a time (closeFinishedWorker)
+			s.closeMu.Lock() // one at a time (worker.CloseFinished)
 			defer s.closeMu.Unlock()
 			left := func(id string) bool {
 				_, ok := s.leftOpen.Load(id)
 				return ok
 			}
-			if closed, err := closeFinishedWorker(s.rpc, st, id, isWorker, left, func() { <-s.clock.After(waitAfterExit) }); closed {
+			if closed, err := worker.CloseFinished(s.rpc, st, id, worker.IsWorker, left, func() { <-s.clock.After(worker.WaitAfterExit) }); closed {
 				logf("[yoicks] closed pane %s: its worker's agent exited", id)
 			} else if err != nil {
 				logf("[yoicks] pane %s: its worker's agent exited, but it could not be closed: %s", id, err)

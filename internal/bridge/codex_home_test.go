@@ -7,14 +7,12 @@ import (
 	"maps"
 	"os"
 	"os/exec"
-	"path/filepath"
 	"strings"
 	"sync"
 	"testing"
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
-	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
@@ -61,113 +59,6 @@ func TestCodexPaneModel(t *testing.T) {
 	want := map[string]string{"c1": "gpt-from-arg"}
 	if got := b.srv.clientState(b.srv.client.State()).Models; !maps.Equal(got, want) {
 		t.Errorf("models %v, want %v", got, want)
-	}
-}
-
-// startOwnAgent, a Codex worker in a new workspace: herdr faked, the started agent a real
-// process (its env is read from /proc), direnv a script that sources the dir's .envrc.
-func TestStartOwnAgentCodexHome(t *testing.T) {
-	needsAccounts(t)
-	tmp := t.TempDir()
-	home, bin := filepath.Join(tmp, "home"), filepath.Join(tmp, "bin")
-	work, codexWork, codexSide := filepath.Join(tmp, "claude-work"), filepath.Join(tmp, "codex-work"), filepath.Join(tmp, "codex-side")
-	os.MkdirAll(bin, 0o755)
-	os.WriteFile(filepath.Join(bin, "direnv"), []byte("#!/bin/sh\ncd \"$2\" || exit 1\n[ -f .envrc ] && . ./.envrc\nshift 2\nexec \"$@\"\n"), 0o755)
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-	t.Setenv("HOME", home)
-	t.Setenv("CODEX_HOME", codexSide) // the test's own: never the worker's
-	profiles := func() map[string]desk.LaunchProfile {
-		return desk.ParseProfiles(map[string]any{"codex-auto": map[string]any{"argv": []any{"codex", "--full-auto"}}})
-	}
-	workAccount, defaultAccount := account.ForConfigDir(work, ""), account.ForConfigDir("", "")
-
-	for _, c := range []struct {
-		name          string
-		own, ownCodex string
-		profile       string
-		direnvCodex   string   // the CODEX_HOME the dir's .envrc sets, beside its account
-		agent         []string // the started agent's env
-		wantEnv       map[string]string
-		refused       string // the error has it
-		started       bool   // herdr was asked to start it
-	}{
-		{name: "the Desk's Codex home is the worker's env", own: workAccount, ownCodex: codexWork, profile: "codex",
-			agent:   []string{"CLAUDE_CONFIG_DIR=" + work, "CODEX_HOME=" + codexWork},
-			wantEnv: map[string]string{workerMark: "1", "CLAUDE_CONFIG_DIR": work, "CODEX_HOME": codexWork}, started: true},
-		{name: "a profile of the codex kind counts", own: workAccount, ownCodex: codexWork, profile: "codex-auto",
-			agent:   []string{"CLAUDE_CONFIG_DIR=" + work, "CODEX_HOME=" + codexWork},
-			wantEnv: map[string]string{workerMark: "1", "CLAUDE_CONFIG_DIR": work, "CODEX_HOME": codexWork}, started: true},
-		{name: "none of its own: the dir's direnv one", own: workAccount, profile: "codex",
-			direnvCodex: codexWork,
-			agent:       []string{"CLAUDE_CONFIG_DIR=" + work, "CODEX_HOME=" + codexWork},
-			wantEnv:     map[string]string{workerMark: "1", "CLAUDE_CONFIG_DIR": work, "CODEX_HOME": codexWork}, started: true},
-		{name: "it came up on another Codex home: stopped", own: workAccount, ownCodex: codexWork, profile: "codex",
-			agent:   []string{"CLAUDE_CONFIG_DIR=" + work, "CODEX_HOME=" + codexSide},
-			refused: "the agent came up on another Codex home (" + codexSide + ") than this account's (" + codexWork + "): it was stopped", started: true},
-		{name: "it came up on Codex's default: stopped", own: workAccount, ownCodex: codexWork, profile: "codex",
-			agent:   []string{"CLAUDE_CONFIG_DIR=" + work},
-			refused: "the agent came up on another Codex home (" + home + "/.codex)", started: true},
-		{name: "another account with no Codex home: nothing is started", own: workAccount, profile: "codex",
-			refused: "refused: this Claude account has no Codex home"},
-		{name: "the dir's direnv sets another: nothing is started", own: workAccount, ownCodex: codexWork, profile: "codex",
-			direnvCodex: codexSide,
-			refused:     "its direnv CODEX_HOME is " + codexSide},
-		{name: "the default account with none: Codex's default, nothing set", own: defaultAccount, profile: "codex",
-			agent: nil, wantEnv: map[string]string{workerMark: "1"}, started: true},
-		{name: "the default account, but the agent has another", own: defaultAccount, profile: "codex",
-			agent: []string{"CODEX_HOME=" + codexSide}, refused: "the agent came up on another Codex home", started: true},
-		{name: "a Claude worker needs none", own: workAccount, profile: "claude",
-			agent:   []string{"CLAUDE_CONFIG_DIR=" + work},
-			wantEnv: map[string]string{workerMark: "1", "CLAUDE_CONFIG_DIR": work}, started: true},
-		{name: "a Claude worker gets the Desk's too (for a codex it runs), unchecked", own: workAccount, ownCodex: codexWork, profile: "claude",
-			agent:   []string{"CLAUDE_CONFIG_DIR=" + work, "CODEX_HOME=" + codexSide},
-			wantEnv: map[string]string{workerMark: "1", "CLAUDE_CONFIG_DIR": work, "CODEX_HOME": codexWork}, started: true},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			dir := gitRepo(t)
-			envrc := "" // a dir with no CLAUDE_CONFIG_DIR is the default account's
-			if c.own == workAccount {
-				envrc = "export CLAUDE_CONFIG_DIR=" + work + "\n"
-			}
-			if c.direnvCodex != "" {
-				envrc += "export CODEX_HOME=" + c.direnvCodex + "\n"
-			}
-			os.WriteFile(filepath.Join(dir, ".envrc"), []byte(envrc), 0o644)
-			pid := standIn(t, append([]string{"HOME=" + home}, c.agent...)...)
-			var env map[string]string
-			var calls []string
-			rpc := func(method string, params map[string]any) (json.RawMessage, error) {
-				calls = append(calls, method)
-				switch method {
-				case "session.snapshot":
-					return json.RawMessage(`{"snapshot":{"workspaces":[],"panes":[]}}`), nil
-				case "workspace.create":
-					env, _ = params["env"].(map[string]string)
-					return json.RawMessage(`{"root_pane":{"pane_id":"n1"}}`), nil
-				case "agent.start", "agent.get":
-					return json.RawMessage(`{"agent":{"pane_id":"n1","agent":"x"}}`), nil
-				case "pane.process_info":
-					return processInfo(pid), nil
-				}
-				return json.RawMessage(`{}`), nil
-			}
-			pane, _, err := startOwnAgent(rpc, profiles, c.own, c.ownCodex, "w-x", map[string]string{"cwd": dir, "profile": c.profile})
-			if started := len(calls) > 0; started != c.started {
-				t.Errorf("herdr calls %v", calls)
-			}
-			if c.refused != "" {
-				if err == nil || !strings.Contains(err.Error(), c.refused) {
-					t.Fatalf("got %q, %v; want an error with %q", pane, err, c.refused)
-				}
-				if c.started && calls[len(calls)-1] != "pane.close" {
-					t.Errorf("not stopped: %v", calls)
-				}
-				return
-			}
-			if err != nil || pane != "n1" || !maps.Equal(env, suggestionsOff(c.wantEnv)) {
-				t.Errorf("got %q, %v, env %v; want env %v", pane, err, env, c.wantEnv)
-			}
-		})
 	}
 }
 
@@ -293,56 +184,6 @@ func TestClearKeepsTheCodexHome(t *testing.T) {
 			}
 			if c.status == 409 && !strings.Contains(body, "another Codex home") {
 				t.Errorf("%s", body)
-			}
-		})
-	}
-}
-
-// A new worktree's Codex home is what direnv sets where its checkout goes (next to the
-// repo), whatever the repo's own dir sets: nothing here, as with an .envrc of its own.
-func TestStartOwnAgentCodexHomeInAWorktree(t *testing.T) {
-	needsAccounts(t)
-	tmp := t.TempDir()
-	home, bin, org, codexWork := filepath.Join(tmp, "home"), filepath.Join(tmp, "bin"), filepath.Join(tmp, "org"), filepath.Join(tmp, "codex-work")
-	os.MkdirAll(bin, 0o755)
-	os.WriteFile(filepath.Join(bin, "direnv"), []byte("#!/bin/sh\ncd \"$2\" || exit 1\n[ -f .envrc ] && . ./.envrc\nshift 2\nexec \"$@\"\n"), 0o755)
-	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-	t.Setenv("HOME", home)
-	repo := filepath.Join(org, "repo")
-	gitT(t, "init", "-q", "-b", "main", repo)
-	gitT(t, "-C", repo, "commit", "-q", "--allow-empty", "-m", "init")
-	os.WriteFile(filepath.Join(org, ".envrc"), []byte("export CODEX_HOME="+codexWork+"\n"), 0o644)
-
-	for _, c := range []struct {
-		name    string
-		agent   []string // the started agent's env: what its shell's direnv gave it
-		refused string
-	}{
-		{"it came up on that home", []string{"CODEX_HOME=" + codexWork}, ""},
-		{"its shell loaded no .envrc: stopped, the worktree kept", nil, "the agent came up on another Codex home (" + home + "/.codex)"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			pid := standIn(t, append([]string{"HOME=" + home}, c.agent...)...)
-			var created map[string]any
-			rpc := func(method string, params map[string]any) (json.RawMessage, error) {
-				switch method {
-				case "worktree.create":
-					created = params
-					return json.RawMessage(`{"worktree":{"path":"` + repo + `-wt-feat"},"workspace":{"workspace_id":"w9"},"root_pane":{"pane_id":"n1"}}`), nil
-				case "agent.start", "agent.get":
-					return json.RawMessage(`{"agent":{"pane_id":"n1","agent":"codex"}}`), nil
-				case "pane.process_info":
-					return processInfo(pid), nil
-				}
-				return json.RawMessage(`{}`), nil
-			}
-			pane, _, err := startOwnAgent(rpc, func() map[string]desk.LaunchProfile { return desk.ParseProfiles(nil) }, account.ForConfigDir("", ""), "",
-				"w-x", map[string]string{"cwd": repo, "profile": "codex", "worktree": "feat"})
-			if created["path"] != repo+"-wt-feat" || created["env"] != nil {
-				t.Errorf("worktree.create %v", created)
-			}
-			if c.refused == "" && (err != nil || pane != "n1") || c.refused != "" && (err == nil || !strings.Contains(err.Error(), c.refused) || !strings.Contains(err.Error(), "was kept")) {
-				t.Errorf("got %q, %v; want %q", pane, err, c.refused)
 			}
 		})
 	}

@@ -1,4 +1,4 @@
-package bridge
+package worker
 
 import (
 	"encoding/json"
@@ -23,9 +23,9 @@ type PaneProfileStore struct {
 	m    map[string]string
 }
 
-// createPaneProfileStore loads filePath; no file yet, unreadable or malformed = empty.
+// NewPaneProfileStore loads filePath; no file yet, unreadable or malformed = empty.
 // A "__proto__" key is skipped (a prototype-chain name is never a pane id).
-func createPaneProfileStore(filePath string) *PaneProfileStore {
+func NewPaneProfileStore(filePath string) *PaneProfileStore {
 	s := &PaneProfileStore{path: filePath, m: map[string]string{}}
 	var parsed map[string]any
 	if b, err := os.ReadFile(filePath); err == nil && json.Unmarshal(b, &parsed) == nil {
