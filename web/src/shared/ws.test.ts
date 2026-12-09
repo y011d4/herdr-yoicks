@@ -188,6 +188,17 @@ describe('ws — signed out', () => {
     assert.equal(s.pings(), 0);
   });
 
+  it('backs off from 1s again after a sign-out and a sign-in', async () => {
+    dropped();
+    await failAttempts([1_000, 2_000, 4_000]);
+    api.clearToken();
+    ws.wsSignOut();
+    api.setToken('again');
+    ws.wsConnect();
+    last().drop();
+    await failAttempts([1_000]);
+  });
+
   it('a socket dropped after a 401 cleared the token does not come back', async () => {
     ws.wsConnect();
     last().open();

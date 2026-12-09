@@ -116,6 +116,7 @@ function stopStatePoll(): void {
 export function wsSignOut(): void {
   if (wsSocket) { wsSocket.close(); wsSocket = null; }
   if (wsReconnectTimer) clearTimeout(wsReconnectTimer);
+  wsReconnectDelay = WS_RECONNECT_BASE_MS;
   if (wsPingTimer) clearInterval(wsPingTimer);
   stopStatePoll();
   store.wsConnected = false;
