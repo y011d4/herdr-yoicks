@@ -7,14 +7,16 @@ import (
 	"path/filepath"
 	"slices"
 	"testing"
+
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 )
 
 // todo-status reads its Desk's list, one of config.json's, and asks herdr under that Desk's account (internal/todo has
 // the lines); a Desk not configured is an error, and no Desk is the CLI's usage.
 func TestTodoStatusLines(t *testing.T) {
-	desks := []OrchestratorDef{deskDef(OrchestratorDef{Name: "work", Env: map[string]string{"CLAUDE_CONFIG_DIR": "/c/claude/work"}}, t.TempDir())}
+	desks := []desk.OrchestratorDef{desk.OrchestratorDef{Name: "work", Env: map[string]string{"CLAUDE_CONFIG_DIR": "/c/claude/work"}}.In(t.TempDir())}
 	os.MkdirAll(filepath.Join(desks[0].Desk, "state"), 0o700)
-	os.WriteFile(desks[0].stateFile("todos.json"), []byte(`[{"id": "a1b2c3", "text": "pick a plan", "agent": "w-gone"}]`), 0o600)
+	os.WriteFile(desks[0].StateFile("todos.json"), []byte(`[{"id": "a1b2c3", "text": "pick a plan", "agent": "w-gone"}]`), 0o600)
 	var under string
 	running := func(account string, names []string) (map[string]bool, error) { under = account; return nil, nil }
 	if lines, err := todoStatusLines("work", desks, nil, running); err != nil || !slices.Equal(lines, []string{"ENDED (to-do a1b2c3, worker w-gone)"}) ||

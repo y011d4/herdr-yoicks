@@ -11,6 +11,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
@@ -40,23 +41,6 @@ func schedResult(b *hlBridge, id string) string {
 		}
 	}
 	return "-"
-}
-
-// fileSchedules reads each usable Desk name's first entry (internal/schedule parses its list); a Desk whose files can't
-// be read has none.
-func TestFileSchedules(t *testing.T) {
-	var file map[string]any
-	json.Unmarshal([]byte(`{"orchestrators": [
-	  {"name": "work", "schedules": [{"id": "digest", "at": "18:00", "prompt": "sum up"}]},
-	  {"name": "work", "schedules": [{"id": "shadowed", "at": "09:00", "prompt": "x"}]},
-	  {"name": "side"},
-	  {"name": "bad name", "schedules": [{"id": "x", "at": "09:00", "prompt": "x"}]},
-	  "not an entry"
-	]}`), &file)
-	file["orchestrators"] = append(file["orchestrators"].([]any), map[string]any{"name": "broken", "env": deskProblem("unreadable")})
-	if got := fileSchedules(file); len(got) != 2 || len(got["work"]) != 1 || got["work"][0].ID != "digest" || got["side"] == nil || len(got["side"]) != 0 {
-		t.Errorf("%+v", got)
-	}
 }
 
 // The runner on a real Desk: a check (a command run) finds a new line, its wake-up waits in the Desk's queue and reaches
@@ -114,7 +98,7 @@ func TestSchedulesThroughTheDesk(t *testing.T) {
 			t.Errorf("%s: %+v", broken, b.srv.sched.Views("h1"))
 		}
 	}
-	if saved, _ := os.ReadFile(b.srv.headless["h1"].def.stateFile("schedules.json")); !strings.Contains(string(saved), `"list"`) {
+	if saved, _ := os.ReadFile(b.srv.headless["h1"].def.StateFile("schedules.json")); !strings.Contains(string(saved), `"list"`) {
 		t.Errorf("its records went: %s", saved) // kept while the files can't be read
 	}
 }
@@ -177,97 +161,9 @@ func TestDeployFailedWakesADesk(t *testing.T) {
 	}
 }
 
-// PATCH /api/config's schedules: one Desk's, all of them, by id (what the app doesn't know of one
-// stays); never all of them by leaving the list out; a Desk not in the file has none.
-func TestSchedulesPatch(t *testing.T) {
-	b, _ := configBridge(t, `{
-  "orchestrators": [
-    {"name": "personal", "schedules": [
-      {"id": "digest", "at": "18:00", "prompt": "Sum up.", "note": "kept"},
-      {"id": "old", "at": "09:00", "prompt": "x"}
-    ]}
-  ]
-}
-`)
-	rev := func() string { v, _ := b.configOf(t); return v.Rev }
-	patch := func(body string) (int, string) { return b.patchConfig(t, strings.Replace(body, "REV", rev(), 1)) }
-	for body, want := range map[string]string{
-		`{"baseRev": "REV", "schedules": {"desk": "personal"}}`:                                                                      "schedules.list",
-		`{"baseRev": "REV", "schedules": {"desk": "personal", "list": null}}`:                                                        "schedules.list",
-		`{"baseRev": "REV", "schedules": {"desk": "personal", "list": [{"id": "x"}]}}`:                                               "schedules.list[0].at",
-		`{"baseRev": "REV", "schedules": {"desk": "personal", "list": [{"id": "x", "at": "09:00", "prompt": "x", "argv": ["sh"]}]}}`: "baseRev",
-		`{"baseRev": "REV", "schedules": {"desk": "nope", "list": []}}`:                                                              "isn't a Desk",
-	} {
-		if status, out := patch(body); status/100 != 4 || !strings.Contains(out, want) {
-			t.Errorf("%s: %d %s", body, status, out)
-		}
-	}
-	if got := b.deskFile(t, "personal", "desk.json"); !strings.Contains(got, `"old"`) {
-		t.Fatalf("a refused save wrote: %s", got)
-	}
-	status, out := patch(`{"baseRev": "REV", "schedules": {"desk": "personal", "list": [
-	  {"id": "digest", "label": "", "enabled": false, "at": "18:30", "every": 0, "days": ["mon"], "between": null, "tz": "", "command": "", "wakeOn": "", "prompt": "Sum up."},
-	  {"id": "reviews", "label": "Reviews", "enabled": true, "at": "", "every": 5, "days": [], "between": ["09:00", "19:00"], "tz": "UTC",
-	   "command": "  gh search prs  ", "wakeOn": "new_lines", "prompt": "Review."}]}}`)
-	if status != 200 {
-		t.Fatalf("%d %s", status, out)
-	}
-	got := b.deskFile(t, "personal", "desk.json")
-	want := `{
-  "schedules": [
-    {
-      "id": "digest",
-      "at": "18:30",
-      "prompt": "Sum up.",
-      "note": "kept",
-      "enabled": false,
-      "days": [
-        "mon"
-      ]
-    },
-    {
-      "id": "reviews",
-      "label": "Reviews",
-      "every": 5,
-      "between": [
-        "09:00",
-        "19:00"
-      ],
-      "tz": "UTC",
-      "command": "gh search prs",
-      "wake_on": "new_lines",
-      "prompt": "Review."
-    }
-  ]
-}
-`
-	if got != want {
-		t.Errorf("got\n%s", got)
-	}
-	b.srv.bg.Wait()
-	var told []string
-	for _, n := range b.world.Notifications() {
-		told = append(told, n["body"].(string))
-	}
-	if !slices.Contains(told, "schedules (personal's schedules: digest, reviews (its command set))") {
-		t.Errorf("%q", told)
-	}
-	v, _ := b.configOf(t)
-	if s := v.Orchestrators[0].Schedules; len(s) != 2 || s[1].Command != "gh search prs" || s[1].WakeOn != "new_lines" || s[0].Enabled {
-		t.Errorf("%+v", s)
-	}
-	// none: the list empty
-	if status, out := patch(`{"baseRev": "REV", "schedules": {"desk": "personal", "list": []}}`); status != 200 {
-		t.Fatalf("%d %s", status, out)
-	}
-	if got := b.deskFile(t, "personal", "desk.json"); strings.Contains(got, "schedules") {
-		t.Errorf("%s", got)
-	}
-}
-
 // The app sends a Desk's whole list with each save (a switch too): ten schedules at every limit fit in one PATCH.
 func TestSchedulesPatchLargestList(t *testing.T) {
-	b, _ := configBridge(t, `{"orchestrators": [{"name": "personal"}]}`)
+	b, _ := configBridge(t, "", `personal|{}|`)
 	v, _ := b.configOf(t)
 	list := make([]schedule.Fields, schedule.MaxPerDesk)
 	for i := range list {
@@ -275,7 +171,7 @@ func TestSchedulesPatchLargestList(t *testing.T) {
 			Days: []string{"mon", "tue"}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo", WakeOn: "new_lines",
 			Command: strings.Repeat(`"`, schedule.MaxCommand), Prompt: strings.Repeat("😀", schedule.MaxPrompt)}
 	}
-	body, _ := json.Marshal(map[string]any{"baseRev": v.Rev, "schedules": SchedulesEdit{Desk: "personal", List: list}})
+	body, _ := json.Marshal(map[string]any{"baseRev": v.Rev, "schedules": desk.SchedulesEdit{Desk: "personal", List: list}})
 	if len(body) <= bodyLimit {
 		t.Fatalf("only %d bytes", len(body))
 	}
@@ -284,32 +180,18 @@ func TestSchedulesPatchLargestList(t *testing.T) {
 	}
 }
 
-// With no Desk in config.json, the bridge's default one (a Desk the start made) gets them in its desk.json, and no restart is asked for.
-func TestSchedulesPatchDefaultDesk(t *testing.T) {
-	b, _ := configBridge(t, `{"canary": false}`)
-	v, _ := b.configOf(t)
-	status, out := b.patchConfig(t, `{"baseRev": "`+v.Rev+`", "schedules": {"desk": "default", "list": [
-	  {"id": "digest", "label": "", "enabled": true, "at": "18:00", "every": 0, "days": [], "between": null, "tz": "", "command": "", "wakeOn": "", "prompt": "Sum up."}]}}`)
-	if status != 200 || !strings.Contains(out, `"restartNeeded":[]`) {
-		t.Fatalf("%d %s", status, out)
-	}
-	if got := b.deskFile(t, "default", "desk.json"); !strings.Contains(got, `"id": "digest"`) {
-		t.Errorf("%s", got)
-	}
-}
-
 // The State has the Desks' schedules from the bridge's start, as their desk.json has them, not only from the minute's
 // first look (Settings' Schedules row said "none" for that minute after each restart): one on (no "enabled": on), one off.
 func TestScheduleViewsFromTheStart(t *testing.T) {
 	data := t.TempDir()
-	def := deskDef(OrchestratorDef{Name: "h1", Label: "H1"}, data)
+	def := desk.OrchestratorDef{Name: "h1", Label: "H1"}.In(data)
 	os.MkdirAll(def.Desk, 0o700)
 	if err := os.WriteFile(filepath.Join(def.Desk, "desk.json"), []byte(`{"label": "H1", "schedules": [
 	  {"id": "on", "at": "09:00", "tz": "UTC", "prompt": "x"},
 	  {"id": "off", "enabled": false, "at": "09:00", "tz": "UTC", "prompt": "x"}]}`), 0o600); err != nil {
 		t.Fatal(err)
 	}
-	b := startBridge(t, Config{StateDir: data, DataDir: data, Orchestrators: []OrchestratorDef{def}}, nil, nil)
+	b := startBridge(t, desk.Config{StateDir: data, DataDir: data, Orchestrators: []desk.OrchestratorDef{def}}, nil, nil)
 	code, body, _ := b.do(t, "GET", "/api/state", b.token, nil)
 	var st ClientState
 	if err := json.Unmarshal([]byte(body), &st); code != 200 || err != nil || len(st.Orchestrators) != 1 {

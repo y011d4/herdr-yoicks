@@ -20,6 +20,7 @@ import (
 	"testing"
 
 	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
@@ -114,11 +115,11 @@ func withHeadless(state ClientState) ClientState {
 }
 
 // contractConfig is GET /api/config: a file with two Desks, one on another account with an env the form doesn't know.
-func contractConfig() ConfigView {
-	return ConfigView{Rev: "3f2a9c0d1b7e4a56", RestartNeeded: []string{"notify_url", "orchestrators"},
-		Listen:    ConfigListen{Host: "127.0.0.1", Port: 8390, HostFrom: "default", PortFrom: "env"},
-		PublicURL: "https://pc.example.ts.net", NotifyURL: &ConfigURL{Origin: "https://ntfy.example.net"}, Canary: true,
-		Orchestrators: []ConfigDesk{{Name: "personal", Label: "Personal", OtherEnv: []string{}, Repos: []string{"/home/me/src/app", "/home/me/src/site"}, Schedules: []schedule.Config{
+func contractConfig() desk.ConfigView {
+	return desk.ConfigView{Rev: "3f2a9c0d1b7e4a56", RestartNeeded: []string{"notify_url", "orchestrators"},
+		Listen:    desk.ConfigListen{Host: "127.0.0.1", Port: 8390, HostFrom: "default", PortFrom: "env"},
+		PublicURL: "https://pc.example.ts.net", NotifyURL: &desk.ConfigURL{Origin: "https://ntfy.example.net"}, Canary: true,
+		Orchestrators: []desk.ConfigDesk{{Name: "personal", Label: "Personal", OtherEnv: []string{}, Repos: []string{"/home/me/src/app", "/home/me/src/site"}, Schedules: []schedule.Config{
 			{Fields: schedule.Fields{ID: "digest", Label: "Evening summary", Enabled: true, At: "18:00", Days: []string{"mon", "tue", "wed", "thu", "fri"},
 				Prompt: "Summarize what was done today, briefly."}},
 			{Fields: schedule.Fields{ID: "reviews", Label: "Review requests", Enabled: true, Every: 5, Days: []string{}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo",
@@ -128,7 +129,7 @@ func contractConfig() ConfigView {
 			{Name: "work", Label: "work", ClaudeConfigDir: "~/.config/claude/work", CodexHome: "~/.config/codex/work", OtherEnv: []string{"GH_HOST"},
 				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)", Schedules: []schedule.Config{}, Repos: []string{}, Templates: schedule.Templates("work", nil)}},
 		Timezone: "Asia/Tokyo", HomeDir: "/home/me",
-		LaunchProfiles: []ConfigProfile{{"claude", []string{"claude"}, true}, {"claude-sonnet", []string{"claude", "--model", "sonnet"}, false}}}
+		LaunchProfiles: []desk.ConfigProfile{{Name: "claude", Argv: []string{"claude"}, Builtin: true}, {Name: "claude-sonnet", Argv: []string{"claude", "--model", "sonnet"}}}}
 }
 
 // contractActivity is a Desk's activity log (GET …/activity): a page of its events, newest first, older ones left.
@@ -146,8 +147,8 @@ func contractActivity() activity.Page {
 }
 
 // contractRules is a Desk's rules (GET …/rules), and a save's conflict.
-func contractRules() RulesView {
-	return RulesView{Local: "Answer in Japanese.\n", Rev: "9f86d081884c7d65", Editable: true, Builtin: "# Orchestrator rules\n"}
+func contractRules() desk.RulesView {
+	return desk.RulesView{Local: "Answer in Japanese.\n", Rev: "9f86d081884c7d65", Editable: true, Builtin: "# Orchestrator rules\n"}
 }
 
 func contractRulesConflict() rulesConflict {

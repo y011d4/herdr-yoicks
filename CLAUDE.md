@@ -43,7 +43,13 @@ one that is there; `WritePrivate`, any file 0600 through a temp file); `object.g
 written. The domains a Desk keeps state of are packages of their own, each its own `Logf`: `internal/schedule/` (a Desk's
 schedules, below; the `Runner` asks the bridge through func fields: `Up`, `Queued`, `Queue`, `Drop`, `Alert`, `Go`),
 `internal/todo/` (the to-do list, `Store`, and its PRs, `prs.go`) and `internal/activity/` (the activity log, `Log`),
-over model, fsx and, for todo's notes, activity. The rest is in `internal/bridge/` (one package):
+over model, fsx and, for todo's notes, activity. `internal/desk/` is the Desks' files and the bridge's configuration, over
+model, account, fsx and schedule, its own `Logf`: `config.go` (`Config`, `OrchestratorDef`, `LaunchProfile`, `Load`,
+`ConfigFrom`, `Tighten`, `DataDir`, `DefaultStateDir`, `ParseProfiles`, `BillingVar`, `OrchestratorDef.Refused`),
+`desk.go` (a Desk's dir, below), `orchestrator.go` (`EnsureDir`), `rules.go` (`Rules`, `SaveRules`, `RulesRev`),
+`view.go` (`DiskConfig`, `RestartKeys`, `View`) and `edit.go` (`ConfigEdit`, `Save`); its refusals are
+`*model.LifecycleError`s, which bridge's thin routes (`desks.go`) answer as they are. The rest is in `internal/bridge/`
+(one package):
 
 - `question.go` / `question_answer.go` — a blocked worker's question, and its answer by keys (`internal/question`).
   `GET /api/panes/:id/question`: the last AskUserQuestion of the pane's own transcript (`resolvePaneTranscript`'s)
@@ -101,26 +107,26 @@ over model, fsx and, for todo's notes, activity. The rest is in `internal/bridge
   carries the old agent's over (`account.WithCodexHome`). A pane's account stays its `CLAUDE_CONFIG_DIR`'s, whatever agent
   runs in it. Checked live on Codex 0.160/0.172: a missing `CODEX_HOME` dir is an error (never a fall back to
   `~/.codex`), Codex's app-server daemon and herdr's hooks (`herdr integration install codex`) are per Codex home.
-- `desks.go` — a Desk's own dir, `<data>/desks/<name>/` (`OrchestratorDef.Desk`,
+- `internal/desk`'s `desk.go` — a Desk's own dir, `<data>/desks/<name>/` (`OrchestratorDef.Desk`,
   0700): `desk.json` (what its config.json entry once was, but its name and env) and `env.json` (its env), each 0600,
-  `state/` (`session.json`, `mcp.json`, `todos.json`, `schedules.json`, 0600; `stateFile`), `backups/` (`desk.json/`,
+  `state/` (`session.json`, `mcp.json`, `todos.json`, `schedules.json`, 0600; `StateFile`), `backups/` (`desk.json/`,
   `env.json/`, `local.md/`) and `orchestrator/`, its orchestrator's cwd (`Dir`). The dirs of `desks/` with a `desk.json`
-  are the Desks (`readDesks`, a name `orchestratorNameRE` takes; in config.json's `desk_order`, the rest by name); what
+  are the Desks (`readDesks`, a name `nameRE` takes; in config.json's `desk_order`, the rest by name); what
   reads a config sees them as config.json's `orchestrators` were (`withDesks`: desk.json's keys, the dir's name, env.json
-  for its env), so `configFrom`, `fileSchedules` and the view read them unchanged, and a Desk whose files can't
-  be read gets `deskProblem` for its env: `OrchestratorDef.Problem`, its Start refused (`refusedEnv`), its schedules run
+  for its env), so `ConfigFrom`, `Schedules` and the view read them unchanged, and a Desk whose files can't
+  be read gets `unreadable` for its env: `OrchestratorDef.Problem`, its Start refused (`Refused`), its schedules run
   none and keep their records. What goes in a Desk makes only a dir in one that is there (`fsx.MkdirIn`: `fsx.WriteIn`, the
-  orchestrator's cwd, the rules' save), so a Desk taken out (`removeDesk`: its dir moved to `<data>/removed/<name>-<time>/`
+  orchestrator's cwd, the rules' save), so a Desk taken out (`remove`: its dir moved to `<data>/removed/<name>-<time>/`
   by the `PATCH /api/config` that takes it out, once stopped) isn't made again before the restart, and a Start or a rules
-  save of it is 409 `gone`; one deleted by hand has its child stopped at the minute's look (`stopGoneDesks`).
-  `prepareDesks` (Serve, before `loadConfig`) makes the bridge's default a Desk where data has none. The orchestrator's
+  save of it is 409 `gone`; one deleted by hand has its child stopped at the minute's look (bridge's `stopGoneDesks`).
+  `Prepare` (Serve, before `Load`) makes the bridge's default a Desk where data has none. The orchestrator's
   Claude Code project dir may be under an older cwd's slug: `--resume` goes on in it (`hasTranscript`)
-- `auth.go` / `notify.go` / `config.go` — token, agent-status fanout + optional ntfy, config
-  (config also parses `launch_profiles`, merged over built-in defaults)
-- `configview.go` — config.json and the Desks for the app's Settings. `GET /api/config` (`configView`): the files' values (not the
+- `auth.go` / `notify.go` — token, agent-status fanout + optional ntfy; the config is `internal/desk`'s `config.go`
+  (it also parses `launch_profiles`, `ParseProfiles`, merged over built-in defaults)
+- `internal/desk`'s `view.go` (bridge's `desks.go` the routes) — config.json and the Desks for the app's Settings. `GET /api/config` (`View`): the files' values (not the
   running bridge's), read as the bridge reads it, with `notify_url` as its scheme and host alone and an env variable
   other than `CLAUDE_CONFIG_DIR`/`CODEX_HOME` as its name alone; `listen` is what the bridge listens on now and where
-  each came from. The bridge reads the file at its start only: `restartKeys` compares the running `Config` with the
+  each came from. The bridge reads the file at its start only: `RestartKeys` compares the running `Config` with the
   file's (`host`, `port`, `notify_url`, `orchestrators`, `launch_profiles`; `public_url`, `canary` and the
   Desks' `schedules` are read by what uses them; a label that is only the name counts as none, so the entry a schedule's
   save makes for the default Desk isn't a change), looked at each minute and on each read of the config, and sent as state `configStale` (an
@@ -128,11 +134,11 @@ over model, fsx and, for todo's notes, activity. The rest is in `internal/bridge
   on a SIGTERM (the orchestrators stopped, their `wanted` kept), then `syscall.Exec`s `selfExe serve`, so the pid (the
   pid file's), the log and the environment (herdr's plugin dirs) stay, and the Desks that ran are resumed (a stop asked
   for while it ends wins: no exec then, or `yoicks stop` would have signalled an image that is gone). An answer is built
-  from one read of the files (`diskConfig`: config.json and each Desk's two, the rev over them all, `revOf`), so its rev, its values and its keys speak of the same content. Refused
+  from one read of the files (`DiskConfig`: config.json and each Desk's two, the rev over them all, `revOf`), so its rev, its values and its keys speak of the same content. Refused
   where the app couldn't follow or the bridge couldn't come back: a file that isn't a JSON object (it would start on
   its defaults), a changed host or port, a binary that is gone.
-- `configedit.go` — `PATCH /api/config {baseRev, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}`: the only
-  keys the app can set (`DisallowUnknownFields`: never `host`, `port` or `notify_url`). `publicUrl` is where the connect
+- `internal/desk`'s `edit.go` (`Save`; bridge's `configPatch` decodes the body, logs and tells the PC) — `PATCH /api/config {baseRev,
+  canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}`: the only keys the app can set (`DisallowUnknownFields`: never `host`, `port` or `notify_url`). `publicUrl` is where the connect
   QR sends the token (`publicURLError`: http(s), no user, no `?` or `#`; stored as the bridge reads it), and its save is
   told on the PC with the address. The Desks are edited as config.json's `orchestrators` once were: `readDeskTexts`
   lays them into the file's object as entries (desk.json's members under the dir's name) and their env by name,
@@ -140,7 +146,7 @@ over model, fsx and, for todo's notes, activity. The rest is in `internal/bridge
   taken empty is written `{}`: a save never deletes), their order config.json's `desk_order`; each through `fsx.SaveText`
   with its own rev and its Desk's `backups/`, a new Desk's dir made first (one there that is no Desk: 409), env.json
   before desk.json, config.json last. A Desk entry's `env` is the changes to its other variables, by name (`envEditError`:
-  a value sets one, null takes one out, one not named stays; setting what a Start refuses, `refusedEnv`, or what never
+  a value sets one, null takes one out, one not named stays; setting what a Start refuses, `Refused`, or what never
   reaches the child, `TERM` and `HERDR_*`, is refused, taking one out never; nothing else, `PATH` and a proxy neither:
   the token is the boundary, and it already reaches a shell): a value goes in and no answer, log line or notification
   has it (`notes` names the variables). `launchProfiles` is the changes to `launch_profiles` by name, as `env`'s (an argv
@@ -164,7 +170,7 @@ over model, fsx and, for todo's notes, activity. The rest is in `internal/bridge
   midnight or `between`'s start, on `days`, in `tz`, else the PC's), a check's lines (`checkLines`), what is new
   (`newLines`: what the last look that answered didn't have, and what an earlier run held back; a line gone from a look is forgotten), what the Desk gets (`dataLines`: 20 lines,
   4 KB, each `[yoicks] > `, data) and the wake-up (`message`: never `[yoicks] <word>: …`, the chat's worker
-  notice). Its `runner.go` runs them from the minute's tick (bridge's `lookSchedules` reads the files, `fileSchedules`, and
+  notice). Its `runner.go` runs them from the minute's tick (bridge's `lookSchedules` reads the files, `desk.Schedules`, and
   `Runner.Look` runs them: every due run decided first under its `mu`,
   the soonest due first, then each on its own goroutine, `checkSlots` commands at a time, one run per schedule,
   `inflight`; `lookSoon` after a save; a file that doesn't parse runs none and keeps the records; the State's list,
@@ -288,17 +294,17 @@ over model, fsx and, for todo's notes, activity. The rest is in `internal/bridge
   row's menu, a pane's ⋮ (`AgentMenu`'s `paneId`) and a PR to-do item's menu, which while one runs show `ReviewMark` and
   Open review / Stop review; one no one took is on its Desk's warnings (`chat/DeskBar.tsx`'s `UndeliveredReview`: Copy, Show,
   Dismiss); `sw.ts` passes `/crit/` through. Tests run the test binary as a fake crit (`crit_test.go`'s `init`).
-- `rules.go`, over `internal/fsx/save.go` — the files the web UI edits. `fsx.SaveText` is the save every one of them
+- `internal/desk`'s `rules.go`, over `internal/fsx/save.go` — the files the web UI edits. `fsx.SaveText` is the save every one of them
   goes through: the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
   SHA-256; `fsx.ErrChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (a Desk's local.md: `<Desk>/backups/local.md/`; 0600, named
   by the time and its own rev, the newest 20), the file itself 0600 after it, whatever it was (a Desk's env is in
-  its Desk's env.json; `tightenConfig` also makes a looser config.json, Desk dir (0700), desk.json or env.json private at the bridge's start and each minute, logged). The new text is written and synced to a temporary file
+  its Desk's env.json; `desk.Tighten` also makes a looser config.json, Desk dir (0700), desk.json or env.json private at the bridge's start and each minute, logged). The new text is written and synced to a temporary file
   first, then the file is looked at, backed up and renamed over, so only that one small write stands between the look and
   the replacement (an edit by another program in that instant is lost: closing it needs that program's part); a file that
   wasn't there is made with a link, never over one made meanwhile. What isn't a regular file is neither read nor
-  replaced (`fsx.ErrNotRegular`): a symlink would lead the read to whatever it points at, a pipe would wait for its writer. `ensureOrchestratorDir` makes a missing
+  replaced (`fsx.ErrNotRegular`): a symlink would lead the read to whatever it points at, a pipe would wait for its writer. `desk.EnsureDir` makes a missing
   `local.md` with an exclusive create, so it never writes over a save.
-  `rules.go`: a Desk's rules, `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and
+  `rules.go`: a Desk's rules (`Rules`, `SaveRules`; bridge's `rulesRouteHandler` the route), `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and
   the bundled rules.md, which every Desk gets as it is) and `PUT` `{text, baseRev}` (UTF-8, 64 KB, LF, a final newline; 409
   `conflict` with the file as it is; the log gets the byte count, never the text). No request carries a path: the
   file is its orchestrator's `local.md`, the name checked against the configured ones (a `local.md` the user made a
@@ -475,15 +481,15 @@ over model, fsx and, for todo's notes, activity. The rest is in `internal/bridge
   `setTimeout`: `autoFocus` where the focus must be there as it mounts. Tailwind never finds a class written
   right before `${…}` in a template string (`self-end${x}`): leave a space. With no preflight, `border-dashed`
   dashes every side at the browser's default width: dash one edge with `[--tw-border-style:dashed]`
-- **Orchestrator desks** (called Homes until 2026-11-30; config.json and the API keep `orchestrators`): each a dir of its own, `<data>/desks/<name>/` (desks.go): its `desk.json` (`label`, `repos`,
+- **Orchestrator desks** (called Homes until 2026-11-30; config.json and the API keep `orchestrators`): each a dir of its own, `<data>/desks/<name>/` (internal/desk's desk.go): its `desk.json` (`label`, `repos`,
   `schedules`) and `env.json`, their order config.json's `desk_order`.
-  `orchestrator.go` writes its orchestrator's cwd, `<data>/desks/<name>/orchestrator/` (data = `$XDG_DATA_HOME` or
-  `~/.local/share`, + `herdr-yoicks`: `dataDir`) at bridge start and before each start: CLAUDE.md
+  internal/desk's `orchestrator.go` writes its orchestrator's cwd, `<data>/desks/<name>/orchestrator/` (data = `$XDG_DATA_HOME` or
+  `~/.local/share`, + `herdr-yoicks`: `desk.DataDir`) at bridge start and before each start: CLAUDE.md
   (imports rules.md, then the user's local.md, which is created once and never overwritten),
   rules.md (the bundled `orchestrator/rules.md`) and `.claude/settings.json` (agent view off, `disableAgentView`; no
   permissions: its tools are on its command line). Each runs as the bridge's own child (**Headless orchestrators**, below), with the entry's
   `env`, from its Desk's Start (`POST /api/orchestrators/:name/start`); the TUI mode (an agent in a herdr pane) is gone. Without
-  any Desk, there is one named `default` (`prepareDesks` makes its dir). Typically one per Claude account. The state's `orchestrators[]` is built
+  any Desk, there is one named `default` (`desk.Prepare` makes its dir). Typically one per Claude account. The state's `orchestrators[]` is built
   from the runners (`clientState`): `paneId` `hl:<name>` while its child runs, `agents` its account's agent panes.
   A fresh app open (empty hash) lands on a **Desk** (`#/desk/<name>`; bare `#/desk` = the one used
   last on this phone, running or not, else the first running, else the first configured). There is always one: with
@@ -729,7 +735,7 @@ over model, fsx and, for todo's notes, activity. The rest is in `internal/bridge
   end (until its pane goes, its worktree is removed, a newer prompt, Stop or Clear), so a turn it
   takes up on its own (a background task's event, the user in its pane; not a `done → idle`, a look)
   wakes it too, once that end has held 10 s (`resumeQuiet`: a flap wakes once); the watches are saved and
-  re-armed after a restart. Every Desk gets rules.md as bundled; what it gets is pinned by `orchestrator_golden_test.go`. `tools/fakeclaude`
+  re-armed after a restart. Every Desk gets rules.md as bundled; what it gets is pinned by internal/desk's `orchestrator_test.go` (`TestOrchestratorGolden`). `tools/fakeclaude`
   (built as `claude`; `YOICKS_CLAUDE_BIN` points the bridge at it) stands in for Claude Code in
   tests and checks, MCP calls included. A Desk starts no child until its Start (or a restart of the bridge while it ran:
   its saved `wanted`).

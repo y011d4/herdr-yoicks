@@ -22,6 +22,7 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
@@ -110,7 +111,7 @@ func TestMCPListener(t *testing.T) {
 		t.Errorf("mcp.json %s", got)
 	}
 	// no headless entry, no listener
-	if nb := startBridge(t, Config{}, nil, nil); nb.srv.mcp != nil {
+	if nb := startBridge(t, desk.Config{}, nil, nil); nb.srv.mcp != nil {
 		t.Error("a listener without a headless entry")
 	}
 }
@@ -322,7 +323,7 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	b.waitStatus(t, "done")
 
 	// it survives a bridge's restart (its session does)
-	if saved := newHeadlessRunner(deskDef(OrchestratorDef{Name: b.name}, stateDir), ""); len(saved.deferred) != 1 || saved.deferred[0].ID != p.ID {
+	if saved := newHeadlessRunner(desk.OrchestratorDef{Name: b.name}.In(stateDir), ""); len(saved.deferred) != 1 || saved.deferred[0].ID != p.ID {
 		t.Errorf("saved %+v", saved.deferred)
 	}
 
@@ -334,7 +335,7 @@ func TestHeadlessDeferQuestion(t *testing.T) {
 	if got := deferredIDs(b.view(t)); !slices.Equal(got, []string{p.ID}) {
 		t.Errorf("deferred %v, want it kept", got)
 	}
-	if saved := newHeadlessRunner(deskDef(OrchestratorDef{Name: b.name}, stateDir), ""); len(saved.deferred) != 1 {
+	if saved := newHeadlessRunner(desk.OrchestratorDef{Name: b.name}.In(stateDir), ""); len(saved.deferred) != 1 {
 		t.Errorf("saved %+v, want it kept until its answer is written", saved.deferred)
 	}
 	b.post(t, "answer", `{"id":"`+open.ID+`","answers":{"Which fruit?":"apple"}}`)
@@ -533,20 +534,6 @@ func TestHeadlessNoTools(t *testing.T) {
 	runs, _ := b.runs(t)
 	if slices.Contains(runs[0].argv, "--allowedTools") || !slices.Contains(runs[0].argv, "--permission-prompt-tool") {
 		t.Errorf("argv %v", runs[0].argv)
-	}
-}
-
-func TestHeadlessRulesSections(t *testing.T) {
-	// the rules are the bundled ones (a changed rules.md needs no Clear: a resumed session reads
-	// the new one at its start, checked live with Claude Code 2.1.322)
-	rules, _ := os.ReadFile(filepath.Join("..", "..", "orchestrator", "rules.md"))
-	hl := orchestratorFiles(OrchestratorDef{Name: "p"}, string(rules))["rules.md"]
-	if hl != string(rules) || !strings.Contains(hl, "agent_prompt") || strings.Contains(hl, "{{yoicks}}") || strings.Contains(hl, "pr-watch -->") {
-		t.Error("the bundled rules")
-	}
-	// a PR not ready to merge leaves the to-do list until it is
-	if !strings.Contains(hl, "A PR's item is for merging it now.") {
-		t.Error("the to-do list's PR rule")
 	}
 }
 

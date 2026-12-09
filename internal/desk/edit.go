@@ -1,4 +1,4 @@
-package bridge
+package desk
 
 // Saving config.json from the app (PATCH /api/config): the keys its forms have, written into the
 // file as it is, so that what they don't name stays where it was: other keys, an entry's other env
@@ -13,7 +13,6 @@ import (
 	"fmt"
 	"io/fs"
 	"maps"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -26,6 +25,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
@@ -92,9 +92,9 @@ func publicURLError(s string) string {
 }
 
 // envEditError is why a Desk's env change can't be saved ("" = it can). Taking a variable out is always allowed
-// (that is how one the bridge refuses leaves the file); setting one follows what a start refuses (refusedEnv) and
-// what never reaches the child (headlessEnv). Nothing else is refused (PATH, a proxy…): whoever has the token can
-// already make the orchestrator or a worker run anything, so such a variable is no new power.
+// (that is how one the bridge refuses leaves the file); setting one follows what a start refuses (Refused) and
+// what never reaches the child (the bridge's headlessEnv). Nothing else is refused (PATH, a proxy…): whoever has the
+// token can already make the orchestrator or a worker run anything, so such a variable is no new power.
 func envEditError(name string, value *string) string {
 	switch {
 	case !envNameRE.MatchString(name) || len(name) > maxEnvName:
@@ -103,7 +103,7 @@ func envEditError(name string, value *string) string {
 		return name + " has its own field"
 	case value == nil:
 		return ""
-	case isBillingVar(name):
+	case BillingVar(name):
 		return name + ": a headless orchestrator never runs with billing or auth variables"
 	case name == "HOME" || name == "XDG_CONFIG_HOME":
 		return name + ": a headless orchestrator runs in the bridge's home (pick its account with CLAUDE_CONFIG_DIR)"
@@ -130,7 +130,7 @@ func profileEditError(name string, argv *[]string) string {
 		return ""
 	case !printable(name):
 		return "a profile's name: one line"
-	case name == "__proto__" || name == "constructor" || name == "prototype": // parseLaunchProfiles skips these
+	case name == "__proto__" || name == "constructor" || name == "prototype": // ParseProfiles skips these
 		return "a profile's name: " + strconv.Quote(name) + " is never read"
 	case len(*argv) == 0 || len(*argv) > maxArgs:
 		return fmt.Sprintf("%s: a command, at most %d arguments", name, maxArgs)
@@ -157,7 +157,7 @@ func dirPath(p string) bool {
 // said instead of dropping the entry.
 func (e ConfigEdit) check() string {
 	if e.PublicURL != nil {
-		if why := publicURLError(strings.TrimRight(jsTrim(*e.PublicURL), "/")); why != "" {
+		if why := publicURLError(strings.TrimRight(model.JSTrim(*e.PublicURL), "/")); why != "" {
 			return "publicUrl: " + why
 		}
 	}
@@ -170,7 +170,7 @@ func (e ConfigEdit) check() string {
 		}
 	}
 	if e.Schedules != nil {
-		if !orchestratorNameRE.MatchString(e.Schedules.Desk) {
+		if !nameRE.MatchString(e.Schedules.Desk) {
 			return "schedules.desk: a Desk's name"
 		}
 		if e.Schedules.List == nil { // left out, or null: never a way to take every schedule out
@@ -201,7 +201,7 @@ func (e ConfigEdit) check() string {
 	for i, h := range desks {
 		at := fmt.Sprintf("orchestrators[%d]", i)
 		switch {
-		case !orchestratorNameRE.MatchString(h.Name) || len(h.Name) > 32:
+		case !nameRE.MatchString(h.Name) || len(h.Name) > 32:
 			return at + ".name: letters, digits, - and _ (at most 32)"
 		case seen[h.Name]:
 			return at + ".name: " + h.Name + " is there twice"
@@ -242,7 +242,7 @@ func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 		}
 	}
 	if e.PublicURL != nil {
-		if u := strings.TrimRight(jsTrim(*e.PublicURL), "/"); u == "" { // as the bridge reads it
+		if u := strings.TrimRight(model.JSTrim(*e.PublicURL), "/"); u == "" { // as the bridge reads it
 			top.Del("public_url")
 		} else {
 			top.Set("public_url", u)
@@ -292,7 +292,7 @@ func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 		if nameRaw, ok := obj.Get("name"); err == nil && ok {
 			json.Unmarshal(nameRaw, &name)
 		}
-		if _, dup := byName[name]; err != nil || !orchestratorNameRE.MatchString(name) || dup {
+		if _, dup := byName[name]; err != nil || !nameRE.MatchString(name) || dup {
 			ignored = append(ignored, raw)
 			continue
 		}
@@ -305,9 +305,9 @@ func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 			obj = fsx.Object{}
 			obj.Set("name", h.Name)
 		}
-		if label := jsTrim(h.Label); label == "" {
+		if label := model.JSTrim(h.Label); label == "" {
 			obj.Del("label")
-		} else if old, _ := obj.Get("label"); string(old) != string(must(marshalRaw(label))) {
+		} else if old, _ := obj.Get("label"); string(old) != string(must(model.MarshalRaw(label))) {
 			obj.Set("label", label)
 		}
 		env := fsx.Object{}
@@ -377,7 +377,7 @@ func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 
 func must[T any](v T, _ error) T { return v }
 
-// applySchedules writes a Desk's schedules into the file's object, each where the file has it by id, with
+// apply writes a Desk's schedules into the file's object, each where the file has it by id, with
 // what the app doesn't set left as written; what it did, by id, for the log and the PC (never a command
 // or a prompt: workers read the log), or why it can't (the Desk isn't in the file).
 func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
@@ -393,7 +393,7 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 		if nameRaw, ok := obj.Get("name"); err == nil && ok {
 			json.Unmarshal(nameRaw, &name)
 		}
-		if err != nil || !orchestratorNameRE.MatchString(name) {
+		if err != nil || !nameRE.MatchString(name) {
 			continue
 		}
 		usable = true
@@ -463,7 +463,7 @@ func (se SchedulesEdit) apply(top *fsx.Object) (note, problem string) {
 	}
 	raws[at] = must(entry.MarshalJSON())
 	top.Set("orchestrators", raws)
-	return se.Desk + "'s schedules: " + firstNonEmpty(strings.Join(ids, ", "), "none"), ""
+	return se.Desk + "'s schedules: " + model.FirstNonEmpty(strings.Join(ids, ", "), "none"), ""
 }
 
 // keys is what the edit changes, as config.json names it.
@@ -525,73 +525,46 @@ func (e ConfigEdit) notes() []string {
 	return notes
 }
 
-// configSaved is PATCH /api/config's answer.
-type configSaved struct {
-	Rev           string   `json:"rev"`
-	RestartNeeded []string `json:"restartNeeded"`
-}
-
-// configBodyLimit is PATCH /api/config's: past bodyLimit, as a Desk's schedules alone, all of them each time, can be
-// (10 of a 1000-character instruction, 4 bytes a character, and an 8000-byte command whose quotes JSON escapes: ~205 KB,
-// as the app's JSON.stringify writes them).
-const configBodyLimit = 256 * 1024
-
-// configPatch is PATCH /api/config {baseRev, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}.
-func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
-	data := readBodyBytes(w, r, configBodyLimit)
-	if data == nil {
-		return
+// Save writes edit into config.json and the Desks' files of the bridge running on cfg, while they are still those of
+// baseRev. what is what it saved for the log and the PC: the keys, and the env variables' and the profiles' names, never
+// a value ("" = nothing changed: nothing written, rev the files' as read). runner is what the bridge has of a Desk: a
+// runner from its start, and whether its orchestrator runs. A refusal is a *model.LifecycleError.
+func Save(cfg Config, edit ConfigEdit, baseRev string, runner func(name string) (known, running bool)) (what, rev string, err error) {
+	refuse := func(status int, code, message string) (string, string, error) {
+		return "", "", &model.LifecycleError{Status: status, Code: code, Message: message}
 	}
-	var body struct {
-		BaseRev *string `json:"baseRev"`
-		ConfigEdit
-	}
-	dec := json.NewDecoder(bytes.NewReader(data))
-	dec.DisallowUnknownFields() // a key the form doesn't have (host, port, notify_url…) is no edit
-	if err := dec.Decode(&body); err != nil || body.BaseRev == nil {
-		jsonError(w, http.StatusBadRequest, "invalid_params", "baseRev, and canary, publicUrl, orchestrators, launchProfiles or schedules (no other key can be set from the app)")
-		return
-	}
-	edit := body.ConfigEdit
 	if edit.Schedules != nil { // as the bridge reads a command (internal/schedule)
 		for i := range edit.Schedules.List {
 			edit.Schedules.List[i].Command = strings.TrimSpace(edit.Schedules.List[i].Command)
 		}
 	}
 	if len(edit.keys()) == 0 {
-		jsonError(w, http.StatusBadRequest, "invalid_params", "nothing to change: canary, publicUrl, orchestrators, launchProfiles or schedules")
-		return
+		return refuse(400, "invalid_params", "nothing to change: canary, publicUrl, orchestrators, launchProfiles or schedules")
 	}
 	if why := edit.check(); why != "" {
-		jsonError(w, http.StatusBadRequest, "invalid_params", why)
-		return
+		return refuse(400, "invalid_params", why)
 	}
-	if _, _, problem, _ := diskConfig(s.cfg.File, s.cfg.DataDir); problem != "" {
-		jsonError(w, http.StatusConflict, "not_editable", problem)
-		return
+	if _, _, problem, _ := DiskConfig(cfg.File, cfg.DataDir); problem != "" {
+		return refuse(409, "not_editable", problem)
 	}
-	content, rev, err := fsx.ReadText(s.cfg.File)
+	content, rev, err := fsx.ReadText(cfg.File)
 	if err != nil {
-		jsonError(w, http.StatusInternalServerError, "error", "could not read config.json: "+err.Error())
-		return
+		return refuse(500, "error", "could not read config.json: "+err.Error())
 	}
 	top := fsx.Object{}
 	if rev != "" {
 		if top, err = fsx.ParseObject(content); err != nil {
-			jsonError(w, http.StatusConflict, "not_editable", "config.json isn't a JSON object: fix it at the PC")
-			return
+			return refuse(409, "not_editable", "config.json isn't a JSON object: fix it at the PC")
 		}
 	}
 	var parsed map[string]any
 	json.Unmarshal(content, &parsed)
-	desks, err := readDeskTexts(s.cfg.DataDir, deskOrder(parsed))
+	desks, err := readDeskTexts(cfg.DataDir, deskOrder(parsed))
 	if err != nil {
-		jsonError(w, http.StatusConflict, "not_editable", err.Error())
-		return
+		return refuse(409, "not_editable", err.Error())
 	}
-	if revOf(rev, desks.disk()) != *body.BaseRev {
-		jsonError(w, http.StatusConflict, "conflict", "config.json or a Desk's files changed on disk since they were read")
-		return
+	if revOf(rev, desks.disk()) != baseRev {
+		return refuse(409, "conflict", "config.json or a Desk's files changed on disk since they were read")
 	}
 	// the Desks as config.json had its orchestrators before them (apply edits them so): an entry each, desk.json's keys under the
 	// dir's name, and their env by name, env.json's; split back below
@@ -616,19 +589,18 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		return edit.Orchestrators != nil && slices.ContainsFunc(desks, func(d deskText) bool { return d.name == name }) &&
 			!slices.ContainsFunc(*edit.Orchestrators, func(e DeskEdit) bool { return e.Name == name })
 	}
-	for _, d := range s.cfg.Orchestrators {
-		if _, running := s.headless[d.Name].view(); running && takesOut(d.Name) {
-			jsonError(w, http.StatusConflict, "running", d.Name+" is running: stop it before taking it out")
-			return
+	for _, d := range cfg.Orchestrators {
+		if _, running := runner(d.Name); running && takesOut(d.Name) {
+			return refuse(409, "running", d.Name+" is running: stop it before taking it out")
 		}
 	}
-	edit.apply(&top, &envs, account.Home())
+	home := account.Home()
+	edit.apply(&top, &envs, home)
 	var scheduleNote string
 	if edit.Schedules != nil {
 		var problem string
 		if scheduleNote, problem = edit.Schedules.apply(&top); problem != "" {
-			jsonError(w, http.StatusConflict, "not_found", problem)
-			return
+			return refuse(409, "not_found", problem)
 		}
 	}
 	outs := splitDesks(&top, envs, desks)
@@ -641,26 +613,24 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 	same := configSame && !slices.ContainsFunc(desks, func(d deskText) bool { return takesOut(d.name) }) &&
 		!slices.ContainsFunc(outs, func(o deskOut) bool { return !o.deskSame || !o.envSame })
 	if same { // a Save with nothing changed: nothing to write, log or tell
-		jsonOK(w, okWith(configSaved{Rev: revOf(rev, desks.disk()), RestartNeeded: s.checkConfig()}))
-		return
+		return "", revOf(rev, desks.disk()), nil
 	}
-	if s.cfg.DataDir == "" && slices.ContainsFunc(outs, func(o deskOut) bool { return !o.deskSame || !o.envSame }) {
-		jsonError(w, http.StatusInternalServerError, "error", "the bridge has no data dir for its Desks")
-		return
+	if cfg.DataDir == "" && slices.ContainsFunc(outs, func(o deskOut) bool { return !o.deskSame || !o.envSame }) {
+		return refuse(500, "error", "the bridge has no data dir for its Desks")
 	}
 	// a Desk taken out since the bridge's start, added again: its runner still holds its session, to-dos and env, which
 	// would come back into the new dir
 	for _, o := range outs {
-		if o.new && s.headless[o.name] != nil {
-			jsonError(w, http.StatusConflict, "restart_first", o.name+" was taken out since the bridge started: restart it before adding "+o.name+" again")
-			return
+		if !o.new {
+			continue
+		}
+		if known, _ := runner(o.name); known {
+			return refuse(409, "restart_first", o.name+" was taken out since the bridge started: restart it before adding "+o.name+" again")
 		}
 		// a dir there that is no Desk (no desk.json) is the user's, never taken over: said before anything moves
-		if dir := filepath.Join(s.cfg.DataDir, "desks", o.name); o.new {
-			if _, err := os.Lstat(dir); err == nil {
-				jsonError(w, http.StatusConflict, "exists", abbrevHome(dir, account.Home())+" is there already, and isn't a Desk's: move it away at the PC")
-				return
-			}
+		dir := filepath.Join(cfg.DataDir, "desks", o.name)
+		if _, err := os.Lstat(dir); err == nil {
+			return refuse(409, "exists", abbrevHome(dir, home)+" is there already, and isn't a Desk's: move it away at the PC")
 		}
 	}
 	// the Desks this save takes out go first, so one that can't go (it started meanwhile, its dir can't be moved) stops
@@ -671,21 +641,17 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		if !takesOut(d.name) {
 			continue
 		}
-		def := deskDef(OrchestratorDef{Name: d.name}, s.cfg.DataDir)
-		if h := s.headless[d.name]; h != nil {
-			if _, running := h.view(); running { // started since the look above
-				jsonError(w, http.StatusConflict, "running", d.name+" is running: stop it before taking it out")
-				return
-			}
+		def := OrchestratorDef{Name: d.name}.In(cfg.DataDir)
+		if known, running := runner(d.name); known && running { // started since the look above
+			return refuse(409, "running", d.name+" is running: stop it before taking it out")
 		}
-		to, err := removeDesk(def, now)
+		to, err := remove(def, now)
 		if err != nil {
-			jsonError(w, http.StatusInternalServerError, "error", "could not move "+abbrevHome(def.Desk, account.Home())+" to removed/: "+err.Error())
-			return
+			return refuse(500, "error", "could not move "+abbrevHome(def.Desk, home)+" to removed/: "+err.Error())
 		}
 		if to != "" { // in the log at once: a write after it may still fail the save
-			logf("[config] %s taken out from the web UI: its files moved to %s", d.name, abbrevHome(to, account.Home()))
-			notes = append(notes, d.name+"'s files moved to "+abbrevHome(to, account.Home()))
+			Logf("[config] %s taken out from the web UI: its files moved to %s", d.name, abbrevHome(to, home))
+			notes = append(notes, d.name+"'s files moved to "+abbrevHome(to, home))
 		}
 	}
 	// each Desk's env.json, then its desk.json (a new one's dir is a Desk once that is there), then config.json.
@@ -695,79 +661,50 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
 		if o.deskSame && o.envSame {
 			continue
 		}
-		dir := filepath.Join(s.cfg.DataDir, "desks", o.name)
+		dir := filepath.Join(cfg.DataDir, "desks", o.name)
 		if o.new { // its dir: one there that is no Desk (no desk.json) is the user's, never taken over
 			err := os.MkdirAll(filepath.Dir(dir), 0o700)
 			if err == nil {
 				err = os.Mkdir(dir, 0o700)
 			}
 			if errors.Is(err, fs.ErrExist) {
-				jsonError(w, http.StatusConflict, "exists", abbrevHome(dir, account.Home())+" is there already, and isn't a Desk's: move it away at the PC")
-				return
+				return refuse(409, "exists", abbrevHome(dir, home)+" is there already, and isn't a Desk's: move it away at the PC")
 			} else if err != nil {
-				jsonError(w, http.StatusInternalServerError, "error", "could not make "+dir+": "+err.Error())
-				return
+				return refuse(500, "error", "could not make "+dir+": "+err.Error())
 			}
 		}
 		if !o.envSame {
 			_, err := fsx.SaveText(filepath.Join(dir, "env.json"), filepath.Join(dir, "backups", "env.json"), o.envRev, o.env, now)
-			if saveFailed(w, o.name+"'s env.json", err) {
-				return
+			if err != nil {
+				return "", "", saveError(o.name+"'s env.json", err)
 			}
 		}
 		if !o.deskSame {
 			_, err := fsx.SaveText(filepath.Join(dir, "desk.json"), filepath.Join(dir, "backups", "desk.json"), o.deskRev, o.desk, now)
-			if saveFailed(w, o.name+"'s desk.json", err) {
-				return
+			if err != nil {
+				return "", "", saveError(o.name+"'s desk.json", err)
 			}
 		}
 	}
 	if !configSame {
 		if rev == "" { // the first file: its directory may not be there yet (a bridge run by hand)
-			if err := os.MkdirAll(filepath.Dir(s.cfg.File), 0o700); err != nil {
-				jsonError(w, http.StatusInternalServerError, "error", "could not make the config dir: "+err.Error())
-				return
+			if err := os.MkdirAll(filepath.Dir(cfg.File), 0o700); err != nil {
+				return refuse(500, "error", "could not make the config dir: "+err.Error())
 			}
 		}
-		_, err := fsx.SaveText(s.cfg.File, filepath.Join(s.cfg.StateDir, "backups", "config.json"), rev, out, now)
-		if saveFailed(w, "config.json", err) {
-			return
+		if _, err := fsx.SaveText(cfg.File, filepath.Join(cfg.StateDir, "backups", "config.json"), rev, out, now); err != nil {
+			return "", "", saveError("config.json", err)
 		}
 	}
-	keys := strings.Join(edit.keys(), ", ")
+	what = strings.Join(edit.keys(), ", ")
 	notes = append(edit.notes(), notes...)
 	if scheduleNote != "" {
 		notes = append(notes, scheduleNote)
 	}
 	if len(notes) > 0 {
-		keys += " (" + strings.Join(notes, "; ") + ")"
+		what += " (" + strings.Join(notes, "; ") + ")"
 	}
-	logf("[config] saved from the web UI: %s", keys) // the keys, the env variables' and the profiles' names, never a value
-	stale := s.checkConfig()
-	// said at the PC too: a change to what the bridge does, made from a phone (never for an e2e preview's Desks)
-	if slices.ContainsFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return !strings.HasPrefix(d.Name, "wc-") }) {
-		body := keys
-		if len(stale) > 0 {
-			body += " (takes effect when the bridge restarts)"
-		}
-		// where the next connect QR sends the token: the address itself, so a change nobody at the PC made is seen
-		if edit.PublicURL != nil {
-			if u := strings.TrimRight(jsTrim(*edit.PublicURL), "/"); u == "" {
-				body += ". The connect QR no longer has a public URL"
-			} else {
-				body += ". The connect QR now points at " + u
-			}
-		}
-		s.bg.Go(func() {
-			s.rpc("notification.show", map[string]any{"title": "yoicks: settings changed from the app", "body": body, "sound": "none"})
-		})
-	}
-	if edit.Schedules != nil { // a new check's baseline at once, and the State's next times
-		s.lookSoon()
-	}
-	s.broadcastState()
-	_, saved, _, _ := diskConfig(s.cfg.File, s.cfg.DataDir) // the files as written
-	jsonOK(w, okWith(configSaved{Rev: saved, RestartNeeded: stale}))
+	return what, "", nil
 }
 
 // deskText is a Desk's two files as a save edits them: their text and rev (fsx.ReadText's), and their objects (envObj nil:
@@ -799,7 +736,7 @@ func (ds deskTexts) names() []string {
 	return names
 }
 
-// readDeskTexts reads data's Desks (readDesks) for a save: only regular files that are JSON objects (diskConfig said
+// readDeskTexts reads data's Desks (readDesks) for a save: only regular files that are JSON objects (DiskConfig said
 // so before; read again here, an error says what changed meanwhile).
 func readDeskTexts(data string, order []string) (deskTexts, error) {
 	var out deskTexts
@@ -849,7 +786,7 @@ func splitDesks(top *fsx.Object, envs fsx.Object, was deskTexts) []deskOut {
 		if n, ok := obj.Get("name"); err == nil && ok {
 			json.Unmarshal(n, &name)
 		}
-		if err != nil || !orchestratorNameRE.MatchString(name) || slices.ContainsFunc(outs, func(o deskOut) bool { return o.name == name }) {
+		if err != nil || !nameRE.MatchString(name) || slices.ContainsFunc(outs, func(o deskOut) bool { return o.name == name }) {
 			continue // the app names usable ones only
 		}
 		obj.Del("name")
@@ -891,17 +828,13 @@ func indented(obj fsx.Object) []byte {
 	return out.Bytes()
 }
 
-// saveFailed answers a save of name (config.json, env.json) that failed, and says whether it did.
-func saveFailed(w http.ResponseWriter, name string, err error) bool {
+// saveError is why a save of name (config.json, env.json) failed.
+func saveError(name string, err error) error {
 	switch {
-	case err == nil:
-		return false
 	case errors.Is(err, fsx.ErrChanged):
-		jsonError(w, http.StatusConflict, "conflict", name+" changed on disk since it was read")
+		return &model.LifecycleError{Status: 409, Code: "conflict", Message: name + " changed on disk since it was read"}
 	case errors.Is(err, fsx.ErrNotRegular):
-		jsonError(w, http.StatusConflict, "not_editable", name+" isn't a regular file (a symlink?): edit it where it lives")
-	default:
-		jsonError(w, http.StatusInternalServerError, "error", "could not save "+name+": "+err.Error())
+		return &model.LifecycleError{Status: 409, Code: "not_editable", Message: name + " isn't a regular file (a symlink?): edit it where it lives"}
 	}
-	return true
+	return &model.LifecycleError{Status: 500, Code: "error", Message: "could not save " + name + ": " + err.Error()}
 }

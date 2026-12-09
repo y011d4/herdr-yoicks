@@ -26,6 +26,7 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -251,7 +252,7 @@ func critBridge(t *testing.T, tune func(*critReviews)) (b *testBridge, dir, repo
 	}
 	repo, _ = filepath.EvalSymlinks(repo)
 	os.Mkdir(filepath.Join(repo, "sub"), 0o700)
-	b = startBridge(t, Config{Orchestrators: []OrchestratorDef{deskDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, func(s *server) {
+	b = startBridge(t, desk.Config{Orchestrators: []desk.OrchestratorDef{desk.OrchestratorDef{Name: "h1"}.In(t.TempDir())}}, nil, func(s *server) {
 		s.crits.bin = os.Args[0]
 		if tune != nil {
 			tune(s.crits)
@@ -572,7 +573,7 @@ func TestCritDeliverPR(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("a pane's Claude account is read from /proc: Linux only")
 	}
-	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{deskDef(OrchestratorDef{Name: "h1"}, t.TempDir())}}, nil, nil)
+	b := startBridge(t, desk.Config{Orchestrators: []desk.OrchestratorDef{desk.OrchestratorDef{Name: "h1"}.In(t.TempDir())}}, nil, nil)
 	b.world.Add(fakeherdr.Pane{ID: "w1p", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Name: "w1", Pid: defaultAgent(t)})
 	rv := &critReview{critJob: critJob{desk: "h1", url: "https://github.com/o/r/pull/7", worker: "w1", account: account.ForConfigDir("", "")}}
 	if !b.srv.deliverReview(context.Background(), rv, "my review", false) {
@@ -616,7 +617,7 @@ func TestCritRoundTakenUp(t *testing.T) {
 		t.Skip("a pane's Claude account is read from /proc: Linux only")
 	}
 	setup := func(t *testing.T) (b *testBridge, clk *fakeherdr.FakeClock, deliver func() <-chan bool) {
-		b = startBridge(t, Config{}, nil, nil)
+		b = startBridge(t, desk.Config{}, nil, nil)
 		clk = fakeherdr.NewFakeClock()
 		b.world.SetClock(clk)
 		b.world.Add(fakeherdr.Pane{ID: "w1p", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "idle", Name: "w1", Pid: defaultAgent(t)})
@@ -1188,7 +1189,7 @@ func TestCritRefusals(t *testing.T) {
 		t.Errorf("crit ending as it starts: %d %s", code, out)
 	}
 	waitUntil(t, 5*time.Second, "the daemon it started is stopped", func() bool { _, err := os.Stat(filepath.Join(dir, "shutdown")); return err == nil })
-	none := startBridge(t, Config{}, nil, func(s *server) { s.crits.bin = "" })
+	none := startBridge(t, desk.Config{}, nil, func(s *server) { s.crits.bin = "" })
 	if code, out, _ := none.do(t, "POST", "/api/crit", none.token, []byte(`{"paneId":"p9"}`)); code != 404 || !strings.Contains(out, "crit_missing") {
 		t.Errorf("without crit: %d %s", code, out)
 	}

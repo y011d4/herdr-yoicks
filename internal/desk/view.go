@@ -1,16 +1,13 @@
-package bridge
+package desk
 
-// The bridge's configuration for the app's Settings: what config.json says, key by key, with what
-// must not leave the bridge masked, and the keys the running bridge hasn't taken up yet (it reads
-// the file at its start only). A restart asked for from the app takes them up: the bridge ends as
-// on a SIGTERM and runs itself again in the same process.
+// The bridge's configuration for the app's Settings: what config.json says, key by key, with what must not leave the
+// bridge masked, and the keys the running bridge hasn't taken up yet (it reads the file at its start only).
 
 import (
 	"encoding/json"
 	"errors"
 	"io/fs"
 	"maps"
-	"net/http"
 	"net/url"
 	"os"
 	"path/filepath"
@@ -20,6 +17,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
@@ -83,9 +81,9 @@ type ConfigProfile struct {
 	Builtin bool     `json:"builtin"` // one of the built-in three that config.json doesn't set
 }
 
-// restartKeys are the keys the bridge holds from its start, in the docs' order: a change to one
+// RestartKeys are the keys the bridge holds from its start, in the docs' order: a change to one
 // needs a restart. (public_url and canary are read by what uses them, each time.)
-func restartKeys(running, disk Config) []string {
+func RestartKeys(running, disk Config) []string {
 	keys := []string{}
 	add := func(changed bool, key string) {
 		if changed {
@@ -103,25 +101,25 @@ func restartKeys(running, disk Config) []string {
 	add(str(running.NotifyURL) != str(disk.NotifyURL), "notify_url")
 	add(!slices.EqualFunc(running.Orchestrators, disk.Orchestrators, func(a, b OrchestratorDef) bool {
 		// a label that is only the name: the default Desk with no entry has none, its entry (one a schedule's save makes) the name
-		return a.Name == b.Name && firstNonEmpty(a.Label, a.Name) == firstNonEmpty(b.Label, b.Name) && maps.Equal(a.Env, b.Env) && a.Problem == b.Problem
+		return a.Name == b.Name && model.FirstNonEmpty(a.Label, a.Name) == model.FirstNonEmpty(b.Label, b.Name) && maps.Equal(a.Env, b.Env) && a.Problem == b.Problem
 	}), "orchestrators")
 	add(!maps.EqualFunc(running.LaunchProfiles, disk.LaunchProfiles, func(a, b LaunchProfile) bool { return slices.Equal(a.Argv, b.Argv) }), "launch_profiles")
 	return keys
 }
 
-// diskConfig is config.json and the Desks' files in data (desks.go) in one read each, so that all of an answer speaks
-// of the same files: config.json's object with the Desks as its orchestrators (withDesks), their rev (revOf: "" unless
-// the app can save over them), what stands in the way of editing them from the app ("" = nothing), and whether the
-// bridge could start on config.json (a file that isn't there reads as an empty one; a Desk it can't read is refused
-// alone). Read through a link, as the bridge reads them at its start.
-func diskConfig(path, data string) (file map[string]any, rev, problem string, readable bool) {
+// DiskConfig is config.json and the Desks' files in data in one read each, so that all of an answer speaks of the same
+// files: config.json's object with the Desks as its orchestrators (withDesks), their rev (revOf: "" unless the app can
+// save over them), what stands in the way of editing them from the app ("" = nothing), and whether the bridge could
+// start on config.json (a file that isn't there reads as an empty one; a Desk it can't read is refused alone). Read
+// through a link, as the bridge reads them at its start.
+func DiskConfig(path, data string) (file map[string]any, rev, problem string, readable bool) {
 	if path == "" {
 		return withDesks(nil, readDesks(data, nil)), "", "the bridge runs without a config dir (HERDR_PLUGIN_CONFIG_DIR)", true
 	}
 	file, rev, problem, readable = diskJSON(path, "config.json", "the bridge would start on its defaults")
 	desks := readDesks(data, deskOrder(file))
 	for _, d := range desks {
-		problem = firstNonEmpty(problem, d.problem)
+		problem = model.FirstNonEmpty(problem, d.problem)
 	}
 	return withDesks(file, desks), revOf(rev, desks), problem, readable
 }
@@ -139,7 +137,7 @@ func revOf(configRev string, desks []diskDesk) string {
 	return fsx.Rev([]byte(strings.Join(parts, " ")))
 }
 
-// diskJSON is one of diskConfig's files (name: as the app names it; broken: what the bridge does with one that
+// diskJSON is one of DiskConfig's files (name: as the app names it; broken: what the bridge does with one that
 // isn't a JSON object).
 func diskJSON(path, name, broken string) (obj map[string]any, rev, problem string, readable bool) {
 	notRegular := name + " isn't a regular file (a symlink?): edit it where it lives"
@@ -162,23 +160,6 @@ func diskJSON(path, name, broken string) (obj map[string]any, rev, problem strin
 	return obj, fsx.Rev(b), "", true
 }
 
-// stale notes the keys the running bridge hasn't taken up of a config.json as read (none while the
-// file can't be read: there is nothing to take up).
-func (s *server) stale(file map[string]any, readable bool) []string {
-	keys := []string{}
-	if readable {
-		keys = restartKeys(s.cfg, configFrom(file))
-	}
-	s.configStale.Store(&keys)
-	return keys
-}
-
-// checkConfig looks at config.json again (each minute).
-func (s *server) checkConfig() []string {
-	file, _, _, readable := diskConfig(s.cfg.File, s.cfg.DataDir)
-	return s.stale(file, readable)
-}
-
 // abbrevHome is path with the home dir as ~.
 func abbrevHome(path, home string) string {
 	if home != "" && (path == home || strings.HasPrefix(path, home+"/")) {
@@ -187,16 +168,16 @@ func abbrevHome(path, home string) string {
 	return path
 }
 
-// configView reads config.json for the app.
-func (s *server) configView() ConfigView {
+// View is config.json as DiskConfig read it (file, rev, problem) for the app, beside the bridge running on cfg; stale is
+// the keys it hasn't taken up.
+func View(cfg Config, file map[string]any, rev, problem string, stale []string) ConfigView {
 	home := account.Home()
-	file, rev, problem, readable := diskConfig(s.cfg.File, s.cfg.DataDir)
-	disk := configFrom(file)
-	v := ConfigView{Rev: rev, Problem: problem, RestartNeeded: s.stale(file, readable),
-		Listen:        ConfigListen{Host: s.cfg.Host, Port: s.cfg.Port, HostFrom: "default", PortFrom: "default"},
+	disk := ConfigFrom(file)
+	v := ConfigView{Rev: rev, Problem: problem, RestartNeeded: stale,
+		Listen:        ConfigListen{Host: cfg.Host, Port: cfg.Port, HostFrom: "default", PortFrom: "default"},
 		Canary:        file["canary"] != false,
 		Orchestrators: []ConfigDesk{}, LaunchProfiles: []ConfigProfile{}, Timezone: localZoneName(), HomeDir: home}
-	schedules := fileSchedules(file)
+	schedules := Schedules(file)
 	if _, ok := file["host"].(string); ok {
 		v.Listen.HostFrom = "config"
 	}
@@ -233,7 +214,7 @@ func (s *server) configView() ConfigView {
 				h.OtherEnv = append(h.OtherEnv, k)
 			}
 		}
-		if _, msg := (&headlessRunner{def: d}).refusedEnv(); msg != "" {
+		if _, msg := d.Refused(); msg != "" {
 			h.Problem = msg
 		} else if dir := d.Env["CLAUDE_CONFIG_DIR"]; dir != "" {
 			if info, err := os.Stat(dir); err != nil || !info.IsDir() {
@@ -245,7 +226,7 @@ func (s *server) configView() ConfigView {
 	names := slices.Sorted(maps.Keys(disk.LaunchProfiles))
 	// the built-in ones first, in their order
 	slices.SortStableFunc(names, func(a, b string) int {
-		ia, ib := slices.Index(defaultProfileOrder, a), slices.Index(defaultProfileOrder, b)
+		ia, ib := slices.Index(ProfileOrder, a), slices.Index(ProfileOrder, b)
 		switch {
 		case ia >= 0 && ib >= 0:
 			return ia - ib
@@ -258,47 +239,18 @@ func (s *server) configView() ConfigView {
 	})
 	set, _ := file["launch_profiles"].(map[string]any)
 	for _, name := range names {
-		_, builtin := defaultLaunchProfiles[name]
+		_, builtin := DefaultProfiles[name]
 		_, inFile := set[name]
 		v.LaunchProfiles = append(v.LaunchProfiles, ConfigProfile{Name: name, Argv: disk.LaunchProfiles[name].Argv, Builtin: builtin && !inFile})
 	}
 	return v
 }
 
-// restartRoute is POST /api/bridge/restart: the bridge ends as on a SIGTERM (its orchestrators
-// stopped, to be resumed) and runs itself again, taking up config.json. Refused where the app
-// couldn't follow it or it couldn't come back: a file that doesn't parse (the bridge would start
-// on its defaults), a host or port that changed (the phone's way in goes through the old one), a
-// binary that is gone.
-func (s *server) restartRoute(w http.ResponseWriter) {
-	file, _, problem, readable := diskConfig(s.cfg.File, s.cfg.DataDir)
-	disk := configFrom(file)
-	switch {
-	case s.restart == nil:
-		jsonError(w, http.StatusNotImplemented, "error", "this bridge can't restart itself")
-	case !readable:
-		jsonError(w, http.StatusConflict, "config_unreadable", problem)
-	case disk.Host != s.cfg.Host || disk.Port != s.cfg.Port:
-		jsonError(w, http.StatusConflict, "listen_changed", "config.json changes the host or port: restart the bridge at the PC")
-	case !isExecutable(selfExe):
-		jsonError(w, http.StatusConflict, "no_binary", "the bridge's binary isn't at "+selfExe+" any more: restart it at the PC")
-	default:
-		logf("[config] restart asked from the web UI")
-		jsonOK(w, okWith(struct{}{}))
-		s.restart()
-	}
-}
-
-func isExecutable(path string) bool {
-	info, err := os.Stat(path)
-	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
-}
-
 // localZoneName is the PC's time zone: TZ's, else the zone /etc/localtime links to (Asia/Tokyo),
 // else its abbreviation now (Go names time.Local "Local").
 func localZoneName() string {
 	if tz, set := os.LookupEnv("TZ"); set {
-		return firstNonEmpty(strings.TrimPrefix(tz, ":"), "UTC") // Go's time.Local for an empty TZ
+		return model.FirstNonEmpty(strings.TrimPrefix(tz, ":"), "UTC") // Go's time.Local for an empty TZ
 	}
 	if p, err := filepath.EvalSymlinks("/etc/localtime"); err == nil {
 		if _, name, ok := strings.Cut(p, "zoneinfo/"); ok {

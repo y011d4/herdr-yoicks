@@ -12,6 +12,7 @@ import (
 	"slices"
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 )
 
@@ -41,25 +42,25 @@ func runningAgents(rpc Rpc, acct string, names []string) (map[string]bool, error
 	return running, nil
 }
 
-// todoStatusLines is todo-status' answer for desk (one of desks, config.json's): ask is gh's lookup, running herdr's (by
+// todoStatusLines is todo-status' answer for the Desk name (one of desks, config.json's): ask is gh's lookup, running herdr's (by
 // the Desk's account, its env's CLAUDE_CONFIG_DIR as its child runs under).
-func todoStatusLines(desk string, desks []OrchestratorDef, ask func(context.Context, []string) (map[string]todo.PRInfo, error),
+func todoStatusLines(name string, desks []desk.OrchestratorDef, ask func(context.Context, []string) (map[string]todo.PRInfo, error),
 	running func(account string, names []string) (map[string]bool, error)) ([]string, error) {
-	at := slices.IndexFunc(desks, func(d OrchestratorDef) bool { return d.Name == desk })
+	at := slices.IndexFunc(desks, func(d desk.OrchestratorDef) bool { return d.Name == name })
 	if at < 0 {
-		return nil, fmt.Errorf("no Desk named %s (no desk.json in its desks/ dir)", desk)
+		return nil, fmt.Errorf("no Desk named %s (no desk.json in its desks/ dir)", name)
 	}
 	d := desks[at]
-	return todo.StatusLines(d.stateFile("todos.json"), account.ForConfigDir(d.Env["CLAUDE_CONFIG_DIR"], ""), ask, running)
+	return todo.StatusLines(d.StateFile("todos.json"), account.ForConfigDir(d.Env["CLAUDE_CONFIG_DIR"], ""), ask, running)
 }
 
 // deskCheck runs a check of a Desk's to-do list as `yoicks <name> <desk>`, its lines on stdout.
-func (c cli) deskCheck(name string, lines func(string, []OrchestratorDef) ([]string, error)) int {
+func (c cli) deskCheck(name string, lines func(string, []desk.OrchestratorDef) ([]string, error)) int {
 	if c.arg(0) == "" || c.arg(1) != "" {
 		fmt.Fprintln(os.Stderr, "usage: yoicks "+name+" <desk>")
 		return 2
 	}
-	out, err := lines(c.arg(0), configFrom(readConfig()).Orchestrators) // by hand too: herdr's config dir
+	out, err := lines(c.arg(0), desk.ConfigFrom(readConfig()).Orchestrators) // by hand too: herdr's config dir
 	if err != nil {
 		fmt.Fprintln(os.Stderr, "yoicks "+name+": "+err.Error())
 		return 1
@@ -71,8 +72,8 @@ func (c cli) deskCheck(name string, lines func(string, []OrchestratorDef) ([]str
 }
 
 func (c cli) todoStatus() int {
-	return c.deskCheck("todo-status", func(desk string, desks []OrchestratorDef) ([]string, error) {
-		return todoStatusLines(desk, desks, todo.GHPRStates, func(account string, names []string) (map[string]bool, error) {
+	return c.deskCheck("todo-status", func(name string, desks []desk.OrchestratorDef) ([]string, error) {
+		return todoStatusLines(name, desks, todo.GHPRStates, func(account string, names []string) (map[string]bool, error) {
 			return runningAgents(rpc5s, account, names)
 		})
 	})

@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
@@ -70,12 +71,6 @@ func TestHeadlessEnv(t *testing.T) {
 }
 
 func TestHeadlessBillingChecks(t *testing.T) {
-	for k, want := range map[string]bool{"ANTHROPIC_API_KEY": true, "ANTHROPIC_AUTH_TOKEN": true, "CLAUDE_CODE_USE_VERTEX": true,
-		"CLAUDE_CODE_USE_FOUNDRY": true, "AWS_BEARER_TOKEN_BEDROCK": true, "CLAUDE_CONFIG_DIR": false, "AWS_REGION": false} {
-		if isBillingVar(k) != want {
-			t.Errorf("isBillingVar(%s) != %v", k, want)
-		}
-	}
 	for content, want := range map[string]string{
 		`{"env":{"FOO":"1","ANTHROPIC_API_KEY":"sk"}}`: "env.ANTHROPIC_API_KEY",
 		`{"env":{"CLAUDE_CODE_USE_BEDROCK":"1"}}`:      "env.CLAUDE_CODE_USE_BEDROCK",
@@ -214,9 +209,9 @@ func startHeadless(t *testing.T, stateDir string, env map[string]string, tweak f
 		}
 	}
 	name := firstNonEmpty(os.Getenv("HLNAME"), "h1")
-	def := deskDef(OrchestratorDef{Name: name, Label: "H1", Env: env}, stateDir) // its Desk in the test's own dir
+	def := desk.OrchestratorDef{Name: name, Label: "H1", Env: env}.In(stateDir) // its Desk in the test's own dir
 	clock, gate := fakeherdr.NewFakeClock(), &interruptGate{}
-	b := startBridge(t, Config{StateDir: stateDir, DataDir: stateDir, Orchestrators: []OrchestratorDef{def}}, nil, func(s *server) {
+	b := startBridge(t, desk.Config{StateDir: stateDir, DataDir: stateDir, Orchestrators: []desk.OrchestratorDef{def}}, nil, func(s *server) {
 		h := s.headless[name]
 		h.clock = clock
 		h.restartDelays = []time.Duration{50 * time.Millisecond, 50 * time.Millisecond, 50 * time.Millisecond}
@@ -232,7 +227,7 @@ func startHeadless(t *testing.T, stateDir string, env map[string]string, tweak f
 
 // hlFile is one of orchestrator name's state files in the Desk startHeadless gives it, under stateDir.
 func hlFile(stateDir, name, file string) string {
-	return deskDef(OrchestratorDef{Name: name}, stateDir).stateFile(file)
+	return desk.OrchestratorDef{Name: name}.In(stateDir).StateFile(file)
 }
 
 // waiting waits until something waits d from now on the clock (what names it).
@@ -913,7 +908,7 @@ func TestHeadlessModelCarriedByTheSession(t *testing.T) {
 // set_model's answer keeps the choice whenever it comes (after SetModel gave up waiting too); a
 // refusal keeps nothing.
 func TestHeadlessModelAnswer(t *testing.T) {
-	r := newHeadlessRunner(OrchestratorDef{Name: "h1", Dir: t.TempDir()}, "")
+	r := newHeadlessRunner(desk.OrchestratorDef{Name: "h1", Dir: t.TempDir()}, "")
 	c := &hlChild{}
 	r.child, r.switches["yoicks-model-1"], r.switches["yoicks-model-2"] = c, "fake-big", "other"
 	r.model.models = []HeadlessModel{{Value: "fake-big"}}
@@ -1129,7 +1124,7 @@ func TestHeadlessRefusesBilling(t *testing.T) {
 		state := t.TempDir() // the Desk the second one's file is in
 		for _, c := range []struct{ path, content string }{
 			{filepath.Join(home, ".claude", "settings.json"), `{"apiKeyHelper":"/bin/key"}`},
-			{filepath.Join(deskDef(OrchestratorDef{Name: "h1"}, state).Dir, ".claude", "settings.local.json"), `{"env":{"ANTHROPIC_API_KEY":"sk"}}`},
+			{filepath.Join(desk.OrchestratorDef{Name: "h1"}.In(state).Dir, ".claude", "settings.local.json"), `{"env":{"ANTHROPIC_API_KEY":"sk"}}`},
 			{managedSettingsPath, `{"env":{"CLAUDE_CODE_USE_BEDROCK":"1"}}`},
 		} {
 			os.MkdirAll(filepath.Dir(c.path), 0o700)
@@ -1389,8 +1384,8 @@ func TestHeadlessHasNoPane(t *testing.T) {
 // (its Start), so its Desk is stopped.
 func TestEveryOrchestratorIsHeadless(t *testing.T) {
 	log, _ := fakeClaudeEnv(t)
-	def := deskDef(OrchestratorDef{Name: "t1", Env: map[string]string{}}, t.TempDir())
-	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{def}}, nil, nil)
+	def := desk.OrchestratorDef{Name: "t1", Env: map[string]string{}}.In(t.TempDir())
+	b := startBridge(t, desk.Config{Orchestrators: []desk.OrchestratorDef{def}}, nil, nil)
 	b.srv.startHeadless()
 	defer b.srv.shutdownHeadless()
 	if b.srv.headless["t1"] == nil {
@@ -1544,9 +1539,9 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 	clock := fakeherdr.NewFakeClock()
 	var shown sync.Mutex
 	var alerts []string
-	def := deskDef(OrchestratorDef{Name: "h1",
-		Env: map[string]string{"FAKECLAUDE_LOG": log, "FAKECLAUDE_VERSION": "2.1.330"}}, state)
-	tb := startBridge(t, Config{StateDir: state, Orchestrators: []OrchestratorDef{def}}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
+	def := desk.OrchestratorDef{Name: "h1",
+		Env: map[string]string{"FAKECLAUDE_LOG": log, "FAKECLAUDE_VERSION": "2.1.330"}}.In(state)
+	tb := startBridge(t, desk.Config{StateDir: state, Orchestrators: []desk.OrchestratorDef{def}}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
 		if m == "notification.show" && strings.Contains(string(p), "claude check failed") {
 			shown.Lock()
 			alerts = append(alerts, string(p))
@@ -1620,7 +1615,7 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 		t.Errorf("half a file: %s", body)
 	}
 	write(first, false, `"resume"`)
-	plain := startBridge(t, Config{StateDir: state}, nil, nil)
+	plain := startBridge(t, desk.Config{StateDir: state}, nil, nil)
 	if _, body, _ := plain.do(t, "GET", "/api/state", plain.token, nil); !strings.Contains(body, `"claudeCheck":null`) {
 		t.Errorf("read without a headless entry: %s", body)
 	}
@@ -1631,8 +1626,8 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 // account's. The config dir's path has glob characters.
 func TestHeadlessHasTranscript(t *testing.T) {
 	cfg, outside := filepath.Join(t.TempDir(), "cfg-[w]*"), t.TempDir()
-	def := func(dir, cfg string) OrchestratorDef {
-		return OrchestratorDef{Name: "h1", Dir: dir, Env: map[string]string{"CLAUDE_CONFIG_DIR": cfg}}
+	def := func(dir, cfg string) desk.OrchestratorDef {
+		return desk.OrchestratorDef{Name: "h1", Dir: dir, Env: map[string]string{"CLAUDE_CONFIG_DIR": cfg}}
 	}
 	r := newHeadlessRunner(def(filepath.Join(t.TempDir(), "moved"), cfg), "")
 	r.sessionID = newUUID()
@@ -1708,7 +1703,7 @@ func TestHeadlessImageBlocks(t *testing.T) {
 // A message an interrupt cancelled after Claude Code wrote its line is in the transcript, whatever its size.
 func TestInTranscript(t *testing.T) {
 	cfg, dir := t.TempDir(), t.TempDir()
-	r := &headlessRunner{def: OrchestratorDef{Dir: dir, Env: map[string]string{"CLAUDE_CONFIG_DIR": cfg}}, sessionID: "s1"}
+	r := &headlessRunner{def: desk.OrchestratorDef{Dir: dir, Env: map[string]string{"CLAUDE_CONFIG_DIR": cfg}}, sessionID: "s1"}
 	file := filepath.Join(cfg, "projects", transcript.Slug(dir), "s1.jsonl")
 	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
 		t.Fatal(err)

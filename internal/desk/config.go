@@ -1,0 +1,337 @@
+package desk
+
+import (
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io/fs"
+	"os"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+	"sync"
+
+	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/model"
+)
+
+// LaunchProfile is a named, fixed way to start an agent.
+type LaunchProfile struct {
+	// the agent kind + fixed flags, e.g. ["claude", "--dangerously-skip-permissions"]
+	Argv []string `json:"argv"`
+}
+
+// Config is the bridge's configuration: config.json in $HERDR_PLUGIN_CONFIG_DIR, with the Desks as its orchestrators,
+// overridden by environment variables.
+type Config struct {
+	// config.json's path ("" = the bridge runs without a config dir)
+	File      string
+	Host      string
+	Port      int
+	NotifyURL *string
+	PublicURL *string // externally reachable base URL (config public_url)
+	StateDir  string
+	// where the Desks' dirs are, desks/ in it (DataDir; "" = no Desk is read from a disk: a test's Config)
+	DataDir        string
+	SocketPath     string
+	LaunchProfiles map[string]LaunchProfile
+	Orchestrators  []OrchestratorDef
+}
+
+// OrchestratorDef is a configured orchestrator.
+type OrchestratorDef struct {
+	// stable id, used in the app's #/desk/<name> route
+	Name string
+	// shown as the Desk title; "" = fall back to the workspace label
+	Label string
+	// its own dir, desks/<name>/ in the data dir: everything of it is in there, its configuration too (desk.go)
+	Desk string
+	// its orchestrator's cwd, <Desk>/orchestrator: absolute, no trailing slash
+	Dir string
+	// environment it is started with (e.g. CLAUDE_CONFIG_DIR, which picks its account)
+	Env map[string]string
+	// why its Desk can't run: its desk.json or env.json can't be read ("" = it can). Its Start is refused
+	Problem string
+	// its usual repositories (config repos: absolute, a leading ~ expanded), which its composer offers. Only the
+	// app reads them, through GET /api/config (the file as it is now): the bridge itself never does, so no restart
+	Repos []string
+}
+
+// BillingVar is a variable that could make Claude Code bill an API key or a cloud provider instead of the subscription.
+func BillingVar(k string) bool {
+	return strings.HasPrefix(k, "ANTHROPIC_") || strings.HasPrefix(k, "CLAUDE_CODE_USE_") || k == "AWS_BEARER_TOKEN_BEDROCK"
+}
+
+// Refused is why d's env can't run headless ("" = it can): a billing variable, or a home of its own (the child would
+// read that home's settings and keep its transcripts there, while the checks, the account and the chat read the
+// bridge's). kind is its warning's: billing or env.
+func (d OrchestratorDef) Refused() (kind, message string) {
+	if d.Problem != "" { // its Desk's files can't be read: its env (its account) unknown
+		return "env", d.Problem
+	}
+	var billing, home []string
+	for k := range d.Env {
+		if BillingVar(k) {
+			billing = append(billing, k)
+		} else if k == "HOME" || k == "XDG_CONFIG_HOME" {
+			home = append(home, k)
+		}
+	}
+	slices.Sort(billing)
+	slices.Sort(home)
+	switch {
+	case len(billing) > 0:
+		return "billing", fmt.Sprintf("its env sets %s: a headless orchestrator never runs with billing or auth variables", strings.Join(billing, ", "))
+	case len(home) > 0:
+		return "env", fmt.Sprintf("its env sets %s: a headless orchestrator runs in the bridge's home (pick its account with CLAUDE_CONFIG_DIR)", strings.Join(home, ", "))
+	}
+	return "", ""
+}
+
+// DefaultProfiles are the launch profiles config.json needn't set, in the order ProfileOrder gives.
+var DefaultProfiles = map[string]LaunchProfile{
+	"claude":   {Argv: []string{"claude"}},
+	"codex":    {Argv: []string{"codex"}},
+	"opencode": {Argv: []string{"opencode"}},
+}
+
+// ProfileOrder is DefaultProfiles' order.
+var ProfileOrder = []string{"claude", "codex", "opencode"}
+
+func normalizeProfile(raw any) (LaunchProfile, bool) {
+	entry, ok := raw.(map[string]any)
+	if !ok {
+		return LaunchProfile{}, false
+	}
+	list, ok := entry["argv"].([]any)
+	if !ok || len(list) == 0 {
+		return LaunchProfile{}, false
+	}
+	argv := make([]string, len(list))
+	for i, a := range list {
+		if argv[i], ok = a.(string); !ok {
+			return LaunchProfile{}, false
+		}
+	}
+	return LaunchProfile{Argv: argv}, true
+}
+
+// ParseProfiles merges config.json `launch_profiles` over the built-in defaults. A well-formed entry (non-empty string
+// argv) is added or overrides a default; malformed entries are dropped, so a bad config never removes the defaults.
+func ParseProfiles(raw any) map[string]LaunchProfile {
+	merged := make(map[string]LaunchProfile, len(DefaultProfiles))
+	for k, v := range DefaultProfiles {
+		merged[k] = v
+	}
+	entries, _ := raw.(map[string]any)
+	for key, value := range entries {
+		// prototype-chain names are never profiles
+		if key == "__proto__" || key == "constructor" || key == "prototype" {
+			continue
+		}
+		if profile, ok := normalizeProfile(value); ok {
+			merged[key] = profile
+		}
+	}
+	return merged
+}
+
+// PluginID is the plugin's id in herdr, which names its state and config dirs.
+const PluginID = "y011d4.yoicks"
+
+// DefaultStateDir is where herdr keeps this plugin's state (what it passes as HERDR_PLUGIN_STATE_DIR), also when yoicks
+// runs outside herdr.
+func DefaultStateDir() string {
+	return filepath.Join(model.FirstNonEmpty(os.Getenv("XDG_STATE_HOME"), filepath.Join(account.Home(), ".local", "state")), "herdr", "plugins", PluginID)
+}
+
+func configFilePath() string {
+	if dir := os.Getenv("HERDR_PLUGIN_CONFIG_DIR"); dir != "" {
+		return filepath.Join(dir, "config.json")
+	}
+	return ""
+}
+
+// Tighten takes group's and others' access to config.json and to each Desk's dir, desk.json and env.json away,
+// with a log line: env.json holds the Desk's secrets, and one made by hand, or replaced by a script, is 0644 under the
+// usual umask. A save from the app writes 0600 already (fsx.SaveText); this is the bridge's start and each minute. Only a
+// regular file or dir: a symlink's target is the user's own, as for a save. A chmod that fails (a file of another
+// user's, a filesystem that refuses it) is told once, not each minute: again only for another error or another file
+// in its place, or after the file was tight.
+func Tighten(configFile, data string) {
+	paths := []string{configFile}
+	for _, d := range readDesks(data, nil) {
+		dir := filepath.Join(data, "desks", d.name)
+		paths = append(paths, dir, filepath.Join(dir, "desk.json"), filepath.Join(dir, "env.json"))
+	}
+	chmodMu.Lock()
+	defer chmodMu.Unlock()
+	for _, path := range paths {
+		info, err := os.Lstat(path)
+		if err != nil {
+			if errors.Is(err, fs.ErrNotExist) {
+				delete(chmodTold, path)
+			}
+			continue
+		}
+		if !(info.Mode().IsRegular() || info.IsDir()) || info.Mode().Perm()&0o077 == 0 {
+			delete(chmodTold, path)
+			continue
+		}
+		mode := info.Mode().Perm() &^ 0o077
+		if err := chmod(path, mode); err != nil {
+			if t, ok := chmodTold[path]; !ok || t.err != err.Error() || !os.SameFile(t.file, info) || !t.file.ModTime().Equal(info.ModTime()) {
+				chmodTold[path] = chmodFail{info, err.Error()}
+				Logf("[config] %s is readable by others (%04o), and could not be made %04o: %s", path, info.Mode().Perm(), mode, err)
+			}
+			continue
+		}
+		delete(chmodTold, path)
+		Logf("[config] %s was %04o: now %04o (it may hold a Desk's secrets)", path, info.Mode().Perm(), mode)
+	}
+}
+
+// chmodTold: each path whose failed chmod the log has, the file (its inode and time, which a file put in its place under
+// a freed inode doesn't share) and the error (Tighten): another file or another error is told again. chmod is
+// os.Chmod but in tests.
+type chmodFail struct {
+	file os.FileInfo
+	err  string
+}
+
+var (
+	chmodMu   sync.Mutex
+	chmodTold = map[string]chmodFail{}
+	chmod     = os.Chmod
+)
+
+// readFileConfig is the file at path as a JSON object: nil without one, and (ok false) for one
+// that can't be read or isn't a JSON object.
+func readFileConfig(path string) (file map[string]any, ok bool) {
+	if path == "" {
+		return nil, true
+	}
+	b, err := os.ReadFile(path)
+	if errors.Is(err, fs.ErrNotExist) {
+		return nil, true
+	}
+	if err != nil || json.Unmarshal(b, &file) != nil || file == nil {
+		return nil, false
+	}
+	return file, true
+}
+
+// DataDir is where the plugin keeps its data, the Desks' dirs among it.
+func DataDir(home string) string {
+	return filepath.Join(model.FirstNonEmpty(os.Getenv("XDG_DATA_HOME"), filepath.Join(home, ".local", "share")), "herdr-yoicks")
+}
+
+// nonEmpty is v as a string when it is one with more than white space.
+func nonEmpty(v any) (string, bool) {
+	s, ok := v.(string)
+	return s, ok && model.JSTrim(s) != ""
+}
+
+// expandHome trims v and expands a leading ~ (alone or before a /) to home.
+func expandHome(v, home string) string {
+	v = model.JSTrim(v)
+	if v == "~" || strings.HasPrefix(v, "~/") {
+		return home + v[1:]
+	}
+	return v
+}
+
+var (
+	nameRE    = regexp.MustCompile(`^[A-Za-z0-9_-]+$`)
+	envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
+)
+
+// parseOrchestrators reads config `orchestrators: [{ name, label?, env?, repos? }]`, in order: the Desks, as withDesks
+// puts them there. Each has its own dir, <data>/desks/<name>, and runs as the bridge's own child process with its env
+// (string values; a leading ~ is expanded, so "CLAUDE_CONFIG_DIR": "~/.config/claude/work" works). Malformed entries and
+// repeated names are dropped. With none left, there is one orchestrator named default.
+func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
+	var out []OrchestratorDef
+	entries, _ := raw.([]any)
+	for _, e := range entries {
+		entry, _ := e.(map[string]any)
+		// name is a dir name and goes into the app's #/desk/<name> route: keep it a plain slug
+		name, ok := nonEmpty(entry["name"])
+		if !ok || !nameRE.MatchString(name) || slices.ContainsFunc(out, func(o OrchestratorDef) bool { return o.Name == name }) {
+			continue
+		}
+		problem, _ := entry["env"].(unreadable) // its files can't be read: never started (Refused)
+		vars := map[string]string{}
+		env, _ := entry["env"].(map[string]any)
+		for k, v := range env {
+			if s, ok := v.(string); ok && envNameRE.MatchString(k) {
+				vars[k] = expandHome(s, home)
+			}
+		}
+		label := name
+		if l, ok := nonEmpty(entry["label"]); ok {
+			label = model.JSTrim(l)
+		}
+		var repos []string // absolute paths, each once; any other is dropped
+		list, _ := entry["repos"].([]any)
+		for _, r := range list {
+			if s, ok := r.(string); ok {
+				if p := filepath.Clean(expandHome(s, home)); strings.HasPrefix(p, "/") && !slices.Contains(repos, p) {
+					repos = append(repos, p)
+				}
+			}
+		}
+		out = append(out, OrchestratorDef{Name: name, Label: label, Env: vars, Repos: repos, Problem: string(problem)}.In(data))
+	}
+	if len(out) > 0 {
+		return out
+	}
+	return []OrchestratorDef{OrchestratorDef{Name: "default", Env: map[string]string{}}.In(data)}
+}
+
+// Load is the configuration the bridge starts on: config.json with the Desks as its orchestrators (WithDesks).
+func Load() Config {
+	file, _ := readFileConfig(configFilePath())
+	return ConfigFrom(WithDesks(file))
+}
+
+// ConfigFrom is the configuration a config.json gives (file: its object, nil for none), with the
+// environment's overrides.
+func ConfigFrom(file map[string]any) Config {
+	home := account.Home()
+
+	fileHost, _ := file["host"].(string)
+	port := 8390
+	if v := os.Getenv("HERDR_YOICKS_PORT"); v != "" {
+		port = model.JSParseInt(v)
+	} else if f, ok := file["port"].(float64); ok {
+		// a fraction stays unusable: -1
+		if port = int(f); float64(port) != f {
+			port = -1
+		}
+	}
+	var notifyURL, publicURL *string
+	if s, ok := file["notify_url"].(string); ok {
+		notifyURL = &s
+	}
+	if s, ok := nonEmpty(file["public_url"]); ok {
+		u := strings.TrimRight(model.JSTrim(s), "/")
+		publicURL = &u
+	}
+	data := DataDir(home)
+	orchestrators := parseOrchestrators(file["orchestrators"], home, data)
+
+	return Config{
+		File:           configFilePath(),
+		Host:           model.FirstNonEmpty(os.Getenv("HERDR_YOICKS_HOST"), fileHost, "127.0.0.1"),
+		Port:           port,
+		NotifyURL:      notifyURL,
+		PublicURL:      publicURL,
+		StateDir:       model.FirstNonEmpty(os.Getenv("HERDR_PLUGIN_STATE_DIR"), DefaultStateDir()),
+		DataDir:        data,
+		SocketPath:     model.FirstNonEmpty(os.Getenv("HERDR_SOCKET_PATH"), filepath.Join(home, ".config", "herdr", "herdr.sock")),
+		LaunchProfiles: ParseProfiles(file["launch_profiles"]),
+		Orchestrators:  orchestrators,
+	}
+}

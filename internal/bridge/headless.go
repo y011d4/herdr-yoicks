@@ -37,6 +37,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
 	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
@@ -81,12 +82,6 @@ func headlessTools(tools bool) []string {
 	return out
 }
 
-// isBillingVar is a variable that could make Claude Code bill an API key or a cloud
-// provider instead of the subscription.
-func isBillingVar(k string) bool {
-	return strings.HasPrefix(k, "ANTHROPIC_") || strings.HasPrefix(k, "CLAUDE_CODE_USE_") || k == "AWS_BEARER_TOKEN_BEDROCK"
-}
-
 // headlessEnv is the child's environment: the allowlisted parts of the bridge's, TERM=dumb,
 // then the entry's own (billing and herdr variables never, whichever side has them).
 func headlessEnv(parent []string, entry map[string]string) []string {
@@ -106,7 +101,7 @@ func headlessEnv(parent []string, entry map[string]string) []string {
 			}
 		}
 	}) {
-		if !isBillingVar(k) && !strings.HasPrefix(k, "HERDR_") && k != "TERM" {
+		if !desk.BillingVar(k) && !strings.HasPrefix(k, "HERDR_") && k != "TERM" {
 			env = append(env, k+"="+entry[k])
 		}
 	}
@@ -131,7 +126,7 @@ func settingsBilling(content []byte) string {
 			}
 		}
 	}) {
-		if isBillingVar(k) {
+		if desk.BillingVar(k) {
 			return "env." + k
 		}
 	}
@@ -225,20 +220,20 @@ func (realClock) AfterFunc(d time.Duration, f func()) interface{ Stop() bool } {
 }
 
 type headlessRunner struct {
-	def   OrchestratorDef
+	def   desk.OrchestratorDef
 	rules string
 	// herdr: requests, ones allowing git and an agent's start time, and waits (no deadline)
 	rpc, slowRPC Rpc
 	waitRPC      func(ctx context.Context, method string, params map[string]any) (json.RawMessage, error)
-	profiles     map[string]LaunchProfile   // agent_start's
-	todos        *todo.Store                // the to-do lists: its todo tool writes its own
-	purposes     *purposeStore              // what each worker is for: agent_start and agent_prompt set it
-	activity     *activity.Log              // its Desk's activity log: what it learns of is noted there
-	leftOpen     *sync.Map                  // the server's: panes the auto-close leaves (agent_start's first task)
-	onChange     func()                     // its view changed
-	onAlert      func(kind, message string) // a new warning: once per kind and session
-	onStatus     func(from, to string)      // it went done or blocked
-	onWoke       func(written []string)     // queued wake-ups just written to its child (r.mu held)
+	profiles     map[string]desk.LaunchProfile // agent_start's
+	todos        *todo.Store                   // the to-do lists: its todo tool writes its own
+	purposes     *purposeStore                 // what each worker is for: agent_start and agent_prompt set it
+	activity     *activity.Log                 // its Desk's activity log: what it learns of is noted there
+	leftOpen     *sync.Map                     // the server's: panes the auto-close leaves (agent_start's first task)
+	onChange     func()                        // its view changed
+	onAlert      func(kind, message string)    // a new warning: once per kind and session
+	onStatus     func(from, to string)         // it went done or blocked
+	onWoke       func(written []string)        // queued wake-ups just written to its child (r.mu held)
 	log          func(format string, a ...any)
 
 	// its MCP server (mcp.go): its URL, its current child's bearer ("": none, r.mu); tools
@@ -384,7 +379,7 @@ type hlUndelivered struct {
 
 // newHeadlessRunner is def's runner; the server fills in its herdr calls, profiles and
 // callbacks, the MCP host its server.
-func newHeadlessRunner(def OrchestratorDef, rules string) *headlessRunner {
+func newHeadlessRunner(def desk.OrchestratorDef, rules string) *headlessRunner {
 	r := &headlessRunner{def: def, rules: rules,
 		onChange: func() {}, onAlert: func(string, string) {}, onStatus: func(string, string) {},
 		log:           func(f string, a ...any) { logf("[headless "+def.Name+"] "+f, a...) },
@@ -396,7 +391,7 @@ func newHeadlessRunner(def OrchestratorDef, rules string) *headlessRunner {
 		watches: map[string]*hlWatch{}}
 	r.model.Status = "stopped"
 	var saved headlessState
-	if b, err := os.ReadFile(def.stateFile("session.json")); err == nil && json.Unmarshal(b, &saved) == nil && (saved.SessionID == "" || transcript.IsSessionID(saved.SessionID)) {
+	if b, err := os.ReadFile(def.StateFile("session.json")); err == nil && json.Unmarshal(b, &saved) == nil && (saved.SessionID == "" || transcript.IsSessionID(saved.SessionID)) {
 		r.sessionID, r.wanted, r.interrupted, r.saved, r.wakes = saved.SessionID, saved.Wanted, saved.Interrupted, saved.Watches, saved.Wakes
 		r.deferred = saved.Deferred
 		r.model.CompletionSeq, r.model.Usage, r.model.Compactions = saved.CompletionSeq, saved.Usage, saved.Compactions
@@ -407,37 +402,11 @@ func newHeadlessRunner(def OrchestratorDef, rules string) *headlessRunner {
 			r.modelChoice = saved.Model
 		}
 	}
-	if kind, msg := r.refusedEnv(); msg != "" {
+	if kind, msg := r.def.Refused(); msg != "" {
 		r.model.Status = "error"
 		r.warnings = []HeadlessWarning{{Kind: kind, Message: msg, Since: nowMs(), Actions: actionsFor(kind)}}
 	}
 	return r
-}
-
-// refusedEnv is why its entry's env can't run headless ("" = it can): a billing variable, or
-// a home of its own (the child would read that home's settings and keep its transcripts
-// there, while the checks, the account and the chat read the bridge's).
-func (r *headlessRunner) refusedEnv() (kind, message string) {
-	if r.def.Problem != "" { // its Desk's files can't be read: its env (its account) unknown
-		return "env", r.def.Problem
-	}
-	var billing, home []string
-	for k := range r.def.Env {
-		if isBillingVar(k) {
-			billing = append(billing, k)
-		} else if k == "HOME" || k == "XDG_CONFIG_HOME" {
-			home = append(home, k)
-		}
-	}
-	slices.Sort(billing)
-	slices.Sort(home)
-	switch {
-	case len(billing) > 0:
-		return "billing", fmt.Sprintf("its env sets %s: a headless orchestrator never runs with billing or auth variables", strings.Join(billing, ", "))
-	case len(home) > 0:
-		return "env", fmt.Sprintf("its env sets %s: a headless orchestrator runs in the bridge's home (pick its account with CLAUDE_CONFIG_DIR)", strings.Join(home, ", "))
-	}
-	return "", ""
 }
 
 // view is its state for clients, and whether its child runs.
@@ -559,7 +528,7 @@ func (r *headlessRunner) persist() {
 		}
 	}
 	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, lost, r.model.Compactions})
-	fsx.WriteIn(r.def.stateFile("session.json"), b)
+	fsx.WriteIn(r.def.StateFile("session.json"), b)
 }
 
 // warn adds (or renews) a warning; r.mu held. The returned func, called with r.mu released,
@@ -680,13 +649,34 @@ func (r *headlessRunner) resetLocked() {
 	}
 }
 
+// agentInDir is the pane of a herdr agent running in dir or below ("" = none).
+func agentInDir(rpc Rpc, dir string) (string, error) {
+	raw, err := rpc("agent.list", nil)
+	if err != nil {
+		return "", err
+	}
+	var list struct {
+		Agents []struct {
+			PaneID string `json:"pane_id"`
+			Cwd    string `json:"cwd"`
+		} `json:"agents"`
+	}
+	json.Unmarshal(raw, &list)
+	for _, a := range list.Agents {
+		if a.Cwd == dir || strings.HasPrefix(a.Cwd, dir+"/") {
+			return a.PaneID, nil
+		}
+	}
+	return "", nil
+}
+
 // start runs the checks, then the child; r.op held.
 func (r *headlessRunner) start(resume bool) error {
-	if _, err := os.Stat(r.def.Desk); err != nil { // taken out, its dir moved to removed/ (removeDesk), or deleted
+	if _, err := os.Stat(r.def.Desk); err != nil { // taken out, its dir moved to removed/ (internal/desk), or deleted
 		return &LifecycleError{Status: 409, Code: "gone", Message: "its directory " + r.def.Desk + " is gone: restart the bridge"}
 	}
 	others := r.reapOrphans() // first: whatever refuses this start, an earlier bridge's child stops
-	if kind, msg := r.refusedEnv(); msg != "" {
+	if kind, msg := r.def.Refused(); msg != "" {
 		return r.fail(kind, &LifecycleError{Status: 409, Code: kind + "_refused", Message: msg})
 	}
 	if r.rpc != nil {
@@ -697,7 +687,7 @@ func (r *headlessRunner) start(resume bool) error {
 			return &LifecycleError{Status: 409, Code: "already_running", Message: fmt.Sprintf("an agent runs in its dir (pane %s): end it first", pane)}
 		}
 	}
-	mcpConfig := r.def.stateFile("mcp.json")
+	mcpConfig := r.def.StateFile("mcp.json")
 	// a session that has had no message has no transcript, and Claude Code can't resume it ("No
 	// conversation found"): it begins again under the same id (nothing of it is lost)
 	begin := resume && !r.hasTranscript()
@@ -705,7 +695,7 @@ func (r *headlessRunner) start(resume bool) error {
 		return &LifecycleError{Status: 409, Code: "session_in_use", Message: fmt.Sprintf(
 			"another claude (pid %d) runs its session %s: end it first (yoicks never stops it; only Linux, with /proc, can see it)", others[0].pid, r.session())}
 	}
-	if err := ensureOrchestratorDir(r.def, r.rules); err != nil {
+	if err := desk.EnsureDir(r.def, r.rules); err != nil {
 		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "could not write " + r.def.Dir + ": " + err.Error()})
 	}
 	env := headlessEnv(os.Environ(), r.def.Env)
@@ -748,7 +738,7 @@ func (r *headlessRunner) start(resume bool) error {
 	}
 	// its rules as its child is about to read them (after the checks, which take seconds): a save in
 	// between shows as one not read, never the other way
-	rules := localRulesRev(r.def)
+	rules := desk.RulesRev(r.def)
 	r.mu.Lock()
 	if !resume {
 		r.sessionID = newUUID()
@@ -792,7 +782,7 @@ func (r *headlessRunner) reapOrphans() []procArgs {
 	if runtime.GOOS != "linux" {
 		return nil
 	}
-	ours, others := heldSession(claudeProcs(), r.session(), r.def.stateFile("mcp.json"))
+	ours, others := heldSession(claudeProcs(), r.session(), r.def.StateFile("mcp.json"))
 	for _, p := range ours {
 		r.killOrphan(p.pid)
 	}
@@ -1787,7 +1777,7 @@ func (r *headlessRunner) Reload() error {
 // noteRules looks at its own rules (local.md) again: view tells when they aren't the ones its
 // child read.
 func (r *headlessRunner) noteRules() {
-	rev := localRulesRev(r.def)
+	rev := desk.RulesRev(r.def)
 	r.mu.Lock()
 	r.rulesNow = rev
 	r.mu.Unlock()

@@ -682,6 +682,27 @@ func JSTrimEnd(s string) string { return strings.TrimRightFunc(s, IsJSSpace) }
 // JSTrim is s.trim().
 func JSTrim(s string) string { return strings.TrimFunc(s, IsJSSpace) }
 
+// JSParseInt is parseInt(s, 10), or -1 for NaN and for a number too big for an int.
+func JSParseInt(s string) int {
+	s = strings.TrimLeftFunc(s, IsJSSpace)
+	neg := strings.HasPrefix(s, "-")
+	if neg || strings.HasPrefix(s, "+") {
+		s = s[1:]
+	}
+	end := 0
+	for end < len(s) && '0' <= s[end] && s[end] <= '9' {
+		end++
+	}
+	n, err := strconv.Atoi(s[:end])
+	if err != nil {
+		return -1
+	}
+	if neg {
+		return -n
+	}
+	return n
+}
+
 // OneLine is s with control characters as spaces and every run of spaces as one, trimmed.
 func OneLine(s string) string {
 	return strings.Join(strings.FieldsFunc(strings.Map(func(r rune) rune {

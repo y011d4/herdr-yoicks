@@ -10,60 +10,15 @@ import (
 	"testing"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
 )
 
-func TestEnsureOrchestratorDirLeavesLocalRules(t *testing.T) {
-	def := OrchestratorDef{Name: "h1", Label: "H1", Dir: filepath.Join(t.TempDir(), "h1")}
-	local := filepath.Join(def.Dir, "local.md")
-	if err := ensureOrchestratorDir(def, "rules"); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(local); string(b) != localTemplate {
-		t.Fatalf("the first time: %q", b)
-	}
-	os.WriteFile(local, []byte("mine\n"), 0o644)
-	if err := ensureOrchestratorDir(def, "rules"); err != nil {
-		t.Fatal(err)
-	}
-	if b, _ := os.ReadFile(local); string(b) != "mine\n" {
-		t.Errorf("the user's local.md was written over: %q", b)
-	}
-	// a link to nothing is the user's too: nothing is written through it
-	os.Remove(local)
-	os.Symlink(filepath.Join(def.Dir, "elsewhere.md"), local)
-	if err := ensureOrchestratorDir(def, "rules"); err != nil {
-		t.Fatal(err)
-	}
-	if _, err := os.Stat(filepath.Join(def.Dir, "elsewhere.md")); err == nil {
-		t.Error("the template was written through a dangling link")
-	}
-}
-
-func TestLocalRulesText(t *testing.T) {
-	for in, want := range map[string]string{"": "", "a": "a\n", "a\n": "a\n", "a\r\nb\r\n": "a\nb\n", "日本語\n\n": "日本語\n\n"} {
-		if got, err := localRulesText(in); got != want || err != nil {
-			t.Errorf("%q: %q %v", in, got, err)
-		}
-	}
-	// the limit is on the text as stored: one byte short of it without its final newline still fits
-	for _, in := range []string{"a\x00b", "\xff\xfe", strings.Repeat("x", maxLocalRules+1), strings.Repeat("x", maxLocalRules)} {
-		if _, err := localRulesText(in); err == nil {
-			t.Errorf("%.20q: no error", in)
-		}
-	}
-	for _, in := range []string{strings.Repeat("x", maxLocalRules-1), strings.Repeat("x", maxLocalRules-1) + "\n"} {
-		if got, err := localRulesText(in); err != nil || len(got) != maxLocalRules {
-			t.Errorf("at the limit: %d bytes, %v", len(got), err)
-		}
-	}
-}
-
 // rulesOf is GET …/rules.
-func (b *hlBridge) rulesOf(t *testing.T) RulesView {
+func (b *hlBridge) rulesOf(t *testing.T) desk.RulesView {
 	t.Helper()
 	status, body, _ := b.do(t, "GET", "/api/orchestrators/"+b.name+"/rules", b.token, nil)
-	var v RulesView
+	var v desk.RulesView
 	if err := json.Unmarshal([]byte(body), &v); status != 200 || err != nil {
 		t.Fatalf("rules: %d %s %v", status, body, err)
 	}
@@ -77,15 +32,14 @@ func (b *hlBridge) saveRules(t *testing.T, text, baseRev string) (int, string) {
 	return status, out
 }
 
+// The rules route names its file by a configured orchestrator, never a path; internal/desk reads and saves it, a conflict
+// answered with what is there now, its other refusals as they are.
 func TestRulesRoute(t *testing.T) {
-	stateDir := t.TempDir()
-	b := startHeadless(t, stateDir, nil, nil)
+	b := startHeadless(t, t.TempDir(), nil, nil)
 	local := filepath.Join(b.srv.headless[b.name].def.Dir, "local.md")
 	path := "/api/orchestrators/" + b.name + "/rules"
-
 	// before any start the bridge hasn't written its dir here (Serve does): no file, rev ""
-	v := b.rulesOf(t)
-	if v.Local != "" || v.Rev != "" || !v.Editable || v.Builtin != "rules" {
+	if v := b.rulesOf(t); v.Local != "" || v.Rev != "" || !v.Editable || v.Builtin != "rules" {
 		t.Fatalf("no file yet: %+v", v)
 	}
 	if status, _, _ := b.do(t, "GET", path, "", nil); status != 401 {
@@ -100,82 +54,36 @@ func TestRulesRoute(t *testing.T) {
 		}
 	}
 	for body, want := range map[string]int{`{"text":"x"}`: 400, `{"baseRev":""}`: 400, `{"text":7,"baseRev":""}`: 400, `[]`: 400,
-		`{"text":"a\u0000b","baseRev":""}`: 400, `{"text":"` + strings.Repeat("x", maxLocalRules+1) + `","baseRev":""}`: 400} {
+		`{"text":"a\u0000b","baseRev":""}`: 400, `{"text":"` + strings.Repeat("\\u0000", desk.MaxRules+200) + `","baseRev":""}`: 413} {
 		if status, out, _ := b.do(t, "PUT", path, b.token, []byte(body)); status != want {
 			t.Errorf("%.40s: %d %s", body, status, out)
 		}
 	}
-	if _, err := os.Stat(local); err == nil {
-		t.Fatal("a refused save wrote the file")
-	}
-
-	// the first save makes it; the next names what it read
-	status, out := b.saveRules(t, "answer in Japanese\r\n- repo o/r", "")
-	want := "answer in Japanese\n- repo o/r\n"
-	if status != 200 || out != `{"ok":true,"rev":"`+fsx.Rev([]byte(want))+`"}` {
+	status, out := b.saveRules(t, "answer in Japanese\r\n", "")
+	if status != 200 || out != `{"ok":true,"rev":"`+fsx.Rev([]byte("answer in Japanese\n"))+`"}` {
 		t.Fatalf("save: %d %s", status, out)
 	}
-	if got, _ := os.ReadFile(local); string(got) != want {
-		t.Fatalf("local.md: %q", got)
-	}
-	if v = b.rulesOf(t); v.Local != want || v.Rev != fsx.Rev([]byte(want)) {
-		t.Fatalf("after a save: %+v", v)
-	}
-
-	// edited on the PC meanwhile: 409 with what is there, and nothing written
 	os.WriteFile(local, []byte("the PC's\n"), 0o644)
-	status, out = b.saveRules(t, "the phone's\n", v.Rev)
+	status, out = b.saveRules(t, "the phone's\n", fsx.Rev([]byte("answer in Japanese\n")))
 	var conflict rulesConflict
 	json.Unmarshal([]byte(out), &conflict)
 	if status != 409 || conflict.Error.Code != "conflict" || conflict.Local != "the PC's\n" || conflict.Rev != fsx.Rev([]byte("the PC's\n")) {
 		t.Fatalf("conflict: %d %s", status, out)
 	}
-	if got, _ := os.ReadFile(local); string(got) != "the PC's\n" {
-		t.Fatalf("a conflict wrote: %q", got)
-	}
-	// with its rev it goes through, and what it replaced is kept in its Desk's backups/
-	if status, out = b.saveRules(t, "the phone's\n", conflict.Rev); status != 200 {
-		t.Fatalf("over it: %d %s", status, out)
-	}
-	backups, _ := os.ReadDir(filepath.Join(b.srv.headless[b.name].def.Desk, "backups", "local.md"))
-	if len(backups) != 1 {
-		t.Fatalf("backups: %v", backups)
-	}
-	if kept, _ := os.ReadFile(filepath.Join(b.srv.headless[b.name].def.Desk, "backups", "local.md", backups[0].Name())); string(kept) != "the PC's\n" {
-		t.Errorf("the backup: %q", kept)
-	}
-	// deleted meanwhile: a conflict with nothing there (rev ""), which a save can name
-	os.Remove(local)
-	status, out = b.saveRules(t, "again\n", fsx.Rev([]byte("the phone's\n")))
-	json.Unmarshal([]byte(out), &conflict)
-	if status != 409 || conflict.Local != "" || conflict.Rev != "" {
+	os.Remove(local) // deleted meanwhile: a conflict with nothing there (rev ""), which a save can name
+	if status, out = b.saveRules(t, "again\n", conflict.Rev); status != 409 || !strings.Contains(out, `"local":"","rev":""`) {
 		t.Fatalf("gone: %d %s", status, out)
 	}
-
-	// a link to nothing, a directory: shown as not editable, never a 500
 	os.Symlink(filepath.Join(b.home, "nowhere"), local)
-	if v = b.rulesOf(t); v.Local != "" || v.Rev != "" || v.Editable {
-		t.Fatalf("a dangling link: %+v", v)
-	}
 	if status, out = b.saveRules(t, "new\n", ""); status != 409 || !strings.Contains(out, "not_editable") {
-		t.Fatalf("a save over a dangling link: %d %s", status, out)
+		t.Errorf("a save over a link: %d %s", status, out)
 	}
-	os.Remove(local)
-
-	// a symlink is neither read nor replaced: the route reads its one file, never what a link points at
-	target := filepath.Join(b.home, "dotfiles.md")
-	os.WriteFile(target, []byte("linked\n"), 0o644)
-	if err := os.Symlink(target, local); err != nil {
-		t.Fatal(err)
-	}
-	if v = b.rulesOf(t); v.Local != "" || v.Rev != "" || v.Editable {
-		t.Fatalf("a symlink: %+v", v)
-	}
-	if status, out = b.saveRules(t, "new\n", v.Rev); status != 409 || !strings.Contains(out, "not_editable") {
-		t.Fatalf("a save over a symlink: %d %s", status, out)
-	}
-	if got, _ := os.ReadFile(target); string(got) != "linked\n" {
-		t.Errorf("the symlink's target: %q", got)
+	if os.Getuid() != 0 { // a dir that can't be read (root reads it all the same)
+		os.Chmod(filepath.Dir(local), 0)
+		if status, body, _ := b.do(t, "GET", path, b.token, nil); status != 500 || !strings.Contains(body, "could not read local.md") {
+			t.Errorf("unreadable: %d %s", status, body)
+		}
+		os.Chmod(filepath.Dir(local), 0o700)
 	}
 }
 

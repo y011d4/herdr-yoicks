@@ -75,6 +75,7 @@ var (
 	isJSSpace           = model.IsJSSpace
 	jsTrimEnd           = model.JSTrimEnd
 	jsTrim              = model.JSTrim
+	jsParseInt          = model.JSParseInt
 	asciiLower          = model.ASCIILower
 	marshalRaw          = model.MarshalRaw
 	jsTruthy            = model.JSTruthy

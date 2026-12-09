@@ -11,6 +11,8 @@ import (
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 )
 
 // lifecycleFake is a fake herdr rpc: it records every call, with its params as herdr
@@ -123,57 +125,7 @@ func TestAgentLifecycle(t *testing.T) {
 		return v
 	}
 	herdrError := func(code string) error { return &HerdrError{Code: code, Message: code} }
-	profiles := defaultLaunchProfiles
-
-	t.Run("parseLaunchProfiles: undefined/invalid returns the defaults", func(t *testing.T) {
-		// undefined and null are both nil here
-		for _, raw := range []any{nil, "nope", []any{1.0, 2.0}} {
-			eq(t, parseLaunchProfiles(raw), defaultLaunchProfiles)
-		}
-	})
-
-	t.Run("parseLaunchProfiles: adds new profiles and keeps the defaults", func(t *testing.T) {
-		p := parseLaunchProfiles(fromJSON(t, `{"claude-danger": {"argv": ["claude", "--dangerously-skip-permissions"], "label": "Claude (yolo)"}}`))
-		eq(t, p["claude-danger"], LaunchProfile{Argv: []string{"claude", "--dangerously-skip-permissions"}}) // its label is ignored
-		eq(t, p["claude"], defaultLaunchProfiles["claude"])                                                  // defaults preserved
-	})
-
-	t.Run("parseLaunchProfiles: overrides a default argv", func(t *testing.T) {
-		p := parseLaunchProfiles(fromJSON(t, `{"codex": {"argv": ["codex", "--full-auto"]}}`))
-		eq(t, p["codex"].Argv, []string{"codex", "--full-auto"})
-	})
-
-	t.Run(`parseLaunchProfiles: a "__proto__" key does not corrupt the map or pollute Object.prototype`, func(t *testing.T) {
-		// Go has no prototype to pollute; what's left is that the key (an own key, as
-		// JSON.parse of config.json makes it) is not added as a profile
-		p := parseLaunchProfiles(fromJSON(t, `{"__proto__": {"argv": ["evil"], "label": "x"}}`))
-		if _, ok := p["__proto__"]; ok {
-			t.Error("__proto__ is not added as a profile")
-		}
-		if _, ok := p["claude"]; !ok {
-			t.Error("defaults intact")
-		}
-	})
-
-	t.Run("parseLaunchProfiles: malformed entries are ignored (graceful)", func(t *testing.T) {
-		p := parseLaunchProfiles(fromJSON(t, `{
-			"a": {"argv": "claude"},
-			"b": {"argv": []},
-			"c": {"argv": ["ok", 1]},
-			"d": {},
-			"e": "string",
-			"good": {"argv": ["ok"]}
-		}`))
-		for _, bad := range []string{"a", "b", "c", "d", "e"} {
-			if _, ok := p[bad]; ok {
-				t.Errorf("%s should be dropped", bad)
-			}
-		}
-		eq(t, p["good"], LaunchProfile{Argv: []string{"ok"}})
-		if _, ok := p["claude"]; !ok {
-			t.Error("defaults still present")
-		}
-	})
+	profiles := desk.DefaultProfiles
 
 	// herdr >= 0.8: tab.create opens the shell pane, agent.start launches into it.
 	startResponse := func(paneID, agent string) obj {
@@ -229,7 +181,7 @@ func TestAgentLifecycle(t *testing.T) {
 	})
 
 	t.Run("startAgent: opens a tab at cwd in the workspace, then agent.start launches the profile kind into it", func(t *testing.T) {
-		profiles := parseLaunchProfiles(fromJSON(t, `{"yolo": {"argv": ["claude", "--dangerously-skip-permissions"]}}`))
+		profiles := desk.ParseProfiles(fromJSON(t, `{"yolo": {"argv": ["claude", "--dangerously-skip-permissions"]}}`))
 		f := fake(startResponse("w9:t9:p9", "claude"))
 		out, err := startAgent(f.rpc, profiles, StartAgentInput{Profile: "yolo", Name: "My Agent", Cwd: "/home/u/proj", Workspace: "ws-7"}, StartAgentOptions{})
 		if err != nil {
@@ -312,7 +264,7 @@ func TestAgentLifecycle(t *testing.T) {
 
 	t.Run("startAgent: a long profile key is trimmed, never the timestamp that keeps auto names unique", func(t *testing.T) {
 		key := "claude-skip-permissions-mode-extra-long"
-		profiles := parseLaunchProfiles(obj{key: obj{"argv": []any{"claude"}}})
+		profiles := desk.ParseProfiles(obj{key: obj{"argv": []any{"claude"}}})
 		before := time.Now().UnixMilli()
 		f := fake(startResponse("w1:t1:p1", "claude"))
 		out, err := startAgent(f.rpc, profiles, StartAgentInput{Profile: key}, StartAgentOptions{})
@@ -723,7 +675,7 @@ func TestAgentLifecycle(t *testing.T) {
 	t.Run("clearAgent: a recorded preferred profile is reused over type inference (keeps a custom variant's args)", func(t *testing.T) {
 		// herdr detects the agent type as "claude", but it was started from a custom
 		// variant: inference would drop the extra flag; the preferred profile must win.
-		profiles := parseLaunchProfiles(fromJSON(t, `{"claude-yolo": {"argv": ["claude", "--dangerously-skip-permissions"], "label": "yolo"}}`))
+		profiles := desk.ParseProfiles(fromJSON(t, `{"claude-yolo": {"argv": ["claude", "--dangerously-skip-permissions"], "label": "yolo"}}`))
 		f := fake(agentGetResponse("claude", "old:pane", "/home/u/proj", "wOLD"), replacement("new:pane"))
 		out, err := clearAgent(f.rpc, profiles, "old:pane", func(pid string) string {
 			if pid == "old:pane" {
@@ -751,7 +703,7 @@ func TestAgentLifecycle(t *testing.T) {
 	})
 
 	t.Run("clearAgent: looks up the profile + reports oldPaneId by the RESOLVED pane id when target is a name", func(t *testing.T) {
-		profiles := parseLaunchProfiles(fromJSON(t, `{"claude-yolo": {"argv": ["claude", "--danger"], "label": "y"}}`))
+		profiles := desk.ParseProfiles(fromJSON(t, `{"claude-yolo": {"argv": ["claude", "--danger"], "label": "y"}}`))
 		// target is an agent NAME; agent.get resolves it to a different pane id.
 		f := fake(obj{
 			"agent.get": obj{"agent": obj{"pane_id": "resolved:pane", "name": "myagent", "agent": "claude", "cwd": "/w", "foreground_cwd": "/w"}},

@@ -15,6 +15,7 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -48,7 +49,7 @@ func TestCodexPaneModel(t *testing.T) {
 		t.Cleanup(func() { in.Close(); cmd.Process.Kill(); cmd.Wait() })
 		return cmd.Process.Pid
 	}
-	b := startBridge(t, Config{}, nil, nil)
+	b := startBridge(t, desk.Config{}, nil, nil)
 	b.world.Add(fakeherdr.Pane{ID: "c1", Tab: "t9", Workspace: "w1", Agent: "codex", Status: "idle", Pid: codex("-m", "gpt-from-arg")})
 	b.world.Add(fakeherdr.Pane{ID: "c3", Tab: "t9", Workspace: "w1", Agent: "codex", Status: "idle", Pid: codex("--profile", "x")})
 	b.srv.client.Refresh()
@@ -75,8 +76,8 @@ func TestStartOwnAgentCodexHome(t *testing.T) {
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
 	t.Setenv("HOME", home)
 	t.Setenv("CODEX_HOME", codexSide) // the test's own: never the worker's
-	profiles := func() map[string]LaunchProfile {
-		return parseLaunchProfiles(map[string]any{"codex-auto": map[string]any{"argv": []any{"codex", "--full-auto"}}})
+	profiles := func() map[string]desk.LaunchProfile {
+		return desk.ParseProfiles(map[string]any{"codex-auto": map[string]any{"argv": []any{"codex", "--full-auto"}}})
 	}
 	workAccount, defaultAccount := account.ForConfigDir(work, ""), account.ForConfigDir("", "")
 
@@ -253,7 +254,7 @@ func TestClearKeepsTheCodexHome(t *testing.T) {
 			var mu sync.Mutex
 			var splitEnv map[string]any
 			closed, split := "", false
-			b := startBridge(t, Config{}, func(m string, raw json.RawMessage) (fakeherdr.Reply, bool) {
+			b := startBridge(t, desk.Config{}, func(m string, raw json.RawMessage) (fakeherdr.Reply, bool) {
 				var p struct {
 					Target string         `json:"target"`
 					PaneID string         `json:"pane_id"`
@@ -335,7 +336,7 @@ func TestStartOwnAgentCodexHomeInAWorktree(t *testing.T) {
 				}
 				return json.RawMessage(`{}`), nil
 			}
-			pane, _, err := startOwnAgent(rpc, func() map[string]LaunchProfile { return parseLaunchProfiles(nil) }, account.ForConfigDir("", ""), "",
+			pane, _, err := startOwnAgent(rpc, func() map[string]desk.LaunchProfile { return desk.ParseProfiles(nil) }, account.ForConfigDir("", ""), "",
 				"w-x", map[string]string{"cwd": repo, "profile": "codex", "worktree": "feat"})
 			if created["path"] != repo+"-wt-feat" || created["env"] != nil {
 				t.Errorf("worktree.create %v", created)
