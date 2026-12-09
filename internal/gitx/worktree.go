@@ -58,16 +58,16 @@ func parseGit(stdout string) *model.WorktreeInfo {
 		return nil
 	}
 	commonDir, gitDir, toplevel, branchRaw := lines[0], lines[1], lines[2], lines[3]
-	repoRoot := path.Dir(commonDir)
 	isLinkedWorktree := gitDir != commonDir // a linked worktree's gitDir is <common>/worktrees/*
-	// A linked worktree's checkout dir isn't the repo: it is named from the common dir, `<repo>/.git` → the repo, a
-	// submodule's `<super>/.git/modules/<name>` → its last segment.
-	repoName := path.Base(toplevel)
+	// The repo is its main checkout, git's top level there (its git dir may be anywhere: --separate-git-dir, a
+	// submodule's). A linked worktree's checkout dir isn't the repo, and git names its main checkout only from the common
+	// dir, as `git worktree list` does: `<repo>/.git` → the repo, any other (a separate git dir, a submodule's
+	// `<super>/.git/modules/<name>`) → that dir itself.
+	repoRoot := toplevel
 	if isLinkedWorktree {
-		if repoName = path.Base(commonDir); repoName == ".git" {
-			repoName = path.Base(repoRoot)
-		}
+		repoRoot = strings.TrimSuffix(commonDir, "/.git")
 	}
+	repoName := path.Base(repoRoot)
 	var branch *string
 	if branchRaw != "HEAD" { // `--abbrev-ref HEAD` says HEAD on a detached checkout
 		branch = model.Strp(branchRaw)
