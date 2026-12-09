@@ -119,7 +119,7 @@ Only for work on Yoicks's own repository; none of it affects a plugin you instal
 | CI | the repository | `.github/workflows/ci.yml` |
 | The e2e checks | the repository | `tools/e2e.ts`; CI runs Tier 1 on every PR and every push to main |
 | PR screenshots | the repository | `screenshots.yml` shoots main's and the PR's screens, `screenshots-publish.yml` compares them and sets the `screenshots` status |
-| Approving changed screenshots | the maintainer | ticking the box in the bot's comment on the PR; nothing else approves |
+| Approving changed screenshots | the maintainer | ticking the box in the bot's comment on the PR, for the changed component shots (the few full screens are shown, not approved); nothing else approves |
 | Which checks a merge into main needs | outside Yoicks | GitHub's branch protection, a repository setting (here: `web`, `bridge`, `e2e` and `screenshots`) |
 | Deploying to the running bridge | the repository | `sh scripts/redeploy.sh main`, which waits for CI's run of that commit (through `gh`) |
 | Running that deploy without a prompt in Claude Code | Claude Code settings | [the checkout's `.claude/settings.json`](./reference/files#checkout) allows exactly that command; a rollback still asks |

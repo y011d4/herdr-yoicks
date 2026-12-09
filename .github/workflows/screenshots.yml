@@ -1,8 +1,8 @@
 name: Screenshots
 
 # What a web change looks like, on its PR: the PR's web build and main's (as the PR merges into it) are shot
-# over tools/shots-fixture.ts's made-up data (`node tools/e2e.ts shots`, headless Chrome, no herdr, no
-# bridge): the few full screens, on a phone and a PC (tools/shots-fixture.ts's `scenes`), and each component drawn
+# over tools/shots-fixture/'s made-up data (`node tools/e2e.ts shots`, headless Chrome, no herdr, no
+# bridge): the few full screens (tools/shots-fixture/scenes.ts: shown, outside the approval), and each component drawn
 # alone at its sizes (chat items, the question panel, the composer, a menu…: web/src/shots/index.tsx, which only a
 # `vite build --mode shots` has), so a change to the layout changes the full screens only and a diff names the component
 # that changed. The fixture is all the shots ever see: they are public.
@@ -52,7 +52,7 @@ jobs:
         id: diff
         run: |
           if git diff --quiet HEAD^1 HEAD -- web vite.config.ts package.json pnpm-lock.yaml pnpm-workspace.yaml 'tsconfig*.json' \
-            tools/e2e.ts tools/shots-fixture.ts .github/workflows/screenshots.yml; then
+            tools/e2e.ts tools/shots-fixture .github/workflows/screenshots.yml; then
             mkdir -p "$RUNNER_TEMP/shots" && echo '{"shots": []}' > "$RUNNER_TEMP/shots/manifest.json"
           else
             echo "web=1" >> "$GITHUB_OUTPUT"

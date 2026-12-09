@@ -1,7 +1,7 @@
 /**
  * prompt.ts — pure parsing/identity for a live TUI prompt on a pane's screen.
  *
- * stripAnsi, parsePrompt and promptIdentity are mirrored in the Go bridge (prompt_identity.go,
+ * stripAnsi, parsePrompt and promptIdentity are mirrored in the Go bridge (internal/question/prompt.go,
  * which recomputes the identity to verify an answer: diverging, an answer would 409 or a stale
  * menu verify); testdata/vectors/prompt.json, run by both sides' tests, keeps the two in sync.
  * Only this copy joins a wrapped label and reads the descriptions.

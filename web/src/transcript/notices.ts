@@ -8,7 +8,7 @@ const YOICKS_NOTICE = /^\[yoicks\] /;
 // (`started <name> (pane …`) or task (`sent to <name>: …`, `not sent to <name>: …`); the name is a button that
 // opens it (chat/Workers.tsx's Notice): [1] what comes before it, [2] the name, [3] the rest
 export const WORKER_NOTICE = /^(\[yoicks\] (?:started |(?:not )?sent to )?)([a-z][a-z0-9_-]{0,31})((?:: | \(pane ).*)$/s;
-// a schedule's wake-up (schedule.go's scheduleMessage): the user's instruction, each later line of it a `[yoicks] | …`
+// a schedule's wake-up (internal/schedule/schedule.go's message): the user's instruction, each later line of it a `[yoicks] | …`
 export const INSTRUCTION = /^\[yoicks\] the user's instruction for it: /;
 const INSTRUCTION_MORE = /^\[yoicks\] \|(?: |$)/;
 

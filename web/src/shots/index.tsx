@@ -1,7 +1,7 @@
 /**
  * shots/index.tsx — the PR screenshots' components (`node tools/e2e.ts shots`), each drawn alone: only in a build for them
  * (`vite build --mode shots`: main.tsx), never in the app's. #/shot/<name> draws that shot's component on the fixture's
- * State (the stand-in's /api/state, tools/shots-fixture.ts) at the page's top left, in a box of a fixed width (a phone's:
+ * State (the stand-in's /api/state, tools/shots-fixture/) at the page's top left, in a box of a fixed width (a phone's:
  * the viewport's; a PC's: `pc`), does its `act` (a tap that opens its menu…) and says how that went on <body data-shot>:
  * `ready`, `unknown` (no such shot) or `failed` (logged). e2e.ts then shoots [data-shot-clip] (the box, or the shot's
  * `clip`) and any dropdown open over it (a menu's, a popover's). Nothing of the app's layout is drawn around it (no
@@ -11,8 +11,10 @@
  * #/shot lists them, a catalog to look through (`node tools/e2e.ts shots --serve DIR`); its <body data-shot="index">
  * gives e2e.ts the list (`window.shotList`).
  *
- * A new component shot: one entry in `shots`. No Tailwind class here (app.css leaves this file out of its sources, so
- * the app's CSS is the same in both kinds of build): inline styles.
+ * A new component shot: one entry in `shots`, drawn on the least of the State that shows it (a menu of one to-do item: a
+ * list of that item alone; a frame: an empty Desk), so a change to one thing changes the few shots that show it. No
+ * Tailwind class here (app.css leaves this file out of its sources, so the app's CSS is the same in both kinds of build):
+ * inline styles.
  */
 import { MantineProvider } from '@mantine/core';
 import { useEffect, useRef, type ReactNode } from 'react';
@@ -46,7 +48,7 @@ import { openSchedules, SchedulesSheet } from '../schedules/Schedules.tsx';
 import { setTopicsFolded, showTopicList, TopicBar, TopicSheet, TopicsMenu, TopicsPane } from '../topics/Topics.tsx';
 import { Settings } from '../settings/Settings.tsx';
 import { SettingsSheet } from '../settings/SettingsSheet.tsx';
-import { Sidebar } from '../desk/Sidebar.tsx';
+import { Rail } from '../desk/Sidebar.tsx';
 import { Todos } from '../todos/Todos.tsx';
 import { Token } from '../app/Token.tsx';
 import type { Topbar } from '../app/shell.ts';
@@ -85,6 +87,11 @@ const transcript = async (paneId: string): Promise<TimelineItem[]> =>
   (await apiGet<TranscriptResponse>(`/api/panes/${encodeURIComponent(paneId)}/transcript`)).items ?? [];
 const desk = (name: string): OrchestratorView => store.appState!.orchestrators.find((o) => o.name === name)!;
 const card = (paneId: string) => agentCards(store.appState).find((c) => c.pane.paneId === paneId)!;
+/** Desk `name` with its to-do item `id` alone: what an item does is shot on a list of that one */
+const oneTodo = (name: string, id: string): OrchestratorView => { const o = desk(name); return { ...o, todos: o.todos.filter((t) => t.id === id) }; };
+const todoShot = (id: string) => () => <Todos o={oneTodo('personal', id)} now={Date.now()} ask={noop} />;
+/** a Desk with nothing in it (side, its to-do item gone), and no agents anywhere: a frame around it shows itself alone */
+const emptyDesk = (s: AppState): AppState => ({ ...withDesk(s, 'side', (o) => ({ ...o, todos: [] })), workspaces: [] });
 /** `s` with orchestrator `name` changed by `f` */
 const withDesk = (s: AppState, name: string, f: (o: OrchestratorView) => OrchestratorView): AppState =>
   ({ ...s, orchestrators: s.orchestrators.map((o) => (o.name === name ? f(o) : o)) });
@@ -196,7 +203,7 @@ const permission = (s: AppState): AppState => ({ ...s, workspaces: s.workspaces.
 const deskActions = { clear: noop, stop: noop, reload: noop };
 /** an orchestrator's message leaving the user a pick (Add to to-do's shots) */
 const OPTIONS = 'Two ways to go:\n\n1. Merge #7 now, and fix the docs in a follow-up\n2. Wait for the review of #8 first';
-/** a schedule's wake-up, as the bridge writes it (schedule.go's scheduleMessage), its instruction of three lines */
+/** a schedule's wake-up, as the bridge writes it (internal/schedule/schedule.go's message), its instruction of three lines */
 const WAKE = [
   '[yoicks] schedule "Review requests" at 2026-11-30 10:05 UTC: its check found 1 new line', '[yoicks] > https://github.com/o/r/pull/12',
   "[yoicks] the user's instruction for it: Start a reviewer for each of these PRs in its repository.", '[yoicks] |',
@@ -459,10 +466,11 @@ const shots: Shot[] = [
     draw: async () => { setDeskChat({}, { desk: 'work', items: conversationItems(await transcript('hl:work')) }); return bar(deskTopbar('hl:work', 'work', deskActions)); } },
   { name: 'home-topbar-stopped', draw: () => bar(stoppedDeskTopbar('side')) },
   { name: 'home-header', sizes: ['pc'], pc: 1032, draw: () => bar(deskTopbar('hl:work', 'work', deskActions)) },
-  // a phone's drawer of Desks: the rail (personal on show), then personal's column, as a PC's sidebar
-  { name: 'desk-drawer', sizes: ['phone', 'narrow-phone'], before: () => openDeskDrawer('personal'),
-    draw: () => <DeskDrawer desk="personal" dot={<div className="conn-dot connected" />} />,
-    act: () => shown(`[data-desk-drawer] #desk-panel ${ASKED}`), clip: () => $('.desk-drawer-content') },
+  // a phone's drawer of Desks: the rail (side on show), then side's column, as a PC's sidebar; side empty, so this is the
+  // drawer itself (its column's rows and to-do items are home-panel's and todo-list's)
+  { name: 'desk-drawer', sizes: ['phone', 'narrow-phone'], state: emptyDesk, before: () => openDeskDrawer('side'),
+    draw: () => <DeskDrawer desk="side" dot={<div className="conn-dot connected" />} />,
+    act: () => shown('[data-desk-drawer] #desk-panel [data-panel=agents]'), clip: () => $('.desk-drawer-content') },
 
   // what a Desk's bar opens: its usage, its ⋮
   { name: 'usage-popover', draw: () => <DeskStatus name="work" state={store.appState} actions={deskActions} />,
@@ -496,18 +504,22 @@ const shots: Shot[] = [
   // a review in crit running: the agent's row says so, its menu has Open review and Stop review (the to-do item's too)
   { name: 'agent-menu-review', pc: 320, pad: 6, state: reviewing, draw: () => <AgentRow card={card('p2')} ask={noop} />,
     act: () => tap('[data-agent-menu="p2"]', '[data-agent-more="p2"]') },
-  { name: 'todo-menu-review', pad: 16, state: reviewing, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+  { name: 'todo-menu-review', pad: 16, state: reviewing, draw: todoShot('a1b2c3'),
     act: () => tap('.desk-todo', '[data-todo-menu]') },
   // a finished review no one could take (its agent gone): on its Desk, to copy, show or dismiss
   { name: 'review-undelivered', state: reviewing, draw: () => <DeskStatus name="personal" state={store.appState} actions={deskActions} />,
     act: () => tap('[data-kind=review] [data-action=review-show]', '[data-review-text]'), clip: () => $('#desk-warnings') },
+  // a Desk's to-do list, every kind of item: a PR's (its host and number, its worker, its note), one due now, and Later
+  // opened on one due tomorrow; each shot after it draws the one item it acts on
+  { name: 'todo-list', sizes: ['phone', 'pc'], pc: 300, pad: 16, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+    act: async () => { await tap('[data-action=todo-later]', '[data-todo="0a0b0c"]'); blur(); } },
   // a to-do item's menu, and Snooze…'s choices right under Snooze… in it (at 320px too: a label and its day on two lines; on
   // a PC in the Desk's column), and under them Pick a date & time…'s day and time of day, 24-hour
-  { name: 'todo-menu', pad: 16, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+  { name: 'todo-menu', pad: 16, draw: todoShot('a1b2c3'),
     act: () => tap('.desk-todo', '[data-todo-menu]') },
-  { name: 'todo-snooze', sizes: ['phone', 'narrow-phone', 'pc'], pc: 300, pad: 16, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+  { name: 'todo-snooze', sizes: ['phone', 'narrow-phone', 'pc'], pc: 300, pad: 16, draw: todoShot('d4e5f6'),
     act: async () => { await tap('.desk-todo', '[data-todo-menu]'); await tap('[data-todo-menu] [data-action=todo-snooze]', '[data-snooze]'); } },
-  { name: 'todo-snooze-own', sizes: ['phone', 'pc'], pc: 300, pad: 16, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+  { name: 'todo-snooze-own', sizes: ['phone', 'pc'], pc: 300, pad: 16, draw: todoShot('d4e5f6'),
     act: async () => {
       await tap('.desk-todo', '[data-todo-menu]');
       await tap('[data-todo-menu] [data-action=todo-snooze]', '[data-snooze]');
@@ -516,30 +528,31 @@ const shots: Shot[] = [
   // on a PC (a mouse: no ○), in the Desk's column, an item hovered shows ✓ and ⋯ over its right end, as an agent row its own (here focused from
   // the keyboard, which shows them too: a shot has no pointer); one ticked off (a phone's ○) says so, with Undo, until its
   // request goes
-  { name: 'todo-hover', sizes: ['pc'], pc: 300, pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+  { name: 'todo-hover', sizes: ['pc'], pc: 300, pad: 20, draw: todoShot('d4e5f6'),
     act: async () => { (await shown('[data-todo="d4e5f6"]')).focus(); } },
-  { name: 'todo-undo', sizes: ['phone', 'pc'], pc: 300, pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+  { name: 'todo-undo', sizes: ['phone', 'pc'], pc: 300, pad: 20, draw: todoShot('d4e5f6'),
     act: async () => { await tap('[data-todo="d4e5f6"] [data-action=todo-check]', '[data-todo-undo]'); blur(); } },
   // a touch screen's: an item swiped right, past where a lift ticks it off (the finger still down); one swiped left, Snooze,
   // Dismiss and More out (lifted); and a long press's sheet of its actions
-  { name: 'todo-swipe-done', pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+  { name: 'todo-swipe-done', pad: 20, draw: todoShot('d4e5f6'),
     act: async () => { await swipe('[data-todo="d4e5f6"]', 0.45, false); await shown('[data-armed]'); } },
-  { name: 'todo-swipe-more', pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+  { name: 'todo-swipe-more', pad: 20, draw: todoShot('d4e5f6'),
     act: async () => { await swipe('[data-todo="d4e5f6"]', -0.9, true); await shown('[data-swipe=left] [data-todo-acts]'); } },
-  { name: 'todo-longpress', pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+  // (the PR's item: its note in full there)
+  { name: 'todo-longpress', pad: 20, draw: todoShot('a1b2c3'),
     act: async () => { await press('[data-todo="a1b2c3"]'); await shown('[data-todo-sheet] [data-action=todo-done]'); }, clip: () => $('.row-sheet-content') },
   // Snooze's choices where it was tapped: under Snooze… in the sheet, and for a swipe's Snooze under the item
-  { name: 'todo-longpress-snooze', pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
-    act: async () => { await press('[data-todo="a1b2c3"]'); await tap('[data-todo-sheet] [data-action=todo-snooze]', '[data-todo-sheet] [data-snooze-at]'); blur(); },
+  { name: 'todo-longpress-snooze', pad: 20, draw: todoShot('d4e5f6'),
+    act: async () => { await press('[data-todo="d4e5f6"]'); await tap('[data-todo-sheet] [data-action=todo-snooze]', '[data-todo-sheet] [data-snooze-at]'); blur(); },
     clip: () => $('.row-sheet-content') },
-  { name: 'todo-swipe-snooze', pad: 20, draw: () => <Todos o={desk('personal')} now={Date.now()} ask={noop} />,
+  { name: 'todo-swipe-snooze', pad: 20, draw: todoShot('d4e5f6'),
     act: async () => { await swipe('[data-todo="d4e5f6"]', -0.9, true); await tap('[data-todo-acts="d4e5f6"] [data-action=swipe-snooze]', '[data-snooze-panel]'); blur(); } },
 
   // a PC's: a Desk's panel (what waits there, its agents), one with a question put off, and the rail of Desks
   { name: 'home-panel', sizes: ['pc'], pc: 300, draw: () => <DeskPanel name="personal" />, act: () => shown(ASKED) },
   { name: 'home-panel-later', sizes: ['pc'], pc: 300, state: putOff, draw: () => <DeskPanel name="work" /> },
-  { name: 'rail', sizes: ['pc'], pc: 368, height: 720, // personal on show: marked, its column beside the rail
-    draw: () => <div style={{ display: 'flex', flex: 1, minHeight: 0 }}><Sidebar dot={<div className="conn-dot connected" />} desk="personal" /></div>, act: () => shown(ASKED) },
+  { name: 'rail', sizes: ['pc'], pc: 68, height: 720, // personal on show: marked
+    draw: () => <div style={{ display: 'flex', flex: 1, minHeight: 0 }}><Rail dot={<div className="conn-dot connected" />} desk="personal" /></div> },
 
   // a stopped Desk (its Start), one that has never run (what a Desk is), and the screen with no Desk at all
   { name: 'home-stopped', height: 420, draw: () => <StoppedDesk name="side" /> },

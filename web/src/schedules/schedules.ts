@@ -9,7 +9,7 @@ import type { ConfigSchedule, ScheduleFields, ScheduleView } from '../types.ts';
 export const DAYS = ['mon', 'tue', 'wed', 'thu', 'fri', 'sat', 'sun'] as const;
 const WEEKDAYS = DAYS.slice(0, 5).join();
 
-/** The bridge's limits (schedule.go), which the form keeps to. */
+/** The bridge's limits (internal/schedule/schedule.go), which the form keeps to. */
 export const MAX_SCHEDULES = 10;
 export const MAX_LABEL = 40;
 export const MAX_PROMPT = 1000;
@@ -40,7 +40,7 @@ export function whenText(f: ScheduleFields): string {
   return [f.at || (f.every ? everyText(f.every) : ''), !f.at && f.between ? `${f.between[0]}–${f.between[1]}` : '', daysText(f.days), f.tz].filter(Boolean).join(' · ');
 }
 
-/** The editor's example of a run's wake-up, as its Desk gets it (schedule.go's scheduleMessage) but for its time,
+/** The editor's example of a run's wake-up, as its Desk gets it (internal/schedule/schedule.go's message) but for its time,
  *  shortened to `time` (HH:MM; the bridge writes the date and the zone too): its first line, what a check found (made
  *  up: the editor runs nothing; `wake` null = no check) and the instruction, cut at 120 characters. */
 export function wakeExample(name: string, time: string, wake: 'change' | 'new_lines' | null, prompt: string): string[] {

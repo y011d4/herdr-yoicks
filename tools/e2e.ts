@@ -14,9 +14,9 @@
  *   node tools/e2e.ts shots --after DIR [--before DIR] --out DIR [--only screen-home,chat-user]   # the PR screenshots
  *   node tools/e2e.ts shots --serve DIR           # the same stand-in, to look by hand: DIR's components at #/shot
  *
- * shots needs no herdr and no bridge: it serves tools/shots-fixture.ts's made-up data and a web build for the shots
+ * shots needs no herdr and no bridge: it serves tools/shots-fixture/'s made-up data and a web build for the shots
  * (DIR = a `pnpm exec vite build --mode shots` web/dist), and shoots, before and after: each full screen (the fixture's
- * `scenes`) on a phone and a PC (or the sizes it names), <scene>-<phone|pc>.<side>.png, and
+ * scenes.ts, but an `extra` one: only when --only names it) on a phone and a PC (or the sizes it names), <scene>-<phone|pc>.<side>.png, and
  * each component drawn alone at its sizes (web/src/shots/index.tsx: #/shot/<name>, whose list the after side's #/shot gives; a build without it, from before them,
  * gets a 1x1 PNG for each), <name>-<size>.<side>.png: its box with any dropdown it opened. It writes for each changed
  * one <name>.diff.png (where its pixels differ), and manifest.json (screen, or part: a component; which changed: the
@@ -25,10 +25,13 @@
  * en-US, no animations (CSS transitions off: Mantine's JS-timed ones then show their end state two frames in), its
  * images decoded, and Chrome's software raster drawing every frame whole (no GPU, no partial raster: on CI's
  * emulated GPU the anti-aliased rim of an overlay, the chat's ↓ over a card, once came out a step off in 18 pixels,
- * main's side only, which failed an approval), so the same build shoots the same bytes. CJK text is drawn from one
+ * main's side only, which failed an approval), and glyphs at whole pixels (no subpixel positioning: at 2x, the check
+ * editor's monospace text, in a scroller of its own, now and then came out half a pixel lower: 8,972 px of it
+ * on CI), so the same build shoots the same bytes. CJK text is drawn from one
  * font the tool fetches (CJK_FONT, below: the runners have none), and the shots stop where Japanese would be boxes. CI
  * (.github/workflows/screenshots.yml, then screenshots-publish.yml) posts the changed ones on the PR and keeps its
- * `screenshots` status pending until the user approves them with the box in its comment.
+ * `screenshots` status pending until the user approves the changed components with the box in its comment (the full
+ * screens are shown, outside the approval).
  *
  * A preview is a throwaway bridge (state/config under $E2E_ROOT/preview-<port>, `env -u HERDR_BIN_PATH`)
  * over the REAL herdr, which production also shows, unless the root has a private herdr: `herdr start` runs a
@@ -3614,7 +3617,7 @@ function block(): number {
   return 0;
 }
 
-// ── shots: the PR screenshots (tools/shots-fixture.ts's screens, web/src/shots/index.tsx's components; see the header) ──
+// ── shots: the PR screenshots (tools/shots-fixture/scenes.ts's screens, web/src/shots/index.tsx's components; see the header) ──
 
 const SHOTS_PORT = 8397;
 
@@ -3654,8 +3657,9 @@ const SIZES = [
  *  ■ also gives the fixture's `restore` back): a component that needs another State makes it (web/src/shots/index.tsx). One
  *  server for both builds, on SHOTS_PORT in every run: the origin shows on screen (Settings' Bridge URL). */
 async function fixtureServer(): Promise<{ url: string; use: (dist: string) => void; close: () => void }> {
-  const f = await import('./shots-fixture.ts');
-  const { state } = f;
+  const [{ state, config, rules }, { screen }, { questions }, { transcripts, restore }, { activity }] = await Promise.all([
+    import('./shots-fixture/desks.ts'), import('./shots-fixture/agents.ts'), import('./shots-fixture/questions.ts'),
+    import('./shots-fixture/chat.ts'), import('./shots-fixture/activity.ts')]);
   let root = '';
   let entry = '';
   const types: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.png': 'image/png',
@@ -3671,20 +3675,19 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
     let m: RegExpMatchArray | null;
     if (p === '/api/state') return json(res, state);
     if ((m = p.match(/^\/api\/panes\/([^/]+)\/read$/))) {
-      const ansi = f.screen(decodeURIComponent(m[1]));
+      const ansi = screen(decodeURIComponent(m[1]));
       return json(res, { ansi, text: ansi.replace(/\u001b\[[0-9;]*m/g, ''), appScroll: false });
     }
-    if ((m = p.match(/^\/api\/panes\/([^/]+)\/question$/))) return json(res, f.questions[decodeURIComponent(m[1])] ?? { id: '' }); // none: its screen's
-    if ((m = p.match(/^\/api\/panes\/([^/]+)\/question$/))) return json(res, f.questions[decodeURIComponent(m[1])] ?? { id: '' }); // none: its screen's
+    if ((m = p.match(/^\/api\/panes\/([^/]+)\/question$/))) return json(res, questions[decodeURIComponent(m[1])] ?? { id: '' }); // none: its screen's
     if ((m = p.match(/^\/api\/panes\/([^/]+)\/transcript$/))) {
-      const items = f.transcripts[decodeURIComponent(m[1])];
+      const items = transcripts[decodeURIComponent(m[1])];
       return json(res, !items ? { available: false } : u.searchParams.has('after') ? { available: true, sessionId: 's1', items: [], cursor: 1 }
         : { available: true, sessionId: 's1', items, cursor: 1, reset: true });
     }
-    if (/^\/api\/orchestrators\/[^/]+\/rules$/.test(p) && req.method === 'GET') return json(res, f.rules);
-    if ((m = p.match(/^\/api\/orchestrators\/([^/]+)\/activity$/)) && req.method === 'GET') return json(res, f.activity[decodeURIComponent(m[1])] ?? { events: [], more: false });
-    if (/^\/api\/orchestrators\/[^/]+\/interrupt$/.test(p)) return json(res, { ok: true, restore: f.restore }); // ■: the message just sent, back
-    if (p === '/api/config' && req.method === 'GET') return json(res, f.config);
+    if (/^\/api\/orchestrators\/[^/]+\/rules$/.test(p) && req.method === 'GET') return json(res, rules);
+    if ((m = p.match(/^\/api\/orchestrators\/([^/]+)\/activity$/)) && req.method === 'GET') return json(res, activity[decodeURIComponent(m[1])] ?? { events: [], more: false });
+    if (/^\/api\/orchestrators\/[^/]+\/interrupt$/.test(p)) return json(res, { ok: true, restore }); // ■: the message just sent, back
+    if (p === '/api/config' && req.method === 'GET') return json(res, config);
     if (p.startsWith('/api/')) return req.method === 'GET' ? send(res, 404, 'application/json', js({ error: { code: 'not_found', message: p } })) : json(res, { ok: true });
     // the entry script under a fixed name: the app shows its file's hash (BUILD), which any code change changes
     if (p === '/' || p === '/index.html') {
@@ -3751,7 +3754,7 @@ async function serveShots(dist: string): Promise<number> {
 async function shots(o: Record<string, any>): Promise<number> {
   if (o.serve) return serveShots(o.serve);
   if (!o.after || !o.out) throw new Error('shots needs --after DIR and --out DIR (and --before DIR to compare), or --serve DIR');
-  const { T0, scenes } = await import('./shots-fixture.ts');
+  const [{ T0 }, { scenes }] = await Promise.all([import('./shots-fixture/time.ts'), import('./shots-fixture/scenes.ts')]);
   const only = o.only ? new Set(String(o.only).split(',')) : null;
   // a frozen clock that still moves with the page's own time (timers run), and nothing animated
   const init = `(() => { const T = ${T0 + 30_000}, p0 = performance.now(), R = Date;
@@ -3767,7 +3770,7 @@ async function shots(o: Record<string, any>): Promise<number> {
   const fonts = await fontsConf();
   const server = await fixtureServer();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'yoicks-shots-'));
-  const chrome = startChrome(dir, ['--hide-scrollbars', '--disable-gpu', '--disable-partial-raster',
+  const chrome = startChrome(dir, ['--hide-scrollbars', '--disable-gpu', '--disable-partial-raster', '--disable-font-subpixel-positioning',
     '--blink-settings=primaryPointerType=4,primaryHoverType=2,availablePointerTypes=4,availableHoverTypes=2'], fonts);
   const proc = chrome.proc;
   let cdp: Cdp | null = null;
@@ -3832,7 +3835,7 @@ async function shots(o: Record<string, any>): Promise<number> {
     if (!listed.after) throw env(`${o.after} draws no components alone: build it with \`pnpm exec vite build --mode shots\``);
     // what is shot: each full screen on a phone and a PC (or at its own sizes), each component at its sizes (the after side's list)
     const jobs = [
-      ...scenes.filter((s) => !only || only.has(s.name)).flatMap((scene) => SIZES.filter((z) => (scene.sizes ?? ['phone', 'pc']).includes(z.id))
+      ...scenes.filter((s) => (only ? only.has(s.name) : !s.extra)).flatMap((scene) => SIZES.filter((z) => (scene.sizes ?? ['phone', 'pc']).includes(z.id))
         .map((size) => ({ name: `${scene.name}-${size.id}`, kind: 'screen' as const, size, shoot: () => screen(scene, size) }))),
       ...listed.after.filter((s) => !only || only.has(s.name)).flatMap((s) => SIZES.filter((z) => s.sizes.includes(z.id))
         .map((size) => ({ name: `${s.name}-${size.id}`, kind: 'part' as const, size, has: (side: string) => !!listed[side]?.some((x) => x.name === s.name),
@@ -3841,9 +3844,9 @@ async function shots(o: Record<string, any>): Promise<number> {
     const names = jobs.map((j) => j.name);
     // a scene's size no SIZES has would drop it from the shots unsaid
     const size = scenes.flatMap((s) => s.sizes ?? []).find((id) => !SIZES.some((z) => z.id === id));
-    if (size) throw new Error(`shots: no size ${size} (tools/shots-fixture.ts's scenes, e2e.ts's SIZES)`);
+    if (size) throw new Error(`shots: no size ${size} (tools/shots-fixture/scenes.ts, e2e.ts's SIZES)`);
     const bad = names.find((n, i) => !/^[a-z0-9-]{1,64}$/.test(n) || names.indexOf(n) !== i);
-    if (bad) throw new Error(`shots: ${bad} is twice or not [a-z0-9-] (tools/shots-fixture.ts, web/src/shots/index.tsx)`);
+    if (bad) throw new Error(`shots: ${bad} is twice or not [a-z0-9-] (tools/shots-fixture/scenes.ts, web/src/shots/index.tsx)`);
     /** An expression's value in a blank page of its own. */
     const inPage = async (expression: string) => {
       const { browserContextId } = await c.send('Target.createBrowserContext');

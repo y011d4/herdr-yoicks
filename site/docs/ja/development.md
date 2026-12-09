@@ -110,7 +110,7 @@ Yoicks 自身のリポジトリで作業するときだけのものです。イ�
 | CI | リポジトリ | `.github/workflows/ci.yml` |
 | e2e のチェック | リポジトリ | `tools/e2e.ts`。CI は Tier 1 を PR ごとと main への push ごとに実行します |
 | PR のスクリーンショット | リポジトリ | `screenshots.yml` が main と PR の画面を撮り、`screenshots-publish.yml` が比べて `screenshots` のステータスを付けます |
-| 変わったスクリーンショットの承認 | メンテナー | PR のボットのコメントのチェックボックスに印を付けること。ほかに承認する方法はありません |
+| 変わったスクリーンショットの承認 | メンテナー | PR のボットのコメントのチェックボックスに印を付けること。承認するのは変わったコンポーネントのショットで、数枚の全画面ショットは表示されるだけで承認の対象ではありません。ほかに承認する方法はありません |
 | main へのマージに必要なチェック | Yoicks の外 | GitHub のブランチ保護 (リポジトリの設定。ここでは `web`、`bridge`、`e2e`、`screenshots`) |
 | 動いているブリッジへのデプロイ | リポジトリ | `sh scripts/redeploy.sh main`。そのコミットの CI の実行が通るまで (`gh` で) 待ちます |
 | Claude Code で確認なしにそのデプロイを実行できること | Claude Code の設定 | [チェックアウトの `.claude/settings.json`](./reference/files#checkout) がそのコマンドだけを許可しています。ロールバックは確認します |

@@ -759,7 +759,7 @@ model, account, fsx and schedule, its own `Logf`: `config.go` (`Config`, `Orches
   `/` (`static/index.html`, hand-written, both languages in one page: `?lang=en|ja`, else the last choice, else the
   browser's), the docs (`docs/`, VitePress, base `/docs/`: `en/` and `ja/` with the same pages, which the config
   checks; the language menu, hreflang and `sitemap.xml` pair them), `static/` copied as is (`screens/`: the landing's screenshots, which `sh site/screens.sh` makes from
-  `tools/shots-fixture.ts`'s made-up data with the PR screenshots' own tool and ImageMagick, committed; `/vrt/`: the PR
+  `tools/shots-fixture/`'s made-up data with the PR screenshots' own tool and ImageMagick, committed; `/vrt/`: the PR
   screenshots' viewer, below; later `/demo/`), then `check-links.mjs` (every link, image and anchor inside the site). Its own package of the
   pnpm workspace (`site/package.json`, VitePress 2 alpha pinned exactly; installed alone, `--filter herdr-yoicks-docs`):
   the app's dependencies, its build (`--filter herdr-yoicks`) and the binary never see it (`go:embed` takes `web/dist*` only)
@@ -1320,34 +1320,38 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   The viewer, https://yoicks.y011d4.com/vrt/ (`site/static/vrt/index.html`, one static page: slider, blink,
   diff, side by side; everything from its URL, `?sha=<that ref's commit>&s=<the changed shots>&pr=<n>#<a shot>`, the
   PNGs from raw.githubusercontent.com by commit, a CSP that allows nothing else).
-  No herdr, no bridge: a stand-in serves `tools/shots-fixture.ts` (made-up data, typed as the web's
+  No herdr, no bridge: a stand-in serves `tools/shots-fixture/` (made-up data, typed as the web's
   `State`, so `pnpm run check:contract` fails when it goes stale; the shots are public, so never real
-  data in it). Two kinds of shot. A few full screens, `screen-*` (the fixture's `scenes`: a running Desk, one with its
-  question open, a stopped one, a pane over a Desk, Settings), on a phone and a PC (or the
-  sizes a scene names): how the components sit together.
+  data in it: `desks.ts` the State, config and rules, `agents.ts`, `todos.ts`, `questions.ts`, `chat.ts`, `activity.ts`,
+  `scenes.ts`). Two kinds of shot. Four full screens, `screen-*` (`scenes.ts`: a running Desk on a phone and a PC, a pane
+  over a Desk and Settings on a PC): how the components sit together, shown on the PR but outside the approval (a scene
+  `extra`, the landing's drawer, is shot only when `--only` names it: `site/screens.sh`).
   And each component drawn alone (`web/src/shots/index.tsx`, the comment lists them first): only a `vite build --mode shots`
   has it (main.tsx's branch, dead code in any other build; app.css leaves the file out of Tailwind's sources, so the CSS
   is the same), at `#/shot/<name>`: that component on the fixture's State (or one made from it), in a box of a fixed
   width at the page's top left (a phone's viewport, or its place on a PC: `pc`), after its `act` (a tap that opens its
-  menu…), shot as its box (or its `clip`) with any dropdown it opened. No topbar, rail or screen around it: a change to
+  menu…), shot as its box (or its `clip`) with any dropdown it opened, on the least of the State that shows it (a to-do item's menu, swipe or
+  long press: a list of that one item, `todo-list` the whole list; `rail` the rail alone; `desk-drawer` the drawer over an
+  empty Desk), so a change to one thing changes the few shots that show it. No topbar, rail or screen around it: a change to
   the layout changes the `screen-*` shots alone, a change to a component that component's. A new component is an entry in
   its `shots` (its sizes: a phone's alone unless it differs on a PC, `narrow-phone` for 320px), a new kind of screen a
   line in `scenes`. `node tools/e2e.ts shots --serve DIR` serves a build over the fixture to look by hand (`#/shot`
   lists them). A build from before shots/index.tsx (main's, the once) gets a 1x1 PNG for each component. CJK text is drawn from one font on every machine: a runner has none (a fixture's Japanese was shot as boxes) and a desk whichever it has, so the tool's Chrome, the checks' too, gets a fontconfig file of its own (`fontsConf` in tools/e2e.ts: the machine's fonts as they are, plus Noto Sans JP's variable font fetched once into `~/.cache/herdr-yoicks-e2e` by a pinned commit and SHA-256, `CJK_FONT`, and no other font that has kana, Han characters or CJK punctuation; Linux only), and the shots stop with `no font draws …` rather than shoot the CJK text a page shows as boxes (`cjkDrawn`, on each page before its shots; H13.long asks it of its headers); where the font can't be fetched, the machine's fonts are used as they are, with a line saying so. The same build shoots the same bytes: a browser
   context per shot, a frozen clock, UTC, no animations (CSS transitions off; not reduced motion, which made a
-  popover's raster flip between runs), images decoded, one origin (a fixed port, 8397) for both builds and every run, the entry script
+  popover's raster flip between runs), glyphs at whole pixels (`--disable-font-subpixel-positioning`: at 2x the check
+  editor's monospace text, in a scroller of its own, now and then came out half a pixel lower), images decoded, one origin (a fixed port, 8397) for both builds and every run, the entry script
   under a fixed name (the app shows its hash). screenshots.yml only shoots (the PR's code, no token that can write)
   and uploads the shots; `screenshots-publish.yml` (`workflow_run` after each of its runs, and `issue_comment` when
   the bot's comment is edited: main's copy both, never the PR's, so a PR changes it only once merged; it checks out
   nothing) compares, publishes and sets the PR head's **`screenshots` commit status, the gate** (a required check):
-  `pending` while a shot's bytes differ from main's and the user hasn't approved exactly those pixels by **ticking
+  `pending` while a component shot's bytes differ from main's (the screens never gate) and the user hasn't approved exactly those pixels by **ticking
   "Approve these N visual changes" in the bot's comment** (a tick counts only from a sender the API says may write,
   on the bot's comment, and only when the digest that comment shows, its first line's `shown=`, is that of the head's
-  shots now, recomputed from its latest Screenshots run's artifact: the box as the comment has it now is the
+  component shots now, recomputed from its latest Screenshots run's artifact: the box as the comment has it now is the
   approval; a tick on an outdated comment approves nothing, unticking takes it back, a push whose shots differ
   brings the box back unticked; a run that finds the comment edited since it read it writes nothing),
   `success` when nothing changed or the user approved it, `failure` only when something is broken (the shots didn't
-  render, a screen not ready on the PR's side), `error` when the publish job fails; it links to the viewer on the
+  render, a component not ready on the PR's side), `error` when the publish job fails; it links to the viewer on the
   changed shots. Pending blocks the merge without a failed
   run, so without a failure notification. No threshold, no masks: both sides render on one machine, in one Chrome.
   A change to `screenshots-publish.yml` runs only after it merges (no PR runs it first): check one by running its
@@ -1362,7 +1366,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 
 - Lowercase conventional commits, no emojis, no AI co-author lines.
 - **Only the user ticks or unticks the approval box in the bot's screenshots comment** (it approves a PR's changed
-  screens: PR screenshots, above). A worker never does, by any means (an edit of the comment through `gh` or the API):
+  component shots: PR screenshots, above). A worker never does, by any means (an edit of the comment through `gh` or the API):
   workers share the user's GitHub account, so GitHub can't tell them apart, and this rule is the only thing keeping
   the approval the user's. Likewise a worker never sets the `screenshots` status (main requires it from GitHub
   Actions, so the user's token can't, but a workflow a PR adds could). A pending or failing `screenshots` status over
