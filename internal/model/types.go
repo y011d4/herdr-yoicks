@@ -161,7 +161,7 @@ type OrchestratorView struct {
 	Activity ActivityMark `json:"activity"`
 }
 
-// HeadlessView is a headless orchestrator's state (headless.go, headless_state.go).
+// HeadlessView is a headless orchestrator's state (headless.go, headless_stream.go).
 type HeadlessView struct {
 	Status        string `json:"status"` // stopped | idle | working | blocked | done | error
 	CompletionSeq int64  `json:"completionSeq"`
@@ -198,7 +198,7 @@ type HeadlessView struct {
 }
 
 // HeadlessOutgoing is a message the user sent a headless orchestrator, from its write until Claude Code is done
-// with it (headless.go's outbox).
+// with it (headless_outbox.go).
 type HeadlessOutgoing struct {
 	// its uuid, as written: the transcript's line for it carries it (a turn's user line as its uuid, a
 	// message taken in mid-turn as its queued_command attachment's source_uuid: TimelineItem's id)

@@ -1,6 +1,6 @@
 /**
  * image.ts — the images attached to a Desk's message: scaled to what Claude reads anyway (1568 px on the long side,
- * about 1.15 megapixels) and re-encoded as JPEG, so a phone photo fits the bridge's limits (headless.go's imageBlocks).
+ * about 1.15 megapixels) and re-encoded as JPEG, so a phone photo fits the bridge's limits (headless_outbox.go's imageBlocks).
  */
 
 export const MAX_IMAGES = 4;

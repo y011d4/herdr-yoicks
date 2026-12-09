@@ -654,7 +654,9 @@ package):
   `launchCwd` stay current across exit/`cd`/relaunch in one shell. Its behavior lives in the bundled `orchestrator/rules.md`
   (and the user's local.md), not in code.
 - **Headless orchestrators** (built through S5; the pilot and the switch, S6, in `.omc/plans/headless-orchestrator/`): every entry
-  runs as the bridge's own child, `claude -p` over stream-json (the TUI mode, an agent in a herdr pane, is gone). `headless.go`: one `headlessRunner` per
+  runs as the bridge's own child, `claude -p` over stream-json (the TUI mode, an agent in a herdr pane, is gone). `headless.go` (its process in `headless_child.go`, the user's messages and the outbox in `headless_outbox.go`, its
+  questions in `headless_questions.go`, its workers' wake-ups in `headless_wakeups.go`, each part's rules pure beside it:
+  `outboxStep`, `outboxEnd`, `asking`, `undeferred`, `wakeHold`, `watchStep`): one `headlessRunner` per
   such entry (start with the billing checks and the orphan scan; send, also mid-turn; interrupt as a
   `control_request`, no answer in 2 s → kill + `--resume`; it answers with the user's last message, `restore`, once, when no turn has
   ended since it was sent (`hlChild.sent`: set by `Send`, dropped when a turn or a local command ends; so nothing for a wake-up's turn the user wrote nothing into; one written mid-turn that
@@ -671,7 +673,7 @@ package):
   (a session without a transcript, i.e. no message yet, can't be resumed: it begins again under its id; one in
   another project dir of its account counts, as Claude Code resumes it from there),
   more than 3 in 10 min = `error`; the bridge's shutdown stops them in parallel within `yoicks stop`'s
-  5 s, Pdeathsig as the backstop). `headless_state.go` is pure: a stdout line → status, completionSeq,
+  5 s, Pdeathsig as the backstop). `headless_stream.go` is pure: a stdout line → status, completionSeq,
   usage, warnings (unknown events, unreadable lines, the init check). Its state's `paneId` is
   `hl:<name>` while the child runs; the pane/agent routes and `watch_pane` refuse `hl:` (404 /
   nothing read), only the transcript route serves it (`resolvePaneTranscript`'s head). Saved in
@@ -698,7 +700,7 @@ package):
   `claude --resume`. Warnings also go out once per session and kind as WS `orchestrator_alert`, ntfy
   and herdr's `notification.show`; its working→done and →blocked go out as an agent's do, as
   `StatusChange{PaneID: "hl:<name>"}` (WS `agent_status`, ntfy) and `notification.show` (never for
-  `wc-` names). `mcp.go`: the child's MCP server (go-sdk, streamable HTTP on its own `127.0.0.1:0`
+  `wc-` names). `headless_tools.go`: the child's MCP server (go-sdk, streamable HTTP on its own `127.0.0.1:0`
   listener; a bearer per child in its mcp.json, new at each start, revoked by Stop and Clear, so a
   call from an old child reaches nothing; an admitted call binds to its child's epoch, new at each
   start, Stop and Clear, and a watch or question it registers once that child is replaced is
@@ -1209,7 +1211,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   the bridge + CLI are driven through `testdata/wire` (`tools/fakeherdr`, a fake herdr socket).
   Both were first recorded from the TypeScript bridge the Go one was ported from; `record-wire`
   re-records the wire ones from the current build (only for an intended change; review the diff).
-- Headless orchestrators (`headless_test.go`, `mcp_test.go`) run on `tools/fakeclaude` (stream-json,
+- Headless orchestrators (`headless*_test.go`) run on `tools/fakeclaude` (stream-json,
   scripts by message text, MCP calls through go-sdk's client as Claude Code makes them) and
   fakeherdr's World, which answers the agent calls (`agent.get/read/prompt/wait`, a worker's script
   via `OnPrompt`, `StallAfter`) and records `notification.show`; never a real Claude. Their time

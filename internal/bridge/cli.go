@@ -3,7 +3,7 @@ package bridge
 // yoicks's commands: run | start | stop | status | qr | overview | agent | worktree, plus
 // serve (the bridge itself, what start launches in the background). herdr's actions and
 // panes call them with cwd = the plugin root. overview, agent and worktree are for any agent,
-// confined to its own Claude account (an orchestrator has the same as its MCP tools, mcp.go).
+// confined to its own Claude account (an orchestrator has the same as its MCP tools, headless_tools.go).
 
 import (
 	"bufio"
