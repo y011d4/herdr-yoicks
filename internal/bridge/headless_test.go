@@ -1595,11 +1595,11 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 	if n := nAlerts(); n != 2 {
 		t.Errorf("%d alerts: %q", n, alerts)
 	}
-	// Claude Code back on the verified version, updated before an automatic restart: the version warning goes
-	h := b.srv.headless["h1"]
-	h.mu.Lock()
-	h.def.Env["FAKECLAUDE_VERSION"] = verifiedClaudeVersion
-	h.mu.Unlock()
+	// Claude Code back on the verified version, updated before an automatic restart: the version warning goes. The
+	// update is the claude binary, as on a PC: a runner's def (its Env too) is read unlocked, never written once it runs
+	updated := filepath.Join(t.TempDir(), "claude")
+	os.WriteFile(updated, []byte("#!/bin/sh\nexport FAKECLAUDE_VERSION="+verifiedClaudeVersion+"\nexec '"+os.Getenv("YOICKS_CLAUDE_BIN")+"' \"$@\"\n"), 0o700)
+	t.Setenv("YOICKS_CLAUDE_BIN", updated)
 	b.restarted(t) // a crash, then the automatic restart (not a Clear, which drops every warning)
 	if w := warning(b.view(t), "version"); w != "" {
 		t.Errorf("the verified version still warned: %q", w)
