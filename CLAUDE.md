@@ -20,33 +20,38 @@ the WS messages, `Rpc`, the JS-string helpers; `state.go`, pure snapshot/event �
 bridge reads them under its old names through the aliases in `internal/bridge/model.go`, until its files move to packages
 of their own. `internal/transcript/` reads Claude Code's JSONL session transcripts for the chat, over model alone:
 `normalize.go`, pure JSONL line → TimelineItem[] (`NormalizeLine`; unit-tested, I/O-free), and `transcript.go`, a
-session's file resolved (`Resolve`, confined to the projects roots) and tailed (`ReadTail`, `ReadFrom`). The rest is in
+session's file resolved (`Resolve`, confined to the projects roots) and tailed (`ReadTail`, `ReadFrom`).
+`internal/question/` answers a pane's dialog by its keys, over model alone: `keys.go`, pure, Claude Code's
+AskUserQuestion dialog read off a screen (`parseAsk`) and the next key toward an answer (`askNext`); `answer.go`, the
+open question among a transcript's items (`Open`), an answer checked against it (`CheckAnswers`) and typed in
+(`Drive`, over the caller's read and send and a `Clock`); `prompt.go`, pure, a permission prompt's `ParsePrompt` and
+`PromptIdentity`, kept in step with web/src/prompt.ts; `ghost.go`, pure, `DropPromptGhost`. The rest is in
 `internal/bridge/` (one package):
 
 - `herdr_client.go` — socket RPC + persistent event subscription + reconnect (one actor goroutine)
 - `worktree_resolve.go` — git context herdr omits (esp. the branch), resolved
   from a workspace's cwd via `git rev-parse` (I/O + TTL cache; runs in herdr_client
   after createState so model's state.go stays pure)
-- `question.go` / `question_keys.go` / `question_answer.go` — a blocked worker's question, and its answer by keys.
+- `question.go` / `question_answer.go` — a blocked worker's question, and its answer by keys (`internal/question`).
   `GET /api/panes/:id/question`: the last AskUserQuestion of the pane's own transcript (`resolvePaneTranscript`'s)
-  while no tool_result answers it (`openQuestion`), only while the State has the pane blocked; `{id: ""}` otherwise
-  (the web reads the screen then: a permission, Codex, no transcript here). `POST /api/panes/:id/answer` (`{id,
-  answers}`, `{id, chat}`, or a screen prompt's `{prompt, press, text?}`) types it into the dialog: `askDrive` reads
-  the screen, `askNext` (pure, over `parseAsk`) gives one key for what it shows (an arrow, a digit, n, Enter, or text
-  pasted by `pane.send_input`), it goes (`pane.send_text`), and the next is decided once the dialog's part of the
-  screen has changed and held still (`askSettle`). The dialog is read to the hint under Chat about this (a preview
-  or notes may hold the hint's words) and counts only read whole (`shows`: Chat about this, and with previews the
-  Notes line); done is the dialog gone. A screen not showing the transcript's question, a tab its keys didn't move
-  to (`expect`: the PC answered), a field holding other text, a review listing other answers, or a key not shown
-  within 2 s stops it: 409 `question_changed` with `step`; ≤ 60 keys, 15 s. One answer per pane at a time
-  (`server.answering`, `/input`'s press too: 409 `answer_in_progress`; `/input`'s other input and `/scroll` are
-  refused while one types). Chat about this's text, and a prompt's, go once the agent's turn has ended
+  while no tool_result answers it (`openQuestion`, `question.Open`), only while the State has the pane blocked; `{id:
+  ""}` otherwise (the web reads the screen then: a permission, Codex, no transcript here). `POST
+  /api/panes/:id/answer` (`{id, answers}`, `{id, chat}`, or a screen prompt's `{prompt, press, text?}`) types it into
+  the dialog: `question.Drive` reads the screen, `askNext` (pure, over `parseAsk`) gives one key for what it shows (an
+  arrow, a digit, n, Enter, or text pasted by `pane.send_input`), it goes (`pane.send_text`), and the next is decided
+  once the dialog's part of the screen has changed and held still (`settle`). The dialog is read to the hint under
+  Chat about this (a preview or notes may hold the hint's words) and counts only read whole (`shows`: Chat about
+  this, and with previews the Notes line); done is the dialog gone. A screen not showing the transcript's question,
+  a tab its keys didn't move to (`expect`: the PC answered), a field holding other text, a review listing other
+  answers, or a key not shown within 2 s stops it: 409 `question_changed` with `step`; ≤ 60 keys, 15 s. One answer
+  per pane at a time (`server.answering`, `/input`'s press too: 409 `answer_in_progress`; `/input`'s other input and
+  `/scroll` are refused while one types). Chat about this's text, and a prompt's, go once the agent's turn has ended
   (`tellAfterTurn`: `agent.get` each 250 ms on the server's clock until idle/done, blocked under another
   `state_change_seq` than before the keys being a new question, which takes none; then `promptTaken`, deliverTask's
   prompt and take-up, only to an agent of the account the pane had as the answer began, `ownAgentPane`). Its log
-  lines have ids and counts, never an answer. Tested on `testdata/ask-dialog` (2.1.332's dialog as captured, its
-  questions made up) and on a fake dialog over fakeherdr's `Pane.Screen` (drawn from the input typed so far,
-  `World.Typed`)
+  lines have ids and counts, never an answer. `internal/question` is tested on `testdata/ask-dialog` (2.1.332's dialog
+  as captured, its questions made up; the web's prompt tests read its permission screens too) and on a model of the
+  dialog drawn from the keys typed so far (`fakeAsk`); the routes on fakeherdr's `Pane.Screen` (`World.Typed`)
 - `http.go` — REST routes, static files (embedded web UI); `ws.go` — WS (state pushes,
   per-client pane + transcript watch); `serve.go` — the bridge process
 - `agent_lifecycle.go` — pure start/stop/rename/clear/create-worktree orchestration over an
@@ -62,13 +67,13 @@ session's file resolved (`Resolve`, confined to the projects roots) and tailed (
   parent-dir `.envrc` (e.g. the Claude account per org dir) covers it; herdr's own default dir wouldn't.
   Every shell it opens for an agent (tab, workspace, a Clear's split) has Claude Code's prompt suggestions off
   (`suggestionsOff`, prompt_suggestion.go).
-- `prompt_suggestion.go` — pure, all the bridge knows of Claude Code's prompt suggestions: a greyed next prompt in an
-  empty input line, which a text read shows as typed. `suggestionsOff` puts `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`
+- `prompt_suggestion.go` — Claude Code's prompt suggestions: a greyed next prompt in an empty input line, which a text
+  read shows as typed. `suggestionsOff` puts `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`
   (`promptSuggestionVar`: Claude Code's own variable, over its `promptSuggestionEnabled` setting) under the caller's
   env; a new worktree's pane gets none (herdr's `worktree.create` takes no env), so its agent has them until a Clear.
-  `dropPromptGhost` takes one out of a screen read: the dim run ending its input line (the last `❯` line right under a
-  `──` rule), found in an ANSI read of the screen's bottom; the last line of the text read equal to that line, under a
-  rule too, loses it (a past message with the same words stays), all else stays.
+  `question.DropPromptGhost` takes one out of a screen read: the dim run ending its input line (the last `❯` line
+  right under a `──` rule), found in an ANSI read of the screen's bottom; the last line of the text read equal to that
+  line, under a rule too, loses it (a past message with the same words stays), all else stays.
   `ghostFree` (mcp.go) makes that one `ghostReadLines` (20) ANSI read, only where the text has a `❯`, for what
   an orchestrator reads of a screen: `agent_read`, `overview`'s `screen:`, a failed start's `screenTail`. The CLI's
   `agent read` is herdr's output as is.
@@ -911,7 +916,7 @@ Verified live against herdr 0.7.3 / protocol 16:
   validates enums in REST routes and returns a clear 400 instead.
 - `recent` reads cap at 1000 lines regardless of the requested count.
 - **AskUserQuestion's dialog** (Claude Code 2.1.332 on haiku, 2026-12-02: a throwaway tmux session, then answers
-  through a bridge on a private herdr; what question_keys.go reads): the tool_use (every question, option,
+  through a bridge on a private herdr; what internal/question/keys.go reads): the tool_use (every question, option,
   description, preview, multiSelect) is in the transcript before the dialog draws, though herdr may call the pane
   blocked a moment before the line is written; its tool_result once answered (`toolUseResult.answers` by question
   text, `annotations` {preview, notes}) or refused (Chat about this: is_error, "The user wants to clarify these
@@ -935,8 +940,9 @@ Verified live against herdr 0.7.3 / protocol 16:
 - **A permission dialog's screen moves above its box** (Claude Code 2.1.332 on haiku, 2026-12-03, a private herdr):
   the `●` of a running tool blinks (`● Calling …` of an MCP call, `● Fetch(…` of a subagent's), about every 0.7 s,
   while the dialog waits; a Bash or Edit waiting on its dialog doesn't. So a prompt's identity is its box's alone
-  (`promptIdentity` from parsePrompt's top rule), or a read a second old 409s. The box holds the whole command,
-  wrapped (each line after `│ `), so its top rule can be far above the options (14 lines for a five-line command).
+  (`question.PromptIdentity` from the top rule `ParsePrompt` finds), or a read a second old 409s. The box holds the
+  whole command, wrapped (each line after `│ `), so its top rule can be far above the options (14 lines for a
+  five-line command).
   Shapes in `testdata/ask-dialog/permission*.txt`, made-up content.
 - **`visible` is the desktop's viewport, not the live screen** (herdr 0.9.5 source + live): scrolled
   up in herdr (`pane.get` `scroll.offset_from_bottom > 0`), it keeps returning that old text while a

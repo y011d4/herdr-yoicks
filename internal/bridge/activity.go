@@ -21,6 +21,8 @@ import (
 	"sync"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/y011d4/herdr-yoicks/internal/question"
 )
 
 const (
@@ -400,7 +402,7 @@ func (s *server) noteAnswer(paneID, asked, given string) {
 
 // notePrompt notes that the user answered pane's prompt p (as read off its screen; nil: none) with digit: its question,
 // and that option's label.
-func (s *server) notePrompt(paneID string, p *ParsedPrompt, digit string) {
+func (s *server) notePrompt(paneID string, p *question.ParsedPrompt, digit string) {
 	if p == nil {
 		return
 	}
@@ -416,8 +418,8 @@ func (s *server) notePrompt(paneID string, p *ParsedPrompt, digit string) {
 	s.noteAnswer(paneID, asked, given)
 }
 
-// askAnswers is what answers (a dialog's, askAnswer's: each question's picks, then its text) give, " / " between them.
-func askAnswers(answers []askAnswer) string {
+// askAnswers is what a dialog's answers give (each question's picks, then its text), " / " between them.
+func askAnswers(answers []question.Answer) string {
 	var given []string
 	for _, a := range answers {
 		parts := slices.Clone(a.Pick)

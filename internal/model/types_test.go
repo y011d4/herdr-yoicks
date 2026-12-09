@@ -33,6 +33,7 @@ func TestJSStrings(t *testing.T) {
 	checkEq(t, JSTrim("\ufeff\u3000 a b\u00a0\n"), "a b")
 	checkEq(t, JSTrim("\u0085a\u0085"), "\u0085a\u0085") // NEL isn't JavaScript white space
 	checkEq(t, JSTrimEnd(" a \u2028"), " a")
+	checkEq(t, OneLine(" a\tb\x00\n\n c\u3000"), "a b c")
 	checkEq(t, ASCIILower("ÄBc"), "Äbc")
 	cut, ok := TruncateUnits("a😀b", 2)
 	checkEq(t, cut+" "+strconv.FormatBool(ok), "a true")

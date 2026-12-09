@@ -81,6 +81,7 @@ var (
 	marshalRaw            = model.MarshalRaw
 	jsTruthy              = model.JSTruthy
 	truncateUnits         = model.TruncateUnits
+	oneLine               = model.OneLine
 	ansiEscape            = model.ANSIEscape
 	stripAnsi             = model.StripANSI
 )

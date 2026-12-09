@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -1798,5 +1799,22 @@ func blockedAtStart(t *testing.T, ready bool) {
 	b.waitWakes(t, "[yoicks] w1: ready, task not sent")
 	if n := len(w.Prompts()); n != 0 {
 		t.Errorf("%d prompts", n)
+	}
+}
+
+func TestGhostFree(t *testing.T) {
+	var asked []map[string]any
+	rpc := func(method string, params map[string]any) (json.RawMessage, error) {
+		asked = append(asked, params)
+		return json.RawMessage(`{"type":"pane_read","read":{"text":"\u001b[0m\u001b[38;2;136;136;136m────\r\n❯ \u001b[2mfix it\u001b[0m\r\n"}}`), nil
+	}
+	if got := ghostFree(rpc, "p1", "no prompt here"); got != "no prompt here" || len(asked) != 0 {
+		t.Errorf("a screen without ❯ needs no ANSI read: %q, %v", got, asked)
+	}
+	if got := ghostFree(rpc, "p1", "────\n❯ fix it"); got != "────\n❯" {
+		t.Errorf("got %q", got)
+	}
+	if want := []map[string]any{{"pane_id": "p1", "source": "recent", "lines": ghostReadLines, "format": "ansi"}}; !reflect.DeepEqual(asked, want) {
+		t.Errorf("asked %v, want %v", asked, want)
 	}
 }

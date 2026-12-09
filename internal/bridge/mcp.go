@@ -29,6 +29,7 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -829,7 +830,7 @@ func (r *headlessRunner) prompt(pane, name, text string, epoch int, before func(
 }
 
 // ghostFree is text, a read of pane's screen, without Claude Code's greyed prompt suggestion
-// (dropPromptGhost), which only an ANSI read of the screen's bottom shows: one more small read,
+// (question.DropPromptGhost), which only an ANSI read of the screen's bottom shows: one more small read,
 // only where text has an input line's ❯. text as is when that read fails.
 func ghostFree(rpc Rpc, pane, text string) string {
 	if !strings.Contains(text, "❯") {
@@ -840,7 +841,7 @@ func ghostFree(rpc Rpc, pane, text string) string {
 		return text
 	}
 	ansi, _ := paneReadText(raw).(string)
-	return dropPromptGhost(text, ansi)
+	return question.DropPromptGhost(text, ansi)
 }
 
 // screenTail is the end of pane's screen as text (herdr's detection read: its bottom, whatever

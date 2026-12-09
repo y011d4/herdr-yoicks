@@ -25,6 +25,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
@@ -546,7 +547,7 @@ func testBottomScreen(t *testing.T, offset int) {
 	if _, body, _ := b.do(t, "GET", "/api/panes/p1/read?source=visible", b.token, nil); !strings.Contains(body, "Which?") {
 		t.Errorf("text read: %s, want the bottom screen", body)
 	}
-	press, _ := json.Marshal(map[string]any{"press": "1", "expect_prompt": promptIdentity(menu)})
+	press, _ := json.Marshal(map[string]any{"press": "1", "expect_prompt": question.PromptIdentity(menu)})
 	if status, body, _ := b.do(t, "POST", "/api/panes/p1/input", b.token, press); status != 200 {
 		t.Errorf("press: %d %s, want the bottom screen's prompt verified", status, body)
 	}
@@ -575,7 +576,7 @@ func TestPressRefusedWithoutScrollState(t *testing.T) {
 		return fakeherdr.Reply{}, false
 	}, nil)
 	n := len(b.fake.Requests())
-	press, _ := json.Marshal(map[string]any{"press": "1", "expect_prompt": promptIdentity(menu)})
+	press, _ := json.Marshal(map[string]any{"press": "1", "expect_prompt": question.PromptIdentity(menu)})
 	if status, _, _ := b.do(t, "POST", "/api/panes/p1/input", b.token, press); status == 200 {
 		t.Error("press verified without the pane's scroll state")
 	}

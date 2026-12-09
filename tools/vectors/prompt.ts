@@ -1,7 +1,7 @@
 // Writes testdata/vectors/prompt.json: web/src/prompt.ts's parsePrompt on the screens
 // below and testdata/ask-dialog's permission dialogs, null where it finds no prompt, and
-// each one's promptIdentity. The Go bridge's parsePrompt and promptIdentity are tested against it
-// (internal/bridge/prompt_identity_test.go), and web/test/prompt-vectors.test.ts keeps the
+// each one's promptIdentity. The Go copy's ParsePrompt and PromptIdentity are tested against it
+// (internal/question/prompt_test.go), and web/test/prompt-vectors.test.ts keeps the
 // web copy producing it, so changing either side alone fails a test.
 // Usage: node tools/vectors/prompt.ts
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';

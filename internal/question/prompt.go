@@ -1,20 +1,15 @@
-package bridge
+package question
 
-// The identity of an on-screen TUI prompt region.
+// A permission prompt's identity, read off the screen. It MUST behave exactly like stripAnsi(), parsePrompt() and
+// promptIdentity() in web/src/prompt.ts: the client sends the identity it computed as `expect_prompt`, and the bridge
+// recomputes it from a fresh read, gated on ParsePrompt as the client gates it, before pressing the answer digit
+// (closing the read → POST gap). If the two diverge, an answer would 409 or, worse, a stale menu could verify.
+// testdata/vectors/prompt.json (written from the web copy by tools/vectors/prompt.ts) is run by both sides' tests. Only
+// the web shows the options, so only it joins a wrapped label and reads the descriptions; this copy matches it on
+// everything else (labels up to their first line break).
 //
-// It MUST behave exactly like stripAnsi()/parsePrompt()/promptIdentity() in
-// web/src/prompt.ts. The client sends the identity it computed as `expect_prompt`,
-// and the bridge recomputes it from a fresh read — gated on parsePrompt, exactly like
-// the client — to confirm the prompt hasn't changed before pressing the answer digit
-// (closing the client read->POST TOCTOU gap). If the two diverge, an answer would 409
-// or, worse, a stale menu could verify. testdata/vectors/prompt.json (written from
-// the web copy by tools/vectors/prompt.ts) is run by both sides' tests. Only the web
-// shows the options, so only it joins a wrapped label and reads the descriptions; this
-// copy matches it on everything else (labels up to their first line break).
-//
-// The regexps keep JavaScript's meaning: \s is jsSpace, `.` excludes \r and the
-// Unicode line separators, and the /i ones match an ASCII-lowercased line instead of
-// using (?i), which would also fold ſ (U+017F) onto s.
+// The regexps keep JavaScript's meaning: \s is model.JSSpace, `.` excludes \r and the Unicode line separators, and
+// the /i ones match an ASCII-lowercased line instead of using (?i), which would also fold ſ (U+017F) onto s.
 
 import (
 	"regexp"
@@ -22,13 +17,17 @@ import (
 	"strconv"
 	"strings"
 	"unicode/utf8"
+
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
+// PromptOption is a menu option: the digit that picks it and its label.
 type PromptOption struct {
 	Send  string `json:"send"`
 	Label string `json:"label"`
 }
 
+// ParsedPrompt is the menu a screen shows: its question (nil: none read), its options and the selected one (1…).
 type ParsedPrompt struct {
 	Question *string        `json:"question"`
 	Options  []PromptOption `json:"options"`
@@ -36,14 +35,14 @@ type ParsedPrompt struct {
 }
 
 const (
-	reSpace    = `[` + jsSpace + `]`
-	reNonSpace = `[^` + jsSpace + `]`
+	reSpace    = `[` + model.JSSpace + `]`
+	reNonSpace = `[^` + model.JSSpace + `]`
 )
 
 var (
 	// A menu's navigation hint line. Menu-specific on purpose — NOT "Tab to"/"Space to",
 	// which appear in the composer/status bar ("shift+tab to cycle") and would sweep the
-	// volatile status bar into the identity. Matched against asciiLower(line).
+	// volatile status bar into the identity. Matched against an ASCII-lowercased line.
 	menuHint         = regexp.MustCompile(`(enter to (select|confirm)|↑/↓|↑ ↓|esc to (cancel|close))`)
 	boxDrawing       = regexp.MustCompile(`[│┃╭╮╰╯─━┌┐└┘├┤┬┴┼]`)
 	boxDrawingOrMark = regexp.MustCompile(`[│┃╭╮╰╯─━┌┐└┘├┤┬┴┼❯➤▶►]`)
@@ -54,12 +53,12 @@ var (
 	indentedLine     = regexp.MustCompile(`^` + reSpace + `+` + reNonSpace)
 	checkbox         = regexp.MustCompile(`^\[[^\n\r\x{2028}\x{2029}]\] `) // a multi-select option's box
 	boxTitle         = regexp.MustCompile(`^` + reSpace + `*[←☐☑✓]`)
-	questionNoise    = regexp.MustCompile(`^(enter to select|press|type something|chat about this|↑|↓|esc|tab)`) // matched against asciiLower(line)
+	questionNoise    = regexp.MustCompile(`^(enter to select|press|type something|chat about this|↑|↓|esc|tab)`) // matched against an ASCII-lowercased line
 	questionBullet   = regexp.MustCompile(`^[•·]+` + reSpace + `*`)
 	blankLines       = regexp.MustCompile(`\n{2,}`)
 )
 
-// promptIdentity is the identity of the visible prompt region: the menu's box (from
+// PromptIdentity is the identity of the visible prompt region: the menu's box (from
 // parseMenu's top: its rule or title line, the screen's top for a menu with no box)
 // down through the last navigation hint or last numbered option (a ❯-only menu has no
 // hint), with box-drawing and ❯ selection markers stripped. What is above the box, the
@@ -68,36 +67,36 @@ var (
 // both stay out. Captures the literal on-screen question text (even when
 // parsing yields no question), so two distinct prompts that share a parsed signature
 // still get different identities, while cursor moves and status-bar ticks don't churn it.
-func promptIdentity(text string) string {
+func PromptIdentity(text string) string {
 	lines := strings.Split(text, "\n")
 	for i, l := range lines {
-		lines[i] = jsTrimEnd(boxDrawingOrMark.ReplaceAllLiteralString(l, " "))
+		lines[i] = model.JSTrimEnd(boxDrawingOrMark.ReplaceAllLiteralString(l, " "))
 	}
 	end := len(lines)
 	for i, l := range lines {
-		if menuHint.MatchString(asciiLower(l)) || identityOption.MatchString(l) {
+		if menuHint.MatchString(model.ASCIILower(l)) || identityOption.MatchString(l) {
 			end = i + 1
 		}
 	}
 	_, top := parseMenu(text)
-	return jsTrim(blankLines.ReplaceAllLiteralString(strings.Join(lines[top:end], "\n"), "\n"))
+	return model.JSTrim(blankLines.ReplaceAllLiteralString(strings.Join(lines[top:end], "\n"), "\n"))
 }
 
-// parsePrompt is parsePrompt() of web/src/prompt.ts (keep in sync). The bridge gates
+// ParsePrompt is parsePrompt() of web/src/prompt.ts (keep in sync). The bridge gates
 // the verify identity on it so a screen the client would NOT treat as an active
 // answerable menu (e.g. a stale menu above a different active prompt) yields an empty
 // id that won't match the client's expect_prompt → the answer is refused. nil = null.
-func parsePrompt(text string) *ParsedPrompt {
+func ParsePrompt(text string) *ParsedPrompt {
 	p, _ := parseMenu(text)
 	return p
 }
 
-// parseMenu is parsePrompt, and the line its box begins on (its top rule or title line), 0 when it has none.
+// parseMenu is ParsePrompt, and the line its box begins on (its top rule or title line), 0 when it has none.
 func parseMenu(text string) (*ParsedPrompt, int) {
 	raw := strings.Split(text, "\n") // kept un-stripped so the menu box border (│) is visible
 	lines := make([]string, len(raw))
 	for i, l := range raw {
-		lines[i] = jsTrimEnd(boxDrawing.ReplaceAllLiteralString(l, " "))
+		lines[i] = model.JSTrimEnd(boxDrawing.ReplaceAllLiteralString(l, " "))
 	}
 	type block struct {
 		options               []PromptOption
@@ -116,8 +115,8 @@ func parseMenu(text string) (*ParsedPrompt, int) {
 	for i, l := range lines {
 		// A line indented to the current option's text continues it (a wrapped label or
 		// its description), even one that reads like an option ("2. …"), and is no gap.
-		if len(cur) > 0 && cont && jsTrim(l) != "" &&
-			utf8.RuneCountInString(l)-utf8.RuneCountInString(strings.TrimLeftFunc(l, isJSSpace)) >= col {
+		if len(cur) > 0 && cont && model.JSTrim(l) != "" &&
+			utf8.RuneCountInString(l)-utf8.RuneCountInString(strings.TrimLeftFunc(l, model.IsJSSpace)) >= col {
 			continue
 		}
 		at := menuOption.FindStringSubmatchIndex(l)
@@ -149,11 +148,11 @@ func parseMenu(text string) (*ParsedPrompt, int) {
 			if m[1] != "" {
 				sel = len(cur) + 1
 			}
-			cur = append(cur, PromptOption{Send: m[2], Label: jsTrim(m[3])})
+			cur = append(cur, PromptOption{Send: m[2], Label: model.JSTrim(m[3])})
 		} else {
 			commit()
 			if num == 1 {
-				cur = []PromptOption{{Send: "1", Label: jsTrim(m[3])}}
+				cur = []PromptOption{{Send: "1", Label: model.JSTrim(m[3])}}
 				first, last = i, i
 				if m[1] != "" {
 					sel = 1
@@ -168,14 +167,14 @@ func parseMenu(text string) (*ParsedPrompt, int) {
 	sawForeign := false
 	for i := best.last + 1; i < len(lines); i++ {
 		t := lines[i]
-		if menuHint.MatchString(asciiLower(t)) {
+		if menuHint.MatchString(model.ASCIILower(t)) {
 			break // the menu's own hint (nothing foreign preceded it) — end of the menu
 		}
 		if boxRule.MatchString(raw[i]) {
 			sawForeign = true // a new box's top rule below = a different prompt
 			continue
 		}
-		if jsTrim(t) == "" || indentedLine.MatchString(t) {
+		if model.JSTrim(t) == "" || indentedLine.MatchString(t) {
 			continue // blank, or an indented option description (e.g. "     ✓ recommended")
 		}
 		sawForeign = true // left-aligned content below the options → a different prompt
@@ -190,12 +189,12 @@ func parseMenu(text string) (*ParsedPrompt, int) {
 	boxed := false
 	top := 0
 	for i := best.first - 1; i >= 0; i-- {
-		t := jsTrim(lines[i])
+		t := model.JSTrim(lines[i])
 		if boxTop.MatchString(raw[i]) || i >= best.first-12 && boxTitle.MatchString(raw[i]) {
 			boxed, top = true, i // box top rule or category/title line — edge reached
 			break
 		}
-		if t == "" || questionNoise.MatchString(asciiLower(t)) {
+		if t == "" || questionNoise.MatchString(model.ASCIILower(t)) {
 			continue // padding blank — keep looking for the box edge
 		}
 		qLines = append(qLines, questionBullet.ReplaceAllLiteralString(t, ""))

@@ -11,9 +11,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
-	"strings"
 	"sync"
-	"unicode"
 )
 
 const (
@@ -43,16 +41,6 @@ func newPurposeStore(path string) *purposeStore {
 		s.m = m
 	}
 	return s
-}
-
-// oneLine is s with control characters as spaces and every run of spaces as one, trimmed.
-func oneLine(s string) string {
-	return strings.Join(strings.FieldsFunc(strings.Map(func(r rune) rune {
-		if unicode.IsControl(r) {
-			return ' '
-		}
-		return r
-	}, s), isJSSpace), " ")
 }
 
 // checkPurpose is p as one line ("": none); the error says what to fix.
