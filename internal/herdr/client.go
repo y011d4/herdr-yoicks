@@ -1,14 +1,11 @@
-package bridge
-
-// The herdr client: one-shot RPCs plus a persistent event subscription that keeps a
-// normalized State current, with reconnect.
+// Package herdr talks to herdr's socket API: one request per connection (Call), and a Client that keeps a
+// normalized model.State current over a persistent event subscription, with reconnect.
 //
-// Concurrency: one goroutine (the actor) owns every piece of mutable client state.
-// Nothing else touches that state: socket reads, RPCs and timers run on their own
-// goroutines and post a closure back to the actor. The actor never blocks on I/O.
-// The State last handed to a callback is also published through an atomic pointer
-// for readers: the state the server reads (a focus event updates the model but not
-// that, until the next push).
+// Concurrency: one goroutine (the actor) owns every piece of mutable client state. Socket reads, requests and
+// timers run on their own goroutines and post a closure back to the actor, which never blocks on I/O. The State
+// last handed to a callback is also published through an atomic pointer for readers (a focus event updates the
+// model but not that, until the next push).
+package herdr
 
 import (
 	"bufio"
@@ -24,6 +21,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 const (
@@ -33,14 +32,28 @@ const (
 	stateBroadcastDebounce = 250 * time.Millisecond
 	// short, so the seq reaches the phone with (or right after) the done status itself:
 	// the phone records a "seen" only against a known seq
-	completionSeqDebounce   = 50 * time.Millisecond
-	agentListRetry          = 2 * time.Second
-	worktreeRefreshInterval = 30 * time.Second
+	completionSeqDebounce = 50 * time.Millisecond
+	agentListRetry        = 2 * time.Second
+	resolveInterval       = 30 * time.Second
 )
 
 var logf = log.Printf
 
 var rpcSeq atomic.Int64
+
+// clock runs the client's reconnects, debounces, ack timeout and agent.list retry; tests give it a
+// fakeherdr.FakeClock.
+type clock interface {
+	After(d time.Duration) <-chan time.Time
+	AfterFunc(d time.Duration, f func()) interface{ Stop() bool }
+}
+
+type realClock struct{}
+
+func (realClock) After(d time.Duration) <-chan time.Time { return time.After(d) }
+func (realClock) AfterFunc(d time.Duration, f func()) interface{ Stop() bool } {
+	return time.AfterFunc(d, f)
+}
 
 // how long a herdr request (its dial, its write and its answer) may take, 10 s; atomic so a test
 // can shorten it while goroutines of earlier tests may still be calling herdr
@@ -61,19 +74,18 @@ func safeParamsForLog(params map[string]any) string {
 	return strings.Join(parts, " ")
 }
 
-// herdrRPC sends one request on its own connection: herdr answers one request per
-// connection and closes it.
-func herdrRPC(socketPath, method string, params map[string]any) (json.RawMessage, error) {
-	return herdrCall(context.Background(), socketPath, method, params, requestTimeout())
+// rpc is one request with the usual deadline. herdr answers one request per connection and closes it.
+func rpc(socketPath, method string, params map[string]any) (json.RawMessage, error) {
+	return Call(context.Background(), socketPath, method, params, requestTimeout())
 }
 
-// errNoAnswer: the request went out whole and herdr closed its connection without an answer (herdr going away, a
+// ErrNoAnswer: the request went out whole and herdr closed its connection without an answer (herdr going away, a
 // restart): it may have done what was asked.
-var errNoAnswer = errors.New("connection closed")
+var ErrNoAnswer = errors.New("connection closed")
 
-// herdrCall is herdrRPC with a deadline of timeout (0: none, for herdr's waits, which have
-// none of their own); ctx's end closes the connection, so a wait can be given up.
-func herdrCall(ctx context.Context, socketPath, method string, params map[string]any, timeout time.Duration) (json.RawMessage, error) {
+// Call sends one request with a deadline of timeout (0: none, for herdr's waits, which have none of their own);
+// ctx's end closes the connection, so a wait can be given up.
+func Call(ctx context.Context, socketPath, method string, params map[string]any, timeout time.Duration) (json.RawMessage, error) {
 	if params == nil {
 		params = map[string]any{}
 	}
@@ -124,7 +136,7 @@ func herdrCall(ctx context.Context, socketPath, method string, params map[string
 				return nil, ctx.Err()
 			}
 			logf("[herdr-client] rpc %s closed without response %s", method, safeParamsForLog(params))
-			return nil, errNoAnswer
+			return nil, ErrNoAnswer
 		}
 		var msg struct {
 			ID     string          `json:"id"`
@@ -142,36 +154,41 @@ func herdrCall(ctx context.Context, socketPath, method string, params map[string
 			if m == "" {
 				m = "herdr error"
 			}
-			return nil, &HerdrError{Code: msg.Error.Code, Message: m}
+			return nil, &model.HerdrError{Code: msg.Error.Code, Message: m}
 		}
 		return msg.Result, nil
 	}
 }
 
-// HerdrClientCallbacks run on the client's actor goroutine, so they must not call
+// Callbacks run on the client's actor goroutine, so they must not call
 // Refresh (it waits for that goroutine) or block for long.
-type HerdrClientCallbacks struct {
-	OnState            func(*State)
-	OnAgentStatus      func(StatusChange, *State)
+type Callbacks struct {
+	OnState            func(*model.State)
+	OnAgentStatus      func(model.StatusChange, *model.State)
 	OnConnectionChange func(bool)
+	// Enrich adds what a snapshot lacks (the git branch) to each new state, from a cache only. Resolve fills that
+	// cache for a state off the actor, after each snapshot and every 30 s (a `git checkout` makes no snapshot), and
+	// calls changed once what Enrich adds changed. Both run on the actor too.
+	Enrich  func(*model.State) *model.State
+	Resolve func(s *model.State, changed func())
 }
 
-// HerdrClient keeps a State in step with herdr. Create with NewHerdrClient, then Start.
-type HerdrClient struct {
+// Client keeps a State in step with herdr. Create with NewClient, then Start.
+type Client struct {
 	socketPath string
-	cb         HerdrClientCallbacks
+	cb         Callbacks
 	inbox      chan func()
 	quit       chan struct{}
 	quitOnce   sync.Once
-	published  atomic.Pointer[State]
+	published  atomic.Pointer[model.State]
 	isConn     atomic.Bool
 
-	clock clock // its reconnects, debounces, ack timeout and agent.list retry (tests: a fakeherdr.FakeClock, set before Start)
+	clock clock // tests: set before Start
 	// tests: runs once an agent.list answer has been handled (applied or not), on the actor
 	agentListHook func()
 
 	// owned by the actor goroutine
-	cur           *State
+	cur           *model.State
 	subConn       *subscription
 	connected     bool
 	destroyed     bool
@@ -188,28 +205,34 @@ type HerdrClient struct {
 	subscribed map[string]bool
 	// live events are held while a snapshot is in flight (see dispatchEvent)
 	snapshotDepth   int
-	eventBuffer     []herdrEvent
+	eventBuffer     []event
 	preBufferStatus map[string]string
 	replayedPanes   map[string]bool
 }
 
-type herdrEvent struct {
+type event struct {
 	name string
 	data map[string]any
 }
 
-// NewHerdrClient creates a client for the herdr socket at socketPath.
-func NewHerdrClient(socketPath string, cb HerdrClientCallbacks) *HerdrClient {
+// NewClient creates a client for the herdr socket at socketPath.
+func NewClient(socketPath string, cb Callbacks) *Client {
 	if cb.OnState == nil {
-		cb.OnState = func(*State) {}
+		cb.OnState = func(*model.State) {}
 	}
 	if cb.OnAgentStatus == nil {
-		cb.OnAgentStatus = func(StatusChange, *State) {}
+		cb.OnAgentStatus = func(model.StatusChange, *model.State) {}
 	}
 	if cb.OnConnectionChange == nil {
 		cb.OnConnectionChange = func(bool) {}
 	}
-	c := &HerdrClient{
+	if cb.Enrich == nil {
+		cb.Enrich = func(s *model.State) *model.State { return s }
+	}
+	if cb.Resolve == nil {
+		cb.Resolve = func(*model.State, func()) {}
+	}
+	c := &Client{
 		socketPath: socketPath, cb: cb,
 		inbox: make(chan func(), 1024), quit: make(chan struct{}),
 		clock: realClock{}, backoff: backoffInitial, subscribed: map[string]bool{},
@@ -228,7 +251,7 @@ func NewHerdrClient(socketPath string, cb HerdrClientCallbacks) *HerdrClient {
 }
 
 // post runs f on the actor goroutine. Dropped once the client is destroyed.
-func (c *HerdrClient) post(f func()) {
+func (c *Client) post(f func()) {
 	select {
 	case c.inbox <- f:
 	case <-c.quit:
@@ -236,13 +259,12 @@ func (c *HerdrClient) post(f func()) {
 }
 
 // Start connects (and keeps reconnecting). Call it once.
-func (c *HerdrClient) Start() {
-	// catch branch changes (git checkout) that don't produce a herdr snapshot
+func (c *Client) Start() {
 	go func() {
 		for {
 			select {
-			case <-c.clock.After(worktreeRefreshInterval):
-				c.post(c.refreshWorktreesSoon)
+			case <-c.clock.After(resolveInterval):
+				c.post(c.resolveSoon)
 			case <-c.quit:
 				return
 			}
@@ -252,26 +274,26 @@ func (c *HerdrClient) Start() {
 }
 
 // IsConnected reports whether the event subscription is acknowledged and open.
-func (c *HerdrClient) IsConnected() bool { return c.isConn.Load() }
+func (c *Client) IsConnected() bool { return c.isConn.Load() }
 
 // State is the state last pushed to the callbacks (nil before the first snapshot).
 // Never modify it.
-func (c *HerdrClient) State() *State { return c.published.Load() }
+func (c *Client) State() *model.State { return c.published.Load() }
 
 // RPC sends one request to herdr.
-func (c *HerdrClient) RPC(method string, params map[string]any) (json.RawMessage, error) {
-	return herdrRPC(c.socketPath, method, params)
+func (c *Client) RPC(method string, params map[string]any) (json.RawMessage, error) {
+	return rpc(c.socketPath, method, params)
 }
 
 // Wait is RPC with no deadline (herdr's agent.wait and agent.prompt's wait), ended by ctx.
-func (c *HerdrClient) Wait(ctx context.Context, method string, params map[string]any) (json.RawMessage, error) {
-	return herdrCall(ctx, c.socketPath, method, params, 0)
+func (c *Client) Wait(ctx context.Context, method string, params map[string]any) (json.RawMessage, error) {
+	return Call(ctx, c.socketPath, method, params, 0)
 }
 
 // Refresh re-fetches the snapshot now and pushes it, for changes herdr sends no
 // subscribed event for (e.g. agent.rename). It waits for the client's goroutine:
 // never call it from a callback, which runs on that goroutine and would deadlock.
-func (c *HerdrClient) Refresh() error {
+func (c *Client) Refresh() error {
 	done := make(chan error, 1)
 	c.post(func() {
 		if c.destroyed {
@@ -294,7 +316,7 @@ func (c *HerdrClient) Refresh() error {
 }
 
 // Destroy stops the client for good.
-func (c *HerdrClient) Destroy() {
+func (c *Client) Destroy() {
 	c.post(func() {
 		c.destroyed = true
 		c.rebuildT.cancel()
@@ -307,19 +329,19 @@ func (c *HerdrClient) Destroy() {
 	})
 }
 
-func (c *HerdrClient) setState(s *State) { c.cur = s }
+func (c *Client) setState(s *model.State) { c.cur = s }
 
-func (c *HerdrClient) emitState(s *State) {
+func (c *Client) emitState(s *model.State) {
 	c.published.Store(s)
 	c.cb.OnState(s)
 }
 
-func (c *HerdrClient) emitStatus(ch StatusChange, s *State) {
+func (c *Client) emitStatus(ch model.StatusChange, s *model.State) {
 	c.published.Store(s)
 	c.cb.OnAgentStatus(ch, s)
 }
 
-func (c *HerdrClient) setConnected(v bool) {
+func (c *Client) setConnected(v bool) {
 	if c.connected != v {
 		c.connected = v
 		c.isConn.Store(v)
@@ -336,7 +358,7 @@ type debounce struct {
 	t   interface{ Stop() bool }
 }
 
-func (c *HerdrClient) schedule(d *debounce, after time.Duration, f func()) {
+func (c *Client) schedule(d *debounce, after time.Duration, f func()) {
 	d.cancel()
 	g := d.gen
 	d.t = c.clock.AfterFunc(after, func() {
@@ -364,7 +386,7 @@ func (d *debounce) cancel() {
 // also emits the status changes live subscriptions missed: those of panes outside
 // coverage (every pane right after a reconnect; panes created during a rebuild
 // until the new subscription acks).
-func (c *HerdrClient) fetchSnapshot(replay bool, coverage map[string]bool, done func(error)) {
+func (c *Client) fetchSnapshot(replay bool, coverage map[string]bool, done func(error)) {
 	// Hold live events while the snapshot RPC is in flight so applying it can't
 	// clobber a status a concurrent event just set.
 	if c.snapshotDepth == 0 {
@@ -374,13 +396,13 @@ func (c *HerdrClient) fetchSnapshot(replay bool, coverage map[string]bool, done 
 			// a baseline for every pane (agentless as unknown), so a pane that gains
 			// an agent while events are held replays its real transition
 			for id, p := range c.cur.Panes() {
-				c.preBufferStatus[id] = statusOf(p.Agent)
+				c.preBufferStatus[id] = model.StatusOf(p.Agent)
 			}
 		}
 	}
 	c.snapshotDepth++
 	go func() {
-		res, err := herdrRPC(c.socketPath, "session.snapshot", nil)
+		res, err := rpc(c.socketPath, "session.snapshot", nil)
 		c.post(func() {
 			if err == nil {
 				err = c.applySnapshot(res, replay, coverage)
@@ -398,7 +420,7 @@ func (c *HerdrClient) fetchSnapshot(replay bool, coverage map[string]bool, done 
 	}()
 }
 
-func (c *HerdrClient) applySnapshot(res json.RawMessage, replay bool, coverage map[string]bool) error {
+func (c *Client) applySnapshot(res json.RawMessage, replay bool, coverage map[string]bool) error {
 	var wrap struct {
 		Snapshot json.RawMessage `json:"snapshot"`
 	}
@@ -409,14 +431,12 @@ func (c *HerdrClient) applySnapshot(res json.RawMessage, replay bool, coverage m
 	if snap == nil {
 		snap = res
 	}
-	var raw RawSnapshot
+	var raw model.RawSnapshot
 	if err := json.Unmarshal(snap, &raw); err != nil {
 		return err
 	}
 	prev := c.cur
-	// plus the git context herdr omits (the branch, and worktree info for untagged
-	// checkouts), from the cache: git itself runs in refreshWorktreesSoon below
-	next := enrichStateWorktrees(createState(raw, nowMs(), prev), nil)
+	next := c.cb.Enrich(model.CreateState(raw, model.NowMs(), prev))
 	c.setState(next)
 	if replay && prev != nil {
 		for id, p := range next.Panes() {
@@ -426,43 +446,35 @@ func (c *HerdrClient) applySnapshot(res json.RawMessage, replay bool, coverage m
 			}
 			from := "unknown"
 			if pp := prev.Pane(id); pp != nil {
-				from = statusOf(pp.Agent)
+				from = model.StatusOf(pp.Agent)
 			}
 			if from != a.Status {
-				c.emitStatus(StatusChange{PaneID: id, From: from, To: a.Status, Agent: a}, next)
+				c.emitStatus(model.StatusChange{PaneID: id, From: from, To: a.Status, Agent: a}, next)
 				c.replayedPanes[id] = true // the drain must not emit this one again
 			}
 		}
 	}
 	// delivered at once (not debounced), so a flood of held events can't starve it
 	c.emitState(next)
-	c.refreshWorktreesSoon()
+	c.resolveSoon()
 	// no agent.list here: a connect's or a rebuild's snapshot is always followed by its
 	// subscription's reconcile, whose agent.list would only repeat it (two, once the ack takes
 	// longer than the debounce). The reconcile and Refresh ask for it.
 	return nil
 }
 
-// refreshWorktreesSoon resolves the workspaces' git info off the actor (after each
-// snapshot, and every 30 s for a `git checkout` that makes no snapshot) and, when
-// it changed, re-enriches the latest state and pushes it.
-func (c *HerdrClient) refreshWorktreesSoon() {
+// resolveSoon has Resolve look at the latest state; once that changed what Enrich adds, the state is enriched
+// again and pushed.
+func (c *Client) resolveSoon() {
 	if c.destroyed || c.cur == nil {
 		return
 	}
-	// each workspace's stable path, the key enrichStateWorktrees looks up
-	var cwds []string
-	for _, ws := range c.cur.Workspaces {
-		if cwd := resolveCwdFor(ws); cwd != "" {
-			cwds = append(cwds, cwd)
-		}
-	}
-	refreshWorktrees(cwds, func() {
+	c.cb.Resolve(c.cur, func() {
 		c.post(func() {
 			if c.destroyed || c.cur == nil {
 				return
 			}
-			c.setState(enrichStateWorktrees(c.cur, nil))
+			c.setState(c.cb.Enrich(c.cur))
 			c.emitState(c.cur)
 		})
 	})
@@ -470,9 +482,9 @@ func (c *HerdrClient) refreshWorktreesSoon() {
 
 // ── events ───────────────────────────────────────────────────────────────────
 
-func (c *HerdrClient) dispatchEvent(name string, data map[string]any) {
+func (c *Client) dispatchEvent(name string, data map[string]any) {
 	if c.snapshotDepth > 0 {
-		c.eventBuffer = append(c.eventBuffer, herdrEvent{name, data})
+		c.eventBuffer = append(c.eventBuffer, event{name, data})
 		return
 	}
 	c.handleEvent(name, data)
@@ -484,7 +496,7 @@ func (c *HerdrClient) dispatchEvent(name string, data map[string]any) {
 // status, even when the snapshot already shows it. Panes the snapshot's own replay
 // emitted for stay as the snapshot left them. Accepted limitation: 2+ changes of one
 // pane within one snapshot window can overlap.
-func (c *HerdrClient) drainEvents() {
+func (c *Client) drainEvents() {
 	buffered := c.eventBuffer
 	c.eventBuffer = nil
 	reset := map[string]bool{}
@@ -501,7 +513,7 @@ func (c *HerdrClient) drainEvents() {
 		if !ok || c.cur == nil {
 			continue // new pane / no baseline
 		}
-		st, _ := applyEvent(c.cur, "pane_agent_status_changed", map[string]any{"pane_id": id, "agent_status": pre}, nowMs())
+		st, _ := model.ApplyEvent(c.cur, "pane_agent_status_changed", map[string]any{"pane_id": id, "agent_status": pre}, model.NowMs())
 		c.setState(st) // reset only; the change is intentionally not emitted
 	}
 	for _, e := range buffered {
@@ -509,15 +521,15 @@ func (c *HerdrClient) drainEvents() {
 	}
 }
 
-func (c *HerdrClient) handleEvent(name string, data map[string]any) {
-	if paneSetChangingEvents[name] {
+func (c *Client) handleEvent(name string, data map[string]any) {
+	if model.PaneSetChangingEvents[name] {
 		c.schedulePaneRebuild()
 		return
 	}
 	if c.cur == nil {
 		return
 	}
-	next, changes := applyEvent(c.cur, name, data, nowMs())
+	next, changes := model.ApplyEvent(c.cur, name, data, model.NowMs())
 	c.setState(next)
 	for _, ch := range changes {
 		c.emitStatus(ch, next)
@@ -574,7 +586,7 @@ func buildSubscriptions(paneIDs []string) []map[string]string {
 	return subs
 }
 
-func (c *HerdrClient) openSubscription(paneIDs []string, onReady func()) *subscription {
+func (c *Client) openSubscription(paneIDs []string, onReady func()) *subscription {
 	if c.destroyed {
 		return nil
 	}
@@ -619,7 +631,7 @@ func (c *HerdrClient) openSubscription(paneIDs []string, onReady func()) *subscr
 	return s
 }
 
-func (c *HerdrClient) onSubLine(s *subscription, line []byte, paneIDs []string, onReady func()) {
+func (c *Client) onSubLine(s *subscription, line []byte, paneIDs []string, onReady func()) {
 	if c.destroyed {
 		return
 	}
@@ -678,7 +690,7 @@ func (c *HerdrClient) onSubLine(s *subscription, line []byte, paneIDs []string, 
 	c.dispatchEvent(name, ev.Data)
 }
 
-func (c *HerdrClient) onSubClose(s *subscription) {
+func (c *Client) onSubClose(s *subscription) {
 	if s.closed {
 		return
 	}
@@ -702,7 +714,7 @@ func (c *HerdrClient) onSubClose(s *subscription) {
 
 // ── rebuild, broadcast, completion seqs, reconnect ───────────────────────────
 
-func (c *HerdrClient) schedulePaneRebuild() {
+func (c *Client) schedulePaneRebuild() {
 	c.schedule(&c.rebuildT, paneRebuildDebounce, func() {
 		// replay status for panes the acknowledged subscription doesn't cover yet
 		c.fetchSnapshot(true, c.subscribed, func(err error) {
@@ -743,7 +755,7 @@ func (c *HerdrClient) schedulePaneRebuild() {
 	})
 }
 
-func (c *HerdrClient) scheduleBroadcast() {
+func (c *Client) scheduleBroadcast() {
 	c.schedule(&c.broadcastT, stateBroadcastDebounce, func() {
 		if c.cur != nil {
 			c.emitState(c.cur)
@@ -756,11 +768,11 @@ func (c *HerdrClient) scheduleBroadcast() {
 // connect's or a rebuild's: the reconcile after its subscription's ack).
 // Trailing debounce: the request always goes out after the change that asked for
 // it, which applyCompletionSeqs' requestedAt guard relies on. Best-effort.
-func (c *HerdrClient) refreshCompletionSeqsSoon() { c.refreshAgentList(false) }
+func (c *Client) refreshCompletionSeqsSoon() { c.refreshAgentList(false) }
 
 // refreshAgentList is refreshCompletionSeqsSoon's; `retry`: this is a failed one's second try, which
 // isn't tried again. Each trigger gets one retry, also when the debounce merges it with a retry.
-func (c *HerdrClient) refreshAgentList(retry bool) {
+func (c *Client) refreshAgentList(retry bool) {
 	if c.destroyed {
 		return
 	}
@@ -770,12 +782,12 @@ func (c *HerdrClient) refreshAgentList(retry bool) {
 	c.schedule(&c.completionT, completionSeqDebounce, func() {
 		retry := !c.listTriggered
 		c.listTriggered = false
-		requestedAt := nowMs()
+		requestedAt := model.NowMs()
 		epoch := c.coverageEpoch
 		c.listSent++
 		n := c.listSent
 		go func() {
-			res, err := herdrRPC(c.socketPath, "agent.list", nil)
+			res, err := rpc(c.socketPath, "agent.list", nil)
 			c.post(func() {
 				if c.agentListHook != nil {
 					defer c.agentListHook()
@@ -793,7 +805,7 @@ func (c *HerdrClient) refreshAgentList(retry bool) {
 					return
 				}
 				var r struct {
-					Agents []RawAgentSeqs `json:"agents"`
+					Agents []model.RawAgentSeqs `json:"agents"`
 				}
 				// answers can land out of order: an older one would put back what the newer one
 				// replaced (a renamed agent's old name)
@@ -801,7 +813,7 @@ func (c *HerdrClient) refreshAgentList(retry bool) {
 					return
 				}
 				c.listApplied = n
-				next := applyCompletionSeqs(c.cur, r.Agents, requestedAt)
+				next := model.ApplyCompletionSeqs(c.cur, r.Agents, requestedAt)
 				if next == c.cur {
 					return
 				}
@@ -812,7 +824,7 @@ func (c *HerdrClient) refreshAgentList(retry bool) {
 	})
 }
 
-func (c *HerdrClient) scheduleReconnect() {
+func (c *Client) scheduleReconnect() {
 	if c.destroyed {
 		return
 	}
@@ -821,7 +833,7 @@ func (c *HerdrClient) scheduleReconnect() {
 	c.clock.AfterFunc(delay, func() { c.post(c.connect) })
 }
 
-func (c *HerdrClient) connect() {
+func (c *Client) connect() {
 	if c.destroyed {
 		return
 	}

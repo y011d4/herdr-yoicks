@@ -32,6 +32,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/y011d4/herdr-yoicks/internal/herdr"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
@@ -83,7 +84,7 @@ var (
 // server is the HTTP + WS server over one herdr client.
 type server struct {
 	cfg      Config
-	client   *HerdrClient
+	client   *herdr.Client
 	rpc      Rpc
 	web      fs.FS
 	rules    string // the bundled orchestrator/rules.md
@@ -168,7 +169,7 @@ func (g *bgGroup) Wait() {
 	}
 }
 
-func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server {
+func newServer(cfg Config, client *herdr.Client, web fs.FS, rules string) *server {
 	s := &server{
 		cfg: cfg, client: client, rpc: client.RPC, web: web, rules: rules,
 		// Remember which launch profile started each pane so `clear` can relaunch the
@@ -201,7 +202,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		h.rpc, h.waitRPC, h.profiles, h.todos, h.purposes, h.leftOpen = s.rpc, client.Wait, cfg.LaunchProfiles, s.todos, s.purposes, &s.leftOpen
 		h.activity = s.activity
 		h.slowRPC = func(method string, params map[string]any) (json.RawMessage, error) {
-			return herdrCall(context.Background(), cfg.SocketPath, method, params, 60*time.Second)
+			return herdr.Call(context.Background(), cfg.SocketPath, method, params, 60*time.Second)
 		}
 		h.onChange = s.broadcastState
 		h.onAlert = func(kind, message string) { s.broadcastAlert(d, kind, message) }

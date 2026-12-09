@@ -66,6 +66,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/herdr"
 )
 
 const critCookie = "yoicks_crit"
@@ -1189,7 +1191,7 @@ func (s *server) promptTurn(ctx context.Context, pane, text string) bool {
 		}
 	case code == "agent_not_running": // it ended on it
 		return true
-	case errors.Is(err, errNoAnswer): // it went out, and herdr went away before answering (a restart mid-turn): the
+	case errors.Is(err, herdr.ErrNoAnswer): // it went out, and herdr went away before answering (a restart mid-turn): the
 		// agent tells, once herdr is back (5 s at most)
 		status, after, err := look()
 		for end := time.Now().Add(5 * time.Second); err != nil && ctx.Err() == nil && time.Now().Before(end); {

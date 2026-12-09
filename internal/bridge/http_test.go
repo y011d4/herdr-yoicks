@@ -25,6 +25,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/y011d4/herdr-yoicks/internal/herdr"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
@@ -94,10 +95,10 @@ func startBridge(t *testing.T, cfg Config, over override, tweak func(*server)) *
 		t.Fatal(err)
 	}
 	var srv *server
-	client := NewHerdrClient(fake.Path, HerdrClientCallbacks{
+	client := herdr.NewClient(fake.Path, withWorktrees(herdr.Callbacks{
 		OnState:       func(*State) { srv.broadcastState() },
 		OnAgentStatus: func(ch StatusChange, st *State) { srv.broadcastAgentStatus(ch, st) },
-	})
+	}))
 	srv = newServer(cfg, client, testWeb, "rules")
 	if tweak != nil {
 		tweak(srv)
@@ -735,16 +736,9 @@ func TestConcurrentBroadcastsEndWithTheLatestState(t *testing.T) {
 	b.srv.bmu.Lock()
 	b.srv.clients[c] = struct{}{}
 	b.srv.bmu.Unlock()
-	base := b.srv.client.State()
 	var wg sync.WaitGroup
-	for i := range 50 {
-		wg.Go(func() {
-			label := strings.Repeat("x", i+1)
-			n := *base
-			n.Workspaces = []*WorkspaceNode{{WorkspaceID: "w1", Label: label, Tabs: []*TabNode{}}}
-			b.srv.client.published.Store(&n)
-			b.srv.broadcastState()
-		})
+	for i := range 50 { // each a new State message, broadcast (purposes.onChange)
+		wg.Go(func() { b.srv.purposes.Set("p1", strings.Repeat("x", i+1), nowMs()) })
 	}
 	wg.Wait()
 	var last []byte
