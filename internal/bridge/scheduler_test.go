@@ -114,6 +114,9 @@ func TestSchedulesThroughTheDesk(t *testing.T) {
 			t.Errorf("%s: %+v", broken, b.srv.sched.Views("h1"))
 		}
 	}
+	if saved, _ := os.ReadFile(b.srv.headless["h1"].def.stateFile("schedules.json")); !strings.Contains(string(saved), `"list"`) {
+		t.Errorf("its records went: %s", saved) // kept while the files can't be read
+	}
 }
 
 // Run now's route: 404 for a Desk or a schedule not there (or a GET), the runner's refusals as theirs, its result once
