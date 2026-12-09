@@ -14,6 +14,7 @@ package schedule
 // Written under its own lock.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"errors"
@@ -155,12 +156,23 @@ func New(desks []string, files map[string]string) *Runner {
 // Now is the runner's time.
 func (r *Runner) Now() time.Time { return r.now() }
 
-// save writes a Desk's records; r.mu held. Best-effort, as the Desk's own files.
+// save writes a Desk's records, unless its file has them already (each look saves every Desk); r.mu held.
+// Best-effort, as the Desk's own files.
 func (r *Runner) save(desk string) {
 	if file := r.files[desk]; file != "" {
 		b, _ := json.Marshal(r.desks[desk])
-		fsx.WriteIn(file, b)
+		if old, err := os.ReadFile(file); err != nil || !bytes.Equal(old, b) {
+			fsx.WriteIn(file, b)
+		}
 	}
+}
+
+// unlocked runs a hook with r.mu released, taken again after it even as a panic in it unwinds (execute's recover and
+// its deferred Unlock then find it held); r.mu held.
+func (r *Runner) unlocked(f func()) {
+	r.mu.Unlock()
+	defer r.mu.Lock()
+	f()
 }
 
 // TakeDefs takes the files' schedules: the records of one gone, off or with a problem are dropped, so it begins afresh
@@ -506,7 +518,7 @@ func (r *Runner) execute(j job, now time.Time, manual bool) (res *model.Schedule
 			what += ": " + ce.what // never the command's own words: workers read the log
 		}
 		Logf("[schedule] %s/%s: %s", desk, c.ID, what)
-		return r.failed(j, rec, now, "its check failed: "+err.Error(), err.Error())
+		return r.failed(j, rec, now, "its check failed: "+err.Error(), what) // the same failure whatever the command said
 	}
 	if rec.Fails >= failsTold { // told it kept failing
 		line := fmt.Sprintf(`[yoicks] schedule "%s" works again`, model.FirstNonEmpty(c.Label, c.ID))
@@ -582,9 +594,12 @@ func (r *Runner) execute(j job, now time.Time, manual bool) (res *model.Schedule
 	block := message(c, now, msTime(rec.Woke), found, data, more, manual)
 	rec.Pending, rec.PendLines, rec.PendOut, rec.PendText = block, fresh, outHash, told
 	rec.note(now, true, "on its way to its Desk: "+told, false)
-	r.mu.Unlock()
-	queuedOK := r.Queue(desk, block)
-	r.mu.Lock()
+	var queuedOK bool
+	r.unlocked(func() { queuedOK = r.Queue(desk, block) })
+	if queuedOK && r.desks[desk].Runs[c.ID] != rec { // turned off meanwhile, its Drop before this Queue: taken back
+		r.unlocked(func() { r.Drop(desk, block) })
+		return nil
+	}
 	if !queuedOK && rec.Pending == block {
 		rec.unqueue()
 		rec.note(now, true, "not sent: its Desk stopped meanwhile", false)

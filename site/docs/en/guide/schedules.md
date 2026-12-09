@@ -121,7 +121,8 @@ gh pr list --repo o/r --search 'review-requested:@me' \
   nothing means nothing is there.
 - **Any other exit** is a failure, never "nothing": the Desk isn't woken with an answer, and the check is tried again after 1, 2,
   4, 8, 15, then every 30 minutes until it answers (an `at` gives up 12 hours after its time). You are alerted
-  (the app's notification, ntfy, the PC) once per failure, and again for the same one a day later at the soonest. After 3
+  (the app's notification, ntfy, the PC) once per failure (told apart by its exit code or a timeout, not by what it wrote
+  to stderr), and again for the same one a day later at the soonest. After 3
   failures in a row (about 3 minutes, with those retries) its Desk is woken once, so the failure goes on its to-do list,
   and once more when it answers again ([Waking the orchestrator](./desk#wakes)). While it fails, its Desk's warning line (under its status bar) says `⚠ Schedule <id> failing · <when>`, with **Open**, which opens its **Schedules** sheet.
   The schedule's state, the alert and that wake-up have the exit code and the last line the command wrote to stderr, so keep
