@@ -3,7 +3,7 @@ name: Screenshots
 # What a web change looks like, on its PR: the PR's web build and main's (as the PR merges into it) are shot
 # over tools/shots-fixture.ts's made-up data (`node tools/e2e.ts shots`, headless Chrome, no herdr, no
 # bridge): the few full screens, on a phone and a PC (tools/shots-fixture.ts's `scenes`), and each component drawn
-# alone at its sizes (chat items, the question panel, the composer, a menu…: web/src/shots.tsx, which only a
+# alone at its sizes (chat items, the question panel, the composer, a menu…: web/src/shots/index.tsx, which only a
 # `vite build --mode shots` has), so a change to the layout changes the full screens only and a diff names the component
 # that changed. The fixture is all the shots ever see: they are public.
 #
@@ -77,7 +77,7 @@ jobs:
           cache: pnpm
 
       # --ignore-scripts and --filter (the app alone) as in ci.yml. No tsc: ci.yml type-checks, the shots need the build
-      # only. --mode shots: the app and its components drawn alone (web/src/shots.tsx; any other build leaves them out)
+      # only. --mode shots: the app and its components drawn alone (web/src/shots/index.tsx; any other build leaves them out)
       - name: Build the web UI after the PR
         if: steps.diff.outputs.web
         run: pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks && pnpm exec vite build --mode shots

@@ -5,7 +5,7 @@
  *
  * A new kind of screen: one line in `scenes` (and the data it needs here). `ready` is a JS expression, true once the
  * screen has drawn what it shows; shots waits for it, then for the fonts, the images and two frames. A new component
- * is no screen: one entry in web/src/shots.tsx's `shots`, drawn alone on this same data.
+ * is no screen: one entry in web/src/shots/index.tsx's `shots`, drawn alone on this same data.
  */
 import type { ActivityEvent, ActivityResponse, AppState, ConfigResponse, ConfigSchedule, InterruptResponse, QuestionResponse, RulesResponse, ScheduleTemplate } from '../web/src/types.ts';
 import { quoteLine, type TimelineItem } from '../web/src/transcript.ts';
@@ -248,7 +248,10 @@ export const screen = (paneId: string): string => ({
     '  3. Type something.', '', 'Enter to select · ↑/↓ to navigate · Esc to cancel'].join('\n'),
 } as Record<string, string>)[paneId] ?? SHELL;
 
-const items = (scope: string) => `document.querySelectorAll(${JSON.stringify(`${scope} #chat-log .chat-item`)}).length > 0`;
+/** the chat in `scope` has drawn its transcript: an item not of the outbox, which the State draws before the transcript is read */
+const items = (scope: string) => `document.querySelectorAll(${JSON.stringify(`${scope} #chat-log .chat-item:not(.chat-outbox .chat-item)`)}).length > 0`;
+/** the Desk on show has given its chat's topics: a phone's topbar Topics, a PC's topics pane listing one */
+const topics = "!!document.querySelector('[data-action=\"topics-sheet\"], #topics-pane [data-pick]:not([data-pick=\"\"])')";
 /** a PC's sidebar showing personal's blocked review (p1) has read its screen: its question on its row (none on a phone, whose drawer is shut) */
 const asked = "(!document.querySelector('#sidebar .agent-row[data-pane-id=\"p1\"]') || !!document.querySelector('#sidebar [data-row-prompt=\"p1\"]'))";
 /** the same under review's notice in personal's chat (not under a pane's drawer, which covers the chat and holds its view back before its transcript is in) */
@@ -257,7 +260,7 @@ const chatAsked = "!!document.querySelector('#screen [data-chat-prompt=\"review\
  *  expression, true once the screen has drawn what it shows (on its way there it may open an overlay, once). */
 export interface Scene { name: string; hash: string; ready: string; sizes?: string[] }
 
-/** The few full screens, each kind once: how the components sit together. Named screen-*, so no component's name is one of theirs. The components themselves are web/src/shots.tsx's,
+/** The few full screens, each kind once: how the components sit together. Named screen-*, so no component's name is one of theirs. The components themselves are web/src/shots/index.tsx's,
  *  each alone, so a change to the layout changes these only. */
 export const scenes: Scene[] = [
   // a running Desk: its topbar, status bar, chat and composer; a PC's rail and panel beside it
@@ -266,8 +269,9 @@ export const scenes: Scene[] = [
   { name: 'screen-question', hash: '#/desk/work', ready: `${items('')} && !!document.querySelector('.ask-opt')` },
   { name: 'screen-stopped', hash: '#/desk/side', ready: "!!document.querySelector('#screen-desk-stopped')" },
   // a pane over the Desk it was opened from: a phone's sheet under the Desk's top; a PC's in the middle, the rail beside
-  // it, the Desk and its panel dimmed around it
-  { name: 'screen-pane', hash: '#/desk/personal', ready: `${items('#screen')} && (${items('.agent-drawer')} || void (location.hash = '#/pane/p5')) && ${asked}` },
+  // it, the Desk and its panel dimmed around it. The drawer opens once the Desk has given its topics: it suspends the
+  // Desk's view, which then drops a transcript read still on its way (no topics, no post waiting on a reply)
+  { name: 'screen-pane', hash: '#/desk/personal', ready: `${items('#screen')} && ${topics} && (${items('.agent-drawer')} || void (location.hash = '#/pane/p5')) && ${asked}` },
   // Settings over the Desk: a phone's whole screen, a PC's dialog
   { name: 'screen-settings', hash: '#/desk/personal', ready: `${items('#screen')} && (!!document.querySelector('#screen-settings [data-desk-editor]') || void (location.hash = '#/settings')) && ${asked} && ${chatAsked}` },
 ];

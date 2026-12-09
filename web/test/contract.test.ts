@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { conversationItems, type TimelineItem } from '../src/transcript.ts';
 import { chatDom } from './render.ts';
-import { dashboardCards } from '../src/dashboard-group.ts';
+import { dashboardCards } from '../src/shared/dashboard-group.ts';
 import type { AppState } from '../src/types.ts';
 
 // The Go bridge's JSON (testdata/contract, written by internal/bridge/contract_test.go)
@@ -17,7 +17,7 @@ const load = <T>(name: string): T =>
 describe('the Go bridge contract fixtures', () => {
   it('render as chat items, and the desk chat keeps only the dialogue', () => {
     const items = load<TimelineItem[]>('timeline-items.json');
-    const log = chatDom(items); // what the chat log draws (ui/ChatLog.tsx)
+    const log = chatDom(items); // what the chat log draws (chat/ChatLog.tsx)
     const html = log.innerHTML;
     assert.match(html, /fix the bug/);
     assert.match(html, /<strong>fixed<\/strong>/);

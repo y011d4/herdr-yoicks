@@ -23,7 +23,7 @@ export const theme = createTheme({
     // a menu's) 7: style.css's --color-text, -text-dim, -border, -surface-2, -surface; 8 is --color-bg.
     dark: ['#e2e4ea', '#c0c4d4', '#7b8099', '#5a5f72', '#2e3140', '#292c38', '#252830', '#1c1f26', '#111318', '#0b0c10'],
     accent: colorsTuple('#4f8ef7'), // --color-accent
-    // an agent's status (ui/Status.tsx): --color-idle, -working, -blocked, -done; unknown's is here alone
+    // an agent's status (shared/Status.tsx): --color-idle, -working, -blocked, -done; unknown's is here alone
     idle: colorsTuple('#5a5f72'),
     working: colorsTuple('#4f8ef7'),
     blocked: colorsTuple('#f47c2a'),
@@ -45,7 +45,7 @@ export const theme = createTheme({
   },
 });
 
-/** The PC layout's width: style.css's last block, and the sidebar (ui/App.tsx) with it; the lg
+/** The PC layout's width: style.css's last block, and the sidebar (app/App.tsx) with it; the lg
  *  breakpoint (64em). Below it, every phone, nothing changes. theme.test.ts checks all three agree. */
 export const WIDE_QUERY = '(min-width: 1024px)';
 

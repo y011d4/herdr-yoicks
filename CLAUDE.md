@@ -25,7 +25,7 @@ session's file resolved (`Resolve`, confined to the projects roots) and tailed (
 AskUserQuestion dialog read off a screen (`parseAsk`) and the next key toward an answer (`askNext`); `answer.go`, the
 open question among a transcript's items (`Open`), an answer checked against it (`CheckAnswers`) and typed in
 (`Drive`, over the caller's read and send and a `Clock`); `prompt.go`, pure, a permission prompt's `ParsePrompt` and
-`PromptIdentity`, kept in step with web/src/prompt.ts; `ghost.go`, pure, `DropPromptGhost`. `internal/herdr/` is
+`PromptIdentity`, kept in step with web/src/questions/prompt.ts; `ghost.go`, pure, `DropPromptGhost`. `internal/herdr/` is
 herdr's socket API, over model alone: `client.go`, one request per connection (`Call`; `ErrNoAnswer` once it went out
 and herdr closed without an answer) and the `Client`, a persistent event subscription that keeps a State current, with
 reconnect, on one actor goroutine (`Wait`: a request with no deadline, for herdr's waits); the git context it lacks
@@ -171,7 +171,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   `GET /api/config`'s `orchestrators[].schedules` and `timezone`, `PATCH /api/config {schedules: {desk, list}}`
   (`SchedulesEdit.apply`: by id, keys it doesn't know kept; the PC is told which got a new command), and
   `POST /api/orchestrators/:name/schedules/:id/run`, Run now (while the Desk runs; it answers with the result). The app's
-  sheet is `ui/Schedules.tsx` (Settings' Desks → Schedules, and the Desk's warning line's Open while one's last run failed;
+  sheet is `schedules/Schedules.tsx` (Settings' Desks → Schedules, and the Desk's warning line's Open while one's last run failed;
   over the pure `schedules.ts`; a sheet as Rules', `historySheet`):
   the list (when, what it did last, a switch saved at once) and one schedule's editor (uncontrolled text inputs; a 400
   under the field it names, `fieldError`; Run now only as saved; Wake the Desk first: Every time, or Only when a check
@@ -192,7 +192,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   /api/orchestrators/:name/activity` (`?before=<id>`), `POST …/activity/seen {id}`; the State's `orchestrators[].activity`
   is `{last, seen, seenAt}`. The web: `activity.ts` (the Desk on show's newest page of events, read as it mounts and again
   whenever `last` changes, one read at a time; `topicNews`, pure: each topic's newest event, by its `topic`, else its
-  worker's, the user's own answers and to-do ticks left out; `markSeen`), which `ui/Topics.tsx` reads (below: its dots).
+  worker's, the user's own answers and to-do ticks left out; `markSeen`), which `topics/Topics.tsx` reads (below: its dots).
   The Recent activity view (a PC's right pane, a phone's Activity tab) was taken out on 2026-12-07; the log and its API
   stay
 - `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
@@ -271,7 +271,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   never stopped, nor hands anything over: its own crit gets the review. Its lines in bridge.log (`critLogf`) carry their
   time, which the log's other lines don't, and its start's its crit session, port and daemon pid (or that it joined one),
   so a review id can be traced to crit's daemon. State
-  `critReviews`: those running, then those no one took (one of no configured Desk shows on the first one). The web: `ui/Review.tsx` (`openReview`: the tab opened in the
+  `critReviews`: those running, then those no one took (one of no configured Desk shows on the first one). The web: `review/Review.tsx` (`openReview`: the tab opened in the
   tap, then sent to `open` once the POST answers; a pop-up blocker's: the link opened then, else a toast), from an agent
   row's menu, a pane's ⋮ (`AgentMenu`'s `paneId`) and a PR to-do item's menu, which while one runs show `ReviewMark` and
   Open review / Stop review; one no one took is on its Desk's warnings (Pane.tsx's `UndeliveredReview`: Copy, Show,
@@ -321,15 +321,15 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   herdr's `agent.start` RPC answers before the agent's process exists (the shell is still in the
   foreground), so `agent start` waits for `agent.get` to report the detected agent before
   checking the started agent's account.
-- `web/src/main.tsx` (index.html's entry) starts `ui/App.tsx`, the SPA shell, and draws it into
+- `web/src/main.tsx` (index.html's entry) starts `app/App.tsx`, the SPA shell, and draws it into
   `#app` over index.html's static first paint (the same topbar, banner and `#screen`): hash routing
   (`routes.ts`, pure `resolveRoute`; each route render gives the screen and its topbar a new key,
-  so they mount afresh; `#/pane/<id>` opens the pane in `ui/AgentDrawer.tsx`, Mantine's Drawer, over the
+  so they mount afresh; `#/pane/<id>` opens the pane in `app/AgentDrawer.tsx`, Mantine's Drawer, over the
   screen it was opened from, `view.paneBackRoute`, which stays as it is: a Desk with its view suspended, resumed as it was on close (`suspendPaneView`/`resumePaneView`: no new view, no
   flicker); a sheet from the bottom on a phone, at 1024px and up in the middle of the main column, as Settings' dialog
   (the same Drawer, placed by style.css: up to 1200px wide, `--sheet-gap` of the dimmed screen around it); a Claude pane opens on its chat,
   its terminal only when chosen for it, remembered per pane for the app's life (pane-view's `chosenView`);
-  `#/settings` likewise opens Settings in `ui/SettingsSheet.tsx`, Mantine's Modal, centered at 1024px and
+  `#/settings` likewise opens Settings in `settings/SettingsSheet.tsx`, Mantine's Modal, centered at 1024px and
   up, the whole screen on a phone, a Desk under it running on; one overlay at a time, `isOverlay`),
   `nav.ts` (`openAgent`: a click on an agent's name (a notice's, a chip), its drawer on a phone, on a PC `focusInHerdr`, herdr's
   `pane.focus` (the PC's herdr switches to it); `openWorker`, a worker's name in a Desk's chat or on a to-do item:
@@ -349,30 +349,30 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   drops those of panes and orchestrators it no longer has), `ws.ts`
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
-  toasts). The screens are in `web/src/ui/`: Settings, in two parts (Desks and General: `ui/Settings.tsx`; ⚙ opens it on
+  toasts). Those are `shared/`, with what more than one feature uses; each screen is in its feature's dir (`app/` the shell and its overlays, `desk/`, `chat/`, `questions/`, `todos/`, `topics/`, `schedules/`, `settings/`, `review/`; `types.ts` and `transcript.ts` stay in `web/src/`, where the contract generator imports them): Settings, in two parts (Desks and General: `settings/Settings.tsx`; ⚙ opens it on
   the Desk on screen, `openSettings(desk)` on another or, `+`, the form for one more: `nav.ts`'s `settingsDesk`; another
   Desk is picked with chips on a phone, a list at its left on a PC, `DeskPick`; the parts' hooks `data-part`,
   `data-settings-desk`). Desks: a Desk's Rules and Schedules (`LinkRow`s opening their sheets over Settings; Rules "not
-  read yet", Schedules their count or "failing") over its entry of config.json (`ui/DeskSettings.tsx`, below); a Desk the
+  read yet", Schedules their count or "failing") over its entry of config.json (`settings/DeskSettings.tsx`, below); a Desk the
   bridge hasn't taken up yet has the entry alone. General: this device's notifications and sign-out, the connection, and the
   bridge's own configuration from `GET /api/config`: the keys that are no Desk's, the launch profiles among them. Over both,
   its banner names
   the keys the bridge hasn't taken up and has Restart the bridge…, a confirm that names the Desks mid-turn, then `POST
   /api/bridge/restart`, the button off from a yes until the link has dropped and returned; no button for a changed host
-  or port. Its sheet, `ui/SettingsSheet.tsx`, scrolls its body, its header outside what scrolls: Mantine's own layout
+  or port. Its sheet, `settings/SettingsSheet.tsx`, scrolls its body, its header outside what scrolls: Mantine's own layout
   scrolls the whole sheet under a sticky header, and what is scrolled into view, a focused field or a part a shot asks
   for, then lands beneath it; e2e's S2 checks the banner. On a PC it is 980px wide and of a height of its own, its two
   panes (the list, the part on show) scrolling each. The periodic check's switch saves at once,
   the public URL from a field under its row (`PublicUrl`), a launch profile's command from one under its (`LaunchProfiles`:
   one argument per line as typed, no quoting; Add a profile, its name then fixed; one of the file's taken out, a built-in
   one put back; a save over the rev its editor opened on, a conflict keeping the draft);
-  ntfy and the address are read only. `ui/Config.tsx` is config.json for both places
+  ntfy and the address are read only. `settings/Config.tsx` is config.json for both places
   that show it, Settings and a Desk's settings: `useConfig` reads it as it mounts, again when state `configStale` changes
   or the app's own link (`store.wsConnected`) comes back, and after each save; `save` is `PATCH /api/config` over a rev (a
   409 `conflict` toasts and shows the file again), holding the form (`busy`) until the file it wrote has been read, a
   read begun before it letting nothing go and one that fails made again (`owed`, 1.5 s apart: freed on the old file, the
   next change would name its rev and read as one made on the PC); the banner is its `ConfigStale`. A Desk's own entry is
-  in Settings' Desks, `ui/DeskSettings.tsx` (`DeskSettings`, keyed per pick: one just added from its form goes on there),
+  in Settings' Desks, `settings/DeskSettings.tsx` (`DeskSettings`, keyed per pick: one just added from its form goes on there),
   `DeskEditor` (uncontrolled inputs: label, the two directories; a
   new one's name, which then stays; Move earlier/later, which save the fields too; its env's other variables by name,
   each with Replace and Take out, and Add a variable, saved at once with the fields as typed, the value's field gone
@@ -385,8 +385,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   form with a name to give (`addDesk`, Settings on `NEW_DESK`): `+` after the rail's Desks (a PC's sidebar, a phone's
   drawer of Desks), the no-Desk screen's Add a Desk, Settings' own `+`),
   Token,
-  `Pane.tsx` and `PromptPanel.tsx` (`Dashboard.tsx`, named for the agents list there was, has an agent's row, `AgentRow`, and its
-  pieces), and on a PC the sidebar beside them, `Sidebar.tsx`: the rail of Desks and the Desk's column
+  `Pane.tsx` and `PromptPanel.tsx` (`desk/AgentRow.tsx` has an agent's row, `AgentRow`, and its pieces), and on a PC the sidebar beside them, `Sidebar.tsx`: the rail of Desks and the Desk's column
   `DeskPanel.tsx` (a phone has the two in `DeskDrawer.tsx`); `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Desk's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
   Mantine's Notification; only the toasts take taps, the box too while the stack overflows) and `Modals.tsx`
   (Confirm, Rename and the image preview, all on Mantine's Modal) is portalled into `#modal-root`;
@@ -400,9 +399,9 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   unpins it, and `Pane.tsx`'s ↓ (`opts.jump`, `toBottom`) shows meanwhile) over `terminal.ts` (`createTerminal`:
   the continuous buffer, fit/pinch, wheel forwarding and fling). These two are the imperative
   engines, and an engine owns only its own DOM subtree: `#pane-view`'s children, an empty
-  container React draws and never renders into. `ui/Pane.tsx` draws Desk's topbar and
+  container React draws and never renders into. `chat/Pane.tsx` draws Desk's topbar and
   bits, the composer (an uncontrolled textarea) and the quick keys around `#pane-view`, and
-  `ui/PromptPanel.tsx` the answer panel pane-view reports (`opts.prompt`: taps, in-flight guard, cooldown, 409). An
+  `questions/PromptPanel.tsx` the answer panel pane-view reports (`opts.prompt`: taps, in-flight guard, cooldown, 409). An
   orchestrator's Desk (`hl:<name>`) is the same screen: `findPane`/`markPaneSeen` (`store.ts`) make it
   a pane from its `OrchestratorView` (never in `appState.workspaces`: the lists of
   agents go by those), `api.ts`'s `orchestratorPost` sends its composer, Clear, Stop, ■ and answers to
@@ -412,10 +411,10 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   bar. `orchestrator_alert` raises an OS notification while hidden (`notifyOrchestratorAlert`; a to-do reminder's tag
   is `#/desk/<name>`, not the Desk's `hl:<name>`, whose done at the end of the turn that checked it would replace it;
   `dismissNotificationsForPane('hl:<name>')` closes both);
-  Settings' Connection shows the last Claude Code check; the `[yoicks] …` lines at either end of a user turn render as dim lines (`splitNotices`; a schedule's instruction, its `[yoicks] | ` lines folded in, as one, `ChatLog.tsx`'s `Instruction`: on one line cut to the chat's width, `oneLine`, until a tap shows it as written), the rest as its bubble; Claude Code's own user turn where a turn was interrupted (`[Request interrupted by user]`, `isInterrupt`) marks what it cut short (`transcript.ts`'s pure `cuts`, drawn by `ChatItem`'s `cut`, in a pane's chat too): the user's last message before it (the one ■ gives back) says `interrupted` after its time, as CSS content in the time's own small dim letters (`08:53 · interrupted`: its `data-mark`, `data-cut` the hook; the word alone where no time shows), the last thing said in reply `cut off`, their bubbles a shade lighter and no badge (it must not draw the eye: the chat reads on past it), and the turn itself is a dim `interrupted` line only where the item right over it carries neither mark (found going back past tools and the lines `conversationItems` makes from a tool's result; a `[yoicks]` wake-up's turn has no message to mark); an `agent_start`, `agent_prompt` (`sent to <name>: <the task's first line, cut short>`, or `not sent to <name>: <why>`) or `worktree_remove` result shows as such a line (`conversationItems`), and a worker's name in one is a button that opens its drawer (`ui/ChatLog.tsx`'s `Notice`; the State's `agent.herdrName`, from `agent.list`, `nav.ts`'s `openAgentNamed`). Its composer
+  Settings' Connection shows the last Claude Code check; the `[yoicks] …` lines at either end of a user turn render as dim lines (`splitNotices`; a schedule's instruction, its `[yoicks] | ` lines folded in, as one, `ChatLog.tsx`'s `Instruction`: on one line cut to the chat's width, `oneLine`, until a tap shows it as written), the rest as its bubble; Claude Code's own user turn where a turn was interrupted (`[Request interrupted by user]`, `isInterrupt`) marks what it cut short (`transcript.ts`'s pure `cuts`, drawn by `ChatItem`'s `cut`, in a pane's chat too): the user's last message before it (the one ■ gives back) says `interrupted` after its time, as CSS content in the time's own small dim letters (`08:53 · interrupted`: its `data-mark`, `data-cut` the hook; the word alone where no time shows), the last thing said in reply `cut off`, their bubbles a shade lighter and no badge (it must not draw the eye: the chat reads on past it), and the turn itself is a dim `interrupted` line only where the item right over it carries neither mark (found going back past tools and the lines `conversationItems` makes from a tool's result; a `[yoicks]` wake-up's turn has no message to mark); an `agent_start`, `agent_prompt` (`sent to <name>: <the task's first line, cut short>`, or `not sent to <name>: <why>`) or `worktree_remove` result shows as such a line (`conversationItems`), and a worker's name in one is a button that opens its drawer (`chat/ChatLog.tsx`'s `Notice`; the State's `agent.herdrName`, from `agent.list`, `nav.ts`'s `openAgentNamed`). Its composer
   takes images (+ or paste; `image.ts` scales them to JPEG, the bridge's `imageBlocks` checks them), and beside + the repository its next message is about (`RepoPicker`: Any, its `repos` read from `GET /api/config` as it opens, where its agents are, `agentRepos`; each path a `PathText`, from ~ under the view's `desk`, cut in the middle before its last part, never wider than the menu; its Edit… is `openSettings(desk, 'repos')`: Settings reads it as it opens (`settingsFieldAsked`) and its first form focuses that field, once (a pick of a Desk or of General drops it); kept as `drafts.ts`'s `setRepo`, sent after the quote as `> Repository: <path>`, `transcript.ts`'s `repoLine`/`parseRepo`, which rules.md reads; dropped once sent), and over it what its latest reply suggests sending next (`SuggestionBar`: rules.md has the orchestrator end a reply with a hidden `<!-- suggest` block, `transcript.ts`'s `splitSuggestions`, which `conversationItems` takes off the chat; pane-view's `opts.suggest` folds `latestSuggestions` into Pane.tsx's per-pane `setSuggestions`; a tap sends one as written, its pencil `addToDraft`s it; anything sent clears them; none while a question is open or it works, which would drop ■ by the bar's height as the transcript caught up); a tap on one, attached or sent, opens it full screen (`previewImage`: its own history entry, so Back closes it). `ansi.ts` — pure ANSI→HTML,
   `transcript.ts` — pure: the chat's markdown as escaped HTML and what a Desk's chat keeps, drawn by
-  `ui/ChatLog.tsx` (the items as React components on Mantine's: bubbles and cards are Paper, the prose
+  `chat/ChatLog.tsx` (the items as React components on Mantine's: bubbles and cards are Paper, the prose
   Typography, a thinking block, a tool result and the answer panel's terminal a native `<details>` (`Disclosure`);
   in a React root of its own on pane-view's `#chat-log`, under its own MantineProvider,
   synchronously, so the engine keeps measuring and scrolling it), `sw.ts` — service worker (built
@@ -441,7 +440,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   look: style.css's colors as Mantine's `dark` palette and the primary `accent`, 15px text. The
   root stays 16px (style.css sets 15px on the body), so rem is unscaled. Both have the same five
   breakpoints (xs 36em, sm 40em, md 48em, lg 64em = the PC layout's 1024px, xl 80em), in `theme.ts`
-  and app.css's `@theme`; `web/test/theme.test.ts` checks them and the colors against the CSS.
+  and app.css's `@theme`; `web/src/theme.test.ts` checks them and the colors against the CSS.
   Mantine's portals go into `#modal-root` (the theme's Portal default). Tests render under
   `render.ts`'s `mantine()` (`env="test"`: no transitions, a portal stays in place).
   What is drawn is Mantine's components (Button, ActionIcon, CloseButton, the inputs, Card, Badge, Text,
@@ -482,8 +481,8 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   Start); its account is its env's `CLAUDE_CONFIG_DIR`, else the default (`headlessRunner.account`). A running one's is the
   pane view of `hl:<name>` in `deskMode` (Stop leaves the Desk stopped; a Clear holds it ≤8s through the gap until its new
   child is back under the same `hl:<name>`) — on a phone its
-  topbar (a stopped one's too) has at its left the Desk's square (`ui/DeskDrawer.tsx`'s `DesksButton`, the rail's
-  `DeskSquare`: on its corner what waits on the user at the *other* Desks, each Desk's "needs you" count, `ui/Todos.tsx`'s
+  topbar (a stopped one's too) has at its left the Desk's square (`desk/DeskDrawer.tsx`'s `DesksButton`, the rail's
+  `DeskSquare`: on its corner what waits on the user at the *other* Desks, each Desk's "needs you" count, `todos/Todos.tsx`'s
   `needsYou`: its account's blocked agents, its question, its questions put off, its to-do items due now), then its name
   and state (`DeskTopTitle`), and at its right a running one's Topics (`TopicsButton`, its topics' sheet, with how many were updated since the last look), then "Needs you · n" (`NeedsOpen`: this Desk's count, orange; `To-do · n`, dim,
   while only items due later wait; none at all otherwise); either opens its drawer of Desks (below); then a
@@ -491,7 +490,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   while `rulesStale`, Clear, Stop; a stopped Desk has none; ■ is on the chat's typing bubble; those three are `DeskTools`;
   none of them, as on a stopped Desk never run, no row).
   Under the bar its warnings (`HeadlessWarnings`: the bridge's, and the web's own line for the schedules whose last run
-  failed, with Open, their sheet); no bar with neither. The drawer of Desks (`ui/DeskDrawer.tsx`, below WIDE_QUERY only:
+  failed, with Open, their sheet); no bar with neither. The drawer of Desks (`desk/DeskDrawer.tsx`, below WIDE_QUERY only:
   App.tsx draws it while there is no sidebar) is Mantine's Drawer from the left, `min(88vw, 368px)` wide (style.css's
   `.desk-drawer`), the whole height, the screen dimmed: the PC's two columns, the rail (`Sidebar.tsx`'s `Rail`, its `pick`
   in place of its links) and the Desk on show's column (`DeskPanel` with `close`: ✕ beside its name, as wide as the
@@ -503,7 +502,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   from). A Desk picked on its rail is `sheet.move`: `location.replace` to it, the entry marked again, the popstate that
   fragment navigation fires at once let by (`moving`), so the drawer stays open over the new Desk; a close after a
   move only takes the mark off (`replaceState`), the entry being the Desk's now, and Back goes to the Desk before.
-  Settings' Desks → Rules opens `ui/Rules.tsx`'s sheet
+  Settings' Desks → Rules opens `settings/Rules.tsx`'s sheet
   (`openRules`; Mantine's Modal as Settings', drawn beside `Modals`, on a history entry of its own at the same URL, so Back
   closes it and no route changes): two tabs, one per file its CLAUDE.md loads, with a line under them on how the two
   combine (Mantine's Tabs with `keepMountedMode="display-none"`: its default, React's Activity, takes the editor's ref
@@ -521,11 +520,11 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   the Desk through the gap as a Clear). On a PC (`WIDE_QUERY`, as the sidebar: `theme.ts`'s `useWide`) there is
   no square, no drawer and no Needs you in the topbar (the sidebar has the rail and the column) and the topbar is the
   Desk's header, its state alone (`DeskState`: its name is the Desk's column's), then `DeskTools`; the bar keeps
-  only its warnings (no bar without any). The Desk's column (`ui/DeskPanel.tsx`, the PC's sidebar's and the phone's
+  only its warnings (no bar without any). The Desk's column (`desk/DeskPanel.tsx`, the PC's sidebar's and the phone's
   drawer's: its needs, `NeedsList`, the blocked agents as `AgentRow`s, its question's line, its posts waiting on a reply
   (`transcript.ts`'s `awaitingReply`, over the chat on show: store.ts's `awaiting`; a tap is `showTodoSource`, × a
   dismissal in localStorage), and its to-do list; then its
-  other agents by urgency) has the to-do list (`ui/Todos.tsx` over the pure `todos.ts`: with a mouse (app.css's `mouse` variant, `(hover: hover) and (pointer: fine)` as composer-keys.ts's `DESKTOP_QUERY`, never the width; theme.test checks the two agree) at rest an item has no button (no ⋮); hovered, focused from the keyboard or with its menu open it shows ✓ and ⋯ over its first line's right end (an agent row's `RowIcons` and `RowIcon`s, `ui/rows.tsx`'s, at its x: a box of that line's height, `h-[1lh]`: the row's height stays), and on a touch screen ○ at its left ticks it off instead (`mouse:hidden`), and a finger (the `touch` variant, the rest; `swipe.ts`, pure: `gesture` decides a touch once, a swipe past `SLOP` 10px when at least twice as far across as down, else the list's scroll, `press` still for `LONG_PRESS` 500ms; `swipeEnd`) swipes it right past `DONE_AT` 35% of its width = Done, left = Snooze, Dismiss and More uncovered under it (`ui/RowTouch.tsx`'s `useRowTouch`, an agent row's long press too: the face moved by its style alone, never drawn anew under the finger, which would lose the touch's end and the next tap; a swipe's or a press's touchmoves cancelled by a non-passive listener of its own, so Chrome starts no fling, which would take the next tap (one 300ms after the lift, not one 600ms after) to stop it; its touchend cancelled, no click), or a long press opens `RowSheet` (Mantine's Drawer from the bottom, `data-modal-backdrop`, the menu's actions: both from one `RowAction[][]`, the menu's drawn by rows.tsx's `RowMenuItems`); a tap anywhere else on it opens its menu, in three parts with a divider between each (closing it, putting it off, asking about it): Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its choices right under it, the menu (or the sheet) staying open (`SnoozeChoices`, a RowAction `panel`, Menu.Items in the menu so the arrows go through them; a swipe's Snooze shows them under the item: presets, `snoozeChoices`, each with the day and time it comes to, `whenLabel`, by the minute's clock while it stays open: a pick is the time shown, a relative one worked out again at the tap where that clock is behind, `pick`; before 05:00 its tomorrow morning is that day's 09:00, `nextMorning`; or Pick a date & time…, a date field and a time of day typed 24-hour, `dayAt`;
+  other agents by urgency) has the to-do list (`todos/Todos.tsx` over the pure `todos.ts`: with a mouse (app.css's `mouse` variant, `(hover: hover) and (pointer: fine)` as composer-keys.ts's `DESKTOP_QUERY`, never the width; theme.test checks the two agree) at rest an item has no button (no ⋮); hovered, focused from the keyboard or with its menu open it shows ✓ and ⋯ over its first line's right end (an agent row's `RowIcons` and `RowIcon`s, `shared/rows.tsx`'s, at its x: a box of that line's height, `h-[1lh]`: the row's height stays), and on a touch screen ○ at its left ticks it off instead (`mouse:hidden`), and a finger (the `touch` variant, the rest; `swipe.ts`, pure: `gesture` decides a touch once, a swipe past `SLOP` 10px when at least twice as far across as down, else the list's scroll, `press` still for `LONG_PRESS` 500ms; `swipeEnd`) swipes it right past `DONE_AT` 35% of its width = Done, left = Snooze, Dismiss and More uncovered under it (`shared/RowTouch.tsx`'s `useRowTouch`, an agent row's long press too: the face moved by its style alone, never drawn anew under the finger, which would lose the touch's end and the next tap; a swipe's or a press's touchmoves cancelled by a non-passive listener of its own, so Chrome starts no fling, which would take the next tap (one 300ms after the lift, not one 600ms after) to stop it; its touchend cancelled, no click), or a long press opens `RowSheet` (Mantine's Drawer from the bottom, `data-modal-backdrop`, the menu's actions: both from one `RowAction[][]`, the menu's drawn by rows.tsx's `RowMenuItems`); a tap anywhere else on it opens its menu, in three parts with a divider between each (closing it, putting it off, asking about it): Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its choices right under it, the menu (or the sheet) staying open (`SnoozeChoices`, a RowAction `panel`, Menu.Items in the menu so the arrows go through them; a swipe's Snooze shows them under the item: presets, `snoozeChoices`, each with the day and time it comes to, `whenLabel`, by the minute's clock while it stays open: a pick is the time shown, a relative one worked out again at the tap where that clock is behind, `pick`; before 05:00 its tomorrow morning is that day's 09:00, `nextMorning`; or Pick a date & time…, a date field and a time of day typed 24-hour, `dayAt`;
   `PATCH …/todos/:id {due}`; not a modal, which would fight the drawer's focus trap); Done, Dismiss and Snooze turn the item into a line saying so (`actionLabel`) with Undo, and the request (`todoRequest`) goes only once `UNDO_WINDOW` (5 s) is over (meanwhile out of every count: `openTodos`, which `needsYou` reads, and the counting components' `useActed`), so an undone done never wakes the Desk: held in the module, not the row (`act`, `usePending`), so a drawer closed or a Desk switched meanwhile still sends it; a sent one keeps its line until the State shows it (`settle`: the item dropped, a snoozed one at its new due or another due set since; not at its answer, nor as its row goes; a drawn row ends it as it draws that State, so not under a finger), a failure puts the item back with a toast; the focus, gone with what was pressed, goes onto Undo and back onto the item), an item due ahead under
   Later until its time, a link shown by its host (a GitHub PR's by its repository and number, `linkLabel`), a worker's name filtering the chat to its topic; its note a dim
   line under its text, cut at two lines, whole on hover and in its sheet; its menu's Show in chat, where the Desk's chat on
@@ -540,7 +539,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   `splitThread`, names its topic and the workers it is about: never shown, its topic chips, its workers and its summary on top
   of its bubble, `ChatLog.tsx`'s `ThreadHead`, each name with its status now (one whose names don't read names nobody, its
   words the summary: a tag alone never vanishes; a summary that is all its post says wraps, never cut); **topics**
-  (`ui/Topics.tsx`; a worker's thread, beside the chat or over it, is gone since 2026-12-07: the topic filter took its
+  (`topics/Topics.tsx`; a worker's thread, beside the chat or over it, is gone since 2026-12-07: the topic filter took its
   place): the Desk's chat log (`createChatLog`'s `deskName`) publishes its items (`store.ts`'s `setDeskChat`, one at a time,
   emit), `transcript.ts`'s pure `topicItems` files every item (a thread tag's workers are topics too: each the one a topic tag
   last put it under, else its own name; the user's messages by their quote, else by what answers them; `pending`:
@@ -552,7 +551,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   `openAgentNamed`), `TopicBar` over it (Show all, Escape; its workers open the agent), on a PC the right pane
   (`TopicsPane`, `#topics-pane`: a third column of `#app` while the Desk on show runs, its list once its chat is on show
   (no column coming and going as a Desk loads), `inert` under an overlay, toasts left of it;
-  Everything on top, a pick filters, again shows all, the one on show `aria-current`; its left edge `ui/Resize.tsx`'s
+  Everything on top, a pick filters, again shows all, the one on show `aria-current`; its left edge `shared/Resize.tsx`'s
   handle, `PANELS.topics`, 280–560px, 360 by default, under the right pane's old key `herdr_thread_w`; ⇥ folds it to a 44px
   strip, `herdr_topics_folded`, and only then is Topics ▾ in the topbar), on a phone a sheet (a `RowSheet`) from the topbar's Topics (`TopicsButton`, a running Desk's, beside Needs you; a phone's ⋮ has no Topics… since 2026-12-08), each list last updated first (`useNews`: a topic's newest event in the Desk's activity log or its
   latest item, whichever is later) with a dot (`NewDot`, `data-topic-new`) on each updated since the user's last look (an
@@ -569,10 +568,10 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   compaction cut the conversation a divider across the chat (`ChatLog.tsx`'s `Compaction`, from transcript.ts's `COMPACTION`:
   `Compacted · context 64% → 12%`, the figures by its item's id from state `headless.compactions`, set once Claude Code has said
   them; `Compaction failed: …` in orange), nothing over the composer, and a
-  composer (a Desk has no terminal: ■ on the typing bubble interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Pane.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`ui/Dashboard.tsx`) feeds the
+  composer (a Desk has no terminal: ■ on the typing bubble interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Pane.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`desk/AgentRow.tsx`) feeds the
   rows and `deskSummary`. There is no list of every agent: each Desk lists its own.
   A Desk's agents are its column's rows, blocked first (under Needs you), then working, done, idle (`byUrgency`; `AgentRow`, with the time; a tap
-  anywhere on one (but on its Ask or ↗) opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM`/`RowMenuItems`, in `ui/rows.tsx`; Enter/Space too;
+  anywhere on one (but on its Ask or ↗) opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM`/`RowMenuItems`, in `shared/rows.tsx`; Enter/Space too;
   no button at rest, in every part of the column: with a mouse, while hovered, focused or its menu open, its actions in its time's and status's
   place, at its first line's right end where a to-do item's ✓ and ⋯ end (`RowActions`: one grid cell as wide as the wider of the two, so the
   name never moves or runs under them; `RowIcons` of `RowIcon`s, SVG, as tall as the line, a to-do item's too): Ask (a running Desk's), Open in herdr (↗, a PC's), ⋯ (the row's own
@@ -595,7 +594,7 @@ comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/
   card an `answer` event, which clicks its own Answer… (opened, its top at the chat's, unpinned, the first option focused with
   a mouse) or, open already, does the same there, and marks it (`data-highlight`, `HIGHLIGHT_MS` 2 s: an outline pulsing twice,
   style.css's `card-highlight`, unless motion is reduced); no card on show (an agent under Other, a stopped Desk's, nothing
-  read): its drawer (`showAgent`). In the Desk's chat a blocked worker has its card (`ui/QuestionCard.tsx`): under its last status notice where that says `→ blocked`,
+  read): its drawer (`showAgent`). In the Desk's chat a blocked worker has its card (`questions/QuestionCard.tsx`): under its last status notice where that says `→ blocked`,
   while the State has it blocked still (`transcript.ts`'s `lastBlocked`, `ChatLog.tsx`'s `WorkerAsks`: its pane by
   `agent.herdrName`, nav.ts's `paneNamed`), else, for a blocked agent of the Desk's account that no notice carries, after the
   chat's items (`EndAsks`, before the outbox and the typing bubble). Drawn at the end, it stays there until the wait is over
@@ -903,7 +902,7 @@ Verified live against herdr 0.7.3 / protocol 16:
   (checked in herdr 0.9.5 source): `pane.focus` / `agent.focus` / tab or workspace
   switches mark the active tab seen; reads don't; no API sets `seen` alone. Focus
   would switch the PC's screen, so the PWA keeps its own "seen done" record
-  (`markSeen`/`shownStatus` in `web/src/dashboard-group.ts`, localStorage) and leaves
+  (`markSeen`/`shownStatus` in `web/src/shared/dashboard-group.ts`, localStorage) and leaves
   herdr's state alone. herdr's TUI clients likewise track viewed completions per client.
   The record is keyed on herdr's `completion_seq` (which completion it is), which is
   **only in `agent.list`/`agent.get`** — not in snapshots or `pane.agent_status_changed` —
@@ -1052,24 +1051,24 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   (`questions.ts`'s and `blocked-prompts.ts`'s, what it waits on) are held the same way: the rows draw them once the last finger lifts (`drawn`, `held`),
   as a part of the row replaced under the finger would lose the touch's end and turn a tap into a long press.
 - **`pane-view.ts` / `terminal.ts`: one instance per opened pane.** Each opened pane gets its own
-  `createPaneView` / `createTerminal`, and the shell destroys it on leaving (`ui/App.tsx`'s
+  `createPaneView` / `createTerminal`, and the shell destroys it on leaving (`app/App.tsx`'s
   `handleRoute` → `closePaneView`): `destroy()` stops its timers and listeners, and
   every async continuation checks `destroyed`, so a stale response can't poison the next pane's
   view. Within a pane, reads also drop a response a newer read or WS push superseded. A drawer
   opened over a Desk suspends the Desk's view (no timers, messages or reads; resumed on close) and leaves its DOM: the pane ids (`#pane-view`,
   `#chat-log`, `#terminal-output`, `#screen-pane`…) then exist twice, so select inside `.agent-drawer`.
-- **`ui/Pane.tsx`: the composer is uncontrolled.** The textarea (Mantine's Textarea, without `autosize`, which
+- **`chat/Pane.tsx`: the composer is uncontrolled.** The textarea (Mantine's Textarea, without `autosize`, which
   would fight the value the code sets: `autoGrow` sizes it) has no `value` prop, so a state
   push never resets what is being typed, an IME composition included. Enter sends only on a PC
   (Shift+Enter: a newline), never the Enter that confirms an IME conversion (`isComposing`, or
   keyCode 229), and once per held key (`composer-keys.ts`); on a touch device only Send sends.
-- **`ui/App.tsx`: `#topbar`, `#reconnect-banner` and `#screen` stay the same elements** for the
+- **`app/App.tsx`: `#topbar`, `#reconnect-banner` and `#screen` stay the same elements** for the
   app's life (e2e observes `#screen`); a route render swaps what is inside them only.
 - **The page never scrolls, not even by script**: `body` is `position: relative; overflow: clip` (style.css). With
   `overflow: hidden` a `scrollIntoView` or a focus could still scroll it whenever something placed absolutely with no
   positioned ancestor sat past the window's bottom (an `sr-only` label far down a Desk's long column): bringing an item into
   view (a worker's thread opened at it, as there was) scrolled the whole shell up and left an empty strip under it.
-- **A row a finger swipes or presses (`ui/RowTouch.tsx`'s `useRowTouch`: a to-do item's, an agent's, which goes left only)**: while the finger is down the row is moved by its
+- **A row a finger swipes or presses (`shared/RowTouch.tsx`'s `useRowTouch`: a to-do item's, an agent's, which goes left only)**: while the finger is down the row is moved by its
   style alone, never drawn anew (a node replaced under the finger loses its touchend, and the tap after it with it); what
   a gesture opens is laid over it (the long press's sheet) or comes at the lift (a swipe's Done), never at a threshold.
   Nothing waits for a click that may not come (no "swallow the next click" flag); a gesture's own touchend is cancelled
@@ -1085,12 +1084,12 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   as it is. It keeps the scroll containers full width and makes the readable column with their padding
   (`--wide-gutter`; the bars and the composer around the chat take it as a `lg:px-(--wide-gutter)` class).
   At that width (`WIDE_QUERY`, `theme.ts`; theme.test checks it against style.css and `lg`) the shell
-  also draws the sidebar (`#sidebar`, `ui/Sidebar.tsx`, 368px by default) on every screen but the token one: the rail of Desks
+  also draws the sidebar (`#sidebar`, `desk/Sidebar.tsx`, 368px by default) on every screen but the token one: the rail of Desks
   (`#desk-rail`, 68px: the app's mark; a square per orchestrator's Desk, `.sidebar-desk`, its first letter, its needs count
   and its dot on its corners, its name under it, a link that opens it; after the last `+`, Settings on the form for one
   more; at its bottom the connection dot, `#conn-dot`: App.tsx draws it there, else in the topbar (a phone's drawer has one without the id), shown only while the link is down (style.css hides `.connected`: green, it read as a Desk's status dot), and ⚙, `SettingsButton`:
   the rail's, `rail`, one `#btn-settings`: a phone's is in its drawer of Desks, the topbar has one only on the no-Desk screen), then the Desk on show's column (`#desk-panel`,
-  `ui/DeskPanel.tsx`, `--desk-w`, 300px by default; its right edge is `ui/Resize.tsx`'s handle: a drag, ←/→ while focused, a double click its default again; the width this browser's, localStorage, set on the root as `--desk-pref` as the module loads, which style.css clamps against the window, the chat keeping its room: 220–560px, `--sidebar-w` registered by `@property` so it reads as a length; the Desk's name at the topbar's height, its needs, its agents with their counts,
+  `desk/DeskPanel.tsx`, `--desk-w`, 300px by default; its right edge is `shared/Resize.tsx`'s handle: a drag, ←/→ while focused, a double click its default again; the width this browser's, localStorage, set on the root as `--desk-pref` as the module loads, which style.css clamps against the window, the chat keeping its room: 220–560px, `--sidebar-w` registered by `@property` so it reads as a length; the Desk's name at the topbar's height, its needs, its agents with their counts,
   `StatusCounts`, then Other: the agents no Desk's account lists, of every status, blocked first, as `AgentRow`s,
   `deskGroups`; no Desk has them, and a phone has only their notifications). The Desk on show is `shown.hash`'s
   (App.tsx), so a drawer or Settings in front of a Desk leaves it marked and its column as it is (its rows have no Ask
@@ -1171,8 +1170,8 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 
 - Unit tests: `internal/model/*_test.go` (state normalization, event routing, immutability),
   `internal/bridge/*_test.go` (auth, notify shapes, HTTP/WS, CLI) and the web's: beside their source
-  (`web/src/**/*.test.ts`, where they go as they are reworked; app.css and tsconfig.web.json leave them out), else
-  `web/test/*.test.ts`. The
+  (`web/src/**/*.test.ts`; app.css and tsconfig.web.json leave them out); `web/test/` keeps the contract fixtures, the
+  render helper and the PR screenshots viewer's test. The
   routing-table test (`internal/herdr/client_test.go`'s `TestSubscribedEventsAreRouted`) asserts every subscribed lifecycle event is either
   rebuild-triggering or applied — keep it in sync with `buildSubscriptions`.
 - Against recordings (`testdata/README.md`): the herdr client replays `testdata/scenarios`, and
@@ -1306,7 +1305,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   data in it). Two kinds of shot. A few full screens, `screen-*` (the fixture's `scenes`: a running Desk, one with its
   question open, a stopped one, a pane over a Desk, Settings), on a phone and a PC (or the
   sizes a scene names): how the components sit together.
-  And each component drawn alone (`web/src/shots.tsx`, the comment lists them first): only a `vite build --mode shots`
+  And each component drawn alone (`web/src/shots/index.tsx`, the comment lists them first): only a `vite build --mode shots`
   has it (main.tsx's branch, dead code in any other build; app.css leaves the file out of Tailwind's sources, so the CSS
   is the same), at `#/shot/<name>`: that component on the fixture's State (or one made from it), in a box of a fixed
   width at the page's top left (a phone's viewport, or its place on a PC: `pc`), after its `act` (a tap that opens its
@@ -1314,7 +1313,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   the layout changes the `screen-*` shots alone, a change to a component that component's. A new component is an entry in
   its `shots` (its sizes: a phone's alone unless it differs on a PC, `narrow-phone` for 320px), a new kind of screen a
   line in `scenes`. `node tools/e2e.ts shots --serve DIR` serves a build over the fixture to look by hand (`#/shot`
-  lists them). A build from before shots.tsx (main's, the once) gets a 1x1 PNG for each component. CJK text is drawn from one font on every machine: a runner has none (a fixture's Japanese was shot as boxes) and a desk whichever it has, so the tool's Chrome, the checks' too, gets a fontconfig file of its own (`fontsConf` in tools/e2e.ts: the machine's fonts as they are, plus Noto Sans JP's variable font fetched once into `~/.cache/herdr-yoicks-e2e` by a pinned commit and SHA-256, `CJK_FONT`, and no other font that has kana, Han characters or CJK punctuation; Linux only), and the shots stop with `no font draws …` rather than shoot the CJK text a page shows as boxes (`cjkDrawn`, on each page before its shots; H13.long asks it of its headers); where the font can't be fetched, the machine's fonts are used as they are, with a line saying so. The same build shoots the same bytes: a browser
+  lists them). A build from before shots/index.tsx (main's, the once) gets a 1x1 PNG for each component. CJK text is drawn from one font on every machine: a runner has none (a fixture's Japanese was shot as boxes) and a desk whichever it has, so the tool's Chrome, the checks' too, gets a fontconfig file of its own (`fontsConf` in tools/e2e.ts: the machine's fonts as they are, plus Noto Sans JP's variable font fetched once into `~/.cache/herdr-yoicks-e2e` by a pinned commit and SHA-256, `CJK_FONT`, and no other font that has kana, Han characters or CJK punctuation; Linux only), and the shots stop with `no font draws …` rather than shoot the CJK text a page shows as boxes (`cjkDrawn`, on each page before its shots; H13.long asks it of its headers); where the font can't be fetched, the machine's fonts are used as they are, with a line saying so. The same build shoots the same bytes: a browser
   context per shot, a frozen clock, UTC, no animations (CSS transitions off; not reduced motion, which made a
   popover's raster flip between runs), images decoded, one origin (a fixed port, 8397) for both builds and every run, the entry script
   under a fixed name (the app shows its hash). screenshots.yml only shoots (the PR's code, no token that can write)

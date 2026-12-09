@@ -30,14 +30,14 @@
       Reconnecting&hellip;
     </div>
 
-    <!-- Main screen (ui/App.tsx draws over this first paint) -->
+    <!-- Main screen (app/App.tsx draws over this first paint) -->
     <main id="screen"></main>
 
-    <!-- Toast container — fixed overlay; the toasts: ui/Toasts.tsx -->
+    <!-- Toast container — fixed overlay; the toasts: app/Toasts.tsx -->
     <div id="toast-container" aria-live="assertive" aria-atomic="false"></div>
   </div>
 
-  <!-- Modal dialogs (ui/Modals.tsx), above everything -->
+  <!-- Modal dialogs (app/Modals.tsx), above everything -->
   <div id="modal-root"></div>
 
   <script type="module" src="/src/main.tsx"></script>

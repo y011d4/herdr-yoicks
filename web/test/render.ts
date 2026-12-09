@@ -6,7 +6,7 @@ import { vi } from 'vitest';
 import { createRoot } from 'react-dom/client';
 import { theme } from '../src/theme.ts';
 import { cuts, type TimelineItem } from '../src/transcript.ts';
-import { ChatItem } from '../src/ui/ChatLog.tsx';
+import { ChatItem } from '../src/chat/ChatLog.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -65,7 +65,7 @@ export function drawn(node: ReactElement): HTMLElement {
   return el;
 }
 
-/** What a chat log (ui/ChatLog.tsx) draws for `items` (`desk`: a Desk's log; `today`: the start of its day, its times'), each with what an
+/** What a chat log (chat/ChatLog.tsx) draws for `items` (`desk`: a Desk's log; `today`: the start of its day, its times'), each with what an
  *  interrupt after it did to it, as the log passes it. */
 export const chatDom = (items: TimelineItem[], desk = false, today = new Date().setHours(0, 0, 0, 0)): HTMLElement =>
   drawn(createElement(Fragment, null, ...items.map((item, i) => createElement(ChatItem, { key: i, item, desk, today, cut: cuts(items).get(i) }))));

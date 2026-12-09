@@ -1,0 +1,123 @@
+/**
+ * shared/Resize.tsx — a PC's handle on the inner edge of a side column, the Desk's (desk/Sidebar.tsx) and the right pane, its
+ * topics (topics/Topics.tsx's TopicsPane): dragged (a mouse, a pen) or, focused, ←/→, it sets the column's width; a double
+ * click puts its default back. The width is this browser's (localStorage), every Desk's, and goes on the root as a CSS
+ * variable (--desk-pref, --topics-pref), which style.css's PC block clamps against the window, the chat keeping its
+ * room: a window resized needs no script, and a drag re-renders nothing. The kept ones are set as this module loads,
+ * before the columns are drawn.
+ */
+import { useLayoutEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
+
+export interface Panel {
+  id: string; // the column's element
+  key: string; // localStorage
+  prop: string; // the root's CSS variable, which style.css reads
+  min: number; // px, as style.css's
+  max: number;
+  grow: 1 | -1; // which way the handle moves to widen it: the Desk's right edge →, the right pane's left edge ←
+  label: string;
+}
+
+export const PANELS = {
+  desk: { id: 'desk-panel', key: 'herdr_desk_w', prop: '--desk-pref', min: 220, max: 560, grow: 1, label: "Resize the Desk's column" },
+  // under the right pane's earlier key, so a width kept there carries over
+  topics: { id: 'topics-pane', key: 'herdr_thread_w', prop: '--topics-pref', min: 280, max: 560, grow: -1, label: 'Resize the topics' },
+} satisfies Record<string, Panel>;
+
+export const STEP = 16; // px, an arrow key's
+
+export const clampWidth = (p: Panel, w: number): number => Math.round(Math.min(p.max, Math.max(p.min, w)));
+
+const show = (p: Panel, w: number): void => document.documentElement.style.setProperty(p.prop, `${clampWidth(p, w)}px`);
+
+/** Sets column p's width (clamped) and keeps it in this browser; null: its default again. */
+export function setWidth(p: Panel, w: number | null): void {
+  if (w === null) document.documentElement.style.removeProperty(p.prop);
+  else show(p, w);
+  try {
+    if (w === null) localStorage.removeItem(p.key);
+    else localStorage.setItem(p.key, String(clampWidth(p, w)));
+  } catch { /* this page's only */ }
+}
+
+/** The widths this browser kept, on the root. */
+export function loadWidths(): void {
+  for (const p of Object.values(PANELS)) {
+    let w = NaN;
+    try { w = parseFloat(localStorage.getItem(p.key) ?? ''); } catch { /* none */ }
+    if (Number.isFinite(w)) show(p, w);
+  }
+}
+loadWidths();
+
+// the column as drawn (style.css may have narrowed it for the window)
+const width = (p: Panel): number => document.getElementById(p.id)?.getBoundingClientRect().width ?? 0;
+
+const restore = (p: Panel, v: string): void => {
+  if (v) document.documentElement.style.setProperty(p.prop, v);
+  else document.documentElement.style.removeProperty(p.prop);
+};
+
+/** After column p was shown at a new width: the variable as it was (`before`) again, and the new width kept, as drawn, only
+ *  where that one draws it otherwise now: a click, a drag back where it began, a nudge the window has no room for, or a
+ *  column the layout moved under the pointer keep nothing. */
+function settle(p: Panel, before: string): void {
+  const w = width(p);
+  restore(p, before);
+  if (Math.round(width(p)) !== Math.round(w)) setWidth(p, w);
+}
+
+/** Column p's handle, on its inner edge: `className` places it there. */
+export function ResizeHandle({ panel: p, className }: { panel: Panel; className: string }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const drag = useRef<{ id: number; x: number; w: number; before: string } | null>(null);
+  const sync = (): void => ref.current?.setAttribute('aria-valuenow', String(Math.round(width(p))));
+  // its value follows the column, whatever resizes it (the handle, the window)
+  useLayoutEffect(() => {
+    const el = document.getElementById(p.id);
+    sync();
+    const seen = new ResizeObserver(sync);
+    if (el) seen.observe(el);
+    return () => {
+      seen.disconnect();
+      // gone mid-drag (its pane folded): what was kept
+      if (drag.current) restore(p, drag.current.before);
+      drag.current = null;
+    };
+  }, [p]);
+  return (
+    <div ref={ref} role="separator" aria-orientation="vertical" aria-label={p.label} aria-controls={p.id}
+      aria-valuemin={p.min} aria-valuemax={p.max} tabIndex={0} data-resize={p.id} title="Drag to resize, double-click to reset"
+      className={`${className} absolute inset-y-0 z-10 w-2 cursor-col-resize touch-none outline-none after:absolute after:inset-y-0
+        after:left-[3px] after:w-0.5 hover:after:bg-(--color-accent) focus-visible:after:bg-(--color-accent) data-drag:after:bg-(--color-accent)`}
+      onPointerDown={(e: PointerEvent<HTMLDivElement>) => {
+        if (e.button !== 0 || drag.current) return; // one pointer drags it
+        e.preventDefault(); // no text selected on the way
+        e.currentTarget.setPointerCapture(e.pointerId);
+        e.currentTarget.dataset.drag = '';
+        drag.current = { id: e.pointerId, x: e.clientX, w: width(p), before: document.documentElement.style.getPropertyValue(p.prop) };
+      }}
+      onPointerMove={(e: PointerEvent<HTMLDivElement>) => {
+        const d = drag.current;
+        if (d?.id !== e.pointerId) return;
+        show(p, d.w + p.grow * (e.clientX - d.x));
+      }}
+      onLostPointerCapture={(e: PointerEvent<HTMLDivElement>) => { // after a pointerup or a pointercancel
+        const d = drag.current;
+        if (d?.id !== e.pointerId) return;
+        drag.current = null;
+        delete e.currentTarget.dataset.drag;
+        settle(p, d.before);
+      }}
+      onDoubleClick={() => setWidth(p, null)}
+      onKeyDown={(e: KeyboardEvent) => {
+        const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+        if (!dir || drag.current) return; // not while it drags
+        e.preventDefault();
+        const from = width(p), before = document.documentElement.style.getPropertyValue(p.prop);
+        show(p, from + dir * p.grow * STEP);
+        settle(p, before);
+        sync();
+      }} />
+  );
+}

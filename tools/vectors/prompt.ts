@@ -1,11 +1,11 @@
-// Writes testdata/vectors/prompt.json: web/src/prompt.ts's parsePrompt on the screens
+// Writes testdata/vectors/prompt.json: web/src/questions/prompt.ts's parsePrompt on the screens
 // below and testdata/ask-dialog's permission dialogs, null where it finds no prompt, and
 // each one's promptIdentity. The Go copy's ParsePrompt and PromptIdentity are tested against it
-// (internal/question/prompt_test.go), and web/test/prompt-vectors.test.ts keeps the
+// (internal/question/prompt_test.go), and web/src/questions/prompt-vectors.test.ts keeps the
 // web copy producing it, so changing either side alone fails a test.
 // Usage: node tools/vectors/prompt.ts
 import { mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
-import { parsePrompt, promptIdentity } from '../../web/src/prompt.ts';
+import { parsePrompt, promptIdentity } from '../../web/src/questions/prompt.ts';
 
 const H = 'Enter to select · ↑/↓ to navigate · Esc to cancel';
 const screens: Array<[string, string]> = [

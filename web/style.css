@@ -10,7 +10,7 @@
   --color-text-dim:    #7b8099;
   --color-accent:      #4f8ef7;
 
-  /* agent statuses (ui/Status.tsx's are theme.ts's) */
+  /* agent statuses (shared/Status.tsx's are theme.ts's) */
   --color-idle:        #5a5f72;
   --color-working:     #4f8ef7;
   --color-blocked:     #f47c2a;
@@ -78,7 +78,7 @@ body { font-size: 15px; position: relative; overflow: clip; }
 #app {
   display: flex;
   flex-direction: column;
-  /* --app-height tracks window.visualViewport.height (set in ui/App.tsx) so the
+  /* --app-height tracks window.visualViewport.height (set in app/App.tsx) so the
      shell exactly fills the space above the soft keyboard; falls back to 100%
      before JS runs or where visualViewport is unavailable. */
   height: var(--app-height, 100%);
@@ -185,7 +185,7 @@ body { font-size: 15px; position: relative; overflow: clip; }
   overscroll-behavior: contain;
 }
 
-/* ── Toasts (ui/Toasts.tsx: Mantine's Notification each) ── */
+/* ── Toasts (app/Toasts.tsx: Mantine's Notification each) ── */
 #toast-container {
   /* top-right, below the topbar — must never cover the input bar */
   position: fixed;
@@ -197,7 +197,7 @@ body { font-size: 15px; position: relative; overflow: clip; }
   gap: 8px;
   /* the toasts take taps (.toast), not the box around them: a tap between or beside them reaches
      the screen under them. A drag or the wheel on a toast still scrolls the stack; its scrollbar
-     takes the mouse only while the stack overflows (data-overflow, ui/Toasts.tsx). */
+     takes the mouse only while the stack overflows (data-overflow, app/Toasts.tsx). */
   pointer-events: none;
   width: min(calc(100vw - 24px), 340px);
   /* cap the stack and scroll older toasts into reach instead of dropping them.
@@ -273,7 +273,7 @@ body { font-size: 15px; position: relative; overflow: clip; }
   color: var(--color-text);
 }
 
-/* the prose (ui/ChatLog.tsx: renderMarkdown's HTML in Mantine's Typography), made compact for the
+/* the prose (chat/ChatLog.tsx: renderMarkdown's HTML in Mantine's Typography), made compact for the
    chat's 14px: smaller headings, 8px between blocks, a bordered code block (Typography's would vanish
    into the dark background), underlined links, a quote as a rule on its left */
 .chat-md {
@@ -302,7 +302,7 @@ body { font-size: 15px; position: relative; overflow: clip; }
   border: 1px solid var(--color-border);
   border-radius: 8px;
 }
-/* a code block's box: the block's margin, and its Copy (ui/ChatLog.tsx's CodeCopy) over its top right, staying there
+/* a code block's box: the block's margin, and its Copy (chat/ChatLog.tsx's CodeCopy) over its top right, staying there
    while the code scrolls sideways under it; the code's right padding lets its end scroll out from under the button */
 .chat-md :where(.chat-code-box) { position: relative; margin: 6px 0; }
 .chat-md :where(.chat-code-box > pre) { margin: 0; }
@@ -340,16 +340,16 @@ body { font-size: 15px; position: relative; overflow: clip; }
 .ask-opt-label { font-weight: 600; }
 .ask-opt-desc { color: var(--color-text-dim); }
 
-/* a headless Desk's question as it comes (ui/PromptPanel.tsx): its panel flashes twice, so it isn't missed mid-typing */
+/* a headless Desk's question as it comes (questions/PromptPanel.tsx): its panel flashes twice, so it isn't missed mid-typing */
 #headless-prompt { animation: ask-arrive 0.6s ease-out 2; }
 @keyframes ask-arrive {
   from { background-color: color-mix(in srgb, var(--color-blocked) 30%, var(--color-surface)); }
 }
 
-/* a worker's card in the Desk's chat its row's Answer… took the user to (ui/QuestionCard.tsx's data-highlight): its outline pulses */
+/* a worker's card in the Desk's chat its row's Answer… took the user to (questions/QuestionCard.tsx's data-highlight): its outline pulses */
 @keyframes card-highlight { 50% { outline-color: transparent; } }
 
-/* the answer panel (ui/PromptPanel.tsx): its terminal screen, collapsible below the option buttons */
+/* the answer panel (questions/PromptPanel.tsx): its terminal screen, collapsible below the option buttons */
 .chat-prompt-screen {
   font-family: var(--font-mono);
   font-size: 12px;
@@ -365,7 +365,7 @@ body { font-size: 15px; position: relative; overflow: clip; }
   overflow: auto;
 }
 
-/* ── Agent drawer (ui/AgentDrawer.tsx: Mantine's Drawer; a pane over the screen it came from) ──
+/* ── Agent drawer (app/AgentDrawer.tsx: Mantine's Drawer; a pane over the screen it came from) ──
    A phone's: a sheet from the bottom, the screen under it showing above (3rem of it, below the
    notch). Its box is the visual viewport (--app-height), as #app's, so the soft keyboard never
    covers its composer. The dimmed part starts at --sidebar-w (a wide screen's sidebar stays usable).
@@ -394,20 +394,20 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   border-bottom: 1px solid var(--color-border);
   flex-shrink: 0;
 }
-.agent-drawer-head:focus { outline: none; } /* the start of the focus (ui/AgentDrawer.tsx), not a control */
-/* A phone's drawer of Desks (ui/DeskDrawer.tsx): from the left, the whole height, the rail and the Desk's column; 88% of
+.agent-drawer-head:focus { outline: none; } /* the start of the focus (app/AgentDrawer.tsx), not a control */
+/* A phone's drawer of Desks (desk/DeskDrawer.tsx): from the left, the whole height, the rail and the Desk's column; 88% of
    the screen wide at most, as wide as a PC's sidebar (368px) where there is more room. Clear of a notch and the home
    indicator. */
 .desk-drawer { --drawer-size: min(88vw, 368px); }
 .desk-drawer-content { padding: var(--safe-top) 0 var(--safe-bottom); background: var(--color-surface); }
-/* A row's sheet (ui/RowTouch.tsx's RowSheet: a long press on a to-do item or an agent's row): from the bottom, as tall
+/* A row's sheet (shared/RowTouch.tsx's RowSheet: a long press on a to-do item or an agent's row): from the bottom, as tall
    as its actions, clear of the home indicator; 30rem wide at most, in the middle, where there is more room. */
 .row-sheet { --drawer-size: auto; }
 .row-sheet-content {
   max-width: 30rem; margin-inline: auto; padding-bottom: calc(var(--safe-bottom) + 8px);
   border-radius: 16px 16px 0 0; background: var(--color-surface);
 }
-/* ── Settings sheet (ui/SettingsSheet.tsx: Mantine's Modal) ──
+/* ── Settings sheet (settings/SettingsSheet.tsx: Mantine's Modal) ──
    A phone's: the whole screen, its header below the notch; Settings' own column scrolls in it. */
 .settings-sheet { background: var(--color-bg); }
 .settings-sheet-head { padding-top: calc(var(--safe-top) + 12px); background: var(--color-surface); border-bottom: 1px solid var(--color-border); }
@@ -435,12 +435,12 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
      composer's, and doesn't shift once the chat overflows */
   .chat-log { scrollbar-gutter: stable both-edges; }
 
-  /* The sidebar (ui/Sidebar.tsx: the rail of Desks, 68px, and the Desk's column, ui/DeskPanel.tsx, 300px), drawn at
+  /* The sidebar (desk/Sidebar.tsx: the rail of Desks, 68px, and the Desk's column, desk/DeskPanel.tsx, 300px), drawn at
      this width on every screen but the token one: while it is there the shell is two columns, the sidebar beside the
      topbar, the banner and #screen (their rows set, so a hidden banner can't pull #screen into its row). --sidebar-w is
      its width, for whatever covers the rest of the screen (an agent's drawer) and should leave it usable: 368px, so
      at 1024px the chat's column is still 656px. The Desk's column is --desk-w wide: 300px, or what its handle set
-     (ui/Resize.tsx's --desk-pref, 220–560px) as long as the chat keeps 336px beside it and the right pane its 280px. */
+     (shared/Resize.tsx's --desk-pref, 220–560px) as long as the chat keeps 336px beside it and the right pane its 280px. */
   :root:has(#sidebar) {
     --desk-w: max(220px, min(var(--desk-pref, 300px), 100vw - 68px - 336px - var(--topics-room, 0px)));
     --sidebar-w: calc(68px + var(--desk-w));
@@ -455,7 +455,7 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   #app:has(> #sidebar) > #topbar { grid-area: 1 / 2; }
   #app:has(> #sidebar) > #reconnect-banner { grid-area: 2 / 2; }
   #app:has(> #sidebar) > #screen { grid-area: 3 / 2; min-height: 0; }
-  /* the right pane, the Desk's topics (ui/Topics.tsx's TopicsPane): a third column, the whole height, at the right of the
+  /* the right pane, the Desk's topics (topics/Topics.tsx's TopicsPane): a third column, the whole height, at the right of the
      chat's (topbar, banner, #screen), 360px or what its handle set (--topics-pref, 280–560px), the chat's column keeping
      480px until the pane is down to its 280px (at 1024px the chat has 376px); folded, a strip of 44px */
   #app:has(> #topics-pane) {
@@ -468,12 +468,12 @@ body:has(.agent-drawer-content) #toast-container { top: calc(var(--safe-top) + 3
   #app:has(> #topics-pane) > #toast-container { right: calc(var(--safe-right) + var(--topics-w) + 12px); }
   #app:has(> #topics-pane[data-folded]) > #toast-container { right: calc(var(--safe-right) + 44px + 12px); }
   /* the rail and the Desk's column side by side, each scrolling on its own (their rows reorder with each status change:
-     no scroll anchoring, ui/Sidebar.tsx and ui/DeskPanel.tsx) */
+     no scroll anchoring, desk/Sidebar.tsx and desk/DeskPanel.tsx) */
   #sidebar {
     grid-area: 1 / 1 / -1 / 2;
     display: flex;
     min-height: 0;
-    position: relative; /* its handle (ui/Resize.tsx) on its right edge */
+    position: relative; /* its handle (shared/Resize.tsx) on its right edge */
   }
   /* an agent's drawer in the middle of the main column (right of the sidebar, if any), as Settings' dialog is in the
      screen's: the phone's bottom sheet placed there, up to 1200px wide, --sheet-gap of the dimmed screen around it
