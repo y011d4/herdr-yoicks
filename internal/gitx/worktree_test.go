@@ -108,13 +108,17 @@ func TestParseGit(t *testing.T) {
 		name, out    string
 		linked       bool
 		repo, branch string // repo "": nil
+		root         string
 	}{
 		// a linked worktree is named by its main repo, not its checkout dir
-		{"a linked worktree", "/home/u/repo/.git\n/home/u/repo/.git/worktrees/feat-x\n/home/u/.wt/repo/feat-x\nfeat/x", true, "repo", "feat/x"},
-		{"a submodule's linked worktree, by the submodule", "/super/.git/modules/sub\n/super/.git/modules/sub/worktrees/wt\n/home/u/.wt/sub-wt\nfeat/y", true, "sub", "feat/y"},
-		{"a main checkout, by its working tree", "/home/u/repo/.git\n/home/u/repo/.git\n/home/u/repo\nmain", false, "repo", "main"},
-		{"a detached HEAD", "/home/u/repo/.git\n/home/u/repo/.git\n/home/u/repo\nHEAD", false, "repo", ""},
-		{"too few lines", "/home/u/repo/.git\n", false, "", ""},
+		{"a linked worktree", "/home/u/repo/.git\n/home/u/repo/.git/worktrees/feat-x\n/home/u/.wt/repo/feat-x\nfeat/x", true, "repo", "feat/x", "/home/u/repo"},
+		// its common dir, as `git worktree list` names its main checkout
+		{"a submodule's linked worktree, by the submodule", "/super/.git/modules/sub\n/super/.git/modules/sub/worktrees/wt\n/home/u/.wt/sub-wt\nfeat/y", true, "sub", "feat/y", "/super/.git/modules/sub"},
+		{"a main checkout, by its working tree", "/home/u/repo/.git\n/home/u/repo/.git\n/home/u/repo\nmain", false, "repo", "main", "/home/u/repo"},
+		{"a --separate-git-dir checkout", "/g/repo.git\n/g/repo.git\n/home/u/repo\nmain", false, "repo", "main", "/home/u/repo"},
+		{"a submodule's checkout", "/super/.git/modules/sub\n/super/.git/modules/sub\n/super/sub\nmain", false, "sub", "main", "/super/sub"},
+		{"a detached HEAD", "/home/u/repo/.git\n/home/u/repo/.git\n/home/u/repo\nHEAD", false, "repo", "", "/home/u/repo"},
+		{"too few lines", "/home/u/repo/.git\n", false, "", "", ""},
 	} {
 		info := parseGit(c.out)
 		if c.repo == "" {
@@ -123,7 +127,7 @@ func TestParseGit(t *testing.T) {
 			}
 			continue
 		}
-		if info == nil || info.IsLinkedWorktree != c.linked || info.RepoName != c.repo || (info.Branch == nil) != (c.branch == "") ||
+		if info == nil || info.IsLinkedWorktree != c.linked || info.RepoName != c.repo || info.RepoRoot != c.root || (info.Branch == nil) != (c.branch == "") ||
 			info.Branch != nil && *info.Branch != c.branch || info.RepoKey != strings.Split(c.out, "\n")[0] {
 			t.Errorf("%s: %+v", c.name, info)
 		}

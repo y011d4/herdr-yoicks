@@ -62,17 +62,28 @@ func absPath(p string) string {
 // never held, logged or returned here. pid comes from herdr (not the client) and goes as an exec arg (no shell), so it
 // can't inject.
 func OfPid(pid int) string {
-	return projectsRootOf(pidEnv(pid, "CLAUDE_CONFIG_DIR", "HOME"))
+	return projectsRootOf(pid, pidEnv(pid, "CLAUDE_CONFIG_DIR", "HOME"))
 }
 
-func projectsRootOf(env map[string]string) string {
+// projectsRootOf is the account of process pid, whose environment env is: a relative path is from its cwd, as Claude
+// Code takes it ("" when that can't be read).
+func projectsRootOf(pid int, env map[string]string) string {
+	var root string
 	if configDir := env["CLAUDE_CONFIG_DIR"]; configDir != "" {
-		return absPath(filepath.Join(configDir, "projects"))
+		root = filepath.Join(configDir, "projects")
+	} else if home := env["HOME"]; home != "" {
+		root = filepath.Join(home, ".claude", "projects")
+	} else {
+		return ""
 	}
-	if home := env["HOME"]; home != "" {
-		return absPath(filepath.Join(home, ".claude", "projects"))
+	if !filepath.IsAbs(root) {
+		cwd, err := os.Readlink("/proc/" + strconv.Itoa(pid) + "/cwd")
+		if err != nil {
+			return ""
+		}
+		root = filepath.Join(cwd, root)
 	}
-	return ""
+	return root
 }
 
 // pidEnv is the named variables (plain names, ours) of a process's environment, read as OfPid says: grep hands over
@@ -317,6 +328,13 @@ func OfDir(dir string) string {
 	configDir, ok := DirenvVar(dir, "CLAUDE_CONFIG_DIR")
 	if !ok {
 		return ""
+	}
+	if configDir != "" && !filepath.IsAbs(configDir) {
+		// from dir, where that shell's claude starts, as its /proc cwd will say it (OfPid): symlinks resolved
+		if d, err := filepath.EvalSymlinks(dir); err == nil {
+			dir = d
+		}
+		configDir = filepath.Join(dir, configDir)
 	}
 	return ForConfigDir(configDir, "")
 }

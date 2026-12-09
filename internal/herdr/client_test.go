@@ -692,6 +692,51 @@ func TestRefreshWhileDisconnected(t *testing.T) {
 	}
 }
 
+// A rebuild whose snapshot fails reconnects while its subscription is still up, and the reconnect closes that one: a
+// change before the new one's ack reached neither, so the new one's reconcile tells it.
+func TestReconnectAfterFailedRebuild(t *testing.T) {
+	world := fakeherdr.NewWorld()
+	worldH := world.Handler()
+	var snapshots, failing atomic.Int32 // failing: the snapshot that fails, the one two on is the new ack's reconcile
+	srv := startFake(t, func(m string, p json.RawMessage) fakeherdr.Reply {
+		if m == "session.snapshot" {
+			switch k := snapshots.Add(1); {
+			case k == failing.Load():
+				return fakeherdr.Reply{Code: "internal", Message: "down"}
+			case failing.Load() > 0 && k == failing.Load()+2:
+				world.Set("p1", "blocked") // no event: as in the gap before the new ack, which no subscription covers
+			}
+		}
+		return worldH(m, p)
+	})
+	var mu sync.Mutex
+	var changes []string
+	clock := fakeherdr.NewFakeClock()
+	c := NewClient(srv.Path, Callbacks{OnAgentStatus: func(ch model.StatusChange, _ *model.State) {
+		mu.Lock()
+		changes = append(changes, ch.PaneID+" "+ch.From+"→"+ch.To)
+		mu.Unlock()
+	}})
+	c.clock = clock
+	defer c.Destroy()
+	c.Start()
+	env := &fakeherdr.Env{Srv: srv, World: world, Errorf: t.Errorf}
+	connectedSnapshot(t, c)
+	n := snapshots.Load()
+	failing.Store(n + 1)
+	srv.Emit("pane.created", map[string]any{"pane_id": "p3", "workspace_id": "w1"})
+	pass(t, clock, "the rebuild", paneRebuildDebounce)
+	env.WaitCount("session.snapshot", int(n)+1, 5*time.Second)
+	pass(t, clock, "the reconnect", backoffInitial)
+	env.WaitCount("session.snapshot", int(n)+3, 5*time.Second) // the connect's, then the new one's reconcile
+	waitUntil(t, 5*time.Second, "the reconcile", func() bool { return actorValue(c, func() bool { return c.snapshotDepth == 0 }) })
+	mu.Lock()
+	defer mu.Unlock()
+	if got := strings.Join(changes, ", "); got != "p1 idle→blocked" {
+		t.Errorf("status changes %q, want %q", got, "p1 idle→blocked")
+	}
+}
+
 // Each snapshot's state goes through Enrich before it is pushed; Resolve looks at it then and every 30 s (not before
 // there is one), and once it says changed, the state is enriched again and pushed.
 func TestEnrichAndResolve(t *testing.T) {
