@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -67,9 +68,9 @@ func TestClaudeLive(t *testing.T) {
 			}
 		}
 	}
-	def := deskDef(OrchestratorDef{Name: "live", Label: "Live"}, t.TempDir())
+	def := desk.OrchestratorDef{Name: "live", Label: "Live"}.In(t.TempDir())
 	dir := def.Dir
-	tb := startBridge(t, Config{StateDir: t.TempDir(), Orchestrators: []OrchestratorDef{def}}, nil, func(s *server) {
+	tb := startBridge(t, desk.Config{StateDir: t.TempDir(), Orchestrators: []desk.OrchestratorDef{def}}, nil, func(s *server) {
 		h = s.headless["live"]
 		h.extraArgs, h.lineHook = []string{"--model", "haiku"}, hook
 	})

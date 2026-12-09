@@ -24,6 +24,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
 	"github.com/y011d4/herdr-yoicks/internal/question"
@@ -59,7 +60,7 @@ var testWeb = fstest.MapFS{
 
 // startBridge runs the bridge on a fake herdr (World's three panes, plus over) and
 // waits until it is connected. tweak (may be nil) runs before it serves.
-func startBridge(t *testing.T, cfg Config, over override, tweak func(*server)) *testBridge {
+func startBridge(t *testing.T, cfg desk.Config, over override, tweak func(*server)) *testBridge {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "fh") // unix socket paths must stay short
 	if err != nil {
@@ -83,9 +84,9 @@ func startBridge(t *testing.T, cfg Config, over override, tweak func(*server)) *
 		cfg.StateDir = t.TempDir()
 	}
 	if cfg.LaunchProfiles == nil {
-		cfg.LaunchProfiles = parseLaunchProfiles(nil)
+		cfg.LaunchProfiles = desk.ParseProfiles(nil)
 	}
-	for _, d := range cfg.Orchestrators { // as Serve's prepareDesks makes them
+	for _, d := range cfg.Orchestrators { // as Serve's desk.Prepare makes them
 		if d.Desk != "" {
 			os.MkdirAll(d.Desk, 0o700)
 		}
@@ -220,7 +221,7 @@ var apiRoutes = []struct{ method, path string }{
 }
 
 func TestEveryAPIRouteAndTheWSNeedTheToken(t *testing.T) {
-	b := startBridge(t, Config{}, nil, nil)
+	b := startBridge(t, desk.Config{}, nil, nil)
 	n := len(b.fake.Requests())
 	wrong := strings.Repeat("0", len(b.token))
 	for _, r := range apiRoutes {
@@ -253,7 +254,7 @@ func TestEveryAPIRouteAndTheWSNeedTheToken(t *testing.T) {
 // herdr drops the connection without an answer on an invalid enum, so these are
 // refused before herdr sees anything.
 func TestInvalidRequestsNeverReachHerdr(t *testing.T) {
-	b := startBridge(t, Config{}, nil, nil)
+	b := startBridge(t, desk.Config{}, nil, nil)
 	n := len(b.fake.Requests())
 	for _, c := range []struct {
 		method, path, body string
@@ -294,7 +295,7 @@ func TestInvalidRequestsNeverReachHerdr(t *testing.T) {
 }
 
 func TestBodyLimitIs64KB(t *testing.T) {
-	b := startBridge(t, Config{}, nil, nil)
+	b := startBridge(t, desk.Config{}, nil, nil)
 	n := len(b.fake.Requests())
 	text := func(size int) []byte { return []byte(`{"text":"` + strings.Repeat("x", size-11) + `"}`) }
 	if status, body, _ := b.do(t, "POST", "/api/panes/p1/input", b.token, text(64*1024+1)); status != 413 {
@@ -309,7 +310,7 @@ func TestBodyLimitIs64KB(t *testing.T) {
 }
 
 func TestStaticFiles(t *testing.T) {
-	b := startBridge(t, Config{}, nil, nil)
+	b := startBridge(t, desk.Config{}, nil, nil)
 	for _, c := range []struct {
 		path        string
 		status      int
@@ -345,7 +346,7 @@ func TestStaticFiles(t *testing.T) {
 // If-None-Match, ranges and HEAD apply to the body sent (sent without a Content-Length:
 // http.ServeContent leaves it out under a Content-Encoding).
 func TestStaticEncodings(t *testing.T) {
-	b := startBridge(t, Config{}, nil, nil)
+	b := startBridge(t, desk.Config{}, nil, nil)
 	get := func(method, path string, header map[string]string) *httptest.ResponseRecorder {
 		req := httptest.NewRequest(method, path, nil)
 		for k, v := range header {
@@ -440,7 +441,7 @@ func write(t *testing.T, c *websocket.Conn, msg string) {
 }
 
 func TestWSDeflatePingAndReadLimit(t *testing.T) {
-	b := startBridge(t, Config{}, nil, nil)
+	b := startBridge(t, desk.Config{}, nil, nil)
 	c, res, err := b.dial(t, &websocket.DialOptions{CompressionMode: websocket.CompressionContextTakeover})
 	if err != nil {
 		t.Fatal(err)
@@ -469,7 +470,7 @@ func TestWSDeflatePingAndReadLimit(t *testing.T) {
 
 func TestWSPaneWatch(t *testing.T) {
 	clock := fakeherdr.NewFakeClock()
-	b := startBridge(t, Config{}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
+	b := startBridge(t, desk.Config{}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
 		if m == "pane.read" {
 			if strings.Contains(string(p), `"gone"`) {
 				return fakeherdr.Reply{Code: "not_found", Message: "no pane"}, true
@@ -526,7 +527,7 @@ func TestScrolledPaneReadsTheBottomScreen(t *testing.T) {
 
 func testBottomScreen(t *testing.T, offset int) {
 	menu := " ☐ Pick\n\nWhich?\n\n❯ 1. apple\n  2. banana\n\nEnter to select · Esc to cancel"
-	b := startBridge(t, Config{}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
+	b := startBridge(t, desk.Config{}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
 		switch m {
 		case "pane.get":
 			return fakeherdr.Reply{Result: map[string]any{"pane": map[string]any{"pane_id": "p1", "agent": "claude",
@@ -567,7 +568,7 @@ func testBottomScreen(t *testing.T, offset int) {
 // visible may be a stale viewport, so it refuses instead of verifying against that.
 func TestPressRefusedWithoutScrollState(t *testing.T) {
 	menu := " ☐ Pick\n\nWhich?\n\n❯ 1. apple\n  2. banana\n\nEnter to select · Esc to cancel"
-	b := startBridge(t, Config{}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
+	b := startBridge(t, desk.Config{}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
 		switch m {
 		case "pane.get":
 			return fakeherdr.Reply{Code: "internal", Message: "boom"}, true
@@ -601,7 +602,7 @@ func TestWSTranscriptWatch(t *testing.T) {
 	os.WriteFile(filepath.Join(dir, sessB+".jsonl"), []byte(line("fresh")), 0o644)
 	var mu sync.Mutex
 	session := sessA
-	b := startBridge(t, Config{}, func(m string, _ json.RawMessage) (fakeherdr.Reply, bool) {
+	b := startBridge(t, desk.Config{}, func(m string, _ json.RawMessage) (fakeherdr.Reply, bool) {
 		if m != "pane.get" {
 			return fakeherdr.Reply{}, false
 		}
@@ -668,7 +669,7 @@ func TestWSTranscriptWatch(t *testing.T) {
 // A client that stops reading is dropped once its queue is full; the others keep
 // getting every message.
 func TestAStuckWSClientIsDroppedAndOthersAreNot(t *testing.T) {
-	b := startBridge(t, Config{}, nil, nil)
+	b := startBridge(t, desk.Config{}, nil, nil)
 	newClient := func() *wsClient {
 		ctx, cancel := context.WithCancel(context.Background())
 		return &wsClient{srv: b.srv, ctx: ctx, cancel: cancel, queue: make(chan []byte, wsSendQueue)}
@@ -701,7 +702,7 @@ func TestAStuckWSClientIsDroppedAndOthersAreNot(t *testing.T) {
 
 // A Desk's alert is logged with the number of clients whose queue took it: one whose queue is full isn't counted.
 func TestAlertLogCountsTheQueuesThatTookIt(t *testing.T) {
-	b := startBridge(t, Config{}, nil, nil)
+	b := startBridge(t, desk.Config{}, nil, nil)
 	logged := captureLog(t)
 	full := &wsClient{srv: b.srv, queue: make(chan []byte, 1)}
 	full.ctx, full.cancel = context.WithCancel(context.Background())
@@ -711,7 +712,7 @@ func TestAlertLogCountsTheQueuesThatTookIt(t *testing.T) {
 	b.srv.bmu.Lock()
 	b.srv.clients[full], b.srv.clients[room] = struct{}{}, struct{}{}
 	b.srv.bmu.Unlock()
-	b.srv.broadcastAlert(OrchestratorDef{Name: "h1"}, "exited", "Claude Code exited")
+	b.srv.broadcastAlert(desk.OrchestratorDef{Name: "h1"}, "exited", "Claude Code exited")
 	if got := logged.String(); !strings.Contains(got, "[alert] h1 exited: queued for 1 client(s)") {
 		t.Errorf("log: %q", got)
 	}
@@ -730,7 +731,7 @@ func TestAlertLogCountsTheQueuesThatTookIt(t *testing.T) {
 // still leave the newest state as the last one sent.
 func TestConcurrentBroadcastsEndWithTheLatestState(t *testing.T) {
 	var latest atomic.Pointer[State] // the States the server reads, the test's own
-	b := startBridge(t, Config{}, nil, func(s *server) { s.state = latest.Load })
+	b := startBridge(t, desk.Config{}, nil, func(s *server) { s.state = latest.Load })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	c := &wsClient{srv: b.srv, ctx: ctx, cancel: cancel, queue: make(chan []byte, 1000)}
@@ -764,7 +765,7 @@ func TestClearRefusesAnAgentOfUnknownAccount(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("accounts are read from /proc")
 	}
-	b := startBridge(t, Config{}, func(m string, _ json.RawMessage) (fakeherdr.Reply, bool) {
+	b := startBridge(t, desk.Config{}, func(m string, _ json.RawMessage) (fakeherdr.Reply, bool) {
 		switch m {
 		case "agent.get":
 			return fakeherdr.Reply{Result: map[string]any{"agent": map[string]any{"pane_id": "p1", "agent": "claude", "cwd": "/tmp"}}}, true
@@ -788,7 +789,7 @@ func TestClearRefusesAnAgentOfUnknownAccount(t *testing.T) {
 func TestStartAgentRunsOnlyTheProfilesProgram(t *testing.T) {
 	var mu sync.Mutex
 	var started map[string]any
-	b := startBridge(t, Config{LaunchProfiles: map[string]LaunchProfile{"claude": {Argv: []string{"claude", "--flag"}}}},
+	b := startBridge(t, desk.Config{LaunchProfiles: map[string]desk.LaunchProfile{"claude": {Argv: []string{"claude", "--flag"}}}},
 		func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
 			switch m {
 			case "tab.create":
@@ -828,7 +829,7 @@ func toStrings(v any) []string {
 // that account is found (in the background), its agents are a list, never null.
 func TestStoppedOrchestratorAgents(t *testing.T) {
 	dir := t.TempDir()
-	b := startBridge(t, Config{Orchestrators: []OrchestratorDef{deskDef(OrchestratorDef{Name: "o", Env: map[string]string{"CLAUDE_CONFIG_DIR": dir}}, dir)}}, nil, nil)
+	b := startBridge(t, desk.Config{Orchestrators: []desk.OrchestratorDef{desk.OrchestratorDef{Name: "o", Env: map[string]string{"CLAUDE_CONFIG_DIR": dir}}.In(dir)}}, nil, nil)
 	waitUntil(t, 5*time.Second, "the stopped orchestrator's agents are known", func() bool {
 		v := b.srv.clientState(b.srv.client.State()).Orchestrators[0]
 		return v.PaneID == nil && v.Agents != nil

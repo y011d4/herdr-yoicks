@@ -8,14 +8,12 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/y011d4/herdr-yoicks/internal/fsx"
-	"github.com/y011d4/herdr-yoicks/internal/schedule"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 )
 
 // configBridge runs a bridge whose config.json is `text` ("" = none), in a config dir of its own
-// (HERDR_PLUGIN_CONFIG_DIR), with a fresh HOME, as Serve starts one: text's orchestrators, for brevity, are written as
-// the Desks they stand for (writeDesks).
-func configBridge(t *testing.T, text string) (b *testBridge, file string) {
+// (HERDR_PLUGIN_CONFIG_DIR), with a fresh HOME, as Serve starts one: its Desks each name|desk.json|env.json ("" = none).
+func configBridge(t *testing.T, text string, desks ...string) (b *testBridge, file string) {
 	t.Helper()
 	dir, home, state := t.TempDir(), t.TempDir(), t.TempDir()
 	t.Setenv("HERDR_PLUGIN_CONFIG_DIR", dir)
@@ -25,57 +23,24 @@ func configBridge(t *testing.T, text string) (b *testBridge, file string) {
 	t.Setenv("HERDR_YOICKS_PORT", "")
 	file = filepath.Join(dir, "config.json")
 	if text != "" {
-		writeDesks(t, file, text, dataDir(home))
+		os.WriteFile(file, []byte(text), 0o644)
 	}
-	if err := prepareDesks(dataDir(home)); err != nil {
-		t.Fatal(err)
-	}
-	cfg := loadConfig()
-	cfg.StateDir = state
-	return startBridge(t, cfg, nil, nil), file
-}
-
-// writeDesks writes text as config.json, but its orchestrators: each entry with a usable name (the first of each) is a
-// Desk in data, its keys but name and env its desk.json, its env its env.json, and config.json gets desk_order for them.
-func writeDesks(t *testing.T, file, text, data string) {
-	t.Helper()
-	top, err := fsx.ParseObject([]byte(text))
-	raw, ok := top.Get("orchestrators")
-	if err != nil || !ok {
-		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
-			t.Fatal(err)
-		}
-		return
-	}
-	var raws []json.RawMessage
-	json.Unmarshal(raw, &raws)
-	names := []string{}
-	for _, r := range raws {
-		obj, err := fsx.ParseObject(r)
-		var name string
-		if n, ok := obj.Get("name"); err == nil && ok {
-			json.Unmarshal(n, &name)
-		}
-		if err != nil || !orchestratorNameRE.MatchString(name) || slices.Contains(names, name) {
-			continue
-		}
-		dir := filepath.Join(data, "desks", name)
-		os.MkdirAll(dir, 0o700)
-		if r, ok := obj.Get("env"); ok {
-			if env, err := fsx.ParseObject(r); err == nil && len(env) > 0 {
-				os.WriteFile(filepath.Join(dir, "env.json"), indented(env), 0o600)
+	for _, d := range desks {
+		parts := strings.SplitN(d, "|", 3)
+		at := filepath.Join(desk.DataDir(home), "desks", parts[0])
+		os.MkdirAll(at, 0o700)
+		for f, text := range map[string]string{"desk.json": parts[1], "env.json": parts[2]} {
+			if text != "" {
+				os.WriteFile(filepath.Join(at, f), []byte(text), 0o600)
 			}
 		}
-		obj.Del("name")
-		obj.Del("env")
-		os.WriteFile(filepath.Join(dir, "desk.json"), indented(obj), 0o600)
-		names = append(names, name)
 	}
-	top.Del("orchestrators")
-	top.Set("desk_order", names)
-	if err := os.WriteFile(file, indented(top), 0o644); err != nil {
+	if err := desk.Prepare(desk.DataDir(home)); err != nil {
 		t.Fatal(err)
 	}
+	cfg := desk.Load()
+	cfg.StateDir = state
+	return startBridge(t, cfg, nil, nil), file
 }
 
 // deskFile is one of a configBridge's Desk's files, as it is now ("" = none).
@@ -85,10 +50,10 @@ func (b *testBridge) deskFile(t *testing.T, name, file string) string {
 	return string(got)
 }
 
-func (b *testBridge) configOf(t *testing.T) (ConfigView, string) {
+func (b *testBridge) configOf(t *testing.T) (desk.ConfigView, string) {
 	t.Helper()
 	status, body, _ := b.do(t, "GET", "/api/config", b.token, nil)
-	var v ConfigView
+	var v desk.ConfigView
 	if err := json.Unmarshal([]byte(body), &v); status != 200 || err != nil {
 		t.Fatalf("config: %d %s %v", status, body, err)
 	}
@@ -105,153 +70,33 @@ func (b *testBridge) stale(t *testing.T) []string {
 	return st.ConfigStale
 }
 
-func TestRestartKeys(t *testing.T) {
-	base := func() Config {
-		return Config{Host: "127.0.0.1", Port: 8390, LaunchProfiles: parseLaunchProfiles(nil),
-			Orchestrators: []OrchestratorDef{{Name: "a", Label: "A", Env: map[string]string{"CLAUDE_CONFIG_DIR": "/c"}}, {Name: "b", Env: map[string]string{}}}}
-	}
-	for name, c := range map[string]struct {
-		edit func(*Config)
-		want []string
-	}{
-		"nothing":            {func(*Config) {}, []string{}},
-		"what the CLI reads": {func(c *Config) { c.PublicURL = new("https://x.example") }, []string{}},
-		"the port":           {func(c *Config) { c.Port = 8391 }, []string{"port"}},
-		"the host":           {func(c *Config) { c.Host = "0.0.0.0" }, []string{"host"}},
-		"ntfy":               {func(c *Config) { c.NotifyURL = new("https://ntfy.example/t") }, []string{"notify_url"}},
-		"a label":            {func(c *Config) { c.Orchestrators[0].Label = "Other" }, []string{"orchestrators"}},
-		"an env":             {func(c *Config) { c.Orchestrators[0].Env = map[string]string{"CLAUDE_CONFIG_DIR": "/d"} }, []string{"orchestrators"}},
-		"the order":          {func(c *Config) { slices.Reverse(c.Orchestrators) }, []string{"orchestrators"}},
-		"one more":           {func(c *Config) { c.Orchestrators = append(c.Orchestrators, OrchestratorDef{Name: "c"}) }, []string{"orchestrators"}},
-		"a profile":          {func(c *Config) { c.LaunchProfiles["x"] = LaunchProfile{Argv: []string{"claude", "-x"}} }, []string{"launch_profiles"}},
-		"several, in order":  {func(c *Config) { c.Port, c.Orchestrators[1].Label = 1, "B" }, []string{"port", "orchestrators"}},
-	} {
-		disk := base()
-		c.edit(&disk)
-		if got := restartKeys(base(), disk); !slices.Equal(got, c.want) {
-			t.Errorf("%s: %v, want %v", name, got, c.want)
-		}
-	}
-}
-
+// GET /api/config is the files beside the running bridge (internal/desk's view), and the keys it hasn't taken up go to
+// the State too, after that look.
 func TestConfigView(t *testing.T) {
-	const secret = "s3cret-topic-9f2"
-	b, file := configBridge(t, `{
-  "port": 8399,
-  "public_url": "https://pc.example.ts.net/",
-  "notify_url": "https://user:hunter2@ntfy.example.net:8443/`+secret+`?auth=tok123",
-  "orchestrators": [
-    {"name": "personal", "label": "Personal"},
-    {"name": "work", "env": {"CLAUDE_CONFIG_DIR": "~/.config/claude/work", "CODEX_HOME": "~/.config/codex/work", "GH_TOKEN": "ghp_neverShown"}},
-    {"name": "bad name"},
-    {"name": "billed", "env": {"ANTHROPIC_API_KEY": "sk-neverShown"}}
-  ],
-  "launch_profiles": {"claude-sonnet": {"argv": ["claude", "--model", "sonnet"]}, "codex": {"argv": ["codex", "--full-auto"]}}
-}`)
+	b, file := configBridge(t, `{"port": 8399, "desk_order": ["work", "personal"]}`, `personal|{"label": "Personal"}|`, `work|{}|{"GH_TOKEN": "ghp_neverShown"}`)
 	v, body := b.configOf(t)
-	if v.Problem != "" || v.Rev == "" || len(v.RestartNeeded) != 0 {
-		t.Errorf("a file the bridge started on: %+v", v)
-	}
-	// what it listens on is the running bridge's, and where each came from
-	if v.Listen != (ConfigListen{Host: "127.0.0.1", Port: 8399, HostFrom: "default", PortFrom: "config"}) {
-		t.Errorf("listen: %+v", v.Listen)
-	}
-	if v.HomeDir != os.Getenv("HOME") || v.HomeDir == "" { // the picker shows a path under it from ~
-		t.Errorf("home: %q", v.HomeDir)
-	}
-	if v.PublicURL != "https://pc.example.ts.net" || !v.Canary {
+	if v.Problem != "" || v.Rev == "" || len(v.RestartNeeded) != 0 || v.Listen != (desk.ConfigListen{Host: "127.0.0.1", Port: 8399, HostFrom: "default", PortFrom: "config"}) ||
+		len(v.Orchestrators) != 2 || v.Orchestrators[0].Name != "work" || strings.Contains(body, "ghp_neverShown") {
 		t.Errorf("%+v", v)
-	}
-	// never the ntfy URL, nor a value of an env name the form doesn't know: in no field of the answer
-	if v.NotifyURL == nil || v.NotifyURL.Origin != "https://ntfy.example.net:8443" {
-		t.Errorf("notify_url: %+v", v.NotifyURL)
-	}
-	for _, never := range []string{secret, "hunter2", "tok123", "ghp_neverShown", "sk-neverShown", "user:"} {
-		if strings.Contains(body, never) {
-			t.Errorf("the answer has %q: %s", never, body)
-		}
-	}
-	want := []ConfigDesk{
-		{Name: "personal", Label: "Personal", OtherEnv: []string{}},
-		{Name: "work", Label: "work", ClaudeConfigDir: "~/.config/claude/work", CodexHome: "~/.config/codex/work", OtherEnv: []string{"GH_TOKEN"},
-			Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)"},
-		{Name: "billed", Label: "billed", OtherEnv: []string{"ANTHROPIC_API_KEY"},
-			Problem: "its env sets ANTHROPIC_API_KEY: a headless orchestrator never runs with billing or auth variables"},
-	}
-	for i := range want {
-		want[i].Schedules, want[i].Repos = []schedule.Config{}, []string{}
-		want[i].Templates = schedule.Templates(want[i].Name, nil)
-	}
-	if got, _ := json.Marshal(v.Orchestrators); string(got) != string(mustJSON(t, want)) {
-		t.Errorf("orchestrators:\n%s\nwant\n%s", got, mustJSON(t, want))
-	}
-	profiles := []ConfigProfile{{"claude", []string{"claude"}, true}, {"codex", []string{"codex", "--full-auto"}, false},
-		{"opencode", []string{"opencode"}, true}, {"claude-sonnet", []string{"claude", "--model", "sonnet"}, false}}
-	if got, _ := json.Marshal(v.LaunchProfiles); string(got) != string(mustJSON(t, profiles)) {
-		t.Errorf("profiles: %s", got)
 	}
 	if status, _, _ := b.do(t, "GET", "/api/config", "", nil); status != 401 {
 		t.Errorf("without the token: %d", status)
 	}
-
-	// edited by hand: the keys the bridge hasn't taken up, in the answer and (after that look) the State
 	if got := b.stale(t); len(got) != 0 {
 		t.Fatalf("stale before an edit: %v", got)
 	}
-	os.WriteFile(file, []byte(`{"port": 8399, "canary": false, "desk_order": ["personal", "work", "billed"]}`), 0o644)
+	os.WriteFile(file, []byte(`{"port": 8399, "notify_url": "https://n.example/t", "desk_order": ["work", "personal"]}`), 0o644)
 	os.WriteFile(filepath.Join(b.srv.cfg.DataDir, "desks", "personal", "desk.json"), []byte(`{"label": "Me"}`), 0o600)
-	v, _ = b.configOf(t)
-	if !slices.Equal(v.RestartNeeded, []string{"notify_url", "orchestrators", "launch_profiles"}) || v.Canary || v.NotifyURL != nil || v.PublicURL != "" {
+	if v, _ = b.configOf(t); !slices.Equal(v.RestartNeeded, []string{"notify_url", "orchestrators"}) {
 		t.Errorf("after an edit: %+v", v)
 	}
 	if got := b.stale(t); !slices.Equal(got, v.RestartNeeded) {
 		t.Errorf("the State's: %v", got)
 	}
-
 	// a file that isn't JSON: said, nothing to take up (the bridge would start on its defaults)
 	os.WriteFile(file, []byte(`{"port": 8399,`), 0o644)
-	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a JSON object") || len(v.RestartNeeded) != 0 {
+	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a JSON object") || len(v.RestartNeeded) != 0 || len(b.srv.checkConfig()) != 0 {
 		t.Errorf("a broken file: %+v", v)
-	}
-	// a symlink: read, as the bridge reads it, but not for the app to replace
-	os.Remove(file)
-	target := filepath.Join(t.TempDir(), "dotfiles.json")
-	os.WriteFile(target, []byte(`{"port": 8399, "canary": false}`), 0o644)
-	os.Symlink(target, file)
-	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a regular file") || v.Canary {
-		t.Errorf("a symlink: %+v", v)
-	}
-	// …and one to nothing reads as no file, which still isn't the app's to make
-	os.Remove(target)
-	if v, _ = b.configOf(t); !strings.Contains(v.Problem, "isn't a regular file") || !v.Canary {
-		t.Errorf("a link to nothing: %+v", v)
-	}
-}
-
-func mustJSON(t *testing.T, v any) []byte {
-	t.Helper()
-	b, err := json.Marshal(v)
-	if err != nil {
-		t.Fatal(err)
-	}
-	return b
-}
-
-func TestConfigViewWithoutAFile(t *testing.T) {
-	b, _ := configBridge(t, "")
-	v, _ := b.configOf(t)
-	if v.Problem != "" || len(v.RestartNeeded) != 0 || !v.Canary || v.NotifyURL != nil {
-		t.Errorf("%+v", v)
-	}
-	if len(v.Orchestrators) != 1 || v.Orchestrators[0].Name != "default" || len(v.LaunchProfiles) != 3 {
-		t.Errorf("the defaults: %+v %+v", v.Orchestrators, v.LaunchProfiles)
-	}
-	// without a config dir there is nothing to edit
-	t.Setenv("HERDR_PLUGIN_CONFIG_DIR", "")
-	cfg := loadConfig()
-	cfg.StateDir = t.TempDir()
-	if v, _ = startBridge(t, cfg, nil, nil).configOf(t); !strings.Contains(v.Problem, "without a config dir") {
-		t.Errorf("no config dir: %+v", v)
 	}
 }
 
@@ -304,23 +149,23 @@ func TestRestartRoute(t *testing.T) {
 	}
 }
 
-// The app's screens count on there always being a Desk: with none configured (no file, no "orchestrators", an
-// empty list, or only entries the bridge can't use) the bridge runs one, named default, on the default account. A
-// first open of the app is that Desk, stopped, with its Start; the web's screen for no Desk at all (routes.ts's
-// `none`) is for a bridge that sends none, which this one never does.
+// The app's screens count on there always being a Desk: with none (no Desk dir, or only dirs the bridge can't use) the
+// bridge runs one, named default, on the default account. A first open of the app is that Desk, stopped, with its
+// Start; the web's screen for no Desk at all (routes.ts's `none`) is for a bridge that sends none, which this one never
+// does.
 func TestNoDeskConfiguredIsTheDefaultOne(t *testing.T) {
-	for _, text := range []string{"", `{}`, `{"orchestrators": []}`, `{"orchestrators": [{"name": "not a name"}, "nor this"]}`} {
-		b, _ := configBridge(t, text)
+	for _, desks := range [][]string{nil, {"not a name|{}|"}} {
+		b, _ := configBridge(t, `{"orchestrators": [{"name": "ignored"}]}`, desks...)
 		status, body, _ := b.do(t, "GET", "/api/state", b.token, nil)
 		var state ClientState
 		if err := json.Unmarshal([]byte(body), &state); status != 200 || err != nil {
-			t.Fatalf("%q: state: %d %s %v", text, status, body, err)
+			t.Fatalf("%q: state: %d %s %v", desks, status, body, err)
 		}
 		if len(state.Orchestrators) != 1 || state.Orchestrators[0].Name != "default" || state.Orchestrators[0].PaneID != nil || state.Orchestrators[0].Headless.Status != "stopped" {
-			t.Errorf("%q: the State's Desks: %+v", text, state.Orchestrators)
+			t.Errorf("%q: the State's Desks: %+v", desks, state.Orchestrators)
 		}
 		if v, _ := b.configOf(t); len(v.Orchestrators) != 1 || v.Orchestrators[0].Name != "default" || v.Orchestrators[0].ClaudeConfigDir != "" {
-			t.Errorf("%q: the config's Desks: %+v", text, v.Orchestrators)
+			t.Errorf("%q: the config's Desks: %+v", desks, v.Orchestrators)
 		}
 	}
 }

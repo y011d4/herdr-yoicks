@@ -34,6 +34,7 @@ import (
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
 	"github.com/y011d4/herdr-yoicks/internal/question"
@@ -88,7 +89,7 @@ var (
 
 // server is the HTTP + WS server over one herdr client.
 type server struct {
-	cfg      Config
+	cfg      desk.Config
 	client   *herdr.Client
 	state    func() *State // client.State (tests: States of their own)
 	rpc      Rpc
@@ -115,7 +116,7 @@ type server struct {
 	crits *critReviews
 	// the last claude check (<state>/canary.json; nil: none), read at the start and each minute
 	claudeCheck atomic.Pointer[ClaudeCheck]
-	// the config.json keys this bridge hasn't taken up (configview.go), looked at each minute and
+	// the config.json keys this bridge hasn't taken up (desk.RestartKeys), looked at each minute and
 	// when the app reads the config; and how it starts itself again (Serve's; nil: it can't)
 	configStale atomic.Pointer[[]string]
 	restart     func()
@@ -175,7 +176,7 @@ func (g *bgGroup) Wait() {
 	}
 }
 
-func newServer(cfg Config, client *herdr.Client, web fs.FS, rules string) *server {
+func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *server {
 	s := &server{
 		cfg: cfg, client: client, state: client.State, rpc: client.RPC, web: web, rules: rules,
 		// Remember which launch profile started each pane so `clear` can relaunch the
@@ -193,7 +194,7 @@ func newServer(cfg Config, client *herdr.Client, web fs.FS, rules string) *serve
 	todos, records, logs, desks := map[string]string{}, map[string]string{}, map[string]string{}, []string{} // each Desk's files, in its dir (desks.go)
 	for _, d := range cfg.Orchestrators {
 		desks = append(desks, d.Name)
-		todos[d.Name], records[d.Name], logs[d.Name] = d.stateFile("todos.json"), d.stateFile("schedules.json"), d.stateFile("activity.json")
+		todos[d.Name], records[d.Name], logs[d.Name] = d.StateFile("todos.json"), d.StateFile("schedules.json"), d.StateFile("activity.json")
 	}
 	s.activity = activity.NewLog(logs)
 	s.activity.OnChange = func() { s.bg.Go(s.broadcastState) } // a note can come from under a lock the State takes
@@ -229,8 +230,8 @@ func newServer(cfg Config, client *herdr.Client, web fs.FS, rules string) *serve
 	}
 	// the files' schedules from the start (no check runs: the minute's looks do), so the State has them before the first
 	// look, a minute on
-	if file, _, _, readable := diskConfig(cfg.File, cfg.DataDir); readable {
-		s.sched.TakeDefs(fileSchedules(file))
+	if file, _, _, readable := desk.DiskConfig(cfg.File, cfg.DataDir); readable {
+		s.sched.TakeDefs(desk.Schedules(file))
 	}
 	if len(s.headless) > 0 { // its MCP listener (there is always a Desk: the default one at least)
 		if m, err := startMCPHost(s.headless); err != nil {
@@ -255,7 +256,7 @@ func newServer(cfg Config, client *herdr.Client, web fs.FS, rules string) *serve
 			select {
 			case <-t.C:
 				s.checkClaude()
-				tightenConfig(s.cfg.File, s.cfg.DataDir)
+				desk.Tighten(s.cfg.File, s.cfg.DataDir)
 				s.stopGoneDesks()
 				s.checkConfig()
 				s.remindTodos(nowMs())
@@ -539,7 +540,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 	if m := todoRoute.FindStringSubmatch(pathname); m != nil && (method == "DELETE" || method == "PATCH") {
 		name, ok := decodePathSegment(m[1])
 		id, idOK := decodePathSegment(m[2])
-		if !ok || !idOK || !slices.ContainsFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return d.Name == name }) {
+		if !ok || !idOK || !slices.ContainsFunc(s.cfg.Orchestrators, func(d desk.OrchestratorDef) bool { return d.Name == name }) {
 			jsonError(w, http.StatusNotFound, "not_found", "no such orchestrator")
 			return
 		}
@@ -590,7 +591,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 	// …/seen {id}: the user has seen them up to that one.
 	if m := actRoute.FindStringSubmatch(pathname); m != nil && (method == "GET") == (m[2] == "") && (method == "GET" || method == "POST") {
 		name, ok := decodePathSegment(m[1])
-		if !ok || !slices.ContainsFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return d.Name == name }) {
+		if !ok || !slices.ContainsFunc(s.cfg.Orchestrators, func(d desk.OrchestratorDef) bool { return d.Name == name }) {
 			jsonError(w, http.StatusNotFound, "not_found", "no such orchestrator")
 			return
 		}
@@ -635,7 +636,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 	// A Desk's rules: its own local.md (GET, and PUT from its Rules sheet) and the bundled ones.
 	if m := rulesRoute.FindStringSubmatch(pathname); m != nil && (method == "GET" || method == "PUT") {
 		name, ok := decodePathSegment(m[1])
-		i := slices.IndexFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return ok && d.Name == name })
+		i := slices.IndexFunc(s.cfg.Orchestrators, func(d desk.OrchestratorDef) bool { return ok && d.Name == name })
 		if i == -1 {
 			jsonError(w, http.StatusNotFound, "not_found", "no such orchestrator")
 			return
@@ -650,7 +651,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 		name, ok := decodePathSegment(m[1])
 		i := -1
 		if ok {
-			i = slices.IndexFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return d.Name == name })
+			i = slices.IndexFunc(s.cfg.Orchestrators, func(d desk.OrchestratorDef) bool { return d.Name == name })
 		} else {
 			name = "null"
 		}
@@ -874,7 +875,7 @@ func (s *server) headlessRoute(w http.ResponseWriter, r *http.Request, h *headle
 // broadcastAlert sends a headless orchestrator's new warning (or its to-do reminder) to every client, to
 // ntfy and to the PC, and logs that it went out and how many clients' queues took it (not its text): a
 // phone gets one only over its connection or ntfy, so this is what tells a missed one.
-func (s *server) broadcastAlert(def OrchestratorDef, kind, message string) {
+func (s *server) broadcastAlert(def desk.OrchestratorDef, kind, message string) {
 	queued := 0
 	if msg, err := marshalRaw(WsOrchestratorAlertMessage{Type: "orchestrator_alert", Name: def.Name, Kind: kind, Message: message}); err == nil {
 		s.bmu.Lock()
@@ -958,7 +959,7 @@ func (s *server) checkDue(name string, items []TodoItem) {
 // ntfy and the PC. One alert naming them all: a phone's notifications are tagged by Desk, so a second
 // would replace the first.
 func (s *server) todoAlert(name string, items []TodoItem) {
-	i := slices.IndexFunc(s.cfg.Orchestrators, func(d OrchestratorDef) bool { return d.Name == name })
+	i := slices.IndexFunc(s.cfg.Orchestrators, func(d desk.OrchestratorDef) bool { return d.Name == name })
 	if i < 0 || len(items) == 0 {
 		return
 	}
@@ -1033,7 +1034,7 @@ func (s *server) deployFailed() {
 
 // headlessStatus tells a headless orchestrator's change to done or blocked like an agent's
 // (WS agent_status, ntfy), and on the PC.
-func (s *server) headlessStatus(def OrchestratorDef, from, to string) {
+func (s *server) headlessStatus(def desk.OrchestratorDef, from, to string) {
 	label := firstNonEmpty(def.Label, def.Name)
 	change := StatusChange{PaneID: "hl:" + def.Name, From: from, To: to, Agent: &AgentInfo{Name: &def.Name, DisplayName: &label, Status: to}}
 	if st := s.state(); st != nil {
@@ -1045,7 +1046,7 @@ func (s *server) headlessStatus(def OrchestratorDef, from, to string) {
 }
 
 // showOnPC is herdr's notification.show, never for e2e's wc- orchestrators.
-func (s *server) showOnPC(def OrchestratorDef, title, body, sound string) {
+func (s *server) showOnPC(def desk.OrchestratorDef, title, body, sound string) {
 	if strings.HasPrefix(def.Name, "wc-") {
 		return
 	}

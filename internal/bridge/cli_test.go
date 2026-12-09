@@ -55,19 +55,6 @@ func TestIsBridgeArgv(t *testing.T) {
 	}
 }
 
-// Outside herdr the state dir is herdr's own for the plugin.
-func TestDefaultStateDir(t *testing.T) {
-	t.Setenv("HOME", "/home/u")
-	t.Setenv("XDG_STATE_HOME", "")
-	if got, want := defaultStateDir(), "/home/u/.local/state/herdr/plugins/y011d4.yoicks"; got != want {
-		t.Errorf("%s, want %s", got, want)
-	}
-	t.Setenv("XDG_STATE_HOME", "/xdg")
-	if got, want := defaultStateDir(), "/xdg/herdr/plugins/y011d4.yoicks"; got != want {
-		t.Errorf("XDG_STATE_HOME: %s, want %s", got, want)
-	}
-}
-
 // The CLI's herdr errors name the method that failed: they reach the orchestrator.
 func TestCliRPCErrors(t *testing.T) {
 	dir, _ := os.MkdirTemp("", "fh")

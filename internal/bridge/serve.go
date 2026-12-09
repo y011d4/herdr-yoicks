@@ -18,6 +18,7 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
 )
@@ -52,16 +53,16 @@ func Serve(web fs.FS, rules string) error {
 	}
 	log.SetFlags(0) // the lines go to bridge.log as they are
 	// the default Desk, where there is none, before anything reads one
-	if err := prepareDesks(dataDir(account.Home())); err != nil {
+	if err := desk.Prepare(desk.DataDir(account.Home())); err != nil {
 		return err
 	}
-	cfg := loadConfig()
-	tightenConfig(cfg.File, cfg.DataDir)
+	cfg := desk.Load()
+	desk.Tighten(cfg.File, cfg.DataDir)
 
 	// the orchestrators' dirs exist from the start, so their local.md can be
 	// edited before the first start (each start writes them again)
 	for _, def := range cfg.Orchestrators {
-		if err := ensureOrchestratorDir(def, rules); err != nil {
+		if err := desk.EnsureDir(def, rules); err != nil {
 			log.Printf("orchestrator %s: could not write %s: %s", def.Name, def.Dir, err)
 		}
 	}

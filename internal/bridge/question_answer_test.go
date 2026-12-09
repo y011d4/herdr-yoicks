@@ -15,6 +15,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
@@ -82,7 +83,7 @@ func askPane(t *testing.T, lines []string, screen func(typed []string) string) *
 	os.MkdirAll(dir, 0o755)
 	os.WriteFile(filepath.Join(dir, "5e55-1.jsonl"), []byte(strings.Join(lines, "\n")+"\n"), 0o644)
 	clk := fakeherdr.NewFakeClock()
-	b := startBridge(t, Config{}, nil, func(s *server) { s.clock = clk })
+	b := startBridge(t, desk.Config{}, nil, func(s *server) { s.clock = clk })
 	b.world.Add(fakeherdr.Pane{ID: "p9", Tab: "t9", Workspace: "w1", Agent: "claude", Status: "blocked", Name: "docs", Cwd: cwd,
 		Session: "5e55-1", Pid: os.Getpid(), ReadyUnknown: true, Screen: screen})
 	b.srv.client.Refresh()

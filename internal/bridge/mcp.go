@@ -31,6 +31,7 @@ import (
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
@@ -315,7 +316,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			if in.Name == "" || in.Cwd == "" || in.Base != "" && in.Worktree == "" {
 				return textResult("name and cwd are needed (base only with worktree)", true), nil, nil
 			}
-			pane, started, err := startOwnAgent(r.slowRPC, func() map[string]LaunchProfile { return r.profiles }, r.account(), r.def.Env["CODEX_HOME"], in.Name, opt)
+			pane, started, err := startOwnAgent(r.slowRPC, func() map[string]desk.LaunchProfile { return r.profiles }, r.account(), r.def.Env["CODEX_HOME"], in.Name, opt)
 			if err != nil {
 				return errResult(err)
 			}

@@ -1,162 +1,22 @@
 package bridge
 
-// A Desk's own dir, <data>/desks/<name>/ (data = $XDG_DATA_HOME or ~/.local/share, + herdr-yoicks: dataDir): all of one
-// Desk is in it, its configuration too, so the dirs of desks/ are the Desks. One taken out
-// in Settings is its dir moved to <data>/removed/<name>-<time>/ (removeDesk); one deleted by hand is gone as well, its
-// child stopped at the minute's look (stopGoneDesks).
-//
-//	desks/<name>/           0700
-//	├── desk.json           0600: its label, schedules, repos…: what its entry of config.json's orchestrators was, but
-//	│                       its name (the dir's) and its env
-//	├── env.json            0600: its env ({"CLAUDE_CONFIG_DIR": "~/.config/claude/work", "GH_TOKEN": "…"})
-//	├── state/              0700, each file 0600: its session (session.json: headless.go), its child's MCP config
-//	│                       (mcp.json), its to-dos (todos.json: internal/todo) and its schedules' runs (schedules.json)
-//	├── backups/            desk.json/, env.json/ and local.md/: each before a save from the app
-//	└── orchestrator/       its orchestrator's cwd (orchestrator.go): CLAUDE.md, rules.md, local.md, .claude/
-//
-// config.json keeps what is no Desk's, and desk_order, the Desks' order (one it doesn't name comes after, by name).
-// What reads a config sees the Desks as config.json's orchestrators were (withDesks): configFrom, the schedules and the
-// app's view read them as before, and a save from the app splits them back (configedit.go).
+// The server's side of the Desks' files and the configuration (internal/desk): GET and PATCH /api/config, a restart
+// asked for from the app, a Desk's rules, and the minute's looks.
 
 import (
+	"bytes"
+	"encoding/json"
 	"errors"
-	"fmt"
 	"io/fs"
-	"maps"
+	"net/http"
 	"os"
-	"path/filepath"
+	"regexp"
 	"slices"
-	"time"
+	"strings"
 
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
 )
-
-// deskDef is def with its dirs in data: its Desk and its orchestrator's cwd.
-func deskDef(def OrchestratorDef, data string) OrchestratorDef {
-	def.Desk = filepath.Join(data, "desks", def.Name)
-	def.Dir = filepath.Join(def.Desk, "orchestrator")
-	return def
-}
-
-// stateFile is one of the files yoicks keeps for d, in its Desk's state/.
-func (d OrchestratorDef) stateFile(name string) string { return filepath.Join(d.Desk, "state", name) }
-
-// diskDesk is one Desk as its dir has it.
-type diskDesk struct {
-	name            string
-	desk, env       map[string]any // desk.json's object and env.json's (nil: none, or one that can't be read)
-	deskRev, envRev string         // their revs ("" = none, or one the app can't save over)
-	problem         string         // why the app can't save over them ("" = it can)
-	broken          string         // why the Desk can't run: a file that can't be read or isn't a JSON object ("" = it can)
-}
-
-// deskProblem stands for a Desk's env in withDesks' entries while its files can't be read: parseOrchestrators gives its
-// def the reason (OrchestratorDef.Problem), so its Start is refused, never run on the default account.
-type deskProblem string
-
-// readDesks is data's Desks: each dir of desks/ under a usable name (orchestratorNameRE) holding a desk.json (a dir
-// without one is no Desk: one being made, or left over), in order (config.json's desk_order), the rest after it by name.
-// Its files are read through a link, as config.json's are.
-func readDesks(data string, order []string) []diskDesk {
-	if data == "" { // a Config with no data dir (a test's): no Desk of any disk
-		return nil
-	}
-	root := filepath.Join(data, "desks")
-	entries, _ := os.ReadDir(root)
-	var out []diskDesk
-	for _, e := range entries {
-		dir := filepath.Join(root, e.Name())
-		if info, err := os.Stat(dir); err != nil || !info.IsDir() || !orchestratorNameRE.MatchString(e.Name()) {
-			continue
-		}
-		if _, err := os.Lstat(filepath.Join(dir, "desk.json")); err != nil {
-			continue
-		}
-		d := diskDesk{name: e.Name()}
-		var deskWhy, envWhy string
-		var deskOK, envOK bool
-		d.desk, d.deskRev, deskWhy, deskOK = diskJSON(filepath.Join(dir, "desk.json"), d.name+"'s desk.json", "it won't start")
-		d.env, d.envRev, envWhy, envOK = diskJSON(filepath.Join(dir, "env.json"), d.name+"'s env.json", "it won't start")
-		d.problem = firstNonEmpty(deskWhy, envWhy)
-		if !deskOK || !envOK {
-			d.broken = d.problem
-		}
-		out = append(out, d)
-	}
-	at := func(name string) int {
-		if i := slices.Index(order, name); i >= 0 {
-			return i
-		}
-		return len(order)
-	}
-	slices.SortStableFunc(out, func(a, b diskDesk) int { return at(a.name) - at(b.name) })
-	return out
-}
-
-// deskOrder is config.json's desk_order: the Desks' names in their order.
-func deskOrder(file map[string]any) []string {
-	list, _ := file["desk_order"].([]any)
-	var out []string
-	for _, v := range list {
-		if s, ok := v.(string); ok {
-			out = append(out, s)
-		}
-	}
-	return out
-}
-
-// withDesks is file (config.json's object; nil for none) with desks as its orchestrators, an entry each, as config.json
-// had them before the Desks: desk.json's keys, the dir's name, and env.json for its env. An orchestrators config.json
-// has itself isn't read.
-func withDesks(file map[string]any, desks []diskDesk) map[string]any {
-	out := map[string]any{}
-	maps.Copy(out, file)
-	entries := []any{}
-	for _, d := range desks {
-		entry := map[string]any{}
-		maps.Copy(entry, d.desk)
-		entry["name"] = d.name
-		env := map[string]any{}
-		maps.Copy(env, d.env)
-		entry["env"] = env
-		if d.broken != "" {
-			entry["env"] = deskProblem(d.broken)
-		}
-		entries = append(entries, entry)
-	}
-	out["orchestrators"] = entries
-	return out
-}
-
-// prepareDesks makes the bridge's default a Desk, at its start, when data has no Desk at all.
-func prepareDesks(data string) error {
-	if len(readDesks(data, nil)) > 0 {
-		return nil
-	}
-	def := deskDef(OrchestratorDef{Name: "default"}, data)
-	err := os.MkdirAll(def.Desk, 0o700)
-	if err == nil {
-		err = fsx.WritePrivate(filepath.Join(def.Desk, "desk.json"), []byte("{}\n"))
-	}
-	if err != nil {
-		return fmt.Errorf("could not make the default Desk in %s: %w", def.Desk, err)
-	}
-	return nil
-}
-
-// removeDesk moves the dir of a Desk taken out to <data>/removed/<name>-<time>/, where it waits for the user to delete
-// it (its to-dos, session, rules and env with it), or to move it back. A Desk with no dir has nothing to move ("").
-func removeDesk(def OrchestratorDef, now time.Time) (string, error) {
-	if _, err := os.Lstat(def.Desk); errors.Is(err, fs.ErrNotExist) {
-		return "", nil
-	}
-	dir := filepath.Join(filepath.Dir(filepath.Dir(def.Desk)), "removed")
-	if err := os.MkdirAll(dir, 0o700); err != nil {
-		return "", err
-	}
-	to := filepath.Join(dir, def.Name+"-"+now.UTC().Format("20060102T150405.000Z"))
-	return to, os.Rename(def.Desk, to)
-}
 
 // stopGoneDesks stops the child of a Desk whose dir was deleted by hand (each minute): deleting it takes the Desk out,
 // and its child would run on with none of its files until the restart.
@@ -170,4 +30,184 @@ func (s *server) stopGoneDesks() {
 			s.bg.Go(func() { h.Stop() })
 		}
 	}
+}
+
+// stale notes the keys the running bridge hasn't taken up of a config.json as read (none while the
+// file can't be read: there is nothing to take up).
+func (s *server) stale(file map[string]any, readable bool) []string {
+	keys := []string{}
+	if readable {
+		keys = desk.RestartKeys(s.cfg, desk.ConfigFrom(file))
+	}
+	s.configStale.Store(&keys)
+	return keys
+}
+
+// checkConfig looks at config.json again (each minute).
+func (s *server) checkConfig() []string {
+	file, _, _, readable := desk.DiskConfig(s.cfg.File, s.cfg.DataDir)
+	return s.stale(file, readable)
+}
+
+// configView reads config.json for the app.
+func (s *server) configView() desk.ConfigView {
+	file, rev, problem, readable := desk.DiskConfig(s.cfg.File, s.cfg.DataDir)
+	return desk.View(s.cfg, file, rev, problem, s.stale(file, readable))
+}
+
+// restartRoute is POST /api/bridge/restart: the bridge ends as on a SIGTERM (its orchestrators
+// stopped, to be resumed) and runs itself again, taking up config.json. Refused where the app
+// couldn't follow it or it couldn't come back: a file that doesn't parse (the bridge would start
+// on its defaults), a host or port that changed (the phone's way in goes through the old one), a
+// binary that is gone.
+func (s *server) restartRoute(w http.ResponseWriter) {
+	file, _, problem, readable := desk.DiskConfig(s.cfg.File, s.cfg.DataDir)
+	disk := desk.ConfigFrom(file)
+	switch {
+	case s.restart == nil:
+		jsonError(w, http.StatusNotImplemented, "error", "this bridge can't restart itself")
+	case !readable:
+		jsonError(w, http.StatusConflict, "config_unreadable", problem)
+	case disk.Host != s.cfg.Host || disk.Port != s.cfg.Port:
+		jsonError(w, http.StatusConflict, "listen_changed", "config.json changes the host or port: restart the bridge at the PC")
+	case !isExecutable(selfExe):
+		jsonError(w, http.StatusConflict, "no_binary", "the bridge's binary isn't at "+selfExe+" any more: restart it at the PC")
+	default:
+		logf("[config] restart asked from the web UI")
+		jsonOK(w, okWith(struct{}{}))
+		s.restart()
+	}
+}
+
+func isExecutable(path string) bool {
+	info, err := os.Stat(path)
+	return err == nil && info.Mode().IsRegular() && info.Mode().Perm()&0o111 != 0
+}
+
+// configSaved is PATCH /api/config's answer.
+type configSaved struct {
+	Rev           string   `json:"rev"`
+	RestartNeeded []string `json:"restartNeeded"`
+}
+
+// configBodyLimit is PATCH /api/config's: past bodyLimit, as a Desk's schedules alone, all of them each time, can be
+// (10 of a 1000-character instruction, 4 bytes a character, and an 8000-byte command whose quotes JSON escapes: ~205 KB,
+// as the app's JSON.stringify writes them).
+const configBodyLimit = 256 * 1024
+
+// configPatch is PATCH /api/config {baseRev, canary?, publicUrl?, orchestrators?, launchProfiles?, schedules?}.
+func (s *server) configPatch(w http.ResponseWriter, r *http.Request) {
+	data := readBodyBytes(w, r, configBodyLimit)
+	if data == nil {
+		return
+	}
+	var body struct {
+		BaseRev *string `json:"baseRev"`
+		desk.ConfigEdit
+	}
+	dec := json.NewDecoder(bytes.NewReader(data))
+	dec.DisallowUnknownFields() // a key the form doesn't have (host, port, notify_url…) is no edit
+	if err := dec.Decode(&body); err != nil || body.BaseRev == nil {
+		jsonError(w, http.StatusBadRequest, "invalid_params", "baseRev, and canary, publicUrl, orchestrators, launchProfiles or schedules (no other key can be set from the app)")
+		return
+	}
+	edit := body.ConfigEdit
+	what, rev, err := desk.Save(s.cfg, edit, *body.BaseRev, func(name string) (known, running bool) {
+		if h := s.headless[name]; h != nil {
+			_, running = h.view()
+			return true, running
+		}
+		return false, false
+	})
+	if err != nil {
+		sendError(w, err)
+		return
+	}
+	if what == "" { // a Save with nothing changed: nothing to log or tell
+		jsonOK(w, okWith(configSaved{Rev: rev, RestartNeeded: s.checkConfig()}))
+		return
+	}
+	logf("[config] saved from the web UI: %s", what) // the keys, the env variables' and the profiles' names, never a value
+	stale := s.checkConfig()
+	// said at the PC too: a change to what the bridge does, made from a phone (never for an e2e preview's Desks)
+	if slices.ContainsFunc(s.cfg.Orchestrators, func(d desk.OrchestratorDef) bool { return !strings.HasPrefix(d.Name, "wc-") }) {
+		body := what
+		if len(stale) > 0 {
+			body += " (takes effect when the bridge restarts)"
+		}
+		// where the next connect QR sends the token: the address itself, so a change nobody at the PC made is seen
+		if edit.PublicURL != nil {
+			if u := strings.TrimRight(jsTrim(*edit.PublicURL), "/"); u == "" {
+				body += ". The connect QR no longer has a public URL"
+			} else {
+				body += ". The connect QR now points at " + u
+			}
+		}
+		s.bg.Go(func() {
+			s.rpc("notification.show", map[string]any{"title": "yoicks: settings changed from the app", "body": body, "sound": "none"})
+		})
+	}
+	if edit.Schedules != nil { // a new check's baseline at once, and the State's next times
+		s.lookSoon()
+	}
+	s.broadcastState()
+	_, saved, _, _ := desk.DiskConfig(s.cfg.File, s.cfg.DataDir) // the files as written
+	jsonOK(w, okWith(configSaved{Rev: saved, RestartNeeded: stale}))
+}
+
+var rulesRoute = regexp.MustCompile(`^/api/orchestrators/([^/]+)/rules$`)
+
+// rulesSaved is PUT's answer; rulesConflict its 409 (the error envelope, plus what is there now).
+type rulesSaved struct {
+	Rev string `json:"rev"`
+}
+
+type rulesConflict struct {
+	errorBody
+	Local string `json:"local"`
+	Rev   string `json:"rev"`
+}
+
+// rulesRouteHandler serves GET (the rules) and PUT {text, baseRev} (local.md saved, while it still
+// has baseRev: else 409 with what is there now).
+func (s *server) rulesRouteHandler(w http.ResponseWriter, r *http.Request, def desk.OrchestratorDef) {
+	if r.Method == "GET" {
+		v, err := desk.Rules(def, s.rules)
+		if err != nil {
+			jsonError(w, http.StatusInternalServerError, "error", "could not read local.md: "+err.Error())
+			return
+		}
+		jsonOK(w, v)
+		return
+	}
+	body := readBodyMax(w, r, 6*desk.MaxRules+1024) // JSON escapes a byte into six at most
+	if body == nil {
+		return
+	}
+	text, ok := body["text"].(string)
+	baseRev, revOK := body["baseRev"].(string)
+	if !ok || !revOK {
+		jsonError(w, http.StatusBadRequest, "invalid_params", "text and baseRev must be strings")
+		return
+	}
+	rev, current, err := desk.SaveRules(def, text, baseRev)
+	var le *LifecycleError
+	if errors.As(err, &le) && le.Code == "conflict" {
+		var c rulesConflict
+		c.Error.Code, c.Error.Message = le.Code, le.Message
+		c.Local, c.Rev = string(current), fsx.Rev(current)
+		if current == nil { // it is gone
+			c.Rev = ""
+		}
+		writeJSON(w, http.StatusConflict, c)
+		return
+	} else if err != nil {
+		sendError(w, err)
+		return
+	}
+	if h := s.headless[def.Name]; h != nil {
+		h.noteRules()
+	}
+	s.broadcastState() // its Desk shows the rules its child hasn't read yet
+	jsonOK(w, okWith(rulesSaved{Rev: rev}))
 }

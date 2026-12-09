@@ -33,16 +33,9 @@ import (
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 )
-
-var defaultLaunchProfiles = map[string]LaunchProfile{
-	"claude":   {Argv: []string{"claude"}},
-	"codex":    {Argv: []string{"codex"}},
-	"opencode": {Argv: []string{"opencode"}},
-}
-
-// the order of defaultLaunchProfiles
-var defaultProfileOrder = []string{"claude", "codex", "opencode"}
 
 const (
 	// how long to retry agent.start while a just-opened pane's shell is still starting
@@ -164,7 +157,7 @@ func agentFromResult(raw json.RawMessage) map[string]any {
 // launchInPane launches profile into the idle shell pane paneID (agent.start). A
 // pane we just opened reports agent_pane_busy until its shell is up, so retry that
 // briefly, as `herdr agent start` does.
-func launchInPane(rpc Rpc, paneID string, profile LaunchProfile, name string) (map[string]any, error) {
+func launchInPane(rpc Rpc, paneID string, profile desk.LaunchProfile, name string) (map[string]any, error) {
 	deadline := time.Now().Add(shellReadyTimeout)
 	for {
 		raw, err := rpc("agent.start", map[string]any{"name": name, "kind": profile.Argv[0], "pane_id": paneID, "args": profile.Argv[1:]})
@@ -316,48 +309,6 @@ func agentGone(err error) bool {
 	return code == "agent_not_running" || code == "agent_not_found" || code == "not_found"
 }
 
-// ── launch profiles ──────────────────────────────────────────────────────────
-
-// normalizeProfile validates one config launch-profile entry.
-func normalizeProfile(raw any) (LaunchProfile, bool) {
-	entry, ok := raw.(map[string]any)
-	if !ok {
-		return LaunchProfile{}, false
-	}
-	list, ok := entry["argv"].([]any)
-	if !ok || len(list) == 0 {
-		return LaunchProfile{}, false
-	}
-	argv := make([]string, len(list))
-	for i, a := range list {
-		if argv[i], ok = a.(string); !ok {
-			return LaunchProfile{}, false
-		}
-	}
-	return LaunchProfile{Argv: argv}, true
-}
-
-// parseLaunchProfiles merges config.json `launch_profiles` over the built-in
-// defaults. A well-formed entry (non-empty string argv) is added or overrides a
-// default; malformed entries are dropped, so a bad config never removes the defaults.
-func parseLaunchProfiles(raw any) map[string]LaunchProfile {
-	merged := make(map[string]LaunchProfile, len(defaultLaunchProfiles))
-	for k, v := range defaultLaunchProfiles {
-		merged[k] = v
-	}
-	entries, _ := raw.(map[string]any)
-	for key, value := range entries {
-		// prototype-chain names are never profiles
-		if key == "__proto__" || key == "constructor" || key == "prototype" {
-			continue
-		}
-		if profile, ok := normalizeProfile(value); ok {
-			merged[key] = profile
-		}
-	}
-	return merged
-}
-
 // ── start ────────────────────────────────────────────────────────────────────
 
 // StartAgentInput is what to start. Profile, Cwd, Name, Workspace and Task are
@@ -388,7 +339,7 @@ type StartAgentResult struct {
 	TaskDelivered *bool `json:"taskDelivered,omitempty"`
 }
 
-func startAgent(rpc Rpc, profiles map[string]LaunchProfile, in StartAgentInput, opts StartAgentOptions) (StartAgentResult, error) {
+func startAgent(rpc Rpc, profiles map[string]desk.LaunchProfile, in StartAgentInput, opts StartAgentOptions) (StartAgentResult, error) {
 	key, isString := in.Profile.(string)
 	profile, known := profiles[key]
 	if !isString || !known {
@@ -579,7 +530,7 @@ type ClearAgentOptions struct {
 // profileForAgentType finds the profile whose command matches a herdr-detected agent
 // type ("" = none). The fallback scan takes the first match: the defaults first, then
 // the rest sorted.
-func profileForAgentType(profiles map[string]LaunchProfile, detected string) string {
+func profileForAgentType(profiles map[string]desk.LaunchProfile, detected string) string {
 	if detected == "" {
 		return ""
 	}
@@ -587,13 +538,13 @@ func profileForAgentType(profiles map[string]LaunchProfile, detected string) str
 		return detected
 	}
 	var keys, rest []string
-	for _, k := range defaultProfileOrder {
+	for _, k := range desk.ProfileOrder {
 		if _, ok := profiles[k]; ok {
 			keys = append(keys, k)
 		}
 	}
 	for k := range profiles {
-		if _, isDefault := defaultLaunchProfiles[k]; !isDefault {
+		if _, isDefault := desk.DefaultProfiles[k]; !isDefault {
 			rest = append(rest, k)
 		}
 	}
@@ -611,7 +562,7 @@ func profileForAgentType(profiles map[string]LaunchProfile, detected string) str
 // clearAgent replaces the agent target with a fresh one of the same profile, in the
 // same place. lookupProfile (may be nil) gives the profile the bridge started a pane
 // with ("" = unknown).
-func clearAgent(rpc Rpc, profiles map[string]LaunchProfile, target string, lookupProfile func(paneID string) string, opts ClearAgentOptions) (ClearAgentResult, error) {
+func clearAgent(rpc Rpc, profiles map[string]desk.LaunchProfile, target string, lookupProfile func(paneID string) string, opts ClearAgentOptions) (ClearAgentResult, error) {
 	raw, err := rpc("agent.get", map[string]any{"target": target})
 	if err != nil {
 		return ClearAgentResult{}, err

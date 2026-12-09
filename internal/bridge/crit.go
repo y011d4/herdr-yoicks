@@ -68,6 +68,7 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
 	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
@@ -238,7 +239,7 @@ func (c *critReviews) saveUndelivered() {
 }
 
 // defNames is the configured Desks' names, in order.
-func defNames(defs []OrchestratorDef) []string {
+func defNames(defs []desk.OrchestratorDef) []string {
 	var names []string
 	for _, d := range defs {
 		names = append(names, d.Name)

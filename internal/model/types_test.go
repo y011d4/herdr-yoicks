@@ -36,6 +36,9 @@ func TestJSStrings(t *testing.T) {
 	checkEq(t, JSTrim("\ufeff\u3000 a b\u00a0\n"), "a b")
 	checkEq(t, JSTrim("\u0085a\u0085"), "\u0085a\u0085") // NEL isn't JavaScript white space
 	checkEq(t, JSTrimEnd(" a \u2028"), " a")
+	for s, want := range map[string]int{"42": 42, " -7px": -7, "+3": 3, "\u30001": 1, "": -1, "x1": -1, "99999999999999999999": -1} {
+		checkEq(t, JSParseInt(s), want)
+	}
 	checkEq(t, OneLine(" a\tb\x00\n\n c\u3000"), "a b c")
 	checkEq(t, ASCIILower("ÄBc"), "Äbc")
 	cut, ok := TruncateUnits("a😀b", 2)

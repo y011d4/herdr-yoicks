@@ -28,11 +28,10 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
-
-const pluginID = "y011d4.yoicks"
 
 // Version is the release this binary was built as (scripts/release.sh sets it with
 // -ldflags -X); "dev" for a build from source.
@@ -95,14 +94,8 @@ func (c cli) arg(i int) string {
 
 // ── state, config ────────────────────────────────────────────────────────────
 
-// defaultStateDir is where herdr keeps this plugin's state (what it passes as
-// HERDR_PLUGIN_STATE_DIR), also when yoicks runs outside herdr.
-func defaultStateDir() string {
-	return filepath.Join(firstNonEmpty(os.Getenv("XDG_STATE_HOME"), filepath.Join(account.Home(), ".local", "state")), "herdr", "plugins", pluginID)
-}
-
 func stateDir() string {
-	dir := firstNonEmpty(os.Getenv("HERDR_PLUGIN_STATE_DIR"), defaultStateDir())
+	dir := firstNonEmpty(os.Getenv("HERDR_PLUGIN_STATE_DIR"), desk.DefaultStateDir())
 	os.MkdirAll(dir, 0o700)
 	return dir
 }
@@ -112,7 +105,7 @@ func configDir() string {
 		return d
 	}
 	// run outside herdr's plugin env (e.g. from an orchestrator's Bash): ask herdr
-	if out, err := exec.Command(herdrBin(), "plugin", "config-dir", pluginID).Output(); err == nil && jsTrim(string(out)) != "" {
+	if out, err := exec.Command(herdrBin(), "plugin", "config-dir", desk.PluginID).Output(); err == nil && jsTrim(string(out)) != "" {
 		return jsTrim(string(out))
 	}
 	return stateDir()
@@ -123,8 +116,8 @@ func readConfig() map[string]any {
 	if b, err := os.ReadFile(filepath.Join(configDir(), "config.json")); err == nil {
 		json.Unmarshal(b, &cfg)
 	}
-	// with the Desks as its orchestrators, as the bridge reads them (the to-do checks' Desks); withDesks makes the map
-	return withDesks(cfg, readDesks(dataDir(account.Home()), deskOrder(cfg)))
+	// with the Desks as its orchestrators, as the bridge reads them (the to-do checks' Desks); WithDesks makes the map
+	return desk.WithDesks(cfg)
 }
 
 // The detached daemon (start/stop) and the foreground pane (run) own separate pidfiles
@@ -772,7 +765,7 @@ func (c cli) agentStart(args []string) int {
 		return usage()
 	}
 	// agent.start waits for the agent to come up, and worktree.create runs git: allow time
-	profiles := func() map[string]LaunchProfile { return parseLaunchProfiles(readConfig()["launch_profiles"]) }
+	profiles := func() map[string]desk.LaunchProfile { return desk.ParseProfiles(readConfig()["launch_profiles"]) }
 	_, started, err := startOwnAgent(rpcWithin(60*time.Second), profiles, account.Own(), account.OwnCodexHome(), name, opt)
 	if err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -788,7 +781,7 @@ func (c cli) agentStart(args []string) int {
 // A dir outside a git checkout is refused unless opt["outside-repo"] says why.
 // profiles is read only once the checks pass (the CLI reads config.json for it). A Codex one
 // runs on the account's Codex home (ownCodex: the caller's CODEX_HOME; internal/account).
-func startOwnAgent(rpc Rpc, profiles func() map[string]LaunchProfile, own, ownCodex, name string, opt map[string]string) (paneID, started string, err error) {
+func startOwnAgent(rpc Rpc, profiles func() map[string]desk.LaunchProfile, own, ownCodex, name string, opt map[string]string) (paneID, started string, err error) {
 	dir, _ := filepath.Abs(opt["cwd"])
 	profile, ok := opt["profile"]
 	if !ok {
