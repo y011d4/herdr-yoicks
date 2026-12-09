@@ -25,6 +25,7 @@ import (
 
 	"github.com/coder/websocket"
 
+	"github.com/y011d4/herdr-yoicks/internal/herdr"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
@@ -94,10 +95,10 @@ func startBridge(t *testing.T, cfg Config, over override, tweak func(*server)) *
 		t.Fatal(err)
 	}
 	var srv *server
-	client := NewHerdrClient(fake.Path, HerdrClientCallbacks{
+	client := herdr.NewClient(fake.Path, withWorktrees(herdr.Callbacks{
 		OnState:       func(*State) { srv.broadcastState() },
 		OnAgentStatus: func(ch StatusChange, st *State) { srv.broadcastAgentStatus(ch, st) },
-	})
+	}))
 	srv = newServer(cfg, client, testWeb, "rules")
 	if tweak != nil {
 		tweak(srv)
@@ -728,7 +729,8 @@ func TestAlertLogCountsTheQueuesThatTookIt(t *testing.T) {
 // Broadcasts racing each other (an event push, the minute timer, an account answer)
 // still leave the newest state as the last one sent.
 func TestConcurrentBroadcastsEndWithTheLatestState(t *testing.T) {
-	b := startBridge(t, Config{}, nil, nil)
+	var latest atomic.Pointer[State] // the States the server reads, the test's own
+	b := startBridge(t, Config{}, nil, func(s *server) { s.state = latest.Load })
 	ctx, cancel := context.WithCancel(context.Background())
 	defer cancel()
 	c := &wsClient{srv: b.srv, ctx: ctx, cancel: cancel, queue: make(chan []byte, 1000)}
@@ -742,7 +744,7 @@ func TestConcurrentBroadcastsEndWithTheLatestState(t *testing.T) {
 			label := strings.Repeat("x", i+1)
 			n := *base
 			n.Workspaces = []*WorkspaceNode{{WorkspaceID: "w1", Label: label, Tabs: []*TabNode{}}}
-			b.srv.client.published.Store(&n)
+			latest.Store(&n)
 			b.srv.broadcastState()
 		})
 	}
@@ -751,7 +753,7 @@ func TestConcurrentBroadcastsEndWithTheLatestState(t *testing.T) {
 	for len(c.queue) > 0 {
 		last = <-c.queue
 	}
-	want, _ := marshalRaw(WsStateMessage{Type: "state", State: b.srv.clientState(b.srv.client.State())})
+	want, _ := marshalRaw(WsStateMessage{Type: "state", State: b.srv.clientState(latest.Load())})
 	if !bytes.Equal(last, want) {
 		t.Errorf("the last state sent isn't the latest:\n%s\nwant\n%s", last, want)
 	}

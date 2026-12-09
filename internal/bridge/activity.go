@@ -392,7 +392,7 @@ func (s *server) noteBlocked(change StatusChange, st *State) {
 // given, the answer.
 func (s *server) noteAnswer(paneID, asked, given string) {
 	ev := ActivityEvent{Kind: "worker_answered", Text: asked, Detail: strp(given)}
-	if st := s.client.State(); st != nil {
+	if st := s.state(); st != nil {
 		if p := st.Pane(paneID); p != nil && p.Agent != nil && p.Agent.HerdrName != nil {
 			ev.Agent = new(*p.Agent.HerdrName)
 		}

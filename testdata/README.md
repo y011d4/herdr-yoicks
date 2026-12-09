@@ -9,7 +9,7 @@ socket, never against a real herdr.
 What the TypeScript herdr client reported in each
 situation of `tools/fakeherdr/scenarios.go`: status changes, state pushes (each
 pane's agent status and seqs) and connection changes.
-`internal/bridge/herdr_client_test.go` runs the same scenarios against the Go client
+`internal/herdr/client_test.go` runs the same scenarios against the Go client
 and compares with `fakeherdr.Compare`: each pane's transitions in order, connection
 changes in order, the last state, and for `CountStates` scenarios the number of
 state pushes. Timing and how different panes' transitions interleave are not

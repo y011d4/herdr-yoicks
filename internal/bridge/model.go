@@ -61,27 +61,24 @@ type (
 const jsSpace = model.JSSpace
 
 var (
-	nowMs                 = model.NowMs
-	statusOf              = model.StatusOf
-	str                   = model.Str
-	createState           = model.CreateState
-	applyEvent            = model.ApplyEvent
-	applyCompletionSeqs   = model.ApplyCompletionSeqs
-	agentsOfAccount       = model.AgentsOfAccount
-	paneSetChangingEvents = model.PaneSetChangingEvents
-	herdrCode             = model.HerdrCode
-	strp                  = model.Strp
-	firstNonEmpty         = model.FirstNonEmpty
-	jsLen                 = model.JSLen
-	jsSlice               = model.JSSlice
-	isJSSpace             = model.IsJSSpace
-	jsTrimEnd             = model.JSTrimEnd
-	jsTrim                = model.JSTrim
-	asciiLower            = model.ASCIILower
-	marshalRaw            = model.MarshalRaw
-	jsTruthy              = model.JSTruthy
-	truncateUnits         = model.TruncateUnits
-	oneLine               = model.OneLine
-	ansiEscape            = model.ANSIEscape
-	stripAnsi             = model.StripANSI
+	nowMs               = model.NowMs
+	str                 = model.Str
+	createState         = model.CreateState
+	applyCompletionSeqs = model.ApplyCompletionSeqs
+	agentsOfAccount     = model.AgentsOfAccount
+	herdrCode           = model.HerdrCode
+	strp                = model.Strp
+	firstNonEmpty       = model.FirstNonEmpty
+	jsLen               = model.JSLen
+	jsSlice             = model.JSSlice
+	isJSSpace           = model.IsJSSpace
+	jsTrimEnd           = model.JSTrimEnd
+	jsTrim              = model.JSTrim
+	asciiLower          = model.ASCIILower
+	marshalRaw          = model.MarshalRaw
+	jsTruthy            = model.JSTruthy
+	truncateUnits       = model.TruncateUnits
+	oneLine             = model.OneLine
+	ansiEscape          = model.ANSIEscape
+	stripAnsi           = model.StripANSI
 )

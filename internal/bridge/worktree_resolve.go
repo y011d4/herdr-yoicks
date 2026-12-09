@@ -13,7 +13,7 @@ package bridge
 // path only READS the cache (enrichStateWorktrees), while refreshWorktrees runs git
 // in the background (bounded concurrency) and calls back when anything changed so
 // the state can be re-broadcast. A short TTL lets a `git checkout` surface on the
-// next refresh. state.go stays pure — this all lives in the client I/O layer.
+// next refresh. The herdr client calls both (withWorktrees), so model stays pure.
 
 import (
 	"context"
@@ -28,6 +28,8 @@ import (
 	"sync"
 	"sync/atomic"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/herdr"
 )
 
 const (
@@ -310,6 +312,22 @@ func refreshWorktrees(cwds []string, onChange func()) <-chan struct{} {
 		}
 	}()
 	return done
+}
+
+// withWorktrees gives the herdr client's states the git context its snapshots lack: enrichStateWorktrees on each,
+// refreshWorktrees for its workspaces' paths.
+func withWorktrees(cb herdr.Callbacks) herdr.Callbacks {
+	cb.Enrich = func(s *State) *State { return enrichStateWorktrees(s, nil) }
+	cb.Resolve = func(s *State, changed func()) {
+		var cwds []string
+		for _, ws := range s.Workspaces {
+			if cwd := resolveCwdFor(ws); cwd != "" {
+				cwds = append(cwds, cwd)
+			}
+		}
+		refreshWorktrees(cwds, changed)
+	}
+	return cb
 }
 
 // ── placing a new worktree ────────────────────────────────────────────────────

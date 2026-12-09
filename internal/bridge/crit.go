@@ -66,6 +66,8 @@ import (
 	"sync/atomic"
 	"syscall"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/herdr"
 )
 
 const critCookie = "yoicks_crit"
@@ -1189,7 +1191,7 @@ func (s *server) promptTurn(ctx context.Context, pane, text string) bool {
 		}
 	case code == "agent_not_running": // it ended on it
 		return true
-	case errors.Is(err, errNoAnswer): // it went out, and herdr went away before answering (a restart mid-turn): the
+	case errors.Is(err, herdr.ErrNoAnswer): // it went out, and herdr went away before answering (a restart mid-turn): the
 		// agent tells, once herdr is back (5 s at most)
 		status, after, err := look()
 		for end := time.Now().Add(5 * time.Second); err != nil && ctx.Err() == nil && time.Now().Before(end); {
@@ -1296,7 +1298,7 @@ func (s *server) critOrphaned(rv *critReview) bool {
 		return false
 	}
 	if rv.paneID != "" {
-		st := s.client.State()
+		st := s.state()
 		p := (*PaneNode)(nil)
 		if st != nil {
 			p = st.Pane(rv.paneID)
@@ -1317,7 +1319,7 @@ func (s *server) critDeleteRoute(w http.ResponseWriter, id string) {
 
 // critTarget is what a review request is of and for, or why there is none (status ≠ 0).
 func (s *server) critTarget(body map[string]any) (j critJob, status int, code, msg string) {
-	st := s.client.State()
+	st := s.state()
 	if st == nil {
 		return j, http.StatusBadGateway, "unavailable", "herdr not connected"
 	}

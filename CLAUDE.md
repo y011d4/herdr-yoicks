@@ -25,13 +25,15 @@ session's file resolved (`Resolve`, confined to the projects roots) and tailed (
 AskUserQuestion dialog read off a screen (`parseAsk`) and the next key toward an answer (`askNext`); `answer.go`, the
 open question among a transcript's items (`Open`), an answer checked against it (`CheckAnswers`) and typed in
 (`Drive`, over the caller's read and send and a `Clock`); `prompt.go`, pure, a permission prompt's `ParsePrompt` and
-`PromptIdentity`, kept in step with web/src/prompt.ts; `ghost.go`, pure, `DropPromptGhost`. The rest is in
-`internal/bridge/` (one package):
+`PromptIdentity`, kept in step with web/src/prompt.ts; `ghost.go`, pure, `DropPromptGhost`. `internal/herdr/` is
+herdr's socket API, over model alone: `client.go`, one request per connection (`Call`; `ErrNoAnswer` once it went out
+and herdr closed without an answer) and the `Client`, a persistent event subscription that keeps a State current, with
+reconnect, on one actor goroutine (`Wait`: a request with no deadline, for herdr's waits); the git context it lacks
+comes from its caller's `Enrich` and `Resolve`. The rest is in `internal/bridge/` (one package):
 
-- `herdr_client.go` — socket RPC + persistent event subscription + reconnect (one actor goroutine)
 - `worktree_resolve.go` — git context herdr omits (esp. the branch), resolved
-  from a workspace's cwd via `git rev-parse` (I/O + TTL cache; runs in herdr_client
-  after createState so model's state.go stays pure)
+  from a workspace's cwd via `git rev-parse` (I/O + TTL cache), the herdr client's
+  `Enrich` and `Resolve` (`withWorktrees`), so model's state.go stays pure
 - `question.go` / `question_answer.go` — a blocked worker's question, and its answer by keys (`internal/question`).
   `GET /api/panes/:id/question`: the last AskUserQuestion of the pane's own transcript (`resolvePaneTranscript`'s)
   while no tool_result answers it (`openQuestion`, `question.Open`), only while the State has the pane blocked; `{id:
@@ -252,7 +254,7 @@ open question among a transcript's items (`Open`), an answer checked against it 
   by herdr's agent.prompt (which refuses an agent at a dialog) to the pane the
   review was started on; a PR's to its to-do item's worker by name, else its running Desk's `Send`; an agent only of the
   review's account (`ownAgentPane`). An agent's comes back once its turn on it has ended (`promptTurn`: agent.prompt's
-  edge wait until done/idle on `HerdrClient.Wait`; a stall, `takeUp`; no answer after it went out, `errNoAnswer`, as herdr
+  edge wait until done/idle on `herdr.Client.Wait`; a stall, `takeUp`; no answer after it went out, `herdr.ErrNoAnswer`, as herdr
   restarts: the agent looked at, taken if working, at a question or past the completion read before), a Desk's at once (no shell: a worker answers);
   then the bridge runs crit's next_command, `crit --session <it> --no-open` (round-complete: the page shows the new
   round, threads carried forward with their replies), on the same locked thread (Pdeathsig). One no one takes is
@@ -709,7 +711,7 @@ open question among a transcript's items (`Open`), an answer checked against it 
   given right away would find a turn that went on without it. A message of the user's never puts one off: the composer stays locked while one is open.
   The web keeps one panel per question, keyed by its id (`HeadlessQuestions`: the ones put off, then the open one), so one put off under the finger stays as
   it is; put off, it comes as a line above the composer (`⏳ Later: …`, `data-deferred`; no ids, which are the open one's), locked as that line while another is open, and counts in Needs you. `agent_prompt` watches the worker (one goroutine, herdr's waits on a
-  closable no-deadline connection, `HerdrClient.Wait`) and wakes the orchestrator with `[yoicks]
+  closable no-deadline connection, `herdr.Client.Wait`) and wakes the orchestrator with `[yoicks]
   <worker>: <from> → <to>` (names and status only, 3 s coalesced); a watch outlives the worker's
   end (until its pane goes, its worktree is removed, a newer prompt, Stop or Clear), so a turn it
   takes up on its own (a background task's event, the user in its pane; not a `done → idle`, a look)
@@ -873,7 +875,7 @@ Verified live against herdr 0.7.3 / protocol 16:
   status, or `agent_prompt_stalled` when no working/blocked came within 5 s (submitted, never
   taken up: below). `agent.wait { target, until }` is **level** (`agent_info` at once when the status already
   matches, exactly: `done` doesn't match `until: [idle]`). Neither has a deadline of its own, so
-  they go on a no-deadline connection (`HerdrClient.Wait`), and `until` always lists both idle
+  they go on a no-deadline connection (`herdr.Client.Wait`), and `until` always lists both idle
   and done. `interactive_ready` is often null on a running agent: a prompt is tried, and only an
   `agent_not_ready` answer is waited out. An agent already at a dialog (a permission, the folder-trust
   question of a new dir) refuses a prompt with `agent_blocked` before any input is sent (herdr 0.9.5's
@@ -1171,7 +1173,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   `internal/bridge/*_test.go` (auth, notify shapes, HTTP/WS, CLI) and the web's: beside their source
   (`web/src/**/*.test.ts`, where they go as they are reworked; app.css and tsconfig.web.json leave them out), else
   `web/test/*.test.ts`. The
-  routing-table test (herdr_client_test.go's `TestSubscribedEventsAreRouted`) asserts every subscribed lifecycle event is either
+  routing-table test (`internal/herdr/client_test.go`'s `TestSubscribedEventsAreRouted`) asserts every subscribed lifecycle event is either
   rebuild-triggering or applied — keep it in sync with `buildSubscriptions`.
 - Against recordings (`testdata/README.md`): the herdr client replays `testdata/scenarios`, and
   the bridge + CLI are driven through `testdata/wire` (`tools/fakeherdr`, a fake herdr socket).
@@ -1185,11 +1187,11 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   window, silence and question checks) and the World's waits alike: a test moves it on (`pass`,
   `Advance`) where real time would pass, and never sleeps for a timer; fakeclaude's `hang` and
   `hold` go on at a SIGUSR1 (`release`). The WS watches' polls (`server.clock`) and the herdr
-  client's reconnects, debounces and agent.list retry (`HerdrClient.clock`) take one the same way, and a test waits
+  client's reconnects, debounces and agent.list retry (`herdr.Client`'s `clock`) take one the same way, and a test waits
   for the PC notifications in flight with `server.bg` (a `bgGroup`, not a sync.WaitGroup: a Desk's status change
   starts one whenever its turn ends, which may overlap that wait); `startBridge`'s cleanup waits for it too, before the temp dirs
   go (a save's look at the schedules writes their records there). Only real-process deadlines (`stopChild`'s
-  signals, write deadlines) and herdr's socket deadline (`TestHerdrWaitHasNoDeadline`) stay on
+  signals, write deadlines) and herdr's socket deadline (`internal/herdr`'s `TestCall`) stay on
   the real clock, and so does `record-wire`'s bridge, a process of its own: comparing, it waits
   for the requests each operation was recorded with, not a fixed settle, and the two WS watches
   run beside the rest on bridges of their own. The TS-recorded client scenarios run the client on a
@@ -1365,9 +1367,9 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   dependencies are development-only: React and Mantine are bundled into the web UI; the rest
   (TypeScript, Vite, Tailwind, Vitest, happy-dom) is for its build and tests.
 - herdr's API schema (`herdr api schema --json`, protocol 22 = herdr 0.9.5) is saved in
-  `testdata/herdr-schema/`; `internal/bridge/herdr_schema_test.go` checks every method,
-  parameter, decoded field and event field the bridge uses against it. A new herdr field or
-  event the bridge reads goes into that test too.
+  `testdata/herdr-schema/`; `internal/herdr/schema_test.go` checks every method,
+  parameter, decoded field and event field the bridge uses against it (`internal/bridge/herdr_schema_test.go` the
+  types that package decodes itself). A new herdr field or event the bridge reads goes into one of them too.
 
 ## Follow-ups (left open by the Go migration)
 
@@ -1385,7 +1387,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   events into an agent's `customStatus`/`message`, which a card showed as a dim line): herdr 0.9.5's
   schema has neither (protocol 22 has `state_labels`), so they were always empty. If herdr starts
   filling them (or `state_labels` turns out to carry such a line), they can come back: the fields on
-  `RawPane`/`AgentInfo` and `applyEvent`, `herdr_schema_test.go`'s field lists, the contract, the card.
+  `RawPane`/`AgentInfo` and `applyEvent`, `internal/herdr/schema_test.go`'s field lists, the contract, the card.
 - **Not verified before the switch** (watch in production): memory, threads and fds over days;
   recovery after the machine sleeps; the CLI account checks' allow side and `worktree remove`
   through a real orchestrator; `blocked` on the folder-trust prompt. Never run against a real

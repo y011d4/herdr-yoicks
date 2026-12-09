@@ -89,7 +89,7 @@ func (s *server) addClient(c *wsClient) {
 	s.bmu.Lock()
 	defer s.bmu.Unlock()
 	s.clients[c] = struct{}{}
-	if st := s.client.State(); st != nil {
+	if st := s.state(); st != nil {
 		c.send(WsStateMessage{Type: "state", State: s.clientState(st)})
 	}
 }
@@ -102,7 +102,7 @@ func (s *server) addClient(c *wsClient) {
 func (s *server) broadcastState() {
 	s.bmu.Lock()
 	defer s.bmu.Unlock()
-	st := s.client.State()
+	st := s.state()
 	if st == nil {
 		return
 	}
@@ -309,7 +309,7 @@ func (c *wsClient) pollPane(gen int, paneID string, last **WsPaneOutputMessage) 
 		// A transient error must not end the watch (the client only falls back to HTTP
 		// polling when the socket drops), but a pane gone from the state is gone for
 		// good: stop, and tell the client to leave.
-		if st := c.srv.client.State(); st != nil && st.Pane(paneID) == nil {
+		if st := c.srv.state(); st != nil && st.Pane(paneID) == nil {
 			c.stopPaneWatch()
 			c.send(WsPaneGoneMessage{Type: "pane_gone", PaneID: paneID})
 			return false

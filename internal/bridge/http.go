@@ -32,6 +32,7 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/y011d4/herdr-yoicks/internal/herdr"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
@@ -83,7 +84,8 @@ var (
 // server is the HTTP + WS server over one herdr client.
 type server struct {
 	cfg      Config
-	client   *HerdrClient
+	client   *herdr.Client
+	state    func() *State // client.State (tests: States of their own)
 	rpc      Rpc
 	web      fs.FS
 	rules    string // the bundled orchestrator/rules.md
@@ -168,9 +170,9 @@ func (g *bgGroup) Wait() {
 	}
 }
 
-func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server {
+func newServer(cfg Config, client *herdr.Client, web fs.FS, rules string) *server {
 	s := &server{
-		cfg: cfg, client: client, rpc: client.RPC, web: web, rules: rules,
+		cfg: cfg, client: client, state: client.State, rpc: client.RPC, web: web, rules: rules,
 		// Remember which launch profile started each pane so `clear` can relaunch the
 		// exact variant: herdr's detected agent type can't tell "claude" from a custom
 		// "claude-yolo". Durable (herdr keeps the panes across a bridge restart);
@@ -201,7 +203,7 @@ func newServer(cfg Config, client *HerdrClient, web fs.FS, rules string) *server
 		h.rpc, h.waitRPC, h.profiles, h.todos, h.purposes, h.leftOpen = s.rpc, client.Wait, cfg.LaunchProfiles, s.todos, s.purposes, &s.leftOpen
 		h.activity = s.activity
 		h.slowRPC = func(method string, params map[string]any) (json.RawMessage, error) {
-			return herdrCall(context.Background(), cfg.SocketPath, method, params, 60*time.Second)
+			return herdr.Call(context.Background(), cfg.SocketPath, method, params, 60*time.Second)
 		}
 		h.onChange = s.broadcastState
 		h.onAlert = func(kind, message string) { s.broadcastAlert(d, kind, message) }
@@ -304,7 +306,7 @@ func (s *server) clientState(st *State) ClientState {
 }
 
 func (s *server) workspaces() []*WorkspaceNode {
-	if st := s.client.State(); st != nil {
+	if st := s.state(); st != nil {
 		return st.Workspaces
 	}
 	return nil
@@ -498,7 +500,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 	method := r.Method
 
 	if pathname == "/api/state" && method == "GET" {
-		st := s.client.State()
+		st := s.state()
 		if st == nil {
 			jsonError(w, http.StatusBadGateway, "unavailable", "herdr not connected")
 			return
@@ -1022,7 +1024,7 @@ func (s *server) deployFailed() {
 func (s *server) headlessStatus(def OrchestratorDef, from, to string) {
 	label := firstNonEmpty(def.Label, def.Name)
 	change := StatusChange{PaneID: "hl:" + def.Name, From: from, To: to, Agent: &AgentInfo{Name: &def.Name, DisplayName: &label, Status: to}}
-	if st := s.client.State(); st != nil {
+	if st := s.state(); st != nil {
 		s.broadcastAgentStatus(change, st)
 		go sendNtfyNotification(change, st, s.cfg.NotifyURL)
 	}
@@ -1746,7 +1748,7 @@ func quality(header, coding string) float64 {
 // and its account's projects root the accounts cache's, so it asks herdr nothing. A Codex pane's is
 // what it was started on (paneCodexModel). Any other agent has none.
 func (s *server) paneModel(paneID string) (string, error) {
-	st := s.client.State()
+	st := s.state()
 	if st == nil {
 		return "", nil
 	}

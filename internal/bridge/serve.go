@@ -16,7 +16,11 @@ import (
 	"strconv"
 	"syscall"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/herdr"
 )
+
+var logf = log.Printf
 
 // verifiedProtocol is the herdr socket protocol the bridge was verified against
 // (herdr 0.9.5). Another one may well work; nobody has checked it.
@@ -65,7 +69,7 @@ func Serve(web fs.FS, rules string) error {
 
 	var srv *server // set before the client starts, which is when callbacks begin
 	lastHerdr := "" // OnState runs on the client's one goroutine
-	client := NewHerdrClient(cfg.SocketPath, HerdrClientCallbacks{
+	client := herdr.NewClient(cfg.SocketPath, withWorktrees(herdr.Callbacks{
 		OnState: func(st *State) {
 			// herdr's version on connect, and again when it changes (herdr updated)
 			if p := st.Herdr.Protocol; p != nil {
@@ -87,7 +91,7 @@ func Serve(web fs.FS, rules string) error {
 		OnConnectionChange: func(connected bool) {
 			fmt.Printf("[herdr] %s\n", map[bool]string{true: "connected", false: "disconnected"}[connected])
 		},
-	})
+	}))
 	srv = newServer(cfg, client, web, rules)
 	defer srv.close()
 	srv.activity.started(buildOf(web)) // each Desk's activity log: deployed, or restarted
