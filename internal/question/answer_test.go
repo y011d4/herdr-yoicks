@@ -350,13 +350,14 @@ func TestDrive(t *testing.T) {
 		fails              error // nil, errHerdr, or any *Error (errChanged)
 		done               string
 		answer             []string // as the review lists them; nil: not looked at
+		notes              []string // each question's notes; nil: not looked at
 	}{
 		{name: "three questions: typed, ticked, notes, the review's submit", qs: threeQs, as: three, screen: fakeScreen(threeQs, -1),
 			typed: []Key{down, down, down, paste("docs/x"), enter, // Base: down to Type something, typed, Enter
 				down, down, down, paste(`Glossary, "short"`), up, one, digitKey(3), down, down, enter, // Sections: typed (which ticks it), ticked, Next
 				down, {Raw: "n"}, paste("keep it short, esc to cancel"), enter, // Layout: List, notes, Enter
 				one}, // the review's Submit answers
-			step: 3, done: "submitted", answer: []string{"docs/x", `Fields, Errors, "Glossary, \"short\""`, "List"}},
+			step: 3, done: "submitted", answer: []string{"docs/x", `Fields, Errors, "Glossary, \"short\""`, "List"}, notes: []string{"", "", "keep it short, esc to cancel"}},
 		{name: "long questions, the review reads each after a │", qs: longQs, as: longAs, screen: fakeScreen(longQs, -1),
 			typed: []Key{one, digitKey(2), down, down, paste(longAs[2].Text), enter, down, down, paste(longAs[3].Text), enter, one},
 			step:  4, done: "submitted", answer: []string{"main", "The API team", longAs[2].Text, longAs[3].Text}},
@@ -408,8 +409,8 @@ func TestDrive(t *testing.T) {
 		for _, k := range typed {
 			f.press(k)
 		}
-		if f.done != c.done || c.answer != nil && !slices.Equal(f.answer, c.answer) {
-			t.Errorf("%s: the dialog %q %q", c.name, f.done, f.answer)
+		if f.done != c.done || c.answer != nil && !slices.Equal(f.answer, c.answer) || c.notes != nil && !slices.Equal(f.notes, c.notes) {
+			t.Errorf("%s: the dialog %q %q notes %q", c.name, f.done, f.answer, f.notes)
 		}
 	}
 }

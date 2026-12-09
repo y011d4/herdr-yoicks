@@ -11,6 +11,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"runtime"
 	"slices"
 	"strings"
@@ -1813,7 +1814,7 @@ func TestGhostFree(t *testing.T) {
 	if got := ghostFree(rpc, "p1", "────\n❯ fix it"); got != "────\n❯" {
 		t.Errorf("got %q", got)
 	}
-	if want := []map[string]any{{"pane_id": "p1", "source": "recent", "lines": ghostReadLines, "format": "ansi"}}; fmt.Sprint(asked) != fmt.Sprint(want) {
+	if want := []map[string]any{{"pane_id": "p1", "source": "recent", "lines": ghostReadLines, "format": "ansi"}}; !reflect.DeepEqual(asked, want) {
 		t.Errorf("asked %v, want %v", asked, want)
 	}
 }

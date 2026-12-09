@@ -84,7 +84,7 @@ func CheckAnswers(qs []model.AskQuestion, as []Answer) error {
 
 // Drive types the answer into the dialog read() shows (or refuses its questions, chat), one key at a time
 // (askNext's), each after a read that shows what it is for: never two on one screen. keys: how many went; step: the
-// question it was at.
+// question it was at. as must have passed CheckAnswers against qs (chat takes none): askNext reads it by question.
 func Drive(c Clock, read func() (string, error), send func(Key) error, qs []model.AskQuestion, as []Answer, chat bool) (keys, step int, err error) {
 	start := c.Now()
 	screen, err := read()
