@@ -408,8 +408,16 @@ func (c *Client) fetchSnapshot(coverage map[string]bool, done func(error)) {
 		res, err := rpc(c.socketPath, "session.snapshot", nil)
 		c.post(func() {
 			if err == nil {
-				if epoch != c.coverageEpoch { // no live event told what changed since the drop
-					coverage = nil
+				if epoch != c.coverageEpoch {
+					// no live event told what changed since the drop: replay every pane but those whose held changes
+					// the drain replays (the reconnect then tells what came after them)
+					held := map[string]bool{}
+					for _, e := range c.eventBuffer {
+						if id, _ := e.data["pane_id"].(string); e.name == "pane_agent_status_changed" && coverage[id] {
+							held[id] = true
+						}
+					}
+					coverage = held
 				}
 				err = c.applySnapshot(res, coverage)
 			}

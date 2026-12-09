@@ -602,10 +602,19 @@ func TestAgentListRetry(t *testing.T) {
 }
 
 // A Refresh (as after a rename) whose snapshot is applied while the subscription is down, asked then or answered after
-// the drop, tells the status change no event delivered, once, and its state says disconnected until the reconnect.
+// the drop, tells the status change no event delivered, once, and its state says disconnected until the reconnect. A
+// pane with a change held during that snapshot is told as its events say, and the reconnect tells the rest.
 func TestRefreshWhileDisconnected(t *testing.T) {
-	for _, inFlight := range []bool{false, true} {
-		t.Run(map[bool]string{false: "asked while down", true: "answered after the drop"}[inFlight], func(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		inFlight, held bool   // the snapshot is asked before the drop; p1 goes working, held, before the drop
+		want, then     string // the changes told by the Refresh, and then by the reconnect too
+	}{
+		{"asked while down", false, false, "p1 idle→blocked", "p1 idle→blocked"},
+		{"answered after the drop", true, false, "p1 idle→blocked", "p1 idle→blocked"},
+		{"answered after the drop, a change held", true, true, "p1 idle→working", "p1 idle→working, p1 working→blocked"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
 			world := fakeherdr.NewWorld()
 			worldH := world.Handler()
 			var hold atomic.Bool // the next snapshot is answered once release is closed, from the world then
@@ -638,18 +647,24 @@ func TestRefreshWhileDisconnected(t *testing.T) {
 			connectedSnapshot(t, c)
 			refreshed := make(chan error, 1)
 			refresh := func() { go func() { refreshed <- c.Refresh() }() }
-			if inFlight {
+			if tc.inFlight {
 				hold.Store(true)
 				n := env.Count("session.snapshot")
 				refresh()
 				env.WaitCount("session.snapshot", n+1, 5*time.Second)
+			}
+			if tc.held {
+				env.Status("p1", "working")
+				waitUntil(t, 5*time.Second, "the change held", func() bool {
+					return actorValue(c, func() bool { return len(c.eventBuffer) == 1 })
+				})
 			}
 			if srv.DropSubscriptions() != 1 {
 				t.Fatal("expected to drop one subscription")
 			}
 			waitUntil(t, 5*time.Second, "the drop", func() bool { return !c.IsConnected() })
 			world.Set("p1", "blocked") // no subscription, no event
-			if inFlight {
+			if tc.inFlight {
 				close(release)
 			} else {
 				refresh()
@@ -657,22 +672,22 @@ func TestRefreshWhileDisconnected(t *testing.T) {
 			if err := <-refreshed; err != nil {
 				t.Fatal(err)
 			}
-			check := func(when string, connected bool) {
+			check := func(when, want string, connected bool) {
 				t.Helper()
 				mu.Lock()
 				got := strings.Join(changes, ", ")
 				mu.Unlock()
-				if got != "p1 idle→blocked" {
-					t.Errorf("%s: status changes %q, want p1 idle→blocked once", when, got)
+				if got != want {
+					t.Errorf("%s: status changes %q, want %q", when, got, want)
 				}
 				if s := c.State(); s.Connected != connected {
 					t.Errorf("%s: the state says connected=%v, want %v", when, s.Connected, connected)
 				}
 			}
-			check("refreshed", false)
+			check("refreshed", tc.want, false)
 			pass(t, clock, "the reconnect", backoffInitial)
 			connectedSnapshot(t, c)
-			check("reconnected", true)
+			check("reconnected", tc.then, true)
 		})
 	}
 }
