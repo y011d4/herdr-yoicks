@@ -78,7 +78,12 @@ func TestSchedulesThroughTheDesk(t *testing.T) {
 		b.clock.Advance(wakeCoalesce)
 		return schedResult(b, "list") == "woke its Desk: 1 new line"
 	})
-	if got := b.wakesWith(t, "[yoicks] > "); !slices.Equal(got, []string{"[yoicks] > c"}) {
+	var got []string
+	waitUntil(t, 10*time.Second, "its child reads it", func() bool { // marked told once written to the pipe: read after
+		got = b.wakesWith(t, "[yoicks] > ")
+		return len(got) > 0
+	})
+	if !slices.Equal(got, []string{"[yoicks] > c"}) {
 		t.Errorf("%q", got)
 	}
 	waitUntil(t, 5*time.Second, "its turn's end told", func() bool { // told through bg: before the Wait below
