@@ -273,7 +273,7 @@ body { font-size: 15px; position: relative; overflow: clip; }
   color: var(--color-text);
 }
 
-/* the prose (chat/ChatLog.tsx: renderMarkdown's HTML in Mantine's Typography), made compact for the
+/* the prose (chat/Markdown.tsx: renderMarkdown's HTML in Mantine's Typography), made compact for the
    chat's 14px: smaller headings, 8px between blocks, a bordered code block (Typography's would vanish
    into the dark background), underlined links, a quote as a rule on its left */
 .chat-md {
@@ -302,7 +302,7 @@ body { font-size: 15px; position: relative; overflow: clip; }
   border: 1px solid var(--color-border);
   border-radius: 8px;
 }
-/* a code block's box: the block's margin, and its Copy (chat/ChatLog.tsx's CodeCopy) over its top right, staying there
+/* a code block's box: the block's margin, and its Copy (chat/Markdown.tsx's CodeCopy) over its top right, staying there
    while the code scrolls sideways under it; the code's right padding lets its end scroll out from under the button */
 .chat-md :where(.chat-code-box) { position: relative; margin: 6px 0; }
 .chat-md :where(.chat-code-box > pre) { margin: 0; }

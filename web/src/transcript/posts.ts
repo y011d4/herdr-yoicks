@@ -1,0 +1,112 @@
+/** transcript/posts.ts — an orchestrator's message as its posts (splitPosts), its suggestions (splitSuggestions) and a
+ *  post's topic or thread tag (splitThread). */
+import { fenceRuns, HR_RE, LIST_RE, oneLine } from './markdown.ts';
+
+// a line of `---` alone (three or more) with a blank line (or the message's end) on both sides: where an orchestrator's
+// message ends one post and begins the next (orchestrator/rules.md tells it so, and it is what a model writes between
+// topics anyway). Markdown's rule there, so where nothing cuts (a pane's chat, an older build) it reads as one. With
+// text right over it, it is a heading's underline (or front matter's end), and stays; `***` and `___` stay rules too.
+const POST_BREAK = /^ {0,3}-{3,}[ \t]*$/;
+const blank = (line: string | undefined): boolean => !line?.trim();
+
+/**
+ * An orchestrator's message as its posts: one per topic, each its own message in the Desk's chat (its own Reply,
+ * Copy and time), cut at the POST_BREAK lines outside a code block. One without such a line is itself, as it is;
+ * a post with no words is none.
+ */
+export function splitPosts(text: string): string[] {
+  const posts: string[][] = [[]];
+  const runs = fenceRuns(text);
+  const fenced = runs.flatMap((r) => r.lines.map(() => !!r.open)); // each line's: as renderMarkdown reads them
+  const lines = runs.flatMap((r) => r.lines);
+  for (const [i, line] of lines.entries()) {
+    if (!fenced[i] && POST_BREAK.test(line) && blank(lines[i - 1]) && blank(lines[i + 1])) posts.push([]);
+    else posts.at(-1)!.push(line);
+  }
+  return posts.length === 1 ? [text] : posts.map((p) => p.join('\n').trim()).filter(Boolean);
+}
+
+// What the orchestrator suggests the user send next (rules.md): a hidden block at the very end of its message,
+// `<!-- suggest`, then one suggestion a line (a list's `- ` is let pass), then `-->`. A Desk's chat never shows it; the
+// Desk offers them over its composer. At most 3, each one line of at most SUGGESTION_MAX characters. Forgiving where a
+// reply has more than one (a block under each of its posts): each ends at its own first `-->`, every one is hidden, and
+// the last one's are offered, as rules.md has the block come last (a union cut at 3 could halve the pick it ends on).
+// One inside a code block is the code's (fenceRuns).
+const SUGGEST_RE = /[ \t]*<!--[ \t]*suggest[ \t]*\n([\s\S]*?)-->[ \t]*/g;
+const NOT_A_SUGGESTION = /^(?:<!--|[-*_=<>!\s]*$)/; // a blank line, a rule (`---`), an arrow, a comment's opening
+const SUGGESTION_MAX = 60;
+
+/** A message's text without its suggestions' blocks, and the last block's suggestions ([]: none). */
+export function splitSuggestions(text: string): { text: string; suggestions: string[] } {
+  let last: RegExpExecArray | undefined;
+  const rest = fenceRuns(text).map(({ open, lines }) => {
+    const run = lines.join('\n');
+    if (open) return run;
+    last = [...run.matchAll(SUGGEST_RE)].at(-1) ?? last;
+    return run.replace(SUGGEST_RE, '');
+  }).join('\n');
+  if (!last) return { text, suggestions: [] };
+  const lines = last[1].split('\n').map((l) => l.replace(/^\s*[-*]\s+/, '').trim()).filter((l) => !NOT_A_SUGGESTION.test(l) && [...l].length <= SUGGESTION_MAX);
+  return { text: rest.trimEnd(), suggestions: [...new Set(lines)].slice(0, 3) };
+}
+
+// What a Desk's post is about (an older orchestrator/rules.md's tag): a hidden first line, `<!-- thread <name>[, <name>…][: <summary>] -->`,
+// the workers it is about by their herdr names and, for what the user must know, that in one line (it may hold `:` and
+// `,`: the names end at the first `:`). The chat never shows the line. One of that shape whose names don't read (none,
+// one that isn't a herdr name, a full-width `：`) names nobody: the post is the chat's, as any untagged one, and the tag's
+// words are its summary, so a post that was the tag alone still shows them (fail open: a wrong tag loses nothing).
+// Only the first line: a tag further down is a comment line as any other (COMMENT_LINE), naming nobody.
+// The topic tag, `<!-- topic <slug> [(<name>, …)][: <summary>] -->`, names the work it is about first (a short slug, kept
+// across the workers that take it on), then those workers, if any; the thread tag is read as before (its workers'
+// topics: topicItems).
+const THREAD_RE = /^[ \t]*<!--[ \t]*(thread|topic)\b((?:(?!-->).)*)-->[ \t\r]*$/; // up to its first `-->`, nothing after it
+const TOPIC_HEAD = /^([a-z][a-z0-9_-]{0,47})(?:[ \t]*\(([^)]*)\))?$/; // `<slug>` or `<slug> (<name>, …)`
+const HERDR_NAME = /^[a-z][a-z0-9_-]{0,31}$/;
+// a line that is an HTML comment alone, outside a code block: markdown's, never shown (a tag further down, a stray
+// `<!-- suggest … -->`); one a line shares with text, or over several lines, stays as written (fail open). A blank line
+// takes its place, so the block it ends (a paragraph, a quote) still ends there, as in CommonMark; one indented under a
+// list item is the item's, whose list goes on past it: no line
+const COMMENT_LINE = /^[ \t]*<!--(?:(?!-->).)*-->[ \t\r]*$/;
+const uncommented = (text: string): string => fenceRuns(text).flatMap(({ open, lines }) => {
+  if (open) return lines;
+  let item = false; // the line over it is a list item's: its marker's, or one indented under it (renderBlocks' list)
+  return lines.flatMap((l) => {
+    if (!COMMENT_LINE.test(l)) {
+      item = (LIST_RE.test(l) && !HR_RE.test(l)) || (item && /^\s+\S/.test(l));
+      return [l];
+    }
+    if (item && /^[ \t]/.test(l)) return [];
+    item = false;
+    return [''];
+  });
+}).join('\n');
+
+interface ThreadTag {
+  /** the workers it is about ([]: none, or its tag didn't read) */
+  names: string[];
+  /** its one line for the chat ('': none) */
+  summary: string;
+  /** the post without its tag line and its other comment lines (COMMENT_LINE) */
+  body: string;
+  /** a topic tag's slug (a thread tag has none) */
+  topic?: string;
+}
+
+/** A post's (splitPosts') thread or topic tag, and the post without it. */
+export function splitThread(text: string): ThreadTag {
+  const post = text.trimStart();
+  const nl = post.indexOf('\n');
+  const m = THREAD_RE.exec(nl < 0 ? post : post.slice(0, nl));
+  if (!m) return { names: [], summary: '', body: uncommented(text) };
+  const body = nl < 0 ? '' : uncommented(post.slice(nl + 1)).replace(/^(?:[ \t]*\n)+/, ''); // its blank lines under the tag
+  const colon = m[2].indexOf(':');
+  const head = colon < 0 ? m[2] : m[2].slice(0, colon);
+  const topic = m[1] === 'topic' ? TOPIC_HEAD.exec(head.trim()) : null;
+  const listed = m[1] === 'thread' ? head : topic?.[2];
+  const names = listed === undefined ? [] : [...new Set(listed.split(',').map((n) => n.trim()))];
+  if ((m[1] === 'topic' && !topic) || !names.every((n) => HERDR_NAME.test(n))) return { names: [], summary: oneLine(m[2]), body };
+  return { names, summary: colon < 0 ? '' : oneLine(m[2].slice(colon + 1)), body, ...(topic ? { topic: topic[1] } : {}) };
+}
+
+// whether a post shows anything in a Desk's chat: its words, or its tag's heading (a summary, or several workers: chat/Workers.tsx's ThreadHead)
+export const shows = (post: string): boolean => { const t = splitThread(post); return !!t.body.trim() || !!t.summary || t.names.length > 1; };

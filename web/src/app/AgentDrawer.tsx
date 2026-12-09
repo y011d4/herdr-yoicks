@@ -1,6 +1,6 @@
 /**
  * app/AgentDrawer.tsx — an agent's pane (#/pane/<id>) in Mantine's Drawer over the screen it was opened
- * from (app/App.tsx keeps that screen as it is under it): a sheet from the bottom on a phone, in the
+ * from (app/routing.tsx keeps that screen as it is under it): a sheet from the bottom on a phone, in the
  * middle of the main column on a wide screen (lg; placed there by style.css). Its header: ✕, the agent, the
  * terminal ⇄ chat toggle and ⋮; under it the pane (chat/Pane.tsx). ✕, a tap on the dimmed screen, Escape
  * and the phone's Back close it (nav.ts's closeOverlay; Back is the hash change itself).
@@ -19,13 +19,10 @@ import { useMediaQuery } from '@mantine/hooks';
 import { Fragment, useCallback, useEffect, useLayoutEffect, useRef, type ReactNode } from 'react';
 import { closeOverlay } from './nav.ts';
 import { WIDE_QUERY } from '../theme.ts';
-import { AgentMenu, agentMenuOpen, Pane, PaneTitle, ViewToggle, type AgentActions } from '../chat/Pane.tsx';
+import { AgentMenu, agentMenuOpen, PaneTitle, ViewToggle, type AgentActions } from '../chat/PaneHeader.tsx';
+import { Pane } from '../chat/Pane.tsx';
 import { ownEscape } from './sheet.ts';
-
-/** The pane on show (app/App.tsx): `key` is new for each pane route (a fresh view); a closing drawer
- *  keeps its last pane, its view stopped, until it is gone. `opener`: what had the focus as it opened, and
- *  the pane it opened then (`openedPane`: pane to pane keeps both). */
-export interface Sheet { paneId: string; key: number; open: boolean; opener: HTMLElement | null; openedPane: string }
+import type { Sheet } from './shell.ts';
 
 // Another layer over the drawer: a dialog of Modals.tsx (Mantine's Modal), or ⋮'s menu while open (its
 // state, not its dropdown in the DOM: that stays through its closing transition, and takes the focus only a

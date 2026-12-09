@@ -14,7 +14,7 @@ import { showToast } from '../shared/notify.ts';
 import { useQuestion } from '../questions/questions.ts';
 import { store, subscribe } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
-import { agentQuote } from '../transcript.ts';
+import { agentQuote } from '../transcript/quotes.ts';
 import type { AppState, OrchestratorView, QuestionResponse } from '../types.ts';
 import { canReview, openReview, ReviewMark, runningReview, stopReview } from '../review/Review.tsx';
 import { focusLost, RowSheet, useRowSheet, useRowTouch, type RowAction } from '../shared/RowTouch.tsx';

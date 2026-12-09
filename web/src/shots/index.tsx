@@ -26,14 +26,20 @@ import { setAppState, setDeskChat, setTopic, STORAGE_DESK, store } from '../shar
 import { LONG_PRESS } from '../shared/swipe.ts';
 import { createTerminal } from '../chat/terminal.ts';
 import { theme, WIDE_QUERY } from '../theme.ts';
-import { COMPACTION, conversationItems, isInterrupt, parseQuote, quoteLine, repoLine, type TimelineItem } from '../transcript.ts';
+import { COMPACTION, isInterrupt } from '../transcript/notices.ts';
+import { conversationItems } from '../transcript/conversation.ts';
+import { parseQuote, quoteLine, repoLine } from '../transcript/quotes.ts';
+import type { TimelineItem } from '../transcript.ts';
 import type { AppState, HeadlessCompaction, HeadlessOutgoing, OrchestratorView, ReadResponse, TranscriptResponse } from '../types.ts';
 import { AgentDrawer } from '../app/AgentDrawer.tsx';
 import { createChatLog } from '../chat/ChatLog.tsx';
 import { AgentRow, agentCards } from '../desk/AgentRow.tsx';
 import { DeskDrawer, openDeskDrawer } from '../desk/DeskDrawer.tsx';
 import { DeskPanel } from '../desk/DeskPanel.tsx';
-import { DeskStatus, deskTopbar, InputBar, NoDesks, setSuggestions, StoppedDesk, stoppedDeskTopbar } from '../chat/Pane.tsx';
+import { DeskStatus, deskTopbar, stoppedDeskTopbar } from '../chat/DeskBar.tsx';
+import { InputBar } from '../chat/Pane.tsx';
+import { NoDesks, StoppedDesk } from '../chat/StoppedDesk.tsx';
+import { setSuggestions } from '../chat/pane-state.ts';
 import { HeadlessQuestions, PromptPanel } from '../questions/PromptPanel.tsx';
 import { openRules, RulesSheet } from '../settings/Rules.tsx';
 import { openSchedules, SchedulesSheet } from '../schedules/Schedules.tsx';
@@ -43,7 +49,7 @@ import { SettingsSheet } from '../settings/SettingsSheet.tsx';
 import { Sidebar } from '../desk/Sidebar.tsx';
 import { Todos } from '../todos/Todos.tsx';
 import { Token } from '../app/Token.tsx';
-import type { Topbar } from '../app/App.tsx';
+import type { Topbar } from '../app/shell.ts';
 
 /** e2e.ts's sizes: a phone (390px), a PC (1280px), the narrowest phone (320px). */
 type Size = 'phone' | 'pc' | 'narrow-phone';

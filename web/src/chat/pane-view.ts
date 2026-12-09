@@ -5,8 +5,8 @@
  * messages (pane_output, transcript_items, the pane's agent_status), the 3s refresh / fallback
  * polling and the pane's part of visibilitychange. For a blocked pane in chat it reads the
  * prompt off the screen (opts.prompt: questions/PromptPanel.tsx draws it and sends the answers) and
- * closes its drawer once a tapped answer lands. chat/Pane.tsx draws the rest (header, toggle button,
- * composer and Desk's status bar) and hears back through opts.
+ * closes its drawer once a tapped answer lands. chat/Pane.tsx draws the rest (its header, PaneHeader.tsx;
+ * its composer, Composer.tsx; a Desk's status bar, DeskBar.tsx) and hears back through opts.
  * store.view.paneViewMode is the mode of the view on show (wsSendWatch reads it). One per opened pane (a
  * Desk under a drawer waits suspended, resumed as the drawer closes):
  * destroy() stops every timer and listener, and its late responses do nothing.
@@ -22,8 +22,9 @@ import type { ParsedPrompt } from '../questions/prompt.ts';
 import { orchestratorOfPane } from '../app/routes.ts';
 import { findPane, store } from '../shared/store.ts';
 import { createTerminal } from './terminal.ts';
-import { conversationItems, latestActivity, latestSuggestions } from '../transcript.ts';
-import type { TimelineItem, ToolUse } from '../transcript.ts';
+import { conversationItems, latestActivity, latestSuggestions } from '../transcript/conversation.ts';
+import type { TimelineItem } from '../transcript.ts';
+import type { ToolUse } from '../transcript/conversation.ts';
 import type { HeadlessCompaction, HeadlessOutgoing, ReadResponse, TranscriptResponse, WsMessage, WsTranscriptItemsMessage } from '../types.ts';
 import { onWsMessage, wsSendWatch } from '../shared/ws.ts';
 
@@ -72,7 +73,7 @@ export interface ChatLog {
 }
 
 /** `desk`: an orchestrator's Desk, where its replies are bubbles too (the left ones); `reply`: its messages'
- *  Reply, which gets the message's quote line (transcript.ts's quoteLine); `todo`: an orchestrator message's Add to to-do,
+ *  Reply, which gets the message's quote line (transcript/quotes.ts's quoteLine); `todo`: an orchestrator message's Add to to-do,
  *  which gets its Add to to-do line; `undelivered`: an undelivered outbox entry's Resend (resend) and Dismiss;
  *  `interrupt`: the typing bubble's ■; `deskName`: the Desk's name, whose chat this is: its items are that Desk's chat on
  *  show (store.ts's setDeskChat), by topic. */
@@ -136,7 +137,7 @@ interface PendingAnswer {
 }
 
 /** The view a pane opens on: a headless orchestrator's chat; a Claude pane's chat, but where its terminal was
- *  chosen (an orchestrator's always its chat); any other pane's terminal. Also the route's first watch (App.tsx). */
+ *  chosen (an orchestrator's always its chat); any other pane's terminal. Also the route's first watch (app/routing.tsx). */
 export function openingMode(paneId: string): 'terminal' | 'chat' {
   if (paneId.startsWith('hl:')) return 'chat';
   return paneIsClaude(paneId) && (preferredView(paneId) === 'chat' || orchestratorOfPane(store.appState, paneId)) ? 'chat' : 'terminal';

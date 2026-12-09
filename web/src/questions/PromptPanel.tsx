@@ -20,7 +20,7 @@ import type { PaneView, PanelPrompt } from '../chat/pane-view.ts';
 import type { PromptOption } from './prompt.ts';
 import type { Draft } from './questions.ts';
 import type { AskQuestion } from '../transcript.ts';
-import { Disclosure } from '../chat/ChatLog.tsx';
+import { Disclosure } from '../chat/ChatItem.tsx';
 import { confirmModal } from '../app/Modals.tsx';
 import { answerOf, blank, Head, Option, Options, OwnField, Question, steps, STEPS } from './QuestionParts.tsx';
 import { BUILD } from '../settings/Settings.tsx';
@@ -171,7 +171,7 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
  * its Send. The composer below stays locked while the question is open. Escape closes either field, and so does a tap on
  * its option again (a phone has no Escape); what was typed is there when it opens again.
  * Written about the question and not sent as the panel goes (answered or withdrawn meanwhile, the Desk left, a send that
- * fails after that): `keep` gets it, for the Desk's draft (chat/Pane.tsx's addToDraft). It flashes as it comes (style.css).
+ * fails after that): `keep` gets it, for the Desk's draft (chat/Composer.tsx's addToDraft). It flashes as it comes (style.css).
  * Minimize shrinks it to one line above the composer, so the chat shows; a tap on that line brings it back as it was.
  * "Answer later" (POST …/answer {defer}) puts it off: the orchestrator's turn goes on without the answer, the composer is
  * free again, and the question stays as its line. The bridge does the same when news for the orchestrator has waited

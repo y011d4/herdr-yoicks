@@ -5,8 +5,9 @@ import { flushSync } from 'react-dom';
 import { vi } from 'vitest';
 import { createRoot } from 'react-dom/client';
 import { theme } from '../src/theme.ts';
-import { cuts, type TimelineItem } from '../src/transcript.ts';
-import { ChatItem } from '../src/chat/ChatLog.tsx';
+import { cuts } from '../src/transcript/notices.ts';
+import type { TimelineItem } from '../src/transcript.ts';
+import { ChatItem } from '../src/chat/ChatItem.tsx';
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 

@@ -11,7 +11,7 @@ import { useSyncExternalStore, type ReactNode } from 'react';
 import { byUrgency, deskGroups, deskSummary, type DashboardCard } from '../shared/dashboard-group.ts';
 import { draftKey, setQuote } from '../shared/drafts.ts';
 import { store } from '../shared/store.ts';
-import { todoQuote } from '../transcript.ts';
+import { todoQuote } from '../transcript/quotes.ts';
 import type { TodoItem } from '../types.ts';
 import { AgentRow, agentCards, askAbout, orchestratorLabel, useHeldState } from './AgentRow.tsx';
 import { StatusCounts } from '../shared/Status.tsx';

@@ -281,7 +281,7 @@ as written. The rest is in `internal/bridge/` (one package):
   `critReviews`: those running, then those no one took (one of no configured Desk shows on the first one). The web: `review/Review.tsx` (`openReview`: the tab opened in the
   tap, then sent to `open` once the POST answers; a pop-up blocker's: the link opened then, else a toast), from an agent
   row's menu, a pane's ⋮ (`AgentMenu`'s `paneId`) and a PR to-do item's menu, which while one runs show `ReviewMark` and
-  Open review / Stop review; one no one took is on its Desk's warnings (Pane.tsx's `UndeliveredReview`: Copy, Show,
+  Open review / Stop review; one no one took is on its Desk's warnings (`chat/DeskBar.tsx`'s `UndeliveredReview`: Copy, Show,
   Dismiss); `sw.ts` passes `/crit/` through. Tests run the test binary as a fake crit (`crit_test.go`'s `init`).
 - `rules.go`, over `internal/fsx/save.go` — the files the web UI edits. `fsx.SaveText` is the save every one of them
   goes through: the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
@@ -330,7 +330,7 @@ as written. The rest is in `internal/bridge/` (one package):
   checking the started agent's account.
 - `web/src/main.tsx` (index.html's entry) starts `app/App.tsx`, the SPA shell, and draws it into
   `#app` over index.html's static first paint (the same topbar, banner and `#screen`): hash routing
-  (`routes.ts`, pure `resolveRoute`; each route render gives the screen and its topbar a new key,
+  (`routes.ts`, pure `resolveRoute`, rendered by `app/routing.tsx` into `app/shell.ts`'s state; each route render gives the screen and its topbar a new key,
   so they mount afresh; `#/pane/<id>` opens the pane in `app/AgentDrawer.tsx`, Mantine's Drawer, over the
   screen it was opened from, `view.paneBackRoute`, which stays as it is: a Desk with its view suspended, resumed as it was on close (`suspendPaneView`/`resumePaneView`: no new view, no
   flicker); a sheet from the bottom on a phone, at 1024px and up in the middle of the main column, as Settings' dialog
@@ -356,7 +356,7 @@ as written. The rest is in `internal/bridge/` (one package):
   drops those of panes and orchestrators it no longer has), `ws.ts`
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
-  toasts). Those are `shared/`, with what more than one feature uses; each screen is in its feature's dir (`app/` the shell and its overlays, `desk/`, `chat/`, `questions/`, `todos/`, `topics/`, `schedules/`, `settings/`, `review/`; `types.ts` and `transcript.ts` stay in `web/src/`, where the contract generator imports them): Settings, in two parts (Desks and General: `settings/Settings.tsx`; ⚙ opens it on
+  toasts). Those are `shared/`, with what more than one feature uses; each screen is in its feature's dir (`app/` the shell and its overlays, `desk/`, `chat/`, `questions/`, `todos/`, `topics/`, `schedules/`, `settings/`, `review/`; `types.ts` and `transcript.ts`, the TimelineItem types, stay in `web/src/`, where the contract generator imports them, and the pure transcript readers beside it in `transcript/`): Settings, in two parts (Desks and General: `settings/Settings.tsx`; ⚙ opens it on
   the Desk on screen, `openSettings(desk)` on another or, `+`, the form for one more: `nav.ts`'s `settingsDesk`; another
   Desk is picked with chips on a phone, a list at its left on a PC, `DeskPick`; the parts' hooks `data-part`,
   `data-settings-desk`). Desks: a Desk's Rules and Schedules (`LinkRow`s opening their sheets over Settings; Rules "not
@@ -396,7 +396,7 @@ as written. The rest is in `internal/bridge/` (one package):
   `DeskPanel.tsx` (a phone has the two in `DeskDrawer.tsx`); `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Desk's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
   Mantine's Notification; only the toasts take taps, the box too while the stack overflows) and `Modals.tsx`
   (Confirm, Rename and the image preview, all on Mantine's Modal) is portalled into `#modal-root`;
-  a pane's ⋮ is a Mantine Menu (`Pane.tsx`'s `AgentMenu`, in its drawer's header, its dropdown in `#modal-root`
+  a pane's ⋮ is a Mantine Menu (`chat/PaneHeader.tsx`'s `AgentMenu`, in its drawer's header, its dropdown in `#modal-root`
   too, over the drawer; at the PC width, `wide`, its first item is Open in herdr: `POST /api/panes/:id/focus`, herdr's
   `pane.focus`, which switches the PC's herdr to that pane; never on a phone, where it would switch it out of sight). An opened
   pane's body is `pane-view.ts` (`createPaneView` → setMode/onState/echo/destroy, one per opened
@@ -406,8 +406,9 @@ as written. The rest is in `internal/bridge/` (one package):
   unpins it, and `Pane.tsx`'s ↓ (`opts.jump`, `toBottom`) shows meanwhile) over `terminal.ts` (`createTerminal`:
   the continuous buffer, fit/pinch, wheel forwarding and fling). These two are the imperative
   engines, and an engine owns only its own DOM subtree: `#pane-view`'s children, an empty
-  container React draws and never renders into. `chat/Pane.tsx` draws Desk's topbar and
-  bits, the composer (an uncontrolled textarea) and the quick keys around `#pane-view`, and
+  container React draws and never renders into. `chat/Pane.tsx` draws, around `#pane-view`,
+  a Desk's status bar (`DeskBar.tsx`, its topbar's parts too), the composer (`Composer.tsx`: an uncontrolled textarea) and the
+  quick keys (`InputBar`), and
   `questions/PromptPanel.tsx` the answer panel pane-view reports (`opts.prompt`: taps, in-flight guard, cooldown, 409). An
   orchestrator's Desk (`hl:<name>`) is the same screen: `findPane`/`markPaneSeen` (`store.ts`) make it
   a pane from its `OrchestratorView` (never in `appState.workspaces`: the lists of
@@ -418,10 +419,11 @@ as written. The rest is in `internal/bridge/` (one package):
   bar. `orchestrator_alert` raises an OS notification while hidden (`notifyOrchestratorAlert`; a to-do reminder's tag
   is `#/desk/<name>`, not the Desk's `hl:<name>`, whose done at the end of the turn that checked it would replace it;
   `dismissNotificationsForPane('hl:<name>')` closes both);
-  Settings' Connection shows the last Claude Code check; the `[yoicks] …` lines at either end of a user turn render as dim lines (`splitNotices`; a schedule's instruction, its `[yoicks] | ` lines folded in, as one, `ChatLog.tsx`'s `Instruction`: on one line cut to the chat's width, `oneLine`, until a tap shows it as written), the rest as its bubble; Claude Code's own user turn where a turn was interrupted (`[Request interrupted by user]`, `isInterrupt`) marks what it cut short (`transcript.ts`'s pure `cuts`, drawn by `ChatItem`'s `cut`, in a pane's chat too): the user's last message before it (the one ■ gives back) says `interrupted` after its time, as CSS content in the time's own small dim letters (`08:53 · interrupted`: its `data-mark`, `data-cut` the hook; the word alone where no time shows), the last thing said in reply `cut off`, their bubbles a shade lighter and no badge (it must not draw the eye: the chat reads on past it), and the turn itself is a dim `interrupted` line only where the item right over it carries neither mark (found going back past tools and the lines `conversationItems` makes from a tool's result; a `[yoicks]` wake-up's turn has no message to mark); an `agent_start`, `agent_prompt` (`sent to <name>: <the task's first line, cut short>`, or `not sent to <name>: <why>`) or `worktree_remove` result shows as such a line (`conversationItems`), and a worker's name in one is a button that opens its drawer (`chat/ChatLog.tsx`'s `Notice`; the State's `agent.herdrName`, from `agent.list`, `nav.ts`'s `openAgentNamed`). Its composer
-  takes images (+ or paste; `image.ts` scales them to JPEG, the bridge's `imageBlocks` checks them), and beside + the repository its next message is about (`RepoPicker`: Any, its `repos` read from `GET /api/config` as it opens, where its agents are, `agentRepos`; each path a `PathText`, from ~ under the view's `desk`, cut in the middle before its last part, never wider than the menu; its Edit… is `openSettings(desk, 'repos')`: Settings reads it as it opens (`settingsFieldAsked`) and its first form focuses that field, once (a pick of a Desk or of General drops it); kept as `drafts.ts`'s `setRepo`, sent after the quote as `> Repository: <path>`, `transcript.ts`'s `repoLine`/`parseRepo`, which rules.md reads; dropped once sent), and over it what its latest reply suggests sending next (`SuggestionBar`: rules.md has the orchestrator end a reply with a hidden `<!-- suggest` block, `transcript.ts`'s `splitSuggestions`, which `conversationItems` takes off the chat; pane-view's `opts.suggest` folds `latestSuggestions` into Pane.tsx's per-pane `setSuggestions`; a tap sends one as written, its pencil `addToDraft`s it; anything sent clears them; none while a question is open or it works, which would drop ■ by the bar's height as the transcript caught up); a tap on one, attached or sent, opens it full screen (`previewImage`: its own history entry, so Back closes it). `ansi.ts` — pure ANSI→HTML,
-  `transcript.ts` — pure: the chat's markdown as escaped HTML and what a Desk's chat keeps, drawn by
-  `chat/ChatLog.tsx` (the items as React components on Mantine's: bubbles and cards are Paper, the prose
+  Settings' Connection shows the last Claude Code check; the `[yoicks] …` lines at either end of a user turn render as dim lines (`splitNotices`; a schedule's instruction, its `[yoicks] | ` lines folded in, as one, `ChatItem.tsx`'s `Instruction`: on one line cut to the chat's width, `oneLine`, until a tap shows it as written), the rest as its bubble; Claude Code's own user turn where a turn was interrupted (`[Request interrupted by user]`, `isInterrupt`) marks what it cut short (`transcript/notices.ts`'s pure `cuts`, drawn by `ChatItem`'s `cut`, in a pane's chat too): the user's last message before it (the one ■ gives back) says `interrupted` after its time, as CSS content in the time's own small dim letters (`08:53 · interrupted`: its `data-mark`, `data-cut` the hook; the word alone where no time shows), the last thing said in reply `cut off`, their bubbles a shade lighter and no badge (it must not draw the eye: the chat reads on past it), and the turn itself is a dim `interrupted` line only where the item right over it carries neither mark (found going back past tools and the lines `conversationItems` makes from a tool's result; a `[yoicks]` wake-up's turn has no message to mark); an `agent_start`, `agent_prompt` (`sent to <name>: <the task's first line, cut short>`, or `not sent to <name>: <why>`) or `worktree_remove` result shows as such a line (`conversationItems`), and a worker's name in one is a button that opens its drawer (`chat/Workers.tsx`'s `Notice`; the State's `agent.herdrName`, from `agent.list`, `nav.ts`'s `openAgentNamed`). Its composer
+  takes images (+ or paste; `image.ts` scales them to JPEG, the bridge's `imageBlocks` checks them), and beside + the repository its next message is about (`RepoPicker`: Any, its `repos` read from `GET /api/config` as it opens, where its agents are, `agentRepos`; each path a `PathText`, from ~ under the view's `desk`, cut in the middle before its last part, never wider than the menu; its Edit… is `openSettings(desk, 'repos')`: Settings reads it as it opens (`settingsFieldAsked`) and its first form focuses that field, once (a pick of a Desk or of General drops it); kept as `drafts.ts`'s `setRepo`, sent after the quote as `> Repository: <path>`, `transcript/quotes.ts`'s `repoLine`/`parseRepo`, which rules.md reads; dropped once sent), and over it what its latest reply suggests sending next (`SuggestionBar`: rules.md has the orchestrator end a reply with a hidden `<!-- suggest` block, `transcript/posts.ts`'s `splitSuggestions`, which `conversationItems` takes off the chat; pane-view's `opts.suggest` folds `latestSuggestions` into `chat/pane-state.ts`'s per-pane `setSuggestions`; a tap sends one as written, its pencil `addToDraft`s it; anything sent clears them; none while a question is open or it works, which would drop ■ by the bar's height as the transcript caught up); a tap on one, attached or sent, opens it full screen (`previewImage`: its own history entry, so Back closes it). `ansi.ts` — pure ANSI→HTML,
+  `transcript/` — pure: the chat's markdown as escaped HTML (`markdown.ts`), a turn's notices (`notices.ts`), a message's
+  posts and tags (`posts.ts`), its quote lines (`quotes.ts`), what a Desk's chat keeps (`conversation.ts`) and its topics
+  (`topics.ts`), drawn by `chat/ChatLog.tsx` (each item `ChatItem.tsx`'s; the items as React components on Mantine's: bubbles and cards are Paper, the prose
   Typography, a thinking block, a tool result and the answer panel's terminal a native `<details>` (`Disclosure`);
   in a React root of its own on pane-view's `#chat-log`, under its own MantineProvider,
   synchronously, so the engine keeps measuring and scrolling it), `sw.ts` — service worker (built
@@ -523,37 +525,37 @@ as written. The rest is in `internal/bridge/` (one package):
   is said in the sheet, never by a toast: one would lie over Save.
   While its child runs on rules from before the file changed (state `headless.rulesStale`: the runner's `rulesRead`
   against `rulesNow`, looked at on a start, a save and each minute, so a hand edit shows too) the sheet offers Reload now,
-  and the Desk's ⋮ Reload rules (off mid-turn; `onRulesReload` and `DeskActions.reload`: App.tsx's `reloadDeskFlow`, holding
+  and the Desk's ⋮ Reload rules (off mid-turn; `onRulesReload` and `DeskActions.reload`: `app/routing.tsx`'s `reloadDeskFlow`, holding
   the Desk through the gap as a Clear). On a PC (`WIDE_QUERY`, as the sidebar: `theme.ts`'s `useWide`) there is
   no square, no drawer and no Needs you in the topbar (the sidebar has the rail and the column) and the topbar is the
   Desk's header, its state alone (`DeskState`: its name is the Desk's column's), then `DeskTools`; the bar keeps
   only its warnings (no bar without any). The Desk's column (`desk/DeskPanel.tsx`, the PC's sidebar's and the phone's
   drawer's: its needs, `NeedsList`, the blocked agents as `AgentRow`s, its question's line, its posts waiting on a reply
-  (`transcript.ts`'s `awaitingReply`, over the chat on show: store.ts's `awaiting`; a tap is `showTodoSource`, × a
+  (`transcript/topics.ts`'s `awaitingReply`, over the chat on show: store.ts's `awaiting`; a tap is `showTodoSource`, × a
   dismissal in localStorage), and its to-do list; then its
   other agents by urgency) has the to-do list (`todos/Todos.tsx` over the pure `todos.ts`: with a mouse (app.css's `mouse` variant, `(hover: hover) and (pointer: fine)` as composer-keys.ts's `DESKTOP_QUERY`, never the width; theme.test checks the two agree) at rest an item has no button (no ⋮); hovered, focused from the keyboard or with its menu open it shows ✓ and ⋯ over its first line's right end (an agent row's `RowIcons` and `RowIcon`s, `shared/rows.tsx`'s, at its x: a box of that line's height, `h-[1lh]`: the row's height stays), and on a touch screen ○ at its left ticks it off instead (`mouse:hidden`), and a finger (the `touch` variant, the rest; `swipe.ts`, pure: `gesture` decides a touch once, a swipe past `SLOP` 10px when at least twice as far across as down, else the list's scroll, `press` still for `LONG_PRESS` 500ms; `swipeEnd`) swipes it right past `DONE_AT` 35% of its width = Done, left = Snooze, Dismiss and More uncovered under it (`shared/RowTouch.tsx`'s `useRowTouch`, an agent row's long press too: the face moved by its style alone, never drawn anew under the finger, which would lose the touch's end and the next tap; a swipe's or a press's touchmoves cancelled by a non-passive listener of its own, so Chrome starts no fling, which would take the next tap (one 300ms after the lift, not one 600ms after) to stop it; its touchend cancelled, no click), or a long press opens `RowSheet` (Mantine's Drawer from the bottom, `data-modal-backdrop`, the menu's actions: both from one `RowAction[][]`, the menu's drawn by rows.tsx's `RowMenuItems`); a tap anywhere else on it opens its menu, in three parts with a divider between each (closing it, putting it off, asking about it): Mark done = `DELETE …/todos/:id`, Dismiss = `…?dismiss=1`, Snooze… = its choices right under it, the menu (or the sheet) staying open (`SnoozeChoices`, a RowAction `panel`, Menu.Items in the menu so the arrows go through them; a swipe's Snooze shows them under the item: presets, `snoozeChoices`, each with the day and time it comes to, `whenLabel`, by the minute's clock while it stays open: a pick is the time shown, a relative one worked out again at the tap where that clock is behind, `pick`; before 05:00 its tomorrow morning is that day's 09:00, `nextMorning`; or Pick a date & time…, a date field and a time of day typed 24-hour, `dayAt`;
   `PATCH …/todos/:id {due}`; not a modal, which would fight the drawer's focus trap); Done, Dismiss and Snooze turn the item into a line saying so (`actionLabel`) with Undo, and the request (`todoRequest`) goes only once `UNDO_WINDOW` (5 s) is over (meanwhile out of every count: `openTodos`, which `needsYou` reads, and the counting components' `useActed`), so an undone done never wakes the Desk: held in the module, not the row (`act`, `usePending`), so a drawer closed or a Desk switched meanwhile still sends it; a sent one keeps its line until the State shows it (`settle`: the item dropped, a snoozed one at its new due or another due set since; not at its answer, nor as its row goes; a drawn row ends it as it draws that State, so not under a finger), a failure puts the item back with a toast; the focus, gone with what was pressed, goes onto Undo and back onto the item), an item due ahead under
   Later until its time, a link shown by its host (a GitHub PR's by its repository and number, `linkLabel`), a worker's name filtering the chat to its topic; its note a dim
   line under its text, cut at two lines, whole on hover and in its sheet; its menu's Show in chat, where the Desk's chat on
-  show has the post it came from (`transcript.ts`'s `todoSource`: the post after its `todo` call, which `conversationItems`
-  ties to the call, an Add to to-do turn's quoted post first; `ChatLog.tsx`'s `showTodoSource`: after `close`, as `answerAgent`,
+  show has the post it came from (`transcript/conversation.ts`'s `todoSource`: the post after its `todo` call, which `conversationItems`
+  ties to the call, an Add to to-do turn's quoted post first; `chat/Message.tsx`'s `showTodoSource`: after `close`, as `answerAgent`,
   the chat's `reveal`, a chat filtered to a topic shown whole first); a stopped Desk has them too), dialogue-only chat
   (`conversationItems` hides tools/injected turns, but for questions and worker starts, and shows a message as its posts, `splitPosts`: rules.md has it
-  write one per topic, a line of `---` between them with a blank line on both sides, each then a message with its own Reply, Copy and time (and Add to to-do: its line `> Add to to-do: <excerpt>` sent at once, `Pane.tsx`'s `addToTodo`, from which rules.md has the orchestrator add the items); a `---`
+  write one per topic, a line of `---` between them with a blank line on both sides, each then a message with its own Reply, Copy and time (and Add to to-do: its line `> Add to to-do: <excerpt>` sent at once, `Composer.tsx`'s `addToTodo`, from which rules.md has the orchestrator add the items); a `---`
   right under text (a heading's underline), `***` and `___` are never a cut; a post's hidden first line, `<!-- topic <slug>
   [(<name>, …)][: <summary>] -->` (rules.md's, on each post about a piece of work, its summary for what the user must know;
   TestPostReports checks the bridge reads its examples) or an older rules.md's `<!-- thread <name>[, <name>…][: <summary>] -->`,
   `splitThread`, names its topic and the workers it is about: never shown, its topic chips, its workers and its summary on top
-  of its bubble, `ChatLog.tsx`'s `ThreadHead`, each name with its status now (one whose names don't read names nobody, its
+  of its bubble, `Workers.tsx`'s `ThreadHead`, each name with its status now (one whose names don't read names nobody, its
   words the summary: a tag alone never vanishes; a summary that is all its post says wraps, never cut); **topics**
   (`topics/Topics.tsx`; a worker's thread, beside the chat or over it, is gone since 2026-12-07: the topic filter took its
   place): the Desk's chat log (`createChatLog`'s `deskName`) publishes its items (`store.ts`'s `setDeskChat`, one at a time,
-  emit), `transcript.ts`'s pure `topicItems` files every item (a thread tag's workers are topics too: each the one a topic tag
+  emit), `transcript/topics.ts`'s pure `topicItems` files every item (a thread tag's workers are topics too: each the one a topic tag
   last put it under, else its own name; the user's messages by their quote, else by what answers them; `pending`:
   unanswered), `store.ts`'s `deskTopics` once per items, `store.topic` the filter (in memory; the Desk's composer sends under
   it, `> Topic: <slug> — <summary>` after the quote, `topicLine`/`parseTopic`, its `#composer-topic` × leaving the next
   message out); a chip on a tagged post (`TopicChip`) filters the chat in place (`Items`: a `Gap` line per run of the rest),
-  and so does a worker's name (`ChatLog.tsx`'s `useWorker`: the topic of it its item is in, `ItemOf`; nav.ts's `openWorker`,
+  and so does a worker's name (`Workers.tsx`'s `useWorker`: the topic of it its item is in, `ItemOf`; nav.ts's `openWorker`,
   a to-do item's too: its latest; filtered to it already, or none, the agent itself,
   `openAgentNamed`), `TopicBar` over it (Show all, Escape; its workers open the agent), on a PC the right pane
   (`TopicsPane`, `#topics-pane`: a third column of `#app` while the Desk on show runs, its list once its chat is on show
@@ -572,10 +574,10 @@ as written. The rest is in `internal/bridge/` (one package):
   `motion-safe`, what it does, `compacting…`, else `latestActivity`, its latest tool by its own name, else `thinking…`, and
   at its end ■, `#btn-desk-interrupt`, the turn's only stop (the bubble 18rem wide whatever it says, the label cut short, so ■ never moves sideways: e2e's H4.place), through `createChatLog`'s `interrupt`: on what it stops, away
   from Send, which a message written mid-turn still takes; Pane.tsx's live region says only that it works), where a
-  compaction cut the conversation a divider across the chat (`ChatLog.tsx`'s `Compaction`, from transcript.ts's `COMPACTION`:
+  compaction cut the conversation a divider across the chat (`ChatItem.tsx`'s `Compaction`, from transcript/notices.ts's `COMPACTION`:
   `Compacted · context 64% → 12%`, the figures by its item's id from state `headless.compactions`, set once Claude Code has said
   them; `Compaction failed: …` in orange), nothing over the composer, and a
-  composer (a Desk has no terminal: ■ on the typing bubble interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Pane.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`desk/AgentRow.tsx`) feeds the
+  composer (a Desk has no terminal: ■ on the typing bubble interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Composer.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send). `agentCards` (`desk/AgentRow.tsx`) feeds the
   rows and `deskSummary`. There is no list of every agent: each Desk lists its own.
   A Desk's agents are its column's rows, blocked first (under Needs you), then working, done, idle (`byUrgency`; `AgentRow`, with the time; a tap
   anywhere on one (but on its Ask or ↗) opens its menu, as a to-do item's (the shared `useRowMenu`/`ROW_TARGET`/`ROW_CLASS`/`ROW_ITEM`/`RowMenuItems`, in `shared/rows.tsx`; Enter/Space too;
@@ -602,7 +604,7 @@ as written. The rest is in `internal/bridge/` (one package):
   a mouse) or, open already, does the same there, and marks it (`data-highlight`, `HIGHLIGHT_MS` 2 s: an outline pulsing twice,
   style.css's `card-highlight`, unless motion is reduced); no card on show (an agent under Other, a stopped Desk's, nothing
   read): its drawer (`showAgent`). In the Desk's chat a blocked worker has its card (`questions/QuestionCard.tsx`): under its last status notice where that says `→ blocked`,
-  while the State has it blocked still (`transcript.ts`'s `lastBlocked`, `ChatLog.tsx`'s `WorkerAsks`: its pane by
+  while the State has it blocked still (`transcript/notices.ts`'s `lastBlocked`, `Workers.tsx`'s `WorkerAsks`: its pane by
   `agent.herdrName`, nav.ts's `paneNamed`), else, for a blocked agent of the Desk's account that no notice carries, after the
   chat's items (`EndAsks`, before the outbox and the typing bubble). Drawn at the end, it stays there until the wait is over
   (`questions.ts`'s `atChatEnd`), so a notice coming in later doesn't move a card being typed in; under its notice it is only
@@ -1058,13 +1060,13 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   (`questions.ts`'s and `blocked-prompts.ts`'s, what it waits on) are held the same way: the rows draw them once the last finger lifts (`drawn`, `held`),
   as a part of the row replaced under the finger would lose the touch's end and turn a tap into a long press.
 - **`pane-view.ts` / `terminal.ts`: one instance per opened pane.** Each opened pane gets its own
-  `createPaneView` / `createTerminal`, and the shell destroys it on leaving (`app/App.tsx`'s
+  `createPaneView` / `createTerminal`, and the shell destroys it on leaving (`app/routing.tsx`'s
   `handleRoute` → `closePaneView`): `destroy()` stops its timers and listeners, and
   every async continuation checks `destroyed`, so a stale response can't poison the next pane's
   view. Within a pane, reads also drop a response a newer read or WS push superseded. A drawer
   opened over a Desk suspends the Desk's view (no timers, messages or reads; resumed on close) and leaves its DOM: the pane ids (`#pane-view`,
   `#chat-log`, `#terminal-output`, `#screen-pane`…) then exist twice, so select inside `.agent-drawer`.
-- **`chat/Pane.tsx`: the composer is uncontrolled.** The textarea (Mantine's Textarea, without `autosize`, which
+- **`chat/Composer.tsx`: the composer is uncontrolled.** The textarea (Mantine's Textarea, without `autosize`, which
   would fight the value the code sets: `autoGrow` sizes it) has no `value` prop, so a state
   push never resets what is being typed, an IME composition included. Enter sends only on a PC
   (Shift+Enter: a newline), never the Enter that confirms an IME conversion (`isComposing`, or

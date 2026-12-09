@@ -139,7 +139,7 @@ export function confirmModal(title: string, message: string, confirmLabel: strin
   });
 }
 
-// ── Stop and Rename (a pane's ⋮, chat/Pane.tsx's AgentMenu) ─────────────────────
+// ── Stop and Rename (a pane's ⋮, chat/PaneHeader.tsx's AgentMenu) ─────────────────────
 
 /** Stop agent…, after a confirm: a pane's ⋮ (in its drawer, on a Desk) and an agent row's menu (AgentRow.tsx). A
  *  pane is closed (herdr's pane.close: SIGHUP, then SIGTERM, then SIGKILL to what runs in it); a headless orchestrator
@@ -191,7 +191,7 @@ function Rename({ paneId, current, close }: { paneId: string; current: string; c
   );
 }
 
-// ── Compact (a headless Desk's, chat/Pane.tsx's DeskMenu) ──────────────────────
+// ── Compact (a headless Desk's, chat/DeskBar.tsx's DeskMenu) ──────────────────────
 
 /** Compact…: the orchestrator's conversation summarized in place (its session kept), with what the summary
  *  should keep, if anything; the Desk's typing bubble, then its compaction's line, follow it. */

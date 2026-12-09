@@ -17,9 +17,10 @@ import { openWorker } from '../app/nav.ts';
 import { showToast } from '../shared/notify.ts';
 import { awaiting, deskChatItems, dismissAwaiting, findPane, store, subscribe as subscribeState } from '../shared/store.ts';
 import { actionLabel, dayAt, hoursFrom, linkLabel, localInput, nextMorning, snoozeChoices, splitTodos, todoDue, todoRequest, UNDO_WINDOW, whenLabel, type TodoAction } from './todos.ts';
-import { todoSource, type Awaiting } from '../transcript.ts';
+import { todoSource } from '../transcript/conversation.ts';
+import type { Awaiting } from '../transcript/topics.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
-import { showTodoSource } from '../chat/ChatLog.tsx';
+import { showTodoSource } from '../chat/Message.tsx';
 import { canReviewPR, openReview, ReviewMark, runningReview, stopReview } from '../review/Review.tsx';
 import { AgentRow, agentCards, orchestratorLabel } from '../desk/AgentRow.tsx';
 import { focusLost, panelMark, RowSheet, useRowSheet, useRowTouch, type RowAction } from '../shared/RowTouch.tsx';
@@ -233,7 +234,7 @@ function Todo({ desk, item, now, ask, off, close }: { desk: string; item: TodoIt
   const link = item.url ? linkLabel(item.url) : null;
   const review = item.url ? runningReview(store.appState, { desk, url: item.url }) : null;
   const due = item.due != null ? todoDue(item.due, now) : null;
-  // the post it came from, where the Desk's chat on show has it (transcript.ts's todoSource): its Show in chat
+  // the post it came from, where the Desk's chat on show has it (transcript/conversation.ts's todoSource): its Show in chat
   const chat = useSyncExternalStore(subscribeState, () => (item.source ? deskChatItems(desk) : null));
   const from = useMemo(() => (chat && item.source ? todoSource(chat, item.source) : null), [chat, item.source]);
   const sheet = useRowSheet(row);
