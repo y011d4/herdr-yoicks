@@ -1,16 +1,11 @@
 /**
- * schedules/Schedules.tsx — a Desk's schedules (Settings' Desks → Schedules, a stopped Desk's too; the Desk's warning line's Open while one fails): its entry's `schedules` in
- * config.json, each a time (at a time once a day, or every so many minutes, only between two times when given; on days;
- * in a zone), what wakes the Desk (every time, or only when a check, a command or script the bridge runs first, finds something
- * new) and the instruction its Desk gets, with an example of the message (wakeExample) as it is typed (the guide's
- * Schedules page). The list says when each runs and what it did last (the State's), with a switch that turns one on or
- * off at once; a tap opens its editor, as does + Add a schedule, and Add from template…, a menu of the bridge's built-in
- * ones (GET /api/config's, filled for this Desk). Nothing else is built in: a schedule is what is typed here.
+ * A Desk's Schedules sheet (Settings' Desks → Schedules; the Desk's warning line's Open while one fails): the list of
+ * its entry's `schedules`, each with a switch saved at once, and one schedule's editor (+ Add a schedule, or Add from
+ * template…, the bridge's templates filled for this Desk).
  *
- * A sheet as Rules' (app/sheet.ts: a history entry of its own, so Back closes it), the whole screen on a phone,
- * centered on a PC. Its saves go over the file the form was filled from (useConfig's save with that rev, as Desk
- * settings'), and the bridge reads them each minute: no restart. A save, a Run now and their failures are said in the
- * sheet, never by a toast (one would lie over the button).
+ * A sheet as Rules' (app/sheet.ts: a history entry of its own, so Back closes it). Its saves go over the file the form
+ * was filled from (useConfig's save with that rev), and the bridge reads them each minute: no restart. A save, a Run
+ * now and their failures are said in the sheet, never by a toast (one would lie over the button).
  */
 import { ActionIcon, Button, Checkbox, Group, Menu, Modal, Paper, Radio, SegmentedControl, Stack, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import { type FocusEvent, type KeyboardEvent, type RefObject, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
@@ -29,9 +24,7 @@ import { useMinute } from '../todos/Todos.tsx';
 
 const sheet = historySheet('schedulesSheet');
 
-/** Opens `name`'s schedules. */
 export const openSchedules = (name: string): void => sheet.open(name);
-/** Closes the sheet (its history entry taken back off, the focus given back). */
 const closeSchedules = (): void => sheet.close();
 
 export function SchedulesSheet() {
@@ -325,7 +318,6 @@ function ScheduleEditor({ s, problem, isNew, desk, timezone, view, now, running,
           {errors.days && <Text fz={12} c="blocked" mb={12} data-field="days-error">{errors.days}</Text>}
           <TextInput ref={tz} label="Time zone" description={`As Europe/Paris; empty: the PC’s (${timezone})`} defaultValue={s.tz} error={err('tz')} data-field="tz" {...field} />
 
-          {/* what wakes the Desk, and with what: the trigger, the check it may run, the instruction and an example of the message */}
           <div data-field="wake">
             <Text fz={14} fw={500} mb={6}>Wake the Desk</Text>
             <Radio.Group value={check ? 'check' : 'always'} onChange={pick((v: string) => setCheck(v === 'check'))} mb={12} data-field="trigger">

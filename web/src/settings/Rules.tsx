@@ -1,11 +1,7 @@
 /**
- * settings/Rules.tsx — a Desk's Rules sheet (Settings' Desks → Rules): the two files its orchestrator's CLAUDE.md loads, a tab
- * each, as they are two files and not three views of one. Your rules: its own local.md, in a text editor with a
- * preview (Edit / Preview and Save belong to that tab alone). Built-in rules: the rules.md yoicks ships, as this
- * orchestrator gets it, read only. A line under the tabs says how the two combine. Mantine's Modal as Settings'
- * (the whole screen on a phone, centered on a PC), on a history entry of its own at the same URL (no hashchange,
- * so no route), so the phone's Back closes it; a close by any other means takes that entry back off, and leaving
- * for another screen closes it.
+ * A Desk's Rules sheet (Settings' Desks → Rules): the two files its orchestrator's CLAUDE.md loads, a tab each, as they
+ * are two files and not two views of one: its own local.md, edited with a preview, and the bundled rules.md, read
+ * only. On a history entry of its own at the same URL (no hashchange, so no route), so the phone's Back closes it.
  *
  * The textarea is uncontrolled, as the composer's: a State push never resets what is being typed, an IME
  * composition included. What is typed is kept on this device as a draft (drafts.ts) with the rev it began
@@ -13,8 +9,8 @@
  * A save names that rev: when local.md changed meanwhile (edited on the PC) the bridge answers 409 with what is
  * there now, and the sheet asks which to keep (the PC's only once what was typed is on the clipboard, or given up by
  * name: over plain HTTP a browser has no clipboard). A saved local.md is read by the orchestrator at its next start:
- * while it runs with the old one (the State's rulesStale), the sheet offers Reload (the same session, started again
- * between turns; the shell's flow, onRulesReload, which holds the Desk through the gap).
+ * while it runs with the old one (the State's rulesStale), the sheet offers Reload (the shell's onRulesReload, which
+ * holds the Desk through the gap).
  */
 import { Button, Group, Modal, SegmentedControl, Tabs, Text, Textarea, Typography } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
@@ -28,16 +24,13 @@ import type { RulesConflict, RulesResponse, RulesSaved } from '../types.ts';
 import { orchestratorLabel } from '../desk/AgentRow.tsx';
 import { historySheet, useSheetEscape } from '../app/sheet.ts';
 
-// the sheet on show (its Desk), on its own history entry: app/sheet.ts
 const sheet = historySheet('rulesSheet');
 
 let reloadDesk: (name: string) => void = () => {};
 /** The shell's Reload of a Desk (it holds the Desk through the gap): the sheet's Reload now. */
 export function onRulesReload(fn: (name: string) => void): void { reloadDesk = fn; }
 
-/** Opens `name`'s rules. */
 export const openRules = (name: string): void => sheet.open(name);
-/** Closes the sheet (its history entry taken back off, the focus given back). */
 export const closeRules = (): void => sheet.close();
 
 /** The text as the bridge stores it: LF line ends, a newline at the end. */
@@ -123,7 +116,6 @@ function Rules({ name }: { name: string }) {
     setDraft(key, text === base.current.text && !saving.current ? '' : `${base.current.rev}\n${text}`);
     noted(text);
   };
-  /** The editor (and the preview) now have `text`. */
   const show = (text: string): void => {
     if (input.current) input.current.value = text;
     setShown(text);

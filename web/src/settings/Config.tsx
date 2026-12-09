@@ -1,7 +1,6 @@
 /**
- * settings/Config.tsx — config.json for the two places of the app that show it: Settings (the bridge's own keys: settings/Settings.tsx)
- * and a Desk's settings (its entry: settings/DeskSettings.tsx). One read and one way to save (useConfig), and what the bridge
- * hasn't taken up yet, with its restart (ConfigStale).
+ * config.json for Settings (the bridge's own keys) and a Desk's settings (its entry): one read and one way to save
+ * (useConfig), and what the bridge hasn't taken up yet, with its restart (ConfigStale).
  */
 import { Button, Paper, Text } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';

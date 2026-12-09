@@ -1,9 +1,4 @@
-/** settings/Settings.tsx — #/settings (in settings/SettingsSheet.tsx), in two parts. Desks: a Desk's rules and schedules (their
- *  sheets) and its entry of config.json (settings/DeskSettings.tsx), on the Desk on screen, another picked beside it. General:
- *  this device's notifications, the connection (the bridge, herdr and the last Claude Code check), the bridge's own
- *  configuration (config.json's keys that are no Desk's, for every device: read from the bridge when it shows, with what
- *  it masks), sign-out and the app's version and build. Over both, the keys config.json has that the bridge hasn't
- *  taken up yet, and its restart. A Desk's ⋮ keeps what is done to its conversation (Compact, Clear, Stop). */
+/** Settings (#/settings, drawn in SettingsSheet.tsx): a Desk's part and General. */
 import { ActionIcon, Button, Group, Image, NavLink, Paper, SegmentedControl, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { clearToken } from '../shared/api.ts';
@@ -87,14 +82,10 @@ type Profile = ConfigResponse['launchProfiles'][number];
 const BUILTIN_PROFILES = ['claude', 'codex', 'opencode']; // agent_lifecycle.go's defaultLaunchProfiles: always there
 const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/; // a new one's: a word for --profile (the file may have others)
 
-/** config.json's launch_profiles, over the built-in three: what a Desk's agent_start, `yoicks agent start --profile` and
- *  Clear start a worker with. No program is refused: the token already reaches a shell. A profile's command is changed
- *  in a field under its row, one argument per line (no quoting to get wrong), the program first; one the file adds can
- *  be taken out, a built-in one it sets put back; Add a profile names one more (its name then stays, as a Desk's). Each
- *  save goes over the file as it was when its editor opened, so a change made meanwhile elsewhere is a conflict, not a
- *  loss: the editor stays, with what was typed, over the file as read again. A command is saved exactly as typed (no
- *  trimming): an empty line, which would be an empty argument, is refused rather than dropped. The bridge takes them up
- *  at its restart. */
+/** config.json's launch_profiles, over the built-in three. No program is refused: the token already reaches a shell.
+ *  A command is typed one argument per line (no quoting to get wrong) and saved exactly as typed: an empty line, which
+ *  would be an empty argument, is refused rather than dropped. Each save goes over the file as it was when its editor
+ *  opened, so a change made meanwhile elsewhere is a conflict, not a loss: the editor stays, with what was typed. */
 function LaunchProfiles({ profiles, rev, locked, onSave }:
   { profiles: Profile[]; rev: string; locked: boolean; onSave: (changes: Record<string, string[] | null>, rev: string) => Promise<SaveResult> }) {
   // the editor on show: the profile's name (null: one more), the file's rev as it opened, and whether its command as it
@@ -185,10 +176,8 @@ function LaunchProfiles({ profiles, rev, locked, onSave }:
   );
 }
 
-/** The bridge's own keys of config.json (useConfig), and their form: the periodic check, saved at once over the file
- *  as read, the public URL and the launch profiles. ntfy and what the bridge listens on are read only:
- *  ntfy's address is a secret, and a changed host or port would leave the phone outside. The Desks are Settings' other
- *  part. */
+/** The bridge's own keys of config.json. ntfy and what the bridge listens on are read only: ntfy's address is a secret,
+ *  and a changed host or port would leave the phone outside. */
 function Config({ state }: { state: AppState | null }) {
   const { config, error, busy, save } = useConfig(state);
   if (!config) return error ? <Section title="Bridge"><Row label="config.json" value={error} /></Section> : null;
@@ -290,7 +279,6 @@ function General({ onSignedOut }: { onSignedOut: () => void }) {
   );
 }
 
-/** A group of rows on the surface, under its title in small capitals. */
 export function Section({ title, children }: { title: string; children: ReactNode }) {
   return (
     <Paper className="settings-section overflow-hidden" withBorder radius={10} bg="dark.7" mb={20}>
@@ -302,8 +290,7 @@ export function Section({ title, children }: { title: string; children: ReactNod
   );
 }
 
-/** A row: its label at the left, its value (or what is given) at the right; a rule between rows. The class names
- *  are the hooks e2e reads the rows by. */
+/** The class names are the hooks e2e reads the rows by. */
 function Row({ label, hint, value, valueId, children }: { label?: string; hint?: string; value?: string; valueId?: string; children?: ReactNode }) {
   return (
     <Group className="settings-row min-h-11 border-b border-(--color-border) px-4 py-3.5 last:border-b-0" gap={12} wrap="nowrap">
@@ -317,10 +304,9 @@ function Row({ label, hint, value, valueId, children }: { label?: string; hint?:
 type Part = 'desks' | 'general';
 const PARTS = [{ value: 'desks', label: <span data-part="desks">Desks</span> }, { value: 'general', label: <span data-part="general">General</span> }];
 
-/** Settings, in two parts: Desks (a Desk's rules, schedules and entry of config.json: DeskPart) and General (this device,
- *  the connection, the bridge's own keys, sign-out, the version). It opens on the Desk on screen, or the one
- *  openSettings named ('+': the form for one more Desk); another is picked with chips on a phone, a list at the left on a
- *  PC. What config.json has that the bridge hasn't taken up (and its restart) is over both. */
+/** Settings, in two parts: Desks (DeskPart) and General. It opens on the Desk on screen, or the one openSettings named
+ *  ('+': the form for one more Desk). What config.json has that the bridge hasn't taken up (and its restart) is over
+ *  both. */
 export function Settings({ onSignedOut }: { onSignedOut: () => void }) {
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const wide = useWide();
@@ -412,7 +398,6 @@ function DeskPart({ name, takeField, onAdded }: { name: string; takeField: () =>
   );
 }
 
-/** A row that opens a sheet: its label (and a hint under it), what it has at the right, and ›. */
 function LinkRow({ action, label, hint, value, danger, onClick }: { action: string; label: string; hint: string; value: string; danger?: boolean; onClick: () => void }) {
   return (
     <UnstyledButton className="settings-row flex min-h-11 w-full items-center gap-3 border-b border-(--color-border) px-4 py-3.5 last:border-b-0 hover:bg-(--color-surface-2)"

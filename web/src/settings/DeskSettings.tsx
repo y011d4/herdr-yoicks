@@ -1,13 +1,11 @@
 /**
- * settings/DeskSettings.tsx — a Desk's files on the PC (its desk.json and env.json, in its dir desks/<name>/), in Settings' Desks (settings/Settings.tsx, under the
- * Desk's Rules and Schedules): its label, the two directories of its env (its Claude account, its Codex home), its
- * repositories (its composer's picker offers them), its env's other variables (by name alone: a value is set anew or taken out, never shown), its place among the Desks, and
- * taking it out. One more Desk is the same form with a name to give (NEW_DESK: the "+" after the Desks, in Settings,
- * the PC's rail and a phone's drawer of Desks: addDesk).
+ * A Desk's entry (its desk.json and env.json, in desks/<name>/) in Settings' Desks. Its env's other variables go by
+ * name alone: a value is set anew or taken out, never shown. One more Desk is the same form with a name to give
+ * (NEW_DESK).
  *
  * The form saves over the files its fields were filled from (useConfig's save with that rev): a file changed meanwhile,
  * on the PC or by another device, is shown again instead, the change not made. The bridge reads its Desks at its start,
- * so each save here waits for a restart: Settings' banner (ConfigStale) says so, over both its parts.
+ * so each save here waits for a restart (Settings' ConfigStale banner).
  */
 import { Button, Group, PasswordInput, Text, Textarea, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
@@ -21,7 +19,6 @@ import { Section } from './Settings.tsx';
 
 /** The form for one more Desk: no Desk's name (they are letters, digits, - and _). */
 export const NEW_DESK = '+';
-/** Opens Settings on the form for one more Desk. */
 export const addDesk = (): void => openSettings(NEW_DESK);
 
 type DeskFields = NonNullable<ConfigEdit['orchestrators']>[number];
@@ -33,12 +30,10 @@ const pathError = (path: string): string => (path === '' || path.startsWith('/')
 // an entry as the form has it: a label that is only the name's stand-in is none
 const fields = (o: ConfigDesk): DeskFields => ({ name: o.name, label: o.label === o.name ? '' : o.label, claudeConfigDir: o.claudeConfigDir, codexHome: o.codexHome });
 
-/** A Desk's fields: its label, its env's two directories and its repositories (`repos`, one per line, saved with them); a
- *  new one's name too, which then stays (its directory, its
- *  to-do list, its session and the app's own records go by it). Uncontrolled inputs, read on Save; what the bridge
- *  refuses shows under them. Move earlier and Move later (`place`: where it is among how many) save the fields as they
- *  are too, with its new place: what was typed isn't dropped by a move. So does a change to its env's other variables
- *  (`env`: their names; the bridge sends no value): one's value set anew, one taken out after a confirm, one more. */
+/** A Desk's fields; a new one's name too, which then stays (its directory, its to-do list, its session and the app's
+ *  own records go by it). Uncontrolled inputs, read on Save. Move earlier and Move later (`place`: where it is among how
+ *  many) save the fields as they are too, so what was typed isn't dropped by a move; so does a change to its env's other
+ *  variables (`env`: their names; the bridge sends no value). */
 function DeskEditor({ desk, taken, locked, place, env, repos = [], saved, onSave, extra, takeField }:
   { desk: DeskFields | null; taken: string[]; locked: boolean; place?: { at: number; of: number }; env?: string[]; repos?: string[]; saved: boolean;
     takeField?: () => SettingsField | null;
@@ -73,7 +68,6 @@ function DeskEditor({ desk, taken, locked, place, env, repos = [], saved, onSave
     setBusy(false); // saved: the sheet fills the fields again from the file (this editor is gone by then)
     if (failed) setErrors(change ? { env: failed } : { save: failed });
   };
-  /** The variable on edit gets the value typed (a new one: its name too). */
   const setEnv = (): void => {
     const n = setting || envName.current!.value.trim(), v = envValue.current!.value.trim();
     const bad = { envName: setting ? '' : !ENV_NAME.test(n) ? 'Letters, digits and _, not starting with a digit' : (env ?? []).includes(n) ? 'It is there: replace its value' : '',

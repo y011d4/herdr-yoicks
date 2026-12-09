@@ -1,15 +1,11 @@
 /**
- * settings/SettingsSheet.tsx — Settings (#/settings) in front of the screen it was opened from (app/App.tsx keeps
- * that screen as it is under it, a Desk running): Mantine's Modal, centered on a wide screen (lg, 1024px),
- * the whole screen, sliding up, on a phone. ✕, a tap outside, Escape and the phone's Back close it (nav.ts's
- * closeOverlay; Back is the hash change itself; Escape only with no confirm over it: sheet.ts's useSheetEscape). The focus starts at its top, not on ✕ (whose ring would
- * show when it opens by no tap, a notification's), and goes back to what opened it. No scroll lock: nothing
- * under it scrolls the page.
+ * Settings (#/settings) over the screen it was opened from (app/App.tsx keeps that screen under it, a Desk running).
+ * Escape closes it only with no confirm over it (sheet.ts's useSheetEscape). The focus starts at its top, not on ✕,
+ * whose ring would show when it opens by no tap (a notification's). No scroll lock: nothing under it scrolls the page.
  *
  * Its body scrolls, not the sheet: Mantine's own layout scrolls the whole sheet under a sticky header, so whatever
- * is scrolled into view (a focused field, a row brought up by its keyboard, the banner a part shot asks for) lands at
- * the scroller's top, which is under that header. With the header outside the scroller nothing can. On a PC the sheet
- * has a height of its own and Settings' two panes scroll each (its list of Desks, the part on show).
+ * is scrolled into view (a focused field, a row brought up by its keyboard) lands at the scroller's top, which is
+ * under that header. On a PC the sheet has a height of its own and Settings' two panes scroll each.
  */
 import { Modal } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';

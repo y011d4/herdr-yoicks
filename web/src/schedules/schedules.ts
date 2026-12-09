@@ -14,7 +14,6 @@ export const MAX_SCHEDULES = 10;
 export const MAX_LABEL = 40;
 export const MAX_PROMPT = 1000;
 
-/** A day's short name, as the form's chips and daysText write it: "Mon". */
 export const dayName = (d: string): string => d[0].toUpperCase() + d.slice(1);
 
 /** A schedule's days in a few words: every day, weekdays, weekends, else the days ("Mon, Wed"). */
@@ -34,7 +33,6 @@ export function clockTime(typed: string): string | null {
   return `${m[1].padStart(2, '0')}:${m[2] ?? '00'}`;
 }
 
-/** "every 5 min", "every hour", "every 2 h". */
 const everyText = (n: number): string => (n % 60 ? `every ${n} min` : n === 60 ? 'every hour' : `every ${n / 60} h`);
 
 /** When a schedule runs: "18:00 · weekdays", "every 5 min · 09:00–19:00 · every day · Asia/Tokyo". */
