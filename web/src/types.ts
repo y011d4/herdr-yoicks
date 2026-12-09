@@ -4,7 +4,7 @@
  * internal/bridge/contract_test.go and `pnpm run check:contract` keep the two in step.
  */
 
-import type { ImageAttachment } from './image.ts';
+import type { ImageAttachment } from './shared/image.ts';
 import type { AskQuestion, TimelineItem } from './transcript.ts';
 
 export type AgentStatus = 'idle' | 'working' | 'blocked' | 'done' | 'unknown';
@@ -88,7 +88,7 @@ export interface AppState {
   configStale: string[];
   /** whether crit (a diff review tool) is on the bridge's PATH: agents' and PRs' Review diff (POST /api/crit) */
   crit: boolean;
-  /** the reviews in crit: those running, then those finished that no one could take (ui/Review.tsx) */
+  /** the reviews in crit: those running, then those finished that no one could take (review/Review.tsx) */
   critReviews: CritReview[];
 }
 

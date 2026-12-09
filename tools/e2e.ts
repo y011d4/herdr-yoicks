@@ -17,7 +17,7 @@
  * shots needs no herdr and no bridge: it serves tools/shots-fixture.ts's made-up data and a web build for the shots
  * (DIR = a `pnpm exec vite build --mode shots` web/dist), and shoots, before and after: each full screen (the fixture's
  * `scenes`) on a phone and a PC (or the sizes it names), <scene>-<phone|pc>.<side>.png, and
- * each component drawn alone at its sizes (web/src/shots.tsx: #/shot/<name>, whose list the after side's #/shot gives; a build without it, from before them,
+ * each component drawn alone at its sizes (web/src/shots/index.tsx: #/shot/<name>, whose list the after side's #/shot gives; a build without it, from before them,
  * gets a 1x1 PNG for each), <name>-<size>.<side>.png: its box with any dropdown it opened. It writes for each changed
  * one <name>.diff.png (where its pixels differ), and manifest.json (screen, or part: a component; which changed: the
  * PNGs' bytes differ; how many pixels) into --out. A component's shot has nothing of the app's layout in it, so a
@@ -1937,7 +1937,7 @@ async function w1(c: Ctx) {
 
 /** W2: on a PC (1280px) an agent row shows no action at rest, and under the pointer its actions (Open in herdr, ⋯) in its
  *  time's and status's place: on its first line, at its right end (8px in, where a to-do item's ✓ Done and ⋯ end), the time
- *  and the status hidden meanwhile; its menu (a click on its row in BASE's Desk panel: Dashboard.tsx's AgentRow) stops it:
+ *  and the status hidden meanwhile; its menu (a click on its row in BASE's Desk panel: AgentRow.tsx) stops it:
  *  Stop agent… turns the row into its confirm (no dialog), whose Keep sends nothing and puts the row back, and whose Stop
  *  sends one DELETE /api/panes/<it> and the pane goes, the Desk staying (no drawer).
  *  No Ask there: BASE is stopped, no orchestrator to ask. Its agent, wc-rowstop, is its own (cat in a shell report-agent'ed
@@ -2029,7 +2029,7 @@ const cardOf = (paneId: string) => `document.querySelector('#chat-log [data-ques
 
 /** W3: on a PC (1280px), a blocked agent of a running Desk (wc-h1) with no notice of it in its chat and no question in a
  *  transcript, its screen a permission as Claude Code draws one: its card at the chat's end, read off its screen
- *  (ui/QuestionCard.tsx: its /question read, none, then its screen), always open: the prompt and every answer; its row's
+ *  (questions/QuestionCard.tsx: its /question read, none, then its screen), always open: the prompt and every answer; its row's
  *  Answer… in the Desk's column brings the chat to it, marked, its first answer focused (nav.ts's answerAgent); a click on
  *  Yes sends one POST /api/panes/<it>/answer of its digit and the prompt's identity, which the bridge checks against the
  *  screen (200), and the card says what was answered; reported working, the card goes. */
@@ -3614,7 +3614,7 @@ function block(): number {
   return 0;
 }
 
-// ── shots: the PR screenshots (tools/shots-fixture.ts's screens, web/src/shots.tsx's components; see the header) ──
+// ── shots: the PR screenshots (tools/shots-fixture.ts's screens, web/src/shots/index.tsx's components; see the header) ──
 
 const SHOTS_PORT = 8397;
 
@@ -3644,14 +3644,14 @@ const DIFF_JS = `async (b, a) => {
 const SIZES = [
   { id: 'phone', metrics: { width: 390, height: 844, deviceScaleFactor: 2, mobile: true } },
   { id: 'pc', metrics: { width: 1280, height: 800, deviceScaleFactor: 1, mobile: false } },
-  // the narrowest phone, for the components that ask for it (shots.tsx's sizes); its name ends as a phone's: the viewer
+  // the narrowest phone, for the components that ask for it (shots/index.tsx's sizes); its name ends as a phone's: the viewer
   // shows those at 2x
   { id: 'narrow-phone', metrics: { width: 320, height: 640, deviceScaleFactor: 2, mobile: true } },
 ];
 
 /** A bridge's stand-in over the fixture, loopback only: its reads, a /ws that sends the State once, and the web build
  *  use() last chose (but sw.js: a service worker would only add a step). Writes answer ok and change nothing (a Desk's
- *  ■ also gives the fixture's `restore` back): a component that needs another State makes it (web/src/shots.tsx). One
+ *  ■ also gives the fixture's `restore` back): a component that needs another State makes it (web/src/shots/index.tsx). One
  *  server for both builds, on SHOTS_PORT in every run: the origin shows on screen (Settings' Bridge URL). */
 async function fixtureServer(): Promise<{ url: string; use: (dist: string) => void; close: () => void }> {
   const f = await import('./shots-fixture.ts');
@@ -3717,11 +3717,11 @@ async function fixtureServer(): Promise<{ url: string; use: (dist: string) => vo
   };
 }
 
-/** Each component's own PNG where a build doesn't draw it (one from before shots.tsx, or from before the component
+/** Each component's own PNG where a build doesn't draw it (one from before shots/index.tsx, or from before the component
  *  came): a 1x1 one, which the diff shows against the other side's. */
 const NO_SHOT = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYAAAAAYAAjCB0C8AAAAASUVORK5CYII=', 'base64');
 
-/** In a component's page (web/src/shots.tsx): its box ([data-shot-clip], scrolled into view) with whatever it opened
+/** In a component's page (web/src/shots/index.tsx): its box ([data-shot-clip], scrolled into view) with whatever it opened
  *  over the page (a menu's or a popover's dropdown, Mantine's), in whole pixels within the viewport; null: none. */
 const BOX_JS = `(async () => {
   const e = document.querySelector('[data-shot-clip]');
@@ -3814,14 +3814,14 @@ async function shots(o: Record<string, any>): Promise<number> {
       await settle(ev, `${scene.name}-${size.id}`);
       return { png: await capture(S), ready };
     });
-    /** A component alone (web/src/shots.tsx's #/shot/<name>), once its page says it is drawn (10 s at most). */
+    /** A component alone (web/src/shots/index.tsx's #/shot/<name>), once its page says it is drawn (10 s at most). */
     const component = (name: string, size: typeof SIZES[number]) => page(size, `#/shot/${name}`, async (S, ev) => {
       const ready = (await waitFn(() => ev('document.body.dataset.shot'), 10_000)).v === 'ready';
       if (ready) await settle(ev, `${name}-${size.id}`);
       const box = ready ? await ev(BOX_JS) : null;
       return box ? { png: await capture(S, box), ready: true } : { png: NO_SHOT, ready: false };
     });
-    // the components each build draws alone (shots.tsx's list, at #/shot); none in a build from before them
+    // the components each build draws alone (shots/index.tsx's list, at #/shot); none in a build from before them
     type Listed = Array<{ name: string; sizes: string[] }>;
     const listed: Record<string, Listed | null> = {};
     for (const [side, d] of sides) {
@@ -3843,7 +3843,7 @@ async function shots(o: Record<string, any>): Promise<number> {
     const size = scenes.flatMap((s) => s.sizes ?? []).find((id) => !SIZES.some((z) => z.id === id));
     if (size) throw new Error(`shots: no size ${size} (tools/shots-fixture.ts's scenes, e2e.ts's SIZES)`);
     const bad = names.find((n, i) => !/^[a-z0-9-]{1,64}$/.test(n) || names.indexOf(n) !== i);
-    if (bad) throw new Error(`shots: ${bad} is twice or not [a-z0-9-] (tools/shots-fixture.ts, web/src/shots.tsx)`);
+    if (bad) throw new Error(`shots: ${bad} is twice or not [a-z0-9-] (tools/shots-fixture.ts, web/src/shots/index.tsx)`);
     /** An expression's value in a blank page of its own. */
     const inPage = async (expression: string) => {
       const { browserContextId } = await c.send('Target.createBrowserContext');

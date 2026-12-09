@@ -19,7 +19,7 @@ herdr plugin link "$(pwd)"
 ```
 
 The bridge and CLI are Go (`cmd/yoicks`, `internal/bridge`). The PWA is TypeScript and React
-under `web/src/` (`main.tsx` starts the shell, `ui/App.tsx`), built by Vite to `web/dist` and
+under `web/src/` (`main.tsx` starts the shell, `app/App.tsx`), built by Vite to `web/dist` and
 embedded in the binary.
 
 ```bash

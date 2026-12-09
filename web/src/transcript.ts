@@ -2,7 +2,7 @@
  * transcript.ts — Claude Code's transcript items (TimelineItem) for the chat view, pure: the markdown
  * of its prose as escaped HTML (renderMarkdown, inlineMarkdown), the [yoicks] notices of a user turn,
  * what a Desk's chat keeps (conversationItems, latestActivity), and its posts' topic (or older thread) tags and the topics
- * they make (splitThread, topicItems). ui/ChatLog.tsx draws the items;
+ * they make (splitThread, topicItems). chat/ChatLog.tsx draws the items;
  * pane-view.ts owns the container and its live updates.
  *
  * TimelineItem mirrors the Go bridge's (internal/bridge/types.go): the two share
@@ -297,7 +297,7 @@ export function renderMarkdown(src: string): string {
 const YOICKS_NOTICE = /^\[yoicks\] /;
 // a notice about a worker, named as herdr names agents: its status change (`<name>: <from> → <to>`), start
 // (`started <name> (pane …`) or task (`sent to <name>: …`, `not sent to <name>: …`); the name is a button that
-// opens it (ui/ChatLog.tsx's Notice): [1] what comes before it, [2] the name, [3] the rest
+// opens it (chat/ChatLog.tsx's Notice): [1] what comes before it, [2] the name, [3] the rest
 export const WORKER_NOTICE = /^(\[yoicks\] (?:started |(?:not )?sent to )?)([a-z][a-z0-9_-]{0,31})((?:: | \(pane ).*)$/s;
 // a schedule's wake-up (schedule.go's scheduleMessage): the user's instruction, each later line of it a `[yoicks] | …`
 export const INSTRUCTION = /^\[yoicks\] the user's instruction for it: /;
@@ -312,7 +312,7 @@ const INTERRUPTED = /^\[Request interrupted by user(?: for tool use)?\]$/;
 /** Whether `it` is that turn (those very words as an image's caption, or as a question's answer, are the user's). */
 export const isInterrupt = (it: TimelineItem): boolean =>
   it.kind === 'user' && !it.images?.length && !fromTool.has(it) && INTERRUPTED.test(it.text.trim());
-// where a compaction cut the conversation, or a /compact failed (the bridge's lines at the transcript's own: ui/ChatLog.tsx's
+// where a compaction cut the conversation, or a /compact failed (the bridge's lines at the transcript's own: chat/ChatLog.tsx's
 // divider): Claude Code's own, mid-turn, is no turn's start
 export const COMPACTION = /^\[yoicks\] (?:compacted(?<auto> automatically)?|compaction (?<failed>failed)(?:: (?<why>[\s\S]*))?)$/;
 
@@ -377,7 +377,7 @@ const STATUS_NOTICE = /^\[yoicks\] ([a-z][a-z0-9_-]{0,31}): [a-z]+ → ([a-z]+)/
 /**
  * Where a Desk's chat (`items`) last told each worker's status, for those it last told turned blocked: by item index, the
  * positions of those lines among its notices (splitNotices' before, then after). The chat's card of what the worker
- * waits on goes under that line alone (ui/ChatLog.tsx's WorkerAsks), not under an earlier wait's.
+ * waits on goes under that line alone (chat/ChatLog.tsx's WorkerAsks), not under an earlier wait's.
  */
 export function lastBlocked(items: TimelineItem[]): Map<number, number[]> {
   const last = new Map<string, [number, number] | null>();
@@ -529,7 +529,7 @@ function afterTodo(post: TimelineItem, calls: Map<string, ToolUse>): TimelineIte
 
 /** Where the to-do items a `todo` call added came from in a Desk's chat (todoSource). */
 export interface TodoSource {
-  /** the quote lines (ui/ChatLog.tsx's data-quote) of the posts to show, the best first (a question card: its call's id, its data-call) */
+  /** the quote lines (chat/ChatLog.tsx's data-quote) of the posts to show, the best first (a question card: its call's id, its data-call) */
   lines: string[];
   /** the post after the call, the last of `lines` */
   post: TimelineItem;
@@ -638,7 +638,7 @@ export function splitThread(text: string): ThreadTag {
   return { names, summary: colon < 0 ? '' : oneLine(m[2].slice(colon + 1)), body, ...(topic ? { topic: topic[1] } : {}) };
 }
 
-// whether a post shows anything in a Desk's chat: its words, or its tag's heading (a summary, or several workers: ui/ChatLog.tsx's ThreadHead)
+// whether a post shows anything in a Desk's chat: its words, or its tag's heading (a summary, or several workers: chat/ChatLog.tsx's ThreadHead)
 const shows = (post: string): boolean => { const t = splitThread(post); return !!t.body.trim() || !!t.summary || t.names.length > 1; };
 
 // the bridge's line that names a worker without WORKER_NOTICE's form: a to-do item of its ticked off by the user
@@ -652,7 +652,7 @@ const CALL_NOTICE = /^\[yoicks\] (?:started |(?:not )?sent to |removed )/;
 // tool's result, an interrupt's or a compaction's line, which come within a turn)
 const isTurn = (it: TimelineItem): it is Extract<TimelineItem, { kind: 'user' }> =>
   it.kind === 'user' && !fromTool.has(it) && !isInterrupt(it) && !CALL_NOTICE.test(it.text) && !COMPACTION.test(it.text);
-// the quote lines an item can be replied to with, as the chat's Reply makes them (ui/ChatLog.tsx's Repliable); each item's once
+// the quote lines an item can be replied to with, as the chat's Reply makes them (chat/ChatLog.tsx's Repliable); each item's once
 const replies = new WeakMap<TimelineItem, string[]>();
 const replyLines = (it: TimelineItem): string[] => {
   if (!replies.has(it)) replies.set(it, quotesOf(it));
@@ -741,7 +741,7 @@ export function topicItems(items: TimelineItem[]): Topics {
 /** A post of the Desk's that waits on the user's reply (awaitingReply). */
 export interface Awaiting {
   post: TimelineItem;
-  /** its quote line (ui/ChatLog.tsx's data-quote): where the chat shows it */
+  /** its quote line (chat/ChatLog.tsx's data-quote): where the chat shows it */
   line: string;
   /** what it is about: its tag's summary, else its first line */
   text: string;
@@ -822,7 +822,7 @@ export function latestActivity(items: TimelineItem[], prev: string | null): stri
 
 // A reply (a Desk's Reply on a message, or Ask on a to-do item or an agent): the message sent starts with one quote line,
 // a Markdown blockquote the orchestrator reads as it is, then a blank line and the user's words. The line
-// names what it quotes (`of`), and the chat finds a message's original by it (ui/ChatLog.tsx's data-quote). Add to to-do on
+// names what it quotes (`of`), and the chat finds a message's original by it (chat/ChatLog.tsx's data-quote). Add to to-do on
 // an orchestrator's message sends its line alone (`add`): rules.md has the orchestrator put what it asks of the user on
 // the to-do list.
 export type QuoteOf = 'you' | 'me' | 'notice' | 'todo' | 'agent' | 'add';
@@ -922,5 +922,5 @@ export function quotedWorker(q: Quote | null): string | undefined {
   return q?.of === 'agent' ? q.excerpt.split(' — ')[0] : q?.of === 'todo' ? TODO_WORKER.exec(q.line)?.[1] : undefined;
 }
 
-/** The data-quote of the message `q` quotes (ui/ChatLog.tsx): its line, but an Add to to-do's is its orchestrator's message's Reply line. */
+/** The data-quote of the message `q` quotes (chat/ChatLog.tsx): its line, but an Add to to-do's is its orchestrator's message's Reply line. */
 export const originalLine = (q: Quote): string => (q.of === 'add' ? `> ${QUOTE_HEAD.you}: ${q.excerpt}` : q.line);

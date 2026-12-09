@@ -10,8 +10,8 @@
 @import '@mantine/core/styles.layer.css';
 @import './style.css' layer(app);
 @import 'tailwindcss/utilities.css' layer(utilities) source('./src');
-/* shots.tsx (the PR screenshots' components, only in a `--mode shots` build) takes no part: the CSS is the app's in either build */
-@source not './src/shots.tsx';
+/* shots/ (the PR screenshots' components, only in a `--mode shots` build) takes no part: the CSS is the app's in either build */
+@source not './src/shots';
 /* nor do the tests beside the sources */
 @source not './src/**/*.test.*';
 
@@ -27,12 +27,12 @@
 }
 
 /* a mouse (composer-keys.ts's DESKTOP_QUERY, whatever the width): a to-do item's ○ is a touch screen's alone, its
-   ✓ Done and ⋯ a mouse's, on hover (ui/Todos.tsx) */
+   ✓ Done and ⋯ a mouse's, on hover (todos/Todos.tsx) */
 @custom-variant mouse (@media (hover: hover) and (pointer: fine));
 /* anything else (a touch screen, a phone): what `mouse` leaves out, never the width (a to-do item swiped or pressed long) */
 @custom-variant touch (@media not all and (hover: hover) and (pointer: fine));
 
-/* a Desk's typing dots (ui/ChatLog.tsx's Typing: motion-safe:animate-typing) */
+/* a Desk's typing dots (chat/ChatLog.tsx's Typing: motion-safe:animate-typing) */
 @theme {
   --animate-typing: typing 1.2s ease-in-out infinite;
   @keyframes typing { 0%, 60%, 100% { opacity: 0.35; } 30% { opacity: 1; } }
