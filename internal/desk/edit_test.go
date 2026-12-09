@@ -9,6 +9,7 @@ import (
 	"path/filepath"
 	"slices"
 	"strings"
+	"syscall"
 	"testing"
 
 	"github.com/y011d4/herdr-yoicks/internal/fsx"
@@ -444,6 +445,41 @@ func TestSaveNothingAndTheFirstFile(t *testing.T) {
 	f.cfg.DataDir = ""
 	if what, code := f.at(t, f.rev(), `{"orchestrators": [{"name": "other"}]}`); code != "error" || !strings.Contains(what, "no data dir") {
 		t.Errorf("no data dir: %s %s", code, what)
+	}
+}
+
+// A file written by hand (one line, its own spacing) is rewritten only for a change of its content: a save of nothing
+// leaves every file as it is, and one of another key leaves the Desks' files, with no backup.
+func TestSaveKeepsFilesAsWritten(t *testing.T) {
+	f := newFixture(t, `{"port": 8399}`, `personal|{"label": "P"}|{"EDITOR": "vi"}`)
+	if what := f.save(t, `{"orchestrators": [{"name": "personal", "label": "P"}]}`); what != "" || f.file("") != `{"port": 8399}` {
+		t.Errorf("a save of nothing: %q\n%s", what, f.file(""))
+	}
+	f.save(t, `{"canary": false}`)
+	backups, _ := os.ReadDir(filepath.Join(f.cfg.DataDir, "desks", "personal", "backups"))
+	if got := f.file("personal/desk.json") + f.file("personal/env.json"); got != `{"label": "P"}{"EDITOR": "vi"}` || len(backups) != 0 {
+		t.Errorf("a save of canary rewrote a Desk's files: %s %v", got, backups)
+	}
+}
+
+// A new Desk whose files can't be written leaves no dir behind, which would be no Desk's: the same save goes through
+// once they can.
+func TestSaveNewDeskThatFails(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("root writes into a dir of mode 0")
+	}
+	f := newFixture(t, "", "personal|{}\n|")
+	edit := `{"orchestrators": [{"name": "personal"}, {"name": "side"}]}`
+	var what, code string
+	func() {
+		defer syscall.Umask(syscall.Umask(0o777)) // its dir is made with mode 0: nothing can be written in it
+		what, code = f.at(t, f.rev(), edit)
+	}()
+	if left, _ := os.ReadDir(filepath.Join(f.cfg.DataDir, "desks")); code != "error" || len(left) != 1 {
+		t.Fatalf("a write that fails: %s %s, left %v", code, what, left)
+	}
+	if f.save(t, edit); f.file("side/desk.json") != "{}\n" {
+		t.Errorf("side's desk.json: %q", f.file("side/desk.json"))
 	}
 }
 

@@ -144,9 +144,9 @@ model, account, fsx and schedule, its own `Logf`: `config.go` (`Config`, `Orches
   lays them into the file's object as entries (desk.json's members under the dir's name) and their env by name,
   `apply` edits them, and `splitDesks` takes them back out, each entry its Desk's desk.json, its env its env.json (one
   taken empty is written `{}`: a save never deletes), their order config.json's `desk_order`; each through `fsx.SaveText`
-  with its own rev and its Desk's `backups/`, a new Desk's dir made first (one there that is no Desk: 409), env.json
-  before desk.json, config.json last. A Desk entry's `env` is the changes to its other variables, by name (`envEditError`:
-  a value sets one, null takes one out, one not named stays; setting what a Start refuses, `Refused`, or what never
+  with its own rev and its Desk's `backups/`, a new Desk's written in a dir of another name, then renamed (one there that
+  is no Desk: 409), env.json before desk.json, config.json last. A Desk entry's `env` is the changes to its other
+  variables, by name (`envEditError`: a value sets one, null takes one out, one not named stays; setting what a Start refuses, `Refused`, or what never
   reaches the child, `TERM` and `HERDR_*`, is refused, taking one out never; nothing else, `PATH` and a proxy neither:
   the token is the boundary, and it already reaches a shell): a value goes in and no answer, log line or notification
   has it (`notes` names the variables). `launchProfiles` is the changes to `launch_profiles` by name, as `env`'s (an argv

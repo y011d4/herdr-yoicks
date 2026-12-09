@@ -557,6 +557,7 @@ func Save(cfg Config, edit ConfigEdit, baseRev string, runner func(name string) 
 			return refuse(409, "not_editable", "config.json isn't a JSON object: fix it at the PC")
 		}
 	}
+	was := indented(top) // the file as a save writes it: only a change of its content is written (one written by hand stays)
 	var parsed map[string]any
 	json.Unmarshal(content, &parsed)
 	desks, err := readDeskTexts(cfg.DataDir, deskOrder(parsed))
@@ -609,7 +610,7 @@ func Save(cfg Config, edit ConfigEdit, baseRev string, runner func(name string) 
 		top.Set("desk_order", names)
 	}
 	out := indented(top)
-	configSame := bytes.Equal(out, content) || rev == "" && len(top) == 0
+	configSame := bytes.Equal(out, was)
 	same := configSame && !slices.ContainsFunc(desks, func(d deskText) bool { return takesOut(d.name) }) &&
 		!slices.ContainsFunc(outs, func(o deskOut) bool { return !o.deskSame || !o.envSame })
 	if same { // a Save with nothing changed: nothing to write, log or tell
@@ -654,7 +655,8 @@ func Save(cfg Config, edit ConfigEdit, baseRev string, runner func(name string) 
 			notes = append(notes, d.name+"'s files moved to "+abbrevHome(to, home))
 		}
 	}
-	// each Desk's env.json, then its desk.json (a new one's dir is a Desk once that is there), then config.json.
+	// each Desk's env.json, then its desk.json (a new one's in a dir of another name, renamed once both are there), then
+	// config.json.
 	// ponytail: a file changed on disk meanwhile is a 409 after the ones before it were written (the app shows them all
 	// again, those changes made); a save of them all at once would need one file
 	for _, o := range outs {
@@ -662,28 +664,39 @@ func Save(cfg Config, edit ConfigEdit, baseRev string, runner func(name string) 
 			continue
 		}
 		dir := filepath.Join(cfg.DataDir, "desks", o.name)
-		if o.new { // its dir: one there that is no Desk (no desk.json) is the user's, never taken over
+		at := dir
+		if o.new { // made whole under a name no Desk has: a dir left by a write that failed would be no Desk's, refused
+			// as "exists" from then on
 			err := os.MkdirAll(filepath.Dir(dir), 0o700)
 			if err == nil {
-				err = os.Mkdir(dir, 0o700)
+				at, err = os.MkdirTemp(filepath.Dir(dir), "."+o.name+"-") // 0700
 			}
-			if errors.Is(err, fs.ErrExist) {
-				return refuse(409, "exists", abbrevHome(dir, home)+" is there already, and isn't a Desk's: move it away at the PC")
-			} else if err != nil {
+			if err != nil {
 				return refuse(500, "error", "could not make "+dir+": "+err.Error())
 			}
+			defer os.RemoveAll(at) // gone already once renamed
 		}
 		if !o.envSame {
-			_, err := fsx.SaveText(filepath.Join(dir, "env.json"), filepath.Join(dir, "backups", "env.json"), o.envRev, o.env, now)
+			_, err := fsx.SaveText(filepath.Join(at, "env.json"), filepath.Join(at, "backups", "env.json"), o.envRev, o.env, now)
 			if err != nil {
 				return "", "", saveError(o.name+"'s env.json", err)
 			}
 		}
 		if !o.deskSame {
-			_, err := fsx.SaveText(filepath.Join(dir, "desk.json"), filepath.Join(dir, "backups", "desk.json"), o.deskRev, o.desk, now)
+			_, err := fsx.SaveText(filepath.Join(at, "desk.json"), filepath.Join(at, "backups", "desk.json"), o.deskRev, o.desk, now)
 			if err != nil {
 				return "", "", saveError(o.name+"'s desk.json", err)
 			}
+		}
+		if !o.new {
+			continue
+		}
+		// one there that is no Desk (no desk.json) is the user's, never taken over (ponytail: but an empty one made since the
+		// look above, which rename replaces; renameat2's RENAME_NOREPLACE would refuse it, on Linux only)
+		if err := os.Rename(at, dir); errors.Is(err, fs.ErrExist) {
+			return refuse(409, "exists", abbrevHome(dir, home)+" is there already, and isn't a Desk's: move it away at the PC")
+		} else if err != nil {
+			return refuse(500, "error", "could not make "+dir+": "+err.Error())
 		}
 	}
 	if !configSame {
@@ -802,7 +815,12 @@ func splitDesks(top *fsx.Object, envs fsx.Object, was deskTexts) []deskOut {
 			if o.env == nil && d.envRev != "" {
 				o.env = []byte("{}\n")
 			}
-			o.deskSame, o.envSame = bytes.Equal(o.desk, d.deskText), bytes.Equal(o.env, d.envText)
+			var wasEnv []byte // none
+			if d.envRev != "" {
+				wasEnv = indented(d.envObj)
+			}
+			// as a save writes them: only a change of their content is one (a file written by hand stays as it is)
+			o.deskSame, o.envSame = bytes.Equal(o.desk, indented(d.deskObj)), bytes.Equal(o.env, wasEnv)
 		} else {
 			o.envSame = o.env == nil
 		}
