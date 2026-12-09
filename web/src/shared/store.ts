@@ -37,7 +37,8 @@ export const store: { appState: AppState | null; wsConnected: boolean; view: Vie
   wsConnected: false,
   view: { screen: 'loading', activePaneId: null, deskMode: false, paneViewMode: 'terminal', paneBackRoute: '#/desk', paneOverBase: false, settingsOpen: false },
   seenDone: (() => {
-    try { return JSON.parse(localStorage.getItem(STORAGE_SEEN) ?? '{}') ?? {}; } catch { return {}; }
+    // a stored value that is no object (a number, an array) would break markSeen's `in`
+    try { const v = JSON.parse(localStorage.getItem(STORAGE_SEEN) ?? '{}'); return v?.constructor === Object ? v : {}; } catch { return {}; }
   })(),
   topic: null,
 };
