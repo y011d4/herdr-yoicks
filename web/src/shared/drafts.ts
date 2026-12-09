@@ -5,6 +5,7 @@
  * reuses pane ids. A draft's quote and a Desk's repository (sent before its text) are kept the same way.
  */
 import type { AppState } from '../types.ts';
+import { stored } from './storage.ts';
 
 const STORAGE_DRAFTS = 'herdr_drafts'; // {[draftKey]: text}
 const STORAGE_QUOTES = 'herdr_draft_quotes'; // {[draftKey]: its quote line}
@@ -12,12 +13,7 @@ const STORAGE_REPOS = 'herdr_draft_repos'; // {[draftKey]: the repository its ne
 
 type Drafts = Record<string, string>;
 
-function load(name = STORAGE_DRAFTS): Drafts {
-  try {
-    const d = JSON.parse(localStorage.getItem(name) ?? '{}');
-    return d && typeof d === 'object' ? d : {};
-  } catch { return {}; }
-}
+const load = (name = STORAGE_DRAFTS): Drafts => stored(name, {});
 
 function save(d: Drafts, name = STORAGE_DRAFTS): void {
   // best-effort: without storage a draft lasts as long as its textarea (a quote, as its composer)

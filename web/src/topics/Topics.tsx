@@ -17,6 +17,7 @@ import { useWide } from '../theme.ts';
 import { dueLabel } from '../todos/todos.ts';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { RowSheet } from '../shared/RowTouch.tsx';
+import { stored } from '../shared/storage.ts';
 import { icon } from '../shared/rows.tsx';
 import { useSheetEscape } from '../app/sheet.ts';
 import { StatusDot } from '../shared/Status.tsx';
@@ -40,11 +41,7 @@ let looked: { raw: string | null; v: Looked } = { raw: null, v: {} };
 const lookedNow = (): Looked => {
   let raw: string | null = null;
   try { raw = localStorage.getItem(STORAGE_LOOKED); } catch { /* none */ }
-  if (raw !== looked.raw) {
-    let v: Looked = {};
-    try { v = JSON.parse(raw ?? '{}') ?? {}; } catch { /* junk: none */ }
-    looked = { raw, v };
-  }
+  if (raw !== looked.raw) looked = { raw, v: stored(STORAGE_LOOKED, {}) };
   return looked.v;
 };
 

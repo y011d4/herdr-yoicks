@@ -5,6 +5,7 @@
  */
 import { markSeen } from './dashboard-group.ts';
 import { pruneDrafts } from './drafts.ts';
+import { stored } from './storage.ts';
 import type { SeenDone } from './dashboard-group.ts';
 import { awaitingReply, splitThread, topicItems, type Awaiting, type TimelineItem, type Topics } from '../transcript.ts';
 import type { AgentStatus, AppState, PaneNode, WorkspaceNode } from '../types.ts';
@@ -36,10 +37,7 @@ export const store: { appState: AppState | null; wsConnected: boolean; view: Vie
   appState: null,
   wsConnected: false,
   view: { screen: 'loading', activePaneId: null, deskMode: false, paneViewMode: 'terminal', paneBackRoute: '#/desk', paneOverBase: false, settingsOpen: false },
-  seenDone: (() => {
-    // a stored value that is no object (a number, an array) would break markSeen's `in`
-    try { const v = JSON.parse(localStorage.getItem(STORAGE_SEEN) ?? '{}'); return v?.constructor === Object ? v : {}; } catch { return {}; }
-  })(),
+  seenDone: stored(STORAGE_SEEN, {}),
   topic: null,
 };
 
@@ -142,9 +140,7 @@ export function deskTopics(): DeskTopics | null {
 
 // the posts waiting on a reply the user dismissed on this device (Needs you's ×), by Desk, time and quote line: the newest 200
 const STORAGE_DISMISSED = 'herdr_awaiting_dismissed';
-let dismissed: string[] = (() => {
-  try { return JSON.parse(localStorage.getItem(STORAGE_DISMISSED) ?? '[]') ?? []; } catch { return []; }
-})();
+let dismissed: string[] = stored(STORAGE_DISMISSED, []);
 const dismissKey = (desk: string, w: Awaiting): string => `${desk}\n${w.post.ts}\n${w.line}`;
 const NONE: Awaiting[] = [];
 let waits = { v: null as DeskTopics | null, dismissed, list: NONE };
