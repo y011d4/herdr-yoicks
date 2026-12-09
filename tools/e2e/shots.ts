@@ -288,12 +288,12 @@ export async function shots(o: Record<string, any>): Promise<number> {
       // both sides shoot the same name, from the same fixture
       const got: Record<string, Buffer> = {};
       const notReady: string[] = [];
-      // a component the PR adds: main's build doesn't draw it, so its before is NO_SHOT at once (nothing waited, so it is
-      // no "not ready")
-      const added = 'has' in job && !job.has('before');
+      // a side whose build doesn't list the component is NO_SHOT at once: one the PR adds (main's list, read, lacks it) is
+      // new, not "not ready"; without main's list (it didn't load) the side stays not ready
+      const added = 'has' in job && !!listed.before && !job.has('before');
       for (const [side, d] of sides) {
         server.use(d);
-        const r = added && side === 'before' ? { png: NO_SHOT, ready: true } : await job.shoot();
+        const r = 'has' in job && !job.has(side) ? { png: NO_SHOT, ready: added } : await job.shoot();
         fs.writeFileSync(path.join(out, `${job.name}.${side}.png`), r.png);
         got[side] = r.png;
         if (!r.ready) notReady.push(side);

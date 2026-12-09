@@ -128,13 +128,16 @@ export async function p12(c: Ctx) {
   try {
     // the link drops when the bridge's socket closes, not at the stop: its shutdown first lets open requests end (up to
     // 3 s), so the banner is timed from that close, as Chrome saw it
+    const shownBefore = await pg.ev(banner);
     const t0 = Date.now();
     await previewCtl(p, 'stop'); // back once the bridge has exited
     const closed = await waitFn(() => pg.wsClosed.find((t) => t >= t0), 2000);
     const from = Date.now();
     const b = closed.timeout ? null : await waitFn(() => pg.ev(banner), 2000 - (from - closed.v));
-    result(c, !!b && !b.timeout, 'P12.banner', `closed=${closed.timeout ? 'none' : `${closed.v - t0}ms`},banner=${!b || b.timeout ? 'timeout' : `${from + b.ms - closed.v}ms`}`,
-      'the reconnect banner shows within 2s of the socket closing as the preview stops');
+    const after = b && !b.timeout ? from + b.ms - closed.v : null; // the close to the banner seen, polls included
+    result(c, !shownBefore && after !== null && after <= 2000, 'P12.banner',
+      `${shownBefore ? 'shown-before-stop,' : ''}closed=${closed.timeout ? 'none' : `${closed.v - t0}ms`},banner=${after === null ? 'timeout' : `${after}ms`}`,
+      'the reconnect banner, hidden before the stop, shows within 2s of the socket closing as the preview stops');
     const t1 = Date.now();
     await previewCtl(p, 'start');
     const gone = await waitFn(() => pg.ev(`!(${banner})`), 16_000 - (Date.now() - t1));
