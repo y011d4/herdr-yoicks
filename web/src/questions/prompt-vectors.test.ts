@@ -10,13 +10,9 @@ const vectors = JSON.parse(readFileSync(new URL('../../../testdata/vectors/promp
   Array<{ name: string; input: string; want: unknown; id: string }>;
 
 describe('parsePrompt and promptIdentity produce testdata/vectors/prompt.json', () => {
-  it('has vectors', () => {
-    assert.ok(vectors.length > 0);
+  it('has vectors', () => assert.ok(vectors.length > 0));
+  it.each(vectors)('$name', (v) => {
+    assert.deepEqual(parsePrompt(v.input), v.want);
+    assert.equal(promptIdentity(v.input), v.id);
   });
-  for (const v of vectors) {
-    it(v.name, () => {
-      assert.deepEqual(parsePrompt(v.input), v.want);
-      assert.equal(promptIdentity(v.input), v.id);
-    });
-  }
 });

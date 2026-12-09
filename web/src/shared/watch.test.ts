@@ -17,8 +17,8 @@ function apply(w: Watches, msgs: WatchMessage[]): Watches {
   return w;
 }
 
-describe('watchMessages — terminal view', () => {
-  it('pauses the pane watch while hidden and resumes it when shown', () => {
+describe('watchMessages', () => {
+  it("pauses a terminal view's pane watch while hidden and resumes it when shown", () => {
     const w = apply(fresh(), watchMessages('p1', 'terminal', false));
     assert.deepEqual(w, { pane: 'p1', transcript: null });
     apply(w, watchMessages('p1', 'terminal', true));
@@ -27,20 +27,12 @@ describe('watchMessages — terminal view', () => {
     assert.deepEqual(w, { pane: 'p1', transcript: null });
   });
 
-  it('starts no pane watch on a reconnect while hidden', () => {
-    assert.equal(apply(fresh(), watchMessages('p1', 'terminal', true)).pane, null);
-  });
-});
+  it('starts no pane watch for a terminal view on a reconnect while hidden',
+    () => assert.equal(apply(fresh(), watchMessages('p1', 'terminal', true)).pane, null));
 
-describe('watchMessages — chat view', () => {
-  it.each([false, true])('keeps the transcript watch, so no tail is resent on return (hidden %s)', (hidden) => {
-    assert.deepEqual(apply(fresh(), watchMessages('p1', 'chat', hidden)), { pane: null, transcript: 'p1' });
-  });
-});
+  it.each([false, true])("keeps a chat view's transcript watch, so no tail is resent on return (hidden %s)",
+    (hidden) => assert.deepEqual(apply(fresh(), watchMessages('p1', 'chat', hidden)), { pane: null, transcript: 'p1' }));
 
-describe('watchMessages — no active pane', () => {
-  it('clears both watches', () => {
-    const w: Watches = { pane: 'p1', transcript: 'p2' };
-    assert.deepEqual(apply(w, watchMessages(null, 'terminal', false)), fresh());
-  });
+  it('clears both watches with no active pane',
+    () => assert.deepEqual(apply({ pane: 'p1', transcript: 'p2' }, watchMessages(null, 'terminal', false)), fresh()));
 });

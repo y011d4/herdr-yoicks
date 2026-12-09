@@ -6,7 +6,7 @@ import { parsePrompt, promptIdentity, stripAnsi, answerOutcome } from './prompt.
 const HINT = 'Enter to select · ↑/↓ to navigate · Esc to cancel';
 
 describe('parsePrompt — real menus', () => {
-  // The Go bridge's prompt_identity_test.go walks this screen's question too: keep it the first test.
+  // internal/question/prompt_test.go walks this screen's question too: keep it the first test.
   it('parses a highlighted AskUserQuestion menu with its question', () => {
     const screen = [
       '────────────────────────────',
@@ -21,32 +21,25 @@ describe('parsePrompt — real menus', () => {
       HINT,
       '  [OMC] status 0h39m',
     ].join('\n');
-    const p = parsePrompt(screen);
-    assert.ok(p, 'should parse');
-    assert.equal(p!.options.length, 3);
-    assert.equal(p!.selected, 1);
-    assert.equal(p!.options[2].send, '3');
-    assert.ok(p!.question!.includes('Which fruit'));
+    const p = parsePrompt(screen)!;
+    assert.deepEqual([p.options.length, p.selected, p.options[2].send], [3, 1, '3']);
+    assert.ok(p.question!.includes('Which fruit'));
   });
 
-  it('captures a highlight that is not on the first option', () => {
-    assert.equal(parsePrompt(['● Proceed?', '  1. Yes', '❯ 2. No', HINT].join('\n'))!.selected, 2);
+  // [the option highlighted, the first option]
+  it.each([
+    ['captures a highlight that is not on the first option', ['● Proceed?', '  1. Yes', '❯ 2. No', HINT], [2, 'Yes']],
+    ['picks the bottom-most of two menus', ['❯ 1. Yes', '  2. No', '', '● Now a different question is active', '❯ 1. Keep', '  2. Discard', HINT], [1, 'Keep']],
+    ['picks a boxed menu below a stale one', ['❯ 1. Approve', '  2. Reject', '', '│ ──────────────────────────── │', '│ ☐ Confirm                    │',
+      '│ Are you absolutely sure?     │', '│ ❯ 1. Yes really              │', '│   2. Back                    │', HINT], [1, 'Yes really']],
+  ])('%s', (_, screen, want) => {
+    const p = parsePrompt(screen.join('\n'))!;
+    assert.deepEqual([p.selected, p.options[0].label], want);
   });
 
   it('takes an indented ✓ line under the last option for its description, not a lower prompt', () => {
     const p = parsePrompt(['● Pick one', '❯ 1. Keep', '  2. Replace', '     ✓ recommended', HINT].join('\n'));
     assert.deepEqual([p!.options.length, p!.selected, p!.options[1].description], [2, 1, '✓ recommended']);
-  });
-
-  it('picks the bottom-most of two menus', () => {
-    const screen = ['❯ 1. Yes', '  2. No', '', '● Now a different question is active', '❯ 1. Keep', '  2. Discard', HINT];
-    assert.equal(parsePrompt(screen.join('\n'))!.options[0].label, 'Keep');
-  });
-
-  it('picks a boxed menu below a stale one', () => {
-    const screen = ['❯ 1. Approve', '  2. Reject', '', '│ ──────────────────────────── │', '│ ☐ Confirm                    │',
-      '│ Are you absolutely sure?     │', '│ ❯ 1. Yes really              │', '│   2. Back                    │', HINT];
-    assert.equal(parsePrompt(screen.join('\n'))!.options[0].label, 'Yes really');
   });
 
   it('parses after stripping ANSI escapes', () => {
@@ -211,7 +204,7 @@ describe('answerOutcome — going back after a tapped answer', () => {
 });
 
 // Claude Code 2.1.332's permission dialogs (testdata/ask-dialog/permission*.txt: the shapes as captured, made-up
-// content), as internal/bridge/prompt_identity_test.go's TestPermissionDialogs. Above a dialog's top rule is the
+// content), as internal/question/prompt_test.go's TestPermissionDialogs. Above a dialog's top rule is the
 // conversation, which moves on its own while the dialog waits (the ● of a running MCP call or subagent tool blinks).
 describe('a permission dialog', () => {
   const dir = new URL('../../../testdata/ask-dialog/', import.meta.url);
@@ -222,9 +215,7 @@ describe('a permission dialog', () => {
       const screen = readFileSync(new URL(name, dir), 'utf8');
       const top = screen.indexOf('────');
       const [above, dialog] = [screen.slice(0, top), screen.slice(top)];
-      it('has its question, however tall', () => {
-        assert.match(parsePrompt(screen)?.question ?? '', /Do you want/);
-      });
+      it('has its question, however tall', () => assert.match(parsePrompt(screen)?.question ?? '', /Do you want/));
       it('keeps its identity while the conversation above it moves', () => {
         assert.equal(promptIdentity(above.replaceAll('●', ' ') + '● Some more output\n\n' + dialog), promptIdentity(screen));
       });
@@ -252,9 +243,7 @@ describe('an edge-like line inside a dialog', () => {
         assert.ok(one.includes(line));
         assert.notEqual(promptIdentity(one.replace(changed, to)), promptIdentity(one));
       });
-      it('leaves what is above it in the question', () => {
-        assert.ok(parsePrompt(one)?.question?.includes(changed.trim()));
-      });
+      it('leaves what is above it in the question', () => assert.ok(parsePrompt(one)?.question?.includes(changed.trim())));
     });
   }
 });

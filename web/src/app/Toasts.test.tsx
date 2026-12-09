@@ -42,23 +42,17 @@ describe('Toasts', () => {
     return t;
   }
 
-  it("draws a toast as Mantine's Notification", async () => {
-    assert.ok((await one()).classList.contains('mantine-Notification-root'));
-  });
+  it.each<[string, (t: HTMLElement) => void]>([
+    ["draws a toast as Mantine's Notification", (t) => assert.ok(t.classList.contains('mantine-Notification-root'))],
+    ['gives it a ✕ named Dismiss', (t) => assert.ok(t.querySelector('button[aria-label="Dismiss"]'))],
+    // #toast-container is the live region: an alert role would have a toast read out twice
+    ['gives it no alert role', (t) => assert.equal(t.getAttribute('role'), 'none')],
+  ])('%s', async (_, check) => check(await one()));
 
   it('draws its title and its body as text', async () => {
     const t = await one('A <b>', 'x & y');
     assert.equal(titles()[0], 'A <b>');
     assert.equal(t.querySelector('.mantine-Notification-description')!.innerHTML, 'x &amp; y');
-  });
-
-  it('gives it a ✕ named Dismiss', async () => {
-    assert.ok((await one()).querySelector('button[aria-label="Dismiss"]'));
-  });
-
-  // #toast-container is the live region: an alert role would have a toast read out twice
-  it('gives it no alert role', async () => {
-    assert.equal((await one()).getAttribute('role'), 'none');
   });
 
   it('keeps the newest 10', async () => {
@@ -90,15 +84,13 @@ describe('Toasts', () => {
     assert.equal(toasts().length, 0);
   });
 
-  for (const [dx, gone] of [[73, true], [71, false]] as const) {
-    it(`${gone ? 'dismisses' : 'keeps'} a toast on a right swipe of ${dx}px, the edge at 72px`, async () => {
-      const t = await one();
-      await swipe(t, dx);
-      assert.equal(t.style.transform, gone ? 'translateX(120%)' : '');
-      await tick(150);
-      assert.equal(toasts().length, gone ? 0 : 1);
-    });
-  }
+  it.each([['dismisses', 73, true], ['keeps', 71, false]] as const)('%s a toast on a right swipe of %spx, the edge at 72px', async (_, dx, gone) => {
+    const t = await one();
+    await swipe(t, dx);
+    assert.equal(t.style.transform, gone ? 'translateX(120%)' : '');
+    await tick(150);
+    assert.equal(toasts().length, gone ? 0 : 1);
+  });
 });
 
 // happy-dom has no layout: a toast's height and the box's cap are set by the test, and the newest
@@ -119,16 +111,14 @@ describe('#toast-container', () => {
   const show = (n: number): Promise<void> => fire(() => { for (let i = 0; i < n; i++) showToast(`t${i}`, ''); });
 
   // marked, its scrollbar takes the mouse (style.css)
-  it('is marked while the stack overflows', async () => {
-    await draw('250px', 100);
-    await show(3);
-    assert.equal(overflow(), true);
-  });
-
-  it('is not marked while not full, though the newest toast’s slide overflows it', async () => {
-    await draw('250px', 100);
-    await show(2);
-    assert.equal(overflow(), false);
+  it.each([
+    ['is marked while the stack overflows', '250px', 100, 3, true],
+    ['is not marked while not full, though the newest toast’s slide overflows it', '250px', 100, 2, false],
+    ['counts a fractional cap as full at its rounded-down clientHeight', '250.4px', 125, 2, true],
+  ] as const)('%s', async (_, cap, per, n, marked) => {
+    await draw(cap, per);
+    await show(n);
+    assert.equal(overflow(), marked);
   });
 
   it('is unmarked as a toast goes', async () => {
@@ -137,12 +127,6 @@ describe('#toast-container', () => {
     await dismiss(box);
     await tick(300);
     assert.equal(overflow(), false);
-  });
-
-  it('counts a fractional cap as full at its rounded-down clientHeight', async () => {
-    await draw('250.4px', 125);
-    await show(2);
-    assert.equal(overflow(), true);
   });
 
   it('is unmarked once the newest toast’s slide ends in a box just full', async () => {

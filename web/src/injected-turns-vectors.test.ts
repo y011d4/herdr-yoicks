@@ -1,7 +1,7 @@
 import { it } from 'vitest';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { conversationItems } from './transcript.ts';
+import { conversationItems } from './transcript/conversation.ts';
 
 // testdata/vectors/injected-turns.json is shared with the Go bridge's task line
 // (internal/bridge/vectors_test.go): change the rule on one side only and a test fails.

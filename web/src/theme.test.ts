@@ -43,24 +43,16 @@ describe('theme', () => {
   });
 
   it.each([['Button', 'compact-sm', { root: {} }], ['Input', 'xs', { wrapper: {} }]] as const)(
-    'leaves a %s of size %s to Mantine', (name, size, want) => {
-      assert.deepEqual(sized(name, size), want);
-    });
+    'leaves a %s of size %s to Mantine', (name, size, want) => assert.deepEqual(sized(name, size), want));
 
   it("has the PC layout's width as style.css's last media block", () => {
     assert.equal(css('style.css').match(/@media \(min-width: \d+px\)/g)?.at(-1), `@media ${WIDE_QUERY}`);
   });
 
-  it("has the PC layout's width as the lg breakpoint", () => {
-    assert.equal(`(min-width: ${parseFloat(theme.breakpoints!.lg!) * 16}px)`, WIDE_QUERY);
-  });
+  it("has the PC layout's width as the lg breakpoint", () => assert.equal(`(min-width: ${parseFloat(theme.breakpoints!.lg!) * 16}px)`, WIDE_QUERY));
 
   // a to-do item's hover actions and its hidden ○: by pointer, not width
-  it("has app.css's mouse variant as the composer's mouse", () => {
-    assert.equal(/@custom-variant mouse \(@media (.+)\);/.exec(css('app.css'))?.[1], DESKTOP_QUERY);
-  });
-
-  it("has app.css's touch variant as the rest", () => {
-    assert.equal(/@custom-variant touch \(@media (.+)\);/.exec(css('app.css'))?.[1], `not all and ${DESKTOP_QUERY}`);
-  });
+  it.each([['mouse', "the composer's mouse", DESKTOP_QUERY], ['touch', 'the rest', `not all and ${DESKTOP_QUERY}`]])(
+    "has app.css's %s variant as %s",
+    (name, _, want) => assert.equal(new RegExp(`@custom-variant ${name} \\(@media (.+)\\);`).exec(css('app.css'))?.[1], want));
 });

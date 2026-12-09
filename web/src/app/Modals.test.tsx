@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { act } from 'react';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { confirmModal, Modals, openRename, previewImage } from './Modals.tsx';
-import { AgentMenu } from '../chat/Pane.tsx';
+import { AgentMenu } from '../chat/PaneHeader.tsx';
 import { errors, rename } from '../../test/contract.gen.ts';
 import { fire, render } from '../../test/render.ts';
 
@@ -63,63 +63,54 @@ describe('Confirm', () => {
     await settle();
   }
 
-  it('shows its title and its action', async () => {
-    await ask();
-    assert.equal(title(), 'Stop agent?');
-    assert.equal($('#cf-ok').textContent, 'Stop');
+  it.each([true, false])('fills its action with the blocked color only when it is dangerous (%s)', async (danger) => {
+    await ask(danger);
+    assert.equal(/blocked/.test(fill($('#cf-ok'))), danger);
   });
 
-  for (const danger of [true, false]) {
-    it(`fills its action with the blocked color only when it is dangerous (${danger})`, async () => {
-      await ask(danger);
-      assert.equal(/blocked/.test(fill($('#cf-ok'))), danger);
-    });
-  }
+  describe('asked', () => {
+    beforeEach(() => ask());
 
-  it('keeps clear of a notch and a home bar, the larger safe-area inset', async () => {
-    await ask();
-    assert.equal($('.mantine-Modal-root').style.getPropertyValue('--modal-y-offset'), 'calc(max(var(--safe-top), var(--safe-bottom)) + 16px)');
-  });
+    it('shows its title', () => assert.equal(title(), 'Stop agent?'));
+    it('shows its action', () => assert.equal($('#cf-ok').textContent, 'Stop'));
+    it('keeps clear of a notch and a home bar, the larger safe-area inset',
+      () => assert.equal($('.mantine-Modal-root').style.getPropertyValue('--modal-y-offset'), 'calc(max(var(--safe-top), var(--safe-bottom)) + 16px)'));
 
-  it('stays open on a tap inside it', async () => {
-    await ask();
-    await fire(() => $('.mantine-Modal-body > p:nth-child(2)').click());
-    assert.ok(open());
-  });
-
-  for (const [what, dismiss, result] of [['its action', () => $('#cf-ok').click(), true], ['Cancel', () => $('#cf-cancel').click(), false],
-    ['Escape', escape, false], ['a tap on the backdrop', () => $('[data-modal-backdrop]').click(), false]] as const) {
-    it(`resolves ${result} on ${what}, closing`, async () => {
-      await ask();
-      await fire(dismiss);
-      assert.equal(await answered, result);
-      assert.ok(!open());
+    it('stays open on a tap inside it', async () => {
+      await fire(() => $('.mantine-Modal-body > p:nth-child(2)').click());
+      assert.ok(open());
     });
 
-    it(`gives the focus back to its opener on ${what}`, async () => {
-      await ask();
-      $('#cf-ok').focus(); // where Mantine's focus trap puts it
-      await fire(dismiss);
+    for (const [what, dismiss, result] of [['its action', () => $('#cf-ok').click(), true], ['Cancel', () => $('#cf-cancel').click(), false],
+      ['Escape', escape, false], ['a tap on the backdrop', () => $('[data-modal-backdrop]').click(), false]] as const) {
+      it(`resolves ${result} on ${what}, closing`, async () => {
+        await fire(dismiss);
+        assert.equal(await answered, result);
+        assert.ok(!open());
+      });
+
+      it(`gives the focus back to its opener on ${what}`, async () => {
+        $('#cf-ok').focus(); // where Mantine's focus trap puts it
+        await fire(dismiss);
+        assert.ok(document.activeElement === opener);
+      });
+    }
+
+    it('resolves false when another modal takes its place', async () => {
+      void confirmModal('c', 'd', 'OK', false);
+      assert.equal(await answered, false);
+      await settle();
+      assert.equal(title(), 'c');
+    });
+
+    it("gives the focus back to the first one's opener when another modal took its place", async () => {
+      $('#cf-ok').focus();
+      await fire(() => previewImage('data:image/png;base64,iVBORw0KGgo=', 'x'));
+      const back = popped();
+      await fire(() => $('.image-preview-close').click());
+      await back;
       assert.ok(document.activeElement === opener);
     });
-  }
-
-  it('resolves false when another modal takes its place', async () => {
-    await ask();
-    void confirmModal('c', 'd', 'OK', false);
-    assert.equal(await answered, false);
-    await settle();
-    assert.equal(title(), 'c');
-  });
-
-  it("gives the focus back to the first one's opener when another modal took its place", async () => {
-    await ask();
-    $('#cf-ok').focus();
-    await fire(() => previewImage('data:image/png;base64,iVBORw0KGgo=', 'x'));
-    const back = popped();
-    await fire(() => $('.image-preview-close').click());
-    await back;
-    assert.ok(document.activeElement === opener);
   });
 
   it('gives the focus back to the ⋮ when opened from its item, gone once picked', async () => {
@@ -135,7 +126,7 @@ describe('Confirm', () => {
   });
 });
 
-describe("a pane's ⋮ (chat/Pane.tsx's AgentMenu)", () => {
+describe("a pane's ⋮ (chat/PaneHeader.tsx's AgentMenu)", () => {
   const menuOpen = (): boolean => !!document.querySelector('[data-menu-dropdown]');
   let cb: { rename: () => void; clear: () => void; stop: () => void; openInHerdr: () => void };
   const calls = (): number[] => [cb.rename, cb.clear, cb.stop].map((f) => vi.mocked(f).mock.calls.length);
@@ -153,25 +144,23 @@ describe("a pane's ⋮ (chat/Pane.tsx's AgentMenu)", () => {
       ['am-rename Rename…', 'am-clear Clear (fresh session)…', 'am-stop Stop agent…']);
   });
 
-  for (const [i, id] of ['#am-rename', '#am-clear', '#am-stop'].entries()) {
-    it(`closes on ${id}, handing over to its action alone`, async () => {
-      await fire(() => $('#btn-agent-menu').click());
-      await fire(() => $(id).click());
-      assert.ok(!menuOpen());
-      assert.deepEqual(calls(), [0, 1, 2].map((j) => (j === i ? 1 : 0)));
-    });
-  }
+  it.each([
+    ['#am-rename', [1, 0, 0]], ['#am-clear', [0, 1, 0]], ['#am-stop', [0, 0, 1]],
+  ] as const)('closes on %s, handing over to its action alone', async (id, want) => {
+    await fire(() => $('#btn-agent-menu').click());
+    await fire(() => $(id).click());
+    assert.ok(!menuOpen());
+    assert.deepEqual(calls(), want);
+  });
 
-  for (const [what, dismiss] of [['Escape', escape], ['a tap outside', () => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))],
-    ['its button again', () => $('#btn-agent-menu').click()]] as const) {
-    it(`closes on ${what}, handing over nothing`, async () => {
-      await fire(() => $('#btn-agent-menu').click());
-      assert.ok(menuOpen());
-      await fire(dismiss);
-      assert.ok(!menuOpen());
-      assert.deepEqual(calls(), [0, 0, 0]);
-    });
-  }
+  it.each<[string, () => void]>([['Escape', escape], ['a tap outside', () => document.body.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }))],
+    ['its button again', () => $('#btn-agent-menu').click()]])('closes on %s, handing over nothing', async (_, dismiss) => {
+    await fire(() => $('#btn-agent-menu').click());
+    assert.ok(menuOpen());
+    await fire(dismiss);
+    assert.ok(!menuOpen());
+    assert.deepEqual(calls(), [0, 0, 0]);
+  });
 });
 
 describe('Rename', () => {
@@ -228,18 +217,10 @@ describe('Image preview', () => {
     await moved;
     await settle();
   }
-  const preview = (alt = 'image'): Promise<void> => fire(() => previewImage('data:image/png;base64,x', alt));
+  const preview = (alt = 'Attached image'): Promise<void> => fire(() => previewImage('data:image/png;base64,x', alt));
   const alt = (): string => $<HTMLImageElement>('.image-preview img').alt;
-  /** A preview opened, then closed by the phone's Back. */
-  async function closedByBack(): Promise<void> {
-    await preview();
-    await go(-1);
-  }
-  /** A preview opened, then left behind by a hash change (a notification's link, say). */
-  async function leftBehind(): Promise<void> {
-    await preview();
-    await hashChange('#/pane/p1');
-  }
+  /** A hash change (a notification's link, say) leaving the preview behind. */
+  const leave = (): Promise<void> => hashChange('#/pane/p1');
 
   beforeEach(() => { location.hash = '#/desk/pilot'; });
   afterEach(async () => {
@@ -251,22 +232,17 @@ describe('Image preview', () => {
     await settle();
   });
 
-  it('shows the image with the focus on ×', async () => {
-    await preview('Attached image');
-    assert.equal(alt(), 'Attached image');
-    assert.ok(document.activeElement === $('.image-preview-close'));
-  });
+  describe('opened', () => {
+    beforeEach(() => preview());
 
-  it('opens on a history entry of its own at the same URL', async () => {
-    await preview();
-    assert.equal(typeof history.state?.imagePreview, 'number');
-    assert.equal(location.hash, '#/desk/pilot');
-  });
+    it('shows the image', () => assert.equal(alt(), 'Attached image'));
+    it('has the focus on ×', () => assert.ok(document.activeElement === $('.image-preview-close')));
+    it('is on a history entry of its own', () => assert.equal(typeof history.state?.imagePreview, 'number'));
+    it('keeps the URL', () => assert.equal(location.hash, '#/desk/pilot'));
 
-  for (const [what, dismiss] of [['×', () => $('.image-preview-close').click()], ['a tap on the image', () => $('.image-preview img').click()],
-    ['a tap around it', () => $('.image-preview').click()], ['Escape', escape]] as const) {
-    it(`closes on ${what}, giving back its history entry and the focus`, async () => {
-      await preview();
+    it.each<[string, () => void]>([['×', () => $('.image-preview-close').click()], ['a tap on the image', () => $('.image-preview img').click()],
+      ['a tap around it', () => $('.image-preview').click()], ['Escape', escape],
+    ])('closes on %s, giving back its history entry and the focus', async (_, dismiss) => {
       const back = popped();
       await fire(dismiss);
       assert.ok(!open());
@@ -275,47 +251,30 @@ describe('Image preview', () => {
       assert.equal(location.hash, '#/desk/pilot');
       assert.ok(document.activeElement === opener);
     });
-  }
 
-  it("closes on the phone's Back, one step back", async () => {
-    await closedByBack();
-    assert.ok(!open());
-    assert.equal(location.hash, '#/desk/pilot');
-  });
+    it.each<[string, () => Promise<void>, string]>([
+      ["closes on the phone's Back, one step back", () => go(-1), '#/desk/pilot'],
+      ['closes a preview shown again on Back', async () => { await go(-1); await go(1); await go(-1); }, '#/desk/pilot'],
+      ['closes on a hash change without a step back', leave, '#/pane/p1'],
+      ['leaves Forward reaching the later route once shown again', async () => { await leave(); await go(-1); await go(1); }, '#/pane/p1'],
+    ])('%s', async (_, steps, hash) => {
+      await steps();
+      assert.ok(!open());
+      assert.equal(location.hash, hash);
+    });
 
-  it('shows a closed preview again on Forward onto its entry', async () => {
-    await closedByBack();
-    await go(1);
-    assert.equal(alt(), 'image');
-  });
+    it('shows again on Forward onto its entry, once closed by Back', async () => {
+      await go(-1);
+      await go(1);
+      assert.equal(alt(), 'Attached image');
+    });
 
-  it('closes a preview shown again on Back', async () => {
-    await closedByBack();
-    await go(1);
-    await go(-1);
-    assert.ok(!open());
-    assert.equal(location.hash, '#/desk/pilot');
-  });
-
-  it('closes on a hash change without a step back', async () => {
-    await leftBehind();
-    assert.ok(!open());
-    assert.equal(location.hash, '#/pane/p1');
-  });
-
-  it('shows again on Back onto the entry a hash change left behind', async () => {
-    await leftBehind();
-    await go(-1);
-    assert.ok(open());
-    assert.equal(location.hash, '#/desk/pilot');
-  });
-
-  it('leaves Forward reaching the later route once shown again', async () => {
-    await leftBehind();
-    await go(-1);
-    await go(1);
-    assert.ok(!open());
-    assert.equal(location.hash, '#/pane/p1');
+    it('shows again on Back onto the entry a hash change left behind', async () => {
+      await leave();
+      await go(-1);
+      assert.ok(open());
+      assert.equal(location.hash, '#/desk/pilot');
+    });
   });
 
   it('keeps only the last 5 previews to show again, an older entry blank', async () => {

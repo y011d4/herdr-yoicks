@@ -1,0 +1,95 @@
+import { describe, it } from 'vitest';
+import assert from 'node:assert/strict';
+import { renderMarkdown } from './markdown.ts';
+import { splitPosts, splitSuggestions, splitThread } from './posts.ts';
+import { rules } from '../../test/chat.ts';
+
+describe('splitPosts', () => {
+  it('cuts at a --- after a closed code block', () => assert.deepEqual(splitPosts('a\n```\n\n---\n\n```\n\n---\n\nb'), ['a\n```\n\n---\n\n```', 'b']));
+
+  it('makes no post of breaks alone', () => assert.deepEqual(splitPosts('---\n\n ---\n'), []));
+});
+
+describe('splitSuggestions', () => {
+  const quoted = '````md\n```\n<!-- suggest\na\n-->\n```\n````';
+
+  it.each([
+    ["takes the hidden block at the end off the words, a list's dash let pass", 'PR #7 is ready.\n\n<!-- suggest\nマージした\n- not yet\n-->\n',
+      { text: 'PR #7 is ready.', suggestions: ['マージした', 'not yet'] }],
+    ['offers 3 at most, each once, none too long', '<!-- suggest\na\nb\na\nc\nd\n' + 'x'.repeat(61) + '\n-->', { text: '', suggestions: ['a', 'b', 'c'] }],
+    ['takes an empty block off', 'ok <!-- suggest\n-->', { text: 'ok', suggestions: [] }],
+    ['takes a block not at the end off too', '<!-- suggest\na\n--> then more words', { text: 'then more words', suggestions: ['a'] }],
+    ["leaves a block inside a code block as the code's", quoted, { text: quoted, suggestions: [] }],
+    ['takes a block after a code block holding an unended one', '```\n<!-- suggest\n```\nok\n<!-- suggest\nyes\n-->',
+      { text: '```\n<!-- suggest\n```\nok', suggestions: ['yes'] }],
+    ["never offers markup (a rule, an arrow, a blank line, a comment's opening)", 'x\n<!-- suggest\nok\n---\n\n- \n->\n<!-- suggest\n--->',
+      { text: 'x', suggestions: ['ok'] }],
+    ['offers the last block of a reply split into posts, each block ending at its own -->',
+      '…first post…\n<!-- suggest\n#258 マージした\n-->\n\n---\n\n…second post…\n<!-- suggest\n直して\nそのままでいい\n-->',
+      { text: '…first post…\n\n\n---\n\n…second post…', suggestions: ['直して', 'そのままでいい'] }],
+  ])('%s', (_, text, want) => assert.deepEqual(splitSuggestions(text), want));
+
+  it.each(['no block', '<!-- a comment -->', '```\n<!-- suggest\na\n```', '<!-- suggest\na'])('leaves %j as it is', (t) => {
+    assert.deepEqual(splitSuggestions(t), { text: t, suggestions: [] });
+  });
+});
+
+describe("splitThread (a Desk's posts' tags)", () => {
+  const tag = '<!-- thread w-a: the author proposed wording, waiting -->';
+
+  it.each([
+    ['its summary keeping a : and a ,', '<!-- thread w-a: opened PR #1: 200/200 runs pass, CI green -->\n**w-a** found it.',
+      { names: ['w-a'], summary: 'opened PR #1: 200/200 runs pass, CI green', body: '**w-a** found it.' }],
+    ['several workers, once each, blank lines under it dropped', '\n  <!--thread w-a,w-b, w-a-->  \n\n\nBoth touch `render.ts`.', { names: ['w-a', 'w-b'], summary: '', body: 'Both touch `render.ts`.' }],
+    ['a tag alone', '<!-- thread w-a: merged -->', { names: ['w-a'], summary: 'merged', body: '' }],
+    ['an empty summary', '<!-- thread w-a:  -->\nok', { names: ['w-a'], summary: '', body: 'ok' }],
+    ['a CRLF line', '<!-- thread w-a: done -->\r\nok', { names: ['w-a'], summary: 'done', body: 'ok' }],
+    ['a summary of words', `${tag}\n**o/r #12**: wording.`, { names: ['w-a'], summary: 'the author proposed wording, waiting', body: '**o/r #12**: wording.' }],
+    ['a topic tag', '<!-- topic img (api, ui): PR #1: CI green -->\nx', { names: ['api', 'ui'], summary: 'PR #1: CI green', body: 'x', topic: 'img' }],
+    ['a topic tag naming no worker', '<!-- topic img: plan -->', { names: [], summary: 'plan', body: '', topic: 'img' }],
+    ['a topic tag without spaces or a summary', '<!--topic img (api)-->\nx', { names: ['api'], summary: '', body: 'x', topic: 'img' }],
+  ])("reads the tag on a post's first line (%s)", (_, text, want) => assert.deepEqual(splitThread(text), want));
+
+  it('reads each tag rules.md shows the orchestrator as meant', () => {
+    const tags = rules().split('\n').map((l) => l.trim()).filter((l) => l.startsWith('<!-- topic'));
+    assert.deepEqual(tags.map((t) => splitThread(`${t}\nwords`)), [
+      { names: [], summary: 'mock を作り、API、UI の順に進める', body: 'words', topic: 'login-redirect' },
+      { names: ['login-api'], summary: 'PR #12 を開いた、CI は緑', body: 'words', topic: 'login-redirect' },
+      { names: ['login-api'], summary: '', body: 'words', topic: 'login-redirect' },
+      { names: ['login-api', 'login-ui'], summary: '#12 を先にマージ', body: 'words', topic: 'login-redirect' },
+      { names: [], summary: 'PR #13 を開いた', body: 'words', topic: 'update-deps' },
+    ]);
+  });
+
+  it.each([['<!-- thread -->', ''], ['<!-- thread : x -->', ': x'], ['<!-- thread Flaky Test: x -->', 'Flaky Test: x'],
+    ['<!-- thread w-a; w-b -->', 'w-a; w-b'], ['<!-- thread w-a,, w-b -->', 'w-a,, w-b'], ['<!-- thread w-a：マージした -->', 'w-a：マージした']])(
+    'reads %j as naming nobody, its words the summary', (bad, summary) => assert.deepEqual(splitThread(`${bad}\nbody`), { names: [], summary, body: 'body' }));
+
+  it.each(['<!-- topic Bad Slug: x -->', '<!-- topic img (Api): x -->', '<!-- topic img (api,, ui) -->', '<!-- topic -->'])(
+    'reads %j as no topic, naming nobody', (bad) => {
+      assert.equal(splitThread(`${bad}\nbody`).topic, undefined);
+      assert.deepEqual(splitThread(`${bad}\nbody`).names, []);
+    });
+
+  it('reads no topic tag in a code block', () => assert.deepEqual(splitThread('```\n<!-- topic img: x -->\n```').names, []));
+
+  it.each(['untagged', 'hi <!-- thread w-a -->', '<!-- thread w-a --> a note <!-- aside -->', '<!-- thread w-a: x\n-->', '<!-- suggest\na\n-->', ''])(
+    'reads no tag in %j and keeps it as written', (text) => assert.deepEqual(splitThread(text), { names: [], summary: '', body: text }));
+
+  it.each([
+    ['hides a tag further down a post as a comment line naming nobody',
+      `Here is the summary of the reply.\n\n${tag}\n**o/r #12**: the author proposed wording at 17:58.`,
+      { names: [], summary: '', body: 'Here is the summary of the reply.\n\n\n**o/r #12**: the author proposed wording at 17:58.' }],
+    ['hides every line of a post that is an HTML comment alone', '<!-- thread w-a -->\n<!-- aside -->\n\nok\n  <!-- suggest a --> \r\nmore',
+      { names: ['w-a'], summary: '', body: 'ok\n\nmore' }],
+    ["keeps a comment line in a code block as the code's", `Write it so:\n\n\`\`\`\n${tag}\n\`\`\`\n<!-- after -->`,
+      { names: [], summary: '', body: `Write it so:\n\n\`\`\`\n${tag}\n\`\`\`\n` }],
+  ])('%s', (_, text, want) => assert.deepEqual(splitThread(text), want));
+
+  it.each(['> ~~~sh\n> a\n<!-- c -->\n> b', '> ~~~sh\n> a\n  <!-- c -->\n> b', '* * *\n  > ~~~sh\n  > a\n  <!-- c -->\n  > b'])(
+    'ends the block a hidden comment line ended in %j', (md) => assert.equal((renderMarkdown(splitThread(md).body).match(/<blockquote/g) ?? []).length, 2));
+
+  it.each(['', '\n \u3000more'])("goes on with a list item's list past a hidden comment line under it (%j)", (more) => {
+    assert.match(renderMarkdown(splitThread(`1. Prepare${more}\n   <!-- note -->\n2. Deploy`).body), /^<ol class="chat-ol"><li>Prepare[^<]*<\/li><li>Deploy<\/li><\/ol>$/);
+  });
+});

@@ -7,11 +7,14 @@ import { setAppState, setDeskChat, setTopic, store } from '../shared/store.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { snoozeChoices, UNDO_WINDOW } from './todos.ts';
 import { LONG_PRESS } from '../shared/swipe.ts';
-import { conversationItems, quoteLine, type TimelineItem } from '../transcript.ts';
+import { conversationItems } from '../transcript/conversation.ts';
+import { quoteLine } from '../transcript/quotes.ts';
+import type { TimelineItem } from '../transcript.ts';
 import type { AppState, OrchestratorView, TodoItem } from '../types.ts';
 import { needsYou, Todos, useMinute } from './Todos.tsx';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
+import { holdBridge, sent, type Req } from '../../test/bridge.ts';
 
 const at = (d: string): number => new Date(d).getTime(); // local time, as the labels are
 const NOW = at('2026-11-27T12:00:00');
@@ -21,7 +24,7 @@ const DISK_FULL = { error: { code: 'error', message: 'could not save the to-do l
 const DELETE_A = 'DELETE /api/orchestrators/personal/todos/a1b2c3';
 
 // The bridge: every request waits until the test answers it.
-let reqs: { method: string; url: string; body?: string; answer: (status: number, body: unknown) => void }[];
+let reqs: Req[];
 let unmount: () => Promise<void>;
 let container: HTMLElement;
 const desk = (todos: TodoItem[]): OrchestratorView => ({ ...structuredClone(recorded.orchestrators[0]), todos });
@@ -33,6 +36,19 @@ const show = async (o: OrchestratorView, now = NOW): Promise<void> => {
   ({ container, unmount } = await render(<Todos o={o} now={now} />));
 };
 const two = (): Promise<void> => show(desk([item('a1b2c3', 'merge it'), item('d4e5f6', 'log in')]));
+let closed: (boolean | undefined)[];
+// `o` alone in the State, drawn with a `close` (a phone's drawer of Desks) that notes each call
+const withClose = async (o: OrchestratorView): Promise<void> => {
+  closed = [];
+  setAppState({ ...structuredClone(recorded), orchestrators: [o] });
+  ({ container, unmount } = await render(<Todos o={o} now={NOW} close={(f) => closed.push(f)} />));
+};
+// the Desk's chat on show, as its chat log publishes it (the afterEach takes it down)
+const owner = {};
+const chatOf = (o: OrchestratorView, ...items: TimelineItem[]): void => setDeskChat(owner, { desk: o.name, items: conversationItems(items, new Map()) });
+const said = (text: string): TimelineItem => ({ kind: 'assistant', text, sidechain: false, ts: null });
+const todoCall = (id: string): TimelineItem =>
+  ({ kind: 'tool_use', id, name: 'mcp__yoicks__todo', summary: '', todos: null, ask: null, sidechain: false, ts: null });
 const row = (id: string): HTMLElement => container.querySelector<HTMLElement>(`[data-todo="${id}"]`)!;
 const menu = (): HTMLElement | null => container.querySelector<HTMLElement>('[role="menu"]');
 const open = (id = 'a1b2c3'): Promise<void> => fire(() => row(id).click());
@@ -49,7 +65,6 @@ const rows = (): string[] => [...container.querySelectorAll<HTMLElement>('.desk-
 const check = (id: string): Promise<void> => fire(() => row(id).querySelector<HTMLElement>('[data-action="todo-check"]')!.click());
 const undoOf = (id: string): HTMLElement | null => container.querySelector<HTMLElement>(`[data-todo-undo="${id}"] [data-action="todo-undo"]`);
 const pass = (ms: number): Promise<void> => fire(() => { vi.advanceTimersByTime(ms); });
-const sent = (): string[] => reqs.map((r) => `${r.method} ${r.url}`);
 const toasts = (): string[] => getToasts().map((t) => `${t.title}: ${t.body}`);
 const key = (k: string, on = document.activeElement!): Promise<void> =>
   fire(() => { on.dispatchEvent(new KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true })); });
@@ -57,11 +72,8 @@ const key = (k: string, on = document.activeElement!): Promise<void> =>
 const refocused = (): Promise<void> => fire(() => new Promise<void>((res) => { setTimeout(res, 30); }));
 
 beforeEach(() => {
-  reqs = [];
+  reqs = holdBridge();
   unmount = async () => {};
-  vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => new Promise((res) => {
-    reqs.push({ method: init.method ?? 'GET', url, body: init.body as string | undefined, answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
-  }));
   clearToasts();
   setAppState(structuredClone(recorded));
 });
@@ -69,6 +81,10 @@ afterEach(async () => {
   await unmount();
   // nothing left in an undo window for the next test (what it sends, the next State, without the item, ends)
   if (vi.isFakeTimers()) vi.runOnlyPendingTimers();
+  setDeskChat(owner, null);
+  setTopic('personal', null);
+  Object.assign(store.view, { deskMode: false, activePaneId: null });
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
   vi.useRealTimers();
 });
@@ -86,18 +102,15 @@ describe('Todos', () => {
       item('0a0b0c', 'run /login in side', { due: at('2026-11-27T09:00:00') }),
     ])));
 
-    it('lists the items due now with their worker, their link (a PR by its repository and number) and their due', () => {
-      assert.deepEqual(rows(), ['a1b2c3:merge PR #119w-todor#119 ↗', '0a0b0c:run /login in sidedue today 09:00']);
-    });
+    it('lists the items due now with their worker, their link (a PR by its repository and number) and their due', () =>
+      assert.deepEqual(rows(), ['a1b2c3:merge PR #119w-todor#119 ↗', '0a0b0c:run /login in sidedue today 09:00']));
 
     it('opens a link in a new tab, with no opener', () => {
       const link = container.querySelector<HTMLAnchorElement>('[data-link="r#119"]')!;
       assert.deepEqual(['href', 'target', 'rel'].map((a) => link.getAttribute(a)), ['https://github.com/o/r/pull/119', '_blank', 'noopener noreferrer']);
     });
 
-    it('marks a due that has come as past', () => {
-      assert.equal(container.querySelector<HTMLElement>('[data-todo="0a0b0c"] [data-due]')!.dataset.due, 'past');
-    });
+    it('marks a due that has come as past', () => assert.equal(row('0a0b0c').querySelector<HTMLElement>('[data-due]')!.dataset.due, 'past'));
 
     it('keeps the items due later under Later, closed until tapped', async () => {
       const later = container.querySelector<HTMLElement>('[data-action="todo-later"]')!;
@@ -117,32 +130,23 @@ describe('Todos', () => {
   });
 
   describe("Show in chat, where the Desk's chat on show has the post an item came from", () => {
-    const owner = {};
     let screen: HTMLElement;
     let post: HTMLElement;
-    let scrolled = vi.fn();
-    let closed: (boolean | undefined)[];
+    let scrolled: ReturnType<typeof vi.spyOn>;
     beforeEach(async () => {
       const o = desk([item('a1b2c3', 'merge it', { source: 'toolu_1' }), item('d4e5f6', 'log in'), item('0a0b0c', 'older', { source: 'toolu_9' })]);
-      const call: TimelineItem = { kind: 'tool_use', id: 'toolu_1', name: 'mcp__yoicks__todo', summary: '', todos: null, ask: null, sidechain: false, ts: null };
-      setDeskChat(owner, { desk: o.name, items: conversationItems([{ kind: 'user', text: 'what is left?', sidechain: false, ts: null }, call,
-        { kind: 'assistant', text: '<!-- thread w-review: PR #1 -->\nPR #1 is ready to merge.', sidechain: false, ts: null }], new Map()) }); // w-review: p3's herdr name
+      chatOf(o, { kind: 'user', text: 'what is left?', sidechain: false, ts: null }, todoCall('toolu_1'),
+        said('<!-- thread w-review: PR #1 -->\nPR #1 is ready to merge.')); // w-review: p3's herdr name
       screen = document.body.appendChild(document.createElement('div'));
       screen.id = 'screen';
       post = screen.appendChild(document.createElement('div')).appendChild(document.createElement('div'));
       post.parentElement!.className = 'chat-log';
       post.dataset.quote = quoteLine('you', 'PR #1 is ready to merge.');
-      scrolled = vi.fn();
-      Element.prototype.scrollIntoView = scrolled;
+      scrolled = vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(() => {});
       location.hash = '#/desk/personal';
-      closed = [];
-      setAppState({ ...structuredClone(recorded), orchestrators: [o] });
-      ({ container, unmount } = await render(<Todos o={o} now={NOW} close={(f) => closed.push(f)} />));
+      await withClose(o);
     });
-    afterEach(() => {
-      setDeskChat(owner, null);
-      screen.remove();
-    });
+    afterEach(() => screen.remove());
 
     it('is in its menu, last', async () => {
       await open();
@@ -155,6 +159,12 @@ describe('Todos', () => {
       assert.deepEqual(closed, [false]);
       await fire(() => new Promise((r) => requestAnimationFrame(r)));
       assert.ok(scrolled.mock.instances[0] === post && post.dataset.flash === '');
+    });
+
+    it("isn't in the menu once the Desk's chat is off show", async () => {
+      await fire(() => setDeskChat(owner, null));
+      await open();
+      assert.ok(menu() && !menu()!.querySelector('[data-action="todo-show"]'));
     });
 
     it.each(['d4e5f6', '0a0b0c'])("isn't in the menu of %s, from before or not in the chat", async (id) => {
@@ -173,23 +183,14 @@ describe('Todos', () => {
 
   it("filters the Desk's chat on show to its worker's topic from the worker's name, after `close` (a phone's drawer of Desks)", async () => {
     const o = desk([item('a1b2c3', 'merge it', { agent: 'w-review' })]);
-    const owner = {};
-    setDeskChat(owner, { desk: o.name, items: conversationItems([{ kind: 'assistant', text: '<!-- topic img (w-review): PR #1 -->\nPR #1 is open.', sidechain: false, ts: null }], new Map()) });
+    chatOf(o, said('<!-- topic img (w-review): PR #1 -->\nPR #1 is open.'));
     Object.assign(store.view, { deskMode: true, activePaneId: `hl:${o.name}` });
     location.hash = `#/desk/${o.name}`;
-    try {
-      const closed: (boolean | undefined)[] = [];
-      setAppState({ ...structuredClone(recorded), orchestrators: [o] });
-      ({ container, unmount } = await render(<Todos o={o} now={NOW} close={(f) => closed.push(f)} />));
-      await fire(() => row('a1b2c3').querySelector<HTMLElement>('[data-agent="w-review"]')!.click());
-      assert.deepEqual(closed, [false], 'the drawer closed first, the focus left where it is');
-      assert.deepEqual(store.topic, { desk: o.name, slug: 'img' });
-      assert.ok(container.querySelector('[role="menu"]') === null, "its own click, not the row's menu");
-    } finally {
-      setDeskChat(owner, null);
-      setTopic(o.name, null);
-      Object.assign(store.view, { deskMode: false, activePaneId: null });
-    }
+    await withClose(o);
+    await fire(() => row('a1b2c3').querySelector<HTMLElement>('[data-agent="w-review"]')!.click());
+    assert.deepEqual(closed, [false], 'the drawer closed first, the focus left where it is');
+    assert.deepEqual(store.topic, { desk: o.name, slug: 'img' });
+    assert.ok(container.querySelector('[role="menu"]') === null, "its own click, not the row's menu");
   });
 
   it("doesn't link a url that isn't http(s)", async () => {
@@ -237,31 +238,123 @@ describe('Todos', () => {
       assert.deepEqual([ask.disabled, items()[5]], [true, 'Ask the orchestratorAnswer its question first']);
     });
 
-    it.each(['Enter', ' '])('opens at %j on the item', async (k) => {
-      await show(desk([item('a1b2c3', 'merge it')]));
-      assert.equal(row('a1b2c3').tabIndex, 0);
-      row('a1b2c3').focus();
-      await key(k);
-      assert.ok(menu());
+    it('opens at ⋯ (a mouse\'s, on hover), its own', async () => {
+      await two();
+      await fire(() => row('d4e5f6').querySelector<HTMLElement>('[data-action="todo-more"]')!.click());
+      assert.ok(container.querySelector('[data-todo-menu="d4e5f6"]') && menu());
     });
 
-    it('takes the arrow keys', async () => {
-      await show(desk([item('a1b2c3', 'merge it')]));
-      row('a1b2c3').focus();
-      await key('Enter');
-      await key('ArrowDown', menu()!);
-      assert.ok(document.activeElement === menu()!.querySelector('[data-action="todo-done"]'));
+    describe('from the keyboard, the item focused', () => {
+      beforeEach(async () => {
+        await show(desk([item('a1b2c3', 'merge it')]));
+        row('a1b2c3').focus();
+      });
+
+      it.each(['Enter', ' '])('opens at %j on the item', async (k) => {
+        assert.equal(row('a1b2c3').tabIndex, 0);
+        await key(k);
+        assert.ok(menu());
+      });
+
+      it('takes the arrow keys', async () => {
+        await key('Enter');
+        await key('ArrowDown', menu()!);
+        assert.ok(document.activeElement === menu()!.querySelector('[data-action="todo-done"]'));
+      });
+
+      it('closes at Escape from inside it, the focus back on the item', async () => {
+        await key('Enter');
+        await key('ArrowDown', menu()!);
+        await key('Escape'); // Mantine's Escape is the dropdown's own
+        assert.equal(menu(), null);
+        await refocused();
+        assert.ok(document.activeElement === row('a1b2c3'));
+      });
+
+      describe("in Snooze…'s choices", () => {
+        // the arrows to Snooze…, its Enter (a button's click), the arrows on into its choices
+        beforeEach(async () => {
+          await key('Enter');
+          for (let i = 0; i < 3; i++) await key('ArrowDown', i ? document.activeElement! : menu()!);
+          const snoozeItem = menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!;
+          assert.ok(document.activeElement === snoozeItem, 'on Snooze…');
+          await fire(() => snoozeItem.click());
+        });
+        const toDay = async (): Promise<HTMLInputElement> => {
+          await fire(() => menu()!.querySelector<HTMLElement>('[data-action="snooze-own"]')!.click());
+          const day = menu()!.querySelector<HTMLInputElement>('[data-snooze-day]')!;
+          day.focus();
+          return day;
+        };
+
+        it('the arrows go on from Snooze… into its choices, down to Pick a date & time…', async () => {
+          await key('ArrowDown');
+          assert.ok(document.activeElement === menu()!.querySelector('[data-snooze-at]'), 'on In 1 hour, right under it');
+          for (let i = 0; i < 4; i++) await key('ArrowDown');
+          assert.ok(document.activeElement === menu()!.querySelector('[data-action="snooze-own"]'));
+        });
+
+        it("a field keeps its arrows (its day's parts)", async () => {
+          const day = await toDay();
+          await key('ArrowDown');
+          assert.ok(document.activeElement === day);
+        });
+
+        it('Escape in a field closes the menu, the focus back on the item', async () => {
+          await toDay();
+          await key('Escape');
+          assert.ok(menu() === null);
+          await refocused();
+          assert.ok(document.activeElement === row('a1b2c3'));
+        });
+      });
+    });
+  });
+
+  // each way to act on an item, from its row or its menu
+  describe.each<[string, () => Promise<void>, string, string, { due: number } | undefined, string]>([
+    ['Mark done at ○', () => check('a1b2c3'), 'Done', DELETE_A, undefined, 'Could not tick it off'],
+    ["Mark done at ✓ (a mouse's, on hover)", () => fire(() => row('a1b2c3').querySelector<HTMLElement>('[data-action="todo-row-done"]')!.click()),
+      'Done', DELETE_A, undefined, 'Could not tick it off'],
+    ["⋯'s Mark done", async () => {
+      await fire(() => row('a1b2c3').querySelector<HTMLElement>('[data-action="todo-more"]')!.click());
+      await choose('todo-done');
+    }, 'Done', DELETE_A, undefined, 'Could not tick it off'],
+    ['Dismiss', async () => {
+      await open();
+      await choose('todo-dismiss');
+    }, 'Dismissed', `${DELETE_A}?dismiss=1`, undefined, 'Could not dismiss it'],
+    ["a Snooze… preset (In 3 hours)", async () => {
+      await open();
+      await choose('todo-snooze');
+      await fire(() => menu()!.querySelectorAll<HTMLElement>('[data-snooze-at]')[1].click());
+    }, 'Snoozed until Fri 11/27 15:00', 'PATCH /api/orchestrators/personal/todos/a1b2c3', { due: at('2026-11-27T15:00:00') }, 'Could not snooze it'],
+  ])('%s', (_, act, line, request, body, failed) => {
+    beforeEach(async () => {
+      vi.useFakeTimers();
+      vi.setSystemTime(NOW);
+      await two();
+      await act();
     });
 
-    it('closes at Escape from inside it, the focus back on the item', async () => {
-      await show(desk([item('a1b2c3', 'merge it')]));
-      row('a1b2c3').focus();
-      await key('Enter');
-      await key('ArrowDown', menu()!);
-      await key('Escape'); // Mantine's Escape is the dropdown's own
-      assert.equal(menu(), null);
-      await refocused();
-      assert.ok(document.activeElement === row('a1b2c3'));
+    it('turns the item into its line with Undo, the focus on Undo, its menu closed', () => {
+      assert.deepEqual(rows(), [`a1b2c3~${line}: merge it`, 'd4e5f6:log in']);
+      assert.ok(menu() === null && container.querySelector('[data-snooze]') === null, 'closed');
+      assert.ok(document.activeElement === undoOf('a1b2c3'), 'the focus, gone with what was pressed, on Undo');
+    });
+
+    it('sends its request once the undo window is over, nothing before', async () => {
+      await pass(UNDO_WINDOW - 1);
+      assert.deepEqual(reqs, []);
+      await pass(1);
+      assert.deepEqual(reqs.map((r) => [`${r.method} ${r.url}`, r.body]), [[request, body]]);
+    });
+
+    it('brings it back at a failure and says so', async () => {
+      await pass(UNDO_WINDOW);
+      await fire(() => reqs[0].answer(500, DISK_FULL));
+      assert.deepEqual(toasts(), [`${failed}: could not save the to-do list: disk full`]);
+      assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in']);
     });
   });
 
@@ -270,19 +363,6 @@ describe('Todos', () => {
       vi.useFakeTimers();
       await two();
       await check('a1b2c3');
-    });
-
-    it('turns into a Done line with Undo, the focus on it, not its menu', () => {
-      assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in']);
-      assert.equal(menu(), null);
-      assert.ok(document.activeElement === undoOf('a1b2c3'), 'the focus, gone with ○, on Undo');
-    });
-
-    it('sends its DELETE once the undo window is over, nothing before', async () => {
-      await pass(UNDO_WINDOW - 1);
-      assert.deepEqual(reqs, []);
-      await pass(1);
-      assert.deepEqual(sent(), [DELETE_A]);
     });
 
     it('keeps its line, its Undo gone, once sent until the State push drops it', async () => {
@@ -296,13 +376,6 @@ describe('Todos', () => {
       assert.equal(getToasts().length, 0);
     });
 
-    it('brings it back at a failure and says so', async () => {
-      await pass(UNDO_WINDOW);
-      await fire(() => reqs[0].answer(500, DISK_FULL));
-      assert.deepEqual(toasts(), ['Could not tick it off: could not save the to-do list: disk full']);
-      assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in']);
-    });
-
     it('is put back by Undo as it was, the focus on it, nothing ever sent', async () => {
       await pass(UNDO_WINDOW - 1);
       await fire(() => undoOf('a1b2c3')!.click());
@@ -311,28 +384,6 @@ describe('Todos', () => {
       await pass(60_000);
       assert.deepEqual(reqs, []);
     });
-  });
-
-  it("ticks it off at ✓ (a mouse's, on hover) as at ○, not opening its menu", async () => {
-    vi.useFakeTimers();
-    await two();
-    await fire(() => row('a1b2c3').querySelector<HTMLElement>('[data-action="todo-row-done"]')!.click());
-    assert.equal(menu(), null);
-    assert.deepEqual(rows(), ['a1b2c3~Done: merge it', 'd4e5f6:log in']);
-    await pass(UNDO_WINDOW);
-    assert.deepEqual(sent(), [DELETE_A]);
-  });
-
-  it('opens its menu at ⋯, whose Mark done ticks it off and closes it', async () => {
-    vi.useFakeTimers();
-    await two();
-    await fire(() => row('d4e5f6').querySelector<HTMLElement>('[data-action="todo-more"]')!.click());
-    assert.ok(container.querySelector('[data-todo-menu="d4e5f6"]') && menu());
-    await choose('todo-done');
-    assert.equal(menu(), null);
-    assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6~Done: log in']);
-    await pass(UNDO_WINDOW);
-    assert.deepEqual(sent(), ['DELETE /api/orchestrators/personal/todos/d4e5f6']);
   });
 
   it('gives each item acted on its own window and Undo', async () => {
@@ -371,35 +422,11 @@ describe('Todos', () => {
       await pass(UNDO_WINDOW);
     });
 
-    it('is sent once its window is over', () => {
-      assert.deepEqual(sent(), [DELETE_A]);
-    });
+    it('is sent once its window is over', () => assert.deepEqual(sent(reqs), [DELETE_A]));
 
     it('is drawn on its way where its list is drawn again before the State push drops it', async () => {
       await show(desk([item('a1b2c3', 'merge it')]));
       assert.deepEqual(rows(), ['a1b2c3~Done: merge it']);
-    });
-  });
-
-  describe('Dismiss', () => {
-    beforeEach(async () => {
-      vi.useFakeTimers();
-      await two();
-      await open();
-      await choose('todo-dismiss');
-    });
-
-    it('sends the DELETE with ?dismiss=1 after the window, its line saying Dismissed, never done', async () => {
-      assert.deepEqual(rows(), ['a1b2c3~Dismissed: merge it', 'd4e5f6:log in']);
-      await pass(UNDO_WINDOW);
-      assert.deepEqual(sent(), [`${DELETE_A}?dismiss=1`]);
-    });
-
-    it('brings it back at a failure and says so', async () => {
-      await pass(UNDO_WINDOW);
-      await fire(() => reqs[0].answer(500, DISK_FULL));
-      assert.deepEqual(toasts(), ['Could not dismiss it: could not save the to-do list: disk full']);
-      assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in']);
     });
   });
 
@@ -411,7 +438,6 @@ describe('Todos', () => {
         return this.dataset.todoActs != null ? 216 : 300;
       });
     });
-    afterEach(() => { vi.restoreAllMocks(); });
     const wrap = (id: string): HTMLElement => row(id).parentElement!;
     const sheet = (): HTMLElement | null => container.querySelector<HTMLElement>('[data-todo-sheet]');
     const acts = (id: string): HTMLElement => container.querySelector<HTMLElement>(`[data-todo-acts="${id}"]`)!;
@@ -443,17 +469,11 @@ describe('Todos', () => {
     it('has its sheet show its note in full and Show in chat where its menu has it', async () => {
       const note = 'the release waits on it, and the phone screens are the last thing to look at before the merge';
       const o = desk([item('a1b2c3', 'merge it', { note, source: 'toolu_1' })]);
-      const owner = {};
-      setDeskChat(owner, { desk: o.name, items: conversationItems([{ kind: 'tool_use', id: 'toolu_1', name: 'mcp__yoicks__todo', summary: '', todos: null, ask: null, sidechain: false, ts: null },
-        { kind: 'assistant', text: 'PR #1 is ready to merge.', sidechain: false, ts: null }], new Map()) });
-      try {
-        ({ container, unmount } = await render(<Todos o={o} now={NOW} />));
-        await press(row('a1b2c3'));
-        assert.equal(sheet()!.querySelector('[data-sheet-note]')!.textContent, note);
-        assert.deepEqual(actions(sheet()!), ['todo-done', 'todo-dismiss', 'todo-snooze', 'todo-show', 'sheet-cancel']);
-      } finally {
-        setDeskChat(owner, null);
-      }
+      chatOf(o, todoCall('toolu_1'), said('PR #1 is ready to merge.'));
+      ({ container, unmount } = await render(<Todos o={o} now={NOW} />));
+      await press(row('a1b2c3'));
+      assert.equal(sheet()!.querySelector('[data-sheet-note]')!.textContent, note);
+      assert.deepEqual(actions(sheet()!), ['todo-done', 'todo-dismiss', 'todo-snooze', 'todo-show', 'sheet-cancel']);
     });
 
     describe('a swipe right', () => {
@@ -472,7 +492,7 @@ describe('Todos', () => {
         await pass(UNDO_WINDOW - 1);
         assert.deepEqual(reqs, []);
         await pass(1);
-        assert.deepEqual(sent(), [DELETE_A]);
+        assert.deepEqual(sent(reqs), [DELETE_A]);
       });
     });
 
@@ -568,7 +588,7 @@ describe('Todos', () => {
         await tapAct('swipe-dismiss');
         assert.deepEqual(rows(), ['a1b2c3~Dismissed: merge it', 'd4e5f6:log in']);
         await pass(UNDO_WINDOW);
-        assert.deepEqual(sent(), [`${DELETE_A}?dismiss=1`]);
+        assert.deepEqual(sent(reqs), [`${DELETE_A}?dismiss=1`]);
       });
 
       it('brings it back as it was before the swipe at a failed Dismiss, no actions out and no offset', async () => {
@@ -674,15 +694,6 @@ describe('Todos', () => {
       assert.equal(snoozeItem().getAttribute('aria-expanded'), 'false');
     });
 
-    it('puts it off at a preset, its line and the focus on Undo, then PATCH {due} after the window', async () => {
-      await fire(() => presets()[1].click());
-      assert.ok(choices() === null && menu() === null, 'closed');
-      assert.deepEqual(rows(), ['a1b2c3~Snoozed until Fri 11/27 15:00: merge it', 'd4e5f6:log in']);
-      assert.ok(document.activeElement === undoOf('a1b2c3'), 'the focus, gone with the menu, on Undo');
-      await pass(UNDO_WINDOW);
-      assert.deepEqual(reqs.map((r) => `${r.method} ${r.url} ${r.body}`), [`PATCH /api/orchestrators/personal/todos/a1b2c3 {"due":${at('2026-11-27T15:00:00')}}`]);
-    });
-
     it('keeps its line once answered until the State has its new due, telling nothing else', async () => {
       await fire(() => presets()[1].click());
       await pass(UNDO_WINDOW);
@@ -713,15 +724,7 @@ describe('Todos', () => {
     it('puts it off to its own day and time (24-hour) after the window', async () => {
       await own('2026-11-29', '2030');
       await pass(UNDO_WINDOW);
-      assert.deepEqual(reqs.map((r) => r.body), [`{"due":${at('2026-11-29T20:30:00')}}`]);
-    });
-
-    it('brings it back at a failure and says so', async () => {
-      await own('2026-11-29', '2030');
-      await pass(UNDO_WINDOW);
-      await fire(() => reqs[0].answer(500, DISK_FULL));
-      assert.deepEqual(toasts(), ['Could not snooze it: could not save the to-do list: disk full']);
-      assert.deepEqual(rows(), ['a1b2c3:merge it', 'd4e5f6:log in']);
+      assert.deepEqual(reqs.map((r) => r.body), [{ due: at('2026-11-29T20:30:00') }]);
     });
   });
 
@@ -741,7 +744,7 @@ describe('Todos', () => {
     assert.deepEqual(getToasts().map((t) => t.title), ['Could not snooze it']);
     assert.ok(undoOf('a1b2c3') !== null, 'the done, still in its window');
     await pass(UNDO_WINDOW);
-    assert.deepEqual(sent(), ['PATCH /api/orchestrators/personal/todos/a1b2c3', DELETE_A]);
+    assert.deepEqual(sent(reqs), ['PATCH /api/orchestrators/personal/todos/a1b2c3', DELETE_A]);
   });
 
   it('refuses a preset the clock moved past with no tick (a phone just woken) under the choices, the menu staying open', async () => {
@@ -758,79 +761,7 @@ describe('Todos', () => {
     assert.deepEqual(reqs, []);
   });
 
-  describe("the keyboard in Snooze…'s choices", () => {
-    // Enter on the item, the arrows to Snooze…, its Enter (a button's click), the arrows on into its choices
-    const toChoices = async (): Promise<HTMLElement> => {
-      await show(desk([item('a1b2c3', 'merge it')]));
-      row('a1b2c3').focus();
-      await key('Enter');
-      for (let i = 0; i < 3; i++) await key('ArrowDown', i ? document.activeElement! : menu()!);
-      const snoozeItem = menu()!.querySelector<HTMLElement>('[data-action="todo-snooze"]')!;
-      assert.ok(document.activeElement === snoozeItem, 'on Snooze…');
-      await fire(() => snoozeItem.click());
-      return snoozeItem;
-    };
-    const toDay = async (): Promise<HTMLInputElement> => {
-      await toChoices();
-      await fire(() => menu()!.querySelector<HTMLElement>('[data-action="snooze-own"]')!.click());
-      const day = menu()!.querySelector<HTMLInputElement>('[data-snooze-day]')!;
-      day.focus();
-      return day;
-    };
-
-    it('the arrows go on from Snooze… into its choices, down to Pick a date & time…', async () => {
-      await toChoices();
-      await key('ArrowDown');
-      assert.ok(document.activeElement === menu()!.querySelector('[data-snooze-at]'), 'on In 1 hour, right under it');
-      for (let i = 0; i < 4; i++) await key('ArrowDown');
-      assert.ok(document.activeElement === menu()!.querySelector('[data-action="snooze-own"]'));
-    });
-
-    it("a field keeps its arrows (its day's parts)", async () => {
-      const day = await toDay();
-      await key('ArrowDown');
-      assert.ok(document.activeElement === day);
-    });
-
-    it('Escape in a field closes the menu, the focus back on the item', async () => {
-      await toDay();
-      await key('Escape');
-      assert.ok(menu() === null);
-      await refocused();
-      assert.ok(document.activeElement === row('a1b2c3'));
-    });
-  });
-
-  describe('Snooze… at 01:30', () => {
-    let panel: HTMLElement;
-    const presets = (): HTMLButtonElement[] => [...panel.querySelectorAll<HTMLButtonElement>('[data-snooze-at]')];
-    beforeEach(async () => {
-      vi.useFakeTimers();
-      vi.setSystemTime(at('2026-11-29T01:30:00'));
-      await show(desk([item('a1b2c3', 'merge it')]), Date.now());
-      await open();
-      await choose('todo-snooze');
-      panel = container.querySelector<HTMLElement>('[data-snooze="a1b2c3"]')!;
-    });
-
-    it("names each preset's day, tomorrow morning that same day's 09:00", () => {
-      assert.deepEqual(presets().map((b) => b.textContent), ['In 1 hourSun 11/29 02:30', 'In 3 hoursSun 11/29 04:30', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
-    });
-
-    it('starts a day of its own on that same morning', async () => {
-      await fire(() => panel.querySelector<HTMLElement>('[data-action="snooze-own"]')!.click());
-      assert.equal(panel.querySelector<HTMLInputElement>('[data-snooze-day]')!.value, '2026-11-29');
-    });
-
-    it("sends tomorrow morning as that same day's 09:00", async () => {
-      await fire(() => presets()[2].click());
-      assert.deepEqual(rows(), ['a1b2c3~Snoozed until Sun 11/29 09:00: merge it']);
-      await pass(UNDO_WINDOW);
-      assert.equal(reqs[0].body, `{"due":${at('2026-11-29T09:00:00')}}`);
-    });
-  });
-
-  describe("Snooze…'s presets left open on the minute's clock", () => {
+  describe("Snooze…'s presets left open on the minute's clock, at 01:30", () => {
     const openSnooze = async (): Promise<void> => {
       await open();
       await choose('todo-snooze');
@@ -853,10 +784,22 @@ describe('Todos', () => {
       await openSnooze();
     });
 
-    it('say what each comes to as the clock goes on', async () => {
+    it("say what each comes to as the clock goes on, tomorrow morning that same day's 09:00", async () => {
       assert.deepEqual(presets().map((b) => b.textContent), ['In 1 hourSun 11/29 02:31', 'In 3 hoursSun 11/29 04:31', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
       await pass(30 * 60_000);
       assert.deepEqual(presets().map((b) => b.textContent), ['In 1 hourSun 11/29 03:00', 'In 3 hoursSun 11/29 05:00', 'Tomorrow morningSun 11/29 09:00', 'This eveningSun 11/29 18:00']);
+    });
+
+    it('start a day of its own on that same morning', async () => {
+      await fire(() => container.querySelector<HTMLElement>('[data-action="snooze-own"]')!.click());
+      assert.equal(container.querySelector<HTMLInputElement>('[data-snooze-day]')!.value, '2026-11-29');
+    });
+
+    it("send tomorrow morning as that same day's 09:00", async () => {
+      await fire(() => presets()[2].click());
+      assert.deepEqual(rows(), ['a1b2c3~Snoozed until Sun 11/29 09:00: merge it']);
+      await pass(UNDO_WINDOW);
+      assert.deepEqual(reqs[0].body, { due: at('2026-11-29T09:00:00') });
     });
 
     // the minute just turned, its tick not run yet; a tick a moment late: the clock is not behind (under 2 minutes)
@@ -866,14 +809,13 @@ describe('Todos', () => {
       assert.deepEqual(reqs, [], 'undone');
     });
 
-    it("pick a named one's time as shown where the clock is behind (a phone just woken), not the next day's", async () => {
+    // the clock behind (a phone just woken): picked at 07:00
+    it.each([
+      ["a named one's time as shown, not the next day's", 2, '09:00'],
+      ['In 1 hour an hour from the tap, not from when it was drawn', 0, '08:01'],
+    ])('pick %s where the clock is behind', async (_, i, until) => {
       vi.setSystemTime(at('2026-11-29T07:00:10'));
-      assert.equal(await picked(2), 'a1b2c3~Snoozed until Sun 11/29 09:00: merge it');
-    });
-
-    it('pick In 1 hour an hour from the tap where the clock is behind, not from when it was drawn', async () => {
-      vi.setSystemTime(at('2026-11-29T07:00:10'));
-      assert.equal(await picked(0), 'a1b2c3~Snoozed until Sun 11/29 08:01: merge it');
+      assert.equal(await picked(i), `a1b2c3~Snoozed until Sun 11/29 ${until}: merge it`);
     });
   });
 
@@ -905,38 +847,29 @@ describe('Todos', () => {
 });
 
 describe('needsYou', () => {
-  // personal: its agents p1, p3, p4 (idle), and p6 (blocked)
-  const personal = (): [AppState, OrchestratorView] => {
+  // personal, its agents p1, p3, p4 (idle) and p6 (blocked), as `change` leaves it: what needs the user there at `now`
+  const count = (change: (s: AppState, o: OrchestratorView) => void = () => {}, now = NOW): number => {
     const s: AppState = structuredClone(recorded);
     s.orchestrators[0].agents!.push('p6');
+    change(s, s.orchestrators[0]);
     setAppState(s);
-    return [s, s.orchestrators[0]];
+    return needsYou(s.orchestrators[0], s, now);
   };
+  const todos = (_: AppState, o: OrchestratorView): void => { o.todos = [item('a', 'now'), item('b', 'later', { due: NOW + 1 })]; };
+  const p4 = (s: AppState): void => { s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes)).find((p) => p.paneId === 'p4')!.agent!.status = 'blocked'; };
 
-  it("counts its account's blocked agents", () => {
-    const [s, o] = personal();
-    assert.equal(needsYou(o, s, NOW), 1);
-  });
+  it("counts its account's blocked agents", () => assert.equal(count(), 1));
 
-  it('counts its items due now, one due later once it comes due', () => {
-    const [s, o] = personal();
-    o.todos = [item('a', 'now'), item('b', 'later', { due: NOW + 1 })];
-    assert.deepEqual([needsYou(o, s, NOW), needsYou(o, s, NOW + 1)], [2, 3]);
-  });
+  it('counts its items due now, one due later once it comes due', () => assert.deepEqual([count(todos), count(todos, NOW + 1)], [2, 3]));
 
-  it('counts an agent of its account at a prompt', () => {
-    const [s, o] = personal();
-    s.workspaces.flatMap((w) => w.tabs.flatMap((t) => t.panes)).find((p) => p.paneId === 'p4')!.agent!.status = 'blocked';
-    setAppState(s);
-    assert.equal(needsYou(o, s, NOW), 2);
-  });
+  it('counts an agent of its account at a prompt', () => assert.equal(count(p4), 2));
 
   it('counts its orchestrator waiting on its question', () => {
-    const hl: AppState = structuredClone(recorded);
-    const h = hl.orchestrators[0];
-    h.paneId = 'hl:personal';
-    h.headless = { ...h.headless!, status: 'blocked', completionSeq: 0, pending: { id: 'q', questions: [] }, deferred: [], usage: null, warnings: [], model: '', activeModel: '', models: [], compact: null };
-    setAppState(hl);
-    assert.equal(needsYou(h, hl, NOW), 1);
+    const asking = (_: AppState, o: OrchestratorView): void => {
+      o.paneId = 'hl:personal';
+      o.headless = { ...o.headless!, status: 'blocked', completionSeq: 0, pending: { id: 'q', questions: [] }, deferred: [], usage: null, warnings: [],
+        model: '', activeModel: '', models: [], compact: null };
+    };
+    assert.equal(count(asking), 2, 'its question, and p6');
   });
 });

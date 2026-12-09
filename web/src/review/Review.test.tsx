@@ -4,16 +4,17 @@
 // what runs (Open review, Stop review: DELETE /api/crit/<id>), and a finished one no one took shows on its Desk.
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { act } from 'react';
 import { clearToasts, getToasts } from '../shared/notify.ts';
 import { setAppState, store } from '../shared/store.ts';
 import type { AppState, CritReview, TodoItem } from '../types.ts';
 import { AgentRow, agentCards } from '../desk/AgentRow.tsx';
-import { DeskStatus } from '../chat/Pane.tsx';
+import { DeskStatus } from '../chat/DeskBar.tsx';
 import { canReview, canReviewPR, prUrl, runningReview, undelivered } from './Review.tsx';
 import { Todos } from '../todos/Todos.tsx';
 import { state as recorded } from '../../test/contract.gen.ts';
 import { fakeMedia, fire, render } from '../../test/render.ts';
+import { holdBridge, sent, type Req } from '../../test/bridge.ts';
+import { respond } from '../../test/headless.ts';
 
 const PR = 'https://github.com/o/r/pull/12';
 const ID = '0123456789abcdef';
@@ -30,15 +31,9 @@ const withCrit = (crit: boolean, reviews: CritReview[] = []): AppState => {
   return s;
 };
 
-interface Req { method: string; url: string; body: any; answered: boolean; answer: (status: number, body: unknown) => void }
 let reqs: Req[];
-async function answer(match: string, body: unknown, status = 200): Promise<void> {
-  const r = reqs.find((q) => !q.answered && `${q.method} ${q.url}` === match);
-  assert.ok(r, `no open request ${match}`);
-  r.answered = true;
-  await act(async () => { r.answer(status, body); for (let i = 0; i < 50; i++) await Promise.resolve(); });
-}
-const sent = (match: string): boolean => reqs.some((q) => `${q.method} ${q.url}` === match);
+const answer = (match: string, body: unknown, status = 200): Promise<void> => respond(reqs, match, body, status);
+const asked = (match: string): boolean => sent(reqs).includes(match);
 
 // the tabs window.open made: the first, opened in the tap, written to while crit starts, then sent to its link
 interface Tab { opener: unknown; closed: boolean; document: { title: string; body: { textContent: string } }; location: { replace: (u: string) => void }; close: () => void }
@@ -68,15 +63,11 @@ async function show(state: AppState): Promise<void> {
 }
 
 beforeEach(() => {
-  reqs = [];
+  reqs = holdBridge();
   tabs = [];
   blocked = false;
   unmount = async () => {};
   clearToasts();
-  vi.stubGlobal('fetch', (url: string, init: RequestInit = {}) => new Promise((res) => {
-    reqs.push({ method: init.method ?? 'GET', url, body: init.body === undefined ? undefined : JSON.parse(String(init.body)), answered: false,
-      answer: (status, body) => res({ ok: status < 400, status, json: async () => body }) });
-  }));
   vi.stubGlobal('open', (url: string) => {
     const tab = blocked ? null : newTab();
     tabs.push({ url, tab });
@@ -97,9 +88,7 @@ describe('which reviews there are', () => {
     assert.equal(canReview(withCrit(false), 'p7'), false);
   });
 
-  it('prUrl takes a page of a PR for the PR', () => {
-    assert.equal(prUrl(`${PR}/files#diff`), PR);
-  });
+  it('prUrl takes a page of a PR for the PR', () => assert.equal(prUrl(`${PR}/files#diff`), PR));
 
   it('canReviewPR takes only a github.com PR, only where the PC has crit', () => {
     assert.equal(canReviewPR(withCrit(true), PR), true);
@@ -130,39 +119,39 @@ describe('Review diff', () => {
     assert.deepEqual(await rowMenu(), ['Open', 'Review diff', 'Stop agent…']);
   });
 
-  it('opens a blank tab in the tap, with no way back into the app, and asks the bridge for the review', async () => {
-    await show(withCrit(true));
-    await reviewFromRow();
-    assert.deepEqual(tabs.map((t) => t.url), ['']);
-    assert.equal(tabs[0].tab!.opener, null);
-    assert.equal(tabs[0].tab!.document.body.textContent, 'Starting crit on the PC…');
-    const post = reqs.find((q) => q.url === '/api/crit')!;
-    assert.deepEqual([post.method, post.body], ['POST', { paneId: 'p7' }]);
-  });
+  describe('from the row', () => {
+    beforeEach(() => show(withCrit(true)));
 
-  it("sends that tab to the review's one-time link", async () => {
-    await show(withCrit(true));
-    await reviewFromRow();
-    await answer('POST /api/crit', { ok: true, id: ID, open: OPEN });
-    assert.deepEqual(calls(tabs[0].tab!.location.replace), [[OPEN]]);
-    assert.equal(tabs.length, 1);
-  });
+    it('opens a blank tab in the tap, with no way back into the app, and asks the bridge for the review', async () => {
+      await reviewFromRow();
+      assert.deepEqual(tabs.map((t) => t.url), ['']);
+      assert.equal(tabs[0].tab!.opener, null);
+      assert.equal(tabs[0].tab!.document.body.textContent, 'Starting crit on the PC…');
+      const post = reqs.find((q) => q.url === '/api/crit')!;
+      assert.deepEqual([post.method, post.body], ['POST', { paneId: 'p7' }]);
+    });
 
-  it('with the pop-up blocked, opens the link once it has it, and says where to open it from if still blocked', async () => {
-    await show(withCrit(true));
-    blocked = true;
-    await reviewFromRow();
-    await answer('POST /api/crit', { ok: true, id: ID, open: OPEN });
-    assert.deepEqual(tabs.map((t) => t.url), ['', OPEN]);
-    assert.equal(getToasts().at(-1)?.title, 'The review is ready');
-  });
+    it("sends that tab to the review's one-time link", async () => {
+      await reviewFromRow();
+      await answer('POST /api/crit', { ok: true, id: ID, open: OPEN });
+      assert.deepEqual(calls(tabs[0].tab!.location.replace), [[OPEN]]);
+      assert.equal(tabs.length, 1);
+    });
 
-  it('failed, closes the tab and says why', async () => {
-    await show(withCrit(true));
-    await reviewFromRow();
-    await answer('POST /api/crit', { error: { code: 'not_a_repo', message: "the agent isn't in a git checkout" } }, 400);
-    assert.equal(calls(tabs[0].tab!.close).length, 1);
-    assert.equal(getToasts().at(-1)?.body, "the agent isn't in a git checkout");
+    it('with the pop-up blocked, opens the link once it has it, and says where to open it from if still blocked', async () => {
+      blocked = true;
+      await reviewFromRow();
+      await answer('POST /api/crit', { ok: true, id: ID, open: OPEN });
+      assert.deepEqual(tabs.map((t) => t.url), ['', OPEN]);
+      assert.equal(getToasts().at(-1)?.title, 'The review is ready');
+    });
+
+    it('failed, closes the tab and says why', async () => {
+      await reviewFromRow();
+      await answer('POST /api/crit', { error: { code: 'not_a_repo', message: "the agent isn't in a git checkout" } }, 400);
+      assert.equal(calls(tabs[0].tab!.close).length, 1);
+      assert.equal(getToasts().at(-1)?.body, "the agent isn't in a git checkout");
+    });
   });
 
   it('is in no menu where the PC has no crit', async () => {
@@ -181,25 +170,22 @@ describe('Review diff', () => {
 });
 
 describe('a review running', () => {
-  const both = () => withCrit(true, [running({ paneId: 'p7' }), running({ id: 'fedcba9876543210', url: PR })]);
+  beforeEach(() => show(withCrit(true, [running({ paneId: 'p7' }), running({ id: 'fedcba9876543210', url: PR })])));
 
   it('marks its agent row and its PR item', async () => {
-    await show(both());
     assert.ok($(`${ROW} [data-review-open]`));
     assert.ok($('[data-todo="t1"] [data-review-open]'));
     assert.equal($('[data-todo="t2"] [data-review-open]'), null);
   });
 
   it("puts Open review and Stop review in the row's menu, Stop sending DELETE /api/crit/<id>", async () => {
-    await show(both());
     assert.deepEqual(await rowMenu(), ['Open', 'Open review', 'Stop review', 'Stop agent…']);
     await click('[data-agent-more="p7"] [data-action="review-stop"]');
-    assert.ok(sent(`DELETE /api/crit/${ID}`));
+    assert.ok(asked(`DELETE /api/crit/${ID}`));
     assert.equal(tabs.length, 0);
   });
 
   it("opens from its PR item's Open review", async () => {
-    await show(both());
     await click('[data-todo="t1"]');
     await click('[data-todo-menu="t1"] [data-action="todo-review-open"]');
     assert.deepEqual(reqs.find((q) => q.method === 'POST' && q.url === '/api/crit')!.body, { desk: 'personal', url: `${PR}/files` });
@@ -230,6 +216,6 @@ describe('a finished review no one took', () => {
 
   it('Dismiss deletes it', async () => {
     await click('[data-action="review-dismiss"]');
-    assert.ok(sent(`DELETE /api/crit/${ID}`));
+    assert.ok(asked(`DELETE /api/crit/${ID}`));
   });
 });
