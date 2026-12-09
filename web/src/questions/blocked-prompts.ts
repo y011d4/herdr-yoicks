@@ -1,11 +1,10 @@
 /**
  * blocked-prompts.ts — what a blocked agent waits on, read off its screen: for its row (desk/AgentRow.tsx's AgentRow) and its
- * card in the Desk's chat (questions/QuestionCard.tsx) where its transcript has no question (questions.ts: a permission, a Codex
- * pane, no transcript on this host). The menu on its screen (prompt.ts's parsePrompt, promptIdentity), read only for a
- * blocked pane one of them shows (`usePrompt`), as it turns blocked
- * and every READ_EVERY while it stays so and the page is in view; never another pane's. A pane the State no longer has
- * blocked is dropped, so its next wait starts afresh. A read that lands while a finger is down is drawn once it lifts, as
- * a list of agents holds still (`drawn`; questions.ts's reads too: `held`).
+ * card in the Desk's chat (QuestionCard.tsx) where its transcript has no question (questions.ts: a permission, a Codex pane,
+ * no transcript on this host). The menu on its screen (prompt.ts's parsePrompt, promptIdentity), read only for a blocked
+ * pane one of them shows (`usePrompt`), as it turns blocked and every READ_EVERY while it stays so and the page is in view.
+ * A pane the State no longer has blocked is dropped, so its next wait starts afresh. A read that lands while a finger is
+ * down is drawn once it lifts, as a list of agents holds still (`drawn`; questions.ts's reads too: `held`).
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { apiGet, apiPost } from '../shared/api.ts';

@@ -25,6 +25,7 @@ const menu = (question: string) => ['─'.repeat(40), ' ☐ Fruit', question, ''
   '❯ 1. apple', '     Crisp and sweet', '  2. banana', '     Soft, and in a bunch', '  3. cherry',
   'Enter to select · ↑/↓ to navigate · Esc to cancel'].join('\n');
 const ASK = menu('Pick a fruit');
+const withFourth = (label: string) => ASK.replace('  3. cherry', `  3. cherry\n  4. ${label}`);
 /** The panel's content for a screen, as pane-view.ts feeds it. */
 const at = (text: string, screen: string | null = '<span>screen</span>'): PanelPrompt => {
   const parsed = parsePrompt(text);
@@ -56,6 +57,7 @@ const options = () => [...container.querySelectorAll<HTMLButtonElement>('#chat-p
 const sending = (): boolean => options().every((b) => b.disabled);
 const marked = (): boolean[] => options().map((b) => b.classList.contains('ask-opt-sent'));
 const tap = (i: number) => fire(() => options()[i].click());
+const termOpen = () => $<HTMLDetailsElement>('.chat-prompt-term').open;
 
 beforeEach(() => {
   reqs = [];
@@ -83,28 +85,36 @@ describe('answer panel', () => {
     assert.deepEqual(options().map((b) => [b.querySelector('.ask-opt-num')!.textContent, b.querySelector('.ask-opt-label')!.textContent,
       b.querySelector('.ask-opt-desc')?.textContent ?? null]),
     [['1', 'apple', 'Crisp and sweet'], ['2', 'banana', 'Soft, and in a bunch'], ['3', 'cherry', null]]);
-    assert.ok(options()[1].querySelector('.ask-opt-text > .ask-opt-label + .ask-opt-desc'), 'the description sits under the label');
-    assert.equal($<HTMLDetailsElement>('.chat-prompt-term').open, false, 'a question to read: the terminal collapses');
+    assert.ok(options()[1].querySelector('.ask-opt-text > .ask-opt-label + .ask-opt-desc'));
+  });
+
+  it('collapses the terminal under a question to read, its screen in it', async () => {
+    await mount(at(ASK));
+    assert.equal(termOpen(), false);
     assert.equal($('.chat-prompt-screen').innerHTML, '<span>screen</span>');
-    await fire(() => $('.ask-opt-desc').click()); // the whole button is the tap target
+  });
+
+  it('takes a tap anywhere on an option', async () => {
+    await mount(at(ASK));
+    await fire(() => $('.ask-opt-desc').click());
     assert.deepEqual(posts(), [{ press: '1', expect_prompt: promptIdentity(ASK) }]);
   });
 
-  it('keeps the terminal open with no question to read, and shows a spinner before the first screen', async () => {
+  it('shows a spinner in the open terminal before the first screen', async () => {
     await mount({ parsed: null, id: '', screen: null });
-    assert.equal(options().length, 0);
-    assert.equal($('.chat-prompt-q').textContent, '');
-    assert.equal($<HTMLDetailsElement>('.chat-prompt-term').open, true);
-    assert.ok($('.chat-prompt-screen .mantine-Loader-root'), 'the spinner');
-    const bare = ASK.replace(/^.*Fruit\nPick a fruit\n/m, ''); // a menu with no question to read
-    assert.equal(parsePrompt(bare)!.question, null);
-    await fire(() => show(at(bare)));
-    assert.equal(options().length, 3);
-    assert.equal($<HTMLDetailsElement>('.chat-prompt-term').open, true, 'bare buttons: the terminal stays open');
-    assert.equal($('.chat-prompt-screen').innerHTML, '<span>screen</span>');
+    assert.deepEqual([options().length, $('.chat-prompt-q').textContent, termOpen()], [0, '', true]);
+    assert.ok($('.chat-prompt-screen .mantine-Loader-root'));
   });
 
-  it('sends one press for a double tap, with the prompt it answers', async () => {
+  it('keeps the terminal open over bare buttons, with no question to read', async () => {
+    await mount({ parsed: null, id: '', screen: null });
+    const bare = ASK.replace(/^.*Fruit\nPick a fruit\n/m, '');
+    assert.equal(parsePrompt(bare)!.question, null);
+    await fire(() => show(at(bare)));
+    assert.deepEqual([options().length, termOpen(), $('.chat-prompt-screen').innerHTML], [3, true, '<span>screen</span>']);
+  });
+
+  it('sends one press for a double tap, with the prompt it answers, the tapped option marked', async () => {
     await mount(at(ASK));
     await tap(1);
     await tap(1);
@@ -114,7 +124,7 @@ describe('answer panel', () => {
     assert.deepEqual(marked(), [false, true, false]);
   });
 
-  it('holds re-taps 1.5s after the press is sent, or until a new prompt shows', async () => {
+  it('holds re-taps 1.5 s after the press is answered', async () => {
     vi.useFakeTimers();
     await mount(at(ASK));
     await tap(1);
@@ -126,15 +136,20 @@ describe('answer panel', () => {
     assert.ok(!sending());
     await tap(0);
     assert.equal(posts().length, 2, 'taken after the floor');
+  });
+
+  it('takes a tap at once on a new prompt, its buttons fresh', async () => {
+    await mount(at(ASK));
+    await tap(1);
     await answerPost({ ok: true });
     await tap(2);
-    assert.equal(posts().length, 2, 'held again');
+    assert.equal(posts().length, 1, 'held');
     const next = menu('Pick another');
     await fire(() => show(at(next)));
-    assert.ok(!sending(), 'a new prompt: live at once');
-    assert.deepEqual(marked(), [false, false, false], 'fresh buttons');
+    assert.ok(!sending());
+    assert.deepEqual(marked(), [false, false, false]);
     await tap(2);
-    assert.deepEqual(posts()[2], { press: '3', expect_prompt: promptIdentity(next) });
+    assert.deepEqual(posts()[1], { press: '3', expect_prompt: promptIdentity(next) });
   });
 
   it('on a 409 (prompt changed) re-reads the prompt, says so, and takes a new tap', async () => {
@@ -143,14 +158,18 @@ describe('answer panel', () => {
     await answerPost(errors.find((e) => e.error.code === 'prompt_changed'), 409);
     assert.equal(rereads, 1);
     assert.deepEqual(getToasts().map((t) => t.title), ['Prompt changed']);
-    assert.ok(!sending(), 'the buttons are live again');
+    assert.ok(!sending());
     assert.deepEqual(marked(), [false, false, false]);
     await tap(0);
-    assert.equal(posts().length, 2);
-    assert.equal(posts()[1].press, '1');
+    assert.deepEqual(posts().map((p) => p.press), ['2', '1']);
+  });
+
+  it('on another failure says why, with no re-read', async () => {
+    await mount(at(ASK));
+    await tap(1);
     await answerPost({ error: { code: 'x', message: 'boom' } }, 500);
-    assert.equal(rereads, 1, 'another failure: no re-read');
-    assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`).slice(-1), ['Send failed: boom']);
+    assert.equal(rereads, 0);
+    assert.deepEqual(getToasts().map((t) => `${t.title}: ${t.body}`), ['Send failed: boom']);
   });
 
   it('keeps the same buttons while the prompt identity holds, and gives a new prompt fresh ones', async () => {
@@ -164,7 +183,7 @@ describe('answer panel', () => {
   });
 
   it('answers "Chat about this" without closing after it, and opens the terminal to type in once it lands', async () => {
-    const chat = ASK.replace('  3. cherry', '  3. cherry\n  4. Chat about this');
+    const chat = withFourth('Chat about this');
     await mount(at(chat));
     await tap(3);
     assert.deepEqual(answered, [{ id: promptIdentity(chat), chat: true }]);
@@ -173,27 +192,37 @@ describe('answer panel', () => {
     assert.deepEqual(modes, ['terminal']);
   });
 
-  it('"Type something." is no answer yet (nothing to confirm): the terminal opens to type it; a failed press stays', async () => {
-    const typed = ASK.replace('  3. cherry', '  3. cherry\n  4. Type something.');
+  it('takes "Type something." for no answer yet, and opens the terminal to type it once it lands', async () => {
+    const typed = withFourth('Type something.');
     await mount(at(typed));
     await tap(3);
     assert.deepEqual(answered, []);
-    await answerPost({ error: 'boom' }, 500);
-    assert.deepEqual(modes, [], 'a failed press: the panel stays');
-    await vi.waitFor(() => assert.ok(!sending()));
-    await tap(3);
     await answerPost({});
     assert.deepEqual(modes, ['terminal']);
-    assert.deepEqual(posts(), [{ press: '4', expect_prompt: promptIdentity(typed) }, { press: '4', expect_prompt: promptIdentity(typed) }]);
+    assert.deepEqual(posts(), [{ press: '4', expect_prompt: promptIdentity(typed) }]);
   });
 
-  it("a multi-select's \"[ ] Type something\" too; the terminal opens even when the panel went before the press answered", async () => {
-    const multi = ASK.replace('  3. cherry', '  3. cherry\n  4. [ ] Type something');
-    await mount(at(multi));
+  it('leaves the panel on a failed "Type something." press, for another tap', async () => {
+    await mount(at(withFourth('Type something.')));
+    await tap(3);
+    await answerPost({ error: 'boom' }, 500);
+    assert.deepEqual(modes, []);
+    await vi.waitFor(() => assert.ok(!sending()));
+    await tap(3);
+    assert.equal(posts().length, 2);
+  });
+
+  it('takes a multi-select\'s "[ ] Type something" for no answer yet', async () => {
+    await mount(at(withFourth('[ ] Type something')));
     assert.equal(options()[3].textContent, '4[ ] Type something');
     await tap(3);
     assert.deepEqual(answered, []);
-    await unmount(); // the pane left `blocked`: the panel is gone
+  });
+
+  it('opens the terminal once a typing press lands, the panel gone meanwhile', async () => {
+    await mount(at(withFourth('[ ] Type something')));
+    await tap(3);
+    await unmount(); // the pane left `blocked`
     unmount = async () => {};
     await answerPost({});
     assert.deepEqual(modes, ['terminal']);

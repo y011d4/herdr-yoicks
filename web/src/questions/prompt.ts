@@ -1,10 +1,10 @@
 /**
  * prompt.ts — pure parsing/identity for a live TUI prompt on a pane's screen.
  *
- * DOM-free so it can be unit-tested (web/src/questions/prompt.test.ts). stripAnsi and
- * promptIdentity are duplicated in the Go bridge (internal/bridge/prompt_identity.go,
- * which recomputes the identity to verify answers); testdata/vectors/prompt.json keeps
- * the two in sync.
+ * stripAnsi, parsePrompt and promptIdentity are mirrored in the Go bridge (prompt_identity.go,
+ * which recomputes the identity to verify an answer: diverging, an answer would 409 or a stale
+ * menu verify); testdata/vectors/prompt.json, run by both sides' tests, keeps the two in sync.
+ * Only this copy joins a wrapped label and reads the descriptions.
  */
 
 // description: the text Claude Code prints under an option, indented ('' if none).
@@ -55,8 +55,7 @@ function joinWrap(text: string, prev: string, next: string, width: number): stri
 // mislabel it as a prompt hint.
 const MENU_HINT = /(Enter to (select|confirm)|↑\/↓|↑ ↓|Esc to (cancel|close))/i;
 
-// Strip ANSI escapes to plain text for parsing the on-screen prompt. ESC/BEL are
-// written as \x1b/\x07 escapes (not raw control bytes).
+// ESC/BEL as \x1b/\x07 escapes, never raw control bytes.
 export function stripAnsi(s: string): string {
   return s.replace(/\x1b\[[0-9;:?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?/g, '');
 }
@@ -71,9 +70,10 @@ export function stripAnsi(s: string): string {
 // below the label, however many lines they wrap to). Other non-option lines —
 // dividers, blanks — sit between options too, so they're skipped without ending the
 // block; a long run of them (gap > 4) ends it and a fresh "1." restarts it. Requires
-// >= 2 options AND a ❯ highlight: an active menu always highlights an option, while ordinary numbered prose ("1. do X … 2. do
-// Y") does not, so the marker is what tells a real, answerable menu from plain output.
-// (Verified against a real captured AskUserQuestion screen.)
+// >= 2 options AND a ❯ highlight: an active menu always highlights an option, while
+// ordinary numbered prose ("1. do X … 2. do Y") does not, so the marker is what tells a
+// real, answerable menu from plain output. (Verified against a real captured
+// AskUserQuestion screen.)
 export function parsePrompt(text: string): ParsedPrompt | null {
   return menu(text)?.prompt ?? null;
 }
@@ -129,26 +129,18 @@ function menu(text: string): { prompt: ParsedPrompt; top: number } | null {
   commit();
   const best = blocks.length ? blocks[blocks.length - 1] : null; // bottom-most block
   if (!best) return null;
-  // Require the ❯ highlight: an active menu always marks its current option, ordinary
-  // numbered prose never does. A navigation hint is NOT used to promote a block —
-  // a hint below the numbers could belong to a *different* prompt beneath unrelated
-  // prose, which must not become tappable buttons. Unhighlighted numbers are plain
-  // terminal output; the raw terminal (always shown) stays the way to answer them.
+  // No ❯, no menu. A navigation hint never promotes a block: a hint below the numbers
+  // could belong to a *different* prompt beneath unrelated prose, which must not become
+  // tappable buttons. Unhighlighted numbers are answered on the raw terminal (always shown).
   if (best.selected === 0) return null;
-  // Reject if the active prompt is actually a DIFFERENT one below this block. Walk
-  // down from the last option: a real active menu's own hint follows through only
-  // menu-continuation lines (blank, or an indented option description like
-  // "     ✓ recommended"), and when a pane is blocked on a menu that hint is the
-  // bottom of the screen — nothing (no composer or status bar) is rendered below it.
-  // So reaching the menu's own hint ends the scan cleanly. Anything else below the
-  // options is a DIFFERENT prompt: a new box (its ─/━ top rule in the raw line) or
-  // left-aligned content. (We key on the box's rule, NOT its ☐/☑ category line — a
-  // category is indistinguishable from an indented "✓"/"☐" option description, so
-  // matching it here would reject a valid described menu; the box's rule flags the new
-  // prompt anyway.) If any such foreign content is seen, this highlighted block is
-  // stale scrollback above a lower active prompt and must not be offered as buttons —
-  // reject it even when that lower prompt has no navigation hint of its own (EOF).
-  // Hints ABOVE are ignored.
+  // Reject the block when a DIFFERENT prompt sits below it: it is then stale scrollback,
+  // and a digit would land on the lower prompt. A blocked pane's menu is the bottom of its
+  // screen (no composer or status bar under it), so walking down from the last option
+  // meets only blanks and indented descriptions ("     ✓ recommended") before its own
+  // hint. Anything else is foreign: a new box's ─/━ top rule (keyed on the rule, not a
+  // ☐/☑ category line, which reads like an indented "✓"/"☐" description) or left-aligned
+  // content, whether or not that lower prompt has a hint of its own (EOF). Hints ABOVE
+  // are ignored.
   let sawForeign = false;
   for (let i = best.last + 1; i < lines.length; i++) {
     const t = lines[i];
@@ -159,14 +151,10 @@ function menu(text: string): { prompt: ParsedPrompt; top: number } | null {
     sawForeign = true; // left-aligned content below the options → a different prompt
   }
   if (sawForeign) return null; // a different prompt sits below this block → it is stale, hint or not
-  // Question: the contiguous lines just above the first option (a long prompt wraps
-  // across several lines). Claude renders the prompt inside a box drawn with a
-  // horizontal ─ rule on top and a ☐ category line, with a blank padding line
-  // between the question and the options — so a naive "stop at the first blank"
-  // loses the question. Walk up, skipping padding blanks and collecting text, until
-  // the box's top edge (a ─/━ rule or the ☐/☑ category line). Only accept the text
-  // if that edge was actually reached: unrelated terminal output above a bare menu
-  // has no such boundary, so it is left out instead of shown as a bogus question.
+  // Question: the lines just above the first option, walking up past the box's padding
+  // blanks (one sits between the question and the options, so "stop at the first blank"
+  // would lose it) to its top edge: a ─/━ rule or the ☐/☑ category line. Taken only if
+  // that edge was reached: output above a bare menu has none, and is no question.
   // The rule is a line of its own (one in a command or a diff has text beside it), and
   // however far up: a permission's box holds the whole command, wrapped over as many
   // lines as it takes. A title line is one as drawn (a box's content line starts with its
@@ -201,17 +189,15 @@ export function answerOutcome(sent: boolean, sawWorking: boolean, status: string
 
 // Identity of the on-screen prompt, used to skip needless re-renders and — when
 // answering — to detect that the prompt changed out from under a stale button so a
-// digit never lands on a different prompt. It hashes the visible prompt REGION rather
-// than just the parsed question+options: that captures the literal on-screen question
-// text even when parsing yields a null question, so two distinct prompts that share
-// the same parsed signature (e.g. a null question with Yes/No) still get different
-// ids. The active prompt's bottom edge is the LAST of its navigation hint or its last
-// numbered option (a ❯-only menu has no hint); everything below is the volatile status
-// bar and must be excluded or the identity churns and every tap 409s. Its top edge is
-// the menu's box (parsePrompt's: its top rule or title line), as what is above it, the
-// conversation, moves on its own while the dialog waits (Claude Code blinks the ● of
-// a running tool: an MCP call's, a subagent's); a menu with no box has the screen's top.
-// Box-drawing and ❯ selection markers are stripped so cursor movement and borders don't churn it.
+// digit never lands on a different prompt. It is the visible prompt REGION, not the
+// parsed question+options, so two prompts that parse alike (a null question with
+// Yes/No) still differ. Its bottom edge is the LAST of its navigation hint or its last
+// numbered option (a ❯-only menu has no hint): the status bar below ticks, and in the
+// identity would 409 every tap. Its top edge is the menu's box (parsePrompt's top rule
+// or title line), as the conversation above moves on its own while the dialog waits
+// (Claude Code blinks the ● of a running tool: an MCP call's, a subagent's); a menu with
+// no box has the screen's top. Box-drawing and ❯ markers are stripped so cursor
+// movement and borders don't churn it.
 export function promptIdentity(text: string): string {
   const lines = text.split('\n').map((l) => l.replace(/[│┃╭╮╰╯─━┌┐└┘├┤┬┴┼❯➤▶►]/g, ' ').replace(/\s+$/, ''));
   const OPTION = /^\s*\d+[.)]\s+\S/;

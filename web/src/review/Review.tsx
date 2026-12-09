@@ -5,7 +5,7 @@
  * one running, with a one-time link the tab trades for its cookie (an installed app's tab may be the browser's, with
  * another cookie jar). The State's `critReviews` says which run: the row and the item say so (ReviewMark), and their menus
  * have Open review and Stop review. At Finish Review the bridge sends the comments to the agent (a PR's: its worker, else
- * its Desk); one no one could take shows on its Desk (Pane.tsx's HeadlessWarnings), to copy or dismiss.
+ * its Desk); one no one could take shows on its Desk (chat/Pane.tsx's HeadlessWarnings), to copy or dismiss.
  */
 import { Badge } from '@mantine/core';
 import { apiDelete, apiPost } from '../shared/api.ts';

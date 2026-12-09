@@ -154,40 +154,34 @@ const oneLine = (s: string): string => s.replace(/\s+/g, ' ').trim();
 
 /**
  * One of a headless orchestrator's questions (HeadlessQuestions). The open one (the State's headless.pending: its
- * AskUserQuestion, which the bridge holds open): the questions one at a time, a tap per option, a multiSelect one as checks and
- * Next/Send, then every answer in one POST …/answer with the question's id. A stale id answers 409
- * (stale_question: answered, declined or interrupted meanwhile). The parent keys it on that id, so a
- * new question gets a fresh panel; the sent one stays disabled until the State takes it away.
- * Several questions: nothing is sent before the last one's answer, and until then each can be gone back to and
- * changed. Their steps are above the question (a radio group: each one's header, cut short where four don't fit, ✓
- * once it has an answer; the arrow keys move between them); under its options, Back from the second question on, and
- * Next (Send on the last) once it has an answer. A question keeps what it was given (its option or checks,
- * its typed answer) while another shows; one with an answer is left by Next as it is, or by a tap on another option.
- * No step past the first question without an answer, so the last one's Send has them all.
- * Under each question's options, as in Claude Code's TUI: "Type something." opens a field whose text
- * is that question's answer (a multiSelect's: with the checked ones); Enter in it is the button under
- * it, as the composer's Enter (composer-keys.ts): on a PC Next, Send only on the last question, so the
- * others still get their answers; Shift+Enter, and a phone's return key, a newline. "Chat about this" answers
- * none: it opens a field of its own under it, as Type something. does (the composer below stays locked
- * while the question is open, its draft as it is), whose message goes with the question's id and the
- * answers so far (the bridge's /send), and the bridge refuses the question with Claude Code's words for
- * it, those answers in them, so the orchestrator reads the message with them. Enter there is its Send.
- * Escape closes either field, and so does a tap on its option again (a phone has no Escape); what was
- * typed is there when it opens again.
- * Written about the question and not sent as the panel goes (answered or withdrawn meanwhile, the Desk
- * left, a send that fails after that): `keep` gets it, for the Desk's draft (chat/Pane.tsx's addToDraft).
- * The panel flashes as it comes (style.css).
- * Minimize shrinks it to one line above the composer, so the chat shows (several questions, a phone);
- * a tap on that line brings it back as it was, the answers so far in it.
- * "Answer later", in its head, puts it off (POST …/answer {defer}): its orchestrator's turn goes on without the answer, the
- * composer is free again, and the question stays as its line. The bridge does the same when news for the
- * orchestrator has waited behind a question open for a minute; this panel then stays as it is under the
- * finger (the parent keeps its key), only its head and its last options change.
- * One put off (`deferred`: the State's headless.deferred) is the same panel, as its line until tapped: its
- * answers go the same way (the bridge sends them as a message quoting the question), "Dismiss" drops it
- * unanswered after a confirm (…/answer {dismiss}: its orchestrator is told no answer comes), and it has no Chat about
- * this (the composer is free). While another question is open (`behind`) it waits as its line: the bridge would refuse
- * its answer, which Claude Code would hold behind the open one.
+ * AskUserQuestion, which the bridge holds open): the questions one at a time, a tap per option, a multiSelect one as checks
+ * and Next/Send, then every answer in one POST …/answer with the question's id. A stale id answers 409 (stale_question:
+ * answered, declined or interrupted meanwhile). The parent keys it on that id, so a new question gets a fresh panel; the
+ * sent one stays disabled until the State takes it away.
+ * Several questions: nothing is sent before the last one's answer, and until then each can be gone back to and changed
+ * (each keeps what it was given while another shows). Their steps are above the question (a radio group: each one's
+ * header, cut short where four don't fit, ✓ once it has an answer; the arrow keys move between them); under its options,
+ * Back from the second question on, and Next (Send on the last) once it has an answer. No step past the first question
+ * without an answer, so the last one's Send has them all.
+ * As in Claude Code's TUI, "Type something." opens a field whose text is that question's answer (a multiSelect's: with
+ * the checked ones); Enter in it is the button under it, as the composer's Enter (composer-keys.ts): on a PC Next, Send
+ * only on the last question, so the others still get their answers. "Chat about this" answers none: its own field's
+ * message goes with the question's id and the answers so far (the bridge's /send), and the bridge refuses the question
+ * with Claude Code's words for it, those answers in them, so the orchestrator reads the message with them; Enter there is
+ * its Send. The composer below stays locked while the question is open. Escape closes either field, and so does a tap on
+ * its option again (a phone has no Escape); what was typed is there when it opens again.
+ * Written about the question and not sent as the panel goes (answered or withdrawn meanwhile, the Desk left, a send that
+ * fails after that): `keep` gets it, for the Desk's draft (chat/Pane.tsx's addToDraft). It flashes as it comes (style.css).
+ * Minimize shrinks it to one line above the composer, so the chat shows; a tap on that line brings it back as it was.
+ * "Answer later" (POST …/answer {defer}) puts it off: the orchestrator's turn goes on without the answer, the composer is
+ * free again, and the question stays as its line. The bridge does the same when news for the orchestrator has waited
+ * behind a question open for a minute; this panel then stays as it is under the finger (the parent keeps its key), only
+ * its head and its last options change.
+ * One put off (`deferred`: the State's headless.deferred) is the same panel, as its line until tapped: its answers go the
+ * same way (the bridge sends them as a message quoting the question), "Dismiss" drops it unanswered after a confirm
+ * (…/answer {dismiss}: its orchestrator is told no answer comes), and it has no Chat about this (the composer is free).
+ * While another question is open (`behind`) it waits as its line: the bridge would refuse its answer, which Claude Code
+ * would hold behind the open one.
  */
 function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: string; pending: Asked; deferred: boolean; behind: boolean; keep: Keep }) {
   const [step, setStep] = useState(0);
@@ -259,7 +253,6 @@ function HeadlessPrompt({ name, pending, deferred, behind, keep }: { name: strin
   /** The answers `all` has, by question: every one at the last question's Send, those so far for Chat about this. */
   const given = (all: Draft[]): Record<string, string> => Object.fromEntries(
     pending.questions.map((x, i) => [x.question, answerOf(x, all[i])]).filter(([, a]) => a));
-  /** The drafts with this question's changed. */
   const edit = (patch: Partial<Draft>): Draft[] => drafts.map((x, i) => (i === step ? { ...x, ...patch } : x));
 
   function go(to: number): void {

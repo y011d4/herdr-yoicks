@@ -1,14 +1,14 @@
 /**
- * questions.ts — a blocked worker's question, for its card in the Desk's chat (questions/QuestionCard.tsx) and its row
+ * questions.ts — a blocked worker's question, for its card in the Desk's chat (QuestionCard.tsx) and its row
  * (desk/AgentRow.tsx's AgentRow). The AskUserQuestion its transcript has open (GET /api/panes/:id/question): read only for a
- * blocked pane a card or a row shows (`useQuestion`), as it
- * turns blocked and every READ_EVERY while it stays so and the page is in view. A first read that finds none is made again
- * READ_SOON on before it counts (herdr may call a pane blocked a moment before Claude Code writes the question's line);
- * none then (a permission, a Codex pane, no transcript on this host) is `{id: ''}`: the card reads the
- * screen instead (blocked-prompts.ts). A read that lands while a finger is down is drawn once it lifts, as blocked-prompts.ts's
- * (`drawn`). And each card's own state (`useCard`: open, the question on show, what each was
- * given, Chat about this, an answer on its way), by pane and question, and whether its card was drawn at the chat's end
- * (`atChatEnd`), in module Maps: a State push, a redraw or the chat drawn anew keeps them. A pane the State no longer has blocked loses them.
+ * blocked pane a card or a row shows (`useQuestion`), as it turns blocked and every READ_EVERY while it stays so and the
+ * page is in view. A first read that finds none is made again READ_SOON on before it counts (herdr may call a pane blocked
+ * a moment before Claude Code writes the question's line); none then (a permission, a Codex pane, no transcript on this
+ * host) is `{id: ''}`: the card reads the screen instead (blocked-prompts.ts). A read that lands while a finger is down is
+ * drawn once it lifts, as blocked-prompts.ts's (`drawn`).
+ * Each card's own state (`useCard`: open, the question on show, what each was given, Chat about this, an answer on its
+ * way), by pane and question, and whether its card was drawn at the chat's end (`atChatEnd`), live in module Maps, so a
+ * State push, a redraw or the chat drawn anew keeps them; a pane the State no longer has blocked loses them.
  */
 import { useEffect, useSyncExternalStore } from 'react';
 import { apiGet } from '../shared/api.ts';
