@@ -79,7 +79,7 @@ function PublicUrl({ value, locked, onSave }: { value: string; locked: boolean; 
 }
 
 type Profile = ConfigResponse['launchProfiles'][number];
-const BUILTIN_PROFILES = ['claude', 'codex', 'opencode']; // agent_lifecycle.go's defaultLaunchProfiles: always there
+const BUILTIN_PROFILES = ['claude', 'codex', 'opencode']; // internal/desk's DefaultProfiles: always there
 const PROFILE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/; // a new one's: a word for --profile (the file may have others)
 
 /** config.json's launch_profiles, over the built-in three. No program is refused: the token already reaches a shell.

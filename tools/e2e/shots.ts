@@ -288,9 +288,12 @@ export async function shots(o: Record<string, any>): Promise<number> {
       // both sides shoot the same name, from the same fixture
       const got: Record<string, Buffer> = {};
       const notReady: string[] = [];
+      // a side whose build doesn't list the component is NO_SHOT at once: one the PR adds (main's list, read, lacks it) is
+      // new, not "not ready"; without main's list (it didn't load) the side stays not ready
+      const added = 'has' in job && !!listed.before && !job.has('before');
       for (const [side, d] of sides) {
         server.use(d);
-        const r = 'has' in job && !job.has(side) ? { png: NO_SHOT, ready: false } : await job.shoot();
+        const r = 'has' in job && !job.has(side) ? { png: NO_SHOT, ready: added } : await job.shoot();
         fs.writeFileSync(path.join(out, `${job.name}.${side}.png`), r.png);
         got[side] = r.png;
         if (!r.ready) notReady.push(side);
@@ -303,7 +306,7 @@ export async function shots(o: Record<string, any>): Promise<number> {
         pixels = d.pixels;
       }
       manifest.push({ name: job.name, kind: job.kind, changed, notReady, pixels });
-      console.log(`${changed === null ? 'shot   ' : changed ? 'CHANGED' : 'same   '} ${job.name}${changed ? ` (${pixels} px)` : ''}${notReady.length ? ` (not ready: ${notReady.join(', ')})` : ''}`);
+      console.log(`${changed === null ? 'shot   ' : changed ? 'CHANGED' : 'same   '} ${job.name}${changed ? ` (${pixels} px)` : ''}${added ? ' (new)' : ''}${notReady.length ? ` (not ready: ${notReady.join(', ')})` : ''}`);
     }
     fs.writeFileSync(path.join(out, 'manifest.json'), js({ shots: manifest }, null, 1));
     console.log(`${manifest.filter((s) => s.changed).length} of ${manifest.length} changed; ${out}`);

@@ -46,7 +46,7 @@ sw.addEventListener('activate', (event: ExtendableEvent) => {
 sw.addEventListener('fetch', (event: FetchEvent) => {
   const url = new URL(event.request.url);
 
-  // Pass through API and WebSocket upgrade requests — never cache; nor a crit review's page (a repo's files: crit.go)
+  // Pass through API and WebSocket upgrade requests — never cache; nor a crit review's page (a repo's files: internal/review's proxy)
   if (url.pathname.startsWith('/api') || url.pathname.startsWith('/ws') || url.pathname === '/healthz' || url.pathname.startsWith('/crit/')) {
     return; // let browser handle normally
   }
