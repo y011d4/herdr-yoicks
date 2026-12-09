@@ -84,7 +84,7 @@ export const transcripts: Record<string, Item[]> = {
       '<!-- thread flaky-test, review: which PR goes first? -->\n**review**: no agent has that name any more, so nothing looked at the PR again. Which PR should go first?'),
   ],
   // topics at their longest (a slug of 48 characters, workers' names of 32, a summary with a path no line can break), for
-  // the shots that check nothing of them goes past its box (shots/index.tsx's topic-long…)
+  // the shots that check nothing of them goes past its box (shots/topics.tsx's topic-long…)
   'long-topics': [
     ago(30, user('Rewrite the config loader, and redo the settings form.')),
     ago(29, said('<!-- topic config-loader-rewrite-with-every-old-format-test (loader-migration-for-formats-1-4, settings-form-layout-redesign-v2): ' +

@@ -117,7 +117,7 @@ Only for work on Yoicks's own repository; none of it affects a plugin you instal
 | Behavior | Decided by | Where |
 |---|---|---|
 | CI | the repository | `.github/workflows/ci.yml` |
-| The e2e checks | the repository | `tools/e2e.ts`; CI runs Tier 1 on every PR and every push to main |
+| The e2e checks | the repository | `tools/e2e/`; CI runs Tier 1 on every PR and every push to main |
 | PR screenshots | the repository | `screenshots.yml` shoots main's and the PR's screens, `screenshots-publish.yml` compares them and sets the `screenshots` status |
 | Approving changed screenshots | the maintainer | ticking the box in the bot's comment on the PR, for the changed component shots (the few full screens are shown, not approved); nothing else approves |
 | Which checks a merge into main needs | outside Yoicks | GitHub's branch protection, a repository setting (here: `web`, `bridge`, `e2e` and `screenshots`) |

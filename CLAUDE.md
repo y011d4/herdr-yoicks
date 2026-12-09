@@ -1249,9 +1249,11 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   (`Input.dispatchTouchEvent`, mobile metrics, fresh profile). "The screen
   changed" is not proof by itself on a busy pane — assert on content moving
   to *older* lines and on the composer staying clean. What the page measures from the events' `timeStamp`s (terminal.ts's
-  fling velocity) is fixed by passing each its time (`timestamp`; e2e.ts's `drag(…, stamped)`): left to Chrome, they
+  fling velocity) is fixed by passing each its time (`timestamp`; tools/e2e/cdp.ts's `drag(…, stamped)`): left to Chrome, they
   carry when it delivered them, 12-50ms apart for moves sent 8ms apart, hundreds under a CPU's load (P10.app-fling missed so).
-- **e2e** (`tools/e2e.ts`: the web UI's end-to-end checks, headless Chrome over CDP, no dependencies): CI runs Tier 1
+- **e2e** (`tools/e2e/`, run as `node tools/e2e/main.ts`: the web UI's end-to-end checks, headless Chrome over CDP, no
+  dependencies; the checks by area in `items/` (`app`, `pane`, `desk`, `settings`, `headless`, `tier2`), run in `main.ts`'s
+  `ITEMS` order, each with the panes it `needs` set up first, `fixtures.ts`): CI runs Tier 1
   on every PR and every push to main, over a private herdr (the release binary of `HERDR_VERSION`,
   pinned by SHA-256 in ci.yml), in two parts on two runners (`e2e (part 1|2)`: the items before
   ci.yml's `E2E_SPLIT` and those from it on, `--until`/`--from`) under one check, `e2e`, green when
@@ -1261,10 +1263,10 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   ```bash
   export E2E_ROOT=$(mktemp -d /tmp/e2e-XXXX)  # short: the private herdr's socket lives under it
   go build -o "$FC/claude" ./tools/fakeclaude   # FC: any dir; the H items' wc-h1 runs it
-  node tools/e2e.ts herdr start            # a private headless herdr for this root
-  node tools/e2e.ts preview start --bin bin/yoicks --port 8396 --fake-claude "$FC/claude"  # a port of your own
-  node tools/e2e.ts check --base http://127.0.0.1:8396 --tier 1  # lock, setup, checks, teardown
-  node tools/e2e.ts preview stop --port 8396 && node tools/e2e.ts herdr stop
+  node tools/e2e/main.ts herdr start            # a private headless herdr for this root
+  node tools/e2e/main.ts preview start --bin bin/yoicks --port 8396 --fake-claude "$FC/claude"  # a port of your own
+  node tools/e2e/main.ts check --base http://127.0.0.1:8396 --tier 1  # lock, setup, checks, teardown
+  node tools/e2e/main.ts preview stop --port 8396 && node tools/e2e/main.ts herdr stop
   ```
   The private herdr (`herdr server` under `$E2E_ROOT/herdr` as its HOME and XDG dirs: none of the
   desktop herdr's config, so not its plugins, which would start a second yoicks) takes every herdr call
@@ -1313,7 +1315,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   - A new check first passes on the current UI (the main before a screen's port), so it isn't
     written to fit the new code.
 - **PR screenshots** (`.github/workflows/screenshots.yml`): on a PR touching the web UI, CI shoots main's
-  web build and the PR's (`node tools/e2e.ts shots`) and pushes the changed shots' before, after and where they
+  web build and the PR's (`node tools/e2e/main.ts shots`) and pushes the changed shots' before, after and where they
   differ (the after dimmed, the changed pixels magenta; Chrome decodes and compares the PNGs) to `refs/screenshots/pr-<n>`,
   outside the branches. One comment it updates says how many shots changed and how many didn't and names the changed
   ones (with their pixel count), each linked to the viewer, plus one link stepping through them all; it embeds no image.
@@ -1326,17 +1328,18 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   `scenes.ts`). Two kinds of shot. Four full screens, `screen-*` (`scenes.ts`: a running Desk on a phone and a PC, a pane
   over a Desk and Settings on a PC): how the components sit together, shown on the PR but outside the approval (a scene
   `extra`, the landing's drawer, is shot only when `--only` names it: `site/screens.sh`).
-  And each component drawn alone (`web/src/shots/index.tsx`, the comment lists them first): only a `vite build --mode shots`
-  has it (main.tsx's branch, dead code in any other build; app.css leaves the file out of Tailwind's sources, so the CSS
+  And each component drawn alone (`web/src/shots/`, the comment lists them first: each feature's list, `chat.tsx`,
+  `todos.tsx`…, joined in `index.tsx`, what more than one uses in `kit.tsx`): only a `vite build --mode shots`
+  has it (main.tsx's branch, dead code in any other build; app.css leaves the dir out of Tailwind's sources, so the CSS
   is the same), at `#/shot/<name>`: that component on the fixture's State (or one made from it), in a box of a fixed
   width at the page's top left (a phone's viewport, or its place on a PC: `pc`), after its `act` (a tap that opens its
   menu…), shot as its box (or its `clip`) with any dropdown it opened, on the least of the State that shows it (a to-do item's menu, swipe or
   long press: a list of that one item, `todo-list` the whole list; `rail` the rail alone; `desk-drawer` the drawer over an
   empty Desk), so a change to one thing changes the few shots that show it. No topbar, rail or screen around it: a change to
   the layout changes the `screen-*` shots alone, a change to a component that component's. A new component is an entry in
-  its `shots` (its sizes: a phone's alone unless it differs on a PC, `narrow-phone` for 320px), a new kind of screen a
-  line in `scenes`. `node tools/e2e.ts shots --serve DIR` serves a build over the fixture to look by hand (`#/shot`
-  lists them). A build from before shots/index.tsx (main's, the once) gets a 1x1 PNG for each component. CJK text is drawn from one font on every machine: a runner has none (a fixture's Japanese was shot as boxes) and a desk whichever it has, so the tool's Chrome, the checks' too, gets a fontconfig file of its own (`fontsConf` in tools/e2e.ts: the machine's fonts as they are, plus Noto Sans JP's variable font fetched once into `~/.cache/herdr-yoicks-e2e` by a pinned commit and SHA-256, `CJK_FONT`, and no other font that has kana, Han characters or CJK punctuation; Linux only), and the shots stop with `no font draws …` rather than shoot the CJK text a page shows as boxes (`cjkDrawn`, on each page before its shots; H13.long asks it of its headers); where the font can't be fetched, the machine's fonts are used as they are, with a line saying so. The same build shoots the same bytes: a browser
+  its feature's list (its sizes: a phone's alone unless it differs on a PC, `narrow-phone` for 320px), a new kind of screen a
+  line in `scenes`. `node tools/e2e/main.ts shots --serve DIR` serves a build over the fixture to look by hand (`#/shot`
+  lists them). A build from before shots/index.tsx (main's, the once) gets a 1x1 PNG for each component. CJK text is drawn from one font on every machine: a runner has none (a fixture's Japanese was shot as boxes) and a desk whichever it has, so the tool's Chrome, the checks' too, gets a fontconfig file of its own (`fontsConf` in tools/e2e/fonts.ts: the machine's fonts as they are, plus Noto Sans JP's variable font fetched once into `~/.cache/herdr-yoicks-e2e` by a pinned commit and SHA-256, `CJK_FONT`, and no other font that has kana, Han characters or CJK punctuation; Linux only), and the shots stop with `no font draws …` rather than shoot the CJK text a page shows as boxes (`cjkDrawn`, on each page before its shots; H13.long asks it of its headers); where the font can't be fetched, the machine's fonts are used as they are, with a line saying so. The same build shoots the same bytes: a browser
   context per shot, a frozen clock, UTC, no animations (CSS transitions off; not reduced motion, which made a
   popover's raster flip between runs), glyphs at whole pixels (`--disable-font-subpixel-positioning`: at 2x the check
   editor's monospace text, in a scroller of its own, now and then came out half a pixel lower), images decoded, one origin (a fixed port, 8397) for both builds and every run, the entry script
@@ -1359,7 +1362,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   quick look before pushing:
   ```bash
   git worktree add "$T/before" main && (cd "$T/before" && pnpm install --frozen-lockfile --ignore-scripts --filter herdr-yoicks && pnpm exec vite build --mode shots)
-  pnpm exec vite build --mode shots --outDir "$T/after" && node tools/e2e.ts shots --before "$T/before/web/dist" --after "$T/after" --out "$T/shots"
+  pnpm exec vite build --mode shots --outDir "$T/after" && node tools/e2e/main.ts shots --before "$T/before/web/dist" --after "$T/after" --out "$T/shots"
   ```
 
 ## Conventions

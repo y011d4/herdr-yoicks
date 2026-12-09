@@ -1,10 +1,10 @@
 /**
- * tools/shots-fixture/: the made-up data `node tools/e2e.ts shots` serves in place of a bridge (desks.ts: the State, the
+ * tools/shots-fixture/: the made-up data `node tools/e2e/main.ts shots` serves in place of a bridge (desks.ts: the State, the
  * config and the rules; agents.ts, todos.ts, questions.ts, chat.ts and activity.ts the rest), and the few full screens it
  * shoots (scenes.ts). Nothing here is real: the screenshots it makes go into public PR comments. The types are the web's
  * own, so `pnpm run check:contract` (tsconfig.contract.json) fails when the State changes under it.
  *
- * Every component shot (web/src/shots/index.tsx) is drawn on this data, made smaller where it shows one thing (a to-do
+ * Every component shot (web/src/shots/) is drawn on this data, made smaller where it shows one thing (a to-do
  * item's menu draws a list of that item alone), so a change to one kind of thing changes the few shots that show it.
  */
 import type { AppState, ConfigResponse, ConfigSchedule, RulesResponse, ScheduleTemplate } from '../../web/src/types.ts';

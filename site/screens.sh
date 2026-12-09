@@ -1,10 +1,10 @@
 #!/bin/sh
 # The landing's screenshots, site/static/screens/*.webp: the app over tools/shots-fixture/'s made-up data, shot by
-# the PR screenshots' own tool (`tools/e2e.ts shots`: a frozen clock, no animations, the same build gives the same
+# the PR screenshots' own tool (`tools/e2e/main.ts shots`: a frozen clock, no animations, the same build gives the same
 # pixels), then made small with ImageMagick. Never real data or names: the site is public. Run it again when the
 # look changes, from anywhere in the repo, and commit what it writes:
 #
-#   sh site/screens.sh      # needs the root's `pnpm install`, Chrome (as e2e.ts finds it) and `magick`
+#   sh site/screens.sh      # needs the root's `pnpm install`, Chrome (as tools/e2e/ finds it) and `magick`
 #
 # It builds the web UI first, with the components drawn alone (--mode shots), outside web/dist: no binary embeds that. The sizes it prints are the
 # ones site/static/index.html's <img> tags give. A screen that didn't become ready stops it before anything is written.
@@ -14,7 +14,7 @@ tmp=$(mktemp -d)
 trap 'rm -rf "$tmp"' EXIT
 
 pnpm exec vite build --mode shots --outDir "$tmp/dist" > "$tmp/build.log" 2>&1 || { cat "$tmp/build.log"; exit 1; }
-node tools/e2e.ts shots --after "$tmp/dist" --out "$tmp/shots" --only screen-home,screen-drawer > "$tmp/shots.log" 2>&1 ||
+node tools/e2e/main.ts shots --after "$tmp/dist" --out "$tmp/shots" --only screen-home,screen-drawer > "$tmp/shots.log" 2>&1 ||
   { cat "$tmp/shots.log"; exit 1; }
 node -e 'const m = require(process.argv[1]); const bad = m.shots.filter((s) => s.notReady.length).map((s) => s.name);
   if (bad.length) { console.error(`not ready: ${bad.join(", ")}`); process.exit(1); }' "$tmp/shots/manifest.json"
