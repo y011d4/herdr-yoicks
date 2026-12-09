@@ -7,6 +7,8 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/y011d4/herdr-yoicks/internal/fsx"
 )
 
 // configBridge runs a bridge whose config.json is `text` ("" = none), in a config dir of its own
@@ -36,8 +38,8 @@ func configBridge(t *testing.T, text string) (b *testBridge, file string) {
 // Desk in data, its keys but name and env its desk.json, its env its env.json, and config.json gets desk_order for them.
 func writeDesks(t *testing.T, file, text, data string) {
 	t.Helper()
-	top, err := parseObject([]byte(text))
-	raw, ok := top.get("orchestrators")
+	top, err := fsx.ParseObject([]byte(text))
+	raw, ok := top.Get("orchestrators")
 	if err != nil || !ok {
 		if err := os.WriteFile(file, []byte(text), 0o644); err != nil {
 			t.Fatal(err)
@@ -48,9 +50,9 @@ func writeDesks(t *testing.T, file, text, data string) {
 	json.Unmarshal(raw, &raws)
 	names := []string{}
 	for _, r := range raws {
-		obj, err := parseObject(r)
+		obj, err := fsx.ParseObject(r)
 		var name string
-		if n, ok := obj.get("name"); err == nil && ok {
+		if n, ok := obj.Get("name"); err == nil && ok {
 			json.Unmarshal(n, &name)
 		}
 		if err != nil || !orchestratorNameRE.MatchString(name) || slices.Contains(names, name) {
@@ -58,18 +60,18 @@ func writeDesks(t *testing.T, file, text, data string) {
 		}
 		dir := filepath.Join(data, "desks", name)
 		os.MkdirAll(dir, 0o700)
-		if r, ok := obj.get("env"); ok {
-			if env, err := parseObject(r); err == nil && len(env) > 0 {
+		if r, ok := obj.Get("env"); ok {
+			if env, err := fsx.ParseObject(r); err == nil && len(env) > 0 {
 				os.WriteFile(filepath.Join(dir, "env.json"), indented(env), 0o600)
 			}
 		}
-		obj.del("name")
-		obj.del("env")
+		obj.Del("name")
+		obj.Del("env")
 		os.WriteFile(filepath.Join(dir, "desk.json"), indented(obj), 0o600)
 		names = append(names, name)
 	}
-	top.del("orchestrators")
-	top.set("desk_order", names)
+	top.Del("orchestrators")
+	top.Set("desk_order", names)
 	if err := os.WriteFile(file, indented(top), 0o644); err != nil {
 		t.Fatal(err)
 	}

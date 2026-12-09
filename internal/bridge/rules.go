@@ -13,6 +13,8 @@ import (
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/y011d4/herdr-yoicks/internal/fsx"
 )
 
 // maxLocalRules is how long a local.md the sheet saves may be (bytes): far over what a set of
@@ -47,8 +49,8 @@ func localRulesPath(def OrchestratorDef) string { return filepath.Join(def.Dir, 
 
 // localRulesRev is local.md's rev now ("" = no file, or one that can't be read).
 func localRulesRev(def OrchestratorDef) string {
-	_, rev, err := readText(localRulesPath(def))
-	if err != nil && !errors.Is(err, errNotRegular) {
+	_, rev, err := fsx.ReadText(localRulesPath(def))
+	if err != nil && !errors.Is(err, fsx.ErrNotRegular) {
 		return ""
 	}
 	return rev
@@ -75,8 +77,8 @@ func localRulesText(text string) (string, error) {
 func (s *server) rulesRouteHandler(w http.ResponseWriter, r *http.Request, def OrchestratorDef) {
 	path := localRulesPath(def)
 	if r.Method == "GET" {
-		content, rev, err := readText(path)
-		if err != nil && !errors.Is(err, errNotRegular) {
+		content, rev, err := fsx.ReadText(path)
+		if err != nil && !errors.Is(err, fsx.ErrNotRegular) {
 			jsonError(w, http.StatusInternalServerError, "error", "could not read local.md: "+err.Error())
 			return
 		}
@@ -102,22 +104,22 @@ func (s *server) rulesRouteHandler(w http.ResponseWriter, r *http.Request, def O
 		jsonError(w, http.StatusConflict, "gone", "its directory "+def.Desk+" is gone: restart the bridge")
 		return
 	}
-	if err := mkdirIn(def.Dir, 0o777); err != nil { // as ensureOrchestratorDir makes it
+	if err := fsx.MkdirIn(def.Dir, 0o777); err != nil { // as ensureOrchestratorDir makes it
 		jsonError(w, http.StatusInternalServerError, "error", err.Error())
 		return
 	}
-	current, err := saveText(path, filepath.Join(def.Desk, "backups", "local.md"), baseRev, []byte(text), time.Now())
+	current, err := fsx.SaveText(path, filepath.Join(def.Desk, "backups", "local.md"), baseRev, []byte(text), time.Now())
 	switch {
-	case errors.Is(err, errChanged):
+	case errors.Is(err, fsx.ErrChanged):
 		var c rulesConflict
 		c.Error.Code, c.Error.Message = "conflict", "local.md changed on disk since it was read"
-		c.Local, c.Rev = string(current), textRev(current)
+		c.Local, c.Rev = string(current), fsx.Rev(current)
 		if current == nil { // it is gone
 			c.Rev = ""
 		}
 		writeJSON(w, http.StatusConflict, c)
 		return
-	case errors.Is(err, errNotRegular):
+	case errors.Is(err, fsx.ErrNotRegular):
 		jsonError(w, http.StatusConflict, "not_editable", "local.md isn't a regular file (a symlink?): edit it where it lives")
 		return
 	case err != nil:
@@ -130,5 +132,5 @@ func (s *server) rulesRouteHandler(w http.ResponseWriter, r *http.Request, def O
 		h.noteRules()
 	}
 	s.broadcastState() // its Desk shows the rules its child hasn't read yet
-	jsonOK(w, okWith(rulesSaved{Rev: textRev([]byte(text))}))
+	jsonOK(w, okWith(rulesSaved{Rev: fsx.Rev([]byte(text))}))
 }

@@ -23,6 +23,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -117,7 +118,7 @@ func (s *server) broadcastState() {
 	var modelPanes []string
 	for _, id := range agentPanes {
 		// a Claude session (its transcript has the model; none yet: looked up once it comes) or Codex
-		if a := st.Pane(id).Agent; a.Session != "" || isCodex(a) {
+		if a := st.Pane(id).Agent; a.Session != "" || account.IsCodex(a) {
 			modelPanes = append(modelPanes, id)
 		}
 	}

@@ -21,6 +21,7 @@ import (
 	"time"
 	"unicode"
 
+	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 )
 
@@ -78,9 +79,9 @@ func (s *server) answerPane(w http.ResponseWriter, r *http.Request, paneID strin
 	}
 	unlock := sync.OnceFunc(func() { s.answering.Delete(paneID) }) // once typed: a message goes by agent.prompt
 	defer unlock()
-	account, seq := "", 0.0 // what a message is checked against before it goes: the pane may run another agent by then
+	acct, seq := "", 0.0 // what a message is checked against before it goes: the pane may run another agent by then
 	if tell != "" {
-		if account, _ = paneAccount(s.rpc, paneID); account == "" {
+		if acct, _ = account.OfPane(s.rpc, paneID); acct == "" {
 			jsonError(w, http.StatusConflict, "account_unknown", "this pane's Claude account can't be told, so nothing can be told its agent")
 			return
 		}
@@ -92,7 +93,7 @@ func (s *server) answerPane(w http.ResponseWriter, r *http.Request, paneID strin
 		seq = num(agentFromResult(raw)["state_change_seq"])
 	}
 	if b.Prompt != nil {
-		s.answerPrompt(w, paneID, *b.Prompt, b.Press, tell, account, seq, unlock)
+		s.answerPrompt(w, paneID, *b.Prompt, b.Press, tell, acct, seq, unlock)
 		return
 	}
 	q, err := s.openQuestion(paneID)
@@ -146,7 +147,7 @@ func (s *server) answerPane(w http.ResponseWriter, r *http.Request, paneID strin
 		s.noteAnswer(paneID, askedText(q.Questions), askAnswers(b.Answers))
 	}
 	unlock()
-	if b.Chat != nil && !s.tellAfterTurn(paneID, account, tell, seq) {
+	if b.Chat != nil && !s.tellAfterTurn(paneID, acct, tell, seq) {
 		jsonError(w, http.StatusBadGateway, "not_delivered", "the questions were refused, but the message didn't reach the agent")
 		return
 	}

@@ -8,13 +8,14 @@ import (
 	"errors"
 	"io/fs"
 	"os"
-	"os/user"
 	"path/filepath"
 	"regexp"
 	"slices"
 	"strconv"
 	"strings"
 	"sync"
+
+	"github.com/y011d4/herdr-yoicks/internal/account"
 )
 
 // LaunchProfile is a named, fixed way to start an agent.
@@ -58,17 +59,6 @@ type OrchestratorDef struct {
 	Repos []string
 }
 
-// osHomedir is $HOME when set (even empty), else the passwd entry.
-func osHomedir() string {
-	if home, ok := os.LookupEnv("HOME"); ok {
-		return home
-	}
-	if u, err := user.Current(); err == nil {
-		return u.HomeDir
-	}
-	return ""
-}
-
 // configFilePath is config.json's path: in herdr's config dir for the plugin ("" without one).
 func configFilePath() string {
 	if dir := os.Getenv("HERDR_PLUGIN_CONFIG_DIR"); dir != "" {
@@ -79,7 +69,7 @@ func configFilePath() string {
 
 // tightenConfig takes group's and others' access to config.json and to each Desk's dir, desk.json and env.json away,
 // with a log line: env.json holds the Desk's secrets, and one made by hand, or replaced by a script, is 0644 under the
-// usual umask. A save from the app writes 0600 already (saveText); this is the bridge's start and each minute. Only a
+// usual umask. A save from the app writes 0600 already (fsx.SaveText); this is the bridge's start and each minute. Only a
 // regular file or dir: a symlink's target is the user's own, as for a save. A chmod that fails (a file of another
 // user's, a filesystem that refuses it) is told once, not each minute: again only for another error or another file
 // in its place, or after the file was tight.
@@ -149,7 +139,7 @@ func readFileConfig(path string) (file map[string]any, ok bool) {
 // loadFileConfig is config.json with the Desks as its orchestrators (withDesks), as the bridge starts on it.
 func loadFileConfig() map[string]any {
 	file, _ := readFileConfig(configFilePath())
-	return withDesks(file, readDesks(dataDir(osHomedir()), deskOrder(file)))
+	return withDesks(file, readDesks(dataDir(account.Home()), deskOrder(file)))
 }
 
 // dataDir is where the plugin keeps its data, the Desks' dirs among it.
@@ -247,7 +237,7 @@ func loadConfig() Config { return configFrom(loadFileConfig()) }
 // configFrom is the configuration a config.json gives (file: its object, nil for none), with the
 // environment's overrides.
 func configFrom(file map[string]any) Config {
-	home := osHomedir()
+	home := account.Home()
 
 	fileHost, _ := file["host"].(string)
 	port := 8390

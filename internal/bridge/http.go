@@ -32,6 +32,8 @@ import (
 	"time"
 	"unicode/utf8"
 
+	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
@@ -90,9 +92,9 @@ type server struct {
 	web      fs.FS
 	rules    string // the bundled orchestrator/rules.md
 	profiles *PaneProfileStore
-	accounts *PaneAccountCache
+	accounts *account.PaneCache
 	// each agent pane's model, paneModel's (the same cache as the accounts', "" = not known)
-	models *PaneAccountCache
+	models *account.PaneCache
 	// the orchestrators' runners, by name: one per configured orchestrator
 	headless map[string]*headlessRunner
 	mcp      *mcpHost // their MCP listener (nil: it couldn't open)
@@ -230,10 +232,10 @@ func newServer(cfg Config, client *herdr.Client, web fs.FS, rules string) *serve
 	// Each agent pane's Claude account, so an orchestrator's agents list shows just
 	// its own account's agents; looked at on each push and each minute even when
 	// nothing changes (an unchanged push is deduped), and a changed answer re-pushes.
-	s.accounts = newPaneAccountCache(func(id string) (string, error) { return paneAccount(s.rpc, id) },
+	s.accounts = account.NewPaneCache(func(id string) (string, error) { return account.OfPane(s.rpc, id) },
 		s.broadcastState, accountRefreshInterval, time.Now)
 	// and its model, as often: a /model switch shows from its next reply on, a minute or two later
-	s.models = newPaneAccountCache(s.paneModel, s.broadcastState, accountRefreshInterval, time.Now)
+	s.models = account.NewPaneCache(s.paneModel, s.broadcastState, accountRefreshInterval, time.Now)
 	s.checkClaude()
 	go func() {
 		defer close(s.ticked)
@@ -1090,7 +1092,7 @@ func (s *server) startAgentRoute(w http.ResponseWriter, r *http.Request) {
 	in := StartAgentInput{Profile: jsField(body, "profile"), Cwd: jsField(body, "cwd"), Name: jsField(body, "name"),
 		Workspace: jsField(body, "workspace"), Task: jsField(body, "task")}
 	if hasWorktree {
-		placed, err := placeWorktreeNextToRepo(wt.(map[string]any), s.workspaces(), nil)
+		placed, err := gitx.PlaceWorktree(wt.(map[string]any), s.workspaces(), nil)
 		if err != nil {
 			sendError(w, err)
 			return
@@ -1509,7 +1511,7 @@ func (s *server) claudeConfigRoots(paneID string) ([]string, error) {
 		if !claude || p.Pid == nil || *p.Pid != math.Trunc(*p.Pid) || math.Abs(*p.Pid) > math.MaxInt32 {
 			continue
 		}
-		if root := projectsRootForPid(int(*p.Pid)); root != "" {
+		if root := account.OfPid(int(*p.Pid)); root != "" {
 			roots = append(roots, root)
 		}
 	}
@@ -1596,35 +1598,35 @@ func (s *server) agentRoute(w http.ResponseWriter, r *http.Request, target, acti
 // not what came up, the old agent is kept.
 func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 	readable := runtime.GOOS == "linux"
-	account := ""
-	codexHome := "" // the old agent's, kept as its account is (codex_home.go)
+	acct := ""
+	codexHome := "" // the old agent's, kept as its account is (account.WithCodexHome)
 	// the store is keyed by pane id but target may be an agent name, so clearAgent
 	// resolves the pane id and reports it (out.OldPaneID)
 	out, err := clearAgent(s.rpc, s.cfg.LaunchProfiles, target, func(id string) string {
 		p, _ := s.profiles.Get(id)
 		return p
 	}, ClearAgentOptions{
-		EnvFor: withCodexHome(&codexHome, func(oldPaneID string) (map[string]string, error) {
+		EnvFor: account.WithCodexHome(&codexHome, func(oldPaneID string) (map[string]string, error) {
 			if readable {
-				account, codexHome, _ = paneHomes(s.rpc, oldPaneID)
-				if account == "" {
+				acct, codexHome, _ = account.PaneHomes(s.rpc, oldPaneID)
+				if acct == "" {
 					return nil, &LifecycleError{Status: 409, Code: "account_unknown", Message: "can't tell this agent's Claude account, so it was left as is"}
 				}
 			}
-			return accountEnv(account, ""), nil
+			return account.Env(acct, ""), nil
 		}),
 		Verify: func(paneID string) error {
-			if account == "" {
+			if acct == "" {
 				return nil
 			}
 			if err := waitForDetectedAgent(s.rpc, paneID); err != nil {
 				return err
 			}
-			got, onCodex, err := paneHomes(s.rpc, paneID)
+			got, onCodex, err := account.PaneHomes(s.rpc, paneID)
 			if err != nil {
 				return err
 			}
-			if got != account {
+			if got != acct {
 				return &LifecycleError{Status: 409, Code: "account_mismatch", Message: "the fresh session came up under another Claude account"}
 			}
 			if codexHome != "" && onCodex != codexHome {
@@ -1746,7 +1748,7 @@ func quality(header, coding string) float64 {
 // paneModel is an agent pane's model ("" when not known). A Claude pane's is its transcript's last
 // reply's ("" when it has no transcript here or no reply yet): its session and cwd are the State's
 // and its account's projects root the accounts cache's, so it asks herdr nothing. A Codex pane's is
-// what it was started on (paneCodexModel). Any other agent has none.
+// what it was started on (account.PaneCodexModel). Any other agent has none.
 func (s *server) paneModel(paneID string) (string, error) {
 	st := s.state()
 	if st == nil {
@@ -1756,8 +1758,8 @@ func (s *server) paneModel(paneID string) (string, error) {
 	if p == nil || p.Agent == nil {
 		return "", nil
 	}
-	if isCodex(p.Agent) {
-		return paneCodexModel(s.rpc, paneID)
+	if account.IsCodex(p.Agent) {
+		return account.PaneCodexModel(s.rpc, paneID)
 	}
 	if p.Agent.Session == "" {
 		return "", nil

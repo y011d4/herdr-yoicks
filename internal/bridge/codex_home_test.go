@@ -14,62 +14,9 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
-
-func TestCodexHomeFor(t *testing.T) {
-	t.Setenv("HOME", "/home/u")
-	type read struct {
-		value string
-		ok    bool
-	}
-	none, unread := read{"", true}, read{"", false}
-	set := func(v string) read { return read{v, true} }
-	for _, c := range []struct {
-		name           string
-		own            string
-		defaultAccount bool
-		direnv         read // in the place
-		worktree       bool
-		want, refused  string
-	}{
-		{name: "the Desk's own, no direnv: given as env", own: "/c/work", direnv: unread, want: "/c/work"},
-		{name: "the Desk's own, direnv sets none: given as env", own: "/c/work", direnv: none, want: "/c/work"},
-		{name: "the Desk's own, direnv agrees", own: "/c/work", direnv: set("/c/work/"), want: "/c/work"},
-		{name: "the Desk's own, direnv sets another", own: "/c/work", direnv: set("/c/side"), refused: "its direnv CODEX_HOME is /c/side"},
-		{name: "none of its own: the dir's direnv one", direnv: set("/c/work"), want: "/c/work"},
-		{name: "another account with none anywhere", direnv: none, refused: "has no Codex home"},
-		{name: "another account, direnv unreadable", direnv: unread, refused: "has no Codex home"},
-		{name: "the default account with none anywhere: Codex's default", defaultAccount: true, direnv: none, want: ""},
-		{name: "the default account, direnv unreadable: Codex's default", defaultAccount: true, direnv: unread, want: ""},
-		{name: "the default account, the dir's direnv one", defaultAccount: true, direnv: set("/c/personal"), want: "/c/personal"},
-		{name: "another account on Codex's default, said so", own: "/home/u/.codex", direnv: none, want: "/home/u/.codex"},
-		{name: "a relative one", own: "codex/work", direnv: none, refused: "absolute path"},
-		{name: "a relative direnv one", direnv: set("codex/work"), refused: "absolute path"},
-
-		{name: "worktree: direnv sets it", direnv: set("/c/work"), worktree: true, want: "/c/work"},
-		{name: "worktree: the Desk's own, direnv agrees", own: "/c/work", direnv: set("/c/work"), worktree: true, want: "/c/work"},
-		{name: "worktree: the Desk's own, direnv sets none (no env reaches it)", own: "/c/work", direnv: none, worktree: true, refused: "export CODEX_HOME=/c/work"},
-		{name: "worktree: the Desk's own, direnv sets another", own: "/c/work", direnv: set("/c/side"), worktree: true, refused: "its direnv CODEX_HOME is /c/side"},
-		{name: "worktree: direnv unreadable", own: "/c/work", direnv: unread, worktree: true, refused: "can't be read"},
-		{name: "worktree: the default account with none anywhere", defaultAccount: true, direnv: none, worktree: true, want: ""},
-		{name: "worktree: the default account, direnv unreadable", defaultAccount: true, direnv: unread, worktree: true, refused: "can't be read"},
-		{name: "worktree: Codex's default said so, direnv sets none", own: "/home/u/.codex", direnv: none, worktree: true, want: "/home/u/.codex"},
-		{name: "worktree: another account with none anywhere", direnv: none, worktree: true, refused: "has no Codex home"},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			got, err := codexHomeFor(c.own, c.defaultAccount, "/place", c.direnv.value, c.direnv.ok, c.worktree)
-			switch {
-			case c.refused != "":
-				if err == nil || !strings.HasPrefix(err.Error(), "refused: ") || !strings.Contains(err.Error(), c.refused) {
-					t.Errorf("got %q, %v; want a refusal with %q", got, err, c.refused)
-				}
-			case err != nil || got != c.want:
-				t.Errorf("got %q, %v; want %q", got, err, c.want)
-			}
-		})
-	}
-}
 
 // standIn is a process with env, as a pane's agent: its pid.
 func standIn(t *testing.T, env ...string) int {
@@ -87,85 +34,13 @@ func processInfo(pid int) json.RawMessage {
 	return json.RawMessage(fmt.Sprintf(`{"process_info":{"shell_pid":1,"foreground_process_group_id":%d}}`, pid))
 }
 
-func TestPaneHomes(t *testing.T) {
-	needsAccounts(t)
-	t.Setenv("HOME", "/home/u")
-	for _, c := range []struct {
-		name           string
-		env            []string
-		account, codex string
-	}{
-		{"both set", []string{"HOME=/h", "CLAUDE_CONFIG_DIR=/c/claude/work", "CODEX_HOME=/c/codex/work/"}, "/c/claude/work/projects", "/c/codex/work"},
-		{"neither: the defaults of its HOME", []string{"HOME=/h"}, "/h/.claude/projects", "/h/.codex"},
-		{"as written: a symlink before a `..` would make the cleaned path another dir", []string{"HOME=/h", "CODEX_HOME=/c/shared/../codex"}, "/h/.claude/projects", "/c/shared/../codex"},
-		{"a relative CODEX_HOME as written", []string{"HOME=/h", "CODEX_HOME=codex/work"}, "/h/.claude/projects", "codex/work"},
-		{"its HOME as written too", []string{"HOME=/h/shared/../"}, "/h/.claude/projects", "/h/shared/../.codex"},
-		{"no HOME of its own: the default is in ours", []string{"CLAUDE_CONFIG_DIR=/c/claude/work"}, "/c/claude/work/projects", "/home/u/.codex"},
-		{"none of the three: nothing read", []string{"OTHER=1"}, "", ""},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			pid := standIn(t, c.env...)
-			account, codex, err := paneHomes(func(string, map[string]any) (json.RawMessage, error) { return processInfo(pid), nil }, "p")
-			if err != nil || account != c.account || codex != c.codex {
-				t.Errorf("got %q, %q, %v; want %q, %q", account, codex, err, c.account, c.codex)
-			}
-		})
-	}
-	t.Run("the shell in the foreground: unknown", func(t *testing.T) {
-		account, codex, err := paneHomes(func(string, map[string]any) (json.RawMessage, error) {
-			return json.RawMessage(`{"process_info":{"shell_pid":7,"foreground_process_group_id":7}}`), nil
-		}, "p")
-		if account != "" || codex != "" || err != nil {
-			t.Errorf("got %q, %q, %v", account, codex, err)
-		}
-	})
-}
-
-// A Codex pane's model reaches the State's models (herdr gives Codex panes no session, so it
-// isn't a transcript's): the -m its process got, else its Codex home's config.toml; none with a
-// profile, whose model may be another.
+// A Codex pane's model reaches the State's models (herdr gives Codex panes no session, so it isn't a transcript's:
+// account.PaneCodexModel); one that names none has no entry.
 func TestCodexPaneModel(t *testing.T) {
-	for _, c := range []struct {
-		argv  []string
-		model string
-		other bool
-	}{
-		{[]string{"codex"}, "", false},
-		{[]string{"codex", "-m", "a"}, "a", true},
-		{[]string{"codex", "-ma"}, "a", true},
-		{[]string{"codex", "-m=a"}, "a", true},
-		{[]string{"codex", "--model=a"}, "a", true},
-		{[]string{"codex", "-p", "x", "-m", "a"}, "a", true},
-		{[]string{"codex", "-px"}, "", true},
-		{[]string{"codex", "--profile=x"}, "", true},
-		{[]string{"codex", "-c", "model=a"}, "", true},
-		{[]string{"codex", "-cprofile=x"}, "", true},
-		{[]string{"codex", "--config=model = a"}, "", true},
-		{[]string{"codex", "-c", "model_provider=oss", "--no-alt-screen"}, "", false},
-	} {
-		if model, other := codexArgModel(c.argv); model != c.model || other != c.other {
-			t.Errorf("codexArgModel(%q) = %q, %v; want %q, %v", c.argv, model, other, c.model, c.other)
-		}
-	}
-	for text, want := range map[string]string{
-		"model = 'a'\n":                         "a",
-		"profile = \"x\"\nmodel = \"a\"\n":      "",
-		"model = \"a\"\nprofile = \"x\"\n":      "",
-		"[profiles.x]\nmodel = \"a\"\n":         "",
-		"model_provider = \"oss\"\n":            "",
-		"model = \"a\"\n[tui]\nprofile = \"x\"": "a",
-	} {
-		if got := codexConfigModel(text); got != want {
-			t.Errorf("codexConfigModel(%q) = %q, want %q", text, got, want)
-		}
-	}
-
 	needsAccounts(t)
-	home := t.TempDir()
-	os.WriteFile(filepath.Join(home, "config.toml"), []byte("# c\nmodel = \"gpt-from-config\"\n\n[profiles.x]\nmodel = \"gpt-other\"\n"), 0o600)
-	codex := func(args ...string) int { // a process named as Codex with args, its Codex home that one
+	codex := func(args ...string) int { // a process named as Codex with args
 		cmd := exec.Command("sh", append([]string{"-c", "read x", "codex"}, args...)...)
-		cmd.Env = []string{"HOME=/nowhere", "CODEX_HOME=" + home, "PATH=" + os.Getenv("PATH")}
+		cmd.Env = []string{"HOME=/nowhere", "PATH=" + os.Getenv("PATH")}
 		in, _ := cmd.StdinPipe()
 		if err := cmd.Start(); err != nil {
 			t.Fatal(err)
@@ -175,50 +50,17 @@ func TestCodexPaneModel(t *testing.T) {
 	}
 	b := startBridge(t, Config{}, nil, nil)
 	b.world.Add(fakeherdr.Pane{ID: "c1", Tab: "t9", Workspace: "w1", Agent: "codex", Status: "idle", Pid: codex("-m", "gpt-from-arg")})
-	b.world.Add(fakeherdr.Pane{ID: "c2", Tab: "t9", Workspace: "w1", Agent: "codex", Status: "idle", Pid: codex("--no-alt-screen")})
 	b.world.Add(fakeherdr.Pane{ID: "c3", Tab: "t9", Workspace: "w1", Agent: "codex", Status: "idle", Pid: codex("--profile", "x")})
 	b.srv.client.Refresh()
 	waitUntil(t, 5*time.Second, "the codex panes looked up", func() bool {
 		looked := b.srv.models.Accounts()
 		_, c3 := looked["c3"]
-		return looked["c1"] != nil && looked["c2"] != nil && c3
+		return looked["c1"] != nil && c3
 	})
-	want := map[string]string{"c1": "gpt-from-arg", "c2": "gpt-from-config"}
+	want := map[string]string{"c1": "gpt-from-arg"}
 	if got := b.srv.clientState(b.srv.client.State()).Models; !maps.Equal(got, want) {
 		t.Errorf("models %v, want %v", got, want)
 	}
-}
-
-func TestWithCodexHome(t *testing.T) {
-	t.Setenv("HOME", "/home/u")
-	account := map[string]string{"CLAUDE_CONFIG_DIR": "/c/claude/work"}
-	for _, c := range []struct {
-		name, home string
-		env, want  map[string]string
-	}{
-		{"its own home joins the env", "/c/codex/work", account, map[string]string{"CLAUDE_CONFIG_DIR": "/c/claude/work", "CODEX_HOME": "/c/codex/work"}},
-		{"with no env yet", "/c/codex/work", nil, map[string]string{"CODEX_HOME": "/c/codex/work"}},
-		{"Codex's default stays unset", "/home/u/.codex", account, account},
-		{"nothing read: nothing added", "", nil, nil},
-		{"one the env sets itself stays", "/c/codex/work", map[string]string{"CODEX_HOME": "/c/codex/side"}, map[string]string{"CODEX_HOME": "/c/codex/side"}},
-	} {
-		t.Run(c.name, func(t *testing.T) {
-			home := ""
-			before := maps.Clone(c.env)
-			got, err := withCodexHome(&home, func(string) (map[string]string, error) { home = c.home; return c.env, nil })("p")
-			if err != nil || !maps.Equal(got, c.want) || !maps.Equal(c.env, before) {
-				t.Errorf("got %v, %v (the env given: %v); want %v", got, err, c.env, c.want)
-			}
-		})
-	}
-	t.Run("a relative one is refused, also one that reads as our default (a relative HOME)", func(t *testing.T) {
-		t.Setenv("HOME", "profile")
-		home := ""
-		env, err := withCodexHome(&home, func(string) (map[string]string, error) { home = "profile/.codex"; return nil, nil })("p")
-		if err == nil || !strings.Contains(err.Error(), "relative path") {
-			t.Errorf("got %v, %v", env, err)
-		}
-	})
 }
 
 // startOwnAgent, a Codex worker in a new workspace: herdr faked, the started agent a real
@@ -236,7 +78,7 @@ func TestStartOwnAgentCodexHome(t *testing.T) {
 	profiles := func() map[string]LaunchProfile {
 		return parseLaunchProfiles(map[string]any{"codex-auto": map[string]any{"argv": []any{"codex", "--full-auto"}}})
 	}
-	workAccount, defaultAccount := accountForConfigDir(work, ""), accountForConfigDir("", "")
+	workAccount, defaultAccount := account.ForConfigDir(work, ""), account.ForConfigDir("", "")
 
 	for _, c := range []struct {
 		name          string
@@ -493,7 +335,7 @@ func TestStartOwnAgentCodexHomeInAWorktree(t *testing.T) {
 				}
 				return json.RawMessage(`{}`), nil
 			}
-			pane, _, err := startOwnAgent(rpc, func() map[string]LaunchProfile { return parseLaunchProfiles(nil) }, accountForConfigDir("", ""), "",
+			pane, _, err := startOwnAgent(rpc, func() map[string]LaunchProfile { return parseLaunchProfiles(nil) }, account.ForConfigDir("", ""), "",
 				"w-x", map[string]string{"cwd": repo, "profile": "codex", "worktree": "feat"})
 			if created["path"] != repo+"-wt-feat" || created["env"] != nil {
 				t.Errorf("worktree.create %v", created)

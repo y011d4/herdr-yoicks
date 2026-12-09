@@ -5,8 +5,11 @@ import (
 	"io"
 	"log"
 	"os"
+	"os/exec"
+	"path/filepath"
 	"sync"
 	"testing"
+	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
 )
@@ -52,4 +55,63 @@ func TestMain(m *testing.M) {
 		os.RemoveAll(fakeClaudeDir)
 	}
 	os.Exit(code)
+}
+
+// waitFor polls cond.
+func waitFor(t *testing.T, cond func() bool) {
+	t.Helper()
+	for end := time.Now().Add(5 * time.Second); !cond(); time.Sleep(time.Millisecond) {
+		if time.Now().After(end) {
+			t.Fatal("timed out")
+		}
+	}
+}
+
+// gitT runs git for a test fixture, independent of the machine's git config.
+func gitT(t *testing.T, args ...string) string {
+	t.Helper()
+	cmd := exec.Command("git", args...)
+	cmd.Env = append(os.Environ(), "GIT_CONFIG_NOSYSTEM=1", "GIT_CONFIG_GLOBAL=/dev/null",
+		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", args, err, out)
+	}
+	return string(out)
+}
+
+// gitRepo is a new git checkout (no commit), where agent_start may start a worker.
+func gitRepo(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	gitT(t, "init", "-q", dir)
+	return dir
+}
+
+// withWorktrees' Resolve looks up each workspace's path (a herdr-tagged one's checkout path, not its cwd) and calls
+// changed once the cache has it; its Enrich then gives the state the branch.
+func TestWithWorktrees(t *testing.T) {
+	dir := t.TempDir()
+	for _, r := range []string{"a", "b"} {
+		gitT(t, "init", "-q", "-b", "topic", filepath.Join(dir, r))
+		gitT(t, "-C", filepath.Join(dir, r), "commit", "-q", "--allow-empty", "-m", "i")
+	}
+	tagged := &WorktreeInfo{RepoKey: "k", RepoName: "b", RepoRoot: "/b", CheckoutPath: filepath.Join(dir, "b")}
+	st := &State{Workspaces: []*WorkspaceNode{
+		{WorkspaceID: "w1", Cwd: strp(filepath.Join(dir, "a"))},
+		{WorkspaceID: "w2", Cwd: strp(filepath.Join(dir, "gone")), Worktree: tagged},
+	}}
+	cb := withWorktrees(herdr.Callbacks{})
+	changed := make(chan struct{}, 1)
+	cb.Resolve(st, func() { changed <- struct{}{} })
+	select {
+	case <-changed:
+	case <-time.After(10 * time.Second):
+		t.Fatal("changed never called")
+	}
+	for _, ws := range cb.Enrich(st).Workspaces {
+		if ws.Worktree == nil || ws.Worktree.Branch == nil || *ws.Worktree.Branch != "topic" {
+			t.Errorf("%s: worktree %+v, want branch topic", ws.WorkspaceID, ws.Worktree)
+		}
+	}
 }

@@ -67,7 +67,10 @@ import (
 	"syscall"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 const critCookie = "yoicks_crit"
@@ -311,7 +314,7 @@ func randomHex(n int) string {
 // critEnv is the bridge's environment for crit: none of crit's own settings (where it listens, a share or public
 // url), sharing off, no update or integration check (no request out), and account's CLAUDE_CONFIG_DIR (an agent crit
 // runs for a comment runs under it).
-func critEnv(account string) []string {
+func critEnv(acct string) []string {
 	var env []string
 	for _, kv := range os.Environ() {
 		if k, _, _ := strings.Cut(kv, "="); k != "CLAUDE_CONFIG_DIR" && !strings.HasPrefix(k, "CRIT_") {
@@ -319,7 +322,7 @@ func critEnv(account string) []string {
 		}
 	}
 	env = append(env, "CRIT_HOST=127.0.0.1", "CRIT_PUBLIC_URL=", "CRIT_SHARE_URL=", "CRIT_NO_UPDATE_CHECK=1", "CRIT_NO_INTEGRATION_CHECK=1")
-	for k, v := range accountEnv(account, "") {
+	for k, v := range account.Env(acct, "") {
 		env = append(env, k+"="+v)
 	}
 	return env
@@ -662,11 +665,11 @@ func (c *critReviews) moveReview(rv *critReview) {
 		return
 	}
 	rv.noteHead(tip)
-	head, err := gitIn(rv.ctx, rv.dir, "rev-parse", "HEAD")
+	head, err := gitx.Run(rv.ctx, rv.dir, "rev-parse", "HEAD")
 	if err != nil || head == tip || rv.ctx.Err() != nil {
 		return
 	}
-	if _, err := gitIn(context.Background(), rv.dir, "checkout", "--quiet", "--detach", tip); err != nil {
+	if _, err := gitx.Run(context.Background(), rv.dir, "checkout", "--quiet", "--detach", tip); err != nil {
 		critLogf("review %s: its worktree can't move to %s: %s", rv.id, tip, err)
 		return
 	}
@@ -686,7 +689,7 @@ func (rv *critReview) noteServed() {
 	if rv.wtRepo == "" {
 		return
 	}
-	head, _ := gitIn(rv.ctx, rv.dir, "rev-parse", "HEAD")
+	head, _ := gitx.Run(rv.ctx, rv.dir, "rev-parse", "HEAD")
 	rv.headMu.Lock()
 	rv.served = head
 	rv.headMu.Unlock()
@@ -712,7 +715,7 @@ func (c *critReviews) heads(rv *critReview) (shown, latest string) {
 }
 
 // reviewWorktreeDir is where a PR's review worktree goes: next to the checkout it is of (as every new worktree is,
-// placeWorktreeNextToRepo, so a parent dir's .envrc covers it), `<repo>-wt-review-<n>`.
+// gitx.PlaceWorktree, so a parent dir's .envrc covers it), `<repo>-wt-review-<n>`.
 func reviewWorktreeDir(checkout, prNum string) string {
 	return filepath.Join(filepath.Dir(checkout), filepath.Base(checkout)+"-wt-review-"+prNum)
 }
@@ -720,39 +723,39 @@ func reviewWorktreeDir(checkout, prNum string) string {
 // reviewWorktree makes j's worktree (j.dir) of j.wtRepo's repository, detached at the PR branch's latest commit and
 // locked with owner as its reason (the bridge's mark), or moves the one there that has that mark (a review's before, left
 // by a bridge that died) to it. Anything else there, a symlink, another bridge's or the user's worktree, is never
-// touched: the review is refused. baseRef is the PR's base branch as a ref (newerRef).
+// touched: the review is refused. baseRef is the PR's base branch as a ref (gitx.NewerRef).
 func reviewWorktree(ctx context.Context, j critJob, owner string) (baseRef string, err error) {
 	tip, err := reviewTip(ctx, j)
 	if err != nil {
 		return "", fmt.Errorf("the PR's latest commit can't be read: %w", err)
 	}
 	if j.base != "" {
-		if baseRef, _, err = newerRef(ctx, j.wtRepo, j.base); err != nil {
+		if baseRef, _, err = gitx.NewerRef(ctx, j.wtRepo, j.base); err != nil {
 			return "", fmt.Errorf("the PR's base branch can't be read: %w", err)
 		}
 	}
 	fi, err := os.Lstat(j.dir)
 	if err != nil {
-		_, err = gitIn(ctx, j.wtRepo, "worktree", "add", "--quiet", "--lock", "--reason", owner, "--detach", j.dir, tip)
+		_, err = gitx.Run(ctx, j.wtRepo, "worktree", "add", "--quiet", "--lock", "--reason", owner, "--detach", j.dir, tip)
 		return baseRef, err
 	}
-	dirty, err := gitIn(ctx, j.dir, "status", "--porcelain")
-	_, onBranch := gitIn(ctx, j.dir, "symbolic-ref", "-q", "HEAD")
+	dirty, err := gitx.Run(ctx, j.dir, "status", "--porcelain")
+	_, onBranch := gitx.Run(ctx, j.dir, "symbolic-ref", "-q", "HEAD")
 	if fi.Mode()&os.ModeSymlink != 0 || err != nil || dirty != "" || onBranch == nil || !ownWorktree(ctx, j, owner) {
 		return "", fmt.Errorf("%s is in the way: it isn't a review worktree this bridge made of %s", j.dir, j.wtRepo)
 	}
-	_, err = gitIn(ctx, j.dir, "checkout", "--quiet", "--detach", tip)
+	_, err = gitx.Run(ctx, j.dir, "checkout", "--quiet", "--detach", tip)
 	return baseRef, err
 }
 
 // ownWorktree is whether j.dir is a worktree of j.wtRepo's repository at its top, locked with owner as its reason.
 func ownWorktree(ctx context.Context, j critJob, owner string) bool {
 	common := func(dir string) string {
-		s, _ := gitIn(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
+		s, _ := gitx.Run(ctx, dir, "rev-parse", "--path-format=absolute", "--git-common-dir")
 		return s
 	}
-	top, _ := gitIn(ctx, j.dir, "rev-parse", "--show-toplevel")
-	gitDir, err := gitIn(ctx, j.dir, "rev-parse", "--absolute-git-dir")
+	top, _ := gitx.Run(ctx, j.dir, "rev-parse", "--show-toplevel")
+	gitDir, err := gitx.Run(ctx, j.dir, "rev-parse", "--absolute-git-dir")
 	lock, _ := os.ReadFile(filepath.Join(gitDir, "locked"))
 	return err == nil && top == j.dir && common(j.dir) != "" && common(j.dir) == common(j.wtRepo) && strings.TrimSpace(string(lock)) == owner
 }
@@ -767,9 +770,9 @@ func (c *critReviews) releaseWorktree(rv *critReview) {
 		ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 		defer cancel()
 		if ownWorktree(ctx, rv.critJob, c.owner) {
-			gitIn(ctx, rv.wtRepo, "worktree", "unlock", rv.dir)
-			if _, err := gitIn(ctx, rv.wtRepo, "worktree", "remove", rv.dir); err != nil {
-				gitIn(ctx, rv.wtRepo, "worktree", "lock", "--reason", c.owner, rv.dir) // still the bridge's
+			gitx.Run(ctx, rv.wtRepo, "worktree", "unlock", rv.dir)
+			if _, err := gitx.Run(ctx, rv.wtRepo, "worktree", "remove", rv.dir); err != nil {
+				gitx.Run(ctx, rv.wtRepo, "worktree", "lock", "--reason", c.owner, rv.dir) // still the bridge's
 				critLogf("the review worktree %s can't be removed: %s", rv.dir, err)
 			}
 		}
@@ -779,67 +782,29 @@ func (c *critReviews) releaseWorktree(rv *critReview) {
 	c.mu.Unlock()
 }
 
-// reviewTip is the commit a PR's review worktree shows: its branch's latest (newerRef: a worker's commits, pushed or not,
+// reviewTip is the commit a PR's review worktree shows: its branch's latest (gitx.NewerRef: a worker's commits, pushed or not,
 // unless origin's has gone past or apart from them); a fork's PR's as origin has it, refs/pull/<n>/head.
 func reviewTip(ctx context.Context, j critJob) (string, error) {
 	if j.branch == "" {
 		ref := "refs/pull/" + j.prNum + "/head"
-		out, err := gitIn(ctx, j.wtRepo, "ls-remote", "origin", ref)
+		out, err := gitx.Run(ctx, j.wtRepo, "ls-remote", "origin", ref)
 		tip, _, _ := strings.Cut(out, "\t")
 		if err != nil || !oidRe.MatchString(tip) {
 			return "", fmt.Errorf("origin has no %s", ref)
 		}
-		if _, err := gitIn(ctx, j.wtRepo, "cat-file", "-e", tip+"^{commit}"); err != nil {
-			if _, err := gitIn(ctx, j.wtRepo, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", tip); err != nil {
+		if _, err := gitx.Run(ctx, j.wtRepo, "cat-file", "-e", tip+"^{commit}"); err != nil {
+			if _, err := gitx.Run(ctx, j.wtRepo, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", tip); err != nil {
 				return "", err
 			}
 		}
 		return tip, nil
 	}
-	_, tip, err := newerRef(ctx, j.wtRepo, j.branch)
+	_, tip, err := gitx.NewerRef(ctx, j.wtRepo, j.branch)
 	return tip, err
 }
 
 // a commit's id, as git gives it (sha1 or sha256)
 var oidRe = regexp.MustCompile(`^[0-9a-f]{40}([0-9a-f]{24})?$`)
-
-// newerRef is a branch's ref in repo that the review takes, once origin's has been fetched (into origin/<branch>, whatever
-// the clone's refspec, a single-branch one's too; no FETCH_HEAD written, the user's own): the local one where it has
-// origin's (work done here, pushed or not) or origin's is missing, else origin's (the local one behind, or apart from it:
-// a stale branch of that name, a PR rebased elsewhere). Its name as crit takes it (`b` or `origin/b`), and its commit.
-func newerRef(ctx context.Context, repo, branch string) (ref, commit string, err error) {
-	gitIn(ctx, repo, "fetch", "--quiet", "--no-tags", "--no-write-fetch-head", "origin", "+refs/heads/"+branch+":refs/remotes/origin/"+branch)
-	local, _ := gitIn(ctx, repo, "rev-parse", "--verify", "--quiet", "refs/heads/"+branch+"^{commit}")
-	remote, _ := gitIn(ctx, repo, "rev-parse", "--verify", "--quiet", "refs/remotes/origin/"+branch+"^{commit}")
-	switch {
-	case local == "" && remote == "":
-		return "", "", fmt.Errorf("no branch %s, here or on origin", branch)
-	case remote == "":
-		return branch, local, nil
-	case local == "":
-		return "origin/" + branch, remote, nil
-	}
-	if _, err := gitIn(ctx, repo, "merge-base", "--is-ancestor", remote, local); err == nil {
-		return branch, local, nil
-	}
-	return "origin/" + branch, remote, nil
-}
-
-// gitIn runs git in dir, no prompt: its output, trimmed. Its error is git's exit, never its words (a remote's url may
-// carry a credential). Cut short (ctx), it gets a SIGTERM, on which git removes its lock files and a worktree half made.
-func gitIn(ctx context.Context, dir string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(ctx, 60*time.Second)
-	defer cancel()
-	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...)
-	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0")
-	cmd.Cancel = func() error { return cmd.Process.Signal(syscall.SIGTERM) }
-	cmd.WaitDelay = 5 * time.Second
-	out, err := cmd.Output()
-	if err != nil {
-		return "", fmt.Errorf("git %s: %w", args[0], err)
-	}
-	return strings.TrimSpace(string(out)), nil
-}
 
 // watchIdle stops rv once no request has been in flight for c.idle.
 func (c *critReviews) watchIdle(rv *critReview) {
@@ -964,7 +929,7 @@ func (c *critReviews) finished(rv *critReview) string {
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c.bin, "comments", "--json", "--session", rv.session)
 	cmd.Dir, cmd.Env = rv.dir, critEnv(rv.account)
-	out := &cappedBuffer{max: 4 << 20}
+	out := &model.CappedBuffer{Max: 4 << 20}
 	cmd.Stdout = out
 	var comments []critComment
 	if err := cmd.Run(); err != nil || json.Unmarshal([]byte(out.String()), &comments) != nil {
@@ -1037,18 +1002,10 @@ func pushBranch(j critJob) string {
 	if err != nil || b == "" || strings.ContainsAny(b[:1], "-+") { // an option, a forced refspec
 		return ""
 	}
-	if def := originDefault(j.dir); b == def || def == "" && (b == "main" || b == "master") {
+	if def := gitx.OriginDefault(j.dir); b == def || def == "" && (b == "main" || b == "master") {
 		return ""
 	}
 	return b
-}
-
-// originDefault is origin's default branch in dir's checkout, as its origin/HEAD says ("": not set).
-func originDefault(dir string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	out, _ := exec.CommandContext(ctx, "git", "-C", dir, "symbolic-ref", "--short", "-q", "refs/remotes/origin/HEAD").Output()
-	return strings.TrimPrefix(strings.TrimSpace(string(out)), "origin/")
 }
 
 // critLogf logs a line of the reviews' with its time (bridge.log's lines have none), so a review's lines are its timeline.
@@ -1333,16 +1290,16 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 			where = p.Cwd
 		}
 		if where != nil {
-			j.dir = gitTop(*where)
+			j.dir = gitx.Top(*where)
 		}
 		if j.dir == "" {
 			return j, http.StatusBadRequest, "not_a_repo", "the agent isn't in a git checkout"
 		}
-		j.account, _ = paneAccount(s.rpc, id)
+		j.account, _ = account.OfPane(s.rpc, id)
 		if j.account == "" {
 			return j, http.StatusForbidden, "account_unknown", "the agent's Claude account can't be read"
 		}
-		if d := dirAccount(j.dir); d != "" && d != j.account {
+		if d := account.OfDir(j.dir); d != "" && d != j.account {
 			return j, http.StatusForbidden, "account_mismatch", "its directory belongs to another Claude account"
 		}
 		j.args, j.paneID, j.of = []string{"--no-open"}, id, "the changes in "+j.dir
@@ -1389,7 +1346,7 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 			if (!fork && branch != "" && w.Branch != nil && *w.Branch == branch) != local {
 				continue
 			}
-			if a := dirAccount(w.CheckoutPath); a != "" && a != j.account {
+			if a := account.OfDir(w.CheckoutPath); a != "" && a != j.account {
 				mismatch = true
 				continue
 			}
@@ -1406,7 +1363,7 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 			}
 			j.dir = w.CheckoutPath
 			// against the PR's base where crit would take another (origin's default branch, else main): a stacked PR's
-			if base != cmp.Or(originDefault(w.CheckoutPath), "main") {
+			if base != cmp.Or(gitx.OriginDefault(w.CheckoutPath), "main") {
 				j.base = base
 			}
 			return j, 0, "", ""
@@ -1416,17 +1373,6 @@ func (s *server) critTarget(body map[string]any) (j critJob, status int, code, m
 		return j, http.StatusForbidden, "account_mismatch", "the checkouts of " + parts[0] + "/" + parts[1] + " belong to another Claude account"
 	}
 	return j, http.StatusNotFound, "no_checkout", "no checkout of " + parts[0] + "/" + parts[1] + " is open in herdr"
-}
-
-// gitTop is the top of the checkout dir is in ("": none).
-func gitTop(dir string) string {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	out, err := exec.CommandContext(ctx, "git", "-C", dir, "rev-parse", "--show-toplevel").Output()
-	if err != nil {
-		return ""
-	}
-	return strings.TrimSpace(string(out))
 }
 
 // prRefs is a PR's head and base branches as the user's gh says, and whether it is a fork's (whose branch no checkout here
