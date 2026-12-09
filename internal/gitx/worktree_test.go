@@ -112,7 +112,7 @@ func TestParseGit(t *testing.T) {
 	}{
 		// a linked worktree is named by its main repo, not its checkout dir
 		{"a linked worktree", "/home/u/repo/.git\n/home/u/repo/.git/worktrees/feat-x\n/home/u/.wt/repo/feat-x\nfeat/x", true, "repo", "feat/x", "/home/u/repo"},
-		// git knows no other main checkout for it (`git worktree list` names the common dir)
+		// its common dir, as `git worktree list` names its main checkout
 		{"a submodule's linked worktree, by the submodule", "/super/.git/modules/sub\n/super/.git/modules/sub/worktrees/wt\n/home/u/.wt/sub-wt\nfeat/y", true, "sub", "feat/y", "/super/.git/modules/sub"},
 		{"a main checkout, by its working tree", "/home/u/repo/.git\n/home/u/repo/.git\n/home/u/repo\nmain", false, "repo", "main", "/home/u/repo"},
 		{"a --separate-git-dir checkout", "/g/repo.git\n/g/repo.git\n/home/u/repo\nmain", false, "repo", "main", "/home/u/repo"},

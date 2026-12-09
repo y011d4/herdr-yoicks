@@ -697,10 +697,15 @@ func TestRefreshWhileDisconnected(t *testing.T) {
 func TestReconnectAfterFailedRebuild(t *testing.T) {
 	world := fakeherdr.NewWorld()
 	worldH := world.Handler()
-	var fail atomic.Bool
+	var snapshots, failing atomic.Int32 // failing: the snapshot that fails, the one two on is the new ack's reconcile
 	srv := startFake(t, func(m string, p json.RawMessage) fakeherdr.Reply {
-		if m == "session.snapshot" && fail.CompareAndSwap(true, false) {
-			return fakeherdr.Reply{Code: "internal", Message: "down"}
+		if m == "session.snapshot" {
+			switch k := snapshots.Add(1); {
+			case k == failing.Load():
+				return fakeherdr.Reply{Code: "internal", Message: "down"}
+			case failing.Load() > 0 && k == failing.Load()+2:
+				world.Set("p1", "blocked") // no event: as in the gap before the new ack, which no subscription covers
+			}
 		}
 		return worldH(m, p)
 	})
@@ -717,17 +722,13 @@ func TestReconnectAfterFailedRebuild(t *testing.T) {
 	c.Start()
 	env := &fakeherdr.Env{Srv: srv, World: world, Errorf: t.Errorf}
 	connectedSnapshot(t, c)
-	n := env.Count("session.snapshot")
-	fail.Store(true)
+	n := snapshots.Load()
+	failing.Store(n + 1)
 	srv.Emit("pane.created", map[string]any{"pane_id": "p3", "workspace_id": "w1"})
 	pass(t, clock, "the rebuild", paneRebuildDebounce)
-	env.WaitCount("session.snapshot", n+1, 5*time.Second)
-	srv.SetAckDelay(500 * time.Millisecond)
-	subs := env.Count("events.subscribe")
+	env.WaitCount("session.snapshot", int(n)+1, 5*time.Second)
 	pass(t, clock, "the reconnect", backoffInitial)
-	env.WaitCount("events.subscribe", subs+1, 5*time.Second) // the old one is closed by now, the new one not acked
-	world.Set("p1", "blocked")                               // no subscription, no event
-	env.WaitCount("session.snapshot", n+3, 5*time.Second)    // the new one's reconcile
+	env.WaitCount("session.snapshot", int(n)+3, 5*time.Second) // the connect's, then the new one's reconcile
 	waitUntil(t, 5*time.Second, "the reconcile", func() bool { return actorValue(c, func() bool { return c.snapshotDepth == 0 }) })
 	mu.Lock()
 	defer mu.Unlock()
