@@ -158,8 +158,11 @@ jobs:
             if [[ ! $n =~ ^[a-z0-9-]{1,64}$ || ! $k =~ ^(screen|part)$ || ! $p =~ ^([0-9]{1,8}|null)$ || ! $nr =~ ^(|before|after|before,after)$ ]]; then
               echo "bad manifest entry"; exit 1
             fi
+            # screens are named screen-* (tools/shots-fixture/scenes.ts), and only they: a component called a screen
+            # would leave the gate
+            if [[ $k == screen && $n != screen-* || $k == part && $n == screen-* ]]; then echo "bad manifest entry: $n is a $k"; exit 1; fi
             if [[ -n $nr ]]; then late+=("$n ($nr)"); fi
-            # a screen not ready is only said (late): it is outside the gate
+            # a screen not ready is only said (late, in the comment): it is outside the gate
             if [[ $nr == *after* && $k == part ]]; then notready+=("$n"); fi
             ok=()
             for side in before after diff; do
@@ -283,7 +286,7 @@ jobs:
             # box then shows the state it was drawn with.
             if [[ $(gh api "repos/$REPO/issues/comments/$id" --jq .body) != "$old" ]]; then echo "the comment was edited meanwhile"; exit 0; fi
             if [[ $old != "$(cat "$body")" ]]; then gh api -X PATCH "repos/$REPO/issues/comments/$id" -F "body=@$body" > /dev/null; fi
-          elif (( ${#changed[@]} )) || [[ $state != success ]]; then
+          elif (( ${#changed[@]} || ${#late[@]} )) || [[ $state != success ]]; then
             gh api "repos/$REPO/issues/$PR/comments" -F "body=@$body" > /dev/null
           fi
 
