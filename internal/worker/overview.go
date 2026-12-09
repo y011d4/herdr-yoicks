@@ -1,43 +1,46 @@
-package bridge
+package worker
 
-// Pure text overview of every herdr agent, for an orchestrator agent to read via
-// `yoicks overview`. No I/O: the CLI fetches
-// agent.list / session.snapshot, each agent's transcript items or screen text,
-// and passes them in. Output is plain, compact, ANSI-free text.
+// The text overview of an account's agents, for an orchestrator to read (`yoicks overview`, its overview tool):
+// Overview fetches agent.list, session.snapshot and each agent's transcript items or screen text, and formatOverview
+// (pure) writes them as plain, compact, ANSI-free text.
 
 import (
+	"encoding/json"
+	"errors"
 	"fmt"
 	"regexp"
 	"slices"
 	"sort"
 	"strings"
 
+	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
 // OverviewAgent is an agent.list entry.
 type OverviewAgent struct {
-	Name          string           `json:"name"`
-	PaneID        string           `json:"pane_id"`
-	Agent         string           `json:"agent"`
-	AgentStatus   *string          `json:"agent_status"` // nil = absent ("unknown"); "" prints nothing
-	WorkspaceID   string           `json:"workspace_id"`
-	TabID         string           `json:"tab_id"`
-	Cwd           string           `json:"cwd"`
-	ForegroundCwd string           `json:"foreground_cwd"`
-	AgentSession  *RawAgentSession `json:"agent_session"`
+	Name          string                 `json:"name"`
+	PaneID        string                 `json:"pane_id"`
+	Agent         string                 `json:"agent"`
+	AgentStatus   *string                `json:"agent_status"` // nil = absent ("unknown"); "" prints nothing
+	WorkspaceID   string                 `json:"workspace_id"`
+	TabID         string                 `json:"tab_id"`
+	Cwd           string                 `json:"cwd"`
+	ForegroundCwd string                 `json:"foreground_cwd"`
+	AgentSession  *model.RawAgentSession `json:"agent_session"`
 }
 
 // OverviewSnapshot is the part of session.snapshot the overview reads.
 type OverviewSnapshot struct {
-	Workspaces []RawWorkspace `json:"workspaces"`
-	Tabs       []RawTab       `json:"tabs"`
+	Workspaces []model.RawWorkspace `json:"workspaces"`
+	Tabs       []model.RawTab       `json:"tabs"`
 }
 
-// AgentDetail is per-agent detail gathered by the CLI: transcript items (claude)
+// AgentDetail is per-agent detail Overview gathers: transcript items (claude)
 // or screen text. The zero value is "nothing read".
 type AgentDetail struct {
-	Items  []TimelineItem
+	Items  []model.TimelineItem
 	Screen string
 	// the last real user request, found further back when it has scrolled out of Items
 	OlderTask string
@@ -46,12 +49,12 @@ type AgentDetail struct {
 // User turns Claude Code writes itself (background-task wakeups, reminders, slash
 // commands and their output, `!` shell runs) — not what the agent was asked to do.
 // `<pasted_content>` is the user's own paste, so it counts. (Mirrors the web
-// desk chat's filter in web/src/transcript.ts; the two builds don't share code.)
-var injectedUserTurn = regexp.MustCompile(`^[` + jsSpace + `]*<(task-notification|system-reminder|local-command-[\w-]+|command-(name|message|args)|bash-(input|stdout|stderr))>`)
+// desk chat's filter in web/src/transcript/conversation.ts; the two builds don't share code.)
+var injectedUserTurn = regexp.MustCompile(`^[` + model.JSSpace + `]*<(task-notification|system-reminder|local-command-[\w-]+|command-(name|message|args)|bash-(input|stdout|stderr))>`)
 
 // isTaskTurn: a request the user actually made (main thread, not a Claude Code
 // injected turn).
-func isTaskTurn(i TimelineItem) bool {
+func isTaskTurn(i model.TimelineItem) bool {
 	return i.Kind == "user" && !i.Sidechain && !injectedUserTurn.MatchString(i.Text)
 }
 
@@ -121,13 +124,13 @@ func formatOverview(agents []OverviewAgent, snapshot OverviewSnapshot, details m
 		}
 		detail := details[a.PaneID]
 		items := detail.Items
-		var main []TimelineItem
+		var main []model.TimelineItem
 		for _, i := range items {
 			if !i.Sidechain {
 				main = append(main, i)
 			}
 		}
-		newest := transcript.LastMatch(items, func(i TimelineItem) bool { return i.TS != nil })
+		newest := transcript.LastMatch(items, func(i model.TimelineItem) bool { return i.TS != nil })
 		where := joinTruthy(" › ", wsLabel[a.WorkspaceID], tabLabel[a.TabID])
 		// the launch dir tells the orchestrator where to start more work on the same repo
 		meta := "pane " + a.PaneID
@@ -137,17 +140,17 @@ func formatOverview(agents []OverviewAgent, snapshot OverviewSnapshot, details m
 		if newest != nil {
 			meta += ", last activity " + ago(now-*newest.TS)
 		}
-		lines := []string{joinTruthy("  ", firstNonEmpty(a.Name, a.PaneID), status, where, "("+meta+")")}
+		lines := []string{joinTruthy("  ", model.FirstNonEmpty(a.Name, a.PaneID), status, where, "("+meta+")")}
 
 		taskText := detail.OlderTask
 		if task := transcript.LastMatch(main, isTaskTurn); task != nil {
 			taskText = task.Text
 		}
 		if taskText != "" {
-			lines = append(lines, "  task: "+clip(taskText, 160))
+			lines = append(lines, "  task: "+model.Clip(taskText, 160))
 		}
-		if last := transcript.LastMatch(main, func(i TimelineItem) bool { return i.Kind == "assistant" }); last != nil {
-			lines = append(lines, "  last: "+clip(last.Text, 300))
+		if last := transcript.LastMatch(main, func(i model.TimelineItem) bool { return i.Kind == "assistant" }); last != nil {
+			lines = append(lines, "  last: "+model.Clip(last.Text, 300))
 		}
 		// The call still open in the current turn — the newest tool_use since the last
 		// real user request with no result yet (parallel calls finish out of order, so
@@ -166,13 +169,13 @@ func formatOverview(agents []OverviewAgent, snapshot OverviewSnapshot, details m
 				resolved[*i.ForID] = true
 			}
 		}
-		open := transcript.LastMatch(turn, func(i TimelineItem) bool { return i.Kind == "tool_use" && !resolved[i.ID] })
+		open := transcript.LastMatch(turn, func(i model.TimelineItem) bool { return i.Kind == "tool_use" && !resolved[i.ID] })
 		if open != nil && (status == "working" || status == "blocked") {
 			verb := "doing"
 			if status == "blocked" {
 				verb = "pending"
 			}
-			lines = append(lines, "  "+verb+": "+clip(open.Name+" "+open.Summary, 300))
+			lines = append(lines, "  "+verb+": "+model.Clip(open.Name+" "+open.Summary, 300))
 		}
 
 		if len(items) == 0 && detail.Screen != "" {
@@ -185,10 +188,10 @@ func formatOverview(agents []OverviewAgent, snapshot OverviewSnapshot, details m
 			}
 			kept = kept[max(0, len(kept)-4):]
 			for i, l := range kept {
-				kept[i] = jsTrim(l)
+				kept[i] = model.JSTrim(l)
 			}
 			if text := strings.Join(kept, " ⏎ "); text != "" {
-				lines = append(lines, "  screen: "+clip(text, 300))
+				lines = append(lines, "  screen: "+model.Clip(text, 300))
 			}
 		}
 		out = append(out, strings.Join(lines, "\n"))
@@ -197,3 +200,62 @@ func formatOverview(agents []OverviewAgent, snapshot OverviewSnapshot, details m
 }
 
 var letterOrDigit = regexp.MustCompile(`[\p{L}\p{N}]`)
+
+// Overview is the overview of account own's agents but self (own "": none), as of now.
+// The CLI and an orchestrator's MCP tool both show it.
+func Overview(rpc model.Rpc, own, self string, now int64) (string, error) {
+	var list struct {
+		Agents []OverviewAgent `json:"agents"`
+	}
+	var snap struct {
+		Snapshot OverviewSnapshot `json:"snapshot"`
+	}
+	for _, q := range []struct {
+		method string
+		into   any
+	}{{"agent.list", &list}, {"session.snapshot", &snap}} {
+		raw, err := rpc(q.method, nil)
+		if err != nil {
+			return "", errors.New("herdr unreachable: " + err.Error())
+		}
+		json.Unmarshal(raw, q.into)
+	}
+	var agents []OverviewAgent
+	for _, a := range list.Agents {
+		if own == "" {
+			continue
+		}
+		if theirs, err := account.OfPane(rpc, a.PaneID); err == nil && theirs == own {
+			agents = append(agents, a)
+		}
+	}
+	details := map[string]AgentDetail{}
+	for _, a := range orderAgents(agents, self) {
+		var d AgentDetail
+		if s := a.AgentSession; s != nil && strings.HasPrefix(s.Source, "herdr:claude") && s.Value != "" {
+			// own: every listed agent runs under it, wherever its CLAUDE_CONFIG_DIR lives
+			if file := transcript.Resolve(s.Value, model.FirstNonEmpty(a.ForegroundCwd, a.Cwd), []string{own}); file != "" {
+				d.Items = transcript.ReadTail(file, 1000).Items
+				// the request scrolled out of the tail window: look further back for it
+				if !slices.ContainsFunc(d.Items, isTaskTurn) {
+					if older := transcript.FindLastItem(file, isTaskTurn, transcript.FindLastItemMaxBytes); older != nil && older.Kind == "user" {
+						d.OlderTask = older.Text
+					}
+				}
+			}
+		}
+		if len(d.Items) == 0 {
+			if raw, err := rpc("pane.read", map[string]any{"pane_id": a.PaneID, "source": "recent", "lines": 40, "format": "text"}); err == nil {
+				var res struct {
+					Read struct {
+						Text string `json:"text"`
+					} `json:"read"`
+				}
+				json.Unmarshal(raw, &res)
+				d.Screen = GhostFree(rpc, a.PaneID, res.Read.Text)
+			}
+		}
+		details[a.PaneID] = d
+	}
+	return formatOverview(agents, snap.Snapshot, details, self, now), nil
+}

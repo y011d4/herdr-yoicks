@@ -131,7 +131,7 @@ func TestHeadlessActivity(t *testing.T) {
 func TestHeadlessActivityOfAgents(t *testing.T) {
 	needsAccounts(t)
 	b := startHeadless(t, t.TempDir(), nil, nil)
-	w := worker(t, b, "idle", nil)
+	w := addWorker(t, b, "idle", nil)
 	b.start(t)
 	b.waitStatus(t, "idle")
 	b.waitFor(t, "w1 on the Desk", func(v OrchestratorView) bool { return slices.Contains(v.Agents, "w1p") })

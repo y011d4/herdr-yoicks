@@ -16,6 +16,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/review"
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 	"github.com/y011d4/herdr-yoicks/tools/fakecrit"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
@@ -213,7 +214,7 @@ func TestCritDeliverPR(t *testing.T) {
 	}
 }
 
-// A round's comments go to the agent once it works on them: after herdr's stall, Enter again (takeUp); after herdr went
+// A round's comments go to the agent once it works on them: after herdr's stall, Enter again (worker.TakeUp); after herdr went
 // away mid-turn (a restart: no answer on the wait), a look at the agent. Not taken up: false, so they are kept as
 // undelivered and the next round starts.
 func TestCritRoundTakenUp(t *testing.T) {
@@ -256,8 +257,8 @@ func TestCritRoundTakenUp(t *testing.T) {
 		_, clk, deliver := setup(t)
 		back := deliver()
 		pass(t, clk, "herdr's stall", 5*time.Second)
-		for range takeUpTries {
-			pass(t, clk, "a press's wait", takeUpWait)
+		for range worker.TakeUpTries {
+			pass(t, clk, "a press's wait", worker.TakeUpWait)
 		}
 		if <-back {
 			t.Error("taken, though it never started on it")

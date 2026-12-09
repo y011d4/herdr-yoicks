@@ -1,4 +1,4 @@
-package bridge
+package worker
 
 import (
 	"encoding/json"
@@ -6,22 +6,26 @@ import (
 	"os/exec"
 	"slices"
 	"testing"
+
+	"github.com/y011d4/herdr-yoicks/internal/model"
 )
 
 // workerSnap is w1 (a plain checkout: tab t1 with p1 and p2), w2 (a linked worktree
 // with one pane, p3) and w3 (a linked worktree with two, p4 and p5); agents in the
 // panes named.
-func workerSnap(withAgent ...string) *State { return createState(workerRaw(withAgent...), 0, nil) }
+func workerSnap(withAgent ...string) *model.State {
+	return model.CreateState(workerRaw(withAgent...), 0, nil)
+}
 
-func workerRaw(withAgent ...string) RawSnapshot {
+func workerRaw(withAgent ...string) model.RawSnapshot {
 	linked := true
-	wt := &RawWorktree{RepoKey: "/r/.git", RepoRoot: "/r", IsLinkedWorktree: &linked}
-	snap := RawSnapshot{
-		Workspaces: []RawWorkspace{{WorkspaceID: "w1"}, {WorkspaceID: "w2", Worktree: wt}, {WorkspaceID: "w3", Worktree: wt}},
-		Tabs:       []RawTab{{TabID: "t1", WorkspaceID: "w1"}, {TabID: "t2", WorkspaceID: "w2"}, {TabID: "t3", WorkspaceID: "w3"}, {TabID: "t4", WorkspaceID: "w3"}},
+	wt := &model.RawWorktree{RepoKey: "/r/.git", RepoRoot: "/r", IsLinkedWorktree: &linked}
+	snap := model.RawSnapshot{
+		Workspaces: []model.RawWorkspace{{WorkspaceID: "w1"}, {WorkspaceID: "w2", Worktree: wt}, {WorkspaceID: "w3", Worktree: wt}},
+		Tabs:       []model.RawTab{{TabID: "t1", WorkspaceID: "w1"}, {TabID: "t2", WorkspaceID: "w2"}, {TabID: "t3", WorkspaceID: "w3"}, {TabID: "t4", WorkspaceID: "w3"}},
 	}
 	for _, p := range []struct{ id, tab string }{{"p1", "t1"}, {"p2", "t1"}, {"p3", "t2"}, {"p4", "t3"}, {"p5", "t4"}} {
-		pane := RawPane{PaneID: p.id, TabID: p.tab}
+		pane := model.RawPane{PaneID: p.id, TabID: p.tab}
 		if slices.Contains(withAgent, p.id) {
 			pane.Agent = "claude"
 		}
@@ -31,24 +35,24 @@ func workerRaw(withAgent ...string) RawSnapshot {
 }
 
 func TestAgentsGone(t *testing.T) {
-	had, gone := agentsGone(nil, workerSnap("p1", "p2"))
+	had, gone := AgentsGone(nil, workerSnap("p1", "p2"))
 	if len(gone) != 0 || !had["p1"] || !had["p2"] || len(had) != 2 {
 		t.Fatalf("the first state: %v %v", had, gone)
 	}
 	// p1's agent exited, p2's pane closed (gone from the state: nothing to close)
 	raw := workerRaw("p4")
-	raw.Panes = slices.DeleteFunc(raw.Panes, func(p RawPane) bool { return p.PaneID == "p2" })
-	st := createState(raw, 0, nil)
-	if now, gone := agentsGone(had, st); !slices.Equal(gone, []string{"p1"}) || !now["p4"] || len(now) != 1 {
+	raw.Panes = slices.DeleteFunc(raw.Panes, func(p model.RawPane) bool { return p.PaneID == "p2" })
+	st := model.CreateState(raw, 0, nil)
+	if now, gone := AgentsGone(had, st); !slices.Equal(gone, []string{"p1"}) || !now["p4"] || len(now) != 1 {
 		t.Errorf("%v %v", now, gone)
 	}
 	// disconnected: nothing is known to have ended, and a reconnect starts afresh
-	if now, gone := agentsGone(had, workerSnap().WithConnected(false)); now != nil || len(gone) != 0 {
+	if now, gone := AgentsGone(had, workerSnap().WithConnected(false)); now != nil || len(gone) != 0 {
 		t.Errorf("disconnected: %v %v", now, gone)
 	}
 }
 
-func TestCloseFinishedWorker(t *testing.T) {
+func TestCloseFinished(t *testing.T) {
 	st := workerSnap()
 	idle, busy := `{"shell_pid":10,"foreground_process_group_id":10}`, `{"shell_pid":10,"foreground_process_group_id":11}`
 	for _, c := range []struct {
@@ -66,7 +70,7 @@ func TestCloseFinishedWorker(t *testing.T) {
 		{"one of two in a worktree", "p4", []string{idle}, 2, true, true},
 		{"the last in a worktree's workspace", "p4", []string{idle}, 1, true, false},
 		{"gone from the state", "p9", []string{idle}, 2, true, false},
-		{"left open: its agent ended as its first task was sent", "p5", []string{idle}, 2, true, false},
+		{"one left open, its agent ended on its first task", "p5", []string{idle}, 2, true, false},
 	} {
 		var closes []any
 		infos, waits := c.infos, 0
@@ -87,28 +91,30 @@ func TestCloseFinishedWorker(t *testing.T) {
 			}
 			return nil, fmt.Errorf("unexpected %s", method)
 		}
-		closed, err := closeFinishedWorker(rpc, st, c.pane, func(pid int) bool { return c.marked && pid == 10 }, func(id string) bool { return id == "p5" }, func() { waits++ })
+		closed, err := CloseFinished(rpc, st, c.pane, func(pid int) bool { return c.marked && pid == 10 }, func(id string) bool { return id == "p5" }, func() { waits++ })
 		if err != nil || closed != c.closed || len(closes) != map[bool]int{true: 1}[c.closed] || waits >= exitChecks {
 			t.Errorf("%s: closed %v, %v, pane.close %v, %d waits", c.name, closed, err, closes, waits)
 		}
 	}
 	// a pane closed meanwhile ends the looks
 	waits := 0
-	rpc := func(string, map[string]any) (json.RawMessage, error) { return nil, &HerdrError{Code: "pane_not_found"} }
-	if closed, _ := closeFinishedWorker(rpc, st, "p1", func(int) bool { return true }, func(string) bool { return false }, func() { waits++ }); closed || waits != 0 {
+	rpc := func(string, map[string]any) (json.RawMessage, error) {
+		return nil, &model.HerdrError{Code: "pane_not_found"}
+	}
+	if closed, _ := CloseFinished(rpc, st, "p1", func(int) bool { return true }, func(string) bool { return false }, func() { waits++ }); closed || waits != 0 {
 		t.Errorf("pane_not_found: closed %v, %d waits", closed, waits)
 	}
 }
 
 func TestIsWorker(t *testing.T) {
 	needsAccounts(t)
-	for env, want := range map[string]bool{workerMark + "=1": true, workerMark + "=10": false, "X" + workerMark + "=1": false, "": false} {
+	for env, want := range map[string]bool{Mark + "=1": true, Mark + "=10": false, "X" + Mark + "=1": false, "": false} {
 		p := exec.Command("sleep", "30")
 		p.Env = []string{env}
 		if err := p.Start(); err != nil {
 			t.Fatal(err)
 		}
-		if got := isWorker(p.Process.Pid); got != want {
+		if got := IsWorker(p.Process.Pid); got != want {
 			t.Errorf("%q: %v", env, got)
 		}
 		p.Process.Kill()

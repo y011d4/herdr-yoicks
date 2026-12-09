@@ -32,9 +32,9 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
-	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
 
 // the tools a headless child may use without asking (approve is the permission tool itself)
@@ -54,10 +54,8 @@ const (
 	deliveryWindow = 7 * time.Second
 	// how much of a screen a failed start tells (screenTail): a startup dialog and its options
 	screenTailLines, screenTailCols = 15, 200
-	// the screen's bottom ghostFree reads in ANSI: Claude Code's input line and, under it, its
-	// status lines (4-6 of them seen)
-	ghostReadLines = 20
-	wakeCoalesce   = 3 * time.Second
+
+	wakeCoalesce = 3 * time.Second
 	// how long the end of a turn a worker took up on its own must hold before it is told
 	resumeQuiet = 10 * time.Second
 	// how often a worker after its end is looked at again (a turn may end between a look and
@@ -234,7 +232,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{Name: "overview", Description: "A read-only summary of the other agents of your Claude account: where each runs, its status, its last request and reply, its current tool call."},
 		func(ctx context.Context, req *mcp.CallToolRequest, _ struct{}) (*mcp.CallToolResult, any, error) {
 			r.log("tool overview")
-			text, err := overviewText(r.rpc, r.account(), "", nowMs())
+			text, err := worker.Overview(r.rpc, r.account(), "", nowMs())
 			if err != nil {
 				return errResult(err)
 			}
@@ -243,7 +241,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{Name: "agent_get", Description: "herdr's agent.get of one of your account's agents: its status, cwd and more."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in nameIn) (*mcp.CallToolResult, any, error) {
 			r.log("tool agent_get %s", in.Name)
-			pane, err := ownAgentPane(r.rpc, in.Name, r.account())
+			pane, err := worker.OwnPane(r.rpc, in.Name, r.account())
 			if err != nil {
 				return errResult(err)
 			}
@@ -260,7 +258,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			if !slices.Contains(readSources, source) { // herdr drops the connection on a bad enum
 				return textResult("invalid source: "+source, true), nil, nil
 			}
-			pane, err := ownAgentPane(r.rpc, in.Name, r.account())
+			pane, err := worker.OwnPane(r.rpc, in.Name, r.account())
 			if err != nil {
 				return errResult(err)
 			}
@@ -273,14 +271,14 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 				return errResult(err)
 			}
 			text, _ := paneReadText(raw).(string)
-			return textResult(ghostFree(r.rpc, pane, text), false), nil, nil
+			return textResult(worker.GhostFree(r.rpc, pane, text), false), nil, nil
 		})
 	mcp.AddTool(s, &mcp.Tool{Name: "agent_prompt", Description: "Send one of your account's agents a message (a task, a follow-up, /exit). Don't wait for it: a [yoicks] message wakes you when it finishes or stops for an answer. " +
 		"Handing a worker different work, give its new purpose too."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in promptIn) (*mcp.CallToolResult, any, error) {
 			r.log("tool agent_prompt %s", in.Name)
 			defer r.keepAlive(ctx, req, "delivering")()
-			purpose, err := checkPurpose(in.Purpose)
+			purpose, err := worker.CheckPurpose(in.Purpose)
 			if err != nil {
 				return errResult(err)
 			}
@@ -288,7 +286,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 				res, _, _ := r.prompt("", in.Name, in.Text, epochOf(ctx), nil) // its error, before any herdr call
 				return res, nil, nil
 			}
-			pane, err := ownAgentPane(r.rpc, in.Name, r.account())
+			pane, err := worker.OwnPane(r.rpc, in.Name, r.account())
 			if err != nil {
 				return errResult(err)
 			}
@@ -303,7 +301,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 		func(ctx context.Context, req *mcp.CallToolRequest, in startIn) (*mcp.CallToolResult, any, error) {
 			r.log("tool agent_start %s", in.Name)
 			defer r.keepAlive(ctx, req, "starting")()
-			purpose, err := checkPurpose(in.Purpose)
+			purpose, err := worker.CheckPurpose(in.Purpose)
 			if err != nil {
 				return errResult(err)
 			}
@@ -316,7 +314,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			if in.Name == "" || in.Cwd == "" || in.Base != "" && in.Worktree == "" {
 				return textResult("name and cwd are needed (base only with worktree)", true), nil, nil
 			}
-			pane, started, err := startOwnAgent(r.slowRPC, func() map[string]desk.LaunchProfile { return r.profiles }, r.account(), r.def.Env["CODEX_HOME"], in.Name, opt)
+			pane, started, err := worker.StartOwn(r.slowRPC, func() map[string]desk.LaunchProfile { return r.profiles }, r.account(), r.def.Env["CODEX_HOME"], in.Name, opt)
 			if err != nil {
 				return errResult(err)
 			}
@@ -343,9 +341,9 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 					screen = s
 				}
 			})
-			if !delivered && !gone { // an error that doesn't say (takeUp's, a refusal): is it still there?
+			if !delivered && !gone { // an error that doesn't say (worker.TakeUp's, a refusal): is it still there?
 				_, err := r.rpc("agent.get", map[string]any{"target": pane})
-				gone = agentGone(err)
+				gone = worker.Gone(err)
 			}
 			if gone {
 				why := "it exited as its first task was sent, so the task isn't done; its pane is left open for the user to see why"
@@ -366,7 +364,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 	mcp.AddTool(s, &mcp.Tool{Name: "worktree_remove", Description: "Remove a finished worker's worktree and its merged branch (only with no agent left in it and nothing uncommitted)."},
 		func(ctx context.Context, req *mcp.CallToolRequest, in removeIn) (*mcp.CallToolResult, any, error) {
 			r.log("tool worktree_remove %s", in.Path)
-			removed, err := removeOwnWorktree(r.rpc, r.slowRPC, r.account(), in.Path)
+			removed, err := worker.RemoveWorktree(r.rpc, r.slowRPC, r.account(), in.Path)
 			if err != nil {
 				return errResult(err)
 			}
@@ -749,7 +747,6 @@ func (r *headlessRunner) watchAsk(toolUseID string) {
 // ── wake-ups ─────────────────────────────────────────────────────────────────
 
 var (
-	untilSettled = []string{"done", "idle", "blocked"}
 	untilMoved   = []string{"working", "idle", "done"} // after blocked
 	untilResumed = []string{"working", "blocked"}      // after its end (done → idle is only a look at its pane)
 )
@@ -789,11 +786,11 @@ func (r *headlessRunner) prompt(pane, name, text string, epoch int, before func(
 	if strings.TrimSpace(text) == "" { // nothing to send: no watch to wait on
 		return textResult("text must be non-empty", true), false, false
 	}
-	deadline := r.clock.Now().Add(agentReadyTimeout)
+	deadline := r.clock.Now().Add(worker.ReadyTimeout)
 	for {
 		raw, err := r.rpc("agent.get", map[string]any{"target": pane})
 		if err != nil {
-			return textResult("not delivered to "+name+": "+err.Error(), true), false, agentGone(err)
+			return textResult("not delivered to "+name+": "+err.Error(), true), false, worker.Gone(err)
 		}
 		if before != nil { // the agent is there: what it shows is what the text goes into
 			before()
@@ -809,11 +806,11 @@ func (r *headlessRunner) prompt(pane, name, text string, epoch int, before func(
 			return textResult("delivered to "+name+": you are woken when it finishes or stops for an answer", false), true, false
 		}
 		r.unwatch(func(o *hlWatch) bool { return o == w })
-		if err == errEnded { // as /exit asks: no wake-up follows
+		if err == worker.ErrEnded { // as /exit asks: no wake-up follows
 			return textResult("delivered to "+name+": it is no longer running (it ended on it, or its pane closed)", false), true, true
 		}
 		if code := herdrCode(err); code != "agent_not_ready" && code != "agent_blocked" || !r.clock.Now().Before(deadline) {
-			return textResult("not delivered to "+name+": "+err.Error(), true), false, agentGone(err)
+			return textResult("not delivered to "+name+": "+err.Error(), true), false, worker.Gone(err)
 		}
 		if raw, err := r.rpc("agent.get", map[string]any{"target": pane}); err == nil {
 			if status, seq, cwd := agentState(raw); status == "blocked" {
@@ -823,21 +820,6 @@ func (r *headlessRunner) prompt(pane, name, text string, epoch int, before func(
 		}
 		<-r.clock.After(250 * time.Millisecond)
 	}
-}
-
-// ghostFree is text, a read of pane's screen, without Claude Code's greyed prompt suggestion
-// (question.DropPromptGhost), which only an ANSI read of the screen's bottom shows: one more small read,
-// only where text has an input line's ❯. text as is when that read fails.
-func ghostFree(rpc Rpc, pane, text string) string {
-	if !strings.Contains(text, "❯") {
-		return text
-	}
-	raw, err := rpc("pane.read", map[string]any{"pane_id": pane, "source": "recent", "lines": ghostReadLines, "format": "ansi"})
-	if err != nil {
-		return text
-	}
-	ansi, _ := paneReadText(raw).(string)
-	return question.DropPromptGhost(text, ansi)
 }
 
 // screenTail is the end of pane's screen as text (herdr's detection read: its bottom, whatever
@@ -854,7 +836,7 @@ func screenTail(rpc Rpc, pane string) string {
 	}
 	json.Unmarshal(raw, &res)
 	var lines []string
-	for _, l := range strings.Split(ghostFree(rpc, pane, res.Read.Text), "\n") {
+	for _, l := range strings.Split(worker.GhostFree(rpc, pane, res.Read.Text), "\n") {
 		if l = clip(l, screenTailCols); l != "" {
 			lines = append(lines, l)
 		}
@@ -943,7 +925,7 @@ func (r *headlessRunner) gone(w *hlWatch) {
 // runWatch follows one worker, telling each change: its end, and after it each turn it takes
 // up on its own (a background task's event, the user in its pane), until the watch is ended
 // (its pane gone, its worktree removed, a newer prompt, a Stop or Clear). With text, the send
-// is herdr's edge wait; a stalled one gets Enter again (takeUp) and, taken up then, goes on
+// is herdr's edge wait; a stalled one gets Enter again (worker.TakeUp) and, taken up then, goes on
 // with the level agent.wait and state_change_seq, compared with != (herdr's restart resets
 // it), as a late-broken one and a re-arm do.
 func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, first chan<- error) {
@@ -962,14 +944,14 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 		})
 	}
 	defer once(context.Canceled) // ended before any answer
-	until := untilSettled
+	until := worker.UntilSettled
 	if text != "" {
 		t := r.clock.AfterFunc(deliveryWindow, func() { once(nil) })
-		raw, err := r.waitRPC(ctx, "agent.prompt", map[string]any{"target": w.Pane, "text": text, "wait": map[string]any{"until": untilSettled}})
+		raw, err := r.waitRPC(ctx, "agent.prompt", map[string]any{"target": w.Pane, "text": text, "wait": map[string]any{"until": worker.UntilSettled}})
 		early := t.Stop()
 		stalled := herdrCode(err) == "agent_prompt_stalled"
 		if stalled { // submitted, never taken up (its Enter dropped): Enter again
-			raw, err = nil, takeUp(func(method string, params map[string]any) (json.RawMessage, error) {
+			raw, err = nil, worker.TakeUp(func(method string, params map[string]any) (json.RawMessage, error) {
 				if method == "agent.wait" {
 					return r.waitRPC(ctx, method, params)
 				}
@@ -980,7 +962,7 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 			}, w.Pane)
 		}
 		if herdrCode(err) == "agent_not_running" { // (only after the submission)
-			err = errEnded
+			err = worker.ErrEnded
 		}
 		switch {
 		case stalled && ctx.Err() != nil: // the watch ended meanwhile: nothing known to tell or save
@@ -988,7 +970,7 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 		case err != nil && early:
 			once(err) // herdr refused it, it never started on it, or it ended on it (prompt tells which)
 			return
-		case err == errEnded || stalled && err != nil: // told delivered already: told now
+		case err == worker.ErrEnded || stalled && err != nil: // told delivered already: told now
 			r.tell(w, w.Name+": "+err.Error(), w.Status, w.Seq, true)
 			return
 		}
@@ -1048,7 +1030,7 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 				if !r.tell(w, "", "working", w.Seq, false) { // its end, told next from working
 					return
 				}
-				until, resumed = untilSettled, true
+				until, resumed = worker.UntilSettled, true
 				params["until"] = until
 			} else {
 				params["timeout_ms"] = resumeRecheck.Milliseconds() // then looked at again
@@ -1068,7 +1050,7 @@ func (r *headlessRunner) runWatch(ctx context.Context, w *hlWatch, text string, 
 			resumed = true
 		}
 		status, seq, _ := agentState(raw)
-		if seq == w.Seq && slices.Equal(until, untilSettled) { // the state already known: wait for it to move
+		if seq == w.Seq && slices.Equal(until, worker.UntilSettled) { // the state already known: wait for it to move
 			if status == "blocked" {
 				until = untilMoved
 				continue
@@ -1128,7 +1110,7 @@ func (r *headlessRunner) quiet(ctx context.Context, w *hlWatch, raw json.RawMess
 func (r *headlessRunner) settle(w *hlWatch, raw json.RawMessage, until *[]string) bool {
 	status, seq, _ := agentState(raw)
 	if status == "working" { // answered, or a turn of its own: back to waiting for its end
-		*until = untilSettled
+		*until = worker.UntilSettled
 		return r.tell(w, "", "working", seq, false)
 	}
 	*until = untilResumed

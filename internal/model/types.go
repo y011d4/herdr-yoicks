@@ -351,6 +351,30 @@ func (e *LifecycleError) Error() string { return e.Message }
 // Rpc sends one request to herdr and returns its result.
 type Rpc func(method string, params map[string]any) (json.RawMessage, error)
 
+// AgentFromResult is result.agent when it is an object, else nil.
+func AgentFromResult(raw json.RawMessage) map[string]any {
+	var r struct {
+		Agent any `json:"agent"`
+	}
+	if json.Unmarshal(raw, &r) != nil {
+		return nil
+	}
+	a, _ := r.Agent.(map[string]any)
+	return a
+}
+
+// PaneReadText is a pane.read result's text: herdr wraps it as {type, read: {text}}
+// (format=ansi means the text holds ANSI escapes). nil when there is none.
+func PaneReadText(raw json.RawMessage) any {
+	var res map[string]any
+	json.Unmarshal(raw, &res)
+	inner := res
+	if v, ok := res["read"]; ok && v != nil {
+		inner, _ = v.(map[string]any)
+	}
+	return inner["text"]
+}
+
 // ── raw herdr payloads ───────────────────────────────────────────────────────
 // Only the fields the bridge reads. An absent string reads as "".
 
@@ -442,7 +466,7 @@ type ClientState struct {
 	Orchestrators []OrchestratorView `json:"orchestrators"`
 	// the last check of Claude Code's headless mode; null when none has run
 	ClaudeCheck *ClaudeCheck `json:"claudeCheck"`
-	// what each worker is for (pane id → one line its orchestrator gave; purpose.go): never null
+	// what each worker is for (pane id → one line its orchestrator gave; worker.PurposeStore): never null
 	Purposes map[string]string `json:"purposes"`
 	// each Claude agent's model (pane id → Claude Code's id, e.g. claude-opus-5-5): its last reply's; a pane
 	// not known has none (never null)
@@ -750,6 +774,45 @@ func JSTruthy(v any) bool {
 		return x != 0 && x == x
 	}
 	return true
+}
+
+// jsNullValue is a JSON null in a loosely typed input field, where nil means a missing
+// field (undefined): the checks reject null where they accept undefined.
+type jsNullValue struct{}
+
+var jsNull jsNullValue
+
+// JSField is obj[key] for such a field: a present null is jsNull, a missing key nil.
+func JSField(obj map[string]any, key string) any {
+	if v, ok := obj[key]; ok && v == nil {
+		return jsNull
+	}
+	return obj[key]
+}
+
+// JSString is String(v) for a decoded JSON value, nil being undefined.
+func JSString(v any) string {
+	switch v := v.(type) {
+	case nil:
+		return "undefined"
+	case jsNullValue:
+		return "null"
+	case string:
+		return v
+	case bool:
+		return strconv.FormatBool(v)
+	case float64:
+		return strconv.FormatFloat(v, 'f', -1, 64)
+	case []any:
+		parts := make([]string, len(v))
+		for i, e := range v {
+			if e != nil { // null and undefined elements join as ""
+				parts[i] = JSString(e)
+			}
+		}
+		return strings.Join(parts, ",")
+	}
+	return "[object Object]"
 }
 
 // AgentName is herdr's rule for an agent's name.

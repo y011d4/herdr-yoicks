@@ -100,6 +100,31 @@ func TestSmallHelpers(t *testing.T) {
 	checkEq(t, tail.String(), strings.Repeat("x", 2041)+" end") // the last 2048 bytes, valid UTF-8, trimmed
 }
 
+// What a loosely typed JSON input field reads as, String(v) in JavaScript: a null apart from a missing key.
+func TestJSString(t *testing.T) {
+	in := map[string]any{"null": nil, "s": "x"}
+	for v, want := range map[any]string{"missing": "undefined", "null": "null", "s": "x"} {
+		checkEq(t, JSString(JSField(in, v.(string))), want)
+	}
+	for _, c := range []struct {
+		v    any
+		want string
+	}{{true, "true"}, {1.5, "1.5"}, {[]any{"a", nil, 2.0, []any{"b"}}, "a,,2,b"}, {map[string]any{}, "[object Object]"}} {
+		checkEq(t, JSString(c.v), c.want)
+	}
+}
+
+// The part of a herdr answer its callers read: result.agent when it is an object, a pane.read's text.
+func TestHerdrResults(t *testing.T) {
+	checkEq(t, AgentFromResult(json.RawMessage(`{"agent":{"pane_id":"p1"}}`))["pane_id"], any("p1"))
+	for _, raw := range []string{`{"agent":"p1"}`, `{"agent":null}`, `{}`, `nope`} {
+		checkEq(t, AgentFromResult(json.RawMessage(raw)) == nil, true)
+	}
+	for raw, want := range map[string]any{`{"type":"pane_read","read":{"text":"hi"}}`: "hi", `{"text":"flat"}`: "flat", `{"read":null}`: nil, `nope`: nil} {
+		checkEq(t, PaneReadText(json.RawMessage(raw)), want)
+	}
+}
+
 func TestLabelOr(t *testing.T) {
 	for raw, want := range map[string]string{``: "def", `null`: "def", `"x"`: "x", `3`: "3", `1.5`: "1.5", `{}`: "{}"} {
 		checkEq(t, RawTab{Label: json.RawMessage(raw)}.LabelOr("def"), want)

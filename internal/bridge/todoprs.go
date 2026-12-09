@@ -14,6 +14,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
 
 // runningAgents is which of names an agent of account runs under now (herdr's agent.list, and the account of each
@@ -25,7 +26,7 @@ func runningAgents(rpc Rpc, acct string, names []string) (map[string]bool, error
 		return nil, errors.New("herdr unreachable: " + err.Error())
 	}
 	var list struct {
-		Agents []OverviewAgent `json:"agents"`
+		Agents []worker.OverviewAgent `json:"agents"`
 	}
 	json.Unmarshal(raw, &list)
 	running := map[string]bool{}

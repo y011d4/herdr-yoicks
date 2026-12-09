@@ -125,7 +125,7 @@ func TestSchemaResponses(t *testing.T) {
 }
 
 // Every request the bridge and CLI send: those testdata/wire recorded, per operation, and those no wire recording
-// has (status's ping; a headless orchestrator's tools and wake-ups, takeUp's Enter again and clearing included; an
+// has (status's ping; a headless orchestrator's tools and wake-ups, worker.TakeUp's Enter again and clearing included; an
 // answer's text pasted into a dialog; a failed start's screen; the bridge closing a finished worker's pane). The
 // method exists and takes each parameter, and the values herdr enumerates are its own.
 func TestSchemaRequests(t *testing.T) {

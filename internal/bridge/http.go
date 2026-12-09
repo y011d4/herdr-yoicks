@@ -42,6 +42,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/schedule"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 )
 
 const (
@@ -50,15 +51,7 @@ const (
 	requestTimeout5m = 5 * time.Minute
 	// how often the agents' accounts are looked at again even when nothing changes
 	accountRefreshInterval = 60 * time.Second
-	// Ctrl+U (0x15) kills to the start of the current composer line; repeating it
-	// walks up and wipes a multi-line draft. Sent before a composed message so it
-	// submits on its own instead of being concatenated with text the user had already
-	// typed straight into the pane (which yoicks can't see). 30 covers any realistic
-	// draft; it's a no-op once the composer is empty.
-	composerClearKills = 30
 )
-
-var composerClearSeq = strings.Repeat("\u0015", composerClearKills)
 
 // An explicit table (not mime.TypeByExtension, which reads the host's
 // /etc/mime.types): the same answer on every host.
@@ -96,7 +89,7 @@ type server struct {
 	rpc      Rpc
 	web      fs.FS
 	rules    string // the bundled orchestrator/rules.md
-	profiles *PaneProfileStore
+	profiles *worker.PaneProfileStore
 	accounts *account.PaneCache
 	// each agent pane's model, paneModel's (the same cache as the accounts', "" = not known)
 	models *account.PaneCache
@@ -110,7 +103,7 @@ type server struct {
 	// every Desk's activity log (internal/activity)
 	activity *activity.Log
 	// what each worker is for, as its orchestrator said (purpose.go)
-	purposes *purposeStore
+	purposes *worker.PurposeStore
 	// the Desks' schedules: what each did, and the look in progress (internal/schedule)
 	sched *schedule.Runner
 	// the diff reviews in crit running (internal/review)
@@ -132,7 +125,7 @@ type server struct {
 	bmu       sync.Mutex
 	clients   map[*wsClient]struct{}
 	lastState []byte
-	// the panes with an agent at the last push (agentsGone), and the named ones' names (noteEnded)
+	// the panes with an agent at the last push (worker.AgentsGone), and the named ones' names (noteEnded)
 	agentPanes map[string]bool
 	agentNames map[string]string
 	closeMu    sync.Mutex // closing finished workers' panes
@@ -184,7 +177,7 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 		// exact variant: herdr's detected agent type can't tell "claude" from a custom
 		// "claude-yolo". Durable (herdr keeps the panes across a bridge restart);
 		// entries are dropped on stop/clear.
-		profiles: createPaneProfileStore(path.Join(cfg.StateDir, "pane-profiles.json")),
+		profiles: worker.NewPaneProfileStore(path.Join(cfg.StateDir, "pane-profiles.json")),
 		stop:     make(chan struct{}),
 		ticked:   make(chan struct{}),
 		clock:    realClock{},
@@ -202,8 +195,8 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 	s.todos, s.prStates = todo.NewStore(todos), todo.GHPRStates
 	s.todos.OnChange, s.todos.OnRemind = s.broadcastState, s.todoAlert
 	s.todos.Activity = s.activity
-	s.purposes = newPurposeStore(path.Join(cfg.StateDir, "agent-purposes.json"))
-	s.purposes.onChange = s.broadcastState
+	s.purposes = worker.NewPurposeStore(path.Join(cfg.StateDir, "agent-purposes.json"))
+	s.purposes.OnChange = s.broadcastState
 	s.sched = schedule.New(desks, records)
 	s.sched.Up = func(desk string) bool { return s.headless[desk].wantsToRun() }
 	s.sched.Queued = func(desk, block string) bool { return s.headless[desk].hasWake(block) }
@@ -691,7 +684,7 @@ func (s *server) route(w http.ResponseWriter, r *http.Request, pathname string) 
 		if noHeadlessPane(w, paneID) {
 			return
 		}
-		out, err := stopAgent(s.rpc, paneID)
+		out, err := worker.Stop(s.rpc, paneID)
 		if err != nil {
 			sendError(w, err)
 			return
@@ -1082,12 +1075,6 @@ func (s *server) shutdownHeadless() {
 	wg.Wait()
 }
 
-// worktreeInput is a placed worktree spec (decoded JSON) as createWorktree's input.
-func worktreeInput(m map[string]any) CreateWorktreeInput {
-	return CreateWorktreeInput{Repo: jsField(m, "repo"), Workspace: jsField(m, "workspace"),
-		Branch: jsField(m, "branch"), Base: jsField(m, "base"), Path: jsField(m, "path")}
-}
-
 func (s *server) startAgentRoute(w http.ResponseWriter, r *http.Request) {
 	body := readBody(w, r)
 	if body == nil {
@@ -1101,7 +1088,7 @@ func (s *server) startAgentRoute(w http.ResponseWriter, r *http.Request) {
 		jsonError(w, http.StatusBadRequest, "invalid_params", "worktree must be an object")
 		return
 	}
-	in := StartAgentInput{Profile: jsField(body, "profile"), Cwd: jsField(body, "cwd"), Name: jsField(body, "name"),
+	in := worker.StartInput{Profile: jsField(body, "profile"), Cwd: jsField(body, "cwd"), Name: jsField(body, "name"),
 		Workspace: jsField(body, "workspace"), Task: jsField(body, "task")}
 	if hasWorktree {
 		placed, err := gitx.PlaceWorktree(wt.(map[string]any), s.workspaces(), nil)
@@ -1109,10 +1096,10 @@ func (s *server) startAgentRoute(w http.ResponseWriter, r *http.Request) {
 			sendError(w, err)
 			return
 		}
-		spec := worktreeInput(placed)
+		spec := worker.WorktreeInput(placed)
 		in.Worktree = &spec
 	}
-	out, err := startAgent(s.rpc, s.cfg.LaunchProfiles, in, StartAgentOptions{})
+	out, err := worker.Start(s.rpc, s.cfg.LaunchProfiles, in, worker.StartOptions{})
 	if err != nil {
 		sendError(w, err)
 		return
@@ -1152,7 +1139,7 @@ func (s *server) paneRoute(w http.ResponseWriter, r *http.Request, paneID, actio
 		if body == nil {
 			return
 		}
-		out, err := renameAgent(s.rpc, paneID, jsField(body, "name"))
+		out, err := worker.Rename(s.rpc, paneID, jsField(body, "name"))
 		if err != nil {
 			sendError(w, err)
 			return
@@ -1167,18 +1154,6 @@ func (s *server) paneRoute(w http.ResponseWriter, r *http.Request, paneID, actio
 }
 
 var readSources = []string{"visible", "recent", "recent_unwrapped", "detection"}
-
-// paneReadText is a pane.read result's text: herdr wraps it as {type, read: {text}}
-// (format=ansi means the text holds ANSI escapes). nil when there is none.
-func paneReadText(raw json.RawMessage) any {
-	var res map[string]any
-	json.Unmarshal(raw, &res)
-	inner := res
-	if v, ok := res["read"]; ok && v != nil {
-		inner, _ = v.(map[string]any)
-	}
-	return inner["text"]
-}
 
 func (s *server) readPane(w http.ResponseWriter, r *http.Request, paneID string) {
 	q := r.URL.RawQuery
@@ -1407,7 +1382,7 @@ func (s *server) inputPane(w http.ResponseWriter, r *http.Request, paneID string
 	// of appended to a draft left in the pane. The clear is answered before send_input
 	// goes out, and the app consumes pty input in order.
 	if body["clear"] == true {
-		if _, err := s.rpc("pane.send_text", map[string]any{"pane_id": paneID, "text": composerClearSeq}); err != nil {
+		if _, err := s.rpc("pane.send_text", map[string]any{"pane_id": paneID, "text": worker.ComposerClear}); err != nil {
 			herdrFailure(w, err)
 			return
 		}
@@ -1614,10 +1589,10 @@ func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 	codexHome := "" // the old agent's, kept as its account is (account.WithCodexHome)
 	// the store is keyed by pane id but target may be an agent name, so clearAgent
 	// resolves the pane id and reports it (out.OldPaneID)
-	out, err := clearAgent(s.rpc, s.cfg.LaunchProfiles, target, func(id string) string {
+	out, err := worker.Clear(s.rpc, s.cfg.LaunchProfiles, target, func(id string) string {
 		p, _ := s.profiles.Get(id)
 		return p
-	}, ClearAgentOptions{
+	}, worker.ClearOptions{
 		EnvFor: account.WithCodexHome(&codexHome, func(oldPaneID string) (map[string]string, error) {
 			if readable {
 				acct, codexHome, _ = account.PaneHomes(s.rpc, oldPaneID)
@@ -1631,7 +1606,7 @@ func (s *server) clearAgentRoute(w http.ResponseWriter, target string) {
 			if acct == "" {
 				return nil
 			}
-			if err := waitForDetectedAgent(s.rpc, paneID); err != nil {
+			if err := worker.WaitForDetected(s.rpc, paneID); err != nil {
 				return err
 			}
 			got, onCodex, err := account.PaneHomes(s.rpc, paneID)
