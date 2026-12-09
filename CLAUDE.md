@@ -1383,10 +1383,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   1. Overlapping snapshots are applied in arrival order, so an older one answering last can
      overwrite a newer state (a rename, say). Fix: number the requests; for an older answer,
      only drain the event buffer.
-  2. A snapshot in flight when the subscription drops can publish `connected: true` after the
-     drop, which stays while reconnecting fails. Fix: remember `coverageEpoch` at the request
-     and keep `Connected` false if it changed.
-  3. A worktree filled in from the cwd (herdr sent none) is treated as herdr's on the next fill:
+  2. A worktree filled in from the cwd (herdr sent none) is treated as herdr's on the next fill:
      if that dir stops being a git checkout, the old worktree and branch show until the next
      snapshot. Fix: remember which worktrees were filled in and let git's answer replace them.
 - **`custom_status` and `agent_message` were removed** (the bridge read them from panes and status
