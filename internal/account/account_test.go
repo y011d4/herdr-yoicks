@@ -223,17 +223,19 @@ func waitFor(t *testing.T, cond func() bool) {
 // account; "" where direnv can't tell.
 func TestOfDir(t *testing.T) {
 	tmp := t.TempDir()
-	bin, with, without, broken := filepath.Join(tmp, "bin"), filepath.Join(tmp, "with"), filepath.Join(tmp, "without"), filepath.Join(tmp, "broken")
-	for _, d := range []string{bin, with, without, broken} {
+	bin, with, without, broken, rel := filepath.Join(tmp, "bin"), filepath.Join(tmp, "with"), filepath.Join(tmp, "without"), filepath.Join(tmp, "broken"), filepath.Join(tmp, "rel")
+	for _, d := range []string{bin, with, without, broken, rel} {
 		os.Mkdir(d, 0o755)
 	}
 	os.WriteFile(filepath.Join(bin, "direnv"), []byte("#!/bin/sh\ncd \"$2\" || exit 1\n[ -f .envrc ] && . ./.envrc\nshift 2\nexec \"$@\"\n"), 0o755)
 	os.WriteFile(filepath.Join(with, ".envrc"), []byte("echo loading\nexport CLAUDE_CONFIG_DIR=/c/work\n"), 0o644)
 	os.WriteFile(filepath.Join(broken, ".envrc"), []byte("exit 1\n"), 0o644)
+	os.WriteFile(filepath.Join(rel, ".envrc"), []byte("export CLAUDE_CONFIG_DIR=.claude-x\n"), 0o644)
 	t.Setenv("HOME", "/home/me")
 	t.Setenv("CLAUDE_CONFIG_DIR", "/c/mine") // ours: never what a dir runs under
 	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
-	for dir, want := range map[string]string{with: "/c/work/projects", without: "/home/me/.claude/projects", broken: "", filepath.Join(tmp, "gone"): ""} {
+	for dir, want := range map[string]string{with: "/c/work/projects", without: "/home/me/.claude/projects", broken: "", filepath.Join(tmp, "gone"): "",
+		rel: filepath.Join(rel, ".claude-x", "projects")} { // from the dir, not ours
 		if got := OfDir(dir); got != want {
 			t.Errorf("%s: got %q, want %q", filepath.Base(dir), got, want)
 		}

@@ -56,7 +56,7 @@ func PaneHomes(rpc model.Rpc, paneID string) (account, codexHome string, err err
 	if env == nil {
 		return "", "", nil
 	}
-	return projectsRootOf(env), CodexHomeDir(env["CODEX_HOME"], env["HOME"]), nil
+	return projectsRootOf(fg, env), CodexHomeDir(env["CODEX_HOME"], env["HOME"]), nil
 }
 
 // IsCodex says an agent is Codex (herdr's agent kind).

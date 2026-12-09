@@ -92,6 +92,16 @@ func TestPaneHomes(t *testing.T) {
 			}
 		})
 	}
+	t.Run("a relative CLAUDE_CONFIG_DIR: from the process's own cwd, as Claude Code takes it", func(t *testing.T) {
+		dir, _ := filepath.EvalSymlinks(t.TempDir())
+		t.Chdir(dir)
+		pid := standIn(t, nil, "HOME=/h", "CLAUDE_CONFIG_DIR=.claude-x")
+		t.Chdir(t.TempDir()) // ours is elsewhere
+		want := filepath.Join(dir, ".claude-x", "projects")
+		if account, _, err := PaneHomes(paneOf(pid), "p"); account != want || err != nil || OfPid(pid) != want {
+			t.Errorf("PaneHomes %q, %v; OfPid %q; want %q", account, err, OfPid(pid), want)
+		}
+	})
 	t.Run("the shell in the foreground: unknown", func(t *testing.T) {
 		if account, codex, err := PaneHomes(paneOf(1), "p"); account != "" || codex != "" || err != nil {
 			t.Errorf("got %q, %q, %v", account, codex, err)
