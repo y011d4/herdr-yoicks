@@ -96,7 +96,7 @@ func Serve(web fs.FS, rules string) error {
 	}))
 	srv = newServer(cfg, client, web, rules)
 	defer srv.close()
-	srv.activity.started(buildOf(web)) // each Desk's activity log: deployed, or restarted
+	srv.activity.Started(buildOf(web)) // each Desk's activity log: deployed, or restarted
 	srv.deployFailed()
 	// asked from the app (POST /api/bridge/restart): it ends as on a SIGTERM, then runs itself again
 	restart := make(chan struct{}, 1)

@@ -12,6 +12,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/y011d4/herdr-yoicks/internal/fsx"
 )
 
 const (
@@ -110,6 +112,6 @@ func (s *purposeStore) Prune(st *State, now int64) {
 func (s *purposeStore) persist() {
 	b, _ := json.Marshal(s.m)
 	if os.MkdirAll(filepath.Dir(s.path), 0o700) == nil {
-		writeFile0600(s.path, b)
+		fsx.WritePrivate(s.path, b)
 	}
 }

@@ -5,10 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"maps"
-	"os"
-	"path/filepath"
-	"reflect"
 	"regexp"
 	"slices"
 	"strconv"
@@ -17,285 +13,9 @@ import (
 	"time"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
+
+	"github.com/y011d4/herdr-yoicks/internal/todo"
 )
-
-var tokyo = time.FixedZone("JST", 9*3600)
-
-func TestNewTodo(t *testing.T) {
-	now := time.Date(2026, 11, 27, 12, 0, 0, 0, tokyo).UnixMilli()
-	ok := func(a todoAdd) todoEntry {
-		t.Helper()
-		e, err := newTodo(a, now, tokyo)
-		if err != nil {
-			t.Fatalf("%+v: %v", a, err)
-		}
-		return e
-	}
-	if e := ok(todoAdd{Text: "  merge\tPR #108\n\x1b[31m now  "}); e.Text != "merge PR #108 [31m now" || e.Agent != nil || e.URL != nil || e.Due != nil || e.CreatedAt != now {
-		t.Errorf("%+v", e)
-	}
-	e := ok(todoAdd{Text: "x", Agent: " w-foo ", URL: "https://github.com/y011d4/herdr-yoicks/pull/108", Due: "2026-11-28"})
-	if *e.Agent != "w-foo" || *e.URL != "https://github.com/y011d4/herdr-yoicks/pull/108" ||
-		*e.Due != time.Date(2026, 11, 28, 9, 0, 0, 0, tokyo).UnixMilli() || e.Notified {
-		t.Errorf("%+v", e)
-	}
-	if e := ok(todoAdd{Text: "x", URL: "http://127.0.0.1:8390/x", Due: "2026-11-27T18:30:00+09:00"}); *e.Due != time.Date(2026, 11, 27, 18, 30, 0, 0, tokyo).UnixMilli() {
-		t.Errorf("%+v", e)
-	}
-	// already due: the chat that adds it tells the user, so no reminder
-	if e := ok(todoAdd{Text: "x", Due: "2026-11-27"}); !e.Notified {
-		t.Error("a due in the past is reminded")
-	}
-	for _, a := range []todoAdd{
-		{Text: " \n "}, {Text: strings.Repeat("あ", todoMaxText+1)},
-		{Text: "x", Agent: "W-Foo"}, {Text: "x", Agent: "w foo"},
-		{Text: "x", URL: "javascript:alert(1)"}, {Text: "x", URL: "ftp://h/x"}, {Text: "x", URL: "https:///x"},
-		{Text: "x", URL: "https://h/a b"}, {Text: "x", URL: "/relative"}, {Text: "x", URL: "https://h/" + strings.Repeat("a", todoMaxURL)},
-		{Text: "x", Due: "tomorrow"}, {Text: "x", Due: "2026-13-01"}, {Text: "x", Due: "2026-11-28T09:00:00"},
-	} {
-		if _, err := newTodo(a, now, tokyo); err == nil {
-			t.Errorf("%+v: no error", a)
-		}
-	}
-	if _, err := newTodo(todoAdd{Text: strings.Repeat("あ", todoMaxText)}, now, tokyo); err != nil {
-		t.Error(err)
-	}
-	// a note: on one line, none when blank, at most todoMaxNote characters
-	if e := ok(todoAdd{Text: "x", Note: " why:\n  the\tdeploy waits "}); e.Note == nil || *e.Note != "why: the deploy waits" {
-		t.Errorf("%+v", e)
-	}
-	if e := ok(todoAdd{Text: "x", Note: " \n "}); e.Note != nil {
-		t.Errorf("%+v", e)
-	}
-	if _, err := newTodo(todoAdd{Text: "x", Note: strings.Repeat("あ", todoMaxNote+1)}, now, tokyo); err == nil || !strings.Contains(err.Error(), "note") {
-		t.Error(err)
-	}
-}
-
-func TestTodoStore(t *testing.T) {
-	state := t.TempDir()
-	now := time.Date(2026, 11, 27, 12, 0, 0, 0, tokyo).UnixMilli()
-	changes := 0
-	files := map[string]string{}
-	for _, name := range []string{"a", "b"} { // each in its Desk, which is there
-		def := deskDef(OrchestratorDef{Name: name}, state)
-		os.MkdirAll(def.Desk, 0o700)
-		files[name] = def.stateFile("todos.json")
-	}
-	open := func() *todoStore {
-		s := newTodoStore(maps.Clone(files))
-		s.loc, s.onChange = tokyo, func() { changes++ }
-		return s
-	}
-	s := open()
-	if items := s.Items("a"); items == nil || len(items) != 0 {
-		t.Fatalf("%v", items)
-	}
-	items, gone, err := s.Apply("a", todoIn{Add: []todoAdd{{Text: "merge PR #108", Due: "2026-11-28"}, {Text: "run /login"}, {Text: "merge PR #108"}}}, now)
-	if err != nil || gone != nil || len(items) != 2 || items[0].Text != "merge PR #108" || items[1].Text != "run /login" ||
-		!todoIDRe.MatchString(items[0].ID) || items[0].ID == items[1].ID || changes != 1 {
-		t.Fatalf("%v %v %v %d", items, gone, err, changes)
-	}
-	// the same text again: not added twice, nothing changed
-	if again, _, _ := s.Apply("a", todoIn{Add: []todoAdd{{Text: "run /login"}}}, now); len(again) != 2 || changes != 1 {
-		t.Errorf("%v %d", again, changes)
-	}
-	// an invalid item changes nothing, the done ones included
-	if _, _, err := s.Apply("a", todoIn{Add: []todoAdd{{Text: ""}}, Done: []string{items[0].ID}}, now); err == nil || len(s.Items("a")) != 2 {
-		t.Errorf("%v %v", err, s.Items("a"))
-	}
-	// saved 0600 in a 0700 dir; another Desk's list apart
-	if st, err := os.Stat(files["a"]); err != nil || st.Mode().Perm() != 0o600 {
-		t.Errorf("%v %v", st, err)
-	}
-	if st, err := os.Stat(filepath.Dir(files["a"])); err != nil || st.Mode().Perm() != 0o700 {
-		t.Errorf("%v %v", st, err)
-	}
-	if len(s.Items("b")) != 0 {
-		t.Error("b has a's items")
-	}
-	// a restart reads it back; the user ticks one off, the orchestrator's done for it is gone
-	s = open()
-	if !reflect.DeepEqual(s.Items("a"), items) {
-		t.Fatalf("%v", s.Items("a"))
-	}
-	done := func(name, id string) bool {
-		t.Helper()
-		item, err := s.Done(name, id)
-		if err != nil {
-			t.Fatal(err)
-		}
-		return item != nil && item.ID == id
-	}
-	if !done("a", items[1].ID) || done("a", items[1].ID) || done("b", items[0].ID) || changes != 2 {
-		t.Errorf("Done %d", changes)
-	}
-	left, gone, err := s.Apply("a", todoIn{Done: []string{items[1].ID}}, now)
-	if err != nil || !slices.Equal(gone, []string{items[1].ID}) || len(left) != 1 || changes != 2 {
-		t.Errorf("%v %v %v %d", left, gone, err, changes)
-	}
-	// the reminder goes out once, at its due, and stays sent across a restart
-	due := *items[0].Due
-	if got := s.TakeDue(due - 1); len(got) != 0 {
-		t.Errorf("early: %v", got)
-	}
-	if got := s.TakeDue(due); len(got["a"]) != 1 || got["a"][0].ID != items[0].ID {
-		t.Errorf("%v", got)
-	}
-	if got := open().TakeDue(due + 1); len(got) != 0 {
-		t.Errorf("twice: %v", got)
-	}
-	// a full list takes no more
-	var many []todoAdd
-	for i := range todoMaxItems {
-		many = append(many, todoAdd{Text: "item " + string(rune('a'+i))})
-	}
-	if _, _, err := s.Apply("b", todoIn{Add: many}, now); err != nil {
-		t.Fatal(err)
-	}
-	if _, _, err := s.Apply("b", todoIn{Add: []todoAdd{{Text: "one more"}}}, now); err == nil || len(s.Items("b")) != todoMaxItems {
-		t.Errorf("%v %d", err, len(s.Items("b")))
-	}
-	// a list that can't be saved stays as it was: a restart would bring the old one back
-	s.files["a"] = filepath.Join(files["a"], "x") // under a file: its dir can't be made
-	before := s.Items("a")
-	if _, _, err := s.Apply("a", todoIn{Add: []todoAdd{{Text: "lost"}}}, now); err == nil || !reflect.DeepEqual(s.Items("a"), before) {
-		t.Errorf("%v %v", err, s.Items("a"))
-	}
-	if item, err := s.Done("a", before[0].ID); item != nil || err == nil || !reflect.DeepEqual(s.Items("a"), before) {
-		t.Errorf("%v %v %v", item, err, s.Items("a"))
-	}
-	if changes != 3 {
-		t.Errorf("%d changes", changes)
-	}
-	// a file that can't be parsed shows an empty list that takes no change: a write would replace it
-	broken := files["a"]
-	os.WriteFile(broken, []byte("{"), 0o600)
-	s = open()
-	if items, _, err := s.Apply("a", todoIn{Add: []todoAdd{{Text: "new"}}}, now); len(s.Items("a")) != 0 || err == nil || !strings.Contains(err.Error(), "fix or remove it") {
-		t.Errorf("%v %v", items, err)
-	}
-	// a read or a done-only call names the file too, rather than "empty" or "already gone"
-	for _, done := range [][]string{nil, {"0a0b0c"}} {
-		if _, _, err := s.Apply("a", todoIn{Done: done}, now); err == nil || !strings.Contains(err.Error(), broken) {
-			t.Errorf("done %v: %v", done, err)
-		}
-	}
-	if item, err := s.Done("a", "0a0b0c"); item != nil || err == nil {
-		t.Errorf("Done: %v %v", item, err)
-	}
-	if got, _ := os.ReadFile(broken); string(got) != "{" {
-		t.Errorf("written over: %s", got)
-	}
-	if _, _, err := s.Apply("b", todoIn{Add: []todoAdd{{Text: "new"}}, Done: []string{s.Items("b")[0].ID}}, now); err != nil {
-		t.Errorf("b: %v", err)
-	}
-}
-
-// An item come due is checked once (TakeDue) until todoCheckWait is over, then the user is reminded
-// of it as it reads, once, a restart meanwhile included; Remind does so at once for the ones still
-// checked; the user's snooze ends a check unreminded, and an invalid edit changes nothing.
-func TestTodoDueCheck(t *testing.T) {
-	def := deskDef(OrchestratorDef{Name: "a"}, t.TempDir())
-	os.MkdirAll(def.Desk, 0o700)
-	var reminded []string
-	open := func() *todoStore {
-		s := newTodoStore(map[string]string{"a": def.stateFile("todos.json")})
-		s.loc = tokyo
-		s.onRemind = func(name string, items []TodoItem) {
-			for _, it := range items {
-				reminded = append(reminded, name+": "+it.Text)
-			}
-		}
-		return s
-	}
-	s := open()
-	now := time.Date(2026, 11, 27, 12, 0, 0, 0, tokyo).UnixMilli()
-	items, _, err := s.Apply("a", todoIn{Add: []todoAdd{{Text: "one", Due: "2026-11-28"}, {Text: "two", Due: "2026-11-28"}, {Text: "three", Due: "2026-11-28"}}}, now)
-	if err != nil {
-		t.Fatal(err)
-	}
-	due, day := *items[0].Due, int64(86_400_000)
-	if got := s.TakeDue(due - 1); len(got) != 0 {
-		t.Errorf("early: %v", got)
-	}
-	if got := s.TakeDue(due); len(got["a"]) != 3 || got["a"][0].ID != items[0].ID {
-		t.Errorf("%v", got)
-	}
-	if got := s.TakeDue(due + 1); len(got) != 0 || reminded != nil {
-		t.Errorf("twice: %v %q", got, reminded)
-	}
-	for _, ed := range []todoEdit{{ID: items[0].ID, Text: strings.Repeat("あ", todoMaxText+1)}, {ID: items[0].ID, Due: "tomorrow"}} {
-		if _, _, err := s.Apply("a", todoIn{Edit: []todoEdit{{ID: items[1].ID}, ed}}, due); err == nil || reminded != nil {
-			t.Errorf("%+v: %v %q", ed, err, reminded)
-		}
-	}
-	// the user snoozes three; two's Desk can't check it (stopped): reminded now, three not
-	if _, err := s.Snooze("a", items[2].ID, due+day); err != nil {
-		t.Fatal(err)
-	}
-	s.Remind("a", []string{items[1].ID, items[2].ID})
-	if !slices.Equal(reminded, []string{"a: two"}) {
-		t.Errorf("%q", reminded)
-	}
-	// a restart keeps one's check: reminded once it runs out, once; three comes due again at its snooze
-	s = open()
-	for _, at := range []int64{due + todoCheckWait - 1, due + todoCheckWait, due + todoCheckWait + 1} {
-		if got := s.TakeDue(at); len(got) != 0 {
-			t.Errorf("%d: %v", at-due, got)
-		}
-	}
-	if !slices.Equal(reminded, []string{"a: two", "a: one"}) {
-		t.Errorf("%q", reminded)
-	}
-	if got := s.TakeDue(due + day); len(got["a"]) != 1 || got["a"][0].ID != items[2].ID {
-		t.Errorf("%v", got)
-	}
-}
-
-// An item keeps the tool_use id of the call that added it (its source, never the orchestrator's to set) and its note; an
-// edit gives it a note or a new one, and one without a note keeps the one it has.
-func TestTodoSourceAndNote(t *testing.T) {
-	state := t.TempDir()
-	def := deskDef(OrchestratorDef{Name: "a"}, state)
-	os.MkdirAll(def.Desk, 0o700)
-	files := map[string]string{"a": def.stateFile("todos.json")}
-	s := newTodoStore(maps.Clone(files))
-	now := time.Now().UnixMilli()
-	items, _, err := s.Apply("a", todoIn{Add: []todoAdd{{Text: "merge PR #1", Note: "the release waits on it"}, {Text: "run /login"}}, Source: "toolu_01"}, now)
-	if err != nil || len(items) != 2 || *items[0].Source != "toolu_01" || *items[1].Source != "toolu_01" ||
-		*items[0].Note != "the release waits on it" || items[1].Note != nil {
-		t.Fatalf("%+v %v", items, err)
-	}
-	if more, _, _ := s.Apply("a", todoIn{Add: []todoAdd{{Text: "from before"}}}, now); more[2].Source != nil {
-		t.Errorf("%+v", more[2])
-	}
-	edited, _, err := s.Apply("a", todoIn{Edit: []todoEdit{{ID: items[0].ID, Text: "merge PR #1 now"}, {ID: items[1].ID, Note: "  pick\nthe work account "}}, Source: "toolu_02"}, now)
-	if err != nil || *edited[0].Note != "the release waits on it" || *edited[1].Note != "pick the work account" ||
-		*edited[0].Source != "toolu_01" || *edited[1].Source != "toolu_01" {
-		t.Fatalf("%+v %v", edited, err)
-	}
-	if _, _, err := s.Apply("a", todoIn{Edit: []todoEdit{{ID: items[0].ID, Note: strings.Repeat("x", todoMaxNote+1)}}}, now); err == nil {
-		t.Error("a long note edited in")
-	}
-	// saved: a restart reads them back
-	if got := newTodoStore(maps.Clone(files)).Items("a"); !reflect.DeepEqual(got, s.Items("a")) {
-		t.Errorf("%+v", got)
-	}
-}
-
-func TestTodoText(t *testing.T) {
-	due := time.Date(2026, 11, 28, 9, 0, 0, 0, tokyo).UnixMilli()
-	items := []TodoItem{{ID: "a1b2c3", Text: "merge PR #108", Agent: new("w-foo"), URL: new("https://github.com/o/r/pull/108"), Due: &due, Note: new("the release waits on it")}, {ID: "d4e5f6", Text: "run /login"}}
-	want := "already gone (the user ticked them off or dismissed them): 0a0b0c\nthe user's to-do list (2):\n" +
-		"- a1b2c3: merge PR #108 (agent w-foo, https://github.com/o/r/pull/108, due 2026-11-28 09:00)\n  note: the release waits on it\n- d4e5f6: run /login"
-	if got := todoText(items, []string{"0a0b0c"}, tokyo); got != want {
-		t.Errorf("%q", got)
-	}
-	if got := todoText(nil, nil, tokyo); got != "the user's to-do list is empty" {
-		t.Errorf("%q", got)
-	}
-}
 
 // Through the bridge: the orchestrator's tool writes its Desk's list, the state shows it, the
 // user ticks an item off, and an item come due is reminded once (WS, the PC).
@@ -363,8 +83,8 @@ func TestHeadlessTodo(t *testing.T) {
 	at := time.Now().Add(2 * time.Hour).UnixMilli()
 	b.srv.remindTodos(at)
 	b.wokenLines(t, "[yoicks] to-do due: ", 2)
-	b.srv.remindTodos(at + todoCheckWait)
-	b.srv.remindTodos(at + todoCheckWait)
+	b.srv.remindTodos(at + todo.CheckWait)
+	b.srv.remindTodos(at + todo.CheckWait)
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
 	for {
@@ -407,7 +127,7 @@ func TestHeadlessTodoTickWake(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)
 	b.waitStatus(t, "idle")
-	items, _, err := b.srv.todos.Apply(b.name, todoIn{Add: []todoAdd{
+	items, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{
 		{Text: "add the ui-change label to #157", Agent: "w-vrt", URL: "https://github.com/o/r/pull/157"},
 		{Text: "run /login"}, {Text: "while stopped"}, {Text: "after the start"}, {Text: "done by the orchestrator"},
 		{Text: "merge #158", Agent: "w-vrt", URL: "https://github.com/o/r/pull/158"},
@@ -458,7 +178,7 @@ func TestHeadlessTodoTickWake(t *testing.T) {
 	if got := waitTicks(1); !slices.Equal(got, []string{want}) {
 		t.Errorf("%q", got)
 	}
-	if _, _, err := b.srv.todos.Apply(b.name, todoIn{Done: []string{items[4].ID}}, nowMs()); err != nil {
+	if _, _, err := b.srv.todos.Apply(b.name, todo.Change{Done: []string{items[4].ID}}, nowMs()); err != nil {
 		t.Fatal(err)
 	}
 
@@ -486,7 +206,7 @@ func TestHeadlessTodoSnooze(t *testing.T) {
 	b.waitStatus(t, "idle")
 	now := nowMs()
 	// come due already: reminded (or told in the chat that added it)
-	items, _, err := b.srv.todos.Apply(b.name, todoIn{Add: []todoAdd{{Text: "rotate the key", Due: time.UnixMilli(now - 60_000).Format(time.RFC3339)}}}, now)
+	items, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{{Text: "rotate the key", Due: time.UnixMilli(now - 60_000).Format(time.RFC3339)}}}, now)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -530,7 +250,7 @@ func TestHeadlessTodoSnooze(t *testing.T) {
 	for _, c := range []struct {
 		at   int64
 		want int
-	}{{due - 1, 0}, {due, 0}, {due + todoCheckWait, 1}, {due + todoCheckWait + 60_000, 1}} {
+	}{{due - 1, 0}, {due, 0}, {due + todo.CheckWait, 1}, {due + todo.CheckWait + 60_000, 1}} {
 		b.srv.remindTodos(c.at)
 		if got := reminded(); len(got) != c.want || c.want == 1 && got[0] != "rotate the key" {
 			t.Errorf("at due%+d ms: %v", c.at-due, got)
@@ -564,21 +284,19 @@ func (b *hlBridge) wokenLines(t *testing.T, prefix string, n int) []string {
 	return got
 }
 
-// An item come due is checked before the user is reminded of it, once per due. A PR's merged or closed
-// takes it off unreminded and tells the Desk. Any other wakes the Desk ([yoicks] to-do due), whose
-// edit has the user reminded of it as it then reads (its id alone: as it was; a later due: not now,
-// checked again then), whose done reminds of nothing, and whose silence has the user reminded of it as
-// it was once todoCheckWait is over. gh failing, a PR's item is checked as an open one's; a stopped
-// Desk's are reminded at once.
+// An item come due is checked before the user is reminded of it, once per due (internal/todo's TakeDue): a PR's merged
+// or closed takes it off unreminded and tells the Desk; any other wakes the Desk ([yoicks] to-do due), and the user is
+// reminded of those it left as they were once todo.CheckWait is over. gh failing, a PR's item is checked as an open
+// one's; a stopped Desk's are reminded at once.
 func TestHeadlessTodoDue(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)
 	b.waitStatus(t, "idle")
 	const pr1, pr2, pr3, pr4 = "https://github.com/o/r/pull/1", "https://github.com/o/r/pull/2", "https://github.com/o/r/pull/3", "https://github.com/o/r/pull/4"
 	var asked [][]string
-	b.srv.prStates = func(_ context.Context, urls []string) (map[string]prInfo, error) {
+	b.srv.prStates = func(_ context.Context, urls []string) (map[string]todo.PRInfo, error) {
 		asked = append(asked, urls)
-		return map[string]prInfo{pr1: {State: "MERGED"}, pr2: {State: "CLOSED"}, pr3: {State: "OPEN"}}, nil
+		return map[string]todo.PRInfo{pr1: {State: "MERGED"}, pr2: {State: "CLOSED"}, pr3: {State: "OPEN"}}, nil
 	}
 	reminded := func() (bodies []string) {
 		b.srv.bg.Wait()
@@ -589,24 +307,9 @@ func TestHeadlessTodoDue(t *testing.T) {
 		}
 		return bodies
 	}
-	cs, err := mcpClient(t, b.srv.headless[b.name].mcpURL, bearer(b.srv.headless[b.name]))
-	if err != nil {
-		t.Fatal(err)
-	}
-	call := func(args map[string]any) (string, bool) {
-		t.Helper()
-		res, err := cs.CallTool(context.Background(), &mcp.CallToolParams{Name: "todo", Arguments: args})
-		if err != nil {
-			t.Fatal(err)
-		}
-		return res.Content[0].(*mcp.TextContent).Text, res.IsError
-	}
 	due := time.Now().Add(time.Hour).Format(time.RFC3339)
-	items, _, err := b.srv.todos.Apply(b.name, todoIn{Add: []todoAdd{
-		{Text: "merge #1", Agent: "w-one", URL: pr1, Due: due}, {Text: "merge #2", URL: pr2 + "/files", Due: due},
-		{Text: "merge #3", URL: pr3, Due: due}, {Text: "rotate the key", Due: due}, {Text: "delete ~/backup.tgz", Due: due},
-		{Text: "reply to the review", Due: due}, {Text: "renew the cert", Due: due}, {Text: "not due"},
-	}}, nowMs())
+	items, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{{Text: "merge #1", Agent: "w-one", URL: pr1, Due: due},
+		{Text: "merge #2", URL: pr2 + "/files", Due: due}, {Text: "merge #3", URL: pr3, Due: due}, {Text: "rotate the key", Due: due}, {Text: "not due"}}}, nowMs())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -622,71 +325,43 @@ func TestHeadlessTodoDue(t *testing.T) {
 		"[yoicks] to-do taken off, its PR was closed unmerged: merge #2 (" + pr2 + "/files)",
 		"[yoicks] to-do due: merge #3 (id " + items[2].ID + ", " + pr3 + ")",
 		"[yoicks] to-do due: rotate the key (id " + items[3].ID + ")",
-		"[yoicks] to-do due: delete ~/backup.tgz (id " + items[4].ID + ")",
-		"[yoicks] to-do due: reply to the review (id " + items[5].ID + ")",
-		"[yoicks] to-do due: renew the cert (id " + items[6].ID + ")",
 	}
 	if got := b.wokenLines(t, "[yoicks] to-do ", len(want)); !slices.Equal(got, want) {
 		t.Errorf("%q", got)
 	}
-	if v := b.view(t); len(v.Todos) != 6 || v.Todos[0].ID != items[2].ID {
-		t.Errorf("%+v", v.Todos)
+	if v := b.view(t); len(v.Todos) != 3 || v.Todos[0].ID != items[2].ID || reminded() != nil {
+		t.Errorf("%+v, reminded %q before the Desk's check", v.Todos, reminded())
 	}
-	if got := reminded(); got != nil {
-		t.Errorf("reminded before the Desk's check: %q", got)
+	b.srv.remindTodos(at + todo.CheckWait) // the Desk left them as they were
+	if got := reminded(); !slices.Equal(got, []string{"2 items: merge #3 · rotate the key"}) {
+		t.Errorf("%q", got)
 	}
 
-	// the Desk's check: #3 as it is, the key reworded, the backup put off a day, the review done; the
-	// user is reminded of the first two, as they now read, at once
 	later := time.UnixMilli(at + 86_400_000).Format(time.RFC3339)
-	if text, isErr := call(map[string]any{"edit": []any{map[string]any{"id": "ffffff"}, map[string]any{"id": items[2].ID, "due": time.Now().Add(-time.Minute).Format(time.RFC3339)}}}); !isErr || !strings.Contains(text, "a later time") {
-		t.Errorf("a due gone by: %v %q", isErr, text)
-	}
-	text, isErr := call(map[string]any{"edit": []any{map[string]any{"id": "ffffff"}, map[string]any{"id": items[2].ID},
-		map[string]any{"id": items[3].ID, "text": "rotate the API key"}, map[string]any{"id": items[4].ID, "due": later}},
-		"done": []any{items[5].ID}})
-	if isErr || !strings.HasPrefix(text, "already gone (the user ticked them off or dismissed them): ffffff\n") || !strings.Contains(text, items[3].ID+": rotate the API key (due ") {
-		t.Errorf("%v %q", isErr, text)
-	}
-	if got := reminded(); !slices.Equal(got, []string{"2 items: merge #3 · rotate the API key"}) {
-		t.Errorf("%q", got)
-	}
-	// an edit of an item no longer checked reminds of nothing; the one left alone, as it was, once its
-	// check runs out
-	call(map[string]any{"edit": []any{map[string]any{"id": items[2].ID, "text": "merge #3 now"}}})
-	for _, ms := range []int64{at + todoCheckWait - 1, at + todoCheckWait, at + todoCheckWait + 60_000} {
-		b.srv.remindTodos(ms)
-	}
-	if got := reminded(); !slices.Equal(got, []string{"2 items: merge #3 · rotate the API key", "renew the cert"}) {
-		t.Errorf("%q", got)
-	}
-
-	// at the backup's later due, gh failing: it and a PR's item come due then are checked
-	b.srv.prStates = func(context.Context, []string) (map[string]prInfo, error) { return nil, errors.New("gh is not logged in") }
-	pr, _, err := b.srv.todos.Apply(b.name, todoIn{Add: []todoAdd{{Text: "merge #4", URL: pr4, Due: later}}}, nowMs())
+	b.srv.prStates = func(context.Context, []string) (map[string]todo.PRInfo, error) { return nil, errors.New("gh is not logged in") }
+	pr, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{{Text: "merge #4", URL: pr4, Due: later}}}, nowMs())
 	if err != nil {
 		t.Fatal(err)
 	}
 	b.srv.remindTodos(at + 86_400_000)
-	if got := b.wokenLines(t, "[yoicks] to-do due: ", 7); !slices.Equal(got[5:], []string{
-		"[yoicks] to-do due: delete ~/backup.tgz (id " + items[4].ID + ")", "[yoicks] to-do due: merge #4 (id " + pr[len(pr)-1].ID + ", " + pr4 + ")"}) {
+	if got := b.wokenLines(t, "[yoicks] to-do due: ", 3); !slices.Equal(got[2:], []string{"[yoicks] to-do due: merge #4 (id " + pr[len(pr)-1].ID + ", " + pr4 + ")"}) {
 		t.Errorf("%q", got)
 	}
 
-	// a stopped Desk checks nothing: the user is reminded at once, of a merged PR's item too, which
-	// stays (no one would be told it went), gh unasked
+	// a stopped Desk checks nothing: the user is reminded at once, of a merged PR's item too, which stays (no one would be
+	// told it went), gh unasked
 	b.post(t, "stop", "")
 	b.waitStatus(t, "stopped")
 	asked = nil
-	b.srv.prStates = func(_ context.Context, urls []string) (map[string]prInfo, error) {
+	b.srv.prStates = func(_ context.Context, urls []string) (map[string]todo.PRInfo, error) {
 		asked = append(asked, urls)
-		return map[string]prInfo{pr1: {State: "MERGED"}}, nil
+		return map[string]todo.PRInfo{pr1: {State: "MERGED"}}, nil
 	}
-	if _, _, err := b.srv.todos.Apply(b.name, todoIn{Add: []todoAdd{{Text: "while stopped", Due: later}, {Text: "deploy #1", URL: pr1, Due: later}}}, nowMs()); err != nil {
+	if _, _, err := b.srv.todos.Apply(b.name, todo.Change{Add: []todo.NewItem{{Text: "while stopped", Due: later}, {Text: "deploy #1", URL: pr1, Due: later}}}, nowMs()); err != nil {
 		t.Fatal(err)
 	}
 	b.srv.remindTodos(at + 86_400_000 + 60_000)
-	if got := reminded(); len(got) != 3 || got[2] != "2 items: while stopped · deploy #1" || asked != nil {
+	if got := reminded(); len(got) != 2 || got[1] != "2 items: while stopped · deploy #1" || asked != nil {
 		t.Errorf("%q, asked %q", got, asked)
 	}
 	if v := b.view(t); !slices.ContainsFunc(v.Todos, func(it TodoItem) bool { return it.Text == "deploy #1" }) {

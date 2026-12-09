@@ -18,6 +18,9 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/schedule"
 )
 
 var update = flag.Bool("update", false, "rewrite testdata/contract and web/test/contract.gen.ts")
@@ -115,24 +118,24 @@ func contractConfig() ConfigView {
 	return ConfigView{Rev: "3f2a9c0d1b7e4a56", RestartNeeded: []string{"notify_url", "orchestrators"},
 		Listen:    ConfigListen{Host: "127.0.0.1", Port: 8390, HostFrom: "default", PortFrom: "env"},
 		PublicURL: "https://pc.example.ts.net", NotifyURL: &ConfigURL{Origin: "https://ntfy.example.net"}, Canary: true,
-		Orchestrators: []ConfigDesk{{Name: "personal", Label: "Personal", OtherEnv: []string{}, Repos: []string{"/home/me/src/app", "/home/me/src/site"}, Schedules: []ConfigSchedule{
-			{ScheduleFields: ScheduleFields{ID: "digest", Label: "Evening summary", Enabled: true, At: "18:00", Days: []string{"mon", "tue", "wed", "thu", "fri"},
+		Orchestrators: []ConfigDesk{{Name: "personal", Label: "Personal", OtherEnv: []string{}, Repos: []string{"/home/me/src/app", "/home/me/src/site"}, Schedules: []schedule.Config{
+			{Fields: schedule.Fields{ID: "digest", Label: "Evening summary", Enabled: true, At: "18:00", Days: []string{"mon", "tue", "wed", "thu", "fri"},
 				Prompt: "Summarize what was done today, briefly."}},
-			{ScheduleFields: ScheduleFields{ID: "reviews", Label: "Review requests", Enabled: true, Every: 5, Days: []string{}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo",
+			{Fields: schedule.Fields{ID: "reviews", Label: "Review requests", Enabled: true, Every: 5, Days: []string{}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo",
 				Command: "gh search prs user-review-requested:@me --state=open --json url --jq '.[].url'", WakeOn: "new_lines", Prompt: "Start a reviewer for each new PR."}},
-			{ScheduleFields: ScheduleFields{ID: "old", Enabled: false, Days: []string{}, Prompt: "x"}, Problem: "at (HH:MM) or every (minutes): one of the two"}},
-			Templates: scheduleTemplates("personal", nil)},
+			{Fields: schedule.Fields{ID: "old", Enabled: false, Days: []string{}, Prompt: "x"}, Problem: "at (HH:MM) or every (minutes): one of the two"}},
+			Templates: schedule.Templates("personal", nil)},
 			{Name: "work", Label: "work", ClaudeConfigDir: "~/.config/claude/work", CodexHome: "~/.config/codex/work", OtherEnv: []string{"GH_HOST"},
-				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)", Schedules: []ConfigSchedule{}, Repos: []string{}, Templates: scheduleTemplates("work", nil)}},
+				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)", Schedules: []schedule.Config{}, Repos: []string{}, Templates: schedule.Templates("work", nil)}},
 		Timezone: "Asia/Tokyo", HomeDir: "/home/me",
 		LaunchProfiles: []ConfigProfile{{"claude", []string{"claude"}, true}, {"claude-sonnet", []string{"claude", "--model", "sonnet"}, false}}}
 }
 
 // contractActivity is a Desk's activity log (GET …/activity): a page of its events, newest first, older ones left.
-func contractActivity() ActivityPage {
+func contractActivity() activity.Page {
 	const now = 1795478400000
 	line := "[yoicks] w-review: working → done"
-	return ActivityPage{More: true, Events: []ActivityEvent{
+	return activity.Page{More: true, Events: []activity.Event{
 		{ID: 12, At: now, Kind: "worker_status", Text: "done", Agent: new("w-review"), Count: 1, Notice: &line},
 		{ID: 11, At: now - 60_000, Kind: "report", Text: "opened PR #108, CI green", Agent: new("w-review"), URL: new("https://github.com/o/r/pull/108"), Count: 1, Topic: new("review-fix")},
 		{ID: 10, At: now - 120_000, Kind: "todo_snoozed", Text: "delete ~/backup.tgz", Due: new(int64(now + 86_400_000)), Count: 1},

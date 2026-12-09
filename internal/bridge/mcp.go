@@ -30,7 +30,9 @@ import (
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/question"
+	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -167,14 +169,6 @@ type startIn struct {
 
 type removeIn struct {
 	Path string `json:"path" jsonschema:"the worktree's checkout path"`
-}
-
-type todoIn struct {
-	Add  []todoAdd  `json:"add,omitempty" jsonschema:"items to add"`
-	Edit []todoEdit `json:"edit,omitempty" jsonschema:"items to reword, note or put off, or, come due, to confirm as they are (the id alone)"`
-	Done []string   `json:"done,omitempty" jsonschema:"the ids of items that are done"`
-	// the call's tool_use id (Claude Code's _meta), each added item's source: never the orchestrator's to set
-	Source string `json:"-"`
 }
 
 type approveIn struct {
@@ -327,7 +321,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 			}
 			task, _, _ := strings.Cut(strings.TrimSpace(in.Task), "\n")
 			what, _ := truncateUnits(firstNonEmpty(purpose, oneLine(task)), 200)
-			r.activity.Add(r.def.Name, ActivityEvent{Kind: "worker_started", Text: what, Agent: new(in.Name), ToolUse: toolUseOf(req)})
+			r.activity.Add(r.def.Name, activity.Event{Kind: "worker_started", Text: what, Agent: new(in.Name), ToolUse: toolUseOf(req)})
 			first := strings.TrimSpace(in.Task) != ""
 			if first {
 				// An agent that ends on its first task (a startup dialog herdr knows no rule for took
@@ -376,7 +370,7 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 				return errResult(err)
 			}
 			dir, _ := filepath.Abs(in.Path)
-			ev := ActivityEvent{Kind: "worktree_removed", Text: dir, ToolUse: toolUseOf(req)}
+			ev := activity.Event{Kind: "worktree_removed", Text: dir, ToolUse: toolUseOf(req)}
 			r.unwatch(func(w *hlWatch) bool {
 				in := w.Cwd == dir || strings.HasPrefix(w.Cwd, dir+"/")
 				if in && ev.Agent == nil {
@@ -396,14 +390,14 @@ func (r *headlessRunner) mcpServer() *mcp.Server {
 		"A PR's item is for merging it now: mark it done while the PR isn't ready to merge (changes asked, a rebase, a fix, CI failing, another PR first) " +
 		"and add it again, with its url, once it is. An item the user dismissed ([yoicks] to-do dismissed by the user) wasn't done and isn't needed: " +
 		"take no step from it (a PR's item dismissed isn't a merge), and don't add it again unless the user asks."},
-		func(ctx context.Context, req *mcp.CallToolRequest, in todoIn) (*mcp.CallToolResult, any, error) {
+		func(ctx context.Context, req *mcp.CallToolRequest, in todo.Change) (*mcp.CallToolResult, any, error) {
 			r.log("tool todo +%d ~%d -%d", len(in.Add), len(in.Edit), len(in.Done))
 			in.Source, _ = req.Params.Meta["claudecode/toolUseId"].(string)
 			items, gone, err := r.todos.Apply(r.def.Name, in, nowMs())
 			if err != nil {
 				return errResult(err)
 			}
-			return textResult(todoText(items, gone, r.todos.loc), false), nil, nil
+			return textResult(todo.Text(items, gone, r.todos.Loc), false), nil, nil
 		})
 	return s
 }
@@ -497,7 +491,7 @@ func (r *headlessRunner) ask(input map[string]any, toolUseID string, epoch int) 
 	from := r.model.Status
 	r.model.Status = "blocked"
 	r.mu.Unlock()
-	r.activity.Add(r.def.Name, ActivityEvent{Kind: "question_asked", Text: askedText(p.questions), ToolUse: strp(toolUseID)})
+	r.activity.Add(r.def.Name, activity.Event{Kind: "question_asked", Text: askedText(p.questions), ToolUse: strp(toolUseID)})
 	r.log("question %s pending", p.id)
 	r.statusChanged(from, "blocked")
 	r.onChange()
@@ -548,7 +542,7 @@ func (r *headlessRunner) Answer(id string, answers map[string]any, deny string) 
 		in["answers"] = answers
 		p.reply <- map[string]any{"behavior": "allow", "updatedInput": in}
 		r.undefer(p.questions)
-		r.activity.Add(r.def.Name, ActivityEvent{Kind: "question_answered", Text: askedText(p.questions), Detail: strp(answersText(p.questions, answers)), ToolUse: strp(p.toolUse)})
+		r.activity.Add(r.def.Name, activity.Event{Kind: "question_answered", Text: askedText(p.questions), Detail: strp(answersText(p.questions, answers)), ToolUse: strp(p.toolUse)})
 	}
 	r.log("question %s answered", id)
 	r.onChange()
@@ -640,7 +634,7 @@ func (r *headlessRunner) deferLocked(p *hlPending) {
 	r.deferred = append(slices.DeleteFunc(r.deferred, func(d HeadlessPending) bool { return reflect.DeepEqual(d.Questions, p.questions) }),
 		HeadlessPending{ID: p.id, Questions: p.questions})
 	r.persist()
-	r.activity.Add(r.def.Name, ActivityEvent{Kind: "question_deferred", Text: askedText(p.questions), ToolUse: strp(p.toolUse)})
+	r.activity.Add(r.def.Name, activity.Event{Kind: "question_deferred", Text: askedText(p.questions), ToolUse: strp(p.toolUse)})
 	p.reply <- map[string]any{"behavior": "deny", "message": deferredMessage}
 }
 
@@ -685,7 +679,7 @@ func (r *headlessRunner) answerDeferred(id string, answers map[string]any) error
 	r.mu.Unlock()
 	if err == nil {
 		r.log("deferred question %s answered", id)
-		r.activity.Add(r.def.Name, ActivityEvent{Kind: "question_answered", Text: askedText(asked), Detail: strp(answersText(asked, answers))})
+		r.activity.Add(r.def.Name, activity.Event{Kind: "question_answered", Text: askedText(asked), Detail: strp(answersText(asked, answers))})
 		r.onChange()
 	}
 	return err
@@ -720,7 +714,7 @@ func (r *headlessRunner) Dismiss(id string) error {
 	}
 	r.deferred = slices.Delete(r.deferred, i, i+1)
 	r.wakes = append(r.wakes, "[yoicks] deferred question dismissed by the user, no answer will come: "+strings.Join(asked, " / "))
-	r.activity.Add(r.def.Name, ActivityEvent{Kind: "question_dismissed", Text: strings.Join(asked, " / ")})
+	r.activity.Add(r.def.Name, activity.Event{Kind: "question_dismissed", Text: strings.Join(asked, " / ")})
 	r.scheduleWakes()
 	r.persist() // gone and its notice queued, in one save
 	r.mu.Unlock()
@@ -1178,14 +1172,14 @@ func (r *headlessRunner) tell(w *hlWatch, line, status string, seq int64, end bo
 // noteStatus notes on its Desk's activity log a change of worker w's to status, told it with line (unsent: its task never
 // went).
 func (r *headlessRunner) noteStatus(w *hlWatch, status, line string, unsent bool) {
-	ev := ActivityEvent{Kind: "worker_status", Text: status, Agent: new(w.Name), Notice: new("[yoicks] " + line)}
+	ev := activity.Event{Kind: "worker_status", Text: status, Agent: new(w.Name), Notice: new("[yoicks] " + line)}
 	if unsent {
 		ev.Detail = new("task not sent")
 	}
 	r.activity.Add(r.def.Name, ev)
 }
 
-// queueSchedule queues a schedule's wake-up (scheduler.go: a whole message, each line [yoicks] …),
+// queueSchedule queues a schedule's wake-up (internal/schedule: a whole message, each line [yoicks] …),
 // or a to-do's line, while it is meant to run: a Desk stopped, or in error, gets none, not even at its
 // next start (the schedule runs again then). false when it isn't. Once written, onWoke gets it.
 func (r *headlessRunner) queueSchedule(block string) bool {
@@ -1236,8 +1230,8 @@ func (r *headlessRunner) tickedOff(it TodoItem, dismissed bool) {
 	if dismissed {
 		how = "dismissed"
 	}
-	line := "[yoicks] to-do " + how + " by the user: " + todoLine(it, false)
-	ev := todoEvent("todo_"+how, it, "")
+	line := "[yoicks] to-do " + how + " by the user: " + todo.Line(it, false)
+	ev := todo.Event("todo_"+how, it, "")
 	if r.queueSchedule(line) {
 		ev.Notice = &line
 	}

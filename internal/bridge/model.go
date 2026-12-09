@@ -56,6 +56,7 @@ type (
 	TodoEntry                  = model.TodoEntry
 	AskOption                  = model.AskOption
 	AskQuestion                = model.AskQuestion
+	tailWriter                 = model.TailWriter
 )
 
 const jsSpace = model.JSSpace
@@ -81,4 +82,6 @@ var (
 	oneLine             = model.OneLine
 	ansiEscape          = model.ANSIEscape
 	stripAnsi           = model.StripANSI
+	clip                = model.Clip
+	childSysProcAttr    = model.ChildSysProcAttr
 )

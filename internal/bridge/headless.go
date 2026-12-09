@@ -36,7 +36,10 @@ import (
 	"time"
 
 	"github.com/y011d4/herdr-yoicks/internal/account"
+	"github.com/y011d4/herdr-yoicks/internal/activity"
+	"github.com/y011d4/herdr-yoicks/internal/fsx"
 	"github.com/y011d4/herdr-yoicks/internal/model"
+	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -201,28 +204,6 @@ func newUUID() string {
 	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
-// tailWriter keeps the last bytes written (a child's stderr), never failing a write.
-type tailWriter struct {
-	mu  sync.Mutex
-	buf []byte
-}
-
-func (w *tailWriter) Write(p []byte) (int, error) {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	w.buf = append(w.buf, p...)
-	if over := len(w.buf) - 2048; over > 0 {
-		w.buf = w.buf[over:]
-	}
-	return len(p), nil
-}
-
-func (w *tailWriter) String() string {
-	w.mu.Lock()
-	defer w.mu.Unlock()
-	return strings.TrimSpace(strings.ToValidUTF8(string(w.buf), ""))
-}
-
 // ── the runner ───────────────────────────────────────────────────────────────
 
 // clock is the time the runner's own timers run on: its restarts, the coalesced wake-ups, a
@@ -250,9 +231,9 @@ type headlessRunner struct {
 	rpc, slowRPC Rpc
 	waitRPC      func(ctx context.Context, method string, params map[string]any) (json.RawMessage, error)
 	profiles     map[string]LaunchProfile   // agent_start's
-	todos        *todoStore                 // the to-do lists: its todo tool writes its own
+	todos        *todo.Store                // the to-do lists: its todo tool writes its own
 	purposes     *purposeStore              // what each worker is for: agent_start and agent_prompt set it
-	activity     *activityLog               // its Desk's activity log: what it learns of is noted there
+	activity     *activity.Log              // its Desk's activity log: what it learns of is noted there
 	leftOpen     *sync.Map                  // the server's: panes the auto-close leaves (agent_start's first task)
 	onChange     func()                     // its view changed
 	onAlert      func(kind, message string) // a new warning: once per kind and session
@@ -578,7 +559,7 @@ func (r *headlessRunner) persist() {
 		}
 	}
 	b, _ := json.Marshal(headlessState{r.sessionID, r.wanted, r.interrupted, watches, r.wakes, r.deferred, r.model.CompletionSeq, r.modelChoice, r.model.Usage, lost, r.model.Compactions})
-	writeDeskFile(r.def.stateFile("session.json"), b)
+	fsx.WriteIn(r.def.stateFile("session.json"), b)
 }
 
 // warn adds (or renews) a warning; r.mu held. The returned func, called with r.mu released,
@@ -762,7 +743,7 @@ func (r *headlessRunner) start(resume bool) error {
 		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "the bridge's MCP listener isn't open (see bridge.log)"})
 	}
 	bearer := newBearer() // this child's own: a child from before reaches nothing
-	if err := writeDeskFile(mcpConfig, r.mcpConfig(bearer)); err != nil {
+	if err := fsx.WriteIn(mcpConfig, r.mcpConfig(bearer)); err != nil {
 		return r.fail("start", &LifecycleError{Status: 500, Code: "error", Message: "could not write " + mcpConfig + ": " + err.Error()})
 	}
 	// its rules as its child is about to read them (after the checks, which take seconds): a save in

@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
@@ -127,8 +128,8 @@ type hlStep struct {
 	Results  []hlToolResult // the yoicks tools' results it carries
 	Command  *hlCommand     // a command_lifecycle: what Claude Code did with a message written with a uuid
 	Persist  bool           // the model's saved part changed (Compactions): save it
-	// what its message says of its workers (postReports), for its Desk's activity log
-	Reports []ActivityEvent
+	// what its message says of its workers (activity.Reports), for its Desk's activity log
+	Reports []activity.Event
 }
 
 // hlToolResult is a yoicks tool's result in the stream: its tool_use id, the tool, whether it
@@ -228,11 +229,11 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			switch {
 			case b["type"] == "text":
 				text, _ := b["text"].(string)
-				st.Reports = append(st.Reports, postReports(text)...)
+				st.Reports = append(st.Reports, activity.Reports(text)...)
 			case b["type"] == "thinking":
 				if sig, _ := b["signature"].(string); transcript.Narration(sig) { // said to the user: the chat shows it as its posts
 					text, _ := b["thinking"].(string)
-					st.Reports = append(st.Reports, postReports(text)...)
+					st.Reports = append(st.Reports, activity.Reports(text)...)
 				}
 			case b["type"] != "tool_use":
 			case name == "AskUserQuestion":

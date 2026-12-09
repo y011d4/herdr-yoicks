@@ -7,6 +7,8 @@ import (
 	"path/filepath"
 	"testing"
 	"time"
+
+	"github.com/y011d4/herdr-yoicks/internal/fsx"
 )
 
 func TestRemoveDesk(t *testing.T) {
@@ -17,7 +19,7 @@ func TestRemoveDesk(t *testing.T) {
 	}
 	os.MkdirAll(def.Dir, 0o700)
 	os.WriteFile(def.stateFile("todos.json"), nil, 0o600) // no state/ yet: not made
-	if err := writeDeskFile(def.stateFile("todos.json"), []byte("[]")); err != nil {
+	if err := fsx.WriteIn(def.stateFile("todos.json"), []byte("[]")); err != nil {
 		t.Fatal(err)
 	}
 	to, err := removeDesk(def, time.Date(2026, 11, 30, 9, 0, 0, 0, time.UTC))
@@ -31,14 +33,11 @@ func TestRemoveDesk(t *testing.T) {
 		t.Errorf("removed/: %v %v", st, err)
 	}
 	// a write of its, until the restart: its dir isn't made again
-	if err := writeDeskFile(def.stateFile("todos.json"), []byte("[]")); err == nil {
+	if err := fsx.WriteIn(def.stateFile("todos.json"), []byte("[]")); err == nil {
 		t.Error("written")
 	}
 	if _, err := os.Stat(def.Desk); !errors.Is(err, fs.ErrNotExist) {
 		t.Errorf("made again: %v", err)
-	}
-	if err := writeDeskFile(filepath.Join("state", "todos.json"), nil); err == nil {
-		t.Error("a relative path written")
 	}
 }
 

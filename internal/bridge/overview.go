@@ -68,19 +68,6 @@ func statusRank(s *string) int {
 	return len(statusOrder) - 1
 }
 
-var clipSpace = regexp.MustCompile(`[` + jsSpace + `\x00-\x1f\x7f]+`)
-
-// clip collapses whitespace and control chars (incl. ESC) to single spaces, then
-// caps by code points so a surrogate pair is never split.
-func clip(s string, max int) string {
-	flat := strings.Trim(clipSpace.ReplaceAllString(s, " "), " ") // every JS \s is a space by now
-	cps := []rune(flat)
-	if len(cps) > max {
-		return string(cps[:max-1]) + "…"
-	}
-	return flat
-}
-
 func ago(ms int64) string {
 	s := max(0, ms/1000) // floor: a negative ms ends at 0 either way
 	switch {
