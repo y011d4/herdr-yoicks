@@ -222,6 +222,13 @@ func daemon() {
 		os.WriteFile(filepath.Join(dir, "shutdown"), nil, 0o600)
 		go func() { time.Sleep(50 * time.Millisecond); os.Exit(0) }()
 	})
+	go func() { // one its client never stopped (killed before it could) ends with its test
+		for ; ; time.Sleep(time.Second) {
+			if _, err := os.Stat(dir); err != nil {
+				os.Exit(0)
+			}
+		}
+	}()
 	sig := make(chan os.Signal, 1)
 	signal.Notify(sig, syscall.SIGTERM)
 	go func() { <-sig; os.Exit(0) }()

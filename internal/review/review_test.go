@@ -437,7 +437,7 @@ func TestStartFails(t *testing.T) {
 		{[]string{"FAKE_CRIT_FAIL"}, 0, "crit ended: Error: not in a version-controlled repository and no files specified", false},
 		{[]string{"FAKE_CRIT_FAIL_AFTER_START"}, 0, "crit ended: Error: could not fetch the pull request", true},
 		// the deadline's SIGTERM, on which a crit may end with 0
-		{[]string{"FAKE_CRIT_NEVER_READY", "FAKE_CRIT_TERM_EXIT0"}, 500 * time.Millisecond, "crit didn't start within 500ms", false},
+		{[]string{"FAKE_CRIT_NEVER_READY", "FAKE_CRIT_TERM_EXIT0"}, 2 * time.Second, "crit didn't start within 2s", false},
 	} {
 		t.Run(k.env[0], func(t *testing.T) {
 			for _, e := range k.env {
