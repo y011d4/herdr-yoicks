@@ -452,9 +452,9 @@ type ClientState struct {
 	// the config.json keys whose value in the file isn't the one this bridge runs on (it reads the
 	// file at its start): a restart takes them up. [] = none
 	ConfigStale []string `json:"configStale"`
-	// whether crit (github.com/tomasz-tomczyk/crit) is on the bridge's PATH: an agent's and a PR's Review diff (crit.go)
+	// whether crit (github.com/tomasz-tomczyk/crit) is on the bridge's PATH: an agent's and a PR's Review diff (internal/review)
 	Crit bool `json:"crit"`
-	// the diff reviews in crit: those running, then those finished that no one could take (crit.go); never null
+	// the diff reviews in crit: those running, then those finished that no one could take (internal/review); never null
 	CritReviews []CritReviewView `json:"critReviews"`
 }
 

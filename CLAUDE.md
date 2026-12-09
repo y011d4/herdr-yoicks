@@ -48,8 +48,10 @@ model, account, fsx and schedule, its own `Logf`: `config.go` (`Config`, `Orches
 `ConfigFrom`, `Tighten`, `DataDir`, `DefaultStateDir`, `ParseProfiles`, `BillingVar`, `OrchestratorDef.Refused`),
 `desk.go` (a Desk's dir, below), `orchestrator.go` (`EnsureDir`), `rules.go` (`Rules`, `SaveRules`, `RulesRev`),
 `view.go` (`DiskConfig`, `RestartKeys`, `View`) and `edit.go` (`ConfigEdit`, `Save`); its refusals are
-`*model.LifecycleError`s, which bridge's thin routes (`desks.go`) answer as they are. The rest is in `internal/bridge/`
-(one package):
+`*model.LifecycleError`s, which bridge's thin routes (`desks.go`) answer as they are. `internal/review/` is a diff review in
+crit, over model, account, fsx and gitx, its own `Logf` (below): `review.go` (`Reviews`: `New`, `Open`, `Views`, `Dismiss`,
+`StopAll`; its rounds), `job.go` (`Job`, `PRJob`), `messages.go` (pure: a round's message), `proxy.go` (`Serve`: its page)
+and `worktree.go` (a PR's review worktree). The rest is in `internal/bridge/` (one package):
 
 - `question.go` / `question_answer.go` — a blocked worker's question, and its answer by keys (`internal/question`).
   `GET /api/panes/:id/question`: the last AskUserQuestion of the pane's own transcript (`resolvePaneTranscript`'s)
@@ -213,14 +215,15 @@ model, account, fsx and schedule, its own `Logf`: `config.go` (`Config`, `Orches
   worker's, the user's own answers and to-do ticks left out; `markSeen`), which `topics/Topics.tsx` reads (below: its dots).
   The Recent activity view (a PC's right pane, a phone's Activity tab) was taken out on 2026-12-07; the log and its API
   stay
-- `crit.go` — a diff review in crit (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
+- `internal/review` (and bridge's `crit.go`: the routes, `critTarget`, `deliverReview`) — a diff review in crit
+  (github.com/tomasz-tomczyk/crit), only where `crit` is on PATH at the bridge's start
   (state `crit`): `POST /api/crit {paneId}` (`crit --no-open` in the agent's checkout, `gitx.Top` of its launch cwd) or
   `{desk, url}` (a to-do's github.com PR: in a checkout of its repo among herdr's
-  workspaces, `checkoutsOf`, by its origin's last two parts, the one on the PR's branch first, `prRefs` (gh: its two
+  workspaces, `PRJob`'s `checkoutsOf`, by its origin's last two parts, the one on the PR's branch first, `prRefs` (gh: its two
   branches, a fork's never on one here), with `crit --no-open` as an agent's (a stacked PR's with `--base-branch` its base,
-  `critJob.base`, not in its key); with none on it (two stacked PRs in one worktree), a worktree of the bridge's,
+  `Job.Base`, not in its key); with none on it (two stacked PRs in one worktree), a worktree of the bridge's,
   `reviewWorktree`: `<checkout>-wt-review-<n>` next to the first checkout (`reviewWorktreeDir`), made at the start with
-  `git worktree add --lock --reason <owner>` (`critReviews.owner`, of its state dir: a preview bridge's isn't
+  `git worktree add --lock --reason <owner>` (`Reviews.owner`, of its state dir: a preview bridge's isn't
   production's), or one a review of this bridge left taken (`ownWorktree`: that lock, clean, detached, at its top, of that
   repository; anything else there, a symlink, the user's, another bridge's, refuses it untouched); one PR's at a time
   (`wtBusy`: one still ending refuses a new start); detached at the branch's latest commit, `reviewTip`: `gitx.NewerRef`, after
@@ -239,18 +242,18 @@ model, account, fsx and schedule, its own `Logf`: `config.go` (`Config`, `Orches
   then a reload); neither counts as the page's activity for the idle stop. Not `crit --pr`: its
   daemon resolves the PR once, its next round only connects, `POST /api/focus` (its stack picker's) moves it but leaves the
   comments where they were but for a search of their text, and `--range` keys the comments by both commits (all hidden
-  once moved); all checked live on 0.23.2, `crit_live_test.go`, `-tags critlive`. The round's message says to commit on
-  the branch, unpushed (a fork's: push), `critNext`; its Approve pushes that branch), or the one running for the same (`byKey`, a PR's by its url, `running`; one of that checkout for another pane or item is a 409 `review_open`: one
+  once moved); all checked live on 0.23.2, review's `crit_live_test.go`, `-tags critlive`. The round's message says to commit on
+  the branch, unpushed (a fork's: push), `critNext`; its Approve pushes that branch), or the one running for the same (`byKey`, a PR's by its url, `PRJob`'s `running`; one of that checkout for another pane or item is a 409 `review_open`: one
   review per checkout, as a second crit there would only join it; one whose pane has no agent or whose PR left its Desk's
-  to-do list, `critOrphaned`, is stopped for the new one instead). It runs under the pane's
+  to-do list, `critOrphaned`, gives way, `GiveWay`, to the new one). It runs under the pane's
   (the Desk's) account (`account.Env`), refused where `account.OfDir` says another, with none of crit's own `CRIT_*`
   (loopback, no public or share url, no update or integration check). crit's first stderr line says where it listens
   and whether it `Started` a daemon (its pid) or joined one (`critStartRe`). Its page is proxied under `/crit/<id>/`
-  (`critProxy`, before the static files): Host rewritten to crit's (its DNS-rebinding check), our cookie and the
+  (review's `Serve`, before the static files): Host rewritten to crit's (its DNS-rebinding check), our cookie and the
   bearer dropped, `/api/share*`, `/api/auth/*` and `/api/shutdown` refused, and `critShim` put first in its page's
   `<head>`, as crit's UI fetches `/api/…` from the root (fetch, XHR, EventSource; an `<img>` it writes with a root path
   isn't covered). The app opens it in a tab of its own, which can't carry the bearer (and an installed app's tab may be the
-  browser's, another cookie jar): the POST answers `{id, open}`, `open` the page with a one-time code (`rv.code`, two
+  browser's, another cookie jar): the POST answers `{id, open}`, `open` the page with a one-time code (`rv.Code`, two
   minutes, used once), which the tab's first GET trades for a cookie (`yoicks_crit`, HttpOnly, SameSite=Lax: that GET
   may come as a cross-site navigation, Path `/crit/<id>/`) and a 303 to the page without it. The page shares the app's origin, beside the token in
   localStorage (no other origin reaches the phone: tailscale serve gives one), so it is served with `critPagePolicy`, a
@@ -284,7 +287,7 @@ model, account, fsx and schedule, its own `Logf`: `config.go` (`Config`, `Orches
   the go-ahead, unasked: commit what is left, `git push origin <branch>` (quoted where a shell wouldn't take it as it is: `shellWord`), report the hash; no merge, force push or other
   branch or remote), at Stop
   (`DELETE /api/crit/<id>` on one running: its `ctx` cancelled, between rounds too, nothing sent), after `critIdle` (15
-  min) with no request in flight (an open page's event stream is one), and at the bridge's stop or restart (`stopAll`);
+  min) with no request in flight (an open page's event stream is one), and at the bridge's stop or restart (`StopAll`);
   `ended` then tells the daemon its first client started `/api/shutdown?pid=`, as `crit stop` does; one it joined is
   never stopped, nor hands anything over: its own crit gets the review. Its lines in bridge.log (`critLogf`) carry their
   time, which the log's other lines don't, and its start's its crit session, port and daemon pid (or that it joined one),
@@ -293,7 +296,7 @@ model, account, fsx and schedule, its own `Logf`: `config.go` (`Config`, `Orches
   tap, then sent to `open` once the POST answers; a pop-up blocker's: the link opened then, else a toast), from an agent
   row's menu, a pane's ⋮ (`AgentMenu`'s `paneId`) and a PR to-do item's menu, which while one runs show `ReviewMark` and
   Open review / Stop review; one no one took is on its Desk's warnings (`chat/DeskBar.tsx`'s `UndeliveredReview`: Copy, Show,
-  Dismiss); `sw.ts` passes `/crit/` through. Tests run the test binary as a fake crit (`crit_test.go`'s `init`).
+  Dismiss); `sw.ts` passes `/crit/` through. Tests run the test binary as a fake crit (`tools/fakecrit`, which review's and bridge's tests call from their `init`).
 - `internal/desk`'s `rules.go`, over `internal/fsx/save.go` — the files the web UI edits. `fsx.SaveText` is the save every one of them
   goes through: the file replaced whole, only while it still has the rev the editor read (the first 16 hex of its
   SHA-256; `fsx.ErrChanged` with what is there now otherwise), what it replaces kept in `<state>/backups/<file>/` (a Desk's local.md: `<Desk>/backups/local.md/`; 0600, named
@@ -1126,7 +1129,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 ## Security invariants
 
 - Every `/api` and `/ws` request requires the bearer token
-  (`timingSafeEqual`); `/healthz` is the only open endpoint. `/crit/<id>/` (a crit review's page, crit.go) takes
+  (`timingSafeEqual`); `/healthz` is the only open endpoint. `/crit/<id>/` (a crit review's page, internal/review) takes
   instead its cookie, which a one-time code from its token-authenticated `POST /api/crit` trades for (constant-time compare; 404 without it); crit's own
   port is loopback and never exposed.
 - The tokenized connect URL is printed only by the `qr` entrypoint (the "Connect phone" pane): the
@@ -1232,7 +1235,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   tells it, and a failed check alerts once (`orchestrator_alert` with no name, ntfy,
   `notification.show`).
 - **The real crit** only in `crit_live_test.go` (`//go:build critlive`; CI only vets it): `go test -tags critlive
-  -count=1 -run TestCritLive -v ./internal/bridge` runs the `crit` on PATH through `critReviews` on a throwaway repository
+  -count=1 -run TestCritLive -v ./internal/review` runs the `crit` on PATH through `Reviews` on a throwaway repository
   with a bare origin of its own, two stacked PRs worked on in one worktree, a stub `gh` and a throwaway HOME (crit's
   `~/.crit`), the worker being the test inside the handover, and prints `PASS|FAIL <item> <detail>`: a review worktree
   moved to the worker's unpushed commit at its reply and the comments moved by crit's diff, kept so at the next round,

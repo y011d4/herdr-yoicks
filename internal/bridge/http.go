@@ -38,6 +38,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/gitx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
 	"github.com/y011d4/herdr-yoicks/internal/question"
+	"github.com/y011d4/herdr-yoicks/internal/review"
 	"github.com/y011d4/herdr-yoicks/internal/schedule"
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
@@ -112,8 +113,8 @@ type server struct {
 	purposes *purposeStore
 	// the Desks' schedules: what each did, and the look in progress (internal/schedule)
 	sched *schedule.Runner
-	// the diff reviews in crit running (crit.go)
-	crits *critReviews
+	// the diff reviews in crit running (internal/review)
+	crits *review.Reviews
 	// the last claude check (<state>/canary.json; nil: none), read at the start and each minute
 	claudeCheck atomic.Pointer[ClaudeCheck]
 	// the config.json keys this bridge hasn't taken up (desk.RestartKeys), looked at each minute and
@@ -189,7 +190,7 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 		clock:    realClock{},
 		clients:  map[*wsClient]struct{}{},
 		headless: map[string]*headlessRunner{},
-		crits:    newCritReviews(cfg.StateDir),
+		crits:    review.New(cfg.StateDir),
 	}
 	todos, records, logs, desks := map[string]string{}, map[string]string{}, map[string]string{}, []string{} // each Desk's files, in its dir (desks.go)
 	for _, d := range cfg.Orchestrators {
@@ -210,7 +211,7 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 	s.sched.Drop = func(desk, block string) { s.headless[desk].dropWake(block) }
 	s.sched.Alert = func(desk, message string) { s.broadcastAlert(s.headless[desk].def, "schedule", message) }
 	s.sched.Go, s.sched.Activity = s.bg.Go, s.activity
-	s.crits.deliver, s.crits.onChange = s.deliverReview, s.broadcastState
+	s.crits.Deliver, s.crits.OnChange = s.deliverReview, s.broadcastState
 	for _, d := range cfg.Orchestrators {
 		h := newHeadlessRunner(d, rules)
 		h.rpc, h.waitRPC, h.profiles, h.todos, h.purposes, h.leftOpen = s.rpc, client.Wait, cfg.LaunchProfiles, s.todos, s.purposes, &s.leftOpen
@@ -286,7 +287,7 @@ func (s *server) close() {
 		if s.mcp != nil {
 			s.mcp.Close()
 		}
-		s.crits.stopAll()()
+		s.crits.StopAll()()
 	})
 }
 
@@ -315,7 +316,7 @@ func (s *server) clientState(st *State) ClientState {
 			models[id] = *m
 		}
 	}
-	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale, Crit: s.crits.bin != "", CritReviews: s.crits.views(defNames(s.cfg.Orchestrators)...)}
+	return ClientState{State: st, Orchestrators: views, ClaudeCheck: s.claudeCheck.Load(), Purposes: s.purposes.Purposes(), Models: models, Version: Version, ConfigStale: stale, Crit: s.crits.Bin != "", CritReviews: s.crits.Views(defNames(s.cfg.Orchestrators)...)}
 }
 
 func (s *server) workspaces() []*WorkspaceNode {
@@ -494,8 +495,8 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		}{true, s.client.IsConnected()})
 		return
 	}
-	if strings.HasPrefix(pathname, "/crit/") { // a review's page: its cookie, not the token (crit.go)
-		s.critProxy(w, r, pathname)
+	if strings.HasPrefix(pathname, "/crit/") { // a review's page: its cookie, not the token (internal/review)
+		s.crits.Serve(w, r, pathname)
 		return
 	}
 	if !strings.HasPrefix(pathname, "/api") && !strings.HasPrefix(pathname, "/ws") { // no auth

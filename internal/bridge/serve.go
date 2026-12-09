@@ -150,7 +150,7 @@ func Serve(web fs.FS, rules string) error {
 	fmt.Println("[yoicks] shutting down")
 	// all within yoicks stop's 5 s: the headless children (≤2 s, in parallel), then the rest
 	began := time.Now()
-	critsDone := srv.crits.stopAll() // in parallel with the headless children's
+	critsDone := srv.crits.StopAll() // in parallel with the headless children's
 	srv.shutdownHeadless()
 	critsDone()
 	client.Destroy()
