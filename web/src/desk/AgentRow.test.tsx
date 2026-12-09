@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 // desk/AgentRow.tsx: an agent's row (its lines, its menu, a blocked one's way to its card in the Desk's chat), the State a
 // list of rows draws while a finger is down (useHeldState), and the topbar's ⚙.
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { act } from 'react';
 import { clearToasts } from '../shared/notify.ts';
@@ -222,6 +222,8 @@ describe("A blocked agent's row", () => {
   });
 
   describe('with none in its transcript', () => {
+    // earlier tests' second looks (real timers, READ_SOON on) would count p6's none mid-test: let them pass with no State
+    beforeAll(() => new Promise((r) => setTimeout(r, READ_SOON)));
     beforeEach(() => { vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] }); });
     const shown = async (screen: string): Promise<HTMLElement> => {
       screens.p6 = screen;

@@ -153,9 +153,11 @@ describe('DeskPanel', () => {
     let post: HTMLElement;
     let scrolled = vi.fn();
     const open = (): HTMLElement | null => c.querySelector<HTMLElement>('[data-awaiting] [data-action="awaiting-show"]');
+    let ts = 0; // a post of its own per test: a dismissal stays in store.ts's module state
     beforeEach(async () => {
-      setDeskChat(owner, { desk: 'personal', items: conversationItems([{ kind: 'user', text: 'ship it?', sidechain: false, ts: 1 },
-        { kind: 'assistant', text: '<!-- topic deploy: staging waits on your go-ahead -->\nDeploy now?\n\n<!-- suggest\ngo ahead\n-->', sidechain: false, ts: 2 }], new Map()) });
+      ts += 2;
+      setDeskChat(owner, { desk: 'personal', items: conversationItems([{ kind: 'user', text: 'ship it?', sidechain: false, ts: ts - 1 },
+        { kind: 'assistant', text: '<!-- topic deploy: staging waits on your go-ahead -->\nDeploy now?\n\n<!-- suggest\ngo ahead\n-->', sidechain: false, ts }], new Map()) });
       screen = document.body.appendChild(document.createElement('div')); // the post, as the chat on show draws it
       screen.id = 'screen';
       post = screen.appendChild(document.createElement('div')).appendChild(document.createElement('div'));

@@ -96,6 +96,11 @@ beforeEach(() => {
   setAppState(fresh());
 });
 afterEach(async () => {
+  // a send left in flight would keep its text in Pane.tsx's sendingDrafts, which outlives the test
+  await act(async () => {
+    for (const q of reqs) if (!q.answered && q.method === 'POST') { q.answered = true; q.answer(200, { ok: true }); }
+    for (let i = 0; i < 20; i++) await Promise.resolve();
+  });
   await unmount();
   vi.unstubAllGlobals();
 });
