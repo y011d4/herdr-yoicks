@@ -302,7 +302,7 @@ func (c *Client) Refresh() error {
 			done <- nil
 			return
 		}
-		c.fetchSnapshot(false, c.subscribed, func(err error) {
+		c.fetchSnapshot(c.subscribed, func(err error) {
 			if err == nil {
 				c.refreshCompletionSeqsSoon()
 			}
@@ -384,11 +384,11 @@ func (d *debounce) cancel() {
 // ── snapshot ─────────────────────────────────────────────────────────────────
 
 // fetchSnapshot re-fetches the session and calls done (on the actor) once the
-// snapshot is applied and the events held meanwhile are drained. With replay, it
-// also emits the status changes live subscriptions missed: those of panes outside
-// coverage (every pane right after a reconnect; panes created during a rebuild
-// until the new subscription acks).
-func (c *Client) fetchSnapshot(replay bool, coverage map[string]bool, done func(error)) {
+// snapshot is applied and the events held meanwhile are drained. It also emits the
+// status changes live subscriptions missed: those of panes outside coverage (every
+// pane while the subscription is down, or once it dropped during the request; panes
+// created during a rebuild until the new subscription acks).
+func (c *Client) fetchSnapshot(coverage map[string]bool, done func(error)) {
 	// Hold live events while the snapshot RPC is in flight so applying it can't
 	// clobber a status a concurrent event just set.
 	if c.snapshotDepth == 0 {
@@ -403,11 +403,15 @@ func (c *Client) fetchSnapshot(replay bool, coverage map[string]bool, done func(
 		}
 	}
 	c.snapshotDepth++
+	epoch := c.coverageEpoch
 	go func() {
 		res, err := rpc(c.socketPath, "session.snapshot", nil)
 		c.post(func() {
 			if err == nil {
-				err = c.applySnapshot(res, replay, coverage)
+				if epoch != c.coverageEpoch { // no live event told what changed since the drop
+					coverage = nil
+				}
+				err = c.applySnapshot(res, coverage)
 			}
 			c.snapshotDepth--
 			if c.snapshotDepth == 0 {
@@ -422,7 +426,7 @@ func (c *Client) fetchSnapshot(replay bool, coverage map[string]bool, done func(
 	}()
 }
 
-func (c *Client) applySnapshot(res json.RawMessage, replay bool, coverage map[string]bool) error {
+func (c *Client) applySnapshot(res json.RawMessage, coverage map[string]bool) error {
 	var wrap struct {
 		Snapshot json.RawMessage `json:"snapshot"`
 	}
@@ -438,9 +442,9 @@ func (c *Client) applySnapshot(res json.RawMessage, replay bool, coverage map[st
 		return err
 	}
 	prev := c.cur
-	next := c.cb.Enrich(model.CreateState(raw, model.NowMs(), prev))
+	next := c.cb.Enrich(model.CreateState(raw, model.NowMs(), prev).WithConnected(c.connected))
 	c.setState(next)
-	if replay && prev != nil {
+	if prev != nil {
 		for id, p := range next.Panes() {
 			a := p.Agent
 			if a == nil || coverage[id] {
@@ -658,7 +662,7 @@ func (c *Client) onSubLine(s *subscription, line []byte, paneIDs []string, onRea
 		for _, id := range paneIDs {
 			c.subscribed[id] = true
 		}
-		c.fetchSnapshot(true, prevCoverage, func(err error) {
+		c.fetchSnapshot(prevCoverage, func(err error) {
 			if err == nil {
 				c.refreshCompletionSeqsSoon()
 				return
@@ -702,7 +706,7 @@ func (c *Client) onSubClose(s *subscription) {
 		c.subscribed = map[string]bool{} // no live coverage until we resubscribe
 		c.coverageEpoch++
 		c.setConnected(false)
-		// stop showing stale data as connected; the next snapshot restores it
+		// stop showing stale data as connected; the snapshot after the next ack restores it
 		if c.cur != nil {
 			c.setState(c.cur.WithConnected(false))
 			c.emitState(c.cur)
@@ -719,7 +723,7 @@ func (c *Client) onSubClose(s *subscription) {
 func (c *Client) schedulePaneRebuild() {
 	c.schedule(&c.rebuildT, paneRebuildDebounce, func() {
 		// replay status for panes the acknowledged subscription doesn't cover yet
-		c.fetchSnapshot(true, c.subscribed, func(err error) {
+		c.fetchSnapshot(c.subscribed, func(err error) {
 			if err != nil {
 				Logf("[herdr-client] rebuild failed: %s", err)
 				c.scheduleReconnect()
@@ -841,7 +845,7 @@ func (c *Client) connect() {
 	}
 	// replays changes missed while the subscription was down (nothing to diff
 	// against on the very first connect)
-	c.fetchSnapshot(true, c.subscribed, func(err error) {
+	c.fetchSnapshot(c.subscribed, func(err error) {
 		if err != nil {
 			Logf("[herdr-client] connect failed: %s", err)
 			c.scheduleReconnect()

@@ -11,6 +11,7 @@ import (
 	"path/filepath"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -600,6 +601,82 @@ func TestAgentListRetry(t *testing.T) {
 	}
 }
 
+// A Refresh (as after a rename) whose snapshot is applied while the subscription is down, asked then or answered after
+// the drop, tells the status change no event delivered, once, and its state says disconnected until the reconnect.
+func TestRefreshWhileDisconnected(t *testing.T) {
+	for _, inFlight := range []bool{false, true} {
+		t.Run(map[bool]string{false: "asked while down", true: "answered after the drop"}[inFlight], func(t *testing.T) {
+			world := fakeherdr.NewWorld()
+			worldH := world.Handler()
+			var hold atomic.Bool // the next snapshot is answered once release is closed, from the world then
+			release := make(chan struct{})
+			srv := startFake(t, func(m string, p json.RawMessage) fakeherdr.Reply {
+				if m == "session.snapshot" && hold.CompareAndSwap(true, false) {
+					return fakeherdr.Reply{Wait: func(gone <-chan struct{}) fakeherdr.Reply {
+						select {
+						case <-release:
+							return worldH(m, p)
+						case <-gone:
+							return fakeherdr.Reply{Close: true}
+						}
+					}}
+				}
+				return worldH(m, p)
+			})
+			var mu sync.Mutex
+			var changes []string
+			clock := fakeherdr.NewFakeClock()
+			c := NewClient(srv.Path, Callbacks{OnAgentStatus: func(ch model.StatusChange, _ *model.State) {
+				mu.Lock()
+				changes = append(changes, ch.PaneID+" "+ch.From+"→"+ch.To)
+				mu.Unlock()
+			}})
+			c.clock = clock
+			defer c.Destroy()
+			c.Start()
+			env := &fakeherdr.Env{Srv: srv, World: world, Errorf: t.Errorf}
+			connectedSnapshot(t, c)
+			refreshed := make(chan error, 1)
+			refresh := func() { go func() { refreshed <- c.Refresh() }() }
+			if inFlight {
+				hold.Store(true)
+				n := env.Count("session.snapshot")
+				refresh()
+				env.WaitCount("session.snapshot", n+1, 5*time.Second)
+			}
+			if srv.DropSubscriptions() != 1 {
+				t.Fatal("expected to drop one subscription")
+			}
+			waitUntil(t, 5*time.Second, "the drop", func() bool { return !c.IsConnected() })
+			world.Set("p1", "blocked") // no subscription, no event
+			if inFlight {
+				close(release)
+			} else {
+				refresh()
+			}
+			if err := <-refreshed; err != nil {
+				t.Fatal(err)
+			}
+			check := func(when string, connected bool) {
+				t.Helper()
+				mu.Lock()
+				got := strings.Join(changes, ", ")
+				mu.Unlock()
+				if got != "p1 idle→blocked" {
+					t.Errorf("%s: status changes %q, want p1 idle→blocked once", when, got)
+				}
+				if s := c.State(); s.Connected != connected {
+					t.Errorf("%s: the state says connected=%v, want %v", when, s.Connected, connected)
+				}
+			}
+			check("refreshed", false)
+			pass(t, clock, "the reconnect", backoffInitial)
+			connectedSnapshot(t, c)
+			check("reconnected", true)
+		})
+	}
+}
+
 // Each snapshot's state goes through Enrich before it is pushed; Resolve looks at it then and every 30 s (not before
 // there is one), and once it says changed, the state is enriched again and pushed.
 func TestEnrichAndResolve(t *testing.T) {
@@ -704,7 +781,7 @@ func TestDrainEvents(t *testing.T) {
 			c.clock = fakeherdr.NewFakeClock() // the debounced agent.list and push never go
 			t.Cleanup(c.Destroy)
 			emitted := actorValue(c, func() string {
-				if err := c.applySnapshot(snap, false, nil); err != nil {
+				if err := c.applySnapshot(snap, nil); err != nil {
 					t.Error(err)
 				}
 				c.preBufferStatus, c.replayedPanes = tc.pre, map[string]bool{"p1": tc.replayed}
