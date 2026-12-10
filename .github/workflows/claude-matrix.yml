@@ -9,10 +9,11 @@ name: Claude Code matrix
 # Triggers: nightly (Claude Code publishes about once a weekday), by hand (optionally on given versions), and on a PR
 # that changes the list, the fake API, the checks or this file only: what a PR elsewhere breaks, the next night shows.
 #
-# Same hardening as ci.yml: `pull_request` (never `pull_request_target`), a read-only token, no secret, pinned SHAs,
-# no persisted credentials, no `${{ … }}` in a run step (inputs go through env). The binary under test is fresh
-# from npm: checked against the registry's sha512 (the script) and run offline (a network namespace of its own,
-# loopback only).
+# Same hardening as ci.yml: `pull_request` (never `pull_request_target`), a read-only token (the summary also reads the
+# run's jobs, the issue job writes issues), pinned SHAs, no persisted credentials, no `${{ … }}` in a run step (inputs
+# go through env). The binary under test is fresh from npm: checked against the registry's sha512 (the script) and run
+# offline (a network namespace of its own, loopback only). No secret but the pr job's, a GitHub App's, which only that
+# job can read (below): never a job that runs what npm serves.
 on:
   schedule:
     - cron: "17 18 * * *" # 03:17 JST
@@ -131,15 +132,20 @@ jobs:
           if-no-files-found: ignore
 
   # One table for the run (the job's summary page), from each version's result.json, each version marked when the
-  # supported list (internal/app/claude-versions.txt) has it; then, on a run over the last 10, whether that list should
-  # change (scripts/claude-versions.sh weigh): it holds the last 10 that passed both checks, Desk and worker, and nothing
-  # older; one of them failing is flagged, not dropped (no advice while one has no verdict). Its advice is the job's
-  # output, for the issue job. Red when any version failed or gave no result.
+  # supported list (internal/app/claude-versions.txt) has it and linked to its job; then, on a run over the last 10,
+  # whether that list should change (scripts/claude-versions.sh weigh): it holds the last 10 that passed both checks, Desk
+  # and worker, and nothing older; one of them failing is flagged, not dropped (no advice while one has no verdict). Its
+  # advice, with the table, is the job's output, for the pr and issue jobs; what the checks wrote (their results, items
+  # and times) is untrusted, so only versions, pass/FAIL, a time and the items' plain characters reach the table. Red when
+  # any version failed or gave no result.
   summary:
     needs: [versions, check]
     if: always() && needs.versions.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read # the check jobs' links
     outputs:
       advice: ${{ steps.summary.outputs.advice }}
     steps:
@@ -163,22 +169,26 @@ jobs:
         env:
           VERSIONS: ${{ needs.versions.outputs.versions }}
           LAST: ${{ needs.versions.outputs.last }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_ID: ${{ github.run_id }}
+          RUN_ATTEMPT: ${{ github.run_attempt }}
         run: |
           listed=$(grep -vE '^(#|$)' internal/app/claude-versions.txt)
           # cell <dir> <surface>: pass or FAIL, and its test's time
           cell() {
             ok=$(jq -r 'if .ok then "pass" else "**FAIL**" end' "$1/$2.json" 2>/dev/null || echo "**FAIL**")
-            time=$(sed -n 's/^--- [A-Z]*: Test[A-Za-z]* (\(.*\))$/\1/p' "$1/$2.txt" 2>/dev/null)
+            time=$(sed -n 's/^--- [A-Z]*: Test[A-Za-z]* (\([0-9.]*s\))$/\1/p' "$1/$2.txt" 2>/dev/null | head -n 1)
             echo "$ok ${time:-}"
           }
+          # each check job's link, by version (its name: claude <version>); none when GitHub doesn't say
+          jobs=$(gh api "repos/$GH_REPO/actions/runs/$RUN_ID/attempts/$RUN_ATTEMPT/jobs?per_page=100" \
+            --jq '[.jobs[] | select(.name | startswith("claude ")) | {key: (.name | ltrimstr("claude ")), value: .html_url}] | from_entries') ||
+            jobs='{}'
           {
-            echo "### Claude Code matrix"
-            echo
-            echo "Each version on its real binary against the fake API, offline. Desk: TestClaudeLive (headless); worker: TestClaudeTUI (its question answered in the TUI). Listed: in the supported list, \`internal/app/claude-versions.txt\`."
-            echo
             echo "| Version | Listed | Desk | Worker | Failed items |"
             echo "|---|---|---|---|---|"
-          } >> "$GITHUB_STEP_SUMMARY"
+          } > table.md
           for v in $(echo "$VERSIONS" | jq -r '.[]'); do
             d=results/claude-$v
             # its one result, whole, for this version: ok exactly when no item failed, each a name; anything else (none,
@@ -189,25 +199,93 @@ jobs:
             echo "$r"
             in=no
             printf '%s\n' "$listed" | grep -qxF "$v" && in=yes
-            echo "| $v | $in | $(cell "$d" headless) | $(cell "$d" tui) | $(echo "$r" | jq -r '.failed | join(", ")') |" >> "$GITHUB_STEP_SUMMARY"
+            name=$(echo "$jobs" | jq -r --arg v "$v" 'if .[$v] then "[\($v)](\(.[$v]))" else $v end')
+            items=$(echo "$r" | jq -r '.failed | map(gsub("[^A-Za-z0-9_:. -]"; "?") | .[0:60]) | join(", ")')
+            echo "| $name | $in | $(cell "$d" headless) | $(cell "$d" tui) | $items |" >> table.md
           done | jq -s . > results.json
+          {
+            echo "### Claude Code matrix"
+            echo
+            echo "Each version on its real binary against the fake API, offline. Desk: TestClaudeLive (headless); worker: TestClaudeTUI (its question answered in the TUI). Listed: in the supported list, \`internal/app/claude-versions.txt\`."
+            echo
+            cat table.md
+          } >> "$GITHUB_STEP_SUMMARY"
           # no verdict: no result, its job failing before its checks, or only `<surface>:incomplete`, checks that stopped
           # before telling anything (after a failed item, `incomplete` only says the rest wasn't reached)
           sh scripts/claude-versions.sh weigh results.json "$LAST" > advice.json
           { echo; echo "#### The supported list"; echo; jq -r .body advice.json; } >> "$GITHUB_STEP_SUMMARY"
-          echo "advice=$(jq -c . advice.json)" >> "$GITHUB_OUTPUT"
+          advice=$(jq -c --rawfile t table.md '. + {results: $t}' advice.json)
+          echo "advice=$advice" >> "$GITHUB_OUTPUT"
 
       - name: Fail on a failed version
         run: |
           jq -e 'all(.ok)' results.json > /dev/null || { echo "failed: $(jq -r 'map(select(.ok | not) | .version) | join(" ")' results.json)" >&2; exit 1; }
 
-  # The one issue that says when the supported list should change (scripts/claude-versions.sh issue: label
-  # claude-versions, opened by GitHub Actions): opened or updated with the summary's advice, closed once the list holds
-  # what it should, left alone without advice; never from a PR. No bot PR: one made with GITHUB_TOKEN would start no
-  # workflow, so no CI; a worker makes it, woken through the Claude Code versions schedule template. Its own job, so
-  # only it can write issues.
-  issue:
+  # The one PR that changes the supported list (scripts/claude-versions.sh pr: branch bot/claude-versions, force-pushed
+  # when the proposed list changes, closed once main holds it), made with a GitHub App's installation token: a PR made
+  # with GITHUB_TOKEN would start no workflow, so no CI. Isolated: the App's two secrets are the claude-versions
+  # environment's (its deployment branches: main only), which GitHub reads only when a job naming the environment starts,
+  # so the jobs that run what npm serves never have them; this job runs only on main, nightly or by hand, and runs
+  # nothing but checkout, the token action (both pinned) and the script (git, gh, jq) on the summary's advice, taken as
+  # data (each version in it checked before it reaches a file). The token: this repository only (the action's default),
+  # contents and pull requests, revoked as the job ends. Without the secrets, no token and no PR: the issue job says so.
+  pr:
     needs: summary
+    if: >-
+      always() && needs.summary.outputs.advice != '' && github.ref == 'refs/heads/main' &&
+      (github.event_name == 'schedule' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    environment: claude-versions
+    permissions:
+      contents: read
+    outputs:
+      app: ${{ steps.app.outputs.set }}
+      pr: ${{ steps.pr.outputs.pr }}
+    steps:
+      - name: Is the App configured
+        id: app
+        env:
+          SET: ${{ secrets.CLAUDE_VERSIONS_APP_ID != '' && secrets.CLAUDE_VERSIONS_APP_PRIVATE_KEY != '' }}
+        run: echo "set=$SET" >> "$GITHUB_OUTPUT"
+
+      - name: Checkout the script
+        if: steps.app.outputs.set == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/claude-versions.sh
+          sparse-checkout-cone-mode: false
+
+      - name: The App's token
+        if: steps.app.outputs.set == 'true'
+        id: token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          client-id: ${{ secrets.CLAUDE_VERSIONS_APP_ID }} # the App ID works as well as the client ID
+          private-key: ${{ secrets.CLAUDE_VERSIONS_APP_PRIVATE_KEY }}
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open, update or close the PR
+        if: steps.app.outputs.set == 'true'
+        id: pr
+        env:
+          ADVICE: ${{ needs.summary.outputs.advice }}
+          PR_TOKEN: ${{ steps.token.outputs.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf '%s\n' "$ADVICE" > "$RUNNER_TEMP/advice.json"
+          pr=$(sh scripts/claude-versions.sh pr "$RUNNER_TEMP/advice.json" "$RUN_URL")
+          echo "pr=$pr" >> "$GITHUB_OUTPUT"
+
+  # The one issue that says what no PR does (scripts/claude-versions.sh issue: label claude-versions, opened by GitHub
+  # Actions): a failing version while the list needs no change, or the change itself when no PR could be made, and why
+  # (the run not on main, the pr job failed, the App not configured); closed once the PR says it all or nothing is left to
+  # say, left alone without advice; never from a PR. Its own job, so only it can write issues.
+  issue:
+    needs: [summary, pr]
     if: always() && github.event_name != 'pull_request' && needs.summary.outputs.advice != ''
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -228,6 +306,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          PR_JOB: ${{ needs.pr.result }}
+          APP: ${{ needs.pr.outputs.app }}
+          PR: ${{ needs.pr.outputs.pr }}
         run: |
           printf '%s\n' "$ADVICE" > "$RUNNER_TEMP/advice.json"
           sh scripts/claude-versions.sh issue "$RUNNER_TEMP/advice.json" "$RUN_URL"

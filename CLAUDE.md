@@ -96,8 +96,10 @@ The web UI from source against a dev bridge (Vite on :5174): `web/CLAUDE.md`.
   versions and the listed ones: nightly, by hand, and on a PR changing the supported list, the fake API, those tests,
   the script or the workflow. The supported list is `internal/app/claude-versions.txt` (the bridge embeds it and warns on
   a Desk whose claude, or one of its workers', is outside it; the summary says when the list should change, and a
-  nightly run keeps one issue, label `claude-versions`, open while it should: `scripts/claude-versions.sh`; a worker makes the
-  PR, woken through the Claude Code versions schedule template).
+  nightly run on main keeps one PR, branch `bot/claude-versions`, open while it should: `scripts/claude-versions.sh`, made
+  by a GitHub App whose secrets only the `pr` job's environment holds, never a job running npm's binaries; one issue,
+  label `claude-versions`, says what no PR does: a failing version, or no PR made and why. The App's setup: the docs'
+  Development page).
 - **e2e** (`tools/e2e/`, headless Chrome over CDP): CI runs Tier 1 on every PR and every push to main, over a private
   herdr; main's run is the gate before a deploy. By hand it is optional, in an `E2E_ROOT` and a port of your own (the
   steps: `tools/e2e/CLAUDE.md`). Never on port 8390 (production).

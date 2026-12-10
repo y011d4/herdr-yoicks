@@ -132,14 +132,58 @@ Yoicks が対応する Claude Code の版を 1 行に 1 つずつ並べた一覧
 最新の 10 版から外れた版は外します。
 ブリッジはこの一覧を埋め込み、マトリクスはこれと結果を照らし合わせ、`claude-canary.sh` は確かめた版が一覧にあるかを伝えます。
 
-一覧を変えるのは PR だけです。毎晩の実行 (または最新の 10 版での手動の実行) で一覧を変えるべきとわかると、ワークフローは
-`claude-versions` のラベルの GitHub issue を 1 つ開くか、開いているものを更新します (`scripts/claude-versions.sh`)。
-タイトルが変更の中身 (`add`、`drop`、`failing`)、本文があるべき一覧と実行へのリンクです。
+一覧を変えるのは PR だけで、その PR はワークフローが作ります (`scripts/claude-versions.sh`)。main での毎晩の実行
+(または main での最新の 10 版の手動の実行) で一覧を変えるべきとわかると、`bot/claude-versions` のブランチから PR を 1 つ開くか、
+開いているものを更新します。中身は main の最新のコミットに、あるべき一覧と、その最新の版にした fakeclaude の既定の版
+(`tools/fakeclaude/main.go`) を載せたものです。PR の本文には、何が変わるか、実行の表 (各版はそのジョブへのリンク付き)、実行へのリンクがあり、
+タイトルが変更の中身 (`add`、`drop`) です。ブランチを force-push するのは提案する一覧が変わったときだけです (そのとき、手で足したコミットは消えます)。
+main がその一覧になったとわかった次の実行が、PR を閉じてブランチを消します。PR は [GitHub App](#claude-versions-app) のトークンで作るので、
+その CI が動きます (ワークフロー自身のトークンで作った PR では何も動きません)。
+
 失敗した版は外さずに印を付けます。一覧にある版は、Yoicks が壊れたのか確認そのものが失敗したのかを誰かが見分けるまで、提案する一覧に残ります
-(最新の 10 版がすべて同じ項目で失敗したときは、確認のほうが疑わしいと書きます)。
-一覧があるべき姿になったとわかった次の実行が、issue を閉じます。
-ワークフロー自身が開いた PR では CI が動かないので、PR はワーカーが作ります。
-[Claude Code versions](./guide/schedules#claude-versions) のスケジュールのテンプレートが、その issue で Desk を起こします。
+(最新の 10 版がすべて同じ項目で失敗したときは、確認のほうが疑わしいと書きます)。PR があれば PR がそう書きます。
+一覧を変える必要はないのに失敗した版があるときは、代わりに `claude-versions` のラベルの GitHub issue を 1 つ開くか、開いているものを更新します。
+タイトルは失敗した版です。PR を作れなかったとき (App がない、`pr` ジョブが失敗した、main ではない実行) も、変更の中身を issue に書き、
+どの理由かを添えます。もう伝えることがないとわかった次の実行が、issue を閉じます。
+
+### PR を作る GitHub App {#claude-versions-app}
+
+ワークフローの `pr` ジョブは、あなたが持つ GitHub App として PR を開きます。App はこのリポジトリにだけインストールし、
+ジョブは実行ごとにトークンを発行します (`actions/create-github-app-token`、コミットで固定)。そのトークンでできるのは、リポジトリの内容と
+PR を書くことだけで、ジョブの終わりに取り消されます。App の 2 つのシークレットは、リポジトリではなく `claude-versions` という環境
+(environment) に置きます。GitHub はリポジトリのシークレットを実行がキューに入った時点で実行全体のために読み込みますが、
+環境のシークレットは、その環境を名指ししたジョブが始まったときにだけ読み込むからです。名指しするのは `pr` ジョブだけです。
+このジョブは main でだけ、マトリクスの後に動き、チェックアウトとトークンのアクションとスクリプト以外は何も動かしません。
+npm から Claude Code を取ってきて動かすジョブが、シークレットに触れることはありません。シークレットがないと PR は作らず、
+issue に App が設定されていないと書きます。
+
+設定の手順です (一度だけ、リポジトリの持ち主が行います)。
+
+1. **App を作る**: GitHub の自分の **Settings** → **Developer settings** → **GitHub Apps** → **New GitHub App**。
+   - **GitHub App name**: 空いている名前なら何でも (例: `<you>-claude-versions`)。**Homepage URL**: リポジトリの URL。
+   - **Webhook**: **Active** のチェックを外します (Webhook の URL もシークレットもイベントもなし)。
+   - **Repository permissions**: **Contents: Read and write** と **Pull requests: Read and write**。**Metadata: Read-only** は
+     GitHub が自動で付けます。ほかのリポジトリ、組織、アカウントの権限は付けません。
+   - **Where can this GitHub App be installed?**: **Only on this account**。最後に **Create GitHub App**。
+2. **ID と鍵**: App のページで **App ID** を控えます (**Client ID** でもかまいません)。**Private keys** の
+   **Generate a private key** を押すと、ブラウザが `.pem` ファイルをダウンロードします。
+3. **インストールする**: App のページ → **Install App** → 自分のアカウント → **Only select repositories** → このリポジトリ
+   → **Install**。
+4. **環境とシークレット**: リポジトリの **Settings** → **Environments** → **New environment** で、`claude-versions` という名前で作ります。
+   **Deployment branches and tags** で **Selected branches and tags** → **Add deployment branch or tag rule** → `main`。
+   **Environment secrets** に `CLAUDE_VERSIONS_APP_ID` (App ID) と `CLAUDE_VERSIONS_APP_PRIVATE_KEY` (`.pem` ファイルの全体。
+   `-----BEGIN`/`-----END` の行も含めます) を足します。終わったら `.pem` ファイルをディスクから消します。
+
+次の毎晩の実行 (または main で **Actions** → **Claude Code matrix** → **Run workflow**) から使われます。`pr` ジョブのログにトークンの発行が出て、
+PR の作成者は App (`<App の名前>[bot]`) になります。
+
+- **鍵を替える**: App のページでもう一度 **Generate a private key** を押し、新しい `.pem` ファイルを `CLAUDE_VERSIONS_APP_PRIVATE_KEY` に入れてから、
+  **Private keys** で古い鍵を消します (App は鍵を同時にいくつも持てるので、その間も止まりません)。GitHub の鍵に期限はないので、
+  自分で決めた間隔で替えてください。漏れたかもしれないときはすぐに替えます。
+- **取り消す**: **Private keys** で鍵を消せば、新しいトークンはもう発行できません (発行済みのトークンは長くても 1 時間で切れ、
+  ジョブは終わりに自分のトークンを取り消します)。すべて止めるなら、App を **Suspend** するか **Uninstall** します
+  (自分の **Settings** → **Applications** → **Installed GitHub Apps** → **Configure**)。App を消してもかまいません。
+  シークレットがなければ、ワークフローは issue に戻ります。
 
 一覧にない版でも、何も拒みません。Desk に警告が出ます:
 
@@ -157,7 +201,7 @@ Yoicks 自身のリポジトリで作業するときだけのものです。イ�
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | CI | リポジトリ | `.github/workflows/ci.yml` |
-| Claude Code の版のマトリクス | リポジトリ | `.github/workflows/claude-matrix.yml`。最新の 10 版の Claude Code を偽の API で毎晩確かめます。[対応する版の一覧](#supported-versions)を変えるべきときは issue を開きます |
+| Claude Code の版のマトリクス | リポジトリ | `.github/workflows/claude-matrix.yml`。最新の 10 版の Claude Code を偽の API で毎晩確かめます。[対応する版の一覧](#supported-versions)を変えるべきときは、設定した [GitHub App](#claude-versions-app) が PR を開きます |
 | e2e のチェック | リポジトリ | `tools/e2e/`。CI は Tier 1 を PR ごとと main への push ごとに実行します |
 | PR のスクリーンショット | リポジトリ | `screenshots.yml` が main と PR の画面を撮り、`screenshots-publish.yml` が比べて `screenshots` のステータスを付けます |
 | 変わったスクリーンショットの承認 | メンテナー | PR のボットのコメントのチェックボックスに印を付けること。承認するのは変わったコンポーネントのショットで、数枚の全画面ショットは表示されるだけで承認の対象ではありません。ほかに承認する方法はありません |
