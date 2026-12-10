@@ -12,8 +12,9 @@
 @import 'tailwindcss/utilities.css' layer(utilities) source('./src');
 /* shots/ (the PR screenshots' components, only in a `--mode shots` build) takes no part: the CSS is the app's in either build */
 @source not './src/shots';
-/* nor do the tests beside the sources */
+/* nor do the tests beside the sources, nor the notes for agents (CLAUDE.md) */
 @source not './src/**/*.test.*';
+@source not './src/**/CLAUDE.md';
 
 /* The same breakpoints as Mantine's theme (src/theme.ts; theme.test.ts checks they agree), in em
    as Mantine wants them: lg is the PC layout's 1024px. */
