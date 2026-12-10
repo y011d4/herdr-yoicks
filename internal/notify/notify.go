@@ -8,6 +8,7 @@ import (
 	"log"
 	"net/http"
 	"net/url"
+	"runtime/debug"
 	"strings"
 	"sync/atomic"
 	"time"
@@ -62,6 +63,7 @@ outer:
 // change to blocked or done. Failures are logged once (until a success) and never
 // crash the server. It waits for the POST, so run it in a goroutine.
 func AgentStatus(change model.StatusChange, state *model.State, notifyURL *string) {
+	defer recovered()
 	if notifyURL == nil || *notifyURL == "" {
 		return
 	}
@@ -91,10 +93,10 @@ func AgentStatus(change model.StatusChange, state *model.State, notifyURL *strin
 	}
 	title := agentName.String() + " -> " + change.To
 	body := "pane " + change.PaneID
-	if wl := msg.WorkspaceLabel; wl != nil && *wl != "" { // then TabLabel is set too
+	if wl := msg.WorkspaceLabel; wl != nil && *wl != "" {
 		label := *wl
-		if *msg.TabLabel != "" {
-			label += "/" + *msg.TabLabel
+		if tl := msg.TabLabel; tl != nil && *tl != "" { // a Desk has no tab
+			label += "/" + *tl
 		}
 		body = label + " · " + body
 	}
@@ -104,6 +106,7 @@ func AgentStatus(change model.StatusChange, state *model.State, notifyURL *strin
 // Post posts one notification (title: printable ASCII). Failures are logged once
 // (until a success); it waits for the POST, so run it in a goroutine.
 func Post(notifyURL, title, body string) {
+	defer recovered()
 	err := func() error {
 		req, err := http.NewRequest("POST", notifyURL, strings.NewReader(body))
 		if err != nil {
@@ -134,5 +137,13 @@ func Post(notifyURL, title, body string) {
 	}
 	if !ntfyErrorLogged.Swap(true) {
 		Logf("[notify] ntfy POST failed: %s", err)
+	}
+}
+
+// recovered ends a panic in a notification's goroutine with a log line: a notification is never worth the bridge,
+// whose end stops every Desk's turn.
+func recovered() {
+	if p := recover(); p != nil {
+		Logf("[notify] panic: %v\n%s", p, debug.Stack())
 	}
 }

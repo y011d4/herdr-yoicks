@@ -1,9 +1,12 @@
 package notify
 
 import (
+	"fmt"
 	"io"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 
@@ -58,6 +61,12 @@ func TestAgentStatus(t *testing.T) {
 	if got, want := <-posts, (post{"Claude ?? ? -> blocked", "text/plain", "proj/main · pane w0:p1"}); got != want {
 		t.Errorf("got %+v, want %+v", got, want)
 	}
+	// a Desk's: its label, no tab
+	AgentStatus(model.StatusChange{PaneID: "hl:personal", From: "working", To: "done",
+		Agent: &model.AgentInfo{Name: new("personal"), DisplayName: new("Personal")}}, state, &srv.URL)
+	if got, want := <-posts, (post{"Personal -> done", "text/plain", "Personal · pane hl:personal"}); got != want {
+		t.Errorf("a Desk's: got %+v, want %+v", got, want)
+	}
 	AgentStatus(model.StatusChange{PaneID: "w0:p1", To: "working"}, state, &srv.URL)
 	AgentStatus(change, state, nil)
 	AgentStatus(change, state, new(""))
@@ -74,5 +83,17 @@ func TestAgentStatus(t *testing.T) {
 	<-posts
 	if ntfyErrorLogged.Load() {
 		t.Error("a success should re-arm the failure log")
+	}
+}
+
+// A notification runs on a goroutine of its own: a bug in it (here a State it can't read) ends it with a log line,
+// never the bridge.
+func TestNotifyRecovers(t *testing.T) {
+	var logged []string
+	Logf = func(f string, a ...any) { logged = append(logged, fmt.Sprintf(f, a...)) }
+	defer func() { Logf = log.Printf }()
+	AgentStatus(model.StatusChange{PaneID: "w0:p1", To: "done"}, nil, new("http://127.0.0.1:1"))
+	if len(logged) != 1 || !strings.HasPrefix(logged[0], "[notify] panic: ") {
+		t.Errorf("logged %q", logged)
 	}
 }
