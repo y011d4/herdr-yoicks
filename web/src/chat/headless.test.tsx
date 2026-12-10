@@ -1282,6 +1282,34 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.equal($('#chat-log .chat-assistant').hasAttribute('data-expanded'), false, 'no menu of ours');
   });
 
+  it("Copy copies a post's Markdown as written: its tag, comment lines and suggestions out, its code blocks whole", async () => {
+    const copied: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
+    const code = '````md\n```sh\nmake test\n```\n<!-- a comment in the code: kept -->\n````';
+    const list = '## Plan\n\n- **build** it with `make`\n  - then read [the docs](https://example.com/docs)\n1. ship';
+    await deskChat([{ ...said, text: `<!-- topic site (w-a): the plan -->\n\n${list}\n<!-- topic site: a stray tag -->\n${code}\n\n---\n\nNext.\n\n<!-- suggest\n- go\n-->` }]);
+    const [first, second] = [...container.querySelectorAll<HTMLElement>('#chat-log .chat-assistant')];
+    await menu(first);
+    await choose('copy');
+    await act(() => new Promise<void>((r) => { setTimeout(r, 300); })); // past its menu's closing transition
+    await menu(second);
+    await choose('copy');
+    await flush();
+    assert.deepEqual(copied, [`${list}\n\n${code}`, 'Next.'], "the stray tag's line a blank one, as the chat reads it");
+  });
+
+  it('Copy on the user\'s message copies it as sent, its quote, topic and repository lines too; Reply quotes its words', async () => {
+    const copied: string[] = [];
+    vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
+    const sent = '> Replying to your message: The PR is ready\n\n> Topic: site — the plan\n\n> Repository: /home/u/site\n\nmerge **it**:\n\n```sh\ngh pr merge 7\n```';
+    await deskChat([user(sent)]);
+    await menu($('#chat-log .chat-user'));
+    await choose('copy');
+    await flush();
+    assert.deepEqual(copied, [sent]);
+    assert.equal($('#chat-log .chat-user').dataset.quote, '> Replying to my message: merge it: gh pr merge 7');
+  });
+
   it('takes a tap on what a reply quotes to that message, marking it, or says it is not shown; a reply to it quotes its words', async () => {
     const scrolled: Element[] = [];
     vi.spyOn(Element.prototype, 'scrollIntoView').mockImplementation(function (this: Element) { scrolled.push(this); });

@@ -25,12 +25,15 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
 - On a Desk, a tap on a message (on a PC a right click, or the ↩ in its top-right corner) offers **Reply**: the
   composer shows a line of that message (✕ cancels it), and what you send starts with it as a quote, so
   the orchestrator knows what you answer. A reply shows that line on top of its bubble; tapping it
-  scrolls to the message. The same menu has **Copy** (the whole message), the only item on a dim `[yoicks]` line.
+  scrolls to the message. The same menu has **Copy**: the whole message as the Markdown it was written in (its
+  headings, lists, code blocks and links as such; on your own, the quote, topic and repository lines it was sent with
+  too; never a post's hidden lines), the only item on a dim `[yoicks]` line.
   On the orchestrator's messages it also has **Add to to-do**: it sends the orchestrator that message's line
   (`> Add to to-do: …`) right away, and the orchestrator puts what the message leaves to you (a pick among the options it
   gave, a PR to merge) on the [to-do list](#todos), with its link or worker, and says what it added, or that there is nothing.
   Its bubble shows that message on top, as a reply's does.
-  On a phone a long press selects words as anywhere else, to copy a part of a message.
+  On a phone a long press selects words as anywhere else, to copy a part of a message (as shown, without its
+  Markdown; a mouse's selection too).
 - On a Desk, the folder button beside **+** says which repository your next message is about: **Any** (the
   orchestrator chooses, as without it), one of the Desk's own list (its **Repositories** in Settings → **Desks**), or
   one its agents are working in now (each shown by its name and its path from `~`, a long path cut in the middle; all
