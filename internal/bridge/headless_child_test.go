@@ -612,6 +612,50 @@ func TestHeadlessStopWaitsForAWriteInProgress(t *testing.T) {
 	b.waitStdin(t, `"request_id":"yoicks-stop"`)
 }
 
+// A child that outlived its stop (stopChild gave up on it, and a Clear, a Reload or ■ went on to start the next) is let
+// go as the next one starts, and its end, seen later, leaves the next one running.
+func TestHeadlessChildOutlivingItsStop(t *testing.T) {
+	b := runningHeadless(t)
+	h := b.srv.headless[b.name]
+	b.ok(t, "stop", "")
+	// still there, its model change unanswered
+	old := &hlChild{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}, stderr: &tailWriter{}, expected: true}
+	ack := make(chan string, 1)
+	h.mu.Lock()
+	h.child, h.acks["yoicks-model-1"], h.switches["yoicks-model-1"] = old, ack, "fake"
+	h.mu.Unlock()
+	h.op.Lock()
+	err := h.start(true) // as a Clear goes on once stopChild has given up
+	h.op.Unlock()
+	if err != nil {
+		t.Fatal(err)
+	}
+	select {
+	case _, open := <-ack:
+		if open {
+			t.Error("its model change answered as if it had gone through")
+		}
+	default:
+		t.Error("its model change still waits")
+	}
+	h.mu.Lock()
+	switches := len(h.switches)
+	h.mu.Unlock()
+	if switches != 0 {
+		t.Errorf("%d model changes pending", switches)
+	}
+	h.mu.Lock()
+	h.acks["yoicks-model-2"] = make(chan string, 1) // the next child's own
+	h.mu.Unlock()
+	h.exited(old, nil) // its end, at last
+	h.mu.Lock()
+	acks := len(h.acks)
+	h.mu.Unlock()
+	if v := b.view(t); v.PaneID == nil || v.Headless.Status != "idle" || acks != 1 {
+		t.Errorf("the next child after its end: %v %+v, %d acks", v.PaneID, v.Headless, acks)
+	}
+}
+
 // A shutdown between a crash and its restart: the restart never comes.
 func TestHeadlessShutdownStopsARestart(t *testing.T) {
 	r, clock := newHeadlessRunner(desk.OrchestratorDef{Name: "h1"}.In(t.TempDir()), ""), fakeherdr.NewFakeClock()

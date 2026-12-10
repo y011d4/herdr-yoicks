@@ -144,7 +144,7 @@ func (r *headlessRunner) watchAsk(toolUseID string) {
 		defer r.recoverAt("the question check")
 		r.mu.Lock()
 		alert := func() {}
-		if !r.asks[toolUseID] && r.child != nil {
+		if reached, ours := r.asks[toolUseID]; ours && !reached && r.child != nil { // (gone: its child ended, release)
 			alert = r.warn("question_route", "a question (AskUserQuestion) never reached the Desk: interrupt and ask again")
 		}
 		delete(r.asks, toolUseID)

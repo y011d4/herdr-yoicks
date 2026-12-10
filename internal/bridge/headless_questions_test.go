@@ -7,6 +7,7 @@ import (
 	"slices"
 	"strings"
 	"sync/atomic"
+	"syscall"
 	"testing"
 	"time"
 
@@ -168,6 +169,40 @@ func TestHeadlessSendBehindAQuestion(t *testing.T) {
 	}
 	if _, stdin := b.runs(t); strings.Contains(strings.Join(stdin, "\n"), "and this?") {
 		t.Errorf("a refused message was written: %q", stdin)
+	}
+}
+
+// A question on its way (in the stream, not at approve yet) when its child ends never comes: no question holds a send
+// while it is down, the next child takes messages at once, and isn't warned of it.
+func TestHeadlessQuestionOnItsWayWhenItsChildEnds(t *testing.T) {
+	b := runningHeadless(t)
+	h := b.srv.headless[b.name]
+	b.send(t, "askhold")
+	waitUntil(t, 5*time.Second, "the question in the stream", func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return len(h.asks) == 1
+	})
+	h.mu.Lock()
+	pid := h.child.cmd.Process.Pid
+	h.mu.Unlock()
+	syscall.Kill(pid, syscall.SIGKILL) // it crashes before approve
+	waitUntil(t, 10*time.Second, "its end", func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.restartTimer != nil
+	})
+	if status, out := b.post(t, "send", `{"text":"hello"}`); status != 409 || !strings.Contains(out, `"not_running"`) {
+		t.Errorf("send before the restart: %d %s", status, out)
+	}
+	waitUntil(t, 10*time.Second, "the restart", b.restartDue)
+	b.waitStatus(t, "done") // the next child, its restart's notice answered
+	if status, out := b.post(t, "send", `{"text":"hello"}`); status != 200 {
+		t.Fatalf("send to the next child: %d %s", status, out)
+	}
+	b.clock.Advance(askReachWait) // the question's check
+	if v := b.view(t); hasWarning(v, "question_route") {
+		t.Errorf("the next child warned of it: %+v", v.Headless.Warnings)
 	}
 }
 

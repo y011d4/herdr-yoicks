@@ -104,7 +104,7 @@ type headlessRunner struct {
 	pending      *hlPending          // the question waiting for the user
 	deferred     []HeadlessPending   // the ones put off: its turn went on, their answer comes as a message (Defer)
 	answering    map[string]bool     // those of them whose answer is being written (answerDeferred)
-	asks         map[string]bool     // AskUserQuestion tool_use ids: did each reach approve?
+	asks         map[string]bool     // its child's AskUserQuestion tool_use ids: did each reach approve?
 	served       map[string]bool     // the tool_use ids of the tool calls that reached the bridge, until their result
 	watches      map[string]*hlWatch // by pane
 	saved        []hlWatch           // the watches saved by an earlier bridge, re-armed at the first start
@@ -548,19 +548,14 @@ func (r *headlessRunner) Compact(focus string) error {
 	if err == nil && (r.model.Status == "working" || r.model.Status == "blocked" || r.pending != nil) { // a question comes mid-turn
 		err = &LifecycleError{Status: 409, Code: "busy", Message: "it is working: compact once its turn has ended"}
 	}
-	if err == nil {
-		r.model.Status, r.lastEvent = "working", r.clock.Now()
-	}
 	r.mu.Unlock()
+	if err == nil {
+		err = r.writeGated(c, strings.TrimSpace("/compact "+focus), nil)
+	}
 	if err != nil {
 		return err
 	}
-	text := strings.TrimSpace("/compact " + focus)
-	if err := c.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}}); err != nil {
-		return &LifecycleError{Status: 502, Code: "write_failed", Message: "could not write to claude: " + err.Error()}
-	}
 	r.log("compact")
-	r.onChange()
 	return nil
 }
 
