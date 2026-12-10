@@ -231,6 +231,29 @@ func TestHeadlessOutbox(t *testing.T) {
 	})
 }
 
+// A write that fails (a child that stopped reading stdin, or is ending) begins no turn: the status stays as it was.
+func TestHeadlessFailedWriteBeginsNoTurn(t *testing.T) {
+	for name, write := range map[string]func(r *headlessRunner, c *hlChild) error{
+		"a message": func(r *headlessRunner, c *hlChild) error { return r.writeTo(c, "hello", &SentMessage{Text: "hello"}) },
+		"compact":   func(r *headlessRunner, c *hlChild) error { return r.Compact("") },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newHeadlessRunner(desk.OrchestratorDef{Name: "h1"}.In(t.TempDir()), "")
+			in, stdin, err := os.Pipe()
+			if err != nil {
+				t.Fatal(err)
+			}
+			in.Close()
+			stdin.Close() // its stdin gone: every write fails
+			c := &hlChild{stdin: stdin, wlock: make(chan struct{}, 1)}
+			r.child, r.model.Status = c, "idle"
+			if err := write(r, c); err == nil || r.model.Status != "idle" {
+				t.Errorf("after a failed write: %v, status %s", err, r.model.Status)
+			}
+		})
+	}
+}
+
 func TestOutboxStep(t *testing.T) {
 	for _, c := range []struct {
 		state, event string

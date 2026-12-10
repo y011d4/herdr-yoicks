@@ -548,19 +548,14 @@ func (r *headlessRunner) Compact(focus string) error {
 	if err == nil && (r.model.Status == "working" || r.model.Status == "blocked" || r.pending != nil) { // a question comes mid-turn
 		err = &LifecycleError{Status: 409, Code: "busy", Message: "it is working: compact once its turn has ended"}
 	}
-	if err == nil {
-		r.model.Status, r.lastEvent = "working", r.clock.Now()
-	}
 	r.mu.Unlock()
+	if err == nil {
+		err = r.writeGated(c, strings.TrimSpace("/compact "+focus), nil)
+	}
 	if err != nil {
 		return err
 	}
-	text := strings.TrimSpace("/compact " + focus)
-	if err := c.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": text}}); err != nil {
-		return &LifecycleError{Status: 502, Code: "write_failed", Message: "could not write to claude: " + err.Error()}
-	}
 	r.log("compact")
-	r.onChange()
 	return nil
 }
 

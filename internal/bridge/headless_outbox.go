@@ -137,14 +137,21 @@ func (r *headlessRunner) write(content any, sent *SentMessage) error {
 
 // writeTo writes a user message to child c (never to a later one); it works on it from then. The user's
 // own (sent; nil: yoicks's) is kept as c's last, in the same step as the status: the turn's end, however
-// soon, finds it.
+// soon, finds it. Not written, it began no turn: the status it had is put back.
 func (r *headlessRunner) writeTo(c *hlChild, content any, sent *SentMessage) error {
 	r.gate.RLock()
 	defer r.gate.RUnlock()
+	return r.writeGated(c, content, sent)
+}
+
+// writeGated is writeTo with r.gate held (Compact holds it whole).
+func (r *headlessRunner) writeGated(c *hlChild, content any, sent *SentMessage) error {
 	line := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": content}}
 	var out *hlOutgoing
 	r.mu.Lock()
-	if r.child == c && r.model.Status != "working" && r.model.Status != "blocked" {
+	was := r.model.Status
+	marked := r.child == c && was != "working" && was != "blocked"
+	if marked {
 		r.model.Status, r.lastEvent = "working", r.clock.Now()
 	}
 	if sent != nil {
@@ -159,6 +166,9 @@ func (r *headlessRunner) writeTo(c *hlChild, content any, sent *SentMessage) err
 		r.mu.Lock()
 		if sent != nil && c.sent == sent {
 			c.sent = nil // never written: the composer still has it
+		}
+		if marked && r.child == c && r.model.Status == "working" {
+			r.model.Status = was
 		}
 		// and the chat shows none (its child may have ended meanwhile: undelivered, saved)
 		r.outbox = slices.DeleteFunc(r.outbox, func(o *hlOutgoing) bool { return o == out })
