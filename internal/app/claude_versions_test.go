@@ -130,6 +130,7 @@ func TestWorkerVersionCheck(t *testing.T) {
 	def := desk.OrchestratorDef{Name: "h1", Env: map[string]string{"CLAUDE_CONFIG_DIR": config}}
 	b := startBridge(t, desk.Config{Orchestrators: []desk.OrchestratorDef{def.In(t.TempDir())}}, nil, func(s *server) {
 		s.accounts = account.NewPaneCache(func(string) (string, error) { return acct, nil }, s.broadcastState, time.Minute, time.Now)
+		s.accounts.Go = s.bg.Go
 	})
 	for _, n := range []string{"8", "9"} { // p1 and p2, the world's own, have no session: never read
 		b.world.Add(fakeherdr.Pane{ID: "p" + n, Tab: "t" + n, Workspace: "w1", Agent: "claude", Status: "idle", Name: "w" + n, Cwd: "/work/5e55-" + n, Session: "5e55-" + n})

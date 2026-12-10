@@ -73,13 +73,19 @@ func answerLine(id string, isError bool) string {
 	return string(b)
 }
 
+// realHome is transcript.Home as the tests start.
+var realHome = transcript.Home
+
 // askPane is a bridge whose pane p9 (the agent docs, blocked) has the transcript lines and the screen screen draws from
 // what was typed into it; its clock moves on whenever the answer waits on it.
 func askPane(t *testing.T, lines []string, screen func(typed []string) string) *testBridge {
 	t.Helper()
-	old := transcript.Home
-	transcript.Home = t.TempDir()
-	t.Cleanup(func() { transcript.Home = old }) // after the bridge's own cleanup
+	// once per test, after its bridges' own cleanups: a second askPane (a loop's) keeps it, as the first's bridge, alive
+	// until the test ends, reads it (its lookups resolve transcripts)
+	if transcript.Home == realHome {
+		transcript.Home = t.TempDir()
+		t.Cleanup(func() { transcript.Home = realHome })
+	}
 	cwd := "/work/docs"
 	dir := filepath.Join(transcript.Home, ".claude", "projects", transcript.Slug(cwd))
 	os.MkdirAll(dir, 0o755)
