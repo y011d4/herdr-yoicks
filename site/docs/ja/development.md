@@ -103,6 +103,21 @@ systemctl --user daemon-reload && systemctl --user enable --now yoicks-claude-ca
 - **Yoicks の外:** 実行するのは、`claude-canary.sh install` が書き、あなたが有効にする 1 時間ごとの [systemd のユーザータイマー](./reference/files#systemd)です (スクリプト自体は、Claude Code の版が変わったときか 24 時間たったときだけ確かめます。`go` とチェックアウトが要ります)。
 - **止めるには:** `config.json` に `"canary": false` (読むのはスクリプトで、ブリッジではありません)、またはタイマーを無効にします。
 
+同じテストは、アカウントなしで、どの版の Claude Code でも実行できます。
+`CLAUDE_LIVE_API=fake` を付けると、ループバックの偽の Anthropic API (`tools/fakeapi`) がモデルの代わりに答えます。
+ログインは、一時的な `HOME` に置いた架空の `claude.ai` の認証ファイルです。
+あなたの `~/.claude` は読まれず、サブスクリプションの確認も Desk と同じく、手を加えずに行われます。
+確かめるのは Yoicks と Claude Code のつながりで、モデルのふるまいではありません。利用枠も使いません。
+`scripts/claude-matrix.sh` は、版のバイナリを npm から取ってきて (約 150 MB。レジストリの sha512 で確かめ、`~/.cache/yoicks/claude/<version>/` に置きます)、それでテストを実行します。
+ユーザー名前空間が使えるときは、ネットワークを切って (`unshare -rn`) 実行します:
+
+```bash
+sh scripts/claude-matrix.sh 2.1.341   # about 5 s once downloaded; needs go, curl, jq and openssl
+```
+
+`PASS`/`FAIL` の行と `{version, ok, failed}` を表示します。
+出力ディレクトリには、偽の API が受けたリクエストを含む全出力が残ります。版が新しいエンドポイントを呼ぶと、そこに 404 として出ます。
+
 ## Yoicks の開発 {#developing}
 
 Yoicks 自身のリポジトリで作業するときだけのものです。インストールしたプラグインには関係しません。

@@ -111,6 +111,21 @@ part of your weekly quota. When that quota runs low, stop it with `"canary": fal
 - **Turning it off:** `"canary": false` in `config.json` (the script reads it, not the bridge), or
   disable the timer.
 
+The same test also runs with no account, on any Claude Code version. With `CLAUDE_LIVE_API=fake`, a fake
+Anthropic API on loopback (`tools/fakeapi`) answers as the model, and the login is a made-up `claude.ai`
+credentials file in a temporary `HOME`: your own `~/.claude` is never read, and the subscription checks run as they
+do for a Desk, unchanged. It checks how Yoicks and Claude Code work together, not how a model behaves, and uses no
+quota. `scripts/claude-matrix.sh` downloads a version's binary from npm (about 150 MB, checked against the registry's
+sha512, kept in `~/.cache/yoicks/claude/<version>/`) and runs the test on it, offline when user namespaces allow it
+(`unshare -rn`):
+
+```bash
+sh scripts/claude-matrix.sh 2.1.341   # about 5 s once downloaded; needs go, curl, jq and openssl
+```
+
+It prints the `PASS`/`FAIL` lines and `{version, ok, failed}`. Its output directory keeps the full output, with the
+requests the fake API got: a new endpoint a version calls shows there as a 404.
+
 ## Developing Yoicks {#developing}
 
 Only for work on Yoicks's own repository; none of it affects a plugin you installed.

@@ -96,7 +96,8 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
 
 - A headless orchestrator stays on the Claude subscription (fail closed): its child's env is an
   allowlist (HOME PATH USER LOGNAME SHELL LANG LC_* TZ TMPDIR, TERM=dumb, then the entry's env; never
-  `HERDR_*`, which would make herdr's hooks report it as a pane, nor a billing variable), and its argv
+  `HERDR_*`, which would make herdr's hooks report it as a pane, nor a billing variable; only the claudelive test
+  adds to it, `extraEnv`), and its argv
   never has `--bare` or `--dangerously-skip-permissions`. An entry env with `ANTHROPIC_*`,
   `CLAUDE_CODE_USE_*` or `AWS_BEARER_TOKEN_BEDROCK` is refused, and so is one with `HOME` or
   `XDG_CONFIG_HOME` (the checks, the account and the chat read the bridge's home); before each start `claude auth status
@@ -148,6 +149,17 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   state `claudeCheck`, a `canary` warning on the Desks while it failed, the version warning
   tells it, and a failed check alerts once (`orchestrator_alert` with no name, ntfy,
   `notification.show`).
+- **The fake API**: `CLAUDE_LIVE_API=fake` runs the same test on no account, on any Claude Code version: `tools/fakeapi`
+  (httptest, loopback) answers as the model by the messages' content (a call with tools is the main loop's, one
+  without a side call; SSE with the `anthropic-ratelimit-unified-*` headers, HEAD `/api/hello`, count_tokens; anything
+  else a 404 in its request log, which the test prints), reached through `ANTHROPIC_BASE_URL` in the test-only
+  `extraEnv` (added after the env allowlist, as `extraArgs` is to the argv; never set in production), the login a
+  made-up `claude.ai` credentials file in a temp `HOME`, so the billing checks pass as they are. Beside plan §8's items:
+  `compact`, `no_unknown_events` (every line a known event with its fields), `lifecycle` (each message written with a
+  uuid ended, from `lifecycleSince`) in both modes, and `rules_loaded` (the test Desk's rules.md mark in every main-loop
+  request) in the fake one. `scripts/claude-matrix.sh <version>` downloads a version's binary from npm (its sha512
+  checked, cached in `~/.cache/yoicks/claude/<version>/`) and runs it, under `unshare -rn` (loopback only) where it
+  can; 2.1.331–2.1.341 pass in about 5 s each. It checks the plumbing, never a model's behaviour (the canary's job).
 - The `mcp_call` warning doesn't read Claude Code's error text: the MCP middleware notes the
   `_meta["claudecode/toolUseId"]` of each `tools/call` (`served`), the stream model reports each yoicks
   tool's result, and an `is_error` one for an id never served failed before reaching the bridge.
