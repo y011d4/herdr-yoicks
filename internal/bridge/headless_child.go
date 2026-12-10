@@ -466,6 +466,9 @@ func (r *headlessRunner) spawn(argv, env []string) error {
 		// it is the running child before its first line is read or its exit seen: neither may
 		// find another child (the init check would be skipped, a dead child left as running)
 		r.mu.Lock()
+		if old := r.child; old != nil { // it outlived stopChild, which gave up on it: its end, if it comes, finds this one
+			r.release(old)
+		}
 		r.child, r.lastEvent, c.epoch = c, r.clock.Now(), r.epoch
 		c.lifecycle = atLeast(r.model.version, lifecycleSince)
 		// the questions on their way too: the child before announced them, and they never come now
@@ -661,17 +664,9 @@ func (r *headlessRunner) watchSilence(c *hlChild) {
 	}
 }
 
-// exited follows the child's end: asked for, or a crash to restart after. One that ended after the next began (it
-// outlived stopChild) settles only its own messages: the rest is the running child's.
-func (r *headlessRunner) exited(c *hlChild, werr error) {
-	r.mu.Lock()
-	if r.child != c {
-		r.outboxEnded(c)
-		r.mu.Unlock()
-		r.log("pid %d ended, replaced already", c.cmd.Process.Pid)
-		r.onChange()
-		return
-	}
+// release lets child c go (r.mu held): it is no longer the running one, at its end or, where it outlived stopChild, as
+// the next one begins (spawn). Its requests are answered (closed), its question denied, its messages settled.
+func (r *headlessRunner) release(c *hlChild) {
 	r.child = nil
 	for id, ch := range r.acks {
 		close(ch)
@@ -680,6 +675,18 @@ func (r *headlessRunner) exited(c *hlChild, werr error) {
 	clear(r.switches)
 	r.denyPending("the orchestrator ended")
 	r.outboxEnded(c)
+}
+
+// exited follows the child's end: asked for, or a crash to restart after. One that outlived stopChild was let go as the
+// next one began: the rest is that one's.
+func (r *headlessRunner) exited(c *hlChild, werr error) {
+	r.mu.Lock()
+	if r.child != c {
+		r.mu.Unlock()
+		r.log("pid %d ended, replaced already", c.cmd.Process.Pid)
+		return
+	}
+	r.release(c)
 	busy := r.model.Status == "working" || r.model.Status == "blocked"
 	how := "exit 0"
 	if werr != nil {
