@@ -3,7 +3,8 @@
 The plugin manifest and the scripts that build, release and deploy it. The setup for humans and releasing are the
 docs' Development page (`site/docs/en/development.md`), which also has the Claude Code canary (`claude-canary.sh`) and
 the check of any Claude Code version on a fake API (`claude-matrix.sh <version>`: internal/app/CLAUDE.md, Tests; CI runs it on the last 10 versions,
-`.github/workflows/claude-matrix.yml`).
+`.github/workflows/claude-matrix.yml`), and `claude-versions.sh` (its test: `claude_versions_test.go`), the matrix's `weigh` of
+the supported list and the `issue` that says when it should change.
 
 - `herdr-plugin.toml` — actions/panes call `./bin/yoicks`. `[[startup]]` runs the start action's `./bin/yoicks start`
   at each herdr server start (herdr 0.9.5's `run_plugin_startup_hooks`: once the session is restored and the socket is

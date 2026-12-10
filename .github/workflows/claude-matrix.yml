@@ -30,6 +30,7 @@ on:
       - internal/app/headless_live_test.go
       - internal/question/tui_live_test.go
       - scripts/claude-matrix.sh
+      - scripts/claude-versions.sh
       - .github/workflows/claude-matrix.yml
 
 permissions:
@@ -131,20 +132,24 @@ jobs:
 
   # One table for the run (the job's summary page), from each version's result.json, each version marked when the
   # supported list (internal/app/claude-versions.txt) has it; then, on a run over the last 10, whether that list should
-  # change: it holds the last 10 that passed both checks, Desk and worker, and nothing older (no advice while one of
-  # them has no verdict, or none passed). Red when any version failed or gave no result.
-  # results.json (every version's {version, ok, failed}) is what a later step builds on.
+  # change (scripts/claude-versions.sh weigh): it holds the last 10 that passed both checks, Desk and worker, and nothing
+  # older; one of them failing is flagged, not dropped (no advice while one has no verdict). Its advice is the job's
+  # output, for the issue job. Red when any version failed or gave no result.
   summary:
     needs: [versions, check]
     if: always() && needs.versions.result == 'success'
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    outputs:
+      advice: ${{ steps.summary.outputs.advice }}
     steps:
       - name: Checkout the supported list
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-          sparse-checkout: internal/app/claude-versions.txt
+          sparse-checkout: |
+            internal/app/claude-versions.txt
+            scripts/claude-versions.sh
           sparse-checkout-cone-mode: false
 
       - name: Download the results
@@ -154,6 +159,7 @@ jobs:
           path: results
 
       - name: Summary
+        id: summary
         env:
           VERSIONS: ${{ needs.versions.outputs.versions }}
           LAST: ${{ needs.versions.outputs.last }}
@@ -185,45 +191,43 @@ jobs:
             printf '%s\n' "$listed" | grep -qxF "$v" && in=yes
             echo "| $v | $in | $(cell "$d" headless) | $(cell "$d" tui) | $(echo "$r" | jq -r '.failed | join(", ")') |" >> "$GITHUB_STEP_SUMMARY"
           done | jq -s . > results.json
-          # versions <jq expression over $listed, $last, $passed, $want (what the list should hold) and $missing (no
-          # verdict: no result, its job failing before its checks, or only `<surface>:incomplete`, checks that stopped
-          # before telling anything; after a failed item, `incomplete` only says the rest wasn't reached)>: those versions,
-          # oldest first, space-separated
-          versions() {
-            jq -r --arg listed "$listed" --argjson last "$LAST" "(\$listed | split(\"\n\")) as \$listed
-              | map(select(.ok) | .version) as \$passed | (\$last - (\$last - \$passed)) as \$want
-              | map(select(.failed | index(\"no result\") or (length > 0 and all(endswith(\":incomplete\")))) | .version) as \$missing
-              | $1 | join(\" \")" results.json | tr ' ' '\n' | sort -V | paste -sd' ' -
-          }
-          {
-            echo
-            echo "#### The supported list"
-            echo
-            missing=$(versions '$last - ($last - $missing)') want=$(versions '$want')
-            if [ "$LAST" = "[]" ]; then
-              echo "Versions given by hand: only a run over the last 10 weighs the list."
-            elif [ -n "$missing" ]; then
-              echo "No verdict for $missing (its job, or a check, stopped before telling): run again before weighing the list."
-            elif [ -z "$want" ]; then
-              echo "None of the last 10 passed: no list to propose (it can't be empty)."
-            else
-              add=$(versions '$want - $listed') drop=$(versions '$listed - $want')
-              failed=$(versions '$last - $passed')
-              if [ -z "$add$drop" ]; then
-                echo "It holds what it should, the last 10 versions that passed: $want."
-              else
-                echo "It should change, to the last 10 versions that passed:"
-                echo
-                for v in $add; do echo "- add $v"; done
-                for v in $drop; do
-                  case " $failed " in *" $v "*) why="failed" ;; *) why="no longer among the last 10" ;; esac
-                  echo "- drop $v ($why)"
-                done
-                echo
-                echo '```'
-                printf '%s\n' $want
-                echo '```'
-              fi
-            fi
-          } >> "$GITHUB_STEP_SUMMARY"
+          # no verdict: no result, its job failing before its checks, or only `<surface>:incomplete`, checks that stopped
+          # before telling anything (after a failed item, `incomplete` only says the rest wasn't reached)
+          sh scripts/claude-versions.sh weigh results.json "$LAST" > advice.json
+          { echo; echo "#### The supported list"; echo; jq -r .body advice.json; } >> "$GITHUB_STEP_SUMMARY"
+          echo "advice=$(jq -c . advice.json)" >> "$GITHUB_OUTPUT"
+
+      - name: Fail on a failed version
+        run: |
           jq -e 'all(.ok)' results.json > /dev/null || { echo "failed: $(jq -r 'map(select(.ok | not) | .version) | join(" ")' results.json)" >&2; exit 1; }
+
+  # The one issue that says when the supported list should change (scripts/claude-versions.sh issue: label
+  # claude-versions, opened by GitHub Actions): opened or updated with the summary's advice, closed once the list holds
+  # what it should, left alone without advice; never from a PR. No bot PR: one made with GITHUB_TOKEN would start no
+  # workflow, so no CI; a worker makes it, woken through the Claude Code versions schedule template. Its own job, so
+  # only it can write issues.
+  issue:
+    needs: summary
+    if: always() && github.event_name != 'pull_request' && needs.summary.outputs.advice != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - name: Checkout the script
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: scripts/claude-versions.sh
+          sparse-checkout-cone-mode: false
+
+      - name: Open, update or close the issue
+        env:
+          ADVICE: ${{ needs.summary.outputs.advice }}
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          printf '%s\n' "$ADVICE" > "$RUNNER_TEMP/advice.json"
+          sh scripts/claude-versions.sh issue "$RUNNER_TEMP/advice.json" "$RUN_URL"

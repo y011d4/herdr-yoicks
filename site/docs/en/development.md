@@ -140,6 +140,14 @@ the Claude Code versions Yoicks supports, one per line: the last 10 published th
 the worker's, one list for both. A version that falls out of the last 10 is dropped. The bridge embeds the list, the
 matrix weighs it, and `claude-canary.sh` says whether the version it checked is in it.
 
+The list changes only through a PR. When a nightly run (or one by hand over the last 10) finds it should change, the
+workflow opens one GitHub issue labelled `claude-versions` (`scripts/claude-versions.sh`), or updates the open one: its
+title is the change (`add`, `drop`, `failing`), its body the list it should hold and a link to the run. A version that
+failed is flagged, not dropped: a listed one stays in the proposed list until someone tells a break in Yoicks from a
+failure of the check itself (every one of the last 10 failing the same item points at the check). The next run that
+finds the list as it should be closes the issue. A PR the workflow opened itself would start no CI, so a worker makes
+it: the [Claude Code versions](./guide/schedules#claude-versions) schedule template wakes a Desk on the issue.
+
 On a version outside the list, nothing is refused; the Desk shows a warning:
 
 - **Its own `claude`** (`version`, at each start): the version is newer than the supported ones (not in the
@@ -156,7 +164,7 @@ Only for work on Yoicks's own repository; none of it affects a plugin you instal
 | Behavior | Decided by | Where |
 |---|---|---|
 | CI | the repository | `.github/workflows/ci.yml` |
-| The Claude Code matrix | the repository | `.github/workflows/claude-matrix.yml`: the last 10 Claude Code versions on the fake API, nightly |
+| The Claude Code matrix | the repository | `.github/workflows/claude-matrix.yml`: the last 10 Claude Code versions on the fake API, nightly; an issue when the [supported list](#supported-versions) should change |
 | The e2e checks | the repository | `tools/e2e/`; CI runs Tier 1 on every PR and every push to main |
 | PR screenshots | the repository | `screenshots.yml` shoots main's and the PR's screens, `screenshots-publish.yml` compares them and sets the `screenshots` status |
 | Approving changed screenshots | the maintainer | ticking the box in the bot's comment on the PR, for the changed component shots (the few full screens are shown, not approved); nothing else approves |
