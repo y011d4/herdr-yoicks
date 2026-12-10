@@ -167,6 +167,10 @@ no file tools. Any other permission is denied without asking, and its directory'
 themselves are ordinary agents under your own permission prompts; this boundary is about what each orchestrator,
 and so each account, sees.
 
+What it sends a worker (`agent_prompt`, `agent_start`'s first task) reaches it only as a message: control characters
+are taken out (line breaks and tabs stay), and a text starting with `!` (which Claude Code would run as a shell
+command) or with `/` (a slash command) other than `/exit` is refused, the orchestrator told why.
+
 ### Claude Code's prompt suggestions {#prompt-suggestions}
 
 After a turn, Claude Code can grey a suggested next prompt into a worker's empty input box. Read as

@@ -124,6 +124,12 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   `subtle.ConstantTimeCompare`; anything else is a 401), written only into its 0600 mcp.json; go-sdk
   also refuses a non-localhost Host. Its tools reach only that orchestrator's Claude account, as the
   CLI's do; no shell, and every other permission is denied without asking.
+- What a Desk sends an agent goes through `deskText` (headless_wakeups.go), in `prompt`, the one place `agent_prompt`
+  and `agent_start`'s task reach herdr's `agent.prompt` (`agent_start` checks its task before it starts a worker too):
+  control characters (C0, DEL, C1) taken out but line breaks and tabs, as they would act as keys in the agent's input;
+  a text whose first non-space character is `!` (Claude Code's shell escape) refused, and so is one starting with `/`
+  but `deskSlashCommands` (`/exit`, the one the rules name), each refusal saying why. The CLI's `agent prompt` is a
+  shell's, which can do as much itself: not checked.
 
 ## Tests
 

@@ -191,6 +191,19 @@ func TestHeadlessPromptPurpose(t *testing.T) {
 	if res := call(map[string]any{"name": "w1", "text": "do it", "purpose": strings.Repeat("x", 61)}); !res.IsError || len(b.world.Prompts()) != 0 {
 		t.Fatalf("a long purpose: %+v, %d prompts", res, len(b.world.Prompts()))
 	}
+	// a text that wouldn't reach it as a message is refused, saying why, before anything is sent (deskText)
+	for text, why := range map[string]string{"!ls": "shell command", " \n\t!ls": "shell command", "\u001b!ls": "shell command",
+		"/clear": "slash command", "/exit now": "slash command", "/": "slash command"} {
+		if res := call(map[string]any{"name": "w1", "text": text}); !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, why) || len(b.world.Prompts()) != 0 {
+			t.Fatalf("%q: %+v, %d prompts", text, res, len(b.world.Prompts()))
+		}
+	}
+	// what goes out has its control characters but line breaks and tabs taken out
+	call(map[string]any{"name": "w1", "text": "fix /api\n\tthen\u001b[201~ \r\u0007tell\u009b me"})
+	call(map[string]any{"name": "w1", "text": " /exit\n"})
+	if got := b.world.Prompts(); len(got) != 2 || got[0].Text != "fix /api\n\tthen[201~ tell me" || got[1].Text != " /exit\n" {
+		t.Fatalf("prompts %q", got)
+	}
 	call(map[string]any{"name": "w1", "text": "do it", "purpose": "READMEを\n直す"})
 	call(map[string]any{"name": "w1", "text": "and this"}) // none: it keeps its purpose
 	b.world.Set("w1p", "blocked")
@@ -352,6 +365,11 @@ func TestHeadlessStartWithABlankTask(t *testing.T) {
 	// a purpose too long is refused before anything starts
 	res, err := cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w-x", "cwd": t.TempDir(), "purpose": strings.Repeat("x", 61)}})
 	if err != nil || !res.IsError || len(calls) != 0 {
+		t.Fatalf("%v %+v %v", err, res, calls)
+	}
+	// and a task that wouldn't reach it as a message (deskText)
+	res, err = cs.CallTool(ctx, &mcp.CallToolParams{Name: "agent_start", Arguments: map[string]any{"name": "w-x", "cwd": t.TempDir(), "outside_repo": "a quick lookup", "task": "!ls"}})
+	if err != nil || !res.IsError || !strings.Contains(res.Content[0].(*mcp.TextContent).Text, "shell command") || len(calls) != 0 {
 		t.Fatalf("%v %+v %v", err, res, calls)
 	}
 	// so is a dir outside a git checkout (an organisation's folder above its repositories, say)
