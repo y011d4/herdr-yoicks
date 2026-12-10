@@ -329,6 +329,30 @@ func TestAskNext(t *testing.T) {
 	}
 }
 
+// A dialog drawn as text above another menu's rows (a command a permission prompt shows, as 2.1.341 draws one) is no
+// dialog: an answer's digit would press the prompt's.
+func TestAskAbovePromptRows(t *testing.T) {
+	const rows = "\n Do you want to proceed?\n ❯ 1. Yes\n   2. Yes, and always allow access to /tmp\n   3. No\n tab to amend · esc to cancel"
+	for _, c := range []struct {
+		screen string
+		qs     []ask
+		as     []Answer
+		qi     int
+	}{
+		{"q1.txt", threeQs, []Answer{{Pick: []string{"main"}}, {Pick: []string{"Fields"}}, {Pick: []string{"Table"}}}, 0},
+		{"review.txt", threeQs, []Answer{{Text: "docs/x"}, {Pick: []string{"Fields", "Errors"}, Text: "Glossary"}, {Pick: []string{"List"}}}, 3},
+		{"v341-q1.txt", qs339, []Answer{{Pick: []string{"main"}}, {Pick: []string{"Fields"}}, {Pick: []string{"apple"}}}, 0},
+		{"v341-review-quoted.txt", quotedQs, quotedAs339, 2},
+	} {
+		if key, _, _, err := askNext(parseAsk(dialog(t, c.screen)), c.qs, c.as, c.qi, false); err != nil || key == (Key{}) {
+			t.Fatalf("%s alone: %q %v", c.screen, key, err)
+		}
+		if key, _, _, err := askNext(parseAsk(dialog(t, c.screen)+rows), c.qs, c.as, c.qi, false); err == nil {
+			t.Errorf("%s above a prompt's rows: %q", c.screen, key)
+		}
+	}
+}
+
 // The review's answer against the answer sent (testdata/ask-dialog/review-quoted.txt shows the quoting).
 func TestSameAnswer(t *testing.T) {
 	for _, c := range []struct {

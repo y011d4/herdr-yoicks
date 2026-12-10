@@ -274,13 +274,20 @@ func parseAsk(screen string) *askScreen {
 	s.question = strings.Join(question, " ")
 	notesCol := -1 // the Notes line's column: lines under it at that column go on with its text
 	optCol := -1   // the last option's text column: a line indented to it goes on with it, even one reading "2. …"
+	// rows under its hint are another menu's, which a dialog drawn as text above it (a command a permission prompt shows)
+	// would take their digits for: that is no dialog this reads
+	below := func(i int) bool { return slices.ContainsFunc(rest[i+1:], askOption.MatchString) }
 list:
-	for _, l := range rest {
+	for i, l := range rest {
 		t := model.JSTrim(l)
 		indent := indentOf(l)
 		switch {
+		case s.chat != nil && menuHint.MatchString(model.ASCIILower(l)) && below(i):
+			return nil
 		case s.chat != nil && menuHint.MatchString(model.ASCIILower(l)):
 			return s // the hint: only under Chat about this, as a preview or notes may hold its words
+		case s.v339 && hint339(l, optCol) && below(i):
+			return nil
 		case s.v339 && hint339(l, optCol):
 			s.hint = true
 			break list
@@ -328,7 +335,7 @@ list:
 		}
 	}
 	// v339's Submit tab: these two rows alone (a question's tab has at least two options and Type something)
-	if s.v339 && len(s.options) == 2 && s.next == nil && s.options[0].label == "Submit answers" && s.options[1].label == "Cancel" {
+	if s.v339 && s.hint && len(s.options) == 2 && s.next == nil && s.options[0].label == "Submit answers" && s.options[1].label == "Cancel" {
 		as := answers339(head)
 		return &askScreen{v339: true, review: true, submit: 1, answers: as, unanswered: slices.Contains(as, "")}
 	}
@@ -354,9 +361,10 @@ func answers339(lines []string) (answers []string) {
 }
 
 // parseReview reads the Submit tab's answers and its Submit answers. A long question's lines start with │ there too
-// (" │ ● <question>", " │   <its next line>": testdata/ask-dialog/review-long.txt), as on its own tab.
+// (" │ ● <question>", " │   <its next line>": testdata/ask-dialog/review-long.txt), as on its own tab. Its two rows
+// are the screen's last (others under them are another menu's: parseAsk's below), or there is no Submit answers.
 func (s *askScreen) parseReview(lines []string) {
-	inAnswer := false
+	inAnswer, rows := false, 0
 	for _, l := range lines {
 		t := model.JSTrim(strings.TrimLeft(model.JSTrim(l), "│"))
 		switch {
@@ -371,10 +379,13 @@ func (s *askScreen) parseReview(lines []string) {
 			if model.JSTrim(m[3]) == "Submit answers" {
 				s.submit, _ = strconv.Atoi(m[2])
 			}
-			inAnswer = false
+			inAnswer, rows = false, rows+1
 		case inAnswer && t != "":
 			s.answers[len(s.answers)-1] += " " + t
 		}
+	}
+	if rows != 2 {
+		s.submit = 0
 	}
 }
 

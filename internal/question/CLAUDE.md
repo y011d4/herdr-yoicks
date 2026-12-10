@@ -19,7 +19,8 @@ a `Clock`); `prompt.go`, pure, a permission prompt's `ParsePrompt` and `PromptId
   done is the dialog gone. `{chat}` goes to Chat about this, or from 2.1.339 presses Esc; a single-select pick is
   refused while its Type something holds text (2.1.339 would send the text as the pick's notes). A screen not showing
   the transcript's question, a tab its keys didn't move to (`expect`: the PC answered), a field holding other text, a
-  review listing other answers, or a key not shown within 2 s stops it: 409 `question_changed` with `step`; ≤ 60
+  review listing other answers, a dialog with another menu's rows under it (one drawn as text in a permission prompt's
+  command, whose digit would press the prompt's: `parseAsk`'s `below`), or a key not shown within 2 s stops it: 409 `question_changed` with `step`; ≤ 60
   keys, 15 s. One answer per pane at a time (`server.answering`, `/input`'s press too: 409 `answer_in_progress`;
   `/input`'s other input and `/scroll` are refused while one types). Chat about this's text, and a prompt's, go once the agent's turn has ended
   (`tellAfterTurn`: `agent.get` each 250 ms on the server's clock until idle/done, blocked under another
