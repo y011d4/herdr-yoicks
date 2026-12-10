@@ -471,8 +471,7 @@ func (r *headlessRunner) spawn(argv, env []string) error {
 		}
 		r.child, r.lastEvent, c.epoch = c, r.clock.Now(), r.epoch
 		c.lifecycle = atLeast(r.model.version, lifecycleSince)
-		// the questions on their way too: the child before announced them, and they never come now
-		r.model.inited, r.model.unreadableRun, r.model.yoicksUses, r.served, r.asks = false, 0, nil, map[string]bool{}, map[string]bool{}
+		r.model.inited, r.model.unreadableRun, r.model.yoicksUses, r.served = false, 0, nil, map[string]bool{}
 		r.model.compact = nil // one the child before was in the middle of ended with it
 		r.model.expectTools, r.model.expectMCP = headlessTools(r.tools), true
 		r.model.Status = "idle"
@@ -665,7 +664,8 @@ func (r *headlessRunner) watchSilence(c *hlChild) {
 }
 
 // release lets child c go (r.mu held): it is no longer the running one, at its end or, where it outlived stopChild, as
-// the next one begins (spawn). Its requests are answered (closed), its question denied, its messages settled.
+// the next one begins (spawn). Its requests are answered (closed), its question denied, its messages settled, and its
+// questions on their way never come.
 func (r *headlessRunner) release(c *hlChild) {
 	r.child = nil
 	for id, ch := range r.acks {
@@ -675,6 +675,7 @@ func (r *headlessRunner) release(c *hlChild) {
 	clear(r.switches)
 	r.denyPending("the orchestrator ended")
 	r.outboxEnded(c)
+	clear(r.asks)
 }
 
 // exited follows the child's end: asked for, or a crash to restart after. One that outlived stopChild was let go as the

@@ -172,8 +172,8 @@ func TestHeadlessSendBehindAQuestion(t *testing.T) {
 	}
 }
 
-// A question on its way (in the stream, not at approve yet) when its child ends never comes: the next child takes
-// messages at once, and isn't warned of it.
+// A question on its way (in the stream, not at approve yet) when its child ends never comes: no question holds a send
+// while it is down, the next child takes messages at once, and isn't warned of it.
 func TestHeadlessQuestionOnItsWayWhenItsChildEnds(t *testing.T) {
 	b := runningHeadless(t)
 	h := b.srv.headless[b.name]
@@ -187,6 +187,14 @@ func TestHeadlessQuestionOnItsWayWhenItsChildEnds(t *testing.T) {
 	pid := h.child.cmd.Process.Pid
 	h.mu.Unlock()
 	syscall.Kill(pid, syscall.SIGKILL) // it crashes before approve
+	waitUntil(t, 10*time.Second, "its end", func() bool {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.restartTimer != nil
+	})
+	if status, out := b.post(t, "send", `{"text":"hello"}`); status != 409 || !strings.Contains(out, `"not_running"`) {
+		t.Errorf("send before the restart: %d %s", status, out)
+	}
 	waitUntil(t, 10*time.Second, "the restart", b.restartDue)
 	b.waitStatus(t, "done") // the next child, its restart's notice answered
 	if status, out := b.post(t, "send", `{"text":"hello"}`); status != 200 {
