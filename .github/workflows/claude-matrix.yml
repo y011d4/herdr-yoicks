@@ -175,9 +175,10 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           for v in $(echo "$VERSIONS" | jq -r '.[]'); do
             d=results/claude-$v
-            # its one result, whole, for this version; anything else (none, empty, two, another shape) is no result
-            r=$(jq -cse --arg v "$v" 'if length == 1 and (.[0] | type == "object" and .version == $v and (.ok | type) == "boolean"
-              and (.failed | type) == "array") then .[0] else empty end' "$d/result.json" 2>/dev/null) ||
+            # its one result, whole, for this version: ok exactly when no item failed, each a name; anything else (none,
+            # empty, two, another shape) is no result
+            r=$(jq -cse --arg v "$v" 'if length == 1 and (.[0] | type == "object" and .version == $v and (.failed | type) == "array"
+              and all(.failed[]; type == "string") and .ok == (.failed == [])) then .[0] else empty end' "$d/result.json" 2>/dev/null) ||
               r=$(jq -nc --arg v "$v" '{version: $v, ok: false, failed: ["no result"]}')
             echo "$r"
             in=no
