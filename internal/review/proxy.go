@@ -55,7 +55,9 @@ var (
 
 // critPagePolicy is the CSP of crit's page, which runs in the app's origin, beside its token: only crit's own scripts
 // run (its files, and the inline ones the page came with, by hash: no other inline script, handler or javascript: url),
-// so what it shows of a repository or a PR can't run code there.
+// so what it shows of a repository or a PR can't run code there. Of other sites' images (crit shows a Markdown file's,
+// a comment's and the PR description's as written) only GitHub's load: github.com and *.githubusercontent.com, both
+// ends of a blob's ?raw=true and an attachment's redirect; any other site's would learn who looked, and when.
 func critPagePolicy(page []byte) string {
 	scripts := "'self' 'wasm-unsafe-eval'"
 	for _, m := range inlineScriptRe.FindAllSubmatch(page, -1) {
@@ -65,7 +67,7 @@ func critPagePolicy(page []byte) string {
 		}
 	}
 	return "default-src 'self'; script-src " + scripts + "; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; " +
-		"font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https:; connect-src 'self'; " +
+		"font-src 'self' data: https://fonts.gstatic.com; img-src 'self' data: blob: https://github.com https://*.githubusercontent.com; connect-src 'self'; " +
 		"worker-src 'self' blob:; object-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'self'"
 }
 
@@ -160,8 +162,8 @@ func (rv *Review) newProxy(target *url.URL) *httputil.ReverseProxy {
 // Serve serves /crit/<id>/… (pathname, as escaped): the review's page, to its cookie. A tab's first request,
 // /crit/<id>/?code=…, trades the POST's one-time code for that cookie, and goes on to the page without it.
 func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string) {
-	// every answer here, crit's and the bridge's: img-src lets an image of a PR's markdown come from any https site, which
-	// isn't told the page's address (nor the code's)
+	// every answer here, crit's and the bridge's: GitHub, where a PR's images come from, isn't told the page's address
+	// (nor the code's)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Referrer-Policy", "no-referrer")
 	id, rest, _ := strings.Cut(strings.TrimPrefix(pathname, "/crit/"), "/")

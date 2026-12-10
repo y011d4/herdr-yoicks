@@ -244,6 +244,36 @@ func TestReview(t *testing.T) {
 			t.Errorf("the page's policy %q lacks %q", csp, want)
 		}
 	}
+	// its images: crit's own, and GitHub's (both ends of its redirects: a blob's ?raw=true, an attachment), no other site's
+	var img []string
+	for _, d := range strings.Split(csp, ";") {
+		if f := strings.Fields(d); len(f) > 0 && f[0] == "img-src" {
+			img = f[1:]
+		}
+	}
+	shows := func(u string) bool { // CSP's matching of an https URL against img's scheme and host sources
+		host, _, _ := strings.Cut(strings.TrimPrefix(u, "https://"), "/")
+		return slices.ContainsFunc(img, func(s string) bool {
+			h, ok := strings.CutPrefix(s, "https://")
+			return s == "https:" || ok && (h == host || strings.HasPrefix(h, "*.") && strings.HasSuffix(host, h[1:]))
+		})
+	}
+	for u, want := range map[string]bool{
+		"https://github.com/o/r/blob/0123abc/shot.png?raw=true":           true,
+		"https://raw.githubusercontent.com/o/r/0123abc/shot.png":          true,
+		"https://github.com/user-attachments/assets/0123":                 true,
+		"https://private-user-images.githubusercontent.com/1/2.png?jwt=x": true,
+		"https://img.shields.io/badge/x-y-green.svg":                      false,
+		"https://example.com/pixel.gif":                                   false,
+		"https://githubusercontent.com.example.com/x.png":                 false,
+	} {
+		if shows(u) != want {
+			t.Errorf("img-src %q shows %s: %v, want %v", img, u, !want, want)
+		}
+	}
+	if !slices.Equal(img[:min(3, len(img))], []string{"'self'", "data:", "blob:"}) {
+		t.Errorf("img-src %q: crit's own images ('self', data:, blob:) first", img)
+	}
 	// crit's own script stays one; a repository's file is never a script here, and opened as a page runs none
 	for p, want := range map[string][2]string{
 		"app.js":          {"text/javascript; charset=utf-8", ""},

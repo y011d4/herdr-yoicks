@@ -90,9 +90,11 @@
   repository's file it serves is never a script there, and opened as a page is sandboxed. A flaw in crit's own scripts
   would still reach the token: review untrusted PRs knowing that. crit's sharing to its cloud is off (`CRIT_SHARE_URL` empty; its share and sign-in routes refused), and
   so is its update check.
-- crit shows the images of a Markdown file or a comment as they are written, so an image on another site
-  (`https://…`) loads from that site as the page opens: whoever serves it sees your IP address and when you looked. The
-  review's page has `Referrer-Policy: no-referrer`, so that site isn't told the page's address.
+- crit shows the images of a Markdown file, a comment or the PR's description as they are written, and an image on
+  another site would load from that site as the page opens, telling it your IP address and when you looked. So the
+  review's page loads other sites' images from GitHub alone (`github.com` and `*.githubusercontent.com`, where a PR's
+  screenshots and a file's `?raw=true` images are): GitHub sees that you looked, and any other site's image (a badge
+  from shields.io, say) isn't shown. The page has `Referrer-Policy: no-referrer`, so GitHub isn't told its address.
 - The agent a review's comments go to answers them in crit with its own shell, as anything it runs: the message asks it
   to answer with `crit comment` alone, never `crit share` or `crit push`, but that is a request, not a lock. Those
   replies reach the review's page only while crit's daemon runs; the bridge stops it when the review ends. Your
