@@ -1,25 +1,18 @@
 package bridge
 
-// Headless orchestrators: the pure parts (argv, env, the billing checks, the orphan rule),
-// then the runner through the bridge, against tools/fakeclaude (never a real Claude) and
-// a fake herdr.
+// Headless orchestrators through the bridge, against tools/fakeclaude (never a real Claude) and a
+// fake herdr: the harness, then the runner's own flows. The other parts' tests are beside them
+// (headless_child_test.go, headless_outbox_test.go, …).
 
 import (
 	"bufio"
-	"bytes"
 	"context"
-	"encoding/base64"
 	"encoding/json"
-	"errors"
 	"fmt"
-	"image"
-	"image/jpeg"
 	"image/png"
-	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
-	"regexp"
 	"runtime"
 	"slices"
 	"strings"
@@ -30,85 +23,8 @@ import (
 
 	"github.com/coder/websocket"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
-	"github.com/y011d4/herdr-yoicks/internal/transcript"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
-
-func TestHeadlessArgv(t *testing.T) {
-	got := headlessArgv("s-1", false, "/st/headless/h.mcp.json", true)
-	want := []string{"-p", "--input-format", "stream-json", "--output-format", "stream-json", "--verbose",
-		"--session-id", "s-1", "--mcp-config", "/st/headless/h.mcp.json", "--strict-mcp-config",
-		"--permission-prompt-tool", "mcp__yoicks__approve", "--permission-mode", "manual", "--tools", "AskUserQuestion",
-		"--allowedTools", "mcp__yoicks__overview,mcp__yoicks__agent_get,mcp__yoicks__agent_read,mcp__yoicks__agent_prompt,mcp__yoicks__agent_start,mcp__yoicks__worktree_remove,mcp__yoicks__todo"}
-	if !slices.Equal(got, want) {
-		t.Errorf("new: %v", got)
-	}
-	if got := headlessArgv("s-1", true, "/m", true); got[6] != "--resume" || got[7] != "s-1" {
-		t.Errorf("resume: %v", got)
-	}
-	// no tools (YOICKS_HEADLESS_NO_TOOLS): approve only
-	if got := headlessArgv("s-1", false, "/st/headless/h.mcp.json", false); !slices.Equal(got, want[:len(want)-2]) || !slices.Equal(headlessTools(false), []string{"AskUserQuestion"}) {
-		t.Errorf("no tools: %v", got)
-	}
-	for _, a := range got {
-		if a == "--bare" || a == "--dangerously-skip-permissions" {
-			t.Errorf("argv has %s", a)
-		}
-	}
-	if !hasMarker(got, "/st/headless/h.mcp.json") || hasMarker(got, "/st/headless/other.mcp.json") {
-		t.Error("the marker")
-	}
-}
-
-func TestHeadlessEnv(t *testing.T) {
-	parent := []string{"HOME=/home/u", "PATH=/bin", "USER=u", "LC_ALL=C", "LANG=ja_JP.UTF-8", "TERM=xterm",
-		"HERDR_SOCKET_PATH=/s", "HERDR_PANE_ID=p1", "ANTHROPIC_API_KEY=sk", "CLAUDE_CODE_USE_BEDROCK=1", "SECRET=x", "CLAUDE_CONFIG_DIR=/bridge's"}
-	got := headlessEnv(parent, map[string]string{"CLAUDE_CONFIG_DIR": "/home/u/.config/claude/work", "HERDR_X": "1", "ANTHROPIC_BASE_URL": "u"})
-	want := []string{"HOME=/home/u", "PATH=/bin", "USER=u", "LC_ALL=C", "LANG=ja_JP.UTF-8", "TERM=dumb", "CLAUDE_CONFIG_DIR=/home/u/.config/claude/work"}
-	if !slices.Equal(got, want) {
-		t.Errorf("got %v", got)
-	}
-}
-
-func TestHeadlessBillingChecks(t *testing.T) {
-	for content, want := range map[string]string{
-		`{"env":{"FOO":"1","ANTHROPIC_API_KEY":"sk"}}`: "env.ANTHROPIC_API_KEY",
-		`{"env":{"CLAUDE_CODE_USE_BEDROCK":"1"}}`:      "env.CLAUDE_CODE_USE_BEDROCK",
-		`{"apiKeyHelper":"/bin/key"}`:                  "apiKeyHelper",
-		`{"apiKeyHelper":"","env":{"FOO":"1"}}`:        "",
-		`{"permissions":{"defaultMode":"dontAsk"}}`:    "",
-		`{"env":`: "unreadable JSON",
-	} {
-		if got := settingsBilling([]byte(content)); got != want {
-			t.Errorf("%s: %q, want %q", content, got, want)
-		}
-	}
-}
-
-func TestHeadlessOrphans(t *testing.T) {
-	marker := "/data/desks/h/state/mcp.json"
-	procs := []procArgs{
-		{1, []string{"claude", "-p", "--resume", "sid", "--mcp-config", marker}}, // ours, orphaned
-		{2, []string{"claude", "--resume", "sid"}},                               // the user's own
-		{3, []string{"claude", "-p", "--resume", "other", "--mcp-config", marker}},
-	}
-	ours, others := heldSession(procs, "sid", marker)
-	// a child with the marker is ours whatever its session; another claude only when on it
-	if len(ours) != 2 || ours[0].pid != 1 || ours[1].pid != 3 || len(others) != 1 || others[0].pid != 2 {
-		t.Errorf("ours %v, others %v", ours, others)
-	}
-	if ours, others := heldSession(procs, "", marker); len(ours) != 2 || len(others) != 0 {
-		t.Errorf("no session: ours %v, others %v", ours, others)
-	}
-	if orphanTarget(10, 10) != -10 || orphanTarget(10, 4) != 10 {
-		t.Error("the group is killed only when the orphan leads it")
-	}
-	if !regexp.MustCompile(`^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$`).MatchString(newUUID()) {
-		t.Error("newUUID")
-	}
-}
-
-// ── the runner through the bridge ────────────────────────────────────────────
 
 type hlBridge struct {
 	*testBridge
@@ -257,10 +173,27 @@ func (b *hlBridge) restartDue() bool {
 	return d > 0
 }
 
+// runningHeadless is startHeadless's bridge in a dir of its own, its orchestrator started and idle.
+func runningHeadless(t *testing.T) *hlBridge {
+	t.Helper()
+	b := startHeadless(t, t.TempDir(), nil, nil)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	return b
+}
+
 func (b *hlBridge) post(t *testing.T, action, body string) (int, string) {
 	t.Helper()
 	status, out, _ := b.do(t, "POST", "/api/orchestrators/"+b.name+"/"+action, b.token, []byte(body))
 	return status, out
+}
+
+// ok posts body to the orchestrator's action, which must answer 200.
+func (b *hlBridge) ok(t *testing.T, action, body string) {
+	t.Helper()
+	if status, out := b.post(t, action, body); status != 200 {
+		t.Fatalf("%s %s: %d %s", action, body, status, out)
+	}
 }
 
 func (b *hlBridge) view(t *testing.T) OrchestratorView {
@@ -295,9 +228,7 @@ func (b *hlBridge) start(t *testing.T) {
 func (b *hlBridge) send(t *testing.T, text string) {
 	t.Helper()
 	body, _ := json.Marshal(map[string]string{"text": text})
-	if status, out := b.post(t, "send", string(body)); status != 200 {
-		t.Fatalf("send %q: %d %s", text, status, out)
-	}
+	b.ok(t, "send", string(body))
 }
 
 // runs is fakeclaude's -p runs (pid, argv), in order; stdin its stdin lines.
@@ -355,10 +286,33 @@ func (b *hlBridge) release(t *testing.T) {
 	}
 }
 
+// restarted crashes the child and waits for its automatic restart to come up.
+func (b *hlBridge) restarted(t *testing.T) {
+	t.Helper()
+	b.send(t, "crash")
+	waitUntil(t, 10*time.Second, "the restart", b.restartDue) // the crash seen, its delay passed: started again
+	b.waitFor(t, "the new child up", func(v OrchestratorView) bool { return v.Headless.Status == "idle" || v.Headless.Status == "done" })
+}
+
 func alive(pid int) bool { return syscall.Kill(pid, 0) == nil }
 
 func hasWarning(v OrchestratorView, kind string) bool {
 	return v.Headless != nil && slices.ContainsFunc(v.Headless.Warnings, func(w HeadlessWarning) bool { return w.Kind == kind })
+}
+
+// needsAccounts skips a test whose worker must pass the account check: a pane's Claude account
+// is read from /proc (Linux only; macOS's needs sysctl, a CLAUDE.md follow-up).
+func needsAccounts(t *testing.T) {
+	t.Helper()
+	if runtime.GOOS != "linux" {
+		t.Skip("a worker's Claude account is read from /proc: Linux only")
+	}
+}
+
+// stdinContent is a message of that text as the bridge writes it to its child (JSON: > is escaped).
+func stdinContent(text string) string {
+	b, _ := json.Marshal(text)
+	return `"content":` + string(b)
 }
 
 func TestHeadlessTurn(t *testing.T) {
@@ -411,9 +365,7 @@ func TestHeadlessTurn(t *testing.T) {
 }
 
 func TestHeadlessInterruptAndStop(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	b.send(t, "slow 30")
 	b.waitStatus(t, "working")
 	began := time.Now()
@@ -428,9 +380,7 @@ func TestHeadlessInterruptAndStop(t *testing.T) {
 	b.send(t, "slow 30")
 	b.waitStatus(t, "working")
 	began = time.Now()
-	if status, body := b.post(t, "stop", ""); status != 200 {
-		t.Fatalf("stop: %d %s", status, body)
-	}
+	b.ok(t, "stop", "")
 	if d := time.Since(began); d > 2500*time.Millisecond {
 		t.Errorf("stop took %s", d)
 	}
@@ -451,9 +401,7 @@ func TestHeadlessInterruptAndStop(t *testing.T) {
 // ■ gives back the user's last message while no turn has ended since it was sent: the one that began
 // the turn (its images too) or one written into it, once; never a turn yoicks began, nor an ended one's.
 func TestHeadlessInterruptGivesBack(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	interrupt := func(what, want string) {
 		t.Helper()
 		if status, body := b.post(t, "interrupt", ""); status != 200 || body != want {
@@ -462,9 +410,7 @@ func TestHeadlessInterruptGivesBack(t *testing.T) {
 	}
 	small := b64Image(t, png.Encode, 8, 8)
 	body, _ := json.Marshal(map[string]any{"text": "slow 30", "images": []any{map[string]any{"mediaType": "image/png", "data": small}}})
-	if status, out := b.post(t, "send", string(body)); status != 200 {
-		t.Fatalf("send: %d %s", status, out)
-	}
+	b.ok(t, "send", string(body))
 	b.waitStatus(t, "working")
 	interrupt("the turn's own message", `{"ok":true,"restore":{"text":"slow 30","images":[{"mediaType":"image/png","data":"`+small+`"}]}}`)
 	b.waitStatus(t, "idle")
@@ -503,19 +449,60 @@ func TestHeadlessInterruptGivesBack(t *testing.T) {
 
 	// a deferred question's answer goes as the user's message: it is the last, not the send before it
 	p := b.ask(t, "ask")
-	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","defer":true}`); status != 200 {
-		t.Fatalf("defer: %d %s", status, out)
-	}
+	b.ok(t, "answer", `{"id":"`+p.ID+`","defer":true}`)
 	b.waitFor(t, "it put off", func(v OrchestratorView) bool { return v.Headless.Status == "done" && len(v.Headless.Deferred) == 1 })
 	b.send(t, "slow 300") // the bridge says working as it writes it: its turn is under way once the transcript has it, and stays
 	waitUntil(t, 5*time.Second, "the turn begins", func() bool {
 		_, tr, _ := b.do(t, "GET", "/api/panes/hl:"+b.name+"/transcript", b.token, nil)
 		return strings.Contains(tr, `"text":"slow 300"`)
 	})
-	if status, out := b.post(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry"}}`); status != 200 {
-		t.Fatalf("answer: %d %s", status, out)
-	}
+	b.ok(t, "answer", `{"id":"`+p.ID+`","answers":{"Which fruit?":"cherry"}}`)
 	interrupt("a deferred question's answer", `{"ok":true,"restore":{"text":"> Question: Which fruit?\n\ncherry"}}`)
+}
+
+// A message queued behind an interrupted turn runs next; with no turn running, an interrupt
+// ends only the message it overtook (as Claude Code does).
+func TestHeadlessInterruptKeepsQueuedMessages(t *testing.T) {
+	transcript := func(b *hlBridge) string {
+		_, body, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
+		return body
+	}
+	t.Run("the message an interrupt overtook ends and the one after it runs", func(t *testing.T) {
+		b := runningHeadless(t)
+		b.send(t, "hold") // its turn begins only once released
+		b.ok(t, "interrupt", "")
+		b.send(t, "after")
+		b.release(t)
+		b.waitFor(t, "after answered", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done" })
+		if tr := transcript(b); !strings.Contains(tr, "echo: after") || strings.Contains(tr, "echo: hold") {
+			t.Errorf("transcript %s", tr)
+		}
+	})
+	t.Run("a message queued behind a turn survives its interrupt", func(t *testing.T) {
+		b := runningHeadless(t)
+		b.send(t, "slow 30")
+		waitUntil(t, 5*time.Second, "the turn begins", func() bool { return strings.Contains(transcript(b), `"text":"slow 30"`) })
+		b.send(t, "queued")
+		b.waitStdin(t, "queued")
+		b.ok(t, "interrupt", "")
+		b.waitFor(t, "queued answered", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done" })
+		if tr := transcript(b); !strings.Contains(tr, "echo: queued") || strings.Contains(tr, "echo: slow 30") {
+			t.Errorf("transcript %s", tr)
+		}
+	})
+	t.Run("an interrupt between a reply and its result leaves the queued message to run", func(t *testing.T) {
+		b := runningHeadless(t)
+		b.send(t, "replyhold") // replies, then waits 2 s before its result
+		waitUntil(t, 5*time.Second, "the reply is out", func() bool { return strings.Contains(transcript(b), "echo: replyhold") })
+		b.send(t, "queued")
+		b.waitStdin(t, "queued")
+		b.ok(t, "interrupt", "")
+		// the interrupted turn ends aborted (no completion); the queued message is the one that completes
+		b.waitFor(t, "queued answered", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done" })
+		if tr := transcript(b); !strings.Contains(tr, "echo: queued") {
+			t.Errorf("the queued message never ran: %s", tr)
+		}
+	})
 }
 
 func TestHeadlessCompact(t *testing.T) {
@@ -606,9 +593,7 @@ func TestHeadlessCompact(t *testing.T) {
 	// ■ while it compacts fails it, as Claude Code's interrupt does
 	compact(`{"focus":"hold"}`)
 	b.waitFor(t, "compacting again", func(v OrchestratorView) bool { return compactOf(v) != nil && compactOf(v).State == "running" })
-	if status, body := b.post(t, "interrupt", ""); status != 200 {
-		t.Fatalf("interrupt: %d %s", status, body)
-	}
+	b.ok(t, "interrupt", "")
 	v = b.waitFor(t, "the interrupt", func(v OrchestratorView) bool { return compactOf(v).State == "failed" })
 	if compactOf(v).Error != "API Error: Request was aborted." {
 		t.Errorf("%+v", compactOf(v))
@@ -620,39 +605,6 @@ func TestHeadlessCompact(t *testing.T) {
 	v = b.waitFor(t, "the next turn", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 2 })
 	if compactOf(v) != nil {
 		t.Errorf("kept past the next turn: %+v", compactOf(v))
-	}
-}
-
-func TestHeadlessCrashes(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
-	for i := 1; i <= 4; i++ {
-		b.send(t, "crash")
-		if i < 4 { // restarted, and its notice answered
-			b.waitFor(t, "a restart", func(v OrchestratorView) bool {
-				b.restartDue()
-				runs, _ := b.runs(t)
-				return len(runs) == i+1 && v.Headless.Status == "done"
-			})
-		}
-	}
-	v := b.waitStatus(t, "error")
-	if !hasWarning(v, "restart_limit") || !strings.Contains(v.Headless.Warnings[len(v.Headless.Warnings)-1].Message, "crashing as asked") {
-		t.Fatalf("warnings %+v", v.Headless.Warnings)
-	}
-	runs, stdin := b.runs(t)
-	if len(runs) != 4 {
-		t.Fatalf("runs %d", len(runs))
-	}
-	for _, r := range runs[1:] {
-		if r.argv[6] != "--resume" || r.argv[7] != runs[0].argv[7] {
-			t.Errorf("a restart without --resume of the session: %v", r.argv)
-		}
-	}
-	// each restart after a crash mid-turn tells it so
-	if n := len(slices.DeleteFunc(stdin, func(l string) bool { return !strings.Contains(l, "restarted while you were working") })); n != 3 {
-		t.Errorf("%d notices", n)
 	}
 }
 
@@ -689,9 +641,7 @@ func TestHeadlessResumesAcrossBridgeRestarts(t *testing.T) {
 	b2.waitStdin(t, "restarted while you were working")
 
 	// Clear: a fresh session
-	if status, body := b2.post(t, "clear", ""); status != 200 {
-		t.Fatalf("clear: %d %s", status, body)
-	}
+	b2.ok(t, "clear", "")
 	waitUntil(t, 5*time.Second, "the fresh run", func() bool { runs, _ = b2.runs(t); return len(runs) == 3 })
 	if len(runs) != 3 || runs[2].argv[6] != "--session-id" || runs[2].argv[7] == runs[0].argv[7] {
 		t.Fatalf("after clear %v", runs)
@@ -761,9 +711,7 @@ func TestHeadlessUsageKept(t *testing.T) {
 	b3.start(t)
 	b3.waitStatus(t, "idle")
 	// a compaction's context comes with no turn's end: saved at the shutdown, idle as it is
-	if status, body := b3.post(t, "compact", ""); status != 200 {
-		t.Fatalf("compact: %d %s", status, body)
-	}
+	b3.ok(t, "compact", "")
 	b3.waitFor(t, "the compacted context", func(v OrchestratorView) bool {
 		return v.Headless.Status == "idle" && v.Headless.Usage.ContextPct != nil && *v.Headless.Usage.ContextPct == 0.5
 	})
@@ -775,15 +723,11 @@ func TestHeadlessUsageKept(t *testing.T) {
 	}
 	b4.start(t)
 	b4.waitStatus(t, "idle")
-	if status, body := b4.post(t, "clear", ""); status != 200 {
-		t.Fatalf("clear: %d %s", status, body)
-	}
+	b4.ok(t, "clear", "")
 	if v := b4.view(t).Headless; !same(v.Usage) || v.Usage.ContextPct != nil || len(v.Compactions) != 0 {
 		t.Fatalf("after clear: %+v %+v", v.Usage, v.Compactions)
 	}
-	if status, body := b4.post(t, "stop", ""); status != 200 {
-		t.Fatalf("stop: %d %s", status, body)
-	}
+	b4.ok(t, "stop", "")
 	b4.clock.Advance(2 * time.Hour) // the 5h window (2 h ahead in fakeclaude) has reset; the 7d one hasn't
 	if v := b4.view(t).Headless; v.Usage == nil || v.Usage.FiveHour != nil || v.Usage.SevenDay == nil || *v.Usage.SevenDay != *u.SevenDay {
 		t.Fatalf("past the 5h reset: %+v", v.Usage)
@@ -854,9 +798,7 @@ func TestHeadlessModel(t *testing.T) {
 	}
 
 	// Clear: the fresh session starts on it; then the bridge restarts
-	if status, body := b.post(t, "clear", ""); status != 200 {
-		t.Fatalf("clear: %d %s", status, body)
-	}
+	b.ok(t, "clear", "")
 	var runs []procArgs
 	waitUntil(t, 5*time.Second, "the fresh run", func() bool { runs, _ = b.runs(t); return len(runs) == 2 })
 	if slices.Contains(runs[0].argv, "--model") || !slices.Equal(runs[1].argv[len(runs[1].argv)-2:], []string{"--model", "fake-big"}) {
@@ -870,9 +812,7 @@ func TestHeadlessModel(t *testing.T) {
 	}
 	b2.srv.startHeadless()
 	b2.waitStatus(t, "idle")
-	if status, body := b2.post(t, "stop", ""); status != 200 {
-		t.Fatalf("stop: %d %s", status, body)
-	}
+	b2.ok(t, "stop", "")
 	// stopped: kept for its next start; the selector shows the pick until that child says
 	if status, body := b2.post(t, "model", `{"model":"fake"}`); status != 200 || b2.view(t).Headless.ActiveModel != "" {
 		t.Fatalf("stopped: %d %s, %+v", status, body, b2.view(t).Headless)
@@ -925,387 +865,54 @@ func TestHeadlessModelAnswer(t *testing.T) {
 	}
 }
 
-// A session that never got a message has no transcript, and Claude Code (as the fake) can't resume
-// it: a Stop and Start, or a restart, begins it again under the same id instead of crash-looping.
-func TestHeadlessRestartsASessionWithNoMessage(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
-	if status, body := b.post(t, "stop", ""); status != 200 {
-		t.Fatalf("stop: %d %s", status, body)
-	}
-	b.start(t)
-	b.waitStatus(t, "idle")
-	var runs []procArgs
-	waitUntil(t, 5*time.Second, "the second run", func() bool { runs, _ = b.runs(t); return len(runs) == 2 })
-	if runs[1].argv[6] != "--session-id" || runs[1].argv[7] != runs[0].argv[7] {
-		t.Fatalf("runs %v", runs)
-	}
-	b.send(t, "hello")
-	b.waitStatus(t, "done")
-	if status, body := b.post(t, "stop", ""); status != 200 {
-		t.Fatalf("stop: %d %s", status, body)
-	}
-	b.start(t) // now it has a transcript: resumed
-	waitUntil(t, 5*time.Second, "the third run", func() bool { runs, _ = b.runs(t); return len(runs) == 3 })
-	if runs[2].argv[6] != "--resume" || runs[2].argv[7] != runs[0].argv[7] {
-		t.Fatalf("runs %v", runs)
-	}
-}
-
-// The orchestrator's dir moved without its project dir (the data dir renamed by hand): its session
-// is resumed from the old project dir, as Claude Code does, not begun again as a new conversation.
-// The account's config dir has glob characters in its path.
-func TestHeadlessResumesFromAnotherProjectDir(t *testing.T) {
-	cfg := filepath.Join(t.TempDir(), "cfg-[w]*")
-	b := startHeadless(t, t.TempDir(), map[string]string{"CLAUDE_CONFIG_DIR": cfg}, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
-	b.send(t, "hello")
-	b.waitStatus(t, "done")
-	if status, body := b.post(t, "stop", ""); status != 200 {
-		t.Fatalf("stop: %d %s", status, body)
-	}
-	projects := filepath.Join(cfg, "projects")
-	dir, _ := filepath.EvalSymlinks(b.srv.headless[b.name].def.Dir) // the cwd as the child sees it (macOS: /private/var)
-	slug := transcript.Slug(dir)
-	if err := os.Rename(filepath.Join(projects, slug), filepath.Join(projects, slug+"-old")); err != nil {
-		t.Fatal(err)
-	}
-	b.start(t)
-	var runs []procArgs
-	waitUntil(t, 5*time.Second, "the second run", func() bool { runs, _ = b.runs(t); return len(runs) == 2 })
-	if runs[1].argv[6] != "--resume" || runs[1].argv[7] != runs[0].argv[7] {
-		t.Fatalf("runs %v", runs)
-	}
-	before, _ := os.ReadFile(filepath.Join(projects, slug+"-old", runs[0].argv[7]+".jsonl"))
-	b.send(t, "again")
-	waitUntil(t, 5*time.Second, "the turn in the old project dir", func() bool {
-		after, _ := os.ReadFile(filepath.Join(projects, slug+"-old", runs[0].argv[7]+".jsonl"))
-		return len(after) > len(before)
-	})
-}
-
-func TestHeadlessDetectors(t *testing.T) {
-	var mu sync.Mutex
-	var logged []string
-	b := startHeadless(t, t.TempDir(), nil, func(h *headlessRunner) {
-		h.log = func(f string, a ...any) { mu.Lock(); logged = append(logged, f); mu.Unlock() }
-	})
-	h := b.srv.headless["h1"]
-	c, _, err := b.dial(t, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.CloseNow()
-	readUntil(t, c, "state") // registered: Dial returns before the server adds the client
-	b.start(t)
-	b.waitStatus(t, "idle")
-	for _, script := range []string{"unknown", "garbage", "askstdio"} {
-		b.send(t, script)
-		if script == "askstdio" { // over stdio too, the question is the Desk's to answer
-			v := b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil })
-			b.post(t, "answer", `{"id":"`+v.Headless.Pending.ID+`","deny":"not now"}`)
-		}
-		b.waitFor(t, script+" answered", func(v OrchestratorView) bool { return v.Headless.Status == "done" })
-	}
-	b.send(t, "hang")
-	v := b.waitFor(t, "the silence warning", func(v OrchestratorView) bool {
-		if b.clock.Pending(h.silence / 6) { // the silence watch's next look
-			b.clock.Advance(h.silence / 6)
-		}
-		return hasWarning(v, "silent")
-	})
-	for _, w := range v.Headless.Warnings {
-		if w.Kind == "silent" && !slices.Equal(w.Actions, []string{"interrupt", "clear"}) {
-			t.Errorf("actions %v", w.Actions)
-		}
-	}
-	b.release(t)
-	v = b.waitStatus(t, "done")
-	for _, kind := range []string{"unknown_event", "unreadable", "permission_route"} {
-		if !hasWarning(v, kind) {
-			t.Errorf("no %s warning: %+v", kind, v.Headless.Warnings)
-		}
-	}
-	if hasWarning(v, "silent") {
-		t.Error("the silence warning stayed after an event")
-	}
-	b.waitStdin(t, `"message":"not now"`) // the stdio permission request was answered
-
-	// each kind was alerted once over WS: read up to the agent_status of one more turn's end,
-	// queued to the client after every alert before it
-	b.send(t, "hello")
-	alerts := map[string]int{}
-	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
-	defer cancel()
-	for dones := 0; dones < 5; { // unknown, garbage, askstdio, hang, hello
-		_, data, err := c.Read(ctx)
-		if err != nil {
-			t.Fatalf("after %d done: %v", dones, err)
-		}
-		var m struct{ Type, Name, Kind, PaneID, To string }
-		json.Unmarshal(data, &m)
-		if m.Type == "orchestrator_alert" && m.Name == "h1" {
-			alerts[m.Kind]++
-		}
-		if m.Type == "agent_status" && m.PaneID == "hl:h1" && m.To == "done" {
-			dones++
-		}
-	}
-	for _, kind := range []string{"unknown_event", "unreadable", "permission_route", "silent"} {
-		if alerts[kind] != 1 {
-			t.Errorf("alerts %v", alerts)
-			break
-		}
-	}
-	mu.Lock()
-	defer mu.Unlock()
-	if !slices.ContainsFunc(logged, func(l string) bool { return strings.HasPrefix(l, "auth status") }) {
-		t.Errorf("logged %v", logged)
-	}
-}
-
-func TestHeadlessRefusesBilling(t *testing.T) {
-	t.Run("an env billing variable: error before any start", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), map[string]string{"ANTHROPIC_API_KEY": "sk"}, nil)
-		if v := b.view(t); v.Headless.Status != "error" || !hasWarning(v, "billing") {
-			t.Fatalf("%+v", v.Headless)
-		}
-		// it offers nothing, as an array (JSON null would decode to nil): the web reads actions as one
-		if w := b.view(t).Headless.Warnings; len(w) != 1 || w[0].Kind != "billing" || w[0].Actions == nil || len(w[0].Actions) != 0 {
-			t.Errorf("warnings %+v", w)
-		}
-		if status, body := b.post(t, "start", ""); status != 409 || !strings.Contains(body, "billing_refused") {
-			t.Errorf("start: %d %s", status, body)
-		}
-		b.srv.startHeadless()()
-		if runs, _ := b.runs(t); len(runs) != 0 || b.view(t).PaneID != nil {
-			t.Errorf("runs %v", runs)
-		}
-	})
-	t.Run("a home of its own", func(t *testing.T) {
-		for _, k := range []string{"HOME", "XDG_CONFIG_HOME"} {
-			b := startHeadless(t, t.TempDir(), map[string]string{k: "/elsewhere"}, nil)
-			if v := b.view(t); v.Headless.Status != "error" || !hasWarning(v, "env") || !strings.Contains(v.Headless.Warnings[0].Message, k) {
-				t.Fatalf("%s: %+v", k, v.Headless)
-			}
-			if status, body := b.post(t, "start", ""); status != 409 || !strings.Contains(body, "env_refused") {
-				t.Errorf("%s: start: %d %s", k, status, body)
-			}
-		}
-		if runs, _ := (&hlBridge{log: os.Getenv("FAKECLAUDE_LOG")}).runs(t); len(runs) != 0 {
-			t.Errorf("runs %v", runs)
-		}
-	})
-	t.Run("not a claude.ai subscription", func(t *testing.T) {
-		var mu sync.Mutex
-		var logged []string
-		fakeClaudeEnv(t)
-		t.Setenv("FAKECLAUDE_AUTH", "api_key")
-		b := startHeadless(t, t.TempDir(), nil, func(h *headlessRunner) {
-			h.log = func(f string, a ...any) { mu.Lock(); logged = append(logged, fmt.Sprintf(f, a...)); mu.Unlock() }
-		})
-		if status, body := b.post(t, "start", ""); status != 409 || !strings.Contains(body, "auth_refused") {
-			t.Errorf("start: %d %s", status, body)
-		}
-		if v := b.view(t); v.Headless.Status != "error" || !hasWarning(v, "auth") {
-			t.Errorf("%+v", v.Headless)
-		}
-		mu.Lock()
-		defer mu.Unlock()
-		// auth status prints the account's email: only authMethod and subscriptionType are logged
-		if all := strings.Join(logged, "\n"); !strings.Contains(all, "authMethod=api_key") || strings.Contains(all, "@") {
-			t.Errorf("logged %s", all)
-		}
-	})
-	t.Run("a settings file's env or apiKeyHelper", func(t *testing.T) {
-		_, home := fakeClaudeEnv(t)
-		state := t.TempDir() // the Desk the second one's file is in
-		for _, c := range []struct{ path, content string }{
-			{filepath.Join(home, ".claude", "settings.json"), `{"apiKeyHelper":"/bin/key"}`},
-			{filepath.Join(desk.OrchestratorDef{Name: "h1"}.In(state).Dir, ".claude", "settings.local.json"), `{"env":{"ANTHROPIC_API_KEY":"sk"}}`},
-			{managedSettingsPath, `{"env":{"CLAUDE_CODE_USE_BEDROCK":"1"}}`},
-		} {
-			os.MkdirAll(filepath.Dir(c.path), 0o700)
-			os.WriteFile(c.path, []byte(c.content), 0o600)
-			b := startHeadless(t, state, nil, nil)
-			if status, body := b.post(t, "start", ""); status != 409 || !strings.Contains(body, c.path) {
-				t.Errorf("%s: %d %s", c.path, status, body)
-			}
-			os.Remove(c.path)
-		}
-	})
-	t.Run("an init that would bill an API key stops it", func(t *testing.T) {
-		fakeClaudeEnv(t)
-		t.Setenv("FAKECLAUDE_APIKEYSOURCE", "ANTHROPIC_API_KEY")
+// A headless orchestrator's done and blocked go out like an agent's: WS agent_status for
+// hl:<name>, and the PC's notification (never for wc- names).
+func TestHeadlessNotifications(t *testing.T) {
+	for _, name := range []string{"h1", "wc-h1"} {
+		t.Setenv("HLNAME", name)
 		b := startHeadless(t, t.TempDir(), nil, nil)
+		// the server's own callback, then a word that it has returned (any notification begun)
+		h := b.srv.headless[name]
+		told, onStatus := make(chan string, 4), h.onStatus
+		h.onStatus = func(from, to string) { onStatus(from, to); told <- from + " → " + to }
+		c, _, err := b.dial(t, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		readUntil(t, c, "state") // registered: Dial returns before the server adds the client
 		b.start(t)
 		b.waitStatus(t, "idle")
 		b.send(t, "hello")
-		v := b.waitStatus(t, "error")
-		if !hasWarning(v, "init") {
-			t.Errorf("%+v", v.Headless)
-		}
-		h := b.srv.headless["h1"]
-		waitUntil(t, 5*time.Second, "the child's end", func() bool { h.mu.Lock(); defer h.mu.Unlock(); return h.child == nil })
-		h.mu.Lock() // its end and any restart are decided together: none
-		restart := h.restartTimer != nil
-		h.mu.Unlock()
-		if runs, _ := b.runs(t); len(runs) != 1 || alive(runs[0].pid) || restart {
-			t.Errorf("runs %v, a restart: %v", runs, restart)
-		}
-	})
-}
-
-// The child is the running one before its first line or its exit: an init at once is
-// checked, an exit at once is a crash.
-func TestHeadlessChildAtOnce(t *testing.T) {
-	// spawn goes on late: its first line (the refused init ends it), or its end, comes before that
-	late := func(h *headlessRunner) {
-		h.startedHook = func() { // (on the start's goroutine: no t.Fatal here)
-			for end := time.Now().Add(10 * time.Second); time.Now().Before(end); time.Sleep(time.Millisecond) {
-				h.mu.Lock()
-				gone := h.child == nil
-				h.mu.Unlock()
-				if gone {
-					return
-				}
+		b.waitStatus(t, "done")
+		ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		got := false
+		for !got {
+			_, data, err := c.Read(ctx)
+			if err != nil {
+				break
 			}
-			t.Error("the child never ended")
+			var m WsAgentStatusMessage
+			got = json.Unmarshal(data, &m) == nil && m.Type == "agent_status" && m.PaneID == "hl:"+name && m.From == "working" && m.To == "done" &&
+				m.WorkspaceLabel != nil && *m.WorkspaceLabel == "H1"
 		}
-	}
-	t.Run("an init at once is checked", func(t *testing.T) {
-		fakeClaudeEnv(t)
-		t.Setenv("FAKECLAUDE_START", "init")
-		t.Setenv("FAKECLAUDE_APIKEYSOURCE", "ANTHROPIC_API_KEY")
-		b := startHeadless(t, t.TempDir(), nil, late)
-		b.start(t)
-		v := b.waitFor(t, "the init refused", func(v OrchestratorView) bool { return v.Headless.Status == "error" && v.PaneID == nil })
-		if !hasWarning(v, "init") {
-			t.Errorf("%+v", v.Headless)
+		cancel()
+		c.Close(websocket.StatusNormalClosure, "")
+		if !got {
+			t.Errorf("%s: no agent_status", name)
 		}
-	})
-	t.Run("an exit at once is a crash, restarted to the limit", func(t *testing.T) {
-		fakeClaudeEnv(t)
-		t.Setenv("FAKECLAUDE_START", "exit")
-		b := startHeadless(t, t.TempDir(), nil, late)
-		b.start(t)
-		v := b.waitFor(t, "the restart limit", func(v OrchestratorView) bool { b.restartDue(); return v.Headless.Status == "error" })
-		if !hasWarning(v, "restart_limit") || v.PaneID != nil {
-			t.Errorf("%+v %v", v.Headless, v.PaneID)
-		}
-		if runs, _ := b.runs(t); len(runs) != 4 {
-			t.Errorf("%d runs", len(runs))
-		}
-	})
-}
-
-func TestHeadlessStateDirUnwritable(t *testing.T) {
-	state := t.TempDir()
-	dir := filepath.Dir(hlFile(state, "h1", "mcp.json"))
-	os.MkdirAll(filepath.Dir(dir), 0o700)
-	os.WriteFile(dir, nil, 0o600) // a file where its Desk's state dir goes
-	b := startHeadless(t, state, nil, nil)
-	if status, body := b.post(t, "start", ""); status != 500 || !strings.Contains(body, "could not write") {
-		t.Errorf("start: %d %s", status, body)
-	}
-	if runs, _ := b.runs(t); len(runs) != 0 {
-		t.Errorf("runs %v", runs)
-	}
-}
-
-// A child that stopped reading stdin, with a send stuck on it, still stops within the budget.
-func TestHeadlessShutdownPastAStuckWrite(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
-	b.send(t, "deaf")
-	b.waitStdin(t, `"content":"deaf"`) // read: it reads nothing more
-	h := b.srv.headless["h1"]
-	h.mu.Lock()
-	c := h.child
-	h.mu.Unlock()
-	// its stdin pipe filled (the fd is non-blocking, for the poller: a write that can't go in
-	// whole answers EAGAIN), so no send's write can end
-	raw, err := c.stdin.SyscallConn()
-	if err != nil {
-		t.Fatal(err)
-	}
-	raw.Write(func(fd uintptr) bool {
-		for chunk := make([]byte, 4096); ; {
-			if _, err := syscall.Write(int(fd), chunk); err != nil {
-				return true
+		select {
+		case s := <-told:
+			if s != "working → done" {
+				t.Errorf("%s: told %q", name, s)
 			}
+		case <-time.After(5 * time.Second):
+			t.Fatalf("%s: the status callback never ran", name)
 		}
-	})
-	sent := make(chan struct{})
-	go func() {
-		defer close(sent)
-		for range 2 { // one stuck in its write, one waiting for the write lock
-			b.do(t, "POST", "/api/orchestrators/h1/send", b.token, []byte(`{"text":"x"}`))
+		b.srv.bg.Wait() // the PC notifications it began, shown
+		if shown := len(b.world.Notifications()); (shown > 0) != (name == "h1") {
+			t.Errorf("%s: %d notifications", name, shown)
 		}
-	}()
-	waitUntil(t, 10*time.Second, "a send stuck in its write", func() bool { return len(c.wlock) == 1 })
-	runs, _ := b.runs(t)
-	began := time.Now()
-	b.srv.shutdownHeadless()
-	if d := time.Since(began); d > 2500*time.Millisecond {
-		t.Errorf("shutdown took %s", d)
 	}
-	if alive(runs[0].pid) {
-		t.Error("the child outlived the shutdown")
-	}
-	<-sent
-}
-
-func TestHeadlessOrphanScan(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the orphan scan reads /proc: Linux only")
-	}
-	state := t.TempDir()
-	b := startHeadless(t, state, nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
-	b.post(t, "stop", "")
-	runs, _ := b.runs(t)
-	sid, mcp := runs[0].argv[7], hlFile(state, "h1", "mcp.json")
-	run := func(args ...string) *exec.Cmd { return otherClaude(t, args...) }
-
-	// the user's own claude on that session (it has had no message: no --resume of it): never
-	// stopped, the start refused
-	user := run("-p", "--session-id", sid)
-	waitUntil(t, 5*time.Second, "it runs", func() bool { return len(claudeProcsWith(sid)) > 0 })
-	if status, body := b.post(t, "start", ""); status != 409 || !strings.Contains(body, "session_in_use") {
-		t.Errorf("start: %d %s", status, body)
-	}
-	if !alive(user.Process.Pid) {
-		t.Error("the user's claude was stopped")
-	}
-	user.Process.Kill()
-	user.Wait()
-
-	// an earlier bridge's child (with the marker): stopped, then the start goes on
-	orphan := run(headlessArgv(sid, false, mcp, true)...)
-	waitUntil(t, 5*time.Second, "it runs", func() bool { return len(claudeProcsWith(sid)) > 0 })
-	if pid := markedHeadlessChild(state, "h1"); pid != orphan.Process.Pid {
-		t.Errorf("markedHeadlessChild %d, want %d", pid, orphan.Process.Pid)
-	}
-	// reaped at once, as init reaps a real orphan (the scan waits while it is a zombie)
-	gone := make(chan struct{})
-	go func() { orphan.Wait(); close(gone) }()
-	b.start(t)
-	<-gone
-	if v := b.waitStatus(t, "idle"); v.PaneID == nil {
-		t.Errorf("%+v", v)
-	}
-	if status, body := b.post(t, "start", ""); status != 409 {
-		t.Errorf("a second start: %d %s", status, body)
-	}
-}
-
-func claudeProcsWith(sid string) []procArgs {
-	return slices.DeleteFunc(claudeProcs(), func(p procArgs) bool { return !slices.Contains(p.argv, sid) })
 }
 
 func TestHeadlessPanicStopsOnlyThatOrchestrator(t *testing.T) {
@@ -1331,9 +938,7 @@ func TestHeadlessPanicStopsOnlyThatOrchestrator(t *testing.T) {
 }
 
 func TestHeadlessHasNoPane(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
+	b := runningHeadless(t)
 	n := len(b.fake.Requests())
 	for _, r := range []struct{ method, path string }{
 		{"POST", "/api/panes/hl:h1/input"}, {"GET", "/api/panes/hl:h1/read"}, {"POST", "/api/panes/hl%3Ah1/focus"},
@@ -1398,131 +1003,6 @@ func TestEveryOrchestratorIsHeadless(t *testing.T) {
 	if !strings.Contains(body, `"name":"t1","label":"","paneId":null,"agents":[],"headless":{"status":"stopped"`) || strings.Contains(body, `"mode"`) {
 		t.Errorf("state %s", body)
 	}
-}
-
-// otherClaude runs a fakeclaude the bridge didn't start, in its own group.
-func otherClaude(t *testing.T, args ...string) *exec.Cmd {
-	t.Helper()
-	cmd := exec.Command(os.Getenv("YOICKS_CLAUDE_BIN"), args...)
-	cmd.Dir = t.TempDir()
-	cmd.SysProcAttr = &syscall.SysProcAttr{Setpgid: true}
-	stdin, _ := cmd.StdinPipe()
-	if err := cmd.Start(); err != nil {
-		t.Fatal(err)
-	}
-	t.Cleanup(func() { stdin.Close(); cmd.Process.Kill(); cmd.Wait() })
-	return cmd
-}
-
-// An earlier bridge's child goes even when this start is refused (an env of its own), at the
-// bridge's start and at a Start.
-func TestHeadlessReapsOrphansBeforeARefusal(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("the orphan scan reads /proc: Linux only")
-	}
-	fakeClaudeEnv(t)
-	state := t.TempDir()
-	os.MkdirAll(filepath.Dir(hlFile(state, "h1", "session.json")), 0o700)
-	sid := newUUID()
-	os.WriteFile(hlFile(state, "h1", "session.json"), []byte(`{"sessionId":"`+sid+`","wanted":true}`), 0o600)
-	orphan := func() chan struct{} {
-		cmd := otherClaude(t, headlessArgv(sid, false, hlFile(state, "h1", "mcp.json"), true)...)
-		waitUntil(t, 5*time.Second, "it runs", func() bool { return markedHeadlessChild(state, "h1") == cmd.Process.Pid })
-		gone := make(chan struct{})
-		go func() { cmd.Wait(); close(gone) }()
-		return gone
-	}
-	wait := func(gone chan struct{}, when string) {
-		select {
-		case <-gone:
-		case <-time.After(5 * time.Second):
-			t.Errorf("%s: the orphan still runs", when)
-		}
-	}
-	gone := orphan()
-	b := startHeadless(t, state, map[string]string{"HOME": "/elsewhere"}, nil)
-	b.srv.startHeadless()
-	wait(gone, "the bridge's start")
-
-	gone = orphan()
-	if status, body := b.post(t, "start", ""); status != 409 || !strings.Contains(body, "env_refused") {
-		t.Errorf("start: %d %s", status, body)
-	}
-	wait(gone, "a start")
-}
-
-// A message queued behind an interrupted turn runs next; with no turn running, an interrupt
-// ends only the message it overtook (as Claude Code does).
-func TestHeadlessInterruptKeepsQueuedMessages(t *testing.T) {
-	transcript := func(b *hlBridge) string {
-		_, body, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
-		return body
-	}
-	t.Run("the message an interrupt overtook ends; the one after it runs", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
-		b.send(t, "hold") // its turn begins only once released
-		if status, body := b.post(t, "interrupt", ""); status != 200 {
-			t.Fatalf("interrupt: %d %s", status, body)
-		}
-		b.send(t, "after")
-		b.release(t)
-		b.waitFor(t, "after answered", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done" })
-		if tr := transcript(b); !strings.Contains(tr, "echo: after") || strings.Contains(tr, "echo: hold") {
-			t.Errorf("transcript %s", tr)
-		}
-	})
-	t.Run("a message queued behind a turn survives its interrupt", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
-		b.send(t, "slow 30")
-		waitUntil(t, 5*time.Second, "the turn begins", func() bool { return strings.Contains(transcript(b), `"text":"slow 30"`) })
-		b.send(t, "queued")
-		b.waitStdin(t, "queued")
-		if status, body := b.post(t, "interrupt", ""); status != 200 {
-			t.Fatalf("interrupt: %d %s", status, body)
-		}
-		b.waitFor(t, "queued answered", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done" })
-		if tr := transcript(b); !strings.Contains(tr, "echo: queued") || strings.Contains(tr, "echo: slow 30") {
-			t.Errorf("transcript %s", tr)
-		}
-	})
-	t.Run("an interrupt between a reply and its result ends that turn; the queued one still runs", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
-		b.send(t, "replyhold") // replies, then waits 2 s before its result
-		waitUntil(t, 5*time.Second, "the reply is out", func() bool { return strings.Contains(transcript(b), "echo: replyhold") })
-		b.send(t, "queued")
-		b.waitStdin(t, "queued")
-		if status, body := b.post(t, "interrupt", ""); status != 200 {
-			t.Fatalf("interrupt: %d %s", status, body)
-		}
-		// the interrupted turn ends aborted (no completion); the queued message is the one that completes
-		b.waitFor(t, "queued answered", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 1 && v.Headless.Status == "done" })
-		if tr := transcript(b); !strings.Contains(tr, "echo: queued") {
-			t.Errorf("the queued message never ran: %s", tr)
-		}
-	})
-}
-
-// A stop overlapping a write that finishes at once still interrupts the turn first.
-func TestHeadlessStopWaitsForAWriteInProgress(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
-	b.send(t, "slow 30")
-	b.waitStatus(t, "working")
-	h := b.srv.headless["h1"]
-	h.mu.Lock()
-	c := h.child
-	h.mu.Unlock()
-	c.wlock <- struct{}{} // a write in progress, done 50 ms later
-	go func() { time.Sleep(50 * time.Millisecond); <-c.wlock }()
-	b.srv.shutdownHeadless()
-	b.waitStdin(t, `"request_id":"yoicks-stop"`)
 }
 
 // The last claude check (<state>/canary.json) reaches the state and the headless ones: a
@@ -1619,309 +1099,4 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 	if _, body, _ := plain.do(t, "GET", "/api/state", plain.token, nil); !strings.Contains(body, `"claudeCheck":null`) {
 		t.Errorf("read without a headless entry: %s", body)
 	}
-}
-
-// Whether a session can be resumed is where Claude Code looks: any project dir of its account, a
-// linked one too, not only its cwd's slug (its dir moved without its project dir), and never another
-// account's. The config dir's path has glob characters.
-func TestHeadlessHasTranscript(t *testing.T) {
-	cfg, outside := filepath.Join(t.TempDir(), "cfg-[w]*"), t.TempDir()
-	def := func(dir, cfg string) desk.OrchestratorDef {
-		return desk.OrchestratorDef{Name: "h1", Dir: dir, Env: map[string]string{"CLAUDE_CONFIG_DIR": cfg}}
-	}
-	r := newHeadlessRunner(def(filepath.Join(t.TempDir(), "moved"), cfg), "")
-	r.sessionID = newUUID()
-	if r.hasTranscript() {
-		t.Fatal("a transcript before any")
-	}
-	os.MkdirAll(filepath.Join(cfg, "projects", "-some-other-dir"), 0o700)
-	os.Symlink(outside, filepath.Join(cfg, "projects", "-the-old-dir"))
-	os.WriteFile(filepath.Join(outside, r.sessionID+".jsonl"), []byte("{}\n"), 0o600)
-	if !r.hasTranscript() {
-		t.Error("the transcript in another, linked project dir of the account")
-	}
-	other := newHeadlessRunner(def(r.def.Dir, t.TempDir()), "")
-	other.sessionID = r.sessionID
-	if other.hasTranscript() {
-		t.Error("a transcript of another account")
-	}
-	// under its own cwd's slug it needs no listing: a projects dir it may only traverse still counts
-	dir, _ := filepath.EvalSymlinks(t.TempDir())
-	own := filepath.Join(t.TempDir(), "projects")
-	os.MkdirAll(filepath.Join(own, transcript.Slug(dir)), 0o700)
-	os.WriteFile(filepath.Join(own, transcript.Slug(dir), r.sessionID+".jsonl"), []byte("{}\n"), 0o600)
-	os.Chmod(own, 0o311)
-	t.Cleanup(func() { os.Chmod(own, 0o700) })
-	here := newHeadlessRunner(def(dir, filepath.Dir(own)), "")
-	here.sessionID = r.sessionID
-	if !here.hasTranscript() {
-		t.Error("the transcript under its cwd's slug, in a projects dir that can't be listed")
-	}
-}
-
-func b64Image(t *testing.T, encode func(io.Writer, image.Image) error, w, h int) string {
-	t.Helper()
-	var b bytes.Buffer
-	if err := encode(&b, image.NewRGBA(image.Rect(0, 0, w, h))); err != nil {
-		t.Fatal(err)
-	}
-	return base64.StdEncoding.EncodeToString(b.Bytes())
-}
-
-func TestHeadlessImageBlocks(t *testing.T) {
-	img := func(mt, data string) any { return map[string]any{"mediaType": mt, "data": data} }
-	small, jpg := b64Image(t, png.Encode, 8, 8), b64Image(t, func(w io.Writer, m image.Image) error { return jpeg.Encode(w, m, nil) }, 8, 8)
-	blocks, err := imageBlocks([]any{img("image/png", small), img("image/jpeg", jpg)})
-	if b, _ := json.Marshal(blocks); err != nil || string(b) != `[{"source":{"data":"`+small+`","media_type":"image/png","type":"base64"},"type":"image"},`+
-		`{"source":{"data":"`+jpg+`","media_type":"image/jpeg","type":"base64"},"type":"image"}]` {
-		t.Fatalf("%s %v", b, err)
-	}
-	if blocks, err := imageBlocks(nil); blocks != nil || err != nil {
-		t.Errorf("none: %v %v", blocks, err)
-	}
-	raw, _ := base64.StdEncoding.DecodeString(small)
-	for name, c := range map[string]struct {
-		v    any
-		want string
-	}{
-		"not a list":          {"x", "a list of at most 4"},
-		"five":                {[]any{img("image/png", small), img("image/png", small), img("image/png", small), img("image/png", small), img("image/png", small)}, "at most 4"},
-		"an svg":              {[]any{img("image/svg+xml", "PHN2Zz4=")}, "image/jpeg, image/png or image/gif"},
-		"not base64":          {[]any{img("image/png", "@@")}, "isn't base64"},
-		"a png called a jpeg": {[]any{img("image/jpeg", small)}, "isn't a whole image/jpeg"},
-		"cut short":           {[]any{img("image/png", base64.StdEncoding.EncodeToString(raw[:len(raw)-8]))}, "isn't a whole image/png"},
-		"too wide":            {[]any{img("image/png", b64Image(t, png.Encode, 2001, 1))}, "over 2000 px a side"},
-		"over 1 MiB in all":   {[]any{img("image/png", base64.StdEncoding.EncodeToString(make([]byte, 1<<20+1)))}, "over 1 MiB in all"},
-	} {
-		var le *LifecycleError
-		if _, err := imageBlocks(c.v); !errors.As(err, &le) || le.Status != 400 || !strings.Contains(le.Message, c.want) {
-			t.Errorf("%s: %v", name, err)
-		}
-	}
-}
-
-// A message an interrupt cancelled after Claude Code wrote its line is in the transcript, whatever its size.
-func TestInTranscript(t *testing.T) {
-	cfg, dir := t.TempDir(), t.TempDir()
-	r := &headlessRunner{def: desk.OrchestratorDef{Dir: dir, Env: map[string]string{"CLAUDE_CONFIG_DIR": cfg}}, sessionID: "s1"}
-	file := filepath.Join(cfg, "projects", transcript.Slug(dir), "s1.jsonl")
-	if err := os.MkdirAll(filepath.Dir(file), 0o755); err != nil {
-		t.Fatal(err)
-	}
-	if err := os.WriteFile(file, []byte(`{"type":"user","uuid":"u1"}`+"\n"), 0o644); err != nil {
-		t.Fatal(err)
-	}
-	if !r.inTranscript("u1") || r.inTranscript("u2") {
-		t.Errorf("u1 %v, u2 %v: want true, false", r.inTranscript("u1"), r.inTranscript("u2"))
-	}
-}
-
-// The user's messages are in the state from their write (the outbox), so the chat shows a second one sent mid-turn at
-// once, not only once Claude Code takes it in; one a child never took in is undelivered, kept until resent or dismissed.
-func TestHeadlessOutbox(t *testing.T) {
-	outbox := func(v OrchestratorView) string {
-		var s []string
-		for _, o := range v.Headless.Outbox {
-			s = append(s, o.Text+":"+o.State)
-		}
-		return strings.Join(s, " ")
-	}
-	transcript := func(b *hlBridge) string {
-		_, body, _ := b.do(t, "GET", "/api/panes/hl:"+b.name+"/transcript", b.token, nil)
-		return body
-	}
-	t.Run("a message sent mid-turn is queued until taken in, then the transcript has it by its id", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
-		b.send(t, "hang")
-		b.send(t, "second")
-		v := b.waitFor(t, "second queued", func(v OrchestratorView) bool { return outbox(v) == "hang:taken second:queued" })
-		id := v.Headless.Outbox[1].ID
-		b.waitStdin(t, `"uuid":"`+id+`"`) // written with it
-		if tr := transcript(b); strings.Contains(tr, id) {
-			t.Fatalf("the transcript has the queued message already: %s", tr)
-		}
-		b.release(t)
-		b.waitFor(t, "both done, still there", func(v OrchestratorView) bool { return v.Headless.CompletionSeq == 2 && outbox(v) == "hang:taken second:taken" })
-		// for the chat's transcript watch to have their lines, then gone
-		b.waitFor(t, "gone", func(v OrchestratorView) bool { b.clock.Advance(outboxLinger); return outbox(v) == "" })
-		if tr := transcript(b); !strings.Contains(tr, `"text":"second","id":"`+id+`"`) {
-			t.Fatalf("the transcript's item lacks the id %s: %s", id, tr)
-		}
-	})
-	// Claude Code (2.1.332): one an interrupt overtook before its turn began is started then cancelled, with no line
-	t.Run("a message an interrupt overtook is given back, or else undelivered", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
-		interrupt := func() string {
-			status, body := b.post(t, "interrupt", "")
-			if status != 200 {
-				t.Fatalf("interrupt: %d %s", status, body)
-			}
-			return body
-		}
-		b.send(t, "hold") // its turn begins only once released: the interrupt overtakes it
-		b.send(t, "after")
-		if body := interrupt(); !strings.Contains(body, `"restore":{"text":"after"}`) {
-			t.Fatalf("interrupt gave back %s", body)
-		}
-		b.release(t)
-		// "after" is in the composer again (and runs: the interrupt left the queue); "hold" is nowhere but here
-		v := b.waitFor(t, "hold undelivered", func(v OrchestratorView) bool {
-			return strings.HasPrefix(outbox(v), "hold:undelivered") && v.Headless.CompletionSeq == 1
-		})
-		if tr := transcript(b); strings.Contains(tr, v.Headless.Outbox[0].ID) {
-			t.Fatalf("the transcript has it: %s", tr)
-		}
-		b.waitFor(t, "after gone", func(v OrchestratorView) bool { b.clock.Advance(outboxLinger); return outbox(v) == "hold:undelivered" })
-
-		b.send(t, "hold") // the one given back: in the composer, never undelivered
-		if body := interrupt(); !strings.Contains(body, `"restore":{"text":"hold"}`) {
-			t.Fatalf("interrupt gave back %s", body)
-		}
-		b.release(t)
-		b.waitFor(t, "its turn ended", func(v OrchestratorView) bool {
-			b.clock.Advance(outboxLinger)
-			return v.Headless.Status == "idle" && outbox(v) == "hold:undelivered"
-		})
-	})
-	t.Run("a child that ends before saying anything of them still loses them: undelivered", func(t *testing.T) {
-		b := startHeadless(t, t.TempDir(), nil, nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
-		b.send(t, "deaf") // read, then it reads no more, saying nothing of it
-		b.send(t, "unread")
-		b.waitStdin(t, "deaf")
-		h := b.srv.headless[b.name]
-		h.mu.Lock()
-		c := h.child
-		h.mu.Unlock()
-		c.cmd.Process.Kill()
-		b.waitFor(t, "undelivered", func(v OrchestratorView) bool { return outbox(v) == "deaf:undelivered unread:undelivered" })
-	})
-	t.Run("a crash loses what it held: undelivered, kept across a restart, resent or dismissed", func(t *testing.T) {
-		state := t.TempDir()
-		b := startHeadless(t, state, nil, nil)
-		b.start(t)
-		b.waitStatus(t, "idle")
-		b.send(t, "hang")
-		b.send(t, "second")
-		b.send(t, "third")
-		v := b.waitFor(t, "two queued", func(v OrchestratorView) bool { return outbox(v) == "hang:taken second:queued third:queued" })
-		second, third := v.Headless.Outbox[1].ID, v.Headless.Outbox[2].ID
-		h := b.srv.headless[b.name]
-		h.mu.Lock()
-		c := h.child
-		h.mu.Unlock()
-		c.cmd.Process.Kill()
-		b.waitFor(t, "undelivered", func(v OrchestratorView) bool { return outbox(v) == "second:undelivered third:undelivered" })
-		b.waitFor(t, "restarted", func(v OrchestratorView) bool { b.restartDue(); return v.Headless.Status == "done" })
-		if tr := transcript(b); strings.Contains(tr, "echo: second") {
-			t.Fatalf("the resumed session took it in after all: %s", tr)
-		}
-		for body, want := range map[string]int{`{"id":"` + second + `"}`: 400, `{"id":"nope","dismiss":true}`: 404, `{"id":"` + second + `","resend":true,"dismiss":true}`: 400} {
-			if status, out := b.post(t, "undelivered", body); status != want {
-				t.Errorf("%s: %d %s, want %d", body, status, out, want)
-			}
-		}
-		if status, out := b.post(t, "undelivered", `{"id":"`+second+`","resend":true}`); status != 200 {
-			t.Fatalf("resend: %d %s", status, out)
-		}
-		b.waitFor(t, "resent and answered", func(v OrchestratorView) bool {
-			b.clock.Advance(outboxLinger)
-			return outbox(v) == "third:undelivered" && strings.Contains(transcript(b), "echo: second")
-		})
-		if status, _ := b.post(t, "undelivered", `{"id":"`+second+`","resend":true}`); status != 404 {
-			t.Errorf("a second resend of %s: %d", second, status)
-		}
-		saved, _ := os.ReadFile(hlFile(state, b.name, "session.json"))
-		if !strings.Contains(string(saved), `"undelivered":[{"id":"`+third+`"`) || strings.Contains(string(saved), second) {
-			t.Fatalf("saved %s", saved)
-		}
-
-		b.srv.shutdownHeadless() // the bridge's restart: the one left is still there
-		b2 := startHeadless(t, state, nil, nil)
-		if v := b2.view(t); outbox(v) != "third:undelivered" || v.Headless.Outbox[0].ID != third {
-			t.Fatalf("after the restart: %+v", v.Headless.Outbox)
-		}
-		if status, out := b2.post(t, "undelivered", `{"id":"`+third+`","dismiss":true}`); status != 200 {
-			t.Fatalf("dismiss: %d %s", status, out)
-		}
-		if v := b2.view(t); outbox(v) != "" {
-			t.Fatalf("after its dismissal: %+v", v.Headless.Outbox)
-		}
-		if saved, _ := os.ReadFile(hlFile(state, b2.name, "session.json")); strings.Contains(string(saved), "undelivered") {
-			t.Fatalf("saved %s", saved)
-		}
-	})
-}
-
-// A message with images: the images then the text on its stdin, its user turn in the chat with
-// them; images alone are a message, also about a question the user saw (Chat about this).
-func TestHeadlessSendsImages(t *testing.T) {
-	b := startHeadless(t, t.TempDir(), nil, nil)
-	b.start(t)
-	b.waitStatus(t, "idle")
-	small := b64Image(t, png.Encode, 8, 8)
-	question := ""
-	send := func(text string) (int, string) {
-		body, _ := json.Marshal(map[string]any{"text": text, "question": question, "images": []any{map[string]any{"mediaType": "image/png", "data": small}}})
-		return b.post(t, "send", string(body))
-	}
-	if status, out := send("what is it?"); status != 200 {
-		t.Fatalf("send: %d %s", status, out)
-	}
-	b.waitStdin(t, `{"message":{"content":[{"source":{"data":"`+small+`","media_type":"image/png","type":"base64"},"type":"image"},{"text":"what is it?","type":"text"}],"role":"user"},"type":"user","uuid":"`) // (its uuid: the outbox's)
-	waitUntil(t, 5*time.Second, "the chat", func() bool {
-		_, body, _ := b.do(t, "GET", "/api/panes/hl:h1/transcript", b.token, nil)
-		return strings.Contains(body, `"text":"what is it?","images":["data:image/png;base64,`+small+`"]`)
-	})
-	b.waitStatus(t, "done")
-	if status, out := send(" "); status != 200 {
-		t.Fatalf("an image alone: %d %s", status, out)
-	}
-	b.waitStdin(t, `"type":"image"}],"role":"user"}`)
-	b.waitStatus(t, "done")
-	for _, body := range []string{`{"text":" "}`, `{"text":"x","images":[{"mediaType":"image/png","data":"@@"}]}`} {
-		if status, out := b.post(t, "send", body); status != 400 {
-			t.Errorf("%s: %d %s", body, status, out)
-		}
-	}
-	if status, out := send(strings.Repeat("x", bodyLimit+1)); status != 413 { // text keeps its own limit
-		t.Errorf("long text: %d %s", status, out)
-	}
-	b.send(t, "ask")
-	question = b.waitFor(t, "the question", func(v OrchestratorView) bool { return v.Headless.Pending != nil }).Headless.Pending.ID
-	if status, out := send("this one?"); status != 200 {
-		t.Errorf("with a question: %d %s", status, out)
-	}
-	b.waitStdin(t, `{"text":"this one?","type":"text"}`)
-	b.waitFor(t, "no question", func(v OrchestratorView) bool { return v.Headless.Pending == nil })
-}
-
-func TestClarifyIsClaudeCodes(t *testing.T) {
-	got := clarify([]AskQuestion{{Question: "Which fruit?"}, {Question: `Say "hi"?`}}, map[string]any{"Which fruit?": "apple, cherry", `Say "hi"?`: ""})
-	want := "The user wants to clarify these questions.\n" +
-		"    This means they may have additional information, context or questions for you.\n" +
-		"    Take their response into account and then reformulate the questions if appropriate.\n" +
-		"    Start by asking them what they would like to clarify.\n" +
-		"    Questions asked:\n" +
-		"- \"Which fruit?\"\n  Answer: apple, cherry\n" +
-		"- \"Say \"hi\"?\"\n  (No answer provided)"
-	if got != want {
-		t.Errorf("got %q", got)
-	}
-}
-
-// markedHeadlessChild is the pid of a claude carrying the marker of orchestrator name (its
-// headless child, from this bridge or an earlier one), 0 for none. Linux only.
-func markedHeadlessChild(stateDir, name string) int {
-	for _, p := range claudeProcs() {
-		if hasMarker(p.argv, hlFile(stateDir, name, "mcp.json")) {
-			return p.pid
-		}
-	}
-	return 0
 }

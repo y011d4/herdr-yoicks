@@ -2,7 +2,7 @@ package bridge
 
 // A headless orchestrator's stream (claude -p --output-format stream-json, measured on
 // Claude Code 2.1.322): each stdout line → its status, completion count, usage and the
-// warnings it raises. Pure (no I/O): headless.go feeds it the lines and acts on what
+// warnings it raises. Pure (no I/O): headless_child.go feeds it the lines and acts on what
 // apply reports (a reply to write, a failed init to stop on).
 
 import (

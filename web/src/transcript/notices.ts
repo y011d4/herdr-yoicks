@@ -80,7 +80,7 @@ export function splitNotices(text: string): { before: string[]; body: string; af
   return { before: notices(lines.slice(0, a)), body: lines.slice(a, b).join('\n'), after: notices(lines.slice(b)) };
 }
 
-// a worker's status change, as the bridge wakes its Desk with it (mcp.go's settle): `[yoicks] <name>: <from> → <to>`
+// a worker's status change, as the bridge wakes its Desk with it (headless_wakeups.go's watchStep): `[yoicks] <name>: <from> → <to>`
 export const STATUS_NOTICE = /^\[yoicks\] ([a-z][a-z0-9_-]{0,31}): [a-z]+ → ([a-z]+)/;
 
 /**
