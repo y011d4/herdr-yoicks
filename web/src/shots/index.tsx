@@ -19,6 +19,7 @@
  */
 import { MantineProvider } from '@mantine/core';
 import { createRoot } from 'react-dom/client';
+import { prefetchScreens } from '../app/lazy.tsx';
 import { apiGet, loadToken, setToken } from '../shared/api.ts';
 import { setAppState, store } from '../shared/store.ts';
 import { theme, WIDE_QUERY } from '../theme.ts';
@@ -90,6 +91,7 @@ export async function mount(): Promise<void> {
     if (!shot) { say('unknown'); return; }
     const base = await apiGet<AppState>('/api/state');
     setAppState(shot.state ? shot.state(base) : base);
+    await prefetchScreens(); // a lazy screen (app/lazy.tsx) drawn at once, never its spinner
     shot.before?.();
     const node = await shot.draw();
     const width = matchMedia(WIDE_QUERY).matches ? shot.pc ?? PC_COLUMN : innerWidth;

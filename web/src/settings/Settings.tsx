@@ -3,7 +3,7 @@ import { ActionIcon, Button, Group, Image, NavLink, Paper, SegmentedControl, Swi
 import { Fragment, useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { clearToken } from '../shared/api.ts';
 import { orchestratorStatus } from '../shared/dashboard-group.ts';
-import { settingsFieldAsked, settingsDesk, settingsOpened, type SettingsField } from '../app/nav.ts';
+import { NEW_DESK, settingsFieldAsked, settingsDesk, settingsOpened, type SettingsField } from '../app/nav.ts';
 import { showToast, STORAGE_NOTIF } from '../shared/notify.ts';
 import { defaultDesk } from '../app/routes.ts';
 import { countText } from '../schedules/schedules.ts';
@@ -13,15 +13,12 @@ import type { AppState, ClaudeCheck, ConfigEdit, ConfigResponse, OrchestratorVie
 import { wsSignOut } from '../shared/ws.ts';
 import { ConfigStale, useConfig, type SaveResult } from './Config.tsx';
 import { orchestratorLabel, relativeTime } from '../desk/AgentRow.tsx';
-import { DeskSettings, NEW_DESK } from './DeskSettings.tsx';
+import { DeskSettings } from './DeskSettings.tsx';
 import { confirmModal } from '../app/Modals.tsx';
-import { openRules } from './Rules.tsx';
-import { openSchedules } from '../schedules/Schedules.tsx';
+import { openRules } from './RulesSheet.tsx';
+import { openSchedules } from '../schedules/SchedulesSheet.tsx';
+import { BUILD } from './SettingsSheet.tsx';
 import { StatusDot } from '../shared/Status.tsx';
-
-// The built JS file's content hash (assets/index-<hash>.js), shown here and in the prompt
-// panel, so a stale cached bundle is immediately visible. 'dev' unbuilt.
-export const BUILD = import.meta.url.match(/-([\w-]{8})\.js$/)?.[1] ?? 'dev';
 
 // the browser's notification permission (Notification.permission; 'unavailable': no such API), in words
 const PERMISSION: Record<string, string> = {

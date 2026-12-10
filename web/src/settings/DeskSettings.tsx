@@ -9,17 +9,13 @@
  */
 import { Button, Group, PasswordInput, Text, Textarea, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
-import { openSettings, type SettingsField } from '../app/nav.ts';
+import { NEW_DESK, type SettingsField } from '../app/nav.ts';
 import { showToast } from '../shared/notify.ts';
 import { store, subscribe } from '../shared/store.ts';
 import type { ConfigEdit, ConfigDesk, ConfigResponse } from '../types.ts';
 import { useConfig, type SaveResult } from './Config.tsx';
 import { confirmModal } from '../app/Modals.tsx';
 import { Section } from './Settings.tsx';
-
-/** The form for one more Desk: no Desk's name (they are letters, digits, - and _). */
-export const NEW_DESK = '+';
-export const addDesk = (): void => openSettings(NEW_DESK);
 
 type DeskFields = NonNullable<ConfigEdit['orchestrators']>[number];
 

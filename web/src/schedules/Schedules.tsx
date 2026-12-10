@@ -1,11 +1,10 @@
 /**
- * A Desk's Schedules sheet (Settings' Desks → Schedules; the Desk's warning line's Open while one fails): the list of
- * its entry's `schedules`, each with a switch saved at once, and one schedule's editor (+ Add a schedule, or Add from
- * template…, the bridge's templates filled for this Desk).
+ * A Desk's Schedules (in SchedulesSheet.tsx's sheet): the list of its entry's `schedules`, each with a switch saved at
+ * once, and one schedule's editor (+ Add a schedule, or Add from template…, the bridge's templates filled for this Desk).
  *
- * A sheet as Rules' (app/sheet.ts: a history entry of its own, so Back closes it). Its saves go over the file the form
- * was filled from (useConfig's save with that rev), and the bridge reads them each minute: no restart. A save, a Run
- * now and their failures are said in the sheet, never by a toast (one would lie over the button).
+ * Its saves go over the file the form was filled from (useConfig's save with that rev), and the bridge reads them each
+ * minute: no restart. A save, a Run now and their failures are said in the sheet, never by a toast (one would lie over
+ * the button).
  */
 import { ActionIcon, Button, Checkbox, Group, Menu, Modal, Paper, Radio, SegmentedControl, Stack, Switch, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core';
 import { type FocusEvent, type KeyboardEvent, type RefObject, useCallback, useEffect, useReducer, useRef, useState, useSyncExternalStore } from 'react';
@@ -16,38 +15,10 @@ import { store, subscribe } from '../shared/store.ts';
 import { useWide } from '../theme.ts';
 import type { ConfigResponse, ConfigSchedule, ScheduleFields, ScheduleResult, ScheduleTemplate, ScheduleView } from '../types.ts';
 import { useConfig } from '../settings/Config.tsx';
-import { orchestratorLabel } from '../desk/AgentRow.tsx';
 import { confirmModal } from '../app/Modals.tsx';
 import { Section } from '../settings/Settings.tsx';
-import { historySheet, useSheetEscape } from '../app/sheet.ts';
+import { useSheetEscape } from '../app/sheet.ts';
 import { useMinute } from '../todos/Todos.tsx';
-
-const sheet = historySheet('schedulesSheet');
-
-export const openSchedules = (name: string): void => sheet.open(name);
-const closeSchedules = (): void => sheet.close();
-
-export function SchedulesSheet() {
-  const open = useSyncExternalStore(sheet.subscribe, sheet.get);
-  return open ? <Sheet key={open.mark} name={open.name} /> : null;
-}
-
-function Sheet({ name }: { name: string }) {
-  const wide = useWide();
-  const o = useSyncExternalStore(subscribe, () => store.appState)?.orchestrators?.find((x) => x.name === name);
-  useSheetEscape(closeSchedules); // its own: not with a confirm over it (Delete…), which would take what was typed along
-  return (
-    <Modal opened onClose={closeSchedules} closeOnEscape={false} title={`Schedules · ${o ? orchestratorLabel(o) : name}`} fullScreen={!wide} centered size={560}
-      lockScroll={false} transitionProps={{ transition: wide ? 'fade' : 'slide-up', duration: 200 }}
-      closeButtonProps={{ 'aria-label': 'Close', id: 'btn-schedules-close' }}
-      classNames={{ content: 'settings-sheet schedules-sheet flex flex-col overflow-hidden', header: 'settings-sheet-head', title: 'settings-sheet-title',
-        body: 'settings-sheet-body min-h-0 flex-1 overflow-y-auto' }}>
-      {/* where the focus starts: not ✕ (its ring would show), not a field (a phone's keyboard would come up) */}
-      <div className="settings-sheet-start" tabIndex={-1} data-autofocus></div>
-      <Schedules name={name} />
-    </Modal>
-  );
-}
 
 const title = (f: ScheduleFields): string => f.label || f.id;
 const blank = (id: string): ScheduleFields => ({ id, label: '', enabled: true, at: '', every: 0, days: [], between: null, tz: '', command: '', wakeOn: '', prompt: '' });
@@ -65,7 +36,7 @@ function failure(failed: string, sent: ScheduleFields[], own: number): Failure {
   return { field: 'save', text: e && e.at !== own && sent[e.at] ? `“${title(sent[e.at])}” (fix or delete it first): ${e.text}` : failed };
 }
 
-function Schedules({ name }: { name: string }) {
+export function Schedules({ name }: { name: string }) {
   const state = useSyncExternalStore(subscribe, () => store.appState);
   const { config, error, busy, save } = useConfig(state);
   const now = useMinute();

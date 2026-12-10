@@ -1,5 +1,5 @@
 /** A Desk's Schedules sheet and a schedule's editor. */
-import { openSchedules, SchedulesSheet } from '../schedules/Schedules.tsx';
+import { openSchedules, SchedulesSheet } from '../schedules/SchedulesSheet.tsx';
 import { WIDE_QUERY } from '../theme.ts';
 import { $, type Shot, shown, tap, until } from './kit.tsx';
 

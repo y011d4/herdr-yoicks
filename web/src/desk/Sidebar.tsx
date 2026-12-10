@@ -15,7 +15,7 @@ import { deskHash } from '../app/routes.ts';
 import { findPane, store } from '../shared/store.ts';
 import type { AppState, OrchestratorView } from '../types.ts';
 import { SettingsButton, orchestratorLabel, useHeldState } from './AgentRow.tsx';
-import { addDesk } from '../settings/DeskSettings.tsx';
+import { addDesk } from '../app/nav.ts';
 import { DeskPanel } from './DeskPanel.tsx';
 import { PANELS, ResizeHandle } from '../shared/Resize.tsx';
 import { StatusDot } from '../shared/Status.tsx';

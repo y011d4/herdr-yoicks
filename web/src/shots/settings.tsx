@@ -1,6 +1,6 @@
 /** Settings (a Desk's part, General) and a Desk's Rules. */
 import type { ReactNode } from 'react';
-import { openRules, RulesSheet } from '../settings/Rules.tsx';
+import { openRules, RulesSheet } from '../settings/RulesSheet.tsx';
 import { Settings } from '../settings/Settings.tsx';
 import { SettingsSheet } from '../settings/SettingsSheet.tsx';
 import { STORAGE_DESK } from '../shared/store.ts';

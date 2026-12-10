@@ -2,12 +2,13 @@
 // The recorded config: personal's digest (18:00 on weekdays), reviews (every 5 min between 09:00 and 19:00, Asia/Tokyo,
 // a check on new lines) and old (one the bridge can't run); the recorded State: personal running, digest's last run
 // fine, reviews' check failed.
-import { afterEach, beforeEach, describe, it, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, it, vi, type MockInstance } from 'vitest';
+import { prefetchScreens } from '../app/lazy.tsx';
 import assert from 'node:assert/strict';
 import { setAppState } from '../shared/store.ts';
 import type { AppState, ConfigSchedule, ScheduleFields } from '../types.ts';
 import { Modals } from '../app/Modals.tsx';
-import { openSchedules, SchedulesSheet } from './Schedules.tsx';
+import { openSchedules, SchedulesSheet } from './SchedulesSheet.tsx';
 import { config as recorded } from '../../test/contract.gen.ts';
 import { fire } from '../../test/render.ts';
 import {
@@ -56,6 +57,9 @@ beforeEach(async () => {
   await draw(<><SchedulesSheet /><Modals /></>);
 });
 afterEach(() => fire(() => container.querySelector<HTMLElement>('#btn-schedules-close')?.click()));
+
+// the lazy screens (app/lazy.tsx) loaded, as the app has them a moment after it starts: drawn at once
+beforeAll(() => prefetchScreens());
 
 describe('a Desk’s schedules', () => {
   describe('as the file has them', () => {

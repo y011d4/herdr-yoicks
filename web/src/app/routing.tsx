@@ -20,7 +20,7 @@ import { deskTopbar, stoppedDeskTopbar } from '../chat/DeskBar.tsx';
 import { NoDesks, noDesksTopbar, StoppedDesk } from '../chat/StoppedDesk.tsx';
 import { Pane } from '../chat/Pane.tsx';
 import type { AgentActions } from '../chat/PaneHeader.tsx';
-import { onRulesReload } from '../settings/Rules.tsx';
+import { onRulesReload } from '../settings/RulesSheet.tsx';
 import { Token } from './Token.tsx';
 import { BARE, closeSheet, openSheet, setSettingsOpen, sheet, show, shown, view } from './shell.ts';
 

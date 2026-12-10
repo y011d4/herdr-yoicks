@@ -14,11 +14,13 @@ export default defineConfig(({ command, mode }) => ({
   build: {
     outDir: 'dist',
     emptyOutDir: true,
-    // One JS and one CSS file, no chunks: an open PWA that outlives a deploy would
-    // otherwise ask for an old chunk by its hash and get the 404 back from the
-    // network-first SW (embed_test.go checks it).
+    // One CSS file; the JS is the entry (index.html's) and a chunk per rarely opened screen
+    // (web/src/app/lazy.tsx: loaded on idle, so an open PWA that outlives a deploy, whose
+    // bridge has no old chunk, holds them already; embed_test.go checks the layout). Not in
+    // --mode shots: tools/e2e/shots.ts serves the entry under a fixed name, which a chunk
+    // importing it by its own would load twice.
     cssCodeSplit: false,
-    rolldownOptions: { output: { codeSplitting: false } },
+    rolldownOptions: { output: { codeSplitting: mode !== 'shots' } },
   },
   plugins: [react(), tailwindcss(), sw(), precompress()],
   server: {

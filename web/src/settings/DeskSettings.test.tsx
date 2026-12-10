@@ -3,16 +3,16 @@
 // The recorded config: personal (label Personal, the default account) and work (its two directories, another env
 // variable, an account directory that isn't there).
 import { act } from 'react';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
+import { prefetchScreens } from '../app/lazy.tsx';
 import assert from 'node:assert/strict';
 import { getToasts } from '../shared/notify.ts';
 import { setAppState, STORAGE_DESK } from '../shared/store.ts';
 import type { AppState } from '../types.ts';
-import { openSettings } from '../app/nav.ts';
-import { addDesk, NEW_DESK } from './DeskSettings.tsx';
+import { addDesk, NEW_DESK, openSettings } from '../app/nav.ts';
 import { Modals } from '../app/Modals.tsx';
-import { RulesSheet } from './Rules.tsx';
-import { SchedulesSheet } from '../schedules/Schedules.tsx';
+import { RulesSheet } from './RulesSheet.tsx';
+import { SchedulesSheet } from '../schedules/SchedulesSheet.tsx';
 import { Settings } from './Settings.tsx';
 import { SettingsSheet } from './SettingsSheet.tsx';
 import { config as recorded } from '../../test/contract.gen.ts';
@@ -57,6 +57,9 @@ async function open(name: string | null, state = withStale([]), config: typeof r
 
 beforeEach(() => setAppState(withStale([])));
 afterEach(() => openSettings(null)); // ⚙'s: on the Desk on screen
+
+// the lazy screens (app/lazy.tsx) loaded, as the app has them a moment after it starts: drawn at once
+beforeAll(() => prefetchScreens());
 
 describe('work’s settings', () => {
   beforeEach(() => open('work'));

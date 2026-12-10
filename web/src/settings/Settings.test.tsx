@@ -1,11 +1,12 @@
 // @vitest-environment happy-dom
-import { act } from 'react';
+import { act, useState } from 'react';
 import { beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
 import { getToken, setToken } from '../shared/api.ts';
 import { getToasts } from '../shared/notify.ts';
 import { emit, setAppState, store } from '../shared/store.ts';
 import type { AppState, ConfigResponse } from '../types.ts';
+import { openSettings, settingsDesk, settingsFieldAsked } from '../app/nav.ts';
 import { Modals } from '../app/Modals.tsx';
 import { Settings } from './Settings.tsx';
 import { SettingsSheet } from './SettingsSheet.tsx';
@@ -545,5 +546,22 @@ describe('General', () => {
     } finally {
       delete (navigator as { serviceWorker?: unknown }).serviceWorker;
     }
+  });
+});
+
+describe('its sheet', () => {
+  it('drops the Desk and the field openSettings asked for as it closes, read or not (its body still loading)', async () => {
+    openSettings('personal', 'repos');
+    let close = (): void => {};
+    function Sheet() {
+      const [open, setOpen] = useState(true);
+      close = () => setOpen(false);
+      return <SettingsSheet open={open}><p>loading</p></SettingsSheet>;
+    }
+    await draw(<Sheet />);
+    assert.ok(settingsDesk() === 'personal' && settingsFieldAsked() === 'repos', 'kept while open: its body reads them as it mounts');
+    await fire(close);
+    assert.ok(settingsDesk() === null && settingsFieldAsked() === null);
+    history.replaceState(null, '', location.pathname);
   });
 });

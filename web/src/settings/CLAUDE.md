@@ -1,6 +1,6 @@
 # web/src/settings
 
-- Settings, in two parts (Desks and General: `settings/Settings.tsx`; ⚙ opens it on
+- Settings, in two parts (Desks and General: `settings/Settings.tsx`, a chunk of its own: `app/lazy.tsx`; ⚙ opens it on
   the Desk on screen, `openSettings(desk)` on another or, `+`, the form for one more: `nav.ts`'s `settingsDesk`; another
   Desk is picked with chips on a phone, a list at its left on a PC, `DeskPick`; the parts' hooks `data-part`,
   `data-settings-desk`). Desks: a Desk's Rules and Schedules (`LinkRow`s opening their sheets over Settings; Rules "not
@@ -35,8 +35,8 @@
   over it, which would else take the sheet and what was typed along, as the agent drawer's. One more Desk is the same
   form with a name to give (`addDesk`, Settings on `NEW_DESK`): `+` after the rail's Desks (a PC's sidebar, a phone's
   drawer of Desks), the no-Desk screen's Add a Desk, Settings' own `+`).
-- Settings' Desks → Rules opens `settings/Rules.tsx`'s sheet
-  (`openRules`; Mantine's Modal as Settings', drawn beside `Modals`, on a history entry of its own at the same URL, so Back
+- Settings' Desks → Rules opens `settings/RulesSheet.tsx`'s sheet, its body `settings/Rules.tsx`, a chunk of its own
+  (`app/lazy.tsx`; `openRules`; Mantine's Modal as Settings', drawn beside `Modals`, on a history entry of its own at the same URL, so Back
   closes it and no route changes): two tabs, one per file its CLAUDE.md loads, with a line under them on how the two
   combine (Mantine's Tabs with `keepMountedMode="display-none"`: its default, React's Activity, takes the editor's ref
   away while the other tab shows). Your rules: the orchestrator's `local.md` in an uncontrolled textarea and its Preview
