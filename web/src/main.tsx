@@ -1,6 +1,6 @@
 /** main.tsx — the entry (index.html): starts the shell and draws it into #app, over index.html's
  *  static first paint, under Mantine's provider (theme.ts; dark only); registers the service
- *  worker (only a build has a sw.js) and, once the first screen is drawn, loads the rarely opened screens' chunks
+ *  worker (only a build has a sw.js) and, on idle after the shell's first render, loads the rarely opened screens' chunks
  *  (app/lazy.tsx). A build for the PR screenshots (`vite build --mode shots`) draws
  *  one component alone at #/shot/<name> instead (shots/index.tsx); any other build has neither that route
  *  nor shots/: the branch is dead code there, and left out. */
@@ -18,8 +18,10 @@ if (import.meta.env.MODE === 'shots' && location.hash.startsWith('#/shot')) {
   createRoot(document.getElementById('app')!).render(
     <StrictMode><MantineProvider theme={theme} forceColorScheme="dark"><App /></MantineProvider></StrictMode>,
   );
-  // on idle (without requestIdleCallback, as in Safari: a second on); a failure is tried again as its screen opens
-  (window.requestIdleCallback ?? ((fn: () => void) => setTimeout(fn, 1_000)))(() => { prefetchScreens().catch(() => {}); });
+  // on idle, within 3 s (without requestIdleCallback, as in Safari: a second on); a failure is tried again as its screen opens
+  const prefetch = (): void => { prefetchScreens().catch(() => {}); };
+  if ('requestIdleCallback' in window) requestIdleCallback(prefetch, { timeout: 3_000 });
+  else setTimeout(prefetch, 1_000);
 
   if (import.meta.env.PROD && window.isSecureContext && 'serviceWorker' in navigator) {
     navigator.serviceWorker.register('/sw.js').catch(() => {

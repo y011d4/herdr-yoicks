@@ -9,8 +9,8 @@
  */
 import { Modal } from '@mantine/core';
 import { useMediaQuery } from '@mantine/hooks';
-import type { ReactNode } from 'react';
-import { closeOverlay } from '../app/nav.ts';
+import { useEffect, type ReactNode } from 'react';
+import { closeOverlay, settingsOpened } from '../app/nav.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { useSheetEscape } from '../app/sheet.ts';
 
@@ -22,6 +22,9 @@ export const BUILD = import.meta.url.match(/-([\w-]{8})\.js$/)?.[1] ?? 'dev';
 export function SettingsSheet({ open, children }: { open: boolean; children: ReactNode }) {
   const wide = useMediaQuery(WIDE_QUERY, undefined, { getInitialValueInEffect: false });
   useSheetEscape(open ? closeOverlay : null);
+  // what openSettings asked for goes as it closes, read or not: closed while its body was still loading (app/lazy.tsx),
+  // a later open by a link would else take it
+  useEffect(() => { if (!open) settingsOpened(); }, [open]);
   return (
     <Modal opened={open} onClose={closeOverlay} closeOnEscape={false} title="Settings" fullScreen={!wide} centered size={980} lockScroll={false}
       transitionProps={{ transition: wide ? 'fade' : 'slide-up', duration: 200 }}

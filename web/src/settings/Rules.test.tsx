@@ -48,7 +48,7 @@ afterEach(close);
 
 it.each([['', ''], ['a', 'a\n'], ['a\n', 'a\n'], ['a\r\nb', 'a\nb\n']])('rulesText stores %j as %j', (text, want) => assert.equal(rulesText(text), want));
 
-// the lazy screens (app/lazy.tsx) loaded, as the app has them once its first screen is drawn: drawn at once
+// the lazy screens (app/lazy.tsx) loaded, as the app has them a moment after it starts: drawn at once
 beforeAll(() => prefetchScreens());
 
 describe('importsOutside', () => {

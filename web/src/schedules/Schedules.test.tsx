@@ -58,7 +58,7 @@ beforeEach(async () => {
 });
 afterEach(() => fire(() => container.querySelector<HTMLElement>('#btn-schedules-close')?.click()));
 
-// the lazy screens (app/lazy.tsx) loaded, as the app has them once its first screen is drawn: drawn at once
+// the lazy screens (app/lazy.tsx) loaded, as the app has them a moment after it starts: drawn at once
 beforeAll(() => prefetchScreens());
 
 describe('a Desk’s schedules', () => {

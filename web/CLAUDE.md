@@ -73,7 +73,7 @@ embeds. This file has the shell (`app/`) and what the features share; `chat`, `d
   (manifest, icons: `scripts/icons.mjs` draws them from one mark, by hand, outputs committed) is copied as is, and `web/dist` (`//go:embed all:web/dist*`) is the output: one
   CSS file and the JS under `assets/`, named by content hash: the entry (`index-<hash>.js`, the app's BUILD) and a chunk
   per rarely opened screen, `app/lazy.tsx`'s `lazyScreen` (Settings' body, a Desk's Rules and Schedules: their sheets
-  stay in the entry and draw a spinner until it is in; main.tsx loads them all on idle once the first screen is drawn,
+  stay in the entry and draw a spinner until it is in; main.tsx loads them all on idle after the shell's first render,
   so an open PWA that outlives a deploy, whose bridge has no old chunk, holds them already; the SW precaches each, and
   one that fails to load says so, with Reload; none in `--mode shots`, whose page loads them before drawing). The bridge serves `assets/*` as `immutable`,
   `index.html` and `sw.js` as `no-cache`, and a text file as the best of its brotli and gzip

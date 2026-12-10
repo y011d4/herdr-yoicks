@@ -58,7 +58,7 @@ async function open(name: string | null, state = withStale([]), config: typeof r
 beforeEach(() => setAppState(withStale([])));
 afterEach(() => openSettings(null)); // ⚙'s: on the Desk on screen
 
-// the lazy screens (app/lazy.tsx) loaded, as the app has them once its first screen is drawn: drawn at once
+// the lazy screens (app/lazy.tsx) loaded, as the app has them a moment after it starts: drawn at once
 beforeAll(() => prefetchScreens());
 
 describe('work’s settings', () => {
