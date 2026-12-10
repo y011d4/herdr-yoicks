@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"regexp"
 	"slices"
@@ -269,10 +270,11 @@ func TestMessage(t *testing.T) {
 }
 
 // The templates are schedules the runner runs as they are, filled for their Desk; one whose id the Desk has leaves it to
-// the app. Its script is todo-status, its output and exit as todo-status's.
+// the app. To-do watch's script is todo-status, its output and exit as todo-status's; Claude Code versions' prints the
+// open issue GitHub Actions opened, by gh.
 func TestTemplates(t *testing.T) {
 	ts := Templates("side", []Config{{Fields: Fields{ID: "summary"}}})
-	if len(ts) != 1 || ts[0].Key != "todo-watch" || ts[0].Fields.ID != "todo-watch" || !strings.HasPrefix(ts[0].Fields.Command, "#!/bin/sh\n#") ||
+	if len(ts) != 2 || ts[0].Key != "todo-watch"|| ts[0].Fields.ID != "todo-watch" || !strings.HasPrefix(ts[0].Fields.Command, "#!/bin/sh\n#") ||
 		!strings.HasSuffix(ts[0].Fields.Command, "\n\"$YOICKS_BIN\" todo-status side") ||
 		ts[0].Fields.WakeOn != "new_lines" || ts[0].Fields.Every != 60 || ts[0].Fields.Check() != "" {
 		t.Fatalf("%+v", ts)
@@ -290,7 +292,24 @@ func TestTemplates(t *testing.T) {
 			t.Errorf("exit %s: ran %q, %v", exit, out, err)
 		}
 	}
-	if ts = Templates("side", []Config{{Fields: Fields{ID: "todo-watch"}}}); ts[0].Fields.ID != "" {
-		t.Errorf("the Desk has one already: %q", ts[0].Fields.ID)
+	if ts = Templates("side", []Config{{Fields: Fields{ID: "todo-watch"}}}); ts[0].Fields.ID != "" || ts[1].Fields.ID != "claude-versions" {
+		t.Errorf("the Desk has one already: %q %q", ts[0].Fields.ID, ts[1].Fields.ID)
+	}
+
+	cv := ts[1].Fields
+	if ts[1].Key != "claude-versions" || cv.WakeOn != "new_lines" || cv.Every != 60 || cv.Check() != "" || !strings.HasPrefix(cv.Command, "#!/bin/sh\n#") {
+		t.Fatalf("%+v", ts[1])
+	}
+	if _, err := exec.LookPath("jq"); err != nil {
+		t.Skip("no jq")
+	}
+	// a fake gh: the issues as GitHub lists them, through the check's own --jq
+	bin := t.TempDir()
+	os.WriteFile(filepath.Join(bin, "gh"), []byte("#!/bin/sh\nfor a; do [ \"$prev\" = --jq ] && printf '%s' \"$ISSUES\" | jq -r \"$a\"; prev=$a; done\n"), 0o700)
+	t.Setenv("PATH", bin+":"+os.Getenv("PATH"))
+	t.Setenv("ISSUES", `[{"number":12,"title":"Claude Code versions: add 2.1.342","url":"https://github.com/o/r/issues/12","author":{"login":"app/github-actions"}},
+		{"number":11,"title":"same title","url":"https://github.com/o/r/issues/11","author":{"login":"someone"}}]`)
+	if out, err := runCheck(context.Background(), cv.Command); err != nil || string(out) != "#12 Claude Code versions: add 2.1.342 https://github.com/o/r/issues/12\n" {
+		t.Errorf("claude-versions: %q %v", out, err)
 	}
 }

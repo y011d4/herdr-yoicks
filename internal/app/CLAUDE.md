@@ -163,7 +163,11 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   worker's question in the TUI), under `unshare -rn` (loopback only) where it can; 2.1.331–2.1.341 pass headless in
   about 5 s each. CI's `claude-matrix.yml` runs it on the last 10 published versions, nightly (the runner's AppArmor
   userns restriction lifted, so offline too), and on the listed ones; its summary marks the listed versions and says
-  whether the list should change. It checks the plumbing, never a model's behaviour (the canary's job).
+  whether the list should change (`scripts/claude-versions.sh weigh`: a failing one of the last 10 flagged, never dropped),
+  and its `issue` job (the only one with `issues: write`, never on a PR) opens, edits or closes the one issue labelled
+  `claude-versions` that says so (`… issue`; its title the change, which the Claude Code versions schedule template
+  prints for a Desk, whose worker makes the PR: one opened with GITHUB_TOKEN would start no CI).
+  It checks the plumbing, never a model's behaviour (the canary's job).
 - **The supported versions**: `claude-versions.txt` (`claude_versions.go` embeds it; the workflow and the canary script
   read it with grep, so only version lines and whole-line `#` comments, `parseVersions`): the last 10 published that
   passed the matrix on both surfaces (one list for Desks and workers), older ones dropped. A Desk on a version outside

@@ -132,6 +132,15 @@ Yoicks が対応する Claude Code の版を 1 行に 1 つずつ並べた一覧
 最新の 10 版から外れた版は外します。
 ブリッジはこの一覧を埋め込み、マトリクスはこれと結果を照らし合わせ、`claude-canary.sh` は確かめた版が一覧にあるかを伝えます。
 
+一覧を変えるのは PR だけです。毎晩の実行 (または最新の 10 版での手動の実行) で一覧を変えるべきとわかると、ワークフローは
+`claude-versions` のラベルの GitHub issue を 1 つ開くか、開いているものを更新します (`scripts/claude-versions.sh`)。
+タイトルが変更の中身 (`add`、`drop`、`failing`)、本文があるべき一覧と実行へのリンクです。
+失敗した版は外さずに印を付けます。一覧にある版は、Yoicks が壊れたのか確認そのものが失敗したのかを誰かが見分けるまで、提案する一覧に残ります
+(最新の 10 版がすべて同じ項目で失敗したときは、確認のほうが疑わしいと書きます)。
+一覧があるべき姿になったとわかった次の実行が、issue を閉じます。
+ワークフロー自身が開いた PR では CI が動かないので、PR はワーカーが作ります。
+[Claude Code versions](./guide/schedules#claude-versions) のスケジュールのテンプレートが、その issue で Desk を起こします。
+
 一覧にない版でも、何も拒みません。Desk に警告が出ます:
 
 - **Desk 自身の `claude`** (`version`。起動のたびに): その版が対応する版より新しい (まだ一覧にない。確かめていないか、確認に通らなかった) のか、
@@ -148,7 +157,7 @@ Yoicks 自身のリポジトリで作業するときだけのものです。イ�
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | CI | リポジトリ | `.github/workflows/ci.yml` |
-| Claude Code の版のマトリクス | リポジトリ | `.github/workflows/claude-matrix.yml`。最新の 10 版の Claude Code を偽の API で毎晩確かめます |
+| Claude Code の版のマトリクス | リポジトリ | `.github/workflows/claude-matrix.yml`。最新の 10 版の Claude Code を偽の API で毎晩確かめます。[対応する版の一覧](#supported-versions)を変えるべきときは issue を開きます |
 | e2e のチェック | リポジトリ | `tools/e2e/`。CI は Tier 1 を PR ごとと main への push ごとに実行します |
 | PR のスクリーンショット | リポジトリ | `screenshots.yml` が main と PR の画面を撮り、`screenshots-publish.yml` が比べて `screenshots` のステータスを付けます |
 | 変わったスクリーンショットの承認 | メンテナー | PR のボットのコメントのチェックボックスに印を付けること。承認するのは変わったコンポーネントのショットで、数枚の全画面ショットは表示されるだけで承認の対象ではありません。ほかに承認する方法はありません |
