@@ -23,7 +23,7 @@ var TokenFormat = regexp.MustCompile(`^[0-9a-f]{32,64}$`)
 
 // InitAuth reads stateDir's token, or writes a new one, and makes it the one VerifyToken accepts.
 func InitAuth(stateDir string) (string, error) {
-	if err := os.MkdirAll(stateDir, 0o700); err != nil {
+	if err := fsx.MkdirPrivate(stateDir); err != nil {
 		return "", err
 	}
 	tokenPath := filepath.Join(stateDir, "token")

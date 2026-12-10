@@ -90,3 +90,20 @@ func TestCLIPort(t *testing.T) {
 		t.Errorf("the environment wins: %s", got)
 	}
 }
+
+// stateDir makes the state dir 0700, and makes one that was there looser 0700 too.
+func TestStateDirPrivate(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	t.Setenv("HERDR_PLUGIN_STATE_DIR", dir)
+	for _, before := range []os.FileMode{0, 0o755} {
+		if before != 0 {
+			os.Chmod(dir, before)
+		}
+		if got := stateDir(); got != dir {
+			t.Fatalf("stateDir() = %s", got)
+		}
+		if info, _ := os.Stat(dir); info == nil || info.Mode().Perm() != 0o700 {
+			t.Errorf("from %04o: %v", before, info)
+		}
+	}
+}

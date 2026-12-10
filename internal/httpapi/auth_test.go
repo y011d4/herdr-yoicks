@@ -80,3 +80,17 @@ func TestExtractToken(t *testing.T) {
 		}
 	}
 }
+
+// InitAuth makes a state dir that was there already private (0700), as the token file in it.
+func TestInitAuthTightensStateDir(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.Chmod(dir, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := InitAuth(dir); err != nil {
+		t.Fatal(err)
+	}
+	if info, _ := os.Stat(dir); info.Mode().Perm() != 0o700 {
+		t.Errorf("state dir: %v", info.Mode())
+	}
+}

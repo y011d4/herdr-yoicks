@@ -5,6 +5,8 @@ import (
 	"os"
 	"path/filepath"
 	"sync"
+
+	"github.com/y011d4/herdr-yoicks/internal/fsx"
 )
 
 // PaneProfileStore is a durable pane_id → launch-profile map so `clear` can relaunch
@@ -65,7 +67,7 @@ func (s *PaneProfileStore) Delete(paneID string) {
 // Called with s.mu held.
 func (s *PaneProfileStore) persist() {
 	b, _ := json.Marshal(s.m)
-	if os.MkdirAll(filepath.Dir(s.path), 0o777) != nil || os.WriteFile(s.path, b, 0o600) != nil {
+	if fsx.MkdirPrivate(filepath.Dir(s.path)) != nil || os.WriteFile(s.path, b, 0o600) != nil {
 		return
 	}
 	// WriteFile's mode only applies when the file is created; enforce 0600 on every

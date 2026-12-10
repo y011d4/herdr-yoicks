@@ -113,7 +113,7 @@ func (s *PurposeStore) Prune(st *model.State, now int64) {
 // persist writes the map (s.mu held); best-effort: a failed write costs only durability.
 func (s *PurposeStore) persist() {
 	b, _ := json.Marshal(s.m)
-	if os.MkdirAll(filepath.Dir(s.path), 0o700) == nil {
+	if fsx.MkdirPrivate(filepath.Dir(s.path)) == nil {
 		fsx.WritePrivate(s.path, b)
 	}
 }
