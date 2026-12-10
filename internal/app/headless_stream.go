@@ -83,6 +83,8 @@ type hlModel struct {
 	contextAsk                  string
 	askedFor                    *model.HeadlessCompact
 	askedID                     string // the boundary that asked it: its uuid, the transcript line's
+	// the next compaction is its own (headlessRunner.autoCompact): its record says so; and the one that asked its context was
+	autoNext, askedAuto bool
 }
 
 // initRequest is the request_id of the initialize control request each child gets at its start:
@@ -203,6 +205,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			m.compact.State = "done"
 			if res != "success" {
 				m.compact.State = "failed"
+				m.autoNext = false // no boundary comes
 				msg, _ := ev["compact_error"].(string)
 				m.compact.Error, _ = model.TruncateUnits(model.FirstNonEmpty(msg, res), 200)
 			}
@@ -213,6 +216,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			m.nContext++
 			m.contextAsk, m.askedAt, m.askedFor = fmt.Sprintf("%s-%d", contextRequest, m.nContext), m.measured, m.compact
 			m.askedID, _ = ev["uuid"].(string)
+			m.askedAuto, m.autoNext = m.autoNext, false
 			st.Reply = map[string]any{"type": "control_request", "request_id": m.contextAsk, "request": map[string]any{"subtype": "get_context_usage"}}
 		}
 	case "assistant":
@@ -269,6 +273,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		switch {
 		case cmd != "":
 			m.Status = "idle" // a local command (/compact): no turn, no completion to report
+			m.autoNext = false // its compaction, if any, has had its boundary by now
 		case strings.HasPrefix(reason, "aborted"):
 			m.Status = "idle" // interrupted: no completion to report
 		default:
@@ -349,7 +354,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 			}
 			// and the chat's divider at its boundary, from then on (a reload, a restart)
 			if m.askedID != "" {
-				rec := model.HeadlessCompaction{ID: m.askedID, To: pctOf(total, window)}
+				rec := model.HeadlessCompaction{ID: m.askedID, To: pctOf(total, window), Auto: m.askedAuto}
 				if m.preTokens > 0 {
 					rec.From = pctOf(m.preTokens, window)
 				}

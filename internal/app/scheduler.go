@@ -12,7 +12,7 @@ import (
 )
 
 // lookSchedules is the minute's look at the Desks' schedules, config.json as it is now (one that doesn't parse runs
-// none, and keeps their records: Settings says why), then a push of the State.
+// none, and keeps their records: Settings says why), and at their auto_compact, then a push of the State.
 func (s *server) lookSchedules(now time.Time) {
 	file, _, _, readable := desk.DiskConfig(s.cfg.File, s.cfg.DataDir)
 	if !readable {
@@ -20,6 +20,11 @@ func (s *server) lookSchedules(now time.Time) {
 		return
 	}
 	s.sched.Look(now, desk.Schedules(file))
+	for _, d := range desk.ConfigFrom(file).Orchestrators {
+		if h := s.headless[d.Name]; h != nil {
+			h.setAutoCompact(d.AutoCompact)
+		}
+	}
 	s.broadcastState()
 }
 

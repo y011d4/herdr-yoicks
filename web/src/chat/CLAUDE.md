@@ -22,7 +22,7 @@ React parts around them (`Pane.tsx`, `ChatLog.tsx`, `ChatItem.tsx`, `Composer.ts
   from Send, which a message written mid-turn still takes; Pane.tsx's live region says only that it works), where a
   compaction cut the conversation a divider across the chat (`ChatItem.tsx`'s `Compaction`, from transcript/notices.ts's `COMPACTION`:
   `Compacted · context 64% → 12%`, the figures by its item's id from state `headless.compactions`, set once Claude Code has said
-  them; `Compaction failed: …` in orange), nothing over the composer, and a
+  them; `Compacted automatically` for Claude Code's own, its line says so, or the bridge's early one, its figures' `auto`; `Compaction failed: …` in orange), nothing over the composer, and a
   composer (a Desk has no terminal: ■ on the typing bubble interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Composer.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send).
 
 ## Touch/DOM rules (regression-prone)

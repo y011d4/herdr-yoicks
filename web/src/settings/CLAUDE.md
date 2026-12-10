@@ -24,7 +24,8 @@
   read begun before it letting nothing go and one that fails made again (`owed`, 1.5 s apart: freed on the old file, the
   next change would name its rev and read as one made on the PC); the banner is its `ConfigStale`. A Desk's own entry is
   in Settings' Desks, `settings/DeskSettings.tsx` (`DeskSettings`, keyed per pick: one just added from its form goes on there),
-  `DeskEditor` (uncontrolled inputs: label, the two directories; a
+  `DeskEditor` (uncontrolled inputs: label, the two directories, the repositories, Compact early, a Switch, and its
+  tokens, sent as `autoCompact`, `0` while off, refused under 50000 as the bridge does; a
   new one's name, which then stays; Move earlier/later, which save the fields too; its env's other variables by name,
   each with Replace and Take out, and Add a variable, saved at once with the fields as typed, the value's field gone
   with the save; Take out of config… after a confirm, off while it runs or is the only one: its dir goes to `removed/`), under Settings' banner, since the bridge reads its Desks at its start. Its saves

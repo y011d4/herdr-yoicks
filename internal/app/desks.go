@@ -151,7 +151,7 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request, _ []string)
 			s.rpc("notification.show", map[string]any{"title": "yoicks: settings changed from the app", "body": body, "sound": "none"})
 		})
 	}
-	if edit.Schedules != nil { // a new check's baseline at once, and the State's next times
+	if edit.Schedules != nil || edit.Orchestrators != nil { // a new check's baseline at once, the State's next times, auto_compact
 		s.lookSoon()
 	}
 	s.broadcastState()

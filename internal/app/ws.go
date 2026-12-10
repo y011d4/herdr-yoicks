@@ -18,6 +18,7 @@ import (
 	"context"
 	"encoding/json"
 	"net/http"
+	"slices"
 	"strings"
 	"sync"
 	"time"
@@ -146,8 +147,9 @@ func (s *server) broadcastState() {
 		})
 	}
 	s.noteEnded(st, accounts)
-	for _, h := range s.headless { // a worker gone ends its watch
+	for _, h := range s.headless { // a worker gone ends its watch; a Desk past its threshold may compact itself
 		h.dropGone(st)
+		h.autoCompact(deskWorking(st, model.AgentsOfAccount(st, accounts, h.account()), h.watched()))
 	}
 	s.purposes.Prune(st, model.NowMs()) // and its purpose
 	msg, err := model.MarshalRaw(model.WsStateMessage{Type: "state", State: s.clientState(st)})
@@ -158,6 +160,15 @@ func (s *server) broadcastState() {
 	for c := range s.clients {
 		c.queueMsg(msg)
 	}
+}
+
+// deskWorking is whether one of a Desk's workers is working (blocked, idle or done isn't): an agent of its account
+// (agents), or one it watches (watched: its account may not be known yet).
+func deskWorking(st *model.State, agents, watched []string) bool {
+	return slices.ContainsFunc(append(agents, watched...), func(id string) bool {
+		p := st.Pane(id)
+		return p != nil && p.Agent != nil && p.Agent.Status == "working"
+	})
 }
 
 func (s *server) broadcastAgentStatus(change model.StatusChange, st *model.State) {

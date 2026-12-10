@@ -15,10 +15,10 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
-  compact: { state: running|done|failed, from, to, error } | null, compactions: [{ id, from, to }], rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }` です。
+  compact: { state: running|done|failed, from, to, error } | null, compactions: [{ id, from, to, auto }], rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }` です。
   `compact` は最後の compact (Desk からのもの、入力した `/compact`、上限の近くで Claude Code が自分で行うもの) で、
   次のターンが終わるまで残ります。`from` と `to` は前後のコンテキストのウィンドウに対する割合 (%) で、わからない間は `null` です。
-  `error` は失敗した理由で、失敗していなければ `""` です。`compactions` は、そのセッションの compact がコンテキストをどう変えたかで、古い順に最新の 20 件です。セッションと一緒に保存され、Clear で空になります。`id` はその compact を示すトランスクリプトの行 (compact boundary) の uuid で、そこに出る `user` の項目 `[yoicks] compacted` が同じ `id` を持ちます。`from` と `to` は `compact` と同じで、Claude Code が残ったコンテキストを報告してから入ります。`models` は Claude Code の `/model` の一覧から `default` を除いたものです (`default` のモデルは、ほかのどの項目にも
+  `error` は失敗した理由で、失敗していなければ `""` です。`compactions` は、そのセッションの compact がコンテキストをどう変えたかで、古い順に最新の 20 件です。セッションと一緒に保存され、Clear で空になります。`id` はその compact を示すトランスクリプトの行 (compact boundary) の uuid で、そこに出る `user` の項目 `[yoicks] compacted` が同じ `id` を持ちます。`from` と `to` は `compact` と同じで、Claude Code が残ったコンテキストを報告してから入ります。`auto` は、Desk の `auto_compact` を超えてブリッジが自分で実行したものなら true です ([早めの compact](../guide/desk#auto-compact))。`models` は Claude Code の `/model` の一覧から `default` を除いたものです (`default` のモデルは、ほかのどの項目にも
   無ければ、その id のまま残ります)。このブリッジの子プロセスが返すまでは `[]` です。`model` はここで選んだモデルで、選んでいなければ `""` です。`activeModel` は実際に使われているモデル (Claude Code の id) で、
   わかるまでは `""` です。何も選んでいなければ、再開したセッションは最後に動いたときのモデルのままです。`rulesStale` は、子プロセスが読んだ後に `local.md` が変わっている間 `true` です (`reload` か次の起動まで)。`queued` は、動いている子プロセスにまだ渡していない、Desk を起こす知らせの数です (ワーカーの状態の変化、スケジュール、ユーザーがチェックを付けたやること)。子プロセスが動いていなければ `0` です。知らせは最初のものが来てから 3 秒後にまとめて渡すため、`scripts/redeploy.sh` はこれが 0 の間だけブリッジを止めます。`outbox` は、トランスクリプトにまだ出ていないかもしれないユーザーのメッセージで、送った順に並びます。書き込んだときから、Claude Code が扱い終えて 10 秒後まで載ります (`id` は書き込んだときの uuid、`images` は付いている画像の数、`at` は ms)。`state` は、Claude Code が動いているターンの後ろで待たせている間は `queued`、取り込んだら `taken` (トランスクリプトの `user` の項目がその `id` を持ちます)、取り込む前に子プロセスが終わったとき、またはターンが始まる前に中断で取り消され、その中断で戻されなかったときは `undelivered` です。`undelivered` は `undelivered` で再送するか消すまで残ります。`todos` はその Desk にあるユーザーの
   やることリストです (`[{ id, text, agent, url, due, createdAt, note, source }]`、古い順、`null` にはなりません。その
@@ -242,6 +242,8 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
     通知と同じく、同じ失敗は 1 日 1 回)。`text` はスケジュールの名前です。
   - `question_asked`、`question_answered` (`detail` は答え)、`question_deferred`、`question_dismissed`: Desk 自身の質問 (AskUserQuestion)
     です。`text` はその質問、`toolUse` はその呼び出しのものです。
+  - `auto_compact`: ブリッジが Desk を早めに compact しました ([早めの compact](../guide/desk#auto-compact))。`text` はそのときの
+    コンテキスト (`<n> tokens`)、`detail` はしきい値 (`past <n>`) です。
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — 利用者がその Desk の出来事をそこまで見たことにします。State の
   `activity.seen` をそれにし (前より古くはせず、`last` は越えません)、`seenAt` を今にします。`id` が 1 以上の整数でなければ 400 です。
 
@@ -249,7 +251,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
 
 - `GET /api/config` — Settings と Desk の設定のために、`config.json` と Desk のディレクトリの内容を返します (Desk はそれぞれの `desk.json` と [`env.json`](./config#env-json) のとおりで、`desk_order` の順です): `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
-  problem, schedules, repos, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`。値はファイルのもので、動いているブリッジのものではありません。
+  problem, schedules, repos, autoCompact, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`。値はファイルのもので、動いているブリッジのものではありません。
   `restartNeeded` (State の `configStale`) が、両者の違うキーです。`listen` はブリッジがいま待ち受けているアドレスで、
   それぞれ `env`、`config`、`default` のどれから来たかが付きます。ブリッジの外に出ないものが 2 つあります。`notify_url`
   (`notifyUrl` は `null` か `{ origin }` で、スキームとホストだけ) と、`CLAUDE_CONFIG_DIR` と `CODEX_HOME` 以外の `env` の値
@@ -260,9 +262,9 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   [スケジュール](../guide/schedules)です: `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn, prompt, problem }]`
   (`every` のものは `at` が `""`、`at` のものは `every` が `0`、一日中なら `between` が `null`、毎日なら `days` が `[]`、`problem` は動かない理由で、動くなら `""`)。
   `timezone` は PC のタイムゾーンで、`tz` の無いスケジュールはこれで動きます。orchestrator の `repos` は、ブリッジが読んだ形のリポジトリです
-  (絶対パス。先頭の `~` は展開し、同じものは 1 つだけ)。`home` はブリッジのホームディレクトリで、アプリはその下のパスを `~/…` と表示します。
+  (絶対パス。先頭の `~` は展開し、同じものは 1 つだけ)。orchestrator の `autoCompact` は、読んだ形の `auto_compact` です (トークン数。`0` は止めている)。`home` はブリッジのホームディレクトリで、アプリはその下のパスを `~/…` と表示します。
 - `PATCH /api/config` `{"baseRev": "<rev>", "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
-  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}, "repos"?: ["<パス>", …]}], "launchProfiles"?: {"<名前>": ["<argv>", …] | null}}`
+  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<値>" | null}, "repos"?: ["<パス>", …], "autoCompact"?: <トークン数>}], "launchProfiles"?: {"<名前>": ["<argv>", …] | null}}`
   — `config.json` (Desk の並び順は `desk_order`) と各 Desk のディレクトリに保存し (その `desk.json` と、環境変数は `env.json` に)、
   `{"ok": true, "rev": "<新しい rev>", "restartNeeded": [...]}` を返します。
   省いたキーはそのまま残ります。ほかのキーは設定できません (400)。`host`、`port`、`notify_url` です。
@@ -275,6 +277,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
   orchestrator に渡らない変数 (`TERM`、`HERDR_*`) の設定は 400 です。取り除くことはできます。
   項目の `repos` は、そのリポジトリすべてを順番に並べたものです (`[]` はなし、省けばそのまま)。30 個まで、どれも `/` か `~/` で始まります
   (ファイルにある同じディレクトリは、ファイルの書き方のまま残ります)。これは再起動が要りません。
+  項目の `autoCompact` は `0` (止める) か 50000 以上の整数です (省くか、ブリッジがいま読んでいる値と同じなら、ファイルの書き方のまま残ります。150000 ならキーを取り除きます)。すぐに効きます。
   `launchProfiles` は `launch_profiles` への変更で、名前ごとに書きます。argv を書けば設定 (置き換え。その項目のほかの内容は残ります)、
   `null` ならファイルから取り除き (組み込みのものは元に戻ります)、名前を挙げなかったプロファイルはそのままです。
   断るプログラムはありません。argv は 1〜64 個の、それぞれ 1 行の空でない引数で、最初の 1 つは 1 語 (herdr が起動するエージェントの種類。`claude`、`codex`…) です。

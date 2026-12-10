@@ -7,7 +7,7 @@
  * on the PC or by another device, is shown again instead, the change not made. The bridge reads its Desks at its start,
  * so each save here waits for a restart (Settings' ConfigStale banner).
  */
-import { Button, Group, PasswordInput, Text, Textarea, TextInput } from '@mantine/core';
+import { Button, Group, PasswordInput, Switch, Text, Textarea, TextInput } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { NEW_DESK, type SettingsField } from '../app/nav.ts';
 import { showToast } from '../shared/notify.ts';
@@ -23,6 +23,8 @@ const DESK_NAME = /^[A-Za-z0-9_-]{1,32}$/; // internal/desk's nameRE, at most 32
 const ENV_NAME = /^[A-Za-z_][A-Za-z0-9_]{0,63}$/; // internal/desk's envNameRE and maxEnvName
 /** Why a directory's path can't be saved ('' = it can; empty is "none"). */
 const pathError = (path: string): string => (path === '' || path.startsWith('/') || path.startsWith('~/') ? '' : 'A path starting with / or ~/');
+/** A Desk's auto_compact (tokens): the default, the key's absence, and the least one but 0, off (internal/desk's). */
+const AUTO_COMPACT = 150_000, AUTO_COMPACT_MIN = 50_000;
 // an entry as the form has it: a label that is only the name's stand-in is none
 const fields = (o: ConfigDesk): DeskFields => ({ name: o.name, label: o.label === o.name ? '' : o.label, claudeConfigDir: o.claudeConfigDir, codexHome: o.codexHome });
 
@@ -30,8 +32,8 @@ const fields = (o: ConfigDesk): DeskFields => ({ name: o.name, label: o.label ==
  *  own records go by it). Uncontrolled inputs, read on Save. Move earlier and Move later (`place`: where it is among how
  *  many) save the fields as they are too, so what was typed isn't dropped by a move; so does a change to its env's other
  *  variables (`env`: their names; the bridge sends no value). */
-function DeskEditor({ desk, taken, locked, place, env, repos = [], saved, onSave, extra, takeField }:
-  { desk: DeskFields | null; taken: string[]; locked: boolean; place?: { at: number; of: number }; env?: string[]; repos?: string[]; saved: boolean;
+function DeskEditor({ desk, taken, locked, place, env, repos = [], autoCompact = AUTO_COMPACT, saved, onSave, extra, takeField }:
+  { desk: DeskFields | null; taken: string[]; locked: boolean; place?: { at: number; of: number }; env?: string[]; repos?: string[]; autoCompact?: number; saved: boolean;
     takeField?: () => SettingsField | null;
     onSave: (h: DeskFields, move: -1 | 0 | 1) => Promise<string>; extra?: ReactNode }) {
   const name = useRef<HTMLInputElement>(null);
@@ -39,9 +41,11 @@ function DeskEditor({ desk, taken, locked, place, env, repos = [], saved, onSave
   const claude = useRef<HTMLInputElement>(null);
   const codex = useRef<HTMLInputElement>(null);
   const repoList = useRef<HTMLTextAreaElement>(null);
+  const autoOn = useRef<HTMLInputElement>(null);
+  const autoAt = useRef<HTMLInputElement>(null);
   const envName = useRef<HTMLInputElement>(null);
   const envValue = useRef<HTMLInputElement>(null);
-  const [errors, setErrors] = useState<{ name?: string; claude?: string; codex?: string; repos?: string; save?: string; envName?: string; envValue?: string; env?: string }>({});
+  const [errors, setErrors] = useState<{ name?: string; claude?: string; codex?: string; repos?: string; autoAt?: string; save?: string; envName?: string; envValue?: string; env?: string }>({});
   const [busy, setBusy] = useState(false);
   // the variable whose new value is being typed ('': one more, its name too), or null
   const [setting, setSetting] = useState<string | null>(null);
@@ -54,11 +58,14 @@ function DeskEditor({ desk, taken, locked, place, env, repos = [], saved, onSave
   const save = async (move: -1 | 0 | 1 = 0, change?: Record<string, string | null>): Promise<void> => {
     const h: DeskFields = { name: desk?.name ?? name.current!.value.trim(), label: label.current!.value.trim(),
       claudeConfigDir: claude.current!.value.trim(), codexHome: codex.current!.value.trim(),
-      repos: repoList.current!.value.split('\n').map((l) => l.trim()).filter(Boolean), ...(change ? { env: change } : {}) };
+      repos: repoList.current!.value.split('\n').map((l) => l.trim()).filter(Boolean),
+      autoCompact: autoOn.current!.checked ? Number(autoAt.current!.value) : 0, ...(change ? { env: change } : {}) };
+    const at = h.autoCompact!;
     const found = { name: desk ? '' : !DESK_NAME.test(h.name) ? 'Letters, digits, - and _ (at most 32)' : taken.includes(h.name) ? 'There is a Desk of that name' : '',
-      claude: pathError(h.claudeConfigDir), codex: pathError(h.codexHome), repos: h.repos!.some(pathError) ? 'Each line a path starting with / or ~/' : '' };
+      claude: pathError(h.claudeConfigDir), codex: pathError(h.codexHome), repos: h.repos!.some(pathError) ? 'Each line a path starting with / or ~/' : '',
+      autoAt: at === 0 || (Number.isInteger(at) && at >= AUTO_COMPACT_MIN) ? '' : `A whole number of tokens, at least ${AUTO_COMPACT_MIN}` };
     setErrors(found);
-    if (found.name || found.claude || found.codex || found.repos) return;
+    if (found.name || found.claude || found.codex || found.repos || found.autoAt) return;
     setBusy(true);
     const failed = await onSave(h, move);
     setBusy(false); // saved: the sheet fills the fields again from the file (this editor is gone by then)
@@ -89,6 +96,10 @@ function DeskEditor({ desk, taken, locked, place, env, repos = [], saved, onSave
         defaultValue={desk?.codexHome} error={errors.codex} data-field="codex" {...field} />
       <Textarea ref={repoList} label="Repositories" description="One directory per line: its composer offers them, to say which one a message is about (read as they are, no restart)"
         placeholder={'~/src/app\n~/src/site'} defaultValue={repos.join('\n')} rows={Math.min(Math.max(repos.length + 1, 2), 8)} error={errors.repos} data-field="repos" {...field} />
+      <Switch ref={autoOn} label="Compact early" defaultChecked={autoCompact !== 0} mb={8} data-field="auto-compact"
+        description="Its conversation is summarized between turns, none of its workers working, once its context passes this many tokens: each wake-up then reads less (no restart)" />
+      <TextInput ref={autoAt} type="number" inputMode="numeric" min={AUTO_COMPACT_MIN} step={10000} aria-label="Compact early past, in tokens"
+        defaultValue={autoCompact || AUTO_COMPACT} error={errors.autoAt} data-field="auto-compact-at" {...field} />
       {errors.save && <Text c="blocked" fz={13} mb={10} data-field="error">{errors.save}</Text>}
       <Group gap={12}>
         <Button h={36} px={18} fz={13} disabled={off} onClick={() => { void save(); }} data-action="desk-save">{desk ? 'Save' : 'Add'}</Button>
@@ -191,7 +202,7 @@ export function DeskSettings({ name, takeField, onAdded }: { name: string; takeF
         <Section title={adding ? 'New Desk' : 'Label, account and environment'}>
           {entry?.problem && <Text fz={13} c="blocked" px={16} pt={12} data-field="problem">{entry.problem}</Text>}
           <DeskEditor key={`${name} ${base.rev}`} desk={adding ? null : desks[at]} taken={desks.map((h) => h.name)} locked={busy || !editable} saved={saved} onSave={saveDesk}
-            place={adding ? undefined : { at, of: desks.length }} env={entry?.otherEnv} repos={entry?.repos} takeField={takeField}
+            place={adding ? undefined : { at, of: desks.length }} env={entry?.otherEnv} repos={entry?.repos} autoCompact={entry?.autoCompact} takeField={takeField}
             extra={entry && (
               <Group gap={10} mt={14} className="border-t border-(--color-border) pt-3">
                 <Button variant="default" h={36} px={12} fz={13} c="blocked" disabled={busy || !editable || desks.length === 1 || running} onClick={() => { void remove(); }}

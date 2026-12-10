@@ -564,6 +564,7 @@ func (r *headlessRunner) onLine(c *hlChild, line []byte) {
 		r.persist()
 	}
 	if to != from && (to == "done" || to == "idle") {
+		r.idleSince = r.clock.Now() // (autoCompact's quiet)
 		c.sent = nil // a turn ended, or a local command typed as a message (/compact): no longer an interrupt's to give back
 		// one that says nothing of its messages has taken them in by now, or takes them next
 		if !c.lifecycle {

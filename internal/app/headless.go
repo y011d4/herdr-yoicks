@@ -12,6 +12,7 @@ import (
 	"crypto/rand"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"os"
 	"runtime/debug"
 	"slices"
@@ -120,6 +121,12 @@ type headlessRunner struct {
 	// last look (a start, a save from the Rules sheet, the minute's check); they differ once the file
 	// changed under a running child, until its next start (Reload)
 	rulesRead, rulesNow string
+	// compacting itself (autoCompact): its threshold (tokens; 0 never), the completed turn it last tried at (-1: none),
+	// since when its status is done or idle, and the timer that looks again once it has been for autoCompactQuiet
+	autoCompactAt int
+	autoTried     int64
+	idleSince     time.Time
+	autoTimer     interface{ Stop() bool }
 	// the user's messages from their write until Claude Code is done with them, and those it never took in, in
 	// the order sent: the chat shows them before the transcript does (HeadlessView.Outbox)
 	outbox []*hlOutgoing
@@ -166,7 +173,7 @@ func newHeadlessRunner(def desk.OrchestratorDef, rules string) *headlessRunner {
 		restartDelays: []time.Duration{2 * time.Second, 10 * time.Second, 30 * time.Second},
 		crashWindow:   10 * time.Minute, interruptWait: 2 * time.Second, silence: 3 * time.Minute,
 		alerted: map[string]bool{}, acks: map[string]chan string{}, switches: map[string]string{}, asks: map[string]bool{}, served: map[string]bool{}, answering: map[string]bool{},
-		watches: map[string]*hlWatch{}}
+		watches: map[string]*hlWatch{}, autoCompactAt: def.AutoCompact, autoTried: -1}
 	r.model.Status = "stopped"
 	var saved headlessState
 	if b, err := os.ReadFile(def.StateFile("session.json")); err == nil && json.Unmarshal(b, &saved) == nil && (saved.SessionID == "" || transcript.IsSessionID(saved.SessionID)) {
@@ -563,7 +570,10 @@ const maxCompactFocus = 2000
 // instructions, on one line), keeping the session: only between turns, refused while one runs or a
 // question waits, so it never queues behind one. The stream tells how it goes (hlModel's compact)
 // and the context it leaves; no completion is counted.
-func (r *headlessRunner) Compact(focus string) error {
+func (r *headlessRunner) Compact(focus string) error { return r.compact(focus, false) }
+
+// compact is Compact, the user's (auto false) or its own (autoCompact): the stream marks the compaction an auto one made.
+func (r *headlessRunner) compact(focus string, auto bool) error {
 	focus = strings.Join(strings.Fields(focus), " ")
 	if len(focus) > maxCompactFocus {
 		return &model.LifecycleError{Status: 400, Code: "invalid_params", Message: fmt.Sprintf("focus is over %d bytes", maxCompactFocus)}
@@ -575,15 +585,114 @@ func (r *headlessRunner) Compact(focus string) error {
 	if err == nil && (r.model.Status == "working" || r.model.Status == "blocked" || r.pending != nil) { // a question comes mid-turn
 		err = &model.LifecycleError{Status: 409, Code: "busy", Message: "it is working: compact once its turn has ended"}
 	}
+	r.model.autoNext = err == nil && auto // before the write: its boundary may be read before the write returns
 	r.mu.Unlock()
 	if err == nil {
 		err = r.writeGated(c, strings.TrimSpace("/compact "+focus), nil)
 	}
 	if err != nil {
+		r.mu.Lock()
+		r.model.autoNext = false
+		r.mu.Unlock()
 		return err
 	}
 	r.log("compact")
 	return nil
+}
+
+// autoCompactQuiet is how long a Desk stays between turns before it compacts itself: a message queued behind a turn
+// starts its own right as that one ends, and the user, reading its answer, may well write again within it.
+const autoCompactQuiet = time.Minute
+
+// autoCompactFocus is what the summary of a compaction it makes itself keeps (Compact's focus: one line, at most
+// maxCompactFocus): what the Desk goes on from, in a few lines, as its next wake-up may come any time.
+const autoCompactFocus = "Keep, in brief, only what you need to go on orchestrating: each worker in flight (its name, its task, " +
+	"its worktree and branch) and what you wait on from it; each open PR (number, state) and the to-do items tied to it; " +
+	"the decisions and questions still waiting on the user; the topic slugs in use, a line each; the deploy rules and " +
+	"anything the user asked you to keep. Drop finished work, tool output and what you can read again (overview, the to-do list)."
+
+// autoLook is what autoCompactDue weighs, read under r.mu.
+type autoLook struct {
+	at         int           // its threshold, tokens (0: never)
+	tokens     float64       // its context at its last turn's end (0 once compacted, until its next turn)
+	status     string        // its status
+	quiet      time.Duration // since its status became done or idle
+	compacting bool          // a compaction runs
+	asking     bool          // a question of its own is open, or on its way
+	queued     int           // wake-ups not written yet, and the user's messages Claude Code hasn't taken in, or never did
+	tried      bool          // it compacted itself, or tried to, since its last completed turn
+	working    bool          // one of its workers is working
+}
+
+// autoCompactDue is whether a Desk compacts itself now (its context past its threshold, between turns, nothing waiting
+// for it or of it, none of its workers working), and when it would but for quiet, how long until it may.
+func autoCompactDue(l autoLook) (due bool, wait time.Duration) {
+	switch {
+	case l.at <= 0 || l.tokens < float64(l.at) || l.tried:
+		return false, 0
+	case l.status != "done" && l.status != "idle" || l.compacting || l.asking || l.queued > 0 || l.working:
+		return false, 0
+	case l.quiet < autoCompactQuiet:
+		return false, autoCompactQuiet - l.quiet
+	}
+	return true, 0
+}
+
+// autoCompact compacts its conversation itself (autoCompactFocus) as autoCompactDue says; working: one of its workers is
+// working. The server calls it at each change of the State (its own stream's lines, a worker's status, a question
+// answered…), so one not due waits for the next; one held only for quiet is looked at again once it has had it (a
+// timer). Once per completed turn: a failed one is tried again after the next.
+func (r *headlessRunner) autoCompact(working bool) {
+	r.mu.Lock()
+	queued := len(r.wakes)
+	for _, o := range r.outbox {
+		if o.State != "taken" {
+			queued++
+		}
+	}
+	l := autoLook{at: r.autoCompactAt, tokens: r.model.ctxTokens, status: r.model.Status, quiet: r.clock.Now().Sub(r.idleSince),
+		compacting: r.model.compact != nil && r.model.compact.State == "running", asking: asking(r.pending, r.asks, ""),
+		queued: queued, tried: r.autoTried == r.model.CompletionSeq, working: working}
+	due, wait := autoCompactDue(l)
+	due = due && r.child != nil && !r.closed
+	if wait > 0 && r.autoTimer == nil && r.child != nil {
+		r.autoTimer = r.clock.AfterFunc(wait, func() {
+			r.mu.Lock()
+			r.autoTimer = nil
+			r.mu.Unlock()
+			r.onChange() // the State again: this look with it
+		})
+	}
+	if due {
+		r.autoTried = r.model.CompletionSeq
+	}
+	r.mu.Unlock()
+	if !due {
+		return
+	}
+	go func() {
+		defer r.recoverAt("its compaction")
+		if err := r.compact(autoCompactFocus, true); err != nil {
+			r.log("auto-compact at %.0f tokens: not written (%s)", l.tokens, err)
+			return
+		}
+		r.log("auto-compact: its context %.0f tokens, past %d", l.tokens, l.at)
+		r.activity.Add(r.def.Name, activity.Event{Kind: "auto_compact", Text: fmt.Sprintf("%.0f tokens", l.tokens), Detail: new(fmt.Sprintf("past %d", l.at))})
+	}()
+}
+
+// setAutoCompact takes its threshold as its Desk's files have it now (the minute's look, a save from the app).
+func (r *headlessRunner) setAutoCompact(at int) {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	r.autoCompactAt = at
+}
+
+// watched is the panes of the workers it watches.
+func (r *headlessRunner) watched() []string {
+	r.mu.Lock()
+	defer r.mu.Unlock()
+	return slices.Collect(maps.Keys(r.watches))
 }
 
 // Stop ends it until the next Start.

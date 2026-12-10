@@ -14,10 +14,10 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   `null`; `headless` its state, never `null` (a stopped one's too): `{ status: stopped|idle|working|blocked|done|error, completionSeq, pending: { id, questions } | null, deferred: [{ id, questions }],
   usage: { fiveHour, sevenDay: { utilization (0–1), resetsAt (ms) } | null, scoped: [{ name, utilization, resetsAt }] | null, contextPct | null, at } | null,
   warnings: [{ kind, message, since, actions: (interrupt|clear)[] }], model, activeModel, models: [{ value, displayName, description, resolvedModel }],
-  compact: { state: running|done|failed, from, to, error } | null, compactions: [{ id, from, to }], rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }`;
+  compact: { state: running|done|failed, from, to, error } | null, compactions: [{ id, from, to, auto }], rulesStale, queued, outbox: [{ id, text, images, at, state: queued|taken|undelivered }] }`;
   `compact` is its last compaction (the Desk's, a typed `/compact`, or Claude Code's own near the
   limit) until the next turn ends: `from` and `to` the context before and after, percent of the window (`null` while
-  unknown), `error` why it failed (`""` when it didn't); `compactions` what its session's compactions did to its context, oldest first, the last 20, saved with the session (Clear empties it): `id` the uuid of the transcript line that marks one (its compact boundary; the transcript's `user` item `[yoicks] compacted` there has it as its `id`), `from` and `to` as `compact`'s, set once Claude Code has said the context it left; `models` is Claude Code's `/model` list without its `default` (whose model, if nothing else
+  unknown), `error` why it failed (`""` when it didn't); `compactions` what its session's compactions did to its context, oldest first, the last 20, saved with the session (Clear empties it): `id` the uuid of the transcript line that marks one (its compact boundary; the transcript's `user` item `[yoicks] compacted` there has it as its `id`), `from` and `to` as `compact`'s, set once Claude Code has said the context it left, `auto` true for one the bridge ran itself past the Desk's `auto_compact` ([Compacting early](../guide/desk#auto-compact)); `models` is Claude Code's `/model` list without its `default` (whose model, if nothing else
   offers it, stays as its id), `[]` until a child of this bridge has given it; `model` the one chosen here, `""` for none; `activeModel` the model in effect, Claude Code's id, `""`
   until known: with none chosen, a resumed session keeps the model it last ran on; `rulesStale` is `true` while its child runs on a
   `local.md` from before the file changed, until `reload` or its next start; `queued` counts the wake-ups (a worker's news, a
@@ -258,6 +258,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
     `schedule_failed` (`detail` why; once a day per failure, as its alert); `text` the schedule's label.
   - `question_asked`, `question_answered` (`detail` the answers), `question_deferred`, `question_dismissed`: the Desk's own
     question (AskUserQuestion); `text` its questions, `toolUse` its call's.
+  - `auto_compact`: the bridge compacted the Desk early ([Compacting early](../guide/desk#auto-compact)); `text` its
+    context then (`<n> tokens`), `detail` the threshold (`past <n>`).
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — the user has seen the Desk's events up to that one: the
   State's `activity.seen` becomes it (never an earlier one, never past `last`) and `seenAt` now. 400 for an `id` that
   isn't a whole number from 1.
@@ -266,7 +268,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 
 - `GET /api/config` — what `config.json` and the Desks' directories say (each Desk as its `desk.json` and [`env.json`](./config#env-json) give it, in `desk_order`), for Settings and a Desk's settings: `{ rev, problem, restartNeeded, listen: { host, port, hostFrom,
   portFrom }, publicUrl, notifyUrl, canary, orchestrators: [{ name, label, claudeConfigDir, codexHome, otherEnv,
-  problem, schedules, repos, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`. The values are the file's, not the running bridge's:
+  problem, schedules, repos, autoCompact, templates }], launchProfiles: [{ name, argv, builtin }], timezone, home }`. The values are the file's, not the running bridge's:
   `restartNeeded` (the State's `configStale`) names the keys where the two differ. `listen` is what the bridge listens
   on now, each from `env`, `config` or `default`. Two things never leave the bridge: `notify_url` (`notifyUrl` is `null`
   or `{ origin }`, its scheme and host) and the value of an `env` variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME`
@@ -277,10 +279,11 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   [schedules](../guide/schedules) as the app edits them, `[{ id, label, enabled, at, every, days, between, tz, command, wakeOn,
   prompt, problem }]` (`at` `""` for an `every` one, `every` `0` for an `at` one, `between` `null` for all day, `days` `[]`
   for every day, `problem` why it doesn't run, `""` when it does); `timezone` is the PC's, which a schedule without `tz`
-  runs on. Its `repos` are its repositories as the bridge reads them: absolute paths (a leading `~` expanded), each once; `home` is the bridge's home dir, from which the app shows a path
+  runs on. Its `repos` are its repositories as the bridge reads them: absolute paths (a leading `~` expanded), each once;
+  its `autoCompact` its `auto_compact` as read (tokens, `0` off); `home` is the bridge's home dir, from which the app shows a path
   as `~/…`.
 - `PATCH /api/config` `{"baseRev": "<rev>", "canary"?: bool, "publicUrl"?: string, "orchestrators"?:
-  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}, "repos"?: ["<path>", …]}], "launchProfiles"?: {"<name>": ["<argv>", …] | null}}`
+  [{"name", "label", "claudeConfigDir", "codexHome", "env"?: {"<NAME>": "<value>" | null}, "repos"?: ["<path>", …], "autoCompact"?: <tokens>}], "launchProfiles"?: {"<name>": ["<argv>", …] | null}}`
   — save into `config.json` (their order as `desk_order`) and each Desk's directory: its `desk.json`, its env into its `env.json`
   and return `{"ok": true, "rev": "<the new rev>", "restartNeeded": [...]}`. A key left out stays as it is, and no other
   key can be set (400): not `host`, `port` or `notify_url`. `publicUrl` is an http(s) address with no
@@ -289,7 +292,9 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
   out: [its directory](./files#desk-dirs) moves to `removed/` first (409 `running` while it runs, and nothing is written when it can't be moved); a name taken out since the bridge's start can't come back before its restart (409 `restart_first`), nor a new one whose directory is there and isn't a Desk's (409 `exists`); a path is `""` (unset) or starts with `/` or `~/`. An entry's `env` is
   the changes to its other variables: a value sets or replaces one, `null` takes one out, and one not named stays. Its
   `repos` are all of its repositories, in order (`[]`: none; left out, they stay as they are), at most 30, each starting
-  with `/` or `~/` (one already naming the same directory stays as the file writes it); no restart is needed for them. A
+  with `/` or `~/` (one already naming the same directory stays as the file writes it); no restart is needed for them.
+  Its `autoCompact` is `0` (off) or a whole number from 50000 (left out, or what the bridge reads already, it stays as
+  written; 150000 takes the key out), in effect at once. A
   value goes in and never comes back (no answer has it); setting a variable a Start would refuse (`ANTHROPIC_*`,
   `CLAUDE_CODE_USE_*`, `AWS_BEARER_TOKEN_BEDROCK`, `HOME`, `XDG_CONFIG_HOME`), one that never reaches the orchestrator
   (`TERM`, `HERDR_*`) is a 400, taking one out is not. `launchProfiles` is the changes to `launch_profiles`, by name: an

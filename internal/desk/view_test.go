@@ -62,7 +62,7 @@ func TestView(t *testing.T) {
 	const secret = "s3cret-topic-9f2"
 	file, data := files(t, `{"port": 8399, "public_url": "https://pc.example.ts.net/", "notify_url": "https://user:hunter2@ntfy.example.net:8443/`+secret+`?auth=tok123",
 	  "launch_profiles": {"claude-sonnet": {"argv": ["claude", "--model", "sonnet"]}, "codex": {"argv": ["codex", "--full-auto"]}}}`)
-	writeDesk(t, data, "personal", `{"label": "Personal", "repos": ["~/src/app"], "schedules": [{"id": "digest", "at": "18:00", "prompt": "x"}]}`, "")
+	writeDesk(t, data, "personal", `{"label": "Personal", "repos": ["~/src/app"], "auto_compact": 0, "schedules": [{"id": "digest", "at": "18:00", "prompt": "x"}]}`, "")
 	writeDesk(t, data, "work", `{}`, `{"CLAUDE_CONFIG_DIR": "~/.config/claude/work", "CODEX_HOME": "~/.config/codex/work", "GH_TOKEN": "ghp_neverShown"}`)
 	writeDesk(t, data, "billed", `{}`, `{"ANTHROPIC_API_KEY": "sk-neverShown"}`)
 	cfg := Config{Host: "127.0.0.1", Port: 8399}
@@ -96,6 +96,9 @@ func TestView(t *testing.T) {
 		}
 		if want[i].Repos == nil {
 			want[i].Repos = []string{}
+		}
+		if want[i].Name != "personal" { // (its auto_compact 0: off)
+			want[i].AutoCompact = DefaultAutoCompact
 		}
 		want[i].Templates = schedule.Templates(want[i].Name, want[i].Schedules)
 	}

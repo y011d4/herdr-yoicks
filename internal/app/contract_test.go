@@ -100,7 +100,7 @@ func withHeadless(state model.ClientState) model.ClientState {
 		Model: "sonnet", ActiveModel: "claude-sonnet-5-5", Models: []model.HeadlessModel{{Value: "opus", DisplayName: "Opus 5.5", Description: "For complex work and everyday tasks", ResolvedModel: "claude-opus-5-5"},
 			{Value: "sonnet", DisplayName: "Sonnet 5.5", Description: "Most efficient for simpler tasks", ResolvedModel: "claude-sonnet-5-5"}},
 		Compact: &model.HeadlessCompact{State: "done", From: new(64.0), To: new(12.5)}, RulesStale: true,
-		Compactions: []model.HeadlessCompaction{{ID: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", From: new(64.0), To: new(12.5)}},
+		Compactions: []model.HeadlessCompaction{{ID: "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b", From: new(64.0), To: new(12.5), Auto: true}},
 		Outbox: []model.HeadlessOutgoing{{ID: "0f1e2d3c-4b5a-4968-8776-655443322110", Text: "and the tests too", At: now, State: "queued"},
 			{ID: "1a2b3c4d-5e6f-4a7b-8c9d-0e1f2a3b4c5d", Text: "look at this", Images: 1, At: now, State: "undelivered"}}}
 	due := int64(now + 86_400_000)
@@ -127,7 +127,7 @@ func contractConfig() desk.ConfigView {
 			{Fields: schedule.Fields{ID: "reviews", Label: "Review requests", Enabled: true, Every: 5, Days: []string{}, Between: []string{"09:00", "19:00"}, TZ: "Asia/Tokyo",
 				Command: "gh search prs user-review-requested:@me --state=open --json url --jq '.[].url'", WakeOn: "new_lines", Prompt: "Start a reviewer for each new PR."}},
 			{Fields: schedule.Fields{ID: "old", Enabled: false, Days: []string{}, Prompt: "x"}, Problem: "at (HH:MM) or every (minutes): one of the two"}},
-			Templates: schedule.Templates("personal", nil)},
+			Templates: schedule.Templates("personal", nil), AutoCompact: desk.DefaultAutoCompact},
 			{Name: "work", Label: "work", ClaudeConfigDir: "~/.config/claude/work", CodexHome: "~/.config/codex/work", OtherEnv: []string{"GH_HOST"},
 				Problem: "its CLAUDE_CONFIG_DIR isn't a directory (yet)", Schedules: []schedule.Config{}, Repos: []string{}, Templates: schedule.Templates("work", nil)}},
 		Timezone: "Asia/Tokyo", HomeDir: "/home/me",

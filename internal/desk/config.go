@@ -56,6 +56,22 @@ type OrchestratorDef struct {
 	// its usual repositories (config repos: absolute, a leading ~ expanded), which its composer offers. Only the
 	// app reads them, through GET /api/config (the file as it is now): the bridge itself never does, so no restart
 	Repos []string
+	// the context, in tokens, past which the bridge compacts its conversation itself (desk.json's auto_compact; internal/app's
+	// autoCompact): 0 never. Read again at the minute's look and after a save from the app, so no restart
+	AutoCompact int
+}
+
+// The bounds of a Desk's auto_compact (tokens): its default, the key's absence, and the least one besides 0 (off). After a
+// compaction a Desk's context is some 20k–40k (its rules, tools and the summary), so a lower one would compact it again at
+// nearly every turn's end.
+const (
+	DefaultAutoCompact = 150_000
+	MinAutoCompact     = 50_000
+)
+
+// AutoCompactOK is whether n can be a Desk's auto_compact: 0 (off), or a whole number of tokens from MinAutoCompact on.
+func AutoCompactOK(n float64) bool {
+	return n == 0 || n >= MinAutoCompact && n <= 1e9 && n == float64(int(n))
 }
 
 // BillingVar is a variable that could make Claude Code bill an API key or a cloud provider instead of the subscription.
@@ -247,7 +263,7 @@ var (
 	envNameRE = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 )
 
-// parseOrchestrators reads config `orchestrators: [{ name, label?, env?, repos? }]`, in order: the Desks, as withDesks
+// parseOrchestrators reads config `orchestrators: [{ name, label?, env?, repos?, auto_compact? }]`, in order: the Desks, as withDesks
 // puts them there. Each has its own dir, <data>/desks/<name>, and runs as the bridge's own child process with its env
 // (string values; a leading ~ is expanded, so "CLAUDE_CONFIG_DIR": "~/.config/claude/work" works). Malformed entries and
 // repeated names are dropped. With none left, there is one orchestrator named default.
@@ -282,12 +298,16 @@ func parseOrchestrators(raw any, home, data string) []OrchestratorDef {
 				}
 			}
 		}
-		out = append(out, OrchestratorDef{Name: name, Label: label, Env: vars, Repos: repos, Problem: string(problem)}.In(data))
+		autoCompact := DefaultAutoCompact // a value it can't take: the default
+		if n, ok := entry["auto_compact"].(float64); ok && AutoCompactOK(n) {
+			autoCompact = int(n)
+		}
+		out = append(out, OrchestratorDef{Name: name, Label: label, Env: vars, Repos: repos, AutoCompact: autoCompact, Problem: string(problem)}.In(data))
 	}
 	if len(out) > 0 {
 		return out
 	}
-	return []OrchestratorDef{OrchestratorDef{Name: "default", Env: map[string]string{}}.In(data)}
+	return []OrchestratorDef{OrchestratorDef{Name: "default", Env: map[string]string{}, AutoCompact: DefaultAutoCompact}.In(data)}
 }
 
 // Load is the configuration the bridge starts on: config.json with the Desks as its orchestrators (WithDesks).

@@ -59,6 +59,9 @@ type DeskEdit struct {
 	Env map[string]*string `json:"env"`
 	// its usual repositories, all of them in order ([] for none); left out, they stay as they are
 	Repos *[]string `json:"repos"`
+	// the context, in tokens, past which the bridge compacts its conversation itself (0: never; DefaultAutoCompact is the key's
+	// absence); left out, it stays as it is
+	AutoCompact *int `json:"autoCompact"`
 }
 
 const (
@@ -220,6 +223,9 @@ func (e ConfigEdit) check() string {
 		if h.Repos != nil && slices.ContainsFunc(*h.Repos, func(p string) bool { return !dirPath(p) }) {
 			return at + ".repos: each a directory's path, starting with / or ~/"
 		}
+		if h.AutoCompact != nil && !AutoCompactOK(float64(*h.AutoCompact)) {
+			return at + fmt.Sprintf(".autoCompact: 0 (off), or at least %d tokens", MinAutoCompact)
+		}
 		if len(h.Env) > maxEnvEdits {
 			return at + fmt.Sprintf(".env: at most %d changes at a time", maxEnvEdits)
 		}
@@ -361,6 +367,20 @@ func (e ConfigEdit) apply(top, envs *fsx.Object, home string) {
 				}
 			}
 			obj.Set("repos", repos)
+		}
+		var was float64 = DefaultAutoCompact // as the bridge reads it now
+		if raw, ok := obj.Get("auto_compact"); ok {
+			json.Unmarshal(raw, &was) // not a number: the default
+		}
+		if !AutoCompactOK(was) {
+			was = DefaultAutoCompact
+		}
+		switch {
+		case h.AutoCompact == nil || float64(*h.AutoCompact) == was: // as it is, however it is written
+		case *h.AutoCompact == DefaultAutoCompact:
+			obj.Del("auto_compact")
+		default:
+			obj.Set("auto_compact", *h.AutoCompact)
 		}
 		entries = append(entries, obj)
 	}
