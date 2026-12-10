@@ -89,7 +89,7 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
       const [own, ownMark] = images ? [] : [time, mark];
       const bubble = (t: string): ReactNode => {
         const q = parseQuote(t); // a reply: what it quotes on top, then its words
-        const tp = parseTopic(q ? q.body : t); // the topic it was sent under, and the repository it is about: dim lines over its words
+        const tp = parseTopic(q ? q.body : t); // the topic it was sent reading, and the repository it is about: dim lines over its words
         const r = parseRepo(tp ? tp.body : q ? q.body : t);
         const words = r ? r.body : tp ? tp.body : q ? q.body : t;
         return (
@@ -98,7 +98,7 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
             {tag}
             <Paper className={`chat-bubble rounded-[14px_14px_4px_14px] ${sent ? CUT : ''}`} bg={waiting ? WAITING_BG : 'accent'} c="white" px={12} py={8}>
               {q && <QuoteRef q={q} />}
-              {tp && <Text fz={11} opacity={0.8} mb={2} fw={600} data-sent-topic={tp.slug}>{`# ${tp.slug}`}</Text>}
+              {tp && <Text fz={11} opacity={0.8} mb={2} data-sent-topic={tp.slug}>{`reading #${tp.slug}`}</Text>}
               {r && <Text fz={11} opacity={0.8} mb={2} className="chat-repo wrap-anywhere" data-repo={r.path}>{`In ${r.path}`}</Text>}
               {words ? <Markdown text={words} /> : null}
             </Paper>

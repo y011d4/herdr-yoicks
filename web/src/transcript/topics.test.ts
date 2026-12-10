@@ -2,7 +2,7 @@ import { describe, it } from 'vitest';
 import assert from 'node:assert/strict';
 import { conversationItems } from './conversation.ts';
 import { quoteLine, repoLine, topicLine } from './quotes.ts';
-import { awaitingReply, topicItems } from './topics.ts';
+import { awaitingReply, topicItems, type Topics } from './topics.ts';
 import type { TimelineItem } from '../transcript.ts';
 import { asking, call, said, user } from '../../test/chat.ts';
 
@@ -46,18 +46,22 @@ describe("topicItems (a Desk's chat by topic)", () => {
     });
   });
 
-  describe('a message sent under a topic', () => {
+  describe('a message sent reading a topic (a hint for the Desk, not its topic)', () => {
     const plan = said('<!-- topic img: plan -->\nplan'), fpost = said('<!-- thread flaky: PR #2 -->\nPR');
-    const sent = user(`${quoteLine('you', 'PR')}\n\n> Topic: img — plan\n\nand the docs?`), ok = said('Yes.');
+    const sent = user(`${topicLine('img', 'plan')}\n\nand the docs?`), older = user('> Topic: img — plan\n\nand the docs?');
+    const t = (...items: TimelineItem[]): Topics => topicItems([plan, fpost, ...items]);
 
-    it("is filed there at once, not under the post it quotes, and isn't pending", () => {
-      const t = topicItems([plan, fpost, sent]);
-      assert.deepEqual([t.of.get(sent), t.pending], [['img'], []]);
+    it.each([['its line', sent], ["an older app's line", older]])('is in no topic, pending, until an answer comes (%s)', (_, it) =>
+      assert.deepEqual([t(it).of.get(it), t(it).pending], [[], [it]]));
+
+    it('is filed under the topic its answer gives, that one', () => assert.deepEqual(t(sent, plan).of.get(sent), ['img']));
+
+    it('is filed under the topic its answer gives, another', () => assert.deepEqual(t(sent, fpost).of.get(sent), ['flaky']));
+
+    it('is filed under the post it quotes', () => {
+      const reply = user(`${quoteLine('you', 'PR')}\n\n${topicLine('img', 'plan')}\n\nand the docs?`);
+      assert.deepEqual([t(reply).of.get(reply), t(reply).pending], [['flaky'], []]);
     });
-
-    it("is not filed under its answers' topics", () => assert.deepEqual(topicItems([plan, fpost, sent, ok, fpost]).of.get(sent), ['img']));
-
-    it('has its untagged answer filed there too', () => assert.deepEqual(topicItems([plan, sent, ok]).of.get(ok), ['img']));
   });
 });
 
@@ -102,14 +106,15 @@ describe("awaitingReply (a Desk's posts waiting on the user's reply)", () => {
       ['its suggestion under the lines a message carries before it', [wake, tp, user(`${repoLine('/src/r')}\n\ngo ahead`)], []],
       ['a message in no topic yet', [wake, tp, user('something else')], ['Deploy A?']],
       ["a later post's suggestion tapped", [wake, tp, wake, tagged('t-b', 'Deploy B?', 'go ahead'), user('go ahead')], ['Deploy A?']],
-      ['a message sent under its topic', [wake, tp, user(`${topicLine('t-a', '')}\n\nlater`)], []],
-      ['a message sent under another topic', [wake, tp, user(`${topicLine('t-b', '')}\n\nlater`)], ['Deploy A?']],
+      ['a message sent reading its topic, no answer yet', [wake, tp, user(`${topicLine('t-a', '')}\n\nlater`)], ['Deploy A?']],
+      ['a message sent reading its topic, answered in it', [wake, tp, user(`${topicLine('t-a', '')}\n\nlater`), tagged('t-a', 'Later.')], []],
+      ['a message sent reading its topic, answered in another', [wake, tp, user(`${topicLine('t-a', '')}\n\nlater`), tagged('t-b', 'B.')], ['Deploy A?']],
       ['a message answered in its topic', [wake, tp, user('which build?'), tagged('t-a', 'The latest.')], []],
       ['a reply to an untagged post', [wake, plain, user(`${quoteLine('you', 'Clean up?')}\n\nwhich ones?`)], []],
       ["an untagged post's Add to to-do", [wake, plain, user(quoteLine('add', 'Clean up?'))], []],
-      ['any message naming no topic and quoting nothing', [wake, plain, user('later')], []],
+      ['any message sent reading no topic and quoting nothing', [wake, plain, user('later')], []],
       ['a reply to another post', [wake, plain, user(`${quoteLine('you', 'Other.')}\n\nok`)], ['Clean up?']],
-      ['a message under a topic, for an untagged post', [wake, plain, user(`${topicLine('t-b', '')}\n\nok`)], ['Clean up?']],
+      ['a message sent reading a topic, for an untagged post', [wake, plain, user(`${topicLine('t-b', '')}\n\nok`)], ['Clean up?']],
       ['a wake-up, which is not the user', [wake, plain, wake], ['Clean up?']],
     ])('answers it or not (%s)', (_, raw, want) => assert.deepEqual(waiting(raw), want));
   });

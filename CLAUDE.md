@@ -572,9 +572,10 @@ package):
   place): the Desk's chat log (`createChatLog`'s `deskName`) publishes its items (`store.ts`'s `setDeskChat`, one at a time,
   emit), `transcript/topics.ts`'s pure `topicItems` files every item (a thread tag's workers are topics too: each the one a topic tag
   last put it under, else its own name; the user's messages by their quote, else by what answers them; `pending`:
-  unanswered), `store.ts`'s `deskTopics` once per items, `store.topic` the filter (in memory; the Desk's composer sends under
-  it, `> Topic: <slug> — <summary>` after the quote, `topicLine`/`parseTopic`, its `#composer-topic` × leaving the next
-  message out); a chip on a tagged post (`TopicChip`) filters the chat in place (`Items`: a `Gap` line per run of the rest),
+  unanswered), `store.ts`'s `deskTopics` once per items, `store.topic` the filter (in memory; the Desk's composer says it was
+  read, `> Reading: <slug> — <summary>` after the quote, `topicLine`/`parseTopic` (an older `> Topic:` line read alike): a
+  hint rules.md has the Desk weigh, never the message's topic, which its answer gives; its `#composer-topic`,
+  `reading #<slug>`, × leaving the next message out); a chip on a tagged post (`TopicChip`) filters the chat in place (`Items`: a `Gap` line per run of the rest),
   and so does a worker's name (`Workers.tsx`'s `useWorker`: the topic of it its item is in, `ItemOf`; nav.ts's `openWorker`,
   a to-do item's too: its latest; filtered to it already, or none, the agent itself,
   `openAgentNamed`), `TopicBar` over it (Show all, Escape; its workers open the agent), on a PC the right pane

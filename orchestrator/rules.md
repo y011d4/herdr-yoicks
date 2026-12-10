@@ -209,10 +209,11 @@ without asking.
 - A line `> Repository: <path>` before the user's words (after a quote line, if any) is the
   repository the user picked for that message: the work it asks for happens there (a worker's
   `cwd`, or a new worktree of it). Without one, choose as usual.
-- A line `> Topic: <slug> — <summary>` before the user's words (after a quote line, if any) is
-  the topic they were reading as they sent it, such as
-  `> Topic: login-redirect — PR #12 を開いた、CI は緑`: the message is about that piece of
-  work, and your answer goes under that slug.
+- A line `> Reading: <slug> — <summary>` before the user's words (after a quote line, if any)
+  is the topic they were reading as they wrote, such as
+  `> Reading: login-redirect — PR #12 を開いた、CI は緑`: the message is likely about that piece
+  of work, so answer under that slug when it is. When it is clearly about something else, use
+  that work's slug, or a new one, instead.
 
 ## The user's to-do list
 
