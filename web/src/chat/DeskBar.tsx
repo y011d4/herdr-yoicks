@@ -9,7 +9,7 @@ import { dueLabel, linkLabel } from '../todos/todos.ts';
 import type { AppState, CritReview, HeadlessModel, HeadlessUsage, OrchestratorView, ScheduleView } from '../types.ts';
 import { orchestratorLabel, relativeTime } from '../desk/AgentRow.tsx';
 import { stopReview, undelivered } from '../review/Review.tsx';
-import { openSchedules } from '../schedules/Schedules.tsx';
+import { openSchedules } from '../schedules/SchedulesSheet.tsx';
 import { DesksButton, NeedsOpen } from '../desk/DeskDrawer.tsx';
 import { useMinute } from '../todos/Todos.tsx';
 import type { Topbar } from '../app/shell.ts';

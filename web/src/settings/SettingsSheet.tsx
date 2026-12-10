@@ -14,6 +14,11 @@ import { closeOverlay } from '../app/nav.ts';
 import { WIDE_QUERY } from '../theme.ts';
 import { useSheetEscape } from '../app/sheet.ts';
 
+// The built entry file's content hash (assets/index-<hash>.js), shown in Settings and in the prompt panel, so a stale
+// cached bundle is immediately visible. 'dev' unbuilt. Here, in the entry: in a chunk (Settings.tsx's) it would be the
+// chunk's.
+export const BUILD = import.meta.url.match(/-([\w-]{8})\.js$/)?.[1] ?? 'dev';
+
 export function SettingsSheet({ open, children }: { open: boolean; children: ReactNode }) {
   const wide = useMediaQuery(WIDE_QUERY, undefined, { getInitialValueInEffect: false });
   useSheetEscape(open ? closeOverlay : null);

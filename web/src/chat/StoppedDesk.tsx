@@ -6,14 +6,14 @@ import { orchestratorPost } from '../shared/api.ts';
 import { showToast } from '../shared/notify.ts';
 import type { Topbar } from '../app/shell.ts';
 import { SettingsButton, orchestratorLabel } from '../desk/AgentRow.tsx';
-import { addDesk } from '../settings/DeskSettings.tsx';
+import { addDesk } from '../app/nav.ts';
 import { DeskStatus } from './DeskBar.tsx';
 import { useAppState } from './pane-state.ts';
 
 /** What a Desk is, in a line: for someone who has none yet, or one that has never run. */
 const DESK_IS = 'A Desk is an orchestrator: a Claude Code session you talk to here, which hands the work to coding agents in herdr and reports back.';
 
-/** The screen for a State with no Desk at all: what one is, and Add a Desk (settings/DeskSettings.tsx's sheet for one more;
+/** The screen for a State with no Desk at all: what one is, and Add a Desk (Settings' form for one more;
  *  the bridge takes it up when it restarts, which that sheet offers). Today's bridge always has one (`default`, with
  *  none configured), so this is for a bridge that doesn't: no spinner that never ends. */
 export function NoDesks() {

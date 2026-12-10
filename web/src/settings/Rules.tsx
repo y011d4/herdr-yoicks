@@ -1,7 +1,7 @@
 /**
- * A Desk's Rules sheet (Settings' Desks → Rules): the two files its orchestrator's CLAUDE.md loads, a tab each, as they
- * are two files and not two views of one: its own local.md, edited with a preview, and the bundled rules.md, read
- * only. On a history entry of its own at the same URL (no hashchange, so no route), so the phone's Back closes it.
+ * A Desk's Rules (Settings' Desks → Rules, in RulesSheet.tsx's sheet): the two files its orchestrator's CLAUDE.md
+ * loads, a tab each, as they are two files and not two views of one: its own local.md, edited with a preview, and the
+ * bundled rules.md, read only.
  *
  * The textarea is uncontrolled, as the composer's: a State push never resets what is being typed, an IME
  * composition included. What is typed is kept on this device as a draft (drafts.ts) with the rev it began
@@ -12,26 +12,15 @@
  * while it runs with the old one (the State's rulesStale), the sheet offers Reload (the shell's onRulesReload, which
  * holds the Desk through the gap).
  */
-import { Button, Group, Modal, SegmentedControl, Tabs, Text, Textarea, Typography } from '@mantine/core';
+import { Button, Group, SegmentedControl, Tabs, Text, Textarea, Typography } from '@mantine/core';
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react';
 import { apiGet, apiPut } from '../shared/api.ts';
 import { getDraft, rulesDraftKey, setDraft } from '../shared/drafts.ts';
 
 import { store, subscribe as subscribeStore } from '../shared/store.ts';
-import { useWide } from '../theme.ts';
 import { renderMarkdown } from '../transcript/markdown.ts';
 import type { RulesConflict, RulesResponse, RulesSaved } from '../types.ts';
-import { orchestratorLabel } from '../desk/AgentRow.tsx';
-import { historySheet, useSheetEscape } from '../app/sheet.ts';
-
-const sheet = historySheet('rulesSheet');
-
-let reloadDesk: (name: string) => void = () => {};
-/** The shell's Reload of a Desk (it holds the Desk through the gap): the sheet's Reload now. */
-export function onRulesReload(fn: (name: string) => void): void { reloadDesk = fn; }
-
-export const openRules = (name: string): void => sheet.open(name);
-export const closeRules = (): void => sheet.close();
+import { closeRules, reloadRules } from './RulesSheet.tsx';
 
 /** The text as the bridge stores it: LF line ends, a newline at the end. */
 export const rulesText = (text: string): string => {
@@ -50,23 +39,6 @@ function loadDraft(name: string): { rev: string; text: string } | null {
   return i < 0 ? null : { rev: d.slice(0, i), text: d.slice(i + 1) };
 }
 
-export function RulesSheet() {
-  const open = useSyncExternalStore(sheet.subscribe, sheet.get);
-  const wide = useWide();
-  useSheetEscape(open ? closeRules : null); // its own, as Schedules': the top sheet's alone (Settings may be under it)
-  if (!open) return null;
-  return (
-    <Modal opened onClose={closeRules} closeOnEscape={false} title={`Rules · ${orchestratorLabel(store.appState?.orchestrators?.find((o) => o.name === open.name)) || open.name}`}
-      fullScreen={!wide} centered size={760} lockScroll={false} transitionProps={{ transition: wide ? 'fade' : 'slide-up', duration: 200 }}
-      closeButtonProps={{ 'aria-label': 'Close', id: 'btn-rules-close' }}
-      classNames={{ content: 'settings-sheet rules-sheet flex flex-col lg:h-[min(86vh,760px)]', header: 'settings-sheet-head', title: 'settings-sheet-title', body: 'settings-sheet-body flex min-h-0 flex-1 flex-col' }}>
-      {/* where the focus starts: not ✕ (its ring would show), not the editor (a phone's keyboard would come up) */}
-      <div className="settings-sheet-start" tabIndex={-1} data-autofocus></div>
-      <Rules key={open.mark} name={open.name} />
-    </Modal>
-  );
-}
-
 // which file is on show, and how the user's own is: the two never share a control
 type File = 'local' | 'builtin';
 type View = 'edit' | 'preview';
@@ -80,7 +52,7 @@ function FileTab({ value, name, file }: { value: File; name: string; file: strin
   );
 }
 
-function Rules({ name }: { name: string }) {
+export function Rules({ name }: { name: string }) {
   const input = useRef<HTMLTextAreaElement>(null);
   const [data, setData] = useState<RulesResponse | null>(null);
   const [error, setError] = useState('');
@@ -243,7 +215,7 @@ function Rules({ name }: { name: string }) {
             <Text fz={13} flex={1}>
               The orchestrator hasn&rsquo;t read this version yet: it reads local.md at its next start.{working ? ' Reload once its turn has ended.' : ''}
             </Text>
-            <Button id="rules-reload" variant="default" size="xs" h={36} disabled={working} onClick={() => { closeRules(); reloadDesk(name); }}>Reload now</Button>
+            <Button id="rules-reload" variant="default" size="xs" h={36} disabled={working} onClick={() => { closeRules(); reloadRules(name); }}>Reload now</Button>
           </Group>
         )}
         <div className={`min-h-0 flex-1 flex-col ${view === 'edit' ? 'flex' : 'hidden'}`}>

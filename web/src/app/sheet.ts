@@ -1,8 +1,8 @@
 /**
  * app/sheet.ts — a sheet over a screen that is no route: on a history entry of its own at the same URL (no
  * hashchange), so the phone's Back closes it; a close by any other means takes that entry back off, and leaving
- * for another screen closes it. A registry per kind: a Desk's Rules (settings/Rules.tsx), its schedules
- * (schedules/Schedules.tsx), a phone's drawer of Desks (desk/DeskDrawer.tsx, which a Desk picked in it takes along: `move`).
+ * for another screen closes it. A registry per kind: a Desk's Rules (settings/RulesSheet.tsx), its schedules
+ * (schedules/SchedulesSheet.tsx), a phone's drawer of Desks (desk/DeskDrawer.tsx, which a Desk picked in it takes along: `move`).
  */
 import { useEffect } from 'react';
 import { back } from './nav.ts';

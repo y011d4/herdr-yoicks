@@ -6,7 +6,8 @@
 import { readFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { afterEach, beforeEach, describe, it, vi } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, it, vi } from 'vitest';
+import { prefetchScreens } from './lazy.tsx';
 import assert from 'node:assert/strict';
 import { StrictMode, act } from 'react';
 import { createRoot } from 'react-dom/client';
@@ -159,6 +160,9 @@ afterEach(async () => {
   vi.useRealTimers();
   clearToasts();
 });
+
+// the lazy screens (app/lazy.tsx) loaded, as the app has them once its first screen is drawn: drawn at once
+beforeAll(() => prefetchScreens());
 
 describe('App', () => {
   it("draws over index.html's first paint; until the first State the screen is empty, then a fresh open lands on the Desk used last", async () => {

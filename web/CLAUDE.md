@@ -71,12 +71,15 @@ embeds. This file has the shell (`app/`) and what the features share; `chat`, `d
   synchronously, so the engine keeps measuring and scrolling it), `sw.ts` — service worker (built
   into `sw.js` by `vite.config.ts`'s `sw()`). `web/index.html` is Vite's input, `web/public/`
   (manifest, icons: `scripts/icons.mjs` draws them from one mark, by hand, outputs committed) is copied as is, and `web/dist` (`//go:embed all:web/dist*`) is the output: one
-  JS and one CSS file under `assets/`, named by content hash (no code splitting: an open PWA would
-  ask for a deleted chunk after a deploy). The bridge serves `assets/*` as `immutable`,
+  CSS file and the JS under `assets/`, named by content hash: the entry (`index-<hash>.js`, the app's BUILD) and a chunk
+  per rarely opened screen, `app/lazy.tsx`'s `lazyScreen` (Settings' body, a Desk's Rules and Schedules: their sheets
+  stay in the entry and draw a spinner until it is in; main.tsx loads them all on idle once the first screen is drawn,
+  so an open PWA that outlives a deploy, whose bridge has no old chunk, holds them already; the SW precaches each, and
+  one that fails to load says so, with Reload; none in `--mode shots`, whose page loads them before drawing). The bridge serves `assets/*` as `immutable`,
   `index.html` and `sw.js` as `no-cache`, and a text file as the best of its brotli and gzip
   copies the client accepts (`vite.config.ts`'s `precompress()` writes them next to it, after
   `sw()`; each encoding its own ETag); `embed_test.go` checks the build, the copies and the size
-  budgets (a cold open as sent, brotli; the JS raw). The pattern also matches the committed
+  budgets (a cold open as sent, brotli; its JS raw; all the JS raw). The pattern also matches the committed
   `web/dist-placeholder.txt`, so the Go code builds, vets and tests without a web build (CI's
   bridge jobs have no Node): such a binary has no UI and `Serve` refuses to start (so a start,
   and a redeploy, fails), `embed_test.go` skips (CI's web job runs it with `YOICKS_REQUIRE_WEB=1`)

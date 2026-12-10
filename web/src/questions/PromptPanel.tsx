@@ -23,7 +23,7 @@ import type { AskQuestion } from '../transcript.ts';
 import { Disclosure } from '../chat/ChatItem.tsx';
 import { confirmModal } from '../app/Modals.tsx';
 import { answerOf, blank, Head, Option, Options, OwnField, Question, steps, STEPS } from './QuestionParts.tsx';
-import { BUILD } from '../settings/Settings.tsx';
+import { BUILD } from '../settings/SettingsSheet.tsx';
 
 const COOLDOWN_MS = 1500; // the floor of the re-tap block after a sent answer
 

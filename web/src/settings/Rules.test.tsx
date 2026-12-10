@@ -2,14 +2,16 @@
 import { MantineProvider } from '@mantine/core';
 import { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { afterEach, beforeEach, describe, it, onTestFinished, vi, type MockInstance } from 'vitest';
+import { afterEach, beforeAll, beforeEach, describe, it, onTestFinished, vi, type MockInstance } from 'vitest';
+import { prefetchScreens } from '../app/lazy.tsx';
 import assert from 'node:assert/strict';
 import { getDraft, pruneDrafts, rulesDraftKey } from '../shared/drafts.ts';
 import { getToasts } from '../shared/notify.ts';
 import { setAppState } from '../shared/store.ts';
 import { theme } from '../theme.ts';
 import type { AppState, RulesResponse } from '../types.ts';
-import { closeRules, importsOutside, onRulesReload, openRules, RulesSheet, rulesText } from './Rules.tsx';
+import { importsOutside, rulesText } from './Rules.tsx';
+import { closeRules, onRulesReload, openRules, RulesSheet } from './RulesSheet.tsx';
 import { rules as recorded, rulesConflict, rulesSaved } from '../../test/contract.gen.ts';
 import { fire } from '../../test/render.ts';
 import { $, answer, container, draw, erase, fail, reqs, settingsTests, shown, stateWith, tap, text, type as typeInto } from '../../test/settings.ts';
@@ -45,6 +47,9 @@ beforeEach(async () => {
 afterEach(close);
 
 it.each([['', ''], ['a', 'a\n'], ['a\n', 'a\n'], ['a\r\nb', 'a\nb\n']])('rulesText stores %j as %j', (text, want) => assert.equal(rulesText(text), want));
+
+// the lazy screens (app/lazy.tsx) loaded, as the app has them once its first screen is drawn: drawn at once
+beforeAll(() => prefetchScreens());
 
 describe('importsOutside', () => {
   const outside = ['@/etc/passwd', 'see @~/notes.md', 'x\n  @../other/rules.md\n'];

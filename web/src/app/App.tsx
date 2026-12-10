@@ -20,15 +20,17 @@ import { WIDE_QUERY } from '../theme.ts';
 import { AgentDrawer } from './AgentDrawer.tsx';
 import { DeskDrawer } from '../desk/DeskDrawer.tsx';
 import { Modals } from './Modals.tsx';
-import { RulesSheet } from '../settings/Rules.tsx';
-import { SchedulesSheet } from '../schedules/Schedules.tsx';
-import { Settings } from '../settings/Settings.tsx';
+import { lazyScreen } from './lazy.tsx';
+import { RulesSheet } from '../settings/RulesSheet.tsx';
+import { SchedulesSheet } from '../schedules/SchedulesSheet.tsx';
 import { SettingsSheet } from '../settings/SettingsSheet.tsx';
 import { Sidebar } from '../desk/Sidebar.tsx';
 import { Toasts } from './Toasts.tsx';
 import { TopicsPane } from '../topics/Topics.tsx';
 import { agentActions, handleRoute, handleWsMessage, markActivePaneSeen, onStateUpdate, renderTokenScreen, routeRendered } from './routing.tsx';
 import { linkUp, sheet, shown, subscribeShell, updateConnBadge, view } from './shell.ts';
+
+const Settings = lazyScreen(() => import('../settings/Settings.tsx').then((m) => m.Settings));
 
 export function App() {
   const { kind, node, topbar, key, hash } = useSyncExternalStore(subscribeShell, () => shown);

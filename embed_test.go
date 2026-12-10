@@ -6,22 +6,30 @@ import (
 	"io"
 	"io/fs"
 	"os"
+	"regexp"
 	"strings"
 	"testing"
 )
 
-// The size budgets of a cold open (index.html, the JS, the CSS and the manifest) and of the JS alone.
-// Over either, look at what grew first; raise one only with the user's approval, in its PR.
+// The size budgets of a cold open (index.html, the JS it names, the CSS and the manifest), of that JS alone and of all
+// the JS (the rarely opened screens' chunks too: web/src/app/lazy.tsx). Over one, look at what grew first; raise one only
+// with the user's approval, in its PR.
 const (
 	// what a phone downloads: the bridge sends these files' brotli copies to a browser over
 	// HTTPS (all of them accept br there; internal/httpapi/static.go)
-	coldOpenBudget = 230_000
-	// what it parses and compiles, whatever the transfer
-	jsRawBudget = 731_000
+	coldOpenBudget = 217_000
+	// what it parses and compiles before the first screen, whatever the transfer
+	initialJSBudget = 676_000
+	// and with the lazy chunks, loaded once that screen is drawn
+	totalJSBudget = 750_000
 )
 
+// the scripts index.html loads: its entry and what it preloads
+var htmlScript = regexp.MustCompile(`(?:src|href)="/(assets/[^"]+\.js)"`)
+
 // TestWebBuild checks the embedded web/dist (pnpm run build:web): the files the app
-// and its SW name, one JS and one CSS file (no chunks, vite.config.ts), a filled-in
+// and its SW name, one CSS file and one entry script (index-<hash>.js: scripts/redeploy.sh
+// and tools/e2e read its hash, the app shows it), each JS file in sw.js's list, a filled-in
 // sw.js, each text file's .br and .gz copy (vite.config.ts's precompress), and the size
 // budgets. Without a web build (only embed.go's placeholder) it skips: CI's web job
 // builds the web UI and runs it with YOICKS_REQUIRE_WEB=1, which makes that a failure.
@@ -43,18 +51,38 @@ func TestWebBuild(t *testing.T) {
 		}
 	}
 	cold := []string{"index.html", "manifest.webmanifest"}
-	for _, pattern := range []string{"assets/*.js", "assets/*.css"} {
-		names, _ := fs.Glob(web, pattern)
-		if len(names) != 1 {
-			t.Errorf("%s: %v, want exactly one file", pattern, names)
-		}
-		cold = append(cold, names...)
+	css, _ := fs.Glob(web, "assets/*.css")
+	if len(css) != 1 {
+		t.Errorf("assets/*.css: %v, want exactly one file", css)
 	}
-	if sw, err := fs.ReadFile(web, "sw.js"); err == nil && strings.Contains(string(sw), "__SW_") {
+	cold = append(cold, css...)
+	html, _ := fs.ReadFile(web, "index.html")
+	initial := map[string]bool{}
+	for _, m := range htmlScript.FindAllStringSubmatch(string(html), -1) {
+		initial[m[1]] = true
+		cold = append(cold, m[1])
+	}
+	if entry, _ := fs.Glob(web, "assets/index-*.js"); len(entry) != 1 || !initial[entry[0]] {
+		t.Errorf("assets/index-*.js: %v, want exactly one file, index.html's script (%v)", entry, initial)
+	}
+	js, _ := fs.Glob(web, "assets/*.js")
+	sw, err := fs.ReadFile(web, "sw.js")
+	if err == nil && strings.Contains(string(sw), "__SW_") {
 		t.Error("sw.js still has a __SW_ placeholder")
 	}
-	sent, jsRaw := 0, 0
-	for _, name := range append(cold, "sw.js") {
+	for _, name := range js {
+		if !strings.Contains(string(sw), `"/`+name+`"`) {
+			t.Errorf("%s isn't in sw.js's list: offline, it wouldn't load", name)
+		}
+	}
+	sent, initialJS, totalJS := 0, 0, 0
+	counted := map[string]bool{}
+	// the cold open, then the lazy chunks (their copies checked, their size the total's)
+	for _, name := range append(append(cold, js...), "sw.js") {
+		if counted[name] {
+			continue
+		}
+		counted[name] = true
 		data, err := fs.ReadFile(web, name)
 		if err != nil {
 			t.Fatal(err)
@@ -72,22 +100,29 @@ func TestWebBuild(t *testing.T) {
 		} else if plain, err := io.ReadAll(zr); err != nil || !bytes.Equal(plain, data) {
 			t.Errorf("%s.gz isn't %s gzipped (%v)", name, name, err)
 		}
+		if strings.HasSuffix(name, ".js") && name != "sw.js" {
+			totalJS += len(data)
+			if !initial[name] {
+				continue // a lazy chunk: not in the cold open
+			}
+			initialJS += len(data)
+		}
 		if name == "sw.js" {
 			continue
-		}
-		if strings.HasSuffix(name, ".js") {
-			jsRaw += len(data)
 		}
 		if br != nil {
 			data = br
 		}
 		sent += len(data)
 	}
-	t.Logf("a cold open: %d bytes sent (brotli), %d bytes of JS", sent, jsRaw)
+	t.Logf("a cold open: %d bytes sent (brotli), %d bytes of JS; %d bytes of JS in all (%d files)", sent, initialJS, totalJS, len(js))
 	if sent > coldOpenBudget {
 		t.Errorf("a cold open sends %d bytes (%v), over the %d budget", sent, cold, coldOpenBudget)
 	}
-	if jsRaw > jsRawBudget {
-		t.Errorf("the JS is %d bytes raw, over the %d budget", jsRaw, jsRawBudget)
+	if initialJS > initialJSBudget {
+		t.Errorf("a cold open's JS is %d bytes raw, over the %d budget", initialJS, initialJSBudget)
+	}
+	if totalJS > totalJSBudget {
+		t.Errorf("the JS is %d bytes raw in all, over the %d budget", totalJS, totalJSBudget)
 	}
 }

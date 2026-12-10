@@ -33,6 +33,10 @@ export function openSettings(desk: string | null = null, field?: SettingsField):
   go('#/settings');
 }
 
+/** The form for one more Desk: no Desk's name (they are letters, digits, - and _). */
+export const NEW_DESK = '+';
+export const addDesk = (): void => openSettings(NEW_DESK);
+
 /** The field of its Desk's form Settings is to show as it opens (openSettings's); null: none. */
 export const settingsFieldAsked = (): SettingsField | null => settingsField;
 
