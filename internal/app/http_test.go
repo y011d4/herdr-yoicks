@@ -85,9 +85,26 @@ func startBridge(t *testing.T, cfg desk.Config, over override, tweak func(*serve
 		t.Fatal(err)
 	}
 	var srv *server
+	// the client's callbacks, until the cleanup: Destroy doesn't wait for one in flight, whose push (a state's, or a
+	// status change's activity) could start a lookup (srv.bg's) after the cleanup's wait, then read a global
+	// (transcript.Home) a later test sets
+	var cbMu sync.Mutex
+	done := false
 	client := herdr.NewClient(fake.Path, withWorktrees(herdr.Callbacks{
-		OnState:       func(*model.State) { srv.broadcastState() },
-		OnAgentStatus: func(ch model.StatusChange, st *model.State) { srv.broadcastAgentStatus(ch, st) },
+		OnState: func(*model.State) {
+			cbMu.Lock()
+			defer cbMu.Unlock()
+			if !done {
+				srv.broadcastState()
+			}
+		},
+		OnAgentStatus: func(ch model.StatusChange, st *model.State) {
+			cbMu.Lock()
+			defer cbMu.Unlock()
+			if !done {
+				srv.broadcastAgentStatus(ch, st)
+			}
+		},
 	}))
 	srv = newServer(cfg, client, testWeb, "rules")
 	if tweak != nil {
@@ -97,6 +114,9 @@ func startBridge(t *testing.T, cfg desk.Config, over override, tweak func(*serve
 	b := &testBridge{fake: fake, world: world, srv: srv, http: httptest.NewServer(srv), token: token}
 	t.Cleanup(func() {
 		b.http.Close()
+		cbMu.Lock() // one in flight has ended, its lookups started
+		done = true
+		cbMu.Unlock()
 		client.Destroy()
 		srv.close()
 		<-srv.ticked // close waits a second at most: a test waits for the tick in full
@@ -459,8 +479,8 @@ func TestPressRefusedWithoutScrollState(t *testing.T) {
 
 func TestWSTranscriptWatch(t *testing.T) {
 	clock := fakeherdr.NewFakeClock()
-	defer func(h string) { transcript.Home = h }(transcript.Home)
 	transcript.Home = t.TempDir()
+	t.Cleanup(func() { transcript.Home = realHome }) // after the bridge's own cleanup, its lookups done
 	cwd := "/work/repo"
 	dir := filepath.Join(transcript.Home, ".claude", "projects", transcript.Slug(cwd))
 	os.MkdirAll(dir, 0o755)

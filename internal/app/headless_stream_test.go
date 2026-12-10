@@ -12,9 +12,8 @@ import (
 )
 
 // Lines in the shapes Claude Code 2.1.322 sent, scrubbed:
-// ids, paths, plugin lists and rate values replaced, the init's version the verified one, the rest of each event cut.
+// ids, paths, plugin lists and rate values replaced, the rest of each event cut.
 const (
-	lineInit      = `{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000001","cwd":"/home/u/orch","tools":["AskUserQuestion"],"mcp_servers":[],"model":"claude-haiku-5-5","permissionMode":"default","apiKeySource":"none","claude_code_version":"2.1.332","capabilities":["interrupt_receipt_v1"],"uuid":"u1"}`
 	lineHook      = `{"type":"system","subtype":"hook_started","hook_id":"h1","hook_name":"SessionStart:startup","hook_event":"SessionStart","session_id":"00000000-0000-4000-8000-000000000001","uuid":"u2"}`
 	lineThinking  = `{"type":"system","subtype":"thinking_tokens","estimated_tokens":50,"estimated_tokens_delta":50,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"u3"}`
 	lineAssistant = `{"type":"assistant","message":{"model":"claude-haiku-5-5","id":"msg_1","type":"message","role":"assistant","content":[{"type":"text","text":"OK"}],"stop_reason":null,"usage":{"input_tokens":2,"cache_creation_input_tokens":22468,"cache_read_input_tokens":5165,"output_tokens":4}},"parent_tool_use_id":null,"session_id":"00000000-0000-4000-8000-000000000001","uuid":"u4"}`
@@ -28,6 +27,9 @@ const (
 	lineCommands = `{"type":"system","subtype":"commands_changed","commands":[{"name":"clear","description":"Start a new session with empty context; loops carry over, and the old one stays in /resume","argumentHint":"[name]","aliases":["reset","new"],"builtin":true},{"name":"compact","description":"Free up context by summarizing the conversation so far","argumentHint":"<optional custom summarization instructions>","builtin":true}],"session_id":"00000000-0000-4000-8000-000000000001","uuid":"u16"}`
 	lineInfo     = `{"type":"system","subtype":"informational","content":"A hook gave no verdict","level":"warning","tag":"hook_no_verdict","hook_no_verdict":{"hook_event":"PreToolUse","tool_use_id":"toolu_3","timed_out":true},"session_id":"00000000-0000-4000-8000-000000000001","uuid":"u17"}`
 )
+
+// lineInit is an init as 2.1.322 sent it (scrubbed as those), its version the newest supported one: no version warning.
+var lineInit = `{"type":"system","subtype":"init","session_id":"00000000-0000-4000-8000-000000000001","cwd":"/home/u/orch","tools":["AskUserQuestion"],"mcp_servers":[],"model":"claude-haiku-5-5","permissionMode":"default","apiKeySource":"none","claude_code_version":"` + newestSupported() + `","capabilities":["interrupt_receipt_v1"],"uuid":"u1"}`
 
 // A compaction's lines as 2.1.322 sent them for /compact between turns (scrubbed; the hooks' left out):
 // success, then a failure (a fresh session's, or an interrupt's).
@@ -255,8 +257,8 @@ func TestHeadlessStream(t *testing.T) {
 			}
 		}
 		m := hlModel{}
-		st := m.apply([]byte(strings.Replace(lineInit, `"2.1.332"`, `"2.2.0"`, 1)), 0)
-		if st.Fatal != "" || warningKinds([]hlStep{st})[0] != "version" {
+		st := m.apply([]byte(strings.Replace(lineInit, `"`+newestSupported()+`"`, `"99.0.0"`, 1)), 0)
+		if st.Fatal != "" || warningKinds([]hlStep{st})[0] != "version" || !strings.HasPrefix(st.Warnings[0].Message, "Claude Code 99.0.0 is newer than the supported versions") {
 			t.Errorf("version: %+v", st)
 		}
 		// later inits (each turn has one) aren't checked again

@@ -6,8 +6,8 @@
 - [herdr](https://herdr.dev) >= 0.9.5 (see [Compatibility](#compatibility))
 - Linux on amd64 or arm64. macOS (Apple silicon and Intel) is experimental.
 - Claude Code (`claude`, from its native installer: see [Known limitations](../reference/troubleshooting#known-limitations)
-  for npm's), logged in with a Claude subscription. The Desks run it, never on an API key. 2.1.332 is the version
-  checked ([Compatibility](#compatibility)).
+  for npm's), logged in with a Claude subscription. The Desks run it, never on an API key. The versions it is
+  checked on: [Compatibility](#compatibility).
 - Nothing else to install: the plugin is one prebuilt binary, which the install downloads
   and checks with the usual `sh`, `curl` or `wget`, and `sha256sum` or `shasum`. No Node.js,
   no Go.
@@ -30,7 +30,7 @@
 | Linux arm64 | Supported: CI runs the tests (including a bridge against a fake herdr) on arm64; not yet run against a real herdr |
 | macOS arm64 / amd64 | Experimental: both are built; CI runs the unit tests on arm64 only. Not yet run against a real herdr; see [Known limitations](../reference/troubleshooting#known-limitations) |
 | herdr | 0.9.5 (socket protocol 22) verified. With another protocol the bridge logs a warning in `bridge.log`, and `status` shows it |
-| Claude Code | 2.1.332 verified: the Desks' `claude -p` stream ([Checking Claude Code](../development#checking-claude-code)) and the chat view's transcript format |
+| Claude Code | The last 10 published versions that pass the nightly check of the Desks' `claude -p` stream and a worker's questions in its terminal ([the supported versions](../development#supported-versions)), and the chat view's transcript format. On another version a Desk shows a warning, for its own `claude` or its workers', and keeps running |
 
 Windows isn't supported (herdr doesn't run there). The binaries are statically linked
 (`CGO_ENABLED=0`), so any Linux distribution works, glibc or musl.

@@ -183,6 +183,7 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 		s.broadcastState, accountRefreshInterval, time.Now)
 	// and its model, as often: a /model switch shows from its next reply on, a minute or two later
 	s.models = account.NewPaneCache(s.paneModel, s.broadcastState, accountRefreshInterval, time.Now)
+	s.accounts.Go, s.models.Go = s.bg.Go, s.bg.Go // tracked: a test waits for them
 	s.checkClaude()
 	go func() {
 		defer close(s.ticked)
@@ -192,6 +193,7 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 			select {
 			case <-t.C:
 				s.checkClaude()
+				s.checkWorkerVersions()
 				desk.Tighten(s.cfg.File, s.cfg.DataDir)
 				s.stopGoneDesks()
 				s.checkConfig()

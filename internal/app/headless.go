@@ -306,6 +306,29 @@ func (r *headlessRunner) setClaudeCheck(c *model.ClaudeCheck) {
 	}
 }
 
+// setWorkerVersions puts message (workerVersionWarning's) as its worker_version warning, or takes that away (""): shown on
+// the Desk, never alerted, as it stands for as long as those workers run, across the bridge's restarts.
+func (r *headlessRunner) setWorkerVersions(message string) {
+	r.mu.Lock()
+	i := slices.IndexFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "worker_version" })
+	changed := true
+	switch {
+	case i >= 0 && message == "":
+		r.warnings = slices.Delete(r.warnings, i, i+1)
+	case i >= 0 && r.warnings[i].Message != message:
+		r.warnings[i].Message = message
+	case i < 0 && message != "":
+		r.warnings = append(r.warnings, model.HeadlessWarning{Kind: "worker_version", Message: message, Since: model.NowMs(), Actions: actionsFor("worker_version")})
+	default:
+		changed = false
+	}
+	r.mu.Unlock()
+	if changed {
+		r.log("worker versions: %s", model.FirstNonEmpty(message, "all supported"))
+		r.onChange()
+	}
+}
+
 // syncCheckLocked keeps the warnings in line with the last claude check: a canary warning while
 // it is a failed one (alerted by the bridge, once for all orchestrators), and a version warning
 // telling it; r.mu held. Whether they changed.
@@ -321,9 +344,9 @@ func (r *headlessRunner) syncCheckLocked() bool {
 		r.warnings = slices.Delete(r.warnings, i, i+1)
 	}
 	if i := slices.IndexFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "version" }); i >= 0 {
-		if r.model.version == verifiedClaudeVersion { // the verified one now: the warning is stale
+		if msg := versionWarning(r.model.version, c); msg == "" { // supported now (an updated claude restarted): stale
 			r.warnings, changed = slices.Delete(r.warnings, i, i+1), true
-		} else if msg := versionWarning(r.model.version, c); r.warnings[i].Message != msg {
+		} else if r.warnings[i].Message != msg {
 			r.warnings[i].Message, changed = msg, true
 		}
 	}
@@ -400,7 +423,9 @@ func (r *headlessRunner) resetLocked() {
 		r.restartTimer.Stop()
 		r.restartTimer = nil
 	}
-	r.warnings, r.crashes = nil, nil
+	// the session's warnings go; the workers' versions are none of its own (and the next minute would bring them back)
+	r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind != "worker_version" })
+	r.crashes = nil
 	r.syncCheckLocked() // the last claude check's warning stands across a start
 	if r.model.Status == "error" {
 		r.model.Status = "stopped"

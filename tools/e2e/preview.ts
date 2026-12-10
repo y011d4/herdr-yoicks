@@ -70,7 +70,7 @@ export function checkAccount(pane: string, name: string, account: string): void 
 /** The real claude on PATH, which the fake execs for wc-h2. */
 const realClaude = (): string => spawnSync('sh', ['-c', 'command -v claude'], { encoding: 'utf8' }).stdout.trim();
 
-// wc-h1 runs the fake claude, unverified version and all (H6); wc-h2 the real one, in the pinned account. wc-o1 and wc-o2
+// wc-h1 runs the fake claude, on an unlisted version (H6); wc-h2 the real one, in the pinned account. wc-o1 and wc-o2
 // never start: their stopped Desks are the screens the checks sit on, each listing its account's agents. On the private
 // herdr (`priv`) that is the account its panes run under (its HOME's: `herdr start` drops CLAUDE_CONFIG_DIR), else Tier 2's
 export const orchConfig = (account: string | null, fake: string | null, priv = false) => js({ orchestrators: [

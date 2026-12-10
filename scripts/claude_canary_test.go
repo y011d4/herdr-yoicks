@@ -43,6 +43,8 @@ func TestClaudeCanary(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
+	os.MkdirAll(filepath.Join(repo, "internal", "app"), 0o755)
+	os.WriteFile(filepath.Join(repo, "internal", "app", "claude-versions.txt"), []byte("# the supported list\n2.1.322\n"), 0o644)
 	command := func(version, result string, args ...string) *exec.Cmd {
 		cmd := exec.Command("sh", append([]string{filepath.Join(repo, "scripts", "claude-canary.sh")}, args...)...)
 		cmd.Env = append(os.Environ(), "PATH="+bin+":"+os.Getenv("PATH"), "FAKE="+dir, "FAKE_VERSION="+version, "FAKE_RESULT="+result,
@@ -83,7 +85,9 @@ func TestClaudeCanary(t *testing.T) {
 
 	// no check yet: it runs the live test, and writes its verdict with the time
 	before := time.Now().Unix() * 1000 // (whole seconds)
-	run(t, "2.1.322", "ok")
+	if out := run(t, "2.1.322", "ok"); !strings.HasSuffix(out, "; 2.1.322 is in the supported list\n") {
+		t.Errorf("a listed version: %s", out)
+	}
 	if c := saved(t); runs() != 1 || !c.OK || c.Version != "2.1.322" || len(c.Failed) != 0 || c.At < before || c.At > time.Now().UnixMilli() {
 		t.Fatalf("first check: %d runs, %+v", runs(), c)
 	}
@@ -96,7 +100,9 @@ func TestClaudeCanary(t *testing.T) {
 	}
 	// --force, a new version, a check 24 h old: each runs
 	run(t, "2.1.322", "ok", "--force")
-	run(t, "2.1.330", "ok")
+	if out := run(t, "2.1.330", "ok"); !strings.HasSuffix(out, "; 2.1.330 is not in the supported list (internal/app/claude-versions.txt)\n") {
+		t.Errorf("a version not listed: %s", out)
+	}
 	if c := saved(t); runs() != 3 || c.Version != "2.1.330" {
 		t.Errorf("--force and a new version: %d runs, %+v", runs(), c)
 	}

@@ -2,7 +2,7 @@
 // checks (YOICKS_CLAUDE_BIN), so no real Claude ever runs there. Build it as `claude`: the
 // bridge's orphan scan only looks at processes of that name.
 //
-//	claude --version                 FAKECLAUDE_VERSION (default 2.1.332)
+//	claude --version                 FAKECLAUDE_VERSION (default: defaultVersion, a supported one)
 //	claude auth status --json        FAKECLAUDE_AUTH = <authMethod>/<subscriptionType> (default claude.ai/max)
 //	claude -p … stream-json …        a session over stdin/stdout, as Claude Code 2.1.322 does it
 //	                                 (--resume of a session with no transcript yet: exit 1, as it does;
@@ -91,7 +91,7 @@ func main() {
 	logLine(map[string]any{"pid": os.Getpid(), "argv": args, "env": envKeys()})
 	switch {
 	case slices.Equal(args, []string{"--version"}):
-		fmt.Println(env("FAKECLAUDE_VERSION", "2.1.332") + " (Claude Code)")
+		fmt.Println(env("FAKECLAUDE_VERSION", defaultVersion) + " (Claude Code)")
 	case len(args) >= 2 && args[0] == "auth" && args[1] == "status":
 		method, sub, _ := strings.Cut(env("FAKECLAUDE_AUTH", "claude.ai/max"), "/")
 		out, _ := json.Marshal(map[string]any{"loggedIn": true, "authMethod": method, "apiProvider": "firstParty",
@@ -121,6 +121,10 @@ func envKeys() []string {
 	slices.Sort(keys)
 	return keys
 }
+
+// defaultVersion is the version it says it is without FAKECLAUDE_VERSION: a supported one (internal/app's
+// claude-versions.txt), which internal/app's tests set at their build (-ldflags -X), so no list update warns there.
+var defaultVersion = "2.1.341"
 
 // release: a SIGUSR1, on which a held turn goes on (hang, hold)
 var release = make(chan os.Signal, 1)
@@ -303,7 +307,7 @@ func session(args []string) {
 func (f *fake) init() map[string]any {
 	return map[string]any{"type": "system", "subtype": "init", "session_id": f.id, "cwd": f.cwd, "tools": f.tools,
 		"mcp_servers": f.mcpServers, "model": model(), "permissionMode": "default",
-		"apiKeySource": env("FAKECLAUDE_APIKEYSOURCE", "none"), "claude_code_version": env("FAKECLAUDE_VERSION", "2.1.332")}
+		"apiKeySource": env("FAKECLAUDE_APIKEYSOURCE", "none"), "claude_code_version": env("FAKECLAUDE_VERSION", defaultVersion)}
 }
 
 func firstNonEmpty(a, b string) string {

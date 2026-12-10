@@ -93,7 +93,9 @@ The web UI from source against a dev bridge (Vite on :5174): `web/CLAUDE.md`.
   critlive`, `internal/review/CLAUDE.md`).
 - **The Claude Code matrix** (`claude-matrix.yml`): the claudelive tests on a fake API, no account (`sh
   scripts/claude-matrix.sh <version>`: a Desk headless, a worker's question in the TUI), on the last 10 published
-  versions: nightly, by hand, and on a PR changing the fake API, those tests, the script or the workflow.
+  versions and the listed ones: nightly, by hand, and on a PR changing the supported list, the fake API, those tests,
+  the script or the workflow. The supported list is `internal/app/claude-versions.txt` (the bridge embeds it and warns on
+  a Desk whose claude, or one of its workers', is outside it; the summary says when the list should change).
 - **e2e** (`tools/e2e/`, headless Chrome over CDP): CI runs Tier 1 on every PR and every push to main, over a private
   herdr; main's run is the gate before a deploy. By hand it is optional, in an `E2E_ROOT` and a port of your own (the
   steps: `tools/e2e/CLAUDE.md`). Never on port 8390 (production).

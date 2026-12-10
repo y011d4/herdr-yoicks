@@ -211,22 +211,23 @@ func TestFindLastItem(t *testing.T) {
 	}
 }
 
-func TestLastModel(t *testing.T) {
+func TestLastReply(t *testing.T) {
 	dir := t.TempDir()
-	reply := func(model string, sidechain bool) string {
-		return jsonLine(obj{"type": "assistant", "isSidechain": sidechain, "message": obj{"model": model, "role": "assistant", "content": []any{}}}) + "\n"
+	reply := func(model, version string, sidechain bool) string {
+		return jsonLine(obj{"type": "assistant", "isSidechain": sidechain, "version": version, "message": obj{"model": model, "role": "assistant", "content": []any{}}}) + "\n"
 	}
 	for i, c := range []struct{ content, want string }{
-		{"", ""}, // a fresh session
-		// opus, then /model sonnet and its reply, then a subagent on haiku, an API error, 1.2 MiB of a tool's output
-		{reply("claude-opus-5-5", false) + userLine("/model sonnet") + "\n" + reply("claude-sonnet-5-5", false) + reply("claude-haiku-5-5", true) +
-			reply("<synthetic>", false) + `{"type":"assistant"` + "\n" + userLine(strings.Repeat("o", 1200*1024)) + "\n", "claude-sonnet-5-5"},
+		{"", " "}, // a fresh session
+		// opus, then /model sonnet and its reply (on an updated Claude Code, resumed), then a subagent on haiku, an API error,
+		// 1.2 MiB of a tool's output
+		{reply("claude-opus-5-5", "2.1.340", false) + userLine("/model sonnet") + "\n" + reply("claude-sonnet-5-5", "2.1.341", false) +
+			reply("claude-haiku-5-5", "2.1.342", true) + reply("<synthetic>", "2.1.342", false) + `{"type":"assistant"` + "\n" + userLine(strings.Repeat("o", 1200*1024)) + "\n", "claude-sonnet-5-5 2.1.341"},
 	} {
-		if got := LastModel(write(t, filepath.Join(dir, strconv.Itoa(i)), c.content)); got != c.want {
-			t.Errorf("%d: got %q, want %q", i, got, c.want)
+		if m, v := LastReply(write(t, filepath.Join(dir, strconv.Itoa(i)), c.content)); m+" "+v != c.want {
+			t.Errorf("%d: got %q %q, want %q", i, m, v, c.want)
 		}
 	}
-	if got := LastModel(filepath.Join(dir, "missing")); got != "" {
-		t.Errorf("a missing file: %q", got)
+	if m, v := LastReply(filepath.Join(dir, "missing")); m+v != "" {
+		t.Errorf("a missing file: %q %q", m, v)
 	}
 }

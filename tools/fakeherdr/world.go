@@ -9,7 +9,7 @@ import (
 // Pane is one pane of the fake session. Agent "" is a plain shell. For the agent calls:
 // Name (an agent name, also a target), Cwd, Pid (pane.process_info's foreground process,
 // whose /proc the account checks read) and NotReady (agent.prompt answers agent_not_ready).
-// Session is its Claude Code session (pane.get's agent_session, which names its transcript),
+// Session is its Claude Code session (pane.get's and agent.list's agent_session, which names its transcript),
 // and Screen what pane.read shows: what the app drew from the input typed into the pane so
 // far (Typed's), a fake TUI.
 type Pane struct {
@@ -541,6 +541,9 @@ func (w *World) agentList() map[string]any {
 		}
 		if p.Name != "" { // herdr's name, as agent.list gives it
 			a["name"] = p.Name
+		}
+		if p.Session != "" { // as agent.list gives a Claude agent's
+			a["agent_session"] = map[string]any{"source": "herdr:claude", "value": p.Session}
 		}
 		agents = append(agents, a)
 	}

@@ -226,10 +226,13 @@ func ProcessInfo(rpc model.Rpc, paneID string) (fg, shell int, err error) {
 // lookup that fails is tried again on the next refresh. onChange runs when an answer changes the map or a dropped one
 // leaves its pane to ask about again; the caller refreshes then, on each state change, and at least every ttl.
 //
-// Lookups run on their own goroutines, so Refresh never waits on one, and onChange is called with no lock held: the
+// Lookups run on their own goroutines (Go's, when set: the bridge's tracked group, which its tests wait for before
+// the temp dirs and globals they set go), so Refresh never waits on one, and onChange is called with no lock held: the
 // bridge calls Refresh while broadcasting, and its onChange broadcasts again.
 // ponytail: a swapped agent keeps the old account for up to ttl; key on herdr's agent session if that ever matters.
 type PaneCache struct {
+	Go func(func()) // how a lookup is started (nil: a plain goroutine); set before the first Refresh
+
 	lookup   func(paneID string) (string, error)
 	onChange func()
 	ttl      time.Duration
@@ -288,7 +291,11 @@ func (c *PaneCache) Refresh(agentPanes []string) {
 			continue
 		}
 		c.pending[id] = true
-		go c.check(id)
+		if c.Go != nil {
+			c.Go(func() { c.check(id) })
+		} else {
+			go c.check(id)
+		}
 	}
 }
 

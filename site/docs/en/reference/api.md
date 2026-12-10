@@ -57,7 +57,8 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
 
 - `WS /ws?token=…` — `{"type":"state"}` snapshots and `{"type":"agent_status"}`
   transitions, and `{"type":"orchestrator_alert","name","kind","message"}` for an
-  orchestrator's new warning (once per session and kind; also to ntfy when `notify_url` is set; `name` `""`
+  orchestrator's new warning (once per session and kind, but never for `worker_version`, its workers on a Claude Code
+  version outside the supported list, which is only shown; also to ntfy when `notify_url` is set; `name` `""`
   with `kind` `"canary"`: a failed Claude Code check, once; `kind` `"todo"`: to-do items come due, each
   once, once its orchestrator has checked it (else after about 5 minutes; a stopped one's at once), their text as `message`, one alert per Desk; `kind` `"schedule"`: a schedule's check failed, once per
   failure a day, `message` naming the schedule and why). An

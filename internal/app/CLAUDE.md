@@ -141,9 +141,10 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   `mcp_failure` (the bearer revoked mid-session: Claude Code 2.1.322 says `MCP server "yoicks"
   rejected the Authorization header in its config …`); `CLAUDE_LIVE_OUT` gets `{version, ok,
   failed}`. It removes only its own `~/.claude/projects/<slug>/`. Run it when Claude Code changes
-  (it uses the weekly quota), then raise `verifiedClaudeVersion`. `scripts/claude-canary.sh` (its
+  (it uses the weekly quota). `scripts/claude-canary.sh` (its
   test: `scripts/claude_canary_test.go`, fake `claude` and `go`) runs it from the linked checkout
-  for a new version or after 24 h and writes `<state>/canary.json` (`{at, version, ok, failed}`);
+  for a new version or after 24 h and writes `<state>/canary.json` (`{at, version, ok, failed}`), its last line saying
+  whether that version is listed (below);
   `install` writes the hourly user timer, which the user enables; config `"canary": false` stops it.
   The bridge reads the file at its start and each minute (`checkClaude`):
   state `claudeCheck`, a `canary` warning on the Desks while it failed, the version warning
@@ -161,7 +162,18 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   checked, cached in `~/.cache/yoicks/claude/<version>/`) and runs it, with internal/question's `TestClaudeTUI` (a
   worker's question in the TUI), under `unshare -rn` (loopback only) where it can; 2.1.331–2.1.341 pass headless in
   about 5 s each. CI's `claude-matrix.yml` runs it on the last 10 published versions, nightly (the runner's AppArmor
-  userns restriction lifted, so offline too). It checks the plumbing, never a model's behaviour (the canary's job).
+  userns restriction lifted, so offline too), and on the listed ones; its summary marks the listed versions and says
+  whether the list should change. It checks the plumbing, never a model's behaviour (the canary's job).
+- **The supported versions**: `claude-versions.txt` (`claude_versions.go` embeds it; the workflow and the canary script
+  read it with grep, so only version lines and whole-line `#` comments, `parseVersions`): the last 10 published that
+  passed the matrix on both surfaces (one list for Desks and workers), older ones dropped. A Desk on a version outside
+  it gets the `version` warning at its start and its init (`versionWarning`, worded apart for one newer than the list,
+  one older, one between; the last check's result with it), alerted once per session as the others; its account's
+  workers on one outside it, by their transcript's newest reply (`claudeReply`, `transcript.LastReply`: the line's
+  `version`), the minute's `checkWorkerVersions`: one `worker_version` warning naming each (`workerVersionWarning`),
+  shown only, never alerted (it stands as long as they run), kept across a start or Clear. Nothing is refused. Tests
+  never depend on the list's content: fakeclaude is built with the newest listed version as its default
+  (`-ldflags -X main.defaultVersion`), the stream tests' init carries it, and the rest swap in a list of their own (`withVersions`).
 - The `mcp_call` warning doesn't read Claude Code's error text: the MCP middleware notes the
   `_meta["claudecode/toolUseId"]` of each `tools/call` (`served`), the stream model reports each yoicks
   tool's result, and an `is_error` one for an id never served failed before reaching the bridge.

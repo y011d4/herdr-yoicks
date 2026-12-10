@@ -20,10 +20,6 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
 )
 
-// verifiedClaudeVersion is the Claude Code version headless mode was checked against. Another
-// one runs, with a warning.
-const verifiedClaudeVersion = "2.1.332"
-
 // knownEvents is the stream's event types (Claude Code 2.1.322 and the Agent SDK's list),
 // each with its known subtypes; nil = any subtype. Seen on 2.1.332 and read by nothing:
 // commands_changed (the whole slash-command list, at the start and as skills come and go) and
@@ -451,8 +447,8 @@ func (m *hlModel) checkInit(ev map[string]any) (st hlStep) {
 	case m.expectMCP && !connected:
 		st.Fatal = "init: the yoicks MCP server isn't connected; stopped"
 	}
-	if version != verifiedClaudeVersion {
-		st.Warnings = []hlWarning{{"version", versionWarning(version, m.check)}}
+	if msg := versionWarning(version, m.check); msg != "" {
+		st.Warnings = []hlWarning{{"version", msg}}
 	}
 	return st
 }
@@ -531,16 +527,6 @@ func (m *hlModel) contextPct() *float64 {
 func controlResponse(id any, response map[string]any) map[string]any {
 	response["request_id"] = id
 	return map[string]any{"type": "control_response", "response": response}
-}
-
-// versionWarning is the warning for a Claude Code version headless wasn't verified on, with
-// the last check's result (check nil: none has run).
-func versionWarning(version string, check *model.ClaudeCheck) string {
-	last := "no check has run (scripts/claude-canary.sh)"
-	if check != nil {
-		last = "the last check " + describeCheck(check)
-	}
-	return "Claude Code " + version + " is not verified (verified: " + verifiedClaudeVersion + "); it keeps running; " + last
 }
 
 // describeCheck is how the check went, when, and on which version.
