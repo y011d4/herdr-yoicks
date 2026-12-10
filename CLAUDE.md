@@ -89,7 +89,8 @@ The web UI from source against a dev bridge (Vite on :5174): `web/CLAUDE.md`.
   intended change of behaviour, then review the diff:
   `go build -o /tmp/record-wire ./tools/fakeherdr/cmd/record-wire && /tmp/record-wire`.
 - **Live tests**, never in CI (it only vets them): the real Claude Code (`-tags claudelive`, `internal/app/CLAUDE.md`;
-  run when Claude Code changes, it uses the weekly quota) and the real crit (`-tags critlive`, `internal/review/CLAUDE.md`).
+  run when Claude Code changes, it uses the weekly quota; its fake mode, `sh scripts/claude-matrix.sh <version>`, uses
+  no account) and the real crit (`-tags critlive`, `internal/review/CLAUDE.md`).
 - **e2e** (`tools/e2e/`, headless Chrome over CDP): CI runs Tier 1 on every PR and every push to main, over a private
   herdr; main's run is the gate before a deploy. By hand it is optional, in an `E2E_ROOT` and a port of your own (the
   steps: `tools/e2e/CLAUDE.md`). Never on port 8390 (production).

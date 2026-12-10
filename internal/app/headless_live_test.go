@@ -13,11 +13,19 @@ package app
 // It prints one `PASS|FAIL <item> <detail>` line per item, and with CLAUDE_LIVE_OUT set
 // writes {version, ok, failed: [items]} there. At the end it removes its own
 // ~/.claude/projects/<slug>/ (its temp dir's slug, checked) and nothing else.
+//
+// With CLAUDE_LIVE_API=fake it runs the same claude on no account: tools/fakeapi on loopback
+// answers as the model (ANTHROPIC_BASE_URL, through the test-only extraEnv), the login a
+// made-up claude.ai credentials file in a temp HOME, so the billing checks pass as they do in
+// production, untouched. Offline and free: scripts/claude-matrix.sh runs it on any version.
 
 import (
+	"bytes"
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
+	"net/http/httptest"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -31,7 +39,15 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
+	"github.com/y011d4/herdr-yoicks/tools/fakeapi"
 )
+
+// liveRules is its Desk's rules.md: rules_loaded looks for its mark in what the fake API is sent.
+const liveRules, liveRulesMark = "These are the rules of TestClaudeLive's Desk (RULES-MARK-4417).\n", "RULES-MARK-4417"
+
+// fakeCredentials is a claude.ai login as Claude Code keeps it, made up: a Max subscription, valid until 2100.
+const fakeCredentials = `{"claudeAiOauth":{"accessToken":"sk-ant-oat01-fake","refreshToken":"sk-ant-ort01-fake","expiresAt":4102444800000,` +
+	`"scopes":["user:inference","user:profile","user:sessions:claude_code"],"subscriptionType":"max","rateLimitTier":"default_claude_max_20x"}}`
 
 // liveGet is v[k] for a JSON object v (nil otherwise).
 func liveGet(v any, k string) any { m, _ := v.(map[string]any); return m[k] }
@@ -39,18 +55,42 @@ func liveGet(v any, k string) any { m, _ := v.(map[string]any); return m[k] }
 func TestClaudeLive(t *testing.T) {
 	t.Setenv("YOICKS_CLAUDE_BIN", "")
 	t.Setenv("CLAUDE_CONFIG_DIR", "")
+	var api *fakeapi.Server
+	var apiLog bytes.Buffer // written under api's lock; read once its server is closed
+	var env []string
+	if fake := os.Getenv("CLAUDE_LIVE_API"); fake == "fake" {
+		api = fakeapi.New(&apiLog)
+		srv := httptest.NewServer(api) // 127.0.0.1
+		home := t.TempDir()
+		if err := os.Mkdir(filepath.Join(home, ".claude"), 0o700); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(filepath.Join(home, ".claude", ".credentials.json"), []byte(fakeCredentials), 0o600); err != nil {
+			t.Fatal(err)
+		}
+		t.Setenv("HOME", home)
+		env = []string{"ANTHROPIC_BASE_URL=" + srv.URL, "DISABLE_AUTOUPDATER=1", "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=1"}
+		t.Cleanup(func() { // after the bridge's own (registered later): its child is gone
+			srv.Close()
+			t.Logf("the fake API's requests:\n%s", apiLog.String())
+		})
+	} else if fake != "" {
+		t.Fatalf("CLAUDE_LIVE_API=%q: only fake (or unset, the real account)", fake)
+	}
 	var mu sync.Mutex
 	var lines []map[string]any
+	unparsed := 0                // stdout lines that aren't a JSON object
 	reached := map[string]bool{} // overview tool_use id → its call reached the bridge with that id
 	var revoke bool              // item 11: revoke the bearer at the next turn's init
 	var h *headlessRunner
 	hook := func(line []byte) { // in the reader, before the bridge reads the line
 		var ev map[string]any
-		if json.Unmarshal(line, &ev) != nil {
-			return
-		}
 		mu.Lock()
 		defer mu.Unlock()
+		if json.Unmarshal(line, &ev) != nil || ev == nil {
+			unparsed++
+			return
+		}
 		lines = append(lines, ev)
 		if ev["type"] == "system" && ev["subtype"] == "init" && revoke {
 			revoke = false
@@ -73,7 +113,8 @@ func TestClaudeLive(t *testing.T) {
 	dir := def.Dir
 	tb := startBridge(t, desk.Config{StateDir: t.TempDir(), Orchestrators: []desk.OrchestratorDef{def}}, nil, func(s *server) {
 		h = s.headless["live"]
-		h.extraArgs, h.lineHook = []string{"--model", "haiku"}, hook
+		h.extraArgs, h.extraEnv, h.lineHook = []string{"--model", "haiku"}, env, hook
+		h.rules = liveRules
 	})
 	b := &hlBridge{testBridge: tb, name: "live"} // the real claude, on the real clock
 	failed := []string{}
@@ -418,6 +459,69 @@ func TestClaudeLive(t *testing.T) {
 	kept := ""
 	poll(60*time.Second, func() bool { kept = b.view(t).Headless.ActiveModel; return kept != "" })
 	item("resume_model", code == 200 && kept == haiku, "resumed without --model: in effect %q, the session ran on %q", kept, haiku)
+
+	if late("compact") {
+		return
+	}
+	// the Desk's Compact between turns: Claude Code's status and compact_boundary, then the context it left
+	// (get_context_usage), kept for the chat's divider
+	before := len(b.view(t).Headless.Compactions)
+	code, body = b.post(t, "compact", "")
+	var compact []byte
+	compacted := code == 200 && poll(120*time.Second, func() bool {
+		v := b.view(t).Headless
+		compact, _ = json.Marshal(v.Compact)
+		return len(v.Compactions) > before && v.Compact != nil && v.Compact.State == "done" && v.Compact.To != nil
+	})
+	item("compact", compacted, "compact: %d %s; its state %s", code, body, compact)
+
+	// every line a known event with its fields (what the stream model warns about): a new kind shows here first
+	mu.Lock()
+	odd := map[string]bool{}
+	for _, ev := range lines {
+		typ, _ := ev["type"].(string)
+		sub, _ := ev["subtype"].(string)
+		if subs, known := knownEvents[typ]; !known || subs != nil && !slices.Contains(subs, sub) || missingField(typ, sub, ev) != "" {
+			odd[typ+"/"+sub] = true
+		}
+	}
+	events, bad := len(lines), unparsed
+	// what Claude Code did with each message written with a uuid (command_lifecycle): each one ended
+	ended := map[string]string{}
+	for _, ev := range lines {
+		if ev["type"] == "command_lifecycle" {
+			id, _ := ev["command_uuid"].(string)
+			ended[id], _ = ev["state"].(string)
+		}
+	}
+	mu.Unlock()
+	item("no_unknown_events", len(odd) == 0 && bad == 0, "%d events; unknown or without their fields: %v; not a JSON object: %d", events, slices.Sorted(maps.Keys(odd)), bad)
+	if atLeast(version, lifecycleSince) {
+		open := []string{}
+		for id, state := range ended {
+			if state != "completed" && state != "cancelled" {
+				open = append(open, id+" "+state)
+			}
+		}
+		for _, o := range b.view(t).Headless.Outbox { // one never reported stays queued
+			if o.State != "taken" {
+				open = append(open, o.ID+" "+o.State)
+			}
+		}
+		item("lifecycle", len(ended) > 0 && len(open) == 0, "%d messages reported, not ended: %v", len(ended), open)
+	} else {
+		item("lifecycle", true, "none: %s is before %s", version, lifecycleSince)
+	}
+	// the Desk's rules reached the model: in every request of the main loop, the resumed sessions' too (fake only)
+	if api != nil {
+		mains, with := api.Mains(), 0
+		for _, m := range mains {
+			if bytes.Contains(m, []byte(liveRulesMark)) {
+				with++
+			}
+		}
+		item("rules_loaded", len(mains) > 0 && with == len(mains), "%d of the main loop's %d requests have %s", with, len(mains), liveRulesMark)
+	}
 
 	completed = true
 }

@@ -287,7 +287,7 @@ func (r *headlessRunner) start(resume bool) error {
 	if err := desk.EnsureDir(r.def, r.rules); err != nil {
 		return r.fail("start", &model.LifecycleError{Status: 500, Code: "error", Message: "could not write " + r.def.Dir + ": " + err.Error()})
 	}
-	env := headlessEnv(os.Environ(), r.def.Env)
+	env := append(headlessEnv(os.Environ(), r.def.Env), r.extraEnv...)
 	out, err := r.check(env, "--version")
 	if err != nil {
 		return r.fail("start", &model.LifecycleError{Status: 500, Code: "claude_failed", Message: "claude --version failed: " + err.Error()})

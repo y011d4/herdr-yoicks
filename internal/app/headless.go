@@ -80,6 +80,7 @@ type headlessRunner struct {
 	approveHook   func()       // tests: runs as an approve call begins (before its question is made) and as it answers
 	startedHook   func()       // tests: runs once the child has started, before spawn goes on
 	extraArgs     []string     // tests: more argv (the claudelive test's --model haiku); never set in production
+	extraEnv      []string     // tests: more env, after the allowlist (claudelive's fake API); never set in production
 
 	op sync.Mutex // start, stop, clear: one at a time
 	// user messages (read) and a model switch (write): no turn begins between SetModel's check that
