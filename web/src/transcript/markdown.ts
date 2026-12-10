@@ -241,7 +241,7 @@ export function fenceRuns(text: string): { open: RegExpExecArray | null; lines: 
 export function renderMarkdown(src: string): string {
   let html = '';
   let text = ''; // what comes before the next code block
-  for (const { open, lines } of fenceRuns(src.replace(/\u0000/g, ''))) {
+  for (const { open, lines } of fenceRuns(src)) {
     if (!open) { text += lines.join('\n'); continue; }
     // a list item's marker before it is its bullet, in that list (as before)
     html += renderBlocks(text + (open[1].trim() ? `\n${open[1]}` : ''));

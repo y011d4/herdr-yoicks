@@ -117,6 +117,8 @@ describe('renderMarkdown', () => {
     ['closes a fence as CommonMark does, closed by a longer fence', '````\na\n```\nb\n`````\nc', ['a\n```\nb']],
     ['closes a fence as CommonMark does, never closed', '```\na\n---', ['a\n---']],
     ['closes a fence as CommonMark does, a fence indented 4 more inside', '~~~\na\n    ~~~\nb\n~~~', ['a\n    ~~~\nb']],
+    // as fenceRuns reads it for the other readers (posts.ts): not stripped first
+    ['closes a fence as CommonMark does, not on a fence line with a NUL', '```\na\n```\u0000\nb', ['a\n```\u0000\nb']],
   ])('%s', (_, md, want) => assert.deepEqual(codes(md), want));
 
   it('leaves nothing outside a block holding a shorter fence', () => assert.doesNotMatch(renderMarkdown(`\`\`\`\`\n${inner}\n\`\`\`\``), /chat-p/));
