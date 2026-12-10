@@ -64,12 +64,12 @@ func (s *server) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	// the path as sent, still percent-encoded (WHATWG URL's pathname): pane ids are
 	// matched as one segment, then decoded
 	pathname := r.URL.EscapedPath()
+	h := w.Header()
+	h.Set("X-Content-Type-Options", "nosniff")
+	h.Set("Referrer-Policy", "no-referrer") // nor the connect link's ?token= nor the tailnet's name to another site
 	// a review's page has its own (internal/review): the proxy adds crit's headers to these, and two CSPs both apply
 	if !strings.HasPrefix(pathname, "/crit/") {
-		h := w.Header()
 		h.Set("Content-Security-Policy", appPolicy)
-		h.Set("X-Content-Type-Options", "nosniff")
-		h.Set("Referrer-Policy", "no-referrer") // nor the connect link's ?token= nor the tailnet's name to another site
 	}
 	if httpapi.IsUpgrade(r) {
 		s.serveUpgrade(w, r, pathname)

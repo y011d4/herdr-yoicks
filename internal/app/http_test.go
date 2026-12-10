@@ -298,13 +298,23 @@ func TestSecurityHeaders(t *testing.T) {
 	}
 	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
 	defer cancel()
-	if _, res, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.http.URL, "http")+"/ws", nil); err == nil || res == nil {
-		t.Errorf("/ws without a token: %v %v", res, err)
-	} else {
-		check("/ws without a token", res.StatusCode, 401, res.Header)
+	upgrade := func(path string) *http.Response {
+		t.Helper()
+		_, res, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.http.URL, "http")+path, nil)
+		if err == nil || res == nil {
+			t.Fatalf("upgrade %s: %v %v", path, res, err)
+		}
+		return res
 	}
-	if status, _, h := b.do(t, "GET", "/crit/0123456789abcdef/", "", nil); status != 404 || h.Get("Content-Security-Policy") != "" {
-		t.Errorf("a review's path: %d, CSP %q, want none of the app's", status, h.Values("Content-Security-Policy"))
+	res := upgrade("/ws")
+	check("/ws without a token", res.StatusCode, 401, res.Header)
+	// a review's path, an upgrade too: nosniff and no referrer, but not the app's CSP
+	delete(want, "Content-Security-Policy")
+	status, _, h := b.do(t, "GET", "/crit/0123456789abcdef/", "", nil)
+	for what, r := range map[string]*http.Response{"a review's path": {StatusCode: status, Header: h}, "an upgrade there": upgrade("/crit/0123456789abcdef/")} {
+		if check(what, r.StatusCode, 404, r.Header); r.Header.Get("Content-Security-Policy") != "" {
+			t.Errorf("%s: CSP %q, want none of the app's", what, r.Header.Values("Content-Security-Policy"))
+		}
 	}
 }
 

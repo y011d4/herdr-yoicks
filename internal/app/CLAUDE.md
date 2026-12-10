@@ -7,9 +7,9 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
 (`todos.go`) internal/todo's, the activity routes (`activity.go`) internal/activity's.
 
 - `routes.go` — the API as a table (`routes`: method, path or pattern, handler; the first match serves, none is a
-  404; the token checked before any `/api` one; every answer but `/crit/`'s, which has its own, gets `appPolicy`, the
-  app's CSP (`script-src 'self'`, no object, base or frame ancestor; styles, images, connect and the manifest left open),
-  `nosniff` and `Referrer-Policy: no-referrer`), each handler in its domain's file (`panes.go`, `agents.go`,
+  404; the token checked before any `/api` one; every answer gets `nosniff` and `Referrer-Policy: no-referrer`, and every
+  one but `/crit/`'s, which has its own, `appPolicy`, the app's CSP: `script-src 'self'`, no object, base or frame
+  ancestor; styles, images, connect and the manifest left open), each handler in its domain's file (`panes.go`, `agents.go`,
   `orchestrators.go`, `todos.go`, `activity.go`, `desks.go`, `scheduler.go`, `crit.go`, `question*.go`); `server.go` —
   the server, its wiring and the minute's tick; `alerts.go` — a Desk's alerts, the claude check, a failed deploy; `ws.go`
   — WS (state pushes, per-client pane + transcript watch); `serve.go` — the bridge process (`Version`, which
