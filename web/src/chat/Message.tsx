@@ -19,8 +19,8 @@ const REPLY_ICON = (
 );
 
 /** A message a Desk can reply to (`of`: whose, `text`: its words): Reply puts its quote line into the
- *  composer, Add to to-do (the orchestrator's: `of` you) sends its Add to to-do line, Copy copies its words (a [yoicks]
- *  notice has Copy only). Both from a tap on a phone (MenuOnTap) or
+ *  composer, Add to to-do (the orchestrator's: `of` you) sends its Add to to-do line, Copy copies `copy` (its Markdown as
+ *  written: its words, unless the caller says otherwise; a [yoicks] notice, and one with no words of its own, has Copy only). Both from a tap on a phone (MenuOnTap) or
  *  a right click on a PC (Mantine's Menu.ContextMenu), Reply also from the ↩ over its top-right corner, shown on a PC's hover or keyboard
  *  focus (inside the message, so the mouse reaches it without leaving it; on its own background, over the
  *  text while shown), on a phone there for a screen reader only. On a link or a button, or with its text
@@ -28,14 +28,14 @@ const REPLY_ICON = (
  *  handles and Copy (Menu.ContextMenu would take it: no selection, no callout); a mouse selects as anywhere.
  *  Its data-quote is that quote line: a reply's QuoteRef finds it by it. `cut` and `mark`: what an interrupt did to it, and
  *  the words for it after its time (its data-cut and data-mark). */
-export function Repliable({ className, of, text, time, cut, mark, children }:
-  { className: string; of: Exclude<QuoteOf, 'todo' | 'agent' | 'add'>; text: string; time?: string; cut?: Cut; mark?: string; children: ReactNode }) {
+export function Repliable({ className, of, text, copy = text, time, cut, mark, children }:
+  { className: string; of: Exclude<QuoteOf, 'todo' | 'agent' | 'add'>; text: string; copy?: string; time?: string; cut?: Cut; mark?: string; children: ReactNode }) {
   const reply = useContext(ReplyTo);
   const todo = useContext(AddTodo);
   const [native, setNative] = useState(false);
-  if (!reply || !text.trim()) return <div className={className} data-time={time} data-cut={cut} data-mark={mark}>{children}</div>;
+  if (!reply || !copy.trim()) return <div className={className} data-time={time} data-cut={cut} data-mark={mark}>{children}</div>;
   const quote = quoteLine(of, text); // a notice's too: an earlier reply to one still finds it
-  const canReply = of !== 'notice'; // the bridge's line: Copy only
+  const canReply = of !== 'notice' && !!text.trim(); // the bridge's line, or one of context lines alone (an Add to to-do's): Copy only
   const touch = !matchMedia(DESKTOP_QUERY).matches; // a phone or a tablet (composer-keys.ts): its long press stays the OS's
   // before the menu's own handlers see the press
   const press = (e: SyntheticEvent<HTMLDivElement>): void => {
@@ -56,7 +56,7 @@ export function Repliable({ className, of, text, time, cut, mark, children }:
       <Menu.Dropdown>
         {canReply && <Menu.Item className="min-h-11" fz="md" data-action="reply" onClick={() => reply(quote)}>Reply</Menu.Item>}
         {of === 'you' && todo && <Menu.Item className="min-h-11" fz="md" data-action="todo" onClick={() => todo(quoteLine('add', text))}>Add to to-do</Menu.Item>}
-        <Menu.Item className="min-h-11" fz="md" data-action="copy" onClick={() => copyAndSay(text)}>Copy</Menu.Item>
+        <Menu.Item className="min-h-11" fz="md" data-action="copy" onClick={() => copyAndSay(copy)}>Copy</Menu.Item>
       </Menu.Dropdown>
     </Menu>
   );

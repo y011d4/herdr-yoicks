@@ -92,8 +92,9 @@ function ItemBody({ item, desk = false, today, cut, note, waiting = false, compa
         const tp = parseTopic(q ? q.body : t); // the topic it was sent under, and the repository it is about: dim lines over its words
         const r = parseRepo(tp ? tp.body : q ? q.body : t);
         const words = r ? r.body : tp ? tp.body : q ? q.body : t;
+        // its Copy: as sent, its quote, topic and repository lines too (each shown over its words)
         return (
-          <Repliable className={`chat-item chat-user max-w-[88%] self-end ${sub} ${own || ownMark ? `${TIME_UNDER} after:text-right` : ''}`} of="me" text={words}
+          <Repliable className={`chat-item chat-user max-w-[88%] self-end ${sub} ${own || ownMark ? `${TIME_UNDER} after:text-right` : ''}`} of="me" text={words} copy={t}
             time={own} cut={ownMark ? cut : undefined} mark={ownMark}>
             {tag}
             <Paper className={`chat-bubble rounded-[14px_14px_4px_14px] ${sent ? CUT : ''}`} bg={waiting ? WAITING_BG : 'accent'} c="white" px={12} py={8}>
