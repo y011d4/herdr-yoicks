@@ -55,6 +55,12 @@ function joinWrap(text: string, prev: string, next: string, width: number): stri
 // mislabel it as a prompt hint.
 const MENU_HINT = /(Enter to (select|confirm)|↑\/↓|↑ ↓|Esc to (cancel|close))/i;
 
+// What Claude Code 2.1.332 draws in a dialog while an unattended session waits on it, a new
+// text each second: "⚠ Claude Code will automatically block this request in 1:54, to avoid
+// holding up an unattended session" ("in about 2 minutes" with reduced motion), wrapped at
+// another space on a narrow pane as the time gets shorter. promptIdentity leaves it out.
+const COUNTDOWN = /⚠\s+Claude\s+Code\s+will\s+automatically\s+block[^,⚠]*,[^,⚠]*?session/g;
+
 // ESC/BEL as \x1b/\x07 escapes, never raw control bytes.
 export function stripAnsi(s: string): string {
   return s.replace(/\x1b\[[0-9;:?]*[a-zA-Z]|\x1b\][^\x07\x1b]*(?:\x07|\x1b\\)?/g, '');
@@ -197,8 +203,9 @@ export function answerOutcome(sent: boolean, sawWorking: boolean, status: string
 // or title line), as the conversation above moves on its own while the dialog waits
 // (Claude Code blinks the ● of a running tool: an MCP call's, a subagent's); a menu with
 // no box has the screen's top. Box-drawing and ❯ markers are stripped so cursor
-// movement and borders don't churn it.
+// movement and borders don't churn it, nor does the countdown to an auto-block (COUNTDOWN).
 export function promptIdentity(text: string): string {
+  text = text.replace(COUNTDOWN, '');
   const lines = text.split('\n').map((l) => l.replace(/[│┃╭╮╰╯─━┌┐└┘├┤┬┴┼❯➤▶►]/g, ' ').replace(/\s+$/, ''));
   const OPTION = /^\s*\d+[.)]\s+\S/;
   let end = lines.length;

@@ -273,6 +273,32 @@ func TestAnswerAPermission(t *testing.T) {
 	}
 }
 
+// A permission counting down to its auto-block (testdata/ask-dialog/permission-countdown.txt): the screen a second on
+// from the card's read still takes its digit; once the countdown has blocked the request, the dialog gone, the answer is
+// a 409 at once, nothing pressed.
+func TestAnswerAPermissionCountingDown(t *testing.T) {
+	linuxOnly(t)
+	screen := dialog(t, "permission-countdown.txt")
+	prompt := question.PromptIdentity(model.StripANSI(screen)) // as the card read it
+	for _, c := range []struct {
+		name, screen string
+		status       int
+		typed        []string
+	}{
+		{"a second on", strings.Replace(screen, "in 1:54,", "in 1:53,", 1), 200, []string{"1"}},
+		{"blocked", "● Bash(rm -rf /tmp/made-up/build-output)\n  ⎿  Blocked: no answer in time\n\n" + strings.Repeat("─", 60) + "\n❯ ", 409, nil},
+	} {
+		b := askPane(t, nil, func([]string) string { return c.screen })
+		status, out := post(t, b, map[string]any{"prompt": prompt, "press": "1"})
+		if e, _ := out["error"].(map[string]any); status != c.status || status == 409 && e["code"] != "prompt_changed" {
+			t.Errorf("%s: %d %v", c.name, status, out)
+		}
+		if got := b.world.Typed("p9"); !slices.Equal(got, c.typed) {
+			t.Errorf("%s: typed %q", c.name, got)
+		}
+	}
+}
+
 func linuxOnly(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("a pane's Claude account is read from /proc: Linux only")

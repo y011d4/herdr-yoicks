@@ -206,6 +206,27 @@
     "id": "Bash command\n Tip: auto mode handles these prompts for you — choose \"switch to auto\n mode\" below\n Create a deeply nested test directory\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n   mkdir -p some/really/long/directory/name/that/keeps/going/and/going/fo\n   r/a/while/so/the/permission/prompt/wraps && echo done\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Do you want to proceed?\n   1. Yes\n   2. Yes, and don’t ask again for: mkdir *\n   3. Yes, and switch to auto mode · auto mode handles these prompts for\n      you\n   4. No\n Esc to cancel · Tab to amend"
   },
   {
+    "name": "permission prompt counting down, wrapped",
+    "input": "────────────────────────────────────────────────────────────────\n Bash command\n rm -rf /tmp/made-up/build-output\n Dangerous rm operation on /tmp/made-up/build-output\n ⚠ Claude Code will automatically block this request in about 2\n minutes, to avoid holding up an unattended session\n\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend",
+    "want": {
+      "question": "Bash command rm -rf /tmp/made-up/build-output Dangerous rm operation on /tmp/made-up/build-output ⚠ Claude Code will automatically block this request in about 2 minutes, to avoid holding up an unattended session Do you want to proceed?",
+      "options": [
+        {
+          "send": "1",
+          "label": "Yes",
+          "description": ""
+        },
+        {
+          "send": "2",
+          "label": "No",
+          "description": ""
+        }
+      ],
+      "selected": 1
+    },
+    "id": "Bash command\n rm -rf /tmp/made-up/build-output\n Dangerous rm operation on /tmp/made-up/build-output\n Do you want to proceed?\n   1. Yes\n   2. No\n Esc to cancel · Tab to amend"
+  },
+  {
     "name": "multi-select AskUserQuestion with its Submit row",
     "input": "──────────────────────────────────────────────────────────────────────────\n←  ☐ Toppings  ✔ Submit  →\n\nWhich toppings?\n\n❯ 1. [ ] Cheese\n         Melted mozzarella on top, added generously across the whole pizza\n         so every slice gets some of it\n  2. [ ] Olives\n         黒オリーブ\n  3. [ ] Basil\n         Fresh leaves\n  4. [ ] Type something\n     Submit\n──────────────────────────────────────────────────────────────────────────\n  5. Chat about this\n\nEnter to select · ↑/↓ to navigate · Esc to cancel",
     "want": {
@@ -240,6 +261,27 @@
       "selected": 1
     },
     "id": "←  ☐ Toppings  ✔ Submit  →\nWhich toppings?\n  1. [ ] Cheese\n         Melted mozzarella on top, added generously across the whole pizza\n         so every slice gets some of it\n  2. [ ] Olives\n         黒オリーブ\n  3. [ ] Basil\n         Fresh leaves\n  4. [ ] Type something\n     Submit\n  5. Chat about this\nEnter to select · ↑/↓ to navigate · Esc to cancel"
+  },
+  {
+    "name": "Claude Code 2.1.332: permission-countdown.txt",
+    "input": "❯ Clean up the made-up build output.\n\n● Bash(rm -rf /tmp/made-up/build-output)\n  ⎿  Waiting…\n\n────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────\n Bash command\n Remove the made-up build output directory\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n rm -rf /tmp/made-up/build-output\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Dangerous rm operation on /tmp/made-up/build-output\n ⚠ Claude Code will automatically block this request in 1:54, to avoid holding up an unattended session\n\n\n Do you want to proceed?\n ❯ 1. Yes\n   2. No\n\n Esc to cancel · Tab to amend\n",
+    "want": {
+      "question": "Bash command Remove the made-up build output directory ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ rm -rf /tmp/made-up/build-output ╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌ Dangerous rm operation on /tmp/made-up/build-output ⚠ Claude Code will automatically block this request in 1:54, to avoid holding up an unattended session Do you want to proceed?",
+      "options": [
+        {
+          "send": "1",
+          "label": "Yes",
+          "description": ""
+        },
+        {
+          "send": "2",
+          "label": "No",
+          "description": ""
+        }
+      ],
+      "selected": 1
+    },
+    "id": "Bash command\n Remove the made-up build output directory\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n rm -rf /tmp/made-up/build-output\n╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌╌\n Dangerous rm operation on /tmp/made-up/build-output\n Do you want to proceed?\n   1. Yes\n   2. No\n Esc to cancel · Tab to amend"
   },
   {
     "name": "Claude Code 2.1.332: permission-edit.txt",

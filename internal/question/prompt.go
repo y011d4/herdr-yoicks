@@ -56,7 +56,15 @@ var (
 	questionNoise    = regexp.MustCompile(`^(enter to select|press|type something|chat about this|↑|↓|esc|tab)`) // matched against an ASCII-lowercased line
 	questionBullet   = regexp.MustCompile(`^[•·]+` + reSpace + `*`)
 	blankLines       = regexp.MustCompile(`\n{2,}`)
+	// What Claude Code 2.1.332 draws in a dialog (a permission's, an AskUserQuestion's review) while an unattended
+	// session waits on it, a new text each second: "⚠ Claude Code will automatically block this request in 1:54, to
+	// avoid holding up an unattended session" ("in about 2 minutes" with reduced motion), wrapped at another space on a
+	// narrow pane as the time gets shorter. The dialog's identity and its reads leave it out.
+	countdown = regexp.MustCompile(words("⚠ Claude Code will automatically block") + `[^,⚠]*,[^,⚠]*?session`)
 )
+
+// words matches these words with any whitespace between them, a line break too.
+func words(s string) string { return strings.ReplaceAll(s, " ", reSpace+"+") }
 
 // PromptIdentity is the identity of the visible prompt region: the menu's box (from
 // parseMenu's top: its rule or title line, the screen's top for a menu with no box)
@@ -64,10 +72,11 @@ var (
 // hint), with box-drawing and ❯ selection markers stripped. What is above the box, the
 // conversation, moves on its own while the dialog waits (Claude Code blinks the ● of a
 // running tool: an MCP call's, a subagent's), and the status bar below it ticks, so
-// both stay out. Captures the literal on-screen question text (even when
-// parsing yields no question), so two distinct prompts that share a parsed signature
+// both stay out, and so does the countdown to its auto-block, ticking in the box. Captures the literal on-screen question
+// text (even when parsing yields no question), so two distinct prompts that share a parsed signature
 // still get different identities, while cursor moves and status-bar ticks don't churn it.
 func PromptIdentity(text string) string {
+	text = countdown.ReplaceAllLiteralString(text, "")
 	lines := strings.Split(text, "\n")
 	for i, l := range lines {
 		lines[i] = model.JSTrimEnd(boxDrawingOrMark.ReplaceAllLiteralString(l, " "))

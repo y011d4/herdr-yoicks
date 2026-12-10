@@ -98,7 +98,8 @@ func askLines(screen string) ([]string, int) {
 }
 
 // askText is the screen's lines without their escapes, trimmed at the end, with an empty Type something's placeholder
-// left out of its row (the row then ends at its number and box: an empty field). Claude Code 2.1.332 draws the
+// left out of its row (the row then ends at its number and box: an empty field), and without the countdown to an
+// auto-block (prompt.go's countdown: the review draws it, a new text each second). Claude Code 2.1.332 draws the
 // placeholder grey as the row's number, or dim while focused, and what is typed there plain, so an ANSI read tells
 // text typed with the same words from it; a text read can't, so there the words are the placeholder.
 func askText(screen string) []string {
@@ -168,7 +169,7 @@ func askText(screen string) []string {
 	}
 	text(screen[at:])
 	end()
-	return lines
+	return strings.Split(countdown.ReplaceAllLiteralString(strings.Join(lines, "\n"), ""), "\n")
 }
 
 // askRegion is the dialog's part of the screen, "" for none: what a key changes. It ends at the hint under Chat about
