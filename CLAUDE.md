@@ -130,7 +130,9 @@ prints (Settings → App version shows them on the phone), or the Desks it gave 
   (the QR code uses the system `qrencode`, else a plain URL). Node, pnpm and the npm packages are development-only:
   React and Mantine are bundled into the web UI, the rest builds and tests it. pnpm refuses versions younger than 7 days
   (`pnpm-workspace.yaml`'s `minimumReleaseAge`).
-- Live verification of an input path, before claiming it done: `/healthz`, an `/api/state` sanity check, and a
+- herdr's API schema is saved in `testdata/herdr-schema/`: a herdr field or event the bridge newly reads, whichever
+  package decodes it, goes into its schema test (`internal/herdr/CLAUDE.md`).
+- Live verification before claiming a change done: `/healthz` and an `/api/state` sanity check, and for an input path a
   scratch-tab round trip (`herdr tab create` → POST input → read back → close the tab). Gestures: headless Chrome's CDP
   touch emulation, a fresh `--user-data-dir` profile (a registered SW survives runs).
 

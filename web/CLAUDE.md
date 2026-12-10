@@ -1,7 +1,9 @@
 # web
 
 The PWA: TypeScript and React (Mantine, Tailwind) under `web/src/`, built by Vite to `web/dist`, which the binary
-embeds. Each feature dir under `web/src/` has a CLAUDE.md with its detail.
+embeds. This file has the shell (`app/`) and what the features share; `chat`, `desk`, `questions`, `todos`, `topics`,
+`settings` and `schedules` under `web/src/` have a CLAUDE.md each, and the review page (`review/`) is in
+`internal/review/CLAUDE.md`.
 
 ## The shell and the shared modules
 
@@ -33,7 +35,7 @@ embeds. Each feature dir under `web/src/` has a CLAUDE.md with its detail.
   drops those of panes and orchestrators it no longer has), `ws.ts`
   (socket, ping, backoff, state polling, watches) and `notify.ts` (the toast store: short-lived
   results of the user's actions, and the OS notifications; a status push or an alert never
-  toasts). Those are `shared/`, with what more than one feature uses; each screen is in its feature's dir (`app/` the shell and its overlays, `desk/`, `chat/`, `questions/`, `todos/`, `topics/`, `schedules/`, `settings/`, `review/`; `types.ts` and `transcript.ts`, the TimelineItem types, stay in `web/src/`, where the contract generator imports them, and the pure transcript readers beside it in `transcript/`). Each feature dir has a CLAUDE.md with its screens.
+  toasts). Those are `shared/`, with what more than one feature uses; each screen is in its feature's dir (`app/` the shell and its overlays, `desk/`, `chat/`, `questions/`, `todos/`, `topics/`, `schedules/`, `settings/`, `review/`; `types.ts` and `transcript.ts`, the TimelineItem types, stay in `web/src/`, where the contract generator imports them, and the pure transcript readers beside it in `transcript/`). The feature dirs' CLAUDE.md have their screens.
   The screens: `app/Token.tsx`, `chat/Pane.tsx` and `questions/PromptPanel.tsx` (`desk/AgentRow.tsx` has an agent's row, `AgentRow`, and its pieces), and on a PC the sidebar beside them, `Sidebar.tsx`: the rail of Desks and the Desk's column
   `DeskPanel.tsx` (a phone has the two in `DeskDrawer.tsx`); `Status.tsx` is an agent's status as they show it (`StatusBadge`, `StatusDot`, a Desk's `StatusCounts`); `Toasts.tsx` draws into `#toast-container` (each toast
   Mantine's Notification; only the toasts take taps, the box too while the stack overflows) and `Modals.tsx`
