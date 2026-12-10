@@ -114,6 +114,8 @@ func (rv *Review) newProxy(target *url.URL) *httputil.ReverseProxy {
 		},
 		ModifyResponse: func(resp *http.Response) error {
 			resp.Header.Set("X-Content-Type-Options", "nosniff")
+			// img-src lets an image of a PR's markdown come from any https site; it isn't told the page's address
+			resp.Header.Set("Referrer-Policy", "no-referrer")
 			typ := resp.Header.Get("Content-Type")
 			// any of the types a browser runs as a script (javascript, ecmascript, jscript, livescript…)
 			script := func() bool { return strings.Contains(strings.ToLower(typ), "script") }

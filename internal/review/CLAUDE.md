@@ -49,7 +49,11 @@ A diff review in crit, over model, account, fsx and gitx, its own `Logf`: `revie
   localStorage (no other origin reaches the phone: tailscale serve gives one), so it is served with `critPagePolicy`, a
   CSP where only crit's own scripts run (`'self'`, and its page's inline scripts and the shim by hash: no other inline
   script, handler or `javascript:` url); what crit serves of a repository (`/files/`, `/api/`) is never a script type
-  (one naming a script, javascript, ecmascript…, or none: text/plain, nosniff), and any other response opened as a page is `sandbox`ed. Its event stream has no read
+  (one naming a script, javascript, ecmascript…, or none: text/plain, nosniff), and any other response opened as a page is `sandbox`ed. Every
+proxied response has `Referrer-Policy: no-referrer`: its `img-src` keeps `https:`, as crit shows a Markdown file's and a
+comment's images from their own sites (its `rules.image`, `rewriteImageSrcs`: an `https?:` src passes as it is; crit
+0.23.2), so such a site sees the reviewer's IP, not the page's address. `/crit/` gets none of the app's own headers
+(internal/app's `ServeHTTP`): the proxy adds crit's to the answer's, and two CSPs both apply. Its event stream has no read
   deadline (ServeHTTP's 5 min would cut it); the refused routes are matched on the decoded, cleaned path. A start
   waits for crit's `/api/session` (a PR's fetch) and fails with crit's last line if crit ends meanwhile. It goes in
   rounds, as crit's own agent loop (its `/crit` skill; checked live on crit 0.23.2): a round's `crit` client ends at Finish

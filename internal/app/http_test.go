@@ -259,6 +259,55 @@ func TestEveryAPIRouteAndTheWSNeedTheToken(t *testing.T) {
 	}
 }
 
+// Every answer but a review's page carries the app's security headers: the web UI's files, the API's answers and
+// refusals, /healthz and the WS's refusal. A review's page has a CSP of its own (internal/review), which a second one
+// would only narrow.
+func TestSecurityHeaders(t *testing.T) {
+	b := startBridge(t, desk.Config{}, nil, nil)
+	want := map[string]string{
+		"Content-Security-Policy": "script-src 'self'; object-src 'none'; base-uri 'none'; frame-ancestors 'none'",
+		"X-Content-Type-Options":  "nosniff",
+		"Referrer-Policy":         "no-referrer",
+	}
+	check := func(what string, status, wantStatus int, h http.Header) {
+		t.Helper()
+		if status != wantStatus {
+			t.Errorf("%s: %d, want %d", what, status, wantStatus)
+		}
+		for k, v := range want {
+			if got := h.Values(k); len(got) != 1 || got[0] != v {
+				t.Errorf("%s: %s %q, want %q", what, k, got, v)
+			}
+		}
+	}
+	for _, c := range []struct {
+		method, path, token string
+		status              int
+	}{
+		{"GET", "/", "", 200},
+		{"HEAD", "/index.html", "", 200},
+		{"GET", "/assets/nope.js", "", 404},
+		{"GET", "/healthz", "", 200},
+		{"GET", "/api/state", b.token, 200},
+		{"GET", "/api/state", "", 401},
+		{"GET", "/api/nope", b.token, 404},
+		{"POST", "/api/agents", b.token, 400},
+	} {
+		status, _, h := b.do(t, c.method, c.path, c.token, nil)
+		check(c.method+" "+c.path, status, c.status, h)
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	defer cancel()
+	if _, res, err := websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.http.URL, "http")+"/ws", nil); err == nil || res == nil {
+		t.Errorf("/ws without a token: %v %v", res, err)
+	} else {
+		check("/ws without a token", res.StatusCode, 401, res.Header)
+	}
+	if status, _, h := b.do(t, "GET", "/crit/0123456789abcdef/", "", nil); status != 404 || h.Get("Content-Security-Policy") != "" {
+		t.Errorf("a review's path: %d, CSP %q, want none of the app's", status, h.Values("Content-Security-Policy"))
+	}
+}
+
 // herdr drops the connection without an answer on an invalid enum, so these are refused before herdr sees anything.
 func TestInvalidRequestsNeverReachHerdr(t *testing.T) {
 	b := startBridge(t, desk.Config{}, nil, nil)

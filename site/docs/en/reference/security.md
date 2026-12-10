@@ -15,6 +15,10 @@
   (a launch profile may start any agent with any flags, a Desk's `env` may set `PATH` or a proxy); what it keeps is for mistakes:
   secrets never shown back, a backup of each file it replaces, a save refused when the file changed meanwhile, and a
   restart that won't lock you out.
+- The app's pages and answers come with a Content-Security-Policy under which only the app's own files run as script
+  (no inline script, event handler or `javascript:` URL), and no other site can show the app in a frame. They also
+  carry `X-Content-Type-Options: nosniff` and `Referrer-Policy: no-referrer`, so a link you follow from the app doesn't
+  tell the other site the app's address.
 
 ## The network, and what goes out {#network}
 
@@ -86,6 +90,9 @@
   repository's file it serves is never a script there, and opened as a page is sandboxed. A flaw in crit's own scripts
   would still reach the token: review untrusted PRs knowing that. crit's sharing to its cloud is off (`CRIT_SHARE_URL` empty; its share and sign-in routes refused), and
   so is its update check.
+- crit shows the images of a Markdown file or a comment as they are written, so an image on another site
+  (`https://…`) loads from that site as the page opens: whoever serves it sees your IP address and when you looked. The
+  review's page has `Referrer-Policy: no-referrer`, so that site isn't told the page's address.
 - The agent a review's comments go to answers them in crit with its own shell, as anything it runs: the message asks it
   to answer with `crit comment` alone, never `crit share` or `crit push`, but that is a request, not a lock. Those
   replies reach the review's page only while crit's daemon runs; the bridge stops it when the review ends. Your

@@ -227,6 +227,10 @@ func TestReview(t *testing.T) {
 	if code != 200 || !strings.Contains(page, "<head>"+critShim+critHeadBar+"<title>") {
 		t.Errorf("the page: %d %s", code, page)
 	}
+	// an image it shows from another site (a PR's markdown) isn't told the page's address
+	if got := h.Values("Referrer-Policy"); len(got) != 1 || got[0] != "no-referrer" {
+		t.Errorf("the page's Referrer-Policy: %q", got)
+	}
 	// its policy: only crit's own scripts run (its files; its inline ones and the shim, by hash)
 	sum := func(s string) string {
 		x := sha256.Sum256([]byte(s))
@@ -248,8 +252,9 @@ func TestReview(t *testing.T) {
 		"files/x.es":      {"text/plain; charset=utf-8", "sandbox"},
 	} {
 		_, _, h := get(t, "GET", srv+path+p, ck)
-		if got := [2]string{h.Get("Content-Type"), h.Get("Content-Security-Policy")}; got != want || h.Get("X-Content-Type-Options") != "nosniff" {
-			t.Errorf("%s: %q (nosniff %q), want %q", p, got, h.Get("X-Content-Type-Options"), want)
+		if got := [2]string{h.Get("Content-Type"), h.Get("Content-Security-Policy")}; got != want || h.Get("X-Content-Type-Options") != "nosniff" ||
+			h.Get("Referrer-Policy") != "no-referrer" {
+			t.Errorf("%s: %q (nosniff %q, Referrer-Policy %q), want %q", p, got, h.Get("X-Content-Type-Options"), h.Get("Referrer-Policy"), want)
 		}
 	}
 	// an agent's own checkout: no commit for the page's bar (it shows the working tree)
