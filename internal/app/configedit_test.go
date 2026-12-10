@@ -189,6 +189,12 @@ func TestAutoCompactSave(t *testing.T) {
 	}
 	save(0)
 	// a hand edit, then a save that changes nothing: the file as it is
-	os.WriteFile(filepath.Join(b.srv.cfg.DataDir, "desks", "personal", "desk.json"), []byte(`{"auto_compact": 80000}`), 0o600)
+	deskJSON, hand := filepath.Join(b.srv.cfg.DataDir, "desks", "personal", "desk.json"), []byte(`{"auto_compact": 80000}`)
+	if err := os.WriteFile(deskJSON, hand, 0o600); err != nil {
+		t.Fatal(err)
+	}
 	save(80000)
+	if got, _ := os.ReadFile(deskJSON); string(got) != string(hand) {
+		t.Errorf("rewritten: %s", got)
+	}
 }

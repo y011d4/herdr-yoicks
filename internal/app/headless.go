@@ -588,9 +588,9 @@ func (r *headlessRunner) compact(focus string, auto bool) error {
 		err = &model.LifecycleError{Status: 409, Code: "busy", Message: "it is working: compact once its turn has ended"}
 	}
 	// its own, looked at before the gate: still so now (a worker started, a wake-up queued, a turn ended, the threshold
-	// changed meanwhile)
+	// changed, a Reload's new child not quiet yet meanwhile)
 	if err == nil && auto && (r.workersWorking || r.queued() > 0 || r.autoTried != r.model.CompletionSeq ||
-		r.autoCompactAt <= 0 || r.model.ctxTokens < float64(r.autoCompactAt)) {
+		r.autoCompactAt <= 0 || r.model.ctxTokens < float64(r.autoCompactAt) || r.clock.Now().Sub(r.idleSince) < autoCompactQuiet) {
 		err = errNoLongerDue
 	}
 	if err == nil {
