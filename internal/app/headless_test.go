@@ -661,18 +661,25 @@ func TestDeskWorking(t *testing.T) {
 		Tabs: []model.RawTab{{TabID: "w0:t1", WorkspaceID: "w0"}},
 		Panes: []model.RawPane{pane("w0:p1", "working"), pane("w0:p2", "blocked"), pane("w0:p3", "idle"), pane("w0:p4", "done"),
 			{PaneID: "w0:p5", WorkspaceID: "w0", TabID: "w0:t1"}}}, 0, nil)
-	for _, c := range []struct {
-		agents, watched []string
-		want            bool
+	mine, other := new("/a/mine"), new("/a/other")
+	all := func(a *string) map[string]*string {
+		return map[string]*string{"w0:p1": a, "w0:p2": mine, "w0:p3": mine, "w0:p4": mine, "w0:p5": mine}
+	}
+	for i, c := range []struct {
+		accounts map[string]*string
+		watched  []string
+		want     bool
 	}{
-		{nil, nil, false},
-		{[]string{"w0:p2", "w0:p3", "w0:p4"}, nil, false},
-		{[]string{"w0:p2", "w0:p1"}, nil, true},
-		{nil, []string{"w0:p1"}, true},                // one it watches, its account not known yet
-		{[]string{"w0:gone"}, []string{"w0:p5"}, false}, // a pane gone, one with no agent
+		{all(other), nil, false},                 // the one working is another account's; its own are blocked, idle, done
+		{all(mine), nil, true},                   // its own works
+		{all(nil), nil, false},                   // whose it couldn't tell
+		{all(nil), []string{"w0:p1"}, true},      // but it watches it
+		{map[string]*string{}, nil, true},        // not looked up yet: it may be its own
+		{all(other), []string{"w0:p5"}, false},   // one with no agent
+		{all(other), []string{"w0:gone"}, false}, // a pane gone
 	} {
-		if got := deskWorking(st, c.agents, c.watched); got != c.want {
-			t.Errorf("%v %v: %v", c.agents, c.watched, got)
+		if got := deskWorking(st, c.accounts, "/a/mine", c.watched); got != c.want {
+			t.Errorf("%d: %v", i, got)
 		}
 	}
 }
@@ -694,6 +701,7 @@ func TestAutoCompactFocus(t *testing.T) {
 // own; the chat's record and the activity log say it was automatic; once per completed turn. Its threshold is its Desk's
 // files', read at the minute's look.
 func TestHeadlessAutoCompact(t *testing.T) {
+	needsAccounts(t)
 	dir := t.TempDir()
 	b := startHeadless(t, dir, nil, nil)
 	h := b.srv.headless[b.name]
@@ -739,12 +747,20 @@ func TestHeadlessAutoCompact(t *testing.T) {
 		})
 	})
 
-	// the next turn's context is what the compaction left: under the threshold, so no other
+	// the next turn's context is what the compaction left: under the threshold, so no other, nor a wait for one
 	b.send(t, "next")
-	b.waitFor(t, "the next turn", func(v model.OrchestratorView) bool { return v.Headless.CompletionSeq == 2 && v.Headless.Status == "done" })
+	b.waitFor(t, "the next turn", func(v model.OrchestratorView) bool {
+		return v.Headless.CompletionSeq == 2 && v.Headless.Status == "done"
+	})
 	b.srv.broadcastState()
-	if _, tried, _ := look(); tried != 1 {
-		t.Errorf("tried again at %d", tried)
+	if _, tried, timer := look(); tried != 1 || timer {
+		t.Errorf("tried again at %d, timer %v", tried, timer)
+	}
+	b.clock.Advance(autoCompactQuiet)
+	b.srv.broadcastState()
+	// and one let through before a turn ended is no longer due once it has the gate
+	if err := h.compact(autoCompactFocus, true); err == nil || !strings.Contains(err.Error(), "no longer due") {
+		t.Errorf("written though no longer due: %v", err)
 	}
 	if _, stdin := b.runs(t); len(slices.DeleteFunc(stdin, func(l string) bool { return !strings.Contains(l, "/compact") })) != 1 {
 		t.Errorf("compacted more than once: %q", stdin)

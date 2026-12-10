@@ -122,11 +122,13 @@ type headlessRunner struct {
 	// changed under a running child, until its next start (Reload)
 	rulesRead, rulesNow string
 	// compacting itself (autoCompact): its threshold (tokens; 0 never), the completed turn it last tried at (-1: none),
-	// since when its status is done or idle, and the timer that looks again once it has been for autoCompactQuiet
-	autoCompactAt int
-	autoTried     int64
-	idleSince     time.Time
-	autoTimer     interface{ Stop() bool }
+	// since when its status is done or idle (or its child started), the timer that looks again once it has been for
+	// autoCompactQuiet, and whether one of its workers worked at the last look
+	autoCompactAt  int
+	autoTried      int64
+	idleSince      time.Time
+	autoTimer      interface{ Stop() bool }
+	workersWorking bool
 	// the user's messages from their write until Claude Code is done with them, and those it never took in, in
 	// the order sent: the chat shows them before the transcript does (HeadlessView.Outbox)
 	outbox []*hlOutgoing
@@ -585,15 +587,23 @@ func (r *headlessRunner) compact(focus string, auto bool) error {
 	if err == nil && (r.model.Status == "working" || r.model.Status == "blocked" || r.pending != nil) { // a question comes mid-turn
 		err = &model.LifecycleError{Status: 409, Code: "busy", Message: "it is working: compact once its turn has ended"}
 	}
-	r.model.autoNext = err == nil && auto // before the write: its boundary may be read before the write returns
+	// its own, looked at before the gate: still so now (a worker started, a wake-up queued, a turn ended meanwhile)
+	if err == nil && auto && (r.workersWorking || r.queued() > 0 || r.autoTried != r.model.CompletionSeq) {
+		err = &model.LifecycleError{Status: 409, Code: "busy", Message: "no longer due"}
+	}
+	if err == nil {
+		r.model.autoNext = auto // before the write: its boundary may be read before the write returns
+	}
 	r.mu.Unlock()
 	if err == nil {
 		err = r.writeGated(c, strings.TrimSpace("/compact "+focus), nil)
+		if err != nil {
+			r.mu.Lock()
+			r.model.autoNext = false
+			r.mu.Unlock()
+		}
 	}
 	if err != nil {
-		r.mu.Lock()
-		r.model.autoNext = false
-		r.mu.Unlock()
 		return err
 	}
 	r.log("compact")
@@ -644,15 +654,10 @@ func autoCompactDue(l autoLook) (due bool, wait time.Duration) {
 // timer). Once per completed turn: a failed one is tried again after the next.
 func (r *headlessRunner) autoCompact(working bool) {
 	r.mu.Lock()
-	queued := len(r.wakes)
-	for _, o := range r.outbox {
-		if o.State != "taken" {
-			queued++
-		}
-	}
+	r.workersWorking = working
 	l := autoLook{at: r.autoCompactAt, tokens: r.model.ctxTokens, status: r.model.Status, quiet: r.clock.Now().Sub(r.idleSince),
 		compacting: r.model.compact != nil && r.model.compact.State == "running", asking: asking(r.pending, r.asks, ""),
-		queued: queued, tried: r.autoTried == r.model.CompletionSeq, working: working}
+		queued: r.queued(), tried: r.autoTried == r.model.CompletionSeq, working: working}
 	due, wait := autoCompactDue(l)
 	due = due && r.child != nil && !r.closed
 	if wait > 0 && r.autoTimer == nil && r.child != nil {
@@ -679,6 +684,17 @@ func (r *headlessRunner) autoCompact(working bool) {
 		r.log("auto-compact: its context %.0f tokens, past %d", l.tokens, l.at)
 		r.activity.Add(r.def.Name, activity.Event{Kind: "auto_compact", Text: fmt.Sprintf("%.0f tokens", l.tokens), Detail: new(fmt.Sprintf("past %d", l.at))})
 	}()
+}
+
+// queued is its wake-ups not written yet and the user's messages Claude Code hasn't taken in, or never did (r.mu held).
+func (r *headlessRunner) queued() int {
+	n := len(r.wakes)
+	for _, o := range r.outbox {
+		if o.State != "taken" {
+			n++
+		}
+	}
+	return n
 }
 
 // setAutoCompact takes its threshold as its Desk's files have it now (the minute's look, a save from the app).

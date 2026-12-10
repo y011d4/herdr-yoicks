@@ -60,10 +60,10 @@ function DeskEditor({ desk, taken, locked, place, env, repos = [], autoCompact =
       claudeConfigDir: claude.current!.value.trim(), codexHome: codex.current!.value.trim(),
       repos: repoList.current!.value.split('\n').map((l) => l.trim()).filter(Boolean),
       autoCompact: autoOn.current!.checked ? Number(autoAt.current!.value) : 0, ...(change ? { env: change } : {}) };
-    const at = h.autoCompact!;
+    const at = h.autoCompact!, on = autoOn.current!.checked; // on, an empty field is no 0
     const found = { name: desk ? '' : !DESK_NAME.test(h.name) ? 'Letters, digits, - and _ (at most 32)' : taken.includes(h.name) ? 'There is a Desk of that name' : '',
       claude: pathError(h.claudeConfigDir), codex: pathError(h.codexHome), repos: h.repos!.some(pathError) ? 'Each line a path starting with / or ~/' : '',
-      autoAt: at === 0 || (Number.isInteger(at) && at >= AUTO_COMPACT_MIN) ? '' : `A whole number of tokens, at least ${AUTO_COMPACT_MIN}` };
+      autoAt: !on || (Number.isInteger(at) && at >= AUTO_COMPACT_MIN) ? '' : `A whole number of tokens, at least ${AUTO_COMPACT_MIN}` };
     setErrors(found);
     if (found.name || found.claude || found.codex || found.repos || found.autoAt) return;
     setBusy(true);

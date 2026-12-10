@@ -272,7 +272,7 @@ func (m *hlModel) apply(line []byte, now int64) (st hlStep) {
 		cmd, _ := ev["local_command"].(string)
 		switch {
 		case cmd != "":
-			m.Status = "idle" // a local command (/compact): no turn, no completion to report
+			m.Status = "idle"  // a local command (/compact): no turn, no completion to report
 			m.autoNext = false // its compaction, if any, has had its boundary by now
 		case strings.HasPrefix(reason, "aborted"):
 			m.Status = "idle" // interrupted: no completion to report

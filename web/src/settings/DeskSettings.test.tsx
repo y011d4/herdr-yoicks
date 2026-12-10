@@ -318,8 +318,8 @@ describe('a Desk’s Save', () => {
     assert.deepEqual(patches()[0].orchestrators![0], { ...personal, repos: ['/home/me/src/app', '/home/me/src/site'], autoCompact });
   });
 
-  it('sends no early compaction under its least', async () => {
-    await saveTyped('personal', { 'auto-compact-at': '1000' });
+  it.each([['under its least', '1000'], ['none, while on', '']])('sends no early compaction %s', async (_, typed) => {
+    await saveTyped('personal', { 'auto-compact-at': typed });
     assert.equal(patches().length, 0);
     assert.match(text('[data-desk-editor]')!, /A whole number of tokens, at least 50000/);
   });

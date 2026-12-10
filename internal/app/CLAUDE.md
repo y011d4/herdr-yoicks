@@ -58,10 +58,12 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   its `auto_compact` (desk.json, 150k by default, `setAutoCompact` from `lookSchedules`), done or idle for
   `autoCompactQuiet` (1 min: a message written right after a reply never waits behind it; a one-shot clock timer looks
   again, never a poll), no compaction running, no question of its own, nothing queued (wake-ups, outbox entries not
-  `taken`), none of its account's agents nor its watched panes `working` (`deskWorking`: blocked, idle and done don't
-  hold it), once per finished turn (`autoTried`). It writes `/compact autoCompactFocus` (what the Desk goes on from,
-  one line), on its own goroutine (`compact` → `writeGated` → `broadcastState`'s lock); its record is
-  `HeadlessCompaction.Auto` (the chat's `Compacted automatically`), its activity event `auto_compact`),
+  `taken`), none of its account's agents nor its watched panes `working`, nor one whose account isn't looked up yet
+  (`deskWorking`: blocked, idle and done don't hold it), once per finished turn (`autoTried`). It writes `/compact
+  autoCompactFocus` (what the Desk goes on from, one line), on its own goroutine (`compact` → `writeGated` →
+  `broadcastState`'s lock), which looks again with the write gate held (`workersWorking`, `queued`, the turn); its
+  quiet is counted from its child's start too, never across a Stop; its record is `HeadlessCompaction.Auto` (the chat's
+  `Compacted automatically`), its activity event `auto_compact` (written, not yet done: the divider says how it went)),
   and each start passes the saved choice as `--model` (the list's `default` entry is left out: the Desk offers the
   models themselves, the default's as its id when no other entry offers it). Without one, `--resume` keeps the model the session last ran on (2.1.322), not the settings' default, so the model in effect (`headless.activeModel`) comes from Claude Code: a
   `get_settings` request at each start (`applied.model`), `set_model`'s answer and each turn's init. Its limits are also read from a `get_usage` request (`skip_behaviors`) at each start and each turn's end: 5h, 7d and `rate_limits.model_scoped`, the per-model weekly ones (Fable's), as state `usage.scoped` (the stream's `seven_day_overage_included` window is only in answers from that model, 2.1.322; an answer without `model_scoped`, from its cache, changes nothing). its Desk's `state/mcp.json` (only the

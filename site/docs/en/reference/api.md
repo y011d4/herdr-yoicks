@@ -258,7 +258,7 @@ from the bridge's code by its tests, are in the repository's `testdata/contract/
     `schedule_failed` (`detail` why; once a day per failure, as its alert); `text` the schedule's label.
   - `question_asked`, `question_answered` (`detail` the answers), `question_deferred`, `question_dismissed`: the Desk's own
     question (AskUserQuestion); `text` its questions, `toolUse` its call's.
-  - `auto_compact`: the bridge compacted the Desk early ([Compacting early](../guide/desk#auto-compact)); `text` its
+  - `auto_compact`: the bridge wrote `/compact` to the Desk early ([Compacting early](../guide/desk#auto-compact): the chat's divider says how it went); `text` its
     context then (`<n> tokens`), `detail` the threshold (`past <n>`).
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — the user has seen the Desk's events up to that one: the
   State's `activity.seen` becomes it (never an earlier one, never past `last`) and `seenAt` now. 400 for an `id` that

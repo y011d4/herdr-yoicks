@@ -242,7 +242,7 @@ JSON の例は、ブリッジのテストがコードから書き出したもの
     通知と同じく、同じ失敗は 1 日 1 回)。`text` はスケジュールの名前です。
   - `question_asked`、`question_answered` (`detail` は答え)、`question_deferred`、`question_dismissed`: Desk 自身の質問 (AskUserQuestion)
     です。`text` はその質問、`toolUse` はその呼び出しのものです。
-  - `auto_compact`: ブリッジが Desk を早めに compact しました ([早めの compact](../guide/desk#auto-compact))。`text` はそのときの
+  - `auto_compact`: ブリッジが Desk に早めの `/compact` を送りました ([早めの compact](../guide/desk#auto-compact)。結果はチャットの区切り線に出ます)。`text` はそのときの
     コンテキスト (`<n> tokens`)、`detail` はしきい値 (`past <n>`) です。
 - `POST /api/orchestrators/:name/activity/seen` `{"id": 12}` — 利用者がその Desk の出来事をそこまで見たことにします。State の
   `activity.seen` をそれにし (前より古くはせず、`last` は越えません)、`seenAt` を今にします。`id` が 1 以上の整数でなければ 400 です。

@@ -19,12 +19,12 @@ func (s *server) lookSchedules(now time.Time) {
 		s.sched.Look(now, nil)
 		return
 	}
-	s.sched.Look(now, desk.Schedules(file))
-	for _, d := range desk.ConfigFrom(file).Orchestrators {
+	for _, d := range desk.ConfigFrom(file).Orchestrators { // as read, before the schedules' checks, which may take a while
 		if h := s.headless[d.Name]; h != nil {
 			h.setAutoCompact(d.AutoCompact)
 		}
 	}
+	s.sched.Look(now, desk.Schedules(file))
 	s.broadcastState()
 }
 
