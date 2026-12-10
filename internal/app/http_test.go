@@ -288,11 +288,8 @@ func TestBodyLimitIs64KB(t *testing.T) {
 	b := startBridge(t, desk.Config{}, nil, nil)
 	n := len(b.fake.Requests())
 	text := func(size int) []byte { return []byte(`{"text":"` + strings.Repeat("x", size-11) + `"}`) }
-	if status, body, _ := b.do(t, "POST", "/api/panes/p1/input", b.token, text(64*1024+1)); status != 413 {
-		t.Errorf("64 KB + 1: %d %s, want 413", status, body)
-	}
-	if got := b.sent(n); len(got) != 0 {
-		t.Errorf("herdr got %v from a refused body", got)
+	if status, body, _ := b.do(t, "POST", "/api/panes/p1/input", b.token, text(64*1024+1)); status != 413 || len(b.sent(n)) != 0 {
+		t.Errorf("64 KB + 1: %d %s, want 413; herdr got %v", status, body, b.sent(n))
 	}
 	if status, body, _ := b.do(t, "POST", "/api/panes/p1/input", b.token, text(64*1024)); status != 200 {
 		t.Errorf("64 KB: %d %s, want 200", status, body)
