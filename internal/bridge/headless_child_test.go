@@ -612,6 +612,21 @@ func TestHeadlessStopWaitsForAWriteInProgress(t *testing.T) {
 	b.waitStdin(t, `"request_id":"yoicks-stop"`)
 }
 
+// A child whose end is seen only once the next one runs (it outlived stopChild, which gave up and let a Clear, a Reload
+// or ■ start the next) leaves the running one as it is.
+func TestHeadlessLateExitOfAReplacedChild(t *testing.T) {
+	r := newHeadlessRunner(desk.OrchestratorDef{Name: "h1"}.In(t.TempDir()), "")
+	child := func() *hlChild { return &hlChild{cmd: &exec.Cmd{Process: &os.Process{Pid: 1}}, stderr: &tailWriter{}} }
+	old, cur := child(), child()
+	old.expected = true // stopChild asked for its end
+	r.child, r.model.Status = cur, "working"
+	r.acks["yoicks-model-1"] = make(chan string, 1) // the running child's request, its answer to come
+	r.exited(old, nil)
+	if r.child != cur || r.model.Status != "working" || len(r.acks) != 1 {
+		t.Errorf("after the old child's end: the child replaced %v, status %s, %d acks", r.child != cur, r.model.Status, len(r.acks))
+	}
+}
+
 // A shutdown between a crash and its restart: the restart never comes.
 func TestHeadlessShutdownStopsARestart(t *testing.T) {
 	r, clock := newHeadlessRunner(desk.OrchestratorDef{Name: "h1"}.In(t.TempDir()), ""), fakeherdr.NewFakeClock()

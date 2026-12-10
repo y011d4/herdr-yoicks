@@ -660,9 +660,17 @@ func (r *headlessRunner) watchSilence(c *hlChild) {
 	}
 }
 
-// exited follows the child's end: asked for, or a crash to restart after.
+// exited follows the child's end: asked for, or a crash to restart after. One that ended after the next began (it
+// outlived stopChild) settles only its own messages: the rest is the running child's.
 func (r *headlessRunner) exited(c *hlChild, werr error) {
 	r.mu.Lock()
+	if r.child != c {
+		r.outboxEnded(c)
+		r.mu.Unlock()
+		r.log("pid %d ended, replaced already", c.cmd.Process.Pid)
+		r.onChange()
+		return
+	}
 	r.child = nil
 	for id, ch := range r.acks {
 		close(ch)
