@@ -17,7 +17,7 @@ const (
 	// HTTPS (all of them accept br there; internal/httpapi/static.go)
 	coldOpenBudget = 230_000
 	// what it parses and compiles, whatever the transfer
-	jsRawBudget = 730_000
+	jsRawBudget = 731_000
 )
 
 // TestWebBuild checks the embedded web/dist (pnpm run build:web): the files the app

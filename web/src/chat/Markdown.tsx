@@ -1,7 +1,7 @@
-/** chat/Markdown.tsx — a chat message's prose (renderMarkdown's escaped HTML), each code block with its Copy, and the
- *  Copy of a message (copyAndSay). */
+/** chat/Markdown.tsx — a chat message's prose (renderMarkdown's escaped HTML), each code block with its Copy, a
+ *  selection in it copied as Markdown (toMarkdown), and the Copy of a message (copyAndSay). */
 import { ActionIcon, Typography } from '@mantine/core';
-import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ClipboardEvent } from 'react';
 import { createPortal } from 'react-dom';
 import { DESKTOP_QUERY } from '../shared/composer-keys.ts';
 import { showToast } from '../shared/notify.ts';
@@ -20,10 +20,62 @@ export function Markdown({ className = '', text }: { className?: string; text: s
   }, [html]);
   return (
     <>
-      <Typography ref={ref} className={`chat-md wrap-anywhere ${className}`} dangerouslySetInnerHTML={{ __html: html }} />
+      <Typography ref={ref} className={`chat-md wrap-anywhere ${className}`} dangerouslySetInnerHTML={{ __html: html }} onCopy={copySelection} />
       {boxes.map((box, i) => createPortal(<CodeCopy box={box} />, box, String(i)))}
     </>
   );
+}
+
+// a selection wholly inside one message's prose is copied as Markdown (its HTML beside it, for a rich paste); one across
+// messages, past the prose (a quote, a time) or inside a code block (its text as it is) is the browser's own
+function copySelection(e: ClipboardEvent<HTMLDivElement>): void {
+  const sel = getSelection();
+  const r = sel?.rangeCount === 1 ? sel.getRangeAt(0) : null;
+  const a = r?.commonAncestorContainer;
+  if (!a || r!.collapsed || !e.currentTarget.contains(a) || (a instanceof Element ? a : a.parentElement)!.closest('pre')) return;
+  let root: Node = r!.cloneContents();
+  // what the selection is within (a list, a row, a quote; an item's list too): its items' marks need it
+  for (let n: Node | null = a; n !== e.currentTarget && n instanceof Element; n = n.tagName === 'LI' ? n.parentNode : null) {
+    const w = n.cloneNode();
+    w.appendChild(root);
+    root = w;
+  }
+  const div = document.createElement('div');
+  div.append(root);
+  e.clipboardData.setData('text/plain', toMarkdown(div).trim());
+  e.clipboardData.setData('text/html', div.innerHTML);
+  e.preventDefault();
+}
+
+const MARK: Record<string, string> = { STRONG: '**', EM: '*', DEL: '~~', CODE: '`' };
+
+/** renderMarkdown's HTML (a range's copy of it: a partly selected element is there, cut) back to Markdown: each element
+ *  renderMarkdown makes given its marks, anything else its text. `pad`: a nested list's indent. */
+function toMarkdown(n: Node, pad = ''): string {
+  if (!(n instanceof Element)) return n.textContent!;
+  const t = n.tagName;
+  const s = n.textContent!;
+  const c = [...n.children];
+  const h = n.getAttribute('href');
+  const kids = (): string => [...n.childNodes].map((k) => toMarkdown(k, pad)).join('');
+  // a fence longer than any run of backticks in the code
+  const f = (): string => '`'.repeat(Math.max(2, ...(s.match(/`+/g) ?? []).map((m) => m.length)) + 1);
+  return t === 'PRE' ? `${f()}${n.getAttribute('data-lang') ?? ''}\n${s}\n${f()}\n\n`
+    : t in MARK ? MARK[t] + kids() + MARK[t]
+    : t === 'A' ? (s === h ? s : `[${kids()}](${h})`)
+    : t === 'BR' ? '\n'
+    : t === 'HR' ? '---\n\n'
+    : /^H\d$/.test(t) ? `${'#'.repeat(+t[1])} ${kids()}\n\n`
+    : t === 'P' ? `${kids()}\n\n`
+    : t === 'TABLE' ? `${kids()}\n` // its rows end their lines
+    : t === 'BLOCKQUOTE' ? `${kids().trim().replace(/^/gm, '> ')}\n\n`
+    // an item's nested list indented to its text, past its marker (`1. `: 3)
+    : t === 'UL' || t === 'OL' ? `${pad && '\n'}${c.map((li, i) => {
+      const m = t === 'OL' ? `${i + 1}. ` : '- ';
+      return pad + m + toMarkdown(li, pad + ' '.repeat(m.length)).trim();
+    }).join('\n')}\n\n`
+    : t === 'TR' ? `|${c.map((d) => ` ${toMarkdown(d)} |`).join('')}\n${n.parentElement?.tagName === 'THEAD' ? `|${' --- |'.repeat(c.length)}\n` : ''}`
+    : kids();
 }
 
 /** A code block's Copy, over its box's top right: the block's text as written, without its ```lang line; a check for

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { afterEach, beforeEach, describe, it, vi } from 'vitest';
 import assert from 'node:assert/strict';
-import { act, createElement } from 'react';
+import { Fragment, act, createElement } from 'react';
 import { getToasts } from '../shared/notify.ts';
 import { quoteLine, todoQuote } from '../transcript/quotes.ts';
 import type { TimelineItem } from '../transcript.ts';
@@ -108,6 +108,93 @@ describe("a code block's Copy", () => {
     await fire(() => copies(container)[0].click());
     assert.deepEqual([getToasts().slice(toasts).map((t) => t.title), copies(container)[0].getAttribute('aria-label')], [['Not copied'], 'Copy code']);
     await unmount();
+  });
+});
+
+describe('a selection copied', () => {
+  let view: Awaited<ReturnType<typeof render>>;
+  // a Desk's messages, each its prose (.chat-md)
+  const draw = async (...texts: string[]): Promise<HTMLElement[]> => {
+    view = await render(createElement(Fragment, null, ...texts.map((t, i) => createElement(ChatItem, { key: i, item: said(t), desk: true, today: 0 }))));
+    return [...view.container.querySelectorAll<HTMLElement>('.chat-md')];
+  };
+  afterEach(async () => { getSelection()!.removeAllRanges(); await view.unmount(); });
+  const range = (from: Node, fromAt: number, to: Node, toAt: number): Range => {
+    const r = document.createRange();
+    r.setStart(from, fromAt);
+    r.setEnd(to, toAt);
+    return r;
+  };
+  const text = (el: Element, s: string): Text => {
+    const w = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (w.nextNode()) if (w.currentNode.textContent === s) return w.currentNode as Text;
+    throw new Error(`no text ${s}`);
+  };
+  // `r` selected and copied, the event at its start as a browser has it: what went on the clipboard, null where the
+  // browser's own copy goes on
+  const copied = (r: Range): { md: string; html: string } | null => {
+    getSelection()!.removeAllRanges();
+    getSelection()!.addRange(r);
+    const clipboardData = new DataTransfer();
+    const ev = new ClipboardEvent('copy', { bubbles: true, cancelable: true, clipboardData });
+    (r.startContainer instanceof Element ? r.startContainer : r.startContainer.parentElement!).dispatchEvent(ev);
+    return ev.defaultPrevented ? { md: clipboardData.getData('text/plain'), html: clipboardData.getData('text/html') } : null;
+  };
+  const all = (md: HTMLElement): string => copied(range(md, 0, md, md.childNodes.length))!.md;
+
+  it.each([
+    ['headings', '# Title\n\n## Part\n\nwords'],
+    ['nested and numbered lists', '- one\n  - inner\n    - deepest\n- two\n\n1. first\n   - under it\n2. second'],
+    ['bold, italic, struck and code', 'Some **bold**, *em*, ~~old~~ and `a <b>` code.\nA second line.'],
+    ['links, a bare one as it is', 'See [the docs](https://example.com/a?b=1&c=2) or https://example.com/x.'],
+    ['a code block as written, its fence longer than one in it', 'Run:\n\n```sh\n  ls -a\n```\n\nthen\n\n````md\n```js\nx\n```\n````'],
+    ['a quote', '> quoted **words**\n> \n> more'],
+    ['a table', '| a | b |\n| --- | --- |\n| `1` | 2 |\n\nafter'],
+    ['a rule', 'above\n\n---\n\nbelow', '***'],
+  ])('copies a whole message with %s as its Markdown', async (_what, want, written = '---') => {
+    const [md] = await draw(want.replace('---\n\nbelow', `${written}\n\nbelow`));
+    assert.equal(all(md), want);
+  });
+
+  it('puts its HTML beside it, for a rich paste', async () => {
+    const [md] = await draw('Some **bold** text');
+    assert.equal(copied(range(md, 0, md, 1))!.html, '<p class="chat-p">Some <strong>bold</strong> text</p>');
+  });
+
+  it("keeps a partly selected element's marks", async () => {
+    const [md] = await draw('Some **bold** text and [a link](https://example.com/)');
+    assert.equal(copied(range(text(md, 'bold'), 2, text(md, 'a link'), 1))!.md, '**ld** text and [a](https://example.com/)');
+  });
+
+  it("copies items of one list, a nested one's, rows of a table and lines of a quote with their marks", async () => {
+    const [list, nested, table, quote] = await draw('- one\n- two\n- three', '1. one\n   - inner', '| a | b |\n|---|---|\n| 1 | 2 |\n| 3 | 4 |', '> one\n>\n> two');
+    assert.deepEqual([
+      copied(range(text(list, 'one'), 1, text(list, 'two'), 3))!.md,
+      copied(range(text(nested, 'one'), 0, text(nested, 'inner'), 5))!.md,
+      copied(range(text(table, '1'), 0, text(table, '4'), 1))!.md,
+      copied(range(text(quote, 'one'), 0, text(quote, 'two'), 3))!.md,
+    ], ['- ne\n- two', '1. one\n   - inner', '| 1 | 2 |\n| 3 | 4 |', '> one\n> \n> two']);
+  });
+
+  it('copies a part of a line as its text', async () => {
+    const [md] = await draw('plain words here');
+    assert.equal(copied(range(text(md, 'plain words here'), 6, text(md, 'plain words here'), 11))!.md, 'words');
+  });
+
+  it('shows no hidden tag', async () => {
+    const [md] = await draw('<!-- topic pr-7 (w-a): PR opened -->\nThe PR is ready.\n<!-- a note -->\nMerge it?');
+    const got = copied(range(md, 0, md, md.childNodes.length))!;
+    assert.equal(got.md, 'The PR is ready.\n\nMerge it?');
+    assert.ok(!got.html.includes('<!--'));
+  });
+
+  it("leaves the browser's own copy inside a code block (its text as it is), across messages, and past the prose", async () => {
+    const [code, other] = await draw('```\n  indented\n```', 'next');
+    assert.deepEqual([
+      copied(range(text(code, '  indented'), 0, text(code, '  indented'), 5)),
+      copied(range(text(code, '  indented'), 4, text(other, 'next'), 2)),
+      copied(range(text(code, '  indented'), 4, other.parentElement!, 0)),
+    ], [null, null, null]);
   });
 });
 
