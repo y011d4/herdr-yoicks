@@ -1,0 +1,155 @@
+name: Claude Code matrix
+
+# The last published Claude Code versions, each on its real binary against yoicks, with no account:
+# scripts/claude-matrix.sh (internal/app's TestClaudeLive in its fake mode, a Desk's headless mode, and
+# internal/question's TestClaudeTUI, a worker's question answered in the TUI), tools/fakeapi answering as the model.
+# One job per version, in parallel; the summary job's table says which passed and what failed.
+#
+# Triggers: nightly (Claude Code publishes about once a weekday), by hand (optionally on given versions), and on a PR
+# that changes the fake API, the checks or this file only: what a PR elsewhere breaks, the next night shows.
+#
+# Same hardening as ci.yml: `pull_request` (never `pull_request_target`), a read-only token, no secret, pinned SHAs,
+# no persisted credentials, no `${{ … }}` in a run step (inputs go through env). The binary under test is fresh
+# from npm: checked against the registry's sha512 (the script) and run offline (a network namespace of its own,
+# loopback only).
+on:
+  schedule:
+    - cron: "17 18 * * *" # 03:17 JST
+  workflow_dispatch:
+    inputs:
+      versions:
+        description: Versions to check, space-separated (empty for the last 10 published)
+        required: false
+        default: ""
+  pull_request:
+    branches: [main]
+    paths:
+      - tools/fakeapi/**
+      - internal/app/headless_live_test.go
+      - internal/question/tui_live_test.go
+      - scripts/claude-matrix.sh
+      - .github/workflows/claude-matrix.yml
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # The versions to check, as the matrix's JSON list: the last 10 of the linux-x64 package (the one the script
+  # downloads) by version number, so a number never published (2.1.338) is no gap in the 10; pre-releases left out.
+  versions:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      versions: ${{ steps.pick.outputs.versions }}
+    steps:
+      - name: Pick the versions
+        id: pick
+        env:
+          WANTED: ${{ inputs.versions }}
+          LAST: 10
+        run: |
+          set -f # a version list, never a glob
+          if [ -n "$WANTED" ]; then
+            list=$(printf '%s\n' $WANTED)
+          else
+            list=$(curl -fsS -H 'Accept: application/vnd.npm.install-v1+json' \
+              https://registry.npmjs.org/@anthropic-ai%2fclaude-code-linux-x64 |
+              jq -r '.versions | keys[]' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -n "$LAST")
+          fi
+          if printf '%s\n' "$list" | grep -qvxE '[0-9]+\.[0-9]+\.[0-9]+'; then
+            echo "not a version list: $list" >&2
+            exit 1
+          fi
+          echo "versions=$(printf '%s\n' "$list" | jq -Rnc '[inputs]')" >> "$GITHUB_OUTPUT"
+          echo "checking: $(echo $list)"
+
+  check:
+    name: claude ${{ matrix.version }}
+    needs: versions
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        version: ${{ fromJSON(needs.versions.outputs.versions) }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+
+      # Offline as on a PC: Ubuntu's AppArmor gives an unprivileged user namespace no capabilities (so no `ip link set
+      # lo up` in it). Lifting that on a throwaway runner, whose user has sudo anyway, gives nothing away; the probe
+      # fails the job rather than let the script fall back to running with the network.
+      - name: Allow a network namespace of its own
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -qw kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+          unshare -rn ip link set lo up
+
+      - name: Install tmux
+        run: command -v tmux || { sudo apt-get update -q && sudo apt-get install -yq tmux; }
+
+      - name: Check Claude Code ${{ matrix.version }}
+        env:
+          VERSION: ${{ matrix.version }}
+        run: sh scripts/claude-matrix.sh "$VERSION" "$RUNNER_TEMP/out"
+
+      - name: Upload the results
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: claude-${{ matrix.version }}
+          path: ${{ runner.temp }}/out
+          retention-days: 14
+          if-no-files-found: ignore
+
+  # One table for the run (the job's summary page), from each version's result.json; red when any version failed or
+  # gave no result. results.json (every version's {version, ok, failed}) is what a later step builds on.
+  summary:
+    needs: [versions, check]
+    if: always() && needs.versions.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Download the results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          pattern: claude-*
+          path: results
+
+      - name: Summary
+        env:
+          VERSIONS: ${{ needs.versions.outputs.versions }}
+        run: |
+          # cell <dir> <surface>: pass or FAIL, and its test's time
+          cell() {
+            ok=$(jq -r 'if .ok then "pass" else "**FAIL**" end' "$1/$2.json" 2>/dev/null || echo "**FAIL**")
+            time=$(sed -n 's/^--- [A-Z]*: Test[A-Za-z]* (\(.*\))$/\1/p' "$1/$2.txt" 2>/dev/null)
+            echo "$ok ${time:-}"
+          }
+          {
+            echo "### Claude Code matrix"
+            echo
+            echo "Each version on its real binary against the fake API, offline. Desk: TestClaudeLive (headless); worker: TestClaudeTUI (its question answered in the TUI)."
+            echo
+            echo "| Version | Desk | Worker | Failed items |"
+            echo "|---|---|---|---|"
+          } >> "$GITHUB_STEP_SUMMARY"
+          for v in $(echo "$VERSIONS" | jq -r '.[]'); do
+            d=results/claude-$v
+            jq -c . "$d/result.json" 2>/dev/null || jq -nc --arg v "$v" '{version: $v, ok: false, failed: ["no result"]}'
+            failed=$(jq -r '.failed | join(", ")' "$d/result.json" 2>/dev/null || echo "no result")
+            echo "| $v | $(cell "$d" headless) | $(cell "$d" tui) | ${failed:-} |" >> "$GITHUB_STEP_SUMMARY"
+          done | jq -s . > results.json
+          jq -e 'all(.ok)' results.json > /dev/null || { echo "failed: $(jq -r 'map(select(.ok | not) | .version) | join(" ")' results.json)" >&2; exit 1; }

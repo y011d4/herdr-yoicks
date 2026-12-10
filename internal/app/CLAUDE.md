@@ -158,8 +158,10 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   `compact`, `no_unknown_events` (every line a known event with its fields), `lifecycle` (each message written with a
   uuid ended, from `lifecycleSince`) in both modes, and `rules_loaded` (the test Desk's rules.md mark in every main-loop
   request) in the fake one. `scripts/claude-matrix.sh <version>` downloads a version's binary from npm (its sha512
-  checked, cached in `~/.cache/yoicks/claude/<version>/`) and runs it, under `unshare -rn` (loopback only) where it
-  can; 2.1.331–2.1.341 pass in about 5 s each. It checks the plumbing, never a model's behaviour (the canary's job).
+  checked, cached in `~/.cache/yoicks/claude/<version>/`) and runs it, with internal/question's `TestClaudeTUI` (a
+  worker's question in the TUI), under `unshare -rn` (loopback only) where it can; 2.1.331–2.1.341 pass headless in
+  about 5 s each. CI's `claude-matrix.yml` runs it on the last 10 published versions, nightly (the runner's AppArmor
+  userns restriction lifted, so offline too). It checks the plumbing, never a model's behaviour (the canary's job).
 - The `mcp_call` warning doesn't read Claude Code's error text: the MCP middleware notes the
   `_meta["claudecode/toolUseId"]` of each `tools/call` (`served`), the stream model reports each yoicks
   tool's result, and an `is_error` one for an id never served failed before reaching the bridge.

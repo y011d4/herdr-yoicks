@@ -31,7 +31,12 @@ a `Clock`); `prompt.go`, pure, a permission prompt's `ParsePrompt` and `PromptId
   lines have ids and counts, never an answer. `internal/question` is tested on `testdata/ask-dialog` (2.1.332's dialog
   as captured, and 2.1.339's in `v341-*` and `v339-*`, their questions made up; the web's prompt tests read its
   permission screens too) and on a model of either dialog drawn from the keys typed so far (`fakeAsk`); the routes on
-  fakeherdr's `Pane.Screen` (`World.Typed`)
+  fakeherdr's `Pane.Screen` (`World.Typed`). On the real Claude Code: `tui_live_test.go` (`//go:build claudelive`,
+  `TestClaudeTUI`), its TUI in a private tmux on tools/fakeapi (no account), the fake model's AskUserQuestion (a
+  multiSelect, then a single-select) found by `Open` in the transcript, answered by `Drive` over tmux (`capture-pane
+  -e`, `send-keys`, a bracketed paste), and the answers checked in the transcript's tool_result and the model's next
+  request; `scripts/claude-matrix.sh` runs it on any version, CI's `claude-matrix.yml` on the last 10, nightly. A
+  failed run's last screen is in its output: what a `testdata/ask-dialog` update copies.
 
 ## Claude Code's dialogs (verified live; don't rediscover)
 

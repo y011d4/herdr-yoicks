@@ -115,16 +115,21 @@ The same test also runs with no account, on any Claude Code version. With `CLAUD
 Anthropic API on loopback (`tools/fakeapi`) answers as the model, and the login is a made-up `claude.ai`
 credentials file in a temporary `HOME`: your own `~/.claude` is never read, and the subscription checks run as they
 do for a Desk, unchanged. It checks how Yoicks and Claude Code work together, not how a model behaves, and uses no
-quota. `scripts/claude-matrix.sh` downloads a version's binary from npm (about 150 MB, checked against the registry's
-sha512, kept in `~/.cache/yoicks/claude/<version>/`) and runs the test on it, offline when user namespaces allow it
+quota. A second test, `TestClaudeTUI` (`internal/question`), checks a worker the same way: Claude Code's TUI in a
+private tmux, where the fake model asks a question and Yoicks answers it by its keys, as it answers from the phone.
+`scripts/claude-matrix.sh` downloads a version's binary from npm (about 150 MB, checked against the registry's sha512,
+kept in `~/.cache/yoicks/claude/<version>/`) and runs both tests on it, offline when user namespaces allow it
 (`unshare -rn`):
 
 ```bash
-sh scripts/claude-matrix.sh 2.1.341   # about 5 s once downloaded; needs go, curl, jq and openssl
+sh scripts/claude-matrix.sh 2.1.341   # about 5 s once downloaded; needs go, curl, jq, openssl and tmux
 ```
 
-It prints the `PASS`/`FAIL` lines and `{version, ok, failed}`. Its output directory keeps the full output, with the
-requests the fake API got: a new endpoint a version calls shows there as a 404.
+It prints the `PASS`/`FAIL` lines and `{version, ok, failed}` (`headless:<item>`, `tui:<item>`). Its output directory
+keeps the full output, with the requests the fake API got: a new endpoint a version calls shows there as a 404.
+CI runs it on the last 10 published versions, one job each (`.github/workflows/claude-matrix.yml`): nightly, by hand
+(optionally on given versions), and on a PR that changes the fake API or these tests. The run's summary has a table:
+each version, its Desk and worker checks, the items that failed.
 
 ## Developing Yoicks {#developing}
 
@@ -133,6 +138,7 @@ Only for work on Yoicks's own repository; none of it affects a plugin you instal
 | Behavior | Decided by | Where |
 |---|---|---|
 | CI | the repository | `.github/workflows/ci.yml` |
+| The Claude Code matrix | the repository | `.github/workflows/claude-matrix.yml`: the last 10 Claude Code versions on the fake API, nightly |
 | The e2e checks | the repository | `tools/e2e/`; CI runs Tier 1 on every PR and every push to main |
 | PR screenshots | the repository | `screenshots.yml` shoots main's and the PR's screens, `screenshots-publish.yml` compares them and sets the `screenshots` status |
 | Approving changed screenshots | the maintainer | ticking the box in the bot's comment on the PR, for the changed component shots (the few full screens are shown, not approved); nothing else approves |

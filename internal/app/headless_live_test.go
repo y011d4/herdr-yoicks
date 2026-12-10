@@ -45,10 +45,6 @@ import (
 // liveRules is its Desk's rules.md: rules_loaded looks for its mark in what the fake API is sent.
 const liveRules, liveRulesMark = "These are the rules of TestClaudeLive's Desk (RULES-MARK-4417).\n", "RULES-MARK-4417"
 
-// fakeCredentials is a claude.ai login as Claude Code keeps it, made up: a Max subscription, valid until 2100.
-const fakeCredentials = `{"claudeAiOauth":{"accessToken":"sk-ant-oat01-fake","refreshToken":"sk-ant-ort01-fake","expiresAt":4102444800000,` +
-	`"scopes":["user:inference","user:profile","user:sessions:claude_code"],"subscriptionType":"max","rateLimitTier":"default_claude_max_20x"}}`
-
 // liveGet is v[k] for a JSON object v (nil otherwise).
 func liveGet(v any, k string) any { m, _ := v.(map[string]any); return m[k] }
 
@@ -65,7 +61,7 @@ func TestClaudeLive(t *testing.T) {
 		if err := os.Mkdir(filepath.Join(home, ".claude"), 0o700); err != nil {
 			t.Fatal(err)
 		}
-		if err := os.WriteFile(filepath.Join(home, ".claude", ".credentials.json"), []byte(fakeCredentials), 0o600); err != nil {
+		if err := os.WriteFile(filepath.Join(home, ".claude", ".credentials.json"), []byte(fakeapi.Credentials), 0o600); err != nil {
 			t.Fatal(err)
 		}
 		t.Setenv("HOME", home)
