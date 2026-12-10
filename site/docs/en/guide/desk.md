@@ -27,7 +27,8 @@ the composer, to fix and send again); the bubble keeps one width, so ■ stays i
   the orchestrator knows what you answer. A reply shows that line on top of its bubble; tapping it
   scrolls to the message. The same menu has **Copy**: the whole message as the Markdown it was written in (its
   headings, lists, code blocks and links as such; on your own, the quote, topic and repository lines it was sent with
-  too; never a post's hidden lines), the only item on a dim `[yoicks]` line.
+  too; never a post's hidden lines: the summary its tag shows on top is copied only where the post has no other
+  words), the only item on a dim `[yoicks]` line.
   On the orchestrator's messages it also has **Add to to-do**: it sends the orchestrator that message's line
   (`> Add to to-do: …`) right away, and the orchestrator puts what the message leaves to you (a pick among the options it
   gave, a PR to merge) on the [to-do list](#todos), with its link or worker, and says what it added, or that there is nothing.

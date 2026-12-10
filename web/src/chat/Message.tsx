@@ -20,7 +20,7 @@ const REPLY_ICON = (
 
 /** A message a Desk can reply to (`of`: whose, `text`: its words): Reply puts its quote line into the
  *  composer, Add to to-do (the orchestrator's: `of` you) sends its Add to to-do line, Copy copies `copy` (its Markdown as
- *  written: its words, unless the caller says otherwise; a [yoicks] notice has Copy only). Both from a tap on a phone (MenuOnTap) or
+ *  written: its words, unless the caller says otherwise; a [yoicks] notice, and one with no words of its own, has Copy only). Both from a tap on a phone (MenuOnTap) or
  *  a right click on a PC (Mantine's Menu.ContextMenu), Reply also from the ↩ over its top-right corner, shown on a PC's hover or keyboard
  *  focus (inside the message, so the mouse reaches it without leaving it; on its own background, over the
  *  text while shown), on a phone there for a screen reader only. On a link or a button, or with its text
@@ -33,9 +33,9 @@ export function Repliable({ className, of, text, copy = text, time, cut, mark, c
   const reply = useContext(ReplyTo);
   const todo = useContext(AddTodo);
   const [native, setNative] = useState(false);
-  if (!reply || !text.trim()) return <div className={className} data-time={time} data-cut={cut} data-mark={mark}>{children}</div>;
+  if (!reply || !copy.trim()) return <div className={className} data-time={time} data-cut={cut} data-mark={mark}>{children}</div>;
   const quote = quoteLine(of, text); // a notice's too: an earlier reply to one still finds it
-  const canReply = of !== 'notice'; // the bridge's line: Copy only
+  const canReply = of !== 'notice' && !!text.trim(); // the bridge's line, or one of context lines alone (an Add to to-do's): Copy only
   const touch = !matchMedia(DESKTOP_QUERY).matches; // a phone or a tablet (composer-keys.ts): its long press stays the OS's
   // before the menu's own handlers see the press
   const press = (e: SyntheticEvent<HTMLDivElement>): void => {

@@ -1298,16 +1298,22 @@ describe('replying on a Desk, and asking about a to-do item', () => {
     assert.deepEqual(copied, [`${list}\n\n${code}`, 'Next.'], "the stray tag's line a blank one, as the chat reads it");
   });
 
-  it('Copy on the user\'s message copies it as sent, its quote, topic and repository lines too; Reply quotes its words', async () => {
+  it('Copy on the user\'s message copies it as sent, its quote, topic and repository lines too; Reply quotes its words; one of such lines alone has Copy only', async () => {
     const copied: string[] = [];
     vi.stubGlobal('navigator', { ...navigator, clipboard: { writeText: async (t: string) => { copied.push(t); } } });
     const sent = '> Replying to your message: The PR is ready\n\n> Topic: site — the plan\n\n> Repository: /home/u/site\n\nmerge **it**:\n\n```sh\ngh pr merge 7\n```';
-    await deskChat([user(sent)]);
-    await menu($('#chat-log .chat-user'));
+    await deskChat([user(sent), user('> Add to to-do: The PR is ready')]);
+    const [mineSent, added] = [...container.querySelectorAll<HTMLElement>('#chat-log .chat-user')];
+    await menu(mineSent);
+    await choose('copy');
+    await act(() => new Promise<void>((r) => { setTimeout(r, 300); })); // past its menu's closing transition
+    assert.equal(mineSent.dataset.quote, '> Replying to my message: merge it: gh pr merge 7');
+    assert.ok(added.querySelector('.chat-reply') === null, 'no words to reply to: no ↩');
+    await menu(added);
+    assert.deepEqual(items(), ['copy']);
     await choose('copy');
     await flush();
-    assert.deepEqual(copied, [sent]);
-    assert.equal($('#chat-log .chat-user').dataset.quote, '> Replying to my message: merge it: gh pr merge 7');
+    assert.deepEqual(copied, [sent, '> Add to to-do: The PR is ready']);
   });
 
   it('takes a tap on what a reply quotes to that message, marking it, or says it is not shown; a reply to it quotes its words', async () => {
