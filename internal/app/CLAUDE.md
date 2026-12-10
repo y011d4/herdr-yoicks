@@ -164,9 +164,13 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   about 5 s each. CI's `claude-matrix.yml` runs it on the last 10 published versions, nightly (the runner's AppArmor
   userns restriction lifted, so offline too), and on the listed ones; its summary marks the listed versions and says
   whether the list should change (`scripts/claude-versions.sh weigh`: a failing one of the last 10 flagged, never dropped),
-  and its `issue` job (the only one with `issues: write`, never on a PR) opens, edits or closes the one issue labelled
-  `claude-versions` that says so (`… issue`; its title the change, which the Claude Code versions schedule template
-  prints for a Desk, whose worker makes the PR: one opened with GITHUB_TOKEN would start no CI).
+  and its `pr` job (only on main, nightly or by hand) opens, updates or closes the one PR from `bot/claude-versions`
+  that makes it so (`… pr`: main's latest commit with the proposed list and fakeclaude's `defaultVersion` its newest),
+  as a GitHub App (one made with GITHUB_TOKEN would start no CI): its two secrets are the `claude-versions` environment's,
+  which only that job names, so the jobs running npm's binaries never have them, and its token, minted per run
+  (`actions/create-github-app-token`), has this repository's contents and pull requests only. The `issue` job (the only
+  one with `issues: write`, never on a PR) keeps the one issue labelled `claude-versions` for what no PR says (`… issue`:
+  a failing version while the list needs no change, or the change when no PR was made, and why).
   It checks the plumbing, never a model's behaviour (the canary's job).
 - **The supported versions**: `claude-versions.txt` (`claude_versions.go` embeds it; the workflow and the canary script
   read it with grep, so only version lines and whole-line `#` comments, `parseVersions`): the last 10 published that

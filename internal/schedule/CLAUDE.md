@@ -30,7 +30,7 @@ A Desk's schedules, its own `Logf`; the `Runner` asks the bridge through func fi
   (`SchedulesEdit.apply`: by id, keys it doesn't know kept; the PC is told which got a new command), and
   `POST /api/orchestrators/:name/schedules/:id/run`, Run now (while the Desk runs; it answers with the result). The templates are
   `schedule.Templates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
-  cold open's budget; built in: To-do watch, a `#!/bin/sh` script whose comments say what `"$YOICKS_BIN" todo-status <desk>`, its last line, does, every 60 minutes, waking on new lines; Claude Code versions, for Yoicks's own development, `gh issue list` of the issue the nightly Claude Code matrix keeps open while the supported list should change (GitHub Actions' only, its title the change), every 60 minutes, waking on new lines, its instruction a worker's PR; each template's id left empty where the Desk has it). The app's sheet: web/src/schedules/CLAUDE.md.
+  cold open's budget; built in: To-do watch, a `#!/bin/sh` script whose comments say what `"$YOICKS_BIN" todo-status <desk>`, its last line, does, every 60 minutes, waking on new lines). The app's sheet: web/src/schedules/CLAUDE.md.
 
 ## Security
 

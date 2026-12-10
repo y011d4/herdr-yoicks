@@ -140,13 +140,61 @@ the Claude Code versions Yoicks supports, one per line: the last 10 published th
 the worker's, one list for both. A version that falls out of the last 10 is dropped. The bridge embeds the list, the
 matrix weighs it, and `claude-canary.sh` says whether the version it checked is in it.
 
-The list changes only through a PR. When a nightly run (or one by hand over the last 10) finds it should change, the
-workflow opens one GitHub issue labelled `claude-versions` (`scripts/claude-versions.sh`), or updates the open one: its
-title is the change (`add`, `drop`, `failing`), its body the list it should hold and a link to the run. A version that
-failed is flagged, not dropped: a listed one stays in the proposed list until someone tells a break in Yoicks from a
-failure of the check itself (every one of the last 10 failing the same item points at the check). The next run that
-finds the list as it should be closes the issue. A PR the workflow opened itself would start no CI, so a worker makes
-it: the [Claude Code versions](./guide/schedules#claude-versions) schedule template wakes a Desk on the issue.
+The list changes only through a PR, and the workflow makes it (`scripts/claude-versions.sh`). When a nightly run on main
+(or one by hand there, over the last 10) finds the list should change, it opens one PR from the branch
+`bot/claude-versions`, or updates the open one: main's latest commit with the list it should hold, and fakeclaude's
+default version (`tools/fakeclaude/main.go`) its newest. The PR's body has what changes, the run's table (each version
+linked to its job) and a link to the run; its title is the change (`add`, `drop`). The branch is force-pushed only when
+the proposed list changes (a commit added to it by hand goes then); the next run that finds main holding the list
+closes the PR and deletes the branch. The PR is made with a [GitHub App](#claude-versions-app)'s token, so its CI runs
+(one made with the workflow's own token would start none).
+
+A version that failed is flagged, not dropped: a listed one stays in the proposed list until someone tells a break in
+Yoicks from a failure of the check itself (every one of the last 10 failing the same item points at the check). The PR
+says so when there is one. When the list needs no change but a version fails, the run opens one GitHub issue labelled
+`claude-versions` instead (or updates the open one), its title the failing versions; so it does, with the change, when
+no PR could be made: without the App, after a failing `pr` job, or on a run not on main. The issue says which. The next
+run that has nothing more to say closes it.
+
+### The GitHub App that makes the PR {#claude-versions-app}
+
+The workflow's `pr` job opens the PR as a GitHub App you own, installed on this repository only, with a token it mints
+for the run (`actions/create-github-app-token`, pinned): it can write the repository's contents and pull requests and
+nothing else, and it is revoked when the job ends. The App's two secrets belong to an environment, `claude-versions`,
+not to the repository: GitHub reads a repository's secrets for the whole run as it is queued, while it reads an
+environment's only when a job that names the environment starts. Only the `pr` job names it. It runs only on main, after
+the matrix, and runs nothing but checkout, the token action and the script; the jobs that download and run Claude Code
+from npm never see the secrets. Without them the run makes no PR, and the issue says the App isn't configured.
+
+To set it up (once, as the repository's owner):
+
+1. **Create the App**: GitHub → your **Settings** → **Developer settings** → **GitHub Apps** → **New GitHub App**.
+   - **GitHub App name**: any free name, e.g. `<you>-claude-versions`; **Homepage URL**: the repository's URL.
+   - **Webhook**: untick **Active** (no webhook URL, no secret, no events).
+   - **Repository permissions**: **Contents: Read and write** and **Pull requests: Read and write**. GitHub adds
+     **Metadata: Read-only** itself. No other repository, organization or account permission.
+   - **Where can this GitHub App be installed?**: **Only on this account**. Then **Create GitHub App**.
+2. **Its ID and key**: on the App's page, note the **App ID** (the **Client ID** works as well). Under **Private keys**,
+   **Generate a private key**: your browser downloads a `.pem` file.
+3. **Install it**: the App's page → **Install App** → your account → **Only select repositories** → this repository
+   → **Install**.
+4. **The environment and its secrets**: the repository's **Settings** → **Environments** → **New environment**, named
+   `claude-versions`. Under **Deployment branches and tags**, **Selected branches and tags** → **Add deployment branch
+   or tag rule** → `main`. Under **Environment secrets**, add `CLAUDE_VERSIONS_APP_ID` (the App ID) and
+   `CLAUDE_VERSIONS_APP_PRIVATE_KEY` (the whole `.pem` file, its `-----BEGIN`/`-----END` lines included). Then delete
+   the `.pem` file from your disk.
+
+The next nightly run (or **Actions** → **Claude Code matrix** → **Run workflow** on main) uses it; the `pr` job's log
+shows the token minted, and the PR's author is the App (`<its name>[bot]`).
+
+- **Rotating the key**: on the App's page, **Generate a private key** again, put the new `.pem` file in
+  `CLAUDE_VERSIONS_APP_PRIVATE_KEY`, then delete the old key under **Private keys** (an App can have several at once,
+  so nothing breaks in between). GitHub's keys don't expire: rotate on your own schedule, and at once if one may have
+  leaked.
+- **Revoking it**: delete the key under **Private keys**, so no new token can be minted (a token already minted lasts
+  an hour at most, and the job revokes its own as it ends); or, to stop everything, **Suspend** or **Uninstall** the App
+  (your **Settings** → **Applications** → **Installed GitHub Apps** → **Configure**), or delete it. Without the
+  secrets the workflow falls back to the issue.
 
 On a version outside the list, nothing is refused; the Desk shows a warning:
 
@@ -164,7 +212,7 @@ Only for work on Yoicks's own repository; none of it affects a plugin you instal
 | Behavior | Decided by | Where |
 |---|---|---|
 | CI | the repository | `.github/workflows/ci.yml` |
-| The Claude Code matrix | the repository | `.github/workflows/claude-matrix.yml`: the last 10 Claude Code versions on the fake API, nightly; an issue when the [supported list](#supported-versions) should change |
+| The Claude Code matrix | the repository | `.github/workflows/claude-matrix.yml`: the last 10 Claude Code versions on the fake API, nightly; a PR when the [supported list](#supported-versions) should change, made by a [GitHub App](#claude-versions-app) you set up |
 | The e2e checks | the repository | `tools/e2e/`; CI runs Tier 1 on every PR and every push to main |
 | PR screenshots | the repository | `screenshots.yml` shoots main's and the PR's screens, `screenshots-publish.yml` compares them and sets the `screenshots` status |
 | Approving changed screenshots | the maintainer | ticking the box in the bot's comment on the PR, for the changed component shots (the few full screens are shown, not approved); nothing else approves |

@@ -10,4 +10,4 @@
   read at; Add from template…, beside + Add a schedule, is a menu of its templates, each opening a new one's editor
   filled for that Desk (a menu up takes Escape, not the sheet: sheet.ts): the bridge's,
   `schedule.Templates` (GET /api/config's `orchestrators[].templates`, so their words stay out of the
-  cold open's budget; built in: To-do watch, a `#!/bin/sh` script whose comments say what `"$YOICKS_BIN" todo-status <desk>`, its last line, does, every 60 minutes, waking on new lines; Claude Code versions, for Yoicks's own development: internal/schedule/CLAUDE.md).
+  cold open's budget; built in: To-do watch, a `#!/bin/sh` script whose comments say what `"$YOICKS_BIN" todo-status <desk>`, its last line, does, every 60 minutes, waking on new lines).
