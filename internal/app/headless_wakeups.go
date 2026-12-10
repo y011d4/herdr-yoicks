@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode"
 
 	"github.com/modelcontextprotocol/go-sdk/mcp"
 	"github.com/y011d4/herdr-yoicks/internal/activity"
@@ -63,6 +64,29 @@ func agentState(raw json.RawMessage) (status string, seq int64, cwd string) {
 	return status, int64(num(a["state_change_seq"])), cwd
 }
 
+// deskSlashCommands is the slash commands a Desk may send an agent: the ones its rules name.
+var deskSlashCommands = []string{"/exit"}
+
+// deskText is text a Desk sends an agent (agent_prompt, agent_start's task), as it may go into the agent's input box:
+// its control characters taken out (ESC, CR and the rest would act as keys there), its line breaks and tabs kept.
+// Text that wouldn't reach the agent as a message is an error that says why, so the Desk can put it another way: a
+// leading ! (Claude Code runs the line as a shell command) or a slash command but deskSlashCommands.
+func deskText(text string) (string, error) {
+	text = strings.Map(func(r rune) rune {
+		if unicode.IsControl(r) && r != '\n' && r != '\t' {
+			return -1
+		}
+		return r
+	}, text)
+	switch t := strings.TrimSpace(text); {
+	case strings.HasPrefix(t, "!"):
+		return "", errors.New("refused: a text starting with ! would run as a shell command in the agent's terminal, not reach it as a message; start it with words (a command you want run goes in a sentence or a code block)")
+	case strings.HasPrefix(t, "/") && !slices.Contains(deskSlashCommands, t):
+		return "", fmt.Errorf("refused: a text starting with / is a slash command, and the only ones you may send an agent are %s; start a message with words (a path goes in a sentence)", strings.Join(deskSlashCommands, ", "))
+	}
+	return text, nil
+}
+
 // prompt sends a worker text and watches it: delivered once it works on it (the result says so,
 // and delivered is true), not delivered (herdr's answer, or it never started on it), or not
 // sent because it waits on a question in its pane (herdr refuses a prompt then: agent_not_ready
@@ -72,6 +96,10 @@ func agentState(raw json.RawMessage) (status string, seq int64, cwd string) {
 // ahead of each try at the send; gone is whether the agent wasn't there any more when it ended
 // (it ended on the text, or before herdr took it).
 func (r *headlessRunner) prompt(pane, name, text string, epoch int, before func()) (res *mcp.CallToolResult, delivered, gone bool) {
+	text, err := deskText(text) // every text a Desk sends goes through here
+	if err != nil {
+		return textResult(err.Error(), true), false, false
+	}
 	if strings.TrimSpace(text) == "" { // nothing to send: no watch to wait on
 		return textResult("text must be non-empty", true), false, false
 	}

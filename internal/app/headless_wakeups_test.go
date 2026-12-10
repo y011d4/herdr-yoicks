@@ -170,6 +170,38 @@ func blockedAtStart(t *testing.T, ready bool) {
 	}
 }
 
+// deskText: control characters (C0, DEL, C1) out but line breaks and tabs; a leading !, after any whitespace or a
+// control character, refused, and so is a slash command but /exit; ! and / later in the text are words.
+func TestDeskText(t *testing.T) {
+	for in, want := range map[string]string{
+		"fix it":                                "fix it",
+		"a\n\tb\r\nc":                           "a\n\tb\nc",
+		"\u001b[201~x\u0007\u007f\u0085\u009by": "[201~xy",
+		"/exit":                                 "/exit",
+		"  /exit \n":                            "  /exit \n",
+		"look at /api, then !important":         "look at /api, then !important",
+		"ログインを直す":                               "ログインを直す",
+		"\u001b":                                "",
+		"!ls":                                   "!",
+		"\t\n !ls":                              "!",
+		"\u0000!ls":                             "!",
+		"/clear":                                "/",
+		"/exit now":                             "/",
+		"/EXIT":                                 "/",
+		"/home/x is wrong":                      "/",
+	} {
+		got, err := deskText(in)
+		switch {
+		case want == "!" || want == "/":
+			if err == nil || !strings.Contains(err.Error(), map[string]string{"!": "shell command", "/": "slash command"}[want]) {
+				t.Errorf("%q: %q %v", in, got, err)
+			}
+		case err != nil || got != want:
+			t.Errorf("%q: %q %v, want %q", in, got, err, want)
+		}
+	}
+}
+
 func TestHeadlessWakeUps(t *testing.T) {
 	needsAccounts(t)
 	// (that herdr's wait outlasts the request timeout: internal/herdr's TestCall)
