@@ -151,8 +151,11 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request, _ []string)
 			s.rpc("notification.show", map[string]any{"title": "yoicks: settings changed from the app", "body": body, "sound": "none"})
 		})
 	}
-	if edit.Schedules != nil || edit.Orchestrators != nil { // a new check's baseline at once, the State's next times, auto_compact
+	if edit.Schedules != nil { // a new check's baseline at once, and the State's next times
 		s.lookSoon()
+	}
+	if edit.Orchestrators != nil {
+		s.applyAutoCompact() // in effect as the save answers
 	}
 	s.broadcastState()
 	_, saved, _, _ := desk.DiskConfig(s.cfg.File, s.cfg.DataDir) // the files as written

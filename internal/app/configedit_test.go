@@ -166,3 +166,22 @@ func TestDeskDeletedByHand(t *testing.T) {
 		t.Errorf("its dir: %v; log %s", err, logs)
 	}
 }
+
+// A Desk's auto_compact saved from the app is its runner's as the save answers: no restart, no wait for the minute's look.
+func TestAutoCompactSave(t *testing.T) {
+	b, _ := configBridge(t, `{"port": 8399}`, `personal|{}|`)
+	at := func() int {
+		h := b.srv.headless["personal"]
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.autoCompactAt
+	}
+	if at() != desk.DefaultAutoCompact {
+		t.Fatalf("at the start: %d", at())
+	}
+	v, _ := b.configOf(t)
+	status, out := b.patchConfig(t, fmt.Sprintf(`{"baseRev": %q, "orchestrators": [{"name": "personal", "label": "", "claudeConfigDir": "", "codexHome": "", "autoCompact": 0}]}`, v.Rev))
+	if status != 200 || at() != 0 {
+		t.Fatalf("after the save: %d %s, %d", status, out, at())
+	}
+}

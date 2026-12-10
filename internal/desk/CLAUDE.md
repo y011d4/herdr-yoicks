@@ -73,7 +73,7 @@ as they are.
   one this save takes out of the file while it runs is a 409 `running`; an entry's `repos`, its usual repositories, all of them or left as they are, are
   read by the app alone, through `GET /api/config` (absolute, `OrchestratorDef.Repos`), so no restart key); its `autoCompact` (`0`
   or from `MinAutoCompact`; the default takes the key out, one equal to what the bridge reads stays as written) is read
-  again by internal/app's minute look and right after the save (`lookSchedules`), so no restart key either; `canary` on is the key's absence, off `"canary": false`, as the script
+  again by internal/app's minute look and as the save answers (`applyAutoCompact`), so no restart key either; `canary` on is the key's absence, off `"canary": false`, as the script
   greps it. A save is logged by its keys, told on the PC (`notification.show`, never for a preview's `wc-` Desks), and
   followed by `checkConfig`, so the State's `configStale` and Settings' banner say what needs the restart.
 - `rules.go` (over `fsx.SaveText`): a Desk's rules (`Rules`, `SaveRules`; internal/app's `rulesRoute` the route), `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and

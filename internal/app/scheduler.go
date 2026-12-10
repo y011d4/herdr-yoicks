@@ -19,13 +19,25 @@ func (s *server) lookSchedules(now time.Time) {
 		s.sched.Look(now, nil)
 		return
 	}
-	for _, d := range desk.ConfigFrom(file).Orchestrators { // as read, before the schedules' checks, which may take a while
+	s.applyAutoCompact() // before the schedules' checks, which may take a while
+	s.sched.Look(now, desk.Schedules(file))
+	s.broadcastState()
+}
+
+// applyAutoCompact gives each Desk's runner its auto_compact as its files have it now (unreadable: as it was), read and
+// given under one lock, so an older read never lands after a newer one (the minute's look, a save from the app).
+func (s *server) applyAutoCompact() {
+	s.autoMu.Lock()
+	defer s.autoMu.Unlock()
+	file, _, _, readable := desk.DiskConfig(s.cfg.File, s.cfg.DataDir)
+	if !readable {
+		return
+	}
+	for _, d := range desk.ConfigFrom(file).Orchestrators {
 		if h := s.headless[d.Name]; h != nil {
 			h.setAutoCompact(d.AutoCompact)
 		}
 	}
-	s.sched.Look(now, desk.Schedules(file))
-	s.broadcastState()
 }
 
 // lookSoon is a look now, on its own goroutine (after a save from the app: a new schedule's baseline is taken at once,

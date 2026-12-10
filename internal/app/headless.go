@@ -587,9 +587,11 @@ func (r *headlessRunner) compact(focus string, auto bool) error {
 	if err == nil && (r.model.Status == "working" || r.model.Status == "blocked" || r.pending != nil) { // a question comes mid-turn
 		err = &model.LifecycleError{Status: 409, Code: "busy", Message: "it is working: compact once its turn has ended"}
 	}
-	// its own, looked at before the gate: still so now (a worker started, a wake-up queued, a turn ended meanwhile)
-	if err == nil && auto && (r.workersWorking || r.queued() > 0 || r.autoTried != r.model.CompletionSeq) {
-		err = &model.LifecycleError{Status: 409, Code: "busy", Message: "no longer due"}
+	// its own, looked at before the gate: still so now (a worker started, a wake-up queued, a turn ended, the threshold
+	// changed meanwhile)
+	if err == nil && auto && (r.workersWorking || r.queued() > 0 || r.autoTried != r.model.CompletionSeq ||
+		r.autoCompactAt <= 0 || r.model.ctxTokens < float64(r.autoCompactAt)) {
+		err = errNoLongerDue
 	}
 	if err == nil {
 		r.model.autoNext = auto // before the write: its boundary may be read before the write returns
@@ -609,6 +611,10 @@ func (r *headlessRunner) compact(focus string, auto bool) error {
 	r.log("compact")
 	return nil
 }
+
+// errNoLongerDue refuses a compaction of its own that autoCompact let through but that, once it had the write gate, was no
+// longer due: its turn's try is given back, so it compacts once due again.
+var errNoLongerDue = &model.LifecycleError{Status: 409, Code: "busy", Message: "no longer due"}
 
 // autoCompactQuiet is how long a Desk stays between turns before it compacts itself: a message queued behind a turn
 // starts its own right as that one ends, and the user, reading its answer, may well write again within it.
@@ -668,8 +674,9 @@ func (r *headlessRunner) autoCompact(working bool) {
 			r.onChange() // the State again: this look with it
 		})
 	}
+	seq := r.model.CompletionSeq
 	if due {
-		r.autoTried = r.model.CompletionSeq
+		r.autoTried = seq
 	}
 	r.mu.Unlock()
 	if !due {
@@ -679,6 +686,13 @@ func (r *headlessRunner) autoCompact(working bool) {
 		defer r.recoverAt("its compaction")
 		if err := r.compact(autoCompactFocus, true); err != nil {
 			r.log("auto-compact at %.0f tokens: not written (%s)", l.tokens, err)
+			if err == errNoLongerDue {
+				r.mu.Lock()
+				if r.autoTried == seq {
+					r.autoTried = -1
+				}
+				r.mu.Unlock()
+			}
 			return
 		}
 		r.log("auto-compact: its context %.0f tokens, past %d", l.tokens, l.at)
