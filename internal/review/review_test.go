@@ -271,8 +271,9 @@ func TestReview(t *testing.T) {
 			t.Errorf("img-src %q shows %s: %v, want %v", img, u, !want, want)
 		}
 	}
-	if !slices.Equal(img[:min(3, len(img))], []string{"'self'", "data:", "blob:"}) {
-		t.Errorf("img-src %q: crit's own images ('self', data:, blob:) first", img)
+	// and nothing else (a *, another scheme): crit's own ('self', data:, blob:) and GitHub's, in any order
+	if got := slices.Sorted(slices.Values(img)); !slices.Equal(got, []string{"'self'", "blob:", "data:", "https://*.githubusercontent.com", "https://github.com"}) {
+		t.Errorf("img-src %q, want crit's own and GitHub's alone", img)
 	}
 	// crit's own script stays one; a repository's file is never a script here, and opened as a page runs none
 	for p, want := range map[string][2]string{
