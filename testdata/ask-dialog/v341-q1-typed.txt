@@ -1,0 +1,13 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Base   Sections   Fruit   Submit
+
+  Which branch should the page go on?
+    1. main
+       Ship it with the next release
+    2. docs/api
+       Keep it on its own branch
+    3. A new branch
+       From main
+  ❯ 4. docs/x
+
+  ↑/↓ to navigate · enter to submit · ctrl+g to edit in Vim · esc to cancel

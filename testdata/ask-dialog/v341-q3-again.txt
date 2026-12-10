@@ -1,0 +1,11 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Base ✔   Sections ✔   Fruit ✔   Submit
+
+  Which fruit should go first?
+    1. apple
+       Crisp
+  ❯ 2. banana ✔
+       Soft
+    3. Type something else
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

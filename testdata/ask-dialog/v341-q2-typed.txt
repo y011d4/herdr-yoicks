@@ -1,0 +1,14 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Base ✔   Sections ✔   Fruit   Submit
+
+  Which sections should the page have?
+    1. [✔] Fields
+           Each field and its type
+    2. [ ] Examples
+           A request and its answer
+    3. [✔] Errors
+           The error codes
+  ❯ 4. [✔] Glossary
+       Next
+
+  ↑/↓ to navigate · enter to confirm · ctrl+g to edit in Vim · esc to cancel

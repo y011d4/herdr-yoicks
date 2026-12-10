@@ -1,0 +1,10 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Base ✔   Tags ✔   Submit
+
+  Base:  ship it, then "tag" it
+  Tags:  bug, "see \"docs\", later"
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

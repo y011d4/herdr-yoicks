@@ -116,8 +116,8 @@ func Drive(c Clock, read func() (string, error), send func(Key) error, qs []mode
 			expect = tab - 1
 		case key == keyRight:
 			expect = tab + 1
-		case advance && (chat || tab == n || n == 1 && !qs[0].MultiSelect):
-			expect = -2 // the dialog closes (one single-select question may show a review)
+		case advance && (chat || tab == n || s.alone):
+			expect = -2 // the dialog closes (2.1.332's one single-select question may show a review)
 		case advance:
 			expect = tab + 1 // the next question, or the review
 		default:

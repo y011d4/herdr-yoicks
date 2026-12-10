@@ -1,0 +1,14 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Tags
+
+  Which tags apply?
+    1. [ ] bug
+           Broken
+    2. [✔] docs
+           Words
+    3. [ ] ui
+           Screens
+    4. [ ] Type something else
+  ❯    Submit
+
+  ↑/↓ to navigate · enter to confirm · esc to cancel

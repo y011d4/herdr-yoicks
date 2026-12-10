@@ -1,0 +1,12 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Base ✔   Sections ✔   Fruit ✔   Submit
+
+  Base:      docs/x
+  Sections:  Fields, Errors, Glossary
+  Fruit:     banana
+             Note: Type something else
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel

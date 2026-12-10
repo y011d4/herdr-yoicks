@@ -1,7 +1,7 @@
 package question
 
-// keys.go on the dialog as Claude Code 2.1.332 drew it (testdata/ask-dialog: tmux captures of a throwaway session, cut
-// to the dialog, its questions made up for the capture).
+// keys.go on the dialog as Claude Code 2.1.332 drew it, and 2.1.339 (testdata/ask-dialog's v341-* and v339-*: 2.1.341
+// and 2.1.339), as tmux captures of a throwaway session, cut to the dialog, its questions made up for the capture.
 
 import (
 	"os"
@@ -44,6 +44,11 @@ var (
 	longAs = []Answer{{Pick: []string{"main"}}, {Pick: []string{"The API team"}}, {Text: "どちらでもなく「出力形式」にする"}, {Text: "リリースの翌日に公開して、告知はしない"}}
 	fruit  = ask{Question: "Which fruit should go first?", Header: "Fruit", Options: []opt{{Label: "apple"}, {Label: "banana"}}}
 	shape  = ask{Question: "Which shape should the badge have?", Header: "Shape", Options: []opt{{Label: "Round", Preview: "( 3 )"}, {Label: "Square", Preview: "[ 3 ]"}}}
+	tags   = ask{Question: "Which tags apply?", Header: "Tags", MultiSelect: true, Options: []opt{{Label: "bug"}, {Label: "docs"}, {Label: "ui"}}}
+	// Claude Code 2.1.339's tool takes no previews (testdata/ask-dialog/v341-*: 2.1.341 as captured, v339-q1.txt 2.1.339)
+	qs339       = []ask{qBase, qSections, fruit}
+	longAs339   = []Answer{{Pick: []string{"main"}}, {Pick: []string{"The API team"}}, {Text: "どちらでもなく「出力形式」にする。用語集の二つのページもあわせて直し、古い見出しからのリンクが切れないように、リダイレクトを置いておく"}, {Text: "Publish it the day after the release, once the export format is live for everyone, and do not announce it separately: the release notes link to it"}}
+	quotedAs339 = []Answer{{Text: `ship it, then "tag" it`}, {Pick: []string{"bug"}, Text: `see "docs", later`}}
 )
 
 func dialog(t *testing.T, name string) string {
@@ -68,7 +73,6 @@ func TestParseAsk(t *testing.T) {
 		}
 		return out
 	}
-	tags := ask{Question: "Which tags apply?", Header: "Tags", MultiSelect: true, Options: []opt{{Label: "bug"}, {Label: "docs"}, {Label: "ui"}}}
 	scope := ask{Question: "Should the new page also cover the older endpoints that the phone app still calls today, or only the new ones?",
 		Header: "Scope", Options: []opt{{Label: "Only new"}, {Label: "Both"}}}
 	format := ask{Question: "Which example format?", Header: "Format", Options: []opt{
@@ -137,6 +141,56 @@ func TestParseAsk(t *testing.T) {
 		{"notes holding the hint's words", strings.Replace(dialog(t, "q3-notes.txt"), "keep it short 3", "keep it short, esc to cancel", 1), &qLayout,
 			func(s *askScreen) bool { return s.notes == "keep it short, esc to cancel" }},
 		{"without its Chat about this row: not read whole", strings.Replace(dialog(t, "q3.txt"), "  Chat about this", "", 1), nil, func(s *askScreen) bool { return !s.shows(qLayout) }},
+		{"v341-q1.txt", dialog(t, "v341-q1.txt"), &qBase, func(s *askScreen) bool {
+			return s.v339 && s.hint && !s.alone && s.chat == nil && s.cursorAt() == 1 && !s.boxes && s.typed() == "" &&
+				slices.Equal(labels(s), []string{"main", "docs/api", "A new branch", ""})
+		}},
+		{"v339-q1.txt: its hint capitalised", dialog(t, "v339-q1.txt"), &qBase, func(s *askScreen) bool { return s.v339 && s.cursorAt() == 1 }},
+		{"v341-placeholder.ansi: focused, dim", dialog(t, "v341-placeholder.ansi"), &qBase, func(s *askScreen) bool { return s.cursorAt() == 4 && s.typed() == "" }},
+		{"v341-placeholder-typed.ansi: its words typed, plain", dialog(t, "v341-placeholder-typed.ansi"), &fruit, func(s *askScreen) bool {
+			return s.cursorAt() == 3 && s.typed() == "Type something else"
+		}},
+		{"v341-q1-typed.txt", dialog(t, "v341-q1-typed.txt"), &qBase, func(s *askScreen) bool { return s.cursorAt() == 4 && s.typed() == "docs/x" }},
+		{"v341-q2.ansi", dialog(t, "v341-q2.ansi"), &qSections, func(s *askScreen) bool {
+			return s.next.label == "Next" && slices.Equal(checked(s), []bool{false, false, false, false}) && s.typed() == ""
+		}},
+		{"v341-q2-checked.txt", dialog(t, "v341-q2-checked.txt"), &qSections, func(s *askScreen) bool {
+			return slices.Equal(checked(s), []bool{true, false, true, false}) && s.cursorAt() == 1
+		}},
+		{"v341-q2-typed.txt", dialog(t, "v341-q2-typed.txt"), &qSections, func(s *askScreen) bool {
+			return s.typed() == "Glossary" && s.cursorAt() == 4 && s.options[3].checked
+		}},
+		{"v341-q2-next.txt", dialog(t, "v341-q2-next.txt"), &qSections, func(s *askScreen) bool { return s.cursorAt() == 5 }},
+		{"v341-q3-again.txt: its answer ✔", dialog(t, "v341-q3-again.txt"), &fruit, func(s *askScreen) bool {
+			return s.cursorAt() == 2 && s.options[1].label == "banana"
+		}},
+		{"v341-one.txt: Ask · its header", dialog(t, "v341-one.txt"), &fruit, func(s *askScreen) bool { return s.alone && s.cursorAt() == 1 }},
+		{"v341-one-multi-submit.txt", dialog(t, "v341-one-multi-submit.txt"), &tags, func(s *askScreen) bool {
+			return s.alone && s.next.label == "Submit" && s.cursorAt() == 5
+		}},
+		{"v341-narrow.txt: the tabs wrap, the question after │", dialog(t, "v341-narrow.txt"), &scope, func(s *askScreen) bool { return !s.alone }},
+		{"v341-narrow-field.txt: the field's own hint, wrapped", dialog(t, "v341-narrow-field.txt"), &qBase, func(s *askScreen) bool {
+			return s.hint && s.cursorAt() == 4 && s.typed() == ""
+		}},
+		{"v341-review.txt: a pick's note read with its answer", dialog(t, "v341-review.txt"), nil, func(s *askScreen) bool {
+			return s.review && !s.unanswered && s.submit == 1 &&
+				slices.Equal(s.answers, []string{"docs/x", "Fields, Errors, Glossary", "banana Note: Type something else"})
+		}},
+		{"v341-review-unanswered.ansi: Not answered typed, and grey", dialog(t, "v341-review-unanswered.ansi"), nil, func(s *askScreen) bool {
+			return s.review && s.unanswered && slices.Equal(s.answers, []string{"Not answered", ""})
+		}},
+		{"v341-review-long.txt: answers wrapped under their column", dialog(t, "v341-review-long.txt"), nil, func(s *askScreen) bool {
+			return s.review && !s.unanswered && len(s.answers) == 4 && squash(s.answers[2]) == squash(longAs339[2].Text) &&
+				squash(s.answers[3]) == squash(longAs339[3].Text)
+		}},
+		{"v339: a typed text reading as a review's Not answered", strings.Replace(dialog(t, "v341-q1-typed.txt"), "docs/x", "Status:  Not answered", 1), &qBase,
+			func(s *askScreen) bool { return s.typed() == "Status:  Not answered" }},
+		{"v339: a wrapped answer holding a header's colon", strings.Replace(dialog(t, "v341-review-long.txt"), "separately: the", "separately:  the", 1), nil,
+			func(s *askScreen) bool { return len(s.answers) == 4 }},
+		{"v339: a description holding the hint's words", strings.Replace(dialog(t, "v341-q1.txt"), "Keep it on its own branch", "esc to cancel", 1), &qBase,
+			func(s *askScreen) bool { return s.options[1].more == "esc to cancel" }},
+		{"v339: without its hint: not read whole", strings.Replace(dialog(t, "v341-q1.txt"), "↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel", "", 1), nil,
+			func(s *askScreen) bool { return !s.hint && !s.shows(qBase) }},
 	} {
 		s := parseAsk(c.screen)
 		if s == nil || (c.shows != nil && !s.shows(*c.shows)) || !c.ok(s) {
@@ -162,6 +216,11 @@ func TestAskRegion(t *testing.T) {
 	}
 	if askRegion(dialog(t, "permission.txt")) != "" {
 		t.Error("a screen without the dialog has a part of it")
+	}
+	for _, name := range []string{"v341-q1.txt", "v341-q2-next.txt", "v341-review.txt", "v341-narrow.txt", "v341-narrow-field.txt"} {
+		if s := dialog(t, name); askRegion(s+"\n  status bar") != askRegion(s) || !strings.Contains(askRegion(s), "esc") {
+			t.Errorf("%s: the dialog's part of the screen isn't to its hint", name)
+		}
 	}
 }
 
@@ -244,6 +303,24 @@ func TestAskNext(t *testing.T) {
 		{"chat: refused", "permission.txt", threeQs, nil, 1, true, want{done: true}},
 		{"chat: still open after its Enter", "q1.txt", threeQs, nil, 1, true, want{err: true}},
 		{"chat: a review after its Enter", "review.txt", threeQs, nil, 3, true, want{err: true}},
+		{"v339 single: its digit", "v341-q1.txt", qs339, []Answer{ans("docs/api"), sections, ans("banana")}, 0, false, want{key: digitKey(2), advance: true}},
+		{"v339 text: down to Type something", "v341-q1.txt", qs339, three, 0, false, want{key: keyDown}},
+		{"v339 text: typed, Enter", "v341-q1-typed.txt", qs339, three, 0, false, want{key: keyEnter, advance: true}},
+		{"v339 single: a pick with text in the field, which would go as notes", "v341-q1-typed.txt", qs339, []Answer{ans("main"), sections, ans("banana")}, 0, false, want{err: true}},
+		{"v339 multi: untick", "v341-q2-checked.txt", qs339, []Answer{three[0], ans("Fields"), ans("banana")}, 1, false, want{key: digitKey(3)}},
+		{"v339 multi: all set, down to Next", "v341-q2-typed.txt", qs339, three, 1, false, want{key: keyDown}},
+		{"v339 multi: Next", "v341-q2-next.txt", qs339, three, 1, false, want{key: keyEnter, advance: true}},
+		{"v339 all answered, a question shows: on to the review", "v341-q3-again.txt", qs339, []Answer{three[0], sections, ans("banana")}, 3, false, want{key: keyRight}},
+		{"v339 review: a note this answer didn't give", "v341-review.txt", qs339, []Answer{three[0], sections, ans("banana")}, 3, false, want{err: true}},
+		{"v339 review: quoted texts, submit", "v341-review-quoted.txt", quotedQs, quotedAs339, 2, false, want{key: digitKey(1), advance: true}},
+		{"v339 review: another typed text", "v341-review-quoted.txt", quotedQs, with(quotedAs339, 1, Answer{Pick: []string{"bug"}, Text: `see "docs" later`}), 2, false, want{err: true}},
+		{"v339 review: long answers wrapped, submit", "v341-review-long.txt", longQs, longAs339, 4, false, want{key: digitKey(1), advance: true}},
+		{"v339 review: unanswered", "v341-review-unanswered.ansi", quotedQs, []Answer{{Text: "Not answered"}, ans("bug")}, 2, false, want{err: true}},
+		{"v339 one multiSelect question: its Submit", "v341-one-multi-submit.txt", []ask{tags}, []Answer{ans("docs")}, 0, false, want{key: keyEnter, advance: true}},
+		{"v339 one multiSelect question, answered: done", "permission.txt", []ask{tags}, []Answer{ans("docs")}, 1, false, want{done: true}},
+		{"v339 chat: Esc", "v341-q1.txt", qs339, nil, 0, true, want{key: keyEsc, advance: true}},
+		{"v339 chat: Esc, Type something holding text too (the message after it clears the input)", "v341-q1-typed.txt", qs339, nil, 0, true, want{key: keyEsc, advance: true}},
+		{"v339 chat: from the review, to a question", "v341-review.txt", qs339, nil, 0, true, want{key: keyLeft}},
 	} {
 		key, advance, done, err := askNext(parseAsk(dialog(t, c.screen)), c.qs, c.as, c.qi, c.chat)
 		if (err != nil) != c.want.err || key != c.want.key || advance != c.want.advance || done != c.want.done {

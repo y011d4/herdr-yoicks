@@ -19,6 +19,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/internal/question"
 	"github.com/y011d4/herdr-yoicks/internal/transcript"
+	"github.com/y011d4/herdr-yoicks/internal/worker"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
 )
 
@@ -192,17 +193,19 @@ func TestAnswerRefusals(t *testing.T) {
 	}
 }
 
-// Chat about this refuses the questions; once the worker's turn has ended, chat goes to it as a message, unless it asks
+// Chat about this refuses the questions; once the worker's turn has ended, chat goes to it as a message (its input box
+// cleared first: 2.1.339's Esc leaves the dialog's typed texts there), unless it asks
 // again (the refusal invites a new question), which takes none.
 func TestAnswerChatAboutThis(t *testing.T) {
 	linuxOnly(t)
 	for _, c := range []struct {
-		turn   []string
-		status int
-		told   []fakeherdr.Prompt
+		turn    []string
+		status  int
+		told    []fakeherdr.Prompt
+		cleared bool // its input box emptied before the message
 	}{
-		{[]string{"working", "done"}, 200, []fakeherdr.Prompt{{Pane: "p9", Text: "Which of these ships first?"}}}, // it asks what to clarify
-		{[]string{"working", "blocked"}, 502, nil}, // another question
+		{[]string{"working", "done"}, 200, []fakeherdr.Prompt{{Pane: "p9", Text: "Which of these ships first?"}}, true}, // it asks what to clarify
+		{[]string{"working", "blocked"}, 502, nil, false},                                                               // another question
 	} {
 		b := askPane(t, []string{askLine("toolu_f", fruit)}, oneScreen(t))
 		b.world.OnPrompt(func(pane, _ string) { b.world.Set(pane, "working"); b.world.Set(pane, "done") })
@@ -230,7 +233,11 @@ func TestAnswerChatAboutThis(t *testing.T) {
 		if got := b.world.Prompts(); !slices.Equal(got, c.told) {
 			t.Errorf("%v: prompts %v", c.turn, got)
 		}
-		if got := b.world.Typed("p9"); !slices.Equal(got, []string{down, down, down, enter}) {
+		want := []string{down, down, down, enter}
+		if c.cleared {
+			want = append(want, worker.ComposerClear)
+		}
+		if got := b.world.Typed("p9"); !slices.Equal(got, want) {
 			t.Errorf("%v: typed %q", c.turn, got)
 		}
 	}
@@ -265,7 +272,7 @@ func TestAnswerAPermission(t *testing.T) {
 	if status := <-done; status != 200 {
 		t.Fatalf("permission: %d", status)
 	}
-	if got := b.world.Typed("p9"); !slices.Equal(got, []string{"4"}) {
+	if got := b.world.Typed("p9"); !slices.Equal(got, []string{"4", worker.ComposerClear}) {
 		t.Errorf("typed %q", got)
 	}
 	if got := b.world.Prompts(); len(got) != 1 || got[0].Text != "use a temp dir instead" {

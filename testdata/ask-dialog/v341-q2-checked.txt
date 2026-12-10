@@ -1,0 +1,14 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Base ✔   Sections ✔   Fruit   Submit
+
+  Which sections should the page have?
+  ❯ 1. [✔] Fields
+           Each field and its type
+    2. [ ] Examples
+           A request and its answer
+    3. [✔] Errors
+           The error codes
+    4. [ ] Type something else
+       Next
+
+  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel

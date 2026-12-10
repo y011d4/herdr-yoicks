@@ -1,0 +1,14 @@
+──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask  Base ✔   Owner ✔   Wording ✔   Release ✔   Submit
+
+  Base:     main
+  Owner:    The API team
+  Wording:  どちらでもなく「出力形式」にする。用語集の二つのページもあわせて直し、古い見出しからのリンクが切
+            れないように、リダイレクトを置いておく
+  Release:  Publish it the day after the release, once the export format is live for everyone, and do not
+            announce it separately: the release notes link to it
+
+  ❯ 1. Submit answers
+    2. Cancel
+
+  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel
