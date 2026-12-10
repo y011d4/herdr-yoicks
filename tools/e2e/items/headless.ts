@@ -65,7 +65,7 @@ export async function h1(c: Ctx) {
     "wc-h1's stopped Desk: Start -> idle within 5s (/api/state), then its running Desk with an empty chat (a fresh session)");
 }
 
-/** H6: the version it runs isn't the verified one: a warning line, which offers nothing to do. */
+/** H6: the version it runs isn't a supported one (internal/app/claude-versions.txt): a warning line, which offers nothing to do. */
 export async function h6(c: Ctx) {
   const { pg } = c;
   await hlDesk(c, 'wc-h1');

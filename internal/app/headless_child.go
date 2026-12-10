@@ -296,9 +296,9 @@ func (r *headlessRunner) start(resume bool) error {
 	r.mu.Lock()
 	r.model.version = version
 	versionAlert := func() {}
-	if version != verifiedClaudeVersion {
-		versionAlert = r.warn("version", versionWarning(version, r.model.check))
-	} else { // back on the verified version (an update between restarts): no warning left over
+	if msg := versionWarning(version, r.model.check); msg != "" {
+		versionAlert = r.warn("version", msg)
+	} else { // back on a supported version (an update between restarts): no warning left over
 		r.warnings = slices.DeleteFunc(r.warnings, func(w model.HeadlessWarning) bool { return w.Kind == "version" })
 	}
 	r.mu.Unlock()

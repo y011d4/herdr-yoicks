@@ -386,23 +386,26 @@ func (s *server) paneTranscript(w http.ResponseWriter, r *http.Request, paneID s
 }
 
 // paneModel is an agent pane's model ("" when not known). A Claude pane's is its transcript's last
-// reply's ("" when it has no transcript here or no reply yet): its session and cwd are the State's
-// and its account's projects root the accounts cache's, so it asks herdr nothing. A Codex pane's is
-// what it was started on (account.PaneCodexModel). Any other agent has none.
+// reply's (claudeReply). A Codex pane's is what it was started on (account.PaneCodexModel). Any other agent has none.
 func (s *server) paneModel(paneID string) (string, error) {
 	st := s.state()
 	if st == nil {
 		return "", nil
 	}
-	p := st.Pane(paneID)
-	if p == nil || p.Agent == nil {
-		return "", nil
-	}
-	if account.IsCodex(p.Agent) {
+	if p := st.Pane(paneID); p != nil && p.Agent != nil && account.IsCodex(p.Agent) {
 		return account.PaneCodexModel(s.rpc, paneID)
 	}
-	if p.Agent.Session == "" {
-		return "", nil
+	m, _ := s.claudeReply(st, paneID)
+	return m, nil
+}
+
+// claudeReply is the model and the Claude Code version of a Claude pane's newest reply (transcript.LastReply; "" when it
+// has no transcript here or no reply yet, or isn't a Claude pane): its session and cwd are the State's and its account's
+// projects root the accounts cache's, so it asks herdr nothing.
+func (s *server) claudeReply(st *model.State, paneID string) (modelID, version string) {
+	p := st.Pane(paneID)
+	if p == nil || p.Agent == nil || p.Agent.Session == "" || account.IsCodex(p.Agent) {
+		return "", ""
 	}
 	var roots []string
 	if a := s.accounts.Accounts()[paneID]; a != nil {
@@ -413,7 +416,7 @@ func (s *server) paneModel(paneID string) (string, error) {
 		cwd = *p.Cwd
 	}
 	if file := transcript.Resolve(p.Agent.Session, cwd, roots); file != "" {
-		return transcript.LastModel(file), nil
+		return transcript.LastReply(file)
 	}
-	return "", nil
+	return "", ""
 }

@@ -2,6 +2,8 @@
 # The periodic check of Claude Code's headless mode: runs the claudelive test (the real
 # claude, haiku, a throwaway dir, the personal account) and writes the result to
 # <state>/canary.json ({at, version, ok, failed}), which the bridge shows and alerts on.
+# Its last line also says whether that version is in the supported list (internal/app/claude-versions.txt, the
+# nightly matrix's, run on a fake API): a failure on a listed one points at what only a real account sees.
 #
 #   sh scripts/claude-canary.sh            check, when Claude Code's version changed since the
 #                                          last check or that one is 24 h old
@@ -97,4 +99,6 @@ tmp=$(mktemp "$state/canary.json.XXXXXX") # its own: another run (a --force besi
 printf '{"at":%s,%s\n' "$now" "${result#"{"}" >"$tmp"
 mv "$tmp" "$state/canary.json"
 tmp=
-echo "claude check: $(cat "$state/canary.json")"
+listed="not in the supported list (internal/app/claude-versions.txt)"
+grep -qxF "$version" internal/app/claude-versions.txt 2>/dev/null && listed="in the supported list"
+echo "claude check: $(cat "$state/canary.json"); $version is $listed"

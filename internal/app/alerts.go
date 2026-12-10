@@ -70,6 +70,29 @@ func (s *server) checkClaude() {
 	})
 }
 
+// checkWorkerVersions puts on each Desk the workers of its account whose Claude Code, by their transcript's newest reply,
+// isn't a supported version (the minute's tick; a worker with no reply yet is left out until it has one).
+func (s *server) checkWorkerVersions() {
+	st := s.state()
+	if st == nil {
+		return
+	}
+	accounts := s.accounts.Accounts()
+	for _, h := range s.headless {
+		var workers [][2]string
+		for _, id := range model.AgentsOfAccount(st, accounts, h.account()) {
+			if _, v := s.claudeReply(st, id); v != "" {
+				name := "pane " + id
+				if n := st.Pane(id).Agent.HerdrName; n != nil && *n != "" {
+					name = *n
+				}
+				workers = append(workers, [2]string{name, v})
+			}
+		}
+		h.setWorkerVersions(workerVersionWarning(workers))
+	}
+}
+
 // deployFailed takes the line scripts/redeploy.sh leaves in <state>/deploy-failed when a deploy fails after it stopped
 // the bridge (it then starts the previous build again: this one) and wakes the first Desk meant to run with it, once:
 // the file goes either way.

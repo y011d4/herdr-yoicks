@@ -89,7 +89,7 @@ go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/app
 `scripts/claude-canary.sh` runs it periodically from the linked checkout and writes the result to
 `<state dir>/canary.json`. The bridge reads that file every minute. The
 state carries it as `claudeCheck` (Settings → Connection shows it), a failed check is a warning on each Desk, the
-"not verified" version warning tells the last check's result, and each failed check notifies once
+version warning ([below](#supported-versions)) tells the last check's result, and each failed check notifies once
 (ntfy, the PC, the app). The script runs the test only when Claude Code's version differs from the last check's
 or that check is 24 hours old (`--force` runs it now). An hourly systemd user timer runs it:
 
@@ -127,9 +127,27 @@ sh scripts/claude-matrix.sh 2.1.341   # about 5 s once downloaded; needs go, cur
 
 It prints the `PASS`/`FAIL` lines and `{version, ok, failed}` (`headless:<item>`, `tui:<item>`). Its output directory
 keeps the full output, with the requests the fake API got: a new endpoint a version calls shows there as a 404.
-CI runs it on the last 10 published versions, one job each (`.github/workflows/claude-matrix.yml`): nightly, by hand
-(optionally on given versions), and on a PR that changes the fake API or these tests. The run's summary has a table:
-each version, its Desk and worker checks, the items that failed.
+CI runs it on the last 10 published versions and the listed ones (below), one job each
+(`.github/workflows/claude-matrix.yml`): nightly, by hand (optionally on given versions), and on a PR that changes the
+list, the fake API or these tests. The run's summary has a table: each version, whether it is listed, its Desk and
+worker checks, the items that failed. Under it, a run over the last 10 says whether the list should change and what it
+should hold.
+
+### The supported versions {#supported-versions}
+
+[`internal/app/claude-versions.txt`](https://github.com/y011d4/herdr-yoicks/blob/main/internal/app/claude-versions.txt) lists
+the Claude Code versions Yoicks supports, one per line: the last 10 published that passed both checks, the Desk's and
+the worker's, one list for both. A version that falls out of the last 10 is dropped. The bridge embeds the list, the
+matrix weighs it, and `claude-canary.sh` says whether the version it checked is in it.
+
+On a version outside the list, nothing is refused; the Desk shows a warning:
+
+- **Its own `claude`** (`version`, at each start): the version is newer than the tested ones (not checked with
+  Yoicks yet), older than the supported ones (update it), or between them, with the last check's result. Like the
+  Desk's other warnings, it notifies once per session.
+- **Its workers** (`worker_version`): each agent of the Desk's Claude account whose newest reply in its transcript
+  was written by a version outside the list, by name and version, newer and older worded the same way. The bridge
+  looks about once a minute. It is only shown, with no notification, as it stands for as long as those workers run.
 
 ## Developing Yoicks {#developing}
 
@@ -163,5 +181,5 @@ gh release create v0.2.0 dist/release/* --title v0.2.0 --notes "…"
 ```
 
 The binaries are uploaded as built, uncompressed: their checksums are the ones committed with the
-tag, which `scripts/plugin-build.sh` checks on install. Name the verified herdr and Claude Code
-versions in the release notes.
+tag, which `scripts/plugin-build.sh` checks on install. Name the verified herdr version and the supported Claude
+Code versions ([the list](#supported-versions)) in the release notes.

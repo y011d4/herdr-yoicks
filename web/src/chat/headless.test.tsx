@@ -1074,7 +1074,7 @@ describe("a headless orchestrator's Desk", () => {
   it('shows its usage (old limits dimmed, the missing left out) and its warnings with what they offer', async () => {
     let cleared = 0;
     await desk(withPilot((p) => {
-      p.headless!.warnings.push({ kind: 'version', message: 'Claude Code 9.9.9 is not verified', since: Date.now(), actions: [] });
+      p.headless!.warnings.push({ kind: 'version', message: 'Claude Code 9.9.9 is newer than the tested versions (2.1.331–2.1.341): not checked with yoicks yet; it keeps running', since: Date.now(), actions: [] });
     }), { ...ACTIONS, clear: () => { cleared++; } });
     assert.deepEqual([...container.querySelectorAll('#desk-usage span')].map((e) => `${e.textContent}|${e.classList.contains('stale') ? 'stale' : ''}`), ['5h 35%|stale', ' · fable 47%|stale', ' · ctx 13%|']);
     const rows = [...container.querySelectorAll<HTMLElement>('.desk-warning')];

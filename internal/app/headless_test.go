@@ -85,7 +85,8 @@ func fakeClaudeEnv(t *testing.T) (log, home string) {
 		if fakeClaudeDir, fakeClaudeErr = os.MkdirTemp("", "fakeclaude"); fakeClaudeErr != nil {
 			return
 		}
-		build := exec.Command("go", "build", "-o", filepath.Join(fakeClaudeDir, "claude"), "./tools/fakeclaude")
+		// its default version the newest supported one: no version warning, whatever the list holds
+		build := exec.Command("go", "build", "-ldflags=-X main.defaultVersion="+newestSupported(), "-o", filepath.Join(fakeClaudeDir, "claude"), "./tools/fakeclaude")
 		build.Dir = filepath.Join("..", "..")
 		if out, err := build.CombinedOutput(); err != nil {
 			fakeClaudeErr = fmt.Errorf("%v\n%s", err, out)
@@ -1070,7 +1071,8 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 		if w := warning(v, "canary"); !strings.Contains(w, failedFirst) {
 			t.Errorf("after %s: canary %q", action, w)
 		}
-		if w := warning(v, "version"); !strings.Contains(w, "Claude Code 2.1.330 is not verified") || !strings.Contains(w, "the last check "+failedFirst) {
+		if w := warning(v, "version"); !strings.Contains(w, "Claude Code 2.1.330 is older than the supported versions ("+supportedRange()+"): update it") ||
+			!strings.Contains(w, "the last check "+failedFirst) {
 			t.Errorf("after %s: version %q", action, w)
 		}
 	}
@@ -1086,18 +1088,25 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 	if n := nAlerts(); n != 2 {
 		t.Errorf("%d alerts: %q", n, alerts)
 	}
-	// Claude Code back on the verified version, updated before an automatic restart: the version warning goes. The
+	// Claude Code on a supported version, updated before an automatic restart: the version warning goes. The
 	// update is the claude binary, as on a PC: a runner's def (its Env too) is read unlocked, never written once it runs
 	updated := filepath.Join(t.TempDir(), "claude")
-	os.WriteFile(updated, []byte("#!/bin/sh\nexport FAKECLAUDE_VERSION="+verifiedClaudeVersion+"\nexec '"+os.Getenv("YOICKS_CLAUDE_BIN")+"' \"$@\"\n"), 0o700)
+	os.WriteFile(updated, []byte("#!/bin/sh\nexport FAKECLAUDE_VERSION="+newestSupported()+"\nexec '"+os.Getenv("YOICKS_CLAUDE_BIN")+"' \"$@\"\n"), 0o700)
 	t.Setenv("YOICKS_CLAUDE_BIN", updated)
 	b.restarted(t) // a crash, then the automatic restart (not a Clear, which drops every warning)
 	if w := warning(b.view(t), "version"); w != "" {
-		t.Errorf("the verified version still warned: %q", w)
+		t.Errorf("a supported version still warned: %q", w)
 	}
 	b.srv.checkClaude()
 	if w := warning(b.view(t), "version"); w != "" {
 		t.Errorf("a check brought the version warning back: %q", w)
+	}
+	// the same version once the list drops it (an update of claude-versions.txt): its next start warns, as newer
+	dropped := newestSupported()
+	withoutVersion(t, dropped)
+	b.restarted(t)
+	if w := warning(b.view(t), "version"); !strings.HasPrefix(w, "Claude Code "+dropped+" is newer than the tested versions (") {
+		t.Errorf("a version dropped from the list: %q", w)
 	}
 	// a file that isn't a whole check is none; and without a headless entry it isn't read at all
 	os.WriteFile(filepath.Join(state, "canary.json"), []byte(`{"at":1,"ok":fal`), 0o600)

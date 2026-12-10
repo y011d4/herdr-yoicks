@@ -83,7 +83,7 @@ go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/app
 ブリッジは、このファイルを毎分読みます。
 結果は state の `claudeCheck` に入ります (Settings の Connection にも出ます)。
 確認が失敗すると、Desk それぞれに警告が出ます。
-"not verified" という版の警告は、最後の確認の結果も伝えます。
+版の警告 ([後述](#supported-versions)) は、最後の確認の結果も伝えます。
 失敗した確認は、それぞれ一度だけ通知されます (ntfy、PC、アプリ)。
 スクリプトがテストを実行するのは、Claude Code の版が最後の確認のときと違うときか、その確認から 24 時間たったときだけです (`--force` を付けるとすぐに実行します)。
 1 時間ごとの systemd のユーザータイマーがスクリプトを実行します:
@@ -119,9 +119,27 @@ sh scripts/claude-matrix.sh 2.1.341   # about 5 s once downloaded; needs go, cur
 
 `PASS`/`FAIL` の行と `{version, ok, failed}` (`headless:<item>`、`tui:<item>`) を表示します。
 出力ディレクトリには、偽の API が受けたリクエストを含む全出力が残ります。版が新しいエンドポイントを呼ぶと、そこに 404 として出ます。
-CI は、公開された最新の 10 版でこれを 1 版 1 ジョブで実行します (`.github/workflows/claude-matrix.yml`)。
-実行するのは毎晩、手動 (版を指定することもできます)、偽の API かこれらのテストを変える PR のときです。
-実行のサマリーには、版ごとに Desk とワーカーの結果と、失敗した項目の表が出ます。
+CI は、公開された最新の 10 版と、一覧 (後述) にある版で、これを 1 版 1 ジョブで実行します (`.github/workflows/claude-matrix.yml`)。
+実行するのは毎晩、手動 (版を指定することもできます)、一覧か偽の API かこれらのテストを変える PR のときです。
+実行のサマリーには、版ごとに一覧にあるかどうか、Desk とワーカーの結果、失敗した項目の表が出ます。
+最新の 10 版での実行では、その下に、一覧を変えるべきかどうかと、一覧に入るべき版が出ます。
+
+### 対応する版 {#supported-versions}
+
+[`internal/app/claude-versions.txt`](https://github.com/y011d4/herdr-yoicks/blob/main/internal/app/claude-versions.txt) は、
+Yoicks が対応する Claude Code の版を 1 行に 1 つずつ並べた一覧です。
+公開された最新の 10 版のうち、Desk とワーカーの両方の確認を通ったものが入ります。一覧は両方で 1 つです。
+最新の 10 版から外れた版は外します。
+ブリッジはこの一覧を埋め込み、マトリクスはこれと結果を照らし合わせ、`claude-canary.sh` は確かめた版が一覧にあるかを伝えます。
+
+一覧にない版でも、何も拒みません。Desk に警告が出ます:
+
+- **Desk 自身の `claude`** (`version`。起動のたびに): その版が確認済みの版より新しい (まだ Yoicks で確かめていない) のか、
+  対応する版より古い (更新してください) のか、その間なのかを、最後の確認の結果と一緒に伝えます。
+  Desk のほかの警告と同じく、セッションごとに 1 回通知します。
+- **ワーカー** (`worker_version`): Desk の Claude アカウントのエージェントのうち、transcript の最新の返答を一覧にない版が書いたものを、
+  名前と版で挙げます。新しい版と古い版は同じように言い分けます。ブリッジはおよそ 1 分ごとに確かめます。
+  そのワーカーが動いている間ずっと続くものなので、表示だけで、通知はしません。
 
 ## Yoicks の開発 {#developing}
 
@@ -154,5 +172,5 @@ gh release create v0.2.0 dist/release/* --title v0.2.0 --notes "…"
 ```
 
 バイナリは作ったまま、圧縮せずに上げます。そのチェックサムはタグと一緒にコミットしたもので、
-`scripts/plugin-build.sh` がインストールのときに照らし合わせます。リリースノートには、確認した herdr と
-Claude Code の版を書いてください。
+`scripts/plugin-build.sh` がインストールのときに照らし合わせます。リリースノートには、確認した herdr の版と、
+対応する Claude Code の版 ([一覧](#supported-versions)) を書いてください。

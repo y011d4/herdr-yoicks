@@ -353,14 +353,14 @@ func LastMatch(items []model.TimelineItem, pred func(model.TimelineItem) bool) *
 	return nil
 }
 
-// lastModelMaxBytes is how far back LastModel looks for a reply.
+// lastModelMaxBytes is how far back LastReply looks for a reply.
 const lastModelMaxBytes = 8 * 1024 * 1024
 
-// LastModel is the model of the newest reply in a transcript (an assistant line's message.model, so a /model switch
+// LastReply is the model of the newest reply in a transcript (an assistant line's message.model, so a /model switch
 // shows from its first reply on), not a subagent's (a sidechain) nor Claude Code's own (`<synthetic>`: an API error,
-// say). "" when none is within lastModelMaxBytes of the end (a fresh session) or the file can't be read.
-func LastModel(file string) string {
-	found := ""
+// say), and the Claude Code version that wrote it (the line's version: the one running, once it has replied). "" when
+// none is within lastModelMaxBytes of the end (a fresh session) or the file can't be read.
+func LastReply(file string) (modelID, version string) {
 	scanLinesBack(file, lastModelMaxBytes, func(line string) bool {
 		if !strings.Contains(line, `"assistant"`) {
 			return false
@@ -368,6 +368,7 @@ func LastModel(file string) string {
 		var l struct {
 			Type        string `json:"type"`
 			IsSidechain bool   `json:"isSidechain"`
+			Version     string `json:"version"`
 			Message     struct {
 				Model string `json:"model"`
 			} `json:"message"`
@@ -375,10 +376,10 @@ func LastModel(file string) string {
 		if json.Unmarshal([]byte(line), &l) != nil || l.Type != "assistant" || l.IsSidechain || l.Message.Model == "" || l.Message.Model == "<synthetic>" {
 			return false
 		}
-		found = l.Message.Model
+		modelID, version = l.Message.Model, l.Version
 		return true
 	})
-	return found
+	return modelID, version
 }
 
 // scanLinesBack calls hit on the file's lines, newest first, reading backwards from EOF in 1 MiB chunks (at most

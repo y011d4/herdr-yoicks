@@ -192,6 +192,7 @@ func newServer(cfg desk.Config, client *herdr.Client, web fs.FS, rules string) *
 			select {
 			case <-t.C:
 				s.checkClaude()
+				s.checkWorkerVersions()
 				desk.Tighten(s.cfg.File, s.cfg.DataDir)
 				s.stopGoneDesks()
 				s.checkConfig()
