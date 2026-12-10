@@ -19,17 +19,18 @@ import (
 // newestSupported is the newest listed version: what a test's Claude Code says it is when no warning should come.
 func newestSupported() string { return supportedVersions[len(supportedVersions)-1] }
 
-// withoutVersion runs the rest of the test on the list without v (as a list update drops it).
-func withoutVersion(t *testing.T, v string) {
+// withVersions runs the rest of the test on list (oldest first) as the supported versions: a test never depends on the
+// embedded list's content or length (a list update drops versions, and one of the last 10 may fail).
+func withVersions(t *testing.T, list ...string) {
 	t.Helper()
 	old := supportedVersions
-	supportedVersions = slices.DeleteFunc(slices.Clone(old), func(s string) bool { return s == v })
+	supportedVersions = list
 	t.Cleanup(func() { supportedVersions = old })
 }
 
 func TestParseVersions(t *testing.T) {
-	// the embedded file: at least the last 10 published, oldest first, each once
-	if n := len(supportedVersions); n < 10 || !slices.IsSortedFunc(supportedVersions, func(a, b string) int {
+	// the embedded file: oldest first (each once and at least one: parseVersions')
+	if !slices.IsSortedFunc(supportedVersions, func(a, b string) int {
 		if atLeast(a, b) {
 			return 1
 		}
@@ -66,16 +67,15 @@ func TestVersionStanding(t *testing.T) {
 // A Desk's warning words newer and older apart, with the range and the last check; a listed version has none, and one
 // the list drops has one.
 func TestVersionWarning(t *testing.T) {
-	newest, oldest, r := newestSupported(), supportedVersions[0], supportedRange()
-	if !strings.HasPrefix(r, oldest+"–") || !strings.HasSuffix(r, "–"+newest) {
-		t.Errorf("range %q", r)
-	}
+	withVersions(t, "2.1.331", "2.1.335", "2.1.341")
+	r := "2.1.331–2.1.341"
 	check := &model.ClaudeCheck{At: time.Date(2026, 12, 10, 9, 0, 0, 0, time.Local).UnixMilli(), Version: "2.1.330", OK: false, Failed: []string{"resume"}}
 	for v, want := range map[string]string{
-		newest:      "",
-		oldest:      "",
-		"99.0.0":    "Claude Code 99.0.0 is newer than the tested versions (" + r + "): not checked with yoicks yet; it keeps running; no check has run (scripts/claude-canary.sh)",
+		"2.1.341":   "",
+		"2.1.331":   "",
+		"99.0.0":    "Claude Code 99.0.0 is newer than the supported versions (" + r + "): not in the list yet; it keeps running; no check has run (scripts/claude-canary.sh)",
 		"1.0.0":     "Claude Code 1.0.0 is older than the supported versions (" + r + "): update it; it keeps running; no check has run (scripts/claude-canary.sh)",
+		"2.1.338":   "Claude Code 2.1.338 isn't among the supported versions (" + r + "); it keeps running; no check has run (scripts/claude-canary.sh)",
 		"0.0.0-e2e": "Claude Code 0.0.0-e2e isn't among the supported versions (" + r + "); it keeps running; no check has run (scripts/claude-canary.sh)",
 	} {
 		if got := versionWarning(v, nil); got != want {
@@ -85,28 +85,28 @@ func TestVersionWarning(t *testing.T) {
 	if got := versionWarning("1.0.0", check); !strings.HasSuffix(got, "; it keeps running; the last check failed on 2026-12-10 09:00 (2.1.330: resume)") {
 		t.Errorf("with a check: %q", got)
 	}
-	withoutVersion(t, newest)
-	if got := versionWarning(newest, nil); !strings.HasPrefix(got, "Claude Code "+newest+" is newer than the tested versions (") {
+	withVersions(t, "2.1.331", "2.1.335") // 2.1.341 dropped
+	if got := versionWarning("2.1.341", nil); !strings.HasPrefix(got, "Claude Code 2.1.341 is newer than the supported versions (2.1.331–2.1.335): ") {
 		t.Errorf("dropped from the list: %q", got)
 	}
 }
 
 // The workers' warning names each one outside the list with its version, newer and older worded apart; none for none.
 func TestWorkerVersionWarning(t *testing.T) {
-	newest := newestSupported()
+	withVersions(t, "2.1.331", "2.1.341")
 	if got := workerVersionWarning(nil); got != "" {
 		t.Errorf("none: %q", got)
 	}
-	if got := workerVersionWarning([][2]string{{"w1", newest}, {"w2", supportedVersions[0]}}); got != "" {
+	if got := workerVersionWarning([][2]string{{"w1", "2.1.341"}, {"w2", "2.1.331"}}); got != "" {
 		t.Errorf("all listed: %q", got)
 	}
-	want := "Workers on Claude Code outside the supported versions (" + supportedRange() + "): w2 1.0.0 (older: update it), w3 99.0.0 (newer: not tested yet), " +
+	want := "Workers on Claude Code outside the supported versions (2.1.331–2.1.341): w2 1.0.0 (older: update it), w3 99.0.0 (newer: not in the list yet), " +
 		"pane p4 0.0.0-x (not among them); they keep running"
-	if got := workerVersionWarning([][2]string{{"w1", newest}, {"w2", "1.0.0"}, {"w3", "99.0.0"}, {"pane p4", "0.0.0-x"}}); got != want {
+	if got := workerVersionWarning([][2]string{{"w1", "2.1.341"}, {"w2", "1.0.0"}, {"w3", "99.0.0"}, {"pane p4", "0.0.0-x"}}); got != want {
 		t.Errorf("got  %q\nwant %q", got, want)
 	}
-	withoutVersion(t, newest)
-	if got := workerVersionWarning([][2]string{{"w1", newest}}); !strings.HasSuffix(got, ": w1 "+newest+" (newer: not tested yet); they keep running") {
+	withVersions(t, "2.1.331") // 2.1.341 dropped
+	if got := workerVersionWarning([][2]string{{"w1", "2.1.341"}}); !strings.HasSuffix(got, ": w1 2.1.341 (newer: not in the list yet); they keep running") {
 		t.Errorf("dropped from the list: %q", got)
 	}
 }
@@ -115,6 +115,7 @@ func TestWorkerVersionWarning(t *testing.T) {
 // stopped one too), named with its version, by its transcript's newest reply; never alerted, kept across the Desk's
 // start or Clear; gone once every worker is on a listed version, back when the list drops one.
 func TestWorkerVersionCheck(t *testing.T) {
+	withVersions(t, "2.1.331", "2.1.341")
 	config := t.TempDir()
 	acct := account.ForConfigDir(config, "")
 	write := func(session, version string) { // a reply of that version, its newest line
@@ -152,8 +153,7 @@ func TestWorkerVersionCheck(t *testing.T) {
 		}
 		return model.HeadlessWarning{}
 	}
-	r := supportedRange()
-	if w := warning(); w.Message != "Workers on Claude Code outside the supported versions ("+r+"): w8 1.0.0 (older: update it), w9 99.0.0 (newer: not tested yet); they keep running" ||
+	if w := warning(); w.Message != "Workers on Claude Code outside the supported versions (2.1.331–2.1.341): w8 1.0.0 (older: update it), w9 99.0.0 (newer: not in the list yet); they keep running" ||
 		w.Since == 0 || len(w.Actions) != 0 {
 		t.Fatalf("warning %+v", w)
 	}
@@ -163,17 +163,16 @@ func TestWorkerVersionCheck(t *testing.T) {
 	if v, _ := h.view(); len(v.Warnings) != 1 {
 		t.Errorf("after a reset: %+v", v.Warnings)
 	}
-	write("5e55-9", newestSupported()) // updated and resumed
+	write("5e55-9", "2.1.341") // updated and resumed
 	if w := warning(); !strings.HasSuffix(w.Message, ": w8 1.0.0 (older: update it); they keep running") {
 		t.Errorf("one left: %+v", w)
 	}
-	write("5e55-8", supportedVersions[0])
+	write("5e55-8", "2.1.331")
 	if w := warning(); w.Kind != "" {
 		t.Errorf("all listed: %+v", w)
 	}
-	dropped := newestSupported()
-	withoutVersion(t, dropped)
-	if w := warning(); !strings.HasSuffix(w.Message, ": w9 "+dropped+" (newer: not tested yet); they keep running") {
+	withVersions(t, "2.1.331") // 2.1.341 dropped
+	if w := warning(); !strings.HasSuffix(w.Message, ": w9 2.1.341 (newer: not in the list yet); they keep running") {
 		t.Errorf("dropped from the list: %+v", w)
 	}
 	b.srv.bg.Wait()

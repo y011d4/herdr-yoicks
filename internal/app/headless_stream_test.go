@@ -258,7 +258,7 @@ func TestHeadlessStream(t *testing.T) {
 		}
 		m := hlModel{}
 		st := m.apply([]byte(strings.Replace(lineInit, `"`+newestSupported()+`"`, `"99.0.0"`, 1)), 0)
-		if st.Fatal != "" || warningKinds([]hlStep{st})[0] != "version" || !strings.HasPrefix(st.Warnings[0].Message, "Claude Code 99.0.0 is newer than the tested versions") {
+		if st.Fatal != "" || warningKinds([]hlStep{st})[0] != "version" || !strings.HasPrefix(st.Warnings[0].Message, "Claude Code 99.0.0 is newer than the supported versions") {
 			t.Errorf("version: %+v", st)
 		}
 		// later inits (each turn has one) aren't checked again

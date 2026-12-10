@@ -395,21 +395,21 @@ func (s *server) paneModel(paneID string) (string, error) {
 	if p := st.Pane(paneID); p != nil && p.Agent != nil && account.IsCodex(p.Agent) {
 		return account.PaneCodexModel(s.rpc, paneID)
 	}
-	m, _ := s.claudeReply(st, paneID)
+	m, _ := s.claudeReply(st, paneID, s.accounts.Accounts()[paneID])
 	return m, nil
 }
 
 // claudeReply is the model and the Claude Code version of a Claude pane's newest reply (transcript.LastReply; "" when it
 // has no transcript here or no reply yet, or isn't a Claude pane): its session and cwd are the State's and its account's
-// projects root the accounts cache's, so it asks herdr nothing.
-func (s *server) claudeReply(st *model.State, paneID string) (modelID, version string) {
+// projects root (acct, nil: not known) the accounts cache's, so it asks herdr nothing.
+func (s *server) claudeReply(st *model.State, paneID string, acct *string) (modelID, version string) {
 	p := st.Pane(paneID)
 	if p == nil || p.Agent == nil || p.Agent.Session == "" || account.IsCodex(p.Agent) {
 		return "", ""
 	}
 	var roots []string
-	if a := s.accounts.Accounts()[paneID]; a != nil {
-		roots = []string{*a}
+	if acct != nil {
+		roots = []string{*acct}
 	}
 	cwd := "" // none: the session is looked for in every project dir
 	if p.Cwd != nil {

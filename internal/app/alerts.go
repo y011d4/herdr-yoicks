@@ -77,11 +77,16 @@ func (s *server) checkWorkerVersions() {
 	if st == nil {
 		return
 	}
-	accounts := s.accounts.Accounts()
+	accounts, versions := s.accounts.Accounts(), map[string]string{} // each pane read once, whatever Desks share its account
 	for _, h := range s.headless {
 		var workers [][2]string
 		for _, id := range model.AgentsOfAccount(st, accounts, h.account()) {
-			if _, v := s.claudeReply(st, id); v != "" {
+			v, seen := versions[id]
+			if !seen {
+				_, v = s.claudeReply(st, id, accounts[id])
+				versions[id] = v
+			}
+			if v != "" {
 				name := "pane " + id
 				if n := st.Pane(id).Agent.HerdrName; n != nil && *n != "" {
 					name = *n

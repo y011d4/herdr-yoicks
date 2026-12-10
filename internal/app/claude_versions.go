@@ -58,8 +58,8 @@ func mustVersions(text string) []string {
 }
 
 // versionStanding is Claude Code version v against list (oldest first): "" listed, "newer" than every listed one (not
-// tested yet), "older" than every one (no longer supported), else "unlisted" (one between them the matrix didn't pass,
-// or not a version number).
+// tested yet, or it failed), "older" than every one (no longer supported), else "unlisted" (one between them the matrix
+// didn't pass, or not a version number).
 func versionStanding(v string, list []string) string {
 	switch {
 	case slices.Contains(list, v):
@@ -87,7 +87,7 @@ func versionWarning(version string, check *model.ClaudeCheck) string {
 	case "":
 		return ""
 	case "newer":
-		what = " is newer than the tested versions (" + supportedRange() + "): not checked with yoicks yet"
+		what = " is newer than the supported versions (" + supportedRange() + "): not in the list yet"
 	case "older":
 		what = " is older than the supported versions (" + supportedRange() + "): update it"
 	default:
@@ -107,7 +107,7 @@ func workerVersionWarning(workers [][2]string) string {
 	for _, w := range workers {
 		switch versionStanding(w[1], supportedVersions) {
 		case "newer":
-			off = append(off, w[0]+" "+w[1]+" (newer: not tested yet)")
+			off = append(off, w[0]+" "+w[1]+" (newer: not in the list yet)")
 		case "older":
 			off = append(off, w[0]+" "+w[1]+" (older: update it)")
 		case "unlisted":

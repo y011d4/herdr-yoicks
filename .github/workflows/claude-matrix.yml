@@ -131,8 +131,9 @@ jobs:
 
   # One table for the run (the job's summary page), from each version's result.json, each version marked when the
   # supported list (internal/app/claude-versions.txt) has it; then, on a run over the last 10, whether that list should
-  # change: it holds the last 10 that passed both checks, Desk and worker, and nothing older. Red when any version
-  # failed or gave no result. results.json (every version's {version, ok, failed}) is what a later step builds on.
+  # change: it holds the last 10 that passed both checks, Desk and worker, and nothing older (no advice while one of
+  # them gave no result, its job failing before its checks). Red when any version failed or gave no result.
+  # results.json (every version's {version, ok, failed}) is what a later step builds on.
   summary:
     needs: [versions, check]
     if: always() && needs.versions.result == 'success'
@@ -180,18 +181,22 @@ jobs:
             printf '%s\n' "$listed" | grep -qxF "$v" && in=yes
             echo "| $v | $in | $(cell "$d" headless) | $(cell "$d" tui) | ${failed:-} |" >> "$GITHUB_STEP_SUMMARY"
           done | jq -s . > results.json
-          # versions <jq expression over $listed, $last, $passed and $want, what the list should hold>: those versions,
-          # oldest first, space-separated
+          # versions <jq expression over $listed, $last, $passed, $want (what the list should hold) and $missing (no
+          # result: the job failed before its checks, a download say)>: those versions, oldest first, space-separated
           versions() {
             jq -r --arg listed "$listed" --argjson last "$LAST" "(\$listed | split(\"\n\")) as \$listed
-              | map(select(.ok) | .version) as \$passed | (\$last - (\$last - \$passed)) as \$want | $1 | join(\" \")" results.json | tr ' ' '\n' | sort -V | paste -sd' ' -
+              | map(select(.ok) | .version) as \$passed | (\$last - (\$last - \$passed)) as \$want
+              | map(select(.failed == [\"no result\"]) | .version) as \$missing | $1 | join(\" \")" results.json | tr ' ' '\n' | sort -V | paste -sd' ' -
           }
           {
             echo
             echo "#### The supported list"
             echo
+            missing=$(versions '$last - ($last - $missing)')
             if [ "$LAST" = "[]" ]; then
               echo "Versions given by hand: only a run over the last 10 weighs the list."
+            elif [ -n "$missing" ]; then
+              echo "No result for $missing (its job failed before its checks): run again before weighing the list."
             else
               want=$(versions '$want') add=$(versions '$want - $listed') drop=$(versions '$listed - $want')
               failed=$(versions '$last - $passed')

@@ -142,8 +142,8 @@ matrix weighs it, and `claude-canary.sh` says whether the version it checked is 
 
 On a version outside the list, nothing is refused; the Desk shows a warning:
 
-- **Its own `claude`** (`version`, at each start): the version is newer than the tested ones (not checked with
-  Yoicks yet), older than the supported ones (update it), or between them, with the last check's result. Like the
+- **Its own `claude`** (`version`, at each start): the version is newer than the supported ones (not in the
+  list yet: untested, or it failed), older than them (update it), or between them, with the last check's result. Like the
   Desk's other warnings, it notifies once per session.
 - **Its workers** (`worker_version`): each agent of the Desk's Claude account whose newest reply in its transcript
   was written by a version outside the list, by name and version, newer and older worded the same way. The bridge

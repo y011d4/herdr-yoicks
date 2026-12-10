@@ -1103,9 +1103,9 @@ func TestHeadlessClaudeCheck(t *testing.T) {
 	}
 	// the same version once the list drops it (an update of claude-versions.txt): its next start warns, as newer
 	dropped := newestSupported()
-	withoutVersion(t, dropped)
+	withVersions(t, "1.0.0", "2.0.0")
 	b.restarted(t)
-	if w := warning(b.view(t), "version"); !strings.HasPrefix(w, "Claude Code "+dropped+" is newer than the tested versions (") {
+	if w := warning(b.view(t), "version"); !strings.HasPrefix(w, "Claude Code "+dropped+" is newer than the supported versions (1.0.0–2.0.0): not in the list yet") {
 		t.Errorf("a version dropped from the list: %q", w)
 	}
 	// a file that isn't a whole check is none; and without a headless entry it isn't read at all

@@ -173,7 +173,7 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   `version`), the minute's `checkWorkerVersions`: one `worker_version` warning naming each (`workerVersionWarning`),
   shown only, never alerted (it stands as long as they run), kept across a start or Clear. Nothing is refused. Tests
   never depend on the list's content: fakeclaude is built with the newest listed version as its default
-  (`-ldflags -X main.defaultVersion`), the stream tests' init carries it, and `withoutVersion` drops one for a test.
+  (`-ldflags -X main.defaultVersion`), the stream tests' init carries it, and the rest swap in a list of their own (`withVersions`).
 - The `mcp_call` warning doesn't read Claude Code's error text: the MCP middleware notes the
   `_meta["claudecode/toolUseId"]` of each `tools/call` (`served`), the stream model reports each yoicks
   tool's result, and an `is_error` one for an id never served failed before reaching the bridge.
