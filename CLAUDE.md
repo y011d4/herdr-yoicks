@@ -98,7 +98,7 @@ The web UI from source against a dev bridge (Vite on :5174): `web/CLAUDE.md`.
   (https://yoicks.y011d4.com/vrt/) and the required `screenshots` status: pending while any component shot differs and
   the user hasn't approved exactly those pixels. The full-screen shots are shown, never gated. By hand, and the fixture
   rules (made-up data only: the shots are public): `tools/e2e/CLAUDE.md`.
-- **Bundle budgets** (`embed_test.go`): a cold open as sent (brotli) ≤ 230,000 bytes, the JS raw ≤ 730,000 bytes. Over
+- **Bundle budgets** (`embed_test.go`): a cold open as sent (brotli) ≤ 230,000 bytes, the JS raw ≤ 731,000 bytes. Over
   either, look at what grew first; a budget is raised only with the user's approval, in its PR.
 - **Service worker**: the build generates `CACHE_VERSION` and the SW's asset list; never edit them by hand.
 
