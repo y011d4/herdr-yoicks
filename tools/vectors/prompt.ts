@@ -63,6 +63,22 @@ const screens: Array<[string, string]> = [
     '',
     ' Esc to cancel · Tab to amend',
   ].join('\n')],
+  // The countdown to an auto-block, wrapped (its one-line form: testdata/ask-dialog/permission-countdown.txt).
+  ['permission prompt counting down, wrapped', [
+    '─'.repeat(64),
+    ' Bash command',
+    ' rm -rf /tmp/made-up/build-output',
+    ' Dangerous rm operation on /tmp/made-up/build-output',
+    ' ⚠ Claude Code will automatically block this request in about 2',
+    ' minutes, to avoid holding up an unattended session',
+    '',
+    '',
+    ' Do you want to proceed?',
+    ' ❯ 1. Yes',
+    '   2. No',
+    '',
+    ' Esc to cancel · Tab to amend',
+  ].join('\n')],
   ['multi-select AskUserQuestion with its Submit row', [
     '──────────────────────────────────────────────────────────────────────────',
     '←  ☐ Toppings  ✔ Submit  →',

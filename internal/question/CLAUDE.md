@@ -60,3 +60,11 @@ a `Clock`); `prompt.go`, pure, a permission prompt's `ParsePrompt` and `PromptId
   whole command, wrapped (each line after `│ `), so its top rule can be far above the options (14 lines for a
   five-line command).
   Shapes in `testdata/ask-dialog/permission*.txt`, made-up content.
+- **A dialog counts down to its auto-block** (2.1.332: seen on a worker's permission, the rest read in its source):
+  while an unattended session waits, a permission's box (after its reason, above `Do you want…`) and an
+  AskUserQuestion's review (above `Submit answers`) draw `⚠ Claude Code will automatically block this request in 1:54,
+  to avoid holding up an unattended session`, redrawn each second (`in about 2 minutes` with reduced motion), wrapped
+  at another space on a narrow pane as the time gets shorter; at 0 the request is denied and the dialog goes.
+  `countdown` (prompt.go; prompt.ts's `COUNTDOWN`) takes it out of a prompt's identity and of `askText`'s lines, or
+  every answer 409s (`permission-countdown.txt`). The dialog gone, a prompt's answer is a 409 `prompt_changed` at
+  once, a question's a 409 `question_changed`.

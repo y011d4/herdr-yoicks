@@ -226,6 +226,31 @@ describe('a permission dialog', () => {
   }
 });
 
+// As TestPromptIdentityIgnoresTheCountdown: an unattended session's dialog counts down to its auto-block, a new text each
+// second, wrapped at another word on a narrow pane as the time gets shorter; the identity holds through it, or every
+// answer 409s, and anything else in the dialog still changes it.
+describe('a permission dialog counting down to its auto-block', () => {
+  const screen = readFileSync(new URL('../../../testdata/ask-dialog/permission-countdown.txt', import.meta.url), 'utf8');
+  it('keeps its identity a second on', () => assert.equal(promptIdentity(screen.replace('in 1:54,', 'in 1:53,')), promptIdentity(screen)));
+  it('gets another identity when the rest of it changes', () => {
+    for (const [from, to] of [['/build-output\n', '/other\n'], ['Dangerous rm', 'Dangerous mv'], ['block this request in 1:54', 'allow this request in 1:54']]) {
+      assert.notEqual(promptIdentity(screen.replace(from, to)), promptIdentity(screen), from);
+    }
+    // its words above it, in a command, aren't the countdown's start: what is between still counts
+    const grep = screen.replaceAll('rm -rf /tmp/made-up/build-output', 'grep -rn "⚠ Claude Code will automatically block" /tmp/made-up');
+    assert.notEqual(promptIdentity(grep.replace('/tmp/made-up\n', '/tmp/other\n')), promptIdentity(grep));
+  });
+  it('keeps its identity wrapped elsewhere', () => {
+    const narrow = (...countdown: string[]): string => ['─'.repeat(64), ' Bash command', ' rm -rf /tmp/made-up/build-output',
+      ' Dangerous rm operation on /tmp/made-up/build-output', ...countdown, '', '', ' Do you want to proceed?', ' ❯ 1. Yes', '   2. No', '',
+      ' Esc to cancel · Tab to amend'].join('\n');
+    const head = ' ⚠ Claude Code will automatically block this request in ';
+    const ten = promptIdentity(narrow(`${head}10:00,`, ' to avoid holding up an unattended session'));
+    assert.equal(promptIdentity(narrow(`${head}9:59, to`, ' avoid holding up an unattended session')), ten);
+    assert.equal(promptIdentity(narrow(`${head}about 2`, ' minutes, to avoid holding up an unattended session')), ten);
+  });
+});
+
 // As TestPromptIdentityTakesEdgesInTheContentForContent: a line in a box's content that looks like an edge (a rule in a
 // diff's line or a command's, a command's line starting with ✓) is no box top, or two prompts that differ above it would
 // share an identity.

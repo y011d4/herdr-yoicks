@@ -165,6 +165,23 @@ func TestAskRegion(t *testing.T) {
 	}
 }
 
+// The review draws the permission's countdown to its auto-block too (prompt_test.go's
+// TestPromptIdentityIgnoresTheCountdown), between the answers and Submit answers: its ticking is no key's change, and
+// it is no answer's text.
+func TestReviewCountdown(t *testing.T) {
+	review := dialog(t, "review.txt")
+	at := func(time string) string {
+		return strings.Replace(review, "\n\n❯ 1. Submit", "\n\n⚠ Claude Code will automatically block this request in "+time+
+			", to avoid holding up an unattended session\n\n❯ 1. Submit", 1)
+	}
+	if askRegion(at("1:54")) != askRegion(at("1:53")) {
+		t.Error("a second on, the review's part of the screen changed")
+	}
+	if got, want := parseAsk(at("1:54")), parseAsk(review); !slices.Equal(got.answers, want.answers) || got.submit != want.submit || got.unanswered {
+		t.Errorf("answers %q, submit %d, unanswered %v", got.answers, got.submit, got.unanswered)
+	}
+}
+
 func TestAskNext(t *testing.T) {
 	type want struct {
 		key           Key

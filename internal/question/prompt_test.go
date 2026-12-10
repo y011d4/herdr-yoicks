@@ -125,6 +125,51 @@ func TestPermissionDialogs(t *testing.T) {
 	}
 }
 
+// While an unattended session waits on a dialog, Claude Code counts down to the request's auto-block inside it, a new
+// text each second ("in 1:54", "in about 2 minutes" with reduced motion), which a narrow pane wraps at another word as
+// the time gets shorter (testdata/ask-dialog/permission-countdown.txt, as drawn, made-up content). The identity holds
+// through it, or every answer 409s; anything else in the dialog still changes it.
+func TestPromptIdentityIgnoresTheCountdown(t *testing.T) {
+	screen := dialog(t, "permission-countdown.txt")
+	id := PromptIdentity(screen)
+	if !strings.Contains(id, "Dangerous rm operation") {
+		t.Fatalf("%q", id)
+	}
+	if got := PromptIdentity(strings.Replace(screen, "in 1:54,", "in 1:53,", 1)); got != id {
+		t.Errorf("a second on:\n%s\n---\n%s", id, got)
+	}
+	for _, c := range [][2]string{{"rm -rf /tmp/made-up/build-output\n", "rm -rf /tmp/made-up/other\n"},
+		{"Dangerous rm", "Dangerous mv"}, {"block this request in 1:54", "allow this request in 1:54"}} {
+		if PromptIdentity(strings.Replace(screen, c[0], c[1], 1)) == id {
+			t.Errorf("%q → %q left it as it was", c[0], c[1])
+		}
+	}
+	// its words above it, in a command, aren't the countdown's start: what is between still counts
+	grep := strings.ReplaceAll(screen, "rm -rf /tmp/made-up/build-output", `grep -rn "⚠ Claude Code will automatically block" /tmp/made-up`)
+	if PromptIdentity(strings.Replace(grep, "/tmp/made-up\n", "/tmp/other\n", 1)) == PromptIdentity(grep) {
+		t.Error("a command quoting the countdown's words changed, its identity didn't")
+	}
+	narrow := func(countdown ...string) string {
+		return lines(append(append([]string{strings.Repeat("─", 64), " Bash command", " rm -rf /tmp/made-up/build-output",
+			" Dangerous rm operation on /tmp/made-up/build-output"}, countdown...),
+			"", "", " Do you want to proceed?", " ❯ 1. Yes", "   2. No", "", " Esc to cancel · Tab to amend")...)
+	}
+	const head = " ⚠ Claude Code will automatically block this request in "
+	ten := narrow(head+"10:00,", " to avoid holding up an unattended session")
+	for _, other := range []string{
+		narrow(head+"9:59, to", " avoid holding up an unattended session"),
+		narrow(head+"about 2", " minutes, to avoid holding up an unattended session"),
+		narrow(head+"about 45", " seconds, to avoid holding up an unattended session"),
+	} {
+		if PromptIdentity(other) != PromptIdentity(ten) {
+			t.Errorf("wrapped elsewhere:\n%s\n---\n%s", PromptIdentity(ten), PromptIdentity(other))
+		}
+	}
+	if PromptIdentity(strings.Replace(ten, "build-output\n", "other\n", 1)) == PromptIdentity(ten) {
+		t.Error("a narrow dialog's command changed, its identity didn't")
+	}
+}
+
 // A line in a box's content that looks like an edge (a rule in a diff's line or a command's, a command's line starting
 // with ✓, a command's line that is a rule ending in │) is no box top: the top is a rule on a line of its own, or a
 // title line as drawn, not after a │. Else two prompts that differ above that line would share an identity, and an
