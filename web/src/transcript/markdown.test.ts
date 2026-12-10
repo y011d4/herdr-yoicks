@@ -57,9 +57,22 @@ describe('renderMarkdown', () => {
       /^<p class="chat-p"># a\u2028b<\/p><p class="chat-p">next<\/p>$/],
     ['escapes raw HTML so transcripts cannot inject markup', '<script>alert(1)</script> & "quote"',
       /^<p class="chat-p">&lt;script&gt;alert\(1\)&lt;\/script&gt; &amp; &quot;quote&quot;<\/p>$/],
-    // a 6-char literal that mimics the internal placeholder
-    ['drops a literal \\u0000 sentinel from input rather than corrupting output', 'x\\u0000y', /^<p class="chat-p">xy<\/p>$/],
+    // the internal placeholders are NUL-delimited: text spelling one stays text, a NUL is dropped
+    ['keeps a literal \\u0000 in text as it is', 'x\\u0000y', /^<p class="chat-p">x\\u0000y<\/p>$/],
+    ['drops a NUL character', 'x\u0000y', /^<p class="chat-p">xy<\/p>$/],
+    ["keeps `$` patterns in a nested list item's text as they are", "- a\n  - $` $& $'",
+      /^<ul class="chat-ul"><li>a<ul class="chat-ul"><li>\$` \$&amp; \$'<\/li><\/ul><\/li><\/ul>$/],
   ])('%s', (_, md, html) => assert.match(renderMarkdown(md), html));
+
+  // crafted text that once made the renderer loop forever or grow a string past its limit
+  it('renders text spelling nested placeholders as text', () => {
+    const code = '\\u\\u\\u0000000000000\\u\\u\\u000000000000';
+    assert.equal(renderMarkdown(`\`${code}\``), `<p class="chat-p"><code>${code}</code></p>`);
+  });
+  it("renders deeply nested list items with `$` patterns, each once", () => {
+    const md = Array.from({ length: 30 }, (_, d) => `${'  '.repeat(d)}- $\`\n`.repeat(2)).join('');
+    assert.equal(renderMarkdown(md).split('$`').length - 1, 60);
+  });
 
   it.each(['[mail](mailto:a@b.com)', '[x](javascript:alert(1))'])('leaves the markdown link %s as text, no href', (md) => {
     assert.doesNotMatch(renderMarkdown(md), /<a |href=/);
@@ -104,6 +117,8 @@ describe('renderMarkdown', () => {
     ['closes a fence as CommonMark does, closed by a longer fence', '````\na\n```\nb\n`````\nc', ['a\n```\nb']],
     ['closes a fence as CommonMark does, never closed', '```\na\n---', ['a\n---']],
     ['closes a fence as CommonMark does, a fence indented 4 more inside', '~~~\na\n    ~~~\nb\n~~~', ['a\n    ~~~\nb']],
+    // as fenceRuns reads it for the other readers (posts.ts): not stripped first
+    ['closes a fence as CommonMark does, not on a fence line with a NUL', '```\na\n```\u0000\nb', ['a\n```\u0000\nb']],
   ])('%s', (_, md, want) => assert.deepEqual(codes(md), want));
 
   it('leaves nothing outside a block holding a shorter fence', () => assert.doesNotMatch(renderMarkdown(`\`\`\`\`\n${inner}\n\`\`\`\``), /chat-p/));
