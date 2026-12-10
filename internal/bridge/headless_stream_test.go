@@ -22,6 +22,9 @@ const (
 	lineAborted   = `{"type":"result","subtype":"error_during_execution","is_error":true,"terminal_reason":"aborted_tools","stop_reason":"tool_use","errors":["[ede_diagnostic] result_type=user"],"session_id":"00000000-0000-4000-8000-000000000001","uuid":"u8"}`
 	lineIntAck    = `{"type":"control_response","response":{"request_id":"yoicks-interrupt-1","response":{"still_queued":[]},"subtype":"success"}}`
 	lineCanUse    = `{"type":"control_request","request_id":"c1","request":{"subtype":"can_use_tool","tool_name":"AskUserQuestion","display_name":"AskUserQuestion","input":{"questions":[]},"tool_use_id":"toolu_2","requires_user_interaction":true}}`
+	// 2.1.332's, recorded at a start (its list cut to two of its own commands) and one written as its schema has it
+	lineCommands = `{"type":"system","subtype":"commands_changed","commands":[{"name":"clear","description":"Start a new session with empty context; loops carry over, and the old one stays in /resume","argumentHint":"[name]","aliases":["reset","new"],"builtin":true},{"name":"compact","description":"Free up context by summarizing the conversation so far","argumentHint":"<optional custom summarization instructions>","builtin":true}],"session_id":"00000000-0000-4000-8000-000000000001","uuid":"u16"}`
+	lineInfo     = `{"type":"system","subtype":"informational","content":"A hook gave no verdict","level":"warning","tag":"hook_no_verdict","hook_no_verdict":{"hook_event":"PreToolUse","tool_use_id":"toolu_3","timed_out":true},"session_id":"00000000-0000-4000-8000-000000000001","uuid":"u17"}`
 )
 
 // A compaction's lines as 2.1.322 sent them for /compact between turns (scrubbed; the hooks' left out):
@@ -170,7 +173,7 @@ func TestHeadlessCompactStream(t *testing.T) {
 func TestHeadlessStream(t *testing.T) {
 	t.Run("a turn's result counts a completion", func(t *testing.T) {
 		m := hlModel{Status: "idle"}
-		steps := applyAll(&m, lineInit, lineHook, lineThinking, lineAssistant, lineProgress)
+		steps := applyAll(&m, lineInit, lineHook, lineCommands, lineThinking, lineAssistant, lineInfo, lineProgress)
 		if m.Status != "working" || m.CompletionSeq != 0 || steps[0].Fatal != "" || !strings.Contains(steps[0].Init, "apiKeySource=none") {
 			t.Fatalf("after init: %+v %+v", m, steps[0])
 		}

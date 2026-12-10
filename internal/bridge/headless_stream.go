@@ -24,10 +24,13 @@ import (
 const verifiedClaudeVersion = "2.1.332"
 
 // knownEvents is the stream's event types (Claude Code 2.1.322 and the Agent SDK's list),
-// each with its known subtypes; nil = any subtype.
+// each with its known subtypes; nil = any subtype. Seen on 2.1.332 and read by nothing:
+// commands_changed (the whole slash-command list, at the start and as skills come and go) and
+// informational (a notice line, a hook that gave no verdict, say).
 var knownEvents = map[string][]string{
 	"system": {"init", "hook_started", "hook_progress", "hook_response", "thinking_tokens", "api_retry",
-		"compact_boundary", "status", "local_command_output", "files_persisted", "task_started", "task_progress", "task_notification"},
+		"compact_boundary", "status", "local_command_output", "files_persisted", "task_started", "task_progress", "task_notification",
+		"commands_changed", "informational"},
 	"result":    {"success", "error_during_execution", "error_max_turns", "error_max_budget_usd", "error_max_structured_output_retries"},
 	"assistant": nil, "user": nil, "rate_limit_event": nil, "tool_progress": nil, "stream_event": nil,
 	"control_request": nil, "control_response": nil, "control_cancel_request": nil, "keep_alive": nil,
