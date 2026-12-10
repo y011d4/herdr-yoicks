@@ -1,0 +1,49 @@
+# web/src/chat
+
+The pane view, a worker's pane or a Desk's chat: `pane-view.ts` and `terminal.ts`, the imperative engines, and the
+React parts around them (`Pane.tsx`, `ChatLog.tsx`, `ChatItem.tsx`, `Composer.tsx`, `DeskBar.tsx`, `PaneHeader.tsx`,
+`Workers.tsx`). The pure transcript readers are `web/src/transcript/`.
+
+- The `[yoicks] …` lines at either end of a user turn render as dim lines (`splitNotices`; a schedule's instruction, its `[yoicks] | ` lines folded in, as one, `ChatItem.tsx`'s `Instruction`: on one line cut to the chat's width, `oneLine`, until a tap shows it as written), the rest as its bubble; Claude Code's own user turn where a turn was interrupted (`[Request interrupted by user]`, `isInterrupt`) marks what it cut short (`transcript/notices.ts`'s pure `cuts`, drawn by `ChatItem`'s `cut`, in a pane's chat too): the user's last message before it (the one ■ gives back) says `interrupted` after its time, as CSS content in the time's own small dim letters (`08:53 · interrupted`: its `data-mark`, `data-cut` the hook; the word alone where no time shows), the last thing said in reply `cut off`, their bubbles a shade lighter and no badge (it must not draw the eye: the chat reads on past it), and the turn itself is a dim `interrupted` line only where the item right over it carries neither mark (found going back past tools and the lines `conversationItems` makes from a tool's result; a `[yoicks]` wake-up's turn has no message to mark); an `agent_start`, `agent_prompt` (`sent to <name>: <the task's first line, cut short>`, or `not sent to <name>: <why>`) or `worktree_remove` result shows as such a line (`conversationItems`), and a worker's name in one is a button that opens its drawer (`chat/Workers.tsx`'s `Notice`; the State's `agent.herdrName`, from `agent.list`, `nav.ts`'s `openAgentNamed`). Its composer
+  takes images (+ or paste; `image.ts` scales them to JPEG, the bridge's `imageBlocks` checks them), and beside + the repository its next message is about (`RepoPicker`: Any, its `repos` read from `GET /api/config` as it opens, where its agents are, `agentRepos`; each path a `PathText`, from ~ under the view's `desk`, cut in the middle before its last part, never wider than the menu; its Edit… is `openSettings(desk, 'repos')`: Settings reads it as it opens (`settingsFieldAsked`) and its first form focuses that field, once (a pick of a Desk or of General drops it); kept as `drafts.ts`'s `setRepo`, sent after the quote as `> Repository: <path>`, `transcript/quotes.ts`'s `repoLine`/`parseRepo`, which rules.md reads; dropped once sent), and over it what its latest reply suggests sending next (`SuggestionBar`: rules.md has the orchestrator end a reply with a hidden `<!-- suggest` block, `transcript/posts.ts`'s `splitSuggestions`, which `conversationItems` takes off the chat; pane-view's `opts.suggest` folds `latestSuggestions` into `chat/pane-state.ts`'s per-pane `setSuggestions`; a tap sends one as written, its pencil `addToDraft`s it; anything sent clears them; none while a question is open or it works, which would drop ■ by the bar's height as the transcript caught up); a tap on one, attached or sent, opens it full screen (`previewImage`: its own history entry, so Back closes it).
+- A Desk's chat is dialogue-only
+  (`conversationItems` hides tools/injected turns, but for questions and worker starts, and shows a message as its posts, `splitPosts`: rules.md has it
+  write one per topic, a line of `---` between them with a blank line on both sides, each then a message with its own Reply, Copy and time (and Add to to-do: its line `> Add to to-do: <excerpt>` sent at once, `Composer.tsx`'s `addToTodo`, from which rules.md has the orchestrator add the items); a `---`
+  right under text (a heading's underline), `***` and `___` are never a cut; a post's hidden first line, `<!-- topic <slug>
+  [(<name>, …)][: <summary>] -->` (rules.md's, on each post about a piece of work, its summary for what the user must know;
+  internal/activity's TestReports checks the bridge reads its examples) or an older rules.md's `<!-- thread <name>[, <name>…][: <summary>] -->`,
+  `splitThread`, names its topic and the workers it is about: never shown, its topic chips, its workers and its summary on top
+  of its bubble, `Workers.tsx`'s `ThreadHead`, each name with its status now (one whose names don't read names nobody, its
+  words the summary: a tag alone never vanishes; a summary that is all its post says wraps, never cut).
+- While its State says `working`, a typing
+  bubble at the chat's end, after the outbox (`ChatLog.tsx`'s `Typing`, from pane-view's `showTyping`: three dots,
+  `motion-safe`, what it does, `compacting…`, else `latestActivity`, its latest tool by its own name, else `thinking…`, and
+  at its end ■, `#btn-desk-interrupt`, the turn's only stop (the bubble 18rem wide whatever it says, the label cut short, so ■ never moves sideways: e2e's H4.place), through `createChatLog`'s `interrupt`: on what it stops, away
+  from Send, which a message written mid-turn still takes; Pane.tsx's live region says only that it works), where a
+  compaction cut the conversation a divider across the chat (`ChatItem.tsx`'s `Compaction`, from transcript/notices.ts's `COMPACTION`:
+  `Compacted · context 64% → 12%`, the figures by its item's id from state `headless.compactions`, set once Claude Code has said
+  them; `Compaction failed: …` in orange), nothing over the composer, and a
+  composer (a Desk has no terminal: ■ on the typing bubble interrupts, and what the bridge gives back, the message just sent, goes into the composer again: `Composer.tsx`'s `takeBack`, after a draft there, never in its place (a send still on its way is no draft: once sent it is cut from the composer, `afterSend`); its quote the composer's when that has none, its images attached again; focused, to edit and send).
+
+## Touch/DOM rules (regression-prone)
+
+- **`terminal.ts`: never replace terminal DOM during an active touch** — the browser cancels
+  the in-progress scroll gesture. Renders defer via `pendingAnsi` while
+  `terminalTouchActive` or scrolled above the bottom, and flush on touchend /
+  return-to-bottom.
+- **`pane-view.ts` / `terminal.ts`: one instance per opened pane.** Each opened pane gets its own
+  `createPaneView` / `createTerminal`, and the shell destroys it on leaving (`app/routing.tsx`'s
+  `handleRoute` → `closePaneView`): `destroy()` stops its timers and listeners, and
+  every async continuation checks `destroyed`, so a stale response can't poison the next pane's
+  view. Within a pane, reads also drop a response a newer read or WS push superseded. A drawer
+  opened over a Desk suspends the Desk's view (no timers, messages or reads; resumed on close) and leaves its DOM: the pane ids (`#pane-view`,
+  `#chat-log`, `#terminal-output`, `#screen-pane`…) then exist twice, so select inside `.agent-drawer`.
+- **`chat/Composer.tsx`: the composer is uncontrolled.** The textarea (Mantine's Textarea, without `autosize`, which
+  would fight the value the code sets: `autoGrow` sizes it) has no `value` prop, so a state
+  push never resets what is being typed, an IME composition included. Enter sends only on a PC
+  (Shift+Enter: a newline), never the Enter that confirms an IME conversion (`isComposing`, or
+  keyCode 229), and once per held key (`composer-keys.ts`); on a touch device only Send sends.
+- `terminal.ts`: double-tap detection requires two *stationary* taps (movement > 10px within
+  a touch disqualifies it) — fast swipe flicks must not trigger it.
+- WS pushes are deduped server-side against the last serialized state;
+  `sinceUnixMs` carries over across re-snapshots so rebuilds don't defeat it.

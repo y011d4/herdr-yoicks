@@ -1,0 +1,26 @@
+# web/src/topics
+
+- **Topics** (`Topics.tsx`): the Desk's chat log (`createChatLog`'s `deskName`) publishes its items (`store.ts`'s `setDeskChat`, one at a time,
+  emit), `transcript/topics.ts`'s pure `topicItems` files every item (a thread tag's workers are topics too: each the one a topic tag
+  last put it under, else its own name; the user's messages by their quote, else by what answers them; `pending`:
+  unanswered), `store.ts`'s `deskTopics` once per items, `store.topic` the filter (in memory; the Desk's composer says it was
+  read, `> Reading: <slug> — <summary>` after the quote, `topicLine`/`parseTopic` (an older `> Topic:` line read alike): a
+  hint rules.md has the Desk weigh, never the message's topic, which its answer gives; its `#composer-topic`,
+  `reading #<slug>`, × leaving the next message out); a chip on a tagged post (`TopicChip`) filters the chat in place (`Items`: a `Gap` line per run of the rest),
+  and so does a worker's name (`Workers.tsx`'s `useWorker`: the topic of it its item is in, `ItemOf`; nav.ts's `openWorker`,
+  a to-do item's too: its latest; filtered to it already, or none, the agent itself,
+  `openAgentNamed`), `TopicBar` over it (Show all, Escape; its workers open the agent), on a PC the right pane
+  (`TopicsPane`, `#topics-pane`: a third column of `#app` while the Desk on show runs, its list once its chat is on show
+  (no column coming and going as a Desk loads), `inert` under an overlay, toasts left of it;
+  Everything on top, a pick filters, again shows all, the one on show `aria-current`; its left edge `shared/Resize.tsx`'s
+  handle, `PANELS.topics`, 280–560px, 360 by default, under the right pane's old key `herdr_thread_w`; ⇥ folds it to a 44px
+  strip, `herdr_topics_folded`, and only then is Topics ▾ in the topbar), on a phone a sheet (a `RowSheet`) from the topbar's Topics (`TopicsButton`, a running Desk's, beside Needs you), each list last updated first (`useNews`: a topic's newest event in the Desk's activity log or its
+  latest item, whichever is later) with a dot (`NewDot`, `data-topic-new`) on each updated since the user's last look (an
+  event after the State's `activity.seen`; none before a first look), and one on Topics ▾ while any is (a phone's Topics counts them);
+  closing the list is that look (`markSeen`: the menu's `onClose`, the sheet's close), so the dots stay while it is open;
+  the pane, never closed, has its head's `n updated` for that look (and is it, a Desk's first, as it first shows one never
+  looked at), and the topic on show is looked at, on this device alone (`lookAt`, `herdr_topics_looked`: each topic's
+  newest event id then, dropped once the Desk's mark passes it).
+- `activity.ts`, the Desk's activity log (internal/activity) as the app reads it (the Desk on show's newest page of events, read as it mounts and again
+  whenever `last` changes, one read at a time; `topicNews`, pure: each topic's newest event, by its `topic`, else its
+  worker's, the user's own answers and to-do ticks left out; `markSeen`), which `Topics.tsx` reads for its dots.

@@ -1,0 +1,56 @@
+# internal/worker
+
+The agents in herdr's panes, over model, account, desk, gitx, question and transcript: `lifecycle.go` (`Start`, `Stop`,
+`Rename`, `Clear`, `CreateWorktree`), `deliver.go` (a task delivered: `PromptTaken`, `TakeUp`), `own.go` (the agent
+commands confined to one Claude account: `OwnPane`, `StartOwn`, `RemoveWorktree`), `overview.go` (`Overview`),
+`exit.go` (`CloseFinished`), `purpose.go` (`PurposeStore`), `profiles.go` (`PaneProfileStore`) and `suggestions.go`
+(`GhostFree`).
+
+- `lifecycle.go` — pure start/stop/rename/clear/create-worktree orchestration over an
+  injected herdr `rpc` (unit-tested, I/O-free). Uses herdr's own
+  `tab.create`/`pane.split`/`agent.start`/`agent.prompt`/`pane.close`/`agent.rename`/`agent.get`/`worktree.create`;
+  agents launch only from a
+  named `launch_profiles` entry (never a caller-supplied command; the profiles are config.json's, which Settings edits
+  too). internal/app's agents.go and panes.go wire the routes
+  (`POST /api/agents`, `DELETE /api/panes/:id`, `POST /api/panes/:id/rename`, `POST /api/agents/:target/clear`).
+  The web UI starts no agents (orchestrators do); `POST /api/agents` stays for scripts and e2e's
+  Tier 2 setup. Every new worktree (API, `yoicks agent start --worktree`) goes
+  next to its repo as `<repo>-wt-<branch>` (`gitx.PlaceWorktree`), so a
+  parent-dir `.envrc` (e.g. the Claude account per org dir) covers it; herdr's own default dir wouldn't.
+  Every shell it opens for an agent (tab, workspace, a Clear's split) has Claude Code's prompt suggestions off
+  (`suggestionsOff`, suggestions.go).
+- `suggestions.go` — Claude Code's prompt suggestions: a greyed next prompt in an empty input line, which a text
+  read shows as typed. `suggestionsOff` puts `CLAUDE_CODE_ENABLE_PROMPT_SUGGESTION=false`
+  (`promptSuggestionVar`: Claude Code's own variable, over its `promptSuggestionEnabled` setting) under the caller's
+  env; a new worktree's pane gets none (herdr's `worktree.create` takes no env), so its agent has them until a Clear.
+  `question.DropPromptGhost` takes one out of a screen read: the dim run ending its input line (the last `❯` line
+  right under a `──` rule), found in an ANSI read of the screen's bottom; the last line of the text read equal to that
+  line, under a rule too, loses it (a past message with the same words stays), all else stays.
+  `GhostFree` makes that one `ghostReadLines` (20) ANSI read, only where the text has a `❯`, for what
+  an orchestrator reads of a screen: `agent_read`, `overview`'s `screen:`, a failed start's `screenTail`. The CLI's
+  `agent read` is herdr's output as is.
+- The agent commands (the CLI's `overview`, `agent …` and `worktree remove`, and the same as a Desk's MCP tools):
+  `agent start` gives the new tab the caller's account as env (`account.Env`), so workers need no direnv;
+  it refuses only where direnv positively reports another account, and a `--cwd` outside a git checkout (`gitx.Top`)
+  unless `--outside-repo <why>` says why (the `agent_start` tool's `outside_repo`): a worker's work is in a repository,
+  where its diff and its PR are reviewed (crit), never a folder above repositories. It also marks that tab's shell
+  `YOICKS_WORKER=1`: once a marked pane's agent exits and its shell is back in the foreground, the
+  bridge closes it (`exit.go`, from `broadcastState`; never an unmarked pane, nor the only pane
+  of a linked worktree's workspace, which `worktree remove` closes with the worktree, nor one whose agent
+  ended as the `agent_start` tool sent its first task: `leftOpen`, a failed start, told with the end of
+  the screen from before the send, `screenTail`). All of them are
+  confined to the caller's Claude account (`internal/account`: an account = the agent process's
+  `CLAUDE_CONFIG_DIR`/projects, read from /proc of the pane's foreground process group leader; the
+  caller's = its nearest `claude` ancestor's; a dir's = `direnv exec` with our own account/direnv
+  vars stripped; unknown = refused). get/read/prompt/wait shell out to the herdr CLI on the resolved
+  pane id after the check. Talks to the herdr socket + transcripts directly, never the token.
+  The commands' bodies are internal/worker's and take the account (and the rpc) as arguments — `worker.Overview`,
+  `worker.OwnPane`, `worker.StartOwn`, `worker.RemoveWorktree` — so an orchestrator's MCP tools use them too;
+  the CLI passes `account.Own()` and prints.
+  herdr's `agent.start` RPC answers before the agent's process exists (the shell is still in the
+  foreground), so `agent start` waits for `agent.get` to report the detected agent before
+  checking the started agent's account.
+- Starting agents goes through `launch_profiles`: `POST /api/agents` takes a profile *name* → its argv, never a
+  caller-supplied command/argv. The profiles themselves can be edited from the app (`PATCH /api/config`): not a new
+  privilege, as the bearer token already grants full pane input ≈ a shell (so does `cwd`, passed through).
+
