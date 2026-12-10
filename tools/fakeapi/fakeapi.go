@@ -1,6 +1,7 @@
 // Package fakeapi is a fake Anthropic API for running the real Claude Code with no account and no network:
-// claudelive's fake mode (internal/app's headless_live_test.go, scripts/claude-matrix.sh) serves it on loopback
-// (httptest) and points the child at it with ANTHROPIC_BASE_URL, the login a made-up credentials file in a temp HOME.
+// claudelive's tests (internal/app's TestClaudeLive in its fake mode, internal/question's TestClaudeTUI,
+// scripts/claude-matrix.sh) serve it on loopback (httptest) and point Claude Code at it with ANTHROPIC_BASE_URL, the
+// login a made-up credentials file (Credentials) in a temp HOME.
 //
 // It answers as a model would, by the messages' content, the prompts TestClaudeLive sends (as fakeclaude's
 // scripts do): a call with tools is the main loop's, one without a side call (a title, the quota probe), answered
@@ -19,6 +20,11 @@ import (
 	"sync"
 	"time"
 )
+
+// Credentials is a claude.ai login as Claude Code keeps it (<config dir>/.credentials.json), made up: a Max
+// subscription, valid until 2100. With it, `claude auth status` says claude.ai and the init's apiKeySource none.
+const Credentials = `{"claudeAiOauth":{"accessToken":"sk-ant-oat01-fake","refreshToken":"sk-ant-ort01-fake","expiresAt":4102444800000,` +
+	`"scopes":["user:inference","user:profile","user:sessions:claude_code"],"subscriptionType":"max","rateLimitTier":"default_claude_max_20x"}}`
 
 // Server is the fake API, an http.Handler.
 type Server struct {

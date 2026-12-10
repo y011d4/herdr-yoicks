@@ -108,15 +108,20 @@ systemctl --user daemon-reload && systemctl --user enable --now yoicks-claude-ca
 ログインは、一時的な `HOME` に置いた架空の `claude.ai` の認証ファイルです。
 あなたの `~/.claude` は読まれず、サブスクリプションの確認も Desk と同じく、手を加えずに行われます。
 確かめるのは Yoicks と Claude Code のつながりで、モデルのふるまいではありません。利用枠も使いません。
-`scripts/claude-matrix.sh` は、版のバイナリを npm から取ってきて (約 150 MB。レジストリの sha512 で確かめ、`~/.cache/yoicks/claude/<version>/` に置きます)、それでテストを実行します。
+もう一つのテスト `TestClaudeTUI` (`internal/question`) は、同じやり方でワーカーを確かめます。
+Claude Code の TUI を専用の tmux で動かし、偽のモデルが質問をして、Yoicks がスマートフォンから答えるときと同じくキーで答えます。
+`scripts/claude-matrix.sh` は、版のバイナリを npm から取ってきて (約 150 MB。レジストリの sha512 で確かめ、`~/.cache/yoicks/claude/<version>/` に置きます)、それで両方のテストを実行します。
 ユーザー名前空間が使えるときは、ネットワークを切って (`unshare -rn`) 実行します:
 
 ```bash
-sh scripts/claude-matrix.sh 2.1.341   # about 5 s once downloaded; needs go, curl, jq and openssl
+sh scripts/claude-matrix.sh 2.1.341   # about 5 s once downloaded; needs go, curl, jq, openssl and tmux
 ```
 
-`PASS`/`FAIL` の行と `{version, ok, failed}` を表示します。
+`PASS`/`FAIL` の行と `{version, ok, failed}` (`headless:<item>`、`tui:<item>`) を表示します。
 出力ディレクトリには、偽の API が受けたリクエストを含む全出力が残ります。版が新しいエンドポイントを呼ぶと、そこに 404 として出ます。
+CI は、公開された最新の 10 版でこれを 1 版 1 ジョブで実行します (`.github/workflows/claude-matrix.yml`)。
+実行するのは毎晩、手動 (版を指定することもできます)、偽の API かこれらのテストを変える PR のときです。
+実行のサマリーには、版ごとに Desk とワーカーの結果と、失敗した項目の表が出ます。
 
 ## Yoicks の開発 {#developing}
 
@@ -125,6 +130,7 @@ Yoicks 自身のリポジトリで作業するときだけのものです。イ�
 | ふるまい | 決めるもの | 場所 |
 |---|---|---|
 | CI | リポジトリ | `.github/workflows/ci.yml` |
+| Claude Code の版のマトリクス | リポジトリ | `.github/workflows/claude-matrix.yml`。最新の 10 版の Claude Code を偽の API で毎晩確かめます |
 | e2e のチェック | リポジトリ | `tools/e2e/`。CI は Tier 1 を PR ごとと main への push ごとに実行します |
 | PR のスクリーンショット | リポジトリ | `screenshots.yml` が main と PR の画面を撮り、`screenshots-publish.yml` が比べて `screenshots` のステータスを付けます |
 | 変わったスクリーンショットの承認 | メンテナー | PR のボットのコメントのチェックボックスに印を付けること。承認するのは変わったコンポーネントのショットで、数枚の全画面ショットは表示されるだけで承認の対象ではありません。ほかに承認する方法はありません |

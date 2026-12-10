@@ -1,16 +1,18 @@
 #!/bin/sh
-# Checks one Claude Code version from npm against yoicks's headless mode, with no account: the claudelive
-# test in its fake mode (CLAUDE_LIVE_API=fake: tools/fakeapi answers as the model, a made-up login in a temp
-# HOME), on that version's real binary.
+# Checks one Claude Code version from npm against yoicks, with no account, on that version's real binary: the
+# claudelive tests (tools/fakeapi answers as the model, a made-up login in a temp HOME): internal/app's
+# TestClaudeLive in its fake mode (CLAUDE_LIVE_API=fake), a Desk's headless mode, and internal/question's
+# TestClaudeTUI, a worker's question answered in the TUI (in a private tmux).
 #
 #   sh scripts/claude-matrix.sh <version> [out-dir]      e.g. sh scripts/claude-matrix.sh 2.1.341
 #
 # The platform's package (@anthropic-ai/claude-code-<os>-<cpu>, ~150 MB) is downloaded once, checked against
 # the registry's sha512 (dist.integrity), and only its `claude` kept, in ${XDG_CACHE_HOME:-~/.cache}/yoicks/claude/
-# <version>/. The test runs offline (unshare -rn, loopback only) where user namespaces allow it, else with the
+# <version>/. The tests run offline (unshare -rn, loopback only) where user namespaces allow it, else with the
 # network and Claude Code's nonessential traffic off. out-dir (default: a new temp dir) gets result.json
-# ({version, ok, failed}) and test.txt (the PASS/FAIL lines and the fake API's requests). Needs go, curl, jq,
-# openssl; exits 0 only when every item passed.
+# ({version, ok, failed}: the items as headless:<item> and tui:<item>), and per test headless|tui.json (its own
+# verdict) and .txt (its PASS/FAIL lines, the fake API's requests, a failed TUI's last screen). Needs go, curl, jq,
+# openssl, tmux; exits 0 only when every item passed.
 set -eu
 
 version=${1:-}
@@ -57,18 +59,30 @@ if [ ! -x "$bindir/claude" ]; then
 	echo "downloaded $pkg@$version in $(($(date +%s) - t0)) s"
 fi
 
-go test -c -tags claudelive -o "$work/app.test" ./internal/app
-set -- "$work/app.test" -test.run '^TestClaudeLive$' -test.count=1 -test.v
-if command -v unshare >/dev/null && command -v ip >/dev/null && unshare -rn true 2>/dev/null; then
-	set -- unshare -rn sh -c 'ip link set lo up && exec "$@"' sh "$@" # a network of its own: loopback only
+go test -c -tags claudelive -o "$work/" ./internal/app ./internal/question
+offline=
+if command -v unshare >/dev/null && command -v ip >/dev/null && unshare -rn ip link set lo up 2>/dev/null; then
+	offline=1
 else
 	echo "no user namespace here: running with the network (Claude Code's nonessential traffic off)"
 fi
-export PATH="$bindir:$PATH" CLAUDE_LIVE_API=fake CLAUDE_LIVE_OUT="$out/result.json"
-cd "$root/internal/app"
+export PATH="$bindir:$PATH" CLAUDE_LIVE_API=fake
 status=0
-"$@" >"$out/test.txt" 2>&1 || status=$?
-grep -E '^(PASS|FAIL) |^--- ' "$out/test.txt" || true
-cat "$out/result.json" 2>/dev/null && echo || echo "no result.json: see $out/test.txt"
+# check <surface> <package> <test>: its test binary, in its package's dir, offline where it can be (a network of its
+# own: loopback only); <surface>.txt gets its output, <surface>.json its {version, ok, failed}
+check() {
+	surface=$1 dir=$root/internal/$2
+	set -- "$work/$2.test" -test.run "^$3\$" -test.count=1 -test.v
+	[ -z "$offline" ] || set -- unshare -rn sh -c 'ip link set lo up && exec "$@"' sh "$@"
+	(cd "$dir" && CLAUDE_LIVE_OUT="$out/$surface.json" "$@") >"$out/$surface.txt" 2>&1 || status=1
+	[ -s "$out/$surface.json" ] || echo '{"ok":false,"failed":["incomplete"]}' >"$out/$surface.json"
+	grep -E '^(PASS|FAIL) |^--- ' "$out/$surface.txt" | sed "s/^/$surface: /" || true
+}
+check headless app TestClaudeLive  # a Desk: claude -p through the bridge's headless runner
+check tui question TestClaudeTUI   # a worker: its AskUserQuestion answered in the TUI, as the answer route does
+jq -nc --arg v "$version" --slurpfile h "$out/headless.json" --slurpfile u "$out/tui.json" \
+	'{version: $v, ok: ($h[0].ok and $u[0].ok), failed: (($h[0].failed | map("headless:" + .)) + ($u[0].failed | map("tui:" + .)))}' \
+	>"$out/result.json"
+cat "$out/result.json"
 echo "out: $out"
 exit "$status"
