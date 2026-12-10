@@ -55,11 +55,11 @@ The detail of a domain's routes is in its package's CLAUDE.md: the question rout
   `[yoicks] compaction failed: <why>` at a failed one's output, a system `local_command` line, `compactFailure`);
   the bridge compacts a Desk early by itself (`autoCompact`, looked at from `broadcastState`, so at every stream line,
   herdr State change and outbox change; the pure rule `autoCompactDue`): its last turn's context (`ctxTokens`) past
-  its `auto_compact` (desk.json, 150k by default, `applyAutoCompact`, read and given under one lock at the minute's look and as a Desk save answers), done or idle for
+  its `auto_compact` (desk.json, 150k by default, `applyAutoCompact`, read and given under one lock at the minute's look and as a Desk save answers, one that changes nothing too), done or idle for
   `autoCompactQuiet` (1 min: a message written right after a reply never waits behind it; a one-shot clock timer looks
   again, never a poll), no compaction running, no question of its own, nothing queued (wake-ups, outbox entries not
   `taken`), none of its account's agents nor its watched panes `working`, nor one whose account isn't looked up yet
-  (`deskWorking`: blocked, idle and done don't hold it), once per finished turn (`autoTried`: one the write gate found no longer due, `errNoLongerDue`, gives it back). It writes `/compact
+  (`deskWorking`: blocked, idle and done don't hold it), once per finished turn (`autoTried`: a try refused before its write, `errNoLongerDue` among them, gives it back). It writes `/compact
   autoCompactFocus` (what the Desk goes on from, one line), on its own goroutine (`compact` → `writeGated` →
   `broadcastState`'s lock), which looks again with the write gate held (`workersWorking`, `queued`, the turn); its
   quiet is counted from its child's start too, never across a Stop; its record is `HeadlessCompaction.Auto` (the chat's

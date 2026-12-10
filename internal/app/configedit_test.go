@@ -179,9 +179,16 @@ func TestAutoCompactSave(t *testing.T) {
 	if at() != desk.DefaultAutoCompact {
 		t.Fatalf("at the start: %d", at())
 	}
-	v, _ := b.configOf(t)
-	status, out := b.patchConfig(t, fmt.Sprintf(`{"baseRev": %q, "orchestrators": [{"name": "personal", "label": "", "claudeConfigDir": "", "codexHome": "", "autoCompact": 0}]}`, v.Rev))
-	if status != 200 || at() != 0 {
-		t.Fatalf("after the save: %d %s, %d", status, out, at())
+	save := func(n int) {
+		t.Helper()
+		v, _ := b.configOf(t)
+		status, out := b.patchConfig(t, fmt.Sprintf(`{"baseRev": %q, "orchestrators": [{"name": "personal", "label": "", "claudeConfigDir": "", "codexHome": "", "autoCompact": %d}]}`, v.Rev, n))
+		if status != 200 || at() != n {
+			t.Fatalf("after a save of %d: %d %s, %d", n, status, out, at())
+		}
 	}
+	save(0)
+	// a hand edit, then a save that changes nothing: the file as it is
+	os.WriteFile(filepath.Join(b.srv.cfg.DataDir, "desks", "personal", "desk.json"), []byte(`{"auto_compact": 80000}`), 0o600)
+	save(80000)
 }

@@ -758,12 +758,35 @@ func TestHeadlessAutoCompact(t *testing.T) {
 	}
 	b.clock.Advance(autoCompactQuiet)
 	b.srv.broadcastState()
-	// and one let through before a turn ended is no longer due once it has the gate
-	if err := h.compact(autoCompactFocus, true); err == nil || !strings.Contains(err.Error(), "no longer due") {
-		t.Errorf("written though no longer due: %v", err)
+	compacts := func() int {
+		_, stdin := b.runs(t)
+		return len(slices.DeleteFunc(stdin, func(l string) bool { return !strings.Contains(l, "/compact") }))
 	}
-	if _, stdin := b.runs(t); len(slices.DeleteFunc(stdin, func(l string) bool { return !strings.Contains(l, "/compact") })) != 1 {
-		t.Errorf("compacted more than once: %q", stdin)
+	if n := compacts(); n != 1 {
+		t.Fatalf("%d compactions", n)
+	}
+
+	// due again (a lower threshold), then turned off while it waits for the write gate: nothing written, its try given back
+	h.gate.Lock()
+	h.setAutoCompact(500)
+	b.srv.broadcastState()
+	if _, tried, _ := look(); tried != 2 {
+		h.gate.Unlock()
+		t.Fatalf("not let through: tried %d", tried)
+	}
+	h.setAutoCompact(0)
+	h.gate.Unlock()
+	waitUntil(t, 5*time.Second, "its try given back", func() bool { _, tried, _ := look(); return tried == -1 })
+	if n := compacts(); n != 1 {
+		t.Fatalf("written though off: %d compactions", n)
+	}
+	// on again: the same turn compacts, once
+	h.setAutoCompact(500)
+	b.srv.broadcastState()
+	waitUntil(t, 5*time.Second, "its second compaction", func() bool { return compacts() == 2 })
+	b.srv.broadcastState()
+	if _, tried, _ := look(); tried != 2 {
+		t.Errorf("tried %d", tried)
 	}
 }
 

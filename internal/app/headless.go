@@ -613,7 +613,7 @@ func (r *headlessRunner) compact(focus string, auto bool) error {
 }
 
 // errNoLongerDue refuses a compaction of its own that autoCompact let through but that, once it had the write gate, was no
-// longer due: its turn's try is given back, so it compacts once due again.
+// longer due (its turn's try is given back, as for any refusal).
 var errNoLongerDue = &model.LifecycleError{Status: 409, Code: "busy", Message: "no longer due"}
 
 // autoCompactQuiet is how long a Desk stays between turns before it compacts itself: a message queued behind a turn
@@ -686,13 +686,11 @@ func (r *headlessRunner) autoCompact(working bool) {
 		defer r.recoverAt("its compaction")
 		if err := r.compact(autoCompactFocus, true); err != nil {
 			r.log("auto-compact at %.0f tokens: not written (%s)", l.tokens, err)
-			if err == errNoLongerDue {
-				r.mu.Lock()
-				if r.autoTried == seq {
-					r.autoTried = -1
-				}
-				r.mu.Unlock()
+			r.mu.Lock()
+			if r.autoTried == seq { // nothing written: once due again, it tries again (a look, never a loop)
+				r.autoTried = -1
 			}
+			r.mu.Unlock()
 			return
 		}
 		r.log("auto-compact: its context %.0f tokens, past %d", l.tokens, l.at)

@@ -125,6 +125,9 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request, _ []string)
 		httpapi.SendError(w, err)
 		return
 	}
+	if edit.Orchestrators != nil {
+		s.applyAutoCompact() // in effect as the save answers (the file as it is, a hand edit's too)
+	}
 	if what == "" { // a Save with nothing changed: nothing to log or tell
 		stale := s.checkConfig()
 		s.broadcastState() // the look may have found keys to take up (a hand edit), as GET /api/config's
@@ -153,9 +156,6 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request, _ []string)
 	}
 	if edit.Schedules != nil { // a new check's baseline at once, and the State's next times
 		s.lookSoon()
-	}
-	if edit.Orchestrators != nil {
-		s.applyAutoCompact() // in effect as the save answers
 	}
 	s.broadcastState()
 	_, saved, _, _ := desk.DiskConfig(s.cfg.File, s.cfg.DataDir) // the files as written
