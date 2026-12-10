@@ -1,9 +1,10 @@
 package question
 
-// Drive on fakeAsk, a model of Claude Code 2.1.332's AskUserQuestion dialog (as testdata/ask-dialog captured it) run
-// over the keys typed so far.
+// Drive on fakeAsk, a model of Claude Code 2.1.332's AskUserQuestion dialog (as testdata/ask-dialog captured it), or
+// 2.1.339's (its v341-* files), run over the keys typed so far.
 
 import (
+	"cmp"
 	"errors"
 	"fmt"
 	"slices"
@@ -25,7 +26,8 @@ type fakeAsk struct {
 	notes     []string
 	notesOpen bool
 	answer    []string // as the review lists it, "" unanswered
-	done      string   // submitted, chat, cancelled
+	done      string   // submitted, chat (v339: Esc), cancelled
+	v339      bool     // drawn and keyed as from Claude Code 2.1.339: no Chat about this, one question alone submits
 }
 
 func newFakeAsk(qs []ask) *fakeAsk {
@@ -46,6 +48,9 @@ func (f *fakeAsk) rows(i int) (n, ts, next, chat int) {
 	}
 	if q.MultiSelect {
 		next, n = n, n+1
+	}
+	if f.v339 {
+		return n, ts, next, -1
 	}
 	return n + 1, ts, next, n
 }
@@ -90,6 +95,10 @@ func (f *fakeAsk) key(k string) {
 	if f.done != "" {
 		return
 	}
+	if k == "\x1b" && f.v339 {
+		f.done = "chat" // the questions refused
+		return
+	}
 	if f.tab == len(f.qs) { // the review
 		switch k {
 		case "1":
@@ -113,7 +122,7 @@ func (f *fakeAsk) key(k string) {
 	}
 	advance := func(a string) {
 		f.answer[i], f.notesOpen = a, false
-		if len(f.qs) == 1 && !q.MultiSelect {
+		if len(f.qs) == 1 && (!q.MultiSelect || f.v339) {
 			f.done = "submitted"
 			return
 		}
@@ -200,6 +209,9 @@ func (f *fakeAsk) screen() string {
 	out := []string{"⏺ I'll ask before writing the page.", "", rule}
 	if f.done != "" {
 		return strings.Join(append(out, "❯ ", rule), "\n")
+	}
+	if f.v339 {
+		return f.screen339(out)
 	}
 	if len(f.qs) == 1 && !f.qs[0].MultiSelect {
 		out = append(out, " ☐ "+f.qs[0].Header)
@@ -301,10 +313,78 @@ func (f *fakeAsk) screen() string {
 	return strings.Join(out, "\n")
 }
 
+// screen339 draws it, below out, as Claude Code 2.1.339 does (testdata/ask-dialog/v341-*).
+func (f *fakeAsk) screen339(out []string) string {
+	const hint = "  ↑/↓ to navigate · ←/→ to switch · enter to select · esc to cancel"
+	if len(f.qs) == 1 {
+		out = append(out, "  Ask · "+f.qs[0].Header, "")
+	} else {
+		bar, w := "  Ask ", 0
+		for i, q := range f.qs {
+			if bar += "  " + q.Header + " "; f.answer[i] != "" {
+				bar += "✔ "
+			}
+			w = max(w, len(q.Header))
+		}
+		out = append(out, bar+"  Submit", "")
+		if f.tab == len(f.qs) {
+			for i, q := range f.qs {
+				a := cmp.Or(f.answer[i], "Not answered")
+				out = append(out, fmt.Sprintf("  %-*s  %s", w+1, q.Header+":", a))
+			}
+			return strings.Join(append(out, "", "  ❯ 1. Submit answers", "    2. Cancel", "", hint), "\n")
+		}
+	}
+	i, q := f.tab, f.qs[f.tab]
+	_, ts, next, _ := f.rows(i)
+	mark := func(r int) string {
+		if f.cursor[i] == r {
+			return "  ❯ "
+		}
+		return "    "
+	}
+	out = append(out, asked("  ", "", q.Question)...)
+	box := func(r int) string {
+		switch {
+		case !q.MultiSelect:
+			return ""
+		case f.checked[i][r]:
+			return "[✔] "
+		}
+		return "[ ] "
+	}
+	for r, o := range q.Options {
+		label := o.Label
+		if f.answer[i] == o.Label && !q.MultiSelect {
+			label += " ✔"
+		}
+		out = append(out, fmt.Sprintf("%s%d. %s%s", mark(r), r+1, box(r), label), strings.Repeat(" ", 7+len(box(r)))+o.Description)
+	}
+	out = append(out, fmt.Sprintf("%s%d. %s%s", mark(ts), ts+1, box(ts), cmp.Or(f.text[i], "Type something else")))
+	if next >= 0 {
+		word := "Next"
+		if len(f.qs) == 1 {
+			word = "Submit"
+		}
+		out = append(out, mark(next)+"   "+word)
+	}
+	return strings.Join(append(out, "", hint), "\n")
+}
+
 // fakeScreen draws fakeAsk over qs from the keys Drive typed, pc typed on the PC after Drive's first after.
 func fakeScreen(qs []ask, after int, pc ...string) func([]Key) string {
+	return fakeDrawn(false, qs, after, pc...)
+}
+
+// fakeScreen339 is fakeScreen as 2.1.339 draws it.
+func fakeScreen339(qs []ask, after int, pc ...string) func([]Key) string {
+	return fakeDrawn(true, qs, after, pc...)
+}
+
+func fakeDrawn(v339 bool, qs []ask, after int, pc ...string) func([]Key) string {
 	return func(typed []Key) string {
 		f := newFakeAsk(qs)
+		f.v339 = v339
 		for i := 0; i <= len(typed); i++ {
 			if i == after {
 				for _, p := range pc {
@@ -338,8 +418,11 @@ func TestDrive(t *testing.T) {
 	picks := []Answer{{Pick: []string{"main"}}, {Pick: []string{"Fields"}}, {Pick: []string{"Table"}}}
 	q1 := dialog(t, "q1.txt")
 	errHerdr := errors.New("herdr is gone")
+	three339 := []Answer{three[0], three[1], {Pick: []string{"banana"}}}
+	inField := []string{"\x1b[B", "\x1b[B", "\x1b[B", "x"} // the PC types into Base's Type something
 	for _, c := range []struct {
 		name               string
+		v339               bool // the screen is fakeScreen339's
 		qs                 []ask
 		as                 []Answer
 		chat               bool
@@ -365,6 +448,21 @@ func TestDrive(t *testing.T) {
 			screen: fakeScreen([]ask{fruit}, -1), typed: []Key{digitKey(2)}, step: 1, done: "submitted"},
 		{name: "chat: down to Chat about this, Enter", qs: threeQs, chat: true, screen: fakeScreen(threeQs, -1),
 			typed: []Key{down, down, down, down, enter}, step: 3, done: "chat"},
+		{name: "v339: three questions: typed, ticked, picked, the review's submit", v339: true, qs: qs339, as: three339,
+			screen: fakeScreen339(qs339, -1),
+			typed: []Key{down, down, down, paste("docs/x"), enter,
+				down, down, down, paste(`Glossary, "short"`), up, one, digitKey(3), down, down, enter,
+				digitKey(2), // Fruit: its digit, then the review
+				one},
+			step: 3, done: "submitted", answer: []string{"docs/x", `Fields, Errors, "Glossary, \"short\""`, "banana"}},
+		{name: "v339: one multiSelect question: its Submit, no review", v339: true, qs: []ask{tags}, as: []Answer{{Pick: []string{"docs"}}},
+			screen: fakeScreen339([]ask{tags}, -1), typed: []Key{digitKey(2), down, down, down, down, enter}, step: 1, done: "submitted",
+			answer: []string{"docs"}},
+		{name: "v339: chat: Esc", v339: true, qs: qs339, chat: true, screen: fakeScreen339(qs339, -1), typed: []Key{keyEsc}, step: 3, done: "chat"},
+		{name: "v339: chat while Type something holds text: Esc all the same", v339: true, qs: qs339, chat: true,
+			screen: fakeScreen339(qs339, 0, inField...), typed: []Key{keyEsc}, step: 3, done: "chat"},
+		{name: "v339: a pick while Type something holds text: no key", v339: true, qs: qs339, as: with(three339, 0, Answer{Pick: []string{"main"}}),
+			screen: fakeScreen339(qs339, 0, inField...), fails: errChanged},
 		{name: "the PC answers after the first key: it stops there", qs: threeQs, as: with(three, 1, Answer{Pick: []string{"Fields"}}),
 			screen: fakeScreen(threeQs, 1, "2"), typed: []Key{down}, fails: errChanged},
 		{name: "the PC answered it all first: no key", qs: threeQs, as: picks, screen: fakeScreen(threeQs, 0, "1", "1", "\x1b[C", "1", "1"),
@@ -406,6 +504,7 @@ func TestDrive(t *testing.T) {
 			t.Errorf("%s: %d keys at step %d: %q,\nwant step %d: %q", c.name, keys, step, typed, c.step, c.typed)
 		}
 		f := newFakeAsk(c.qs)
+		f.v339 = c.v339
 		for _, k := range typed {
 			f.press(k)
 		}

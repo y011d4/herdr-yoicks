@@ -14,18 +14,24 @@ a `Clock`); `prompt.go`, pure, a permission prompt's `ParsePrompt` and `PromptId
   the dialog: `question.Drive` reads the screen, `askNext` (pure, over `parseAsk`) gives one key for what it shows (an
   arrow, a digit, n, Enter, or text pasted by `pane.send_input`), it goes (`pane.send_text`), and the next is decided
   once the dialog's part of the screen has changed and held still (`settle`). The dialog is read to the hint under
-  Chat about this (a preview or notes may hold the hint's words) and counts only read whole (`shows`: Chat about
-  this, and with previews the Notes line); done is the dialog gone. A screen not showing the transcript's question,
-  a tab its keys didn't move to (`expect`: the PC answered), a field holding other text, a review listing other
-  answers, or a key not shown within 2 s stops it: 409 `question_changed` with `step`; ≤ 60 keys, 15 s. One answer
-  per pane at a time (`server.answering`, `/input`'s press too: 409 `answer_in_progress`; `/input`'s other input and
-  `/scroll` are refused while one types). Chat about this's text, and a prompt's, go once the agent's turn has ended
+  Chat about this (a preview or notes may hold the hint's words; 2.1.339's, which has none, is known by its place:
+  `hint339`) and counts only read whole (`shows`: Chat about this, and with previews the Notes line; 2.1.339's hint);
+  done is the dialog gone. `{chat}` goes to Chat about this, or from 2.1.339 presses Esc; a single-select pick is
+  refused while its Type something holds text (2.1.339 would send the text as the pick's notes). A screen not showing
+  the transcript's question, a tab its keys didn't move to (`expect`: the PC answered), a field holding other text, a
+  review listing other answers, a dialog with another menu's rows under it (one drawn as text in a permission prompt's
+  command, whose digit would press the prompt's: `parseAsk`'s `below`), or a key not shown within 2 s stops it: 409 `question_changed` with `step`; ≤ 60
+  keys, 15 s. One answer per pane at a time (`server.answering`, `/input`'s press too: 409 `answer_in_progress`;
+  `/input`'s other input and `/scroll` are refused while one types). Chat about this's text, and a prompt's, go once the agent's turn has ended
   (`tellAfterTurn`: `agent.get` each 250 ms on the server's clock until idle/done, blocked under another
-  `state_change_seq` than before the keys being a new question, which takes none; then `worker.PromptTaken`, deliverTask's
-  prompt and take-up, only to an agent of the account the pane had as the answer began, `worker.OwnPane`). Its log
+  `state_change_seq` than before the keys being a new question, which takes none; then its input box cleared
+  (`worker.ComposerClear`, as before a phone's message: 2.1.339's Esc leaves the dialog's typed texts there) and
+  `worker.PromptTaken`, deliverTask's prompt and take-up, only to an agent of the account the pane had as the answer
+  began, `worker.OwnPane`). Its log
   lines have ids and counts, never an answer. `internal/question` is tested on `testdata/ask-dialog` (2.1.332's dialog
-  as captured, its questions made up; the web's prompt tests read its permission screens too) and on a model of the
-  dialog drawn from the keys typed so far (`fakeAsk`); the routes on fakeherdr's `Pane.Screen` (`World.Typed`)
+  as captured, and 2.1.339's in `v341-*` and `v339-*`, their questions made up; the web's prompt tests read its
+  permission screens too) and on a model of either dialog drawn from the keys typed so far (`fakeAsk`); the routes on
+  fakeherdr's `Pane.Screen` (`World.Typed`)
 
 ## Claude Code's dialogs (verified live; don't rediscover)
 
@@ -53,6 +59,23 @@ a `Clock`); `prompt.go`, pure, a permission prompt's `ParsePrompt` and `PromptId
   questions are unanswered`), `1. Submit answers`, `2. Cancel`. A permission prompt's tool_use is in the transcript
   before its dialog too; its **No** (a digit) ends the turn ("Interrupted · What should Claude do instead?"), herdr
   then calling it idle or done; Tab on it opens "No, and tell Claude what to do differently".
+- **2.1.339's AskUserQuestion dialog** (2.1.339 and 2.1.341 in a private tmux, offline against a fake API; 2.1.337
+  still draws the one above; answered through `Drive` over tmux on all three, 110 and 50 columns): its tool takes no
+  `preview` (`description` required), so no preview form, and there is no Chat about this. Drawn: a rule, `  Ask  Base
+  ✔   Sections   Submit` (✔ answered; a narrow pane wraps it, to `Submit`; one question `  Ask · Base`, whose answer
+  submits it, a multiSelect one's Submit too: no review), the question (`│ ` lines when long), the options at two more
+  columns (`  ❯ 1. main`), `N. Type something else` (grey, dim while focused, typed text plain, as above), the boxes,
+  `Next` (`Submit` for one question), a blank line, the hint, whose words vary (`↑/↓ to navigate · ←/→ to switch ·
+  enter to select · esc to cancel`, 2.1.339 capitalising Enter and Esc; `space to toggle` on a multiSelect; in Type
+  something `enter to submit · ctrl+g to edit in Vim · esc to cancel`; a narrow pane drops parts and wraps the rest:
+  `v341-narrow-field.txt`). Its keys are the ones above. A pick while Type something holds text sends that text as
+  the pick's notes (`annotations.notes`, the review's `Note: …`). The Submit tab: `  Base:      docs/x` for each
+  question, by header (a long answer wrapped under its column; a grey `Not answered`), `1. Submit answers`, `2.
+  Cancel`. Esc refuses them all (is_error "The user doesn't want to proceed…", then `[Request interrupted by user
+  for tool use]`: the turn ends) and leaves every tab's Type something text, answered or not, focused or not, in the
+  agent's input box, one per line (2.1.337's Chat about this leaves it empty).
+  A key sent as the dialog is drawn is lost (2.1.337 too; one 1.5 s later goes). The transcript's answers are as
+  before. Shapes in `testdata/ask-dialog/v341-*` (2.1.341) and `v339-q1.txt`.
 - **A permission dialog's screen moves above its box** (Claude Code 2.1.332 on haiku, a private herdr):
   the `●` of a running tool blinks (`● Calling …` of an MCP call, `● Fetch(…` of a subagent's), about every 0.7 s,
   while the dialog waits; a Bash or Edit waiting on its dialog doesn't. So a prompt's identity is its box's alone

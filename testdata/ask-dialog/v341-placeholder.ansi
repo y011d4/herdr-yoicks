@@ -1,0 +1,13 @@
+[49m──────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  [1mAsk[0m [1;7m Base [0m  Sections   Fruit   Submit
+
+  Which branch should the page go on?
+    [38;5;246m1.[39m main
+       [38;5;246mShip it with the next release[39m
+    [38;5;246m2.[39m docs/api
+       [38;5;246mKeep it on its own branch[39m
+    [38;5;246m3.[39m A new branch
+       [38;5;246mFrom main[39m
+  [38;5;153m❯[39m [38;5;246m4. [7m[39mT[0;2mype something else[0m
+
+  [38;5;246m↑/↓ to navigate · enter to submit · ctrl+g to edit in Vim · esc to cancel[39m

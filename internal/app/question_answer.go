@@ -211,6 +211,10 @@ func (s *server) tellAfterTurn(pane, account, text string, seq float64) bool {
 			if _, err := worker.OwnPane(s.rpc, pane, account); err != nil {
 				return false
 			}
+			// on its own, as a phone's message goes: Claude Code 2.1.339's Esc leaves the dialog's typed texts there
+			if _, err := s.rpc("pane.send_text", map[string]any{"pane_id": pane, "text": worker.ComposerClear}); err != nil {
+				return false
+			}
 			return worker.PromptTaken(s.rpc, pane, text)
 		case st == "blocked" && (num(a["state_change_seq"]) != seq || waited >= question.Respond*5), waited >= askTellWait:
 			return false

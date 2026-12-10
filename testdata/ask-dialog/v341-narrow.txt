@@ -1,0 +1,15 @@
+──────────────────────────────────────────────────
+  Ask  Scope of page   Page sections
+   Fruit first   Badge shape   Submit
+
+  │ Should the new page also cover the older
+  │ endpoints that the phone app still calls
+  │ today, or only the new ones?
+  ❯ 1. Only new
+       The endpoints added this month, which the
+       new screens call
+    2. Both
+       Old and new
+    3. Type something else
+
+  enter to select · esc to cancel

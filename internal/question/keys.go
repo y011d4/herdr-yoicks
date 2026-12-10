@@ -20,6 +20,22 @@ package question
 // With previews, each option row has the preview's box at its right and "Notes: press n to add notes" under the
 // box. The Submit tab is "Review your answers": "● <question>" and "→ <answer>" for each (a long question's lines
 // after a │, as on its tab), then "1. Submit answers".
+//
+// From Claude Code 2.1.339 (v339; its tool takes no previews, so no Notes line, and it has no Chat about this):
+//
+//	──────────────────────────────────────────
+//	  Ask  Base ✔   Sections   Submit                   (its tabs, ✔ answered; a narrow pane wraps them; one question:
+//	                                                      "Ask · Base", whose answer submits it, a multiSelect one's too)
+//	  Which sections should the page have?
+//	  ❯ 1. [ ] Fields
+//	           Each field and its type
+//	    2. [ ] Type something else
+//	       Next
+//
+//	  ↑/↓ to navigate · ←/→ to switch · space to toggle · esc to cancel
+//
+// The Submit tab: "<header>:  <answer>" for each (a long answer wrapped under its column, a grey "Not answered", a
+// pick's "Note: <Type something's text>" under it), then "1. Submit answers", "2. Cancel".
 
 import (
 	"fmt"
@@ -56,6 +72,9 @@ type askScreen struct {
 	answers    []string // the review: each question's answer, in order
 	unanswered bool     // the review: "Some questions are unanswered"
 	submit     int      // the review: the number of Submit answers
+	alone      bool     // one question, no tabs: its answer submits it
+	v339       bool     // drawn as from Claude Code 2.1.339
+	hint       bool     // v339: the hint under the list was read (the dialog read whole)
 }
 
 var (
@@ -68,6 +87,8 @@ var (
 	askBox     = regexp.MustCompile(`\s+[┌│└].*$`)
 	askCheck   = regexp.MustCompile(`^\[(.)\]\s+(.*)$`)
 	askNotes   = regexp.MustCompile(`^(\s*)Notes:\s*(.*)$`)
+	askBar     = regexp.MustCompile(`^\s*Ask(?: · |\s{2,})\S`) // v339's tabs, or one question's header
+	askAnswer  = regexp.MustCompile(`^\s*\S.*?:\s{2,}(.*)$`)   // v339's review: "<header>:  <answer>"
 )
 
 const (
@@ -75,15 +96,18 @@ const (
 	askNotesOpen = "Add notes on this design…" // Notes, open and empty
 )
 
-// askPlaceholder is a row showing Type something's words: its number, its box, then the words.
-var askPlaceholder = regexp.MustCompile(`^(\s*(?:❯)?\s*\d+\.\s+(?:\[.\]\s+)?)Type something\.?$`)
+// askPlaceholder is a row showing Type something's words: its number, its box, then the words (v339: "… else").
+var askPlaceholder = regexp.MustCompile(`^(\s*(?:❯)?\s*\d+\.\s+(?:\[.\]\s+)?)Type something(?:\.| else)?$`)
+
+// askNotAnswered is a line of v339's review showing a question unanswered, grey as the placeholder.
+var askNotAnswered = regexp.MustCompile(`^(\s*\S.*?:\s{2,})Not answered$`)
 
 // askLines is the screen's lines (no ANSI) and the dialog's first: the bottom-most tab line (or one question's
 // header) right under a rule; -1 for none.
 func askLines(screen string) ([]string, int) {
 	lines := askText(screen)
 	for i := len(lines) - 1; i > 0; i-- {
-		if !askTabs.MatchString(lines[i]) && !askHeader.MatchString(lines[i]) {
+		if !askTabs.MatchString(lines[i]) && !askHeader.MatchString(lines[i]) && !askBar.MatchString(lines[i]) {
 			continue
 		}
 		j := i - 1
@@ -98,10 +122,11 @@ func askLines(screen string) ([]string, int) {
 }
 
 // askText is the screen's lines without their escapes, trimmed at the end, with an empty Type something's placeholder
-// left out of its row (the row then ends at its number and box: an empty field), and without the countdown to an
-// auto-block (prompt.go's countdown: the review draws it, a new text each second). Claude Code 2.1.332 draws the
-// placeholder grey as the row's number, or dim while focused, and what is typed there plain, so an ANSI read tells
-// text typed with the same words from it; a text read can't, so there the words are the placeholder.
+// left out of its row (the row then ends at its number and box: an empty field), v339's review's "Not answered" out
+// of its line (an answer left empty), and without the countdown to an auto-block (prompt.go's countdown: the review
+// draws it, a new text each second). Claude Code 2.1.332 draws the placeholder grey as the row's number, or dim while
+// focused, and what is typed there plain (2.1.339 too, and its "Not answered" grey), so an ANSI read tells text typed
+// with the same words from them; a text read can't, so there the words are the placeholder's.
 func askText(screen string) []string {
 	ansi := strings.Contains(screen, "\x1b[")
 	var lines []string
@@ -110,7 +135,11 @@ func askText(screen string) []string {
 	from := -1 // where the styled run ending the line begins, spaces aside
 	end := func() {
 		t := model.JSTrimEnd(line.String())
-		if m := askPlaceholder.FindStringSubmatch(t); m != nil && (!ansi || from >= 0 && from <= len(m[1])) {
+		styled := func(m []string) bool { return m != nil && (!ansi || from >= 0 && from <= len(m[1])) }
+		if m := askPlaceholder.FindStringSubmatch(t); styled(m) {
+			t = m[1]
+		}
+		if m := askNotAnswered.FindStringSubmatch(t); styled(m) && !askOption.MatchString(t) { // a review's line, never a row's text
 			t = m[1]
 		}
 		lines = append(lines, t)
@@ -173,25 +202,40 @@ func askText(screen string) []string {
 }
 
 // askRegion is the dialog's part of the screen, "" for none: what a key changes. It ends at the hint under Chat about
-// this (the review: at its last row), so nothing drawn below it can pass for a key's change.
+// this (the review: at its last row; v339: the hint left of the list's text), so nothing drawn below it can pass for a
+// key's change.
 func askRegion(screen string) string {
 	lines, top := askLines(screen)
 	if top < 0 {
 		return ""
 	}
-	end, chat, last := len(lines), false, -1
+	v339 := askBar.MatchString(lines[top])
+	end, chat, hint, last, col := len(lines), false, false, -1, -1
 	for i := top; i < end; i++ {
-		if askOption.MatchString(lines[i]) {
+		if m := askOption.FindStringSubmatch(lines[i]); m != nil {
 			last = i
+			if col < 0 {
+				col = len([]rune(lines[i])) - len([]rune(m[3]))
+			}
 		}
-		if chat = chat || askChatRow.MatchString(lines[i]); chat && menuHint.MatchString(model.ASCIILower(lines[i])) {
-			end = i + 1
+		chat = chat || askChatRow.MatchString(lines[i])
+		if chat && menuHint.MatchString(model.ASCIILower(lines[i])) || v339 && hint339(lines[i], col) {
+			end, hint = i+1, true
 		}
 	}
-	if !chat && last >= 0 {
+	if !chat && !hint && last >= 0 {
 		end = last + 1 // the review: to its last row
 	}
 	return strings.Join(lines[top:end], "\n")
+}
+
+func indentOf(l string) int { return len([]rune(l)) - len([]rune(strings.TrimLeft(l, " "))) }
+
+// hint339: l, under v339's list whose rows' text starts at col, is its hint: the first line left of that column and no row,
+// where no description or typed text goes. Its words vary (a narrow pane shortens it, a focused field has its own,
+// wrapped: "enter to submit · ctrl+g to edit in Vim · esc" then "to cancel"), so where it is tells it.
+func hint339(l string, col int) bool {
+	return col >= 0 && model.JSTrim(l) != "" && indentOf(l) < col && !askOption.MatchString(l) && !askNextRow.MatchString(l)
 }
 
 // parseAsk reads the dialog off a screen (ANSI or text); nil when it shows none.
@@ -200,8 +244,16 @@ func parseAsk(screen string) *askScreen {
 	if top < 0 {
 		return nil
 	}
-	s := &askScreen{}
+	s := &askScreen{alone: askHeader.MatchString(lines[top]), v339: askBar.MatchString(lines[top])}
 	rest := lines[top+1:]
+	if s.v339 {
+		s.alone = strings.HasPrefix(model.JSTrim(lines[top]), "Ask · ")
+		if !s.alone && !strings.HasSuffix(lines[top], "Submit") { // a narrow pane's tabs wrap, to Submit
+			if i := slices.IndexFunc(rest, func(l string) bool { return strings.HasSuffix(l, "Submit") }); i >= 0 && i < 3 {
+				rest = rest[i+1:]
+			}
+		}
+	}
 	for len(rest) > 0 && model.JSTrim(rest[0]) == "" {
 		rest = rest[1:]
 	}
@@ -210,6 +262,7 @@ func parseAsk(screen string) *askScreen {
 		s.parseReview(rest[1:])
 		return s
 	}
+	head := rest // v339's review: its answers, as a question's lines are read
 	var question []string
 	for len(rest) > 0 && !askOption.MatchString(rest[0]) && !askChatRow.MatchString(rest[0]) {
 		if t := model.JSTrim(strings.TrimLeft(model.JSTrim(rest[0]), "│")); t != "" {
@@ -217,15 +270,27 @@ func parseAsk(screen string) *askScreen {
 		}
 		rest = rest[1:]
 	}
+	head = head[:len(head)-len(rest)]
 	s.question = strings.Join(question, " ")
 	notesCol := -1 // the Notes line's column: lines under it at that column go on with its text
 	optCol := -1   // the last option's text column: a line indented to it goes on with it, even one reading "2. …"
-	for _, l := range rest {
+	// rows under its hint are another menu's, which a dialog drawn as text above it (a command a permission prompt shows)
+	// would take their digits for: that is no dialog this reads
+	below := func(i int) bool { return slices.ContainsFunc(rest[i+1:], askOption.MatchString) }
+list:
+	for i, l := range rest {
 		t := model.JSTrim(l)
-		indent := len([]rune(l)) - len([]rune(strings.TrimLeft(l, " ")))
+		indent := indentOf(l)
 		switch {
+		case s.chat != nil && menuHint.MatchString(model.ASCIILower(l)) && below(i):
+			return nil
 		case s.chat != nil && menuHint.MatchString(model.ASCIILower(l)):
 			return s // the hint: only under Chat about this, as a preview or notes may hold its words
+		case s.v339 && hint339(l, optCol) && below(i):
+			return nil
+		case s.v339 && hint339(l, optCol):
+			s.hint = true
+			break list
 		case t == "" || askRule.MatchString(l):
 			notesCol = -1
 		case askChatRow.MatchString(l):
@@ -269,13 +334,37 @@ func parseAsk(screen string) *askScreen {
 			last.more = model.JSTrim(last.more + " " + t)
 		}
 	}
+	// v339's Submit tab: these two rows alone (a question's tab has at least two options and Type something)
+	if s.v339 && s.hint && len(s.options) == 2 && s.next == nil && s.options[0].label == "Submit answers" && s.options[1].label == "Cancel" {
+		as := answers339(head)
+		return &askScreen{v339: true, review: true, submit: 1, answers: as, unanswered: slices.Contains(as, "")}
+	}
 	return s
 }
 
+// answers339 reads v339's review: "<header>:  <answer>" at the tabs' indent, a long answer wrapped under its column and
+// a pick's "Note: …" under it read with it (a note this answer didn't give then differs), "Not answered" left out of
+// its line by askText.
+func answers339(lines []string) (answers []string) {
+	col := -1
+	for _, l := range lines {
+		switch m := askAnswer.FindStringSubmatch(l); {
+		case model.JSTrim(l) == "":
+		case m != nil && (col < 0 || indentOf(l) == col):
+			col = indentOf(l)
+			answers = append(answers, model.JSTrim(m[1]))
+		case len(answers) > 0:
+			answers[len(answers)-1] += " " + model.JSTrim(l)
+		}
+	}
+	return answers
+}
+
 // parseReview reads the Submit tab's answers and its Submit answers. A long question's lines start with │ there too
-// (" │ ● <question>", " │   <its next line>": testdata/ask-dialog/review-long.txt), as on its own tab.
+// (" │ ● <question>", " │   <its next line>": testdata/ask-dialog/review-long.txt), as on its own tab. Its two rows
+// are the screen's last (others under them are another menu's: parseAsk's below), or there is no Submit answers.
 func (s *askScreen) parseReview(lines []string) {
-	inAnswer := false
+	inAnswer, rows := false, 0
 	for _, l := range lines {
 		t := model.JSTrim(strings.TrimLeft(model.JSTrim(l), "│"))
 		switch {
@@ -290,10 +379,13 @@ func (s *askScreen) parseReview(lines []string) {
 			if model.JSTrim(m[3]) == "Submit answers" {
 				s.submit, _ = strconv.Atoi(m[2])
 			}
-			inAnswer = false
+			inAnswer, rows = false, rows+1
 		case inAnswer && t != "":
 			s.answers[len(s.answers)-1] += " " + t
 		}
+	}
+	if rows != 2 {
+		s.submit = 0
 	}
 }
 
@@ -324,8 +416,12 @@ func (s *askScreen) shows(q model.AskQuestion) bool {
 	if !hasPreview(q) {
 		n++ // Type something
 	}
-	// read whole: Chat about this, and with previews the Notes line, are drawn under the options
-	if s.review || s.chat == nil || squash(s.question) != squash(q.Question) || len(s.options) != n || s.boxes != q.MultiSelect ||
+	// read whole: Chat about this, and with previews the Notes line, are drawn under the options (v339: the hint)
+	whole := s.chat != nil
+	if s.v339 {
+		whole = s.hint
+	}
+	if s.review || !whole || squash(s.question) != squash(q.Question) || len(s.options) != n || s.boxes != q.MultiSelect ||
 		s.preview != hasPreview(q) || s.notesShown != hasPreview(q) {
 		return false
 	}
@@ -388,6 +484,7 @@ var (
 	keyRight = Key{Raw: "\u001b[C"}
 	keyLeft  = Key{Raw: "\u001b[D"}
 	keyEnter = Key{Raw: "\r"}
+	keyEsc   = Key{Raw: "\u001b"}
 )
 
 func digitKey(n int) Key { return Key{Raw: strconv.Itoa(n)} }
@@ -424,7 +521,7 @@ func askNext(s *askScreen, qs []model.AskQuestion, as []Answer, qi int, chat boo
 	case !chat && qi == n && s != nil && s.review:
 		key, err = s.reviewKey(qs, as)
 		return key, err == nil, false, err
-	case chat && qi > 0, qi > n, qi == n && n == 1 && !qs[0].MultiSelect: // one single-select question: its answer submits it
+	case chat && qi > 0, qi > n, qi == n && n == 1: // one question alone: its answer submits it (2.1.332 reviews a multiSelect one: above)
 		if s != nil { // a key from the PC may have taken the last one's place
 			return key, false, false, askErr("the dialog is still open after the answer")
 		}
@@ -443,7 +540,12 @@ func askNext(s *askScreen, qs []model.AskQuestion, as []Answer, qi int, chat boo
 		return key, false, false, askErr("no row of %q is focused", qs[k].Header)
 	}
 	if chat {
-		if cur == s.chatAt() {
+		switch {
+		case s.v339:
+			// no Chat about this from 2.1.339: Esc refuses them all, ending the turn (and leaves every tab's typed text in
+			// the agent's input, which the message after it clears)
+			return keyEsc, true, false, nil
+		case cur == s.chatAt():
 			return keyEnter, true, false, nil
 		}
 		return keyDown, false, false, nil
@@ -495,6 +597,9 @@ func (s *askScreen) answerKey(q model.AskQuestion, a Answer, cur int) (Key, bool
 		}
 		return keyEnter, true, nil
 	case !q.MultiSelect:
+		if s.v339 && s.typed() != "" {
+			return Key{}, false, askErr("Type something on %q holds text, which 2.1.339 sends as notes on the pick", q.Header)
+		}
 		if cur >= ts {
 			return keyUp, false, nil // a digit there would go into the text
 		}
