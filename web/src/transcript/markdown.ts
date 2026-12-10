@@ -51,10 +51,11 @@ function emphasis(s: string): string {
 // from emphasis via placeholders), then emphasis. Returns HTML with no line handling.
 function renderInline(raw: string): string {
   const stash: string[] = [];
-  const put = (html: string): string => `\\u0000${stash.push(html) - 1}\\u0000`;
+  // a placeholder: its index between two NULs, a character stripped from the input, so no text can spell one
+  const put = (html: string): string => `\u0000${stash.push(html) - 1}\u0000`;
   const link = (href: string, html: string): string =>
     put(`<a class="chat-link" href="${href}" target="_blank" rel="noopener noreferrer">${html}</a>`);
-  const s = escapeHtml(raw.replace(/\\u0000/g, '')) // strip the placeholder sentinel from input
+  const s = escapeHtml(raw.replace(/\u0000/g, ''))
     .replace(/(?<!`)(`+)(?!`)([^\n]+?)(?<!`)\1(?!`)/g, (_m, _run, c) => put(`<code>${c}</code>`)) // closed by a run as long (CommonMark)
     .replace(/\[([^\]\n]+)\]\(([^)\s]+)\)/g, (m, text, url) => {
       const href = safeUrl(url);
@@ -66,10 +67,10 @@ function renderInline(raw: string): string {
     });
   // Restore looped, not single-pass: a stashed link/code span can itself contain
   // a lower-indexed placeholder (e.g. `code` inside link text). Each pass resolves
-  // one nesting level; indices only decrease, so it terminates.
+  // one nesting level; every placeholder is put's, so indices only decrease and it terminates.
   let out = emphasis(s);
-  while (/\\u0000\d+\\u0000/.test(out)) {
-    out = out.replace(/\\u0000(\d+)\\u0000/g, (_m, i) => stash[Number(i)] ?? '');
+  while (/\u0000\d+\u0000/.test(out)) {
+    out = out.replace(/\u0000(\d+)\u0000/g, (_m, i) => stash[Number(i)] ?? '');
   }
   return out;
 }
@@ -90,7 +91,7 @@ function isBlockStart(line: string): boolean {
 }
 
 // Build nested <ul>/<ol> from a flat, indent-tagged item list. Items deeper than
-// the current level are attached inside the preceding <li>.
+// the current level go inside the preceding <li>, left open until the next item at this level.
 function buildList(items: ListItem[], start: number, indent: number): { html: string; next: number } {
   const ordered = items[start].ordered;
   let html = ordered ? '<ol class="chat-ol">' : '<ul class="chat-ul">';
@@ -98,14 +99,14 @@ function buildList(items: ListItem[], start: number, indent: number): { html: st
   while (i < items.length && items[i].indent >= indent) {
     if (items[i].indent > indent) {
       const nested = buildList(items, i, items[i].indent);
-      html = html.replace(/<\/li>$/, `${nested.html}</li>`);
+      html += nested.html;
       i = nested.next;
       continue;
     }
-    html += `<li>${items[i].content}</li>`;
+    html += `${i > start ? '</li>' : ''}<li>${items[i].content}`;
     i++;
   }
-  return { html: html + (ordered ? '</ol>' : '</ul>'), next: i };
+  return { html: `${html}</li>${ordered ? '</ol>' : '</ul>'}`, next: i };
 }
 
 function splitRow(line: string): string[] {
@@ -240,7 +241,7 @@ export function fenceRuns(text: string): { open: RegExpExecArray | null; lines: 
 export function renderMarkdown(src: string): string {
   let html = '';
   let text = ''; // what comes before the next code block
-  for (const { open, lines } of fenceRuns(src.replace(/\\u0000/g, ''))) {
+  for (const { open, lines } of fenceRuns(src.replace(/\u0000/g, ''))) {
     if (!open) { text += lines.join('\n'); continue; }
     // a list item's marker before it is its bullet, in that list (as before)
     html += renderBlocks(text + (open[1].trim() ? `\n${open[1]}` : ''));
