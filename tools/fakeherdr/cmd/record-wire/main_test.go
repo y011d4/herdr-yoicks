@@ -218,7 +218,7 @@ func compareRecords(want, got record) []string {
 		wantStdout, gotStdout := w.Stdout, g.Stdout
 		if len(g.Args) > 0 && g.Args[0] == "status" {
 			// status ends with troubleshooting lines (version, herdr, optional commands;
-			// printEnvironment in cli.go) that depend on the machine, and that the
+			// printEnvironment in internal/cli) that depend on the machine, and that the
 			// TypeScript recordings lack
 			wantStdout, gotStdout = beforeEnvironment(wantStdout), beforeEnvironment(gotStdout)
 		}

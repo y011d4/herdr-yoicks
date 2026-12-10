@@ -82,7 +82,7 @@ fi
 out=$(mktemp)
 tmp=
 trap 'rm -f "$out" ${tmp:+"$tmp"}' EXIT
-if CLAUDE_LIVE_OUT=$out go test -tags claudelive -count=1 -timeout 15m -run TestClaudeLive ./internal/bridge; then ran=0; else ran=$?; fi
+if CLAUDE_LIVE_OUT=$out go test -tags claudelive -count=1 -timeout 15m -run TestClaudeLive ./internal/app; then ran=0; else ran=$?; fi
 result=$(cat "$out" 2>/dev/null || true)
 case $ran:$result in
 0:'{'* | *:'{'*'"ok":false'*) ;; # the test's own verdict

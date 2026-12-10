@@ -1,4 +1,4 @@
-// Command yoicks is the yoicks bridge and its CLI (internal/bridge/cli.go):
+// Command yoicks is the yoicks bridge and its CLI (internal/cli):
 // run | start | stop | status | qr | overview | agent | worktree | todo-status, and
 // serve, the bridge itself.
 package main
@@ -8,11 +8,11 @@ import (
 	"os"
 
 	yoicks "github.com/y011d4/herdr-yoicks"
-	"github.com/y011d4/herdr-yoicks/internal/bridge"
+	"github.com/y011d4/herdr-yoicks/internal/cli"
 )
 
 func main() {
-	os.Exit(bridge.CLI(os.Args[1:], webFS(), yoicks.Rules))
+	os.Exit(cli.Main(os.Args[1:], webFS(), yoicks.Rules))
 }
 
 // webFS is the embedded web UI, or YOICKS_WEB_DIR's files when set (development:

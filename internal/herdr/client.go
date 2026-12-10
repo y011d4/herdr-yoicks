@@ -42,6 +42,19 @@ var Logf = log.Printf
 
 var rpcSeq atomic.Int64
 
+// verifiedProtocol is the herdr socket protocol the bridge was verified against
+// (herdr 0.9.5). Another one may well work; nobody has checked it.
+const verifiedProtocol = 22
+
+// VersionText names a herdr and warns when its protocol isn't verifiedProtocol.
+func VersionText(version string, protocol int) string {
+	text := fmt.Sprintf("herdr %s, protocol %d", model.FirstNonEmpty(version, "(unknown version)"), protocol)
+	if protocol != verifiedProtocol {
+		text += fmt.Sprintf(" (warning: only protocol %d is verified; if something fails, report it with the output of `herdr api schema --json`)", verifiedProtocol)
+	}
+	return text
+}
+
 // clock runs the client's reconnects, debounces, ack timeout and agent.list retry; tests give it a
 // fakeherdr.FakeClock.
 type clock interface {

@@ -18,8 +18,9 @@ sh scripts/plugin-build.sh          # web UI、続いて bin/yoicks (Go)。こ�
 herdr plugin link "$(pwd)"
 ```
 
-bridge と CLI は Go (`cmd/yoicks`、`internal/bridge`) です。PWA は `web/src/` の TypeScript と React で
-(`main.tsx` がシェルの `app/App.tsx` を起動します)、Vite で `web/dist` にビルドされ、バイナリに埋め込まれます。
+bridge と CLI は Go (`cmd/yoicks`、`internal/`。サーバーは `internal/app`、コマンドは `internal/cli`) です。
+PWA は `web/src/` の TypeScript と React で (`main.tsx` がシェルの `app/App.tsx` を起動します)、Vite で `web/dist` に
+ビルドされ、バイナリに埋め込まれます。
 
 ```bash
 sh scripts/plugin-build.sh          # 変更後に再ビルド。web の変更も (バイナリが web UI を埋め込むため)
@@ -75,7 +76,7 @@ haiku、使い捨てのディレクトリ、既定のアカウント (`CLAUDE_CO
 このテストがバイナリに入ることはありません (`claudelive` タグ)。CI では vet だけを行います。
 
 ```bash
-go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/bridge
+go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/app
 ```
 
 `scripts/claude-canary.sh` は、link したチェックアウトからこのテストを定期的に実行し、結果を `<state dir>/canary.json` に書きます。

@@ -18,9 +18,9 @@ sh scripts/plugin-build.sh          # web UI, then bin/yoicks (Go), from this ch
 herdr plugin link "$(pwd)"
 ```
 
-The bridge and CLI are Go (`cmd/yoicks`, `internal/bridge`). The PWA is TypeScript and React
-under `web/src/` (`main.tsx` starts the shell, `app/App.tsx`), built by Vite to `web/dist` and
-embedded in the binary.
+The bridge and CLI are Go (`cmd/yoicks`, `internal/`: the server in `internal/app`, the commands in
+`internal/cli`). The PWA is TypeScript and React under `web/src/` (`main.tsx` starts the shell,
+`app/App.tsx`), built by Vite to `web/dist` and embedded in the binary.
 
 ```bash
 sh scripts/plugin-build.sh          # rebuild after changes, web ones too (the binary embeds the web UI)
@@ -83,7 +83,7 @@ six short turns. It prints a `PASS`/`FAIL` line per item and afterwards removes 
 it.
 
 ```bash
-go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/bridge
+go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/app
 ```
 
 `scripts/claude-canary.sh` runs it periodically from the linked checkout and writes the result to
