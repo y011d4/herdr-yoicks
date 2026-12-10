@@ -270,6 +270,7 @@ func TestInvalidRequestsNeverReachHerdr(t *testing.T) {
 		{"DELETE", "/api/panes/%FF", "", 400},
 		{"POST", "/api/agents/%FF/send", "", 400},
 		{"POST", "/api/orchestrators/%FF/start", "", 404},
+		{"GET", "/api/orchestrators/nobody/activity", "", 404},
 		{"POST", "/api/orchestrators/%FF/schedules/x/run", "", 404},
 		{"POST", "/api/orchestrators/nope/start", "", 404},
 		{"GET", "/api/panes/p1/input", "", 404},
