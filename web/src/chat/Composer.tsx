@@ -366,7 +366,7 @@ export function Composer({ paneId, desk, name, locked = false, working = false }
       {topic && (
         <Group id="composer-topic" data-topic-of={topic} gap={4} wrap="nowrap" pt={4} className="px-3 lg:px-(--wide-gutter)">
           <Text span fz={12} c="dimmed" truncate>{`reading #${topic}`}</Text>
-          <CloseButton size={28} aria-label="Send this one without the topic" onClick={() => setSkip(topic)} />
+          <CloseButton size={28} aria-label="Send this one without the reading hint" onClick={() => setSkip(topic)} />
         </Group>
       )}
       {repo && (

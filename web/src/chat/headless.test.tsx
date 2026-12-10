@@ -1521,7 +1521,7 @@ describe('the topic a Desk\'s message says was read while its chat is filtered t
   });
 
   it('× sends the next one without it, then it is back, or once the filter changes; Show all takes it away', async () => {
-    const x = () => fire(() => $('#composer-topic [aria-label="Send this one without the topic"]').click());
+    const x = () => fire(() => $('#composer-topic [aria-label="Send this one without the reading hint"]').click());
     await fire(() => setTopic('pilot', 'img'));
     await x();
     assert.ok(container.querySelector('#composer-topic') === null);
