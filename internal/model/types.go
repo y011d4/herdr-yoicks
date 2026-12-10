@@ -460,7 +460,7 @@ type RawAgentSeqs struct {
 // ── websocket messages (outbound) ────────────────────────────────────────────
 
 // ClientState is the state as sent to clients: State plus the orchestrators
-// (http.go's clientState).
+// (internal/app's clientState).
 type ClientState struct {
 	*State
 	Orchestrators []OrchestratorView `json:"orchestrators"`

@@ -8,7 +8,7 @@ import { chatDom } from './render.ts';
 import { dashboardCards } from '../src/shared/dashboard-group.ts';
 import type { AppState } from '../src/types.ts';
 
-// The Go bridge's JSON (testdata/contract, written by internal/bridge/contract_test.go)
+// The Go bridge's JSON (testdata/contract, written by internal/app/contract_test.go)
 // fed through the web's renderers: the types agree (pnpm run check:contract), and so
 // does what the code does with the values.
 // (under happy-dom, for the chat's DOM, the module's URL is Vite's /@fs/<path>)

@@ -4,7 +4,7 @@ package herdr
 // (`herdr api schema --json`). testdata/herdr-schema/protocol-22.json is herdr
 // 0.9.5's. To check another herdr, save its schema there and point schemaFile at it:
 // a missing method, parameter, field or event is what would break with it.
-// (internal/bridge's herdr_schema_test.go checks the types that package decodes itself.)
+// (internal/app's herdr_schema_test.go checks internal/worker's types and the statuses the wake-ups name.)
 
 import (
 	"encoding/json"
@@ -111,11 +111,13 @@ func TestSchemaResponses(t *testing.T) {
 		{reflect.TypeFor[model.RawPane](), "PaneInfo"},
 		{reflect.TypeFor[model.RawAgentSession](), "AgentSessionInfo"},
 		{reflect.TypeFor[model.RawAgentSeqs](), "AgentInfo"},
+		{reflect.TypeFor[PaneInfo](), "PaneInfo"},
+		{reflect.TypeFor[PaneInfo]().Field(1).Type.Elem(), "PaneScrollInfo"}, // Scroll
 	} {
 		checkFields(t, c.goType.String(), jsonFields(c.goType), schemaDef(t, s, "success_response", c.def))
 	}
 	for def, fields := range map[string][]string{
-		"PaneProcessInfo":        {"foreground_process_group_id", "shell_pid", "foreground_processes"}, // internal/account, http.go
+		"PaneProcessInfo":        {"foreground_process_group_id", "shell_pid", "foreground_processes"}, // internal/account, internal/app's panes.go
 		"PaneProcessInfoProcess": {"pid", "name", "argv"},
 		"AgentInfo":              {"agent_status", "state_change_seq", "completion_seq", "cwd", "pane_id"}, // agent.get, agent.wait
 		"WorkspaceInfo":          {"pane_count", "worktree"},                                               // workspace.get

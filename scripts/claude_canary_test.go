@@ -87,7 +87,7 @@ func TestClaudeCanary(t *testing.T) {
 	if c := saved(t); runs() != 1 || !c.OK || c.Version != "2.1.322" || len(c.Failed) != 0 || c.At < before || c.At > time.Now().UnixMilli() {
 		t.Fatalf("first check: %d runs, %+v", runs(), c)
 	}
-	if b, _ := os.ReadFile(filepath.Join(dir, "goruns")); string(b) != "test -tags claudelive -count=1 -timeout 15m -run TestClaudeLive ./internal/bridge\n" {
+	if b, _ := os.ReadFile(filepath.Join(dir, "goruns")); string(b) != "test -tags claudelive -count=1 -timeout 15m -run TestClaudeLive ./internal/app\n" {
 		t.Errorf("go %s", b)
 	}
 	// fresh and the same version: nothing

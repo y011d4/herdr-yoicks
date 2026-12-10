@@ -86,7 +86,7 @@ function sw(): Plugin {
 
 // precompress() writes each text file's brotli (.br, quality 11: Node's default) and gzip
 // (.gz, level 9) copy next to it, each only when smaller: the bridge sends the one the
-// client accepts (internal/bridge/http.go). At writeBundle, after sw() has listed and hashed
+// client accepts (internal/httpapi/static.go). At writeBundle, after sw() has listed and hashed
 // the files, so the SW neither precaches nor versions the copies.
 function precompress(): Plugin {
   const encoders: [string, (data: Buffer) => Promise<Buffer>][] = [
