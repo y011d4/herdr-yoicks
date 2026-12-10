@@ -644,9 +644,15 @@ func TestHeadlessChildOutlivingItsStop(t *testing.T) {
 	if switches != 0 {
 		t.Errorf("%d model changes pending", switches)
 	}
+	h.mu.Lock()
+	h.acks["yoicks-model-2"] = make(chan string, 1) // the next child's own
+	h.mu.Unlock()
 	h.exited(old, nil) // its end, at last
-	if v := b.view(t); v.PaneID == nil || v.Headless.Status != "idle" {
-		t.Errorf("the next child after its end: %v %+v", v.PaneID, v.Headless)
+	h.mu.Lock()
+	acks := len(h.acks)
+	h.mu.Unlock()
+	if v := b.view(t); v.PaneID == nil || v.Headless.Status != "idle" || acks != 1 {
+		t.Errorf("the next child after its end: %v %+v, %d acks", v.PaneID, v.Headless, acks)
 	}
 }
 

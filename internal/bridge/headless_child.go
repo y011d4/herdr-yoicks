@@ -466,8 +466,8 @@ func (r *headlessRunner) spawn(argv, env []string) error {
 		// it is the running child before its first line is read or its exit seen: neither may
 		// find another child (the init check would be skipped, a dead child left as running)
 		r.mu.Lock()
-		if old := r.child; old != nil { // it outlived stopChild, which gave up on it: its end, if it comes, finds this one
-			r.release(old)
+		if r.child != nil { // it outlived stopChild, which gave up on it: its end, if it comes, finds this one
+			r.release()
 		}
 		r.child, r.lastEvent, c.epoch = c, r.clock.Now(), r.epoch
 		c.lifecycle = atLeast(r.model.version, lifecycleSince)
@@ -663,10 +663,10 @@ func (r *headlessRunner) watchSilence(c *hlChild) {
 	}
 }
 
-// release lets child c go (r.mu held): it is no longer the running one, at its end or, where it outlived stopChild, as
-// the next one begins (spawn). Its requests are answered (closed), its question denied, its messages settled, and its
-// questions on their way never come.
-func (r *headlessRunner) release(c *hlChild) {
+// release lets the running child go (r.mu held): at its end or, where it outlived stopChild, as the next one begins
+// (spawn). Its requests are answered (closed), its question denied, and its questions on their way never come. Its
+// messages are its end's (exited), once its stdout is read whole: its reader may still be settling one.
+func (r *headlessRunner) release() {
 	r.child = nil
 	for id, ch := range r.acks {
 		close(ch)
@@ -674,20 +674,21 @@ func (r *headlessRunner) release(c *hlChild) {
 	}
 	clear(r.switches)
 	r.denyPending("the orchestrator ended")
-	r.outboxEnded(c)
 	clear(r.asks)
 }
 
 // exited follows the child's end: asked for, or a crash to restart after. One that outlived stopChild was let go as the
-// next one began: the rest is that one's.
+// next one began: only its messages are left to it.
 func (r *headlessRunner) exited(c *hlChild, werr error) {
 	r.mu.Lock()
+	r.outboxEnded(c)
 	if r.child != c {
 		r.mu.Unlock()
 		r.log("pid %d ended, replaced already", c.cmd.Process.Pid)
+		r.onChange()
 		return
 	}
-	r.release(c)
+	r.release()
 	busy := r.model.Status == "working" || r.model.Status == "blocked"
 	how := "exit 0"
 	if werr != nil {
