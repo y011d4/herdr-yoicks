@@ -468,7 +468,8 @@ func (r *headlessRunner) spawn(argv, env []string) error {
 		r.mu.Lock()
 		r.child, r.lastEvent, c.epoch = c, r.clock.Now(), r.epoch
 		c.lifecycle = atLeast(r.model.version, lifecycleSince)
-		r.model.inited, r.model.unreadableRun, r.model.yoicksUses, r.served = false, 0, nil, map[string]bool{}
+		// the questions on their way too: the child before announced them, and they never come now
+		r.model.inited, r.model.unreadableRun, r.model.yoicksUses, r.served, r.asks = false, 0, nil, map[string]bool{}, map[string]bool{}
 		r.model.compact = nil // one the child before was in the middle of ended with it
 		r.model.expectTools, r.model.expectMCP = headlessTools(r.tools), true
 		r.model.Status = "idle"

@@ -104,7 +104,7 @@ type headlessRunner struct {
 	pending      *hlPending          // the question waiting for the user
 	deferred     []HeadlessPending   // the ones put off: its turn went on, their answer comes as a message (Defer)
 	answering    map[string]bool     // those of them whose answer is being written (answerDeferred)
-	asks         map[string]bool     // AskUserQuestion tool_use ids: did each reach approve?
+	asks         map[string]bool     // its child's AskUserQuestion tool_use ids: did each reach approve?
 	served       map[string]bool     // the tool_use ids of the tool calls that reached the bridge, until their result
 	watches      map[string]*hlWatch // by pane
 	saved        []hlWatch           // the watches saved by an earlier bridge, re-armed at the first start
