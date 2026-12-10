@@ -246,10 +246,14 @@ func TestReview(t *testing.T) {
 	}
 	// its images: crit's own, and GitHub's (both ends of its redirects: a blob's ?raw=true, an attachment), no other site's
 	var img []string
+	n := 0
 	for _, d := range strings.Split(csp, ";") {
-		if f := strings.Fields(d); len(f) > 0 && f[0] == "img-src" {
-			img = f[1:]
+		if f := strings.Fields(d); len(f) > 0 && strings.EqualFold(f[0], "img-src") {
+			img, n = f[1:], n+1
 		}
+	}
+	if n != 1 { // a browser takes the first and ignores the rest
+		t.Errorf("the page's policy has %d img-src, want one: %q", n, csp)
 	}
 	shows := func(u string) bool { // CSP's matching of an https URL against img's scheme and host sources
 		host, _, _ := strings.Cut(strings.TrimPrefix(u, "https://"), "/")
