@@ -79,3 +79,15 @@ func TestPurposeStore(t *testing.T) {
 		t.Errorf("a malformed file: %v", got)
 	}
 }
+
+// The state dir the store writes in is 0700 where it was looser.
+func TestPurposeStoreDirPrivate(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	os.Mkdir(dir, 0o755)
+	os.Chmod(dir, 0o755)
+	s := NewPurposeStore(filepath.Join(dir, "agent-purposes.json"))
+	s.Set("p1", "docs", 1_000_000)
+	if info, _ := os.Stat(dir); info.Mode().Perm() != 0o700 {
+		t.Errorf("state dir: %v", info.Mode())
+	}
+}

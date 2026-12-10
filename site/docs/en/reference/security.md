@@ -3,7 +3,8 @@
 ## The token {#token}
 
 - Every `/api` and `/ws` request requires a bearer token, generated on first start
-  and stored with mode 0600 in the plugin state dir. Unauthenticated requests get
+  and stored with mode 0600 in the plugin state dir (which is 0700: a looser one is
+  tightened at each start, as the backups dirs are at each save). Unauthenticated requests get
   401. `GET /healthz` is the only open endpoint and returns no session data.
 - Anyone with the token can read agent output and type into your panes — treat the
   URL like an SSH key. Rotate by deleting `token` in the state dir and restarting.

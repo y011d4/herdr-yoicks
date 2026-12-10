@@ -37,3 +37,19 @@ func TestPaneProfileStore(t *testing.T) {
 		eq(t, "written: "+broken, get(NewPaneProfileStore(broken), "w1:p1"), "claude")
 	}
 }
+
+// The state dir the store writes in is 0700, made so and made so again where it was looser.
+func TestPaneProfileStoreDirPrivate(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "state")
+	os.Mkdir(dir, 0o755)
+	os.Chmod(dir, 0o755)
+	NewPaneProfileStore(filepath.Join(dir, "pane-profiles.json")).Set("w1:p1", "claude")
+	if info, _ := os.Stat(dir); info.Mode().Perm() != 0o700 {
+		t.Errorf("state dir: %v", info.Mode())
+	}
+	fresh := filepath.Join(t.TempDir(), "new", "state")
+	NewPaneProfileStore(filepath.Join(fresh, "pane-profiles.json")).Set("w1:p1", "claude")
+	if info, _ := os.Stat(fresh); info == nil || info.Mode().Perm() != 0o700 {
+		t.Errorf("a state dir it made: %v", info)
+	}
+}

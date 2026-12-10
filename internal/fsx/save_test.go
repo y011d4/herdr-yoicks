@@ -220,3 +220,95 @@ func TestWriteIn(t *testing.T) {
 		t.Errorf("a temporary file is left: %v", entries)
 	}
 }
+
+// loose makes dir (and what is above it that the test made) 0755 whatever the umask.
+func loose(t *testing.T, dirs ...string) {
+	t.Helper()
+	for _, d := range dirs {
+		if err := os.Chmod(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+}
+
+func modeOf(t *testing.T, path string) os.FileMode {
+	t.Helper()
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return info.Mode().Perm()
+}
+
+// MkdirPrivate makes a dir and its parents 0700, and makes one that is there 0700 too; a symlink is left alone, its
+// target (the user's own) with it; what isn't a dir is an error.
+func TestMkdirPrivate(t *testing.T) {
+	root := t.TempDir()
+	deep := filepath.Join(root, "a", "b")
+	if err := MkdirPrivate(deep); err != nil || modeOf(t, deep) != 0o700 || modeOf(t, filepath.Dir(deep)) != 0o700 {
+		t.Fatalf("made: %v, %v", err, modeOf(t, deep))
+	}
+	loose(t, deep)
+	if err := MkdirPrivate(deep); err != nil || modeOf(t, deep) != 0o700 {
+		t.Errorf("a loose dir that was there: %v, %v", err, modeOf(t, deep))
+	}
+	if err := MkdirPrivate(deep); err != nil || modeOf(t, deep) != 0o700 { // already tight: as it was
+		t.Errorf("a tight dir: %v, %v", err, modeOf(t, deep))
+	}
+
+	target := filepath.Join(root, "theirs")
+	if err := os.Mkdir(target, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	loose(t, target)
+	link := filepath.Join(root, "link")
+	if err := os.Symlink(target, link); err != nil {
+		t.Fatal(err)
+	}
+	if err := MkdirPrivate(link); err != nil || modeOf(t, target) != 0o755 {
+		t.Errorf("a symlink to a dir: %v, its target %v", err, modeOf(t, target))
+	}
+	if info, _ := os.Lstat(link); info == nil || info.Mode()&os.ModeSymlink == 0 {
+		t.Errorf("the link is replaced: %v", info)
+	}
+
+	file := filepath.Join(root, "file")
+	os.WriteFile(file, nil, 0o600)
+	if err := MkdirPrivate(file); err == nil {
+		t.Error("a file taken for a dir")
+	}
+}
+
+// A save makes the backups dir private, and the dir of those (`backups/`) too, where they were there already.
+func TestSaveTextTightensBackups(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "local.md")
+	parent := filepath.Join(dir, "backups")
+	backups := filepath.Join(parent, "local.md")
+	if err := os.MkdirAll(backups, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	loose(t, parent, backups)
+	at := time.Date(2026, 12, 10, 12, 0, 0, 0, time.UTC)
+	if _, err := SaveText(path, backups, "", []byte("one\n"), at); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := SaveText(path, backups, Rev([]byte("one\n")), []byte("two\n"), at.Add(time.Second)); err != nil {
+		t.Fatal(err)
+	}
+	if modeOf(t, parent) != 0o700 || modeOf(t, backups) != 0o700 {
+		t.Errorf("backups/ %v, backups/local.md/ %v", modeOf(t, parent), modeOf(t, backups))
+	}
+}
+
+// WriteIn makes the dir it goes in private where it was there already (a Desk's state/).
+func TestWriteInTightensDir(t *testing.T) {
+	state := filepath.Join(t.TempDir(), "state")
+	if err := os.Mkdir(state, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	loose(t, state)
+	if err := WriteIn(filepath.Join(state, "todos.json"), []byte("[]")); err != nil || modeOf(t, state) != 0o700 {
+		t.Errorf("%v, state/ %v", err, modeOf(t, state))
+	}
+}

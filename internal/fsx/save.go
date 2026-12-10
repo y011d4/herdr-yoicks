@@ -126,7 +126,11 @@ func SaveText(path, backupDir, baseRev string, content []byte, now time.Time) (c
 			return nil, err
 		}
 	}
-	if err := os.MkdirAll(backupDir, 0o700); err != nil {
+	// backups/ (its file's dir's dir) too: each file's dir of them is made under it
+	if err := MkdirPrivate(filepath.Dir(backupDir)); err != nil {
+		return nil, err
+	}
+	if err := MkdirPrivate(backupDir); err != nil {
 		return nil, err
 	}
 	// 0600, as the file. Named by the time, then what it holds: two saves in one millisecond keep both
@@ -194,6 +198,32 @@ func MkdirIn(dir string, perm fs.FileMode) error {
 	return nil
 }
 
+// MkdirPrivate makes dir 0700 (a parent it has to make too), and makes a dir that is there 0700 as well: a mode applies
+// only to a dir made, and the bridge's state and backups hold what others must not list. A symlink in dir's place is left as it is
+// (its target is the user's own, as for a save): the dir is opened without following one and chmodded by that
+// descriptor, so one put there meanwhile is never followed either. Only dir itself is tightened, never its parents.
+func MkdirPrivate(dir string) error {
+	if err := os.MkdirAll(dir, 0o700); err != nil {
+		return err
+	}
+	return tightenDir(dir)
+}
+
+func tightenDir(dir string) error {
+	f, err := os.OpenFile(dir, os.O_RDONLY|syscall.O_NOFOLLOW|syscall.O_DIRECTORY, 0)
+	switch {
+	case errors.Is(err, syscall.ELOOP), errors.Is(err, syscall.ENOTDIR): // a symlink (ENOTDIR on Linux, ELOOP on the BSDs)
+		return nil
+	case err != nil:
+		return err
+	}
+	defer f.Close()
+	if info, err := f.Stat(); err != nil || info.Mode().Perm() == 0o700 {
+		return err
+	}
+	return f.Chmod(0o700)
+}
+
 // WritePrivate replaces path with data through a fresh 0600 temp file in the same dir and a rename, so the content is
 // never readable under another mode.
 func WritePrivate(path string, data []byte) error {
@@ -222,6 +252,8 @@ func WriteIn(path string, b []byte) error {
 		return errors.New("no Desk dir for " + path)
 	}
 	if err := MkdirIn(filepath.Dir(path), 0o700); err != nil {
+		return err
+	} else if err := tightenDir(filepath.Dir(path)); err != nil {
 		return err
 	}
 	return WritePrivate(path, b)

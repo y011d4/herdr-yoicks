@@ -29,6 +29,7 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/account"
 	"github.com/y011d4/herdr-yoicks/internal/app"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
+	"github.com/y011d4/herdr-yoicks/internal/fsx"
 	"github.com/y011d4/herdr-yoicks/internal/herdr"
 	"github.com/y011d4/herdr-yoicks/internal/httpapi"
 	"github.com/y011d4/herdr-yoicks/internal/model"
@@ -94,7 +95,7 @@ func (c cli) arg(i int) string {
 
 func stateDir() string {
 	dir := model.FirstNonEmpty(os.Getenv("HERDR_PLUGIN_STATE_DIR"), desk.DefaultStateDir())
-	os.MkdirAll(dir, 0o700)
+	fsx.MkdirPrivate(dir) // best-effort: the token read or write that follows says what is wrong
 	return dir
 }
 
