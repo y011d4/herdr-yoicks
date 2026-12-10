@@ -85,8 +85,9 @@ func startBridge(t *testing.T, cfg desk.Config, over override, tweak func(*serve
 		t.Fatal(err)
 	}
 	var srv *server
-	// the client's callbacks, until the cleanup: Destroy doesn't wait for one in flight, whose push could start a
-	// lookup (srv.bg's) after the cleanup's wait, then read a global (transcript.Home) a later test sets
+	// the client's callbacks, until the cleanup: Destroy doesn't wait for one in flight, whose push (a state's, or a
+	// status change's activity) could start a lookup (srv.bg's) after the cleanup's wait, then read a global
+	// (transcript.Home) a later test sets
 	var cbMu sync.Mutex
 	done := false
 	client := herdr.NewClient(fake.Path, withWorktrees(herdr.Callbacks{
@@ -97,7 +98,13 @@ func startBridge(t *testing.T, cfg desk.Config, over override, tweak func(*serve
 				srv.broadcastState()
 			}
 		},
-		OnAgentStatus: func(ch model.StatusChange, st *model.State) { srv.broadcastAgentStatus(ch, st) },
+		OnAgentStatus: func(ch model.StatusChange, st *model.State) {
+			cbMu.Lock()
+			defer cbMu.Unlock()
+			if !done {
+				srv.broadcastAgentStatus(ch, st)
+			}
+		},
 	}))
 	srv = newServer(cfg, client, testWeb, "rules")
 	if tweak != nil {
