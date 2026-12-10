@@ -173,8 +173,9 @@ prints (Settings → App version shows them on the phone), or the Desks it gave 
   fetch origin`), a to-do item with a github.com PR comes due (gh), or a worktree removal is asked for (`git fetch
   origin`, gh for a merged PR).
 - Static file serving keeps its resolve-and-prefix path-traversal guard.
-- Every answer but a review's page carries the app's CSP (`script-src 'self'`, `frame-ancestors 'none'`: `appPolicy` in
-  `internal/app/routes.go`), `nosniff` and `Referrer-Policy: no-referrer`; so `index.html` keeps no inline script.
+- Every answer carries `nosniff` and `Referrer-Policy: no-referrer`, and every one outside `/crit/` (a review's, with
+  its own CSP) the app's CSP (`script-src 'self'`, `frame-ancestors 'none'`: `appPolicy` in `internal/app/routes.go`),
+  so `index.html` keeps no inline script.
 - The web UI edits files only through routes that name what they edit, whole, through `fsx.SaveText`, regular files only;
   never where the bridge listens or `notify_url`, never the token, a login, Claude Code's settings, an `.envrc` or
   anything of the user's own setup; an env value is write-only (`internal/desk/CLAUDE.md`).

@@ -9,6 +9,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"runtime"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -112,6 +113,31 @@ func TestCritRoutes(t *testing.T) {
 	}
 	if again := postCrit(t, b, `{"paneId":"p9"}`); again != id {
 		t.Errorf("asked again: %s, not the running %s", again, id)
+	}
+	// its page as the bridge serves it: crit's CSP alone (the app's beside it would block its inline scripts), and no
+	// referrer; the bridge's own answers there too
+	_, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"paneId":"p9"}`))
+	var opened struct{ Open string }
+	json.Unmarshal([]byte(out), &opened)
+	traded, err := noRedirect.Get(b.http.URL + opened.Open)
+	if err != nil {
+		t.Fatal(err)
+	}
+	traded.Body.Close()
+	for _, p := range []string{"", ".yoicks/head"} {
+		req, _ := http.NewRequest("GET", b.http.URL+"/crit/"+id+"/"+p, nil)
+		req.AddCookie(traded.Cookies()[0])
+		res, err := http.DefaultClient.Do(req)
+		if err != nil {
+			t.Fatal(err)
+		}
+		res.Body.Close()
+		h := res.Header
+		csp, one := h.Values("Content-Security-Policy"), func(k, v string) bool { return slices.Equal(h.Values(k), []string{v}) }
+		if res.StatusCode != 200 || !one("X-Content-Type-Options", "nosniff") || !one("Referrer-Policy", "no-referrer") ||
+			p == "" && (len(csp) != 1 || !strings.Contains(csp[0], "script-src 'self' 'wasm-unsafe-eval' 'sha256-")) {
+			t.Errorf("/crit/<id>/%s: %d, CSP %q, nosniff %q, Referrer-Policy %q", p, res.StatusCode, csp, h.Values("X-Content-Type-Options"), h.Values("Referrer-Policy"))
+		}
 	}
 	if v := b.srv.clientState(b.srv.state()).CritReviews; len(v) != 1 || v[0].ID != id || v[0].PaneID == nil || *v[0].PaneID != "p9" || v[0].Desk != "h1" {
 		t.Errorf("the State's reviews: %+v", v)

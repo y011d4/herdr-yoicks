@@ -113,9 +113,9 @@ func (rv *Review) newProxy(target *url.URL) *httputil.ReverseProxy {
 			}
 		},
 		ModifyResponse: func(resp *http.Response) error {
-			resp.Header.Set("X-Content-Type-Options", "nosniff")
-			// img-src lets an image of a PR's markdown come from any https site; it isn't told the page's address
-			resp.Header.Set("Referrer-Policy", "no-referrer")
+			// Serve's stand (the proxy adds these to its): crit's own would be a second value
+			resp.Header.Del("X-Content-Type-Options")
+			resp.Header.Del("Referrer-Policy")
 			typ := resp.Header.Get("Content-Type")
 			// any of the types a browser runs as a script (javascript, ecmascript, jscript, livescript…)
 			script := func() bool { return strings.Contains(strings.ToLower(typ), "script") }
@@ -160,6 +160,10 @@ func (rv *Review) newProxy(target *url.URL) *httputil.ReverseProxy {
 // Serve serves /crit/<id>/… (pathname, as escaped): the review's page, to its cookie. A tab's first request,
 // /crit/<id>/?code=…, trades the POST's one-time code for that cookie, and goes on to the page without it.
 func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string) {
+	// every answer here, crit's and the bridge's: img-src lets an image of a PR's markdown come from any https site, which
+	// isn't told the page's address (nor the code's)
+	w.Header().Set("X-Content-Type-Options", "nosniff")
+	w.Header().Set("Referrer-Policy", "no-referrer")
 	id, rest, _ := strings.Cut(strings.TrimPrefix(pathname, "/crit/"), "/")
 	c.mu.Lock()
 	rv := c.byID[id]
@@ -171,7 +175,6 @@ func (c *Reviews) Serve(w http.ResponseWriter, r *http.Request, pathname string)
 		}
 		// Lax, not Strict: the tab an installed app opens may come to it as a navigation from another site
 		http.SetCookie(w, &http.Cookie{Name: critCookie, Value: rv.secret, Path: "/crit/" + id + "/", HttpOnly: true, SameSite: http.SameSiteLaxMode})
-		w.Header().Set("Referrer-Policy", "no-referrer")
 		w.Header().Set("Cache-Control", "no-store")
 		http.Redirect(w, r, "/crit/"+id+"/", http.StatusSeeOther)
 		return
