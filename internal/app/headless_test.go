@@ -22,6 +22,7 @@ import (
 	"time"
 
 	"github.com/coder/websocket"
+	"github.com/y011d4/herdr-yoicks/internal/activity"
 	"github.com/y011d4/herdr-yoicks/internal/desk"
 	"github.com/y011d4/herdr-yoicks/internal/model"
 	"github.com/y011d4/herdr-yoicks/tools/fakeherdr"
@@ -615,6 +616,177 @@ func TestHeadlessCompact(t *testing.T) {
 	v = b.waitFor(t, "the next turn", func(v model.OrchestratorView) bool { return v.Headless.CompletionSeq == 2 })
 	if compactOf(v) != nil {
 		t.Errorf("kept past the next turn: %+v", compactOf(v))
+	}
+}
+
+// A Desk compacts itself past its threshold only between turns, with nothing waiting for it or of it and none of its
+// workers working, once it has been quiet autoCompactQuiet; each of those alone holds it back.
+func TestAutoCompactDue(t *testing.T) {
+	for _, c := range []struct {
+		name string
+		edit func(*autoLook)
+		due  bool
+		wait time.Duration
+	}{
+		{"at its threshold, quiet long enough", func(*autoLook) {}, true, 0},
+		{"past it, after a local command (idle)", func(l *autoLook) { l.tokens, l.status = 900_000, "idle" }, true, 0},
+		{"under it", func(l *autoLook) { l.tokens = 149_999 }, false, 0},
+		{"off", func(l *autoLook) { l.at = 0 }, false, 0},
+		{"tried since its last completed turn", func(l *autoLook) { l.tried = true }, false, 0},
+		{"a turn running", func(l *autoLook) { l.status = "working" }, false, 0},
+		{"its question open (blocked)", func(l *autoLook) { l.status = "blocked" }, false, 0},
+		{"stopped", func(l *autoLook) { l.status = "stopped" }, false, 0},
+		{"a compaction running", func(l *autoLook) { l.compacting = true }, false, 0},
+		{"a question on its way", func(l *autoLook) { l.asking = true }, false, 0},
+		{"a wake-up or a message not taken in yet", func(l *autoLook) { l.queued = 1 }, false, 0},
+		{"a worker working", func(l *autoLook) { l.working = true }, false, 0},
+		{"quiet 20 s: looked at again in 40 s", func(l *autoLook) { l.quiet = 20 * time.Second }, false, 40 * time.Second},
+		{"its turn just ended", func(l *autoLook) { l.quiet = 0 }, false, autoCompactQuiet},
+		{"just ended, a worker working: nothing to wait for", func(l *autoLook) { l.quiet, l.working = 0, true }, false, 0},
+	} {
+		l := autoLook{at: 150_000, tokens: 150_000, status: "done", quiet: autoCompactQuiet}
+		c.edit(&l)
+		if due, wait := autoCompactDue(l); due != c.due || wait != c.wait {
+			t.Errorf("%s: due %v, wait %v; want %v, %v", c.name, due, wait, c.due, c.wait)
+		}
+	}
+}
+
+// Only a working worker holds a Desk's compaction back: blocked, idle and done don't.
+func TestDeskWorking(t *testing.T) {
+	pane := func(id, status string) model.RawPane {
+		return model.RawPane{PaneID: id, WorkspaceID: "w0", TabID: "w0:t1", Agent: "claude", AgentStatus: status}
+	}
+	st := model.CreateState(model.RawSnapshot{Workspaces: []model.RawWorkspace{{WorkspaceID: "w0", ActiveTabID: "w0:t1"}},
+		Tabs: []model.RawTab{{TabID: "w0:t1", WorkspaceID: "w0"}},
+		Panes: []model.RawPane{pane("w0:p1", "working"), pane("w0:p2", "blocked"), pane("w0:p3", "idle"), pane("w0:p4", "done"),
+			{PaneID: "w0:p5", WorkspaceID: "w0", TabID: "w0:t1"}}}, 0, nil)
+	mine, other := new("/a/mine"), new("/a/other")
+	all := func(a *string) map[string]*string {
+		return map[string]*string{"w0:p1": a, "w0:p2": mine, "w0:p3": mine, "w0:p4": mine, "w0:p5": mine}
+	}
+	for i, c := range []struct {
+		accounts map[string]*string
+		watched  []string
+		want     bool
+	}{
+		{all(other), nil, false},                 // the one working is another account's; its own are blocked, idle, done
+		{all(mine), nil, true},                   // its own works
+		{all(nil), nil, false},                   // whose it couldn't tell
+		{all(nil), []string{"w0:p1"}, true},      // but it watches it
+		{map[string]*string{}, nil, true},        // not looked up yet: it may be its own
+		{all(other), []string{"w0:p5"}, false},   // one with no agent
+		{all(other), []string{"w0:gone"}, false}, // a pane gone
+	} {
+		if got := deskWorking(st, c.accounts, "/a/mine", c.watched); got != c.want {
+			t.Errorf("%d: %v", i, got)
+		}
+	}
+}
+
+// What a compaction of its own keeps: one line, as Compact would send it, within its limit, naming what the Desk goes on
+// from.
+func TestAutoCompactFocus(t *testing.T) {
+	if f := autoCompactFocus; f != strings.Join(strings.Fields(f), " ") || len(f) > maxCompactFocus/2 {
+		t.Errorf("not one short line (%d bytes): %q", len(f), f)
+	}
+	for _, w := range []string{"worker", "task", "worktree", "branch", "PR", "to-do", "decisions", "questions", "topic", "deploy", "brief"} {
+		if !strings.Contains(autoCompactFocus, w) {
+			t.Errorf("no %q in %q", w, autoCompactFocus)
+		}
+	}
+}
+
+// A Desk past its threshold compacts itself once its worker no longer works and it has been quiet, with the focus of its
+// own; the chat's record and the activity log say it was automatic; once per completed turn. Its threshold is its Desk's
+// files', read at the minute's look.
+func TestHeadlessAutoCompact(t *testing.T) {
+	needsAccounts(t)
+	dir := t.TempDir()
+	b := startHeadless(t, dir, nil, nil)
+	h := b.srv.headless[b.name]
+	look := func() (at int, tried int64, timer bool) {
+		h.mu.Lock()
+		defer h.mu.Unlock()
+		return h.autoCompactAt, h.autoTried, h.autoTimer != nil
+	}
+	deskJSON := desk.OrchestratorDef{Name: b.name}.In(dir).Desk + "/desk.json"
+	for text, want := range map[string]int{`{"auto_compact": 0}`: 0, `{}`: desk.DefaultAutoCompact, `{"auto_compact": 80000}`: 80000} {
+		os.WriteFile(deskJSON, []byte(text), 0o600)
+		b.srv.lookSchedules(b.clock.Now())
+		if at, _, _ := look(); at != want {
+			t.Errorf("%s: %d", text, at)
+		}
+	}
+	h.setAutoCompact(1500) // fakeclaude's turn says 2000 tokens, 1000 once compacted
+	w := addWorker(t, b, "working", nil)
+	b.start(t)
+	b.waitStatus(t, "idle")
+	waitUntil(t, 10*time.Second, "w1's account", func() bool { return b.srv.accounts.Accounts()["w1p"] != nil })
+
+	b.send(t, "hello")
+	b.waitStatus(t, "done")
+	b.srv.broadcastState() // its worker works: nothing, nor a timer
+	if _, tried, timer := look(); tried != -1 || timer {
+		t.Fatalf("with its worker working: tried %d, timer %v", tried, timer)
+	}
+	w.Set("w1p", "blocked") // a change of the State: blocked isn't working, so its quiet is waited for
+	b.srv.client.Refresh()
+	b.pass(t, "its quiet", autoCompactQuiet)
+	b.waitStdin(t, `"content":"/compact `+autoCompactFocus+`"`)
+	v := b.waitFor(t, "its compaction", func(v model.OrchestratorView) bool {
+		return len(v.Headless.Compactions) == 1 && v.Headless.Compactions[0].To != nil && v.Headless.Status == "idle"
+	})
+	if c := v.Headless.Compactions[0]; !c.Auto || v.Headless.CompletionSeq != 1 {
+		t.Fatalf("not marked automatic: %+v %+v", c, v.Headless)
+	}
+	waitUntil(t, 5*time.Second, "the activity log", func() bool {
+		page := b.srv.activity.Page(b.name, 0)
+		return slices.ContainsFunc(page.Events, func(e activity.Event) bool {
+			return e.Kind == "auto_compact" && e.Text == "2000 tokens" && *e.Detail == "past 1500"
+		})
+	})
+
+	// the next turn's context is what the compaction left: under the threshold, so no other, nor a wait for one
+	b.send(t, "next")
+	b.waitFor(t, "the next turn", func(v model.OrchestratorView) bool {
+		return v.Headless.CompletionSeq == 2 && v.Headless.Status == "done"
+	})
+	b.srv.broadcastState()
+	if _, tried, timer := look(); tried != 1 || timer {
+		t.Errorf("tried again at %d, timer %v", tried, timer)
+	}
+	b.clock.Advance(autoCompactQuiet)
+	b.srv.broadcastState()
+	compacts := func() int {
+		_, stdin := b.runs(t)
+		return len(slices.DeleteFunc(stdin, func(l string) bool { return !strings.Contains(l, "/compact") }))
+	}
+	if n := compacts(); n != 1 {
+		t.Fatalf("%d compactions", n)
+	}
+
+	// due again (a lower threshold), then turned off while it waits for the write gate: nothing written, its try given back
+	h.gate.Lock()
+	h.setAutoCompact(500)
+	b.srv.broadcastState()
+	if _, tried, _ := look(); tried != 2 {
+		h.gate.Unlock()
+		t.Fatalf("not let through: tried %d", tried)
+	}
+	h.setAutoCompact(0)
+	h.gate.Unlock()
+	waitUntil(t, 5*time.Second, "its try given back", func() bool { _, tried, _ := look(); return tried == -1 })
+	if n := compacts(); n != 1 {
+		t.Fatalf("written though off: %d compactions", n)
+	}
+	// on again: the same turn compacts, once
+	h.setAutoCompact(500)
+	b.srv.broadcastState()
+	waitUntil(t, 5*time.Second, "its second compaction", func() bool { return compacts() == 2 })
+	b.srv.broadcastState()
+	if _, tried, _ := look(); tried != 2 {
+		t.Errorf("tried %d", tried)
 	}
 }
 

@@ -894,7 +894,8 @@ export const messages: WsMessage[] = [
        {
         "id": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
         "from": 64,
-        "to": 12.5
+        "to": 12.5,
+        "auto": true
        }
       ],
       "rulesStale": true,
@@ -1361,6 +1362,7 @@ export const config: ConfigResponse = {
     "/home/me/src/app",
     "/home/me/src/site"
    ],
+   "autoCompact": 150000,
    "templates": [
     {
      "key": "todo-watch",
@@ -1393,6 +1395,7 @@ export const config: ConfigResponse = {
    "problem": "its CLAUDE_CONFIG_DIR isn't a directory (yet)",
    "schedules": [],
    "repos": [],
+   "autoCompact": 0,
    "templates": [
     {
      "key": "todo-watch",

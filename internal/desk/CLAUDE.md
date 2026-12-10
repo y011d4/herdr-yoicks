@@ -8,7 +8,8 @@ The Desks' files and the bridge's configuration, over model, account, fsx and sc
 as they are.
 
 - **Desks** (orchestrators: config.json and the API keep that name): each a dir of its own, `<data>/desks/<name>/` (desk.go): its `desk.json` (`label`, `repos`,
-  `schedules`) and `env.json`, their order config.json's `desk_order`.
+  `schedules`, `auto_compact`: the tokens past which the bridge compacts it early, `DefaultAutoCompact` when absent or
+  under `MinAutoCompact` but 0, off; `AutoCompactOK`) and `env.json`, their order config.json's `desk_order`.
   `orchestrator.go` writes its orchestrator's cwd, `<data>/desks/<name>/orchestrator/` (data = `$XDG_DATA_HOME` or
   `~/.local/share`, + `herdr-yoicks`: `desk.DataDir`) at bridge start and before each start: CLAUDE.md
   (imports rules.md, then the user's local.md, which is created once and never overwritten),
@@ -70,7 +71,9 @@ as they are.
   fixed order; a path already naming the same directory stays as written; a save that changes nothing writes, logs and
   tells nothing;
   one this save takes out of the file while it runs is a 409 `running`; an entry's `repos`, its usual repositories, all of them or left as they are, are
-  read by the app alone, through `GET /api/config` (absolute, `OrchestratorDef.Repos`), so no restart key); `canary` on is the key's absence, off `"canary": false`, as the script
+  read by the app alone, through `GET /api/config` (absolute, `OrchestratorDef.Repos`), so no restart key); its `autoCompact` (`0`
+  or from `MinAutoCompact`; the default takes the key out, one equal to what the bridge reads stays as written) is read
+  again by internal/app's minute look and as the save answers (`applyAutoCompact`), so no restart key either; `canary` on is the key's absence, off `"canary": false`, as the script
   greps it. A save is logged by its keys, told on the PC (`notification.show`, never for a preview's `wc-` Desks), and
   followed by `checkConfig`, so the State's `configStale` and Settings' banner say what needs the restart.
 - `rules.go` (over `fsx.SaveText`): a Desk's rules (`Rules`, `SaveRules`; internal/app's `rulesRoute` the route), `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and

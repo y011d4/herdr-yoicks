@@ -32,7 +32,7 @@ func logged(t *testing.T) *strings.Builder {
 func TestParseOrchestrators(t *testing.T) {
 	const home, data = "/home/u", "/home/u/.local/share/herdr-yoicks"
 	def := func(name, label string, env map[string]string) OrchestratorDef {
-		return OrchestratorDef{Name: name, Label: label, Desk: data + "/desks/" + name, Dir: data + "/desks/" + name + "/orchestrator", Env: env}
+		return OrchestratorDef{Name: name, Label: label, Desk: data + "/desks/" + name, Dir: data + "/desks/" + name + "/orchestrator", Env: env, AutoCompact: DefaultAutoCompact}
 	}
 	broken := []any{map[string]any{"name": "c", "env": unreadable("c's env.json isn't a JSON object")}}
 	for name, c := range map[string]struct {
@@ -47,9 +47,14 @@ func TestParseOrchestrators(t *testing.T) {
 		"malformed entries and repeated names dropped": {fromJSON(t, `[null, "x", {"label": "no name"}, {"name": "../up"}, {"name": "a b"}, {"name": "ok"}, {"name": "ok", "label": "again"}]`),
 			[]OrchestratorDef{def("ok", "ok", map[string]string{})}},
 		"repos absolute, once each": {fromJSON(t, `[{"name": "r", "repos": ["~/src/app", "relative/dir", 3, "/srv/site/", "~/src/app"]}]`),
-			[]OrchestratorDef{{Name: "r", Label: "r", Desk: data + "/desks/r", Dir: data + "/desks/r/orchestrator", Env: map[string]string{}, Repos: []string{"/home/u/src/app", "/srv/site"}}}},
+			[]OrchestratorDef{{Name: "r", Label: "r", Desk: data + "/desks/r", Dir: data + "/desks/r/orchestrator", Env: map[string]string{}, Repos: []string{"/home/u/src/app", "/srv/site"}, AutoCompact: DefaultAutoCompact}}},
 		"files that can't be read: its problem": {broken,
-			[]OrchestratorDef{{Name: "c", Label: "c", Desk: data + "/desks/c", Dir: data + "/desks/c/orchestrator", Env: map[string]string{}, Problem: "c's env.json isn't a JSON object"}}},
+			[]OrchestratorDef{{Name: "c", Label: "c", Desk: data + "/desks/c", Dir: data + "/desks/c/orchestrator", Env: map[string]string{}, Problem: "c's env.json isn't a JSON object", AutoCompact: DefaultAutoCompact}}},
+		"auto_compact: off, its own, or the default for one it can.t take": {fromJSON(t, `[{"name": "a", "auto_compact": 0}, {"name": "b", "auto_compact": 80000},
+			{"name": "c", "auto_compact": 1000}, {"name": "d", "auto_compact": 80000.5}, {"name": "e", "auto_compact": "80000"}, {"name": "f", "auto_compact": false}]`),
+			[]OrchestratorDef{func() OrchestratorDef { d := def("a", "a", map[string]string{}); d.AutoCompact = 0; return d }(),
+				func() OrchestratorDef { d := def("b", "b", map[string]string{}); d.AutoCompact = 80000; return d }(),
+				def("c", "c", map[string]string{}), def("d", "d", map[string]string{}), def("e", "e", map[string]string{}), def("f", "f", map[string]string{})}},
 		"nothing: one named default": {nil, []OrchestratorDef{def("default", "", map[string]string{})}},
 		"nothing usable: the same":   {fromJSON(t, `[{"name": "bad/name"}]`), []OrchestratorDef{def("default", "", map[string]string{})}},
 	} {

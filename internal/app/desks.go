@@ -125,6 +125,9 @@ func (s *server) configPatch(w http.ResponseWriter, r *http.Request, _ []string)
 		httpapi.SendError(w, err)
 		return
 	}
+	if edit.Orchestrators != nil {
+		s.applyAutoCompact() // in effect as the save answers (the file as it is, a hand edit's too)
+	}
 	if what == "" { // a Save with nothing changed: nothing to log or tell
 		stale := s.checkConfig()
 		s.broadcastState() // the look may have found keys to take up (a hand edit), as GET /api/config's

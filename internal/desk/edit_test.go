@@ -22,6 +22,7 @@ func TestCheck(t *testing.T) {
 	}
 	profile := func(changes string) string { return `{"launchProfiles": ` + changes + `}` }
 	repos := func(list string) string { return `{"orchestrators": [{"name": "a", "repos": ` + list + `}]}` }
+	auto := func(n string) string { return `{"orchestrators": [{"name": "a", "autoCompact": ` + n + `}]}` }
 	schedules := func(list string) string { return `{"schedules": {"desk": "personal", "list": ` + list + `}}` }
 	var names []string
 	for i := range 51 {
@@ -73,6 +74,8 @@ func TestCheck(t *testing.T) {
 		repos(`["src/app"]`):                       "orchestrators[0].repos",
 		repos(`[""]`):                              "orchestrators[0].repos",
 		repos(`["/a\nb"]`):                         "orchestrators[0].repos",
+		auto(`1000`):                               "orchestrators[0].autoCompact: 0 (off), or at least 50000",
+		auto(`-1`):                                 "orchestrators[0].autoCompact",
 		repos(string(must(json.Marshal(slices.Repeat([]string{"/a"}, 31))))): "at most 30",
 		`{"schedules": {"desk": "personal"}}`:                                "schedules.list",
 		`{"schedules": {"desk": "a b", "list": []}}`:                         "schedules.desk",
@@ -357,6 +360,24 @@ func TestSaveRepos(t *testing.T) {
 	}
 	if f.save(t, `{"orchestrators": [{"name": "personal", "label": "Me", "repos": []}, {"name": "work"}]}`); strings.Contains(f.file("personal/desk.json"), "repos") {
 		t.Errorf("[] left the key:\n%s", f.file("personal/desk.json"))
+	}
+}
+
+// A Desk's auto_compact: set as given, the default as the key's absence, one the bridge reads as it is kept as written
+// (no change), and kept by an edit that leaves it out.
+func TestSaveAutoCompact(t *testing.T) {
+	f := newFixture(t, "", `personal|{"auto_compact": 150000}|`, `work|{}|`)
+	f.save(t, `{"orchestrators": [{"name": "personal", "autoCompact": 150000}, {"name": "work", "autoCompact": 0}]}`)
+	if !strings.Contains(f.file("personal/desk.json"), `"auto_compact": 150000`) || !strings.Contains(f.file("work/desk.json"), `"auto_compact": 0`) {
+		t.Errorf("the files:\n%s\n%s", f.file("personal/desk.json"), f.file("work/desk.json"))
+	}
+	f.save(t, `{"orchestrators": [{"name": "personal", "autoCompact": 80000}, {"name": "work"}]}`)
+	if !strings.Contains(f.file("personal/desk.json"), `"auto_compact": 80000`) || !strings.Contains(f.file("work/desk.json"), `"auto_compact": 0`) {
+		t.Errorf("set, left out:\n%s\n%s", f.file("personal/desk.json"), f.file("work/desk.json"))
+	}
+	f.save(t, `{"orchestrators": [{"name": "personal", "autoCompact": 150000}, {"name": "work"}]}`)
+	if strings.Contains(f.file("personal/desk.json"), "auto_compact") {
+		t.Errorf("the default left the key:\n%s", f.file("personal/desk.json"))
 	}
 }
 

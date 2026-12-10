@@ -1018,7 +1018,7 @@ describe("a headless orchestrator's Desk", () => {
         idle(p);
         p.headless!.status = status;
         p.headless!.compact = { state: 'done', from: null, to: null, error: '', ...c };
-        p.headless!.compactions = figures ? [{ id: 'b0', from: 80, to: null }, { id: 'b2', from: 64.2, to: 12.5 }] : [];
+        p.headless!.compactions = figures ? [{ id: 'b0', from: 80, to: null, auto: false }, { id: 'b2', from: 64.2, to: 12.5, auto: false }] : [];
       });
     await desk(compact({ state: 'running', from: 64 }, 'working'));
     assert.equal($('#screen-pane > [role="status"]').textContent, 'The orchestrator is compacting its conversation.');
@@ -1031,6 +1031,9 @@ describe("a headless orchestrator's Desk", () => {
     assert.ok(container.querySelector('#desk-activity') === null, 'nothing over the composer');
     await fire(() => onState(compact({ from: 64, to: 12.5 }, 'working', true))); // the next turn: its own
     assert.equal(dividers().length, 3);
+    // one the bridge made itself (past the Desk's auto_compact): its line says manual, its figures automatic
+    await fire(() => onState(withPilot((p) => { idle(p); p.headless!.compactions = [{ id: 'b2', from: 64.2, to: 12.5, auto: true }]; })));
+    assert.equal(dividers()[2], 'done: Compacted automatically · context 64% → 13%');
   });
 
   it('shows its model and switches it, but not mid-turn; none without a list', async () => {

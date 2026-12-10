@@ -21,7 +21,7 @@ export const state: AppState = {
   workspaces,
   orchestrators: [
     { name: 'personal', label: 'personal', paneId: 'hl:personal', agents: ['p1', 'p2', 'p3', 'p5'], headless: {
-      status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, compactions: [{ id: COMPACTED, from: 76, to: 4 }], rulesStale: true, queued: 0, pending: null, deferred: [], usage: null, warnings: [],
+      status: 'working', completionSeq: 3, model: '', activeModel: 'claude-opus-5-5', models: [], compact: null, compactions: [{ id: COMPACTED, from: 76, to: 4, auto: false }], rulesStale: true, queued: 0, pending: null, deferred: [], usage: null, warnings: [],
       // a message sent mid-turn, queued behind the turn running (its transcript doesn't have it yet)
       outbox: [{ id: '0f1e2d3c-4b5a-4968-8776-655443322110', text: 'And add a test for the reconnect race too.', images: 0, at: T0 - 20_000, state: 'queued' }] }, todos: todos.personal, schedules: [
       { id: 'summary', enabled: true, nextAt: at(0, 18), last: { at: at(-1, 18), ok: true, text: 'woke its Desk: its instruction' } },
@@ -87,9 +87,9 @@ export const config: ConfigResponse = {
   listen: { host: '127.0.0.1', port: 8390, hostFrom: 'default', portFrom: 'default' },
   publicUrl: 'https://pc.example.ts.net', notifyUrl: { origin: 'https://ntfy.example.net' }, canary: true,
   orchestrators: [
-    { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: schedules, repos: ['/home/u/src/app', '/home/u/src/site', '/home/u/work/clients/o/projects/a-repository-with-a-rather-long-name'], templates: todoWatch('personal') },
-    { name: 'work', label: 'Work', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '', schedules: [], repos: [], templates: todoWatch('work') },
-    { name: 'side', label: 'side', claudeConfigDir: '~/.config/claude/side', codexHome: '', otherEnv: ['GH_HOST'], problem: 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)', schedules: [], repos: [], templates: todoWatch('side') },
+    { name: 'personal', label: 'personal', claudeConfigDir: '', codexHome: '', otherEnv: [], problem: '', schedules: schedules, repos: ['/home/u/src/app', '/home/u/src/site', '/home/u/work/clients/o/projects/a-repository-with-a-rather-long-name'], autoCompact: 150_000, templates: todoWatch('personal') },
+    { name: 'work', label: 'Work', claudeConfigDir: '~/.config/claude/work', codexHome: '~/.config/codex/work', otherEnv: [], problem: '', schedules: [], repos: [], autoCompact: 0, templates: todoWatch('work') },
+    { name: 'side', label: 'side', claudeConfigDir: '~/.config/claude/side', codexHome: '', otherEnv: ['GH_HOST'], problem: 'its CLAUDE_CONFIG_DIR isn\'t a directory (yet)', schedules: [], repos: [], autoCompact: 150_000, templates: todoWatch('side') },
   ],
   launchProfiles: [{ name: 'claude', argv: ['claude'], builtin: true }, { name: 'codex', argv: ['codex'], builtin: true }, { name: 'opencode', argv: ['opencode'], builtin: true },
     { name: 'claude-sonnet', argv: ['claude', '--model', 'sonnet'], builtin: false }],

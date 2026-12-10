@@ -148,14 +148,17 @@ file: see the next section.
 Your **orchestrators**: Claude Code agents you talk to, which hand the work to other agents and report back. Each is a
 Desk with a directory of its own, `desks/<name>/` in the data directory ([Files and directories](./files#desk-dirs)):
 each directory there with a `desk.json` is one, named after it (none: one named `default`). Its `desk.json` is
-`{ "label", "repos", "schedules" }`: `label` is its title on the phone. The environment it starts with is in its
+`{ "label", "repos", "schedules", "auto_compact" }`: `label` is its title on the phone. The environment it starts with is in its
 [`env.json`](#env-json), beside it — typically
 `CLAUDE_CONFIG_DIR` to pick its Claude account (`"~/.config/claude/work"`; a leading `~` is expanded), so you can keep, say, a work and a
 personal orchestrator apart. Each runs as the bridge's own `claude -p` ([The Desk](../guide/desk)). Its
 `schedules` wake it at set times, or when a command finds something new ([Schedules](../guide/schedules)): read each
 minute, they need no restart. Its
 `repos` are the repositories you usually work in (directories, `~` expanded): its composer offers them, to say which one a
-message is about ([The Desk](../guide/desk)); the app reads them as they are, so they need no restart either. The
+message is about ([The Desk](../guide/desk)); the app reads them as they are, so they need no restart either. Its
+`auto_compact` is the context, in tokens, past which the bridge compacts it early, between turns and while none of its
+workers is working ([Compacting early](../guide/desk#auto-compact)): left out, 150000; `0` never; anything else under
+50000 is read as left out. The bridge reads it each minute and after a save: no restart. The
 plugin sets up each one's directory itself (see [Orchestrators](../guide/orchestrators)), and you start it from
 its Desk (**Start**; the Desk opens even while it is stopped). An `orchestrators` key in `config.json` itself isn't
 read: the Desks are their directories.
@@ -216,7 +219,8 @@ variable other than `CLAUDE_CONFIG_DIR` and `CODEX_HOME` (only its name).
 Some of it can be changed there:
 
 - **A Desk** (Settings → **Desks**, on that Desk, under **Label, account and environment**): its label, its Claude account directory (`CLAUDE_CONFIG_DIR`) and its
-  Codex home (`CODEX_HOME`), its **Repositories** (`repos`, one directory per line), its place among the Desks (**Move earlier**, **Move later**), and taking it out
+  Codex home (`CODEX_HOME`), its **Repositories** (`repos`, one directory per line), **Compact early** and the tokens past
+  which it does (`auto_compact`), its place among the Desks (**Move earlier**, **Move later**), and taking it out
   (**Take out…**, only while it is stopped: [its directory](./files#desk-dirs), with its `local.md`, its to-do list,
   its session and its env, moves to `removed/`, where you delete it, or move it back to have it again).
 - **A Desk's other `env` variables**, in the same form, by name alone: **Replace** gives one a new value, **Take

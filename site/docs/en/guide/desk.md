@@ -154,10 +154,31 @@ runs on a [`local.md`](./orchestrators#rules) from before the file changed), **C
 **Compact…**, between turns, runs Claude Code's `/compact` in place; an optional focus says what the summary should
 keep. The session goes on from the summary: the bubble at the end of the chat says `compacting…`, and where it cut
 the conversation the chat has a divider, `Compacted · context 64% → 12%` (`Compacted automatically` for Claude Code's
-own; the context once Claude Code has said it, kept with the session), or `Compaction failed: …` in orange with why. The
-chat keeps them: scrolling back, they show where the Desk's memory of the conversation was summarized. From 70% of the
-context in use, the ctx turns orange and a small orange dot marks the ⋮: a suggestion only (Claude Code compacts by
-itself near the limit).
+own and for the Desk's early one, below; the context once Claude Code has said it, kept with the session), or
+`Compaction failed: …` in orange with why. The chat keeps them: scrolling back, they show where the Desk's memory of the
+conversation was summarized. From 70% of the context in use, the ctx turns orange and a small orange dot marks the ⋮: a
+suggestion only (Claude Code compacts by itself near the limit).
+
+### Compacting early {#auto-compact}
+
+Each turn of the orchestrator reads its whole conversation again, so a long one makes every wake-up dear: a Desk
+compacts itself early, long before Claude Code would (near 367k tokens on a 1M-token model, at the limit of a 200k
+one). Once its context has passed **150,000 tokens** at the end of a turn, Yoicks runs `/compact` itself, when all of
+this holds: no turn runs, nothing waits to reach it (a wake-up, a message of yours not taken in yet, or one not
+delivered), no question of its own is open, and none of its workers is **working** (one blocked, idle or done doesn't
+hold it back). It waits for the Desk to have been quiet for a minute, so a message right after a reply isn't held up
+behind it; while something holds it back, it waits for the next change (a worker's status, a turn's end), and it tries
+once per finished turn. Its summary is told to keep what the Desk goes on from: the workers in flight with their tasks,
+worktrees and branches, the open PRs and their to-do items, the decisions and questions waiting on you, the topics in
+use and the deploy rules. The chat shows it as `Compacted automatically`, and the Desk's activity log notes it
+(`auto_compact`).
+
+A Desk's settings (Settings → **Desks**) turn it off (**Compact early**) or change the threshold (from 50,000 tokens;
+its `auto_compact` in `desk.json`, [Configuration](../reference/config)): read as they are, no restart. Why 150,000:
+after a compaction a Desk's context is some 20,000 to 40,000 tokens. On a real Desk's 17 days (7,770 requests on a 1M
+model), compacting past 150,000 would halve the context each request reads against compacting near 367,000 (a mean of
+about 90,000 tokens instead of 185,000), at about two compactions a day (36 instead of 10); 100,000 would save a little
+more (67,000) at nearly twice the compactions, each a minute of the Desk's and a loss of detail.
 
 ## Questions {#questions}
 

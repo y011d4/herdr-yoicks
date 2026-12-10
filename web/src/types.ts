@@ -146,6 +146,9 @@ export interface ConfigEdit {
     env?: Record<string, string | null>;
     /** its usual repositories, all of them in order ([] for none); left out, they stay as they are */
     repos?: string[];
+    /** the context, in tokens, past which the bridge compacts its conversation itself (0: never; 150000, the default, is
+     *  the key's absence); left out, it stays as it is */
+    autoCompact?: number;
   }>;
   /** changes to launch_profiles, by name: an argv sets (or replaces) one, null takes it out of the file (a built-in one
    *  is its own again); one not named stays */
@@ -175,6 +178,8 @@ export interface ConfigDesk {
   schedules: ConfigSchedule[];
   /** its usual repositories, in order: absolute (a leading ~ expanded). Its composer offers them */
   repos: string[];
+  /** the context, in tokens, past which the bridge compacts its conversation itself (desk.json's auto_compact; 0: never) */
+  autoCompact: number;
   /** the built-in schedules its Schedules sheet offers to start from, filled for it */
   templates: ScheduleTemplate[];
 }
@@ -272,7 +277,7 @@ export interface ActivityMark {
 export type ActivityKind = 'deployed' | 'restarted' | 'worker_started' | 'worker_status' | 'worker_ended' | 'worker_answered'
   | 'worktree_removed' | 'report' | 'todo_added' | 'todo_done' | 'todo_dismissed' | 'todo_snoozed' | 'todo_cleared'
   | 'pr_merged' | 'pr_closed' | 'schedule_woke' | 'schedule_quiet' | 'schedule_failed' | 'question_asked'
-  | 'question_answered' | 'question_deferred' | 'question_dismissed';
+  | 'question_answered' | 'question_deferred' | 'question_dismissed' | 'auto_compact';
 
 /** One thing that happened on a Desk, as its activity log has it. */
 export interface ActivityEvent {
@@ -395,6 +400,8 @@ export interface HeadlessCompaction {
   id: string;
   from: number | null;
   to: number | null;
+  /** the bridge made it itself, the context past its Desk's auto_compact (its transcript line says manual) */
+  auto: boolean;
 }
 
 export interface HeadlessModel {

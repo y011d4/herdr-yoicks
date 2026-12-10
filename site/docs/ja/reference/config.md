@@ -145,7 +145,7 @@ Desk の並び順 (名前の並び) です。ここに無い Desk は、その�
 あなたの **orchestrator** です。話しかける相手の Claude Code エージェントで、仕事をほかのエージェントに渡し、結果を伝えます。
 それぞれが、データのディレクトリの `desks/<名前>/` という自分のディレクトリを持つ Desk です ([ファイルとディレクトリ](./files#desk-dirs))。
 そこにある、`desk.json` があるディレクトリ 1 つが Desk 1 つで、名前はディレクトリの名前です (無ければ `default` が 1 つ)。
-`desk.json` は `{ "label", "repos", "schedules" }` で、`label` はスマホでの
+`desk.json` は `{ "label", "repos", "schedules", "auto_compact" }` で、`label` はスマホでの
 表示名です。起動するときの環境変数は、その隣の [`env.json`](#env-json) にあります。ふつうは `CLAUDE_CONFIG_DIR` で Claude アカウントを選びます
 (`"~/.config/claude/work"`。先頭の `~` は展開します)。これで、たとえば仕事用と個人用の orchestrator を
 分けておけます。どれもブリッジ自身の `claude -p` として動きます ([Desk](../guide/desk))。
@@ -153,6 +153,8 @@ Desk の並び順 (名前の並び) です。ここに無い Desk は、その�
 毎分読み直すので、再起動は要りません。
 `repos` は、ふだん作業するリポジトリ (ディレクトリ。`~` は展開します) です。Desk の入力欄が、メッセージがどのリポジトリの話かを
 選べるように並べます ([Desk](../guide/desk))。アプリがそのまま読むので、これも再起動は要りません。
+`auto_compact` は、ブリッジがその Desk を早めに compact するコンテキストのトークン数です。ターンの合間で、ワーカーのどれも working でないときに実行します ([早めの compact](../guide/desk#auto-compact))。
+省けば 150000、`0` なら実行しません。50000 未満のほかの値は、省いたものとして読みます。ブリッジが毎分と保存のあとに読むので、再起動は要りません。
 それぞれのディレクトリはプラグインが自分で用意し ([orchestrator](../guide/orchestrators) を参照)、起動は
 その Desk の **Start** で行います (止まっている間も Desk は開けます)。`config.json` 自体の `orchestrators` のキーは読みません。
 Desk はそれぞれのディレクトリです。
@@ -209,7 +211,7 @@ PC では `herdr plugin action invoke y011d4.yoicks.stop` の後に `…start` �
 
 一部はそこで変えられます。
 
-- **Desk** (Settings → **Desks** で、その Desk の **Label, account and environment** の下): 表示名、Claude アカウントのディレクトリ (`CLAUDE_CONFIG_DIR`)、Codex ホーム (`CODEX_HOME`)、**Repositories** (`repos`。1 行に 1 ディレクトリ)、
+- **Desk** (Settings → **Desks** で、その Desk の **Label, account and environment** の下): 表示名、Claude アカウントのディレクトリ (`CLAUDE_CONFIG_DIR`)、Codex ホーム (`CODEX_HOME`)、**Repositories** (`repos`。1 行に 1 ディレクトリ)、**Compact early** とそのトークン数 (`auto_compact`)、
   Desk の並びの中での位置 (**Move earlier**、**Move later**)、取り外し
   (**Take out…**。止まっているときだけです。[その Desk のディレクトリ](./files#desk-dirs)が `local.md`、やることリスト、セッション、環境変数ごと `removed/` に移ります。そこで消すか、戻せばまた使えます)。
 - **Desk のほかの `env`:** 同じフォームに、名前だけが並びます。**Replace** で新しい値にし、**Take out** で取り除き、**Add a variable** で追加します。

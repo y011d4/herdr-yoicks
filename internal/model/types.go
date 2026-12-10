@@ -225,6 +225,9 @@ type HeadlessCompaction struct {
 	ID   string   `json:"id"`
 	From *float64 `json:"from"` // percent of the window (null: unknown)
 	To   *float64 `json:"to"`
+	// the bridge made it itself, its context past its Desk's auto_compact (internal/app's autoCompact): the transcript
+	// line says manual, as for the user's Compact
+	Auto bool `json:"auto"`
 }
 
 type HeadlessModel struct {

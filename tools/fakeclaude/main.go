@@ -53,7 +53,7 @@
 // Stdin's end while idle exits 0; while working, after the turn. FAKECLAUDE_START=init sends
 // an init at once, before any message; =exit exits 1 at once. FAKECLAUDE_LOG, when set, gets
 // a JSON line for the argv (and env keys) and each stdin line. A get_context_usage control_request
-// says 2000 of 200000 tokens (what each assistant message reports), 1000 once compacted. FAKECLAUDE_REAL=<path> execs that
+// says 2000 of 200000 tokens, 1000 once compacted, as each assistant message reports. FAKECLAUDE_REAL=<path> execs that
 // (real) claude instead, whatever the arguments.
 package main
 
@@ -474,8 +474,12 @@ func (f *fake) lifecycle(uuid, state string) {
 }
 
 func assistant(content []any) map[string]any {
+	cached := 1990 // 2000 in all, 1000 once compacted (as get_context_usage says)
+	if compacted.Load() {
+		cached = 990
+	}
 	return map[string]any{"type": "assistant", "message": map[string]any{"role": "assistant", "model": model(), "content": content,
-		"usage": map[string]any{"input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": 1990, "output_tokens": 5}}}
+		"usage": map[string]any{"input_tokens": 10, "cache_creation_input_tokens": 0, "cache_read_input_tokens": cached, "output_tokens": 5}}}
 }
 
 func (f *fake) reply(ctx context.Context, text string) {

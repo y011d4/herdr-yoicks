@@ -619,7 +619,8 @@
        {
         "id": "5e6f7a8b-9c0d-4e1f-8a2b-3c4d5e6f7a8b",
         "from": 64,
-        "to": 12.5
+        "to": 12.5,
+        "auto": true
        }
       ],
       "rulesStale": true,

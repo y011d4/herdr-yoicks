@@ -177,7 +177,7 @@ describe('its env’s other variables', () => {
     ['are added by name and value', () => addVar('ANTHROPIC_API_KEY', 'sk'), { env: { ANTHROPIC_API_KEY: 'sk' } }],
   ])('%s', async (_, steps, change) => {
     await steps();
-    assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, repos: [], ...change }] }]);
+    assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, repos: [], autoCompact: 0, ...change }] }]);
   });
 
   it('leave their value nowhere once saved', async () => {
@@ -204,7 +204,7 @@ describe('its env’s other variables', () => {
 
     it('are sent by name with no value', async () => {
       await confirm('#cf-ok');
-      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, repos: [], env: { GH_HOST: null } }] }]);
+      assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators: [personal, { ...work, repos: [], autoCompact: 0, env: { GH_HOST: null } }] }]);
       await saved(withWork('r2', { otherEnv: [] }));
       assert.equal(envVars().length, 0);
     });
@@ -292,12 +292,36 @@ describe('a Desk’s Save', () => {
 
   it.each([
     ['sends every Desk, that one changed and trimmed', 'work', { label: ' Work ', claude: '', codex: '/srv/codex' },
-      [personal, { name: 'work', label: 'Work', claudeConfigDir: '', codexHome: '/srv/codex', repos: [] }]],
+      [personal, { name: 'work', label: 'Work', claudeConfigDir: '', codexHome: '/srv/codex', repos: [], autoCompact: 0 }]],
     ['sends the repositories one per line, trimmed, blank lines dropped', 'personal', { repos: '/home/me/src/app\n\n  ~/src/new  ' },
-      [{ ...personal, repos: ['/home/me/src/app', '~/src/new'] }, work]],
+      [{ ...personal, repos: ['/home/me/src/app', '~/src/new'], autoCompact: 150_000 }, work]],
   ])('%s', async (_, name, typed, orchestrators) => {
     await saveTyped(name, typed);
     assert.deepEqual(patches(), [{ baseRev: recorded.rev, orchestrators }]);
+  });
+
+  it('shows its early compaction as the file has it: on at its tokens, or off', async () => {
+    await open('personal');
+    assert.deepEqual([field('auto-compact').checked, field('auto-compact-at').value], [true, '150000']);
+    await open('work'); // (its auto_compact 0)
+    assert.deepEqual([field('auto-compact').checked, field('auto-compact-at').value], [false, '150000']);
+  });
+
+  it.each([
+    ['at the tokens typed', { 'auto-compact-at': '80000' }, false, 80_000],
+    ['off: 0, whatever is typed', { 'auto-compact-at': '1000' }, true, 0],
+  ])('sends its early compaction %s', async (_, typed, toggle, autoCompact) => {
+    await open('personal');
+    for (const [f, value] of Object.entries(typed)) await type(field(f), value);
+    if (toggle) await tap('[data-desk-editor] [data-field=auto-compact]');
+    await act1('desk-save');
+    assert.deepEqual(patches()[0].orchestrators![0], { ...personal, repos: ['/home/me/src/app', '/home/me/src/site'], autoCompact });
+  });
+
+  it.each([['under its least', '1000'], ['none, while on', '']])('sends no early compaction %s', async (_, typed) => {
+    await saveTyped('personal', { 'auto-compact-at': typed });
+    assert.equal(patches().length, 0);
+    assert.match(text('[data-desk-editor]')!, /A whole number of tokens, at least 50000/);
   });
 
   it('shows what the bridge refuses, what was typed kept', async () => {
@@ -335,8 +359,8 @@ describe('a Desk’s Save', () => {
   });
 
   it.each([
-    ['desk-up', recorded.orchestrators, [{ ...work, label: 'First', repos: [] }, personal]],
-    ['desk-down', [recorded.orchestrators[1], recorded.orchestrators[0]], [personal, { ...work, label: 'First', repos: [] }]],
+    ['desk-up', recorded.orchestrators, [{ ...work, label: 'First', repos: [], autoCompact: 0 }, personal]],
+    ['desk-down', [recorded.orchestrators[1], recorded.orchestrators[0]], [personal, { ...work, label: 'First', repos: [], autoCompact: 0 }]],
   ])('is made by %s, with what is typed, at the Desk’s new place', async (action, file, want) => {
     await open('work', withStale([]), { ...recorded, orchestrators: [...file] });
     await type(field('label'), 'First');
@@ -502,7 +526,7 @@ describe('Escape over a Desk’s settings', () => {
 });
 
 describe('one more Desk', () => {
-  const side = { name: 'side', label: '', claudeConfigDir: '~/.config/claude/side', codexHome: '', repos: [] };
+  const side = { name: 'side', label: '', claudeConfigDir: '~/.config/claude/side', codexHome: '', repos: [], autoCompact: 150_000 };
   const withSide = { ...recorded, rev: 'r2', orchestrators: [...recorded.orchestrators, { ...side, label: 'side', otherEnv: [], problem: '', schedules: [], templates: [] }] };
   beforeEach(() => open(NEW_DESK));
 

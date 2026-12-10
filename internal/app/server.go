@@ -62,6 +62,8 @@ type server struct {
 	bg          bgGroup       // what it has going on its own (a PC notification, a due to-do's check…); tests wait for it
 	// the time a WS client's pane and transcript watches poll on (tests: a fakeherdr.FakeClock)
 	clock clock
+	// held from reading the Desks' auto_compact to giving it to their runners (applyAutoCompact)
+	autoMu sync.Mutex
 
 	// broadcast lock: the WS client set and the last state message sent (ws.go)
 	bmu       sync.Mutex

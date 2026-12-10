@@ -209,7 +209,8 @@ export function Disclosure({ className, summary, children, ref }: { className: s
 function Compaction({ m, figures, time, sub }: { m: RegExpExecArray; figures?: HeadlessCompaction; time?: string; sub: string }) {
   const { auto, failed, why } = m.groups!;
   const context = figures?.to == null ? '' : ` · context ${figures.from == null ? '' : `${pct(figures.from)} → `}${pct(figures.to)}`;
-  const words = failed ? `Compaction failed${why ? `: ${why}` : ''}` : `Compacted${auto ?? ''}${context}`;
+  // automatic: Claude Code's own (its line says so), or the bridge's past the Desk's threshold (its figures do)
+  const words = failed ? `Compaction failed${why ? `: ${why}` : ''}` : `Compacted${auto ?? (figures?.auto ? ' automatically' : '')}${context}`;
   return (
     <Divider className={`chat-item chat-compaction self-stretch ${sub}`} data-compaction={failed ? 'failed' : 'done'} color={failed ? 'blocked' : undefined}
       labelPosition="center" classNames={{ label: 'whitespace-normal' }} label={
