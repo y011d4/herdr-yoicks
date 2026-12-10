@@ -72,9 +72,9 @@ func postCrit(t *testing.T, b *testBridge, body string) string {
 	return res.ID
 }
 
-// POST /api/crit: a pane's review in its checkout, under its account, for the Desk of that account, the running one given
-// back; another agent's in that checkout refused until the first one's agent is gone; what it can't review refused. Its
-// rounds go to the agent; DELETE stops it. internal/review tests the review itself.
+// POST /api/crit: a pane's review in its checkout, under its account, for the Desk of that account, the running one
+// given back; another agent's in that checkout refused until the first one's agent is gone; what it can't review
+// refused. Its rounds go to the agent; DELETE stops it. internal/review tests the review itself.
 func TestCritRoutes(t *testing.T) {
 	b, dir, repo := critBridge(t)
 	b.world.Add(fakeherdr.Pane{ID: "p8", Tab: "t8", Workspace: "w1", Agent: "claude", Status: "idle", Cwd: t.TempDir(), Pid: os.Getpid()})
@@ -96,9 +96,6 @@ func TestCritRoutes(t *testing.T) {
 		if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(c.body)); code != c.code || !strings.Contains(out, `"`+c.what+`"`) {
 			t.Errorf("%s: %d %s", c.body, code, out)
 		}
-	}
-	if code, _, _ := b.do(t, "POST", "/api/crit", "", []byte(`{"paneId":"p9"}`)); code != 401 {
-		t.Errorf("without the token: %d", code)
 	}
 	t.Setenv("FAKE_CRIT_FAIL", "1")
 	if code, out, _ := b.do(t, "POST", "/api/crit", b.token, []byte(`{"paneId":"p9"}`)); code != 502 || !strings.Contains(out, `"crit_failed"`) {
@@ -131,9 +128,6 @@ func TestCritRoutes(t *testing.T) {
 	waitUntil(t, 5*time.Second, "the agent is told", func() bool { return len(b.world.Prompts()) == 1 })
 	if p := b.world.Prompts()[0]; p.Pane != "p9" || !strings.HasPrefix(p.Text, "My review of the changes in "+repo+" in crit") {
 		t.Errorf("told %s: %s", p.Pane, p.Text)
-	}
-	if code, _, _ := b.do(t, "DELETE", "/api/crit/"+id, "", nil); code != 401 {
-		t.Errorf("without the token: %d", code)
 	}
 	if code, out, _ := b.do(t, "DELETE", "/api/crit/"+id, b.token, nil); code != 200 || out != `{"ok":true}` {
 		t.Fatalf("Stop: %d %s", code, out)
@@ -214,9 +208,9 @@ func TestCritDeliverPR(t *testing.T) {
 	}
 }
 
-// A round's comments go to the agent once it works on them: after herdr's stall, Enter again (worker.TakeUp); after herdr went
-// away mid-turn (a restart: no answer on the wait), a look at the agent. Not taken up: false, so they are kept as
-// undelivered and the next round starts.
+// A round's comments go to the agent once it works on them: after herdr's stall, Enter again (worker.TakeUp); after
+// herdr went away mid-turn (a restart: no answer on the wait), a look at the agent. Not taken up: false, so they are
+// kept as undelivered and the next round starts.
 func TestCritRoundTakenUp(t *testing.T) {
 	if runtime.GOOS != "linux" {
 		t.Skip("a pane's Claude account is read from /proc: Linux only")

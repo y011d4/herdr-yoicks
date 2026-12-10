@@ -38,7 +38,9 @@ func TestTodoStatusLines(t *testing.T) {
 // name isn't it; one whose account can't be told (its shell in the foreground, no /proc) counts as running, and herdr
 // failing is an error: never an ended worker for what wasn't seen.
 func TestRunningAgents(t *testing.T) {
-	needsAccounts(t)
+	if runtime.GOOS != "linux" {
+		t.Skip("a worker's Claude account is read from /proc: Linux only")
+	}
 	ours, theirs := standIn(t, "CLAUDE_CONFIG_DIR=/c/claude/work"), standIn(t, "CLAUDE_CONFIG_DIR=/c/claude/side")
 	panes := map[string]json.RawMessage{"p1": processInfo(theirs), "p2": processInfo(ours), "p3": processInfo(ours),
 		"p4": json.RawMessage(`{"process_info":{"shell_pid":7,"foreground_process_group_id":7}}`)}
@@ -65,12 +67,6 @@ func TestRunningAgents(t *testing.T) {
 		if err == nil || err.Error() != "herdr unreachable: connection refused" {
 			t.Errorf("%s failing: %v", failing, err)
 		}
-	}
-}
-
-func needsAccounts(t *testing.T) {
-	if runtime.GOOS != "linux" {
-		t.Skip("a worker's Claude account is read from /proc: Linux only")
 	}
 }
 

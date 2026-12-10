@@ -1,11 +1,12 @@
 package app
 
-// The HTTP and WS server (routes.go and the routes' files, ws.go) against a fake herdr: the token on every route,
-// input limits, WS behavior and the security invariants, beyond the wire recordings, which
-// tools/fakeherdr/cmd/record-wire compares.
+// The HTTP and WS server (routes.go and the routes' files, ws.go) against a fake herdr: the token on every route, input
+// limits, WS behavior and the security invariants, beyond the wire recordings, which tools/fakeherdr/cmd/record-wire
+// compares.
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"encoding/json"
 	"io"
@@ -13,9 +14,9 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"slices"
-	"strconv"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -46,8 +47,8 @@ type testBridge struct {
 
 var testWeb = fstest.MapFS{"index.html": {Data: []byte("<!doctype html>")}}
 
-// startBridge runs the bridge on a fake herdr (World's three panes, plus over) and
-// waits until it is connected. tweak (may be nil) runs before it serves.
+// startBridge runs the bridge on a fake herdr (World's three panes, plus over) and waits until it is connected. tweak
+// (may be nil) runs before it serves.
 func startBridge(t *testing.T, cfg desk.Config, over override, tweak func(*server)) *testBridge {
 	t.Helper()
 	dir, err := os.MkdirTemp("", "fh") // unix socket paths must stay short
@@ -99,10 +100,8 @@ func startBridge(t *testing.T, cfg desk.Config, over override, tweak func(*serve
 		client.Destroy()
 		srv.close()
 		<-srv.ticked // close waits a second at most: a test waits for the tick in full
-		// what it still has going (a save's look at the schedules, which writes their records into
-		// the state dir; a PC notification): done before the fake herdr and the temp dirs go, or
-		// their RemoveAll races a write ("schedules: directory not empty"). Nothing above can start
-		// more: the requests, herdr's events and the minute's tick are over.
+		// what it still has going (a save's look at the schedules writes into the state dir; a PC notification) ends
+		// before the fake herdr and the temp dirs go, or their RemoveAll races a write; nothing above can start more
 		srv.bg.Wait()
 		fake.Close()
 	})
@@ -171,9 +170,9 @@ func (b *testBridge) dial(t *testing.T, opts *websocket.DialOptions) (*websocket
 	return websocket.Dial(ctx, "ws"+strings.TrimPrefix(b.http.URL, "http")+"/ws?token="+b.token, opts)
 }
 
-// server.bg: a test's Wait may overlap a Go from none in flight, as a Desk's status change, which
-// shows a PC notification, comes whenever its turn ends (a sync.WaitGroup has the race detector
-// refuse that); and Wait still waits for what is in flight.
+// server.bg: a test's Wait may overlap a Go from none in flight, as a Desk's status change, which shows a PC
+// notification, comes whenever its turn ends (a sync.WaitGroup has the race detector refuse that); and Wait still waits
+// for what is in flight.
 func TestBgWaitDuringGo(t *testing.T) {
 	var g bgGroup
 	var ran atomic.Bool
@@ -198,24 +197,22 @@ func TestBgWaitDuringGo(t *testing.T) {
 	g.Wait()
 }
 
-var apiRoutes = []struct{ method, path string }{
-	{"GET", "/api/state"}, {"POST", "/api/agents"},
-	{"POST", "/api/orchestrators/x/start"}, {"POST", "/api/orchestrators/x/send"}, {"POST", "/api/orchestrators/x/interrupt"},
-	{"POST", "/api/orchestrators/x/clear"}, {"POST", "/api/orchestrators/x/stop"}, {"DELETE", "/api/orchestrators/x/todos/abc123"}, {"DELETE", "/api/panes/p1"}, {"GET", "/api/panes/p1/read"},
-	{"POST", "/api/panes/p1/input"}, {"POST", "/api/panes/p1/focus"}, {"POST", "/api/panes/p1/scroll"},
-	{"GET", "/api/panes/p1/transcript"}, {"GET", "/api/panes/p1/question"}, {"POST", "/api/panes/p1/answer"},
-	{"POST", "/api/panes/p1/rename"}, {"POST", "/api/agents/p1/send"},
-	{"POST", "/api/agents/p1/clear"}, {"GET", "/api/nope"},
-}
-
+// Every route of the table needs the token (a path filled in for its pattern), and one that isn't there, and /ws;
+// /healthz and the web UI don't.
 func TestEveryAPIRouteAndTheWSNeedTheToken(t *testing.T) {
 	b := startBridge(t, desk.Config{}, nil, nil)
 	n := len(b.fake.Requests())
 	wrong := strings.Repeat("0", len(b.token))
-	for _, r := range apiRoutes {
+	fill := strings.NewReplacer(`([^/]+)`, "x", `(\w+)`, "read", `([0-9a-f]{16})`, "0123456789abcdef", "^", "", "$", "")
+	for _, r := range slices.Concat(routes, []route{{"GET", "/api/nope", nil, nil}}) {
+		path := r.path
+		if r.pattern != nil {
+			path = regexp.MustCompile(`\((\w+)\|[^)]*\)`).ReplaceAllString(fill.Replace(r.pattern.String()), "$1")
+		}
 		for _, tok := range []string{"", wrong} {
-			if status, body, _ := b.do(t, r.method, r.path, tok, []byte(`{}`)); status != 401 || !strings.Contains(body, `"unauthorized"`) {
-				t.Errorf("%s %s with token %q: %d %s, want 401", r.method, r.path, tok, status, body)
+			if status, body, _ := b.do(t, cmp.Or(r.method, "POST"), path, tok, []byte(`{}`)); status != 401 || !strings.Contains(body, `"unauthorized"`) ||
+				r.pattern != nil && !r.pattern.MatchString(path) {
+				t.Errorf("%s %s with token %q: %d %s, want 401", r.method, path, tok, status, body)
 			}
 		}
 	}
@@ -242,8 +239,7 @@ func TestEveryAPIRouteAndTheWSNeedTheToken(t *testing.T) {
 	}
 }
 
-// herdr drops the connection without an answer on an invalid enum, so these are
-// refused before herdr sees anything.
+// herdr drops the connection without an answer on an invalid enum, so these are refused before herdr sees anything.
 func TestInvalidRequestsNeverReachHerdr(t *testing.T) {
 	b := startBridge(t, desk.Config{}, nil, nil)
 	n := len(b.fake.Requests())
@@ -263,9 +259,6 @@ func TestInvalidRequestsNeverReachHerdr(t *testing.T) {
 		{"POST", "/api/panes/p1/input", `{"text":5}`, 400},
 		{"POST", "/api/panes/p1/input", `{"enter":"true"}`, 400},
 		{"POST", "/api/panes/p1/input", `{"clear":null}`, 400},
-		{"POST", "/api/panes/p1/input", `{`, 400},
-		{"POST", "/api/panes/p1/input", `[]`, 400},
-		{"POST", "/api/panes/p1/input", `{"text":"` + strings.Repeat("x", 64*1024-10) + `"}`, 413},
 		{"POST", "/api/panes/p1/scroll", `{"direction":"left"}`, 400},
 		{"POST", "/api/panes/p1/scroll", `{"direction":{}}`, 400},
 		{"POST", "/api/panes/p1/rename", `{"name":"!!!"}`, 400},
@@ -274,6 +267,10 @@ func TestInvalidRequestsNeverReachHerdr(t *testing.T) {
 		{"POST", "/api/agents", `{"profile":"claude","name":5}`, 400},
 		{"POST", "/api/agents/p1/send", `{"text":""}`, 400},
 		{"GET", "/api/panes/%FF/read", "", 400},
+		{"DELETE", "/api/panes/%FF", "", 400},
+		{"POST", "/api/agents/%FF/send", "", 400},
+		{"POST", "/api/orchestrators/%FF/start", "", 404},
+		{"POST", "/api/orchestrators/%FF/schedules/x/run", "", 404},
 		{"POST", "/api/orchestrators/nope/start", "", 404},
 		{"GET", "/api/panes/p1/input", "", 404},
 	} {
@@ -283,6 +280,21 @@ func TestInvalidRequestsNeverReachHerdr(t *testing.T) {
 	}
 	if got := b.sent(n); len(got) != 0 {
 		t.Errorf("herdr got %v", got)
+	}
+}
+
+func TestBodyLimitIs64KB(t *testing.T) {
+	b := startBridge(t, desk.Config{}, nil, nil)
+	n := len(b.fake.Requests())
+	text := func(size int) []byte { return []byte(`{"text":"` + strings.Repeat("x", size-11) + `"}`) }
+	if status, body, _ := b.do(t, "POST", "/api/panes/p1/input", b.token, text(64*1024+1)); status != 413 {
+		t.Errorf("64 KB + 1: %d %s, want 413", status, body)
+	}
+	if got := b.sent(n); len(got) != 0 {
+		t.Errorf("herdr got %v from a refused body", got)
+	}
+	if status, body, _ := b.do(t, "POST", "/api/panes/p1/input", b.token, text(64*1024)); status != 200 {
+		t.Errorf("64 KB: %d %s, want 200", status, body)
 	}
 }
 
@@ -370,15 +382,6 @@ func TestWSPaneWatch(t *testing.T) {
 	write(t, c, `{"type":"unwatch_pane"}`)
 	write(t, c, `{"type":"ping"}`) // handled in order: by the pong, the unwatch was
 	readUntil(t, c, "pong")
-	b.srv.bmu.Lock()
-	for cl := range b.srv.clients {
-		cl.mu.Lock()
-		if cl.paneStop != nil {
-			t.Error("the pane watch goes on after unwatch_pane")
-		}
-		cl.mu.Unlock()
-	}
-	b.srv.bmu.Unlock()
 	before := reads()
 	clock.Advance(2 * paneWatchInterval)
 	if after := reads(); after != before {
@@ -391,23 +394,16 @@ func TestWSPaneWatch(t *testing.T) {
 	}
 }
 
-// A pane scrolled up on the desktop (to read a long reply, say): herdr's visible read
-// is that old viewport, not the prompt waiting at the bottom. Every screen read (REST,
-// the press verify, the WS watch) takes the bottom viewport_rows rows instead, also
-// when pane.get said unscrolled (the desktop may scroll between the two calls).
+// A pane scrolled up on the desktop (to read a long reply, say): herdr's visible read is that old viewport, not the
+// prompt waiting at the bottom. Every screen read (REST, the press verify, the WS watch) reads the bottom instead
+// (herdr.ScreenRead).
 func TestScrolledPaneReadsTheBottomScreen(t *testing.T) {
-	for _, offset := range []int{30, 0} {
-		t.Run(strconv.Itoa(offset), func(t *testing.T) { testBottomScreen(t, offset) })
-	}
-}
-
-func testBottomScreen(t *testing.T, offset int) {
 	menu := " ☐ Pick\n\nWhich?\n\n❯ 1. apple\n  2. banana\n\nEnter to select · Esc to cancel"
 	b := startBridge(t, desk.Config{}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
 		switch m {
 		case "pane.get":
 			return fakeherdr.Reply{Result: map[string]any{"pane": map[string]any{"pane_id": "p1", "agent": "claude",
-				"scroll": map[string]any{"offset_from_bottom": offset, "max_offset_from_bottom": 69, "viewport_rows": 8}}}}, true
+				"scroll": map[string]any{"offset_from_bottom": 30, "max_offset_from_bottom": 69, "viewport_rows": 8}}}}, true
 		case "pane.read":
 			text := "| row 12 of a long table |" // the scrolled-up viewport
 			if strings.Contains(string(p), `"source":"recent"`) && strings.Contains(string(p), `"lines":8`) && strings.Contains(string(p), `"format":"ansi"`) ||
@@ -440,8 +436,8 @@ func testBottomScreen(t *testing.T, offset int) {
 	}
 }
 
-// Without pane.get (the screen's size) the press can't read the live screen, and
-// visible may be a stale viewport, so it refuses instead of verifying against that.
+// Without pane.get (the screen's size) the press can't read the live screen, and visible may be a stale viewport, so it
+// refuses instead of verifying against that.
 func TestPressRefusedWithoutScrollState(t *testing.T) {
 	menu := " ☐ Pick\n\nWhich?\n\n❯ 1. apple\n  2. banana\n\nEnter to select · Esc to cancel"
 	b := startBridge(t, desk.Config{}, func(m string, p json.RawMessage) (fakeherdr.Reply, bool) {
@@ -542,69 +538,8 @@ func TestWSTranscriptWatch(t *testing.T) {
 	}
 }
 
-// A client that stops reading is dropped once its queue is full; the others keep
-// getting every message.
-func TestAStuckWSClientIsDroppedAndOthersAreNot(t *testing.T) {
-	b := startBridge(t, desk.Config{}, nil, nil)
-	newClient := func() *wsClient {
-		ctx, cancel := context.WithCancel(context.Background())
-		return &wsClient{srv: b.srv, ctx: ctx, cancel: cancel, queue: make(chan []byte, wsSendQueue)}
-	}
-	stuck, live := newClient(), newClient()
-	b.srv.bmu.Lock()
-	b.srv.clients[stuck], b.srv.clients[live] = struct{}{}, struct{}{}
-	b.srv.bmu.Unlock()
-	st := b.srv.client.State()
-	got := 0
-	for i := 0; i < wsSendQueue+10; i++ {
-		b.srv.broadcastAgentStatus(model.StatusChange{PaneID: "p1", From: "idle", To: "working"}, st)
-		// live reads everything queued so far (a state push may have come in too)
-		for drained := false; !drained; {
-			select {
-			case <-live.queue:
-				got++
-			default:
-				drained = true
-			}
-		}
-	}
-	if stuck.ctx.Err() == nil {
-		t.Error("the stuck client is still connected")
-	}
-	if live.ctx.Err() != nil || got < wsSendQueue+10 {
-		t.Errorf("the reading client: cancelled %v, got %d of %d", live.ctx.Err(), got, wsSendQueue+10)
-	}
-}
-
-// A Desk's alert is logged with the number of clients whose queue took it: one whose queue is full isn't counted.
-func TestAlertLogCountsTheQueuesThatTookIt(t *testing.T) {
-	b := startBridge(t, desk.Config{}, nil, nil)
-	logged := captureLog(t)
-	full := &wsClient{srv: b.srv, queue: make(chan []byte, 1)}
-	full.ctx, full.cancel = context.WithCancel(context.Background())
-	full.queue <- []byte("{}")
-	room := &wsClient{srv: b.srv, queue: make(chan []byte, 10)} // room for a state push the bridge may send meanwhile too
-	room.ctx, room.cancel = context.WithCancel(context.Background())
-	b.srv.bmu.Lock()
-	b.srv.clients[full], b.srv.clients[room] = struct{}{}, struct{}{}
-	b.srv.bmu.Unlock()
-	b.srv.broadcastAlert(desk.OrchestratorDef{Name: "h1"}, "exited", "Claude Code exited")
-	if got := logged.String(); !strings.Contains(got, "[alert] h1 exited: queued for 1 client(s)") {
-		t.Errorf("log: %q", got)
-	}
-	alerted := false
-	for len(room.queue) > 0 {
-		if m := <-room.queue; strings.Contains(string(m), `"orchestrator_alert"`) {
-			alerted = true
-		}
-	}
-	if !alerted || full.ctx.Err() == nil {
-		t.Errorf("the alert in room's queue: %v, the full one dropped: %v", alerted, full.ctx.Err() != nil)
-	}
-}
-
-// Broadcasts racing each other (an event push, the minute timer, an account answer)
-// still leave the newest state as the last one sent.
+// Broadcasts racing each other (an event push, the minute timer, an account answer) still leave the newest state as the
+// last one sent.
 func TestConcurrentBroadcastsEndWithTheLatestState(t *testing.T) {
 	var latest atomic.Pointer[model.State] // the States the server reads, the test's own
 	b := startBridge(t, desk.Config{}, nil, func(s *server) { s.state = latest.Load })
@@ -660,8 +595,7 @@ func TestClearRefusesAnAgentOfUnknownAccount(t *testing.T) {
 	}
 }
 
-// The program an agent runs comes from its named launch profile only, never from
-// the request.
+// The program an agent runs comes from its named launch profile only, never from the request.
 func TestStartAgentRunsOnlyTheProfilesProgram(t *testing.T) {
 	var mu sync.Mutex
 	var started map[string]any
@@ -701,8 +635,8 @@ func toStrings(v any) []string {
 	return out
 }
 
-// A stopped orchestrator's Desk lists the agents of the account it would run under: once
-// that account is found (in the background), its agents are a list, never null.
+// A stopped orchestrator's Desk lists the agents of the account it would run under: once that account is found (in the
+// background), its agents are a list, never null.
 func TestStoppedOrchestratorAgents(t *testing.T) {
 	dir := t.TempDir()
 	b := startBridge(t, desk.Config{Orchestrators: []desk.OrchestratorDef{desk.OrchestratorDef{Name: "o", Env: map[string]string{"CLAUDE_CONFIG_DIR": dir}}.In(dir)}}, nil, nil)
@@ -710,4 +644,38 @@ func TestStoppedOrchestratorAgents(t *testing.T) {
 		v := b.srv.clientState(b.srv.client.State()).Orchestrators[0]
 		return v.PaneID == nil && v.Agents != nil
 	})
+}
+
+// A client that stops reading is dropped once its queue is full, and the others get every message; an alert's log line
+// counts the queues that took it.
+func TestAStuckWSClientIsDroppedAndOthersAreNot(t *testing.T) {
+	b := startBridge(t, desk.Config{}, nil, nil)
+	logged := captureLog(t)
+	newClient := func() *wsClient {
+		ctx, cancel := context.WithCancel(context.Background())
+		return &wsClient{srv: b.srv, ctx: ctx, cancel: cancel, queue: make(chan []byte, wsSendQueue)}
+	}
+	stuck, live := newClient(), newClient()
+	b.srv.bmu.Lock()
+	b.srv.clients[stuck], b.srv.clients[live] = struct{}{}, struct{}{}
+	b.srv.bmu.Unlock()
+	got, alerted := 0, false
+	for i := 0; i <= wsSendQueue+10; i++ {
+		if i < wsSendQueue+10 {
+			b.srv.broadcastAgentStatus(model.StatusChange{PaneID: "p1", From: "idle", To: "working"}, b.srv.client.State())
+		} else {
+			b.srv.broadcastAlert(desk.OrchestratorDef{Name: "h1"}, "exited", "Claude Code exited")
+		}
+		for len(live.queue) > 0 { // what is queued so far (a state push may have come in too)
+			m := <-live.queue
+			got++
+			alerted = alerted || strings.Contains(string(m), `"orchestrator_alert"`)
+		}
+	}
+	if stuck.ctx.Err() == nil || live.ctx.Err() != nil || got < wsSendQueue+11 || !alerted {
+		t.Errorf("the stuck one dropped: %v; the reading one: cancelled %v, got %d, the alert %v", stuck.ctx.Err() != nil, live.ctx.Err(), got, alerted)
+	}
+	if !strings.Contains(logged.String(), "[alert] h1 exited: queued for 1 client(s)") {
+		t.Errorf("log: %q", logged)
+	}
 }

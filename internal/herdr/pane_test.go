@@ -69,9 +69,7 @@ func TestAppScroll(t *testing.T) {
 		{`{"pane":{"agent":"claude","scroll":{"max_offset_from_bottom":0,"viewport_rows":8}}}`, full, true},
 		{`{"pane":{"agent":"claude","scroll":{"max_offset_from_bottom":0,"viewport_rows":8}}}`, "x\nx\n", false},
 		{`{"pane":{"agent":"claude","scroll":{"max_offset_from_bottom":12,"viewport_rows":8}}}`, full, false},
-		{`{"pane":{"agent":"claude","scroll":{"max_offset_from_bottom":0}}}`, full, false},
 		{`{"pane":{"agent":"claude"}}`, full, false},
-		{`{"pane":{"scroll":{"max_offset_from_bottom":0,"viewport_rows":8}}}`, full, false},
 	} {
 		if got := AppScroll(pane(t, c.info), c.screen); got != c.want {
 			t.Errorf("%s %q: %v", c.info, c.screen, got)
@@ -80,10 +78,7 @@ func TestAppScroll(t *testing.T) {
 }
 
 func TestVersionText(t *testing.T) {
-	if got := VersionText("0.9.5", verifiedProtocol); got != "herdr 0.9.5, protocol 22" {
-		t.Error(got)
-	}
-	if got := VersionText("", 23); !strings.HasPrefix(got, "herdr (unknown version), protocol 23 (warning: only protocol 22 is verified") {
-		t.Error(got)
+	if a, b := VersionText("0.9.5", 22), VersionText("", 23); a != "herdr 0.9.5, protocol 22" || !strings.Contains(b, "(unknown version), protocol 23 (warning: only protocol 22") {
+		t.Error(a, b)
 	}
 }

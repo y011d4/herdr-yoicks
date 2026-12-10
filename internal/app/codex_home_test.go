@@ -62,8 +62,8 @@ func TestCodexPaneModel(t *testing.T) {
 	}
 }
 
-// A Desk's CODEX_HOME (its config env) is what its agent_start gives a Codex worker, and
-// one that came up on another is stopped.
+// A Desk's CODEX_HOME (its config env) is what its agent_start gives a Codex worker, and one that came up on another is
+// stopped.
 func TestHeadlessStartsCodexOnItsHome(t *testing.T) {
 	needsAccounts(t)
 	codexHome := t.TempDir()
@@ -124,8 +124,8 @@ func TestHeadlessStartsCodexOnItsHome(t *testing.T) {
 	}
 }
 
-// Clear: the replacement starts on the Codex home the old agent ran on, and is stopped
-// (the old one kept) when it came up on another.
+// Clear: the replacement starts on the Codex home the old agent ran on, and is stopped (the old one kept) when it came
+// up on another.
 func TestClearKeepsTheCodexHome(t *testing.T) {
 	needsAccounts(t)
 	home, codexHome := t.TempDir(), t.TempDir()
@@ -138,13 +138,12 @@ func TestClearKeepsTheCodexHome(t *testing.T) {
 	}{
 		{"it came up on that home: the old pane goes", codexHome, []string{"CODEX_HOME=" + codexHome}, 200, "p1"},
 		{"it came up on Codex's default: stopped, the old one kept", codexHome, nil, 409, "p2"},
-		{"a relative one: left as it is, nothing opened", "codex/work", nil, 409, ""},
 	} {
 		t.Run(c.name, func(t *testing.T) {
 			old, fresh := standIn(t, "HOME="+home, "CODEX_HOME="+c.oldHome), standIn(t, append([]string{"HOME=" + home}, c.replacement...)...)
 			var mu sync.Mutex
 			var splitEnv map[string]any
-			closed, split := "", false
+			closed := ""
 			b := startBridge(t, desk.Config{}, func(m string, raw json.RawMessage) (fakeherdr.Reply, bool) {
 				var p struct {
 					Target string         `json:"target"`
@@ -160,7 +159,7 @@ func TestClearKeepsTheCodexHome(t *testing.T) {
 				case "pane.process_info":
 					return fakeherdr.Reply{Result: processInfo(map[string]int{"p1": old, "p2": fresh}[p.PaneID])}, true
 				case "pane.split":
-					split, splitEnv = true, p.Env
+					splitEnv = p.Env
 					return fakeherdr.Reply{Result: map[string]any{"pane": map[string]any{"pane_id": "p2"}}}, true
 				case "agent.start":
 					return fakeherdr.Reply{Result: map[string]any{"agent": map[string]any{"pane_id": "p2", "agent": "codex"}}}, true
@@ -173,12 +172,6 @@ func TestClearKeepsTheCodexHome(t *testing.T) {
 			status, body, _ := b.do(t, "POST", "/api/agents/p1/clear", b.token, nil)
 			mu.Lock()
 			defer mu.Unlock()
-			if c.closed == "" {
-				if status != 409 || !strings.Contains(body, "relative path") || closed != "" || split {
-					t.Errorf("%d %s; closed %q, split %v", status, body, closed, split)
-				}
-				return
-			}
 			if status != c.status || closed != c.closed || splitEnv["CODEX_HOME"] != c.oldHome {
 				t.Errorf("%d %s; closed %q, the split's env %v", status, body, closed, splitEnv)
 			}

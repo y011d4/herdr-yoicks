@@ -48,7 +48,6 @@ func (s *server) paneRoute(w http.ResponseWriter, r *http.Request, m []string) {
 	case action == "answer" && method == "POST":
 		s.answerPane(w, r, paneID)
 	case action == "rename" && method == "POST":
-		// rename the agent running in this pane (herdr agent.rename; target = pane id)
 		body := httpapi.ReadBody(w, r)
 		if body == nil {
 			return

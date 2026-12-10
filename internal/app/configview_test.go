@@ -80,12 +80,6 @@ func TestConfigView(t *testing.T) {
 		len(v.Orchestrators) != 2 || v.Orchestrators[0].Name != "work" || strings.Contains(body, "ghp_neverShown") {
 		t.Errorf("%+v", v)
 	}
-	if status, _, _ := b.do(t, "GET", "/api/config", "", nil); status != 401 {
-		t.Errorf("without the token: %d", status)
-	}
-	if got := b.stale(t); len(got) != 0 {
-		t.Fatalf("stale before an edit: %v", got)
-	}
 	os.WriteFile(file, []byte(`{"port": 8399, "notify_url": "https://n.example/t", "desk_order": ["work", "personal"]}`), 0o644)
 	os.WriteFile(filepath.Join(b.srv.cfg.DataDir, "desks", "personal", "desk.json"), []byte(`{"label": "Me"}`), 0o600)
 	if v, _ = b.configOf(t); !slices.Equal(v.RestartNeeded, []string{"notify_url", "orchestrators"}) {
@@ -106,9 +100,6 @@ func TestRestartRoute(t *testing.T) {
 	post := func() (int, string) {
 		status, body, _ := b.do(t, "POST", "/api/bridge/restart", b.token, nil)
 		return status, body
-	}
-	if status, _, _ := b.do(t, "POST", "/api/bridge/restart", "", nil); status != 401 {
-		t.Errorf("without the token: %d", status)
 	}
 	if status, body := post(); status != 501 {
 		t.Errorf("a bridge that can't restart itself: %d %s", status, body)
@@ -142,11 +133,6 @@ func TestRestartRoute(t *testing.T) {
 	}
 	if status, body := post(); status != 200 || body != `{"ok":true}` || asked != 1 {
 		t.Errorf("restart: %d %s, asked %d", status, body, asked)
-	}
-	// no file at all restarts too (on the defaults it already runs on)
-	os.Remove(file)
-	if status, _ := post(); status != 409 { // …but for the port, which the file set
-		t.Errorf("the file gone, its port with it: %d", status)
 	}
 }
 

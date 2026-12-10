@@ -10,15 +10,13 @@ modified — everything goes through its public socket API.
 ```
 phone (PWA: web/src/*.ts → built by Vite to web/dist)
   │ REST /api/* + WS /ws (bearer token)
-bridge (Go: cmd/yoicks + internal/bridge, web/dist embedded; binds 127.0.0.1:8390)
+bridge (Go: cmd/yoicks + internal/*, web/dist embedded; binds 127.0.0.1:8390)
   │ ndjson over $HERDR_SOCKET_PATH
 herdr server
 ```
 
 `internal/model/` is the shared kernel, standard library only and no I/O: `types.go`, the State, the client state and
-the WS messages, `Rpc`, the JS-string helpers; `state.go`, pure snapshot/event → normalized State (unit-tested). The
-bridge reads them under its old names through the aliases in `internal/bridge/model.go`, until its files move to packages
-of their own. `internal/transcript/` reads Claude Code's JSONL session transcripts for the chat, over model alone:
+the WS messages, `Rpc`, the JS-string helpers; `state.go`, pure snapshot/event → normalized State (unit-tested); every package names them `model.*`. `internal/transcript/` reads Claude Code's JSONL session transcripts for the chat, over model alone:
 `normalize.go`, pure JSONL line → TimelineItem[] (`NormalizeLine`; unit-tested, I/O-free), and `transcript.go`, a
 session's file resolved (`Resolve`, confined to the projects roots) and tailed (`ReadTail`, `ReadFrom`).
 `internal/question/` answers a pane's dialog by its keys, over model alone: `keys.go`, pure, Claude Code's
@@ -55,8 +53,11 @@ and `worktree.go` (a PR's review worktree). `internal/worker/` is the agents in 
 gitx, question and transcript: `lifecycle.go` (`Start`, `Stop`, `Rename`, `Clear`, `CreateWorktree`), `deliver.go` (a
 task delivered: `PromptTaken`, `TakeUp`), `own.go` (the agent commands confined to one Claude account: `OwnPane`,
 `StartOwn`, `RemoveWorktree`), `overview.go` (`Overview`), `exit.go` (`CloseFinished`), `purpose.go` (`PurposeStore`),
-`profiles.go` (`PaneProfileStore`) and `suggestions.go` (`GhostFree`), below. The rest is in `internal/bridge/` (one
-package):
+`profiles.go` (`PaneProfileStore`) and `suggestions.go` (`GhostFree`), below. `internal/httpapi/` is the HTTP layer that needs no server: the bearer token
+(`auth.go`), the JSON answers, error envelope and request bodies (`json.go`) and the web UI's files (`static.go`).
+`internal/notify/` is an agent's status change told: the WS `agent_status` message and the optional ntfy POST.
+`internal/cli/` is the commands (below). The rest is in `internal/app/` (one package: the server and the headless
+runners, which share it; per decision 1 of the refactor, split into files, not packages):
 
 - `question.go` / `question_answer.go` — a blocked worker's question, and its answer by keys (`internal/question`).
   `GET /api/panes/:id/question`: the last AskUserQuestion of the pane's own transcript (`resolvePaneTranscript`'s)
@@ -78,14 +79,19 @@ package):
   lines have ids and counts, never an answer. `internal/question` is tested on `testdata/ask-dialog` (2.1.332's dialog
   as captured, its questions made up; the web's prompt tests read its permission screens too) and on a model of the
   dialog drawn from the keys typed so far (`fakeAsk`); the routes on fakeherdr's `Pane.Screen` (`World.Typed`)
-- `http.go` — REST routes, static files (embedded web UI); `ws.go` — WS (state pushes,
-  per-client pane + transcript watch); `serve.go` — the bridge process
+- `routes.go` — the API as a table (`routes`: method, path or pattern, handler; the first match serves, none is a
+  404; the token checked before any `/api` one), each handler in its domain's file (`panes.go`, `agents.go`,
+  `orchestrators.go`, `todos.go`, `activity.go`, `desks.go`, `scheduler.go`, `crit.go`, `question*.go`); `server.go` —
+  the server, its wiring and the minute's tick; `alerts.go` — a Desk's alerts, the claude check, a failed deploy; `ws.go`
+  — WS (state pushes, per-client pane + transcript watch); `serve.go` — the bridge process (`Version`, which
+  `scripts/release.sh` sets, and `ConnectHint`, the CLI's too). A pane's `pane.get` and its live screen's read are
+  internal/herdr's `pane.go` (`GetPane`, `ScreenRead`, `AppScroll`)
 - `internal/worker`'s `lifecycle.go` — pure start/stop/rename/clear/create-worktree orchestration over an
   injected herdr `rpc` (unit-tested, I/O-free like worktree-resolve's injectable git). Uses herdr's own
   `tab.create`/`pane.split`/`agent.start`/`agent.prompt`/`pane.close`/`agent.rename`/`agent.get`/`worktree.create`;
   agents launch only from a
   named `launch_profiles` entry (never a caller-supplied command; the profiles are config.json's, which Settings edits
-  too). http.go wires the routes
+  too). agents.go and panes.go wire the routes
   (`POST /api/agents`, `DELETE /api/panes/:id`, `POST /api/panes/:id/rename`, `POST /api/agents/:target/clear`).
   The web UI starts no agents (orchestrators do); `POST /api/agents` stays for scripts and e2e's
   Tier 2 setup. Every new worktree (API, `yoicks agent start --worktree`) goes
@@ -128,7 +134,8 @@ package):
   save of it is 409 `gone`; one deleted by hand has its child stopped at the minute's look (bridge's `stopGoneDesks`).
   `Prepare` (Serve, before `Load`) makes the bridge's default a Desk where data has none. The orchestrator's
   Claude Code project dir may be under an older cwd's slug: `--resume` goes on in it (`hasTranscript`)
-- `auth.go` / `notify.go` — token, agent-status fanout + optional ntfy; the config is `internal/desk`'s `config.go`
+- internal/httpapi's `auth.go` / internal/notify — token, agent-status fanout + optional ntfy; the config is
+  `internal/desk`'s `config.go`
   (it also parses `launch_profiles`, `ParseProfiles`, merged over built-in defaults)
 - `internal/desk`'s `view.go` (bridge's `desks.go` the routes) — config.json and the Desks for the app's Settings. `GET /api/config` (`View`): the files' values (not the
   running bridge's), read as the bridge reads it, with `notify_url` as its scheme and host alone and an env variable
@@ -313,15 +320,15 @@ package):
   wasn't there is made with a link, never over one made meanwhile. What isn't a regular file is neither read nor
   replaced (`fsx.ErrNotRegular`): a symlink would lead the read to whatever it points at, a pipe would wait for its writer. `desk.EnsureDir` makes a missing
   `local.md` with an exclusive create, so it never writes over a save.
-  `rules.go`: a Desk's rules (`Rules`, `SaveRules`; bridge's `rulesRouteHandler` the route), `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and
+  `rules.go`: a Desk's rules (`Rules`, `SaveRules`; bridge's `rulesRoute` the route), `GET /api/orchestrators/:name/rules` (`{local, rev, editable, builtin}`: its `local.md`, and
   the bundled rules.md, which every Desk gets as it is) and `PUT` `{text, baseRev}` (UTF-8, 64 KB, LF, a final newline; 409
   `conflict` with the file as it is; the log gets the byte count, never the text). No request carries a path: the
   file is its orchestrator's `local.md`, the name checked against the configured ones (a `local.md` the user made a
   symlink reads as not editable, empty: its target is never read).
-- `cli.go` (`cmd/yoicks` is its main) — plugin entrypoints: serve (the bridge) | run |
+- `internal/cli` (`cmd/yoicks` is its main: `cli.Main`) — plugin entrypoints: serve (the bridge) | run |
   start | stop | status | qr, plus the agent commands, for any agent in a pane (a Desk has the same
   as its MCP tools): `overview` (read-only text summary of the other agents; internal/worker's
-  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`; and `todo-status <desk>` (`todoprs.go`, over internal/todo's `prs.go`, a
+  `overview.go`), `agent get|read|prompt|wait|start` and `worktree remove`; and `todo-status <desk>` (`todostatus.go`, over internal/todo's `prs.go`, a
   schedule's check of a Desk's to-do list, so not account-confined: the list is the user's file; its github.com PRs in
   one `gh api graphql` call, the URLs as variables, 1 point for 30). `todo-status` (the To-do watch template's) prints only
   the items that may be out of date (`statusLines`), by id and worker, never the text the Desk may reword:
@@ -718,7 +725,7 @@ package):
   take no next step, take no PR's dismissal for its merge, and not add the item again unless asked), or snoozes it (`PATCH {due}`: a later due, its reminder re-armed; no
   wake-up, as there is nothing for it to do, and the list it reads shows the due) (`tickedOff`: coalesced as a worker's wake-ups; a stopped Desk is never told, its next start neither: the user knows, and
   the list shows it), unlike the orchestrator's own done; an item come due is checked first, once per due, from the bridge's
-  minute tick (`TakeDue` marks it `checking` until `todo.CheckWait`, 5 min, in todos.json; http.go's `checkDue`): a
+  minute tick (`TakeDue` marks it `checking` until `todo.CheckWait`, 5 min, in todos.json; todos.go's `checkDue`): a
   github.com PR's is looked up as `todo-status` does (`s.prStates`, gh), merged or closed taken off unreminded and the Desk
   told (`[yoicks] to-do taken off, its PR was merged|closed unmerged: …`); the rest wake a running Desk with `[yoicks]
   to-do due: <text> (id <id>, <agent>, <url>)`, whose `todo` `edit` (`{id, text?, due?}`: the id alone confirms it, a
@@ -755,7 +762,7 @@ package):
   up, again at a live handoff, never at a client attach, config reload, link or enable; async, cwd the plugin root, the
   action's env with `HERDR_PLUGIN_EVENT=startup`, output in `herdr plugin log list`; the server re-reads a linked
   manifest when it starts), so a reboot needs no start by hand: `start` does nothing while a bridge runs, and nothing at
-  all under the hook with config.json's `"autostart": false` (the `cli.go` start's only read of it). `[[build]]` (`scripts/plugin-build.sh release`) runs on
+  all under the hook with config.json's `"autostart": false` (internal/cli's start's only read of it). `[[build]]` (`scripts/plugin-build.sh release`) runs on
   `herdr plugin install`/`update` only — never for a linked plugin (not on link, relink, update,
   enable or a herdr restart; checked on 0.9.5): it downloads the GitHub release binary of the
   manifest's `version` and checks it against the committed `release/checksums.txt` (no line or a
@@ -763,7 +770,7 @@ package):
   linked checkout, `plugin-build.sh` builds that checkout from source (so the linked main is
   always main's latest, whatever release exists), with pnpm at `packageManager`'s version (`pnpm-workspace.yaml`: the
   workspace, and `minimumReleaseAge`, the 7-day cooldown), or without pnpm through `npx`, so Node.js alone builds it. `scripts/release.sh <version>` builds the 4 release binaries
-  (linux/darwin × amd64/arm64, pinned toolchain, stripped, `-X …/internal/bridge.Version`) and writes the
+  (linux/darwin × amd64/arm64, pinned toolchain, stripped, `-X …/internal/app.Version`) and writes the
   checksums + manifest version; the docs' Development page (`site/docs/en/development.md`, Releasing) has the rest
 - `site/` — the public site, https://yoicks.y011d4.com/, which `.github/workflows/pages.yml` deploys from main
   (PRs only build it, in ci.yml's `docs` job). `pnpm run build` there makes all of it in `site/dist`: the landing at
@@ -777,7 +784,7 @@ package):
 
 The REST/WS/State JSON contract is documented in the docs' API page (`site/docs/en/reference/api.md`, and `ja/`). The Go bridge
 and the TypeScript web share only this contract — change both sides together
-(`internal/bridge/contract_test.go` writes `testdata/contract/` and
+(`internal/app/contract_test.go` writes `testdata/contract/` and
 `web/test/contract.gen.ts`; `pnpm run check:contract` type-checks it against the web's types).
 
 ## Build / test / deploy loop
@@ -982,7 +989,7 @@ Verified live against herdr 0.7.3 / protocol 16:
 - **`visible` is the desktop's viewport, not the live screen** (herdr 0.9.5 source + live): scrolled
   up in herdr (`pane.get` `scroll.offset_from_bottom > 0`), it keeps returning that old text while a
   prompt waits at the bottom — the phone then found no menu at all. `recent` (and `detection`,
-  text only) stay at the bottom, so every screen read (`screenRead` in http.go) is `detection`
+  text only) stay at the bottom, so every screen read (internal/herdr's `ScreenRead`) is `detection`
   for text and `recent` with `lines = viewport_rows` for ANSI, scrolled or not: a branch on the
   scroll state would race a scroll between `pane.get` and the read. Never a `recent` *text* read
   of the screen: asking more rows than an idle alt-screen agent's screen has (it can shrink after
@@ -1201,7 +1208,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
 ## Testing
 
 - Unit tests: `internal/model/*_test.go` (state normalization, event routing, immutability),
-  `internal/bridge/*_test.go` (auth, notify shapes, HTTP/WS, CLI) and the web's: beside their source
+  `internal/app/*_test.go` (routes, HTTP/WS), `internal/httpapi`, `internal/notify` and `internal/cli`'s and the web's: beside their source
   (`web/src/**/*.test.ts`; app.css and tsconfig.web.json leave them out, tsconfig.test.json type-checks them:
   `pnpm run check:tests`, in CI); `web/test/` keeps the contract fixtures, the
   render helper and the PR screenshots viewer's test. The
@@ -1230,7 +1237,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   FakeClock kept at the real time's pace (`runScenario`), which a scenario may jump over a long
   wait (`Client.Jump`: ack-timeout's 10 s). fakeclaude is built once per test binary (`fakeClaudeEnv`).
 - **The real Claude** only in `headless_live_test.go` (`//go:build claudelive`; CI only vets it):
-  `go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/bridge` runs `claude` itself
+  `go test -tags claudelive -count=1 -run TestClaudeLive -v ./internal/app` runs `claude` itself
   through the runner (haiku via the test-only `extraArgs`, the personal account, throwaway dirs,
   fakeherdr), about six turns, and prints `PASS|FAIL <item> <detail>` for plan §8's items plus
   `mcp_failure` (the bearer revoked mid-session: Claude Code 2.1.322 says `MCP server "yoicks"
@@ -1407,7 +1414,7 @@ Per component and engine. innerHTML (and `dangerouslySetInnerHTML`) takes only e
   (TypeScript, Vite, Tailwind, Vitest, happy-dom) is for its build and tests.
 - herdr's API schema (`herdr api schema --json`, protocol 22 = herdr 0.9.5) is saved in
   `testdata/herdr-schema/`; `internal/herdr/schema_test.go` checks every method,
-  parameter, decoded field and event field the bridge uses against it (`internal/bridge/herdr_schema_test.go` the
+  parameter, decoded field and event field the bridge uses against it (`internal/app/herdr_schema_test.go` the
   types that package decodes itself). A new herdr field or event the bridge reads goes into one of them too.
 
 ## Follow-ups (left open by the Go migration)

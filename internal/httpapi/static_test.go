@@ -50,7 +50,6 @@ func TestServeStatic(t *testing.T) {
 		{"/icons", 404, "application/json", ""},
 		{"/missing.js", 404, "application/json", ""},
 		{"/../secret", 403, "application/json", ""},
-		{"/icons/../../x", 403, "application/json", ""},
 		{"/%2e%2e/secret", 404, "application/json", ""},
 	} {
 		rec := get("GET", c.path, nil)

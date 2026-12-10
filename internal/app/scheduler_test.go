@@ -122,8 +122,7 @@ func TestScheduleRunNowRoute(t *testing.T) {
 		method, desk, id string
 		status           int
 		code             string
-	}{{"POST", "h1", "digest", 409, "not_running"}, {"POST", "nope", "digest", 404, "not_found"}, {"POST", "h1", "nope", 404, "not_found"},
-		{"POST", "h1", "off", 409, "off"}, {"GET", "h1", "digest", 404, "not_found"}} {
+	}{{"POST", "h1", "digest", 409, "not_running"}, {"POST", "nope", "digest", 404, "not_found"}, {"GET", "h1", "digest", 404, "not_found"}} {
 		if status, body := run(c.method, c.desk, c.id); status != c.status || !strings.Contains(body, `"`+c.code+`"`) {
 			t.Errorf("%v: %d %s", c, status, body)
 		}

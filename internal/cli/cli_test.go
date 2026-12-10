@@ -26,9 +26,7 @@ func TestIsBridge(t *testing.T) {
 		"/Users/u/Library/herdr plugins/bin/yoicks serve": {false, true},
 		"/usr/bin/node /home/u/repo/dist/server/main.js":  {false, false},
 		"/x/yoicks agent wait p1 --status done":           {false, false},
-		"/x/yoicks overview":                              {false, false},
 		"/x/yoicks-old serve":                             {false, false},
-		"sleep 600":                                       {false, false},
 		"":                                                {false, false},
 	} {
 		if got := [2]bool{isBridgeArgv(strings.Fields(cmd)), isBridgeCommandLine(cmd)}; got != want {

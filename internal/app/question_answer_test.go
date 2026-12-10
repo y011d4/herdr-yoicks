@@ -72,8 +72,8 @@ func answerLine(id string, isError bool) string {
 	return string(b)
 }
 
-// askPane is a bridge whose pane p9 (the agent docs, blocked) has the transcript lines and the screen screen draws
-// from what was typed into it; its clock moves on whenever the answer waits on it.
+// askPane is a bridge whose pane p9 (the agent docs, blocked) has the transcript lines and the screen screen draws from
+// what was typed into it; its clock moves on whenever the answer waits on it.
 func askPane(t *testing.T, lines []string, screen func(typed []string) string) *testBridge {
 	t.Helper()
 	old := transcript.Home
@@ -192,8 +192,8 @@ func TestAnswerRefusals(t *testing.T) {
 	}
 }
 
-// Chat about this refuses the questions; once the worker's turn has ended, chat goes to it as a message, unless it
-// asks again (the refusal invites a new question), which takes none.
+// Chat about this refuses the questions; once the worker's turn has ended, chat goes to it as a message, unless it asks
+// again (the refusal invites a new question), which takes none.
 func TestAnswerChatAboutThis(t *testing.T) {
 	linuxOnly(t)
 	for _, c := range []struct {
@@ -236,8 +236,8 @@ func TestAnswerChatAboutThis(t *testing.T) {
 	}
 }
 
-// A permission prompt (read off the screen, as /input's press): its digit once the screen still shows it, then the
-// text as a message once the turn it ended has ended.
+// A permission prompt (read off the screen, as /input's press): its digit once the screen still shows it, then the text
+// as a message once the turn it ended has ended.
 func TestAnswerAPermission(t *testing.T) {
 	linuxOnly(t)
 	screen := dialog(t, "permission.txt")
@@ -279,8 +279,8 @@ func linuxOnly(t *testing.T) {
 	}
 }
 
-// turnEnds moves p9 through statuses once the bridge's look at its turn has seen it still at the dialog, then lets
-// the look come again.
+// turnEnds moves p9 through statuses once the bridge's look at its turn has seen it still at the dialog, then lets the
+// look come again.
 func turnEnds(t *testing.T, b *testBridge, statuses ...string) {
 	t.Helper()
 	clk := b.srv.clock.(*fakeherdr.FakeClock)

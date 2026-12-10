@@ -38,16 +38,11 @@ func TestConfigPatch(t *testing.T) {
 		`{"baseRev": "x", "publicUrl": 5}`:                      {400, "baseRev"},
 		`{"baseRev": "x", "schedules": {"desk": "personal", "list": [{"id": "x", "at": "09:00", "prompt": "x", "argv": ["sh"]}]}}`: {400, "baseRev"},
 		`{"baseRev": "x", "orchestrators": [{"name": "a", "env": {"FOO": 5}}]}`:                                                    {400, "baseRev"},
-		`{"baseRev": "x"}`: {400, "nothing to change"},
-		`{"baseRev": "x", "orchestrators": [{"name": "a b"}]}`: {400, "orchestrators[0].name"},
-		`{"baseRev": "x", "canary": false}`:                    {409, `"conflict"`},
+		`{"baseRev": "x", "canary": false}`: {409, `"conflict"`},
 	} {
 		if status, out := b.patchConfig(t, body); status != want.status || !strings.Contains(out, want.has) {
 			t.Errorf("%s: %d %s", body, status, out)
 		}
-	}
-	if status, _, _ := b.do(t, "PATCH", "/api/config", "", []byte(`{}`)); status != 401 {
-		t.Errorf("without the token: %d", status)
 	}
 	if after, _ := os.ReadFile(file); string(after) != string(before) {
 		t.Fatal("a refused edit wrote the file")

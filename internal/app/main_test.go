@@ -24,9 +24,9 @@ import (
 )
 
 // testLog is where logf and the packages' Logf go in tests (one log, as in production), and none is assigned again
-// after TestMain: a goroutine still logging as a test ends (an agent.list in flight when the fake herdr closes)
-// would race the swap and its restore. A test reads the log with captureLog, whose SetOutput is synchronized
-// with the logging.
+// after TestMain: a goroutine still logging as a test ends (an agent.list in flight when the fake herdr closes) would
+// race the swap and its restore. A test reads the log with captureLog, whose SetOutput is synchronized with the
+// logging.
 var testLog = log.New(io.Discard, "", 0)
 
 type logCapture struct {

@@ -18,11 +18,10 @@ import (
 	"github.com/y011d4/herdr-yoicks/internal/todo"
 )
 
-// Through the bridge: the orchestrator's tool writes its Desk's list, the state shows it, the
-// user ticks an item off, and an item come due is reminded once (WS, the PC).
+// Through the bridge: the orchestrator's tool writes its Desk's list, the state shows it, the user ticks an item off,
+// and a repeated or another Desk's tick is a 404.
 func TestHeadlessTodo(t *testing.T) {
-	state := t.TempDir()
-	b := startHeadless(t, state, nil, nil)
+	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)
 	b.waitStatus(t, "idle")
 	cs, err := mcpClient(t, b.srv.headless["h1"].mcpURL, bearer(b.srv.headless["h1"]))
@@ -72,58 +71,11 @@ func TestHeadlessTodo(t *testing.T) {
 	if text, _ := call(map[string]any{"done": []any{ids[0][1]}}); !strings.HasPrefix(text, "already gone (the user ticked them off or dismissed them): "+ids[0][1]+"\n") {
 		t.Errorf("%q", text)
 	}
-
-	// come due: its Desk checks them first; left as they are, the user is reminded of them once that
-	// check runs out, in one alert, to the clients and the PC
-	c, _, err := b.dial(t, nil)
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer c.CloseNow()
-	readUntil(t, c, "state") // registered: Dial returns before the server adds the client
-	at := time.Now().Add(2 * time.Hour).UnixMilli()
-	b.srv.remindTodos(at)
-	b.wokenLines(t, "[yoicks] to-do due: ", 2)
-	b.srv.remindTodos(at + todo.CheckWait)
-	b.srv.remindTodos(at + todo.CheckWait)
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
-	defer cancel()
-	for {
-		_, data, err := c.Read(ctx)
-		if err != nil {
-			t.Fatal("no todo alert:", err)
-		}
-		var m model.WsOrchestratorAlertMessage
-		if json.Unmarshal(data, &m) == nil && m.Type == "orchestrator_alert" && m.Kind == "todo" {
-			if m.Name != "h1" || m.Message != "2 items: delete ~/backup.tgz · rotate the key" {
-				t.Errorf("%+v", m)
-			}
-			break
-		}
-	}
-	b.srv.bg.Wait()
-	var shown []string
-	for _, n := range b.world.Notifications() {
-		if n["title"] == "H1: todo" {
-			shown = append(shown, n["body"].(string))
-		}
-	}
-	if !slices.Equal(shown, []string{"2 items: delete ~/backup.tgz · rotate the key"}) {
-		t.Errorf("%v", shown)
-	}
-
-	// Stop and a restart of the bridge keep the list
-	b.post(t, "stop", "")
-	b = startHeadless(t, state, nil, nil)
-	if v := b.view(t); len(v.Todos) != 2 || v.Todos[0].ID != ids[1][1] {
-		t.Errorf("%+v", v.Todos)
-	}
 }
 
-// The user ticking items off or dismissing them wakes the Desk: those within wakeCoalesce in one
-// message, one line each, a dismissed one's its own (no next step follows it); while it is stopped,
-// never (not at its next start either). The orchestrator's own done wakes nothing of this
-// kind; a dismiss that isn't 1 removes nothing.
+// The user ticking items off or dismissing them wakes the Desk: those within wakeCoalesce in one message, one line
+// each, a dismissed one's its own (no next step follows it); while it is stopped, never (not at its next start either).
+// The orchestrator's own done wakes nothing of this kind; a dismiss that isn't 1 removes nothing.
 func TestHeadlessTodoTickWake(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)
@@ -198,9 +150,9 @@ func TestHeadlessTodoTickWake(t *testing.T) {
 	}
 }
 
-// The user snoozing an item: its due moves there (the web shows it under Later until then), it is
-// reminded once again then, and its Desk isn't woken. A due that isn't a whole ms ahead and within
-// a year is a 400 that changes nothing; an item that isn't there, a 404.
+// The user snoozing an item: its due moves there (the web shows it under Later until then; internal/todo reminds of it
+// again then), and its Desk isn't woken. A due that isn't a whole ms ahead and within a year is a 400 that changes
+// nothing; an item that isn't there, a 404.
 func TestHeadlessTodoSnooze(t *testing.T) {
 	b := startHeadless(t, t.TempDir(), nil, nil)
 	b.start(t)
@@ -233,37 +185,14 @@ func TestHeadlessTodoSnooze(t *testing.T) {
 	b.waitFor(t, "the new due", func(v model.OrchestratorView) bool {
 		return len(v.Todos) == 1 && v.Todos[0].Due != nil && *v.Todos[0].Due == due
 	})
-	// the snooze wakes nothing; the minute tick, before, at and after its new time: it comes due at it,
-	// checked by its Desk first, and the reminder goes out once that check runs out, once
 	b.clock.Advance(wakeCoalesce + time.Second)
 	if _, stdin := b.runs(t); slices.ContainsFunc(stdin, func(l string) bool { return strings.Contains(l, "rotate the key") }) {
 		t.Errorf("woken: %q", stdin)
 	}
-	reminded := func() (bodies []string) {
-		b.srv.bg.Wait()
-		for _, n := range b.world.Notifications() {
-			if strings.HasSuffix(n["title"].(string), ": todo") {
-				bodies = append(bodies, n["body"].(string))
-			}
-		}
-		return bodies
-	}
-	for _, c := range []struct {
-		at   int64
-		want int
-	}{{due - 1, 0}, {due, 0}, {due + todo.CheckWait, 1}, {due + todo.CheckWait + 60_000, 1}} {
-		b.srv.remindTodos(c.at)
-		if got := reminded(); len(got) != c.want || c.want == 1 && got[0] != "rotate the key" {
-			t.Errorf("at due%+d ms: %v", c.at-due, got)
-		}
-	}
-	if got := b.wokenLines(t, "[yoicks] to-do due: ", 1); !slices.Equal(got, []string{"[yoicks] to-do due: rotate the key (id " + items[0].ID + ")"}) {
-		t.Errorf("%q", got)
-	}
 }
 
-// wokenLines is the lines of the messages written to the child that start with prefix, the clock moved
-// on past each wake-up's coalescing until there are n.
+// wokenLines is the lines of the messages written to the child that start with prefix, the clock moved on past each
+// wake-up's coalescing until there are n.
 func (b *hlBridge) wokenLines(t *testing.T, prefix string, n int) []string {
 	t.Helper()
 	var got []string

@@ -49,13 +49,10 @@ func TestInitAuth(t *testing.T) {
 
 func TestVerifyToken(t *testing.T) {
 	tok, _ := InitAuth(t.TempDir())
-	for _, c := range []*string{nil, new(""), new(strings.Repeat("0", len(tok))), new("abc"), new(tok[1:]), new(tok + "a")} {
-		if VerifyToken(c) {
-			t.Errorf("%v accepted", c)
+	for _, c := range []*string{nil, new(""), new(strings.Repeat("0", len(tok))), new("abc"), new(tok[1:]), new(tok + "a"), &tok} {
+		if VerifyToken(c) != (c == &tok) {
+			t.Errorf("%v: %v", c, !(c == &tok))
 		}
-	}
-	if !VerifyToken(&tok) {
-		t.Error("the token refused")
 	}
 }
 

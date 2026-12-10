@@ -123,9 +123,6 @@ func TestHeadlessActivity(t *testing.T) {
 			t.Errorf("%s %s %s: %d %s", c.method, c.path, c.body, status, body)
 		}
 	}
-	if status, _, _ := b.do(t, "GET", "/api/orchestrators/nobody/activity", b.token, nil); status != 404 {
-		t.Errorf("%d", status)
-	}
 }
 
 // An agent of a Desk's account that the Desk doesn't watch: its blocked is noted (no line woke the Desk), and its end.

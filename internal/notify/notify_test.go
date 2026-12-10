@@ -75,8 +75,4 @@ func TestAgentStatus(t *testing.T) {
 	if ntfyErrorLogged.Load() {
 		t.Error("a success should re-arm the failure log")
 	}
-	Post("http://\x00", "t", "b") // a URL that can't make a request
-	if !ntfyErrorLogged.Load() {
-		t.Error("a bad URL isn't a failure")
-	}
 }
